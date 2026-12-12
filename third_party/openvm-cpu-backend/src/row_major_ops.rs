@@ -24,18 +24,15 @@ pub fn fold_mle_evals_rm<EF: Field>(mat: RowMajorMatrix<EF>, r: EF) -> RowMajorM
         return mat;
     }
     let new_height = height / 2;
-    let one_minus_r = EF::ONE - r;
-
-    let values: Vec<EF> = (0..new_height)
-        .into_par_iter()
-        .flat_map(|y| {
-            let row0_start = (2 * y) * width;
-            let row1_start = (2 * y + 1) * width;
-            (0..width)
-                .map(|j| mat.values[row0_start + j] * one_minus_r + mat.values[row1_start + j] * r)
-                .collect::<Vec<_>>()
-        })
-        .collect();
+    let mut values = EF::zero_vec(new_height * width);
+    values
+        .par_chunks_exact_mut(width)
+        .zip(mat.values.par_chunks_exact(2 * width))
+        .for_each(|(out, rows)| {
+            for j in 0..width {
+                out[j] = rows[j] + (rows[j + width] - rows[j]) * r;
+            }
+        });
     RowMajorMatrix::new(values, width)
 }
 
@@ -83,27 +80,25 @@ where
 
     // For each y in H_{n-1}, evaluate hat{f}(x, y) for x in {1, ..., d} by MLE interpolation.
     let evals = (0..1usize << hypercube_dim).into_par_iter().map(|y| {
+        // Start at x=1 and advance the interpolation by one at a time.
+        let mut rows = parts
+            .iter()
+            .map(|mat| {
+                let start = (2 * y + 1) * mat.width;
+                mat.values[start..start + mat.width].to_vec()
+            })
+            .collect_vec();
         (1..=d)
             .map(|x| {
-                let x_ef = EF::from_usize(x);
-                // For each matrix, read row 2y and row 2y+1, interpolate column-wise.
-                let interp_rows: Vec<Vec<EF>> = parts
-                    .iter()
-                    .map(|mat| {
-                        let width = mat.width;
-                        let r0 = (y << 1) * width;
-                        let r1 = ((y << 1) | 1) * width;
-                        (0..width)
-                            .map(|j| {
-                                let t_0 = mat.values[r0 + j];
-                                let t_1 = mat.values[r1 + j];
-                                t_0 + (t_1 - t_0) * x_ef
-                            })
-                            .collect()
-                    })
-                    .collect();
-
-                w(x_ef, y, &interp_rows)
+                if x > 1 {
+                    for (mat, row) in parts.iter().zip(&mut rows) {
+                        let base = 2 * y * mat.width;
+                        for (j, val) in row.iter_mut().enumerate() {
+                            *val += mat.values[base + mat.width + j] - mat.values[base + j];
+                        }
+                    }
+                }
+                w(EF::from_usize(x), y, &rows)
             })
             .collect_vec()
     });

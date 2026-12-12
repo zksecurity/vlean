@@ -13,16 +13,16 @@ use std::{
     ops::{Add, Mul, Neg, Sub},
 };
 
-use itertools::{izip, Itertools};
+use itertools::Itertools;
 use openvm_stark_backend::{
     air_builders::symbolic::{
         symbolic_expression::SymbolicEvaluator,
         symbolic_variable::{Entry, SymbolicVariable},
-        SymbolicConstraints, SymbolicExpressionDag, SymbolicExpressionNode,
+        SymbolicExpressionDag, SymbolicExpressionNode,
     },
     calculate_n_logup,
     dft::Radix2BowersSerial,
-    interaction::SymbolicInteraction,
+    interaction::Interaction,
     poly_common::{eq_uni_poly, eval_eq_mle, eval_eq_sharp_uni, eval_eq_uni, UnivariatePoly},
     proof::{column_openings_by_rot, BatchConstraintProof, GkrProof},
     prover::{
@@ -103,7 +103,7 @@ fn batch_coset_dft<F: TwoAdicField>(coeffs: &RowMajorMatrix<F>, shift: F) -> Row
 
 /// Extract blocks from selector/trace matrices, iDFT them, and compute coset evaluations.
 ///
-/// Shared between `sumcheck_uni_round0_batch` and `sumcheck_uni_round0_zerocheck_packed`.
+/// Shared by the lookup and constraint polynomials.
 fn extract_and_dft_blocks<F: TwoAdicField>(
     x: usize,
     l_skip: usize,
@@ -185,11 +185,13 @@ where
     let scaling_factor = (r_pow_n - EF::ONE) * EF::from_usize(skip_sz).inverse();
 
     // Output is row-major: values[x * width + col] for each (x, col)
-    let values: Vec<EF> = (0..new_height)
-        .into_par_iter()
-        .flat_map(|x| {
+    let mut values = EF::zero_vec(new_height * width);
+    values
+        .par_chunks_exact_mut(width)
+        .enumerate()
+        .for_each(|(x, result)| {
             // For this x-point, compute weighted sum of 2^l_skip rows
-            let mut result = vec![EF::ZERO; width];
+
             for z in 0..skip_sz {
                 let row_idx = ((x << l_skip) + z + offset) % height;
                 let row_start = row_idx * width;
@@ -200,121 +202,64 @@ where
                 }
             }
             // Apply scaling factor
-            for v in &mut result {
+            for v in result {
                 *v *= scaling_factor;
             }
-            result
-        })
-        .collect();
+        });
 
     RowMajorMatrix::new(values, width)
 }
 
-/// Run the round-0 sumcheck using batch DFT from row-major data.
-///
-/// This replaces the pattern of: to_col_major_owned → sumcheck_uni_round0_poly
-/// with direct row-major block extraction → batch iDFT → batch coset DFT → callback.
-///
-/// Key optimizations:
-/// 1. No full matrix transpose (saves ~100-200ms allocation + O(n) work)
-/// 2. Batch DFT processes all columns at once; butterfly `apply_to_rows` uses PackedField SIMD
-/// 3. Row extraction from row-major is contiguous (cache-friendly)
-fn sumcheck_uni_round0_batch<F, EF, FN, const WD: usize>(
-    l_skip: usize,
-    n: usize,
-    d: usize,
-    rm_mats: &[(&RowMajorMatrix<F>, bool)],
-    sels_rm: &RowMajorMatrix<F>,
-    w: FN,
-) -> [UnivariatePoly<EF>; WD]
-where
-    F: TwoAdicField,
-    EF: ExtensionField<F> + TwoAdicField,
-    FN: Fn(F, usize, &[Vec<F>]) -> [EF; WD] + Sync,
-{
-    if d == 0 {
-        return std::array::from_fn(|_| UnivariatePoly::new(vec![]));
-    }
-    let g = F::GENERATOR;
-    let omega_skip = F::two_adic_generator(l_skip);
-    let coset_shifts: Vec<F> = g.powers().skip(1).take(d).collect_vec();
-    let skip_sz = 1usize << l_skip;
-
-    // Map-Reduce over x ∈ H_n
-    let evals = (0..1usize << n).into_par_iter().map(|x| {
-        let (sels_cosets, mat_cosets) =
-            extract_and_dft_blocks(x, l_skip, rm_mats, sels_rm, &coset_shifts);
-
-        // Pre-allocate row_parts buffers: reused across all z-points to avoid
-        // per-z-point allocation (saves ~1.4GB of allocations for keccakf)
-        let sels_w = sels_cosets[0].width;
-        let mut row_parts: Vec<Vec<F>> = Vec::with_capacity(1 + mat_cosets.len());
-        row_parts.push(vec![F::ZERO; sels_w]);
-        for mc in &mat_cosets {
-            row_parts.push(vec![F::ZERO; mc[0].width]);
-        }
-
-        // Evaluate callback at each z-point across all cosets
-        let mut results = Vec::with_capacity(d * skip_sz);
-        for (z_idx, z) in omega_skip.powers().take(skip_sz).enumerate() {
-            for (ci, &shift) in coset_shifts.iter().enumerate() {
-                // Copy into pre-allocated buffers (no new allocation)
-                let ss = z_idx * sels_w;
-                row_parts[0].copy_from_slice(&sels_cosets[ci].values[ss..ss + sels_w]);
-
-                for (mat_idx, mc) in mat_cosets.iter().enumerate() {
-                    let mw = mc[ci].width;
-                    let ms = z_idx * mw;
-                    row_parts[1 + mat_idx].copy_from_slice(&mc[ci].values[ms..ms + mw]);
-                }
-
-                results.push(w(shift * z, x, &row_parts));
-            }
-        }
-        results
-    });
-
-    // Reduce: sum over H_n
-    let hypercube_sum = |mut acc: Vec<[EF; WD]>, x: Vec<[EF; WD]>| {
-        for (acc_i, x_i) in acc.iter_mut().zip(x) {
-            for (a, b) in acc_i.iter_mut().zip(x_i) {
-                *a += b;
-            }
-        }
-        acc
-    };
-    cfg_if::cfg_if! {
-        if #[cfg(feature = "parallel")] {
-            let evals = evals.reduce(
-                || vec![[EF::ZERO; WD]; d << l_skip],
-                hypercube_sum,
-            );
-        } else {
-            let evals: Vec<_> = evals.collect();
-            let evals = evals.into_iter().fold(
-                vec![[EF::ZERO; WD]; d << l_skip],
-                hypercube_sum,
-            );
-        }
-    }
-
-    // Assemble polynomial from coset evaluations
-    std::array::from_fn(|i| {
-        let values: Vec<EF> = evals.iter().map(|x| x[i]).collect_vec();
-        UnivariatePoly::from_geometric_cosets_evals_idft(RowMajorMatrix::new(values, d), g, g)
-    })
+/// Fold the lookup counts and compressed messages into two linear
+/// combinations of DAG nodes. The coefficients depend on the transcript
+/// and layout alone and are shared across all rows and all cosets.
+struct Weights<E> {
+    counts: Vec<(usize, E)>,
+    messages: Vec<(usize, E)>,
+    bus: E,
 }
 
-/// Packed SIMD zerocheck round 0: evaluates the constraint DAG for WIDTH
-/// z-points simultaneously using F::Packing, reducing DAG walks by WIDTH×.
-///
-/// On aarch64/NEON (WIDTH=4): reduces 32 DAG walks to 8 per x-point.
-/// On x86/AVX2 (WIDTH=8): reduces 32 DAG walks to 4 per x-point.
-///
-/// The zerofier `(shift*z)^(2^l_skip) - 1 = shift^(2^l_skip) - 1` is
-/// constant per coset (since z^(2^l_skip) = 1 for z in D_{l_skip}),
-/// so we precompute zerofier_inv per coset.
-fn sumcheck_uni_round0_zerocheck_packed<SC>(
+impl<E: Field> Weights<E> {
+    fn new(interactions: &[Interaction<usize>], beta: &[E], eq: &[E], nodes: usize) -> Self {
+        assert_eq!(interactions.len(), eq.len());
+        let mut counts = E::zero_vec(nodes);
+        let mut messages = E::zero_vec(nodes);
+        let mut bus = E::ZERO;
+        for (interaction, &weight) in interactions.iter().zip(eq) {
+            counts[interaction.count] += weight;
+            for (&idx, &power) in interaction.message.iter().zip(beta) {
+                messages[idx] += weight * power;
+            }
+            bus += weight
+                * beta[interaction.message.len()]
+                * E::from_u32(u32::from(interaction.bus_index) + 1);
+        }
+        let sparse = |v: Vec<E>| {
+            v.into_iter()
+                .enumerate()
+                .filter(|(_, w)| *w != E::ZERO)
+                .collect()
+        };
+        Self {
+            counts: sparse(counts),
+            messages: sparse(messages),
+            bus,
+        }
+    }
+
+    fn evaluate<F: Field>(&self, node: impl Fn(usize) -> F) -> [E; 2]
+    where
+        E: ExtensionField<F>,
+    {
+        let dot =
+            |terms: &[(usize, E)]| terms.iter().fold(E::ZERO, |acc, &(i, w)| acc + w * node(i));
+        [dot(&self.counts), self.bus + dot(&self.messages)]
+    }
+}
+
+/// A degree-d AIR needs d cosets for LogUp and d-1 for the zerocheck
+/// quotient. Evaluate the shared DAG once per pack on their union.
+fn round_zero<SC>(
     l_skip: usize,
     n: usize,
     d: usize,
@@ -323,17 +268,26 @@ fn sumcheck_uni_round0_zerocheck_packed<SC>(
     helper: &RowMajorEvalHelper<'_, SC>,
     eq_xi: &[SC::EF],
     lambda_pows: &[SC::EF],
-) -> UnivariatePoly<SC::EF>
+    weights: &Weights<SC::EF>,
+) -> [UnivariatePoly<SC::EF>; 3]
 where
     SC: StarkProtocolConfig,
     SC::F: TwoAdicField,
     SC::EF: TwoAdicField + ExtensionField<SC::F>,
 {
     if d == 0 {
-        return UnivariatePoly::new(vec![]);
+        return std::array::from_fn(|_| UnivariatePoly::new(vec![]));
     }
     let g = SC::F::GENERATOR;
-    let coset_shifts: Vec<SC::F> = g.powers().skip(1).take(d).collect_vec();
+    let cosets = if helper.interactions.is_empty() {
+        d - 1
+    } else {
+        d
+    };
+    if cosets == 0 {
+        return std::array::from_fn(|_| UnivariatePoly::new(vec![]));
+    }
+    let coset_shifts: Vec<SC::F> = g.powers().skip(1).take(cosets).collect_vec();
     let skip_sz = 1usize << l_skip;
     let width = <SC::F as Field>::Packing::WIDTH;
 
@@ -364,7 +318,7 @@ where
             Vec::with_capacity(helper.constraints_dag.nodes.len());
 
         // Results: d * skip_sz evaluations in EF
-        let mut results: Vec<SC::EF> = vec![SC::EF::ZERO; d * skip_sz];
+        let mut results = vec![[SC::EF::ZERO; 3]; d * skip_sz];
 
         // Process z-points in packs of WIDTH
         for z_base in (0..skip_sz).step_by(width) {
@@ -402,46 +356,54 @@ where
                 let evaluator = helper.evaluator_packed(&packed_row_parts);
                 eval_nodes_into(&evaluator, &helper.constraints_dag.nodes, &mut node_buf);
 
-                // Unpack lanes: accumulate constraint_eval per lane, multiply by eq * zerofier_inv
                 for lane in 0..z_count {
-                    let constraint_eval: SC::EF =
-                        zip(lambda_pows, &helper.constraints_dag.constraint_idx)
-                            .fold(SC::EF::ZERO, |acc, (&lp, &idx)| {
-                                acc + lp * node_buf[idx].as_slice()[lane]
-                            });
-                    let z_idx = z_base + lane;
-                    results[z_idx * d + ci] += eq * constraint_eval * zerofier_inv;
+                    let node = |i: usize| node_buf[i].as_slice()[lane];
+                    let out = &mut results[(z_base + lane) * d + ci];
+                    let [p, q] = weights.evaluate(node);
+                    out[0] = eq * p;
+                    out[1] = eq * q;
+                    if ci + 1 < d {
+                        let constraint_eval =
+                            zip(lambda_pows, &helper.constraints_dag.constraint_idx)
+                                .fold(SC::EF::ZERO, |acc, (&lp, &idx)| acc + lp * node(idx));
+                        out[2] = eq * constraint_eval * zerofier_inv;
+                    }
                 }
             }
         }
         results
     });
 
-    // Reduce: sum over H_n
-    let hypercube_sum = |mut acc: Vec<SC::EF>, x: Vec<SC::EF>| {
-        for (a, b) in acc.iter_mut().zip(x) {
-            *a += b;
+    let add = |mut acc: Vec<[SC::EF; 3]>, other: Vec<[SC::EF; 3]>| {
+        for (a, b) in acc.iter_mut().zip(other) {
+            for i in 0..3 {
+                a[i] += b[i];
+            }
         }
         acc
     };
-    cfg_if::cfg_if! {
-        if #[cfg(feature = "parallel")] {
-            let evals = evals.reduce(
-                || vec![SC::EF::ZERO; d << l_skip],
-                hypercube_sum,
-            );
+    let zero = || vec![[SC::EF::ZERO; 3]; d * skip_sz];
+    #[cfg(feature = "parallel")]
+    let evals = evals.reduce(zero, add);
+    #[cfg(not(feature = "parallel"))]
+    let evals = evals.fold(zero(), add);
+    std::array::from_fn(|i| {
+        let width = if i == 2 {
+            d - 1
+        } else if helper.interactions.is_empty() {
+            0
         } else {
-            let evals: Vec<_> = evals.collect();
-            let evals = evals.into_iter().fold(
-                vec![SC::EF::ZERO; d << l_skip],
-                hypercube_sum,
-            );
+            d
+        };
+        if width == 0 {
+            return UnivariatePoly::new(vec![]);
         }
-    }
-
-    // Assemble polynomial from coset evaluations
-    let values: Vec<SC::EF> = evals;
-    UnivariatePoly::from_geometric_cosets_evals_idft(RowMajorMatrix::new(values, d), g, g)
+        let values = evals
+            .chunks_exact(d)
+            .flat_map(|row| row[..width].iter().map(|v| v[i]))
+            .collect();
+        UnivariatePoly::from_geometric_cosets_evals_idft(RowMajorMatrix::new(values, width), g, g)
+    })
 }
 
 // ============================================================================
@@ -620,7 +582,7 @@ fn eval_nodes_into<F, E>(
 /// Evaluation helper for a single AIR, storing preprocessed trace as row-major.
 pub(crate) struct RowMajorEvalHelper<'a, SC: StarkProtocolConfig> {
     pub constraints_dag: &'a SymbolicExpressionDag<SC::F>,
-    pub interactions: Vec<SymbolicInteraction<SC::F>>,
+    pub interactions: &'a [Interaction<usize>],
     pub public_values: Vec<SC::F>,
     pub preprocessed_trace: Option<&'a RowMajorMatrix<SC::F>>,
     pub needs_next: bool,
@@ -710,19 +672,6 @@ where
         }
     }
 
-    pub fn acc_constraints<FF: ExtensionField<SC::F>, EF: ExtensionField<FF>>(
-        &self,
-        row_parts: &[Vec<FF>],
-        lambda_pows: &[EF],
-    ) -> EF {
-        let evaluator = self.evaluator(row_parts);
-        let nodes = evaluator.eval_nodes(&self.constraints_dag.nodes);
-        zip(lambda_pows, &self.constraints_dag.constraint_idx)
-            .fold(EF::ZERO, |acc, (&lambda_pow, &idx)| {
-                acc + lambda_pow * nodes[idx]
-            })
-    }
-
     fn evaluator_packed(
         &self,
         row_parts: &[Vec<<SC::F as Field>::Packing>],
@@ -737,55 +686,6 @@ where
             is_last_row: sels[2],
             public_values: &self.public_values,
         }
-    }
-
-    pub fn acc_interactions<FF, EF>(
-        &self,
-        row_parts: &[Vec<FF>],
-        beta_pows: &[EF],
-        eq_3bs: &[EF],
-    ) -> [EF; 2]
-    where
-        FF: ExtensionField<SC::F>,
-        EF: ExtensionField<FF> + ExtensionField<SC::F>,
-    {
-        let interaction_evals = self.eval_interactions(row_parts, beta_pows);
-        let mut numer = EF::ZERO;
-        let mut denom = EF::ZERO;
-        for (&eq_3b, eval) in zip(eq_3bs, interaction_evals) {
-            numer += eq_3b * eval.0;
-            denom += eq_3b * eval.1;
-        }
-        [numer, denom]
-    }
-
-    pub fn eval_interactions<FF, EF>(
-        &self,
-        row_parts: &[Vec<FF>],
-        beta_pows: &[EF],
-    ) -> Vec<(FF, EF)>
-    where
-        FF: ExtensionField<SC::F>,
-        EF: ExtensionField<FF> + ExtensionField<SC::F>,
-    {
-        let evaluator = self.evaluator(row_parts);
-        self.interactions
-            .iter()
-            .map(|interaction| {
-                let b = SC::F::from_u32(interaction.bus_index as u32 + 1);
-                let msg_len = interaction.message.len();
-                assert!(msg_len <= beta_pows.len());
-                let denom = zip(&interaction.message, beta_pows).fold(
-                    beta_pows[msg_len] * b,
-                    |h_beta, (msg_j, &beta_j)| {
-                        let msg_j_eval = evaluator.eval_expr(msg_j);
-                        h_beta + beta_j * msg_j_eval
-                    },
-                );
-                let numer = evaluator.eval_expr(&interaction.count);
-                (numer, denom)
-            })
-            .collect()
     }
 
     /// Build row_parts from row-major matrices for a given row index.
@@ -839,7 +739,7 @@ pub(crate) struct LogupZerocheckRowMajor<'a, SC: StarkProtocolConfig> {
     pub xi: Vec<SC::EF>,
     lambda_pows: Vec<SC::EF>,
     eq_xi_per_trace: Vec<Vec<SC::EF>>,
-    eq_3b_per_trace: Vec<Vec<SC::EF>>,
+    weights: Vec<Weights<SC::EF>>,
     sels_per_trace_base: Vec<RowMajorMatrix<SC::F>>,
     pub mat_evals_per_trace: Vec<Vec<RowMajorMatrix<SC::EF>>>,
     pub sels_per_trace: Vec<RowMajorMatrix<SC::EF>>,
@@ -943,10 +843,10 @@ where
                 }
                 let needs_next = pk.vk.params.need_rot;
                 debug_assert_eq!(needs_next, rotation > 0);
-                let symbolic_constraints = SymbolicConstraints::from(&pk.vk.symbolic_constraints);
+
                 RowMajorEvalHelper {
                     constraints_dag: &pk.vk.symbolic_constraints.constraints,
-                    interactions: symbolic_constraints.interactions,
+                    interactions: &pk.vk.symbolic_constraints.interactions,
                     public_values,
                     preprocessed_trace,
                     needs_next,
@@ -978,7 +878,7 @@ where
             lambda_pows: vec![],
             sels_per_trace_base: vec![],
             eq_xi_per_trace: vec![],
-            eq_3b_per_trace: vec![],
+            weights: vec![],
             mat_evals_per_trace: vec![],
             sels_per_trace: vec![],
             zerocheck_tilde_evals,
@@ -999,18 +899,16 @@ where
         let xi = &self.xi;
         self.lambda_pows = lambda.powers().take(self.max_num_constraints).collect_vec();
 
-        self.eq_3b_per_trace = self
+        self.weights = self
             .eval_helpers
             .par_iter()
             .zip(&self.n_per_trace)
             .enumerate()
             .map(|(trace_idx, (helper, &n))| {
                 let n_lift = n.max(0) as usize;
-                if helper.interactions.is_empty() {
-                    return vec![];
-                }
-                let mut b_vec = vec![SC::F::ZERO; n_logup - n_lift];
-                (0..helper.interactions.len())
+
+                let mut b_vec = vec![SC::F::ZERO; n_logup.saturating_sub(n_lift)];
+                let eq = (0..helper.interactions.len())
                     .map(|i| {
                         let stacked_idx =
                             self.interactions_layout.get(trace_idx, i).unwrap().row_idx;
@@ -1022,7 +920,13 @@ where
                         }
                         eval_eq_mle(&xi[l_skip + n_lift..l_skip + n_logup], &b_vec)
                     })
-                    .collect_vec()
+                    .collect_vec();
+                Weights::new(
+                    helper.interactions,
+                    &self.beta_pows,
+                    &eq,
+                    helper.constraints_dag.nodes.len(),
+                )
             })
             .collect::<Vec<_>>();
 
@@ -1055,8 +959,7 @@ where
             })
             .collect_vec();
 
-        // Zerocheck round 0 — uses batch DFT from row-major data
-        let sp_0_zerochecks = self
+        let polys = self
             .eval_helpers
             .par_iter()
             .enumerate()
@@ -1068,20 +971,25 @@ where
                 let sels_cm = &self.sels_per_trace_base[trace_idx];
 
                 let constraint_deg = helper.constraint_degree as usize;
-                if constraint_deg == 0 {
-                    return UnivariatePoly::new(vec![]);
-                }
-                let num_cosets = constraint_deg - 1;
-                let q = sumcheck_uni_round0_zerocheck_packed::<SC>(
+                let [mut numer, denom, q] = round_zero::<SC>(
                     l_skip,
                     n_lift,
-                    num_cosets,
+                    constraint_deg,
                     &rm_mats,
                     sels_cm,
                     helper,
                     eq_xi,
                     &self.lambda_pows,
+                    &self.weights[trace_idx],
                 );
+                let log_height = log2_strict_usize(trace_ctx.height());
+                let norm = SC::F::from_usize(1 << l_skip.saturating_sub(log_height)).inverse();
+                for p in numer.coeffs_mut() {
+                    *p *= norm;
+                }
+                if constraint_deg <= 1 {
+                    return ([numer, denom], UnivariatePoly::new(vec![]));
+                }
                 let sp_0_deg = sumcheck_round0_deg(l_skip, constraint_deg);
                 let coeffs = (0..=sp_0_deg)
                     .map(|i| {
@@ -1098,50 +1006,11 @@ where
                     "Zerocheck sum is not zero for air_id: {}",
                     ctx.per_trace[trace_idx].0
                 );
-                UnivariatePoly::new(coeffs)
+                ([numer, denom], UnivariatePoly::new(coeffs))
             })
             .collect::<Vec<_>>();
-
-        // Logup round 0 — uses batch DFT from row-major data
-        let sp_0_logups = self
-            .eval_helpers
-            .par_iter()
-            .enumerate()
-            .flat_map(|(trace_idx, helper)| {
-                if helper.interactions.is_empty() {
-                    return [(); 2].map(|_| UnivariatePoly::new(vec![]));
-                }
-                let trace_ctx = &ctx.per_trace[trace_idx].1;
-                let log_height = log2_strict_usize(trace_ctx.height());
-                let n_lift = log_height.saturating_sub(l_skip);
-                let rm_mats = helper.view_mats_rowmaj(trace_ctx);
-                let eq_xi = &self.eq_xi_per_trace[trace_idx][(1 << n_lift) - 1..(2 << n_lift) - 1];
-                let eq_3bs = &self.eq_3b_per_trace[trace_idx];
-                let sels_cm = &self.sels_per_trace_base[trace_idx];
-                let norm_factor_denom = 1 << l_skip.saturating_sub(log_height);
-                let norm_factor = SC::F::from_usize(norm_factor_denom).inverse();
-
-                let [mut numer, denom] = sumcheck_uni_round0_batch::<SC::F, SC::EF, _, 2>(
-                    l_skip,
-                    n_lift,
-                    helper.constraint_degree as usize,
-                    &rm_mats,
-                    sels_cm,
-                    |_z, x, row_parts| {
-                        let eq = eq_xi[x];
-                        let [numer, denom] =
-                            helper.acc_interactions(row_parts, &self.beta_pows, eq_3bs);
-                        [eq * numer, eq * denom]
-                    },
-                );
-                for p in numer.coeffs_mut() {
-                    *p *= norm_factor;
-                }
-                [numer, denom]
-            })
-            .collect::<Vec<_>>();
-
-        sp_0_logups.into_iter().chain(sp_0_zerochecks).collect()
+        let (logup, constraints): (Vec<_>, Vec<_>) = polys.into_iter().unzip();
+        logup.into_iter().flatten().chain(constraints).collect()
     }
 
     /// Fold PLE evaluations using randomness r_0.
@@ -1179,120 +1048,68 @@ where
     /// After PLE folding, operates on small RowMajorMatrix<EF> via RM sumcheck.
     pub fn sumcheck_polys_eval(&mut self, round: usize, r_prev: SC::EF) -> Vec<Vec<SC::EF>> {
         let sp_deg = self.constraint_degree;
-        let sp_zerocheck_evals: Vec<Vec<SC::EF>> = izip!(
-            &self.eval_helpers,
-            &mut self.zerocheck_tilde_evals,
-            &self.n_per_trace,
-            &self.mat_evals_per_trace,
-            &self.sels_per_trace,
-            &self.eq_xi_per_trace
-        )
-        .map(|(helper, tilde_eval, &n, mats, sels, eq_xi_tree)| {
-            let n_lift = n.max(0) as usize;
-            if round > n_lift {
-                if round == n_lift + 1 {
-                    // Height is 1 — extract single row as Vec
-                    let parts: Vec<Vec<SC::EF>> = iter::once(sels)
-                        .chain(mats.iter())
-                        .map(|mat| mat.values.to_vec())
-                        .collect();
-                    let eq_r_acc = *self.eq_ns.last().unwrap();
-                    *tilde_eval = eq_r_acc * helper.acc_constraints(&parts, &self.lambda_pows);
-                } else {
-                    *tilde_eval *= r_prev;
+        let results = self
+            .zerocheck_tilde_evals
+            .par_iter_mut()
+            .zip(self.logup_tilde_evals.par_iter_mut())
+            .enumerate()
+            .map(|(i, (zc, lookup))| {
+                let helper = &self.eval_helpers[i];
+                let n = self.n_per_trace[i];
+                let lifted = n.max(0) as usize;
+                let norm = SC::F::from_usize(1 << (-n).max(0)).inverse();
+                let parts =
+                    || iter::once(&self.sels_per_trace[i]).chain(&self.mat_evals_per_trace[i]);
+                let evaluate = |row: &[Vec<SC::EF>]| {
+                    let nodes = helper
+                        .evaluator(row)
+                        .eval_nodes(&helper.constraints_dag.nodes);
+                    let constraints =
+                        zip(&self.lambda_pows, &helper.constraints_dag.constraint_idx)
+                            .fold(SC::EF::ZERO, |acc, (&weight, &idx)| {
+                                acc + weight * nodes[idx]
+                            });
+                    let [p, q] = self.weights[i].evaluate::<SC::EF>(|j| nodes[j]);
+                    [p, q, constraints]
                 };
-                vec![*tilde_eval]
-            } else {
-                let log_num_y = n_lift - round;
-                let num_y = 1 << log_num_y;
-                let eq_xi = &eq_xi_tree[num_y - 1..];
-                let parts_vec: Vec<&RowMajorMatrix<SC::EF>> =
-                    iter::once(sels).chain(mats.iter()).collect();
-                let [s] = crate::row_major_ops::sumcheck_round_poly_evals_rm(
-                    log_num_y + 1,
-                    sp_deg,
-                    &parts_vec,
-                    |_x, y, row_parts| {
-                        let eq = eq_xi[y];
-                        let constraint_eval = helper.acc_constraints(row_parts, &self.lambda_pows);
-                        [eq * constraint_eval]
-                    },
-                );
-                s
-            }
-        })
-        .collect();
-
-        let sp_logup_evals: Vec<Vec<SC::EF>> = izip!(
-            &self.eval_helpers,
-            &mut self.logup_tilde_evals,
-            &self.n_per_trace,
-            &self.mat_evals_per_trace,
-            &self.sels_per_trace,
-            &self.eq_xi_per_trace,
-            &self.eq_3b_per_trace
-        )
-        .flat_map(|(helper, tilde_eval, &n, mats, sels, eq_xi_tree, eq_3bs)| {
-            if helper.interactions.is_empty() {
-                return [vec![SC::EF::ZERO; sp_deg], vec![SC::EF::ZERO; sp_deg]];
-            }
-            let n_lift = n.max(0) as usize;
-            let norm_factor_denom = 1 << (-n).max(0);
-            let norm_factor = SC::F::from_usize(norm_factor_denom).inverse();
-            if round > n_lift {
-                if round == n_lift + 1 {
-                    // Height is 1 — extract single row as Vec
-                    let parts: Vec<Vec<SC::EF>> = iter::once(sels)
-                        .chain(mats.iter())
-                        .map(|mat| mat.values.to_vec())
-                        .collect();
-                    let eq_sharp_r_acc = *self.eq_sharp_ns.last().unwrap();
-                    *tilde_eval = helper
-                        .acc_interactions(&parts, &self.beta_pows, eq_3bs)
-                        .map(|x| eq_sharp_r_acc * x);
-                    tilde_eval[0] *= norm_factor;
-                } else {
-                    for x in tilde_eval.iter_mut() {
-                        *x *= r_prev;
+                if round > lifted {
+                    if round == lifted + 1 {
+                        let row = parts().map(|mat| mat.values.to_vec()).collect_vec();
+                        let [p, q, c] = evaluate(&row);
+                        *zc = *self.eq_ns.last().unwrap() * c;
+                        let sharp = *self.eq_sharp_ns.last().unwrap();
+                        *lookup = [p * sharp * norm, q * sharp];
+                    } else {
+                        *zc *= r_prev;
+                        for x in lookup.iter_mut() {
+                            *x *= r_prev;
+                        }
                     }
-                };
-                tilde_eval.map(|tilde_eval| vec![tilde_eval])
-            } else {
-                let parts_vec: Vec<&RowMajorMatrix<SC::EF>> =
-                    iter::once(sels).chain(mats.iter()).collect();
-                let log_num_y = n_lift - round;
-                let num_y = 1 << log_num_y;
-                let eq_xi = &eq_xi_tree[num_y - 1..];
-                let [mut numer, denom] = crate::row_major_ops::sumcheck_round_poly_evals_rm(
-                    log_num_y + 1,
-                    sp_deg,
-                    &parts_vec,
-                    |_x, y, row_parts| {
-                        let eq = eq_xi[y];
-                        helper
-                            .acc_interactions(row_parts, &self.beta_pows, eq_3bs)
-                            .map(|eval| eq * eval)
-                    },
-                );
-                for p in &mut numer {
-                    *p *= norm_factor;
+                    return (lookup.map(|x| vec![x]), vec![*zc]);
                 }
-                [numer, denom]
-            }
-        })
-        .collect();
-
-        sp_logup_evals
-            .into_iter()
-            .chain(sp_zerocheck_evals)
-            .collect()
+                let log_y = lifted - round;
+                let eq = &self.eq_xi_per_trace[i][(1 << log_y) - 1..];
+                let [mut p, q, c] = crate::row_major_ops::sumcheck_round_poly_evals_rm(
+                    log_y + 1,
+                    sp_deg,
+                    &parts().collect_vec(),
+                    |_, y, row| evaluate(row).map(|v| eq[y] * v),
+                );
+                for x in &mut p {
+                    *x *= norm;
+                }
+                ([p, q], c)
+            })
+            .collect::<Vec<_>>();
+        let (logup, constraints): (Vec<_>, Vec<_>) = results.into_iter().unzip();
+        logup.into_iter().flatten().chain(constraints).collect()
     }
 
     pub fn fold_mle_evals(&mut self, round: usize, r_round: SC::EF) {
         self.mat_evals_per_trace = take(&mut self.mat_evals_per_trace)
-            .into_iter()
+            .into_par_iter()
             .map(|mats| crate::row_major_ops::batch_fold_mle_evals_rm(mats, r_round))
-            .collect_vec();
+            .collect();
         self.sels_per_trace =
             crate::row_major_ops::batch_fold_mle_evals_rm(take(&mut self.sels_per_trace), r_round);
         self.eq_xi_per_trace.par_iter_mut().for_each(|eq| {
@@ -1401,55 +1218,75 @@ where
     let gkr_input_evals = if !has_interactions {
         vec![]
     } else {
-        // Per trace: row-major interaction evaluations using contiguous row access
-        let unstacked_interaction_evals = prover
-            .eval_helpers
-            .par_iter()
-            .enumerate()
-            .map(|(trace_idx, helper)| {
-                let trace_ctx = &ctx.per_trace[trace_idx].1;
-                let mats = helper.view_mats_rowmaj(trace_ctx);
-                let height = MatrixDimensions::height(&trace_ctx.common_main);
-                (0..height)
-                    .into_par_iter()
-                    .map(|i| {
-                        // Build row_parts from contiguous row-major memory
-                        let row_parts = RowMajorEvalHelper::<SC>::build_row_parts(&mats, i, height);
-                        helper.eval_interactions(&row_parts, &prover.beta_pows)
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .collect::<Vec<_>>();
-        let mut evals = vec![Frac::default(); 1 << (l_skip + n_logup)];
-        for (trace_idx, interaction_idx, s) in
-            prover.interactions_layout.sorted_cols.iter().copied()
-        {
-            let pq_evals = &unstacked_interaction_evals[trace_idx];
-            let height = pq_evals.len();
-            debug_assert_eq!(s.col_idx, 0);
-            debug_assert_eq!(1 << s.log_height(), s.len(0));
-            debug_assert_eq!(s.len(0) % height, 0);
-            let norm_factor_denom = s.len(0) / height;
-            let norm_factor = SC::F::from_usize(norm_factor_denom).inverse();
-            evals[s.row_idx..s.row_idx + s.len(0)]
-                .chunks_exact_mut(height)
-                .for_each(|evals| {
-                    evals
-                        .par_iter_mut()
-                        .zip(pq_evals)
-                        .for_each(|(pq_eval, evals_at_z)| {
-                            let (mut numer, denom) = evals_at_z[interaction_idx];
-                            numer *= norm_factor;
-                            *pq_eval = Frac::new(numer.into(), denom);
-                        });
-                });
+        // Columns of each AIR are contiguous in StackedLayout. Give each
+        // row tile disjoint slices of all its output columns so there is no
+        // intermediate interaction matrix and no parallel launch per column.
+        let mut evals = vec![Frac::new(SC::EF::ZERO, alpha_logup); 1 << (l_skip + n_logup)];
+        let mut tail = &mut evals[..];
+        let mut jobs = Vec::new();
+        let mut offset = 0;
+        for (i, helper) in prover.eval_helpers.iter().enumerate() {
+            if helper.interactions.is_empty() {
+                continue;
+            }
+            let height = MatrixDimensions::height(&ctx.per_trace[i].1.common_main);
+            let lifted = height.max(1 << l_skip);
+            let tile = lifted.min(512);
+            let mut blocks: Vec<_> = (0..lifted / tile)
+                .map(|_| Vec::with_capacity(helper.interactions.len()))
+                .collect();
+            for j in 0..helper.interactions.len() {
+                let slice = prover.interactions_layout.get(i, j).unwrap();
+                assert_eq!(
+                    (slice.col_idx, slice.row_idx, slice.len(0)),
+                    (0, offset, lifted)
+                );
+                let (column, rest) = tail.split_at_mut(lifted);
+                tail = rest;
+                offset += lifted;
+                for (block, chunk) in blocks.iter_mut().zip(column.chunks_exact_mut(tile)) {
+                    block.push(chunk);
+                }
+            }
+            let norm = SC::F::from_usize(lifted / height).inverse();
+            jobs.extend(
+                blocks
+                    .into_iter()
+                    .enumerate()
+                    .map(|(k, cols)| (i, k * tile, cols, height, norm)),
+            );
         }
-        evals.par_iter_mut().for_each(|frac| frac.q += alpha_logup);
+        jobs.into_par_iter()
+            .for_each(|(i, start, mut columns, height, norm)| {
+                let helper = &prover.eval_helpers[i];
+                let mats = helper.view_mats_rowmaj(&ctx.per_trace[i].1);
+                let mut nodes = Vec::with_capacity(helper.constraints_dag.nodes.len());
+                for row in 0..columns[0].len() {
+                    let parts = RowMajorEvalHelper::<SC>::build_row_parts(
+                        &mats,
+                        (start + row) % height,
+                        height,
+                    );
+                    eval_nodes_into(
+                        &helper.evaluator(&parts),
+                        &helper.constraints_dag.nodes,
+                        &mut nodes,
+                    );
+                    for (column, ia) in columns.iter_mut().zip(helper.interactions) {
+                        let mut q = alpha_logup
+                            + prover.beta_pows[ia.message.len()]
+                                * SC::F::from_u32(u32::from(ia.bus_index) + 1);
+                        for (&idx, &beta) in ia.message.iter().zip(&prover.beta_pows) {
+                            q += beta * nodes[idx];
+                        }
+                        column[row] = Frac::new((nodes[ia.count] * norm).into(), q);
+                    }
+                }
+            });
         evals
     };
 
-    let (frac_sum_proof, mut xi) =
-        gkr::fractional_sumcheck::<SC, _>(transcript, gkr_input_evals)?;
+    let (frac_sum_proof, mut xi) = gkr::fractional_sumcheck::<SC, _>(transcript, gkr_input_evals)?;
 
     let n_global = max(n_max, n_logup);
     debug!(%n_global);

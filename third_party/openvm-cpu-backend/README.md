@@ -10,3 +10,10 @@ The row-major unit tests import BabyBear directly. Local optimizations consume
 the GKR leaves and fold adjacent sibling pairs, use linear-time out-of-domain
 evaluation in WHIR, split equality vectors by query block, and parallelize
 the independent inverse transforms within each column.
+
+LogUp uses the indexed expressions from the generated circuit key. For
+interaction j with layout weight e[j], the count node gets coefficient
+e[j] and message field k gets e[j] times beta^k. The constant bus term
+uses k equal to the message length. The prover sums repeated coefficients
+before evaluating rows. The constraint and interaction sums reuse the same
+node values. The proof still contains separate sums in upstream order.

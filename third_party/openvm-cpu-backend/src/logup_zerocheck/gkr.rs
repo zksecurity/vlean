@@ -13,6 +13,7 @@ use openvm_stark_backend::{
 use p3_field::{Field, PrimeCharacteristicRing};
 use p3_maybe_rayon::prelude::*;
 
+#[tracing::instrument(level = "info", skip_all)]
 pub(super) fn fractional_sumcheck<SC: StarkProtocolConfig, TS: FiatShamirTranscript<SC>>(
     transcript: &mut TS,
     leaves: Vec<Frac<SC::EF>>,
