@@ -293,12 +293,8 @@ where
     let powers: Vec<_> = z.exp_powers_of_2().take(dim).collect();
     let low = (dim / 2).min(10);
     let block = 1 << low;
-    let mut left = SC::EF::zero_vec(block);
-    let mut right = SC::EF::zero_vec(w_evals.len() / block);
-    left[0] = gamma;
-    right[0] = SC::EF::ONE;
-    fill_eq_evals(&mut left, &powers[..low]);
-    fill_eq_evals(&mut right, &powers[low..]);
+    let left = crate::eq_table(&powers[..low], gamma);
+    let right = crate::eq_table(&powers[low..], SC::EF::ONE);
     w_evals
         .par_chunks_exact_mut(block)
         .zip(&right)
@@ -326,12 +322,8 @@ where
         .zip(gamma.powers().skip(2))
         .map(|(z, weight)| {
             let powers: Vec<_> = z.exp_powers_of_2().take(dim).collect();
-            let mut left = SC::F::zero_vec(block);
-            let mut right = SC::F::zero_vec(w.len() / block);
-            left[0] = SC::F::ONE;
-            right[0] = SC::F::ONE;
-            fill_eq_evals(&mut left, &powers[..low]);
-            fill_eq_evals(&mut right, &powers[low..]);
+            let left = crate::eq_table(&powers[..low], SC::F::ONE);
+            let right = crate::eq_table(&powers[low..], SC::F::ONE);
             (left, right, weight)
         })
         .collect();
@@ -345,16 +337,6 @@ where
                 }
             }
         });
-}
-
-fn fill_eq_evals<F: TwoAdicField>(eq: &mut [F], z_pows: &[F]) {
-    for (j, &z_j) in z_pows.iter().enumerate() {
-        let (lo, hi) = eq[..2 << j].split_at_mut(1 << j);
-        for (a, b) in lo.iter_mut().zip(hi) {
-            *b = *a * z_j;
-            *a -= *b;
-        }
-    }
 }
 
 /// Build a Merkle tree from extension field codeword values using packed SIMD hashing.

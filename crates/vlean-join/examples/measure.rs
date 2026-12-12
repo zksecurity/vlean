@@ -4,7 +4,7 @@ use eyre::{ensure, Result};
 use openvm_stark_backend::{
     codec::{Decode, Encode},
     proof::Proof,
-    prover::{stacked_pcs::StackedLayout, DeviceDataTransporter},
+    prover::stacked_pcs::StackedLayout,
     StarkEngine,
 };
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
@@ -191,9 +191,7 @@ fn main() -> Result<()> {
             .collect::<Vec<_>>())
         .collect::<Vec<_>>());
     let now = Instant::now();
-    let proof = engine
-        .prove(&engine.device().transport_pk_to_device(pk), ctx)
-        .map_err(|e| eyre::eyre!("{e:?}"))?;
+    let proof = key.prove_ctx(ctx)?;
     report["prove_seconds"] = now.elapsed().as_secs_f64().into();
     engine
         .verify(&pk.get_vk(), &proof)

@@ -6,7 +6,6 @@ use openvm_stark_backend::{
     prover::{
         error::LogupZerocheckError,
         fractional_sumcheck_gkr::{Frac, FracSumcheckProof},
-        poly::evals_eq_hypercube,
     },
     FiatShamirTranscript, StarkProtocolConfig,
 };
@@ -50,31 +49,37 @@ pub(super) fn fractional_sumcheck<SC: StarkProtocolConfig, TS: FiatShamirTranscr
         next.push(SC::EF::ZERO);
         if round != 0 {
             let lambda = transcript.sample_ext();
-            let mut eq = evals_eq_hypercube(&xi);
+            let mut prefix = SC::EF::ONE;
             let mut polys = Vec::with_capacity(round);
-            for _ in 0..round {
-                let values = evaluate(&layer, &eq, lambda);
+            for (j, &x) in xi.iter().enumerate() {
+                let mut values = evaluate(&layer, &xi[j + 1..], lambda);
+                // eq(x, t) = x + (t - 1)(2x - 1). The already fixed
+                // coordinates contribute the same factor to every term.
+                let slope = x + x - SC::EF::ONE;
+                let mut eq = x;
+                for value in &mut values {
+                    *value *= prefix * eq;
+                    eq += slope;
+                }
                 for value in values {
                     transcript.observe_ext(value);
                 }
                 polys.push(values);
                 let r = transcript.sample_ext();
                 next.push(r);
-                let mut folded = vec![Frac::default(); layer.len() / 2];
-                folded
-                    .par_chunks_exact_mut(2)
-                    .zip(layer.par_chunks_exact(4))
-                    .for_each(|(out, pair)| {
-                        for i in 0..2 {
+                prefix *= x + (r - SC::EF::ONE) * slope;
+                let pairs = layer.par_chunks_exact(4);
+                #[cfg(feature = "parallel")]
+                let pairs = pairs.with_min_len(256);
+                layer = pairs
+                    .map(|pair| {
+                        std::array::from_fn::<_, 2, _>(|i| {
                             let (a, b) = (pair[i], pair[i + 2]);
-                            out[i] = Frac::new(a.p + r * (b.p - a.p), a.q + r * (b.q - a.q));
-                        }
-                    });
-                layer = folded;
-                eq = eq
-                    .par_chunks_exact(2)
-                    .map(|a| a[0] + r * (a[1] - a[0]))
-                    .collect();
+                            Frac::new(a.p + r * (b.p - a.p), a.q + r * (b.q - a.q))
+                        })
+                    })
+                    .collect::<Vec<_>>()
+                    .into_flattened();
             }
             proof.sumcheck_polys.push(polys);
         }
@@ -94,33 +99,42 @@ pub(super) fn fractional_sumcheck<SC: StarkProtocolConfig, TS: FiatShamirTranscr
     Ok((proof, xi))
 }
 
-// Each coordinate is affine in the round variable. Step from x=1 to 2 to 3
-// by adding the same difference, including for the equality polynomial.
-fn evaluate<F: Field>(layer: &[Frac<F>], eq: &[F], lambda: F) -> [F; 3] {
-    let evaluations = layer
-        .par_chunks_exact(4)
-        .zip(eq.par_chunks_exact(2))
-        .map(|(p, e)| {
-            let mut a = p[2];
-            let mut b = p[3];
-            let mut w = e[1];
-            std::array::from_fn(|_| {
-                let sum = a + b;
-                let value = w * (sum.p + lambda * sum.q);
-                a.p += p[2].p - p[0].p;
-                a.q += p[2].q - p[0].q;
-                b.p += p[3].p - p[1].p;
-                b.q += p[3].q - p[1].q;
-                w += e[1] - e[0];
-                value
-            })
-        });
+// Sum over the still-free coordinates, factoring eq into low bits
+// within a tile and high bits constant across the whole tile. This
+// avoids allocating and folding an equality vector as large as the layer.
+fn evaluate<F: Field>(layer: &[Frac<F>], suffix: &[F], lambda: F) -> [F; 3] {
+    let split = (suffix.len() / 2).min(8);
+    let low = crate::eq_table(&suffix[..split], F::ONE);
+    let high = crate::eq_table(&suffix[split..], F::ONE);
+    debug_assert_eq!(layer.len(), 4 * low.len() * high.len());
+    let tiles = layer.par_chunks_exact(4 * low.len()).zip(&high);
+    #[cfg(feature = "parallel")]
+    let tiles = tiles.with_min_len(256 / low.len());
+    let evaluations = tiles.map(|(tile, &scale)| {
+        let mut samples = [F::ZERO; 3];
+        for (&weight, &[a0, b0, a1, b1]) in low.iter().zip(tile.as_chunks::<4>().0) {
+            // The batched numerator is ap*bq + aq*(bp + lambda*bq).
+            // Combine the second sibling's coordinates before interpolation.
+            let coords = |a: Frac<F>, b: Frac<F>| [a.p, a.q, b.p + lambda * b.q, b.q];
+            let zero = coords(a0, b0);
+            let mut v = coords(a1, b1);
+            let delta: [_; 4] = std::array::from_fn(|i| v[i] - zero[i]);
+            for sample in &mut samples {
+                *sample += weight * (v[0] * v[3] + v[1] * v[2]);
+                for i in 0..4 {
+                    v[i] += delta[i];
+                }
+            }
+        }
+        samples.map(|s| scale * s)
+    });
     let add = |a: [F; 3], b: [F; 3]| std::array::from_fn(|i| a[i] + b[i]);
     #[cfg(feature = "parallel")]
-    return evaluations.with_min_len(256).reduce(|| [F::ZERO; 3], add);
+    return evaluations.reduce(|| [F::ZERO; 3], add);
     #[cfg(not(feature = "parallel"))]
     evaluations.fold([F::ZERO; 3], add)
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;

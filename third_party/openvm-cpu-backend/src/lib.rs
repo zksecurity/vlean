@@ -33,3 +33,18 @@ mod whir;
 pub use backend::*;
 pub use device::*;
 pub use error::CpuProverError;
+
+/// Evaluate scale * eq(point, y) in little-endian bit order. Both the
+/// WHIR and GKR provers use this on each half of a split equality table.
+fn eq_table<F: p3_field::Field>(point: &[F], scale: F) -> Vec<F> {
+    let mut values = F::zero_vec(1 << point.len());
+    values[0] = scale;
+    for (j, &x) in point.iter().enumerate() {
+        let (lo, hi) = values[..2 << j].split_at_mut(1 << j);
+        for (a, b) in lo.iter_mut().zip(hi) {
+            *b = *a * x;
+            *a -= *b;
+        }
+    }
+    values
+}
