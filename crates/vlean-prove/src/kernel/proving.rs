@@ -40,7 +40,10 @@ pub fn prove_owned(
     traces: Traces,
 ) -> eyre::Result<Proof<SC>> {
     let d_pk = engine.device().transport_pk_to_device(pk);
-    crate::ProvingEngine::new(engine.device().params().clone())
-        .prove(&d_pk, proving_ctx_owned(traces))
-        .map_err(|e| eyre::eyre!("prover error: {e:?}"))
+    crate::prove_main(
+        &crate::ProvingEngine::new(engine.device().params().clone()),
+        &d_pk,
+        proving_ctx_owned(traces),
+    )
+    .map_err(|e| eyre::eyre!("prover error: {e:?}"))
 }

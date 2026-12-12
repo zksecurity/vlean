@@ -21,6 +21,8 @@
 
 mod backend;
 mod device;
+mod main_trace;
+pub use main_trace::prove_main;
 pub mod error;
 pub mod logup_zerocheck;
 pub mod merkle;

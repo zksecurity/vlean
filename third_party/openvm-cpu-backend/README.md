@@ -16,7 +16,11 @@ a running prefix, the variable being sampled and two tables for the remaining
 coordinates. WHIR uses linear-time out-of-domain evaluation, splits equality
 vectors by query block and hashes the rows of a query together. The device
 and commitment code used for local key generation is byte-identical to the
-release.
+release. Only the proving coordinator uses the main trace committer in
+`main_trace.rs`. It fills the release stack layout directly from witness rows,
+transposes transformed blocks into the codeword buffer and hashes the
+interleaved query groups. WHIR uses base-field transforms on the extension
+coordinates when the two fields choose the same root of unity.
 
 LogUp uses the indexed expressions from the generated circuit key. For
 interaction j with layout weight e[j], the count node gets coefficient

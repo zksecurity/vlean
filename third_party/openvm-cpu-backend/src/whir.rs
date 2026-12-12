@@ -1,7 +1,7 @@
 //! Optimized WHIR opening prover for the CPU backend.
 //!
 //! Key optimizations over the shared `prove_whir_opening`:
-//! - Uses allocation-free `eval_to_coeff_cpu` for MLE conversion
+//! - Uses blocked transforms for MLE conversion
 //! - Parallelized sumcheck inner loop and folding
 //! - Fused w_evals accumulation without intermediate vector allocation
 //! - Early drop of large intermediate data structures
@@ -26,15 +26,65 @@ use p3_util::log2_strict_usize;
 use tracing::instrument;
 
 use crate::{
-    device::eval_to_coeff_cpu,
     merkle::{build_digest_layers, hash_rows_with_padding, reinterpret_vec, CpuMerkleTree},
     two_adic::DftTwiddles,
 };
 
+// The PLE conversion applies a subset sum on the low bits after the
+// inverse DFT. WHIR applies a second subset sum over *all* bits. Finish
+// both low-bit passes in cache before combining the larger blocks.
+fn column_mle<F: TwoAdicField>(col: &[F], twiddles: &DftTwiddles<F>) -> Vec<F> {
+    let mut x = col.to_vec();
+    let tile = x.len().min(twiddles.size().max(4096));
+    x.par_chunks_exact_mut(tile).for_each(|block| {
+        for chunk in block.chunks_exact_mut(twiddles.size()) {
+            twiddles.idft_inplace(chunk);
+            Mle::coeffs_to_evals_inplace(chunk);
+        }
+        Mle::coeffs_to_evals_inplace(block);
+    });
+    let mut step = tile;
+    while step < x.len() {
+        x.par_chunks_exact_mut(2 * step).for_each(|block| {
+            let (lo, hi) = block.split_at_mut(step);
+            for (dst, src) in hi.iter_mut().zip(lo) {
+                *dst += *src;
+            }
+        });
+        step *= 2;
+    }
+    x
+}
+
+// A transform with a base-field root acts independently on each
+// coefficient in the extension basis. Check the actual choice of root.
+fn codeword<SC: StarkProtocolConfig>(coeffs: Vec<SC::EF>) -> Vec<SC::EF>
+where
+    SC::EF: TwoAdicField + Ord,
+    SC::F: TwoAdicField + Ord,
+{
+    let log_n = log2_strict_usize(coeffs.len());
+    if log_n > 0
+        && log_n <= SC::F::TWO_ADICITY
+        && SC::EF::two_adic_generator(log_n) == SC::F::two_adic_generator(log_n).into()
+    {
+        let matrix = p3_matrix::dense::RowMajorMatrix::new(
+            <SC::EF as BasedVectorSpace<SC::F>>::flatten_to_base(coeffs),
+            SC::D_EF,
+        );
+        let values = p3_dft::Radix2DFTSmallBatch::default()
+            .dft_batch(matrix)
+            .values;
+        <SC::EF as BasedVectorSpace<SC::F>>::reconstitute_from_base(values)
+    } else {
+        Radix2DitParallel::default().dft(coeffs)
+    }
+}
+
 /// Optimized WHIR opening prover for the CPU backend.
 ///
 /// Same protocol as `prove_whir_opening` in stark-backend, but with:
-/// - Allocation-free MLE conversion via `eval_to_coeff_cpu`
+/// - Blocked MLE conversion
 /// - Parallelized sumcheck evaluation and folding
 /// - Fused w_evals accumulation (no intermediate Vec allocation)
 /// - Early memory deallocation
@@ -75,13 +125,7 @@ where
     let mles: Vec<Vec<SC::F>> = tracing::info_span!("whir_mle_conversion").in_scope(|| {
         committed_mats
             .par_iter()
-            .flat_map(|(mat, _)| {
-                mat.par_columns().map(|col| {
-                    let mut x = eval_to_coeff_cpu(col, &twiddles);
-                    Mle::coeffs_to_evals_inplace(&mut x);
-                    x
-                })
-            })
+            .flat_map(|(mat, _)| mat.par_columns().map(|col| column_mle(col, &twiddles)))
             .collect()
     });
 
@@ -176,11 +220,10 @@ where
         let (g_tree, z_0) = if !is_last_round {
             let g_tree =
                 tracing::info_span!("whir_dft_merkle", round = whir_round).in_scope(|| {
-                    let dft = Radix2DitParallel::default();
                     let mut g_coeffs = g_mle.coeffs().to_vec();
                     debug_assert_eq!(g_coeffs.len(), 1 << (m - k_whir));
                     g_coeffs.resize(1 << (log_rs_domain_size - 1), SC::EF::ZERO);
-                    let g_rs = dft.dft(g_coeffs);
+                    let g_rs = codeword::<SC>(g_coeffs);
                     build_ef_merkle_tree_packed::<SC>(hasher, g_rs, 1 << k_whir)
                 });
             let g_commit = g_tree.root()?;
@@ -396,7 +439,11 @@ where
 /// unpacking the SIMD lanes. Only query roots and their ancestors are
 /// retained in the proof tree. Avoid materializing all the row digests
 /// and re-packing them once per level.
-fn hash_queries(values: &[BabyBear], width: usize, rows_per_query: usize) -> Vec<[BabyBear; 8]> {
+pub(crate) fn hash_queries(
+    values: &[BabyBear],
+    width: usize,
+    rows_per_query: usize,
+) -> Vec<[BabyBear; 8]> {
     use openvm_stark_backend::p3_symmetric::{
         CryptographicHasher, PaddingFreeSponge, PseudoCompressionFunction, TruncatedPermutation,
     };
@@ -454,6 +501,28 @@ mod tests {
     use openvm_stark_sdk::config::baby_bear_poseidon2::{
         default_duplex_sponge, BabyBearPoseidon2Config as SC, EF, F,
     };
+
+    #[test]
+    fn blocked_transforms_match_release_across_tiles() {
+        for skip in [2, 4, 8] {
+            let twiddles = DftTwiddles::new(skip);
+            let input: Vec<_> = (0..16384).map(|i| F::from_usize(i * i + 3)).collect();
+            let mut reference = crate::device::eval_to_coeff_cpu(&input, &twiddles);
+            Mle::coeffs_to_evals_inplace(&mut reference);
+            assert_eq!(column_mle(&input, &twiddles), reference);
+        }
+        let input: Vec<EF> = (0..8192)
+            .map(|i| {
+                <EF as BasedVectorSpace<F>>::from_basis_coefficients_fn(|j| {
+                    F::from_usize(i * i + j * 7)
+                })
+            })
+            .collect();
+        assert_eq!(
+            codeword::<SC>(input.clone()),
+            Radix2DitParallel::default().dft(input)
+        );
+    }
 
     #[test]
     fn matches_release_opening_and_transcript() {

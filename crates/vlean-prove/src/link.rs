@@ -164,8 +164,11 @@ impl LinkProver {
     }
 
     pub fn prove_ctx(&self, ctx: ProvingContext<PB>) -> Result<Proof<SC>> {
-        crate::ProvingEngine::new(self.engine.device().params().clone())
-            .prove(&self.device_pk, ctx)
-            .map_err(|e| eyre::eyre!("link proof: {e:?}"))
+        crate::prove_main(
+            &crate::ProvingEngine::new(self.engine.device().params().clone()),
+            &self.device_pk,
+            ctx,
+        )
+        .map_err(|e| eyre::eyre!("link proof: {e:?}"))
     }
 }
