@@ -797,17 +797,18 @@ fn with_scope_margin(mib: u64) -> u64 {
     (mib + mib.saturating_mul(8).div_ceil(100)).next_multiple_of(256)
 }
 
-/// The highest Link scope peak observed on a seven-batch Init prefix through Lean.Syntax
-/// (2026-12-12). Link 0 used 12 threads, the other six used 16. The keys are pinned in
-/// `vlean-join/tests/join/tests/production_key_pins.json`. Batch 6, containing Lean.Syntax,
-/// had the most interaction slots (15,071,328) and peaked at 7,754 MiB. The other six
-/// peaked at 6,906–7,042 MiB. This is a measurement of that prefix only.
-/// A Link verifies a K proof with the Link key, so re-measure whenever either key changes
-/// (`link_reservation_is_measured_for_the_pinned_keys`).
-const LINK_PEAK_MIB: u64 = 7754;
+/// Maximum Link scope peak (MiB, rounded up) for the compact instantiation
+/// keys on the 1,384-unit Init prefix, five batches on 16 vCPUs. The Links used
+/// 7–11 threads each.
+/// Re-measure when K or L changes (link_reservation_is_measured_for_the_pinned_keys).
+const LINK_PEAK_MIB: u64 = 4295;
+/// The longer Init prefix through Lean.Syntax peaked at 7,754 MiB on the
+/// earlier keys. Keep its allowance until the larger shapes have been
+/// remeasured too. The short prefix alone does not bound a large Link.
+const LARGE_LINK_FLOOR_MIB: u64 = 7754;
 
 fn link_mib() -> u64 {
-    with_scope_margin(LINK_PEAK_MIB)
+    with_scope_margin(LINK_PEAK_MIB.max(LARGE_LINK_FLOOR_MIB))
 }
 
 fn certificate_mib(rows: u64) -> u64 {
@@ -816,7 +817,7 @@ fn certificate_mib(rows: u64) -> u64 {
     with_scope_margin(1536 + rows.saturating_mul(6).div_ceil(1024))
 }
 
-// First-layer binary joins on the same Init prefix as LINK_PEAK_MIB peaked
+// First-layer binary joins on the longer Init prefix through Lean.Syntax peaked
 // at 4,176 MiB with sixteen threads.
 const BINARY_JOIN_PEAK_MIB: u64 = 4176;
 
@@ -2346,10 +2347,11 @@ mod tests {
 
     #[test]
     fn recursive_reservations_leave_headroom_over_scope_peaks() {
-        // The Link reservation is the measured maximum Link peak, 7,754 MiB, with the scope
+        // Keep at least the larger prefix allowance of 7,754 MiB with the scope
         // margin of 8% and at most one 256 MiB rounding step above it.
+        assert!(super::link_mib() * 100 >= super::LINK_PEAK_MIB * 108);
         assert!(super::link_mib() * 100 >= 7754 * 108);
-        assert!(super::link_mib() * 100 < 7754 * 108 + 256 * 100);
+        assert!(super::link_mib() * 100 < super::LINK_PEAK_MIB.max(7754) * 108 + 256 * 100);
         assert!(super::with_scope_margin(super::BINARY_JOIN_PEAK_MIB) * 100 >= 4176 * 108);
         assert!(super::with_scope_margin(2304) >= 2211 * 11 / 10);
     }
@@ -2365,16 +2367,16 @@ mod tests {
         .unwrap();
         let measured = serde_json::json!({
             "K": {
-                "cache": [47041609, 607513413, 1559960593, 1539631025, 826902642, 1822405590,
-                    854757691, 280480201],
-                "pre_hash": [6062796, 493305936, 1988115071, 783509556, 1513915924, 1097393812,
-                    1301026245, 880599976],
+                "cache": [412806113, 1301102851, 119577957, 1165397580, 1247490722,
+                    176555662, 1475314648, 226539283],
+                "pre_hash": [1797674448, 1030466285, 470260451, 1184616124, 1293629142,
+                    1221645562, 1748860325, 582000818],
             },
             "L": {
-                "cache": [893461915, 505264951, 16987740, 1542098106, 1926051176, 175274444,
-                    944852472, 830648221],
-                "pre_hash": [270598801, 1633924433, 321854626, 1644955092, 866139330, 933447583,
-                    1130402076, 1481884097],
+                "cache": [1100487735, 655339545, 75622644, 1363543388, 644075872,
+                    5594055, 633553387, 1032357278],
+                "pre_hash": [375996700, 70523650, 1418346823, 689397410, 1763149901,
+                    1213353291, 1235963621, 1202135147],
             },
         });
         for key in ["K", "L"] {
