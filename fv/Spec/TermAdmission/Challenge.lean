@@ -42,7 +42,7 @@ three theorems below would say nothing. The gaps to the circuit as it stands:
   implements it as a port that follows the rule case by case, one circuit rule
   per Lean derivation rule and per case of each con-leche function the
   premises use, except for the departures listed in docs/rules.md section
-  9.5: 840 rules in 18 families in crates/vlean-circuit/src/rule/nested_public/,
+  9.5: 848 rules in 18 families in crates/vlean-circuit/src/rule/nested_public/,
   each naming in a comment the declaration and case it implements. The private
   compile/check/restore pipeline is removed, so the circuit admits a nested
   block only through these rules, and the theorem covers such a block to the
@@ -52,14 +52,12 @@ three theorems below would say nothing. The gaps to the circuit as it stands:
   certificate's facts and every packed code below 2^28, level-comparison
   offsets below 2^20, positive equality read as equality of store ids, so
   the recorder must intern terms, and every recursor type and rule right-hand
-  side inside the block's axiom set. The rule itself, as written, has no
-  certificate for a nested block with an `optParam` or `autoParam` field whose
-  wrapped type is not rigid (OptRose in tests/lean/NestedProducerShapes.lean,
-  a field `optParam Unit ()`): comparing `Unit` with `optParam Unit ()` needs
-  the `wrapper` arms of ScalarCompare, which require a rigid wrapped type, and
-  `Unit` is a definition. OptRose is a synthetic block written for the tests,
-  and con-leche accepts it: there the rule is stricter than con-leche. A
-  block that Lean's kernel treats as
+  side inside the block's axiom set. The wrapper comparison can read a
+  monomorphic type alias with a rigid body, as in OptRose in
+  tests/lean/NestedProducerShapes.lean. The six shift shortcuts use store
+  bounds to apply the identities in Proof/Families/NestedShiftBounds.lean.
+  The circuit's use of those bounds is checked by inspection and tests.
+  A block that Lean's kernel treats as
   nested, such as one with a field `Ignores (VecLike E 0)` where
   `def Ignores (_ : Type) := Nat`, can still be admitted as an ordinary family,
   with a family recursor, through the erased-field case that the family rules
@@ -105,17 +103,17 @@ occur, tele, level, header, walk, classes, generator, recursor, iota, tables)
 compare the circuit rules with that Rust mirror; the other six (view, infer,
 compare, select, apart, seal) have hand-built accepted and rejected rows, and
 those families meet the mirror's checker only through the blocks the recorder
-emits. The circuit rules are not themselves compared with Lean. Of the 48
-nested blocks of the eight test inputs, 47 are recorded, replay in the
-reference checker with nothing assumed and pass the constraint debugger, and
-OptRose is declined; Lean.Syntax is recorded and passes too; ApLevels and
+emits. The circuit rules are not themselves compared with Lean. All 48
+nested blocks of the eight test inputs, including OptRose, are recorded,
+replay in the reference checker with nothing assumed and pass the constraint
+debugger. Lean.Syntax is recorded and passes too; ApLevels and
 Lean.Syntax are proved and verified with the production kernel. No test links
 or joins a proof with a nested block. Outside the test suite, the 46 distinct
 safe nested blocks of Lean 4.36.0's Init, Std and Lean and of Mathlib v4.36.0
-are all certified by the rule's checker and accepted by con-leche; 45 pass the
-same path, and the recording of Lean.Meta.Grind.Arith.Cutsat.EqCnstr did not
-finish in 77 minutes (the ignored test
-tests::nested::export_nested_blocks_full_path reproduces the runs).
+are all certified by the rule's checker and accepted by con-leche. All 46
+record and replay with nothing assumed, including Lean.Meta.Grind.Arith.Cutsat.EqCnstr.
+The ignored test tests::nested::export_nested_blocks_full_path reproduces the
+runs. See fv/README.md for the constraint debugger coverage and proving limits.
 
 `soundnessStandard` is the same conclusion for a history whose only axioms are
 standard. `noFalseType` is consistency in con-leche's sense: such a history
