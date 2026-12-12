@@ -48,8 +48,7 @@ theorem inferLams {source : Environment} {stage : Context} {ps : List Name} {vie
 
 theorem abstractRange_skip (e : ConLeche.Expr) (i k c : Nat) (h : e.fvarRange ≤ i) :
     e.abstractRange i k c = e := by
-  apply abstractRange_eq_self
-  induction e <;> simp_all [ConLeche.Expr.fvarsBelow, ConLeche.Expr.fvarRange, Nat.max_le] <;> omega
+  exact abstractRange_eq_self (ConLeche.Expr.fvarsBelow_iff.mpr h)
 
 theorem abstractPrefix_eq_range : ∀ (k c : Nat) (e : ConLeche.Expr),
     ConLeche.Expr.abstractPrefix k c e = e.abstractRange 0 k c
@@ -57,5 +56,26 @@ theorem abstractPrefix_eq_range : ∀ (k c : Nat) (e : ConLeche.Expr),
   | k + 1, c, e => by
     rw [ConLeche.Expr.abstractPrefix, abstractPrefix_eq_range k (c + 1), abstractRange_succ]
     simp
+
+theorem reverseSubs_eq_reverse {vs xs : List ConLeche.Expr} (h : ReverseSubs vs xs) :
+    xs = vs.reverse := by
+  induction h with
+  | nil => rfl
+  | cons x vs xs prev ih => simp [ih]
+
+theorem instantiateList_bvar_reverseSubs
+    (vs xs : List ConLeche.Expr) (j d level : Nat) (ty : ConLeche.Expr)
+    (hr : ReverseSubs vs xs) (hd : d ≤ j) (hi : j - d < xs.length)
+    (hv : xs[xs.length - 1 - (j - d)]? = some (.fvar level ty)) :
+    (ConLeche.Expr.bvar j).instantiateList vs d = .fvar level ty := by
+  have heq := reverseSubs_eq_reverse hr
+  subst xs
+  have hi' : j - d < vs.length := by simpa using hi
+  have hidx : vs[j - d] = .fvar level ty := by
+    have hv' := (List.getElem?_eq_some_iff.mp hv).2
+    rw [List.getElem_reverse] at hv'
+    have hnum : vs.length - 1 - (vs.length - 1 - (j - d)) = j - d := by omega
+    simpa [hnum] using hv'
+  simp [ConLeche.Expr.instantiateList, Nat.not_lt_of_ge hd, hi', hidx]
 
 end VLean.Core.Families.Nested.PublicCheck
