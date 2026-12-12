@@ -27,6 +27,10 @@ type Key = (&'static str, usize);
 type Statement = (u8, crate::Words, crate::Words);
 const RECURSION_CAP: u64 = 10_240;
 const CPU_SCALE: usize = 1000;
+// Temporary keygen scratch. After construction the keys fit in the
+// supervisor allowance already deducted from MemAvailable.
+const PUBLICATION_MIB: u64 = 1024;
+type PublicationKeys = Option<Result<vlean_verify::Verifier>>;
 
 #[derive(Clone, Copy, Default)]
 struct Resources {
@@ -573,7 +577,7 @@ impl Machine {
             .saturating_sub(self.planning_threads);
         (self.jobs >= 2
             && spare >= 2
-            && self.mib.saturating_sub(self.ordinary_planning_max(budget)) >= 1024)
+            && self.mib.saturating_sub(self.ordinary_planning_max(budget)) >= PUBLICATION_MIB)
             .then(|| spare.min(self.cores.div_ceil(4)))
     }
 
@@ -830,6 +834,7 @@ fn join_mib(join: &super::JoinJob) -> u64 {
 
 struct Queue<'a> {
     scopes: &'a Scopes<'a>,
+    publication: Resources,
     budget: Budget,
     machine: Machine,
     active: Vec<Running>,
@@ -1416,7 +1421,7 @@ impl Queue<'_> {
     fn resources(&self) -> Resources {
         self.active
             .iter()
-            .fold(Resources::default(), |used, job| used.add(self.charge(job)))
+            .fold(self.publication, |used, job| used.add(self.charge(job)))
     }
 
     /// There is at most one pre-proving kernel scope. It fits at its full
@@ -1946,21 +1951,10 @@ impl Scopes<'_> {
         Ok(Machine::new(self)?.recording_mib)
     }
 
-    /// During recording the supervisor can derive the publication keys in
-    /// parallel. Stay within spare cores and leave room for the planner to
-    /// use its entire ordinary allocation even if the scope has to grow.
-    pub(crate) fn publication_pool(&self, budget: Budget) -> Option<rayon::ThreadPool> {
-        let threads = Machine::new(self).ok()?.publication_threads(budget)?;
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(threads)
-            .build()
-            .ok()
-    }
-
     pub(crate) fn schedule(
         &self,
         cached: Option<&StoredPlan>,
-        prepare: Option<&'static str>,
+        preparation: Option<(&'static str, &mut PublicationKeys)>,
         budget: Budget,
         partial: bool,
         timings: &mut RunTimings,
@@ -1968,10 +1962,12 @@ impl Scopes<'_> {
     ) -> Result<(Option<StoredPlan>, Result<()>)> {
         check_interrupted()?;
         let machine = Machine::new(self)?;
+        let prepare = preparation.as_ref().map(|(stage, _)| *stage);
         let (out, events) = mpsc::channel();
         let start = Instant::now();
         let mut q = Queue {
             scopes: self,
+            publication: Resources::default(),
             budget,
             machine,
             active: vec![],
@@ -1995,18 +1991,66 @@ impl Scopes<'_> {
             completed_cpu: 0.0,
             previous_cpu: None,
         };
+        // A single machine snapshot governs both the supervisor and workers.
+        // Derive keys independently, without reading any worker artifacts.
+        thread::scope(|scope| {
+            let keys = preparation.and_then(|(_, slot)| {
+                if slot.is_some() {
+                    return None;
+                }
+                let threads = q.machine.publication_threads(budget)?;
+                let pool = rayon::ThreadPoolBuilder::new()
+                    .num_threads(threads)
+                    .build()
+                    .ok()?;
+                let task = thread::Builder::new()
+                    .spawn_scoped(scope, move || pool.install(vlean_verify::Verifier::local))
+                    .ok()?;
+                q.publication = Resources {
+                    mib: PUBLICATION_MIB,
+                    threads,
+                    cpu: threads * CPU_SCALE,
+                    jobs: 0,
+                };
+                Some((task, slot))
+            });
+            let result = q.run(
+                cached,
+                prepare,
+                timings,
+                commit_plan,
+                keys.as_ref().map(|(task, _)| task),
+            );
+            if let Some((task, slot)) = keys {
+                *slot = Some(task.join().unwrap_or_else(|e| std::panic::resume_unwind(e)));
+            }
+            result
+        })
+    }
+}
+
+impl Queue<'_> {
+    fn run(
+        &mut self,
+        cached: Option<&StoredPlan>,
+        prepare: Option<&'static str>,
+        timings: &mut RunTimings,
+        commit_plan: impl FnOnce() -> Result<()>,
+        keys: Option<&thread::ScopedJoinHandle<'_, Result<vlean_verify::Verifier>>>,
+    ) -> Result<(Option<StoredPlan>, Result<()>)> {
+        let start = self.start;
         let mut planned = None;
         let mut commit_plan = Some(commit_plan);
-        if let Some(key) = q.planner {
-            let full = q.machine.ordinary_planning_max(budget);
-            q.pending.push(Work::new(
+        if let Some(key) = self.planner {
+            let full = self.machine.ordinary_planning_max(self.budget);
+            self.pending.push(Work::new(
                 key,
-                q.machine.planning_mib(budget),
+                self.machine.planning_mib(self.budget),
                 full,
                 vec![],
                 vec![],
             ));
-            let suggest = (q.machine.mib.saturating_sub(6144) / 2).saturating_mul(1024) / 25;
+            let suggest = (self.machine.mib.saturating_sub(6144) / 2).saturating_mul(1024) / 25;
             if suggest >= 10_000 {
                 eprintln!(
                     "Suggested --rows for this machine: {}",
@@ -2014,28 +2058,28 @@ impl Scopes<'_> {
                 );
             }
         } else {
-            q.plan(cached.ok_or_else(|| eyre!("missing proof plan"))?, false)?;
+            self.plan(cached.ok_or_else(|| eyre!("missing proof plan"))?, false)?;
         }
         let outcome = loop {
             check_interrupted()?;
-            while let Ok(event) = q.events.try_recv() {
-                q.receive(event)?;
+            while let Ok(event) = self.events.try_recv() {
+                self.receive(event)?;
             }
             let mut i = 0;
-            while i < q.active.len() {
-                if let Some(status) = q.active[i].child.try_wait()? {
-                    if q.complete(i, status, timings)? {
-                        q.planner = None;
+            while i < self.active.len() {
+                if let Some(status) = self.active[i].child.try_wait()? {
+                    if self.complete(i, status, timings)? {
+                        self.planner = None;
                         timings.add(prepare.unwrap(), start);
-                        let plan = load(self.run)?;
+                        let plan = load(self.scopes.run)?;
                         if plan.batches.is_empty()
-                            || (!partial && !plan.inventory.excluded.is_empty())
+                            || (!self.partial && !plan.inventory.excluded.is_empty())
                         {
                             commit_plan.take().unwrap()()?;
                             check_interrupted()?;
                             return Ok((Some(plan), Ok(())));
                         }
-                        q.plan(&plan, true)?;
+                        self.plan(&plan, true)?;
                         commit_plan.take().unwrap()()?;
                         planned = Some(plan);
                     }
@@ -2043,49 +2087,52 @@ impl Scopes<'_> {
                     i += 1;
                 }
             }
-            let reason = q.admit()?;
-            let used = q.resources();
+            if keys.is_none_or(|task| task.is_finished()) {
+                self.publication = Resources::default();
+            }
+            let reason = self.admit()?;
+            let used = self.resources();
             timings.peak_proof_jobs = timings.peak_proof_jobs.max(used.jobs);
-            q.progress(false);
-            if q.active.is_empty() {
-                if let Some((index, error)) = q.failed.pop_first() {
+            self.progress(false);
+            if self.active.is_empty() && self.publication.threads == 0 {
+                if let Some((index, error)) = self.failed.pop_first() {
                     ensure!(
-                        q.planner.is_none(),
+                        self.planner.is_none(),
                         "planner not complete for partial recovery"
                     );
                     ensure!(
-                        (0..index).all(|i| q.done.contains(&("kernel", i))),
+                        (0..index).all(|i| self.done.contains(&("kernel", i))),
                         "lower-index kernel jobs have not finished before recovering batch {index}"
                     );
                     break Err(error);
                 }
                 ensure!(
-                    q.pending.is_empty(),
+                    self.pending.is_empty(),
                     "no ready job fits {} MiB and {} threads ({reason})",
-                    q.machine.mib,
-                    q.machine.threads
+                    self.machine.mib,
+                    self.machine.threads
                 );
                 break Ok(());
             }
             let waiting = Instant::now();
-            if let Ok(event) = q.events.recv_timeout(Duration::from_millis(150)) {
-                q.receive(event)?;
+            if let Ok(event) = self.events.recv_timeout(Duration::from_millis(150)) {
+                self.receive(event)?;
             }
             *timings.idle_slot_seconds.entry(reason).or_default() +=
-                q.machine.capacity().cpu.saturating_sub(used.cpu) as f64 / CPU_SCALE as f64
+                self.machine.capacity().cpu.saturating_sub(used.cpu) as f64 / CPU_SCALE as f64
                     * waiting.elapsed().as_secs_f64();
         };
         check_interrupted()?;
-        q.progress(true);
+        self.progress(true);
         if let Some(plan) = &planned {
-            if let Err(error) = plan.jobs.prune(self.run) {
+            if let Err(error) = plan.jobs.prune(self.scopes.run) {
                 eprintln!("cannot prune obsolete job files: {error:#}");
             }
-            if let Err(error) = prune_certificates(plan, self.run) {
+            if let Err(error) = prune_certificates(plan, self.scopes.run) {
                 eprintln!("cannot prune unreferenced certificates: {error:#}");
             }
         }
-        if let Some(started) = q.proving {
+        if let Some(started) = self.proving {
             timings.proving_seconds += started.elapsed().as_secs_f64();
             timings.proving_busy_cores = ["kernel", "link", "join"]
                 .iter()

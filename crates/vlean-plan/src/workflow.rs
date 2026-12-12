@@ -452,26 +452,14 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 } else {
                     "plan"
                 };
-                // Generate the same independent release verifier while the
-                // planner is recording. Never take keys from a worker or
-                // the work directory. On small hosts defer until publication.
-                let pool = scopes.publication_pool(budget);
-                streamed = Some(std::thread::scope(|scope| {
-                    let keys = pool.and_then(|pool| {
-                        std::thread::Builder::new()
-                            .spawn_scoped(scope, move || {
-                                pool.install(vlean_verify::Verifier::local)
-                            })
-                            .ok()
-                    });
-                    let result =
-                        scopes.schedule(None, Some(stage), budget, partial, timings, || {
-                            save_state(&recovery)
-                        });
-                    publication_keys = keys
-                        .map(|task| task.join().unwrap_or_else(|e| std::panic::resume_unwind(e)));
-                    result
-                })?);
+                streamed = Some(scopes.schedule(
+                    None,
+                    Some((stage, &mut publication_keys)),
+                    budget,
+                    partial,
+                    timings,
+                    || save_state(&recovery),
+                )?);
             } else {
                 scopes.launch("plan", 0, scopes.recording_mib()?, None, None)?;
                 timings.add("plan", stage_start);
@@ -585,7 +573,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 )?;
                 streamed = Some(scopes.schedule(
                     None,
-                    Some("recover-plan"),
+                    Some(("recover-plan", &mut publication_keys)),
                     budget,
                     partial,
                     timings,
