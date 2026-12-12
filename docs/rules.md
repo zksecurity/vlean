@@ -45,8 +45,9 @@ rule-name
   `DefEq`) has `lbr = 0`. Every row that provides a judgment fact enforces this by a lookup of
   the field's store entry with `lbr = 0`, so individual rule displays do not repeat it.
   For example, `red-beta` cannot provide `Red(app (lam (sort 0) (bvar 0)) (bvar 0), bvar 0)`.
-- **Preconditions of structural relations** are enforced on every row that provides the fact,
-  including shortcut rows: `Inst(e, s, k)` requires `lbr(s) = 0`; `LInst(e, us)` and
+- **Preconditions of structural relations** hold for every fact. For `Inst(e, s, k)`, the leaves
+  check `lbr(s) = 0` and every recursive row passes the same `s` to a strict child.
+  On each providing row, `LInst(e, us)` and
   `LInstS(e, us)` require `fvb(e) = 0`; `Abs(e, s, d, k)` requires that the entries of `s` are free variables at levels
   `d + len(s) - 1, ..., d`.
 

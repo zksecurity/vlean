@@ -78,7 +78,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (256 AIRs and 30,806 columns, section 8.13) exceeds both assumptions; the soundness level of the actual verifying key is checked instead (section 8.12). |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (256 AIRs and 30,538 columns, section 8.13) exceeds both assumptions; the soundness level of the actual verifying key is checked instead (section 8.12). |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -1381,7 +1381,7 @@ Budgets per kernel proof under the app preset:
   reached. **Interactions per row are the quantity to minimise.**
 
 K registers 256 AIRs, filling the recursion verifier's 256-child-AIR limit (section 8.13).
-Its 30,806 columns also exceed the preset assumption. The soundness level of the actual verifying key is
+Its 30,538 columns also exceed the preset assumption. The soundness level of the actual verifying key is
 therefore computed and required to be at least 100 bits. K's own key generation in
 `vlean-circuit` does not check it: the check is made when L is built over K
 (`LinkKey::new` in `vlean-link`), so the pipeline, join key generation and the native
@@ -1511,7 +1511,9 @@ LogUp cost per row is the sum over its members, not the maximum, and every row o
 pays the group's full interaction width. Groups therefore hold the cold path: inductive admission
 (including nested inductives), its structural helpers, the direct-admission AIRs, the
 block-relative digest AIRs, quotients, Strings, level simplification, and natural-number
-arithmetic. The hot base calculus stays one AIR per rule: stores, expression and level digests,
+arithmetic. Two groups collect the projection and let rows of `inst`, `abs` and `linsts`,
+one group per constructor. This frees four AIRs for the compact instantiation shortcuts.
+The other base rules keep individual AIRs, including stores, expression and level digests,
 `inst-*`, `abs-*`, `linst*`, `get-*`, `spine-*`, the level rules, `check-*`, `infer-*`, the base
 `red-*` and `defeq-*` rules, the original iota, projection and structure eta rules, and the
 admission rules of axioms, definitions, theorems, and opaque constants. The rules of the
@@ -3209,7 +3211,8 @@ assumption is exceeded (section 8.12). Registered budgets:
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,426 | 100.107973 |
 
 K's figures above were measured before the nested certificate (`docs/rules.md` section 9.5)
-added 18 AIRs and 255 buses. K now has 256 AIRs, 420 buses and 30,806 columns.
+added 18 AIRs and 255 buses. With compact instantiation K has 256 AIRs (46 groups),
+420 buses and 30,538 columns. The app(24) calculator reports 100.089831 bits for this key.
 The table's DAG rows and VK-specific bits predate the port. Before the port K used 165 buses, and its largest
 individual width, interaction count and scalar constraint count were 791, 741 and 761. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97

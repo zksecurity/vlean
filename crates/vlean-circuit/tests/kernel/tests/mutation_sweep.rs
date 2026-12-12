@@ -58,12 +58,12 @@ fn inactive_exception(label: &str, col: usize, row: &[F]) -> bool {
         "PAD" => {
             matches!(col, 1 | 3..=24 | 26..=61 | 63..=112 | 114..=115 | 117..=118 | 120..=127 | 131..=135 | 139..=141 | 143 | 145..=147 | 149..=151 | 153..=154 | 156..=157 | 159 | 161..=162)
         }
-        "inst-app padding" => matches!(col, 1..=64),
+        "inst-app padding" => matches!(col, 1..=26),
         _ => false,
     }
 }
 
-fn sweep(m: &Mutations, traces: &Traces, air: usize, r: usize, label: &str) {
+pub(super) fn sweep(m: &Mutations, traces: &Traces, air: usize, r: usize, label: &str) {
     let trace = traces[air].as_ref().unwrap();
     let width = trace.matrix.width;
     let height = trace.matrix.values.len() / width;
@@ -133,8 +133,8 @@ fn sweep(m: &Mutations, traces: &Traces, air: usize, r: usize, label: &str) {
 fn single_cell_mutations_stay_within_reviewed_exceptions() {
     let m = Mutations::new();
     let fixture = |i: usize| m.honest(&emit(BATCHES[i].1, BATCHES[i].2));
-    let phase = fixture(0);
-    let init = fixture(2);
+    let mut phase = fixture(0);
+    let mut init = fixture(2);
     let (air, _) = m.circuit.locate("expression-2").unwrap();
     let vlean_circuit::Table::Single(spec) = &m.circuit.tables()[air - 2] else {
         unreachable!()
@@ -163,10 +163,10 @@ fn single_cell_mutations_stay_within_reviewed_exceptions() {
         }
         sweep(&m, traces, air, r, label);
     }
-    let imports = fixture(1);
+    let mut imports = fixture(1);
     for rule in ["inst-app", "red-app", "red-beta"] {
         let (air, _) = m.circuit.locate(rule).unwrap();
-        let traces = [&phase, &imports, &init]
+        let traces = [&mut phase, &mut imports, &mut init]
             .into_iter()
             .find(|ts| ts[air].is_some() && !rule_rows(&m.circuit, ts, rule).1.is_empty())
             .unwrap();
@@ -175,16 +175,13 @@ fn single_cell_mutations_stay_within_reviewed_exceptions() {
             sweep(&m, traces, air, r, rule);
         }
         if rule == "inst-app" {
-            let t = traces[air].as_ref().unwrap();
-            assert!(t
-                .matrix
-                .values
-                .chunks_exact(t.matrix.width)
-                .nth(3)
-                .unwrap()
-                .iter()
-                .all(|&x| x == F::ZERO));
-            sweep(&m, traces, air, 3, "inst-app padding");
+            // The compact fixture can fill its whole power-of-two table.
+            // Append a padding block and sweep the first inactive row.
+            let t = traces[air].as_mut().unwrap();
+            assert_eq!(t.matrix.width, 28);
+            let height = t.matrix.values.len() / t.matrix.width;
+            t.matrix.values.resize(2 * t.matrix.values.len(), F::ZERO);
+            sweep(&m, traces, air, height, "inst-app padding");
         }
     }
     for air in [vlean_circuit::RANGE16_AIR, vlean_circuit::RANGE12_AIR] {

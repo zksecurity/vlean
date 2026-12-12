@@ -1,8 +1,8 @@
 //! Which rule AIRs share a selector group (DESIGN.md section 8.13).
 //!
 //! Every row of a group pays the LogUp cost of all its members' interactions, so only cold-path
-//! rules are grouped: inductive admission and its structural helpers. The hot base calculus
-//! stays one AIR per rule. Members must be row-local and have a silent padding row
+//! rules and narrow families are grouped. The frequent application and binder
+//! substitutions stay one AIR per rule. Members must be row-local and have a silent padding row
 //! (`Group::new` checks both).
 
 use std::sync::Arc;
@@ -14,6 +14,17 @@ use crate::{
 
 /// Group name and member rule AIRs, in selector order.
 pub const GROUPS: &[(&str, &[&str])] = &[
+    // Keep room for the four CompactInst shortcuts under the 256-AIR
+    // recursion limit. Keep the two constructor shapes separate so a
+    // let-only trace does not pay for projection slot openings.
+    (
+        "group-projection-substitution",
+        &["inst-proj", "abs-proj", "linsts-proj"],
+    ),
+    (
+        "group-let-substitution",
+        &["inst-let", "abs-let", "linsts-let"],
+    ),
     (
         "group-quotient",
         &[
