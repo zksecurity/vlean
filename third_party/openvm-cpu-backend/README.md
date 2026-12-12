@@ -2,7 +2,8 @@
 
 Vendored from [openvm-org/stark-backend](https://github.com/openvm-org/stark-backend/tree/a6b4761ad9a098f3a166740d22ad60b96400cd65/crates/cpu-backend) v2.1.0.
 The import copies src and both upstream licenses. The manifest expands workspace
-dependencies, omits upstream benchmarks and uses the workspace's pinned Git tag
+dependencies, omits upstream benchmarks, keeps metrics opt-in,
+and uses the workspace's pinned Git tag
 for openvm-stark-backend. The verifier, transcript and recursion circuits still
 come from upstream. Compare src against that commit to audit the local changes.
 
@@ -17,4 +18,5 @@ interaction j with layout weight e[j], the count node gets coefficient
 e[j] and message field k gets e[j] times beta^k. The constant bus term
 uses k equal to the message length. The prover sums repeated coefficients
 before evaluating rows. The constraint and interaction sums reuse the same
-node values. The proof still contains separate sums in upstream order.
+node values. Both GKR inputs and the first round evaluate groups of rows
+using the target field packing. The proof still contains separate sums in upstream order.

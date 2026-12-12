@@ -38,8 +38,8 @@ use openvm_stark_backend::{
 };
 use p3_dft::TwoAdicSubgroupDft;
 use p3_field::{
-    batch_multiplicative_inverse, ExtensionField, Field, PackedValue, PrimeCharacteristicRing,
-    TwoAdicField,
+    batch_multiplicative_inverse, ExtensionField, Field, PackedFieldExtension, PackedValue,
+    PrimeCharacteristicRing, TwoAdicField,
 };
 use p3_matrix::dense::RowMajorMatrix;
 use p3_maybe_rayon::prelude::*;
@@ -48,6 +48,11 @@ use tracing::{debug, info_span, instrument};
 
 use crate::backend::CpuBackend;
 mod gkr;
+
+type PackedBase<S> = <<S as StarkProtocolConfig>::F as Field>::Packing;
+type PackedExt<S> = <<S as StarkProtocolConfig>::EF as ExtensionField<
+    <S as StarkProtocolConfig>::F,
+>>::ExtensionPacking;
 
 // ============================================================================
 // Batch DFT helpers for row-major sumcheck
@@ -356,18 +361,27 @@ where
                 let evaluator = helper.evaluator_packed(&packed_row_parts);
                 eval_nodes_into(&evaluator, &helper.constraints_dag.nodes, &mut node_buf);
 
-                for lane in 0..z_count {
-                    let node = |i: usize| node_buf[i].as_slice()[lane];
-                    let out = &mut results[(z_base + lane) * d + ci];
-                    let [p, q] = weights.evaluate(node);
-                    out[0] = eq * p;
-                    out[1] = eq * q;
-                    if ci + 1 < d {
-                        let constraint_eval =
-                            zip(lambda_pows, &helper.constraints_dag.constraint_idx)
-                                .fold(SC::EF::ZERO, |acc, (&lp, &idx)| acc + lp * node(idx));
-                        out[2] = eq * constraint_eval * zerofier_inv;
+                // Keep the entire dot product packed. Unpack only the
+                // three results, not every input term of every lane.
+                let dot = |terms: &[(usize, SC::EF)]| {
+                    terms.iter().fold(PackedExt::<SC>::ZERO, |acc, &(idx, w)| {
+                        acc + PackedExt::<SC>::from(w) * node_buf[idx]
+                    })
+                };
+                let p = dot(&weights.counts);
+                let q = dot(&weights.messages) + weights.bus;
+                let mut constraint = PackedExt::<SC>::ZERO;
+                if ci + 1 < d {
+                    for (&lp, &idx) in zip(lambda_pows, &helper.constraints_dag.constraint_idx) {
+                        constraint += PackedExt::<SC>::from(lp) * node_buf[idx];
                     }
+                }
+                for lane in 0..z_count {
+                    results[(z_base + lane) * d + ci] = [
+                        eq * p.extract(lane),
+                        eq * q.extract(lane),
+                        eq * constraint.extract(lane) * zerofier_inv,
+                    ];
                 }
             }
         }
@@ -686,35 +700,6 @@ where
             is_last_row: sels[2],
             public_values: &self.public_values,
         }
-    }
-
-    /// Build row_parts from row-major matrices for a given row index.
-    /// This is the performance-critical row-major access pattern:
-    /// each row is contiguous in memory.
-    fn build_row_parts(
-        mats: &[(&RowMajorMatrix<SC::F>, bool)],
-        row_idx: usize,
-        height: usize,
-    ) -> Vec<Vec<SC::F>> {
-        let is_first = SC::F::from_bool(row_idx == 0);
-        let is_transition = SC::F::from_bool(row_idx != height - 1);
-        let is_last = SC::F::from_bool(row_idx == height - 1);
-
-        let mut row_parts = Vec::with_capacity(mats.len() + 1);
-        row_parts.push(vec![is_first, is_transition, is_last]);
-
-        for &(mat, is_rot) in mats {
-            let mat_height = mat.values.len() / mat.width;
-            let idx = if is_rot {
-                (row_idx + 1) % mat_height
-            } else {
-                row_idx % mat_height
-            };
-            let start = idx * mat.width;
-            // Contiguous row access — the key cache locality optimization
-            row_parts.push(mat.values[start..start + mat.width].to_vec());
-        }
-        row_parts
     }
 }
 
@@ -1261,25 +1246,48 @@ where
                 let helper = &prover.eval_helpers[i];
                 let mats = helper.view_mats_rowmaj(&ctx.per_trace[i].1);
                 let mut nodes = Vec::with_capacity(helper.constraints_dag.nodes.len());
-                for row in 0..columns[0].len() {
-                    let parts = RowMajorEvalHelper::<SC>::build_row_parts(
-                        &mats,
-                        (start + row) % height,
-                        height,
-                    );
+                let mut parts = vec![vec![PackedBase::<SC>::ZERO; 3]];
+                parts.extend(
+                    mats.iter()
+                        .map(|(m, _)| vec![PackedBase::<SC>::ZERO; m.width]),
+                );
+                let len = columns[0].len();
+                for row in (0..len).step_by(PackedBase::<SC>::WIDTH) {
+                    // Lifting repeats the trace, including its row selectors.
+                    // A rotated column wraps at its own matrix height.
+                    let index = |lane| (start + row + lane) % height;
+                    parts[0][0] = PackedBase::<SC>::from_fn(|l| SC::F::from_bool(index(l) == 0));
+                    parts[0][2] =
+                        PackedBase::<SC>::from_fn(|l| SC::F::from_bool(index(l) == height - 1));
+                    parts[0][1] = PackedBase::<SC>::ONE - parts[0][2];
+                    for (dst, &(mat, rot)) in parts[1..].iter_mut().zip(&mats) {
+                        let h = mat.values.len() / mat.width;
+                        for (j, v) in dst.iter_mut().enumerate() {
+                            *v = PackedBase::<SC>::from_fn(|l| {
+                                let r = (index(l) + usize::from(rot)) % h;
+                                mat.values[r * mat.width + j]
+                            });
+                        }
+                    }
                     eval_nodes_into(
-                        &helper.evaluator(&parts),
+                        &helper.evaluator_packed(&parts),
                         &helper.constraints_dag.nodes,
                         &mut nodes,
                     );
                     for (column, ia) in columns.iter_mut().zip(helper.interactions) {
-                        let mut q = alpha_logup
-                            + prover.beta_pows[ia.message.len()]
-                                * SC::F::from_u32(u32::from(ia.bus_index) + 1);
+                        let mut q = PackedExt::<SC>::from(
+                            alpha_logup
+                                + prover.beta_pows[ia.message.len()]
+                                    * SC::F::from_u32(u32::from(ia.bus_index) + 1),
+                        );
                         for (&idx, &beta) in ia.message.iter().zip(&prover.beta_pows) {
-                            q += beta * nodes[idx];
+                            q += PackedExt::<SC>::from(beta) * nodes[idx];
                         }
-                        column[row] = Frac::new((nodes[ia.count] * norm).into(), q);
+                        let counts = nodes[ia.count] * norm;
+                        for lane in 0..PackedBase::<SC>::WIDTH.min(len - row) {
+                            column[row + lane] =
+                                Frac::new(counts.as_slice()[lane].into(), q.extract(lane));
+                        }
                     }
                 }
             });

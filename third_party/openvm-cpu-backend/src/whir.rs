@@ -124,32 +124,26 @@ where
             for round in 0..k_whir {
                 debug_assert_eq!(f_evals.len(), 1 << (m - round));
 
-                let s_deg = 2;
-                let hypercube_dim = m - round - 1;
-
-                // Parallelized sumcheck evaluation
-                let s_evals: Vec<SC::EF> = (1..=s_deg)
-                    .map(|x_idx| {
-                        let x: SC::F = SC::F::from_usize(x_idx);
-                        (0..(1usize << hypercube_dim))
-                            .into_par_iter()
-                            .map(|y| {
-                                let f_0 = f_evals[y << 1];
-                                let f_1 = f_evals[(y << 1) + 1];
-                                let f_x = f_0 + (f_1 - f_0) * x;
-                                let w_0 = w_evals[y << 1];
-                                let w_1 = w_evals[(y << 1) + 1];
-                                let w_x = w_0 + (w_1 - w_0) * x;
-                                f_x * w_x
-                            })
-                            .sum::<SC::EF>()
-                    })
-                    .collect();
-
-                for &eval in &s_evals {
+                // Both samples use the same pairs. At x=1 take the
+                // odd row, and at x=2 add the first difference once.
+                let samples = f_evals
+                    .par_chunks_exact(2)
+                    .zip(w_evals.par_chunks_exact(2))
+                    .map(|(f, w)| {
+                        let f2 = f[1] + (f[1] - f[0]);
+                        let w2 = w[1] + (w[1] - w[0]);
+                        [f[1] * w[1], f2 * w2]
+                    });
+                let zero = [SC::EF::ZERO; 2];
+                let add = |a: [SC::EF; 2], b: [SC::EF; 2]| [a[0] + b[0], a[1] + b[1]];
+                #[cfg(feature = "parallel")]
+                let s_evals = samples.with_min_len(256).reduce(|| zero, add);
+                #[cfg(not(feature = "parallel"))]
+                let s_evals = samples.fold(zero, add);
+                for eval in s_evals {
                     transcript.observe_ext(eval);
                 }
-                whir_sumcheck_polys.push(s_evals.try_into().unwrap());
+                whir_sumcheck_polys.push(s_evals);
 
                 folding_pow_witnesses.push(transcript.grind(whir_params.folding_pow_bits));
                 let alpha: SC::EF = transcript.sample_ext();
@@ -431,6 +425,7 @@ fn hash_queries(values: &[BabyBear], width: usize, rows_per_query: usize) -> Vec
     let perm = default_babybear_poseidon2_16();
     let sponge = PaddingFreeSponge::<_, 16, 8, 8>::new(perm.clone());
     let compressor = TruncatedPermutation::<_, 2, 8, 16>::new(perm);
+    // WHIR evaluates on a power-of-two domain, so no leaf padding is needed.
     let stride = values.len() / width / rows_per_query;
     assert!(stride.is_power_of_two() && rows_per_query.is_power_of_two());
     assert_eq!(values.len(), stride * width * rows_per_query);
@@ -477,6 +472,59 @@ mod tests {
     use openvm_stark_sdk::config::baby_bear_poseidon2::{
         default_duplex_sponge, BabyBearPoseidon2Config as SC, EF, F,
     };
+
+    #[test]
+    fn matches_release_opening_and_transcript() {
+        use crate::device::CpuDevice;
+        use openvm_stark_backend::prover::{
+            stacked_pcs::stacked_commit, whir::prove_whir_opening, DeviceDataTransporter,
+        };
+
+        let mut params = openvm_stark_sdk::config::internal_params_with_100_bits_security();
+        // Small deterministic fixture. Disable grinding only here so the
+        // witness chosen by racing threads cannot change the transcript.
+        let whir = &mut params.whir;
+        whir.k = 2;
+        whir.rounds = vec![openvm_stark_backend::WhirRoundConfig { num_queries: 7 }; 3];
+        whir.mu_pow_bits = 0;
+        whir.query_phase_pow_bits = 0;
+        whir.folding_pow_bits = 0;
+        let config = SC::default_from_params(params.clone());
+        let hasher = config.hasher();
+        let trace = ColMajorMatrix::new((0..768).map(|i| F::from_usize(i * i + 1)).collect(), 3);
+        let (_, data) = stacked_commit(hasher, 3, 5, 1, 2, &[&trace]).unwrap();
+        let cpu = CpuDevice::new(config.clone()).transport_pcs_data_to_device(&data);
+        let mut reference = default_duplex_sponge();
+        let point = (0..8)
+            .map(|_| FiatShamirTranscript::<SC>::sample_ext(&mut reference))
+            .collect_vec();
+        let mut actual = reference.clone();
+        let expected = prove_whir_opening::<SC, _>(
+            &mut reference,
+            hasher,
+            3,
+            1,
+            &params.whir,
+            &[(&data.matrix, &data.tree)],
+            &point,
+        )
+        .unwrap();
+        let got = prove_whir_opening_cpu::<SC, _>(
+            &mut actual,
+            hasher,
+            3,
+            1,
+            &params.whir,
+            &[(&cpu.matrix, &cpu.tree)],
+            &point,
+        )
+        .unwrap();
+        assert_eq!(expected, got);
+        assert_eq!(
+            FiatShamirTranscript::<SC>::sample_ext(&mut reference),
+            FiatShamirTranscript::<SC>::sample_ext(&mut actual)
+        );
+    }
 
     #[test]
     fn query_roots_match_separate_layers() {

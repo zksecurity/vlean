@@ -1,4 +1,7 @@
 #![allow(
+    // Keep the release device constructor and slice handling verbatim.
+    clippy::redundant_field_names,
+    clippy::chunks_exact_to_as_chunks,
     clippy::type_complexity,
     clippy::too_many_arguments,
     clippy::needless_range_loop,
