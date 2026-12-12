@@ -51,12 +51,25 @@ theorem levelShapeB_sound : ∀ {a b : ConLeche.Expr}, levelShapeB a b = true �
 /-- Fuel of the head reductions inside a scalar leaf. -/
 def scalarFuel : Nat := 256
 
+/-- A rigid type or a stored alias with rigid value. -/
+def wrapperTypeB (stage : Context) (view : ConLeche.Env) (ps : List ConLeche.Name)
+    (T : ConLeche.Expr) : Bool :=
+  encodedRigidB stage view ps T ||
+    match T with
+    | .const C [] =>
+      match view.find? C with
+      | some (.defnInfo cv value _) =>
+        cv.levelParams.isEmpty && (match cv.type with | .sort _ => true | _ => false) &&
+          encodedRigidB stage view ps value
+      | _ => false
+    | _ => false
+
 /-- The type `T` against a stored wrapper application of it. -/
 def wrapperSideB (stage : Context) (view : ConLeche.Env) (ps : List ConLeche.Name)
     (T W : ConLeche.Expr) : Bool :=
   match W with
   | .app (.app (.const c [_]) T') _ =>
-    T' == T && wrapperB view c && encodedRigidB stage view ps T
+    T' == T && wrapperB view c && wrapperTypeB stage view ps T
   | _ => false
 
 /-- A nullary constant against its stored value, a rigid type. -/
@@ -82,14 +95,33 @@ def scalarB (stage : Context) (view : ConLeche.Env) (ps : List ConLeche.Name)
 
 theorem wrapperSideB_sound {stage : Context} {view : ConLeche.Env}
     (hv : HeadSupport stage view) {ps : List ConLeche.Name} {T W : ConLeche.Expr}
-    (h : wrapperSideB stage view ps T W = true) : ScalarCompare stage ps view T W := by
+    (h : wrapperSideB stage view ps T W = true) :
+    ScalarCompare stage ps view T W ∧ ScalarCompare stage ps view W T := by
   unfold wrapperSideB at h
   split at h
   · rename_i c l T' v
     simp only [Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨⟨rfl, hw⟩, hr⟩ := h
     obtain ⟨u, S, wd⟩ := wrapperB_sound hw
-    exact .wrapper c u S l T' v wd.stored (encodedRigidB_sound hv hr)
+    unfold wrapperTypeB at hr
+    simp only [Bool.or_eq_true] at hr
+    rcases hr with hr | hr
+    · exact ⟨.wrapper c u S l T' v wd.stored (encodedRigidB_sound hv hr),
+        .wrapperRev c u S l T' v wd.stored (encodedRigidB_sound hv hr)⟩
+    · split at hr
+      · rename_i C
+        split at hr
+        · rename_i cv value hint heq
+          simp only [Bool.and_eq_true, List.isEmpty_iff] at hr
+          obtain ⟨⟨hp, ht⟩, rigid⟩ := hr
+          split at ht
+          · rename_i level htype
+            have alias : ValueAliasAt view C value := ⟨cv, hint, level, heq, hp, htype⟩
+            exact ⟨.wrapperAlias c u S l C value v wd.stored alias (encodedRigidB_sound hv rigid),
+              .wrapperAliasRev c u S l C value v wd.stored alias (encodedRigidB_sound hv rigid)⟩
+          · contradiction
+        · contradiction
+      · contradiction
   · contradiction
 
 theorem aliasSideB_sound {stage : Context} {view : ConLeche.Env}
@@ -127,18 +159,8 @@ theorem scalarB_sound {stage : Context} {view : ConLeche.Env}
   simp only [Bool.or_eq_true] at h
   rcases h with ((((h | h) | h) | h) | h) | h
   · exact .levels (levelShapeB_sound h)
-  · -- the wrapper side `a` is the type: `wrapperSideB a b`
-    exact wrapperSideB_sound hv h
-  · -- `b` is the type: `wrapperSideB b a`
-    have hw : wrapperSideB stage view ps b a = true := h
-    unfold wrapperSideB at hw
-    split at hw
-    · rename_i c l T' v
-      simp only [Bool.and_eq_true, beq_iff_eq] at hw
-      obtain ⟨⟨rfl, hwr⟩, hr⟩ := hw
-      obtain ⟨u, S, wd⟩ := wrapperB_sound hwr
-      exact .wrapperRev c u S l T' v wd.stored (encodedRigidB_sound hv hr)
-    · contradiction
+  · exact (wrapperSideB_sound hv h).1
+  · exact (wrapperSideB_sound hv h).2
   · exact (aliasSideB_sound hv h).1
   · exact (aliasSideB_sound hv h).2
   · exact headSideB_sound hv h

@@ -6,6 +6,7 @@
 //! one family's functions over a certificate that imports the block's constants ([`certified`]).
 use std::collections::{BTreeSet, HashMap};
 
+use vlean_cert::ArrayNode;
 use vlean_circuit::rule::nested_public::contract::DECLS;
 use vlean_trace::env::{ConstKind, Declaration};
 use vlean_trace::nested_public::emit::{self, Id, Sink, SourceBlock};
@@ -45,8 +46,17 @@ impl Sink for Driven<'_> {
         self.rows.node(node)
     }
 
+    fn expression(&self, id: Id) -> &vlean_cert::Expression {
+        self.rows.expr(id)
+    }
+
     fn expr_array(&mut self, entries: &[Id]) -> Id {
         self.rows.exprs(entries)
+    }
+
+    fn expr_snoc(&mut self, prefix: Id, entry: Id) -> Id {
+        self.rows
+            .array_node(false, ArrayNode::Snoc { prefix, entry })
     }
 
     fn level_array(&mut self, entries: &[Id]) -> Id {
@@ -400,7 +410,7 @@ const NESTED_APART: &str = include_str!("../../../../../../tests/lean/NestedApar
 
 /// The nested blocks of the repository's other inputs. `NestedApart` selects rows between classes
 /// of one container whose keys do not match.
-const OTHER_INPUTS: [(&str, &str); 26] = [
+const OTHER_INPUTS: [(&str, &str); 27] = [
     (
         include_str!("../../../../../../tests/lean/NestedConstructorNames.ndjson"),
         "T",
@@ -448,6 +458,10 @@ const OTHER_INPUTS: [(&str, &str); 26] = [
     (NESTED_APART, "ApAlias"),
     (
         include_str!("../../../../../../tests/lean/NestedProducerShapes.ndjson"),
+        "OptRose",
+    ),
+    (
+        include_str!("../../../../../../tests/lean/NestedProducerShapes.ndjson"),
         "IdxRose",
     ),
     (
@@ -483,12 +497,10 @@ const OTHER_INPUTS: [(&str, &str); 26] = [
 /// No fact is stated by hand: every family emits.
 const STATED: &[&str] = &[];
 
-/// The rules the repository's nested blocks reach. The others need derivations no input has
-/// (`compare`/`infer`: `∀` telescopes, stream comparisons (a stored recursor type or rule that
-/// differs from the generated one), wrappers, aliases, β, literals, and
-/// `scalar-head`'s left arm (the only scalar heads, in `LetRose` and `SpecialRose`, have a left
-/// side that is not a non-proof head); `shift`: `instantiateList`, which only `∀` telescopes read,
-/// and `.bvar` above the cutoff; `view`: the source entries the readers do not resolve, see
+/// The rules the repository's nested blocks reach. `OptRose` needs the annotated
+/// iota rule, the stream comparisons, Pi telescopes and a wrapper around a stored
+/// type alias. The direct calls below also exercise ordinary shift cases that a
+/// stored bound lets the recorder skip. For unused view entries see
 /// [`VIEW_REACHED`]; `occur`: the relations no emitting family reads, see
 /// [`occur_rows_of_every_case_are_accepted`]). Every `header` and `generator` rule is reached
 /// (`generator` with parameters in `Rose` and `TwoParameters`, an index in `RankedRose`, two
@@ -505,12 +517,7 @@ const STATED: &[&str] = &[];
 /// `minorsOf`'s `mot ≥ q` and `skip-index`):
 /// * `classes`: `crih-skip-noargs`, `-lasthead`, `-below` (an IH binder ends in a motive applied
 ///   to a field) and `npc-other-kind` (a motive's major is an inductive);
-/// * `recursor`: every stored recursor type and rule, the indexed member's included, equals the
-///   generated one, so the `-at` disjuncts (`rec-*-at`, `recty`, `rectydom-*`, `rule-at`,
-///   `agree`);
-/// * `iota`: `recFire`'s fallbacks (`fire-fb-*`; an auxiliary's major binder is a constant
-///   application) and the annotation reading (`rule-ann`, `ann-*`, `annl-*`), which needs an
-///   `optParam` field (`OptRose`, which `produce` declines);
+/// * `iota`: `recFire`'s fallbacks (`fire-fb-*`, an auxiliary's major binder is a constant application);
 /// * `walk` (`NestedProducerShapes`' `DirRose` reaches `site-fvar`, `VoidRose`
 ///   `container-res-empty`): `cont-let-stack` (a `let` literal needs `act = []`, so `prog = []`
 ///   and `hds` makes the stack flat), `u4-rec-short` (`closeTelescope` of the `nF` fields has
@@ -631,12 +638,20 @@ const REACHED: &[&str] = &[
     "np-classes-pinsds-step",
     "np-classes-reccls",
     "np-compare-at",
+    "np-compare-cmp-pi",
     "np-compare-cmp-scalar",
+    "np-compare-lam-peel",
+    "np-compare-lam-stop",
     "np-compare-ls-pi",
     "np-compare-ls-refl",
     "np-compare-ls-sort",
     "np-compare-scalar-head-right",
     "np-compare-scalar-levels",
+    "np-compare-scalar-wrapper-alias",
+    "np-compare-stream-cmp",
+    "np-compare-stream-lam",
+    "np-compare-tele-last",
+    "np-compare-tele-next",
     "np-generator-ctor-member",
     "np-generator-ctor-outside",
     "np-generator-ctorgenall-cons",
@@ -706,7 +721,10 @@ const REACHED: &[&str] = &[
     "np-infer-ends-sort",
     "np-infer-fvar",
     "np-infer-hn",
+    "np-infer-hr-app",
+    "np-infer-hr-beta",
     "np-infer-hr-refl",
+    "np-infer-hr-trans",
     "np-infer-hr-zeta",
     "np-infer-inert-family",
     "np-infer-inert-fvar",
@@ -728,6 +746,10 @@ const REACHED: &[&str] = &[
     "np-infer-spine-cons",
     "np-infer-spine-nil",
     "np-infer-string",
+    "np-iota-ann-binary",
+    "np-iota-ann-levels",
+    "np-iota-annl-cons",
+    "np-iota-annl-nil",
     "np-iota-fire-nested",
     "np-iota-fire-plain",
     "np-iota-frame",
@@ -744,6 +766,7 @@ const REACHED: &[&str] = &[
     "np-iota-partsat-nested",
     "np-iota-partsat-plain",
     "np-iota-partsof",
+    "np-iota-rule-ann",
     "np-iota-rule-levels",
     "np-level-bc-second",
     "np-level-comb-max",
@@ -881,6 +904,7 @@ const REACHED: &[&str] = &[
     "np-occur-wsc-sort",
     "np-occur-wsca-end",
     "np-occur-wsca-step",
+    "np-recursor-agree",
     "np-recursor-done",
     "np-recursor-keys-nil",
     "np-recursor-keys-step",
@@ -889,13 +913,19 @@ const REACHED: &[&str] = &[
     "np-recursor-rec-fields-eq",
     "np-recursor-rec-k-eq",
     "np-recursor-rec-many-eq",
+    "np-recursor-rec-outside-at",
     "np-recursor-rec-outside-eq",
+    "np-recursor-rec-prop-at",
     "np-recursor-rec-prop-eq",
     "np-recursor-recsstep-next",
     "np-recursor-recsstep-nil",
     "np-recursor-recsstep-rule",
+    "np-recursor-recty",
+    "np-recursor-rectydom-nil",
+    "np-recursor-rectydom-step",
     "np-recursor-resall-nil",
     "np-recursor-resall-step",
+    "np-recursor-rule-at",
     "np-recursor-rule-eq",
     "np-recursor-shape-nil",
     "np-recursor-shape-step",
@@ -975,9 +1005,8 @@ const REACHED: &[&str] = &[
     "np-shift-abs1-hit",
     "np-shift-abs1-keep",
     "np-shift-abs1-lam",
-    "np-shift-abs1-let",
-    "np-shift-abs1-lit",
     "np-shift-abs1-pi",
+    "np-shift-abs1-skip",
     "np-shift-abs1-sort",
     "np-shift-abspre-step",
     "np-shift-abspre-zero",
@@ -995,26 +1024,29 @@ const REACHED: &[&str] = &[
     "np-shift-inst1-gt",
     "np-shift-inst1-lam",
     "np-shift-inst1-let",
-    "np-shift-inst1-lit",
     "np-shift-inst1-pi",
+    "np-shift-inst1-skip",
     "np-shift-inst1-sort",
+    "np-shift-instl-app",
+    "np-shift-instl-below",
+    "np-shift-instl-const",
+    "np-shift-instl-fvar",
+    "np-shift-instl-hit",
+    "np-shift-instl-pi",
+    "np-shift-instl-skip",
     "np-shift-instlift-app",
     "np-shift-instlift-below",
     "np-shift-instlift-const",
     "np-shift-instlift-hit",
-    "np-shift-instlift-lam",
     "np-shift-instlift-let",
-    "np-shift-instlift-lit",
     "np-shift-instlift-pi",
+    "np-shift-instlift-skip",
     "np-shift-instlift-sort",
     "np-shift-lift-app",
     "np-shift-lift-below",
     "np-shift-lift-const",
-    "np-shift-lift-lam",
-    "np-shift-lift-let",
-    "np-shift-lift-lit",
-    "np-shift-lift-pi",
     "np-shift-lift-proj",
+    "np-shift-lift-skip",
     "np-shift-lift-sort",
     "np-shift-lift-var",
     "np-shift-linst-app",
@@ -1022,8 +1054,8 @@ const REACHED: &[&str] = &[
     "np-shift-linst-const",
     "np-shift-linst-lam",
     "np-shift-linst-let",
-    "np-shift-linst-lit",
     "np-shift-linst-pi",
+    "np-shift-linst-skip",
     "np-shift-linst-sort",
     "np-shift-map-abspre",
     "np-shift-map-drop",
@@ -1080,6 +1112,7 @@ const REACHED: &[&str] = &[
     "np-tele-take-zero",
     "np-view-all-nil",
     "np-view-all-step",
+    "np-view-annrole-two",
     "np-view-blk-ctor",
     "np-view-blk-former",
     "np-view-blocktype",
@@ -1174,7 +1207,7 @@ const REACHED: &[&str] = &[
 ];
 
 /// The rows of every family for the nested blocks of the repository's inputs that this module
-/// lists (all but `NestedAxiom`, `Lean.Syntax` and the declined `OptRose`) replay in
+/// lists (all but `NestedAxiom` and `Lean.Syntax`) replay in
 /// `vlean-refcheck` and pass the AIR debugger with nothing stated ([`STATED`] is empty).
 #[test]
 fn emitted_rows_of_the_nested_examples_are_accepted() {
@@ -1361,6 +1394,43 @@ fn driven(block: &str, drive: impl FnOnce(&mut emit::Cx)) -> BTreeSet<String> {
         .collect()
 }
 
+/// A raw entry and a judged term can use distinct names for the same level position.
+/// Their store ids agree, but a cache hit must return the caller's own domain.
+#[test]
+fn shared_telescope_rows_preserve_the_callers_universe_names() {
+    use vlean_conleche::expr::{bvar, pi, sort};
+    use vlean_conleche::level::Level;
+    use vlean_trace::nested_public::emit::tele;
+
+    driven("Rose", |cx| {
+        let judged = cx.a2()[0];
+        let raw = judged + 1;
+        let domain = |u| sort(Level::Param(u));
+        let tel = |u| pi(domain(u), bvar(0));
+        let raw_id = cx.raw_in(&[raw], |cx| {
+            assert_eq!(
+                tele::strip(cx, false, &tel(raw), 1),
+                Some((vec![domain(raw)], bvar(0)))
+            );
+            cx.e(&tel(raw))
+        });
+        let count = cx.sink().certificate().rules.len();
+        assert_eq!(cx.e(&tel(judged)), raw_id);
+        assert_eq!(
+            tele::strip(cx, false, &tel(judged), 1),
+            Some((vec![domain(judged)], bvar(0)))
+        );
+        assert_eq!(cx.sink().certificate().rules.len(), count);
+
+        let ids = [raw_id, cx.e(&domain(judged)), raw_id];
+        let mut prefix = cx.ea(&[]);
+        for (i, id) in ids.iter().enumerate() {
+            prefix = cx.snoc(prefix, *id);
+            assert_eq!(prefix, cx.ea(&ids[..=i]));
+        }
+    });
+}
+
 /// The `shift`, `tele` and `apps` functions, called directly over `Rose`'s certificate on small
 /// terms that reach every case of their functions (most of them have no caller among the emitting
 /// families yet): the rows replay and pass the AIR debugger, and every rule of the three families
@@ -1428,6 +1498,16 @@ fn shift_tele_and_apps_rows_of_every_case_are_accepted() {
             ),
         );
         shift::linst(cx, &a2, &raw, &us);
+        // A closed subtree is skipped as a unit. Put a live variable next to
+        // each leaf or projection whose ordinary row the test also exercises.
+        let c = cnst(rose, vec![one.clone()]);
+        let open = app(c.clone(), bvar(0));
+        shift::inst1(cx, &open, &fv(7), 0);
+        shift::inst_l(cx, &open, &[fv(4)], 0);
+        shift::lift(cx, &open, 2, 0);
+        shift::inst_lift(cx, &open, &[fv(4)], 0);
+        shift::abs1(cx, &app(c, proj(rose, 0, app(lit.clone(), fv(1)))), 1, 0);
+        shift::linst(cx, &a2, &proj(rose, 0, sort(u.clone())), &us);
         let xs = [t.clone(), fv(1), bvar(0), fvar(2, sort(one.clone()))];
         let doms = [sort0(), fv(0), app(fv(1), fv(0))];
         for op in [

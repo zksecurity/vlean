@@ -106,6 +106,15 @@ pub fn drop_l(cx: &mut Cx, xs: &[Id], m: Nat) -> Id {
 pub fn strip(cx: &mut Cx, lams: bool, e: &Expr, n: Nat) -> Option<(Vec<Expr>, Expr)> {
     let name = if lams { "stripl" } else { "strip" };
     let ei = cx.e(e);
+    // Recursor checks repeatedly strip the same long telescopes. On a repeat,
+    // return the requested domains in the caller's representation.
+    if !cx.first(if lams { "NpStripL" } else { "NpStrip" }, &[ei, n]) {
+        return if lams {
+            expr::strip_lams(n, e)
+        } else {
+            expr::strip_pis(n, e)
+        };
+    }
     match (n, e) {
         // `| 0, e => some ([], e)`
         (0, _) => {
@@ -159,6 +168,9 @@ fn strip_step(
 /// (`Kernel/Inductives/FieldTele.lean:47`).
 pub fn pi_all(cx: &mut Cx, e: &Expr) -> (Vec<Expr>, Expr) {
     let ei = cx.e(e);
+    if !cx.first("NpPiAll", &[ei]) {
+        return expr::pi_binders(e);
+    }
     match e {
         // `| .forallE ty b => let (bs, e) := piBinders b; (ty :: bs, e)`
         Expr::ForallE(ty, b) => {

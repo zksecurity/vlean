@@ -10,6 +10,7 @@ that the two agree.
 | `np-shift-inst1-gt` | E: `e, out, v`; N: `d, i` | `NpInst1(e,v,d)=out` | — |
 | `np-shift-inst1-below` | E: `e, v`; N: `d, i` | `NpInst1(e,v,d)=e` | — |
 | `np-shift-inst1-fvar` | E: `e, v`; N: `d` | `NpInst1(e,v,d)=e` | — |
+| `np-shift-inst1-skip` | E: `e, v`; N: `d` | `NpInst1(e,v,d)=e` | — |
 | `np-shift-inst1-sort` | E: `e, v`; N: `d` | `NpInst1(e,v,d)=e` | — |
 | `np-shift-inst1-const` | E: `e, v`; N: `d` | `NpInst1(e,v,d)=e` | — |
 | `np-shift-inst1-lit` | E: `e, v`; N: `d` | `NpInst1(e,v,d)=e` | — |
@@ -22,6 +23,7 @@ that the two agree.
 | `np-shift-instl-hit` | E: `e, out, x`; EA: `p, vs`; N: `d, j` | `NpInstL(e,vs,d)=out` | — |
 | `np-shift-instl-high` | E: `e, out`; EA: `vs`; N: `d, j` | `NpInstL(e,vs,d)=out` | — |
 | `np-shift-instl-fvar` | E: `e`; EA: `vs`; N: `d` | `NpInstL(e,vs,d)=e` | — |
+| `np-shift-instl-skip` | E: `e`; EA: `vs`; N: `d` | `NpInstL(e,vs,d)=e` | — |
 | `np-shift-instl-sort` | E: `e`; EA: `vs`; N: `d` | `NpInstL(e,vs,d)=e` | — |
 | `np-shift-instl-const` | E: `e`; EA: `vs`; N: `d` | `NpInstL(e,vs,d)=e` | — |
 | `np-shift-instl-lit` | E: `e`; EA: `vs`; N: `d` | `NpInstL(e,vs,d)=e` | — |
@@ -33,6 +35,7 @@ that the two agree.
 | `np-shift-lift-var` | E: `e, out`; N: `c, i, n` | `NpLift(e,n,c)=out` | — |
 | `np-shift-lift-below` | E: `e`; N: `c, i, n` | `NpLift(e,n,c)=e` | — |
 | `np-shift-lift-fvar` | E: `e`; N: `c, n` | `NpLift(e,n,c)=e` | — |
+| `np-shift-lift-skip` | E: `e`; N: `c, n` | `NpLift(e,n,c)=e` | — |
 | `np-shift-lift-sort` | E: `e`; N: `c, n` | `NpLift(e,n,c)=e` | — |
 | `np-shift-lift-const` | E: `e`; N: `c, n` | `NpLift(e,n,c)=e` | — |
 | `np-shift-lift-lit` | E: `e`; N: `c, n` | `NpLift(e,n,c)=e` | — |
@@ -45,6 +48,7 @@ that the two agree.
 | `np-shift-instlift-hit` | E: `e, out, x`; EA: `vs`; N: `d, j` | `NpInstLift(e,vs,d)=out` | — |
 | `np-shift-instlift-high` | E: `e, out`; EA: `vs`; N: `d, j` | `NpInstLift(e,vs,d)=out` | — |
 | `np-shift-instlift-fvar` | E: `e`; EA: `vs`; N: `d` | `NpInstLift(e,vs,d)=e` | — |
+| `np-shift-instlift-skip` | E: `e`; EA: `vs`; N: `d` | `NpInstLift(e,vs,d)=e` | — |
 | `np-shift-instlift-sort` | E: `e`; EA: `vs`; N: `d` | `NpInstLift(e,vs,d)=e` | — |
 | `np-shift-instlift-const` | E: `e`; EA: `vs`; N: `d` | `NpInstLift(e,vs,d)=e` | — |
 | `np-shift-instlift-lit` | E: `e`; EA: `vs`; N: `d` | `NpInstLift(e,vs,d)=e` | — |
@@ -58,6 +62,7 @@ that the two agree.
 | `np-shift-abs1-bvar` | E: `e`; N: `i, k` | `NpAbs1(e,i,k)=e` | — |
 | `np-shift-abs1-hit` | E: `e, out`; N: `i, k` | `NpAbs1(e,i,k)=out` | — |
 | `np-shift-abs1-keep` | E: `e`; N: `i, idx, k` | `NpAbs1(e,i,k)=e` | — |
+| `np-shift-abs1-skip` | E: `e`; N: `i, k` | `NpAbs1(e,i,k)=e` | — |
 | `np-shift-abs1-sort` | E: `e`; N: `i, k` | `NpAbs1(e,i,k)=e` | — |
 | `np-shift-abs1-const` | E: `e`; N: `i, k` | `NpAbs1(e,i,k)=e` | — |
 | `np-shift-abs1-lit` | E: `e`; N: `i, k` | `NpAbs1(e,i,k)=e` | — |
@@ -68,6 +73,7 @@ that the two agree.
 | `np-shift-abs1-proj` | E: `e, out, t, t_prime`; N: `i, k` | `NpAbs1(e,i,k)=out` | — |
 | `np-shift-abspre-zero` | E: `e`; N: `c` | `NpAbsPre(0,c,e)=e` | — |
 | `np-shift-abspre-step` | E: `e, e_prime, out`; N: `c, n` | `NpAbsPre(n,c,e)=out` | — |
+| `np-shift-linst-skip` | E: `e`; LA: `us` | `NpLInst(e,us)=e` | — |
 | `np-shift-linst-bvar` | E: `e`; LA: `us` | `NpLInst(e,us)=e` | — |
 | `np-shift-linst-fvar` | E: `e, out, t, t_prime`; LA: `us` | `NpLInst(e,us)=out` | — |
 | `np-shift-linst-sort` | E: `e, out`; L: `u, u_prime`; LA: `us` | `NpLInst(e,us)=out` | — |

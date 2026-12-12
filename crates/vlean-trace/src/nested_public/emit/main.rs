@@ -19,12 +19,10 @@ fn concat_chain(cx: &mut Cx, a: &[Id], b: &[Id]) -> Id {
     let nil = cx.ea(&[]);
     cx.row("concat-nil", &[("a", aa), ("b", nil)]);
     let mut q = aa;
-    for (j, &x) in b.iter().enumerate() {
-        let bp = cx.ea(&b[..j]);
-        let bb = cx.ea(&b[..=j]);
-        let mut whole = a.to_vec();
-        whole.extend_from_slice(&b[..=j]);
-        let out = cx.ea(&whole);
+    let mut bp = nil;
+    for &x in b {
+        let bb = cx.snoc(bp, x);
+        let out = cx.snoc(q, x);
         cx.row(
             "concat-snoc",
             &[
@@ -36,6 +34,7 @@ fn concat_chain(cx: &mut Cx, a: &[Id], b: &[Id]) -> Id {
                 ("x", x),
             ],
         );
+        bp = bb;
         q = out;
     }
     q
@@ -51,18 +50,18 @@ pub fn get(cx: &mut Cx, xs: &[Id], i: usize) -> Id {
 fn get_chain(cx: &mut Cx, xs: &[Id], i: usize) -> Id {
     let e = xs[i];
     let p = cx.ea(&xs[..i]);
-    let a = cx.ea(&xs[..=i]);
+    let mut a = cx.snoc(p, e);
     cx.row("get-last", &[("a", a), ("p", p), ("e", e), ("i", i as u64)]);
-    for j in i + 1..xs.len() {
-        let p = cx.ea(&xs[..j]);
-        let a = cx.ea(&xs[..=j]);
+    for &tail in &xs[i + 1..] {
+        let p = a;
+        a = cx.snoc(p, tail);
         cx.row(
             "get-prev",
             &[
                 ("a", a),
                 ("p", p),
                 ("e", e),
-                ("tail", xs[j]),
+                ("tail", tail),
                 ("i", i as u64),
             ],
         );
@@ -77,9 +76,7 @@ pub fn spine(cx: &mut Cx, e: &Expr) -> (Id, Id) {
         Expr::App(f, a) => {
             let (h, args) = spine(cx, f);
             let (ei, fi, ai) = (cx.e(e), cx.e(f), cx.e(a));
-            let mut ids = array_ids(cx, f);
-            ids.push(ai);
-            let args2 = cx.ea(&ids);
+            let args2 = cx.snoc(args, ai);
             cx.row(
                 "spine-app",
                 &[
@@ -102,38 +99,27 @@ pub fn spine(cx: &mut Cx, e: &Expr) -> (Id, Id) {
     }
 }
 
-/// The ids of the arguments of the spine of `e`.
-fn array_ids(cx: &mut Cx, e: &Expr) -> Vec<Id> {
-    match e {
-        Expr::App(f, a) => {
-            let mut ids = array_ids(cx, f);
-            ids.push(cx.e(a));
-            ids
-        }
-        _ => vec![],
-    }
-}
-
 /// `Apps(f, xs) = f xs₀ … xsₙ₋₁`: `apps-nil`, then one `apps-snoc` per argument.
 pub fn apps(cx: &mut Cx, f: Id, xs: &[Id]) -> Id {
     let nil = cx.ea(&[]);
     cx.row("apps-nil", &[("f", f), ("xs", nil)]);
     let mut g = f;
-    for j in 0..xs.len() {
-        let p = cx.ea(&xs[..j]);
-        let xa = cx.ea(&xs[..=j]);
-        let out = cx.app(g, xs[j]);
+    let mut p = nil;
+    for &x in xs {
+        let xa = cx.snoc(p, x);
+        let out = cx.app(g, x);
         cx.row(
             "apps-snoc",
             &[
                 ("f", f),
                 ("xs", xa),
                 ("p", p),
-                ("x", xs[j]),
+                ("x", x),
                 ("g", g),
                 ("out", out),
             ],
         );
+        p = xa;
         g = out;
     }
     g

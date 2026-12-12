@@ -350,7 +350,7 @@ impl Rows {
         array
     }
 
-    fn array_node(&mut self, universe: bool, node: ArrayNode) -> u64 {
+    pub(super) fn array_node(&mut self, universe: bool, node: ArrayNode) -> u64 {
         let key = format!("{node:?}");
         if universe {
             if let Some(&id) = self.level_arrays.ids.get(&key) {

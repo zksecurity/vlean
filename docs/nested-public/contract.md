@@ -93,12 +93,10 @@ names are `Name.num .anonymous c`, so `c ≠ quotName` and `c ≠ natZeroName` a
   * Arms of the relation's own definition get rules even when the store makes them unreachable.
     Helper cases that cannot arise get none, e.g. `fvarTypeD` on an entry of `NpOpen`'s `fvs`,
     which is always an `fvar`.
-* **No stored-bound shortcuts.** A rule may conclude from `lbr`/`fvb`/`lpb` without descending
-  only where the definition itself tests the bound:
-  * **no shortcut**, because the definition has no such test:
-    * `inst1`, `instl`, `lift`, `instlift`, `abs1` (`CL:Kernel/ExprOps.lean:28–40, 552–571,
-      678–692, 943–961, 740–752`);
-    * `linst` (`Level.lean:234–247`);
+* **Store bounds.** Six shift rules use the identity equations checked in
+  `fv/Proof/Families/NestedShiftBounds.lean`. The bound comes from the expression
+  record. The original structural rules remain available.
+  * **no shortcut** for these operations:
     * `repf` (`Positivity.lean:481–491`);
     * `erase` (`RecCheck.lean:134–135`, `replaceFVars` at a total map);
     * `lplow` (`allLevelParamsDefined`, `Level.lean:254–265`).
@@ -311,7 +309,14 @@ Format: `Bus(fields)` — holds iff — ref. Then the rules: `name` — case —
 `ea:EA`/`la:LA` are typed for every op: a reader of an op that ignores them passes a
 valid array id, never a bare 0.
 
-Rules (92):
+Rules (98):
+* Six `skip` rules return the same expression id. `inst1`, `instl` and `instlift`
+  require `lbr ≤ d`, and `lift` requires `lbr ≤ c`. For `abs1` the guard is
+  `fvb ≤ i`. These bounds agree with con-leche's `bvarBound` and `fvarRange`.
+  At `fvar i ty`, the store checks `ty.lbr = 0` and `ty.fvb ≤ i` and sets
+  `lbr = 0`, `fvb = i + 1` and `lpb = ty.lpb`. For `linst` the guard is
+  `lpb = 0`, including annotations. With no parameters the raw and judged
+  representations coincide.
 * inst1 (`ExprOps.lean:28–40`) — `eq` (`bvar d` ↦ `v`), `gt` (`bvar i`, `i>d` ↦ `bvar(i-1)`),
   `below` (`i<d`), `fvar`, `sort`, `const`, `lit`, `app`, `lam`, `pi`, `let` (binders `d+1`),
   `proj`: 12
@@ -693,7 +698,7 @@ Rules, `fv/Spec/Rules/Families/NestedPublic*.lean`:
 | `NpStream` | `K, b:N, h:N, d:N, x:E, y:E` | `StreamCompareAt` |
 | `NpLamTele` | `K, b:N, h:N, n:N, d:N, fvs:EA, t1:E, x:E, t2:E, y:E` | `LambdaTeleAt` |
 
-Rules (19):
+Rules (21):
 * cmp — `scalar` (`NpScalar`), `pi` (`NpTele`).
 * tele — `next`, `last`. Both `NpInstL` the domains with `fvs`; `next` conses `fvar(d, ·)` by
   `Concat`; `last` reads the terminal shapes from records.
@@ -701,10 +706,13 @@ Rules (19):
   * `levels` (`NpLS`);
   * `wrapper` / `wrapper-rev` (`NpViewDefn(c)` with `arity = 1`, value record `lam (sort (param
     0)) (lam second (bvar 1))`, `type` record `pi a (pi b (sort v))`; `NpRigid`);
+  * `wrapper-alias` / `wrapper-alias-rev` check the same wrapper with argument
+    `const alias []`. A second `NpViewDefn` reads the alias at arity zero with a sort type.
+    Both lookups are bounded by the stage. `NpRigid` applies to the stored alias body.
   * `alias` / `alias-rev` (`NpViewDefn(c)` with `arity = 0`, `type` record sort, value id =
     compared `type`; `NpRigid`);
   * `head-left` (`NpRigid`, `NpHR` ×2, `NpNonProof(a,1)`), `head-right` (… `NpNonProof(a,0)`,
-    `NpNonProof(b,1)`): the two `||` arms (`NestedPublicComparison.lean:55`).
+    `NpNonProof(b,1)`): the two `||` arms (`NestedPublicComparison.lean:65`).
 * ls — `refl`, `sort` (`ClEq = 2`), `pi`.
 * `at` (`NpCmp`, `fuel ≤ 4096`).
 * stream — `cmp` (`NpCmpAt`), `lam` (`NpLamTele`, `n ≤ 4096`).
@@ -1254,7 +1262,7 @@ declarations (`rule/nested_public/contract.tsv`) are all §1 buses plus `BlockSp
 
 | family | rules | buses | group |
 | --- | ---: | ---: | --- |
-| shift | 92 | 11 | np-shift |
+| shift | 98 | 11 | np-shift-single, np-shift |
 | apps | 58 | 5 | np-replace |
 | occur | 114 | 16 | np-occur |
 | tele | 22 | 10 | np-tele |
@@ -1262,7 +1270,7 @@ declarations (`rule/nested_public/contract.tsv`) are all §1 buses plus `BlockSp
 | header | 19 | 18 | np-seal |
 | view | 26 | 12 | np-view |
 | infer | 43 | 10 | np-infer |
-| compare | 19 | 7 | np-compare |
+| compare | 21 | 7 | np-compare |
 | walk | 88 | 37 | np-walk |
 | select | 41 | 17 | np-select |
 | apart | 33 | 10 | np-apart |
@@ -1272,7 +1280,7 @@ declarations (`rule/nested_public/contract.tsv`) are all §1 buses plus `BlockSp
 | iota | 26 | 10 | np-iota |
 | tables | 22 | 7 | np-iota |
 | seal | 39 | 16 | np-seal |
-| **total** | **840** | **252** (`BlockType` restored among them) + `BlockSpecPrefix` restored | **15 groups** |
+| **total** | **848** | **252** (`BlockType` restored among them) + `BlockSpecPrefix` restored | **16 groups** |
 
 **Closure.** For every rule line, every `Np*`/`Cl*` name read is a bus in
 §1; every other relation it reads is in §0's existing list. Every bus has at least one providing
@@ -1284,8 +1292,9 @@ has its chain or scan: `NpRootWalkAll`, `NpRootLoop` (with `next`), `NpMemScanAl
 and `NpMotPos` (given by `motpos-*`, read by `reccls`) close; every count above is the sum of its
 section's list.
 
-**AIRs.** 238 + 15 groups + 1 restored standalone (`block-spec-prefix`) = **254 ≤ 256**. The
-widest groups are `np-occur` and `np-shift`.
+**AIRs.** 238 + 16 groups + 1 restored standalone (`block-spec-prefix`) = **255 ≤ 256**.
+The `np-shift-single` group contains every `inst1` and `abs1` rule, including their
+`skip` cases. The other shift rules remain in `np-shift`. Their buses are unchanged.
 
 ## Labels
 

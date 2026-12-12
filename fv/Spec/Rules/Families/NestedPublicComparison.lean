@@ -46,6 +46,16 @@ inductive ScalarCompare (stage : Context) (ps : List ConLeche.Name) (view : ConL
       (type value : ConLeche.Expr) (stored : WrapperAt view c u second)
       (rigid : EncodedRigid stage ps type) :
       ScalarCompare stage ps view (wrapperApp c level type value) type
+  /-- A wrapper around a monomorphic type definition. Lazy delta may unfold
+  either definition first, so authenticate both and the rigid alias body. -/
+  | wrapperAlias (c u : ConLeche.Name) (second : ConLeche.Expr) (level : ConLeche.Level)
+      (C : ConLeche.Name) (T value : ConLeche.Expr) (stored : WrapperAt view c u second)
+      (alias : ValueAliasAt view C T) (rigid : EncodedRigid stage ps T) :
+      ScalarCompare stage ps view (.const C []) (wrapperApp c level (.const C []) value)
+  | wrapperAliasRev (c u : ConLeche.Name) (second : ConLeche.Expr) (level : ConLeche.Level)
+      (C : ConLeche.Name) (T value : ConLeche.Expr) (stored : WrapperAt view c u second)
+      (alias : ValueAliasAt view C T) (rigid : EncodedRigid stage ps T) :
+      ScalarCompare stage ps view (wrapperApp c level (.const C []) value) (.const C [])
   | alias (c : ConLeche.Name) (type : ConLeche.Expr) (stored : ValueAliasAt view c type)
       (rigid : EncodedRigid stage ps type) : ScalarCompare stage ps view (.const c []) type
   | aliasRev (c : ConLeche.Name) (type : ConLeche.Expr) (stored : ValueAliasAt view c type)

@@ -363,12 +363,9 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// The selector group of each nested public family (`docs/nested-public/contract.md` section 2: 15
-/// groups; with the restored `block-spec-prefix` AIR the production key ends at 238 + 1 + 15 = 254
-/// AIRs, below the recursion cap of 256), in `vlean_cert::schema::NESTED_PUBLIC_FAMILIES` order. A
-/// group's members are the non-reference rules of its families, in catalog order, so a family adds
-/// a rule to its group by declaring it in `docs/nested-public/<family>.json`. A group whose
-/// families declare no rule is omitted: each group adds one AIR once one of its rules is declared.
+/// Default selector group by family, in `vlean_cert::schema::NESTED_PUBLIC_FAMILIES`
+/// order. Single-variable instantiation and abstraction have a separate group
+/// (see `production`). The 16 groups and `block-spec-prefix` bring K to 255 AIRs.
 pub const NESTED_PUBLIC_GROUPS: &[(&str, &str)] = &[
     ("shift", "group-np-shift"),
     ("apps", "group-np-replace"),
@@ -390,8 +387,7 @@ pub const NESTED_PUBLIC_GROUPS: &[(&str, &str)] = &[
     ("seal", "group-np-seal"),
 ];
 
-/// The groups of the production circuit: `GROUPS`, then the non-empty nested public groups in
-/// order of first appearance in `NESTED_PUBLIC_GROUPS`.
+/// The groups of the production circuit, with nested rules in catalog order within each group.
 pub fn production() -> Vec<(&'static str, Vec<&'static str>)> {
     assert!(
         NESTED_PUBLIC_GROUPS
@@ -414,6 +410,18 @@ pub fn production() -> Vec<(&'static str, Vec<&'static str>)> {
             None => groups.push((group, members.collect())),
         }
     }
+    // Closing and reopening recursor telescopes accounts for almost all shift rows on
+    // large blocks (1.49M of 1.51M on EqCnstr). Each padded row pays for every member's
+    // interactions. Keep these two operations out of the much wider general shift group.
+    let (_, shift) = groups[start..]
+        .iter_mut()
+        .find(|(name, _)| *name == "group-np-shift")
+        .expect("the shift group");
+    let (single, other) = std::mem::take(shift).into_iter().partition(|rule| {
+        rule.starts_with("np-shift-inst1-") || rule.starts_with("np-shift-abs1-")
+    });
+    *shift = other;
+    groups.push(("group-np-shift-single", single));
     groups.retain(|(_, members)| !members.is_empty());
     groups
 }

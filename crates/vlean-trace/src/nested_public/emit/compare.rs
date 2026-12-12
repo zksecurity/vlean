@@ -247,12 +247,40 @@ pub fn scalar(cx: &mut Cx, b: B, x: &Expr, y: &Expr, t: &ScalarCompare) -> u64 {
         }
         // ScalarCompare.wrapper, ScalarCompare.wrapperRev
         ScalarCompare::Wrapper(c, _, _, l, value, r)
-        | ScalarCompare::WrapperRev(c, _, _, l, value, r) => {
-            let rev = matches!(t, ScalarCompare::WrapperRev(..));
+        | ScalarCompare::WrapperRev(c, _, _, l, value, r)
+        | ScalarCompare::WrapperAlias(c, _, _, l, value, _, r)
+        | ScalarCompare::WrapperAliasRev(c, _, _, l, value, _, r) => {
+            let rev = matches!(
+                t,
+                ScalarCompare::WrapperRev(..) | ScalarCompare::WrapperAliasRev(..)
+            );
             let (ty, wrapped) = if rev { (y, x) } else { (x, y) };
             assert!(*wrapped == wrapper_app(*c, l, ty, value));
             let (lvl, cv, cvalue) = view::defn(cx, *c);
-            infer::rigid(cx, s, p, ty, r);
+            let alias = match t {
+                ScalarCompare::WrapperAlias(_, _, _, _, _, body, _)
+                | ScalarCompare::WrapperAliasRev(_, _, _, _, _, body, _) => {
+                    let Expr::Const(slot, _) = ty else {
+                        unreachable!()
+                    };
+                    let (lvl, cv, _) = view::defn(cx, *slot);
+                    let Expr::Sort(u) = &cv.ty else {
+                        unreachable!()
+                    };
+                    infer::rigid(cx, s, p, body, r);
+                    Some([
+                        ("alias", cx.slot(*slot)),
+                        ("alias_lvl", lvl),
+                        ("alias_type", cx.e_in(&cv.ty, &[])),
+                        ("alias_sort", cx.l_in(u, &[])),
+                        ("body", cx.e(body)),
+                    ])
+                }
+                _ => {
+                    infer::rigid(cx, s, p, ty, r);
+                    None
+                }
+            };
             let ps_c = cv.level_params.clone();
             let (Expr::ForallE(ca, pb), Expr::Lam(su, inner)) = (&cv.ty, &cvalue) else {
                 panic!("a wrapper of another shape");
@@ -276,40 +304,43 @@ pub fn scalar(cx: &mut Cx, b: B, x: &Expr, y: &Expr, t: &ScalarCompare) -> u64 {
             let (tyi, vali) = (cx.e(ty), cx.e(value));
             let partial = cx.app(head, tyi);
             let wrappedi = cx.app(partial, vali);
-            cx.keyed(
-                if rev {
-                    "np-compare-scalar-wrapper-rev"
-                } else {
-                    "np-compare-scalar-wrapper"
-                },
-                &[
-                    ("b", b),
-                    ("ps", p),
-                    ("h", 0),
-                    ("type", tyi),
-                    ("value", vali),
-                    ("c", slot),
-                    ("us", us),
-                    ("nil", nil),
-                    ("level", li),
-                    ("head", head),
-                    ("partial", partial),
-                    ("wrapped", wrappedi),
-                    ("lvl", lvl),
-                    ("ctype", raw[0]),
-                    ("cvalue", raw[1]),
-                    ("a", raw[2]),
-                    ("pb", raw[3]),
-                    ("bb", raw[4]),
-                    ("sv", raw[5]),
-                    ("v", vi),
-                    ("su", raw[6]),
-                    ("pu", pu),
-                    ("inner", raw[7]),
-                    ("second", raw[8]),
-                    ("b1", raw[9]),
-                ],
-            );
+            let mut fields = vec![
+                ("b", b),
+                ("ps", p),
+                ("h", 0),
+                ("type", tyi),
+                ("value", vali),
+                ("c", slot),
+                ("us", us),
+                ("nil", nil),
+                ("level", li),
+                ("head", head),
+                ("partial", partial),
+                ("wrapped", wrappedi),
+                ("lvl", lvl),
+                ("ctype", raw[0]),
+                ("cvalue", raw[1]),
+                ("a", raw[2]),
+                ("pb", raw[3]),
+                ("bb", raw[4]),
+                ("sv", raw[5]),
+                ("v", vi),
+                ("su", raw[6]),
+                ("pu", pu),
+                ("inner", raw[7]),
+                ("second", raw[8]),
+                ("b1", raw[9]),
+            ];
+            let rule = match (alias, rev) {
+                (Some(_), true) => "np-compare-scalar-wrapper-alias-rev",
+                (Some(_), false) => "np-compare-scalar-wrapper-alias",
+                (None, true) => "np-compare-scalar-wrapper-rev",
+                (None, false) => "np-compare-scalar-wrapper",
+            };
+            if let Some(extra) = alias {
+                fields.extend(extra);
+            }
+            cx.keyed(rule, &fields);
             0
         }
         // ScalarCompare.alias, ScalarCompare.aliasRev

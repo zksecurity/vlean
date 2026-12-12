@@ -17,8 +17,10 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-compare-tele-next" => tele_next(r),
         "np-compare-tele-last" => tele_last(r),
         "np-compare-scalar-levels" => scalar_levels(r),
-        "np-compare-scalar-wrapper" => scalar_wrapper(r, false),
-        "np-compare-scalar-wrapper-rev" => scalar_wrapper(r, true),
+        "np-compare-scalar-wrapper" => scalar_wrapper(r, false, false),
+        "np-compare-scalar-wrapper-rev" => scalar_wrapper(r, true, false),
+        "np-compare-scalar-wrapper-alias" => scalar_wrapper(r, false, true),
+        "np-compare-scalar-wrapper-alias-rev" => scalar_wrapper(r, true, true),
         "np-compare-scalar-alias" => scalar_alias(r, false),
         "np-compare-scalar-alias-rev" => scalar_alias(r, true),
         "np-compare-scalar-head-left" => scalar_head(r, false),
@@ -200,7 +202,9 @@ fn scalar_levels(r: &mut Rule<'_>) {
 /// `view.find? c = some (.defnInfo cv (.lam (.sort (.param u)) (.lam second (.bvar 1))) hint)`
 /// with `cv.levelParams = [u]` (arity 1; `u` is the raw parameter 0) and `cv.type = .forallE a
 /// (.forallE b (.sort v))`, and `EncodedRigid stage ps type`.
-fn scalar_wrapper(r: &mut Rule<'_>, rev: bool) {
+/// `wrapperAlias` and `wrapperAliasRev` instead require `type = .const alias []`,
+/// `ValueAliasAt view alias body` and `EncodedRigid stage ps body`.
+fn scalar_wrapper(r: &mut Rule<'_>, rev: bool, alias: bool) {
     let (stage, ps) = bundle(r);
     let k = key(r);
     let [ty, value, slot, us, nil, level, head, partial, wrapped] = [
@@ -218,7 +222,7 @@ fn scalar_wrapper(r: &mut Rule<'_>, rev: bool) {
     r.eq(snoc, c(1));
     r.eq(prefix, nil.clone());
     r.eq(entry, level);
-    let [nil_snoc, ..] = r.la(nil);
+    let [nil_snoc, ..] = r.la(nil.clone());
     r.eq(nil_snoc, c(0));
     r.le(lvl.clone(), stage.clone());
     r.need_fact(np_view_defn(
@@ -237,7 +241,18 @@ fn scalar_wrapper(r: &mut Rule<'_>, rev: bool) {
     r.ex(cty, PI, &[a, pb.clone()]);
     r.ex(pb, PI, &[bb, sv.clone()]);
     r.ex(sv, SORT, &[v]);
-    r.need_fact(np_rigid(&k, stage, ps, ty.clone()));
+    let target = if alias {
+        let [slot, lvl, cty, u, body] =
+            ["alias", "alias_lvl", "alias_type", "alias_sort", "body"].map(|name| r.n(name));
+        r.ex(ty.clone(), CONST, &[slot.clone(), nil]);
+        r.le(lvl.clone(), stage.clone());
+        r.need_fact(np_view_defn(&k, lvl, slot, c(0), cty.clone(), body.clone()));
+        r.ex(cty, SORT, &[u]);
+        body
+    } else {
+        ty.clone()
+    };
+    r.need_fact(np_rigid(&k, stage, ps, target));
     if rev {
         give_scalar(r, wrapped, ty);
     } else {

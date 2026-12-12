@@ -86,11 +86,7 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ("NestedTwins", "UsesRose", "accepted"),
     ("KernelNames", "Lean.Syntax", "accepted"),
     ("NestedProducerShapes", "IdxRose", "accepted"),
-    (
-        "NestedProducerShapes",
-        "OptRose",
-        r#"premise C("streamTyped", [0], Some(J("InferAt", "sort", "conclusion")))"#,
-    ),
+    ("NestedProducerShapes", "OptRose", "accepted"),
     ("NestedProducerShapes", "DepRose", "accepted"),
     ("NestedProducerShapes", "ParRose", "accepted"),
     ("NestedProducerShapes", "DirRose", "accepted"),

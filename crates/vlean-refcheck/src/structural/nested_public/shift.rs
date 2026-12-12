@@ -88,6 +88,17 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         .and_then(|r| r.split_once('-'))
     {
         let r = Row { row, stores };
+        if case == "skip" {
+            let e = stores.expressions.get(r.n("e"))?;
+            let ok = match rel {
+                "inst1" | "instl" | "instlift" => e.lbr <= r.n("d"),
+                "lift" => e.lbr <= r.n("c"),
+                "abs1" => e.fvb <= r.n("i"),
+                "linst" => e.lpb == 0,
+                _ => false,
+            };
+            return require(ok, &format!("{} shift bound", row.rule));
+        }
         match (rel, case) {
             ("inst1" | "instl" | "lift" | "instlift", "fvar" | "sort" | "const" | "lit")
             | ("abs1", "bvar" | "sort" | "const" | "lit")

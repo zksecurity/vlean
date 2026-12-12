@@ -312,15 +312,16 @@ fn bus_ids_are_contiguous() {
     assert_eq!(ids.last().unwrap().1, DECLS.last().unwrap().bus.index());
 }
 
-/// The key has exactly 254 AIRs, within the recursion verifier's 256: 238 before the port, the
-/// restored `block-spec-prefix` and the 15 nested public groups, each present by name.
+/// The key has exactly 255 AIRs, within the recursion verifier's 256: 238 before the port, the
+/// restored `block-spec-prefix` and the 16 nested public groups, each present by name.
 #[test]
 fn the_nested_public_groups_fit_the_air_cap() {
     let groups: std::collections::BTreeSet<&str> = vlean_circuit::groups::NESTED_PUBLIC_GROUPS
         .iter()
         .map(|(_, group)| *group)
+        .chain(["group-np-shift-single"])
         .collect();
-    assert_eq!(groups.len(), 15);
+    assert_eq!(groups.len(), 16);
     let circuit = KernelCircuit::new();
     let present: std::collections::BTreeSet<&str> = circuit
         .tables()
@@ -334,7 +335,7 @@ fn the_nested_public_groups_fit_the_air_cap() {
         .iter()
         .any(|table| table.name() == "block-spec-prefix"));
     // The two range tables and Poseidon2 are AIRs besides the tables.
-    assert_eq!(circuit.tables().len() + 3, 254, "the key's AIRs");
+    assert_eq!(circuit.tables().len() + 3, 255, "the key's AIRs");
 }
 
 /// `BlockSpecPrefix` is provided for every prefix of any spec list, so it authenticates nothing

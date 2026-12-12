@@ -1,13 +1,13 @@
 //! Nested blocks recorded through the Lean nested rule's certificate (`vlean_trace::nested_public`,
 //! `docs/nested-public/`): every nested block of the repository inputs is recorded and replays,
-//! a block without a certificate is declined at its premise, and later declarations use an
+//! and later declarations use an
 //! admitted nested type and its recursor.
 use std::io::Cursor;
 
 use vlean_cert::{Certificate, Field, SlotRole};
 use vlean_refcheck::check;
 use vlean_trace::{
-    certificate::{emit_selected, Boundary, NESTED_DECLINED},
+    certificate::{emit_selected, Boundary},
     env::{self, ConstKind, Declaration},
 };
 
@@ -109,41 +109,16 @@ fn verdicts() -> Vec<(String, Result<usize, String>)> {
     out
 }
 
-/// The blocks the Lean nested rule rejects, with the premise that declines them: `OptRose`'s
-/// stream recursor type does not infer a sort in the rule's inference (an `optParam` field).
-const DECLINED: [(&str, &str); 1] = [(
-    "NestedProducerShapes:OptRose",
-    "premise C(\"streamTyped\", [0], Some(J(\"InferAt\", \"sort\", \"conclusion\")))",
-)];
-
-/// The number of nested blocks of [`INPUTS`] that are recorded and replay: all 49 but the
-/// [`DECLINED`] one.
-const ACCEPTED: usize = 48;
-
-/// Every nested block of the repository inputs is recorded through its certificate and replays
-/// with nothing assumed, but the blocks of [`DECLINED`], declined at their premise.
+/// Every nested block of the repository inputs replays with nothing assumed.
 #[test]
 fn every_nested_block_records_and_replays() {
-    let mut failures = vec![];
-    let mut declined = vec![];
     let mut accepted = 0;
     for (block, verdict) in verdicts() {
-        match verdict {
-            Ok(n) => {
-                assert!(n > 0, "{block}: nothing exported");
-                accepted += 1;
-            }
-            Err(e) if e.contains(NESTED_DECLINED) => declined.push((block, e)),
-            Err(e) => failures.push(format!("{block}: {e}")),
-        }
+        let n = verdict.unwrap_or_else(|e| panic!("{block}: {e}"));
+        assert!(n > 0, "{block}: nothing exported");
+        accepted += 1;
     }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!(accepted, ACCEPTED, "the accepted nested blocks");
-    assert_eq!(declined.len(), DECLINED.len(), "{declined:?}");
-    for ((block, e), (expected, premise)) in declined.iter().zip(DECLINED) {
-        assert_eq!(block, expected);
-        assert!(e.contains(premise), "{block}: {e}");
-    }
+    assert_eq!(accepted, 49, "the accepted nested blocks");
 }
 
 /// FNV-1a (64 bits) of `bytes`.
@@ -159,9 +134,9 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 #[test]
 fn recorded_certificates_are_pinned() {
     for (file, first, rows, digest) in [
-        ("KernelNames", "Lean.Syntax", 13849, 0x0841_a69e_9336_ff43),
-        ("NestedAdmission", "Rose", 5902, 0x2148_5e9e_bf6a_500d),
-        ("NestedApart", "ApLevels", 5946, 0xb9d7_7651_55ae_7ab3),
+        ("KernelNames", "Lean.Syntax", 9898, 0xd839_1e5c_a46c_872a),
+        ("NestedAdmission", "Rose", 4749, 0xd395_e86f_b9e8_b59f),
+        ("NestedApart", "ApLevels", 4737, 0x4ecf_4809_da43_fffa),
     ] {
         let input = INPUTS.iter().find(|(f, _)| *f == file).unwrap().1;
         let names = nested_blocks(input)

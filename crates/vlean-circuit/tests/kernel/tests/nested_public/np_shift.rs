@@ -17,6 +17,7 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-inst1-gt",
     "np-shift-inst1-below",
     "np-shift-inst1-fvar",
+    "np-shift-inst1-skip",
     "np-shift-inst1-sort",
     "np-shift-inst1-const",
     "np-shift-inst1-lit",
@@ -29,6 +30,7 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-instl-hit",
     "np-shift-instl-high",
     "np-shift-instl-fvar",
+    "np-shift-instl-skip",
     "np-shift-instl-sort",
     "np-shift-instl-const",
     "np-shift-instl-lit",
@@ -40,6 +42,7 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-lift-var",
     "np-shift-lift-below",
     "np-shift-lift-fvar",
+    "np-shift-lift-skip",
     "np-shift-lift-sort",
     "np-shift-lift-const",
     "np-shift-lift-lit",
@@ -52,6 +55,7 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-instlift-hit",
     "np-shift-instlift-high",
     "np-shift-instlift-fvar",
+    "np-shift-instlift-skip",
     "np-shift-instlift-sort",
     "np-shift-instlift-const",
     "np-shift-instlift-lit",
@@ -65,6 +69,7 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-abs1-bvar",
     "np-shift-abs1-hit",
     "np-shift-abs1-keep",
+    "np-shift-abs1-skip",
     "np-shift-abs1-sort",
     "np-shift-abs1-const",
     "np-shift-abs1-lit",
@@ -75,6 +80,7 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-abs1-proj",
     "np-shift-abspre-zero",
     "np-shift-abspre-step",
+    "np-shift-linst-skip",
     "np-shift-linst-bvar",
     "np-shift-linst-fvar",
     "np-shift-linst-sort",
@@ -2978,4 +2984,48 @@ fn hole_agrees_with_conleche() {
         assert_eq!(holes, expected, "case {case}");
     }
     rows.accept(&m);
+}
+
+/// The six identity rules must read the bound of the whole term. At equality the
+/// cutoff applies. One index higher, the same row would suppress a substitution.
+#[test]
+fn shift_skip_bounds() {
+    let m = Mutations::new();
+    for op in ["inst1", "instl", "lift", "instlift", "abs1", "linst"] {
+        let rule = format!("np-shift-{op}-skip");
+        for bad in [false, true] {
+            let mut rows = Rows::new();
+            let z = rows.sort_zero();
+            let i = u64::from(bad);
+            let e = match op {
+                "abs1" => rows.fvar(i, z),
+                "linst" => {
+                    let p = rows.param(0);
+                    let ty = if bad { rows.sort(p) } else { z };
+                    rows.fvar(0, ty)
+                }
+                _ => {
+                    let b = rows.bvar(i + 1);
+                    rows.pi(z, b)
+                }
+            };
+            let mut fields = vec![("e", e)];
+            match op {
+                "inst1" => fields.extend([("v", z), ("d", 1)]),
+                "instl" | "instlift" => fields.extend([("vs", rows.exprs(&[z])), ("d", 1)]),
+                "lift" => fields.extend([("n", 1), ("c", 1)]),
+                "abs1" => fields.extend([("i", 1), ("k", 0)]),
+                _ => {
+                    let zero = rows.zero();
+                    fields.push(("us", rows.levels(&[zero])));
+                }
+            }
+            rows.row(&rule, &fields);
+            if bad {
+                rows.reject(&m, "shift bound", Expect::Bus(Bus::Range12), &rule);
+            } else {
+                rows.accept(&m);
+            }
+        }
+    }
 }

@@ -132,7 +132,7 @@ pub struct Expression {
     pub lpb: u64,
     pub ax: Id,
 }
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum ExprNode {
     Bvar {
@@ -207,7 +207,7 @@ pub struct Level {
     pub node: LevelNode,
     pub lpb: u64,
 }
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum LevelNode {
     Zero,
@@ -217,7 +217,7 @@ pub enum LevelNode {
     Param { index: u64 },
 }
 /// The id of an array is the id of its final snoc cell.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum ArrayNode {
     Nil,

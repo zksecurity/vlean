@@ -12,6 +12,14 @@ use crate::store::*;
 
 pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
     match rule {
+        // Identity equations in Proof/Families/NestedShiftBounds.lean. At fvar i
+        // the store enforces (lbr, fvb) = (0, i + 1) and takes lpb from its type.
+        "np-shift-inst1-skip" => skip(r, |e| e.lbr, r.n("d"), inst1_f),
+        "np-shift-instl-skip" => skip(r, |e| e.lbr, r.n("d"), instl_f),
+        "np-shift-lift-skip" => skip(r, |e| e.lbr, r.n("c"), lift_f),
+        "np-shift-instlift-skip" => skip(r, |e| e.lbr, r.n("d"), instlift_f),
+        "np-shift-abs1-skip" => skip(r, |e| e.fvb, r.n("i"), abs1_f),
+        "np-shift-linst-skip" => skip(r, |e| e.lpb, c(0), linst_f),
         "np-shift-inst1-eq" | "np-shift-inst1-gt" => inst1_leaf(r, rule),
         // `Kernel/ExprOps.lean` `instantiate1`, `| .bvar i => … else .bvar i` (`i < d`).
         "np-shift-inst1-below" => below(r, "i", "d", inst1_f),
@@ -278,6 +286,19 @@ fn same<const N: usize>(r: &mut Rule<'_>, kind: u32, fact: fn(&Rule<'_>, E, E) -
     }
     let fact = fact(r, e.clone(), e);
     r.give_fact(fact);
+}
+
+/// The conclusion repeats the input id. No output or bound is supplied by the row.
+fn skip<const N: usize>(
+    r: &mut Rule<'_>,
+    bound: fn(Expr) -> E,
+    cutoff: E,
+    fact: fn(&Rule<'_>, E, E) -> Fact<N>,
+) {
+    let e = r.n("e");
+    let node = expression(&mut r.s, &r.g, e.clone());
+    r.le(bound(node), cutoff);
+    r.give_fact(fact(r, e.clone(), e));
 }
 
 /// The case `.bvar i` with `i` (the field `index`) below the field `cutoff`, which returns its

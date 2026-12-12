@@ -292,6 +292,11 @@ impl<'a> Cx<'a> {
         self.sink.expr_array(xs)
     }
 
+    /// Extend a stored prefix without re-interning all of its entries.
+    pub fn snoc(&mut self, prefix: Id, entry: Id) -> Id {
+        self.sink.expr_snoc(prefix, entry)
+    }
+
     /// The level array `[xs…]`.
     pub fn la(&mut self, xs: &[Id]) -> Id {
         self.sink.level_array(xs)

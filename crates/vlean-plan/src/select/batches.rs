@@ -2512,7 +2512,9 @@ mod record_tests {
         Ok(())
     }
 
-    /// The measured K shapes of `Lean.Compiler.LCNF.Alt` and `Lean.Meta.Grind.Arith.Cutsat.EqCnstr`.
+    /// Historical K shapes of `Lean.Compiler.LCNF.Alt` and `Lean.Meta.Grind.Arith.Cutsat.EqCnstr`
+    /// before the checked shift shortcuts and separate single-variable group. These samples
+    /// exercise both sides of the interaction bound, including the legacy plan format.
     const LCNF_ALT: cut::KernelShape = cut::KernelShape {
         padded_cells: 119_906_808,
         gkr_leaves: 1 << 29,

@@ -22,8 +22,12 @@ pub trait Sink {
     /// The id of the expression node `node`, interned; the store attributes (`lbr`, `fvb`, `lpb`,
     /// axiom set) are computed from the children.
     fn expr(&mut self, node: c::ExprNode) -> Id;
+    /// Read the bounds of an interned expression without walking the term again.
+    fn expression(&self, id: Id) -> &c::Expression;
     /// The id of the expression array `[entries…]` (its last snoc cell), interned cell by cell.
     fn expr_array(&mut self, entries: &[Id]) -> Id;
+    /// Intern one more entry given the id of the prefix.
+    fn expr_snoc(&mut self, prefix: Id, entry: Id) -> Id;
     /// The id of the level array `[entries…]`, interned cell by cell.
     fn level_array(&mut self, entries: &[Id]) -> Id;
     /// The slot of the con-leche constant name `name` (an export name index).
@@ -99,19 +103,22 @@ pub fn source_blocks(import: &vlean_import::Import) -> HashMap<u64, SourceBlock>
 }
 
 /// Store node to id, and id to row position, for one store.
-#[derive(Default)]
-struct Index {
-    ids: HashMap<String, Id>,
+struct Index<K> {
+    ids: HashMap<K, Id>,
     rows: HashMap<Id, usize>,
     /// The sequence number of the next appended row: one above every row of the store. The sink
     /// is the store's only writer while it lives, so it is kept here rather than recomputed.
     next: u64,
 }
 
-impl Index {
+impl<K: Eq + std::hash::Hash> Index<K> {
     /// The index of `store`, each row keyed by `key` of its node (the key lookups use).
-    fn of<T>(store: &c::Store<T>, key: impl Fn(&T) -> String) -> Index {
-        let mut index = Index::default();
+    fn of<T>(store: &c::Store<T>, key: impl Fn(&T) -> K) -> Self {
+        let mut index = Self {
+            ids: HashMap::new(),
+            rows: HashMap::new(),
+            next: 0,
+        };
         for (i, row) in store.rows.iter().enumerate() {
             let id = row.id(store.providers).expect("a valid store id");
             index.ids.entry(key(&row.node)).or_insert(id);
@@ -126,7 +133,7 @@ impl Index {
     }
 
     /// Append `node` with an id above every id of the store, so children precede parents.
-    fn push<T>(&mut self, store: &mut c::Store<T>, key: String, node: T) -> Id {
+    fn push<T>(&mut self, store: &mut c::Store<T>, key: K, node: T) -> Id {
         let seq = self.next;
         self.next += 1;
         let id = seq * u64::from(store.providers);
@@ -145,10 +152,10 @@ pub struct CertSink<'c> {
     slots: HashMap<u64, Id>,
     blocks: HashMap<u64, SourceBlock>,
     addresses: HashMap<Id, c::Digest>,
-    levels: Index,
-    exprs: Index,
-    expr_arrays: Index,
-    level_arrays: Index,
+    levels: Index<c::LevelNode>,
+    exprs: Index<c::ExprNode>,
+    expr_arrays: Index<c::ArrayNode>,
+    level_arrays: Index<c::ArrayNode>,
     axioms: HashMap<Vec<c::Digest>, Id>,
 }
 
@@ -162,10 +169,10 @@ impl<'c> CertSink<'c> {
             .filter_map(|a| Some((a.addresses.clone()?, a.id)))
             .collect();
         CertSink {
-            levels: Index::of(&s.levels, |l| format!("{:?}", l.node)),
-            exprs: Index::of(&s.expressions, |e| format!("{:?}", e.node)),
-            expr_arrays: Index::of(&s.expression_arrays, |a| format!("{:?}", a.node)),
-            level_arrays: Index::of(&s.level_arrays, |a| format!("{:?}", a.node)),
+            levels: Index::of(&s.levels, |l| l.node.clone()),
+            exprs: Index::of(&s.expressions, |e| e.node.clone()),
+            expr_arrays: Index::of(&s.expression_arrays, |a| a.node.clone()),
+            level_arrays: Index::of(&s.level_arrays, |a| a.node.clone()),
             axioms,
             slots,
             blocks: HashMap::new(),
@@ -188,10 +195,6 @@ impl<'c> CertSink<'c> {
 
     fn level_lpb(&self, id: Id) -> u64 {
         self.levels.get(&self.cert.stores.levels, id).lpb
-    }
-
-    fn expression(&self, id: Id) -> &c::Expression {
-        self.exprs.get(&self.cert.stores.expressions, id)
     }
 
     /// The axiom set of the union of `ids` (canonical address list), as the materializer forms it.
@@ -245,9 +248,8 @@ impl<'c> CertSink<'c> {
     }
 
     fn array_node(&mut self, universe: bool, node: c::ArrayNode) -> Id {
-        let key = format!("{node:?}");
         if universe {
-            if let Some(&id) = self.level_arrays.ids.get(&key) {
+            if let Some(&id) = self.level_arrays.ids.get(&node) {
                 return id;
             }
             let (len, lpb) = match node {
@@ -259,11 +261,15 @@ impl<'c> CertSink<'c> {
                     (p.len + 1, p.lpb.max(self.level_lpb(entry)))
                 }
             };
-            let node = c::LevelArray { node, len, lpb };
+            let array = c::LevelArray {
+                node: node.clone(),
+                len,
+                lpb,
+            };
             self.level_arrays
-                .push(&mut self.cert.stores.level_arrays, key, node)
+                .push(&mut self.cert.stores.level_arrays, node, array)
         } else {
-            if let Some(&id) = self.expr_arrays.ids.get(&key) {
+            if let Some(&id) = self.expr_arrays.ids.get(&node) {
                 return id;
             }
             let (len, lbr, fvb) = match node {
@@ -276,22 +282,25 @@ impl<'c> CertSink<'c> {
                     (p.len + 1, p.lbr.max(e.lbr), p.fvb.max(e.fvb))
                 }
             };
-            let node = c::ExpressionArray {
-                node,
+            let array = c::ExpressionArray {
+                node: node.clone(),
                 len,
                 lbr,
                 fvb,
             };
             self.expr_arrays
-                .push(&mut self.cert.stores.expression_arrays, key, node)
+                .push(&mut self.cert.stores.expression_arrays, node, array)
         }
     }
 }
 
 impl Sink for CertSink<'_> {
+    fn expression(&self, id: Id) -> &c::Expression {
+        self.exprs.get(&self.cert.stores.expressions, id)
+    }
+
     fn level(&mut self, node: c::LevelNode) -> Id {
-        let key = format!("{node:?}");
-        if let Some(&id) = self.levels.ids.get(&key) {
+        if let Some(&id) = self.levels.ids.get(&node) {
             return id;
         }
         let lpb = match node {
@@ -302,13 +311,15 @@ impl Sink for CertSink<'_> {
                 self.level_lpb(left).max(self.level_lpb(right))
             }
         };
-        self.levels
-            .push(&mut self.cert.stores.levels, key, c::Level { node, lpb })
+        self.levels.push(
+            &mut self.cert.stores.levels,
+            node.clone(),
+            c::Level { node, lpb },
+        )
     }
 
     fn expr(&mut self, node: c::ExprNode) -> Id {
-        let key = format!("{node:?}");
-        if let Some(&id) = self.exprs.ids.get(&key) {
+        if let Some(&id) = self.exprs.ids.get(&node) {
             return id;
         }
         let (mut lbr, mut fvb, mut lpb) = (0, 0, 0);
@@ -351,19 +362,23 @@ impl Sink for CertSink<'_> {
             c::ExprNode::Nat { .. } | c::ExprNode::Str { .. } => (),
         }
         let ax = self.union(&axes);
-        let node = c::Expression {
-            node,
+        let expression = c::Expression {
+            node: node.clone(),
             lbr,
             fvb,
             lpb,
             ax,
         };
         self.exprs
-            .push(&mut self.cert.stores.expressions, key, node)
+            .push(&mut self.cert.stores.expressions, node, expression)
     }
 
     fn expr_array(&mut self, entries: &[Id]) -> Id {
         self.array(false, entries)
+    }
+
+    fn expr_snoc(&mut self, prefix: Id, entry: Id) -> Id {
+        self.array_node(false, c::ArrayNode::Snoc { prefix, entry })
     }
 
     fn level_array(&mut self, entries: &[Id]) -> Id {

@@ -4,7 +4,7 @@
 //! block are refused.
 use super::*;
 use vlean_circuit::air::Bus;
-use vlean_trace::{certificate::NESTED_DECLINED, env::ConstKind};
+use vlean_trace::env::ConstKind;
 
 pub(super) const NESTED: &str = include_str!("../../../../../tests/lean/NestedAdmission.ndjson");
 
@@ -76,12 +76,6 @@ fn lean_syntax_records_and_passes_the_air_debugger() {
     Mutations::new().honest(&cert);
     eprintln!("Lean.Syntax: debugged in {:?}", start.elapsed());
 }
-
-/// The nested blocks the Lean nested rule rejects, with the premise that declines them.
-const DECLINED: &[(&str, &str)] = &[(
-    "OptRose",
-    "premise C(\"streamTyped\", [0], Some(J(\"InferAt\", \"sort\", \"conclusion\")))",
-)];
 
 /// Every nested block of the fixture, by its first type.
 pub(super) const NESTED_ROOTS: &[&str] = &[
@@ -275,14 +269,13 @@ fn try_emit(source: &str, names: &[String]) -> Result<Certificate, String> {
 }
 
 /// Every nested block of the inputs, recorded on its own: the certificate replays in
-/// `vlean-refcheck` and its traces pass the AIR debugger, with nothing assumed; a block the Lean
-/// rule rejects is declined at its premise. In `NestedAdmission`, each member selected on its own
+/// `vlean-refcheck` and its traces pass the AIR debugger, with nothing assumed.
+/// In `NestedAdmission`, each member selected on its own
 /// records the whole block.
 #[test]
 fn nested_blocks_pass_the_air_debugger() {
     let m = Mutations::new();
     let mut accepted = 0;
-    let mut declined = vec![];
     for (label, source) in NESTED_INPUTS {
         let blocks = nested_blocks(source);
         assert!(!blocks.is_empty(), "{label} has no nested block");
@@ -294,16 +287,6 @@ fn nested_blocks_pass_the_air_debugger() {
             }
         }
         for block in blocks {
-            if let Some((_, premise)) = DECLINED.iter().find(|(b, _)| *b == block[0]) {
-                let error = try_emit(source, &block).expect_err(&block[0]);
-                assert!(
-                    error.contains(NESTED_DECLINED),
-                    "{label} {block:?}: {error}"
-                );
-                assert!(error.contains(premise), "{label} {block:?}: {error}");
-                declined.push(block[0].clone());
-                continue;
-            }
             let cert =
                 try_emit(source, &block).unwrap_or_else(|e| panic!("{label} {}: {e}", block[0]));
             vlean_refcheck::check(&cert).unwrap_or_else(|e| panic!("{label} {}: {e}", block[0]));
@@ -318,9 +301,7 @@ fn nested_blocks_pass_the_air_debugger() {
             }
         }
     }
-    // The 48 nested blocks of these inputs, `OptRose` the one declined.
-    assert_eq!(accepted, 47, "the accepted nested blocks");
-    assert_eq!(declined, ["OptRose"], "the declined nested blocks");
+    assert_eq!(accepted, 48, "the accepted nested blocks");
 }
 
 /// One batch with every nested block of `NestedAdmission` and the declarations that reduce with
@@ -962,6 +943,8 @@ fn forged_nested_traces_are_refused() {
 /// libraries (their exports are too large to commit): each block is recorded on its own through
 /// the production recorder (`emit_unit`, earlier constants imported), replayed in `vlean-refcheck`
 /// with nothing assumed and, unless `VLEAN_NO_DEBUG` is set, run through the constraint debugger.
+/// Set `VLEAN_MEASURE_SHAPE` to report the proving cost after replay, including when a block
+/// is too large to debug and `VLEAN_NO_DEBUG` is set.
 /// One line per block. `VLEAN_EXPORT` names the export; `VLEAN_ONLY` and `VLEAN_SKIP` (names of
 /// first types, comma separated) select blocks. Run with `--ignored --nocapture`.
 #[test]
@@ -983,7 +966,8 @@ fn export_nested_blocks_full_path() {
     let (mut env, decls, mut source) = env::load_with_import(file).unwrap();
     let mut boundary = Boundary::from_export(&env, &decls, &mut source).unwrap();
     drop(source);
-    let m = debug.then(Mutations::new);
+    let measure = std::env::var_os("VLEAN_MEASURE_SHAPE").is_some();
+    let m = (debug || measure).then(Mutations::new);
     let (mut blocks, mut accepted) = (0, 0);
     for unit in &decls {
         let members: Vec<_> = match unit {
@@ -1007,7 +991,8 @@ fn export_nested_blocks_full_path() {
                 Ok(cert) => match vlean_refcheck::check(&cert) {
                     Err(e) => format!("REPLAY-REFUSED rows {}: {e}", cert.rules.len()),
                     Ok(_) => {
-                        let debugged = m.as_ref().map(|m| {
+                        let rows = cert.rules.len();
+                        let debugged = m.as_ref().filter(|_| debug).map(|m| {
                             let start = std::time::Instant::now();
                             let traces = m.honest(&cert);
                             // The largest rule AIR (the range tables have fixed heights).
@@ -1028,9 +1013,16 @@ fn export_nested_blocks_full_path() {
                             )
                         });
                         accepted += 1;
+                        let cost = if measure {
+                            let m = m.as_ref().unwrap();
+                            let (cells, leaves, slots) =
+                                m.circuit.measure_shape_owned(cert, &m.vk).unwrap();
+                            format!(", {cells} padded cells, {leaves} GKR leaves, {slots} interaction slots")
+                        } else {
+                            String::new()
+                        };
                         format!(
-                            "ACCEPTED rows {}, recorded in {recorded:?}{}",
-                            cert.rules.len(),
+                            "ACCEPTED rows {rows}, recorded in {recorded:?}{}{cost}",
                             debugged.unwrap_or_default()
                         )
                     }

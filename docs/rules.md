@@ -2756,7 +2756,7 @@ A nested block is admitted by the rules `np-…`, a port that follows the nested
 admission rules (`Admits.nested` in `fv/Spec/TermAdmission/Admitted.lean`): the relaxed
 certificate of `fv/Spec/Rules/Families/NestedPublicRelaxedCertificate.lean`, the files it
 imports, and the con-leche functions its premises name. There is one rule per Lean derivation
-rule and per case of each con-leche function, except for the departures listed below: 840 rules
+rule and per case of each con-leche function, except for the departures listed below: 848 rules
 in 18 families, each implemented in `crates/vlean-circuit/src/rule/nested_public/<family>.rs`
 under a comment naming the Lean or con-leche declaration and case it implements. No con-leche
 function is called: each is computed by circuit rules, its own or an existing relation that is
@@ -2786,7 +2786,7 @@ of the admission interval `[first, q]`. Disjoint admission spans make `K` determ
 
 | Family | Rules | Ports |
 |---|---:|---|
-| `shift` | 92 | con-leche's bound-variable operations: instantiation of one and of several variables, lifting, dropping and abstraction of variables, closing Pi and λ telescopes, positional level instantiation, and the list map |
+| `shift` | 98 | con-leche's bound-variable operations: instantiation of one and of several variables, lifting, dropping and abstraction of variables, closing Pi and λ telescopes, positional level instantiation, and the list map |
 | `apps` | 58 | free-variable replacement, erasure of free-variable types, the whole-application replacements of the positivity walk (`phApp?`, `replaceApps`) and `targetAbs` |
 | `occur` | 114 | scans of a term (occurrence, mention, loose bound variables, depth, level parameters in range, free-variable absence) and structural disequality of expressions |
 | `tele` | 22 | `take`, `drop` and the telescope functions: `stripPis`, `stripLams`, `piBinders`, opening Pis at free variables, instantiating Pis, binder domains, variable sequences |
@@ -2794,7 +2794,7 @@ of the admission interval `[first, q]`. Disjoint admission spans make `K` determ
 | `header` | 19 | the anchored header of `K` (the scalars of `shape p w.sort`), the witness tables as provide-once chains, and `auxRules` |
 | `view` | 26 | the source view of `NestedSources.lean` read from the context before `first`, the block views over it, and `BlockType`, which reads the standalone `block-spec-prefix` chain |
 | `infer` | 43 | the rule's own inference calculus: `InferAt`, `SpineAt`, head reduction, inert and rigid terms, definition paths, `NormalAt`, `nonProofHead`, `endsInSort` |
-| `compare` | 19 | the positive comparisons: `CompareDerivation`, telescope and scalar comparisons, level shapes, `CompareAt`, `StreamCompareAt`, `LambdaTeleAt` |
+| `compare` | 21 | the positive comparisons: `CompareDerivation`, telescope and scalar comparisons, level shapes, `CompareAt`, `StreamCompareAt`, `LambdaTeleAt` |
 | `walk` | 88 | the positivity walk of `NestedPublicPositiveWalk.lean`, the sites of `NestedPublicSites.lean`, and the con-leche helpers they call |
 | `select` | 41 | class-row selection: `RowSelectAt`, `RowRefAt` and the literal key matching of `NestedPublicGenerator.lean` |
 | `apart` | 33 | rigid apartness of class keys (`NestedPublicApartness.lean`, `KeyApartAt`, `ParamsApartAt`, `ParamApartAt`) |
@@ -2908,23 +2908,29 @@ family's section):
   `LevelParams` (`formals`), `ExprHash`, `NatBounded`, `BlockHash`, `BlockAxioms` and
   `BlockSpecPrefix`, besides the context facts (`ConstType`, `ConstValue`, `IndData`, `CtorData`,
   `CtorOf`, `Address`, `AdmissionSpan`, `InterfaceAdmission`, the axiom-set relations).
-- A shortcut on a stored bound is kept only where the definition itself tests that bound first:
-  `hasLooseBVarB`'s skip, `literalSite`'s `none` (`site-none`), and the identity tests of
+- Six additional shift rules use the equations in
+  `fv/Proof/Families/NestedShiftBounds.lean`. Each returns the input expression id.
+  The store's loose variable bound must be at most the substitution depth for
+  `instantiate1`, `instantiateList` and `instantiateLift`, or at most the cutoff for
+  `liftLooseBVars`. For `abstract1` the free variable bound must be at most the
+  index being abstracted. For `instantiateLevelParams` the level parameter bound
+  must be zero, even inside free variable annotations. The recorder can skip the
+  whole subtree before computing any images of its children. The original structural
+  cases remain available, as do the shortcuts in `hasLooseBVarB`, `literalSite`,
   `lvlEq` and `isEquiv`.
-- Every rule is kept, whether or not a recorded block reaches it. Of the 840 rules, 649 are
+- Every rule is kept, whether or not a recorded block reaches it. Of the 848 rules, 675 are
   reached by the rows the recorder emits for the nested blocks of the repository inputs
   (`REACHED` in `crates/vlean-circuit/tests/kernel/tests/nested_public/producer.rs`). Two cannot
   be emitted by the recorder, so a block that needs one is refused: `np-view-not-defn-natop` and
-  `np-view-not-defn-elim` (they read `NatOp` facts the recorder does not have). The other 189
+  `np-view-not-defn-elim` (they read `NatOp` facts the recorder does not have). The other 171
   are exercised only by hand-built rows, accepted and rejected, in the family test modules and
   by the recorder's direct-call tests.
   Some cannot be reached by an elaborated Lean block, because the kernel's own output fixes the
-  arm: the `-at` disjuncts of `recursor` and the stream comparisons of `compare` (a stored
-  recursor type or rule always equals the generated one); in `select` and `apart`,
+  arm. Examples in `select` and `apart` include
   `aliasno-*` other than `aliasno-notdefn`, `pairsno-len`, `pairno-scope`, `params-shortl`,
   `params-shortr`, `param-open-*`, `pair-right` and `headsat-right`; and several `walk` failure
   rules. Others need a term shape no input has (some literal arms, projections, aliases,
-  wrappers).
+  wrappers in the reverse direction).
 
 **Restrictions.** The rules are stricter than the Lean rule in these places, which costs
 completeness, not soundness:
@@ -2946,16 +2952,18 @@ certificate (`PinsAt`, `agree`, `majorsFire` and `ruleShapes` with `Sources`, `W
 the length of `shLv`), so no certificate it accepts is refused; the circuit states it per rule so
 that each fact holds on its own.
 
-The Lean rule itself, as written, has no certificate for some blocks Lean's kernel accepts. A
-nested block with an `optParam` or `autoParam` field whose wrapped type is not rigid, such as
-`OptRose` in `tests/lean/NestedProducerShapes.lean` (`mk : optParam Unit () → List OptRose →
-OptRose`), is one: Lean's stored recursor strips the annotation from the minor's field, so typing
-the constructor application compares `Unit` with `optParam Unit ()`, and the only comparison
-arms for a wrapper (`wrapper`, `wrapperRev` in `NestedPublicComparison.lean`) require the wrapped
-type to be rigid, which the definition `Unit := PUnit` is not. The recorder declines such a block
-at the premise `streamTyped`. `OptRose` is a synthetic block written for the tests, and con-leche
-accepts it: on `optParam` and `autoParam` around a definition the rule is stricter than
-con-leche. A block whose nested occurrence reduces away is admitted as an ordinary family
+**Parameter wrappers.** In `OptRose` (`tests/lean/NestedProducerShapes.lean`),
+the stored recursor drops the annotation on `optParam Unit ()`. The `streamTyped`
+premise compares that application with `Unit`. The `wrapperAlias` and
+`wrapperAliasRev` cases of `ScalarCompare` authenticate the two-argument identity
+wrapper and the monomorphic type definition `Unit := PUnit` in the same view.
+Rigidity is checked on the alias body. This covers either comparison order and
+either `optParam` or `autoParam` with that shape. The proof in
+`NestedWrapperAliasComparison.lean` handles unfolding the wrapper first, the
+alias first, or both together. This rule does not follow arbitrary definition
+chains or instantiate polymorphic aliases.
+
+A block whose nested occurrence reduces away is admitted as an ordinary family
 instead (section 9.3, "Nested blocks").
 
 ## 10. Batch boundary
