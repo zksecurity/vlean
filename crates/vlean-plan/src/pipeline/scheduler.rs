@@ -802,9 +802,9 @@ fn with_scope_margin(mib: u64) -> u64 {
 /// 7–11 threads each.
 /// Re-measure when K or L changes (link_reservation_is_measured_for_the_pinned_keys).
 const LINK_PEAK_MIB: u64 = 4295;
-/// The longer Init prefix through Lean.Syntax peaked at 7,754 MiB on the
-/// earlier keys. Keep its allowance until the larger shapes have been
-/// remeasured too. The short prefix alone does not bound a large Link.
+/// The seven-batch run through Lean.Syntax peaked at 7,754 MiB on
+/// the earlier keys. Keep that allowance for unseen shapes. A single
+/// prefix on the new keys does not bound the memory of a large Link.
 const LARGE_LINK_FLOOR_MIB: u64 = 7754;
 
 fn link_mib() -> u64 {
@@ -817,7 +817,7 @@ fn certificate_mib(rows: u64) -> u64 {
     with_scope_margin(1536 + rows.saturating_mul(6).div_ceil(1024))
 }
 
-// First-layer binary joins on the longer Init prefix through Lean.Syntax peaked
+// First-layer binary joins on the seven-batch run through Lean.Syntax peaked
 // at 4,176 MiB with sixteen threads.
 const BINARY_JOIN_PEAK_MIB: u64 = 4176;
 
@@ -2347,7 +2347,7 @@ mod tests {
 
     #[test]
     fn recursive_reservations_leave_headroom_over_scope_peaks() {
-        // Keep at least the larger prefix allowance of 7,754 MiB with the scope
+        // Keep at least the previous allowance of 7,754 MiB with the scope
         // margin of 8% and at most one 256 MiB rounding step above it.
         assert!(super::link_mib() * 100 >= super::LINK_PEAK_MIB * 108);
         assert!(super::link_mib() * 100 >= 7754 * 108);

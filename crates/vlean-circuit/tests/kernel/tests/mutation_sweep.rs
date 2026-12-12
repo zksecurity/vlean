@@ -133,8 +133,8 @@ pub(super) fn sweep(m: &Mutations, traces: &Traces, air: usize, r: usize, label:
 fn single_cell_mutations_stay_within_reviewed_exceptions() {
     let m = Mutations::new();
     let fixture = |i: usize| m.honest(&emit(BATCHES[i].1, BATCHES[i].2));
-    let mut phase = fixture(0);
-    let mut init = fixture(2);
+    let phase = fixture(0);
+    let init = fixture(2);
     let (air, _) = m.circuit.locate("expression-2").unwrap();
     let vlean_circuit::Table::Single(spec) = &m.circuit.tables()[air - 2] else {
         unreachable!()
@@ -163,10 +163,10 @@ fn single_cell_mutations_stay_within_reviewed_exceptions() {
         }
         sweep(&m, traces, air, r, label);
     }
-    let mut imports = fixture(1);
+    let imports = fixture(1);
     for rule in ["inst-app", "red-app", "red-beta"] {
         let (air, _) = m.circuit.locate(rule).unwrap();
-        let traces = [&mut phase, &mut imports, &mut init]
+        let traces = [&phase, &imports, &init]
             .into_iter()
             .find(|ts| ts[air].is_some() && !rule_rows(&m.circuit, ts, rule).1.is_empty())
             .unwrap();
@@ -174,16 +174,24 @@ fn single_cell_mutations_stay_within_reviewed_exceptions() {
         for &r in &rows[..2] {
             sweep(&m, traces, air, r, rule);
         }
-        if rule == "inst-app" {
-            // The compact fixture can fill its whole power-of-two table.
-            // Append a padding block and sweep the first inactive row.
-            let t = traces[air].as_mut().unwrap();
-            assert_eq!(t.matrix.width, 28);
-            let height = t.matrix.values.len() / t.matrix.width;
-            t.matrix.values.resize(2 * t.matrix.values.len(), F::ZERO);
-            sweep(&m, traces, air, height, "inst-app padding");
-        }
     }
+    // A compact fixture may fill its entire table. Find an actual padding
+    // row emitted by the prover and check every cell before mutating it.
+    let (air, _) = m.circuit.locate("inst-app").unwrap();
+    let (traces, r) = [&phase, &imports, &init]
+        .into_iter()
+        .find_map(|ts| {
+            let t = ts[air].as_ref()?;
+            assert_eq!(t.matrix.width, 28);
+            let mut rows = t.matrix.values.chunks_exact(t.matrix.width);
+            let r = rows.position(|row| row[0] == F::ZERO)?;
+            assert!(t.matrix.values[r * t.matrix.width..]
+                .iter()
+                .all(|&x| x == F::ZERO));
+            Some((ts, r))
+        })
+        .expect("an inst-app fixture with padding");
+    sweep(&m, traces, air, r, "inst-app padding");
     for air in [vlean_circuit::RANGE16_AIR, vlean_circuit::RANGE12_AIR] {
         let t = phase[air].as_ref().unwrap();
         let h = t.matrix.values.len() / 2;

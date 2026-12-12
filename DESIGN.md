@@ -4072,6 +4072,7 @@ others are drafting choices and can be revisited without that care.
 | 103 | Comparison-order exceptions | Retain early literal-universe congruence, the explicit String.ofList endpoint before delta, saturated quotient eliminators carrying surplus arguments through red-app, and closed Bool reflection in either orientation on re-entry (§11.3, question 16) | Draft, pending owner confirmation |
 | 104 | Integer ranges | Use a dedicated 12-bit high-limb table with the 16-bit low-limb table (§11.7). Compared with checking the high limb and its scaled value on a single 16-bit table, the split saves one lookup per 28-bit check. | Draft |
 | 105 | Expression store slots | With the owner’s approval on request, APP, LAM and PI share child-check interaction slots within the single `expression-2` store AIR (§8.4). Decision 49 applies to selector groups, and these three kinds belong to one store AIR. | Draft |
+| 106 | Substitution selector groups | Extend decision 49 to the projection and let rows for instantiation, abstraction and level substitution. Two groups free four AIRs for compact instantiation. The final row census in `docs/reports/recorder-cost.json` counts 9,892 `inst-proj` and 1,346 `inst-let` rows against 831,879 `inst-app` rows. | Draft |
 
 ### A.2 Alternatives that were offered and not chosen
 
