@@ -1394,6 +1394,43 @@ fn driven(block: &str, drive: impl FnOnce(&mut emit::Cx)) -> BTreeSet<String> {
         .collect()
 }
 
+/// A raw entry and a judged term can use distinct names for the same level position.
+/// Their store ids agree, but a cache hit must return the caller's own domain.
+#[test]
+fn shared_telescope_rows_preserve_the_callers_universe_names() {
+    use vlean_conleche::expr::{bvar, pi, sort};
+    use vlean_conleche::level::Level;
+    use vlean_trace::nested_public::emit::tele;
+
+    driven("Rose", |cx| {
+        let judged = cx.a2()[0];
+        let raw = judged + 1;
+        let domain = |u| sort(Level::Param(u));
+        let tel = |u| pi(domain(u), bvar(0));
+        let raw_id = cx.raw_in(&[raw], |cx| {
+            assert_eq!(
+                tele::strip(cx, false, &tel(raw), 1),
+                Some((vec![domain(raw)], bvar(0)))
+            );
+            cx.e(&tel(raw))
+        });
+        let count = cx.sink().certificate().rules.len();
+        assert_eq!(cx.e(&tel(judged)), raw_id);
+        assert_eq!(
+            tele::strip(cx, false, &tel(judged), 1),
+            Some((vec![domain(judged)], bvar(0)))
+        );
+        assert_eq!(cx.sink().certificate().rules.len(), count);
+
+        let ids = [raw_id, cx.e(&domain(judged)), raw_id];
+        let mut prefix = cx.ea(&[]);
+        for (i, id) in ids.iter().enumerate() {
+            prefix = cx.snoc(prefix, *id);
+            assert_eq!(prefix, cx.ea(&ids[..=i]));
+        }
+    });
+}
+
 /// The `shift`, `tele` and `apps` functions, called directly over `Rose`'s certificate on small
 /// terms that reach every case of their functions (most of them have no caller among the emitting
 /// families yet): the rows replay and pass the AIR debugger, and every rule of the three families
