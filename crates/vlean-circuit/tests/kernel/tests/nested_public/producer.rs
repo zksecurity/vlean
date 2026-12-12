@@ -53,6 +53,11 @@ impl Sink for Driven<'_> {
         self.rows.exprs(entries)
     }
 
+    fn expr_snoc(&mut self, prefix: Id, entry: Id) -> Id {
+        self.rows
+            .array_node(false, ArrayNode::Snoc { prefix, entry })
+    }
+
     fn level_array(&mut self, entries: &[Id]) -> Id {
         self.rows.levels(entries)
     }

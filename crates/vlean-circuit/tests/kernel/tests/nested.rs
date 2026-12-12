@@ -943,6 +943,8 @@ fn forged_nested_traces_are_refused() {
 /// libraries (their exports are too large to commit): each block is recorded on its own through
 /// the production recorder (`emit_unit`, earlier constants imported), replayed in `vlean-refcheck`
 /// with nothing assumed and, unless `VLEAN_NO_DEBUG` is set, run through the constraint debugger.
+/// Set `VLEAN_MEASURE_SHAPE` to report the proving cost after replay, including when a block
+/// is too large to debug and `VLEAN_NO_DEBUG` is set.
 /// One line per block. `VLEAN_EXPORT` names the export; `VLEAN_ONLY` and `VLEAN_SKIP` (names of
 /// first types, comma separated) select blocks. Run with `--ignored --nocapture`.
 #[test]
@@ -964,7 +966,8 @@ fn export_nested_blocks_full_path() {
     let (mut env, decls, mut source) = env::load_with_import(file).unwrap();
     let mut boundary = Boundary::from_export(&env, &decls, &mut source).unwrap();
     drop(source);
-    let m = debug.then(Mutations::new);
+    let measure = std::env::var_os("VLEAN_MEASURE_SHAPE").is_some();
+    let m = (debug || measure).then(Mutations::new);
     let (mut blocks, mut accepted) = (0, 0);
     for unit in &decls {
         let members: Vec<_> = match unit {
@@ -988,7 +991,8 @@ fn export_nested_blocks_full_path() {
                 Ok(cert) => match vlean_refcheck::check(&cert) {
                     Err(e) => format!("REPLAY-REFUSED rows {}: {e}", cert.rules.len()),
                     Ok(_) => {
-                        let debugged = m.as_ref().map(|m| {
+                        let rows = cert.rules.len();
+                        let debugged = m.as_ref().filter(|_| debug).map(|m| {
                             let start = std::time::Instant::now();
                             let traces = m.honest(&cert);
                             // The largest rule AIR (the range tables have fixed heights).
@@ -1009,9 +1013,16 @@ fn export_nested_blocks_full_path() {
                             )
                         });
                         accepted += 1;
+                        let cost = if measure {
+                            let m = m.as_ref().unwrap();
+                            let (cells, leaves, slots) =
+                                m.circuit.measure_shape_owned(cert, &m.vk).unwrap();
+                            format!(", {cells} padded cells, {leaves} GKR leaves, {slots} interaction slots")
+                        } else {
+                            String::new()
+                        };
                         format!(
-                            "ACCEPTED rows {}, recorded in {recorded:?}{}",
-                            cert.rules.len(),
+                            "ACCEPTED rows {rows}, recorded in {recorded:?}{}{cost}",
                             debugged.unwrap_or_default()
                         )
                     }
