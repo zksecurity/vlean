@@ -148,23 +148,25 @@ impl<SC: StarkProtocolConfig<F = F, Digest = Digest>> TraceCommitter<CpuBackend<
         let code_height = height << params.log_blowup;
         let mut encoded = F::zero_vec(code_height * width);
         // Transpose one PLE block at a time after the two local transforms.
+        let block = width * twiddles.size();
+        let tile = block * (8192 / block).max(1);
         encoded[..len]
-            .par_chunks_exact_mut(width * twiddles.size())
+            .par_chunks_mut(tile)
             .enumerate()
-            .for_each_init(
-                || F::zero_vec(twiddles.size()),
-                |buf, (i, dst)| {
-                    let start = i * twiddles.size();
+            .for_each(|(t, rows)| {
+                let mut buf = F::zero_vec(twiddles.size());
+                for (i, dst) in rows.chunks_exact_mut(block).enumerate() {
+                    let start = t * (tile / width) + i * twiddles.size();
                     for j in 0..width {
                         buf.copy_from_slice(&matrix.column(j)[start..start + twiddles.size()]);
-                        twiddles.idft_inplace(buf);
-                        Mle::coeffs_to_evals_inplace(buf);
+                        twiddles.idft_inplace(&mut buf);
+                        Mle::coeffs_to_evals_inplace(&mut buf);
                         for (row, &v) in dst.chunks_exact_mut(width).zip(buf.iter()) {
                             row[j] = v;
                         }
                     }
-                },
-            );
+                }
+            });
         let backing = Radix2DFTSmallBatch::default().dft_batch(RowMajorMatrix::new(encoded, width));
         let rows = 1 << params.k_whir();
         let digests = hash_queries(&backing.values, width, rows);
