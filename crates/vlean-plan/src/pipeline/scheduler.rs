@@ -670,7 +670,9 @@ impl Machine {
 }
 
 fn default_threads(cores: usize, mib: u64) -> (usize, usize) {
-    let lanes = (mib / 8192).clamp(1, 3) as usize;
+    // Scale out with memory while leaving enough cores per proof for
+    // the parallel transforms. Independent proofs need independent scopes.
+    let lanes = ((mib / 8192) as usize).clamp(1, cores.div_ceil(4));
     if lanes > 1 && cores >= 4 {
         (cores + cores * 5 / 8, (cores / lanes).max(1))
     } else {
@@ -1830,21 +1832,17 @@ impl Queue<'_> {
                         share += 1;
                     }
                 }
-                if share == 1 && (self.planner.is_none() || room.mib < link_mib()) {
-                    // Lend a small width while memory limits the live mix,
-                    // even if planning has not finished publishing inputs.
-                    let finite_loan = self.planner.is_some()
-                        || (!self.active.is_empty()
-                            && self.pending.iter().any(|w| w.key.0 == "kernel"));
-                    wanted = self.machine.cores;
-                    if finite_loan {
-                        wanted = wanted.min(self.machine.preferred(&spec).saturating_add(2));
-                    }
-                } else {
-                    wanted = wanted
-                        .min(grant.threads.div_ceil(share))
-                        .max(self.machine.minimum(&spec));
-                }
+                // A worker cannot return or grow its Rayon pool after launch.
+                // Divide the remaining cores across jobs that actually fit.
+                // While streaming, leave a share for the next arrival unless
+                // memory rules out a concurrent Link.
+                let streaming = self.planner.is_some() && room.mib >= link_mib();
+                let shares = share + usize::from(streaming);
+                let fair = self.machine.cores.div_ceil(shares);
+                wanted = wanted
+                    .max(fair)
+                    .min(grant.threads.div_ceil(share))
+                    .max(self.machine.minimum(&spec));
             }
             let min = self.machine.minimum_need(&spec);
             let threads = self.machine.fitting_threads(&spec, room.add(min), wanted);
@@ -1976,18 +1974,12 @@ impl Scopes<'_> {
                 vec![],
                 vec![],
             ));
-            if q.machine.cores == 16 && q.machine.mib >= 28_000 {
+            let suggest = (q.machine.mib.saturating_sub(6144) / 2).saturating_mul(1024) / 25;
+            if suggest >= 10_000 {
                 eprintln!(
-                    "Suggested --rows for this machine: 1000000 (with --memory-mib 28000 for a large library)"
+                    "Suggested --rows for this machine: {}",
+                    suggest / 10_000 * 10_000
                 );
-            } else {
-                let suggest = (q.machine.mib.saturating_sub(6144) / 2).saturating_mul(1024) / 25;
-                if suggest >= 10_000 {
-                    eprintln!(
-                        "Suggested --rows for this machine: {}",
-                        suggest / 10_000 * 10_000
-                    );
-                }
             }
         } else {
             q.plan(cached.ok_or_else(|| eyre!("missing proof plan"))?, false)?;
@@ -2086,6 +2078,9 @@ mod tests {
         assert_eq!(default_threads(8, 16_384), (13, 4));
         assert_eq!(default_threads(8, 8192), (8, 8));
         assert_eq!(default_threads(1, 24_576), (1, 1));
+        assert_eq!(default_threads(64, 131_072), (104, 4));
+        assert_eq!(default_threads(128, 131_072), (208, 8));
+        assert_eq!(default_threads(32, 8192), (32, 32));
     }
 
     #[test]

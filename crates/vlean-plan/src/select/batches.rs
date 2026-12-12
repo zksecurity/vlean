@@ -205,16 +205,18 @@ fn recording_fits(active: u64, next: u64, available: u64) -> bool {
 }
 
 fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usize>> {
-    // Price estimated singleton work at 55% after certificate-wide reuse,
-    // with an initial fill target of 88%. The recorder makes the actual fit check.
+    // Long ranges of small declarations share much more of the certificate
+    // than a few large declarations do. Only discount proposals. Recording,
+    // shape checks and bisection still decide what can actually be proved.
     let target = Budget {
         rows: budget.rows.saturating_mul(88) / 100,
         memory_mib: 1700 + budget.memory_mib.saturating_sub(1700).saturating_mul(88) / 100,
     };
-    let price = |work: Work| {
+    let price = |work: Work, count: usize| {
+        let percent = if count >= 64 { 25 } else { 55 };
         Work::new(
-            work.rows.saturating_mul(55).div_ceil(100),
-            work.expressions.saturating_mul(55).div_ceil(100),
+            work.rows.saturating_mul(percent).div_ceil(100),
+            work.expressions.saturating_mul(percent).div_ceil(100),
         )
     };
     let mut groups = Vec::new();
@@ -222,7 +224,9 @@ fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usiz
     let mut work = Work::default();
     for unit in units {
         let isolated = selection.record_rows.is_some() || selection.isolated.contains(&unit.index);
-        if !group.is_empty() && (isolated || !price(work.plus(unit.work)).fits(target)) {
+        if !group.is_empty()
+            && (isolated || !price(work.plus(unit.work), group.len() + 1).fits(target))
+        {
             groups.push(std::mem::take(&mut group));
             work = Work::default();
         }

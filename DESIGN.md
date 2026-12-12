@@ -2580,17 +2580,19 @@ Machine memory and available cores determine admission, not plan boundaries.
 `VLEAN_MACHINE_MEMORY_MIB` can lower the aggregate admission budget. `VLEAN_JOBS`
 caps proof concurrency. `RAYON_NUM_THREADS` can lower the effective core count,
 and `VLEAN_KERNEL_THREADS` and `VLEAN_RECURSION_THREADS` set the per-job preferences.
-The default sizes one concurrency lane per 8 GiB of admission memory, from one to
-three. With at least two lanes and four cores it accounts for measured CPU demand
+The default sizes one concurrency lane per 8 GiB of admission memory, with a
+minimum of one lane and at most one per four cores rounded up. With at least
+16 GiB and four cores it accounts for measured CPU demand
 by job kind. Before proving K charges up to 1.5 cores. It then charges 65% of its
 thread grant, compared with 82% for Link and 78% for Join. The planner charges for
 its active recorders and coordinator. Grants do not change after spawn, and
 phase changes can transiently exceed the soft CPU budget. The nominal thread cap
-bounds oversubscription. With 16 cores and at least 24 GiB this gives five-thread
+bounds oversubscription. With 16 cores and 24 GiB this gives five-thread
 preferences and up to 26 nominal slots against a capacity of 16.8 estimated
 cores. `VLEAN_CPU_SLOTS` instead charges each nominal thread up to a total of 125%
-of the effective core count. When no other ready proof fits, a job can borrow
-idle threads. A kernel that needs over half the memory may take two more
+of the effective core count. The launcher divides spare threads among ready
+proofs that fit and allows a share for a future arrival while the planner is
+active if there is still room for a Link. A kernel that needs over half the memory may take two more
 threads when they fit, without a larger minimum grant. The launcher can
 suggest `--rows` but does not choose it for the caller.
 
@@ -3113,8 +3115,10 @@ publication rows, as K does.
 **Budget.** The default requests 250,000 catalogue rule rows and 10,240 MiB per K.
 The planner prices an admission unit at 34 singleton rule rows per distinct
 expression node. For an inductive block it uses the block's node count once. The
-initial cut prices a batch at 55% of estimated singleton work to account for reuse
-and aims at 88% of the row and variable memory budgets. For R rule rows and X
+initial cut prices a batch at 55% of estimated singleton work for fewer than 64
+units and 25% for longer ranges. The first three batches of an Init prefix used
+22–25% of their singleton estimates. The planner aims at 88% of the row and
+variable memory budgets. These estimates only affect which ranges it tries. For R rule rows and X
 estimated expression rows, the variable memory model uses 1,000,000 + 160R + 256X
 padded cells with X estimated at half the rule count. The total estimate includes
 a fixed 1,700 MiB reserve and ceil(112 × cells / 2²⁰) MiB for the variable part.
@@ -4227,7 +4231,8 @@ Observed on the pinned stack
   stark-backend must be referenced as `tag = "v2.1.0"`, exactly as the openvm workspace does, or
   Cargo treats it as a second source and the types do not unify; `Cargo.lock` pins the commit
   `a6b4761`. Cargo patches just the CPU prover from `third_party/openvm-cpu-backend`. The
-  protocol, verifier and recursion crates remain pinned upstream. `openvm-recursion-circuit` pulls in `openvm-circuit` (the VM crate) as a dependency,
+  protocol, verifier and recursion crates remain pinned upstream.
+  `openvm-recursion-circuit` pulls in `openvm-circuit` (the VM crate) as a dependency,
   though nothing of the VM is used.
 - `VerifierSubCircuit<2>` has 39 AIRs (measured). It needs `VerifierConfig { continuations_enabled:
   true, .. }` for the cached-commit and pre-hash buses that `VerifierPvsAir` reads. With it,
