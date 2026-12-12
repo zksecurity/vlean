@@ -8,8 +8,8 @@ set_option autoImplicit false
 inductive IdxRose : Unit → Type where
   | mk : List (IdxRose ()) → IdxRose ()
 
--- An `optParam` field (the annotation reading of the iota equation). The producer declines it
--- (`streamTyped`, an `InferAt` sort conclusion), so no producer test reads it yet.
+-- The stored minor drops the annotation. Comparing the resulting Unit against
+-- optParam Unit () needs the wrapper and the stored definition Unit := PUnit.
 inductive OptRose : Type where
   | mk : optParam Unit () → List OptRose → OptRose
 
