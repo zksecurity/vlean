@@ -317,6 +317,23 @@ impl Derivation<'_> {
         }
         region
     }
+    // Most trial consumers are too large to materialize. Count reachable
+    // rows in linear time without inserting each one in an ordered set.
+    // Each trial gets a fresh nonzero stamp, so no reset pass is needed.
+    fn region_size(&self, root: usize, marks: &mut [usize], stamp: usize) -> usize {
+        let mut stack = vec![root];
+        let mut size = 0;
+        while let Some(i) = stack.pop() {
+            if marks[i] == stamp || self.published.contains_key(&i) {
+                continue;
+            }
+            marks[i] = stamp;
+            size += 1;
+            stack.extend(self.graph[i].premises.iter().map(|e| e.provider));
+        }
+        size
+    }
+
     /// Count rows that must disappear with a provider because they have a
     /// single surviving consumer. Shared subgraphs are charged conservatively.
     fn exclusive_sizes(&self, region: &BTreeSet<usize>) -> Vec<usize> {
@@ -558,6 +575,10 @@ fn search(
     let report = std::env::var_os("VLEAN_CUT_PROGRESS").is_some();
     let start = std::time::Instant::now();
     let mut tried = 0usize;
+    // Keep at most the two shortlists and the sample from one iteration.
+    // Never retain certificates or grow the cache with an exhaustive search.
+    let mut trials = BTreeMap::<usize, (usize, Words, Cost)>::new();
+    let mut marks = vec![0usize; d.graph.len()];
     loop {
         let remaining = d.region(admitted);
         d.release_unreachable(&remaining);
@@ -633,6 +654,8 @@ fn search(
             .step_by(stride)
             .copied()
             .collect::<Vec<_>>();
+        let previous = std::mem::take(&mut trials);
+        let cache_limit = shortlist.len() + runners_up.len() + sampled.len();
         let mut tried_rows = BTreeSet::new();
         for group in [&shortlist, &runners_up, &sampled, &candidates] {
             for &i in group {
@@ -651,23 +674,36 @@ fn search(
                 }
                 tried += 1;
                 let tick = std::time::Instant::now();
-                let (candidate, checked) = d.materialize(i, &region)?;
-                let cost = measure(Cow::Owned(candidate))
-                    .wrap_err_with(|| format!("costing provider row {i}"))?;
+                // Published roots only accumulate between iterations. A
+                // provider's reachable rows can therefore only shrink. If
+                // the count is equal, both the rows and all the imported
+                // edges are unchanged. Recompute the consumer in either case.
+                let (core, cost) = match previous.get(&i) {
+                    Some((len, core, cost)) if *len == region.len() => (*core, cost.clone()),
+                    _ => {
+                        let (candidate, checked) = d.materialize(i, &region)?;
+                        let cost = measure(Cow::Owned(candidate))
+                            .wrap_err_with(|| format!("costing provider row {i}"))?;
+                        (vlean_hash::to_u32s(&checked.exports[0].digest()), cost)
+                    }
+                };
+                if trials.len() < cache_limit {
+                    trials.insert(i, (region.len(), core, cost.clone()));
+                }
                 if report {
                     eprintln!("candidate {tried} row {i} rule_rows {} cells {} materialize_and_cost_seconds {:.3}", cost.rows,cost.padded_cells,tick.elapsed().as_secs_f64());
                 }
                 if !fits(&cost) {
                     continue;
                 }
-                let core = vlean_hash::to_u32s(&checked.exports[0].digest());
-                drop(checked);
                 d.published.insert(i, core);
-                let residual = d.region(admitted);
-                let saved = remaining.len() - residual.len();
+                let residual_len = d.region_size(admitted, &mut marks, tried);
+                let saved = remaining.len() - residual_len;
                 let final_cells = if (shortlist.contains(&i) || runners_up.contains(&i))
-                    && residual.len() as u64 <= budget.rows
+                    && residual_len as u64 <= budget.rows
                 {
+                    let residual = d.region(admitted);
+                    debug_assert_eq!(residual.len(), residual_len);
                     let (admission, _) = d.materialize(admitted, &residual)?;
                     let residual_cost = measure(Cow::Owned(admission))?;
                     fits(&residual_cost).then_some(std::cmp::Reverse(
@@ -895,8 +931,10 @@ mod corpus {
         let rows = d.region(admitted);
         let costs = KernelCosts::new();
         let engine = vlean_circuit::Engine::new(app_params_with_100_bits_security(24));
+        let mut marks = vec![0; d.graph.len()];
+        assert_eq!(d.region_size(admitted, &mut marks, 1), rows.len());
         // `LvlLeq` is consumed only inside inductive admissions, which exclude boundaries.
-        for kind in [Check, Infer, Red, DefEq] {
+        for (index, kind) in [Check, Infer, Red, DefEq].into_iter().enumerate() {
             let id = *rows
                 .iter()
                 .find(|&&i| d.graph[i].judgment.is_some_and(|j| j.kind == kind))
@@ -904,7 +942,13 @@ mod corpus {
             let (producer, checked) = d.materialize(id, &d.region(id))?;
             d.published
                 .insert(id, vlean_hash::to_u32s(&checked.exports[0].digest()));
-            let (consumer, result) = d.materialize(admitted, &d.region(admitted))?;
+            let remaining = d.region(admitted);
+            assert_eq!(
+                d.region_size(admitted, &mut marks, index + 2),
+                remaining.len()
+            );
+            assert!(!remaining.contains(&id));
+            let (consumer, result) = d.materialize(admitted, &remaining)?;
             ensure!(
                 result.imports.contains(&checked.exports[0]),
                 "unused {kind:?} cut"
