@@ -3,15 +3,20 @@
 Vendored from [openvm-org/stark-backend](https://github.com/openvm-org/stark-backend/tree/a6b4761ad9a098f3a166740d22ad60b96400cd65/crates/cpu-backend) v2.1.0.
 The import copies src and both upstream licenses. The manifest expands workspace
 dependencies, omits upstream benchmarks, keeps metrics opt-in, and uses the
-workspace's pinned Git tag for openvm-stark-backend. The verifier, transcript and recursion circuits still
-come from upstream. Compare src against that commit to audit the local changes.
+workspace's pinned Git tag for openvm-stark-backend. The verifier, transcript
+implementations and recursion circuits still come from upstream. Compare src
+against that commit to audit the local changes. Run
+`python3 scripts/check-cpu-prover.py` from the workspace root to check the
+backend and SDK sources and compare the shared CPU files with the release.
 
-The row-major unit tests import BabyBear directly. Local optimizations consume
+The row-major unit tests import BabyBear directly. The row-major operations
+interpolate by adding the first difference. Local optimizations consume
 the GKR leaves and fold adjacent sibling pairs. GKR factors equality into
 a running prefix, the variable being sampled and two tables for the remaining
 coordinates. WHIR uses linear-time out-of-domain evaluation, splits equality
-vectors by query block and hashes the rows of a query together. The device and commitment code used
-for local key generation is byte-identical to the release.
+vectors by query block and hashes the rows of a query together. The device
+and commitment code used for local key generation is byte-identical to the
+release.
 
 LogUp uses the indexed expressions from the generated circuit key. For
 interaction j with layout weight e[j], the count node gets coefficient
