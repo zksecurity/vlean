@@ -3,10 +3,12 @@ import ConLeche.Verify.Cached.Erase
 
 /-!
 These shift identities show when bounds imply the original expression is returned.
-The store's lbr and fvb can be conservative: it also includes free-variable
-annotations, while these expression operations do not descend into them.
-These equations justify skipping whenever the corresponding exact bound is
-at most the cursor, including when a conservative store bound implies it.
+By inspection of `expression_air` in `crates/vlean-circuit/src/store.rs` and
+the pinned con-leche `Kernel/ExprOps.lean`, the checked store's `lbr` and
+`fvb` correspond to the exact Lean ranges. For `fvar i`, the store requires
+the annotation's `lbr = 0` and `fvb ≤ i`, and assigns `(0, i + 1,
+annotation.lpb)`; level parameters therefore include annotations, as in Lean.
+This correspondence is by inspection, not a Lean theorem about Rust.
 -/
 
 namespace NestedShiftBounds
