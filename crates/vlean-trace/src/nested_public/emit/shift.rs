@@ -349,19 +349,21 @@ pub fn inst_lift(cx: &mut Cx, e: &Expr, vs: &[Expr], d: Nat) -> Expr {
 
 /// `NpDrop(e, n, out)`: `out = dropVars n e` (judged terms; `:1161`).
 pub fn drop(cx: &mut Cx, e: &Expr, n: Nat) -> Expr {
-    let out = expr::drop_vars(n, e);
     let ei = cx.e(e);
     if !cx.first("NpDrop", &[ei, n]) {
-        return out;
+        return expr::drop_vars(n, e);
     }
     match n {
         // `| 0, e => e`
-        0 => cx.row("np-shift-drop-zero", &[("e", ei)]),
+        0 => {
+            cx.row("np-shift-drop-zero", &[("e", ei)]);
+            e.clone()
+        }
         // `| n + 1, e => dropVars n (e.instantiate1 (.sort .zero))`
         _ => {
             let z = expr::sort0();
             let e2 = inst1(cx, e, &z, 0);
-            drop(cx, &e2, n - 1);
+            let out = drop(cx, &e2, n - 1);
             let (zi, e2i, oi) = (cx.e(&z), cx.e(&e2), cx.e(&out));
             cx.row(
                 "np-shift-drop-step",
@@ -373,9 +375,9 @@ pub fn drop(cx: &mut Cx, e: &Expr, n: Nat) -> Expr {
                     ("n", n),
                 ],
             );
+            out
         }
     }
-    out
 }
 
 /// `NpAbs1(e, i, k, out)`: `out = e.abstract1 i k` (judged terms; `:740`).
@@ -432,26 +434,28 @@ pub fn abs1(cx: &mut Cx, e: &Expr, i: Nat, k: Nat) -> Expr {
 
 /// `NpAbsPre(n, c, e, out)`: `out = Expr.abstractPrefix n c e` (judged terms; `RecCheck.lean:431`).
 pub fn abs_pre(cx: &mut Cx, n: Nat, c: Nat, e: &Expr) -> Expr {
-    let out = expr::abstract_prefix(n, c, e);
     let ei = cx.e(e);
     if !cx.first("NpAbsPre", &[n, c, ei]) {
-        return out;
+        return expr::abstract_prefix(n, c, e);
     }
     match n {
         // `| 0, _, e => e`
-        0 => cx.row("np-shift-abspre-zero", &[("e", ei), ("c", c)]),
+        0 => {
+            cx.row("np-shift-abspre-zero", &[("e", ei), ("c", c)]);
+            e.clone()
+        }
         // `| k + 1, c, e => abstractPrefix k (c + 1) (e.abstract1 k c)`
         _ => {
             let e2 = abs1(cx, e, n - 1, c);
-            abs_pre(cx, n - 1, add(c, 1), &e2);
+            let out = abs_pre(cx, n - 1, add(c, 1), &e2);
             let (e2i, oi) = (cx.e(&e2), cx.e(&out));
             cx.row(
                 "np-shift-abspre-step",
                 &[("e", ei), ("e_prime", e2i), ("out", oi), ("c", c), ("n", n)],
             );
+            out
         }
     }
-    out
 }
 
 /// `NpLInst(raw, us, out)`: `out = instantiateLevelParams ps us (encode ps raw)`, for a view
