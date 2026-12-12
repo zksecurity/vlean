@@ -196,6 +196,12 @@ impl Recording {
     pub fn rules(&self) -> &[RecordedRule] {
         &self.rules
     }
+    /// Separate the events for one-shot materialization. The remaining
+    /// recording supplies the arena, arrays, local variables and admissions.
+    /// No more admissions or rollbacks may follow this call.
+    pub(crate) fn take_events_for_materialization(&mut self) -> Vec<RecordedRule> {
+        std::mem::take(&mut self.rules)
+    }
     pub fn expression_arrays(&self) -> &[Option<(u64, E)>] {
         &self.expression_arrays
     }
