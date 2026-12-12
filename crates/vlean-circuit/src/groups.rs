@@ -363,24 +363,142 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// Default selector group by family, in `vlean_cert::schema::NESTED_PUBLIC_FAMILIES`
-/// order. Single-variable instantiation and abstraction have a separate group
-/// (see `production`). The 16 groups and `block-spec-prefix` bring K to 255 AIRs.
+/// The most frequent rows of large recursor families recur once per binder,
+/// subterm or class pair. Each group pays its total interaction count at its
+/// padded height. Separate those rows into bands by observed frequency per
+/// interaction. The names are in schema order within each band at keygen.
+/// Measure with VLEAN_MEASURE_RULES on export_nested_blocks_full_path.
+pub const NESTED_FREQUENT: &[(&str, &[&str])] = &[
+    (
+        "group-np-frequent-0",
+        &[
+            "np-infer-hr-refl",
+            "np-shift-closet-cons",
+            "np-shift-inst1-pi",
+            "np-shift-inst1-skip",
+        ],
+    ),
+    (
+        "group-np-frequent-1",
+        &[
+            "np-recursor-resall-step",
+            "np-shift-closel-cons",
+            "np-shift-instl-app",
+            "np-tele-stripl-step",
+        ],
+    ),
+    (
+        "group-np-frequent-2",
+        &[
+            "np-generator-scan-miss-cls",
+            "np-occur-lplow-bound",
+            "np-select-rowclsctor-miss",
+            "np-shift-inst1-const",
+            "np-shift-instl-fvhit",
+            "np-shift-range-app",
+            "np-tele-strip-step",
+        ],
+    ),
+    (
+        "group-np-frequent-3",
+        &[
+            "np-compare-at",
+            "np-compare-ls-refl",
+            "np-generator-scan-motive",
+            "np-infer-app",
+            "np-infer-fvar",
+            "np-infer-hn",
+            "np-infer-lams-cons",
+            "np-select-rowcls-absent",
+            "np-shift-inst1-app",
+            "np-shift-inst1-eq",
+            "np-shift-inst1-fvar",
+            "np-shift-range-hit",
+            "np-shift-range-skip",
+            "np-tele-open-step",
+            "np-tele-open-zero",
+            "np-tele-piall-stop",
+            "np-tele-strip-zero",
+        ],
+    ),
+    (
+        "group-np-frequent-4",
+        &[
+            "np-apps-repf-pi",
+            "np-compare-cmp-scalar",
+            "np-generator-scan-miss-ctor",
+            "np-infer-const",
+            "np-infer-inert-pi",
+            "np-infer-pi",
+            "np-iota-minors-miss-index",
+            "np-occur-nofv-bound",
+            "np-select-rowclsctor-nil",
+            "np-shift-closet-nil",
+            "np-shift-inst1-below",
+            "np-shift-inst1-sort",
+            "np-shift-instl-const",
+            "np-shift-lift-const",
+            "np-shift-linst-pi",
+            "np-shift-range-pi",
+            "np-tables-res-app",
+            "np-tables-res-pi",
+            "np-tele-instpis-nil",
+            "np-tele-piall-step",
+            "np-tele-stripl-zero",
+            "np-tele-take-zero",
+        ],
+    ),
+    (
+        "group-np-frequent-5",
+        &[
+            "np-classes-crih-skip-head",
+            "np-classes-findn-step",
+            "np-classes-memscan-miss",
+            "np-classes-motpos-minor",
+            "np-generator-ctorgenall-cons",
+            "np-generator-ihscan-miss",
+            "np-generator-ihscan-nil",
+            "np-generator-minorihs-nil",
+            "np-generator-minorihs-ord",
+            "np-generator-preall-step",
+            "np-generator-prefind-hit",
+            "np-generator-prefind-miss",
+            "np-generator-recofscan-miss",
+            "np-generator-ruleihs-nil",
+            "np-generator-ruleihs-ord",
+            "np-generator-scan-hit",
+            "np-generator-scan-nil",
+            "np-header-kind",
+            "np-seal-ctorokall-step",
+            "np-select-rowcls-match",
+            "np-select-rowcls-nil",
+            "np-select-rowclsctor-hit",
+            "np-select-rowmatch-ord",
+            "np-select-rowrefleaf-ord",
+            "np-tele-pdw-step",
+            "np-walk-fields-step-type",
+            "np-walk-u4-ord",
+        ],
+    ),
+];
+
+/// Default selector group by family in catalog order. The 17 groups and
+/// `block-spec-prefix` bring K to the recursion verifier's 256 AIRs.
 pub const NESTED_PUBLIC_GROUPS: &[(&str, &str)] = &[
     ("shift", "group-np-shift"),
     ("apps", "group-np-replace"),
     ("occur", "group-np-occur"),
-    ("tele", "group-np-tele"),
+    ("tele", "group-np-shift"),
     ("level", "group-np-level"),
     ("header", "group-np-seal"),
-    ("view", "group-np-view"),
+    ("view", "group-np-replace"),
     ("infer", "group-np-infer"),
-    ("compare", "group-np-compare"),
+    ("compare", "group-np-infer"),
     ("walk", "group-np-walk"),
     ("classes", "group-np-class"),
     ("generator", "group-np-class"),
     ("select", "group-np-select"),
-    ("apart", "group-np-apart"),
+    ("apart", "group-np-level"),
     ("recursor", "group-np-recursor"),
     ("iota", "group-np-iota"),
     ("tables", "group-np-iota"),
@@ -410,18 +528,26 @@ pub fn production() -> Vec<(&'static str, Vec<&'static str>)> {
             None => groups.push((group, members.collect())),
         }
     }
-    // Closing and reopening recursor telescopes accounts for almost all shift rows on
-    // large blocks (1.49M of 1.51M on EqCnstr). Each padded row pays for every member's
-    // interactions. Keep these two operations out of the much wider general shift group.
-    let (_, shift) = groups[start..]
-        .iter_mut()
-        .find(|(name, _)| *name == "group-np-shift")
-        .expect("the shift group");
-    let (single, other) = std::mem::take(shift).into_iter().partition(|rule| {
-        rule.starts_with("np-shift-inst1-") || rule.starts_with("np-shift-abs1-")
-    });
-    *shift = other;
-    groups.push(("group-np-shift-single", single));
+    let defaults = groups.len();
+    for &(name, rules) in NESTED_FREQUENT {
+        let mut selected = Vec::new();
+        for (_, members) in &mut groups[start..defaults] {
+            members.retain(|rule| {
+                if rules.contains(rule) {
+                    selected.push(*rule);
+                    false
+                } else {
+                    true
+                }
+            });
+        }
+        assert_eq!(
+            selected.len(),
+            rules.len(),
+            "missing or repeated member of {name}"
+        );
+        groups.push((name, selected));
+    }
     groups.retain(|(_, members)| !members.is_empty());
     groups
 }
