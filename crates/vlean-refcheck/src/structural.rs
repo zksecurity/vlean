@@ -153,9 +153,15 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "ldomn-leaf" => LDomN(n("a"), n("args")),
         "inst-skip" => Inst(n("e"), n("s"), n("k"), n("e")),
         "inst-var" => Inst(n("e"), n("s"), n("k"), n("x")),
-        "inst-app" | "inst-lam" | "inst-pi" | "inst-let" | "inst-proj" => {
-            Inst(n("e"), n("s"), n("k"), n("e_prime"))
-        }
+        "inst-app"
+        | "inst-lam"
+        | "inst-pi"
+        | "inst-let"
+        | "inst-proj"
+        | "inst-app-skip-fn"
+        | "inst-app-skip-arg"
+        | "inst-lam-skip-domain"
+        | "inst-pi-skip-domain" => Inst(n("e"), n("s"), n("k"), n("e_prime")),
         "abs-skip" | "abs-keep" => Abs(n("e"), n("s"), n("d"), n("k"), n("e")),
         "abs-hit" | "abs-app" | "abs-lam" | "abs-pi" | "abs-let" | "abs-proj" => {
             Abs(n("e"), n("s"), n("d"), n("k"), n("e_prime"))
@@ -1080,12 +1086,47 @@ impl Structural {
                     premise(Get(n("s"), n("j"), n("e")))?;
                 }
             }
-            "linst-app" | "linst-lam" | "linst-pi" | "linst-let" | "inst-app" | "inst-lam"
-            | "inst-pi" | "inst-let" | "abs-app" | "abs-lam" | "abs-pi" | "abs-let"
-            | "inst-proj" | "abs-proj" | "linst-proj" | "linsts-app" | "linsts-lam"
-            | "linsts-pi" | "linsts-let" | "linsts-proj" => {
+            "linst-app"
+            | "linst-lam"
+            | "linst-pi"
+            | "linst-let"
+            | "inst-app"
+            | "inst-lam"
+            | "inst-app-skip-fn"
+            | "inst-app-skip-arg"
+            | "inst-lam-skip-domain"
+            | "inst-pi-skip-domain"
+            | "inst-pi"
+            | "inst-let"
+            | "abs-app"
+            | "abs-lam"
+            | "abs-pi"
+            | "abs-let"
+            | "inst-proj"
+            | "abs-proj"
+            | "linst-proj"
+            | "linsts-app"
+            | "linsts-lam"
+            | "linsts-pi"
+            | "linsts-let"
+            | "linsts-proj" => {
                 let (relation, shape) = rule.split_once('-').expect("compound rule name");
+                let (shape, skipped) = match shape {
+                    "app-skip-fn" => ("app", Some("f")),
+                    "app-skip-arg" => ("app", Some("a")),
+                    "lam-skip-domain" => ("lam", Some("A")),
+                    "pi-skip-domain" => ("pi", Some("A")),
+                    _ => (shape, None),
+                };
                 let mut recurse = |input, output, binder| {
+                    if Some(input) == skipped {
+                        let id = n(input);
+                        require(
+                            stores.expressions.get(id)?.lbr <= n("k"),
+                            "skipped child exceeds cutoff",
+                        )?;
+                        return Ok((id, id));
+                    }
                     let input = n(input);
                     let output = n(output);
                     let fact = match relation {

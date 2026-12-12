@@ -3732,10 +3732,13 @@ changes cut rule rows by 68.6% and instrumented emission time by 78.8%.
 Two measurements bear on rule design. A transitivity rule would save little: few distinct
 equality pairs had an earlier two-edge path through an intermediate expression when first
 emitted (1.34% in the final sample, before charging for midpoint typing or symmetry), so
-decision 16 stays in effect. About 23% of distinct rows are closed-subterm `inst-skip`
-providers; letting a consumer discharge an `Inst(e,s,k)=out` lookup by checking `out=e` and
-`lbr(e)<=k` directly would remove them, but it is a rule change whose extra consumer columns,
-lookups and range checks have not been costed. The opt-in `recorder-metrics` feature reproduces
+decision 16 stays in effect. About 23% of distinct rows in that sample were closed-subterm
+`inst-skip` providers. The compact rules in section 3.4 of `docs/rules.md` allow one
+such child per application or binder domain. The substitution array is checked
+at leaves. Parent and result constructor openings fix their child ids, with
+strict descent enforced by the expression store, so the closedness check is
+inherited along a finite path with a common array id. The compact-inst challenge
+proves both directions at the level of decoded expressions. The opt-in `recorder-metrics` feature reproduces
 these profiles (`docs/reports/recorder-profile.md`).
 
 ### 11.14 Quotients, strings and intake widths
@@ -3986,8 +3989,7 @@ interpreted declaration-only assumption tree.
     one equal to 2^28, and its result feeds the second. The equivalence in §8.4
     also holds at this boundary. Does saving four columns and three interactions per call
     justify a key change on this cold rule?
-18. **Rule fusion.** Inlining `inst-skip` into `inst-app` removes about 15% of
-    rule rows but only about 1–2% of cells and interactions. Fusing `red-app`
+18. **Further rule fusion.** Fusing `red-app`
     with the first premise of `red-trans` saves under 1%. Folding a fresh
     expression's store row into the creating `inst` row saves up to about 7%
     of interactions and requires a new store-ID discipline to preserve uniqueness.

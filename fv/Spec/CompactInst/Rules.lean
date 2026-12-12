@@ -1,5 +1,5 @@
 /-
-Proposed compact rules for the Inst bus of Rule::expr_substitution in
+Compact rules for the Inst bus of Rule::expr_substitution in
 crates/vlean-circuit/src/rule.rs. As in Spec.Rules.Substitution, identifiers
 denote validated store entries and cutoffs denote ranged naturals. The
 constructor checks on both parent expressions bind all child identifiers.

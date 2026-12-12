@@ -218,7 +218,7 @@ compare the reserved records with the Lean reference exports and con-leche's
 pins, regenerate `ReservedNatData.lean`, `ReservedStringData.lean` and the two
 certificate data files from `tests/lean/*.ndjson` and compare them byte for
 byte, and evaluate `StringCertificate.Accepted`. The full check then runs
-`lake comparator` on the challenge and builds and axiom-checks the registered
+`lake comparator` on each challenge and builds and axiom-checks the registered
 proof-side theorems in the comparator's sandbox. The quick mode instead builds
 `Spec` and `Proof`, compares each challenge theorem's elaborated statement with
 the solution's, and checks that the solution's theorems and the registered
@@ -247,10 +247,10 @@ imports (`NestedPublicData`, `NestedSources`, `NestedLiteral`,
 ## Compact instantiation
 
 The challenge in `Spec/CompactInst/Challenge.lean` checks both directions
-between the proposed compact substitution rules and `VLean.Core.Inst`, the
+between the compact substitution rules and `VLean.Core.Inst`, the
 relation used by the term admission model. It also checks a derivation at
-cutoff one with a nonempty substitution. Run it with
-`lake comparator --config challenges/compact-inst.json` in this directory.
+cutoff one with a nonempty substitution. Run `python3 fv/verify.py --challenge compact-inst` from the repository
+root for the shared checks and the comparator.
 
 Every recursive step carries the same array to a strict child. Only the
 leaves need to establish that all entries are closed. For an application,

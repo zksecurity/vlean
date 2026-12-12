@@ -32,9 +32,15 @@ pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static
         "abs-hit" | "abs-app" | "abs-lam" | "abs-pi" | "abs-proj" | "abs-let" => {
             ("Abs", &["e", "s", "d", "k", "e_prime"])
         }
-        "inst-app" | "inst-lam" | "inst-pi" | "inst-proj" | "inst-let" => {
-            ("Inst", &["e", "s", "k", "e_prime"])
-        }
+        "inst-app"
+        | "inst-lam"
+        | "inst-pi"
+        | "inst-proj"
+        | "inst-let"
+        | "inst-app-skip-fn"
+        | "inst-app-skip-arg"
+        | "inst-lam-skip-domain"
+        | "inst-pi-skip-domain" => ("Inst", &["e", "s", "k", "e_prime"]),
         "spine-app" => ("Spine", &["e", "h", "as_prime"]),
         "spine-head" => ("Spine", &["e", "e", "as"]),
         "lz-zero" | "lz-max" | "lz-imax" => ("LZero", &["l"]),

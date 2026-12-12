@@ -187,6 +187,21 @@ inst-let       e = let A v b  Inst(A, s, k) = A'   Inst(v, s, k) = v'   Inst(b, 
 inst-proj      e = proj(c, i, x)    Inst(x, s, k) = x'    e' = proj(c, i, x')   ==>  Inst(e, s, k) = e'
 ```
 
+Four more rows inline one use of `inst-skip`. In `inst-app-skip-fn` the
+function is shared by the two applications and must have `lbr(f) <= k`.
+Only the argument recurses. In `inst-app-skip-arg` the argument is shared
+with `lbr(a) <= k` and only the function recurses. Both recurse at `k`.
+In `inst-lam-skip-domain` and `inst-pi-skip-domain` the domain is shared
+with `lbr(A) <= k` and the body recurses at `k+1`.
+
+Every recursive row opens the input and result constructors, binding their
+child identifiers. Each premise uses the same `s` on a strict subterm of
+the source, so following premises must reach a leaf. Both leaves check
+`lbr(s) = 0`. This establishes closedness for all rows, including shortcuts,
+without opening the array again at every parent. Every row still checks
+the range of `k`. See `fv/Spec/CompactInst` for the two-way equivalence
+with the instantiation relation used in the admission model.
+
 `fvar`, `sort`, `const`, and literals have `lbr = 0` and are covered by `inst-skip`. A bound variable at
 `k + len(s)` or above has no rule. Substituted values are closed, so no shifting exists.
 
@@ -3277,6 +3292,10 @@ inventory rows, in the format of the table below.
 | `inst-app` | E: `e, f, a, f_prime, a_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
 | `inst-lam` | E: `e, A, b, A_prime, b_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
 | `inst-pi` | E: `e, A, b, A_prime, b_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
+| `inst-app-skip-fn` | E: `e, f, a, a_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
+| `inst-app-skip-arg` | E: `e, f, a, f_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
+| `inst-lam-skip-domain` | E: `e, A, b, b_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
+| `inst-pi-skip-domain` | E: `e, A, b, b_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
 | `inst-proj` | E: `e, e_prime, x, x_prime`; EA: `s`; C: `c`; N: `i, k` | `Inst(e,s,k)=e_prime` | — |
 | `inst-let` | E: `e, A, v, b, A_prime, v_prime, b_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
 | `abs-app` | E: `e, f, a, f_prime, a_prime, e_prime`; EA: `s`; N: `d, k` | `Abs(e,s,d,k)=e_prime` | — |

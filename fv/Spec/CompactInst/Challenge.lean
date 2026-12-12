@@ -3,12 +3,12 @@ The compact substitution rules derive exactly the original Inst facts.
 Soundness expands shortcuts into the relation used by term admission.
 Completeness covers every original derivation, with the same input,
 substitution, cutoff and result. The witness checks that a shortcut works
-with a nonempty array. The original Inst relation mirrors
-crates/vlean-circuit/src/rule.rs by inspection, with its source pin in
-fv/nested-rule-sources.json checked by fv/verify.py. CompactInst is a
-proposed replacement. This challenge establishes equivalence on decoded
-expressions. Its implementation in the circuit and the inspection of that
-implementation against these rules are separate steps.
+with a nonempty array. CompactInst mirrors the Inst
+rows in crates/vlean-circuit/src/rule.rs by inspection, with its source pin
+in fv/nested-rule-sources.json checked by fv/verify.py. This challenge
+establishes equivalence on decoded expressions. The store lookups, field
+arithmetic and matching of the Rust implementation to these constructors
+remain outside that theorem.
 -/
 import Spec.CompactInst.Rules
 
