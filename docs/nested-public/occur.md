@@ -120,3 +120,6 @@ that the two agree.
 | `np-occur-neq-proj-idx` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-proj-e` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-kind` | E: `x, y` | `NpNeq(x,y)` | — |
+| `np-occur-lbb-bound` | E: `e`; N: `k` | `NpLBB(e,k)` | — |
+| `np-occur-nofv-bound` | E: `e` | `NpNoFv(e)` | — |
+| `np-occur-lplow-bound` | E: `e`; N: `hi, lo` | `NpLpIn(e,lo,hi)` | — |

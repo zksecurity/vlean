@@ -99,15 +99,14 @@ names are `Name.num .anonymous c`, so `c ≠ quotName` and `c ≠ natZeroName` a
   * **no shortcut** for these operations:
     * `repf` (`Positivity.lean:481–491`);
     * `erase` (`RecCheck.lean:134–135`, `replaceFVars` at a total map);
-    * `lplow` (`allLevelParamsDefined`, `Level.lean:254–265`).
+    * `lplow` with a positive lower bound (`allLevelParamsDefined`, `Level.lean:254–265`).
   * **shortcut**, because the definition tests it first:
     * `bocc` `skip` (`hasLooseBVarB`, `CoreDefs.lean:878`; the store's `lbr` is the exact
       `bvarB`, `store.rs:278–292`);
     * `site` `none` (`literalSite`, `NestedPublicSites.lean:22`);
     * `lvleq` `id` (`a == b ||`, `IotaRead.lean:103`);
     * `eq` `id`/`simp` (`isEquiv`, `Level.lean:164–166`).
-  * Attribute premises. A store column is read directly only when the Lean premise names
-    that column's function:
+  * Attribute premises and derived rules using store bounds
     * `Syntax` (vlean `e.lbr`, `e.fvb`, `exprLpb`; C7c);
     * con-leche `bvarB`/`fvarB` on a single term (= `bvarBound`/`fvarRange`, the `lbr`/`fvb`
       recurrences).
@@ -284,8 +283,9 @@ Format: `Bus(fields)` — holds iff — ref. Then the rules: `name` — case —
 | `NpDrop(e:E, n:N, out:E)` | `out = dropVars n e` | K5 `:1161` |
 | `NpAbs1(e:E, i:N, k:N, out:E)` | `out = e.abstract1 i k` (by index) | K6 `:740` |
 | `NpAbsPre(n:N, c:N, e:E, out:E)` | `out = Expr.abstractPrefix n c e` | K29 `RecCheck.lean:431` |
-| `NpCloseT(ds:EA, j:N, i:N, body:E, out:E)` | `out = closeTelescope (ds.drop j) (i+j) body` | K7 `Positivity.lean:56` |
-| `NpCloseL(ds:EA, j:N, i:N, body:E, out:E)` | `closeLams` the same way | K8 `GenRec.lean:87` |
+| `NpRange(e:E, i:N, n:N, c:N, out:E)` | `out = e.abstractRange i n c` | `ExprOps.lean:767` |
+| `NpCloseT(ds:EA, j:N, i:N, body:E, out:E)` | `out = closeAt false i j (ds.drop j) body` | `NestedTelescopeRules.lean`, K7 at j = 0 |
+| `NpCloseL(ds:EA, j:N, i:N, body:E, out:E)` | `closeAt true` the same way | `NestedTelescopeRules.lean`, K8 at j = 0 |
 | `NpLInst(e:E, us:LA, out:E)` | `out = instantiateLevelParams` (positional) | K22 `Level.lean:234` |
 | `NpMap(op:N, n1:N, n2:N, n3:N, ea:EA, la:LA, xs:EA, ys:EA)` | `ys = xs.map f_op` | list map |
 
@@ -309,7 +309,7 @@ Format: `Bus(fields)` — holds iff — ref. Then the rules: `name` — case —
 `ea:EA`/`la:LA` are typed for every op: a reader of an op that ignores them passes a
 valid array id, never a bare 0.
 
-Rules (98):
+Rules (109):
 * Six `skip` rules return the same expression id. `inst1`, `instl` and `instlift`
   require `lbr ≤ d`, and `lift` requires `lbr ≤ c`. For `abs1` the guard is
   `fvb ≤ i`. These bounds agree with con-leche's `bvarBound` and `fvarRange`.
@@ -322,6 +322,9 @@ Rules (98):
   `proj`: 12
 * instl (`:552–571`) — `below` (`j<d`), `hit` (`Get`, `NpTake`, `NpInstL`), `high`, `fvar`,
   `sort`, `const`, `lit`, `app`, `lam`, `pi`, `let`, `proj`: 12
+* instl `fvhit` uses `ArrayReverse(xs, vs)` and `Get(xs, len(xs) - 1 - (j - d))`.
+  It requires `d ≤ j`, `j - d < len(xs)` and an fvar result. The remaining substitutions
+  preserve that fvar by `instantiateList_bvar_reverseSubs`. This adds one rule.
 * lift (`:678–692`) — `var` (`i ≥ c`), `below` (`i < c`), `fvar`, `sort`, `const`, `lit`, `app`,
   `lam`, `pi`, `let`, `proj`: 11
 * instlift (`:943–961`) — `below`, `hit` (`Get`, `NpLift`), `high`, `fvar`, `sort`, `const`,
@@ -329,9 +332,16 @@ Rules (98):
 * drop — `zero`, `step` (`NpInst1(e, sort zero, 0)`): 2
 * abs1 (`:740–752`) — `bvar`, `hit` (`fvar i`), `keep` (`fvar`, index ≠ `i`), `sort`, `const`,
   `lit`, `app`, `lam`, `pi`, `let`, `proj`: 11
-* abspre — `zero`, `step`: 2
-* closet — `nil`, `cons` (`Get`, `NpCloseT`, `NpAbs1`): 2
-* closel — `nil`, `cons`: 2
+* range — `zero` for `n = 0` (con-leche's `abstractRange_zero`), `skip` for `fvb ≤ i`,
+  `keep` for an fvar at `idx ≥ i+n`, `hit` at `i ≤ idx < i+n` returning
+  `bvar(c + i+n-1-idx)`, and `app`, `lam`, `pi`, `let`, `proj` with the cursor
+  incremented under binders. Fvar annotations are opaque. Nine rules.
+* abspre — `zero`, `step`, `range` using `NpRange(e,0,n,c,out)`. Three rules.
+* closet and closel each have two rules. At `nil`, abstract the body with
+  `NpRange(body,i,j,0,out)`. At `cons`, abstract domain `Get(ds,j)` over the same
+  range, recurse at `j+1` and construct a Pi or lambda. All external uses start at
+  `j = 0`. See `closeAt_tele`, `closeAt_lams`, `abstractRange_skip` and
+  `abstractPrefix_eq_range` in `fv/Proof/Families/NestedTelescope.lean`.
 * linst (`Level.lean:234–247`) — `bvar`, `lit`, `fvar` (annotation), `sort` (`NpLSubst`), `const`
   (`NpLSubstA`), `app`, `lam`,
   `pi`, `let`, `proj`: 10
@@ -391,7 +401,11 @@ Rules (58):
 | `NpScopeA(xs:EA, d:N, j:N)` | `(xs.drop j).all (fun x => x.bvarB == 0 && x.fvarB ≤ d)` | `RC:227–228`, `NestedPublicGenerator.lean:88`, `NestedPublicPositiveWalk.lean:95` |
 | `NpNeq(x:E, y:E)` | `(x == y) = false` (structural, annotations included) | decision 1 |
 
-Rules (114):
+Rules (117):
+* Three `bound` rules read the checked expression record. `lbb` requires `lbr ≤ k`,
+  `nofv` requires `fvb = 0` and `lplow` requires `lo = 0` and `lpb ≤ hi`.
+  The last bound includes annotations. See `fv/Proof/Families/NestedOccurrenceBounds.lean`.
+  The structural derivations remain available, including positive lower bounds.
 * occ (`Positivity.lean:259–270`) — `bvar`, `sort`, `lit`, `fvar` (`[lo ≤ i < hi]`), `const`
   (`IndMember`), `app`, `lam`, `pi`, `let`, `proj` (target only): 10
 * occany — `end` (`j = \|xs\|`), `step` (entry `j`, then `j+1`): 2
@@ -651,6 +665,7 @@ Rules, **R@first** unless marked unranked:
 | bus | fields | holds iff |
 | --- | --- | --- |
 | `NpInfer` | `K, b:N, h:N, d:N, e:E, T:E` | `InferAt … d e T` |
+| `NpInferLams` | `K, b:N, h:N, d:N, vs:EA, e:E, ds:EA, j:N, ty:E` | `InferLams … d vs e (ds.drop j) ty` |
 | `NpSpine` | `K, b:N, h:N, d:N, T:E, args:EA, j:N` | `SpineAt … d T (args.drop j)` |
 | `NpHR` | `h:N, e:E, e2:E` | `HeadReduction e e2` |
 | `NpInert` | `K, s:N, ps:N, e:E` | `RawInert stage ps e` |
@@ -671,6 +686,13 @@ Rules, `fv/Spec/Rules/Families/NestedPublic*.lean`:
     `NpHN(tr, sort v)` ↦ `sort(imax u v)`);
   * `lam` (`NpInfer dom`, `NpHN`, `NpInst1`, `NpInfer` at `d+1`, `NpAbs1(ty,d,0)`);
   * `let`; `nat` (`NpLit`, `NatBounded`); `string` (`NpLit`).
+* `lams` reads `NpInferLams` at empty `vs` and `j = 0`, then `NpCloseT(ds,0,d,leaf,ty)`.
+  In `lams-cons`, instantiate the lambda domain with `NpInstL` at depth zero, check it
+  against `Get(ds,j)`, infer its type and check that the head normal form is a sort.
+  Prepend the fresh fvar to `vs` and recurse on the unopened body at `d+1,j+1`.
+  In `lams-nil`, require `len(ds) ≤ j` and infer the instantiated leaf. All recursive
+  inference and normalization premises have smaller height, including the entry and
+  exit. See `inferLams` in `fv/Proof/Families/NestedTelescope.lean`.
 * spine — `nil`, `cons` (`Get`, `NpInfer`, `NpCmpAt`, `NpInst1`).
 * hr — `refl`, `beta` (`NpInst1`), `zeta` (`NpInst1`), `app`, `trans`.
 * inert — `sort`, `pi`, `lam`, `fvar`, `family` (`NpStage fam=1`), `const` (`NpStage fam=0`). Each
@@ -1260,27 +1282,27 @@ Rules (39):
 **Closure.** Every fact read in §1 is a bus of §1 or an existing relation listed in §0. The bus
 declarations (`rule/nested_public/contract.tsv`) are all §1 buses plus `BlockSpecPrefix`.
 
-| family | rules | buses | group |
+| family | rules | buses | default group |
 | --- | ---: | ---: | --- |
-| shift | 98 | 11 | np-shift-single, np-shift |
+| shift | 109 | 12 | np-shift |
 | apps | 58 | 5 | np-replace |
-| occur | 114 | 16 | np-occur |
-| tele | 22 | 10 | np-tele |
+| occur | 117 | 16 | np-occur |
+| tele | 22 | 10 | np-shift |
 | level | 85 | 15 | np-level |
 | header | 19 | 18 | np-seal |
-| view | 26 | 12 | np-view |
-| infer | 43 | 10 | np-infer |
-| compare | 21 | 7 | np-compare |
+| view | 26 | 12 | np-replace |
+| infer | 46 | 11 | np-infer |
+| compare | 21 | 7 | np-infer |
 | walk | 88 | 37 | np-walk |
 | select | 41 | 17 | np-select |
-| apart | 33 | 10 | np-apart |
+| apart | 33 | 10 | np-level |
 | classes | 43 | 18 | np-class |
 | generator | 42 | 22 | np-class |
 | recursor | 28 | 11 | np-recursor |
 | iota | 26 | 10 | np-iota |
 | tables | 22 | 7 | np-iota |
 | seal | 39 | 16 | np-seal |
-| **total** | **848** | **252** (`BlockType` restored among them) + `BlockSpecPrefix` restored | **16 groups** |
+| **total** | **865** | **254** (`BlockType` restored among them) + `BlockSpecPrefix` restored | **17 groups** |
 
 **Closure.** For every rule line, every `Np*`/`Cl*` name read is a bus in
 §1; every other relation it reads is in §0's existing list. Every bus has at least one providing
@@ -1292,9 +1314,11 @@ has its chain or scan: `NpRootWalkAll`, `NpRootLoop` (with `next`), `NpMemScanAl
 and `NpMotPos` (given by `motpos-*`, read by `reccls`) close; every count above is the sum of its
 section's list.
 
-**AIRs.** 238 + 16 groups + 1 restored standalone (`block-spec-prefix`) = **255 ≤ 256**.
-The `np-shift-single` group contains every `inst1` and `abs1` rule, including their
-`skip` cases. The other shift rules remain in `np-shift`. Their buses are unchanged.
+**AIRs.** 238 + 17 groups + 1 restored standalone (`block-spec-prefix`) = **256**.
+The table gives the eleven default groups. `NESTED_FREQUENT` in
+`crates/vlean-circuit/src/groups.rs` moves frequently used rules into six additional
+groups by observed rows per interaction. Every rule belongs to exactly one group.
+This changes padded cost without changing any messages.
 
 ## Labels
 

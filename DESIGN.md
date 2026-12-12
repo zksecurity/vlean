@@ -78,7 +78,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (255 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (256 AIRs and 30,806 columns, section 8.13) exceeds both assumptions; the soundness level of the actual verifying key is checked instead (section 8.12). |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -1380,8 +1380,8 @@ Budgets per kernel proof under the app preset:
   interactions per row this is about 2 x 10^8 rows, well before the cell limit of 3.4 x 10^10 is
   reached. **Interactions per row are the quantity to minimise.**
 
-K registers 255 AIRs, 1 below the recursion verifier's 256-child-AIR limit (section 8.13), and
-so exceeds the preset's 100-AIR assumption. The soundness level of the actual verifying key is
+K registers 256 AIRs, filling the recursion verifier's 256-child-AIR limit (section 8.13).
+Its 30,806 columns also exceed the preset assumption. The soundness level of the actual verifying key is
 therefore computed and required to be at least 100 bits. K's own key generation in
 `vlean-circuit` does not check it: the check is made when L is built over K
 (`LinkKey::new` in `vlean-link`), so the pipeline, join key generation and the native
@@ -1515,12 +1515,13 @@ arithmetic. The hot base calculus stays one AIR per rule: stores, expression and
 `inst-*`, `abs-*`, `linst*`, `get-*`, `spine-*`, the level rules, `check-*`, `infer-*`, the base
 `red-*` and `defeq-*` rules, the original iota, projection and structure eta rules, and the
 admission rules of axioms, definitions, theorems, and opaque constants. The rules of the
-nested certificate (`docs/rules.md` section 9.5) are in 16 groups `group-np-*`. Three pairs
-of families share groups (`header` and `seal`, `classes` and `generator`, `iota` and `tables`).
-The `shift` family uses two groups. Single-variable instantiation and abstraction share
-`group-np-shift-single` so that closing and reopening a long recursor telescope does not
-pay for all shift interactions on every row. Each remaining family has its own group.
-With the restored standalone `block-spec-prefix` they bring K from 238 to 255 AIRs.
+nested certificate (`docs/rules.md` section 9.5) are in 17 groups `group-np-*`.
+Eleven groups collect the less frequent rules by family. Six others collect the rules
+that recur most often in large nested recursors, grouped by the observed number of
+rows per interaction. This limits the cost of padding a whole family to the height
+of its busiest rules. `NESTED_FREQUENT` in `crates/vlean-circuit/src/groups.rs`
+lists the exceptions to the family assignment. The restored standalone
+`block-spec-prefix` and these groups bring K from 238 to 256 AIRs.
 
 A group is active in a batch exactly when the batch's certificate has a row of one of its
 members. Buses that standalone rules outside admission consume but only group members provide
@@ -3191,8 +3192,8 @@ assumption is exceeded (section 8.12). Registered budgets:
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,426 | 100.107973 |
 
 K's figures above were measured before the nested certificate (`docs/rules.md` section 9.5)
-added 17 AIRs and 253 buses; K now has 255 AIRs and 418 buses, and its columns, DAG rows and
-VK-specific bits have not been re-measured. Before the port K used 165 buses, and its largest
+added 18 AIRs and 255 buses. K now has 256 AIRs, 420 buses and 30,806 columns.
+The table's DAG rows and VK-specific bits predate the port. Before the port K used 165 buses, and its largest
 individual width, interaction count and scalar constraint count were 791, 741 and 761. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
 plus one cached, within 512 (its final query table is in section 10.9). The
@@ -3576,7 +3577,7 @@ K admits a nested block through the rules `np-…` of `docs/rules.md` section 9.
 follows the nested arm of the Lean admission rules
 (`fv/Spec/Rules/Families/NestedPublicRelaxedCertificate.lean`) case by case: one circuit rule per
 Lean derivation rule and per case of each con-leche function its premises use, except for the
-departures listed in `docs/rules.md` section 9.5, 848 rules in 18 families
+departures listed in `docs/rules.md` section 9.5, 865 rules in 18 families
 (`docs/nested-public/contract.md` gives every bus and rule). The certificate states the block's public data, a witness (the
 walked constructor data and the generated recursor types and right-hand sides) and positive
 derivations of every premise; no premise is a verdict of a checker run. The recorder
@@ -3609,7 +3610,7 @@ The ignored test
 `tests::nested::export_nested_blocks_full_path` reproduces the run. See `fv/README.md`
 for debugger coverage and proving limits.
 
-The recorded repository blocks reach 675 of the 848 rules. Nothing links the Lean rule text to
+The recorded repository blocks reach 666 of the 865 rules. Nothing links the Lean rule text to
 the circuit rows mechanically. The circuit is stricter than the rule in five places (at most 99
 auxiliary recursors, naturals in the certificate's facts and packed codes below 2^28,
 level-comparison offsets below 2^20, positive equality by store id, which needs interned terms,
