@@ -2,8 +2,7 @@
 Interfaces between the bus proof, individual row proofs and the inductions
 on ranks and tree sizes. All of these predicates are on the proof side.
 -/
-import Spec.Swirl.Expr
-import Spec.J0.Join
+import Spec.J0.Boundary
 
 set_option autoImplicit false
 namespace VLean.J0
@@ -24,8 +23,6 @@ def HashOK (log : Log) (es : List Event) : Prop :=
   ∀ x y z : Digest, x.length = 8 → y.length = 8 → z.length = 8 →
     Sent es 2 (x ++ y ++ raw x z) → (⟨x, y, z⟩ : Call) ∈ log
 
-def Setup.params (s : Setup) : Array F := (s.node ++ s.empty).toArray
-def Setup.Sized (s : Setup) : Prop := s.node.length = 8 ∧ s.empty.length = 8
 
 /-- Each request on this bus can be followed to a live receiver. -/
 def Source (a : Air) (width bus : Nat) (s : Setup) (es : List Event) : Prop :=
@@ -46,5 +43,18 @@ def DoubleOK (log : Log) (es : List Event) : Prop :=
 def ItemOK (log : Log) (es : List Event) : Prop :=
   ∀ (i n : F) (x t : Digest), x.length = 8 → t.length = 8 →
     Sent es 85 ([i,n] ++ x ++ t) → Rearrange log t x
+
+/-- A row has read every limb in this public value block. -/
+def Reads (es : List Event) (slot air : F) (xs : List F) : Prop :=
+  ∀ (i : Nat) (v : F), xs[i]? = some v → Received es 15 [slot, air, Swirl.ofNat i, v]
+
+/-- Results of matching the key row's reads to one child's public values. -/
+structure KeyReads (es : List Event) (slot : F) (c : Child) : Prop where
+  key : ∀ xs : List F, xs.length = 66 → Reads es slot 0 xs → xs = c.keyValues
+  pre : ∀ xs, Received es 36 (slot :: xs) → xs = c.preHash
+
+structure RootReads (es : List Event) (a : Child) (b : Option Child) : Prop where
+  first : ∀ xs : List F, xs.length = 16 → Reads es 0 1 xs → xs = a.roots.values
+  second : ∀ xs : List F, xs.length = 16 → Reads es 1 1 xs → ∃ c, b = some c ∧ xs = c.roots.values
 
 end VLean.J0
