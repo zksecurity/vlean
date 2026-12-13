@@ -188,4 +188,152 @@ theorem accepted_replace :
     Replace.stock, Replace.accepted, Replace.logged, Replace.not_bad, by decide +kernel,
     ⟨_, _, rfl, rfl, rfl⟩, ⟨_, _, _, rfl, rfl, rfl, rfl, rfl⟩⟩
 
+/-! ## Binary Replace along one step
+
+The edited tree `c0 → dd` and the replacement `ab → bb`. The replacement sits on
+the right of `sib` under `dd`; putting `bb` there gives `fb`. -/
+
+namespace Replace2
+
+def c0 : Digest :=
+  [397801465, 1561723042, 989953421, 496522169, 1436700524, 198435188, 170288165, 617577580]
+def dd : Digest :=
+  [168493369, 314219709, 399643866, 420562813, 725655042, 214720396, 1312410042, 1504570260]
+def ab : Digest :=
+  [153409195, 1358609463, 1507343000, 224704264, 1489694576, 968297369, 923046002, 1246358503]
+def bb : Digest :=
+  [1956068477, 1776769430, 197042123, 1086696879, 4675077, 1491702743, 1321775139, 807101259]
+def sib : Digest :=
+  [1362573838, 1697163376, 1738226286, 266588750, 1875756174, 1640036808, 1175578706, 1453089377]
+def m : Digest :=
+  [901651784, 504765631, 1085818625, 187796907, 1743170099, 382902643, 1550778574, 1550256529]
+def fb : Digest :=
+  [937204129, 1967081920, 1584614158, 962024788, 1491637795, 20876339, 1570857708, 644492050]
+
+def a : Child := child ⟨c0, dd⟩
+def c : Child := child ⟨ab, bb⟩
+def parent : Roots := ⟨c0, fb⟩
+
+def calls : List Call :=
+  [⟨nodeState, sib, m⟩, ⟨m, ab, dd⟩, ⟨nodeState, sib, m⟩, ⟨m, bb, fb⟩]
+
+def log : Log := setupLog ++ [⟨nodeState, sib, m⟩, ⟨m, ab, dd⟩, ⟨m, bb, fb⟩]
+
+def stmtRow : Array F := ([1, 0, 0, 1, 0, 0, 0] ++ c0 ++ dd ++ ab ++ bb).toArray
+
+def dblTrace : Trace := #[dblStep 1 true dd fb ab bb sib m m dd fb, dblBase dd fb]
+
+def ranges : Nat → F := fun i => if i = 0 then 1 else 0
+
+def heights : List (Option Nat) := heightsWith 1 (some 1) none none
+
+def witness : List (Option Trace) :=
+  [some #[keyRow 0, keyRow 1], some #[stmtRow], some unsetTrace, some (rangeTrace ranges),
+   some powerTrace, some dblTrace, none, none]
+
+def stock : List Event := calls.map stockOf
+
+theorem sat : satCheck Generated.circuit setup.params (publicValues pins parent) heights witness
+    (childEvents a (some c) ++ stock) = true := by decide +kernel
+
+theorem accepted : Accepted setup log pins a (some c) parent heights witness stock :=
+  ⟨⟨rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, ⟨rfl, rfl⟩, rfl, rfl⟩,
+    by simp [c, child, Child.Sized, Roots.Sized, keyValues, pins, ab, bb], ⟨rfl, rfl⟩,
+    by decide +kernel, stock_ok log calls (by decide +kernel), sat_of_check sat⟩
+
+theorem logged : setup.Logged log := by unfold Setup.Logged; decide +kernel
+
+theorem not_bad : ¬ Bad log := by unfold Bad; decide +kernel
+
+end Replace2
+
+theorem accepted_replace2 :
+    ∃ (s : Setup) (log : Log) (p : Pins) (a c : Child) (parent : Roots)
+      (heights : List (Option Nat)) (witness : List (Option Trace)) (stock : List Event),
+      Accepted s log p a (some c) parent heights witness stock ∧ s.Logged log ∧ ¬ Bad log ∧
+      [zero, a.roots.before, a.roots.after, c.roots.before, c.roots.after, parent.after].Nodup ∧
+      (∃ rows r, witness[1]? = some (some rows) ∧ rows[0]? = some r ∧ r[0]? = some 1) ∧
+      (∃ rows r, witness[5]? = some (some rows) ∧ rows[0]? = some r ∧ r[0]? = some 1) :=
+  ⟨setup, Replace2.log, pins, Replace2.a, Replace2.c, Replace2.parent, Replace2.heights,
+    Replace2.witness, Replace2.stock, Replace2.accepted, Replace2.logged, Replace2.not_bad,
+    by decide +kernel, ⟨_, _, rfl, rfl, rfl⟩, ⟨_, _, rfl, rfl, rfl⟩⟩
+
+/-! ## Rearrange into a branch
+
+The child `r0 → t` is rearranged to `x`, a branch over `E` and `y`, where `y`
+opens to `t` on the left of `sib`. -/
+
+namespace Rearrange
+
+def r0 : Digest :=
+  [1937302166, 1831446370, 2008707735, 921025432, 1595979959, 1727608020, 266388118, 1936735038]
+def t : Digest :=
+  [898215237, 201537672, 1905229189, 783312005, 1471148682, 1685972410, 1864101978, 1565056416]
+def x : Digest :=
+  [1584229459, 934200123, 504930880, 1563187236, 258220103, 732506053, 1591727076, 1844076570]
+def y : Digest :=
+  [34984530, 1896876656, 1428842025, 1192355970, 120968244, 715775240, 1324451192, 331285869]
+def sib : Digest :=
+  [437106739, 621612478, 1067636073, 773949275, 438032096, 39795863, 93411395, 671432477]
+def mi : Digest :=
+  [1121377862, 1078134282, 1088646987, 928982520, 1328076304, 267619748, 1970522023, 801830440]
+def mp : Digest :=
+  [1956962713, 1850040146, 1560729736, 436177516, 599247410, 1511521083, 1500988528, 784729522]
+
+def a : Child := child ⟨r0, t⟩
+def parent : Roots := ⟨r0, x⟩
+
+/-- The compressions of the branch row, then of the Path step row. -/
+def calls : List Call := [⟨nodeState, emptyRoot, mi⟩, ⟨mi, y, x⟩, ⟨nodeState, y, mp⟩, ⟨mp, sib, t⟩]
+
+def log : Log := setupLog ++ calls
+
+/-- The item tree has two leaves. -/
+def stmtRow : Array F := ([0, 0, 1, 0, 2, 0, 0] ++ r0 ++ t ++ List.replicate 16 0).toArray
+
+def itemTrace : Trace :=
+  #[itemBranch 0 [0, 0, 0] [0, 0, 0] x t emptyRoot y mi, itemEmpty 0 t, itemOpened 1 1 y t,
+    zeroRow 51]
+
+def pathTrace : Trace := #[pathStep 1 1 false t y sib mp t, pathBase 1 t]
+
+/-- Two statement bytes, six branch bytes and the Path rank are zero; one statement byte is two. -/
+def ranges : Nat → F := fun i => if i = 0 then 9 else if i = 2 then 1 else 0
+
+def heights : List (Option Nat) := heightsWith 0 none (some 1) (some 2)
+
+def witness : List (Option Trace) :=
+  [some #[keyRow 0], some #[stmtRow], some unsetTrace, some (rangeTrace ranges),
+   some powerTrace, none, some pathTrace, some itemTrace]
+
+def stock : List Event := calls.map stockOf
+
+theorem sat : satCheck Generated.circuit setup.params (publicValues pins parent) heights witness
+    (childEvents a none ++ stock) = true := by decide +kernel
+
+theorem accepted : Accepted setup log pins a none parent heights witness stock :=
+  ⟨⟨rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, ⟨rfl, rfl⟩, rfl, rfl⟩, by simp, ⟨rfl, rfl⟩,
+    by decide +kernel, stock_ok log calls (by decide +kernel), sat_of_check sat⟩
+
+theorem logged : setup.Logged log := by unfold Setup.Logged; decide +kernel
+
+theorem not_bad : ¬ Bad log := by unfold Bad; decide +kernel
+
+end Rearrange
+
+theorem accepted_rearrange :
+    ∃ (s : Setup) (log : Log) (p : Pins) (a : Child) (parent : Roots)
+      (heights : List (Option Nat)) (witness : List (Option Trace)) (stock : List Event),
+      Accepted s log p a none parent heights witness stock ∧ s.Logged log ∧ ¬ Bad log ∧
+      [zero, a.roots.before, a.roots.after, parent.after].Nodup ∧
+      (∃ rows r, witness[1]? = some (some rows) ∧ rows[0]? = some r ∧ r[2]? = some 1) ∧
+      (∃ rows r₀ r₁ r₂, witness[7]? = some (some rows) ∧
+        rows[0]? = some r₀ ∧ rows[1]? = some r₁ ∧ rows[2]? = some r₂ ∧
+        r₀[2]? = some 1 ∧ r₁[0]? = some 1 ∧ r₂[1]? = some 1) ∧
+      (∃ rows r, witness[6]? = some (some rows) ∧ rows[0]? = some r ∧ r[0]? = some 1) :=
+  ⟨setup, Rearrange.log, pins, Rearrange.a, Rearrange.parent, Rearrange.heights,
+    Rearrange.witness, Rearrange.stock, Rearrange.accepted, Rearrange.logged, Rearrange.not_bad,
+    by decide +kernel, ⟨_, _, rfl, rfl, rfl⟩, ⟨_, _, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    ⟨_, _, rfl, rfl, rfl⟩⟩
+
 end VLean.J0.Examples
