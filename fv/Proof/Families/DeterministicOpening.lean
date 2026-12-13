@@ -127,6 +127,7 @@ private theorem openedNonPi {e out A : Expr} {d k : Nat}
     have same := List.mem_singleton.mp (List.mem_of_getElem? (lookupExpr entry))
     rw [same]; rfl
   | inst_pi => cases shape
+  | inst_pi_skip_domain => cases shape
   | _ => rfl
 
 private theorem rawSpineSubst {t out endTy A : Expr} {p d k : Nat}
@@ -137,7 +138,7 @@ private theorem rawSpineSubst {t out endTy A : Expr} {p d k : Nat}
   | pi_tail_step _ _ _ _ prev ih =>
     cases h with
     | inst_skip => exact ⟨_,.pi_tail_step _ _ _ _ prev,nonPi⟩
-    | inst_pi =>
+    | inst_pi | inst_pi_skip_domain =>
       obtain ⟨_,remaining,last⟩ := ih (by assumption) nonPi
       exact ⟨_,.pi_tail_step _ _ _ _ remaining,last⟩
 

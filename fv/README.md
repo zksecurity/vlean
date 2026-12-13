@@ -174,10 +174,12 @@ a history built from several proofs only when every imported declaration and
 judgment (and every imported Leq fact, with zero offsets) was itself derived
 by these rules in an earlier proof, the proofs are matched by `vlean-link` and
 combined by `vlean-join`, and the combined history has globally fresh names.
-That composition is neither stated nor proved. The non-nested rules were re-inspected at
-`1c75dc83` by two independent audits per rule group, and the nested port was
-inspected against the Lean rule family by family; the review reports are not
-part of the repository, and that is still inspection. `fv/nested-rule-sources.json` pins
+That composition is neither stated nor proved. The updated `Inst` constructors in
+`Spec/Rules/Substitution.lean` were inspected against `Rule::expr_substitution`
+at `f434b2a86` in the circuit PR. The other non-nested rules were re-inspected
+at `1c75dc83` by two independent audits per rule group. The nested port was
+inspected against Lean family by family. These checks rely on manual inspection.
+`fv/nested-rule-sources.json` pins
 the mirrored Rust sources, the nested families among them with their dispatch,
 bus contract, generated bus builders and rule schemas
 (`docs/nested-public/<family>.json`), so that an edit fails `fv/verify.py`
@@ -218,7 +220,7 @@ compare the reserved records with the Lean reference exports and con-leche's
 pins, regenerate `ReservedNatData.lean`, `ReservedStringData.lean` and the two
 certificate data files from `tests/lean/*.ndjson` and compare them byte for
 byte, and evaluate `StringCertificate.Accepted`. The full check then runs
-`lake comparator` on each challenge and builds and axiom-checks the registered
+`lake comparator` on the challenge and builds and axiom-checks the registered
 proof-side theorems in the comparator's sandbox. The quick mode instead builds
 `Spec` and `Proof`, compares each challenge theorem's elaborated statement with
 the solution's, and checks that the solution's theorems and the registered
@@ -243,19 +245,3 @@ imports (`NestedPublicData`, `NestedSources`, `NestedLiteral`,
 `NestedPublicWalkedGenerator`, `NestedPublicStreamComparison`), with
 `Spec/TermAdmission/ReservedAutoParam.lean`; then
 `Spec/TermAdmission/Translation.lean`, `PublicAxioms.lean` and `Challenge.lean`.
-
-## Compact instantiation
-
-The challenge in `Spec/CompactInst/Challenge.lean` checks both directions
-between the compact substitution rules and `VLean.Core.Inst`, the
-relation used by the term admission model. It also checks a derivation at
-cutoff one with a nonempty substitution. Run `python3 fv/verify.py --challenge compact-inst` from the repository
-root for the shared checks and the comparator.
-
-Every recursive step carries the same array to a strict child. Only the
-leaves need to establish that all entries are closed. For an application,
-a child whose loose variable bound is at most the cutoff can be retained
-directly. Lambda and Pi domains can use the same shortcut. The body still
-recurses one level deeper. The full rules remain available in every case.
-These claims concern the substitution relation on decoded terms. They do
-not establish that every valid Lean declaration has a certificate.
