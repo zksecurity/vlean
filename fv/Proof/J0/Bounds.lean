@@ -59,7 +59,7 @@ private theorem flatten_length_le {α β : Type} (f : α → Option (List β)) (
     rw [Nat.add_mul]
     omega
 
-private theorem evaluate_length (c : Circuit) (params : Array F) (pvs : List (Array F))
+theorem evaluate_length (c : Circuit) (params : Array F) (pvs : List (Array F))
     (heights : List (Option Nat)) (witness : List (Option Trace)) (es : List Event)
     (h : evaluate c params pvs heights witness = some es) :
     es.length ≤ (c.airs.map (·.interactions.length)).sum * 2 ^ c.maxLog := by
@@ -87,7 +87,7 @@ private theorem events_length (c : Child) (hc : c.Sized) (slot : F) :
   obtain ⟨hk, ⟨hb, ha⟩, _, _⟩ := hc
   simp [Child.events, pvEvents, Roots.values, hk, hb, ha]
 
-private theorem childEvents_length_le (a : Child) (b : Option Child) (ha : a.Sized)
+theorem childEvents_length_le (a : Child) (b : Option Child) (ha : a.Sized)
     (hb : ∀ c ∈ b, c.Sized) : (childEvents a b).length ≤ 168 := by
   have h1 := events_length a ha 0
   cases b with
