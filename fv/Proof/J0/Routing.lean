@@ -1,6 +1,11 @@
 import Proof.J0.Bounds
 import Proof.J0.Claims
+import Proof.J0.Double
+import Proof.J0.Item
+import Proof.J0.Key
+import Proof.J0.Path
 import Proof.J0.Range
+import Proof.J0.Statement
 import Proof.Swirl.Balance
 
 set_option autoImplicit false
@@ -177,16 +182,6 @@ sender's polarity cannot supply child public values or child pre-hashes. -/
 private theorem classify_local {s : Setup} {p : Pins} {parent : Roots} {log : Log}
     {heights : List (Option Nat)} {events : List Event} {bus : Nat} {msg : List F} {m : F}
     (hs : checkShape Generated.circuit (publicValues p parent) heights = true)
-    (ks : ∀ {params : Array F} {r : Frame} {out : List Event},
-      row Generated.air0 params r = some out → Signed out [] [15, 35, 36, 80])
-    (ss : ∀ {params : Array F} {r : Frame} {out : List Event},
-      row Generated.air1 params r = some out → Signed out [80, 17, 84, 85] [15])
-    (ds : ∀ {params : Array F} {r : Frame} {out : List Event},
-      row Generated.air42 params r = some out → Signed out [17, 2, 84] [84])
-    (ps : ∀ {params : Array F} {r : Frame} {out : List Event},
-      row Generated.air43 params r = some out → Signed out [17, 2, 82] [82])
-    (is : ∀ {params : Array F} {r : Frame} {out : List Event},
-      row Generated.air44 params r = some out → Signed out [17, 85, 82, 2] [85])
     {a : Air} (ha : a ∈ Generated.circuit.airs)
     (c : EvaluatedTable s.params (publicValues p parent) heights events a)
     (he : ((bus, msg), m) ∈ c.out) :
@@ -195,14 +190,14 @@ private theorem classify_local {s : Setup} {p : Pins} {parent : Roots} {log : Lo
   simp only [Generated.circuit, List.mem_cons, List.not_mem_nil, or_false] at ha
   rcases ha with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · obtain ⟨r, hr, _, hv⟩ := c.event_row he
-    have sig := ks r.success
+    have sig := key_signed r.success
     have hpv : r.frame.pv = p.profile.toArray := hv.trans (Option.some.inj c.pv_eq.symm)
     refine ⟨?_, signed_no_claim_send sig hr (by decide)⟩
     intro h0 h1
     obtain ⟨rfl, hb⟩ := signed_receive sig hr h0 h1
     exact .key hb r hpv hr
   · obtain ⟨r, hr, _, hv⟩ := c.event_row he
-    have sig := ss r.success
+    have sig := statement_signed r.success
     have hpv : r.frame.pv = parent.values.toArray := hv.trans (Option.some.inj c.pv_eq.symm)
     refine ⟨?_, signed_no_claim_send sig hr (by decide)⟩
     intro h0 h1
@@ -224,21 +219,21 @@ private theorem classify_local {s : Setup} {p : Pins} {parent : Roots} {log : Lo
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hk
       exact ⟨fun _ _ => .power hx, fun hb _ _ => (by decide : 18 ∉ [15, 36]) hb⟩
   · obtain ⟨r, hr, hw, _⟩ := c.event_row he
-    have sig := ds r.success
+    have sig := double_signed r.success
     refine ⟨?_, signed_no_claim_send sig hr (by decide)⟩
     intro h0 h1
     obtain ⟨rfl, hb⟩ := signed_receive sig hr h0 h1
     obtain rfl := List.mem_singleton.mp hb
     exact .double r hw hr
   · obtain ⟨r, hr, hw, _⟩ := c.event_row he
-    have sig := ps r.success
+    have sig := path_signed r.success
     refine ⟨?_, signed_no_claim_send sig hr (by decide)⟩
     intro h0 h1
     obtain ⟨rfl, hb⟩ := signed_receive sig hr h0 h1
     obtain rfl := List.mem_singleton.mp hb
     exact .path r hw hr
   · obtain ⟨r, hr, hw, _⟩ := c.event_row he
-    have sig := is r.success
+    have sig := item_signed r.success
     refine ⟨?_, signed_no_claim_send sig hr (by decide)⟩
     intro h0 h1
     obtain ⟨rfl, hb⟩ := signed_receive sig hr h0 h1
@@ -282,24 +277,30 @@ private theorem Provider.logged {s : Setup} {p : Pins} {parent : Roots} {log : L
   | key allowed => exact ((by decide : 2 ∉ [15, 35, 36, 80]) allowed).elim
   | hash c h hc₁ hc₂ hc₃ => exact ⟨c, h, hc₁, hc₂, hc₃, rfl⟩
 
+/-- All public-value interactions of the modeled AIRs are reads, even before
+using bus balance or any assumption about the omitted verifier. -/
+theorem local_pv_reads {s : Setup} {p : Pins} {out : Roots} {heights : List (Option Nat)}
+    {witness : List (Option Trace)} (events : List Event)
+    (ev : evaluate Generated.circuit s.params (publicValues p out) heights witness = some events) :
+    ∀ e ∈ events, e.1.1 = 15 → e.2 = 0 ∨ e.2 = -1 := by
+  rintro ⟨⟨bus, msg⟩, m⟩ he hbus
+  change bus = 15 at hbus
+  subst bus
+  obtain ⟨air, hair, ct, ht⟩ := (evaluate_certificates ev).1 _ he
+  have polar := (classify_local (log := []) (evaluate_guard ev).1 hair ct ht).2 (by decide)
+  by_cases hn : m = 0
+  · exact .inl hn
+  · exact .inr (Classical.byContradiction (polar hn))
+
 /-- Route requests in an accepted J0 slice to the exported tables and the recursive
 verifier's boundary events. The row sign certificates apply to the generated AIRs. -/
 theorem routing {s : Setup} {log : Log} {p : Pins} {a : Child} {b : Option Child} {parent : Roots}
     {heights : List (Option Nat)} {witness : List (Option Trace)} {stock : List Event}
-    (h : Accepted s log p a b parent heights witness stock)
-    (ks : ∀ {params : Array F} {r : Frame} {out : List Event},
-      row Generated.air0 params r = some out → Signed out [] [15, 35, 36, 80])
-    (kn : ∀ {params : Array F} {r : Frame} {out : List Event} {i j v : F},
-      row Generated.air0 params r = some out → ¬ Received out 15 [i, 1, j, v])
-    (ss : ∀ {params : Array F} {r : Frame} {out : List Event},
-      row Generated.air1 params r = some out → Signed out [80, 17, 84, 85] [15])
-    (ds : ∀ {params : Array F} {r : Frame} {out : List Event},
-      row Generated.air42 params r = some out → Signed out [17, 2, 84] [84])
-    (ps : ∀ {params : Array F} {r : Frame} {out : List Event},
-      row Generated.air43 params r = some out → Signed out [17, 2, 82] [82])
-    (is : ∀ {params : Array F} {r : Frame} {out : List Event},
-      row Generated.air44 params r = some out → Signed out [17, 85, 82, 2] [85]) :
+    (h : Accepted s log p a b parent heights witness stock) :
     ∃ es : List Event,
+      (∀ msg, Sent stock 2 msg → ∃ c ∈ log,
+        c.left.length = 8 ∧ c.right.length = 8 ∧ c.out.length = 8 ∧
+        msg = c.left ++ c.right ++ raw c.left c.out) ∧
       (∀ msg, Sent stock 17 msg →
         ∃ x : F, (msg = [x, 8] ∧ x.val < 256) ∨ (msg = [x, 5] ∧ x.val < 32)) ∧
       (∀ msg, Sent stock 18 msg → ∃ x : F, msg = [x, (2 : F) ^ x.val] ∧ x.val < 32) ∧
@@ -326,7 +327,7 @@ theorem routing {s : Setup} {log : Log} {p : Pins} {a : Child} {b : Option Child
     obtain ⟨m, hm, h0, h1⟩ := balance.match_send small sent
     rcases List.mem_append.mp hm with hm | hm
     · obtain ⟨air, hair, ct, ht⟩ := certify _ hm
-      exact (classify_local hs ks ss ds ps is hair ct ht).1 h0 h1
+      exact (classify_local hs hair ct ht).1 h0 h1
     rcases List.mem_append.mp hm with hm | hm
     · exact (List.not_mem_nil ((signed_receive (child_signed a b) hm h0 h1).2)).elim
     · rcases hstock _ hm with ⟨hm, _⟩ | ⟨c, hc, hl, hr, ho, hk⟩
@@ -338,7 +339,7 @@ theorem routing {s : Setup} {log : Log} {p : Pins} {a : Child} {b : Option Child
     obtain ⟨m, hm, h0, hn⟩ := balance.match_receive small recv
     rcases List.mem_append.mp hm with hm | hm
     · obtain ⟨air, hair, ct, ht⟩ := certify _ hm
-      exact ((classify_local (log := log) hs ks ss ds ps is hair ct ht).2 hbus h0 hn).elim
+      exact ((classify_local (log := log) hs hair ct ht).2 hbus h0 hn).elim
     rcases List.mem_append.mp hm with hm | hm
     · obtain ⟨rfl, _⟩ := signed_send (child_signed a b) hm h0 hn
       exact hm
@@ -358,7 +359,9 @@ theorem routing {s : Setup} {log : Log} {p : Pins} {a : Child} {b : Option Child
     cases forward 35 _ (includeChild cache) with
     | key _ r hpv hr =>
       exact ⟨r.frame, r.out, hpv, reads, r.success, hr, fun e he => includeLocal (r.included e he)⟩
-  refine ⟨es, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨es, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro msg sent
+    exact (forward 2 msg (includeStock sent)).logged
   · intro msg sent
     exact (forward 17 msg (includeStock sent)).range
   · intro msg sent
@@ -418,7 +421,7 @@ theorem routing {s : Setup} {log : Log} {p : Pins} {a : Child} {b : Option Child
     | some c =>
       obtain ⟨v, hv⟩ := child_second a c (hb c (by simp))
       cases forward 15 _ (includeChild hv) with
-      | key _ r _ recv => exact (kn r.success recv).elim
+      | key _ r _ recv => exact (key_no_roots r.success recv).elim
       | statement r hpv recv =>
         exact ⟨r.frame, r.out, hpv, rootReads, r.success, fun e he => includeLocal (r.included e he),
           .inr ⟨v, recv⟩⟩

@@ -16,14 +16,17 @@ theorem circuit_sound (s : Setup) (log : Log) (p : Pins) (a : Child) (b : Option
     (sat : Accepted s log p a b out heights witness stock) :
     (∀ c ∈ a :: b.toList, Authenticated p c) ∧
     ValidJoin log ((a :: b.toList).map Child.roots) out ∧
+    (∀ msg, ((2, msg), 1) ∈ stock → ∃ c ∈ log,
+      c.left.length = 8 ∧ c.right.length = 8 ∧ c.out.length = 8 ∧
+      msg = c.left ++ c.right ++ List.zipWith (· - ·) c.out c.left) ∧
     (∀ msg, ((17, msg), 1) ∈ stock →
       ∃ x : F, (msg = [x, 8] ∧ x.val < 256) ∨ (msg = [x, 5] ∧ x.val < 32)) ∧
     (∀ msg, ((18, msg), 1) ∈ stock →
       ∃ x : F, msg = [x, (2 : F) ^ x.val] ∧ x.val < 32) := by
-  obtain ⟨es, ranges, powers, bytes, hash, ds, ps, items, keys, st⟩ :=
-    routing sat key_signed key_no_roots statement_signed double_signed path_signed item_signed
+  obtain ⟨es, compressions, ranges, powers, bytes, hash, ds, ps, items, keys, st⟩ :=
+    routing sat
   obtain ⟨size, pins, ha, hb, parent, _⟩ := sat
-  refine ⟨?_, ?_, ranges, powers⟩
+  refine ⟨?_, ?_, compressions, ranges, powers⟩
   · intro c hc
     obtain ⟨_, _, _, pv, reads, rowOK, cache, sub⟩ := keys c hc
     exact key_sound pins pv reads rowOK cache sub
