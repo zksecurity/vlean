@@ -1,10 +1,12 @@
 /-
 Expression instantiation, abstraction and its scope check, universe substitution and spines.
 Rust: rule.rs Rule::expr_substitution, Rule::structural and abstraction_scope_air.
-Inspected at commit 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4.
+Inst inspected at commit f434b2a86527e195fa5f58df1559de46b05e6ebb.
+Other rules inspected at commit 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4.
 Assume validated rows and prefix-ordered arrays. Distinct identifiers may decode
-alike. Substitutions are closed even for Inst skip rows; inst-var returns a closed
-entry unchanged at every cutoff. Projection rows retain the slot and field index.
+alike. The inst-skip and inst-var leaves check that the substitution is closed.
+The latter returns the selected entry unchanged at every cutoff.
+Projection rows retain the slot and field index.
 The rows are unranked. All local rows of these judgments are present, including
 projection traversal. Level and array substitution are in LevelConstruction.
 Soundness covers Inst, Abs, AbstractionScope, LInstS, Spine and plain universe substitution (LInst).
