@@ -1,6 +1,7 @@
 /- Differential test for the concrete J0 verifying key. Run by verify.py. -/
 import Lean.Data.Json
 import Spec.J0.Generated
+import Spec.J0.Join
 
 set_option autoImplicit false
 open VLean.Swirl VLean.J0.Generated
@@ -16,6 +17,14 @@ private structure Sample where
   events : List (List Nat)
   deriving Lean.FromJson
 
+private structure Samples where
+  zero : List Nat
+  leaf : List Nat
+  node : List Nat
+  empty : List Nat
+  cases : List Sample
+  deriving Lean.FromJson
+
 private def check (a : Air) (s : Sample) : Option Bool := do
   let frame : Frame := ⟨s.cur.map ofNat, s.next.map ofNat, s.pv.map ofNat, s.first, s.last⟩
   let value := fun e => (eval concreteSetup frame e).map Fin.val
@@ -26,7 +35,13 @@ private def check (a : Air) (s : Sample) : Option Bool := do
 
 def main : IO Unit := do
   let input ← (← IO.getStdin).readToEnd
-  let cases : List Sample ← IO.ofExcept (Lean.Json.parse input >>= Lean.fromJson?)
+  let data : Samples ← IO.ofExcept (Lean.Json.parse input >>= Lean.fromJson?)
+  unless data.zero == VLean.J0.zero.map Fin.val &&
+      data.leaf == (VLean.J0.header 82).map Fin.val &&
+      data.node == (VLean.J0.header 83).map Fin.val &&
+      data.empty == (VLean.J0.header 84).map Fin.val do
+    throw <| IO.userError "J0 accumulator headers disagree with Rust"
+  let cases := data.cases
   let expected := circuit.airs.flatMap (List.replicate 10)
   unless cases.length == expected.length do
     throw <| IO.userError "Unexpected number of J0 test frames"

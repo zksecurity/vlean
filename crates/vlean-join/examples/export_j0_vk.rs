@@ -507,7 +507,14 @@ fn samples(airs: &[AirKey]) -> Result<()> {
             }));
         }
     }
-    serde_json::to_writer(std::io::stdout().lock(), &cases)?;
+    let data = serde_json::json!({
+        "zero": words(&vlean_hash::ZERO),
+        "leaf": words(&vlean_hash::header(vlean_hash::tag::LEAF, &[])?),
+        "node": words(&vlean_hash::header(vlean_hash::tag::NODE, &[])?),
+        "empty": words(&vlean_hash::header(vlean_hash::tag::EMPTY, &[])?),
+        "cases": cases,
+    });
+    serde_json::to_writer(std::io::stdout().lock(), &data)?;
     Ok(())
 }
 
@@ -532,9 +539,16 @@ fn main() -> Result<()> {
     );
     let params = &vk.inner.params;
     let max_log = params.log_stacked_height();
+    ensure!(params.l_skip <= max_log, "skip exceeds the maximum height");
+    // The upper bound on the number of stock events in Spec.J0.Boundary
+    // even allows all interaction slots at the maximum height.
+    let slots: usize = airs
+        .iter()
+        .map(|air| air.symbolic_constraints.interactions.len())
+        .sum();
     ensure!(
-        params.l_skip <= max_log && max_log <= 30,
-        "height does not fit the backend's arithmetic"
+        slots <= 1024 && max_log <= 19,
+        "recheck the J0 stock event bound"
     );
     if let Some(arg) = std::env::args().nth(1) {
         ensure!(arg == "--samples", "unknown argument {arg}");
@@ -565,6 +579,11 @@ fn main() -> Result<()> {
     let empty_header = vlean_hash::header(vlean_hash::tag::EMPTY, &[])?;
     let node_seed = vlean_hash::hash_tagged(vlean_hash::tag::NODE, &[], &[])?;
     let empty_seed = vlean_hash::empty();
+    ensure!(
+        node_seed == vlean_hash::compress(&vlean_hash::ZERO, &node_header)
+            && empty_seed == vlean_hash::compress(&vlean_hash::ZERO, &empty_header),
+        "unexpected J0 setup compressions"
+    );
     writeln!(out, "\n/-- The right inputs to the two setup compressions with left input zero. -/\ndef nodeHeader : Array F := #{:?}\ndef emptyHeader : Array F := #{:?}", vlean_hash::to_u32s(&node_header), vlean_hash::to_u32s(&empty_header))?;
     let concrete = [
         vlean_hash::to_u32s(&node_seed),
