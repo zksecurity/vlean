@@ -441,6 +441,16 @@ def check_proof_theorems(extra, sandboxed):
     # proof-side theorems, not comparator statement holes: each must exist, build and use only the
     # permitted axioms.
     theorems = {
+        "Proof.J0.Encoding": [
+            "VLean.J0.Encoding.unpack_length",
+            "VLean.J0.Encoding.pack_unpack",
+            "VLean.J0.Encoding.unpack_pack",
+            "VLean.J0.Encoding.unpackRoots_sized",
+            "VLean.J0.Encoding.pack_unpackRoots",
+            "VLean.J0.Encoding.unpack_packRoots",
+            "VLean.J0.Encoding.call_sizes",
+            "VLean.J0.Encoding.call_raw",
+        ],
         "Proof.Families.NestedTelescope": [
             "VLean.Core.Families.Nested.PublicCheck.reverseSubs_eq_reverse",
             "VLean.Core.Families.Nested.PublicCheck.instantiateList_bvar_reverseSubs",
