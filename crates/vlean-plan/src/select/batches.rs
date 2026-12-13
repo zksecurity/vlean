@@ -275,11 +275,19 @@ fn scope_oom_counters(scope: Option<&Path>) -> Option<(u64, u64)> {
 }
 
 fn extended_grant_mib(current: u64, max: u64) -> u64 {
-    // The G8 48690 recording peaked at 16.53 GiB before cutting. For
-    // escalation, start one normal growth step above the 13,056 MiB cut
-    // scope, then grow on actual pressure. This is a grant, not a row limit.
-    const FIRST_EXTENDED_GRANT_MIB: u64 = 13_056 * 3 / 2;
-    current.max(FIRST_EXTENDED_GRANT_MIB).min(max)
+    // A cut can run for minutes in one recorder. Where a normal cut
+    // and a Link fit together, leave one Link's worth of memory free.
+    // Keep an existing larger lease, and allow the same growth up to max
+    // on confirmed memory pressure, including the 16.53 GiB G8 recorder.
+    const NORMAL_CUT_MIB: u64 = 13_056;
+    const FIRST_EXTENDED_GRANT_MIB: u64 = NORMAL_CUT_MIB * 3 / 2;
+    let room = max.saturating_sub(pipeline::link_mib());
+    let initial = if room >= NORMAL_CUT_MIB {
+        room.min(FIRST_EXTENDED_GRANT_MIB)
+    } else {
+        FIRST_EXTENDED_GRANT_MIB
+    };
+    current.max(initial).min(max)
 }
 
 fn scope_peak_bytes(scope: &Path) -> Option<u64> {
@@ -2706,7 +2714,11 @@ mod record_tests {
 
     #[test]
     fn extended_grant_preserves_the_measured_start_and_actual_max() {
-        assert_eq!(extended_grant_mib(13_056, 28_000), 19_584);
+        let link = pipeline::link_mib();
+        assert_eq!(extended_grant_mib(13_056, 19_584 + link), 19_584);
+        assert_eq!(extended_grant_mib(5_350, 13_056 + link), 13_056);
+        assert_eq!(extended_grant_mib(5_350, 15_000 + link), 15_000);
+        assert_eq!(extended_grant_mib(17_000, 15_000 + link), 17_000);
         assert_eq!(extended_grant_mib(13_056, 16_000), 16_000);
         assert_eq!(extended_grant_mib(22_000, 28_000), 22_000);
     }

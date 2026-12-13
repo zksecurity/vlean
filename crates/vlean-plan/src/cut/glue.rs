@@ -2,6 +2,7 @@
 //! Identify nodes only where a shared declaration interface or a judgment
 //! junction forces equality. Unrelated binder witnesses keep separate ids.
 use eyre::{ensure, OptionExt, Result};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use vlean_cert::{
     schema::{catalog, FieldType},
@@ -181,13 +182,13 @@ fn add<T>(s: &mut Store<T>, seq: Id, node: T) {
 }
 
 pub fn glue(pieces: &[&Certificate]) -> Result<Certificate> {
-    let c = assemble_glued(pieces)?;
+    let c = assemble_glued(pieces.iter().copied().map(Cow::Borrowed).collect())?;
     check(&c)?;
     Ok(c)
 }
 
-pub(crate) fn assemble_glued(pieces: &[&Certificate]) -> Result<Certificate> {
-    super::check_import_agreement(pieces.iter().copied())?;
+pub(crate) fn assemble_glued(pieces: Vec<Cow<'_, Certificate>>) -> Result<Certificate> {
+    super::check_import_agreement(pieces.iter().map(AsRef::as_ref))?;
     let mut world = StoresToMerge::default();
     let mut slots: HashMap<(Digest, Digest, Digest), (Key, usize)> = HashMap::new();
     let mut providers = HashMap::new();
@@ -335,10 +336,16 @@ pub(crate) fn assemble_glued(pieces: &[&Certificate]) -> Result<Certificate> {
         d.slot = ids[&(i, Table::Slot, d.slot)];
         c.imports.push(d);
     }
-    for (i, (piece, (rank_base, patches))) in pieces.iter().zip(remaps).enumerate() {
+    for (i, (piece, (rank_base, patches))) in pieces.into_iter().zip(remaps).enumerate() {
         let mut patches = patches.into_iter().peekable();
-        for (row, r) in piece.rules.iter().enumerate() {
-            let mut r = r.clone();
+        // All junctions and store ids are fixed. Scratch-backed inputs can
+        // give up their field maps here instead of duplicating the derivation.
+        let start = c.rules.len();
+        match piece {
+            Cow::Borrowed(piece) => c.rules.extend_from_slice(&piece.rules),
+            Cow::Owned(piece) => c.rules.extend(piece.rules),
+        }
+        for (row, r) in c.rules[start..].iter_mut().enumerate() {
             r.rank = r.rank.map(|x| x + rank_base);
             for (name, value) in &mut r.fields {
                 if name.starts_with("premise_") && name.ends_with("_rank") {
@@ -368,7 +375,6 @@ pub(crate) fn assemble_glued(pieces: &[&Certificate]) -> Result<Certificate> {
                     *id = ids[&(i, t, *id)];
                 }
             }
-            c.rules.push(r);
         }
     }
     ensure!(c.exports.len() == 1, "glue needs one admitted declaration");

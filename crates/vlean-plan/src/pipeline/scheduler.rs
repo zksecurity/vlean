@@ -807,7 +807,7 @@ const LINK_PEAK_MIB: u64 = 4295;
 /// prefix on the new keys does not bound the memory of a large Link.
 const LARGE_LINK_FLOOR_MIB: u64 = 7754;
 
-fn link_mib() -> u64 {
+pub(crate) fn link_mib() -> u64 {
     with_scope_margin(LINK_PEAK_MIB.max(LARGE_LINK_FLOOR_MIB))
 }
 

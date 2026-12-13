@@ -1700,7 +1700,10 @@ cutter a local provider to identify (an identity implication would itself be
 sound). The admitting piece retains the whole declaration, all axiom attributes
 and every admission premise (local or imported). Cost accounts for duplicated
 store nodes, complete boundary witnesses, hashing on both sides, padded AIR
-cells and memory reserve as well as row count. Measure each recorded
+cells and memory reserve as well as row count. The search measures trial
+certificates by generating the rows and lookups needed to determine each
+table height. It builds full traces for the selected pieces and checks
+the winning provider's shape against the trial. Measure each recorded
 batch, split it on excess, and report an indivisible unit if no feasible
 cut is found; a failed greedy search is not a lower bound. A huge single
 substitution, a huge term that must be resident, recording memory limits,
@@ -2631,7 +2634,11 @@ worker count. The streamed planner uses up to three recorders per eight cores,
 subject to its current memory allowance. It keeps a floor for the coordinator
 and typical ordinary recorders when lending scope memory. The planner reserves
 for shape measurement from expected live rows. Judgment cuts that inspect
-materialized traces retain a higher reservation. `VLEAN_PLAN_WORKERS` caps the count.
+materialized traces retain a higher reservation. When an extended recording
+can start with at least 13,056 MiB and leave room for a Link, its initial
+request leaves that room. It keeps any larger grant already held and can
+retry up to the same maximum after a confirmed scope OOM.
+`VLEAN_PLAN_WORKERS` caps the count.
 `VLEAN_RECORD_MEMORY_MIB` can lower the swap-free planning scope allowance
 from the host/slice default, independently of `--memory-mib`. It cannot raise
 the allowance above the host/slice headroom policy. Neither setting
@@ -3249,15 +3256,20 @@ entries, so other logical insertions keep their declaration paths. This check ap
 cuts of a single recording. The mixed-interface case in §8.14.3 remains open.
 
 **Selecting cuts in the planner.** The planner chooses cuts greedily by rule rows removed
-from the admitting cone per padded cell; for large sources, estimated cone sizes shortlist the
-candidates.
-The estimates affect selection only: materialization, native replay and the actual padded K
-trace of every table, including shared open DAG nodes and the compression table, decide every
-candidate. One judgment export per producer and one K per piece simplify placement but can add
-fixed proving costs. An over-budget single operation or final admission is diagnosed with its
-rule, remaining rows, padded cells and budget. The implementation needs the complete recorded
+from the admitting cone per padded cell. For large sources, estimated cone sizes shortlist the
+candidates. The planner scores trial certificates by exact padded table heights, including
+shared open DAG nodes and the compression table. It rebuilds the winning provider and checks
+its shape against the actual K traces. One judgment export per producer and one K per piece
+simplify placement but can add fixed proving costs. For an over-budget single operation or
+final admission, the planner reports the rule, remaining rows, padded cells and budget.
+The implementation needs the complete recorded
 certificate in memory, and failure of this greedy search does not establish an optimal lower
 bound.
+
+For large cuts the planner writes each accepted piece to private scratch with a digest.
+After checking the junctions and assigning store IDs, it moves the reloaded rule rows into
+the assembled witness and rewrites their references in place. It replays that witness,
+then reloads the original pieces and verifies their digests again before archiving them.
 
 The planner measures the padded traces of accepted batches and cut pieces,
 including auxiliary relations. A cut is accepted only when the unsplit recording's
@@ -3297,8 +3309,16 @@ separately measured the recorder of unit 48690 (the largest Init unit by rows) a
 22 GiB private limit. The verified publication of unit 4411 peaked at 7.20 GiB for K, 3.84 GiB
 for Link and 3.70 GiB for Join, and ten verified K pieces of 48690 at 7.32 GiB. A nominal 16 GB host
 (10.90 GiB after a 4 GiB reserve) cannot record or cut 48690; it would have to be recorded and
-cut on another host ([per-unit survey](docs/reports/judgment-split/g8/survey.md)). A full Init
-root is not yet proved (Appendix E).
+cut on another host ([per-unit survey](docs/reports/judgment-split/g8/survey.md)).
+
+**Full Init publication.** With an empty initial accumulator, the pinned Lean 4.36 export
+produced 626 contiguous logical batches covering all 58,547 units, with no assumptions,
+exclusions or skips. Thirteen units split into 87 pieces. The resulting 700 kernel proofs,
+700 Links and 763 Joins yielded one proof for 59,979 distinct declaration addresses.
+The release v2.1.0 verifier accepted the aggregate with the compact instantiation keys.
+Strict publication checking matched the leaf interfaces to the export. See
+[the full run](https://github.com/zksecurity/vlean/pull/74) for the input digest, parameters
+and measured resource use.
 
 ## 11. Witness generation
 
@@ -4288,7 +4308,6 @@ Each item is open on purpose. Do not fill these in by assumption elsewhere.
 | Bit widths of identifiers, ranks, fv-levels, and universe-parameter indices | fixed at 28 bits for the production key (section 11.7), open for future profiles; circuit paths have 0 to 256 levels (section 7.1) |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 13, question 8) |
 | Library batch budgets and padded-cell planning beyond `Init` | open (section 13, question 2) |
-| Full `Init` proving with contiguous batches | open |
 | Cryptographic assessments | section 13, questions 11 and 13 |
 | DSL syntax | open (decision 11) |
 | Licence, CI, and repository conventions | the user |

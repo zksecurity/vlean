@@ -56,7 +56,7 @@ fn is_zero(x: &u64) -> bool {
     *x == 0
 }
 
-/// Exact trace shape used to estimate runtime memory, not to choose cuts.
+/// Exact trace shape for memory estimates and cut scoring.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KernelShape {
     pub padded_cells: u64,
@@ -146,6 +146,24 @@ impl KernelCosts {
 
     pub fn measure(&self, c: &Certificate) -> Result<Cost> {
         self.measure_from(Cow::Borrowed(c))
+    }
+
+    // Search consumes trial certificates and borrows only the pieces it
+    // will keep. A trial needs the exact padded shape, but no trace cells
+    // or diagnostic breakdown. Final pieces always get the full Cost.
+    fn search_cost(&self, certificate: Cow<'_, Certificate>) -> Result<Cost> {
+        let Cow::Owned(certificate) = certificate else {
+            return self.measure_from(certificate);
+        };
+        let rows = certificate.rules.len() as u64;
+        let shape = self.shape_owned(certificate)?;
+        Ok(Cost {
+            rows,
+            padded_cells: shape.padded_cells,
+            gkr_leaves: shape.gkr_leaves,
+            interaction_slots: shape.interaction_slots,
+            ..Cost::default()
+        })
     }
 
     fn measure_from(&self, certificate: Cow<'_, Certificate>) -> Result<Cost> {
@@ -299,6 +317,23 @@ impl Derivation<'_> {
         }
         region
     }
+    // Most trial consumers are too large to materialize. Count reachable
+    // rows in linear time without inserting each one in an ordered set.
+    // Each trial gets a fresh nonzero stamp, so no reset pass is needed.
+    fn region_size(&self, root: usize, marks: &mut [usize], stamp: usize) -> usize {
+        let mut stack = vec![root];
+        let mut size = 0;
+        while let Some(i) = stack.pop() {
+            if marks[i] == stamp || self.published.contains_key(&i) {
+                continue;
+            }
+            marks[i] = stamp;
+            size += 1;
+            stack.extend(self.graph[i].premises.iter().map(|e| e.provider));
+        }
+        size
+    }
+
     /// Count rows that must disappear with a provider because they have a
     /// single surviving consumer. Shared subgraphs are charged conservatively.
     fn exclusive_sizes(&self, region: &BTreeSet<usize>) -> Vec<usize> {
@@ -456,7 +491,7 @@ pub fn split(source: &Certificate, budget: Budget, costs: &KernelCosts) -> Resul
         Cow::Borrowed(source),
         &vlean_refcheck::check(source)?,
         budget,
-        |c| costs.measure_from(c),
+        |c| costs.search_cost(c),
     )
 }
 
@@ -467,7 +502,7 @@ pub(crate) fn split_owned(
     costs: &KernelCosts,
 ) -> Result<Vec<Piece>> {
     split_measured_checked(Cow::Owned(source), expected, budget, |c| {
-        costs.measure_from(c)
+        costs.search_cost(c)
     })
 }
 
@@ -511,7 +546,7 @@ pub(crate) fn split_owned_each(
         Cow::Owned(source),
         expected,
         budget,
-        |c| costs.measure_from(c),
+        |c| costs.search_cost(c),
         accept,
     )
 }
@@ -540,6 +575,10 @@ fn search(
     let report = std::env::var_os("VLEAN_CUT_PROGRESS").is_some();
     let start = std::time::Instant::now();
     let mut tried = 0usize;
+    // Keep at most the two shortlists and the sample from one iteration.
+    // Never retain certificates or grow the cache with an exhaustive search.
+    let mut trials = BTreeMap::<usize, (usize, Words, Cost)>::new();
+    let mut marks = vec![0usize; d.graph.len()];
     loop {
         let remaining = d.region(admitted);
         d.release_unreachable(&remaining);
@@ -615,6 +654,8 @@ fn search(
             .step_by(stride)
             .copied()
             .collect::<Vec<_>>();
+        let previous = std::mem::take(&mut trials);
+        let cache_limit = shortlist.len() + runners_up.len() + sampled.len();
         let mut tried_rows = BTreeSet::new();
         for group in [&shortlist, &runners_up, &sampled, &candidates] {
             for &i in group {
@@ -633,24 +674,36 @@ fn search(
                 }
                 tried += 1;
                 let tick = std::time::Instant::now();
-                let (candidate, checked) = d.materialize(i, &region)?;
-                let cost = measure(Cow::Borrowed(&candidate))
-                    .wrap_err_with(|| format!("costing provider row {i}"))?;
+                // Published roots only accumulate between iterations. A
+                // provider's reachable rows can therefore only shrink. If
+                // the count is equal, both the rows and all the imported
+                // edges are unchanged. Recompute the consumer in either case.
+                let (core, cost) = match previous.get(&i) {
+                    Some((len, core, cost)) if *len == region.len() => (*core, cost.clone()),
+                    _ => {
+                        let (candidate, checked) = d.materialize(i, &region)?;
+                        let cost = measure(Cow::Owned(candidate))
+                            .wrap_err_with(|| format!("costing provider row {i}"))?;
+                        (vlean_hash::to_u32s(&checked.exports[0].digest()), cost)
+                    }
+                };
+                if trials.len() < cache_limit {
+                    trials.insert(i, (region.len(), core, cost.clone()));
+                }
                 if report {
                     eprintln!("candidate {tried} row {i} rule_rows {} cells {} materialize_and_cost_seconds {:.3}", cost.rows,cost.padded_cells,tick.elapsed().as_secs_f64());
                 }
                 if !fits(&cost) {
                     continue;
                 }
-                let core = vlean_hash::to_u32s(&checked.exports[0].digest());
-                drop(checked);
-                drop(candidate);
                 d.published.insert(i, core);
-                let residual = d.region(admitted);
-                let saved = remaining.len() - residual.len();
+                let residual_len = d.region_size(admitted, &mut marks, tried);
+                let saved = remaining.len() - residual_len;
                 let final_cells = if (shortlist.contains(&i) || runners_up.contains(&i))
-                    && residual.len() as u64 <= budget.rows
+                    && residual_len as u64 <= budget.rows
                 {
+                    let residual = d.region(admitted);
+                    debug_assert_eq!(residual.len(), residual_len);
                     let (admission, _) = d.materialize(admitted, &residual)?;
                     let residual_cost = measure(Cow::Owned(admission))?;
                     fits(&residual_cost).then_some(std::cmp::Reverse(
@@ -671,7 +724,7 @@ fn search(
                 break;
             }
         }
-        let Some((_, i, core, cost)) = best else {
+        let Some((_, i, core, trial)) = best else {
             let (c, _) = d.materialize(admitted, &remaining)?;
             let cost = measure(Cow::Owned(c))?;
             if let Some((i, _)) = smallest {
@@ -681,13 +734,19 @@ fn search(
             }
             return Err(crate::select::BudgetLimit(format!("indivisible {} with complete declaration and local structural rows needs {} rule rows, {} padded cells; budget {} rows / {} MiB",d.source.rules[admitted].rule,cost.rows,cost.padded_cells,budget.rows,budget.memory_mib)).into());
         };
-        // Recreate only the winning witness once the other search data is
-        // gone. Keep its exact measured cost and the original tie-break.
+        // Rebuild the winning witness and check the shape against the
+        // actual traces before handing the complete cost to the caller.
         drop(remaining);
         let (certificate, checked) = d.materialize(i, &d.region(i))?;
         ensure!(
             vlean_hash::to_u32s(&checked.exports[0].digest()) == core,
             "rematerialized cut changed its judgment"
+        );
+        let cost = measure(Cow::Borrowed(&certificate))?;
+        ensure!(
+            (cost.rows, cost.padded_cells, cost.shape())
+                == (trial.rows, trial.padded_cells, trial.shape()),
+            "rematerialized cut changed its measured shape"
         );
         accept(Piece {
             certificate,
@@ -755,7 +814,9 @@ mod tests {
             memory_mib: 10_240,
         };
         let costs = KernelCosts::new();
-        let borrowed = split(&cert, budget, &costs)?;
+        // Compare all outputs with the original full-trace scorer,
+        // including candidate ranking, tie breaking and cost diagnostics.
+        let borrowed = split_measured(&cert, budget, |c| costs.measure_from(c))?;
         let owned = split_owned(cert.clone(), &checked, budget, &costs)?;
         let scratch = spool::Scratch::new()?;
         let mut spool = PieceSpool::new(scratch.path())?;
@@ -764,6 +825,17 @@ mod tests {
         assert!(borrowed.len() > 1);
         assert_eq!(borrowed.len(), owned.len());
         assert_eq!(borrowed.len(), spooled.len());
+        let inputs = borrowed.iter().map(|p| &p.certificate).collect::<Vec<_>>();
+        let reference = glue(&inputs)?;
+        let moved = assemble_glued(
+            spool
+                .load()?
+                .into_iter()
+                .map(|p| Cow::Owned(p.certificate))
+                .collect(),
+        )?;
+        assert_eq!(vlean_refcheck::check(&moved)?.exports, checked.exports);
+        assert_eq!(reference, moved);
         let encode = |piece: &Piece| -> Result<Vec<u8>> {
             let mut bytes = vec![];
             piece
@@ -870,8 +942,10 @@ mod corpus {
         let rows = d.region(admitted);
         let costs = KernelCosts::new();
         let engine = vlean_circuit::Engine::new(app_params_with_100_bits_security(24));
+        let mut marks = vec![0; d.graph.len()];
+        assert_eq!(d.region_size(admitted, &mut marks, 1), rows.len());
         // `LvlLeq` is consumed only inside inductive admissions, which exclude boundaries.
-        for kind in [Check, Infer, Red, DefEq] {
+        for (index, kind) in [Check, Infer, Red, DefEq].into_iter().enumerate() {
             let id = *rows
                 .iter()
                 .find(|&&i| d.graph[i].judgment.is_some_and(|j| j.kind == kind))
@@ -879,7 +953,13 @@ mod corpus {
             let (producer, checked) = d.materialize(id, &d.region(id))?;
             d.published
                 .insert(id, vlean_hash::to_u32s(&checked.exports[0].digest()));
-            let (consumer, result) = d.materialize(admitted, &d.region(admitted))?;
+            let remaining = d.region(admitted);
+            assert_eq!(
+                d.region_size(admitted, &mut marks, index + 2),
+                remaining.len()
+            );
+            assert!(!remaining.contains(&id));
+            let (consumer, result) = d.materialize(admitted, &remaining)?;
             ensure!(
                 result.imports.contains(&checked.exports[0]),
                 "unused {kind:?} cut"
