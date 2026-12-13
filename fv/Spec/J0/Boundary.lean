@@ -60,6 +60,14 @@ def Child.events (c : Child) (slot : F) : List Event :=
 def childEvents (a : Child) (b : Option Child) : List Event :=
   a.events 0 ++ (b.toList.flatMap fun c => c.events 1)
 
+/-- AIR 20 sends a second copy of each public value. The pinned link DAG in
+AIR 3 has one evaluator read per position, with a value chosen by the witness. -/
+def evaluatorEvents (a : Child) (b : Option Child) (read : F → F → F → F) : List Event :=
+  (childEvents a b).flatMap fun e =>
+    match e.1 with
+    | (15, [i, air, j, _]) => [e, ((15, [i, air, j, read i air j]), -1)]
+    | _ => []
+
 /-- The remaining shared events of the omitted AIRs. Requests can carry
 arbitrary messages. A compression provider reports the first eight raw
 permutation outputs. The log records the result after adding the left input. -/

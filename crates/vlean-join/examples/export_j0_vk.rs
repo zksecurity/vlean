@@ -532,6 +532,30 @@ fn main() -> Result<()> {
         serde_json::json!(vlean_hash::to_u32s(&vk.pre_hash)) == pins["J0"]["pre_hash"],
         "J0 pre-hash differs from the production pin"
     );
+    // AIR 20 sends each link public value twice. Each public variable in
+    // the authenticated child DAG consumes one copy on AIR 3.
+    for (i, air) in first.child().inner.per_air.iter().enumerate() {
+        let arity = match i {
+            0 => 66,
+            1 => 16,
+            _ => 0,
+        };
+        let mut reads = Vec::new();
+        for node in &air.symbolic_constraints.constraints.nodes {
+            if let Node::Variable(v) = node {
+                if v.entry == Entry::Public {
+                    reads.push(v.index);
+                }
+            }
+        }
+        reads.sort_unstable();
+        ensure!(
+            air.params.num_public_values == arity
+                && (arity == 0 || air.is_required)
+                && reads.into_iter().eq(0..arity),
+            "unexpected public variable inventory in link AIR {i}"
+        );
+    }
     let airs = &vk.inner.per_air;
     ensure!(
         airs.len() == 45 && pk.per_air.len() == airs.len(),
