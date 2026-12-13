@@ -1,0 +1,13 @@
+{
+  "challenge_module": "Spec.J0.Challenge",
+  "solution_module": "Proof.J0.Solution",
+  "theorem_names": [
+    "VLean.J0.circuit_sound",
+    "VLean.J0.soundness"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ]
+}
