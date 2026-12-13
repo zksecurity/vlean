@@ -49,6 +49,10 @@ theorem substClosed (xs : List Expr) (e : Expr) (mem : e ∈ xs) :
 theorem substitutionAgreement (names : Names) (index : Nat → Nat) (e out : Expr) (xs : List Expr)
     (k : Nat) (h : Inst e xs k out) : term names index out =
       (term names index e).instantiateList (xs.map (term names index)) k := by
+  have skip (e : Expr) (k : Nat) (b : e.lbr ≤ k) :
+      (term names index e).instantiateList (xs.map (term names index)) k = term names index e :=
+    ConLeche.Expr.instantiateList_eq_self
+      (ConLeche.Expr.looseBVarsBounded_iff.mpr ((boundedTerm names index e).symm ▸ b))
   induction h with
   | inst_skip e xs k _ b =>
     exact (ConLeche.Expr.instantiateList_eq_self

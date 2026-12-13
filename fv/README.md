@@ -174,10 +174,12 @@ a history built from several proofs only when every imported declaration and
 judgment (and every imported Leq fact, with zero offsets) was itself derived
 by these rules in an earlier proof, the proofs are matched by `vlean-link` and
 combined by `vlean-join`, and the combined history has globally fresh names.
-That composition is neither stated nor proved. The non-nested rules were re-inspected at
-`1c75dc83` by two independent audits per rule group, and the nested port was
-inspected against the Lean rule family by family; the review reports are not
-part of the repository, and that is still inspection. `fv/nested-rule-sources.json` pins
+That composition is neither stated nor proved. The updated `Inst` constructors in
+`Spec/Rules/Substitution.lean` were inspected against `Rule::expr_substitution`
+at `f434b2a86` in the circuit PR. The other non-nested rules were re-inspected
+at `1c75dc83` by two independent audits per rule group. The nested port was
+inspected against Lean family by family. These checks rely on manual inspection.
+`fv/nested-rule-sources.json` pins
 the mirrored Rust sources, the nested families among them with their dispatch,
 bus contract, generated bus builders and rule schemas
 (`docs/nested-public/<family>.json`), so that an edit fails `fv/verify.py`

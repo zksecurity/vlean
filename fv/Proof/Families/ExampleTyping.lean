@@ -48,13 +48,13 @@ theorem plugCorrect (xs : List Expr) (sc : arrayLbr xs = 0) (e : Expr) (k : Nat)
       simpa [plug,h,List.getD_eq_getElem?_getD,List.getElem?_eq_getElem lt] using
         Inst.inst_var i xs[i-k] xs k sc (by omega) lt (atIndex (List.getElem?_eq_getElem lt))
   all_goals simp only [Expr.lbr,Nat.max_le] at bound
-  case app => exact .inst_app _ _ _ _ _ _ sc (by apply_assumption; omega) (by apply_assumption; omega)
-  case pi => exact .inst_pi _ _ _ _ _ _ sc (by apply_assumption; omega) (by apply_assumption; omega)
-  case lam => exact .inst_lam _ _ _ _ _ _ sc (by apply_assumption; omega) (by apply_assumption; omega)
+  case app => exact .inst_app _ _ _ _ _ _ (by apply_assumption; omega) (by apply_assumption; omega)
+  case pi => exact .inst_pi _ _ _ _ _ _ (by apply_assumption; omega) (by apply_assumption; omega)
+  case lam => exact .inst_lam _ _ _ _ _ _ (by apply_assumption; omega) (by apply_assumption; omega)
   case letE =>
-    exact .inst_let _ _ _ _ _ _ _ _ sc (by apply_assumption; omega) (by apply_assumption; omega)
+    exact .inst_let _ _ _ _ _ _ _ _ (by apply_assumption; omega) (by apply_assumption; omega)
       (by apply_assumption; omega)
-  case proj => exact .inst_proj _ _ _ _ _ _ sc (by apply_assumption; omega)
+  case proj => exact .inst_proj _ _ _ _ _ _ (by apply_assumption; omega)
 
 variable {Γ : Context}
 theorem piCheck {A B : Expr} {u v w : Level}
