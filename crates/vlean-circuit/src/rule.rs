@@ -44,7 +44,7 @@ pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
     if rule == "adm-family-block" {
         s.lookup(Bus::BatchMode, [c(0)], g.clone());
     }
-    // CompactInst (fv/Spec/CompactInst/Rules.lean). The two parent
+    // Inst (fv/Spec/Rules/Substitution.lean). The two parent
     // constructor openings below already bind all child ids. The store
     // checks their existence and strict descent. Every recursive row
     // passes s unchanged to at least one such child, so a leaf must

@@ -200,8 +200,8 @@ child identifiers. Each premise uses the same `s` on a strict subterm of
 the source, so following premises must reach a leaf. Both leaves check
 `lbr(s) = 0`. This establishes closedness for all rows, including shortcuts,
 without opening the array again at every parent. Every row still checks
-the range of `k`. See `fv/Spec/CompactInst` for the two-way equivalence
-with the instantiation relation used in the admission model.
+the range of `k`. The admission model defines these rows directly in
+`Inst` in `fv/Spec/Rules/Substitution.lean`.
 
 `fvar`, `sort`, `const`, and literals have `lbr = 0` and are covered by `inst-skip`. A bound variable at
 `k + len(s)` or above has no rule. Substituted values are closed, so no shifting exists.

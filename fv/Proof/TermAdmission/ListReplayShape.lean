@@ -324,11 +324,15 @@ theorem instPlug {e : Expr} {xs : List Expr} {k : Nat} {out : Expr} (h : Inst e 
     have := lookupExpr entry
     have lt : ¬ i < k := by omega
     simp [plug,lt,List.getD_eq_getElem?_getD,this]
-  | inst_proj _ _ _ _ _ _ _ _ ih => rw [ih]; rfl
-  | inst_app _ _ _ _ _ _ _ _ _ iha ihb => rw [iha,ihb]; rfl
-  | inst_lam _ _ _ _ _ _ _ _ _ iha ihb => rw [iha,ihb]; rfl
-  | inst_pi _ _ _ _ _ _ _ _ _ iha ihb => rw [iha,ihb]; rfl
-  | inst_let _ _ _ _ _ _ _ _ _ _ _ _ iha ihv ihb => rw [iha,ihv,ihb]; rfl
+  | inst_app_skip_fn a b b' s k bound child ih => simp [plug, plugId s a k bound, ih]
+  | inst_app_skip_arg a b a' s k child bound ih => simp [plug, plugId s b k bound, ih]
+  | inst_lam_skip_domain a b b' s k bound child ih => simp [plug, plugId s a k bound, ih]
+  | inst_pi_skip_domain a b b' s k bound child ih => simp [plug, plugId s a k bound, ih]
+  | inst_proj _ _ _ _ _ _ _ ih => rw [ih]; rfl
+  | inst_app _ _ _ _ _ _ _ _ iha ihb => rw [iha,ihb]; rfl
+  | inst_lam _ _ _ _ _ _ _ _ iha ihb => rw [iha,ihb]; rfl
+  | inst_pi _ _ _ _ _ _ _ _ iha ihb => rw [iha,ihb]; rfl
+  | inst_let _ _ _ _ _ _ _ _ _ _ _ iha ihv ihb => rw [iha,ihv,ihb]; rfl
 
 theorem lgetSingle {w u : Level} {i : Nat} (h : LGet [w] i u) : i = 0 ∧ u = w := by
   generalize e : [w] = xs at h

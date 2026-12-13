@@ -113,7 +113,7 @@ theorem witnessDerivations (V : Type _) [ConLeche.SetTheory V] :
     · exact fun ne => (ne rfl).elim
     · decide
     · decide
-    · exact .inst_let _ _ _ _ _ _ _ _ rfl (.inst_skip _ _ _ rfl (by decide)) varOp (.inst_skip _ _ _ rfl (by decide))
+    · exact .inst_let _ _ _ _ _ _ _ _ (.inst_skip _ _ _ rfl (by decide)) varOp (.inst_skip _ _ _ rfl (by decide))
     · exact varOp
     · exact fun _ => .defeq_red _ _ _ true true false (.red_zeta _ _ _ _ varOp ⟨rfl,rfl⟩)
         (by simp) (fun _ => rfl) (fun _ => varShape) ⟨rfl,rfl,Or.inr rfl⟩

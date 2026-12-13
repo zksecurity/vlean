@@ -42,11 +42,15 @@ theorem inst {out : Expr} (h : Inst e xs k out) : Inst (reindex r e) (xs.map (re
   induction h with
   | inst_var _ _ _ _ cl cut ins ent => exact .inst_var _ _ _ _ (by simpa using cl) cut (by simpa using ins) (get r ent)
   | inst_skip _ _ _ cl bd => exact .inst_skip _ _ _ (by simpa using cl) (by simpa using bd)
-  | inst_app _ _ _ _ _ _ cl _ _ ih jh => exact .inst_app _ _ _ _ _ _ (by simpa using cl) ih jh
-  | inst_pi _ _ _ _ _ _ cl _ _ ih jh => exact .inst_pi _ _ _ _ _ _ (by simpa using cl) ih jh
-  | inst_lam _ _ _ _ _ _ cl _ _ ih jh => exact .inst_lam _ _ _ _ _ _ (by simpa using cl) ih jh
-  | inst_proj _ _ _ _ _ _ cl _ ih => exact .inst_proj _ _ _ _ _ _ (by simpa using cl) ih
-  | inst_let _ _ _ _ _ _ _ _ cl _ _ _ ih jh kh => exact .inst_let _ _ _ _ _ _ _ _ (by simpa using cl) ih jh kh
+  | inst_app _ _ _ _ _ _ _ _ ih jh => exact .inst_app _ _ _ _ _ _ ih jh
+  | inst_pi _ _ _ _ _ _ _ _ ih jh => exact .inst_pi _ _ _ _ _ _ ih jh
+  | inst_lam _ _ _ _ _ _ _ _ ih jh => exact .inst_lam _ _ _ _ _ _ ih jh
+  | inst_proj _ _ _ _ _ _ _ ih => exact .inst_proj _ _ _ _ _ _ ih
+  | inst_let _ _ _ _ _ _ _ _ _ _ _ ih jh kh => exact .inst_let _ _ _ _ _ _ _ _ ih jh kh
+  | inst_app_skip_fn _ _ _ _ _ bd _ ih => exact .inst_app_skip_fn _ _ _ _ _ (by simpa using bd) ih
+  | inst_app_skip_arg _ _ _ _ _ _ bd ih => exact .inst_app_skip_arg _ _ _ _ _ ih (by simpa using bd)
+  | inst_lam_skip_domain _ _ _ _ _ bd _ ih => exact .inst_lam_skip_domain _ _ _ _ _ (by simpa using bd) ih
+  | inst_pi_skip_domain _ _ _ _ _ bd _ ih => exact .inst_pi_skip_domain _ _ _ _ _ (by simpa using bd) ih
 
 theorem openInst (w : World) {o : Expr} (op : Inst b [.fvar d a] 0 o)
     (sb : Scoped w.available b) (sa : Scoped w.available a) (fb : b.fvb ≤ d) (fa : a.fvb ≤ d) :

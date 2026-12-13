@@ -35,16 +35,16 @@ theorem openInst (e v : Expr) (k : Nat) (cl : v.lbr = 0) (bound : e.lbr ≤ k+1)
       simpa using Get.get_last [] v 0 rfl
     · simp [openOne,h]; exact .inst_skip _ _ _ arr (by simp [Expr.lbr] at *; omega)
   | app a b ia ib =>
-    exact .inst_app _ _ _ _ _ _ arr (ia _ (by simp [Expr.lbr] at bound; omega)) (ib _ (by simp [Expr.lbr] at bound; omega))
+    exact .inst_app _ _ _ _ _ _ (ia _ (by simp [Expr.lbr] at bound; omega)) (ib _ (by simp [Expr.lbr] at bound; omega))
   | lam a b ia ib =>
-    exact .inst_lam _ _ _ _ _ _ arr (ia _ (by simp [Expr.lbr] at bound; omega)) (ib _ (by simp [Expr.lbr] at bound; omega))
+    exact .inst_lam _ _ _ _ _ _ (ia _ (by simp [Expr.lbr] at bound; omega)) (ib _ (by simp [Expr.lbr] at bound; omega))
   | pi a b ia ib =>
-    exact .inst_pi _ _ _ _ _ _ arr (ia _ (by simp [Expr.lbr] at bound; omega)) (ib _ (by simp [Expr.lbr] at bound; omega))
+    exact .inst_pi _ _ _ _ _ _ (ia _ (by simp [Expr.lbr] at bound; omega)) (ib _ (by simp [Expr.lbr] at bound; omega))
   | letE t a b it ia ib =>
-    apply Inst.inst_let _ _ _ _ _ _ _ _ arr
+    apply Inst.inst_let _ _ _ _ _ _ _ _
     all_goals first | apply it | apply ia | apply ib
     all_goals simp [Expr.lbr] at bound; omega
-  | proj c i x ih => exact .inst_proj _ _ _ _ _ _ arr (ih _ bound)
+  | proj c i x ih => exact .inst_proj _ _ _ _ _ _ (ih _ bound)
   | _ => exact .inst_skip _ _ _ arr (Nat.zero_le _)
 
 theorem beta {a b x : Expr} (cx : x.lbr = 0) (cb : b.lbr ≤ 1) (cl : closedPair (.app (.lam a b) x) (openOne x 0 b)) :

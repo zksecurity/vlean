@@ -3760,8 +3760,9 @@ decision 16 stays in effect. About 23% of distinct rows in that sample were clos
 such child per application or binder domain. The substitution array is checked
 at leaves. Parent and result constructor openings fix their child ids, with
 strict descent enforced by the expression store, so the closedness check is
-inherited along a finite path with a common array id. The compact-inst challenge
-proves both directions at the level of decoded expressions. The opt-in `recorder-metrics` feature reproduces
+inherited along a finite path with a common array id. The term admission proof
+handles these cases directly in `Inst` (`fv/Spec/Rules/Substitution.lean`).
+The opt-in `recorder-metrics` feature reproduces
 these profiles (`docs/reports/recorder-profile.md`).
 
 ### 11.14 Quotients, strings and intake widths
