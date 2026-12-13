@@ -62,11 +62,11 @@ impl Budget {
     pub(crate) fn padded_mib(cells: u64) -> u64 {
         1700u64.saturating_add(cells.saturating_mul(112).div_ceil(1 << 20))
     }
-    /// Working-set floor of K's LogUp GKR for `leaves` leaves: the prover holds 156 bytes per
-    /// leaf (input fractions, the layer tree and the last layer's folds) beside the committed
-    /// traces, plus a GiB for those traces and the process. Units with many interactions per
-    /// row (the nested public groups, whose every row carries all of its members' interactions)
-    /// reach large leaf counts with few rows and cells; ordinary units stay under it.
+    /// Keep the release prover's conservative LogUp GKR allowance of 156 bytes per
+    /// leaf for fractions, layers and folds, plus a GiB for traces and the process.
+    /// The local prover consumes its input and can release layers earlier.
+    /// Nested public groups carry every member's interactions in each row
+    /// and can reach large leaf counts with few rows and cells.
     pub(crate) fn gkr_mib(leaves: u64) -> u64 {
         if leaves == 0 {
             0
@@ -872,7 +872,7 @@ pub fn estimate_plan(plan: &Plan) -> Result<serde_json::Value> {
         };
     }
     let final_check = if plan.batches.is_empty() { 0.0 } else { 10.1 };
-    let jobs = 2 * plan.batches.len() + plan.nodes.len() + usize::from(!plan.batches.is_empty());
+    let jobs = 2 * plan.batches.len() + plan.nodes.len();
     let launch = 0.12 * jobs as f64;
     let proving = kernels + links + joins;
     let pipeline = certificates + proving + final_check + launch;

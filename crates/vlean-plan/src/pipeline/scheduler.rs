@@ -27,6 +27,10 @@ type Key = (&'static str, usize);
 type Statement = (u8, crate::Words, crate::Words);
 const RECURSION_CAP: u64 = 10_240;
 const CPU_SCALE: usize = 1000;
+// Temporary keygen scratch. After construction the keys fit in the
+// supervisor allowance already deducted from MemAvailable.
+const PUBLICATION_MIB: u64 = 1024;
+type PublicationKeys = Option<Result<vlean_verify::Verifier>>;
 
 #[derive(Clone, Copy, Default)]
 struct Resources {
@@ -108,6 +112,8 @@ struct BatchReady {
     index: usize,
     job: String,
     certificate_ready: bool,
+    #[serde(default)]
+    last_input: bool,
     rows: u64,
     estimate_mib: u64,
     #[serde(default)]
@@ -564,6 +570,17 @@ impl Machine {
         })
     }
 
+    fn publication_threads(&self, budget: Budget) -> Option<usize> {
+        let spare = self
+            .cores
+            .min(self.threads)
+            .saturating_sub(self.planning_threads);
+        (self.jobs >= 2
+            && spare >= 2
+            && self.mib.saturating_sub(self.ordinary_planning_max(budget)) >= PUBLICATION_MIB)
+            .then(|| spare.min(self.cores.div_ceil(4)))
+    }
+
     fn repair_mib(&self, job: &super::BatchJob, budget: Budget) -> u64 {
         if job.needs_extended_repair() {
             self.recording_mib
@@ -587,7 +604,6 @@ impl Machine {
             "plan" | "recover-plan" => self.planning_threads,
             "kernel" => self.kernel_threads,
             "link" | "early-join" | "join" => self.recursive_threads,
-            "final" => self.cores,
             _ => 1,
         }
         .min(self.cores)
@@ -658,6 +674,23 @@ impl Machine {
         self.need(work, self.minimum(work), work.retry)
     }
 
+    fn shared_width(&self, work: &Work, grant: Resources, ready: usize, streaming: bool) -> usize {
+        // Rayon pools cannot grow after launch. Lend idle CPU to the last
+        // wave, but bound the loan while more work can still arrive.
+        let preferred = self.preferred(work);
+        let spare = (grant.cpu / CPU_SCALE).min(self.cores);
+        let fair = spare.div_ceil(ready + usize::from(streaming));
+        let loan = if streaming {
+            fair.min(preferred.saturating_add(2))
+        } else {
+            fair
+        };
+        self.preferred_with_headroom(work)
+            .max(loan)
+            .min(grant.threads.div_ceil(ready))
+            .max(self.minimum(work))
+    }
+
     fn fitting_threads(&self, work: &Work, free: Resources, wanted: usize) -> usize {
         (self.minimum(work)..=wanted.min(free.threads))
             .rev()
@@ -670,7 +703,9 @@ impl Machine {
 }
 
 fn default_threads(cores: usize, mib: u64) -> (usize, usize) {
-    let lanes = (mib / 8192).clamp(1, 3) as usize;
+    // Keep the existing small-machine defaults, but let larger hosts
+    // run more than three independent proofs when memory allows.
+    let lanes = ((mib / 8192) as usize).clamp(1, cores.div_ceil(4).max(3));
     if lanes > 1 && cores >= 4 {
         (cores + cores * 5 / 8, (cores / lanes).max(1))
     } else {
@@ -799,6 +834,7 @@ fn join_mib(join: &super::JoinJob) -> u64 {
 
 struct Queue<'a> {
     scopes: &'a Scopes<'a>,
+    publication: Resources,
     budget: Budget,
     machine: Machine,
     active: Vec<Running>,
@@ -978,6 +1014,7 @@ impl Queue<'_> {
                         index: i,
                         job: plan.jobs.batches[i].0.clone(),
                         certificate_ready: !missing.contains(&i),
+                        last_input: i + 1 == plan.batches.len(),
                         rows: b.rows,
                         estimate_mib: b.estimate_mib,
                         kernel_shape: b.kernel_shape,
@@ -1041,14 +1078,6 @@ impl Queue<'_> {
             work.preview = preview.map(|_| (node.layer, node.before, node.after));
             self.pending.push(work);
         }
-        let root = plan.nodes.len() - 1;
-        self.pending.push(Work::new(
-            ("final", root),
-            1024,
-            RECURSION_CAP.min(self.machine.mib),
-            vec![plan.jobs.joins[&root].clone()],
-            vec![node_key(root)],
-        ));
         Ok(())
     }
 
@@ -1106,7 +1135,7 @@ impl Queue<'_> {
         job.stderr =
             Some(thread::Builder::new().spawn(move || relay(err, &send, false, kind, &unit))?);
         eprintln!("{{\"event\":\"job_start\",\"stage\":\"{kind}\",\"index\":{i},\"memory_mib\":{},\"threads\":{threads},\"seconds\":{}}}", job.spec.mib, self.start.elapsed().as_secs_f64());
-        if matches!(kind, "kernel" | "link" | "join" | "final") && self.proving.is_none() {
+        if matches!(kind, "kernel" | "link" | "join") && self.proving.is_none() {
             self.proving = Some(started);
         }
         self.active.push(job);
@@ -1392,7 +1421,7 @@ impl Queue<'_> {
     fn resources(&self) -> Resources {
         self.active
             .iter()
-            .fold(Resources::default(), |used, job| used.add(self.charge(job)))
+            .fold(self.publication, |used, job| used.add(self.charge(job)))
     }
 
     /// There is at most one pre-proving kernel scope. It fits at its full
@@ -1627,7 +1656,7 @@ impl Queue<'_> {
             let depth = &self.depth;
             let priority = |w: &Work| {
                 let kind = match w.key.0 {
-                    "plan" | "recover-plan" | "final" => 0,
+                    "plan" | "recover-plan" => 0,
                     "kernel" if !feed_recursion => 1,
                     "link" | "early-join" | "join" if feed_recursion => 1,
                     "kernel" | "link" | "early-join" | "join" => 2,
@@ -1823,28 +1852,23 @@ impl Queue<'_> {
                     .collect();
                 candidates.sort_by_key(|w| (w.mib, priority(w)));
                 let mut share = 1;
+                let mut waiting_kernels =
+                    self.pending.iter().filter(|w| w.key.0 == "kernel").count();
                 for other in candidates {
                     let need = self.machine.minimum_need(other);
                     if room.blocked_by(need).is_none() {
                         room = room.remaining(need);
                         share += 1;
+                        waiting_kernels -= usize::from(other.key.0 == "kernel");
                     }
                 }
-                if share == 1 && (self.planner.is_none() || room.mib < link_mib()) {
-                    // Lend a small width while memory limits the live mix,
-                    // even if planning has not finished publishing inputs.
-                    let finite_loan = self.planner.is_some()
-                        || (!self.active.is_empty()
-                            && self.pending.iter().any(|w| w.key.0 == "kernel"));
-                    wanted = self.machine.cores;
-                    if finite_loan {
-                        wanted = wanted.min(self.machine.preferred(&spec).saturating_add(2));
-                    }
-                } else {
-                    wanted = wanted
-                        .min(grant.threads.div_ceil(share))
-                        .max(self.machine.minimum(&spec));
-                }
+                // The planner can still be writing its manifest when it
+                // publishes the last physical batch. That kernel may run
+                // for seconds with the Rayon width we choose here.
+                let more_input = self.planner.is_some()
+                    && !self.batches.last().is_some_and(|batch| batch.last_input);
+                let streaming = more_input || (!self.active.is_empty() && waiting_kernels != 0);
+                wanted = self.machine.shared_width(&spec, grant, share, streaming);
             }
             let min = self.machine.minimum_need(&spec);
             let threads = self.machine.fitting_threads(&spec, room.add(min), wanted);
@@ -1930,7 +1954,7 @@ impl Scopes<'_> {
     pub(crate) fn schedule(
         &self,
         cached: Option<&StoredPlan>,
-        prepare: Option<&'static str>,
+        preparation: Option<(&'static str, &mut PublicationKeys)>,
         budget: Budget,
         partial: bool,
         timings: &mut RunTimings,
@@ -1938,10 +1962,12 @@ impl Scopes<'_> {
     ) -> Result<(Option<StoredPlan>, Result<()>)> {
         check_interrupted()?;
         let machine = Machine::new(self)?;
+        let prepare = preparation.as_ref().map(|(stage, _)| *stage);
         let (out, events) = mpsc::channel();
         let start = Instant::now();
         let mut q = Queue {
             scopes: self,
+            publication: Resources::default(),
             budget,
             machine,
             active: vec![],
@@ -1965,53 +1991,95 @@ impl Scopes<'_> {
             completed_cpu: 0.0,
             previous_cpu: None,
         };
+        // A single machine snapshot governs both the supervisor and workers.
+        // Derive keys independently, without reading any worker artifacts.
+        thread::scope(|scope| {
+            let keys = preparation.and_then(|(_, slot)| {
+                if slot.is_some() {
+                    return None;
+                }
+                let threads = q.machine.publication_threads(budget)?;
+                let pool = rayon::ThreadPoolBuilder::new()
+                    .num_threads(threads)
+                    .build()
+                    .ok()?;
+                let task = thread::Builder::new()
+                    .spawn_scoped(scope, move || pool.install(vlean_verify::Verifier::local))
+                    .ok()?;
+                q.publication = Resources {
+                    mib: PUBLICATION_MIB,
+                    threads,
+                    cpu: threads * CPU_SCALE,
+                    jobs: 0,
+                };
+                Some((task, slot))
+            });
+            let result = q.run(
+                cached,
+                prepare,
+                timings,
+                commit_plan,
+                keys.as_ref().map(|(task, _)| task),
+            );
+            if let Some((task, slot)) = keys {
+                *slot = Some(task.join().unwrap_or_else(|e| std::panic::resume_unwind(e)));
+            }
+            result
+        })
+    }
+}
+
+impl Queue<'_> {
+    fn run(
+        &mut self,
+        cached: Option<&StoredPlan>,
+        prepare: Option<&'static str>,
+        timings: &mut RunTimings,
+        commit_plan: impl FnOnce() -> Result<()>,
+        keys: Option<&thread::ScopedJoinHandle<'_, Result<vlean_verify::Verifier>>>,
+    ) -> Result<(Option<StoredPlan>, Result<()>)> {
+        let start = self.start;
         let mut planned = None;
         let mut commit_plan = Some(commit_plan);
-        if let Some(key) = q.planner {
-            let full = q.machine.ordinary_planning_max(budget);
-            q.pending.push(Work::new(
+        if let Some(key) = self.planner {
+            let full = self.machine.ordinary_planning_max(self.budget);
+            self.pending.push(Work::new(
                 key,
-                q.machine.planning_mib(budget),
+                self.machine.planning_mib(self.budget),
                 full,
                 vec![],
                 vec![],
             ));
-            if q.machine.cores == 16 && q.machine.mib >= 28_000 {
+            let suggest = (self.machine.mib.saturating_sub(6144) / 2).saturating_mul(1024) / 25;
+            if suggest >= 10_000 {
                 eprintln!(
-                    "Suggested --rows for this machine: 1000000 (with --memory-mib 28000 for a large library)"
+                    "Suggested --rows for this machine: {}",
+                    suggest / 10_000 * 10_000
                 );
-            } else {
-                let suggest = (q.machine.mib.saturating_sub(6144) / 2).saturating_mul(1024) / 25;
-                if suggest >= 10_000 {
-                    eprintln!(
-                        "Suggested --rows for this machine: {}",
-                        suggest / 10_000 * 10_000
-                    );
-                }
             }
         } else {
-            q.plan(cached.ok_or_else(|| eyre!("missing proof plan"))?, false)?;
+            self.plan(cached.ok_or_else(|| eyre!("missing proof plan"))?, false)?;
         }
         let outcome = loop {
             check_interrupted()?;
-            while let Ok(event) = q.events.try_recv() {
-                q.receive(event)?;
+            while let Ok(event) = self.events.try_recv() {
+                self.receive(event)?;
             }
             let mut i = 0;
-            while i < q.active.len() {
-                if let Some(status) = q.active[i].child.try_wait()? {
-                    if q.complete(i, status, timings)? {
-                        q.planner = None;
+            while i < self.active.len() {
+                if let Some(status) = self.active[i].child.try_wait()? {
+                    if self.complete(i, status, timings)? {
+                        self.planner = None;
                         timings.add(prepare.unwrap(), start);
-                        let plan = load(self.run)?;
+                        let plan = load(self.scopes.run)?;
                         if plan.batches.is_empty()
-                            || (!partial && !plan.inventory.excluded.is_empty())
+                            || (!self.partial && !plan.inventory.excluded.is_empty())
                         {
                             commit_plan.take().unwrap()()?;
                             check_interrupted()?;
                             return Ok((Some(plan), Ok(())));
                         }
-                        q.plan(&plan, true)?;
+                        self.plan(&plan, true)?;
                         commit_plan.take().unwrap()()?;
                         planned = Some(plan);
                     }
@@ -2019,51 +2087,54 @@ impl Scopes<'_> {
                     i += 1;
                 }
             }
-            let reason = q.admit()?;
-            let used = q.resources();
+            if keys.is_none_or(|task| task.is_finished()) {
+                self.publication = Resources::default();
+            }
+            let reason = self.admit()?;
+            let used = self.resources();
             timings.peak_proof_jobs = timings.peak_proof_jobs.max(used.jobs);
-            q.progress(false);
-            if q.active.is_empty() {
-                if let Some((index, error)) = q.failed.pop_first() {
+            self.progress(false);
+            if self.active.is_empty() && self.publication.threads == 0 {
+                if let Some((index, error)) = self.failed.pop_first() {
                     ensure!(
-                        q.planner.is_none(),
+                        self.planner.is_none(),
                         "planner not complete for partial recovery"
                     );
                     ensure!(
-                        (0..index).all(|i| q.done.contains(&("kernel", i))),
+                        (0..index).all(|i| self.done.contains(&("kernel", i))),
                         "lower-index kernel jobs have not finished before recovering batch {index}"
                     );
                     break Err(error);
                 }
                 ensure!(
-                    q.pending.is_empty(),
+                    self.pending.is_empty(),
                     "no ready job fits {} MiB and {} threads ({reason})",
-                    q.machine.mib,
-                    q.machine.threads
+                    self.machine.mib,
+                    self.machine.threads
                 );
                 break Ok(());
             }
             let waiting = Instant::now();
-            if let Ok(event) = q.events.recv_timeout(Duration::from_millis(150)) {
-                q.receive(event)?;
+            if let Ok(event) = self.events.recv_timeout(Duration::from_millis(150)) {
+                self.receive(event)?;
             }
             *timings.idle_slot_seconds.entry(reason).or_default() +=
-                q.machine.capacity().cpu.saturating_sub(used.cpu) as f64 / CPU_SCALE as f64
+                self.machine.capacity().cpu.saturating_sub(used.cpu) as f64 / CPU_SCALE as f64
                     * waiting.elapsed().as_secs_f64();
         };
         check_interrupted()?;
-        q.progress(true);
+        self.progress(true);
         if let Some(plan) = &planned {
-            if let Err(error) = plan.jobs.prune(self.run) {
+            if let Err(error) = plan.jobs.prune(self.scopes.run) {
                 eprintln!("cannot prune obsolete job files: {error:#}");
             }
-            if let Err(error) = prune_certificates(plan, self.run) {
+            if let Err(error) = prune_certificates(plan, self.scopes.run) {
                 eprintln!("cannot prune unreferenced certificates: {error:#}");
             }
         }
-        if let Some(started) = q.proving {
+        if let Some(started) = self.proving {
             timings.proving_seconds += started.elapsed().as_secs_f64();
-            timings.proving_busy_cores = ["kernel", "link", "join", "final"]
+            timings.proving_busy_cores = ["kernel", "link", "join"]
                 .iter()
                 .filter_map(|kind| timings.jobs.get(kind))
                 .map(|job| job.core_seconds)
@@ -2077,15 +2148,78 @@ impl Scopes<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{check_interrupted, default_threads, kernel_mib, Resources, Signals, INTERRUPTED};
+    use super::{
+        check_interrupted, default_threads, kernel_mib, Machine, Resources, Signals, Work,
+        INTERRUPTED,
+    };
     use std::sync::atomic::Ordering;
 
     #[test]
     fn default_slots_and_width_follow_the_machine() {
+        assert_eq!(default_threads(2, 24_576), (2, 1));
+        assert_eq!(default_threads(4, 16_384), (6, 2));
+        assert_eq!(default_threads(4, 24_576), (6, 1));
+        assert_eq!(default_threads(8, 32_768), (13, 2));
         assert_eq!(default_threads(16, 27_312), (26, 5));
         assert_eq!(default_threads(8, 16_384), (13, 4));
         assert_eq!(default_threads(8, 8192), (8, 8));
         assert_eq!(default_threads(1, 24_576), (1, 1));
+        assert_eq!(default_threads(64, 131_072), (104, 4));
+        assert_eq!(default_threads(128, 131_072), (208, 8));
+        assert_eq!(default_threads(32, 8192), (32, 32));
+    }
+
+    #[test]
+    fn defer_publication_keys_when_recording_needs_the_machine() {
+        let mut machine = Machine {
+            mib: 20 * 1024,
+            recording_mib: 20 * 1024,
+            threads: 26,
+            cores: 16,
+            jobs: 26,
+            kernel_threads: 4,
+            recursive_threads: 4,
+            planning_threads: 6,
+            weighted: true,
+        };
+        let budget = super::Budget {
+            rows: 250_000,
+            memory_mib: 10240,
+        };
+        assert_eq!(machine.publication_threads(budget), Some(4));
+        machine.mib = budget.memory_mib;
+        assert_eq!(machine.publication_threads(budget), None);
+        machine.mib += 1024;
+        machine.threads = 7;
+        assert_eq!(machine.publication_threads(budget), None);
+        machine.threads = 8;
+        assert_eq!(machine.publication_threads(budget), Some(2));
+        machine.jobs = 1;
+        assert_eq!(machine.publication_threads(budget), None);
+    }
+
+    #[test]
+    fn loans_respect_busy_cores_and_future_jobs() {
+        let machine = Machine {
+            mib: 64 * 1024,
+            recording_mib: 10240,
+            threads: 26,
+            cores: 16,
+            jobs: 26,
+            kernel_threads: 4,
+            recursive_threads: 4,
+            planning_threads: 6,
+            weighted: true,
+        };
+        let kernel = Work::new(("kernel", 0), 5120, 10240, vec![], vec![]);
+        let link = Work::new(("link", 0), 8448, 10240, vec![], vec![]);
+        let all = machine.capacity();
+        assert_eq!(machine.shared_width(&kernel, all, 1, true), 6);
+        assert_eq!(machine.shared_width(&link, all, 1, false), 16);
+        assert_eq!(machine.shared_width(&link, all, 2, false), 8);
+        let busy = all.remaining(machine.need(&kernel, 12, true));
+        assert_eq!(machine.shared_width(&link, busy, 2, false), 5);
+        assert_eq!(machine.shared_width(&link, busy, 1, false), 9);
     }
 
     #[test]

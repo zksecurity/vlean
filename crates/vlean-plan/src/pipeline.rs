@@ -559,9 +559,8 @@ fn join(run: &Path, n: &JoinJob, stage: &str, timings: &Job) -> Result<bool> {
     let join_path = run.join("joins").join(format!("{}.proof", n.index));
     let preview_path_for_job = preview_path(run, n.layer, n.before, n.after);
     let dest = match stage {
-        "final" => run.join("final.proof"),
         "early-join" => preview_path_for_job.clone(),
-        _ => join_path.clone(),
+        _ => join_path,
     };
     let (first, recursive) = timings.measure("keygen", vlean_join::generate_keys)?;
     let key = if n.layer == 1 { &first } else { &recursive };
@@ -571,9 +570,6 @@ fn join(run: &Path, n: &JoinJob, stage: &str, timings: &Job) -> Result<bool> {
     let check =
         |x: &Proof<SC>| vlean_join::verify_claimed_roots(&first, &recursive, x, before, after);
     ensure_proof(&dest, &vk, check, timings, || {
-        if stage == "final" {
-            return timings.measure("input_read", || proof(&vk, &join_path));
-        }
         if stage == "join" && preview_path_for_job.exists() {
             if let Ok(p) = timings.measure("input_read", || proof(&vk, &preview_path_for_job)) {
                 if timings.measure("self_verify", || check(&p)).is_ok() {
@@ -705,7 +701,7 @@ fn worker(
                 link(run, &job, timings)
             }
         }
-        "early-join" | "join" | "final" => {
+        "early-join" | "join" => {
             let job: JoinJob =
                 timings.measure("descriptor_read", || Id(ids[0].clone()).read(run))?;
             ensure!(job.index == i, "join job index");
@@ -892,6 +888,38 @@ fn worker_slice() -> Result<Option<(String, u64)>> {
 // Stay below the last measured kernel gain at 67.6M padded cells; the hint slows proofs at 88.1M.
 const HUGE_PAGE_KERNEL_LIMIT_MIB: u64 = 8704;
 
+// Each column after the zone name counts free blocks of 2^order base pages.
+// Count blocks that can supply a PMD-sized page without synchronous compaction.
+fn contiguous_mib(buddyinfo: &str, page: u64, huge: u64) -> Option<u64> {
+    if !page.is_power_of_two() || !huge.is_power_of_two() || huge < page {
+        return None;
+    }
+    let mut bytes = 0u64;
+    for zone in buddyinfo.lines() {
+        let (_, columns) = zone.split_once("zone")?;
+        let mut size = page;
+        for count in columns.split_whitespace().skip(1) {
+            let blocks = count.parse::<u64>().ok()?;
+            if size >= huge {
+                bytes = bytes.checked_add(blocks.checked_mul(size)?)?;
+            }
+            size = size.checked_mul(2)?;
+        }
+    }
+    Some(bytes >> 20)
+}
+
+fn free_huge_page_mib() -> Option<u64> {
+    // SAFETY: sysconf takes a constant selector and no pointers.
+    let page = u64::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).ok()?;
+    let huge = fs::read_to_string("/sys/kernel/mm/transparent_hugepage/hpage_pmd_size").ok()?;
+    contiguous_mib(
+        &fs::read_to_string("/proc/buddyinfo").ok()?,
+        page,
+        huge.trim().parse().ok()?,
+    )
+}
+
 fn request_huge_pages(
     kind: &str,
     batch_mib: Option<u64>,
@@ -900,7 +928,7 @@ fn request_huge_pages(
     caller_tunables.is_none()
         && match kind {
             "kernel" => matches!(batch_mib, Some(1..=HUGE_PAGE_KERNEL_LIMIT_MIB)),
-            "link" | "early-join" | "join" | "final" => true,
+            "link" | "early-join" | "join" => true,
             _ => false,
         }
 }
@@ -1280,7 +1308,8 @@ impl<'a> Scopes<'a> {
             kind,
             batch_mib,
             std::env::var_os("GLIBC_TUNABLES").as_deref(),
-        ) {
+        ) && free_huge_page_mib().is_some_and(|free| free >= mib)
+        {
             cmd.env("GLIBC_TUNABLES", "glibc.malloc.hugetlb=1");
         }
         if let Some((name, limit)) = &self.slice {
@@ -1491,6 +1520,17 @@ mod cut_plan {
         Ok(())
     }
     #[test]
+    fn huge_page_headroom_counts_only_already_contiguous_blocks() {
+        let zones = "Node 0, zone   Normal 999 3 2 1 4 2\nNode 1, zone   Normal 111 2 0 0 1 0";
+        // 64 KiB base pages with 1 MiB and 2 MiB blocks in the last two columns.
+        assert_eq!(contiguous_mib(zones, 65536, 1 << 20), Some(9));
+        assert_eq!(contiguous_mib(zones, 65536, 2 << 20), Some(4));
+        assert_eq!(contiguous_mib(zones, 4096, 2 << 20), Some(0));
+        assert_eq!(contiguous_mib("bad", 4096, 2 << 20), None);
+        assert_eq!(contiguous_mib(zones, 4096, 0), None);
+    }
+
+    #[test]
     fn huge_page_hint_follows_worker_size_and_respects_the_caller() {
         let limit = HUGE_PAGE_KERNEL_LIMIT_MIB;
         for (kind, mib, hint) in [
@@ -1501,7 +1541,6 @@ mod cut_plan {
             ("kernel", None, false),
             ("link", Some(limit + 1), true),
             ("join", None, true),
-            ("final", None, true),
             ("certificate", Some(1), false),
             ("certificates", Some(1), false),
             ("piece-certificates", Some(1), false),

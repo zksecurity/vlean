@@ -28,6 +28,8 @@ jobs:
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
+      - run: python3 scripts/check-cpu-prover.py
+      - run: cargo check --locked -p openvm-cpu-backend --no-default-features
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   test:

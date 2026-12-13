@@ -2,7 +2,7 @@
 use crate::{
     emission::{
         identity::{Identities, Inputs, Sort},
-        Recording,
+        RecordedRule, Recording,
     },
     env::{ConstInfo, ConstKind, Declaration, Env},
     expr::{ExprNode as KExpr, E, N},
@@ -328,6 +328,13 @@ struct Materializer<'a> {
     active: HashSet<(E, Vec<N>)>,
     nested: &'a [NestedAdmission],
 }
+fn integer_field(row: &c::RuleInstance, name: &str) -> u64 {
+    let Field::Integer(n) = row.fields[name] else {
+        unreachable!("checked slot field")
+    };
+    n
+}
+
 impl<'a> Materializer<'a> {
     /// The materializer that also emits the rows of the certified nested blocks `nested`.
     fn with_nested(mut self, nested: &'a [NestedAdmission]) -> Self {
@@ -348,10 +355,18 @@ impl<'a> Materializer<'a> {
     }
 
     fn new(env: &'a Env, r: &'a Recording, b: &'a Boundary) -> Self {
+        Self::from_events(env, r, b, r.rules())
+    }
+
+    fn from_events(
+        env: &'a Env,
+        r: &'a Recording,
+        b: &'a Boundary,
+        events: &[RecordedRule],
+    ) -> Self {
         #[cfg(feature = "recorder-metrics")]
         let scan_start = std::time::Instant::now();
-        let unfolded = r
-            .rules()
+        let unfolded = events
             .iter()
             .filter(|row| unfolds(&row.instance.rule))
             .filter_map(|row| match row.instance.fields.get("c") {
@@ -1103,7 +1118,17 @@ impl<'a> Materializer<'a> {
         })
     }
 
-    fn finish(mut self, exports: &[N]) -> R<c::Certificate> {
+    fn finish(self, exports: &[N]) -> R<c::Certificate> {
+        let events = self.r.rules().iter().cloned();
+        self.finish_events(exports, events)
+    }
+
+    fn finish_events(
+        mut self,
+        exports: &[N],
+        events: impl ExactSizeIterator<Item = RecordedRule>,
+    ) -> R<c::Certificate> {
+        self.cert.rules.reserve(events.len());
         self.r.validate_retained_arena(self.env)?;
         self.axiom_set(vec![])?;
         self.array(0, &[], false)?;
@@ -1113,12 +1138,20 @@ impl<'a> Materializer<'a> {
             self.cert.exports.push(id);
         }
         let mut parents = HashSet::new();
-        for event in self.r.rules() {
-            let mut row = event.instance.clone();
-            let schema = c::schema::catalog().rule(&row.rule).unwrap();
+        for mut event in events {
+            // Preserve the arena slot numbers for constructor openings before
+            // replacing them with certificate slot numbers in place.
+            let parent = parent_field(&event.instance.rule).map(|name| {
+                (
+                    name,
+                    integer_field(&event.instance, name),
+                    integer_field(&event.instance, "k"),
+                )
+            });
+            let schema = c::schema::catalog().rule(&event.instance.rule).unwrap();
             for (name, ty) in &schema.fields {
                 let scope = event.field_scope(name)?;
-                if let Field::Integer(x) = row.fields[name] {
+                if let Field::Integer(x) = event.instance.fields[name] {
                     let id = match ty {
                         FieldType::Expression => self.expr(x as E, scope)?,
                         FieldType::Level => self.level(x as L, scope)?,
@@ -1130,23 +1163,16 @@ impl<'a> Materializer<'a> {
                         }
                         _ => continue,
                     };
-                    row.fields.insert(name.clone(), Field::Integer(id));
+                    *event.instance.fields.get_mut(name).unwrap() = Field::Integer(id);
                 }
             }
+            let row = event.instance;
             c::schema::catalog()
                 .validate_rule_shape(&row)
                 .map_err(|e| KernelError::operational(e.to_string()))?;
-            if let Some(parent) = parent_field(&row.rule) {
-                let [ind, ctor, c, k] = [
-                    &event.instance.fields[parent],
-                    &event.instance.fields["k"],
-                    &row.fields[parent],
-                    &row.fields["k"],
-                ]
-                .map(|field| match *field {
-                    Field::Integer(n) => n,
-                    _ => unreachable!("checked slot field"),
-                });
+            if let Some((parent, ind, ctor)) = parent {
+                let c = integer_field(&row, parent);
+                let k = integer_field(&row, "k");
                 if parents.insert((c, k)) {
                     let opening = self.ctor_parent(ind as N, ctor as N, c, k)?;
                     self.cert.rules.push(opening);
@@ -1822,7 +1848,11 @@ pub fn emit_batch<'a>(
         }
         #[cfg(feature = "recorder-metrics")]
         let start = std::time::Instant::now();
-        let result = batch.materialize(env);
+        // The recorder is done. Transfer its fields directly into the certificate.
+        let events = batch.recording.take_events_for_materialization();
+        let result = Materializer::from_events(env, &batch.recording, &batch.boundary, &events)
+            .with_nested(&batch.nested)
+            .finish_events(&batch.exports, events.into_iter());
         #[cfg(feature = "recorder-metrics")]
         crate::emission::metrics::update(|m| m.materialize_ns += start.elapsed().as_nanos() as u64);
         result

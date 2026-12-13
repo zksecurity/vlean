@@ -162,8 +162,9 @@ struct Fragment {
     rules: Vec<RuleSchema>,
 }
 
+static CATALOG: OnceLock<Catalog> = OnceLock::new();
+
 pub fn catalog() -> &'static Catalog {
-    static CATALOG: OnceLock<Catalog> = OnceLock::new();
     CATALOG.get_or_init(|| {
         let mut catalog: Catalog =
             serde_json::from_str(include_str!("../../../docs/rule-fields.json"))
@@ -244,6 +245,15 @@ fn check_base(fields: &Fields, schema: &BTreeMap<String, FieldType>) -> Result<(
 
 impl Catalog {
     pub fn rule(&self, name: &str) -> Option<&RuleSchema> {
+        // The built-in catalog is immutable and checks name uniqueness on load.
+        // Deserialized catalogs may be edited and keep first-match semantics.
+        if let Some(builtin) = CATALOG.get().filter(|c| std::ptr::eq(*c, self)) {
+            static RULES: OnceLock<std::collections::HashMap<&str, &RuleSchema>> = OnceLock::new();
+            return RULES
+                .get_or_init(|| builtin.rules.iter().map(|r| (r.rule.as_str(), r)).collect())
+                .get(name)
+                .copied();
+        }
         self.rules.iter().find(|s| s.rule == name)
     }
     pub fn import(&self, kind: &SlotKind) -> Option<&ImportSchema> {
@@ -327,5 +337,23 @@ impl Catalog {
             return Err(SchemaError(format!("extra info fields for {kind:?}")));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod rule_index_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_builtin_catalog_uses_the_index() {
+        for rule in &catalog().rules {
+            assert!(std::ptr::eq(catalog().rule(&rule.rule).unwrap(), rule));
+        }
+        let mut other: Catalog =
+            serde_json::from_str(include_str!("../../../docs/rule-fields.json")).unwrap();
+        let name = std::mem::take(&mut other.rules[0].rule);
+        assert!(other.rule(&name).is_none());
+        assert!(catalog().rule(&name).is_some());
+        assert!(catalog().rule("").is_none());
     }
 }

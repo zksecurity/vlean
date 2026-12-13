@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use std::time::Instant;
 use std::{
     fs,
-    io::{self, BufReader},
+    io::{self, BufReader, Write},
     path::{Path, PathBuf},
 };
 use vlean_hash as h;
@@ -429,6 +429,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     };
     let mut recovery = Recovery::default();
     let mut streamed = None;
+    let mut publication_keys = None;
     let recover_path = work.join("recovery.json");
     let pending = (same && partial && !pinned && output.is_some())
         .then(|| read::<PendingRecovery>(&recover_path).ok())
@@ -451,12 +452,14 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 } else {
                     "plan"
                 };
-                streamed =
-                    Some(
-                        scopes.schedule(None, Some(stage), budget, partial, timings, || {
-                            save_state(&recovery)
-                        })?,
-                    );
+                streamed = Some(scopes.schedule(
+                    None,
+                    Some((stage, &mut publication_keys)),
+                    budget,
+                    partial,
+                    timings,
+                    || save_state(&recovery),
+                )?);
             } else {
                 scopes.launch("plan", 0, scopes.recording_mib()?, None, None)?;
                 timings.add("plan", stage_start);
@@ -570,7 +573,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 )?;
                 streamed = Some(scopes.schedule(
                     None,
-                    Some("recover-plan"),
+                    Some(("recover-plan", &mut publication_keys)),
                     budget,
                     partial,
                     timings,
@@ -587,12 +590,22 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                     list.save(&after)?;
                 }
             }
-            publication::write_publication(
-                &p.manifest,
-                &fs::read(work.join("final.proof"))?,
-                &export,
-                out,
-            )?;
+            // The root Join (including an adopted preview) has already
+            // self-verified. Authenticate its serialized bytes independently
+            // against the publication, then persist exactly those bytes.
+            let root = p
+                .nodes
+                .len()
+                .checked_sub(1)
+                .ok_or_else(|| eyre::eyre!("missing root Join"))?;
+            let proof = fs::read(work.join("joins").join(format!("{root}.proof")))?;
+            let verifier = publication_keys
+                .take()
+                .unwrap_or_else(vlean_verify::Verifier::local)?;
+            let doc = publication::checked_publication(&p.manifest, &proof, &export, &verifier)?;
+            scopes.check_interrupted()?;
+            pipeline::publish(&work.join("final.proof"), |w| Ok(w.write_all(&proof)?))?;
+            doc.save(out)?;
             timings.add("publication", stage_start);
         } else if let Some(list) = list {
             list.save(&after)?;

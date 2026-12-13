@@ -2547,20 +2547,30 @@ swap-free scope with a separate execution limit.
 
 The default build targets the host CPU. The executable requires those CPU features,
 and proofs verify across native and portable builds. A join worker reuses its
-locally generated child keys for proof decoding and validation. The native verifier and the final publication check each derive
-the expected keys independently. Kernel lookup requests on each bus are ordered
+locally generated child keys for proof decoding and validation. The native
+verifier and the final publication check each derive the expected keys
+independently. During recording, the supervisor can derive its publication
+keys in a bounded pool. The queue reserves the pool's threads and 1 GiB of
+scratch until key generation finishes. Resident keys fit in the supervisor
+allowance. Cached plans and smaller machines defer this work until publication.
+Kernel lookup requests on each bus are ordered
 by canonical field limbs so dependent tables have reproducible row order. Join
 proof bytes can vary even for identical children because OpenVM's EqBits witness
 uses randomly seeded map iteration and parallel nonce grinding accepts any winner.
 
-The prover enables the glibc huge-page hint by default for link, join and final
-workers and for smaller kernel proofs because measurements show a gain through 67.6
-million padded kernel cells and a slowdown at 88.1 million. Correctness is
-independent of the hint.
+Link, Join and smaller kernel workers can request glibc's huge-page hint. At
+launch the supervisor checks whether free blocks large enough for transparent
+huge pages cover the worker's memory limit. This reduces synchronous compaction
+on fragmented hosts. The estimate sums across zones and does not reserve pages.
+Workers inherit any explicit `GLIBC_TUNABLES` setting. If the estimate is
+unavailable the supervisor leaves the allocator defaults in place.
 
 The supervisor admits ready jobs from one dependency graph. A certificate repair
 precedes its K proof, a K proof precedes its Link, and a Join waits only for its
-children. Final verification waits for the root Join. The scheduler charges each
+children. The last physical batch signals when it reaches the end of the input,
+so the scheduler can lend spare cores while the planner finishes its manifest.
+After the root Join self-check, the supervisor independently authenticates the
+publication and saves the same bytes to `final.proof`. The scheduler charges each
 job's hard scope limit against the machine budget. If no ready job fits, a single K
 can start in an idle memory gap at a smaller certificate-read and trace limit. Its
 full proving limit must fit beside the current planner lease after one active
@@ -2580,18 +2590,22 @@ Machine memory and available cores determine admission, not plan boundaries.
 `VLEAN_MACHINE_MEMORY_MIB` can lower the aggregate admission budget. `VLEAN_JOBS`
 caps proof concurrency. `RAYON_NUM_THREADS` can lower the effective core count,
 and `VLEAN_KERNEL_THREADS` and `VLEAN_RECURSION_THREADS` set the per-job preferences.
-The default sizes one concurrency lane per 8 GiB of admission memory, from one to
-three. With at least two lanes and four cores it accounts for measured CPU demand
-by job kind. Before proving K charges up to 1.5 cores. It then charges 65% of its
+The default sizes one concurrency lane per 8 GiB of admission memory, with a
+minimum of one lane. The ceiling is the larger of three and the core count
+divided by four rounded up. With at least 16 GiB and four cores it accounts
+for measured CPU demand by job kind. Before proving K charges up to 1.5 cores. It then charges 65% of its
 thread grant, compared with 82% for Link and 78% for Join. The planner charges for
 its active recorders and coordinator. Grants do not change after spawn, and
 phase changes can transiently exceed the soft CPU budget. The nominal thread cap
-bounds oversubscription. With 16 cores and at least 24 GiB this gives five-thread
+bounds oversubscription. With 16 cores and 24 GiB this gives five-thread
 preferences and up to 26 nominal slots against a capacity of 16.8 estimated
 cores. `VLEAN_CPU_SLOTS` instead charges each nominal thread up to a total of 125%
-of the effective core count. When no other ready proof fits, a job can borrow
-idle threads. A kernel that needs over half the memory may take two more
-threads when they fit, without a larger minimum grant. The launcher can
+of the effective core count. Ready proofs can borrow above their preferences
+from the remaining CPU budget. While planning or waiting for more kernels,
+the launcher allows a share for future work and lends at most two threads
+above the preference.
+A kernel that needs over half the memory may take two extra threads
+when they fit, without a larger minimum grant. The launcher can
 suggest `--rows` but does not choose it for the caller.
 
 A confirmed scope OOM can retry once at the job's original cap within the
@@ -3113,8 +3127,11 @@ publication rows, as K does.
 **Budget.** The default requests 250,000 catalogue rule rows and 10,240 MiB per K.
 The planner prices an admission unit at 34 singleton rule rows per distinct
 expression node. For an inductive block it uses the block's node count once. The
-initial cut prices a batch at 55% of estimated singleton work to account for reuse
-and aims at 88% of the row and variable memory budgets. For R rule rows and X
+initial cut prices each unit at 25% of estimated singleton work up to one eighth
+of the row budget (one sixteenth for expression rows) and 55% on the excess.
+This accounts for reuse among small declarations. The planner aims at 88%
+of the row and variable memory budgets.
+These estimates only affect which ranges it tries. For R rule rows and X
 estimated expression rows, the variable memory model uses 1,000,000 + 160R + 256X
 padded cells with X estimated at half the rule count. The total estimate includes
 a fixed 1,700 MiB reserve and ceil(112 × cells / 2²⁰) MiB for the variable part.
@@ -4223,10 +4240,12 @@ Aggregation in OpenVM, as the model for section 10
 Observed on the pinned stack
 
 - The pinned dependencies declare older minimum Rust versions (openvm `df4e8c5`: `rust-version`
-  1.91.1; stark-backend `v2.1.0`: 1.90.0) and build unchanged with the workspace's 1.100.0.
+  1.91.1; stark-backend `v2.1.0`: 1.90.0) and build with the workspace's 1.100.0.
   stark-backend must be referenced as `tag = "v2.1.0"`, exactly as the openvm workspace does, or
   Cargo treats it as a second source and the types do not unify; `Cargo.lock` pins the commit
-  `a6b4761`. `openvm-recursion-circuit` pulls in `openvm-circuit` (the VM crate) as a dependency,
+  `a6b4761`. Cargo patches just the CPU prover from `third_party/openvm-cpu-backend`. The
+  protocol, verifier and recursion crates remain pinned upstream.
+  `openvm-recursion-circuit` pulls in `openvm-circuit` (the VM crate) as a dependency,
   though nothing of the VM is used.
 - `VerifierSubCircuit<2>` has 39 AIRs (measured). It needs `VerifierConfig { continuations_enabled:
   true, .. }` for the cached-commit and pre-hash buses that `VerifierPvsAir` reads. With it,

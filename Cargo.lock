@@ -1288,13 +1288,13 @@ dependencies = [
 [[package]]
 name = "openvm-cpu-backend"
 version = "2.1.0"
-source = "git+https://github.com/openvm-org/stark-backend.git?tag=v2.1.0#a6b4761ad9a098f3a166740d22ad60b96400cd65"
 dependencies = [
  "cfg-if",
  "derive-new 0.7.0",
  "getset",
  "itertools 0.14.0",
  "openvm-stark-backend",
+ "openvm-stark-sdk",
  "p3-air",
  "p3-baby-bear",
  "p3-dft",
@@ -1409,6 +1409,7 @@ dependencies = [
  "getset",
  "hex-literal",
  "itertools 0.14.0",
+ "metrics",
  "openvm-codec-derive",
  "p3-air",
  "p3-challenger",

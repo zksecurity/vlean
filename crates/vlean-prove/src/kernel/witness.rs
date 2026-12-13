@@ -39,8 +39,14 @@ mod family_axioms;
 mod interfaces;
 mod names;
 
+fn valid_with_capacity(extra: usize) -> Inputs {
+    let mut row = Inputs::with_capacity_and_hasher(extra + 1, Default::default());
+    row.insert("valid".into(), F::ONE);
+    row
+}
+
 fn valid() -> Inputs {
-    Inputs::from_iter([("valid".into(), F::ONE)])
+    valid_with_capacity(0)
 }
 
 fn field(row: &mut Inputs, key: &str, n: u64) -> Result<()> {
@@ -111,7 +117,11 @@ struct Witness {
 
 impl Witness {
     fn row(&mut self, name: &str, row: Inputs) {
-        self.rows.entry(name.into()).or_default().push(row);
+        if let Some(rows) = self.rows.get_mut(name) {
+            rows.push(row);
+        } else {
+            self.rows.insert(name.into(), vec![row]);
+        }
     }
 
     fn store(
@@ -123,10 +133,11 @@ impl Witness {
         scalars: &[u64],
         digests: &[(&str, Digest)],
     ) -> Result<()> {
-        let mut row = valid();
+        let size = fields.len() + 8 * digests.len();
+        let mut row = valid_with_capacity(1 + size);
         field(&mut row, "seq", if bus == Bus::Expr { id / 4 } else { id })?;
         assert_eq!(fields.len(), scalars.len());
-        let mut payload = Vec::new();
+        let mut payload = Vec::with_capacity(size);
         for (&key, &n) in fields.iter().zip(scalars) {
             let value = integer(n)?;
             row.insert(key.into(), value);
@@ -642,7 +653,7 @@ impl Witness {
                 ));
                 continue;
             }
-            let mut row = valid();
+            let mut row = valid_with_capacity(rule.fields.len() + usize::from(rule.rank.is_some()));
             input_fields(&mut row, &rule.fields).wrap_err_with(|| format!("rule {}", rule.rule))?;
             if let Some(rank) = rule.rank {
                 if let Some(group) = hashes.interfaces.get(&rank) {
@@ -1309,27 +1320,33 @@ impl Witness {
         let rows = self.rows.get(&spec.name)?;
         let public_values = self.public.get(&spec.name).cloned().unwrap_or_default();
         let h = height(rows.len());
-        let mut values = Vec::with_capacity(spec.width() * h);
+        let width = spec.width();
+        let mut values = F::zero_vec(width * h);
         let empty = Inputs::default();
-        for (i, row) in rows.iter().enumerate() {
-            values.extend(spec.witness(
-                row,
-                rows.get(i + 1).unwrap_or(&empty),
-                &self.records,
-                &public_values,
-                i + 1 == h,
-            ));
-        }
-        if rows.len() < h {
-            let padding = |last| spec.witness(&empty, &empty, &self.records, &public_values, last);
-            let regular = h - rows.len() - 1;
-            if regular > 0 {
-                let row = padding(false);
-                for _ in 0..regular {
-                    values.extend_from_slice(&row);
+        // Keep a global row index so next-row columns can cross worker boundaries.
+        let (live, padding) = values.split_at_mut(rows.len() * width);
+        live.par_chunks_exact_mut(width)
+            .with_min_len(64)
+            .enumerate()
+            .for_each(|(i, out)| {
+                spec.witness_into(
+                    &rows[i],
+                    rows.get(i + 1).unwrap_or(&empty),
+                    &self.records,
+                    &public_values,
+                    i + 1 == h,
+                    out,
+                );
+            });
+        if !padding.is_empty() {
+            let (regular, last) = padding.split_at_mut(padding.len() - width);
+            if !regular.is_empty() {
+                let row = spec.witness(&empty, &empty, &self.records, &public_values, false);
+                for out in regular.chunks_exact_mut(width) {
+                    out.copy_from_slice(&row);
                 }
             }
-            values.extend(padding(true));
+            spec.witness_into(&empty, &empty, &self.records, &public_values, true, last);
         }
         Some(Trace {
             matrix: RowMajorMatrix::new(values, spec.width()),
@@ -1340,24 +1357,33 @@ impl Witness {
     /// A group's rows are its members' rows in selector order, each built by the member's own
     /// witness and placed into the shared layout; padding rows are zero. No rows, no trace.
     fn group_trace(&self, group: &Group) -> Option<Trace> {
-        let total: usize = group
-            .members()
-            .iter()
-            .map(|member| self.rows.get(&member.name).map_or(0, Vec::len))
-            .sum();
+        let total = self.group_rows(group);
         if total == 0 {
             return None;
         }
-        let h = height(total);
-        let mut values = Vec::with_capacity(group.width() * h);
+        let width = group.width();
+        let mut values = F::zero_vec(width * height(total));
+        let mut tail = &mut values[..];
         let empty = Inputs::default();
         for (i, member) in group.members().iter().enumerate() {
-            for row in self.rows.get(&member.name).into_iter().flatten() {
-                let local = member.witness(row, &empty, &self.records, &[], false);
-                values.extend(group.place(i, &local));
-            }
+            let Some(rows) = self.rows.get(&member.name) else {
+                continue;
+            };
+            // Disjoint, zero-initialized spans preserve selector order and
+            // leave inactive columns and all padding zero.
+            let (span, rest) = tail.split_at_mut(rows.len() * width);
+            tail = rest;
+            span.par_chunks_exact_mut(width)
+                .zip(rows.par_iter())
+                .with_min_len(64)
+                .for_each_init(
+                    || F::zero_vec(member.width()),
+                    |local, (out, row)| {
+                        member.witness_into(row, &empty, &self.records, &[], false, local);
+                        group.place_into(i, local, out);
+                    },
+                );
         }
-        values.resize(group.width() * h, F::ZERO);
         Some(Trace {
             matrix: RowMajorMatrix::new(values, group.width()),
             public_values: vec![],
@@ -1444,18 +1470,21 @@ fn range_trace(bits: u32) -> Trace {
     }
 }
 
-fn poseidon_inputs(entries: Vec<Vec<F>>) -> Vec<[F; 16]> {
-    let mut inputs: Vec<[F; 16]> = entries
-        .iter()
-        .map(|e| e[..16].try_into().unwrap())
+fn poseidon_inputs(counts: &interactions::LookupCounts) -> Vec<[F; 16]> {
+    // Only the input prefix is used. Sort it once, skipping the allocation
+    // and canonical ordering of full messages used by other generated AIRs.
+    let mut inputs: Vec<[F; 16]> = counts
+        .keys()
+        .filter(|(bus, _)| *bus == Bus::Compress.index())
+        .map(|(_, msg)| msg[..16].try_into().unwrap())
         .collect();
-    inputs.sort_unstable_by_key(|input| input.map(|limb| limb.as_canonical_u32()));
+    inputs.par_sort_unstable_by_key(|input| input.map(|limb| limb.as_canonical_u32()));
     inputs.dedup();
     inputs
 }
 
-fn poseidon_trace(circuit: &KernelCircuit, entries: Vec<Vec<F>>) -> Option<Trace> {
-    let mut inputs = poseidon_inputs(entries);
+fn poseidon_trace(circuit: &KernelCircuit, counts: &interactions::LookupCounts) -> Option<Trace> {
+    let mut inputs = poseidon_inputs(counts);
     if inputs.is_empty() {
         return None;
     }
@@ -1542,10 +1571,7 @@ pub fn measure_shape(
             account(i + 2, h);
         }
     }
-    let inputs = poseidon_inputs(interactions::messages_on_bus(
-        &counts,
-        Bus::Compress.index(),
-    ));
+    let inputs = poseidon_inputs(&counts);
     if !inputs.is_empty() {
         account(circuit.tables().len() + 2, height(inputs.len()));
     }
@@ -1587,9 +1613,6 @@ pub fn build_with_owned(
 
     let mut traces = witness.collect(circuit);
     let mut counts = interactions::collect_lookups(vk, &traces);
-    let messages = |counts: &interactions::LookupCounts, bus: Bus| {
-        interactions::messages_on_bus(counts, bus.index())
-    };
     let refresh = |witness: &Witness, names: &[&str], counts: &mut interactions::LookupCounts| {
         // Generated tables start absent. The test edit hook can seed one, in which
         // case replace its old contribution by recounting the current matrices.
@@ -1614,7 +1637,7 @@ pub fn build_with_owned(
     for (air, bits) in RANGES {
         traces[air] = Some(range_trace(bits));
     }
-    *traces.last_mut().unwrap() = poseidon_trace(circuit, messages(&counts, Bus::Compress));
+    *traces.last_mut().unwrap() = poseidon_trace(circuit, &counts);
     assign_multiplicities(circuit, vk, &mut traces, &mut counts);
     counts.retain(|_, count| *count != F::ZERO);
     Ok((traces, counts))
@@ -1635,4 +1658,25 @@ pub fn assign_multiplicities(
             None => true,
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn poseidon_rows_follow_distinct_canonical_input_prefixes() {
+        let mut counts = interactions::LookupCounts::default();
+        for (bus, input, output) in [
+            (Bus::Compress, 2, 0),
+            (Bus::Compress, 1, 2),
+            (Bus::Compress, 1, 3),
+            (Bus::AxiomSubset, 0, 0),
+        ] {
+            let mut msg = vec![F::from_u32(input); 16];
+            msg.push(F::from_u32(output));
+            counts.insert((bus.index(), msg), F::ONE);
+        }
+        assert_eq!(poseidon_inputs(&counts), vec![[F::ONE; 16], [F::TWO; 16]]);
+    }
 }
