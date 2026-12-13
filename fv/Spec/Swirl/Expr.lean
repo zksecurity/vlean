@@ -3,6 +3,10 @@ Row semantics of the single-common-main AIRs exported from the Swirl verifier ke
 The circuit witness includes the height and public-value shape of the whole key.
 Only the modeled AIRs have local traces here. The layer adapter supplies the
 boundary events of the abstracted AIRs on the buses shared with these traces.
+The exporter rejects keys with preprocessed traces. Shape and stacking follow
+stark-backend v2.1.0 (a6b4761), verifier/mod.rs and StackedLayout::new.
+Selectors follow verifier/evaluator.rs. The field balance of docs/interactions.md
+is the extraction assumption. This model does not verify a LogUp transcript.
 -/
 import Init
 
@@ -36,8 +40,8 @@ structure Interaction where
   bus : Nat
   message : List Expr
   count : Expr
-  /-- Static contribution to the VK's height inequalities. The count expression
-  already includes the sign of the send or receive. -/
+  /-- Keygen's per-bus height weight. Only the surviving inequalities in
+  Circuit.limits are checked. The count expression already includes the sign. -/
   weight : Nat
   deriving DecidableEq
 

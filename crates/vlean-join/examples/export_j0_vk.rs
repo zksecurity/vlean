@@ -451,6 +451,66 @@ fn check_ranges(airs: &[AirKey]) -> Result<()> {
     Ok(())
 }
 
+/// Evaluate all roots and signed registers before export, including disabled ones.
+/// The Lean check uses these same inputs and the concrete setup slots.
+fn samples(airs: &[AirKey]) -> Result<()> {
+    let words = |xs: &[F]| xs.iter().map(|x| x.as_canonical_u32()).collect::<Vec<_>>();
+    let mut cases = Vec::new();
+    for i in MODELED {
+        let air = &airs[i];
+        let dag = &air.symbolic_constraints;
+        for seed in 0..10u64 {
+            let mut state = seed;
+            let mut vector = |n| {
+                (0..n)
+                    .map(|_| {
+                        state = 48271 * state % 2147483647;
+                        if seed == 1 {
+                            -F::ONE
+                        } else {
+                            F::from_u64(state)
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let first = seed & 1 == 0;
+            let last = seed & 2 == 0;
+            let cur = vector(air.params.width.common_main);
+            let next = if first && last {
+                cur.clone()
+            } else {
+                vector(cur.len())
+            };
+            let pv = vector(air.params.num_public_values);
+            let values = vlean_prove::kernel::interactions::eval_all(
+                &dag.constraints.nodes,
+                &cur,
+                &next,
+                &pv,
+                first,
+                last,
+            );
+            let value = |&idx: &usize| values[idx].as_canonical_u32();
+            let zeros: Vec<_> = dag.constraints.constraint_idx.iter().map(value).collect();
+            let events: Vec<_> = dag
+                .interactions
+                .iter()
+                .map(|x| {
+                    let mut event = vec![u32::from(x.bus_index), value(&x.count)];
+                    event.extend(x.message.iter().map(value));
+                    event
+                })
+                .collect();
+            cases.push(serde_json::json!({
+                "air": i, "cur": words(&cur), "next": words(&next), "pv": words(&pv),
+                "first": first, "last": last, "zeros": zeros, "events": events,
+            }));
+        }
+    }
+    serde_json::to_writer(std::io::stdout().lock(), &cases)?;
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let (first, _) = vlean_join::generate_keys()?;
     ensure!(
@@ -459,6 +519,12 @@ fn main() -> Result<()> {
     );
     let pk = first.proving_key();
     let vk = pk.get_vk();
+    let pins: serde_json::Value =
+        serde_json::from_str(include_str!("../tests/join/tests/production_key_pins.json"))?;
+    ensure!(
+        serde_json::json!(vlean_hash::to_u32s(&vk.pre_hash)) == pins["J0"]["pre_hash"],
+        "J0 pre-hash differs from the production pin"
+    );
     let airs = &vk.inner.per_air;
     ensure!(
         airs.len() == 45 && pk.per_air.len() == airs.len(),
@@ -467,9 +533,13 @@ fn main() -> Result<()> {
     let params = &vk.inner.params;
     let max_log = params.log_stacked_height();
     ensure!(
-        max_log < u64::BITS as usize,
+        params.l_skip <= max_log && max_log <= 30,
         "height does not fit the backend's arithmetic"
     );
+    if let Some(arg) = std::env::args().nth(1) {
+        ensure!(arg == "--samples", "unknown argument {arg}");
+        return samples(airs);
+    }
     let max_height = 1u64 << max_log;
     for limit in &vk.inner.trace_height_constraints {
         ensure!(
