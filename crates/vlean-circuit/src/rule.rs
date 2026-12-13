@@ -44,6 +44,23 @@ pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
     if rule == "adm-family-block" {
         s.lookup(Bus::BatchMode, [c(0)], g.clone());
     }
+    // Inst (fv/Spec/Rules/Substitution.lean). The two parent
+    // constructor openings below already bind all child ids. The store
+    // checks their existence and strict descent. Every recursive row
+    // passes s unchanged to at least one such child, so a leaf must
+    // authenticate the array and check closedness. Keep k ranged here.
+    let recursive_inst = matches!(
+        rule,
+        "inst-app"
+            | "inst-lam"
+            | "inst-pi"
+            | "inst-let"
+            | "inst-proj"
+            | "inst-app-skip-fn"
+            | "inst-app-skip-arg"
+            | "inst-lam-skip-domain"
+            | "inst-pi-skip-domain"
+    );
     let mut scalars = BTreeMap::new();
     for (name, kind) in &schema.fields {
         if matches!(kind, FieldType::Digest | FieldType::Digests) {
@@ -51,6 +68,7 @@ pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
         }
         let field = s.input(name);
         match kind {
+            FieldType::Expression | FieldType::ExpressionArray if recursive_inst => {}
             FieldType::Expression => {
                 s.record::<8>(Bus::Expr, field.clone(), &g);
             }
@@ -687,8 +705,10 @@ impl Rule<'_> {
         let e = self.n("e");
         let bus = match family {
             "inst" => {
-                let [_, _, _, _, lbr, _] = self.ea(self.n("s"));
-                self.eq(lbr, c(0));
+                if matches!(form, "skip" | "var") {
+                    let [_, _, _, _, lbr, _] = self.ea(self.n("s"));
+                    self.eq(lbr, c(0));
+                }
                 Bus::Inst
             }
             "abs" => {
@@ -773,6 +793,31 @@ impl Rule<'_> {
                 self.ex(self.n("e_prime"), CONST, &[self.n("c"), self.n("vs_prime")]);
                 self.need(array_bus, [self.n("vs"), self.n("us"), self.n("vs_prime")]);
                 self.n("e_prime")
+            }
+            ("inst", "app-skip-fn" | "app-skip-arg" | "lam-skip-domain" | "pi-skip-domain") => {
+                let (kind, kept, child, result, binder) = match form {
+                    "app-skip-fn" => (APP, "f", "a", "a_prime", false),
+                    "app-skip-arg" => (APP, "a", "f", "f_prime", false),
+                    "lam-skip-domain" => (LAM, "A", "b", "b_prime", true),
+                    "pi-skip-domain" => (PI, "A", "b", "b_prime", true),
+                    _ => unreachable!(),
+                };
+                let fixed = self.n(kept);
+                let bound = expression(&mut self.s, &self.g, fixed.clone()).lbr;
+                self.le(bound, self.n("k"));
+                // Use the very same id in both parent openings.
+                let fields = |other| {
+                    if form == "app-skip-arg" {
+                        [other, fixed.clone()]
+                    } else {
+                        [fixed.clone(), other]
+                    }
+                };
+                let out = self.n("e_prime");
+                self.ex(e.clone(), kind, &fields(self.n(child)));
+                self.ex(out.clone(), kind, &fields(self.n(result)));
+                self.need(bus, fact(self.n(child), binder, self.n(result)));
+                out
             }
             (_, "proj") => {
                 let [structure, index, x, xp, out] =

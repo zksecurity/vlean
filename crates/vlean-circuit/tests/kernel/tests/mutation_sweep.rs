@@ -58,12 +58,12 @@ fn inactive_exception(label: &str, col: usize, row: &[F]) -> bool {
         "PAD" => {
             matches!(col, 1 | 3..=24 | 26..=61 | 63..=112 | 114..=115 | 117..=118 | 120..=127 | 131..=135 | 139..=141 | 143 | 145..=147 | 149..=151 | 153..=154 | 156..=157 | 159 | 161..=162)
         }
-        "inst-app padding" => matches!(col, 1..=64),
+        "inst-app padding" => matches!(col, 1..=26),
         _ => false,
     }
 }
 
-fn sweep(m: &Mutations, traces: &Traces, air: usize, r: usize, label: &str) {
+pub(super) fn sweep(m: &Mutations, traces: &Traces, air: usize, r: usize, label: &str) {
     let trace = traces[air].as_ref().unwrap();
     let width = trace.matrix.width;
     let height = trace.matrix.values.len() / width;
@@ -174,19 +174,24 @@ fn single_cell_mutations_stay_within_reviewed_exceptions() {
         for &r in &rows[..2] {
             sweep(&m, traces, air, r, rule);
         }
-        if rule == "inst-app" {
-            let t = traces[air].as_ref().unwrap();
-            assert!(t
-                .matrix
-                .values
-                .chunks_exact(t.matrix.width)
-                .nth(3)
-                .unwrap()
+    }
+    // A compact fixture may fill its entire table. Find an actual padding
+    // row emitted by the prover and check every cell before mutating it.
+    let (air, _) = m.circuit.locate("inst-app").unwrap();
+    let (traces, r) = [&phase, &imports, &init]
+        .into_iter()
+        .find_map(|ts| {
+            let t = ts[air].as_ref()?;
+            assert_eq!(t.matrix.width, 28);
+            let mut rows = t.matrix.values.chunks_exact(t.matrix.width);
+            let r = rows.position(|row| row[0] == F::ZERO)?;
+            assert!(t.matrix.values[r * t.matrix.width..]
                 .iter()
                 .all(|&x| x == F::ZERO));
-            sweep(&m, traces, air, 3, "inst-app padding");
-        }
-    }
+            Some((ts, r))
+        })
+        .expect("an inst-app fixture with padding");
+    sweep(&m, traces, air, r, "inst-app padding");
     for air in [vlean_circuit::RANGE16_AIR, vlean_circuit::RANGE12_AIR] {
         let t = phase[air].as_ref().unwrap();
         let h = t.matrix.values.len() / 2;

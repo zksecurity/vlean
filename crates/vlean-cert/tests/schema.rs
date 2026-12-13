@@ -111,7 +111,7 @@ fn import_info_contract_distinguishes_addresses_from_infos() {
 fn complete_inventory_is_consistent_and_every_field_shape_is_checked() {
     let c = catalog();
     // The main catalog; the nested public fragments are counted by their own families' tests.
-    assert_eq!(c.rules.iter().filter(|s| s.family.is_none()).count(), 333);
+    assert_eq!(c.rules.iter().filter(|s| s.family.is_none()).count(), 337);
     assert_eq!(c.imports.len(), 11);
     assert_eq!(
         c.rules

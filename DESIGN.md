@@ -78,7 +78,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (256 AIRs and 30,806 columns, section 8.13) exceeds both assumptions; the soundness level of the actual verifying key is checked instead (section 8.12). |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (256 AIRs and 30,538 columns, section 8.13) exceeds both assumptions; the soundness level of the actual verifying key is checked instead (section 8.12). |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -1381,7 +1381,7 @@ Budgets per kernel proof under the app preset:
   reached. **Interactions per row are the quantity to minimise.**
 
 K registers 256 AIRs, filling the recursion verifier's 256-child-AIR limit (section 8.13).
-Its 30,806 columns also exceed the preset assumption. The soundness level of the actual verifying key is
+Its 30,538 columns also exceed the preset assumption. The soundness level of the actual verifying key is
 therefore computed and required to be at least 100 bits. K's own key generation in
 `vlean-circuit` does not check it: the check is made when L is built over K
 (`LinkKey::new` in `vlean-link`), so the pipeline, join key generation and the native
@@ -1511,7 +1511,9 @@ LogUp cost per row is the sum over its members, not the maximum, and every row o
 pays the group's full interaction width. Groups therefore hold the cold path: inductive admission
 (including nested inductives), its structural helpers, the direct-admission AIRs, the
 block-relative digest AIRs, quotients, Strings, level simplification, and natural-number
-arithmetic. The hot base calculus stays one AIR per rule: stores, expression and level digests,
+arithmetic. Two groups collect the projection and let rows of `inst`, `abs` and `linsts`,
+one group per constructor. This frees four AIRs for the compact instantiation shortcuts.
+The other base rules keep individual AIRs, including stores, expression and level digests,
 `inst-*`, `abs-*`, `linst*`, `get-*`, `spine-*`, the level rules, `check-*`, `infer-*`, the base
 `red-*` and `defeq-*` rules, the original iota, projection and structure eta rules, and the
 admission rules of axioms, definitions, theorems, and opaque constants. The rules of the
@@ -3209,7 +3211,8 @@ assumption is exceeded (section 8.12). Registered budgets:
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,426 | 100.107973 |
 
 K's figures above were measured before the nested certificate (`docs/rules.md` section 9.5)
-added 18 AIRs and 255 buses. K now has 256 AIRs, 420 buses and 30,806 columns.
+added 18 AIRs and 255 buses. With compact instantiation K has 256 AIRs (46 groups),
+420 buses and 30,538 columns. The app(24) calculator reports 100.089831 bits for this key.
 The table's DAG rows and VK-specific bits predate the port. Before the port K used 165 buses, and its largest
 individual width, interaction count and scalar constraint count were 791, 741 and 761. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
@@ -3732,10 +3735,14 @@ changes cut rule rows by 68.6% and instrumented emission time by 78.8%.
 Two measurements bear on rule design. A transitivity rule would save little: few distinct
 equality pairs had an earlier two-edge path through an intermediate expression when first
 emitted (1.34% in the final sample, before charging for midpoint typing or symmetry), so
-decision 16 stays in effect. About 23% of distinct rows are closed-subterm `inst-skip`
-providers; letting a consumer discharge an `Inst(e,s,k)=out` lookup by checking `out=e` and
-`lbr(e)<=k` directly would remove them, but it is a rule change whose extra consumer columns,
-lookups and range checks have not been costed. The opt-in `recorder-metrics` feature reproduces
+decision 16 stays in effect. About 23% of distinct rows in that sample were closed-subterm
+`inst-skip` providers. The compact rules in section 3.4 of `docs/rules.md` allow one
+such child per application or binder domain. The substitution array is checked
+at leaves. Parent and result constructor openings fix their child ids, with
+strict descent enforced by the expression store, so the closedness check is
+inherited along a finite path with a common array id. The term admission proof
+handles these cases directly in `Inst` (`fv/Spec/Rules/Substitution.lean`).
+The opt-in `recorder-metrics` feature reproduces
 these profiles (`docs/reports/recorder-profile.md`).
 
 ### 11.14 Quotients, strings and intake widths
@@ -3986,8 +3993,7 @@ interpreted declaration-only assumption tree.
     one equal to 2^28, and its result feeds the second. The equivalence in §8.4
     also holds at this boundary. Does saving four columns and three interactions per call
     justify a key change on this cold rule?
-18. **Rule fusion.** Inlining `inst-skip` into `inst-app` removes about 15% of
-    rule rows but only about 1–2% of cells and interactions. Fusing `red-app`
+18. **Further rule fusion.** Fusing `red-app`
     with the first premise of `red-trans` saves under 1%. Folding a fresh
     expression's store row into the creating `inst` row saves up to about 7%
     of interactions and requires a new store-ID discipline to preserve uniqueness.
@@ -4067,6 +4073,7 @@ others are drafting choices and can be revisited without that care.
 | 103 | Comparison-order exceptions | Retain early literal-universe congruence, the explicit String.ofList endpoint before delta, saturated quotient eliminators carrying surplus arguments through red-app, and closed Bool reflection in either orientation on re-entry (§11.3, question 16) | Draft, pending owner confirmation |
 | 104 | Integer ranges | Use a dedicated 12-bit high-limb table with the 16-bit low-limb table (§11.7). Compared with checking the high limb and its scaled value on a single 16-bit table, the split saves one lookup per 28-bit check. | Draft |
 | 105 | Expression store slots | With the owner’s approval on request, APP, LAM and PI share child-check interaction slots within the single `expression-2` store AIR (§8.4). Decision 49 applies to selector groups, and these three kinds belong to one store AIR. | Draft |
+| 106 | Substitution selector groups | Extend decision 49 to the projection and let rows for instantiation, abstraction and level substitution. Two groups free four AIRs for compact instantiation. The final row census in `docs/reports/recorder-cost.json` counts 9,892 `inst-proj` and 1,346 `inst-let` rows against 831,879 `inst-app` rows. | Draft |
 
 ### A.2 Alternatives that were offered and not chosen
 

@@ -37,29 +37,49 @@ impl Recording {
                     ("inst-var", x)
                 }
                 ExprNode::App(f, a) => {
-                    let fp = self.instantiate(tc, f, xs, k)?;
-                    let ap = self.instantiate(tc, a, xs, k)?;
-                    fs.extend([
-                        ("f", f as u64),
-                        ("a", a as u64),
-                        ("f_prime", fp as u64),
-                        ("a_prime", ap as u64),
-                    ]);
-                    ("inst-app", tc.env.store.app(fp, ap))
+                    fs.extend([("f", f as u64), ("a", a as u64)]);
+                    // The parent did not qualify for inst-skip. Always
+                    // recurse into at least one child with the same xs.
+                    if tc.env.store.lbr(f) <= k {
+                        let ap = self.instantiate(tc, a, xs, k)?;
+                        fs.push(("a_prime", ap as u64));
+                        ("inst-app-skip-fn", tc.env.store.app(f, ap))
+                    } else if tc.env.store.lbr(a) <= k {
+                        let fp = self.instantiate(tc, f, xs, k)?;
+                        fs.push(("f_prime", fp as u64));
+                        ("inst-app-skip-arg", tc.env.store.app(fp, a))
+                    } else {
+                        let fp = self.instantiate(tc, f, xs, k)?;
+                        let ap = self.instantiate(tc, a, xs, k)?;
+                        fs.extend([("f_prime", fp as u64), ("a_prime", ap as u64)]);
+                        ("inst-app", tc.env.store.app(fp, ap))
+                    }
                 }
                 ExprNode::Lam(a, b) | ExprNode::Pi(a, b) => {
-                    let ap = self.instantiate(tc, a, xs, k)?;
-                    let bp = self.instantiate(tc, b, xs, k + 1)?;
-                    fs.extend([
-                        ("A", a as u64),
-                        ("b", b as u64),
-                        ("A_prime", ap as u64),
-                        ("b_prime", bp as u64),
-                    ]);
-                    if matches!(tc.env.store.node(e), ExprNode::Lam(..)) {
-                        ("inst-lam", tc.env.store.lam(ap, bp))
+                    let skip = tc.env.store.lbr(a) <= k;
+                    let ap = if skip {
+                        a
                     } else {
-                        ("inst-pi", tc.env.store.pi(ap, bp))
+                        let ap = self.instantiate(tc, a, xs, k)?;
+                        fs.push(("A_prime", ap as u64));
+                        ap
+                    };
+                    let bp = self.instantiate(tc, b, xs, k + 1)?;
+                    fs.extend([("A", a as u64), ("b", b as u64), ("b_prime", bp as u64)]);
+                    if matches!(tc.env.store.node(e), ExprNode::Lam(..)) {
+                        let rule = if skip {
+                            "inst-lam-skip-domain"
+                        } else {
+                            "inst-lam"
+                        };
+                        (rule, tc.env.store.lam(ap, bp))
+                    } else {
+                        let rule = if skip {
+                            "inst-pi-skip-domain"
+                        } else {
+                            "inst-pi"
+                        };
+                        (rule, tc.env.store.pi(ap, bp))
                     }
                 }
                 ExprNode::Let(a, v, b) => {

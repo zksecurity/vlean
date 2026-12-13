@@ -1064,6 +1064,66 @@
       "premises": []
     },
     {
+      "rule": "inst-app-skip-fn",
+      "fields": {
+        "e": "expression",
+        "f": "expression",
+        "a": "expression",
+        "a_prime": "expression",
+        "e_prime": "expression",
+        "s": "expression_array",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Inst(e,s,k)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "inst-app-skip-arg",
+      "fields": {
+        "e": "expression",
+        "f": "expression",
+        "a": "expression",
+        "f_prime": "expression",
+        "e_prime": "expression",
+        "s": "expression_array",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Inst(e,s,k)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "inst-lam-skip-domain",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "b": "expression",
+        "b_prime": "expression",
+        "e_prime": "expression",
+        "s": "expression_array",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Inst(e,s,k)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "inst-pi-skip-domain",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "b": "expression",
+        "b_prime": "expression",
+        "e_prime": "expression",
+        "s": "expression_array",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Inst(e,s,k)=e_prime",
+      "premises": []
+    },
+    {
       "rule": "inst-proj",
       "fields": {
         "e": "expression",

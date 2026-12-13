@@ -275,7 +275,13 @@ fn structural_operations_match_the_port_and_emit_recursive_facts() {
     let mut r = Recording::default();
     r.register_fvar(&tc, x, 0).unwrap();
     r.register_fvar(&tc, y, 1).unwrap();
-    for e in [b0, b1, app, lam, pi, let_e] {
+    let open_lam = tc.env.store.lam(b0, app);
+    let open_pi = tc.env.store.pi(b0, app);
+    let skip_fn = tc.env.store.app(prop, b0);
+    let skip_arg = tc.env.store.app(b0, prop);
+    for e in [
+        b0, b1, app, lam, pi, let_e, open_lam, open_pi, skip_fn, skip_arg,
+    ] {
         let expected = tc.env.store.instantiate(e, &[y, x]);
         let actual = r.instantiate(&mut tc, e, &[y, x], 0).unwrap();
         assert_eq!(actual, expected);
@@ -285,7 +291,18 @@ fn structural_operations_match_the_port_and_emit_recursive_facts() {
     }
     let ns = names(&r);
     for name in [
-        "get-prev", "inst-app", "inst-lam", "inst-pi", "inst-let", "abs-app", "abs-lam", "abs-pi",
+        "inst-app-skip-fn",
+        "inst-app-skip-arg",
+        "inst-lam-skip-domain",
+        "inst-pi-skip-domain",
+        "get-prev",
+        "inst-app",
+        "inst-lam",
+        "inst-pi",
+        "inst-let",
+        "abs-app",
+        "abs-lam",
+        "abs-pi",
         "abs-let",
     ] {
         assert!(ns.contains(name), "missing {name}");

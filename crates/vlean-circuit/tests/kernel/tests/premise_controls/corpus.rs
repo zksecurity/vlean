@@ -127,14 +127,15 @@ fn every_strengthened_catalog_rule_has_an_honest_selected_air_row() {
             if count == 0 {
                 return true;
             }
-            assert_eq!(
-                rule_rows(&m.circuit, &traces, rule).1.len(),
-                count,
-                "{rule}"
-            );
+            let (air, rows) = rule_rows(&m.circuit, &traces, rule);
+            assert_eq!(rows.len(), count, "{rule}");
+            if rule.starts_with("inst-") && rule.contains("-skip-") {
+                mutation_sweep::sweep(&m, &traces, air, rows[0], rule);
+            }
             false
         });
     };
+    observe(emit(PHASE, &["letId"]));
     for case in literal_certificates() {
         observe(case.certificate.clone());
         observe(case.positive.clone());

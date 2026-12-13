@@ -45,8 +45,9 @@ rule-name
   `DefEq`) has `lbr = 0`. Every row that provides a judgment fact enforces this by a lookup of
   the field's store entry with `lbr = 0`, so individual rule displays do not repeat it.
   For example, `red-beta` cannot provide `Red(app (lam (sort 0) (bvar 0)) (bvar 0), bvar 0)`.
-- **Preconditions of structural relations** are enforced on every row that provides the fact,
-  including shortcut rows: `Inst(e, s, k)` requires `lbr(s) = 0`; `LInst(e, us)` and
+- **Preconditions of structural relations** hold for every fact. For `Inst(e, s, k)`, the leaves
+  check `lbr(s) = 0` and every recursive row passes the same `s` to a strict child.
+  On each providing row, `LInst(e, us)` and
   `LInstS(e, us)` require `fvb(e) = 0`; `Abs(e, s, d, k)` requires that the entries of `s` are free variables at levels
   `d + len(s) - 1, ..., d`.
 
@@ -186,6 +187,21 @@ inst-pi        likewise
 inst-let       e = let A v b  Inst(A, s, k) = A'   Inst(v, s, k) = v'   Inst(b, s, k+1) = b'   ==>  ...
 inst-proj      e = proj(c, i, x)    Inst(x, s, k) = x'    e' = proj(c, i, x')   ==>  Inst(e, s, k) = e'
 ```
+
+Four more rows inline one use of `inst-skip`. In `inst-app-skip-fn` the
+function is shared by the two applications and must have `lbr(f) <= k`.
+Only the argument recurses. In `inst-app-skip-arg` the argument is shared
+with `lbr(a) <= k` and only the function recurses. Both recurse at `k`.
+In `inst-lam-skip-domain` and `inst-pi-skip-domain` the domain is shared
+with `lbr(A) <= k` and the body recurses at `k+1`.
+
+Every recursive row opens the input and result constructors, binding their
+child identifiers. Each premise uses the same `s` on a strict subterm of
+the source, so following premises must reach a leaf. Both leaves check
+`lbr(s) = 0`. This establishes closedness for all rows, including shortcuts,
+without opening the array again at every parent. Every row still checks
+the range of `k`. The admission model defines these rows directly in
+`Inst` in `fv/Spec/Rules/Substitution.lean`.
 
 `fvar`, `sort`, `const`, and literals have `lbr = 0` and are covered by `inst-skip`. A bound variable at
 `k + len(s)` or above has no rule. Substituted values are closed, so no shifting exists.
@@ -3277,6 +3293,10 @@ inventory rows, in the format of the table below.
 | `inst-app` | E: `e, f, a, f_prime, a_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
 | `inst-lam` | E: `e, A, b, A_prime, b_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
 | `inst-pi` | E: `e, A, b, A_prime, b_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
+| `inst-app-skip-fn` | E: `e, f, a, a_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
+| `inst-app-skip-arg` | E: `e, f, a, f_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
+| `inst-lam-skip-domain` | E: `e, A, b, b_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
+| `inst-pi-skip-domain` | E: `e, A, b, b_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
 | `inst-proj` | E: `e, e_prime, x, x_prime`; EA: `s`; C: `c`; N: `i, k` | `Inst(e,s,k)=e_prime` | — |
 | `inst-let` | E: `e, A, v, b, A_prime, v_prime, b_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
 | `abs-app` | E: `e, f, a, f_prime, a_prime, e_prime`; EA: `s`; N: `d, k` | `Abs(e,s,d,k)=e_prime` | — |
