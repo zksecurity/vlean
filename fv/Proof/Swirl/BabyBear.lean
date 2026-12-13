@@ -25,7 +25,6 @@ private theorem checked (d n lo : Nat) (h : checkDivisors n lo = true)
     · exact ih lo h.1 l cond
     · exact ih (lo + 2 ^ n) h.2 (by omega) (by omega)
 
-set_option maxHeartbeats 6000000 in
 private theorem small : checkDivisors 16 2 = true := by decide +kernel
 
 theorem babyBear_mul_eq_zero (x y : Fin 2013265921) :
