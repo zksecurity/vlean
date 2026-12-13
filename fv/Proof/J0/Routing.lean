@@ -1,4 +1,5 @@
-import Proof.J0.Ports
+import Proof.J0.Bounds
+import Proof.J0.Claims
 import Proof.J0.Range
 import Proof.Swirl.Balance
 
@@ -126,5 +127,152 @@ private theorem EvaluatedTable.nonempty {params : Array F} {pvs : List (Array F)
   obtain ⟨rows, ht, hsz, _⟩ := hf.present k hk
   rw [ht, Option.getD_some, hsz]
   exact Nat.two_pow_pos k
+
+private theorem EvaluatedTable.present_of_event {params : Array F} {pvs : List (Array F)}
+    {heights : List (Option Nat)} {events : List Event} {a : Air}
+    (c : EvaluatedTable params pvs heights events a) {e : Event} (he : e ∈ c.out) :
+    ∃ k rows, heights[a.id]? = some (some k) ∧
+      table a c.shape params c.pv (some k) (some rows) = some c.out := by
+  have hf := table_facts _ _ _ _ _ _ _ c.success
+  cases hh : c.height with
+  | none => simp [(hf.absent hh).2.2.2] at he
+  | some k =>
+    obtain ⟨rows, ht, _⟩ := hf.present k hh
+    exact ⟨k, rows, c.height_eq.trans (congrArg some hh), hh ▸ ht ▸ c.success⟩
+
+private theorem EvaluatedTable.event_row {params : Array F} {pvs : List (Array F)}
+    {heights : List (Option Nat)} {events : List Event} {a : Air}
+    (c : EvaluatedTable params pvs heights events a) {e : Event} (he : e ∈ c.out) :
+    ∃ r : EvaluatedRow params events a, e ∈ r.out ∧
+      r.frame.cur.size = ((Generated.circuit.shapes[a.id]?).map AirShape.commonWidth).getD 0 ∧
+      r.frame.pv = c.pv := by
+  obtain ⟨rows, hrows, hmem⟩ := c.row_at
+  obtain ⟨i, hi, he⟩ := hmem e he
+  obtain ⟨hw, hp, _⟩ := hrows i hi
+  exact ⟨rows i hi, he, by simpa only [c.shape_eq, Option.map_some, Option.getD_some] using hw, hp⟩
+
+/-- The modeled providers of the buses that take requests in this proof. -/
+private inductive Provider (s : Setup) (p : Pins) (parent : Roots) (log : Log)
+    (events : List Event) : Nat → List F → Prop where
+  | key {bus msg} (allowed : bus ∈ [15, 35, 36, 80])
+      (r : EvaluatedRow s.params events Generated.air0)
+      (pv : r.frame.pv = p.profile.toArray) (recv : Received r.out bus msg) :
+      Provider s p parent log events bus msg
+  | statement {msg} (r : EvaluatedRow s.params events Generated.air1)
+      (pv : r.frame.pv = parent.values.toArray) (recv : Received r.out 15 msg) :
+      Provider s p parent log events 15 msg
+  | byte {x : F} (valid : x.val < 256) : Provider s p parent log events 17 [x, 8]
+  | short {x : F} (valid : x.val < 32) : Provider s p parent log events 17 [x, 5]
+  | power {x : F} (valid : x.val < 32) : Provider s p parent log events 18 [x, (2 : F) ^ x.val]
+  | double {msg} (r : EvaluatedRow s.params events Generated.air42)
+      (width : r.frame.cur.size = 76) (recv : Received r.out 84 msg) :
+      Provider s p parent log events 84 msg
+  | path {msg} (r : EvaluatedRow s.params events Generated.air43)
+      (width : r.frame.cur.size = 45) (recv : Received r.out 82 msg) :
+      Provider s p parent log events 82 msg
+  | item {msg} (r : EvaluatedRow s.params events Generated.air44)
+      (width : r.frame.cur.size = 51) (recv : Received r.out 85 msg) :
+      Provider s p parent log events 85 msg
+  | hash (c : Call) (inLog : c ∈ log) (left : c.left.length = 8)
+      (right : c.right.length = 8) (out : c.out.length = 8) :
+      Provider s p parent log events 2 (c.left ++ c.right ++ raw c.left c.out)
+
+private theorem signed_receive {out : List Event} {sends receives : List Nat}
+    {bus : Nat} {msg : List F} {m : F} (sig : Signed out sends receives)
+    (he : ((bus, msg), m) ∈ out) (h0 : m ≠ 0) (h1 : m ≠ 1) :
+    m = -1 ∧ bus ∈ receives := by
+  rcases sig _ he with hz | ⟨ho, _⟩ | hn
+  · exact (h0 hz).elim
+  · exact (h1 ho).elim
+  · exact hn
+
+private theorem signed_send {out : List Event} {sends receives : List Nat}
+    {bus : Nat} {msg : List F} {m : F} (sig : Signed out sends receives)
+    (he : ((bus, msg), m) ∈ out) (h0 : m ≠ 0) (hn : m ≠ -1) :
+    m = 1 ∧ bus ∈ sends := by
+  rcases sig _ he with hz | hp | ⟨hm, _⟩
+  · exact (h0 hz).elim
+  · exact hp
+  · exact (hn hm).elim
+
+private theorem signed_no_claim_send {out : List Event} {sends receives : List Nat}
+    {bus : Nat} {msg : List F} {m : F} (sig : Signed out sends receives)
+    (he : ((bus, msg), m) ∈ out) (disjoint : ∀ i ∈ sends, i ∉ [15, 36]) :
+    bus ∈ [15, 36] → m ≠ 0 → m ≠ -1 → False := by
+  intro hb h0 hn
+  exact disjoint bus (signed_send sig he h0 hn).2 hb
+
+/-- Local events of a receiver's polarity have a modeled provider. Local events of a
+sender's polarity cannot supply child public values or child pre-hashes. -/
+private theorem classify_local {s : Setup} {p : Pins} {parent : Roots} {log : Log}
+    {heights : List (Option Nat)} {events : List Event} {bus : Nat} {msg : List F} {m : F}
+    (hs : checkShape Generated.circuit (publicValues p parent) heights = true)
+    (ks : ∀ {params : Array F} {r : Frame} {out : List Event},
+      row Generated.air0 params r = some out → Signed out [] [15, 35, 36, 80])
+    (ss : ∀ {params : Array F} {r : Frame} {out : List Event},
+      row Generated.air1 params r = some out → Signed out [80, 17, 84, 85] [15])
+    (ds : ∀ {params : Array F} {r : Frame} {out : List Event},
+      row Generated.air42 params r = some out → Signed out [17, 2, 84] [84])
+    (ps : ∀ {params : Array F} {r : Frame} {out : List Event},
+      row Generated.air43 params r = some out → Signed out [17, 2, 82] [82])
+    (is : ∀ {params : Array F} {r : Frame} {out : List Event},
+      row Generated.air44 params r = some out → Signed out [17, 85, 82, 2] [85])
+    {a : Air} (ha : a ∈ Generated.circuit.airs)
+    (c : EvaluatedTable s.params (publicValues p parent) heights events a)
+    (he : ((bus, msg), m) ∈ c.out) :
+    (m ≠ 0 → m ≠ 1 → Provider s p parent log events bus msg) ∧
+    (bus ∈ [15, 36] → m ≠ 0 → m ≠ -1 → False) := by
+  simp only [Generated.circuit, List.mem_cons, List.not_mem_nil, or_false] at ha
+  rcases ha with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · obtain ⟨r, hr, _, hv⟩ := c.event_row he
+    have sig := ks r.success
+    have hpv : r.frame.pv = p.profile.toArray := hv.trans (Option.some.inj c.pv_eq.symm)
+    refine ⟨?_, signed_no_claim_send sig hr (by decide)⟩
+    intro h0 h1
+    obtain ⟨rfl, hb⟩ := signed_receive sig hr h0 h1
+    exact .key hb r hpv hr
+  · obtain ⟨r, hr, _, hv⟩ := c.event_row he
+    have sig := ss r.success
+    have hpv : r.frame.pv = parent.values.toArray := hv.trans (Option.some.inj c.pv_eq.symm)
+    refine ⟨?_, signed_no_claim_send sig hr (by decide)⟩
+    intro h0 h1
+    obtain ⟨rfl, hb⟩ := signed_receive sig hr h0 h1
+    obtain rfl := List.mem_singleton.mp hb
+    exact .statement r hpv hr
+  · have hz := air2_table _ _ _ _ _ _ c.success _ he
+    exact ⟨fun h0 _ => (h0 hz).elim, fun _ h0 _ => h0 hz⟩
+  · obtain ⟨k, rows, hk, htab⟩ := c.present_of_event he
+    have h := air21_table c.shape s.params c.pv k rows c.out (evaluate_height hs hk) htab
+    obtain ⟨x, hx, hk⟩ := h.2.2.2 _ he
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hk
+    exact ⟨fun _ _ => .byte hx, fun hb _ _ => (by decide : 17 ∉ [15, 36]) hb⟩
+  · obtain ⟨k, rows, hk, htab⟩ := c.present_of_event he
+    have h := air40_table c.shape s.params c.pv k rows c.out (evaluate_height hs hk) htab
+    obtain ⟨x, hx, hk | hk⟩ := h.2.2.2 _ he
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hk
+      exact ⟨fun _ _ => .short hx, fun hb _ _ => (by decide : 17 ∉ [15, 36]) hb⟩
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hk
+      exact ⟨fun _ _ => .power hx, fun hb _ _ => (by decide : 18 ∉ [15, 36]) hb⟩
+  · obtain ⟨r, hr, hw, _⟩ := c.event_row he
+    have sig := ds r.success
+    refine ⟨?_, signed_no_claim_send sig hr (by decide)⟩
+    intro h0 h1
+    obtain ⟨rfl, hb⟩ := signed_receive sig hr h0 h1
+    obtain rfl := List.mem_singleton.mp hb
+    exact .double r hw hr
+  · obtain ⟨r, hr, hw, _⟩ := c.event_row he
+    have sig := ps r.success
+    refine ⟨?_, signed_no_claim_send sig hr (by decide)⟩
+    intro h0 h1
+    obtain ⟨rfl, hb⟩ := signed_receive sig hr h0 h1
+    obtain rfl := List.mem_singleton.mp hb
+    exact .path r hw hr
+  · obtain ⟨r, hr, hw, _⟩ := c.event_row he
+    have sig := is r.success
+    refine ⟨?_, signed_no_claim_send sig hr (by decide)⟩
+    intro h0 h1
+    obtain ⟨rfl, hb⟩ := signed_receive sig hr h0 h1
+    obtain rfl := List.mem_singleton.mp hb
+    exact .item r hw hr
 
 end VLean.J0
