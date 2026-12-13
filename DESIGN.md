@@ -3256,15 +3256,20 @@ entries, so other logical insertions keep their declaration paths. This check ap
 cuts of a single recording. The mixed-interface case in §8.14.3 remains open.
 
 **Selecting cuts in the planner.** The planner chooses cuts greedily by rule rows removed
-from the admitting cone per padded cell; for large sources, estimated cone sizes shortlist the
-candidates.
-The estimates affect selection only: materialization, native replay and the actual padded K
-trace of every table, including shared open DAG nodes and the compression table, decide every
-candidate. One judgment export per producer and one K per piece simplify placement but can add
-fixed proving costs. An over-budget single operation or final admission is diagnosed with its
+from the admitting cone per padded cell. For large sources, estimated cone sizes shortlist the
+candidates. The planner scores trial certificates by exact padded table heights, including
+shared open DAG nodes and the compression table. It rebuilds the winning provider and checks
+its shape against the actual K traces. One judgment export per producer and one K per piece
+simplify placement but can add fixed proving costs. An over-budget single operation or final
+admission is diagnosed with its
 rule, remaining rows, padded cells and budget. The implementation needs the complete recorded
 certificate in memory, and failure of this greedy search does not establish an optimal lower
 bound.
+
+For large cuts the planner writes each accepted piece to private scratch with a digest.
+After checking the junctions and assigning store IDs, it moves the reloaded rule rows into
+the assembled witness and rewrites their references in place. It replays that witness,
+then reloads the original pieces and verifies their digests again before archiving them.
 
 The planner measures the padded traces of accepted batches and cut pieces,
 including auxiliary relations. A cut is accepted only when the unsplit recording's

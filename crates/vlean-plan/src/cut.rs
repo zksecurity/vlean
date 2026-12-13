@@ -825,6 +825,17 @@ mod tests {
         assert!(borrowed.len() > 1);
         assert_eq!(borrowed.len(), owned.len());
         assert_eq!(borrowed.len(), spooled.len());
+        let inputs = borrowed.iter().map(|p| &p.certificate).collect::<Vec<_>>();
+        let reference = glue(&inputs)?;
+        let moved = assemble_glued(
+            spool
+                .load()?
+                .into_iter()
+                .map(|p| Cow::Owned(p.certificate))
+                .collect(),
+        )?;
+        assert_eq!(vlean_refcheck::check(&moved)?.exports, checked.exports);
+        assert_eq!(reference, moved);
         let encode = |piece: &Piece| -> Result<Vec<u8>> {
             let mut bytes = vec![];
             piece

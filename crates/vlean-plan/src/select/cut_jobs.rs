@@ -1,6 +1,7 @@
 use super::{core, Budget, MeasuredBoundary, Source, Unit, Work};
 use crate::cut::{self, Piece};
 use eyre::{ensure, Result, WrapErr};
+use std::borrow::Cow;
 use vlean_cert::Certificate;
 use vlean_refcheck::CheckedBatch;
 
@@ -71,7 +72,7 @@ impl PreparedCut {
         phase(CutPhase::Search);
         cut::trim_heap();
         let mut spool = scratch.map(cut::PieceSpool::new).transpose()?;
-        let pieces = if let Some(spool) = &mut spool {
+        let mut pieces = if let Some(spool) = &mut spool {
             cut::split_owned_each(self.cert, &self.checked, budget, source.costs(), |piece| {
                 spool.push(piece)
             })?;
@@ -83,18 +84,21 @@ impl PreparedCut {
         };
         cut::trim_heap();
         phase(CutPhase::Glue);
-        let inputs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
-        let glued = cut::assemble_glued(&inputs).wrap_err("reassembling cut declaration")?;
-        drop(inputs);
-        let pieces = if let Some(spool) = &spool {
-            // The piece bodies are only needed again after the joined
-            // witness has replayed. Do not retain both during that replay.
-            drop(pieces);
+        let inputs = if let Some(spool) = &spool {
+            // Reload the original, digest-checked pieces after replay.
+            // Until then the joined witness can own the rule allocations.
             spool.uncache();
-            None
+            pieces
+                .drain(..)
+                .map(|p| Cow::Owned(p.certificate))
+                .collect()
         } else {
-            Some(pieces)
+            pieces
+                .iter()
+                .map(|p| Cow::Borrowed(&p.certificate))
+                .collect()
         };
+        let glued = cut::assemble_glued(inputs).wrap_err("reassembling cut declaration")?;
         cut::trim_heap();
         phase(CutPhase::Replay);
         let replay = vlean_refcheck::check(&glued).wrap_err("replaying reassembled declaration")?;
@@ -105,13 +109,12 @@ impl PreparedCut {
         );
         source.check_exports(&[unit.index], replay.exports.iter().map(core))?;
         drop(replay);
-        match pieces {
-            Some(pieces) => Ok(pieces),
-            None => {
-                cut::trim_heap();
-                phase(CutPhase::Reload);
-                spool.expect("released pieces have a scratch file").load()
-            }
+        if let Some(mut spool) = spool {
+            cut::trim_heap();
+            phase(CutPhase::Reload);
+            spool.load()
+        } else {
+            Ok(pieces)
         }
     }
 }
