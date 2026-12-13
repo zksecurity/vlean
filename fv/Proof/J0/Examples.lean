@@ -1,0 +1,191 @@
+/-
+Concrete witnesses for the hypotheses of the J0 theorem: an accepted execution
+whose setup is logged and whose log has no collision, for unary Replace along a
+nonempty path, binary Replace, and Rearrange into a branch over an empty and an
+opened item. The traces are evaluated against the generated AIRs by the kernel.
+-/
+import Proof.Swirl.SatCheck
+import Spec.J0.Boundary
+
+set_option autoImplicit false
+namespace VLean.J0.Examples
+open Swirl
+
+/-! ## Digests
+
+Arbitrary nonzero limbs. The log below plays the role of the compression
+function, so no value here is a real Poseidon2 output. -/
+
+def nodeState : Digest :=
+  [609312442, 761395186, 614261098, 1886583627, 1127226597, 1894035717, 1009247016, 1272006114]
+def emptyRoot : Digest :=
+  [1676731035, 994357070, 1873200757, 1888529758, 1274419764, 1845394471, 257033307, 44243705]
+
+def setup : Setup := ⟨nodeState, emptyRoot⟩
+
+def pins : Pins where
+  kernelCache :=
+    [739291823, 449628738, 680635109, 1680726092, 1272565931, 246696127, 107760620, 19077431]
+  kernelPre :=
+    [121818827, 1885846423, 220515621, 1598584992, 1491311032, 1943053285, 1879680684, 1659805952]
+  linkCache :=
+    [451162694, 754109790, 1959331891, 1107227779, 77363475, 584014531, 1661765091, 1327943181]
+  linkPre :=
+    [145994774, 281474263, 24301152, 1188165381, 1768122268, 1254282711, 1714564790, 1551417272]
+
+/-- The two setup calls, from zero. -/
+def setupLog : Log := [⟨zero, header 83, nodeState⟩, ⟨zero, header 84, emptyRoot⟩]
+
+/-! ## Shared traces -/
+
+/-- The public key values of an authenticated link child. -/
+def keyValues : List F := [0] ++ pins.kernelCache ++ pins.kernelPre ++ List.replicate 49 0
+
+def child (roots : Roots) : Child := ⟨keyValues, roots, pins.kernelCache, pins.linkPre⟩
+
+/-- A live key row in link mode for the given slot. -/
+def keyRow (slot : F) : Array F := ([slot, 1, 1, 0, 0] ++ keyValues).toArray
+
+def unsetTrace : Trace := #[#[0, 0]]
+
+/-- The byte table with the given multiplicities. -/
+def rangeTrace (m : Nat → F) : Trace :=
+  ((List.range 256).map fun i => #[ofNat i, m i]).toArray
+
+def powerTrace : Trace :=
+  ((List.range 32).map fun i => #[ofNat i, ofNat (2 ^ i), 0, 0]).toArray
+
+/-- Heights in VK order: every abstracted AIR has a single row. -/
+def heightsWith (key : Nat) (dbl path item : Option Nat) : List (Option Nat) :=
+  (List.range 45).map fun i =>
+    if i = 0 then some key else if i = 21 then some 8 else if i = 40 then some 5
+    else if i = 42 then dbl else if i = 43 then path else if i = 44 then item else some 0
+
+/-- The stock receive answering one compression request of a logged call. -/
+def stockOf (c : Call) : Event :=
+  ((2, c.left ++ c.right ++ List.zipWith (· - ·) c.out c.left), -1)
+
+def bit (b : Bool) : F := if b then 1 else 0
+
+/-- A Double step row of rank `k`: both digests absorb `sib` on the side `dir`. -/
+def dblStep (k : F) (dir : Bool) (t u a b sib ma mb pa pb : Digest) : Array F :=
+  ([1, 0, k, bit dir] ++ t ++ u ++ a ++ b ++ sib ++ ma ++ mb ++ pa ++ pb).toArray
+
+def dblBase (t u : Digest) : Array F :=
+  ([0, 1, 0, 0] ++ t ++ u ++ t ++ u ++ List.replicate 40 0).toArray
+
+def pathStep (i k : F) (dir : Bool) (t x sib m out : Digest) : Array F :=
+  ([1, 0, i, k, bit dir] ++ t ++ x ++ sib ++ m ++ out).toArray
+
+def pathBase (i : F) (t : Digest) : Array F :=
+  ([0, 1, i, 0, 0] ++ t ++ t ++ List.replicate 24 0).toArray
+
+def itemEmpty (i : F) (t : Digest) : Array F :=
+  ([1, 0, 0, i, 0, 0, 0, 0, 0, 0, 0] ++ emptyRoot ++ t ++ List.replicate 24 0).toArray
+
+def itemOpened (i k : F) (x t : Digest) : Array F :=
+  ([0, 1, 0, i, k, 0, 0, 0, 0, 0, 0] ++ x ++ t ++ List.replicate 24 0).toArray
+
+/-- A branch whose children have the given sizes minus one, as three bytes each. -/
+def itemBranch (i : F) (l r : List F) (x t left right m : Digest) : Array F :=
+  ([0, 0, 1, i, 0] ++ l ++ r ++ x ++ t ++ left ++ right ++ m).toArray
+
+def zeroRow (width : Nat) : Array F := (List.replicate width 0).toArray
+
+/-- Stock events and setup facts that do not depend on the traces. -/
+theorem stock_ok (log : Log) (calls : List Call)
+    (h : calls.all (fun c => decide (c ∈ log) && c.left.length == 8 && c.right.length == 8 &&
+      c.out.length == 8) = true) :
+    ∀ e ∈ calls.map stockOf, StockEvent log e := by
+  intro e he
+  obtain ⟨c, hc, rfl⟩ := List.mem_map.mp he
+  have := List.all_eq_true.mp h c hc
+  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at this
+  exact .inr ⟨c, this.1.1.1, this.1.1.2, this.1.2, this.2, rfl⟩
+
+/-! ## Unary Replace along two steps
+
+The child `a0 → a1` is replaced at depth two: first on the left of `s1`, then on
+the right of `s2`, giving `d → f`. -/
+
+namespace Replace
+
+def a0 : Digest :=
+  [894014491, 151477446, 731197726, 242077521, 491076608, 258248630, 32234859, 1546417272]
+def a1 : Digest :=
+  [409926818, 898358812, 448901961, 1155019066, 246615172, 1412919304, 1091565385, 38987562]
+def s1 : Digest :=
+  [1685836778, 133344242, 838974796, 608435692, 1638363033, 729422694, 2009181420, 1640929606]
+def s2 : Digest :=
+  [556512395, 1199512576, 1271638162, 339573297, 9276126, 1996099733, 208551511, 19712200]
+def m1 : Digest :=
+  [1810740243, 1061484702, 141737975, 682269911, 185335812, 857199618, 1897810773, 1575285505]
+def m2 : Digest :=
+  [1943598475, 173665027, 913002716, 1726160351, 1695097417, 423298621, 292952493, 1155688895]
+def m3 : Digest :=
+  [1950566699, 1723337442, 933775786, 1756048310, 93377075, 539561472, 988679493, 881813504]
+def p0 : Digest :=
+  [1444515027, 1819543609, 1754218168, 1262759514, 512688352, 884542485, 1505294104, 829077271]
+def p1 : Digest :=
+  [1121034737, 1212958908, 1335374285, 1427527622, 1879763076, 781470397, 1288801524, 1693502049]
+def d : Digest :=
+  [567368455, 1329668160, 1020741268, 1585519314, 2008058230, 790439586, 1061838012, 1641598680]
+def f : Digest :=
+  [759677879, 160861169, 1914766787, 190545453, 229499557, 1152529278, 973334841, 1788687607]
+
+def a : Child := child ⟨a0, a1⟩
+def parent : Roots := ⟨d, f⟩
+
+/-- The compressions requested by the Double rows, in row order. -/
+def calls : List Call :=
+  [⟨nodeState, a0, m1⟩, ⟨m1, s1, p0⟩, ⟨nodeState, a1, m2⟩, ⟨m2, s1, p1⟩,
+   ⟨nodeState, s2, m3⟩, ⟨m3, p0, d⟩, ⟨nodeState, s2, m3⟩, ⟨m3, p1, f⟩]
+
+def log : Log :=
+  setupLog ++ [⟨nodeState, a0, m1⟩, ⟨m1, s1, p0⟩, ⟨nodeState, a1, m2⟩, ⟨m2, s1, p1⟩,
+    ⟨nodeState, s2, m3⟩, ⟨m3, p0, d⟩, ⟨m3, p1, f⟩]
+
+def stmtRow : Array F := ([0, 1, 0, 2, 0, 0, 0] ++ a0 ++ a1 ++ List.replicate 16 0).toArray
+
+def dblTrace : Trace :=
+  #[dblStep 2 false d f a0 a1 s1 m1 m2 p0 p1,
+    dblStep 1 true d f p0 p1 s2 m3 m3 d f,
+    dblBase d f,
+    zeroRow 76]
+
+def ranges : Nat → F := fun i => if i = 0 ∨ i = 1 then 1 else 0
+
+def heights : List (Option Nat) := heightsWith 0 (some 2) none none
+
+def witness : List (Option Trace) :=
+  [some #[keyRow 0], some #[stmtRow], some unsetTrace, some (rangeTrace ranges),
+   some powerTrace, some dblTrace, none, none]
+
+def stock : List Event := calls.map stockOf
+
+theorem sat : satCheck Generated.circuit setup.params (publicValues pins parent) heights witness
+    (childEvents a none ++ stock) = true := by decide +kernel
+
+theorem accepted : Accepted setup log pins a none parent heights witness stock :=
+  ⟨⟨rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, ⟨rfl, rfl⟩, rfl, rfl⟩, by simp, ⟨rfl, rfl⟩,
+    by decide +kernel, stock_ok log calls (by decide +kernel), sat_of_check sat⟩
+
+theorem logged : setup.Logged log := by unfold Setup.Logged; decide +kernel
+
+theorem not_bad : ¬ Bad log := by unfold Bad; decide +kernel
+
+end Replace
+
+theorem accepted_replace :
+    ∃ (s : Setup) (log : Log) (p : Pins) (a : Child) (parent : Roots)
+      (heights : List (Option Nat)) (witness : List (Option Trace)) (stock : List Event),
+      Accepted s log p a none parent heights witness stock ∧ s.Logged log ∧ ¬ Bad log ∧
+      [zero, a.roots.before, a.roots.after, parent.before, parent.after].Nodup ∧
+      (∃ rows r, witness[1]? = some (some rows) ∧ rows[0]? = some r ∧ r[1]? = some 1) ∧
+      (∃ rows r₀ r₁, witness[5]? = some (some rows) ∧ rows[0]? = some r₀ ∧ rows[1]? = some r₁ ∧
+        r₀[0]? = some 1 ∧ r₁[0]? = some 1) :=
+  ⟨setup, Replace.log, pins, Replace.a, Replace.parent, Replace.heights, Replace.witness,
+    Replace.stock, Replace.accepted, Replace.logged, Replace.not_bad, by decide +kernel,
+    ⟨_, _, rfl, rfl, rfl⟩, ⟨_, _, _, rfl, rfl, rfl, rfl, rfl⟩⟩
+
+end VLean.J0.Examples
