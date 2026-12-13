@@ -275,4 +275,182 @@ private theorem classify_local {s : Setup} {p : Pins} {parent : Roots} {log : Lo
     obtain rfl := List.mem_singleton.mp hb
     exact .item r hw hr
 
+private theorem raw_injective {x z z' : Digest} (hz : z.length = x.length)
+    (hz' : z'.length = x.length) (h : raw x z = raw x z') : z = z' := by
+  induction x generalizing z z' with
+  | nil => simp at hz hz'; simp [hz, hz']
+  | cons a xs ih =>
+    cases z with
+    | nil => simp at hz
+    | cons b bs =>
+      cases z' with
+      | nil => simp at hz'
+      | cons c cs =>
+        simp only [raw, List.zipWith_cons_cons] at h
+        obtain ⟨hb, ht⟩ := List.cons.inj h
+        have hv := congrArg Fin.val hb
+        simp only [Fin.val_sub] at hv
+        have := a.isLt
+        have := b.isLt
+        have := c.isLt
+        have hbc : b = c := Fin.ext (by omega)
+        rw [hbc, ih (Nat.succ.inj hz) (Nat.succ.inj hz') ht]
+
+private theorem Provider.range {s : Setup} {p : Pins} {parent : Roots} {log : Log}
+    {events : List Event} {msg : List F} (src : Provider s p parent log events 17 msg) :
+    ∃ x : F, (msg = [x, 8] ∧ x.val < 256) ∨ (msg = [x, 5] ∧ x.val < 32) := by
+  cases src with
+  | key allowed => exact ((by decide : 17 ∉ [15, 35, 36, 80]) allowed).elim
+  | byte valid => exact ⟨_, .inl ⟨rfl, valid⟩⟩
+  | short valid => exact ⟨_, .inr ⟨rfl, valid⟩⟩
+
+private theorem Provider.logged {s : Setup} {p : Pins} {parent : Roots} {log : Log}
+    {events : List Event} {msg : List F} (src : Provider s p parent log events 2 msg) :
+    ∃ c ∈ log, c.left.length = 8 ∧ c.right.length = 8 ∧ c.out.length = 8 ∧
+      msg = c.left ++ c.right ++ raw c.left c.out := by
+  cases src with
+  | key allowed => exact ((by decide : 2 ∉ [15, 35, 36, 80]) allowed).elim
+  | hash c h hc₁ hc₂ hc₃ => exact ⟨c, h, hc₁, hc₂, hc₃, rfl⟩
+
+/-- Route requests in an accepted J0 slice to the exported tables and the recursive
+verifier's boundary events. The row sign certificates apply to the generated AIRs. -/
+theorem routing {s : Setup} {log : Log} {p : Pins} {a : Child} {b : Option Child} {parent : Roots}
+    {heights : List (Option Nat)} {witness : List (Option Trace)} {stock : List Event}
+    (h : Accepted s log p a b parent heights witness stock)
+    (ks : ∀ {params : Array F} {r : Frame} {out : List Event},
+      row Generated.air0 params r = some out → Signed out [] [15, 35, 36, 80])
+    (kn : ∀ {params : Array F} {r : Frame} {out : List Event} {i j v : F},
+      row Generated.air0 params r = some out → ¬ Received out 15 [i, 1, j, v])
+    (ss : ∀ {params : Array F} {r : Frame} {out : List Event},
+      row Generated.air1 params r = some out → Signed out [80, 17, 84, 85] [15])
+    (ds : ∀ {params : Array F} {r : Frame} {out : List Event},
+      row Generated.air42 params r = some out → Signed out [17, 2, 84] [84])
+    (ps : ∀ {params : Array F} {r : Frame} {out : List Event},
+      row Generated.air43 params r = some out → Signed out [17, 2, 82] [82])
+    (is : ∀ {params : Array F} {r : Frame} {out : List Event},
+      row Generated.air44 params r = some out → Signed out [17, 85, 82, 2] [85]) :
+    ∃ es : List Event,
+      (∀ msg, Sent stock 17 msg →
+        ∃ x : F, (msg = [x, 8] ∧ x.val < 256) ∨ (msg = [x, 5] ∧ x.val < 32)) ∧
+      (∀ msg, Sent stock 18 msg → ∃ x : F, msg = [x, (2 : F) ^ x.val] ∧ x.val < 32) ∧
+      ByteOK es ∧ HashOK log es ∧ Source Generated.air42 76 84 s es ∧
+      Source Generated.air43 45 82 s es ∧ Source Generated.air44 51 85 s es ∧
+      (∀ c ∈ a :: b.toList, ∃ (slot : F) (r : Frame) (out : List Event),
+        r.pv = p.profile.toArray ∧ KeyReads es slot c ∧ row Generated.air0 s.params r = some out ∧
+        Received out 35 ([slot, 3, 0, 0] ++ c.cache) ∧ (∀ e ∈ out, e ∈ es)) ∧
+      (∃ (r : Frame) (out : List Event), r.pv = parent.values.toArray ∧
+        RootReads es a b ∧ row Generated.air1 s.params r = some out ∧
+        (∀ e ∈ out, e ∈ es) ∧ ((b = none ∧ r.first = true) ∨ ∃ v, Received out 15 [1, 1, 0, v])) := by
+  obtain ⟨_, _, ha, hb, _, hstockLen, hstock, localEvents, ev, balance⟩ := h
+  let es := localEvents ++ (childEvents a b ++ stock)
+  have hs := (evaluate_shape ev).1
+  have small : es.length < 2013265921 := event_bound ha hb hstockLen ev
+  obtain ⟨certify, ⟨statement⟩⟩ := evaluate_certificates ev
+  have includeLocal {e : Event} (he : e ∈ localEvents) : e ∈ es := List.mem_append_left _ he
+  have includeChild {e : Event} (he : e ∈ childEvents a b) : e ∈ es :=
+    List.mem_append_right _ (List.mem_append_left _ he)
+  have includeStock {e : Event} (he : e ∈ stock) : e ∈ es :=
+    List.mem_append_right _ (List.mem_append_right _ he)
+  have forward (bus : Nat) (msg : List F) (sent : Sent es bus msg) :
+      Provider s p parent log localEvents bus msg := by
+    obtain ⟨m, hm, h0, h1⟩ := balance.match_send small sent
+    rcases List.mem_append.mp hm with hm | hm
+    · obtain ⟨air, hair, ct, ht⟩ := certify _ hm
+      exact (classify_local hs ks ss ds ps is hair ct ht).1 h0 h1
+    rcases List.mem_append.mp hm with hm | hm
+    · exact (List.not_mem_nil ((signed_receive (child_signed a b) hm h0 h1).2)).elim
+    · rcases hstock _ hm with ⟨hm, _⟩ | ⟨c, hc, hl, hr, ho, hk⟩
+      · exact (h1 hm).elim
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hk
+        exact .hash c hc hl hr ho
+  have matchRead (bus : Nat) (hbus : bus ∈ [15, 36]) (msg : List F)
+      (recv : Received es bus msg) : Sent (childEvents a b) bus msg := by
+    obtain ⟨m, hm, h0, hn⟩ := balance.match_receive small recv
+    rcases List.mem_append.mp hm with hm | hm
+    · obtain ⟨air, hair, ct, ht⟩ := certify _ hm
+      exact ((classify_local (log := log) hs ks ss ds ps is hair ct ht).2 hbus h0 hn).elim
+    rcases List.mem_append.mp hm with hm | hm
+    · obtain ⟨rfl, _⟩ := signed_send (child_signed a b) hm h0 hn
+      exact hm
+    · rcases hstock _ hm with ⟨_, hk⟩ | ⟨c, _, _, _, _, hk⟩
+      · change bus ∈ [17, 18, 2] at hk
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hbus hk
+        omega
+      · have : bus = 2 := congrArg Prod.fst hk
+        subst bus
+        exact ((by decide : 2 ∉ [15, 36]) hbus).elim
+  obtain ⟨rootReads, keyA, keyB⟩ := child_reads ha hb matchRead
+  have keyWitness (slot : F) (c : Child) (reads : KeyReads es slot c)
+      (cache : Sent (childEvents a b) 35 ([slot, 3, 0, 0] ++ c.cache)) :
+      ∃ (r : Frame) (out : List Event), r.pv = p.profile.toArray ∧ KeyReads es slot c ∧
+        row Generated.air0 s.params r = some out ∧ Received out 35 ([slot, 3, 0, 0] ++ c.cache) ∧
+        (∀ e ∈ out, e ∈ es) := by
+    cases forward 35 _ (includeChild cache) with
+    | key _ r hpv hr =>
+      exact ⟨r.frame, r.out, hpv, reads, r.success, hr, fun e he => includeLocal (r.included e he)⟩
+  refine ⟨es, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro msg sent
+    exact (forward 17 msg (includeStock sent)).range
+  · intro msg sent
+    cases forward 18 msg (includeStock sent) with
+    | key allowed => exact ((by decide : 18 ∉ [15, 35, 36, 80]) allowed).elim
+    | power valid => exact ⟨_, rfl, valid⟩
+  · intro x sent
+    obtain ⟨y, ⟨he, hy⟩ | ⟨he, _⟩⟩ := (forward 17 [x, 8] sent).range
+    · obtain rfl := (List.cons.inj he).1
+      exact hy
+    · exact ((by decide : (8 : F) ≠ 5) (List.cons.inj (List.cons.inj he).2).1).elim
+  · intro x y z hx hy hz sent
+    obtain ⟨⟨l, r, o⟩, hc, hl, hr, ho, he⟩ := (forward 2 _ sent).logged
+    change l.length = 8 at hl
+    change r.length = 8 at hr
+    change o.length = 8 at ho
+    change x ++ y ++ raw x z = l ++ r ++ raw l o at he
+    simp only [List.append_assoc] at he
+    obtain ⟨hx', htail⟩ := List.append_inj he (hx.trans hl.symm)
+    obtain ⟨hy', hraw⟩ := List.append_inj htail (hy.trans hr.symm)
+    subst l
+    subst r
+    have hz' := raw_injective (hz.trans hx.symm) (ho.trans hx.symm) hraw
+    subst o
+    exact hc
+  · intro msg sent
+    cases forward 84 msg sent with
+    | key allowed => exact ((by decide : 84 ∉ [15, 35, 36, 80]) allowed).elim
+    | double r hw hr => exact ⟨r.frame, r.out, hw, r.success, hr, fun e he => includeLocal (r.included e he)⟩
+  · intro msg sent
+    cases forward 82 msg sent with
+    | key allowed => exact ((by decide : 82 ∉ [15, 35, 36, 80]) allowed).elim
+    | path r hw hr => exact ⟨r.frame, r.out, hw, r.success, hr, fun e he => includeLocal (r.included e he)⟩
+  · intro msg sent
+    cases forward 85 msg sent with
+    | key allowed => exact ((by decide : 85 ∉ [15, 35, 36, 80]) allowed).elim
+    | item r hw hr => exact ⟨r.frame, r.out, hw, r.success, hr, fun e he => includeLocal (r.included e he)⟩
+  · intro c hc
+    obtain ⟨cacheA, cacheB⟩ := child_cache a b
+    rcases List.mem_cons.mp hc with hca | hc
+    · subst c
+      exact ⟨0, keyWitness 0 a keyA cacheA⟩
+    · have hcb : c ∈ b := Option.mem_def.mpr (Option.mem_toList.mp hc)
+      exact ⟨1, keyWitness 1 c (keyB c hcb) (cacheB c hcb)⟩
+  · cases b with
+    | none =>
+      have req : statement.shape.required = true := by
+        have hshape : statement.shape = ⟨true, 39, [], 16, true⟩ := Option.some.inj statement.shape_eq.symm
+        rw [hshape]
+      obtain ⟨rows, hrows, _⟩ := statement.row_at
+      have hzero := statement.nonempty req
+      let r := rows 0 hzero
+      obtain ⟨_, hpv, hfirst⟩ := hrows 0 hzero
+      have hpv : r.frame.pv = parent.values.toArray := hpv.trans (Option.some.inj statement.pv_eq.symm)
+      exact ⟨r.frame, r.out, hpv, rootReads, r.success, fun e he => includeLocal (r.included e he),
+        .inl ⟨rfl, hfirst⟩⟩
+    | some c =>
+      obtain ⟨v, hv⟩ := child_second a c (hb c (by simp))
+      cases forward 15 _ (includeChild hv) with
+      | key _ r _ recv => exact (kn r.success recv).elim
+      | statement r hpv recv =>
+        exact ⟨r.frame, r.out, hpv, rootReads, r.success, fun e he => includeLocal (r.included e he),
+          .inr ⟨v, recv⟩⟩
+
 end VLean.J0
