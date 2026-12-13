@@ -210,11 +210,10 @@ private theorem key_vals {params : Array F} {r : Frame}
 
 theorem key_sound {p : Pins} {slot : F} {c : Child} {es : List Event}
     {params : Array F} {r : Frame} {out : List Event}
-    (ps : p.Sized) (cs : c.Sized) (pv : r.pv = p.profile.toArray)
+    (ps : p.Sized) (pv : r.pv = p.profile.toArray)
     (reads : KeyReads es slot c) (h : row Generated.air0 params r = some out)
     (recv : Received out 35 ([slot, 3, 0, 0] ++ c.cache))
     (sub : ∀ e ∈ out, e ∈ es) : Authenticated p c := by
-  have _ := cs
   obtain ⟨hz, ho⟩ := row_total h
   have recv' := recv
   rw [ho] at recv'
