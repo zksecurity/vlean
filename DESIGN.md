@@ -3260,9 +3260,9 @@ from the admitting cone per padded cell. For large sources, estimated cone sizes
 candidates. The planner scores trial certificates by exact padded table heights, including
 shared open DAG nodes and the compression table. It rebuilds the winning provider and checks
 its shape against the actual K traces. One judgment export per producer and one K per piece
-simplify placement but can add fixed proving costs. An over-budget single operation or final
-admission is diagnosed with its
-rule, remaining rows, padded cells and budget. The implementation needs the complete recorded
+simplify placement but can add fixed proving costs. For an over-budget single operation or
+final admission, the planner reports the rule, remaining rows, padded cells and budget.
+The implementation needs the complete recorded
 certificate in memory, and failure of this greedy search does not establish an optimal lower
 bound.
 
@@ -3309,8 +3309,16 @@ separately measured the recorder of unit 48690 (the largest Init unit by rows) a
 22 GiB private limit. The verified publication of unit 4411 peaked at 7.20 GiB for K, 3.84 GiB
 for Link and 3.70 GiB for Join, and ten verified K pieces of 48690 at 7.32 GiB. A nominal 16 GB host
 (10.90 GiB after a 4 GiB reserve) cannot record or cut 48690; it would have to be recorded and
-cut on another host ([per-unit survey](docs/reports/judgment-split/g8/survey.md)). A full Init
-root is not yet proved (Appendix E).
+cut on another host ([per-unit survey](docs/reports/judgment-split/g8/survey.md)).
+
+**Full Init publication.** With an empty initial accumulator, the pinned Lean 4.36 export
+produced 626 contiguous logical batches covering all 58,547 units, with no assumptions,
+exclusions or skips. Thirteen units split into 87 pieces. The resulting 700 kernel proofs,
+700 Links and 763 Joins yielded one proof for 59,979 distinct declaration addresses.
+The release v2.1.0 verifier accepted the aggregate with the compact instantiation keys.
+Strict publication checking matched the leaf interfaces to the export. See
+[the full run](https://github.com/zksecurity/vlean/pull/74) for the input digest, parameters
+and measured resource use.
 
 ## 11. Witness generation
 
@@ -4299,7 +4307,6 @@ Each item is open on purpose. Do not fill these in by assumption elsewhere.
 | Bit widths of identifiers, ranks, fv-levels, and universe-parameter indices | fixed at 28 bits for the production key (section 11.7), open for future profiles; circuit paths have 0 to 256 levels (section 7.1) |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 13, question 8) |
 | Library batch budgets and padded-cell planning beyond `Init` | open (section 13, question 2) |
-| Full `Init` proving with contiguous batches | open |
 | Cryptographic assessments | section 13, questions 11 and 13 |
 | DSL syntax | open (decision 11) |
 | Licence, CI, and repository conventions | the user |
