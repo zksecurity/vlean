@@ -220,6 +220,13 @@ with ThreadPoolExecutor(max_workers=6) as executor:
         pending = [Path(line) for imports in executor.map(source_imports, frontier)
                    for line in imports]
 
+# The standalone goal has no comparator challenge. It may only use sources
+# already checked above and must stay outside the challenges' dependencies.
+goal = modules["Spec.EndToEnd"].resolve()
+require(goal not in seen, "Spec.EndToEnd must stay independent of the comparator challenges")
+require(all(Path(path).resolve() in seen for path in source_imports(goal)),
+        "Spec.EndToEnd imports sources outside the checked closure")
+seen.add(goal)
 unreachable = sorted(str(path) for path in modules.values() if path.resolve() not in seen)
 require(not unreachable, f"Trusted sources outside the challenge import closure: {', '.join(unreachable)}")
 subprocess.run(["lake", "build", "Spec"], check=True)
