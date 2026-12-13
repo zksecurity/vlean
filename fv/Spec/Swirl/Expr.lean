@@ -127,21 +127,21 @@ def stackedWidth (maxHeight : Nat) (cells : Nat) : Nat :=
 
 def checkShape (c : Circuit) (pvs : List (Array F)) (heights : List (Option Nat)) : Bool :=
   let entries := c.shapes.zip (heights.zip pvs)
-  let padded := heights.map (paddedHeight c.skipLog)
-  let maxHeight := 2 ^ c.maxLog
-  let commonCells := (List.zipWith (fun s h => s.commonWidth * h) c.shapes padded).sum
-  -- Common columns are sorted by descending power-of-two height and fill a shared
-  -- commitment. Each cached partition starts a separate commitment.
-  let cachedWidth := (List.zipWith (fun s h =>
-    (s.cachedWidths.map (fun w => stackedWidth maxHeight (w * h))).sum) c.shapes padded).sum
   c.skipLog ≤ c.maxLog &&
   c.shapes.length == heights.length && heights.length == pvs.length && heights.any Option.isSome &&
   entries.all (fun (s, h, p) => match h with
     | none => !s.required && p.isEmpty
     | some logHeight => logHeight ≤ c.maxLog && p.size == s.arity) &&
-  stackedWidth maxHeight commonCells + cachedWidth ≤ c.maxStackWidth &&
-  c.limits.all (fun limit => limit.coefficients.length == padded.length &&
-    (List.zipWith (· * ·) limit.coefficients padded).sum < limit.threshold)
+  (let padded := heights.map (paddedHeight c.skipLog)
+   let maxHeight := 2 ^ c.maxLog
+   let commonCells := (List.zipWith (fun s h => s.commonWidth * h) c.shapes padded).sum
+   -- Common columns are sorted by descending power-of-two height and fill a shared
+   -- commitment. Each cached partition starts a separate commitment.
+   let cachedWidth := (List.zipWith (fun s h =>
+     (s.cachedWidths.map (fun w => stackedWidth maxHeight (w * h))).sum) c.shapes padded).sum
+   stackedWidth maxHeight commonCells + cachedWidth ≤ c.maxStackWidth &&
+   c.limits.all (fun limit => limit.coefficients.length == padded.length &&
+     (List.zipWith (· * ·) limit.coefficients padded).sum < limit.threshold))
 
 /-- The local traces follow `c.airs`. Heights and public values follow `c.shapes`. -/
 def evaluate (c : Circuit) (params : Array F) (pvs : List (Array F))

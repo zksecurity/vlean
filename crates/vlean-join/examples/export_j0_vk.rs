@@ -377,7 +377,7 @@ fn render_air(
         };
         if uses[i] > 1 && !references(node).is_empty() {
             let name = format!("a{air}e{i}");
-            writeln!(out, "private def {name} : Expr := {expr}")?;
+            writeln!(out, "private abbrev {name} : Expr := {expr}")?;
             expressions.push(name);
         } else {
             expressions.push(expr);

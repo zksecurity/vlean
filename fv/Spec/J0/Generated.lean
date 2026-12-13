@@ -106,15 +106,15 @@ def boundaryRegisters : List (Nat × Nat × Nat × Nat × Nat × Bool) := [
   (20, 2, 15, 4, 1, false),
   (36, 2, 2, 24, 1, false)]
 
-private def a0e2 : Expr := (.sub (.cur 1) (.lit 1))
-private def a0e13 : Expr := (.sub (.cur 1) (.cur 2))
-private def a0e15 : Expr := (.sub (.sub a0e13 (.cur 3)) (.cur 4))
-private def a0e24 : Expr := (.sub (.cur 1) (.next 1))
-private def a0e39 : Expr := (.add (.cur 4) a0e15)
-private def a0e41 : Expr := (.add (.cur 3) (.mul (.lit 2) a0e39))
-private def a0e76 : Expr := (.add (.cur 2) (.cur 3))
-private def a0e78 : Expr := (.sub (.cur 1) a0e15)
-private def a0e397 : Expr := (.neg (.cur 1))
+private abbrev a0e2 : Expr := (.sub (.cur 1) (.lit 1))
+private abbrev a0e13 : Expr := (.sub (.cur 1) (.cur 2))
+private abbrev a0e15 : Expr := (.sub (.sub a0e13 (.cur 3)) (.cur 4))
+private abbrev a0e24 : Expr := (.sub (.cur 1) (.next 1))
+private abbrev a0e39 : Expr := (.add (.cur 4) a0e15)
+private abbrev a0e41 : Expr := (.add (.cur 3) (.mul (.lit 2) a0e39))
+private abbrev a0e76 : Expr := (.add (.cur 2) (.cur 3))
+private abbrev a0e78 : Expr := (.sub (.cur 1) a0e15)
+private abbrev a0e397 : Expr := (.neg (.cur 1))
 
 def air0 : Air where
   id := 0
@@ -350,13 +350,13 @@ def air0 : Air where
     ⟨preHashBus, [(.cur 0), (.add (.add (.mul (.cur 2) (.pv 25)) (.mul (.cur 3) (.pv 41))) (.mul a0e39 (.pv 58))), (.add (.add (.mul (.cur 2) (.pv 26)) (.mul (.cur 3) (.pv 42))) (.mul a0e39 (.pv 59))), (.add (.add (.mul (.cur 2) (.pv 27)) (.mul (.cur 3) (.pv 43))) (.mul a0e39 (.pv 60))), (.add (.add (.mul (.cur 2) (.pv 28)) (.mul (.cur 3) (.pv 44))) (.mul a0e39 (.pv 61))), (.add (.add (.mul (.cur 2) (.pv 29)) (.mul (.cur 3) (.pv 45))) (.mul a0e39 (.pv 62))), (.add (.add (.mul (.cur 2) (.pv 30)) (.mul (.cur 3) (.pv 46))) (.mul a0e39 (.pv 63))), (.add (.add (.mul (.cur 2) (.pv 31)) (.mul (.cur 3) (.pv 47))) (.mul a0e39 (.pv 64))), (.add (.add (.mul (.cur 2) (.pv 32)) (.mul (.cur 3) (.pv 48))) (.mul a0e39 (.pv 65)))], a0e397, 1⟩,
     ⟨consistencyBus, [(.cur 0), (.lit 0), (.lit 1)], a0e397, 0⟩]
 
-private def a1e11 : Expr := (.add (.add (.cur 0) (.cur 1)) (.cur 2))
-private def a1e12 : Expr := (.sub a1e11 (.lit 1))
-private def a1e23 : Expr := (.add (.cur 1) (.cur 2))
-private def a1e58 : Expr := (.add (.cur 1) (.cur 0))
-private def a1e65 : Expr := (.add (.cur 0) (.cur 2))
-private def a1e99 : Expr := (.neg a1e11)
-private def a1e122 : Expr := (.neg (.cur 0))
+private abbrev a1e11 : Expr := (.add (.add (.cur 0) (.cur 1)) (.cur 2))
+private abbrev a1e12 : Expr := (.sub a1e11 (.lit 1))
+private abbrev a1e23 : Expr := (.add (.cur 1) (.cur 2))
+private abbrev a1e58 : Expr := (.add (.cur 1) (.cur 0))
+private abbrev a1e65 : Expr := (.add (.cur 0) (.cur 2))
+private abbrev a1e99 : Expr := (.neg a1e11)
+private abbrev a1e122 : Expr := (.neg (.cur 0))
 
 def air1 : Air where
   id := 1
@@ -469,24 +469,24 @@ def air40 : Air where
     ⟨powerBus, [(.cur 0), (.cur 1)], (.neg (.cur 2)), 0⟩,
     ⟨rangeBus, [(.cur 0), (.lit 5)], (.neg (.cur 3)), 0⟩]
 
-private def a42e7 : Expr := (.add (.cur 0) (.cur 1))
-private def a42e162 : Expr := (.sub (.cur 2) (.lit 1))
-private def a42e174 : Expr := (.add (.cur 20) (.mul (.cur 3) (.sub (.cur 36) (.cur 20))))
-private def a42e177 : Expr := (.add (.cur 21) (.mul (.cur 3) (.sub (.cur 37) (.cur 21))))
-private def a42e180 : Expr := (.add (.cur 22) (.mul (.cur 3) (.sub (.cur 38) (.cur 22))))
-private def a42e183 : Expr := (.add (.cur 23) (.mul (.cur 3) (.sub (.cur 39) (.cur 23))))
-private def a42e186 : Expr := (.add (.cur 24) (.mul (.cur 3) (.sub (.cur 40) (.cur 24))))
-private def a42e189 : Expr := (.add (.cur 25) (.mul (.cur 3) (.sub (.cur 41) (.cur 25))))
-private def a42e192 : Expr := (.add (.cur 26) (.mul (.cur 3) (.sub (.cur 42) (.cur 26))))
-private def a42e195 : Expr := (.add (.cur 27) (.mul (.cur 3) (.sub (.cur 43) (.cur 27))))
-private def a42e230 : Expr := (.add (.cur 28) (.mul (.cur 3) (.sub (.cur 36) (.cur 28))))
-private def a42e233 : Expr := (.add (.cur 29) (.mul (.cur 3) (.sub (.cur 37) (.cur 29))))
-private def a42e236 : Expr := (.add (.cur 30) (.mul (.cur 3) (.sub (.cur 38) (.cur 30))))
-private def a42e239 : Expr := (.add (.cur 31) (.mul (.cur 3) (.sub (.cur 39) (.cur 31))))
-private def a42e242 : Expr := (.add (.cur 32) (.mul (.cur 3) (.sub (.cur 40) (.cur 32))))
-private def a42e245 : Expr := (.add (.cur 33) (.mul (.cur 3) (.sub (.cur 41) (.cur 33))))
-private def a42e248 : Expr := (.add (.cur 34) (.mul (.cur 3) (.sub (.cur 42) (.cur 34))))
-private def a42e251 : Expr := (.add (.cur 35) (.mul (.cur 3) (.sub (.cur 43) (.cur 35))))
+private abbrev a42e7 : Expr := (.add (.cur 0) (.cur 1))
+private abbrev a42e162 : Expr := (.sub (.cur 2) (.lit 1))
+private abbrev a42e174 : Expr := (.add (.cur 20) (.mul (.cur 3) (.sub (.cur 36) (.cur 20))))
+private abbrev a42e177 : Expr := (.add (.cur 21) (.mul (.cur 3) (.sub (.cur 37) (.cur 21))))
+private abbrev a42e180 : Expr := (.add (.cur 22) (.mul (.cur 3) (.sub (.cur 38) (.cur 22))))
+private abbrev a42e183 : Expr := (.add (.cur 23) (.mul (.cur 3) (.sub (.cur 39) (.cur 23))))
+private abbrev a42e186 : Expr := (.add (.cur 24) (.mul (.cur 3) (.sub (.cur 40) (.cur 24))))
+private abbrev a42e189 : Expr := (.add (.cur 25) (.mul (.cur 3) (.sub (.cur 41) (.cur 25))))
+private abbrev a42e192 : Expr := (.add (.cur 26) (.mul (.cur 3) (.sub (.cur 42) (.cur 26))))
+private abbrev a42e195 : Expr := (.add (.cur 27) (.mul (.cur 3) (.sub (.cur 43) (.cur 27))))
+private abbrev a42e230 : Expr := (.add (.cur 28) (.mul (.cur 3) (.sub (.cur 36) (.cur 28))))
+private abbrev a42e233 : Expr := (.add (.cur 29) (.mul (.cur 3) (.sub (.cur 37) (.cur 29))))
+private abbrev a42e236 : Expr := (.add (.cur 30) (.mul (.cur 3) (.sub (.cur 38) (.cur 30))))
+private abbrev a42e239 : Expr := (.add (.cur 31) (.mul (.cur 3) (.sub (.cur 39) (.cur 31))))
+private abbrev a42e242 : Expr := (.add (.cur 32) (.mul (.cur 3) (.sub (.cur 40) (.cur 32))))
+private abbrev a42e245 : Expr := (.add (.cur 33) (.mul (.cur 3) (.sub (.cur 41) (.cur 33))))
+private abbrev a42e248 : Expr := (.add (.cur 34) (.mul (.cur 3) (.sub (.cur 42) (.cur 34))))
+private abbrev a42e251 : Expr := (.add (.cur 35) (.mul (.cur 3) (.sub (.cur 43) (.cur 35))))
 
 def air42 : Air where
   id := 42
@@ -562,16 +562,16 @@ def air42 : Air where
     ⟨compressBus, [(.cur 52), (.cur 53), (.cur 54), (.cur 55), (.cur 56), (.cur 57), (.cur 58), (.cur 59), (.sub (.add (.cur 28) (.cur 36)) a42e230), (.sub (.add (.cur 29) (.cur 37)) a42e233), (.sub (.add (.cur 30) (.cur 38)) a42e236), (.sub (.add (.cur 31) (.cur 39)) a42e239), (.sub (.add (.cur 32) (.cur 40)) a42e242), (.sub (.add (.cur 33) (.cur 41)) a42e245), (.sub (.add (.cur 34) (.cur 42)) a42e248), (.sub (.add (.cur 35) (.cur 43)) a42e251), (.sub (.cur 68) (.cur 52)), (.sub (.cur 69) (.cur 53)), (.sub (.cur 70) (.cur 54)), (.sub (.cur 71) (.cur 55)), (.sub (.cur 72) (.cur 56)), (.sub (.cur 73) (.cur 57)), (.sub (.cur 74) (.cur 58)), (.sub (.cur 75) (.cur 59))], (.cur 0), 1⟩,
     ⟨doubleBus, [a42e162, (.cur 60), (.cur 61), (.cur 62), (.cur 63), (.cur 64), (.cur 65), (.cur 66), (.cur 67), (.cur 68), (.cur 69), (.cur 70), (.cur 71), (.cur 72), (.cur 73), (.cur 74), (.cur 75), (.cur 4), (.cur 5), (.cur 6), (.cur 7), (.cur 8), (.cur 9), (.cur 10), (.cur 11), (.cur 12), (.cur 13), (.cur 14), (.cur 15), (.cur 16), (.cur 17), (.cur 18), (.cur 19)], (.cur 0), 1⟩]
 
-private def a43e7 : Expr := (.add (.cur 0) (.cur 1))
-private def a43e99 : Expr := (.sub (.cur 3) (.lit 1))
-private def a43e111 : Expr := (.add (.cur 13) (.mul (.cur 4) (.sub (.cur 21) (.cur 13))))
-private def a43e114 : Expr := (.add (.cur 14) (.mul (.cur 4) (.sub (.cur 22) (.cur 14))))
-private def a43e117 : Expr := (.add (.cur 15) (.mul (.cur 4) (.sub (.cur 23) (.cur 15))))
-private def a43e120 : Expr := (.add (.cur 16) (.mul (.cur 4) (.sub (.cur 24) (.cur 16))))
-private def a43e123 : Expr := (.add (.cur 17) (.mul (.cur 4) (.sub (.cur 25) (.cur 17))))
-private def a43e126 : Expr := (.add (.cur 18) (.mul (.cur 4) (.sub (.cur 26) (.cur 18))))
-private def a43e129 : Expr := (.add (.cur 19) (.mul (.cur 4) (.sub (.cur 27) (.cur 19))))
-private def a43e132 : Expr := (.add (.cur 20) (.mul (.cur 4) (.sub (.cur 28) (.cur 20))))
+private abbrev a43e7 : Expr := (.add (.cur 0) (.cur 1))
+private abbrev a43e99 : Expr := (.sub (.cur 3) (.lit 1))
+private abbrev a43e111 : Expr := (.add (.cur 13) (.mul (.cur 4) (.sub (.cur 21) (.cur 13))))
+private abbrev a43e114 : Expr := (.add (.cur 14) (.mul (.cur 4) (.sub (.cur 22) (.cur 14))))
+private abbrev a43e117 : Expr := (.add (.cur 15) (.mul (.cur 4) (.sub (.cur 23) (.cur 15))))
+private abbrev a43e120 : Expr := (.add (.cur 16) (.mul (.cur 4) (.sub (.cur 24) (.cur 16))))
+private abbrev a43e123 : Expr := (.add (.cur 17) (.mul (.cur 4) (.sub (.cur 25) (.cur 17))))
+private abbrev a43e126 : Expr := (.add (.cur 18) (.mul (.cur 4) (.sub (.cur 26) (.cur 18))))
+private abbrev a43e129 : Expr := (.add (.cur 19) (.mul (.cur 4) (.sub (.cur 27) (.cur 19))))
+private abbrev a43e132 : Expr := (.add (.cur 20) (.mul (.cur 4) (.sub (.cur 28) (.cur 20))))
 
 def air43 : Air where
   id := 43
@@ -621,10 +621,10 @@ def air43 : Air where
     ⟨compressBus, [(.cur 29), (.cur 30), (.cur 31), (.cur 32), (.cur 33), (.cur 34), (.cur 35), (.cur 36), (.sub (.add (.cur 13) (.cur 21)) a43e111), (.sub (.add (.cur 14) (.cur 22)) a43e114), (.sub (.add (.cur 15) (.cur 23)) a43e117), (.sub (.add (.cur 16) (.cur 24)) a43e120), (.sub (.add (.cur 17) (.cur 25)) a43e123), (.sub (.add (.cur 18) (.cur 26)) a43e126), (.sub (.add (.cur 19) (.cur 27)) a43e129), (.sub (.add (.cur 20) (.cur 28)) a43e132), (.sub (.cur 37) (.cur 29)), (.sub (.cur 38) (.cur 30)), (.sub (.cur 39) (.cur 31)), (.sub (.cur 40) (.cur 32)), (.sub (.cur 41) (.cur 33)), (.sub (.cur 42) (.cur 34)), (.sub (.cur 43) (.cur 35)), (.sub (.cur 44) (.cur 36))], (.cur 0), 1⟩,
     ⟨pathBus, [(.cur 2), a43e99, (.cur 37), (.cur 38), (.cur 39), (.cur 40), (.cur 41), (.cur 42), (.cur 43), (.cur 44), (.cur 5), (.cur 6), (.cur 7), (.cur 8), (.cur 9), (.cur 10), (.cur 11), (.cur 12)], (.cur 0), 1⟩]
 
-private def a44e10 : Expr := (.add (.cur 0) (.cur 1))
-private def a44e11 : Expr := (.add a44e10 (.cur 2))
-private def a44e117 : Expr := (.add (.lit 1) (.add (.add (.cur 5) (.mul (.cur 6) (.lit 256))) (.mul (.cur 7) (.lit 65536))))
-private def a44e122 : Expr := (.add (.lit 1) (.add (.add (.cur 8) (.mul (.cur 9) (.lit 256))) (.mul (.cur 10) (.lit 65536))))
+private abbrev a44e10 : Expr := (.add (.cur 0) (.cur 1))
+private abbrev a44e11 : Expr := (.add a44e10 (.cur 2))
+private abbrev a44e117 : Expr := (.add (.lit 1) (.add (.add (.cur 5) (.mul (.cur 6) (.lit 256))) (.mul (.cur 7) (.lit 65536))))
+private abbrev a44e122 : Expr := (.add (.lit 1) (.add (.add (.cur 8) (.mul (.cur 9) (.lit 256))) (.mul (.cur 10) (.lit 65536))))
 
 def air44 : Air where
   id := 44
