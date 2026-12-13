@@ -303,6 +303,34 @@ def tableCall (c : Circuit) (params : Array F) (pvs : List (Array F))
   table entry.1 (← c.shapes[entry.1.id]?) params (← pvs[entry.1.id]?)
     (← heights[entry.1.id]?) entry.2
 
+/-- The guard checks the shape of the whole key and the number of local traces. -/
+theorem evaluate_guard {c : Circuit} {params : Array F} {pvs : List (Array F)}
+    {heights : List (Option Nat)} {witness : List (Option Trace)} {events : List Event}
+    (h : evaluate c params pvs heights witness = some events) :
+    checkShape c pvs heights = true ∧ c.airs.length = witness.length := by
+  simp only [evaluate, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+  obtain ⟨_, hg, _⟩ := h
+  simpa using guard_some hg
+
+theorem checkShape_height {c : Circuit} {pvs : List (Array F)} {heights : List (Option Nat)}
+    (hs : checkShape c pvs heights = true) {i k : Nat}
+    (hi : heights[i]? = some (some k)) : k ≤ c.maxLog := by
+  simp only [checkShape, Bool.and_eq_true, beq_iff_eq] at hs
+  have hshapes := hs.1.1.1.1.2
+  have hpvs := hs.1.1.1.2
+  have hentries := hs.1.2
+  obtain ⟨hi', hk⟩ := List.getElem?_eq_some_iff.mp hi
+  have hsi : i < c.shapes.length := by omega
+  have hpi : i < pvs.length := by omega
+  let entry := (c.shapes[i], some k, pvs[i])
+  have he : entry ∈ c.shapes.zip (heights.zip pvs) := by
+    apply List.mem_of_getElem? (i := i)
+    simp [entry, List.zip_eq_zipWith, List.getElem?_zipWith, hi,
+      List.getElem?_eq_getElem hsi, List.getElem?_eq_getElem hpi]
+  have h := List.all_eq_true.mp hentries entry he
+  rw [Bool.and_eq_true] at h
+  exact of_decide_eq_true h.1
+
 theorem evaluate_tables (c : Circuit) (params : Array F) (pvs : List (Array F))
     (heights : List (Option Nat)) (witness : List (Option Trace)) (es : List Event)
     (h : evaluate c params pvs heights witness = some es) :

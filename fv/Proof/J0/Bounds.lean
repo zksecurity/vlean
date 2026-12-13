@@ -12,24 +12,6 @@ set_option autoImplicit false
 namespace VLean.J0
 open Swirl
 
-/-! ## Heights allowed by the shape check -/
-
-private theorem checkShape_height (c : Circuit) (pvs : List (Array F))
-    (heights : List (Option Nat)) (h : checkShape c pvs heights = true)
-    (i : Nat) (s : AirShape) (pv : Array F) (k : Nat)
-    (hs : c.shapes[i]? = some s) (hpv : pvs[i]? = some pv)
-    (hh : heights[i]? = some (some k)) : k ≤ c.maxLog := by
-  simp only [checkShape, Bool.and_eq_true] at h
-  have hall := h.1.2
-  have hz : (c.shapes.zip (heights.zip pvs))[i]? = some (s, some k, pv) := by
-    rw [List.getElem?_zip_eq_some]
-    refine ⟨hs, ?_⟩
-    rw [List.getElem?_zip_eq_some]
-    exact ⟨hh, hpv⟩
-  have := List.all_eq_true.mp hall (s, some k, pv) (List.mem_of_getElem? hz)
-  simp at this
-  exact this.1
-
 /-! ## Events of one table -/
 
 private theorem flatMap_range_length {α : Type} (events : Nat → List α) (m : Nat) :
@@ -81,17 +63,14 @@ private theorem evaluate_length (c : Circuit) (params : Array F) (pvs : List (Ar
     (heights : List (Option Nat)) (witness : List (Option Trace)) (es : List Event)
     (h : evaluate c params pvs heights witness = some es) :
     es.length ≤ (c.airs.map (·.interactions.length)).sum * 2 ^ c.maxLog := by
-  have hguard : checkShape c pvs heights = true ∧ c.airs.length = witness.length := by
-    simp only [evaluate, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨_, hg, _⟩ := h
-    simpa using guard_some hg
+  have hguard := evaluate_guard h
   obtain ⟨outputs, hm, rfl⟩ := evaluate_tables c params pvs heights witness es h
   have hb := flatten_length_le (tableCall c params pvs heights)
     (fun e => e.1.interactions.length) (2 ^ c.maxLog) _ outputs hm (by
       rintro ⟨a, t⟩ _ out hout
-      obtain ⟨s, pv, ht, hs, hpv, hht, hfacts⟩ := tableCall_facts c params pvs heights a t out hout
+      obtain ⟨s, pv, ht, _, _, hht, hfacts⟩ := tableCall_facts c params pvs heights a t out hout
       exact table_length hfacts fun k hk =>
-        checkShape_height c pvs heights hguard.1 a.id s pv k hs hpv (hk ▸ hht))
+        checkShape_height hguard.1 (i := a.id) (hk ▸ hht))
   have hmap : ((c.airs.zip witness).map fun e => e.1.interactions.length) =
       c.airs.map (·.interactions.length) := by
     calc ((c.airs.zip witness).map fun e => e.1.interactions.length)

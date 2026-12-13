@@ -30,36 +30,6 @@ private theorem tableCall_certificate {params : Array F} {pvs : List (Array F)}
   obtain ⟨shape, hs, pv, hp, height, hh, ht⟩ := h
   exact ⟨⟨shape, pv, height, t, out, hs, hp, hh, ht, sub⟩, rfl⟩
 
-private theorem evaluate_shape {params : Array F} {pvs : List (Array F)}
-    {heights : List (Option Nat)} {witness : List (Option Trace)} {events : List Event}
-    (h : evaluate Generated.circuit params pvs heights witness = some events) :
-    checkShape Generated.circuit pvs heights = true ∧ witness.length = 8 := by
-  simp only [evaluate, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨u, hu, _⟩ := h
-  have hh := guard_some hu
-  rw [Bool.and_eq_true] at hh
-  obtain ⟨hs, hl⟩ := hh
-  exact ⟨hs, (beq_iff_eq.mp hl).symm⟩
-
-private theorem evaluate_height {pvs : List (Array F)} {heights : List (Option Nat)}
-    (hs : checkShape Generated.circuit pvs heights = true) {i k : Nat}
-    (hi : heights[i]? = some (some k)) : k ≤ 19 := by
-  simp only [checkShape, Bool.and_eq_true, beq_iff_eq] at hs
-  have hshapes := hs.1.1.1.1.2
-  have hpvs := hs.1.1.1.2
-  have hentries := hs.1.2
-  obtain ⟨hi', hk⟩ := List.getElem?_eq_some_iff.mp hi
-  have hsi : i < Generated.circuit.shapes.length := by omega
-  have hpi : i < pvs.length := by omega
-  let entry := (Generated.circuit.shapes[i], some k, pvs[i])
-  have he : entry ∈ Generated.circuit.shapes.zip (heights.zip pvs) := by
-    apply List.mem_of_getElem? (i := i)
-    simp [entry, List.zip_eq_zipWith, List.getElem?_zipWith, hi,
-      List.getElem?_eq_getElem hsi, List.getElem?_eq_getElem hpi]
-  have h := List.all_eq_true.mp hentries entry he
-  rw [Bool.and_eq_true] at h
-  exact of_decide_eq_true h.1
-
 private theorem evaluate_certificates {params : Array F} {pvs : List (Array F)}
     {heights : List (Option Nat)} {witness : List (Option Trace)} {events : List Event}
     (h : evaluate Generated.circuit params pvs heights witness = some events) :
@@ -78,7 +48,7 @@ private theorem evaluate_certificates {params : Array F} {pvs : List (Array F)}
     obtain ⟨⟨a, t⟩, hat, hcall⟩ := mapM_mem_out _ _ _ hm out hout
     obtain ⟨c, rfl⟩ := tableCall_certificate hcall (included out hout)
     exact ⟨a, (List.of_mem_zip hat).1, c, he⟩
-  · have hlen := (evaluate_shape h).2
+  · have hlen : witness.length = 8 := (evaluate_guard h).2.symm
     let t := witness[1]'(by omega)
     have ht : (Generated.circuit.airs.zip witness)[1]? = some (Generated.air1, t) := by
       simp [List.zip_eq_zipWith, List.getElem?_zipWith, List.getElem?_eq_getElem (by omega : 1 < witness.length), t]
@@ -242,12 +212,12 @@ private theorem classify_local {s : Setup} {p : Pins} {parent : Roots} {log : Lo
   · have hz := air2_table _ _ _ _ _ _ c.success _ he
     exact ⟨fun h0 _ => (h0 hz).elim, fun _ h0 _ => h0 hz⟩
   · obtain ⟨k, rows, hk, htab⟩ := c.present_of_event he
-    have h := air21_table c.shape s.params c.pv k rows c.out (evaluate_height hs hk) htab
+    have h := air21_table c.shape s.params c.pv k rows c.out (checkShape_height hs hk) htab
     obtain ⟨x, hx, hk⟩ := h.2.2.2 _ he
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj hk
     exact ⟨fun _ _ => .byte hx, fun hb _ _ => (by decide : 17 ∉ [15, 36]) hb⟩
   · obtain ⟨k, rows, hk, htab⟩ := c.present_of_event he
-    have h := air40_table c.shape s.params c.pv k rows c.out (evaluate_height hs hk) htab
+    have h := air40_table c.shape s.params c.pv k rows c.out (checkShape_height hs hk) htab
     obtain ⟨x, hx, hk | hk⟩ := h.2.2.2 _ he
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hk
       exact ⟨fun _ _ => .short hx, fun hb _ _ => (by decide : 17 ∉ [15, 36]) hb⟩
@@ -343,7 +313,7 @@ theorem routing {s : Setup} {log : Log} {p : Pins} {a : Child} {b : Option Child
         (∀ e ∈ out, e ∈ es) ∧ ((b = none ∧ r.first = true) ∨ ∃ v, Received out 15 [1, 1, 0, v])) := by
   obtain ⟨_, _, ha, hb, _, hstockLen, hstock, localEvents, ev, balance⟩ := h
   let es := localEvents ++ (childEvents a b ++ stock)
-  have hs := (evaluate_shape ev).1
+  have hs := (evaluate_guard ev).1
   have small : es.length < 2013265921 := event_bound ha hb hstockLen ev
   obtain ⟨certify, ⟨statement⟩⟩ := evaluate_certificates ev
   have includeLocal {e : Event} (he : e ∈ localEvents) : e ∈ es := List.mem_append_left _ he

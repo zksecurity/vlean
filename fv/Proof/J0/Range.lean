@@ -5,7 +5,7 @@ import Proof.Swirl.Tables
 The range providers of the J0 key, from successful `table` calls on the exported AIRs.
 
 * `air21_table`: `RangeCheckerAir<8>`. 256 rows, column 0 holds the row index, and every event is
-  a range-bus request `(17, [x, 8])` with `x.val < 256`.
+  a range-bus key `(17, [x, 8])` with `x.val < 256`.
 * `air40_table`: `PowerCheckerAir<2, 32>`. 32 rows, columns 0 and 1 hold `i` and `2 ^ i`, and every
   event is `(17, [x, 5])` or `(18, [x, 2 ^ x.val])` with `x.val < 32`.
 * `air2_table`: `UnsetPvsAir` without public values. Every event has count zero.
@@ -339,7 +339,7 @@ private theorem msg_cur_cur {params : Array F} {r : Frame} {c d : Nat} {msg : Li
 /-! ## The three tables -/
 
 /-- AIR 21, `RangeCheckerAir<8>`: a successful table of height `2 ^ k ≤ 2 ^ 19` has 256 rows
-holding `0, 1, …, 255` in column 0, and every event is a range-bus request of a value below
+holding `0, 1, …, 255` in column 0, and every event is a range-bus key of a value below
 256 with bound 8. -/
 theorem air21_table (s : AirShape) (params pvs : Array F) (k : Nat) (rows : Trace)
     (es : List Event) (hk : k ≤ 19)
@@ -382,7 +382,7 @@ theorem air21_table (s : AirShape) (params pvs : Array F) (k : Nat) (rows : Trac
     omega
 
 /-- AIR 40, `PowerCheckerAir<2, 32>`: a successful table of height `2 ^ k ≤ 2 ^ 19` has 32 rows
-holding `i` and `2 ^ i` in columns 0 and 1, and every event is either a range-bus request with
+holding `i` and `2 ^ i` in columns 0 and 1, and every event is either a range-bus key with
 bound 5 or a power-bus pair `(x, 2 ^ x)`, for `x` below 32. -/
 theorem air40_table (s : AirShape) (params pvs : Array F) (k : Nat) (rows : Trace)
     (es : List Event) (hk : k ≤ 19)
