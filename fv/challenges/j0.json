@@ -3,7 +3,10 @@
   "solution_module": "Proof.J0.Solution",
   "theorem_names": [
     "VLean.J0.circuit_sound",
-    "VLean.J0.soundness"
+    "VLean.J0.soundness",
+    "VLean.J0.accepted_replace",
+    "VLean.J0.accepted_replace2",
+    "VLean.J0.accepted_rearrange"
   ],
   "permitted_axioms": [
     "propext",
