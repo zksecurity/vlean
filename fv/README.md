@@ -243,19 +243,3 @@ imports (`NestedPublicData`, `NestedSources`, `NestedLiteral`,
 `NestedPublicWalkedGenerator`, `NestedPublicStreamComparison`), with
 `Spec/TermAdmission/ReservedAutoParam.lean`; then
 `Spec/TermAdmission/Translation.lean`, `PublicAxioms.lean` and `Challenge.lean`.
-
-## Compact instantiation
-
-The challenge in `Spec/CompactInst/Challenge.lean` checks both directions
-between the proposed compact substitution rules and `VLean.Core.Inst`, the
-relation used by the term admission model. It also checks a derivation at
-cutoff one with a nonempty substitution. Run it with
-`lake comparator --config challenges/compact-inst.json` in this directory.
-
-Every recursive step carries the same array to a strict child. Only the
-leaves need to establish that all entries are closed. For an application,
-a child whose loose variable bound is at most the cutoff can be retained
-directly. Lambda and Pi domains can use the same shortcut. The body still
-recurses one level deeper. The full rules remain available in every case.
-These claims concern the substitution relation on decoded terms. They do
-not establish that every valid Lean declaration has a certificate.

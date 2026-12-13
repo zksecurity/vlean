@@ -35,6 +35,10 @@ inductive AbstractionScope : List Expr → Nat → Prop where
   | snoc (p : List Expr) (d : Nat) (a : Expr) (tail : AbstractionScope p (d + 1))
       : AbstractionScope (p ++ [.fvar d a]) d
 
+-- Each recursive row passes s unchanged to a strict child. Only the two leaves
+-- open s to check closedness. A shortcut uses the same child identifier in
+-- both parent openings and checks that child's loose bound at the parent
+-- cutoff. A binder body still recurses at the successor cutoff.
 inductive Inst : Expr → List Expr → Nat → Expr → Prop where
   -- rule.rs Rule::expr_substitution("inst", "skip")
   | inst_skip (e : Expr) (s : List Expr) (k : Nat) (scope : arrayLbr s = 0) (bound : e.lbr ≤ k)
@@ -43,21 +47,37 @@ inductive Inst : Expr → List Expr → Nat → Expr → Prop where
   | inst_var (i : Nat) (x : Expr) (s : List Expr) (k : Nat) (scope : arrayLbr s = 0) (cutoff : k ≤ i)
       (inside : i - k < s.length) (entry : Get s (i - k) x) : Inst (.bvar i) s k x
   -- rule.rs Rule::expr_substitution("inst", "proj")
-  | inst_proj (c i : Nat) (x out : Expr) (s : List Expr) (k : Nat) (scope : arrayLbr s = 0)
+  | inst_proj (c i : Nat) (x out : Expr) (s : List Expr) (k : Nat)
       (target : Inst x s k out) : Inst (.proj c i x) s k (.proj c i out)
   -- rule.rs Rule::expr_substitution("inst", "app")
-  | inst_app (a b a' b' : Expr) (s : List Expr) (k : Nat) (scope : arrayLbr s = 0)
+  | inst_app (a b a' b' : Expr) (s : List Expr) (k : Nat)
       (aChild : Inst a s k a') (bChild : Inst b s k b') : Inst (Expr.app a b) s k (.app a' b')
   -- rule.rs Rule::expr_substitution("inst", "lam")
-  | inst_lam (a b a' b' : Expr) (s : List Expr) (k : Nat) (scope : arrayLbr s = 0)
+  | inst_lam (a b a' b' : Expr) (s : List Expr) (k : Nat)
       (aChild : Inst a s k a') (bChild : Inst b s (k + 1) b') : Inst (Expr.lam a b) s k (.lam a' b')
   -- rule.rs Rule::expr_substitution("inst", "pi")
-  | inst_pi (a b a' b' : Expr) (s : List Expr) (k : Nat) (scope : arrayLbr s = 0)
+  | inst_pi (a b a' b' : Expr) (s : List Expr) (k : Nat)
       (aChild : Inst a s k a') (bChild : Inst b s (k + 1) b') : Inst (Expr.pi a b) s k (.pi a' b')
   -- rule.rs Rule::expr_substitution("inst", "let")
-  | inst_let (a v b a' v' b' : Expr) (s : List Expr) (k : Nat) (scope : arrayLbr s = 0)
+  | inst_let (a v b a' v' b' : Expr) (s : List Expr) (k : Nat)
       (aChild : Inst a s k a') (vChild : Inst v s k v') (bChild : Inst b s (k + 1) b')
       : Inst (Expr.letE a v b) s k (.letE a' v' b')
+  -- rule.rs Rule::expr_substitution("inst", "app-skip-fn")
+  | inst_app_skip_fn (a b b' : Expr) (s : List Expr) (k : Nat)
+      (bound : a.lbr ≤ k) (bChild : Inst b s k b')
+      : Inst (.app a b) s k (.app a b')
+  -- rule.rs Rule::expr_substitution("inst", "app-skip-arg")
+  | inst_app_skip_arg (a b a' : Expr) (s : List Expr) (k : Nat)
+      (aChild : Inst a s k a') (bound : b.lbr ≤ k)
+      : Inst (.app a b) s k (.app a' b)
+  -- rule.rs Rule::expr_substitution("inst", "lam-skip-domain")
+  | inst_lam_skip_domain (a b b' : Expr) (s : List Expr) (k : Nat)
+      (bound : a.lbr ≤ k) (bChild : Inst b s (k + 1) b')
+      : Inst (.lam a b) s k (.lam a b')
+  -- rule.rs Rule::expr_substitution("inst", "pi-skip-domain")
+  | inst_pi_skip_domain (a b b' : Expr) (s : List Expr) (k : Nat)
+      (bound : a.lbr ≤ k) (bChild : Inst b s (k + 1) b')
+      : Inst (.pi a b) s k (.pi a b')
 
 inductive Abs : Expr → List Expr → Nat → Nat → Expr → Prop where
   -- rule.rs Rule::expr_substitution("abs", "skip")
