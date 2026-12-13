@@ -62,16 +62,26 @@ theorem localInst_hd {e A d j out} (h : Inst e [.fvar d A] j out) : ∀ k, hdIdx
     rw [List.mem_singleton.mp (List.mem_of_getElem? (lookupExpr hit))]
     cases k <;> rfl
   | inst_proj => intro k; cases k <;> rfl
-  | inst_app a b a' b' s j scope aChild bChild ih₁ ih₂ =>
+  | inst_app a b a' b' s j aChild bChild ih₁ ih₂ =>
     intro k'; cases k' with
     | zero => exact ih₁ hs 0
     | succ k' => rfl
   | inst_lam => intro k; cases k <;> rfl
-  | inst_pi a b a' b' s j scope aChild bChild ih₁ ih₂ =>
+  | inst_pi a b a' b' s j aChild bChild ih₁ ih₂ =>
     intro k'; cases k' with
     | zero => rfl
     | succ k' => exact ih₂ hs k'
   | inst_let => intro k; cases k <;> rfl
+  | inst_app_skip_fn => intro k; cases k <;> rfl
+  | inst_app_skip_arg _ _ _ _ _ _ _ ih =>
+    intro k; cases k with
+    | zero => exact ih hs 0
+    | succ k => rfl
+  | inst_lam_skip_domain => intro k; cases k <;> rfl
+  | inst_pi_skip_domain _ _ _ _ _ _ _ ih =>
+    intro k; cases k with
+    | zero => rfl
+    | succ k => exact ih hs k
 
 theorem linst_hd {e us out} (h : LInst e us out) : ∀ k, hdIdx k out = hdIdx k e := by
   induction h with

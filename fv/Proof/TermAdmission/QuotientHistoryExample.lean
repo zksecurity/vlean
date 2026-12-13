@@ -41,12 +41,12 @@ private theorem replacement (x : Expr) (hx : x.lbr = 0) (e : Expr) (k : Nat)
   case app a b ia ib =>
     have h : fragment a = true ∧ fragment b = true := by simpa only [fragment,Bool.and_eq_true] using fr
     change max a.lbr b.lbr ≤ _ at bound
-    exact .inst_app _ _ _ _ _ _ scope (ia _ h.1 (by omega))
+    exact .inst_app _ _ _ _ _ _ (ia _ h.1 (by omega))
       (ib _ h.2 (by omega))
   case pi a b ia ib =>
     have h : fragment a = true ∧ fragment b = true := by simpa only [fragment,Bool.and_eq_true] using fr
     change max a.lbr (b.lbr-1) ≤ _ at bound
-    exact .inst_pi _ _ _ _ _ _ scope (ia _ h.1 (by omega)) (ib _ h.2 (by omega))
+    exact .inst_pi _ _ _ _ _ _ (ia _ h.1 (by omega)) (ib _ h.2 (by omega))
   all_goals contradiction
 
 private theorem piCheck {E : Environment} {a b : Expr} {u v w : Level}

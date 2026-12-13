@@ -72,7 +72,8 @@ theorem piTailSubst {t out : Expr} {u : Level} {n k : Nat} {xs : List Expr}
   | pi_tail_step a b _ n prev ih =>
     cases inst with
     | inst_skip => exact .pi_tail_step _ _ _ _ (eq.symm ▸ prev)
-    | inst_pi _ _ _ _ _ _ _ _ body => exact .pi_tail_step _ _ _ _ (ih body eq)
+    | inst_pi _ _ _ _ _ _ _ body => exact .pi_tail_step _ _ _ _ (ih body eq)
+    | inst_pi_skip_domain _ _ _ _ _ _ body => exact .pi_tail_step _ _ _ _ (ih body eq)
 
 theorem syntacticOpening {Γ : Context} {annotations : Nat → Option Nat} {raw : Bool} {shared : Nat}
     {t out : Expr} {xs ds : List Expr} (shape : FormerSpine t) (h : Opens annotations Γ raw shared t xs ds out) :
