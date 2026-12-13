@@ -14,7 +14,7 @@ use crate::{
 
 /// Group name and member rule AIRs, in selector order.
 pub const GROUPS: &[(&str, &[&str])] = &[
-    // Keep room for the four CompactInst shortcuts under the 256-AIR
+    // Keep room for the four Inst shortcuts under the 256-AIR
     // recursion limit. Keep the two constructor shapes separate so a
     // let-only trace does not pay for projection slot openings.
     (
