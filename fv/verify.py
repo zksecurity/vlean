@@ -441,6 +441,11 @@ def check_proof_theorems(extra, sandboxed):
     # proof-side theorems, not comparator statement holes: each must exist, build and use only the
     # permitted axioms.
     theorems = {
+        "Proof.J0.Game": [
+            "VLean.J0.Encoding.mem_logOf",
+            "VLean.J0.Encoding.bad_logOf_iff",
+            "VLean.J0.Encoding.soundness_game",
+        ],
         "Proof.J0.Encoding": [
             "VLean.J0.Encoding.unpack_length",
             "VLean.J0.Encoding.pack_unpack",
