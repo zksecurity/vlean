@@ -2,11 +2,12 @@
 J0, the join over link proofs. From a satisfying trace of the exported
 application AIRs with the boundary of Spec.J0.Boundary, recover an actual
 join of the verified child statements, check their key profiles and justify
-range and power lookups. A false accumulator statement with true children
+compression, range and power lookups. A false accumulator statement with true children
 then implies a bad compression event in the same execution.
 
 The theorem starts after extraction. The recursive verifier supplies the
-verified children, net public values and private lookup requests. Poseidon
+verified children, two public value sends, one evaluator read per index
+and unit lookup requests. Poseidon
 supplies logged compression records. The consumer pins J0's public key
 profile. The probability of Bad, the recursive verifier and the permutation
 are outside this challenge.
@@ -23,12 +24,28 @@ set_option autoImplicit false
 namespace VLean.J0
 open Swirl
 
+/-- Before netting the two public value sends against the evaluator read,
+balance itself forces the read to agree with the verified child. -/
+theorem public_values (s : Setup) (log : Log) (p : Pins) (a : Child) (b : Option Child)
+    (out : Roots) (heights : List (Option Nat)) (witness : List (Option Trace))
+    (stock : List Event) (read : F → F → F → F)
+    (ha : a.Sized) (hb : ∀ c ∈ b, c.Sized)
+    (limit : stock.length ≤ 1024 * 2^19) (hs : ∀ e ∈ stock, StockEvent log e) :
+    Sat Generated.circuit s.params (publicValues p out) heights witness
+        ((childEvents a b ++ stock) ++ evaluatorEvents a b read) ↔
+      Sat Generated.circuit s.params (publicValues p out) heights witness (childEvents a b ++ stock) ∧
+      ∀ i air j v, ((15, [i, air, j, v]), 1) ∈ childEvents a b → read i air j = v := by
+  sorry
+
 theorem circuit_sound (s : Setup) (log : Log) (p : Pins) (a : Child) (b : Option Child)
     (out : Roots) (heights : List (Option Nat)) (witness : List (Option Trace))
     (stock : List Event) (setup : s.Logged log)
     (sat : Accepted s log p a b out heights witness stock) :
     (∀ c ∈ a :: b.toList, Authenticated p c) ∧
     ValidJoin log ((a :: b.toList).map Child.roots) out ∧
+    (∀ msg, ((2, msg), 1) ∈ stock → ∃ c ∈ log,
+      c.left.length = 8 ∧ c.right.length = 8 ∧ c.out.length = 8 ∧
+      msg = c.left ++ c.right ++ List.zipWith (· - ·) c.out c.left) ∧
     (∀ msg, ((17, msg), 1) ∈ stock →
       ∃ x : F, (msg = [x, 8] ∧ x.val < 256) ∨ (msg = [x, 5] ∧ x.val < 32)) ∧
     (∀ msg, ((18, msg), 1) ∈ stock →
