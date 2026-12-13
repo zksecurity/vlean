@@ -16,9 +16,11 @@ joint satisfiability. In particular, different models can interpret an
 opaque constant differently. The consumer audits the intended meaning.
 -/
 import ConLeche.IsModel
+import VCVio.OracleComp.Constructions.SampleableType.Basic
 
 set_option autoImplicit false
 namespace VLean.EndToEnd
+open scoped ENNReal
 universe u
 
 /-- An axiom permission includes the definitions on which its type depends. -/
@@ -50,43 +52,30 @@ def N : Nat := 2013265921 ^ 8
 abbrev Digest := Fin N
 abbrev Block := Digest × Digest
 
-/-- A deterministic adaptive computation. Fixing arbitrary independent
-prover coins gives such a computation. The continuation sees only the reply. -/
-inductive Oracle (α : Type) where
-  | done (a : α)
-  | ask (inverse : Bool) (x : Block) (next : Block → Oracle α)
+inductive Request where
+  | forward (x : Block)
+  | inverse (y : Block)
 
-def Oracle.bind {α β : Type} (m : Oracle α) (f : α → Oracle β) : Oracle β :=
-  match m with
-  | .done a => f a
-  | .ask inv x next => .ask inv x fun y => (next y).bind f
+abbrev permSpec := Request →ₒ Block
 
-instance : Monad Oracle where
-  pure := .done
-  bind := Oracle.bind
+/-- A permutation pair is uniquely identified by its forward input. Thus a
+forward query followed by the corresponding inverse costs just one pair.
+The transcript is private to the handler. -/
+abbrev Run := StateT (Finset Block) ProbComp
 
-abbrev Log := List (Block × Block)
+def permutation (p : Equiv.Perm Block) : QueryImpl permSpec Run
+  | .forward x => do
+    modify (insert x)
+    return p x
+  | .inverse y => do
+    let x := p.symm y
+    modify (insert x)
+    return x
 
-/-- Lazy sampling without replacement. Store pairs in forward orientation.
-Only a fresh pair costs budget. Exceeding the budget aborts with no win.
-This finite sum is a mathematical definition, never meant to be evaluated. -/
-noncomputable def probability (m : Oracle Bool) (remaining : Nat) (log : Log) : Rat :=
-  match m with
-  | .done b => if b then 1 else 0
-  | .ask inv x next =>
-    let table := if inv then log.map Prod.swap else log
-    match table.lookup x with
-    | some y => probability (next y) remaining log
-    | none =>
-      match remaining with
-      | 0 => 0
-      | q + 1 =>
-        let ds := List.finRange N
-        let fresh := (ds.flatMap fun a => ds.map fun b => (a, b)).filter fun y =>
-          !(table.any fun pair => pair.2 == y)
-        (fresh.map fun y =>
-          probability (next y) q ((if inv then (y, x) else (x, y)) :: log)).sum /
-          (fresh.length : Rat)
+/-- Only the prover has access to independent private random draws. -/
+def proverOracle (p : Equiv.Perm Block) : QueryImpl (unifSpec + permSpec) Run
+  | .inl n => liftM (ProbComp.uniformFin n)
+  | .inr req => permutation p req
 
 structure Roots where
   before : Digest
@@ -138,22 +127,22 @@ precomputed hashes through the oracle. Failure aborts without resampling.
 All application hashes use the feed-forward compression and zero-initialized
 chains of docs/hashing.md, including the accumulator leaf and node below. -/
 structure System (W Public : Type) where
-  setup : Oracle (Option Public)
+  setup : OracleComp permSpec (Option Public)
   empty : Public → Digest
-  kernel : Public → Batch → W → Oracle Bool
-  link : Public → Roots → W → Batch → Oracle Bool
-  unary : {c p : Layer} → Edge c p → Public → Roots → W → Roots → Oracle Bool
-  binary : {c p : Layer} → Edge c p → Public → Roots → W → Roots → Roots → Oracle Bool
+  kernel : Public → Batch → W → OracleComp permSpec Bool
+  link : Public → Roots → W → Batch → OracleComp permSpec Bool
+  unary : {c p : Layer} → Edge c p → Public → Roots → W → Roots → OracleComp permSpec Bool
+  binary : {c p : Layer} → Edge c p → Public → Roots → W → Roots → Roots → OracleComp permSpec Bool
   /-- Compute the statement address and interface from the consumer's input,
   and the canonical axiom-set digest from the selected permissions. Reject
   duplicates. Return the tagged accumulator leaf of the resulting core. -/
-  leaf : Public → Claim → List Permission → Oracle (Option Digest)
-  node : Public → Digest → Digest → Oracle Digest
+  leaf : Public → Claim → List Permission → OracleComp permSpec (Option Digest)
+  node : Public → Digest → Digest → OracleComp permSpec Digest
 
 variable {W Public : Type}
 
 def visit (s : System W Public) (pub : Public) {l : Layer} :
-    Roots → Tree W l → Oracle Bool
+    Roots → Tree W l → OracleComp permSpec Bool
   | expected, .link out w claim actual kw => do
     unless expected == out && claim == actual do return false
     unless ← s.link pub out w claim do return false
@@ -169,7 +158,7 @@ def visit (s : System W Public) (pub : Public) {l : Layer} :
     visit s pub right b
 
 def verify (s : System W Public) (pub : Public) (c : Claim) (a : Answer W) :
-    Oracle Bool := do
+    OracleComp permSpec Bool := do
   let expected := Roots.mk (s.empty pub) a.root
   let ok ← match a.proof with
     | .first t => visit s pub expected t
@@ -181,20 +170,30 @@ def verify (s : System W Public) (pub : Public) (c : Claim) (a : Answer W) :
     if right then s.node pub sibling x else s.node pub x sibling) leaf
   return root == a.root
 
-def experiment (s : System W Public) (c : Claim)
-    (prover : Public → Oracle (Answer W)) : Oracle Bool := do
-  let some pub ← s.setup | return false
-  let a ← prover pub
-  verify s pub c a
+abbrev Prover (W Public : Type) := Public → OracleComp (unifSpec + permSpec) (Answer W)
+
+/-- All phases see the same permutation through their respective oracles. -/
+def experiment (s : System W Public) (c : Claim) (prover : Prover W Public)
+    (p : Equiv.Perm Block) : Run Bool := do
+  let some pub ← simulateQ (permutation p) s.setup | return false
+  let a ← simulateQ (proverOracle p) (prover pub)
+  simulateQ (permutation p) (verify s pub c a)
+
+/-- Sample one uniform permutation of the whole domain. Count distinct pairs
+across the entire experiment. An over-budget run loses unconditionally. -/
+noncomputable def game (s : System W Public) (c : Claim) (prover : Prover W Public)
+    (q : Nat) : ProbComp Bool := do
+  let p ← uniformSample (Equiv.Perm Block)
+  let (accepted, seen) ← (experiment s c prover p).run ∅
+  return accepted && decide (seen.card ≤ q)
 
 /-- Proposed bound for a repeated compression output or a return to zero.
 At i exposed pairs, all prior outputs (including headers and intermediate
 states) and zero give at most i + 1 targets. Feed-forward leaves at most N
 hits per target in either direction. Showing that every unsound acceptance
 forces one of these events is part of the goal. -/
-def errorBound (q : Nat) : Rat :=
-  min 1 (((List.range q).map fun i =>
-    (((i + 1) * N : Nat) : Rat) / ((N * N - i : Nat) : Rat)).sum)
+noncomputable def errorBound (q : Nat) : ℝ≥0∞ :=
+  min 1 (∑ i ∈ Finset.range q, ((i + 1) * N : ℝ≥0∞) / ↑(N * N - i))
 
 /-- Headline goal for a fixed implementation and a consumer-audited claim.
 The intended theorem covers every input meeting the contract on Claim.
@@ -206,7 +205,7 @@ bound on honest acceptance. -/
 def Soundness (s : System W Public) (c : Claim) : Prop :=
   ∀ (V : Type u) [ConLeche.SetTheory V],
     ¬ HasModel V c →
-    ∀ (prover : Public → Oracle (Answer W)) (q : Nat), q ≤ N * N →
-      probability (experiment s c prover) q [] ≤ errorBound q
+    ∀ (prover : Prover W Public) (q : Nat), q ≤ N * N →
+      𝒟[game s c prover q] {true} ≤ errorBound q
 
 end VLean.EndToEnd

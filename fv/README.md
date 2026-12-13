@@ -199,6 +199,21 @@ was pinned before the nested port either. The premises marked `-- added:` in `fv
 circuit; the Challenge header lists where. The claim concerns term-level rules,
 not circuit execution, hashing or batch verification.
 
+## Standalone end-to-end goal
+
+[`Spec/EndToEnd.lean`](Spec/EndToEnd.lean) defines `VLean.EndToEnd.Soundness`.
+For a fixed theorem and its statement dependencies with no joint model, the
+goal bounds the probability that a prover wins from the empty accumulator.
+It assumes recursive extraction and checks the public values down to the
+batch witnesses. Local circuit checks and consumer encodings are parameters.
+There is no proof or comparator challenge for this goal.
+
+The game uses VCVio's `OracleComp` and `simulateQ`. Setup, prover and verifier
+share a single uniform permutation. A pair counts once, even if queried in
+both directions. The prover can also draw private randomness. Only this
+standalone specification imports VCVio. To build it alone, run
+`lake build Spec.EndToEnd` from `fv/`.
+
 ## Trusted and untrusted
 
 `fv/Spec` is trusted: the rules, the admission relation, the translation, the

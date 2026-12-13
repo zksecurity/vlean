@@ -140,42 +140,44 @@ for source, digest in pins.items():
 
 require(list(root.glob("lakefile.*")) == [root / "lakefile.toml"], "Expected only lakefile.toml")
 require(Path("lean-toolchain").read_bytes() == b"leanprover/lean4:v4.36.0\n", "Unexpected lean-toolchain")
-url = "https://github.com/leanprover/con-leche"
-rev = "f619b39396be03e2a51ee96aa9ff20f9df6f3b78"
 package = tomllib.loads(Path("lakefile.toml").read_text())
 require(package == {
     "name": "vlean-fv", "defaultTargets": ["Spec", "Proof"],
     "lean_lib": [{"name": n, "globs": [n + ".+"]} for n in ("Spec", "Proof")],
-    "require": [{"name": "con-leche", "git": url, "rev": rev}],
+    "require": [
+        {"name": "con-leche", "git": "https://github.com/leanprover/con-leche",
+         "rev": "f619b39396be03e2a51ee96aa9ff20f9df6f3b78"},
+        {"name": "VCVio", "git": "https://github.com/Verified-zkEVM/VCVio",
+         "rev": "8781becff83faa559bfd1f1abf376d6e3ecd8f2d"},
+    ],
 }, "Unexpected lakefile.toml configuration")
-expected_manifest = {
-    "version": "1.3.0", "name": "«vlean-fv»", "lakeDir": ".lake",
-    "packagesDir": ".lake/packages", "fixedToolchain": False,
-    "packages": [{"name": "«con-leche»", "type": "git", "url": url, "rev": rev,
-                  "inputRev": rev, "subDir": None, "scope": "", "inherited": False,
-                  "manifestFile": "lake-manifest.json", "configFile": "lakefile.lean"}],
-}
-manifest = read_json(Path("lake-manifest.json"))
-# JSON distinguishes false from 0, which Python dictionary equality treats as equal.
-require(json.dumps(manifest, sort_keys=True) == json.dumps(expected_manifest, sort_keys=True),
+# Pin the complete Lake resolution, including VCVio's transitive dependencies,
+# before asking Lake to load any of their configuration files.
+manifest = Path("lake-manifest.json")
+require(hashlib.sha256(manifest.read_bytes()).hexdigest() ==
+        "9519056a68d00a77df35f2791c31f8f8eba1331ef67b31c202dd7ecac7250ae3",
         "Unexpected lake-manifest.json configuration")
+packages = root / ".lake/packages"
+dep = packages / "con-leche"
+revisions = {packages / p["name"].strip("«»"): p["rev"] for p in read_json(manifest)["packages"]}
 
-dep = root / ".lake/packages/con-leche"
+def check_checkout(*, allow_missing=False):
+    for directory, rev in revisions.items():
+        if allow_missing and not directory.exists():
+            continue
+        git = ["git", "-C", directory]
+        require(subprocess.check_output(git + ["rev-parse", "HEAD"], text=True).strip() == rev,
+                f"Expected {directory.name} at the pinned revision")
+        require(not subprocess.check_output(git + ["status", "--porcelain", "--untracked-files=all"]),
+                f"Expected a clean {directory.name} checkout")
 
-def check_checkout():
-    git = ["git", "-C", dep]
-    require(subprocess.check_output(git + ["rev-parse", "HEAD"], text=True).strip() == rev,
-            "Expected con-leche at the pinned revision")
-    require(not subprocess.check_output(git + ["status", "--porcelain", "--untracked-files=all"]),
-            "Expected a clean con-leche checkout")
-
-if dep.exists():
-    check_checkout()
+check_checkout(allow_missing=True)
 src_path = subprocess.check_output(["lake", "env", "printenv", "LEAN_SRC_PATH"], text=True).rstrip("\n")
-check_checkout()  # Lake can fetch the pin on the first run.
+check_checkout()  # Lake can fetch the pins on the first run.
 toolchain = Path(subprocess.check_output(["lean", "--print-prefix"], text=True).strip()).resolve()
 # Lake advertises auxiliary search roots, but only library sources may enter the closure below.
-allowed = {root, dep, dep / "tests", dep / "whitepaper", toolchain / "src/lean/lake"}
+allowed = {root, *revisions, dep / "tests", dep / "whitepaper", toolchain / "src/lean/lake",
+           packages / "PolyFun/scripts", packages / "VCVio/scripts"}
 require(all(p and Path(p).resolve() in allowed for p in src_path.split(os.pathsep)),
         "Unexpected directory in LEAN_SRC_PATH")
 
@@ -220,12 +222,13 @@ with ThreadPoolExecutor(max_workers=6) as executor:
         pending = [Path(line) for imports in executor.map(source_imports, frontier)
                    for line in imports]
 
-# The standalone goal has no comparator challenge. It may only use sources
-# already checked above and must stay outside the challenges' dependencies.
+# Only the standalone goal can import VCVio. Keep the comparator challenges'
+# source closure restricted to the same toolchain, Spec and con-leche as before.
 goal = modules["Spec.EndToEnd"].resolve()
 require(goal not in seen, "Spec.EndToEnd must stay independent of the comparator challenges")
-require(all(Path(path).resolve() in seen for path in source_imports(goal)),
-        "Spec.EndToEnd imports sources outside the checked closure")
+sampler = packages / "VCVio/VCVio/OracleComp/Constructions/SampleableType/Basic.lean"
+require({Path(path).resolve() for path in source_imports(goal)} - seen == {sampler},
+        "Expected only the pinned VCVio sampler outside the checked closure for Spec.EndToEnd")
 seen.add(goal)
 unreachable = sorted(str(path) for path in modules.values() if path.resolve() not in seen)
 require(not unreachable, f"Trusted sources outside the challenge import closure: {', '.join(unreachable)}")

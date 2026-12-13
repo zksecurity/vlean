@@ -13,3 +13,8 @@ globs = ["Proof.+"]
 name = "con-leche"
 git = "https://github.com/leanprover/con-leche"
 rev = "f619b39396be03e2a51ee96aa9ff20f9df6f3b78"
+
+[[require]]
+name = "VCVio"
+git = "https://github.com/Verified-zkEVM/VCVio"
+rev = "8781becff83faa559bfd1f1abf376d6e3ecd8f2d"
