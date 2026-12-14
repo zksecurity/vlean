@@ -561,6 +561,14 @@ fn main() -> Result<()> {
         serde_json::json!(vlean_hash::to_u32s(&vk.pre_hash)) == pins["J0"]["pre_hash"],
         "J0 pre-hash differs from the production pin"
     );
+    // J0's pre-hash does not cover the link DAG in the cached partition.
+    // Commit that key with the same engine as the consumer.
+    let link = first.child_pin(0)?;
+    ensure!(
+        serde_json::json!(vlean_hash::to_u32s(&link.cached_commit)) == pins["L"]["cache"]
+            && serde_json::json!(vlean_hash::to_u32s(&link.vk_pre_hash)) == pins["L"]["pre_hash"],
+        "link key differs from the production pin"
+    );
     // AIR 20 sends each link public value twice. Each public variable in
     // the authenticated child DAG consumes one copy on AIR 3.
     for (i, air) in first.child().inner.per_air.iter().enumerate() {
