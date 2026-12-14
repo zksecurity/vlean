@@ -1,14 +1,23 @@
-import Proof.J0.Double
 import Proof.J0.Examples
-import Proof.J0.Item
-import Proof.J0.Key
-import Proof.J0.Path
+import Proof.J0.Normalize
 import Proof.J0.Routing
-import Proof.J0.Statement
 
 set_option autoImplicit false
 namespace VLean.J0
 open Swirl
+
+/-- Before netting the two public value sends against the evaluator read,
+balance itself forces the read to agree with the verified child. -/
+theorem public_values (s : Setup) (log : Log) (p : Pins) (a : Child) (b : Option Child)
+    (out : Roots) (heights : List (Option Nat)) (witness : List (Option Trace))
+    (stock : List Event) (read : F → F → F → F)
+    (ha : a.Sized) (hb : ∀ c ∈ b, c.Sized)
+    (limit : stock.length ≤ 1024 * 2^19) (hs : ∀ e ∈ stock, StockEvent log e) :
+    Sat Generated.circuit s.params (publicValues p out) heights witness
+        ((childEvents a b ++ stock) ++ evaluatorEvents a b read) ↔
+      Sat Generated.circuit s.params (publicValues p out) heights witness (childEvents a b ++ stock) ∧
+      ∀ i air j v, ((15, [i, air, j, v]), 1) ∈ childEvents a b → read i air j = v := by
+  exact normalize_pvs s log p a b out heights witness stock read ha hb limit hs local_pv_reads
 
 theorem circuit_sound (s : Setup) (log : Log) (p : Pins) (a : Child) (b : Option Child)
     (out : Roots) (heights : List (Option Nat)) (witness : List (Option Trace))
