@@ -205,6 +205,9 @@ The [J0 challenge](Spec/J0/Challenge.lean) starts with an extracted witness for
 the first join layer over link proofs. Its main results separate circuit
 execution from the cryptographic argument.
 
+* `verifier_lookups` validates the verifier's compression, range and power
+  requests with arbitrary events on all other buses. This lets the verifier
+  rely on these lookups before it establishes the child claims.
 * `public_values` justifies canceling one of the two sends for each verified
   child value. The evaluator's read is a free witness value. Balance forces
   it to equal the supplied value since the application AIRs only read this bus.
@@ -256,24 +259,25 @@ provider multiplicities on lookup tables. A path step requests the byte
 rank. Item branches similarly have two strictly smaller positive sizes.
 
 The consumer checks the J0 key, its link-key cache and the expected public
-profile. The omitted recursive verifier supplies the child claims, their
-cache and pre-hash, two sends per public value and one evaluator read per
-position. Its other enabled requests contribute one event of count one
-per register and row. The messages can be arbitrary. Poseidon compression
-providers must be supported by calls in the
-same log. The bus carries raw outputs, so the log adds back the left input.
+profile. The omitted recursive verifier supplies one or two child claims,
+their cache and pre-hash, two sends per public value and one enabled
+evaluator read per position. The verifier is responsible for enabling
+that read for each present child. Its other enabled requests contribute one
+event of count one per register and row. The messages can be arbitrary.
+Poseidon compression providers must be supported by calls in the same log.
+The bus carries raw outputs, so the log adds back the left input.
 The NODE and EMPTY constants are setup slots tied to logged header calls.
 The production constants instantiate these slots for the differential test.
 
 The [exporter](../crates/vlean-join/examples/export_j0_vk.rs) checks the
-production J0 pre-hash, the register inventory on shared buses, the stock
-event bound, every public variable in the link DAG and every use of the
-substituted setup constants. All verification modes regenerate the file byte
-for byte and [compare](CheckJ0.lean) accumulator headers, stack widths on 12
+production J0 pre-hash, the link key's cached commitment and pre-hash,
+the register inventory on shared buses, the stock event bound, every public
+variable in the link DAG and every use of the substituted setup constants.
+All verification modes regenerate the file byte for byte and
+[compare](CheckJ0.lean) accumulator headers, stack widths on 12
 layouts and all constraint values, bus messages and signed counts on 80
-frames with Rust. Use
-the repository's pinned Rust and Lean toolchains. To check just this challenge
-with the shared link checks, run
+frames with Rust. Use the repository's pinned Rust and Lean toolchains.
+To check just this challenge with the shared link checks, run
 
 ```sh
 python3 fv/verify.py --challenge j0

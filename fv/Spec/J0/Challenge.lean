@@ -5,15 +5,17 @@ join of the verified child statements, check their key profiles and justify
 compression, range and power lookups. A false accumulator statement with
 true children then implies a bad compression event in the same execution.
 
-The theorem starts after extraction. The recursive verifier supplies the
-verified children, two public value sends, one evaluator read per index
-and unit lookup requests. Poseidon supplies logged compression records.
-The consumer pins J0's public key
-profile. The probability of Bad, the recursive verifier and the permutation
-are outside this challenge.
+The theorems start after extraction. Given unit lookup requests and logged
+Poseidon providers, verifier_lookups validates shared lookups independently
+of child verification. For the join, the recursive verifier supplies one or
+two verified children, two public value sends and one enabled evaluator
+read per index. The consumer pins J0's public key profile and link cache.
+The probability of Bad, the recursive verifier and the permutation are
+outside this challenge.
 
 verify.py regenerates Spec.J0.Generated using the production key and checks
-the pre-hash against crates/vlean-join/tests/join/tests/production_key_pins.json.
+the J0 pre-hash and both link pins against
+crates/vlean-join/tests/join/tests/production_key_pins.json.
 The exporter is crates/vlean-join/examples/export_j0_vk.rs. CheckJ0.lean
 compares evaluations with crates/vlean-prove/src/kernel/interactions.rs,
 accumulator headers with crates/vlean-hash/src/lib.rs, and stack widths
@@ -26,6 +28,22 @@ import Spec.J0.Boundary
 set_option autoImplicit false
 namespace VLean.J0
 open Swirl
+
+/-- Resolve all verifier lookups before assuming anything about child claims,
+public-value reads or the events on any other bus. -/
+theorem verifier_lookups (s : Setup) (log : Log) (p : Pins) (out : Roots)
+    (heights : List (Option Nat)) (witness : List (Option Trace)) (boundary : List Event)
+    (limit : boundary.length ≤ 1024 * 2^19)
+    (shared : ∀ e ∈ boundary, e.1.1 ∈ [2, 17, 18] → StockEvent log e)
+    (sat : Sat Generated.circuit s.params (publicValues p out) heights witness boundary) :
+    (∀ msg, ((2, msg), 1) ∈ boundary → ∃ c ∈ log,
+      c.left.length = 8 ∧ c.right.length = 8 ∧ c.out.length = 8 ∧
+      msg = c.left ++ c.right ++ List.zipWith (· - ·) c.out c.left) ∧
+    (∀ msg, ((17, msg), 1) ∈ boundary →
+      ∃ x : F, (msg = [x, 8] ∧ x.val < 256) ∨ (msg = [x, 5] ∧ x.val < 32)) ∧
+    (∀ msg, ((18, msg), 1) ∈ boundary →
+      ∃ x : F, msg = [x, (2 : F) ^ x.val] ∧ x.val < 32) := by
+  sorry
 
 /-- Before netting the two public value sends against the evaluator read,
 balance itself forces the read to agree with the verified child. -/
