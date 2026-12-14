@@ -6,6 +6,22 @@ set_option autoImplicit false
 namespace VLean.J0
 open Swirl
 
+/-- Resolve all verifier lookups before assuming anything about child claims,
+public-value reads or the events on any other bus. -/
+theorem verifier_lookups (s : Setup) (log : Log) (p : Pins) (out : Roots)
+    (heights : List (Option Nat)) (witness : List (Option Trace)) (boundary : List Event)
+    (limit : boundary.length ≤ 1024 * 2^19)
+    (shared : ∀ e ∈ boundary, e.1.1 ∈ [2, 17, 18] → StockEvent log e)
+    (sat : Sat Generated.circuit s.params (publicValues p out) heights witness boundary) :
+    (∀ msg, ((2, msg), 1) ∈ boundary → ∃ c ∈ log,
+      c.left.length = 8 ∧ c.right.length = 8 ∧ c.out.length = 8 ∧
+      msg = c.left ++ c.right ++ List.zipWith (· - ·) c.out c.left) ∧
+    (∀ msg, ((17, msg), 1) ∈ boundary →
+      ∃ x : F, (msg = [x, 8] ∧ x.val < 256) ∨ (msg = [x, 5] ∧ x.val < 32)) ∧
+    (∀ msg, ((18, msg), 1) ∈ boundary →
+      ∃ x : F, msg = [x, (2 : F) ^ x.val] ∧ x.val < 32) := by
+  exact shared_lookups s log p out heights witness boundary limit shared sat
+
 /-- Before netting the two public value sends against the evaluator read,
 balance itself forces the read to agree with the verified child. -/
 theorem public_values (s : Setup) (log : Log) (p : Pins) (a : Child) (b : Option Child)
