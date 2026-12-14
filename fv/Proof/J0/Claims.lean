@@ -31,7 +31,7 @@ private theorem mem_pvEvents {slot air : F} {xs : List F} {e : Event}
   obtain ⟨⟨v, j⟩, hm, rfl⟩ := List.mem_map.mp h
   exact ⟨j, v, List.mem_zipIdx_iff_getElem?.mp hm, rfl⟩
 
-private theorem mem_events {c : Child} {slot : F} {e : Event} (h : e ∈ c.events slot) :
+theorem mem_events {c : Child} {slot : F} {e : Event} (h : e ∈ c.events slot) :
     (∃ (j : Nat) (v : F), c.keyValues[j]? = some v ∧
       e = ((15, [slot, 0, ofNat j, v]), 1)) ∨
     (∃ (j : Nat) (v : F), c.roots.values[j]? = some v ∧
@@ -44,7 +44,7 @@ private theorem mem_events {c : Child} {slot : F} {e : Event} (h : e ∈ c.event
   · exact .inr (.inr (.inl h))
   · exact .inr (.inr (.inr h))
 
-private theorem mem_childEvents {a : Child} {b : Option Child} {e : Event}
+theorem mem_childEvents {a : Child} {b : Option Child} {e : Event}
     (h : e ∈ childEvents a b) : e ∈ a.events 0 ∨ ∃ c, b = some c ∧ e ∈ c.events 1 := by
   simp only [childEvents, List.mem_append, List.mem_flatMap] at h
   rcases h with h | ⟨c, hc, he⟩
