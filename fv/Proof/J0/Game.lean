@@ -1,13 +1,14 @@
 import Proof.J0.Encoding
 import Proof.J0.Solution
 
-/-! Bridge from the exposed pairs of the EndToEnd game to the J0 transcript. -/
+/-! J0 soundness in the digest types of EndToEnd, for any permutation and
+finite input set. Relating that set to the game handler is a separate step. -/
 
 set_option autoImplicit false
 namespace VLean.J0.Encoding
 open Swirl
 
-/-- The transcript of the game: the call of every exposed input. -/
+/-- One compression call per exposed permutation input. -/
 noncomputable def logOf (p : Equiv.Perm EndToEnd.Block) (seen : Finset EndToEnd.Block) : Log :=
   seen.toList.map (call p)
 
@@ -74,7 +75,7 @@ theorem bad_logOf_iff (p : Equiv.Perm EndToEnd.Block) (seen : Finset EndToEnd.Bl
     · exact .inl ⟨_, ⟨x, hx, rfl⟩, (pack_eq_zero _ _).1 h⟩
     · exact .inr ⟨_, ⟨x, hx, rfl⟩, _, ⟨y, hy, rfl⟩, (key x y).2 h⟩
 
-/-- J0 soundness for the transcript of a game run and a parent claim given as game digests. -/
+/-- J0 soundness for the specified input set and a parent claim given as game digests. -/
 theorem soundness_game (s : Setup) (p : Equiv.Perm EndToEnd.Block)
     (seen : Finset EndToEnd.Block) (pins : Pins) (a : Child) (b : Option Child)
     (parent : EndToEnd.Roots) (heights : List (Option Nat)) (witness : List (Option Trace))
