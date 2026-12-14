@@ -276,8 +276,8 @@ theorem accepted_replace2 :
 /-! ## Rearrange into a branch
 
 The child `E → t` is rearranged to `x`, a branch over `E` and `y`, where `y` is
-the leaf of `core` and opens to `t` on the left of `E`. The power table uses its
-row 31 once on both of its buses, which the stock answers with unit sends. -/
+the leaf of `core` and opens to `t` on the left of `E`. The verifier requests
+the leaf compressions and the last entries of both lookup tables. -/
 
 namespace Rearrange
 
@@ -307,7 +307,7 @@ def parent : Roots := ⟨r0, x⟩
 /-- The compressions of the branch row, then of the Path step row. -/
 def calls : List Call := [⟨nodeState, emptyRoot, mi⟩, ⟨mi, y, x⟩, ⟨nodeState, y, mp⟩, ⟨mp, sib, t⟩]
 
-/-- `y = hash(LEAF; core)`. No AIR requests these two compressions. -/
+/-- The verifier requests the two compressions of `y = hash(LEAF; core)`. -/
 def leafCalls : List Call := [⟨zero, header 82, leafState⟩, ⟨leafState, core, y⟩]
 
 def log : Log := setupLog ++ calls ++ leafCalls
@@ -327,8 +327,9 @@ def powerOnce : Trace :=
   ((List.range 32).map fun i =>
     #[ofNat i, ofNat (2 ^ i), if i = 31 then 1 else 0, if i = 31 then 1 else 0]).toArray
 
-/-- Two statement bytes, six branch bytes and the Path rank are zero; one statement byte is two. -/
-def ranges : Nat → F := fun i => if i = 0 then 9 else if i = 2 then 1 else 0
+/-- Two statement bytes, six branch bytes and the Path rank are zero.
+One statement byte is two and the verifier requests 255. -/
+def ranges : Nat → F := fun i => if i = 0 then 9 else if i = 2 ∨ i = 255 then 1 else 0
 
 def heights : List (Option Nat) := heightsWith 0 none (some 1) (some 2)
 
@@ -336,17 +337,20 @@ def witness : List (Option Trace) :=
   [some #[keyRow 0], some #[stmtRow], some unsetTrace, some (rangeTrace ranges),
    some powerOnce, none, some pathTrace, some itemTrace]
 
-/-- The sends answering the uses of row 31 of the power table. -/
-def units : List Event := [((17, [31, 5]), 1), ((18, [31, (2 : F) ^ 31]), 1)]
+/-- Unit requests from the verifier on all three shared lookup buses. -/
+def units : List Event :=
+  (leafCalls.map fun c => ((stockOf c).1, 1)) ++
+    [((17, [255, 8]), 1), ((17, [31, 5]), 1), ((18, [31, (2 : F) ^ 31]), 1)]
 
-def stock : List Event := calls.map stockOf ++ units
+def stock : List Event := (calls ++ leafCalls).map stockOf ++ units
 
 theorem sat : satCheck Generated.circuit setup.params (publicValues pins parent) heights witness
     (childEvents a none ++ stock) = true := by decide +kernel
 
 theorem accepted : Accepted setup log pins a none parent heights witness stock :=
   ⟨⟨rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, ⟨rfl, rfl⟩, rfl, rfl⟩, by simp, ⟨rfl, rfl⟩,
-    by decide +kernel, stock_ok_units log calls units (by decide +kernel) (by decide +kernel),
+    by decide +kernel,
+    stock_ok_units log (calls ++ leafCalls) units (by decide +kernel) (by decide +kernel),
     sat_of_check sat⟩
 
 theorem logged : setup.Logged log := by unfold Setup.Logged; decide +kernel
@@ -400,11 +404,13 @@ theorem accepted_opening :
       (core : Digest),
       Accepted s log p a none parent heights witness stock ∧ s.Logged log ∧ ¬ Bad log ∧
       parent.before = s.empty ∧ core.length = 8 ∧ Holds log (fun c => c = core) a.roots ∧
-      Under log core parent.after ∧ ((17, [31, 5]), 1) ∈ stock ∧
-      ((18, [31, (2 : F) ^ 31]), 1) ∈ stock :=
+      Under log core parent.after ∧
+      (∃ msg, ((2, msg), 1) ∈ stock) ∧ ((17, [255, 8]), 1) ∈ stock ∧
+      ((17, [31, 5]), 1) ∈ stock ∧ ((18, [31, (2 : F) ^ 31]), 1) ∈ stock :=
   ⟨setup, Rearrange.log, pins, Rearrange.a, Rearrange.parent, Rearrange.heights,
     Rearrange.witness, Rearrange.stock, Rearrange.core, Rearrange.accepted, Rearrange.logged,
-    Rearrange.not_bad, rfl, rfl, Rearrange.holds, Rearrange.under, by decide +kernel,
-    by decide +kernel⟩
+    Rearrange.not_bad, rfl, rfl, Rearrange.holds, Rearrange.under,
+    ⟨(stockOf ⟨zero, header 82, Rearrange.leafState⟩).1.2, by decide +kernel⟩,
+    by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 end VLean.J0.Examples
