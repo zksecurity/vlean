@@ -1,25 +1,22 @@
 /-
 What a statement of the join layer means, and when a join may output one
 from its verified children (DESIGN §§7.1–7.3 and 10.7, docs/hashing.md
-§§1–3 and 7). The circuit J0 checks this relation over link children; J
-checks the same relation over join children.
+§§1–3 and 7). The J0 challenge checks this relation over link children.
 
-A digest is the list of its BabyBear limbs. The circuit checks that each
-digest has eight limbs; nothing here depends on that.
+A digest is the list of its BabyBear limbs. The circuit interface fixes
+the length at eight limbs. The semantics here work at any length.
 
-Everything is relative to one transcript: the compression calls made in one
-execution, each recorded with its two inputs and its output. An accumulator
-object is a chain of logged calls that starts from zero, absorbs its tagged
-header and then its payload, so every intermediate state is in the
-transcript. The tags are those of `vlean_hash::tag`
-(crates/vlean-hash/src/lib.rs). No property of the compression function is
-assumed: binding of these objects is what the absence of `Bad` in the same
-transcript provides.
+One transcript records the inputs and output of each compression call
+made in an execution. An accumulator object is a chain of logged calls.
+It starts from zero and absorbs its tagged header and then its payload.
+Every intermediate state is in the transcript. The tags are those of
+`vlean_hash::tag` (crates/vlean-hash/src/lib.rs). The absence of `Bad` in
+that transcript gives binding without assuming global injectivity.
 
 The layer's AIRs start their hashes from precomputed constants. `Setup.Logged`
-lists the setup hash facts that tie those constants to the transcript. The
-comparison of the circuit's events and constraints with this relation is
-separate work.
+lists the setup hash facts that tie those constants to the transcript.
+`circuit_sound` in Spec.J0.Challenge states the connection between the
+exported circuit and `ValidJoin`.
 -/
 import Init
 
