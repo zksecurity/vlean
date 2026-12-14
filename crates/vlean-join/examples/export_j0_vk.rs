@@ -460,7 +460,7 @@ fn samples(airs: &[AirKey], skip: usize, max_log: usize) -> Result<()> {
     for i in MODELED {
         let air = &airs[i];
         let dag = &air.symbolic_constraints;
-        for seed in 0..10u64 {
+        for seed in 0..=10u64 {
             let mut state = seed;
             let mut vector = |n| {
                 (0..n)
@@ -476,13 +476,43 @@ fn samples(airs: &[AirKey], skip: usize, max_log: usize) -> Result<()> {
             };
             let first = seed & 1 == 0;
             let last = seed & 2 == 0;
-            let cur = vector(air.params.width.common_main);
-            let next = if first && last {
+            let mut cur = vector(air.params.width.common_main);
+            let mut next = if first && last {
                 cur.clone()
             } else {
                 vector(cur.len())
             };
-            let pv = vector(air.params.num_public_values);
+            let mut pv = vector(air.params.num_public_values);
+            // End each series with an accepting first row and a transition.
+            // The unset table is the only one with no live interaction.
+            if seed == 10 {
+                cur.fill(F::ZERO);
+                next.fill(F::ZERO);
+                pv.fill(F::ZERO);
+                match i {
+                    0 => {
+                        pv[0] = F::ONE;
+                        cur[1] = F::ONE; // live link child in slot zero
+                        cur[2] = F::ONE;
+                    }
+                    1 => cur[1] = F::ONE,  // unary Replace
+                    2 => next[0] = F::ONE, // unused values still advance the index
+                    21 => {
+                        cur[1] = F::TWO;
+                        next[0] = F::ONE;
+                    }
+                    40 => {
+                        cur[1..].copy_from_slice(&[F::ONE, F::ONE, F::TWO]);
+                        next[..2].copy_from_slice(&[F::ONE, F::TWO]);
+                    }
+                    42 | 43 => {
+                        cur[0] = F::ONE; // step at the largest valid rank
+                        cur[if i == 42 { 2 } else { 3 }] = F::from_u32(256);
+                    }
+                    44 => cur[2] = F::ONE, // branch
+                    _ => unreachable!(),
+                }
+            }
             let values = vlean_prove::kernel::interactions::eval_all(
                 &dag.constraints.nodes,
                 &cur,
@@ -502,6 +532,12 @@ fn samples(airs: &[AirKey], skip: usize, max_log: usize) -> Result<()> {
                     event
                 })
                 .collect();
+            if seed == 10 {
+                ensure!(
+                    zeros.iter().all(|&x| x == 0) && (i == 2 || events.iter().any(|e| e[1] != 0)),
+                    "missing accepting row coverage for AIR {i}"
+                );
+            }
             cases.push(serde_json::json!({
                 "air": i, "cur": words(&cur), "next": words(&next), "pv": words(&pv),
                 "first": first, "last": last, "zeros": zeros, "events": events,

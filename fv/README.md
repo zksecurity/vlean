@@ -275,8 +275,10 @@ the register inventory on shared buses, the stock event bound, every public
 variable in the link DAG and every use of the substituted setup constants.
 All verification modes regenerate the file byte for byte and
 [compare](CheckJ0.lean) accumulator headers, stack widths on 12
-layouts and all constraint values, bus messages and signed counts on 80
-frames with Rust. Use the repository's pinned Rust and Lean toolchains.
+layouts and all constraint values, bus messages and signed counts on 88
+frames with Rust. These include an accepting row for every modeled AIR
+and enabled interactions wherever the AIR permits them.
+Use the repository's pinned Rust and Lean toolchains.
 To check just this challenge with the shared link checks, run
 
 ```sh
