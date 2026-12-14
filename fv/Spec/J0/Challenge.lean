@@ -122,8 +122,8 @@ theorem accepted_rearrange :
   sorry
 
 /-- Starting at the empty root, a particular core really opens under the
-result, and every opening yields that core. Exercise both AIR 40 lookups
-at the top of the five-bit range. -/
+result, and every opening yields that core. The verifier requests a
+compression and the last entries of both lookup tables. -/
 theorem accepted_opening :
     ∃ (s : Setup) (log : Log) (p : Pins) (a : Child) (parent : Roots)
       (heights : List (Option Nat)) (witness : List (Option Trace)) (stock : List Event)
@@ -131,6 +131,7 @@ theorem accepted_opening :
       Accepted s log p a none parent heights witness stock ∧ s.Logged log ∧ ¬ Bad log ∧
       parent.before = s.empty ∧ core.length = 8 ∧ Holds log (fun c => c = core) a.roots ∧
       Under log core parent.after ∧ Good log (fun c => c = core) parent.after ∧
+      (∃ msg, ((2, msg), 1) ∈ stock) ∧ ((17, [255, 8]), 1) ∈ stock ∧
       ((17, [31, 5]), 1) ∈ stock ∧ ((18, [31, (2 : F) ^ 31]), 1) ∈ stock := by
   sorry
 
