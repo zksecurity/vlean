@@ -103,4 +103,17 @@ theorem accepted_rearrange :
       (∃ rows r, witness[6]? = some (some rows) ∧ rows[0]? = some r ∧ r[0]? = some 1) := by
   sorry
 
+/-- Starting at the empty root, a particular core really opens under the
+result, and every opening yields that core. Exercise both AIR 40 lookups
+at the top of the five-bit range. -/
+theorem accepted_opening :
+    ∃ (s : Setup) (log : Log) (p : Pins) (a : Child) (parent : Roots)
+      (heights : List (Option Nat)) (witness : List (Option Trace)) (stock : List Event)
+      (core : Digest),
+      Accepted s log p a none parent heights witness stock ∧ s.Logged log ∧ ¬ Bad log ∧
+      parent.before = s.empty ∧ core.length = 8 ∧ Holds log (fun c => c = core) a.roots ∧
+      Under log core parent.after ∧ Good log (fun c => c = core) parent.after ∧
+      ((17, [31, 5]), 1) ∈ stock ∧ ((18, [31, (2 : F) ^ 31]), 1) ∈ stock := by
+  sorry
+
 end VLean.J0

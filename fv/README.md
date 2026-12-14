@@ -220,6 +220,13 @@ execution from the cryptographic argument.
   Use the complete log of one execution for the whole argument, including
   setup and the final opening. A later call can introduce a new opening.
 
+The [witnesses](Proof/J0/Examples.lean) check all three modes on the
+exported AIRs with synthetic logs. In `accepted_opening`, the before root
+is empty, a particular core opens under the result and every opening yields
+that same core. The trace also requests both five-bit and power lookups at
+31. These witnesses demonstrate satisfiability of the modeled slice. They
+make no claim that the omitted verifier generated those inputs.
+
 Read [Join](Spec/J0/Join.lean) for the claim, [Boundary](Spec/J0/Boundary.lean)
 for the extraction assumptions and [Expr](Spec/Swirl/Expr.lean) for the
 interpreter. The only circuit data in the trusted specification is the

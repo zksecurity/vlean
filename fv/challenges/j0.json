@@ -7,7 +7,8 @@
     "VLean.J0.soundness",
     "VLean.J0.accepted_replace",
     "VLean.J0.accepted_replace2",
-    "VLean.J0.accepted_rearrange"
+    "VLean.J0.accepted_rearrange",
+    "VLean.J0.accepted_opening"
   ],
   "permitted_axioms": [
     "propext",
