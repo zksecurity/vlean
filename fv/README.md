@@ -202,13 +202,17 @@ not circuit execution, hashing or batch verification.
 ## J0 circuit soundness
 
 The [J0 challenge](Spec/J0/Challenge.lean) starts with an extracted witness for
-the first join layer over link proofs. Its two main results separate circuit
+the first join layer over link proofs. Its main results separate circuit
 execution from the cryptographic argument.
 
+* `public_values` justifies canceling one of the two sends for each verified
+  child value. The evaluator's read is a free witness value. Balance forces
+  it to equal the supplied value since the application AIRs only read this bus.
 * `circuit_sound` authenticates each child's key values, cache and pre-hash,
   derives a unary Replace, binary Replace or Rearrange of the actual child
-  roots in proof-index order, and validates range and power requests from
-  the recursive verifier. Powers are in BabyBear, including at exponent 31.
+  roots in proof-index order, and validates compression, range and power
+  requests from the recursive verifier. Powers are in BabyBear, including at
+  exponent 31.
 * `soundness` says that if each authenticated child's statement holds, the
   parent preserves validity of all opened cores, or the execution log contains
   a compression output of zero or two distinct inputs with equal outputs.
@@ -246,18 +250,21 @@ rank. Item branches similarly have two strictly smaller positive sizes.
 
 The consumer checks the J0 key, its link-key cache and the expected public
 profile. The omitted recursive verifier supplies the child claims, their
-cache and pre-hash and one net copy of each public value per slot and index
-after its own internal uses. Its remaining requests can carry arbitrary
-messages. Poseidon compression providers must be supported by calls in the
+cache and pre-hash, two sends per public value and one evaluator read per
+position. Its other enabled requests contribute one event of count one
+per register and row. The messages can be arbitrary. Poseidon compression
+providers must be supported by calls in the
 same log. The bus carries raw outputs, so the log adds back the left input.
 The NODE and EMPTY constants are setup slots tied to logged header calls.
 The production constants instantiate these slots for the differential test.
 
 The [exporter](../crates/vlean-join/examples/export_j0_vk.rs) checks the
-production J0 pre-hash, the register inventory on shared buses, and every
-use of the substituted setup constants. Both verification modes regenerate
-the file byte for byte and [compare](CheckJ0.lean) all constraint values,
-bus messages and signed counts on 80 frames with the Rust evaluator. Use
+production J0 pre-hash, the register inventory on shared buses, the stock
+event bound, every public variable in the link DAG and every use of the
+substituted setup constants. All verification modes regenerate the file byte
+for byte and [compare](CheckJ0.lean) accumulator headers, stack widths on 12
+layouts and all constraint values, bus messages and signed counts on 80
+frames with Rust. Use
 the repository's pinned Rust and Lean toolchains. To check just this challenge
 with the shared link checks, run
 
@@ -280,10 +287,14 @@ both directions. The prover can also draw private randomness. Only this
 standalone specification imports VCVio among the trusted sources. The
 [proof-side encoding](Proof/J0/Encoding.lean) relates its digests and roots
 to eight little-endian BabyBear limbs and checks the feed-forward convention.
-[Game](Proof/J0/Game.lean) specializes the J0 result to the game's final set of
-exposed permutation inputs. It characterizes `Bad` there as an exposed zero
-or a collision on distinct inputs. The proof-side checks cover both bridges.
-The comparator checks the standalone J0 result without importing VCVio.
+[Game](Proof/J0/Game.lean) specializes the J0 result to any permutation and
+any finite set of exposed inputs using the game's types. It characterizes
+`Bad` as an exposed zero or a collision on distinct inputs. Instantiating the
+game's local checks, relating their calls to the handler's final state, and
+bounding the probability of this event remain open. The comparator covers
+the standalone J0 result. The full, `--quick` and `--proof-side` modes also
+build the two bridges and check their axioms. Their definitions and statements
+remain proof-side code for review.
 To build the goal alone, run
 `lake build Spec.EndToEnd` from `fv/`.
 
