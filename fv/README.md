@@ -276,9 +276,9 @@ the register inventory on shared buses, the stock event bound, every public
 variable in the link DAG and every use of the substituted setup constants.
 All verification modes regenerate the file byte for byte and
 [compare](CheckJ0.lean) accumulator headers, stack widths on 12
-layouts and all constraint values, bus messages and signed counts on 88
-frames with Rust. These include an accepting row for every modeled AIR
-and enabled interactions wherever the AIR permits them.
+layouts and all constraint values, bus messages and signed counts on 91
+frames with Rust. The accepting rows exercise all 136 interaction slots
+that can be enabled. AIR 2 forces the remaining slot's count to zero.
 Use the repository's pinned Rust and Lean toolchains.
 To check just this challenge with the shared link checks, run
 

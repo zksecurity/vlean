@@ -56,10 +56,11 @@ def main : IO Unit := do
     unless fits l.width && !fits (l.width - 1) do
       throw <| IO.userError s!"J0 stacked width disagrees with Rust ({l.width})"
   let cases := data.cases
-  let expected := circuit.airs.flatMap (List.replicate 11)
+  let expected := circuit.airs.flatMap fun a =>
+    List.replicate (match a.id with | 1 => 13 | 44 => 12 | _ => 11) a
   unless cases.length == expected.length do
     throw <| IO.userError "Unexpected number of J0 test frames"
   for a in expected, s in cases, j in [:cases.length] do
     unless check a s == some true do
-      throw <| IO.userError s!"J0 AIR {a.id}, sample {j % 11} disagrees with Rust"
+      throw <| IO.userError s!"J0 AIR {a.id}, frame {j} disagrees with Rust"
   IO.println s!"Checked {data.layouts.length} layouts and all constraints and interactions on {cases.length} J0 frames"

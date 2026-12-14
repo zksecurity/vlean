@@ -460,7 +460,14 @@ fn samples(airs: &[AirKey], skip: usize, max_log: usize) -> Result<()> {
     for i in MODELED {
         let air = &airs[i];
         let dag = &air.symbolic_constraints;
-        for seed in 0..=10u64 {
+        // The Statement and Item rows need multiple modes to exercise every slot.
+        let last_seed = match i {
+            1 => 12,
+            44 => 11,
+            _ => 10,
+        };
+        let mut active = vec![false; dag.interactions.len()];
+        for seed in 0..=last_seed {
             let mut state = seed;
             let mut vector = |n| {
                 (0..n)
@@ -474,8 +481,8 @@ fn samples(airs: &[AirKey], skip: usize, max_log: usize) -> Result<()> {
                     })
                     .collect::<Vec<_>>()
             };
-            let first = seed & 1 == 0;
-            let last = seed & 2 == 0;
+            let first = seed >= 10 || seed & 1 == 0;
+            let last = seed < 10 && seed & 2 == 0;
             let mut cur = vector(air.params.width.common_main);
             let mut next = if first && last {
                 cur.clone()
@@ -483,9 +490,8 @@ fn samples(airs: &[AirKey], skip: usize, max_log: usize) -> Result<()> {
                 vector(cur.len())
             };
             let mut pv = vector(air.params.num_public_values);
-            // End each series with an accepting first row and a transition.
-            // The unset table is the only one with no live interaction.
-            if seed == 10 {
+            // End each series with accepting first rows and a transition.
+            if seed >= 10 {
                 cur.fill(F::ZERO);
                 next.fill(F::ZERO);
                 pv.fill(F::ZERO);
@@ -495,7 +501,12 @@ fn samples(airs: &[AirKey], skip: usize, max_log: usize) -> Result<()> {
                         cur[1] = F::ONE; // live link child in slot zero
                         cur[2] = F::ONE;
                     }
-                    1 => cur[1] = F::ONE,  // unary Replace
+                    1 => {
+                        cur[seed as usize - 10] = F::ONE; // binary, unary, Rearrange
+                        if seed == 12 {
+                            cur[4] = F::ONE; // item count
+                        }
+                    }
                     2 => next[0] = F::ONE, // unused values still advance the index
                     21 => {
                         cur[1] = F::TWO;
@@ -509,7 +520,7 @@ fn samples(airs: &[AirKey], skip: usize, max_log: usize) -> Result<()> {
                         cur[0] = F::ONE; // step at the largest valid rank
                         cur[if i == 42 { 2 } else { 3 }] = F::from_u32(256);
                     }
-                    44 => cur[2] = F::ONE, // branch
+                    44 => cur[if seed == 10 { 2 } else { 1 }] = F::ONE, // branch, open
                     _ => unreachable!(),
                 }
             }
@@ -532,17 +543,25 @@ fn samples(airs: &[AirKey], skip: usize, max_log: usize) -> Result<()> {
                     event
                 })
                 .collect();
-            if seed == 10 {
+            if seed >= 10 {
                 ensure!(
-                    zeros.iter().all(|&x| x == 0) && (i == 2 || events.iter().any(|e| e[1] != 0)),
-                    "missing accepting row coverage for AIR {i}"
+                    zeros.iter().all(|&x| x == 0),
+                    "invalid accepting sample {seed} for AIR {i}"
                 );
+                for (seen, e) in active.iter_mut().zip(&events) {
+                    *seen |= e[1] != 0;
+                }
             }
             cases.push(serde_json::json!({
                 "air": i, "cur": words(&cur), "next": words(&next), "pv": words(&pv),
                 "first": first, "last": last, "zeros": zeros, "events": events,
             }));
         }
+        // UnsetPvsAir forces its sole multiplicity to zero.
+        ensure!(
+            active.iter().all(|&seen| seen == (i != 2)),
+            "unexpected active register coverage for AIR {i}"
+        );
     }
     // Compare the interpreter's cell count with the backend's column layout.
     // Include all-short, all-tall, absent optional and mixed-height traces.
