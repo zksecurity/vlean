@@ -4,8 +4,9 @@ The circuit witness includes the height and public-value shape of the whole key.
 Only the modeled AIRs have local traces here. The layer adapter supplies the
 boundary events of the abstracted AIRs on the buses shared with these traces.
 The exporter rejects keys with preprocessed traces. Shape and stacking follow
-stark-backend v2.1.0 (a6b4761), verifier/mod.rs and StackedLayout::new.
-Selectors follow verifier/evaluator.rs. The field balance of docs/interactions.md
+stark-backend v2.1.0 (a6b4761), verifier/proof_shape.rs, verifier/mod.rs
+and StackedLayout::new. Selectors follow verifier/evaluator.rs. Field
+balance as in the backend's docs/interactions.md
 is the extraction assumption. This model does not verify a LogUp transcript.
 -/
 import Init

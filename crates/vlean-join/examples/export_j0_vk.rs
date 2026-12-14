@@ -7,6 +7,7 @@ use openvm_stark_backend::{
     air_builders::symbolic::{symbolic_variable::Entry, SymbolicExpressionNode as Node},
     interaction::BusIndex,
     keygen::types::StarkVerifyingKey,
+    prover::stacked_pcs::StackedLayout,
 };
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use vlean_hash::{Digest, F};
@@ -453,7 +454,7 @@ fn check_ranges(airs: &[AirKey]) -> Result<()> {
 
 /// Evaluate all roots and signed registers before export, including disabled ones.
 /// The Lean check uses these same inputs and the concrete setup slots.
-fn samples(airs: &[AirKey]) -> Result<()> {
+fn samples(airs: &[AirKey], skip: usize, max_log: usize) -> Result<()> {
     let words = |xs: &[F]| xs.iter().map(|x| x.as_canonical_u32()).collect::<Vec<_>>();
     let mut cases = Vec::new();
     for i in MODELED {
@@ -507,11 +508,39 @@ fn samples(airs: &[AirKey]) -> Result<()> {
             }));
         }
     }
+    // Compare the interpreter's cell count with the backend's column layout.
+    // Include all-short, all-tall, absent optional and mixed-height traces.
+    let mut layouts = Vec::new();
+    for seed in 0..12u64 {
+        let mut state = seed;
+        let mut heights = Vec::new();
+        let mut common = Vec::new();
+        let mut cached = 0;
+        for air in airs {
+            state = 48271 * state % 2147483647;
+            if !air.is_required && state.is_multiple_of(2) {
+                heights.push(None);
+                continue;
+            }
+            let h = if seed == 1 {
+                max_log
+            } else {
+                state as usize % (max_log + 1)
+            };
+            heights.push(Some(h));
+            common.push((air.params.width.common_main, h));
+            for &w in &air.params.width.cached_mains {
+                cached += StackedLayout::new(skip, max_log, vec![(w, h)])?.width();
+            }
+        }
+        common.sort_by_key(|&(_, h)| std::cmp::Reverse(h));
+        let width = StackedLayout::new(skip, max_log, common)?.width() + cached;
+        layouts.push(serde_json::json!({ "heights": heights, "width": width }));
+    }
     let data = serde_json::json!({
         "zero": words(&vlean_hash::ZERO),
         "leaf": words(&vlean_hash::header(vlean_hash::tag::LEAF, &[])?),
-        "node": words(&vlean_hash::header(vlean_hash::tag::NODE, &[])?),
-        "empty": words(&vlean_hash::header(vlean_hash::tag::EMPTY, &[])?),
+        "layouts": layouts,
         "cases": cases,
     });
     serde_json::to_writer(std::io::stdout().lock(), &data)?;
@@ -576,7 +605,7 @@ fn main() -> Result<()> {
     );
     if let Some(arg) = std::env::args().nth(1) {
         ensure!(arg == "--samples", "unknown argument {arg}");
-        return samples(airs);
+        return samples(airs, params.l_skip, max_log);
     }
     let max_height = 1u64 << max_log;
     for limit in &vk.inner.trace_height_constraints {

@@ -56,14 +56,18 @@ inductive Absorb (log : Log) : Digest → List Digest → Digest → Prop where
 def Hash (log : Log) (tag : Fin 2013265921) (payload : List Digest) (out : Digest) : Prop :=
   Absorb log zero (header tag :: payload) out
 
+abbrev leafTag : Fin 2013265921 := 82
+abbrev nodeTag : Fin 2013265921 := 83
+abbrev emptyTag : Fin 2013265921 := 84
+
 /-- `leaf = hash(LEAF; core)`, tag 82. -/
-def Leaf (log : Log) (core out : Digest) : Prop := Hash log 82 [core] out
+def Leaf (log : Log) (core out : Digest) : Prop := Hash log leafTag [core] out
 
 /-- `node = hash(NODE; left, right)`, tag 83. -/
-def Node (log : Log) (left right out : Digest) : Prop := Hash log 83 [left, right] out
+def Node (log : Log) (left right out : Digest) : Prop := Hash log nodeTag [left, right] out
 
 /-- `E = hash(EMPTY; )`, tag 84. -/
-def Empty (log : Log) (out : Digest) : Prop := Hash log 84 [] out
+def Empty (log : Log) (out : Digest) : Prop := Hash log emptyTag [] out
 
 /-- The logged events that break the unique decoding of a chain from zero:
 a call whose output is zero, or two calls with different inputs and the
@@ -149,6 +153,6 @@ structure Setup where
 /-- The setup hash facts: both constants are logged compressions of their
 header from zero. -/
 def Setup.Logged (setup : Setup) (log : Log) : Prop :=
-  ⟨zero, header 83, setup.node⟩ ∈ log ∧ ⟨zero, header 84, setup.empty⟩ ∈ log
+  ⟨zero, header nodeTag, setup.node⟩ ∈ log ∧ ⟨zero, header emptyTag, setup.empty⟩ ∈ log
 
 end VLean.J0

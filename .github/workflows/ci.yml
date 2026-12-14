@@ -89,6 +89,8 @@ jobs:
 
   formal-verification:
     runs-on: ubuntu-latest
+    env:
+      CARGO_PROFILE_RELEASE_DEBUG: 0
     # A cold build of every Spec and Proof module takes hours on a hosted runner.
     timeout-minutes: 360
     steps:
