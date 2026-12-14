@@ -292,6 +292,52 @@ theorem local_pv_reads {s : Setup} {p : Pins} {out : Roots} {heights : List (Opt
   · exact .inl hn
   · exact .inr (Classical.byContradiction (polar hn))
 
+/-- Resolve all verifier lookups before assuming anything about child claims,
+public-value reads or the events on any other bus. -/
+theorem shared_lookups (s : Setup) (log : Log) (p : Pins) (out : Roots)
+    (heights : List (Option Nat)) (witness : List (Option Trace)) (boundary : List Event)
+    (limit : boundary.length ≤ 1024 * 2^19)
+    (shared : ∀ e ∈ boundary, e.1.1 ∈ [2, 17, 18] → StockEvent log e)
+    (sat : Sat Generated.circuit s.params (publicValues p out) heights witness boundary) :
+    (∀ msg, ((2, msg), 1) ∈ boundary → ∃ c ∈ log,
+      c.left.length = 8 ∧ c.right.length = 8 ∧ c.out.length = 8 ∧
+      msg = c.left ++ c.right ++ List.zipWith (· - ·) c.out c.left) ∧
+    (∀ msg, ((17, msg), 1) ∈ boundary →
+      ∃ x : F, (msg = [x, 8] ∧ x.val < 256) ∨ (msg = [x, 5] ∧ x.val < 32)) ∧
+    (∀ msg, ((18, msg), 1) ∈ boundary →
+      ∃ x : F, msg = [x, (2 : F) ^ x.val] ∧ x.val < 32) := by
+  obtain ⟨localEvents, ev, balance⟩ := sat
+  have hs := (evaluate_guard ev).1
+  have small : (localEvents ++ boundary).length < 2013265921 := by
+    have h1 := evaluate_length Generated.circuit s.params (publicValues p out) heights witness
+      localEvents ev
+    have hmax : Generated.circuit.maxLog = 19 := rfl
+    have hsum : (Generated.circuit.airs.map (·.interactions.length)).sum = 137 := by decide
+    rw [hmax, hsum] at h1
+    simp only [List.length_append]
+    omega
+  obtain ⟨certify, _⟩ := evaluate_certificates ev
+  have forward (bus : Nat) (hbus : bus ∈ [2, 17, 18]) (msg : List F)
+      (sent : ((bus, msg), 1) ∈ boundary) :
+      Provider s p out log localEvents bus msg := by
+    obtain ⟨m, hm, h0, h1⟩ := balance.match_send small (List.mem_append_right _ sent)
+    rcases List.mem_append.mp hm with hm | hm
+    · obtain ⟨air, hair, ct, ht⟩ := certify _ hm
+      exact (classify_local hs hair ct ht).1 h0 h1
+    · rcases shared _ hm hbus with ⟨hm1, _⟩ | ⟨c, hc, hl, hr, ho, hk⟩
+      · exact (h1 hm1).elim
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hk
+        exact .hash c hc hl hr ho
+  refine ⟨?_, ?_, ?_⟩
+  · intro msg sent
+    exact (forward 2 (by decide) msg sent).logged
+  · intro msg sent
+    exact (forward 17 (by decide) msg sent).range
+  · intro msg sent
+    cases forward 18 (by decide) msg sent with
+    | key allowed => exact ((by decide : 18 ∉ [15, 35, 36, 80]) allowed).elim
+    | power valid => exact ⟨_, rfl, valid⟩
+
 /-- Route requests in an accepted J0 slice to the exported tables and the recursive
 verifier's boundary events. The row sign certificates apply to the generated AIRs. -/
 theorem routing {s : Setup} {log : Log} {p : Pins} {a : Child} {b : Option Child} {parent : Roots}
