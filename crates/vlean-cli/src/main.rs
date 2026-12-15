@@ -47,7 +47,7 @@ enum Command {
     Plan(Planning),
     /// Inspect the paths, roots, sizes and declaration names of an accumulator tree.
     ///
-    /// Leaves show their declaration name. Branches show the first and last declarations in
+    /// A single declaration shows its name. Larger subtrees show the first and last declarations in
     /// left-to-right order, skipping empty subtrees. Nodes without declarations show "empty".
     /// JSON always includes full root hashes and first_name and last_name for each node,
     /// with null for nodes without declarations.

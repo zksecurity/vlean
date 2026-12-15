@@ -28,7 +28,10 @@ fn display_name(name: &str) -> impl std::fmt::Display + '_ {
     std::fmt::from_fn(move |f| {
         use std::fmt::Write;
         for ch in name.chars() {
-            if ch.is_control() {
+            // Also escape Unicode line separators and bidirectional formatting controls.
+            if ch.is_control()
+                || matches!(ch, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+            {
                 write!(f, "{}", ch.escape_debug())?;
             } else {
                 f.write_char(ch)?;
@@ -77,9 +80,12 @@ impl Inspect {
                 "{:<path_width$}  {:root_width$}  {:>12}  {:>6}  Name",
                 "Path", "Root", "Declarations", "Height",
             )?;
+            let mut root = String::with_capacity(64);
             for n in layout.inspect(self.depth) {
+                use std::fmt::Write as _;
                 let tree = n.tree;
-                let root = tree.root.to_string();
+                root.clear();
+                write!(root, "{}", tree.root)?;
                 write!(
                     out,
                     "{:<path_width$}  {}  {:>12}  {:>6}  ",
@@ -104,7 +110,7 @@ impl Inspect {
                     })?;
                 }
                 match (n.first_name, n.last_name) {
-                    (Some(first), Some(last)) if tree.height > 0 => {
+                    (Some(first), Some(last)) if tree.declarations > 1 => {
                         writeln!(out, "{} … {}", display_name(first), display_name(last))?;
                     }
                     (Some(name), _) => writeln!(out, "{}", display_name(name))?,

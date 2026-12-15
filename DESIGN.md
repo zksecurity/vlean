@@ -2921,7 +2921,7 @@ It prints a tree in preorder, left child first, with paths, root digests, declar
 counts, heights and names. The terminal shows the first 12 hex digits of each root.
 Use `--full` or `--json` to get complete digests for recipes.
 
-Leaves show their declaration names. Branches show the first and last declarations
+Subtrees with one declaration show its name once. Larger subtrees show the first and last declarations
 in left-to-right tree order, skipping empty children. These endpoints describe the
 layout order even after reordering or duplication. A subtree without declarations
 shows `empty`. The root is at depth zero. A leaf or an empty node has height zero.
