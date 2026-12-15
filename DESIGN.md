@@ -2934,7 +2934,7 @@ equal for a single declaration.
 
 Declaration names include their Lean namespace. The defining module is separate.
 For example, the name `Subtype.mk` belongs to module `Init.Prelude`. To display
-both as `Init.Prelude :: Subtype.mk`, generate a map from the compiled modules
+both as `Init.Prelude - Subtype.mk`, generate a map from the compiled modules
 in the project and toolchain used for the export.
 
 ```sh
