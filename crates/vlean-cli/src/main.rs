@@ -1,4 +1,6 @@
 //! The vlean command-line interface.
+mod rearrange;
+
 use clap::{ArgGroup, Parser, Subcommand};
 use eyre::{Result, WrapErr};
 use std::{
@@ -43,6 +45,11 @@ enum Command {
     /// Planning uses Linux systemd memory scopes. Exit 0 for a completed report, 1 on failure, 2 for bad invocation or an unavailable input.
     #[command(after_help = "Example: vlean plan PhaseA.ndjson")]
     Plan(Planning),
+    /// Inspect the paths, roots and sizes of an accumulator tree.
+    Inspect(rearrange::Inspect),
+    /// Rebuild an accumulator using subtrees from its original layout.
+    #[command(after_help = "  vlean rearrange input.vlean --tree '(R,L)' --dry-run")]
+    Rearrange(rearrange::Rearrange),
     /// Compose two adjacent publications into one proof.
     ///
     /// FIRST must end at the initial root of SECOND. Exit 0 on publication, 1 on incompatibility or failed checks, and 2 for bad arguments, unreadable input or unusable output (including a retained base).
@@ -225,6 +232,8 @@ fn main() -> ExitCode {
         }
     }
     let (prereq, verify) = match &cli.command {
+        Command::Inspect(args) => (args.check_inputs(), false),
+        Command::Rearrange(args) => (args.check_inputs(), false),
         Command::Aggregate {
             first,
             second,
@@ -462,6 +471,8 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
             )?;
         }
         Command::Plan(p) => planning(p, None, false, cli.json)?,
+        Command::Inspect(args) => args.run(cli.json)?,
+        Command::Rearrange(args) => args.run(cli.json)?,
         Command::Prove {
             planning: p,
             partial,

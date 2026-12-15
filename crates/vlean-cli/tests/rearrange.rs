@@ -1,0 +1,375 @@
+mod support;
+
+use eyre::Result;
+use serde_json::{json, Value};
+use std::{fs, path::Path, process::Command};
+use vlean_hash as h;
+use vlean_plan::rearrange::{Item, Layout, Source};
+use vlean_verify::wire::{Document, Hex, Kind, Preimage, Record};
+
+fn invoke(dir: &Path, args: &[&str], code: i32) -> Result<String> {
+    let output = Command::new(env!("CARGO_BIN_EXE_vlean"))
+        .current_dir(dir)
+        .args(args)
+        .output()?;
+    let stderr = String::from_utf8(output.stderr)?;
+    assert_eq!(output.status.code(), Some(code), "{args:?}\n{stderr}");
+    Ok(if code == 0 {
+        String::from_utf8(output.stdout)?
+    } else {
+        stderr
+    })
+}
+
+fn leaf(name: &str) -> Result<(Record, h::Digest)> {
+    let hashed_name = h::name_str(&h::name_anon(), name)?;
+    let ty = h::expr_sort(&h::level_zero());
+    let address = h::hash_tagged(h::tag::ADDR_THM, &[0], &[hashed_name, ty])?;
+    let info = h::hash_tagged(h::tag::INFO_THM, &[0], &[ty])?;
+    let root = h::leaf(&h::core(&address, &info, &h::axiom_set(&[])?));
+    Ok((
+        Record::Leaf {
+            name: name.into(),
+            address: address.into(),
+            info: info.into(),
+            decl: [
+                Preimage(
+                    h::tag::ADDR_THM,
+                    vec![0],
+                    vec![hashed_name.into(), ty.into()],
+                ),
+                Preimage(h::tag::INFO_THM, vec![0], vec![ty.into()]),
+            ],
+            set: 0,
+        },
+        root,
+    ))
+}
+
+fn set() -> Record {
+    Record::Set {
+        id: 0,
+        axioms: Vec::new(),
+    }
+}
+
+#[test]
+fn inspect_and_plan_a_layered_publication() -> Result<()> {
+    support::in_scratch(|dir| {
+        let (a, ar) = leaf("a")?;
+        let (b, br) = leaf("b")?;
+        let (c, cr) = leaf("c")?;
+        let base: Hex = h::node(&ar, &br).into();
+        let input: Hex = h::node(&base.digest(), &cr).into();
+        fs::create_dir(dir.join("bases"))?;
+        Document::from_records(vec![
+            Record::header(Kind::List, Hex::empty(), base),
+            set(),
+            a,
+            b,
+        ])?
+        .save(&dir.join("bases/base.vlist"))?;
+        Document::from_records(vec![
+            Record::header(Kind::Publication, base, input),
+            Record::Base { root: base },
+            set(),
+            c,
+            Record::Node {},
+            Record::proof(b"layout-only planning never decodes a STARK"),
+        ])?
+        .save(&dir.join("input.vlean"))?;
+
+        assert!(invoke(&dir, &["inspect", "input.vlean"], 1)?.contains("unresolved base"));
+        let output = invoke(
+            &dir,
+            &[
+                "inspect",
+                "input.vlean",
+                "--base",
+                "bases/base.vlist",
+                "--depth",
+                "1",
+                "--json",
+            ],
+            0,
+        )?;
+        let inspection: Value = serde_json::from_str(&output)?;
+        assert_eq!(
+            inspection,
+            json!({
+                "before": base,
+                "after": input,
+                "nodes": [
+                    {"path": ".", "root": input, "declarations": 3, "height": 2},
+                    {"path": "L", "root": base, "declarations": 2, "height": 1},
+                    {"path": "R", "root": Hex::from(cr), "declarations": 1, "height": 0}
+                ]
+            })
+        );
+
+        fs::copy(dir.join("bases/base.vlist"), dir.join("sibling.vlist"))?;
+        let all: Value =
+            serde_json::from_str(&invoke(&dir, &["inspect", "input.vlean", "--json"], 0)?)?;
+        assert_eq!(all["nodes"][2]["path"], "LL");
+        assert_eq!(all["nodes"][3]["path"], "LR");
+        assert_eq!(all["nodes"].as_array().unwrap().len(), 5);
+        assert!(
+            invoke(&dir, &["inspect", "input.vlean", "--depth", "0"], 0)?
+                .contains(&input.to_string())
+        );
+
+        fs::write(
+            dir.join("layout.json"),
+            serde_json::to_vec(&json!({
+                "version": 1,
+                "subtrees": {"third": "R", "first": {"digest": Hex::from(ar)}, "unused": {"path": "LR"}},
+                "tree": "balance( @third, @first, @first )"
+            }))?,
+        )?;
+        let recipe: Value = serde_json::from_str(&invoke(
+            &dir,
+            &[
+                "rearrange",
+                "input.vlean",
+                "--recipe",
+                "layout.json",
+                "--dry-run",
+                "--json",
+                "--work-dir",
+                "unused",
+                "-o",
+                "result.vlean",
+            ],
+            0,
+        )?)?;
+        let direct: Value = serde_json::from_str(&invoke(
+            &dir,
+            &[
+                "rearrange",
+                "input.vlean",
+                "--tree",
+                "((R,LL),LL)",
+                "--dry-run",
+                "--json",
+            ],
+            0,
+        )?)?;
+        let output: Hex = h::node(&h::node(&cr, &ar), &ar).into();
+        assert_eq!(direct, recipe);
+        assert_eq!(
+            recipe,
+            json!({
+                "before": base,
+                "input": {"root": input, "declarations": 3, "height": 2},
+                "output": {"root": output, "declarations": 3, "height": 2},
+                "selected_subtrees": 3,
+                "removed": 1,
+                "duplicated": 1,
+                "rearrange_items": 5,
+                "path_rows": 8,
+                "opening_depth": 2,
+                "publishable": true
+            })
+        );
+        assert!(!dir.join("unused").exists());
+        assert!(!dir.join("result.vlean").exists());
+
+        let layout = Layout::load(&dir.join("input.vlean"), &[], None)?;
+        let plan = layout.plan(Source::Tree("((R,LL),LL)"))?;
+        let mut roots = Vec::new();
+        let mut stack = Vec::new();
+        for item in plan.items {
+            match item {
+                Item::Open { root, path, .. } => {
+                    let folded = path.iter().fold(root.digest(), |current, step| {
+                        if step.current_on_right {
+                            h::node(&step.sibling, &current)
+                        } else {
+                            h::node(&current, &step.sibling)
+                        }
+                    });
+                    assert_eq!(folded, input.digest());
+                    roots.push(root.digest());
+                    stack.push(root.digest());
+                }
+                Item::Branch => {
+                    let right = stack.pop().unwrap();
+                    let left = stack.pop().unwrap();
+                    stack.push(h::node(&left, &right));
+                }
+                Item::Empty => panic!("unexpected empty item"),
+            }
+        }
+        assert_eq!(roots, [cr, ar, ar]);
+        assert_eq!(stack, [output.digest()]);
+
+        let unchanged: Value = serde_json::from_str(&invoke(
+            &dir,
+            &["rearrange", "input.vlean", "--dry-run", "--json"],
+            0,
+        )?)?;
+        assert_eq!(unchanged["input"], unchanged["output"]);
+        assert_eq!(unchanged["rearrange_items"], 1);
+        let empty: Value = serde_json::from_str(&invoke(
+            &dir,
+            &[
+                "rearrange",
+                "input.vlean",
+                "--tree",
+                "(empty,empty)",
+                "--dry-run",
+                "--json",
+            ],
+            0,
+        )?)?;
+        assert_eq!(
+            empty["output"]["root"],
+            json!(Hex::from(h::node(&h::empty(), &h::empty())))
+        );
+        assert_eq!(empty["removed"], 3);
+        assert_eq!(empty["selected_subtrees"], 0);
+        assert_eq!(empty["publishable"], false);
+        Ok(())
+    })
+}
+
+#[test]
+fn validate_paths_recipes_and_rearrange_limits() -> Result<()> {
+    support::in_scratch(|dir| {
+        let (a, ar) = leaf("a")?;
+        let mut records = vec![set(), a];
+        let mut root = ar;
+        for _ in 0..257 {
+            records.extend([Record::Empty {}, Record::Node {}]);
+            root = h::node(&root, &h::empty());
+        }
+        records.insert(
+            0,
+            Record::header(Kind::Publication, Hex::empty(), root.into()),
+        );
+        records.push(Record::proof(&[]));
+        Document::from_records(records)?.save(&dir.join("input.vlean"))?;
+
+        let deep = "L".repeat(256);
+        let plan: Value = serde_json::from_str(&invoke(
+            &dir,
+            &[
+                "rearrange",
+                "input.vlean",
+                "--tree",
+                &deep,
+                "--dry-run",
+                "--json",
+            ],
+            0,
+        )?)?;
+        assert_eq!(plan["opening_depth"], 256);
+        assert_eq!(plan["path_rows"], 257);
+        assert_eq!(plan["output"]["declarations"], 1);
+        assert!(invoke(
+            &dir,
+            &[
+                "rearrange",
+                "input.vlean",
+                "--tree",
+                &format!("{deep}L"),
+                "--dry-run"
+            ],
+            1,
+        )?
+        .contains("exceeds 256 levels"));
+        let oversized = format!("balance({}{deep})", format!("{deep},").repeat(2040));
+        assert!(
+            invoke(&dir, &["rearrange", "input.vlean", "--tree", "."], 2,)?.contains("--output")
+        );
+        fs::write(
+            dir.join("wide.json"),
+            serde_json::to_vec(&json!({"version": 1, "tree": oversized}))?,
+        )?;
+        assert!(invoke(
+            &dir,
+            &[
+                "rearrange",
+                "input.vlean",
+                "--recipe",
+                "wide.json",
+                "--dry-run"
+            ],
+            1,
+        )?
+        .contains("path table limit"));
+
+        for (tree, error) in [
+            ("RL", "terminal node"),
+            ("@notInRecipe", "unknown recipe subtree"),
+        ] {
+            assert!(invoke(
+                &dir,
+                &["rearrange", "input.vlean", "--tree", tree, "--dry-run"],
+                1,
+            )?
+            .contains(error));
+        }
+        assert!(invoke(
+            &dir,
+            &[
+                "rearrange",
+                "input.vlean",
+                "--tree",
+                ".",
+                "--recipe",
+                "wide.json",
+                "--dry-run"
+            ],
+            2,
+        )?
+        .contains("cannot be used with"));
+
+        let cases = [
+            (
+                json!({"version": 2, "tree": "."}),
+                "unsupported recipe version",
+            ),
+            (
+                json!({"version": 1, "subtrees": {"bad": {"path": "L", "digest": Hex::empty()}}, "tree": "@bad"}),
+                "read recipe",
+            ),
+            (
+                json!({"version": 1, "subtrees": {"bad": {"digest": Hex::from(h::ZERO)}}, "tree": "@bad"}),
+                "absent from input",
+            ),
+        ];
+        for (recipe, error) in cases {
+            fs::write(dir.join("bad.json"), serde_json::to_vec(&recipe)?)?;
+            assert!(invoke(
+                &dir,
+                &[
+                    "rearrange",
+                    "input.vlean",
+                    "--recipe",
+                    "bad.json",
+                    "--dry-run"
+                ],
+                1,
+            )?
+            .contains(error));
+        }
+        fs::write(
+            dir.join("bad.json"),
+            r#"{"version":1,"subtrees":{"x":"L","x":"R"},"tree":"@x"}"#,
+        )?;
+        assert!(invoke(
+            &dir,
+            &[
+                "rearrange",
+                "input.vlean",
+                "--recipe",
+                "bad.json",
+                "--dry-run"
+            ],
+            1,
+        )?
+        .contains("duplicate subtree"));
+        Ok(())
+    })
+}
