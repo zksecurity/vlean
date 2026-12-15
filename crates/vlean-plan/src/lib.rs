@@ -3,6 +3,7 @@ pub mod cut;
 pub mod pieces;
 pub mod pipeline;
 pub mod publication;
+pub mod rearrange;
 mod select;
 mod timing;
 pub mod tree;
