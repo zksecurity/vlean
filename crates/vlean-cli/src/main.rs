@@ -52,7 +52,7 @@ enum Command {
     Inspect(rearrange::Inspect),
     /// Rebuild an accumulator using subtrees from its original layout.
     ///
-    /// The initial proof obligations stay unchanged. A dry run checks the layout and table limits without authenticating the proof. Publishing requires Linux systemd memory scopes and at least one declaration. Exit 0 on success, 1 on failure, 2 on bad invocation or startup failure.
+    /// The initial proof obligations stay unchanged. A dry run checks the layout and the item and path limits without authenticating the proof. Publishing requires Linux systemd memory scopes and at least one declaration. Exit 0 on success, 1 on failure, 2 on bad invocation or startup failure.
     #[command(
         after_help = "Examples:\n  vlean rearrange input.vlean --tree '(R,L)' --dry-run\n  vlean rearrange input.vlean --tree 'balance(LLL,LLR,LR,R)' -o balanced.vlean"
     )]

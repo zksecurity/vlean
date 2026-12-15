@@ -1,4 +1,4 @@
-use super::{Item, Layout, Plan, Source};
+use super::{Item, Layout, Plan, Report, Source};
 use crate::{
     pipeline::{levels, lock_run, proof, publish, Scopes},
     timing::Job,
@@ -22,14 +22,14 @@ use vlean_verify::{
 
 const MEMORY_MIB: u64 = 10240;
 
-/// Prove a one-step rearrangement and return the authenticated publication.
+/// Return the authenticated publication and the effects of the proved plan.
 pub fn prove(
     input: &Path,
     bases: &[PathBuf],
     source: Source<'_>,
     work: &Path,
     output: &Path,
-) -> Result<Document> {
+) -> Result<(Document, Report)> {
     let recipe = match source {
         Source::Recipe(path) => Some(path),
         Source::Tree(_) => None,
@@ -90,7 +90,7 @@ pub fn prove(
     verifier
         .authenticate(&result)
         .wrap_err("authenticate rearranged publication")?;
-    Ok(result)
+    Ok((result, plan.report))
 }
 
 fn materialize(layout: &Layout, plan: &Plan, proof: &[u8]) -> Result<Document> {
@@ -134,7 +134,7 @@ struct Scratch(PathBuf);
 impl Scratch {
     fn create(work: &Path) -> Result<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        fs::create_dir_all(work)?;
+        fs::create_dir_all(work).wrap_err_with(|| format!("create work directory {work:?}"))?;
         loop {
             let id = NEXT.fetch_add(1, Ordering::Relaxed);
             let run = work.join(format!("rearrange-{}-{id}", std::process::id()));

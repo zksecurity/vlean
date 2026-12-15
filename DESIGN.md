@@ -2959,7 +2959,8 @@ creates no files. The report gives the initial root, input and output roots, dec
 and heights, selected subtrees, removed and duplicated declarations, item and path row counts
 and maximum opening depth. Counts track input occurrences. An unselected occurrence counts
 as removed and each selection beyond its first counts as a duplicate, even for overlapping
-subtrees. One Rearrange allows up to 2¹⁹ items (selections, empty trees and branches) and
+subtrees. The dry run checks two table limits of the Rearrange circuit, up to 2¹⁹
+items (selections, empty trees and branches) and
 2¹⁹ path rows (one plus the path length per selection), with at most 256 levels per opening.
 In JSON, `capacity_check` is `item_and_path_limits`. The dry run cannot guarantee that
 the full recursive trace fits. Check the output height when planning a later extension,
@@ -2973,7 +2974,8 @@ The output includes the entire selected layout, including any leaves copied from
 This can increase the file size. The original initial root P and its obligations remain
 unchanged. The prover checks the complete trace against the Join key's capacity before
 proving. It uses a 10 GiB systemd scope with scratch space under `PUB.work` or `--work-dir`.
-On success the command prints the output path or `{file,before,after}` as JSON.
+On success the command prints the output path and reports removed and duplicated
+occurrences on stderr, or prints `{file,before,after,removed,duplicated}` as JSON.
 Use the resulting publication with `open`, `aggregate` or `prove --initial`.
 
 #### What verification establishes

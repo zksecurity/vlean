@@ -585,14 +585,17 @@ fn rearrange_publication_e2e() -> Result<()> {
         let doc = Document::load(&dir.join("result.vlean"))?;
         assert_eq!(
             result,
-            json!({"file": "result.vlean", "before": planned["before"], "after": planned["output"]["root"]})
+            json!({
+                "file": "result.vlean", "before": planned["before"], "after": planned["output"]["root"],
+                "removed": 1, "duplicated": 1
+            })
         );
         assert_ne!(doc.before, Hex::empty());
         assert!(!doc
             .records()
             .iter()
             .any(|r| matches!(r, Record::Base { .. })));
-        assert!(dir.join("scratch").is_dir());
+        assert!(fs::read_dir(dir.join("scratch"))?.next().is_none());
         assert!(!dir.join("result.vlean.work").exists());
 
         fs::create_dir(dir.join("moved"))?;

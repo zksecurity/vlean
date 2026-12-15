@@ -132,9 +132,34 @@ impl Rearrange {
                 path.push(".work");
                 path.into()
             });
-            let publication =
+            let (publication, report) =
                 vlean_plan::rearrange::prove(&self.input, &self.base, source, &work, output)?;
-            return super::written(publication, output, json);
+            if json {
+                #[derive(Serialize)]
+                struct Written<'a> {
+                    file: &'a std::path::Path,
+                    before: wire::Hex,
+                    after: wire::Hex,
+                    removed: usize,
+                    duplicated: usize,
+                }
+                let message = serde_json::to_string(&Written {
+                    file: output,
+                    before: publication.before,
+                    after: publication.after,
+                    removed: report.removed,
+                    duplicated: report.duplicated,
+                })?;
+                publication.save(output)?;
+                println!("{message}");
+            } else {
+                super::written(publication, output, false)?;
+                eprintln!(
+                    "Declaration occurrences removed {}, duplicated {}",
+                    report.removed, report.duplicated
+                );
+            }
+            return Ok(());
         }
         let (_, plan) = Layout::plan(&self.input, &self.base, self.output.as_deref(), source)?;
         let report = &plan.report;
