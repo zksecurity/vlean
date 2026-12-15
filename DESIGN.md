@@ -2716,7 +2716,7 @@ elapsed time and the estimated singleton row rate.
 vlean prove EXPORT [--initial FILE] [--partial] -o PUB [planning options] [--base FILE]... [--json]
 vlean plan EXPORT [--initial FILE] [planning options] [--base FILE]... [--json]
 vlean aggregate FIRST SECOND -o PUB [--base FILE]... [--work-dir DIR] [--json]
-vlean inspect FILE [--depth N] [--base FILE]... [--full] [--json]
+vlean inspect FILE [--depth N] [--base FILE]... [--module-map FILE] [--full] [--json]
 vlean rearrange INPUT [--tree EXPR | --recipe FILE] [-o PUB] [--dry-run] [--base FILE]... [--work-dir DIR] [--json]
 vlean open PUB SELECTOR... -o CLAIM [--base FILE]... [--json]
 vlean hash NAME (--export FILE | --module MOD [--project DIR]) [--json]
@@ -2931,6 +2931,25 @@ over each entire subtree.
 JSON has `{before,after,nodes}` with one `{path,root,declarations,height,first_name,last_name}`
 per displayed node. Both names are null for a subtree without declarations and
 equal for a single declaration.
+
+Declaration names include their Lean namespace. The defining module is separate.
+For example, the name `Subtype.mk` belongs to module `Init.Prelude`. To display
+both as `Init.Prelude :: Subtype.mk`, generate a map from the compiled modules
+in the project and toolchain used for the export.
+
+```sh
+lean +leanprover/lean4:v4.36.0 --run scripts/inspect-modules.lean Init > modules.json
+vlean inspect init.vlean --module-map modules.json --depth 2
+```
+
+For a Lake project, run `lake env lean --run /path/to/scripts/inspect-modules.lean MyModule`
+from the project root after building it. The script accepts one or more module
+names and includes their imports. It omits
+ambiguous spellings that map to multiple modules. The file is a JSON object such
+as `{"Subtype.mk":"Init.Prelude"}`. Unmapped names still appear on their own.
+With `--module-map`, JSON nodes also include `first_module` and `last_module`, each
+null if unknown. Module labels come from the supplied file and are unauthenticated.
+They have no effect on digests, selectors, proofs or verification.
 
 For example, after appending four libraries the tree might be `(((A,B),C),D)`. Inspect the
 boundaries, preview a balanced layout, then prove it before extending the accumulator again.
