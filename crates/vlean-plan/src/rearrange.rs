@@ -61,12 +61,20 @@ struct Node {
 pub struct Layout {
     input: Document,
     nodes: Vec<Node>,
-    pub kind: Kind,
     pub before: Hex,
 }
 
 impl Layout {
-    pub fn load(path: &Path, bases: &[PathBuf], output: Option<&Path>) -> Result<Self> {
+    pub fn load(path: &Path, bases: &[PathBuf]) -> Result<Self> {
+        Self::read(path, bases, None, false)
+    }
+
+    fn read(
+        path: &Path,
+        bases: &[PathBuf],
+        output: Option<&Path>,
+        publication_only: bool,
+    ) -> Result<Self> {
         // The layout expansion returns a list rooted at the input's after root.
         // Read just the original header to retain the kind and proof's before root.
         let mut header = String::new();
@@ -80,6 +88,14 @@ impl Layout {
         else {
             bail!("expected a vlean header in {path:?}");
         };
+        ensure!(
+            !publication_only || kind == Kind::Publication,
+            "rearrange expects a publication"
+        );
+        ensure!(
+            kind != Kind::Claim,
+            "inspect expects a publication or declaration list"
+        );
         let input = wire::expanded_list_for_output(path, bases, output)?;
         ensure!(
             input.after == after,
@@ -144,19 +160,12 @@ impl Layout {
         Ok(Self {
             input,
             nodes,
-            kind,
             before,
         })
     }
 
     fn root(&self) -> usize {
         self.nodes.len() - 1
-    }
-
-    /// The expanded source records, including declaration preimages and axiom lists.
-    /// Open items index these records after omitting the header and axiom set records.
-    pub fn source_records(&self) -> &[Record] {
-        self.input.records()
     }
 
     pub fn tree(&self) -> Subtree {
@@ -259,29 +268,35 @@ impl Layout {
             .collect()
     }
 
-    pub fn plan(&self, source: Source<'_>) -> Result<Plan> {
-        ensure!(
-            self.kind == Kind::Publication,
-            "rearrange expects a publication"
-        );
-        match source {
-            Source::Tree(tree) => self.plan_tree(tree, &BTreeMap::new()),
+    /// Check the recipe and expression syntax before expanding a potentially large publication.
+    pub fn plan(
+        input: &Path,
+        bases: &[PathBuf],
+        output: Option<&Path>,
+        source: Source<'_>,
+    ) -> Result<(Self, Plan)> {
+        let recipe;
+        let (tree, bindings) = match source {
+            Source::Tree(tree) => (tree, BTreeMap::new()),
             Source::Recipe(path) => {
-                let recipe: Recipe =
-                    serde_json::from_reader(BufReader::new(wire::open_input(path)?))
+                recipe =
+                    serde_json::from_reader::<_, Recipe>(BufReader::new(wire::open_input(path)?))
                         .wrap_err_with(|| format!("read recipe {path:?}"))?;
                 ensure!(
                     recipe.version == 1,
                     "unsupported recipe version {}",
                     recipe.version
                 );
-                self.plan_tree(&recipe.tree, &self.names(recipe.subtrees)?)
+                (recipe.tree.as_str(), recipe.subtrees)
             }
-        }
+        };
+        let expr = expression::parse(tree)?;
+        let layout = Self::read(input, bases, output, true)?;
+        let plan = layout.plan_tree(&expr, &layout.names(bindings)?)?;
+        Ok((layout, plan))
     }
 
-    fn plan_tree(&self, text: &str, names: &BTreeMap<String, usize>) -> Result<Plan> {
-        let expr = expression::parse(text)?;
+    fn plan_tree(&self, expr: &[Expr<'_>], names: &BTreeMap<String, usize>) -> Result<Plan> {
         let mut pending = vec![(expr.len() - 1, false)];
         let mut items = Vec::with_capacity(expr.len());
         let mut stack: Vec<Subtree> = Vec::new();

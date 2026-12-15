@@ -26,7 +26,7 @@ impl Inspect {
     }
 
     pub(crate) fn run(self, json: bool) -> Result<()> {
-        let layout = Layout::load(&self.input, &self.base, None)?;
+        let layout = Layout::load(&self.input, &self.base)?;
         let mut out = io::BufWriter::new(io::stdout().lock());
         if json {
             #[derive(Serialize)]
@@ -130,8 +130,7 @@ impl Rearrange {
                 vlean_plan::rearrange::prove(&self.input, &self.base, source, &work, output)?;
             return super::written(publication, output, json);
         }
-        let layout = Layout::load(&self.input, &self.base, self.output.as_deref())?;
-        let plan = layout.plan(source)?;
+        let (_, plan) = Layout::plan(&self.input, &self.base, self.output.as_deref(), source)?;
         let report = &plan.report;
         if json {
             println!("{}", serde_json::to_string(report)?);

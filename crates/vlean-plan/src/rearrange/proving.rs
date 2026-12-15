@@ -40,8 +40,7 @@ pub fn prove(
             .chain(recipe)
             .chain(bases.iter().map(PathBuf::as_path)),
     )?;
-    let layout = Layout::load(input, bases, Some(output))?;
-    let plan = layout.plan(source)?;
+    let (layout, plan) = Layout::plan(input, bases, Some(output), source)?;
     ensure!(
         plan.report.publishable,
         "a vlean publication requires at least one declaration"
@@ -94,7 +93,7 @@ pub fn prove(
 fn materialize(layout: &Layout, plan: &Plan, proof: &[u8]) -> Result<Document> {
     let mut source_records = Vec::new();
     let mut source_sets = Vec::new();
-    for record in &layout.source_records()[1..] {
+    for record in &layout.input.records()[1..] {
         match record {
             Record::Set { axioms, .. } => source_sets.push(axioms.as_slice()),
             other => source_records.push(other),
@@ -282,8 +281,7 @@ mod tests {
         ])?
         .save(&path)?;
 
-        let layout = Layout::load(&path, &[], None)?;
-        let plan = layout.plan(Source::Tree("(RR,(empty,R))"))?;
+        let (layout, plan) = Layout::plan(&path, &[], None, Source::Tree("(RR,(empty,R))"))?;
         let output = materialize(&layout, &plan, b"output")?;
         assert_eq!(output.before, before);
         assert_eq!(

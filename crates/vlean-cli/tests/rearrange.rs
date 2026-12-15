@@ -80,6 +80,23 @@ fn inspect_and_plan_a_layered_publication() -> Result<()> {
         .save(&dir.join("input.vlean"))?;
 
         assert!(invoke(&dir, &["inspect", "input.vlean"], 1)?.contains("unresolved base"));
+        let list: Value = serde_json::from_str(&invoke(
+            &dir,
+            &["inspect", "bases/base.vlist", "--json"],
+            0,
+        )?)?;
+        assert_eq!(list["after"], base.to_string());
+        assert_eq!(list["nodes"][2]["root"], Hex::from(br).to_string());
+        assert!(
+            invoke(&dir, &["rearrange", "bases/base.vlist", "--dry-run"], 1)?
+                .contains("expects a publication")
+        );
+        assert!(invoke(
+            &dir,
+            &["rearrange", "input.vlean", "--tree", "(L,R", "--dry-run"],
+            1
+        )?
+        .contains("expected ',' or ')'"));
         let output = invoke(
             &dir,
             &[
@@ -122,7 +139,7 @@ fn inspect_and_plan_a_layered_publication() -> Result<()> {
             dir.join("layout.json"),
             serde_json::to_vec(&json!({
                 "version": 1,
-                "subtrees": {"third": "R", "first": {"digest": Hex::from(ar)}, "unused": {"path": "LR"}},
+                "subtrees": {"third": {"path": "R"}, "first": {"digest": Hex::from(ar)}, "unused": "LR"},
                 "tree": "balance( @third, @first, @first )"
             }))?,
         )?;
@@ -174,8 +191,12 @@ fn inspect_and_plan_a_layered_publication() -> Result<()> {
         assert!(!dir.join("unused").exists());
         assert!(!dir.join("result.vlean").exists());
 
-        let layout = Layout::load(&dir.join("input.vlean"), &[], None)?;
-        let plan = layout.plan(Source::Tree("((R,LL),LL)"))?;
+        let (_, plan) = Layout::plan(
+            &dir.join("input.vlean"),
+            &[],
+            None,
+            Source::Tree("((R,LL),LL)"),
+        )?;
         let mut roots = Vec::new();
         let mut stack = Vec::new();
         for item in plan.items {
