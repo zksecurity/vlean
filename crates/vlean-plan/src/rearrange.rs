@@ -159,26 +159,33 @@ impl Layout {
         self.input.records()
     }
 
-    pub fn inspect(&self, depth: Option<usize>) -> Vec<Inspection> {
-        let mut rows = Vec::new();
-        let mut stack = vec![(self.root(), String::new())];
-        let depth = depth.unwrap_or(usize::MAX);
-        while let Some((id, path)) = stack.pop() {
+    pub fn tree(&self) -> Subtree {
+        self.nodes[self.root()].tree
+    }
+
+    pub fn inspect(&self, depth: Option<usize>) -> impl Iterator<Item = Inspection> + '_ {
+        let mut stack = vec![(self.root(), 0)];
+        let mut path = String::new();
+        let limit = depth.unwrap_or(usize::MAX);
+        std::iter::from_fn(move || {
+            let (id, depth) = stack.pop()?;
             let node = &self.nodes[id];
-            if let Some([left, right]) = node.children.filter(|_| path.len() < depth) {
-                let mut right_path = path.clone();
-                right_path.push('R');
-                let mut left_path = path.clone();
-                left_path.push('L');
-                stack.push((right, right_path));
-                stack.push((left, left_path));
+            if let Some((_, right)) = node.parent {
+                path.truncate(depth - 1);
+                path.push(if right { 'R' } else { 'L' });
             }
-            rows.push(Inspection {
-                path: if path.is_empty() { ".".into() } else { path },
+            if let Some([left, right]) = node.children.filter(|_| depth < limit) {
+                stack.extend([(right, depth + 1), (left, depth + 1)]);
+            }
+            Some(Inspection {
+                path: if path.is_empty() {
+                    ".".into()
+                } else {
+                    path.clone()
+                },
                 tree: node.tree,
-            });
-        }
-        rows
+            })
+        })
     }
 
     fn locate(&self, path: &str) -> Result<usize> {

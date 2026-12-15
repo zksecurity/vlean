@@ -1,6 +1,10 @@
 use clap::Args;
 use eyre::{Result, WrapErr};
-use std::path::PathBuf;
+use serde::{Serialize, Serializer};
+use std::{
+    io::{self, Write},
+    path::PathBuf,
+};
 use vlean_plan::rearrange::{Layout, Source};
 use vlean_verify::wire;
 
@@ -23,26 +27,47 @@ impl Inspect {
 
     pub(crate) fn run(self, json: bool) -> Result<()> {
         let layout = Layout::load(&self.input, &self.base, None)?;
-        let nodes = layout.inspect(self.depth);
+        let mut out = io::BufWriter::new(io::stdout().lock());
         if json {
-            println!(
-                "{}",
-                serde_json::json!({"before": layout.before, "after": nodes[0].tree.root, "nodes": nodes})
-            );
+            #[derive(Serialize)]
+            struct Report<'a> {
+                before: wire::Hex,
+                after: wire::Hex,
+                nodes: Rows<'a>,
+            }
+            struct Rows<'a>(&'a Layout, Option<usize>);
+            impl Serialize for Rows<'_> {
+                fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                    serializer.collect_seq(self.0.inspect(self.1))
+                }
+            }
+            serde_json::to_writer(
+                &mut out,
+                &Report {
+                    before: layout.before,
+                    after: layout.tree().root,
+                    nodes: Rows(&layout, self.depth),
+                },
+            )?;
+            writeln!(out)?;
         } else {
-            let width = nodes.iter().map(|n| n.path.len()).max().unwrap().max(4);
-            println!(
+            let height = layout.tree().height;
+            let width = self.depth.unwrap_or(height).min(height).max(4);
+            writeln!(
+                out,
                 "{:<width$}  {:64}  {:>12}  {:>6}",
                 "Path", "Root", "Declarations", "Height"
-            );
-            for n in nodes {
+            )?;
+            for n in layout.inspect(self.depth) {
                 let tree = n.tree;
-                println!(
+                writeln!(
+                    out,
                     "{:<width$}  {}  {:>12}  {:>6}",
                     n.path, tree.root, tree.declarations, tree.height
-                );
+                )?;
             }
         }
+        out.flush()?;
         Ok(())
     }
 }
