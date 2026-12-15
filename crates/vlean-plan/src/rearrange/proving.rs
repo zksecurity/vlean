@@ -83,7 +83,10 @@ pub fn prove(
         None,
     )?;
 
-    let result = materialize(&layout, &plan, &fs::read(run.join("rearrange.proof"))?)?;
+    let proof = fs::read(run.join("rearrange.proof"))?;
+    drop(lock);
+    drop(scratch);
+    let result = materialize(&layout, &plan, &proof)?;
     verifier
         .authenticate(&result)
         .wrap_err("authenticate rearranged publication")?;

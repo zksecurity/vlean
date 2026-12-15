@@ -5,7 +5,7 @@ use std::{
     io::{self, Write},
     path::PathBuf,
 };
-use vlean_plan::rearrange::{Layout, Source};
+use vlean_plan::rearrange::{Layout, Source, MAX_OPENING_DEPTH};
 use vlean_verify::wire;
 
 #[derive(Args)]
@@ -109,6 +109,12 @@ impl Rearrange {
         super::inputs(paths.clone())?;
         if let Some(output) = &self.output {
             wire::distinct_output(output, paths.map(PathBuf::as_path))?;
+            if let Some(work) = &self.work_dir {
+                eyre::ensure!(
+                    !std::path::absolute(work)?.starts_with(std::path::absolute(output)?),
+                    "--work-dir cannot be the output file or a directory inside it"
+                );
+            }
         }
         Ok(())
     }
@@ -135,23 +141,27 @@ impl Rearrange {
         if json {
             println!("{}", serde_json::to_string(report)?);
         } else {
-            println!("Initial root       {}", report.before);
-            println!("Input root         {}", report.input.root);
-            println!("Output root        {}", report.output.root);
-            println!("Selected subtrees  {}", report.selected_subtrees);
+            println!("Initial root           {}", report.before);
+            println!("Input root             {}", report.input.root);
+            println!("Output root            {}", report.output.root);
+            println!("Selected subtrees      {}", report.selected_subtrees);
             println!(
-                "Tree height        {} → {}",
+                "Tree height            {} → {}",
                 report.input.height, report.output.height
             );
             println!(
-                "Declarations       {} → {}",
+                "Declarations           {} → {}",
                 report.input.declarations, report.output.declarations
             );
-            println!("Removed            {}", report.removed);
-            println!("Duplicated         {}", report.duplicated);
-            println!("Rearrange items    {}", report.rearrange_items);
-            println!("Path table rows    {}", report.path_rows);
-            println!("Max opening depth  {}", report.opening_depth);
+            println!("Removed occurrences    {}", report.removed);
+            println!("Duplicate occurrences  {}", report.duplicated);
+            println!("Rearrange items        {}", report.rearrange_items);
+            println!("Path table rows        {}", report.path_rows);
+            println!("Max opening depth      {}", report.opening_depth);
+            println!("Checked item and path limits. Full circuit fit is checked when proving.");
+            if report.output.height > MAX_OPENING_DEPTH {
+                println!("Some output paths exceed the {MAX_OPENING_DEPTH}-level limit for later imports.");
+            }
             if !report.publishable {
                 println!("A vlean publication requires at least one declaration.");
             }

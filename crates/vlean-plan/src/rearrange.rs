@@ -20,7 +20,7 @@ use vlean_verify::wire::{self, Document, Hex, Kind, Record};
 // The item and path table bounds in vlean-prove's ItemTree::build.
 const MAX_ITEMS: usize = 1 << 19;
 const MAX_PATH_ROWS: usize = 1 << 19;
-const MAX_OPENING_DEPTH: usize = 256;
+pub const MAX_OPENING_DEPTH: usize = 256;
 
 #[derive(Clone, Copy, Serialize)]
 pub struct Subtree {
@@ -368,6 +368,7 @@ impl Layout {
                 rearrange_items: items.len(),
                 path_rows,
                 opening_depth,
+                capacity_check: "item_and_path_limits",
                 publishable: target.declarations != 0,
             },
             items,
@@ -471,5 +472,7 @@ pub struct Report {
     pub rearrange_items: usize,
     pub path_rows: usize,
     pub opening_depth: usize,
+    pub capacity_check: &'static str,
+    /// Whether the wire format can represent this layout. Proving also checks the full trace.
     pub publishable: bool,
 }

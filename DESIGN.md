@@ -2961,6 +2961,9 @@ and maximum opening depth. Counts track input occurrences. An unselected occurre
 as removed and each selection beyond its first counts as a duplicate, even for overlapping
 subtrees. One Rearrange allows up to 2¹⁹ items (selections, empty trees and branches) and
 2¹⁹ path rows (one plus the path length per selection), with at most 256 levels per opening.
+In JSON, `capacity_check` is `item_and_path_limits`. The dry run cannot guarantee that
+the full recursive trace fits. Check the output height when planning a later extension,
+since a new import may need to open a leaf all the way to the new root.
 An all-empty result can be previewed, but has `publishable: false` because a publication
 must contain a declaration.
 

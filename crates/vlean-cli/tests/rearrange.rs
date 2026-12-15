@@ -185,6 +185,7 @@ fn inspect_and_plan_a_layered_publication() -> Result<()> {
                 "rearrange_items": 5,
                 "path_rows": 8,
                 "opening_depth": 2,
+                "capacity_check": "item_and_path_limits",
                 "publishable": true
             })
         );
@@ -436,6 +437,22 @@ fn rearrange_refusals_preserve_inputs_and_output() -> Result<()> {
             assert_eq!(fs::read(dir.join(output))?, original);
         }
 
+        for work in ["output.vlean", "./output.vlean/scratch"] {
+            let error = invoke(
+                &dir,
+                &[
+                    "rearrange",
+                    "input.vlean",
+                    "--work-dir",
+                    work,
+                    "-o",
+                    "output.vlean",
+                ],
+                2,
+            )?;
+            assert!(error.contains("--work-dir"), "{error}");
+            assert!(!dir.join("output.vlean").exists());
+        }
         fs::write(dir.join("output.vlean"), b"previous publication")?;
         let error = invoke(
             &dir,
@@ -504,12 +521,20 @@ fn rearrange_publication_e2e() -> Result<()> {
         ])?)?;
         assert_eq!(planned["removed"], 1);
         assert_eq!(planned["duplicated"], 1);
+        fs::write(
+            dir.join("layout.json"),
+            serde_json::to_vec(&json!({
+                "version": 1,
+                "subtrees": {"extension": {"path": "R"}, "premise": "LL"},
+                "tree": "(@extension,(empty,(@premise,@premise)))"
+            }))?,
+        )?;
         fs::write(dir.join("result.vlean"), b"previous publication")?;
         let result: Value = serde_json::from_str(&cli(&[
             "rearrange",
             "input.vlean",
-            "--tree",
-            tree,
+            "--recipe",
+            "layout.json",
             "--work-dir",
             "scratch",
             "-o",
