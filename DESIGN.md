@@ -2968,7 +2968,10 @@ Without `--dry-run`, `-o` is required. For an input proof P → A, `rearrange` a
 the input, proves P → B by a recursive Rearrange and authenticates the result before saving.
 The output includes the entire selected layout, including any leaves copied from bases.
 This can increase the file size. The original initial root P and its obligations remain
-unchanged. Use the resulting publication with `open`, `aggregate` or `prove --initial`.
+unchanged. The prover checks the complete trace against the Join key's capacity before
+proving. It uses a 10 GiB systemd scope with scratch space under `PUB.work` or `--work-dir`.
+On success the command prints the output path or `{file,before,after}` as JSON.
+Use the resulting publication with `open`, `aggregate` or `prove --initial`.
 
 #### What verification establishes
 

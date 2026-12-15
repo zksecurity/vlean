@@ -46,9 +46,16 @@ enum Command {
     #[command(after_help = "Example: vlean plan PhaseA.ndjson")]
     Plan(Planning),
     /// Inspect the paths, roots and sizes of an accumulator tree.
+    ///
+    /// Reads the expanded layout without authenticating the proof. Use --depth to limit the output for large libraries. Exit 0 on success, 1 on a layout error, 2 on bad arguments or unreadable inputs.
+    #[command(after_help = "Example: vlean inspect accumulated.vlean --depth 3")]
     Inspect(rearrange::Inspect),
     /// Rebuild an accumulator using subtrees from its original layout.
-    #[command(after_help = "  vlean rearrange input.vlean --tree '(R,L)' --dry-run")]
+    ///
+    /// The initial proof obligations stay unchanged. A dry run checks the layout and table limits without authenticating the proof. Publishing requires Linux systemd memory scopes and at least one declaration. Exit 0 on success, 1 on failure, 2 on bad invocation or startup failure.
+    #[command(
+        after_help = "Examples:\n  vlean rearrange input.vlean --tree '(R,L)' --dry-run\n  vlean rearrange input.vlean --tree 'balance(LLL,LLR,LR,R)' -o balanced.vlean"
+    )]
     Rearrange(rearrange::Rearrange),
     /// Compose two adjacent publications into one proof.
     ///
