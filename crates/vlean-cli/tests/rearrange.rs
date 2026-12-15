@@ -272,6 +272,125 @@ fn inspect_and_plan_a_layered_publication() -> Result<()> {
 }
 
 #[test]
+fn inspect_displays_occurrences_and_empty_subtrees() -> Result<()> {
+    support::in_scratch(|dir| {
+        let duplicate = "Zulu\n\t\r\u{1b}[31m\u{7f}";
+        let escaped = r"Zulu\n\t\r\u{1b}[31m\u{7f}";
+        let (z, zr) = leaf(duplicate)?;
+        let (a, ar) = leaf("α")?;
+        // ((empty,(z,a)),((z,empty),(empty,empty)))
+        let empty = h::empty();
+        let left = h::node(&empty, &h::node(&zr, &ar));
+        let right = h::node(&h::node(&zr, &empty), &h::node(&empty, &empty));
+        let root = Hex::from(h::node(&left, &right));
+        Document::from_records(vec![
+            Record::header(Kind::List, Hex::empty(), root),
+            set(),
+            Record::Empty {},
+            z.clone(),
+            a,
+            Record::Node {},
+            Record::Node {},
+            z,
+            Record::Empty {},
+            Record::Node {},
+            Record::Empty {},
+            Record::Empty {},
+            Record::Node {},
+            Record::Node {},
+            Record::Node {},
+        ])?
+        .save(&dir.join("input.vlist"))?;
+
+        let json = invoke(&dir, &["inspect", "input.vlist", "--json"], 0)?;
+        assert_eq!(
+            json,
+            invoke(&dir, &["inspect", "input.vlist", "--json", "--full"], 0)?
+        );
+        let report: Value = serde_json::from_str(&json)?;
+        let nodes = report["nodes"].as_array().unwrap();
+        let names: Vec<_> = nodes
+            .iter()
+            .map(|n| {
+                (
+                    n["path"].as_str().unwrap(),
+                    n["first_name"].as_str(),
+                    n["last_name"].as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            names,
+            [
+                (".", Some(duplicate), Some(duplicate)),
+                ("L", Some(duplicate), Some("α")),
+                ("LL", None, None),
+                ("LR", Some(duplicate), Some("α")),
+                ("LRL", Some(duplicate), Some(duplicate)),
+                ("LRR", Some("α"), Some("α")),
+                ("R", Some(duplicate), Some(duplicate)),
+                ("RL", Some(duplicate), Some(duplicate)),
+                ("RLL", Some(duplicate), Some(duplicate)),
+                ("RLR", None, None),
+                ("RR", None, None),
+                ("RRL", None, None),
+                ("RRR", None, None),
+            ]
+        );
+        assert_eq!(nodes[10]["declarations"], 0);
+        assert_eq!(nodes[10]["height"], 1);
+        assert_eq!(nodes[10]["first_name"], Value::Null);
+        assert_eq!(nodes[10]["last_name"], Value::Null);
+
+        let terminal = invoke(&dir, &["inspect", "input.vlist"], 0)?;
+        let mut lines = terminal.lines();
+        let header = lines.next().unwrap();
+        let name_column = header.find("Name").unwrap();
+        let names: Vec<_> = lines.map(|line| &line[name_column..]).collect();
+        let range = format!("{escaped} … {escaped}");
+        let left_range = format!("{escaped} … α");
+        assert_eq!(
+            names,
+            [
+                range.clone(),
+                format!("├── {left_range}"),
+                "│   ├── empty".into(),
+                format!("│   └── {left_range}"),
+                format!("│       ├── {escaped}"),
+                "│       └── α".into(),
+                format!("└── {range}"),
+                format!("    ├── {range}"),
+                format!("    │   ├── {escaped}"),
+                "    │   └── empty".into(),
+                "    └── empty".into(),
+                "        ├── empty".into(),
+                "        └── empty".into(),
+            ]
+        );
+
+        let empty = Hex::empty();
+        Document::from_records(vec![Record::header(Kind::List, empty, empty)])?
+            .save(&dir.join("empty.vlist"))?;
+        let json = invoke(&dir, &["inspect", "empty.vlist", "--json"], 0)?;
+        let report: Value = serde_json::from_str(&json)?;
+        assert_eq!(
+            report["nodes"],
+            json!([{
+                "path": ".", "root": empty, "declarations": 0, "height": 0,
+                "first_name": null, "last_name": null
+            }])
+        );
+        assert!(invoke(&dir, &["inspect", "empty.vlist"], 0)?.ends_with("  empty\n"));
+
+        let help = invoke(&dir, &["inspect", "--help"], 0)?;
+        assert!(help.contains("first and last declarations"));
+        assert!(help.contains("--full"));
+        assert!(help.contains("12 hex digits"));
+        Ok(())
+    })
+}
+
+#[test]
 fn digest_bindings_prefer_the_shortest_then_leftmost_opening() -> Result<()> {
     support::in_scratch(|dir| {
         let (a, ar) = leaf("a")?;
