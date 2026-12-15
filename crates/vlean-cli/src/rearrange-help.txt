@@ -34,10 +34,11 @@ keys are rejected. Each binding takes one of three forms.
 
   "LR"                   Path string
   {"path": "LR"}         Path object
-  {"digest": "<root>"}   Exact subtree root from `vlean inspect`
+  {"digest": "<root>"}   Exact subtree root from `vlean inspect INPUT --full`
 
 Paths in bindings use the same path syntax with no surrounding whitespace.
-Replace `<root>` with the 64 lowercase hex digits shown in the Root column.
+Replace `<root>` with all 64 lowercase hex digits from --full or --json.
+The short digest shown by default is only for display.
 A digest must match a subtree in the input. If several match, the shortest
 path wins, with ties going to the leftmost occurrence.
 
