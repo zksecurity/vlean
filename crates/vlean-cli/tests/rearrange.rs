@@ -373,3 +373,179 @@ fn validate_paths_recipes_and_rearrange_limits() -> Result<()> {
         Ok(())
     })
 }
+
+#[test]
+fn rearrange_refusals_preserve_inputs_and_output() -> Result<()> {
+    support::in_scratch(|dir| {
+        let (a, ar) = leaf("a")?;
+        let (b, br) = leaf("b")?;
+        let base = Hex::from(ar);
+        Document::from_records(vec![
+            Record::header(Kind::List, Hex::empty(), base),
+            set(),
+            a,
+        ])?
+        .save(&dir.join("base.vlist"))?;
+        Document::from_records(vec![
+            Record::header(Kind::Publication, base, h::node(&ar, &br).into()),
+            Record::Base { root: base },
+            set(),
+            b,
+            Record::Node {},
+            Record::proof(&[]),
+        ])?
+        .save(&dir.join("input.vlean"))?;
+        fs::hard_link(dir.join("input.vlean"), dir.join("alias.vlean"))?;
+        fs::write(dir.join("recipe.json"), r#"{"version":1,"tree":"."}"#)?;
+        for output in ["input.vlean", "alias.vlean", "base.vlist", "recipe.json"] {
+            let original = fs::read(dir.join(output))?;
+            let error = invoke(
+                &dir,
+                &[
+                    "rearrange",
+                    "input.vlean",
+                    "--recipe",
+                    "recipe.json",
+                    "-o",
+                    output,
+                ],
+                2,
+            )?;
+            assert!(error.contains("is input"), "{error}");
+            assert_eq!(fs::read(dir.join(output))?, original);
+        }
+
+        fs::write(dir.join("output.vlean"), b"previous publication")?;
+        let error = invoke(
+            &dir,
+            &[
+                "rearrange",
+                "input.vlean",
+                "--tree",
+                "(empty,empty)",
+                "-o",
+                "output.vlean",
+            ],
+            1,
+        )?;
+        assert!(
+            error.contains("requires at least one declaration"),
+            "{error}"
+        );
+        assert_eq!(fs::read(dir.join("output.vlean"))?, b"previous publication");
+        assert!(!dir.join("output.vlean.work").exists());
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "production K, Link, Join and Rearrange proofs in systemd scopes"]
+fn rearrange_publication_e2e() -> Result<()> {
+    support::in_scratch(|dir| {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
+        let base_export = fixtures.join("PhaseBase.ndjson");
+        let export = fixtures.join("PhaseA.ndjson");
+        let cli = |args: &[&str]| invoke(&dir, args, 0);
+        cli(&[
+            "prove",
+            base_export.to_str().unwrap(),
+            "--rows",
+            "256",
+            "--memory-mib",
+            "4096",
+            "-o",
+            "base.vlean",
+        ])?;
+        cli(&[
+            "prove",
+            export.to_str().unwrap(),
+            "--rows",
+            "4096",
+            "--memory-mib",
+            "4096",
+            "--initial",
+            "base.vlean",
+            "-o",
+            "input.vlean",
+        ])?;
+        let tree = "(R,(empty,(LL,LL)))";
+        let planned: Value = serde_json::from_str(&cli(&[
+            "rearrange",
+            "input.vlean",
+            "--tree",
+            tree,
+            "--dry-run",
+            "--json",
+        ])?)?;
+        assert_eq!(planned["removed"], 1);
+        assert_eq!(planned["duplicated"], 1);
+        fs::write(dir.join("result.vlean"), b"previous publication")?;
+        let result: Value = serde_json::from_str(&cli(&[
+            "rearrange",
+            "input.vlean",
+            "--tree",
+            tree,
+            "--work-dir",
+            "scratch",
+            "-o",
+            "result.vlean",
+            "--json",
+        ])?)?;
+        let doc = Document::load(&dir.join("result.vlean"))?;
+        assert_eq!(
+            result,
+            json!({"file": "result.vlean", "before": planned["before"], "after": planned["output"]["root"]})
+        );
+        assert_ne!(doc.before, Hex::empty());
+        assert!(!doc
+            .records()
+            .iter()
+            .any(|r| matches!(r, Record::Base { .. })));
+        assert!(dir.join("scratch").is_dir());
+        assert!(!dir.join("result.vlean.work").exists());
+
+        fs::create_dir(dir.join("moved"))?;
+        fs::rename(dir.join("base.vlean"), dir.join("moved/base.vlean"))?;
+        cli(&["open", "result.vlean", "useAxiom", "-o", "result.vclaim"])?;
+        let address = cli(&["hash", "useAxiom", "--export", export.to_str().unwrap()])?;
+        let verdict: Value = serde_json::from_str(&cli(&[
+            "verify",
+            "result.vclaim",
+            "--initial",
+            "moved/base.vlean",
+            "--allow-any-axioms",
+            "--address",
+            address.trim(),
+            "--json",
+        ])?)?;
+        assert_eq!(verdict["result"], "accepted");
+        assert_eq!(verdict["conditional"], true);
+        assert_eq!(verdict["before"], planned["before"]);
+        assert_eq!(verdict["after"], planned["output"]["root"]);
+        assert!(!verdict["proven"][0]["axioms"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+
+        let original = fs::read(dir.join("result.vlean"))?;
+        let input = Document::load(&dir.join("input.vlean"))?;
+        let mut tampered = input.records().to_vec();
+        tampered[0] = Record::header(Kind::Publication, Hex::empty(), input.after);
+        Document::from_records(tampered)?.save(&dir.join("tampered.vlean"))?;
+        let error = invoke(
+            &dir,
+            &[
+                "rearrange",
+                "tampered.vlean",
+                "--base",
+                "moved/base.vlean",
+                "-o",
+                "result.vlean",
+            ],
+            1,
+        )?;
+        assert!(error.contains("before root mismatch"), "{error}");
+        assert_eq!(fs::read(dir.join("result.vlean"))?, original);
+        Ok(())
+    })
+}
