@@ -2,10 +2,11 @@ use clap::Args;
 use eyre::{Result, WrapErr};
 use serde::{Serialize, Serializer};
 use std::{
-    io::{self, Write},
+    collections::HashMap,
+    io::{self, BufReader, Write},
     path::PathBuf,
 };
-use vlean_plan::rearrange::{Layout, Source, MAX_OPENING_DEPTH};
+use vlean_plan::rearrange::{Inspection, Layout, Source, MAX_OPENING_DEPTH};
 use vlean_verify::wire;
 
 #[derive(Args)]
@@ -21,6 +22,18 @@ pub(crate) struct Inspect {
     /// Show full root hashes in the table (default: 12 hex digits).
     #[arg(long)]
     full: bool,
+    /// JSON object mapping exact display names to defining Lean modules for display.
+    #[arg(long, value_name = "FILE")]
+    module_map: Option<PathBuf>,
+}
+
+type ModuleMap = HashMap<String, String>;
+
+fn defining_module<'a>(modules: &'a ModuleMap, name: Option<&str>) -> Option<&'a str> {
+    modules
+        .get(name?)
+        .map(String::as_str)
+        .filter(|m| !m.is_empty())
 }
 
 // Keep Lean identifiers such as congrFun' copyable while keeping each row on one line.
@@ -41,12 +54,38 @@ fn display_name(name: &str) -> impl std::fmt::Display + '_ {
     })
 }
 
+fn display_endpoint<'a>(
+    name: &'a str,
+    modules: Option<&'a ModuleMap>,
+) -> impl std::fmt::Display + 'a {
+    std::fmt::from_fn(move |f| {
+        if let Some(module) = modules.and_then(|m| defining_module(m, Some(name))) {
+            write!(f, "{} - ", display_name(module))?;
+        }
+        write!(f, "{}", display_name(name))
+    })
+}
+
 impl Inspect {
     pub(crate) fn check_inputs(&self) -> Result<()> {
-        super::inputs(std::iter::once(&self.input).chain(&self.base))
+        super::inputs(
+            std::iter::once(&self.input)
+                .chain(&self.base)
+                .chain(&self.module_map),
+        )
     }
 
     pub(crate) fn run(self, json: bool) -> Result<()> {
+        let modules = self
+            .module_map
+            .as_ref()
+            .map(|path| -> Result<ModuleMap> {
+                let file = wire::open_input(path).wrap_err(vlean_cli::StartupError)?;
+                serde_json::from_reader(BufReader::new(file))
+                    .wrap_err_with(|| format!("reading module map {}", path.display()))
+            })
+            .transpose()?;
+        let modules = modules.as_ref();
         let layout = Layout::load(&self.input, &self.base)?;
         let mut out = io::BufWriter::new(io::stdout().lock());
         if json {
@@ -56,10 +95,29 @@ impl Inspect {
                 after: wire::Hex,
                 nodes: Rows<'a>,
             }
-            struct Rows<'a>(&'a Layout, Option<usize>);
+            struct Rows<'a> {
+                layout: &'a Layout,
+                depth: Option<usize>,
+                modules: Option<&'a ModuleMap>,
+            }
             impl Serialize for Rows<'_> {
                 fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-                    serializer.collect_seq(self.0.inspect(self.1))
+                    #[derive(Serialize)]
+                    struct WithModules<'a> {
+                        #[serde(flatten)]
+                        node: Inspection<'a>,
+                        first_module: Option<&'a str>,
+                        last_module: Option<&'a str>,
+                    }
+                    let nodes = self.layout.inspect(self.depth);
+                    match self.modules {
+                        Some(modules) => serializer.collect_seq(nodes.map(|node| WithModules {
+                            first_module: defining_module(modules, node.first_name),
+                            last_module: defining_module(modules, node.last_name),
+                            node,
+                        })),
+                        None => serializer.collect_seq(nodes),
+                    }
                 }
             }
             serde_json::to_writer(
@@ -67,7 +125,11 @@ impl Inspect {
                 &Report {
                     before: layout.before,
                     after: layout.tree().root,
-                    nodes: Rows(&layout, self.depth),
+                    nodes: Rows {
+                        layout: &layout,
+                        depth: self.depth,
+                        modules,
+                    },
                 },
             )?;
             writeln!(out)?;
@@ -111,9 +173,14 @@ impl Inspect {
                 }
                 match (n.first_name, n.last_name) {
                     (Some(first), Some(last)) if tree.declarations > 1 => {
-                        writeln!(out, "{} … {}", display_name(first), display_name(last))?;
+                        writeln!(
+                            out,
+                            "{} … {}",
+                            display_endpoint(first, modules),
+                            display_endpoint(last, modules),
+                        )?;
                     }
-                    (Some(name), _) => writeln!(out, "{}", display_name(name))?,
+                    (Some(name), _) => writeln!(out, "{}", display_endpoint(name, modules))?,
                     _ => writeln!(out, "empty")?,
                 }
             }

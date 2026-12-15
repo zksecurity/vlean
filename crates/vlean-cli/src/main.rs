@@ -49,10 +49,14 @@ enum Command {
     ///
     /// A single declaration shows its name. Larger subtrees show the first and last declarations in
     /// left-to-right order, skipping empty subtrees. Nodes without declarations show "empty".
-    /// JSON always includes full root hashes and first_name and last_name for each node,
-    /// with null for nodes without declarations.
+    /// JSON includes full root hashes and first_name and last_name for each node, with null
+    /// names for nodes without declarations.
     ///
-    /// Reads the expanded layout without authenticating the proof. Use --depth to limit the output for large libraries. Exit 0 on success, 1 on a layout error, 2 on bad arguments or unreadable inputs.
+    /// With --module-map, mapped names display as MODULE - NAME using the file's metadata.
+    /// The map adds first_module and last_module to JSON, with null for unknown modules or
+    /// nodes without declarations.
+    ///
+    /// Reads the expanded layout without authenticating the proof. Use --depth to limit the output for large libraries. Exit 0 on success, 1 on a layout or module map format error, 2 on bad arguments or unreadable inputs.
     #[command(after_help = "Example: vlean inspect accumulated.vlean --depth 3")]
     Inspect(rearrange::Inspect),
     /// Rebuild an accumulator using subtrees from its original layout.

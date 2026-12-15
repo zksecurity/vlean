@@ -386,6 +386,88 @@ fn inspect_displays_occurrences_and_empty_subtrees() -> Result<()> {
         assert!(help.contains("first and last declarations"));
         assert!(help.contains("--full"));
         assert!(help.contains("12 hex digits"));
+        assert!(help.contains("--module-map <FILE>"));
+        assert!(help.contains("first_module and last_module"));
+        Ok(())
+    })
+}
+
+#[test]
+fn inspect_displays_modules_from_an_optional_map() -> Result<()> {
+    support::in_scratch(|dir| {
+        let (first, first_root) = leaf("Subtype.mk")?;
+        let (unmapped, unmapped_root) = leaf("Other.unmapped")?;
+        let (last, last_root) = leaf("Other.last'")?;
+        let empty = h::empty();
+        let root = Hex::from(h::node(
+            &h::node(&first_root, &unmapped_root),
+            &h::node(&last_root, &empty),
+        ));
+        Document::from_records(vec![
+            Record::header(Kind::List, Hex::empty(), root),
+            set(),
+            first,
+            unmapped,
+            Record::Node {},
+            last,
+            Record::Empty {},
+            Record::Node {},
+            Record::Node {},
+        ])?
+        .save(&dir.join("input.vlist"))?;
+
+        let last_module = "Init.Other\n\u{1b}[31m\u{202e}";
+        fs::write(
+            dir.join("modules.json"),
+            serde_json::to_vec(&json!({
+                "Subtype.mk": "Init.Prelude",
+                "unmapped": "Ignored",
+                "Other.last'": last_module,
+                "": "Ignored"
+            }))?,
+        )?;
+
+        let mut args = vec!["inspect", "input.vlist", "--module-map", "modules.json"];
+        let terminal = invoke(&dir, &args, 0)?;
+        let mut lines = terminal.lines();
+        let name_column = lines.next().unwrap().find("Name").unwrap();
+        let names: Vec<_> = lines.map(|line| &line[name_column..]).collect();
+        assert_eq!(
+            names,
+            [
+                r"Init.Prelude - Subtype.mk … Init.Other\n\u{1b}[31m\u{202e} - Other.last'",
+                "├── Init.Prelude - Subtype.mk … Other.unmapped",
+                "│   ├── Init.Prelude - Subtype.mk",
+                "│   └── Other.unmapped",
+                r"└── Init.Other\n\u{1b}[31m\u{202e} - Other.last'",
+                r"    ├── Init.Other\n\u{1b}[31m\u{202e} - Other.last'",
+                "    └── empty",
+            ],
+        );
+
+        let plain: Value =
+            serde_json::from_str(&invoke(&dir, &["inspect", "input.vlist", "--json"], 0)?)?;
+        args.push("--json");
+        let mapped: Value = serde_json::from_str(&invoke(&dir, &args, 0)?)?;
+        let mut expected = plain;
+        for (node, (first, last)) in expected["nodes"].as_array_mut().unwrap().iter_mut().zip([
+            (Some("Init.Prelude"), Some(last_module)),
+            (Some("Init.Prelude"), None),
+            (Some("Init.Prelude"), Some("Init.Prelude")),
+            (None, None),
+            (Some(last_module), Some(last_module)),
+            (Some(last_module), Some(last_module)),
+            (None, None),
+        ]) {
+            node["first_module"] = json!(first);
+            node["last_module"] = json!(last);
+        }
+        assert_eq!(mapped, expected);
+
+        fs::write(dir.join("modules.json"), br#"{"Subtype.mk":42}"#)?;
+        assert!(invoke(&dir, &args, 1)?.contains("reading module map modules.json"));
+        fs::remove_file(dir.join("modules.json"))?;
+        assert!(invoke(&dir, &args, 2)?.contains("modules.json"));
         Ok(())
     })
 }
