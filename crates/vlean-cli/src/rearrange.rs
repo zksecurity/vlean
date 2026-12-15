@@ -18,6 +18,9 @@ pub(crate) struct Inspect {
     /// Show nodes at this depth or closer to the root. Defaults to all nodes.
     #[arg(long, value_name = "N")]
     depth: Option<usize>,
+    /// Show full root hashes in the table (default: 12 hex digits).
+    #[arg(long)]
+    full: bool,
 }
 
 impl Inspect {
@@ -52,19 +55,46 @@ impl Inspect {
             writeln!(out)?;
         } else {
             let height = layout.tree().height;
-            let width = self.depth.unwrap_or(height).min(height).max(4);
+            let path_width = self.depth.unwrap_or(height).min(height).max(4);
+            let root_width = if self.full { 64 } else { 12 };
             writeln!(
                 out,
-                "{:<width$}  {:64}  {:>12}  {:>6}",
-                "Path", "Root", "Declarations", "Height"
+                "{:<path_width$}  {:root_width$}  {:>12}  {:>6}  Name",
+                "Path", "Root", "Declarations", "Height",
             )?;
             for n in layout.inspect(self.depth) {
                 let tree = n.tree;
-                writeln!(
+                let root = tree.root.to_string();
+                write!(
                     out,
-                    "{:<width$}  {}  {:>12}  {:>6}",
-                    n.path, tree.root, tree.declarations, tree.height
+                    "{:<path_width$}  {}  {:>12}  {:>6}  ",
+                    n.path,
+                    &root[..root_width],
+                    tree.declarations,
+                    tree.height,
                 )?;
+                if n.path != "." {
+                    let (side, ancestors) = n.path.as_bytes().split_last().unwrap();
+                    for &ancestor in ancestors {
+                        out.write_all(if ancestor == b'L' {
+                            "│   ".as_bytes()
+                        } else {
+                            b"    "
+                        })?;
+                    }
+                    out.write_all(if *side == b'L' {
+                        "├── ".as_bytes()
+                    } else {
+                        "└── ".as_bytes()
+                    })?;
+                }
+                match (n.first_name, n.last_name) {
+                    (Some(first), Some(last)) if tree.height > 0 => {
+                        writeln!(out, "{} … {}", first.escape_debug(), last.escape_debug())?;
+                    }
+                    (Some(name), _) => writeln!(out, "{}", name.escape_debug())?,
+                    _ => writeln!(out, "empty")?,
+                }
             }
         }
         out.flush()?;

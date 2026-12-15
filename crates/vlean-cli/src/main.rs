@@ -45,7 +45,12 @@ enum Command {
     /// Planning uses Linux systemd memory scopes. Exit 0 for a completed report, 1 on failure, 2 for bad invocation or an unavailable input.
     #[command(after_help = "Example: vlean plan PhaseA.ndjson")]
     Plan(Planning),
-    /// Inspect the paths, roots and sizes of an accumulator tree.
+    /// Inspect the paths, roots, sizes and declaration names of an accumulator tree.
+    ///
+    /// Leaves show their declaration name. Branches show the first and last declarations in
+    /// left-to-right order, skipping empty subtrees. Nodes without declarations show "empty".
+    /// JSON always includes full root hashes and first_name and last_name for each node,
+    /// with null for nodes without declarations.
     ///
     /// Reads the expanded layout without authenticating the proof. Use --depth to limit the output for large libraries. Exit 0 on success, 1 on a layout error, 2 on bad arguments or unreadable inputs.
     #[command(after_help = "Example: vlean inspect accumulated.vlean --depth 3")]

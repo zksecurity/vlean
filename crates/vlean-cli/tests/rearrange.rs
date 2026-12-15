@@ -117,9 +117,9 @@ fn inspect_and_plan_a_layered_publication() -> Result<()> {
                 "before": base,
                 "after": input,
                 "nodes": [
-                    {"path": ".", "root": input, "declarations": 3, "height": 2},
-                    {"path": "L", "root": base, "declarations": 2, "height": 1},
-                    {"path": "R", "root": Hex::from(cr), "declarations": 1, "height": 0}
+                    {"path": ".", "root": input, "declarations": 3, "height": 2, "first_name": "a", "last_name": "c"},
+                    {"path": "L", "root": base, "declarations": 2, "height": 1, "first_name": "a", "last_name": "b"},
+                    {"path": "R", "root": Hex::from(cr), "declarations": 1, "height": 0, "first_name": "c", "last_name": "c"}
                 ]
             })
         );
@@ -130,9 +130,25 @@ fn inspect_and_plan_a_layered_publication() -> Result<()> {
         assert_eq!(all["nodes"][2]["path"], "LL");
         assert_eq!(all["nodes"][3]["path"], "LR");
         assert_eq!(all["nodes"].as_array().unwrap().len(), 5);
-        assert!(
-            invoke(&dir, &["inspect", "input.vlean", "--depth", "0"], 0)?
-                .contains(&input.to_string())
+        let output = invoke(&dir, &["inspect", "input.vlean", "--depth", "0"], 0)?;
+        assert_eq!(
+            output,
+            format!(
+                "Path  Root          Declarations  Height  Name\n.     {:.12}             3       2  a … c\n",
+                input.to_string(),
+            )
+        );
+        let full = invoke(
+            &dir,
+            &["inspect", "input.vlean", "--depth", "0", "--full"],
+            0,
+        )?;
+        assert_eq!(
+            full,
+            format!(
+                "Path  {:64}  Declarations  Height  Name\n.     {input}             3       2  a … c\n",
+                "Root",
+            )
         );
 
         fs::write(

@@ -61,6 +61,7 @@ struct Node {
 pub struct Layout {
     input: Document,
     nodes: Vec<Node>,
+    leaf_records: Vec<usize>,
     pub before: Hex,
 }
 
@@ -105,9 +106,9 @@ impl Layout {
         let mut sets = Vec::new();
         let mut nodes: Vec<Node> = Vec::new();
         let mut stack: Vec<usize> = Vec::new();
-        let mut leaf_end = 0;
+        let mut leaf_records = Vec::new();
         // The resolver emits a single explicit postorder tree, including implicit list joins.
-        for record in &input.records()[1..] {
+        for (index, record) in input.records().iter().enumerate().skip(1) {
             let id = nodes.len();
             let (tree, children) = match record {
                 Record::Set { axioms, .. } => {
@@ -122,7 +123,7 @@ impl Layout {
                 Record::Leaf {
                     address, info, set, ..
                 } => {
-                    leaf_end += 1;
+                    leaf_records.push(index);
                     let core = h::core(&address.digest(), &info.digest(), &sets[*set]);
                     (
                         Subtree {
@@ -149,7 +150,7 @@ impl Layout {
                 parent: None,
                 children,
                 first: children.map_or(id, |[left, _]| nodes[left].first),
-                leaf_end,
+                leaf_end: leaf_records.len(),
             });
             stack.push(id);
         }
@@ -160,6 +161,7 @@ impl Layout {
         Ok(Self {
             input,
             nodes,
+            leaf_records,
             before,
         })
     }
@@ -172,7 +174,14 @@ impl Layout {
         self.nodes[self.root()].tree
     }
 
-    pub fn inspect(&self, depth: Option<usize>) -> impl Iterator<Item = Inspection> + '_ {
+    fn leaf_name(&self, occurrence: usize) -> &str {
+        let Record::Leaf { name, .. } = &self.input.records()[self.leaf_records[occurrence]] else {
+            unreachable!("leaf index must refer to a leaf record");
+        };
+        name
+    }
+
+    pub fn inspect(&self, depth: Option<usize>) -> impl Iterator<Item = Inspection<'_>> + '_ {
         let mut stack = vec![(self.root(), 0)];
         let mut path = String::new();
         let limit = depth.unwrap_or(usize::MAX);
@@ -186,6 +195,15 @@ impl Layout {
             if let Some([left, right]) = node.children.filter(|_| depth < limit) {
                 stack.extend([(right, depth + 1), (left, depth + 1)]);
             }
+            // The subtree's leaves occupy a contiguous range in left-to-right order.
+            let (first_name, last_name) = if node.tree.declarations == 0 {
+                (None, None)
+            } else {
+                (
+                    Some(self.leaf_name(node.leaf_end - node.tree.declarations)),
+                    Some(self.leaf_name(node.leaf_end - 1)),
+                )
+            };
             Some(Inspection {
                 path: if path.is_empty() {
                     ".".into()
@@ -193,6 +211,8 @@ impl Layout {
                     path.clone()
                 },
                 tree: node.tree,
+                first_name,
+                last_name,
             })
         })
     }
@@ -377,10 +397,12 @@ impl Layout {
 }
 
 #[derive(Serialize)]
-pub struct Inspection {
+pub struct Inspection<'a> {
     pub path: String,
     #[serde(flatten)]
     pub tree: Subtree,
+    pub first_name: Option<&'a str>,
+    pub last_name: Option<&'a str>,
 }
 
 pub enum Source<'a> {
