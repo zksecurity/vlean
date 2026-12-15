@@ -256,6 +256,47 @@ fn inspect_and_plan_a_layered_publication() -> Result<()> {
 }
 
 #[test]
+fn digest_bindings_prefer_the_shortest_then_leftmost_opening() -> Result<()> {
+    support::in_scratch(|dir| {
+        let (a, ar) = leaf("a")?;
+        // (((a,a),a),(a,a)) has multiple paths to both a and (a,a).
+        let pair = h::node(&ar, &ar);
+        let root = h::node(&h::node(&pair, &ar), &pair);
+        let input = dir.join("input.vlean");
+        Document::from_records(vec![
+            Record::header(Kind::Publication, Hex::empty(), root.into()),
+            set(),
+            a.clone(),
+            a.clone(),
+            Record::Node {},
+            a.clone(),
+            Record::Node {},
+            a.clone(),
+            a,
+            Record::Node {},
+            Record::Node {},
+            Record::proof(&[]),
+        ])?
+        .save(&input)?;
+        let recipe = dir.join("recipe.json");
+        fs::write(
+            &recipe,
+            serde_json::to_vec(&json!({
+                "version": 1,
+                "subtrees": {"one": {"digest": Hex::from(ar)}, "two": {"digest": Hex::from(pair)}},
+                "tree": "(@one,@two)"
+            }))?,
+        )?;
+        let (_, plan) = Layout::plan(&input, &[], None, Source::Recipe(&recipe))?;
+        // LR precedes RL and RR, and R is shallower than LL.
+        assert_eq!(plan.report.duplicated, 0);
+        assert_eq!(plan.report.removed, 2);
+        assert_eq!(plan.report.path_rows, 5);
+        Ok(())
+    })
+}
+
+#[test]
 fn validate_paths_recipes_and_rearrange_limits() -> Result<()> {
     support::in_scratch(|dir| {
         let (a, ar) = leaf("a")?;
