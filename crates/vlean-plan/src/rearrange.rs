@@ -1,5 +1,9 @@
-//! Layout-only inspection and one-step Rearrange planning for wire publications.
+//! Accumulator inspection and one-step Rearrange for wire publications.
 mod expression;
+mod proving;
+
+pub use proving::prove;
+pub(crate) use proving::worker;
 
 use self::expression::{valid_name, valid_path, Expr};
 use eyre::{bail, ensure, OptionExt, Result, WrapErr};
@@ -50,6 +54,7 @@ struct Node {
     tree: Subtree,
     parent: Option<(usize, bool)>,
     children: Option<[usize; 2]>,
+    first: usize,
     leaf_end: usize,
 }
 
@@ -127,6 +132,7 @@ impl Layout {
                 tree,
                 parent: None,
                 children,
+                first: children.map_or(id, |[left, _]| nodes[left].first),
                 leaf_end,
             });
             stack.push(id);

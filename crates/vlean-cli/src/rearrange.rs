@@ -1,5 +1,5 @@
 use clap::Args;
-use eyre::{bail, ensure, Result};
+use eyre::{Result, WrapErr};
 use std::path::PathBuf;
 use vlean_plan::rearrange::{Layout, Source};
 use vlean_verify::wire;
@@ -60,7 +60,7 @@ pub(crate) struct Rearrange {
     /// Search this file for a referenced base before searching siblings. Repeatable.
     #[arg(long, value_name = "FILE")]
     base: Vec<PathBuf>,
-    /// Work directory for proving.
+    /// Work directory for scoped proving (default OUTPUT.work).
     #[arg(long, value_name = "DIR")]
     work_dir: Option<PathBuf>,
     /// Compute the output root and metrics without proving or writing files.
@@ -89,20 +89,25 @@ impl Rearrange {
     }
 
     pub(crate) fn run(self, json: bool) -> Result<()> {
-        let layout = Layout::load(&self.input, &self.base, self.output.as_deref())?;
         let source = match &self.recipe {
             Some(recipe) => Source::Recipe(recipe),
             None => Source::Tree(self.tree.as_deref().unwrap_or(".")),
         };
+        if !self.dry_run {
+            let output = self.output.as_deref().unwrap();
+            super::check_output(output).wrap_err(vlean_cli::StartupError)?;
+            let work = self.work_dir.unwrap_or_else(|| {
+                let mut path = output.as_os_str().to_owned();
+                path.push(".work");
+                path.into()
+            });
+            let publication =
+                vlean_plan::rearrange::prove(&self.input, &self.base, source, &work, output)?;
+            return super::written(publication, output, json);
+        }
+        let layout = Layout::load(&self.input, &self.base, self.output.as_deref())?;
         let plan = layout.plan(source)?;
         let report = &plan.report;
-        if !self.dry_run {
-            ensure!(
-                report.publishable,
-                "a vlean publication requires at least one declaration"
-            );
-            bail!("rearrangement proof generation is unavailable; use --dry-run");
-        }
         if json {
             println!("{}", serde_json::to_string(report)?);
         } else {
