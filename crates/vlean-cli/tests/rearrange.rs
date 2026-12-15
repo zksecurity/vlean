@@ -449,6 +449,8 @@ fn rearrange_publication_e2e() -> Result<()> {
         cli(&[
             "prove",
             base_export.to_str().unwrap(),
+            "--work-dir",
+            "base.work",
             "--rows",
             "256",
             "--memory-mib",
@@ -459,6 +461,8 @@ fn rearrange_publication_e2e() -> Result<()> {
         cli(&[
             "prove",
             export.to_str().unwrap(),
+            "--work-dir",
+            "extension.work",
             "--rows",
             "4096",
             "--memory-mib",
