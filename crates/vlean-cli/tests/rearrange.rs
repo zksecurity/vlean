@@ -274,8 +274,8 @@ fn inspect_and_plan_a_layered_publication() -> Result<()> {
 #[test]
 fn inspect_displays_occurrences_and_empty_subtrees() -> Result<()> {
     support::in_scratch(|dir| {
-        let duplicate = "Zulu\n\t\r\u{1b}[31m\u{7f}";
-        let escaped = r"Zulu\n\t\r\u{1b}[31m\u{7f}";
+        let duplicate = "Zulu'\n\t\r\u{1b}[31m\u{7f}";
+        let escaped = r"Zulu'\n\t\r\u{1b}[31m\u{7f}";
         let (z, zr) = leaf(duplicate)?;
         let (a, ar) = leaf("α")?;
         // ((empty,(z,a)),((z,empty),(empty,empty)))
