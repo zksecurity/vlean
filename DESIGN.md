@@ -2716,7 +2716,7 @@ elapsed time and the estimated singleton row rate.
 vlean prove EXPORT [--initial FILE] [--partial] -o PUB [planning options] [--base FILE]... [--json]
 vlean plan EXPORT [--initial FILE] [planning options] [--base FILE]... [--json]
 vlean aggregate FIRST SECOND -o PUB [--base FILE]... [--work-dir DIR] [--json]
-vlean inspect FILE [--depth N] [--base FILE]... [--json]
+vlean inspect FILE [--depth N] [--base FILE]... [--full] [--json]
 vlean rearrange INPUT [--tree EXPR | --recipe FILE] [-o PUB] [--dry-run] [--base FILE]... [--work-dir DIR] [--json]
 vlean open PUB SELECTOR... -o CLAIM [--base FILE]... [--json]
 vlean hash NAME (--export FILE | --module MOD [--project DIR]) [--json]
@@ -2916,11 +2916,21 @@ claim from an aggregate inherits its composed before root. Both `aggregate` and 
 
 #### Inspecting and rearranging accumulators
 
-`inspect` expands a publication or declaration list, including its referenced bases. It prints
-each subtree's path, full root digest, declaration count and height in preorder, left child first.
-The root is at depth zero. A leaf or an empty tree has height zero. `--depth N` limits the
-display to depths through N. Counts and heights still describe the entire subtree. JSON has
-`{before,after,nodes}` with one `{path,root,declarations,height}` per displayed node.
+`inspect` expands a publication or declaration list, including its referenced bases.
+It prints a tree in preorder, left child first, with paths, root digests, declaration
+counts, heights and names. The terminal shows the first 12 hex digits of each root.
+Use `--full` or `--json` to get complete digests for recipes.
+
+Leaves show their declaration names. Branches show the first and last declarations
+in left-to-right tree order, skipping empty children. These endpoints describe the
+layout order even after reordering or duplication. A subtree without declarations
+shows `empty`. The root is at depth zero. A leaf or an empty node has height zero.
+`--depth N` shows nodes through depth N, with counts, heights and names computed
+over each entire subtree.
+
+JSON has `{before,after,nodes}` with one `{path,root,declarations,height,first_name,last_name}`
+per displayed node. Both names are null for a subtree without declarations and
+equal for a single declaration.
 
 For example, after appending four libraries the tree might be `(((A,B),C),D)`. Inspect the
 boundaries, preview a balanced layout, then prove it before extending the accumulator again.
@@ -2950,7 +2960,7 @@ the file can contain
 }
 ```
 
-A binding can also be `{"digest":"H"}` where H is the full digest from `inspect`. This selects
+A binding can also be `{"digest":"H"}` where H is the full digest from `inspect --full`. This selects
 a shortest matching path, breaking ties leftmost. Names start with an ASCII letter or underscore
 and may continue with ASCII letters, digits, underscores, dots or hyphens.
 
