@@ -23,6 +23,21 @@ pub(crate) struct Inspect {
     full: bool,
 }
 
+// Keep Lean identifiers such as congrFun' copyable while keeping each row on one line.
+fn display_name(name: &str) -> impl std::fmt::Display + '_ {
+    std::fmt::from_fn(move |f| {
+        use std::fmt::Write;
+        for ch in name.chars() {
+            if ch.is_control() {
+                write!(f, "{}", ch.escape_debug())?;
+            } else {
+                f.write_char(ch)?;
+            }
+        }
+        Ok(())
+    })
+}
+
 impl Inspect {
     pub(crate) fn check_inputs(&self) -> Result<()> {
         super::inputs(std::iter::once(&self.input).chain(&self.base))
@@ -90,9 +105,9 @@ impl Inspect {
                 }
                 match (n.first_name, n.last_name) {
                     (Some(first), Some(last)) if tree.height > 0 => {
-                        writeln!(out, "{} … {}", first.escape_debug(), last.escape_debug())?;
+                        writeln!(out, "{} … {}", display_name(first), display_name(last))?;
                     }
-                    (Some(name), _) => writeln!(out, "{}", name.escape_debug())?,
+                    (Some(name), _) => writeln!(out, "{}", display_name(name))?,
                     _ => writeln!(out, "empty")?,
                 }
             }
