@@ -1,6 +1,6 @@
 /- Produce optional display metadata for vlean inspect from local .olean files.
    Run in the same project and toolchain used for the export, for example
-     lake env lean --run scripts/inspect-modules.lean Init > modules.json
+     lake env lean --run /path/to/scripts/inspect-modules.lean MyModule > modules.json
    The publication itself does not attest to any module names. -/
 import Lean
 

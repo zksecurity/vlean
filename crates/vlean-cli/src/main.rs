@@ -57,7 +57,17 @@ enum Command {
     /// nodes without declarations.
     ///
     /// Reads the expanded layout without authenticating the proof. Use --depth to limit the output for large libraries. Exit 0 on success, 1 on a layout or module map format error, 2 on bad arguments or unreadable inputs.
-    #[command(after_help = "Example: vlean inspect accumulated.vlean --depth 3")]
+    #[command(
+        after_help = "Example: vlean inspect accumulated.vlean --depth 3",
+        after_long_help = "Examples
+  vlean inspect accumulated.vlean --depth 3
+
+To show defining modules, use the same Lean toolchain and imports as the export.
+For Init, run these commands from the VLean repository root.
+
+  lean +leanprover/lean4:v4.36.0 --run scripts/inspect-modules.lean Init > modules.json
+  vlean inspect init.vlean --module-map modules.json --depth 2"
+    )]
     Inspect(rearrange::Inspect),
     /// Rebuild an accumulator using subtrees from its original layout.
     ///
