@@ -2716,6 +2716,8 @@ elapsed time and the estimated singleton row rate.
 vlean prove EXPORT [--initial FILE] [--partial] -o PUB [planning options] [--base FILE]... [--json]
 vlean plan EXPORT [--initial FILE] [planning options] [--base FILE]... [--json]
 vlean aggregate FIRST SECOND -o PUB [--base FILE]... [--work-dir DIR] [--json]
+vlean inspect FILE [--depth N] [--base FILE]... [--json]
+vlean rearrange INPUT [--tree EXPR | --recipe FILE] [-o PUB] [--dry-run] [--base FILE]... [--work-dir DIR] [--json]
 vlean open PUB SELECTOR... -o CLAIM [--base FILE]... [--json]
 vlean hash NAME (--export FILE | --module MOD [--project DIR]) [--json]
 vlean verify CLAIM [--initial FILE] [--export FILE] [--allow-unresolved-initial] --address H [--address H]... (--no-axioms | --allow-axiom H [--allow-axiom H]... | --allow-any-axioms) [--base FILE]... [--json]
@@ -2726,7 +2728,7 @@ vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE] [-
 From the repository root, using the small PhaseA fixtures:
 
 ```sh
-cargo build --release --bin vlean                                     # Build the seven-command CLI.
+cargo build --release --bin vlean                                     # Build the CLI.
 v=target/release/vlean; f=tests/lean; d=target/phase-example
 mkdir -p "$d"
 "$v" plan "$f/PhaseBase.ndjson" --work-dir "$d/base.work"             # Inspect the batches and pin the planned root.
@@ -2901,7 +2903,7 @@ layout, and requires FIRST.after = SECOND.before. Apply unary empty-path Replace
 child layer flags match, then binary empty-path Replace (section 7.5 Extend). Verify the result at FIRST.before →
 SECOND.after before writing it. Copy SECOND's after layout, including its base reference, with the composed proof and new
 before root. Resolve its retained base chain using `--base` files, FIRST and then siblings, and reject an output that aliases any resolved layer. Refuse an existing busy work directory before parsing either publication. Resolve output conflicts before creating a work directory and hold the lock throughout authentication and proving. Cache intermediate proofs under `PUB.work` (or `--work-dir`), keyed by both input proofs. Authenticate cached results before reuse. Even an E-rooted aggregate keeps that base reference. The base's leaves and proof do not recur in
-the file. General subtree embedding and user-directed rearrangement are outside version 1. Internal pruning of
+the file. General subtree embedding is outside version 1. Internal pruning of
 split batches follows section 8.14.
 
 `open` copies the publication proof and roots, checks the layout and emits the selected openings in argument
@@ -2911,6 +2913,62 @@ resolving its base only for a miss; repeat per layer. Within the first matching 
 each resolved base to its local path. Missing selectors fail. Opening a new entry needs only the top file. A
 claim from an aggregate inherits its composed before root. Both `aggregate` and `open` print the output path, or
 `{file,before,after}` as JSON.
+
+#### Inspecting and rearranging accumulators
+
+`inspect` expands a publication or declaration list, including its referenced bases. It prints
+each subtree's path, full root digest, declaration count and height in preorder, left child first.
+The root is at depth zero. A leaf or an empty tree has height zero. `--depth N` limits the
+display to depths through N. Counts and heights still describe the entire subtree. JSON has
+`{before,after,nodes}` with one `{path,root,declarations,height}` per displayed node.
+
+For example, after appending four libraries the tree might be `(((A,B),C),D)`. Inspect the
+boundaries, preview a balanced layout, then prove it before extending the accumulator again.
+
+```sh
+vlean inspect accumulated.vlean --depth 3
+vlean rearrange accumulated.vlean --tree 'balance(LLL,LLR,LR,R)' --dry-run
+vlean rearrange accumulated.vlean --tree 'balance(LLL,LLR,LR,R)' -o balanced.vlean
+vlean prove next.ndjson --initial balanced.vlean -o next.vlean
+```
+
+Every selector starts at the original input's after root. Use `.` for that root (the default)
+or a sequence of `L` and `R` for a path. A pair `(A,B)` builds a branch, and `empty` inserts
+the empty accumulator. Thus `(R,L)` swaps the two children, `L` drops the right child and
+`(L,(L,empty))` retains two copies of the left child. `balance` takes one or more expressions
+in order and recursively splits at the largest power of two strictly below the argument count,
+preserving each argument's internal shape.
+
+Use `--recipe layout.json` in place of `--tree` to name subtrees. For the same four libraries,
+the file can contain
+
+```json
+{
+  "version": 1,
+  "subtrees": {"A": "LLL", "B": {"path": "LLR"}, "C": "LR", "D": "R"},
+  "tree": "balance(@A,@B,@C,@D)"
+}
+```
+
+A binding can also be `{"digest":"H"}` where H is the full digest from `inspect`. This selects
+a shortest matching path, breaking ties leftmost. Names start with an ASCII letter or underscore
+and may continue with ASCII letters, digits, underscores, dots or hyphens.
+
+`inspect` and `rearrange --dry-run` check layouts without authenticating proofs. A dry run
+creates no files. The report gives the initial root, input and output roots, declaration counts
+and heights, selected subtrees, removed and duplicated declarations, item and path row counts
+and maximum opening depth. Counts track input occurrences. An unselected occurrence counts
+as removed and each selection beyond its first counts as a duplicate, even for overlapping
+subtrees. One Rearrange allows up to 2¹⁹ items (selections, empty trees and branches) and
+2¹⁹ path rows (one plus the path length per selection), with at most 256 levels per opening.
+An all-empty result can be previewed, but has `publishable: false` because a publication
+must contain a declaration.
+
+Without `--dry-run`, `-o` is required. For an input proof P → A, `rearrange` authenticates
+the input, proves P → B by a recursive Rearrange and authenticates the result before saving.
+The output includes the entire selected layout, including any leaves copied from bases.
+This can increase the file size. The original initial root P and its obligations remain
+unchanged. Use the resulting publication with `open`, `aggregate` or `prove --initial`.
 
 #### What verification establishes
 
