@@ -76,10 +76,10 @@ impl Inspect {
 pub(crate) struct Rearrange {
     /// Publication whose final accumulator supplies the original subtrees.
     input: PathBuf,
-    /// Output expression using paths (., L, R, LR), pairs (A,B), empty or balance(A,B,...). Defaults to the whole tree when no recipe is given.
+    /// Output tree expression. Defaults to . when no recipe is given.
     #[arg(long, value_name = "EXPR", conflicts_with = "recipe")]
     tree: Option<String>,
-    /// JSON recipe with version 1, subtree names and a tree expression.
+    /// Version 1 JSON recipe for the output tree.
     #[arg(long, value_name = "FILE")]
     recipe: Option<PathBuf>,
     /// Search this file for a referenced base before searching siblings. Repeatable.

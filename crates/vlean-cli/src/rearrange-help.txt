@@ -1,0 +1,60 @@
+Tree expressions
+
+  expr = path | @name | empty | (expr, expr) | balance(expr [, expr]...)
+  path = . | [LR]+
+  name = [A-Za-z_][A-Za-z0-9_.-]*
+
+Pass one expression as --tree EXPR or as the recipe's tree string. With
+neither --tree nor --recipe, the expression defaults to `.`. Whitespace is
+ignored between tokens and at the ends. Tokens are case sensitive. A pair
+creates a branch with exactly two children in order. Trailing commas are invalid.
+
+Paths start at the root of the input publication's expanded final accumulator.
+`.` selects the whole tree. Each `L` or `R` descends one edge. A path may end
+at any node. Continuing past a leaf or an empty node is invalid. Use
+`vlean inspect INPUT` to see paths and subtree roots.
+
+Each selection copies a whole subtree. Unselected declaration occurrences are
+pruned. Repeated or overlapping selections copy declarations once per selection.
+`empty` inserts an explicit empty node. A branch keeps both children, including
+empty ones. A dry run can plan a tree with zero declarations. Publishing
+requires at least one declaration.
+
+`balance` preserves the order of its one or more arguments and returns a single
+argument unchanged. For n > 1, it recursively splits after the largest power
+of two strictly less than n. For example, `balance(LL,LR,R)` gives `((LL,LR),R)`.
+
+JSON recipes
+
+Use --recipe FILE in place of --tree. The JSON object requires `"version": 1`
+and a `"tree"` expression string. The optional `"subtrees"` object maps unique
+names without the `@` prefix to bindings. Each `@name` in `tree` needs a binding.
+All bindings must resolve, including unused ones. Unknown fields and duplicate
+keys are rejected. Each binding takes one of three forms.
+
+  "LR"                   Path string
+  {"path": "LR"}         Path object
+  {"digest": "<root>"}   Exact subtree root from `vlean inspect`
+
+Paths in bindings use the same path syntax with no surrounding whitespace.
+Replace `<root>` with the 64 lowercase hex digits shown in the Root column.
+A digest must match a subtree in the input. If several match, the shortest
+path wins, with ties going to the leftmost occurrence.
+
+Limits
+
+  524,288 item rows, one per selection, explicit empty or constructed branch
+  524,288 path rows, summed as depth + 1 for each selection, including repeats
+  256 edges from the input root to each selected subtree
+
+These limits also apply to --dry-run. Publishing checks full circuit fit.
+
+Examples
+
+  vlean rearrange input.vlean --tree '(R,L)' --dry-run
+  vlean rearrange input.vlean --tree 'balance(LLL,LLR,LR,R)' -o balanced.vlean
+  vlean rearrange input.vlean --recipe recipe.json --dry-run
+
+For an input with both root children, recipe.json could contain
+
+  {"version":1,"subtrees":{"left":"L","right":{"path":"R"}},"tree":"(@right,@left)"}
