@@ -657,6 +657,9 @@ fn worker(
     if stage == "aggregate" {
         return crate::publication::aggregate_worker(run, timings);
     }
+    if stage == "rearrange" {
+        return crate::rearrange::worker(run, timings);
+    }
     let load_batch = |id: &String| -> Result<BatchJob> {
         let job: BatchJob = timings.measure("descriptor_read", || Id(id.clone()).read(run))?;
         ensure!(

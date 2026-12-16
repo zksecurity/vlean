@@ -2716,6 +2716,8 @@ elapsed time and the estimated singleton row rate.
 vlean prove EXPORT [--initial FILE] [--partial] -o PUB [planning options] [--base FILE]... [--json]
 vlean plan EXPORT [--initial FILE] [planning options] [--base FILE]... [--json]
 vlean aggregate FIRST SECOND -o PUB [--base FILE]... [--work-dir DIR] [--json]
+vlean inspect FILE [--depth N] [--base FILE]... [--module-map FILE] [--full] [--json]
+vlean rearrange INPUT [--tree EXPR | --recipe FILE] [-o PUB] [--dry-run] [--base FILE]... [--work-dir DIR] [--json]
 vlean open PUB SELECTOR... -o CLAIM [--base FILE]... [--json]
 vlean hash NAME (--export FILE | --module MOD [--project DIR]) [--json]
 vlean verify CLAIM [--initial FILE] [--export FILE] [--allow-unresolved-initial] --address H [--address H]... (--no-axioms | --allow-axiom H [--allow-axiom H]... | --allow-any-axioms) [--base FILE]... [--json]
@@ -2726,7 +2728,7 @@ vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE] [-
 From the repository root, using the small PhaseA fixtures:
 
 ```sh
-cargo build --release --bin vlean                                     # Build the seven-command CLI.
+cargo build --release --bin vlean                                     # Build the CLI.
 v=target/release/vlean; f=tests/lean; d=target/phase-example
 mkdir -p "$d"
 "$v" plan "$f/PhaseBase.ndjson" --work-dir "$d/base.work"             # Inspect the batches and pin the planned root.
@@ -2901,7 +2903,7 @@ layout, and requires FIRST.after = SECOND.before. Apply unary empty-path Replace
 child layer flags match, then binary empty-path Replace (section 7.5 Extend). Verify the result at FIRST.before →
 SECOND.after before writing it. Copy SECOND's after layout, including its base reference, with the composed proof and new
 before root. Resolve its retained base chain using `--base` files, FIRST and then siblings, and reject an output that aliases any resolved layer. Refuse an existing busy work directory before parsing either publication. Resolve output conflicts before creating a work directory and hold the lock throughout authentication and proving. Cache intermediate proofs under `PUB.work` (or `--work-dir`), keyed by both input proofs. Authenticate cached results before reuse. Even an E-rooted aggregate keeps that base reference. The base's leaves and proof do not recur in
-the file. General subtree embedding and user-directed rearrangement are outside version 1. Internal pruning of
+the file. General subtree embedding is outside version 1. Internal pruning of
 split batches follows section 8.14.
 
 `open` copies the publication proof and roots, checks the layout and emits the selected openings in argument
@@ -2911,6 +2913,99 @@ resolving its base only for a miss; repeat per layer. Within the first matching 
 each resolved base to its local path. Missing selectors fail. Opening a new entry needs only the top file. A
 claim from an aggregate inherits its composed before root. Both `aggregate` and `open` print the output path, or
 `{file,before,after}` as JSON.
+
+#### Inspecting and rearranging accumulators
+
+`inspect` expands a publication or declaration list, including its referenced bases.
+It prints a tree in preorder, left child first, with paths, root digests, declaration
+counts, heights and names. The terminal shows the first 12 hex digits of each root.
+Use `--full` or `--json` to get complete digests for recipes.
+
+Subtrees with one declaration show its name once. Larger subtrees show the first and last declarations
+in left-to-right tree order, skipping empty children. These endpoints describe the
+layout order even after reordering or duplication. A subtree without declarations
+shows `empty`. The root is at depth zero. A leaf or an empty node has height zero.
+`--depth N` shows nodes through depth N, with counts, heights and names computed
+over each entire subtree.
+
+JSON has `{before,after,nodes}` with one `{path,root,declarations,height,first_name,last_name}`
+per displayed node. Both names are null for a subtree without declarations and
+equal for a single declaration.
+
+Declaration names include their Lean namespace. The defining module is separate.
+For example, the name `Subtype.mk` belongs to module `Init.Prelude`. To display
+both as `Init.Prelude - Subtype.mk`, generate a map from the compiled modules
+in the project and toolchain used for the export.
+
+```sh
+lean +leanprover/lean4:v4.36.0 --run scripts/inspect-modules.lean Init > modules.json
+vlean inspect init.vlean --module-map modules.json --depth 2
+```
+
+For a Lake project, run `lake env lean --run /path/to/scripts/inspect-modules.lean MyModule`
+from the project root after building it. The script accepts one or more module
+names and includes their imports. It omits
+ambiguous spellings that map to multiple modules. The file is a JSON object such
+as `{"Subtype.mk":"Init.Prelude"}`. Unmapped names still appear on their own.
+With `--module-map`, JSON nodes also include `first_module` and `last_module`, each
+null if unknown. Module labels come from the supplied file and are unauthenticated.
+They have no effect on digests, selectors, proofs or verification.
+
+For example, after appending four libraries the tree might be `(((A,B),C),D)`. Inspect the
+boundaries, preview a balanced layout, then prove it before extending the accumulator again.
+
+```sh
+vlean inspect accumulated.vlean --depth 3
+vlean rearrange accumulated.vlean --tree 'balance(LLL,LLR,LR,R)' --dry-run
+vlean rearrange accumulated.vlean --tree 'balance(LLL,LLR,LR,R)' -o balanced.vlean
+vlean prove next.ndjson --initial balanced.vlean -o next.vlean
+```
+
+Every selector starts at the original input's after root. Use `.` for that root (the default)
+or a sequence of `L` and `R` for a path. A pair `(A,B)` builds a branch, and `empty` inserts
+the empty accumulator. Thus `(R,L)` swaps the two children, `L` drops the right child and
+`(L,(L,empty))` retains two copies of the left child. `balance` takes one or more expressions
+in order and recursively splits at the largest power of two strictly below the argument count,
+preserving each argument's internal shape.
+
+Use `--recipe layout.json` in place of `--tree` to name subtrees. For the same four libraries,
+the file can contain
+
+```json
+{
+  "version": 1,
+  "subtrees": {"A": "LLL", "B": {"path": "LLR"}, "C": "LR", "D": "R"},
+  "tree": "balance(@A,@B,@C,@D)"
+}
+```
+
+A binding can also be `{"digest":"H"}` where H is the full digest from `inspect --full`. This selects
+a shortest matching path, breaking ties leftmost. Names start with an ASCII letter or underscore
+and may continue with ASCII letters, digits, underscores, dots or hyphens.
+
+`inspect` and `rearrange --dry-run` check layouts without authenticating proofs. A dry run
+creates no files. The report gives the initial root, input and output roots, declaration counts
+and heights, selected subtrees, removed and duplicated declarations, item and path row counts
+and maximum opening depth. Counts track input occurrences. An unselected occurrence counts
+as removed and each selection beyond its first counts as a duplicate, even for overlapping
+subtrees. The dry run checks two table limits of the Rearrange circuit, up to 2¹⁹
+items (selections, empty trees and branches) and
+2¹⁹ path rows (one plus the path length per selection), with at most 256 levels per opening.
+In JSON, `capacity_check` is `item_and_path_limits`. The dry run cannot guarantee that
+the full recursive trace fits. Check the output height when planning a later extension,
+since a new import may need to open a leaf all the way to the new root.
+An all-empty result can be previewed, but has `publishable: false` because a publication
+must contain a declaration.
+
+Without `--dry-run`, `-o` is required. For an input proof P → A, `rearrange` authenticates
+the input, proves P → B by a recursive Rearrange and authenticates the result before saving.
+The output includes the entire selected layout, including any leaves copied from bases.
+This can increase the file size. The original initial root P and its obligations remain
+unchanged. The prover checks the complete trace against the Join key's capacity before
+proving. It uses a 10 GiB systemd scope with scratch space under `PUB.work` or `--work-dir`.
+On success the command prints the output path and reports removed and duplicated
+occurrences on stderr, or prints `{file,before,after,removed,duplicated}` as JSON.
+Use the resulting publication with `open`, `aggregate` or `prove --initial`.
 
 #### What verification establishes
 

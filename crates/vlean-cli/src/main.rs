@@ -1,4 +1,6 @@
 //! The vlean command-line interface.
+mod rearrange;
+
 use clap::{ArgGroup, Parser, Subcommand};
 use eyre::{Result, WrapErr};
 use std::{
@@ -43,6 +45,35 @@ enum Command {
     /// Planning uses Linux systemd memory scopes. Exit 0 for a completed report, 1 on failure, 2 for bad invocation or an unavailable input.
     #[command(after_help = "Example: vlean plan PhaseA.ndjson")]
     Plan(Planning),
+    /// Inspect the paths, roots, sizes and declaration names of an accumulator tree.
+    ///
+    /// A single declaration shows its name. Larger subtrees show the first and last declarations in
+    /// left-to-right order, skipping empty subtrees. Nodes without declarations show "empty".
+    /// JSON includes full root hashes and first_name and last_name for each node, with null
+    /// names for nodes without declarations.
+    ///
+    /// With --module-map, mapped names display as MODULE - NAME using the file's metadata.
+    /// The map adds first_module and last_module to JSON, with null for unknown modules or
+    /// nodes without declarations.
+    ///
+    /// Reads the expanded layout without authenticating the proof. Use --depth to limit the output for large libraries. Exit 0 on success, 1 on a layout or module map format error, 2 on bad arguments or unreadable inputs.
+    #[command(
+        after_help = "Example: vlean inspect accumulated.vlean --depth 3",
+        after_long_help = "Examples
+  vlean inspect accumulated.vlean --depth 3
+
+To show defining modules, use the same Lean toolchain and imports as the export.
+For Init, run these commands from the VLean repository root.
+
+  lean +leanprover/lean4:v4.36.0 --run scripts/inspect-modules.lean Init > modules.json
+  vlean inspect init.vlean --module-map modules.json --depth 2"
+    )]
+    Inspect(rearrange::Inspect),
+    /// Rebuild an accumulator using subtrees from its original layout.
+    ///
+    /// The initial proof obligations stay unchanged. A dry run checks the layout and the item and path limits without authenticating the proof. Publishing requires Linux systemd memory scopes and at least one declaration. Exit 0 on success, 1 on failure, 2 on bad invocation or startup failure.
+    #[command(after_long_help = include_str!("rearrange-help.txt"))]
+    Rearrange(rearrange::Rearrange),
     /// Compose two adjacent publications into one proof.
     ///
     /// FIRST must end at the initial root of SECOND. Exit 0 on publication, 1 on incompatibility or failed checks, and 2 for bad arguments, unreadable input or unusable output (including a retained base).
@@ -225,6 +256,8 @@ fn main() -> ExitCode {
         }
     }
     let (prereq, verify) = match &cli.command {
+        Command::Inspect(args) => (args.check_inputs(), false),
+        Command::Rearrange(args) => (args.check_inputs(), false),
         Command::Aggregate {
             first,
             second,
@@ -462,6 +495,8 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
             )?;
         }
         Command::Plan(p) => planning(p, None, false, cli.json)?,
+        Command::Inspect(args) => args.run(cli.json)?,
+        Command::Rearrange(args) => args.run(cli.json)?,
         Command::Prove {
             planning: p,
             partial,
