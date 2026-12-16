@@ -27,6 +27,45 @@
       "sha256": "60db125e3324bb572ac3e4a541e37690487202a4543271a011e9b3b79fc902dc",
       "after": "59e52aad07f4b5a50c3b3e846a26e37e069a819c3a3f4466211207470dd53709",
       "opening": "Std.TreeMap.isEmpty_keys"
+    },
+    {
+      "library": "Lean",
+      "revision": "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9",
+      "modules": [
+        "Lean.Compiler.LCNF.Main",
+        "Lean.Data.Html.Elab",
+        "Lean.Elab.AssertExists",
+        "Lean.Elab.BuiltinCommand",
+        "Lean.Elab.Declaration",
+        "Lean.Elab.Deriving.Util",
+        "Lean.Elab.ParseImportsFast",
+        "Lean.Elab.Tactic.Calc",
+        "Lean.Elab.Tactic.Classical",
+        "Lean.Elab.Tactic.Config",
+        "Lean.Elab.Tactic.Conv.Pattern",
+        "Lean.Elab.Tactic.Conv.Simp",
+        "Lean.Elab.Tactic.Ext",
+        "Lean.Elab.Tactic.Meta",
+        "Lean.Elab.Tactic.Omega",
+        "Lean.Elab.Tactic.SolveByElim",
+        "Lean.Elab.Tactic.Try",
+        "Lean.Linter.Basic",
+        "Lean.Linter.Sets",
+        "Lean.Meta.ExprLens",
+        "Lean.Meta.Inductive",
+        "Lean.Meta.Native",
+        "Lean.Meta.Tactic.Congr",
+        "Lean.Meta.Tactic.Grind.RegisterCommand",
+        "Lean.Meta.Tactic.NormCast",
+        "Lean.Meta.Tactic.Rfl",
+        "Lean.Server.FileWorker.RequestHandling",
+        "Lean.Widget.Commands"
+      ],
+      "vlean_commit": "2fb9574c8ce7b25aeeff77227532947a1c77ec3a",
+      "export_sha256": "6264c35d7d911c46cd9c14f86036de37e7934dfec35d48d00a01bb5cb39d28e9",
+      "sha256": "0f4249e3ceb7802fa8ec6c93396ff25df251807d6d7131ed724dcf4053dd2756",
+      "after": "38839b636470af7f57ca5f192dd82a23029fc70062aa8cb1143a038a43d0753c",
+      "opening": "Lean.Expr.lit.inj"
     }
   ]
 }
