@@ -36,6 +36,7 @@ mod scheduler;
 mod stored;
 pub use certificates::CertificateTimings;
 pub(crate) use certificates::{prune as prune_certificates, Candidates};
+pub(crate) use conditional::CONDITIONAL_DIRECTORY;
 pub(crate) use jobs::{archive_cut, check_cut_archive, BatchWriter, JoinFrontier};
 use jobs::{BatchJob, Id, JoinJob, LinkData};
 pub(crate) use planning_memory::{LeaseState, RecorderMemory, COORDINATOR_MIB};

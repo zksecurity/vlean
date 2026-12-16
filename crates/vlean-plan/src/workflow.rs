@@ -274,6 +274,7 @@ fn check_output(work: &Path, out: &Path) -> Result<()> {
                         | "manifest.json"
                         | "jobs"
                         | "recovery.json"
+                        | pipeline::CONDITIONAL_DIRECTORY
                         | pipeline::REPLAY_DIRECTORY
                         | "final.proof"
                         | "certificates"
@@ -645,6 +646,20 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn publication_cannot_replace_streaming_scratch() -> Result<()> {
+        let work = std::env::temp_dir().join(format!("vlean-output-{}", std::process::id()));
+        fs::create_dir(&work)?;
+        for dir in [pipeline::CONDITIONAL_DIRECTORY, pipeline::REPLAY_DIRECTORY] {
+            fs::create_dir(work.join(dir))?;
+            assert!(check_output(&work, &work.join(dir)).is_err());
+            assert!(check_output(&work, &work.join(dir).join("result.vlean")).is_err());
+        }
+        check_output(&work, &work.join("result.vlean"))?;
+        fs::remove_dir_all(work)?;
+        Ok(())
+    }
 
     #[test]
     fn absent_record_limit_preserves_legacy_binding_bytes() -> Result<()> {

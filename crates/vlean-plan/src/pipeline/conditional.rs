@@ -10,6 +10,7 @@ use std::{
 };
 use vlean_hash as h;
 
+pub(crate) const CONDITIONAL_DIRECTORY: &str = "conditional-kernels";
 pub(super) const STAGE: &str = "conditional-kernel";
 pub(super) const SLOTS: usize = 8;
 pub(super) const STAGED_BYTES: u64 = 1 << 30;
@@ -92,7 +93,7 @@ impl Descriptor {
 }
 
 fn root(run: &Path) -> PathBuf {
-    run.join("conditional-kernels")
+    run.join(CONDITIONAL_DIRECTORY)
 }
 
 fn slot(run: &Path, ticket: usize) -> PathBuf {
