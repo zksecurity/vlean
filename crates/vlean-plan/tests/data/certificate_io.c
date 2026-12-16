@@ -70,6 +70,12 @@ int rename(const char *source, const char *dest) {
         return real_rename(source, dest);
     size_t length = strlen(dest);
     if (planner == getpid() && markers) {
+        if (!strcmp(fault, "publication-hold") &&
+            length >= 10 && !strcmp(dest + length - 10, "/plan.json")) {
+            marker("publication-held", 1);
+            for (;;)
+                pause();
+        }
         int plan_fault = (!strcmp(fault, "publication") || !strcmp(fault, "publication-once")) &&
                          length >= 10 && !strcmp(dest + length - 10, "/plan.json");
         int manifest_fault = !strcmp(fault, "publication-manifest") &&
