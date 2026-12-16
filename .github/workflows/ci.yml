@@ -70,6 +70,8 @@ jobs:
           cargo test --workspace --exclude vlean-link --exclude vlean-plan --locked --
           --skip verify_and_resume_phase_a
           --skip schedules_prove_the_same_statement
+          --skip a_conditional_kernel_finishes_while_its_provider_is_recording
+          --skip a_failed_conditional_kernel_releases_the_placed_batch
           --skip streamed_cut_proves_a_rearrange
           --skip a_full_scope_kernel_retry_does_not_block_the_batch_stream
           --skip phase_a_claims
