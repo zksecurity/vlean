@@ -38,7 +38,8 @@ pub(crate) use certificates::{prune as prune_certificates, Candidates};
 pub(crate) use jobs::{archive_cut, check_cut_archive, BatchWriter, JoinFrontier};
 use jobs::{BatchJob, Id, JoinJob, LinkData};
 pub(crate) use planning_memory::{LeaseState, RecorderMemory, COORDINATOR_MIB};
-pub(crate) use replay::replay_prefix;
+pub use replay::ReplayMismatch;
+pub(crate) use replay::{replay_prefix, StreamReplay, REPLAY_DIRECTORY};
 pub(crate) use scheduler::link_mib;
 pub use stored::{read_plan, StoredPlan};
 
@@ -956,6 +957,7 @@ impl std::error::Error for KernelFailure {}
 pub const KERNEL_FAILURE_EXIT: u8 = 71;
 const SCOPE_OOM_EXIT: u8 = 72;
 pub const CERTIFICATE_FAILURE_EXIT: u8 = 73;
+pub const REPLAY_MISMATCH_EXIT: u8 = 74;
 
 #[derive(Debug)]
 pub struct CertificateFailure;
@@ -1400,6 +1402,9 @@ fn check_worker_status(
     status: std::process::ExitStatus,
     diagnostic: &str,
 ) -> Result<()> {
+    if kind == "plan" && status.code() == Some(i32::from(REPLAY_MISMATCH_EXIT)) {
+        return Err(eyre!("{kind} worker {i}: {status} {diagnostic}")).wrap_err(ReplayMismatch);
+    }
     if kind == "kernel" && status.code() == Some(i32::from(KERNEL_FAILURE_EXIT)) {
         return Err(eyre!("{kind} worker {i}: {status} {diagnostic}")).wrap_err(KernelFailure(i));
     }

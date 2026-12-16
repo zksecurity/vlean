@@ -2650,16 +2650,9 @@ pub(super) fn plan(
         ranges(&units, budget, selection)
     };
     let prefix = stream
-        .map(|(run, _)| pipeline::replay_prefix(run))
+        .map(|(run, _)| pipeline::replay_prefix(run, units.len()))
         .transpose()?
         .unwrap_or_default();
-    ensure!(
-        prefix
-            .iter()
-            .flat_map(|(group, _)| group)
-            .all(|&i| i < units.len()),
-        "replay outside export"
-    );
     let replay_groups: Vec<_> = prefix.iter().map(|(group, _)| group.clone()).collect();
     timings.partition = start.elapsed();
     timings.proposed = groups.len();

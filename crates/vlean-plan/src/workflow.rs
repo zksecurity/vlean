@@ -274,6 +274,7 @@ fn check_output(work: &Path, out: &Path) -> Result<()> {
                         | "manifest.json"
                         | "jobs"
                         | "recovery.json"
+                        | pipeline::REPLAY_DIRECTORY
                         | "final.proof"
                         | "certificates"
                         | "kernel"
@@ -452,14 +453,39 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 } else {
                     "plan"
                 };
-                streamed = Some(scopes.schedule(
+                let checkpoint_enabled = stage == "plan"
+                    && !partial
+                    && record_rows.is_none()
+                    && std::env::var_os("VLEAN_PLAN_IN_ORDER").is_none();
+                let checkpoint = checkpoint_enabled
+                    .then(|| pipeline::StreamReplay::start(work, budget, same))
+                    .flatten();
+                let replaying = checkpoint.as_ref().is_some_and(|c| c.has_prefix());
+                let result = scopes.schedule(
                     None,
                     Some((stage, &mut publication_keys)),
                     budget,
                     partial,
+                    checkpoint,
                     timings,
                     || save_state(&recovery),
-                )?);
+                );
+                streamed = Some(match result {
+                    Err(error) if replaying && error.is::<pipeline::ReplayMismatch>() => {
+                        scopes.check_interrupted()?;
+                        eprintln!("Replanning without the saved streaming prefix: {error:#}");
+                        scopes.schedule(
+                            None,
+                            Some((stage, &mut publication_keys)),
+                            budget,
+                            partial,
+                            pipeline::StreamReplay::start(work, budget, false),
+                            timings,
+                            || save_state(&recovery),
+                        )?
+                    }
+                    result => result?,
+                });
             } else {
                 scopes.launch("plan", 0, scopes.recording_mib()?, None, None)?;
                 timings.add("plan", stage_start);
@@ -512,7 +538,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 Some(result) => result,
                 None => {
                     scopes
-                        .schedule(Some(&p), None, budget, partial, timings, || Ok(()))?
+                        .schedule(Some(&p), None, budget, partial, None, timings, || Ok(()))?
                         .1
                 }
             };
@@ -576,6 +602,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                     Some(("recover-plan", &mut publication_keys)),
                     budget,
                     partial,
+                    None,
                     timings,
                     || save_state(&recovery),
                 )?);

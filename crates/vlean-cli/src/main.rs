@@ -399,6 +399,8 @@ fn main() -> ExitCode {
                 vlean_plan::pipeline::KERNEL_FAILURE_EXIT.into()
             } else if e.is::<vlean_plan::pipeline::CertificateFailure>() && worker {
                 vlean_plan::pipeline::CERTIFICATE_FAILURE_EXIT.into()
+            } else if e.is::<vlean_plan::pipeline::ReplayMismatch>() && worker {
+                vlean_plan::pipeline::REPLAY_MISMATCH_EXIT.into()
             } else if startup {
                 2.into()
             } else {

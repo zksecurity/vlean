@@ -1,7 +1,7 @@
 //! One owner for dependency state, worker lifetimes and machine reservations.
 use super::jobs::JoinReady;
 use super::planning_memory::{group_memory, Lease, LeaseState, LEASE_ENV, MAX_ENV};
-use super::replay::REPLAY_ENV;
+use super::replay::{ReplayMismatch, StreamReplay, REPLAY_ENV};
 use super::{
     certificates, check_worker_status, load, prune_certificates, stop_worker_units, Id,
     KernelFailure, ScopedChild, Scopes, StoredPlan, CERTIFICATE_FAILURE_EXIT, SCOPE_OOM_EXIT,
@@ -343,13 +343,12 @@ impl PlannerScope {
         })
     }
 
-    fn replay(&mut self, batches: &[BatchReady], cmd: &mut Command) -> Result<()> {
-        if batches.is_empty() {
+    fn replay(&mut self, ids: &[&str], cmd: &mut Command) -> Result<()> {
+        if ids.is_empty() {
             return Ok(());
         }
         let file = self.file.with_extension("replay");
-        let ids: Vec<_> = batches.iter().map(|batch| batch.job.as_str()).collect();
-        super::publish(&file, |w| Ok(serde_json::to_writer(w, &ids)?))?;
+        super::publish(&file, |w| Ok(serde_json::to_writer(w, ids)?))?;
         cmd.env(REPLAY_ENV, &file);
         self.replay = Some(file);
         Ok(())
@@ -887,6 +886,7 @@ struct Queue<'a> {
     pending: Vec<Work>,
     done: BTreeSet<Key>,
     batches: Vec<BatchReady>,
+    checkpoint: Option<StreamReplay>,
     previews: Vec<Statement>,
     preview_ids: Vec<Id>,
     depth: BTreeMap<Key, usize>,
@@ -948,6 +948,9 @@ impl Queue<'_> {
             "invalid batch cost for job {}",
             b.index
         );
+        if let Some(checkpoint) = &mut self.checkpoint {
+            checkpoint.record(self.scopes.run, b.index, &id);
+        }
         let mut dependencies = repair.into_iter().collect::<Vec<_>>();
         if missing {
             let repair = ("certificate", b.index);
@@ -1157,7 +1160,17 @@ impl Queue<'_> {
             if self.partial {
                 cmd.env("VLEAN_PLAN_IN_ORDER", "1");
             } else {
-                control.replay(&self.batches, &mut cmd)?;
+                let mut ids: Vec<_> = self.batches.iter().map(|b| b.job.as_str()).collect();
+                if let Some(checkpoint) = &self.checkpoint {
+                    ids.extend(
+                        checkpoint
+                            .expected
+                            .iter()
+                            .skip(ids.len())
+                            .map(|id| id.0.as_str()),
+                    );
+                }
+                control.replay(&ids, &mut cmd)?;
             }
             cmd.env("VLEAN_STREAM_PLAN", "1")
                 .env("VLEAN_PLAN_WORKERS", threads.to_string())
@@ -1211,6 +1224,16 @@ impl Queue<'_> {
                         b.index
                     );
                     return Ok(());
+                }
+                if let Some(expected) = self
+                    .checkpoint
+                    .as_ref()
+                    .and_then(|c| c.expected.get(b.index))
+                {
+                    if b.job != expected.0 {
+                        return Err(eyre!("published descriptor differs at batch {}", b.index))
+                            .wrap_err(ReplayMismatch);
+                    }
                 }
                 let missing = !b.certificate_ready;
                 self.batch(b, None, missing)?;
@@ -2013,6 +2036,7 @@ impl Scopes<'_> {
         preparation: Option<(&'static str, &mut PublicationKeys)>,
         budget: Budget,
         partial: bool,
+        checkpoint: Option<StreamReplay>,
         timings: &mut RunTimings,
         commit_plan: impl FnOnce() -> Result<()>,
     ) -> Result<(Option<StoredPlan>, Result<()>)> {
@@ -2030,6 +2054,7 @@ impl Scopes<'_> {
             pending: vec![],
             done: BTreeSet::new(),
             batches: vec![],
+            checkpoint,
             previews: vec![],
             preview_ids: vec![],
             depth: BTreeMap::new(),
@@ -2125,6 +2150,14 @@ impl Queue<'_> {
             while i < self.active.len() {
                 if let Some(status) = self.active[i].child.try_wait()? {
                     if self.complete(i, status, timings)? {
+                        if let Some(checkpoint) = &self.checkpoint {
+                            if self.batches.len() < checkpoint.expected.len() {
+                                return Err(eyre!(
+                                    "planner ended before replaying the published prefix"
+                                ))
+                                .wrap_err(ReplayMismatch);
+                            }
+                        }
                         self.planner = None;
                         timings.add(prepare.unwrap(), start);
                         let plan = load(self.scopes.run)?;
