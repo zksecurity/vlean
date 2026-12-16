@@ -1,0 +1,32 @@
+{
+  "lean": "4.36.0",
+  "lean_commit": "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9",
+  "mathlib_environment": "7bf746699826b074a04d64a6144b9e50cc7f0279",
+  "empty_root": "4eb417df5e6350e323b8fc7a1cdbe1f76c4be3d866b5e0a153ca947f2382ad07",
+  "publications": [
+    {
+      "library": "Init",
+      "revision": "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9",
+      "modules": [
+        "Init"
+      ],
+      "vlean_commit": "58fd7e040ef78980b6c0a40d0c5b7c6066e931e0",
+      "export_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+      "sha256": "4dfb128b25eedfd8752b6823d3dca7c8500ea282dd6c589f1fb9bb035640cd92",
+      "after": "3701ca923d93af6f118cb3257631790f19da59d40958a89410d3b25c2c00e790",
+      "opening": "Subtype"
+    },
+    {
+      "library": "Std",
+      "revision": "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9",
+      "modules": [
+        "Std"
+      ],
+      "vlean_commit": "2fb9574c8ce7b25aeeff77227532947a1c77ec3a",
+      "export_sha256": "f627086825ed65eb074acea582c1b72425ce1ec8d2e82afc77c46e177494101d",
+      "sha256": "60db125e3324bb572ac3e4a541e37690487202a4543271a011e9b3b79fc902dc",
+      "after": "59e52aad07f4b5a50c3b3e846a26e37e069a819c3a3f4466211207470dd53709",
+      "opening": "Std.TreeMap.isEmpty_keys"
+    }
+  ]
+}
