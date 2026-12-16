@@ -137,6 +137,7 @@ impl Ready {
         providers: &HashMap<Words, usize>,
         active: &BTreeMap<usize, Request>,
         budget: Budget,
+        ready_work: Work,
     ) -> Option<Vec<usize>> {
         let recording: HashSet<_> = active
             .values()
@@ -186,7 +187,11 @@ impl Ready {
                 group.push(i);
                 local.insert(i);
             }
-            if waits && group.len() > 1 && work.rows >= target.rows / 4 {
+            if waits
+                && group.len() > 1
+                && work.rows >= target.rows / 4
+                && work.rows > ready_work.rows
+            {
                 return Some(group);
             }
         }
@@ -407,6 +412,13 @@ fn account_discard(reply: Reply, timings: &mut PlanTimings) {
     timings.worker.add(reply.timings);
 }
 
+fn split_probe(outcome: &Outcome) -> bool {
+    matches!(
+        outcome,
+        Outcome::Budget(_) | Outcome::Retry(_) | Outcome::Refused(_) | Outcome::Outlier { .. }
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 fn process(
     consumer: &mut Consumer<'_>,
@@ -444,6 +456,11 @@ fn process(
             queue.retry(recorder, remaining, request.extended);
         }
         return Ok(());
+    }
+    if request.units.len() > 1 && split_probe(&reply.outcome) {
+        // These results only bisect a request or isolate an outlier.
+        // Each resulting request still checks its static providers.
+        return split_or_resolve(consumer, recorder, queue, request, reply, timings);
     }
     let imports = match &reply.outcome {
         Outcome::Recorded {
@@ -526,17 +543,14 @@ fn split_or_resolve(
     timings: &mut PlanTimings,
 ) -> Result<()> {
     let split = request.units.len() > 1
-        && match &reply.outcome {
-            Outcome::Budget(_)
-            | Outcome::Retry(_)
-            | Outcome::Refused(_)
-            | Outcome::Outlier { .. } => true,
-            Outcome::Recorded { imports, shape, .. } => {
-                recorder.budget.check_shape(*shape).is_err()
-                    || consumer.missing_import(imports)?.is_some()
-            }
-            _ => false,
-        };
+        && (split_probe(&reply.outcome)
+            || match &reply.outcome {
+                Outcome::Recorded { imports, shape, .. } => {
+                    recorder.budget.check_shape(*shape).is_err()
+                        || consumer.missing_import(imports)?.is_some()
+                }
+                _ => false,
+            });
     if !split {
         if let [i] = request.units.as_slice() {
             queue.bounded.remove(i);
@@ -633,6 +647,10 @@ pub(super) fn run(
             group
                 .iter()
                 .any(|&i| consumer.statuses[i].is_none() && !consumer.blocked[i])
+                || queue
+                    .active
+                    .values()
+                    .any(|request| group.binary_search(&request.units[0]).is_ok())
         });
         if recorder.pool.is_none() && recorder.count != 0 {
             ensure!(
@@ -782,6 +800,7 @@ pub(super) fn run(
                                     providers,
                                     &queue.active,
                                     recorder.budget,
+                                    work,
                                 ) {
                                     speculative = true;
                                     queue.speculative.push(group.clone());
