@@ -1845,6 +1845,8 @@ pub fn emit_batch<'a>(
 pub struct BatchEmissionFailure {
     pub error: KernelError,
     pub row_limit_hit: bool,
+    /// The per-admission limit was tighter than the batch limit.
+    pub unit_limit_hit: bool,
     /// Admission position and peak live rows above its starting row count.
     /// Available when the failing admission itself reached the row limit.
     pub unit_usage: Option<(usize, usize)>,
@@ -1858,24 +1860,47 @@ pub fn emit_batch_with_usage<'a>(
     max_rows: Option<usize>,
     progress: Option<&std::sync::atomic::AtomicUsize>,
 ) -> Result<c::Certificate, BatchEmissionFailure> {
+    emit_batch_with_unit_limit(env, boundary, units, max_rows, None, progress)
+}
+
+/// Bound the additional live rows retained during any one admission.
+/// The batch limit still applies, including when both limits coincide.
+pub fn emit_batch_with_unit_limit<'a>(
+    env: &mut Env,
+    boundary: &mut Boundary,
+    units: impl IntoIterator<Item = &'a Declaration>,
+    max_rows: Option<usize>,
+    unit_rows: Option<usize>,
+    progress: Option<&std::sync::atomic::AtomicUsize>,
+) -> Result<c::Certificate, BatchEmissionFailure> {
     let _progress = crate::emission::observe_live_rows(progress);
     let cp = env.store.checkpoint();
     let names = env.names.len();
     let mut batch = Batch::new(std::mem::take(boundary));
     let mut row_limit_hit = false;
+    let mut unit_limit_hit = false;
     let mut unit_usage = None;
     let result = (|| {
         for (position, d) in units.into_iter().enumerate() {
             let start = batch.recording.rules().len();
-            batch.recording.set_row_limit(max_rows);
+            let unit_limit = unit_rows
+                .map(|rows| start.saturating_add(rows))
+                .filter(|&limit| max_rows.is_none_or(|max| limit < max));
+            let limit = unit_limit.or(max_rows);
+            batch.recording.set_row_limit(limit);
             let result = batch.admit_unit(env, d);
             if batch.recording.row_limit_hit() {
                 row_limit_hit = true;
-                if result.is_err() {
+                unit_limit_hit = unit_limit.is_some();
+                if result.is_err() || unit_limit_hit {
                     // A rejected push observes exactly the cap. A later rollback
                     // can shrink the live rule buffer before admission returns.
-                    let peak = max_rows.expect("row limit was hit");
+                    let peak = limit.expect("row limit was hit");
                     unit_usage = Some((position, peak - start));
+                }
+                if unit_limit_hit {
+                    result?;
+                    return error("admission live row limit exceeded");
                 }
             }
             result?;
@@ -1901,6 +1926,7 @@ pub fn emit_batch_with_usage<'a>(
     result.map_err(|error| BatchEmissionFailure {
         error,
         row_limit_hit,
+        unit_limit_hit,
         unit_usage,
     })
 }
