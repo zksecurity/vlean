@@ -107,6 +107,7 @@ impl Drop for SharedProgress {
 pub(super) struct Request {
     pub(super) index: usize,
     pub(super) units: Vec<usize>,
+    pub(super) extended: bool,
     #[cfg(debug_assertions)]
     pub(super) refill: bool,
 }
@@ -116,6 +117,7 @@ impl Request {
         Self {
             index,
             units,
+            extended: false,
             #[cfg(debug_assertions)]
             refill: false,
         }
@@ -201,6 +203,7 @@ fn serve<R: IndexedReply>(
                     .filter_map(|item| item.rsplit_once(':'))
                     .find(|(job, _)| {
                         *job == format!("{_label}:{}", request.index)
+                            || request.extended && *job == format!("extended:{}", request.index)
                             || *job == "refill:*" && _label == "batch" && request.refill
                     })
             }) {
@@ -259,6 +262,7 @@ fn serve<R: IndexedReply>(
 pub(super) struct Job {
     pub(super) index: usize,
     pub(super) reserved_mib: u64,
+    pub(super) extended: bool,
 }
 
 #[derive(Debug)]

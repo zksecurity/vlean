@@ -334,26 +334,41 @@ fn spooled_cut_archives_match_in_memory_plan() -> Result<()> {
 fn ordered_probe_escalation_preserves_plan_bytes() -> Result<()> {
     let tmp = TempDir::new()?;
     let baseline = tmp.0.join("baseline");
-    let retry = tmp.0.join("retry");
     let flags = ["--strict", "--rows", "12", "--fork-workers"];
     plan(&baseline, 3, &flags)?;
-    let output = planner_output(
-        planner(&retry, 3)
+    for (name, headroom) in [("tight", 16_000), ("wide", 64_000), ("killed", 64_000)] {
+        let retry = tmp.0.join(name);
+        let mut command = planner(&retry, 3);
+        command
             .args(flags)
-            .env("VLEAN_PLAN_TEST_PROBE_ROWS", "1"),
-    )?;
-    ensure!(
-        output.status.success(),
-        "forced extension failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert!(timing(&output.stderr)?["rerecordings"].as_u64().unwrap() > 0);
-    for file in ["plan.json", "manifest.json"] {
-        assert_eq!(
-            fs::read(baseline.join(file))?,
-            fs::read(retry.join(file))?,
-            "{file}"
-        );
+            .env("VLEAN_PLAN_TEST_HEADROOM_MIB", headroom.to_string())
+            .env("VLEAN_PLAN_TEST_PROBE_ROWS", "1");
+        if name == "killed" {
+            command.env("VLEAN_PLAN_TEST_WORKER_FAULT", "extended:0:kill");
+        }
+        let output = planner_output(&mut command)?;
+        let stderr = std::str::from_utf8(&output.stderr)?;
+        ensure!(output.status.success(), "{name}: {stderr}");
+        let stats = timing(&output.stderr)?;
+        assert!(stats["rerecordings"].as_u64().unwrap() > 0);
+        assert_eq!(stats["pooled_extensions"] == 0, name == "tight", "{stderr}");
+        assert_eq!(stats["retries"] != 0, name == "killed", "{stderr}");
+        if name == "wide" {
+            let mut concurrent = false;
+            for line in stderr.lines().filter(|l| l.contains("\"plan_extension\"")) {
+                let event: serde_json::Value = serde_json::from_str(line)?;
+                assert!(event["reserved_mib"].as_u64().unwrap() <= headroom);
+                concurrent |= event["active"].as_u64().unwrap() > 1;
+            }
+            assert!(concurrent, "{stderr}");
+        }
+        for file in ["plan.json", "manifest.json"] {
+            assert_eq!(
+                fs::read(baseline.join(file))?,
+                fs::read(retry.join(file))?,
+                "{name} {file}"
+            );
+        }
     }
     Ok(())
 }

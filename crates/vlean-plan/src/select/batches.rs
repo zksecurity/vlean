@@ -42,6 +42,9 @@ pub struct PlanTimings {
     rerecordings: usize,
     accepted: usize,
     speculative_halves: usize,
+    pooled_extensions: usize,
+    speculative_extensions: usize,
+    completions_during_extension: usize,
     refill_attempts: usize,
     refills: usize,
     worker: RecordingTimings,
@@ -186,7 +189,7 @@ fn ordered_singleton_mib(ordinary: u64, budget: Budget, rows: u64, may_cut: bool
     if may_cut && budget.rows >= 250_000 {
         // A wide judgment cut on Init peaks above 11 GiB in one recorder.
         // Leave room for the coordinator and cache.
-        ordinary_scope.max(13_056)
+        ordinary_scope.max(NORMAL_CUT_MIB)
     } else {
         ordinary_scope
     }
@@ -274,13 +277,14 @@ fn scope_oom_counters(scope: Option<&Path>) -> Option<(u64, u64)> {
     ))
 }
 
+const NORMAL_CUT_MIB: u64 = 13_056;
+const FIRST_EXTENDED_GRANT_MIB: u64 = NORMAL_CUT_MIB * 3 / 2;
+
 fn extended_grant_mib(current: u64, max: u64) -> u64 {
     // A cut can run for minutes in one recorder. Where a normal cut
     // and a Link fit together, leave one Link's worth of memory free.
     // Keep an existing larger lease, and allow the same growth up to max
     // on confirmed memory pressure, including the 16.53 GiB G8 recorder.
-    const NORMAL_CUT_MIB: u64 = 13_056;
-    const FIRST_EXTENDED_GRANT_MIB: u64 = NORMAL_CUT_MIB * 3 / 2;
     let room = max.saturating_sub(pipeline::link_mib());
     let initial = if room >= NORMAL_CUT_MIB {
         room.min(FIRST_EXTENDED_GRANT_MIB)
@@ -288,6 +292,28 @@ fn extended_grant_mib(current: u64, max: u64) -> u64 {
         FIRST_EXTENDED_GRANT_MIB
     };
     current.max(initial).min(max)
+}
+
+// Keep at least one slot and its memory for ordinary work. An extended
+// recorder can still exceed this estimate. The hard planning scope remains
+// in force, with the isolated retry path for a killed recorder.
+fn extension_window(
+    workers: usize,
+    demand: usize,
+    ordinary: u64,
+    extended: u64,
+    ceiling: u64,
+) -> (usize, u64) {
+    let slots = workers
+        .saturating_sub(1)
+        .min(demand)
+        .min((ceiling.saturating_sub(pipeline::COORDINATOR_MIB + ordinary) / extended) as usize);
+    if slots == 0 {
+        return (0, 0);
+    }
+    let target =
+        pipeline::COORDINATOR_MIB + extended * slots as u64 + ordinary * (workers - slots) as u64;
+    (slots, target.min(ceiling))
 }
 
 fn scope_peak_bytes(scope: &Path) -> Option<u64> {
@@ -596,7 +622,7 @@ fn record_with_replay(
             unsafe { libc::raise(libc::SIGKILL) };
         }
         timings.recorded_rows += cert.rules.len() as u64;
-        if attempt.extended && attempt.progress.is_some() {
+        if attempt.extended {
             src.env.store.release_empty_scratch_indices();
             cut::trim_heap();
         }
@@ -758,6 +784,10 @@ impl Recorder<'_> {
             .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, usize::from));
         let threads = (threads / count).clamp(1, 2);
         self.pool = Some(ProcessPool::start(label, count, threads, move |request| {
+            let attempt = Attempt {
+                extended: attempt.extended || request.extended,
+                ..attempt
+            };
             let reply = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 record(
                     src,
@@ -937,6 +967,44 @@ impl Recorder<'_> {
         Ok(())
     }
 
+    // Buffered probes double as a bounded retry queue. Removing one only at
+    // dispatch preserves the exclusive fallback if the lease cannot grow.
+    // A restarted pool may still have old replies ahead of its cursor. Wait
+    // for the cursor to skip them before reusing their indices.
+    fn extension_probes(
+        &self,
+        index: usize,
+        units: &[usize],
+        consumer: &Consumer<'_>,
+    ) -> Vec<usize> {
+        let mut probes = Vec::new();
+        if self.count > 1 && self.run_dir.is_some() {
+            for (&job, probe) in &self.buffered {
+                if !matches!(probe.outcome, Outcome::Escalate)
+                    || probe.indices.len() != 1
+                    || (job >= self.next && job < self.groups.len())
+                {
+                    continue;
+                }
+                if job == index {
+                    if probe.indices != units {
+                        continue;
+                    }
+                } else if self.selection.first.is_some()
+                    || consumer.speculate(&probe.indices).is_empty()
+                {
+                    continue;
+                }
+                probes.push(job);
+            }
+            // Pop the ordered retry first, then the earliest export unit.
+            probes.sort_unstable_by_key(|&job| {
+                std::cmp::Reverse((job != index, self.buffered[&job].indices[0]))
+            });
+        }
+        probes
+    }
+
     fn wait_for_recording(
         &mut self,
         index: usize,
@@ -1002,6 +1070,12 @@ impl Recorder<'_> {
             })
             .unwrap_or(workers * 2);
         let limit = group.saturating_add(lookahead).min(self.groups.len());
+        let extended_mib = FIRST_EXTENDED_GRANT_MIB.max(recording_reservation(
+            self.ordinary_mib,
+            self.budget,
+            0,
+            true,
+        ));
         let start = Instant::now();
         let reply = loop {
             let active = self
@@ -1012,11 +1086,36 @@ impl Recorder<'_> {
                 .iter()
                 .filter_map(|worker| worker.job.as_ref());
             let in_flight = active.clone().count();
+            let mut extending = active.clone().filter(|job| job.extended).count();
             let reservations = active.map(|job| job.reserved_mib).sum();
             let may_dispatch = self.refresh_memory(reservations)?;
+            while self.next < limit && self.buffered.contains_key(&self.next) {
+                self.next += 1;
+            }
+            let mut probes = self.extension_probes(index, &units, consumer);
+            // The scheduler can lend more than the ordinary planning cap.
+            // Leave half the machine for proving unless a larger grant is
+            // already available. Fixed and standalone plans cannot grow.
+            let ceiling = match &self.memory {
+                Some(memory) if memory.lease.state != pipeline::LeaseState::Fixed => {
+                    memory.lease.mib.max(memory.max_mib / 2).min(memory.max_mib)
+                }
+                _ => self.available_mib.saturating_add(pipeline::COORDINATOR_MIB),
+            };
+            let (slots, grant) = extension_window(
+                workers,
+                extending + probes.len(),
+                self.ordinary_mib,
+                extended_mib,
+                ceiling,
+            );
+            if let Some(memory) = self.memory.as_mut().filter(|_| grant > 0) {
+                memory.request(grant);
+            }
+            let ordered_probe = slots > 0 && probes.last() == Some(&index);
             // Resolve a possible refill before letting new speculative ranges
             // take the memory its combined recording may need.
-            if consumer.held.is_some() {
+            if consumer.held.is_some() && !ordered_probe {
                 if let Some(reply) = self.buffered.remove(&index) {
                     break Ok(reply);
                 }
@@ -1035,20 +1134,40 @@ impl Recorder<'_> {
                 if worker.job.is_some() || worker.pid.is_none() {
                     continue;
                 }
-                let retry = self.pending.front();
-                while retry.is_none() && self.next < limit && self.buffered.contains_key(&self.next)
-                {
+                while self.next < limit && self.buffered.contains_key(&self.next) {
                     self.next += 1;
                 }
-                let request = match retry {
-                    Some(retry) => Request::new(retry.index, retry.units.clone()),
-                    None if self.next < limit => {
-                        Request::new(self.next, consumer.speculate(&self.groups[self.next]))
+                let retry = self.pending.front();
+                let required = retry.map_or(self.next < limit && self.next == index, |request| {
+                    request.index == index
+                });
+                let can_extend = !required
+                    && extending < slots
+                    && reserved.saturating_add(extended_mib) <= self.available_mib
+                    && (extending as u64 + 1) * extended_mib + self.ordinary_mib
+                        <= self.available_mib;
+                let request = if let Some(job) = probes.pop_if(|_| can_extend) {
+                    let probe = self.buffered.remove(&job).unwrap();
+                    timings.worker.add(probe.timings);
+                    timings.rerecordings += 1;
+                    timings.pooled_extensions += 1;
+                    timings.speculative_extensions += usize::from(job != index);
+                    Request {
+                        extended: true,
+                        ..Request::new(job, probe.indices)
                     }
-                    None => {
-                        lookahead_gated = limit < self.groups.len();
-                        break;
-                    }
+                } else if ordered_probe && self.buffered.contains_key(&index) {
+                    // Let enough existing reservations finish to start the
+                    // required retry before admitting further speculation.
+                    memory_gated = true;
+                    break;
+                } else if let Some(retry) = retry {
+                    Request::new(retry.index, retry.units.clone())
+                } else if self.next < limit {
+                    Request::new(self.next, consumer.speculate(&self.groups[self.next]))
+                } else {
+                    lookahead_gated = limit < self.groups.len();
+                    break;
                 };
                 #[cfg(debug_assertions)]
                 let request = Request {
@@ -1056,6 +1175,7 @@ impl Recorder<'_> {
                     ..request
                 };
                 let reserve = match request.units.as_slice() {
+                    [_] if request.extended => extended_mib,
                     [i] => recording_reservation(
                         self.ordinary_mib,
                         self.budget,
@@ -1074,7 +1194,15 @@ impl Recorder<'_> {
                     break;
                 }
                 reserved += reserve;
-                if retry.is_some() {
+                if request.extended {
+                    extending += 1;
+                    eprintln!(
+                        "{}",
+                        serde_json::json!({"event": "plan_extension", "unit": request.units[0],
+                            "speculative": request.index != index, "active": active_width + 1,
+                            "reserved_mib": reserved, "available_mib": self.available_mib})
+                    );
+                } else if retry.is_some() {
                     self.pending.pop_front();
                 } else {
                     self.next += 1;
@@ -1082,6 +1210,7 @@ impl Recorder<'_> {
                 worker.job = Some(Job {
                     index: request.index,
                     reserved_mib: reserve,
+                    extended: request.extended,
                 });
                 if let Err(error) = worker.dispatch.as_ref().unwrap().send(request) {
                     worker.job.take();
@@ -1105,11 +1234,16 @@ impl Recorder<'_> {
             if let Some(error) = failed {
                 break Err(error);
             }
-            if let Some(reply) = self.buffered.remove(&index) {
-                break Ok(reply);
+            if !ordered_probe {
+                if let Some(reply) = self.buffered.remove(&index) {
+                    break Ok(reply);
+                }
             }
             if !pool.workers.iter().any(|worker| worker.job.is_some()) {
-                if !may_dispatch {
+                if !may_dispatch
+                    || (ordered_probe
+                        && grant.saturating_sub(pipeline::COORDINATOR_MIB) > self.available_mib)
+                {
                     let wait = Instant::now();
                     std::thread::sleep(Duration::from_millis(100));
                     timings.memory_wait += wait.elapsed();
@@ -1127,6 +1261,13 @@ impl Recorder<'_> {
             }
             match completion {
                 Ok(Some(reply)) => {
+                    if pool
+                        .workers
+                        .iter()
+                        .any(|worker| worker.job.as_ref().is_some_and(|job| job.extended))
+                    {
+                        timings.completions_during_extension += 1;
+                    }
                     if self.retired(&reply) {
                         self.discard_result(&reply);
                         continue;
@@ -1320,6 +1461,7 @@ impl Recorder<'_> {
             .wrap_err_with(context)?;
         worker.job = Some(Job {
             index,
+            extended: attempt.extended,
             reserved_mib: scope_mib
                 .unwrap_or(0)
                 .saturating_sub(pipeline::COORDINATOR_MIB),
@@ -2710,6 +2852,23 @@ mod record_tests {
         assert!(resumed.cached && matches!(resumed.outcome, Outcome::Cut { .. }));
         std::fs::remove_dir_all(&dir)?;
         Ok(())
+    }
+
+    #[test]
+    fn extension_window_leaves_an_ordinary_recorder_and_respects_the_cap() {
+        let ordinary = 2796;
+        let extended = FIRST_EXTENDED_GRANT_MIB;
+        let minimum = pipeline::COORDINATOR_MIB + extended + ordinary;
+        let window = |workers, demand, ceiling| {
+            extension_window(workers, demand, ordinary, extended, ceiling)
+        };
+        assert_eq!(window(1, 1, 90_000), (0, 0));
+        assert_eq!(window(18, 0, 90_000), (0, 0));
+        assert_eq!(window(18, 1, minimum - 1), (0, 0));
+        assert_eq!(window(18, 1, minimum), (1, minimum));
+        assert_eq!(window(18, 2, 25_600), (1, 25_600));
+        assert_eq!(window(18, 4, 90_000), (4, 90_000));
+        assert_eq!(window(3, 10, 90_000), (2, minimum + extended));
     }
 
     #[test]
