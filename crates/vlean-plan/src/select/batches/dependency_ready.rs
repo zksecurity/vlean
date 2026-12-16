@@ -154,14 +154,19 @@ impl Ready {
             let mut group = Vec::new();
             let mut local = HashSet::new();
             let mut work = Work::default();
-            let mut waits = false;
             for i in start..end {
-                if self.claimed[i] || consumer.statuses[i].is_some() || consumer.blocked[i] {
+                // Every member must depend on a recording provider, either
+                // directly or through an earlier member of this group.
+                // Leave ready roots and their local children to group().
+                if self.missing[i] == 0
+                    || self.claimed[i]
+                    || consumer.statuses[i].is_some()
+                    || consumer.blocked[i]
+                {
                     continue;
                 }
                 let unit = &consumer.units[i];
                 let price = proposal_price(unit.work, budget.rows);
-                let mut external = false;
                 if large_proposal(unit, budget)
                     || !work.plus(price).fits(target)
                     || !unit.deps.iter().all(|core| {
@@ -169,11 +174,8 @@ impl Ready {
                             return true;
                         }
                         providers.get(core).is_some_and(|&provider| {
-                            if local.contains(&provider) {
-                                return true;
-                            }
-                            external = true;
-                            provider < i && recording.contains(&provider)
+                            local.contains(&provider)
+                                || (provider < i && recording.contains(&provider))
                         })
                     })
                 {
@@ -182,16 +184,11 @@ impl Ready {
                     }
                     break;
                 }
-                waits |= external;
                 work = work.plus(price);
                 group.push(i);
                 local.insert(i);
             }
-            if waits
-                && group.len() > 1
-                && work.rows >= target.rows / 4
-                && work.rows > ready_work.rows
-            {
+            if group.len() > 1 && work.rows >= target.rows / 4 && work.rows > ready_work.rows {
                 return Some(group);
             }
         }
@@ -300,8 +297,7 @@ impl Queue {
         }
     }
 
-    // Keep split children owned, but dispatch the runnable members when
-    // only part of a retry depends on another request.
+    // Keep split children owned and pack members that can wake together.
     fn check_static(
         &mut self,
         mut request: Request,
@@ -309,34 +305,67 @@ impl Queue {
         providers: &HashMap<Words, usize>,
         next_retry: &mut usize,
     ) -> Result<Option<Request>> {
-        if let Some(provider) = static_wait(&request, consumer, providers)? {
-            let mut local = HashSet::new();
-            let mut runnable = Vec::new();
-            request.units.retain(|&i| {
+        if static_wait(&request, consumer, providers)?.is_some() {
+            let mut local = HashMap::new();
+            let mut groups = BTreeMap::<Option<usize>, Vec<usize>>::new();
+            for &i in &request.units {
                 if consumer.blocked[i] {
-                    return false;
+                    continue;
                 }
                 let unit = &consumer.units[i];
-                if unit
-                    .deps
-                    .iter()
-                    .any(|core| !consumer.available.contains(core) && !local.contains(core))
-                {
-                    return true;
+                let mut wait = None;
+                for core in &unit.deps {
+                    if consumer.available.contains(core) {
+                        continue;
+                    }
+                    wait = match local.get(core) {
+                        // Missing edges into this request inherit their
+                        // provider's wake, keeping local chains packed.
+                        Some(&wait) => wait,
+                        None => Some(
+                            *providers
+                                .get(core)
+                                .ok_or_else(|| eyre!("missing provider for ready unit {i}"))?,
+                        ),
+                    };
+                    if wait.is_some() {
+                        break;
+                    }
                 }
-                local.extend(unit.cores.iter().copied());
-                runnable.push(i);
-                false
-            });
-            self.parked.entry(provider).or_default().push(Parked {
-                request,
-                reply: None,
-                charge: 0,
-            });
-            if runnable.is_empty() {
-                return Ok(None);
+                local.extend(unit.cores.iter().map(|&core| (core, wait)));
+                groups.entry(wait).or_default().push(i);
             }
-            request = Request::new(*next_retry, runnable);
+            let runnable = groups.remove(&None);
+            let mut original_index = Some(request.index);
+            for (provider, units) in groups {
+                // A wake rechecks every dependency, including across groups
+                // when a member needs more than one outstanding provider.
+                let index = original_index.take().unwrap_or_else(|| {
+                    let index = *next_retry;
+                    *next_retry += 1;
+                    index
+                });
+                self.parked
+                    .entry(provider.unwrap())
+                    .or_default()
+                    .push(Parked {
+                        request: Request {
+                            index,
+                            units,
+                            ..request
+                        },
+                        reply: None,
+                        charge: 0,
+                    });
+            }
+            let Some(runnable) = runnable else {
+                return Ok(None);
+            };
+            request = Request {
+                index: *next_retry,
+                units: runnable,
+                ..request
+            };
             *next_retry += 1;
         }
         request.units = consumer.eligible(&request.units);
