@@ -47,6 +47,7 @@ pub struct PlanTimings {
     outliers: usize,
     ready_batches: usize,
     parked_recordings: usize,
+    cycle_splits: usize,
     completions_during_extension: usize,
     refill_attempts: usize,
     refills: usize,

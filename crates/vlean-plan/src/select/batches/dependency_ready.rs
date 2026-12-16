@@ -249,6 +249,25 @@ fn static_wait(
 }
 
 impl Queue {
+    // Every unit imports earlier units in export order. With only parked
+    // jobs left, the earliest missing provider must belong to a group that
+    // waits for a later provider. Split that group before the dependency.
+    // Bisecting an arbitrary waiter can fragment a whole chain of unrelated
+    // consumers into singletons without releasing the provider.
+    fn cycle_split(&self) -> Option<(usize, usize, usize)> {
+        let (&first, _) = self.parked.first_key_value()?;
+        self.parked.iter().find_map(|(&provider, jobs)| {
+            jobs.iter().enumerate().find_map(|(at, job)| {
+                let units = &job.request.units;
+                if units.binary_search(&first).is_err() {
+                    return None;
+                }
+                let split = units.partition_point(|&i| i < provider);
+                (split > 0 && split < units.len()).then_some((provider, at, split))
+            })
+        })
+    }
+
     fn is_empty(&self) -> bool {
         self.pending.is_empty()
             && self.extensions.is_empty()
@@ -1002,22 +1021,12 @@ pub(super) fn run(
                 queue.wake(terminal);
                 continue;
             }
-            // Actual imports may form a cycle between groups that have
-            // unrelated members. Bisect one group to release those members.
-            let (provider, at) = queue
-                .parked
-                .iter()
-                .find_map(|(&provider, jobs)| {
-                    jobs.iter()
-                        .position(|job| job.request.units.len() > 1)
-                        .map(|at| (provider, at))
-                })
-                .ok_or_else(|| {
-                    eyre!(
-                        "unresolved recording dependencies at unit {}",
-                        parked[0].request.units[0]
-                    )
-                })?;
+            let (provider, at, split) = queue.cycle_split().ok_or_else(|| {
+                eyre!(
+                    "unresolved recording dependencies at unit {}",
+                    parked[0].request.units[0]
+                )
+            })?;
             let jobs = queue.parked.get_mut(&provider).unwrap();
             let parked = jobs.swap_remove(at);
             if jobs.is_empty() {
@@ -1028,10 +1037,8 @@ pub(super) fn run(
                 recorder.discard_result(&reply);
                 account_discard(reply, timings);
             }
-            let (left, right) = parked
-                .request
-                .units
-                .split_at(parked.request.units.len() / 2);
+            let (left, right) = parked.request.units.split_at(split);
+            timings.cycle_splits += 1;
             queue.retry(recorder, right.to_vec(), false);
             queue.retry(recorder, left.to_vec(), false);
             timings.splits += 1;
@@ -1063,4 +1070,24 @@ pub(super) fn run(
         );
     }
     Ok(())
+}
+
+#[test]
+fn break_a_wait_cycle_at_the_provider_instead_of_fragmenting_its_consumers() {
+    let mut queue = Queue::default();
+    for (index, (provider, units)) in [
+        (2, vec![8, 9, 10, 11, 12]),
+        (2, vec![3, 5]),
+        (5, vec![1, 2, 4, 6, 7]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        queue.parked.entry(provider).or_default().push(Parked {
+            request: Request::new(index, units),
+            reply: None,
+            charge: 0,
+        });
+    }
+    assert_eq!(queue.cycle_split(), Some((5, 0, 3)));
 }
