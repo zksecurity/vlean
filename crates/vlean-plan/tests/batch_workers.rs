@@ -1854,6 +1854,83 @@ fn streaming_selects_across_blocked_ranges_and_replays_its_prefix() -> Result<()
     Ok(())
 }
 
+fn streaming_records_packed_groups_behind_a_narrow_frontier() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let Some(shim) = certificate_io_fixture(&tmp.0)? else {
+        return Ok(());
+    };
+    let input = tmp.0.join("narrow.ndjson");
+    let header = fs::read_to_string(fixture())?;
+    let mut export = header.lines().take(7).collect::<Vec<_>>().join("\n");
+    export.push('\n');
+    // Every remaining axiom depends on baseP. After the first packed
+    // admission, all unclaimed units wait for that recorder.
+    for i in 3..=241 {
+        export.push_str(&format!(
+            "{{\"in\":{i},\"str\":{{\"pre\":0,\"str\":\"narrow{i}\"}}}}\n\
+             {{\"axiom\":{{\"isUnsafe\":false,\"levelParams\":[],\"name\":{i},\"type\":1}}}}\n"
+        ));
+    }
+    fs::write(&input, export)?;
+    let command = |run: &Path| {
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000")
+            .env("VLEAN_PLAN_WORKERS", "2")
+            .env("VLEAN_STREAM_PLAN", "1")
+            .arg("plan-fixture")
+            .arg(&input)
+            .arg(run)
+            .args(["--strict", "--rows", "260"]);
+        cmd
+    };
+    let baseline = tmp.0.join("baseline");
+    let output = planner_output(&mut command(&baseline))?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let plan_json: serde_json::Value =
+        serde_json::from_slice(&fs::read(baseline.join("plan.json"))?)?;
+    let first = &plan_json["batches"][0];
+    assert_eq!(first["indices"][0], 0);
+    assert!(first["indices"].as_array().unwrap().len() > 1);
+
+    let run = tmp.0.join("stream");
+    let output = planner_output(
+        command(&run)
+            .env("LD_PRELOAD", &shim)
+            .env("VLEAN_CERTIFICATE_IO_FAULT", "reorder")
+            .env("VLEAN_CERTIFICATE_IO_MARKERS", &tmp.0)
+            .env(
+                "VLEAN_CERTIFICATE_IO_DELAY_KEY",
+                first["key"].as_str().unwrap(),
+            ),
+    )?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(tmp.0.join("delayed-recording").is_file());
+    let parked = timing(&output.stderr)?["parked_recordings"]
+        .as_u64()
+        .unwrap();
+    assert!((1..=2).contains(&parked), "parked recordings: {parked}");
+    let plan = vlean_plan::pipeline::read_plan(&run)?;
+    assert!(plan.excluded.is_empty());
+    assert_eq!(plan.batches[0].indices[0], 0);
+    assert!(plan.batches.iter().all(|batch| batch.indices.len() > 1));
+    let mut covered: Vec<_> = plan
+        .batches
+        .iter()
+        .flat_map(|b| b.indices.iter().copied())
+        .collect();
+    covered.sort_unstable();
+    assert_eq!(covered, (0..241).collect::<Vec<_>>());
+    Ok(())
+}
+
 fn streaming_waits_for_actual_literal_imports_and_skips_a_base_block() -> Result<()> {
     use vlean_plan::pipeline::read_plan;
 
@@ -2247,6 +2324,11 @@ fn main() -> std::process::ExitCode {
         (
             stringify!(streaming_selects_across_blocked_ranges_and_replays_its_prefix),
             streaming_selects_across_blocked_ranges_and_replays_its_prefix,
+            false,
+        ),
+        (
+            stringify!(streaming_records_packed_groups_behind_a_narrow_frontier),
+            streaming_records_packed_groups_behind_a_narrow_frontier,
             false,
         ),
         (

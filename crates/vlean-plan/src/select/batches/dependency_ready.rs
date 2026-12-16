@@ -1,5 +1,8 @@
 use super::*;
 
+const SPECULATIVE_LOOKAHEAD: usize = 1024;
+const MAX_SPECULATIVE_GROUPS: usize = 2;
+
 /// Every edge counts one distinct dependency core. Several edges from the
 /// same unit can become available together when a whole block is placed.
 struct Ready {
@@ -70,17 +73,11 @@ impl Ready {
         }
     }
 
-    fn take(&mut self, consumer: &Consumer<'_>, budget: Budget, prefer_large: bool) -> Vec<usize> {
-        if prefer_large || self.ordinary.is_empty() {
-            if let Some(i) = self.large.pop_first() {
-                self.claimed[i] = true;
-                return vec![i];
-            }
-        }
+    fn group(&self, consumer: &Consumer<'_>, budget: Budget) -> (Vec<usize>, Work) {
         // Start with the oldest ready unit, then preserve locality among
         // both published dependencies and those satisfied in this batch.
         let Some(mut i) = self.ordinary.first().copied() else {
-            return Vec::new();
+            return (Vec::new(), Work::default());
         };
         let mut group = Vec::new();
         let mut work = Work::default();
@@ -88,10 +85,7 @@ impl Ready {
         let mut local_edges = HashMap::<usize, usize>::new();
         let target = proposal_budget(budget);
         loop {
-            if !self.ordinary.remove(&i) {
-                local.remove(&i);
-            }
-            self.claimed[i] = true;
+            local.remove(&i);
             group.push(i);
             work = work.plus(proposal_price(consumer.units[i].work, budget.rows));
             for &child in &consumer.dependents[i] {
@@ -127,7 +121,76 @@ impl Ready {
             }
             i = next;
         }
-        group
+        (group, work)
+    }
+
+    fn claim(&mut self, group: &[usize]) {
+        for &i in group {
+            self.remove(i);
+            self.claimed[i] = true;
+        }
+    }
+
+    fn speculative_group(
+        &self,
+        consumer: &Consumer<'_>,
+        providers: &HashMap<Words, usize>,
+        active: &BTreeMap<usize, Request>,
+        budget: Budget,
+    ) -> Option<Vec<usize>> {
+        let recording: HashSet<_> = active
+            .values()
+            .filter(|request| !request.extended && request.units.len() > 1)
+            .flat_map(|request| request.units.iter().copied())
+            .filter(|&i| !consumer.blocked[i])
+            .collect();
+        let target = proposal_budget(budget);
+        for request in active.values() {
+            let start = request.units[0];
+            let end = start
+                .saturating_add(SPECULATIVE_LOOKAHEAD)
+                .min(consumer.units.len());
+            let mut group = Vec::new();
+            let mut local = HashSet::new();
+            let mut work = Work::default();
+            let mut waits = false;
+            for i in start..end {
+                if self.claimed[i] || consumer.statuses[i].is_some() || consumer.blocked[i] {
+                    continue;
+                }
+                let unit = &consumer.units[i];
+                let price = proposal_price(unit.work, budget.rows);
+                let mut external = false;
+                if large_proposal(unit, budget)
+                    || !work.plus(price).fits(target)
+                    || !unit.deps.iter().all(|core| {
+                        if consumer.available.contains(core) {
+                            return true;
+                        }
+                        providers.get(core).is_some_and(|&provider| {
+                            if local.contains(&provider) {
+                                return true;
+                            }
+                            external = true;
+                            provider < i && recording.contains(&provider)
+                        })
+                    })
+                {
+                    if group.is_empty() {
+                        continue;
+                    }
+                    break;
+                }
+                waits |= external;
+                work = work.plus(price);
+                group.push(i);
+                local.insert(i);
+            }
+            if waits && group.len() > 1 && work.rows >= target.rows / 4 {
+                return Some(group);
+            }
+        }
+        None
     }
 }
 
@@ -149,6 +212,35 @@ struct Queue {
     parked: BTreeMap<usize, Vec<Parked>>,
     parked_bytes: u64,
     completed: VecDeque<(Request, Reply)>,
+    // Keep an admission charged until all its units finish, including
+    // children of splits and requests awaiting a transport retry.
+    speculative: Vec<Vec<usize>>,
+}
+
+fn static_wait(
+    request: &Request,
+    consumer: &Consumer<'_>,
+    providers: &HashMap<Words, usize>,
+) -> Result<Option<usize>> {
+    let mut local = HashSet::new();
+    for &i in &request.units {
+        if consumer.blocked[i] {
+            continue;
+        }
+        for core in &consumer.units[i].deps {
+            if consumer.available.contains(core) || local.contains(core) {
+                continue;
+            }
+            let provider = *providers
+                .get(core)
+                .ok_or_else(|| eyre!("missing provider for ready unit {i}"))?;
+            if !consumer.blocked[provider] {
+                return Ok(Some(provider));
+            }
+        }
+        local.extend(consumer.units[i].cores.iter().copied());
+    }
+    Ok(None)
 }
 
 impl Queue {
@@ -184,36 +276,44 @@ impl Queue {
         }
     }
 
-    // Split children retain ownership but can depend on a sibling's
-    // placement. Earlier units in the same request satisfy local edges.
+    // Keep split children owned, but dispatch the runnable members when
+    // only part of a retry depends on another request.
     fn check_static(
         &mut self,
         mut request: Request,
         consumer: &mut Consumer<'_>,
         providers: &HashMap<Words, usize>,
+        next_retry: &mut usize,
     ) -> Result<Option<Request>> {
-        let mut local = HashSet::new();
-        for &i in &request.units {
-            if consumer.blocked[i] {
-                continue;
-            }
-            for core in &consumer.units[i].deps {
-                if consumer.available.contains(core) || local.contains(core) {
-                    continue;
+        if let Some(provider) = static_wait(&request, consumer, providers)? {
+            let mut local = HashSet::new();
+            let mut runnable = Vec::new();
+            request.units.retain(|&i| {
+                if consumer.blocked[i] {
+                    return false;
                 }
-                let provider = *providers
-                    .get(core)
-                    .ok_or_else(|| eyre!("missing provider for ready unit {i}"))?;
-                if !consumer.blocked[provider] {
-                    self.parked.entry(provider).or_default().push(Parked {
-                        request,
-                        reply: None,
-                        charge: 0,
-                    });
-                    return Ok(None);
+                let unit = &consumer.units[i];
+                if unit
+                    .deps
+                    .iter()
+                    .any(|core| !consumer.available.contains(core) && !local.contains(core))
+                {
+                    return true;
                 }
+                local.extend(unit.cores.iter().copied());
+                runnable.push(i);
+                false
+            });
+            self.parked.entry(provider).or_default().push(Parked {
+                request,
+                reply: None,
+                charge: 0,
+            });
+            if runnable.is_empty() {
+                return Ok(None);
             }
-            local.extend(consumer.units[i].cores.iter().copied());
+            request = Request::new(*next_retry, runnable);
+            *next_retry += 1;
         }
         request.units = consumer.eligible(&request.units);
         Ok((!request.units.is_empty()).then_some(request))
@@ -239,7 +339,8 @@ impl Queue {
                     bytes.saturating_add(archive)
                 })
             }
-            _ => unreachable!("only checked recordings can be parked"),
+            // Refusals and budget probes hold no witness scratch.
+            _ => 0,
         };
         let cap = bytes_per_job.saturating_mul(2).min(
             recorder
@@ -281,6 +382,26 @@ fn process(
         request.units == reply.indices,
         "ready recorder changed its admission units"
     );
+    if request.units.iter().any(|&i| consumer.blocked[i]) {
+        // A provider can fail while recording is in flight. Retry surviving
+        // units through the static gate, without classifying their imports.
+        recorder.discard_result(&reply);
+        timings.filtered += 1;
+        let remaining: Vec<_> = request
+            .units
+            .into_iter()
+            .filter(|&i| !consumer.blocked[i])
+            .collect();
+        if !remaining.is_empty() {
+            queue.retry(recorder, remaining, request.extended);
+        }
+        return Ok(());
+    }
+    if let Some(provider) = static_wait(&request, consumer, providers)? {
+        timings.parked_recordings += 1;
+        queue.park(recorder, provider, request, reply, bytes_per_job);
+        return Ok(());
+    }
     if let Outcome::Fatal(reason) = &reply.outcome {
         eyre::bail!("recording batch starting at {}: {reason}", reply.indices[0]);
     }
@@ -310,15 +431,7 @@ fn process(
         Outcome::Cut { imports, .. } => Some(imports),
         _ => None,
     };
-    if request.units.iter().any(|&i| consumer.blocked[i]) {
-        let eligible = consumer.eligible(&request.units);
-        // A refusal may have blocked units while the recorder was running.
-        recorder.discard_result(&reply);
-        timings.filtered += 1;
-        if !eligible.is_empty() {
-            queue.retry(recorder, eligible, request.extended);
-        }
-    } else if let Some(core) = imports.and_then(|imports| {
+    if let Some(core) = imports.and_then(|imports| {
         imports
             .iter()
             .find(|core| !consumer.available.contains(*core))
@@ -477,6 +590,11 @@ pub(super) fn run(
         if ready.ordinary.is_empty() && ready.large.is_empty() && queue.is_empty() {
             break;
         }
+        queue.speculative.retain(|group| {
+            group
+                .iter()
+                .any(|&i| consumer.statuses[i].is_none() && !consumer.blocked[i])
+        });
         if recorder.pool.is_none() && recorder.count != 0 {
             ensure!(
                 super::super::fork_workers::wait_for_coordinator_threads(),
@@ -538,99 +656,138 @@ pub(super) fn run(
                 && reserved.saturating_add(extended_mib) <= recorder.available_mib
                 && (extending as u64 + 1) * extended_mib + recorder.ordinary_mib
                     <= recorder.available_mib;
-            let (request, reserve) = if let Some(request) =
-                extend.then(|| queue.extensions.pop_front()).flatten()
-            {
-                extension_skips = 0;
-                extending += 1;
-                timings.pooled_extensions += 1;
-                timings.speculative_extensions += 1;
-                (request, extended_mib)
-            } else {
-                // Allow backfill while a grant is in flight. Once an
-                // extension has missed two pool widths, free only enough
-                // memory to start it. A zero-slot lease needs isolation.
-                if queue.extensions.is_empty() {
+            let reservation = |indices: &[usize], bounded: &HashSet<usize>| match indices {
+                [i] if bounded.contains(i) => recorder.ordinary_mib.max(ordinary_reserve_mib(
+                    recorder.budget.batch_recording_limit(1),
+                )),
+                [i] => recording_reservation(
+                    recorder.ordinary_mib,
+                    recorder.budget,
+                    recorder.units[*i].work.rows,
+                    cut_jobs::may_split(&recorder.units[*i], &recorder.src),
+                ),
+                _ => recorder.ordinary_mib,
+            };
+            let (request, mut reserve, speculative) =
+                if let Some(request) = extend.then(|| queue.extensions.pop_front()).flatten() {
                     extension_skips = 0;
-                } else if extending < slots || extending == 0 {
-                    extension_skips += 1;
-                    if extension_skips > 2 * recorder.count {
-                        break;
-                    }
-                }
-                let reservation = |indices: &[usize]| match indices {
-                    [i] if queue.bounded.contains(i) => recorder.ordinary_mib.max(
-                        ordinary_reserve_mib(recorder.budget.batch_recording_limit(1)),
-                    ),
-                    [i] => recording_reservation(
-                        recorder.ordinary_mib,
-                        recorder.budget,
-                        recorder.units[*i].work.rows,
-                        cut_jobs::may_split(&recorder.units[*i], &recorder.src),
-                    ),
-                    _ => recorder.ordinary_mib,
-                };
-                if !recording_fits(reserved, recorder.ordinary_mib, recorder.available_mib) {
-                    break;
-                }
-                let prefer_large = timings.proposed.is_multiple_of(3) || memory_skips != 0;
-                let pending_blocked = queue.pending.front().is_some_and(|request| {
-                    !recording_fits(
-                        reserved,
-                        reservation(&request.units),
-                        recorder.available_mib,
-                    )
-                });
-                let large_fits = ready.large.first().is_some_and(|&i| {
-                    recording_fits(reserved, reservation(&[i]), recorder.available_mib)
-                });
-                if pending_blocked || (prefer_large && !ready.large.is_empty() && !large_fits) {
-                    memory_skips += 1;
-                    if memory_skips > 2 * recorder.count {
-                        // Release only enough ordinary reservations to fit
-                        // the job that has repeatedly missed dispatch.
-                        break;
-                    }
+                    extending += 1;
+                    timings.pooled_extensions += 1;
+                    timings.speculative_extensions += 1;
+                    (request, extended_mib, false)
                 } else {
-                    memory_skips = 0;
-                }
-                if let Some(request) = queue
-                    .pending
-                    .iter()
-                    .position(|request| {
-                        recording_fits(
+                    // Allow backfill while a grant is in flight. Once an
+                    // extension has missed two pool widths, free only enough
+                    // memory to start it. A zero-slot lease needs isolation.
+                    if queue.extensions.is_empty() {
+                        extension_skips = 0;
+                    } else if extending < slots || extending == 0 {
+                        extension_skips += 1;
+                        if extension_skips > 2 * recorder.count {
+                            break;
+                        }
+                    }
+                    if !recording_fits(reserved, recorder.ordinary_mib, recorder.available_mib) {
+                        break;
+                    }
+                    let prefer_large = timings.proposed.is_multiple_of(3) || memory_skips != 0;
+                    let pending_blocked = queue.pending.front().is_some_and(|request| {
+                        !recording_fits(
                             reserved,
-                            reservation(&request.units),
+                            reservation(&request.units, &queue.bounded),
                             recorder.available_mib,
                         )
-                    })
-                    .and_then(|pos| queue.pending.remove(pos))
-                {
-                    let reserve = reservation(&request.units);
-                    (request, reserve)
-                } else {
-                    if ready.ordinary.is_empty() && !large_fits {
-                        break;
+                    });
+                    let large_fits = ready.large.first().is_some_and(|&i| {
+                        recording_fits(
+                            reserved,
+                            reservation(&[i], &queue.bounded),
+                            recorder.available_mib,
+                        )
+                    });
+                    if pending_blocked || (prefer_large && !ready.large.is_empty() && !large_fits) {
+                        memory_skips += 1;
+                        if memory_skips > 2 * recorder.count {
+                            // Release only enough ordinary reservations to fit
+                            // the job that has repeatedly missed dispatch.
+                            break;
+                        }
+                    } else {
+                        memory_skips = 0;
                     }
-                    let units = ready.take(consumer, recorder.budget, large_fits && prefer_large);
-                    if units.is_empty() {
-                        break;
+                    if let Some(request) = queue
+                        .pending
+                        .iter()
+                        .position(|request| {
+                            recording_fits(
+                                reserved,
+                                reservation(&request.units, &queue.bounded),
+                                recorder.available_mib,
+                            )
+                        })
+                        .and_then(|pos| queue.pending.remove(pos))
+                    {
+                        let reserve = reservation(&request.units, &queue.bounded);
+                        (request, reserve, false)
+                    } else {
+                        let mut speculative = false;
+                        let units = if large_fits && (prefer_large || ready.ordinary.is_empty()) {
+                            vec![*ready.large.first().unwrap()]
+                        } else {
+                            let (units, work) = ready.group(consumer, recorder.budget);
+                            if work.rows < proposal_budget(recorder.budget).rows / 2
+                                && queue.speculative.len() < MAX_SPECULATIVE_GROUPS
+                            {
+                                if let Some(group) = ready.speculative_group(
+                                    consumer,
+                                    providers,
+                                    &queue.active,
+                                    recorder.budget,
+                                ) {
+                                    speculative = true;
+                                    queue.speculative.push(group.clone());
+                                    group
+                                } else {
+                                    units
+                                }
+                            } else {
+                                units
+                            }
+                        };
+                        if units.is_empty() {
+                            break;
+                        }
+                        ready.claim(&units);
+                        let index = recorder.next_retry;
+                        recorder.next_retry += 1;
+                        timings.proposed += 1;
+                        let reserve = reservation(&units, &queue.bounded);
+                        let request = Request::new(index, units);
+                        if !recording_fits(reserved, reserve, recorder.available_mib) {
+                            queue.pending.push_back(request);
+                            continue;
+                        }
+                        (request, reserve, speculative)
                     }
-                    let index = recorder.next_retry;
-                    recorder.next_retry += 1;
-                    timings.proposed += 1;
-                    let reserve = reservation(&units);
-                    let request = Request::new(index, units);
-                    if !recording_fits(reserved, reserve, recorder.available_mib) {
-                        queue.pending.push_back(request);
-                        continue;
-                    }
-                    (request, reserve)
+                };
+            let original_index = request.index;
+            let mut request = if speculative {
+                request
+            } else {
+                let Some(request) =
+                    queue.check_static(request, consumer, providers, &mut recorder.next_retry)?
+                else {
+                    continue;
+                };
+                request
+            };
+            if request.index != original_index {
+                reserve = reservation(&request.units, &queue.bounded);
+                if !recording_fits(reserved, reserve, recorder.available_mib) {
+                    queue.pending.push_front(request);
+                    continue;
                 }
-            };
-            let Some(mut request) = queue.check_static(request, consumer, providers)? else {
-                continue;
-            };
+            }
             request.isolate_outliers = !request.extended && request.units.len() > 1;
             let index = request.index;
             if let Err(error) = worker.dispatch.as_ref().unwrap().send(Request {
@@ -749,7 +906,9 @@ pub(super) fn run(
             if request.extended {
                 extension_skips = 0;
             }
-            if let Some(request) = queue.check_static(request, consumer, providers)? {
+            if let Some(request) =
+                queue.check_static(request, consumer, providers, &mut recorder.next_retry)?
+            {
                 drop(recorder.pool.take());
                 if oom {
                     recorder.grow_after_recorder_kill(request.extended)?;
