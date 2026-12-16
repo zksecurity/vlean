@@ -42,3 +42,64 @@ fn capped_admission_reports_live_rows_since_the_failed_unit_started() -> Result<
     ));
     Ok(())
 }
+
+#[test]
+fn discovery_charges_distant_ranges_to_the_window_until_the_cursor_passes() -> Result<()> {
+    let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+    let source = Source::new(&export)?;
+    let mut units = units(&source, &Coverage::default())?;
+    for unit in &mut units {
+        unit.work = Work::new(1, 0);
+    }
+    units[6].work = Work::new(900, 0);
+    let groups = (0..units.len()).map(|i| vec![i]).collect::<Vec<_>>();
+    let mut discovery = Discovery::new(&groups, &units, 1, 1000);
+    let mut next = 1;
+    let mut order = Vec::new();
+    let empty = BTreeMap::new();
+    while next < groups.len() {
+        if discovery.advance(next) {
+            next += 1;
+            continue;
+        }
+        let job = discovery.choose(next, false, &empty);
+        discovery.dispatched(job, next);
+        order.push(job);
+        next += usize::from(job == next);
+        assert_eq!(next - 1 + discovery.ahead(), order.len());
+    }
+    assert_eq!(order[..5], [1, 6, 2, 3, 9]);
+    order.sort_unstable();
+    assert_eq!(order, (1..units.len()).collect::<Vec<_>>());
+    assert_eq!(discovery.ahead(), 0);
+    Ok(())
+}
+
+#[test]
+fn both_sides_of_an_outlier_reuse_the_same_singleton_request() {
+    for unit in [3, 5, 9] {
+        let reply = Reply {
+            index: 0,
+            indices: vec![3, 4, 5, 8, 9],
+            outcome: Outcome::Outlier { unit, rows: 80 },
+            cached: false,
+            timings: RecordingTimings::default(),
+        };
+        let mut splits = SplitQueue::default();
+        splits.scheduled.insert(vec![unit], 1);
+        splits.offer(&reply);
+        let buffered = BTreeMap::from([(0, reply), (1, discovery::probe(1, unit))]);
+        let mut pending = VecDeque::new();
+        let mut next = 2;
+        splits.replenish(&buffered, &mut pending, &mut next, 8, 9);
+        let group = &buffered[&0].indices;
+        assert!(pending.iter().all(|request| !request.units.contains(&unit)));
+        assert_eq!(splits.scheduled[&vec![unit]], 1);
+        let parts = discovery::partition(group, unit).collect::<Vec<_>>();
+        assert_eq!(parts.concat(), *group);
+        assert_eq!(parts.len(), pending.len() + 1);
+        assert!(parts
+            .iter()
+            .all(|part| splits.scheduled.contains_key(*part)));
+    }
+}
