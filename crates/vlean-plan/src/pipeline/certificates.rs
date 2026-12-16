@@ -23,13 +23,13 @@ pub(super) fn key(imports: &h::Digest, exports: &h::Digest) -> String {
 pub(super) const CERTIFICATE_LIMIT: u64 = 1 << 30;
 
 #[derive(Serialize, Deserialize)]
-struct Check {
-    key: String,
+pub(super) struct Check {
+    pub(super) key: String,
     #[serde(default)]
-    binding: Option<[u8; 32]>,
-    digest: [u8; 32],
-    rows: u64,
-    bytes: u64,
+    pub(super) binding: Option<[u8; 32]>,
+    pub(super) digest: [u8; 32],
+    pub(super) rows: u64,
+    pub(super) bytes: u64,
     writing: Duration,
 }
 
@@ -44,7 +44,7 @@ fn fingerprint(dest: &Path) -> Result<([u8; 32], u64)> {
     Ok((sha.finalize().into(), bytes))
 }
 
-fn open_check(dest: &Path) -> Result<Check> {
+pub(super) fn open_check(dest: &Path) -> Result<Check> {
     Ok(serde_json::from_reader(
         wire::open_input(&dest.with_extension("check"))?.take(1024),
     )?)

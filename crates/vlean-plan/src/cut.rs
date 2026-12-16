@@ -134,6 +134,10 @@ impl KernelCosts {
         ));
         Self { circuit, vk }
     }
+    pub(crate) fn verifier_pin(&self) -> crate::Words {
+        vlean_hash::to_u32s(&self.vk.pre_hash)
+    }
+
     pub(crate) fn shape_owned(&self, certificate: Certificate) -> Result<KernelShape> {
         let (padded_cells, gkr_leaves, interaction_slots) =
             self.circuit.measure_shape_owned(certificate, &self.vk)?;

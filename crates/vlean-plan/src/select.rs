@@ -15,6 +15,7 @@ use vlean_trace::{
 
 mod batches;
 pub(crate) use batches::{streaming_planner_floor, typical_recording_mib};
+pub(crate) use fork_workers::storage_headroom;
 mod cut_jobs;
 mod fork_workers;
 

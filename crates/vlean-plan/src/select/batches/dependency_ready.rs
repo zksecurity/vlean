@@ -351,6 +351,34 @@ impl Queue {
                 / 4,
         );
         let (reply, charge) = if self.parked_bytes.saturating_add(charge) <= cap {
+            // Replay already checked this witness and its exact exports.
+            // Only placement needs the missing providers. The scheduler
+            // deduplicates offers if the batch waits on a second provider.
+            if let (
+                Some(cache),
+                Outcome::Recorded {
+                    imports,
+                    exports,
+                    rows,
+                    shape,
+                    verifier: Some(verifier),
+                    ..
+                },
+            ) = (recorder.cache, &reply.outcome)
+            {
+                if recorder.budget.check_shape(*shape).is_ok() {
+                    cache.offer_kernel(
+                        &reply.indices,
+                        recording_cap(&reply.indices, recorder.budget, recorder.selection),
+                        recorder.budget,
+                        imports,
+                        exports,
+                        *rows,
+                        *shape,
+                        *verifier,
+                    );
+                }
+            }
             (Some(reply), charge)
         } else {
             if matches!(reply.outcome, Outcome::Recorded { .. }) {
@@ -417,11 +445,6 @@ fn process(
         }
         return Ok(());
     }
-    if let Some(provider) = static_wait(&request, consumer, providers)? {
-        timings.parked_recordings += 1;
-        queue.park(recorder, provider, request, reply, bytes_per_job, timings);
-        return Ok(());
-    }
     let imports = match &reply.outcome {
         Outcome::Recorded {
             imports,
@@ -447,6 +470,11 @@ fn process(
         Outcome::Cut { imports, .. } => Some(imports),
         _ => None,
     };
+    if let Some(provider) = static_wait(&request, consumer, providers)? {
+        timings.parked_recordings += 1;
+        queue.park(recorder, provider, request, reply, bytes_per_job, timings);
+        return Ok(());
+    }
     if let Some(core) = imports.and_then(|imports| {
         imports
             .iter()

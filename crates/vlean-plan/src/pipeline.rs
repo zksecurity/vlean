@@ -28,6 +28,7 @@ use vlean_join::Vk;
 use vlean_prove::{JoinProver, KernelTraces, Mode};
 
 mod certificates;
+mod conditional;
 mod jobs;
 mod planning_memory;
 mod replay;
@@ -236,6 +237,17 @@ fn ensure_proof(
     timings: &Job,
     make: impl FnOnce() -> Result<Proof<SC>>,
 ) -> Result<bool> {
+    ensure_proof_bounded(dest, vk, check, timings, make, u64::MAX)
+}
+
+fn ensure_proof_bounded(
+    dest: &Path,
+    vk: &Vk,
+    check: impl Fn(&Proof<SC>) -> Result<()>,
+    timings: &Job,
+    make: impl FnOnce() -> Result<Proof<SC>>,
+    max_bytes: u64,
+) -> Result<bool> {
     if dest.exists() {
         let old = timings
             .measure("input_read", || proof(vk, dest))
@@ -248,8 +260,13 @@ fn ensure_proof(
     let p = make()?;
     timings.measure("self_verify", || check(&p))?;
     timings.measure("output_write", || {
+        let bytes = p.encode_to_vec()?;
+        ensure!(
+            bytes.len() as u64 <= max_bytes,
+            "proof exceeds staging allowance"
+        );
         publish(dest, |w| {
-            w.write_all(&p.encode_to_vec()?)?;
+            w.write_all(&bytes)?;
             Ok(())
         })
     })?;
@@ -443,79 +460,111 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
 }
 
 fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
-    let i = job.index;
     let (dest, certificate_path) = (job.kernel_path(run), job.certificate_path(run));
-    let k = vlean_circuit::KernelCircuit::new();
-    let e = Engine::new(app_params_with_100_bits_security(24));
-    let (pk, vk) = timings.measure("keygen", || k.keygen(&e));
-    let (a, b) = (digest(job.import_root)?, digest(job.export_root)?);
-    // The padded-cell check is part of the plan's admission policy. The
-    // execution scope independently caps the worker's actual memory use.
-    let budget = job.budget;
-    let shape = job.kernel_shape;
-    ensure_proof(
-        &dest,
-        &vk,
-        |x| {
-            ensure!(
-                x.public_values
-                    .get(vlean_circuit::IMPORTS_AIR)
-                    .is_some_and(|v| v == &a)
-                    && x.public_values
-                        .get(vlean_circuit::EXPORTS_AIR)
-                        .is_some_and(|v| v == &b),
-                "K public commitments"
-            );
-            stark(&vk, x).wrap_err(KernelFailure(i))
-        },
-        timings,
-        || {
-            let cert = timings.measure("input_read", || {
-                measured_certificate(&job, run, &certificate_path)
-            })?;
-            drop(job);
-            let ts = timings.measure("trace", || kernel_traces(&k, &vk, cert, budget, shape, i))?;
-            let directory = scope_directory().ok();
-            let memory = |file| {
-                directory
-                    .as_ref()
-                    .and_then(|path| fs::read_to_string(path.join(file)).ok())
-                    .and_then(|value| value.trim().parse::<u64>().ok())
-            };
-            println!(
-                "{}",
-                serde_json::json!({"event": "kernel_proving", "index": i,
-                    "trace_peak_bytes": memory("memory.peak"),
-                    "trace_current_bytes": memory("memory.current"),
-                })
-            );
-            if let Some(target) = std::env::var_os("VLEAN_KERNEL_PROVE_MIB") {
-                let target = target
-                    .to_str()
-                    .and_then(|n| n.parse::<u64>().ok())
-                    .filter(|&n| n > 0 && n <= budget.memory_mib)
-                    .ok_or_eyre("invalid kernel proving reservation")?;
-                // The verified hard limit is the grant. The existing
-                // parent-death signal also covers this waiting phase.
-                let directory = directory.as_ref().ok_or_eyre("missing kernel scope")?;
-                let max = directory.join("memory.max");
-                loop {
-                    let bytes: u64 = fs::read_to_string(&max)?.trim().parse()?;
-                    ensure!(
-                        bytes <= target << 20,
-                        "kernel scope exceeds proving reservation"
-                    );
-                    if bytes == target << 20 {
-                        break;
+    let proof = KernelProof {
+        roots: [job.import_root, job.export_root],
+        budget: job.budget,
+        shape: job.kernel_shape,
+        verifier: None,
+        max_bytes: u64::MAX,
+    };
+    proof.prove(&dest, job.index, timings, || {
+        measured_certificate(&job, run, &certificate_path)
+    })
+}
+
+struct KernelProof {
+    roots: [crate::Words; 2],
+    budget: crate::Budget,
+    shape: Option<crate::cut::KernelShape>,
+    verifier: Option<crate::Words>,
+    max_bytes: u64,
+}
+
+impl KernelProof {
+    fn prove(
+        self,
+        dest: &Path,
+        i: usize,
+        timings: &Job,
+        certificate: impl FnOnce() -> Result<Certificate>,
+    ) -> Result<bool> {
+        let k = vlean_circuit::KernelCircuit::new();
+        let e = Engine::new(app_params_with_100_bits_security(24));
+        let (pk, vk) = timings.measure("keygen", || k.keygen(&e));
+        ensure!(
+            self.verifier
+                .is_none_or(|pin| pin == h::to_u32s(&vk.pre_hash)),
+            "different kernel verifying key"
+        );
+        let [a, b] = [digest(self.roots[0])?, digest(self.roots[1])?];
+        // The padded-cell check is part of the plan's admission policy. The
+        // execution scope independently caps the worker's actual memory use.
+        let budget = self.budget;
+        let shape = self.shape;
+        ensure_proof_bounded(
+            dest,
+            &vk,
+            |x| {
+                ensure!(
+                    x.public_values
+                        .get(vlean_circuit::IMPORTS_AIR)
+                        .is_some_and(|v| v == &a)
+                        && x.public_values
+                            .get(vlean_circuit::EXPORTS_AIR)
+                            .is_some_and(|v| v == &b),
+                    "K public commitments"
+                );
+                stark(&vk, x).wrap_err(KernelFailure(i))
+            },
+            timings,
+            || {
+                let cert = timings.measure("input_read", certificate)?;
+                let ts =
+                    timings.measure("trace", || kernel_traces(&k, &vk, cert, budget, shape, i))?;
+                let directory = scope_directory().ok();
+                let memory = |file| {
+                    directory
+                        .as_ref()
+                        .and_then(|path| fs::read_to_string(path.join(file)).ok())
+                        .and_then(|value| value.trim().parse::<u64>().ok())
+                };
+                println!(
+                    "{}",
+                    serde_json::json!({"event": "kernel_proving", "index": i,
+                        "trace_peak_bytes": memory("memory.peak"),
+                        "trace_current_bytes": memory("memory.current"),
+                    })
+                );
+                if let Some(target) = std::env::var_os("VLEAN_KERNEL_PROVE_MIB") {
+                    let target = target
+                        .to_str()
+                        .and_then(|n| n.parse::<u64>().ok())
+                        .filter(|&n| n > 0 && n <= budget.memory_mib)
+                        .ok_or_eyre("invalid kernel proving reservation")?;
+                    // The verified hard limit is the grant. The existing
+                    // parent-death signal also covers this waiting phase.
+                    let directory = directory.as_ref().ok_or_eyre("missing kernel scope")?;
+                    let max = directory.join("memory.max");
+                    loop {
+                        let bytes: u64 = fs::read_to_string(&max)?.trim().parse()?;
+                        ensure!(
+                            bytes <= target << 20,
+                            "kernel scope exceeds proving reservation"
+                        );
+                        if bytes == target << 20 {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(25));
                     }
-                    std::thread::sleep(Duration::from_millis(25));
                 }
-            }
-            timings.measure("prove", || {
-                vlean_prove::prove_owned(&e, &pk, ts).wrap_err(KernelFailure(i))
-            })
-        },
-    )
+                timings.measure("prove", || {
+                    vlean_prove::prove_owned(&e, &pk, ts).wrap_err(KernelFailure(i))
+                })
+            },
+            self.max_bytes,
+        )
+    }
 }
 
 fn preview_path(run: &Path, layer: u8, before: crate::Words, after: crate::Words) -> PathBuf {
@@ -699,6 +748,7 @@ fn worker(
     }
     ensure!(ids.len() == 1, "expected one job descriptor");
     match stage {
+        conditional::STAGE => conditional::worker(run, i, mib, &Id(ids[0].clone()), timings),
         "kernel" | "link" => {
             let job = load_batch(&ids[0])?;
             ensure!(job.index == i, "batch job index");
@@ -747,6 +797,7 @@ pub(crate) fn lock_run(run: &Path) -> Result<File> {
             fs::remove_file(entry.path())?;
         }
     }
+    conditional::clear(run)?;
     Ok(lock)
 }
 

@@ -169,7 +169,7 @@ pub(crate) fn check_cut_archive(run: &Path, archive: &str) -> Result<()> {
     Id(archive.to_owned()).check(run)
 }
 
-fn json(run: &Path, value: &impl Serialize) -> Result<Id> {
+pub(super) fn json(run: &Path, value: &impl Serialize) -> Result<Id> {
     save(run, |w| Ok(serde_json::to_writer(w, value)?))
 }
 

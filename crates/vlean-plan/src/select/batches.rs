@@ -131,6 +131,8 @@ enum Outcome {
         exports: Vec<Words>,
         rows: u64,
         shape: cut::KernelShape,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        verifier: Option<Words>,
         #[serde(default)]
         extended_recording: bool,
     },
@@ -779,6 +781,7 @@ fn record_with_replay(
             exports,
             rows,
             shape,
+            verifier: Some(src.costs().verifier_pin()),
             extended_recording: attempt.needs_extended_repair(),
         })
     };
@@ -2187,6 +2190,7 @@ impl<'a> Consumer<'a> {
                         rows,
                         shape,
                         extended_recording: false,
+                        ..
                     } => {
                         let padded = shape.padded_cells;
                         ensure!(
@@ -2339,6 +2343,7 @@ impl<'a> Consumer<'a> {
                     rows,
                     shape,
                     extended_recording,
+                    ..
                 } => {
                     let start = Instant::now();
                     let cpu = WorkerUsage::read();
