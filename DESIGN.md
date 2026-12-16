@@ -2634,7 +2634,7 @@ worker count. The streamed planner uses up to three recorders per eight cores,
 subject to its current memory allowance. It keeps a floor for the coordinator
 and typical ordinary recorders when lending scope memory. The planner reserves
 for shape measurement from expected live rows. Judgment cuts that inspect
-materialized traces retain a higher reservation. When an extended recording
+materialized traces retain a higher reservation. When an isolated extended recording
 can start with at least 13,056 MiB and leave room for a Link, its initial
 request leaves that room. It keeps any larger grant already held and can
 retry up to the same maximum after a confirmed scope OOM.
@@ -2642,16 +2642,28 @@ retry up to the same maximum after a confirmed scope OOM.
 `VLEAN_RECORD_MEMORY_MIB` can lower the swap-free planning scope allowance
 from the host/slice default, independently of `--memory-mib`. It cannot raise
 the allowance above the host/slice headroom policy. Neither setting
-is part of the plan binding. The planner uses free storage to set its lookahead above one range per worker. Recorders can start the
+is part of the plan binding. The planner uses free storage to set its lookahead
+above one range per worker. Recorders can start the
 halves of a measured over-budget range before that range reaches the consumer.
+When a singleton reaches the default live-row probe limit, the planner can
+retry it without a row ceiling in the same pool, even before its turn in
+export order. It schedules the required retry first and leaves a worker slot
+and memory for ordinary recording. Each extended recorder reserves at least
+19,584 MiB. The streaming planner can request up to half its recording
+allowance for the combined pool or use a larger existing grant. A fixed
+scope cannot grow. If there is no room for overlap, the required singleton
+retries alone. An explicit `--record-rows` limit remains binding.
+Completed rows and padded shape determine whether the singleton fits whole
+or needs a cut. A `plan_extension` event reports each pooled retry. The
+planning timings count pooled retries, speculative starts, and other
+recordings completed while a retry was running.
+
 The fixed recorder stack and ordered acceptance keep the plan independent of
 worker count and completion order. A signal, cgroup kill or transport error
 permits a retry alone in the scope. If an isolated recorder is killed by the
 scope limit, the planner can wait for a larger allowance and retry that
-recording, up to its full cap. A singleton reaching the ordinary live-row
-probe limit retries alone without a row ceiling by default. Completed rows and
-padded shape determine whether it fits whole or needs a cut. The scheduler
-retains the grant through the cut and archive writes. Running out of scope
+recording, up to its full cap. The planner accounts for active recorders
+through the cut and archive writes. Running out of scope
 memory fails planning, even with `--partial`. Only a killed planner process with a corresponding
 scope kill count can trigger a planner restart.
 A capped census result is advisory, including for a declaration block.
