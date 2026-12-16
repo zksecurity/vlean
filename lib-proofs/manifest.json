@@ -81,6 +81,18 @@
       "sha256": "7a9f62af776b1202cf6f3f20d3f819eadfa54e0f60072f905d51cc9a1dc70917",
       "after": "1cc5f0be2487336e3b55906e27f85c543d02d668415174f11cd0fd396a110f0f",
       "opening": "Lake.Hash.mk.inj"
+    },
+    {
+      "library": "Batteries",
+      "revision": "b4b25a3886a16daacaf6615c2eea7170a6e8f458",
+      "modules": [
+        "Batteries"
+      ],
+      "vlean_commit": "2fb9574c8ce7b25aeeff77227532947a1c77ec3a",
+      "export_sha256": "d3d032f1d6e9e0f8d58b66c0a5ebc26032f54ac39e3659930534bdbfbfc3ab71",
+      "sha256": "913e6eb3691895b4adf634aeb65ab87e08f4a5b0540acf4504fbd13057148c4d",
+      "after": "196eb6c5155430f135437a81438db8d31d7d86b463120463020252094da64466",
+      "opening": "Batteries.DList.mk.inj"
     }
   ]
 }
