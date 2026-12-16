@@ -159,6 +159,18 @@
       "sha256": "fef2a8fe6db492766e42d758f799bf171a200cbc32d7f7e6dd5d87ee4f81cc0e",
       "after": "2e2e3d951cabda75170086713baa20d5651e97ba63afb7be32dc421a02e98f8c",
       "opening": "ProofWidgets.Html.text.inj"
+    },
+    {
+      "library": "ImportGraph",
+      "revision": "8370c640afcd1cc3fb1cb9bf1560cc66eafee5e0",
+      "modules": [
+        "ImportGraph.Tools"
+      ],
+      "vlean_commit": "2fb9574c8ce7b25aeeff77227532947a1c77ec3a",
+      "export_sha256": "c21ca366a69835ac693a6dc112d886268904a934515c90c6f5fab4291a3629e7",
+      "sha256": "2772c6ed5ed3379b7903f11e444668d8258b3d69ec8844a3b2533b6d88bf18d4",
+      "after": "239d252957854bbe3a2090bf13ee708e2e0a8d31504638aa21a71b8257e1d113",
+      "opening": "ImportGraph.Shake.Needs.mk.inj"
     }
   ]
 }
