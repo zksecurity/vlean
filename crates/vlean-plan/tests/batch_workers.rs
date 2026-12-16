@@ -1566,6 +1566,383 @@ fn streaming_soft_outliers_rejoin_coverage_without_extended_recording() -> Resul
     Ok(())
 }
 
+fn published_jobs(output: &[u8]) -> Vec<String> {
+    String::from_utf8_lossy(output)
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|event| event["event"] == "plan_batch")
+        .map(|event| event["job"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn replay_published_prefix(
+    command: &mut Command,
+    input: &Path,
+    run: &Path,
+    tmp: &Path,
+    shim: &Path,
+    jobs: &[String],
+) -> Result<Output> {
+    fs::write(tmp.join("replay-source"), serde_json::to_vec(jobs)?)?;
+    fs::write(
+        tmp.join("lease-source"),
+        br#"{"generation":0,"mib":32000,"state":"Fixed"}"#,
+    )?;
+    let control = run.join("vlean-worker-1-a-0.scope.lease");
+    planner_output(
+        command
+            .env("VLEAN_STREAM_PLAN", "1")
+            .env("VLEAN_PLANNING_LEASE", &control)
+            .env("VLEAN_PLANNING_MAX_MIB", "32000")
+            .env("VLEAN_PLANNING_REPLAY", control.with_extension("replay"))
+            .env("LD_PRELOAD", shim)
+            .env("VLEAN_CERTIFICATE_IO_FAULT", "replay")
+            .env("VLEAN_CERTIFICATE_IO_MARKERS", tmp)
+            .env("VLEAN_CERTIFICATE_IO_REPLAY_INPUT", input),
+    )
+}
+
+fn streaming_selects_across_blocked_ranges_and_replays_its_prefix() -> Result<()> {
+    use std::{
+        io::{BufRead, BufReader},
+        process::Stdio,
+    };
+    use vlean_plan::pipeline::read_plan;
+
+    let tmp = TempDir::new()?;
+    let Some(shim) = certificate_io_fixture(&tmp.0)? else {
+        return Ok(());
+    };
+    let input = tmp.0.join("mixed.ndjson");
+    let header = fs::read_to_string(fixture())?;
+    let mut export = header.lines().take(7).collect::<Vec<_>>().join("\n");
+    export.push('\n');
+    // A dependent and an independent axiom alternate through the export.
+    // Contiguous proposals contain both kinds almost everywhere.
+    for i in 3..=802 {
+        let ty = i % 2;
+        export.push_str(&format!(
+            "{{\"in\":{i},\"str\":{{\"pre\":0,\"str\":\"mixed{i}\"}}}}\n\
+             {{\"axiom\":{{\"isUnsafe\":false,\"levelParams\":[],\"name\":{i},\"type\":{ty}}}}}\n"
+        ));
+    }
+    fs::write(&input, export)?;
+    let command = |run: &Path, workers: &str| {
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000")
+            .env("VLEAN_PLAN_WORKERS", workers)
+            .arg("plan-fixture")
+            .arg(&input)
+            .arg(run)
+            .args(["--strict", "--rows", "260"]);
+        cmd
+    };
+    let run = tmp.0.join("stream");
+    let baseline = tmp.0.join("baseline");
+    let mut cmd = command(&baseline, "2");
+    cmd.env("VLEAN_STREAM_PLAN", "1");
+    let output = planner_output(&mut cmd)?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let baseline_json: serde_json::Value =
+        serde_json::from_slice(&fs::read(baseline.join("plan.json"))?)?;
+    let provider = baseline_json["batches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|batch| batch["indices"][0] == 0)
+        .unwrap();
+    let mut child = command(&run, "2")
+        .env("VLEAN_STREAM_PLAN", "1")
+        .env("LD_PRELOAD", &shim)
+        .env("VLEAN_CERTIFICATE_IO_FAULT", "hold-provider")
+        .env("VLEAN_CERTIFICATE_IO_MARKERS", &tmp.0)
+        .env(
+            "VLEAN_CERTIFICATE_IO_DELAY_KEY",
+            provider["key"].as_str().unwrap(),
+        )
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .spawn()?;
+    let mut early = Vec::new();
+    for line in BufReader::new(child.stdout.take().unwrap()).lines() {
+        let line = line?;
+        let Ok(event) = serde_json::from_str::<serde_json::Value>(&line) else {
+            continue;
+        };
+        if event["event"] == "plan_batch" && early.len() < 9 {
+            early.push(event["job"].as_str().unwrap().to_owned());
+            if early.len() == 9 {
+                fs::write(tmp.0.join("release-provider"), [])?;
+            }
+        }
+    }
+    assert!(child.wait()?.success());
+    assert!(tmp.0.join("waiting-provider").is_file());
+    let streamed = read_plan(&run)?;
+    for batch in &streamed.batches[..9] {
+        assert!(
+            batch.indices.iter().all(|i| i % 2 == 1 && *i > 1),
+            "{:?}",
+            batch.indices
+        );
+    }
+    assert!(streamed.batches[..9]
+        .iter()
+        .any(|batch| batch.indices.windows(2).any(|p| p[1] > p[0] + 1)));
+
+    let serial = tmp.0.join("serial");
+    let output = planner_output(&mut command(&serial, "1"))?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let expected = read_plan(&serial)?;
+    let semantic_entries = |plan: &vlean_plan::Plan| {
+        plan.manifest
+            .batches
+            .iter()
+            .flatten()
+            .map(|entry| Ok((entry.name.clone(), entry.core()?)))
+            .collect::<Result<std::collections::BTreeMap<_, _>>>()
+    };
+    let expected_entries = semantic_entries(&expected)?;
+    let check = |plan: &vlean_plan::Plan| -> Result<()> {
+        assert_eq!(semantic_entries(plan)?, expected_entries);
+        assert_eq!(
+            plan.manifest.batches.iter().map(Vec::len).sum::<usize>(),
+            802
+        );
+        let mut indices: Vec<_> = plan
+            .batches
+            .iter()
+            .flat_map(|b| b.indices.iter().copied())
+            .collect();
+        indices.sort_unstable();
+        assert_eq!(indices, (0..802).collect::<Vec<_>>());
+        assert!(plan.assumed.is_empty() && plan.excluded.is_empty());
+        Ok(())
+    };
+    check(&streamed)?;
+
+    let output =
+        replay_published_prefix(&mut command(&run, "3"), &input, &run, &tmp.0, &shim, &early)?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let replayed = published_jobs(&output.stdout);
+    assert_eq!(replayed[..early.len()], early);
+    check(&read_plan(&run)?)?;
+    Ok(())
+}
+
+fn streaming_waits_for_actual_literal_imports_and_skips_a_base_block() -> Result<()> {
+    use vlean_plan::pipeline::read_plan;
+
+    let tmp = TempDir::new()?;
+    let Some(shim) = certificate_io_fixture(&tmp.0)? else {
+        return Ok(());
+    };
+    let input = tmp.0.join("literal.ndjson");
+    let mut export = fs::read_to_string(fixture().with_file_name("Step6String.ndjson"))?;
+    // The string literal's static reference is String. K's literal rule
+    // also opens Char.ofNat and the other primitive package members.
+    export.push_str(r#"
+{"in":1885,"str":{"pre":0,"str":"greeting"}}
+{"def":{"all":[1885],"hints":{"regular":1},"levelParams":[],"name":1885,"safety":"safe","type":7694,"value":8534}}
+"#);
+    fs::write(&input, export)?;
+    let command = |run: &Path, workers: &str| {
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000")
+            .env("VLEAN_PLAN_WORKERS", workers)
+            .arg("plan-fixture")
+            .arg(&input)
+            .arg(run)
+            .args(["--strict", "--rows", "5000"]);
+        cmd
+    };
+    let baseline = tmp.0.join("baseline");
+    let output = planner_output(command(&baseline, "6").env("VLEAN_STREAM_PLAN", "1"))?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let json: serde_json::Value = serde_json::from_slice(&fs::read(baseline.join("plan.json"))?)?;
+    let key = json["batches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|batch| batch["units"] == serde_json::json!(["Char.ofNat"]))
+        .unwrap()["key"]
+        .as_str()
+        .unwrap();
+    let stream = tmp.0.join("stream");
+    let output = planner_output(
+        command(&stream, "6")
+            .env("VLEAN_STREAM_PLAN", "1")
+            .env("LD_PRELOAD", &shim)
+            .env("VLEAN_CERTIFICATE_IO_FAULT", "hold-provider")
+            .env("VLEAN_CERTIFICATE_IO_MARKERS", &tmp.0)
+            .env("VLEAN_CERTIFICATE_IO_DELAY_KEY", key),
+    )?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(tmp.0.join("delayed-recording").is_file());
+    assert!(
+        timing(&output.stderr)?["parked_recordings"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+    let planned = read_plan(&stream)?;
+    assert!(planned.excluded.is_empty());
+    let provider = planned
+        .batches
+        .iter()
+        .position(|batch| batch.units.iter().any(|name| name == "Char.ofNat"))
+        .unwrap();
+    let greeting = planned
+        .batches
+        .iter()
+        .position(|batch| batch.units.iter().any(|name| name == "greeting"))
+        .unwrap();
+    assert!(provider < greeting);
+
+    let base = tmp.0.join("base");
+    let output = planner_output(command(&base, "1").args(["--first", "9"]))?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let base_plan = read_plan(&base)?;
+    assert_eq!(
+        base_plan
+            .manifest
+            .batches
+            .iter()
+            .flatten()
+            .filter(
+                |entry| ["Nat", "Nat.zero", "Nat.succ", "Nat.rec"].contains(&entry.name.as_str())
+            )
+            .count(),
+        4
+    );
+    let based = tmp.0.join("based");
+    let output = planner_output(
+        command(&based, "3")
+            .env("VLEAN_STREAM_PLAN", "1")
+            .arg("--base")
+            .arg(base.join("manifest.json")),
+    )?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let based = read_plan(&based)?;
+    assert!(based.inventory.skipped.iter().any(|name| name == "Nat"));
+    assert_eq!(based.manifest.before_root, base_plan.manifest.after_root);
+    assert!(based.excluded.is_empty());
+    assert!(based
+        .batches
+        .iter()
+        .all(|batch| !batch.indices.contains(&0)));
+    Ok(())
+}
+
+fn streaming_replays_a_partial_cut() -> Result<()> {
+    use vlean_plan::pipeline::read_plan;
+
+    let tmp = TempDir::new()?;
+    let Some(shim) = certificate_io_fixture(&tmp.0)? else {
+        return Ok(());
+    };
+    let run = tmp.0.join("cut");
+    let flags = ["--strict", "--rows", "12"];
+    let output = planner_output(planner(&run, 3).env("VLEAN_STREAM_PLAN", "1").args(flags))?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let original = read_plan(&run)?;
+    let jobs = published_jobs(&output.stdout);
+    let cut = *original.pieces.keys().next().unwrap();
+    assert_eq!(
+        original.batches[cut].indices,
+        original.batches[cut + 1].indices
+    );
+    let output = replay_published_prefix(
+        planner(&run, 2).args(flags),
+        &fixture(),
+        &run,
+        &tmp.0,
+        &shim,
+        &jobs[..=cut],
+    )?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let replayed = published_jobs(&output.stdout);
+    assert_eq!(replayed[..=cut + 1], jobs[..=cut + 1]);
+    let resumed = read_plan(&run)?;
+    assert_eq!(
+        serde_json::to_value(&original.inventory)?,
+        serde_json::to_value(&resumed.inventory)?
+    );
+    assert!(resumed.assumed.is_empty());
+    Ok(())
+}
+
+fn streaming_recovers_stopped_and_killed_dispatches() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let flags = ["--strict", "--rows", "65"];
+    let ordered = tmp.0.join("ordered");
+    plan(&ordered, 1, &flags)?;
+    let expected = vlean_plan::pipeline::read_plan(&ordered)?;
+    let run = tmp.0.join("stream");
+    let output = planner_output(
+        planner(&run, 4)
+            .env("VLEAN_STREAM_PLAN", "1")
+            .env("VLEAN_PLAN_TEST_WORKER_FAULT", "batch:0:stop,batch:1:kill")
+            .args(flags),
+    )?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(timing(&output.stderr)?["retries"], 2);
+    let recovered = vlean_plan::pipeline::read_plan(&run)?;
+    assert_eq!(
+        serde_json::to_value(expected.inventory)?,
+        serde_json::to_value(recovered.inventory)?
+    );
+    assert!(recovered.assumed.is_empty());
+    let mut indices: Vec<_> = recovered
+        .batches
+        .iter()
+        .flat_map(|b| b.indices.iter().copied())
+        .collect();
+    indices.sort_unstable();
+    assert_eq!(indices, (0..10).collect::<Vec<_>>());
+    Ok(())
+}
+
 fn accepted_recordings_survive_interrupted_publication() -> Result<()> {
     let tmp = TempDir::new()?;
     let Some(shim) = certificate_io_fixture(&tmp.0)? else {
@@ -1684,6 +2061,26 @@ fn main() -> std::process::ExitCode {
         (
             stringify!(streaming_soft_outliers_rejoin_coverage_without_extended_recording),
             streaming_soft_outliers_rejoin_coverage_without_extended_recording,
+            true,
+        ),
+        (
+            stringify!(streaming_selects_across_blocked_ranges_and_replays_its_prefix),
+            streaming_selects_across_blocked_ranges_and_replays_its_prefix,
+            false,
+        ),
+        (
+            stringify!(streaming_waits_for_actual_literal_imports_and_skips_a_base_block),
+            streaming_waits_for_actual_literal_imports_and_skips_a_base_block,
+            false,
+        ),
+        (
+            stringify!(streaming_replays_a_partial_cut),
+            streaming_replays_a_partial_cut,
+            false,
+        ),
+        (
+            stringify!(streaming_recovers_stopped_and_killed_dispatches),
+            streaming_recovers_stopped_and_killed_dispatches,
             true,
         ),
         (

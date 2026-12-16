@@ -50,6 +50,17 @@ int open64(const char *path, int flags, ...) {
         if (!strcmp(path, "/proc/self/cgroup"))
             return real_open("/dev/null", flags, mode);
     }
+    if (fault && !strcmp(fault, "replay") && planner == getpid() &&
+        !strcmp(path, getenv("VLEAN_CERTIFICATE_IO_REPLAY_INPUT"))) {
+        char source[4096];
+        // The supervisor writes these files after it acquires the run lock.
+        // Restore the test journal after the standalone fixture's lock cleanup.
+        if (snprintf(source, sizeof(source), "%s/replay-source", markers) >= sizeof(source) ||
+            link(source, getenv("VLEAN_PLANNING_REPLAY")) ||
+            snprintf(source, sizeof(source), "%s/lease-source", markers) >= sizeof(source) ||
+            link(source, getenv("VLEAN_PLANNING_LEASE")))
+            abort();
+    }
     return real_open(path, flags, mode);
 }
 
@@ -76,9 +87,16 @@ int rename(const char *source, const char *dest) {
             errno = ENOSPC;
             return -1;
         }
-        if (!strcmp(fault, "reorder") && delay_key && strstr(dest, delay_key)) {
-            usleep(1500000);
-            marker("delayed-recording", 1);
+        if (delay_key && strstr(dest, delay_key)) {
+            if (!strcmp(fault, "reorder")) {
+                usleep(1500000);
+                marker("delayed-recording", 1);
+            } else if (!strcmp(fault, "hold-provider")) {
+                marker("waiting-provider", 1);
+                for (int i = 0; i < 1000 && !marker("release-provider", 0); ++i)
+                    usleep(10000);
+                marker("delayed-recording", 1);
+            }
         }
     }
     return real_rename(source, dest);
