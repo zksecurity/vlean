@@ -7,12 +7,12 @@ fn capped_admission_reports_live_rows_since_the_failed_unit_started() -> Result<
     let units = units(&source, &Coverage::default())?;
     // PhaseA unit 0 is an axiom and unit 2 is the larger polyId definition.
     let indices = [0, 2];
-    let cap = (1..)
+    let cap = (1..=64)
         .find(|&cap| source.emit_recording(&[0], Some(cap), None).is_ok())
-        .unwrap();
+        .expect("the baseP axiom should fit in 64 live rows");
     let budget = |rows| Budget {
         rows,
-        memory_mib: 1_024,
+        memory_mib: 10_240,
     };
     let mut attempt = |rows, record_rows| {
         record(
