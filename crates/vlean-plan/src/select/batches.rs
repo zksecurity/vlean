@@ -229,7 +229,16 @@ fn proposal_price(work: Work, rows: u64) -> Work {
     )
 }
 
-fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usize>> {
+fn large_proposal(unit: &Unit, budget: Budget) -> bool {
+    unit.work.rows >= budget.rows.div_ceil(2)
+}
+
+fn ranges(
+    units: &[Unit],
+    budget: Budget,
+    selection: &Selection,
+    streaming: bool,
+) -> Vec<Vec<usize>> {
     // Long ranges of small declarations share much more of the certificate
     // than a few large declarations do. Only discount proposals. Recording,
     // shape checks and bisection still decide what can actually be proved.
@@ -241,7 +250,9 @@ fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usiz
     let mut group = Vec::new();
     let mut work = Work::default();
     for unit in units {
-        let isolated = selection.record_rows.is_some() || selection.isolated.contains(&unit.index);
+        let isolated = selection.record_rows.is_some()
+            || selection.isolated.contains(&unit.index)
+            || (streaming && large_proposal(unit, budget));
         let price = proposal_price(unit.work, budget.rows);
         if !group.is_empty() && (isolated || !work.plus(price).fits(target)) {
             groups.push(std::mem::take(&mut group));
@@ -949,6 +960,21 @@ impl Recorder<'_> {
         consumer: &mut Consumer<'_>,
         timings: &mut PlanTimings,
     ) -> Result<Reply> {
+        if let Some(discovery) = &mut self.discovery {
+            if discovery.take_published(index) {
+                if self.next == index {
+                    discovery.advance(index);
+                    self.next += 1;
+                }
+                return Ok(Reply {
+                    index,
+                    indices: Vec::new(),
+                    cached: false,
+                    outcome: Outcome::Empty,
+                    timings: RecordingTimings::default(),
+                });
+            }
+        }
         if self.pool.is_none() && self.count > 0 {
             self.next = index;
             if super::fork_workers::wait_for_coordinator_threads() {
@@ -1182,11 +1208,6 @@ impl Recorder<'_> {
                 ((bytes / per_job) as usize).clamp(workers, workers * 4)
             })
             .unwrap_or(workers * 2);
-        let limit = if group < self.replay {
-            group + 1
-        } else {
-            group.saturating_add(lookahead).min(self.groups.len())
-        };
         let extended_mib = FIRST_EXTENDED_GRANT_MIB.max(recording_reservation(
             self.ordinary_mib,
             self.budget,
@@ -1205,6 +1226,16 @@ impl Recorder<'_> {
                 consumer.consume_ready(self, index, &units, group, timings, lookahead)?;
                 consumer.publishing_ready = false;
             }
+            // Refill immediately when independent publications free slots,
+            // even if the ordered worker hasn't returned a single reply yet.
+            let limit = if group < self.replay {
+                group + 1
+            } else {
+                self.discovery
+                    .as_ref()
+                    .map_or(group + lookahead, |d| d.window_end(group, lookahead))
+                    .min(self.groups.len())
+            };
             let active = self
                 .pool
                 .as_ref()
@@ -1327,12 +1358,14 @@ impl Recorder<'_> {
                         || self
                             .discovery
                             .as_ref()
-                            .is_none_or(|d| self.next + d.ahead() < group + lookahead))
+                            .is_none_or(|d| self.next + d.ahead() < limit))
                 {
                     let top = self.discovery.as_mut().map_or(self.next, |d| {
                         d.choose(
                             self.next,
-                            ordered_range || group < self.replay,
+                            ordered_range
+                                || group < self.replay
+                                || d.ahead() >= lookahead.div_ceil(3),
                             &self.buffered,
                         )
                     });
@@ -2139,7 +2172,11 @@ impl<'a> Consumer<'a> {
         timings: &mut PlanTimings,
     ) -> Result<()> {
         let budget = recorder.budget;
-        let may_hold = !self.publishing_ready
+        let dedicated = recorder.discovery.is_some()
+            && matches!(next.indices.as_slice(), [i] if large_proposal(&self.units[*i], budget)
+                || next.rows >= budget.rows.div_ceil(2) || next.extended_recording);
+        let may_hold = !dedicated
+            && !self.publishing_ready
             && !self.replaying
             && self.mode == Mode::Strict
             && budget.rows >= 4096
@@ -2655,7 +2692,6 @@ pub(super) fn plan(
         selection.first.is_none() || selection.names.is_empty(),
         "select names or first units"
     );
-    let mut groups = ranges(&units, budget, selection);
     let stream = storage.filter(|_| {
         mode == Mode::Strict
             && workers.is_some()
@@ -2667,6 +2703,7 @@ pub(super) fn plan(
             && selection.isolated.is_empty()
             && selection.record_rows.is_none()
     });
+    let mut groups = ranges(&units, budget, selection, stream.is_some());
     let prefix = stream
         .map(|(run, _)| pipeline::replay_prefix(run))
         .transpose()?

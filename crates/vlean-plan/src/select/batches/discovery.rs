@@ -5,6 +5,9 @@ use super::*;
 pub(super) struct Discovery {
     priority: Vec<usize>,
     distant: HashSet<usize>,
+    // Already published, but the ordered consumer still has to visit the
+    // original range to account for skipped units. No reply or slot is needed.
+    published: HashSet<usize>,
     dispatched: usize,
 }
 
@@ -22,12 +25,29 @@ impl Discovery {
         Self {
             priority,
             distant: HashSet::new(),
+            published: HashSet::new(),
             dispatched: 0,
         }
     }
 
     pub(super) fn restart(&mut self) {
-        self.distant.clear();
+        // The dispatch cursor resets to the ordered range. Skip every
+        // already published range on the way back to its former position.
+        self.distant.clone_from(&self.published);
+    }
+
+    pub(super) fn publish(&mut self, job: usize) {
+        self.published.insert(job);
+    }
+
+    pub(super) fn take_published(&mut self, job: usize) -> bool {
+        self.published.remove(&job)
+    }
+
+    pub(super) fn window_end(&self, group: usize, lookahead: usize) -> usize {
+        // next + distant.len() counts all dispatched top-level ranges.
+        // Only the ones still awaiting publication consume the window.
+        group + lookahead + self.published.len()
     }
 
     pub(super) fn advance(&mut self, next: usize) -> bool {

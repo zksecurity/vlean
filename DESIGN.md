@@ -2673,9 +2673,15 @@ or needs a cut. A `plan_extension` event reports each pooled retry. The
 planning timings count pooled retries, speculative starts, and other
 recordings completed while a retry was running.
 
-For full strict streaming runs the planner spends one in three proposal
-dispatches on ranges containing large estimated units, then on ranges from
-the far end of the export. These requests count against the same lookahead.
+For full strict streaming runs the planner proposes an admission unit alone
+when its estimated rows reach half the batch budget, before discounting
+shared work. A singleton stays separate during refill if its estimated or
+recorded rows reach that threshold or it needed extended recording. A unit
+that exceeds the physical proof limits still goes through the cut machinery.
+The planner uses up to one in three proposal dispatches to discover expensive
+work early, prioritizing large estimates and then the far end of the export.
+Once a third of the window is occupied by distant requests, new dispatches
+favor the next ranges in export order.
 If an admission added at least half the live-row cap before its range failed,
 a `plan_outlier` event identifies it. The planner queues a single extended
 retry and records the ranges on either side separately. If attribution is
@@ -2685,6 +2691,10 @@ available memory ahead of speculative work.
 While waiting for a recording, the planner can publish a completed batch
 whose dependencies are available from the base, earlier batches or earlier
 members of that batch. The replayed external imports must also be available.
+Publishing a top-level range frees its lookahead slot immediately. The
+planner retains its index for ordered accounting and skips it on worker pool
+restart. Split retries use their own window. Replaying a published prefix
+keeps the original order and disables speculative publication.
 When a batch depends on an active extended recording, the planner may set
 aside the affected units and their dependents and record the independent
 remainder again, preserving relative order and whole admission units.

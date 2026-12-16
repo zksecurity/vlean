@@ -63,20 +63,11 @@ impl Consumer<'_> {
                 if recorder.splits.scheduled.get(&units) == Some(&job) {
                     recorder.splits.scheduled.remove(&units);
                 }
-                if job < recorder.groups.len() {
-                    recorder.buffered.insert(
-                        job,
-                        Reply {
-                            index: job,
-                            indices: Vec::new(),
-                            cached: false,
-                            outcome: Outcome::Empty,
-                            timings: RecordingTimings::default(),
-                        },
-                    );
-                }
                 self.flush(recorder, timings)?;
                 self.resolve(recorder, group, units, reply, timings)?;
+                if job < recorder.groups.len() {
+                    recorder.discovery.as_mut().unwrap().publish(job);
+                }
                 timings.ready_batches += 1;
             } else {
                 for units in repack {

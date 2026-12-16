@@ -1,6 +1,51 @@
 use super::*;
 
 #[test]
+fn streaming_isolates_large_admissions_before_discounting_shared_work() -> Result<()> {
+    let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+    let source = Source::new(&export)?;
+    let mut units = units(&source, &Coverage::default())?;
+    units.truncate(5);
+    for (unit, rows) in units.iter_mut().zip([10, 500, 501, 10, 10]) {
+        unit.work = Work::new(rows, 0);
+    }
+    let budget = Budget {
+        rows: 1001,
+        memory_mib: 10240,
+    };
+    let selection = Selection::default();
+    assert_eq!(
+        ranges(&units, budget, &selection, true),
+        [vec![0, 1], vec![2], vec![3, 4]]
+    );
+    assert_eq!(
+        ranges(&units, budget, &selection, false),
+        [vec![0, 1, 2, 3, 4]]
+    );
+    Ok(())
+}
+
+#[test]
+fn early_publications_release_slots_and_survive_pool_restart() {
+    let mut discovery = Discovery::new(&[], &[], 0, 1000);
+    discovery.dispatched(9, 2);
+    discovery.publish(9);
+    discovery.publish(1);
+    assert_eq!(discovery.window_end(0, 4), 6);
+    discovery.restart();
+    assert_eq!(discovery.ahead(), 2);
+    assert!(!discovery.advance(0));
+    assert!(discovery.advance(1));
+    assert!(discovery.take_published(1));
+    assert!(!discovery.take_published(1));
+    assert_eq!(discovery.window_end(2, 4), 7);
+    assert!(discovery.advance(9));
+    assert!(discovery.take_published(9));
+    assert_eq!(discovery.ahead(), 0);
+    assert_eq!(discovery.window_end(10, 4), 14);
+}
+
+#[test]
 fn capped_admission_reports_live_rows_since_the_failed_unit_started() -> Result<()> {
     let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
     let mut source = Source::new(&export)?;
