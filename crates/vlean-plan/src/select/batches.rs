@@ -46,6 +46,7 @@ pub struct PlanTimings {
     speculative_extensions: usize,
     outliers: usize,
     ready_batches: usize,
+    parked_recordings: usize,
     completions_during_extension: usize,
     refill_attempts: usize,
     refills: usize,
@@ -243,20 +244,13 @@ fn proposal_budget(budget: Budget) -> Budget {
     }
 }
 
-fn ranges(
-    units: &[Unit],
-    budget: Budget,
-    selection: &Selection,
-    streaming: bool,
-) -> Vec<Vec<usize>> {
+fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usize>> {
     let target = proposal_budget(budget);
     let mut groups = Vec::new();
     let mut group = Vec::new();
     let mut work = Work::default();
     for unit in units {
-        let isolated = selection.record_rows.is_some()
-            || selection.isolated.contains(&unit.index)
-            || (streaming && large_proposal(unit, budget));
+        let isolated = selection.record_rows.is_some() || selection.isolated.contains(&unit.index);
         let price = proposal_price(unit.work, budget.rows);
         if !group.is_empty() && (isolated || !work.plus(price).fits(target)) {
             groups.push(std::mem::take(&mut group));
@@ -712,7 +706,7 @@ fn record_with_replay(
                 )));
             }
             Err(error) => {
-                return Err(error).wrap_err("reference-check failed for the recorded batch");
+                return Err(error).wrap_err("reference-check failed for the recorded batch")
             }
         };
         let imports: Vec<_> = checked.imports.iter().map(core).collect();
@@ -811,8 +805,6 @@ mod dependency_ready;
 mod discovery;
 #[cfg(test)]
 mod outlier_tests;
-mod ready;
-use discovery::Discovery;
 
 // A reply can arrive while all speculative slots are in use. Keep the
 // parent in the normal reply buffer and index it by its first unit, so
@@ -840,7 +832,6 @@ impl SplitQueue {
         next_retry: &mut usize,
         lookahead: usize,
         through: usize,
-        isolate_outliers: bool,
     ) -> usize {
         let before = pending.len();
         while self.scheduled.len() + 2 <= lookahead {
@@ -859,15 +850,7 @@ impl SplitQueue {
             let Some(reply) = buffered.get(&job) else {
                 continue;
             };
-            let (left, right) = match reply.outcome {
-                // Only the streaming consumer isolates a dense unit.
-                // Match the midpoint split used by ordered plans otherwise.
-                Outcome::Outlier { unit, .. } if isolate_outliers => {
-                    let at = reply.indices.binary_search(&unit).unwrap();
-                    (&reply.indices[..at], &reply.indices[at + 1..])
-                }
-                _ => reply.indices.split_at(reply.indices.len() / 2),
-            };
+            let (left, right) = reply.indices.split_at(reply.indices.len() / 2);
             for half in [left, right] {
                 if half.is_empty() || self.scheduled.contains_key(half) {
                     continue;
@@ -915,19 +898,10 @@ struct Recorder<'a> {
     reserve_hint: BTreeMap<usize, u64>,
     splits: SplitQueue,
     resolved_through: Option<usize>,
-    discovery: Option<Discovery>,
     replay: usize,
 }
 
 impl Recorder<'_> {
-    fn extending(&self) -> Vec<usize> {
-        self.pool
-            .iter()
-            .flat_map(|pool| &pool.workers)
-            .filter_map(|worker| worker.job.as_ref()?.extended_unit)
-            .collect()
-    }
-
     fn refresh_memory(&mut self, reserved_mib: u64) -> Result<bool> {
         let Some(memory) = &mut self.memory else {
             return Ok(true);
@@ -939,9 +913,6 @@ impl Recorder<'_> {
 
     fn start(&mut self, count: usize, label: &'static str) -> Result<()> {
         self.start_attempt(count, label, Attempt::new(false, None))?;
-        if let Some(discovery) = &mut self.discovery {
-            discovery.restart();
-        }
         debug_assert!(self.pending.is_empty());
         self.splits.restore(&self.buffered, &mut self.pending);
         Ok(())
@@ -1010,21 +981,6 @@ impl Recorder<'_> {
         consumer: &mut Consumer<'_>,
         timings: &mut PlanTimings,
     ) -> Result<Reply> {
-        if let Some(discovery) = &mut self.discovery {
-            if discovery.take_published(index) {
-                if self.next == index {
-                    discovery.advance(index);
-                    self.next += 1;
-                }
-                return Ok(Reply {
-                    index,
-                    indices: Vec::new(),
-                    cached: false,
-                    outcome: Outcome::Empty,
-                    timings: RecordingTimings::default(),
-                });
-            }
-        }
         if self.pool.is_none() && self.count > 0 {
             self.next = index;
             if super::fork_workers::wait_for_coordinator_threads() {
@@ -1062,9 +1018,6 @@ impl Recorder<'_> {
 
     fn finish_group(&mut self, through: usize) {
         self.resolved_through = Some(through);
-        if let Some(discovery) = &mut self.discovery {
-            discovery.finish_through(through);
-        }
         let mut unused = HashSet::new();
         while self
             .splits
@@ -1117,7 +1070,7 @@ impl Recorder<'_> {
             if self.require_fork {
                 self.exclusive_attempt(index, units, true, false)
             } else {
-                self.local_attempt(index, &units, true, false)
+                self.local_attempt(index, &units, true)
             }
         })();
         if let Some(memory) = &mut self.memory {
@@ -1131,11 +1084,10 @@ impl Recorder<'_> {
             return Ok(());
         };
         let work = self.units[*unit].work.rows;
-        let isolated = self.discovery.as_ref().is_some_and(|d| d.isolated(*unit));
         // A small singleton may be a trivial admission. Reserve the cut
         // working set ahead of time only when the ordered request is large;
         // the exclusive retry can still grow for an unexpectedly dense one.
-        if work <= self.budget.rows / 2 && !isolated {
+        if work <= self.budget.rows / 2 {
             return Ok(());
         }
         let may_cut = cut_jobs::may_split(&self.units[*unit], &self.src);
@@ -1147,13 +1099,7 @@ impl Recorder<'_> {
                     .map(|job| job.reserved_mib)
                     .sum()
             });
-            let ordinary = if isolated {
-                self.ordinary_mib
-                    .max(ordinary_reserve_mib(self.budget.batch_recording_limit(1)))
-            } else {
-                self.ordinary_mib
-            };
-            let mib = ordered_singleton_mib(ordinary, self.budget, work, may_cut)
+            let mib = ordered_singleton_mib(self.ordinary_mib, self.budget, work, may_cut)
                 .min(memory.max_mib)
                 .min(self.budget.memory_mib);
             memory.wait_for_grant(mib, reserved_mib)?;
@@ -1176,12 +1122,7 @@ impl Recorder<'_> {
             for (&job, probe) in &self.buffered {
                 if !matches!(probe.outcome, Outcome::Escalate)
                     || probe.indices.len() != 1
-                    || (job >= self.next
-                        && job < self.groups.len()
-                        && !self
-                            .discovery
-                            .as_ref()
-                            .is_some_and(|d| d.dispatched_early(job)))
+                    || (job >= self.next && job < self.groups.len())
                 {
                     continue;
                 }
@@ -1212,9 +1153,6 @@ impl Recorder<'_> {
         consumer: &mut Consumer<'_>,
         timings: &mut PlanTimings,
     ) -> Result<Reply> {
-        let isolate_outliers = self.discovery.is_some()
-            && group >= self.replay
-            && !self.reserve_hint.contains_key(&index);
         if self.pool.is_none()
             && self.count > 0
             && index >= self.groups.len()
@@ -1228,10 +1166,8 @@ impl Recorder<'_> {
         let Some(pool) = &mut self.pool else {
             return match self.buffered.remove(&index) {
                 Some(reply) => Ok(reply),
-                None if self.require_fork => {
-                    self.exclusive_attempt(index, units, false, isolate_outliers)
-                }
-                None => self.local_attempt(index, &units, false, isolate_outliers),
+                None if self.require_fork => self.exclusive(index, units),
+                None => self.local(index, &units),
             };
         };
         let scope = self
@@ -1281,25 +1217,10 @@ impl Recorder<'_> {
         ));
         let start = Instant::now();
         let reply = loop {
-            if self.discovery.is_some()
-                && group >= self.replay
-                && !self.buffered.contains_key(&index)
-                && self.reserve_hint.is_empty()
-                && !consumer.publishing_ready
-            {
-                consumer.publishing_ready = true;
-                consumer.consume_ready(self, index, &units, group, timings, lookahead)?;
-                consumer.publishing_ready = false;
-            }
-            // Refill immediately when independent publications free slots,
-            // even if the ordered worker hasn't returned a single reply yet.
             let limit = if group < self.replay {
                 group + 1
             } else {
-                self.discovery
-                    .as_ref()
-                    .map_or(group + lookahead, |d| d.window_end(group, lookahead))
-                    .min(self.groups.len())
+                (group + lookahead).min(self.groups.len())
             };
             let active = self
                 .pool
@@ -1315,13 +1236,7 @@ impl Recorder<'_> {
                 .count();
             let reservations = active.map(|job| job.reserved_mib).sum();
             let may_dispatch = self.refresh_memory(reservations)?;
-            while self.next < limit
-                && (self
-                    .discovery
-                    .as_mut()
-                    .is_some_and(|d| d.advance(self.next))
-                    || self.buffered.contains_key(&self.next))
-            {
+            while self.next < limit && self.buffered.contains_key(&self.next) {
                 self.next += 1;
             }
             let mut probes = self.extension_probes(index, &units, consumer);
@@ -1358,7 +1273,6 @@ impl Recorder<'_> {
                 &mut self.next_retry,
                 lookahead,
                 *self.groups[group].last().unwrap(),
-                self.discovery.is_some(),
             );
             let pool = self.pool.as_mut().unwrap();
             let mut failed = None;
@@ -1374,13 +1288,7 @@ impl Recorder<'_> {
                 if worker.job.is_some() || worker.pid.is_none() {
                     continue;
                 }
-                while self.next < limit
-                    && (self
-                        .discovery
-                        .as_mut()
-                        .is_some_and(|d| d.advance(self.next))
-                        || self.buffered.contains_key(&self.next))
-                {
+                while self.next < limit && self.buffered.contains_key(&self.next) {
                     self.next += 1;
                 }
                 // A restarted pool may have a full queue of recovered
@@ -1403,59 +1311,28 @@ impl Recorder<'_> {
                         extended: true,
                         ..Request::new(job, probe.indices)
                     }
-                } else if (ordered_probe && self.buffered.contains_key(&index))
-                    || (self.discovery.is_some()
-                        && !required
-                        && extending == 0
-                        && !probes.is_empty()
-                        && slots > 0
-                        && reserved > 0
-                        && extended_mib + self.ordinary_mib <= self.available_mib)
-                {
+                } else if ordered_probe && self.buffered.contains_key(&index) {
                     // Let enough existing reservations finish to start the
                     // required retry before admitting further speculation.
                     memory_gated = true;
                     break;
                 } else if let Some(retry) = retry {
                     Request::new(retry.index, retry.units.clone())
-                } else if self.next < limit
-                    && (ordered_range
-                        || self
-                            .discovery
-                            .as_ref()
-                            .is_none_or(|d| self.next + d.ahead() < limit))
-                {
-                    let top = self.discovery.as_mut().map_or(self.next, |d| {
-                        d.choose(
-                            self.next,
-                            ordered_range
-                                || group < self.replay
-                                || d.ahead() >= lookahead.div_ceil(3),
-                            &self.buffered,
-                        )
-                    });
-                    Request::new(top, consumer.speculate(&self.groups[top]))
+                } else if self.next < limit {
+                    Request::new(self.next, consumer.speculate(&self.groups[self.next]))
                 } else {
                     lookahead_gated = limit < self.groups.len();
                     break;
                 };
+                #[cfg(debug_assertions)]
                 let request = Request {
-                    isolate_outliers: self.discovery.is_some()
-                        && group >= self.replay
-                        && !self.reserve_hint.contains_key(&request.index),
-                    #[cfg(debug_assertions)]
                     refill: self.reserve_hint.contains_key(&request.index),
                     ..request
                 };
                 let reserve = match request.units.as_slice() {
                     [_] if request.extended => extended_mib,
                     [i] => recording_reservation(
-                        if self.discovery.as_ref().is_some_and(|d| d.isolated(*i)) {
-                            self.ordinary_mib
-                                .max(ordinary_reserve_mib(self.budget.batch_recording_limit(1)))
-                        } else {
-                            self.ordinary_mib
-                        },
+                        self.ordinary_mib,
                         self.budget,
                         self.units[*i].work.rows,
                         self.run_dir.is_some() && cut_jobs::may_split(&self.units[*i], &self.src),
@@ -1483,12 +1360,7 @@ impl Recorder<'_> {
                 } else if retry.is_some() {
                     self.pending.pop_front();
                 } else {
-                    if let Some(discovery) = &mut self.discovery {
-                        discovery.dispatched(request.index, self.next);
-                    }
-                    if request.index == self.next {
-                        self.next += 1;
-                    }
+                    self.next += 1;
                 }
                 worker.job = Some(Job {
                     index: request.index,
@@ -1556,12 +1428,6 @@ impl Recorder<'_> {
                         self.discard_result(&reply);
                         continue;
                     }
-                    if let Outcome::Outlier { unit, rows, soft } = reply.outcome {
-                        if self.discovery.is_some() && !self.reserve_hint.contains_key(&reply.index)
-                        {
-                            self.isolate(unit, rows, soft, &reply.indices, timings);
-                        }
-                    }
                     if reply.index != index {
                         self.splits.offer(&reply);
                     }
@@ -1602,11 +1468,15 @@ impl Recorder<'_> {
                         ) {
                             self.grow_after_recorder_kill(false)?;
                         }
-                        self.exclusive_attempt(index, units, false, isolate_outliers)
+                        self.exclusive(index, units)
                     }
                 }
             }
         }
+    }
+
+    fn exclusive(&mut self, index: usize, units: Vec<usize>) -> Result<Reply> {
+        self.exclusive_attempt(index, units, false, false)
     }
 
     fn exclusive_attempt(
@@ -1782,6 +1652,11 @@ impl Recorder<'_> {
             PoolEvent::Idle => return Ok(None),
         };
         let worker = &mut pool.workers[event.slot];
+        // Handling a stopped worker terminates its bridge, which can deliver
+        // one final completion after the coordinator has retired the job.
+        if worker.pid.is_none() && worker.job.is_none() {
+            return Ok(None);
+        }
         ensure!(
             worker
                 .job
@@ -1839,13 +1714,11 @@ impl Recorder<'_> {
         }
     }
 
-    fn local_attempt(
-        &mut self,
-        index: usize,
-        indices: &[usize],
-        extended: bool,
-        isolate_outliers: bool,
-    ) -> Result<Reply> {
+    fn local(&mut self, index: usize, indices: &[usize]) -> Result<Reply> {
+        self.local_attempt(index, indices, false)
+    }
+
+    fn local_attempt(&mut self, index: usize, indices: &[usize], extended: bool) -> Result<Reply> {
         // A fixed width keeps an in-process retry from competing with the
         // background recorders for the trace builder's working set.
         on_planner_stack(|| {
@@ -1865,10 +1738,7 @@ impl Recorder<'_> {
                                 self.cache,
                                 self.run_dir,
                                 self.units,
-                                Attempt {
-                                    isolate_outliers,
-                                    ..Attempt::new(extended, None)
-                                },
+                                Attempt::new(extended, None),
                             )
                         })
                     },
@@ -2002,6 +1872,7 @@ struct Consumer<'a> {
     mode: Mode,
     statuses: Vec<Option<UnitStatus>>,
     blocked: Vec<bool>,
+    newly_blocked: Option<Vec<usize>>,
     missing_provider: Vec<bool>,
     dependents: Vec<Vec<usize>>,
     accepted: usize,
@@ -2045,6 +1916,9 @@ impl<'a> Consumer<'a> {
             let mut pending = vec![index];
             while let Some(i) = pending.pop() {
                 if !std::mem::replace(&mut self.blocked[i], true) {
+                    if let Some(newly_blocked) = &mut self.newly_blocked {
+                        newly_blocked.push(i);
+                    }
                     pending.extend(&self.dependents[i]);
                 }
             }
@@ -2255,13 +2129,7 @@ impl<'a> Consumer<'a> {
         timings: &mut PlanTimings,
     ) -> Result<()> {
         let budget = recorder.budget;
-        let dedicated = recorder.discovery.as_ref().is_some_and(|discovery| {
-            matches!(next.indices.as_slice(), [i] if discovery.isolated(*i)
-                || large_proposal(&self.units[*i], budget)
-                || next.rows >= budget.rows.div_ceil(2) || next.extended_recording)
-        });
-        let may_hold = !dedicated
-            && !self.publishing_ready
+        let may_hold = !self.publishing_ready
             && !self.replaying
             && self.mode == Mode::Strict
             && budget.rows >= 4096
@@ -2413,13 +2281,7 @@ impl<'a> Consumer<'a> {
             let mut group = measure(&mut timings.consume, &mut timings.consume_cpu, || {
                 self.eligible(&original)
             });
-            // An early singleton publication may have removed the outlier.
-            // Keep the split so the two sides can still reuse their recordings.
-            let outlier = recorder.discovery.is_some()
-                && reply.as_ref().is_some_and(|reply| {
-                    matches!(reply.outcome, Outcome::Outlier { unit, .. } if original.contains(&unit))
-                });
-            if !outlier && reply.as_ref().is_some_and(|reply| reply.indices != group) {
+            if reply.as_ref().is_some_and(|reply| reply.indices != group) {
                 let obsolete = reply.take().unwrap();
                 timings.filtered += 1;
                 recorder.discard_result(&obsolete);
@@ -2565,18 +2427,6 @@ impl<'a> Consumer<'a> {
                         timings.cuts += 1;
                         continue;
                     }
-                }
-                Outcome::Outlier { unit, rows, soft } if recorder.discovery.is_some() => {
-                    // Recording the filtered remainder can itself hit the cap.
-                    self.flush(recorder, timings)?;
-                    if group.contains(&unit) {
-                        recorder.isolate(unit, rows, soft, &group, timings);
-                    }
-                    for part in discovery::partition(&group, unit).rev() {
-                        let job = recorder.schedule(part.to_vec());
-                        pending.push_front((part.to_vec(), None, Some(job)));
-                    }
-                    continue;
                 }
                 Outcome::Outlier { unit, rows, .. } => {
                     self.flush(recorder, timings)?;
@@ -2790,7 +2640,7 @@ pub(super) fn plan(
     let groups = if stream.is_some() {
         Vec::new()
     } else {
-        ranges(&units, budget, selection, false)
+        ranges(&units, budget, selection)
     };
     let prefix = stream
         .map(|(run, _)| pipeline::replay_prefix(run))
@@ -2869,6 +2719,7 @@ pub(super) fn plan(
         mode,
         statuses: std::iter::repeat_with(|| None).take(units.len()).collect(),
         blocked: vec![false; units.len()],
+        newly_blocked: stream.map(|_| Vec::new()),
         missing_provider,
         dependents,
         accepted: 0,
@@ -2907,7 +2758,6 @@ pub(super) fn plan(
         reserve_hint: BTreeMap::new(),
         splits: SplitQueue::default(),
         resolved_through: None,
-        discovery: None,
         replay: prefix.len(),
     };
     let demand = if stream.is_some() {
@@ -2953,7 +2803,15 @@ pub(super) fn plan(
         let reply = recorder.get(index, &mut consumer, &mut timings)?;
         consumer.resolve(&mut recorder, index, group.clone(), reply, &mut timings)?;
         let through = *group.last().unwrap();
-        if !consumer.replaying {
+        if consumer.replaying {
+            ensure!(
+                group
+                    .iter()
+                    .all(|&i| matches!(consumer.statuses[i], Some(UnitStatus::Covered))),
+                "could not reestablish replayed admission starting at {}",
+                group[0]
+            );
+        } else {
             recorder.finish_group(through);
         }
         progress.update(
@@ -2965,6 +2823,16 @@ pub(super) fn plan(
         );
     }
     if stream.is_some() {
+        if !prefix.is_empty() {
+            // Ordered replay can prefetch split children. None of its jobs
+            // belong to the ready queue, even if a cached reply arrived late.
+            recorder.drain();
+            for (_, reply) in std::mem::take(&mut recorder.buffered) {
+                recorder.discard_result(&reply);
+            }
+            recorder.pending.clear();
+            recorder.splits = SplitQueue::default();
+        }
         consumer.replaying = false;
         consumer.publishing_ready = true;
         dependency_ready::run(
@@ -3048,7 +2916,7 @@ mod record_tests {
         let mut pending = VecDeque::new();
         let mut next = 10;
         let mut refill = |splits: &mut SplitQueue, buffered: &_, pending: &mut _| {
-            splits.replenish(buffered, pending, &mut next, 2, 3, false)
+            splits.replenish(buffered, pending, &mut next, 2, 3)
         };
         let parent = over_budget(0, 0..4);
         splits.offer(&parent);
@@ -3090,14 +2958,14 @@ mod record_tests {
             buffered.insert(reply.index, reply);
         }
         assert_eq!(
-            splits.replenish(&buffered, &mut pending, &mut next, 4, 3, false),
+            splits.replenish(&buffered, &mut pending, &mut next, 4, 3),
             2
         );
         let earlier = over_budget(0, 0..4);
         splits.offer(&earlier);
         buffered.insert(0, earlier);
         assert_eq!(
-            splits.replenish(&buffered, &mut pending, &mut next, 4, 3, false),
+            splits.replenish(&buffered, &mut pending, &mut next, 4, 3),
             2
         );
         assert_eq!(pending[2].units, [0, 1]);
@@ -3116,7 +2984,7 @@ mod record_tests {
             buffered.insert(reply.index, reply);
         }
         assert_eq!(
-            splits.replenish(&buffered, &mut pending, &mut next, 4, 7, false),
+            splits.replenish(&buffered, &mut pending, &mut next, 4, 7),
             4
         );
         // One worker dies, one reply survives the drain and two jobs
