@@ -1371,6 +1371,118 @@ fn recording_completion_order_does_not_change_the_plan() -> Result<()> {
     Ok(())
 }
 
+fn streaming_matches_serial_coverage_after_transitive_refusals() -> Result<()> {
+    use serde_json::json;
+    use vlean_plan::pipeline::read_plan;
+
+    let tmp = TempDir::new()?;
+    let input = tmp.0.join("graph.ndjson");
+    let coverage = tmp.0.join("coverage.ndjson");
+    let mut export = BufWriter::new(fs::File::create(&input)?);
+    let mut records = BufWriter::new(fs::File::create(&coverage)?);
+    writeln!(
+        export,
+        "{}",
+        fs::read_to_string(fixture())?.lines().next().unwrap()
+    )?;
+    writeln!(export, "{}", json!({"ie":0, "sort":0}))?;
+    // Each definition names the implication of two earlier propositions.
+    // Track reachability independently of the importer's dependency graph.
+    let mut seed = 41_u32;
+    let mut choose = |limit: usize| {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        seed as usize % limit
+    };
+    let mut expressions = Vec::new();
+    let mut parents = Vec::new();
+    let mut blocked = Vec::new();
+    let mut ie = 0;
+    for i in 0..128 {
+        let name = format!("node{i}");
+        let id = i + 1;
+        writeln!(export, "{}", json!({"in":id,"str":{"pre":0,"str":name}}))?;
+        let edges = if i < 16 || i % 7 == 0 {
+            writeln!(
+                export,
+                "{}",
+                json!({"axiom":{"isUnsafe":false,"levelParams":[],"name":id,"type":0}})
+            )?;
+            vec![]
+        } else {
+            let (a, b) = (choose(i), choose(i));
+            ie += 1;
+            writeln!(
+                export,
+                "{}",
+                json!({"ie":ie,"forallE":{"binderInfo":"default","body":expressions[b],"name":0,"type":expressions[a]}})
+            )?;
+            writeln!(
+                export,
+                "{}",
+                json!({"def":{"all":[id],"hints":{"regular":id},"levelParams":[],"name":id,"safety":"safe","type":0,"value":ie}})
+            )?;
+            vec![a, b]
+        };
+        let refused = matches!(i, 1 | 6 | 43);
+        let class = if refused { "unsupported" } else { "ok" };
+        writeln!(
+            records,
+            "{}",
+            json!({"name":name,"members":[name],"class":class,"rule_rows":3,"store_rows":{"expressions":2}})
+        )?;
+        blocked.push(refused || edges.iter().any(|&parent| blocked[parent]));
+        parents.push(edges);
+        ie += 1;
+        writeln!(export, "{}", json!({"ie":ie,"const":{"name":id,"us":[]}}))?;
+        expressions.push(ie);
+    }
+    export.flush()?;
+    records.flush()?;
+    assert!(blocked.iter().filter(|&&b| b).count() > 3);
+    let mut reference = None;
+    for (workers, rows) in [(1, 850), (2, 260), (5, 850)] {
+        let run = tmp.0.join(workers.to_string());
+        let mut command = Command::new(std::env::current_exe()?);
+        command
+            .env("VLEAN_PLAN_WORKERS", workers.to_string())
+            .env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000")
+            .arg("plan-fixture")
+            .arg(&input)
+            .arg(&run)
+            .arg("--coverage")
+            .arg(&coverage)
+            .args(["--strict", "--fork-workers", "--rows", &rows.to_string()]);
+        if workers > 1 {
+            command.env("VLEAN_STREAM_PLAN", "1");
+        }
+        let output = planner_output(&mut command)?;
+        ensure!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let plan = read_plan(&run)?;
+        let mut seen = vec![false; blocked.len()];
+        for &i in plan.batches.iter().flat_map(|b| &b.indices) {
+            assert!(!seen[i] && !blocked[i], "unexpected unit {i}");
+            assert!(
+                parents[i].iter().all(|&parent| seen[parent]),
+                "unplaced provider for {i}"
+            );
+            seen[i] = true;
+        }
+        assert!(seen
+            .iter()
+            .zip(&blocked)
+            .all(|(seen, blocked)| seen != blocked));
+        let mut entries: Vec<_> = plan.manifest.batches.iter().flatten().collect();
+        entries.sort_by_key(|e| &e.name);
+        let actual = serde_json::to_value((&plan.inventory.covered, entries))?;
+        assert_eq!(reference.get_or_insert(actual.clone()), &actual);
+    }
+    Ok(())
+}
+
 fn streaming_bypasses_a_slow_provider_without_losing_dependencies() -> Result<()> {
     let tmp = TempDir::new()?;
     let Some(shim) = certificate_io_fixture(&tmp.0)? else {
@@ -2046,6 +2158,11 @@ fn main() -> std::process::ExitCode {
         (
             stringify!(recording_completion_order_does_not_change_the_plan),
             recording_completion_order_does_not_change_the_plan,
+            false,
+        ),
+        (
+            stringify!(streaming_matches_serial_coverage_after_transitive_refusals),
+            streaming_matches_serial_coverage_after_transitive_refusals,
             false,
         ),
         (
