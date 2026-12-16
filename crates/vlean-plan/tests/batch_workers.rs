@@ -1371,6 +1371,57 @@ fn recording_completion_order_does_not_change_the_plan() -> Result<()> {
     Ok(())
 }
 
+fn streaming_bypasses_a_slow_provider_without_losing_dependencies() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let Some(shim) = certificate_io_fixture(&tmp.0)? else {
+        return Ok(());
+    };
+    let flags = ["--strict", "--rows", "65"];
+    let serial = tmp.0.join("serial");
+    plan(&serial, 1, &flags)?;
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(serial.join("plan.json"))?)?;
+    let key = saved["batches"][0]["key"].as_str().unwrap();
+    let run = tmp.0.join("stream");
+    let output = planner_output(
+        planner(&run, 4)
+            .env("VLEAN_STREAM_PLAN", "1")
+            .env("LD_PRELOAD", &shim)
+            .env("VLEAN_CERTIFICATE_IO_FAULT", "reorder")
+            .env("VLEAN_CERTIFICATE_IO_MARKERS", &tmp.0)
+            .env("VLEAN_CERTIFICATE_IO_DELAY_KEY", key)
+            .args(flags),
+    )?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(tmp.0.join("delayed-recording").is_file());
+    assert!(timing(&output.stderr)?["ready_batches"].as_u64().unwrap() > 0);
+    let stream: serde_json::Value = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
+    assert_eq!(stream["inventory"], saved["inventory"]);
+    let read = vlean_plan::pipeline::read_plan;
+    let plan = read(&run)?;
+    let mut order: Vec<_> = plan
+        .batches
+        .iter()
+        .flat_map(|b| b.indices.iter().copied())
+        .collect();
+    assert_ne!(order[0], 0);
+    let at = |i| order.iter().position(|&n| n == i).unwrap();
+    assert!(
+        at(0) < at(1)
+            && at(0) < at(6)
+            && at(2) < at(3)
+            && at(7) < at(8)
+            && at(0) < at(8)
+            && at(0) < at(9)
+    );
+    order.sort_unstable();
+    assert_eq!(order, (0..10).collect::<Vec<_>>());
+    Ok(())
+}
+
 fn accepted_recordings_survive_interrupted_publication() -> Result<()> {
     let tmp = TempDir::new()?;
     let Some(shim) = certificate_io_fixture(&tmp.0)? else {
@@ -1474,6 +1525,11 @@ fn main() -> std::process::ExitCode {
         (
             stringify!(recording_completion_order_does_not_change_the_plan),
             recording_completion_order_does_not_change_the_plan,
+            false,
+        ),
+        (
+            stringify!(streaming_bypasses_a_slow_provider_without_losing_dependencies),
+            streaming_bypasses_a_slow_provider_without_losing_dependencies,
             false,
         ),
         (

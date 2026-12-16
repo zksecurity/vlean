@@ -1837,14 +1837,48 @@ pub fn emit_batch<'a>(
     max_rows: Option<usize>,
     progress: Option<&std::sync::atomic::AtomicUsize>,
 ) -> Result<c::Certificate, (KernelError, bool)> {
+    emit_batch_with_usage(env, boundary, units, max_rows, progress)
+        .map_err(|failure| (failure.error, failure.row_limit_hit))
+}
+
+#[derive(Debug)]
+pub struct BatchEmissionFailure {
+    pub error: KernelError,
+    pub row_limit_hit: bool,
+    /// Admission position and peak live rows above its starting row count.
+    /// Available when the failing admission itself reached the row limit.
+    pub unit_usage: Option<(usize, usize)>,
+}
+
+/// Emit a batch and attribute a capped admission failure to its unit.
+pub fn emit_batch_with_usage<'a>(
+    env: &mut Env,
+    boundary: &mut Boundary,
+    units: impl IntoIterator<Item = &'a Declaration>,
+    max_rows: Option<usize>,
+    progress: Option<&std::sync::atomic::AtomicUsize>,
+) -> Result<c::Certificate, BatchEmissionFailure> {
     let _progress = crate::emission::observe_live_rows(progress);
     let cp = env.store.checkpoint();
     let names = env.names.len();
     let mut batch = Batch::new(std::mem::take(boundary));
-    batch.recording.set_row_limit(max_rows);
+    let mut row_limit_hit = false;
+    let mut unit_usage = None;
     let result = (|| {
-        for d in units {
-            batch.admit_unit(env, d)?;
+        for (position, d) in units.into_iter().enumerate() {
+            let start = batch.recording.rules().len();
+            batch.recording.set_row_limit(max_rows);
+            let result = batch.admit_unit(env, d);
+            if batch.recording.row_limit_hit() {
+                row_limit_hit = true;
+                if result.is_err() {
+                    // A rejected push observes exactly the cap. A later rollback
+                    // can shrink the live rule buffer before admission returns.
+                    let peak = max_rows.expect("row limit was hit");
+                    unit_usage = Some((position, peak - start));
+                }
+            }
+            result?;
         }
         #[cfg(feature = "recorder-metrics")]
         let start = std::time::Instant::now();
@@ -1864,7 +1898,11 @@ pub fn emit_batch<'a>(
     }
     env.names.truncate(names);
     env.store.rollback(cp);
-    result.map_err(|e| (e, batch.recording.row_limit_hit()))
+    result.map_err(|error| BatchEmissionFailure {
+        error,
+        row_limit_hit,
+        unit_usage,
+    })
 }
 
 #[cfg(test)]

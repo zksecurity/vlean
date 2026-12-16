@@ -14,7 +14,7 @@ use vlean_trace::{
 };
 
 mod batches;
-pub(crate) use batches::streaming_planner_floor;
+pub(crate) use batches::{streaming_planner_floor, typical_recording_mib};
 mod cut_jobs;
 mod fork_workers;
 
@@ -435,8 +435,18 @@ impl Source {
         max_rows: Option<u64>,
         progress: Option<&std::sync::atomic::AtomicUsize>,
     ) -> Result<vlean_cert::Certificate> {
+        self.emit_recording_with_usage(indices, max_rows, progress, &mut None)
+    }
+
+    fn emit_recording_with_usage(
+        &mut self,
+        indices: &[usize],
+        max_rows: Option<u64>,
+        progress: Option<&std::sync::atomic::AtomicUsize>,
+        unit_usage: &mut Option<(usize, u64)>,
+    ) -> Result<vlean_cert::Certificate> {
         let max_rows = max_rows.map(usize::try_from).transpose()?;
-        on_planner_stack(|| self.emit_on_stack(indices, max_rows, progress))
+        on_planner_stack(|| self.emit_on_stack(indices, max_rows, progress, unit_usage))
     }
 
     fn native_refusal(&mut self, index: usize) -> Result<Option<String>> {
@@ -461,6 +471,7 @@ impl Source {
         indices: &[usize],
         max_rows: Option<usize>,
         progress: Option<&std::sync::atomic::AtomicUsize>,
+        unit_usage: &mut Option<(usize, u64)>,
     ) -> Result<vlean_cert::Certificate> {
         let last = *indices.iter().max().ok_or_eyre("empty admission batch")?;
         ensure!(last < self.decls.len(), "unit index outside export");
@@ -478,7 +489,7 @@ impl Source {
             }
         }
         self.env.quot_initialized = self.env.quot_package_present();
-        let result = certificate::emit_batch(
+        let result = certificate::emit_batch_with_usage(
             &mut self.env,
             &mut self.boundary,
             units.iter().copied(),
@@ -490,15 +501,18 @@ impl Source {
                 self.env.add(c.clone());
             }
         }
-        let mut cert = result.map_err(|(e, hit)| {
-            if hit {
+        let mut cert = result.map_err(|failure| {
+            *unit_usage = failure
+                .unit_usage
+                .map(|(position, rows)| (indices[position], rows as u64));
+            if failure.row_limit_hit {
                 BudgetLimit(format!(
                     "recording exceeds {} rule rows",
                     max_rows.expect("bounded recording")
                 ))
                 .into()
             } else {
-                eyre!(e)
+                eyre!(failure.error)
             }
         })?;
         if !self.present.is_empty() {

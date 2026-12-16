@@ -1,6 +1,7 @@
 //! One owner for dependency state, worker lifetimes and machine reservations.
 use super::jobs::JoinReady;
 use super::planning_memory::{group_memory, Lease, LeaseState, LEASE_ENV, MAX_ENV};
+use super::replay::REPLAY_ENV;
 use super::{
     certificates, check_worker_status, load, prune_certificates, stop_worker_units, Id,
     KernelFailure, ScopedChild, Scopes, StoredPlan, CERTIFICATE_FAILURE_EXIT, SCOPE_OOM_EXIT,
@@ -312,6 +313,7 @@ struct Running {
 
 struct PlannerScope {
     file: PathBuf,
+    replay: Option<PathBuf>,
     lease: Lease,
     directory: Option<PathBuf>,
     acknowledgement: Option<bool>,
@@ -321,7 +323,7 @@ struct PlannerScope {
 }
 
 impl PlannerScope {
-    fn new(run: &Path, unit: &str, mib: u64, budget: Budget) -> Result<Self> {
+    fn new(run: &Path, unit: &str, mib: u64, floor: u64) -> Result<Self> {
         let file = run.join(format!("{unit}.lease"));
         let lease = Lease {
             generation: 0,
@@ -331,13 +333,26 @@ impl PlannerScope {
         lease.write(&file)?;
         Ok(Self {
             file,
+            replay: None,
             lease,
             directory: None,
             acknowledgement: None,
             need: 0,
-            floor: crate::select::streaming_planner_floor(budget).min(mib),
+            floor: floor.min(mib),
             changed: Instant::now(),
         })
+    }
+
+    fn replay(&mut self, batches: &[BatchReady], cmd: &mut Command) -> Result<()> {
+        if batches.is_empty() {
+            return Ok(());
+        }
+        let file = self.file.with_extension("replay");
+        let ids: Vec<_> = batches.iter().map(|batch| batch.job.as_str()).collect();
+        super::publish(&file, |w| Ok(serde_json::to_writer(w, &ids)?))?;
+        cmd.env(REPLAY_ENV, &file);
+        self.replay = Some(file);
+        Ok(())
     }
 
     fn publish(&mut self, mib: u64, state: LeaseState) -> Result<()> {
@@ -420,6 +435,9 @@ fn trace_reservation(fit_mib: u64) -> u64 {
 
 impl Drop for PlannerScope {
     fn drop(&mut self) {
+        if let Some(file) = &self.replay {
+            let _ = fs::remove_file(file);
+        }
         let _ = fs::remove_file(&self.file);
     }
 }
@@ -589,14 +607,41 @@ impl Machine {
         }
     }
 
-    fn ordinary_planning_max(&self, budget: Budget) -> u64 {
-        budget.memory_mib.min(self.recording_mib)
+    fn recorder_pool_mib(&self, budget: Budget) -> u64 {
+        super::COORDINATOR_MIB.saturating_add(
+            crate::select::typical_recording_mib(budget)
+                .saturating_mul(self.planning_threads as u64),
+        )
+    }
+
+    fn planning_floor(&self, budget: Budget) -> u64 {
+        // A wide pool retains shared pages even after active workers finish.
+        // Protect up to an eighth of the machine from proof reservations,
+        // without taking away the room needed for a full kernel.
+        let protected = self
+            .recorder_pool_mib(budget)
+            .min(self.mib / 8)
+            .min(self.mib.saturating_sub(budget.memory_mib));
+        crate::select::streaming_planner_floor(budget)
+            .max(protected)
+            .min(self.planning_mib(budget))
     }
 
     fn planning_mib(&self, budget: Budget) -> u64 {
-        // Keep the ordinary planner at the prior proving budget so early
-        // kernel jobs can overlap with recording.
-        25_600.min(self.ordinary_planning_max(budget))
+        // Keep the small-host allowance. On larger machines fund ordinary
+        // recorders together, leaving at least two thirds for early proofs
+        // when growing beyond that allowance.
+        let initial = 25_600.min(budget.memory_mib);
+        initial
+            .max(self.recorder_pool_mib(budget).min(self.mib / 3))
+            .min(self.recording_mib)
+    }
+
+    fn ordinary_planning_max(&self, budget: Budget) -> u64 {
+        budget
+            .memory_mib
+            .min(self.recording_mib)
+            .max(self.planning_mib(budget))
     }
 
     fn want(&self, kind: &str) -> usize {
@@ -1103,7 +1148,17 @@ impl Queue<'_> {
             cmd.env("VLEAN_KERNEL_PROVE_MIB", target.to_string());
         }
         if self.planner == Some(spec.key) {
-            let control = PlannerScope::new(self.scopes.run, &unit, spec.mib, self.budget)?;
+            let mut control = PlannerScope::new(
+                self.scopes.run,
+                &unit,
+                spec.mib,
+                self.machine.planning_floor(self.budget),
+            )?;
+            if self.partial {
+                cmd.env("VLEAN_PLAN_IN_ORDER", "1");
+            } else {
+                control.replay(&self.batches, &mut cmd)?;
+            }
             cmd.env("VLEAN_STREAM_PLAN", "1")
                 .env("VLEAN_PLAN_WORKERS", threads.to_string())
                 .env(LEASE_ENV, &control.file)
@@ -1584,9 +1639,9 @@ impl Queue<'_> {
             control.publish(target, LeaseState::Shrinking)?;
             return Ok(false);
         }
-        // No available work to feed. Lend another recorder's worth of
-        // memory to planning without immediately reversing a recent shrink.
-        let target = (current + free.mib.min(3072)).min(self.machine.planning_mib(self.budget));
+        // When the proof queue is empty, restore the affordable pool in one
+        // grant. Growing one worker every 15 s can leave a wide host idle for minutes.
+        let target = (current + free.mib).min(self.machine.planning_mib(self.budget));
         if waiting.peek().is_none()
             && target >= current + 2048
             && control.changed.elapsed() >= Duration::from_secs(15)
@@ -2445,6 +2500,51 @@ mod tests {
             }
             .blocked_by(smaller),
             Some("cpu")
+        );
+    }
+
+    #[test]
+    fn wide_planner_keeps_room_for_recorders_when_proofs_queue() {
+        let mut machine = Machine {
+            mib: 246_508,
+            recording_mib: 246_508,
+            threads: 104,
+            cores: 64,
+            jobs: 104,
+            kernel_threads: 6,
+            recursive_threads: 6,
+            planning_threads: 24,
+            weighted: true,
+        };
+        let budget = super::Budget {
+            rows: 1_000_000,
+            memory_mib: 32_768,
+        };
+        let initial = machine.planning_mib(budget);
+        assert_eq!(initial, 1536 + 24 * 2796);
+        assert_eq!(machine.ordinary_planning_max(budget), initial);
+        let floor = machine.planning_floor(budget);
+        assert_eq!(floor, machine.mib / 8);
+        // On the 64-core Init run a proof reservation shrank the planner
+        // from 10,988 to 8,684 MiB, killing a recorder in its own cgroup.
+        assert_eq!(
+            super::planner_target(10_988, 0, floor, [2304].into_iter()),
+            None
+        );
+        assert_eq!(
+            super::planner_target(initial, 0, floor, [initial - 8684, 16_384].into_iter()),
+            Some(initial - 16_384)
+        );
+        machine.recording_mib = 8192;
+        assert_eq!(machine.planning_mib(budget), 8192);
+        assert_eq!(machine.planning_floor(budget), 8192);
+        assert_eq!(machine.ordinary_planning_max(budget), 8192);
+        machine.mib = 36_864;
+        machine.recording_mib = machine.mib;
+        assert_eq!(machine.planning_mib(budget), 25_600);
+        assert_eq!(
+            machine.planning_floor(budget),
+            crate::select::streaming_planner_floor(budget)
         );
     }
 

@@ -1,7 +1,7 @@
 use std::{collections::HashSet, io::Cursor};
 use vlean_cert::{ArrayNode, Certificate, ExprNode, Field, Format, SlotKind};
 use vlean_trace::{
-    certificate::{emit_selected, Batch, Boundary},
+    certificate::{emit_batch_with_usage, emit_selected, Batch, Boundary},
     env::{self, Declaration},
 };
 fn load(text: &str) -> (env::Env, Vec<Declaration>, Boundary) {
@@ -430,6 +430,15 @@ fn row_limit_failure_can_retry_without_stale_admission_or_witness() {
     .unwrap();
     assert!(r.admissions().contains_key(&c.name));
     assert!(env.get(c.name).is_some());
+}
+
+#[test]
+fn capped_batch_reports_peak_rows_even_after_rollback() {
+    let (mut env, units, mut boundary) = load(PHASE);
+    let failure =
+        emit_batch_with_usage(&mut env, &mut boundary, [&units[2]], Some(1), None).unwrap_err();
+    assert!(failure.row_limit_hit);
+    assert_eq!(failure.unit_usage, Some((0, 1)));
 }
 
 #[test]
