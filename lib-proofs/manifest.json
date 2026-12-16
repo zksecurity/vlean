@@ -66,6 +66,21 @@
       "sha256": "0f4249e3ceb7802fa8ec6c93396ff25df251807d6d7131ed724dcf4053dd2756",
       "after": "38839b636470af7f57ca5f192dd82a23029fc70062aa8cb1143a038a43d0753c",
       "opening": "Lean.Expr.lit.inj"
+    },
+    {
+      "library": "Lake",
+      "revision": "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9",
+      "modules": [
+        "Lake.Build.Trace",
+        "Lake.Config.Glob",
+        "Lake.Util.Casing",
+        "Lake.Util.Version"
+      ],
+      "vlean_commit": "2fb9574c8ce7b25aeeff77227532947a1c77ec3a",
+      "export_sha256": "ba409c05ff06ada70b4a36ad34c10e8b783677545d01b207f7d191afe50edbc8",
+      "sha256": "7a9f62af776b1202cf6f3f20d3f819eadfa54e0f60072f905d51cc9a1dc70917",
+      "after": "1cc5f0be2487336e3b55906e27f85c543d02d668415174f11cd0fd396a110f0f",
+      "opening": "Lake.Hash.mk.inj"
     }
   ]
 }
