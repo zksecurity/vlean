@@ -30,6 +30,7 @@ use vlean_prove::{JoinProver, KernelTraces, Mode};
 mod certificates;
 mod jobs;
 mod planning_memory;
+mod replay;
 mod scheduler;
 mod stored;
 pub use certificates::CertificateTimings;
@@ -37,6 +38,7 @@ pub(crate) use certificates::{prune as prune_certificates, Candidates};
 pub(crate) use jobs::{archive_cut, check_cut_archive, BatchWriter, JoinFrontier};
 use jobs::{BatchJob, Id, JoinJob, LinkData};
 pub(crate) use planning_memory::{LeaseState, RecorderMemory, COORDINATOR_MIB};
+pub(crate) use replay::replay_prefix;
 pub(crate) use scheduler::link_mib;
 pub use stored::{read_plan, StoredPlan};
 
@@ -732,17 +734,22 @@ pub(crate) fn lock_run(run: &Path) -> Result<File> {
         format!("run already active in {run:?}; check for a surviving process")
     })?;
     // Workers inherit the lock. Once we acquire it no surviving planner
-    // can still be reading a lease left by a killed supervisor.
+    // can still be reading control files left by a killed supervisor.
     for entry in fs::read_dir(run)? {
         let entry = entry?;
-        if entry.file_name().to_str().is_some_and(is_worker_lease) && !entry.file_type()?.is_dir() {
+        if entry
+            .file_name()
+            .to_str()
+            .is_some_and(is_worker_control_file)
+            && !entry.file_type()?.is_dir()
+        {
             fs::remove_file(entry.path())?;
         }
     }
     Ok(lock)
 }
 
-fn is_worker_lease(name: &str) -> bool {
+fn is_worker_control_file(name: &str) -> bool {
     let Some((unit, extension)) = name
         .strip_prefix("vlean-worker-")
         .and_then(|name| name.split_once(".scope."))
@@ -757,7 +764,7 @@ fn is_worker_lease(name: &str) -> bool {
             .is_some_and(|time| u128::from_str_radix(time, 16).is_ok())
         && decimal(parts.next())
         && parts.next().is_none()
-        && (extension == "lease"
+        && (matches!(extension, "lease" | "replay")
             || extension
                 .strip_prefix("partial-")
                 .and_then(|name| name.split_once('-'))
@@ -1329,6 +1336,7 @@ impl<'a> Scopes<'a> {
             cmd.env("RAYON_NUM_THREADS", threads.to_string());
         }
         cmd.env_remove("VLEAN_KERNEL_PROVE_MIB")
+            .env_remove(replay::REPLAY_ENV)
             .env("VLEAN_WORKER_PARENT", parent.to_string())
             .args([
                 "--scope",
@@ -1462,12 +1470,21 @@ mod cut_plan {
     use crate::{plan_selected, records, Budget, Selection};
 
     #[test]
-    fn lease_cleanup_recognizes_only_worker_names() {
-        assert!(is_worker_lease("vlean-worker-12-a8dd-3.scope.lease"));
-        assert!(is_worker_lease("vlean-worker-12-a8dd-3.scope.partial-12-9"));
-        assert!(!is_worker_lease("vlean-worker-foo-a8dd-3.scope.lease"));
-        assert!(!is_worker_lease("vlean-worker-12-a8dd-3.scope.proof"));
-        assert!(!is_worker_lease(
+    fn control_file_cleanup_recognizes_only_worker_names() {
+        assert!(is_worker_control_file("vlean-worker-12-a8dd-3.scope.lease"));
+        assert!(is_worker_control_file(
+            "vlean-worker-12-a8dd-3.scope.replay"
+        ));
+        assert!(is_worker_control_file(
+            "vlean-worker-12-a8dd-3.scope.partial-12-9"
+        ));
+        assert!(!is_worker_control_file(
+            "vlean-worker-foo-a8dd-3.scope.lease"
+        ));
+        assert!(!is_worker_control_file(
+            "vlean-worker-12-a8dd-3.scope.proof"
+        ));
+        assert!(!is_worker_control_file(
             "vlean-worker-12-a8dd-3.scope.partial-plan"
         ));
     }

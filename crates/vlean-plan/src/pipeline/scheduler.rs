@@ -1,6 +1,7 @@
 //! One owner for dependency state, worker lifetimes and machine reservations.
 use super::jobs::JoinReady;
 use super::planning_memory::{group_memory, Lease, LeaseState, LEASE_ENV, MAX_ENV};
+use super::replay::REPLAY_ENV;
 use super::{
     certificates, check_worker_status, load, prune_certificates, stop_worker_units, Id,
     KernelFailure, ScopedChild, Scopes, StoredPlan, CERTIFICATE_FAILURE_EXIT, SCOPE_OOM_EXIT,
@@ -312,6 +313,7 @@ struct Running {
 
 struct PlannerScope {
     file: PathBuf,
+    replay: Option<PathBuf>,
     lease: Lease,
     directory: Option<PathBuf>,
     acknowledgement: Option<bool>,
@@ -331,6 +333,7 @@ impl PlannerScope {
         lease.write(&file)?;
         Ok(Self {
             file,
+            replay: None,
             lease,
             directory: None,
             acknowledgement: None,
@@ -338,6 +341,18 @@ impl PlannerScope {
             floor: floor.min(mib),
             changed: Instant::now(),
         })
+    }
+
+    fn replay(&mut self, batches: &[BatchReady], cmd: &mut Command) -> Result<()> {
+        if batches.is_empty() {
+            return Ok(());
+        }
+        let file = self.file.with_extension("replay");
+        let ids: Vec<_> = batches.iter().map(|batch| batch.job.as_str()).collect();
+        super::publish(&file, |w| Ok(serde_json::to_writer(w, &ids)?))?;
+        cmd.env(REPLAY_ENV, &file);
+        self.replay = Some(file);
+        Ok(())
     }
 
     fn publish(&mut self, mib: u64, state: LeaseState) -> Result<()> {
@@ -420,6 +435,9 @@ fn trace_reservation(fit_mib: u64) -> u64 {
 
 impl Drop for PlannerScope {
     fn drop(&mut self) {
+        if let Some(file) = &self.replay {
+            let _ = fs::remove_file(file);
+        }
         let _ = fs::remove_file(&self.file);
     }
 }
@@ -1130,12 +1148,17 @@ impl Queue<'_> {
             cmd.env("VLEAN_KERNEL_PROVE_MIB", target.to_string());
         }
         if self.planner == Some(spec.key) {
-            let control = PlannerScope::new(
+            let mut control = PlannerScope::new(
                 self.scopes.run,
                 &unit,
                 spec.mib,
                 self.machine.planning_floor(self.budget),
             )?;
+            if self.partial {
+                cmd.env("VLEAN_PLAN_IN_ORDER", "1");
+            } else {
+                control.replay(&self.batches, &mut cmd)?;
+            }
             cmd.env("VLEAN_STREAM_PLAN", "1")
                 .env("VLEAN_PLAN_WORKERS", threads.to_string())
                 .env(LEASE_ENV, &control.file)
