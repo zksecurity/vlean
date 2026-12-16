@@ -1679,13 +1679,20 @@ fn streaming_soft_outliers_rejoin_coverage_without_extended_recording() -> Resul
 }
 
 fn streaming_retries_runnable_units_beside_a_blocked_sibling() -> Result<()> {
+    for axiom_type in [0, 1] {
+        check_split_retry_waits(axiom_type)?;
+    }
+    Ok(())
+}
+
+fn check_split_retry_waits(axiom_type: usize) -> Result<()> {
     let tmp = TempDir::new()?;
     let Some(shim) = certificate_io_fixture(&tmp.0)? else {
         return Ok(());
     };
     let input = tmp.0.join("retry.ndjson");
     // Keep PhaseA through polyId, then add a definition using polyId
-    // followed by axioms independent of both definitions.
+    // followed by axioms that are either independent or use baseP.
     let header = fs::read_to_string(fixture())?;
     let mut export = header.lines().take(20).collect::<Vec<_>>().join("\n");
     export.push_str(
@@ -1698,7 +1705,7 @@ fn streaming_retries_runnable_units_beside_a_blocked_sibling() -> Result<()> {
     for i in 8..88 {
         export.push_str(&format!(
             "{{\"in\":{i},\"str\":{{\"pre\":0,\"str\":\"independent{i}\"}}}}\n\
-             {{\"axiom\":{{\"isUnsafe\":false,\"levelParams\":[],\"name\":{i},\"type\":0}}}}\n"
+             {{\"axiom\":{{\"isUnsafe\":false,\"levelParams\":[],\"name\":{i},\"type\":{axiom_type}}}}}\n"
         ));
     }
     fs::write(&input, export)?;
@@ -1752,7 +1759,12 @@ fn streaming_retries_runnable_units_beside_a_blocked_sibling() -> Result<()> {
             .position(|batch| batch.indices.contains(&i))
             .unwrap()
     };
-    assert!((4..84).all(|i| batch_of(i) < batch_of(2)));
+    let axioms = batch_of(4);
+    assert!((4..84).all(|i| batch_of(i) == axioms));
+    if axiom_type == 1 {
+        assert!(batch_of(0) < axioms);
+    }
+    assert!(axioms < batch_of(2));
     assert!(batch_of(2) < batch_of(3));
     assert!(plan.excluded.is_empty());
     assert_eq!(
@@ -1942,6 +1954,14 @@ fn streaming_selects_across_blocked_ranges_and_replays_its_prefix() -> Result<()
 }
 
 fn streaming_records_packed_groups_behind_a_narrow_frontier() -> Result<()> {
+    check_speculative_groups(None)
+}
+
+fn streaming_keeps_ready_roots_and_their_children_out_of_speculation() -> Result<()> {
+    check_speculative_groups(Some(31))
+}
+
+fn check_speculative_groups(independent: Option<usize>) -> Result<()> {
     let tmp = TempDir::new()?;
     let Some(shim) = certificate_io_fixture(&tmp.0)? else {
         return Ok(());
@@ -1950,13 +1970,24 @@ fn streaming_records_packed_groups_behind_a_narrow_frontier() -> Result<()> {
     let header = fs::read_to_string(fixture())?;
     let mut export = header.lines().take(7).collect::<Vec<_>>().join("\n");
     export.push('\n');
-    // Every remaining axiom depends on baseP. After the first packed
-    // admission, all unclaimed units wait for that recorder.
-    for i in 3..=241 {
+    // Most remaining axioms depend on baseP and wait for its recorder.
+    // The mixed case puts a second root inside the speculative range.
+    let last = if independent.is_some() { 127 } else { 241 };
+    for i in 3..=last {
+        let axiom_type = match independent {
+            Some(root) if i == root => 0,
+            Some(_) if i >= 123 => 2,
+            _ => 1,
+        };
         export.push_str(&format!(
             "{{\"in\":{i},\"str\":{{\"pre\":0,\"str\":\"narrow{i}\"}}}}\n\
-             {{\"axiom\":{{\"isUnsafe\":false,\"levelParams\":[],\"name\":{i},\"type\":1}}}}\n"
+             {{\"axiom\":{{\"isUnsafe\":false,\"levelParams\":[],\"name\":{i},\"type\":{axiom_type}}}}}\n"
         ));
+        if independent == Some(i) {
+            export.push_str(&format!(
+                "{{\"const\":{{\"name\":{i},\"us\":[]}},\"ie\":2}}\n"
+            ));
+        }
     }
     fs::write(&input, export)?;
     let command = |run: &Path| {
@@ -2006,7 +2037,19 @@ fn streaming_records_packed_groups_behind_a_narrow_frontier() -> Result<()> {
     assert!((1..=2).contains(&parked), "parked recordings: {parked}");
     let plan = vlean_plan::pipeline::read_plan(&run)?;
     assert!(plan.excluded.is_empty());
-    assert_eq!(plan.batches[0].indices[0], 0);
+    if let Some(root) = independent {
+        let base = plan
+            .batches
+            .iter()
+            .position(|batch| batch.indices.contains(&0))
+            .unwrap();
+        let early = &plan.batches[..base];
+        assert!(early
+            .iter()
+            .any(|batch| batch.indices == [root - 1, 122, 123, 124, 125, 126]));
+    } else {
+        assert_eq!(plan.batches[0].indices[0], 0);
+    }
     assert!(plan.batches.iter().all(|batch| batch.indices.len() > 1));
     let mut covered: Vec<_> = plan
         .batches
@@ -2014,7 +2057,7 @@ fn streaming_records_packed_groups_behind_a_narrow_frontier() -> Result<()> {
         .flat_map(|b| b.indices.iter().copied())
         .collect();
     covered.sort_unstable();
-    assert_eq!(covered, (0..241).collect::<Vec<_>>());
+    assert_eq!(covered, (0..last).collect::<Vec<_>>());
     Ok(())
 }
 
@@ -2421,6 +2464,11 @@ fn main() -> std::process::ExitCode {
         (
             stringify!(streaming_records_packed_groups_behind_a_narrow_frontier),
             streaming_records_packed_groups_behind_a_narrow_frontier,
+            false,
+        ),
+        (
+            stringify!(streaming_keeps_ready_roots_and_their_children_out_of_speculation),
+            streaming_keeps_ready_roots_and_their_children_out_of_speculation,
             false,
         ),
         (
