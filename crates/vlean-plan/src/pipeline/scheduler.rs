@@ -1225,15 +1225,14 @@ impl Queue<'_> {
                     );
                     return Ok(());
                 }
-                if let Some(expected) = self
+                if self
                     .checkpoint
                     .as_ref()
                     .and_then(|c| c.expected.get(b.index))
+                    .is_some_and(|expected| b.job != expected.0)
                 {
-                    if b.job != expected.0 {
-                        return Err(eyre!("published descriptor differs at batch {}", b.index))
-                            .wrap_err(ReplayMismatch);
-                    }
+                    return Err(eyre!("published descriptor differs at batch {}", b.index))
+                        .wrap_err(ReplayMismatch);
                 }
                 let missing = !b.certificate_ready;
                 self.batch(b, None, missing)?;
@@ -2030,6 +2029,7 @@ impl Scopes<'_> {
         Ok(Machine::new(self)?.recording_mib)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn schedule(
         &self,
         cached: Option<&StoredPlan>,
@@ -2150,13 +2150,15 @@ impl Queue<'_> {
             while i < self.active.len() {
                 if let Some(status) = self.active[i].child.try_wait()? {
                     if self.complete(i, status, timings)? {
-                        if let Some(checkpoint) = &self.checkpoint {
-                            if self.batches.len() < checkpoint.expected.len() {
-                                return Err(eyre!(
-                                    "planner ended before replaying the published prefix"
-                                ))
-                                .wrap_err(ReplayMismatch);
-                            }
+                        if self
+                            .checkpoint
+                            .as_ref()
+                            .is_some_and(|c| self.batches.len() < c.expected.len())
+                        {
+                            return Err(eyre!(
+                                "planner ended before replaying the published prefix"
+                            ))
+                            .wrap_err(ReplayMismatch);
                         }
                         self.planner = None;
                         timings.add(prepare.unwrap(), start);
