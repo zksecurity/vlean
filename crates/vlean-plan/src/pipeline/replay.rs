@@ -96,8 +96,7 @@ impl StreamReplay {
             writeln!(journal, "{}", id.0)?;
         }
         journal.sync_all()?;
-        fs::hard_link(&staged, generation.join("prefix"))?;
-        fs::remove_file(&staged)?;
+        fs::rename(staged, generation.join("prefix"))?;
         File::open(&generation)?.sync_all()?;
         File::open(&directory)?.sync_all()?;
         File::open(run)?.sync_all()?;
@@ -125,7 +124,6 @@ impl StreamReplay {
         );
         let mut ids = Vec::new();
         let mut groups = ReplayGroups::default();
-        let mut checked = HashSet::new();
         let mut line = [0; 65];
         loop {
             match reader.read_exact(&mut line) {
@@ -137,7 +135,7 @@ impl StreamReplay {
             let result = (|| {
                 ensure!(line[64] == b'\n', "malformed streaming replay entry");
                 let id = Id(std::str::from_utf8(&line[..64])?.to_owned());
-                let job = checked_job(run, budget, &id, &mut checked)?;
+                let job = checked_job(run, budget, &id)?;
                 groups.push(ids.len(), job)?;
                 Ok::<_, eyre::Report>(id)
             })();
@@ -175,7 +173,7 @@ impl StreamReplay {
     }
 }
 
-fn checked_job(run: &Path, budget: Budget, id: &Id, checked: &mut HashSet<Id>) -> Result<BatchJob> {
+fn checked_job(run: &Path, budget: Budget, id: &Id) -> Result<BatchJob> {
     ensure!(
         run.join("jobs").symlink_metadata()?.is_dir(),
         "expected replay job directory"
@@ -189,18 +187,8 @@ fn checked_job(run: &Path, budget: Budget, id: &Id, checked: &mut HashSet<Id>) -
         job.budget.rows == budget.rows && job.budget.memory_mib == budget.memory_mib,
         "streaming replay job budget differs"
     );
-    for input in [&job.initial, &job.link]
-        .into_iter()
-        .chain(job.piece.as_ref().map(|piece| &piece.source))
-    {
-        if checked.insert(input.clone()) {
-            ensure!(
-                input.path(run)?.symlink_metadata()?.is_file(),
-                "expected regular replay input"
-            );
-            input.check(run)?;
-        }
-    }
+    // Only the descriptor supplies the grouping hint. The planner
+    // regenerates link inputs and validates any reused cut archives.
     Ok(job)
 }
 
@@ -394,9 +382,11 @@ mod tests {
         drop(resumed);
         assert_eq!(
             StreamReplay::open(&run.0, BUDGET, true)?.expected,
-            [first.clone(), cut, next_piece]
+            [first.clone(), cut.clone(), next_piece]
         );
         fs::remove_file(run.job(b"cut witness")?.path(&run.0)?)?;
+        assert_eq!(StreamReplay::open(&run.0, BUDGET, true)?.expected.len(), 3);
+        fs::remove_file(cut.path(&run.0)?)?;
         assert_eq!(StreamReplay::open(&run.0, BUDGET, true)?.expected, [first]);
         assert!(fs::read(path)?.ends_with(b"torn entry"));
         Ok(())

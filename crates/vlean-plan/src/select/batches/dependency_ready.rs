@@ -15,10 +15,7 @@ struct Ready {
 impl Ready {
     fn new(consumer: &mut Consumer<'_>, budget: Budget) -> Self {
         for unit in consumer.units {
-            if unit.cores.iter().all(|c| consumer.base.contains(c))
-                || consumer.missing_provider[unit.index]
-                || consumer.coverage_refusal(unit).is_some()
-            {
+            if consumer.missing_provider[unit.index] || consumer.coverage_refusal(unit).is_some() {
                 consumer.eligible(&[unit.index]);
             }
         }

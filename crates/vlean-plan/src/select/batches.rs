@@ -2770,10 +2770,14 @@ pub(super) fn plan(
         replay: prefix.len(),
     };
     let demand = if stream.is_some() && !consumer.base.is_empty() {
-        units
-            .iter()
-            .filter(|unit| unit.cores.iter().any(|core| !consumer.base.contains(core)))
-            .count()
+        // Count base coverage before replay so the last batch preserves
+        // its last_input marker across a planner restart.
+        for unit in &units {
+            if unit.cores.iter().all(|core| consumer.base.contains(core)) {
+                consumer.eligible(&[unit.index]);
+            }
+        }
+        units.len() - consumer.resolved
     } else if stream.is_some() {
         units.len()
     } else {
@@ -2810,21 +2814,47 @@ pub(super) fn plan(
     for (index, group) in recorder.groups.iter().enumerate() {
         consumer.replaying = index < prefix.len();
         if consumer.replaying && prefix[index].1 {
-            recorder
-                .buffered
-                .insert(index, discovery::probe(index, group[0]));
+            // An extended witness can be reused without acquiring the
+            // memory needed to recreate it.
+            let cached = match cache {
+                Some(cache) => cache.read_recording::<Outcome>(
+                    group,
+                    recording_cap(group, budget, selection),
+                    budget.rows,
+                )?,
+                None => None,
+            };
+            let reply = match cached {
+                Some(
+                    outcome @ Outcome::Recorded {
+                        extended_recording: true,
+                        ..
+                    },
+                ) => Reply {
+                    index,
+                    indices: group.clone(),
+                    cached: true,
+                    outcome,
+                    timings: RecordingTimings::default(),
+                },
+                _ => discovery::probe(index, group[0]),
+            };
+            recorder.buffered.insert(index, reply);
         }
         let reply = recorder.get(index, &mut consumer, &mut timings)?;
         consumer.resolve(&mut recorder, index, group.clone(), reply, &mut timings)?;
         let through = *group.last().unwrap();
         if consumer.replaying {
-            ensure!(
-                group
-                    .iter()
-                    .all(|&i| matches!(consumer.statuses[i], Some(UnitStatus::Covered))),
-                "could not reestablish replayed admission starting at {}",
-                group[0]
-            );
+            if !group
+                .iter()
+                .all(|&i| matches!(consumer.statuses[i], Some(UnitStatus::Covered)))
+            {
+                return Err(eyre!(
+                    "could not reestablish replayed admission starting at {}",
+                    group[0]
+                ))
+                .wrap_err(pipeline::ReplayMismatch);
+            }
         } else {
             recorder.finish_group(through);
         }

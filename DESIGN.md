@@ -2754,7 +2754,7 @@ The supervisor checks each replayed ID against the original stream.
 A fresh full strict proof can replay the same prefix after interruption.
 The work directory's `stream-replay` journal records the binding digest
 and the published descriptor IDs in order. Reading stops at the last
-complete entry with valid job inputs. Each new generation starts with
+complete entry with a valid descriptor. Each new generation starts with
 the prefix selected for replay. A descriptor mismatch during replay
 allows one new attempt without that prefix. An unavailable journal
 disables this optimization. Only newly emitted, checked descriptors

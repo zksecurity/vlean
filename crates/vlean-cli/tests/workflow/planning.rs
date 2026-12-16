@@ -1316,7 +1316,7 @@ fn fresh_prove_replays_the_interrupted_stream() -> Result<()> {
             "build fault shim: {}",
             String::from_utf8_lossy(&compiled.stderr)
         );
-        let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
+        let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
         let binary = dir.join("vlean");
         fs::copy(env!("CARGO_BIN_EXE_vlean"), &binary)?;
         let prove = || {
@@ -1332,6 +1332,8 @@ fn fresh_prove_replays_the_interrupted_stream() -> Result<()> {
                 .args([
                     "--work-dir",
                     "work",
+                    "--rows",
+                    "380",
                     "--memory-mib",
                     "4096",
                     "-o",
@@ -1395,7 +1397,16 @@ fn fresh_prove_replays_the_interrupted_stream() -> Result<()> {
             let _ = parent.kill();
             let _ = parent.wait();
         }
-        let saved = interrupted?;
+        let mut saved = interrupted?;
+        assert!(saved.len() >= 3);
+        // Keep only a prefix, as if the last descriptor had not yet
+        // reached durable storage. The next planner must finish the rest.
+        saved.pop();
+        let header = fs::read_to_string(&prefix_file)?;
+        fs::write(
+            &prefix_file,
+            format!("{}\n{}\n", header.lines().next().unwrap(), saved.join("\n")),
+        )?;
         assert!(!work.join("plan.sha256").exists());
         assert!(!dir.join("proof.vlean").exists());
         // Prove can recover from job files alone and ignores a torn record.
@@ -1414,6 +1425,7 @@ fn fresh_prove_replays_the_interrupted_stream() -> Result<()> {
         )));
         assert!(!stderr.contains("Replanning without the saved streaming prefix"));
         let plan: Value = serde_json::from_slice(&fs::read(work.join("plan.json"))?)?;
+        assert!(plan["jobs"]["batches"].as_array().unwrap().len() > saved.len());
         assert!(plan["jobs"]["batches"]
             .as_array()
             .unwrap()
@@ -1436,33 +1448,42 @@ fn fresh_prove_replays_the_interrupted_stream() -> Result<()> {
 
         // A self-consistent descriptor can still disagree with the planner.
         // Re-hash a modified descriptor and put it in a fresh replay candidate.
-        let mut job: Value = serde_json::from_slice(&fs::read(work.join("jobs").join(&saved[0]))?)?;
-        job["rows"] = json!(job["rows"].as_u64().unwrap() + 1);
-        let data = serde_json::to_vec(&job)?;
-        let id = format!("{:x}", Sha256::digest(&data));
-        fs::write(work.join("jobs").join(&id), data)?;
-        let header = fs::read_to_string(&prefix_file)?;
-        fs::create_dir(work.join("stream-replay/2"))?;
-        fs::write(
-            work.join("stream-replay/2/prefix"),
-            format!("{}\n{id}\n", header.lines().next().unwrap()),
-        )?;
-        fs::remove_file(work.join("plan.sha256"))?;
-        fs::remove_file(work.join("after.vlist"))?;
-        let recovered = prove().output()?;
-        let stderr = String::from_utf8(recovered.stderr)?;
-        ensure!(
-            recovered.status.success(),
-            "fallback prove failed: {stderr}"
-        );
-        assert_eq!(
-            stderr
-                .matches("Replanning without the saved streaming prefix")
-                .count(),
-            1
-        );
-        let plan: Value = serde_json::from_slice(&fs::read(work.join("plan.json"))?)?;
-        assert_ne!(plan["jobs"]["batches"][0], id);
+        for generation in [2, 5] {
+            let mut job: Value =
+                serde_json::from_slice(&fs::read(work.join("jobs").join(&saved[0]))?)?;
+            if generation == 2 {
+                job["rows"] = json!(job["rows"].as_u64().unwrap() + 1);
+            } else {
+                // Unit 1 needs unit 0. Only the planner can detect that
+                // this descriptor is impossible to re-admit.
+                job["indices"] = json!([1]);
+            }
+            let data = serde_json::to_vec(&job)?;
+            let id = format!("{:x}", Sha256::digest(&data));
+            fs::write(work.join("jobs").join(&id), data)?;
+            let candidate = work.join(format!("stream-replay/{generation}"));
+            fs::create_dir(&candidate)?;
+            fs::write(
+                candidate.join("prefix"),
+                format!("{}\n{id}\n", header.lines().next().unwrap()),
+            )?;
+            fs::remove_file(work.join("plan.sha256"))?;
+            fs::remove_file(work.join("after.vlist"))?;
+            let recovered = prove().output()?;
+            let stderr = String::from_utf8(recovered.stderr)?;
+            ensure!(
+                recovered.status.success(),
+                "fallback prove failed: {stderr}"
+            );
+            assert_eq!(
+                stderr
+                    .matches("Replanning without the saved streaming prefix")
+                    .count(),
+                1
+            );
+            let plan: Value = serde_json::from_slice(&fs::read(work.join("plan.json"))?)?;
+            assert_ne!(plan["jobs"]["batches"][0], id);
+        }
         Ok(())
     })
 }
