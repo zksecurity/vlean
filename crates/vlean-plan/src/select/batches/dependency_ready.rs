@@ -461,7 +461,7 @@ pub(super) fn run(
                 timings,
             )?;
             progress.update(
-                consumer.accepted,
+                consumer.resolved,
                 consumer.units.len(),
                 consumer.singleton_estimate,
             );
@@ -553,7 +553,7 @@ pub(super) fn run(
                 if !recording_fits(reserved, recorder.ordinary_mib, recorder.available_mib) {
                     break;
                 }
-                let prefer_large = timings.proposed % 3 == 0 || memory_skips != 0;
+                let prefer_large = timings.proposed.is_multiple_of(3) || memory_skips != 0;
                 let pending_blocked = queue.pending.front().is_some_and(|request| {
                     !recording_fits(
                         reserved,
@@ -625,6 +625,14 @@ pub(super) fn run(
                 continue;
             }
             reserved += reserve;
+            if request.extended {
+                eprintln!(
+                    "{}",
+                    serde_json::json!({"event": "plan_extension", "unit": request.units[0],
+                        "speculative": true, "active": queue.active.len() + 1,
+                        "reserved_mib": reserved, "available_mib": recorder.available_mib})
+                );
+            }
             worker.job = Some(Job {
                 index,
                 reserved_mib: reserve,
@@ -642,6 +650,9 @@ pub(super) fn run(
                 "{}",
                 serde_json::json!({"event": "plan_recorders",
                     "active": active_width, "pool": recorder.count, "reserved_mib": reserved,
+                    "ready_units": ready.ordinary.len() + ready.large.len(),
+                    "pending_jobs": queue.pending.len() + queue.extensions.len() + queue.isolated.len(),
+                    "waiting_on_providers": queue.parked.len(), "parked_bytes": queue.parked_bytes,
                     "available_mib": recorder.available_mib,
                 })
             );
@@ -785,6 +796,7 @@ pub(super) fn run(
     if let Some(memory) = recorder.memory.as_mut() {
         memory.release();
     }
+    let resolved = consumer.resolved;
     for i in 0..consumer.units.len() {
         if consumer.statuses[i].is_none() {
             ensure!(
@@ -796,6 +808,13 @@ pub(super) fn run(
                 "blocked unit {i} has no failed dependency"
             );
         }
+    }
+    if resolved != consumer.resolved || consumer.accepted == 0 {
+        progress.update(
+            consumer.resolved,
+            consumer.units.len(),
+            consumer.singleton_estimate,
+        );
     }
     Ok(())
 }

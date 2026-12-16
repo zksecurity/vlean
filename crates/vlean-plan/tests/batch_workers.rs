@@ -1963,6 +1963,12 @@ fn streaming_waits_for_actual_literal_imports_and_skips_a_base_block() -> Result
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
+    let progress = String::from_utf8_lossy(&output.stderr)
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .rfind(|event| event["event"] == "plan_progress")
+        .unwrap();
+    assert_eq!(progress["units_done"], progress["units_total"]);
     let based = read_plan(&based)?;
     assert!(based.inventory.skipped.iter().any(|name| name == "Nat"));
     assert_eq!(based.manifest.before_root, base_plan.manifest.after_root);

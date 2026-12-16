@@ -1876,6 +1876,9 @@ struct Consumer<'a> {
     missing_provider: Vec<bool>,
     dependents: Vec<Vec<usize>>,
     accepted: usize,
+    // Progress is independent of export position. Count skips and refusals
+    // without charging them against the user's requested admission count.
+    resolved: usize,
     singleton_estimate: u64,
     chosen: Vec<Selected>,
     cuts: BTreeMap<usize, Vec<pieces::CheckedPiece>>,
@@ -1923,7 +1926,9 @@ impl<'a> Consumer<'a> {
                 }
             }
         }
+        debug_assert!(self.statuses[index].is_none());
         self.statuses[index] = Some(UnitStatus::Refused(reason));
+        self.resolved += 1;
     }
 
     fn speculate(&self, group: &[usize]) -> Vec<usize> {
@@ -1965,6 +1970,7 @@ impl<'a> Consumer<'a> {
                 let unit = &self.units[index];
                 if unit.cores.iter().all(|c| self.base.contains(c)) {
                     self.statuses[index] = Some(UnitStatus::Skipped);
+                    self.resolved += 1;
                     return false;
                 }
                 let outside = self.selection.first.is_some_and(|n| self.accepted >= n)
@@ -2040,6 +2046,7 @@ impl<'a> Consumer<'a> {
             self.available.extend(&self.units[index].cores);
         }
         self.accepted += indices.len();
+        self.resolved += indices.len();
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2074,7 +2081,7 @@ impl<'a> Consumer<'a> {
             extended_recording,
         };
         if let Some(strict) = &mut self.strict {
-            let last_input = self.accepted == self.units.len();
+            let last_input = self.resolved == self.units.len();
             strict.push(selected, pieces, ordinary_ready, singleton_rows, last_input)?;
         } else {
             if let Some(pieces) = pieces {
@@ -2723,6 +2730,7 @@ pub(super) fn plan(
         missing_provider,
         dependents,
         accepted: 0,
+        resolved: 0,
         singleton_estimate: 0,
         chosen: Vec::new(),
         cuts: BTreeMap::new(),
@@ -2821,7 +2829,7 @@ pub(super) fn plan(
         }
         progress.update(
             consumer
-                .accepted
+                .resolved
                 .max(if consumer.replaying { 0 } else { through + 1 }),
             units.len(),
             consumer.singleton_estimate,
