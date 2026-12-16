@@ -620,7 +620,8 @@ therefore discharge the corresponding import.
 row and memory budget (decision 57), such that every import of a batch is exported by an
 earlier batch or is under the base root. A dependency cycle between batches is removed by
 splitting or merging batches. Addresses, info digests and axiom sets come from the export
-without type checking (section 11.1), so the planner computes every root before any proving.
+without type checking (section 11.1). The planner computes each batch's roots before
+dispatching its proof.
 
 **Shape of a library.** The subtree of a library is the canonical tree over
 its batch export trees X_0, X_1, … in batch order. Appending batch i keeps that shape with
@@ -767,8 +768,9 @@ and all of its recursors, the auxiliary ones included.
 expression-node counts of admission units. It records each proposed batch in export
 context and replays its certificate to obtain the exact ordered imports and public
 exports. It accepts a batch only if all external import cores occur in the initial tree
-or in earlier accepted batches. An over-budget batch is bisected and its halves are
-recorded in order for acceptance. Strict mode excludes a refused singleton together
+or in earlier accepted batches. An over-budget batch is bisected unless the recorder
+can isolate a single dense unit in a streamed full export (section 7.8). Strict mode
+excludes a refused singleton together
 with dependents that require its missing cores. Assume mode collects the missing
 externally imported cores in a tree A of new assumptions. Its initial root is A on
 an empty base or node(M, A) on a nonempty supplied base M. The CLI uses strict mode.
@@ -2671,14 +2673,39 @@ or needs a cut. A `plan_extension` event reports each pooled retry. The
 planning timings count pooled retries, speculative starts, and other
 recordings completed while a retry was running.
 
-The fixed recorder stack and ordered acceptance keep the plan independent of
-worker count and completion order. A signal, cgroup kill or transport error
+For full strict streaming runs the planner spends one in three proposal
+dispatches on ranges containing large estimated units, then on ranges from
+the far end of the export. These requests count against the same lookahead.
+If an admission added at least half the live-row cap before its range failed,
+a `plan_outlier` event identifies it. The planner queues a single extended
+retry and records the ranges on either side separately. If attribution is
+ambiguous it keeps bisecting. A waiting extension can reserve the next
+available memory ahead of speculative work.
+
+While waiting for a recording, the planner can publish a completed batch
+whose dependencies are available from the base, earlier batches or earlier
+members of that batch. The replayed external imports must also be available.
+When a batch depends on an active extended recording, the planner may set
+aside the affected units and their dependents and record the independent
+remainder again, preserving relative order and whole admission units.
+These batches pass the same export, row and shape checks. Each receives
+the next publication index and bypasses refill. The timing report counts
+these logical batches in `ready_batches`. Completion order can change
+packing and the resulting accumulator root. Standalone planning, partial
+runs, restricted selections, recovery selections and explicit recording
+limits retain ordered acceptance.
+
+A signal, cgroup kill or transport error
 permits a retry alone in the scope. If an isolated recorder is killed by the
 scope limit, the planner can wait for a larger allowance and retry that
 recording, up to its full cap. The planner accounts for active recorders
 through the cut and archive writes. Running out of scope
 memory fails planning, even with `--partial`. Only a killed planner process with a corresponding
-scope kill count can trigger a planner restart.
+scope kill count can trigger a planner restart. On restart the supervisor
+passes the published descriptor IDs alongside the new planning lease. The
+planner replays that prefix in publication order before scheduling remaining
+units. A prefix ending inside a cut replays the whole logical admission.
+The supervisor checks each replayed ID against the original stream.
 A capped census result is advisory, including for a declaration block.
 Classification of an emitted failure uses the native checker on that singleton.
 A recorder defect, importer commitment mismatch or internal panic fails planning.
@@ -2701,7 +2728,7 @@ adopting early proofs at their canonical indices.
 The run lock protects the binding, recording checkpoints and published index.
 A recording checkpoint identifies the exact unit request and row cap under the
 binding. A resumed planner checks its certificate checksum and applies the same
-ordered acceptance rules. Each ordinary certificate is
+dependency and budget checks. Each ordinary certificate is
 `certificates/<statement-key>.bin` with a `.check` sidecar binding the bytes and
 row count to the run configuration. Cut certificates are addressed by their
 witness SHA-256 in `jobs/`. The certificate cache hard-links those witnesses on
