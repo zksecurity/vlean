@@ -235,19 +235,21 @@ fn large_proposal(unit: &Unit, budget: Budget) -> bool {
     unit.work.rows >= budget.rows.div_ceil(2)
 }
 
+fn proposal_budget(budget: Budget) -> Budget {
+    // Discount proposals only. Recording and shape checks decide what fits.
+    Budget {
+        rows: budget.rows.saturating_mul(88) / 100,
+        memory_mib: 1700 + budget.memory_mib.saturating_sub(1700).saturating_mul(88) / 100,
+    }
+}
+
 fn ranges(
     units: &[Unit],
     budget: Budget,
     selection: &Selection,
     streaming: bool,
 ) -> Vec<Vec<usize>> {
-    // Long ranges of small declarations share much more of the certificate
-    // than a few large declarations do. Only discount proposals. Recording,
-    // shape checks and bisection still decide what can actually be proved.
-    let target = Budget {
-        rows: budget.rows.saturating_mul(88) / 100,
-        memory_mib: 1700 + budget.memory_mib.saturating_sub(1700).saturating_mul(88) / 100,
-    };
+    let target = proposal_budget(budget);
     let mut groups = Vec::new();
     let mut group = Vec::new();
     let mut work = Work::default();
@@ -710,7 +712,7 @@ fn record_with_replay(
                 )));
             }
             Err(error) => {
-                return Err(error).wrap_err("reference-check failed for the recorded batch")
+                return Err(error).wrap_err("reference-check failed for the recorded batch");
             }
         };
         let imports: Vec<_> = checked.imports.iter().map(core).collect();
@@ -805,6 +807,7 @@ fn record_with_replay(
     })
 }
 
+mod dependency_ready;
 mod discovery;
 #[cfg(test)]
 mod outlier_tests;
@@ -1689,7 +1692,9 @@ impl Recorder<'_> {
             let detail = if oom {
                 format!("exhausted planning scope memory ({scope})")
             } else {
-                format!("recorder was killed by SIGKILL ({scope}). Memory exhaustion is likely but was not confirmed by the scope")
+                format!(
+                    "recorder was killed by SIGKILL ({scope}). Memory exhaustion is likely but was not confirmed by the scope"
+                )
             };
             eyre::bail!(
                 "recording-memory: {unit}, {phase} phase, at least {rows} live rule rows observed; {detail}. If VLEAN_RECORD_MEMORY_MIB lowers the scope cap, raise or remove that override. Otherwise free host or slice memory. Use --record-rows with --partial for a deterministic partial publication"
@@ -2674,7 +2679,8 @@ impl<'a> Consumer<'a> {
                         format!("certificate: {error:#}")
                     }
                     Err(error) => {
-                        return Err(error).wrap_err_with(|| format!("cut {}", unit.entries[0].name))
+                        return Err(error)
+                            .wrap_err_with(|| format!("cut {}", unit.entries[0].name));
                     }
                 }
             } else {
@@ -2781,23 +2787,23 @@ pub(super) fn plan(
             && selection.isolated.is_empty()
             && selection.record_rows.is_none()
     });
-    let mut groups = ranges(&units, budget, selection, stream.is_some());
+    let groups = if stream.is_some() {
+        Vec::new()
+    } else {
+        ranges(&units, budget, selection, false)
+    };
     let prefix = stream
         .map(|(run, _)| pipeline::replay_prefix(run))
         .transpose()?
         .unwrap_or_default();
-    if !prefix.is_empty() {
-        let published: HashSet<_> = prefix.iter().flat_map(|(g, _)| g.iter().copied()).collect();
-        ensure!(
-            published.iter().all(|&i| i < units.len()),
-            "replay outside export"
-        );
-        for group in &mut groups {
-            group.retain(|i| !published.contains(i));
-        }
-        groups.retain(|group| !group.is_empty());
-        groups.splice(..0, prefix.iter().map(|(group, _)| group.clone()));
-    }
+    ensure!(
+        prefix
+            .iter()
+            .flat_map(|(group, _)| group)
+            .all(|&i| i < units.len()),
+        "replay outside export"
+    );
+    let replay_groups: Vec<_> = prefix.iter().map(|(group, _)| group.clone()).collect();
     timings.partition = start.elapsed();
     timings.proposed = groups.len();
     let provider_names = units
@@ -2882,7 +2888,11 @@ pub(super) fn plan(
         units: &units,
         budget,
         selection,
-        groups: &groups,
+        groups: if stream.is_some() {
+            &replay_groups
+        } else {
+            &groups
+        },
         pool: None,
         count: 0,
         require_fork: workers.is_some(),
@@ -2892,15 +2902,20 @@ pub(super) fn plan(
         ordinary_mib: 0,
         buffered: BTreeMap::new(),
         next: 0,
-        next_retry: groups.len(),
+        next_retry: groups.len() + prefix.len(),
         pending: VecDeque::new(),
         reserve_hint: BTreeMap::new(),
         splits: SplitQueue::default(),
         resolved_through: None,
-        discovery: stream.map(|_| Discovery::new(&groups, &units, prefix.len(), budget.rows)),
+        discovery: None,
         replay: prefix.len(),
     };
-    if let Some(workers) = workers.filter(|_| !groups.is_empty()) {
+    let demand = if stream.is_some() {
+        units.len()
+    } else {
+        groups.len()
+    };
+    if let Some(workers) = workers.filter(|_| demand > 0) {
         // The median full-library batch uses about 61% of the row budget.
         // Scope pressure can retire a worker and retry its job.
         let reserve = typical_recording_mib(budget);
@@ -2909,11 +2924,11 @@ pub(super) fn plan(
         let (count, reason) = if recorder.memory.is_some() {
             recorder.refresh_memory(0)?;
             (
-                workers.requested.min(groups.len()),
+                workers.requested.min(demand),
                 "elastic planning scope".into(),
             )
         } else {
-            workers.bounded_count(groups.len(), Some(reserve), "batch ranges")
+            workers.bounded_count(demand, Some(reserve), "batch ranges")
         };
         let count = count.max(1);
         ensure!(
@@ -2928,7 +2943,7 @@ pub(super) fn plan(
         workers.report_for("batch recording", count, &reason);
     }
     let mut progress = crate::timing::Progress::new("batch_recording");
-    for (index, group) in groups.iter().enumerate() {
+    for (index, group) in recorder.groups.iter().enumerate() {
         consumer.replaying = index < prefix.len();
         if consumer.replaying && prefix[index].1 {
             recorder
@@ -2948,6 +2963,17 @@ pub(super) fn plan(
             units.len(),
             consumer.singleton_estimate,
         );
+    }
+    if stream.is_some() {
+        consumer.replaying = false;
+        consumer.publishing_ready = true;
+        dependency_ready::run(
+            &mut consumer,
+            &mut recorder,
+            &provider_units,
+            &mut progress,
+            &mut timings,
+        )?;
     }
     consumer.flush(&recorder, &mut timings)?;
     drop(recorder.pool.take());

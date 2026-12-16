@@ -1,0 +1,751 @@
+use super::*;
+use std::cmp::Reverse;
+
+/// Every edge counts one distinct dependency core. Several edges from the
+/// same unit can become available together when a whole block is placed.
+struct Ready {
+    missing: Vec<usize>,
+    claimed: Vec<bool>,
+    ordinary: BTreeSet<usize>,
+    priority: BTreeSet<(Reverse<usize>, usize)>,
+    large: BTreeSet<usize>,
+}
+
+impl Ready {
+    fn new(consumer: &mut Consumer<'_>, budget: Budget) -> Self {
+        for unit in consumer.units {
+            if unit.cores.iter().all(|c| consumer.base.contains(c))
+                || consumer.missing_provider[unit.index]
+                || consumer.coverage_refusal(unit).is_some()
+            {
+                consumer.eligible(&[unit.index]);
+            }
+        }
+        let mut ready = Self {
+            missing: consumer
+                .units
+                .iter()
+                .map(|unit| {
+                    unit.deps
+                        .iter()
+                        .filter(|c| !consumer.available.contains(*c))
+                        .count()
+                })
+                .collect(),
+            claimed: vec![false; consumer.units.len()],
+            ordinary: BTreeSet::new(),
+            priority: BTreeSet::new(),
+            large: BTreeSet::new(),
+        };
+        for unit in consumer.units {
+            if ready.missing[unit.index] == 0 {
+                ready.insert(unit.index, consumer, budget);
+            }
+        }
+        ready
+    }
+
+    fn insert(&mut self, i: usize, consumer: &Consumer<'_>, budget: Budget) {
+        if self.claimed[i] || consumer.statuses[i].is_some() || consumer.blocked[i] {
+            return;
+        }
+        if large_proposal(&consumer.units[i], budget) {
+            self.large.insert(i);
+        } else {
+            self.ordinary.insert(i);
+            self.priority
+                .insert((Reverse(consumer.dependents[i].len()), i));
+        }
+    }
+
+    fn placed(&mut self, provider: usize, consumer: &Consumer<'_>, budget: Budget) {
+        for &i in &consumer.dependents[provider] {
+            // Previously replayed units were accounted for at initialization.
+            if consumer.statuses[i].is_none() {
+                self.missing[i] -= 1;
+                if self.missing[i] == 0 {
+                    self.insert(i, consumer, budget);
+                }
+            }
+        }
+    }
+
+    fn take(
+        &mut self,
+        consumer: &Consumer<'_>,
+        budget: Budget,
+        prefer_large: bool,
+        prioritize: bool,
+    ) -> Vec<usize> {
+        if prefer_large || self.ordinary.is_empty() {
+            if let Some(i) = self.large.pop_first() {
+                self.claimed[i] = true;
+                return vec![i];
+            }
+        }
+        let first = if prioritize {
+            self.priority.first().map(|&(_, i)| i)
+        } else {
+            self.ordinary.first().copied()
+        };
+        let Some(mut i) = first else {
+            return Vec::new();
+        };
+        let mut group = Vec::new();
+        let mut work = Work::default();
+        let mut local = BTreeSet::new();
+        let mut local_edges = HashMap::<usize, usize>::new();
+        let target = proposal_budget(budget);
+        loop {
+            let from_pool = self.ordinary.remove(&i);
+            if from_pool {
+                self.priority
+                    .remove(&(Reverse(consumer.dependents[i].len()), i));
+            } else {
+                local.remove(&i);
+            }
+            self.claimed[i] = true;
+            group.push(i);
+            work = work.plus(proposal_price(consumer.units[i].work, budget.rows));
+            for &child in &consumer.dependents[i] {
+                if child <= i
+                    || self.claimed[child]
+                    || consumer.statuses[child].is_some()
+                    || consumer.blocked[child]
+                    || self.missing[child] == 0
+                    || large_proposal(&consumer.units[child], budget)
+                {
+                    continue;
+                }
+                let edges = local_edges.entry(child).or_default();
+                *edges += 1;
+                if *edges == self.missing[child] {
+                    local.insert(child);
+                }
+            }
+            let Some(next) = self
+                .ordinary
+                .range((std::ops::Bound::Excluded(i), std::ops::Bound::Unbounded))
+                .next()
+                .into_iter()
+                .chain(local.first())
+                .copied()
+                .min()
+            else {
+                break;
+            };
+            let price = proposal_price(consumer.units[next].work, budget.rows);
+            if !work.plus(price).fits(target) {
+                break;
+            }
+            i = next;
+        }
+        group
+    }
+}
+
+struct Parked {
+    request: Request,
+    reply: Option<Reply>,
+    charge: u64,
+}
+
+#[derive(Default)]
+struct Queue {
+    pending: VecDeque<Request>,
+    extensions: VecDeque<Request>,
+    isolated: VecDeque<Request>,
+    active: BTreeMap<usize, Request>,
+    parked: BTreeMap<usize, Vec<Parked>>,
+    parked_bytes: u64,
+    completed: VecDeque<(Request, Reply)>,
+}
+
+impl Queue {
+    fn retry(&mut self, recorder: &mut Recorder<'_>, units: Vec<usize>, extended: bool) {
+        let index = recorder.next_retry;
+        recorder.next_retry += 1;
+        let mut request = Request::new(index, units);
+        request.extended = extended;
+        if extended {
+            self.extensions.push_back(request);
+        } else {
+            self.pending.push_front(request);
+        }
+    }
+
+    fn wake(&mut self, unit: usize) {
+        for parked in self.parked.remove(&unit).into_iter().flatten() {
+            self.parked_bytes -= parked.charge;
+            match parked.reply {
+                Some(reply) => self.completed.push_back((parked.request, reply)),
+                None if parked.request.extended => self.extensions.push_back(parked.request),
+                None => self.pending.push_front(parked.request),
+            }
+        }
+    }
+
+    // Split children retain ownership but can depend on a sibling's
+    // placement. Earlier units in the same request satisfy local edges.
+    fn check_static(
+        &mut self,
+        mut request: Request,
+        consumer: &mut Consumer<'_>,
+        providers: &HashMap<Words, usize>,
+    ) -> Result<Option<Request>> {
+        let mut local = HashSet::new();
+        for &i in &request.units {
+            if consumer.blocked[i] {
+                continue;
+            }
+            for core in &consumer.units[i].deps {
+                if consumer.available.contains(core) || local.contains(core) {
+                    continue;
+                }
+                let provider = *providers
+                    .get(core)
+                    .ok_or_else(|| eyre!("missing provider for ready unit {i}"))?;
+                if !consumer.blocked[provider] {
+                    self.parked.entry(provider).or_default().push(Parked {
+                        request,
+                        reply: None,
+                        charge: 0,
+                    });
+                    return Ok(None);
+                }
+            }
+            local.extend(consumer.units[i].cores.iter().copied());
+        }
+        request.units = consumer.eligible(&request.units);
+        Ok((!request.units.is_empty()).then_some(request))
+    }
+
+    fn park(
+        &mut self,
+        recorder: &Recorder<'_>,
+        provider: usize,
+        request: Request,
+        reply: Reply,
+        bytes_per_job: u64,
+    ) {
+        // Charge both the reply frame and witness scratch. When the bound is
+        // reached keep just the request, still owned by this wait list.
+        let mut charge = bytes_per_job;
+        if let Outcome::Cut { pieces, .. } = &reply.outcome {
+            charge = charge.saturating_mul(pieces.len() as u64);
+        }
+        let cap = bytes_per_job.saturating_mul(2).min(
+            recorder
+                .run_dir
+                .and_then(super::super::fork_workers::storage_headroom)
+                .unwrap_or(u64::MAX)
+                / 4,
+        );
+        let (reply, charge) = if self.parked_bytes.saturating_add(charge) <= cap {
+            (Some(reply), charge)
+        } else {
+            if matches!(reply.outcome, Outcome::Recorded { .. }) {
+                recorder.discard_result(&reply);
+            }
+            (None, 0)
+        };
+        self.parked_bytes += charge;
+        self.parked.entry(provider).or_default().push(Parked {
+            request,
+            reply,
+            charge,
+        });
+    }
+}
+
+fn process(
+    consumer: &mut Consumer<'_>,
+    recorder: &mut Recorder<'_>,
+    queue: &mut Queue,
+    ready: &mut Ready,
+    providers: &HashMap<Words, usize>,
+    request: Request,
+    mut reply: Reply,
+    bytes_per_job: u64,
+    timings: &mut PlanTimings,
+) -> Result<()> {
+    ensure!(
+        request.units == reply.indices,
+        "ready recorder changed its admission units"
+    );
+    if let Outcome::Fatal(reason) = &reply.outcome {
+        eyre::bail!("recording batch starting at {}: {reason}", reply.indices[0]);
+    }
+
+    let imports = match &reply.outcome {
+        Outcome::Recorded {
+            imports,
+            exports,
+            rows,
+            shape,
+            ..
+        } => {
+            ensure!(
+                *exports == consumer.outputs(&reply.indices),
+                "batch recorder returned wrong exports"
+            );
+            ensure!(
+                *rows <= recorder.budget.rows,
+                "batch recorder exceeded row budget"
+            );
+            recorder
+                .budget
+                .check_shape(*shape)
+                .is_ok()
+                .then_some(imports)
+        }
+        Outcome::Cut { imports, .. } => Some(imports),
+        _ => None,
+    };
+    let eligible = consumer.eligible(&request.units);
+    if eligible != request.units {
+        // A refusal may have blocked units while the recorder was running.
+        recorder.discard_result(&reply);
+        timings.filtered += 1;
+        if !eligible.is_empty() {
+            queue.retry(recorder, eligible, request.extended);
+        }
+    } else if let Some(core) = imports.and_then(|imports| {
+        imports
+            .iter()
+            .find(|core| !consumer.available.contains(*core))
+    }) {
+        let provider = *providers
+            .get(core)
+            .ok_or_else(|| eyre!("recorded import differs from importer"))?;
+        ensure!(
+            !request.units.contains(&provider),
+            "recorded batch imports one of its own exports"
+        );
+        if consumer.statuses[provider].is_none() && !consumer.blocked[provider] {
+            queue.park(recorder, provider, request, reply, bytes_per_job);
+            return Ok(());
+        }
+        // A failed actual provider can affect just one member of a batch.
+        split_or_resolve(consumer, recorder, queue, request, reply, timings)?;
+        return Ok(());
+    } else if matches!(reply.outcome, Outcome::Escalate) {
+        ensure!(
+            request.units.len() == 1 && !request.extended,
+            "invalid extended recording probe"
+        );
+        timings.worker.add(std::mem::take(&mut reply.timings));
+        timings.attempts += 1;
+        queue.retry(recorder, request.units, true);
+        return Ok(());
+    } else {
+        split_or_resolve(consumer, recorder, queue, request, reply, timings)?;
+        for i in eligible {
+            if matches!(consumer.statuses[i], Some(UnitStatus::Covered)) {
+                ready.placed(i, consumer, recorder.budget);
+                queue.wake(i);
+            } else if consumer.statuses[i].is_some() {
+                queue.wake(i);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn split_or_resolve(
+    consumer: &mut Consumer<'_>,
+    recorder: &mut Recorder<'_>,
+    queue: &mut Queue,
+    request: Request,
+    reply: Reply,
+    timings: &mut PlanTimings,
+) -> Result<()> {
+    let split = request.units.len() > 1
+        && match &reply.outcome {
+            Outcome::Budget(_)
+            | Outcome::Retry(_)
+            | Outcome::Refused(_)
+            | Outcome::Outlier { .. } => true,
+            Outcome::Recorded { imports, shape, .. } => {
+                recorder.budget.check_shape(*shape).is_err()
+                    || consumer.missing_import(imports)?.is_some()
+            }
+            _ => false,
+        };
+    if !split {
+        let accepted = consumer.accepted;
+        consumer.resolve(recorder, request.index, request.units, reply, timings)?;
+        timings.ready_batches += usize::from(consumer.accepted != accepted);
+        return Ok(());
+    }
+    if reply.cached {
+        timings.cache_hits += 1;
+    } else {
+        timings.attempts += 1;
+    }
+    if let Outcome::Outlier { unit, .. } = reply.outcome {
+        ensure!(
+            request.units.contains(&unit),
+            "outlier outside its admission group"
+        );
+        for part in discovery::partition(&request.units, unit).rev() {
+            queue.retry(recorder, part.to_vec(), part == [unit]);
+        }
+        timings.outliers += 1;
+        eprintln!(
+            "{}",
+            serde_json::json!({"event": "plan_outlier", "unit": unit, "range_units": request.units.len()})
+        );
+    } else {
+        let (left, right) = request.units.split_at(request.units.len() / 2);
+        queue.retry(recorder, right.to_vec(), false);
+        queue.retry(recorder, left.to_vec(), false);
+        timings.splits += 1;
+    }
+    recorder.discard_result(&reply);
+    timings.worker.add(reply.timings);
+    Ok(())
+}
+
+pub(super) fn run(
+    consumer: &mut Consumer<'_>,
+    recorder: &mut Recorder<'_>,
+    providers: &HashMap<Words, usize>,
+    progress: &mut crate::timing::Progress,
+    timings: &mut PlanTimings,
+) -> Result<()> {
+    let mut ready = Ready::new(consumer, recorder.budget);
+    let mut queue = Queue::default();
+    let bytes_per_job = recorder.budget.recording_limit().saturating_mul(768).max(1);
+    let extended_mib = FIRST_EXTENDED_GRANT_MIB.max(recording_reservation(
+        recorder.ordinary_mib,
+        recorder.budget,
+        0,
+        true,
+    ));
+
+    loop {
+        while let Some((request, reply)) = queue.completed.pop_front() {
+            process(
+                consumer,
+                recorder,
+                &mut queue,
+                &mut ready,
+                providers,
+                request,
+                reply,
+                bytes_per_job,
+                timings,
+            )?;
+            progress.update(
+                consumer.accepted,
+                consumer.units.len(),
+                consumer.singleton_estimate,
+            );
+        }
+        // A replayed prefix may already cover the entire input.
+        if recorder.pool.is_none() && recorder.count != 0 {
+            ensure!(
+                super::super::fork_workers::wait_for_coordinator_threads(),
+                "cannot restart ready recorders with an active coordinator thread"
+            );
+            recorder.start(recorder.count, "batch")?;
+        }
+        let active = recorder
+            .pool
+            .iter()
+            .flat_map(|pool| &pool.workers)
+            .filter_map(|worker| worker.job.as_ref());
+        let mut reserved: u64 = active.clone().map(|job| job.reserved_mib).sum();
+        let mut extending = active.filter(|job| job.extended_unit.is_some()).count();
+        let may_dispatch = recorder.refresh_memory(reserved)?;
+        let ceiling = match &recorder.memory {
+            Some(memory) if memory.lease.state != pipeline::LeaseState::Fixed => {
+                memory.lease.mib.max(memory.max_mib / 2).min(memory.max_mib)
+            }
+            _ => recorder
+                .available_mib
+                .saturating_add(pipeline::COORDINATOR_MIB),
+        };
+        let (slots, grant) = extension_window(
+            recorder.count,
+            extending + queue.extensions.len(),
+            recorder.ordinary_mib,
+            extended_mib,
+            ceiling,
+        );
+        if let Some(memory) = recorder.memory.as_mut() {
+            if grant > 0 {
+                memory.request(grant);
+            } else {
+                memory.release();
+            }
+        }
+        let width = recorder
+            .run_dir
+            .and_then(super::super::fork_workers::storage_headroom)
+            .map_or(recorder.count, |bytes| {
+                (bytes / bytes_per_job).max(1) as usize
+            });
+        let scope = recorder
+            .memory
+            .as_ref()
+            .and_then(|_| pipeline::scope_directory().ok());
+        let before = scope_oom_counters(scope.as_deref());
+        let pool = recorder.pool.as_mut();
+        let idle = pool
+            .into_iter()
+            .flat_map(|pool| &mut pool.workers)
+            .filter(|worker| worker.job.is_none() && worker.pid.is_some());
+        for worker in idle {
+            if !may_dispatch || queue.active.len() >= width {
+                break;
+            }
+            let extend = extending < slots
+                && reserved.saturating_add(extended_mib) <= recorder.available_mib
+                && (extending as u64 + 1) * extended_mib + recorder.ordinary_mib
+                    <= recorder.available_mib;
+            let (request, reserve) =
+                if let Some(request) = extend.then(|| queue.extensions.pop_front()).flatten() {
+                    extending += 1;
+                    timings.pooled_extensions += 1;
+                    timings.speculative_extensions += 1;
+                    (request, extended_mib)
+                } else {
+                    let reservation = |indices: &[usize]| match indices {
+                        [i] => recording_reservation(
+                            recorder.ordinary_mib,
+                            recorder.budget,
+                            recorder.units[*i].work.rows,
+                            cut_jobs::may_split(&recorder.units[*i], &recorder.src),
+                        ),
+                        _ => recorder.ordinary_mib,
+                    };
+                    if !recording_fits(reserved, recorder.ordinary_mib, recorder.available_mib) {
+                        break;
+                    }
+                    // Rejected providers can invalidate queued or formerly ready work.
+                    ready.ordinary.retain(|i| !consumer.blocked[*i]);
+                    ready.priority.retain(|&(_, i)| !consumer.blocked[i]);
+                    ready.large.retain(|i| !consumer.blocked[*i]);
+                    if let Some(request) = queue
+                        .pending
+                        .iter()
+                        .position(|request| {
+                            recording_fits(
+                                reserved,
+                                reservation(&request.units),
+                                recorder.available_mib,
+                            )
+                        })
+                        .and_then(|pos| queue.pending.remove(pos))
+                    {
+                        let reserve = reservation(&request.units);
+                        (request, reserve)
+                    } else {
+                        let large_fits = ready.large.first().is_some_and(|&i| {
+                            recording_fits(reserved, reservation(&[i]), recorder.available_mib)
+                        });
+                        if ready.ordinary.is_empty() && !large_fits {
+                            break;
+                        }
+                        let units = ready.take(
+                            consumer,
+                            recorder.budget,
+                            large_fits && timings.proposed % 3 == 0,
+                            timings.proposed % 4 == 1,
+                        );
+                        if units.is_empty() {
+                            break;
+                        }
+                        let index = recorder.next_retry;
+                        recorder.next_retry += 1;
+                        timings.proposed += 1;
+                        let reserve = reservation(&units);
+                        let request = Request::new(index, units);
+                        if !recording_fits(reserved, reserve, recorder.available_mib) {
+                            queue.pending.push_back(request);
+                            continue;
+                        }
+                        (request, reserve)
+                    }
+                };
+            let Some(request) = queue.check_static(request, consumer, providers)? else {
+                continue;
+            };
+            let index = request.index;
+            if let Err(error) = worker.dispatch.as_ref().unwrap().send(Request {
+                units: request.units.clone(),
+                ..request
+            }) {
+                eprintln!("batch recorder transport failed: {error:#}; retrying alone");
+                worker.terminate();
+                worker.reap();
+                queue.isolated.push_back(request);
+                timings.retries += 1;
+                continue;
+            }
+            reserved += reserve;
+            worker.job = Some(Job {
+                index,
+                reserved_mib: reserve,
+                extended_unit: request.extended.then(|| request.units[0]),
+            });
+            queue.active.insert(index, request);
+        }
+        let active_width = queue.active.len();
+        if recorder.memory.is_some() && recorder.active_width != active_width {
+            recorder.active_width = active_width;
+            eprintln!(
+                "{}",
+                serde_json::json!({"event": "plan_recorders",
+                    "active": active_width, "pool": recorder.count, "reserved_mib": reserved,
+                    "available_mib": recorder.available_mib,
+                })
+            );
+        }
+        if active_width != 0 {
+            let pool = recorder.pool.as_mut().unwrap();
+            let start = Instant::now();
+            let mut fault_status = None;
+            let result = Recorder::receive_with_status(pool, &mut fault_status);
+            timings.wait += start.elapsed();
+            match result {
+                Ok(Some(reply)) => {
+                    timings.out_of_order += usize::from(
+                        queue
+                            .active
+                            .first_key_value()
+                            .is_some_and(|(&first, _)| first != reply.index),
+                    );
+                    let request = queue.active.remove(&reply.index).unwrap();
+                    timings.completions_during_extension +=
+                        usize::from(pool.workers.iter().any(|worker| {
+                            worker
+                                .job
+                                .as_ref()
+                                .is_some_and(|job| job.extended_unit.is_some())
+                        }));
+                    queue.completed.push_back((request, reply));
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    let failed = queue
+                        .active
+                        .keys()
+                        .copied()
+                        .find(|&index| {
+                            !pool.workers.iter().any(|worker| {
+                                worker.job.as_ref().is_some_and(|job| job.index == index)
+                            })
+                        })
+                        .ok_or(error)?;
+                    let request = queue.active.remove(&failed).unwrap();
+                    eprintln!("batch recorder transport failed for job {failed}; retrying alone");
+                    if confirmed_recorder_oom(
+                        fault_status,
+                        before,
+                        scope_oom_counters(scope.as_deref()),
+                    ) && queue.active.is_empty()
+                    {
+                        recorder.grow_after_recorder_kill(request.extended)?;
+                    }
+                    queue.isolated.push_back(request);
+                    timings.retries += 1;
+                }
+            }
+            continue;
+        }
+        if !may_dispatch {
+            let start = Instant::now();
+            std::thread::sleep(Duration::from_millis(100));
+            timings.memory_wait += start.elapsed();
+            continue;
+        }
+        // Isolation uses the existing checked retry and hard memory limits.
+        // Wait for live jobs to finish before forking, and use ordinary work
+        // whenever an extension cannot run concurrently.
+        let fallback = queue
+            .isolated
+            .pop_front()
+            .or_else(|| queue.pending.pop_front())
+            .or_else(|| queue.extensions.pop_front());
+        if let Some(request) = fallback {
+            if let Some(request) = queue.check_static(request, consumer, providers)? {
+                drop(recorder.pool.take());
+                let reply = recorder.exclusive_attempt(
+                    request.index,
+                    request.units.clone(),
+                    request.extended,
+                )?;
+                queue.completed.push_back((request, reply));
+            }
+            continue;
+        }
+        if !ready.ordinary.is_empty() || !ready.large.is_empty() {
+            // A transport fault can retire the last worker.
+            drop(recorder.pool.take());
+            continue;
+        }
+        if let Some((_, parked)) = queue.parked.first_key_value() {
+            if let Some(&terminal) = queue
+                .parked
+                .keys()
+                .find(|&&i| consumer.statuses[i].is_some() || consumer.blocked[i])
+            {
+                queue.wake(terminal);
+                continue;
+            }
+            // Actual imports may form a cycle between groups that have
+            // unrelated members. Bisect one group to release those members.
+            let (provider, at) = queue
+                .parked
+                .iter()
+                .find_map(|(&provider, jobs)| {
+                    jobs.iter()
+                        .position(|job| job.request.units.len() > 1)
+                        .map(|at| (provider, at))
+                })
+                .ok_or_else(|| {
+                    eyre!(
+                        "unresolved recording dependencies at unit {}",
+                        parked[0].request.units[0]
+                    )
+                })?;
+            let jobs = queue.parked.get_mut(&provider).unwrap();
+            let parked = jobs.swap_remove(at);
+            if jobs.is_empty() {
+                queue.parked.remove(&provider);
+            }
+            queue.parked_bytes -= parked.charge;
+            if let Some(reply) = parked.reply {
+                recorder.discard_result(&reply);
+            }
+            let (left, right) = parked
+                .request
+                .units
+                .split_at(parked.request.units.len() / 2);
+            queue.retry(recorder, right.to_vec(), false);
+            queue.retry(recorder, left.to_vec(), false);
+            timings.splits += 1;
+            continue;
+        }
+        break;
+    }
+    if let Some(memory) = recorder.memory.as_mut() {
+        memory.release();
+    }
+    for i in 0..consumer.units.len() {
+        if consumer.statuses[i].is_none() {
+            ensure!(
+                consumer.blocked[i],
+                "unresolved dependency cycle at unit {i}"
+            );
+            ensure!(
+                consumer.eligible(&[i]).is_empty(),
+                "blocked unit {i} has no failed dependency"
+            );
+        }
+    }
+    Ok(())
+}
