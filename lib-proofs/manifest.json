@@ -129,6 +129,18 @@
       "sha256": "14667722acffb1327ed19d7b4c8c82fe15a28a481248b968931b6b545953cd86",
       "after": "68094dc86451610159e085e616f320da111a135a737a645652003b0673edada6",
       "opening": "Plausible.Configuration.mk.inj"
+    },
+    {
+      "library": "LeanSearchClient",
+      "revision": "4fb58e749ef3fc0395fe274f6cab70c2ea85f1c9",
+      "modules": [
+        "LeanSearchClient"
+      ],
+      "vlean_commit": "2fb9574c8ce7b25aeeff77227532947a1c77ec3a",
+      "export_sha256": "e410377cc420b837f5c100683f1ef841a7d82ecae6156eb3a75a1f7979fba2bf",
+      "sha256": "2f0e7d9747b0b6fe60f91f5b7bbb253660bb84cd5cf41c310d10e6ec50bb256a",
+      "after": "102f53d75e2802d61c5f71b0409b585236748f4966b3cf4a52795b7a4dc8ec76",
+      "opening": "LeanSearchClient.SearchServer.mk.inj"
     }
   ]
 }
