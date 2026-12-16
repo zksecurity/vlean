@@ -105,6 +105,8 @@ fn soft_limit_stops_inside_an_admission_and_retries_with_the_singleton_cap() -> 
         soft_rows: Some(limit),
         ..Attempt::default()
     };
+    let dir = std::env::temp_dir().join(format!("vlean-soft-outlier-{}", std::process::id()));
+    let cache = pipeline::Candidates::new(&dir)?;
     let mut attempt = |indices: &[usize], selection: &Selection, attempt| {
         record(
             &mut source,
@@ -112,20 +114,23 @@ fn soft_limit_stops_inside_an_admission_and_retries_with_the_singleton_cap() -> 
             indices,
             budget,
             selection,
-            None,
+            Some(&cache),
             None,
             &units,
             attempt,
         )
-        .map(|reply| reply.outcome)
     };
     let selection = Selection::default();
     assert!(matches!(
-        attempt(&[0, 2], &selection, soft)?,
+        attempt(&[0, 2], &selection, soft)?.outcome,
         Outcome::Outlier { unit: 2, rows, soft: true } if rows == limit
     ));
+    let cap = recording_cap(&[0, 2], budget, &selection);
+    assert!(cache
+        .read_recording::<Outcome>(&[0, 2], cap, budget.rows)?
+        .is_none());
     assert!(matches!(
-        attempt(&[2], &selection, soft)?,
+        attempt(&[2], &selection, soft)?.outcome,
         Outcome::Recorded { rows, extended_recording: false, .. } if rows > limit
     ));
     assert!(matches!(
@@ -136,13 +141,13 @@ fn soft_limit_stops_inside_an_admission_and_retries_with_the_singleton_cap() -> 
                 ..Selection::default()
             },
             soft
-        )?,
+        )?
+        .outcome,
         Outcome::Recorded { .. }
     ));
-    assert!(matches!(
-        attempt(&[0, 2], &selection, Attempt::default())?,
-        Outcome::Recorded { .. }
-    ));
+    let checkpoint = attempt(&[0, 2], &selection, soft)?;
+    assert!(checkpoint.cached && matches!(checkpoint.outcome, Outcome::Recorded { .. }));
+    std::fs::remove_dir_all(&dir)?;
     Ok(())
 }
 

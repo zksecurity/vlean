@@ -1504,6 +1504,68 @@ fn streaming_refills_the_window_while_the_first_recorder_is_busy() -> Result<()>
     Ok(())
 }
 
+fn streaming_soft_outliers_rejoin_coverage_without_extended_recording() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let flags = ["--strict", "--rows", "600", "--fork-workers"];
+    let baseline = tmp.0.join("baseline");
+    plan(&baseline, 3, &flags)?;
+    let baseline: serde_json::Value =
+        serde_json::from_slice(&fs::read(baseline.join("plan.json"))?)?;
+    for (name, workers, in_order) in [
+        ("single", 1, false),
+        ("forked", 3, false),
+        ("ordered", 3, true),
+    ] {
+        let run = tmp.0.join(name);
+        let mut command = planner(&run, workers);
+        command
+            .args(flags)
+            .env("VLEAN_STREAM_PLAN", "1")
+            .env("VLEAN_PLAN_TEST_SOFT_ROWS", "12");
+        if in_order {
+            command.env("VLEAN_PLAN_IN_ORDER", "1");
+        }
+        let output = planner_output(&mut command)?;
+        let stderr = std::str::from_utf8(&output.stderr)?;
+        ensure!(output.status.success(), "{name}: {stderr}");
+        let events: Vec<serde_json::Value> = stderr
+            .lines()
+            .filter_map(|line| serde_json::from_str(line).ok())
+            .filter(|event: &serde_json::Value| event["event"] == "plan_outlier")
+            .collect();
+        assert_eq!(events.is_empty(), in_order, "{name}: {stderr}");
+        assert!(events
+            .iter()
+            .all(|event| event["soft"] == true && event["rows"] == 12));
+        let stats = timing(&output.stderr)?;
+        assert_eq!(stats["pooled_extensions"], 0, "{name}: {stderr}");
+        assert_eq!(stats["outliers"], events.len(), "{name}: {stderr}");
+        let saved: serde_json::Value = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
+        assert_eq!(saved["inventory"], baseline["inventory"], "{name}");
+        let plan = vlean_plan::pipeline::read_plan(&run)?;
+        let mut indices: Vec<_> = plan
+            .batches
+            .iter()
+            .flat_map(|batch| batch.indices.iter().copied())
+            .collect();
+        indices.sort_unstable();
+        assert_eq!(indices, (0..10).collect::<Vec<_>>(), "{name}");
+        for event in events {
+            let unit = event["unit"].as_u64().unwrap() as usize;
+            let batch = plan
+                .batches
+                .iter()
+                .find(|batch| batch.indices == [unit])
+                .unwrap();
+            assert!(serde_json::to_value(batch)?
+                .get("extended_recording")
+                .is_none());
+        }
+    }
+
+    Ok(())
+}
+
 fn accepted_recordings_survive_interrupted_publication() -> Result<()> {
     let tmp = TempDir::new()?;
     let Some(shim) = certificate_io_fixture(&tmp.0)? else {
@@ -1618,6 +1680,11 @@ fn main() -> std::process::ExitCode {
             stringify!(streaming_refills_the_window_while_the_first_recorder_is_busy),
             streaming_refills_the_window_while_the_first_recorder_is_busy,
             false,
+        ),
+        (
+            stringify!(streaming_soft_outliers_rejoin_coverage_without_extended_recording),
+            streaming_soft_outliers_rejoin_coverage_without_extended_recording,
+            true,
         ),
         (
             stringify!(accepted_recordings_survive_interrupted_publication),
