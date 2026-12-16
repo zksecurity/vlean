@@ -1110,6 +1110,7 @@ impl Queue<'_> {
             q.staged.remove(&ticket);
             return adopted;
         } else if let Some(job) = self.active.iter_mut().find(|job| job.spec.key == key) {
+            conditional_event("placement_changed", ticket, Some(descriptor.index));
             job.child.cancel();
             entry.state = ConditionalState::Abandoned;
             return false;
@@ -1163,6 +1164,7 @@ impl Queue<'_> {
             if job.spec.key.0 == conditional::STAGE {
                 let entry = self.conditional.staged.get_mut(&job.spec.key.1).unwrap();
                 if matches!(entry.state, ConditionalState::Running) {
+                    conditional_event("cancelled", job.spec.key.1, None);
                     job.child.cancel();
                     entry.state = ConditionalState::Abandoned;
                 }

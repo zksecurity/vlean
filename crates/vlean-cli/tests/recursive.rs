@@ -1287,7 +1287,9 @@ fn check_conditional_kernel(scratch: PathBuf, fail: bool) -> Result<()> {
         .env("VLEAN_PLAN_TEST_WORKER_FAULT", "batch:0:gate")
         .env("VLEAN_PLAN_TEST_WORKER_GATE", &provider_gate)
         .env("VLEAN_MACHINE_MEMORY_MIB", "12288")
-        .env("VLEAN_PLAN_WORKERS", "3")
+        // Leave CPU for the provider's kernel while the conditional
+        // attempt is still running and publication keys are being built.
+        .env("VLEAN_PLAN_WORKERS", "2")
         .env("VLEAN_JOBS", "3")
         .env_remove("VLEAN_CPU_SLOTS")
         .env("VLEAN_KERNEL_THREADS", "2")
