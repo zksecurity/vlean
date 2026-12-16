@@ -262,7 +262,7 @@ fn serve<R: IndexedReply>(
 pub(super) struct Job {
     pub(super) index: usize,
     pub(super) reserved_mib: u64,
-    pub(super) extended: bool,
+    pub(super) extended_unit: Option<usize>,
 }
 
 #[derive(Debug)]
