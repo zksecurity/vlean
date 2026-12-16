@@ -93,6 +93,18 @@
       "sha256": "913e6eb3691895b4adf634aeb65ab87e08f4a5b0540acf4504fbd13057148c4d",
       "after": "196eb6c5155430f135437a81438db8d31d7d86b463120463020252094da64466",
       "opening": "Batteries.DList.mk.inj"
+    },
+    {
+      "library": "Qq",
+      "revision": "ff055a2fcc835935e0ae607339b455a5f5896b4b",
+      "modules": [
+        "Qq"
+      ],
+      "vlean_commit": "2fb9574c8ce7b25aeeff77227532947a1c77ec3a",
+      "export_sha256": "9bec625e1da930fba67a29e29e0d72ca63998d07b9e6d428e4930159f8fa25d1",
+      "sha256": "e527300407a094a9e9ae16ba68e0a60f6296f0771eab0321274caa94437cb978",
+      "after": "5920bb0b4ec5b0a953ce9b4201ec452f396c1bcf3cbaf0b84cd6bbc03f681f20",
+      "opening": "Qq.Impl.PatternVar.mk.inj"
     }
   ]
 }
