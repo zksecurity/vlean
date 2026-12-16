@@ -117,6 +117,18 @@
       "sha256": "0cc8f39bf69c4bd0cf92e038f736f5e08514e182fd3fc03ef81a27f9584da47d",
       "after": "73ed88917121bb8627a5806407217a3e1c20bb050a2cdeef1a3d27560a13ebdf",
       "opening": "Aesop.Hyp.mk.inj"
+    },
+    {
+      "library": "Plausible",
+      "revision": "054b228ce0ac61d767c6e71ba73a24728f191b72",
+      "modules": [
+        "Plausible"
+      ],
+      "vlean_commit": "2fb9574c8ce7b25aeeff77227532947a1c77ec3a",
+      "export_sha256": "ac7194f545e4edd60f86c2a202a03a155742f4c2c7ec2b8efd9c8da84c2030be",
+      "sha256": "14667722acffb1327ed19d7b4c8c82fe15a28a481248b968931b6b545953cd86",
+      "after": "68094dc86451610159e085e616f320da111a135a737a645652003b0673edada6",
+      "opening": "Plausible.Configuration.mk.inj"
     }
   ]
 }
