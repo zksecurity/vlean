@@ -2682,11 +2682,21 @@ The planner uses up to one in three proposal dispatches to discover expensive
 work early, prioritizing large estimates and then the far end of the export.
 Once a third of the window is occupied by distant requests, new dispatches
 favor the next ranges in export order.
-If an admission added at least half the live-row cap before its range failed,
-a `plan_outlier` event identifies it. The planner queues a single extended
-retry and records the ranges on either side separately. If attribution is
-ambiguous it keeps bisecting. A waiting extension can reserve the next
-available memory ahead of speculative work.
+During ordinary multi-unit recording the planner gives each admission a
+soft limit on additional live rows. It uses the larger of 65,536 and the
+batch cap divided by the unit count, rounded up. The batch cap takes
+precedence whenever it leaves less room. On a soft stop the planner
+discards the partial witness, queues the admission alone with the normal
+singleton limit and lets the other units proceed separately. A soft stop
+cannot exclude an admission or replace a recording checkpoint. Refill,
+prefix replay and singleton retries do not apply the soft limit.
+
+If one admission added at least half the live-row cap before the batch
+hit that cap, the planner queues an extended retry for that admission.
+It keeps bisecting when attribution is ambiguous. A `plan_outlier` event
+reports the unit, its additional rows and whether the stop was soft.
+A waiting extension can reserve the next available memory ahead of
+speculative work.
 
 While waiting for a recording, the planner can publish a completed batch
 whose dependencies are available from the base, earlier batches or earlier
