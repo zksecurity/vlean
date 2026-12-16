@@ -105,6 +105,18 @@
       "sha256": "e527300407a094a9e9ae16ba68e0a60f6296f0771eab0321274caa94437cb978",
       "after": "5920bb0b4ec5b0a953ce9b4201ec452f396c1bcf3cbaf0b84cd6bbc03f681f20",
       "opening": "Qq.Impl.PatternVar.mk.inj"
+    },
+    {
+      "library": "Aesop",
+      "revision": "66ff77cf0c4c898799e4b94d14db55f7a02d0c5a",
+      "modules": [
+        "Aesop"
+      ],
+      "vlean_commit": "2fb9574c8ce7b25aeeff77227532947a1c77ec3a",
+      "export_sha256": "0b2d1790a3d5a0d5a370b3604aa5138a76aae86bb1303a2d7e6c36132cd19419",
+      "sha256": "0cc8f39bf69c4bd0cf92e038f736f5e08514e182fd3fc03ef81a27f9584da47d",
+      "after": "73ed88917121bb8627a5806407217a3e1c20bb050a2cdeef1a3d27560a13ebdf",
+      "opening": "Aesop.Hyp.mk.inj"
     }
   ]
 }
