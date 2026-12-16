@@ -780,6 +780,7 @@ impl SplitQueue {
         next_retry: &mut usize,
         lookahead: usize,
         through: usize,
+        isolate_outliers: bool,
     ) -> usize {
         let before = pending.len();
         while self.scheduled.len() + 2 <= lookahead {
@@ -798,16 +799,15 @@ impl SplitQueue {
             let Some(reply) = buffered.get(&job) else {
                 continue;
             };
-            let at = match reply.outcome {
-                Outcome::Outlier { unit, .. } => reply.indices.binary_search(&unit).unwrap(),
-                _ => reply.indices.len() / 2,
+            let (left, right) = match reply.outcome {
+                // Only the streaming consumer isolates a dense unit.
+                // Match the midpoint split used by ordered plans otherwise.
+                Outcome::Outlier { unit, .. } if isolate_outliers => {
+                    let at = reply.indices.binary_search(&unit).unwrap();
+                    (&reply.indices[..at], &reply.indices[at + 1..])
+                }
+                _ => reply.indices.split_at(reply.indices.len() / 2),
             };
-            let (left, mut right) = reply.indices.split_at(at);
-            // The dense unit already has a singleton probe. Record its
-            // neighbours independently without including it in either half.
-            if matches!(reply.outcome, Outcome::Outlier { .. }) {
-                right = &right[1..];
-            }
             for half in [left, right] {
                 if half.is_empty() || self.scheduled.contains_key(half) {
                     continue;
@@ -1202,9 +1202,7 @@ impl Recorder<'_> {
                 && !consumer.publishing_ready
             {
                 consumer.publishing_ready = true;
-                let before = timings.accepted + timings.cuts;
                 consumer.consume_ready(self, index, &units, group, timings, lookahead)?;
-                timings.ready_batches += timings.accepted + timings.cuts - before;
                 consumer.publishing_ready = false;
             }
             let active = self
@@ -1264,6 +1262,7 @@ impl Recorder<'_> {
                 &mut self.next_retry,
                 lookahead,
                 *self.groups[group].last().unwrap(),
+                self.discovery.is_some(),
             );
             let pool = self.pool.as_mut().unwrap();
             let mut failed = None;
@@ -1457,9 +1456,7 @@ impl Recorder<'_> {
                             self.isolate(unit, &reply.indices, timings);
                         }
                     }
-                    if reply.index != index
-                        && !matches!(reply.outcome, Outcome::Outlier { .. } if self.discovery.is_none())
-                    {
+                    if reply.index != index {
                         self.splits.offer(&reply);
                     }
                     timings.out_of_order += usize::from(reply.index != index);
@@ -2910,7 +2907,7 @@ mod record_tests {
         let mut pending = VecDeque::new();
         let mut next = 10;
         let mut refill = |splits: &mut SplitQueue, buffered: &_, pending: &mut _| {
-            splits.replenish(buffered, pending, &mut next, 2, 3)
+            splits.replenish(buffered, pending, &mut next, 2, 3, false)
         };
         let parent = over_budget(0, 0..4);
         splits.offer(&parent);
@@ -2952,14 +2949,14 @@ mod record_tests {
             buffered.insert(reply.index, reply);
         }
         assert_eq!(
-            splits.replenish(&buffered, &mut pending, &mut next, 4, 3),
+            splits.replenish(&buffered, &mut pending, &mut next, 4, 3, false),
             2
         );
         let earlier = over_budget(0, 0..4);
         splits.offer(&earlier);
         buffered.insert(0, earlier);
         assert_eq!(
-            splits.replenish(&buffered, &mut pending, &mut next, 4, 3),
+            splits.replenish(&buffered, &mut pending, &mut next, 4, 3, false),
             2
         );
         assert_eq!(pending[2].units, [0, 1]);
@@ -2978,7 +2975,7 @@ mod record_tests {
             buffered.insert(reply.index, reply);
         }
         assert_eq!(
-            splits.replenish(&buffered, &mut pending, &mut next, 4, 7),
+            splits.replenish(&buffered, &mut pending, &mut next, 4, 7, false),
             4
         );
         // One worker dies, one reply survives the drain and two jobs

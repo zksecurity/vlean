@@ -91,7 +91,7 @@ fn both_sides_of_an_outlier_reuse_the_same_singleton_request() {
         let buffered = BTreeMap::from([(0, reply), (1, discovery::probe(1, unit))]);
         let mut pending = VecDeque::new();
         let mut next = 2;
-        splits.replenish(&buffered, &mut pending, &mut next, 8, 9);
+        splits.replenish(&buffered, &mut pending, &mut next, 8, 9, true);
         let group = &buffered[&0].indices;
         assert!(pending.iter().all(|request| !request.units.contains(&unit)));
         assert_eq!(splits.scheduled[&vec![unit]], 1);
@@ -101,5 +101,12 @@ fn both_sides_of_an_outlier_reuse_the_same_singleton_request() {
         assert!(parts
             .iter()
             .all(|part| splits.scheduled.contains_key(*part)));
+
+        let mut ordered = SplitQueue::default();
+        ordered.offer(&buffered[&0]);
+        pending.clear();
+        ordered.replenish(&buffered, &mut pending, &mut next, 8, 9, false);
+        assert_eq!(pending[0].units, [3, 4]);
+        assert_eq!(pending[1].units, [5, 8, 9]);
     }
 }

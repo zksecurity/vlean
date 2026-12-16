@@ -44,7 +44,10 @@ impl Consumer<'_> {
                     // Wait for unrelated providers so each repacked range can
                     // carry all the members independent of the extension.
                     && candidates.iter().any(|unit| deferred.contains(unit))
-                    && candidates.iter().filter(|unit| !deferred.contains(unit)).copied().eq(ready.iter().copied())
+                    && candidates
+                        .iter()
+                        .filter(|unit| !deferred.contains(unit))
+                        .eq(&ready)
                     && !recorder.splits.scheduled.contains_key(&ready)
                     && !repack.contains(&ready)
                 {
@@ -74,6 +77,7 @@ impl Consumer<'_> {
                 }
                 self.flush(recorder, timings)?;
                 self.resolve(recorder, group, units, reply, timings)?;
+                timings.ready_batches += 1;
             } else {
                 for units in repack {
                     let job = recorder.next_retry;
