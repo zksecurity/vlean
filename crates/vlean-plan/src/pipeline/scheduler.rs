@@ -904,6 +904,12 @@ struct Conditional {
     state: ConditionalState,
 }
 
+impl Conditional {
+    fn matches(&self, run: &Path, placed: &super::BatchJob) -> bool {
+        self.job.matches_batch(run, placed) && self.staged.matches_witness(run, placed)
+    }
+}
+
 struct ConditionalQueue {
     staged: BTreeMap<usize, Conditional>,
     placed: BTreeSet<String>,
@@ -1019,6 +1025,7 @@ impl Queue<'_> {
                 .values()
                 .any(|entry| entry.job.key == offer.job.key)
             || !conditional::has_disk(self.scopes.run)
+            || !conditional::scratch_matches(self.scopes.run, q.staged.len())
         {
             return Ok(());
         }
@@ -1035,12 +1042,16 @@ impl Queue<'_> {
             else {
                 return Ok(());
             };
-            if bytes - entry.job.reservation() + offer.job.reservation() > conditional::STAGED_BYTES
+            if (bytes - entry.job.reservation()).saturating_add(offer.job.reservation())
+                > conditional::STAGED_BYTES
             {
                 return Ok(());
             }
             q.staged.remove(&old);
             conditional_event("orphaned", old, None);
+            if !conditional::scratch_matches(self.scopes.run, q.staged.len()) {
+                return Ok(());
+            }
         }
         let ticket = q.next_ticket;
         q.next_ticket += 1;
@@ -1069,7 +1080,13 @@ impl Queue<'_> {
     fn bind_kernel(&mut self, descriptor: &super::BatchJob, id: &Id, kernel: &mut Work) -> bool {
         let q = &mut self.conditional;
         let Some((&ticket, entry)) = q.staged.iter_mut().find(|(_, entry)| {
-            entry.job.key == descriptor.key && !matches!(entry.state, ConditionalState::Abandoned)
+            entry.job.key == descriptor.key
+                && matches!(
+                    entry.state,
+                    ConditionalState::Pending
+                        | ConditionalState::Running
+                        | ConditionalState::Verified
+                )
         }) else {
             return false;
         };
@@ -1079,7 +1096,7 @@ impl Queue<'_> {
         let key = (conditional::STAGE, ticket);
         if matches!(entry.state, ConditionalState::Pending) {
             self.pending.retain(|work| work.key != key);
-        } else if entry.job.matches_batch(self.scopes.run, descriptor) {
+        } else if entry.matches(self.scopes.run, descriptor) {
             if matches!(entry.state, ConditionalState::Running) {
                 entry.state = ConditionalState::Placed(id.clone());
                 kernel.depends.push(key);
@@ -1120,7 +1137,7 @@ impl Queue<'_> {
                 && id
                     .read::<super::BatchJob>(self.scopes.run)
                     .is_ok_and(|descriptor| {
-                        entry.job.matches_batch(self.scopes.run, &descriptor)
+                        entry.matches(self.scopes.run, &descriptor)
                             && adopt_conditional(entry, self.scopes.run, &descriptor, ticket)
                     });
             if adopted {
@@ -1129,6 +1146,7 @@ impl Queue<'_> {
                 self.proved_rows += work.singleton_rows;
             } else {
                 self.pending[position].depends.retain(|k| *k != key);
+                conditional_event("fallback", ticket, Some(self.pending[position].key.1));
             }
         } else {
             conditional_event("orphaned", ticket, None);
@@ -1136,27 +1154,32 @@ impl Queue<'_> {
         q.staged.remove(&ticket);
     }
 
-    fn retire_unplaced(&mut self) {
-        self.conditional.placed.clear();
-        self.conditional.staged.retain(|&ticket, entry| {
-            let key = (conditional::STAGE, ticket);
-            match entry.state {
-                ConditionalState::Placed(_) | ConditionalState::Abandoned => true,
-                ConditionalState::Running => {
-                    let job = self
-                        .active
-                        .iter_mut()
-                        .find(|job| job.spec.key == key)
-                        .expect("running conditional kernel");
+    fn cancel_unplaced(&mut self) {
+        for job in &mut self.active {
+            if job.spec.key.0 == conditional::STAGE {
+                let entry = self.conditional.staged.get_mut(&job.spec.key.1).unwrap();
+                if matches!(entry.state, ConditionalState::Running) {
                     job.child.cancel();
                     entry.state = ConditionalState::Abandoned;
-                    true
                 }
-                ConditionalState::Verified | ConditionalState::Pending => {
-                    self.pending.retain(|work| work.key != key);
-                    conditional_event("orphaned", ticket, None);
-                    false
-                }
+            }
+        }
+    }
+
+    fn retire_unplaced(&mut self) {
+        self.cancel_unplaced();
+        self.conditional.placed.clear();
+        self.conditional.staged.retain(|&ticket, entry| {
+            if matches!(
+                entry.state,
+                ConditionalState::Pending | ConditionalState::Verified
+            ) {
+                let key = (conditional::STAGE, ticket);
+                self.pending.retain(|work| work.key != key);
+                conditional_event("orphaned", ticket, None);
+                false
+            } else {
+                true
             }
         });
     }
@@ -1833,7 +1856,10 @@ impl Queue<'_> {
         let current = plan.spec.mib;
         let need = control.need.min(self.machine.recording_mib);
         match planner_demand(need, current, free.mib) {
-            Demand::Drain => return Ok(true),
+            Demand::Drain => {
+                self.cancel_unplaced();
+                return Ok(true);
+            }
             Demand::Grow(target) => {
                 control.apply(plan, target)?;
                 return Ok(false);
@@ -2105,6 +2131,26 @@ impl Queue<'_> {
                 .min_by_key(|(_, w)| priority(w))
                 .map(|(i, _)| i);
             let Some(i) = eligible else {
+                let reason = best.and_then(blocked);
+                let ordinary = best.or_else(|| retry.map(|i| &self.pending[i]));
+                if let Some(work) = ordinary {
+                    let need = self.machine.minimum_need(work);
+                    let reclaim = self
+                        .active
+                        .iter()
+                        .filter(|job| {
+                            job.spec.key.0 == conditional::STAGE
+                                && matches!(
+                                    self.conditional.staged[&job.spec.key.1].state,
+                                    ConditionalState::Running | ConditionalState::Abandoned
+                                )
+                        })
+                        .fold(free, |free, job| free.add(self.charge(job)));
+                    if free.blocked_by(need).is_some() && reclaim.blocked_by(need).is_none() {
+                        self.cancel_unplaced();
+                        return Ok("conditional_drain");
+                    }
+                }
                 // Use a memory hole only when no unrestricted job fits and
                 // one current proof can free the remaining promotion space.
                 // Keep the planner lease fixed while this trace is held.
@@ -2156,7 +2202,6 @@ impl Queue<'_> {
                     self.launch_with_promotion(spec, threads, Some(target))?;
                     continue;
                 }
-                let reason = best.and_then(blocked);
                 if let Some(reason) = reason {
                     return Ok(reason);
                 }
@@ -2212,14 +2257,21 @@ impl Queue<'_> {
         }
     }
 
-    fn launch_conditional(&mut self, free: Resources) -> Result<bool> {
+    fn launch_conditional(&mut self, mut free: Resources) -> Result<bool> {
         if self.planner != Some(("plan", 0))
             || self.planner_scope.as_ref().is_some_and(|control| {
-                control.need != 0 || control.lease.state == LeaseState::Shrinking
+                control.need > control.lease.mib || control.lease.state == LeaseState::Shrinking
             })
             || !conditional::has_disk(self.scopes.run)
         {
             return Ok(false);
+        }
+        if let Some(control) = &self.planner_scope {
+            let restore = self
+                .machine
+                .planning_mib(self.budget)
+                .saturating_sub(control.lease.mib);
+            free.mib = free.mib.saturating_sub(restore);
         }
         let Some(i) = self.pending.iter().position(|work| {
             work.key.0 == conditional::STAGE

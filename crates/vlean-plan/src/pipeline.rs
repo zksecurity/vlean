@@ -468,7 +468,7 @@ fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
         verifier: None,
         max_bytes: u64::MAX,
     };
-    proof.prove(&dest, job.index, timings, || {
+    proof.prove(&dest, job.index, timings, move || {
         measured_certificate(&job, run, &certificate_path)
     })
 }
@@ -797,7 +797,9 @@ pub(crate) fn lock_run(run: &Path) -> Result<File> {
             fs::remove_file(entry.path())?;
         }
     }
-    conditional::clear(run)?;
+    if let Err(error) = conditional::clear(run) {
+        eprintln!("cannot clear conditional kernel scratch: {error:#}");
+    }
     Ok(lock)
 }
 
