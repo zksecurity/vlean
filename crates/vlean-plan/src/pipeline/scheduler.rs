@@ -1528,6 +1528,9 @@ impl<'a> Queue<'a> {
                     // The ordered checkpoint is replayed after a planner
                     // restart. Availability may change while a repair runs.
                     b.certificate_ready = previous.certificate_ready;
+                    // Refusals outside the prefix may be rediscovered later.
+                    // This hint controls admission only, not the statement.
+                    b.last_input = previous.last_input;
                     ensure!(
                         &b == previous,
                         "restarted planner changed batch {}",
@@ -1820,21 +1823,30 @@ impl<'a> Queue<'a> {
             .then(|| &self.conditional.staged[&job.spec.key.1].state)
     }
 
-    fn after_conditional_drain(&self, free: Resources, abandoned_only: bool) -> Resources {
-        self.active
-            .iter()
-            .fold(free, |free, job| match self.conditional_state(job) {
-                Some(ConditionalState::Abandoned) => free.add(self.charge(job)),
-                Some(ConditionalState::Running) if !abandoned_only => free.add(self.charge(job)),
-                _ => free,
-            })
+    // Subtract workers before clamping free capacity. CPU can already
+    // be overcommitted when recorders wake or kernels start proving.
+    fn used_after_conditional_drain(&self, abandoned_only: bool) -> Resources {
+        self.active.iter().fold(self.publication, |used, job| {
+            match self.conditional_state(job) {
+                Some(ConditionalState::Abandoned) => used,
+                Some(ConditionalState::Running) if !abandoned_only => used,
+                _ => used.add(self.charge(job)),
+            }
+        })
+    }
+
+    fn after_conditional_drain(&self) -> Resources {
+        self.machine
+            .capacity()
+            .remaining(self.used_after_conditional_drain(false))
     }
 
     /// Cancel enough unplaced workers to meet a need that fits after draining.
     /// Placed workers keep their reservations.
-    fn drain_conditional(&mut self, free: Resources, need: Resources) {
-        let mut after = self.after_conditional_drain(free, true);
-        if after.blocked_by(need).is_none() {
+    fn drain_conditional(&mut self, need: Resources) {
+        let capacity = self.machine.capacity();
+        let mut used = self.used_after_conditional_drain(true);
+        if capacity.remaining(used).blocked_by(need).is_none() {
             return;
         }
         let mut running: Vec<_> = self
@@ -1853,8 +1865,8 @@ impl<'a> Queue<'a> {
             conditional_event("cancelled", ticket, None);
             job.child.cancel();
             self.conditional.staged.get_mut(&ticket).unwrap().state = ConditionalState::Abandoned;
-            after = after.add(charge);
-            if after.blocked_by(need).is_none() {
+            used = used.remaining(charge);
+            if capacity.remaining(used).blocked_by(need).is_none() {
                 break;
             }
         }
@@ -1879,14 +1891,11 @@ impl<'a> Queue<'a> {
         }
         let extra = target - job.spec.mib;
         if extra > free.mib {
-            if extra <= self.after_conditional_drain(free, false).mib {
-                self.drain_conditional(
-                    free,
-                    Resources {
-                        mib: extra,
-                        ..Resources::default()
-                    },
-                );
+            if extra <= self.after_conditional_drain().mib {
+                self.drain_conditional(Resources {
+                    mib: extra,
+                    ..Resources::default()
+                });
             }
             return Ok(true);
         }
@@ -1942,7 +1951,7 @@ impl<'a> Queue<'a> {
             return Ok(false);
         };
         let free = self.machine.capacity().remaining(self.resources());
-        let after_conditional = self.after_conditional_drain(free, false);
+        let after_conditional = self.after_conditional_drain();
         let Some(control) = &mut self.planner_scope else {
             return Ok(false);
         };
@@ -2024,21 +2033,23 @@ impl<'a> Queue<'a> {
         }
         let release_target = ordinary_max.max(control.floor);
         let mut shrink = (current > release_target).then_some(release_target);
-        if free.jobs > 0 {
+        // A large retry can require both a smaller planner lease and
+        // reclaiming unplaced work. Request only the residual shrink.
+        if after_conditional.jobs > 0 {
             let ready_mib = waiting
                 .clone()
                 .filter(|w| {
-                    let need = self.machine.minimum_need(w);
                     Resources {
                         mib: u64::MAX,
-                        ..free
+                        ..after_conditional
                     }
-                    .blocked_by(need)
+                    .blocked_by(self.machine.minimum_need(w))
                     .is_none()
-                        && after_conditional.blocked_by(need).is_some()
                 })
                 .map(|w| w.mib);
-            if let Some(target) = planner_target(current, free.mib, control.floor, ready_mib) {
+            if let Some(target) =
+                planner_target(current, after_conditional.mib, control.floor, ready_mib)
+            {
                 shrink = Some(shrink.map_or(target, |prior| prior.min(target)));
             }
         }
@@ -2187,12 +2198,8 @@ impl<'a> Queue<'a> {
                     self.launch(spec, threads)?;
                     continue;
                 }
-                if self
-                    .after_conditional_drain(free, false)
-                    .blocked_by(minimum)
-                    .is_none()
-                {
-                    self.drain_conditional(free, minimum);
+                if self.after_conditional_drain().blocked_by(minimum).is_none() {
+                    self.drain_conditional(minimum);
                     return Ok("conditional_drain");
                 }
                 if self
@@ -2244,7 +2251,7 @@ impl<'a> Queue<'a> {
                 .map(|(i, _)| i);
             let Some(i) = eligible else {
                 let reason = best.and_then(blocked);
-                let after_conditional = self.after_conditional_drain(free, false);
+                let after_conditional = self.after_conditional_drain();
                 let reclaim = candidates()
                     .filter(|(_, work)| !work.retry)
                     .filter_map(|(_, work)| {
@@ -2256,7 +2263,7 @@ impl<'a> Queue<'a> {
                     .min_by_key(|(rank, _)| *rank)
                     .map(|(_, need)| need);
                 if let Some(need) = reclaim {
-                    self.drain_conditional(free, need);
+                    self.drain_conditional(need);
                     return Ok("conditional_drain");
                 }
                 // Use a memory hole only when no unrestricted job fits and
@@ -2313,7 +2320,7 @@ impl<'a> Queue<'a> {
                 if let Some(reason) = reason {
                     return Ok(reason);
                 }
-                if retry.is_some() {
+                if candidates().any(|(_, work)| work.retry) {
                     return Ok("retry_runway");
                 }
                 if self.launch_conditional(free)? {
@@ -2932,6 +2939,35 @@ mod tests {
                 ConditionalState::Abandoned
             ));
             assert_eq!(q.planner_scope.as_ref().unwrap().lease.generation, 0);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn full_retry_can_shrink_the_planner_and_reclaim_conditional_memory() -> Result<()> {
+        with_conditional_queue(|q, offer, _| {
+            q.active.push(fake_worker(("plan", 0), 8192)?);
+            let mut planner = PlannerScope::new(q.scopes.run, "plan", 8192, 3000)?;
+            planner.directory = Some(q.scopes.run.to_owned());
+            q.planner_scope = Some(planner);
+            stage(q, offer, 0, ConditionalState::Running)?;
+            q.active.push(fake_worker((conditional::STAGE, 0), 6144)?);
+            let mut retry = Work::new(("kernel", 0), 12_288, 12_288, vec![], vec![]);
+            retry.retry = true;
+            q.pending.push(retry);
+
+            assert_eq!(q.admit()?, "retry_runway");
+            let planner = q.planner_scope.as_mut().unwrap();
+            assert!(planner.lease.state == LeaseState::Shrinking);
+            assert_eq!(planner.lease.mib, 4096);
+            // Simulate the read-back of a successful shrink.
+            planner.publish(4096, LeaseState::Granted)?;
+            q.active[0].spec.mib = 4096;
+            assert_eq!(q.admit()?, "conditional_drain");
+            assert!(matches!(
+                q.conditional.staged[&0].state,
+                ConditionalState::Abandoned
+            ));
             Ok(())
         })
     }

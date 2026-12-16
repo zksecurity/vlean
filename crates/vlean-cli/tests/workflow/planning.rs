@@ -1448,9 +1448,9 @@ fn fresh_prove_replays_the_interrupted_stream() -> Result<()> {
 
         // A self-consistent descriptor can still disagree with the planner.
         // Re-hash a modified descriptor and put it in a fresh replay candidate.
+        let original = fs::read(work.join("jobs").join(&saved[0]))?;
         for generation in [2, 5] {
-            let mut job: Value =
-                serde_json::from_slice(&fs::read(work.join("jobs").join(&saved[0]))?)?;
+            let mut job: Value = serde_json::from_slice(&original)?;
             if generation == 2 {
                 job["rows"] = json!(job["rows"].as_u64().unwrap() + 1);
             } else {

@@ -2755,8 +2755,8 @@ A fresh full strict proof can replay the same prefix after interruption.
 The work directory's `stream-replay` journal records the binding digest
 and the published descriptor IDs in order. Reading stops at the last
 complete entry with a valid descriptor. Each new generation starts with
-the prefix selected for replay. A descriptor mismatch during replay
-allows one new attempt without that prefix. An unavailable journal
+the prefix selected for replay. A descriptor mismatch or an admission
+that cannot be replayed allows one new attempt without that prefix. An unavailable journal
 disables this optimization. Only newly emitted, checked descriptors
 can schedule placed work. Unpublished requests can be regrouped and may
 miss their recording checkpoints on restart.
