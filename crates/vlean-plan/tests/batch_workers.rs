@@ -2026,6 +2026,64 @@ fn streaming_replays_a_partial_cut() -> Result<()> {
     Ok(())
 }
 
+fn streaming_retries_before_independent_work_runs_out() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let input = tmp.0.join("retries.ndjson");
+    let mut export = fs::read_to_string(fixture())?;
+    // The first three declarations are baseP, baseProof and polyId.
+    // Only polyId needs more than ten rows. All later axioms are independent.
+    export.truncate(export.find(r#"{"in":7,"str""#).unwrap());
+    for id in 7..=134 {
+        export.push_str(&format!(
+            "{{\"in\":{id},\"str\":{{\"pre\":0,\"str\":\"other{id}\"}}}}\n\
+             {{\"axiom\":{{\"isUnsafe\":false,\"levelParams\":[],\"name\":{id},\"type\":0}}}}\n"
+        ));
+    }
+    fs::write(&input, export)?;
+    for (name, headroom) in [("fault", "32000"), ("tight", "20300"), ("alone", "12000")] {
+        let run = tmp.0.join(name);
+        let mut command = Command::new(std::env::current_exe()?);
+        command
+            .env("VLEAN_PLAN_TEST_HEADROOM_MIB", headroom)
+            .env("VLEAN_PLAN_WORKERS", "6")
+            .env("VLEAN_STREAM_PLAN", "1")
+            .arg("plan-fixture")
+            .arg(&input)
+            .arg(&run)
+            .args(["--strict", "--rows", "65"]);
+        let unit = if name == "fault" {
+            command.env("VLEAN_PLAN_TEST_WORKER_FAULT", "batch:0:kill");
+            0
+        } else {
+            command.env("VLEAN_PLAN_TEST_PROBE_ROWS", "10");
+            2
+        };
+        let output = planner_output(&mut command)?;
+        ensure!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stats = timing(&output.stderr)?;
+        if name == "fault" {
+            assert_eq!(stats["retries"], 1);
+        } else {
+            assert_eq!(stats["pooled_extensions"], usize::from(name == "tight"));
+        }
+        let plan = vlean_plan::pipeline::read_plan(&run)?;
+        assert_eq!(plan.inventory.covered.len(), 131);
+        let at = plan
+            .batches
+            .iter()
+            .position(|b| b.indices == [unit])
+            .unwrap();
+        // Allow several pool widths for the failed worker to report and
+        // its retry to finish. A starved retry would be at the very end.
+        assert!(at < 64, "{name} retry at {at}");
+    }
+    Ok(())
+}
+
 fn streaming_recovers_stopped_and_killed_dispatches() -> Result<()> {
     let tmp = TempDir::new()?;
     let flags = ["--strict", "--rows", "65"];
@@ -2200,6 +2258,11 @@ fn main() -> std::process::ExitCode {
             stringify!(streaming_replays_a_partial_cut),
             streaming_replays_a_partial_cut,
             false,
+        ),
+        (
+            stringify!(streaming_retries_before_independent_work_runs_out),
+            streaming_retries_before_independent_work_runs_out,
+            true,
         ),
         (
             stringify!(streaming_recovers_stopped_and_killed_dispatches),

@@ -439,7 +439,15 @@ pub(super) fn run(
         true,
     ));
 
+    // A kill can arrive while a different reply is being placed. Keep
+    // unaccounted scope events until we see the dead worker or drain.
+    let scope = recorder
+        .memory
+        .as_ref()
+        .and_then(|_| pipeline::scope_directory().ok());
+    let mut before = None;
     let mut memory_skips = 0;
+    let mut extension_skips = 0;
     loop {
         loop {
             for i in consumer.newly_blocked.as_mut().unwrap().drain(..) {
@@ -512,18 +520,18 @@ pub(super) fn run(
             .map_or(recorder.count, |bytes| {
                 (bytes / bytes_per_job).max(1) as usize
             });
-        let scope = recorder
-            .memory
-            .as_ref()
-            .and_then(|_| pipeline::scope_directory().ok());
-        let before = scope_oom_counters(scope.as_deref());
+        if queue.active.is_empty() {
+            before = scope_oom_counters(scope.as_deref());
+        }
         let pool = recorder.pool.as_mut();
         let idle = pool
             .into_iter()
             .flat_map(|pool| &mut pool.workers)
             .filter(|worker| worker.job.is_none() && worker.pid.is_some());
         for worker in idle {
-            if !may_dispatch || queue.active.len() >= width {
+            // An isolated retry needs the pool to drain. Keep receiving
+            // live work, but don't postpone the retry behind new jobs.
+            if !may_dispatch || !queue.isolated.is_empty() || queue.active.len() >= width {
                 break;
             }
             let extend = extending < slots
@@ -533,11 +541,23 @@ pub(super) fn run(
             let (request, reserve) = if let Some(request) =
                 extend.then(|| queue.extensions.pop_front()).flatten()
             {
+                extension_skips = 0;
                 extending += 1;
                 timings.pooled_extensions += 1;
                 timings.speculative_extensions += 1;
                 (request, extended_mib)
             } else {
+                // Allow backfill while a grant is in flight. Once an
+                // extension has missed two pool widths, free only enough
+                // memory to start it. A zero-slot lease needs isolation.
+                if queue.extensions.is_empty() {
+                    extension_skips = 0;
+                } else if extending < slots || extending == 0 {
+                    extension_skips += 1;
+                    if extension_skips > 2 * recorder.count {
+                        break;
+                    }
+                }
                 let reservation = |indices: &[usize]| match indices {
                     [i] if queue.bounded.contains(i) => recorder.ordinary_mib.max(
                         ordinary_reserve_mib(recorder.budget.batch_recording_limit(1)),
@@ -700,6 +720,11 @@ pub(super) fn run(
                         before,
                         scope_oom_counters(scope.as_deref()),
                     );
+                    if oom {
+                        // Consume one event pair. A second worker may have
+                        // been killed before this reply reached us.
+                        before = before.map(|(events, kills)| (events + 1, kills + 1));
+                    }
                     queue.isolated.push_back((request, oom));
                     timings.retries += 1;
                 }
@@ -718,9 +743,12 @@ pub(super) fn run(
         let fallback = queue
             .isolated
             .pop_front()
-            .or_else(|| queue.pending.pop_front().map(|request| (request, false)))
-            .or_else(|| queue.extensions.pop_front().map(|request| (request, false)));
+            .or_else(|| queue.extensions.pop_front().map(|request| (request, false)))
+            .or_else(|| queue.pending.pop_front().map(|request| (request, false)));
         if let Some((request, oom)) = fallback {
+            if request.extended {
+                extension_skips = 0;
+            }
             if let Some(request) = queue.check_static(request, consumer, providers)? {
                 drop(recorder.pool.take());
                 if oom {
