@@ -137,6 +137,10 @@ enum Outcome {
         pieces: Vec<ArchivedPiece>,
     },
     Budget(String),
+    Outlier {
+        unit: usize,
+        rows: u64,
+    },
     Refused(String),
     Retry(String),
     Escalate,
@@ -537,6 +541,14 @@ fn record_with_replay(
         if let Some(outcome) = cache.read_recording(indices, cap, budget.rows)? {
             let valid = match &outcome {
                 Outcome::Escalate => false,
+                Outcome::Outlier { unit, rows } => {
+                    selection.record_rows.is_none()
+                        && indices.len() > 1
+                        && indices.contains(unit)
+                        && *rows > 0
+                        && *rows >= cap.div_ceil(2)
+                        && *rows <= cap
+                }
                 Outcome::Cut { pieces, .. } => run_dir.is_some_and(|run| {
                     pieces
                         .iter()
@@ -562,8 +574,9 @@ fn record_with_replay(
     let mut timings = RecordingTimings::default();
     let mut certificate_key = None;
     let run = || -> Result<Outcome> {
+        let mut unit_usage = None;
         let emitted = measure(&mut timings.record, &mut timings.record_cpu, || {
-            src.emit_recording(
+            src.emit_recording_with_usage(
                 indices,
                 if indices.len() != 1 || selection.record_rows.is_some() {
                     Some(cap)
@@ -571,6 +584,7 @@ fn record_with_replay(
                     attempt.emission_limit(cap)
                 },
                 attempt.progress.map(|progress| &progress.rows),
+                &mut unit_usage,
             )
         });
         let cert = match emitted {
@@ -584,6 +598,11 @@ fn record_with_replay(
                         )));
                     }
                     return Ok(Outcome::Escalate);
+                }
+                if let Some((unit, rows)) = unit_usage.filter(|&(_, rows)| {
+                    selection.record_rows.is_none() && rows > 0 && rows >= cap.div_ceil(2)
+                }) {
+                    return Ok(Outcome::Outlier { unit, rows });
                 }
                 return Ok(Outcome::Budget(format!("{error:#}")));
             }
@@ -726,6 +745,9 @@ fn record_with_replay(
         timings,
     })
 }
+
+#[cfg(test)]
+mod outlier_tests;
 
 // A reply can arrive while all speculative slots are in use. Keep the
 // parent in the normal reply buffer and index it by its first unit, so
