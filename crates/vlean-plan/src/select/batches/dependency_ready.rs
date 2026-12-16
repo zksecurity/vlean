@@ -326,6 +326,7 @@ impl Queue {
         request: Request,
         reply: Reply,
         bytes_per_job: u64,
+        timings: &mut PlanTimings,
     ) {
         // Charge both the reply frame and witness scratch. When the bound is
         // reached keep just the request, still owned by this wait list.
@@ -355,6 +356,7 @@ impl Queue {
             if matches!(reply.outcome, Outcome::Recorded { .. }) {
                 recorder.discard_result(&reply);
             }
+            account_discard(reply, timings);
             (None, 0)
         };
         self.parked_bytes += charge;
@@ -364,6 +366,17 @@ impl Queue {
             charge,
         });
     }
+}
+
+// Accepted recordings are accounted for by Consumer::resolve. Count
+// the cost of an abandoned recording, too, exactly once across wakes.
+fn account_discard(reply: Reply, timings: &mut PlanTimings) {
+    if reply.cached {
+        timings.cache_hits += 1;
+    } else {
+        timings.attempts += 1;
+    }
+    timings.worker.add(reply.timings);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -382,10 +395,17 @@ fn process(
         request.units == reply.indices,
         "ready recorder changed its admission units"
     );
+    // A worker panic or failed reference check is an operational failure,
+    // even if the request has since lost a provider.
+    if let Outcome::Fatal(reason) = &reply.outcome {
+        eyre::bail!("recording batch starting at {}: {reason}", reply.indices[0]);
+    }
+
     if request.units.iter().any(|&i| consumer.blocked[i]) {
         // A provider can fail while recording is in flight. Retry surviving
         // units through the static gate, without classifying their imports.
         recorder.discard_result(&reply);
+        account_discard(reply, timings);
         timings.filtered += 1;
         let remaining: Vec<_> = request
             .units
@@ -399,13 +419,9 @@ fn process(
     }
     if let Some(provider) = static_wait(&request, consumer, providers)? {
         timings.parked_recordings += 1;
-        queue.park(recorder, provider, request, reply, bytes_per_job);
+        queue.park(recorder, provider, request, reply, bytes_per_job, timings);
         return Ok(());
     }
-    if let Outcome::Fatal(reason) = &reply.outcome {
-        eyre::bail!("recording batch starting at {}: {reason}", reply.indices[0]);
-    }
-
     let imports = match &reply.outcome {
         Outcome::Recorded {
             imports,
@@ -445,7 +461,7 @@ fn process(
         );
         if consumer.statuses[provider].is_none() && !consumer.blocked[provider] {
             timings.parked_recordings += 1;
-            queue.park(recorder, provider, request, reply, bytes_per_job);
+            queue.park(recorder, provider, request, reply, bytes_per_job, timings);
             return Ok(());
         }
         // A failed actual provider can affect just one member of a batch.
@@ -502,11 +518,6 @@ fn split_or_resolve(
         timings.ready_batches += usize::from(consumer.accepted != accepted);
         return Ok(());
     }
-    if reply.cached {
-        timings.cache_hits += 1;
-    } else {
-        timings.attempts += 1;
-    }
     if let Outcome::Outlier { unit, rows, soft } = reply.outcome {
         ensure!(
             request.units.contains(&unit),
@@ -530,7 +541,7 @@ fn split_or_resolve(
         timings.splits += 1;
     }
     recorder.discard_result(&reply);
-    timings.worker.add(reply.timings);
+    account_discard(reply, timings);
     Ok(())
 }
 
@@ -968,6 +979,7 @@ pub(super) fn run(
             queue.parked_bytes -= parked.charge;
             if let Some(reply) = parked.reply {
                 recorder.discard_result(&reply);
+                account_discard(reply, timings);
             }
             let (left, right) = parked
                 .request
