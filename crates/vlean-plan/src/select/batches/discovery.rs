@@ -59,6 +59,10 @@ impl Discovery {
         }
     }
 
+    pub(super) fn dispatched_early(&self, job: usize) -> bool {
+        self.distant.contains(&job)
+    }
+
     pub(super) fn ahead(&self) -> usize {
         self.distant.len()
     }

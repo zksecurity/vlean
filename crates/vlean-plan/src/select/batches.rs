@@ -766,7 +766,9 @@ struct SplitQueue {
 
 impl SplitQueue {
     fn offer(&mut self, reply: &Reply) {
-        if matches!(reply.outcome, Outcome::Budget(_)) && reply.indices.len() >= 2 {
+        if matches!(reply.outcome, Outcome::Budget(_) | Outcome::Outlier { .. })
+            && reply.indices.len() >= 2
+        {
             self.deferred.insert((reply.indices[0], reply.index));
         }
     }
@@ -796,9 +798,18 @@ impl SplitQueue {
             let Some(reply) = buffered.get(&job) else {
                 continue;
             };
-            let (left, right) = reply.indices.split_at(reply.indices.len() / 2);
+            let at = match reply.outcome {
+                Outcome::Outlier { unit, .. } => reply.indices.binary_search(&unit).unwrap(),
+                _ => reply.indices.len() / 2,
+            };
+            let (left, mut right) = reply.indices.split_at(at);
+            // The dense unit already has a singleton probe. Record its
+            // neighbours independently without including it in either half.
+            if matches!(reply.outcome, Outcome::Outlier { .. }) {
+                right = &right[1..];
+            }
             for half in [left, right] {
-                if self.scheduled.contains_key(half) {
+                if half.is_empty() || self.scheduled.contains_key(half) {
                     continue;
                 }
                 let index = *next_retry;
@@ -1079,7 +1090,12 @@ impl Recorder<'_> {
             for (&job, probe) in &self.buffered {
                 if !matches!(probe.outcome, Outcome::Escalate)
                     || probe.indices.len() != 1
-                    || (job >= self.next && job < self.groups.len())
+                    || (job >= self.next
+                        && job < self.groups.len()
+                        && !self
+                            .discovery
+                            .as_ref()
+                            .is_some_and(|d| d.dispatched_early(job)))
                 {
                     continue;
                 }
@@ -1441,7 +1457,9 @@ impl Recorder<'_> {
                             self.isolate(unit, &reply.indices, timings);
                         }
                     }
-                    if reply.index != index {
+                    if reply.index != index
+                        && !matches!(reply.outcome, Outcome::Outlier { .. } if self.discovery.is_none())
+                    {
                         self.splits.offer(&reply);
                     }
                     timings.out_of_order += usize::from(reply.index != index);
@@ -2286,16 +2304,7 @@ impl<'a> Consumer<'a> {
                 }
                 _ => None,
             });
-            if let Some(unit) = outlier {
-                self.flush(recorder, timings)?;
-                recorder.isolate(unit, &group, timings);
-                for part in discovery::partition(&group, unit).rev() {
-                    let job = recorder.schedule(part.to_vec());
-                    pending.push_front((part.to_vec(), None, Some(job)));
-                }
-                continue;
-            }
-            if reply.as_ref().is_some_and(|reply| reply.indices != group) {
+            if outlier.is_none() && reply.as_ref().is_some_and(|reply| reply.indices != group) {
                 let obsolete = reply.take().unwrap();
                 timings.filtered += 1;
                 recorder.discard_result(&obsolete);
@@ -2442,11 +2451,20 @@ impl<'a> Consumer<'a> {
                         continue;
                     }
                 }
-                Outcome::Outlier { .. } => {
+                Outcome::Outlier { unit, .. } if recorder.discovery.is_some() => {
+                    // Recording the filtered remainder can itself hit the cap.
                     self.flush(recorder, timings)?;
-                    ensure!(group.len() > 1, "invalid outlier reply");
+                    recorder.isolate(unit, &group, timings);
+                    for part in discovery::partition(&group, unit).rev() {
+                        let job = recorder.schedule(part.to_vec());
+                        pending.push_front((part.to_vec(), None, Some(job)));
+                    }
+                    continue;
+                }
+                Outcome::Outlier { unit, rows } => {
+                    self.flush(recorder, timings)?;
                     self.unfit.insert(group.clone());
-                    String::new()
+                    format!("unit {unit} consumed {rows} rows before the recording limit")
                 }
                 Outcome::Budget(reason) => {
                     self.flush(recorder, timings)?;

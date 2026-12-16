@@ -24,8 +24,9 @@ impl Consumer<'_> {
                 if job == waiting || !usable_reply(&reply.outcome) {
                     continue;
                 }
+                let candidates = self.speculate(&reply.indices);
                 let ready = ready_members(
-                    &self.speculate(&reply.indices),
+                    &candidates,
                     self.units,
                     &self.statuses,
                     &self.available,
@@ -38,8 +39,12 @@ impl Consumer<'_> {
                     }
                 } else if repack.len() < spare
                     && !ready.is_empty()
-                    && matches!(reply.outcome, Outcome::Recorded { .. } | Outcome::Budget(_))
-                    && reply.indices.iter().any(|unit| deferred.contains(unit))
+                    && !deferred.is_empty()
+                    && matches!(reply.outcome, Outcome::Recorded { .. })
+                    // Wait for unrelated providers so each repacked range can
+                    // carry all the members independent of the extension.
+                    && candidates.iter().any(|unit| deferred.contains(unit))
+                    && candidates.iter().filter(|unit| !deferred.contains(unit)).copied().eq(ready.iter().copied())
                     && !recorder.splits.scheduled.contains_key(&ready)
                     && !repack.contains(&ready)
                 {
@@ -99,10 +104,7 @@ impl Consumer<'_> {
 }
 
 fn usable_reply(outcome: &Outcome) -> bool {
-    matches!(
-        outcome,
-        Outcome::Recorded { .. } | Outcome::Cut { .. } | Outcome::Budget(_)
-    )
+    matches!(outcome, Outcome::Recorded { .. } | Outcome::Cut { .. })
 }
 
 fn dependent_closure(blockers: &[usize], dependents: &[Vec<usize>]) -> HashSet<usize> {
