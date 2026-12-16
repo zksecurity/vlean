@@ -306,6 +306,11 @@ impl Work {
             no_staging: false,
         }
     }
+
+    fn retry_at_full_memory(&mut self) {
+        self.retry = true;
+        self.mib = self.full_mib;
+    }
 }
 
 struct Running {
@@ -710,8 +715,8 @@ impl Machine {
         }
         match kind {
             "plan" | "recover-plan" => (width.unwrap_or(0) + 1).min(threads) * CPU_SCALE,
-            "kernel" if !proving => nominal.min(1500),
-            "kernel" => threads * 650,
+            "kernel" | conditional::STAGE if !proving => nominal.min(1500),
+            "kernel" | conditional::STAGE => threads * 650,
             "link" => threads * 820,
             "early-join" | "join" => threads * 780,
             _ => nominal,
@@ -991,7 +996,47 @@ impl Drop for Queue<'_> {
     }
 }
 
-impl Queue<'_> {
+impl<'a> Queue<'a> {
+    fn new(
+        scopes: &'a Scopes<'a>,
+        machine: Machine,
+        budget: Budget,
+        planner: Option<Key>,
+        partial: bool,
+        checkpoint: Option<StreamReplay>,
+    ) -> Self {
+        let (out, events) = mpsc::channel();
+        let start = Instant::now();
+        Self {
+            scopes,
+            publication: Resources::default(),
+            budget,
+            machine,
+            active: vec![],
+            pending: vec![],
+            done: BTreeSet::new(),
+            batches: vec![],
+            checkpoint,
+            conditional: ConditionalQueue::default(),
+            previews: vec![],
+            preview_ids: vec![],
+            depth: BTreeMap::new(),
+            failed: BTreeMap::new(),
+            planner,
+            planner_scope: None,
+            retry_wait: None,
+            partial,
+            out,
+            events,
+            start,
+            next_progress: start,
+            proving: None,
+            proved_rows: 0,
+            completed_cpu: 0.0,
+            previous_cpu: None,
+        }
+    }
+
     fn stop_active(&mut self) {
         // Kill all workers before joining any output relay, and stop their
         // named scopes together, including launches still registering.
@@ -1033,28 +1078,10 @@ impl Queue<'_> {
             return Ok(());
         }
         let bytes: u64 = q.staged.values().map(|entry| entry.job.reservation()).sum();
-        if q.staged.len() == conditional::SLOTS
+        if q.staged.len() >= conditional::SLOTS
             || bytes.saturating_add(offer.job.reservation()) > conditional::STAGED_BYTES
         {
-            // Evict old completed speculations only. Pending/running work
-            // retains its disk charge until it has been stopped and reaped.
-            let Some((&old, entry)) = q
-                .staged
-                .iter()
-                .find(|(_, entry)| matches!(entry.state, ConditionalState::Verified))
-            else {
-                return Ok(());
-            };
-            if (bytes - entry.job.reservation()).saturating_add(offer.job.reservation())
-                > conditional::STAGED_BYTES
-            {
-                return Ok(());
-            }
-            q.staged.remove(&old);
-            conditional_event("orphaned", old, None);
-            if !conditional::scratch_matches(self.scopes.run, q.staged.len()) {
-                return Ok(());
-            }
+            return Ok(());
         }
         let ticket = q.next_ticket;
         q.next_ticket += 1;
@@ -1099,7 +1126,7 @@ impl Queue<'_> {
         let key = (conditional::STAGE, ticket);
         if matches!(entry.state, ConditionalState::Pending) {
             self.pending.retain(|work| work.key != key);
-        } else if entry.matches(self.scopes.run, descriptor) {
+        } else if kernel.depends.is_empty() && entry.matches(self.scopes.run, descriptor) {
             if matches!(entry.state, ConditionalState::Running) {
                 entry.state = ConditionalState::Placed(id.clone());
                 kernel.depends.push(key);
@@ -1120,13 +1147,13 @@ impl Queue<'_> {
         false
     }
 
-    fn complete_conditional(&mut self, ticket: usize, success: bool) {
+    fn complete_conditional(&mut self, ticket: usize, status: ExitStatus) {
         let q = &mut self.conditional;
         let entry = q
             .staged
             .get_mut(&ticket)
             .expect("conditional worker has a reservation");
-        if success && matches!(entry.state, ConditionalState::Running) {
+        if status.success() && matches!(entry.state, ConditionalState::Running) {
             entry.state = ConditionalState::Verified;
             conditional_event("verified", ticket, None);
             return;
@@ -1138,7 +1165,7 @@ impl Queue<'_> {
                 .iter()
                 .position(|work| work.depends.contains(&key))
                 .expect("placed kernel waits for its conditional attempt");
-            let adopted = success
+            let adopted = status.success()
                 && id
                     .read::<super::BatchJob>(self.scopes.run)
                     .is_ok_and(|descriptor| {
@@ -1150,8 +1177,12 @@ impl Queue<'_> {
                 self.done.insert(work.key);
                 self.proved_rows += work.singleton_rows;
             } else {
-                self.pending[position].depends.retain(|k| *k != key);
-                conditional_event("fallback", ticket, Some(self.pending[position].key.1));
+                let work = &mut self.pending[position];
+                work.depends.retain(|k| *k != key);
+                if status.code() == Some(i32::from(SCOPE_OOM_EXIT)) && work.mib < work.full_mib {
+                    work.retry_at_full_memory();
+                }
+                conditional_event("fallback", ticket, Some(work.key.1));
             }
         } else {
             conditional_event("orphaned", ticket, None);
@@ -1245,7 +1276,7 @@ impl Queue<'_> {
         if self.planner == Some(("plan", 0)) && !self.partial {
             self.conditional.placed.insert(descriptor.key.clone());
         }
-        if !missing && repair.is_none() && self.bind_kernel(&descriptor, &id, &mut kernel) {
+        if self.bind_kernel(&descriptor, &id, &mut kernel) {
             self.done.insert(key);
             self.proved_rows += kernel.singleton_rows;
         } else {
@@ -1674,7 +1705,7 @@ impl Queue<'_> {
             })
         );
         if kind == conditional::STAGE {
-            self.complete_conditional(idx, status.success());
+            self.complete_conditional(idx, status);
             return Ok(false);
         }
         if let Some(target) = job.kernel_promotion {
@@ -1692,8 +1723,7 @@ impl Queue<'_> {
             && !job.spec.retry
             && job.spec.mib < job.spec.full_mib
         {
-            job.spec.retry = true;
-            job.spec.mib = job.spec.full_mib;
+            job.spec.retry_at_full_memory();
             eprintln!(
                 "retrying {kind} worker {idx} in a {} MiB scope",
                 job.spec.mib
@@ -1785,22 +1815,82 @@ impl Queue<'_> {
             .fold(self.publication, |used, job| used.add(self.charge(job)))
     }
 
+    fn conditional_state(&self, job: &Running) -> Option<&ConditionalState> {
+        (job.spec.key.0 == conditional::STAGE)
+            .then(|| &self.conditional.staged[&job.spec.key.1].state)
+    }
+
+    fn after_conditional_drain(&self, free: Resources, abandoned_only: bool) -> Resources {
+        self.active
+            .iter()
+            .fold(free, |free, job| match self.conditional_state(job) {
+                Some(ConditionalState::Abandoned) => free.add(self.charge(job)),
+                Some(ConditionalState::Running) if !abandoned_only => free.add(self.charge(job)),
+                _ => free,
+            })
+    }
+
+    /// Cancel enough unplaced workers to meet a need that fits after draining.
+    /// Placed workers keep their reservations.
+    fn drain_conditional(&mut self, free: Resources, need: Resources) {
+        let mut after = self.after_conditional_drain(free, true);
+        if after.blocked_by(need).is_none() {
+            return;
+        }
+        let mut running: Vec<_> = self
+            .active
+            .iter()
+            .enumerate()
+            .filter(|(_, job)| {
+                matches!(self.conditional_state(job), Some(ConditionalState::Running))
+            })
+            .map(|(i, job)| (i, self.charge(job)))
+            .collect();
+        running.sort_by_key(|(_, charge)| Reverse(charge.mib));
+        for (i, charge) in running {
+            let job = &mut self.active[i];
+            let ticket = job.spec.key.1;
+            conditional_event("cancelled", ticket, None);
+            job.child.cancel();
+            self.conditional.staged.get_mut(&ticket).unwrap().state = ConditionalState::Abandoned;
+            after = after.add(charge);
+            if after.blocked_by(need).is_none() {
+                break;
+            }
+        }
+    }
+
     /// There is at most one pre-proving kernel scope. It fits at its full
     /// reservation beside the current planner lease once other jobs exit.
     /// Do not change that lease or refill the queue until promotion resolves.
     fn promote_kernel(&mut self) -> Result<bool> {
         let free = self.machine.capacity().remaining(self.resources());
-        let Some(job) = self
+        let Some(i) = self
             .active
-            .iter_mut()
-            .find(|job| job.kernel_promotion.is_some())
+            .iter()
+            .position(|job| job.kernel_promotion.is_some())
         else {
             return Ok(false);
         };
+        let job = &self.active[i];
         let target = job.kernel_promotion.unwrap();
-        if job.cancel_promotion || !job.proving || target - job.spec.mib > free.mib {
+        if job.cancel_promotion || !job.proving {
             return Ok(true);
         }
+        let extra = target - job.spec.mib;
+        if extra > free.mib {
+            if extra <= self.after_conditional_drain(free, false).mib {
+                self.drain_conditional(
+                    free,
+                    Resources {
+                        mib: extra,
+                        ..Resources::default()
+                    },
+                );
+            }
+            return Ok(true);
+        }
+        let job = &mut self.active[i];
         let unit = job
             .child
             .unit
@@ -1852,6 +1942,7 @@ impl Queue<'_> {
             return Ok(false);
         };
         let free = self.machine.capacity().remaining(self.resources());
+        let after_conditional = self.after_conditional_drain(free, false);
         let Some(control) = &mut self.planner_scope else {
             return Ok(false);
         };
@@ -1932,12 +2023,14 @@ impl Queue<'_> {
             let ready_mib = waiting
                 .clone()
                 .filter(|w| {
+                    let need = self.machine.minimum_need(w);
                     Resources {
                         mib: u64::MAX,
                         ..free
                     }
-                    .blocked_by(self.machine.minimum_need(w))
+                    .blocked_by(need)
                     .is_none()
+                        && after_conditional.blocked_by(need).is_some()
                 })
                 .map(|w| w.mib);
             if let Some(target) = planner_target(current, free.mib, control.floor, ready_mib) {
@@ -2090,6 +2183,14 @@ impl Queue<'_> {
                     continue;
                 }
                 if self
+                    .after_conditional_drain(free, false)
+                    .blocked_by(minimum)
+                    .is_none()
+                {
+                    self.drain_conditional(free, minimum);
+                    return Ok("conditional_drain");
+                }
+                if self
                     .retry_wait
                     .as_ref()
                     .is_none_or(|(key, _)| *key != next.key)
@@ -2138,24 +2239,20 @@ impl Queue<'_> {
                 .map(|(i, _)| i);
             let Some(i) = eligible else {
                 let reason = best.and_then(blocked);
-                let ordinary = best.or_else(|| retry.map(|i| &self.pending[i]));
-                if let Some(work) = ordinary {
-                    let need = self.machine.minimum_need(work);
-                    let reclaim = self
-                        .active
-                        .iter()
-                        .filter(|job| {
-                            job.spec.key.0 == conditional::STAGE
-                                && matches!(
-                                    self.conditional.staged[&job.spec.key.1].state,
-                                    ConditionalState::Running | ConditionalState::Abandoned
-                                )
-                        })
-                        .fold(free, |free, job| free.add(self.charge(job)));
-                    if free.blocked_by(need).is_some() && reclaim.blocked_by(need).is_none() {
-                        self.cancel_unplaced();
-                        return Ok("conditional_drain");
-                    }
+                let after_conditional = self.after_conditional_drain(free, false);
+                let reclaim = candidates()
+                    .filter(|(_, work)| !work.retry)
+                    .filter_map(|(_, work)| {
+                        let need = self.machine.minimum_need(work);
+                        (after_conditional.blocked_by(need).is_none()
+                            && backfill.is_none_or(|(slack, _)| slack.blocked_by(need).is_none()))
+                        .then(|| (priority(work), need))
+                    })
+                    .min_by_key(|(rank, _)| *rank)
+                    .map(|(_, need)| need);
+                if let Some(need) = reclaim {
+                    self.drain_conditional(free, need);
+                    return Ok("conditional_drain");
                 }
                 // Use a memory hole only when no unrestricted job fits and
                 // one current proof can free the remaining promotion space.
@@ -2390,36 +2487,14 @@ impl Scopes<'_> {
         check_interrupted()?;
         let machine = Machine::new(self)?;
         let prepare = preparation.as_ref().map(|(stage, _)| *stage);
-        let (out, events) = mpsc::channel();
-        let start = Instant::now();
-        let mut q = Queue {
-            scopes: self,
-            publication: Resources::default(),
-            budget,
+        let mut q = Queue::new(
+            self,
             machine,
-            active: vec![],
-            pending: vec![],
-            done: BTreeSet::new(),
-            batches: vec![],
-            checkpoint,
-            conditional: ConditionalQueue::default(),
-            previews: vec![],
-            preview_ids: vec![],
-            depth: BTreeMap::new(),
-            failed: BTreeMap::new(),
-            planner: prepare.map(|kind| (kind, 0)),
-            planner_scope: None,
-            retry_wait: None,
+            budget,
+            prepare.map(|kind| (kind, 0)),
             partial,
-            out,
-            events,
-            start,
-            next_progress: start,
-            proving: None,
-            proved_rows: 0,
-            completed_cpu: 0.0,
-            previous_cpu: None,
-        };
+            checkpoint,
+        );
         // A single machine snapshot governs both the supervisor and workers.
         // Derive keys independently, without reading any worker artifacts.
         thread::scope(|scope| {
@@ -2589,11 +2664,354 @@ impl Queue<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        check_interrupted, default_threads, kernel_mib, Machine, Resources, Signals, Work,
-        INTERRUPTED,
-    };
-    use std::sync::atomic::Ordering;
+    use super::*;
+    use crate::{cut::KernelShape, select::Source};
+    use std::{os::unix::process::ExitStatusExt, time::SystemTime};
+
+    fn with_conditional_queue(
+        test: impl FnOnce(&mut Queue<'_>, &conditional::Offer, &super::super::BatchJob) -> Result<()>,
+    ) -> Result<()> {
+        let stamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?;
+        let run = std::env::temp_dir().join(format!(
+            "vlean-scheduler-{}-{}",
+            std::process::id(),
+            stamp.as_nanos()
+        ));
+        fs::create_dir(&run)?;
+        struct Scratch(PathBuf);
+        impl Drop for Scratch {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let _scratch = Scratch(run.clone());
+        let lock = fs::File::create(run.join("lock"))?;
+        let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
+        let scopes = Scopes {
+            bin: Path::new("unused"),
+            input: &input,
+            run: &run,
+            lock: &lock,
+            slice: None,
+            _signals: Signals(unsafe { std::mem::zeroed() }, 0),
+        };
+        let budget = Budget {
+            rows: 256,
+            memory_mib: 12_288,
+        };
+        let machine = Machine {
+            mib: 16_384,
+            recording_mib: 16_384,
+            threads: 16,
+            cores: 12,
+            jobs: 8,
+            kernel_threads: 3,
+            recursive_threads: 3,
+            planning_threads: 4,
+            weighted: true,
+        };
+        let mut queue = Queue::new(&scopes, machine, budget, Some(("plan", 0)), false, None);
+        fs::write(run.join("binding.json"), b"scheduler fixture")?;
+        let binding = certificates::binding(&run)?.unwrap();
+        let cache = certificates::Candidates::new(&run)?;
+        let cert = Source::new(&input)?.emit(&[0], budget.rows)?;
+        let checked = vlean_refcheck::check(&cert)?;
+        let roots = [checked.import_chain, checked.export_root];
+        let key = certificates::key(
+            &super::super::digest(roots[0])?,
+            &super::super::digest(roots[1])?,
+        );
+        let checkpoint = cache.recording(&[0], budget.rows);
+        cache.write_at(&checkpoint, &key, &cert);
+        let check = certificates::open_check(&checkpoint.join(format!("{key}.bin")))?;
+        let shape = KernelShape {
+            padded_cells: 1024,
+            gkr_leaves: 1024,
+            interaction_slots: 10,
+        };
+        let offer = serde_json::from_value(serde_json::json!({
+            "recording": checkpoint.file_name().unwrap().to_str().unwrap(),
+            "job": {
+                "key": key,
+                "rows": cert.rules.len(),
+                "shape": shape,
+                "budget": budget,
+                "roots": roots,
+                "binding": binding,
+                "verifier": ([0; 8]),
+                "certificate": check.digest,
+                "bytes": check.bytes,
+            },
+        }))?;
+        let batch = super::super::BatchJob {
+            index: 0,
+            budget,
+            rows: cert.rules.len() as u64,
+            estimate_mib: Budget::padded_mib(shape.padded_cells),
+            kernel_shape: Some(shape),
+            extended_recording: false,
+            key,
+            indices: vec![0],
+            initial: Id(String::new()),
+            source_exports: vec![],
+            imports: vec![],
+            export_payloads: vec![],
+            import_root: roots[0],
+            export_root: roots[1],
+            before: [0; 8],
+            after: [0; 8],
+            link: Id(String::new()),
+            piece: None,
+        };
+        test(&mut queue, &offer, &batch)
+    }
+
+    fn fake_worker(key: Key, mib: u64) -> Result<Running> {
+        let mut process = Command::new("true").spawn()?;
+        process.wait()?;
+        Ok(Running {
+            spec: Work::new(key, mib, mib, vec![], vec![]),
+            child: ScopedChild {
+                process,
+                unit: None,
+                stopping: false,
+            },
+            threads: 3,
+            proving: false,
+            recorder_width: None,
+            cgroup: None,
+            kernel_promotion: None,
+            cancel_promotion: false,
+            started: Instant::now(),
+            stdout: None,
+            stderr: None,
+        })
+    }
+
+    fn stage(
+        q: &mut Queue<'_>,
+        offer: &conditional::Offer,
+        ticket: usize,
+        state: ConditionalState,
+    ) -> Result<()> {
+        q.conditional.staged.insert(
+            ticket,
+            Conditional {
+                job: offer.job.clone(),
+                staged: offer.stage(q.scopes.run, ticket)?,
+                state,
+            },
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn runway_reclaims_unplaced_capacity_before_considering_backfill() -> Result<()> {
+        for (kind, retry) in [("kernel", true), ("kernel", false), ("plan", true)] {
+            with_conditional_queue(|q, offer, _| {
+                stage(q, offer, 0, ConditionalState::Running)?;
+                q.active.push(fake_worker((conditional::STAGE, 0), 8192)?);
+                stage(q, offer, 1, ConditionalState::Running)?;
+                q.active.push(fake_worker((conditional::STAGE, 1), 1024)?);
+                let mut protected = Work::new((kind, 0), 12_288, 12_288, vec![], vec![]);
+                protected.retry = retry;
+                protected.ready_since = Some(Instant::now() - Duration::from_secs(41));
+                q.pending.push(protected);
+                q.pending
+                    .push(Work::new(("link", 1), 6144, 6144, vec![], vec![]));
+
+                assert_eq!(q.admit()?, "conditional_drain");
+                assert!(matches!(
+                    q.conditional.staged[&0].state,
+                    ConditionalState::Abandoned
+                ));
+                assert_eq!(q.admit()?, "conditional_drain");
+                assert!(matches!(
+                    q.conditional.staged[&1].state,
+                    ConditionalState::Running
+                ));
+                assert_eq!(q.pending.len(), 2);
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_blocked_runway_does_not_reclaim_capacity_for_disallowed_backfill() -> Result<()> {
+        with_conditional_queue(|q, offer, _| {
+            stage(q, offer, 0, ConditionalState::Running)?;
+            q.active.push(fake_worker((conditional::STAGE, 0), 4096)?);
+            q.active.push(fake_worker(("kernel", 2), 6144)?);
+            let mut protected = Work::new(("kernel", 0), 12_288, 12_288, vec![], vec![]);
+            protected.retry = true;
+            q.pending.push(protected);
+            q.pending
+                .push(Work::new(("link", 1), 8192, 8192, vec![], vec![]));
+
+            assert_eq!(q.admit()?, "retry_runway");
+            assert!(matches!(
+                q.conditional.staged[&0].state,
+                ConditionalState::Running
+            ));
+            assert_eq!(q.retry_wait.as_ref().unwrap().0, ("kernel", 0));
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn promotion_waits_for_only_the_conditional_workers_it_needs() -> Result<()> {
+        with_conditional_queue(|q, offer, _| {
+            q.active.push(fake_worker(("plan", 0), 6000)?);
+            q.planner_scope = Some(PlannerScope::new(q.scopes.run, "plan", 6000, 3000)?);
+            let mut kernel = fake_worker(("kernel", 0), 2000)?;
+            kernel.kernel_promotion = Some(6500);
+            kernel.proving = true;
+            q.active.push(kernel);
+            for (ticket, mib, state) in [
+                (0, 2000, ConditionalState::Abandoned),
+                (1, 2000, ConditionalState::Running),
+                (2, 3000, ConditionalState::Running),
+                (3, 1000, ConditionalState::Placed(Id(String::new()))),
+            ] {
+                stage(q, offer, ticket, state)?;
+                q.active
+                    .push(fake_worker((conditional::STAGE, ticket), mib)?);
+            }
+
+            assert_eq!(q.admit()?, "kernel_promotion");
+            assert!(matches!(
+                q.conditional.staged[&1].state,
+                ConditionalState::Running
+            ));
+            assert!(matches!(
+                q.conditional.staged[&2].state,
+                ConditionalState::Abandoned
+            ));
+            assert!(matches!(
+                q.conditional.staged[&3].state,
+                ConditionalState::Placed(_)
+            ));
+            assert_eq!(q.admit()?, "kernel_promotion");
+            assert!(matches!(
+                q.conditional.staged[&1].state,
+                ConditionalState::Running
+            ));
+            assert_eq!(q.planner_scope.as_ref().unwrap().lease.generation, 0);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn a_lower_priority_kernel_can_reclaim_memory_without_shrinking_the_planner() -> Result<()> {
+        with_conditional_queue(|q, offer, _| {
+            q.machine.threads = 13;
+            q.machine.recursive_threads = 12;
+            q.active.push(fake_worker(("plan", 0), 8192)?);
+            // An active kernel gives the ready Link priority, but even a
+            // drained conditional cannot give it the threads it needs.
+            q.active.push(fake_worker(("kernel", 2), 0)?);
+            let mut planner = PlannerScope::new(q.scopes.run, "plan", 8192, 3000)?;
+            planner.directory = Some(q.scopes.run.to_owned());
+            q.planner_scope = Some(planner);
+            stage(q, offer, 0, ConditionalState::Running)?;
+            q.active.push(fake_worker((conditional::STAGE, 0), 4096)?);
+            q.pending
+                .push(Work::new(("kernel", 0), 8192, 12_288, vec![], vec![]));
+            q.pending
+                .push(Work::new(("link", 1), 4096, 4096, vec![], vec![]));
+
+            assert_eq!(q.admit()?, "conditional_drain");
+            assert!(matches!(
+                q.conditional.staged[&0].state,
+                ConditionalState::Abandoned
+            ));
+            assert_eq!(q.planner_scope.as_ref().unwrap().lease.generation, 0);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn bound_conditional_oom_queues_the_full_kernel_retry() -> Result<()> {
+        with_conditional_queue(|q, offer, _| {
+            for mib in [2048, 12_288] {
+                stage(q, offer, 0, ConditionalState::Placed(Id(String::new())))?;
+                q.pending.push(Work::new(
+                    ("kernel", 0),
+                    mib,
+                    12_288,
+                    vec![],
+                    vec![(conditional::STAGE, 0)],
+                ));
+                q.complete_conditional(0, ExitStatus::from_raw(i32::from(SCOPE_OOM_EXIT) << 8));
+
+                let kernel = q.pending.pop().unwrap();
+                assert_eq!(kernel.retry, mib < kernel.full_mib);
+                assert_eq!(kernel.mib, kernel.full_mib);
+                assert!(kernel.depends.is_empty());
+                assert!(q.conditional.staged.is_empty());
+            }
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn placement_with_a_missing_certificate_abandons_the_conditional() -> Result<()> {
+        with_conditional_queue(|q, offer, descriptor| {
+            stage(q, offer, 0, ConditionalState::Running)?;
+            q.active.push(fake_worker((conditional::STAGE, 0), 2048)?);
+            let id = super::super::jobs::json(q.scopes.run, descriptor)?;
+            q.batch(
+                BatchReady {
+                    index: 0,
+                    job: id.0,
+                    certificate_ready: false,
+                    last_input: false,
+                    rows: descriptor.rows,
+                    estimate_mib: descriptor.estimate_mib,
+                    kernel_shape: descriptor.kernel_shape,
+                    singleton_rows: descriptor.rows,
+                    units: vec![],
+                },
+                None,
+                true,
+            )?;
+
+            assert!(matches!(
+                q.conditional.staged[&0].state,
+                ConditionalState::Abandoned
+            ));
+            assert!(q.conditional.placed.contains(&descriptor.key));
+            let kernel = q
+                .pending
+                .iter()
+                .find(|work| work.key == ("kernel", 0))
+                .unwrap();
+            assert_eq!(kernel.depends, [("certificate", 0)]);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn a_full_conditional_queue_keeps_verified_proofs() -> Result<()> {
+        with_conditional_queue(|q, offer, _| {
+            for ticket in 0..conditional::SLOTS {
+                stage(q, offer, ticket, ConditionalState::Verified)?;
+                q.conditional.staged.get_mut(&ticket).unwrap().job.key = ticket.to_string();
+            }
+            q.conditional.next_ticket = conditional::SLOTS;
+            q.offer_kernel(offer.clone())?;
+            assert_eq!(q.conditional.next_ticket, conditional::SLOTS);
+            assert!(q
+                .conditional
+                .staged
+                .keys()
+                .copied()
+                .eq(0..conditional::SLOTS));
+            assert!(q.pending.is_empty());
+            Ok(())
+        })
+    }
 
     #[test]
     fn default_slots_and_width_follow_the_machine() {
@@ -2661,6 +3079,23 @@ mod tests {
         let busy = all.remaining(machine.need(&kernel, 12, true));
         assert_eq!(machine.shared_width(&link, busy, 2, false), 5);
         assert_eq!(machine.shared_width(&link, busy, 1, false), 9);
+    }
+
+    #[test]
+    fn conditional_kernels_use_trace_and_proving_cpu_weights() {
+        let machine = Machine {
+            mib: 16_384,
+            recording_mib: 16_384,
+            threads: 8,
+            cores: 6,
+            jobs: 8,
+            kernel_threads: 4,
+            recursive_threads: 4,
+            planning_threads: 2,
+            weighted: true,
+        };
+        assert_eq!(machine.cpu_charge(conditional::STAGE, 4, false, None), 1500);
+        assert_eq!(machine.cpu_charge(conditional::STAGE, 4, true, None), 2600);
     }
 
     #[test]
