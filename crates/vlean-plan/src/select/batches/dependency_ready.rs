@@ -169,6 +169,9 @@ struct Parked {
 #[derive(Default)]
 struct Queue {
     pending: VecDeque<Request>,
+    // A soft stop asks for one bounded retry. It gives no evidence yet
+    // that the singleton will require an extended recorder or a cut.
+    bounded: HashSet<usize>,
     extensions: VecDeque<Request>,
     isolated: VecDeque<(Request, bool)>,
     active: BTreeMap<usize, Request>,
@@ -407,6 +410,9 @@ fn split_or_resolve(
             _ => false,
         };
     if !split {
+        if let [i] = request.units.as_slice() {
+            queue.bounded.remove(i);
+        }
         let accepted = consumer.accepted;
         consumer.resolve(recorder, request.index, request.units, reply, timings)?;
         timings.ready_batches += usize::from(consumer.accepted != accepted);
@@ -422,6 +428,9 @@ fn split_or_resolve(
             request.units.contains(&unit),
             "outlier outside its admission group"
         );
+        if soft {
+            queue.bounded.insert(unit);
+        }
         for part in discovery::partition(&request.units, unit).rev() {
             queue.retry(recorder, part.to_vec(), !soft && part == [unit]);
         }
@@ -558,6 +567,9 @@ pub(super) fn run(
                     (request, extended_mib)
                 } else {
                     let reservation = |indices: &[usize]| match indices {
+                        [i] if queue.bounded.contains(i) => recorder.ordinary_mib.max(
+                            ordinary_reserve_mib(recorder.budget.batch_recording_limit(1)),
+                        ),
                         [i] => recording_reservation(
                             recorder.ordinary_mib,
                             recorder.budget,

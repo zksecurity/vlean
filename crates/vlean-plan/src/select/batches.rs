@@ -437,10 +437,10 @@ impl<'a> Attempt<'a> {
         if !self.isolate_outliers || self.extended || units < 2 || selection.record_rows.is_some() {
             return None;
         }
-        // Give each unit at least an equal share of the batch and avoid
-        // sensitive probes for short recordings. The floor comes from the
-        // live-row measurements in the parallelism study.
-        let rows = cap.div_ceil(units as u64).max(65_536);
+        // Match the dense-unit threshold used for proposals and hard
+        // stops. An equal share would interrupt otherwise packable lemmas
+        // more often just because they share a batch with many small units.
+        let rows = cap.div_ceil(2).max(65_536);
         #[cfg(any(test, debug_assertions))]
         let rows = self.soft_rows.unwrap_or(rows);
         (rows < cap).then_some(rows)

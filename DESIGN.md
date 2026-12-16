@@ -2684,7 +2684,7 @@ Once a third of the window is occupied by distant requests, new dispatches
 favor the next ranges in export order.
 During ordinary multi-unit recording the planner gives each admission a
 soft limit on additional live rows. It uses the larger of 65,536 and the
-batch cap divided by the unit count, rounded up. The batch cap takes
+half the batch cap, rounded up. The batch cap takes
 precedence whenever it leaves less room. On a soft stop the planner
 discards the partial witness, queues the admission alone with the normal
 singleton limit and lets the other units proceed separately. A soft stop

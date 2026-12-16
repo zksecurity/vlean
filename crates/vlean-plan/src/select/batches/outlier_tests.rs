@@ -107,7 +107,7 @@ fn soft_limit_stops_inside_an_admission_and_retries_with_the_singleton_cap() -> 
 }
 
 #[test]
-fn soft_limit_scales_with_the_per_unit_share_of_the_batch() {
+fn soft_limit_targets_dense_units_regardless_of_batch_length() {
     let attempt = Attempt {
         isolate_outliers: true,
         ..Attempt::default()
@@ -118,12 +118,12 @@ fn soft_limit_scales_with_the_per_unit_share_of_the_batch() {
         Some(500_000)
     );
     assert_eq!(
-        attempt.admission_row_limit(1_000_000, 12, &selection),
-        Some(83_334)
+        attempt.admission_row_limit(250_001, 12, &selection),
+        Some(125_001)
     );
     assert_eq!(
         attempt.admission_row_limit(1_000_000, 64, &selection),
-        Some(65_536)
+        Some(500_000)
     );
     assert_eq!(attempt.admission_row_limit(50_000, 64, &selection), None);
     assert_eq!(attempt.admission_row_limit(1_000_000, 1, &selection), None);
