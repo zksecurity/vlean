@@ -141,6 +141,24 @@
       "sha256": "2f0e7d9747b0b6fe60f91f5b7bbb253660bb84cd5cf41c310d10e6ec50bb256a",
       "after": "102f53d75e2802d61c5f71b0409b585236748f4966b3cf4a52795b7a4dc8ec76",
       "opening": "LeanSearchClient.SearchServer.mk.inj"
+    },
+    {
+      "library": "ProofWidgets",
+      "revision": "2f0f3520daeac2d9310ff25b7a877a0e5cdaa203",
+      "modules": [
+        "ProofWidgets.Component.FilterDetails",
+        "ProofWidgets.Component.HtmlDisplay",
+        "ProofWidgets.Component.MakeEditLink",
+        "ProofWidgets.Component.OfRpcMethod",
+        "ProofWidgets.Component.PenroseDiagram",
+        "ProofWidgets.Component.RefreshComponent",
+        "ProofWidgets.Presentation.Expr"
+      ],
+      "vlean_commit": "2fb9574c8ce7b25aeeff77227532947a1c77ec3a",
+      "export_sha256": "1aac523051ad21fecb188d299d825f3aabbc7ff9e4b58d61c210515adcbb32d6",
+      "sha256": "fef2a8fe6db492766e42d758f799bf171a200cbc32d7f7e6dd5d87ee4f81cc0e",
+      "after": "2e2e3d951cabda75170086713baa20d5651e97ba63afb7be32dc421a02e98f8c",
+      "opening": "ProofWidgets.Html.text.inj"
     }
   ]
 }
