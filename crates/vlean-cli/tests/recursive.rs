@@ -214,8 +214,6 @@ fn verify_and_resume_phase_a() -> Result<()> {
 
 #[test]
 fn schedules_prove_the_same_statement() -> Result<()> {
-    use vlean_verify::wire::{Document, Record};
-
     support::in_scratch(|scratch| {
         let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
         let bin = env!("CARGO_BIN_EXE_vlean");
@@ -253,17 +251,7 @@ fn schedules_prove_the_same_statement() -> Result<()> {
             "1",
         )?
         .0;
-        let statement = |file: &Path| -> Result<Vec<serde_json::Value>> {
-            let doc = Document::load(file)?;
-            Ok(doc
-                .records()
-                .iter()
-                .filter(|r| !matches!(r, Record::Proof { .. }))
-                .map(serde_json::to_value)
-                .collect::<serde_json::Result<_>>()?)
-        };
         let mut results = Vec::new();
-        let mut proofs = Vec::new();
         for jobs in ["1", "4"] {
             let run = scratch.join(jobs);
             fs::create_dir(&run)?;
@@ -324,9 +312,10 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                 ],
                 jobs,
             )?;
-            invoke(
+            let (verified, _) = invoke(
                 &[
                     arg("verify"),
+                    arg("--json"),
                     claim.as_os_str(),
                     arg("--address"),
                     arg(address.trim()),
@@ -338,20 +327,33 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                 ],
                 jobs,
             )?;
+            let verified: serde_json::Value = serde_json::from_str(&verified)?;
+            assert_eq!(verified["result"], "accepted");
+            assert_eq!(verified["after"], json["after"]);
+            assert_eq!(verified["before"], json["before"]);
+            assert_eq!(verified["proven"][0]["address"], address.trim());
+            // Completion order may change batch boundaries, paths and roots.
+            // Compare every published declaration and the verified opening,
+            // including the axiom bounds, across the two layouts.
+            let manifest: Manifest = serde_json::from_slice(&fs::read(run.join("manifest.json"))?)?;
+            let mut entries: Vec<_> = manifest
+                .batches
+                .into_iter()
+                .flatten()
+                .map(|e| (e.name, e.address, e.info, e.axioms))
+                .collect();
+            entries.sort_unstable();
+            assert_eq!(entries.len(), 10);
             results.push((
-                fs::read(run.join("plan.json"))?,
-                fs::read(run.join("manifest.json"))?,
-                statement(&publication)?,
-                statement(&claim)?,
+                manifest.before_root,
+                entries,
+                json["covered"].clone(),
+                json["skipped"].clone(),
+                json["excluded"].clone(),
+                verified["proven"].clone(),
             ));
-            let doc = Document::load(&publication)?;
-            proofs.push(Sha256::digest(doc.proof_bytes()?));
         }
         assert_eq!(results[0], results[1]);
-        eprintln!(
-            "Proof bytes match across schedules: {}",
-            proofs[0] == proofs[1]
-        );
         Ok(())
     })
 }
