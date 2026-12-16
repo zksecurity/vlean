@@ -202,6 +202,7 @@ struct Parked {
     request: Request,
     reply: Option<Reply>,
     charge: u64,
+    static_group: Option<usize>,
 }
 
 #[derive(Default)]
@@ -287,13 +288,40 @@ impl Queue {
     }
 
     fn wake(&mut self, unit: usize) {
-        for parked in self.parked.remove(&unit).into_iter().flatten() {
-            self.parked_bytes -= parked.charge;
-            match parked.reply {
-                Some(reply) => self.completed.push_back((parked.request, reply)),
-                None if parked.request.extended => self.extensions.push_back(parked.request),
-                None => self.pending.push_front(parked.request),
+        self.wake_all([unit]);
+    }
+
+    fn wake_all(&mut self, units: impl IntoIterator<Item = usize>) {
+        let mut static_retries = BTreeMap::<usize, Request>::new();
+        for unit in units {
+            for parked in self.parked.remove(&unit).into_iter().flatten() {
+                self.parked_bytes -= parked.charge;
+                let request = parked.request;
+                match parked.reply {
+                    Some(reply) => self.completed.push_back((request, reply)),
+                    None if request.extended => self.extensions.push_back(request),
+                    None => {
+                        if let Some(group) = parked.static_group {
+                            static_retries
+                                .entry(group)
+                                .or_insert_with(|| Request {
+                                    units: Vec::new(),
+                                    ..request
+                                })
+                                .units
+                                .extend(request.units);
+                        } else {
+                            self.pending.push_front(request);
+                        }
+                    }
+                }
             }
+        }
+        // Providers placed together can release multiple parts of the same
+        // split request. Rejoin those parts before checking their remaining waits.
+        for mut request in static_retries.into_values() {
+            request.units.sort_unstable();
+            self.pending.push_front(request);
         }
     }
 
@@ -322,11 +350,14 @@ impl Queue {
                         // Missing edges into this request inherit their
                         // provider's wake, keeping local chains packed.
                         Some(&wait) => wait,
-                        None => Some(
-                            *providers
+                        None => {
+                            let provider = *providers
                                 .get(core)
-                                .ok_or_else(|| eyre!("missing provider for ready unit {i}"))?,
-                        ),
+                                .ok_or_else(|| eyre!("missing provider for ready unit {i}"))?;
+                            // Strict rejection transitively blocks every dependent.
+                            debug_assert!(!consumer.blocked[provider]);
+                            Some(provider)
+                        }
                     };
                     if wait.is_some() {
                         break;
@@ -336,6 +367,7 @@ impl Queue {
                 groups.entry(wait).or_default().push(i);
             }
             let runnable = groups.remove(&None);
+            let static_group = (groups.len() > 1).then_some(request.index);
             let mut original_index = Some(request.index);
             for (provider, units) in groups {
                 // A wake rechecks every dependency, including across groups
@@ -356,6 +388,7 @@ impl Queue {
                         },
                         reply: None,
                         charge: 0,
+                        static_group,
                     });
             }
             let Some(runnable) = runnable else {
@@ -453,8 +486,29 @@ impl Queue {
             request,
             reply,
             charge,
+            static_group: None,
         });
     }
+}
+
+#[test]
+fn retry_parts_rejoin_when_their_providers_are_placed_together() {
+    let mut queue = Queue::default();
+    for (provider, index, units) in [(0, 7, vec![4, 6]), (1, 8, vec![3, 5]), (2, 9, vec![7])] {
+        queue.parked.entry(provider).or_default().push(Parked {
+            request: Request::new(index, units),
+            reply: None,
+            charge: 0,
+            static_group: Some(7),
+        });
+    }
+
+    queue.wake_all([0, 1]);
+    assert_eq!(queue.pending.pop_front().unwrap().units, [3, 4, 5, 6]);
+    assert!(queue.pending.is_empty());
+    queue.wake(2);
+    assert_eq!(queue.pending.pop_front().unwrap().units, [7]);
+    assert!(queue.is_empty());
 }
 
 // Accepted recordings are accounted for by Consumer::resolve. Count
@@ -594,12 +648,11 @@ fn process(
     } else {
         let indices = request.units.clone();
         split_or_resolve(consumer, recorder, queue, request, reply, timings)?;
-        for i in indices {
-            if matches!(consumer.statuses[i], Some(UnitStatus::Covered)) {
-                ready.placed(i, consumer, recorder.budget);
-                queue.wake(i);
-            }
-        }
+        let placed = indices
+            .into_iter()
+            .filter(|&i| matches!(consumer.statuses[i], Some(UnitStatus::Covered)))
+            .inspect(|&i| ready.placed(i, consumer, recorder.budget));
+        queue.wake_all(placed);
     }
     Ok(())
 }
@@ -1148,6 +1201,7 @@ fn break_a_wait_cycle_at_the_provider_instead_of_fragmenting_its_consumers() {
             request: Request::new(index, units),
             reply: None,
             charge: 0,
+            static_group: None,
         });
     }
     assert_eq!(queue.cycle_split(), Some((5, 0, 3)));
@@ -1159,6 +1213,7 @@ fn break_a_wait_cycle_at_the_provider_instead_of_fragmenting_its_consumers() {
         request: Request::new(0, vec![1, 5]),
         reply: None,
         charge: 0,
+        static_group: None,
     });
     assert_eq!(queue.cycle_split(), Some((3, 0, 1)));
 }
