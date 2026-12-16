@@ -1473,7 +1473,7 @@ impl Recorder<'_> {
                             before,
                             scope_oom_counters(scope.as_deref()),
                         ) {
-                            self.grow_after_recorder_kill(false)?;
+                            self.grow_after_recorder_kill(false, timings)?;
                         }
                         self.exclusive_attempt(index, units, false, false, timings)
                     }
@@ -1507,7 +1507,9 @@ impl Recorder<'_> {
         }
         loop {
             while !self.refresh_memory(0)? {
+                let start = Instant::now();
                 std::thread::sleep(Duration::from_millis(100));
+                timings.memory_wait += start.elapsed();
             }
             let cap = scope.and_then(scope_limit_mib);
             let progress = super::fork_workers::SharedProgress::new()?;
@@ -1546,7 +1548,7 @@ impl Recorder<'_> {
             if result.is_ok() || !recorder_was_killed(status) {
                 return result;
             }
-            if oom && self.grow_after_recorder_kill(extended)? {
+            if oom && self.grow_after_recorder_kill(extended, timings)? {
                 continue;
             }
             let phase = EXCLUSIVE_PHASES[phase];
@@ -1578,7 +1580,11 @@ impl Recorder<'_> {
         }
     }
 
-    fn grow_after_recorder_kill(&mut self, extended: bool) -> Result<bool> {
+    fn grow_after_recorder_kill(
+        &mut self,
+        extended: bool,
+        timings: &mut PlanTimings,
+    ) -> Result<bool> {
         let Some(memory) = &mut self.memory else {
             return Ok(false);
         };
@@ -1593,7 +1599,10 @@ impl Recorder<'_> {
             return Ok(false);
         }
         let target = current.saturating_add((current / 2).max(4096)).min(max_mib);
-        memory.wait_for_grant(target, 0)
+        let start = Instant::now();
+        let granted = memory.wait_for_grant(target, 0);
+        timings.memory_wait += start.elapsed();
+        granted
     }
 
     fn record_exclusive(

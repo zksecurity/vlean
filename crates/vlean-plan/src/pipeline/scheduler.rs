@@ -1954,6 +1954,11 @@ impl<'a> Queue<'a> {
         let need = control.need.min(self.machine.recording_mib);
         match planner_demand(need, current, free.mib) {
             Demand::Drain => {
+                // Supersede an outstanding shrink so ordinary recorders
+                // can use the current hard limit while proofs drain.
+                if control.lease.state == LeaseState::Shrinking {
+                    control.publish(current, LeaseState::Granted)?;
+                }
                 self.cancel_unplaced();
                 return Ok(true);
             }

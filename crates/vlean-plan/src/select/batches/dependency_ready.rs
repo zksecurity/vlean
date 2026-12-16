@@ -193,6 +193,11 @@ impl Ready {
     }
 }
 
+enum Wait {
+    Static(usize),
+    Import(usize),
+}
+
 struct Parked {
     request: Request,
     reply: Option<Reply>,
@@ -370,7 +375,7 @@ impl Queue {
     fn park(
         &mut self,
         recorder: &Recorder<'_>,
-        provider: usize,
+        wait: Wait,
         request: Request,
         reply: Reply,
         bytes_per_job: u64,
@@ -433,9 +438,17 @@ impl Queue {
                 recorder.discard_result(&reply);
             }
             account_discard(reply, timings);
+            // Without a retained recording, partition static waits by their
+            // providers on the next dispatch. Replay-only imports must stay
+            // parked, or the same recording would repeat indefinitely.
+            if matches!(wait, Wait::Static(_)) && request.units.len() > 1 {
+                self.pending.push_front(request);
+                return;
+            }
             (None, 0)
         };
         self.parked_bytes += charge;
+        let (Wait::Static(provider) | Wait::Import(provider)) = wait;
         self.parked.entry(provider).or_default().push(Parked {
             request,
             reply,
@@ -532,7 +545,14 @@ fn process(
     };
     if let Some(provider) = static_wait(&request, consumer, providers)? {
         timings.parked_recordings += 1;
-        queue.park(recorder, provider, request, reply, bytes_per_job, timings);
+        queue.park(
+            recorder,
+            Wait::Static(provider),
+            request,
+            reply,
+            bytes_per_job,
+            timings,
+        );
         return Ok(());
     }
     if let Some(core) = imports.and_then(|imports| {
@@ -549,7 +569,14 @@ fn process(
         );
         if consumer.statuses[provider].is_none() && !consumer.blocked[provider] {
             timings.parked_recordings += 1;
-            queue.park(recorder, provider, request, reply, bytes_per_job, timings);
+            queue.park(
+                recorder,
+                Wait::Import(provider),
+                request,
+                reply,
+                bytes_per_job,
+                timings,
+            );
             return Ok(());
         }
         // A failed actual provider can affect just one member of a batch.
@@ -809,8 +836,8 @@ pub(super) fn run(
                     });
                     if queue
                         .pending
-                        .front()
-                        .is_some_and(|request| needs_drain(&request.units))
+                        .iter()
+                        .any(|request| needs_drain(&request.units))
                         || (prefer_large && large.is_some_and(|i| needs_drain(&[i])))
                     {
                         memory_skips += 1;
@@ -1021,7 +1048,7 @@ pub(super) fn run(
             {
                 drop(recorder.pool.take());
                 if oom {
-                    recorder.grow_after_recorder_kill(request.extended)?;
+                    recorder.grow_after_recorder_kill(request.extended, timings)?;
                 }
                 let reply = recorder.exclusive_attempt(
                     request.index,
