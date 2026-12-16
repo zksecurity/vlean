@@ -1678,6 +1678,93 @@ fn streaming_soft_outliers_rejoin_coverage_without_extended_recording() -> Resul
     Ok(())
 }
 
+fn streaming_retries_runnable_units_beside_a_blocked_sibling() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let Some(shim) = certificate_io_fixture(&tmp.0)? else {
+        return Ok(());
+    };
+    let input = tmp.0.join("retry.ndjson");
+    // Keep PhaseA through polyId, then add a definition using polyId
+    // followed by axioms independent of both definitions.
+    let header = fs::read_to_string(fixture())?;
+    let mut export = header.lines().take(20).collect::<Vec<_>>().join("\n");
+    export.push_str(
+        r#"
+{"in":7,"str":{"pre":0,"str":"useId"}}
+{"const":{"name":3,"us":[1]},"ie":9}
+{"def":{"all":[7],"hints":{"regular":2},"levelParams":[4],"name":7,"safety":"safe","type":6,"value":9}}
+"#,
+    );
+    for i in 8..88 {
+        export.push_str(&format!(
+            "{{\"in\":{i},\"str\":{{\"pre\":0,\"str\":\"independent{i}\"}}}}\n\
+             {{\"axiom\":{{\"isUnsafe\":false,\"levelParams\":[],\"name\":{i},\"type\":0}}}}\n"
+        ));
+    }
+    fs::write(&input, export)?;
+    let command = |run: &Path| {
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000")
+            .env("VLEAN_PLAN_WORKERS", "3")
+            .env("VLEAN_STREAM_PLAN", "1")
+            .env("VLEAN_PLAN_TEST_SOFT_ROWS", "12")
+            .arg("plan-fixture")
+            .arg(&input)
+            .arg(run)
+            .args(["--strict", "--rows", "5000", "--fork-workers"]);
+        cmd
+    };
+    let baseline = tmp.0.join("baseline");
+    let output = planner_output(&mut command(&baseline))?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let json: serde_json::Value = serde_json::from_slice(&fs::read(baseline.join("plan.json"))?)?;
+    let poly_id = json["batches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|batch| batch["indices"] == serde_json::json!([2]))
+        .unwrap();
+    let run = tmp.0.join("stream");
+    let output = planner_output(
+        command(&run)
+            .env("LD_PRELOAD", &shim)
+            .env("VLEAN_CERTIFICATE_IO_FAULT", "reorder")
+            .env("VLEAN_CERTIFICATE_IO_MARKERS", &tmp.0)
+            .env(
+                "VLEAN_CERTIFICATE_IO_DELAY_KEY",
+                poly_id["key"].as_str().unwrap(),
+            ),
+    )?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(tmp.0.join("delayed-recording").is_file());
+    let plan = vlean_plan::pipeline::read_plan(&run)?;
+    let batch_of = |i| {
+        plan.batches
+            .iter()
+            .position(|batch| batch.indices.contains(&i))
+            .unwrap()
+    };
+    assert!((4..84).all(|i| batch_of(i) < batch_of(2)));
+    assert!(batch_of(2) < batch_of(3));
+    assert!(plan.excluded.is_empty());
+    assert_eq!(
+        plan.batches
+            .iter()
+            .map(|batch| batch.indices.len())
+            .sum::<usize>(),
+        84
+    );
+    Ok(())
+}
+
 fn published_jobs(output: &[u8]) -> Vec<String> {
     String::from_utf8_lossy(output)
         .lines()
@@ -2319,6 +2406,11 @@ fn main() -> std::process::ExitCode {
         (
             stringify!(streaming_soft_outliers_rejoin_coverage_without_extended_recording),
             streaming_soft_outliers_rejoin_coverage_without_extended_recording,
+            true,
+        ),
+        (
+            stringify!(streaming_retries_runnable_units_beside_a_blocked_sibling),
+            streaming_retries_runnable_units_beside_a_blocked_sibling,
             true,
         ),
         (
