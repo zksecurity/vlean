@@ -47,6 +47,7 @@ pub struct PlanTimings {
     outliers: usize,
     ready_batches: usize,
     parked_recordings: usize,
+    speculative_groups: usize,
     cycle_splits: usize,
     completions_during_extension: usize,
     refill_attempts: usize,
@@ -1072,7 +1073,7 @@ impl Recorder<'_> {
             timings.worker.add(reply.timings);
             timings.rerecordings += 1;
             if self.require_fork {
-                self.exclusive_attempt(index, units, true, false)
+                self.exclusive_attempt(index, units, true, false, timings)
             } else {
                 self.local_attempt(index, &units, true)
             }
@@ -1170,7 +1171,9 @@ impl Recorder<'_> {
         let Some(pool) = &mut self.pool else {
             return match self.buffered.remove(&index) {
                 Some(reply) => Ok(reply),
-                None if self.require_fork => self.exclusive(index, units),
+                None if self.require_fork => {
+                    self.exclusive_attempt(index, units, false, false, timings)
+                }
                 None => self.local(index, &units),
             };
         };
@@ -1472,15 +1475,11 @@ impl Recorder<'_> {
                         ) {
                             self.grow_after_recorder_kill(false)?;
                         }
-                        self.exclusive(index, units)
+                        self.exclusive_attempt(index, units, false, false, timings)
                     }
                 }
             }
         }
-    }
-
-    fn exclusive(&mut self, index: usize, units: Vec<usize>) -> Result<Reply> {
-        self.exclusive_attempt(index, units, false, false)
     }
 
     fn exclusive_attempt(
@@ -1489,6 +1488,7 @@ impl Recorder<'_> {
         units: Vec<usize>,
         extended: bool,
         isolate_outliers: bool,
+        timings: &mut PlanTimings,
     ) -> Result<Reply> {
         use std::sync::atomic::Ordering::Relaxed;
         let scope = pipeline::scope_directory().ok();
@@ -1501,7 +1501,9 @@ impl Recorder<'_> {
                 memory.lease.mib
             };
             // Request before starting the process. A fixed scope may not grow.
+            let start = Instant::now();
             memory.wait_for_grant(target, 0)?;
+            timings.memory_wait += start.elapsed();
         }
         loop {
             while !self.refresh_memory(0)? {

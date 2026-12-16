@@ -757,10 +757,11 @@ pub(super) fn run(
             if !may_dispatch || !queue.isolated.is_empty() || queue.active.len() >= width {
                 break;
             }
-            let extend = extending < slots
-                && reserved.saturating_add(extended_mib) <= recorder.available_mib
-                && (extending as u64 + 1) * extended_mib + recorder.ordinary_mib
-                    <= recorder.available_mib;
+            let pinned = extending as u64 * extended_mib;
+            let can_pool = extending < slots
+                && pinned + extended_mib + recorder.ordinary_mib <= recorder.available_mib;
+            let extend =
+                can_pool && reserved.saturating_add(extended_mib) <= recorder.available_mib;
             let reservation = |indices: &[usize], bounded: &HashSet<usize>| match indices {
                 [i] if bounded.contains(i) => recorder.ordinary_mib.max(ordinary_reserve_mib(
                     recorder.budget.batch_recording_limit(1),
@@ -784,9 +785,9 @@ pub(super) fn run(
                     // Allow backfill while a grant is in flight. Once an
                     // extension has missed two pool widths, free only enough
                     // memory to start it. A zero-slot lease needs isolation.
-                    if queue.extensions.is_empty() {
+                    if queue.extensions.is_empty() || (!can_pool && (slots > 0 || extending > 0)) {
                         extension_skips = 0;
-                    } else if extending < slots || extending == 0 {
+                    } else {
                         extension_skips += 1;
                         if extension_skips > 2 * recorder.count {
                             break;
@@ -796,21 +797,27 @@ pub(super) fn run(
                         break;
                     }
                     let prefer_large = timings.proposed.is_multiple_of(3) || memory_skips != 0;
-                    let pending_blocked = queue.pending.front().is_some_and(|request| {
-                        !recording_fits(
-                            reserved,
-                            reservation(&request.units, &queue.bounded),
-                            recorder.available_mib,
-                        )
-                    });
-                    let large_fits = ready.large.first().is_some_and(|&i| {
+                    // Draining ordinary recorders cannot reclaim memory held
+                    // by an extension. Backfill until that extension finishes.
+                    let needs_drain = |units: &[usize]| {
+                        let needed = reservation(units, &queue.bounded);
+                        !recording_fits(reserved, needed, recorder.available_mib)
+                            && recording_fits(pinned, needed, recorder.available_mib)
+                    };
+                    let large = ready.large.first().copied();
+                    let large_fits = large.is_some_and(|i| {
                         recording_fits(
                             reserved,
                             reservation(&[i], &queue.bounded),
                             recorder.available_mib,
                         )
                     });
-                    if pending_blocked || (prefer_large && !ready.large.is_empty() && !large_fits) {
+                    if queue
+                        .pending
+                        .front()
+                        .is_some_and(|request| needs_drain(&request.units))
+                        || (prefer_large && large.is_some_and(|i| needs_drain(&[i])))
+                    {
                         memory_skips += 1;
                         if memory_skips > 2 * recorder.count {
                             // Release only enough ordinary reservations to fit
@@ -916,6 +923,7 @@ pub(super) fn run(
                         "reserved_mib": reserved, "available_mib": recorder.available_mib})
                 );
             }
+            timings.speculative_groups += usize::from(speculative);
             worker.job = Some(Job {
                 index,
                 reserved_mib: reserve,
@@ -935,6 +943,7 @@ pub(super) fn run(
                     "active": active_width, "pool": recorder.count, "reserved_mib": reserved,
                     "ready_units": ready.ordinary.len() + ready.large.len(),
                     "pending_jobs": queue.pending.len() + queue.extensions.len() + queue.isolated.len(),
+                    "parked_jobs": queue.parked.values().map(Vec::len).sum::<usize>(),
                     "waiting_on_providers": queue.parked.len(), "parked_bytes": queue.parked_bytes,
                     "available_mib": recorder.available_mib,
                 })
@@ -1024,6 +1033,7 @@ pub(super) fn run(
                     request.units.clone(),
                     request.extended,
                     !request.extended && request.units.len() > 1,
+                    timings,
                 )?;
                 queue.completed.push_back((request, reply));
             }

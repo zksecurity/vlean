@@ -2695,11 +2695,12 @@ When ready work fills less than half the proposal target, an idle
 recorder may take a larger group near an active recording. The group
 must fill at least a quarter of the target and can depend on earlier
 units in active multi-unit jobs. The planner limits the number of such
-groups, including their split children. A speculative result waits for
+groups to two, including their split children. It leaves ready roots
+and their local children available for ordinary recording. A speculative result waits for
 its dependencies before placement or refusal. A failed multi-unit
 probe can split immediately, and each child goes through dependency
-checks again. A split can release an independent subset while the rest
-waits for a provider.
+checks again. A split releases runnable members and groups the rest by
+their first missing provider, preserving local dependency chains.
 
 During ordinary multi-unit recording the planner gives each admission a
 soft limit on additional live rows. It uses the larger of 65,536 and
@@ -2715,7 +2716,8 @@ hit that cap, the planner queues an extended retry for that admission.
 It keeps bisecting when attribution is ambiguous. A `plan_outlier` event
 reports the unit, its additional rows and whether the stop was soft.
 A waiting extension can reserve the next available memory ahead of
-speculative work.
+speculative work. While a larger grant is pending or another extension
+holds the needed memory, ordinary jobs can keep filling idle slots.
 
 The coordinator checks the exact replayed imports before placement.
 A recording may need a provider absent from the static dependency list,
@@ -2724,11 +2726,15 @@ coordinator parks that job until the provider is resolved and continues
 dispatching independent work. Storage headroom limits the retained
 witnesses. If a provider fails, splitting a mixed job lets independent
 members proceed. If all remaining jobs are waiting on each other, the
-coordinator bisects a parked group to break the cycle.
+coordinator splits the group containing the earliest missing provider
+before the later dependency that keeps the group waiting.
 
 Ready batches receive their publication index upon acceptance and bypass
 ordered refill. The timing report counts these logical batches in
-`ready_batches` and waits for additional imports in `parked_recordings`.
+`ready_batches`, speculative dispatches in `speculative_groups` and cycle
+repairs in `cycle_splits`. The `parked_recordings` count includes completed
+recordings waiting on static dependencies or additional imports. Recorder
+events distinguish parked jobs from the number of providers they await.
 Completion order can change packing and the resulting accumulator root.
 Standalone planning, partial runs, restricted selections, recovery
 selections and explicit recording limits retain ordered acceptance.

@@ -2288,6 +2288,67 @@ fn streaming_retries_before_independent_work_runs_out() -> Result<()> {
         // its retry to finish. A starved retry would be at the very end.
         assert!(at < 64, "{name} retry at {at}");
     }
+    // The extension needs a bigger lease. Hold the grant until at least
+    // five waves of independent jobs have finished on the original lease.
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    let run = tmp.0.join("pending-grant");
+    let lease = tmp.0.join("lease");
+    let publish = |generation: u64, mib: u64| -> Result<()> {
+        let next = lease.with_extension("next");
+        fs::write(
+            &next,
+            serde_json::to_vec(&serde_json::json!({
+                "generation": generation, "mib": mib, "state": "Granted"
+            }))?,
+        )?;
+        Ok(fs::rename(next, &lease)?)
+    };
+    publish(1, 10240)?;
+    let log = tmp.0.join("elastic.log");
+    let mut child = Command::new("timeout")
+        .args(["-k", "5", "30"])
+        .arg(std::env::current_exe()?)
+        .env("VLEAN_PLANNING_LEASE", &lease)
+        .env("VLEAN_PLANNING_MAX_MIB", "64000")
+        .env("VLEAN_PLAN_WORKERS", "6")
+        .env("VLEAN_STREAM_PLAN", "1")
+        .env("VLEAN_PLAN_TEST_PROBE_ROWS", "10")
+        .arg("plan-fixture")
+        .arg(&input)
+        .arg(&run)
+        .args(["--strict", "--rows", "65"])
+        .stdout(Stdio::piped())
+        .stderr(fs::File::create(&log)?)
+        .spawn()?;
+    let mut need = None;
+    let mut batches = 0;
+    for line in BufReader::new(child.stdout.take().unwrap()).lines() {
+        let event: serde_json::Value = serde_json::from_str(&line?)?;
+        match event["event"].as_str() {
+            Some("plan_lease_need") => need = event["mib"].as_u64(),
+            Some("plan_batch") => batches += 1,
+            _ => {}
+        }
+        if batches >= 32 {
+            if let Some(mib) = need.take() {
+                publish(2, mib)?;
+            }
+        }
+    }
+    ensure!(
+        child.wait()?.success(),
+        "stalled after {batches} batches: {}",
+        fs::read_to_string(&log)?
+    );
+    assert_eq!(timing(&fs::read(log)?)?["pooled_extensions"], 1);
+    assert_eq!(
+        vlean_plan::pipeline::read_plan(&run)?
+            .inventory
+            .covered
+            .len(),
+        131
+    );
     Ok(())
 }
 
