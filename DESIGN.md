@@ -2631,8 +2631,15 @@ when its launcher dies during registration. Failed scopes are collected.
 The planning scope loads the export once and shares it with forked recorders using
 copy-on-write pages. Available cores and swap-free host and cgroup memory set the
 worker count. The streamed planner uses up to three recorders per eight cores,
-subject to its current memory allowance. It keeps a floor for the coordinator
-and typical ordinary recorders when lending scope memory. The planner reserves
+subject to its current memory allowance. Its initial allowance is the larger
+of the usual single-kernel allowance (up to 25,600 MiB) and the estimated
+cost of the recorder pool (up to a third of machine memory). The recording
+cap applies to both. When lending memory to proofs, the planner keeps its
+minimum for the coordinator and ordinary recordings. On wider hosts it also
+protects up to an eighth of machine memory for the pool, limited by the
+pool estimate and the space left after reserving a full kernel. If the
+proof queue empties, the planner can reclaim the available portion of its
+initial allowance in one grant after the resize cooldown. The planner reserves
 for shape measurement from expected live rows. Judgment cuts that inspect
 materialized traces retain a higher reservation. When an isolated extended recording
 can start with at least 13,056 MiB and leave room for a Link, its initial
@@ -2645,6 +2652,12 @@ the allowance above the host/slice headroom policy. Neither setting
 is part of the plan binding. The planner uses free storage to set its lookahead
 above one range per worker. Recorders can start the
 halves of a measured over-budget range before that range reaches the consumer.
+If the split window fills, the planner keeps a reference to each deferred
+reply and schedules the earliest ranges as slots open. It reserves half
+the split window for the current range where possible, always allowing at
+least one pair of speculative children when two slots fit. A replacement pool
+resumes outstanding splits with their original job indices and reuses
+replies received while draining the old pool.
 When a singleton reaches the default live-row probe limit, the planner can
 retry it without a row ceiling in the same pool, even before its turn in
 export order. It schedules the required retry first and leaves a worker slot

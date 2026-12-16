@@ -9,7 +9,7 @@ use crate::{
 use eyre::{ensure, eyre, Result, WrapErr};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, HashMap, HashSet, VecDeque},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     path::Path,
     time::{Duration, Instant},
 };
@@ -172,7 +172,7 @@ fn ordinary_reserve_mib(rows: u64) -> u64 {
     256 + rows.saturating_mul(4).div_ceil(1024)
 }
 
-fn typical_recording_mib(budget: Budget) -> u64 {
+pub(crate) fn typical_recording_mib(budget: Budget) -> u64 {
     ordinary_reserve_mib(budget.recording_limit().saturating_mul(65) / 100)
 }
 
@@ -727,6 +727,74 @@ fn record_with_replay(
     })
 }
 
+// A reply can arrive while all speculative slots are in use. Keep the
+// parent in the normal reply buffer and index it by its first unit, so
+// newly available slots go to the earliest unresolved ranges. The index
+// stores just the first unit and job ID for each deferred parent.
+#[derive(Default)]
+struct SplitQueue {
+    deferred: BTreeSet<(usize, usize)>,
+    scheduled: BTreeMap<Vec<usize>, usize>,
+}
+
+impl SplitQueue {
+    fn offer(&mut self, reply: &Reply) {
+        if matches!(reply.outcome, Outcome::Budget(_)) && reply.indices.len() >= 2 {
+            self.deferred.insert((reply.indices[0], reply.index));
+        }
+    }
+
+    fn replenish(
+        &mut self,
+        buffered: &BTreeMap<usize, Reply>,
+        pending: &mut VecDeque<Request>,
+        next_retry: &mut usize,
+        lookahead: usize,
+        through: usize,
+    ) -> usize {
+        let before = pending.len();
+        while self.scheduled.len() + 2 <= lookahead {
+            let Some(&(first, job)) = self.deferred.first() else {
+                break;
+            };
+            // Completed children of later ranges occupy slots until ordered
+            // consumption reaches them. Keep half the window for recursively
+            // splitting the range that is currently blocking publication.
+            if first > through && self.scheduled.len() + 2 > (lookahead / 2).max(2) {
+                break;
+            }
+            self.deferred.pop_first();
+            // The ordered consumer may have taken this parent in the
+            // meantime. It schedules its own children in that case.
+            let Some(reply) = buffered.get(&job) else {
+                continue;
+            };
+            let (left, right) = reply.indices.split_at(reply.indices.len() / 2);
+            for half in [left, right] {
+                if self.scheduled.contains_key(half) {
+                    continue;
+                }
+                let index = *next_retry;
+                *next_retry += 1;
+                self.scheduled.insert(half.to_vec(), index);
+                pending.push_back(Request::new(index, half.to_vec()));
+            }
+        }
+        pending.len() - before
+    }
+
+    // Draining a failed pool loses both queued work and any active request
+    // that did not return a reply. Reuse its original index so schedule()
+    // can still claim the speculative result when the consumer catches up.
+    fn restore(&self, buffered: &BTreeMap<usize, Reply>, pending: &mut VecDeque<Request>) {
+        for (units, &index) in &self.scheduled {
+            if !buffered.contains_key(&index) {
+                pending.push_back(Request::new(index, units.clone()));
+            }
+        }
+    }
+}
+
 struct Recorder<'a> {
     src: Source,
     cache: Option<&'a pipeline::Candidates>,
@@ -747,7 +815,7 @@ struct Recorder<'a> {
     next_retry: usize,
     pending: VecDeque<Request>,
     reserve_hint: BTreeMap<usize, u64>,
-    speculative_splits: BTreeMap<Vec<usize>, usize>,
+    splits: SplitQueue,
     resolved_through: Option<usize>,
 }
 
@@ -762,7 +830,10 @@ impl Recorder<'_> {
     }
 
     fn start(&mut self, count: usize, label: &'static str) -> Result<()> {
-        self.start_attempt(count, label, Attempt::new(false, None))
+        self.start_attempt(count, label, Attempt::new(false, None))?;
+        debug_assert!(self.pending.is_empty());
+        self.splits.restore(&self.buffered, &mut self.pending);
+        Ok(())
     }
 
     fn start_attempt(
@@ -839,7 +910,7 @@ impl Recorder<'_> {
     }
 
     fn schedule(&mut self, units: Vec<usize>) -> usize {
-        if let Some(index) = self.speculative_splits.remove(&units) {
+        if let Some(index) = self.splits.scheduled.remove(&units) {
             return index;
         }
         let index = self.next_retry;
@@ -848,28 +919,6 @@ impl Recorder<'_> {
             self.pending.push_back(Request::new(index, units));
         }
         index
-    }
-
-    fn prepare_split(&mut self, reply: &Reply, lookahead: usize) -> usize {
-        if !matches!(reply.outcome, Outcome::Budget(_))
-            || reply.indices.len() < 2
-            || self.speculative_splits.len() + 2 > lookahead
-        {
-            return 0;
-        }
-        let (left, right) = reply.indices.split_at(reply.indices.len() / 2);
-        let mut queued = 0;
-        for half in [left, right] {
-            if self.speculative_splits.contains_key(half) {
-                continue;
-            }
-            let index = self.next_retry;
-            self.next_retry += 1;
-            self.speculative_splits.insert(half.to_vec(), index);
-            self.pending.push_back(Request::new(index, half.to_vec()));
-            queued += 1;
-        }
-        queued
     }
 
     fn discard_result(&self, reply: &Reply) {
@@ -887,7 +936,15 @@ impl Recorder<'_> {
     fn finish_group(&mut self, through: usize) {
         self.resolved_through = Some(through);
         let mut unused = HashSet::new();
-        self.speculative_splits.retain(|units, index| {
+        while self
+            .splits
+            .deferred
+            .first()
+            .is_some_and(|&(first, _)| first <= through)
+        {
+            self.splits.deferred.pop_first();
+        }
+        self.splits.scheduled.retain(|units, index| {
             if units.last().is_some_and(|&last| last <= through) {
                 unused.insert(*index);
                 false
@@ -1120,6 +1177,13 @@ impl Recorder<'_> {
                     break Ok(reply);
                 }
             }
+            timings.speculative_halves += self.splits.replenish(
+                &self.buffered,
+                &mut self.pending,
+                &mut self.next_retry,
+                lookahead,
+                *self.groups[group].last().unwrap(),
+            );
             let pool = self.pool.as_mut().unwrap();
             let mut failed = None;
             let mut memory_gated = false;
@@ -1137,10 +1201,11 @@ impl Recorder<'_> {
                 while self.next < limit && self.buffered.contains_key(&self.next) {
                     self.next += 1;
                 }
-                let retry = self.pending.front();
-                let required = retry.map_or(self.next < limit && self.next == index, |request| {
-                    request.index == index
-                });
+                // A restarted pool may have a full queue of recovered
+                // splits. Dispatch the ordered top-level range first.
+                let ordered_range = self.next < limit && self.next == index;
+                let retry = self.pending.front().filter(|_| !ordered_range);
+                let required = ordered_range || retry.is_some_and(|request| request.index == index);
                 let can_extend = !required
                     && extending < slots
                     && reserved.saturating_add(extended_mib) <= self.available_mib
@@ -1275,7 +1340,7 @@ impl Recorder<'_> {
                     // Budget failures have the same midpoint at every worker
                     // count. Start their halves while earlier batches finish.
                     if reply.index != index {
-                        timings.speculative_halves += self.prepare_split(&reply, lookahead);
+                        self.splits.offer(&reply);
                     }
                     timings.out_of_order += usize::from(reply.index != index);
                     self.buffered.insert(reply.index, reply);
@@ -1531,6 +1596,7 @@ impl Recorder<'_> {
             match Self::receive(&mut pool) {
                 Ok(Some(reply)) if self.retired(&reply) => self.discard_result(&reply),
                 Ok(Some(reply)) => {
+                    self.splits.offer(&reply);
                     self.buffered.insert(reply.index, reply);
                 }
                 Ok(None) => {}
@@ -2532,7 +2598,7 @@ pub(super) fn plan(
         next_retry: groups.len(),
         pending: VecDeque::new(),
         reserve_hint: BTreeMap::new(),
-        speculative_splits: BTreeMap::new(),
+        splits: SplitQueue::default(),
         resolved_through: None,
     };
     if let Some(workers) = workers.filter(|_| !groups.is_empty()) {
@@ -2625,6 +2691,109 @@ pub(super) fn plan(
 #[cfg(test)]
 mod record_tests {
     use super::*;
+
+    fn over_budget(index: usize, units: std::ops::Range<usize>) -> Reply {
+        Reply {
+            index,
+            indices: units.collect(),
+            cached: false,
+            outcome: Outcome::Budget("too many rows".into()),
+            timings: RecordingTimings::default(),
+        }
+    }
+
+    #[test]
+    fn saturated_split_window_refills_from_buffered_replies_in_unit_order() {
+        let mut splits = SplitQueue::default();
+        let mut buffered = BTreeMap::new();
+        let mut pending = VecDeque::new();
+        let mut next = 10;
+        let mut refill = |splits: &mut SplitQueue, buffered: &_, pending: &mut _| {
+            splits.replenish(buffered, pending, &mut next, 2, 3)
+        };
+        let parent = over_budget(0, 0..4);
+        splits.offer(&parent);
+        buffered.insert(0, parent);
+        assert_eq!(refill(&mut splits, &buffered, &mut pending), 2);
+        let left = pending.pop_front().unwrap();
+        let right = pending.pop_front().unwrap();
+        // A later range finishes first, then a speculative half needs a
+        // further split. There is no room for either until consumption.
+        for reply in [over_budget(1, 4..6), over_budget(left.index, 0..2)] {
+            splits.offer(&reply);
+            buffered.insert(reply.index, reply);
+        }
+        assert_eq!(refill(&mut splits, &buffered, &mut pending), 0);
+        buffered.remove(&0);
+        for job in [left, right] {
+            assert_eq!(splits.scheduled.remove(&job.units), Some(job.index));
+        }
+        assert_eq!(refill(&mut splits, &buffered, &mut pending), 2);
+        for unit in 0..2 {
+            let job = pending.pop_front().unwrap();
+            assert_eq!(job.units, [unit]);
+            splits.scheduled.remove(&job.units);
+        }
+        assert_eq!(refill(&mut splits, &buffered, &mut pending), 2);
+        assert_eq!(pending[0].units, [4]);
+        assert_eq!(pending[1].units, [5]);
+        assert!(splits.deferred.is_empty());
+    }
+
+    #[test]
+    fn distant_splits_leave_slots_for_the_current_range() {
+        let mut splits = SplitQueue::default();
+        let mut buffered = BTreeMap::new();
+        let mut pending = VecDeque::new();
+        let mut next = 10;
+        for reply in [over_budget(1, 4..8), over_budget(2, 8..12)] {
+            splits.offer(&reply);
+            buffered.insert(reply.index, reply);
+        }
+        assert_eq!(
+            splits.replenish(&buffered, &mut pending, &mut next, 4, 3),
+            2
+        );
+        let earlier = over_budget(0, 0..4);
+        splits.offer(&earlier);
+        buffered.insert(0, earlier);
+        assert_eq!(
+            splits.replenish(&buffered, &mut pending, &mut next, 4, 3),
+            2
+        );
+        assert_eq!(pending[2].units, [0, 1]);
+        assert_eq!(pending[3].units, [2, 3]);
+        assert_eq!(splits.deferred.first(), Some(&(8, 2)));
+    }
+
+    #[test]
+    fn pool_restart_requeues_only_unfinished_speculative_halves() {
+        let mut splits = SplitQueue::default();
+        let mut pending = VecDeque::new();
+        let mut next = 10;
+        let mut buffered = BTreeMap::new();
+        for reply in [over_budget(0, 0..4), over_budget(1, 4..8)] {
+            splits.offer(&reply);
+            buffered.insert(reply.index, reply);
+        }
+        assert_eq!(
+            splits.replenish(&buffered, &mut pending, &mut next, 4, 7),
+            4
+        );
+        // One worker dies, one reply survives the drain and two jobs
+        // were never dispatched. Ordered work must keep its old indices.
+        let lost = pending.pop_front().unwrap();
+        let done = pending.pop_front().unwrap();
+        buffered.insert(done.index, over_budget(done.index, 2..4));
+        pending.clear();
+        splits.restore(&buffered, &mut pending);
+        assert_eq!(pending.len(), 3);
+        assert_eq!(pending[0].index, lost.index);
+        for request in pending {
+            assert_ne!(request.index, done.index);
+            assert_eq!(splits.scheduled[&request.units], request.index);
+        }
+    }
 
     #[test]
     fn large_units_get_less_of_a_reuse_discount() {
