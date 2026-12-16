@@ -20,12 +20,31 @@ mod fork_workers;
 
 #[derive(Debug)]
 pub(crate) struct BudgetLimit(pub(crate) String);
+
 impl std::fmt::Display for BudgetLimit {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
     }
 }
 impl std::error::Error for BudgetLimit {}
+
+#[derive(Debug)]
+struct AdmissionRowLimit {
+    unit: usize,
+    rows: u64,
+}
+
+impl std::fmt::Display for AdmissionRowLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "admission {} exceeded {} live rule rows",
+            self.unit, self.rows
+        )
+    }
+}
+
+impl std::error::Error for AdmissionRowLimit {}
 
 /// A K trace the proof system cannot take at any memory budget (`Budget::INTERACTION_BOUND`).
 #[derive(Debug)]
@@ -435,18 +454,20 @@ impl Source {
         max_rows: Option<u64>,
         progress: Option<&std::sync::atomic::AtomicUsize>,
     ) -> Result<vlean_cert::Certificate> {
-        self.emit_recording_with_usage(indices, max_rows, progress, &mut None)
+        self.emit_recording_with_usage(indices, max_rows, None, progress, &mut None)
     }
 
     fn emit_recording_with_usage(
         &mut self,
         indices: &[usize],
         max_rows: Option<u64>,
+        unit_rows: Option<u64>,
         progress: Option<&std::sync::atomic::AtomicUsize>,
         unit_usage: &mut Option<(usize, u64)>,
     ) -> Result<vlean_cert::Certificate> {
         let max_rows = max_rows.map(usize::try_from).transpose()?;
-        on_planner_stack(|| self.emit_on_stack(indices, max_rows, progress, unit_usage))
+        let unit_rows = unit_rows.map(usize::try_from).transpose()?;
+        on_planner_stack(|| self.emit_on_stack(indices, max_rows, unit_rows, progress, unit_usage))
     }
 
     fn native_refusal(&mut self, index: usize) -> Result<Option<String>> {
@@ -470,6 +491,7 @@ impl Source {
         &mut self,
         indices: &[usize],
         max_rows: Option<usize>,
+        unit_rows: Option<usize>,
         progress: Option<&std::sync::atomic::AtomicUsize>,
         unit_usage: &mut Option<(usize, u64)>,
     ) -> Result<vlean_cert::Certificate> {
@@ -489,11 +511,12 @@ impl Source {
             }
         }
         self.env.quot_initialized = self.env.quot_package_present();
-        let result = certificate::emit_batch_with_usage(
+        let result = certificate::emit_batch_with_unit_limit(
             &mut self.env,
             &mut self.boundary,
             units.iter().copied(),
             max_rows,
+            unit_rows,
             progress,
         );
         for d in units {
@@ -505,7 +528,10 @@ impl Source {
             *unit_usage = failure
                 .unit_usage
                 .map(|(position, rows)| (indices[position], rows as u64));
-            if failure.row_limit_hit {
+            if failure.unit_limit_hit {
+                let (unit, rows) = unit_usage.expect("capped admission usage");
+                AdmissionRowLimit { unit, rows }.into()
+            } else if failure.row_limit_hit {
                 BudgetLimit(format!(
                     "recording exceeds {} rule rows",
                     max_rows.expect("bounded recording")

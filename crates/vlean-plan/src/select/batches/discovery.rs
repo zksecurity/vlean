@@ -8,6 +8,7 @@ pub(super) struct Discovery {
     // Already published, but the ordered consumer still has to visit the
     // original range to account for skipped units. No reply or slot is needed.
     published: HashSet<usize>,
+    isolated: BTreeSet<usize>,
     dispatched: usize,
 }
 
@@ -26,6 +27,7 @@ impl Discovery {
             priority,
             distant: HashSet::new(),
             published: HashSet::new(),
+            isolated: BTreeSet::new(),
             dispatched: 0,
         }
     }
@@ -86,11 +88,22 @@ impl Discovery {
     pub(super) fn ahead(&self) -> usize {
         self.distant.len()
     }
+
+    pub(super) fn isolated(&self, unit: usize) -> bool {
+        self.isolated.contains(&unit)
+    }
+
+    pub(super) fn finish_through(&mut self, through: usize) {
+        while self.isolated.first().is_some_and(|&unit| unit <= through) {
+            self.isolated.pop_first();
+        }
+    }
 }
 
 pub(super) fn partition(group: &[usize], unit: usize) -> impl DoubleEndedIterator<Item = &[usize]> {
-    let at = group.iter().position(|&i| i == unit).unwrap();
-    [&group[..at], &group[at..=at], &group[at + 1..]]
+    let at = group.partition_point(|&i| i < unit);
+    let end = at + usize::from(group.get(at) == Some(&unit));
+    [&group[..at], &group[at..end], &group[end..]]
         .into_iter()
         .filter(|part| !part.is_empty())
 }
@@ -106,20 +119,38 @@ pub(super) fn probe(index: usize, unit: usize) -> Reply {
 }
 
 impl Recorder<'_> {
-    /// A range hit the cap inside one expensive admission. The ordinary
-    /// extension queue can now service it before the consumer reaches it.
-    pub(super) fn isolate(&mut self, unit: usize, group: &[usize], timings: &mut PlanTimings) {
+    /// Keep a single retry for the isolated admission. A soft hit only
+    /// justifies dedicated recording with the ordinary singleton limit.
+    pub(super) fn isolate(
+        &mut self,
+        unit: usize,
+        rows: u64,
+        soft: bool,
+        group: &[usize],
+        timings: &mut PlanTimings,
+    ) {
+        let discovery = self.discovery.as_mut().unwrap();
+        if !discovery.isolated.insert(unit) {
+            return;
+        }
         if self.splits.scheduled.contains_key(&[unit][..]) {
             return;
         }
         let job = self.next_retry;
         self.next_retry += 1;
         self.splits.scheduled.insert(vec![unit], job);
-        self.buffered.insert(job, probe(job, unit));
+        if soft {
+            if self.pool.is_some() {
+                self.pending.push_back(Request::new(job, vec![unit]));
+            }
+        } else {
+            self.buffered.insert(job, probe(job, unit));
+        }
         timings.outliers += 1;
         eprintln!(
             "{}",
-            serde_json::json!({"event": "plan_outlier", "unit": unit, "range_units": group.len()})
+            serde_json::json!({"event": "plan_outlier", "unit": unit, "rows": rows,
+                "soft": soft, "range_units": group.len()})
         );
     }
 }

@@ -78,7 +78,7 @@ fn capped_admission_reports_live_rows_since_the_failed_unit_started() -> Result<
     };
     assert!(matches!(
         attempt(2 * cap, None)?,
-        Outcome::Outlier { unit: 2, rows } if rows == cap
+        Outcome::Outlier { unit: 2, rows, soft: false } if rows == cap
     ));
     assert!(matches!(attempt(2 * cap - 1, None)?, Outcome::Budget(_)));
     assert!(matches!(
@@ -86,6 +86,87 @@ fn capped_admission_reports_live_rows_since_the_failed_unit_started() -> Result<
         Outcome::Budget(_)
     ));
     Ok(())
+}
+
+#[test]
+fn soft_limit_stops_inside_an_admission_and_retries_with_the_singleton_cap() -> Result<()> {
+    let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+    let mut source = Source::new(&export)?;
+    let units = units(&source, &Coverage::default())?;
+    let limit = (1..=64)
+        .find(|&cap| source.emit_recording(&[0], Some(cap), None).is_ok())
+        .expect("baseP fits in 64 live rows");
+    let budget = Budget {
+        rows: 250_000,
+        memory_mib: 10_240,
+    };
+    let soft = Attempt {
+        isolate_outliers: true,
+        soft_rows: Some(limit),
+        ..Attempt::default()
+    };
+    let mut attempt = |indices: &[usize], selection: &Selection, attempt| {
+        record(
+            &mut source,
+            0,
+            indices,
+            budget,
+            selection,
+            None,
+            None,
+            &units,
+            attempt,
+        )
+        .map(|reply| reply.outcome)
+    };
+    let selection = Selection::default();
+    assert!(matches!(
+        attempt(&[0, 2], &selection, soft)?,
+        Outcome::Outlier { unit: 2, rows, soft: true } if rows == limit
+    ));
+    assert!(matches!(
+        attempt(&[2], &selection, soft)?,
+        Outcome::Recorded { rows, extended_recording: false, .. } if rows > limit
+    ));
+    assert!(matches!(
+        attempt(
+            &[0, 2],
+            &Selection {
+                record_rows: Some(budget.rows),
+                ..Selection::default()
+            },
+            soft
+        )?,
+        Outcome::Recorded { .. }
+    ));
+    assert!(matches!(
+        attempt(&[0, 2], &selection, Attempt::default())?,
+        Outcome::Recorded { .. }
+    ));
+    Ok(())
+}
+
+#[test]
+fn soft_limit_scales_with_the_per_unit_share_of_the_batch() {
+    let attempt = Attempt {
+        isolate_outliers: true,
+        ..Attempt::default()
+    };
+    let selection = Selection::default();
+    assert_eq!(
+        attempt.admission_row_limit(1_000_000, 2, &selection),
+        Some(500_000)
+    );
+    assert_eq!(
+        attempt.admission_row_limit(1_000_000, 12, &selection),
+        Some(83_334)
+    );
+    assert_eq!(
+        attempt.admission_row_limit(1_000_000, 64, &selection),
+        Some(65_536)
+    );
+    assert_eq!(attempt.admission_row_limit(50_000, 64, &selection), None);
+    assert_eq!(attempt.admission_row_limit(1_000_000, 1, &selection), None);
 }
 
 #[test]
@@ -126,7 +207,11 @@ fn both_sides_of_an_outlier_reuse_the_same_singleton_request() {
         let reply = Reply {
             index: 0,
             indices: vec![3, 4, 5, 8, 9],
-            outcome: Outcome::Outlier { unit, rows: 80 },
+            outcome: Outcome::Outlier {
+                unit,
+                rows: 80,
+                soft: false,
+            },
             cached: false,
             timings: RecordingTimings::default(),
         };
@@ -154,4 +239,10 @@ fn both_sides_of_an_outlier_reuse_the_same_singleton_request() {
         assert_eq!(pending[0].units, [3, 4]);
         assert_eq!(pending[1].units, [5, 8, 9]);
     }
+}
+
+#[test]
+fn partition_reuses_both_sides_after_the_singleton_publishes() {
+    let parts = discovery::partition(&[3, 4, 8, 9], 5).collect::<Vec<_>>();
+    assert_eq!(parts, [&[3, 4], &[8, 9]]);
 }

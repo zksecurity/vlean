@@ -108,6 +108,7 @@ pub(super) struct Request {
     pub(super) index: usize,
     pub(super) units: Vec<usize>,
     pub(super) extended: bool,
+    pub(super) isolate_outliers: bool,
     #[cfg(debug_assertions)]
     pub(super) refill: bool,
 }
@@ -118,6 +119,7 @@ impl Request {
             index,
             units,
             extended: false,
+            isolate_outliers: false,
             #[cfg(debug_assertions)]
             refill: false,
         }
