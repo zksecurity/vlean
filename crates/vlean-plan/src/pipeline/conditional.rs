@@ -5,6 +5,7 @@ use eyre::{ensure, Result};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 use vlean_hash as h;
@@ -13,7 +14,7 @@ pub(super) const STAGE: &str = "conditional-kernel";
 pub(super) const SLOTS: usize = 8;
 pub(super) const STAGED_BYTES: u64 = 1 << 30;
 const PROOF_BYTES: u64 = 64 << 20;
-const DISK_HEADROOM: u64 = 2 << 30;
+const DISK_HEADROOM: u64 = 1 << 30;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) struct Offer {
@@ -21,6 +22,8 @@ pub(super) struct Offer {
     pub(super) job: Descriptor,
 }
 
+/// Whole ordinary certificates only. Cut pieces keep their archive and
+/// occurrence validation on the placed path.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) struct Descriptor {
     pub(super) key: String,
@@ -32,8 +35,6 @@ pub(super) struct Descriptor {
     verifier: Words,
     certificate: [u8; 32],
     bytes: u64,
-    // This descriptor supports whole ordinary certificates only. Cut pieces
-    // require their own archive and occurrence validation on the placed path.
 }
 
 impl Descriptor {
@@ -56,7 +57,7 @@ impl Descriptor {
             "conditional certificate size"
         );
         ensure!(
-            self.shape.gkr_leaves.is_power_of_two(),
+            self.shape.interaction_slots > 0 && self.shape.gkr_leaves.is_power_of_two(),
             "conditional trace shape"
         );
         self.budget.check_shape(self.shape)
@@ -67,7 +68,7 @@ impl Descriptor {
     }
 
     pub(super) fn reservation(&self) -> u64 {
-        self.bytes + PROOF_BYTES
+        self.bytes.saturating_add(PROOF_BYTES + 4096)
     }
 
     fn matches_check(&self, check: &certificates::Check) -> bool {
@@ -102,6 +103,14 @@ pub(super) fn clear(run: &Path) -> Result<()> {
     certificates::Candidates::discard(&root(run))
 }
 
+// Do not admit additional work after a scratch cleanup failed.
+pub(super) fn scratch_matches(run: &Path, tracked: usize) -> bool {
+    match fs::read_dir(root(run)) {
+        Ok(entries) => entries.count() == tracked,
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound && tracked == 0,
+    }
+}
+
 pub(super) fn has_disk(run: &Path) -> bool {
     crate::select::storage_headroom(run).is_some_and(|b| b >= DISK_HEADROOM + STAGED_BYTES)
 }
@@ -109,9 +118,21 @@ pub(super) fn has_disk(run: &Path) -> bool {
 pub(super) struct Staged {
     dir: PathBuf,
     pub(super) id: Id,
+    witness: fs::Metadata,
 }
 
 impl Staged {
+    pub(super) fn matches_witness(&self, run: &Path, placed: &BatchJob) -> bool {
+        fs::symlink_metadata(placed.certificate_path(run)).is_ok_and(|meta| {
+            meta.is_file()
+                && meta.dev() == self.witness.dev()
+                && meta.ino() == self.witness.ino()
+                && meta.len() == self.witness.len()
+                && meta.mtime() == self.witness.mtime()
+                && meta.mtime_nsec() == self.witness.mtime_nsec()
+        })
+    }
+
     pub(super) fn adopt(&self, run: &Path, placed: &BatchJob) -> Result<()> {
         let dest = placed.kernel_path(run);
         fs::create_dir_all(dest.parent().unwrap())?;
@@ -166,10 +187,10 @@ impl Offer {
                 meta.is_file() && meta.len() == self.job.bytes,
                 "invalid staged witness"
             );
-            jobs::json(&dir, &self.job)
+            Ok((jobs::json(&dir, &self.job)?, meta))
         })();
         match result {
-            Ok(id) => Ok(Staged { dir, id }),
+            Ok((id, witness)) => Ok(Staged { dir, id, witness }),
             Err(error) => {
                 certificates::Candidates::discard(&dir)?;
                 Err(error)
@@ -250,6 +271,10 @@ pub(super) fn worker(run: &Path, ticket: usize, mib: u64, id: &Id, timings: &Job
         mib > 0 && mib <= job.budget.memory_mib,
         "conditional scope outside plan budget"
     );
+    ensure!(
+        !dir.join("proof").try_exists()?,
+        "conditional proof already staged"
+    );
     let proof = KernelProof {
         roots: job.roots,
         budget: job.budget,
@@ -267,4 +292,134 @@ pub(super) fn worker(run: &Path, ticket: usize, mib: u64, id: &Id, timings: &Job
         );
         Ok(cert)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{select::Source, timing::Job};
+    use sha2::{Digest, Sha256};
+
+    #[test]
+    fn exact_recording_is_required_for_adoption() -> Result<()> {
+        let run = std::env::temp_dir().join(format!("vlean-conditional-{}", std::process::id()));
+        let _ = certificates::Candidates::discard(&run);
+        fs::create_dir(&run)?;
+        struct Cleanup(PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = certificates::Candidates::discard(&self.0);
+            }
+        }
+        let _cleanup = Cleanup(run.clone());
+
+        let binding = [33; 32];
+        fs::write(run.join("binding.json"), binding)?;
+        let binding = Sha256::digest(binding).into();
+        let cache = certificates::Candidates::new(&run)?;
+        let export =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
+        let cert = Source::new(&export)?.emit(&[0], 256)?;
+        let checked = vlean_refcheck::check(&cert)?;
+        let roots = [checked.import_chain, checked.export_root];
+        let key = certificates::key(&h::from_u32s(roots[0]), &h::from_u32s(roots[1]));
+        let budget = Budget {
+            rows: 256,
+            memory_mib: 4096,
+        };
+        let costs = crate::cut::KernelCosts::new();
+        let shape = costs.measure(&cert)?.shape().unwrap();
+        let rows = cert.rules.len() as u64;
+        let checkpoint = cache.recording(&[0], budget.rows);
+        cache.write_at(&checkpoint, &key, &cert);
+        let path = checkpoint.join(format!("{key}.bin"));
+        let check = certificates::open_check(&path)?;
+        let offer = Offer {
+            recording: checkpoint
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
+            job: Descriptor {
+                key: key.clone(),
+                rows,
+                shape,
+                budget,
+                roots,
+                binding,
+                verifier: costs.verifier_pin(),
+                bytes: check.bytes,
+                certificate: check.digest,
+            },
+        };
+        let mut batch = BatchJob {
+            index: 0,
+            budget,
+            rows,
+            estimate_mib: Budget::padded_mib(shape.padded_cells),
+            kernel_shape: Some(shape),
+            extended_recording: false,
+            key: key.clone(),
+            indices: vec![0],
+            initial: Id(String::new()),
+            source_exports: vec![],
+            imports: vec![],
+            export_payloads: vec![],
+            import_root: roots[0],
+            export_root: roots[1],
+            before: [0; 8],
+            after: [0; 8],
+            link: Id(String::new()),
+            piece: None,
+        };
+        assert!(!offer.job.matches_batch(&run, &batch));
+        let staged = offer.stage(&run, 0)?;
+        assert!(cache.accept_recording(&[0], budget.rows, &key));
+        cache.discard_recording(&[0], budget.rows);
+        assert!(staged.dir.join("certificate.bin").is_file());
+        assert!(offer.job.matches_batch(&run, &batch));
+        assert!(staged.matches_witness(&run, &batch));
+        assert!(!batch.kernel_path(&run).exists());
+
+        batch.export_root[0] ^= 1;
+        assert!(!offer.job.matches_batch(&run, &batch));
+        batch.export_root = roots[1];
+        batch.rows += 1;
+        assert!(!offer.job.matches_batch(&run, &batch));
+        batch.rows = rows;
+        batch.kernel_shape = None;
+        assert!(!offer.job.matches_batch(&run, &batch));
+        batch.kernel_shape = Some(shape);
+        batch.piece = Some(super::super::jobs::PieceJob {
+            source: Id(key.clone()),
+            imports: vec![],
+            exports: vec![],
+        });
+        assert!(!offer.job.matches_batch(&run, &batch));
+        batch.piece = None;
+        let mut different = offer.job.clone();
+        different.certificate[0] ^= 1;
+        assert!(!different.matches_batch(&run, &batch));
+        assert!(worker(&run, 0, budget.memory_mib + 1, &staged.id, &Job::start()).is_err());
+        let mut wrong_pin = offer.job.clone();
+        wrong_pin.verifier[0] ^= 1;
+        let id = jobs::json(&staged.dir, &wrong_pin)?;
+        let err = worker(&run, 0, budget.memory_mib, &id, &Job::start()).unwrap_err();
+        assert!(err.to_string().contains("verifying key"));
+        fs::write(staged.dir.join("certificate.bin"), b"damaged")?;
+        assert!(!staged.matches_witness(&run, &batch));
+        let err = worker(&run, 0, budget.memory_mib, &staged.id, &Job::start()).unwrap_err();
+        assert!(format!("{err:#}").contains("checksum"));
+        fs::write(run.join("binding.json"), b"different run")?;
+        assert!(offer.job.validate(&run).is_err());
+        assert!(!staged.dir.join("proof").exists());
+        drop(staged);
+        assert!(!slot(&run, 0).exists());
+
+        fs::create_dir_all(slot(&run, 1))?;
+        fs::write(slot(&run, 1).join("proof"), b"abandoned")?;
+        let _lock = super::super::lock_run(&run)?;
+        assert!(!root(&run).exists());
+        Ok(())
+    }
 }

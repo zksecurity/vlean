@@ -1226,3 +1226,170 @@ fn check_split(run: PathBuf) -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+#[cfg(debug_assertions)]
+fn a_conditional_kernel_finishes_while_its_provider_is_recording() -> Result<()> {
+    support::in_scratch(|scratch| check_conditional_kernel(scratch, false))
+}
+
+#[test]
+#[cfg(debug_assertions)]
+fn a_failed_conditional_kernel_releases_the_placed_batch() -> Result<()> {
+    support::in_scratch(|scratch| check_conditional_kernel(scratch, true))
+}
+
+#[cfg(debug_assertions)]
+fn check_conditional_kernel(scratch: PathBuf, fail: bool) -> Result<()> {
+    use std::{
+        io::{BufRead, Write},
+        process::Stdio,
+    };
+    let export = scratch.join("conditional.ndjson");
+    let base = include_str!("../../../tests/lean/PhaseA.ndjson");
+    let mut fixture = File::create(&export)?;
+    // Keep baseP and baseProof. Add declarations importing baseP until
+    // the planner forms two ordinary multi-unit ranges.
+    for line in base.lines().take(7) {
+        writeln!(fixture, "{line}")?;
+    }
+    for i in 3..34 {
+        writeln!(
+            fixture,
+            "{}",
+            serde_json::json!({"in":i,"str":{"pre":0,"str":format!("testAxiom{i}")}})
+        )?;
+        writeln!(
+            fixture,
+            "{}",
+            serde_json::json!({"axiom":{"isUnsafe":false,"levelParams":[],"name":i,"type":1}})
+        )?;
+    }
+    drop(fixture);
+
+    let run = scratch.join("run");
+    let publication = scratch.join("result.vlean");
+    let provider_gate = scratch.join("provider");
+    let failure_gate = scratch.join("fail");
+    let mut prove = Command::new("timeout");
+    prove
+        .args([
+            "--kill-after=5s",
+            "360",
+            env!("CARGO_BIN_EXE_vlean"),
+            "prove",
+        ])
+        .arg(&export)
+        .args(["--rows", "225", "--memory-mib", "4096", "--work-dir"])
+        .arg(&run)
+        .arg("-o")
+        .arg(&publication)
+        .env("VLEAN_PLAN_TEST_WORKER_FAULT", "batch:0:gate")
+        .env("VLEAN_PLAN_TEST_WORKER_GATE", &provider_gate)
+        .env("VLEAN_MACHINE_MEMORY_MIB", "12288")
+        .env("VLEAN_PLAN_WORKERS", "3")
+        .env("VLEAN_JOBS", "3")
+        .env_remove("VLEAN_CPU_SLOTS")
+        .env("VLEAN_KERNEL_THREADS", "2")
+        .env("VLEAN_RECURSION_THREADS", "2")
+        .env("RAYON_NUM_THREADS", "8")
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    if fail {
+        let shim = scratch.join("systemd-run");
+        fs::write(
+            &shim,
+            r#"#!/bin/bash
+if [[ ${@: -2:1} == conditional-kernel ]]; then
+    for ((attempt=0; attempt<900; ++attempt)); do
+        if [[ -f $VLEAN_TEST_FAIL_GATE ]]; then exit 73; fi
+        sleep .1
+    done
+    exit 75
+fi
+PATH=${PATH#*:}
+exec systemd-run "$@"
+"#,
+        )?;
+        fs::set_permissions(shim, fs::Permissions::from_mode(0o700))?;
+        let path = std::env::join_paths(
+            std::iter::once(scratch.clone()).chain(
+                std::env::var_os("PATH")
+                    .iter()
+                    .flat_map(std::env::split_paths),
+            ),
+        )?;
+        prove
+            .env("PATH", path)
+            .env("VLEAN_TEST_FAIL_GATE", &failure_gate);
+    }
+
+    let mut child = prove.spawn()?;
+    let mut log = String::new();
+    let mut events = Vec::new();
+    let mut early = None;
+    let mut unpublished = false;
+    for line in BufReader::new(child.stderr.take().unwrap()).lines() {
+        let line = line?;
+        log.push_str(&line);
+        log.push('\n');
+        let Ok(event) = serde_json::from_str::<serde_json::Value>(&line) else {
+            continue;
+        };
+        let start = event["event"] == "job_start" && event["stage"] == "conditional-kernel";
+        let checked = event["event"] == "conditional_kernel" && event["state"] == "verified";
+        if early.is_none() && (if fail { start } else { checked }) {
+            early = event[if fail { "index" } else { "ticket" }]
+                .as_u64()
+                .map(|ticket| (ticket, events.len()));
+            unpublished = !publication.exists() && !run.join("plan.json").exists();
+            // The first recorder is held until the conditional attempt
+            // reaches the milestone this test needs.
+            fs::write(&provider_gate, b"release")?;
+        }
+        if fail && event["event"] == "conditional_kernel" && event["state"] == "bound" {
+            fs::write(&failure_gate, b"fail after placement")?;
+        }
+        events.push(event);
+    }
+    let status = child.wait()?;
+    ensure!(status.success(), "{log}");
+    let (ticket, early) = early.ok_or_else(|| eyre::eyre!("no pre-placement kernel: {log}"))?;
+    assert!(unpublished, "{log}");
+    let (resolved, event) = events
+        .iter()
+        .enumerate()
+        .find(|(_, event)| {
+            event["event"] == "conditional_kernel"
+                && event["state"] == if fail { "fallback" } else { "adopted" }
+                && event["ticket"] == ticket
+        })
+        .ok_or_else(|| eyre::eyre!("conditional kernel did not resolve: {log}"))?;
+    let batch = &event["batch"];
+    let placement = events
+        .iter()
+        .position(|event| event["event"] == "plan_batch" && event["index"] == *batch)
+        .unwrap();
+    assert!(early < placement && placement < resolved, "{log}");
+    let regular = events.iter().position(|event| {
+        event["event"] == "job_start" && event["stage"] == "kernel" && event["index"] == *batch
+    });
+    if fail {
+        assert!(failure_gate.is_file(), "{log}");
+        assert!(regular.is_some_and(|start| start > resolved), "{log}");
+    } else {
+        assert!(regular.is_none(), "{log}");
+    }
+    assert!(
+        events[resolved + 1..].iter().any(|event| {
+            event["event"] == "job_start" && event["stage"] == "link" && event["index"] == *batch
+        }),
+        "{log}"
+    );
+    assert!(fs::read_dir(run.join("conditional-kernels"))?
+        .next()
+        .is_none());
+    let doc = vlean_verify::wire::Document::load(&publication)?;
+    Verifier::local()?.authenticate(&doc)?;
+    Ok(())
+}

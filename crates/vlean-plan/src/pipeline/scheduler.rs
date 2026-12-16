@@ -1008,7 +1008,10 @@ impl Queue<'_> {
     }
 
     fn receive_offers(&mut self) {
-        while let Ok(offer) = self.conditional.offers.try_recv() {
+        for _ in 0..conditional::SLOTS {
+            let Ok(offer) = self.conditional.offers.try_recv() else {
+                break;
+            };
             if let Err(error) = self.offer_kernel(offer) {
                 eprintln!("conditional kernel offer discarded: {error:#}");
             }
@@ -1100,6 +1103,7 @@ impl Queue<'_> {
             if matches!(entry.state, ConditionalState::Running) {
                 entry.state = ConditionalState::Placed(id.clone());
                 kernel.depends.push(key);
+                conditional_event("bound", ticket, Some(descriptor.index));
                 return false;
             }
             let adopted = adopt_conditional(entry, self.scopes.run, descriptor, ticket);

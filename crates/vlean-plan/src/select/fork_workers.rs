@@ -233,6 +233,19 @@ fn serve<R: IndexedReply>(
                         }
                         0
                     }
+                    "gate" => {
+                        let path = std::env::var_os("VLEAN_PLAN_TEST_WORKER_GATE")
+                            .ok_or_else(|| eyre::eyre!("missing recorder test gate"))?;
+                        let deadline = std::time::Instant::now() + Duration::from_secs(90);
+                        while !std::path::Path::new(&path).try_exists()? {
+                            eyre::ensure!(
+                                std::time::Instant::now() < deadline,
+                                "recorder test gate timed out"
+                            );
+                            std::thread::sleep(Duration::from_millis(25));
+                        }
+                        0
+                    }
                     "malformed" => {
                         send(socket.get_ref(), &serde_json::json!({"unexpected": true}))?;
                         return Ok(());
