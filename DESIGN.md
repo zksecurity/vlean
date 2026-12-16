@@ -764,8 +764,10 @@ member sequence against the input after omitting cores already in the base so th
 indivisible unit. A nested block's public members are its original types and constructors
 and all of its recursors, the auxiliary ones included.
 
-**Batch selection.** The planner proposes contiguous ranges in export order using the
-expression-node counts of admission units. It records each proposed batch in export
+**Batch selection.** Full strict streaming runs choose whole admission units
+across the library by dependency availability. Ordered runs propose contiguous
+ranges in export order. Both use expression-node counts to estimate a batch's
+cost. The planner records each proposed batch in export
 context and replays its certificate to obtain the exact ordered imports and public
 exports. It accepts a batch only if all external import cores occur in the initial tree
 or in earlier accepted batches. An over-budget batch is bisected unless the recorder
@@ -775,7 +777,7 @@ with dependents that require its missing cores. Assume mode collects the missing
 externally imported cores in a tree A of new assumptions. Its initial root is A on
 an empty base or node(M, A) on a nonempty supplied base M. The CLI uses strict mode.
 
-A strict plan publishes the first recorded batch immediately. After that it can hold
+An ordered strict plan publishes the first recorded batch immediately. After that it can hold
 one accepted ordinary batch at or below 65% of the rule-row budget for a refill.
 Refill is disabled with `--first`, `--name` or a row budget below 4,096.
 It makes the exports available immediately but does not publish the descriptor.
@@ -2651,7 +2653,7 @@ retry up to the same maximum after a confirmed scope OOM.
 `VLEAN_RECORD_MEMORY_MIB` can lower the swap-free planning scope allowance
 from the host/slice default, independently of `--memory-mib`. It cannot raise
 the allowance above the host/slice headroom policy. Neither setting
-is part of the plan binding. The planner uses free storage to set its lookahead
+is part of the plan binding. The ordered planner uses free storage to set its lookahead
 above one range per worker. Recorders can start the
 halves of a measured over-budget range before that range reaches the consumer.
 If the split window fills, the planner keeps a reference to each deferred
@@ -2673,19 +2675,25 @@ or needs a cut. A `plan_extension` event reports each pooled retry. The
 planning timings count pooled retries, speculative starts, and other
 recordings completed while a retry was running.
 
-For full strict streaming runs the planner proposes an admission unit alone
-when its estimated rows reach half the batch budget, before discounting
-shared work. A singleton stays separate during refill if its estimated or
-recorded rows reach that threshold or it needed extended recording. A unit
-that exceeds the physical proof limits still goes through the cut machinery.
-The planner uses up to one in three proposal dispatches to discover expensive
-work early, prioritizing large estimates and then the far end of the export.
-Once a third of the window is occupied by distant requests, new dispatches
-favor the next ranges in export order.
+Full strict streaming runs maintain a ready set over one library. Each
+admission unit counts its distinct dependency cores outside the base and
+the replayed prefix. Placing an inductive block can satisfy several edges
+of the same consumer. When building a batch, earlier members can satisfy
+later members' dependencies locally. This keeps related declarations together
+while skipping over units waiting for other providers. A job owns its
+members until placement, refusal or subdivision. The job ID stays separate
+from the publication index.
+
+The planner normally takes the earliest ready unit in export order.
+Units estimated to use at least half the row budget form a separate queue
+of singleton proposals. One dispatch in three prefers that queue when
+memory permits. A unit that exceeds the physical proof limits still goes
+through the cut machinery.
+
 During ordinary multi-unit recording the planner gives each admission a
-soft limit on additional live rows. It uses the larger of 65,536 and the
-half the batch cap, rounded up. The batch cap takes
-precedence whenever it leaves less room. On a soft stop the planner
+soft limit on additional live rows. It uses the larger of 65,536 and
+half the batch cap, rounded up. The batch cap takes precedence whenever
+it leaves less room. On a soft stop the planner
 discards the partial witness, queues the admission alone with the normal
 singleton limit and lets the other units proceed separately. A soft stop
 cannot exclude an admission or replace a recording checkpoint. Refill,
@@ -2698,22 +2706,21 @@ reports the unit, its additional rows and whether the stop was soft.
 A waiting extension can reserve the next available memory ahead of
 speculative work.
 
-While waiting for a recording, the planner can publish a completed batch
-whose dependencies are available from the base, earlier batches or earlier
-members of that batch. The replayed external imports must also be available.
-Publishing a top-level range frees its lookahead slot immediately. The
-planner retains its index for ordered accounting and skips it on worker pool
-restart. Split retries use their own window. Replaying a published prefix
-keeps the original order and disables speculative publication.
-When a batch depends on an active extended recording, the planner may set
-aside the affected units and their dependents and record the independent
-remainder again, preserving relative order and whole admission units.
-These batches pass the same export, row and shape checks. Each receives
-the next publication index and bypasses refill. The timing report counts
-these logical batches in `ready_batches`. Completion order can change
-packing and the resulting accumulator root. Standalone planning, partial
-runs, restricted selections, recovery selections and explicit recording
-limits retain ordered acceptance.
+The coordinator checks the exact replayed imports before placement.
+A recording may need a provider absent from the static dependency list,
+for example when a literal opens other primitive definitions. The
+coordinator parks that job until the provider is resolved and continues
+dispatching independent work. Storage headroom limits the retained
+witnesses. If a provider fails, splitting a mixed job lets independent
+members proceed. If all remaining jobs are waiting on each other, the
+coordinator bisects a parked group to break the cycle.
+
+Ready batches receive their publication index upon acceptance and bypass
+ordered refill. The timing report counts these logical batches in
+`ready_batches` and waits for additional imports in `parked_recordings`.
+Completion order can change packing and the resulting accumulator root.
+Standalone planning, partial runs, restricted selections, recovery
+selections and explicit recording limits retain ordered acceptance.
 
 A signal, cgroup kill or transport error
 permits a retry alone in the scope. If an isolated recorder is killed by the
