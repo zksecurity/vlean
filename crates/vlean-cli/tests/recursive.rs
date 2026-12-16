@@ -227,6 +227,10 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                     "VLEAN_MACHINE_MEMORY_MIB",
                     if jobs == "1" { "10240" } else { "20480" },
                 )
+                // Leave room for four jobs even when available host memory
+                // would give one proof all sixteen threads by default.
+                .env("VLEAN_KERNEL_THREADS", "4")
+                .env("VLEAN_RECURSION_THREADS", "4")
                 .env("RAYON_NUM_THREADS", "16")
                 .env_remove("VLEAN_CPU_SLOTS")
                 .output()?;
