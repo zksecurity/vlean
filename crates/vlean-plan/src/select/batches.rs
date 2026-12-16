@@ -2760,7 +2760,12 @@ pub(super) fn plan(
         resolved_through: None,
         replay: prefix.len(),
     };
-    let demand = if stream.is_some() {
+    let demand = if stream.is_some() && !consumer.base.is_empty() {
+        units
+            .iter()
+            .filter(|unit| unit.cores.iter().any(|core| !consumer.base.contains(core)))
+            .count()
+    } else if stream.is_some() {
         units.len()
     } else {
         groups.len()

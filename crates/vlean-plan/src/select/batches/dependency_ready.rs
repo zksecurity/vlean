@@ -178,6 +178,15 @@ struct Queue {
 }
 
 impl Queue {
+    fn is_empty(&self) -> bool {
+        self.pending.is_empty()
+            && self.extensions.is_empty()
+            && self.isolated.is_empty()
+            && self.active.is_empty()
+            && self.parked.is_empty()
+            && self.completed.is_empty()
+    }
+
     fn retry(&mut self, recorder: &mut Recorder<'_>, units: Vec<usize>, extended: bool) {
         let index = recorder.next_retry;
         recorder.next_retry += 1;
@@ -477,7 +486,9 @@ pub(super) fn run(
                 consumer.singleton_estimate,
             );
         }
-        // A replayed prefix may already cover the entire input.
+        if ready.ordinary.is_empty() && ready.large.is_empty() && queue.is_empty() {
+            break;
+        }
         if recorder.pool.is_none() && recorder.count != 0 {
             ensure!(
                 super::super::fork_workers::wait_for_coordinator_threads(),
