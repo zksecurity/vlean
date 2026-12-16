@@ -620,8 +620,9 @@ therefore discharge the corresponding import.
 row and memory budget (decision 57), such that every import of a batch is exported by an
 earlier batch or is under the base root. A dependency cycle between batches is removed by
 splitting or merging batches. Addresses, info digests and axiom sets come from the export
-without type checking (section 11.1). The planner computes each batch's roots before
-dispatching its proof.
+without type checking (section 11.1). Placement fixes the before and after roots
+for a Link. The kernel proof can start earlier because it commits to the ordered
+imports and exports independently of their paths in the library tree.
 
 **Shape of a library.** The subtree of a library is the canonical tree over
 its batch export trees X_0, X_1, … in batch order. Appending batch i keeps that shape with
@@ -2690,6 +2691,16 @@ of singleton proposals. One dispatch in three prefers that queue when
 memory permits. A unit that exceeds the physical proof limits still goes
 through the cut machinery.
 
+When ready work fills less than half the proposal target, an idle
+recorder may take a larger group near an active recording. The group
+must fill at least a quarter of the target and can depend on earlier
+units in active multi-unit jobs. The planner limits the number of such
+groups, including their split children. A speculative result waits for
+its dependencies before placement or refusal. A failed multi-unit
+probe can split immediately, and each child goes through dependency
+checks again. A split can release an independent subset while the rest
+waits for a provider.
+
 During ordinary multi-unit recording the planner gives each admission a
 soft limit on additional live rows. It uses the larger of 65,536 and
 half the batch cap, rounded up. The batch cap takes precedence whenever
@@ -2733,9 +2744,29 @@ passes the published descriptor IDs alongside the new planning lease. The
 planner replays that prefix in publication order before scheduling remaining
 units. A prefix ending inside a cut replays the whole logical admission.
 The supervisor checks each replayed ID against the original stream.
+
+A fresh full strict proof can replay the same prefix after interruption.
+The work directory's `stream-replay` journal records the binding digest
+and the published descriptor IDs in order. Reading stops at the last
+complete entry with valid job inputs. Each new generation starts with
+the prefix selected for replay. A descriptor mismatch during replay
+allows one new attempt without that prefix. An unavailable journal
+disables this optimization. Only newly emitted, checked descriptors
+can schedule placed work. Unpublished requests can be regrouped and may
+miss their recording checkpoints on restart.
+
 A capped census result is advisory, including for a declaration block.
 Classification of an emitted failure uses the native checker on that singleton.
 A recorder defect, importer commitment mismatch or internal panic fails planning.
+
+The coordinator can offer a checked ordinary certificate waiting for
+imports to the conditional kernel queue. Its eight slots share a 1 GiB
+staging limit. These jobs yield to planner and placed work. The worker
+checks the run binding, verifier key, certificate checksum and ordered
+commitments. Adoption also checks the placed statement, row count,
+shape, budget and witness identity. A failed or incompatible attempt
+leaves the placed batch on the ordinary kernel path. An offer can
+neither place an import nor publish a proof on its own.
 
 The coordinator compares each reply's whole-unit exports with the importer and
 uses the replayed import order to construct authenticated prefix paths. Each
