@@ -2726,7 +2726,7 @@ coordinator parks that job until the provider is resolved and continues
 dispatching independent work. Storage headroom limits the retained
 witnesses. If a provider fails, splitting a mixed job lets independent
 members proceed. If all remaining jobs are waiting on each other, the
-coordinator splits the group containing the earliest missing provider
+coordinator splits the group containing the earliest unresolved unit
 before the later dependency that keeps the group waiting.
 
 Ready batches receive their publication index upon acceptance and bypass

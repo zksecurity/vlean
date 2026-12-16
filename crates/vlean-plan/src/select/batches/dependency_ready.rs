@@ -243,23 +243,21 @@ fn static_wait(
 }
 
 impl Queue {
-    // Every unit imports earlier units in export order. With only parked
-    // jobs left, the earliest missing provider must belong to a group that
-    // waits for a later provider. Split that group before the dependency.
-    // Bisecting an arbitrary waiter can fragment a whole chain of unrelated
-    // consumers into singletons without releasing the provider.
+    // The earliest unresolved unit has all its own providers available.
+    // Once the ready queues drain, it must be in a parked job that waits
+    // for a later unit. That unit itself might still be unclaimed.
     fn cycle_split(&self) -> Option<(usize, usize, usize)> {
-        let (&first, _) = self.parked.first_key_value()?;
-        self.parked.iter().find_map(|(&provider, jobs)| {
-            jobs.iter().enumerate().find_map(|(at, job)| {
-                let units = &job.request.units;
-                if units.binary_search(&first).is_err() {
-                    return None;
-                }
-                let split = units.partition_point(|&i| i < provider);
-                (split > 0 && split < units.len()).then_some((provider, at, split))
+        self.parked
+            .iter()
+            .flat_map(|(&provider, jobs)| {
+                jobs.iter().enumerate().filter_map(move |(at, job)| {
+                    let units = &job.request.units;
+                    let split = units.partition_point(|&i| i < provider);
+                    (split > 0 && split < units.len()).then_some((units[0], provider, at, split))
+                })
             })
-        })
+            .min_by_key(|&(first, ..)| first)
+            .map(|(_, provider, at, split)| (provider, at, split))
     }
 
     fn is_empty(&self) -> bool {
@@ -1126,4 +1124,14 @@ fn break_a_wait_cycle_at_the_provider_instead_of_fragmenting_its_consumers() {
         });
     }
     assert_eq!(queue.cycle_split(), Some((5, 0, 3)));
+
+    // Unit 3 has no job yet, because it needs unit 1. Only replay
+    // discovers that unit 5 in the same job imports unit 3.
+    queue.parked.clear();
+    queue.parked.entry(3).or_default().push(Parked {
+        request: Request::new(0, vec![1, 5]),
+        reply: None,
+        charge: 0,
+    });
+    assert_eq!(queue.cycle_split(), Some((3, 0, 1)));
 }
