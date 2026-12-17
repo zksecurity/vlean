@@ -22,6 +22,33 @@ pub(super) fn key(imports: &h::Digest, exports: &h::Digest) -> String {
 
 pub(super) const CERTIFICATE_LIMIT: u64 = 1 << 30;
 
+// Limit the JSON payload independently of the 32-byte checksum prefix.
+const RECORDING_RESULT_LIMIT: usize = 64 << 20;
+const RECORDING_RESULT_TOO_LARGE: &str = "recording checkpoint exceeds payload size limit";
+
+#[derive(Default)]
+struct RecordingPayload {
+    bytes: Vec<u8>,
+    too_large: bool,
+}
+
+impl Write for RecordingPayload {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if bytes.len() > RECORDING_RESULT_LIMIT - self.bytes.len() {
+            self.too_large = true;
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                RECORDING_RESULT_TOO_LARGE,
+            ));
+        }
+        self.bytes.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 pub(super) struct Check {
     pub(super) key: String,
@@ -316,11 +343,25 @@ impl Candidates {
         if !path.try_exists()? {
             return Ok(None);
         }
-        let mut reader = wire::open_input(&path)?.take(16 << 20);
+        let mut reader = wire::open_input(&path)?;
         let mut checksum = [0; 32];
         reader.read_exact(&mut checksum)?;
-        let mut bytes = Vec::new();
-        reader.read_to_end(&mut bytes)?;
+        let payload_len = reader
+            .metadata()?
+            .len()
+            .saturating_sub(checksum.len() as u64);
+        ensure!(
+            payload_len <= RECORDING_RESULT_LIMIT as u64,
+            RECORDING_RESULT_TOO_LARGE
+        );
+        let mut bytes = Vec::with_capacity(payload_len as usize);
+        reader
+            .take(RECORDING_RESULT_LIMIT as u64 + 1)
+            .read_to_end(&mut bytes)?;
+        ensure!(
+            bytes.len() <= RECORDING_RESULT_LIMIT,
+            RECORDING_RESULT_TOO_LARGE
+        );
         ensure!(
             <[u8; 32]>::from(Sha256::digest(&bytes)) == checksum,
             "recording checkpoint checksum differs"
@@ -333,9 +374,18 @@ impl Candidates {
         key: Option<&str>,
         outcome: &impl Serialize,
     ) -> Result<()> {
-        let bytes = serde_json::to_vec(&(key, outcome))?;
+        let mut payload = RecordingPayload::default();
+        let serialized = serde_json::to_writer(&mut payload, &(key, outcome));
+        let path = dir.join("result");
+        if payload.too_large {
+            remove_file(&path)?;
+            eprintln!("skipping {}: {RECORDING_RESULT_TOO_LARGE}", path.display());
+            return Ok(());
+        }
+        serialized?;
+        let bytes = payload.bytes;
         let checksum = Sha256::digest(&bytes);
-        publish(&dir.join("result"), |w| {
+        publish(&path, |w| {
             w.write_all(&checksum)?;
             Ok(w.write_all(&bytes)?)
         })
@@ -656,6 +706,37 @@ fn prune_directory(dir: &Path, keep: &HashSet<PathBuf>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn large_recording_result_replays_and_detects_corruption() -> Result<()> {
+        let run = std::env::temp_dir().join(format!("vlean-large-recorder-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&run);
+        fs::create_dir(&run)?;
+        let outcome = "x".repeat(18 << 20);
+        Candidates::write_recording_result(&run, Some("key"), &outcome)?;
+        assert_eq!(
+            Candidates::recording_result::<String>(&run)?,
+            Some((Some("key".into()), outcome))
+        );
+
+        let path = run.join("result");
+        // Even trailing whitespace that would be accepted as JSON must be hashed.
+        fs::OpenOptions::new()
+            .append(true)
+            .open(&path)?
+            .write_all(b" ")?;
+        let error = Candidates::recording_result::<String>(&run).unwrap_err();
+        assert!(format!("{error:#}").contains("recording checkpoint checksum differs"));
+
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&path)?
+            .set_len(RECORDING_RESULT_LIMIT as u64 + 33)?;
+        let error = Candidates::recording_result::<String>(&run).unwrap_err();
+        assert!(format!("{error:#}").contains(RECORDING_RESULT_TOO_LARGE));
+        fs::remove_dir_all(&run)?;
+        Ok(())
+    }
 
     #[test]
     fn legacy_singleton_row_refusal_does_not_resume() -> Result<()> {
