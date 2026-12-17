@@ -47,10 +47,11 @@ multiple entry modules, the ordered module arguments belong to a single
 The numbered Mathlib files form a single chain after ImportGraph. Each file
 extends its predecessor. Keep all earlier files when checking a later one.
 The last entry's `cumulative_mathlib_units` gives the coverage of the chain.
-The counts refer to admission units, so an inductive block counts once.
+The full export contains 549,633 Mathlib admission units. Each inductive
+block counts once. The published chain currently covers a prefix of Mathlib.
 
 For these files the export is a prefix of the pinned `Mathlib` module export.
-Count top-level admission records (`induc`, `thm`, `def`, `opaque`, `quot`,
+Count top-level admission records (`inductive`, `thm`, `def`, `opaque`, `quot`,
 `axiom`) from one, keeping every intervening line. Include the line at
 `through_export_unit`, including its newline. The export digest covers those
 exact bytes. The full export has SHA-256
