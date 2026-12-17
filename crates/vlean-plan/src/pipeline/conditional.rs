@@ -484,7 +484,7 @@ mod tests {
 
         // Fill the allowance with parked archives while leaving physical
         // space free. The recording still becomes an ordinary batch input.
-        let archives: Vec<_> = (0..4).map(|i| format!("{i:064x}")).collect();
+        let archives: Vec<_> = (0..20).map(|i| format!("{i:064x}")).collect();
         fs::create_dir(run.join("jobs"))?;
         let archive_bytes =
             super::super::speculation::ALLOWANCE - recording_bytes - PROOF_BYTES / 2;

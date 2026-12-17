@@ -2761,8 +2761,9 @@ for example when a literal opens other primitive definitions. The
 coordinator parks that job until the provider is resolved and continues
 dispatching independent work. Single-budget runs retain their row-based
 parking limit and separate 1 GiB conditional staging cap. With adaptive
-limits the planner and supervisor share an allowance for two full private
-certificates and their checkpoint metadata, plus 2 GiB for other
+limits the planner and supervisor share an allowance for four full private
+certificates (two early singletons and two groups) and their checkpoint
+metadata, plus 2 GiB for other
 speculative artifacts in the run directory. They reserve
 space before optional work starts. A completed recording is charged at
 its checked file length plus checkpoint metadata, and the planner
@@ -3042,7 +3043,9 @@ The physical ceilings are `--rows N` (default 250000 rule rows) and
 those ceilings. Neither can exceed its ceiling. Equal limits keep the
 single-budget planner. For example, on a host with enough memory, use
 `--ordinary-rows 1000000 --ordinary-memory-mib 32768 --rows 40000000 --memory-mib 196608`
-to pack ordinary batches at 1M rows and allow a whole singleton up to 40M.
+to pack ordinary batches at 1M rows and set a 40M row ceiling for singletons.
+The measured memory requirement, including GKR, or the 4 GiB certificate
+cap can force splitting well before that row count.
 Use `--rows 10000000` or `--rows 20000000` for lower whole-proof ceilings.
 
 Proposal sizes, ordinary recorder reservations, refill and split pieces

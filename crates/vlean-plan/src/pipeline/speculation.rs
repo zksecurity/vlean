@@ -15,8 +15,9 @@ const RECORDING_RESERVE: u64 = certificates::CERTIFICATE_LIMIT
     + certificates::CHECK_LIMIT
     + certificates::RECORDING_RESULT_LIMIT as u64
     + 32;
-// Leave room for two pending recordings and for conditional proofs.
-pub(super) const ALLOWANCE: u64 = 2 * RECORDING_RESERVE + (2 << 30);
+// Cover two proactive singletons and two speculative groups even when each
+// reaches the file cap. Free space is checked separately before dispatch.
+pub(super) const ALLOWANCE: u64 = 4 * RECORDING_RESERVE + (2 << 30);
 const DIRECTORY: &str = "certificates/speculation";
 const RECORDINGS: &str = "recordings";
 
@@ -300,12 +301,13 @@ mod tests {
     }
 
     #[test]
-    fn allowance_holds_two_full_recordings_and_a_conditional_proof() {
+    fn allowance_holds_four_full_recordings_and_a_conditional_proof() {
         let mut usage = Usage::default();
-        usage.reserve(RECORDING_RESERVE);
-        usage.reserve(RECORDING_RESERVE);
+        for _ in 0..4 {
+            usage.reserve(RECORDING_RESERVE);
+        }
         let proof = conditional::PROOF_BYTES;
-        let free = HEADROOM + 2 * RECORDING_RESERVE + proof;
+        let free = HEADROOM + 4 * RECORDING_RESERVE + proof;
         assert!(usage.fits(free, proof, proof));
         assert!(!usage.fits(free - 1, proof, proof));
         assert!(!usage.fits(u64::MAX, RECORDING_RESERVE, RECORDING_RESERVE));
