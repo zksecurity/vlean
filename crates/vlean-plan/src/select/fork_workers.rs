@@ -109,6 +109,7 @@ pub(super) struct Request {
     pub(super) units: Vec<usize>,
     pub(super) extended: bool,
     pub(super) isolate_outliers: bool,
+    pub(super) whole_only: bool,
     #[cfg(debug_assertions)]
     pub(super) refill: bool,
 }
@@ -120,6 +121,7 @@ impl Request {
             units,
             extended: false,
             isolate_outliers: false,
+            whole_only: false,
             #[cfg(debug_assertions)]
             refill: false,
         }

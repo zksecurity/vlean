@@ -2698,6 +2698,31 @@ of singleton proposals. One dispatch in three prefers that queue when
 memory permits. A unit that exceeds the physical proof limits still goes
 through the cut machinery.
 
+With adaptive limits the streaming planner can also start up to two
+expensive singletons before their providers finish. Required extensions
+have priority. The recording window leaves room for an ordinary worker.
+After ordinary work drains, the final slot can take a ready singleton.
+Early work reserves space for one witness. A cut waits until its static
+providers are placed. A staged witness can be reopened for the cut. If
+the witness exceeded the row or file ceiling, the required retry records
+it again without that speculative restriction.
+
+Large proposals qualify automatically. To prioritize previous slow
+recordings, set `VLEAN_RECORDING_HINTS` to a JSON file of this form.
+
+```json
+{
+  "export_sha256": "<export digest from binding.json>",
+  "admissions": [{"index": 42, "name": "Example.expensive", "seconds": 120.5}]
+}
+```
+
+The digest, zero-based admission index and member name must match the
+input. The longest positive, finite duration wins for duplicate entries.
+The planner orders candidates by decreasing duration, then by the number
+of unresolved direct dependents, then by increasing index. Hints affect
+dispatch only. They are outside the binding and cannot authorize placement.
+
 When ready work fills less than half the proposal target, an idle
 recorder may take a larger group near an active recording. The group
 must fill at least a quarter of the target and can depend on earlier
@@ -2776,7 +2801,7 @@ A capped census result is advisory, including for a declaration block.
 Classification of an emitted failure uses the native checker on that singleton.
 A recorder defect, importer commitment mismatch or internal panic fails planning.
 
-The coordinator can offer a checked ordinary certificate waiting for
+The coordinator can offer a checked whole certificate waiting for
 imports to the conditional kernel queue, which has eight slots. Its hard
 links share the recording's charge, and its descriptors and proof reserve
 use the same allowance. A verified proof reconciles to its file length.

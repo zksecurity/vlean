@@ -408,6 +408,7 @@ fn error_is_not_found(error: &eyre::Report) -> bool {
 
 #[derive(Clone, Copy, Default)]
 struct Attempt<'a> {
+    whole_only: bool,
     extended: bool,
     machine_mib: Option<u64>,
     isolate_outliers: bool,
@@ -423,6 +424,7 @@ impl<'a> Attempt<'a> {
         Self {
             extended,
             machine_mib: None,
+            whole_only: false,
             isolate_outliers: false,
             progress,
             #[cfg(any(test, debug_assertions))]
@@ -498,6 +500,11 @@ fn archive_cut(
     timings: &mut RecordingTimings,
     attempt: Attempt<'_>,
 ) -> Result<Outcome> {
+    // A speculative singleton has space for one checked witness. Cutting
+    // can create many archives, so wait for the required recording path.
+    if attempt.whole_only {
+        return Ok(Outcome::Escalate);
+    }
     let prepared = match prepared {
         Ok(prepared) => prepared,
         Err(error) if error.is::<BudgetLimit>() => {
@@ -884,7 +891,10 @@ fn record_with_replay(
         let shape = measure(&mut timings.measure, &mut timings.measure_cpu, || {
             src.costs().shape_owned(cert)
         })?;
-        if let Err(error) = decide(rows, shape) {
+        // Preserve a staged recording that needs a cut. The gated retry
+        // reopens it through the checked checkpoint path above.
+        let defer_cut = attempt.whole_only && cut_job.is_some() && staged.is_some();
+        if let (false, Err(error)) = (defer_cut, decide(rows, shape)) {
             if let Some((unit, run)) = cut_job {
                 let prepared = if let Some((cache, dir, staged)) = staged {
                     let cert = cache
@@ -1089,6 +1099,7 @@ impl Recorder<'_> {
                 extended: attempt.extended || request.extended,
                 machine_mib,
                 isolate_outliers: request.isolate_outliers,
+                whole_only: request.whole_only,
                 ..attempt
             };
             let reply = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

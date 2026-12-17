@@ -723,6 +723,23 @@ fn process(
         queue.park(recorder, Wait::Static(provider), request, reply, timings);
         return Ok(());
     }
+    if request.whole_only
+        && (matches!(reply.outcome, Outcome::Escalate)
+            || (matches!(reply.outcome, Outcome::Recorded { .. }) && imports.is_none()))
+    {
+        // The provider is ready. Cut as required work, reusing the checked
+        // checkpoint when the early witness fit the private file limit.
+        if let Some(cache) = recorder.cache {
+            cache.release_speculation(
+                &request.units,
+                recording_cap(&request.units, recorder.budget, recorder.selection),
+            );
+        }
+        timings.worker.add(reply.timings);
+        timings.attempts += 1;
+        queue.retry(recorder, request.units, true);
+        return Ok(());
+    }
     if let Some(core) = imports.and_then(|imports| {
         imports
             .iter()
@@ -1068,7 +1085,8 @@ pub(super) fn run(
                                     )
                                 }))
                     }) {
-                        let request = ready.claim_extension(i, &mut recorder.next_retry);
+                        let mut request = ready.claim_extension(i, &mut recorder.next_retry);
+                        request.whole_only = ready.missing[i] != 0;
                         timings.proposed += 1;
                         (request, extended_mib, Dispatch::ProactiveExtension)
                     } else {
