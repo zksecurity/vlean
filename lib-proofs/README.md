@@ -65,13 +65,19 @@ conditional on the preceding publication.
 
 ### Mathlib-04 coverage
 
-Mathlib-04 includes all 1,386 batches planned when recording stopped. We
-reconstructed the plan from the recorded witnesses and checked every batch
-ID against the saved schedule before finishing the proofs. The input ends
-at export unit 156,235. The 22 names in `deferred_mathlib_units` were
-unplanned and remain outside the proof. A later run can include them by
-using the cumulative export with Mathlib-04 as its initial publication.
-The chain covers 127,854 Mathlib admission units through this step.
+We stopped the recorder during its exclusive retry for
+`norm_iteratedFDerivWithin_comp_le_aux` to finish the batches already
+planned. The input ends at export unit 156,235. The 22 names listed in
+`deferred_mathlib_units` had no planned batch and remain outside the proof.
+A later run can include them by using the cumulative export with Mathlib-04
+as its initial publication. The chain covers 127,854 Mathlib admission units
+through this step.
+
+A one-off planner patch reconstructed the plan from saved recordings. We
+checked all 1,386 batch IDs in order against the original schedule. The
+prover identified by `vlean_commit` then finished that plan with
+`--partial`. That commit alone does not include the reconstruction step.
+Verification uses the standard verifier.
 
 Mathlib-04 resumed work saved before a witness generation fix. The finishing
 prover reused checked batches from the build in `resumed_from`. Both builds
