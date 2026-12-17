@@ -1,5 +1,10 @@
 use super::{boundaries, certificate_path, certificates, publish, publish_file_to};
-use crate::{pieces, tree::Arena, Budget, Plan, Words};
+use crate::{
+    pieces,
+    select::{choose_layout, LayoutTier},
+    tree::Arena,
+    Budget, LayoutPolicy, Plan, Words,
+};
 use bincode::Options;
 use eyre::{ensure, OptionExt, Result, WrapErr};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -135,12 +140,19 @@ impl Read for HashReader {
     }
 }
 
-struct HashWriter(File, Sha256);
+struct HashWriter(File, Sha256, u64);
 
 impl Write for HashWriter {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if buf.len() as u64 > LIMIT - self.2 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "job input exceeds file size limit",
+            ));
+        }
         let n = self.0.write(buf)?;
         self.1.update(&buf[..n]);
+        self.2 += n as u64;
         Ok(n)
     }
 
@@ -152,7 +164,7 @@ impl Write for HashWriter {
 fn save(run: &Path, write: impl FnOnce(&mut BufWriter<HashWriter>) -> Result<()>) -> Result<Id> {
     let path = run.join("jobs/staged");
     publish_file_to(&path, |file| {
-        let mut w = BufWriter::new(HashWriter(file, Sha256::new()));
+        let mut w = BufWriter::new(HashWriter(file, Sha256::new(), 0));
         write(&mut w)?;
         w.flush()?;
         w.get_ref().0.sync_all()?;
@@ -231,6 +243,10 @@ impl Index {
 pub(super) struct BatchJob {
     pub(super) index: usize,
     pub(super) budget: Budget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) layout: Option<LayoutPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) tier: Option<LayoutTier>,
     #[serde(default)]
     pub(super) rows: u64,
     #[serde(default)]
@@ -251,6 +267,53 @@ pub(super) struct BatchJob {
     pub(super) after: Words,
     pub(super) link: Id,
     pub(super) piece: Option<PieceJob>,
+}
+
+impl BatchJob {
+    pub(super) fn check_layout(
+        &self,
+        budget: Budget,
+        layout: Option<LayoutPolicy>,
+    ) -> Result<Budget> {
+        ensure!(
+            self.budget == budget,
+            "job budget differs from the run ceiling"
+        );
+        ensure!(
+            self.layout == layout,
+            "job layout policy differs from the run binding"
+        );
+        if let Some(policy) = layout {
+            policy.validate(budget)?;
+            ensure!(!self.indices.is_empty(), "missing job admission units");
+            let shape = self.kernel_shape.ok_or_eyre("missing job trace shape")?;
+            ensure!(
+                shape.gkr_leaves.is_power_of_two()
+                    && self.estimate_mib == Budget::padded_mib(shape.padded_cells),
+                "invalid job trace measurement"
+            );
+            let tier = choose_layout(
+                self.indices.len(),
+                self.piece.is_some(),
+                self.rows,
+                shape,
+                budget,
+                layout,
+            )?;
+            ensure!(
+                self.tier == Some(tier),
+                "job tier differs from the measured layout"
+            );
+            Ok(tier.budget(budget, layout))
+        } else {
+            ensure!(self.tier.is_none(), "legacy job has a layout tier");
+            Ok(budget)
+        }
+    }
+
+    pub(super) fn effective_budget(&self) -> Result<Budget> {
+        self.check_layout(self.budget, self.layout)
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -389,6 +452,7 @@ impl BatchWriter {
         &mut self,
         run: &Path,
         budget: Budget,
+        layout: Option<LayoutPolicy>,
         i: usize,
         batch: &crate::Batch,
         entries: &[crate::Entry],
@@ -428,6 +492,18 @@ impl BatchWriter {
             })
             .transpose()?;
         let (imports, exports) = boundaries(batch)?;
+        let tier = layout
+            .map(|_| {
+                choose_layout(
+                    batch.indices.len(),
+                    piece.is_some(),
+                    batch.rows,
+                    batch.kernel_shape.ok_or_eyre("missing job trace shape")?,
+                    budget,
+                    layout,
+                )
+            })
+            .transpose()?;
         let link = save(run, |w| {
             Ok(bincode::DefaultOptions::new()
                 .with_fixint_encoding()
@@ -444,6 +520,8 @@ impl BatchWriter {
         let job = BatchJob {
             index: i,
             budget,
+            layout,
+            tier,
             rows: batch.rows,
             estimate_mib: batch.estimate_mib,
             kernel_shape: batch.kernel_shape,
@@ -498,6 +576,7 @@ pub(super) fn save_all(
         writer.push(
             run,
             plan.budget,
+            plan.layout,
             i,
             &plan.batches[i],
             &plan.manifest.batches[plan.logical_index(i)],

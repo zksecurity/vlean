@@ -452,11 +452,12 @@ impl Queue {
                 },
             ) = (recorder.cache, &reply.outcome)
             {
-                if recorder.budget.check_shape(*shape).is_ok() {
+                if recorder.layout(&reply.indices, *rows, *shape).is_ok() {
                     cache.offer_kernel(
                         &reply.indices,
                         recording_cap(&reply.indices, recorder.budget, recorder.selection),
-                        recorder.budget,
+                        recorder.ceiling,
+                        recorder.selection.layout,
                         imports,
                         exports,
                         *rows,
@@ -584,13 +585,8 @@ fn process(
                 *exports == consumer.outputs(&reply.indices),
                 "batch recorder returned wrong exports"
             );
-            ensure!(
-                *rows <= recorder.budget.rows,
-                "batch recorder exceeded row budget"
-            );
             recorder
-                .budget
-                .check_shape(*shape)
+                .layout(&reply.indices, *rows, *shape)
                 .is_ok()
                 .then_some(imports)
         }
@@ -668,8 +664,13 @@ fn split_or_resolve(
     let split = request.units.len() > 1
         && (split_probe(&reply.outcome)
             || match &reply.outcome {
-                Outcome::Recorded { imports, shape, .. } => {
-                    recorder.budget.check_shape(*shape).is_err()
+                Outcome::Recorded {
+                    imports,
+                    rows,
+                    shape,
+                    ..
+                } => {
+                    recorder.layout(&reply.indices, *rows, *shape).is_err()
                         || consumer.missing_import(imports)?.is_some()
                 }
                 _ => false,
@@ -800,7 +801,14 @@ pub(super) fn run(
         };
         let (slots, grant) = extension_window(
             recorder.count,
-            extending + queue.extensions.len(),
+            extending
+                + queue.extensions.len()
+                + usize::from(
+                    recorder.selection.layout.is_some()
+                        && ready.large.first().is_some_and(|&i| {
+                            consumer.units[i].work.rows > recorder.budget.batch_recording_limit(1)
+                        }),
+                ),
             recorder.ordinary_mib,
             extended_mib,
             ceiling,
@@ -872,6 +880,7 @@ pub(super) fn run(
                         break;
                     }
                     let prefer_large = timings.proposed.is_multiple_of(3) || memory_skips != 0;
+                    let mut direct_extension = false;
                     // Draining ordinary recorders cannot reclaim memory held
                     // by an extension. Backfill until that extension finishes.
                     let needs_drain = |units: &[usize]| {
@@ -919,7 +928,12 @@ pub(super) fn run(
                     } else {
                         let mut speculative = false;
                         let units = if large_fits && (prefer_large || ready.ordinary.is_empty()) {
-                            vec![*ready.large.first().unwrap()]
+                            let i = *ready.large.first().unwrap();
+                            direct_extension = extend
+                                && recorder.selection.layout.is_some()
+                                && consumer.units[i].work.rows
+                                    > recorder.budget.batch_recording_limit(1);
+                            vec![i]
                         } else {
                             let (units, work) = ready.group(consumer, recorder.budget);
                             if work.rows < proposal_budget(recorder.budget).rows / 2
@@ -949,8 +963,20 @@ pub(super) fn run(
                         let index = recorder.next_retry;
                         recorder.next_retry += 1;
                         timings.proposed += 1;
-                        let reserve = reservation(&units, &queue.bounded);
-                        let request = Request::new(index, units);
+                        let (request, reserve) = if direct_extension {
+                            extending += 1;
+                            timings.pooled_extensions += 1;
+                            (
+                                Request {
+                                    extended: true,
+                                    ..Request::new(index, units)
+                                },
+                                extended_mib,
+                            )
+                        } else {
+                            let reserve = reservation(&units, &queue.bounded);
+                            (Request::new(index, units), reserve)
+                        };
                         if !recording_fits(reserved, reserve, recorder.available_mib) {
                             queue.pending.push_back(request);
                             continue;

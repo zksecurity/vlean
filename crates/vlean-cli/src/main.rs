@@ -211,15 +211,21 @@ struct Planning {
     /// Search this file for a referenced base before searching siblings. Repeatable.
     #[arg(long, value_name = "FILE")]
     base: Vec<PathBuf>,
-    /// Maximum rule rows per physical K batch.
+    /// Absolute rule row ceiling per physical K batch.
     #[arg(long,default_value_t=250000,value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
     rows: u64,
+    /// Ordinary planning row budget. Defaults to --rows.
+    #[arg(long, value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
+    ordinary_rows: Option<u64>,
     /// Optional per-unit live recording row limit. Larger units are excluded.
     #[arg(long, value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
     record_rows: Option<u64>,
-    /// Memory limit and plan fit for K workers in MiB.
+    /// Absolute memory ceiling for K workers in MiB.
     #[arg(long,default_value_t=10240,value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
     memory_mib: u64,
+    /// Ordinary planning memory in MiB. Defaults to --memory-mib.
+    #[arg(long, value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
+    ordinary_memory_mib: Option<u64>,
     /// Locked directory created beside the export by default (EXPORT.work). A clean plan pins its target root in after.vlist.
     #[arg(long, value_name = "DIR")]
     work_dir: Option<PathBuf>,
@@ -633,13 +639,15 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
         rows: p.rows,
         memory_mib: p.memory_mib,
     };
-    budget.validate().wrap_err(vlean_cli::StartupError)?;
+    let layout = vlean_plan::LayoutPolicy::new(budget, p.ordinary_rows, p.ordinary_memory_mib)
+        .wrap_err(vlean_cli::StartupError)?;
     let (plan, accepted, timings) =
         vlean_plan::workflow::run_timed(vlean_plan::workflow::Request {
             input: &p.export,
             initial: p.initial.as_deref(),
             bases: &p.base,
             budget,
+            layout,
             record_rows: p.record_rows,
             work: &work,
             output: output.as_deref(),

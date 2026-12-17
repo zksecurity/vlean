@@ -20,7 +20,7 @@ use std::{
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use vlean_cert::{Certificate, Format};
+use vlean_cert::Certificate;
 use vlean_circuit::{Engine, SC};
 use vlean_hash as h;
 use vlean_hash::F;
@@ -42,7 +42,7 @@ use jobs::{BatchJob, Id, JoinJob, LinkData};
 pub(crate) use planning_memory::{LeaseState, RecorderMemory, COORDINATOR_MIB};
 pub use replay::ReplayMismatch;
 pub(crate) use replay::{replay_prefix, StreamReplay, REPLAY_DIRECTORY};
-pub(crate) use scheduler::link_mib;
+pub(crate) use scheduler::{kernel_mib, link_mib, KERNEL_MACHINE_MIB_ENV};
 pub use stored::{read_plan, StoredPlan};
 
 pub(crate) fn load(run: &Path) -> Result<StoredPlan> {
@@ -161,13 +161,6 @@ fn publish_file_to<T>(hint: &Path, write: impl FnOnce(File) -> Result<(PathBuf, 
     }
     result
 }
-pub(crate) fn read_cert(path: &Path) -> Result<Certificate> {
-    Ok(Certificate::read(
-        BufReader::new(vlean_verify::wire::open_input(path)?),
-        Format::Bincode,
-        certificates::CERTIFICATE_LIMIT,
-    )?)
-}
 fn check_cert(job: &BatchJob, c: &Certificate) -> Result<()> {
     let b = vlean_refcheck::check(c)?;
     if let Some(piece) = &job.piece {
@@ -193,17 +186,22 @@ fn check_cert(job: &BatchJob, c: &Certificate) -> Result<()> {
         "certificate import sequence"
     );
     ensure!(
-        c.rules.len() as u64 <= job.budget.rows,
+        c.rules.len() as u64 <= job.effective_budget()?.rows,
         "certificate exceeds row budget"
+    );
+    ensure!(
+        job.layout.is_none() || c.rules.len() as u64 == job.rows,
+        "certificate rows differ from the planned measurement"
     );
     Ok(())
 }
 fn measured_certificate(job: &BatchJob, run: &Path, path: &Path) -> Result<Certificate> {
     certificates::cache_directory_exists(&run.join("certificates"))?;
+    let budget = job.effective_budget()?;
     let cert = if let Some(piece) = &job.piece {
         piece.source.cached_certificate(path)
     } else {
-        certificates::read_ordinary(path, job.budget.rows, certificates::binding(run)?).inspect_err(
+        certificates::read_ordinary(path, budget.rows, certificates::binding(run)?).inspect_err(
             |_| {
                 // Force re-recording even if the damaged data has a matching
                 // byte checksum but cannot decode as the expected certificate.
@@ -213,8 +211,12 @@ fn measured_certificate(job: &BatchJob, run: &Path, path: &Path) -> Result<Certi
     }
     .wrap_err(CertificateFailure)?;
     ensure!(
-        cert.rules.len() as u64 <= job.budget.rows,
+        cert.rules.len() as u64 <= budget.rows,
         "certificate exceeds row budget"
+    );
+    ensure!(
+        job.layout.is_none() || cert.rules.len() as u64 == job.rows,
+        "certificate rows differ from the planned measurement"
     );
     Ok(cert)
 }
@@ -403,10 +405,16 @@ impl BatchJob {
         self.extended_recording && self.indices.len() == 1 && self.piece.is_none()
     }
 
-    fn allows_scope(&self, stage: &str, descriptor_count: usize, mib: u64) -> bool {
+    fn allows_scope(
+        &self,
+        stage: &str,
+        descriptor_count: usize,
+        mib: u64,
+        budget: crate::Budget,
+    ) -> bool {
         !uses_plan_memory(stage)
             || mib > 0
-                && (mib <= self.budget.memory_mib
+                && (mib <= budget.memory_mib
                     || stage == "certificate"
                         && descriptor_count == 1
                         && self.needs_extended_repair())
@@ -424,6 +432,7 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
     let dest = job.certificate_path(run);
     certificates::cache_directory_exists(&run.join("certificates"))?;
     let binding = certificates::binding(run)?;
+    let budget = job.effective_budget()?;
     timings.measure("native_check", || {
         src.check_exports(&job.indices, job.source_exports.iter().copied())
     })?;
@@ -431,7 +440,7 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
         if let Some(piece) = &job.piece {
             piece.source.check_file(&dest).is_ok()
         } else {
-            certificates::matches_check(&dest, job.budget.rows, binding)
+            certificates::matches_check(&dest, budget.rows, binding)
         }
     });
     if cached {
@@ -441,18 +450,23 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
         timings.measure("input_read", || piece.source.certificate(run))?
     } else {
         timings.measure("native_check", || {
-            src.emit_recording(
-                &job.indices,
-                (job.indices.len() != 1)
-                    .then(|| job.budget.batch_recording_limit(job.indices.len())),
-                None,
-            )
+            let record_rows = crate::workflow::read_record_rows(run)?;
+            let ordinary = crate::LayoutPolicy::ordinary(job.layout, job.budget);
+            let limit = ordinary.batch_recording_limit(job.indices.len());
+            let limit = if job.indices.len() > 1 {
+                Some(record_rows.map_or(limit, |rows| rows.min(limit)))
+            } else {
+                record_rows
+            };
+            src.emit_recording(&job.indices, limit, None)
         })?
     };
     timings.measure("native_check", || check_cert(job, &cert))?;
     timings.measure("output_write", || {
         if let Some(piece) = &job.piece {
             piece.source.install_certificate(run)
+        } else if job.layout.is_some() {
+            certificates::write_checked(&dest, &cert, binding).map(drop)
         } else {
             certificates::write(&dest, &cert, binding)
         }
@@ -464,7 +478,7 @@ fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
     let (dest, certificate_path) = (job.kernel_path(run), job.certificate_path(run));
     let proof = KernelProof {
         roots: [job.import_root, job.export_root],
-        budget: job.budget,
+        budget: job.effective_budget()?,
         shape: job.kernel_shape,
         verifier: None,
         max_bytes: u64::MAX,
@@ -715,8 +729,11 @@ fn worker(
     }
     let load_batch = |id: &String| -> Result<BatchJob> {
         let job: BatchJob = timings.measure("descriptor_read", || Id(id.clone()).read(run))?;
+        let (ceiling, layout) =
+            crate::workflow::read_layout(run)?.unwrap_or((job.budget, job.layout));
+        let budget = job.check_layout(ceiling, layout)?;
         ensure!(
-            job.allows_scope(stage, ids.len(), mib),
+            job.allows_scope(stage, ids.len(), mib, budget),
             "scope memory limit exceeds the plan budget or is zero"
         );
         ensure!(
@@ -834,10 +851,14 @@ impl StoredPlan {
         );
         for (index, (id, info)) in self.jobs.batches.iter().zip(&self.batches).enumerate() {
             let descriptor: BatchJob = id.read(run)?;
+            descriptor.check_layout(self.budget, self.layout)?;
             ensure!(
                 descriptor.index == index
                     && descriptor.rows == info.rows
-                    && descriptor.estimate_mib == info.estimate_mib,
+                    && descriptor.estimate_mib == info.estimate_mib
+                    && descriptor.indices == info.indices
+                    && descriptor.kernel_shape == info.kernel_shape
+                    && descriptor.piece.is_some() == info.piece.is_some(),
                 "batch descriptor cost differs at {index}"
             );
         }
@@ -1308,6 +1329,12 @@ impl<'a> Scopes<'a> {
         jobs: &[Id],
     ) -> Result<()> {
         let (mut cmd, unit) = self.command(kind, i, mib, batch_mib, threads, jobs)?;
+        if matches!(kind, "plan" | "recover-plan") {
+            cmd.env(
+                KERNEL_MACHINE_MIB_ENV,
+                self.kernel_capacity_mib()?.to_string(),
+            );
+        }
         cmd.stdout(std::process::Stdio::from(std::io::stderr()));
         if kind == "kernel" {
             cmd.stderr(std::process::Stdio::piped());
@@ -1392,6 +1419,7 @@ impl<'a> Scopes<'a> {
             cmd.env("RAYON_NUM_THREADS", threads.to_string());
         }
         cmd.env_remove("VLEAN_KERNEL_PROVE_MIB")
+            .env_remove(KERNEL_MACHINE_MIB_ENV)
             .env_remove(replay::REPLAY_ENV)
             .env("VLEAN_WORKER_PARENT", parent.to_string())
             .args([
@@ -1424,16 +1452,17 @@ impl<'a> Scopes<'a> {
     pub(crate) fn retry_kernel(&self, plan: &StoredPlan, i: usize) -> Result<()> {
         self.check_interrupted()?;
         let batch = &plan.batches[i];
+        let descriptor: BatchJob = plan.jobs.batches[i].read(self.run)?;
+        let budget = descriptor.check_layout(plan.budget, plan.layout)?;
         if batch.piece.is_none() {
             certificates::cache_directory_exists(&self.run.join("certificates"))?;
             let dest = certificate_path(self.run, &batch.key);
             certificates::remove_file(&dest)?;
             certificates::remove_file(&dest.with_extension("check"))?;
-            let descriptor: BatchJob = plan.jobs.batches[i].read(self.run)?;
             self.launch_jobs(
                 "certificate",
                 i,
-                self.certificate_repair_mib(&descriptor, plan.budget)?,
+                self.certificate_repair_mib(&descriptor)?,
                 None,
                 None,
                 plan.batch_job(i),
@@ -1442,7 +1471,7 @@ impl<'a> Scopes<'a> {
         self.launch_jobs(
             "kernel",
             i,
-            plan.budget.memory_mib,
+            budget.memory_mib.min(self.kernel_capacity_mib()?),
             Some(plan.batches[i].estimate_mib),
             None,
             plan.batch_job(i),

@@ -1,6 +1,10 @@
 //! Run-local speculation for ordinary kernels. Only placement can adopt a proof.
 use super::{certificates, commitments, jobs, BatchJob, Id, Job, KernelProof};
-use crate::{cut::KernelShape, Budget, Words};
+use crate::{
+    cut::KernelShape,
+    select::{choose_layout, LayoutTier},
+    Budget, LayoutPolicy, Words,
+};
 use eyre::{ensure, Result};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -31,6 +35,12 @@ pub(super) struct Descriptor {
     pub(super) rows: u64,
     pub(super) shape: KernelShape,
     budget: Budget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    layout: Option<LayoutPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) tier: Option<LayoutTier>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    indices: Vec<usize>,
     roots: [Words; 2],
     binding: [u8; 32],
     verifier: Words,
@@ -61,11 +71,39 @@ impl Descriptor {
             self.shape.interaction_slots > 0 && self.shape.gkr_leaves.is_power_of_two(),
             "conditional trace shape"
         );
-        self.budget.check_shape(self.shape)
+        self.effective_budget()?.check_shape(self.shape)
     }
 
-    pub(super) fn uses_budget(&self, budget: Budget) -> bool {
-        self.budget.rows == budget.rows && self.budget.memory_mib == budget.memory_mib
+    pub(super) fn uses_layout(&self, budget: Budget, layout: Option<LayoutPolicy>) -> bool {
+        self.budget == budget && self.layout == layout
+    }
+
+    pub(super) fn effective_budget(&self) -> Result<Budget> {
+        let Some(policy) = self.layout else {
+            ensure!(
+                self.tier.is_none() && self.indices.is_empty(),
+                "unexpected legacy conditional layout"
+            );
+            return Ok(self.budget);
+        };
+        policy.validate(self.budget)?;
+        ensure!(
+            !self.indices.is_empty(),
+            "missing conditional admission units"
+        );
+        let tier = choose_layout(
+            self.indices.len(),
+            false,
+            self.rows,
+            self.shape,
+            self.budget,
+            self.layout,
+        )?;
+        ensure!(
+            self.tier == Some(tier),
+            "conditional tier differs from the measured layout"
+        );
+        Ok(tier.budget(self.budget, self.layout))
     }
 
     pub(super) fn reservation(&self) -> u64 {
@@ -84,7 +122,9 @@ impl Descriptor {
         job.piece.is_none()
             && self.key == job.key
             && self.roots == [job.import_root, job.export_root]
-            && self.uses_budget(job.budget)
+            && self.uses_layout(job.budget, job.layout)
+            && self.tier == job.tier
+            && (self.layout.is_none() || self.indices == job.indices)
             && self.rows == job.rows
             && Some(self.shape) == job.kernel_shape
             && certificates::open_check(&job.certificate_path(run))
@@ -209,6 +249,7 @@ impl certificates::Candidates {
         indices: &[usize],
         cap: u64,
         budget: Budget,
+        layout: Option<LayoutPolicy>,
         imports: &[Words],
         exports: &[Words],
         rows: u64,
@@ -240,6 +281,9 @@ impl certificates::Candidates {
             if check.key != key || check.rows != rows {
                 return Ok(None);
             }
+            let tier = layout
+                .map(|_| choose_layout(indices.len(), false, rows, shape, budget, layout))
+                .transpose()?;
             Ok(Some(Offer {
                 recording: dir.file_name().unwrap().to_string_lossy().into_owned(),
                 job: Descriptor {
@@ -247,6 +291,9 @@ impl certificates::Candidates {
                     rows,
                     shape,
                     budget,
+                    layout,
+                    tier,
+                    indices: layout.map_or_else(Vec::new, |_| indices.to_vec()),
                     roots: [h::to_u32s(&a), h::to_u32s(&b)],
                     binding,
                     verifier,
@@ -268,8 +315,15 @@ pub(super) fn worker(run: &Path, ticket: usize, mib: u64, id: &Id, timings: &Job
     let dir = slot(run, ticket);
     let job: Descriptor = timings.measure("descriptor_read", || id.read(&dir))?;
     job.validate(run)?;
+    let (ceiling, layout) = crate::workflow::read_layout(run)?
+        .ok_or_else(|| eyre::eyre!("missing conditional run policy"))?;
     ensure!(
-        mib > 0 && mib <= job.budget.memory_mib,
+        job.uses_layout(ceiling, layout),
+        "conditional job policy differs from the run"
+    );
+    let budget = job.effective_budget()?;
+    ensure!(
+        mib > 0 && mib <= budget.memory_mib,
         "conditional scope outside plan budget"
     );
     ensure!(
@@ -278,7 +332,7 @@ pub(super) fn worker(run: &Path, ticket: usize, mib: u64, id: &Id, timings: &Job
     );
     let proof = KernelProof {
         roots: job.roots,
-        budget: job.budget,
+        budget,
         shape: Some(job.shape),
         verifier: Some(job.verifier),
         max_bytes: PROOF_BYTES,
@@ -332,7 +386,7 @@ mod tests {
         let shape = costs.measure(&cert)?.shape().unwrap();
         let rows = cert.rules.len() as u64;
         let checkpoint = cache.recording(&[0], budget.rows);
-        cache.write_at(&checkpoint, &key, &cert);
+        cache.write_at(&checkpoint, &key, &cert)?;
         let path = checkpoint.join(format!("{key}.bin"));
         let check = certificates::open_check(&path)?;
         let offer = Offer {
@@ -346,6 +400,9 @@ mod tests {
                 rows,
                 shape,
                 budget,
+                layout: None,
+                tier: None,
+                indices: vec![],
                 roots,
                 binding,
                 verifier: costs.verifier_pin(),
@@ -356,6 +413,8 @@ mod tests {
         let mut batch = BatchJob {
             index: 0,
             budget,
+            layout: None,
+            tier: None,
             rows,
             estimate_mib: Budget::padded_mib(shape.padded_cells),
             kernel_shape: Some(shape),
@@ -375,7 +434,7 @@ mod tests {
         };
         assert!(!offer.job.matches_batch(&run, &batch));
         let staged = offer.stage(&run, 0)?;
-        assert!(cache.accept_recording(&[0], budget.rows, &key));
+        assert!(cache.accept_recording(&[0], budget.rows, &key)?);
         cache.discard_recording(&[0], budget.rows);
         assert!(staged.dir.join("certificate.bin").is_file());
         assert!(offer.job.matches_batch(&run, &batch));

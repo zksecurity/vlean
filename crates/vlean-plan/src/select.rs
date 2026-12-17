@@ -68,7 +68,7 @@ impl std::fmt::Display for UncoveredDeclaration {
 
 impl std::error::Error for UncoveredDeclaration {}
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Budget {
     pub rows: u64,
     pub memory_mib: u64,
@@ -146,11 +146,16 @@ impl Budget {
         Ok(())
     }
 
-    pub fn validate(self) -> Result<()> {
+    fn validate_options(self) -> Result<()> {
         ensure!(
             self.rows > 0 && self.memory_mib > 0,
             "invalid proving budget"
         );
+        Ok(())
+    }
+
+    pub fn validate(self) -> Result<()> {
+        self.validate_options()?;
         let minimum = Work::default().mib();
         ensure!(
             self.memory_mib >= minimum,
@@ -194,6 +199,135 @@ impl Budget {
             limit
         }
     }
+}
+
+/// Versioned layout options. Equal ordinary and ceiling budgets retain the
+/// original layout and descriptor format.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LayoutPolicy {
+    version: u32,
+    pub(crate) ordinary: Budget,
+}
+
+impl LayoutPolicy {
+    const VERSION: u32 = 1;
+
+    pub fn new(
+        ceiling: Budget,
+        ordinary_rows: Option<u64>,
+        ordinary_memory_mib: Option<u64>,
+    ) -> Result<Option<Self>> {
+        ceiling.validate()?;
+        let ordinary = Budget {
+            rows: ordinary_rows.unwrap_or(ceiling.rows),
+            memory_mib: ordinary_memory_mib.unwrap_or(ceiling.memory_mib),
+        };
+        if ordinary == ceiling {
+            return Ok(None);
+        }
+        let policy = Self {
+            version: Self::VERSION,
+            ordinary,
+        };
+        policy.validate(ceiling)?;
+        Ok(Some(policy))
+    }
+
+    pub(crate) fn validate(self, ceiling: Budget) -> Result<()> {
+        self.ordinary.validate_options()?;
+        ensure!(
+            self.version == Self::VERSION,
+            "unsupported layout policy version"
+        );
+        ensure!(
+            self.ordinary != ceiling
+                && self.ordinary.rows <= ceiling.rows
+                && self.ordinary.memory_mib <= ceiling.memory_mib,
+            "ordinary budget must fit within the --rows and --memory-mib ceilings"
+        );
+        Ok(())
+    }
+
+    pub(crate) fn ordinary(policy: Option<Self>, ceiling: Budget) -> Budget {
+        policy.map_or(ceiling, |p| p.ordinary)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum LayoutTier {
+    Ordinary,
+    Intermediate,
+    Ceiling,
+}
+
+impl LayoutTier {
+    pub(crate) fn budget(self, ceiling: Budget, policy: Option<LayoutPolicy>) -> Budget {
+        let ordinary = LayoutPolicy::ordinary(policy, ceiling);
+        match self {
+            Self::Ordinary => ordinary,
+            Self::Intermediate => Budget {
+                rows: 2_000_000u64.clamp(ordinary.rows, ceiling.rows),
+                memory_mib: 65_536u64.clamp(ordinary.memory_mib, ceiling.memory_mib),
+            },
+            Self::Ceiling => ceiling,
+        }
+    }
+}
+
+/// Determine the smallest eligible budget from a single measured recording.
+/// A failed group must be regrouped. A failed singleton can be cut if its
+/// declaration supports cutting and its checked witness is available.
+pub(crate) fn choose_layout(
+    units: usize,
+    is_piece: bool,
+    rows: u64,
+    shape: crate::cut::KernelShape,
+    ceiling: Budget,
+    policy: Option<LayoutPolicy>,
+) -> Result<LayoutTier> {
+    let check = |budget: Budget| -> Result<()> {
+        budget.check_shape(shape)?;
+        if rows > budget.rows {
+            return Err(BudgetLimit(format!(
+                "certificate needs {rows} rows within a {}-row budget",
+                budget.rows
+            ))
+            .into());
+        }
+        Ok(())
+    };
+    let ordinary = LayoutTier::Ordinary.budget(ceiling, policy);
+    let error = match check(ordinary) {
+        Ok(()) => return Ok(LayoutTier::Ordinary),
+        Err(error) => error,
+    };
+    if policy.is_none() || is_piece || units != 1 || error.is::<ProofLimit>() {
+        return Err(error);
+    }
+    if shape.padded_cells == 0
+        || shape.interaction_slots == 0
+        || shape
+            .interaction_slots
+            .checked_add(1)
+            .and_then(u64::checked_next_power_of_two)
+            != Some(shape.gkr_leaves)
+    {
+        return Err(
+            BudgetLimit("whole admission requires a complete measured K shape".into()).into(),
+        );
+    }
+    let intermediate = LayoutTier::Intermediate.budget(ceiling, policy);
+    if intermediate != ordinary {
+        match check(intermediate) {
+            Ok(()) => return Ok(LayoutTier::Intermediate),
+            Err(error) if intermediate == ceiling => return Err(error),
+            Err(_) => {}
+        }
+    }
+    check(ceiling)?;
+    Ok(LayoutTier::Ceiling)
 }
 
 #[derive(Clone, Copy, Default, Serialize, Deserialize)]
@@ -693,6 +827,7 @@ pub fn plan(
 
 #[derive(Default)]
 pub struct Selection {
+    pub layout: Option<LayoutPolicy>,
     /// Maximum padded height of either optional Rearrange table.
     pub prune_rows: Option<usize>,
     pub isolated: HashSet<usize>,

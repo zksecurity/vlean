@@ -7,7 +7,7 @@ use super::{
     certificates, check_worker_status, load, prune_certificates, stop_worker_units, Id,
     KernelFailure, ScopedChild, Scopes, StoredPlan, CERTIFICATE_FAILURE_EXIT, SCOPE_OOM_EXIT,
 };
-use crate::{timing::RunTimings, Budget, WorkerLimit};
+use crate::{select::LayoutTier, timing::RunTimings, Budget, LayoutPolicy, WorkerLimit};
 use eyre::{ensure, eyre, Result, WrapErr};
 use serde::Deserialize;
 use std::{
@@ -32,6 +32,7 @@ const CPU_SCALE: usize = 1000;
 // Temporary keygen scratch. After construction the keys fit in the
 // supervisor allowance already deducted from MemAvailable.
 const PUBLICATION_MIB: u64 = 1024;
+pub(crate) const KERNEL_MACHINE_MIB_ENV: &str = "VLEAN_KERNEL_MACHINE_MIB";
 type PublicationKeys = Option<Result<vlean_verify::Verifier>>;
 
 #[derive(Clone, Copy, Default)]
@@ -287,6 +288,7 @@ struct Work {
     preview: Option<Statement>,
     ready_since: Option<Instant>,
     no_staging: bool,
+    tier: Option<LayoutTier>,
 }
 
 impl Work {
@@ -304,13 +306,31 @@ impl Work {
             preview: None,
             ready_since: None,
             no_staging: false,
+            tier: None,
         }
+    }
+
+    fn needs_runway(&self, machine_mib: u64) -> bool {
+        self.key.0 == "kernel"
+            && (self.mib > machine_mib / 2
+                || matches!(
+                    self.tier,
+                    Some(LayoutTier::Intermediate | LayoutTier::Ceiling)
+                ))
     }
 
     fn retry_at_full_memory(&mut self) {
         self.retry = true;
         self.mib = self.full_mib;
     }
+}
+
+fn exhausted_kernel_grant(work: &Work) -> eyre::Report {
+    eyre!(
+        "kernel batch {} exhausted its {} MiB grant; resume the run to retry the same layout",
+        work.key.1,
+        work.mib
+    )
 }
 
 struct Running {
@@ -614,11 +634,11 @@ impl Machine {
             .then(|| spare.min(self.cores.div_ceil(4)))
     }
 
-    fn repair_mib(&self, job: &super::BatchJob, budget: Budget) -> u64 {
+    fn repair_mib(&self, job: &super::BatchJob) -> Result<u64> {
         if job.needs_extended_repair() {
-            self.recording_mib
+            Ok(self.recording_mib)
         } else {
-            budget.memory_mib.min(self.mib)
+            Ok(job.effective_budget()?.memory_mib.min(self.mib))
         }
     }
 
@@ -629,14 +649,14 @@ impl Machine {
         )
     }
 
-    fn planning_floor(&self, budget: Budget) -> u64 {
+    fn planning_floor(&self, budget: Budget, kernel_cap: u64) -> u64 {
         // A wide pool retains shared pages even after active workers finish.
         // Protect up to an eighth of the machine from proof reservations,
         // without taking away the room needed for a full kernel.
         let protected = self
             .recorder_pool_mib(budget)
             .min(self.mib / 8)
-            .min(self.mib.saturating_sub(budget.memory_mib));
+            .min(self.mib.saturating_sub(kernel_cap));
         crate::select::streaming_planner_floor(budget)
             .max(protected)
             .min(self.planning_mib(budget))
@@ -775,7 +795,7 @@ fn default_threads(cores: usize, mib: u64) -> (usize, usize) {
     }
 }
 
-fn kernel_mib(rows: u64, fit_mib: u64, gkr_leaves: u64) -> u64 {
+pub(crate) fn kernel_mib(rows: u64, fit_mib: u64, gkr_leaves: u64) -> u64 {
     if gkr_leaves == 1 << 24
         && (280_001..=350_000).contains(&rows)
         && (6500..=9500).contains(&fit_mib)
@@ -940,6 +960,7 @@ struct Queue<'a> {
     scopes: &'a Scopes<'a>,
     publication: Resources,
     budget: Budget,
+    layout: Option<LayoutPolicy>,
     machine: Machine,
     active: Vec<Running>,
     pending: Vec<Work>,
@@ -1001,6 +1022,7 @@ impl<'a> Queue<'a> {
         scopes: &'a Scopes<'a>,
         machine: Machine,
         budget: Budget,
+        layout: Option<LayoutPolicy>,
         planner: Option<Key>,
         partial: bool,
         checkpoint: Option<StreamReplay>,
@@ -1011,6 +1033,7 @@ impl<'a> Queue<'a> {
             scopes,
             publication: Resources::default(),
             budget,
+            layout,
             machine,
             active: vec![],
             pending: vec![],
@@ -1067,7 +1090,7 @@ impl<'a> Queue<'a> {
         let q = &mut self.conditional;
         if self.planner != Some(("plan", 0))
             || self.partial
-            || !offer.job.uses_budget(self.budget)
+            || !offer.job.uses_layout(self.budget, self.layout)
             || q.placed.contains(&offer.job.key)
             || q.staged
                 .values()
@@ -1083,18 +1106,25 @@ impl<'a> Queue<'a> {
         {
             return Ok(());
         }
+        let fit = Budget::padded_mib(offer.job.shape.padded_cells);
+        let budget = offer.job.effective_budget()?;
+        let limit = budget.memory_mib.min(self.machine.mib);
+        let grant =
+            kernel_mib(offer.job.rows, fit, offer.job.shape.gkr_leaves).min(budget.memory_mib);
+        if self.layout.is_some() && grant > self.machine.mib {
+            return Ok(());
+        }
         let ticket = q.next_ticket;
         q.next_ticket += 1;
         let staged = offer.stage(self.scopes.run, ticket)?;
-        let fit = Budget::padded_mib(offer.job.shape.padded_cells);
-        let limit = self.budget.memory_mib.min(self.machine.mib);
-        let work = Work::new(
+        let mut work = Work::new(
             (conditional::STAGE, ticket),
-            kernel_mib(offer.job.rows, fit, offer.job.shape.gkr_leaves),
+            grant,
             limit,
             vec![staged.id.clone()],
             vec![],
         );
+        work.tier = offer.job.tier;
         self.pending.push(work);
         q.staged.insert(
             ticket,
@@ -1179,8 +1209,12 @@ impl<'a> Queue<'a> {
             } else {
                 let work = &mut self.pending[position];
                 work.depends.retain(|k| *k != key);
-                if status.code() == Some(i32::from(SCOPE_OOM_EXIT)) && work.mib < work.full_mib {
-                    work.retry_at_full_memory();
+                if status.code() == Some(i32::from(SCOPE_OOM_EXIT)) {
+                    if work.mib < work.full_mib {
+                        work.retry_at_full_memory();
+                    } else if work.tier.is_some() {
+                        self.failed.insert(work.key.1, exhausted_kernel_grant(work));
+                    }
                 }
                 conditional_event("fallback", ticket, Some(work.key.1));
             }
@@ -1230,6 +1264,7 @@ impl<'a> Queue<'a> {
         let key = ("kernel", b.index);
         let id = Id(b.job.clone());
         let descriptor: super::BatchJob = id.read(self.scopes.run)?;
+        let budget = descriptor.check_layout(self.budget, self.layout)?;
         ensure!(
             descriptor.index == b.index
                 && descriptor.rows == b.rows
@@ -1242,13 +1277,28 @@ impl<'a> Queue<'a> {
             "invalid batch cost for job {}",
             b.index
         );
+        let grant = kernel_mib(
+            b.rows,
+            b.estimate_mib,
+            b.kernel_shape.map_or(0, |shape| shape.gkr_leaves),
+        )
+        .min(budget.memory_mib);
+        ensure!(
+            !matches!(
+                descriptor.tier,
+                Some(LayoutTier::Intermediate | LayoutTier::Ceiling)
+            ) || grant <= self.machine.mib,
+            "batch {} needs a {grant} MiB K grant but the machine has {} MiB for workers",
+            b.index,
+            self.machine.mib
+        );
         if let Some(checkpoint) = &mut self.checkpoint {
             checkpoint.record(self.scopes.run, b.index, &id);
         }
         let mut dependencies = repair.into_iter().collect::<Vec<_>>();
         if missing {
             let repair = ("certificate", b.index);
-            let limit = self.machine.repair_mib(&descriptor, self.budget);
+            let limit = self.machine.repair_mib(&descriptor)?;
             self.pending.push(Work::new(
                 repair,
                 certificate_mib(b.rows),
@@ -1260,16 +1310,12 @@ impl<'a> Queue<'a> {
         }
         let mut kernel = Work::new(
             key,
-            kernel_mib(
-                b.rows,
-                b.estimate_mib,
-                b.kernel_shape.map_or(0, |shape| shape.gkr_leaves),
-            )
-            .min(self.budget.memory_mib),
-            self.budget.memory_mib.min(self.machine.mib),
+            grant,
+            budget.memory_mib.min(self.machine.mib),
             vec![id.clone()],
             dependencies,
         );
+        kernel.tier = descriptor.tier;
         kernel.batch_mib = Some(b.estimate_mib);
         kernel.singleton_rows = b.singleton_rows;
         kernel.repair = Some(id.clone());
@@ -1295,6 +1341,10 @@ impl<'a> Queue<'a> {
 
     fn plan(&mut self, plan: &StoredPlan, streamed: bool) -> Result<()> {
         plan.validate()?;
+        ensure!(
+            plan.budget == self.budget && plan.layout == self.layout,
+            "plan policy differs from the run binding"
+        );
         if streamed {
             ensure!(
                 self.batches.len() == plan.batches.len(),
@@ -1343,7 +1393,9 @@ impl<'a> Queue<'a> {
                 }
             }
             if let Some(key) = bulk {
-                let limit = self.budget.memory_mib.min(self.machine.mib);
+                let limit = LayoutPolicy::ordinary(self.layout, self.budget)
+                    .memory_mib
+                    .min(self.machine.mib);
                 self.pending.push(Work::new(
                     key,
                     limit,
@@ -1457,7 +1509,10 @@ impl<'a> Queue<'a> {
                 self.scopes.run,
                 &unit,
                 spec.mib,
-                self.machine.planning_floor(self.budget),
+                self.machine.planning_floor(
+                    LayoutPolicy::ordinary(self.layout, self.budget),
+                    self.budget.memory_mib,
+                ),
             )?;
             if self.partial {
                 cmd.env("VLEAN_PLAN_IN_ORDER", "1");
@@ -1477,7 +1532,8 @@ impl<'a> Queue<'a> {
             cmd.env("VLEAN_STREAM_PLAN", "1")
                 .env("VLEAN_PLAN_WORKERS", threads.to_string())
                 .env(LEASE_ENV, &control.file)
-                .env(MAX_ENV, self.machine.recording_mib.to_string());
+                .env(MAX_ENV, self.machine.recording_mib.to_string())
+                .env(KERNEL_MACHINE_MIB_ENV, self.machine.mib.to_string());
             self.planner_scope = Some(control);
         }
         check_interrupted()?;
@@ -1734,6 +1790,13 @@ impl<'a> Queue<'a> {
             self.pending.push(job.spec.clone_for_queue());
             return Ok(false);
         }
+        if kind == "kernel"
+            && self.layout.is_some()
+            && status.code() == Some(i32::from(SCOPE_OOM_EXIT))
+        {
+            self.failed.insert(idx, exhausted_kernel_grant(&job.spec));
+            return Ok(false);
+        }
         let result = check_worker_status(kind, idx, status, &diagnostic);
         if let Err(error) = result {
             if kind == "certificates" {
@@ -1742,14 +1805,14 @@ impl<'a> Queue<'a> {
                 for id in &job.spec.ids {
                     let batch: super::BatchJob = id.read(self.scopes.run)?;
                     let path = batch.certificate_path(self.scopes.run);
-                    if certificates::matches_check(&path, self.budget.rows, binding) {
+                    if certificates::matches_check(&path, batch.effective_budget()?.rows, binding) {
                         continue;
                     }
                     let key = ("certificate", batch.index);
                     self.pending.push(Work::new(
                         key,
                         certificate_mib(batch.rows),
-                        self.machine.repair_mib(&batch, self.budget),
+                        self.machine.repair_mib(&batch)?,
                         vec![id.clone()],
                         vec![],
                     ));
@@ -1772,7 +1835,7 @@ impl<'a> Queue<'a> {
                     self.pending.push(Work::new(
                         repair,
                         certificate_mib(descriptor.rows),
-                        self.machine.repair_mib(&descriptor, self.budget),
+                        self.machine.repair_mib(&descriptor)?,
                         vec![id],
                         vec![],
                     ));
@@ -1983,7 +2046,8 @@ impl<'a> Queue<'a> {
             }
             Demand::Idle => {}
         }
-        let ordinary_max = self.machine.ordinary_planning_max(self.budget);
+        let ordinary = LayoutPolicy::ordinary(self.layout, self.budget);
+        let ordinary_max = self.machine.ordinary_planning_max(ordinary);
         let returning_extended_grant = current > ordinary_max;
         if control.lease.state == LeaseState::Shrinking {
             if let Some(quiescent) = control.acknowledgement {
@@ -2059,7 +2123,7 @@ impl<'a> Queue<'a> {
         }
         // When the proof queue is empty, restore the affordable pool in one
         // grant. Growing one worker every 15 s can leave a wide host idle for minutes.
-        let target = (current + free.mib).min(self.machine.planning_mib(self.budget));
+        let target = (current + free.mib).min(self.machine.planning_mib(ordinary));
         if waiting.peek().is_none()
             && target >= current + 2048
             && control.changed.elapsed() >= Duration::from_secs(15)
@@ -2067,6 +2131,12 @@ impl<'a> Queue<'a> {
             control.apply(plan, target)?;
         }
         Ok(false)
+    }
+
+    fn ceiling_busy(&self) -> bool {
+        self.active
+            .iter()
+            .any(|job| job.spec.tier == Some(LayoutTier::Ceiling))
     }
 
     fn admit(&mut self) -> Result<&'static str> {
@@ -2082,6 +2152,7 @@ impl<'a> Queue<'a> {
                 .failed
                 .first_key_value()
                 .map_or(usize::MAX, |(&i, _)| i);
+            let ceiling_busy = self.ceiling_busy();
             let planner_key = self.planner;
             let allowed = |w: &Work| {
                 Some(w.key) == planner_key
@@ -2090,7 +2161,11 @@ impl<'a> Queue<'a> {
                     || matches!(w.key.0, "kernel" | "certificate" | "link") && w.key.1 < failure
             };
             let done = &self.done;
-            let ready = |w: &Work| allowed(w) && w.depends.iter().all(|k| done.contains(k));
+            let ready = |w: &Work| {
+                allowed(w)
+                    && !(ceiling_busy && w.tier == Some(LayoutTier::Ceiling))
+                    && w.depends.iter().all(|k| done.contains(k))
+            };
             let now = Instant::now();
             for w in self.pending.iter_mut().filter(|w| ready(w)) {
                 w.ready_since.get_or_insert(now);
@@ -2174,8 +2249,7 @@ impl<'a> Queue<'a> {
                 runway = candidates()
                     .filter(|(_, w)| {
                         !w.retry
-                            && w.key.0 == "kernel"
-                            && w.mib > self.machine.mib / 2
+                            && w.needs_runway(self.machine.mib)
                             && w.ready_since
                                 .is_some_and(|t| now.duration_since(t) >= Duration::from_secs(40))
                             && drained.blocked_by(self.machine.minimum_need(w)).is_none()
@@ -2384,12 +2458,14 @@ impl<'a> Queue<'a> {
         if let Some(control) = &self.planner_scope {
             let restore = self
                 .machine
-                .planning_mib(self.budget)
+                .planning_mib(LayoutPolicy::ordinary(self.layout, self.budget))
                 .saturating_sub(control.lease.mib);
             free.mib = free.mib.saturating_sub(restore);
         }
+        let ceiling_busy = self.ceiling_busy();
         let Some(i) = self.pending.iter().position(|work| {
             work.key.0 == conditional::STAGE
+                && !(ceiling_busy && work.tier == Some(LayoutTier::Ceiling))
                 && free.blocked_by(self.machine.minimum_need(work)).is_none()
         }) else {
             return Ok(false);
@@ -2468,17 +2544,18 @@ impl Work {
             preview: self.preview,
             ready_since: None,
             no_staging: self.no_staging,
+            tier: self.tier,
         }
     }
 }
 
 impl Scopes<'_> {
-    pub(super) fn certificate_repair_mib(
-        &self,
-        job: &super::BatchJob,
-        budget: Budget,
-    ) -> Result<u64> {
-        Ok(Machine::new(self)?.repair_mib(job, budget))
+    pub(super) fn certificate_repair_mib(&self, job: &super::BatchJob) -> Result<u64> {
+        Machine::new(self)?.repair_mib(job)
+    }
+
+    pub(super) fn kernel_capacity_mib(&self) -> Result<u64> {
+        Ok(Machine::new(self)?.mib)
     }
 
     pub(crate) fn recording_mib(&self) -> Result<u64> {
@@ -2491,6 +2568,7 @@ impl Scopes<'_> {
         cached: Option<&StoredPlan>,
         preparation: Option<(&'static str, &mut PublicationKeys)>,
         budget: Budget,
+        layout: Option<LayoutPolicy>,
         partial: bool,
         checkpoint: Option<StreamReplay>,
         timings: &mut RunTimings,
@@ -2503,6 +2581,7 @@ impl Scopes<'_> {
             self,
             machine,
             budget,
+            layout,
             prepare.map(|kind| (kind, 0)),
             partial,
             checkpoint,
@@ -2514,7 +2593,9 @@ impl Scopes<'_> {
                 if slot.is_some() {
                     return None;
                 }
-                let threads = q.machine.publication_threads(budget)?;
+                let threads = q
+                    .machine
+                    .publication_threads(LayoutPolicy::ordinary(layout, budget))?;
                 let pool = rayon::ThreadPoolBuilder::new()
                     .num_threads(threads)
                     .build()
@@ -2558,10 +2639,11 @@ impl Queue<'_> {
         let mut planned = None;
         let mut commit_plan = Some(commit_plan);
         if let Some(key) = self.planner {
-            let full = self.machine.ordinary_planning_max(self.budget);
+            let ordinary = LayoutPolicy::ordinary(self.layout, self.budget);
+            let full = self.machine.ordinary_planning_max(ordinary);
             self.pending.push(Work::new(
                 key,
-                self.machine.planning_mib(self.budget),
+                self.machine.planning_mib(ordinary),
                 full,
                 vec![],
                 vec![],
@@ -2722,7 +2804,15 @@ mod tests {
             planning_threads: 4,
             weighted: true,
         };
-        let mut queue = Queue::new(&scopes, machine, budget, Some(("plan", 0)), false, None);
+        let mut queue = Queue::new(
+            &scopes,
+            machine,
+            budget,
+            None,
+            Some(("plan", 0)),
+            false,
+            None,
+        );
         fs::write(run.join("binding.json"), b"scheduler fixture")?;
         let binding = certificates::binding(&run)?.unwrap();
         let cache = certificates::Candidates::new(&run)?;
@@ -2734,7 +2824,7 @@ mod tests {
             &super::super::digest(roots[1])?,
         );
         let checkpoint = cache.recording(&[0], budget.rows);
-        cache.write_at(&checkpoint, &key, &cert);
+        cache.write_at(&checkpoint, &key, &cert)?;
         let check = certificates::open_check(&checkpoint.join(format!("{key}.bin")))?;
         let shape = KernelShape {
             padded_cells: 1024,
@@ -2756,6 +2846,8 @@ mod tests {
             },
         }))?;
         let batch = super::super::BatchJob {
+            layout: None,
+            tier: None,
             index: 0,
             budget,
             rows: cert.rules.len() as u64,
@@ -2814,6 +2906,46 @@ mod tests {
                 state,
             },
         );
+        Ok(())
+    }
+
+    #[test]
+    fn an_aged_promoted_kernel_reserves_less_than_half_the_host() -> Result<()> {
+        with_conditional_queue(|q, _, _| {
+            q.machine.mib = 246_147;
+            q.machine.threads = 64;
+            for index in 0..5 {
+                q.active.push(fake_worker(("kernel", index), 28_000)?);
+            }
+            let mut large = Work::new(("kernel", 5), 110_080, 131_072, vec![], vec![]);
+            large.tier = Some(LayoutTier::Ceiling);
+            large.ready_since = Some(Instant::now() - Duration::from_secs(41));
+            q.pending.push(large);
+            q.admit()?;
+            assert_eq!(q.retry_wait.as_ref().unwrap().0, ("kernel", 5));
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn only_one_ceiling_kernel_can_run_including_speculative_attempts() -> Result<()> {
+        for kind in ["kernel", conditional::STAGE] {
+            with_conditional_queue(|q, offer, _| {
+                if kind == conditional::STAGE {
+                    stage(q, offer, 0, ConditionalState::Running)?;
+                }
+                let mut running = fake_worker((kind, 0), 4096)?;
+                running.spec.tier = Some(LayoutTier::Ceiling);
+                q.active.push(running);
+                let mut next = Work::new(("kernel", 1), 4096, 8192, vec![], vec![]);
+                next.tier = Some(LayoutTier::Ceiling);
+                q.pending.push(next);
+                q.admit()?;
+                assert_eq!(q.pending.len(), 1);
+                assert_eq!(q.active.len(), 1);
+                Ok(())
+            })?;
+        }
         Ok(())
     }
 
@@ -3384,7 +3516,7 @@ mod tests {
         let initial = machine.planning_mib(budget);
         assert_eq!(initial, 1536 + 24 * 2796);
         assert_eq!(machine.ordinary_planning_max(budget), initial);
-        let floor = machine.planning_floor(budget);
+        let floor = machine.planning_floor(budget, budget.memory_mib);
         assert_eq!(floor, machine.mib / 8);
         // On the 64-core Init run a proof reservation shrank the planner
         // from 10,988 to 8,684 MiB, killing a recorder in its own cgroup.
@@ -3398,13 +3530,13 @@ mod tests {
         );
         machine.recording_mib = 8192;
         assert_eq!(machine.planning_mib(budget), 8192);
-        assert_eq!(machine.planning_floor(budget), 8192);
+        assert_eq!(machine.planning_floor(budget, budget.memory_mib), 8192);
         assert_eq!(machine.ordinary_planning_max(budget), 8192);
         machine.mib = 36_864;
         machine.recording_mib = machine.mib;
         assert_eq!(machine.planning_mib(budget), 25_600);
         assert_eq!(
-            machine.planning_floor(budget),
+            machine.planning_floor(budget, budget.memory_mib),
             crate::select::streaming_planner_floor(budget)
         );
     }

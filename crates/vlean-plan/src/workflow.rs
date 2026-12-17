@@ -4,7 +4,7 @@ use crate::{
     pipeline::{self, StoredPlan},
     publication,
     timing::Job,
-    Budget, Entry, Manifest, Token, WorkerLimit,
+    Budget, Entry, LayoutPolicy, Manifest, Token, WorkerLimit,
 };
 use eyre::{ensure, Result, WrapErr};
 use serde::{Deserialize, Serialize};
@@ -30,6 +30,31 @@ struct Binding {
     memory_mib: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     record_rows: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    layout: Option<LayoutPolicy>,
+}
+
+pub(crate) fn read_layout(run: &Path) -> Result<Option<(Budget, Option<LayoutPolicy>)>> {
+    let path = run.join("binding.json");
+    if !path.try_exists()? {
+        return Ok(None);
+    }
+    let binding: Binding = read(&path)?;
+    let budget = Budget {
+        rows: binding.rows,
+        memory_mib: binding.memory_mib,
+    };
+    if let Some(policy) = binding.layout {
+        policy.validate(budget)?;
+    }
+    Ok(Some((budget, binding.layout)))
+}
+pub(crate) fn read_record_rows(run: &Path) -> Result<Option<u64>> {
+    let path = run.join("binding.json");
+    if path.try_exists()? {
+        return Ok(read::<Binding>(&path)?.record_rows);
+    }
+    Ok(None)
 }
 struct ExportInput {
     file: fs::File,
@@ -152,6 +177,7 @@ pub unsafe fn prepare_worker(
             _ => eyre::bail!("unknown preparation worker"),
         };
         let selection = crate::Selection {
+            layout: config.layout,
             isolated: recovery.isolated,
             failed: recovery.failed,
             record_rows: config.record_rows,
@@ -233,6 +259,7 @@ pub struct Request<'a> {
     pub initial: Option<&'a Path>,
     pub bases: &'a [PathBuf],
     pub budget: Budget,
+    pub layout: Option<LayoutPolicy>,
     pub record_rows: Option<u64>,
     pub work: &'a Path,
     pub output: Option<&'a Path>,
@@ -314,12 +341,16 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         initial,
         bases,
         budget,
+        layout,
         record_rows,
         work,
         output,
         partial,
     } = req;
     budget.validate()?;
+    if let Some(policy) = layout {
+        policy.validate(budget)?;
+    }
     let base = match initial {
         Some(p) => wire::expanded_list_for_output(p, bases, output)?,
         None => Document::from_records(vec![
@@ -347,6 +378,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         rows: budget.rows,
         memory_mib: budget.memory_mib,
         record_rows,
+        layout,
     };
     let after = work.join("after.vlist");
     let pinned = output.is_some() && after.try_exists()?;
@@ -367,6 +399,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 binding.record_rows != previous.record_rows,
                 "--record-rows limit",
             ),
+            (binding.layout != previous.layout, "ordinary layout policy"),
         ]
         .into_iter()
         .filter_map(|(diff, name)| diff.then_some(name))
@@ -417,7 +450,12 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             checksum(&plan_file)? == stamp.plan,
             "plan index checksum differs"
         );
-        pipeline::load(work)?.check_job_files(work)?;
+        let plan = pipeline::load(work)?;
+        ensure!(
+            plan.budget == budget && plan.layout == layout,
+            "plan policy differs from the run binding"
+        );
+        plan.check_job_files(work)?;
         Ok(stamp)
     });
     let save_state = |recovery: &Recovery| -> Result<()> {
@@ -459,13 +497,14 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                     && record_rows.is_none()
                     && std::env::var_os("VLEAN_PLAN_IN_ORDER").is_none();
                 let checkpoint = checkpoint_enabled
-                    .then(|| pipeline::StreamReplay::start(work, budget, same))
+                    .then(|| pipeline::StreamReplay::start(work, budget, layout, same))
                     .flatten();
                 let replaying = checkpoint.as_ref().is_some_and(|c| c.has_prefix());
                 let result = scopes.schedule(
                     None,
                     Some((stage, &mut publication_keys)),
                     budget,
+                    layout,
                     partial,
                     checkpoint,
                     timings,
@@ -479,8 +518,9 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                             None,
                             Some((stage, &mut publication_keys)),
                             budget,
+                            layout,
                             partial,
-                            pipeline::StreamReplay::start(work, budget, false),
+                            pipeline::StreamReplay::start(work, budget, layout, false),
                             timings,
                             || save_state(&recovery),
                         )?
@@ -539,7 +579,16 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 Some(result) => result,
                 None => {
                     scopes
-                        .schedule(Some(&p), None, budget, partial, None, timings, || Ok(()))?
+                        .schedule(
+                            Some(&p),
+                            None,
+                            budget,
+                            layout,
+                            partial,
+                            None,
+                            timings,
+                            || Ok(()),
+                        )?
                         .1
                 }
             };
@@ -602,6 +651,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                     None,
                     Some(("recover-plan", &mut publication_keys)),
                     budget,
+                    layout,
                     partial,
                     None,
                     timings,

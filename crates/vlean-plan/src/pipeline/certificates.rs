@@ -50,13 +50,13 @@ impl Write for RecordingPayload {
 }
 
 #[derive(Serialize, Deserialize)]
-pub(super) struct Check {
-    pub(super) key: String,
+pub(crate) struct Check {
+    pub(crate) key: String,
     #[serde(default)]
     pub(super) binding: Option<[u8; 32]>,
-    pub(super) digest: [u8; 32],
+    pub(crate) digest: [u8; 32],
     pub(super) rows: u64,
-    pub(super) bytes: u64,
+    pub(crate) bytes: u64,
     writing: Duration,
 }
 
@@ -436,38 +436,35 @@ impl Candidates {
         }
     }
 
-    pub(crate) fn accept_recording(&self, indices: &[usize], cap: u64, key: &str) -> bool {
+    pub(crate) fn accept_recording(&self, indices: &[usize], cap: u64, key: &str) -> Result<bool> {
         let dir = self.recording(indices, cap);
-        self.accepted.lock().unwrap().insert(dir.clone());
-        let result = (|| -> Result<bool> {
-            if !cache_directory_exists(&self.dir)? || !cache_directory_exists(&dir)? {
-                return Ok(false);
-            }
-            let mut ready = true;
-            for ext in ["bin", "check"] {
-                let name = format!("{key}.{ext}");
-                let source = dir.join(&name);
-                if !source.try_exists()? {
-                    ready = false;
-                    continue;
+        if !cache_directory_exists(&self.dir)?
+            || !cache_directory_exists(&dir)?
+            || !dir.join(format!("{key}.bin")).try_exists()?
+            || !dir.join(format!("{key}.check")).try_exists()?
+        {
+            return Ok(false);
+        }
+        for ext in ["bin", "check"] {
+            let name = format!("{key}.{ext}");
+            let source = dir.join(&name);
+            let dest = self.dir.join(name);
+            let stage = dest.with_extension(format!("{ext}.recording"));
+            remove_file(&stage)?;
+            if fs::hard_link(&source, &stage).is_ok() {
+                if let Err(error) = fs::rename(&stage, &dest) {
+                    let _ = remove_file(&stage);
+                    return Err(error).wrap_err_with(|| format!("install {}", dest.display()));
                 }
-                let dest = self.dir.join(name);
-                let stage = dest.with_extension(format!("{ext}.recording"));
-                remove_file(&stage)?;
-                if fs::hard_link(&source, &stage).is_ok() {
-                    fs::rename(&stage, &dest)?;
-                } else {
-                    publish(&dest, |w| {
-                        io::copy(&mut wire::open_input(&source)?, w)?;
-                        Ok(())
-                    })?;
-                }
+            } else {
+                publish(&dest, |w| {
+                    io::copy(&mut wire::open_input(&source)?, w)?;
+                    Ok(())
+                })?;
             }
-            Ok(ready)
-        })();
-        let ready = matches!(result, Ok(true));
-        self.note_failure(result.map(drop));
-        ready
+        }
+        self.accepted.lock().unwrap().insert(dir);
+        Ok(true)
     }
 
     pub(crate) fn discard_recording(&self, indices: &[usize], cap: u64) {
@@ -476,16 +473,35 @@ impl Candidates {
         }
     }
 
-    pub(crate) fn write_at(&self, dir: &Path, key: &str, cert: &Certificate) {
-        if self.writes_enabled() {
-            let dest = dir.join(format!("{key}.bin"));
-            let result = (|| {
-                cache_directory_exists(dir)?;
-                let (writing, digest, bytes) = encode(&dest, cert)?;
-                save_check(&dest, cert, self.binding, writing, digest, bytes)
-            })();
-            self.note_failure(result.wrap_err_with(|| format!("save {}", dest.display())));
-        }
+    pub(crate) fn write_at(&self, dir: &Path, key: &str, cert: &Certificate) -> Result<Check> {
+        let dest = dir.join(format!("{key}.bin"));
+        cache_directory_exists(dir)?;
+        write_checked(&dest, cert, self.binding)
+    }
+
+    pub(crate) fn reopen(&self, dir: &Path, staged: &Check) -> Result<Certificate> {
+        let cert = read_checked(&dir.join(format!("{}.bin", staged.key)), |digest, bytes| {
+            digest == staged.digest && bytes == staged.bytes
+        })?;
+        ensure!(
+            cert.rules.len() as u64 == staged.rows,
+            "staged certificate rows differ"
+        );
+        Ok(cert)
+    }
+
+    pub(crate) fn reopen_recording(
+        &self,
+        indices: &[usize],
+        cap: u64,
+        key: &str,
+        max_rows: u64,
+    ) -> Result<Certificate> {
+        read_ordinary(
+            &self.recording(indices, cap).join(format!("{key}.bin")),
+            max_rows,
+            self.binding,
+        )
     }
 
     pub(crate) fn discard(dir: &Path) -> Result<()> {
@@ -542,10 +558,19 @@ struct HashWriter {
     file: File,
     sha: Sha256,
     bytes: u64,
+    limit: u64,
+    too_large: bool,
 }
 
 impl Write for HashWriter {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if buf.len() as u64 > self.limit - self.bytes {
+            self.too_large = true;
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "certificate exceeds file size limit",
+            ));
+        }
         let n = self.file.write(buf)?;
         self.sha.update(&buf[..n]);
         self.bytes += n as u64;
@@ -557,16 +582,25 @@ impl Write for HashWriter {
     }
 }
 
-fn encode(dest: &Path, cert: &Certificate) -> Result<(Duration, [u8; 32], u64)> {
+fn encode(dest: &Path, cert: &Certificate, limit: u64) -> Result<(Duration, [u8; 32], u64)> {
     let start = Instant::now();
     let (digest, bytes) = publish_file(dest, |file| {
         let mut w = BufWriter::new(HashWriter {
             file,
             sha: Sha256::new(),
             bytes: 0,
+            limit,
+            too_large: false,
         });
-        cert.write(&mut w, Format::Bincode)?;
-        w.flush()?;
+        let result = (|| -> Result<()> {
+            cert.write(&mut w, Format::Bincode)?;
+            w.flush()?;
+            Ok(())
+        })();
+        if w.get_ref().too_large {
+            return Err(vlean_cert::Error::TooLarge { limit }.into());
+        }
+        result?;
         let hash = w.get_mut();
         hash.file.sync_all()?;
         Ok((std::mem::take(&mut hash.sha).finalize().into(), hash.bytes))
@@ -575,9 +609,18 @@ fn encode(dest: &Path, cert: &Certificate) -> Result<(Duration, [u8; 32], u64)> 
 }
 
 pub(super) fn write(dest: &Path, cert: &Certificate, binding: Option<[u8; 32]>) -> Result<()> {
-    let (writing, digest, bytes) = encode(dest, cert)?;
-    note_certificate_check(save_check(dest, cert, binding, writing, digest, bytes));
+    let (writing, digest, bytes) = encode(dest, cert, CERTIFICATE_LIMIT)?;
+    note_certificate_check(save_check(dest, cert, binding, writing, digest, bytes).map(drop));
     Ok(())
+}
+
+pub(super) fn write_checked(
+    dest: &Path,
+    cert: &Certificate,
+    binding: Option<[u8; 32]>,
+) -> Result<Check> {
+    let (writing, digest, bytes) = encode(dest, cert, CERTIFICATE_LIMIT)?;
+    save_check(dest, cert, binding, writing, digest, bytes)
 }
 
 fn save_check(
@@ -587,7 +630,7 @@ fn save_check(
     writing: Duration,
     digest: [u8; 32],
     bytes: u64,
-) -> Result<()> {
+) -> Result<Check> {
     let check = Check {
         key: dest.file_stem().unwrap().to_string_lossy().into_owned(),
         binding,
@@ -599,7 +642,8 @@ fn save_check(
     publish(&dest.with_extension("check"), |w| {
         Ok(serde_json::to_writer(w, &check)?)
     })
-    .wrap_err_with(|| format!("write certificate checksum for {}", dest.display()))
+    .wrap_err_with(|| format!("write certificate checksum for {}", dest.display()))?;
+    Ok(check)
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
