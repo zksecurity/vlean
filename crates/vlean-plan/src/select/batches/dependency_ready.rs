@@ -151,6 +151,13 @@ impl Ready {
         request
     }
 
+    fn last_worker_extension(&self) -> Option<usize> {
+        self.ordinary
+            .is_empty()
+            .then(|| self.expensive.first_ready(&self.large))
+            .flatten()
+    }
+
     fn speculative_group(
         &self,
         consumer: &Consumer<'_>,
@@ -768,7 +775,6 @@ pub(super) fn run(
     let mut before = None;
     let mut memory_skips = 0;
     let mut extension_skips = 0;
-    let mut proactive_jobs = HashSet::new();
     loop {
         loop {
             for i in consumer.newly_blocked.as_mut().unwrap().drain(..) {
@@ -830,10 +836,41 @@ pub(super) fn run(
                 .available_mib
                 .saturating_add(pipeline::COORDINATOR_MIB),
         };
-        let proactive_demand = ready
-            .expensive
-            .len()
-            .min(proactive::MAX_EXTENSIONS - proactive_jobs.len());
+        let width = recorder
+            .run_dir
+            .and_then(super::super::fork_workers::storage_headroom)
+            .map_or(recorder.count, |bytes| {
+                (bytes / bytes_per_job).max(1) as usize
+            });
+        let live_workers = recorder
+            .pool
+            .iter()
+            .flat_map(|pool| &pool.workers)
+            .filter(|worker| worker.pid.is_some())
+            .count();
+        let (extension_capacity, _) = extension_window(
+            live_workers.min(width),
+            proactive::MAX_EXTENSIONS + 1,
+            recorder.ordinary_mib,
+            extended_mib,
+            ceiling,
+        );
+        // Keep one extended slot for required work when the window has room
+        // for both kinds of extension. Required retries use the full window.
+        let proactive_slots = if extension_capacity > 1 {
+            extension_capacity - 1
+        } else {
+            extension_capacity
+        };
+        let proactive_demand =
+            if queue.extensions.is_empty() && queue.isolated.is_empty() && memory_skips == 0 {
+                ready
+                    .expensive
+                    .len()
+                    .min(proactive_slots.saturating_sub(extending))
+            } else {
+                0
+            };
         let (slots, grant) = extension_window(
             recorder.count,
             extending + queue.extensions.len() + proactive_demand,
@@ -848,19 +885,6 @@ pub(super) fn run(
                 memory.release();
             }
         }
-        let width = recorder
-            .run_dir
-            .and_then(super::super::fork_workers::storage_headroom)
-            .map_or(recorder.count, |bytes| {
-                (bytes / bytes_per_job).max(1) as usize
-            });
-        let live_workers = recorder
-            .pool
-            .iter()
-            .flat_map(|pool| &pool.workers)
-            .filter(|worker| worker.pid.is_some())
-            .count();
-        let proactive_slots = live_workers.min(width).saturating_sub(1);
         if queue.active.is_empty() {
             before = scope_oom_counters(scope.as_deref());
         }
@@ -957,12 +981,12 @@ pub(super) fn run(
                     {
                         let reserve = reservation(&request.units, &queue.bounded);
                         (request, reserve, Dispatch::Gated)
-                    } else if let Some(i) = ready.expensive.first().filter(|_| {
+                    } else if let Some(i) = ready.expensive.first().filter(|&i| {
                         extend
                             && extending < proactive_slots
-                            && proactive_jobs.len() < proactive::MAX_EXTENSIONS
                             && queue.extensions.is_empty()
                             && memory_skips == 0
+                            && !consumer.blocked[i]
                     }) {
                         let request = ready.claim_extension(i, &mut recorder.next_retry);
                         timings.proposed += 1;
@@ -971,10 +995,7 @@ pub(super) fn run(
                         if queue.active.is_empty()
                             && queue.pending.is_empty()
                             && queue.extensions.is_empty()
-                            && ready
-                                .expensive
-                                .first_ready(&ready.missing, &ready.ordinary)
-                                .is_some()
+                            && ready.last_worker_extension().is_some()
                         {
                             // With no ordinary work, the last slot can record a ready
                             // expensive unit through the isolated extension path.
@@ -1077,9 +1098,6 @@ pub(super) fn run(
                 extending += 1;
                 timings.pooled_extensions += 1;
                 timings.speculative_extensions += 1;
-                if dispatch == Dispatch::ProactiveExtension {
-                    proactive_jobs.insert(index);
-                }
                 eprintln!(
                     "{}",
                     serde_json::json!({"event": "plan_extension", "unit": request.units[0],
@@ -1130,7 +1148,6 @@ pub(super) fn run(
                             .is_some_and(|(&first, _)| first != reply.index),
                     );
                     let request = queue.active.remove(&reply.index).unwrap();
-                    proactive_jobs.remove(&reply.index);
                     timings.completions_during_extension +=
                         usize::from(pool.workers.iter().any(|worker| {
                             worker
@@ -1153,7 +1170,6 @@ pub(super) fn run(
                         })
                         .ok_or(error)?;
                     let request = queue.active.remove(&failed).unwrap();
-                    proactive_jobs.remove(&failed);
                     eprintln!("batch recorder transport failed for job {failed}; retrying alone");
                     let oom = confirmed_recorder_oom(
                         fault_status,
@@ -1186,9 +1202,7 @@ pub(super) fn run(
             .or_else(|| queue.extensions.pop_front().map(|request| (request, false)))
             .or_else(|| queue.pending.pop_front().map(|request| (request, false)))
             .or_else(|| {
-                let i = ready
-                    .expensive
-                    .first_ready(&ready.missing, &ready.ordinary)?;
+                let i = ready.last_worker_extension()?;
                 timings.proposed += 1;
                 Some((ready.claim_extension(i, &mut recorder.next_retry), false))
             });

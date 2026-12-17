@@ -1978,8 +1978,10 @@ fn streaming_starts_ranked_expensive_singletons_before_their_provider() -> Resul
     let admissions = json!([
         {"index": 1, "name": "baseProof", "seconds": 1},
         {"index": 2, "name": "costly3", "seconds": 10},
+        {"index": 2, "name": "costly3", "seconds": 0.5},
         {"index": 3, "name": "costly4", "seconds": 20},
         {"index": 4, "name": "costly5", "seconds": -1},
+        {"index": 4, "name": "costly5", "seconds": "1e309".parse::<serde_json::Number>()?},
         {"index": 5, "name": "wrongName", "seconds": 100}
     ]);
     fs::write(
@@ -1987,9 +1989,10 @@ fn streaming_starts_ranked_expensive_singletons_before_their_provider() -> Resul
         serde_json::to_vec(&json!({"export_sha256": sha, "admissions": admissions}))?,
     )?;
     let wrong_export = "0".repeat(64);
-    let cases: [(_, _, _, _, &[usize]); 5] = [
+    let cases: [(_, _, _, _, &[usize]); 6] = [
         ("two-slots", 4, "65000", &sha, &[3, 2]),
         ("ordinary-slot", 2, "65000", &sha, &[3]),
+        ("reserve-for-retry", 4, "45000", &sha, &[3]),
         ("small-lease", 4, "12000", &sha, &[]),
         ("wrong-export", 4, "65000", &wrong_export, &[]),
         ("transport-retry", 4, "65000", &sha, &[3, 2]),

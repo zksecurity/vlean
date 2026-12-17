@@ -59,18 +59,11 @@ impl Priority {
         self.by_rank.first().map(|&(_, i)| i)
     }
 
-    pub(super) fn first_ready(
-        &self,
-        missing: &[usize],
-        ordinary: &BTreeSet<usize>,
-    ) -> Option<usize> {
-        if self.by_rank.is_empty() || ordinary.iter().any(|i| !self.ranks.contains_key(i)) {
-            return None;
-        }
+    pub(super) fn first_ready(&self, ready: &BTreeSet<usize>) -> Option<usize> {
         self.by_rank
             .iter()
             .map(|&(_, i)| i)
-            .find(|&i| missing[i] == 0)
+            .find(|i| ready.contains(i))
     }
 
     pub(super) fn remove(&mut self, i: usize) {
