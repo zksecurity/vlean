@@ -2275,11 +2275,18 @@ impl<'a> Consumer<'a> {
         let key =
             pipeline::certificate_key(batch.imports.iter().copied(), self.outputs(&batch.indices))?;
         let ready = if let Some(cache) = recorder.cache {
-            cache.accept_recording(
+            match cache.accept_recording(
                 &batch.indices,
                 recording_cap(&batch.indices, recorder.budget, recorder.selection),
                 &key,
-            )?
+            ) {
+                Ok(ready) => ready,
+                Err(error) if recorder.selection.layout.is_none() => {
+                    cache.note_failure(Err(error));
+                    false
+                }
+                Err(error) => return Err(error),
+            }
         } else {
             false
         };
