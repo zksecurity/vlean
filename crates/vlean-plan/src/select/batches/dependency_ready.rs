@@ -236,6 +236,7 @@ struct Parked {
     reply: Option<Reply>,
     charge: u64,
     static_group: Option<usize>,
+    isolated_oom: Option<bool>,
 }
 
 #[derive(Default)]
@@ -282,6 +283,36 @@ fn static_wait(
 }
 
 impl Queue {
+    fn wait_to_isolate(&mut self, provider: usize, request: Request, oom: bool) {
+        self.parked.entry(provider).or_default().push(Parked {
+            request,
+            reply: None,
+            charge: 0,
+            static_group: None,
+            isolated_oom: Some(oom),
+        });
+    }
+
+    fn park_blocked_retries(
+        &mut self,
+        consumer: &Consumer<'_>,
+        providers: &HashMap<Words, usize>,
+    ) -> Result<()> {
+        // A failed early singleton can have several outstanding providers.
+        // Drain the pool only when the isolated retry can actually run.
+        for _ in 0..self.isolated.len() {
+            let (request, oom) = self.isolated.pop_front().unwrap();
+            if request.whole_only {
+                if let Some(provider) = static_wait(&request, consumer, providers)? {
+                    self.wait_to_isolate(provider, request, oom);
+                    continue;
+                }
+            }
+            self.isolated.push_back((request, oom));
+        }
+        Ok(())
+    }
+
     fn required_extensions(&self) -> usize {
         self.extensions.len()
             + self
@@ -339,6 +370,10 @@ impl Queue {
             for parked in self.parked.remove(&unit).into_iter().flatten() {
                 self.parked_bytes -= parked.charge;
                 let request = parked.request;
+                if let Some(oom) = parked.isolated_oom {
+                    self.isolated.push_back((request, oom));
+                    continue;
+                }
                 match parked.reply {
                     Some(reply) => self.completed.push_back((request, reply)),
                     None if request.extended => self.extensions.push_back(request),
@@ -431,6 +466,7 @@ impl Queue {
                         reply: None,
                         charge: 0,
                         static_group,
+                        isolated_oom: None,
                     });
             }
             let Some(runnable) = runnable else {
@@ -545,6 +581,7 @@ impl Queue {
             reply,
             charge,
             static_group: None,
+            isolated_oom: None,
         });
     }
 }
@@ -628,6 +665,25 @@ fn restore_completed(
 }
 
 #[test]
+fn blocked_early_oom_keeps_its_retry_without_demanding_memory() {
+    let mut queue = Queue::default();
+    let mut request = Request::new(0, vec![2]);
+    request.extended = true;
+    request.whole_only = true;
+    queue.active.insert(0, request);
+    assert_eq!(queue.required_extensions(), 0);
+    let request = queue.active.remove(&0).unwrap();
+    queue.wait_to_isolate(1, request, true);
+    assert!(queue.isolated.is_empty());
+    assert_eq!(queue.required_extensions(), 0);
+    queue.wake(1);
+    let (retry, oom) = queue.isolated.pop_front().unwrap();
+    assert_eq!(retry.units, [2]);
+    assert!(retry.extended && oom);
+    assert!(queue.is_empty());
+}
+
+#[test]
 fn retry_parts_rejoin_when_their_providers_are_placed_together() {
     let mut queue = Queue::default();
     for (provider, index, units) in [(0, 7, vec![4, 6]), (1, 8, vec![3, 5]), (2, 9, vec![7])] {
@@ -636,6 +692,7 @@ fn retry_parts_rejoin_when_their_providers_are_placed_together() {
             reply: None,
             charge: 0,
             static_group: Some(7),
+            isolated_oom: None,
         });
     }
 
@@ -912,6 +969,7 @@ pub(super) fn run(
                 consumer.singleton_estimate,
             );
         }
+        queue.park_blocked_retries(consumer, providers)?;
         if ready.ordinary.is_empty() && ready.large.is_empty() && queue.is_empty() {
             break;
         }
@@ -1200,6 +1258,7 @@ pub(super) fn run(
                     );
                 }
                 queue.isolated.push_back((request, false));
+                queue.park_blocked_retries(consumer, providers)?;
                 timings.retries += 1;
                 continue;
             }
@@ -1435,6 +1494,7 @@ fn break_a_wait_cycle_at_the_provider_instead_of_fragmenting_its_consumers() {
             reply: None,
             charge: 0,
             static_group: None,
+            isolated_oom: None,
         });
     }
     assert_eq!(queue.cycle_split(), Some((5, 0, 3)));
@@ -1447,6 +1507,7 @@ fn break_a_wait_cycle_at_the_provider_instead_of_fragmenting_its_consumers() {
         reply: None,
         charge: 0,
         static_group: None,
+        isolated_oom: None,
     });
     assert_eq!(queue.cycle_split(), Some((3, 0, 1)));
 }

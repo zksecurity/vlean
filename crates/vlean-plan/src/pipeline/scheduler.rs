@@ -3139,6 +3139,31 @@ mod tests {
     }
 
     #[test]
+    fn released_oom_growth_can_fund_a_ready_kernel() -> Result<()> {
+        with_conditional_queue(|q, _, _| {
+            q.machine.mib = 58_000;
+            q.machine.recording_mib = 50_000;
+            q.budget.memory_mib = 32_768;
+            q.active.push(fake_worker(("plan", 0), 46_000)?);
+            let mut planner = PlannerScope::new(q.scopes.run, "plan", 46_000, 4_096)?;
+            planner.directory = Some(q.scopes.run.to_owned());
+            planner.changed = Instant::now() - Duration::from_secs(3);
+            q.planner_scope = Some(planner);
+            q.pending
+                .push(Work::new(("kernel", 0), 28_000, 32_768, vec![], vec![]));
+            q.receive(Event::PlannerNeed(46_000))?;
+            q.receive(Event::PlannerNeed(25_600))?;
+            assert_eq!(q.planner_scope.as_ref().unwrap().need, 25_600);
+            q.receive(Event::PlannerRelease(25_600))?;
+            assert!(!q.adjust_planner_memory()?);
+            let planner = q.planner_scope.as_ref().unwrap();
+            assert!(planner.lease.state == LeaseState::Shrinking);
+            assert_eq!(planner.lease.mib, 30_000);
+            Ok(())
+        })
+    }
+
+    #[test]
     fn full_retry_can_shrink_the_planner_and_reclaim_conditional_memory() -> Result<()> {
         with_conditional_queue(|q, offer, _| {
             q.active.push(fake_worker(("plan", 0), 8192)?);
