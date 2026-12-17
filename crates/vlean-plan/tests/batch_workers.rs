@@ -2093,6 +2093,9 @@ fn streaming_offers_a_promoted_child_before_its_provider_is_placed() -> Result<(
     }
     let status = child.wait()?;
     assert!(offered && !status.success());
+    // Forked workers inherit the lock and can outlive wait() on the
+    // supervisor briefly while the process group exits.
+    fs::File::open(interrupted.join("run.lock"))?.lock()?;
     assert!(!interrupted.join("plan.json").exists());
     let resumed = planner_output(
         command(&interrupted)
