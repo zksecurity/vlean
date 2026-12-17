@@ -860,9 +860,6 @@ pub(super) fn run(
             let (request, mut reserve, speculative) =
                 if let Some(request) = extend.then(|| queue.extensions.pop_front()).flatten() {
                     extension_skips = 0;
-                    extending += 1;
-                    timings.pooled_extensions += 1;
-                    timings.speculative_extensions += 1;
                     (request, extended_mib, false)
                 } else {
                     // Allow backfill while a grant is in flight. Once an
@@ -964,8 +961,6 @@ pub(super) fn run(
                         recorder.next_retry += 1;
                         timings.proposed += 1;
                         let (request, reserve) = if direct_extension {
-                            extending += 1;
-                            timings.pooled_extensions += 1;
                             (
                                 Request {
                                     extended: true,
@@ -977,7 +972,9 @@ pub(super) fn run(
                             let reserve = reservation(&units, &queue.bounded);
                             (Request::new(index, units), reserve)
                         };
-                        if !recording_fits(reserved, reserve, recorder.available_mib) {
+                        if !request.extended
+                            && !recording_fits(reserved, reserve, recorder.available_mib)
+                        {
                             queue.pending.push_back(request);
                             continue;
                         }
@@ -995,7 +992,7 @@ pub(super) fn run(
                 };
                 request
             };
-            if request.index != original_index {
+            if request.index != original_index && !request.extended {
                 reserve = reservation(&request.units, &queue.bounded);
                 if !recording_fits(reserved, reserve, recorder.available_mib) {
                     queue.pending.push_front(request);
@@ -1017,6 +1014,9 @@ pub(super) fn run(
             }
             reserved += reserve;
             if request.extended {
+                extending += 1;
+                timings.pooled_extensions += 1;
+                timings.speculative_extensions += 1;
                 eprintln!(
                     "{}",
                     serde_json::json!({"event": "plan_extension", "unit": request.units[0],

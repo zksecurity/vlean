@@ -201,13 +201,17 @@ fn measured_certificate(job: &BatchJob, run: &Path, path: &Path) -> Result<Certi
     let cert = if let Some(piece) = &job.piece {
         piece.source.cached_certificate(path)
     } else {
-        certificates::read_ordinary(path, budget.rows, certificates::binding(run)?).inspect_err(
-            |_| {
-                // Force re-recording even if the damaged data has a matching
-                // byte checksum but cannot decode as the expected certificate.
-                let _ = certificates::remove_file(&path.with_extension("check"));
-            },
+        certificates::read_ordinary(
+            path,
+            budget.rows,
+            certificates::binding(run)?,
+            job.expected_rows(),
         )
+        .inspect_err(|_| {
+            // Force re-recording even if the damaged data has a matching
+            // byte checksum but cannot decode as the expected certificate.
+            let _ = certificates::remove_file(&path.with_extension("check"));
+        })
     }
     .wrap_err(CertificateFailure)?;
     ensure!(
@@ -401,6 +405,10 @@ fn kernel_traces(
 }
 
 impl BatchJob {
+    fn expected_rows(&self) -> Option<u64> {
+        self.layout.map(|_| self.rows)
+    }
+
     fn needs_extended_repair(&self) -> bool {
         self.extended_recording && self.indices.len() == 1 && self.piece.is_none()
     }
@@ -428,7 +436,13 @@ impl BatchJob {
     }
 }
 
-fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job) -> Result<bool> {
+fn make_certificate(
+    src: &mut Source,
+    job: &BatchJob,
+    run: &Path,
+    record_rows: Option<u64>,
+    timings: &Job,
+) -> Result<bool> {
     let dest = job.certificate_path(run);
     certificates::cache_directory_exists(&run.join("certificates"))?;
     let binding = certificates::binding(run)?;
@@ -440,7 +454,7 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
         if let Some(piece) = &job.piece {
             piece.source.check_file(&dest).is_ok()
         } else {
-            certificates::matches_check(&dest, budget.rows, binding)
+            certificates::matches_check(&dest, budget.rows, binding, job.expected_rows())
         }
     });
     if cached {
@@ -450,7 +464,6 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
         timings.measure("input_read", || piece.source.certificate(run))?
     } else {
         timings.measure("native_check", || {
-            let record_rows = crate::workflow::read_record_rows(run)?;
             let ordinary = crate::LayoutPolicy::ordinary(job.layout, job.budget);
             let limit = ordinary.batch_recording_limit(job.indices.len());
             let limit = if job.indices.len() > 1 {
@@ -727,10 +740,16 @@ fn worker(
     if stage == "rearrange" {
         return crate::rearrange::worker(run, timings);
     }
+    let binding = if uses_plan_memory(stage) || stage == "link" {
+        crate::workflow::read_binding(run)?
+    } else {
+        None
+    };
     let load_batch = |id: &String| -> Result<BatchJob> {
         let job: BatchJob = timings.measure("descriptor_read", || Id(id.clone()).read(run))?;
-        let (ceiling, layout) =
-            crate::workflow::read_layout(run)?.unwrap_or((job.budget, job.layout));
+        let (ceiling, layout) = binding.as_ref().map_or((job.budget, job.layout), |config| {
+            (config.ceiling(), config.layout)
+        });
         let budget = job.check_layout(ceiling, layout)?;
         ensure!(
             job.allows_scope(stage, ids.len(), mib, budget),
@@ -759,8 +778,14 @@ fn worker(
                 stage == "certificates" || job.index == i,
                 "certificate job index"
             );
-            created |= make_certificate(&mut source, &job, run, timings)
-                .wrap_err_with(|| format!("certificate batch {}", job.index))?;
+            created |= make_certificate(
+                &mut source,
+                &job,
+                run,
+                binding.as_ref().and_then(|config| config.record_rows),
+                timings,
+            )
+            .wrap_err_with(|| format!("certificate batch {}", job.index))?;
         }
         return Ok(created);
     }
@@ -1626,6 +1651,83 @@ mod cut_plan {
         assert_eq!(err.downcast_ref::<KernelFailure>().unwrap().0, 7);
         let err = kernel_traces(&k, &vk, cert, budget, None, 7).expect_err("memory preflight");
         assert!(!err.is::<KernelFailure>() && err.to_string().contains("--memory-mib"));
+        Ok(())
+    }
+
+    #[test]
+    fn promoted_certificate_repairs_with_the_bound_recording_limit() -> Result<()> {
+        let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/IdProof.ndjson");
+        let run = std::env::temp_dir().join(format!("vlean-whole-repair-{}", std::process::id()));
+        fs::create_dir(&run)?;
+        let ceiling = Budget {
+            rows: 250,
+            memory_mib: 4096,
+        };
+        let layout = crate::LayoutPolicy::new(ceiling, Some(12), Some(2048))?;
+        let binding = |record_rows| {
+            publish(&run.join("binding.json"), |w| {
+                Ok(serde_json::to_writer(
+                    w,
+                    &serde_json::json!({
+                        "software": "fixture",
+                        "export": "fixture",
+                        "initial": vlean_verify::wire::Hex::empty(),
+                        "rows": ceiling.rows,
+                        "memory_mib": ceiling.memory_mib,
+                        "record_rows": record_rows,
+                        "layout": layout,
+                    }),
+                )?)
+            })
+        };
+        binding(250)?;
+        let selection = Selection {
+            layout,
+            record_rows: Some(250),
+            ..Selection::default()
+        };
+        unsafe {
+            crate::plan_selected_in(
+                &input,
+                &run,
+                &crate::Coverage::default(),
+                ceiling,
+                crate::Mode::Strict,
+                None,
+                &selection,
+                None,
+            )?;
+        }
+        let plan = load(&run)?;
+        let id = plan.jobs.batches[0].clone();
+        let job: BatchJob = id.read(&run)?;
+        assert_eq!(job.tier, Some(crate::select::LayoutTier::Ceiling));
+        let path = job.certificate_path(&run);
+        fs::write(&path, b"damaged")?;
+        assert!(measured_certificate(&job, &run, &path)
+            .err()
+            .unwrap()
+            .is::<CertificateFailure>());
+        let repair = || {
+            worker(
+                &input,
+                &run,
+                "certificate",
+                0,
+                ceiling.memory_mib,
+                std::slice::from_ref(&id.0),
+                &Job::start(),
+            )
+        };
+        binding(1)?;
+        assert!(repair().unwrap_err().is::<crate::select::BudgetLimit>());
+        binding(250)?;
+        assert!(repair()?);
+        assert!(!repair()?);
+        let cert = measured_certificate(&job, &run, &path)?;
+        assert_eq!(cert.rules.len() as u64, job.rows);
+        check_cert(&job, &cert)?;
+        fs::remove_dir_all(run)?;
         Ok(())
     }
     #[test]

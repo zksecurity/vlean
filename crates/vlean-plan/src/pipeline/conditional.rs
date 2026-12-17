@@ -315,10 +315,10 @@ pub(super) fn worker(run: &Path, ticket: usize, mib: u64, id: &Id, timings: &Job
     let dir = slot(run, ticket);
     let job: Descriptor = timings.measure("descriptor_read", || id.read(&dir))?;
     job.validate(run)?;
-    let (ceiling, layout) = crate::workflow::read_layout(run)?
+    let binding = crate::workflow::read_binding(run)?
         .ok_or_else(|| eyre::eyre!("missing conditional run policy"))?;
     ensure!(
-        job.uses_layout(ceiling, layout),
+        job.uses_layout(binding.ceiling(), binding.layout),
         "conditional job policy differs from the run"
     );
     let budget = job.effective_budget()?;
@@ -368,8 +368,18 @@ mod tests {
         }
         let _cleanup = Cleanup(run.clone());
 
-        let binding = [33; 32];
-        fs::write(run.join("binding.json"), binding)?;
+        let budget = Budget {
+            rows: 256,
+            memory_mib: 4096,
+        };
+        let binding = serde_json::to_vec(&serde_json::json!({
+            "software": "fixture",
+            "export": "fixture",
+            "initial": vlean_verify::wire::Hex::empty(),
+            "rows": budget.rows,
+            "memory_mib": budget.memory_mib,
+        }))?;
+        fs::write(run.join("binding.json"), &binding)?;
         let binding = Sha256::digest(binding).into();
         let cache = certificates::Candidates::new(&run)?;
         let export =
@@ -378,10 +388,6 @@ mod tests {
         let checked = vlean_refcheck::check(&cert)?;
         let roots = [checked.import_chain, checked.export_root];
         let key = certificates::key(&h::from_u32s(roots[0]), &h::from_u32s(roots[1]));
-        let budget = Budget {
-            rows: 256,
-            memory_mib: 4096,
-        };
         let costs = crate::cut::KernelCosts::new();
         let shape = costs.measure(&cert)?.shape().unwrap();
         let rows = cert.rules.len() as u64;

@@ -22,39 +22,37 @@ use vlean_verify::{
 };
 
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
-struct Binding {
+pub(crate) struct Binding {
     software: String,
     export: String,
     initial: Hex,
     rows: u64,
     memory_mib: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    record_rows: Option<u64>,
+    pub(crate) record_rows: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    layout: Option<LayoutPolicy>,
+    pub(crate) layout: Option<LayoutPolicy>,
 }
 
-pub(crate) fn read_layout(run: &Path) -> Result<Option<(Budget, Option<LayoutPolicy>)>> {
+impl Binding {
+    pub(crate) fn ceiling(&self) -> Budget {
+        Budget {
+            rows: self.rows,
+            memory_mib: self.memory_mib,
+        }
+    }
+}
+
+pub(crate) fn read_binding(run: &Path) -> Result<Option<Binding>> {
     let path = run.join("binding.json");
     if !path.try_exists()? {
         return Ok(None);
     }
     let binding: Binding = read(&path)?;
-    let budget = Budget {
-        rows: binding.rows,
-        memory_mib: binding.memory_mib,
-    };
     if let Some(policy) = binding.layout {
-        policy.validate(budget)?;
+        policy.validate(binding.ceiling())?;
     }
-    Ok(Some((budget, binding.layout)))
-}
-pub(crate) fn read_record_rows(run: &Path) -> Result<Option<u64>> {
-    let path = run.join("binding.json");
-    if path.try_exists()? {
-        return Ok(read::<Binding>(&path)?.record_rows);
-    }
-    Ok(None)
+    Ok(Some(binding))
 }
 struct ExportInput {
     file: fs::File,
@@ -158,10 +156,7 @@ pub unsafe fn prepare_worker(
         let config: Binding = timings.measure("input_read", || read(&run.join("binding.json")))?;
         ensure!(scope_mib > 0, "invalid planning scope budget");
         pipeline::check_scope(&scope, scope_mib)?;
-        let budget = Budget {
-            rows: config.rows,
-            memory_mib: config.memory_mib,
-        };
+        let budget = config.ceiling();
         let doc = timings.measure("input_read", || Document::load(&run.join("initial.vlist")))?;
         let base = base_manifest(&doc)?;
         let recovery: Recovery = match stage {
@@ -183,6 +178,10 @@ pub unsafe fn prepare_worker(
             record_rows: config.record_rows,
             ..Default::default()
         };
+        let machine_mib = std::env::var(pipeline::KERNEL_MACHINE_MIB_ENV)
+            .ok()
+            .map(|value| value.parse::<u64>())
+            .transpose()?;
         // The workflow supervisor holds the run lock through the scoped worker.
         let (_, measured) = timings.measure("planning", || unsafe {
             crate::select::plan_selected_locked(
@@ -194,6 +193,7 @@ pub unsafe fn prepare_worker(
                 Some(&base),
                 &selection,
                 workers,
+                machine_mib,
             )
         })?;
         measured.report_to_stderr();

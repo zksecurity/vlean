@@ -135,13 +135,15 @@ pub(super) fn read_ordinary(
     dest: &Path,
     max_rows: u64,
     binding: Option<[u8; 32]>,
+    expected_rows: Option<u64>,
 ) -> Result<Certificate> {
     let check = open_check(dest)?;
     ensure!(
         dest.file_stem()
             .is_some_and(|key| key == check.key.as_str())
             && check.binding == binding
-            && check.rows <= max_rows,
+            && check.rows <= max_rows
+            && expected_rows.is_none_or(|rows| rows == check.rows),
         "certificate sidecar does not match the job"
     );
     let cert = read_checked(dest, |digest, bytes| {
@@ -164,12 +166,18 @@ pub(super) fn binding(run: &Path) -> Result<Option<[u8; 32]>> {
     Ok(Some(sha.finalize().into()))
 }
 
-pub(super) fn matches_check(dest: &Path, max_rows: u64, binding: Option<[u8; 32]>) -> bool {
+pub(super) fn matches_check(
+    dest: &Path,
+    max_rows: u64,
+    binding: Option<[u8; 32]>,
+    expected_rows: Option<u64>,
+) -> bool {
     open_check(dest).is_ok_and(|check| {
         dest.file_stem()
             .is_some_and(|key| key == check.key.as_str())
             && check.binding == binding
             && check.rows <= max_rows
+            && expected_rows.is_none_or(|rows| rows == check.rows)
             && fingerprint(dest).is_ok_and(|pair| pair == (check.digest, check.bytes))
     })
 }
@@ -323,7 +331,12 @@ impl Candidates {
                     key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
                     "invalid candidate certificate key"
                 );
-                if !matches_check(&dir.join(format!("{key}.bin")), budget_rows, self.binding) {
+                if !matches_check(
+                    &dir.join(format!("{key}.bin")),
+                    budget_rows,
+                    self.binding,
+                    None,
+                ) {
                     return Ok(None);
                 }
             }
@@ -501,6 +514,7 @@ impl Candidates {
             &self.recording(indices, cap).join(format!("{key}.bin")),
             max_rows,
             self.binding,
+            None,
         )
     }
 
@@ -750,6 +764,63 @@ fn prune_directory(dir: &Path, keep: &HashSet<PathBuf>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stage_enforces_the_reader_cap_and_checks_the_same_bytes_on_reopen() -> Result<()> {
+        let run = std::env::temp_dir().join(format!("vlean-stage-limit-{}", std::process::id()));
+        fs::create_dir(&run)?;
+        let export =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
+        let cert = crate::select::Source::new(&export)?.emit(&[0], 256)?;
+        let mut bytes = Vec::new();
+        cert.write(&mut bytes, Format::Bincode)?;
+        let length = bytes.len() as u64;
+        let dest = run.join("boundary.bin");
+        let (_, digest, size) = encode(&dest, &cert, length)?;
+        assert_eq!(size, length);
+        assert_eq!(digest, <[u8; 32]>::from(Sha256::digest(&bytes)));
+        let error = encode(&dest, &cert, length - 1).unwrap_err();
+        assert!(
+            matches!(error.downcast_ref::<vlean_cert::Error>(), Some(vlean_cert::Error::TooLarge { limit }) if *limit == length - 1)
+        );
+        assert_eq!(fs::read(&dest)?, bytes);
+        assert_eq!(fs::read_dir(&run)?.count(), 1);
+
+        let cache = Candidates::new(&run)?;
+        let staged = cache.write_at(&run, "boundary", &cert)?;
+        assert_eq!((staged.digest, staged.bytes), (digest, length));
+        assert_eq!(cache.reopen(&run, &staged)?.rules.len(), cert.rules.len());
+        assert!(matches_check(&dest, 256, None, Some(staged.rows)));
+        assert!(!matches_check(&dest, 256, None, Some(staged.rows + 1)));
+        fs::write(&dest, b"wrong certificate")?;
+        assert!(cache.reopen(&run, &staged).is_err());
+        assert!(!matches_check(&dest, 256, None, Some(staged.rows)));
+        fs::remove_dir_all(&run)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_full_disk_is_distinct_from_the_certificate_limit() -> Result<()> {
+        let mut w = HashWriter {
+            file: File::options().write(true).open("/dev/full")?,
+            sha: Sha256::new(),
+            bytes: 0,
+            limit: 1,
+            too_large: false,
+        };
+        assert_eq!(
+            w.write(&[0]).unwrap_err().kind(),
+            io::ErrorKind::StorageFull
+        );
+        assert!(!w.too_large);
+        assert_eq!(w.bytes, 0);
+        assert_eq!(
+            w.write(&[0, 0]).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+        assert!(w.too_large);
+        Ok(())
+    }
 
     #[test]
     fn large_recording_result_replays_and_detects_corruption() -> Result<()> {

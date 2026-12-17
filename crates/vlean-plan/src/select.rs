@@ -319,12 +319,8 @@ pub(crate) fn choose_layout(
         );
     }
     let intermediate = LayoutTier::Intermediate.budget(ceiling, policy);
-    if intermediate != ordinary {
-        match check(intermediate) {
-            Ok(()) => return Ok(LayoutTier::Intermediate),
-            Err(error) if intermediate == ceiling => return Err(error),
-            Err(_) => {}
-        }
+    if intermediate != ordinary && intermediate != ceiling && check(intermediate).is_ok() {
+        return Ok(LayoutTier::Intermediate);
     }
     check(ceiling)?;
     Ok(LayoutTier::Ceiling)
@@ -858,8 +854,9 @@ pub fn plan_selected_timed(
     base: Option<&Manifest>,
     selection: &Selection,
 ) -> Result<(Plan, PlanTimings)> {
-    let (plan, timings, _) =
-        batches::plan(input, records, budget, mode, base, selection, None, None)?;
+    let (plan, timings, _) = batches::plan(
+        input, records, budget, mode, base, selection, None, None, None,
+    )?;
     Ok((plan, timings))
 }
 
@@ -881,7 +878,11 @@ pub unsafe fn plan_selected_in(
     workers: Option<WorkerLimit>,
 ) -> Result<(Plan, PlanTimings)> {
     let _lock = pipeline::lock_run(run)?;
-    unsafe { plan_selected_locked(input, run, records, budget, mode, base, selection, workers) }
+    unsafe {
+        plan_selected_locked(
+            input, run, records, budget, mode, base, selection, workers, None,
+        )
+    }
 }
 
 // The caller holds the run lock and satisfies the fork preconditions of plan_selected_in.
@@ -895,6 +896,7 @@ pub(crate) unsafe fn plan_selected_locked(
     base: Option<&Manifest>,
     selection: &Selection,
     workers: Option<WorkerLimit>,
+    machine_mib: Option<u64>,
 ) -> Result<(Plan, PlanTimings)> {
     let candidates = pipeline::Candidates::new(run)?;
     if selection.layout.is_some() {
@@ -911,6 +913,7 @@ pub(crate) unsafe fn plan_selected_locked(
         selection,
         workers,
         Some((run, &candidates)),
+        machine_mib,
     )?;
     if mode == Mode::Strict && !plan.assumed.is_empty() {
         candidates.report_failure();

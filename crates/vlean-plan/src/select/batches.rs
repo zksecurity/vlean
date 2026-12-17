@@ -1391,6 +1391,10 @@ impl Recorder<'_> {
                 self.next += 1;
             }
             let mut probes = self.extension_probes(index, &units, consumer);
+            let direct = self.selection.layout.is_some()
+                && self.selection.record_rows.is_none()
+                && matches!(units.as_slice(), [i] if self.units[*i].work.rows > self.budget.batch_recording_limit(1))
+                && !self.buffered.contains_key(&index);
             // The scheduler can lend more than the ordinary planning cap.
             // Leave half the machine for proving unless a larger grant is
             // already available. Fixed and standalone plans cannot grow.
@@ -1402,7 +1406,7 @@ impl Recorder<'_> {
             };
             let (slots, grant) = extension_window(
                 workers,
-                extending + probes.len(),
+                extending + probes.len() + usize::from(direct),
                 self.ordinary_mib,
                 extended_mib,
                 ceiling,
@@ -1447,12 +1451,11 @@ impl Recorder<'_> {
                 let ordered_range = self.next < limit && self.next == index;
                 let retry = self.pending.front().filter(|_| !ordered_range);
                 let required = ordered_range || retry.is_some_and(|request| request.index == index);
-                let can_extend = !required
-                    && extending < slots
+                let can_extend = extending < slots
                     && reserved.saturating_add(extended_mib) <= self.available_mib
                     && (extending as u64 + 1) * extended_mib + self.ordinary_mib
                         <= self.available_mib;
-                let request = if let Some(job) = probes.pop_if(|_| can_extend) {
+                let mut request = if let Some(job) = probes.pop_if(|_| can_extend && !required) {
                     let probe = self.buffered.remove(&job).unwrap();
                     timings.worker.add(probe.timings);
                     timings.rerecordings += 1;
@@ -1475,6 +1478,10 @@ impl Recorder<'_> {
                     lookahead_gated = limit < self.groups.len();
                     break;
                 };
+                if direct && can_extend && request.index == index && request.units == units {
+                    request.extended = true;
+                    timings.pooled_extensions += 1;
+                }
                 #[cfg(debug_assertions)]
                 let request = Request {
                     refill: self.reserve_hint.contains_key(&request.index),
@@ -2758,16 +2765,13 @@ pub(super) fn plan(
     selection: &Selection,
     workers: Option<WorkerLimit>,
     storage: Option<(&Path, &pipeline::Candidates)>,
+    machine_mib: Option<u64>,
 ) -> Result<(Plan, PlanTimings, Option<pipeline::BatchWriter>)> {
     ceiling.validate()?;
     if let Some(policy) = selection.layout {
         policy.validate(ceiling)?;
     }
     let budget = LayoutPolicy::ordinary(selection.layout, ceiling);
-    let machine_mib = std::env::var(pipeline::KERNEL_MACHINE_MIB_ENV)
-        .ok()
-        .map(|value| value.parse::<u64>())
-        .transpose()?;
     let cache = storage.map(|(_, cache)| cache);
     let mut timings = PlanTimings::default();
     let mut src = measure(&mut timings.export_load, &mut timings.export_cpu, || {
@@ -3346,6 +3350,76 @@ mod record_tests {
     }
 
     #[test]
+    fn whole_layout_requires_a_complete_shape_at_the_first_fitting_tier() {
+        let shape = cut::KernelShape {
+            padded_cells: 1,
+            gkr_leaves: 1 << 27,
+            interaction_slots: (1 << 27) - 1,
+        };
+        let ordinary = Budget {
+            rows: 1_000_000,
+            memory_mib: Budget::shape_mib(shape),
+        };
+        assert_eq!(ordinary.memory_mib, Budget::gkr_mib(shape.gkr_leaves));
+        let ceiling = Budget {
+            rows: 5_000_000,
+            memory_mib: 131_072,
+        };
+        let policy = |ordinary| {
+            Some(LayoutPolicy {
+                version: LayoutPolicy::VERSION,
+                ordinary,
+            })
+        };
+        let select =
+            |rows, shape, ordinary| choose_layout(1, false, rows, shape, ceiling, policy(ordinary));
+        assert_eq!(
+            select(ordinary.rows, shape, ordinary).unwrap(),
+            LayoutTier::Ordinary
+        );
+        assert_eq!(
+            select(ordinary.rows + 1, shape, ordinary).unwrap(),
+            LayoutTier::Intermediate
+        );
+        assert_eq!(
+            select(
+                ordinary.rows,
+                shape,
+                Budget {
+                    memory_mib: ordinary.memory_mib - 1,
+                    ..ordinary
+                }
+            )
+            .unwrap(),
+            LayoutTier::Intermediate
+        );
+        assert!(select(ceiling.rows + 1, shape, ordinary)
+            .unwrap_err()
+            .is::<BudgetLimit>());
+        let incomplete = cut::KernelShape {
+            interaction_slots: 0,
+            ..shape
+        };
+        assert!(select(ordinary.rows + 1, incomplete, ordinary).is_err());
+        let unprovable = cut::KernelShape {
+            interaction_slots: Budget::INTERACTION_BOUND,
+            ..shape
+        };
+        assert!(select(ordinary.rows + 1, unprovable, ordinary)
+            .unwrap_err()
+            .is::<super::super::ProofLimit>());
+
+        let local = Budget {
+            rows: 2_000_000,
+            memory_mib: 65_536,
+        };
+        assert_eq!(
+            choose_layout(1, false, ordinary.rows + 1, shape, local, policy(ordinary)).unwrap(),
+            LayoutTier::Ceiling
+        );
+    }
+
+    #[test]
     fn a_unit_that_cannot_be_cut_is_refused_with_what_it_needs() -> Result<()> {
         let export =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/NestedAdmission.ndjson");
@@ -3455,6 +3529,68 @@ mod record_tests {
         let resumed = attempt(&mut source, &cache, probe)?;
         assert!(resumed.cached && matches!(resumed.outcome, Outcome::Cut { .. }));
         std::fs::remove_dir_all(&dir)?;
+        Ok(())
+    }
+
+    #[test]
+    fn impossible_whole_grant_cuts_the_checked_recording() -> Result<()> {
+        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        let mut src = Source::new(&export)?;
+        let units = units(&src, &Coverage::default())?;
+        let run = std::env::temp_dir().join(format!("vlean-cut-grant-{}", std::process::id()));
+        std::fs::create_dir(&run)?;
+        let cache = pipeline::Candidates::new(&run)?;
+        let ceiling = Budget {
+            rows: 256,
+            memory_mib: 10_240,
+        };
+        let selection = Selection {
+            layout: LayoutPolicy::new(ceiling, Some(12), None)?,
+            ..Selection::default()
+        };
+        for use_checkpoint in [false, true] {
+            if use_checkpoint {
+                let before = record(
+                    &mut src,
+                    0,
+                    &[2],
+                    ceiling,
+                    &selection,
+                    Some(&cache),
+                    Some(&run),
+                    &units,
+                    Attempt::default(),
+                )?;
+                assert!(matches!(before.outcome, Outcome::Recorded { rows, .. } if rows > 12));
+            }
+            let reply = record_with_replay(
+                &mut src,
+                0,
+                &[2],
+                ceiling,
+                &selection,
+                Some(&cache),
+                Some(&run),
+                &units,
+                Attempt {
+                    machine_mib: Some(1),
+                    ..Attempt::default()
+                },
+                |cert| {
+                    assert!(!use_checkpoint, "the completed witness must be reused");
+                    Ok(vlean_refcheck::check(cert)?)
+                },
+            )?;
+            assert_eq!(reply.cached, use_checkpoint);
+            assert!(
+                matches!(reply.outcome, Outcome::Cut { pieces, .. } if pieces.len() > 1 && pieces.iter().all(|p| p.cost.rows <= 12))
+            );
+            cache.discard_recording(
+                &[2],
+                recording_cap(&[2], selection.layout.unwrap().ordinary, &selection),
+            );
+        }
+        std::fs::remove_dir_all(run)?;
         Ok(())
     }
 

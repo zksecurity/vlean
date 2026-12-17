@@ -325,11 +325,9 @@ impl Work {
     }
 }
 
-fn exhausted_kernel_grant(work: &Work) -> eyre::Report {
+fn exhausted_kernel_grant(index: usize, mib: u64) -> eyre::Report {
     eyre!(
-        "kernel batch {} exhausted its {} MiB grant; resume the run to retry the same layout",
-        work.key.1,
-        work.mib
+        "kernel batch {index} exhausted its {mib} MiB grant; resume the run to retry the same layout"
     )
 }
 
@@ -945,6 +943,7 @@ struct Queue<'a> {
     publication: Resources,
     budget: Budget,
     layout: Option<LayoutPolicy>,
+    layout_capacity_mib: u64,
     machine: Machine,
     active: Vec<Running>,
     pending: Vec<Work>,
@@ -1018,6 +1017,7 @@ impl<'a> Queue<'a> {
             publication: Resources::default(),
             budget,
             layout,
+            layout_capacity_mib: machine.mib,
             machine,
             active: vec![],
             pending: vec![],
@@ -1161,7 +1161,7 @@ impl<'a> Queue<'a> {
         false
     }
 
-    fn complete_conditional(&mut self, ticket: usize, status: ExitStatus) {
+    fn complete_conditional(&mut self, ticket: usize, status: ExitStatus, attempt_mib: u64) {
         let q = &mut self.conditional;
         let entry = q
             .staged
@@ -1194,10 +1194,11 @@ impl<'a> Queue<'a> {
                 let work = &mut self.pending[position];
                 work.depends.retain(|k| *k != key);
                 if status.code() == Some(i32::from(SCOPE_OOM_EXIT)) {
-                    if work.mib < work.full_mib {
+                    if attempt_mib < work.full_mib {
                         work.retry_at_full_memory();
                     } else if work.tier.is_some() {
-                        self.failed.insert(work.key.1, exhausted_kernel_grant(work));
+                        self.failed
+                            .insert(work.key.1, exhausted_kernel_grant(work.key.1, attempt_mib));
                     }
                 }
                 conditional_event("fallback", ticket, Some(work.key.1));
@@ -1267,14 +1268,19 @@ impl<'a> Queue<'a> {
             b.kernel_shape.map_or(0, |shape| shape.gkr_leaves),
         )
         .min(budget.memory_mib);
-        ensure!(
-            !matches!(
-                descriptor.tier,
-                Some(LayoutTier::Intermediate | LayoutTier::Ceiling)
-            ) || grant <= self.machine.mib,
-            "batch {} needs a {grant} MiB K grant but the machine has {} MiB for workers",
-            b.index,
+        let promoted = matches!(
+            descriptor.tier,
+            Some(LayoutTier::Intermediate | LayoutTier::Ceiling)
+        );
+        let capacity = if promoted {
+            self.layout_capacity_mib
+        } else {
             self.machine.mib
+        };
+        ensure!(
+            !promoted || grant <= capacity,
+            "batch {} needs a {grant} MiB K grant but this host allows {capacity} MiB for workers; use a different host or create a fresh plan",
+            b.index,
         );
         if let Some(checkpoint) = &mut self.checkpoint {
             checkpoint.record(self.scopes.run, b.index, &id);
@@ -1295,7 +1301,7 @@ impl<'a> Queue<'a> {
         let mut kernel = Work::new(
             key,
             grant,
-            budget.memory_mib.min(self.machine.mib),
+            budget.memory_mib.min(capacity),
             vec![id.clone()],
             dependencies,
         );
@@ -1360,7 +1366,12 @@ impl<'a> Queue<'a> {
                     let p = super::certificate_path(self.scopes.run, b.certificate_key());
                     !match &b.piece {
                         Some(piece) => piece.source.check_file(&p).is_ok(),
-                        None => certificates::matches_check(&p, plan.budget.rows, binding),
+                        None => certificates::matches_check(
+                            &p,
+                            plan.budget.rows,
+                            binding,
+                            plan.layout.map(|_| b.rows),
+                        ),
                     }
                 })
                 .collect();
@@ -1517,10 +1528,7 @@ impl<'a> Queue<'a> {
                 .env("VLEAN_PLAN_WORKERS", threads.to_string())
                 .env(LEASE_ENV, &control.file)
                 .env(MAX_ENV, self.machine.recording_mib.to_string())
-                .env(
-                    KERNEL_MACHINE_MIB_ENV,
-                    self.scopes.layout_capacity_mib()?.to_string(),
-                );
+                .env(KERNEL_MACHINE_MIB_ENV, self.layout_capacity_mib.to_string());
             self.planner_scope = Some(control);
         }
         check_interrupted()?;
@@ -1751,7 +1759,7 @@ impl<'a> Queue<'a> {
             })
         );
         if kind == conditional::STAGE {
-            self.complete_conditional(idx, status);
+            self.complete_conditional(idx, status, job.spec.mib);
             return Ok(false);
         }
         if let Some(target) = job.kernel_promotion {
@@ -1781,7 +1789,8 @@ impl<'a> Queue<'a> {
             && self.layout.is_some()
             && status.code() == Some(i32::from(SCOPE_OOM_EXIT))
         {
-            self.failed.insert(idx, exhausted_kernel_grant(&job.spec));
+            self.failed
+                .insert(idx, exhausted_kernel_grant(idx, job.spec.mib));
             return Ok(false);
         }
         let result = check_worker_status(kind, idx, status, &diagnostic);
@@ -1792,7 +1801,12 @@ impl<'a> Queue<'a> {
                 for id in &job.spec.ids {
                     let batch: super::BatchJob = id.read(self.scopes.run)?;
                     let path = batch.certificate_path(self.scopes.run);
-                    if certificates::matches_check(&path, batch.effective_budget()?.rows, binding) {
+                    if certificates::matches_check(
+                        &path,
+                        batch.effective_budget()?.rows,
+                        binding,
+                        batch.expected_rows(),
+                    ) {
                         continue;
                     }
                     let key = ("certificate", batch.index);
@@ -2599,6 +2613,9 @@ impl Scopes<'_> {
             partial,
             checkpoint,
         );
+        if layout.is_some() {
+            q.layout_capacity_mib = self.layout_capacity_mib()?;
+        }
         // A single machine snapshot governs both the supervisor and workers.
         // Derive keys independently, without reading any worker artifacts.
         thread::scope(|scope| {
@@ -2728,6 +2745,28 @@ impl Queue<'_> {
                         "lower-index kernel jobs have not finished before recovering batch {index}"
                     );
                     break Err(error);
+                }
+                if let Some(work) = self
+                    .pending
+                    .iter()
+                    .filter(|work| {
+                        matches!(
+                            work.tier,
+                            Some(LayoutTier::Intermediate | LayoutTier::Ceiling)
+                        ) && work.mib > self.machine.mib
+                            && work.depends.iter().all(|key| self.done.contains(key))
+                    })
+                    .min_by_key(|work| work.mib)
+                {
+                    let available = self.scopes.kernel_capacity_mib()?;
+                    if available >= work.mib {
+                        self.machine.mib = available;
+                        continue;
+                    }
+                    break Err(eyre!(
+                        "kernel batch {} needs a {} MiB grant but only {available} MiB is available; resume when memory is available",
+                        work.key.1, work.mib
+                    ));
                 }
                 ensure!(
                     self.pending.is_empty(),
@@ -3129,7 +3168,11 @@ mod tests {
                     vec![],
                     vec![(conditional::STAGE, 0)],
                 ));
-                q.complete_conditional(0, ExitStatus::from_raw(i32::from(SCOPE_OOM_EXIT) << 8));
+                q.complete_conditional(
+                    0,
+                    ExitStatus::from_raw(i32::from(SCOPE_OOM_EXIT) << 8),
+                    mib,
+                );
 
                 let kernel = q.pending.pop().unwrap();
                 assert_eq!(kernel.retry, mib < kernel.full_mib);
@@ -3137,6 +3180,103 @@ mod tests {
                 assert!(kernel.depends.is_empty());
                 assert!(q.conditional.staged.is_empty());
             }
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn bound_adaptive_conditional_oom_requires_a_larger_grant_for_retry() -> Result<()> {
+        with_conditional_queue(|q, offer, _| {
+            for attempt_mib in [2048, 12_288] {
+                stage(q, offer, 0, ConditionalState::Placed(Id(String::new())))?;
+                let mut kernel = Work::new(
+                    ("kernel", 0),
+                    12_288,
+                    12_288,
+                    vec![],
+                    vec![(conditional::STAGE, 0)],
+                );
+                kernel.tier = Some(LayoutTier::Ordinary);
+                q.pending.push(kernel);
+                q.complete_conditional(
+                    0,
+                    ExitStatus::from_raw(i32::from(SCOPE_OOM_EXIT) << 8),
+                    attempt_mib,
+                );
+                let kernel = q.pending.pop().unwrap();
+                if attempt_mib < kernel.full_mib {
+                    assert!(kernel.retry);
+                    assert!(q.failed.is_empty());
+                } else {
+                    let error = q.failed.remove(&0).unwrap();
+                    assert!(error.to_string().contains("exhausted its 12288 MiB grant"));
+                }
+                assert!(q.conditional.staged.is_empty());
+            }
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn placed_whole_kernel_and_repair_use_the_selected_memory_tier() -> Result<()> {
+        with_conditional_queue(|q, _, original| {
+            q.budget = Budget {
+                rows: 5_000_000,
+                memory_mib: 131_072,
+            };
+            q.layout = Some(serde_json::from_value(serde_json::json!({
+                "version": 1,
+                "ordinary": { "rows": 1_000_000, "memory_mib": 32_768 },
+            }))?);
+            q.machine.mib = 100_000;
+            let mut job: super::super::BatchJob =
+                serde_json::from_slice(&serde_json::to_vec(original)?)?;
+            job.budget = q.budget;
+            job.layout = q.layout;
+            job.tier = Some(LayoutTier::Intermediate);
+            job.rows = 1_500_000;
+            let shape = KernelShape {
+                gkr_leaves: 16,
+                ..job.kernel_shape.unwrap()
+            };
+            job.kernel_shape = Some(shape);
+            let event = |run: &Path| -> Result<_> {
+                let id = super::super::jobs::json(run, &job)?;
+                Ok(BatchReady {
+                    index: 0,
+                    job: id.0,
+                    certificate_ready: false,
+                    last_input: true,
+                    rows: job.rows,
+                    estimate_mib: job.estimate_mib,
+                    kernel_shape: job.kernel_shape,
+                    singleton_rows: job.rows,
+                    units: vec!["whole".into()],
+                })
+            };
+            let initial = kernel_mib(job.rows, job.estimate_mib, shape.gkr_leaves);
+            q.layout_capacity_mib = initial - 1;
+            assert!(q.batch(event(q.scopes.run)?, None, true).is_err());
+            assert!(q.pending.is_empty());
+            q.layout_capacity_mib = 100_000;
+            q.machine.mib = initial - 1;
+            q.batch(event(q.scopes.run)?, None, true)?;
+            let repair = q
+                .pending
+                .iter()
+                .find(|work| work.key == ("certificate", 0))
+                .unwrap();
+            assert_eq!(repair.full_mib, initial - 1);
+            let kernel = q
+                .pending
+                .iter_mut()
+                .find(|work| work.key == ("kernel", 0))
+                .unwrap();
+            assert_eq!(kernel.mib, initial);
+            assert_eq!(kernel.batch_mib, Some(job.estimate_mib));
+            assert_eq!(kernel.full_mib, 65_536);
+            kernel.retry_at_full_memory();
+            assert_eq!(kernel.mib, 65_536);
             Ok(())
         })
     }

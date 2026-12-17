@@ -383,6 +383,40 @@ mod tests {
     }
 
     #[test]
+    fn replay_recomputes_the_layout_tier_against_the_run_binding() -> Result<()> {
+        let run = Scratch::new()?;
+        let id = run.batch(0, &[3], false, false)?;
+        let mut job: BatchJob = id.read(&run.0)?;
+        let budget = Budget {
+            memory_mib: 4096,
+            ..BUDGET
+        };
+        let layout = LayoutPolicy::new(budget, Some(1), None)?;
+        assert!(checked_job(&run.0, BUDGET, layout, &id).is_err());
+        job.budget = budget;
+        job.layout = layout;
+        job.rows = 2;
+        job.estimate_mib = Budget::padded_mib(1024);
+        job.kernel_shape = Some(crate::cut::KernelShape {
+            padded_cells: 1024,
+            gkr_leaves: 16,
+            interaction_slots: 10,
+        });
+        job.tier = Some(crate::select::LayoutTier::Ceiling);
+        let id = run.job(&serde_json::to_vec(&job)?)?;
+        assert!(checked_job(&run.0, budget, layout, &id).is_ok());
+        assert!(checked_job(&run.0, budget, None, &id).is_err());
+        job.tier = Some(crate::select::LayoutTier::Intermediate);
+        let wrong_tier = run.job(&serde_json::to_vec(&job)?)?;
+        assert!(checked_job(&run.0, budget, layout, &wrong_tier).is_err());
+        job.tier = Some(crate::select::LayoutTier::Ceiling);
+        job.indices.push(4);
+        let group = run.job(&serde_json::to_vec(&job)?)?;
+        assert!(checked_job(&run.0, budget, layout, &group).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn fresh_checkpoint_retains_complete_entries_and_ignores_missing_jobs() -> Result<()> {
         let run = Scratch::new()?;
         let first = run.batch(0, &[3], false, false)?;
