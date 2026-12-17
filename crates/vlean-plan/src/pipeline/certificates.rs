@@ -739,6 +739,31 @@ mod tests {
     }
 
     #[test]
+    fn oversized_checkpoint_drops_the_previous_result() -> Result<()> {
+        let run = std::env::temp_dir().join(format!("vlean-checkpoint-cap-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&run);
+        fs::create_dir(&run)?;
+        let overhead = serde_json::to_vec(&(None::<&str>, ""))?.len();
+        let mut outcome = "x".repeat(RECORDING_RESULT_LIMIT - overhead);
+        Candidates::write_recording_result(&run, None, &outcome)?;
+        assert_eq!(
+            fs::metadata(run.join("result"))?.len(),
+            RECORDING_RESULT_LIMIT as u64 + 32
+        );
+        let expected = outcome.len();
+        outcome.push('x');
+        Candidates::write_recording_result(&run, None, &outcome)?;
+        assert!(!run.join("result").try_exists()?);
+        outcome.truncate(expected);
+        Candidates::write_recording_result(&run, None, &outcome)?;
+        drop(outcome);
+        let (_, recovered) = Candidates::recording_result::<String>(&run)?.unwrap();
+        assert_eq!(recovered.len(), expected);
+        fs::remove_dir_all(&run)?;
+        Ok(())
+    }
+
+    #[test]
     fn legacy_singleton_row_refusal_does_not_resume() -> Result<()> {
         let run =
             std::env::temp_dir().join(format!("vlean-legacy-recorder-{}", std::process::id()));
