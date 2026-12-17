@@ -412,12 +412,14 @@ fn prefix_roots(plan: &Plan, arena: &mut Arena, base: usize) -> Result<()> {
 #[derive(Clone)]
 pub(crate) struct BatchWriter {
     initial: Id,
+    budget: Budget,
+    layout: Option<LayoutPolicy>,
     pub(super) index: Index,
     keys: BatchKeys,
 }
 
 impl BatchWriter {
-    pub(crate) fn new(run: &Path, manifest: &crate::Manifest) -> Result<Self> {
+    pub(crate) fn new(run: &Path, plan: &Plan) -> Result<Self> {
         let dir = run.join("jobs");
         fs::create_dir_all(&dir)?;
         ensure!(
@@ -426,13 +428,15 @@ impl BatchWriter {
         );
         let mut index = Index::default();
         let mut arena = Arena::default();
-        arena.before(manifest)?;
+        arena.before(&plan.manifest)?;
         let mut passed: Vec<_> = arena.entries.keys().map(h::to_u32s).collect();
         passed.sort_unstable();
         let initial = json(run, &passed)?;
         index.inputs.push(initial.clone());
         Ok(Self {
             initial,
+            budget: plan.budget,
+            layout: plan.layout,
             index,
             keys: Vec::new(),
         })
@@ -451,8 +455,6 @@ impl BatchWriter {
     pub(crate) fn push(
         &mut self,
         run: &Path,
-        budget: Budget,
-        layout: Option<LayoutPolicy>,
         i: usize,
         batch: &crate::Batch,
         entries: &[crate::Entry],
@@ -492,15 +494,16 @@ impl BatchWriter {
             })
             .transpose()?;
         let (imports, exports) = boundaries(batch)?;
-        let tier = layout
+        let tier = self
+            .layout
             .map(|_| {
                 choose_layout(
                     batch.indices.len(),
                     piece.is_some(),
                     batch.rows,
                     batch.kernel_shape.ok_or_eyre("missing job trace shape")?,
-                    budget,
-                    layout,
+                    self.budget,
+                    self.layout,
                 )
             })
             .transpose()?;
@@ -519,8 +522,8 @@ impl BatchWriter {
         })?;
         let job = BatchJob {
             index: i,
-            budget,
-            layout,
+            budget: self.budget,
+            layout: self.layout,
             tier,
             rows: batch.rows,
             estimate_mib: batch.estimate_mib,
@@ -565,18 +568,20 @@ pub(super) fn save_all(
     prefix_roots(plan, &mut arena, base)?;
     let mut writer = if let Some(writer) = batches {
         ensure!(
+            writer.budget == plan.budget && writer.layout == plan.layout,
+            "batch writer policy differs from the plan"
+        );
+        ensure!(
             writer.keys.len() == plan.batches.len(),
             "missing accepted batch descriptor"
         );
         writer
     } else {
-        BatchWriter::new(run, &plan.manifest)?
+        BatchWriter::new(run, plan)?
     };
     for i in writer.keys.len()..plan.batches.len() {
         writer.push(
             run,
-            plan.budget,
-            plan.layout,
             i,
             &plan.batches[i],
             &plan.manifest.batches[plan.logical_index(i)],

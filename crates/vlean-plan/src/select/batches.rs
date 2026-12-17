@@ -1950,8 +1950,6 @@ impl StrictOutput<'_> {
             for i in physical..plan.batches.len() {
                 let (id, cut_ready) = writer.push(
                     run,
-                    plan.budget,
-                    plan.layout,
                     i,
                     &plan.batches[i],
                     &plan.manifest.batches[logical],
@@ -2862,10 +2860,7 @@ pub(super) fn plan(
         let refinement = pieces::Refinement::new(&assembly.plan.manifest, prune_rows)?;
         let writer = storage
             .map(|(run, _)| {
-                Ok::<_, eyre::Report>((
-                    run,
-                    pipeline::BatchWriter::new(run, &assembly.plan.manifest)?,
-                ))
+                Ok::<_, eyre::Report>((run, pipeline::BatchWriter::new(run, &assembly.plan)?))
             })
             .transpose()?;
         Some(StrictOutput {
