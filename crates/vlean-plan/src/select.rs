@@ -897,7 +897,11 @@ pub(crate) unsafe fn plan_selected_locked(
     workers: Option<WorkerLimit>,
 ) -> Result<(Plan, PlanTimings)> {
     let candidates = pipeline::Candidates::new(run)?;
-    candidates.note_failure(candidates.begin_recording());
+    if selection.layout.is_some() {
+        candidates.begin_recording()?;
+    } else {
+        candidates.note_failure(candidates.begin_recording());
+    }
     let (plan, mut timings, writer) = batches::plan(
         input,
         records,

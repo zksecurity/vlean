@@ -836,7 +836,9 @@ fn record_with_replay(
         // Write before measuring so the trace builder can take the certificate
         // by value and avoid a full witness clone.
         let key = pipeline::certificate_key(imports.iter().copied(), exports.iter().copied())?;
-        let staged = if let Some(cache) = cache {
+        let staged = if let Some(cache) =
+            cache.filter(|cache| selection.layout.is_some() || cache.writes_enabled())
+        {
             let dir = cache.recording(indices, cap);
             match measure(&mut timings.write, &mut timings.write_cpu, || {
                 cache.write_at(&dir, &key, &cert)
@@ -869,6 +871,10 @@ fn record_with_replay(
                         Outcome::Budget(format!("certificate cannot be staged: {error:#}"))
                     });
                 }
+                Err(error) if selection.layout.is_none() => {
+                    cache.note_failure(Err(error).wrap_err("stage checked recording"));
+                    None
+                }
                 Err(error) => return Err(error).wrap_err("stage checked recording"),
             }
         } else {
@@ -880,13 +886,16 @@ fn record_with_replay(
         })?;
         if let Err(error) = decide(rows, shape) {
             if let Some((unit, run)) = cut_job {
-                let (cache, dir, staged) =
-                    staged.ok_or_else(|| eyre!("missing staged checked recording for cutting"))?;
-                let cert = cache
-                    .reopen(&dir, &staged)
-                    .wrap_err("reopen checked recording for cutting")?;
-                let prepared = cut_jobs::PreparedCut::from_checked(cert, checked);
-                return archive_cut(src, unit, Ok(prepared), budget, run, &mut timings, attempt);
+                let prepared = if let Some((cache, dir, staged)) = staged {
+                    let cert = cache
+                        .reopen(&dir, &staged)
+                        .wrap_err("reopen checked recording for cutting")?;
+                    Ok(cut_jobs::PreparedCut::from_checked(cert, checked))
+                } else {
+                    // Legacy runs can continue without a writable certificate cache.
+                    cut_jobs::PreparedCut::record(src, unit, attempt.emission_limit(cap))
+                };
+                return archive_cut(src, unit, prepared, budget, run, &mut timings, attempt);
             }
             if let [i] = indices {
                 if !cut_jobs::may_split(&units[*i], src) && ceiling.check_shape(shape).is_err() {
