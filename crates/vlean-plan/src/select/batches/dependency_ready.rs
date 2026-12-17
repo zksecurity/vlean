@@ -444,32 +444,41 @@ impl Queue {
         wait: Wait,
         request: Request,
         reply: Reply,
-        bytes_per_job: u64,
         timings: &mut PlanTimings,
     ) {
-        // Charge both the reply frame and witness scratch. When the bound is
-        // reached keep just the request, still owned by this wait list.
-        let charge = match &reply.outcome {
-            Outcome::Recorded { rows, .. } => rows.saturating_mul(768),
-            Outcome::Cut { pieces, .. } => {
-                let jobs = recorder.run_dir.unwrap().join("jobs");
-                pieces.iter().fold(0u64, |bytes, piece| {
-                    let archive = std::fs::metadata(jobs.join(&piece.source))
-                        .map_or(bytes_per_job, |meta| meta.len());
-                    bytes.saturating_add(archive)
-                })
+        let cap = recording_cap(&reply.indices, recorder.budget, recorder.selection);
+        let retained = (|| -> Result<Option<u64>> {
+            match &reply.outcome {
+                Outcome::Recorded {
+                    imports,
+                    exports,
+                    rows,
+                    ..
+                } => {
+                    let key = pipeline::certificate_key(
+                        imports.iter().copied(),
+                        exports.iter().copied(),
+                    )?;
+                    recorder.cache.map_or(Ok(None), |cache| {
+                        cache.retain_recording(&reply.indices, cap, key, *rows)
+                    })
+                }
+                Outcome::Cut { pieces, .. } => recorder.cache.map_or(Ok(None), |cache| {
+                    cache.retain_cut(
+                        &reply.indices,
+                        cap,
+                        pieces.iter().map(|p| p.source.clone()).collect(),
+                    )
+                }),
+                // Refusals and budget probes hold no witness scratch.
+                _ => Ok(Some(0)),
             }
-            // Refusals and budget probes hold no witness scratch.
-            _ => 0,
-        };
-        let cap = bytes_per_job.saturating_mul(2).min(
-            recorder
-                .run_dir
-                .and_then(super::super::fork_workers::storage_headroom)
-                .unwrap_or(u64::MAX)
-                / 4,
-        );
-        let (reply, charge) = if self.parked_bytes.saturating_add(charge) <= cap {
+        })();
+        if let Err(error) = &retained {
+            eprintln!("cannot retain recording while waiting for a provider: {error:#}");
+        }
+        let accounting_failed = retained.is_err();
+        let (reply, charge) = if let Ok(Some(charge)) = retained {
             // Replay already checked this witness and its exact exports.
             // Only placement needs the missing providers. The scheduler
             // deduplicates offers if the batch waits on a second provider.
@@ -488,7 +497,7 @@ impl Queue {
                 if recorder.layout(&reply.indices, *rows, *shape).is_ok() {
                     cache.offer_kernel(
                         &reply.indices,
-                        recording_cap(&reply.indices, recorder.budget, recorder.selection),
+                        cap,
                         recorder.ceiling,
                         recorder.selection.layout,
                         imports,
@@ -501,14 +510,20 @@ impl Queue {
             }
             (Some(reply), charge)
         } else {
-            if matches!(reply.outcome, Outcome::Recorded { .. }) {
-                recorder.discard_result(&reply);
+            match reply.outcome {
+                Outcome::Recorded { .. } if !accounting_failed => recorder.discard_result(&reply),
+                Outcome::Cut { .. } => {
+                    if let Some(cache) = recorder.cache {
+                        cache.release_speculation(&reply.indices, cap);
+                    }
+                }
+                _ => {}
             }
             account_discard(reply, timings);
             // Without a retained recording, partition static waits by their
             // providers on the next dispatch. Replay-only imports must stay
             // parked, or the same recording would repeat indefinitely.
-            if matches!(wait, Wait::Static(_)) && request.units.len() > 1 {
+            if !accounting_failed && matches!(wait, Wait::Static(_)) && request.units.len() > 1 {
                 self.pending.push_front(request);
                 return;
             }
@@ -523,6 +538,73 @@ impl Queue {
             static_group: None,
         });
     }
+}
+
+fn restore_completed(
+    consumer: &Consumer<'_>,
+    recorder: &mut Recorder<'_>,
+    ready: &mut Ready,
+    queue: &mut Queue,
+) -> Result<()> {
+    let Some(cache) = recorder.cache else {
+        return Ok(());
+    };
+    for (units, cap) in cache.take_restored_recordings() {
+        if units.is_empty()
+            || !units.windows(2).all(|pair| pair[0] < pair[1])
+            || units.iter().any(|&i| {
+                i >= consumer.units.len()
+                    || ready.claimed[i]
+                    || consumer.statuses[i].is_some()
+                    || consumer.blocked[i]
+            })
+            || cap != recording_cap(&units, recorder.budget, recorder.selection)
+        {
+            cache.release_speculation(&units, cap);
+            continue;
+        }
+        let outcome = cache.read_recording::<Outcome>(&units, cap, recorder.ceiling.rows)?;
+        let valid = match &outcome {
+            Some(Outcome::Recorded {
+                exports,
+                rows,
+                shape,
+                ..
+            }) => {
+                recorder.layout(&units, *rows, *shape).is_ok()
+                    && *exports == consumer.outputs(&units)
+            }
+            Some(Outcome::Cut { pieces, .. }) => {
+                units.len() == 1
+                    && !pieces.is_empty()
+                    && recorder.run_dir.is_some_and(|run| {
+                        pieces
+                            .iter()
+                            .all(|piece| pipeline::check_cut_archive(run, &piece.source).is_ok())
+                    })
+            }
+            _ => false,
+        };
+        if !valid {
+            cache.release_speculation(&units, cap);
+            continue;
+        }
+        ready.claim(&units);
+        let index = recorder.next_retry;
+        recorder.next_retry += 1;
+        let request = Request::new(index, units.clone());
+        queue.completed.push_back((
+            request,
+            Reply {
+                index,
+                indices: units,
+                cached: true,
+                outcome: outcome.unwrap(),
+                timings: RecordingTimings::default(),
+            },
+        ));
+    }
+    Ok(())
 }
 
 #[test]
@@ -572,7 +654,6 @@ fn process(
     providers: &HashMap<Words, usize>,
     request: Request,
     mut reply: Reply,
-    bytes_per_job: u64,
     timings: &mut PlanTimings,
 ) -> Result<()> {
     ensure!(
@@ -583,6 +664,17 @@ fn process(
     // even if the request has since lost a provider.
     if let Outcome::Fatal(reason) = &reply.outcome {
         eyre::bail!("recording batch starting at {}: {reason}", reply.indices[0]);
+    }
+    if !matches!(
+        reply.outcome,
+        Outcome::Recorded { .. } | Outcome::Cut { .. }
+    ) {
+        if let Some(cache) = recorder.cache {
+            cache.release_speculation(
+                &reply.indices,
+                recording_cap(&reply.indices, recorder.budget, recorder.selection),
+            );
+        }
     }
 
     if request.units.iter().any(|&i| consumer.blocked[i]) {
@@ -628,14 +720,7 @@ fn process(
     };
     if let Some(provider) = static_wait(&request, consumer, providers)? {
         timings.parked_recordings += 1;
-        queue.park(
-            recorder,
-            Wait::Static(provider),
-            request,
-            reply,
-            bytes_per_job,
-            timings,
-        );
+        queue.park(recorder, Wait::Static(provider), request, reply, timings);
         return Ok(());
     }
     if let Some(core) = imports.and_then(|imports| {
@@ -652,14 +737,7 @@ fn process(
         );
         if consumer.statuses[provider].is_none() && !consumer.blocked[provider] {
             timings.parked_recordings += 1;
-            queue.park(
-                recorder,
-                Wait::Import(provider),
-                request,
-                reply,
-                bytes_per_job,
-                timings,
-            );
+            queue.park(recorder, Wait::Import(provider), request, reply, timings);
             return Ok(());
         }
         // A failed actual provider can affect just one member of a batch.
@@ -713,7 +791,14 @@ fn split_or_resolve(
             queue.bounded.remove(i);
         }
         let accepted = consumer.accepted;
+        let cut = matches!(reply.outcome, Outcome::Cut { .. }).then(|| reply.indices.clone());
         consumer.resolve(recorder, request.index, request.units, reply, timings)?;
+        if let (Some(indices), Some(cache)) = (cut, recorder.cache) {
+            cache.release_speculation(
+                &indices,
+                recording_cap(&indices, recorder.budget, recorder.selection),
+            );
+        }
         timings.ready_batches += usize::from(consumer.accepted != accepted);
         return Ok(());
     }
@@ -754,6 +839,7 @@ pub(super) fn run(
     let mut ready = Ready::new(consumer, recorder);
     consumer.newly_blocked.as_mut().unwrap().clear();
     let mut queue = Queue::default();
+    restore_completed(consumer, recorder, &mut ready, &mut queue)?;
     let bytes_per_job = recorder.budget.recording_limit().saturating_mul(768).max(1);
     let extended_mib = FIRST_EXTENDED_GRANT_MIB.max(recording_reservation(
         recorder.ordinary_mib,
@@ -781,15 +867,7 @@ pub(super) fn run(
                 break;
             };
             process(
-                consumer,
-                recorder,
-                &mut queue,
-                &mut ready,
-                providers,
-                request,
-                reply,
-                bytes_per_job,
-                timings,
+                consumer, recorder, &mut queue, &mut ready, providers, request, reply, timings,
             )?;
             progress.update(
                 consumer.resolved,
@@ -982,6 +1060,13 @@ pub(super) fn run(
                             && queue.extensions.is_empty()
                             && memory_skips == 0
                             && !consumer.blocked[i]
+                            && (ready.missing[i] == 0
+                                || recorder.cache.is_some_and(|cache| {
+                                    cache.reserve_speculation(
+                                        &[i],
+                                        recording_cap(&[i], recorder.budget, recorder.selection),
+                                    )
+                                }))
                     }) {
                         let request = ready.claim_extension(i, &mut recorder.next_retry);
                         timings.proposed += 1;
@@ -1004,13 +1089,27 @@ pub(super) fn run(
                             if work.rows < proposal_budget(recorder.budget).rows / 2
                                 && queue.speculative.len() < MAX_SPECULATIVE_GROUPS
                             {
-                                if let Some(group) = ready.speculative_group(
-                                    consumer,
-                                    providers,
-                                    &queue.active,
-                                    recorder.budget,
-                                    work,
-                                ) {
+                                if let Some(group) = ready
+                                    .speculative_group(
+                                        consumer,
+                                        providers,
+                                        &queue.active,
+                                        recorder.budget,
+                                        work,
+                                    )
+                                    .filter(|group| {
+                                        recorder.cache.is_some_and(|cache| {
+                                            cache.reserve_speculation(
+                                                group,
+                                                recording_cap(
+                                                    group,
+                                                    recorder.budget,
+                                                    recorder.selection,
+                                                ),
+                                            )
+                                        })
+                                    })
+                                {
                                     dispatch = Dispatch::SpeculativeGroup;
                                     queue.speculative.push(group.clone());
                                     group
@@ -1067,6 +1166,12 @@ pub(super) fn run(
                 eprintln!("batch recorder transport failed: {error:#}; retrying alone");
                 worker.terminate();
                 worker.reap();
+                if let Some(cache) = recorder.cache {
+                    cache.recover_speculation(
+                        &request.units,
+                        recording_cap(&request.units, recorder.budget, recorder.selection),
+                    );
+                }
                 queue.isolated.push_back((request, false));
                 timings.retries += 1;
                 continue;
@@ -1148,6 +1253,12 @@ pub(super) fn run(
                         })
                         .ok_or(error)?;
                     let request = queue.active.remove(&failed).unwrap();
+                    if let Some(cache) = recorder.cache {
+                        cache.recover_speculation(
+                            &request.units,
+                            recording_cap(&request.units, recorder.budget, recorder.selection),
+                        );
+                    }
                     eprintln!("batch recorder transport failed for job {failed}; retrying alone");
                     let oom = confirmed_recorder_oom(
                         fault_status,

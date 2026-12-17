@@ -1,5 +1,5 @@
 //! Run-local speculation for ordinary kernels. Only placement can adopt a proof.
-use super::{certificates, commitments, jobs, BatchJob, Id, Job, KernelProof};
+use super::{certificates, commitments, jobs, speculation::Disk, BatchJob, Id, Job, KernelProof};
 use crate::{
     cut::KernelShape,
     select::{choose_layout, LayoutTier},
@@ -17,9 +17,7 @@ use vlean_hash as h;
 pub(crate) const CONDITIONAL_DIRECTORY: &str = "conditional-kernels";
 pub(super) const STAGE: &str = "conditional-kernel";
 pub(super) const SLOTS: usize = 8;
-pub(super) const STAGED_BYTES: u64 = 1 << 30;
-const PROOF_BYTES: u64 = 64 << 20;
-const DISK_HEADROOM: u64 = 1 << 30;
+pub(super) const PROOF_BYTES: u64 = 64 << 20;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) struct Offer {
@@ -106,10 +104,6 @@ impl Descriptor {
         Ok(tier.budget(self.budget, self.layout))
     }
 
-    pub(super) fn reservation(&self) -> u64 {
-        self.bytes.saturating_add(PROOF_BYTES + 4096)
-    }
-
     fn matches_check(&self, check: &certificates::Check) -> bool {
         check.key == self.key
             && check.binding == Some(self.binding)
@@ -152,10 +146,6 @@ pub(super) fn scratch_matches(run: &Path, tracked: usize) -> bool {
     }
 }
 
-pub(super) fn has_disk(run: &Path) -> bool {
-    crate::select::storage_headroom(run).is_some_and(|b| b >= DISK_HEADROOM + STAGED_BYTES)
-}
-
 pub(super) struct Staged {
     dir: PathBuf,
     pub(super) id: Id,
@@ -175,6 +165,7 @@ impl Staged {
     }
 
     pub(super) fn adopt(&self, run: &Path, placed: &BatchJob) -> Result<()> {
+        let _disk = Disk::lock(run)?;
         let dest = placed.kernel_path(run);
         fs::create_dir_all(dest.parent().unwrap())?;
         // The worker completed, checked both public commitments and verified
@@ -187,6 +178,8 @@ impl Staged {
 
 impl Drop for Staged {
     fn drop(&mut self) {
+        let run = self.dir.parent().unwrap().parent().unwrap();
+        let _disk = Disk::lock(run);
         if let Err(error) = certificates::Candidates::discard(&self.dir) {
             eprintln!("cannot discard conditional kernel scratch: {error:#}");
         }
@@ -194,10 +187,19 @@ impl Drop for Staged {
 }
 
 impl Offer {
-    pub(super) fn stage(&self, run: &Path, ticket: usize) -> Result<Staged> {
+    pub(super) fn stage(&self, run: &Path, ticket: usize) -> Result<Option<Staged>> {
+        self.stage_with_link(run, ticket, |source, dest| fs::hard_link(source, dest))
+    }
+
+    fn stage_with_link(
+        &self,
+        run: &Path,
+        ticket: usize,
+        link: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+    ) -> Result<Option<Staged>> {
         self.job.validate(run)?;
         ensure!(
-            self.recording.len() == 64 && self.recording.bytes().all(|b| b.is_ascii_hexdigit()),
+            certificates::is_key(&self.recording),
             "invalid recording checkpoint key"
         );
         let version: String = self
@@ -211,10 +213,20 @@ impl Offer {
             .join(version)
             .join(&self.recording)
             .join(format!("{}.bin", self.job.key));
+        let disk = Disk::lock(run)?;
         ensure!(
             self.job.matches_check(&certificates::open_check(&source)?),
             "conditional certificate sidecar changed"
         );
+        let witness = fs::symlink_metadata(&source)?;
+        ensure!(
+            witness.is_file() && witness.len() == self.job.bytes,
+            "invalid conditional witness"
+        );
+        let descriptor = serde_json::to_vec(&self.job)?;
+        if !disk.can_stage(&witness, descriptor.len() as u64)? {
+            return Ok(None);
+        }
         let dir = slot(run, ticket);
         fs::create_dir_all(root(run))?;
         fs::create_dir(&dir)?;
@@ -222,16 +234,19 @@ impl Offer {
             let dest = dir.join("certificate.bin");
             // Keep the witness alive while the planner moves on, refills or
             // prunes its checkpoints. A hard-link failure drops this offer.
-            fs::hard_link(source, &dest)?;
+            link(&source, &dest)?;
             let meta = fs::symlink_metadata(&dest)?;
             ensure!(
-                meta.is_file() && meta.len() == self.job.bytes,
+                meta.is_file()
+                    && meta.dev() == witness.dev()
+                    && meta.ino() == witness.ino()
+                    && meta.len() == witness.len(),
                 "invalid staged witness"
             );
             Ok((jobs::json(&dir, &self.job)?, meta))
         })();
         match result {
-            Ok((id, witness)) => Ok(Staged { dir, id, witness }),
+            Ok((id, witness)) => Ok(Some(Staged { dir, id, witness })),
             Err(error) => {
                 certificates::Candidates::discard(&dir)?;
                 Err(error)
@@ -393,8 +408,16 @@ mod tests {
         let rows = cert.rules.len() as u64;
         let checkpoint = cache.recording(&[0], budget.rows);
         cache.write_at(&checkpoint, &key, &cert)?;
+        cache.remember_recording(&[0], budget.rows, Some(&key), &"checked fixture");
         let path = checkpoint.join(format!("{key}.bin"));
         let check = certificates::open_check(&path)?;
+        let recording_bytes = check.bytes
+            + fs::metadata(path.with_extension("check"))?.len()
+            + fs::metadata(checkpoint.join("result"))?.len();
+        assert_eq!(
+            cache.retain_recording(&[0], budget.rows, key.clone(), rows)?,
+            Some(recording_bytes)
+        );
         let offer = Offer {
             recording: checkpoint
                 .file_name()
@@ -439,8 +462,47 @@ mod tests {
             piece: None,
         };
         assert!(!offer.job.matches_batch(&run, &batch));
-        let staged = offer.stage(&run, 0)?;
+        let bytes = || Disk::lock(&run)?.bytes();
+        for error in [libc::EXDEV, libc::ENOSPC] {
+            let refused = offer.stage_with_link(&run, 0, |_, _| {
+                Err(std::io::Error::from_raw_os_error(error))
+            });
+            assert!(refused.is_err());
+            assert!(!slot(&run, 0).exists());
+            assert_eq!(bytes()?, recording_bytes);
+            assert!(path.exists());
+        }
+
+        // Fill the allowance with parked archives while leaving physical
+        // space free. The recording still becomes an ordinary batch input.
+        let archives: Vec<_> = (0..4).map(|i| format!("{i:064x}")).collect();
+        fs::create_dir(run.join("jobs"))?;
+        for (i, archive) in archives.iter().enumerate() {
+            let file = fs::File::create(run.join("jobs").join(archive))?;
+            file.set_len(
+                certificates::CERTIFICATE_LIMIT - if i == 0 { PROOF_BYTES / 2 } else { 0 },
+            )?;
+        }
+        cache.remember_recording(&[1], budget.rows, None, &"cut fixture");
+        assert!(cache.retain_cut(&[1], budget.rows, archives)?.is_some());
+        assert!(offer.stage(&run, 0)?.is_none());
+        assert!(!slot(&run, 0).exists());
+        assert_eq!(certificates::open_check(&path)?.digest, check.digest);
+        assert!(cache
+            .read_recording::<String>(&[0], budget.rows, budget.rows)?
+            .is_some());
+        cache.discard_recording(&[1], budget.rows);
+
+        let staged = offer.stage(&run, 0)?.expect("space for the test proof");
+        let descriptor_bytes = serde_json::to_vec(&offer.job)?.len() as u64;
+        assert_eq!(bytes()?, recording_bytes + descriptor_bytes + PROOF_BYTES);
+        // A successful worker's reserved cap reconciles to the proof it writes.
+        let proof = staged.dir.join("proof");
+        fs::write(&proof, b"artifact")?;
+        assert_eq!(bytes()?, recording_bytes + descriptor_bytes + 8);
+        fs::remove_file(proof)?;
         assert!(cache.accept_recording(&[0], budget.rows, &key)?);
+        assert_eq!(bytes()?, check.bytes + descriptor_bytes + PROOF_BYTES);
         cache.discard_recording(&[0], budget.rows);
         assert!(staged.dir.join("certificate.bin").is_file());
         assert!(offer.job.matches_batch(&run, &batch));
@@ -481,6 +543,7 @@ mod tests {
         assert!(!staged.dir.join("proof").exists());
         drop(staged);
         assert!(!slot(&run, 0).exists());
+        assert_eq!(bytes()?, 0);
 
         fs::create_dir_all(slot(&run, 1))?;
         fs::write(slot(&run, 1).join("proof"), b"abandoned")?;

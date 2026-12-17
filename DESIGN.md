@@ -2730,8 +2730,12 @@ The coordinator checks the exact replayed imports before placement.
 A recording may need a provider absent from the static dependency list,
 for example when a literal opens other primitive definitions. The
 coordinator parks that job until the provider is resolved and continues
-dispatching independent work. Storage headroom limits the retained
-witnesses. If a provider fails, splitting a mixed job lets independent
+dispatching independent work. The planner and supervisor share a 4 GiB
+allowance for speculative artifacts in the run directory and reserve
+space before optional work starts. A completed recording is charged at
+its checked file length plus checkpoint metadata, and the planner
+validates retained checkpoints on restart before admitting new optional
+work. If a provider fails, splitting a mixed job lets independent
 members proceed. If all remaining jobs are waiting on each other, the
 coordinator splits the group containing the earliest unresolved unit
 before the later dependency that keeps the group waiting.
@@ -2773,8 +2777,11 @@ Classification of an emitted failure uses the native checker on that singleton.
 A recorder defect, importer commitment mismatch or internal panic fails planning.
 
 The coordinator can offer a checked ordinary certificate waiting for
-imports to the conditional kernel queue. Its eight slots share a 1 GiB
-staging limit. These jobs yield to planner and placed work. The worker
+imports to the conditional kernel queue, which has eight slots. Its hard
+links share the recording's charge, and its descriptors and proof reserve
+use the same allowance. A verified proof reconciles to its file length.
+The 1 GiB certificate file cap and the free-space guard apply independently.
+These jobs yield to planner and placed work. The worker
 checks the run binding, verifier key, certificate checksum and ordered
 commitments. Adoption also checks the placed statement, row count,
 shape, budget and witness identity. A failed or incompatible attempt

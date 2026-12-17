@@ -33,6 +33,7 @@ mod jobs;
 mod planning_memory;
 mod replay;
 mod scheduler;
+mod speculation;
 mod stored;
 pub use certificates::CertificateTimings;
 pub(crate) use certificates::{prune as prune_certificates, Candidates};
