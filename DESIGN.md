@@ -2596,7 +2596,12 @@ checking the planner's working set and reading back
 the lower hard scope limit. It can return idle memory to the planner between
 proofs, but never offers it to recorders before raising the hard limit.
 On a finite `VLEAN_WORKER_SLICE`, all scopes share the slice's aggregate limit.
-Machine memory and available cores determine admission, not plan boundaries.
+Available memory and cores determine how many jobs can run. When adaptive
+limits are enabled, a proposed whole admission whose initial kernel grant
+exceeds the host or slice capacity (including headroom and the explicit
+machine limit) goes to the checked splitter before placement. This test
+uses total capacity. Free memory at launch still bounds the queue's grants.
+A pinned kernel that no longer fits fails without changing its layout.
 `VLEAN_MACHINE_MEMORY_MIB` can lower the aggregate admission budget. `VLEAN_JOBS`
 caps proof concurrency. `RAYON_NUM_THREADS` can lower the effective core count,
 and `VLEAN_KERNEL_THREADS` and `VLEAN_RECURSION_THREADS` set the per-job preferences.
@@ -2619,7 +2624,9 @@ when they fit, without a larger minimum grant. The launcher can
 suggest `--rows` but does not choose it for the caller.
 
 A confirmed scope OOM can retry once at the job's original cap within the
-machine budget. A retry reserves enough capacity to start after the proofs
+machine budget. Only one ceiling-tier kernel can run at a time, including
+conditional attempts. Promoted kernels receive the same protection from
+starvation as kernels requiring more than half the machine. A retry reserves enough capacity to start after the proofs
 already running finish. An aged large K uses the same backfill rule for
 both threads and memory. Other jobs can use the remaining capacity. A retry
 that cannot fit beside the planner waits without reserving the proof queue.
@@ -2810,9 +2817,11 @@ manifest independently.
 Planning syncs the job files before publishing the index by rename. It retains
 the active index's referenced job files through replacement and storage retries.
 `manifest.json` copies the authoritative manifest from the index. A pinned proof
-requires the index and its referenced files to match their checksums. Cache
-write failures can leave ordinary certificates for repair. The planner refuses
-a symlinked cache directory.
+requires the index and its referenced files to match their checksums.
+A whole certificate must fit the private 1 GiB file limit. If encoding
+exceeds the limit, the recorder still owns the checked input and can
+split a supported declaration. An I/O error staging a checked witness
+stops planning. The planner refuses a symlinked cache directory.
 If the streamed planner runs out of storage while committing the index, it fails
 without pruning files workers may still be using. After freeing storage, rerun in
 the same work directory to resume.
