@@ -498,8 +498,9 @@ impl Recording {
             });
             return match ordered {
                 Err(error) if error.is_not_applicable() && da.is_some() && db.is_some() => {
-                    // A projection wrapper can reduce to the other side while its
-                    // head is still folded. Keep that head available for comparison.
+                    // The ordered search can expose a recursor whose normality
+                    // K cannot certify. Try a one-sided reduction that reaches
+                    // the folded comparison target exactly.
                     for (source, target) in [(a, b), (b, a)] {
                         if let Some(rank) = self.alternative(|r| {
                             let (mid, first) = r.delta_step(tc, source)?;
