@@ -689,6 +689,16 @@ fn record_with_replay(
                     shape,
                     ..
                 } if selection.layout.is_some() && decide(*rows, *shape).is_err() => {
+                    if attempt.whole_only && cut_job.is_some() {
+                        // Keep the checkpoint for the required cut attempt.
+                        return Ok(Reply {
+                            index,
+                            indices: indices.to_vec(),
+                            cached: true,
+                            outcome,
+                            timings,
+                        });
+                    }
                     if let Some((unit, run)) = cut_job {
                         let key = pipeline::certificate_key(
                             imports.iter().copied(),

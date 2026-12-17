@@ -10,12 +10,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const ALLOWANCE: u64 = 4 << 30;
 const HEADROOM: u64 = 1 << 30;
 const RECORDING_RESERVE: u64 = certificates::CERTIFICATE_LIMIT
     + certificates::CHECK_LIMIT
     + certificates::RECORDING_RESULT_LIMIT as u64
     + 32;
+// Leave room for two pending recordings and for conditional proofs.
+const ALLOWANCE: u64 = 2 * RECORDING_RESERVE + (2 << 30);
 const DIRECTORY: &str = "certificates/speculation";
 const RECORDINGS: &str = "recordings";
 
