@@ -79,6 +79,13 @@ impl KernelShape {
 }
 
 impl Cost {
+    fn check_memory_and_interactions(&self, budget: Budget) -> Result<()> {
+        match self.shape() {
+            Some(shape) => budget.check_shape(shape),
+            None => budget.check_padded(self.padded_cells),
+        }
+    }
+
     pub(crate) fn shape(&self) -> Option<KernelShape> {
         (self.gkr_leaves != 0).then_some(KernelShape {
             padded_cells: self.padded_cells,
@@ -607,7 +614,7 @@ fn search(
             );
         }
         let fits = |cost: &Cost| {
-            cost.rows <= budget.rows && Budget::padded_mib(cost.padded_cells) <= budget.memory_mib
+            cost.rows <= budget.rows && cost.check_memory_and_interactions(budget).is_ok()
         };
         if remaining.len() as u64 <= budget.rows {
             let (c, checked) = d.materialize(admitted, &remaining)?;
@@ -822,7 +829,7 @@ mod tests {
     }
 
     #[test]
-    fn ranks_cuts_when_only_memory_overflows() -> Result<()> {
+    fn ranks_cuts_when_only_the_trace_shape_overflows() -> Result<()> {
         // Use a recorded derivation large enough for the cone-size sketch.
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/data/bytearray-extract-append.bin");
@@ -838,47 +845,59 @@ mod tests {
             memory_mib: Budget::padded_mib(1),
         };
         assert!(Budget::padded_mib(overflow) > budget.memory_mib);
-        let measured_residual = std::cell::Cell::new(false);
-        let mut pieces = Vec::new();
-        search(
-            Cow::Borrowed(&cert),
-            &checked,
-            budget,
-            0,
-            |piece| {
-                let admits = piece.rules.iter().any(|r| r.rule.starts_with("adm-"));
-                let has_cut_import = piece.boundary.as_ref().is_some_and(|boundary| {
-                    boundary
-                        .imports
-                        .iter()
-                        .any(|import| matches!(import, ImportEntry::Judgment { .. }))
-                });
-                if admits && has_cut_import {
-                    measured_residual.set(true);
+        for (cells, leaves, slots) in [
+            (overflow, 0, 0),
+            (1, 1 << 24, 1 << 23),
+            (1, 1 << 31, Budget::INTERACTION_BOUND),
+        ] {
+            let budget = if slots == Budget::INTERACTION_BOUND {
+                Budget {
+                    memory_mib: u64::MAX,
+                    ..budget
                 }
-                Ok(Cost {
-                    rows: piece.rules.len() as u64,
-                    padded_cells: if admits && !has_cut_import {
-                        overflow
-                    } else {
-                        1
-                    },
-                    ..Cost::default()
-                })
-            },
-            |piece| {
-                // Ranked candidates measure the remaining admission before publishing.
-                assert!(measured_residual.get());
-                pieces.push(piece.certificate);
-                Ok(())
-            },
-        )?;
-        assert_eq!(pieces.len(), 2);
-        let inputs = pieces.iter().collect::<Vec<_>>();
-        assert_eq!(
-            vlean_refcheck::check(&glue(&inputs)?)?.exports,
-            checked.exports
-        );
+            } else {
+                budget
+            };
+            let measured_residual = std::cell::Cell::new(false);
+            let mut pieces = Vec::new();
+            search(
+                Cow::Borrowed(&cert),
+                &checked,
+                budget,
+                0,
+                |piece| {
+                    let admits = piece.rules.iter().any(|r| r.rule.starts_with("adm-"));
+                    let has_cut_import = piece.boundary.as_ref().is_some_and(|boundary| {
+                        boundary
+                            .imports
+                            .iter()
+                            .any(|import| matches!(import, ImportEntry::Judgment { .. }))
+                    });
+                    if admits && has_cut_import {
+                        measured_residual.set(true);
+                    }
+                    Ok(Cost {
+                        rows: piece.rules.len() as u64,
+                        padded_cells: if admits && !has_cut_import { cells } else { 1 },
+                        gkr_leaves: if admits && !has_cut_import { leaves } else { 0 },
+                        interaction_slots: if admits && !has_cut_import { slots } else { 0 },
+                        ..Cost::default()
+                    })
+                },
+                |piece| {
+                    // Ranked candidates measure the remaining admission before publishing.
+                    assert!(measured_residual.get());
+                    pieces.push(piece.certificate);
+                    Ok(())
+                },
+            )?;
+            assert_eq!(pieces.len(), 2);
+            let inputs = pieces.iter().collect::<Vec<_>>();
+            assert_eq!(
+                vlean_refcheck::check(&glue(&inputs)?)?.exports,
+                checked.exports
+            );
+        }
         Ok(())
     }
 
