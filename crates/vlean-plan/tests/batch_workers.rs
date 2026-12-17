@@ -2414,6 +2414,7 @@ fn check_streaming_literal_imports(proactive: bool) -> Result<()> {
             }))?,
         )?;
         streaming
+            .env("VLEAN_PLAN_TEST_HEADROOM_MIB", "65000")
             .args(["--rows", "10000", "--ordinary-rows", "5000"])
             .env("VLEAN_RECORDING_HINTS", hints);
     }

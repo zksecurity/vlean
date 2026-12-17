@@ -282,6 +282,15 @@ fn static_wait(
 }
 
 impl Queue {
+    fn required_extensions(&self) -> usize {
+        self.extensions.len()
+            + self
+                .active
+                .values()
+                .filter(|r| r.extended && (!r.whole_only || !self.extensions.is_empty()))
+                .count()
+    }
+
     // The earliest unresolved unit has all its own providers available.
     // Once the ready queues drain, it must be in a parked job that waits
     // for a later unit. That unit itself might still be unclaimed.
@@ -549,7 +558,18 @@ fn restore_completed(
     let Some(cache) = recorder.cache else {
         return Ok(());
     };
-    for (units, cap) in cache.take_restored_recordings() {
+    let mut restored = cache.take_restored_recordings();
+    // An interrupted run can leave a completed checkpoint after placement
+    // has released its marker. Reuse it even without a replay prefix.
+    for i in ready.expensive.ranked() {
+        let cap = recording_cap(&[i], recorder.budget, recorder.selection);
+        if cache.recording(&[i], cap).join("result").is_file() {
+            restored.push((vec![i], cap));
+        }
+    }
+    restored.sort_unstable();
+    restored.dedup();
+    for (units, cap) in restored {
         if units.is_empty()
             || !units.windows(2).all(|pair| pair[0] < pair[1])
             || units.iter().any(|&i| {
@@ -939,32 +959,18 @@ pub(super) fn run(
             .flat_map(|pool| &pool.workers)
             .filter(|worker| worker.pid.is_some())
             .count();
-        let (extension_capacity, _) = extension_window(
+        let proactive_slots = proactive::slots(
             live_workers.min(width),
-            proactive::MAX_EXTENSIONS + 1,
+            recorder.available_mib,
             recorder.ordinary_mib,
             extended_mib,
-            ceiling,
         );
-        // Keep one extended slot for required work when the window has room
-        // for both kinds of extension. Required retries use the full window.
-        let proactive_slots = if extension_capacity > 1 {
-            extension_capacity - 1
-        } else {
-            extension_capacity
-        };
-        let proactive_demand =
-            if queue.extensions.is_empty() && queue.isolated.is_empty() && memory_skips == 0 {
-                ready
-                    .expensive
-                    .len()
-                    .min(proactive_slots.saturating_sub(extending))
-            } else {
-                0
-            };
+        // A backlog of optional recordings must never ask the supervisor
+        // to drain proofs or hold a lease enlarged by an earlier OOM.
+        let required = queue.required_extensions();
         let (slots, grant) = extension_window(
             recorder.count,
-            extending + queue.extensions.len() + proactive_demand,
+            required,
             recorder.ordinary_mib,
             extended_mib,
             ceiling,
@@ -1071,26 +1077,29 @@ pub(super) fn run(
                     {
                         let reserve = reservation(&request.units, &queue.bounded);
                         (request, reserve, Dispatch::Gated)
-                    } else if let Some(i) = ready.expensive.first().filter(|&i| {
-                        extend
-                            && extending < proactive_slots
-                            && queue.extensions.is_empty()
-                            && memory_skips == 0
-                            && !consumer.blocked[i]
-                            && (ready.missing[i] == 0
-                                || recorder.cache.is_some_and(|cache| {
+                    } else if let Some(i) = (extending < proactive_slots
+                        && reserved.saturating_add(extended_mib) <= recorder.available_mib
+                        && queue.extensions.is_empty()
+                        && memory_skips == 0)
+                        .then(|| {
+                            ready.expensive.candidate(&ready.missing, |i| {
+                                recorder.cache.is_some_and(|cache| {
                                     cache.reserve_speculation(
                                         &[i],
                                         recording_cap(&[i], recorder.budget, recorder.selection),
                                     )
-                                }))
-                    }) {
+                                })
+                            })
+                        })
+                        .flatten()
+                    {
                         let mut request = ready.claim_extension(i, &mut recorder.next_retry);
                         request.whole_only = ready.missing[i] != 0;
                         timings.proposed += 1;
                         (request, extended_mib, Dispatch::ProactiveExtension)
                     } else {
-                        if queue.active.is_empty()
+                        if live_workers.min(width) <= 1
+                            && queue.active.is_empty()
                             && queue.pending.is_empty()
                             && queue.extensions.is_empty()
                             && ready.last_worker_extension().is_some()
@@ -1331,6 +1340,9 @@ pub(super) fn run(
                     !request.extended && request.units.len() > 1,
                     timings,
                 )?;
+                if let Some(memory) = recorder.memory.as_mut() {
+                    memory.release();
+                }
                 queue.completed.push_back((request, reply));
             }
             continue;

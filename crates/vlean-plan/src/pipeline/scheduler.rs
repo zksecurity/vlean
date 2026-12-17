@@ -1672,7 +1672,8 @@ impl<'a> Queue<'a> {
             }
             Event::PlannerNeed(mib) => {
                 if let Some(control) = &mut self.planner_scope {
-                    control.need = control.need.max(mib);
+                    // The single planner stream reports current demand in order.
+                    control.need = mib;
                 }
             }
             Event::PlannerRelease(mib) => {

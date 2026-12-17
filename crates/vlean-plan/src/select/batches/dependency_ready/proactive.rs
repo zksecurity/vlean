@@ -51,12 +51,25 @@ impl Priority {
         Self { by_rank, ranks }
     }
 
-    pub(super) fn len(&self) -> usize {
-        self.by_rank.len()
+    pub(super) fn ranked(&self) -> impl Iterator<Item = usize> + '_ {
+        self.by_rank.iter().map(|&(_, i)| i)
     }
 
-    pub(super) fn first(&self) -> Option<usize> {
-        self.by_rank.first().map(|&(_, i)| i)
+    pub(super) fn candidate(
+        &self,
+        missing: &[usize],
+        mut reserve: impl FnMut(usize) -> bool,
+    ) -> Option<usize> {
+        // A full allowance still permits ready work. Do not retry the same
+        // failed allocation for every blocked unit in the library.
+        let mut space = true;
+        self.ranked().find(|&i| {
+            if missing[i] == 0 {
+                return true;
+            }
+            space = space && reserve(i);
+            space
+        })
     }
 
     pub(super) fn first_ready(&self, ready: &BTreeSet<usize>) -> Option<usize> {
@@ -126,4 +139,39 @@ fn hints(run: &Path, path: &Path, units: &[Unit]) -> Option<HashMap<usize, f64>>
         }
     }
     Some(hints)
+}
+
+/// Only spend memory already granted to the planner. Keep an ordinary
+/// recorder available and leave room for a required extended retry.
+pub(super) fn slots(workers: usize, available: u64, ordinary: u64, extended: u64) -> usize {
+    let capacity = available.saturating_sub(ordinary) / extended;
+    MAX_EXTENSIONS
+        .min(workers.saturating_sub(1))
+        .min(capacity.saturating_sub(1) as usize)
+}
+
+#[test]
+fn early_recorders_use_only_spare_memory() {
+    assert_eq!(slots(18, 25_600, 2796, 19_584), 0);
+    assert_eq!(slots(18, 45_000, 2796, 19_584), 1);
+    assert_eq!(slots(18, 65_000, 2796, 19_584), 2);
+    assert_eq!(slots(2, 65_000, 2796, 19_584), 1);
+    assert_eq!(slots(1, 65_000, 2796, 19_584), 0);
+}
+
+#[test]
+fn full_storage_does_not_block_a_ready_candidate() {
+    let queue = Priority {
+        by_rank: [(0, 2), (1, 1), (2, 0)].into(),
+        ..Default::default()
+    };
+    let mut attempts = Vec::new();
+    assert_eq!(
+        queue.candidate(&[0, 1, 1], |i| {
+            attempts.push(i);
+            false
+        }),
+        Some(0)
+    );
+    assert_eq!(attempts, [2]);
 }

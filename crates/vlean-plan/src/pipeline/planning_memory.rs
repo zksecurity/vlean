@@ -93,7 +93,7 @@ impl RecorderMemory {
     }
 
     pub(crate) fn request(&mut self, mib: u64) {
-        if self.requested.is_none_or(|prior| prior < mib) {
+        if self.requested != Some(mib) {
             self.requested = Some(mib);
             Self::announce_need(mib);
         }
