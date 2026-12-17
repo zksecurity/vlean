@@ -483,17 +483,49 @@ impl Recording {
                     return self.push_symm(tc, a, b, rank);
                 }
             }
-            let (an, ar) = if order <= 0 && da.is_some() {
-                self.delta_step(tc, a)?
-            } else {
-                (a, None)
+            let ordered = self.attempt(|r| {
+                let (an, ar) = if order <= 0 && da.is_some() {
+                    r.delta_step(tc, a)?
+                } else {
+                    (a, None)
+                };
+                let (bn, br) = if order >= 0 && db.is_some() {
+                    r.delta_step(tc, b)?
+                } else {
+                    (b, None)
+                };
+                r.reduced_equality(tc, a, b, (an, ar), (bn, br))
+            });
+            return match ordered {
+                Err(error) if error.is_not_applicable() && da.is_some() && db.is_some() => {
+                    // A projection wrapper can reduce to the other side while its
+                    // head is still folded. Keep that head available for comparison.
+                    for (source, target) in [(a, b), (b, a)] {
+                        if let Some(rank) = self.alternative(|r| {
+                            let (mid, first) = r.delta_step(tc, source)?;
+                            let (out, second) =
+                                r.reduce_mode(tc, mid, Reduction::FULL_PROJ, &mut Refusal::Other)?;
+                            if out != target {
+                                return Self::unsupported(
+                                    "one-sided delta did not reach the other side",
+                                );
+                            }
+                            let rank = r.compose(tc, source, mid, out, first, second)?.ok_or_else(
+                                || KernelError::operational("missing delta reduction".into()),
+                            )?;
+                            r.push_reduction(tc, (source, target, out), rank, None)
+                        })? {
+                            return if source == a {
+                                Ok(rank)
+                            } else {
+                                self.push_symm(tc, a, b, rank)
+                            };
+                        }
+                    }
+                    Err(error)
+                }
+                result => result,
             };
-            let (bn, br) = if order >= 0 && db.is_some() {
-                self.delta_step(tc, b)?
-            } else {
-                (b, None)
-            };
-            return self.reduced_equality(tc, a, b, (an, ar), (bn, br));
         }
         if let (ExprNode::Proj(c, i, x), ExprNode::Proj(d, j, y)) =
             (tc.env.store.node(a), tc.env.store.node(b))
