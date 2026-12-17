@@ -2601,7 +2601,10 @@ limits are enabled, a proposed whole admission whose initial kernel grant
 exceeds the host or slice capacity (including headroom and the explicit
 machine limit) goes to the checked splitter before placement. This test
 uses total capacity. Free memory at launch still bounds the queue's grants.
-A pinned kernel that no longer fits fails without changing its layout.
+The host limit is checked when placing a recording and is outside the run
+binding. A smaller host can require a cut for an unplaced cached witness.
+A completed cut retains its layout on a larger host. A pinned kernel that
+no longer fits fails without changing its layout.
 `VLEAN_MACHINE_MEMORY_MIB` can lower the aggregate admission budget. `VLEAN_JOBS`
 caps proof concurrency. `RAYON_NUM_THREADS` can lower the effective core count,
 and `VLEAN_KERNEL_THREADS` and `VLEAN_RECURSION_THREADS` set the per-job preferences.

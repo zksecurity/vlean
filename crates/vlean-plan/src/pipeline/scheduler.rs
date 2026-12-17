@@ -320,15 +320,20 @@ impl Work {
                 ))
     }
 
-    fn retry_at_full_memory(&mut self) {
+    fn retry_after_oom(&mut self, attempted: u64, available: u64) -> bool {
+        let grant = self.full_mib.min(available);
+        if self.retry || grant <= attempted {
+            return false;
+        }
         self.retry = true;
-        self.mib = self.full_mib;
+        self.mib = grant;
+        true
     }
 }
 
 fn exhausted_kernel_grant(index: usize, mib: u64) -> eyre::Report {
     eyre!(
-        "kernel batch {index} exhausted its {mib} MiB grant; resume the run to retry the same layout"
+        "kernel batch {index} exhausted its {mib} MiB grant; resume when more memory is available or start a fresh plan with different limits"
     )
 }
 
@@ -1205,13 +1210,13 @@ impl<'a> Queue<'a> {
             } else {
                 let work = &mut self.pending[position];
                 work.depends.retain(|k| *k != key);
-                if status.code() == Some(i32::from(SCOPE_OOM_EXIT)) {
-                    if attempt_mib < work.full_mib {
-                        work.retry_at_full_memory();
-                    } else if work.tier.is_some() {
-                        self.failed
-                            .insert(work.key.1, exhausted_kernel_grant(work.key.1, attempt_mib));
-                    }
+                if status.code() == Some(i32::from(SCOPE_OOM_EXIT))
+                    && !work.retry_after_oom(attempt_mib, self.machine.mib)
+                    && work.tier.is_some()
+                {
+                    let error = exhausted_kernel_grant(work.key.1, attempt_mib);
+                    eprintln!("{error}");
+                    self.failed.insert(work.key.1, error);
                 }
                 conditional_event("fallback", ticket, Some(work.key.1));
             }
@@ -1787,10 +1792,8 @@ impl<'a> Queue<'a> {
             }
         }
         if status.code() == Some(i32::from(SCOPE_OOM_EXIT))
-            && !job.spec.retry
-            && job.spec.mib < job.spec.full_mib
+            && job.spec.retry_after_oom(job.spec.mib, self.machine.mib)
         {
-            job.spec.retry_at_full_memory();
             eprintln!(
                 "retrying {kind} worker {idx} in a {} MiB scope",
                 job.spec.mib
@@ -1802,8 +1805,9 @@ impl<'a> Queue<'a> {
             && self.layout.is_some()
             && status.code() == Some(i32::from(SCOPE_OOM_EXIT))
         {
-            self.failed
-                .insert(idx, exhausted_kernel_grant(idx, job.spec.mib));
+            let error = exhausted_kernel_grant(idx, job.spec.mib);
+            eprintln!("{error}");
+            self.failed.insert(idx, error);
             return Ok(false);
         }
         let result = check_worker_status(kind, idx, status, &diagnostic);
@@ -2154,6 +2158,11 @@ impl<'a> Queue<'a> {
     }
 
     fn admit(&mut self) -> Result<&'static str> {
+        if !self.partial {
+            if let Some((_, error)) = self.failed.pop_first() {
+                return Err(error);
+            }
+        }
         loop {
             if self.promote_kernel()? {
                 return Ok("kernel_promotion");
@@ -2175,6 +2184,31 @@ impl<'a> Queue<'a> {
                     || matches!(w.key.0, "kernel" | "certificate" | "link") && w.key.1 < failure
             };
             let done = &self.done;
+            // The one-ceiling-kernel limit must not let an unplaced
+            // attempt hold the slot ahead of a ready, placed kernel.
+            if ceiling_busy
+                && self.pending.iter().any(|work| {
+                    work.key.0 == "kernel"
+                        && work.tier == Some(LayoutTier::Ceiling)
+                        && allowed(work)
+                        && work.depends.iter().all(|key| done.contains(key))
+                })
+            {
+                for job in &mut self.active {
+                    if job.spec.key.0 != conditional::STAGE
+                        || job.spec.tier != Some(LayoutTier::Ceiling)
+                    {
+                        continue;
+                    }
+                    let ticket = job.spec.key.1;
+                    let entry = self.conditional.staged.get_mut(&ticket).unwrap();
+                    if matches!(entry.state, ConditionalState::Running) {
+                        conditional_event("cancelled", ticket, None);
+                        job.child.cancel();
+                        entry.state = ConditionalState::Abandoned;
+                    }
+                }
+            }
             let ready = |w: &Work| {
                 allowed(w)
                     && !(ceiling_busy && w.tier == Some(LayoutTier::Ceiling))
@@ -3022,6 +3056,12 @@ mod tests {
                 q.admit()?;
                 assert_eq!(q.pending.len(), 1);
                 assert_eq!(q.active.len(), 1);
+                if kind == conditional::STAGE {
+                    assert!(matches!(
+                        q.conditional.staged[&0].state,
+                        ConditionalState::Abandoned
+                    ));
+                }
                 Ok(())
             })?;
         }
@@ -3261,8 +3301,9 @@ mod tests {
                     assert!(kernel.retry);
                     assert!(q.failed.is_empty());
                 } else {
-                    let error = q.failed.remove(&0).unwrap();
+                    let error = q.admit().unwrap_err();
                     assert!(error.to_string().contains("exhausted its 12288 MiB grant"));
+                    assert!(error.to_string().contains("fresh plan"));
                 }
                 assert!(q.conditional.staged.is_empty());
             }
@@ -3328,8 +3369,11 @@ mod tests {
             assert_eq!(kernel.mib, initial);
             assert_eq!(kernel.batch_mib, Some(job.estimate_mib));
             assert_eq!(kernel.full_mib, 65_536);
-            kernel.retry_at_full_memory();
-            assert_eq!(kernel.mib, 65_536);
+            // The drained queue can refresh its available snapshot before
+            // starting this kernel. Retry within that snapshot exactly once.
+            assert!(kernel.retry_after_oom(initial, initial + 2048));
+            assert_eq!(kernel.mib, initial + 2048);
+            assert!(!kernel.retry_after_oom(kernel.mib, 65_536));
             Ok(())
         })
     }
