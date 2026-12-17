@@ -48,7 +48,8 @@ The numbered Mathlib files form a single chain after ImportGraph. Each file
 extends its predecessor. Keep all earlier files when checking a later one.
 The last entry's `cumulative_mathlib_units` gives the coverage of the chain.
 The full export contains 549,633 Mathlib admission units. Each inductive
-block counts once. The published chain currently covers a prefix of Mathlib.
+block counts once. An input prefix may include units deferred to a later
+publication.
 
 For these files the export is a prefix of the pinned `Mathlib` module export.
 Count top-level admission records (`inductive`, `thm`, `def`, `opaque`, `quot`,
@@ -61,3 +62,19 @@ For Mathlib-01, the finishing prover used the source corresponding to the
 listed commit and resumed checked work from earlier builds. The prover digest
 identifies the executable bound to the final run. Each checked opening is
 conditional on the preceding publication.
+
+### Mathlib-04 coverage
+
+Mathlib-04 includes all 1,386 batches planned when recording stopped. We
+reconstructed the plan from the recorded witnesses and checked every batch
+ID against the saved schedule before finishing the proofs. The input ends
+at export unit 156,235. The 22 names in `deferred_mathlib_units` were
+unplanned and remain outside the proof. A later run can include them by
+using the cumulative export with Mathlib-04 as its initial publication.
+The chain covers 127,854 Mathlib admission units through this step.
+
+Mathlib-04 resumed work saved before a witness generation fix. The finishing
+prover reused checked batches from the build in `resumed_from`. Both builds
+use the same verification key. The additional opening for
+`FirstOrder.Language.orderLHom_onRelation` checks the declaration that
+stopped the first attempt against the Mathlib-03 root.
