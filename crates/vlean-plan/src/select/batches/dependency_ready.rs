@@ -1,7 +1,13 @@
 use super::*;
 
+mod proactive;
+
 const SPECULATIVE_LOOKAHEAD: usize = 1024;
 const MAX_SPECULATIVE_GROUPS: usize = 2;
+
+fn adaptive(recorder: &Recorder<'_>) -> bool {
+    recorder.run_dir.is_some() && std::env::var_os("VLEAN_PLAN_TEST_ADAPTIVE").is_some()
+}
 
 /// Every edge counts one distinct dependency core. Several edges from the
 /// same unit can become available together when a whole block is placed.
@@ -10,10 +16,12 @@ struct Ready {
     claimed: Vec<bool>,
     ordinary: BTreeSet<usize>,
     large: BTreeSet<usize>,
+    expensive: proactive::Priority,
 }
 
 impl Ready {
-    fn new(consumer: &mut Consumer<'_>, budget: Budget) -> Self {
+    fn new(consumer: &mut Consumer<'_>, recorder: &Recorder<'_>) -> Self {
+        let budget = recorder.budget;
         for unit in consumer.units {
             if consumer.missing_provider[unit.index] || consumer.coverage_refusal(unit).is_some() {
                 consumer.eligible(&[unit.index]);
@@ -33,6 +41,11 @@ impl Ready {
             claimed: vec![false; consumer.units.len()],
             ordinary: BTreeSet::new(),
             large: BTreeSet::new(),
+            expensive: if adaptive(recorder) {
+                proactive::Priority::new(consumer, budget, recorder.run_dir)
+            } else {
+                proactive::Priority::default()
+            },
         };
         for unit in consumer.units {
             if ready.missing[unit.index] == 0 {
@@ -56,6 +69,7 @@ impl Ready {
     fn remove(&mut self, i: usize) {
         self.ordinary.remove(&i);
         self.large.remove(&i);
+        self.expensive.remove(i);
     }
 
     fn placed(&mut self, provider: usize, consumer: &Consumer<'_>, budget: Budget) {
@@ -128,6 +142,15 @@ impl Ready {
         }
     }
 
+    fn claim_extension(&mut self, i: usize, next_retry: &mut usize) -> Request {
+        debug_assert!(!self.claimed[i]);
+        self.claim(&[i]);
+        let mut request = Request::new(*next_retry, vec![i]);
+        *next_retry += 1;
+        request.extended = true;
+        request
+    }
+
     fn speculative_group(
         &self,
         consumer: &Consumer<'_>,
@@ -191,6 +214,13 @@ impl Ready {
         }
         None
     }
+}
+
+#[derive(PartialEq, Eq)]
+enum Dispatch {
+    Gated,
+    SpeculativeGroup,
+    ProactiveExtension,
 }
 
 enum Wait {
@@ -718,7 +748,7 @@ pub(super) fn run(
     progress: &mut crate::timing::Progress,
     timings: &mut PlanTimings,
 ) -> Result<()> {
-    let mut ready = Ready::new(consumer, recorder.budget);
+    let mut ready = Ready::new(consumer, recorder);
     consumer.newly_blocked.as_mut().unwrap().clear();
     let mut queue = Queue::default();
     let bytes_per_job = recorder.budget.recording_limit().saturating_mul(768).max(1);
@@ -738,6 +768,7 @@ pub(super) fn run(
     let mut before = None;
     let mut memory_skips = 0;
     let mut extension_skips = 0;
+    let mut proactive_jobs = HashSet::new();
     loop {
         loop {
             for i in consumer.newly_blocked.as_mut().unwrap().drain(..) {
@@ -799,16 +830,13 @@ pub(super) fn run(
                 .available_mib
                 .saturating_add(pipeline::COORDINATOR_MIB),
         };
+        let proactive_demand = ready
+            .expensive
+            .len()
+            .min(proactive::MAX_EXTENSIONS - proactive_jobs.len());
         let (slots, grant) = extension_window(
             recorder.count,
-            extending
-                + queue.extensions.len()
-                + usize::from(
-                    recorder.selection.layout.is_some()
-                        && ready.large.first().is_some_and(|&i| {
-                            consumer.units[i].work.rows > recorder.budget.batch_recording_limit(1)
-                        }),
-                ),
+            extending + queue.extensions.len() + proactive_demand,
             recorder.ordinary_mib,
             extended_mib,
             ceiling,
@@ -826,6 +854,13 @@ pub(super) fn run(
             .map_or(recorder.count, |bytes| {
                 (bytes / bytes_per_job).max(1) as usize
             });
+        let live_workers = recorder
+            .pool
+            .iter()
+            .flat_map(|pool| &pool.workers)
+            .filter(|worker| worker.pid.is_some())
+            .count();
+        let proactive_slots = live_workers.min(width).saturating_sub(1);
         if queue.active.is_empty() {
             before = scope_oom_counters(scope.as_deref());
         }
@@ -857,10 +892,10 @@ pub(super) fn run(
                 ),
                 _ => recorder.ordinary_mib,
             };
-            let (request, mut reserve, speculative) =
+            let (request, mut reserve, dispatch) =
                 if let Some(request) = extend.then(|| queue.extensions.pop_front()).flatten() {
                     extension_skips = 0;
-                    (request, extended_mib, false)
+                    (request, extended_mib, Dispatch::Gated)
                 } else {
                     // Allow backfill while a grant is in flight. Once an
                     // extension has missed two pool widths, free only enough
@@ -921,9 +956,31 @@ pub(super) fn run(
                         .and_then(|pos| queue.pending.remove(pos))
                     {
                         let reserve = reservation(&request.units, &queue.bounded);
-                        (request, reserve, false)
+                        (request, reserve, Dispatch::Gated)
+                    } else if let Some(i) = ready.expensive.first().filter(|_| {
+                        extend
+                            && extending < proactive_slots
+                            && proactive_jobs.len() < proactive::MAX_EXTENSIONS
+                            && queue.extensions.is_empty()
+                            && memory_skips == 0
+                    }) {
+                        let request = ready.claim_extension(i, &mut recorder.next_retry);
+                        timings.proposed += 1;
+                        (request, extended_mib, Dispatch::ProactiveExtension)
                     } else {
-                        let mut speculative = false;
+                        if queue.active.is_empty()
+                            && queue.pending.is_empty()
+                            && queue.extensions.is_empty()
+                            && ready
+                                .expensive
+                                .first_ready(&ready.missing, &ready.ordinary)
+                                .is_some()
+                        {
+                            // With no ordinary work, the last slot can record a ready
+                            // expensive unit through the isolated extension path.
+                            break;
+                        }
+                        let mut dispatch = Dispatch::Gated;
                         let units = if large_fits && (prefer_large || ready.ordinary.is_empty()) {
                             let i = *ready.large.first().unwrap();
                             direct_extension = extend
@@ -943,7 +1000,7 @@ pub(super) fn run(
                                     recorder.budget,
                                     work,
                                 ) {
-                                    speculative = true;
+                                    dispatch = Dispatch::SpeculativeGroup;
                                     queue.speculative.push(group.clone());
                                     group
                                 } else {
@@ -978,18 +1035,18 @@ pub(super) fn run(
                             queue.pending.push_back(request);
                             continue;
                         }
-                        (request, reserve, speculative)
+                        (request, reserve, dispatch)
                     }
                 };
             let original_index = request.index;
-            let mut request = if speculative {
-                request
-            } else {
+            let mut request = if dispatch == Dispatch::Gated {
                 let Some(request) =
                     queue.check_static(request, consumer, providers, &mut recorder.next_retry)?
                 else {
                     continue;
                 };
+                request
+            } else {
                 request
             };
             if request.index != original_index && !request.extended {
@@ -1017,14 +1074,19 @@ pub(super) fn run(
                 extending += 1;
                 timings.pooled_extensions += 1;
                 timings.speculative_extensions += 1;
+                if dispatch == Dispatch::ProactiveExtension {
+                    proactive_jobs.insert(index);
+                }
                 eprintln!(
                     "{}",
                     serde_json::json!({"event": "plan_extension", "unit": request.units[0],
                         "speculative": true, "active": queue.active.len() + 1,
+                        "proactive": dispatch == Dispatch::ProactiveExtension,
+                        "pending_providers": ready.missing[request.units[0]],
                         "reserved_mib": reserved, "available_mib": recorder.available_mib})
                 );
             }
-            timings.speculative_groups += usize::from(speculative);
+            timings.speculative_groups += usize::from(dispatch == Dispatch::SpeculativeGroup);
             worker.job = Some(Job {
                 index,
                 reserved_mib: reserve,
@@ -1065,6 +1127,7 @@ pub(super) fn run(
                             .is_some_and(|(&first, _)| first != reply.index),
                     );
                     let request = queue.active.remove(&reply.index).unwrap();
+                    proactive_jobs.remove(&reply.index);
                     timings.completions_during_extension +=
                         usize::from(pool.workers.iter().any(|worker| {
                             worker
@@ -1087,6 +1150,7 @@ pub(super) fn run(
                         })
                         .ok_or(error)?;
                     let request = queue.active.remove(&failed).unwrap();
+                    proactive_jobs.remove(&failed);
                     eprintln!("batch recorder transport failed for job {failed}; retrying alone");
                     let oom = confirmed_recorder_oom(
                         fault_status,
@@ -1117,7 +1181,14 @@ pub(super) fn run(
             .isolated
             .pop_front()
             .or_else(|| queue.extensions.pop_front().map(|request| (request, false)))
-            .or_else(|| queue.pending.pop_front().map(|request| (request, false)));
+            .or_else(|| queue.pending.pop_front().map(|request| (request, false)))
+            .or_else(|| {
+                let i = ready
+                    .expensive
+                    .first_ready(&ready.missing, &ready.ordinary)?;
+                timings.proposed += 1;
+                Some((ready.claim_extension(i, &mut recorder.next_retry), false))
+            });
         if let Some((request, oom)) = fallback {
             if request.extended {
                 extension_skips = 0;
