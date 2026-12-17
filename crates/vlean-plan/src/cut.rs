@@ -79,7 +79,7 @@ impl KernelShape {
 }
 
 impl Cost {
-    fn check_memory_and_interactions(&self, budget: Budget) -> Result<()> {
+    pub(crate) fn check_memory_and_interactions(&self, budget: Budget) -> Result<()> {
         match self.shape() {
             Some(shape) => budget.check_shape(shape),
             None => budget.check_padded(self.padded_cells),

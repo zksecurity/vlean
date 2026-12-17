@@ -2559,14 +2559,13 @@ impl<'a> Consumer<'a> {
                 } => {
                     self.flush(recorder, timings)?;
                     ensure!(group.len() == 1 && !pieces.is_empty(), "invalid cut reply");
-                    ensure!(
-                        pieces.iter().all(|piece| {
-                            piece.cost.rows <= recorder.budget.rows
-                                && Budget::padded_mib(piece.cost.padded_cells)
-                                    <= recorder.budget.memory_mib
-                        }),
-                        "cut piece exceeds budget"
-                    );
+                    for piece in &pieces {
+                        ensure!(
+                            piece.cost.rows <= recorder.budget.rows,
+                            "cut piece exceeds row budget"
+                        );
+                        piece.cost.check_memory_and_interactions(recorder.budget)?;
+                    }
                     let last = &pieces.last().unwrap().checked;
                     let declarations = last
                         .exports
