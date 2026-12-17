@@ -5,10 +5,6 @@ mod proactive;
 const SPECULATIVE_LOOKAHEAD: usize = 1024;
 const MAX_SPECULATIVE_GROUPS: usize = 2;
 
-fn adaptive(recorder: &Recorder<'_>) -> bool {
-    recorder.run_dir.is_some() && std::env::var_os("VLEAN_PLAN_TEST_ADAPTIVE").is_some()
-}
-
 /// Every edge counts one distinct dependency core. Several edges from the
 /// same unit can become available together when a whole block is placed.
 struct Ready {
@@ -41,7 +37,7 @@ impl Ready {
             claimed: vec![false; consumer.units.len()],
             ordinary: BTreeSet::new(),
             large: BTreeSet::new(),
-            expensive: if adaptive(recorder) {
+            expensive: if recorder.selection.layout.is_some() {
                 proactive::Priority::new(consumer, budget, recorder.run_dir)
             } else {
                 proactive::Priority::default()
@@ -936,7 +932,6 @@ pub(super) fn run(
                         break;
                     }
                     let prefer_large = timings.proposed.is_multiple_of(3) || memory_skips != 0;
-                    let mut direct_extension = false;
                     // Draining ordinary recorders cannot reclaim memory held
                     // by an extension. Backfill until that extension finishes.
                     let needs_drain = |units: &[usize]| {
@@ -1003,12 +998,7 @@ pub(super) fn run(
                         }
                         let mut dispatch = Dispatch::Gated;
                         let units = if large_fits && (prefer_large || ready.ordinary.is_empty()) {
-                            let i = *ready.large.first().unwrap();
-                            direct_extension = extend
-                                && recorder.selection.layout.is_some()
-                                && consumer.units[i].work.rows
-                                    > recorder.budget.batch_recording_limit(1);
-                            vec![i]
+                            vec![*ready.large.first().unwrap()]
                         } else {
                             let (units, work) = ready.group(consumer, recorder.budget);
                             if work.rows < proposal_budget(recorder.budget).rows / 2
@@ -1038,21 +1028,9 @@ pub(super) fn run(
                         let index = recorder.next_retry;
                         recorder.next_retry += 1;
                         timings.proposed += 1;
-                        let (request, reserve) = if direct_extension {
-                            (
-                                Request {
-                                    extended: true,
-                                    ..Request::new(index, units)
-                                },
-                                extended_mib,
-                            )
-                        } else {
-                            let reserve = reservation(&units, &queue.bounded);
-                            (Request::new(index, units), reserve)
-                        };
-                        if !request.extended
-                            && !recording_fits(reserved, reserve, recorder.available_mib)
-                        {
+                        let reserve = reservation(&units, &queue.bounded);
+                        let request = Request::new(index, units);
+                        if !recording_fits(reserved, reserve, recorder.available_mib) {
                             queue.pending.push_back(request);
                             continue;
                         }

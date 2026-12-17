@@ -1953,6 +1953,113 @@ fn streaming_selects_across_blocked_ranges_and_replays_its_prefix() -> Result<()
     Ok(())
 }
 
+fn adaptive_binding(rows: u64, ordinary: u64, export: &str) -> Result<Vec<u8>> {
+    let budget = vlean_plan::Budget {
+        rows,
+        memory_mib: 10240,
+    };
+    Ok(serde_json::to_vec(&serde_json::json!({
+        "rows":rows, "memory_mib":budget.memory_mib,
+        "layout":vlean_plan::LayoutPolicy::new(budget,Some(ordinary),None)?,
+        "initial":"0".repeat(64), "export":export, "software":"fixture"
+    }))?)
+}
+
+fn streaming_offers_a_promoted_child_before_its_provider_is_placed() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let Some(shim) = certificate_io_fixture(&tmp.0)? else {
+        return Ok(());
+    };
+    // Keep just polyId and its consumer deltaId. Retain the shared expression table.
+    let input = tmp.0.join("chain.ndjson");
+    let export = fs::read_to_string(fixture())?;
+    let prefix = export
+        .lines()
+        .take_while(|line| !line.starts_with(r#"{"in":8,"str""#))
+        .filter(|line| !line.starts_with(r#"{"axiom":"#))
+        .collect::<Vec<_>>()
+        .join("\n");
+    fs::write(&input, format!("{prefix}\n"))?;
+    let command = |run: &Path| {
+        let mut cmd = planner_for(&input, run, 4);
+        cmd.env("VLEAN_PLAN_TEST_HEADROOM_MIB", "64000").args([
+            "--strict",
+            "--rows",
+            "250",
+            "--ordinary-rows",
+            "12",
+        ]);
+        cmd
+    };
+
+    let baseline = tmp.0.join("ordered");
+    let output = planner_output(&mut command(&baseline))?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(baseline.join("plan.json"))?)?;
+    assert_eq!(saved["batches"][0]["units"], serde_json::json!(["polyId"]));
+    let run = tmp.0.join("streaming");
+    fs::create_dir(&run)?;
+    fs::write(
+        run.join("binding.json"),
+        adaptive_binding(250, 12, &"0".repeat(64))?,
+    )?;
+    let hints = tmp.0.join("child.json");
+    fs::write(
+        &hints,
+        serde_json::to_vec(&serde_json::json!({
+            "export_sha256":"0".repeat(64),
+            "admissions":[{"index":1,"name":"deltaId","seconds":5}]
+        }))?,
+    )?;
+    let output = planner_output(
+        command(&run)
+            .env("VLEAN_RECORDING_HINTS", hints)
+            .env("VLEAN_STREAM_PLAN", "1")
+            .env("LD_PRELOAD", &shim)
+            .env("VLEAN_CERTIFICATE_IO_FAULT", "reorder")
+            .env("VLEAN_CERTIFICATE_IO_MARKERS", &tmp.0)
+            .env(
+                "VLEAN_CERTIFICATE_IO_DELAY_KEY",
+                saved["batches"][0]["key"].as_str().unwrap(),
+            ),
+    )?;
+    let log = std::str::from_utf8(&output.stderr)?;
+    ensure!(output.status.success(), "{log}");
+    let stats = timing(&output.stderr)?;
+    assert_eq!(stats["parked_recordings"], 1, "{log}");
+    assert_eq!(stats["attempts"], 2, "{log}");
+    let events = std::str::from_utf8(&output.stdout)?
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|event| {
+            matches!(
+                event["event"].as_str(),
+                Some("plan_batch" | "plan_conditional_kernel")
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(events.len(), 3, "{events:?} {log}");
+    let offered = &events[0]["offer"]["job"];
+    assert_eq!(offered["indices"], serde_json::json!([1]));
+    assert_eq!(offered["tier"], "ceiling");
+    assert_eq!(events[1]["units"], serde_json::json!(["polyId"]));
+    assert_eq!(events[2]["units"], serde_json::json!(["deltaId"]));
+    assert_eq!(events[2]["certificate_ready"], true);
+    let plan = vlean_plan::pipeline::read_plan(&run)?;
+    assert!(plan.pieces.is_empty() && plan.inventory.excluded.is_empty());
+    assert_eq!(
+        plan.manifest.after_root,
+        vlean_plan::pipeline::read_plan(&baseline)?
+            .manifest
+            .after_root
+    );
+    Ok(())
+}
+
 fn streaming_records_packed_groups_behind_a_narrow_frontier() -> Result<()> {
     check_speculative_groups(None)
 }
@@ -2002,19 +2109,18 @@ fn streaming_starts_ranked_expensive_singletons_before_their_provider() -> Resul
         fs::create_dir(&run)?;
         fs::write(
             run.join("binding.json"),
-            serde_json::to_vec(&json!({"export": binding_export}))?,
+            adaptive_binding(2000, 1000, binding_export)?,
         )?;
         let mut command = Command::new(std::env::current_exe()?);
         command
             .env("VLEAN_PLAN_TEST_HEADROOM_MIB", headroom)
             .env("VLEAN_PLAN_WORKERS", workers.to_string())
             .env("VLEAN_STREAM_PLAN", "1")
-            .env("VLEAN_PLAN_TEST_ADAPTIVE", "1")
             .env("VLEAN_RECORDING_HINTS", &hints)
             .arg("plan-fixture")
             .arg(&input)
             .arg(&run)
-            .args(["--strict", "--rows", "1000"]);
+            .args(["--strict", "--rows", "2000", "--ordinary-rows", "1000"]);
         if name == "transport-retry" {
             command.env("VLEAN_PLAN_TEST_WORKER_FAULT", "extended:0:kill");
         }
@@ -2085,12 +2191,18 @@ fn streaming_starts_ranked_expensive_singletons_before_their_provider() -> Resul
             .env("VLEAN_PLAN_TEST_HEADROOM_MIB", "12000")
             .env("VLEAN_PLAN_WORKERS", "1")
             .env("VLEAN_STREAM_PLAN", "1")
-            .env("VLEAN_PLAN_TEST_ADAPTIVE", "1")
             .env_remove("VLEAN_RECORDING_HINTS")
             .arg("plan-fixture")
             .arg(&input)
             .arg(&tail)
-            .args(["--strict", "--rows", "65", "--fork-workers"]),
+            .args([
+                "--strict",
+                "--rows",
+                "250",
+                "--ordinary-rows",
+                "65",
+                "--fork-workers",
+            ]),
     )?;
     ensure!(
         output.status.success(),
@@ -2291,7 +2403,7 @@ fn check_streaming_literal_imports(proactive: bool) -> Result<()> {
         fs::create_dir(&stream)?;
         fs::write(
             stream.join("binding.json"),
-            serde_json::to_vec(&json!({"export": sha}))?,
+            adaptive_binding(10000, 5000, &sha)?,
         )?;
         let hints = tmp.0.join("hints.json");
         fs::write(
@@ -2302,7 +2414,7 @@ fn check_streaming_literal_imports(proactive: bool) -> Result<()> {
             }))?,
         )?;
         streaming
-            .env("VLEAN_PLAN_TEST_ADAPTIVE", "1")
+            .args(["--rows", "10000", "--ordinary-rows", "5000"])
             .env("VLEAN_RECORDING_HINTS", hints);
     }
     let output = planner_output(
@@ -2708,6 +2820,11 @@ fn main() -> std::process::ExitCode {
     }
     type TestCase = (&'static str, fn() -> Result<()>, bool);
     let cases: &[TestCase] = &[
+        (
+            stringify!(streaming_offers_a_promoted_child_before_its_provider_is_placed),
+            streaming_offers_a_promoted_child_before_its_provider_is_placed,
+            true,
+        ),
         (
             stringify!(shrinking_and_growing_a_recording_lease_keeps_the_plan),
             shrinking_and_growing_a_recording_lease_keeps_the_plan,
