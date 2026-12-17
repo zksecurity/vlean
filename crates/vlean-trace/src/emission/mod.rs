@@ -153,6 +153,8 @@ pub(crate) fn observe_live_rows(
     }
 }
 
+/// A scoped witness buffer. Set `VLEAN_TRACE_VALIDATION_CACHE=1` before
+/// creating a recording to share successful checks within each validation pass.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recording {
     rules: Vec<RecordedRule>,

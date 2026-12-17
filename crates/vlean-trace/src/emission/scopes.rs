@@ -35,16 +35,44 @@ impl Recording {
         levels: &[L],
         declared: Option<&[N]>,
     ) -> R<Vec<N>> {
-        Self::operation_scope_with_visits(tc, exprs, levels, declared, &mut ScopeVisits::default())
+        let mut visits = ScopeVisits::default();
+        if let Some(declared) = declared {
+            Self::check_declared_scope(tc, exprs, levels, declared, &mut visits)?;
+            Ok(declared.to_vec())
+        } else {
+            Ok(Self::visit_params(tc, exprs, levels, &mut visits)
+                .into_iter()
+                .collect())
+        }
     }
 
-    fn operation_scope_with_visits(
+    fn check_declared_scope(
         tc: &TypeChecker<'_>,
         exprs: &[E],
         levels: &[L],
-        declared: Option<&[N]>,
+        declared: &[N],
         visits: &mut ScopeVisits,
-    ) -> R<Vec<N>> {
+    ) -> R<()> {
+        let params = Self::visit_params(tc, exprs, levels, visits);
+        if declared.iter().copied().collect::<HashSet<_>>().len() != declared.len() {
+            return Err(KernelError::operational(
+                "duplicate universe level parameter".into(),
+            ));
+        }
+        if !params.iter().all(|p| declared.contains(p)) {
+            return Err(KernelError::operational(
+                "undeclared universe parameter in recorded operation".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn visit_params(
+        tc: &TypeChecker<'_>,
+        exprs: &[E],
+        levels: &[L],
+        visits: &mut ScopeVisits,
+    ) -> BTreeSet<N> {
         #[cfg(feature = "recorder-metrics")]
         super::metrics::update(|m| m.scope_calls += 1);
         let mut params = BTreeSet::new();
@@ -124,21 +152,7 @@ impl Recording {
         }
         #[cfg(feature = "recorder-metrics")]
         super::metrics::update(|m| m.scope_ns += start.elapsed().as_nanos() as u64);
-        if let Some(declared) = declared {
-            if declared.iter().copied().collect::<HashSet<_>>().len() != declared.len() {
-                return Err(KernelError::operational(
-                    "duplicate universe level parameter".into(),
-                ));
-            }
-            if !params.iter().all(|p| declared.contains(p)) {
-                return Err(KernelError::operational(
-                    "undeclared universe parameter in recorded operation".into(),
-                ));
-            }
-            Ok(declared.to_vec())
-        } else {
-            Ok(params.into_iter().collect())
-        }
+        params
     }
 
     pub(crate) fn scope_mark(&mut self) -> usize {
@@ -240,19 +254,18 @@ impl<'a, 'env> FieldValidation<'a, 'env> {
                     .fvb_with_memo(self.tc, e, &mut cache.bounds)?;
             }
             // A visit only transfers to fields with the same declared parameter order.
-            Recording::operation_scope_with_visits(
+            Recording::check_declared_scope(
                 self.tc,
                 &es,
                 &ls,
-                Some(scope),
+                scope,
                 cache.scopes.entry(scope).or_default(),
-            )?;
+            )
         } else {
             for &e in &es {
                 self.recording.fvb(self.tc, e)?;
             }
-            Recording::operation_scope(self.tc, &es, &ls, Some(scope))?;
+            Recording::check_declared_scope(self.tc, &es, &ls, scope, &mut ScopeVisits::default())
         }
-        Ok(())
     }
 }
