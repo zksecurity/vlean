@@ -171,6 +171,22 @@
       "sha256": "2772c6ed5ed3379b7903f11e444668d8258b3d69ec8844a3b2533b6d88bf18d4",
       "after": "239d252957854bbe3a2090bf13ee708e2e0a8d31504638aa21a71b8257e1d113",
       "opening": "ImportGraph.Shake.Needs.mk.inj"
+    },
+    {
+      "library": "Mathlib-01",
+      "revision": "7bf746699826b074a04d64a6144b9e50cc7f0279",
+      "modules": [
+        "Mathlib"
+      ],
+      "through_export_unit": 70293,
+      "new_mathlib_units": 54964,
+      "cumulative_mathlib_units": 54964,
+      "vlean_commit": "c0293c1fd53fff11cbf96ed43075c9d37a58bd7e",
+      "prover_sha256": "21af4419e27563e18b379110facfc27b46da034adaec36991a561001654c26b4",
+      "export_sha256": "5a26a012b3805e9db0feba0b315b8485bef7df36fff4dc125c33d24b9f4483a7",
+      "sha256": "af799ce712abfdceac8b5dce9e2f3f5253960c2346ce9b21045fc376624de6a9",
+      "after": "19aaba530d3433be701650446afeaa934906bd5e0222c5c13a41eaad3274a99c",
+      "opening": "normalize_associated"
     }
   ]
 }

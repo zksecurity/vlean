@@ -41,3 +41,22 @@ included here.
 The export digests identify the uncompressed Lean inputs. For packages with
 multiple entry modules, the ordered module arguments belong to a single
 `lake env leanexport` invocation in the pinned Mathlib environment.
+
+## Mathlib prefix publications
+
+The numbered Mathlib files form a single chain after ImportGraph. Each file
+extends its predecessor. Keep all earlier files when checking a later one.
+The last entry's `cumulative_mathlib_units` gives the coverage of the chain.
+The counts refer to admission units, so an inductive block counts once.
+
+For these files the export is a prefix of the pinned `Mathlib` module export.
+Count top-level admission records (`induc`, `thm`, `def`, `opaque`, `quot`,
+`axiom`) from one, keeping every intervening line. Include the line at
+`through_export_unit`, including its newline. The export digest covers those
+exact bytes. The full export has SHA-256
+`e1b400ff20d16bd0146455dc09a1c984e4c6de7b9507e2a500fcca5f80e4fdfd`.
+
+For Mathlib-01, the finishing prover used the source corresponding to the
+listed commit and resumed checked work from earlier builds. The prover digest
+identifies the executable bound to the final run. Each checked opening is
+conditional on the preceding publication.
