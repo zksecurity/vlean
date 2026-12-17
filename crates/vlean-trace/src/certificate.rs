@@ -1957,10 +1957,15 @@ mod validation_cache_tests {
         let mut batch = Batch::new(boundary);
         batch.recording.cache_validation = cached;
         for declaration in declarations {
+            let name = match &declaration {
+                Declaration::Simple(c) => c.name,
+                Declaration::Inductive { types, .. } => types[0].name,
+            };
+            if names.contains(&env.name_string(name).as_str()) {
+                batch.admit_unit(&mut env, &declaration).unwrap();
+                continue;
+            }
             match declaration {
-                Declaration::Simple(c) if names.contains(&env.name_string(c.name).as_str()) => {
-                    batch.admit(&mut env, c).unwrap();
-                }
                 Declaration::Simple(c) => env.add(c),
                 Declaration::Inductive { types, ctors, recs } => {
                     for c in types.into_iter().chain(ctors).chain(recs) {
@@ -1978,6 +1983,10 @@ mod validation_cache_tests {
     #[test]
     fn validation_cache_preserves_witness_bytes() {
         for (input, names) in [
+            (
+                include_str!("../../../tests/lean/InductiveAdmission.ndjson"),
+                &["Nat", "Nat.zero", "Nat.succ", "Nat.rec"][..],
+            ),
             (
                 include_str!("../../../tests/lean/PhaseA.ndjson"),
                 &["polyId", "deltaId", "letId", "throughDelta", "throughLet"][..],

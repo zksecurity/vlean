@@ -2866,6 +2866,13 @@ If the streamed planner runs out of storage while committing the index, it fails
 without pruning files workers may still be using. After freeing storage, rerun in
 the same work directory to resume.
 
+Set `VLEAN_TRACE_VALIDATION_CACHE=1` to reuse successful free-variable
+bounds and scope visits within one immutable validation pass. Only the
+exact declared parameter list, including its order, can share scope
+visits. The first failure ends the pass. No entry survives a new pass,
+a rollback or a change to the recording. Both counting and witness
+emission use this setting. All other values leave the cache disabled.
+
 The `plan_timing` event includes export import, recording, native replay, trace
 measurement, certificate writes, consumption and cuts. It reports process CPU
 for the measured phases, as well as splits, filtered batches and cache hits.

@@ -82,6 +82,9 @@ jobs:
           --skip honest_full_debug_prove_verify
           --skip tests::proving::
           --skip link_pin_must_match_the_kernel_recorded_at_key_generation
+      # Exercise rollback and rejection with caching enabled. The metrics test
+      # also fails if the cached traversal stops skipping repeated work.
+      - run: VLEAN_TRACE_VALIDATION_CACHE=1 cargo test -p vlean-trace --features recorder-metrics --locked
       - run: >
           cargo test -p vlean-plan --lib --locked --
           --skip check_piece_prefixes_and_prunes_among_neighbouring_batches
