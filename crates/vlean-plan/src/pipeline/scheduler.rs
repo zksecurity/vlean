@@ -2941,6 +2941,7 @@ mod tests {
             padded_cells: 1024,
             gkr_leaves: 1024,
             interaction_slots: 10,
+            max_air_height: 0,
         };
         let offer = serde_json::from_value(serde_json::json!({
             "recording": checkpoint.file_name().unwrap().to_str().unwrap(),

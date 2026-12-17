@@ -39,7 +39,17 @@ pub trait KernelTraces {
         &self,
         certificate: vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
-    ) -> eyre::Result<(u64, u64, u64)>;
+    ) -> eyre::Result<(u64, u64, u64)> {
+        let (cells, leaves, slots, _) = self.measure_shape_with_height_owned(certificate, vk)?;
+        Ok((cells, leaves, slots))
+    }
+
+    /// Also return the maximum padded AIR height.
+    fn measure_shape_with_height_owned(
+        &self,
+        certificate: vlean_cert::Certificate,
+        vk: &MultiStarkVerifyingKey<SC>,
+    ) -> eyre::Result<(u64, u64, u64, u64)>;
 }
 
 impl KernelTraces for KernelCircuit {
@@ -59,11 +69,11 @@ impl KernelTraces for KernelCircuit {
         traces_from(self, Cow::Owned(certificate), vk)
     }
 
-    fn measure_shape_owned(
+    fn measure_shape_with_height_owned(
         &self,
         certificate: vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
-    ) -> eyre::Result<(u64, u64, u64)> {
+    ) -> eyre::Result<(u64, u64, u64, u64)> {
         check_certificate(&certificate)?;
         witness::measure_shape(self, certificate, vk)
     }

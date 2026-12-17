@@ -206,6 +206,7 @@ fn measured_mathlib_layouts() {
             padded_cells,
             gkr_leaves,
             interaction_slots,
+            ..Default::default()
         };
         let result = choose_layout(units, false, rows, shape, ceiling, Some(policy));
         if let Some(tier) = expected {

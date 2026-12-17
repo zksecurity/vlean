@@ -300,6 +300,18 @@ mod tests {
     }
 
     #[test]
+    fn allowance_holds_two_full_recordings_and_a_conditional_proof() {
+        let mut usage = Usage::default();
+        usage.reserve(RECORDING_RESERVE);
+        usage.reserve(RECORDING_RESERVE);
+        let proof = conditional::PROOF_BYTES;
+        let free = HEADROOM + 2 * RECORDING_RESERVE + proof;
+        assert!(usage.fits(free, proof, proof));
+        assert!(!usage.fits(free - 1, proof, proof));
+        assert!(!usage.fits(u64::MAX, RECORDING_RESERVE, RECORDING_RESERVE));
+    }
+
+    #[test]
     fn links_share_one_charge_and_copies_take_their_full_size() -> Result<()> {
         let run = std::env::temp_dir().join(format!("vlean-spec-links-{}", std::process::id()));
         let _ = fs::remove_dir_all(&run);
