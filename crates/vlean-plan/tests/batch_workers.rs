@@ -2074,6 +2074,37 @@ fn streaming_starts_ranked_expensive_singletons_before_their_provider() -> Resul
             assert_eq!(published_jobs(&resumed.stdout), jobs);
         }
     }
+    // At 65 rows the proposal estimates mark every unit as large. A lone
+    // worker must process them through the gated isolated path without hints.
+    let tail = tmp.0.join("last-worker");
+    let output = planner_output(
+        Command::new(std::env::current_exe()?)
+            .env("VLEAN_PLAN_TEST_HEADROOM_MIB", "12000")
+            .env("VLEAN_PLAN_WORKERS", "1")
+            .env("VLEAN_STREAM_PLAN", "1")
+            .env("VLEAN_PLAN_TEST_ADAPTIVE", "1")
+            .env_remove("VLEAN_RECORDING_HINTS")
+            .arg("plan-fixture")
+            .arg(&input)
+            .arg(&tail)
+            .args(["--strict", "--rows", "65", "--fork-workers"]),
+    )?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(timing(&output.stderr)?["pooled_extensions"], 0);
+    let plan = read_plan(&tail)?;
+    let batches = serde_json::to_value(&plan.batches)?;
+    assert_eq!(plan.batches.len(), 6);
+    assert!(plan.excluded.is_empty());
+    assert!(batches
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .all(|(i, batch)| batch["indices"] == json!([i]) && batch["extended_recording"] == true));
     Ok(())
 }
 
