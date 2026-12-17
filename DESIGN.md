@@ -2979,12 +2979,33 @@ given. In partial mode, isolate reproducible unit failures, exclude them and the
 original base and prove the remainder. Successful partial publication exits 0 and reports all exclusions. Exclusions name unsupported or unaddressable inputs, kernel or declaration replay rejections, per-unit row or memory limits, reproducible singleton K failures, or missing prerequisites. A reference-check rejection of an emitted singleton is a `replay-reject: reference-check` exclusion. A reference-check failure on a batch of two or more declarations aborts planning without bisection, as do other internal errors. Without `--partial` the first failed K batch stops proving. An unavailable worker, an operating-system resource failure or a failed memory preflight fails the operation. With zero new batches there is no proof to publish
 (section 7.8); `prove` exits 1, including with `--partial`.
 
-Planning options are `--rows N` (rule rows per physical K batch, default 250000), `--memory-mib N` (K worker
-limit, default 10240), `--record-rows N` (optional per-unit live recording row
-limit), and `--work-dir DIR` (default `EXPORT.work`, appending the suffix to the
-input path). The explicit row limit first records each unit separately and
-excludes units exceeding it. Units that pass can still pack together. When
-present the limit is part of the plan binding.
+The physical ceilings are `--rows N` (default 250000 rule rows) and
+`--memory-mib N` (default 10240 MiB per kernel). The ordinary limits
+`--ordinary-rows N` and `--ordinary-memory-mib N` default independently to
+those ceilings. Neither can exceed its ceiling. Equal limits keep the
+single-budget planner. For example, on a host with enough memory, use
+`--ordinary-rows 1000000 --ordinary-memory-mib 32768 --rows 5000000 --memory-mib 131072`
+to pack ordinary batches at 1M rows and allow a single admission up to 5M.
+
+Proposal sizes, ordinary recorder reservations, refill and split pieces
+use the ordinary limits. For a checked recording that exceeds either
+ordinary limit, the planner subdivides a group. A single admission unit
+can export multiple names. For that unit the planner tries 2M rows and
+65536 MiB, clamped to the ordinary limits and ceilings on each axis,
+then the ceilings. Each test uses the same measured rows, padded cells,
+GKR leaves and interaction count. No tier lifts the proof system's
+interaction bound. A promoted unit stays alone. A unit that cannot fit
+whole goes through the checked splitter when supported. A cut piece
+cannot be promoted. The selected tier limits a kernel's memory retry.
+An extended recording can still produce an ordinary kernel.
+
+The optional `--record-rows N` limits live recording per unit. It first
+records each unit separately and excludes units exceeding the limit.
+Units that pass can still pack together. The work directory
+(`--work-dir DIR`, default `EXPORT.work`) binds the normalized layout
+policy and any explicit live limit. Use a fresh directory or repeat
+`plan` to change the limits after pinning a layout.
+
 Budgets are positive. Memory below the fixed K floor (1807 MiB, 1700 MiB plus a planning reserve of 1,000,000 cells at 112 bytes each) or above physical memory is a startup error (2). For a split declaration, each piece’s estimate uses its measured padded cell count and can fall below the planning floor. Lock the work directory during updates. A busy work directory exits 1. Bind the plan and recording cache to the export
 content, base tree, budgets and executable. Rerunning resumes by validating boundaries, certificates,
 paths, roots and proofs as in section 7.8, regenerating stale or missing work. Use the same executable for
