@@ -2791,7 +2791,7 @@ impl<'a> Consumer<'a> {
 
 /// The refusal of `unit`, which cannot be cut (a nested block is one admission), when its
 /// `rows` and K `shape` exceed `budget`: what it needs and the plan options that would admit it,
-/// or that no budget can, when its K is over the proof system's interaction bound.
+/// or that no budget can, when its K exceeds a verifier shape limit.
 fn whole_unit_refusal(unit: &Unit, rows: u64, shape: cut::KernelShape, budget: Budget) -> String {
     let name = &unit.entries[0].name;
     let slots = Budget::interaction_slots(shape);
@@ -2800,6 +2800,13 @@ fn whole_unit_refusal(unit: &Unit, rows: u64, shape: cut::KernelShape, budget: B
             "{name} cannot be cut, and its K trace has {slots} LogUp interaction slots, at or \
              above the proof system's bound of {}: no --rows or --memory-mib can prove it",
             Budget::INTERACTION_BOUND
+        );
+    }
+    if shape.max_air_height > Budget::MAX_AIR_HEIGHT {
+        return format!(
+            "{name} cannot be cut, and its K AIR height {} exceeds the verifier limit of {}",
+            shape.max_air_height,
+            Budget::MAX_AIR_HEIGHT
         );
     }
     let mib = Budget::shape_mib(shape);
