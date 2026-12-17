@@ -3052,11 +3052,12 @@ can export multiple names. For that unit the planner tries 2M rows and
 65536 MiB, clamped to the ordinary limits and ceilings on each axis,
 then the full ceilings before the splitter can run. Each test uses the same
 measured rows, padded cells, GKR leaves, interaction count and maximum padded
-AIR height. Every tier
-respects the proof system's interaction bound and the production verifier's
-per-AIR height limit of 2^24. A promoted unit stays alone. A unit that
-cannot fit whole goes through the checked splitter when supported. A cut piece
-cannot be promoted. The selected tier limits a kernel's memory retry.
+AIR height. Every tier respects the proof system's interaction bound and the
+production verifier's per-AIR height limit of 2^24. A promoted unit stays
+alone and its K grant must fit the machine's worker capacity. A unit that
+cannot fit whole goes through the checked splitter when supported. A cut
+piece uses the ordinary budget. The selected tier limits a kernel's memory
+retry.
 An extended recording can still produce an ordinary kernel. The ordinary
 live row probe does not limit extended singleton recordings or singleton
 certificate repair. They run under a worker memory scope and respect an

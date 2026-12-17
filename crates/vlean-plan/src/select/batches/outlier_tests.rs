@@ -323,6 +323,10 @@ fn speculative_singletons_wait_to_write_cut_archives() -> Result<()> {
             assert!(matches!(early.outcome, Outcome::Escalate));
         } else {
             assert!(matches!(early.outcome, Outcome::Recorded { .. }));
+            let retry = run(true)?;
+            assert!(retry.cached);
+            assert!(matches!(retry.outcome, Outcome::Recorded { .. }));
+            assert!(!dir.join("jobs").exists());
         }
         let placed = run(false)?;
         assert_eq!(placed.cached, rows == 250);
