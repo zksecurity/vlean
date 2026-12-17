@@ -128,3 +128,233 @@ fn soft_limit_targets_dense_units_regardless_of_batch_length() {
     assert_eq!(attempt.admission_row_limit(50_000, 64, &selection), None);
     assert_eq!(attempt.admission_row_limit(1_000_000, 1, &selection), None);
 }
+
+#[test]
+fn measured_mathlib_layouts() {
+    use crate::cut::KernelShape;
+    use LayoutTier::{Ceiling, Intermediate};
+    let ceiling = Budget {
+        rows: 5_000_000,
+        memory_mib: 131_072,
+    };
+    let policy = LayoutPolicy {
+        version: LayoutPolicy::VERSION,
+        ordinary: Budget {
+            rows: 1_000_000,
+            memory_mib: 32_768,
+        },
+    };
+    // Measured on the same prefix of Mathlib. Bar complex fits by rows
+    // alone. The eight intervening units must be regrouped.
+    for (name, units, rows, padded_cells, gkr_leaves, interaction_slots, expected) in [
+        (
+            "Bar complex",
+            1,
+            847_260,
+            316_358_016,
+            1 << 26,
+            61_929_120,
+            Some(Intermediate),
+        ),
+        (
+            "QuasiFinite.trans",
+            1,
+            4_295_904,
+            1_043_869_830,
+            1 << 28,
+            261_623_216,
+            Some(Ceiling),
+        ),
+        (
+            "intervening units",
+            8,
+            1_190_302,
+            347_819_342,
+            1 << 27,
+            75_302_976,
+            None,
+        ),
+        (
+            "prime fiber",
+            1,
+            1_725_551,
+            500_636_776,
+            1 << 27,
+            122_716_928,
+            Some(Intermediate),
+        ),
+        (
+            "ramification",
+            1,
+            1_057_431,
+            333_938_218,
+            1 << 27,
+            70_928_432,
+            Some(Intermediate),
+        ),
+        (
+            "tensor",
+            1,
+            1_142_582,
+            295_666_668,
+            1 << 27,
+            68_671_408,
+            Some(Intermediate),
+        ),
+    ] {
+        let shape = KernelShape {
+            padded_cells,
+            gkr_leaves,
+            interaction_slots,
+        };
+        let result = choose_layout(units, false, rows, shape, ceiling, Some(policy));
+        if let Some(tier) = expected {
+            assert_eq!(result.unwrap(), tier, "{name}");
+        } else {
+            assert!(result.unwrap_err().is::<BudgetLimit>(), "{name}");
+        }
+        assert!(
+            choose_layout(units, false, rows, shape, policy.ordinary, None).is_err(),
+            "{name}"
+        );
+        assert!(
+            choose_layout(units, true, rows, shape, ceiling, Some(policy)).is_err(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn restart_reuses_a_singleton_above_the_ordinary_row_limit() -> Result<()> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/IdProof.ndjson");
+    let dir = std::env::temp_dir().join(format!("vlean-whole-restart-{}", std::process::id()));
+    std::fs::create_dir(&dir)?;
+    let ceiling = Budget {
+        rows: 250,
+        memory_mib: 4096,
+    };
+    let selection = Selection {
+        layout: LayoutPolicy::new(ceiling, Some(12), None)?,
+        ..Selection::default()
+    };
+    let attempt = |restart: bool| -> Result<_> {
+        let mut src = Source::new(&path)?;
+        let units = units(&src, &Coverage::default())?;
+        let cache = pipeline::Candidates::new(&dir)?;
+        let reply = record_with_replay(
+            &mut src,
+            0,
+            &[0],
+            ceiling,
+            &selection,
+            Some(&cache),
+            Some(&dir),
+            &units,
+            Attempt::default(),
+            |cert| {
+                assert!(!restart, "a completed recording was repeated");
+                Ok(vlean_refcheck::check(cert)?)
+            },
+        )?;
+        assert_eq!(reply.cached, restart);
+        let Outcome::Recorded {
+            rows,
+            shape,
+            imports,
+            exports,
+            ..
+        } = reply.outcome
+        else {
+            eyre::bail!("expected a whole recording")
+        };
+        assert!(rows > 12 && rows <= ceiling.rows);
+        Ok((rows, shape, imports, exports))
+    };
+    let original = attempt(false)?;
+    assert_eq!(attempt(true)?, original);
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the Mathlib-03 export prefix and a large recording scope"]
+fn record_and_reuse_mathlib_outliers() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let path = std::path::PathBuf::from(std::env::var_os("VLEAN_MATHLIB_EXPORT").unwrap());
+    let mut sha = Sha256::new();
+    io::copy(&mut std::fs::File::open(&path)?, &mut sha)?;
+    assert_eq!(
+        format!("{:x}", sha.finalize()),
+        "77119e2e4cb020bfe04e838025f39635465b2efd4c1ef80dfc9b63306667ca68"
+    );
+    let dir = std::env::temp_dir().join(format!("vlean-checked-outliers-{}", std::process::id()));
+    std::fs::create_dir(&dir)?;
+    let ceiling = Budget {
+        rows: 5_000_000,
+        memory_mib: 131_072,
+    };
+    let policy = LayoutPolicy {
+        version: LayoutPolicy::VERSION,
+        ordinary: Budget {
+            rows: 1_000_000,
+            memory_mib: 32_768,
+        },
+    };
+    let selection = Selection {
+        layout: Some(policy),
+        ..Selection::default()
+    };
+    let mut src = Source::new(&path)?;
+    let units = units(&src, &Coverage::default())?;
+    for (index, expected) in [
+        (68341, 847260),
+        (75258, 1725551),
+        (75262, 1057431),
+        (76100, 1142582),
+        (74966, 4295904),
+    ] {
+        let start = Instant::now();
+        for restart in [false, true] {
+            let cache = pipeline::Candidates::new(&dir)?;
+            let reply = record_with_replay(
+                &mut src,
+                0,
+                &[index],
+                ceiling,
+                &selection,
+                Some(&cache),
+                Some(&dir),
+                &units,
+                Attempt::new(true, None),
+                |cert| {
+                    assert!(!restart);
+                    Ok(vlean_refcheck::check(cert)?)
+                },
+            )?;
+            assert_eq!(reply.cached, restart);
+            let Outcome::Recorded { rows, shape, .. } = reply.outcome else {
+                eyre::bail!(
+                    "expected whole recording of {}",
+                    units[index].entries[0].name
+                )
+            };
+            assert_eq!(rows, expected);
+            let tier = choose_layout(1, false, rows, shape, ceiling, selection.layout)?;
+            assert_eq!(
+                tier,
+                if index == 74966 {
+                    LayoutTier::Ceiling
+                } else {
+                    LayoutTier::Intermediate
+                }
+            );
+            eprintln!(
+                "{} {rows} rows {tier:?} cached={restart} {shape:?} elapsed={:?}",
+                units[index].entries[0].name,
+                start.elapsed()
+            );
+        }
+    }
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}
