@@ -151,6 +151,8 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
             "--rows",
             "--base",
             "--memory-mib",
+            "--ordinary-rows",
+            "--ordinary-memory-mib",
             "--work-dir",
             "EXPORT.work",
             "--json",
@@ -169,6 +171,27 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
                 }
                 invoke(Path::new("."), &args, 2)?;
             }
+        }
+        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/IdProof.ndjson");
+        for (flag, value, reason) in [
+            ("--ordinary-rows", "250001", "ordinary budget"),
+            ("--ordinary-memory-mib", "10241", "ordinary budget"),
+            ("--ordinary-memory-mib", "1806", "minimum K memory"),
+        ] {
+            let mut args = vec![
+                action,
+                export.to_str().unwrap(),
+                flag,
+                value,
+                "--work-dir",
+                "unused-work",
+            ];
+            if action == "prove" {
+                args.extend(["-o", "unused"]);
+            }
+            let (_, diagnostic) = invoke_output(&dir, &args, 2)?;
+            assert!(diagnostic.contains(reason), "{diagnostic}");
+            assert!(!dir.join("unused-work").exists());
         }
         let mut args = vec![action, "absent-export.ndjson"];
         if action == "prove" {

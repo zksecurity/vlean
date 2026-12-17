@@ -151,16 +151,16 @@ impl Budget {
             self.rows > 0 && self.memory_mib > 0,
             "invalid proving budget"
         );
-        Ok(())
-    }
-
-    pub fn validate(self) -> Result<()> {
-        self.validate_options()?;
         let minimum = Work::default().mib();
         ensure!(
             self.memory_mib >= minimum,
             "minimum K memory budget is {minimum} MiB (1700 MiB plus a planning reserve of 1,000,000 cells at 112 bytes each); split pieces use their measured padded cell counts"
         );
+        Ok(())
+    }
+
+    pub fn validate(self) -> Result<()> {
+        self.validate_options()?;
         let meminfo = std::fs::read_to_string("/proc/meminfo")?;
         let total_kib = meminfo
             .lines()
