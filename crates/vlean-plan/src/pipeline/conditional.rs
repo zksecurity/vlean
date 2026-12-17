@@ -1,4 +1,4 @@
-//! Run-local speculation for ordinary kernels. Only placement can adopt a proof.
+//! Run-local speculation for whole kernels. Only placement can adopt a proof.
 use super::{certificates, commitments, jobs, speculation::Disk, BatchJob, Id, Job, KernelProof};
 use crate::{
     cut::KernelShape,
@@ -18,6 +18,11 @@ pub(crate) const CONDITIONAL_DIRECTORY: &str = "conditional-kernels";
 pub(super) const STAGE: &str = "conditional-kernel";
 pub(super) const SLOTS: usize = 8;
 pub(super) const PROOF_BYTES: u64 = 64 << 20;
+pub(super) const LEGACY_STAGED_BYTES: u64 = 1 << 30;
+
+pub(super) fn legacy_headroom(run: &Path) -> bool {
+    crate::select::storage_headroom(run).is_some_and(|b| b >= (1 << 30) + LEGACY_STAGED_BYTES)
+}
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) struct Offer {
@@ -25,7 +30,7 @@ pub(super) struct Offer {
     pub(super) job: Descriptor,
 }
 
-/// Whole ordinary certificates only. Cut pieces keep their archive and
+/// Whole certificates only. Cut pieces keep their archive and
 /// occurrence validation on the placed path.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) struct Descriptor {
@@ -102,6 +107,10 @@ impl Descriptor {
             "conditional tier differs from the measured layout"
         );
         Ok(tier.budget(self.budget, self.layout))
+    }
+
+    pub(super) fn legacy_reservation(&self) -> u64 {
+        self.bytes.saturating_add(PROOF_BYTES + 4096)
     }
 
     fn matches_check(&self, check: &certificates::Check) -> bool {
@@ -256,7 +265,7 @@ impl Offer {
 }
 
 impl certificates::Candidates {
-    /// Offer a checked ordinary recording while its eventual placement is
+    /// Offer a checked whole recording while its eventual placement is
     /// unknown. Invoke at recorder completion, before readiness or refill.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn offer_kernel(

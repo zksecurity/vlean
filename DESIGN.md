@@ -2702,7 +2702,8 @@ With adaptive limits the streaming planner can also start up to two
 expensive singletons before their providers finish. Required extensions
 have priority. The recording window leaves room for an ordinary worker.
 After ordinary work drains, the final slot can take a ready singleton.
-Early work reserves space for one witness. A cut waits until its static
+Early work uses spare memory in the existing lease and reserves space for
+one witness. A cut waits until its static
 providers are placed. A staged witness can be reopened for the cut. If
 the witness exceeded the row or file ceiling, the required retry records
 it again without that speculative restriction.
@@ -2755,7 +2756,9 @@ The coordinator checks the exact replayed imports before placement.
 A recording may need a provider absent from the static dependency list,
 for example when a literal opens other primitive definitions. The
 coordinator parks that job until the provider is resolved and continues
-dispatching independent work. The planner and supervisor share a 4 GiB
+dispatching independent work. Single-budget runs retain their row-based
+parking limit and separate 1 GiB conditional staging cap. With adaptive
+limits the planner and supervisor share a 4 GiB
 allowance for speculative artifacts in the run directory and reserve
 space before optional work starts. A completed recording is charged at
 its checked file length plus checkpoint metadata, and the planner

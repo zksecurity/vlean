@@ -483,6 +483,32 @@ impl Queue {
         Ok((!request.units.is_empty()).then_some(request))
     }
 
+    // Single-budget runs keep their original, independent parking cap.
+    fn ordinary_charge(&self, recorder: &Recorder<'_>, reply: &Reply) -> Option<u64> {
+        let bytes_per_job = recorder.budget.recording_limit().saturating_mul(768).max(1);
+        let charge = match &reply.outcome {
+            Outcome::Recorded { rows, .. } => rows.saturating_mul(768),
+            Outcome::Cut { pieces, .. } => {
+                let jobs = recorder.run_dir.unwrap().join("jobs");
+                pieces.iter().fold(0u64, |bytes, piece| {
+                    let archive = std::fs::metadata(jobs.join(&piece.source))
+                        .map_or(bytes_per_job, |meta| meta.len());
+                    bytes.saturating_add(archive)
+                })
+            }
+            // Refusals and budget probes hold no witness scratch.
+            _ => 0,
+        };
+        let cap = bytes_per_job.saturating_mul(2).min(
+            recorder
+                .run_dir
+                .and_then(super::super::fork_workers::storage_headroom)
+                .unwrap_or(u64::MAX)
+                / 4,
+        );
+        (self.parked_bytes.saturating_add(charge) <= cap).then_some(charge)
+    }
+
     fn park(
         &mut self,
         recorder: &Recorder<'_>,
@@ -493,6 +519,9 @@ impl Queue {
     ) {
         let cap = recording_cap(&reply.indices, recorder.budget, recorder.selection);
         let retained = (|| -> Result<Option<u64>> {
+            if recorder.selection.layout.is_none() {
+                return Ok(self.ordinary_charge(recorder, &reply));
+            }
             match &reply.outcome {
                 Outcome::Recorded {
                     imports,
@@ -1183,16 +1212,17 @@ pub(super) fn run(
                                         work,
                                     )
                                     .filter(|group| {
-                                        recorder.cache.is_some_and(|cache| {
-                                            cache.reserve_speculation(
-                                                group,
-                                                recording_cap(
+                                        recorder.selection.layout.is_none()
+                                            || recorder.cache.is_some_and(|cache| {
+                                                cache.reserve_speculation(
                                                     group,
-                                                    recorder.budget,
-                                                    recorder.selection,
-                                                ),
-                                            )
-                                        })
+                                                    recording_cap(
+                                                        group,
+                                                        recorder.budget,
+                                                        recorder.selection,
+                                                    ),
+                                                )
+                                            })
                                     })
                                 {
                                     dispatch = Dispatch::SpeculativeGroup;

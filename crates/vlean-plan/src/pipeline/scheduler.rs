@@ -1087,6 +1087,19 @@ impl<'a> Queue<'a> {
         if q.staged.len() >= conditional::SLOTS {
             return Ok(());
         }
+        if self.layout.is_none() {
+            let bytes: u64 = q
+                .staged
+                .values()
+                .map(|entry| entry.job.legacy_reservation())
+                .sum();
+            if !conditional::legacy_headroom(self.scopes.run)
+                || bytes.saturating_add(offer.job.legacy_reservation())
+                    > conditional::LEGACY_STAGED_BYTES
+            {
+                return Ok(());
+            }
+        }
         let fit = Budget::padded_mib(offer.job.shape.padded_cells);
         let budget = offer.job.effective_budget()?;
         let limit = budget.memory_mib.min(self.machine.mib);
@@ -2470,6 +2483,9 @@ impl<'a> Queue<'a> {
         }) else {
             return Ok(false);
         };
+        if self.layout.is_none() && !conditional::legacy_headroom(self.scopes.run) {
+            return Ok(false);
+        }
         if !Disk::try_lock(self.scopes.run)
             .and_then(|disk| disk.can_launch())
             .unwrap_or(false)
