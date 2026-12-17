@@ -2057,6 +2057,58 @@ fn streaming_offers_a_promoted_child_before_its_provider_is_placed() -> Result<(
             .manifest
             .after_root
     );
+    // Interrupt a second run as soon as the child's speculative lease
+    // and checkpoint are durable. Resume without hints or a replay prefix.
+    use std::{
+        io::{BufRead, BufReader},
+        process::Stdio,
+    };
+    let interrupted = tmp.0.join("interrupted");
+    fs::create_dir(&interrupted)?;
+    fs::copy(run.join("binding.json"), interrupted.join("binding.json"))?;
+    let mut child = command(&interrupted)
+        .env("VLEAN_RECORDING_HINTS", tmp.0.join("child.json"))
+        .env("VLEAN_STREAM_PLAN", "1")
+        .env("LD_PRELOAD", &shim)
+        .env("VLEAN_CERTIFICATE_IO_FAULT", "hold-provider")
+        .env("VLEAN_CERTIFICATE_IO_MARKERS", &tmp.0)
+        .env(
+            "VLEAN_CERTIFICATE_IO_DELAY_KEY",
+            saved["batches"][0]["key"].as_str().unwrap(),
+        )
+        .process_group(0)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let mut offered = false;
+    for line in BufReader::new(child.stdout.take().unwrap()).lines() {
+        let line = line?;
+        if serde_json::from_str::<serde_json::Value>(&line)
+            .is_ok_and(|event| event["event"] == "plan_conditional_kernel")
+        {
+            offered = true;
+            unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
+            break;
+        }
+    }
+    let status = child.wait()?;
+    assert!(offered && !status.success());
+    assert!(!interrupted.join("plan.json").exists());
+    let resumed = planner_output(
+        command(&interrupted)
+            .env("VLEAN_STREAM_PLAN", "1")
+            .env_remove("VLEAN_RECORDING_HINTS"),
+    )?;
+    let log = std::str::from_utf8(&resumed.stderr)?;
+    ensure!(resumed.status.success(), "{log}");
+    let stats = timing(&resumed.stderr)?;
+    assert_eq!(stats["cache_hits"], 1, "{log}");
+    assert_eq!(
+        vlean_plan::pipeline::read_plan(&interrupted)?
+            .manifest
+            .after_root,
+        plan.manifest.after_root
+    );
     Ok(())
 }
 
