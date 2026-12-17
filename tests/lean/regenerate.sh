@@ -20,7 +20,7 @@ lean tests/lean/Excluded.lean -o tests/lean/Excluded.olean
 "$exporter" Init -- OrElse.recOn HAnd.noConfusionType Std.Rci.size.eq_1 compareLex.eq_1 > tests/lean/InitRecorderFailures.ndjson
 "$exporter" Init -- Vector.attach_mk > tests/lean/VectorAttach.ndjson
 lean tests/lean/FoldedProjection.lean -o tests/lean/FoldedProjection.olean
-"$exporter" FoldedProjection -- projection_keeps_match_folded > tests/lean/FoldedProjection.ndjson
+"$exporter" FoldedProjection -- projection_keeps_match_folded folded_match_equals_projection > tests/lean/FoldedProjection.ndjson
 "$exporter" Init -- exists_true_left > tests/lean/ExistsTrueLeft.ndjson
 lean tests/lean/EtaDomain.lean -o tests/lean/EtaDomain.olean
 "$exporter" EtaDomain -- witness > tests/lean/EtaDomain.ndjson
