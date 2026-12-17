@@ -276,9 +276,7 @@ fn restart_reuses_a_singleton_above_the_ordinary_row_limit() -> Result<()> {
     Ok(())
 }
 
-#[test]
-#[ignore = "requires the Mathlib-03 export prefix and a large recording scope"]
-fn record_and_reuse_mathlib_outliers() -> Result<()> {
+fn mathlib_fixture() -> Result<(Source, Budget, LayoutPolicy)> {
     use sha2::{Digest, Sha256};
     let path = std::path::PathBuf::from(std::env::var_os("VLEAN_MATHLIB_EXPORT").unwrap());
     let mut sha = Sha256::new();
@@ -287,8 +285,6 @@ fn record_and_reuse_mathlib_outliers() -> Result<()> {
         format!("{:x}", sha.finalize()),
         "77119e2e4cb020bfe04e838025f39635465b2efd4c1ef80dfc9b63306667ca68"
     );
-    let dir = std::env::temp_dir().join(format!("vlean-checked-outliers-{}", std::process::id()));
-    std::fs::create_dir(&dir)?;
     let ceiling = Budget {
         rows: 5_000_000,
         memory_mib: 131_072,
@@ -300,11 +296,39 @@ fn record_and_reuse_mathlib_outliers() -> Result<()> {
             memory_mib: 32_768,
         },
     };
+    Ok((Source::new(&path)?, ceiling, policy))
+}
+
+#[test]
+#[ignore = "requires the Mathlib-03 export prefix and a large recording scope"]
+fn regroup_mathlib_bridge() -> Result<()> {
+    let (mut src, ceiling, policy) = mathlib_fixture()?;
+    let indices = [74967, 74968, 74970, 74971, 74972, 74973, 74974, 74975];
+    // Measure the full group used in the fixed-target trial without a probe cap.
+    let cert = src.emit_recording(&indices, None, None)?;
+    let checked = vlean_refcheck::check(&cert)?;
+    src.check_exports(&indices, checked.exports.iter().map(core))?;
+    let rows = cert.rules.len() as u64;
+    let shape = src.costs().shape_owned(cert)?;
+    assert_eq!(rows, 1_190_302);
+    assert_eq!(shape.interaction_slots, 75_302_976);
+    let error =
+        choose_layout(indices.len(), false, rows, shape, ceiling, Some(policy)).unwrap_err();
+    assert!(error.is::<BudgetLimit>(), "{error:#}");
+    assert!(choose_layout(1, false, rows, shape, ceiling, Some(policy)).is_ok());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the Mathlib-03 export prefix and a large recording scope"]
+fn record_and_reuse_mathlib_outliers() -> Result<()> {
+    let (mut src, ceiling, policy) = mathlib_fixture()?;
+    let dir = std::env::temp_dir().join(format!("vlean-checked-outliers-{}", std::process::id()));
+    std::fs::create_dir(&dir)?;
     let selection = Selection {
         layout: Some(policy),
         ..Selection::default()
     };
-    let mut src = Source::new(&path)?;
     let units = units(&src, &Coverage::default())?;
     for (index, expected) in [
         (68341, 847260),
