@@ -91,11 +91,8 @@ fn vector_attach_mk_uses_an_alternate_base_derivation() {
 
 #[test]
 fn projection_comparison_keeps_match_folded() {
-    let (env, ds, mut source) = env::load_with_import(Cursor::new(include_str!(
-        "../../../tests/lean/FoldedProjection.ndjson"
-    )))
-    .unwrap();
-    let boundary = Boundary::from_export(&env, &ds, &mut source).unwrap();
-    let cert = emit_selected(env, ds, boundary, &["projection_keeps_match_folded".into()]).unwrap();
-    assert_eq!(vlean_refcheck::check(&cert).unwrap().exports.len(), 1);
+    must_emit_from(
+        include_str!("../../../tests/lean/FoldedProjection.ndjson"),
+        "projection_keeps_match_folded",
+    );
 }
