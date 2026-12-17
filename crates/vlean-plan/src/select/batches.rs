@@ -3494,7 +3494,13 @@ mod record_tests {
             rows: 40_000_000,
             memory_mib: 196_608,
         };
-        let policy = LayoutPolicy::new(ceiling, Some(1_000_000), Some(32_768)).unwrap();
+        let policy = Some(LayoutPolicy {
+            version: LayoutPolicy::VERSION,
+            ordinary: Budget {
+                rows: 1_000_000,
+                memory_mib: 32_768,
+            },
+        });
         let mut shape = cut::KernelShape {
             padded_cells: Budget::MAX_AIR_HEIGHT,
             gkr_leaves: 1 << 25,
@@ -3530,8 +3536,10 @@ mod record_tests {
                 rows,
                 memory_mib: 196_608,
             };
-            let policy =
-                LayoutPolicy::new(ceiling, Some(ordinary.rows), Some(ordinary.memory_mib)).unwrap();
+            let policy = Some(LayoutPolicy {
+                version: LayoutPolicy::VERSION,
+                ordinary,
+            });
             assert_eq!(
                 recording_layout(1, rows, shape, ceiling, policy, Some(196_608)).unwrap(),
                 LayoutTier::Ceiling,
