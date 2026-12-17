@@ -581,23 +581,7 @@ impl Machine {
         let cores = override_value::<usize>("RAYON_NUM_THREADS")?
             .unwrap_or(cores)
             .min(cores);
-        let meminfo = fs::read_to_string("/proc/meminfo")?;
-        let available: u64 = meminfo
-            .lines()
-            .find_map(|line| line.strip_prefix("MemAvailable:"))
-            .and_then(|line| line.split_whitespace().next())
-            .ok_or_else(|| eyre!("missing MemAvailable"))?
-            .parse()?;
-        let mib = (available / 1024)
-            .saturating_sub(768)
-            .min(
-                scopes
-                    .slice
-                    .as_ref()
-                    .map_or(u64::MAX, |(_, m)| m.saturating_sub(1536)),
-            )
-            .min(override_value::<u64>("VLEAN_MACHINE_MEMORY_MIB")?.unwrap_or(u64::MAX));
-        ensure!(mib > 0, "no machine memory available for proof workers");
+        let mib = scopes.worker_capacity_mib("MemAvailable:")?;
         let (default_slots, preferred) = default_threads(cores, mib);
         let slots = override_value::<usize>("VLEAN_CPU_SLOTS")?;
         let weighted = slots.is_none() && mib >= 16_384 && cores >= 4;
@@ -1533,7 +1517,10 @@ impl<'a> Queue<'a> {
                 .env("VLEAN_PLAN_WORKERS", threads.to_string())
                 .env(LEASE_ENV, &control.file)
                 .env(MAX_ENV, self.machine.recording_mib.to_string())
-                .env(KERNEL_MACHINE_MIB_ENV, self.machine.mib.to_string());
+                .env(
+                    KERNEL_MACHINE_MIB_ENV,
+                    self.scopes.layout_capacity_mib()?.to_string(),
+                );
             self.planner_scope = Some(control);
         }
         check_interrupted()?;
@@ -2554,8 +2541,34 @@ impl Scopes<'_> {
         Machine::new(self)?.repair_mib(job)
     }
 
+    fn worker_capacity_mib(&self, field: &str) -> Result<u64> {
+        let meminfo = fs::read_to_string("/proc/meminfo")?;
+        let available: u64 = meminfo
+            .lines()
+            .find_map(|line| line.strip_prefix(field))
+            .and_then(|line| line.split_whitespace().next())
+            .ok_or_else(|| eyre!("missing {field}"))?
+            .parse()?;
+        let mib = (available / 1024)
+            .saturating_sub(768)
+            .min(
+                self.slice
+                    .as_ref()
+                    .map_or(u64::MAX, |(_, m)| m.saturating_sub(1536)),
+            )
+            .min(override_value::<u64>("VLEAN_MACHINE_MEMORY_MIB")?.unwrap_or(u64::MAX));
+        ensure!(mib > 0, "no machine memory available for proof workers");
+        Ok(mib)
+    }
+
+    // Only a permanent host or slice limit can make a new layout require
+    // a cut. The queue still caps every grant at the available memory.
+    pub(super) fn layout_capacity_mib(&self) -> Result<u64> {
+        self.worker_capacity_mib("MemTotal:")
+    }
+
     pub(super) fn kernel_capacity_mib(&self) -> Result<u64> {
-        Ok(Machine::new(self)?.mib)
+        self.worker_capacity_mib("MemAvailable:")
     }
 
     pub(crate) fn recording_mib(&self) -> Result<u64> {

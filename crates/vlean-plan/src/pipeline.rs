@@ -1332,7 +1332,7 @@ impl<'a> Scopes<'a> {
         if matches!(kind, "plan" | "recover-plan") {
             cmd.env(
                 KERNEL_MACHINE_MIB_ENV,
-                self.kernel_capacity_mib()?.to_string(),
+                self.layout_capacity_mib()?.to_string(),
             );
         }
         cmd.stdout(std::process::Stdio::from(std::io::stderr()));
