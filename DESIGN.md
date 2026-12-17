@@ -2820,8 +2820,10 @@ the active index's referenced job files through replacement and storage retries.
 requires the index and its referenced files to match their checksums.
 A whole certificate must fit the private 1 GiB file limit. If encoding
 exceeds the limit, the recorder still owns the checked input and can
-split a supported declaration. An I/O error staging a checked witness
-stops planning. The planner refuses a symlinked cache directory.
+split a supported declaration. With adaptive limits, an I/O error staging a
+checked witness stops planning. With a single budget, a failed optional
+cache write still allows later repair. The planner refuses a symlinked
+cache directory.
 If the streamed planner runs out of storage while committing the index, it fails
 without pruning files workers may still be using. After freeing storage, rerun in
 the same work directory to resume.

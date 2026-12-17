@@ -2010,8 +2010,14 @@ fn check_speculative_groups(independent: Option<usize>) -> Result<()> {
     );
     let plan_json: serde_json::Value =
         serde_json::from_slice(&fs::read(baseline.join("plan.json"))?)?;
-    let first = &plan_json["batches"][0];
-    assert_eq!(first["indices"][0], 0);
+    // Either independent root can finish first. Delay the batch providing
+    // baseP, regardless of the order observed in the baseline run.
+    let first = plan_json["batches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|batch| batch["indices"][0] == 0)
+        .unwrap();
     assert!(first["indices"].as_array().unwrap().len() > 1);
 
     let run = tmp.0.join("stream");
