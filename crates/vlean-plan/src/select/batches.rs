@@ -315,6 +315,32 @@ fn extended_grant_mib(current: u64, max: u64) -> u64 {
     current.max(initial).min(max)
 }
 
+// A probe has already consumed its original queue entry. A direct
+// extension still owns the range or pending retry it was drawn from.
+#[derive(Clone, Copy)]
+enum OrderedSource {
+    Probe,
+    Pending,
+    Range,
+}
+
+impl OrderedSource {
+    fn consume(self, request: &Request, next: &mut usize, pending: &mut VecDeque<Request>) {
+        let index = request.index;
+        match self {
+            Self::Probe => debug_assert!(request.extended),
+            Self::Pending => {
+                let retry = pending.pop_front().expect("pending recorder request");
+                debug_assert_eq!(retry.index, index);
+            }
+            Self::Range => {
+                debug_assert_eq!(*next, index);
+                *next += 1;
+            }
+        }
+    }
+}
+
 // Keep at least one slot and its memory for ordinary work. An extended
 // recorder can still exceed this estimate. The hard planning scope remains
 // in force, with the isolated retry path for a killed recorder.
@@ -1385,13 +1411,15 @@ impl Recorder<'_> {
                 .clone()
                 .filter(|job| job.extended_unit.is_some())
                 .count();
+            let running = active.clone().any(|job| job.index == index);
             let reservations = active.map(|job| job.reserved_mib).sum();
             let may_dispatch = self.refresh_memory(reservations)?;
             while self.next < limit && self.buffered.contains_key(&self.next) {
                 self.next += 1;
             }
             let mut probes = self.extension_probes(index, &units, consumer);
-            let direct = self.selection.layout.is_some()
+            let direct = !running
+                && self.selection.layout.is_some()
                 && self.selection.record_rows.is_none()
                 && matches!(units.as_slice(), [i] if self.units[*i].work.rows > self.budget.batch_recording_limit(1))
                 && !self.buffered.contains_key(&index);
@@ -1455,29 +1483,39 @@ impl Recorder<'_> {
                     && reserved.saturating_add(extended_mib) <= self.available_mib
                     && (extending as u64 + 1) * extended_mib + self.ordinary_mib
                         <= self.available_mib;
-                let mut request = if let Some(job) = probes.pop_if(|_| can_extend && !required) {
-                    let probe = self.buffered.remove(&job).unwrap();
-                    timings.worker.add(probe.timings);
-                    timings.rerecordings += 1;
-                    timings.pooled_extensions += 1;
-                    timings.speculative_extensions += usize::from(job != index);
-                    Request {
-                        extended: true,
-                        ..Request::new(job, probe.indices)
-                    }
-                } else if ordered_probe && self.buffered.contains_key(&index) {
-                    // Let enough existing reservations finish to start the
-                    // required retry before admitting further speculation.
-                    memory_gated = true;
-                    break;
-                } else if let Some(retry) = retry {
-                    Request::new(retry.index, retry.units.clone())
-                } else if self.next < limit {
-                    Request::new(self.next, consumer.speculate(&self.groups[self.next]))
-                } else {
-                    lookahead_gated = limit < self.groups.len();
-                    break;
-                };
+                let (mut request, source) =
+                    if let Some(job) = probes.pop_if(|_| can_extend && !required) {
+                        let probe = self.buffered.remove(&job).unwrap();
+                        timings.worker.add(probe.timings);
+                        timings.rerecordings += 1;
+                        timings.pooled_extensions += 1;
+                        timings.speculative_extensions += usize::from(job != index);
+                        (
+                            Request {
+                                extended: true,
+                                ..Request::new(job, probe.indices)
+                            },
+                            OrderedSource::Probe,
+                        )
+                    } else if ordered_probe && self.buffered.contains_key(&index) {
+                        // Let enough existing reservations finish to start the
+                        // required retry before admitting further speculation.
+                        memory_gated = true;
+                        break;
+                    } else if let Some(retry) = retry {
+                        (
+                            Request::new(retry.index, retry.units.clone()),
+                            OrderedSource::Pending,
+                        )
+                    } else if self.next < limit {
+                        (
+                            Request::new(self.next, consumer.speculate(&self.groups[self.next])),
+                            OrderedSource::Range,
+                        )
+                    } else {
+                        lookahead_gated = limit < self.groups.len();
+                        break;
+                    };
                 if direct && can_extend && request.index == index && request.units == units {
                     request.extended = true;
                     timings.pooled_extensions += 1;
@@ -1515,11 +1553,8 @@ impl Recorder<'_> {
                             "speculative": request.index != index, "active": active_width + 1,
                             "reserved_mib": reserved, "available_mib": self.available_mib})
                     );
-                } else if retry.is_some() {
-                    self.pending.pop_front();
-                } else {
-                    self.next += 1;
                 }
+                source.consume(&request, &mut self.next, &mut self.pending);
                 worker.job = Some(Job {
                     index: request.index,
                     reserved_mib: reserve,
@@ -3594,6 +3629,24 @@ mod record_tests {
         }
         std::fs::remove_dir_all(run)?;
         Ok(())
+    }
+
+    #[test]
+    fn direct_extensions_consume_each_ordered_request_once() {
+        let mut next = 0;
+        let mut pending = VecDeque::from([Request::new(8, vec![2]), Request::new(9, vec![3])]);
+        let mut extended = Request::new(next, vec![0]);
+        extended.extended = true;
+        OrderedSource::Range.consume(&extended, &mut next, &mut pending);
+        assert_eq!(next, 1);
+        assert_eq!(pending.front().unwrap().index, 8);
+        extended.index = 8;
+        OrderedSource::Pending.consume(&extended, &mut next, &mut pending);
+        assert_eq!(pending.front().unwrap().index, 9);
+        extended.index = 0;
+        OrderedSource::Probe.consume(&extended, &mut next, &mut pending);
+        assert_eq!(next, 1);
+        assert_eq!(pending.front().unwrap().index, 9);
     }
 
     #[test]
