@@ -1957,6 +1957,126 @@ fn streaming_records_packed_groups_behind_a_narrow_frontier() -> Result<()> {
     check_speculative_groups(None)
 }
 
+fn streaming_starts_ranked_expensive_singletons_before_their_provider() -> Result<()> {
+    use serde_json::{json, Value};
+    use sha2::{Digest, Sha256};
+    use vlean_plan::pipeline::read_plan;
+
+    let tmp = TempDir::new()?;
+    let input = tmp.0.join("expensive.ndjson");
+    let mut export = fs::read_to_string(fixture())?;
+    export.truncate(export.find(r#"{"in":3,"str""#).unwrap());
+    for i in 3..=6 {
+        export.push_str(&format!(
+            "{{\"in\":{i},\"str\":{{\"pre\":0,\"str\":\"costly{i}\"}}}}\n\
+             {{\"axiom\":{{\"isUnsafe\":false,\"levelParams\":[],\"name\":{i},\"type\":1}}}}\n"
+        ));
+    }
+    fs::write(&input, &export)?;
+    let sha = format!("{:x}", Sha256::digest(export.as_bytes()));
+    let hints = tmp.0.join("hints.json");
+    let admissions = json!([
+        {"index": 1, "name": "baseProof", "seconds": 1},
+        {"index": 2, "name": "costly3", "seconds": 10},
+        {"index": 3, "name": "costly4", "seconds": 20},
+        {"index": 4, "name": "costly5", "seconds": -1},
+        {"index": 5, "name": "wrongName", "seconds": 100}
+    ]);
+    fs::write(
+        &hints,
+        serde_json::to_vec(&json!({"export_sha256": sha, "admissions": admissions}))?,
+    )?;
+    let wrong_export = "0".repeat(64);
+    let cases: [(_, _, _, _, &[usize]); 5] = [
+        ("two-slots", 4, "65000", &sha, &[3, 2]),
+        ("ordinary-slot", 2, "65000", &sha, &[3]),
+        ("small-lease", 4, "12000", &sha, &[]),
+        ("wrong-export", 4, "65000", &wrong_export, &[]),
+        ("transport-retry", 4, "65000", &sha, &[3, 2]),
+    ];
+    for (name, workers, headroom, binding_export, expected) in cases {
+        let run = tmp.0.join(name);
+        fs::create_dir(&run)?;
+        fs::write(
+            run.join("binding.json"),
+            serde_json::to_vec(&json!({"export": binding_export}))?,
+        )?;
+        let mut command = Command::new(std::env::current_exe()?);
+        command
+            .env("VLEAN_PLAN_TEST_HEADROOM_MIB", headroom)
+            .env("VLEAN_PLAN_WORKERS", workers.to_string())
+            .env("VLEAN_STREAM_PLAN", "1")
+            .env("VLEAN_PLAN_TEST_ADAPTIVE", "1")
+            .env("VLEAN_RECORDING_HINTS", &hints)
+            .arg("plan-fixture")
+            .arg(&input)
+            .arg(&run)
+            .args(["--strict", "--rows", "1000"]);
+        if name == "transport-retry" {
+            command.env("VLEAN_PLAN_TEST_WORKER_FAULT", "extended:0:kill");
+        }
+        let output = planner_output(&mut command)?;
+        let stderr = std::str::from_utf8(&output.stderr)?;
+        ensure!(output.status.success(), "{name}: {stderr}");
+        let starts: Vec<_> = stderr
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter(|event| event["event"] == "plan_extension" && event["proactive"] == true)
+            .collect();
+        assert_eq!(
+            starts
+                .iter()
+                .map(|event| event["unit"].as_u64().unwrap() as usize)
+                .collect::<Vec<_>>(),
+            expected,
+            "{name}: {stderr}"
+        );
+        assert!(starts
+            .iter()
+            .all(|event| event["missing_static_cores"] == 1));
+        if name == "transport-retry" {
+            assert!(timing(&output.stderr)?["retries"].as_u64().unwrap() >= 1);
+        }
+        let plan = read_plan(&run)?;
+        assert!(plan.excluded.is_empty());
+        let mut covered = Vec::new();
+        for batch in &plan.batches {
+            assert!(batch.indices.contains(&0) || covered.contains(&0), "{name}");
+            covered.extend_from_slice(&batch.indices);
+        }
+        covered.sort_unstable();
+        assert_eq!(covered, [0, 1, 2, 3, 4, 5], "{name}");
+        let batches = serde_json::to_value(&plan.batches)?;
+        for &i in expected {
+            assert!(batches.as_array().unwrap().iter().any(|batch| {
+                batch["indices"] == json!([i]) && batch["extended_recording"] == true
+            }));
+        }
+        if name == "two-slots" {
+            let Some(shim) = certificate_io_fixture(&tmp.0)? else {
+                continue;
+            };
+            let jobs = published_jobs(&output.stdout);
+            ensure!(!jobs.is_empty(), "missing published jobs");
+            let resumed = replay_published_prefix(
+                command.env_remove("VLEAN_RECORDING_HINTS"),
+                &input,
+                &run,
+                &tmp.0,
+                &shim,
+                &jobs,
+            )?;
+            ensure!(
+                resumed.status.success(),
+                "{}",
+                String::from_utf8_lossy(&resumed.stderr)
+            );
+            assert_eq!(published_jobs(&resumed.stdout), jobs);
+        }
+    }
+    Ok(())
+}
+
 fn streaming_keeps_ready_roots_and_their_children_out_of_speculation() -> Result<()> {
     check_speculative_groups(Some(31))
 }
@@ -2068,6 +2188,16 @@ fn check_speculative_groups(independent: Option<usize>) -> Result<()> {
 }
 
 fn streaming_waits_for_actual_literal_imports_and_skips_a_base_block() -> Result<()> {
+    check_streaming_literal_imports(false)
+}
+
+fn proactive_streaming_waits_for_actual_literal_imports() -> Result<()> {
+    check_streaming_literal_imports(true)
+}
+
+fn check_streaming_literal_imports(proactive: bool) -> Result<()> {
+    use serde_json::{json, Value};
+    use sha2::{Digest, Sha256};
     use vlean_plan::pipeline::read_plan;
 
     let tmp = TempDir::new()?;
@@ -2082,7 +2212,7 @@ fn streaming_waits_for_actual_literal_imports_and_skips_a_base_block() -> Result
 {"in":1885,"str":{"pre":0,"str":"greeting"}}
 {"def":{"all":[1885],"hints":{"regular":1},"levelParams":[],"name":1885,"safety":"safe","type":7694,"value":8534}}
 "#);
-    fs::write(&input, export)?;
+    fs::write(&input, &export)?;
     let command = |run: &Path, workers: &str| {
         let mut cmd = Command::new(std::env::current_exe().unwrap());
         cmd.env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000")
@@ -2100,8 +2230,8 @@ fn streaming_waits_for_actual_literal_imports_and_skips_a_base_block() -> Result
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let json: serde_json::Value = serde_json::from_slice(&fs::read(baseline.join("plan.json"))?)?;
-    let key = json["batches"]
+    let saved: Value = serde_json::from_slice(&fs::read(baseline.join("plan.json"))?)?;
+    let key = saved["batches"]
         .as_array()
         .unwrap()
         .iter()
@@ -2110,11 +2240,49 @@ fn streaming_waits_for_actual_literal_imports_and_skips_a_base_block() -> Result
         .as_str()
         .unwrap();
     let stream = tmp.0.join("stream");
+    let mut streaming = command(&stream, "6");
+    if proactive {
+        let greeting = read_plan(&baseline)?
+            .batches
+            .iter()
+            .find_map(|batch| {
+                batch
+                    .units
+                    .iter()
+                    .position(|name| name == "greeting")
+                    .map(|at| batch.indices[at])
+            })
+            .unwrap();
+        let sha = format!("{:x}", Sha256::digest(export.as_bytes()));
+        fs::create_dir(&stream)?;
+        fs::write(
+            stream.join("binding.json"),
+            serde_json::to_vec(&json!({"export": sha}))?,
+        )?;
+        let hints = tmp.0.join("hints.json");
+        fs::write(
+            &hints,
+            serde_json::to_vec(&json!({
+                "export_sha256": sha,
+                "admissions": [{"index": greeting, "name": "greeting", "seconds": 50}]
+            }))?,
+        )?;
+        streaming
+            .env("VLEAN_PLAN_TEST_ADAPTIVE", "1")
+            .env("VLEAN_RECORDING_HINTS", hints);
+    }
     let output = planner_output(
-        command(&stream, "6")
+        streaming
             .env("VLEAN_STREAM_PLAN", "1")
             .env("LD_PRELOAD", &shim)
-            .env("VLEAN_CERTIFICATE_IO_FAULT", "hold-provider")
+            .env(
+                "VLEAN_CERTIFICATE_IO_FAULT",
+                if proactive {
+                    "reorder"
+                } else {
+                    "hold-provider"
+                },
+            )
             .env("VLEAN_CERTIFICATE_IO_MARKERS", &tmp.0)
             .env("VLEAN_CERTIFICATE_IO_DELAY_KEY", key),
     )?;
@@ -2143,6 +2311,24 @@ fn streaming_waits_for_actual_literal_imports_and_skips_a_base_block() -> Result
         .position(|batch| batch.units.iter().any(|name| name == "greeting"))
         .unwrap();
     assert!(provider < greeting);
+    if proactive {
+        let batch = &planned.batches[greeting];
+        assert_eq!(batch.units, ["greeting"]);
+        assert_eq!(serde_json::to_value(batch)?["extended_recording"], true);
+        let char_core = planned
+            .manifest
+            .batches
+            .iter()
+            .flatten()
+            .find(|entry| entry.name == "Char.ofNat")
+            .unwrap()
+            .core()?;
+        assert!(batch
+            .imports
+            .iter()
+            .any(|import| { vlean_hash::to_u32s(&char_core) == import.core }));
+        return Ok(());
+    }
 
     let base = tmp.0.join("base");
     let output = planner_output(command(&base, "1").args(["--first", "9"]))?;
@@ -2534,6 +2720,11 @@ fn main() -> std::process::ExitCode {
             false,
         ),
         (
+            stringify!(streaming_starts_ranked_expensive_singletons_before_their_provider),
+            streaming_starts_ranked_expensive_singletons_before_their_provider,
+            true,
+        ),
+        (
             stringify!(streaming_keeps_ready_roots_and_their_children_out_of_speculation),
             streaming_keeps_ready_roots_and_their_children_out_of_speculation,
             false,
@@ -2542,6 +2733,11 @@ fn main() -> std::process::ExitCode {
             stringify!(streaming_waits_for_actual_literal_imports_and_skips_a_base_block),
             streaming_waits_for_actual_literal_imports_and_skips_a_base_block,
             false,
+        ),
+        (
+            stringify!(proactive_streaming_waits_for_actual_literal_imports),
+            proactive_streaming_waits_for_actual_literal_imports,
+            true,
         ),
         (
             stringify!(streaming_replays_a_partial_cut),

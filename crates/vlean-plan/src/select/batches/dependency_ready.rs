@@ -1039,6 +1039,9 @@ pub(super) fn run(
                     }
                 };
             let original_index = request.index;
+            // A speculative admission can record from the input interfaces.
+            // Only initial dispatch bypasses the static gate. Replies and
+            // retries still go through their normal dependency checks.
             let mut request = if dispatch == Dispatch::Gated {
                 let Some(request) =
                     queue.check_static(request, consumer, providers, &mut recorder.next_retry)?
@@ -1082,7 +1085,7 @@ pub(super) fn run(
                     serde_json::json!({"event": "plan_extension", "unit": request.units[0],
                         "speculative": true, "active": queue.active.len() + 1,
                         "proactive": dispatch == Dispatch::ProactiveExtension,
-                        "pending_providers": ready.missing[request.units[0]],
+                        "missing_static_cores": ready.missing[request.units[0]],
                         "reserved_mib": reserved, "available_mib": recorder.available_mib})
                 );
             }
