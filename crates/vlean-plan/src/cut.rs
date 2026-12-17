@@ -531,10 +531,17 @@ fn split_measured_checked(
     measure: impl Fn(Cow<'_, Certificate>) -> Result<Cost>,
 ) -> Result<Vec<Piece>> {
     let mut pieces = vec![];
-    search(source, expected, budget, measure, |piece| {
-        pieces.push(piece);
-        Ok(())
-    })?;
+    search(
+        source,
+        expected,
+        budget,
+        RANKED_CUT_THRESHOLD,
+        measure,
+        |piece| {
+            pieces.push(piece);
+            Ok(())
+        },
+    )?;
     check_import_agreement(pieces.iter().map(|p| &p.certificate))?;
     Ok(pieces)
 }
@@ -550,15 +557,19 @@ pub(crate) fn split_owned_each(
         Cow::Owned(source),
         expected,
         budget,
+        RANKED_CUT_THRESHOLD,
         |c| costs.search_cost(c),
         accept,
     )
 }
 
+const RANKED_CUT_THRESHOLD: usize = 4096;
+
 fn search(
     source: Cow<'_, Certificate>,
     expected: &CheckedBatch,
     budget: Budget,
+    ranked_cut_threshold: usize,
     measure: impl Fn(Cow<'_, Certificate>) -> Result<Cost>,
     mut accept: impl FnMut(Piece) -> Result<()>,
 ) -> Result<()> {
@@ -630,7 +641,9 @@ fn search(
         // successive substantial cuts. Compare the highest-ranked candidate
         // at each scale first. Adjacent providers often have nearly equal
         // cones and each exact measurement can rebuild the whole consumer.
-        if candidates.len() > 4096 && source_rows > budget.rows {
+        // Reaching this point means the consumer did not fit the cut budget,
+        // which can happen even when its rows fit.
+        if candidates.len() > ranked_cut_threshold {
             let exclusive = d.exclusive_sizes(&remaining);
             let inclusive = d.cone_sizes();
             let target = remaining.len().div_ceil(2).min(budget.rows as usize);
@@ -807,6 +820,68 @@ mod tests {
         assert_eq!(costs.measure_from(Cow::Owned(cert))?, measured);
         Ok(())
     }
+
+    #[test]
+    fn ranks_cuts_when_only_memory_overflows() -> Result<()> {
+        // Use a recorded derivation large enough for the cone-size sketch.
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/data/bytearray-extract-append.bin");
+        let cert = Certificate::read(
+            std::io::BufReader::new(std::fs::File::open(path)?),
+            vlean_cert::Format::Bincode,
+            1 << 24,
+        )?;
+        let checked = vlean_refcheck::check(&cert)?;
+        let overflow = 1 << 30;
+        let budget = Budget {
+            rows: cert.rules.len() as u64,
+            memory_mib: Budget::padded_mib(1),
+        };
+        assert!(Budget::padded_mib(overflow) > budget.memory_mib);
+        let measured_residual = std::cell::Cell::new(false);
+        let mut pieces = Vec::new();
+        search(
+            Cow::Borrowed(&cert),
+            &checked,
+            budget,
+            0,
+            |piece| {
+                let admits = piece.rules.iter().any(|r| r.rule.starts_with("adm-"));
+                let has_cut_import = piece.boundary.as_ref().is_some_and(|boundary| {
+                    boundary
+                        .imports
+                        .iter()
+                        .any(|import| matches!(import, ImportEntry::Judgment { .. }))
+                });
+                if admits && has_cut_import {
+                    measured_residual.set(true);
+                }
+                Ok(Cost {
+                    rows: piece.rules.len() as u64,
+                    padded_cells: if admits && !has_cut_import {
+                        overflow
+                    } else {
+                        1
+                    },
+                    ..Cost::default()
+                })
+            },
+            |piece| {
+                // Ranked candidates measure the remaining admission before publishing.
+                assert!(measured_residual.get());
+                pieces.push(piece.certificate);
+                Ok(())
+            },
+        )?;
+        assert_eq!(pieces.len(), 2);
+        let inputs = pieces.iter().collect::<Vec<_>>();
+        assert_eq!(
+            vlean_refcheck::check(&glue(&inputs)?)?.exports,
+            checked.exports
+        );
+        Ok(())
+    }
+
     #[test]
     fn releasing_unreachable_rows_preserves_cut_bytes() -> Result<()> {
         let path =
