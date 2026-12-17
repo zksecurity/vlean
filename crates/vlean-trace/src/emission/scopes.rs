@@ -2,6 +2,9 @@ use super::*;
 use std::collections::{BTreeSet, HashSet};
 use vlean_cert::schema::FieldType;
 
+#[cfg(test)]
+mod tests;
+
 #[derive(Default)]
 struct ScopeVisits {
     expressions: HashSet<E>,
