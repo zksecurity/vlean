@@ -1,0 +1,6 @@
+{
+  "challenge_module": "Challenge",
+  "solution_module": "Main",
+  "theorem_names": ["riemannHypothesis"],
+  "permitted_axioms": ["propext", "Classical.choice", "Quot.sound"]
+}
