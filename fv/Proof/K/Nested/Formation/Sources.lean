@@ -133,4 +133,39 @@ theorem sources_of_history (h : Admits ds before) :
   exact ⟨src, cover, fun store checked history =>
     selected_of_covers cover (requestsTyped_of_history store checked history)⟩
 
+/-- The premises on the history in `Typing.BatchFacts`, without its source
+requests, interpret the rows before a certificate. -/
+theorem history_of_batch {refs : Expressions.References} {log : J0.Log} {arena : Nat → Vector F 8}
+    (inv : Judgment.Inventory key) (batch : Batch key params pvs heights traces events)
+    (replay : ExportCore.SetupReplay arena params log) (compress : UnitCompressLogged log events)
+    (good : ¬J0.Bad log) (store : Judgment.StoreFacts d refs log traces events)
+    (imports : ImportsBacked log (Judgment.EntryMeaning before refs log) events)
+    (types : Judgment.LocalTypes key params pvs traces events d before log first.val)
+    (below : Point.Below key params pvs traces events (d.reading traces) before first.val) :
+    View.Prefix key params pvs traces events d before first.val where
+  ranks := (Bool.and_eq_true_iff.mp inv.delta).2
+  types := Judgment.readsConstType_of_local inv.declarations batch replay compress good imports
+    store.external store.slots types
+  below := below
+
+/-- The source list of an admitted history supplies the four premises at every
+certificate of a checked batch, from the other history premises of
+`Typing.BatchFacts`. -/
+theorem sources_of_batch (h : Admits ds before) :
+    ∃ src : Sources before (sourceGroups ds), Sources.Covers src ∧
+      ∀ {key : OracleCircuit} {params : Array F} {pvs : List (Array F)} {heights : List (Option Nat)}
+        {traces : List (Option Trace)} {events : List Event} {d : Decoders} {block first : F}
+        {refs : Expressions.References} {log : J0.Log} {arena : Nat → Vector F 8},
+        Judgment.Inventory key → View.checkInventory key = true →
+        Batch key params pvs heights traces events → ExportCore.SetupReplay arena params log →
+        UnitCompressLogged log events → ¬J0.Bad log → Judgment.StoreFacts d refs log traces events →
+        ImportsBacked log (Judgment.EntryMeaning before refs log) events →
+        Judgment.LocalTypes key params pvs traces events d before log first.val →
+        Point.Below key params pvs traces events (d.reading traces) before first.val →
+        SourcesSelected events d traces block first src := by
+  obtain ⟨src, cover, supplied⟩ := sources_of_history h
+  exact ⟨src, cover, fun inv checked batch replay compress good store imports types below =>
+    supplied ⟨batch, inv.expressions, inv.arrays, store.agrees⟩ checked
+      (history_of_batch inv batch replay compress good store imports types below)⟩
+
 end VLean.K.Nested.Formation

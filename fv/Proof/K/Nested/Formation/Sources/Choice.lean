@@ -87,4 +87,10 @@ theorem sources_of_admits (h : Admits ds before) :
     rw [record_unique h valid best.1 kind (best.2.2 e valid rfl kind) best.2.1.symm]
     exact List.mem_map_of_mem (here (typedAt valid))
 
+/-- A covering list holds every member of the earlier groups. -/
+theorem Covers.former {src : Sources before (sourceGroups ds)} (cover : Covers src) (h : Admits ds before)
+    {g : SourceGroup} {m : SourceMember} (group : g ∈ sourceGroups ds) (member : m ∈ g.members) :
+    SourceEntry.former g m ∈ src.entries :=
+  cover.family (former_valid h group member) trivial
+
 end VLean.K.Nested.Formation.Sources

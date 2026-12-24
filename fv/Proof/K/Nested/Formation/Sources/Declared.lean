@@ -248,23 +248,31 @@ private theorem listed {d : Declaration} (mem : d ∈ ds) : ∃ roles, declFacts
     · obtain ⟨roles, sub⟩ := ih earlier
       exact ⟨roles, fun _ h => List.mem_append_right _ (sub h)⟩
 
+private theorem block_published (h : Admits ds Γ) {b : Block} (o : Origin ds b) :
+    ∀ f ∈ blockFacts b, f.holds Γ := by
+  intro f hf
+  refine (admits_inv h).1 f ?_
+  rcases o with fam | ⟨p, nested, rfl⟩
+  · obtain ⟨roles, sub⟩ := listed fam
+    exact sub (List.mem_append_right _ hf)
+  · obtain ⟨roles, sub⟩ := listed nested
+    exact sub (List.mem_append_right _ (List.mem_append_right _ hf))
+
+/-- The family data of a member of the history. -/
+theorem former_published (h : Admits ds Γ) {b : Block} (o : Origin ds b) {m : Families.Member}
+    (hm : m ∈ b.members) :
+    Γ.2.indData m.former.index b.numParams m.numIndices m.ctors.length b.recursive.toNat :=
+  block_published h o (.indData ..) (List.mem_flatMap.mpr ⟨m, hm, List.mem_cons_self ..⟩)
+
 /-- The constructor link and data of a member of the history. -/
 theorem ctor_published (h : Admits ds Γ) {b : Block} (o : Origin ds b) {m : Families.Member}
     (hm : m ∈ b.members) {j : Nat} {c : Constructor} (at_ : m.ctors[j]? = some c) :
     Γ.2.ctorOf c.index m.former.index j ∧ Γ.2.ctorData c.index b.numParams c.numFields 0 := by
-  have inside : ∀ f ∈ blockFacts b, f.holds Γ := by
-    intro f hf
-    refine (admits_inv h).1 f ?_
-    rcases o with fam | ⟨p, nested, rfl⟩
-    · obtain ⟨roles, sub⟩ := listed fam
-      exact sub (List.mem_append_right _ hf)
-    · obtain ⟨roles, sub⟩ := listed nested
-      exact sub (List.mem_append_right _ (List.mem_append_right _ hf))
   have both : ∀ f ∈ [Fact.ctorOf c.index m.former.index j, .ctorData c.index b.numParams c.numFields 0],
       f ∈ blockFacts b := fun f hf =>
     List.mem_flatMap.mpr ⟨m, hm, List.mem_cons_of_mem _ (List.mem_flatMap.mpr
       ⟨(c, j), List.mk_mem_zipIdx_iff_getElem?.mpr at_, hf⟩)⟩
-  exact ⟨inside _ (both _ (List.mem_cons_self ..)),
-    inside _ (both _ (List.mem_cons_of_mem _ (List.mem_singleton_self _)))⟩
+  exact ⟨block_published h o _ (both _ (List.mem_cons_self ..)),
+    block_published h o _ (both _ (List.mem_cons_of_mem _ (List.mem_singleton_self _)))⟩
 
 end VLean.K.Nested.Formation.Sources

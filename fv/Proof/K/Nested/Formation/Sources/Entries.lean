@@ -152,23 +152,41 @@ theorem record_unique (h : Admits ds before) {e e' : SourceEntry}
   obtain ⟨_, typed'⟩ := valid_typed valid'
   rw [record, record', value_eq h valid valid' same, (type_unique h typed (same ▸ typed')).1]
 
-/-- A constructor of a valid former is valid at its published field count. -/
+private theorem entry_typed (h : Admits ds before) {b : Block} (o : Origin ds b) {e : Entry}
+    (he : e ∈ b.entries) : before.1.constType e.constant.index e.universes e.constant.type 0 := by
+  refine (typed_iff h _ _ _ _).mpr ?_
+  have inside := List.mem_map_of_mem
+    (f := fun e : Entry => (e.constant.index, e.universes, e.constant.type)) he
+  rcases o with fam | ⟨p, nested, rfl⟩
+  · exact List.mem_flatMap.mpr ⟨_, fam, inside⟩
+  · exact List.mem_flatMap.mpr ⟨_, nested, List.mem_append_left _ inside⟩
+
+/-- Every member of an earlier group is a valid former entry. -/
+theorem former_valid (h : Admits ds before) {g : SourceGroup} {m : SourceMember}
+    (group : g ∈ sourceGroups ds) (member : m ∈ g.members) :
+    (SourceEntry.former g m).valid before (sourceGroups ds) := by
+  have groupMem := group
+  have memberMem := member
+  obtain ⟨b, o, rfl⟩ := group_origin group
+  obtain ⟨i, y, at_, rfl⟩ := member_origin member
+  have typed := entry_typed h o (former_entry at_)
+  refine ⟨⟨0, typed⟩, type_syntax h typed, groupMem, memberMem, ?_⟩
+  simpa only [sourceMember, SourceGroup.ofBlock, List.length_map]
+    using former_published h o (List.mem_of_getElem? at_)
+
+/-- Every constructor of an earlier group is a valid entry at its published
+field count. -/
 theorem ctor_valid (h : Admits ds before) {g : SourceGroup} {m : SourceMember}
     (group : g ∈ sourceGroups ds) (member : m ∈ g.members) {j : Nat} {c : Constant}
     (position : m.ctors[j]? = some c) :
     ∃ nf, (SourceEntry.ctor g m c j nf).valid before (sourceGroups ds) := by
-  have listed := group
+  have groupMem := group
+  have memberMem := member
   obtain ⟨b, o, rfl⟩ := group_origin group
   obtain ⟨i, y, at_, rfl⟩ := member_origin member
   obtain ⟨k, hit, rfl⟩ := ctor_origin position
   obtain ⟨link, data⟩ := ctor_published h o (List.mem_of_getElem? at_) hit
-  have typed : before.1.constType k.index b.numUniverses k.type 0 := by
-    refine (typed_iff h _ _ _ _).mpr ?_
-    have inside := List.mem_map_of_mem
-      (f := fun e : Entry => (e.constant.index, e.universes, e.constant.type)) (ctor_entry at_ hit)
-    rcases o with fam | ⟨p, nested, rfl⟩
-    · exact List.mem_flatMap.mpr ⟨_, fam, inside⟩
-    · exact List.mem_flatMap.mpr ⟨_, nested, List.mem_append_left _ inside⟩
-  exact ⟨k.numFields, ⟨0, typed⟩, type_syntax h typed, listed, member, position, link, 0, data⟩
+  have typed := entry_typed h o (ctor_entry at_ hit)
+  exact ⟨k.numFields, ⟨0, typed⟩, type_syntax h typed, groupMem, memberMem, position, link, 0, data⟩
 
 end VLean.K.Nested.Formation.Sources
