@@ -7,7 +7,6 @@ set_option autoImplicit false
 namespace VLean.K.ClosedExpr
 open Swirl J0 ExportCore
 open private route steps scalarStep steps_logged scalar_logged from Proof.K.OpenExpr.Hash
-open private root_digest from Proof.K.ExportCore.SetupReplay
 
 abbrev SeedIndex := Fin 6
 

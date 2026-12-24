@@ -27,7 +27,7 @@ import Proof.K.Judgment.Binders.Rows
 import Proof.K.Judgment.Constants.Rows
 import Proof.K.LevelHash.Routing
 import Proof.K.Slot.Inventory
-import Proof.K.Slot.Owner
+import Proof.K.Slot.Sources
 import Proof.K.Expressions.Air
 import Proof.K.ClosedExpr.Hash
 import Proof.K.ClosedExpr.Literal
@@ -107,6 +107,18 @@ private def checkSlotMutations (key : OracleCircuit) : Bool :=
   !Slot.checkInventory (edit 203 fun a =>
     { a with interactions := a.interactions.modify 3 fun it => { it with count := .cur 30 } })
 
+/- Reject a missing rank branch, a detached import CORE, and damage to
+either the ordinary or the grouped computation of a declaration. -/
+private def checkSourceMutations (key : OracleCircuit) : Bool :=
+  let redirect (id reg : Nat) : OracleCircuit :=
+    { key with circuit := { key.circuit with airs := key.circuit.airs.map fun a =>
+      if a.id == id then { a with
+        interactions := a.interactions.modify reg fun it => { it with bus := 0 } }
+      else a } }
+  !Slot.checkOwner (redirect 11 37) && !Slot.checkOwner (redirect 11 41) &&
+  !Slot.checkSources (redirect 50 10) && !Slot.checkSources (redirect 211 231) &&
+  !Slot.checkSources (redirect 203 38) && !Slot.checkSources (redirect 242 1902)
+
 def checkConcrete : IO Unit := do
   Compression.checkConcrete
   let some key := Generated.decodeCircuitChecked (fun _ => #[])
@@ -157,6 +169,9 @@ def checkConcrete : IO Unit := do
   unless Slot.checkInventory candidate && Slot.checkOwner candidate && checkSlotMutations candidate do
     throw (IO.userError "K slot checks or mutation controls failed")
   IO.println "Matched AIR 11 slot constraints and owner requests and rejected five invalid key variants"
+  unless Slot.checkSources candidate && checkSourceMutations candidate do
+    throw (IO.userError "K slot source checks or mutation controls failed")
+  IO.println "Matched 11 import and 24 admission providers and rejected six invalid key variants"
   unless Expressions.checkInventory candidate do
     throw (IO.userError "K expression constructor or attribute constraints changed")
   IO.println "Matched the constructor and attribute constraints on all four expression AIRs"

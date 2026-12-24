@@ -11,7 +11,6 @@ set_option autoImplicit false
 namespace VLean.K.ExportCore
 open Swirl J0
 open EndToEnd.Encoder (theoremHeader)
-open private root_digest from Proof.K.ExportCore.SetupReplay
 
 private def infoHeader (tag size : F) : Digest := [tag, size, 0, 0, 0, 0, 0, 0]
 

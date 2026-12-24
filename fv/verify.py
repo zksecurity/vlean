@@ -1373,6 +1373,18 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Slot.owner_of_read",
             "VLean.K.Slot.owner_of_request",
         ],
+        "Proof.K.Slot.Sources": [
+            "VLean.K.Slot.source_quotient",
+            "VLean.K.Slot.slot_address",
+        ],
+        "Proof.K.Slot.SourceRow": [
+            "VLean.K.Slot.source_of_request",
+            "VLean.K.Slot.SourceRow.address",
+            "VLean.K.Slot.SourceRow.opens",
+            "VLean.K.Slot.SourceRow.request",
+            "VLean.K.Slot.SourceRow.import_valid",
+            "VLean.K.Slot.Owner.source",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

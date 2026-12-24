@@ -8,7 +8,6 @@ uses a setup header or absorbs a header with a row-local scalar. -/
 set_option autoImplicit false
 namespace VLean.K.OpenExpr
 open Swirl J0 ExportCore
-open private root_digest from Proof.K.ExportCore.SetupReplay
 
 abbrev SeedIndex := Fin 5
 

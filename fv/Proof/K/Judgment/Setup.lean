@@ -7,7 +7,6 @@ kind, then ADDR_FACT. Both belong to the same setup replay as CORE. -/
 set_option autoImplicit false
 namespace VLean.K.Judgment
 open Swirl J0 ExportCore
-open private root_digest from Proof.K.ExportCore.SetupReplay
 
 def factHeader (kind : Nat) : Digest := 90 :: ofNat kind :: List.replicate 6 0
 
