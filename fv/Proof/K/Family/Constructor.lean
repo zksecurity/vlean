@@ -113,7 +113,8 @@ structure Placed (d : Decoders) (traces : List (Option Trace)) (r : Frame) (ctor
   constructor : ∃ us, (Arrays.readArray d traces (cell r.cur 96))[(cell r.cur 163).val]? =
     some (.const ctor.index us)
   rhs : (Arrays.readArray d traces (cell r.cur 402))[(cell r.cur 163).val]? = some ctor.rhs
-  minor : (Arrays.readArray d traces (cell r.cur 243))[(cell r.cur 269).val + (cell r.cur 163).val]? =
+  minor : (Arrays.readArray d traces (cell r.cur 243))[
+      (cell r.cur 269).val + (cell r.cur 163).val]? =
     some cl.minor
 
 theorem placed_of_row (store : Store key params pvs heights traces events d)
@@ -146,7 +147,8 @@ theorem Support.of_batch (checks : Checks key)
     (batch : Batch key params pvs heights traces events)
     (replay : ExportCore.SetupReplay arena params log)
     (tests : SlotTests params events (Judgment.decoder key params events slot traces)) :
-    Support key params pvs heights traces events (Judgment.decoder key params events slot traces) := by
+    Support key params pvs heights traces events
+      (Judgment.decoder key params events slot traces) := by
   have inv := checks.judgments
   have agrees : (Judgment.decoder key params events slot traces).Agrees traces events :=
     Arrays.agrees batch inv.levels inv.arrays (Judgment.decoder key params events slot traces)
@@ -201,7 +203,8 @@ theorem built_of_batch (checks : Checks key) (hashes : LevelHash.checkInventory 
   have fieldRank := le_ready live (child := 456) (low := 472) (by decide)
     (Fields.fields_bound batch sup.fields fieldRequest)
   obtain ⟨-, sorts, all, erasable, fieldSorts⟩ := Fields.fieldSorts_of_batch
-    (Fields.Checks.of_inventory inv checks.fields checks.predicates) hashes batch slot replay compress
+    (Fields.Checks.of_inventory inv checks.fields checks.predicates) hashes batch slot replay
+    compress
     good prior sound fieldRequest (premises.formers.mono (fieldRank.trans (Nat.le_succ _)))
     premises.visible
   -- the recursive fields, premise [4]

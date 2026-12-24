@@ -52,7 +52,8 @@ structure Describes (d : Decoders) (traces : List (Option Trace)) (b : Block) (m
   indices : nidx.val = m.numIndices
 
 /-- The provider of the context has the fields of the `FamilyTarget` provider. -/
-theorem target_of_context (live : Active params events memberRow r) : Active params events target r :=
+theorem target_of_context (live : Active params events memberRow r) :
+    Active params events target r :=
   ⟨live.live, live.zero, live.send, live.bound⟩
 
 theorem describes_of_row (store : Store key params pvs heights traces events d)

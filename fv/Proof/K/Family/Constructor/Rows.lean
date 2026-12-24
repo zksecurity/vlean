@@ -73,7 +73,8 @@ theorem formed_of_row (sup : Support key params pvs heights traces events d)
     (by decide) (live.request (message := [c 169, c 2, c 444]) (by decide))
   have sort := Fields.sort_read sup.store (live.expr (start := 415) (by decide))
     (live.column (rhs := k 2) (by decide))
-  refine ⟨_, below.check (Nat.lt_succ_of_le (le_ready live (low := 468) (by decide) small)) checked, ?_⟩
+  refine ⟨_, below.check
+    (Nat.lt_succ_of_le (le_ready live (low := 468) (by decide) small)) checked, ?_⟩
   change Reduces ΓF (readExpr d traces (cell r.cur 2)) _
   rw [← sort]
   have test := live.test (value := c 2 +ₑ c 415 *ₑ k (-1)) (bit := 447) (inverse := 448) (by decide)
@@ -175,7 +176,8 @@ theorem bound_read (store : Store key params pvs heights traces events d)
     (mem : Judgment.Normal.record 1 5 start 7 ∈ ctorRow.reads) :
     arrayFvb (Arrays.readArray d traces (cell r.cur start)) = (cell r.cur (start+6)).val ∧
       (cell r.cur (start+6)).val < 2 ^ 28 := by
-  have sent : ((5, [cell r.cur start, cell r.cur (start+1), cell r.cur (start+2), cell r.cur (start+3),
+  have sent : ((5, [cell r.cur start, cell r.cur (start+1), cell r.cur (start+2),
+      cell r.cur (start+3),
       cell r.cur (start+4), cell r.cur (start+5), cell r.cur (start+6)]), (1 : F)) ∈ events :=
     live.record mem
   have attributes := (Arrays.expression_array store.batch store.expressions store.arrays
@@ -236,7 +238,8 @@ theorem opening_of_row (sup : Support key params pvs heights traces events d)
     shift := declares.type ▸ shift
     telescope := opens
     paramCount := same
-    fieldCount := (live.arrayLength store (start := 113) (by decide)).1.trans declares.numFields.symm
+    fieldCount :=
+      (live.arrayLength store (start := 113) (by decide)).1.trans declares.numFields.symm
     indexCount
     order
     fieldOrder := by
@@ -286,7 +289,8 @@ theorem applied_of_row (sup : Support key params pvs heights traces events d)
     {ctor : Constructor} (declares : Declares d traces r ctor) :
     readExpr d traces (cell r.cur 69) =
       apps (.const ctor.index (universes b.numUniverses b.large.toNat))
-        (Arrays.readArray d traces (cell r.cur 279) ++ Arrays.readArray d traces (cell r.cur 113)) := by
+        (Arrays.readArray d traces (cell r.cur 279) ++
+          Arrays.readArray d traces (cell r.cur 113)) := by
   have head := const_read sup.store (live.expr (start := 78) (by decide))
     (live.column (rhs := k 3) (by decide))
   have slot : cell r.cur 80 = cell r.cur 166 := live.column (rhs := c 166) (by decide)
@@ -336,7 +340,8 @@ theorem minor_of_row (sup : Support key params pvs heights traces events d)
   rw [minDepth_of_row store live] at hyps
   rw [body, motive, applied_of_row sup live levels declares, binders] at closed
   -- the right-hand side
-  have rhsBinders := sup.helpers.concat (live.request (message := [c 286, c 113, c 377]) (by decide))
+  have rhsBinders := sup.helpers.concat
+    (live.request (message := [c 286, c 113, c 377]) (by decide))
   have atFields := sup.helpers.apps (live.request (message := [c 209, c 113, c 384]) (by decide))
   have atCalls := sup.helpers.apps (live.request (message := [c 384, c 62, c 393]) (by decide))
   have rhs := sup.helpers.closeLam (live.request (message := [c 393, c 377, c 368]) (by decide))
@@ -360,7 +365,8 @@ theorem equation_of_row (sup : Support key params pvs heights traces events d)
       ctor.rhs := by
   obtain ⟨slot, us, shifted, tail, reduct, actual, expected, head, shift, tailed, inst, left, right,
     converts⟩ := (Direct.checked_of_request sup.store equations ops sup.routing staged (le_refl _)
-      (live.request (message := [c 329, c 286, c 361, c 69, c 377, c 368, c 424]) (by decide))).check
+      (live.request (message := [c 329, c 286, c 361, c 69, c 377, c 368, c 424])
+        (by decide))).check
   have binders := sup.helpers.concat (live.request (message := [c 286, c 113, c 377]) (by decide))
   simp only [total] at binders head shift tailed inst left
   rw [recursor] at head left

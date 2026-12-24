@@ -45,7 +45,8 @@ def ctorRow : Member where
   selector := 1
   mult := 784
   bus := 71
-  message := contextMessage ++ [k 1 +ₑ c 163, c 570, c 160 +ₑ c 478 +ₑ c 566 *ₑ k (-1), c 567, c 568] ++
+  message := contextMessage ++
+    [k 1 +ₑ c 163, c 570, c 160 +ₑ c 478 +ₑ c 566 *ₑ k (-1), c 567, c 568] ++
     cols 514 8 ++ cols 556 8
   zeros :=
     [eq 1 167 (k 5), eq 1 168 (c 40), eq 1 88 (k 3), eq 1 89 (c 166), on 1 (c 442),
@@ -97,7 +98,8 @@ def memberRow : Member :=
   { Recursive.target with
     mult := 779
     bus := 70
-    message := [c 22, c 296, c 219, c 348, c 226, c 202, c 29, c 233, c 89, c 216, c 62, c 159, c 334,
+    message := [c 22, c 296, c 219, c 348, c 226, c 202, c 29, c 233, c 89, c 216, c 62, c 159,
+      c 334,
       c 92, c 166, c 269, c 287, c 117, c 124, c 11, c 257, c 372, c 114] ++ cols 425 8 }
 
 def checkContext (key : OracleCircuit) : Bool := Judgment.Normal.checkBus key 70 [memberRow]

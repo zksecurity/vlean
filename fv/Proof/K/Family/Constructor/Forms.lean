@@ -89,7 +89,8 @@ theorem Built.indexed (h : Built annotations ΓF ΓR b ps pre [motive] l m motiv
   refine ⟨h.formed, cl.shifted, cl.fields, cl.paramDomains, cl.domains, cl.resultIndices,
     cl.minorDepth, cl.minorType, cl.sorts,
     ⟨opening.shift, opening.telescope, opening.paramCount, opening.fieldCount, opening.indexCount,
-      opening.fieldOrder, fun a mem => ?_, fun a mem => same.occurs (opening.independentIndices a mem)⟩,
+      opening.fieldOrder, fun a mem => ?_,
+      fun a mem => same.occurs (opening.independentIndices a mem)⟩,
     h.sorts, ⟨minor.localExpr, ?_, minor.equationBody⟩, h.equation⟩
   · rcases List.mem_append.mp mem with param | field
     · exact same.occurs (opening.independentParams a param)

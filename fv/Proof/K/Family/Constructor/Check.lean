@@ -153,7 +153,7 @@ private def frame (cells : List (Nat × F)) : Frame :=
 
 private def badRows : List (String × List (Nat × F)) :=
   [("the constant is not a constructor", [(167, 4)]),
-    ("the constructor of another type", [(168, 4)]),
+    ("the constructor has another universe count", [(168, 4)]),
     ("the entry is not a constant", [(88, 4)]), ("the entry has another slot", [(89, 11)]),
     ("the applied head is not a constant", [(79, 4)]),
     ("the applied head has another slot", [(80, 11)]),
