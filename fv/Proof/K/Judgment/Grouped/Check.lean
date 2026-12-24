@@ -180,46 +180,12 @@ def checkFieldsMutations (key : OracleCircuit) : Bool :=
   -- A third provider on the bus.
   !checkEtaFields (addRead key 198 ⟨89, [c 35, c 10, c 77, k 1, c 150], .neg (c 156), 0⟩)
 
-#guard Generated.candidateCircuit.any checkInventory
-#guard Generated.candidateCircuit.any checkNatSafe
-#guard Generated.candidateCircuit.any checkApps
-#guard Generated.candidateCircuit.any checkEtaMajor
-#guard Generated.candidateCircuit.any checkEtaData
-#guard Generated.candidateCircuit.any checkEtaFields
-#guard Generated.candidateCircuit.any checkEtaRanks
-#guard Generated.candidateCircuit.any Projection.checkTail
-
-set_option maxHeartbeats 0 in
-#guard Generated.candidateCircuit.any checkMemberMutations
-
-set_option maxHeartbeats 0 in
-#guard Generated.candidateCircuit.any checkBusMutations
-
-set_option maxHeartbeats 0 in
-#guard Generated.candidateCircuit.any checkIotaMutations
-
-set_option maxHeartbeats 0 in
-#guard Generated.candidateCircuit.any checkEtaMutations
-
-set_option maxHeartbeats 0 in
-#guard Generated.candidateCircuit.any checkFieldsMutations
-
-#print axioms deltaNatLeft_row
-#print axioms deltaNatRight_row
-#print axioms redEv_row
-#print axioms appEv_row
-#print axioms deltaOpen_row
-#print axioms iotaEta_row
-#print axioms safe_step
-#print axioms readsApps
-#print axioms readsPrimitive
-#print axioms readsEtaFields
-#print axioms readsEtaData
-#print axioms readsEtaMajor
-#print axioms guards_below
-#print axioms red_delta_nat
-#print axioms red_iota_eta
-#print axioms red
-#print axioms defeq
+def checkConcrete (key : OracleCircuit) : IO Unit := do
+  unless checkInventory key && checkNatSafe key && checkApps key && checkEtaMajor key &&
+      checkEtaData key && checkEtaFields key && checkEtaRanks key && Projection.checkTail key do
+    throw (IO.userError "K AIR 234 reduction or equality layout changed")
+  unless checkMemberMutations key && checkBusMutations key && checkIotaMutations key &&
+      checkEtaMutations key && checkFieldsMutations key do
+    throw (IO.userError "K AIR 234 mutation control failed")
 
 end VLean.K.Judgment.Grouped
