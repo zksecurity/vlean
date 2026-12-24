@@ -92,9 +92,12 @@ theorem batchStep {p : Equiv.Perm Block} {seen : Finset Block}
       b.Conditions ids ∧ b.Packages ids ∧ b.PackageExports ids) :
     BatchStep key params p seen ids := by
   intro ds Γ w imports exports events trace core route air r out bus index
-    ok batch inputs _ member provider
+    prior ok batch order earlier inputs _ member provider
+  obtain ⟨_, replay⟩ := setup.replay
+  have sources := order.producers_of_imports layout.keys layout.stores
+    (.of_replay ExportCore.layout_checked replay) batch earlier
   let b : Batch key params (logOf p seen) :=
-    ⟨w, events, batch.expressionBatch layout.keys layout.stores, batch.logged⟩
+    ⟨w, events, batch.expressionBatch layout.keys layout.stores, batch.logged, sources⟩
   obtain ⟨conditions, install, packages⟩ := rules b
   rcases cases_of_listed provider.listed with fact | point | package
   · exact b.judgment layout setup conditions install ok inputs member provider fact

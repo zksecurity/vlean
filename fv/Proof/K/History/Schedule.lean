@@ -1,4 +1,4 @@
-import Proof.K.Schedule
+import Proof.K.History.Producers
 import Proof.K.Point.Transport
 
 /-! Interpretation of the dependency order in a growing admission history.
@@ -60,9 +60,11 @@ theorem supplies_of_batch {w : Witness} {imports exports : Digest} {trace : Trac
 opening. All earlier production and import routing are handled below. -/
 def BatchStep (key : OracleCircuit) (params : Array F) (p : Equiv.Perm Block)
     (seen : Finset Block) (ids : Assignment) : Prop :=
-  ∀ {ds Γ w imports exports events trace core route air r out bus occurrence},
+  ∀ {ds Γ w imports exports events trace core route air r out bus occurrence prior},
     Admitted ids (logOf p seen) ds Γ →
     CheckedBatch key params p seen w imports exports events trace →
+    Schedule key params p seen prior →
+    (∀ i ∈ importRowIndices trace, importRowCore trace i ∈ prior) →
     Supplies ids (logOf p seen) ds events →
     L.ExportUnder (logOf p seen) core (unpack exports) → air ∈ key.circuit.airs →
     ProviderRow route air params r out events bus occurrence core →
@@ -82,10 +84,10 @@ theorem Schedule.interpret {key : OracleCircuit} {params : Array F}
       ∀ core ∈ cores, Serves ids (logOf p seen) ds core := by
   induction order with
   | empty => exact ⟨[], _, ⟨.empty, .empty, start⟩, fun _ mem => by contradiction⟩
-  | next _ _ batch earlier opened member provider ih =>
+  | next beforeOrder _ batch earlier opened member provider ih =>
     obtain ⟨ds, Γ, before, previous⟩ := ih
     have inputs : History.Supplies ids (logOf p seen) ds _ := supplies_of_batch keys batch (fun i h => previous _ (earlier i h))
-    obtain ⟨later, Δ, inc, after, serves⟩ := step before batch inputs opened member provider
+    obtain ⟨later, Δ, inc, after, serves⟩ := step before batch beforeOrder earlier inputs opened member provider
     refine ⟨later, Δ, after, ?_⟩
     intro core mem
     rcases List.mem_cons.mp mem with rfl | old

@@ -43,6 +43,7 @@ structure Batch (key : OracleCircuit) (params : Array F) (log : J0.Log) where
   events : List Event
   evaluated : Expressions.Batch key params w.publicValues w.heights w.traces events
   logged : UnitCompressLogged log events
+  producers : ImportsBacked log (Produced key params log) events
 
 variable {key : OracleCircuit} {params : Array F} {log : J0.Log}
   {ds : List Declaration} {Γ : Context} {limit : Nat}
