@@ -67,8 +67,8 @@ structure Reads (Γ : Context) (limit : Nat) : Prop where
   eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ b.events →
     Γ.1.eagerReduce (ids.slot address) = true → address = ExportCore.paramDigest params 912
   pins : Judgment.LiteralTyping.Pins params (references log ids.slot) Γ.1
-  addition : Judgment.LiteralTyping.PublishedPin params (references log ids.slot)
-    Γ.1 Judgment.NatAdd.addPin fun i => Γ.1.natOpClass i = 1
+  arithmetic : Judgment.Arithmetic.Pins params (references log ids.slot) Γ.1
+  helpers : Judgment.Arithmetic.Helpers (b.localReader ids) b.w.traces b.events
   quotPins : Judgment.Quotient.Pins params (references log ids.slot) Γ.1
   primitives : NatOp.AddressAgrees params ids.slot Γ.1 b.w.traces
   declarations : Judgment.Stuck.ReadsDeclarations Γ (b.localReader ids) b.events
@@ -93,7 +93,7 @@ theorem below (layout : Layout key) (setup : Setup params log)
   have types := @FamilySoundness.NestedPublicContextFold.admits_slotType _ _ ok.reaches
   exact (Judgment.judgments_of_batch layout.keys layout.core layout.judgments b.evaluated
     replay b.logged setup.good (b.store ids layout setup) (imports (List.suffix_refl _) ok)
-    reads.eager reads.pins reads.addition reads.quotPins (Point.quotientKinds ok.reaches)
+    reads.eager reads.pins reads.arithmetic reads.helpers reads.quotPins (Point.quotientKinds ok.reaches)
     ⟨b.localReader ids, rfl⟩ (Judgment.LiteralTyping.ReadsSlotType.of_published types) setup.pins reads.primitives
     reads.declarations reads.universes reads.ctor reads.kinds reads.recursors
     (Point.InPrefix.localTypes points ok.reaches layout.points layout.stages b.evaluated packages)

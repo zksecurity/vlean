@@ -1,6 +1,8 @@
 import Proof.K.History.Completed
 import Proof.K.GroupedExport
 import Proof.K.Judgment.Iota
+import Proof.K.Judgment.Arithmetic
+import Proof.K.Nested.ArrayOps.Inventory
 import Proof.K.Point.Quotient.Rows
 import Proof.K.Judgment.StructureEq.Inventory
 /- Differential check of the Lean decoder and frozen row evaluator against
@@ -228,6 +230,10 @@ def checkConcrete : IO Unit := do
   Nested.Levels.checkConcrete candidate
   Nested.Apps.checkConcrete candidate
   Nested.Shift.checkConcrete candidate
+  unless Nested.ArrayOps.checkTake candidate && Nested.ArrayOps.checkReverse candidate do
+    throw <| IO.userError "K nested prefix or reverse check failed"
+  unless Judgment.Arithmetic.checkInventory candidate do
+    throw <| IO.userError "K arithmetic reduction check failed"
   unless Slot.checkSources candidate && Slot.checkTypes candidate &&
       Spans.checkInventory candidate && Slot.checkImportTypes candidate &&
       Slot.Interface.checkInventory candidate && Slot.Interface.checkQuotients candidate &&

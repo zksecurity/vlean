@@ -52,14 +52,7 @@ the base from a NatPower request and the result from a NatProduct request
 A NatWords request is about the literal that the batch reads at its
 identifier: the second field is the rounded word count that
 `literal_hash` authenticates for a NAT record. -/
-structure Reads (params : Array F) (d : Decoders) (env : Environment)
-    (traces : List (Option Trace)) (events : List Event) : Prop where
-  bounded : LiteralTyping.ReadsNatBounded d traces events
-  ctors : LiteralTyping.ReadsNatCtorPins params d env events
-  boolTrue : ReadsPin params d events env 624 fun slot => env.boolCtorAddress slot = some true
-  boolFalse : ReadsPin params d events env 656 fun slot => env.boolCtorAddress slot = some false
-  operator : ∀ {cls start : Nat}, NatOp.pinSlots[cls]? = some start →
-    ReadsPin params d events env start fun slot => env.natOpClass slot = cls + 1
+structure Helpers (d : Decoders) (traces : List (Option Trace)) (events : List Event) : Prop where
   digit : ∀ {id pos value : F} {x : Literal}, ((95, [id, pos, value]), (1 : F)) ∈ events →
     readExpr d traces id = x.expr → digit x.digits pos.val = value.val
   add : ∀ {a b s n : F} {x y v : Literal}, ((96, [a, b, s, n, 0]), (1 : F)) ∈ events →
@@ -80,6 +73,21 @@ structure Reads (params : Array F) (d : Decoders) (env : Environment)
     NatShift x.digits v.digits q.val bits.val right n.val
   words : ∀ {id w : F} {x : Literal}, ((101, [id, w]), (1 : F)) ∈ events →
     readExpr d traces id = x.expr → x.words = w.val
+structure Pins (params : Array F) (refs : References) (env : Environment) : Prop where
+  boolTrue : LiteralTyping.PublishedPin params refs env 624 fun i => env.boolCtorAddress i = some true
+  boolFalse : LiteralTyping.PublishedPin params refs env 656 fun i => env.boolCtorAddress i = some false
+  operator : ∀ {cls start : Nat}, NatOp.pinSlots[cls]? = some start →
+    LiteralTyping.PublishedPin params refs env start fun i => env.natOpClass i = cls + 1
+
+structure Reads (params : Array F) (d : Decoders) (env : Environment)
+    (traces : List (Option Trace)) (events : List Event) : Prop
+    extends Helpers d traces events where
+  bounded : LiteralTyping.ReadsNatBounded d traces events
+  ctors : LiteralTyping.ReadsNatCtorPins params d env events
+  boolTrue : ReadsPin params d events env 624 fun slot => env.boolCtorAddress slot = some true
+  boolFalse : ReadsPin params d events env 656 fun slot => env.boolCtorAddress slot = some false
+  operator : ∀ {cls start : Nat}, NatOp.pinSlots[cls]? = some start →
+    ReadsPin params d events env start fun slot => env.natOpClass slot = cls + 1
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}

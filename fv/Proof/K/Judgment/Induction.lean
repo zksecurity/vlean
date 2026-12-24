@@ -15,6 +15,7 @@ import Proof.K.Judgment.RedProj
 import Proof.K.Judgment.Projection
 import Proof.K.Judgment.StructureEq
 import Proof.K.Judgment.Iota
+import Proof.K.Judgment.Arithmetic
 
 /-! Simultaneous induction on the ranks of judgments and of Normal and
 Stuck requests. Conversion reads Normal, which can read Stuck, which
@@ -61,7 +62,7 @@ structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array 
     k.val < limit → Below key params pvs traces events d Γ k.val →
     Normal.StuckBelow d Γ events k.val →
     ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, k] →
-    route.air ∉ [40,161,162,163,164,165,166,167,168,169,170,211] → Red Γ.1 Γ.2 (d.expr x) (d.expr y)
+    route.air ∉ [40,161,162,163,164,165,166,167,168,169,170,211,221,222,223] → Red Γ.1 Γ.2 (d.expr x) (d.expr y)
   defeq : ∀ {x y k : F} {mode : Bool} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 21
@@ -126,7 +127,8 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (bounded : Literals.Bounded.checkInventory key = true)
     (commit : ClosedExpr.checkCommitInventory key = true)
     (canonical : ∃ base, dec = Literals.decoders key params events base)
-    (addition : NatAdd.ReadsAddPin params dec Γ.1 events)
+    (arithmetic : Arithmetic.checkInventory key = true)
+    (arithReads : Arithmetic.Reads params dec Γ.1 traces events)
     (quotient : Quotient.checkInventory key = true)
     (quotPins : Quotient.ReadsPins params dec Γ.1 events)
     (mkKind : Quotient.ReadsMkKind Γ.1)
@@ -221,7 +223,8 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       by_cases add : route.air = 161
       · obtain ⟨base, rfl⟩ := canonical
         exact NatAdd.red_nat_add_row natAdd routing localStore literals bounded commit
-          compress good arrays addition (declarations.mono (lt.trans_le le).le) provider add ih
+          compress good arrays (arithReads.operator (cls := 0) rfl)
+          (declarations.mono (lt.trans_le le).le) provider add ih
       by_cases proj : route.air = 162
       · exact RedProj.red_proj_row redProj routing localStore spines get arrays declarationReads
           universes ih provider proj
@@ -243,9 +246,13 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
           ⟨declarationReads, levelInst, Projection.readsLInst localStore
             (Bool.and_eq_true_iff.mp projection).2 levels reader arrays,
             declarations.mono (lt.trans_le le).le, natOp, recursors⟩ ih (stuckAt lt) provider recursor
+      by_cases arith : route.air = 221 ∨ route.air = 222 ∨ route.air = 223
+      · exact Arithmetic.red_arithmetic_row localStore literals (Bool.and_eq_true_iff.mp constants).2
+          arrays arithReads arithmetic routing (declarations.mono (lt.trans_le le).le) provider arith ih
       exact steps.red (lt.trans_le le) ih (stuckAt lt) provider (by
-        simp at recursor
-        simpa [imported, add, proj, quot, recursor.1, recursor.2.1, recursor.2.2] using supported)
+        simp at recursor arith
+        simpa [imported, add, proj, quot, recursor.1, recursor.2.1, recursor.2.2,
+          arith.1, arith.2.1, arith.2.2] using supported)
     · rintro x y k mode lt ⟨route, a, trace, pv, j, out, provider⟩
       by_cases imported : route.air = 42
       · exact (import_of_provider boundary provider (by simp [imported]) setup compress

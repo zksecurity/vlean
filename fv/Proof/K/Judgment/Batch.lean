@@ -73,6 +73,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   iota : Iota.Checks key
   quotient : Quotient.checkInventory key = true
   natAdd : NatAdd.checkInventory key = true
+  arithmetic : Arithmetic.checkInventory key = true
   redProj : RedProj.checkInventory key = true
   lets : Rule.checkLet.matches key = true
 
@@ -173,8 +174,8 @@ theorem judgments_of_batch {limit : Nat}
     (eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ events →
       Γ.1.eagerReduce (refs.slot address) = true → address = ExportCore.paramDigest params 912)
     (pins : LiteralTyping.Pins params refs Γ.1)
-    (addition : LiteralTyping.PublishedPin params refs Γ.1 NatAdd.addPin
-      fun i => Γ.1.natOpClass i = 1)
+    (arithmetic : Arithmetic.Pins params refs Γ.1)
+    (helpers : Arithmetic.Helpers d traces events)
     (quotPins : Quotient.Pins params refs Γ.1)
     (mkKind : Quotient.ReadsMkKind Γ.1)
     (canonical : ∃ base, d = Literals.decoders key params events base)
@@ -236,6 +237,12 @@ theorem judgments_of_batch {limit : Nat}
       store.external store.slots locals
   have valueReads := readsConstValue_of_local inv.declarations batch replay compress good
     imports store.external store.slots values
+  have literalReads := LiteralTyping.Reads.of_pins store.external.address pins types store.bounded
+  have arithReads : Arithmetic.Reads params d Γ.1 traces events :=
+    ⟨helpers, store.bounded, literalReads.ctors,
+      .of_reference store.external.address arithmetic.boolTrue,
+      .of_reference store.external.address arithmetic.boolFalse,
+      fun h => .of_reference store.external.address (arithmetic.operator h)⟩
   have rows := below_of_rows inv.boundary (.of_replay replay) compress good imports operands
     (fun _ h => h.judgment) inv.inferRule routing inv.leaves leaves inv.judgments
     inv.apps inv.single inv.reductions inv.lets inv.binders localStore inst
@@ -246,9 +253,9 @@ theorem judgments_of_batch {limit : Nat}
     ctor inv.spines inv.levels store.level
     store.levels
     inv.projection inv.constants inv.literalRows
-    (.of_pins store.external.address pins types store.bounded) levelInst declarations
+    literalReads levelInst declarations
     inv.delta natOp valueReads inv.natAdd inv.literals inv.bounded inv.commitments
-    canonical (LiteralTyping.ReadsPin.of_reference store.external.address addition)
+    canonical inv.arithmetic arithReads
     inv.quotient (Quotient.ReadsPins.of_reference store.external.address
       quotPins.mkAddr quotPins.lift quotPins.ind) mkKind inv.structures inv.iota recursors rules
   exact ⟨rows, fun full {_ _} sent => backed_of_judgment_export keys inv.boundary inv.levelFact exports
