@@ -72,8 +72,8 @@ theorem ctor_state (batch : Batch key params pvs heights traces events)
     (checked : checkInventory key = true) {message : List F} (sent : ((410, message), (1 : F)) ∈ events) :
     ∃ m ∈ [specCtorNil, specCtorStep], ∃ r, Active params events m r ∧
       m.message.map (total params r) = message := by
-  obtain ⟨s, among, a, r, out, h, eq⟩ := site_of_sent batch checked (listed := [shared specCtorNil, shared specCtorStep])
-    (by simp [sites]) (by decide) sent
+  obtain ⟨s, among, a, r, out, h, eq⟩ := site_of_sent batch checked
+    (listed := [shared specCtorNil, shared specCtorStep]) (by simp [sites]) (by decide) sent
   simp only [List.mem_cons, List.not_mem_nil, or_false] at among
   rcases among with rfl | rfl
   · exact ⟨_, by simp, r, answer_active batch h, eq⟩
@@ -91,8 +91,8 @@ theorem root_state (batch : Batch key params pvs heights traces events)
 theorem outer_state (batch : Batch key params pvs heights traces events)
     (checked : checkInventory key = true) {message : List F} (sent : ((412, message), (1 : F)) ∈ events) :
     ∃ m ∈ outerRows, ∃ r, Active params events m r ∧ m.message.map (total params r) = message := by
-  obtain ⟨s, among, a, r, out, h, eq⟩ := site_of_sent batch checked (listed := outerRows.map fun m => single m (gives m))
-    (by simp [sites]) (by decide) sent
+  obtain ⟨s, among, a, r, out, h, eq⟩ := site_of_sent batch checked
+    (listed := outerRows.map fun m => single m (gives m)) (by simp [sites]) (by decide) sent
   obtain ⟨m, listed, rfl⟩ := List.mem_map.mp among
   exact ⟨m, listed, r, answer_active batch h, eq⟩
 
