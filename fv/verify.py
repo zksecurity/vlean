@@ -1848,6 +1848,9 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.Encoder.inspectBlock_members_fields_nodup",
             "VLean.EndToEnd.Encoder.inspectBlock_member_eq_of_fields_eq",
         ],
+        "Proof.EndToEnd.Readback.Checked": [
+            "VLean.EndToEnd.StatementOpening.readHeader_eq",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
