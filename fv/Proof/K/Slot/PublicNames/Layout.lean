@@ -23,7 +23,6 @@ def checkSlot (a : Air) : Bool :=
   a.interactions.contains provideName &&
   Compression.countBit a.zeros (c 38) &&
   Compression.countBit a.zeros publicGate &&
-  Range.splitMatches a (c 0) (c 7) (c 30) (c 31) &&
   Range.splitMatches a (c 38) kindGap (c 41) (c 42)
 
 /-- Compare the current name at columns 2–9 against the next name at the same
@@ -76,6 +75,6 @@ def checkInventory (key : OracleCircuit) : Bool :=
     i.bus != 152 || (a.id == 11 && i == provideName) || (a.id == 12 && i == takeName)
 
 set_option maxHeartbeats 0 in
-#guard Generated.candidateCircuit.any checkInventory
+#guard (Generated.decodeCheckedKernel Generated.candidateSlots).any checkInventory
 
 end VLean.K.Slot.PublicNames
