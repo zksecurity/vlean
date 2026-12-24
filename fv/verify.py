@@ -874,6 +874,23 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Judgment.ImportMessage.red",
             "VLean.K.Judgment.ImportMessage.defeq",
         ],
+        "Proof.K.Slot.Routing": [
+            "VLean.K.Slot.ProviderRow.airMem",
+            "VLean.K.Slot.provider_of_request",
+        ],
+        "Proof.K.Slot.Closure": [
+            "VLean.K.Slot.le_of_slack",
+            "VLean.K.Slot.ClosedRecord.closed",
+            "VLean.K.Slot.ProviderRow.closure",
+            "VLean.K.Slot.closure_of_lookup",
+        ],
+        "Proof.K.Slot": [
+            "VLean.K.Slot.theorem_slot_closure",
+            "VLean.K.Slot.theorem_slot_closed",
+            "VLean.K.Slot.closed_of_count",
+            "VLean.K.Point.TheoremAdmissionRequests.slot_closed",
+            "VLean.K.Point.TheoremAdmissionRequests.slot_closed_of_batch",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

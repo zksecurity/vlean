@@ -155,7 +155,4 @@ example : ∃ (events : List Event) (decodes : F → VLean.Expr → Prop),
     ⟨2, 0, 0, 0, 0, 0, 1, 0, List.mem_singleton.mpr rfl, rfl, rfl, by decide⟩
   exact ⟨events, decodes, reading, record, ⟨rfl, rfl⟩, record.closed reading ⟨rfl, rfl⟩⟩
 
-#print axioms ClosedRecord.closed
-#print axioms closure_of_lookup
-
 end VLean.K.Slot

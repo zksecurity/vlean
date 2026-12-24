@@ -120,6 +120,4 @@ theorem provider_of_request {slots : Nat → Array SetupSlot} {key : OracleCircu
         ⟨airId, indexEq ▸ airAt, indexEq ▸ traceAt, airId ▸ pvAt, jBound, accepted,
           included, msg, live⟩⟩
 
-#print axioms provider_of_request
-
 end VLean.K.Slot

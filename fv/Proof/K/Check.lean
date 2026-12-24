@@ -11,6 +11,7 @@ import Proof.K.Point.Inventory
 import Proof.K.JudgmentRouting.Inventory
 import Proof.K.Ranks
 import Proof.K.Stores.Inventory
+import Proof.K.Slot.Inventory
 import Proof.K.Expressions.Air
 import Proof.K.Judgment.CheckLeaves
 import Proof.K.Judgment.Boundary
@@ -70,6 +71,21 @@ private def instantiateAir (params : Array F) (air : Air) :
     return { x with message := message, count := count }
   return (zeros, interactions)
 
+/- Controls on the same fixture. The check fails once AIR 11 loses its
+inactive-row constraint, a zero attribute, the high limb of a universe split
+or its place in the key, and once a request count on AIR 203 is not a bit. -/
+private def checkSlotMutations (key : OracleCircuit) : Bool :=
+  let edit (id : Nat) (f : Air → Air) : OracleCircuit :=
+    { key with circuit := { key.circuit with
+        airs := key.circuit.airs.map fun a => if a.id == id then f a else a } }
+  !Slot.checkInventory (edit 11 fun a => { a with zeros := a.zeros.erase Slot.inactive }) &&
+  !Slot.checkInventory (edit 11 fun a => { a with zeros := a.zeros.erase (.mul (.cur 0) (.cur 49)) }) &&
+  !Slot.checkInventory (edit 11 fun a =>
+    { a with interactions := a.interactions.modify 21 fun it => { it with bus := 0 } }) &&
+  !Slot.checkInventory (edit 11 fun a => { a with id := 12 }) &&
+  !Slot.checkInventory (edit 203 fun a =>
+    { a with interactions := a.interactions.modify 3 fun it => { it with count := .cur 30 } })
+
 def checkConcrete : IO Unit := do
   Compression.checkConcrete
   let some key := Generated.decodeCircuitChecked (fun _ => #[])
@@ -108,6 +124,9 @@ def checkConcrete : IO Unit := do
   unless Stores.checkInventory candidate do
     throw (IO.userError "K expression or level store inventory changed")
   IO.println "Matched five K store providers and all requester counts on buses 3 and 4"
+  unless Slot.checkInventory candidate && checkSlotMutations candidate do
+    throw (IO.userError "K slot checks or mutation controls failed")
+  IO.println "Matched AIR 11 slot constraints and rejected five invalid key variants"
   unless Expressions.checkInventory candidate do
     throw (IO.userError "K expression constructor or attribute constraints changed")
   IO.println "Matched the constructor and attribute constraints on all four expression AIRs"

@@ -67,24 +67,6 @@ def checkInventory (key : OracleCircuit) : Bool :=
     (a.id != 11 || checkStore a)) &&
   storePresent key
 
-/- Executable check against the decoded production fixture. -/
-#guard Generated.candidateCircuit.any checkInventory
-
-/- Controls on the same fixture. The check fails once AIR 11 loses its
-inactive-row constraint, a zero attribute, the high limb of a universe split
-or its place in the key, and once a request count on AIR 203 is not a bit. -/
-#guard Generated.candidateCircuit.any fun key =>
-  let edit (id : Nat) (f : Air → Air) : OracleCircuit :=
-    { key with circuit := { key.circuit with
-        airs := key.circuit.airs.map fun a => if a.id == id then f a else a } }
-  !checkInventory (edit 11 fun a => { a with zeros := a.zeros.erase inactive }) &&
-  !checkInventory (edit 11 fun a => { a with zeros := a.zeros.erase (.mul (.cur 0) (.cur 49)) }) &&
-  !checkInventory (edit 11 fun a =>
-    { a with interactions := a.interactions.modify 21 fun it => { it with bus := 0 } }) &&
-  !checkInventory (edit 11 fun a => { a with id := 12 }) &&
-  !checkInventory (edit 203 fun a =>
-    { a with interactions := a.interactions.modify 3 fun it => { it with count := .cur 30 } })
-
 theorem inventory_at {key : OracleCircuit} {a : Air} {i : Nat} {it : Interaction}
     (checked : checkInventory key = true) (airMem : a ∈ key.circuit.airs)
     (atRegister : a.interactions[i]? = some it) (bus : it.bus = 7) :

@@ -1,4 +1,4 @@
-import Proof.K.Slot.Bounds
+import Proof.K.Stores.Range
 import Proof.K.Slot.Closure
 import Proof.K.Point.Admission
 import Proof.K.Derivation
@@ -61,10 +61,6 @@ theorem closed_of_count {count : Nat} {universes : F} {e : VLean.Expr}
     exact Nat.mod_le _ _
   exact ⟨closed.1, closed.2.1, Nat.le_trans closed.2.2 le⟩
 
-#print axioms theorem_slot_closure
-#print axioms theorem_slot_closed
-#print axioms closed_of_count
-
 end VLean.K.Slot
 
 namespace VLean.K.Point
@@ -84,13 +80,13 @@ theorem TheoremAdmissionRequests.slot_closed {key : OracleCircuit} {params : Arr
     (evaluation : evaluate key.circuit params pvs heights traces = some events)
     (balanced : Balanced (events ++ boundary))
     (boundaryBus : ∀ e ∈ boundary, e.1.1 = 2)
-    (reading : Slot.ExprReading events decodes) (hasValue : cell r.cur 35 = 1) :
+    (reading : Slot.ExprReading events decodes) :
     (∀ e, decodes (cell r.cur 33) e → Core.Families.Closed (cell r.cur 32).val e) ∧
     (∀ e, decodes (cell r.cur 34) e → Core.Families.Closed (cell r.cur 32).val e) :=
   have layout := (Generated.decodeCheckedKernel_iff.mp decoded).1
   Slot.theorem_slot_closed layout checked evaluation balanced boundaryBus
-    (Slot.lookupBounds_of_boundary layout providers routing evaluation balanced boundaryBus)
-    reading requests.slot hasValue
+    (Stores.rangeBounds_of_evaluate decoded providers routing evaluation balanced boundaryBus)
+    reading requests.slot requests.hasValue
 
 /-- The same closure in a checked batch, whose boundary is its list of
 compression providers. -/
@@ -102,16 +98,13 @@ theorem TheoremAdmissionRequests.slot_closed_of_batch {key : OracleCircuit}
     (check : KeyChecks key) (checked : Slot.checkInventory key = true)
     (providers : Range.providersMatch key = true) (routing : Range.routingMatches key = true)
     (batch : CheckedBatch key params p seen w imports exports events trace)
-    (reading : Slot.ExprReading events decodes) (hasValue : cell r.cur 35 = 1) :
+    (reading : Slot.ExprReading events decodes) :
     (∀ e, decodes (cell r.cur 33) e → Core.Families.Closed (cell r.cur 32).val e) ∧
     (∀ e, decodes (cell r.cur 34) e → Core.Families.Closed (cell r.cur 32).val e) := by
   refine requests.slot_closed check.decoded checked providers routing batch.evaluation
-    batch.balance ?_ reading hasValue
+    batch.balance ?_ reading
   intro e he
   obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
   simp [providerEvent, check.compressBus]
-
-#print axioms TheoremAdmissionRequests.slot_closed
-#print axioms TheoremAdmissionRequests.slot_closed_of_batch
 
 end VLean.K.Point
