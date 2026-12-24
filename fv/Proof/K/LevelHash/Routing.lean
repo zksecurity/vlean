@@ -126,7 +126,8 @@ def Route.requests : Route → List Interaction
       rowStep 36 28 44 (c 7)]
 
 def Route.check (route : Route) (a : Air) : Bool :=
-  route.constraints.all a.zeros.contains && route.requests.all a.interactions.contains &&
+  a.interactions.contains route.provider && route.constraints.all a.zeros.contains &&
+  route.requests.all a.interactions.contains &&
   Range.requestCountBit a.zeros (c 0)
 
 def checkInventory (key : OracleCircuit) : Bool :=
@@ -161,7 +162,7 @@ structure Provider (key : OracleCircuit) (params : Array F) (events : List Event
   included : ∀ e ∈ out, e ∈ events
   active : cell r.cur route.gate = 1
 
-private theorem Provider.shape {key : OracleCircuit} {params : Array F} {events : List Event}
+theorem Provider.shape {key : OracleCircuit} {params : Array F} {events : List Event}
     {route : Route} {a : Air} {r : Frame} {out : List Event}
     (p : Provider key params events route a r out) (checked : checkInventory key = true) :
     route.check a = true := by
@@ -172,7 +173,8 @@ theorem Provider.polynomial {key : OracleCircuit} {params : Array F} {events : L
     {route : Route} {a : Air} {r : Frame} {out : List Event} {e : Swirl.Expr}
     (p : Provider key params events route a r out) (checked : checkInventory key = true)
     (mem : e ∈ route.constraints) : total params r e = 0 := by
-  have shape := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp (p.shape checked)).1).1
+  have shape := (Bool.and_eq_true_iff.mp
+    (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp (p.shape checked)).1).1).2
   exact (row_total p.accepted).1 e (List.contains_iff_mem.mp (List.all_eq_true.mp shape e mem))
 
 theorem Provider.send {key : OracleCircuit} {params : Array F} {events : List Event}
@@ -214,7 +216,7 @@ theorem provider_of_request {key : OracleCircuit} {params : Array F} {pvs : List
     have shape := List.all_eq_true.mp (Bool.and_eq_true_iff.mp checked).2 route route.listed
     simp only [airAt, Option.any_some, Route.check, Bool.and_eq_true] at shape
     have off := (row_total accepted).1 route.off (List.contains_iff_mem.mp
-      (List.all_eq_true.mp shape.1.1 route.off (by simp [Route.constraints])))
+      (List.all_eq_true.mp shape.1.1.2 route.off (by simp [Route.constraints])))
     have nonzero : cell r.cur route.count ≠ 0 := by
       intro z
       apply notZero
