@@ -345,7 +345,4 @@ member's multiplicity gate, polynomials, requests and range checks. -/
 def checkInventory (key : OracleCircuit) : Bool :=
   checkInner key && checkPrefix key && checkProduct key && checkPower key
 
-/- Executable check against the decoded production fixture. -/
-#guard Generated.candidateCircuit.any checkInventory
-
 end VLean.K.Judgment.NatProduct

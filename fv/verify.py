@@ -2502,6 +2502,27 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Nested.LiteralHash.Padding": [
             "VLean.K.Nested.LiteralHash.packed_terminal",
         ],
+        "Proof.K.Judgment.NatProduct": [
+            "VLean.K.Judgment.NatProduct.product",
+            "VLean.K.Judgment.NatProduct.power",
+            "VLean.K.Judgment.NatProduct.recordedDigit",
+            "VLean.K.Judgment.NatProduct.product_of_decoders",
+            "VLean.K.Judgment.NatProduct.power_of_decoders",
+        ],
+        "Proof.K.Judgment.NatProduct.Inner": [
+            "VLean.K.Judgment.NatProduct.inner_of_request",
+        ],
+        "Proof.K.Judgment.NatProduct.Prefix": [
+            "VLean.K.Judgment.NatProduct.prefix_of_request",
+        ],
+        "Proof.K.Judgment.NatProduct.Product": [
+            "VLean.K.Judgment.NatProduct.product_of_request",
+        ],
+        "Proof.K.Judgment.NatProduct.Power": [
+            "VLean.K.Judgment.NatProduct.powerStep",
+            "VLean.K.Judgment.NatProduct.powerStep_decreases",
+            "VLean.K.Judgment.NatProduct.power_of_request",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

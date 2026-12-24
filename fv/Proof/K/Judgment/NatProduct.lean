@@ -12,7 +12,7 @@ store inventories of the key, and decoders that agree with the traces.
 They have three further assumptions.
 
 * `checkInventory key = true`: the layout of the nine providers of the
-  buses 97, 100, 103 and 104 on AIR 223. `#guard` checks it on the
+  buses 97, 100, 103 and 104 on AIR 223. `Proof.K.Check` checks it on the
   production key, with `checkMutations` as controls.
 * `Literals.checkInventory key = true`: the literal inventory, which bounds
   the limb count of a NAT record below `2 ^ 28`.

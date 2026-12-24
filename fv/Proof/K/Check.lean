@@ -1,3 +1,4 @@
+import Proof.K.Judgment.NatProduct.Mutations
 import Proof.K.Nested.Tele.Check
 import Proof.K.Slot.PointNames.Import
 import Proof.K.Nested.Occur.Check
@@ -240,6 +241,8 @@ def checkConcrete : IO Unit := do
   NatOp.checkConcrete candidate
   Judgment.NatAdd.checkConcrete candidate
   Judgment.NatLogic.checkConcrete candidate
+  unless Judgment.NatProduct.checkInventory candidate && Judgment.NatProduct.checkMutations candidate do
+    throw (IO.userError "K natural product or power layouts or mutation controls failed")
   unless Judgment.NatWords.checkInventory candidate do
     throw (IO.userError "K NatWords routing or literal size layout changed")
   Judgment.Quotient.checkConcrete candidate

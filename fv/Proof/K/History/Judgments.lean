@@ -21,7 +21,6 @@ variable {key : OracleCircuit} {params : Array F} {log : J0.Log}
 cases that still need to be interpreted in the rank induction. -/
 structure Reads (Γ : Context) (limit : Nat) : Prop where
   names : EndToEnd.Pins.Named params ids
-  helpers : Judgment.Arithmetic.Operations (b.localReader ids) b.w.traces b.events
   declarations : Judgment.Stuck.ReadsDeclarations Γ (b.localReader ids) b.events
   universes : Judgment.RedProj.ReadsUniverseCount Γ.2.toDeclarations (b.localReader ids) b.events
   recursors : Judgment.Iota.ReadsRules Γ (b.localReader ids) b.w.traces b.events
@@ -48,7 +47,7 @@ theorem below (layout : Layout key) (setup : Setup params log)
   have arithmetic := ok.arithmetic_of_names (params := params) (pin 3) (pin 4) primitive
   exact (Judgment.judgments_of_batch layout.keys layout.core layout.judgments b.evaluated
     replay b.logged setup.good (b.store ids layout setup) (imports (List.suffix_refl _) ok)
-    (eager_of_name (b := b) ok (pin 12)) literals arithmetic reads.helpers quotient (Point.quotientKinds ok.reaches)
+    (eager_of_name (b := b) ok (pin 12)) literals arithmetic quotient (Point.quotientKinds ok.reaches)
     ⟨b.localReader ids, rfl⟩ (Judgment.LiteralTyping.ReadsSlotType.of_published types) setup.pins
     ⟨ok.primitive_of_names primitive, b.eliminator_kind layout setup ok⟩
     reads.declarations reads.universes (b.constructor_kind layout setup ok)

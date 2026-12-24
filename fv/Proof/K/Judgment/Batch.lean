@@ -1,3 +1,4 @@
+import Proof.K.Judgment.NatProduct
 import Proof.K.Judgment.NatLogic
 import Proof.K.Judgment.NatWords
 import Proof.K.Judgment.Induction
@@ -77,6 +78,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   strings : StringRules.checkLayouts key = true
   logic : NatLogic.checkLayout key = true
   words : NatWords.checkInventory key = true
+  product : NatProduct.checkInventory key = true
   natAdd : NatAdd.checkInventory key = true
   arithmetic : Arithmetic.checkInventory key = true
   redProj : RedProj.checkInventory key = true
@@ -180,7 +182,6 @@ theorem judgments_of_batch {limit : Nat}
       Γ.1.eagerReduce (refs.slot address) = true → address = ExportCore.paramDigest params 912)
     (pins : LiteralTyping.Pins params refs Γ.1)
     (arithmetic : Arithmetic.Pins params refs Γ.1)
-    (helpers : Arithmetic.Operations d traces events)
     (quotPins : Quotient.Pins params refs Γ.1)
     (mkKind : Quotient.ReadsMkKind Γ.1)
     (canonical : ∃ base, d = Literals.decoders key params events base)
@@ -248,7 +249,9 @@ theorem judgments_of_batch {limit : Nat}
     have chain := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp inv.natAdd).1).2
     have digit : NatLogic.ReadsDigit (Literals.decoders key params events base) traces events :=
       NatWords.unit_digit batch inv.literals inv.expressions inv.commitments compress good
-    exact ⟨helpers, NatLogic.readsLogic localStore inv.logic inv.literals digit,
+    exact ⟨⟨NatProduct.product_of_decoders localStore inv.product inv.literals inv.commitments compress good,
+        NatProduct.power_of_decoders localStore inv.product inv.literals inv.commitments compress good⟩,
+      NatLogic.readsLogic localStore inv.logic inv.literals digit,
       NatLogic.readsShift localStore inv.logic inv.literals digit, digit,
       NatWords.unit_add localStore chain inv.literals inv.commitments compress good,
       NatWords.unit_words batch inv.words inv.literals inv.expressions inv.commitments compress good⟩

@@ -58,6 +58,4 @@ def checkMutations (key : OracleCircuit) : Bool :=
       !checkInventory (dropZero (s.gate *ₑ (s.value -ₑ (c s.low +ₑ c s.high *ₑ k 65536)))) &&
       !checkInventory (dropLimb 0 s.low s.gate) && !checkInventory (dropLimb 124 s.high s.gate))
 
-#guard Generated.candidateCircuit.any checkMutations
-
 end VLean.K.Judgment.NatProduct
