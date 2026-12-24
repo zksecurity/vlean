@@ -150,7 +150,11 @@ theorem successor_row (h : Rule.Active successor params events r)
   have cls : cell r.cur 273 = 15 :=
     h.col (v := k 15) (Cols.extra_mem (List.mem_append_right _ (by simp [succSafe])))
   rw [cls] at natReq
-  have succ := reads.rules.successor natReq
+  have dataReq : ((85, [cell r.cur 118, cell r.cur (succCols.ctorPrefix+4),
+      cell r.cur (succCols.fields+4), cell r.cur succCols.ctorRank]), (1 : F)) ∈ events :=
+    request h (cols := [118, succCols.ctorPrefix+4, succCols.fields+4, succCols.ctorRank])
+      (Cols.constructor_mem (m := succCols) (by simp [Cols.constructor, succCols]))
+  have succ := reads.rules.successor natReq dataReq
   have safeReq : ((149, [cell r.cur 151, cell r.cur 160, cell r.cur 275]), (1 : F)) ∈ events :=
     request h (cols := [151, 160, 275])
       (Cols.extra_mem (List.mem_append_right _ (by simp [succSafe])))

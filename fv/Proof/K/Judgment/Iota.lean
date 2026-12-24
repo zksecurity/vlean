@@ -1,5 +1,6 @@
 import Proof.K.Judgment.Iota.Firing
 import Proof.K.Judgment.Iota.K
+import Proof.K.Judgment.Iota.Helpers
 
 /-! The Red cases of AIRs 166, 167 and 168 in the simultaneous judgment
 induction: `red-iota`, `red-iota-succ` and `red-iota-k`.
@@ -11,6 +12,7 @@ read from the row: the layouts in `Iota.Layout` are checked against the
 exported circuit, and each judgment premise has a checked rank gap below
 the row's rank.
 
+Spine, Concat, Apps and PiTail are read from their own provider rows.
 The unit reads without an interpretation are the fields of `ReadsRules`,
 `ReadsFiring` and `ReadsNatSafe` in `Iota.Premises`, next to the reads of
 `Stuck.ReadsDeclarations`, `Constants.ReadsLInstS`,
@@ -29,20 +31,22 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat} {out : List Event}
   {x y rank : F}
 
-/-- Collect the reads of the iota rows. The Spine and Concat readers come
-from their checked provider rows. -/
+/-- Collect the reads of the iota rows. The Spine, Concat, Apps and
+PiTail readers come from their checked provider rows. -/
 theorem Reads.of_inventory (store : Store key params pvs heights traces events d)
     (routing : Routing key params pvs traces events)
     (ranks : Constants.checkDeclarationRanks key = true)
     (levelArrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (spines : Spine.checkInventory key = true) (concat : Stuck.checkConcat key = true)
+    (apps : checkApps key = true) (piTail : checkPiTail key = true)
     (decls : Stuck.ReadsDeclarations Γ d events)
     (linst : Constants.ReadsLInstS d traces events)
     (constType : Constants.ReadsConstType key params pvs traces events d Γ)
     (rules : ReadsRules Γ d traces events) :
     Reads key params pvs heights traces events d Γ :=
   ⟨store, routing, ranks, levelArrays, Spine.readsSpine store spines,
-    Stuck.readsConcat store concat, decls, linst, constType, rules⟩
+    Stuck.readsConcat store concat, readsApps store apps, readsPiTail store piTail, decls, linst,
+    constType, rules⟩
 
 private theorem layouts (inventory : checkInventory key = true) :
     ordinary.matches key = true ∧ successor.matches key = true ∧ kRule.matches key = true := by

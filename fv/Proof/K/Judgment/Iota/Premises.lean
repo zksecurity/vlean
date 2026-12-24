@@ -2,52 +2,49 @@ import Proof.K.Judgment.Stuck.Premises
 import Proof.K.Judgment.Constants
 import Proof.K.Shape
 
-/-! Unit reads of the iota rows that have no interpretation yet.
+/-! Unit reads of the iota rows.
 
-Each premise is about a unit request that is actually present in the
-evaluated events, and states the Core relation of its decoded message.
+Each statement is about a unit request that is actually present in the
+evaluated events, and gives the Core relation of its decoded message.
 None of them mentions a Red conclusion.
 
-| premise | bus | relation |
-| --- | --- | --- |
-| `ReadsRules.constructorSlot` | 7 | a slot record of kind 5 is a constructor |
-| `ReadsRules.universeCount` | 7 | the universe arity field of a slot record |
-| `ReadsRules.successor` | 147 | a record of class 15 is the successor |
-| `ReadsRules.publicExpr` | 128 | the expression mentions no private slot |
-| `ReadsRules.ctorOf` | 86 | constructor, family and ordinal |
-| `ReadsRules.piTail` | 105 | `PiTail` |
-| `ReadsRules.apps` | 61 | left-nested application to an array |
-| `ReadsRules.recItem` | 28, 29, 2, 82 | the authenticated recursor rule |
-| `ReadsFiring.formerPositive` | 157 | the positive former of `IotaData` |
-| `ReadsFiring.certificate` | 160 | the certificate part of `IotaCertificate` |
-| `ReadsNatSafe` | 149 | `NatSafe` |
+| read | bus | relation | status |
+| --- | --- | --- | --- |
+| `ReadsRules.constructorSlot` | 7, 85 | a slot record of kind 5 is a constructor | open |
+| `ReadsRules.universeCount` | 7, 81 | the universe arity field of a recursor | open |
+| `ReadsRules.successor` | 147, 85 | a record of class 15 is the successor | open |
+| `ReadsRules.publicExpr` | 128 | the expression mentions no private slot | open |
+| `ReadsRules.ctorOf` | 86 | constructor, family and ordinal | open |
+| `ReadsRules.recItem` | 28, 29, 2, 82 | the authenticated recursor rule | open |
+| `ReadsCertificate` | 160, 7 | the certificate part of `IotaCertificate` | open |
+| `ReadsApps` | 61 | left-nested application to an array | `Iota.Helpers` |
+| `ReadsPiTail` | 105 | `PiTail` | `Iota.Helpers` |
+| `ReadsNatSafe` | 149 | `NatSafe` | `Iota.NatSafe` |
+| `ReadsFiring.formerPositive` | 157 | the positive former of `IotaData` | `Iota.Former` |
+| `ReadsFiring.certificate` | 160, 7 | the rank of a certificate and its meaning | `Iota.Former` |
 
-The last three carry a rank. Their providers conclude from judgments at
-smaller ranks, so each is stated below its own rank, together with the
-range of that rank. -/
+A slot record alone says nothing about the context: the slot can belong
+to a declaration that has yet to be admitted. The slot reads are stated
+at a slot whose recursor or constructor data is read as well. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Iota
 open Swirl Core Core.Families Expressions
 
-/-- Unranked reads of the declaration tables and of the structural buses. -/
+/-- Unranked reads of the declaration tables. -/
 structure ReadsRules (Γ : Context) (d : Decoders) (traces : List (Option Trace))
     (events : List Event) : Prop where
-  constructorSlot : ∀ {i : F} {tail : List F}, ((7, i :: 5 :: tail), (1 : F)) ∈ events →
-    Γ.1.kind (d.slot i) = .ctorSlot
-  universeCount : ∀ {i kind u : F} {tail : List F},
-    ((7, i :: kind :: u :: tail), (1 : F)) ∈ events → Γ.2.universeCount (d.slot i) = u.val
-  successor : ∀ {i elim : F}, ((147, [i, 15, elim]), (1 : F)) ∈ events →
-    Γ.1.natOpClass (d.slot i) = 15
+  constructorSlot : ∀ {i : F} {tail fields : List F}, ((7, i :: 5 :: tail), (1 : F)) ∈ events →
+    ((85, i :: fields), (1 : F)) ∈ events → Γ.1.kind (d.slot i) = .ctorSlot
+  universeCount : ∀ {i kind u : F} {tail fields : List F},
+    ((7, i :: kind :: u :: tail), (1 : F)) ∈ events → ((81, i :: fields), (1 : F)) ∈ events →
+    Γ.2.universeCount (d.slot i) = u.val
+  successor : ∀ {i elim : F} {fields : List F}, ((147, [i, 15, elim]), (1 : F)) ∈ events →
+    ((85, i :: fields), (1 : F)) ∈ events → Γ.1.natOpClass (d.slot i) = 15
   publicExpr : ∀ {e : F}, ((128, [e, 0]), (1 : F)) ∈ events →
     Γ.2.exprPrivate (readExpr d traces e) = false
   ctorOf : ∀ {i family ordinal : F}, ((86, [i, family, ordinal]), (1 : F)) ∈ events →
     Γ.2.ctorOf (d.slot i) (d.slot family) ordinal.val
-  piTail : ∀ {ty depth tail : F}, ((105, [ty, depth, tail]), (1 : F)) ∈ events →
-    PiTail (readExpr d traces ty) depth.val (readExpr d traces tail)
-  apps : ∀ {head args out : F}, ((61, [head, args, out]), (1 : F)) ∈ events →
-    readExpr d traces out =
-      (Arrays.readArray d traces args).foldl VLean.Expr.app (readExpr d traces head)
   /-- The item of a recursor at a position is the hash of tag 71 with the
   field count, extended by the constructor's address and by the hash of
   the rule. Each compression request carries its output minus its left
@@ -62,6 +59,16 @@ structure ReadsRules (Γ : Context) (d : Decoders) (traces : List (Option Trace)
     ((2, second ++ hash ++ List.zipWith (· - ·) digest second), (1 : F)) ∈ events →
     ((82, recursor :: item :: digest), (1 : F)) ∈ events →
     Γ.2.recItem (d.slot recursor) item.val count.val (d.slot ctor) (readExpr d traces rhs)
+
+/-- Apps applies its head to the entries of its array, from the left. -/
+def ReadsApps (d : Decoders) (traces : List (Option Trace)) (events : List Event) : Prop :=
+  ∀ {head args out : F}, ((61, [head, args, out]), (1 : F)) ∈ events →
+    readExpr d traces out =
+      (Arrays.readArray d traces args).foldl VLean.Expr.app (readExpr d traces head)
+
+def ReadsPiTail (d : Decoders) (traces : List (Option Trace)) (events : List Event) : Prop :=
+  ∀ {ty depth tail : F}, ((105, [ty, depth, tail]), (1 : F)) ∈ events →
+    PiTail (readExpr d traces ty) depth.val (readExpr d traces tail)
 
 /-- What an iota certificate establishes about its key: the conjuncts of
 `Recursive.IotaCertificate` after the four lookups that the iota row
@@ -85,8 +92,25 @@ def Certified (Γ : Context) (rt : VLean.Expr) (levels : List Level) (before : L
       Recursive.ParameterPairs (fun x y => ∃ mode, DefEq Γ.1 Γ.2 x y mode)
         residualIndices indices)
 
-/-- The two ranked premises of the firing case. The certificate is read
-together with a slot record of its recursor, whose type field it instantiates. -/
+/-- The meaning of an iota certificate. Its providers conclude from
+judgments at smaller ranks, so it is stated below its own rank. The
+certificate is read together with a slot record of its recursor, whose
+type field it instantiates. -/
+def ReadsCertificate (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
+    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) : Prop :=
+  ∀ {recursor us before ctor family ctorLevels ctorPrefix ctorArgs indices q rank
+      kind u ty : F} {tail : List F},
+    ((160, [recursor, us, before, ctor, family, ctorLevels, ctorPrefix, ctorArgs, indices, q,
+      rank]), (1 : F)) ∈ events →
+    ((7, recursor :: kind :: u :: ty :: tail), (1 : F)) ∈ events →
+    Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
+    Certified Γ (readExpr d traces ty) (d.readLevels us) (Arrays.readArray d traces before)
+      (d.slot ctor) (d.slot family) (d.readLevels ctorLevels)
+      (Arrays.readArray d traces ctorPrefix) (Arrays.readArray d traces ctorArgs)
+      (Arrays.readArray d traces indices) q.val
+
+/-- The two ranked premises of the firing case, each with the range of
+its rank. -/
 structure ReadsFiring (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) : Prop where
   formerPositive : ∀ {family rank : F}, ((157, [family, rank]), (1 : F)) ∈ events →

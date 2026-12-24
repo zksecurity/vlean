@@ -14,8 +14,8 @@ local infixl:65 " +ₑ " => Swirl.Expr.add
 local infixl:65 " -ₑ " => Swirl.Expr.sub
 local infixl:70 " *ₑ " => Swirl.Expr.mul
 
-/-- The interpreted reads used by every iota row. The first six fields
-are derived elsewhere from the batch. The others are unit reads whose
+/-- The interpreted reads used by every iota row. The fields through
+`piTail` are derived from the batch. The others are unit reads whose
 providers have no interpretation yet. -/
 structure Reads (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (heights : List (Option Nat)) (traces : List (Option Trace)) (events : List Event)
@@ -26,6 +26,8 @@ structure Reads (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
   levelArrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel
   spines : Spine.ReadsSpine d traces events
   concat : Stuck.ReadsConcat d traces events
+  apps : ReadsApps d traces events
+  piTail : ReadsPiTail d traces events
   decls : Stuck.ReadsDeclarations Γ d events
   linst : Constants.ReadsLInstS d traces events
   constType : Constants.ReadsConstType key params pvs traces events d Γ
@@ -130,7 +132,11 @@ theorem Cols.recursorPrefix (h : Rule.Active (m.layout extra inst) params events
   have slotReq := slotRead h (start := m.recursor) (Cols.spine_mem (by simp [Cols.spine]))
   have recKind : cell r.cur (m.recursor+1) = 6 :=
     h.col (v := k 6) (Cols.spine_mem (by simp [Cols.spine]))
-  have arity := reads.rules.universeCount slotReq
+  have dataReq : ((81, [cell r.cur m.recursor, cell r.cur (m.pre+4), cell r.cur (m.indices+4),
+      cell r.cur m.recRank]), (1 : F)) ∈ events :=
+    request h (cols := [m.recursor, m.pre+4, m.indices+4, m.recRank])
+      (Cols.spine_mem (by simp [Cols.spine]))
+  have arity := reads.rules.universeCount slotReq dataReq
   rw [recKind] at slotReq
   have kind := reads.decls.kind (kind := .recursorSlot) slotReq (by decide)
   have count : cell r.cur (m.us+4) = cell r.cur (m.recursor+2) :=
@@ -171,9 +177,7 @@ theorem Cols.recursorPrefix (h : Rule.Active (m.layout extra inst) params events
         Arrays.readArray d traces (cell r.cur m.tail) :=
     reads.concat (request h (cols := [m.through, m.tail, m.args])
       (Cols.spine_mem (by simp [Cols.spine])))
-  have data := reads.decls.recData (request h
-    (cols := [m.recursor, m.pre+4, m.indices+4, m.recRank])
-    (Cols.spine_mem (by simp [Cols.spine])))
+  have data := reads.decls.recData dataReq
   have preLen := arrayLength h store (start := m.pre) (Cols.spine_mem (by simp [Cols.spine]))
   have indicesLen := arrayLength h store (start := m.indices)
     (Cols.spine_mem (by simp [Cols.spine]))
@@ -186,7 +190,8 @@ theorem Cols.recursorPrefix (h : Rule.Active (m.layout extra inst) params events
     simp [Cols.row, Nat.add_assoc]
 
 /-- The recursor, the constructor and the rule are public, and the
-constructor's slot record has the constructor kind. -/
+constructor's slot record has the constructor kind. The slot is the one
+whose constructor data the row reads. -/
 theorem Cols.public (h : Rule.Active (m.layout extra inst) params events r)
     (reads : Reads key params pvs heights traces events d Γ) :
     RecursorRows.Public Γ.1 Γ.2 (m.row d traces r) := by
@@ -194,7 +199,11 @@ theorem Cols.public (h : Rule.Active (m.layout extra inst) params events r)
   have ctorKind : cell r.cur (m.ctor+1) = 5 :=
     h.col (v := k 5) (Cols.constructor_mem (by simp [Cols.constructor]))
   rw [ctorKind] at slotReq
-  exact ⟨reads.rules.constructorSlot slotReq,
+  have dataReq : ((85, [cell r.cur m.ctor, cell r.cur (m.ctorPrefix+4), cell r.cur (m.fields+4),
+      cell r.cur m.ctorRank]), (1 : F)) ∈ events :=
+    request h (cols := [m.ctor, m.ctorPrefix+4, m.fields+4, m.ctorRank])
+      (Cols.constructor_mem (by simp [Cols.constructor]))
+  exact ⟨reads.rules.constructorSlot slotReq dataReq,
     reads.decls.publicSlot (sent h (it := publicSlot m.recursor)
       (Cols.exact_mem (by simp [Cols.exact])) rfl),
     reads.decls.publicSlot (sent h (it := publicSlot m.ctor)
@@ -259,7 +268,7 @@ theorem Cols.recursorType (h : Rule.Active (m.layout extra inst) params events r
   have sameRank : cell r.cur m.typeRank = cell r.cur m.recRank :=
     h.col (v := c m.recRank) (Cols.constructor_mem (by simp [Cols.constructor]))
   rw [sameRank] at available
-  exact ⟨available, reads.rules.piTail (request h
+  exact ⟨available, reads.piTail (request h
     (cols := [m.recursor+3, m.through+4, m.recTail])
     (Cols.constructor_mem (by simp [Cols.constructor])))⟩
 
@@ -279,7 +288,11 @@ theorem Cols.fire (h : Rule.Active (m.layout extra inst) params events r)
   rw [noLoose] at lbr
   rw [noFree] at fvb
   have slotReq := slotRead h (start := m.recursor) (Cols.spine_mem (by simp [Cols.spine]))
-  have arity := reads.rules.universeCount slotReq
+  have dataReq : ((81, [cell r.cur m.recursor, cell r.cur (m.pre+4), cell r.cur (m.indices+4),
+      cell r.cur m.recRank]), (1 : F)) ∈ events :=
+    request h (cols := [m.recursor, m.pre+4, m.indices+4, m.recRank])
+      (Cols.spine_mem (by simp [Cols.spine]))
+  have arity := reads.rules.universeCount slotReq dataReq
   have diff := h.checked.splitAt (gate := c 0)
     (value := c (m.recursor+2) +ₑ c (m.rhs+7) *ₑ k (-1)) (lo := m.lpb) (hi := m.lpb+1)
     (Cols.firing_mem (by simp [Cols.firing])) h.checked.live
@@ -316,11 +329,11 @@ theorem Cols.fire (h : Rule.Active (m.layout extra inst) params events r)
     (L.cols_length ..) (L.cols_length ..) addressReq hashReq headerReq addressHash ruleHash itemReq
   rw [arrayLength h store (start := m.fields)
     (Cols.constructor_mem (by simp [Cols.constructor]))] at item
-  have prefixApp := reads.rules.apps (request h (cols := [m.shifted, m.pre, m.prefixApp])
+  have prefixApp := reads.apps (request h (cols := [m.shifted, m.pre, m.prefixApp])
     (Cols.firing_mem (by simp [Cols.firing])))
-  have fieldApp := reads.rules.apps (request h (cols := [m.prefixApp, m.fields, m.fieldApp])
+  have fieldApp := reads.apps (request h (cols := [m.prefixApp, m.fields, m.fieldApp])
     (Cols.firing_mem (by simp [Cols.firing])))
-  have out := reads.rules.apps (request h (cols := [m.fieldApp, m.tail, m.out])
+  have out := reads.apps (request h (cols := [m.fieldApp, m.tail, m.out])
     (Cols.firing_mem (by simp [Cols.firing])))
   rw [fieldApp, prefixApp] at out
   have shifted := reads.linst (request h (cols := [m.rhs, m.us, m.shifted])
