@@ -288,29 +288,100 @@ python3 fv/verify.py --challenge j0
 
 ## Standalone end-to-end goal
 
-[`Spec/EndToEnd.lean`](Spec/EndToEnd.lean) defines `VLean.EndToEnd.Soundness`.
-For a fixed theorem and its statement dependencies with no joint model, the
-goal bounds the probability that a prover wins from the empty accumulator.
-It assumes recursive extraction and checks the public values down to the
-batch witnesses. Local circuit checks and consumer encodings are parameters.
-There is no proof or comparator challenge for this goal.
+[Soundness](Spec/EndToEnd.lean) is a proposed probability bound for a fixed
+implementation after recursive knowledge extraction. The prover sees public
+setup, can query the sampled permutation in both directions, and then outputs
+a claim, witness tree and opening together. The claim includes the theorem,
+its statement dependencies and a subset of the three canonical permissions.
+The consumer encodes that exact claim after submission.
 
-The game uses VCVio's `OracleComp` and `simulateQ`. Setup, prover and verifier
-share a single uniform permutation. A pair counts once, even if queried in
-both directions. The prover can also draw private randomness. Only this
-standalone specification imports VCVio among the trusted sources. The
-[proof-side encoding](Proof/J0/Encoding.lean) relates its digests and roots
-to eight little-endian BabyBear limbs and checks the feed-forward convention.
-[Game](Proof/J0/Game.lean) specializes the J0 result to any permutation and
-any finite set of exposed inputs using the game's types. It characterizes
-`Bad` as an exposed zero or a collision on distinct inputs. Instantiating the
-game's local checks, relating their calls to the handler's final state, and
-bounding the probability of this event remain open. The comparator covers
-the standalone J0 result. The full, `--quick` and `--proof-side` modes also
-build the two bridges and check their axioms. Their definitions and statements
-remain proof-side code for review.
-To build the goal alone, run
-`lake build Spec.EndToEnd` from `fv/`.
+The game returns the accepted claim or `none` on any failure, including a
+budget overrun. For each fixed set-theoretic universe `V`, the bound covers
+the total probability of accepting **any** claim without a joint model in
+`V`, even when the choice depends on oracle answers. The verifier never tests
+model existence. The bound is per universe. It does not cover the union
+over universes chosen after seeing the claim. The consumer encoding binds
+opaque bodies, while `ConLeche.constantsOf` uses their headers for the joint model.
+Permissions constrain the opening. The measured property is joint
+satisfiability, so it does not separately certify which axioms a proof used.
+
+* [Oracle](Spec/EndToEnd/Oracle.lean) defines the VCVio query interfaces.
+  All phases share one uniform permutation in place of Poseidon2. Only the
+  prover has inverse access and independent randomness. The compression bus
+  carries the first eight raw output limbs. Application hashing adds the
+  left input back in BabyBear.
+* [RecursiveCircuit](Spec/Swirl/Recursive.lean) is the data interface for
+  generated keys. Each export provides its own AIRs, lookup buses, optional
+  child cache port and bound on omitted events. The ideal recursive verifier sends
+  each child's public values on the parent's pvBus by slot, AIR and column.
+* [Circuit](Spec/EndToEnd/Circuit.lean) supplies the oracle-backed providers
+  and uses the mathematical [Swirl.Sat](Spec/Swirl/Expr.lean) predicate
+  separately at each node. A recursive circuit must balance the child
+  sends with its own reads.
+* [Tree](Spec/EndToEnd/Tree.lean) specifies vlean's topology and key checks.
+  K is a leaf, L verifies one K, J0 verifies one or two links, and J verifies
+  one or two joins. A unary node sends only slot 0.
+* [EndToEnd](Spec/EndToEnd.lean) checks the final join key, cache and public
+  profile. It hashes the selected subset of permitted axioms, the theorem
+  core and the leaf, then folds the opening path. The public roots must be
+  EMPTY and the resulting digest.
+
+**Which key was verified?** The prover supplies each aggregator's actual
+cache commitment. Both children use that same cached constraint DAG. Within
+the fixed child frame we assume the cache together with each child's
+transcript pre-hash binds its key. A matching pair requires an extracted
+witness under that key. For any other pair, `Tree.other` allows arbitrary
+public values and cache data of the right shape. For example, a link with
+the expected pre-hash can still report a substituted K cache. J0 receives
+that actual cache separately from the advertised public profile. The AIRs
+and native root check must rule out substitutions. The game assumes one net
+PV send per limb even for an unknown key. A reduction using the actual
+evaluator's read counts must authenticate caches from the root down before
+relying on a pinned DAG. No binding or extraction error is included here.
+
+**What is charged?** One budget caps tree occurrences. A separate cap counts
+distinct permutation pairs across setup, prover, claim encoding, all
+provider rows and the final opening. A repeated subtree counts again toward
+tree size but exposes no new pairs. An inverse query and its corresponding
+forward query cost one pair together. The probability bound uses this pair
+cap alone. The node limit restricts the submitted tree for a given run.
+The ideal game has no per-node error term. A reduction from real proofs
+must preserve the adaptive claim and account for extraction cost and error.
+A coarse upper bound adds the number of provider rows across the tree
+and at most `10 + 2 * path.length` opening calls to setup, prover and
+claim encoding costs. The game makes no efficiency claim about expanding a shared DAG.
+
+**What remains?** The soundness goal takes all four circuit exports as data.
+It imports no generated key. The [J0 example](Proof/J0/Encoding.lean) builds
+a `RecursiveCircuit` from the existing export. A production instantiation
+still needs the remaining exports, setup and consumer encoders. Exports must
+cover all shared interactions. In particular L must include its stock
+VerifierPvsAir so the consistency tuple balances locally. Check the bounds
+against the full register inventory and height limits, as the J0 exporter
+does. The lookup proofs must rule out field wraparound, for example by
+bounding unit requests per key below the characteristic. Check public-value
+and cache layouts, matching join frames, recursive key regeneration and
+distinct pre-hashes (DESIGN §10.7). The declaration
+encoder must validate the input contract on Claim. No well-formedness of
+the submitted claim is assumed. An implementation rejecting every input
+satisfies soundness trivially.
+`Nonvacuous` asks for one satisfiable request that can pass. It leaves
+coverage of the intended input domain open.
+
+The game starts from a structured claim. A production link must justify
+parsing, agreement of the declaration and canonical axiom encoders, and
+how opening one target leaf authenticates every declaration in the submitted
+dependency context. Replacing concrete Poseidon2 by the ideal permutation
+throughout the circuits remains a modeling assumption.
+
+There is no end-to-end proof or comparator challenge yet. The [encoding
+bridge](Proof/J0/Encoding.lean) identifies the exact J0 boundary events for
+a link child. [Game](Proof/J0/Game.lean) specializes J0 soundness to any
+permutation and finite set of exposed inputs. Relating local acceptance to
+the final handler state, composing the circuits and proving that the proposed
+error bound suffices remain open. Among trusted modules only the standalone
+goal and its submodules may import VCVio. To build the goal and its proof-side
+bridges, run `lake build Spec.EndToEnd Proof.J0.Game` from `fv/`.
 
 ## Trusted and untrusted
 

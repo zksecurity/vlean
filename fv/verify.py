@@ -243,11 +243,34 @@ with ThreadPoolExecutor(max_workers=6) as executor:
 # Only the standalone goal can import VCVio. Keep the comparator challenges'
 # source closure restricted to the same toolchain, Spec and con-leche as before.
 goal = modules["Spec.EndToEnd"].resolve()
-require(goal not in seen, "Spec.EndToEnd must stay independent of the comparator challenges")
+standalone = {path.resolve() for name, path in modules.items()
+              if name == "Spec.EndToEnd" or name.startswith("Spec.EndToEnd.")}
+require(standalone.isdisjoint(seen), "EndToEnd must stay independent of the comparator challenges")
 sampler = packages / "VCVio/VCVio/OracleComp/Constructions/SampleableType/Basic.lean"
-require({Path(path).resolve() for path in source_imports(goal)} - seen == {sampler},
+# Walk the goal independently, even where it shares sources with a challenge.
+# No generated key may enter the general circuit semantics. Generated keys
+# can import the pure SWIRL interfaces without pulling in the oracle library.
+pure_swirl = {path.resolve() for name, path in modules.items() if name.startswith("Spec.Swirl.")}
+pending = [goal]
+visited = set()
+external = set()
+while pending:
+    source = pending.pop()
+    if source in visited:
+        continue
+    visited.add(source)
+    allowed_spec = pure_swirl if source in pure_swirl else standalone | pure_swirl
+    for line in source_imports(source):
+        path = Path(line).resolve()
+        if path.is_relative_to(root / "Spec"):
+            require(path in allowed_spec, f"Unexpected import from {source}: {path}")
+            pending.append(path)
+        elif path not in seen:
+            require(source in standalone, f"External dependency of pure SWIRL: {path}")
+            external.add(path)
+require(external == {sampler},
         "Expected only the pinned VCVio sampler outside the checked closure for Spec.EndToEnd")
-seen.add(goal)
+seen.update(visited)
 unreachable = sorted(str(path) for path in modules.values() if path.resolve() not in seen)
 require(not unreachable, f"Trusted sources outside the challenge import closure: {', '.join(unreachable)}")
 subprocess.run(["lake", "build", "Spec"], check=True)
@@ -453,6 +476,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.J0.Encoding.unpackRoots_sized",
             "VLean.J0.Encoding.pack_unpackRoots",
             "VLean.J0.Encoding.unpack_packRoots",
+            "VLean.J0.Encoding.link_events",
             "VLean.J0.Encoding.call_sizes",
             "VLean.J0.Encoding.call_raw",
         ],

@@ -1,39 +1,34 @@
 /-
-The end-to-end soundness goal for one requested theorem, starting at the
-empty accumulator. This file defines a proposition. It supplies neither an
-implementation of the local circuit checks nor a proof of the proposition.
+Soundness from the empty accumulator, after recursive knowledge extraction.
+After seeing public setup and querying the sampled permutation in either
+direction, the prover outputs a claim, a finite witness tree and an opening.
+It wins if verification accepts within budget and the chosen theorem and
+its statement dependencies have no joint model. This is an unproved goal.
 
-Assume recursive knowledge extraction. The adversary supplies the entire
-finite tree of local witnesses, with the circuit at every position fixed by
-the layer. Ideal recursive verification checks that the public values read
-by a parent are exactly those of its children. Idealize Poseidon2 by one
-uniform random permutation shared by setup, prover and verifier.
-
-The consumer fixes the claim before sampling. The model in the conclusion
-mentions only the requested theorem and its statement dependencies, even
-when the proof uses auxiliary definitions or spans many batches. This is
-joint satisfiability. In particular, different models can interpret an
-opaque constant differently. The consumer audits the intended meaning.
+Read checkTree in EndToEnd/Tree for the extraction assumptions and SWIRL
+checks, and EndToEnd/Oracle for the shared random permutation. The remaining
+implementation inputs are listed in System below.
 -/
 import ConLeche.IsModel
-import VCVio.OracleComp.Constructions.SampleableType.Basic
+import Spec.EndToEnd.Tree
 
 set_option autoImplicit false
 namespace VLean.EndToEnd
 open scoped ENNReal
 universe u
 
-/-- An axiom permission includes the definitions on which its type depends. -/
-structure Permission where
-  context : List ConLeche.Declaration
-  header : ConLeche.ConstantVal
+/-- Each permission denotes the canonical record with its exact prerequisites. -/
+inductive Permission where
+  | propext | choice | quotSound
   deriving DecidableEq
 
-/-- Input contract for the goal, to be audited independently of the verifier.
+/-- The prover chooses this entire input, including its permission subset.
+The consumer encoder must reject malformed inputs.
 Use closed, unambiguous kernel syntax with positional universe parameters.
 The fresh theorem header carries no proof. Its context is exactly the
 transitive closure under addressed dependencies and required pins, including
-opaque bodies and only the headers of theorem dependencies.
+opaque bodies and only the headers of theorem dependencies. Extra assumptions
+would let an unrelated false header destroy joint satisfiability.
 
 Permissions may select any subset of the canonical propext, Classical.choice
 and Quot.sound records with their exact prerequisites. Every axiom in the
@@ -47,165 +42,146 @@ def HasModel (V : Type _) [ConLeche.SetTheory V] (c : Claim) : Prop :=
   ∃ model, ConLeche.IsModel V model
     (· ∈ ConLeche.ConstantInfo.thmInfo c.target :: ConLeche.constantsOf c.context)
 
-/- Identify eight canonical BabyBear limbs with their base-p index. -/
-def N : Nat := 2013265921 ^ 8
-abbrev Digest := Fin N
-abbrev Block := Digest × Digest
+/-- The consumer's encoding of the target and the permitted axiom addresses. -/
+structure Statement where
+  address : Digest
+  info : Digest
+  allowed : List Digest
 
-inductive Request where
-  | forward (x : Block)
-  | inverse (y : Block)
+/-- Fixed before sampling. Supply the remaining VK data, setup (key pins
+and precomputed constants) and the consumer's declaration encoder. The
+encoder must reject inputs outside the Claim contract and use docs/hashing.md
+for addresses and interfaces. Failure loses, with no resampling. -/
+structure System where
+  circuits : Circuits
+  /-- Given NODE and EMPTY, compute pins and parameters in each export's order.
+  Production setup must check matching join frames, byte-identical recursive
+  key regeneration and distinct pre-hashes (DESIGN §10.7). -/
+  setup : Digest → Digest → OracleComp forwardSpec (Option Setup)
+  /-- The theorem address and interface digest. -/
+  encode : Claim → OracleComp forwardSpec (Option (Digest × Digest))
+  /-- Hash the canonical axiom and its prerequisites. -/
+  axiomAddress : Permission → OracleComp forwardSpec Digest
 
-abbrev permSpec := Request →ₒ Block
+structure Opening where
+  bound : List Digest
+  /-- From leaf to root. True means the running digest is the right child. -/
+  path : List (Bool × Digest)
 
-/-- A permutation pair is uniquely identified by its forward input. Thus a
-forward query followed by the corresponding inverse costs just one pair.
-The transcript is private to the handler. -/
-abbrev Run := StateT (Finset Block) ProbComp
+structure Answer where
+  claim : Claim
+  tree : Tree
+  opening : Opening
 
-def permutation (p : Equiv.Perm Block) : QueryImpl permSpec Run
-  | .forward x => do
-    modify (insert x)
-    return p x
-  | .inverse y => do
-    let x := p.symm y
-    modify (insert x)
-    return x
+abbrev Prover := Public → OracleComp proverSpec Answer
 
-/-- Only the prover has access to independent private random draws. -/
-def proverOracle (p : Equiv.Perm Block) : QueryImpl (unifSpec + permSpec) Run
-  | .inl n => liftM (ProbComp.uniformFin n)
-  | .inr req => permutation p req
+/-- Recompute AXSET, CORE and LEAF, then follow the path using the NODE
+header absorbed during setup. Axiom addresses must be strictly increasing
+in lexicographic limb order (docs/hashing.md §§6–7). -/
+def openRoot (pub : Public) (s : Statement) (o : Opening) :
+    OracleComp forwardSpec (Option Digest) := do
+  unless o.bound.length ≤ 3 && o.bound.all s.allowed.contains &&
+      decide (o.bound.Pairwise fun a b => a.toList < b.toList) do return none
+  let ax ← o.bound.foldlM compress (← header 80 (Swirl.ofNat o.bound.length))
+  let core ← [s.address, s.info, ax].foldlM compress (← header 81)
+  let leaf ← compress (← header 82) core
+  let root ← o.path.foldlM (fun x (right, sibling) => do
+    let (a, b) := if right then (sibling, x) else (x, sibling)
+    compress (← compress pub.node a) b) leaf
+  return some root
+
+def Pin.values (p : Pin) : List Swirl.F := p.cache.toList ++ p.preHash.toList
+
+/-- Native verification uses the local join key and independently checks
+the actual cache and the advertised 66 limbs (DESIGN §10.7). The three
+profiles correspond to J0 over L, J over J0 and J over J. -/
+def rootProfile (s : Setup) (out : Export) (profile : Array Swirl.F) : Bool :=
+  let kl := (s.pin .K).values ++ (s.pin .L).values
+  let klj := kl ++ (s.pin .J0).values
+  let matchesChildCache := fun k values =>
+    out.cache == some (s.pin k).cache && profile.toList == values
+  match out.source with
+  | .checked .J0 => matchesChildCache .L ([1] ++ kl ++ List.replicate 33 0)
+  | .checked .J =>
+    matchesChildCache .J0 ([2] ++ klj ++ [1] ++ List.replicate 16 0) ||
+    matchesChildCache .J ([2] ++ klj ++ [2] ++ (s.pin .J).values)
+  | _ => false
 
 structure Roots where
   before : Digest
   after : Digest
-  deriving DecidableEq
 
-structure Batch where
-  imports : Digest
-  exports : Digest
-  deriving DecidableEq
+def Roots.values (r : Roots) : Array Swirl.F := r.before.toArray ++ r.after.toArray
 
-inductive Layer where
-  | link | first | recursive
+def prepare (sys : System) : OracleComp forwardSpec (Option Public) := do
+  let node ← header 83
+  let empty ← header 84
+  let some setup ← sys.setup node empty | return none
+  return some ⟨setup, node, empty⟩
 
-/-- J0 checks L. J checks either J0 or J. Both children use the same key. -/
-inductive Edge : Layer → Layer → Type where
-  | first : Edge .link .first
-  | lift : Edge .first .recursive
-  | recurse : Edge .recursive .recursive
+/-- Encode the submitted claim with the consumer's encoder. At the final
+join, AIR 0 carries the key profile and AIR 1 both accumulator roots. All
+other public vectors are empty (DESIGN §10.7). -/
+noncomputable def verify (sys : System) (pub : Public) (a : Answer) :
+    OracleComp forwardSpec Bool := do
+  let some (address, info) ← sys.encode a.claim | return false
+  let allowed ← a.claim.allowed.mapM sys.axiomAddress
+  let some out ← checkTree sys.circuits pub a.tree | return false
+  let profile :: values :: rest := out.publicValues | return false
+  unless rootProfile pub.setup out profile && rest.all Array.isEmpty do return false
+  let some root ← openRoot pub ⟨address, info, allowed⟩ a.opening | return false
+  return values == (Roots.mk pub.empty root).values
 
-/-- Each child claim is stored separately from that child's actual output.
-A Link has exactly one K child. The two witnesses there belong to L and K. -/
-inductive Tree (W : Type) : Layer → Type where
-  | link (out : Roots) (w : W) (claim actual : Batch) (kernel : W) : Tree W .link
-  | unary {c p} (edge : Edge c p) (out : Roots) (w : W)
-      (claim : Roots) (child : Tree W c) : Tree W p
-  | binary {c p} (edge : Edge c p) (out : Roots) (w : W)
-      (left right : Roots) (a b : Tree W c) : Tree W p
+/-- Fix the limits before sampling. Rechecking a subtree charges another
+tree occurrence but exposes no new permutation pairs. -/
+structure Budget where
+  nodes : Nat
+  pairs : Nat
 
-structure Opening where
-  bound : List Permission
-  /-- From leaf to root. True means the current digest is on the right. -/
-  path : List (Bool × Digest)
+/-- All phases share the same permutation and private query log. Only the
+prover sees inverse answers. Every failure gives none without resampling. -/
+noncomputable def experiment (sys : System) (a : Prover) (b : Budget)
+    (p : Equiv.Perm Block) : Run (Option Claim) := do
+  let some pub ← simulateQ (forward p) (prepare sys) | return none
+  let answer ← simulateQ (proverOracle p) (a pub)
+  unless answer.tree.nodes ≤ b.nodes do return none
+  unless ← simulateQ (forward p) (verify sys pub answer) do return none
+  return some answer.claim
 
-/-- Only a join can be the final proof. -/
-inductive Final (W : Type) where
-  | first (tree : Tree W .first)
-  | recursive (tree : Tree W .recursive)
+/-- Return exactly the accepted claim, or none. The final budget check
+includes setup, prover, claim encoding, circuit providers and opening. -/
+noncomputable def game (sys : System) (a : Prover) (b : Budget) : ProbComp (Option Claim) :=
+  letI := SampleableType.ofFintype (Equiv.Perm Block)
+  do
+    let p ← uniformSample (Equiv.Perm Block)
+    let (result, seen) ← (experiment sys a b p).run ∅
+    return if seen.card ≤ b.pairs then result else none
 
-structure Answer (W : Type) where
-  proof : Final W
-  root : Digest
-  opening : Opening
+def N : Nat := 2013265921 ^ 8
 
-/-- Parameters to instantiate with the pinned circuits and consumer encodings.
-Each local check enforces all its own AIRs, buses and shape bounds, with the
-listed child claims as its only verified inputs. Setup computes all pins and
-precomputed hashes through the oracle. Failure aborts without resampling.
-All application hashes use the feed-forward compression and zero-initialized
-chains of docs/hashing.md, including the accumulator leaf and node below. -/
-structure System (W Public : Type) where
-  setup : OracleComp permSpec (Option Public)
-  empty : Public → Digest
-  kernel : Public → Batch → W → OracleComp permSpec Bool
-  link : Public → Roots → W → Batch → OracleComp permSpec Bool
-  unary : {c p : Layer} → Edge c p → Public → Roots → W → Roots → OracleComp permSpec Bool
-  binary : {c p : Layer} → Edge c p → Public → Roots → W → Roots → Roots → OracleComp permSpec Bool
-  /-- Compute the statement address and interface from the consumer's input,
-  and the canonical axiom-set digest from the selected permissions. Reject
-  duplicates. Return the tagged accumulator leaf of the resulting core. -/
-  leaf : Public → Claim → List Permission → OracleComp permSpec (Option Digest)
-  node : Public → Digest → Digest → OracleComp permSpec Digest
-
-variable {W Public : Type}
-
-def visit (s : System W Public) (pub : Public) {l : Layer} :
-    Roots → Tree W l → OracleComp permSpec Bool
-  | expected, .link out w claim actual kw => do
-    unless expected == out && claim == actual do return false
-    unless ← s.link pub out w claim do return false
-    s.kernel pub actual kw
-  | expected, .unary edge out w claim child => do
-    unless expected == out do return false
-    unless ← s.unary edge pub out w claim do return false
-    visit s pub claim child
-  | expected, .binary edge out w left right a b => do
-    unless expected == out do return false
-    unless ← s.binary edge pub out w left right do return false
-    unless ← visit s pub left a do return false
-    visit s pub right b
-
-def verify (s : System W Public) (pub : Public) (c : Claim) (a : Answer W) :
-    OracleComp permSpec Bool := do
-  let expected := Roots.mk (s.empty pub) a.root
-  let ok ← match a.proof with
-    | .first t => visit s pub expected t
-    | .recursive t => visit s pub expected t
-  unless ok do return false
-  unless a.opening.bound.all (fun ax => c.allowed.contains ax) do return false
-  let some leaf ← s.leaf pub c a.opening.bound | return false
-  let root ← a.opening.path.foldlM (fun x (right, sibling) =>
-    if right then s.node pub sibling x else s.node pub x sibling) leaf
-  return root == a.root
-
-abbrev Prover (W Public : Type) := Public → OracleComp (unifSpec + permSpec) (Answer W)
-
-/-- All phases see the same permutation through their respective oracles. -/
-def experiment (s : System W Public) (c : Claim) (prover : Prover W Public)
-    (p : Equiv.Perm Block) : Run Bool := do
-  let some pub ← simulateQ (permutation p) s.setup | return false
-  let a ← simulateQ (proverOracle p) (prover pub)
-  simulateQ (permutation p) (verify s pub c a)
-
-/-- Sample one uniform permutation of the whole domain. Count distinct pairs
-across the entire experiment. An over-budget run loses unconditionally. -/
-noncomputable def game (s : System W Public) (c : Claim) (prover : Prover W Public)
-    (q : Nat) : ProbComp Bool := do
-  let p ← uniformSample (Equiv.Perm Block)
-  let (accepted, seen) ← (experiment s c prover p).run ∅
-  return accepted && decide (seen.card ≤ q)
-
-/-- Proposed bound for a repeated compression output or a return to zero.
-At i exposed pairs, all prior outputs (including headers and intermediate
-states) and zero give at most i + 1 targets. Feed-forward leaves at most N
-hits per target in either direction. Showing that every unsound acceptance
-forces one of these events is part of the goal. -/
+/-- Provisional target for a zero or repeated feed-forward digest. At i prior
+pairs there are at most i + 1 targets and at most N hits per target in either
+direction. It remains to show these events suffice for all layers, including
+well-founded decoding in K, and to prove the probability bound. -/
 noncomputable def errorBound (q : Nat) : ℝ≥0∞ :=
-  min 1 (∑ i ∈ Finset.range q, ((i + 1) * N : ℝ≥0∞) / ↑(N * N - i))
+  min 1 (∑ i ∈ Finset.range (min q (N * N)), ((i + 1) * N : ℝ≥0∞) / ↑(N * N - i))
 
-/-- Headline goal for a fixed implementation and a consumer-audited claim.
-The intended theorem covers every input meeting the contract on Claim.
-If the requested theorem and its dependencies have no simultaneous model
-in a given set-theoretic universe, acceptance is rare. The budget counts
-distinct permutation pairs across the whole run, including setup and all
-recursive checks. The prover may depend on the claim. This places no lower
-bound on honest acceptance. -/
-def Soundness (s : System W Public) (c : Claim) : Prop :=
-  ∀ (V : Type u) [ConLeche.SetTheory V],
-    ¬ HasModel V c →
-    ∀ (prover : Prover W Public) (q : Nat), q ≤ N * N →
-      𝒟[game s c prover q] {true} ≤ errorBound q
+/-- Adaptive soundness. Measure one event across all possible claims the
+prover may choose. Model existence is a property of the accepted output,
+never a computation by the verifier. The ideal permutation bound depends
+only on distinct pairs. The node cap limits the extracted tree, with no
+per-node extraction error here. Always rejecting satisfies this goal. -/
+def Soundness (sys : System) : Prop :=
+  letI : MeasurableSpace (Option Claim) := ⊤
+  ∀ (V : Type u) [ConLeche.SetTheory V] (a : Prover) (b : Budget),
+    𝒟[game sys a b] {result | ∃ c, result = some c ∧ ¬ HasModel V c} ≤ errorBound b.pairs
+
+/-- Separate sanity check for the eventual instantiation, never a premise of
+soundness. Some satisfiable request can pass with a nontrivial budget. -/
+def Nonvacuous (sys : System) : Prop :=
+  letI : MeasurableSpace (Option Claim) := ⊤
+  ∃ (c : Claim) (a : Prover) (b : Budget),
+    (∀ (V : Type u) [ConLeche.SetTheory V], HasModel V c) ∧
+    errorBound b.pairs < 1 ∧ 0 < 𝒟[game sys a b] {some c}
 
 end VLean.EndToEnd
