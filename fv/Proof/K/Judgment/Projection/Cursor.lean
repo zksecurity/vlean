@@ -24,9 +24,6 @@ def cursorNil : Member where
   message := [c 8, c 56, c 41, c 44, c 47, c 1, c 32, c 65]
   reqs := [.request 5 (List.range' 1 7) (c 0), equalWhen 0 2 (litE 0), equalWhen 0 47 (c 32)]
 
-/-- The index of a field among the constructor arguments read so far. -/
-def fieldIndex (len np : Nat) : Swirl.Expr := c len +ₑ c np *ₑ litE (-1)
-
 /-- Shared by AIRs 156 and 157. The columns are `A` 1, `arg` 10, `args`
 19, `body` 26, slot `c` 35, `cursor` 59, `init` 68, `np` 77, `one` 80, `p`
 87, `prop` 94, `t` 97, `x` 106, the rank 115 and the premise rank 120. -/

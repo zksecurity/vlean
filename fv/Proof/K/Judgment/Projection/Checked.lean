@@ -13,6 +13,8 @@ open Swirl Core Core.Families Expressions JudgmentRouting
 open Application (Store)
 local notation "c" => Swirl.Expr.cur
 local notation "litE" => Swirl.Expr.lit
+local infixl:65 " +ₑ " => Swirl.Expr.add
+local infixl:70 " *ₑ " => Swirl.Expr.mul
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
@@ -26,6 +28,20 @@ theorem sub28 {left right diff : F} (leftBound : left.val < 2 ^ 28)
   have val := congrArg Fin.val sum
   rw [Fin.val_add, Nat.mod_eq_of_lt (by omega : left.val + diff.val < 2013265921)] at val
   omega
+
+/-- The successor of a bounded value does not wrap around. -/
+theorem succ28 {x : F} (bound : x.val < 2 ^ 28) : (1 + x).val = x.val + 1 := by
+  have one : (1 : F).val = 1 := rfl
+  rw [Fin.val_add, one, Nat.mod_eq_of_lt (by omega)]
+  omega
+
+/-- The sum of two bounded values does not wrap around. -/
+theorem add28 {x y : F} (left : x.val < 2 ^ 28) (right : y.val < 2 ^ 28) :
+    (x + y).val = x.val + y.val := by
+  rw [Fin.val_add, Nat.mod_eq_of_lt (by omega)]
+
+/-- The difference of the columns `high` and `low`, as the exporter writes it. -/
+def fieldIndex (high low : Nat) : Swirl.Expr := c high +ₑ c low *ₑ litE (-1)
 
 /-- The induction hypothesis at a smaller rank. -/
 theorem weaken {rd : Point.Reading} {n m : Nat}
@@ -220,6 +236,38 @@ theorem inferAt (routing : Routing key params pvs traces events) {parent : Nat}
     (by decide) sent
   exact ih.infer (childLt h own bound diff) p
 
+/-- A sort record with the level at column `l`. -/
+theorem sortAt (store : Store key params pvs heights traces events d) {sort l : Nat}
+    (record : Rule.record sort ∈ reqs) (tag : equalWhen 0 (sort+1) (litE 2) ∈ reqs)
+    (level : equalWhen 0 (sort+2) (c l) ∈ reqs) :
+    readExpr d traces (cell r.cur sort) = .sort (d.readLevel (cell r.cur l)) := by
+  obtain ⟨row, eq, ht, hx, _⟩ := store.read_ctor (exprAt h (i := sort) record).fields
+  have isSort : cell r.cur (sort+1) = 2 := colAt h (v := litE 2) tag
+  have first : cell r.cur (sort+2) = cell r.cur l := colAt h (v := c l) level
+  simpa [construct, ht, hx, isSort, first] using eq
+
+/-- The zero flag in the level record at column `l` decides whether the
+level read there is zero. -/
+theorem zeroFlagAt (store : Store key params pvs heights traces events d)
+    (levels : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
+    {l : Nat} {proof : Bool} (record : Requirement.request 4 (List.range' l 7) (c 0) ∈ reqs)
+    (flag : equalWhen 0 (l+5) (litE (if proof then 1 else 0)) ∈ reqs) :
+    (d.readLevel (cell r.cur l)).isZero = proof := by
+  have sent : ((4, [cell r.cur l, cell r.cur (l+1), cell r.cur (l+2), cell r.cur (l+3),
+      cell r.cur (l+4), cell r.cur (l+5), cell r.cur (l+6)]), (1 : F)) ∈ events :=
+    h.requestAt (gate := c 0) (bus := 4) (cols := List.range' l 7) record h.live
+  obtain ⟨_, balance, ext⟩ := store.batch.balance
+  obtain ⟨row, _, fields, denotes⟩ := (Arrays.levels store.batch levels).lookup
+    store.batch.decoded store.batch.stores store.batch.evaluation balance ext sent
+  simp only [List.cons.injEq, and_true] at fields
+  have stored : cell r.cur (l+5) = if proof then 1 else 0 :=
+    colAt h (v := litE (if proof then 1 else 0)) flag
+  have zero := denotes.isZero
+  rw [← fields.2.2.2.2.1, stored] at zero
+  rw [reader]
+  cases proof <;> cases value : (Levels.read traces (cell r.cur l)).isZero <;>
+    simp [value] at zero ⊢
+
 /-- The sort test on the term at column `e`. Its type is inferred below the
 row's rank. The type is a sort or reduces to one below that rank, and the
 level record of that sort carries the tested zero flag. -/
@@ -236,13 +284,9 @@ theorem sortFlag (store : Store key params pvs heights traces events d)
       proof := by
   have typed := inferAt h routing own ih (left := e) (right := ty) (child := inferRank)
     (mem _ (by simp [sortReqs])) (mem _ (by simp [sortReqs]))
-  have shape : readExpr d traces (cell r.cur sort) = .sort (d.readLevel (cell r.cur l)) := by
-    obtain ⟨row, eq, ht, hx, _⟩ :=
-      store.read_ctor (exprAt h (i := sort) (mem _ (by simp [sortReqs]))).fields
-    have tag : cell r.cur (sort+1) = 2 := colAt h (v := litE 2) (mem _ (by simp [sortReqs]))
-    have level : cell r.cur (sort+2) = cell r.cur l :=
-      colAt h (v := c l) (mem _ (by simp [sortReqs]))
-    simpa [construct, ht, hx, tag, level] using eq
+  have shape : readExpr d traces (cell r.cur sort) = .sort (d.readLevel (cell r.cur l)) :=
+    sortAt h store (mem _ (by simp [sortReqs])) (mem _ (by simp [sortReqs]))
+      (mem _ (by simp [sortReqs]))
   have toSort : readExpr d traces (cell r.cur ty) = .sort (d.readLevel (cell r.cur l)) ∨
       Red Γ.1 Γ.2 (readExpr d traces (cell r.cur ty)) (.sort (d.readLevel (cell r.cur l))) := by
     rw [← shape]
@@ -255,22 +299,8 @@ theorem sortFlag (store : Store key params pvs heights traces events d)
     obtain ⟨bound, p⟩ := routing.ranked (bus := 20) (pre := [cell r.cur ty, cell r.cur sort])
       (by decide) sent
     exact .inr (ih.red (opt.2 bound) p)
-  have flag : (d.readLevel (cell r.cur l)).isZero = proof := by
-    have sent : ((4, [cell r.cur l, cell r.cur (l+1), cell r.cur (l+2), cell r.cur (l+3),
-        cell r.cur (l+4), cell r.cur (l+5), cell r.cur (l+6)]), (1 : F)) ∈ events :=
-      h.requestAt (gate := c 0) (bus := 4) (cols := List.range' l 7)
-        (mem _ (by simp [sortReqs])) h.live
-    obtain ⟨_, balance, ext⟩ := store.batch.balance
-    obtain ⟨row, _, fields, denotes⟩ := (Arrays.levels store.batch levels).lookup
-      store.batch.decoded store.batch.stores store.batch.evaluation balance ext sent
-    simp only [List.cons.injEq, and_true] at fields
-    have stored : cell r.cur (l+5) = if proof then 1 else 0 :=
-      colAt h (v := litE (if proof then 1 else 0)) (mem _ (by simp [sortReqs]))
-    have zero := denotes.isZero
-    rw [← fields.2.2.2.2.1, stored] at zero
-    rw [reader]
-    cases proof <;> cases value : (Levels.read traces (cell r.cur l)).isZero <;>
-      simp [value] at zero ⊢
+  have flag : (d.readLevel (cell r.cur l)).isZero = proof :=
+    zeroFlagAt h store levels reader (mem _ (by simp [sortReqs])) (mem _ (by simp [sortReqs]))
   exact ⟨_, _, typed, toSort, flag⟩
 
 end Row
