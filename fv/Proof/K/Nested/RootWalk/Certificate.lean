@@ -33,7 +33,7 @@ def certificateBlock (roles : Roles) (src : Sources before groups) (p : PublicBl
 
 /-- The inference family's record of the former bundle. -/
 abbrev walkBundle (roles : Roles) (src : Sources before groups) (p : PublicBlock) : Bundle :=
-  Typing.inferenceBundle before.1 false (formerBundle roles src p)
+  Typing.inferenceBundle before.1 p.original.large (formerBundle roles src p)
 
 theorem certificateBlock_ctx : (certificateBlock roles src p w).ctx = relaxedCtx src p w := rfl
 

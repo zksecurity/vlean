@@ -21,7 +21,7 @@ def certificateHeader (p : PublicBlock) (w : RelaxedWitness) : Header :=
 /-- The inference family's record of the constructor-row bundle. -/
 abbrev rowBundle {before : Context} {groups : List SourceGroup} (roles : Roles)
     (src : Sources before groups) (p : PublicBlock) : Bundle :=
-  Typing.inferenceBundle before.1 false (ctorRowBundle roles src p)
+  Typing.inferenceBundle before.1 p.original.large (ctorRowBundle roles src p)
 
 variable {before after : Context} {groups : List SourceGroup} {roles : Roles}
   {annotations : Nat → Option Nat} {src : Sources before groups} {p : PublicBlock} {w : RelaxedWitness}

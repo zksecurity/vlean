@@ -3132,6 +3132,27 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Nested.Formation.Columns.generated",
             "VLean.K.Nested.Formation.Columns.generatorReads",
         ],
+        "Proof.K.Nested.RootWalk": [
+            "VLean.K.Nested.RootWalk.meaning_of_inventory",
+            "VLean.K.Nested.RootWalk.meaning_of_checked_batch",
+            "VLean.K.Nested.RootWalk.Meaning.root_certificate",
+            "VLean.K.Nested.RootWalk.Meaning.seed_certificates",
+        ],
+        "Proof.K.Nested.RootWalk.Fields": [
+            "VLean.K.Nested.RootWalk.leq_names",
+            "VLean.K.Nested.RootWalk.leq_of_request",
+            "VLean.K.Nested.RootWalk.code_eq_two",
+            "VLean.K.Nested.RootWalk.bit_injective",
+            "VLean.K.Nested.RootWalk.npFields_of_request",
+            "VLean.K.Nested.RootWalk.npAbsCtor_of_request",
+        ],
+        "Proof.K.Nested.RootWalk.Witness": [
+            "VLean.K.Nested.RootWalk.premises_satisfiable",
+        ],
+        "Proof.K.Nested.RootWalk.View": [
+            "VLean.K.Nested.RootWalk.source_entry",
+            "VLean.K.Nested.RootWalk.views_of_family",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
