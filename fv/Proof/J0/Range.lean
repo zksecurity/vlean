@@ -1,4 +1,4 @@
-import Spec.J0.Generated
+import Proof.J0.Reference.Generated
 import Proof.Swirl.Tables
 
 /-!

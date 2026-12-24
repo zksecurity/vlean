@@ -1,5 +1,5 @@
 import Spec.EndToEnd
-import Spec.J0.Boundary
+import Proof.J0.Reference.Boundary
 
 set_option autoImplicit false
 namespace VLean.J0.Encoding

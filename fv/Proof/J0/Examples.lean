@@ -8,7 +8,7 @@ output has under it.
 -/
 import Proof.J0.Join
 import Proof.Swirl.SatCheck
-import Spec.J0.Boundary
+import Proof.J0.Reference.Boundary
 
 set_option autoImplicit false
 namespace VLean.J0.Examples

@@ -1,4 +1,4 @@
-import Spec.J0.Join
+import Proof.J0.Reference.Join
 
 set_option autoImplicit false
 namespace VLean.J0

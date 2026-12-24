@@ -9,7 +9,7 @@ the decoded count.
 import Proof.J0.Ports
 import Proof.Swirl.BabyBear
 import Proof.Swirl.Row
-import Spec.J0.Generated
+import Proof.J0.Reference.Generated
 
 set_option autoImplicit false
 namespace VLean.J0

@@ -2,7 +2,7 @@
 Interfaces between the bus proof, individual row proofs and the inductions
 on ranks and tree sizes. All of these predicates are on the proof side.
 -/
-import Spec.J0.Boundary
+import Proof.J0.Reference.Boundary
 
 set_option autoImplicit false
 namespace VLean.J0
