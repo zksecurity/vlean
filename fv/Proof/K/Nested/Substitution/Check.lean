@@ -35,8 +35,3 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
   IO.println "Matched 58 nested substitution and level providers and rejected 12 missing dependencies"
 
 end VLean.K.Nested.Substitution
-
-def main : IO Unit := do
-  let some key := VLean.K.Generated.decodeCheckedKernel VLean.K.Generated.candidateSlots
-    | throw <| IO.userError "K candidate slot decoding failed"
-  VLean.K.Nested.Substitution.checkConcrete key

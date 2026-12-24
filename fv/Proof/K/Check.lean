@@ -11,6 +11,7 @@ import Proof.K.CandidateSlots
 import Proof.K.Nested.Levels.Check
 import Proof.K.Nested.Apps.Check
 import Proof.K.Nested.Shift.Check
+import Proof.K.Nested.Substitution.Check
 import Proof.K.Point.Definition.Rows
 import Proof.K.Point.Axiom.Rows
 import Proof.K.Address
@@ -230,6 +231,7 @@ def checkConcrete : IO Unit := do
   Nested.Levels.checkConcrete candidate
   Nested.Apps.checkConcrete candidate
   Nested.Shift.checkConcrete candidate
+  Nested.Substitution.checkConcrete candidate
   unless Nested.ArrayOps.checkTake candidate && Nested.ArrayOps.checkReverse candidate do
     throw <| IO.userError "K nested prefix or reverse check failed"
   unless Judgment.Arithmetic.checkInventory candidate do

@@ -2304,6 +2304,21 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.History.PublishedPins.point_name_exclusion",
             "VLean.K.History.PublishedPins.family_name_exclusion",
         ],
+        "Proof.K.Nested.Substitution": [
+            "VLean.K.Nested.Substitution.npLSubst_conLeche",
+            "VLean.K.Nested.Substitution.npLSubstA_conLeche",
+            "VLean.K.Nested.Substitution.npLSubst1_conLeche",
+            "VLean.K.Nested.Substitution.npLInst_conLeche",
+        ],
+        "Proof.K.Nested.Substitution.ComparisonArrays": [
+            "VLean.K.Nested.Substitution.clEqL_of_request",
+        ],
+        "Proof.K.Nested.Substitution.ExpressionEquality": [
+            "VLean.K.Nested.Substitution.npLvlEq_of_request",
+        ],
+        "Proof.K.Nested.Substitution.Simplify": [
+            "VLean.K.Nested.Substitution.clSimp_of_request",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
