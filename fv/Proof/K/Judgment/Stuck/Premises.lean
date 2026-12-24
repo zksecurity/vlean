@@ -18,9 +18,6 @@ local infixl:70 " *ₑ " => Swirl.Expr.mul
 the separate `isInd` field of the declarations. -/
 def slotTag (code : F) : Option SlotKind :=
   match code.val with
-  | 0 => some .axiomSlot
-  | 2 => some .theoremSlot
-  | 3 => some .opaqueSlot
   | 6 => some .recursorSlot
   | 9 => some .quotLiftSlot
   | 10 => some .quotIndSlot
@@ -29,6 +26,15 @@ def slotTag (code : F) : Option SlotKind :=
 structure ReadsDeclarations (Γ : Context) (d : Decoders) (events : List Event) : Prop where
   kind : ∀ {i code tail kind}, ((7, i :: code :: tail), (1 : F)) ∈ events →
     slotTag code = some kind → Γ.1.kind (d.slot i) = kind
+  /-- An admission row reads its own slot before publication. Only
+  request these point kinds at a Stuck row that uses the head. -/
+  pointHead : ∀ {params r code tail}, Active params events const r →
+    ((7, cell r.cur 21 :: code :: tail), (1 : F)) ∈ events →
+    (code = 0 → Γ.1.kind (d.slot (cell r.cur 21)) = .axiomSlot) ∧
+    (code = 3 → Γ.1.kind (d.slot (cell r.cur 21)) = .opaqueSlot)
+  theoremHead : ∀ {params r tail}, Active params events recOpaque r → cell r.cur 165 = 1 →
+    ((7, cell r.cur 173 :: 2 :: tail), (1 : F)) ∈ events →
+    Γ.1.kind (d.slot (cell r.cur 173)) = .theoremSlot
   inductiveSlot : ∀ {i tail}, ((7, i :: 4 :: tail), (1 : F)) ∈ events →
     Γ.2.isInd (d.slot i) = true
   publicSlot : Normal.ReadsPublic Γ.1 d events

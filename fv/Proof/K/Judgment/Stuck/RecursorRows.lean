@@ -308,7 +308,7 @@ theorem recOpaque_row (h : Active params events recOpaque r)
     rw [slotTag] at slot
     obtain ⟨row, same, kind, i, us⟩ := store.read_ctor sent
     exact ⟨d.slot (a 173), d.readLevels (a 174),
-      by simpa [construct, kind, i, us, tag] using same, reads.kind slot (by decide)⟩
+      by simpa [construct, kind, i, us, tag] using same, reads.theoremHead h thmBit slot⟩
   exact guard ⟨.opaqueHead, .stuck_rec_opaque _ _ _ _ _ _ _ _ isK isThm major stuck rk mustThm
     majorSpine theoremHead⟩
 

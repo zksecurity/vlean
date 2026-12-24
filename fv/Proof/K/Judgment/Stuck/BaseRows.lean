@@ -39,7 +39,7 @@ theorem const_row (h : Active params events const r)
       Γ.1.kind (d.slot (cell r.cur 21)) = .opaqueSlot := by
     by_cases ax : cell r.cur 22 = 0
     · rw [show L.cols r.cur 21 24 = cell r.cur 21 :: cell r.cur 22 :: L.cols r.cur 23 22 from rfl, ax] at slot
-      exact .inl (reads.kind slot (by decide))
+      exact .inl ((reads.pointHead h slot).1 rfl)
     · have axBit := h.test (value := c 22) (bit := 74) (inverse := 75)
         (fun _ mem => List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_right _ mem)))
       have opaqueTest := h.tag (col := 22) (tag := 3) (bit := 76) (inverse := 77)
@@ -52,7 +52,7 @@ theorem const_row (h : Active params events const r)
         simp only [total, axBit, opaqueTest.2 ne] at sum
         exact (by decide : (0 : F) + 0 - 1 ≠ 0) sum
       rw [show L.cols r.cur 21 24 = cell r.cur 21 :: cell r.cur 22 :: L.cols r.cur 23 22 from rfl, op] at slot
-      exact .inr (reads.kind slot (by decide))
+      exact .inr ((reads.pointHead h slot).2 rfl)
   exact Equality.base (.stuck_const _ _ _ _ (closed h store (by decide) (by decide)) spine headKind)
 
 theorem proj_row (h : Active params events proj r)
