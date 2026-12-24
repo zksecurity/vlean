@@ -32,6 +32,32 @@ theorem fields (h : Active params events m r) {bus id start width : Nat}
     ((bus, cell r.cur id :: L.cols r.cur start width), (1 : F)) ∈ events := by
   simpa only [List.map_cons, L.cols, List.map_map, Function.comp_def, total] using h.request mem
 
+/-- An application record whose identifier is stored apart from its fields. -/
+theorem app_at {d : Decoders} (h : Active params events m r)
+    (store : Application.Store key params pvs heights traces events d) {id start : Nat}
+    (mem : need m.selector 3 (c id :: (List.range' start 8).map c) ∈ m.reads)
+    (tag : eq m.selector start (.lit 4) ∈ m.zeros) :
+    readExpr d traces (cell r.cur id) =
+      .app (readExpr d traces (cell r.cur (start + 1))) (readExpr d traces (cell r.cur (start + 2))) :=
+  store.app (z := cell r.cur (start + 3)) (l := cell r.cur (start + 4)) (f := cell r.cur (start + 5))
+    (p := cell r.cur (start + 6)) (a := cell r.cur (start + 7)) (fields h mem)
+    (h.column (rhs := .lit 4) tag)
+
+/-- An application record stored with its identifier. -/
+theorem app_record {d : Decoders} (h : Active params events m r)
+    (store : Application.Store key params pvs heights traces events d) {start : Nat}
+    (mem : Normal.record m.selector 3 start 9 ∈ m.reads)
+    (tag : eq m.selector (start + 1) (.lit 4) ∈ m.zeros) :
+    readExpr d traces (cell r.cur start) =
+      .app (readExpr d traces (cell r.cur (start + 2))) (readExpr d traces (cell r.cur (start + 3))) :=
+  store.app (h.expr mem).fields (h.column (rhs := .lit 4) tag)
+
+/-- The successor of a bounded value does not wrap around. -/
+theorem succ_val {x : F} (bound : x.val < 2 ^ 28) : (1 + x).val = x.val + 1 := by
+  have one : (1 : F).val = 1 := rfl
+  rw [Fin.val_add, one, Nat.mod_eq_of_lt (by omega)]
+  omega
+
 /-- The four judgment registers of the group. -/
 theorem route_cases {route : Route} (listed : route ∈ routes) (air : route.air = 233) :
     route = ⟨233, 121, 21, [.cur 6, .cur 15, .lit 0, .cur 45], 354, .grouped 3⟩ ∨
