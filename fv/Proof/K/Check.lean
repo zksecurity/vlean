@@ -38,6 +38,7 @@ import Proof.K.Slot.Staged.Inventory
 import Proof.K.AxiomSets
 import Proof.K.AxiomSets.Union.Check
 import Proof.K.Slot.PublicNames.Mutations
+import Proof.K.Slot.Reserved
 import Proof.K.Point.Addresses
 import Proof.K.Judgment.LiteralTyping.Rows
 import Proof.K.LevelSubstitution.Rows
@@ -238,6 +239,9 @@ def checkConcrete : IO Unit := do
   unless AxiomSets.Union.checkRequests candidate && AxiomSets.Union.checkPrefixOrder candidate &&
       AxiomSets.Union.checkMutations candidate do
     throw <| IO.userError "K axiom union, subset or prefix check failed"
+  unless Slot.Reserved.checkInventory candidate && Slot.Reserved.checkMutations candidate &&
+      Slot.Reserved.checkBusMutations candidate do
+    throw <| IO.userError "K reserved slot name, address or bus checks failed"
   unless Slot.PublicNames.checkInventory candidate && Slot.PublicNames.checkMutations candidate do
     throw <| IO.userError "K public slot name checks failed"
   unless Judgment.Projection.checkInventory candidate do

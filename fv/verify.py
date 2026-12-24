@@ -1864,6 +1864,17 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.EndToEnd.Readback.Checked": [
             "VLean.EndToEnd.StatementOpening.readHeader_eq",
         ],
+        "Proof.K.Slot.Reserved.Setup": [
+            "VLean.K.Slot.Reserved.pins_of_mem_support",
+            "VLean.K.Slot.Reserved.pinCalls_of_replay",
+        ],
+        "Proof.K.Slot.Reserved.Rows": [
+            "VLean.K.Slot.Reserved.Valid.address_and_public",
+        ],
+        "Proof.K.Slot.Reserved": [
+            "VLean.K.Slot.Reserved.address_and_public_of_read_of_setup",
+            "VLean.K.Slot.Reserved.address_of_request_of_setup",
+        ],
         "Proof.K.NatOp.Setup": [
             "VLean.K.NatOp.pins_of_mem_support",
         ],

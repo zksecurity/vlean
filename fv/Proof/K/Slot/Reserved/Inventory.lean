@@ -72,8 +72,6 @@ theorem zeros_of_inventory {key : OracleCircuit} {a : Air}
   simp only [checkInventory, airAt, Option.any_some, Bool.and_eq_true] at checked
   exact fun e he => List.contains_iff_mem.mp (List.all_eq_true.mp checked.2 e he)
 
-#guard Generated.candidateCircuit.any checkInventory
-
 private def modifySlot (key : OracleCircuit) (f : Air → Air) : OracleCircuit :=
   { key with circuit := { key.circuit with airs := key.circuit.airs.modify 11 f } }
 
@@ -95,7 +93,5 @@ def checkMutations (key : OracleCircuit) : Bool :=
   !checkInventory (modifySlot key fun a =>
     { a with zeros := a.zeros.map (replaceParam (addressSlot 35 + 14) (addressSlot 34 + 14)) }) &&
   !checkInventory (modifySlot key fun a => { a with id := 12 })
-
-#guard Generated.candidateCircuit.any checkMutations
 
 end VLean.K.Slot.Reserved
