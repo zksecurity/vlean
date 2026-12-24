@@ -63,29 +63,23 @@ def shapes : List Shape :=
 
 def sites : List Site := start :: shapes.map Shape.site
 
-/-- The request that ends the chain on the recursor's provider row. -/
-def ending : Nat → Nat → Option Interaction
-  | 213, 156 => some ⟨51, [c 8, c 48, c 32, c 42, c 72, c 121, k 0, k 0, c 32, c 90, c 171,
-      c 204] ++ (Limbs.row 205).exprs ++ (Limbs.row 213).exprs, c 1, 1⟩
-  | 213, 239 => some ⟨51, [c 8, c 48, c 32, c 42, c 72, c 123, k 1, c 207, c 32, c 90, c 173,
-      c 206] ++ (Limbs.row 208).exprs ++ (Limbs.row 216).exprs, c 2, 1⟩
+/-- The request that ends the chain on the recursor's provider row. The
+row reads the recursor's Slot record with the arity in column 50 and the
+type index in column 51. -/
+def ending : Nat → Nat → Option Ending
+  | 213, 156 => some ⟨⟨51, [c 8, c 48, c 32, c 42, c 72, c 121, k 0, k 0, c 32, c 90, c 171,
+      c 204] ++ (Limbs.row 205).exprs ++ (Limbs.row 213).exprs, c 1, 1⟩, 20, 50, 51⟩
+  | 213, 239 => some ⟨⟨51, [c 8, c 48, c 32, c 42, c 72, c 123, k 1, c 207, c 32, c 90, c 173,
+      c 206] ++ (Limbs.row 208).exprs ++ (Limbs.row 216).exprs, c 2, 1⟩, 20, 50, 51⟩
   | _, _ => none
 
-/-- The provider row reads the recursor's Slot record with the arity in
-column 50 and the type index in column 51. The second field of the
-closing request is the index of that record. -/
-def checkEnding (a : Air) (route : Route) (request : Interaction) : Bool :=
-  request.bus == 51 && closes a route request 20 &&
-  request.message[1]? == some (c route.occurrence) &&
-  a.interactions.any (fun slot => Slot.tiesSlot a route slot &&
-    bindsSlot a route.gateCol route.occurrence 50 51 slot)
+/-- The second field of the closing request is the index of the
+recursor's Slot record. -/
+def keyed (e : Ending) (route : Route) : Bool :=
+  e.request.bus == 51 && e.request.message[1]? == some (c route.occurrence)
 
 def checkInventory (key : OracleCircuit) : Bool :=
-  checkBus 51 sites key &&
-  key.circuit.airs.all fun a => (routes.filter fun route => route.air == a.id).all fun route =>
-    match ending route.air route.register with
-    | some request => checkEnding a route request
-    | none => true
+  checkBus 51 sites key && checkEndings ending keyed key
 
 /- Executable check against the decoded production fixture. -/
 #guard Generated.candidateCircuit.any checkInventory
@@ -155,43 +149,7 @@ theorem step (batch : Batch key params pvs heights traces events)
   · rw [requested, provided, now.2.2, past.2.2]
     exact call
 
-variable {route : Route} {bus : Nat} {occurrence : F} {core : Digest} {request : Interaction}
-
-theorem ending_of_provider (inv : checkInventory key = true) (airMem : a ∈ key.circuit.airs)
-    (provider : ProviderRow route a params r out events bus occurrence core)
-    (ended : ending route.air route.register = some request) :
-    checkEnding a route request = true := by
-  simp only [checkInventory, Bool.and_eq_true] at inv
-  have at_route := List.all_eq_true.mp (List.all_eq_true.mp inv.2 a airMem) route
-    (List.mem_filter.mpr ⟨provider.listed, beq_iff_eq.mpr provider.airId.symm⟩)
-  simpa only [ended] using at_route
-
-/-- The provider row requests the recursor's slot with its arity in
-column 50 and its type index in column 51. The address of that record is
-the exported address. -/
-theorem slot_of_provider (inv : checkInventory key = true) (airMem : a ∈ key.circuit.airs)
-    (provider : ProviderRow route a params r out events bus occurrence core)
-    (ended : ending route.air route.register = some request) :
-    ∃ (kind : F) (rest : List F),
-      ((7, cell r.cur route.occurrence :: kind :: cell r.cur 50 :: cell r.cur 51 :: rest),
-        (1 : F)) ∈ events ∧
-      rest.drop 12 = (route.entry params r).address := by
-  have checked := ending_of_provider inv airMem provider ended
-  simp only [checkEnding, Bool.and_eq_true] at checked
-  obtain ⟨⟨⟨_, closing⟩, _⟩, slotCheck⟩ := checked
-  obtain ⟨slot, mem, both⟩ := List.any_eq_true.mp slotCheck
-  obtain ⟨ties, binds⟩ := Bool.and_eq_true_iff.mp both
-  obtain ⟨kind, rest, shape, on, sent⟩ :=
-    slot_of_row mem binds provider.accepted provider.included provider.live
-  refine ⟨kind, _, sent, ?_⟩
-  rw [← shape]
-  apply address_of_ties ties provider.accepted on
-  unfold closes at closing
-  split at closing
-  · rename_i reg address info axiomSet state computation
-    exact ⟨reg, address, .row info, axiomSet, state, computation⟩
-  · simp at closing
-  · simp at closing
+variable {route : Route} {bus : Nat} {occurrence : F} {core : Digest} {e : Ending}
 
 /-- The export of a direct recursor opens to the head computed when the
 family was admitted, followed by the rules of its constructors. The
@@ -200,51 +158,56 @@ theorem member (batch : Batch key params pvs heights traces events)
     (inv : checkInventory key = true) (arrays : Arrays.checkInventory key = true)
     (airMem : a ∈ key.circuit.airs)
     (provider : ProviderRow route a params r out events bus occurrence core)
-    (ended : ending route.air route.register = some request)
+    (ended : ending route.air route.register = some e)
     (compress : UnitCompressLogged log events) :
-    Member log events (route.entry params r).info (cell r.cur 50) (cell r.cur 51) := by
-  have checked := ending_of_provider inv airMem provider ended
-  simp only [checkEnding, Bool.and_eq_true, beq_iff_eq] at checked
-  obtain ⟨⟨⟨onBus, closing⟩, slotField⟩, slotCheck⟩ := checked
-  obtain ⟨sent, info⟩ := closing_of_row closing provider.accepted provider.included provider.live
-  rw [onBus] at sent
+    Member log events (route.entry params r).info (cell r.cur e.arity)
+      (cell r.cur e.typeIndex) := by
   simp only [checkInventory, Bool.and_eq_true] at inv
+  obtain ⟨checked, field⟩ := ending_of_provider inv.2 airMem provider ended
+  simp only [keyed, Bool.and_eq_true, beq_iff_eq] at field
+  obtain ⟨sent, info⟩ := Ending.sent checked provider
+  rw [field.1] at sent
   obtain ⟨origin, rules, ⟨a0, r0, out0, answer, eq0⟩, unchanged, chain⟩ :=
     chain_of_local rank fixed state (Origin key params events start)
       (step batch inv.1 arrays compress) sent
   have checked0 : (head.head a0 5 && a0.interactions.any (bindsSlot a0 5 9 52 53)) = true :=
     answer.checked
   obtain ⟨headed, bound⟩ := Bool.and_eq_true_iff.mp checked0
-  have h := head_of_row headed answer.accepted answer.included answer.live compress
   obtain ⟨slot0, mem0, binds0⟩ := List.any_eq_true.mp bound
   obtain ⟨kind0, rest0, _, _, sent0⟩ :=
     slot_of_row mem0 binds0 answer.accepted answer.included answer.live
-  obtain ⟨slot, mem, both⟩ := List.any_eq_true.mp slotCheck
-  obtain ⟨kind, rest, _, _, sentSlot⟩ := slot_of_row mem (Bool.and_eq_true_iff.mp both).2
-    provider.accepted provider.included provider.live
+  obtain ⟨kind, rest, sentSlot, _⟩ := Ending.slot checked provider
   have left : (fixed origin)[1]? = some (cell r0.cur 9) := by rw [← eq0]; rfl
-  have right : (fixed (request.message.map (total params r)))[1]? =
+  have right : (fixed (e.request.message.map (total params r)))[1]? =
       some (cell r.cur route.occurrence) := by
-    simp only [fixed, List.getElem?_take, List.getElem?_map, slotField]
+    simp only [fixed, List.getElem?_take, List.getElem?_map, field.2]
     rfl
   have id : cell r0.cur 9 = cell r.cur route.occurrence := by
     rw [unchanged, right] at left
     exact (Option.some.inj left).symm
   rw [id] at sent0
-  obtain ⟨_, balance, onlyBus⟩ := batch.balance
-  have same := Stores.lookup_agree batch.decoded batch.stores batch.evaluation balance onlyBus
-    (by decide) sent0 sentSlot
-  simp only [List.cons.injEq] at same
-  obtain ⟨-, arityEq, typeEq, -⟩ := same
   have first : state origin = rowDigest r0 153 := by rw [← eq0]; rfl
-  have last : state (request.message.map (total params r)) = (route.entry params r).info := info
+  have last : state (e.request.message.map (total params r)) = (route.entry params r).info := by
+    rw [← info]
+    have at20 : e.stateAt = 20 := by
+      unfold ending at ended
+      split at ended <;> first | contradiction | (cases ended; rfl)
+    rw [at20]
+    rfl
   rw [first, last] at chain
-  refine ⟨70, rowDigest r0 129, by decide, ?_, ?_⟩
-  · have opened : Opening log (rowDigest r0 153) 70 (cell r0.cur 52) (rowDigest r0 129) :=
-      ⟨_, _, [], h.blocks⟩
-    rw [← arityEq]
-    exact opened.append chain
-  · rw [← typeEq]
-    exact h.hash
+  exact member_of_chain batch
+    (head_of_row headed answer.accepted answer.included answer.live compress) rfl sent0
+    sentSlot chain
+
+/-- The provider row's Slot record for the recursor, with the exported address. -/
+theorem slot_of_provider (inv : checkInventory key = true) (airMem : a ∈ key.circuit.airs)
+    (provider : ProviderRow route a params r out events bus occurrence core)
+    (ended : ending route.air route.register = some e) :
+    ∃ (kind : F) (rest : List F),
+      ((7, cell r.cur route.occurrence :: kind :: cell r.cur e.arity ::
+        cell r.cur e.typeIndex :: rest), (1 : F)) ∈ events ∧
+      rest.drop 12 = (route.entry params r).address := by
+  simp only [checkInventory, Bool.and_eq_true] at inv
+  exact Ending.slot (ending_of_provider inv.2 airMem provider ended).1 provider
 
 end VLean.K.GroupedExport.Direct

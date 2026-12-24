@@ -1,4 +1,4 @@
-import Proof.K.GroupedExport.Opening
+import Proof.K.GroupedExport.Meaning
 import Proof.K.Slot.RecChain
 import Proof.K.Arrays.Rows
 
@@ -177,6 +177,103 @@ theorem closing_of_row {route : Route} {request : Interaction} {stateAt : Nat}
       rfl
     · contradiction
     · contradiction
+
+/-- The request that ends the chain on a recursor's provider row, the
+offset of the state in its message, and the columns of the arity and of
+the type index in the row's Slot record. -/
+structure Ending where
+  request : Interaction
+  stateAt : Nat
+  arity : Nat
+  typeIndex : Nat
+
+def Ending.check (e : Ending) (a : Air) (route : Route) : Bool :=
+  closes a route e.request e.stateAt &&
+  a.interactions.any (fun slot => Slot.tiesSlot a route slot &&
+    bindsSlot a route.gateCol route.occurrence e.arity e.typeIndex slot)
+
+/-- Check the ending of every listed provider. `keyed` relates the
+request to the route. -/
+def checkEndings (ending : Nat → Nat → Option Ending) (keyed : Ending → Route → Bool)
+    (key : OracleCircuit) : Bool :=
+  key.circuit.airs.all fun a => (routes.filter fun route => route.air == a.id).all fun route =>
+    match ending route.air route.register with
+    | some e => e.check a route && keyed e route
+    | none => true
+
+section Provider
+
+variable {route : Route} {bus : Nat} {occurrence : F} {core : Digest} {e : Ending}
+  {ending : Nat → Nat → Option Ending} {keyed : Ending → Route → Bool}
+
+theorem ending_of_provider (inv : checkEndings ending keyed key = true)
+    (airMem : a ∈ key.circuit.airs)
+    (provider : ProviderRow route a params r out events bus occurrence core)
+    (ended : ending route.air route.register = some e) :
+    e.check a route = true ∧ keyed e route = true := by
+  have at_route := List.all_eq_true.mp (List.all_eq_true.mp inv a airMem) route
+    (List.mem_filter.mpr ⟨provider.listed, beq_iff_eq.mpr provider.airId.symm⟩)
+  simpa only [ended, Bool.and_eq_true] using at_route
+
+/-- The closing request is sent, and its state is the exported INFO. -/
+theorem Ending.sent (checked : e.check a route = true)
+    (provider : ProviderRow route a params r out events bus occurrence core) :
+    ((e.request.bus, e.request.message.map (total params r)), (1 : F)) ∈ events ∧
+    (e.request.message.map (total params r)).drop e.stateAt = (route.entry params r).info :=
+  closing_of_row (Bool.and_eq_true_iff.mp checked).1 provider.accepted provider.included
+    provider.live
+
+/-- The provider row requests the recursor's slot. Its record holds the
+arity and the type index in the ending's columns, and the exported
+address. -/
+theorem Ending.slot (checked : e.check a route = true)
+    (provider : ProviderRow route a params r out events bus occurrence core) :
+    ∃ (kind : F) (rest : List F),
+      ((7, cell r.cur route.occurrence :: kind :: cell r.cur e.arity ::
+        cell r.cur e.typeIndex :: rest), (1 : F)) ∈ events ∧
+      rest.drop 12 = (route.entry params r).address := by
+  simp only [Ending.check, Bool.and_eq_true] at checked
+  obtain ⟨closing, slotCheck⟩ := checked
+  obtain ⟨slot, mem, both⟩ := List.any_eq_true.mp slotCheck
+  obtain ⟨ties, binds⟩ := Bool.and_eq_true_iff.mp both
+  obtain ⟨kind, rest, shape, on, sent⟩ :=
+    slot_of_row mem binds provider.accepted provider.included provider.live
+  refine ⟨kind, _, sent, ?_⟩
+  rw [← shape]
+  apply address_of_ties ties provider.accepted on
+  unfold closes at closing
+  split at closing
+  · rename_i reg address info axiomSet state computation
+    exact ⟨reg, address, .row info, axiomSet, state, computation⟩
+  · simp at closing
+  · simp at closing
+
+end Provider
+
+/-- The head row and the provider row read the same Slot record, so the
+head's arity and type are those of the provider row. The rules extend
+the head to the exported INFO. -/
+theorem member_of_chain {p : Plan} {r0 : Frame} {id kind0 kind arity typeIndex : F}
+    {rest0 rest : List F} {rules : List Digest} {info : Digest}
+    (batch : Batch key params pvs heights traces events)
+    (head : Head log events params r0 p) (recursor : p.tag = 70)
+    (slot0 : ((7, id :: kind0 :: cell r0.cur p.arity :: cell r0.cur p.typeIndex :: rest0),
+      (1 : F)) ∈ events)
+    (slot : ((7, id :: kind :: arity :: typeIndex :: rest), (1 : F)) ∈ events)
+    (chain : Absorb log (rowDigest r0 (p.state + 16)) rules info) :
+    Member log events info arity typeIndex := by
+  obtain ⟨_, balance, onlyBus⟩ := batch.balance
+  have same := Stores.lookup_agree batch.decoded batch.stores batch.evaluation balance onlyBus
+    (by decide) slot0 slot
+  simp only [List.cons.injEq] at same
+  obtain ⟨-, arityEq, typeEq, -⟩ := same
+  refine ⟨70, rowDigest r0 p.typeDigest, by decide, ?_, ?_⟩
+  · have opened : Opening log (rowDigest r0 (p.state + 16)) 70 (cell r0.cur p.arity)
+        (rowDigest r0 p.typeDigest) := ⟨_, _, [], recursor ▸ head.blocks⟩
+    rw [← arityEq]
+    exact opened.append chain
+  · rw [← typeEq]
+    exact head.hash
 
 /-- The array at `id` is the array at `prior` with one more entry. -/
 def snocRequest (gate id first : Nat) : Interaction :=
