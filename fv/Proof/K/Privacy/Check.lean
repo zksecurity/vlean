@@ -1,11 +1,11 @@
-import Proof.K.Privacy.Inventory
+import Proof.K.Privacy
 
 /-! Run this executable on the exported production circuit. -/
 
 set_option autoImplicit false
 namespace VLean.K.Privacy
 open Swirl
-open Expressions (Requirement binaryGate)
+open Expressions (Requirement)
 
 private def edit (key : OracleCircuit) (id : Nat) (f : Air → Air) : OracleCircuit :=
   { key with circuit := { key.circuit with
@@ -31,6 +31,20 @@ def checkControls (key : OracleCircuit) : Bool :=
       [⟨s.bus, [.cur 1, .lit 0], .cur 17, 1⟩] })) &&
   !checkInventory (edit key 49 fun a => { a with interactions := a.interactions.map fun i =>
     if i.bus == 127 then { i with message := [.cur 12, .cur 148] } else i })
+
+/-- A public target alone does not make a projection with a private owner public. -/
+example : mentionsPrivate (fun i => i == 7) (.proj 7 0 (.bvar 0)) = true := rfl
+
+/-- Slot correspondence alone cannot constrain the separate declaration field. -/
+example (env : VLean.Core.Environment) (decls : VLean.Core.RecursorRows.Declarations)
+    (slot : F → Nat) (traces : List (Option Trace)) :
+    let Γ : VLean.Core.Families.Context :=
+      ({ env with slotPrivate := fun _ => false }, { decls with exprPrivate := fun _ => true })
+    PublicSlots Γ.1 slot traces ∧ ¬ ExprPrivacy Γ := by
+  refine ⟨fun _ _ => rfl, fun privacy => ?_⟩
+  have bad := privacy (.bvar 0) rfl
+  change true = false at bad
+  contradiction
 
 end VLean.K.Privacy
 
