@@ -38,9 +38,4 @@ theorem point_requests_same_id {key : OracleCircuit} {params : Array F}
     (point_read_public batch checked left leftKind)
     (point_read_public batch checked right rightKind) same
 
-#print axioms point_store_row_public
-#print axioms point_read_public
-#print axioms public_reads_same_id
-#print axioms point_requests_same_id
-
 end VLean.K.Slot.PublicNames

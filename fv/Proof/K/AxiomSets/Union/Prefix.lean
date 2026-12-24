@@ -33,9 +33,6 @@ private def pairLayout (a : Air) : Bool :=
 def checkPrefixOrder (key : OracleCircuit) : Bool :=
   (key.circuit.airs[17]?).any pairLayout
 
-set_option maxHeartbeats 0 in
-#guard Generated.candidateCircuit.any checkPrefixOrder
-
 def AxiomMember (events : List Event) (id : F) (address : J0.Digest) : Prop :=
   ((36, id :: address), (1 : F)) ∈ events
 

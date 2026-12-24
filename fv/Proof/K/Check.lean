@@ -36,6 +36,9 @@ import Proof.K.Judgment.NatAdd.Checks
 import Proof.K.Judgment.Projection
 import Proof.K.Slot.Staged.Inventory
 import Proof.K.AxiomSets
+import Proof.K.AxiomSets.Union.Check
+import Proof.K.Slot.PublicNames.Mutations
+import Proof.K.Point.Addresses
 import Proof.K.Judgment.LiteralTyping.Rows
 import Proof.K.LevelSubstitution.Rows
 import Proof.K.Arrays.Get
@@ -175,6 +178,7 @@ def checkConcrete : IO Unit := do
   IO.println "Matched the CORE header and all twelve quotient CORE edges in the generated setup DAG"
   ExportCore.checkBlockAddressesConcrete
   unless Point.checkInventory candidate && Point.checkTermReads candidate &&
+      Point.checkAddresses candidate &&
       Point.Definition.checkInventory candidate && Point.Axiom.checkInventory candidate do
     throw (IO.userError "K point admission register or constraint mismatch")
   IO.println "Matched theorem admission requests and point address and interface registers"
@@ -230,6 +234,11 @@ def checkConcrete : IO Unit := do
   unless AxiomSets.checkInventory candidate && AxiomSets.checkStoreOrder candidate &&
       AxiomSets.checkPointReads candidate do
     throw <| IO.userError "K axiom set or point dependency layout mismatch"
+  unless AxiomSets.Union.checkRequests candidate && AxiomSets.Union.checkPrefixOrder candidate &&
+      AxiomSets.Union.checkMutations candidate do
+    throw <| IO.userError "K axiom union, subset or prefix check failed"
+  unless Slot.PublicNames.checkInventory candidate && Slot.PublicNames.checkMutations candidate do
+    throw <| IO.userError "K public slot name checks failed"
   unless Judgment.Projection.checkInventory candidate do
     throw <| IO.userError "K projection typing layout mismatch"
   unless Judgment.RedProj.checkInventory candidate do

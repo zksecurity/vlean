@@ -85,7 +85,4 @@ def unionRow : Member :=
 def checkRequests (key : OracleCircuit) : Bool :=
   checkBus key 36 [memberRow] && checkBus key 37 [subsetRow] && checkBus key 38 [unionRow]
 
-set_option maxHeartbeats 0 in
-#guard Generated.candidateCircuit.any checkRequests
-
 end VLean.K.AxiomSets.Union

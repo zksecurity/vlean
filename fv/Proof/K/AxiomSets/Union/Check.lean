@@ -47,19 +47,4 @@ def checkMutations (key : OracleCircuit) : Bool :=
   !checkPrefixOrder (dropZero key 17 (.sub (.mul (c 3) (c 8)) (c 10))) &&
   !checkPrefixOrder (dropRequest key 17 ⟨0, [c 11], c 10, 1⟩)
 
-set_option maxHeartbeats 0 in
-#guard Generated.candidateCircuit.any checkMutations
-
-#print axioms empty_signed_of_run
-#print axioms prefix_reads_agree
-#print axioms member_of_request
-#print axioms member_of_opening
-#print axioms subset_step
-#print axioms subset_prefix
-#print axioms subset_of_request
-#print axioms subset_below_of_request
-#print axioms positive_subset_below_of_request
-#print axioms union_of_request
-#print axioms union_exact_of_request
-
 end VLean.K.AxiomSets.Union

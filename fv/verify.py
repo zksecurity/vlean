@@ -1942,6 +1942,61 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Judgment.Projection.LInst": [
             "VLean.K.Judgment.Projection.readsLInst",
         ],
+        "Proof.K.Point.Occurrence": [
+            "VLean.K.Point.Occurrence.Represented.weaken",
+            "VLean.K.Point.Occurrence.id_mem",
+            "VLean.K.Point.Occurrence.agree",
+            "VLean.K.Point.Occurrence.Represented.transfer",
+            "VLean.K.Point.inPrefix_iff",
+        ],
+        "Proof.K.Point.Build": [
+            "VLean.K.Point.Ready.extend",
+            "VLean.K.Point.InPrefix.weaken",
+            "VLean.K.Point.build",
+        ],
+        "Proof.K.Point.Addresses": [
+            "VLean.K.Point.Occurrence.address_opening",
+        ],
+        "Proof.K.Judgment.NatAdd": [
+            "VLean.K.Judgment.NatAdd.red_nat_add_row",
+        ],
+        "Proof.K.Judgment.NatAdd.Chain": [
+            "VLean.K.Judgment.NatAdd.addition_of_request",
+        ],
+        "Proof.K.Judgment.NatAdd.Literal": [
+            "VLean.K.Judgment.NatAdd.nat_record",
+            "VLean.K.Judgment.NatAdd.literal_of_record",
+            "VLean.K.Judgment.NatAdd.digit_of_record",
+        ],
+        "Proof.K.AxiomSets.Union": [
+            "VLean.K.AxiomSets.Union.empty_signed_of_run",
+            "VLean.K.AxiomSets.Union.union_of_request",
+            "VLean.K.AxiomSets.Union.union_exact_of_request",
+        ],
+        "Proof.K.AxiomSets.Union.Prefix": [
+            "VLean.K.AxiomSets.Union.prefix_reads_agree",
+            "VLean.K.AxiomSets.Union.pred_val",
+            "VLean.K.AxiomSets.Union.absorb_snoc",
+            "VLean.K.AxiomSets.Union.member_of_request",
+            "VLean.K.AxiomSets.Union.member_of_opening",
+        ],
+        "Proof.K.AxiomSets.Union.Subset": [
+            "VLean.K.AxiomSets.Union.subset_step",
+            "VLean.K.AxiomSets.Union.subset_prefix",
+            "VLean.K.AxiomSets.Union.subset_of_request",
+            "VLean.K.AxiomSets.Union.empty_member_bound",
+            "VLean.K.AxiomSets.Union.subset_below_of_request",
+            "VLean.K.AxiomSets.Union.positive_subset_below_of_request",
+        ],
+        "Proof.K.Slot.PublicNames": [
+            "VLean.K.Slot.PublicNames.public_reads_same_id",
+            "VLean.K.Slot.PublicNames.point_requests_same_id",
+        ],
+        "Proof.K.Slot.PublicNames.Occurrence": [
+            "VLean.K.Slot.PublicNames.PublicRead.occurs",
+            "VLean.K.Slot.PublicNames.point_store_row_public",
+            "VLean.K.Slot.PublicNames.point_read_public",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

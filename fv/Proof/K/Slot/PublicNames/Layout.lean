@@ -74,8 +74,4 @@ def checkInventory (key : OracleCircuit) : Bool :=
   key.circuit.airs.all fun a => a.interactions.all fun i =>
     i.bus != 152 || (a.id == 11 && i == provideName) || (a.id == 12 && i == takeName)
 
-set_option maxHeartbeats 0 in
-#guard (Generated.decodeCheckedKernel Generated.candidateSlots).any fun key =>
-  Stores.checkInventory key && checkInventory key
-
 end VLean.K.Slot.PublicNames
