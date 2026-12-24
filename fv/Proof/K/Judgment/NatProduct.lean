@@ -66,7 +66,7 @@ example {env : Environment} (store : Store key params pvs heights traces events 
     (inventory : checkInventory key = true) (literals : Literals.checkInventory key = true)
     (rest : Arithmetic.Reads params d env traces events) :
     Arithmetic.Reads params d env traces events :=
-  have digits : ReadsDigit d traces events := @Arithmetic.Reads.digit _ _ _ _ _ rest
+  have digits : ReadsDigit d traces events := @Arithmetic.Helpers.digit _ _ _ rest.toHelpers
   { rest with
     product := product store inventory literals digits.recorded
     power := power store inventory literals digits.recorded }
