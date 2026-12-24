@@ -37,7 +37,8 @@ theorem Checks.helpers (checks : Checks key) (store : Store key params pvs heigh
   have occurs : ReadsOccurs d traces events := readsOccurs store checks.rows checks.members tests
   have application : ReadsApplication d traces events :=
     readsApplication store checks.rows checks.get checks.spine occurs
-  have abs : Judgment.Binders.ReadsAbs d traces events := Abstraction.readsAbs store checks.abstraction
+  have abs : Judgment.Binders.ReadsAbs d traces events :=
+    Abstraction.readsAbs store checks.abstraction
   { occurs
     application
     uniform := readsUniform store checks.rows occurs application

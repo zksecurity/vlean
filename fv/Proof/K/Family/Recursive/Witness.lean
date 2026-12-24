@@ -56,14 +56,16 @@ private theorem rowAt_store (j : Fin 7) :
   rw [this]
 
 private theorem array_row {id : F} {a : Array F} :
-    Arrays.Kind.expr.HasRow store id a ↔ ∃ j : Fin 7, id = ofNat (10 + j.val) ∧ a = arrays[j.val]! := by
+    Arrays.Kind.expr.HasRow store id a ↔ ∃ j : Fin 7, id = ofNat (10 + j.val) ∧
+      a = arrays[j.val]! := by
   constructor
   · rintro ⟨trace, j, fields, found, rfl⟩
     have same : trace = arrays := (Option.some.inj (Option.some.inj found.traceAt)).symm
     subst same
     have inside : j < 7 := found.inBounds
     refine ⟨⟨j, inside⟩, found.indexEq.trans ?_, ?_⟩
-    · have all : ∀ j : Fin 7, Stores.Store.index .exprArray (cell (frameAt arrays #[] j.val).cur 1) =
+    · have all : ∀ j : Fin 7, Stores.Store.index .exprArray
+          (cell (frameAt arrays #[] j.val).cur 1) =
         ofNat (10 + j.val) := by decide
       exact all ⟨j, inside⟩
     · simp [frameAt, Array.getElem!_eq_getD]
@@ -110,7 +112,8 @@ private def call : VLean.Expr := .app recursor field
 private theorem read_store (d : Decoders) (j : Fin 7) :
     readExpr (decoders d) store (ofNat j.val * 4) =
       construct (decoders d) (fun child => if child.val < (ofNat j.val * 4 : F).val then
-        readExpr (decoders d) store child else .bvar 0) (ofNat j.val * 4) (frameAt terms #[] j.val).cur := by
+        readExpr (decoders d) store child else .bvar 0) (ofNat j.val * 4)
+          (frameAt terms #[] j.val).cur := by
   rw [readExpr, rowAt_store]
 
 private theorem read_terms (d : Decoders) :
@@ -202,7 +205,8 @@ theorem premises_satisfiable (d₀ : Decoders) (annotations : Nat → Option Nat
     exact .nil _ rfl
   · refine ⟨[former], true, rfl, ?_, ?_⟩
     · rw [none, a0, a2, a3, a5, a6]
-      exact .recursive [] [] [] [] [] [] [] [] [] field former former former (.app motive field) call 2
+      exact .recursive [] [] [] [] [] [] [] [] [] field former former former (.app motive field)
+        call 2
         false 0 natural motive .nil
         ⟨former_occurs, .uniform_target _ _ _ _ 0 former_applied, .locals_after_nil _, .nil _ rfl,
           .inl rfl, by simp⟩ rfl rfl rfl former_applied (.close_pi_nil _ rfl) (.close_lam_nil _ rfl)
@@ -219,7 +223,8 @@ private theorem member_hit {v : Bool} (h : IndMember 10 [former] v) : v = true :
     simp [← last.2.1.1]
 
 /-- An argument domain that takes the family itself is refused. -/
-theorem negative_domain_refused {annotations : Nat → Option Nat} {Γ : Context} {ps : List VLean.Expr}
+theorem negative_domain_refused {annotations : Nat → Option Nat} {Γ : Context}
+    {ps : List VLean.Expr}
     {least : Nat} {domain terminal cursor : VLean.Expr} {args ds : List VLean.Expr}
     (negative : .pi former former ∈ ds) :
     ¬ MutualFieldView annotations Γ block ps least domain terminal args ds cursor := by

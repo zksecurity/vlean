@@ -85,12 +85,14 @@ theorem closeSnoc_read (store : Store key params pvs heights traces events d)
     live.column (col := 88) (rhs := c 16) (by simp [closeSnoc])] at entry
   have whole := array_snoc live store (start := 94) (prior := 69) (entry := 85)
     (by simp [closeSnoc, arrayRecord]) (live.column (rhs := k 1) (by simp [closeSnoc]))
-    (live.column (rhs := c 69) (by simp [closeSnoc])) (live.column (rhs := c 85) (by simp [closeSnoc]))
+    (live.column (rhs := c 69) (by simp [closeSnoc]))
+    (live.column (rhs := c 85) (by simp [closeSnoc]))
   have nil := array_nil live store (start := 53) (by simp [closeSnoc, arrayRecord])
     (live.poly (e := c 54) (by simp [closeSnoc]))
   have single := array_snoc live store (start := 25) (prior := 53) (entry := 85)
     (by simp [closeSnoc, arrayRecord]) (live.column (rhs := k 1) (by simp [closeSnoc]))
-    (live.column (rhs := c 53) (by simp [closeSnoc])) (live.column (rhs := c 85) (by simp [closeSnoc]))
+    (live.column (rhs := c 53) (by simp [closeSnoc]))
+    (live.column (rhs := c 85) (by simp [closeSnoc]))
   rw [nil, entry, List.nil_append] at single
   have abstracted := abs (live.request (bus := 11) (message := [c 44, c 25, c 41, k 0, c 32])
     (by simp [closeSnoc]))
@@ -101,18 +103,22 @@ theorem closeSnoc_read (store : Store key params pvs heights traces events d)
   have attrOut := attributes_read store (live.expr (start := 60) (by simp [closeSnoc, exprRecord]))
   have diff := live.bound (s := Nested.Occur.splitAt sel (c 38 *ₑ k (-1) +ₑ c 41) 101)
     (by simp [closeSnoc]) live.live
-  refine ⟨by rw [whole, entry]; rfl, ?_, abstracted, ?_, ?_, live.column (rhs := k tag) (by simp [closeSnoc]),
-    live.column (rhs := c 16) (by simp [closeSnoc]), live.column (rhs := c 32) (by simp [closeSnoc])⟩
+  refine ⟨by rw [whole, entry]; rfl, ?_, abstracted, ?_, ?_,
+    live.column (rhs := k tag) (by simp [closeSnoc]),
+    live.column (rhs := c 16) (by simp [closeSnoc]),
+    live.column (rhs := c 32) (by simp [closeSnoc])⟩
   · rw [show body.fvb = _ from attrBody.2.1]
     exact le28 (Arrays.entry_bounds store.batch store.expressions
-      (live.expr (start := 32) (by simp [closeSnoc, exprRecord])).fields).2 diff (by simp only [Nested.Occur.splitAt, total]; grind)
+      (live.expr (start := 32) (by simp [closeSnoc, exprRecord])).fields).2 diff
+      (by simp only [Nested.Occur.splitAt, total]; grind)
   · exact attrE.1.trans (congrArg Fin.val (live.poly (e := c 49) (by simp [closeSnoc])))
   · exact attrOut.1.trans (congrArg Fin.val (live.poly (e := c 65) (by simp [closeSnoc])))
 
 /-- The row that closes over no local. -/
 theorem closeNil_read (store : Store key params pvs heights traces events d) {sel mult bus : Nat}
     (live : Active params events (closeNil sel mult bus) r) :
-    Arrays.readArray d traces (cell r.cur 25) = [] ∧ (readExpr d traces (cell r.cur 16)).lbr = 0 := by
+    Arrays.readArray d traces (cell r.cur 25) = [] ∧
+      (readExpr d traces (cell r.cur 16)).lbr = 0 := by
   have attr := attributes_read store (live.expr (start := 16) (by simp [closeNil, exprRecord]))
   exact ⟨array_nil live store (start := 25) (by simp [closeNil, arrayRecord])
     (live.poly (e := c 26) (by simp [closeNil])),
@@ -135,7 +141,8 @@ theorem readsClosePi (store : Store key params pvs heights traces events d)
       obtain ⟨nil, closed⟩ := closeNil_read store live
       rw [nil]
       exact .close_pi_nil _ closed
-    · simp only [closeSnoc, List.map_cons, List.map_nil, total, List.cons.injEq, and_true] at payload
+    · simp only [closeSnoc, List.map_cons, List.map_nil, total, List.cons.injEq,
+        and_true] at payload
       obtain ⟨rfl, rfl, rfl⟩ := payload
       obtain ⟨snoc, bound, abstracted, src, dst, tag, domain, body⟩ := closeSnoc_read store abs live
       have binder := pi_read store (live.expr (start := 76) (by decide)) tag
@@ -150,7 +157,8 @@ theorem readsClosePi (store : Store key params pvs heights traces events d)
 theorem readsCloseLam (store : Store key params pvs heights traces events d)
     (checked : checkInventory key = true) (abs : Judgment.Binders.ReadsAbs d traces events)
     {e args out : F} (sent : ((63, [e, args, out]), (1 : F)) ∈ events) :
-    CloseLam Abs (readExpr d traces e) (Arrays.readArray d traces args) (readExpr d traces out) := by
+    CloseLam Abs (readExpr d traces e) (Arrays.readArray d traces args)
+      (readExpr d traces out) := by
   induction n : (Arrays.readArray d traces args).length using Nat.strong_induction_on
     generalizing e args out with
   | ind _ ih =>
@@ -164,7 +172,8 @@ theorem readsCloseLam (store : Store key params pvs heights traces events d)
       obtain ⟨nil, closed⟩ := closeNil_read store live
       rw [nil]
       exact .close_lam_nil _ closed
-    · simp only [closeSnoc, List.map_cons, List.map_nil, total, List.cons.injEq, and_true] at payload
+    · simp only [closeSnoc, List.map_cons, List.map_nil, total, List.cons.injEq,
+        and_true] at payload
       obtain ⟨rfl, rfl, rfl⟩ := payload
       obtain ⟨snoc, bound, abstracted, src, dst, tag, domain, body⟩ := closeSnoc_read store abs live
       have binder := lam_read store (live.expr (start := 76) (by decide)) tag

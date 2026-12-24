@@ -68,7 +68,8 @@ theorem gated_child_lt (live : Active params events m r) {parent child lo hi : N
   (Range.lt28 small (live.natBound own) (live.bound diff on)
     (Range.strictDifferenceMatches_sound (diff := Judgment.Normal.childDifference parent child)
       (left := c child) (right := c parent)
-      (by simp [Range.strictDifferenceMatches, Judgment.Normal.childDifference, Judgment.Normal.previous]))).1
+      (by simp [Range.strictDifferenceMatches, Judgment.Normal.childDifference,
+        Judgment.Normal.previous]))).1
 
 /-- The meaning of the fold's telescope requests, at ranks below a limit. The
 request has no shared parameters, starts at index zero and uses the raw mode
@@ -95,9 +96,11 @@ theorem reduces_of_row (live : Active params events m r)
     (own : natural m.selector parent ∈ m.splits)
     (test : ∀ e ∈ tagTests m.selector (c cursor +ₑ c terminal *ₑ k (-1)) same inverse, e ∈ m.zeros)
     (copy : on m.selector (k 1 +ₑ c same *ₑ k (-1) -ₑ c gate) ∈ m.zeros)
-    (diff : ⟨c m.selector *ₑ c gate, Judgment.Normal.childDifference parent child, lo, hi⟩ ∈ m.splits)
+    (diff : ⟨c m.selector *ₑ c gate, Judgment.Normal.childDifference parent child, lo, hi⟩ ∈
+      m.splits)
     (request : ⟨20, [c cursor, c terminal, c child], c m.selector *ₑ c gate, 1⟩ ∈ m.reads) :
-    Reduces Γ (readExpr d traces (cell r.cur cursor)) (readExpr d traces (cell r.cur terminal)) := by
+    Reduces Γ (readExpr d traces (cell r.cur cursor))
+      (readExpr d traces (cell r.cur terminal)) := by
   have test := live.test test
   have copy := live.poly copy
   simp only [total] at copy
@@ -111,8 +114,10 @@ theorem reduces_of_row (live : Active params events m r)
     have sent := gated_request live request (by simpa only [total] using on)
     simp only [List.map_cons, List.map_nil, total] at sent
     obtain ⟨small, provider⟩ := routing.ranked (bus := 20)
-      (pre := [cell r.cur cursor, cell r.cur terminal]) (by simp [JudgmentRouting.IsJudgmentBus]) sent
-    exact .inr (below.red (gated_child_lt live own diff (by simp [total, live.live, on]) small) provider)
+      (pre := [cell r.cur cursor, cell r.cur terminal]) (by simp [JudgmentRouting.IsJudgmentBus])
+      sent
+    exact .inr (below.red (gated_child_lt live own diff (by simp [total, live.live, on]) small)
+      provider)
 
 /-- The helper relations of the fold, each on the unit requests of one bus. -/
 structure Helpers (d : Decoders) (traces : List (Option Trace)) (events : List Event) : Prop where
@@ -207,7 +212,8 @@ theorem fvb_le_arrayFvb {x : VLean.Expr} {xs : List VLean.Expr} (mem : x ∈ xs)
     · exact (ih tail).trans (Nat.le_max_right _ _)
 
 /-- Ordered locals are pairwise distinct. -/
-theorem nodup_of_order {xs : List VLean.Expr} {depth : Nat} (h : LocalsAfter xs depth) : xs.Nodup := by
+theorem nodup_of_order {xs : List VLean.Expr} {depth : Nat} (h : LocalsAfter xs depth) :
+    xs.Nodup := by
   induction h with
   | locals_after_nil => exact List.nodup_nil
   | locals_after_snoc p a _ at_ ordered _ _ ih =>

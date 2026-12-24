@@ -105,7 +105,8 @@ def nilSample : List (Nat × F) := [(0, 1), (83, 1), (84, 1)]
 /-- A row of the plain rule after one recursive field: field `123` with
 domain 5 extends the arrays 7 and 9, at rank 2 over a fold of rank 1. -/
 def plainSample : List (Nat × F) :=
-  [(1, 1), (18, 5), (28, 1), (29, 9), (30, 5), (35, 1), (36, 7), (37, 8), (58, 10), (79, 9), (86, 7),
+  [(1, 1), (18, 5), (28, 1), (29, 9), (30, 5), (35, 1), (36, 7), (37, 8), (58, 10), (79, 9),
+    (86, 7),
     (93, 1), (94, 1), (104, 1), (117, 1), (118, 10), (119, 5), (123, 8), (124, 1), (132, 2),
     (133, 2), (135, 1), (137, 1), (138, 1), (139, 1)]
 
@@ -148,7 +149,8 @@ private def samples : List (String × List (Nat × F) × List (String × List (N
         ("reduction claimed trivial", [(316, 1), (317, 0), (318, 0)]),
         ("reduction at the same rank", [(319, 3)]), ("separation of domains skipped", [(310, 0)]),
         ("separation of the terminal skipped", [(312, 0)]),
-        ("terminal test of another term", [(279, 20)]), ("target head is not a constant", [(124, 1)]),
+        ("terminal test of another term", [(279, 20)]),
+        ("target head is not a constant", [(124, 1)]),
         ("hypothesis is not a local", [(90, 0)]), ("hypothesis has another type", [(92, 40)]),
         ("hypothesis about another term", [(101, 8)]), ("call of another head", [(36, 46)]),
         ("call is missing", [(46, 0)]), ("prior fold at the same rank", [(322, 3)])]),
@@ -183,7 +185,8 @@ def checkConcrete (key : OracleCircuit) (params : Array F) : IO Unit := do
         reject s!"selector {m.selector}, {label}" bus m.air members f
         count := count + 1
   for (label, bus, air, f) in changed do
-    let some (_, members) := rules.find? (·.1 == bus) | throw (IO.userError s!"No rules at bus {bus}")
+    let some (_, members) := rules.find? (·.1 == bus) |
+      throw (IO.userError s!"No rules at bus {bus}")
     reject label bus air members f
     if checkInventory (edit key air f) then
       throw (IO.userError s!"Recursive field inventory accepted mutation ({label})")

@@ -320,7 +320,8 @@ theorem readsClearLocals (store : Store key params pvs heights traces events d)
 /-- A fold row asks for the test only when both arrays are nonempty. The
 gate is the product of the two tags. -/
 theorem clearLocals_of_gate (live : Active params events m r)
-    (store : Store key params pvs heights traces events d) (reads : ReadsClearLocals d traces events)
+    (store : Store key params pvs heights traces events d)
+    (reads : ReadsClearLocals d traces events)
     {locals xs product gate : Nat} (first : arrayRecord m.selector locals ∈ m.reads)
     (second : arrayRecord m.selector xs ∈ m.reads)
     (mul : on m.selector (c (locals+1) *ₑ c (xs+1) -ₑ c product) ∈ m.zeros)
@@ -369,7 +370,8 @@ theorem closeArguments_clear {depth : Nat} (args : List VLean.Expr) {domains : L
     cases domains with
     | nil => cases x <;> simpa [closeArguments] using clear
     | cons D domains =>
-      have rest := ih (domains := domains) fun D' mem => domainsClear D' (List.mem_cons_of_mem _ mem)
+      have rest := ih (domains := domains) fun D' mem => domainsClear D'
+        (List.mem_cons_of_mem _ mem)
       cases x
       case fvar at_ A =>
         simp only [closeArguments, usesLocal, Bool.or_eq_false_iff]

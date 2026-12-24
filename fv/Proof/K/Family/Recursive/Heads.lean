@@ -32,14 +32,15 @@ theorem forall₂_snoc {α β : Type} {R : α → β → Prop} {xs : List α} {x
 
 variable {xs ys : List Expr}
 
-theorem SameHeads.member {slot : Nat} {b : Bool} (same : SameHeads xs ys) (h : IndMember slot xs b) :
+theorem SameHeads.member {slot : Nat} {b : Bool} (same : SameHeads xs ys)
+    (h : IndMember slot xs b) :
     IndMember slot ys b := by
   induction h generalizing ys with
   | ind_member_nil => cases same; exact .ind_member_nil _
   | ind_member_snoc entry us p b _ ih =>
-    obtain ⟨ys', y, rfl, init, slot', us', vs, eq, rfl⟩ := forall₂_snoc same
+    obtain ⟨ys', y, rfl, front, slot', us', vs, eq, rfl⟩ := forall₂_snoc same
     cases eq
-    exact .ind_member_snoc _ _ _ _ _ (ih init)
+    exact .ind_member_snoc _ _ _ _ _ (ih front)
 
 theorem SameHeads.occurs {e : Expr} {b : Bool} (same : SameHeads xs ys) (h : Occurs e xs b) :
     Occurs e ys b := by
@@ -65,13 +66,13 @@ theorem SameHeads.get {i slot : Nat} {us : List Level} (same : SameHeads xs ys)
   induction h generalizing ys with
   | get_last p x i len =>
     subst eq
-    obtain ⟨ys', y, rfl, init, slot', us', vs, eq, rfl⟩ := forall₂_snoc same
+    obtain ⟨ys', y, rfl, front, slot', us', vs, eq, rfl⟩ := forall₂_snoc same
     cases eq
-    exact ⟨vs, .get_last _ _ _ (by simpa [init.length_eq] using len)⟩
+    exact ⟨vs, .get_last _ _ _ (by simpa [front.length_eq] using len)⟩
   | get_prev p x tail i before _ ih =>
-    obtain ⟨ys', y, rfl, init, _⟩ := forall₂_snoc same
-    obtain ⟨vs, found⟩ := ih init eq
-    exact ⟨vs, .get_prev _ _ _ _ (by simpa [init.length_eq] using before) found⟩
+    obtain ⟨ys', y, rfl, front, _⟩ := forall₂_snoc same
+    obtain ⟨vs, found⟩ := ih front eq
+    exact ⟨vs, .get_prev _ _ _ _ (by simpa [front.length_eq] using before) found⟩
 
 theorem SameHeads.application {e : Expr} {params : List Expr} {i nidx : Nat} {us : List Level}
     (same : SameHeads xs ys) (h : IndApp e xs i us params nidx) : IndApp e ys i us params nidx := by

@@ -34,7 +34,8 @@ structure Keyed (d : Decoders) (traces : List (Option Trace)) (b : Block) (block
 def ReadsTarget (d : Decoders) (traces : List (Option Trace)) (events : List Event) (b : Block)
     (block recs ps levels pre motives : F) : Prop :=
   ∀ {t head motive applied nidx : F},
-    ((74, [block, recs, ps, levels, pre, motives, t, head, motive, applied, nidx]), (1 : F)) ∈ events →
+    ((74, [block, recs, ps, levels, pre, motives, t, head, motive, applied, nidx]), (1 : F)) ∈
+      events →
     ∃ target, b.members[t.val]? = some target ∧
       (Arrays.readArray d traces motives)[t.val]? = some (readExpr d traces motive) ∧
       readExpr d traces head = recursiveFamily b target ∧
@@ -47,7 +48,8 @@ are parts of the statement that the row admits that member of the block. -/
 def AdmitsMembers (params : Array F) (events : List Event) (b : Block)
     (block recs ps levels pre motives : F) : Prop :=
   ∀ {r : Frame}, Active params events target r →
-    [cell r.cur 22, cell r.cur 296, cell r.cur 219, cell r.cur 348, cell r.cur 226, cell r.cur 202] =
+    [cell r.cur 22, cell r.cur 296, cell r.cur 219, cell r.cur 348, cell r.cur 226,
+      cell r.cur 202] =
       [block, recs, ps, levels, pre, motives] →
     cell r.cur 124 = Nested.Occur.bit b.large ∧
       ∀ m, b.members[(cell r.cur 89).val]? = some m → (cell r.cur 114).val = m.numIndices
@@ -108,7 +110,8 @@ theorem readsTarget (store : Store key params pvs heights traces events d)
   -- the level instances
   have blockLevels := keyed.levels
   rw [reader] at blockLevels
-  obtain ⟨shiftedLen, shiftedBound⟩ := levels_length live store.batch store.arrays (start := 348) (by decide)
+  obtain ⟨shiftedLen, shiftedBound⟩ := levels_length live store.batch store.arrays (start := 348)
+    (by decide)
   obtain ⟨allLen, _⟩ := levels_length live store.batch store.arrays (start := 312) (by decide)
   have arity : (cell r.cur 31).val = b.numUniverses := by
     have eq := live.column (col := 352) (rhs := c 31) (by decide)
@@ -129,7 +132,8 @@ theorem readsTarget (store : Store key params pvs heights traces events d)
     · change (b.numUniverses + 1) % 2013265921 = _ + 1
       omega
   have all : d.readLevels (cell r.cur 312) = universes (b.numUniverses + b.large.toNat) 0 := by
-    have range := Nested.HeaderRest.levelParams_of_request store.batch store.arrays levelAir levelParams
+    have range := Nested.HeaderRest.levelParams_of_request store.batch store.arrays levelAir
+      levelParams
       (live.request (bus := 48) (message := [c 312, k 0]) (by decide))
     simp only [total] at range
     rw [reader, range, allLen, count]

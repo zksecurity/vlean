@@ -141,21 +141,25 @@ theorem recursive_row (store : Store key params pvs heights traces events d)
   rw [head, recursiveFamily] at headLevels
   have levels : universes b.numUniverses b.large.toNat = d.readLevels (cell r.cur 126) :=
     (VLean.Expr.const.inj headLevels).2
-  have full := helpers.concat (live.request (bus := 60) (message := [c 170, c 263, c 82]) (by decide))
-  have shape := helpers.apps (live.request (bus := 61) (message := [c 123, c 82, c 286]) (by decide))
+  have full := helpers.concat (live.request (bus := 60) (message := [c 170, c 263, c 82])
+    (by decide))
+  have shape := helpers.apps (live.request (bus := 61) (message := [c 123, c 82, c 286])
+    (by decide))
   have result := keyed.formers.application (helpers.application
     (live.request (bus := 58) (message := [c 286, c 27, c 283, c 126, c 170, c 160]) (by decide)))
   simp only [total] at full shape result
   rw [full, head] at shape
   rw [← levels, indexCount] at result
   -- the hypothesis and the recursive call
-  have argument := helpers.apps (live.request (bus := 61) (message := [c 295, c 4, c 11]) (by decide))
+  have argument := helpers.apps (live.request (bus := 61) (message := [c 295, c 4, c 11])
+    (by decide))
   have motiveIndices := helpers.apps
     (live.request (bus := 61) (message := [c 135, c 263, c 144]) (by decide))
   have recursorIndices := helpers.apps
     (live.request (bus := 61) (message := [c 222, c 263, c 231]) (by decide))
   have hyp := helpers.closePi (live.request (bus := 62) (message := [c 98, c 4, c 107]) (by decide))
-  have call := helpers.closeLam (live.request (bus := 63) (message := [c 34, c 4, c 247]) (by decide))
+  have call := helpers.closeLam (live.request (bus := 63) (message := [c 34, c 4, c 247])
+    (by decide))
   have hypBody := app_read store (live.expr (start := 98) (by decide))
     (live.column (col := 99) (rhs := k 4) (by decide))
   rw [live.column (col := 100) (rhs := c 144) (by decide),
@@ -171,7 +175,8 @@ theorem recursive_row (store : Store key params pvs heights traces events d)
   rw [hypBody, motiveIndices, argument] at hyp
   rw [callBody, recursorIndices, applied, argument] at call
   refine ⟨walked ++ [closeArguments (Arrays.readArray d traces (cell r.cur 4))
-    (Arrays.readArray d traces (cell r.cur 20)) (readExpr d traces (cell r.cur 286))], true, rfl, ?_⟩
+    (Arrays.readArray d traces (cell r.cur 20)) (readExpr d traces (cell r.cur 286))], true, rfl,
+        ?_⟩
   rw [fields, domains, recursives, hyps, calls, hypLocal]
   refine ⟨.recursive _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ fold view memberAt motiveAt shape
     result hyp call, separated.snocRecursive fun depth A mem => ?_⟩
@@ -220,7 +225,8 @@ theorem erased_row (store : Store key params pvs heights traces events d)
   have absent := ReadsOccurs.absent helpers.occurs
     (live.request (bus := 47) (message := [c 146, c 18, k 0]) (by decide))
   refine ⟨walked ++ [closeArguments (Arrays.readArray d traces (cell r.cur 4))
-    (Arrays.readArray d traces (cell r.cur 11)) (readExpr d traces (cell r.cur 146))], true, rfl, ?_⟩
+    (Arrays.readArray d traces (cell r.cur 11)) (readExpr d traces (cell r.cur 146))], true, rfl,
+        ?_⟩
   rw [fields, domains]
   refine ⟨.erased _ _ _ _ _ _ _ _ _ _ _ _ _ fold view (keyed.formers.occurs absent),
     separated.snoc fun depth A mem => ?_⟩
@@ -239,7 +245,8 @@ theorem folds_of_request (store : Store key params pvs heights traces events d)
     (below : Point.Below key params pvs traces events (d.reading traces) Γ rank.val)
     (sent : ((69, [block, recs, ps, levels, pre, motives, least, fields, domains, hyps, calls,
       recursive, flag, rank]), (1 : F)) ∈ events) :
-    Folds annotations Γ d traces b ps pre motives least fields domains hyps calls recursive flag := by
+    Folds annotations Γ d traces b ps pre motives least fields domains hyps calls recursive
+      flag := by
   induction height : rank.val using Nat.strong_induction_on
     generalizing fields domains hyps calls recursive flag rank with
   | ind _ ih =>

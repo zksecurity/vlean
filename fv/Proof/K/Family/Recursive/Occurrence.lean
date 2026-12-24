@@ -71,9 +71,11 @@ theorem readsOccurs (store : Store key params pvs heights traces events d)
     (checked : checkInventory key = true) (members : checkIndMember key = true)
     (tests : SlotTests params events d) : ReadsOccurs d traces events := by
   intro e block b sent
-  induction size : sizeOf (readExpr d traces e) using Nat.strong_induction_on generalizing e block b with
+  induction size : sizeOf (readExpr d traces e) using Nat.strong_induction_on
+    generalizing e block b with
   | ind _ ih =>
-    have below {child block b : F} (smaller : sizeOf (readExpr d traces child) < sizeOf (readExpr d traces e))
+    have below {child block b : F}
+        (smaller : sizeOf (readExpr d traces child) < sizeOf (readExpr d traces e))
         (request : ((47, [child, block, b]), (1 : F)) ∈ events) :
         ∃ v, b = bit v ∧ Occurs (readExpr d traces child) (Arrays.readArray d traces block) v :=
       ih _ (size ▸ smaller) request rfl
@@ -122,7 +124,8 @@ theorem readsOccurs (store : Store key params pvs heights traces events d)
       rw [entry]
       exact .occurs_lam _ _ _ _ _ ox oy
     · refine ⟨false, rfl, .occurs_leaf _ _ ?_⟩
-      obtain ⟨row, entry, ht, hx, hy, hz⟩ := Nested.Apps.expr_at store live (start := 24) (by decide)
+      obtain ⟨row, entry, ht, hx, hy, hz⟩ := Nested.Apps.expr_at store live (start := 24)
+        (by decide)
       rw [entry]
       rcases leaf_tag live with h | h | h | h | h <;>
         simp [construct, ht, h, Core.Primitive.Literal.expr, occurrenceLeaf]
@@ -195,7 +198,8 @@ theorem readsArgs (store : Store key params pvs heights traces events d)
         (live.column (rhs := c 40) (by decide))
       have prior := ih _ (by rw [← n, snoc]; simp [total])
         (live.request (bus := 57) (message := [c 26, c 33, c 19]) (by decide)) rfl
-      have absent := occurs.absent (live.request (bus := 47) (message := [c 40, c 19, k 0]) (by decide))
+      have absent := occurs.absent (live.request (bus := 47) (message := [c 40, c 19, k 0])
+        (by decide))
       rw [snoc]
       exact .ind_args_snoc _ _ _ _ prior absent
 
