@@ -1,14 +1,13 @@
 import Proof.K.Shape.Inventory
-import Proof.K.Expressions.Rows
+import Proof.K.Shape.Routing
 
 /-! A unit request on the Shape bus is served by a selected row of AIR 236,
 and the polynomials of the selected member decide the branch of the guard.
 
-The bus carries no rank and has no boundary contribution, so a positive
-unit event needs a local contribution whose count is neither zero nor one.
-Every request count on the bus is a bit, which leaves the two provider
-registers of AIR 236. A nonzero provider count forces the selector of its
-member, and the selector enables the member's polynomials and requests. -/
+Every request count on the bus is a bit, so the interaction that serves a
+unit request is one of the two provider registers of AIR 236. A nonzero
+provider count forces the selector of its member, and the selector enables
+the member's polynomials and requests. -/
 
 set_option autoImplicit false
 namespace VLean.K.Shape
@@ -39,44 +38,27 @@ theorem selected_of_request {key : OracleCircuit} {params : Array F} {pvs : List
     (inventory : checkInventory key = true) {x : F}
     (sent : ((bus, [x]), (1 : F)) ∈ events) :
     ∃ (m : Member) (r : Frame), Selected m params r events x := by
-  obtain ⟨boundary, balanced, boundaryBus⟩ := batch.balance
-  have layout := (Generated.decodeCheckedKernel_iff.mp batch.decoded).1
-  have cover := (Generated.decodeCircuitChecked_iff.mp layout).2
-  obtain ⟨count, matched, notZero, notOne⟩ :=
-    Stores.match_local balanced (Generated.event_bound layout batch.evaluation) boundaryBus
-      (by decide : bus ≠ 2) sent
-  obtain ⟨index, a, trace, pv, j, out, it, airAt, traceAt, pvAt, hj, accepted, registered, eq⟩ :=
-    Stores.event_origin batch.evaluation matched
-  have onBus : it.bus = bus := congrArg (fun e : Event => e.1.1) eq
-  have countEq : total params (frameAt trace pv j) it.count = count := congrArg Prod.snd eq
-  have zeros := (row_total accepted).1
-  rcases interaction_of_inventory inventory (List.mem_of_getElem? airAt) registered onBus with
-    bit | ⟨id, m, rfl⟩
-  · have value := Range.requestCountBit_sound bit zeros
-    rw [countEq] at value
-    exact (value.elim notZero notOne).elim
-  · have atAir : index = air := (HeightLimit.covers_at cover airAt).1.symm.trans id
-    subst index
-    obtain ⟨zeroMem, requestMem, inactive⟩ := member_of_inventory m inventory airAt
-    have nonzero : cell (frameAt trace pv j).cur m.multiplicity ≠ 0 := by
+  obtain ⟨a, r, it, served⟩ := served_of_request batch (by decide : bus ≠ 2) sent
+  rcases interaction_of_inventory inventory (List.mem_of_getElem? served.airAt)
+    served.registered served.onBus with bit | ⟨id, m, rfl⟩
+  · exact absurd bit served.unconstrained
+  · obtain ⟨zeroMem, requestMem, inactive⟩ :=
+      member_of_inventory m inventory (id ▸ served.airAt)
+    have nonzero : cell r.cur m.multiplicity ≠ 0 := by
       intro h
-      change -cell (frameAt trace pv j).cur m.multiplicity = count at countEq
-      rw [h] at countEq
-      exact notZero countEq.symm
-    have off := zeros _ inactive
+      apply served.nonzero
+      change -cell r.cur m.multiplicity = 0
+      rw [h]
+      rfl
+    have off := served.zero _ inactive
     simp only [Member.inactive, total] at off
-    have live : cell (frameAt trace pv j).cur m.selector = 1 := by
+    have live : cell r.cur m.selector = 1 := by
       have gate := ((babyBear_mul_eq_zero _ _).mp off).resolve_right nonzero
       grind
-    obtain ⟨actual, acceptedAgain, included⟩ :=
-      Range.evaluated_row batch.evaluation airAt traceAt pvAt hj
-    have same : actual = out := Option.some.inj (acceptedAgain.symm.trans accepted)
-    subst actual
-    have message : [cell (frameAt trace pv j).cur m.subject] = [x] :=
-      congrArg (fun e : Event => e.1.2) eq
-    exact ⟨m, frameAt trace pv j, live, List.head_eq_of_cons_eq message,
-      fun poly mem => zeros _ (zeroMem poly mem),
-      fun it mem => included _ (L.row_emit accepted (requestMem it mem))⟩
+    have message : [cell r.cur m.subject] = [x] := served.payload
+    exact ⟨m, r, live, List.head_eq_of_cons_eq message,
+      fun poly mem => served.zero _ (zeroMem poly mem),
+      fun it mem => served.send _ (requestMem it mem)⟩
 
 section Row
 
