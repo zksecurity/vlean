@@ -34,12 +34,6 @@ def checkInventory (key : OracleCircuit) : Bool :=
   checkInterfaces key && Direct.checkInventory key && Family.checkInventory key &&
     Nested.checkInventory key && Names.checkInventory key && Heads.checkInventory key
 
-/- Executable check against the decoded production fixture, together
-with the other guards that the theorems below assume. -/
-#guard Generated.candidateCircuit.any fun key =>
-  checkInventory key && Arrays.checkInventory key && Arrays.checkGet key &&
-    Stores.checkInventory key && ExportCore.checkInventory key
-
 /-- All sixteen grouped providers have their columns, and no other
 provider has any. -/
 private theorem covered : routes.all (fun route =>

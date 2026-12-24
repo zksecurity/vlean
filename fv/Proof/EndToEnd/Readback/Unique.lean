@@ -1,3 +1,4 @@
+import Proof.J0.Functional
 import Proof.EndToEnd.Readback.History
 
 /-! The declaration table for a fixed claim is unambiguous. Its order is
@@ -6,21 +7,10 @@ calls in the log. This direction uses determinism of the oracle. -/
 
 set_option autoImplicit false
 namespace VLean.EndToEnd
-open J0.Encoding (logOf mem_logOf unpack)
+open J0.Encoding (logOf unpack)
 open private unpack_inj from Proof.J0.Game
 
 variable {p : Equiv.Perm Block} {seen : Finset Block} {claim : Claim}
-
-private theorem output_unique {l r x y : J0.Digest}
-    (first : (⟨l,r,x⟩ : J0.Call) ∈ logOf p seen)
-    (second : (⟨l,r,y⟩ : J0.Call) ∈ logOf p seen) : x = y := by
-  obtain ⟨a, _, ca⟩ := (mem_logOf _ _ _).mp first
-  obtain ⟨b, _, cb⟩ := (mem_logOf _ _ _).mp second
-  have eq : a = b := Prod.ext
-    ((unpack_inj _ _).mp ((congrArg J0.Call.left ca).trans (congrArg J0.Call.left cb).symm))
-    ((unpack_inj _ _).mp ((congrArg J0.Call.right ca).trans (congrArg J0.Call.right cb).symm))
-  subst b
-  exact congrArg J0.Call.out (ca.symm.trans cb)
 
 theorem absorb_deterministic {start x y : J0.Digest} {blocks : List J0.Digest}
     (first : J0.Absorb (logOf p seen) start blocks x)
@@ -30,7 +20,7 @@ theorem absorb_deterministic {start x y : J0.Digest} {blocks : List J0.Digest}
   | step call _ ih =>
     cases second with
     | step other tail =>
-      obtain rfl := output_unique call other
+      obtain rfl := J0.functional_logOf _ _ _ call _ other rfl rfl
       exact ih tail
 
 namespace Encoder

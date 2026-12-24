@@ -1,3 +1,4 @@
+import Proof.J0.Functional
 import Proof.K.GroupedExport.Nested
 import Proof.K.GroupedExport.Names
 import Proof.K.Arrays.Get
@@ -16,22 +17,6 @@ each input, and then the name table gives them the same Slot index. -/
 set_option autoImplicit false
 namespace VLean.K.GroupedExport
 open Swirl J0 Expressions ExportCore
-
-/-- One output for each pair of inputs. -/
-def Functional (log : Log) : Prop :=
-  ∀ x ∈ log, ∀ y ∈ log, x.left = y.left → x.right = y.right → x.out = y.out
-
-/-- The log of a permutation is a function of its inputs. -/
-theorem functional_logOf (p : Equiv.Perm EndToEnd.Block) (seen : Finset EndToEnd.Block) :
-    Functional (Encoding.logOf p seen) := by
-  intro x hx y hy left right
-  obtain ⟨u, _, rfl⟩ := (Encoding.mem_logOf p seen x).mp hx
-  obtain ⟨v, _, rfl⟩ := (Encoding.mem_logOf p seen y).mp hy
-  have unpacked {a b : EndToEnd.Digest} (e : Encoding.unpack a = Encoding.unpack b) : a = b := by
-    rw [← Encoding.pack_unpack a, ← Encoding.pack_unpack b]
-    congr 1
-  have same : u = v := Prod.ext (unpacked left) (unpacked right)
-  rw [same]
 
 namespace Heads
 open Nested Names
@@ -149,10 +134,6 @@ def auxiliaryShape (a : Air) : Bool :=
 
 def checkInventory (key : OracleCircuit) : Bool :=
   key.circuit.airs.all fun a => a.id != 242 || (originalShape a && auxiliaryShape a)
-
-/- Executable check against the decoded production fixture. -/
-#guard Generated.candidateCircuit.any fun key =>
-  checkInventory key && Arrays.checkGet key
 
 /- The two selectors are those of the head rows, with the member index
 and the Slot index in the columns that bus 413 and the export use. -/

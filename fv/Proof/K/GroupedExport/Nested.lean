@@ -102,9 +102,6 @@ def keyed (e : Ending) (_ : Route) : Bool := e.request.bus == 413
 def checkInventory (key : OracleCircuit) : Bool :=
   checkBus 413 sites key && checkEndings ending keyed key
 
-/- Executable check against the decoded production fixture. -/
-#guard Generated.candidateCircuit.any checkInventory
-
 /- The heads are the plans of the two providers, and the endings use
 the plans' columns. -/
 example : starts.all (fun s => s.head.tag == 70 && s.head.fields.length == 6) = true := by decide

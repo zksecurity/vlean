@@ -95,9 +95,6 @@ def checkInventory (key : OracleCircuit) : Bool :=
     Range.requestCountBit a.zeros it.count || (a.id == 206 && it == provider)) &&
   (key.circuit.airs[206]?).any tableShape
 
-/- Executable check against the decoded production fixture. -/
-#guard Generated.candidateCircuit.any checkInventory
-
 /-- Strict lexicographic order on keys of the same length. -/
 def Before : List Nat → List Nat → Prop
   | x :: xs, y :: ys => x < y ∨ (x = y ∧ Before xs ys)

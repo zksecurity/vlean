@@ -121,7 +121,4 @@ example : routes.all (fun route =>
     (closedRoutes.contains (route.air, route.register) ==
       (plan route.air route.register).any (·.closes route))) = true := by decide
 
-/- Executable check against the decoded production fixture. -/
-#guard Generated.candidateCircuit.any checkInterfaces
-
 end VLean.K.GroupedExport

@@ -1,3 +1,5 @@
+import Proof.K.History.Completed
+import Proof.K.GroupedExport
 import Proof.K.Judgment.Iota
 import Proof.K.Point.Quotient.Rows
 import Proof.K.Judgment.StructureEq.Inventory
@@ -254,6 +256,10 @@ def checkConcrete : IO Unit := do
     throw <| IO.userError "K public slot name checks failed"
   unless Judgment.Iota.checks candidate do
     throw <| IO.userError "K recursor reduction checks failed"
+  unless History.Completed.checkPoints candidate && History.Completed.checkStages candidate do
+    throw <| IO.userError "K package admission spans did not match"
+  unless GroupedExport.checkInventory candidate do
+    throw <| IO.userError "K grouped member exports did not match"
   unless Point.Quotient.checkInventory candidate && Point.Quotient.checkMutations candidate do
     throw <| IO.userError "K quotient admission checks failed"
   unless Judgment.StructureEq.checkInventory candidate && Judgment.StructureEq.checkMutations candidate do

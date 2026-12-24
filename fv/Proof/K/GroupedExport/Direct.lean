@@ -81,9 +81,6 @@ def keyed (e : Ending) (route : Route) : Bool :=
 def checkInventory (key : OracleCircuit) : Bool :=
   checkBus 51 sites key && checkEndings ending keyed key
 
-/- Executable check against the decoded production fixture. -/
-#guard Generated.candidateCircuit.any checkInventory
-
 def fixed (m : List F) : List F := m.take 8
 def rank (m : List F) : Nat := (m.getD 8 0).val
 def state (m : List F) : Digest := m.drop 20

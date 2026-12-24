@@ -62,9 +62,6 @@ def keyed (e : Ending) (route : Route) : Bool :=
 def checkInventory (key : OracleCircuit) : Bool :=
   checkBus 71 sites key && checkEndings ending keyed key
 
-/- Executable check against the decoded production fixture. -/
-#guard Generated.candidateCircuit.any checkInventory
-
 /- The head and the ending use the columns of the provider's own plan. -/
 example : (plan 212 159).any (fun p => p.arity == 235 && p.typeIndex == 236 && p.state == 528 &&
     p.typeDigest == 520 && p.header == 112 && p.name == 241 && p.hash == 111 && p.tag == 70) =
