@@ -1,3 +1,4 @@
+import Proof.K.Judgment.NatWords
 import Proof.K.History.Completed
 import Proof.K.GroupedExport
 import Proof.K.Judgment.Iota
@@ -227,6 +228,8 @@ def checkConcrete : IO Unit := do
   Slot.ImportValue.checkConcrete candidate
   NatOp.checkConcrete candidate
   Judgment.NatAdd.checkConcrete candidate
+  unless Judgment.NatWords.checkInventory candidate do
+    throw (IO.userError "K NatWords routing or literal size layout changed")
   Judgment.Quotient.checkConcrete candidate
   Nested.Levels.checkConcrete candidate
   Nested.Apps.checkConcrete candidate

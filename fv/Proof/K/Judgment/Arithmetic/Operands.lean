@@ -52,12 +52,7 @@ the base from a NatPower request and the result from a NatProduct request
 A NatWords request is about the literal that the batch reads at its
 identifier: the second field is the rounded word count that
 `literal_hash` authenticates for a NAT record. -/
-structure Helpers (d : Decoders) (traces : List (Option Trace)) (events : List Event) : Prop where
-  digit : ∀ {id pos value : F} {x : Literal}, ((95, [id, pos, value]), (1 : F)) ∈ events →
-    readExpr d traces id = x.expr → digit x.digits pos.val = value.val
-  add : ∀ {a b s n : F} {x y v : Literal}, ((96, [a, b, s, n, 0]), (1 : F)) ∈ events →
-    readExpr d traces a = x.expr → readExpr d traces b = y.expr →
-    readExpr d traces s = v.expr → NatAdd x.digits y.digits v.digits n.val false
+structure Operations (d : Decoders) (traces : List (Option Trace)) (events : List Event) : Prop where
   product : ∀ {a b s : F}, ((97, [a, b, s]), (1 : F)) ∈ events →
     ∃ x y v : Literal, readExpr d traces a = x.expr ∧ readExpr d traces b = y.expr ∧
       readExpr d traces s = v.expr ∧ NatProduct x.digits y.digits v.digits
@@ -71,8 +66,17 @@ structure Helpers (d : Decoders) (traces : List (Option Trace)) (events : List E
     ((99, [a, s, q, bits, if right then 1 else 0, n]), (1 : F)) ∈ events →
     readExpr d traces a = x.expr → readExpr d traces s = v.expr →
     NatShift x.digits v.digits q.val bits.val right n.val
+
+structure Helpers (d : Decoders) (traces : List (Option Trace)) (events : List Event) : Prop
+    extends Operations d traces events where
+  digit : ∀ {id pos value : F} {x : Literal}, ((95, [id, pos, value]), (1 : F)) ∈ events →
+    readExpr d traces id = x.expr → digit x.digits pos.val = value.val
+  add : ∀ {a b s n : F} {x y v : Literal}, ((96, [a, b, s, n, 0]), (1 : F)) ∈ events →
+    readExpr d traces a = x.expr → readExpr d traces b = y.expr →
+    readExpr d traces s = v.expr → NatAdd x.digits y.digits v.digits n.val false
   words : ∀ {id w : F} {x : Literal}, ((101, [id, w]), (1 : F)) ∈ events →
     readExpr d traces id = x.expr → x.words = w.val
+
 structure Pins (params : Array F) (refs : References) (env : Environment) : Prop where
   boolTrue : LiteralTyping.PublishedPin params refs env 624 fun i => env.boolCtorAddress i = some true
   boolFalse : LiteralTyping.PublishedPin params refs env 656 fun i => env.boolCtorAddress i = some false

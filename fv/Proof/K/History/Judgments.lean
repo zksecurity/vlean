@@ -19,7 +19,7 @@ variable {key : OracleCircuit} {params : Array F} {log : J0.Log}
 cases that still need to be interpreted in the rank induction. -/
 structure Reads (Γ : Context) (limit : Nat) : Prop where
   names : EndToEnd.Pins.Named params ids
-  helpers : Judgment.Arithmetic.Helpers (b.localReader ids) b.w.traces b.events
+  helpers : Judgment.Arithmetic.Operations (b.localReader ids) b.w.traces b.events
   eliminator : ∀ {trace : Trace} {j : Nat} {id kind : F} {tail : List F},
     Stores.ReadAt b.w.traces .slot trace j id (kind :: tail) →
       Γ.1.eliminator (ids.slot ((kind :: tail).drop 15)) = true → kind = 6 ∨ kind = 9 ∨ kind = 10
@@ -43,7 +43,7 @@ theorem below (layout : Layout key) (setup : Setup params log)
     Point.Below key params b.w.publicValues b.w.traces b.events (b.reading ids) Γ limit := by
   obtain ⟨_, replay⟩ := setup.replay
   have types := @FamilySoundness.NestedPublicContextFold.admits_slotType _ _ ok.reaches
-  letI : NeZero Slot.Reserved.pinCount := ⟨by decide⟩
+  let _ : NeZero Slot.Reserved.pinCount := ⟨by decide⟩
   have pin := reads.names
   have primitive := reads.names.primitive
   have literals := ok.pins_of_names (params := params) (pin 0) (pin 1) (pin 2) (pin 5)

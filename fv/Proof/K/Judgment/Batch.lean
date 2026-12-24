@@ -1,3 +1,4 @@
+import Proof.K.Judgment.NatWords
 import Proof.K.Judgment.Induction
 import Proof.K.Judgment.Fact
 import Proof.K.Shape
@@ -72,6 +73,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   structures : StructureEq.checkInventory key = true
   iota : Iota.Checks key
   quotient : Quotient.checkInventory key = true
+  words : NatWords.checkInventory key = true
   natAdd : NatAdd.checkInventory key = true
   arithmetic : Arithmetic.checkInventory key = true
   redProj : RedProj.checkInventory key = true
@@ -175,7 +177,7 @@ theorem judgments_of_batch {limit : Nat}
       Γ.1.eagerReduce (refs.slot address) = true → address = ExportCore.paramDigest params 912)
     (pins : LiteralTyping.Pins params refs Γ.1)
     (arithmetic : Arithmetic.Pins params refs Γ.1)
-    (helpers : Arithmetic.Helpers d traces events)
+    (helpers : Arithmetic.Operations d traces events)
     (quotPins : Quotient.Pins params refs Γ.1)
     (mkKind : Quotient.ReadsMkKind Γ.1)
     (canonical : ∃ base, d = Literals.decoders key params events base)
@@ -238,8 +240,14 @@ theorem judgments_of_batch {limit : Nat}
   have valueReads := readsConstValue_of_local inv.declarations batch replay compress good
     imports store.external store.slots values
   have literalReads := LiteralTyping.Reads.of_pins store.external.address pins types store.bounded
+  have wordReads : Arithmetic.Helpers d traces events := by
+    obtain ⟨base, rfl⟩ := canonical
+    have chain := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp inv.natAdd).1).2
+    exact ⟨helpers, NatWords.unit_digit batch inv.literals inv.expressions inv.commitments compress good,
+      NatWords.unit_add localStore chain inv.literals inv.commitments compress good,
+      NatWords.unit_words batch inv.words inv.literals inv.expressions inv.commitments compress good⟩
   have arithReads : Arithmetic.Reads params d Γ.1 traces events :=
-    ⟨helpers, store.bounded, literalReads.ctors,
+    ⟨wordReads, store.bounded, literalReads.ctors,
       .of_reference store.external.address arithmetic.boolTrue,
       .of_reference store.external.address arithmetic.boolFalse,
       fun h => .of_reference store.external.address (arithmetic.operator h)⟩

@@ -2319,6 +2319,14 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Nested.Substitution.Simplify": [
             "VLean.K.Nested.Substitution.clSimp_of_request",
         ],
+        "Proof.K.Judgment.NatWords": [
+            "VLean.K.Judgment.NatWords.unit_words",
+        ],
+        "Proof.K.Judgment.NatWords.DigitAdd": [
+            "VLean.K.Judgment.NatWords.literalAt_eq",
+            "VLean.K.Judgment.NatWords.unit_digit",
+            "VLean.K.Judgment.NatWords.unit_add",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
