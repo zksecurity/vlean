@@ -168,12 +168,13 @@ def target : Member where
   zeros :=
     [eq 0 235 (c 31 +ₑ c 124), eq 0 102 (k 3), eq 0 103 (c 29), eq 0 304 (k 3), eq 0 305 (c 233),
      eq 0 93 (k 3), eq 0 94 (c 29), eq 0 95 (c 348), eq 0 288 (k 3), eq 0 289 (c 233),
-     eq 0 290 (c 312), eq 0 316 (c 235)]
+     eq 0 290 (c 312), eq 0 316 (c 235), eq 0 352 (c 31), on 0 (c 124 *ₑ (k (-1) +ₑ c 124))]
   reads :=
     [record 0 7 29 24, record 0 7 233 24, arrayRecord 0 22, arrayRecord 0 296, arrayRecord 0 202,
      exprRecord 0 92, exprRecord 0 101, exprRecord 0 166, exprRecord 0 287, exprRecord 0 303,
-     arrayRecord 0 110, LevelNorm.array 0 312, need 0 8 [c 22, c 89, c 101],
+     arrayRecord 0 110, LevelNorm.array 0 312, LevelNorm.array 0 348, need 0 8 [c 22, c 89, c 101],
      need 0 8 [c 296, c 89, c 303], need 0 8 [c 202, c 89, c 166], need 0 48 [c 312, k 0],
+     need 0 48 [c 348, c 124],
      need 0 61 [c 287, c 226, c 269]]
   splits := [natural 0 89]
 
