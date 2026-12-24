@@ -198,4 +198,40 @@ theorem infer_nat_row (inventory : checkInventory key = true)
     of_provider inventory.2 routing provider selected (by decide) listed_145
   exact (natTyping h ranks store levels bounded nat ctors decl ih).2
 
+/-- AIRs 134 and 135 on the Check bus. -/
+theorem check_literal_row (inventory : checkInventory key = true)
+    (ranks : Constants.checkDeclarationRanks key = true)
+    (routing : Routing key params pvs traces events)
+    (store : Store key params pvs heights traces events d)
+    (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
+    (reads : Reads params d Γ.1 traces events)
+    (decl : Constants.ReadsConstType key params pvs traces events d Γ)
+    (provider : ProviderRow key route a params pvs traces trace pv j out events 18 [x,y,rank])
+    (selected : route.air = 134 ∨ route.air = 135)
+    (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
+    Check Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) := by
+  rcases selected with string | nat
+  · exact check_string_row inventory ranks routing store levels reads.ctors reads.strings
+      reads.types decl provider string ih
+  · exact check_nat_row inventory ranks routing store levels reads.bounded reads.nat
+      reads.ctors decl provider nat ih
+
+/-- AIRs 144 and 145 on the Infer bus. -/
+theorem infer_literal_row (inventory : checkInventory key = true)
+    (ranks : Constants.checkDeclarationRanks key = true)
+    (routing : Routing key params pvs traces events)
+    (store : Store key params pvs heights traces events d)
+    (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
+    (reads : Reads params d Γ.1 traces events)
+    (decl : Constants.ReadsConstType key params pvs traces events d Γ)
+    (provider : ProviderRow key route a params pvs traces trace pv j out events 19 [x,y,rank])
+    (selected : route.air = 144 ∨ route.air = 145)
+    (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
+    Infer Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) := by
+  rcases selected with string | nat
+  · exact infer_string_row inventory ranks routing store levels reads.ctors reads.strings
+      reads.types decl provider string ih
+  · exact infer_nat_row inventory ranks routing store levels reads.bounded reads.nat
+      reads.ctors decl provider nat ih
+
 end VLean.K.Judgment.LiteralTyping

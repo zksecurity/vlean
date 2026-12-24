@@ -78,9 +78,10 @@ def stringListNil : Member := ⟨91, 816, 1, 94, 269⟩
 def stringListCons : Member := ⟨67, 848, 1, 70, 282⟩
 def stringCharOfNat : Member := ⟨34, 784, 0, 37, 295⟩
 
-/-- AIRs 134 and 144. -/
+/-- AIRs 134 and 144. The LiteralValid request is on bus 94. The Lean rule
+has no premise for it. -/
 def stringShape : Shape :=
-  ⟨58, 10, 196, 202, [], stringType,
+  ⟨58, 10, 196, 202, [.request 94 [58] (c 0)], stringType,
     [stringZero, stringSucc, stringOfList, stringListNil, stringListCons, stringCharOfNat]⟩
 
 def Shape.route (s : Shape) (air register bus multiplicity : Nat) : Route :=

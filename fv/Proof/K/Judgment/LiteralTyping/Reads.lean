@@ -20,6 +20,16 @@ def ReadsPin (params : Array F) (d : Decoders) (events : List Event) (start : Na
   ∀ {id : F}, ((28, id :: ExportCore.paramDigest params start), (1 : F)) ∈ events →
     holds (d.slot id)
 
+/-- A pin read holds once the environment records the pin at the slot which
+the references assign to the pinned digest. -/
+theorem ReadsPin.of_reference {params : Array F} {d : Decoders} {events : List Event}
+    {refs : References} {start : Nat} {holds : Nat → Prop}
+    (slot : ∀ {id : F} {address : J0.Digest}, ((28, id :: address), (1 : F)) ∈ events →
+      refs.slot address = d.slot id)
+    (pinned : holds (refs.slot (ExportCore.paramDigest params start))) :
+    ReadsPin params d events start holds :=
+  fun sent => slot sent ▸ pinned
+
 /-- Parameter 528 starts the reserved address of `Nat`. -/
 def ReadsNatPin (params : Array F) (d : Decoders) (env : Environment)
     (events : List Event) : Prop :=
@@ -65,6 +75,15 @@ natural literal. The literal's rounded word count is within the cap. -/
 def ReadsNatBounded (d : Decoders) (traces : List (Option Trace)) (events : List Event) : Prop :=
   ∀ {e : F} {n : Nat}, ((102, [e]), (1 : F)) ∈ events →
     readExpr d traces e = .natLit n → natBounded n
+
+/-- The unit reads of the four literal typing rows. -/
+structure Reads (params : Array F) (d : Decoders) (env : Environment)
+    (traces : List (Option Trace)) (events : List Event) : Prop where
+  bounded : ReadsNatBounded d traces events
+  nat : ReadsNatPin params d env events
+  ctors : ReadsNatCtorPins params d env events
+  strings : ReadsStringPins params d env events
+  types : ReadsSlotType env d traces events
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
