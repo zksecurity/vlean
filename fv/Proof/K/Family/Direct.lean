@@ -228,7 +228,3 @@ theorem direct_admission_named (checks : Checks key)
       batch.bounds member provider own)).nameAt good named) apart loop below
 
 end VLean.K.ExportCore.ActiveRow
-
-#print axioms VLean.K.ExportCore.ActiveRow.direct_step
-#print axioms VLean.K.ExportCore.ActiveRow.direct_admission
-#print axioms VLean.K.ExportCore.ActiveRow.direct_admission_named

@@ -413,5 +413,3 @@ theorem loop_satisfiable (annotations : Nat → Option Nat) (Γ : Context) (d₀
     · exact nomatch hit
 
 end VLean.K.Family.Direct
-
-#print axioms VLean.K.Family.Direct.loop_satisfiable

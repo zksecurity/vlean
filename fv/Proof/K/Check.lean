@@ -1,3 +1,7 @@
+import Proof.K.Nested.Formation.WalkTables.Check
+import Proof.K.Family.Constructors.Check
+import Proof.K.Family.Fields.Check
+import Proof.K.Family.Direct.Check
 import Proof.K.Family.Empty.Check
 import Proof.K.Nested.Walk.Check
 import Proof.K.Nested.Publication.Check
@@ -289,6 +293,10 @@ def checkConcrete : IO Unit := do
   Nested.Typing.checkConcrete candidate
   Nested.Apart.checkConcrete candidate
   Nested.Header.checkConcrete candidate
+  Family.Direct.checkConcrete candidate Generated.concreteParams
+  Family.Fields.checkConcrete candidate Generated.concreteParams
+  Family.Constructors.checkConcrete candidate
+  Nested.Formation.WalkTables.checkConcrete candidate
   Family.Empty.checkConcrete candidate Generated.concreteParams
   Nested.Walk.checkConcrete candidate
   Nested.Publication.checkConcrete candidate

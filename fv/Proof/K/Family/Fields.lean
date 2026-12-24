@@ -285,8 +285,3 @@ theorem fieldSorts_of_batch {arena : Nat → Vector F 8} {log : J0.Log} {valid :
     ⟨batch, checks.expressions, checks.arrays, agrees⟩ rfl imports sent below visible⟩
 
 end VLean.K.Family.Fields
-
-#print axioms VLean.K.Family.Fields.reading_of_request
-#print axioms VLean.K.Family.Fields.Reading.fieldSorts_some
-#print axioms VLean.K.Family.Fields.fieldSorts_of_request
-#print axioms VLean.K.Family.Fields.fieldSorts_of_batch

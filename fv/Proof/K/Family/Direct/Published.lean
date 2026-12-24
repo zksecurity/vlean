@@ -91,6 +91,3 @@ theorem bound_family (batch : Batch key params pvs heights traces events)
     exact ⟨_, rfl, _, _, opened⟩
 
 end VLean.K.Family.Direct
-
-#print axioms VLean.K.Family.Direct.published_records
-#print axioms VLean.K.Family.Direct.bound_family

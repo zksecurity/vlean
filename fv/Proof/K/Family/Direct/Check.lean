@@ -160,6 +160,4 @@ def checkConcrete (key : OracleCircuit) (params : Array F) : IO Unit := do
   rejects checkHelpers key 218 droppedHelpers
   IO.println s!"Rejected {droppedEquations.length} mutations of the equation rules and {droppedHelpers.length} of the helpers"
 
-#guard Generated.candidateCircuit.any checkAll
-
 end VLean.K.Family.Direct

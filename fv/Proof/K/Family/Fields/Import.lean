@@ -264,6 +264,3 @@ theorem levelMeaning_of_export {index : F} {core : Digest}
     exact fun _ _ _ fact => (fact.not_judgment good opened).elim
 
 end VLean.K.Family.Fields
-
-#print axioms VLean.K.Family.Fields.importedLeq
-#print axioms VLean.K.Family.Fields.levelMeaning_of_export

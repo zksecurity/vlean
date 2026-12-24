@@ -214,11 +214,4 @@ theorem rule_published {recursor index : F} {item : Digest} {p : RecItem.LocalPl
     subst slot position
     exact ⟨j, r, T, _, row, tables, own, .inr ⟨rfl, above⟩⟩
 
-#print axioms active_published
-#print axioms declaration_published
-#print axioms rule_published
-#print axioms entries_published
-#print axioms rule_rows
-#print axioms RootOpens.binds
-
 end VLean.K.Nested.Publication
