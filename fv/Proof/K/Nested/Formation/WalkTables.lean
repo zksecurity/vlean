@@ -47,7 +47,7 @@ theorem shape_lps (p : PublicBlock) (s : ConLeche.Level) (some : p.original.memb
   | nil => exact absurd members some
   | cons m ms => simp [ConLeche.BlockShape.lps, shape, members, encodeConstant]
 
-/-- The header stores as many members as its member table, and at least one. -/
+/-- The header counts at least one member, so the block has one. -/
 theorem members_ne_nil (store : Store key params pvs heights traces events d)
     (row : Header.Row key params pvs traces events hdr j r)
     (base : Header.Recovers key params pvs traces events r H)
@@ -242,7 +242,7 @@ theorem outside_of_batch (inv : Checks key) (placeholders : checkPlaceholders ke
   have view := Typing.viewFacts_of_batch inv.members.judgment batch replay compress good store facts
   have normal := Typing.normalized_of_batch (roles := roles) inv.members.judgment inv.members.typing
     inv.members.norm inv.members.external batch replay compress good store facts scope source
-  exact outside_of_header set (walkChecks_of_formation inv placeholders) row base tables names isK views.source.positions
-    scope (Typing.infer_of_normalized set inv.members.typing view scope normal 1 (by decide))
+  exact outside_of_header set (walkChecks_of_formation inv placeholders) row base tables names isK
+    views.source.positions scope (Typing.infer_of_normalized set inv.members.typing view scope normal 1 (by decide))
 
 end VLean.K.Nested.Formation.WalkTables
