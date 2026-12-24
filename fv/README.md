@@ -199,6 +199,93 @@ was pinned before the nested port either. The premises marked `-- added:` in `fv
 circuit; the Challenge header lists where. The claim concerns term-level rules,
 not circuit execution, hashing or batch verification.
 
+## J0 circuit soundness
+
+The [J0 challenge](Spec/J0/Challenge.lean) starts with an extracted witness for
+the first join layer over link proofs. Its main results separate circuit
+execution from the cryptographic argument.
+
+* `verifier_lookups` validates the verifier's compression, range and power
+  requests with arbitrary events on all other buses. This lets the verifier
+  rely on these lookups before it establishes the child claims.
+* `public_values` justifies canceling one of the two sends for each verified
+  child value. The evaluator's read is a free witness value. Balance forces
+  it to equal the supplied value since the application AIRs only read this bus.
+* `circuit_sound` authenticates each child's key values, cache and pre-hash,
+  derives a unary Replace, binary Replace or Rearrange of the actual child
+  roots in proof-index order, and validates compression, range and power
+  requests from the recursive verifier. Powers are in BabyBear, including at
+  exponent 31.
+* `soundness` says that if each authenticated child's statement holds, the
+  parent preserves validity of all opened cores, or the execution log contains
+  a compression output of zero or two distinct inputs with equal outputs.
+  Starting from the empty root gives validity of every opening of the result.
+  Use the complete log of one execution for the whole argument, including
+  setup and the final opening. A later call can introduce a new opening.
+
+The [witnesses](Proof/J0/Examples.lean) check all three modes on the
+exported AIRs with synthetic logs. In `accepted_opening`, the before root
+is empty, a particular core opens under the result and every opening yields
+that same core. The verifier boundary requests both leaf compressions, the
+byte 255 and both five-bit and power lookups at 31. These witnesses
+demonstrate satisfiability of the modeled slice. They
+make no claim that the omitted verifier generated those inputs.
+
+Read [Join](Spec/J0/Join.lean) for the claim, [Boundary](Spec/J0/Boundary.lean)
+for the extraction assumptions and [Expr](Spec/Swirl/Expr.lean) for the
+interpreter. The only circuit data in the trusted specification is the
+[generated key export](Spec/J0/Generated.lean). The readable row layouts,
+message matching rules and inductions are in [Proof/J0](Proof/J0) and
+[Proof/Swirl](Proof/Swirl). The [solution](Proof/J0/Solution.lean) assembles
+the local results.
+
+The interpreter checks shapes and height limits for all 45 AIRs. It evaluates
+each constraint and signed interaction on the eight local traces.
+
+| AIR | Obligation |
+| --- | --- |
+| 0, 1 | Check the key and dispatch the statement on the verified child inputs |
+| 2 | Force the unused public value table's contribution to zero |
+| 21, 40 | Enumerate 256 byte keys, 32 five-bit keys and their powers of two |
+| 42, 43 | Fold two openings along one shared path, or a single opening |
+| 44 | Reconstruct an item tree by induction on its byte-encoded size |
+
+For each bus and full message the signed multiplicities sum to zero in
+BabyBear. The number of emitted events is below the characteristic. Thus
+a unit request must have a matching event with a nonzero count different
+from one. The proof classifies possible sources of that event using the
+exported registers and their selector constraints. This allows unrestricted
+provider multiplicities on lookup tables. A path step requests the byte
+`rank - 1`, so following a matched request strictly decreases the natural
+rank. Item branches similarly have two strictly smaller positive sizes.
+
+The consumer checks the J0 key, its link-key cache and the expected public
+profile. The omitted recursive verifier supplies one or two child claims,
+their cache and pre-hash, two sends per public value and one enabled
+evaluator read per position. The verifier is responsible for enabling
+that read for each present child. Its other enabled requests contribute one
+event of count one per register and row. The messages can be arbitrary.
+Poseidon compression providers must be supported by calls in the same log.
+The bus carries raw outputs, so the log adds back the left input.
+The NODE and EMPTY constants are setup slots tied to logged header calls.
+The production constants instantiate these slots for the differential test.
+
+The [exporter](../crates/vlean-join/examples/export_j0_vk.rs) checks the
+production J0 pre-hash, the link key's cached commitment and pre-hash,
+the register inventory on shared buses, the stock event bound, every public
+variable in the link DAG and every use of the substituted setup constants.
+All verification modes regenerate the file byte for byte and
+[compare](CheckJ0.lean) accumulator headers, stack widths on 12
+layouts and all constraint values, bus messages and signed counts on 91
+frames with Rust. The accepting rows exercise all 136 interaction slots
+that can be enabled. AIR 2 forces the remaining slot's count to zero.
+Use the repository's pinned Rust and Lean toolchains.
+To check just this challenge with the shared link checks, run
+
+```sh
+python3 fv/verify.py --challenge j0
+```
+
 ## Standalone end-to-end goal
 
 [`Spec/EndToEnd.lean`](Spec/EndToEnd.lean) defines `VLean.EndToEnd.Soundness`.
@@ -211,7 +298,18 @@ There is no proof or comparator challenge for this goal.
 The game uses VCVio's `OracleComp` and `simulateQ`. Setup, prover and verifier
 share a single uniform permutation. A pair counts once, even if queried in
 both directions. The prover can also draw private randomness. Only this
-standalone specification imports VCVio. To build it alone, run
+standalone specification imports VCVio among the trusted sources. The
+[proof-side encoding](Proof/J0/Encoding.lean) relates its digests and roots
+to eight little-endian BabyBear limbs and checks the feed-forward convention.
+[Game](Proof/J0/Game.lean) specializes the J0 result to any permutation and
+any finite set of exposed inputs using the game's types. It characterizes
+`Bad` as an exposed zero or a collision on distinct inputs. Instantiating the
+game's local checks, relating their calls to the handler's final state, and
+bounding the probability of this event remain open. The comparator covers
+the standalone J0 result. The full, `--quick` and `--proof-side` modes also
+build the two bridges and check their axioms. Their definitions and statements
+remain proof-side code for review.
+To build the goal alone, run
 `lake build Spec.EndToEnd` from `fv/`.
 
 ## Trusted and untrusted
@@ -235,7 +333,7 @@ compare the reserved records with the Lean reference exports and con-leche's
 pins, regenerate `ReservedNatData.lean`, `ReservedStringData.lean` and the two
 certificate data files from `tests/lean/*.ndjson` and compare them byte for
 byte, and evaluate `StringCertificate.Accepted`. The full check then runs
-`lake comparator` on the challenge and builds and axiom-checks the registered
+`lake comparator` on the challenges and builds and axiom-checks the registered
 proof-side theorems in the comparator's sandbox. The quick mode instead builds
 `Spec` and `Proof`, compares each challenge theorem's elaborated statement with
 the solution's, and checks that the solution's theorems and the registered

@@ -138,6 +138,24 @@ for source, digest in pins.items():
     actual = hashlib.sha256((root.parent / source).read_bytes()).hexdigest()
     require(actual == digest, f"Nested rule source changed and needs review: {source}")
 
+# The expression interpreter and the recursive verifier boundary were inspected
+# against these revisions. The key alone does not determine verifier semantics.
+rust_packages = tomllib.loads((root.parent / "Cargo.lock").read_text())["package"]
+for name, revision in {
+    "openvm-stark-backend": "a6b4761ad9a098f3a166740d22ad60b96400cd65",
+    "openvm-recursion-circuit": "df4e8c5cce33b31e103be78856a6cc66ed08e410",
+}.items():
+    require([pkg.get("source", "").split("#")[-1] for pkg in rust_packages if pkg["name"] == name]
+            == [revision], f"{name} changed, review J0 semantics")
+evaluator = root.parent / "crates/vlean-prove/src/kernel/interactions.rs"
+require(hashlib.sha256(evaluator.read_bytes()).hexdigest() ==
+        "664e3bdd01f5b810614243346331a2cd5f0c9477da9253f332a0e06fcf0bd8af",
+        "Review the J0 reference evaluator")
+j0_export = ["cargo", "run", "--locked", "--release", "--quiet", "-p", "vlean-join",
+             "--example", "export_j0_vk"]
+require(subprocess.check_output(j0_export, cwd=root.parent) == Path("Spec/J0/Generated.lean").read_bytes(),
+        "J0 verifying key export differs from Spec/J0/Generated.lean")
+
 require(list(root.glob("lakefile.*")) == [root / "lakefile.toml"], "Expected only lakefile.toml")
 require(Path("lean-toolchain").read_bytes() == b"leanprover/lean4:v4.36.0\n", "Unexpected lean-toolchain")
 package = tomllib.loads(Path("lakefile.toml").read_text())
@@ -233,6 +251,8 @@ seen.add(goal)
 unreachable = sorted(str(path) for path in modules.values() if path.resolve() not in seen)
 require(not unreachable, f"Trusted sources outside the challenge import closure: {', '.join(unreachable)}")
 subprocess.run(["lake", "build", "Spec"], check=True)
+samples = subprocess.check_output([*j0_export, "--", "--samples"], cwd=root.parent)
+subprocess.run(["lake", "env", "lean", "--run", "CheckJ0.lean"], input=samples, check=True)
 # Only this external comparison reads the export format. Large literals use
 # con-leche's native parser dependency, which Lake resolves for the platform.
 subprocess.run(["lake", "build", "+ConLeche.Frontend.ExportC:olean",
@@ -421,6 +441,21 @@ def check_proof_theorems(extra, sandboxed):
     # proof-side theorems, not comparator statement holes: each must exist, build and use only the
     # permitted axioms.
     theorems = {
+        "Proof.J0.Game": [
+            "VLean.J0.Encoding.mem_logOf",
+            "VLean.J0.Encoding.bad_logOf_iff",
+            "VLean.J0.Encoding.soundness_game",
+        ],
+        "Proof.J0.Encoding": [
+            "VLean.J0.Encoding.unpack_length",
+            "VLean.J0.Encoding.pack_unpack",
+            "VLean.J0.Encoding.unpack_pack",
+            "VLean.J0.Encoding.unpackRoots_sized",
+            "VLean.J0.Encoding.pack_unpackRoots",
+            "VLean.J0.Encoding.unpack_packRoots",
+            "VLean.J0.Encoding.call_sizes",
+            "VLean.J0.Encoding.call_raw",
+        ],
         "Proof.Families.NestedTelescope": [
             "VLean.Core.Families.Nested.PublicCheck.reverseSubs_eq_reverse",
             "VLean.Core.Families.Nested.PublicCheck.instantiateList_bvar_reverseSubs",
