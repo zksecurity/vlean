@@ -9,6 +9,7 @@ namespace VLean.EndToEnd.Encoder
 open Swirl
 open J0.Encoding (unpack)
 open private preimage limbs packed chunks digits codePoints from Proof.EndToEnd.Encoder.Term
+open private resolves from Proof.EndToEnd.Readback.Levels
 open private build_bind_iff from Proof.EndToEnd.EncodingSchedule
 variable {log : J0.Log} {ds : Array Digest} {s f : Schedule}
 
@@ -54,10 +55,25 @@ private theorem chunks_prefix {xs : List Nat} {blocks : List Digest} {fuel : Nat
     intro i hi lt
     simp [unpack, limbs]
 
-private theorem logged_packed {tag : Nat} {xs : List Nat} {i : Ref}
-    (built : (packed tag xs []).run s = some (i, f)) (h : Logged log ds f) :
-    Logged log ds s ∧ K.Literals.Opening log (ofNat tag) (ofNat xs.length)
-      (digestAt ds i) (xs.map ofNat) := by
+private theorem resolve_blocks {refs : List Ref} {tail : List Payload} {all : List Digest}
+    (data : (refs.map Payload.ref ++ tail).mapM (Payload.resolve ds) = some all) :
+    ∃ bs, tail.mapM (Payload.resolve ds) = some bs ∧
+      all.map unpack = refs.map (digestAt ds) ++ bs.map unpack := by
+  rw [List.mapM_append] at data
+  obtain ⟨front, first, rest⟩ := Option.bind_eq_some_iff.mp data
+  obtain ⟨blocks, payload, eq⟩ := Option.bind_eq_some_iff.mp rest
+  have split : front ++ blocks = all := Option.some.inj eq
+  exact ⟨blocks, payload, by rw [← split, List.map_append, resolves first]⟩
+
+/-- Names and literals share the same packed header. A name also carries
+the parent digest between the header and the trailing data. -/
+theorem logged_packed_refs {tag : Nat} {xs : List Nat} {i : Ref} {refs : List Ref}
+    (built : (packed tag xs refs).run s = some (i, f)) (h : Logged log ds f) :
+    Logged log ds s ∧ (ofNat xs.length).val = xs.length ∧
+      ∃ inline rest, J0.Absorb log J0.zero
+        ((ofNat tag :: ofNat xs.length :: inline) :: (refs.map (digestAt ds) ++ rest))
+        (digestAt ds i) ∧
+      (inline ++ rest.flatten).take (ofNat xs.length).val = xs.map ofNat := by
   have bound : xs.length < 2 ^ 30 := by
     obtain ⟨_, _, step, _⟩ := build_bind_iff.mp built
     simp only [preimage] at step
@@ -68,9 +84,11 @@ private theorem logged_packed {tag : Nat} {xs : List Nat} {i : Ref}
     simp [no, require] at ok
   have size : (ofNat xs.length).val = xs.length :=
     Nat.mod_eq_of_lt (by omega : xs.length < 2013265921)
-  obtain ⟨before, blocks, out, payload, output, hash⟩ :=
-    Logged.emit (tag := tag) (fields := xs.length :: xs.take 6)
-      (payload := chunks (((xs.drop 6).length + 7) / 8) (xs.drop 6)) built h
+  unfold packed at built
+  obtain ⟨before, allBlocks, out, data, output, hash⟩ :=
+    Logged.emit built h
+  obtain ⟨blocks, payload, split⟩ := resolve_blocks data
+  rw [split] at hash
   let inline := List.ofFn fun i : Fin 6 => ofNat (xs[i.val]?.getD 0)
   have hdr : unpack (limbs (tag :: xs.length :: xs.take 6)) =
       ofNat tag :: ofNat xs.length :: inline := by
@@ -78,7 +96,7 @@ private theorem logged_packed {tag : Nat} {xs : List Nat} {i : Ref}
     intro i hi hj
     have lt : i < 8 := by simpa [unpack] using hi
     interval_cases i <;> simp [unpack, limbs, inline]
-  refine ⟨before, ⟨inline, blocks.map unpack, ?_, ?_⟩, by simp [size]⟩
+  refine ⟨before, size, inline, blocks.map unpack, ?_, ?_⟩
   · rw [← hdr]
     exact (by simpa only [digestAt, output, Option.getD_some] using hash)
   · have matchesData : xs.map ofNat <+: inline ++ (blocks.map unpack).flatten :=
@@ -88,6 +106,13 @@ private theorem logged_packed {tag : Nat} {xs : List Nat} {i : Ref}
     change (inline ++ (blocks.map unpack).flatten).take (ofNat xs.length).val = _
     rw [size, ← eq]
     simp
+
+private theorem logged_packed {tag : Nat} {xs : List Nat} {i : Ref}
+    (built : (packed tag xs []).run s = some (i, f)) (h : Logged log ds f) :
+    Logged log ds s ∧ K.Literals.Opening log (ofNat tag) (ofNat xs.length)
+      (digestAt ds i) (xs.map ofNat) := by
+  obtain ⟨before, size, inline, rest, hash, eq⟩ := logged_packed_refs built h
+  exact ⟨before, ⟨inline, rest, hash, eq⟩, by simp [size]⟩
 
 private theorem decode_digits (n : Nat) :
     Core.Arithmetic.decode (K.Literals.natDigits ((digits n).map ofNat)) = n := by
