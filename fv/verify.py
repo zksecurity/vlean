@@ -1799,8 +1799,10 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.published_of_schedule",
             "VLean.EndToEnd.soundness_of_history",
         ],
-        "Proof.K.History.Judgments": [
+        "Proof.K.History.Batch": [
             "VLean.K.History.Setup.of_run",
+        ],
+        "Proof.K.History.Judgments": [
             "VLean.K.History.Batch.store",
             "VLean.K.History.Batch.below",
             "VLean.K.History.Batch.fact",
@@ -2263,6 +2265,44 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.AxiomSets.Expression.Checked": [
             "VLean.K.AxiomSets.Expression.references_of_checked",
             "VLean.K.AxiomSets.Expression.kept_of_checked",
+        ],
+        "Proof.K.Nested.ArrayOps": [
+            "VLean.K.Nested.ArrayOps.npInstL_of_request",
+        ],
+        "Proof.K.Nested.ArrayOps.Take": [
+            "VLean.K.Nested.ArrayOps.takeReads",
+        ],
+        "Proof.K.Nested.ArrayOps.Reverse": [
+            "VLean.K.Nested.ArrayOps.reverseReads",
+        ],
+        "Proof.K.Judgment.Arithmetic": [
+            "VLean.K.Judgment.Arithmetic.red_arithmetic_row",
+        ],
+        "Proof.K.AxiomSets.Support": [
+            "VLean.K.AxiomSets.references_of_kept",
+            "VLean.K.AxiomSets.ExprBelow.kept",
+            "VLean.K.AxiomSets.statement_support",
+        ],
+        "Proof.EndToEnd.Readback.Assignment": [
+            "VLean.EndToEnd.Pins.assign",
+            "VLean.EndToEnd.Pins.Named.at_label",
+            "VLean.EndToEnd.Pins.Named.protected",
+            "VLean.EndToEnd.Pins.Named.read",
+            "VLean.EndToEnd.Pins.Named.fixed",
+            "VLean.EndToEnd.Pins.Named.primitive",
+        ],
+        "Proof.K.History.PublishedPins": [
+            "VLean.K.History.Admitted.pins_of_names",
+            "VLean.K.History.Admitted.quotPins_of_names",
+            "VLean.K.History.Admitted.arithmetic_of_names",
+        ],
+        "Proof.K.History.PublishedPins.Environment": [
+            "VLean.K.History.PublishedPins.slotPins_of_history",
+        ],
+        "Proof.K.History.PublishedPins.Names": [
+            "VLean.K.History.PublishedPins.protectedName",
+            "VLean.K.History.PublishedPins.point_name_exclusion",
+            "VLean.K.History.PublishedPins.family_name_exclusion",
         ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
