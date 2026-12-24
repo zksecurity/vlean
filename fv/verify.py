@@ -2020,6 +2020,12 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.StatementOpening.published_target",
             "VLean.EndToEnd.StatementOpening.matched_of_published",
         ],
+        "Proof.K.Point.Transport": [
+            "VLean.K.Point.Reading.point_name",
+            "VLean.K.Point.Recorded.publish",
+            "VLean.K.Point.exported_fields",
+            "VLean.K.Point.Recorded.transport",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
