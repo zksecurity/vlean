@@ -1784,6 +1784,21 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Point.point_facts",
             "VLean.K.Point.entryMeaning_of_admits",
         ],
+        "Proof.K.History.Replay": [
+            "VLean.K.Replay.binding",
+            "VLean.K.Point.Recorded.project",
+            "VLean.K.History.Admitted.project",
+        ],
+        "Proof.K.History.Restrict": [
+            "VLean.K.Point.Recorded.restrict",
+            "VLean.K.History.Admitted.retains",
+        ],
+        "Proof.EndToEnd.History": [
+            "VLean.EndToEnd.StatementOpening.used",
+            "VLean.EndToEnd.Slice.matching",
+            "VLean.EndToEnd.published_of_schedule",
+            "VLean.EndToEnd.soundness_of_history",
+        ],
         "Proof.K.History.Judgments": [
             "VLean.K.History.Setup.of_run",
             "VLean.K.History.Batch.store",
