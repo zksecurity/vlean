@@ -1,5 +1,10 @@
 import Proof.K.Nested.Formation.WalkTables.Check
 import Proof.K.Family.Constructors.Check
+import Proof.K.Family.Tele.Check
+import Proof.K.Family.Recursive.Check
+import Proof.K.Family.Visibility.Check
+import Proof.K.Nested.Formation.Names.Check
+import Proof.K.Nested.Formation.SelectionTables.Check
 import Proof.K.Family.Fields.Check
 import Proof.K.Family.Direct.Check
 import Proof.K.Family.Empty.Check
@@ -296,6 +301,11 @@ def checkConcrete : IO Unit := do
   Family.Direct.checkConcrete candidate Generated.concreteParams
   Family.Fields.checkConcrete candidate Generated.concreteParams
   Family.Constructors.checkConcrete candidate
+  Family.Tele.checkConcrete candidate
+  Family.Recursive.checkConcrete candidate Generated.concreteParams
+  Family.Visibility.checkConcrete candidate Generated.concreteParams
+  Nested.Formation.Names.checkConcrete candidate
+  Nested.Formation.SelectionTables.checkConcrete candidate
   Nested.Formation.WalkTables.checkConcrete candidate
   Family.Empty.checkConcrete candidate Generated.concreteParams
   Nested.Walk.checkConcrete candidate

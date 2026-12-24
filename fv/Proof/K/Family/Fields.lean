@@ -10,14 +10,14 @@ on its rank reads the whole fold as `Core.Families.IndexedFieldSorts`, the
 field relation of the frozen family rules. The judgments of the staged
 context are assumed only strictly below the rank of the request.
 
-Two premises remain.
+The fold has two inputs from other rules.
 
 * `LevelMeaning`: a universe comparison in an entry of an earlier batch holds.
   `Fields/Import.lean` proves it again for every judgment export of a batch.
 * `Visible`: a field whose expression is a result index occurs there under
   its own identifier. Only the negative case of the erasability bit uses it,
-  because the `Contains` bus compares identifiers. Rust leaves this to the
-  closing rows of `family-ctor` (docs/rules.md §4.1). -/
+  because the `Contains` bus compares identifiers. `Visibility.visible_of_row`
+  derives this from the closing checks of `family-ctor` (docs/rules.md §4.1). -/
 
 set_option autoImplicit false
 namespace VLean.K.Family.Fields
