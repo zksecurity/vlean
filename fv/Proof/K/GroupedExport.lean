@@ -40,13 +40,28 @@ with the other guards that the theorems below assume. -/
   checkInventory key && Arrays.checkInventory key && Arrays.checkGet key &&
     Stores.checkInventory key && ExportCore.checkInventory key
 
-/- All sixteen grouped providers have their columns, and no other
+/-- All sixteen grouped providers have their columns, and no other
 provider has any. -/
-example : routes.all (fun route =>
+private theorem covered : routes.all (fun route =>
     (columns route.air route.register).isSome == BlockExport.blockMemberAir route.air) = true := by
   decide
 
-example : (routes.filter fun route => BlockExport.blockMemberAir route.air).length = 16 := by
+/-- The column of the universe arity in a grouped provider row. -/
+def arityCol (route : Route) : Nat := ((columns route.air route.register).getD (0, 0)).1
+
+/-- The column of the type's expression index in a grouped provider row. -/
+def typeCol (route : Route) : Nat := ((columns route.air route.register).getD (0, 0)).2
+
+/- The sixteen grouped providers by AIR and INFO register, with the two
+columns of each. -/
+example : (routes.filter fun route => BlockExport.blockMemberAir route.air).map
+    (fun route => (route.air, route.register, arityCol route, typeCol route)) =
+    [(212, 141, 31, 32), (212, 159, 235, 236), (212, 320, 168, 169),
+      (213, 60, 10, 11), (213, 74, 37, 38), (213, 142, 10, 11), (213, 156, 50, 51),
+      (213, 225, 10, 11), (213, 239, 50, 51),
+      (214, 55, 73, 74), (214, 128, 73, 74), (214, 202, 74, 75),
+      (242, 1905, 186, 187), (242, 1930, 157, 77), (242, 2039, 178, 179),
+      (242, 2148, 173, 77)] := by
   decide
 
 /-- A planned provider closes its interface on the row, or its plan is
@@ -65,6 +80,17 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event} {log : Log}
   {a : Air} {r : Frame} {out : List Event} {route : Route} {bus : Nat} {occurrence : F}
   {core : Digest} {arity typeIndex : Nat}
+
+/-- Every provider of the grouped AIRs has its two columns. -/
+theorem columns_of_grouped (listed : route ∈ routes)
+    (grouped : route.air ∈ [212, 213, 214, 242]) :
+    columns route.air route.register = some (arityCol route, typeCol route) := by
+  have present := List.all_eq_true.mp covered route listed
+  rw [show BlockExport.blockMemberAir route.air = true from List.contains_iff_mem.mpr grouped,
+    beq_iff_eq] at present
+  obtain ⟨cols, eq⟩ := Option.isSome_iff_exists.mp present
+  rw [arityCol, typeCol, eq]
+  rfl
 
 /-- A recursor of a nested block has one head row for its member. The
 condition is empty for the other fourteen providers. -/
@@ -193,13 +219,14 @@ theorem entryMeaning_of_grouped (batch : Batch key params pvs heights traces eve
     (inv : checkInventory key = true) (arrays : Arrays.checkInventory key = true)
     (gets : Arrays.checkGet key = true) (airMem : a ∈ key.circuit.airs)
     (provider : ProviderRow route a params r out events bus occurrence core)
-    (cols : columns route.air route.register = some (arity, typeIndex))
+    (grouped : route.air ∈ [212, 213, 214, 242])
     (compress : UnitCompressLogged log events) (good : ¬Bad log) (functional : Functional log)
     (external : OpenExpr.ExternalReads d refs log traces events)
-    (ty : Γ.1.constType (refs.slot (route.entry params r).address) (cell r.cur arity).val
-      (readExpr d traces (cell r.cur typeIndex)) 0) :
+    (ty : Γ.1.constType (refs.slot (route.entry params r).address)
+      (cell r.cur (arityCol route)).val (readExpr d traces (cell r.cur (typeCol route))) 0) :
     Judgment.EntryMeaning Γ refs log (route.entry params r) :=
-  (member_of_grouped batch inv arrays gets airMem provider cols compress functional).entryMeaning
+  (member_of_grouped batch inv arrays gets airMem provider
+    (columns_of_grouped provider.listed grouped) compress functional).entryMeaning
     good external ty
 
 open Core.Admission
@@ -213,14 +240,15 @@ theorem entryMeaning_of_admits {prior : List Declaration}
     (inv : checkInventory key = true) (arrays : Arrays.checkInventory key = true)
     (gets : Arrays.checkGet key = true) (airMem : a ∈ key.circuit.airs)
     (provider : ProviderRow route a params r out events bus occurrence core)
-    (cols : columns route.air route.register = some (arity, typeIndex))
+    (grouped : route.air ∈ [212, 213, 214, 242])
     (compress : UnitCompressLogged log events) (good : ¬Bad log) (functional : Functional log)
     (external : OpenExpr.ExternalReads d refs log traces events)
     (history : Admits prior Γ)
     (declared : Declared prior (refs.slot (route.entry params r).address)
-      (cell r.cur arity).val (readExpr d traces (cell r.cur typeIndex))) :
+      (cell r.cur (arityCol route)).val (readExpr d traces (cell r.cur (typeCol route)))) :
     Judgment.EntryMeaning Γ refs log (route.entry params r) :=
-  (member_of_grouped batch inv arrays gets airMem provider cols compress
-    functional).entryMeaning_of_admits good external history declared
+  (member_of_grouped batch inv arrays gets airMem provider
+    (columns_of_grouped provider.listed grouped) compress functional).entryMeaning_of_admits
+    good external history declared
 
 end VLean.K.GroupedExport
