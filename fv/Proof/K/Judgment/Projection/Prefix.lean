@@ -170,7 +170,7 @@ private theorem openStep (s : Step) {reqs : List Requirement}
     Opened (Infer Γ.1 Γ.2) (Red Γ.1 Γ.2) (readExpr d traces (cell r.cur s.raw))
       (cell r.cur s.np).val (1 + cell r.cur s.depth).val
       (readExpr d traces (cell r.cur s.opened)) := by
-  have init := piAt h store (start := s.cursor) (domain := s.domain) (body := s.body)
+  have isPi := piAt h store (start := s.cursor) (domain := s.domain) (body := s.body)
     (fun req m => mem req (by simp [Step.reqs, m]))
   have one := snocAt h store (start := s.one) (prior := s.empty) (entry := s.z)
     (fun req m => mem req (by simp [Step.reqs, m]))
@@ -194,7 +194,7 @@ private theorem openStep (s : Step) {reqs : List Requirement}
   have bound : (cell r.cur s.depth).val < 2 ^ 28 :=
     h.splitAt (gate := c 0) (value := c s.depth) (lo := s.depth+1) (hi := s.depth+2)
       (mem _ (by simp [Step.reqs])) h.live
-  rw [init] at previous
+  rw [isPi] at previous
   rw [succ28 bound]
   exact previous.step opened field
 

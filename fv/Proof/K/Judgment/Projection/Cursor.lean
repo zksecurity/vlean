@@ -124,7 +124,7 @@ private theorem readParam (store : Store key params pvs heights traces events d)
     (fun req m => by simp [cursorParam, stepReqs, m])
   have one := singleAt checked store (start := 80) (entry := 10)
     (fun req m => by simp [cursorParam, stepReqs, m])
-  have init := piAt checked store (start := 68) (domain := 1) (body := 26)
+  have isPi := piAt checked store (start := 68) (domain := 1) (body := 26)
     (fun req m => by simp [cursorParam, stepReqs, m])
   have sent : ((10, [cell r.cur 26, cell r.cur 80, 0, cell r.cur 59]), (1 : F)) ∈ events := by
     simpa only [emit, total, List.map_cons, List.map_nil, checked.live] using
@@ -140,7 +140,7 @@ private theorem readParam (store : Store key params pvs heights traces events d)
   have param : (Arrays.readArray d traces (cell r.cur 87)).length < (cell r.cur 77).val := by
     rw [length.1]
     exact (Range.lt28 length.2 np gap (by simp only [Rule.gap, total]; grind)).1
-  rw [init] at previous
+  rw [isPi] at previous
   rw [args]
   exact .proj_cursor_param _ _ _ _ _ previous param opened
 
@@ -159,7 +159,7 @@ private theorem readField (store : Store key params pvs heights traces events d)
     (fun req m => by simp [cursorField, stepReqs, m])
   have one := singleAt checked store (start := 80) (entry := 10)
     (fun req m => by simp [cursorField, stepReqs, m])
-  have init := piAt checked store (start := 68) (domain := 1) (body := 26)
+  have isPi := piAt checked store (start := 68) (domain := 1) (body := 26)
     (fun req m => by simp [cursorField, stepReqs, m])
   have arg := projAt checked store (start := 10) (slot := 35) (index := fieldIndex 91 77)
     (target := 106) (fun req m => by simp [cursorField, m])
@@ -185,7 +185,7 @@ private theorem readField (store : Store key params pvs heights traces events d)
       checked.gatedZero (gate := c 125) (poly := c 31) (by decide) on
     rw [store.lbr (exprAt checked (i := 26) (by decide)), zero]
     rfl
-  rw [init] at previous
+  rw [isPi] at previous
   rw [one, arg, index.2, ← length.1] at opened
   rw [args, arg, index.2, ← length.1]
   exact .proj_cursor_field _ _ _ _ previous (by rw [length.1]; exact index.1) independent opened
@@ -208,7 +208,7 @@ private theorem readProof (store : Store key params pvs heights traces events d)
     (fun req m => by simp [cursorProof, m])
   have one := singleAt checked store (start := 96) (entry := 19)
     (fun req m => by simp [cursorProof, m])
-  have init := piAt checked store (start := 77) (domain := 1) (body := 35)
+  have isPi := piAt checked store (start := 77) (domain := 1) (body := 35)
     (fun req m => by simp [cursorProof, m])
   have arg := projAt checked store (start := 19) (slot := 44) (index := fieldIndex 107 93)
     (target := 131) (fun req m => by simp [cursorProof, m])
@@ -230,7 +230,7 @@ private theorem readProof (store : Store key params pvs heights traces events d)
     (redRank := 156) (proof := true) (fun req m => by simp [cursorProof, m]) own ih
   have isProp : decide (cell r.cur 110 = 1) = true :=
     decide_eq_true (colAt checked (v := litE 1) (by decide))
-  rw [init] at previous
+  rw [isPi] at previous
   rw [one, arg, index.2, ← length.1] at opened
   rw [args, arg, index.2, ← length.1]
   exact .proj_cursor_proof _ _ _ _ previous (by rw [length.1]; exact index.1) isProp domain opened
