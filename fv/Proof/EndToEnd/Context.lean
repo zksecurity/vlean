@@ -1,3 +1,4 @@
+import Proof.EndToEnd.Context.Dependencies
 import Proof.EndToEnd.Context.Index
 import Proof.EndToEnd.Context.Visit
 import Proof.EndToEnd.Encoding
@@ -35,6 +36,18 @@ theorem Reachable.declares {claim : Claim} {d : Declaration} (h : Reachable clai
   cases h with
   | root _ _ owns => exact ⟨_, owns⟩
   | step _ _ _ owns => exact ⟨_, owns⟩
+
+/-- A name the target type refers to reaches its declaring declaration. -/
+theorem Reachable.of_refers {claim : Claim} {d : Declaration} {n : Name}
+    (mem : d ∈ claim.context) (dep : Refers claim.target.type n) (owns : n ∈ declNames d) :
+    Reachable claim d :=
+  .root mem (mem_exprDeps.mpr (Or.inr dep)) owns
+
+/-- A dependency edge out of a reachable declaration reaches its declaring declaration. -/
+theorem Reachable.of_dependsOn {claim : Claim} {d d' : Declaration} {n : Name}
+    (source : Reachable claim d) (mem : d' ∈ claim.context) (dep : DependsOn d n)
+    (owns : n ∈ declNames d') : Reachable claim d' :=
+  .step source mem (mem_declDeps.mpr dep) owns
 
 /-- What a successful resolution establishes about the schedule `order`. -/
 structure Resolved (claim : Claim) (order : List Declaration) : Prop where
@@ -186,6 +199,46 @@ theorem context_nodup (resolved : Resolved claim order) : claim.context.Nodup :=
 theorem nodup (resolved : Resolved claim order) : order.Nodup :=
   resolved.perm.nodup_iff.mpr resolved.context_nodup
 
+/-- Every scheduled declaration is used. The target type or a later
+scheduled declaration depends on one of its names. -/
+theorem used (resolved : Resolved claim order) {d : Declaration} (mem : d ∈ order) :
+    (∃ n ∈ exprDeps [] claim.target.type, n ∈ declNames d) ∨
+      ∃ pre user post n, order = pre ++ user :: post ∧ d ∈ pre ∧
+        n ∈ declDeps user ∧ n ∈ declNames d := by
+  cases resolved.reachable d mem with
+  | root _ dep owns => exact Or.inl ⟨_, dep, owns⟩
+  | @step user _ n source mem' dep owns =>
+    obtain ⟨pre, post, split⟩ := List.append_of_mem (resolved.mem_iff.mpr source.mem)
+    obtain ⟨d', before, owns'⟩ := resolved.earlier pre user post split n dep
+    have same : d' = d := resolved.owner_unique
+      (resolved.mem_iff.mp (split ▸ List.mem_append_left _ before)) mem' owns' owns
+    exact Or.inr ⟨pre, user, post, n, split, same ▸ before, dep, owns⟩
+
+/-- Every dependency of a scheduled declaration has an earlier position. -/
+theorem earlier_index (resolved : Resolved claim order) {i : Nat} {d : Declaration}
+    (at_ : order[i]? = some d) {n : Name} (dep : n ∈ declDeps d) :
+    ∃ j d', j < i ∧ order[j]? = some d' ∧ n ∈ declNames d' := by
+  obtain ⟨bound, rfl⟩ := List.getElem?_eq_some_iff.mp at_
+  have split : order = order.take i ++ order[i] :: order.drop (i + 1) := by simp
+  obtain ⟨d', before, owns⟩ := resolved.earlier _ _ _ split n dep
+  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp before
+  have lt : j < i := by
+    rw [List.length_take] at hj
+    omega
+  exact ⟨j, _, lt, by rw [List.getElem_take]; exact List.getElem?_eq_getElem _, owns⟩
+
+/-- A name a scheduled declaration depends on, read off its syntax, is
+declared strictly earlier. -/
+theorem dependsOn_earlier (resolved : Resolved claim order) {pre post : List Declaration}
+    {d : Declaration} (split : order = pre ++ d :: post) {n : Name} (dep : DependsOn d n) :
+    ∃ d' ∈ pre, n ∈ declNames d' :=
+  resolved.earlier pre d post split n (mem_declDeps.mpr dep)
+
+/-- A name the target type refers to is declared in the schedule. -/
+theorem refers_declared (resolved : Resolved claim order) {n : Name}
+    (dep : Refers claim.target.type n) : ∃ d ∈ order, n ∈ declNames d :=
+  resolved.roots n (mem_exprDeps.mpr (Or.inr dep))
+
 /-- The joint-model goal ranges over the target header and the constants of
 declarations reachable from the target type, and nothing else. -/
 theorem goal_iff (resolved : Resolved claim order) (c : ConstantInfo) :
@@ -256,5 +309,26 @@ theorem ClaimExecution.hasModel_iff {log : J0.Log} {claim : Claim} {a i : Ref}
     HasModel V claim ↔ ∃ model, IsModel V model fun c =>
       c = .thmInfo claim.target ∨ ∃ d, Reachable claim d ∧ c ∈ d.constants :=
   claimProgram_hasModel_iff run.program V
+
+/-- The resolver rejects a context with a declaration the target type does
+not reach. -/
+theorem resolveClaim_eq_none_of_unreachable {claim : Claim} {d : Declaration}
+    (mem : d ∈ claim.context) (unreachable : ¬ Reachable claim d) : resolveClaim claim = none := by
+  cases h : resolveClaim claim with
+  | none => rfl
+  | some order => exact absurd ((resolveClaim_resolved h).context_iff.mp mem) unreachable
+
+theorem claimProgram_eq_none_of_unreachable {claim : Claim} {d : Declaration}
+    (mem : d ∈ claim.context) (unreachable : ¬ Reachable claim d) : claimProgram claim = none := by
+  unfold claimProgram
+  rw [resolveClaim_eq_none_of_unreachable mem unreachable]
+  rfl
+
+/-- The consumer encoder returns no address for such a claim, without an
+oracle query. -/
+theorem encode_eq_none_of_unreachable {claim : Claim} {d : Declaration}
+    (mem : d ∈ claim.context) (unreachable : ¬ Reachable claim d) : encode claim = pure none := by
+  unfold encode
+  rw [claimProgram_eq_none_of_unreachable mem unreachable]
 
 end VLean.EndToEnd.Encoder
