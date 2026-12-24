@@ -1,3 +1,4 @@
+import Proof.K.History.PointKinds
 import Proof.K.History.PublishedPins
 import Proof.EndToEnd.Readback.Assignment
 
@@ -27,7 +28,6 @@ structure Reads (Γ : Context) (limit : Nat) : Prop where
   universes : Judgment.RedProj.ReadsUniverseCount Γ.2.toDeclarations (b.localReader ids) b.events
   ctor : ∀ {i kind tail}, ((7, i :: kind :: tail), (1 : F)) ∈ b.events →
     Γ.1.kind ((b.localReader ids).slot i) = .ctorSlot → kind = 5
-  kinds : Judgment.Equality.SlotKinds Γ.1 (b.localReader ids) b.events
   recursors : Judgment.Iota.ReadsRules Γ (b.localReader ids) b.w.traces b.events
   rules : Judgment.Remaining key params b.w.publicValues b.w.traces b.events (b.reading ids) Γ limit
 
@@ -55,7 +55,8 @@ theorem below (layout : Layout key) (setup : Setup params log)
     (eager_of_name (b := b) ok (pin 12)) literals arithmetic reads.helpers quotient (Point.quotientKinds ok.reaches)
     ⟨b.localReader ids, rfl⟩ (Judgment.LiteralTyping.ReadsSlotType.of_published types) setup.pins
     ⟨ok.primitive_of_names primitive, reads.eliminator⟩
-    reads.declarations reads.universes reads.ctor reads.kinds reads.recursors
+    reads.declarations reads.universes reads.ctor
+    (b.slotKinds layout setup ok layout.importKinds layout.grouped) reads.recursors
     (Point.InPrefix.localTypes points ok.reaches layout.points layout.stages b.evaluated packages)
     (Point.InPrefix.localValues points ok.reaches) reads.rules).1
 

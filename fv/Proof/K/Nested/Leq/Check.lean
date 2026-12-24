@@ -1,7 +1,6 @@
 import Proof.K.Nested.Leq
 import Proof.K.CandidateSlots
 
-/-! Run from `fv` with `lake env lean --run Proof/K/Nested/Leq/Check.lean`. -/
 
 set_option autoImplicit false
 namespace VLean.K.Nested.Leq
@@ -31,8 +30,3 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
   IO.println "Matched 25 production ClLeq providers and rejected seven missing dependencies"
 
 end VLean.K.Nested.Leq
-
-def main : IO Unit := do
-  let some key := VLean.K.Generated.decodeCheckedKernel VLean.K.Generated.candidateSlots
-    | throw <| IO.userError "K candidate slot decoding failed"
-  VLean.K.Nested.Leq.checkConcrete key

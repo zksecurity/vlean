@@ -2337,6 +2337,27 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Judgment.NatLogic.Shift": [
             "VLean.K.Judgment.NatLogic.readsShift",
         ],
+        "Proof.K.Nested.Leq": [
+            "VLean.K.Nested.Leq.clLeq_of_request",
+            "VLean.K.Nested.Leq.readsClLeq",
+        ],
+        "Proof.K.Slot.Kind.Import": [
+            "VLean.K.Slot.Kind.import_kind",
+        ],
+        "Proof.K.Slot.Kind.Address": [
+            "VLean.K.Slot.Kind.quotient_tag",
+            "VLean.K.Slot.Kind.point_or_fact",
+            "VLean.K.Slot.Kind.point_address_tag",
+            "VLean.K.Slot.Kind.point_interface",
+        ],
+        "Proof.K.Slot.Kind.Point": [
+            "VLean.K.Slot.Kind.owner",
+            "VLean.K.Slot.Kind.point_kind",
+        ],
+        "Proof.K.History.PointKinds": [
+            "VLean.K.History.Admitted.definition_or_theorem",
+            "VLean.K.History.Batch.slotKinds",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

@@ -1,3 +1,4 @@
+import Proof.K.Slot.Kind.Point
 import Proof.K.History.Schedule
 import Proof.K.Point.QuotientKind
 import Proof.K.Expressions.Closure
@@ -17,6 +18,8 @@ open ExportCore (Route ProviderRow)
 structure Layout (key : OracleCircuit) : Prop where
   keys : KeyChecks key
   core : ExportCore.checkInventory key = true
+  importKinds : Slot.Kind.checkImports key = true
+  grouped : ExportCore.checkBlockAddresses key = true
   stores : Stores.checkInventory key = true
   points : Point.Checks key
   terms : Point.checkTermReads key = true

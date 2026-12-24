@@ -1,3 +1,5 @@
+import Proof.K.Nested.Leq.Check
+import Proof.K.Slot.Kind.Import
 import Proof.K.Judgment.NatLogic.Checks
 import Proof.K.Judgment.NatWords
 import Proof.K.History.Completed
@@ -166,6 +168,7 @@ private def checkSourceMutations (key : OracleCircuit) : Bool :=
   !Slot.checkSources (redirect 50 10) && !Slot.checkSources (redirect 211 231) &&
   !Slot.checkSources (redirect 203 38) && !Slot.checkSources (redirect 242 1902) &&
   !Slot.checkTypes (redirect 213 258) && !Slot.checkTypes (redirect 220 96) &&
+  !Slot.Kind.checkImports (redirect 52 0) && !Slot.Kind.checkImports (redirect 211 248) &&
   !Slot.checkImportTypes (redirect 50 14) && !Slot.checkImportTypes (redirect 211 235) &&
   !Slot.Interface.checkInventory (redirect 51 8) &&
   !Slot.RecChain.checkInventory (redirect 7 2)
@@ -237,6 +240,9 @@ def checkConcrete : IO Unit := do
   Nested.Apps.checkConcrete candidate
   Nested.Shift.checkConcrete candidate
   Nested.Substitution.checkConcrete candidate
+  Nested.Leq.checkConcrete candidate
+  unless Slot.Kind.checkImports candidate do
+    throw (IO.userError "K import slot kind layout changed")
   unless Nested.ArrayOps.checkTake candidate && Nested.ArrayOps.checkReverse candidate do
     throw <| IO.userError "K nested prefix or reverse check failed"
   unless Judgment.Arithmetic.checkInventory candidate do
