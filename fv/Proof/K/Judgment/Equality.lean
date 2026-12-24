@@ -3,6 +3,7 @@ import Proof.K.Judgment.Equality.Red
 import Proof.K.Judgment.Equality.App
 import Proof.K.Judgment.Equality.Sort
 import Proof.K.Judgment.Equality.Reading
+import Proof.K.Judgment.Equality.Binding
 
 /-! Term interpretation of DefEq rule providers in the exported K circuit.
 
@@ -16,9 +17,10 @@ covered: mode zero under the row gate and mode one under the strict gate.
 | 171 | `defeq_symm` | `defeq_of_symm` | DefEq | |
 | 172 | `defeq_red` | `defeq_of_red` | Red, optional DefEq | Shape |
 | 173 | `defeq_app` | `defeq_of_app` | two optional DefEq | Shape, twice |
+| 174, 175 | `defeq_lam`, `defeq_pi` | `defeq_of_binder` | optional DefEq, Check for different lambda bodies | Inst, arrays |
 | 176 | `defeq_sort` | `defeq_of_sort` | none | level normalization, twice |
 
-A routed premise is a unit request on bus 20 or 21. `routed` gives its
+A routed premise is a unit request on bus 18, 20 or 21. `routed` gives its
 provider row and a 28-bit rank, and `Active.child_lt` places that rank
 strictly below the rank of the requesting row, so the hypothesis is used
 only at smaller ranks. An omitted optional premise has equal identifiers.
@@ -30,7 +32,7 @@ provided by AIR 236) and `LevelNorms` (bus 142, provided by AIR 229). Both
 constrain only requests that are issued. Neither is derived here.
 
 The other DefEq rule AIRs read further stores or judgments outside the
-hypothesis: 174 and 175 (instantiation and arrays), 177 (slots and level
+hypothesis: 177 (slots and level
 arrays), 178 to 180, 197 and 200 (Infer or Normal), and the grouped
 providers of AIRs 233 and 234. -/
 
@@ -42,31 +44,37 @@ open Point (Reading Below)
 open Expressions (Batch)
 
 /-- The rule AIRs interpreted in this module. -/
-def solved : List Nat := [171, 172, 173, 176]
+def solved : List Nat := [171, 172, 173, 176, 174, 175]
 
 /-- Every DefEq provider on a solved AIR, in the shape that the rank
 induction consumes. -/
 theorem defeq_of_rule {key : OracleCircuit} {route : Route} {a : Air} {params : Array F}
     {pvs : List (Array F)} {heights : List (Option Nat)} {traces : List (Option Trace)}
     {trace : Trace} {pv : Array F} {j : Nat} {out events : List Event} {x y k : F}
-    {mode : Bool} {d : Reading} {Γ : Context}
-    (batch : Batch key params pvs heights traces events)
+    {mode : Bool} {d : Expressions.Decoders} {Γ : Context}
+    (localStore : Application.Store key params pvs heights traces events d)
+    (inst : Application.ReadsInst d traces events)
     (routing : JudgmentRouting.checkInventory key = true)
-    (ranks : Ranks.checkProviderInventory key = true)
+    (ranked : Routing key params pvs traces events)
     (inventory : checkEquality key = true)
-    (store : ReadsTerms d events) (guards : ShapeGuards d Γ events)
-    (norms : LevelNorms d events)
+    (store : ReadsTerms (d.reading traces) events) (guards : ShapeGuards (d.reading traces) Γ events)
+    (norms : LevelNorms (d.reading traces) events)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 21
       [x, y, if mode then 1 else 0, k])
     (air : route.air ∈ solved)
-    (ih : Below key params pvs traces events d Γ k.val) :
-    DefEq Γ.1 Γ.2 (d.expr x) (d.expr y) mode := by
+    (ih : Below key params pvs traces events (d.reading traces) Γ k.val) :
+    DefEq Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) mode := by
+  have batch := localStore.batch
+  have ranks := ranked.ranks
   simp only [solved, List.mem_cons, List.not_mem_nil, or_false] at air
-  rcases air with air | air | air | air
+  rcases air with air | air | air | air | air | air
   · exact defeq_of_symm batch routing ranks inventory store provider air ih
   · exact defeq_of_red batch routing ranks inventory store guards provider air ih
   · exact defeq_of_app batch routing ranks inventory store guards provider air ih
   · exact defeq_of_sort Γ inventory store norms provider air
+
+  · exact defeq_of_binder (lam := true) inventory routing ranked localStore store inst provider air ih
+  · exact defeq_of_binder (lam := false) inventory routing ranked localStore store inst provider air ih
 
 /-- The three reading hypotheses hold together on a nonempty store: a sort
 record at identifier 7, its application to itself at identifier 9, a Shape

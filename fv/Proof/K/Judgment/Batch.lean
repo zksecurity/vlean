@@ -144,7 +144,7 @@ theorem judgments_of_batch
   have pinned : Application.ReadsEagerAddress params d refs Γ.1 events :=
     ⟨store.external.address, eager⟩
   have rows := below_of_rows inv.boundary (.of_replay replay) compress good imports operands
-    (fun _ h => h) inv.inferRule routing inv.leaves leaves batch inv.judgments
+    (fun _ h => h) inv.inferRule routing inv.leaves leaves inv.judgments
     inv.apps inv.single inv.reductions inv.lets inv.binders localStore inst
     (Abstraction.readsAbs localStore inv.abs) imax pinned replay
     inv.equalities (batch.readsTerms inv.expressions store.agrees) guards norms rules

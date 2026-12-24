@@ -64,7 +64,7 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (inferRule : checkInferFromCheck key = true)
     (routing : Routing key params pvs traces events)
     (inventory : checkLeaves key = true) (store : ReadsLeaves (dec.reading traces) events)
-    {heights : List (Option Nat)} (batch : Expressions.Batch key params pvs heights traces events)
+    {heights : List (Option Nat)}
     (buses : JudgmentRouting.checkInventory key = true)
     (apps : Application.checkInventory key = true) (simple : Rule.checkSingle key = true)
     (reductions : Rule.checkReduction key = true) (lets : Rule.checkLet.matches key = true)
@@ -141,7 +141,7 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
           good prior).defeq operands history mode
       have ih := earlier.mono (Nat.le_of_lt_succ lt)
       by_cases supported : route.air ∈ Equality.solved
-      · exact Equality.defeq_of_rule batch buses routing.ranks equalities terms guards norms
+      · exact Equality.defeq_of_rule localStore inst buses routing equalities terms guards norms
           provider supported ih
       exact steps.defeq (lt.trans_le le) ih provider imported supported
 

@@ -21,6 +21,7 @@ import Proof.K.Judgment.CheckLet
 import Proof.K.Literals.Layout
 import Proof.K.Instantiation.Inventory
 import Proof.K.Abstraction.Rows
+import Proof.K.Spine.Rows
 import Proof.K.Judgment.Binders.Rows
 import Proof.K.LevelHash.Routing
 import Proof.K.Slot.Inventory
@@ -171,10 +172,13 @@ def checkConcrete : IO Unit := do
   IO.println "Matched the Check and Infer application rules in AIRs 138, 139 and 148"
   unless Judgment.Equality.checkEquality candidate && Judgment.Equality.checkMutations candidate do
     throw (IO.userError "K DefEq rows or their mutation controls failed")
-  IO.println "Matched eight DefEq providers and rejected eleven invalid key variants"
+  IO.println "Matched twelve DefEq providers and rejected eleven invalid key variants"
   unless LevelHash.checkInventory candidate do
     throw (IO.userError "K level or level array hash layout changed")
   IO.println "Matched LevelHash, LevelsHash and LevelChain providers"
+  unless Spine.checkInventory candidate do
+    throw (IO.userError "K spine provider layout changed")
+  IO.println "Matched application spine heads and recursive providers"
   unless Abstraction.checkInventory candidate do
     throw (IO.userError "K abstraction or scope provider layout changed")
   IO.println "Matched all eight abstraction providers and their scope requests"

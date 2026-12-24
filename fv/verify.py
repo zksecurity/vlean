@@ -1331,6 +1331,19 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.Encoder.theorem_type",
             "VLean.EndToEnd.Encoder.ClaimExecution.type_of_info",
         ],
+        "Proof.K.Judgment.Equality.Binding": [
+            "VLean.K.Judgment.Equality.Active.fresh",
+            "VLean.K.Judgment.Equality.Active.array",
+            "VLean.K.Judgment.Equality.Active.substitute",
+            "VLean.K.Judgment.Equality.Active.binding",
+            "VLean.K.Judgment.Equality.Active.binderArgs",
+            "VLean.K.Judgment.Equality.Active.check",
+            "VLean.K.Judgment.Equality.Active.comparison",
+            "VLean.K.Judgment.Equality.defeq_of_binder",
+        ],
+        "Proof.K.Spine": [
+            "VLean.K.Spine.readsSpine",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
