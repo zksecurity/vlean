@@ -15,15 +15,20 @@ open private preimages_eq from Proof.K.Point.Opening
 def PackageAddress (log : Log) (address : Digest) : Prop :=
   ∃ h tail, h.head? ∈ [some (54 : F), some 56] ∧ Absorb log zero (h :: tail) address
 
+/-- The address evidence belongs to the actual declaration at this
+position. In particular a point cannot use a package address. -/
+def BoundDeclaration (log : Log) (refs : References) : Declaration → Prop
+  | .point p => ∃ address, Binding log refs address p
+  | d => ∀ {i n}, (i,n) ∈ d.constants →
+      ∃ address, i = refs.slot address ∧ PackageAddress log address
+
 /-- Each slot in the history carries an address opening of the right
 kind. The assignment of names may reserve names needed by the consumer
 and rename auxiliary entries. -/
 structure Recorded (log : Log) (refs : References) (name : Nat → ConLeche.Name)
     (ds : List Declaration) : Prop where
   named : ∀ {i n}, (i, n) ∈ historyEntries ds → name i = n
-  origin : ∀ {i n}, (i, n) ∈ historyEntries ds → ∃ address, i = refs.slot address ∧
-    ((∃ p, Declaration.point p ∈ ds ∧ p.index = i ∧ Binding log refs address p) ∨
-      PackageAddress log address)
+  bound : ∀ {d}, d ∈ ds → BoundDeclaration log refs d
 
 variable {log : Log} {refs : References} {name : Nat → ConLeche.Name}
     {prior : List Declaration} {p : Core.Admission.Point} {Γ : Context} {address : Digest}
@@ -39,8 +44,23 @@ theorem Binding.point_only (binding : Binding log refs address p) (good : ¬Bad 
     cases v <;> simp only [tag] <;> decide
   exact exclusion _ package
 
+theorem Recorded.origin (h : Recorded log refs name prior)
+    {i n} (mem : (i, n) ∈ historyEntries prior) : ∃ address, i = refs.slot address ∧
+    ((∃ p, Declaration.point p ∈ prior ∧ p.index = i ∧ Binding log refs address p) ∨
+      PackageAddress log address) := by
+  obtain ⟨d, member, owns⟩ := List.mem_flatMap.mp mem
+  have bound := h.bound member
+  cases d with
+  | point q =>
+    obtain ⟨a, binding⟩ := bound
+    have same := (Prod.mk.inj (List.mem_singleton.mp owns)).1
+    exact ⟨a, same.trans binding.index, .inl ⟨q, member, same.symm, binding⟩⟩
+  | _ =>
+    obtain ⟨a, index, packaged⟩ := bound owns
+    exact ⟨a, index, .inr packaged⟩
+
 theorem Recorded.empty : Recorded log refs name [] :=
-  ⟨by simp [historyEntries], by simp [historyEntries]⟩
+  ⟨by simp [historyEntries], by simp⟩
 
 theorem Recorded.point (h : Recorded log refs name prior)
     (binding : Binding log refs address p) (label : name p.index = p.name) :
@@ -52,15 +72,10 @@ theorem Recorded.point (h : Recorded log refs name prior)
     rcases mem with ⟨rfl, rfl⟩ | past
     · exact label
     · exact h.named past
-  · intro i n mem
-    simp only [historyEntries, List.flatMap_cons, Declaration.constants, List.singleton_append,
-      List.mem_cons, Prod.mk.injEq] at mem
-    rcases mem with ⟨rfl, rfl⟩ | past
-    · exact ⟨address, binding.index, .inl ⟨p, List.mem_cons_self, rfl, binding⟩⟩
-    obtain ⟨d, index, proof⟩ := h.origin past
-    refine ⟨d, index, proof.imp_left ?_⟩
-    rintro ⟨q, decl, same, b⟩
-    exact ⟨q, List.mem_cons_of_mem _ decl, same, b⟩
+  · intro d mem
+    rcases List.mem_cons.mp mem with rfl | earlier
+    · exact ⟨_, binding⟩
+    · exact h.bound earlier
 
 theorem Recorded.newNames (h : Recorded log refs name prior)
     (history : Admits prior Γ) (inj : Function.Injective name)

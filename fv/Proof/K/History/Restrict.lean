@@ -14,8 +14,8 @@ variable {log : J0.Log} {ds kept : List Declaration} {Γ : Context}
   {name : Nat → ConLeche.Name} {refs : Expressions.References}
 
 theorem Point.Recorded.restrict (h : Point.Recorded log refs name ds)
-    (admitted : Admits ds Γ) (inc : kept ⊆ ds) : Point.Recorded log refs name kept :=
-  h.project admitted (.of_subset inc)
+    (inc : kept ⊆ ds) : Point.Recorded log refs name kept :=
+  h.project (.of_subset inc)
 
 theorem History.Admitted.retains {ids : History.Assignment} {Δ : Context} {i : Nat}
     (h : History.Admitted ids log ds Γ)
