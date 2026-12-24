@@ -120,9 +120,6 @@ theorem mapRep_of_request
 def keyTerm (h : ConLeche.NestHole) : ConLeche.Expr :=
   ConLeche.Expr.mkAppN (.const h.key.cname h.key.lvls) h.key.ds
 
-theorem hiAt_eq (K : Block) (n : Nat) :
-    K.ctx.hiAt n = K.shape.nP + K.shape.memberNames.length + n := rfl
-
 private theorem mkAppN_const {n : ConLeche.Name} {us : List ConLeche.Level} :
     ∀ xs : List ConLeche.Expr, ConLeche.Expr.mkAppN (.const n us) xs ≠ .bvar 0 := by
   have shape : ∀ (xs : List ConLeche.Expr) (f : ConLeche.Expr), f.getAppFn = .const n us →
@@ -275,15 +272,6 @@ private theorem keyTerm_spine (h : ConLeche.NestHole) :
     (keyTerm h).getAppFn = .const h.key.cname h.key.lvls ∧ (keyTerm h).getAppArgs = h.key.ds := by
   rw [keyTerm, ConLeche.Expr.getAppFn_mkAppN, ConLeche.Expr.getAppArgs_mkAppN]
   exact ⟨rfl, rfl⟩
-
-theorem names_length
-    (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
-    {m : Member} {r : Frame} (live : Active params events m r) {start : Nat}
-    (mem : Apps.arrayRecord m.selector start ∈ m.reads) :
-    (readN B d traces (cell r.cur start)).length = (cell r.cur (start+4)).val ∧
-      (cell r.cur (start+4)).val < 2 ^ 28 := by
-  have h := Apart.array_length (B := B) store live mem
-  exact ⟨by simpa [readN, readA, Shift.readTerms] using h.1, h.2⟩
 
 /-- Every NpImgArr request computes the images of the variables below its
 index, for each frame stack whose key terms the request carries. -/

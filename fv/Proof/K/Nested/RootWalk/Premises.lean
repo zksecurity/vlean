@@ -37,6 +37,9 @@ structure Block where
 /-- The positivity context of the block. -/
 def Block.ctx (K : Block) : ConLeche.NestCtx := K.shape.nestCtx K.params K.find?
 
+theorem hiAt_eq (K : Block) (n : Nat) :
+    K.ctx.hiAt n = K.shape.nP + K.shape.memberNames.length + n := rfl
+
 /-- The block's own levels. -/
 abbrev Block.levels (K : Block) : List ConLeche.Level := K.shape.lps.map .param
 
@@ -263,6 +266,15 @@ theorem close_of_request
     B.names (by exact sent)
   rw [readE, read, ← Core.Families.Nested.PublicCheck.closeAt_tele]
   rfl
+
+theorem names_length
+    (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
+    (live : Judgment.Normal.Active params events m r) {start : Nat}
+    (mem : Apps.arrayRecord m.selector start ∈ m.reads) :
+    (readN B d traces (cell r.cur start)).length = (cell r.cur (start+4)).val ∧
+      (cell r.cur (start+4)).val < 2 ^ 28 := by
+  have h := Apart.array_length (B := B) store live mem
+  exact ⟨by simpa [readN, readA, Shift.readTerms] using h.1, h.2⟩
 
 theorem array_empty
     (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
