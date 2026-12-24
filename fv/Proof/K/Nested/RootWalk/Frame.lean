@@ -441,7 +441,6 @@ theorem npRootOk_of_request
     fun cs mem x inside => (ok cs mem x inside).sites, openP, openH⟩
   · change (K.shape.members.map (·.cvT)).head? = _
     rw [List.head?_eq_getElem?, List.getElem?_map]
-    change (K.shape.members[0]?).map _ = _
     rw [show K.shape.members[0]? = some M from member]
     rfl
   · intro cs mem
