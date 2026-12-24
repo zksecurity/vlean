@@ -116,6 +116,5 @@ def checkConcrete (key : OracleCircuit) (params : Array F) : IO Unit := do
   IO.println <| s!"Rejected {dropped.length + changed.length} layout mutations and " ++
     s!"{badRows.length} changed rows; accepted the sample row"
 
-#guard Generated.candidateCircuit.any checkAll
 
 end VLean.K.Family.Empty

@@ -3153,6 +3153,32 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Nested.RootWalk.source_entry",
             "VLean.K.Nested.RootWalk.views_of_family",
         ],
+        "Proof.K.Nested.Formation.GeneratorTables": [
+            "VLean.K.Nested.Formation.GeneratorTables.classReads",
+            "VLean.K.Nested.Formation.generatorTables",
+            "VLean.K.Nested.Formation.generatorTables_of_read",
+        ],
+        "Proof.K.Nested.Formation.Members": [
+            "VLean.K.Nested.Formation.closed_of_certified",
+            "VLean.K.Nested.Formation.flagReads",
+            "VLean.K.Nested.Formation.fieldReads",
+            "VLean.K.Nested.Formation.memberReads",
+            "VLean.K.Nested.Formation.witnessReads",
+        ],
+        "Proof.K.Family.Empty": [
+            "VLean.K.Family.Empty.Checks.of_layout",
+            "VLean.K.Family.Empty.ReadsFormation.of_below",
+            "VLean.K.ExportCore.ActiveRow.empty_member",
+            "VLean.K.ExportCore.ActiveRow.empty_step",
+            "VLean.K.ExportCore.ActiveRow.empty_step_named",
+            "VLean.K.Family.Empty.published_records",
+        ],
+        "Proof.K.Family.Empty.History": [
+            "VLean.K.History.Admitted.family_newNames",
+            "VLean.K.History.Admitted.family_recorded",
+            "VLean.K.History.Batch.empty_admitted",
+            "VLean.K.History.Batch.empty_declared",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
