@@ -76,6 +76,23 @@ theorem subset_step (batch : Batch key params pvs heights traces events)
       (gate (i := 0) (by decide) yesA)
     exact .inl (by simpa only [AxiomMember, memberRead, List.map_cons, total, words_eval] using request)
 
+private theorem source_record_of_prefix {index : F} {address chain : J0.Digest}
+    (batch : Batch key params pvs heights traces events) (inventory : checkInventory key = true)
+    (read : ReadsPrefix events source index address chain) :
+    ∃ len digest, Reads events source len 1 digest := by
+  have inv := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp inventory).1).2
+  obtain ⟨r, row, eq⟩ := receive_single batch (by decide : 35 ≠ 2) inv read
+  simp only [prefixRow, List.map_cons, List.map_append, total, words_eval] at eq
+  have idEq := (List.cons.inj eq).1
+  have live : cell r.cur 0 = 1 := row.selected
+  have record := read_event row (by decide : setRead 1 17 18 19 ∈ prefixRow.requests) live
+  have opened : cell r.cur 18 = 1 := by
+    have z := row.gated (poly := .sub (c 18) (.lit 1)) (by decide)
+    simp only [total] at z
+    grind
+  rw [opened, ← idEq] at record
+  exact ⟨_, _, record⟩
+
 /-- The positive-count request covers the actual source prefix. The
 absorption starts with the full store length, as in the prefix AIR. -/
 theorem subset_prefix {len flag : F} {digest last chain : J0.Digest}
@@ -188,5 +205,36 @@ theorem subset_below_of_request {len flag : F} {digest upper : J0.Digest}
   exact subset_of_request batch inventory order prefixOrder requests setup compress good read sent
     (fun _ => member_of_opening batch inventory order prefixOrder requests compress good upperRead opening)
     empty empty
+
+/-- A positive-count request supplies its own source read. It certifies
+the requested prefix and, at the full store length, the source commitment.
+The zero-count AIR has no source read, so this conclusion uses positivity. -/
+theorem positive_subset_below_of_request {upperLen flag : F} {upper : J0.Digest}
+    {bound : List J0.Digest}
+    (batch : Batch key params pvs heights traces events)
+    (inventory : checkInventory key = true) (order : checkStoreOrder key = true)
+    (prefixOrder : checkPrefixOrder key = true) (requests : checkRequests key = true)
+    (setup : SetupLogged params log) (compress : UnitCompressLogged log events)
+    (good : ¬J0.Bad log) (upperRead : Reads events a upperLen flag upper)
+    (opening : Opens log bound upper) (sent : AxiomSubset events source a 0 0 count)
+    (nonzero : count ≠ 0) :
+    ∃ len digest, Reads events source len 1 digest ∧ count.val ≤ len.val ∧
+      (∃ prefixAddresses chain, prefixAddresses.length = count.val ∧ prefixAddresses ⊆ bound ∧
+        J0.Absorb log J0.zero ((80 :: len :: List.replicate 6 0) :: prefixAddresses) chain) ∧
+      (count = len → ∃ addresses, Opens log addresses digest ∧ addresses.Pairwise (· < ·) ∧
+        addresses ⊆ bound) := by
+  obtain ⟨last, chain, width, top, _, _⟩ := subset_step batch requests sent nonzero
+  obtain ⟨len, digest, read⟩ := source_record_of_prefix batch inventory top
+  have empty : MemberBound events 0 bound :=
+    empty_member_bound batch inventory order prefixOrder requests setup compress good
+  have upperBound : MemberBound events a bound := fun _ =>
+    member_of_opening batch inventory order prefixOrder requests compress good upperRead opening
+  have facts := (prefix_of_read batch inventory order compress read top width).2
+  obtain ⟨addresses, length, sub, absorbed⟩ :=
+    subset_prefix batch inventory order prefixOrder requests compress read top width sent upperBound empty empty
+  refine ⟨len, digest, read, facts.leLength, ⟨addresses, chain, length, sub, absorbed⟩, ?_⟩
+  intro full
+  exact subset_below_of_request batch inventory order prefixOrder requests setup compress good
+    upperRead opening (full.symm ▸ read) sent
 
 end VLean.K.AxiomSets.Union
