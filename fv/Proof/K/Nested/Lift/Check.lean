@@ -44,13 +44,3 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
   IO.println "Rejected six mutations of nested lift and range providers"
 
 end VLean.K.Nested.Lift
-
-open VLean.K in
-def main : IO Unit := do
-  let some key := Generated.decodeCheckedKernel Generated.candidateSlots
-    | throw (IO.userError "K candidate slot decoding failed")
-  unless importsAirMatches key && importRoutingMatches key && Exports.checkInventory key &&
-      Stores.checkInventory key && Expressions.checkInventory key &&
-      Arrays.checkInventory key && Arrays.checkGet key do
-    throw (IO.userError "Shared K key or store checks failed")
-  Nested.Lift.checkConcrete key

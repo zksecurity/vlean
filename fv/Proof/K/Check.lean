@@ -1,3 +1,5 @@
+import Proof.K.Nested.Occur.Check
+import Proof.K.Nested.Lift.Check
 import Proof.K.Judgment.StringRules.Controls
 import Proof.K.Nested.Replace.Check
 import Proof.K.Slot.Kind.Grouped.Check
@@ -242,6 +244,8 @@ def checkConcrete : IO Unit := do
   Nested.Levels.checkConcrete candidate
   Nested.Apps.checkConcrete candidate
   Nested.Replace.checkConcrete candidate
+  Nested.Occur.checkConcrete candidate
+  Nested.Lift.checkConcrete candidate
   Nested.Shift.checkConcrete candidate
   Nested.Substitution.checkConcrete candidate
   Nested.Leq.checkConcrete candidate

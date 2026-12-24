@@ -89,17 +89,3 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
   IO.println "Rejected nineteen provider mutations"
 
 end VLean.K.Nested.Occur
-
-open VLean.K
-
-/-- Run with Lean's --run mode in the fv environment. -/
-def main : IO Unit := do
-  let some key := Generated.decodeCheckedKernel Generated.candidateSlots
-    | throw (IO.userError "K checked decoding failed")
-  unless Stores.checkInventory key && Expressions.checkInventory key &&
-      Arrays.checkInventory key && Arrays.checkGet key && Levels.checkAir key do
-    throw (IO.userError "K store inventory mismatch")
-  unless Nested.Levels.checkClNeq key && Nested.Levels.checkLConcat key &&
-      Nested.Levels.checkNpLvNeqA key do
-    throw (IO.userError "K level inequality or append inventory mismatch")
-  Nested.Occur.checkConcrete key
