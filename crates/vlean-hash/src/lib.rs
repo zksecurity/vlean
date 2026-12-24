@@ -14,6 +14,8 @@ pub mod inductive;
 pub mod quotient;
 pub mod reserved;
 mod reserved_pins;
+#[cfg(feature = "setup-trace")]
+pub mod setup_trace;
 pub mod term;
 
 pub type Digest = [F; 8];
@@ -141,7 +143,14 @@ pub fn compress(a: &Digest, b: &Digest) -> Digest {
     s[..8].copy_from_slice(a);
     s[8..].copy_from_slice(b);
     let output = permute(s);
-    std::array::from_fn(|i| output[i] + a[i])
+    let digest = std::array::from_fn(|i| output[i] + a[i]);
+    #[cfg(feature = "setup-trace")]
+    setup_trace::record(setup_trace::Event::Compression {
+        left: *a,
+        right: *b,
+        digest,
+    });
+    digest
 }
 
 // Section 2: the object hash
@@ -165,6 +174,8 @@ pub fn header(tag: u32, fields: &[u64]) -> Result<Digest> {
 
 /// Absorbs the header from a fixed initial state, then folds in the payload.
 pub fn hash(header: &Digest, payload: &[Digest]) -> Digest {
+    #[cfg(feature = "setup-trace")]
+    setup_trace::literal(*header);
     payload.iter().fold(compress(&ZERO, header), |state, item| {
         compress(&state, item)
     })
@@ -187,6 +198,8 @@ fn hash_packed(tag: u32, values: &[u32], prefix: &[Digest]) -> Result<Digest> {
         for (i, &v) in chunk.iter().enumerate() {
             block[i] = small(v as u64)?;
         }
+        #[cfg(feature = "setup-trace")]
+        setup_trace::literal(block);
         payload.push(block);
     }
     Ok(hash(&h, &payload))
