@@ -41,8 +41,8 @@ k_setup_scope cargo run --locked --release --quiet -p vlean-verify \
 diff -u fv/Proof/K/SetupData.lean "$setup_tmp/SetupData.lean"
 (
   cd fv
-  k_setup_scope lake build Proof.K.SetupCheck
-  k_setup_scope lake env lean --run Proof/K/SetupCheck.lean "$setup_tmp/oracle-rows"
+  k_setup_scope lake build Proof.K.Setup
+  k_setup_scope lake env lean --run CheckKSetup.lean "$setup_tmp/oracle-rows"
 )
 ```
 

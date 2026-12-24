@@ -329,8 +329,8 @@ with tempfile.TemporaryDirectory() as output:
                    cwd=root.parent, check=True)
     require(data.read_bytes() == Path("Proof/K/SetupData.lean").read_bytes(),
             "Kernel setup replay differs from Proof/K/SetupData.lean")
-    subprocess.run(["lake", "build", "Proof.K.SetupCheck"], check=True)
-    subprocess.run(["lake", "env", "lean", "--run", "Proof/K/SetupCheck.lean", oracle], check=True)
+    subprocess.run(["lake", "build", "Proof.K.Setup"], check=True)
+    subprocess.run(["lake", "env", "lean", "--run", "CheckKSetup.lean", oracle], check=True)
 # Only this external comparison reads the export format. Large literals use
 # con-leche's native parser dependency, which Lake resolves for the platform.
 subprocess.run(["lake", "build", "+ConLeche.Frontend.ExportC:olean",
