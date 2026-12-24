@@ -139,6 +139,25 @@ theorem address_of_grouped (batch : Batch key params pvs heights traces events)
   rw [Address.read_slot batch sent, ← address]
   rfl
 
+/-- Every read of the provider row's Slot index in this batch returns the
+arity and the type index of the interface, and the exported address. -/
+theorem record_of_grouped (batch : Batch key params pvs heights traces events)
+    (inv : checkInventory key = true) (airMem : a ∈ key.circuit.airs)
+    (provider : ProviderRow route a params r out events bus occurrence core)
+    (cols : columns route.air route.register = some (arity, typeIndex))
+    {kind slotArity slotType : F} {rest : List F}
+    (read : ((7, cell r.cur route.occurrence :: kind :: slotArity :: slotType :: rest),
+      (1 : F)) ∈ events) :
+    slotArity = cell r.cur arity ∧ slotType = cell r.cur typeIndex ∧
+      rest.drop 12 = (route.entry params r).address := by
+  obtain ⟨kind', rest', sent, address⟩ := slot_of_grouped inv airMem provider cols
+  obtain ⟨_, balance, onlyBus⟩ := batch.balance
+  have same := Stores.lookup_agree batch.decoded batch.stores batch.evaluation balance onlyBus
+    (by decide) read sent
+  simp only [List.cons.injEq] at same
+  obtain ⟨-, rfl, rfl, rfl⟩ := same
+  exact ⟨rfl, rfl, address⟩
+
 variable {d : Decoders} {refs : References} {Γ : Core.Families.Context}
 
 /-- The meaning of a grouped export from the type of its Slot record. -/
