@@ -52,14 +52,15 @@ def optionalZeros (left right indicator inverse gate : Nat) : List Swirl.Expr :=
 
 def zeros (id : Nat) : List Swirl.Expr :=
   if id = 203 then
-    optionalZeros 1 61 99 100 101 ++ (optionalZeros 10 33 164 165 166 ++
+    optionalZeros 1 61 99 100 101 ++ (optionalZeros 10 33 164 165 166 ++ (
     [guardedZero 0 (.sub (.cur 31) (.lit 2)),
       guardedZero 0 (.sub (.cur 35) (.lit 1)),
       guardedZero 0 (.sub (.cur 37) (.cur 91)),
       guardedZero 0 (.sub (.cur 59) (.lit 1)),
       guardedZero 0 (.sub (.cur 62) (.lit 2)),
       guardedZero 0 (.sub (.cur 63) (.cur 54)),
-      guardedZero 0 (.sub (.cur 34) (.cur 82))])
+      guardedZero 0 (.sub (.cur 34) (.cur 82))] ++
+    (List.range 8).map (fun i => guardedZero 0 (.sub (.cur (137 + i)) (.cur (46 + i))))))
   else []
 
 /-- Check the registers and polynomials on every actual AIR with a point id. -/

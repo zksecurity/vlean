@@ -1,6 +1,7 @@
 /- Differential check of the Lean decoder and frozen row evaluator against
 direct production DAG evaluation. Run with `lake env lean --run Proof/K/Check.lean`. -/
 import Proof.K.CandidateSlots
+import Proof.K.Address
 import Proof.K.Compression.Check
 import Proof.K.ImportRouting
 import Proof.K.Exports.Inventory
@@ -140,6 +141,9 @@ def checkConcrete : IO Unit := do
   unless Levels.Predicates.checkInventory candidate do
     throw (IO.userError "K zero or positivity provider layout changed")
   IO.println "Matched seven level zero and positivity providers on buses 16 and 17"
+  unless Address.checkInventory candidate do
+    throw (IO.userError "K address provider does not bind to its slot")
+  IO.println "Matched K address providers with slot requests and all eight limb equalities"
   unless Slot.checkInventory candidate && checkSlotMutations candidate do
     throw (IO.userError "K slot checks or mutation controls failed")
   IO.println "Matched AIR 11 slot constraints and rejected five invalid key variants"

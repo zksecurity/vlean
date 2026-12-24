@@ -131,6 +131,14 @@ theorem ProviderRow.theorem_air_of_info {key : OracleCircuit} {route : Route} {a
   have headers := (List.cons.inj (Point.preimages_eq good opening info)).1
   exact isTheorem (congrArg (fun d : Digest => d.headD 0) headers)
 
+theorem ProviderRow.theorem_address {route : Route} {a : Air}
+    {params : Array F} {r : Frame} {out events : List Event} {bus : Nat} {occurrence : F}
+    {core : Digest} (provider : ProviderRow route a params r out events bus occurrence core)
+    (theoremAir : route.air = 203) : (route.entry params r).address = Point.digest r 137 := by
+  have point : route.air ∈ [201, 202, 203, 204] := theoremAir ▸ (by decide : 203 ∈ [201, 202, 203, 204])
+  rcases Point.point_routes provider.listed point with rfl | rfl | rfl | rfl <;> try contradiction
+  exact Point.read_row params r 137
+
 /-- Logged tag-50 and tag-66 preimages of the row's actual CORE fields.
 Both use arity column 32 and type digest columns 113–120. The address
 also absorbs name digest columns 38–45. -/

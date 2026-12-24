@@ -10,6 +10,7 @@ checking. Red and DefEq have count one exactly when the two term indices
 differ. The prop-level field is the zero flag from the requested Level row. -/
 structure TheoremAdmissionRequests (r : Frame) (events : List Event) : Prop where
   slot : ((7, L.cols r.cur 30 24), (1 : F)) ∈ events
+  address : digest r 137 = digest r 46
   slotKind : cell r.cur 31 = 2
   hasValue : cell r.cur 35 = 1
   slotRank : cell r.cur 37 = cell r.cur 91
@@ -93,6 +94,12 @@ theorem ProviderRow.theorem_admission_requests {key : OracleCircuit} {route : Ro
       sent i (record bus start width) required
   refine {
     slot := recordSent 3 7 30 24 (by decide)
+    address := by
+      apply List.map_congr_left
+      intro i hi
+      exact equalCol (137 + i) (.cur (46 + i))
+        (List.mem_append_right _ (List.mem_append_right _ (List.mem_append_right _
+          (List.mem_map.mpr ⟨i, hi, rfl⟩))))
     slotKind := equalCol 31 (.lit 2) (by decide)
     hasValue := equalCol 35 (.lit 1) (by decide)
     slotRank := equalCol 37 (.cur 91) (by decide)
