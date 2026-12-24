@@ -723,4 +723,57 @@ theorem Recovers.rules_total (tables : Recovers key params pvs traces events r T
   rw [List.take_length] at sum
   exact sum.symm
 
+/-! ## Uniqueness -/
+
+private theorem list_eq {α : Type} {P : Nat → α → Prop} {xs ys : List α} (len : xs.length = ys.length)
+    (hx : ∀ {i : Nat} {a : α}, xs[i]? = some a → P i a) (hy : ∀ {i : Nat} {a : α}, ys[i]? = some a → P i a)
+    (once : ∀ {i a a'}, P i a → P i a' → a = a') : xs = ys := by
+  apply List.ext_getElem len
+  intro i h h'
+  exact once (hx (List.getElem?_eq_getElem h)) (hy (List.getElem?_eq_getElem h'))
+
+/-- A header row has one pair of tables. -/
+theorem Recovers.unique {T' : Tables} (left : Recovers key params pvs traces events r T)
+    (right : Recovers key params pvs traces events r T')
+    (batch : Batch key params pvs heights traces events) (checked : checkInventory key = true) : T = T' := by
+  obtain ⟨members, recs⟩ := T
+  obtain ⟨members', recs'⟩ := T'
+  have mems : members = members' := by
+    refine list_eq (left.members_length.trans right.members_length.symm) left.members right.members ?_
+    intro t x x' h h'
+    obtain ⟨count, len, row⟩ := h.row
+    obtain ⟨count', len', row'⟩ := h'.row
+    have eq := read_eq batch checked (tab := 0) (by simp [kinds]) row row' rfl
+    obtain ⟨_, _, _, _, ctors⟩ := x
+    obtain ⟨_, _, _, _, ctors'⟩ := x'
+    simp only [MemData.message, List.cons.injEq, true_and, and_true] at eq
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := eq
+    congr 1
+    refine list_eq (len.symm.trans len') h.ctors h'.ctors ?_
+    intro n y y' g g'
+    have eq := read_eq batch checked (tab := 1) (by simp [kinds]) g g' rfl
+    simp only [CtorData.message, List.cons.injEq, true_and, and_true] at eq
+    obtain ⟨_, _, _, _⟩ := y
+    obtain ⟨_, _, _, _⟩ := y'
+    simpa only [CtorData.mk.injEq] using eq
+  have recs_ : recs = recs' := by
+    refine list_eq (left.recs_length.trans right.recs_length.symm) left.recs right.recs ?_
+    intro i x x' h h'
+    obtain ⟨count, len, row⟩ := h.row
+    obtain ⟨count', len', row'⟩ := h'.row
+    have eq := read_eq batch checked (tab := 2) (by simp [kinds]) row row' rfl
+    obtain ⟨_, _, _, _, _, _, rules⟩ := x
+    obtain ⟨_, _, _, _, _, _, rules'⟩ := x'
+    simp only [RecData.message, List.cons.injEq, true_and, and_true] at eq
+    obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := eq
+    congr 1
+    refine list_eq (len.symm.trans len') h.rules h'.rules ?_
+    intro n y y' g g'
+    have eq := read_eq batch checked (tab := 3) (by simp [kinds]) g g' rfl
+    simp only [RuleData.message, List.cons.injEq, true_and, and_true] at eq
+    obtain ⟨_, _, _, _⟩ := y
+    obtain ⟨_, _, _, _⟩ := y'
+    simpa only [RuleData.mk.injEq] using eq
+  rw [mems, recs_]
+
 end VLean.K.Nested.Header
