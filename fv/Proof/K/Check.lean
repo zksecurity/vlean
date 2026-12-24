@@ -1,4 +1,6 @@
 import Proof.K.Family.Empty.Check
+import Proof.K.Nested.Walk.Check
+import Proof.K.Nested.Publication.Check
 import Proof.K.Nested.RootWalk.Check
 import Proof.K.Nested.Gates.Check
 import Proof.K.Nested.SealMembers.Check
@@ -288,6 +290,8 @@ def checkConcrete : IO Unit := do
   Nested.Apart.checkConcrete candidate
   Nested.Header.checkConcrete candidate
   Family.Empty.checkConcrete candidate Generated.concreteParams
+  Nested.Walk.checkConcrete candidate
+  Nested.Publication.checkConcrete candidate
   Nested.RootWalk.checkConcrete candidate
   Nested.Gates.checkConcrete candidate
   Nested.SealMembers.checkConcrete candidate
