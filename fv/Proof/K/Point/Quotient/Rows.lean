@@ -95,12 +95,12 @@ private def changeAir211 (key : OracleCircuit) (f : Air → Air) : OracleCircuit
   { key with circuit := circuit }
 
 #guard Generated.candidateCircuit.any fun key =>
-  !checkInventory (changeAir211 key fun a => 
+  !checkInventory (changeAir211 key fun a =>
     let bad : Interaction := ⟨24, [c 67, k 1, c 70, c 102], c 2, 1⟩
     { a with interactions := a.interactions.set 65 bad })
 
 #guard Generated.candidateCircuit.any fun key =>
-  !checkInventory (changeAir211 key fun a => 
+  !checkInventory (changeAir211 key fun a =>
     { a with zeros := a.zeros.filter (· != .mul (c 3) (.sub (c 44) (k 4))) })
 
 #guard Generated.candidateCircuit.any fun key =>
