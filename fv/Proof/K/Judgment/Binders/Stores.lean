@@ -1,6 +1,5 @@
 import Proof.K.Judgment.Binders.Rows
 import Proof.K.Judgment.Application.Stores
-import Proof.K.Judgment.Induction
 
 /-! Interpretation of binder records and auxiliary unit requests with the
 same decoders used by the simultaneous judgment induction. -/

@@ -30,6 +30,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   inferRule : checkInferFromCheck key = true
   leaves : checkLeaves key = true
   equalities : Equality.checkEquality key = true
+  binders : Binders.checkInventory key = true
   apps : Application.checkInventory key = true
   single : Rule.checkSingle key = true
   reductions : Rule.checkReduction key = true
@@ -89,6 +90,7 @@ theorem judgments_of_batch
     (good : ¬Bad log) (store : StoreFacts d refs log traces events)
     (imports : ImportsBacked log (Meaning Γ (readDigest log refs) log) events)
     (inst : Application.ReadsInst d traces events)
+    (abs : Binders.ReadsAbs d traces events) (imax : Binders.ReadsLIMaxS d events)
     (eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ events →
       Γ.1.eagerReduce (refs.slot address) = true → address = ExportCore.paramDigest params 912)
     (guards : Equality.ShapeGuards (d.reading traces) Γ events)
@@ -107,7 +109,7 @@ theorem judgments_of_batch
     ⟨store.external.address, eager⟩
   have rows := below_of_rows inv.boundary (.of_replay replay) compress good imports operands
     (fun _ h => h) inv.inferRule routing inv.leaves leaves batch inv.judgments
-    inv.apps inv.single inv.reductions inv.lets localStore inst pinned replay
+    inv.apps inv.single inv.reductions inv.lets inv.binders localStore inst abs imax pinned replay
     inv.equalities (batch.readsTerms inv.expressions store.agrees) guards norms rules
   exact ⟨rows, fun _ e => e.of_rows good operands routing rows⟩
 

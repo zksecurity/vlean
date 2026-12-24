@@ -122,9 +122,4 @@ theorem infer_pi_row {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j
   exact Recursive.baseFull (.infer_pi _ _ _ _ _ _ _ _ _ fresh data.opened (ih.infer domainLt domain)
     domainIsSort (ih.infer bodyLt body) bodyIsSort combine closed)
 
-#print axioms check_lam_row
-#print axioms check_pi_row
-#print axioms infer_lam_row
-#print axioms infer_pi_row
-
 end VLean.K.Judgment.Binders

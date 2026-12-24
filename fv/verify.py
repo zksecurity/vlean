@@ -1274,6 +1274,12 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Judgment.Rule.Active.check",
             "VLean.K.Judgment.Rule.check_let",
         ],
+        "Proof.K.Judgment.Binders": [
+            "VLean.K.Judgment.Binders.check_lam_row",
+            "VLean.K.Judgment.Binders.check_pi_row",
+            "VLean.K.Judgment.Binders.infer_lam_row",
+            "VLean.K.Judgment.Binders.infer_pi_row",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

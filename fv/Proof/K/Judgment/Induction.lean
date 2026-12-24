@@ -3,6 +3,7 @@ import Proof.K.Judgment.InferCheck
 import Proof.K.Judgment.Equality
 import Proof.K.Judgment.Application
 import Proof.K.Judgment.CheckLet
+import Proof.K.Judgment.Binders
 
 /-! Simultaneous induction on the natural rank carried in four K
 judgment messages. The induction hypothesis is the one used directly
@@ -28,7 +29,7 @@ namespace Judgment
 
 /-- The non-import rules may only use judgments at strictly smaller
 ranks. The induction handles imports, Check and Infer leaves,
-applications, lets, Check-to-Infer, four reductions and the conversion
+applications, binders, lets, Check-to-Infer, four reductions and the conversion
 rules listed in Equality.solved. -/
 structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Reading) (Γ : Context)
@@ -36,11 +37,11 @@ structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array 
   check : ∀ {x y k : F} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 18 [x, y, k] →
-    route.air ∉ [36,133,136,138,139,141] → Check Γ.1 Γ.2 (d.expr x) (d.expr y)
+    route.air ∉ [36,133,136,138,139,140,141,142] → Check Γ.1 Γ.2 (d.expr x) (d.expr y)
   infer : ∀ {x y k : F} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 19 [x, y, k] →
-    route.air ∉ [38,143,146,148,150,152] →
+    route.air ∉ [38,143,146,148,149,150,151,152] →
     Infer Γ.1 Γ.2 (d.expr x) (d.expr y)
   red : ∀ {x y k : F} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
@@ -67,8 +68,10 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (buses : JudgmentRouting.checkInventory key = true)
     (apps : Application.checkInventory key = true) (simple : Rule.checkSingle key = true)
     (reductions : Rule.checkReduction key = true) (lets : Rule.checkLet.matches key = true)
+    (binders : Binders.checkInventory key = true)
     (localStore : Application.Store key params pvs heights traces events dec)
     (inst : Application.ReadsInst dec traces events)
+    (abs : Binders.ReadsAbs dec traces events) (imax : Binders.ReadsLIMaxS dec events)
     (eager : Application.ReadsEagerAddress params dec refs Γ.1 events)
     (replay : ExportCore.SetupReplay arena params log)
     (equalities : Equality.checkEquality key = true) (terms : Equality.ReadsTerms (dec.reading traces) events)
@@ -92,12 +95,14 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       by_cases leaf : route.air = 133 ∨ route.air = 136
       · exact check_of_leaf inventory store provider leaf Γ
       have ih := earlier.mono (Nat.le_of_lt_succ lt)
-      by_cases supported : route.air ∈ [138,139,141]
+      by_cases supported : route.air ∈ [138,139,140,141,142]
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at supported
-        rcases supported with app | openApp | letRule
+        rcases supported with app | openApp | lam | letRule | pi
         · exact Application.check_app_row apps routing localStore inst provider app ih
         · exact Application.check_app_open_row apps routing localStore inst eager replay provider openApp ih
+        · exact Binders.check_lam_row binders routing localStore inst abs provider lam ih
         · exact Rule.check_let lets routing localStore inst provider letRule ih
+        · exact Binders.check_pi_row binders routing localStore inst imax provider pi ih
       exact steps.check (lt.trans_le le) ih provider (by simp at supported ⊢; tauto)
     · rintro x y k lt ⟨route, a, trace, pv, j, out, provider⟩
       by_cases imported : route.air = 38
@@ -110,6 +115,10 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       · exact infer_of_check_row inferRule routing provider fromCheck ih
       by_cases app : route.air = 148
       · exact Application.infer_app_row apps routing localStore inst provider app ih
+      by_cases lam : route.air = 149
+      · exact Binders.infer_lam_row binders routing localStore inst abs provider lam ih
+      by_cases pi : route.air = 151
+      · exact Binders.infer_pi_row binders routing localStore inst imax provider pi ih
       by_cases letRule : route.air = 150
       · exact Rule.infer_let simple routing localStore inst provider letRule ih
       exact steps.infer (lt.trans_le le) ih provider (by simp; tauto)
