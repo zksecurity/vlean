@@ -70,7 +70,7 @@ def KeysPrefix (p : PublicBlock) (r j n : Nat) : Prop :=
     ∀ i < n, ∃ other, rc.rules[i]? = some other ∧ row.ctor ≠ other.ctor
 
 theorem npKeys_of_request (set : Setting key params pvs heights traces events d b first p w)
-    (ids : SlotIds events d) {r j n : F} (sent : Request events 377 [b, first, r, j, n]) :
+    (ids : ConstructorIds events d b first) {r j n : F} (sent : Request events 377 [b, first, r, j, n]) :
     KeysPrefix p r.val j.val n.val := by
   induction size : n.val using Nat.strong_induction_on generalizing n with
   | ind _ ih =>
@@ -89,10 +89,12 @@ theorem npKeys_of_request (set : Setting key params pvs heights traces events d 
     · have next := valAddOne (live.natBound (col := 106) (by decide))
       have earlier := ih _ (by omega : (cell row.cur 106).val < _)
         (live.request (bus := 377) (message := [c 27, c 82, c 115, c 103, c 106]) (by decide)) rfl
-      obtain ⟨rc, own, _, atRec, atRule, ctor, _⟩ := set.entries.rules (live.request (bus := 229)
-        (message := [c 27, c 82, c 115, c 103, c 34, c 109, c 118, c 85]) (by decide))
-      obtain ⟨rc₂, other, _, atRec₂, atRule₂, ctor₂, _⟩ := set.entries.rules (live.request (bus := 229)
-        (message := [c 27, c 82, c 115, c 106, c 58, c 112, c 127, c 94]) (by decide))
+      have ownEntry := live.request (bus := 229)
+        (message := [c 27, c 82, c 115, c 103, c 34, c 109, c 118, c 85]) (by decide)
+      have otherEntry := live.request (bus := 229)
+        (message := [c 27, c 82, c 115, c 106, c 58, c 112, c 127, c 94]) (by decide)
+      obtain ⟨rc, own, _, atRec, atRule, ctor, _⟩ := set.entries.rules ownEntry
+      obtain ⟨rc₂, other, _, atRec₂, atRule₂, ctor₂, _⟩ := set.entries.rules otherEntry
       have different := nonzero_of_live live (value := c 34 +ₑ (c 58 *ₑ k (-1))) (bit := 136) (by decide)
       have ownSlot := live.record (bus := 7) (start := 34) (width := 24) (by decide)
       have otherSlot := live.record (bus := 7) (start := 58) (width := 24) (by decide)
@@ -105,7 +107,8 @@ theorem npKeys_of_request (set : Setting key params pvs heights traces events d 
         cases Option.some.inj (atRule'.symm.trans atRule)
         refine ⟨other, atRule₂, fun same => different ?_⟩
         rw [ctor, ctor₂] at same
-        have id : cell row.cur 34 = cell row.cur 58 := ids ownSlot otherSlot same
+        have id : cell row.cur 34 = cell row.cur 58 :=
+          ids ownEntry otherEntry ownSlot otherSlot same
         simp only [total, id]
         grind
 

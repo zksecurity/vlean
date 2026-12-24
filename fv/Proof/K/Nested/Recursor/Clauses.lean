@@ -98,7 +98,7 @@ private structure Checked (roles : Roles) (src : Sources before groups) (p : Pub
     RuleAt before.1 (rulesBundle roles src p w) (ctorView src p) p w r j i rule x g
 
 private theorem checked_of_request (set : Setting key params pvs heights traces events d b first p w)
-    (ids : SlotIds events d)
+    (ids : ConstructorIds events d b first)
     (resolve : Tables.ResolveReads events d b first before.1 (ctorView src p) 2)
     (typed₃ : Typed events d traces b first 3 before.1 p.original.large (ctorRecBundle roles src p))
     (typed₄ : GeneratedScope p w →
@@ -125,7 +125,7 @@ private theorem checked_of_request (set : Setting key params pvs heights traces 
 relaxed certificate.** The judgments at the last view may depend on the scope
 of the generated types, which this theorem supplies. -/
 theorem recursorClauses_of_request (set : Setting key params pvs heights traces events d b first p w)
-    (ids : SlotIds events d)
+    (ids : ConstructorIds events d b first)
     (resolve : Tables.ResolveReads events d b first before.1 (ctorView src p) 2)
     (typed₃ : Typed events d traces b first 3 before.1 p.original.large (ctorRecBundle roles src p))
     (typed₄ : GeneratedScope p w →
@@ -228,5 +228,24 @@ theorem recursorClauses_of_request (set : Setting key params pvs heights traces 
     cases Option.some.inj (atRule'.symm.trans stored)
     cases Option.some.inj (atGen'.symm.trans atGen)
     exact ok.stream
+
+/-- The `ruleKeys` clause also follows from `ruleShapes` when the constructors
+of each class have distinct names, without comparing slot ids. -/
+theorem ruleKeys_of_shapes {r : Nat} {rc : RecursorRecord} {i : Nat} {M : ConLeche.TargetMajor}
+    (atRec : p.recursors[r]? = some rc) (atClass : w.read.recCls[r]? = some i)
+    (isClass : w.classes[i]? = some M) (count : rc.rules.length = M.ctors.length)
+    (shapes : ShapePrefix p w r rc.rules.length) (distinct : (M.ctors.map (·.1.name)).Nodup) :
+    (rc.rules.map (·.ctor)).Nodup := by
+  have names : (rc.rules.map (·.ctor)).map indexNames.constant = M.ctors.map (·.1.name) := by
+    apply List.ext_getElem?
+    intro j
+    simp only [List.map_map, List.getElem?_map]
+    rcases Nat.lt_or_ge j rc.rules.length with inside | outside
+    · obtain ⟨rule, x, atRule, atCtor, name, _⟩ := shapes rc i M atRec atClass isClass j inside
+      simp [atRule, atCtor, name]
+    · rw [List.getElem?_eq_none outside, List.getElem?_eq_none (count ▸ outside)]
+      rfl
+  rw [← names] at distinct
+  exact List.Nodup.of_map _ distinct
 
 end VLean.K.Nested.Recursor

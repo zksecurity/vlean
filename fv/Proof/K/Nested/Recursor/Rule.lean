@@ -39,7 +39,7 @@ structure RuleAt (source : Environment) (S : StageBundle) (view : ConLeche.Env) 
   keys : KeysPrefix p r j j
 
 private theorem rule_of_live (set : Setting key params pvs heights traces events d b first p w)
-    (ids : SlotIds events d) {view : ConLeche.Env}
+    (ids : ConstructorIds events d b first) {view : ConLeche.Env}
     (resolve : Tables.ResolveReads events d b first source view 2)
     (typed : Typed events d traces b first 4 source p.original.large S)
     {sel : Nat} {same : Bool} {row : Frame} (live : Active params events (ruleRow sel same) row)
@@ -140,7 +140,7 @@ private theorem rule_of_live (set : Setting key params pvs heights traces events
 /-- A unit NpRuleOk request establishes every clause of the certificate at
 that rule. -/
 theorem npRuleOk_of_request (set : Setting key params pvs heights traces events d b first p w)
-    (ids : SlotIds events d) {view : ConLeche.Env}
+    (ids : ConstructorIds events d b first) {view : ConLeche.Env}
     (resolve : Tables.ResolveReads events d b first source view 2)
     (typed : Typed events d traces b first 4 source p.original.large S)
     {r j : F} (sent : Request events 375 [b, first, r, j]) :

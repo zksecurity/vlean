@@ -135,11 +135,15 @@ structure GeneratorReads (events : List Event) (d : Decoders) (traces : List (Op
         ((d.readLevels lvs).map (level (levelNames p.original.large))) i.val x =
       some (readTerm (levelNames p.original.large) d traces out)
 
-/-- Two slot ids in use at one address are one id. The slot family proves this
-for the point kinds; `NpKeys` needs it for constructor slots. -/
-def SlotIds (events : List Event) (d : Decoders) : Prop :=
-  ∀ {i j : F} {xs ys : List F}, Request events 7 (i :: xs) → Request events 7 (j :: ys) →
-    d.slot i = d.slot j → i = j
+/-- Two rules of one recursor whose constructors have one address name them by
+one slot id. `NpKeys` compares ids, while the certificate's `ruleKeys` compares
+addresses. A slot id determines its address, but the converse is proved only
+for the point kinds (`Slot.PointNames.point_address_same_id`). -/
+def ConstructorIds (events : List Event) (d : Decoders) (b first : F) : Prop :=
+  ∀ {r j j' id id' : F} {fields fields' xs ys : List F},
+    Request events 229 ([b, first, r, j, id] ++ fields) →
+    Request events 229 ([b, first, r, j', id'] ++ fields') →
+    Request events 7 (id :: xs) → Request events 7 (id' :: ys) → d.slot id = d.slot id' → id = id'
 
 /-! ### The shape of the generator input -/
 
