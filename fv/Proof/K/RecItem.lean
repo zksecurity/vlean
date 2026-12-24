@@ -67,7 +67,7 @@ theorem source_of_request (batch : Batch key params pvs heights traces events)
     (compress : UnitCompressLogged log events) (functional : Functional log) (good : ¬Bad log)
     (imports : ImportsBacked log valid events)
     (sent : ((82, recursor :: index :: digest), (1 : F)) ∈ events) :
-    LocalItem key params events log recursor index digest ∨
+    LocalItem key params traces events log recursor index digest ∨
     Imported log valid (Address.read traces recursor) index.val digest := by
   obtain ⟨_, balanced, boundaryBus⟩ := batch.balance
   have bound := Generated.event_bound (Generated.decodeCheckedKernel_iff.mp batch.decoded).1
@@ -79,7 +79,10 @@ theorem source_of_request (batch : Batch key params pvs heights traces events)
   cases Option.some.inj (accepted'.symm.trans accepted)
   let r := frameAt t pv j
   have member := List.mem_of_getElem? airAt
-  have inv := List.all_eq_true.mp (List.all_eq_true.mp (Bool.and_eq_true_iff.mp checked).1 a member)
+  obtain ⟨⟨itemCheck, chainCheck⟩, arrayCheck⟩ :=
+    (show (checkItems key = true ∧ checkChain key = true) ∧ Arrays.checkInventory key = true from by
+      simpa only [checkInventory, Bool.and_eq_true] using checked)
+  have inv := List.all_eq_true.mp (List.all_eq_true.mp itemCheck a member)
     it reg
   have bus : it.bus = 82 := congrArg (fun e : Event => e.1.1) eq
   have mass : total params r it.count = m := congrArg Prod.snd eq
@@ -92,7 +95,7 @@ theorem source_of_request (batch : Batch key params pvs heights traces events)
   · have active := Range.requestCountBit_sound bit (row_total accepted).1
     rw [mass] at active
     exact (active.elim nz no).elim
-  · exact .inr (from_import_row batch (Bool.and_eq_true_iff.mp checked).2 replay compress good
+  · exact .inr (from_import_row batch chainCheck replay compress good
       imports imported accepted included nonzero msg)
   · obtain ⟨p, listed, fit⟩ := List.any_eq_true.mp localRow
     simp only [Bool.and_eq_true, beq_iff_eq] at fit
@@ -105,12 +108,42 @@ theorem source_of_request (batch : Batch key params pvs heights traces events)
     obtain ⟨prior, link⟩ := step_of_row (by
       have test := layout
       simp only [LocalPlan.check, Bool.and_eq_true] at test
-      exact test.1.2) accepted included live compress
+      exact test.1.1.1.2) accepted included live compress
     have slot := p.recursor_slot layout accepted included live
-    rw [rs] at slot
+    have owner := p.chain_owner layout accepted included live
+    have chainIndex := p.chain_position batch arrayCheck
+      layout accepted included live
+    rw [rs] at slot owner
+    rw [pos] at chainIndex
     rw [dg] at link
     exact .inl ⟨p, a, r, out, listed, member, air, accepted, included, live, layout, rs, pos, dg,
-      slot, prior, link, fun next other => functional _ other _ link rfl rfl⟩
+      slot, prior, owner, chainIndex, link, fun next other => functional _ other _ link rfl rfl⟩
+
+/-- The selected local row opens exactly the requested field count,
+constructor slot and term, even if the request uses different store
+indices for the same address or expression. -/
+theorem LocalRow.binds_operands (batch : Batch key params pvs heights traces events)
+    (replay : SetupReplay arena params log) (compress : UnitCompressLogged log events)
+    (good : ¬Bad log) (external : OpenExpr.ExternalReads d refs log traces events)
+    (slots : d.slot = refs.slot ∘ Address.read traces)
+    {p : LocalPlan} {a : Air} {r : Frame} {out : List Event}
+    (row : LocalRow key params traces events log recursor index digest p a r out)
+    {count ctor rhs : F} {address hash : Digest}
+    (opening : Opens log count address hash digest)
+    (owner : ((28, ctor :: address), (1 : F)) ∈ events)
+    (body : ((29, rhs :: hash), (1 : F)) ∈ events) :
+    Opens log (total params r p.count) (rowDigest r p.address) (rowDigest r p.hash) digest ∧
+    refs.slot (rowDigest r p.address) = d.slot (cell r.cur p.ctor) ∧
+    Reads log refs (rowDigest r p.hash) (readExpr d traces (cell r.cur p.rhs)) ∧
+    count = total params r p.count ∧ d.slot ctor = d.slot (cell r.cur p.ctor) ∧
+    readExpr d traces rhs = readExpr d traces (cell r.cur p.rhs) := by
+  have provider := p.opens replay compress row.checked row.accepted row.included row.live
+  obtain ⟨ctorRead, rhsRead⟩ :=
+    p.reads batch external slots row.plan row.checked row.accepted row.included row.live
+  rw [row.digestEq] at provider
+  obtain ⟨countEq, rfl, rfl⟩ := opening.unique good provider
+  exact ⟨provider, ctorRead, rhsRead, countEq, (external.address owner).symm.trans ctorRead,
+    (external.closed body).unique rhsRead⟩
 
 end Routing
 
@@ -123,7 +156,7 @@ structure TableAgreement (key : OracleCircuit) (params : Array F) (traces : List
     Prop where
   localRule : ∀ {recursor index : F} {digest : Digest} {count : F} {address hash : Digest}
       {rhs : VLean.Expr},
-    LocalItem key params events log recursor index digest →
+    LocalItem key params traces events log recursor index digest →
     Opens log count address hash digest → Reads log refs hash rhs →
     Γ.2.recItem (refs.slot (Address.read traces recursor)) index.val count.val (refs.slot address) rhs
   importRule : ∀ {recAddress : Digest} {index : Nat} {digest : Digest}
@@ -154,19 +187,16 @@ theorem readsRecItem (batch : Batch key params pvs heights traces events)
   intro recursor item count ctor rhs address hash first second digest ha hh hf hs hd
     owner body initial addOwner addBody itemRequest
   have opening := opens_of_requests compress ha hh hf hs hd initial addOwner addBody
-  have rhsRead := external.closed body
-  have ownerEq := external.address owner
   have recEq : d.slot recursor = refs.slot (Address.read traces recursor) := congrFun slots recursor
-  rw [recEq, ← ownerEq]
+  rw [recEq]
   rcases source_of_request batch checked replay compress functional good imports itemRequest with
     localRule | imported
   · obtain ⟨p, a, r, out, row⟩ := localRule
-    have provider := p.opens replay compress row.checked row.accepted row.included row.live
-    obtain ⟨_, read⟩ := p.reads batch external slots row.plan row.checked row.accepted row.included row.live
-    rw [row.digestEq] at provider
-    obtain ⟨rfl, rfl, rfl⟩ := opening.unique good provider
-    rw [← read.unique rhsRead]
-    exact tables.localRule ⟨p, a, r, out, row⟩ provider read
-  · exact tables.importRule imported opening rhsRead
+    obtain ⟨provider, ctorRead, rhsRead, countEq, ctorEq, rhsEq⟩ :=
+      row.binds_operands batch replay compress good external slots opening owner body
+    rw [countEq, ctorEq, rhsEq, ← ctorRead]
+    exact tables.localRule ⟨p, a, r, out, row⟩ provider rhsRead
+  · rw [← external.address owner]
+    exact tables.importRule imported opening (external.closed body)
 
 end VLean.K.RecItem

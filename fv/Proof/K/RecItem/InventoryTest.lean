@@ -16,6 +16,9 @@ set_option maxRecDepth 8192 in
 #print axioms imported_of_link
 #print axioms LocalPlan.opens
 #print axioms LocalPlan.reads
+#print axioms LocalPlan.chain_owner
+#print axioms LocalPlan.chain_position
+#print axioms LocalRow.binds_operands
 #print axioms source_of_request
 #print axioms readsRecItem
 
