@@ -6,7 +6,7 @@ import Proof.K.Nested.Occur.Rows
 set_option autoImplicit false
 namespace VLean.K.Nested.Close
 open Swirl
-open LevelNorm (Member Split on eq need natural notKind)
+open LevelNorm (Member Split on eq need natural)
 open Apps (exprRecord arrayRecord)
 
 local notation "c" => Swirl.Expr.cur
@@ -89,7 +89,7 @@ def closeCons (lams : Bool) : Member :=
     splits := [natural sel 38, natural sel 50] }
 
 def mapNil := member 175 66 [c 122, c 113, c 116, c 119, c 100, c 107, c 125, c 132]
-  (notKind 66 122 3 139 ++ notKind 66 122 12 141 ++ [on 66 (c 126), on 66 (c 133)])
+  (Occur.excludedKind 66 121 3 139 ++ Occur.excludedKind 66 121 12 141 ++ [on 66 (c 126), on 66 (c 133)])
   [arrayRecord 66 125, arrayRecord 66 132] ([113, 116, 119, 122].map (natural 66))
 
 def snocZeros (sel start prior entry : Nat) : List Swirl.Expr :=
@@ -116,7 +116,7 @@ def mapAbsPre := mapCons 73 6 129 159 [] [need 73 171 [c 113, c 116, c 129, c 15
 def mapRepF := mapCons 74 7 129 159 [] [need 74 176 [c 129, c 100, c 159]]
 def mapLInst := mapCons 75 8 129 159 [] [need 75 174 [c 129, c 107, c 159]]
 def mapFvType := mapCons 76 9 129 159 [eq 76 130 (k 1), eq 76 132 (c 159)] [exprRecord 76 129]
-def mapOther := mapCons 77 9 129 159 (notKind 77 130 1 189 ++ [eq 77 159 (c 129)])
+def mapOther := mapCons 77 9 129 159 (Occur.excludedKind 77 129 1 189 ++ [eq 77 159 (c 129)])
   [exprRecord 77 129]
 def mapInstLift := mapCons 78 10 129 159 [] [need 78 168 [c 129, c 100, c 113, c 159]]
 def mapErase := mapCons 79 11 129 159 [] [need 79 177 [c 129, c 159]]
