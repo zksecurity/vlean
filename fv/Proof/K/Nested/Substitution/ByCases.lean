@@ -51,7 +51,7 @@ def ReadsClLeq (traces : List (Option Trace)) (events : List Event) : Prop :=
         (level (positionalNames fun _ => .anonymous) (K.Levels.read traces l))
         (level (positionalNames fun _ => .anonymous) (K.Levels.read traces r)) (levelDiff diff)) = res
 
-private theorem code_eq_two {r : Option Bool} (h : levelResultCode r = 2) : r = some true := by
+theorem code_eq_two {r : Option Bool} (h : levelResultCode r = 2) : r = some true := by
   cases r with
   | none => exact (by decide : (0 : F) ≠ 2) h |>.elim
   | some b => cases b <;> first | rfl | exact (by decide : (1 : F) ≠ 2) h |>.elim

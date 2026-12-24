@@ -1,14 +1,18 @@
-import Proof.K.Nested.Substitution.ByCases
+import Proof.K.Nested.Substitution.Simplify
+import Proof.K.Nested.Substitution.ExpressionEquality
 
-/-! The structural nested substitution buses of the shared checked K batch,
-interpreted directly as con-leche's K30 and K22. -/
+/-! Nested substitution and related level functions of the shared checked K
+batch, interpreted as con-leche's K30, K22, and the level operations that use
+them. The comparator consumers take the meaning of ClLeq unit reads. -/
 
 set_option autoImplicit false
 namespace VLean.K.Nested.Substitution
 open Swirl Expressions CoreSoundness
 
 def checkInventory (key : OracleCircuit) : Bool :=
-  checkSubst key && checkSubstArray key && checkSubst1 key && checkExpr key && checkByCases key
+  checkSubst key && checkSubstArray key && checkSubst1 key && checkExpr key &&
+    checkByCases key && checkComb key && checkSimp key && checkLeqTop key &&
+    checkEquiv key && checkEquivList key && checkNever key && checkLvlEq key
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
