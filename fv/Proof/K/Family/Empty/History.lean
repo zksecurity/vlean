@@ -117,3 +117,6 @@ theorem empty_declared (checks : Checks key)
 
 end Batch
 end VLean.K.History
+
+#print axioms VLean.K.History.Batch.empty_admitted
+#print axioms VLean.K.History.Batch.empty_declared

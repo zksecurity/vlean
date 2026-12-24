@@ -178,3 +178,7 @@ theorem published_records (h : Judgment.Normal.Active params events rule r)
   recData := .inr ⟨_, List.mem_cons_self .., rfl, rfl, rfl⟩
 
 end VLean.K.Family.Empty
+
+#print axioms VLean.K.ExportCore.ActiveRow.empty_member
+#print axioms VLean.K.ExportCore.ActiveRow.empty_step
+#print axioms VLean.K.ExportCore.ActiveRow.empty_step_named
