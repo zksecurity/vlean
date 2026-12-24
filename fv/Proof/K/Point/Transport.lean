@@ -37,7 +37,8 @@ theorem Recorded.publish (history : Admits prior Γ)
         Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) q = true) ∧
       Below key params pvs traces events
         ((Judgment.decoder key params events slot traces).reading traces) Γ (rank route.air r).val) :
-    ∃ later Δ, (later = prior ∨ later = .point q :: prior) ∧ Admits later Δ ∧
+    ∃ later Δ, ((later = prior ∧ Δ = Γ) ∨
+      (later = .point q :: prior ∧ Δ = publishPoint Γ q ∧ Fresh Γ q.index)) ∧ Admits later Δ ∧
       Recorded log (Judgment.references log slot) name later ∧
       (∀ {ds ctx}, Admits ds ctx → later ⊆ ds → Published ctx q) := by
   by_cases fresh : Fresh Γ q.index
@@ -47,16 +48,17 @@ theorem Recorded.publish (history : Admits prior Γ)
     have names := recorded.newNames history labels label fresh
     have next := recorded.point binding label
     obtain ⟨auth, ih⟩ := new fresh
+    have unused := fresh
     rw [binding.index] at fresh
     subst q
     have step := h.pointStep (reserved := fun p => p.name ∈ Reserved.protectedNames →
       Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) p = true)
       (name := name (slot (route.entry params r).address)) checks batch member point ih fresh auth
-    exact ⟨_, _, .inr rfl, .point history names step, next,
+    exact ⟨_, _, .inr ⟨rfl, rfl, unused⟩, .point history names step, next,
       fun run inc => published_of_mem run (inc List.mem_cons_self)⟩
   · obtain ⟨old, mem, _, same, u, ty, _, pub, _⟩ :=
       recorded.reuse history distinct good binding fresh
-    exact ⟨_, _, .inl rfl, history, recorded, fun run inc =>
+    exact ⟨_, _, .inl ⟨rfl, rfl⟩, history, recorded, fun run inc =>
       (published_of_mem run (inc mem)).of_same_fields same u ty pub⟩
 
 theorem exported_fields {d : Reading} {n : ConLeche.Name} {id : Nat}
@@ -92,7 +94,8 @@ theorem Recorded.transport (history : Admits prior Γ)
         Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) q = true) ∧
       Below key params pvs traces events
         ((Judgment.decoder key params events slot traces).reading traces) Γ (rank route.air r).val) :
-    ∃ later Δ, (later = prior ∨ later = .point q :: prior) ∧ Admits later Δ ∧
+    ∃ later Δ, ((later = prior ∧ Δ = Γ) ∨
+      (later = .point q :: prior ∧ Δ = publishPoint Γ q ∧ Fresh Γ q.index)) ∧ Admits later Δ ∧
       Recorded log (Judgment.references log slot) name later ∧
       ¬Fresh Δ (slot (route.entry params r).address) ∧
       ∀ {ds ctx}, Admits ds ctx → later ⊆ ds →
