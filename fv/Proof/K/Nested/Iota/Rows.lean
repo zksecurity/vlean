@@ -56,6 +56,12 @@ theorem val_add {x y : F} (hx : x.val < 2 ^ 28) (hy : y.val < 2 ^ 28) :
   rw [Fin.val_add]
   omega
 
+theorem sub_val {x y z : F} (hx : x.val < 2 ^ 28) (hy : y.val < 2 ^ 28) (sum : x + y = z) :
+    x.val = z.val - y.val := by
+  have eq := congrArg Fin.val sum
+  rw [val_add hx hy] at eq
+  omega
+
 /-- A range-checked difference `y - x`. -/
 theorem le_at (live : Active params events m r) {x y : F} {e : Swirl.Expr} {lo hi : Nat}
     (small : x.val < 2 ^ 28) (split : ⟨c m.selector, e, lo, hi⟩ ∈ m.splits)
@@ -180,6 +186,19 @@ theorem not_const (set : Setting key params pvs heights traces events d) (names 
   rw [readTerm, decoded, construct]
   split <;> simp [term, Core.Primitive.Literal.expr]
   next tag => exact absurd (ht.symm.trans (Fin.ext tag)) kind
+
+theorem not_bvar (set : Setting key params pvs heights traces events d) (names : Names)
+    (live : Active params events m r) {start : Nat}
+    (record : Apps.exprRecord m.selector start ∈ m.reads) (kind : v (start+1) ≠ 0) (i : Nat) :
+    readTerm names d traces (v start) ≠ .bvar i := by
+  obtain ⟨row, decoded, ht, _⟩ := Apps.expr_at set.store live record
+  have sentinel : readExpr d traces (v start) ≠ .bvar 0 := fun same =>
+    kind ((Apps.sentinel_iff set.store (live.expr record).fields).mp same).1
+  rw [construct] at decoded
+  split at decoded
+  case h_1 tag => exact absurd (ht.symm.trans (Fin.ext tag)) kind
+  case h_12 => exact absurd decoded sentinel
+  all_goals simp [readTerm, decoded, term, Core.Primitive.Literal.expr]
 
 /-! ### Telescopes -/
 

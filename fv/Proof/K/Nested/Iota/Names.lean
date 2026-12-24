@@ -114,35 +114,56 @@ theorem lvlEq_names {names : Names} (distinct : Function.Injective names.levelPa
 
 /-! ### Level instantiation -/
 
-private theorem level_instantiate {names : Names} {us : List Level} {u : Level}
-    (bound : Core.lpb u ≤ us.length) : level names (substLevel (positionalLookup us) u) =
-      FamilySoundness.NestedSourceView.lvInst (us.map (level names)) u := by
+private theorem subst_get {ps : List ConLeche.Name} (nodup : ps.Nodup) {us : List ConLeche.Level}
+    (len : ps.length ≤ us.length) {i : Nat} (inside : i < ps.length) :
+    ConLeche.Level.subst.go ps us ps[i] = us[i] := by
+  induction ps generalizing us i with
+  | nil => exact absurd inside (by simp)
+  | cons p ps ih =>
+    obtain ⟨fresh, rest⟩ := List.nodup_cons.mp nodup
+    cases us with
+    | nil => exact absurd len (by simp)
+    | cons u us =>
+      cases i with
+      | zero => simp [ConLeche.Level.subst.go]
+      | succ i =>
+        have small : i < ps.length := by simpa using inside
+        have other : p ≠ ps[i] := fun same => fresh (same ▸ List.getElem_mem small)
+        simp only [ConLeche.Level.subst.go, List.getElem_cons_succ, ite_eq_right other]
+        exact ih rest (by simpa using len) small
+
+private theorem level_instantiate {names : Names} {ps : List ConLeche.Name} (nodup : ps.Nodup)
+    {us : List Level} (len : ps.length ≤ us.length) {u : Level} (bound : Core.lpb u ≤ ps.length) :
+    level names (substLevel (positionalLookup us) u) =
+      (level (declarationNames indexNames ps) u).subst ps (us.map (level names)) := by
   induction u with
   | param i =>
-    have inside : i < us.length := by simpa [Core.lpb] using bound
-    simp [substLevel, positionalLookup, FamilySoundness.NestedSourceView.lvInst,
-      List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem inside]
-  | _ => simp_all [substLevel, Core.lpb, level, FamilySoundness.NestedSourceView.lvInst, Nat.max_le]
+    have inside : i < ps.length := by simpa [Core.lpb] using bound
+    have there : i < us.length := by omega
+    simp only [substLevel, positionalLookup, level, declarationNames, ConLeche.Level.subst,
+      List.getElem?_eq_getElem inside, List.getElem?_eq_getElem there, Option.getD_some]
+    rw [subst_get nodup (by simpa using len) inside, List.getElem_map]
+  | _ => simp_all [substLevel, Core.lpb, level, ConLeche.Level.subst, Nat.max_le]
 
 /-- The type of a stored constant at given levels is con-leche's instantiation
-of its encoded type. -/
+of its encoded type. More levels than the constant has are ignored. -/
 theorem term_instantiate {names : Names} (named : Named names) {ps : List ConLeche.Name}
-    (nodup : ps.Nodup) {us : List Level} (len : us.length = ps.length) {e : VLean.Expr}
+    (nodup : ps.Nodup) {us : List Level} (len : ps.length ≤ us.length) {e : VLean.Expr}
     (bound : Core.exprLpb e ≤ ps.length) :
     term names id (substExpr (positionalLookup us) e) =
       (Core.Families.Nested.PublicCheck.encode ps e).instantiateLevelParams ps
         (us.map (level names)) := by
-  rw [Core.Families.Nested.PublicCheck.encode, FamilySoundness.NestedSourceView.instantiate_term
-    indexNames ps _ nodup (by rw [List.length_map]; exact len) e bound]
-  rw [← len] at bound
-  clear len nodup
+  unfold Core.Families.Nested.PublicCheck.encode
   induction e with
   | const slot levels =>
     have every := FamilySoundness.NestedSourceView.foldr_lpb_le (by simpa [Core.exprLpb] using bound)
-    simp only [substExpr, term, FamilySoundness.NestedSourceView.termI, List.map_map, named.constant]
+    simp only [substExpr, term, ConLeche.Expr.instantiateLevelParams, List.map_map, named.constant]
     congr 1
-    exact List.map_congr_left fun u hu => level_instantiate (every u hu)
-  | _ => simp_all [substExpr, Core.exprLpb, term, FamilySoundness.NestedSourceView.termI,
-      level_instantiate, Nat.max_le, named.constant]
+    exact List.map_congr_left fun u hu => level_instantiate nodup len (every u hu)
+  | sort u =>
+    simp only [substExpr, term, ConLeche.Expr.instantiateLevelParams,
+      level_instantiate nodup len (show Core.lpb u ≤ _ from bound)]
+  | _ => simp_all [substExpr, Core.exprLpb, term, ConLeche.Expr.instantiateLevelParams, Nat.max_le,
+      named.constant, declarationNames]
 
 end VLean.K.Nested.Iota
