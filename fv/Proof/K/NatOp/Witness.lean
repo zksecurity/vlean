@@ -14,9 +14,10 @@ reads the fifteen pinned digests.
 
 The theorems then use a small parameter array and three rows that
 `slotCells` computes for it. The parameters satisfy `Pins` and the rows
-are `Valid`, the class column of a row is not zero, and environments with
-a primitive and with an eliminator satisfy `Agrees` on a trace that holds
-such a row.
+are `Valid`, and the class column of a row is not zero. The slot store of
+a trace that holds such a row reads it at its index, and environments
+with a primitive and with an eliminator satisfy `Agrees` and
+`AddressAgrees` on that trace.
 
 The rows are single rows. No evaluation of the whole circuit is built
 here, so this is not a `Batch`. -/
@@ -345,6 +346,12 @@ theorem addRow_class : (cell addRow.cur 236).val = 1 := by
 def traces (row : Array F) : List (Option Trace) :=
   List.replicate 11 none ++ [some #[row]]
 
+/-- A live row is read by the slot store of its trace, at the index in
+its column 1. -/
+theorem row_read {row : Array F} (live : cell row 0 = 1) :
+    ReadAt (traces row) .slot #[row] 0 (cell row 1) (Store.slot.fields row) :=
+  ⟨rfl, Nat.zero_lt_one, live, rfl, rfl⟩
+
 /-- The only live row of the slot store of `traces row` is the row. -/
 theorem single {row : Array F} {trace : Trace} {j : Nat} {id : F} {fields : List F}
     (read : ReadAt (traces row) .slot trace j id fields) : fields = Store.slot.fields row := by
@@ -358,6 +365,28 @@ theorem single {row : Array F} {trace : Trace} {j : Nat} {id : F} {fields : List
   subst first
   exact read.fieldsEq
 
+/-- The slot store reads the row of the first pin at index 7, so the
+hypothesis of the agreement on primitives is met on its trace. -/
+theorem addRow_read :
+    ReadAt (traces addRow.cur) .slot #[addRow.cur] 0 7 (Store.slot.fields addRow.cur) := by
+  have index : cell addRow.cur 1 = 7 := (cell_frame addCells 1).trans (by decide +kernel)
+  exact index ▸ row_read addRow_valid.live
+
+/-- The slot store reads the row of the recursor at index 9, so the
+hypothesis of the agreement on eliminators is met on its trace. -/
+theorem recRow_read :
+    ReadAt (traces recRow.cur) .slot #[recRow.cur] 0 9 (Store.slot.fields recRow.cur) := by
+  have index : cell recRow.cur 1 = 9 := (cell_frame recCells 1).trans (by decide +kernel)
+  exact index ▸ row_read recRow_valid.live
+
+/-- The address of the row of the first pin is the first pin. -/
+theorem addRow_address : pinDigest small 0 = (Store.slot.fields addRow.cur).drop 15 := by
+  decide +kernel
+
+/-- The kind of the row of the recursor is 6. -/
+theorem recRow_kind : (Store.slot.fields recRow.cur).head? = some 6 := by
+  decide +kernel
+
 /-- An environment whose slots are primitives of class 1 agrees with a
 slot store that holds the row of the first pin. -/
 theorem addRow_agrees (d : Decoders) :
@@ -367,7 +396,7 @@ theorem addRow_agrees (d : Decoders) :
     subst fields
     have first : 0 = _ := Nat.succ.inj eq
     subst first
-    exact ⟨by decide, by decide +kernel⟩
+    exact ⟨by decide, addRow_address⟩
   eliminator _ on := by cases on
 
 /-- An environment whose slots are eliminators agrees with a slot store
@@ -378,6 +407,30 @@ theorem recRow_agrees (d : Decoders) :
   eliminator read _ := by
     have head := congrArg List.head? (single read)
     simp only [List.head?_cons] at head
-    exact .inl (Option.some.inj (head.trans (by decide +kernel)))
+    exact .inl (Option.some.inj (head.trans recRow_kind))
+
+/-- The agreement on primitives in a numbering of the declarations by
+their addresses, on the same environment and trace. -/
+theorem addRow_addressAgrees (slot : J0.Digest → Nat) :
+    AddressAgrees small slot { Admission.empty.1 with natOpClass := fun _ => 1 }
+      (traces addRow.cur) where
+  primitive read eq := by
+    have fields := single read
+    subst fields
+    have first : 0 = _ := Nat.succ.inj eq
+    subst first
+    exact ⟨by decide, addRow_address⟩
+  eliminator _ on := by cases on
+
+/-- The agreement on eliminators in a numbering of the declarations by
+their addresses, on the same environment and trace. -/
+theorem recRow_addressAgrees (slot : J0.Digest → Nat) :
+    AddressAgrees small slot { Admission.empty.1 with eliminator := fun _ => true }
+      (traces recRow.cur) where
+  primitive _ eq := (Nat.succ_ne_zero _ eq.symm).elim
+  eliminator read _ := by
+    have head := congrArg List.head? (single read)
+    simp only [List.head?_cons] at head
+    exact .inl (Option.some.inj (head.trans recRow_kind))
 
 end VLean.K.NatOp.Witness
