@@ -134,6 +134,27 @@ theorem closure_of_lookup {slots : Nat → Array SetupSlot} {key : OracleCircuit
   obtain ⟨-, -, rfl, rfl, rfl, rfl, -⟩ := fields
   exact provider.closure checked bounds
 
+/-- The bound on the subtrahend is needed: the difference wraps without it. -/
+example : ∃ universes lpb : F, (universes - lpb).val < 2 ^ 28 ∧ ¬lpb.val ≤ universes.val :=
+  ⟨0, -1, by decide, by decide⟩
+
+/-- A reading and a closed record hold together on a nonempty store: the
+record of `Sort (param 0)` at identifier 7 under one universe. -/
+example : ∃ (events : List Event) (decodes : F → VLean.Expr → Prop),
+    ExprReading events decodes ∧ ClosedRecord events 7 1 ∧
+    decodes 7 (.sort (.param 0)) ∧ Core.Families.Closed 1 (.sort (.param 0)) := by
+  let events : List Event := [((3, [7, 2, 0, 0, 0, 0, 0, 1, 0]), 1)]
+  let decodes : F → VLean.Expr → Prop := fun id e => id = 7 ∧ e = .sort (.param 0)
+  have reading : ExprReading events decodes := by
+    intro id kind x y z lbr fvb lpb ax e sent term
+    simp only [events, List.mem_singleton, Prod.mk.injEq, List.cons.injEq] at sent
+    obtain ⟨⟨-, -, -, -, -, -, rfl, rfl, rfl, -⟩, -⟩ := sent
+    obtain ⟨-, rfl⟩ := term
+    exact ⟨rfl, rfl, rfl, by decide⟩
+  have record : ClosedRecord events 7 1 :=
+    ⟨2, 0, 0, 0, 0, 0, 1, 0, List.mem_singleton.mpr rfl, rfl, rfl, by decide⟩
+  exact ⟨events, decodes, reading, record, ⟨rfl, rfl⟩, record.closed reading ⟨rfl, rfl⟩⟩
+
 #print axioms ClosedRecord.closed
 #print axioms closure_of_lookup
 
