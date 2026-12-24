@@ -110,7 +110,8 @@ theorem entry_of_slot (store : Store key params pvs heights traces events d)
       (width := 24) (by decide)) same
     subst same
     exact ⟨placed.facts.former_rank.trans placed.rank,
-      ⟨(member d traces labels e).former, .former i, (block d traces labels r es).numUniverses⟩, List.mem_append_left _ (List.mem_append_left _
+      ⟨(member d traces labels e).former, .former i, (block d traces labels r es).numUniverses⟩,
+      List.mem_append_left _ (List.mem_append_left _
       (List.mem_map.mpr ⟨(member d traces labels e, i), listed at_, rfl⟩)), rfl,
       (former_universes store levels sealed labels at_).1, rfl⟩
   · obtain ⟨i, at_⟩ := List.mem_iff_getElem?.mp mem
@@ -243,6 +244,26 @@ private theorem active_of_route (batch : Batch key params pvs heights traces eve
   exact ⟨gate ▸ active.live, fun mem => (row_total active.accepted).1 _ (zeros _ mem),
     fun mem => active.included _ (L.row_emit active.accepted (reads _ mem)),
     fun mem on => (Range.split_of_row batch.bounds active.accepted active.included (splits _ mem) on).2⟩
+
+/-- Any record at the slot of an export has the fields of a slot record. -/
+theorem record_of_export (batch : Batch key params pvs heights traces events)
+    (checked : Seal.checkInventory key = true) (airMem : a ∈ key.circuit.airs)
+    (active : ActiveRow route a params t out events) (air : route.air = 212) {kind arity ty : F} {rest : List F}
+    (read : ((7, cell t.cur route.occurrence :: kind :: arity :: ty :: rest), (1 : F)) ∈ events) :
+    ∃ value hasValue ax last tail, rest = value :: hasValue :: ax :: last :: tail := by
+  have shape {start : Nat} (sent : ((7, L.cols t.cur start 24), (1 : F)) ∈ events)
+      (same : cell t.cur route.occurrence = cell t.cur start) :
+      ∃ value hasValue ax last tail, rest = value :: hasValue :: ax :: last :: tail := by
+    rw [same] at read
+    have fields := record_agree batch (by decide) read sent
+    exact ⟨_, _, _, _, _, congrArg (List.drop 3) fields⟩
+  rcases route_cases active.listed air with rfl | rfl | rfl
+  · exact shape ((active_of_route batch checked airMem active (m := Seal.member) (by simp [Seal.rows]) rfl
+      rfl).record (bus := 7) (start := 29) (width := 24) (by decide)) rfl
+  · exact shape ((active_of_route batch checked airMem active (m := Seal.member) (by simp [Seal.rows]) rfl
+      rfl).record (bus := 7) (start := 233) (width := 24) (by decide)) rfl
+  · exact shape ((active_of_route batch checked airMem active (m := Seal.ctor) (by simp [Seal.rows]) rfl
+      rfl).record (bus := 7) (start := 166) (width := 24) (by decide)) rfl
 
 /-- **Each export of AIR 212 names a slot of a sealed block.** The row need not
 be in the lists of the seal. -/
