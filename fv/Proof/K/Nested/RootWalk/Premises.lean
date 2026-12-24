@@ -178,6 +178,13 @@ theorem lt_of_gap {left right gap : F} (small : left.val < 2 ^ 28) (range : gap.
   rw [Fin.val_add, next, Nat.mod_eq_of_lt (by omega)] at val
   omega
 
+/-- A difference with a range check is the difference of the values. -/
+theorem gap_val {left right gap : F} (small : left.val < 2 ^ 29) (range : gap.val < 2 ^ 28)
+    (same : gap = right - left) : left.val + gap.val = right.val := by
+  have sum : left + gap = right := by grind
+  have val := congrArg Fin.val sum
+  rwa [Fin.val_add, Nat.mod_eq_of_lt (by omega)] at val
+
 /-- Checked layouts of the helper providers. -/
 structure HelperChecks (key : OracleCircuit) : Prop where
   apart : Apart.HelperChecks key
@@ -218,6 +225,14 @@ theorem names_get (store : Store key params pvs heights traces events (Arrays.wi
     (readExpr (Arrays.withLevels d traces) traces))
   change (Arrays.readArray (Arrays.withLevels d traces) traces xs)[j.val]? = _ at found
   simp [readN, Replace.readNames, List.getElem?_map, found]
+
+theorem terms_get (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
+    (checks : HelperChecks key) {xs j x : F} (sent : Unit events 8 [xs, j, x]) :
+    (readA B d traces xs)[j.val]? = some (readE B d traces x) := by
+  have found := lookupExpr (Arrays.get store.batch store.arrays checks.apart.infer.get sent
+    (readExpr (Arrays.withLevels d traces) traces))
+  change (Arrays.readArray (Arrays.withLevels d traces) traces xs)[j.val]? = _ at found
+  simp [readA, readE, Shift.readTerm, Shift.readTerms, List.getElem?_map, found]
 
 theorem names_concat
     (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
