@@ -39,6 +39,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   leaves : checkLeaves key = true
   levelEq : Arrays.Equality.checkInventory key = true
   equalities : Equality.checkEquality key = true
+  constants : Constants.checkInventory key = true
   binders : Binders.checkInventory key = true
   apps : Application.checkInventory key = true
   single : Rule.checkSingle key = true
@@ -133,6 +134,8 @@ theorem judgments_of_batch
     (guards : Equality.ShapeGuards (d.reading traces) Γ events)
     (norms : Equality.LevelNorms (d.reading traces) events)
     (kinds : Equality.SlotKinds Γ.1 d events)
+    (levelInst : Constants.ReadsLInstS d traces events)
+    (declarations : Constants.ReadsConstType key params pvs traces events d Γ)
     (rules : Remaining key params pvs traces events (d.reading traces) Γ (2 ^ 28)) :
     Point.Below key params pvs traces events (d.reading traces) Γ (2 ^ 28) ∧
     ∀ e, Exported log events e → Meaning Γ (readDigest log refs) log e := by
@@ -151,7 +154,7 @@ theorem judgments_of_batch
     inv.apps inv.single inv.reductions inv.lets inv.binders localStore inst
     (Abstraction.readsAbs localStore inv.abs) imax pinned replay
     inv.equalities (batch.readsTerms inv.expressions store.agrees) guards norms
-    inv.levelEq store.arrays kinds rules
+    inv.levelEq store.arrays kinds inv.constants levelInst declarations rules
   exact ⟨rows, fun _ e => e.of_rows good operands routing rows⟩
 
 end VLean.K.Judgment

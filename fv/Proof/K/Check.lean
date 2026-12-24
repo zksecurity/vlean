@@ -24,6 +24,7 @@ import Proof.K.Abstraction.Rows
 import Proof.K.Spine.Rows
 import Proof.K.Arrays.Equality
 import Proof.K.Judgment.Binders.Rows
+import Proof.K.Judgment.Constants.Rows
 import Proof.K.LevelHash.Routing
 import Proof.K.Slot.Inventory
 import Proof.K.Expressions.Air
@@ -161,6 +162,9 @@ def checkConcrete : IO Unit := do
   unless Judgment.checkLeaves candidate do
     throw (IO.userError "K variable or sort typing rule changed")
   IO.println "Matched Check and Infer for free variables and sorts in AIRs 133, 136, 143 and 146"
+  unless Judgment.Constants.checkInventory candidate do
+    throw (IO.userError "K constant typing or declaration rank layout changed")
+  IO.println "Matched AIRs 137 and 147 and every ConstType provider rank"
   unless Judgment.Binders.checkInventory candidate do
     throw (IO.userError "K binder rule layout changed")
   IO.println "Matched the Check and Infer lambda and Pi rules in AIRs 140, 142, 149 and 151"

@@ -1354,6 +1354,17 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Judgment.Equality.Active.const_same",
             "VLean.K.Judgment.Equality.defeq_of_const",
         ],
+        "Proof.K.Judgment.Constants.DeclarationRanks": [
+            "VLean.K.Judgment.Constants.declaration_rank",
+        ],
+        "Proof.K.Judgment.Constants.Rows": [
+            "VLean.K.Judgment.Constants.of_provider",
+        ],
+        "Proof.K.Judgment.Constants": [
+            "VLean.K.Judgment.Constants.Active.declarationDescent",
+            "VLean.K.Judgment.Constants.check_const_row",
+            "VLean.K.Judgment.Constants.infer_const_row",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

@@ -4,6 +4,7 @@ import Proof.K.Judgment.Equality
 import Proof.K.Judgment.Application
 import Proof.K.Judgment.CheckLet
 import Proof.K.Judgment.Binders
+import Proof.K.Judgment.Constants
 
 /-! Simultaneous induction on the natural rank carried in four K
 judgment messages. The induction hypothesis is the one used directly
@@ -29,7 +30,7 @@ namespace Judgment
 
 /-- The non-import rules may only use judgments at strictly smaller
 ranks. The induction handles imports, Check and Infer leaves,
-applications, binders, lets, Check-to-Infer, four reductions and the conversion
+constants, applications, binders, lets, Check-to-Infer, four reductions and the conversion
 rules listed in Equality.solved. -/
 structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Reading) (Γ : Context)
@@ -37,11 +38,11 @@ structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array 
   check : ∀ {x y k : F} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 18 [x, y, k] →
-    route.air ∉ [36,133,136,138,139,140,141,142] → Check Γ.1 Γ.2 (d.expr x) (d.expr y)
+    route.air ∉ [36,133,136,137,138,139,140,141,142] → Check Γ.1 Γ.2 (d.expr x) (d.expr y)
   infer : ∀ {x y k : F} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 19 [x, y, k] →
-    route.air ∉ [38,143,146,148,149,150,151,152] →
+    route.air ∉ [38,143,146,147,148,149,150,151,152] →
     Infer Γ.1 Γ.2 (d.expr x) (d.expr y)
   red : ∀ {x y k : F} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
@@ -79,6 +80,9 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (levelEq : Arrays.Equality.checkInventory key = true)
     (arrays : ∀ i, dec.readLevels i = (Arrays.Kind.level.read traces i).map dec.readLevel)
     (kinds : Equality.SlotKinds Γ.1 dec events)
+    (constants : Constants.checkInventory key = true)
+    (levelInst : Constants.ReadsLInstS dec traces events)
+    (declarations : Constants.ReadsConstType key params pvs traces events dec Γ)
     (steps : Remaining key params pvs traces events (dec.reading traces) Γ limit) :
     Below key params pvs traces events (dec.reading traces) Γ limit := by
   suffices ∀ n ≤ limit, Below key params pvs traces events (dec.reading traces) Γ n from this limit le_rfl
@@ -98,6 +102,9 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       by_cases leaf : route.air = 133 ∨ route.air = 136
       · exact check_of_leaf inventory store provider leaf Γ
       have ih := earlier.mono (Nat.le_of_lt_succ lt)
+      by_cases constant : route.air = 137
+      · exact Constants.check_const_row constants routing localStore arrays levelInst declarations
+          provider constant ih
       by_cases supported : route.air ∈ [138,139,140,141,142]
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at supported
         rcases supported with app | openApp | lam | letRule | pi
@@ -114,6 +121,9 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       by_cases leaf : route.air = 143 ∨ route.air = 146
       · exact (typing_of_leaf inventory store provider (by simp; tauto) Γ).2
       have ih := earlier.mono (Nat.le_of_lt_succ lt)
+      by_cases constant : route.air = 147
+      · exact Constants.infer_const_row constants routing localStore arrays levelInst declarations
+          provider constant ih
       by_cases fromCheck : route.air = 152
       · exact infer_of_check_row inferRule routing provider fromCheck ih
       by_cases app : route.air = 148

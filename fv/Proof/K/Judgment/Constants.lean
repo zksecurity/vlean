@@ -2,7 +2,7 @@ import Proof.K.Judgment.Constants.Rows
 import Proof.K.Arrays.Levels
 
 /-! The constant cases of the simultaneous K judgment induction.
-The canonical level-array equality is reflexive for `Judgment.decoder`. -/
+The two cases share the level array interpretation used by constant conversion. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Constants
@@ -58,7 +58,7 @@ private theorem slotRow (h : Active events r) (batch : Batch key params pvs heig
 
 private theorem typing (h : Active events r) (inventory : checkInventory key = true)
     (store : Store key params pvs heights traces events d)
-    (levels : d.readLevels = Arrays.readLevels traces)
+    (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (inst : ReadsLInstS d traces events)
     (decl : ReadsConstType key params pvs traces events d Γ)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 61).val) :
@@ -70,7 +70,7 @@ private theorem typing (h : Active events r) (inventory : checkInventory key = t
     simpa [construct, tag, slot, us, h.tag, h.subjectSlot, h.subjectLevels] using eq
   have array := Arrays.view (b := .level) store.batch store.arrays h.levels
   have arity : (d.readLevels (cell r.cur 55)).length = (cell r.cur 43).val := by
-    simpa [levels, Arrays.readLevels, h.arity] using array.length
+    simpa [levels, h.arity] using array.length
   obtain ⟨lt, provider⟩ := h.declarationDescent store.batch inventory
   have below : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 66).val :=
     ⟨fun k => ih.check (k.trans lt), fun k => ih.infer (k.trans lt),
@@ -90,7 +90,7 @@ private theorem typing (h : Active events r) (inventory : checkInventory key = t
 theorem check_const_row (inventory : checkInventory key = true)
     (routing : Routing key params pvs traces events)
     (store : Store key params pvs heights traces events d)
-    (levels : d.readLevels = Arrays.readLevels traces)
+    (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (inst : ReadsLInstS d traces events)
     (decl : ReadsConstType key params pvs traces events d Γ)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 18 [x,y,rank])
@@ -104,7 +104,7 @@ theorem check_const_row (inventory : checkInventory key = true)
 theorem infer_const_row (inventory : checkInventory key = true)
     (routing : Routing key params pvs traces events)
     (store : Store key params pvs heights traces events d)
-    (levels : d.readLevels = Arrays.readLevels traces)
+    (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (inst : ReadsLInstS d traces events)
     (decl : ReadsConstType key params pvs traces events d Γ)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 19 [x,y,rank])
