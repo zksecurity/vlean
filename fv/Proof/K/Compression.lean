@@ -84,4 +84,26 @@ theorem request_in_final_log {slots : Nat → Array SetupSlot} {key : OracleCirc
   rw [hm]
   exact requestOutput_of_message p row.1 feedForward
 
+theorem call_of_request {slots : Nat → Array SetupSlot} {key : OracleCircuit}
+    {p : Equiv.Perm Block} {seen : Finset Block} {params : Array F}
+    {w : Witness} {events : List Event}
+    (decoded : Generated.decodeCheckedKernel slots = some key)
+    (rows : RowsChecked p seen key params w []) (noRequests : w.requests = [])
+    (evaluated : evaluate key.circuit params w.publicValues w.heights w.traces = some events)
+    (a b raw : J0.Digest) (ha : a.length = 8) (hb : b.length = 8) (_ : raw.length = 8)
+    (sent : ((2, a ++ b ++ raw), (1 : F)) ∈ events) :
+    J0.Call.mk a b (List.zipWith (· + ·) raw a) ∈ J0.Encoding.logOf p seen := by
+  have bus : key.compressBus = 2 := by
+    have d := (Generated.decodeCircuitChecked_iff.mp
+      (Generated.decodeCheckedKernel_iff.mp decoded).1).1
+    simp only [Generated.decodeCircuit, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.pure_def, Option.some.injEq] at d
+    obtain ⟨_, _, _, _, rfl⟩ := d
+    rfl
+  rw [← bus] at sent
+  obtain ⟨input, _, eq, logged, _⟩ := request_in_final_log decoded rows noRequests evaluated sent
+  obtain ⟨ab, rfl⟩ := List.append_inj eq (by simp [ha, hb])
+  obtain ⟨rfl, rfl⟩ := List.append_inj ab (by simp [ha])
+  exact logged
+
 end VLean.K.Compression
