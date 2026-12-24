@@ -295,4 +295,47 @@ def checkLBB (key : OracleCircuit) : Bool := Judgment.Normal.checkBus key 194 lb
 def checkNoFv (key : OracleCircuit) : Bool := Judgment.Normal.checkBus key 195 noFvMembers
 def checkScopeA (key : OracleCircuit) : Bool := Judgment.Normal.checkBus key 196 scopeArrayMembers
 
+
+def lpNode (sel : Nat) (guard : List Swirl.Expr) (children : List (Nat × Nat)) :=
+  member 190 sel [c 115, c 127, c 124] guard
+    (exprRecord sel 115 :: children.map (fun (bus, e) => need sel bus [c e, c 127, c 124]))
+
+def lpTag (sel : Nat) (tag : F) (children : List (Nat × Nat)) :=
+  lpNode sel [kind sel 115 tag] children
+
+def lpBound : Member :=
+  { air := 251, selector := 4, mult := 126, bus := 190, message := [c 7, c 19, c 16],
+    zeros := [on 4 (c 19)], reads := [exprRecord 4 7],
+    splits := [splitAt 4 (c 14 *ₑ k (-1) +ₑ c 16) 22] }
+
+def lpMembers : List Member :=
+  [lpTag 54 0 [], lpTag 55 1 [(190, 118)], lpTag 56 2 [(191, 117)], lpTag 57 3 [(192, 118)],
+    lpTag 58 4 [(190, 117), (190, 118)], lpTag 59 5 [(190, 117), (190, 118)],
+    lpTag 60 6 [(190, 117), (190, 118)], lpTag 61 7 [(190, 117), (190, 118), (190, 119)],
+    lpNode 62 (literal 62 115 130) [], lpTag 63 8 [(190, 119)], lpBound]
+
+def lvNode (sel : Nat) (tag : F) (children : List Nat) (splits : List Split := []) :=
+  member 191 sel [c 118, c 125, c 115] [kind sel 118 tag]
+    (LevelNorm.level sel 118 :: children.map (fun l => need sel 191 [c l, c 125, c 115])) splits
+
+def lvParam := lvNode 68 1 []
+  [natural 68 125, splitAt 68 (c 120 +ₑ c 125 *ₑ k (-1)) 128,
+    splitAt 68 (k (-1) +ₑ c 115 +ₑ c 120 *ₑ k (-1)) 130]
+
+def lvMembers : List Member :=
+  [lvNode 64 0 [], lvNode 65 2 [120], lvNode 66 3 [120, 121], lvNode 67 4 [120, 121], lvParam]
+
+def lvArrayNil := member 192 69 [c 121, c 118, c 115] [on 69 (c 122)] [LevelNorm.array 69 121]
+
+def lvArrayCons := member 192 70 [c 146, c 125, c 122]
+  [on 70 (c 129), eq 70 141 (k 1), eq 70 142 (c 128), eq 70 143 (c 115)]
+  [LevelNorm.array 70 128, LevelNorm.array 70 140, need 70 221 [c 140, c 134, c 146],
+    need 70 191 [c 115, c 125, c 122], need 70 192 [c 134, c 125, c 122]]
+
+def lvArrayMembers : List Member := [lvArrayNil, lvArrayCons]
+
+def checkLpIn (key : OracleCircuit) : Bool := Judgment.Normal.checkBus key 190 lpMembers
+def checkLvIn (key : OracleCircuit) : Bool := Judgment.Normal.checkBus key 191 lvMembers
+def checkLvInA (key : OracleCircuit) : Bool := Judgment.Normal.checkBus key 192 lvArrayMembers
+
 end VLean.K.Nested.Occur

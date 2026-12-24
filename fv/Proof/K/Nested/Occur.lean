@@ -1,3 +1,4 @@
+import Proof.K.Nested.Occur.LevelRange
 import Proof.K.Nested.Occur.Depth
 import Proof.K.Nested.Occur.Scope
 import Proof.K.Nested.Occur.Bounds
@@ -13,7 +14,7 @@ actual bus 46 requests. The array lookup uses the checked K Get inventory. -/
 set_option autoImplicit false
 namespace VLean.K.Nested.Occur
 open Swirl Expressions
-open CoreSoundness (Names)
+open CoreSoundness (Names level)
 open Shift (readTerm readTerms)
 open Core.Families.Nested.PublicCheck (mentionsAny piDomainsMention)
 
@@ -162,5 +163,38 @@ theorem npScopeA_of_checked_batch (keyChecks : KeyChecks key)
     ∀ x ∈ (readTerms names d witness.traces xs).drop j.val, x.bvarB = 0 ∧ x.fvarB ≤ depth.val :=
   npScopeA_of_request ⟨batch.expressionBatch keyChecks stores, expressions, arrays, agrees⟩
     checked get names sent
+
+theorem npLvIn_of_checked_batch (keyChecks : KeyChecks key)
+    (batch : CheckedBatch key params p seen witness imports exports events trace)
+    (stores : Stores.checkInventory key = true)
+    (levels : Levels.checkAir key = true) (checked : checkLvIn key = true)
+    (names : Names) {l lo hi : F} (sent : ((191, [l, lo, hi]), (1 : F)) ∈ events) :
+    (level names (Levels.read witness.traces l)).allParamsDefined (paramNames names lo.val hi.val) = true :=
+  npLvIn_of_request (batch.expressionBatch keyChecks stores) levels checked names sent
+
+theorem npLvInA_of_checked_batch (keyChecks : KeyChecks key)
+    (batch : CheckedBatch key params p seen witness imports exports events trace)
+    (stores : Stores.checkInventory key = true)
+    (arrays : Arrays.checkInventory key = true)
+    (levels : Levels.checkAir key = true)
+    (concat : Nested.Levels.checkLConcat key = true)
+    (lv : checkLvIn key = true) (checked : checkLvInA key = true)
+    (names : Names) {us lo hi : F} (sent : ((192, [us, lo, hi]), (1 : F)) ∈ events) :
+    ((Arrays.readLevels witness.traces us).map (level names)).all
+      (ConLeche.Level.allParamsDefined (paramNames names lo.val hi.val)) = true :=
+  npLvInA_of_request (batch.expressionBatch keyChecks stores) levels arrays concat lv checked names sent
+
+theorem npLpIn_of_checked_batch (keyChecks : KeyChecks key)
+    (batch : CheckedBatch key params p seen witness imports exports events trace)
+    (stores : Stores.checkInventory key = true)
+    (expressions : Expressions.checkInventory key = true)
+    (arrays : Arrays.checkInventory key = true) (agrees : d.Agrees witness.traces events)
+    (levels : Levels.checkAir key = true) (concat : Nested.Levels.checkLConcat key = true)
+    (lv : checkLvIn key = true) (lva : checkLvInA key = true) (checked : checkLpIn key = true)
+    (readings : LevelRangeReads d witness.traces events)
+    (names : Names) {e lo hi : F} (sent : ((190, [e, lo, hi]), (1 : F)) ∈ events) :
+    (readTerm names d witness.traces e).allLevelParamsDefined (paramNames names lo.val hi.val) = true :=
+  npLpIn_of_request ⟨batch.expressionBatch keyChecks stores, expressions, arrays, agrees⟩
+    levels concat lv lva checked readings names sent
 
 end VLean.K.Nested.Occur
