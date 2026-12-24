@@ -2209,6 +2209,19 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.History.Batch.serve_quotient",
             "VLean.K.History.Batch.exports_of_install",
         ],
+        "Proof.K.History.PrimitiveNames.Environment": [
+            "VLean.K.History.eagerReduce_mem_historyEntries",
+            "VLean.K.History.natOpClass_mem_historyEntries",
+            "VLean.K.History.natOpClass_of_mem_historyEntries",
+            "VLean.K.History.natAddClass_of_mem_historyEntries",
+        ],
+        "Proof.K.History.PrimitiveNames": [
+            "VLean.K.History.Admitted.eager_address",
+            "VLean.K.History.Batch.eager_of_name",
+            "VLean.K.History.Admitted.primitive_address",
+            "VLean.K.History.Admitted.primitive_of_names",
+            "VLean.K.History.Admitted.addition_of_name",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
