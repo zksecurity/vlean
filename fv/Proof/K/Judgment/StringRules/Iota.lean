@@ -455,4 +455,87 @@ theorem red_iota_string_row {route : Route} {a : Air} {trace : Trace} {pv : Arra
     (firing_row h reads concatReads tails former predicates declarations rules decl certificates
       ih) closed)) (fun _ premise => premise)
 
+/-- Without a certificate request in the batch the certificate premise
+holds: every `red-iota-string` row of such a batch fires on a positive
+family, and register 251 is interpreted from `ReadsRules` alone. -/
+theorem ReadsCertificate.of_absent {limit : Nat}
+    (absent : ∀ message : List F, ((160, message), (1 : F)) ∉ events) :
+    ReadsCertificate key params pvs traces events d Γ limit :=
+  fun sent => (absent _ sent).elim
+
+/-- The declaration reads are satisfiable with a unit request on each of
+their buses, and with every premise of the rule read met: a constructor at
+slot identifier 1, a recursor with three universe parameters at slot
+identifier 2, the public expression 4, the constructor as the member at
+ordinal 2 of the family at slot identifier 7, and rule 0 of the recursor,
+whose hash absorbs two fields, the address of the constructor and the hash
+of the expression. -/
+example (d : Decoders) :
+    ∃ (Γ : Context) (events : List Event), ReadsRules Γ d [] events ∧
+      ((7, [1, 5, 9]), (1 : F)) ∈ events ∧ ((7, [2, 6, 3, 9]), (1 : F)) ∈ events ∧
+      ((128, [4, 0]), (1 : F)) ∈ events ∧ ((86, [1, 7, 2]), (1 : F)) ∈ events ∧
+      ((28, 1 :: List.replicate 8 1), (1 : F)) ∈ events ∧
+      ((29, 4 :: List.replicate 8 4), (1 : F)) ∈ events ∧
+      ((2, List.replicate 8 0 ++ [71, 2] ++ List.replicate 6 0 ++ List.replicate 8 2), (1 : F)) ∈
+        events ∧
+      Absorbs events (List.replicate 8 2) (List.replicate 8 1) (List.replicate 8 3) ∧
+      Absorbs events (List.replicate 8 3) (List.replicate 8 4) (List.replicate 8 5) ∧
+      ((82, 2 :: 0 :: List.replicate 8 5), (1 : F)) ∈ events := by
+  refine ⟨({ Admission.empty.1 with kind := fun _ => .ctorSlot },
+      { RecursorRows.emptyDeclarations with
+        universeCount := fun _ => 3
+        ctorOf := fun ctor ind ordinal => ctor = d.slot 1 ∧ ind = d.slot 7 ∧ ordinal = 2
+        recItem := fun recursor item fields ctor rhs => recursor = d.slot 2 ∧ item = 0 ∧
+          fields = 2 ∧ ctor = d.slot 1 ∧ rhs = readExpr d [] 4 }),
+    [((7, [1, 5, 9]), 1), ((7, [2, 6, 3, 9]), 1), ((128, [4, 0]), 1), ((86, [1, 7, 2]), 1),
+      ((28, 1 :: List.replicate 8 1), 1), ((29, 4 :: List.replicate 8 4), 1),
+      ((2, List.replicate 8 0 ++ [71, 2] ++ List.replicate 6 0 ++ List.replicate 8 2), 1),
+      ((2, List.replicate 8 2 ++ List.replicate 8 1 ++
+        List.zipWith (· - ·) (List.replicate 8 3) (List.replicate 8 2)), 1),
+      ((2, List.replicate 8 3 ++ List.replicate 8 4 ++
+        List.zipWith (· - ·) (List.replicate 8 5) (List.replicate 8 3)), 1),
+      ((82, 2 :: 0 :: List.replicate 8 5), 1)],
+    ⟨fun _ => rfl, ?_, fun _ => rfl, ?_, ?_⟩, by decide, by decide, by decide, by decide,
+    by decide, by decide, by decide, by unfold Absorbs; decide, by unfold Absorbs; decide,
+    by decide⟩
+  · intro i u tail sent
+    simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
+    rcases sent with ⟨⟨-, -, bad, -⟩, -⟩ | ⟨⟨-, -, -, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
+      ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
+      ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
+    all_goals first | rfl | exact absurd bad (by decide)
+  · intro i ind j sent
+    simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
+    rcases sent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
+      ⟨⟨-, rfl, rfl, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
+      ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
+    all_goals first | exact ⟨rfl, rfl, rfl⟩ | exact absurd bad (by decide)
+  · intro recursor item ctor rhs nf address digest seed state rule _ _ _ _ _ addressSent
+      digestSent seedSent _ _ request
+    simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq]
+      at addressSent digestSent request
+    simp only [List.replicate, List.zipWith, List.cons_append, List.nil_append, List.mem_cons,
+      List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at seedSent
+    obtain rfl : ctor = 1 := by
+      rcases addressSent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
+        ⟨⟨-, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
+        ⟨⟨bad, -⟩, -⟩
+      all_goals first | rfl | exact absurd bad (by decide)
+    obtain rfl : rhs = 4 := by
+      rcases digestSent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
+        ⟨⟨bad, -⟩, -⟩ | ⟨⟨-, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
+        ⟨⟨bad, -⟩, -⟩
+      all_goals first | rfl | exact absurd bad (by decide)
+    obtain ⟨rfl, rfl⟩ : recursor = 2 ∧ item = 0 := by
+      rcases request with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
+        ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
+        ⟨⟨-, rfl, rfl, -⟩, -⟩
+      all_goals first | exact ⟨rfl, rfl⟩ | exact absurd bad (by decide)
+    obtain rfl : nf = 2 := by
+      rcases seedSent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
+        ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨-, -, -, -, -, -, -, -, -, -, rfl, -⟩, -⟩ |
+        ⟨⟨-, bad, -⟩, -⟩ | ⟨⟨-, bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
+      all_goals first | rfl | exact absurd bad (by decide)
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
 end VLean.K.Judgment.StringRules
