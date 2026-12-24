@@ -28,7 +28,7 @@ to the importing batch and are not part of the fact digest. -/
 def Imported (log : Log) (valid : Entry → Prop) (events : List Event)
     (kind : Nat) (x y : F) : Prop :=
   ∃ (e : Entry) (left right : Digest) (lx ly : F),
-    valid e ∧ Opens log kind left right e.address ∧
+    valid e ∧ Hash log 73 [] e.info ∧ Opens log kind left right e.address ∧
     ((118, x :: lx :: left), (1 : F)) ∈ events ∧
     ((118, y :: ly :: right), (1 : F)) ∈ events
 
@@ -44,7 +44,7 @@ private theorem from_layout {b : Layout} {key : OracleCircuit} {a : Air} {params
     b.imported listed isImport checked air accepted included live setup compress good prior
   unfold Layout.Operands at ops
   rw [isImport] at ops addr
-  exact ⟨_, _, _, _, _, backed, addr, ops⟩
+  exact ⟨_, _, _, _, _, backed, setup.info, addr, ops⟩
 
 /-- The five zero-rank register layouts in the routed provider inventory. -/
 def ImportMessage (log : Log) (valid : Entry → Prop) (events : List Event)

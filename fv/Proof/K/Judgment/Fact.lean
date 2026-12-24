@@ -1,5 +1,4 @@
 import Proof.K.Judgment.DeclarationTypes
-import Proof.K.ExportCore.Static
 
 /-! Interpretation of exported judgments. The expression cases use
 the judgment derivations in the exporting batch. A level comparison
@@ -8,20 +7,10 @@ has a distinct fact header. None of the five carries a declaration type. -/
 set_option autoImplicit false
 namespace VLean.K.Judgment
 open Swirl J0 Expressions ExportCore Core.Families
-open private staticLayout from Proof.K.ExportCore.Static
-attribute [local irreducible] SetupData.literals SetupData.steps SetupData.roots
 
 variable {key : OracleCircuit} {a : Air} {params : Array F} {r : Frame}
   {events out : List Event} {log : Log} {arena : Nat → Vector F 8}
   {route : Route} {bus : Nat} {index : F} {core : Digest}
-
-theorem fact_header (replay : SetupReplay arena params log) :
-    Hash log 73 [] (paramDigest params 304) := by
-  obtain ⟨size, z, fact, _, _, h0, _, _, _, _, _, _, root, _⟩ := staticLayout
-  have hf := replay.step _ _ _ h0
-  rw [size, replay.literal _ _ z, replay.literal _ _ fact] at hf
-  rw [show 304 = 16 * 19 by rfl, root_digest replay root]
-  exact .step hf .done
 
 theorem fact_has_no_type {info ty : Digest} {arity : F}
     (good : ¬Bad log) (infoHeader : Hash log 73 [] info) :
@@ -119,16 +108,17 @@ theorem entryMeaning_of_fact {Γ : Context} {refs : References}
     simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
     rcases listed with rfl | rfl | rfl | rfl | rfl <;> exact read_params params r 304
   constructor
-  · by_cases eq : route.air = 45
+  · intro _
+    by_cases eq : route.air = 45
     · exact fun opened => (level_not_expression levels member provider eq setup compress good opened).elim
     have expr : route.air ∈ [37,39,41,43] := by simp at selected ⊢; tauto
     exact derived _ (export_of_provider keys checked member provider expr setup compress)
   · intro arity digest opened
     rw [info] at opened
-    exact (fact_has_no_type good (fact_header replay) opened).elim
+    exact (fact_has_no_type good setup.info opened).elim
   · intro arity ty digest opened
     rw [info] at opened
-    exact (fact_has_no_type good (fact_header replay) opened.typeOpening).elim
+    exact (fact_has_no_type good setup.info opened.typeOpening).elim
 
 /-- A JudgmentExport request authenticates the same entry and facts
 that rank-zero imports in later batches use. -/

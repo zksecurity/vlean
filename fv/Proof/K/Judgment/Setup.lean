@@ -18,6 +18,7 @@ structure Seed (params : Array F) (log : Log) (slot : Nat) (head : Digest) : Pro
 
 structure Setup (params : Array F) (log : Log) : Prop where
   core : ExportCore.SetupLogged params log
+  info : Hash log 73 [] (paramDigest params 304)
   address : Seed params log 256 (header 57)
   fact : ∀ k ∈ [1, 2, 3, 4], Seed params log (factSeed k) (factHeader k)
 
@@ -30,9 +31,10 @@ set_option maxHeartbeats 1500000 in
 private theorem layout :
     SetupData.literals.size = 459 ∧ SetupData.literals[0]? = some EndToEnd.zero ∧
     AtHeader 16 #v[57,0,0,0,0,0,0,0] ∧
+    AtHeader 19 #v[73,0,0,0,0,0,0,0] ∧
     ∀ k ∈ [1, 2, 3, 4], AtHeader (26 + k) #v[90,ofNat k,0,0,0,0,0,0] := by
-  refine ⟨rfl, rfl, ?_, ?_⟩
-  case' refine_2 =>
+  refine ⟨rfl, rfl, ?_, ?_, ?_⟩
+  case' refine_3 =>
     intro k hk
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
     rcases hk with rfl | rfl | rfl | rfl
@@ -62,7 +64,8 @@ private theorem seed_of_replay {params : Array F} {arena : Nat → Vector F 8} {
 theorem Setup.of_replay {params : Array F} {arena : Nat → Vector F 8} {log : Log}
     (replay : SetupReplay arena params log) : Setup params log :=
   ⟨ExportCore.SetupLogged.of_replay layout_checked replay,
+    .step (seed_of_replay replay layout.2.2.2.1).start .done,
     seed_of_replay replay layout.2.2.1,
-    fun k hk => seed_of_replay replay (layout.2.2.2 k hk)⟩
+    fun k hk => seed_of_replay replay (layout.2.2.2.2 k hk)⟩
 
 end VLean.K.Judgment

@@ -108,10 +108,10 @@ theorem meanings_of_imported {key : OracleCircuit} {params : Array F} {pvs : Lis
     (seeds : Seeds params log) (compress : UnitCompressLogged log events)
     (imported : Judgment.Imported log valid events kind x y) :
     ∃ (e : Entry) (left right : Digest) (lx ly : F),
-      valid e ∧ Judgment.Opens log kind left right e.address ∧
+      valid e ∧ Hash log 73 [] e.info ∧ Judgment.Opens log kind left right e.address ∧
       Meaning log events x lx left ∧ Meaning log events y ly right := by
-  obtain ⟨e, left, right, lx, ly, backed, opens, leftReq, rightReq⟩ := imported
-  exact ⟨e, left, right, lx, ly, backed, opens,
+  obtain ⟨e, left, right, lx, ly, backed, info, opens, leftReq, rightReq⟩ := imported
+  exact ⟨e, left, right, lx, ly, backed, info, opens,
     meaning_of_request batch checked exprChecked hashChecked ownersChecked seeds compress leftReq,
     meaning_of_request batch checked exprChecked hashChecked ownersChecked seeds compress rightReq⟩
 

@@ -1700,7 +1700,6 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Judgment.Delta.value_provider",
         ],
         "Proof.K.Judgment.Fact": [
-            "VLean.K.Judgment.fact_header",
             "VLean.K.Judgment.fact_has_no_type",
             "VLean.K.Judgment.level_not_expression",
             "VLean.K.Judgment.entryMeaning_of_fact",

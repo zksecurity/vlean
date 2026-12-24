@@ -25,7 +25,7 @@ structure DeclarationInventory (key : OracleCircuit) : Prop where
 /-- An import is available at rank zero. Judgments, types and values
 are read in the same context and with the same digest readers. -/
 structure EntryMeaning (Γ : Context) (refs : References) (log : Log) (e : Entry) : Prop where
-  judgment : Meaning Γ (readDigest log refs) log e
+  judgment : Hash log 73 [] e.info → Meaning Γ (readDigest log refs) log e
   type : ∀ {arity digest}, Slot.TypeOpening log e.info arity digest →
     Γ.1.constType (refs.slot e.address) arity.val (readDigest log refs digest) 0
   value : ∀ {arity ty digest}, Slot.ValueOpening log e.info arity ty digest →

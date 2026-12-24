@@ -68,7 +68,7 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (setup : Setup params log) (compress : UnitCompressLogged log events)
     (good : ¬J0.Bad log) (prior : ImportsBacked log valid events)
     (operands : ReadsOperands (dec.reading traces) read events)
-    (history : ∀ e, valid e → Meaning Γ read log e)
+    (history : ∀ e, valid e → J0.Hash log 73 [] e.info → Meaning Γ read log e)
     (inferRule : checkInferFromCheck key = true)
     (routing : Routing key params pvs traces events)
     (inventory : checkLeaves key = true) (store : ReadsLeaves (dec.reading traces) events)

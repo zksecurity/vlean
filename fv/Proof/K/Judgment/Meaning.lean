@@ -59,14 +59,14 @@ theorem Exported.meaning {e : Entry} (exp : Exported log events e) (good : ¬Bad
 
 theorem Imported.holds {kind : Nat} {x y : F} (h : Imported log valid events kind x y)
     (operands : ReadsOperands d read events)
-    (history : ∀ e, valid e → Meaning Γ read log e) : Holds Γ kind (d.expr x) (d.expr y) := by
-  obtain ⟨e, l, r, lx, ly, ok, opened, left, right⟩ := h
+    (history : ∀ e, valid e → J0.Hash log 73 [] e.info → Meaning Γ read log e) : Holds Γ kind (d.expr x) (d.expr y) := by
+  obtain ⟨e, l, r, lx, ly, ok, header, opened, left, right⟩ := h
   rw [← operands left, ← operands right]
-  exact history e ok opened
+  exact history e ok header opened
 
 theorem ImportMessage.check {x y k : F} (h : ImportMessage log valid events 18 [x,y,k])
     (operands : ReadsOperands d read events)
-    (history : ∀ e, valid e → Meaning Γ read log e) : Check Γ.1 Γ.2 (d.expr x) (d.expr y) := by
+    (history : ∀ e, valid e → J0.Hash log 73 [] e.info → Meaning Γ read log e) : Check Γ.1 Γ.2 (d.expr x) (d.expr y) := by
   obtain ⟨a, b, casesMsg⟩ := h
   simp only [Nat.reduceEqDiff, false_and, or_false, true_and, List.cons.injEq, and_true] at casesMsg
   obtain ⟨⟨rfl, rfl, _⟩, imp⟩ := casesMsg
@@ -74,7 +74,7 @@ theorem ImportMessage.check {x y k : F} (h : ImportMessage log valid events 18 [
 
 theorem ImportMessage.infer {x y k : F} (h : ImportMessage log valid events 19 [x,y,k])
     (operands : ReadsOperands d read events)
-    (history : ∀ e, valid e → Meaning Γ read log e) : Infer Γ.1 Γ.2 (d.expr x) (d.expr y) := by
+    (history : ∀ e, valid e → J0.Hash log 73 [] e.info → Meaning Γ read log e) : Infer Γ.1 Γ.2 (d.expr x) (d.expr y) := by
   obtain ⟨a, b, casesMsg⟩ := h
   simp only [Nat.reduceEqDiff, false_and, or_false, false_or, true_and, List.cons.injEq, and_true] at casesMsg
   obtain ⟨⟨rfl, rfl, _⟩, imp⟩ := casesMsg
@@ -82,7 +82,7 @@ theorem ImportMessage.infer {x y k : F} (h : ImportMessage log valid events 19 [
 
 theorem ImportMessage.red {x y k : F} (h : ImportMessage log valid events 20 [x,y,k])
     (operands : ReadsOperands d read events)
-    (history : ∀ e, valid e → Meaning Γ read log e) : Red Γ.1 Γ.2 (d.expr x) (d.expr y) := by
+    (history : ∀ e, valid e → J0.Hash log 73 [] e.info → Meaning Γ read log e) : Red Γ.1 Γ.2 (d.expr x) (d.expr y) := by
   obtain ⟨a, b, casesMsg⟩ := h
   simp only [Nat.reduceEqDiff, false_and, or_false, false_or, true_and, List.cons.injEq, and_true] at casesMsg
   obtain ⟨⟨rfl, rfl, _⟩, imp⟩ := casesMsg
@@ -90,7 +90,7 @@ theorem ImportMessage.red {x y k : F} (h : ImportMessage log valid events 20 [x,
 
 theorem ImportMessage.defeq {x y flag k : F} (h : ImportMessage log valid events 21 [x,y,flag,k])
     (operands : ReadsOperands d read events)
-    (history : ∀ e, valid e → Meaning Γ read log e) (mode : Bool) :
+    (history : ∀ e, valid e → J0.Hash log 73 [] e.info → Meaning Γ read log e) (mode : Bool) :
     DefEq Γ.1 Γ.2 (d.expr x) (d.expr y) mode := by
   obtain ⟨a, b, casesMsg⟩ := h
   simp only [Nat.reduceEqDiff, false_and, false_or, true_and, List.cons.injEq, and_true] at casesMsg
