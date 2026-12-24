@@ -2108,7 +2108,6 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Judgment.Quotient.HeadSite.declaration",
         ],
         "Proof.K.Point.Quotient": [
-            "VLean.K.Point.Quotient.ReadsInductiveSlot.of_declarations",
             "VLean.K.Point.Quotient.ReadsLiftCtor.of_pins",
             "VLean.K.Point.Quotient.selector_route",
             "VLean.K.Point.Quotient.DeclarationRequest.observed",
@@ -2211,6 +2210,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Point.Quotient.entryMeaning_of_provider",
         ],
         "Proof.K.History.Packages": [
+            "VLean.K.History.Batch.quotient_inductive_slot",
             "VLean.K.History.Batch.serve_quotient",
             "VLean.K.History.Batch.exports_of_install",
         ],

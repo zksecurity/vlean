@@ -1,3 +1,4 @@
+import Proof.K.Point.Quotient
 import Proof.K.History.Members
 import Proof.K.Point.Quotient.Export
 
@@ -11,6 +12,13 @@ open ExportCore (Route ProviderRow)
 
 variable {key : OracleCircuit} {params : Array F} {log : J0.Log} {ids : Assignment}
   {ds : List Declaration} (b : Batch key params log)
+
+/-- The matched type request ensures the equality slot has already been published. -/
+theorem quotient_inductive_slot (layout : Layout key) (setup : Setup params log)
+    {Γ : Core.Families.Context} (ok : Admitted ids log ds Γ) :
+    Point.Quotient.ReadsInductiveSlot Γ (b.localReader ids) b.w.traces b.events := by
+  intro id u ty tail rank read typed
+  exact (b.published_kind layout setup ok read ⟨_, _, _, typed⟩).2.2 rfl
 
 theorem serve_quotient (layout : Layout key) (setup : Setup params log) (checks : MemberChecks key)
     {route : Route} {a : Air} {r : Frame} {out : List Event} {bus : Nat} {index : F} {core : J0.Digest}

@@ -41,11 +41,6 @@ def ReadsLiftCtor (params : Array F) (Γ : Context) (d : Decoders)
     Γ.1.constType (d.slot id) 1 (readExpr d traces ty) rank →
     Γ.1.kind (d.slot id) = .quotMkSlot ∧ Γ.1.slotType (d.slot id) = readExpr d traces ty
 
-theorem ReadsInductiveSlot.of_declarations {Γ : Context} {d : Decoders}
-    {traces : List (Option Trace)} {events : List Event}
-    (reads : Stuck.ReadsDeclarations Γ d events) : ReadsInductiveSlot Γ d traces events :=
-  fun record _ => reads.inductiveSlot record
-
 theorem ReadsLiftCtor.of_pins {params : Array F} {Γ : Context} {d : Decoders}
     {traces : List (Option Trace)} {events : List Event}
     (pins : Judgment.Quotient.ReadsPins params d Γ.1 events)
