@@ -1,3 +1,8 @@
+import Proof.K.Family.LevelExports.Layout
+import Proof.K.Family.Seal.Check
+import Proof.K.Family.Member.Check
+import Proof.K.Family.Decoded.Check
+import Proof.K.Family.Constructor.Check
 import Proof.K.Nested.Formation.WalkTables.Check
 import Proof.K.Family.Constructors.Check
 import Proof.K.Family.Tele.Check
@@ -304,6 +309,12 @@ def checkConcrete : IO Unit := do
   Family.Tele.checkConcrete candidate
   Family.Recursive.checkConcrete candidate Generated.concreteParams
   Family.Visibility.checkConcrete candidate Generated.concreteParams
+  Family.Seal.checkConcrete candidate
+  Family.Member.checkConcrete candidate
+  Family.Decoded.checkConcrete candidate
+  Family.Constructor.checkConcrete candidate Generated.concreteParams
+  unless Family.LevelExports.checkAll candidate do
+    throw (IO.userError "K comparison export inventory mismatch")
   Nested.Formation.Names.checkConcrete candidate
   Nested.Formation.SelectionTables.checkConcrete candidate
   Nested.Formation.WalkTables.checkConcrete candidate

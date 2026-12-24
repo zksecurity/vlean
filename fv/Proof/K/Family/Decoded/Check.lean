@@ -28,12 +28,7 @@ def tryMutations (key : OracleCircuit) : Except String Nat := do
     if checkApplied (edit key f) then throw s!"accepted: {label}"
   return mutations.length
 
-end VLean.K.Family.Decoded
-
-/-- Run with `lake env lean --run Proof/K/Family/Decoded/Check.lean`. -/
-def main : IO Unit := do
-  let some key := VLean.K.Generated.candidateCircuit
-    | throw (IO.userError "K candidate circuit did not decode")
+def checkConcrete (key : OracleCircuit) : IO Unit := do
   for (name, matched) in [
       ("staged block", VLean.K.Family.Seal.checkInventory key),
       ("member rule", VLean.K.Family.Member.checkInventory key),
@@ -44,3 +39,5 @@ def main : IO Unit := do
   match VLean.K.Family.Decoded.tryMutations key with
   | .error label => throw (IO.userError s!"K decoded block mutation control failed: {label}")
   | .ok tried => IO.println s!"Matched the inventories of the decoded block and rejected {tried} mutations"
+
+end VLean.K.Family.Decoded
