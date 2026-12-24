@@ -234,16 +234,20 @@ def proveStep (i : Nat) (uses : Array (Quoted × Lean.Expr)) : MetaM Unit := do
 
 end Certify
 
-open Certify Lean Elab Command in
 /-- `check_values a b` proves `step_i` for every definition, theorem and
 axiom with `a ≤ i < b`, except the listed ones. -/
-elab "check_values " a:num b:num skip:(" except " num+)? : command => liftTermElabM do
-  let skip : Array (TSyntax `num) := match skip with
-    | some s => s.raw[1].getArgs.map (⟨·⟩)
-    | .none => #[]
-  let ds := stream.toArray
-  for i in [a.getNat:b.getNat] do
-    if isValue ds[i]! && !skip.any (·.getNat == i) then proveStep i #[]
+syntax "check_values " num num (" except " num+)? : command
+
+open Certify Lean Elab Command in
+elab_rules : command
+  | `(check_values $a $b $[except $skip*]?) => liftTermElabM do
+    let skip := (skip.getD #[]).map (·.getNat)
+    let ds := stream.toArray
+    for i in skip do
+      unless a.getNat ≤ i && i < b.getNat && isValue ds[i]! do
+        throwError "declaration {i} is not a value of this range"
+    for i in [a.getNat:b.getNat] do
+      if isValue ds[i]! && !skip.contains i then proveStep i #[]
 
 open Certify Lean Elab Command in
 /-- `check_facts i from n "…"` proves the listed facts of declaration `i`,
