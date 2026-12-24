@@ -35,7 +35,7 @@ theorem partial_rec_row (h : Active params events partialRec r)
   have sumVal := add_val (h.natBound (col := 60) (by decide)) (h.natBound (col := 57) (by decide))
   rw [sumVal] at le
   exact Equality.base (Γ := Γ) (.normal_partial_rec _ _ _ _ _ _ _ _
-    (h.mode (stage := 54) (by decide)) spine recursor publicSlot counts.2 (length.trans_le le))
+    (h.mode (stage := 54) (by decide)) spine recursor publicSlot counts (length.trans_le le))
 
 theorem partial_quot_row (h : Active params events partialQuot r)
     (store : Store key params pvs heights traces events d)

@@ -30,7 +30,7 @@ def ReadsPublic (env : Environment) (d : Decoders) (events : List Event) : Prop 
 /-- RecData's final cell is the rank of the record used by the rule. -/
 def ReadsRecData (env : Environment) (d : Decoders) (events : List Event) : Prop :=
   ∀ {i nparams indices rank : F}, ((81, [i, nparams, indices, rank]), (1 : F)) ∈ events →
-    rank.val < 2 ^ 28 ∧ env.recData (d.slot i) nparams.val indices.val rank.val
+    env.recData (d.slot i) nparams.val indices.val rank.val
 
 /-- Ranked Stuck requests supplied by the Stuck arm of judgment induction. -/
 def StuckBelow (d : Point.Reading) (Γ : Context) (events : List Event) (limit : Nat) : Prop :=

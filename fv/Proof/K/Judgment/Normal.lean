@@ -1,5 +1,6 @@
 import Proof.K.Judgment.Normal.Rows
 import Proof.K.Judgment.Normal.StuckRank
+import Proof.K.Judgment.Normal.Shape
 
 /-! Interpretation of actual unit requests on Normal bus 155. Projection
 recurses through a strictly smaller Normal message. The Stuck provider
@@ -51,7 +52,7 @@ and spine premises use unranked store observations. -/
 theorem step (store : Store key params pvs heights traces events d)
     (inventory : checkInventory key = true) (ranges : checkStuckRanks key = true)
     (spines : Spine.ReadsSpine d traces events)
-    (shapes : ∀ {i : F}, ((154, [i]), (1 : F)) ∈ events → Core.Shape Γ.1 (readExpr d traces i))
+    (shapes : ReadsShape (d.reading traces) Γ.1 events)
     (slots : ReadsSlots Γ.1 d events) (pub : ReadsPublic Γ.1 d events)
     (data : ReadsRecData Γ.1 d events)
     {i stage rank : F}
@@ -77,7 +78,7 @@ evaluated batch. Only projection invokes the Normal induction hypothesis. -/
 theorem readsNormal (store : Store key params pvs heights traces events d)
     (inventory : checkInventory key = true) (ranges : checkStuckRanks key = true)
     (spines : Spine.checkInventory key = true)
-    (shapes : ∀ {i : F}, ((154, [i]), (1 : F)) ∈ events → Core.Shape Γ.1 (readExpr d traces i))
+    (shapes : checkShapes key = true) (ops : ReadsNatOp Γ.1 d events)
     (slots : ReadsSlots Γ.1 d events) (pub : ReadsPublic Γ.1 d events)
     (data : ReadsRecData Γ.1 d events)
     (stuckEarlier : StuckBelow (d.reading traces) Γ events (2 ^ 28)) :
@@ -86,7 +87,7 @@ theorem readsNormal (store : Store key params pvs heights traces events d)
   intro i stage rank sent
   induction n : rank.val using Nat.strong_induction_on generalizing i stage rank with
   | ind _ ih =>
-    refine step store inventory ranges spineReads shapes slots pub data sent ?_
+    refine step store inventory ranges spineReads (readsShape store shapes spineReads ops) slots pub data sent ?_
       (fun lt req => stuckEarlier (lt.trans (rank_bound store.batch inventory sent)) req)
     intro child mode k lt req
     exact ih _ (n ▸ lt) req rfl
