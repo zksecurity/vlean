@@ -4,7 +4,7 @@ set_option autoImplicit false
 namespace VLean.K.Nested.Apps
 open Swirl
 
-private def dropZero (key : OracleCircuit) (air : Nat) (zero : Expr) : OracleCircuit :=
+private def dropZero (key : OracleCircuit) (air : Nat) (zero : Swirl.Expr) : OracleCircuit :=
   { key with circuit := { key.circuit with airs := key.circuit.airs.map fun a =>
       if a.id == air then { a with zeros := a.zeros.erase zero } else a } }
 
