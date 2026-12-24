@@ -1,6 +1,7 @@
 import Proof.Families.NestedPublicContextFold
 import Proof.EndToEnd.PointHistory
 import Proof.EndToEnd.Readback.History
+import Proof.K.Point.Prefix
 
 /-! From the provider selected by a consumer opening to the admission
 history. The type translation uses the consumer digest. The proof term
@@ -44,10 +45,14 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (ctor : ∀ {i kind tail}, ((7, i :: kind :: tail), (1 : F)) ∈ events →
       Γ.1.kind ((decoder key params events slot w.traces).slot i) = .ctorSlot → kind = 5)
     (kinds : K.Judgment.Equality.SlotKinds Γ.1 (decoder key params events slot w.traces) events)
-    (locals : K.Judgment.LocalTypes key params w.publicValues w.traces events
-      (decoder key params events slot w.traces) Γ (logOf p seen) (K.Ranks.parentRank r).val)
-    (values : K.Judgment.Delta.LocalValues key params w.publicValues w.traces events
-      (decoder key params events slot w.traces) Γ (K.Ranks.parentRank r).val)
+    (axioms : K.Point.Axiom.checkInventory key = true)
+    (bodies : K.Point.Definition.checkInventory key = true)
+    (stages : K.Slot.Staged.checkInventory key = true)
+    (earlier : K.Point.InPrefix key params events
+      ((decoder key params events slot w.traces).reading w.traces) prior (K.Ranks.parentRank r).val)
+    (blocks : K.Judgment.LocalTypes key params w.publicValues w.traces events
+      (decoder key params events slot w.traces) Γ (logOf p seen) (K.Ranks.parentRank r).val
+      (fun i => i ∈ [211,212,213,214,242]))
     (steps : K.Judgment.Remaining key params w.publicValues w.traces events
       ((decoder key params events slot w.traces).reading w.traces) Γ (K.Ranks.parentRank r).val)
     (previous : Admits prior Γ) (standard : StandardAxiomsOnly prior)
@@ -85,12 +90,16 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
   rw [← address] at fresh
   have closed := requests.closed evaluated keyOk.slots keyOk.expressions store.agrees
   have types := @FamilySoundness.NestedPublicContextFold.admits_slotType _ _ previous
+  have points : K.Point.Checks key :=
+    ⟨axioms, bodies, keyOk.point, keyOk.parent, keyOk.slots, keyOk.expressions,
+      inventory.levels, inventory.arrays, keyOk.judgments, keyOk.children⟩
   have rows := (K.Judgment.judgments_of_batch keyOk.toKeyChecks keyOk.core
     inventory evaluated replay batch.logged good
     store (batch.imported keyOk.toKeyChecks imported) eager pins
     (K.Judgment.LiteralTyping.ReadsSlotType.of_published types) pinLayout primitives
     declarationReads universes ctor kinds
-    locals values steps).1
+    (earlier.localTypes previous points stages evaluated blocks)
+    (earlier.localValues previous) steps).1
   obtain ⟨_, _, _, _, _, _, _, _, run, _, iface, _⟩ := statement
   have info := (provider.theorem_preimages keyOk.point member selected batch.logged).2
   rw [iface] at info

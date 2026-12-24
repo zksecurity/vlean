@@ -36,9 +36,10 @@ hypothesis stops at the rank of the type, which may be earlier than
 the enclosing block's last rank. -/
 def LocalTypes (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context)
-    (log : Log) (limit : Nat) : Prop :=
+    (log : Log) (limit : Nat) (selected : Nat → Prop := fun _ => True) : Prop :=
   ∀ {id arity ty rank kind value hasValue ax last : F} {tail : List F}
     {route : ExportCore.Route} {a : Air} {r : Frame} {out : List Event},
+    selected route.air →
     ((24, [id, arity, ty, rank]), (1 : F)) ∈ events →
     ((7, id :: kind :: arity :: ty :: value :: hasValue :: ax :: last :: tail), (1 : F)) ∈ events →
     rank ≠ 0 → rank.val < limit → rank.val ≤ last.val → last.val < 2 ^ 28 →
@@ -73,7 +74,7 @@ theorem readsConstType_of_local
   have record := Slot.type_of_provider batch inv.types provider
   obtain ⟨_, _, _, _, _, _, _, _, _, _, sent, position, le, bound, source, address, opened⟩ :=
     record.local_source zero batch inv.owner inv.sources inv.spans replay compress
-  exact locals req sent zero lt le bound position source address opened below
+  exact locals trivial req sent zero lt le bound position source address opened below
 
 /-- The same prior entry binds both the definition's type and its value.
 The two store indices need not be shared across batches. -/
