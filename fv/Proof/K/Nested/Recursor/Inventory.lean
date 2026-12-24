@@ -24,7 +24,7 @@ local infixl:65 " +ₑ " => Swirl.Expr.add
 local infixl:65 " -ₑ " => Swirl.Expr.sub
 local infixl:70 " *ₑ " => Swirl.Expr.mul
 
-private def member (air sel mult bus : Nat) (message : List Swirl.Expr)
+def member (air sel mult bus : Nat) (message : List Swirl.Expr)
     (zeros : List Swirl.Expr) (reads : List Interaction) (splits : List LevelNorm.Split) : Member :=
   { air, selector := sel, mult, bus, message, zeros, reads, splits }
 
@@ -32,7 +32,7 @@ private def member (air sel mult bus : Nat) (message : List Swirl.Expr)
 def levelRecord (sel start : Nat) : Interaction := record sel 4 start 7
 def levelArray (sel start : Nat) : Interaction := record sel 6 start 6
 
-private def naturals (sel : Nat) (cols : List Nat) : List LevelNorm.Split := cols.map (natural sel)
+def naturals (sel : Nat) (cols : List Nat) : List LevelNorm.Split := cols.map (natural sel)
 
 /-- `value ≠ 0`: the is-zero gadget at `bit`, with the bit zero. -/
 def nonzero (sel : Nat) (value : Swirl.Expr) (bit : Nat) : List Swirl.Expr :=
