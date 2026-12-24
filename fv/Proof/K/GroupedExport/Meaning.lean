@@ -17,9 +17,12 @@ variable {log : Log} {events : List Event} {traces : List (Option Trace)} {d : D
 /-- The exported interface is that of an inductive type, a constructor
 or a recursor. Its header holds `arity`, and its type is the digest of
 the expression stored at `typeIndex` in this batch. -/
-def Member (log : Log) (events : List Event) (info : Digest) (arity typeIndex : F) : Prop :=
-  ∃ (tag : F) (type : Digest), tag ∈ ([68, 69, 70] : List F) ∧
+def Tagged (tag : F) (log : Log) (events : List Event) (info : Digest) (arity typeIndex : F) : Prop :=
+  ∃ (type : Digest), tag ∈ ([68, 69, 70] : List F) ∧
     Opening log info tag arity type ∧ ((29, typeIndex :: type), (1 : F)) ∈ events
+
+def Member (log : Log) (events : List Event) (info : Digest) (arity typeIndex : F) : Prop :=
+  ∃ tag, Tagged tag log events info arity typeIndex
 
 /-- The real type opening of the exported INFO digest. -/
 theorem Member.typeOpening {info : Digest} (member : Member log events info arity typeIndex) :
@@ -155,9 +158,9 @@ theorem member_of_closed (checked : checkInterfaces key = true) (airMem : a ∈ 
     (provider : ProviderRow route a params r out events bus occurrence core)
     (planned : plan route.air route.register = some p) (closed : p.closes route = true)
     (compress : UnitCompressLogged log events) :
-    Member log events (route.entry params r).info (cell r.cur p.arity)
+    Tagged p.tag log events (route.entry params r).info (cell r.cur p.arity)
       (cell r.cur p.typeIndex) :=
-  ⟨p.tag, rowDigest r p.typeDigest, plan_tag planned,
+  ⟨rowDigest r p.typeDigest, plan_tag planned,
     opening_of_provider checked airMem provider planned closed compress,
     (head_of_provider checked airMem provider planned compress).hash⟩
 
@@ -173,7 +176,7 @@ theorem entryMeaning_of_closed {prior : List Declaration}
     (declared : Declared prior (refs.slot (route.entry params r).address)
       (cell r.cur p.arity).val (readExpr d traces (cell r.cur p.typeIndex))) :
     Judgment.EntryMeaning Γ refs log (route.entry params r) :=
-  (member_of_closed checked airMem provider planned closed compress).entryMeaning_of_admits
+  Member.entryMeaning_of_admits ⟨_, member_of_closed checked airMem provider planned closed compress⟩
     good external history declared
 
 end VLean.K.GroupedExport

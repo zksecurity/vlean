@@ -261,13 +261,13 @@ theorem member_of_chain {p : Plan} {r0 : Frame} {id kind0 kind arity typeIndex :
       (1 : F)) ∈ events)
     (slot : ((7, id :: kind :: arity :: typeIndex :: rest), (1 : F)) ∈ events)
     (chain : Absorb log (rowDigest r0 (p.state + 16)) rules info) :
-    Member log events info arity typeIndex := by
+    Tagged 70 log events info arity typeIndex := by
   obtain ⟨_, balance, onlyBus⟩ := batch.balance
   have same := Stores.lookup_agree batch.decoded batch.stores batch.evaluation balance onlyBus
     (by decide) slot0 slot
   simp only [List.cons.injEq] at same
   obtain ⟨-, arityEq, typeEq, -⟩ := same
-  refine ⟨70, rowDigest r0 p.typeDigest, by decide, ?_, ?_⟩
+  refine ⟨rowDigest r0 p.typeDigest, by decide, ?_, ?_⟩
   · have opened : Opening log (rowDigest r0 (p.state + 16)) 70 (cell r0.cur p.arity)
         (rowDigest r0 p.typeDigest) := ⟨_, _, [], recursor ▸ head.blocks⟩
     rw [← arityEq]

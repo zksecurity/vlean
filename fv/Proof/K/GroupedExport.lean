@@ -58,6 +58,13 @@ example : (routes.filter fun route => BlockExport.blockMemberAir route.air).map
       (242, 2148, 173, 77)] := by
   decide
 
+/-- The expected INFO tag is read from the interface head.
+The two direct recursors use a separate head row. -/
+def interfaceTag (route : Route) : F :=
+  match plan route.air route.register with
+  | some p => p.tag
+  | none => 70
+
 /-- A planned provider closes its interface on the row, or its plan is
 the head of a chain with the same columns. -/
 private theorem classes : routes.all (fun route =>
@@ -65,9 +72,9 @@ private theorem classes : routes.all (fun route =>
     | none => true
     | some p => p.closes route ||
         (Family.ending route.air route.register).any
-          (fun e => e.arity == p.arity && e.typeIndex == p.typeIndex) ||
+          (fun e => e.arity == p.arity && e.typeIndex == p.typeIndex && p.tag == 70) ||
         (Nested.ending route.air route.register).any
-          (fun e => e.arity == p.arity && e.typeIndex == p.typeIndex)) = true := by
+          (fun e => e.arity == p.arity && e.typeIndex == p.typeIndex && p.tag == 70)) = true := by
   decide
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
@@ -117,16 +124,17 @@ theorem settled_of_functional (batch : Batch key params pvs heights traces event
 
 /-- The INFO digest of a grouped export opens to a block member's
 interface, given one head row for the member of a nested recursor. -/
-theorem member_of_settled (batch : Batch key params pvs heights traces events)
+theorem tagged_of_settled (batch : Batch key params pvs heights traces events)
     (inv : checkInventory key = true) (arrays : Arrays.checkInventory key = true)
     (airMem : a ∈ key.circuit.airs)
     (provider : ProviderRow route a params r out events bus occurrence core)
     (cols : columns route.air route.register = some (arity, typeIndex))
     (compress : UnitCompressLogged log events)
     (settled : Settled key log events params route r) :
-    Member log events (route.entry params r).info (cell r.cur arity) (cell r.cur typeIndex) := by
+    Tagged (interfaceTag route) log events (route.entry params r).info (cell r.cur arity) (cell r.cur typeIndex) := by
   simp only [checkInventory, Bool.and_eq_true] at inv
   obtain ⟨⟨⟨⟨⟨interfaces, direct⟩, family⟩, nested⟩, _⟩, _⟩ := inv
+  unfold interfaceTag
   unfold columns at cols
   split at cols
   · rename_i p planned
@@ -134,15 +142,26 @@ theorem member_of_settled (batch : Batch key params pvs heights traces events)
     have kind := List.all_eq_true.mp classes route provider.listed
     simp only [planned, Bool.or_eq_true, Option.any_eq_true, Bool.and_eq_true,
       beq_iff_eq] at kind
-    rcases kind with (closed | ⟨e, ended, sameArity, sameType⟩) | ⟨e, ended, sameArity, sameType⟩
+    rcases kind with (closed | ⟨e, ended, ⟨sameArity, sameType⟩, tag⟩) |
+        ⟨e, ended, ⟨sameArity, sameType⟩, tag⟩
     · exact member_of_closed interfaces airMem provider planned closed compress
-    · rw [← sameArity, ← sameType]
+    · rw [← sameArity, ← sameType, tag]
       exact Family.member batch family airMem provider ended compress
-    · rw [← sameArity, ← sameType]
+    · rw [← sameArity, ← sameType, tag]
       exact Nested.member batch nested airMem provider ended compress (settled e ended)
   · obtain ⟨e, ended, eq⟩ := Option.map_eq_some_iff.mp cols
     cases eq
     exact Direct.member batch direct arrays airMem provider ended compress
+
+theorem member_of_settled (batch : Batch key params pvs heights traces events)
+    (inv : checkInventory key = true) (arrays : Arrays.checkInventory key = true)
+    (airMem : a ∈ key.circuit.airs)
+    (provider : ProviderRow route a params r out events bus occurrence core)
+    (cols : columns route.air route.register = some (arity, typeIndex))
+    (compress : UnitCompressLogged log events)
+    (settled : Settled key log events params route r) :
+    Member log events (route.entry params r).info (cell r.cur arity) (cell r.cur typeIndex) :=
+  ⟨_, tagged_of_settled batch inv arrays airMem provider cols compress settled⟩
 
 /-- The INFO digest of every grouped export opens to a block member's
 interface. Its arity and type index are in the provider row's columns. -/

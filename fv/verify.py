@@ -2167,6 +2167,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.GroupedExport.columns_of_grouped",
             "VLean.K.GroupedExport.settled_of_not_nested",
             "VLean.K.GroupedExport.settled_of_functional",
+            "VLean.K.GroupedExport.tagged_of_settled",
             "VLean.K.GroupedExport.member_of_settled",
             "VLean.K.GroupedExport.member_of_grouped",
             "VLean.K.GroupedExport.slot_of_grouped",

@@ -145,7 +145,7 @@ theorem member (batch : Batch key params pvs heights traces events)
     (provider : ProviderRow route a params r out events bus occurrence core)
     (ended : ending route.air route.register = some e)
     (compress : UnitCompressLogged log events) :
-    Member log events (route.entry params r).info (cell r.cur e.arity)
+    Tagged 70 log events (route.entry params r).info (cell r.cur e.arity)
       (cell r.cur e.typeIndex) := by
   simp only [checkInventory, Bool.and_eq_true] at inv
   obtain ⟨checked, field⟩ := ending_of_provider inv.2 airMem provider ended

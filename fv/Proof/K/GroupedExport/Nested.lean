@@ -252,7 +252,7 @@ theorem Source.member {fields : List F} {info : Digest} {s : Start} {r0 : Frame}
     (batch : Batch key params pvs heights traces events) (known : s ∈ starts)
     (same : cell r0.cur s.slot = id)
     (slot : ((7, id :: kind :: arity :: typeIndex :: rest), (1 : F)) ∈ events) :
-    Member log events info arity typeIndex := by
+    Tagged 70 log events info arity typeIndex := by
   obtain ⟨rules, chain⟩ := source.rules
   obtain ⟨kind0, rest0, slot0, _⟩ := source.slot
   rw [same] at slot0
@@ -296,7 +296,7 @@ theorem member (batch : Batch key params pvs heights traces events)
     (ended : ending route.air route.register = some e)
     (compress : UnitCompressLogged log events)
     (unique : OneHead key log events params route e r) :
-    Member log events (route.entry params r).info (cell r.cur e.arity)
+    Tagged 70 log events (route.entry params r).info (cell r.cur e.arity)
       (cell r.cur e.typeIndex) := by
   obtain ⟨s, known, r0, source⟩ := source_of_provider batch inv airMem provider ended compress
   obtain ⟨kind, rest, slot, _⟩ := slot_of_provider inv airMem provider ended
