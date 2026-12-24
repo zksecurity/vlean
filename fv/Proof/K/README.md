@@ -86,12 +86,19 @@ translate the opened type back to the consumer's syntax, including its
 universe parameter names, projections and packed literals.
 
 [Induction](Judgment/Induction.lean) follows the ranks on buses 18–21.
-The two typing branches cover every provider. The `Remaining` fields
-list the reduction and conversion rows still to interpret. The induction uses the existing
-rules for typing, reduction and conversion. For example, the lambda and
+The proof checks that the case split exhausts all 12 Check, 12 Infer,
+44 Red and 34 DefEq providers, including the imported judgments.
+The induction uses the existing rules for typing, reduction and conversion. For example, the lambda and
 Pi comparisons use [substitution](Instantiation.lean) on both bodies
 with the same fresh free variable. Lambda comparison also checks the
 opened bodies whenever their identifiers differ.
+
+This dispatch still uses the [declaration observations](History/Judgments.lean)
+at the chosen admission cutoff. A slot row can belong to a declaration
+that is still pending. [Published kinds](History/PublishedKinds.lean)
+therefore derives the semantic kind and eliminator flag only when the
+slot already has a type in that context. The same issue arises for
+nonzero primitive classes in [AIR 234](Judgment/Grouped/Primitive.lean).
 
 The [routing inventory](JudgmentRouting/Inventory.lean) has 102 provider
 registers across these four buses. This is a count of registers. A rule

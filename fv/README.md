@@ -399,10 +399,11 @@ A failure to decode the fixed key is a configuration error before sampling.
   [setup pin proof](Proof/EndToEnd/Readback/Pins.lean) recovers the 36
   reserved names from their declaration addresses and proves those
   addresses distinct in a good log.
-* [Rank induction](Proof/K/Judgment/Induction.lean) interprets all Check and
-  Infer providers and part of Red and DefEq. It uses the earlier admission
-  rules with data from the checked expression, level, array and literal stores.
-  The proof lists the outstanding cases and the helper reads they rely on.
+* [Rank induction](Proof/K/Judgment/Induction.lean) interprets all 102
+  provider registers for Check, Infer, Red and DefEq. It uses the earlier
+  admission rules with data from the checked expression, level, array and
+  literal stores. Its [batch theorem](Proof/K/Judgment/Batch.lean) still
+  needs the declaration and primitive observations at the current cutoff.
 * [History](Proof/K/History/Prefix.lean) orders ordinary declarations by
   rank and reuses an earlier declaration at the same address. It assumes
   the package steps and the outstanding observations of each batch.
@@ -424,8 +425,8 @@ A failure to decode the fixed key is a configuration error before sampling.
 **The end-to-end theorem remains open.** The current reduction
 [`soundness_of_history`](Proof/EndToEnd/History.lean) needs the static
 key checks and two deterministic arguments. First, every scheduled batch
-must extend one admitted history. This includes the remaining judgment
-cases, declaration-table reads, reserved declaration checks and the
+must extend one admitted history. This includes declaration-table reads,
+availability of primitive types, reserved declaration checks and the
 construction of inductive families and nested certificates. Second,
 the part of that history supporting the consumer's opening must use only
 standard axioms and match every reachable context declaration. The
