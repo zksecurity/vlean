@@ -216,9 +216,9 @@ private theorem annotations_of_request
   rw [readTerms, raw, readTerms, List.map_map, List.map_map]
   exact List.map_congr_left fun e _ => term_annotation N e
 
-theorem helpers_of_store
+theorem helpers_of_tests
     (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
-    (checks : HelperChecks key) (slots : Function.Injective d.slot) {N : Names}
+    (checks : HelperChecks key) (slots : Occur.SlotTests params events d) {N : Names}
     (constants : N.constant = indexNames.constant) :
     Helpers events d traces N (readTerm N (Arrays.withLevels d traces) traces)
       (readTerms N (Arrays.withLevels d traces) traces)
@@ -260,6 +260,15 @@ theorem helpers_of_store
       simp only [readTerm, Judgment.Quotient.readsApps store checks.apps sent, mkAppN_term]
     spine := fun sent => spineAgreement _ _ _ _ _ (Spine.readsSpine store checks.spine sent)
     occurs := fun sent => Occur.npOcc_of_request store checks.occ
-      (Occur.indMemberReads_of_inventory store checks.member slots) N injective sent }
+      (Occur.indMemberReads_of_tests store checks.member slots) N injective sent }
+
+theorem helpers_of_store
+    (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
+    (checks : HelperChecks key) (slots : Function.Injective d.slot) {N : Names}
+    (constants : N.constant = indexNames.constant) :
+    Helpers events d traces N (readTerm N (Arrays.withLevels d traces) traces)
+      (readTerms N (Arrays.withLevels d traces) traces)
+      (Occur.readNames N (Arrays.withLevels d traces) traces) :=
+  helpers_of_tests store checks (fun {_} _ eq => slots eq) constants
 
 end VLean.K.Nested.Generator

@@ -125,7 +125,7 @@ theorem setting_of_store (store : Store key params pvs heights traces events (Ar
     (helpers : HelperChecks key) (slots : Function.Injective d.slot)
     (reads : Reads events d traces block first C) :
     Setting key params pvs heights traces events d block first C :=
-  ⟨store, checked, levels, slots, helpers_of_store store helpers slots rfl, reads⟩
+  ⟨store, checked, levels, fun {_ _} _ eq => slots eq, helpers_of_store store helpers slots rfl, reads⟩
 
 section Batch
 variable {perm : Equiv.Perm EndToEnd.Block} {seen : Finset EndToEnd.Block}

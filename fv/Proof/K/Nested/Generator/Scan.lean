@@ -116,10 +116,11 @@ theorem npMinorScan_of_request (S : Setting key params pvs heights traces events
     · simp only [scanMissCtor, List.map_cons, List.map_nil, total, List.cons.injEq, and_true] at msg
       obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := msg
       have small := (live.natBound (col := 105) (by decide))
-      obtain ⟨ihs, slot, _⟩ := S.reads.minor (show Unit events 230 [cell r.cur 25, cell r.cur 66,
+      have request := (show Unit events 230 [cell r.cur 25, cell r.cur 66,
           cell r.cur 105, 0, cell r.cur 72, cell r.cur 96, cell r.cur 59, cell r.cur 32, cell r.cur 108,
           cell r.cur 102] from live.request (bus := 230) (message := [c 25, c 66, c 105, k 0, c 72,
           c 96, c 59, c 32, c 108, c 102]) (by decide))
+      obtain ⟨ihs, slot, _⟩ := S.reads.minor request
       have prior := ih _ (by rw [← n, val_succ small]; omega) (show Unit events 352 [cell r.cur 25,
           cell r.cur 66, cell r.cur 32, cell r.cur 35, cell r.cur 105, cell r.cur 69,
           cell r.cur 22] from live.request (bus := 352) (message := [c 25, c 66, c 32, c 35, c 105,
@@ -128,7 +129,8 @@ theorem npMinorScan_of_request (S : Setting key params pvs heights traces events
           (by decide)
       simp only [total] at differ
       refine scan_pass small ?_ prior
-      have ne := S.name_ne (x := (cell r.cur 108)) (y := (cell r.cur 35)) fun same => differ
+      have ne := S.name_ne (x := (cell r.cur 108)) (y := (cell r.cur 35))
+        (.minor request) fun same => differ
           (by rw [same]; grind)
       simp [minorHit, slot, ne]
     · simp only [scanMotive, List.map_cons, List.map_nil, total, List.cons.injEq, and_true] at msg
@@ -288,10 +290,11 @@ theorem npPreFind_of_request (S : Setting key params pvs heights traces events d
     · simp only [prefindMiss, List.map_cons, List.map_nil, total, List.cons.injEq, and_true] at msg
       obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := msg
       have small := (live.natBound (col := 64) (by decide))
-      obtain ⟨_, z, _, entry, _, name, _⟩ := S.reads.genCtor (show Unit events 234 [cell r.cur 27,
+      have request := (show Unit events 234 [cell r.cur 27,
           cell r.cur 61, cell r.cur 34, cell r.cur 64, cell r.cur 73, cell r.cur 67, cell r.cur 97,
           cell r.cur 106, cell r.cur 70] from live.request (bus := 234) (message := [c 27, c 61, c 34,
           c 64, c 73, c 67, c 97, c 106, c 70]) (by decide))
+      obtain ⟨_, z, _, entry, _, name, _⟩ := S.reads.genCtor request
       obtain ⟨xs, row, at_⟩ := ctor_split entry
       obtain ⟨xs', y, row', found, rest⟩ := ih _ (by rw [← n, val_succ small]; omega)
           (show Unit events 364 [cell r.cur 27, cell r.cur 61, cell r.cur 34, cell r.cur 37,
@@ -300,7 +303,8 @@ theorem npPreFind_of_request (S : Setting key params pvs heights traces events d
       obtain rfl : xs = xs' := by simpa using row.symm.trans row'
       have differ := nonzero live (value := c 37 *ₑ k (-1) +ₑ c 73) (bit := 118) (by decide) (by decide)
       simp only [total] at differ
-      have ne := S.name_ne (x := (cell r.cur 73)) (y := (cell r.cur 37)) fun same => differ
+      have ne := S.name_ne (x := (cell r.cur 73)) (y := (cell r.cur 37))
+        (.generated request) fun same => differ
           (by rw [same]; grind)
       have cons := List.drop_eq_getElem_cons (List.getElem?_eq_some_iff.mp at_).1
       rw [(List.getElem?_eq_some_iff.mp at_).2] at cons

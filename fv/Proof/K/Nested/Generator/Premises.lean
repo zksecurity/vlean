@@ -298,21 +298,31 @@ theorem slotVar_at (store : Store key params pvs heights traces events (Arrays.w
 
 /-! ## The setting of one batch and certificate key -/
 
+/-- The scan compares constructor slots supplied by the minor-premise
+and generated-constructor tables. No other indices are compared. -/
+inductive Scanned (events : List Event) : F → Prop
+  | minor {b f s ind us ds cls ctor n : F}
+      (sent : Unit events 230 [b, f, s, 0, ind, us, ds, cls, ctor, n]) : Scanned events ctor
+  | generated {b f i j ctor n x y s : F}
+      (sent : Unit events 234 [b, f, i, j, ctor, n, x, y, s]) : Scanned events ctor
+
+def ScanTests (events : List Event) (d : Decoders) : Prop :=
+  ∀ {i j : F}, Scanned events i → d.slot i = d.slot j → i = j
+
 structure Setting (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (heights : List (Option Nat)) (traces : List (Option Trace)) (events : List Event)
     (d : Decoders) (block first : F) (C : Cert) : Prop where
   store : Store key params pvs heights traces events (Arrays.withLevels d traces)
   checked : checkInventory key = true
   levels : Levels.checkAir key = true
-  /-- Slots are injective for the decoder which numbers them. -/
-  slots : Function.Injective d.slot
+  slots : ScanTests events d
   helpers : Helpers events d traces C.names (readE C d traces) (readA C d traces)
     (Occur.readNames C.names (Arrays.withLevels d traces) traces)
   reads : Reads events d traces block first C
 
 theorem Setting.name_ne (S : Setting key params pvs heights traces events d block first C) {x y : F}
-    (ne : x ≠ y) : nameOf d x ≠ nameOf d y := fun same =>
-  ne (S.slots (by simpa [nameOf, indexNames] using same))
+    (scanned : Scanned events x) (ne : x ≠ y) : nameOf d x ≠ nameOf d y := fun same =>
+  ne (S.slots scanned (by simpa [nameOf, indexNames] using same))
 
 /-- A unit event on a generator bus is supplied by a selected row of one of
 the bus's checked members. -/
