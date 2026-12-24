@@ -93,7 +93,7 @@ structure Reads (events : List Event) (d : Decoders) (traces : List (Option Trac
 theorem npClassesStep_of_request
     (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
     (checked : checkInventory key = true) (helpers : HelperChecks key)
-    (injective : Function.Injective d.slot) (openers : ∀ x ∈ w.params, x ≠ .bvar 0)
+    (tests : Occur.SlotTests params events d) (openers : ∀ x ∈ w.params, x ≠ .bvar 0)
     (roles : Roles) (src : Sources before groups)
     (reads : Reads events d traces b first roles src p w rows slotClass) {cls : F}
     (sent : ((348, [b, first, cls]), (1 : F)) ∈ events) :
@@ -120,7 +120,7 @@ theorem npClassesStep_of_request
       have own : ClassMeaning roles src p w rows slotClass (cell r.cur 72).val :=
         ⟨npKeyOk_of_request store checked helpers openers reads.header (live.request (bus := 342)
             (message := [c 65, c 75, c 72]) (by decide)),
-          npMajor_of_request store checked helpers injective openers reads.header reads.source
+          npMajor_of_request store checked helpers tests openers reads.header reads.source
             reads.block (live.request (bus := 343)
               (message := [c 65, c 75, c 72]) (by decide)),
           npPins_of_request store checked helpers roles src reads.header reads.source reads.infers
@@ -168,7 +168,7 @@ private theorem memberHits_majors (rows : ClassRows) (large : Bool) (env : ConLe
 theorem npClasses_of_request
     (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
     (checked : checkInventory key = true) (helpers : HelperChecks key)
-    (injective : Function.Injective d.slot) (openers : ∀ x ∈ w.params, x ≠ .bvar 0)
+    (tests : Occur.SlotTests params events d) (openers : ∀ x ∈ w.params, x ≠ .bvar 0)
     (roles : Roles) (src : Sources before groups)
     (reads : Reads events d traces b first roles src p w rows slotClass)
     (sent : ((349, [b, first]), (1 : F)) ∈ events) :
@@ -185,10 +185,10 @@ theorem npClasses_of_request
     (live.request (bus := 222) (message := header 65 72 75) (by decide))
   have slots : w.read.slots.length = (cell r.cur 102).val := header.2.2.2.2.2.1
   have count : rows.count = (cell r.cur 87).val := header.2.2.2.2.2.2.1
-  have layout := npCRead_of_request store rfl checked helpers injective w.sort reads.header
+  have layout := npCRead_of_request store rfl checked helpers tests w.sort reads.header
     reads.source reads.block
     (live.request (bus := 340) (message := [c 65, c 72]) (by decide))
-  have each := npClassesStep_of_request store checked helpers injective openers roles src reads
+  have each := npClassesStep_of_request store checked helpers tests openers roles src reads
     (live.request (bus := 348) (message := [c 65, c 72, k 0]) (by decide))
   have motives := npMotPos_of_request store checked reads.header (live.request (bus := 351)
     (message := [c 65, c 72, c 102, c 127]) (by decide))

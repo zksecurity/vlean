@@ -100,11 +100,11 @@ theorem indexNames_injective : Function.Injective indexNames.constant :=
 
 /-- A unit membership request against the block key is membership in the block's names. -/
 theorem member_of_request (store : Store key params pvs heights traces events d)
-    (helpers : HelperChecks key) (injective : Function.Injective d.slot) (sort : ConLeche.Level)
+    (helpers : HelperChecks key) (tests : Occur.SlotTests params events d) (sort : ConLeche.Level)
     (block : BlockArray d traces b p) {i : F} {t : Bool}
     (sent : ((46, [i, b, Occur.bit t]), (1 : F)) ∈ events) :
     (shape p sort).memberNames.contains (indexNames.constant (d.slot i)) = t := by
-  have read := (Occur.membership_of_inventory store helpers.indMember injective sent).1
+  have read := (Occur.membership_of_tests store helpers.indMember tests sent).1
   rw [block.slots] at read
   have inj : ∀ x y, Occur.bit x = Occur.bit y → x = y := by decide
   rw [inj _ _ read, shape_memberNames, Bool.eq_iff_iff]
@@ -113,7 +113,7 @@ theorem member_of_request (store : Store key params pvs heights traces events d)
 /-- A unit NpNPc request reads con-leche's `classNPcOf` at the source view. -/
 theorem npNPc_of_request (store : Store key params pvs heights traces events d)
     (checked : checkInventory key = true) (helpers : HelperChecks key)
-    (injective : Function.Injective d.slot) {env : ConLeche.Env} (sort : ConLeche.Level)
+    (tests : Occur.SlotTests params events d) {env : ConLeche.Env} (sort : ConLeche.Level)
     (reads : HeaderReads events d traces b first p w rows slotClass)
     (source : SourceReads events d traces b first env) (block : BlockArray d traces b p) {i n : F}
     (sent : ((341, [b, first, i, n]), (1 : F)) ∈ events) :
@@ -121,7 +121,7 @@ theorem npNPc_of_request (store : Store key params pvs heights traces events d)
       (indexNames.constant (d.slot i)) := by
   have members : ∀ {i : F} {t : Bool}, ((46, [i, b, Occur.bit t]), (1 : F)) ∈ events →
       (shape p sort).memberNames.contains (indexNames.constant (d.slot i)) = t :=
-    member_of_request store helpers injective sort block
+    member_of_request store helpers tests sort block
   obtain ⟨m, among, r, live, message⟩ := provider_of_request store.batch
     (checkedBus checked (bus := 341) (rows := [npcMember, npcInd, npcOtherKind]) (by simp [buses]))
     (by decide) sent
@@ -199,7 +199,7 @@ set_option maxHeartbeats 1000000 in
 theorem npCRSlots_of_request (store : Store key params pvs heights traces events d)
     (reader : d.readLevels = Arrays.readLevels traces)
     (checked : checkInventory key = true) (helpers : HelperChecks key)
-    (injective : Function.Injective d.slot) {env : ConLeche.Env} (sort : ConLeche.Level)
+    (tests : Occur.SlotTests params events d) {env : ConLeche.Env} (sort : ConLeche.Level)
     (reads : HeaderReads events d traces b first p w rows slotClass)
     (source : SourceReads events d traces b first env) (block : BlockArray d traces b p)
     {n mp dep e s : F} (sent : ((334, [b, first, n, mp, dep, e, s]), (1 : F)) ∈ events) :
@@ -245,7 +245,7 @@ theorem npCRSlots_of_request (store : Store key params pvs heights traces events
       obtain ⟨headLast, args⟩ := spine_row store helpers.spine names
         (live.request (bus := 15) (message := [c 100, c 168, c 65]) (by decide))
       have head := const_row store reader names live (start := 168) (by decide) (by decide)
-      have npc := npNPc_of_request store checked helpers injective sort reads source block
+      have npc := npNPc_of_request store checked helpers tests sort reads source block
         (live.request (bus := 341) (message := [c 72, c 156, c 170, c 252]) (by decide))
       have taken := ArrayOps.takeReads store helpers.infer.take helpers.infer.concat
         (live.request (bus := 197) (message := [c 65, c 252, c 140]) (by decide))

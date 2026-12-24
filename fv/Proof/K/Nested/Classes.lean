@@ -81,30 +81,30 @@ theorem results_of_store {key : OracleCircuit} {params : Array F} {pvs : List (A
     {slotClass : Nat → Nat} {before : Context} {groups : List SourceGroup}
     (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
     (checked : checkInventory key = true) (helpers : HelperChecks key)
-    (injective : Function.Injective d.slot) (openers : ∀ x ∈ w.params, x ≠ .bvar 0)
+    (tests : Occur.SlotTests params events d) (openers : ∀ x ∈ w.params, x ≠ .bvar 0)
     (roles : Roles) (src : Sources before groups)
     (reads : Reads events d traces b first roles src p w rows slotClass) :
     Results events (Arrays.withLevels d traces) traces b first roles src p w rows slotClass where
-  slots := npCRSlots_of_request store rfl checked helpers injective w.sort reads.header
+  slots := npCRSlots_of_request store rfl checked helpers tests w.sort reads.header
     reads.source reads.block
   minor := npCRMinor_of_request store rfl checked helpers reads.header
   ihs := npCRIh_of_request store checked helpers reads.header
   find := npFindN_of_request store checked helpers.infer.get
   recursor := npCRRec_of_request store checked helpers w.sort reads.header
   recursors := npCRRecAll_of_request store checked helpers w.sort reads.header
-  read := npCRead_of_request store rfl checked helpers injective w.sort reads.header
+  read := npCRead_of_request store rfl checked helpers tests w.sort reads.header
     reads.source reads.block
-  numParams := npNPc_of_request store checked helpers injective w.sort reads.header
+  numParams := npNPc_of_request store checked helpers tests w.sort reads.header
     reads.source reads.block
   scope := npKeyOk_of_request store checked helpers openers reads.header
-  major := npMajor_of_request store checked helpers injective openers reads.header reads.source
+  major := npMajor_of_request store checked helpers tests openers reads.header reads.source
     reads.block
   ctors := npClsCtors_of_request store rfl checked helpers w.sort reads.header reads.source
   pins := npPins_of_request store checked helpers roles src reads.header reads.source reads.infers
   pinsDs := npPinsDs_of_request store checked helpers roles src reads.header reads.infers
   scan := npMemScan_of_request store checked reads.header
-  step := npClassesStep_of_request store checked helpers injective openers roles src reads
-  done := npClasses_of_request store checked helpers injective openers roles src reads
+  step := npClassesStep_of_request store checked helpers tests openers roles src reads
+  done := npClasses_of_request store checked helpers tests openers roles src reads
   scanAll := npMemScanAll_of_request store checked reads.header
   motives := npMotPos_of_request store checked reads.header
 
@@ -121,7 +121,7 @@ theorem results_of_checked_batch (keyChecks : KeyChecks key)
     (stores : Stores.checkInventory key = true) (expressions : Expressions.checkInventory key = true)
     (arrays : Arrays.checkInventory key = true)
     (checked : checkInventory key = true) (helpers : HelperChecks key)
-    (injective : Function.Injective d.slot) (openers : ∀ x ∈ w.params, x ≠ .bvar 0)
+    (tests : Occur.SlotTests params events d) (openers : ∀ x ∈ w.params, x ≠ .bvar 0)
     (roles : Roles) (src : Sources before groups)
     (reads : Reads events d witness.traces b first roles src p w rows slotClass) :
     Results events (Arrays.withLevels d witness.traces) witness.traces b first roles src p w rows
@@ -130,7 +130,7 @@ theorem results_of_checked_batch (keyChecks : KeyChecks key)
   let store : Store key params witness.publicValues witness.heights witness.traces events
       (Arrays.withLevels d witness.traces) :=
     ⟨exprBatch, expressions, arrays, Arrays.agrees exprBatch helpers.infer.levels arrays d⟩
-  results_of_store store checked helpers injective openers roles src reads
+  results_of_store store checked helpers tests openers roles src reads
 
 /-- The certificate's `classRead`, `classScopes`, `classCount`, `classes` and
 `memberClasses` fields, for a witness which records the majors of the class entries. The
@@ -140,7 +140,7 @@ theorem certificateClasses_of_checked_batch (keyChecks : KeyChecks key)
     (stores : Stores.checkInventory key = true) (expressions : Expressions.checkInventory key = true)
     (arrays : Arrays.checkInventory key = true)
     (checked : checkInventory key = true) (helpers : HelperChecks key)
-    (injective : Function.Injective d.slot) (roles : Roles) (src : Sources before groups)
+    (tests : Occur.SlotTests params events d) (roles : Roles) (src : Sources before groups)
     {former body : ConLeche.Expr}
     (opened : ConLeche.openPisAtFvars (shape p w.sort).nP former 0 = some (w.params, body))
     (reads : Reads events d witness.traces b first roles src p w rows slotClass)
@@ -149,6 +149,6 @@ theorem certificateClasses_of_checked_batch (keyChecks : KeyChecks key)
     (sent : ((349, [b, first]), (1 : F)) ∈ events) : ClassesMeaning roles src p w w.classes := by
   rw [recorded]
   exact ((results_of_checked_batch keyChecks batch stores expressions arrays checked helpers
-    injective (openers_of_opened opened) roles src reads).done sent).1
+    tests (openers_of_opened opened) roles src reads).done sent).1
 
 end VLean.K.Nested.Classes

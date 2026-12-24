@@ -161,7 +161,7 @@ def ReadMeaning (p : PublicBlock) (sort : ConLeche.Level) (env : ConLeche.Env)
 theorem npCRead_of_request (store : Store key params pvs heights traces events d)
     (reader : d.readLevels = Arrays.readLevels traces)
     (checked : checkInventory key = true) (helpers : HelperChecks key)
-    (injective : Function.Injective d.slot) {env : ConLeche.Env} (sort : ConLeche.Level)
+    (tests : Occur.SlotTests params events d) {env : ConLeche.Env} (sort : ConLeche.Level)
     (reads : HeaderReads events d traces b first p w rows slotClass)
     (source : SourceReads events d traces b first env) (block : BlockArray d traces b p)
     (sent : ((340, [b, first]), (1 : F)) ∈ events) :
@@ -187,7 +187,7 @@ theorem npCRead_of_request (store : Store key params pvs heights traces events d
     (live.natBound (col := 121) (by decide))
     (live.bound (s := ⟨c 18, (c 121 *ₑ k (-1)) +ₑ c 142, 204, 205⟩) (by decide)
       live.live) (by simp only [total]; grind)
-  obtain ⟨_, slots, classes⟩ := npCRSlots_of_request store reader checked helpers injective sort reads
+  obtain ⟨_, slots, classes⟩ := npCRSlots_of_request store reader checked helpers tests sort reads
     source block (live.request (bus := 334) (message := [c 65, c 84,
       (c 121 *ₑ k (-1)) +ₑ c 142, c 158, c 121, c 72, k 0]) (by decide))
   have recs := (npCRRecAll_of_request store checked helpers sort reads

@@ -104,7 +104,7 @@ set_option maxHeartbeats 1000000 in
 theorem npMajor_of_request {d : Decoders}
     (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
     (checked : checkInventory key = true) (helpers : HelperChecks key)
-    (injective : Function.Injective d.slot) {env : ConLeche.Env}
+    (tests : Occur.SlotTests params events d) {env : ConLeche.Env}
     (openers : ∀ x ∈ w.params, x ≠ .bvar 0)
     (reads : HeaderReads events (Arrays.withLevels d traces) traces b first p w rows slotClass)
     (source : SourceReads events (Arrays.withLevels d traces) traces b first env)
@@ -113,7 +113,7 @@ theorem npMajor_of_request {d : Decoders}
     MajorMeaning p w env rows slotClass cls.val := by
   let names := blockNames p.original.large
   let D := Arrays.withLevels d traces
-  have injD : Function.Injective D.slot := injective
+  have injD : Occur.SlotTests params events D := tests
   obtain ⟨m, among, r, live, message⟩ := provider_of_request store.batch
     (checkedBus checked (bus := 343) (rows := [majorMember, majorOutside]) (by simp [buses]))
     (by decide) sent
@@ -141,7 +141,7 @@ theorem npMajor_of_request {d : Decoders}
     have left := take (live.request (bus := 197) (message := [c 106, c 143, c 328]) (by decide))
     have right := take
       (live.request (bus := 197) (message := [c 218, c 143, c 328]) (by decide))
-    have fresh := (Occur.membership_of_inventory store helpers.indMember injD (live.request (bus := 46)
+    have fresh := (Occur.membership_of_tests store helpers.indMember injD (live.request (bus := 46)
       (message := [c 258, c 321, k 0]) (by decide))).1
     obtain ⟨mem, atMember, slotAt, indices, ctors⟩ := reads.members (live.request (bus := 226)
       (message := [c 65, c 113, c 338, c 258, c 297, c 294, c 300, c 309])
@@ -216,7 +216,7 @@ theorem npMajor_of_request {d : Decoders}
     have scope := Occur.npScopeA_of_request store helpers.scope helpers.infer.get names
       (live.request (bus := 196) (message := [c 137, c 174, k 0]) (by decide))
     have nested := Occur.npOccAny_of_request store helpers.occAny helpers.occ helpers.infer.get
-      (Occur.indMemberReads_of_inventory store helpers.indMember injD) names indexNames_injective
+      (Occur.indMemberReads_of_tests store helpers.indMember injD) names indexNames_injective
       (live.request (bus := 182) (message := [c 137, c 75, k 0, k 0, k 0, k 1]) (by decide))
     obtain ⟨caps, stored, _, bound⟩ := source.ind (live.request (bus := 241) (message := [c 75,
       c 144, k 0, c 296, c 72, c 396, c 350, c 393, c 65, c 116]) (by decide))

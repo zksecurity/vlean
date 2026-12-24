@@ -2,7 +2,7 @@ import Proof.K.Nested.Occur.Rows
 import Proof.K.Judgment.Stuck.Concat
 
 /-! The two IndMember rules in AIR 220 supply the membership reads used by
-NpOcc and NpMent. Their slot comparisons survive an injective slot reading. -/
+NpOcc and NpMent. Only the slot pairs tested by these rows need to reflect equality. -/
 
 set_option autoImplicit false
 namespace VLean.K.Nested.Occur
@@ -36,10 +36,16 @@ def indMemberMembers := [indMemberNil, indMemberSnoc]
 
 def checkIndMember (key : OracleCircuit) : Bool := Judgment.Normal.checkBus key 46 indMemberMembers
 
-theorem membership_of_inventory {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+/-- The address reader may identify unused indices. The only equalities
+reflected here are comparisons between a constant and a membership query. -/
+def SlotTests (params : Array F) (events : List Event) (d : Decoders) : Prop :=
+  ∀ {r : Frame}, Judgment.Normal.Active params events indMemberSnoc r →
+    d.slot (cell r.cur 65) = d.slot (cell r.cur 22) → cell r.cur 65 = cell r.cur 22
+
+theorem membership_of_tests {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
     {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event} {d : Decoders}
     (store : Store key params pvs heights traces events d) (checked : checkIndMember key = true)
-    (injective : Function.Injective d.slot) :
+    (tests : SlotTests params events d) :
     ∀ {s xs b : F}, ((46, [s, xs, b]), (1 : F)) ∈ events →
       b = bit ((readSlots d traces xs).contains (d.slot s)) ∧
         Core.IndMember (d.slot s) (Arrays.readArray d traces xs)
@@ -79,7 +85,7 @@ theorem membership_of_inventory {key : OracleCircuit} {params : Array F} {pvs : 
         · intro e
           exact congrArg d.slot (show cell r.cur 65 = cell r.cur 22 by grind)
         · intro e
-          have same := injective e
+          have same := tests live e
           simp only [same]
           grind
       have hit : cell r.cur 89 = bit (([d.slot (cell r.cur 65)] : List Nat).contains (d.slot (cell r.cur 22))) := by
@@ -96,6 +102,23 @@ theorem membership_of_inventory {key : OracleCircuit} {params : Array F} {pvs : 
       · rw [snoc, entry]
         simpa [constantSlots, Bool.or_comm, eq_comm] using
           Core.IndMember.ind_member_snoc _ (d.slot (cell r.cur 65)) (d.readLevels (cell r.cur 49)) _ _ chain
+
+theorem indMemberReads_of_tests {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+    {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event} {d : Decoders}
+    (store : Store key params pvs heights traces events d) (checked : checkIndMember key = true)
+    (tests : SlotTests params events d) : IndMemberReads events d.slot (Arrays.readArray d traces) := by
+  intro s xs b sent
+  exact (membership_of_tests store checked tests sent).1
+
+theorem membership_of_inventory {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+    {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event} {d : Decoders}
+    (store : Store key params pvs heights traces events d) (checked : checkIndMember key = true)
+    (injective : Function.Injective d.slot) :
+    ∀ {s xs b : F}, ((46, [s, xs, b]), (1 : F)) ∈ events →
+      b = bit ((readSlots d traces xs).contains (d.slot s)) ∧
+        Core.IndMember (d.slot s) (Arrays.readArray d traces xs)
+          ((readSlots d traces xs).contains (d.slot s)) :=
+  membership_of_tests store checked (fun _ e => injective e)
 
 theorem indMemberReads_of_inventory {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
     {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event} {d : Decoders}
