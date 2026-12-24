@@ -109,6 +109,20 @@ theorem helperBelow (h : Active rule a params r out events)
   obtain ⟨bound, provider⟩ := Projection.ranked_request batch ranked localBus sent
   exact ⟨provider, Projection.weaken ih (h.child_lt batch.bounds split h.live bound).le⟩
 
+/-- A record request under the row gate sends the columns of the record. -/
+theorem recordSent (h : Active rule a params r out events) {bus start width : Nat}
+    (mem : record bus start width ∈ rule.reads) :
+    ((bus, L.cols r.cur start width), (1 : F)) ∈ events := by
+  simpa only [emit, Point.record, List.map_map, Function.comp_def, total, h.live, L.cols]
+    using (h.send mem)
+
+/-- A request of columns under the row gate sends those columns. -/
+theorem requestSent (h : Active rule a params r out events) {bus : Nat} {cols : List Nat}
+    (mem : request bus 0 cols ∈ rule.reads) :
+    ((bus, cols.map (cell r.cur)), (1 : F)) ∈ events := by
+  simpa only [request, emit, List.map_map, Function.comp_def, total, h.live] using
+    (h.send mem)
+
 /-- The spine request of a rule row. -/
 theorem readSpine (h : Active rule a params r out events)
     (spines : Spine.ReadsSpine d traces events) {subject head args : Nat}
