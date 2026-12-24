@@ -1,3 +1,6 @@
+import Proof.K.Nested.Tables.Check
+import Proof.K.Nested.Compare.Check
+import Proof.K.RecItem.InventoryTest
 import Proof.K.Privacy.Check
 import Proof.K.Nested.View.Check
 import Proof.K.Nested.Infer.Check
@@ -245,6 +248,7 @@ def checkConcrete : IO Unit := do
   Slot.ImportValue.checkConcrete candidate
   NatOp.checkConcrete candidate
   Privacy.checkConcrete candidate
+  RecItem.checkConcrete candidate
   Judgment.NatAdd.checkConcrete candidate
   Judgment.NatLogic.checkConcrete candidate
   Judgment.Grouped.checkConcrete candidate
@@ -262,6 +266,8 @@ def checkConcrete : IO Unit := do
   Nested.Close.checkConcrete candidate
   Nested.View.checkConcrete candidate
   Nested.Infer.checkConcrete candidate
+  Nested.Compare.checkConcrete candidate
+  Nested.Tables.checkConcrete candidate
   Nested.Shift.checkConcrete candidate
   Nested.Substitution.checkConcrete candidate
   Nested.Leq.checkConcrete candidate
