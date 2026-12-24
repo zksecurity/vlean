@@ -182,4 +182,117 @@ def checkPiDomMent (key : OracleCircuit) : Bool := Judgment.Normal.checkBus key 
 def checkPiDomsOcc (key : OracleCircuit) : Bool := Judgment.Normal.checkBus key 185 piDomsOccMembers
 
 
+def wscNode (sel : Nat) (guard : List Swirl.Expr) (children : List (Nat × Nat))
+    (splits : List Split := []) :=
+  member 188 sel [c 118, c 115] guard
+    (exprRecord sel 118 :: children.map (fun (e, depth) => need sel 188 [c e, c depth])) splits
+
+def wscTag (sel : Nat) (tag : F) (children : List (Nat × Nat)) :=
+  wscNode sel [kind sel 118 tag] children
+
+def wscFvar := wscNode 42 [kind 42 118 1] [(121, 120)]
+  [splitAt 42 (k (-1) +ₑ c 115 +ₑ c 120 *ₑ k (-1)) 127]
+
+def wscMembers : List Member :=
+  [wscFvar, wscTag 43 4 [(120, 115), (121, 115)], wscTag 44 5 [(120, 115), (121, 115)],
+    wscTag 45 6 [(120, 115), (121, 115)], wscTag 46 7 [(120, 115), (121, 115), (122, 115)],
+    wscTag 47 8 [(122, 115)], wscTag 48 0 [], wscTag 49 2 [], wscTag 50 3 [],
+    wscNode 51 (literal 51 118 127) []]
+
+def wscArrayEnd := member 189 52 [c 121, c 115, c 118] []
+  [arrayRecord 52 121] [splitAt 52 (c 118 +ₑ c 125 *ₑ k (-1)) 128]
+
+def wscArrayStep := member 189 53 [c 130, c 115, c 127] []
+  [need 53 8 [c 130, c 127, c 118], need 53 188 [c 118, c 115], need 53 189 [c 130, c 115, k 1 +ₑ c 127]]
+  [natural 53 127]
+
+def wscArrayMembers : List Member := [wscArrayEnd, wscArrayStep]
+
+def checkWsc (key : OracleCircuit) : Bool := Judgment.Normal.checkBus key 188 wscMembers
+def checkWscA (key : OracleCircuit) : Bool := Judgment.Normal.checkBus key 189 wscArrayMembers
+
+
+def depthChild (sel field result : Nat) := need sel 187 [c field, c result]
+
+def depthBinary (sel : Nat) (tag : F) :=
+  member 187 sel [c 115, c 124]
+    ([kind sel 115 tag] ++ compareZeros sel 133 ++
+      [on sel (c 133 *ₑ (c 127 *ₑ k (-1) +ₑ c 130) -ₑ c 139),
+       eq sel 124 (k 1 +ₑ c 127 +ₑ c 139)])
+    [exprRecord sel 115, depthChild sel 117 127, depthChild sel 118 130]
+    ([natural sel 127, natural sel 130] ++ compareSplits sel 133 127 130)
+
+def depthLetLt : Swirl.Expr := k (-1) +ₑ c 127 *ₑ k (-1) +ₑ c 133 +ₑ c 142 *ₑ k (-1)
+def depthLetGe : Swirl.Expr := c 127 +ₑ c 133 *ₑ k (-1) +ₑ c 142
+
+def depthLet := member 187 39 [c 115, c 124]
+  ([kind 39 115 7] ++ compareZeros 39 136 ++
+    [on 39 (c 136 *ₑ (c 127 *ₑ k (-1) +ₑ c 130) -ₑ c 142)] ++ compareZeros 39 143 ++
+    [on 39 (c 143 *ₑ (c 127 *ₑ k (-1) +ₑ c 133 +ₑ c 142 *ₑ k (-1)) -ₑ c 149),
+      eq 39 124 (k 1 +ₑ c 127 +ₑ c 142 +ₑ c 149)])
+  [exprRecord 39 115, depthChild 39 117 127, depthChild 39 118 130, depthChild 39 119 133]
+  ([natural 39 127, natural 39 130, natural 39 133] ++ compareSplits 39 136 127 130 ++
+    [⟨c 39 *ₑ c 144, depthLetLt, 145, 146⟩,
+      ⟨c 39 *ₑ (k 1 +ₑ c 144 *ₑ k (-1)), depthLetGe, 147, 148⟩])
+
+def depthProj := member 187 40 [c 115, c 124] [kind 40 115 8, eq 40 124 (k 1 +ₑ c 127)]
+  [exprRecord 40 115, depthChild 40 119 127] [natural 40 127]
+
+def depthLeaf := member 187 41 [c 115, k 1]
+  ([(4, 124), (5, 126), (6, 128), (7, 130), (8, 132)].flatMap
+    fun (tag, flag) => excludedKind 41 115 tag flag) [exprRecord 41 115]
+
+def depthMembers : List Member :=
+  [depthBinary 36 4, depthBinary 37 5, depthBinary 38 6, depthLet, depthProj, depthLeaf]
+
+def checkDepth (key : OracleCircuit) : Bool := Judgment.Normal.checkBus key 187 depthMembers
+
+
+def lbbNode (sel : Nat) (guard : List Swirl.Expr) (children : List (Nat × Swirl.Expr))
+    (splits : List Split := []) :=
+  member 194 sel [c 115, c 124] guard
+    (exprRecord sel 115 :: children.map (fun (e, depth) => need sel 194 [c e, depth]))
+    (natural sel 124 :: splits)
+
+def lbbTag (sel : Nat) (tag : F) (children : List (Nat × Swirl.Expr)) :=
+  lbbNode sel [kind sel 115 tag] children
+
+def lbbBvar := lbbNode 71 [kind 71 115 0] [] [splitAt 71 (k (-1) +ₑ c 117 *ₑ k (-1) +ₑ c 124) 127]
+def lbbBound := lbbNode 114 [] [] [splitAt 114 (c 120 *ₑ k (-1) +ₑ c 124) 127]
+
+def lbbMembers : List Member :=
+  [lbbBvar, lbbTag 72 1 [], lbbTag 73 2 [], lbbTag 74 3 [], lbbNode 75 (literal 75 115 127) [],
+    lbbTag 76 4 [(117, c 124), (118, c 124)], lbbTag 77 5 [(117, c 124), (118, k 1 +ₑ c 124)],
+    lbbTag 78 6 [(117, c 124), (118, k 1 +ₑ c 124)],
+    lbbTag 79 7 [(117, c 124), (118, c 124), (119, k 1 +ₑ c 124)], lbbTag 80 8 [(119, c 124)],
+    lbbBound]
+
+def noFvNode (sel : Nat) (guard : List Swirl.Expr) (children : List Nat) :=
+  member 195 sel [c 115] guard (exprRecord sel 115 :: children.map (fun e => need sel 195 [c e]))
+
+def noFvTag (sel : Nat) (tag : F) (children : List Nat) :=
+  noFvNode sel [kind sel 115 tag] children
+
+def noFvBound : Member :=
+  { air := 253, selector := 12, mult := 195, bus := 195, message := [c 22],
+    zeros := [on 12 (c 28)], reads := [exprRecord 12 22], splits := [] }
+
+def noFvMembers : List Member :=
+  [noFvTag 81 0 [], noFvTag 82 2 [], noFvTag 83 3 [], noFvNode 84 (literal 84 115 124) [],
+    noFvTag 85 4 [117, 118], noFvTag 86 5 [117, 118], noFvTag 87 6 [117, 118],
+    noFvTag 88 7 [117, 118, 119], noFvTag 89 8 [119], noFvBound]
+
+def scopeArrayEnd := member 196 90 [c 121, c 115, c 118] []
+  [arrayRecord 90 121] [splitAt 90 (c 118 +ₑ c 125 *ₑ k (-1)) 128]
+
+def scopeArrayStep := member 196 91 [c 130, c 115, c 118] [on 91 (c 126)]
+  [exprRecord 91 121, need 91 8 [c 130, c 118, c 121], need 91 196 [c 130, c 115, k 1 +ₑ c 118]]
+  [natural 91 118, splitAt 91 (c 115 +ₑ c 127 *ₑ k (-1)) 137]
+
+def scopeArrayMembers : List Member := [scopeArrayEnd, scopeArrayStep]
+
+def checkLBB (key : OracleCircuit) : Bool := Judgment.Normal.checkBus key 194 lbbMembers
+def checkNoFv (key : OracleCircuit) : Bool := Judgment.Normal.checkBus key 195 noFvMembers
+def checkScopeA (key : OracleCircuit) : Bool := Judgment.Normal.checkBus key 196 scopeArrayMembers
+
 end VLean.K.Nested.Occur

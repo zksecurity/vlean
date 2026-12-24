@@ -25,10 +25,24 @@ private def checkLayouts (key : OracleCircuit) (members : List Member) : IO Unit
 
 def checkConcrete (key : OracleCircuit) : IO Unit := do
   checkLayouts key (boccMembers ++ occMembers ++ occAnyMembers ++ mentMembers ++
-    piDomMentMembers ++ piDomsOccMembers)
+    piDomMentMembers ++ piDomsOccMembers ++ depthMembers ++ wscMembers ++ wscArrayMembers ++
+    lbbMembers ++ noFvMembers ++ scopeArrayMembers)
   unless checkBOcc key do throw (IO.userError "NpBOcc routing mismatch")
   unless checkOcc key && checkOccAny key && checkMent key && checkPiDomMent key && checkPiDomsOcc key do
     throw (IO.userError "Occurrence and mention routing mismatch")
+  unless checkDepth key && checkWsc key && checkWscA key &&
+      checkLBB key && checkNoFv key && checkScopeA key do
+    throw (IO.userError "Depth or scope routing mismatch")
+  rejectMutation key checkDepth "missing let-body depth request" fun a =>
+    { a with interactions := a.interactions.erase (depthChild 39 119 133) }
+  rejectMutation key checkWsc "missing free-variable annotation check" fun a =>
+    { a with interactions := a.interactions.erase (need 42 188 [.cur 121, .cur 120]) }
+  rejectMutation key checkWscA "missing array entry check" fun a =>
+    { a with interactions := a.interactions.erase (need 53 188 [.cur 118, .cur 115]) }
+  rejectMutation key checkLBB "missing bound shortcut range" fun a =>
+    { a with interactions := a.interactions.erase (need 114 0 [.cur 127]) }
+  rejectMutation key checkScopeA "missing free-variable bound on array entry" fun a =>
+    { a with interactions := a.interactions.erase (need 91 0 [.cur 137]) }
   rejectMutation key checkOcc "missing range on the true branch of the lower comparison" fun a =>
     { a with interactions := a.interactions.erase ⟨0, [.cur 142], .mul (.cur 3) (.cur 141), 1⟩ }
   rejectMutation key checkOccAny "array step reads the same index" fun a =>
@@ -47,6 +61,6 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
     let body := boccChild 32 127 (.add (.lit 1) (.cur 133)) 118
     { a with interactions := a.interactions.map fun i =>
         if i == body then boccChild 32 127 (.cur 133) 118 else i }
-  IO.println "Matched 36 occurrence and mention providers and rejected seven mutations"
+  IO.println "Matched 77 occur providers and rejected twelve mutations"
 
 end VLean.K.Nested.Occur

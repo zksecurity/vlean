@@ -1,6 +1,10 @@
+import Proof.K.Nested.Occur.Depth
+import Proof.K.Nested.Occur.Scope
+import Proof.K.Nested.Occur.Bounds
 import Proof.K.Nested.Occur.Bound
 import Proof.K.Nested.Occur.Collections
 import Proof.K.Nested.Occur.Mention
+import Proof.K.Expressions.Closure
 
 /-! Checked K unit-request semantics for the occurrence and mention walks in
 `docs/nested-public/occur.md`. The external IndMember read is stated at its
@@ -92,5 +96,71 @@ theorem npPiDomMent_of_checked_batch (keyChecks : KeyChecks key)
     b = bit (piDomainsMention (readSlots d witness.traces xs) (readExpr d witness.traces e)) :=
   npPiDomMent_of_request ⟨batch.expressionBatch keyChecks stores, expressions, arrays, agrees⟩
     checked ment members sent
+
+theorem npDepth_of_checked_batch (keyChecks : KeyChecks key)
+    (batch : CheckedBatch key params p seen witness imports exports events trace)
+    (stores : Stores.checkInventory key = true)
+    (expressions : Expressions.checkInventory key = true)
+    (arrays : Arrays.checkInventory key = true) (agrees : d.Agrees witness.traces events)
+    (checked : checkDepth key = true) (names : Names) {e n : F}
+    (sent : ((187, [e, n]), (1 : F)) ∈ events) :
+    n.val = (readTerm names d witness.traces e).depth :=
+  npDepth_of_request ⟨batch.expressionBatch keyChecks stores, expressions, arrays, agrees⟩
+    checked names sent
+
+theorem npWsc_of_checked_batch (keyChecks : KeyChecks key)
+    (batch : CheckedBatch key params p seen witness imports exports events trace)
+    (stores : Stores.checkInventory key = true)
+    (expressions : Expressions.checkInventory key = true)
+    (arrays : Arrays.checkInventory key = true) (agrees : d.Agrees witness.traces events)
+    (checked : checkWsc key = true) (names : Names) {e depth : F}
+    (sent : ((188, [e, depth]), (1 : F)) ∈ events) :
+    ConLeche.Expr.WScoped depth.val (readTerm names d witness.traces e) :=
+  npWsc_of_request ⟨batch.expressionBatch keyChecks stores, expressions, arrays, agrees⟩
+    checked names sent
+
+theorem npWscA_of_checked_batch (keyChecks : KeyChecks key)
+    (batch : CheckedBatch key params p seen witness imports exports events trace)
+    (stores : Stores.checkInventory key = true)
+    (expressions : Expressions.checkInventory key = true)
+    (arrays : Arrays.checkInventory key = true) (agrees : d.Agrees witness.traces events)
+    (checked : checkWscA key = true) (wsc : checkWsc key = true) (get : Arrays.checkGet key = true)
+    (names : Names) {xs depth j : F} (sent : ((189, [xs, depth, j]), (1 : F)) ∈ events) :
+    ∀ x ∈ (readTerms names d witness.traces xs).drop j.val, ConLeche.Expr.WScoped depth.val x :=
+  npWscA_of_request ⟨batch.expressionBatch keyChecks stores, expressions, arrays, agrees⟩
+    checked wsc get names sent
+
+theorem npLBB_of_checked_batch (keyChecks : KeyChecks key)
+    (batch : CheckedBatch key params p seen witness imports exports events trace)
+    (stores : Stores.checkInventory key = true)
+    (expressions : Expressions.checkInventory key = true)
+    (arrays : Arrays.checkInventory key = true) (agrees : d.Agrees witness.traces events)
+    (checked : checkLBB key = true) (names : Names) {e depth : F}
+    (sent : ((194, [e, depth]), (1 : F)) ∈ events) :
+    (readTerm names d witness.traces e).looseBVarsBounded depth.val = true :=
+  npLBB_of_request ⟨batch.expressionBatch keyChecks stores, expressions, arrays, agrees⟩
+    checked names sent
+
+theorem npNoFv_of_checked_batch (keyChecks : KeyChecks key)
+    (batch : CheckedBatch key params p seen witness imports exports events trace)
+    (stores : Stores.checkInventory key = true)
+    (expressions : Expressions.checkInventory key = true)
+    (arrays : Arrays.checkInventory key = true) (agrees : d.Agrees witness.traces events)
+    (checked : checkNoFv key = true) (names : Names) {e : F}
+    (sent : ((195, [e]), (1 : F)) ∈ events) :
+    (readTerm names d witness.traces e).hasFvar = false :=
+  npNoFv_of_request ⟨batch.expressionBatch keyChecks stores, expressions, arrays, agrees⟩
+    checked names sent
+
+theorem npScopeA_of_checked_batch (keyChecks : KeyChecks key)
+    (batch : CheckedBatch key params p seen witness imports exports events trace)
+    (stores : Stores.checkInventory key = true)
+    (expressions : Expressions.checkInventory key = true)
+    (arrays : Arrays.checkInventory key = true) (agrees : d.Agrees witness.traces events)
+    (checked : checkScopeA key = true) (get : Arrays.checkGet key = true)
+    (names : Names) {xs depth j : F} (sent : ((196, [xs, depth, j]), (1 : F)) ∈ events) :
+    ∀ x ∈ (readTerms names d witness.traces xs).drop j.val, x.bvarB = 0 ∧ x.fvarB ≤ depth.val :=
+  npScopeA_of_request ⟨batch.expressionBatch keyChecks stores, expressions, arrays, agrees⟩
+    checked get names sent
 
 end VLean.K.Nested.Occur
