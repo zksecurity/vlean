@@ -1,0 +1,150 @@
+import Proof.K.Judgment.Arithmetic.Premises
+import Proof.K.NatOp.Inventory
+
+/-! The unit side lookups of the arithmetic reduction rows, and what the
+header of `Rule::natural_reduction` states about its operator and its two
+operands. The reductions of the operands come from the judgments below
+the conclusion. -/
+
+set_option autoImplicit false
+namespace VLean.K.Judgment.Arithmetic
+open Swirl Core Core.Families Expressions JudgmentRouting
+open Core.Arithmetic Core.Primitive
+open Application (Store ExprRequest)
+open LevelNorm (Split on eq need natural)
+open Normal (Active record)
+open Stuck (OptionalRed child boolPoly)
+open LiteralTyping (pinned ReadsPin)
+local notation "c" => Swirl.Expr.cur
+local notation "k" => Swirl.Expr.lit
+
+/-- What the unit requests of an arithmetic reduction row state, apart
+from the stores, the judgments and the ConstType facts.
+
+The Address requests name one signed setup digest. As in
+`LiteralTyping.ReadsPin`, the address determines the role of a slot once a
+declaration has published its type: `Nat.zero` and `Nat.succ` at
+parameters 560 and 592, `Bool.true` and `Bool.false` at 624 and 656, and
+the primitive of class `cls + 1` at `NatOp.pinSlots[cls]`.
+
+The NatBounded, NatDigit and NatAdd requests are about the literals that
+the batch reads at their identifiers. Each row that sends one of them also
+reads the NAT records of those identifiers. -/
+structure Reads (params : Array F) (d : Decoders) (env : Environment)
+    (traces : List (Option Trace)) (events : List Event) : Prop where
+  bounded : LiteralTyping.ReadsNatBounded d traces events
+  ctors : LiteralTyping.ReadsNatCtorPins params d env events
+  boolTrue : ReadsPin params d events env 624 fun slot => env.boolCtorAddress slot = some true
+  boolFalse : ReadsPin params d events env 656 fun slot => env.boolCtorAddress slot = some false
+  operator : ∀ {cls start : Nat}, NatOp.pinSlots[cls]? = some start →
+    ReadsPin params d events env start fun slot => env.natOpClass slot = cls + 1
+  digit : ∀ {id pos value : F} {x : Literal}, ((95, [id, pos, value]), (1 : F)) ∈ events →
+    readExpr d traces id = x.expr → digit x.digits pos.val = value.val
+  add : ∀ {a b s n : F} {x y v : Literal}, ((96, [a, b, s, n, 0]), (1 : F)) ∈ events →
+    readExpr d traces a = x.expr → readExpr d traces b = y.expr →
+    readExpr d traces s = v.expr → NatAdd x.digits y.digits v.digits n.val false
+
+variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+  {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
+  {d : Decoders} {Γ : Context} {r : Frame}
+
+/-- The operator and operands of a binary arithmetic row: the subject is
+the operator of class `cls` applied to both arguments, each argument and
+its literal have a common reduct, and both sides of the conclusion are
+closed. -/
+structure Operands (Γ : Context) (d : Decoders) (traces : List (Option Trace)) (r : Frame)
+    (b : Binary) (cls : Nat) (x y : Literal) (left right : ReadFlags) (t : VLean.Expr)
+    (p : Nat) : Prop where
+  subject : readExpr d traces (cell r.cur b.e) =
+    app₂ (d.slot (cell r.cur b.slot)) (readExpr d traces (cell r.cur b.a))
+      (readExpr d traces (cell r.cur b.b))
+  address : Γ.1.natOpClass (d.slot (cell r.cur b.slot)) = cls
+  decl : Γ.1.constType (d.slot (cell r.cur b.slot)) 0 t p
+  litA : readExpr d traces (cell r.cur b.litA) = x.expr
+  lenA : x.digits.length = (cell r.cur (b.litA + 2)).val
+  boundA : (cell r.cur (b.litA + 2)).val < 2 ^ 28
+  litB : readExpr d traces (cell r.cur b.litB) = y.expr
+  lenB : y.digits.length = (cell r.cur (b.litB + 2)).val
+  boundB : (cell r.cur (b.litB + 2)).val < 2 ^ 28
+  leftSteps : left.steps (Recursive.Red (Recursive.Full Γ.1 Γ.2))
+    (readExpr d traces (cell r.cur b.a)) x.expr (readExpr d traces (cell r.cur b.aw))
+  leftSkips : left.skips (readExpr d traces (cell r.cur b.a)) x.expr
+    (readExpr d traces (cell r.cur b.aw))
+  rightSteps : right.steps (Recursive.Red (Recursive.Full Γ.1 Γ.2))
+    (readExpr d traces (cell r.cur b.b)) y.expr (readExpr d traces (cell r.cur b.bw))
+  rightSkips : right.skips (readExpr d traces (cell r.cur b.b)) y.expr
+    (readExpr d traces (cell r.cur b.bw))
+  closed : closedPair (readExpr d traces (cell r.cur b.e)) (readExpr d traces (cell r.cur b.out))
+
+/-- The header of a binary arithmetic member. -/
+theorem operands {b : Binary} {air mult : Nat} {zs : List Swirl.Expr} {rs : List Interaction}
+    {ss : List Split} {cls : Nat}
+    (h : Active params events (b.member air mult zs rs ss) r)
+    (store : Store key params pvs heights traces events d)
+    (literals : Literals.checkInventory key = true)
+    (ranks : Constants.checkDeclarationRanks key = true)
+    (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
+    (routing : Routing key params pvs traces events)
+    (pin : ReadsPin params d events Γ.1 b.pin fun slot => Γ.1.natOpClass slot = cls)
+    (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur b.rank).val)
+    (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur b.rank).val) :
+    ∃ x y left right t p, Operands Γ d traces r b cls x y left right t p := by
+  have inZ : ∀ e ∈ b.zeros, e ∈ (b.member air mult zs rs ss).zeros :=
+    fun _ mem => List.mem_append_left _ mem
+  have inR : ∀ it ∈ b.reads, it ∈ (b.member air mult zs rs ss).reads :=
+    fun _ mem => List.mem_append_left _ mem
+  have inS : ∀ s ∈ b.splits, s ∈ (b.member air mult zs rs ss).splits :=
+    fun _ mem => List.mem_append_left _ mem
+  have opZ : ∀ e ∈ b.operator.zeros b.sel, e ∈ (b.member air mult zs rs ss).zeros :=
+    fun e mem => inZ e (List.mem_append_left _ (List.mem_append_right _ mem))
+  have opR : ∀ it ∈ b.operator.reads b.sel, it ∈ (b.member air mult zs rs ss).reads :=
+    fun it mem => inR it (List.mem_append_left _ (List.mem_append_right _ mem))
+  have own : natural b.sel b.rank ∈ (b.member air mult zs rs ss).splits :=
+    inS _ (by simp [Binary.splits])
+  have opS : b.operator.split b.sel b.rank ∈ (b.member air mult zs rs ss).splits :=
+    inS _ (by simp [Binary.splits])
+  have outer := store.app (h.expr (start := b.e) (inR _ (by simp [Binary.reads]))).fields
+    (h.column (rhs := k 4) (inZ _ (by simp [Binary.zeros])))
+  have inner := store.app (h.expr (start := b.f) (inR _ (by simp [Binary.reads]))).fields
+    (h.column (rhs := k 4) (inZ _ (by simp [Binary.zeros])))
+  have fn : cell r.cur (b.e + 2) = cell r.cur b.f :=
+    h.column (rhs := c b.f) (inZ _ (by simp [Binary.zeros]))
+  have arg : cell r.cur (b.e + 3) = cell r.cur b.b :=
+    h.column (rhs := c b.b) (inZ _ (by simp [Binary.zeros]))
+  have head : cell r.cur (b.f + 2) = cell r.cur b.op :=
+    h.column (rhs := c b.op) (inZ _ (by simp [Binary.zeros]))
+  have first : cell r.cur (b.f + 3) = cell r.cur b.a :=
+    h.column (rhs := c b.a) (inZ _ (by simp [Binary.zeros]))
+  have const := constant h store levels (p := b.operator) opZ opR
+  have declared := pinnedDeclared h store.batch ranks (p := b.operator) opR own opS decl ih
+  have role := pinnedRole h store.batch ranks (p := b.operator) opR own opS decl ih pin
+  obtain ⟨x, litA, lenA, boundA⟩ := literal h store literals (start := b.litA)
+    (inR _ (by simp [Binary.reads])) (inZ _ (by simp [Binary.zeros]))
+  obtain ⟨y, litB, lenB, boundB⟩ := literal h store literals (start := b.litB)
+    (inR _ (by simp [Binary.reads])) (inZ _ (by simp [Binary.zeros]))
+  have site (s : OptionalRed) (listed : s ∈ b.sites) :
+      Reduces Γ (readExpr d traces (cell r.cur s.input)) (readExpr d traces (cell r.cur s.output)) :=
+    Stuck.optionalRed h routing (site := s) (parent := b.rank)
+      (fun e mem => inZ e (List.mem_append_right _ (List.mem_flatMap.mpr ⟨s, listed, mem⟩)))
+      (inR _ (List.mem_append_right _ (List.mem_map.mpr ⟨s, listed, rfl⟩))) own
+      (inS _ (List.mem_append_right _ (List.mem_map.mpr ⟨s, listed, rfl⟩))) ih
+  have redA := site b.redA (by simp [Binary.sites])
+  have redLitA := site b.redLitA (by simp [Binary.sites])
+  have redB := site b.redB (by simp [Binary.sites])
+  have redLitB := site b.redLitB (by simp [Binary.sites])
+  change Reduces Γ (readExpr d traces (cell r.cur b.litA)) _ at redLitA
+  change Reduces Γ (readExpr d traces (cell r.cur b.litB)) _ at redLitB
+  rw [litA] at redLitA
+  rw [litB] at redLitB
+  obtain ⟨left, leftSteps, leftSkips⟩ := flags redA redLitA
+  obtain ⟨right, rightSteps, rightSkips⟩ := flags redB redLitB
+  refine ⟨x, y, left, right, _, _, ?_, role, declared, litA, lenA, boundA, litB, lenB, boundB,
+    leftSteps, leftSkips, rightSteps, rightSkips,
+    closed h store (inR _ (by simp [Binary.reads])) (inR _ (by simp [Binary.reads]))
+      (inZ _ (by simp [Binary.zeros])) (inZ _ (by simp [Binary.zeros]))⟩
+  rw [outer, fn, arg, inner, head, first]
+  change VLean.Expr.app (.app (readExpr d traces (cell r.cur b.operator.head)) _) _ = _
+  rw [const]
+  rfl
+
+end VLean.K.Judgment.Arithmetic

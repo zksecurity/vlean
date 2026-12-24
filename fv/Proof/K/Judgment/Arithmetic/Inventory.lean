@@ -154,6 +154,10 @@ def Binary.member (h : Binary) (air mult : Nat) (zeros : List Swirl.Expr)
   reads := h.reads ++ reads
   splits := h.splits ++ splits
 
+@[simp] theorem Binary.member_selector (h : Binary) (air mult : Nat) (zeros : List Swirl.Expr)
+    (reads : List Interaction) (splits : List Split) :
+    (h.member air mult zeros reads splits).selector = h.sel := rfl
+
 /-- The fifteen fields of the two comparison members of AIR 221. -/
 def bleHeader (sel : Nat) : Binary :=
   ⟨sel, 5, 14, 23, 32, 41, 50, 59, 83, 92, 101, 119, 161, 170, 976⟩
