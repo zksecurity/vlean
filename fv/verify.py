@@ -898,6 +898,16 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Expressions.Batch.slotReading",
             "VLean.K.Point.TheoremAdmissionRequests.closed",
         ],
+        "Proof.K.Judgment.Requests": [
+            "VLean.K.Judgment.Routing.of_batch",
+            "VLean.K.Judgment.Routing.ranked",
+            "VLean.K.Judgment.Requested.holds",
+            "VLean.K.Judgment.Exported.of_rows",
+        ],
+        "Proof.K.Judgment.InferCheck": [
+            "VLean.K.Judgment.infer_of_check",
+            "VLean.K.Judgment.infer_of_check_row",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

@@ -1,5 +1,5 @@
 import Proof.K.Judgment.CheckLeaves
-import Proof.K.Judgment.Meaning
+import Proof.K.Judgment.InferCheck
 
 /-! Simultaneous induction on the natural rank carried in four K
 judgment messages. The induction hypothesis is the one used directly
@@ -24,7 +24,7 @@ theorem Point.Below.mono (h : Below key params pvs traces events d Γ n) (le : m
 namespace Judgment
 
 /-- The non-import rules may only use judgments at strictly smaller
-ranks. The induction handles the imports and the Check and Infer leaves. -/
+ranks. The induction handles the imports and the Check and Infer leaves and the Check-to-Infer rule. -/
 structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Reading) (Γ : Context)
     (limit : Nat) : Prop where
@@ -35,7 +35,8 @@ structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array 
   infer : ∀ {x y k : F} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 19 [x, y, k] →
-    route.air ≠ 38 → route.air ≠ 143 → route.air ≠ 146 → Infer Γ.1 Γ.2 (d.expr x) (d.expr y)
+    route.air ≠ 38 → route.air ≠ 143 → route.air ≠ 146 → route.air ≠ 152 →
+    Infer Γ.1 Γ.2 (d.expr x) (d.expr y)
   red : ∀ {x y k : F} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, k] →
@@ -53,6 +54,8 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (good : ¬J0.Bad log) (prior : ImportsBacked log valid events)
     (operands : ReadsOperands d read events)
     (history : ∀ e, valid e → Meaning Γ read log e)
+    (inferRule : checkInferFromCheck key = true)
+    (routing : Routing key params pvs traces events)
     (inventory : checkLeaves key = true) (store : ReadsLeaves d events)
     (steps : Remaining key params pvs traces events d Γ limit) :
     Below key params pvs traces events d Γ limit := by
@@ -80,8 +83,11 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
           good prior).infer operands history
       by_cases leaf : route.air = 143 ∨ route.air = 146
       · exact (typing_of_leaf inventory store provider (by simp; tauto) Γ).2
-      exact steps.infer (lt.trans_le le) (earlier.mono (Nat.le_of_lt_succ lt)) provider imported
-        (fun eq => leaf (.inl eq)) (fun eq => leaf (.inr eq))
+      have ih := earlier.mono (Nat.le_of_lt_succ lt)
+      by_cases fromCheck : route.air = 152
+      · exact infer_of_check_row inferRule routing provider fromCheck ih
+      exact steps.infer (lt.trans_le le) ih provider imported
+        (fun eq => leaf (.inl eq)) (fun eq => leaf (.inr eq)) fromCheck
     · rintro x y k lt ⟨route, a, trace, pv, j, out, provider⟩
       by_cases imported : route.air = 40
       · exact (import_of_provider boundary provider (by simp [imported]) setup compress

@@ -15,6 +15,7 @@ import Proof.K.Slot.Inventory
 import Proof.K.Expressions.Air
 import Proof.K.Judgment.CheckLeaves
 import Proof.K.Judgment.Boundary
+import Proof.K.Judgment.InferCheck
 
 set_option autoImplicit false
 namespace VLean.K
@@ -133,6 +134,8 @@ def checkConcrete : IO Unit := do
   unless Judgment.checkLeaves candidate do
     throw (IO.userError "K variable or sort typing rule changed")
   IO.println "Matched Check and Infer for free variables and sorts in AIRs 133, 136, 143 and 146"
+  unless Judgment.checkInferFromCheck candidate do
+    throw (IO.userError "K inference from Check changed in AIR 152")
   unless Judgment.checkBoundary candidate do
     throw (IO.userError "K judgment import or export layout changed")
   IO.println "Matched the Check, Infer, Red and DefEq openings in AIRs 36 through 43"
