@@ -23,10 +23,10 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
   {d : Decoders} {r : Frame}
 
-def LevelRequest (events : List Event) (r : Frame) (start : Nat) : Prop :=
+private def LevelRequest (events : List Event) (r : Frame) (start : Nat) : Prop :=
   ((4, L.cols r.cur start 7), (1 : F)) ∈ events
 
-def levelCtor (read : F → Level) (tag x y : F) : Level :=
+private def levelCtor (read : F → Level) (tag x y : F) : Level :=
   match tag.val with
   | 1 => .param x.val
   | 2 => .succ (read x)
@@ -34,32 +34,31 @@ def levelCtor (read : F → Level) (tag x y : F) : Level :=
   | 4 => .imax (read x) (read y)
   | _ => .zero
 
-structure LevelView (traces : List (Option Trace)) (id tag x y bound pos : F) : Prop where
+private structure LevelView (traces : List (Option Trace)) (id tag x y bound : F) : Prop where
   shape : Levels.read traces id = levelCtor (Levels.read traces) tag x y
   lpb : lpb (Levels.read traces id) = bound.val
   small : bound.val < 2 ^ 28
-  positive : pos = if positive (Levels.read traces id) then 1 else 0
 
-theorem levelView (batch : Batch key params pvs heights traces events)
+private theorem levelView (batch : Batch key params pvs heights traces events)
     (inv : Levels.checkAir key = true) {id tag x y bound zero pos : F}
     (sent : ((4, [id, tag, x, y, bound, zero, pos]), (1 : F)) ∈ events) :
-    LevelView traces id tag x y bound pos := by
+    LevelView traces id tag x y bound := by
   obtain ⟨s, trace, j, bus, found⟩ := batch.lookup (.inr rfl) sent
   have hs : s = .level := by cases s <;> simp [Stores.Store.bus] at bus ⊢
   subst s
   have den := Arrays.levels batch inv trace j id _ found
   have eq := (Levels.record_of_read found).2
   simp only [List.cons.injEq, and_true] at eq
-  obtain ⟨ht, hx, hy, hb, _, hp⟩ := eq
+  obtain ⟨ht, hx, hy, _, _, _⟩ := eq
   have attr := Arrays.level_lpb batch inv found
-  refine ⟨?_, attr.1, attr.2, hp.trans den.positive⟩
+  refine ⟨?_, attr.1, attr.2⟩
   rw [ht, hx, hy]
   cases den.constructor <;> simp_all [levelCtor]
 
-theorem levelAt (batch : Batch key params pvs heights traces events) (inv : Levels.checkAir key = true)
+private theorem levelAt (batch : Batch key params pvs heights traces events) (inv : Levels.checkAir key = true)
     {start : Nat} (sent : LevelRequest events r start) :
     LevelView traces (cell r.cur start) (cell r.cur (start+1)) (cell r.cur (start+2))
-      (cell r.cur (start+3)) (cell r.cur (start+4)) (cell r.cur (start+6)) :=
+      (cell r.cur (start+3)) (cell r.cur (start+4)) :=
   levelView batch inv sent
 
 private def BelowLevel (traces : List (Option Trace)) (events : List Event) (parent : F) : Prop :=
