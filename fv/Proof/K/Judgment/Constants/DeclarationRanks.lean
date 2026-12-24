@@ -1,0 +1,112 @@
+import Proof.K.Judgment.Rule
+
+/-! The declaration dependency of a constant row is a request on bus 24.
+Its rank is bounded by the matching declaration provider. The typing row
+checks the gap, which yields strict descent only after both ranks are bounded. -/
+
+set_option autoImplicit false
+namespace VLean.K.Judgment.Constants
+open Swirl Expressions
+
+private def inactive (a : Air) (gate : Swirl.Expr) (mult : Nat) : Bool :=
+  a.zeros.contains (.mul (.sub (.lit 1) gate) (.cur mult)) ||
+  a.zeros.contains (.mul (.add (.lit 1) (.mul gate (.lit (-1)))) (.cur mult))
+
+private def rankSplit (a : Air) (rank : Swirl.Expr) (mult : Nat) : Bool :=
+  a.zeros.any fun
+    | .mul gate (.sub value (.add lo (.mul hi (.lit 65536)))) =>
+      value == rank && inactive a gate mult && Range.splitMatches a gate value lo hi
+    | _ => false
+
+private def declarationInteraction (a : Air) (it : Interaction) : Bool :=
+  match it.count with
+  | .neg (.cur mult) => it.message.getLast?.any fun rank =>
+      rank == .lit 0 || rankSplit a rank mult
+  | _ => Range.requestCountBit a.zeros it.count
+
+/-- ConstType requests have bit counts. Every provider carries either the
+import rank zero or a rank split enabled by its actual multiplicity. -/
+def checkDeclarationRanks (key : OracleCircuit) : Bool :=
+  key.circuit.airs.all fun a =>
+    a.interactions.all fun it => it.bus != 24 || declarationInteraction a it
+
+private theorem rankSplit_sound {a : Air} {rank : Swirl.Expr} {mult : Nat}
+    {params : Array F} {r : Frame} {out events : List Event}
+    (checked : rankSplit a rank mult = true) (accepted : row a params r = some out)
+    (included : ∀ e ∈ out, e ∈ events) (bounds : Range.LookupBounds events)
+    (nonzero : cell r.cur mult ≠ 0) : (total params r rank).val < 2 ^ 28 := by
+  obtain ⟨z, _, shape⟩ := List.any_eq_true.mp checked
+  split at shape
+  · simp only [Bool.and_eq_true, beq_iff_eq] at shape
+    obtain ⟨⟨rfl, off⟩, splitOK⟩ := shape
+    apply (Range.split_of_row bounds accepted included splitOK ?_).2
+    simp only [inactive, Bool.or_eq_true, List.contains_iff_mem] at off
+    rcases off with direct | expanded
+    · have eq := L.row_zero accepted direct
+      simp only [total] at eq
+      have := ((babyBear_mul_eq_zero _ _).mp eq).resolve_right nonzero
+      grind
+    · have eq := L.row_zero accepted expanded
+      simp only [total] at eq
+      have := ((babyBear_mul_eq_zero _ _).mp eq).resolve_right nonzero
+      grind
+  · contradiction
+
+private theorem interaction_rank {a : Air} {it : Interaction} {params : Array F} {r : Frame}
+    {out events : List Event} {slot arity ty rank m : F}
+    (checked : declarationInteraction a it = true)
+    (accepted : row a params r = some out) (included : ∀ e ∈ out, e ∈ events)
+    (bounds : Range.LookupBounds events)
+    (eq : emit params r it = ((24, [slot, arity, ty, rank]), m))
+    (notZero : m ≠ 0) (notOne : m ≠ 1) : rank.val < 2 ^ 28 := by
+  have count := congrArg Prod.snd eq
+  unfold declarationInteraction at checked
+  split at checked
+  · rename_i mult countShape
+    have message : it.message.map (total params r) = [slot, arity, ty, rank] :=
+      congrArg (fun e : Event => e.1.2) eq
+    have last := congrArg List.getLast? message
+    simp only [List.getLast?_map, List.getLast?_cons_cons, List.getLast?_singleton] at last
+    obtain ⟨source, sourceAt, rfl⟩ := Option.map_eq_some_iff.mp last
+    simp only [sourceAt, Option.any_some, Bool.or_eq_true, beq_iff_eq] at checked
+    rcases checked with rfl | splitOK
+    · change (0 : F).val < 2 ^ 28
+      decide
+    · have nonzero : cell r.cur mult ≠ 0 := by
+        change total params r it.count = m at count
+        rw [countShape] at count
+        intro z
+        apply notZero
+        simpa [total, z] using count.symm
+      exact rankSplit_sound splitOK accepted included bounds nonzero
+  · have bit := Range.requestCountBit_sound checked (row_total accepted).1
+    change total params r it.count = m at count
+    rw [count] at bit
+    exact (bit.elim notZero notOne).elim
+
+/-- Recover a matching ConstType provider and its rank bound from the same
+balanced evaluation that contains the unit request. -/
+theorem declaration_rank {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+    {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
+    {slot arity ty rank : F} (batch : Batch key params pvs heights traces events)
+    (inventory : checkDeclarationRanks key = true)
+    (sent : ((24, [slot, arity, ty, rank]), (1 : F)) ∈ events) :
+    rank.val < 2 ^ 28 ∧ Ranks.MatchedProvider key params events 24 [slot, arity, ty, rank] := by
+  have layout := (Generated.decodeCheckedKernel_iff.mp batch.decoded).1
+  obtain ⟨_, balanced, boundaryBus⟩ := batch.balance
+  obtain ⟨m, hm, notZero, notOne⟩ :=
+    Stores.match_local balanced (Generated.event_bound layout batch.evaluation)
+      boundaryBus (by decide) sent
+  obtain ⟨_, a, trace, pv, j, out, it, airAt, traceAt, pvAt, hj, accepted, registered, eq⟩ :=
+    Stores.event_origin batch.evaluation hm
+  obtain ⟨out', accepted', included⟩ :=
+    Range.evaluated_row batch.evaluation airAt traceAt pvAt hj
+  cases Option.some.inj (accepted'.symm.trans accepted)
+  have airMem := List.mem_of_getElem? airAt
+  have checked := List.all_eq_true.mp (List.all_eq_true.mp inventory a airMem) it registered
+  have busEq : it.bus = 24 := congrArg (fun e : Event => e.1.1) eq
+  simp only [busEq, bne_self_eq_false, Bool.false_or] at checked
+  exact ⟨interaction_rank checked accepted included batch.bounds eq notZero notOne,
+    ⟨a, _, out, it, m, airMem, registered, accepted, included, eq, notZero, notOne⟩⟩
+
+end VLean.K.Judgment.Constants
