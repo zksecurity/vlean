@@ -152,7 +152,8 @@ def exported : Member where
   bus := 120
   message := c 1 :: (List.range' 79 8).map c
   zeros := []
-  reads := [need 0 30 (c 7 :: (List.range' 15 8).map c), need 0 30 (c 8 :: (List.range' 23 8).map c),
+  reads := [need 0 30 (c 7 :: (List.range' 15 8).map c),
+    need 0 30 (c 8 :: (List.range' 23 8).map c),
     need 0 2 (List.replicate 8 (k 0) ++ [k 90, k 5, c 9, c 10, k 0, k 0, k 0, k 0] ++
       (List.range' 31 8).map c),
     exportRoute.rowStep 31 (.row 15), exportRoute.rowStep 39 (.row 23),

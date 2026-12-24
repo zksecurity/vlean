@@ -186,7 +186,9 @@ theorem reading_of_request (checks : Checks key)
     · exact extend (.inl rfl) payload
         (.inl (by rw [reader]; exact prop_zero live store.batch checks.levels checks.predicates))
     · exact extend (.inr rfl) payload
-        (.inr (by rw [reader]; exact (snoc_leq live store.batch checks.comparisons reads imports).2))
+        (.inr (by
+          rw [reader]
+          exact (snoc_leq live store.batch checks.comparisons reads imports).2))
 
 section Relation
 

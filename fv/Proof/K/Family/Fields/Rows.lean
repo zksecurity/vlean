@@ -88,7 +88,8 @@ theorem step_of_active (h : Active params events m r) (shape : m = prop ∨ m = 
     (routing : Routing key params pvs traces events)
     (below : Point.Below key params pvs traces events (d.reading traces) Γ
       (cell r.cur 104).val) : Step events d traces Γ r := by
-  have own : LevelNorm.natural m.selector 104 ∈ m.splits := by rcases shape with rfl | rfl <;> decide
+  have own : LevelNorm.natural m.selector 104 ∈ m.splits := by
+    rcases shape with rfl | rfl <;> decide
   have previous : ((66, [cell r.cur 21, cell r.cur 59, cell r.cur 69, cell r.cur 76,
       cell r.cur 52, cell r.cur 66, cell r.cur 109]), (1 : F)) ∈ events :=
     h.request (bus := 66) (message := [c 21, c 59, c 69, c 76, c 52, c 66, c 109])
@@ -102,8 +103,10 @@ theorem step_of_active (h : Active params events m r) (shape : m = prop ∨ m = 
   obtain ⟨checkBound, checkProvider⟩ := routing.ranked (bus := 18)
     (pre := [cell r.cur 3, cell r.cur 12]) (by decide) check
   have checkBefore : (cell r.cur 112).val < (cell r.cur 104).val :=
-    smaller h (gate := c m.selector) own (split := by rcases shape with rfl | rfl <;> decide) h.live checkBound
-  have reduces : Reduces Γ (readExpr d traces (cell r.cur 12)) (readExpr d traces (cell r.cur 83)) :=
+    smaller h (gate := c m.selector) own (split := by rcases shape with rfl | rfl <;> decide) h.live
+      checkBound
+  have reduces : Reduces Γ (readExpr d traces (cell r.cur 12))
+      (readExpr d traces (cell r.cur 83)) :=
     optionalRed (d := d) h routing (site := sortSite) (parent := 104)
       (by rcases shape with rfl | rfl <;> decide) (by rcases shape with rfl | rfl <;> decide) own
       (by rcases shape with rfl | rfl <;> decide) below
@@ -111,7 +114,8 @@ theorem step_of_active (h : Active params events m r) (shape : m = prop ∨ m = 
     (h.column (rhs := k 2) (by rcases shape with rfl | rfl <;> decide))
   rw [h.column (col := 85) (rhs := c 38) (by rcases shape with rfl | rfl <;> decide)] at sort
   rw [sort] at reduces
-  refine ⟨previous, smaller h (gate := c m.selector) own (by rcases shape with rfl | rfl <;> decide) h.live
+  refine ⟨previous, smaller h (gate := c m.selector) own
+      (by rcases shape with rfl | rfl <;> decide) h.live
       (fields_bound store.batch checked previous), ?_, ?_, ?_, ?_, ?_⟩
   · exact (entries_snoc h store (start := 45) (by rcases shape with rfl | rfl <;> decide)
       (h.column (rhs := k 1) (by rcases shape with rfl | rfl <;> decide))

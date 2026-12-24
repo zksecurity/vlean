@@ -156,7 +156,8 @@ def imported : Member where
   bus := 22
   message := [c 2, c 4, c 3, c 5, k 0]
   zeros := []
-  reads := [need 0 30 (c 2 :: (List.range' 10 8).map c), need 0 30 (c 3 :: (List.range' 18 8).map c),
+  reads := [need 0 30 (c 2 :: (List.range' 10 8).map c),
+    need 0 30 (c 3 :: (List.range' 18 8).map c),
     need 0 2 (List.replicate 8 (k 0) ++ [k 90, k 5, c 4, c 5, k 0, k 0, k 0, k 0] ++
       (List.range' 26 8).map c),
     importRoute.rowStep 26 (.row 10), importRoute.rowStep 34 (.row 18),

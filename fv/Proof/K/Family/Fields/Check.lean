@@ -116,7 +116,8 @@ private def badSteps : List (String × List (Nat × F)) :=
     ("sort of another level", [(85, 3)]), ("type differs from the sort", [(12, 3)]),
     ("another domain", [(31, 8)]), ("another field", [(48, 6)]), ("another prefix", [(47, 4)]),
     ("another prefix of domains", [(30, 5)]), ("bit cleared", [(35, 0), (36, 0)]),
-    ("bit kept for a hidden field", [(43, 0)]), ("bit kept after a cleared bit", [(66, 0), (67, 0)]),
+    ("bit kept for a hidden field", [(43, 0)]),
+    ("bit kept after a cleared bit", [(66, 0), (67, 0)]),
     ("premise at the row's own rank", [(109, 2)]), ("typing at the row's own rank", [(112, 2)])]
 
 private def badRows : List (String × List (Nat × F)) :=
