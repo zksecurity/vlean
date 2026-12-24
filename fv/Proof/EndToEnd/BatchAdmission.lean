@@ -42,11 +42,11 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
       Γ.1.kind ((decoder key params events slot w.traces).slot i) = .ctorSlot → kind = 5)
     (kinds : K.Judgment.Equality.SlotKinds Γ.1 (decoder key params events slot w.traces) events)
     (locals : K.Judgment.LocalTypes key params w.publicValues w.traces events
-      (decoder key params events slot w.traces) Γ (logOf p seen))
+      (decoder key params events slot w.traces) Γ (logOf p seen) (K.Ranks.parentRank r).val)
     (values : K.Judgment.Delta.LocalValues key params w.publicValues w.traces events
-      (decoder key params events slot w.traces) Γ)
+      (decoder key params events slot w.traces) Γ (K.Ranks.parentRank r).val)
     (steps : K.Judgment.Remaining key params w.publicValues w.traces events
-      ((decoder key params events slot w.traces).reading w.traces) Γ (2 ^ 28))
+      ((decoder key params events slot w.traces).reading w.traces) Γ (K.Ranks.parentRank r).val)
     (previous : Admits prior Γ) (standard : StandardAxiomsOnly prior)
     (fresh : Fresh Γ (slot (route.entry params r).address))
     (name : ∀ prev ∈ prior, ∀ old ∈ prev.constants, c.target.name ≠ old.2)
@@ -93,7 +93,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
   have identified := (store.external.closed requests.typeHash).eq
   rw [identified] at translated
   exact columns.matched providers descent records (evaluated.readsSort (decoder key params events slot w.traces) store.zero)
-    (rows.mono descent.parentBound.le) previous standard fresh name closed.1 closed.2
+    rows previous standard fresh name closed.1 closed.2
     fixed translated context
 
 end VLean.EndToEnd

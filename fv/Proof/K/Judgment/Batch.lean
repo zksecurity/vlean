@@ -153,8 +153,10 @@ theorem inst_of_batch (inv : Inventory key)
 
 /-- A hypothesis on imported entries applies only to actual import cores.
 The rank-zero judgments and imported declaration types and values
-use those prior facts in this context. -/
-theorem judgments_of_batch
+use those prior facts in this context. A declaration needs only the
+strict prefix below its own rank. Exporting arbitrary judgments requires
+a history covering the full range of ranks. -/
+theorem judgments_of_batch {limit : Nat}
     (keys : KeyChecks key) (exports : ExportCore.checkInventory key = true)
     (inv : Inventory key) (batch : Batch key params pvs heights traces events)
     (replay : ExportCore.SetupReplay arena params log) (compress : UnitCompressLogged log events)
@@ -169,12 +171,13 @@ theorem judgments_of_batch
     (ctor : ∀ {i kind tail}, ((7, i :: kind :: tail), (1 : F)) ∈ events →
       Γ.1.kind (d.slot i) = .ctorSlot → kind = 5)
     (kinds : Equality.SlotKinds Γ.1 d events)
-    (locals : LocalTypes key params pvs traces events d Γ log)
-    (values : Delta.LocalValues key params pvs traces events d Γ)
-    (rules : Remaining key params pvs traces events (d.reading traces) Γ (2 ^ 28)) :
-    Point.Below key params pvs traces events (d.reading traces) Γ (2 ^ 28) ∧
-    ∀ {i digest}, ((120, i :: digest), (1 : F)) ∈ events →
-      Backed log (EntryMeaning Γ refs log) digest := by
+    (locals : LocalTypes key params pvs traces events d Γ log limit)
+    (values : Delta.LocalValues key params pvs traces events d Γ limit)
+    (rules : Remaining key params pvs traces events (d.reading traces) Γ limit) :
+    Point.Below key params pvs traces events (d.reading traces) Γ limit ∧
+    (2 ^ 28 ≤ limit →
+      ∀ {i digest}, ((120, i :: digest), (1 : F)) ∈ events →
+        Backed log (EntryMeaning Γ refs log) digest) := by
   have operands : ReadsOperands (d.reading traces) (readDigest log refs) events :=
     OpenExpr.readsOperands batch inv.openRows inv.expressions inv.hashes inv.owners
       (OpenExpr.seeds_of_replay replay) compress store.agrees good store.external
@@ -209,7 +212,7 @@ theorem judgments_of_batch
     ⟨store.external.address, eager⟩
   have guards : Equality.ShapeGuards (d.reading traces) Γ events :=
     Shape.shapeGuards localStore inv.shape (Spine.readsSpine localStore inv.spines) natOp
-  have declarations : Constants.ReadsConstType key params pvs traces events d Γ :=
+  have declarations : Constants.ReadsConstType key params pvs traces events d Γ limit :=
     readsConstType_of_local inv.declarations batch replay compress good imports
       store.external store.slots locals
   have valueReads := readsConstValue_of_local inv.declarations batch replay compress good
@@ -225,7 +228,7 @@ theorem judgments_of_batch
     inv.constants inv.literalRows
     (.of_pins store.external.address pins types store.bounded) levelInst declarations
     inv.delta natOp valueReads rules
-  exact ⟨rows, fun sent => backed_of_judgment_export keys inv.boundary inv.levelFact exports
-    batch replay compress good (fun _ e => e.of_rows good operands routing rows) sent⟩
+  exact ⟨rows, fun full {_ _} sent => backed_of_judgment_export keys inv.boundary inv.levelFact exports
+    batch replay compress good (fun _ e => e.of_rows good operands routing (rows.mono full)) sent⟩
 
 end VLean.K.Judgment

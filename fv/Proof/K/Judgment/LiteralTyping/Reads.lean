@@ -175,13 +175,13 @@ below the conclusion covers every rank below the member. -/
 theorem Member.Active.constType (h : m.Active l params events r)
     (batch : Batch key params pvs heights traces events)
     (ranks : Constants.checkDeclarationRanks key = true)
-    (decl : Constants.ReadsConstType key params pvs traces events d Γ)
+    (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur l.rank).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur l.rank).val) :
     Γ.1.constType (d.slot (cell r.cur m.slot)) m.arity.val
       (readExpr d traces (cell r.cur m.ty)) (cell r.cur m.rank).val := by
   obtain ⟨sent, lt, provider⟩ := h.premise batch ranks
   obtain ⟨_, _, found⟩ := slotRow batch h.record
-  exact decl sent found provider ⟨fun lower => ih.check (lower.trans lt),
+  exact decl sent found provider lt ⟨fun lower => ih.check (lower.trans lt),
     fun lower => ih.infer (lower.trans lt), fun lower => ih.red (lower.trans lt),
     fun lower => ih.defeq (lower.trans lt)⟩
 
@@ -189,7 +189,7 @@ theorem Member.Active.constType (h : m.Active l params events r)
 theorem Member.Active.natCtorSlot (h : m.Active l params events r)
     (batch : Batch key params pvs heights traces events)
     (ranks : Constants.checkDeclarationRanks key = true)
-    (decl : Constants.ReadsConstType key params pvs traces events d Γ)
+    (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur l.rank).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur l.rank).val)
     (arity : m.arity = 0) {succ : Bool}
     (pin : ReadsPin params d events Γ.1 m.pin fun slot => Γ.1.natCtorAddress slot = some succ) :
@@ -203,7 +203,7 @@ the type field of the member's own slot record. -/
 theorem Member.Active.stringSlot (h : m.Active l params events r)
     (batch : Batch key params pvs heights traces events)
     (ranks : Constants.checkDeclarationRanks key = true)
-    (decl : Constants.ReadsConstType key params pvs traces events d Γ)
+    (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur l.rank).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur l.rank).val)
     (types : ReadsSlotType Γ.1 d traces events) (own : m.ty = m.slot + 3) {name : StringPin}
     (pin : ReadsPin params d events Γ.1 m.pin fun slot => Γ.1.stringAddress slot = some name) :

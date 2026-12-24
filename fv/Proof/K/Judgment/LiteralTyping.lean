@@ -24,7 +24,7 @@ private theorem natTyping (h : Rule.Active (natShape.layout air) params events r
     (bounded : ReadsNatBounded d traces events)
     (nat : ReadsNatPin params d Γ.1 events)
     (ctors : ReadsNatCtorPins params d Γ.1 events)
-    (decl : Constants.ReadsConstType key params pvs traces events d Γ)
+    (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur 106).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 106).val) :
     Check Γ.1 Γ.2 (readExpr d traces (cell r.cur 34)) (readExpr d traces (cell r.cur 1)) ∧
     Infer Γ.1 Γ.2 (readExpr d traces (cell r.cur 34)) (readExpr d traces (cell r.cur 1)) := by
@@ -58,7 +58,7 @@ private theorem stringTyping (h : Rule.Active (stringShape.layout air) params ev
     (ctors : ReadsNatCtorPins params d Γ.1 events)
     (pins : ReadsStringPins params d Γ.1 events)
     (types : ReadsSlotType Γ.1 d traces events)
-    (decl : Constants.ReadsConstType key params pvs traces events d Γ)
+    (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur 202).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 202).val) :
     Check Γ.1 Γ.2 (readExpr d traces (cell r.cur 58)) (readExpr d traces (cell r.cur 1)) ∧
     Infer Γ.1 Γ.2 (readExpr d traces (cell r.cur 58)) (readExpr d traces (cell r.cur 1)) := by
@@ -131,7 +131,7 @@ theorem check_string_row (inventory : checkInventory key = true)
     (ctors : ReadsNatCtorPins params d Γ.1 events)
     (pins : ReadsStringPins params d Γ.1 events)
     (types : ReadsSlotType Γ.1 d traces events)
-    (decl : Constants.ReadsConstType key params pvs traces events d Γ)
+    (decl : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 18 [x,y,rank])
     (selected : route.air = 134)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
@@ -150,7 +150,7 @@ theorem check_nat_row (inventory : checkInventory key = true)
     (bounded : ReadsNatBounded d traces events)
     (nat : ReadsNatPin params d Γ.1 events)
     (ctors : ReadsNatCtorPins params d Γ.1 events)
-    (decl : Constants.ReadsConstType key params pvs traces events d Γ)
+    (decl : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 18 [x,y,rank])
     (selected : route.air = 135)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
@@ -169,7 +169,7 @@ theorem infer_string_row (inventory : checkInventory key = true)
     (ctors : ReadsNatCtorPins params d Γ.1 events)
     (pins : ReadsStringPins params d Γ.1 events)
     (types : ReadsSlotType Γ.1 d traces events)
-    (decl : Constants.ReadsConstType key params pvs traces events d Γ)
+    (decl : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 19 [x,y,rank])
     (selected : route.air = 144)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
@@ -188,7 +188,7 @@ theorem infer_nat_row (inventory : checkInventory key = true)
     (bounded : ReadsNatBounded d traces events)
     (nat : ReadsNatPin params d Γ.1 events)
     (ctors : ReadsNatCtorPins params d Γ.1 events)
-    (decl : Constants.ReadsConstType key params pvs traces events d Γ)
+    (decl : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 19 [x,y,rank])
     (selected : route.air = 145)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
@@ -205,7 +205,7 @@ theorem check_literal_row (inventory : checkInventory key = true)
     (store : Store key params pvs heights traces events d)
     (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (reads : Reads params d Γ.1 traces events)
-    (decl : Constants.ReadsConstType key params pvs traces events d Γ)
+    (decl : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 18 [x,y,rank])
     (selected : route.air = 134 ∨ route.air = 135)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
@@ -223,7 +223,7 @@ theorem infer_literal_row (inventory : checkInventory key = true)
     (store : Store key params pvs heights traces events d)
     (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (reads : Reads params d Γ.1 traces events)
-    (decl : Constants.ReadsConstType key params pvs traces events d Γ)
+    (decl : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 19 [x,y,rank])
     (selected : route.air = 144 ∨ route.air = 145)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :

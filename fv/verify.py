@@ -1361,6 +1361,7 @@ def check_proof_theorems(extra, sandboxed):
         ],
         "Proof.K.Judgment.Constants": [
             "VLean.K.Judgment.Constants.Active.declarationDescent",
+            "VLean.K.Judgment.Constants.ReadsConstType.mono",
             "VLean.K.Judgment.Constants.check_const_row",
             "VLean.K.Judgment.Constants.infer_const_row",
         ],
@@ -1687,6 +1688,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.theoremRow_bound_128",
         ],
         "Proof.K.Judgment.Delta": [
+            "VLean.K.Judgment.Delta.ReadsConstValue.mono",
             "VLean.K.Judgment.Delta.red_delta_row",
         ],
         "Proof.K.Judgment.Delta.Rows": [

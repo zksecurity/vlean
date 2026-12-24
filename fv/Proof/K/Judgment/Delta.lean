@@ -21,19 +21,19 @@ def checkInventory (key : OracleCircuit) : Bool :=
 
 /-- Use smaller judgments only, up to the actual local definition rank. -/
 structure LocalValues (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
-    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) : Prop where
+    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) (limit : Nat) : Prop where
   localDef : ∀ {slot value rank : F} {trace : Trace} {j : Nat} {fields : List F}
       {a : Air} {r : Frame} {out : List Event},
     ((25, [slot, value, rank]), (1 : F)) ∈ events →
     Stores.ReadAt traces .slot trace j slot fields →
     LocalValue key params events slot value rank a r out →
-    Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
+    rank.val < limit → Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
     Γ.1.constValue (d.slot slot) (readExpr d traces value) rank.val
 
 /-- Rank-zero values are read from imported definitions. -/
 structure ReadsConstValue (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
-    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) : Prop
-    extends LocalValues key params pvs traces events d Γ where
+    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) (limit : Nat) : Prop
+    extends LocalValues key params pvs traces events d Γ limit where
   imported : ∀ {slot value : F} {trace : Trace} {j : Nat} {fields : List F}
       {a : Air} {r : Frame} {out : List Event},
     ((25, [slot, value, 0]), (1 : F)) ∈ events →
@@ -47,6 +47,12 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat} {out : List Event}
   {x y rank : F}
 
+theorem ReadsConstValue.mono {small large : Nat}
+    (h : ReadsConstValue key params pvs traces events d Γ large) (le : small ≤ large) :
+    ReadsConstValue key params pvs traces events d Γ small where
+  localDef req read provider lt := h.localDef req read provider (lt.trans_le le)
+  imported := h.imported
+
 /-- Unfold the ordinary definition at the common rank of its type and value.
 This rank is strictly below the Red conclusion in Nat. -/
 theorem red_delta_row (inventory : checkInventory key = true)
@@ -55,8 +61,8 @@ theorem red_delta_row (inventory : checkInventory key = true)
     (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (natOp : Shape.ReadsNatOp d Γ.1 events)
     (inst : Constants.ReadsLInstS d traces events)
-    (decl : Constants.ReadsConstType key params pvs traces events d Γ)
-    (values : ReadsConstValue key params pvs traces events d Γ)
+    (decl : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
+    (values : ReadsConstValue key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x,y,rank])
     (selected : route.air = 165)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
@@ -94,14 +100,14 @@ theorem red_delta_row (inventory : checkInventory key = true)
   have below : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 78).val :=
     ⟨fun smaller => ih.check (smaller.trans lt), fun smaller => ih.infer (smaller.trans lt),
       fun smaller => ih.red (smaller.trans lt), fun smaller => ih.defeq (smaller.trans lt)⟩
-  have availableType := decl typeReq found typeProvider below
+  have availableType := decl typeReq found typeProvider lt below
   have availableValue : Γ.1.constValue (d.slot (cell r.cur 1))
       (readExpr d traces (cell r.cur 61)) (cell r.cur 78).val := by
     rcases value_provider store.batch valueInventory valueReq with ⟨zero, a, frame, out, src⟩ |
       ⟨a, frame, out, src⟩
     · rw [zero]
       exact values.imported (zero ▸ valueReq) found src
-    · exact values.localDef valueReq found src below
+    · exact values.localDef valueReq found src lt below
   have noOp : Γ.1.natOpClass (d.slot (cell r.cur 1)) = 0 := by
     by_contra op
     exact op (natOp.natOpClass (natOp_request h) op).symm

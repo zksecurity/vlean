@@ -22,12 +22,12 @@ provider it requires interpreting its admission or declaration-family row,
 using the judgments below that provider's rank. The slot-store read supplies
 the slot record for identifying the declaration. -/
 def ReadsConstType (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
-    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) : Prop :=
+    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) (limit : Nat) : Prop :=
   ∀ {slot arity ty rank : F} {trace : Trace} {j : Nat} {fields : List F},
     ((24, [slot, arity, ty, rank]), (1 : F)) ∈ events →
     Stores.ReadAt traces .slot trace j slot fields →
     Ranks.MatchedProvider key params events 24 [slot, arity, ty, rank] →
-    Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
+    rank.val < limit → Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
     Γ.1.constType (d.slot slot) arity.val (readExpr d traces ty) rank.val
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
@@ -35,6 +35,11 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {d : Decoders} {Γ : Context} {r : Frame}
   {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat} {out : List Event}
   {x y rank : F}
+
+theorem ReadsConstType.mono {small large : Nat}
+    (h : ReadsConstType key params pvs traces events d Γ large) (le : small ≤ large) :
+    ReadsConstType key params pvs traces events d Γ small :=
+  fun req read matched lt => h req read matched (lt.trans_le le)
 
 theorem Active.declarationDescent (h : Active events r)
     (batch : Batch key params pvs heights traces events) (inventory : checkInventory key = true) :
@@ -60,7 +65,7 @@ private theorem typing (h : Active events r) (inventory : checkInventory key = t
     (store : Store key params pvs heights traces events d)
     (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (inst : ReadsLInstS d traces events)
-    (decl : ReadsConstType key params pvs traces events d Γ)
+    (decl : ReadsConstType key params pvs traces events d Γ (cell r.cur 61).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 61).val) :
     Check Γ.1 Γ.2 (readExpr d traces (cell r.cur 34)) (readExpr d traces (cell r.cur 1)) ∧
     Infer Γ.1 Γ.2 (readExpr d traces (cell r.cur 34)) (readExpr d traces (cell r.cur 1)) := by
@@ -76,7 +81,7 @@ private theorem typing (h : Active events r) (inventory : checkInventory key = t
     ⟨fun k => ih.check (k.trans lt), fun k => ih.infer (k.trans lt),
       fun k => ih.red (k.trans lt), fun k => ih.defeq (k.trans lt)⟩
   obtain ⟨_, _, _, found⟩ := slotRow h store.batch
-  have available := decl h.declaration found provider below
+  have available := decl h.declaration found provider lt below
   have instantiate := inst h.instantiate
   have left := store.lbr h.subject
   have right := store.lbr h.result
@@ -92,7 +97,7 @@ theorem check_const_row (inventory : checkInventory key = true)
     (store : Store key params pvs heights traces events d)
     (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (inst : ReadsLInstS d traces events)
-    (decl : ReadsConstType key params pvs traces events d Γ)
+    (decl : ReadsConstType key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 18 [x,y,rank])
     (selected : route.air = 137)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
@@ -106,7 +111,7 @@ theorem infer_const_row (inventory : checkInventory key = true)
     (store : Store key params pvs heights traces events d)
     (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (inst : ReadsLInstS d traces events)
-    (decl : ReadsConstType key params pvs traces events d Γ)
+    (decl : ReadsConstType key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 19 [x,y,rank])
     (selected : route.air = 147)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :

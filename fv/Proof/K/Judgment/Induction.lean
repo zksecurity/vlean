@@ -103,10 +103,10 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (literalRows : LiteralTyping.checkInventory key = true)
     (literalReads : LiteralTyping.Reads params dec Γ.1 traces events)
     (levelInst : Constants.ReadsLInstS dec traces events)
-    (declarations : Constants.ReadsConstType key params pvs traces events dec Γ)
+    (declarations : Constants.ReadsConstType key params pvs traces events dec Γ limit)
     (delta : Delta.checkInventory key = true)
     (natOp : Shape.ReadsNatOp dec Γ.1 events)
-    (values : Delta.ReadsConstValue key params pvs traces events dec Γ)
+    (values : Delta.ReadsConstValue key params pvs traces events dec Γ limit)
     (steps : Remaining key params pvs traces events (dec.reading traces) Γ limit) :
     Below key params pvs traces events (dec.reading traces) Γ limit := by
   have slots : Normal.ReadsSlots Γ.1 dec events :=
@@ -138,10 +138,10 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       have ih := earlier.mono (Nat.le_of_lt_succ lt)
       by_cases literal : route.air = 134 ∨ route.air = 135
       · exact LiteralTyping.check_literal_row literalRows (Bool.and_eq_true_iff.mp constants).2
-          routing localStore arrays literalReads declarations provider literal ih
+          routing localStore arrays literalReads (declarations.mono (lt.trans_le le).le) provider literal ih
       by_cases constant : route.air = 137
-      · exact Constants.check_const_row constants routing localStore arrays levelInst declarations
-          provider constant ih
+      · exact Constants.check_const_row constants routing localStore arrays levelInst
+          (declarations.mono (lt.trans_le le).le) provider constant ih
       by_cases supported : route.air ∈ [138,139,140,141,142]
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at supported
         rcases supported with app | openApp | lam | letRule | pi
@@ -160,10 +160,10 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       have ih := earlier.mono (Nat.le_of_lt_succ lt)
       by_cases literal : route.air = 144 ∨ route.air = 145
       · exact LiteralTyping.infer_literal_row literalRows (Bool.and_eq_true_iff.mp constants).2
-          routing localStore arrays literalReads declarations provider literal ih
+          routing localStore arrays literalReads (declarations.mono (lt.trans_le le).le) provider literal ih
       by_cases constant : route.air = 147
-      · exact Constants.infer_const_row constants routing localStore arrays levelInst declarations
-          provider constant ih
+      · exact Constants.infer_const_row constants routing localStore arrays levelInst
+          (declarations.mono (lt.trans_le le).le) provider constant ih
       by_cases fromCheck : route.air = 152
       · exact infer_of_check_row inferRule routing provider fromCheck ih
       by_cases app : route.air = 148
@@ -185,8 +185,8 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
         rcases supported with beta | zeta | unfoldDef | app | trans
         · exact Rule.red_beta (Γ := Γ) simple routing localStore inst provider beta
         · exact Rule.red_zeta (Γ := Γ) simple routing localStore inst provider zeta
-        · exact Delta.red_delta_row delta routing localStore arrays natOp levelInst declarations
-            values provider unfoldDef ih
+        · exact Delta.red_delta_row delta routing localStore arrays natOp levelInst
+            (declarations.mono (lt.trans_le le).le) (values.mono (lt.trans_le le).le) provider unfoldDef ih
         · exact Rule.red_app reductions routing localStore provider app ih
         · exact Rule.red_trans reductions routing localStore provider trans ih
       exact steps.red (lt.trans_le le) ih (stuckAt lt) provider (by simp [imported, supported])
