@@ -52,6 +52,9 @@ structure Inventory (key : OracleCircuit) : Prop where
   declarations : DeclarationInventory key
   shape : Shape.checkInventory key = true
   conversion : Conversion.checkInventory key = true
+  normal : Normal.checkInventory key = true
+  consumers : Normal.checkConsumerRanks key = true
+  stuckRanks : Normal.checkStuckRanks key = true
   spines : Spine.checkInventory key = true
   equalities : Equality.checkEquality key = true
   constants : Constants.checkInventory key = true
@@ -157,7 +160,9 @@ theorem judgments_of_batch
     (pins : LiteralTyping.Pins params refs Γ.1)
     (types : LiteralTyping.ReadsSlotType Γ.1 d traces events)
     (natOp : Shape.ReadsNatOp d Γ.1 events)
-    (normal : Conversion.ReadsNormal (d.reading traces) Γ events)
+    (slots : Normal.ReadsSlots Γ.1 d events)
+    (publicSlots : Normal.ReadsPublic Γ.1 d events)
+    (recData : Normal.ReadsRecData Γ.1 d events)
     (kinds : Equality.SlotKinds Γ.1 d events)
     (locals : LocalTypes key params pvs traces events d Γ log)
     (rules : Remaining key params pvs traces events (d.reading traces) Γ (2 ^ 28)) :
@@ -205,7 +210,8 @@ theorem judgments_of_batch
     inv.apps inv.single inv.reductions inv.lets inv.binders localStore inst
     (Abstraction.readsAbs localStore inv.abs) imax pinned replay
     inv.equalities (batch.readsTerms inv.expressions store.agrees) guards norms
-    inv.levelEq arrays kinds inv.conversion normal inv.spines inv.levels store.level
+    inv.levelEq arrays kinds inv.conversion inv.normal inv.consumers inv.stuckRanks
+    slots publicSlots recData inv.spines inv.levels store.level
     inv.constants inv.literalRows
     (.of_pins store.external.address pins types store.bounded) levelInst declarations rules
   exact ⟨rows, fun _ e => e.of_rows good operands routing rows⟩

@@ -1,4 +1,4 @@
-import Proof.K.Judgment.Conversion.Premises
+import Proof.K.Judgment.Normal.Consumer
 
 /-! Term interpretation of both providers on AIR 180. -/
 
@@ -37,7 +37,9 @@ theorem defeq_of_proj {route : Route} {trace : Trace} {pv : Array F} {j : Nat} {
     (routing : Routing key params pvs traces events)
     (store : Store key params pvs heights traces events d)
     (terms : ReadsTerms (d.reading traces) events)
-    (norms : ReadsNormal (d.reading traces) Γ events)
+    (normalRows : Normal.checkInventory key = true)
+    (consumerRanks : Normal.checkConsumerRanks key = true)
+    (norms : Normal.Below (d.reading traces) Γ events k.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 21
       [x, y, if mode then 1 else 0, k])
     (air : route.air = 180)
@@ -51,14 +53,17 @@ theorem defeq_of_proj {route : Route} {trace : Trace} {pv : Array F} {j : Nat} {
     (by decide) (by decide) (by decide) (by decide) (by decide)
   have closedL := h.closed terms (start := 1) (by decide) (by decide)
   have closedR := h.closed terms (start := 10) (by decide) (by decide)
-  have normalL := readNormal h norms (term := 1) (stage := 1) (rank := 79) (by decide)
-  have normalR := readNormal h norms (term := 10) (stage := 1) (rank := 82) (by decide)
+  have normalL := Normal.readBelow .projLeft store.batch normalRows consumerRanks
+      (by have rowAt := provider.airAt; rw [air] at rowAt; exact rowAt) h norms
+  have normalR := Normal.readBelow .projRight store.batch normalRows consumerRanks
+      (by have rowAt := provider.airAt; rw [air] at rowAt; exact rowAt) h norms
   have targets := readOptionalDefEq h routing ih (left := 49) (right := 58)
     (indicator := 73) (gate := 75) (child := 76) (low := 77) (high := 78)
     (strict := strict) (modeExpr := .cur 72)
     (fun _ mem => List.mem_append_right _ mem) (by decide) (by decide) gate
   change (readExpr d traces _).lbr = 0 at closedL closedR
   change Recursive.Normal (Recursive.Full Γ.1 Γ.2) (readExpr d traces _) 1 at normalL normalR
+  simp only [Normal.Consumer.term] at normalL normalR
   change DefEq _ _ (readExpr d traces (cell _ 1)) (readExpr d traces (cell _ 10)) _
   rw [left] at closedL normalL ⊢
   rw [right] at closedR normalR ⊢

@@ -1,4 +1,4 @@
-import Proof.K.Judgment.Conversion.Premises
+import Proof.K.Judgment.Normal.Consumer
 
 /-! Term interpretation of both providers on AIR 179. -/
 
@@ -64,7 +64,9 @@ theorem defeq_of_irrel {route : Route} {trace : Trace} {pv : Array F} {j : Nat} 
     (routing : Routing key params pvs traces events)
     (store : Store key params pvs heights traces events d)
     (terms : ReadsTerms (d.reading traces) events)
-    (norms : ReadsNormal (d.reading traces) Γ events)
+    (normalRows : Normal.checkInventory key = true)
+    (consumerRanks : Normal.checkConsumerRanks key = true)
+    (norms : Normal.Below (d.reading traces) Γ events k.val)
     (levels : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 21
       [x, y, if mode then 1 else 0, k])
@@ -90,8 +92,10 @@ theorem defeq_of_irrel {route : Route} {trace : Trace} {pv : Array F} {j : Nat} 
   rw [sort] at reduce
   exact base (Γ := Γ) (.defeq_irrel _ _ _ _ _ _ strict mode (lambdaGuard h store) (piGuard h store)
     left type reduce (propLevel h store.batch levels reader) right compare
-    (readNormal h norms (term := 28) (stage := 1) (rank := 100) (by decide))
-    (readNormal h norms (term := 37) (stage := 1) (rank := 103) (by decide))
+    (Normal.readBelow .irrelLeft store.batch normalRows consumerRanks
+      (by have rowAt := provider.airAt; rw [air] at rowAt; exact rowAt) h norms)
+    (Normal.readBelow .irrelRight store.batch normalRows consumerRanks
+      (by have rowAt := provider.airAt; rw [air] at rowAt; exact rowAt) h norms)
     ⟨h.closed terms (start := 28) (by decide) (by decide),
       h.closed terms (start := 37) (by decide) (by decide), allowed⟩)
 

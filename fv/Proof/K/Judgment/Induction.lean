@@ -8,9 +8,9 @@ import Proof.K.Judgment.Constants
 import Proof.K.Judgment.LiteralTyping
 import Proof.K.Judgment.Conversion
 
-/-! Simultaneous induction on the natural rank carried in four K
-judgment messages. The induction hypothesis is the one used directly
-by the theorem-admission proof. -/
+/-! Simultaneous induction on the ranks of judgments and of Normal and
+Stuck requests. Conversion reads Normal, which can read Stuck, which
+can in turn use a reduction. Every edge must decrease the rank. -/
 
 set_option autoImplicit false
 namespace VLean.K
@@ -46,8 +46,14 @@ structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array 
     ProviderRow key route a params pvs traces trace pv j out events 19 [x, y, k] →
     route.air ∉ [38,143,144,145,146,147,148,149,150,151,152] →
     Infer Γ.1 Γ.2 (d.expr x) (d.expr y)
+  stuck : ∀ {i k : F} {neutral : Bool},
+    k.val < limit → Below key params pvs traces events d Γ k.val →
+    Normal.StuckBelow d Γ events k.val →
+    ((148, [i, if neutral then 1 else 0, k]), (1 : F)) ∈ events →
+    Recursive.Stuck (Recursive.Full Γ.1 Γ.2) (d.expr i) neutral
   red : ∀ {x y k : F} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
+    Normal.StuckBelow d Γ events k.val →
     ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, k] →
     route.air ∉ [40,163,164,169,170] → Red Γ.1 Γ.2 (d.expr x) (d.expr y)
   defeq : ∀ {x y k : F} {mode : Bool} {route a trace pv j out},
@@ -84,7 +90,12 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (arrays : ∀ i, dec.readLevels i = (Arrays.Kind.level.read traces i).map dec.readLevel)
     (kinds : Equality.SlotKinds Γ.1 dec events)
     (conversion : Conversion.checkInventory key = true)
-    (normal : Conversion.ReadsNormal (dec.reading traces) Γ events)
+    (normalRows : Normal.checkInventory key = true)
+    (consumerRanks : Normal.checkConsumerRanks key = true)
+    (stuckRanks : Normal.checkStuckRanks key = true)
+    (slots : Normal.ReadsSlots Γ.1 dec events)
+    (publicSlots : Normal.ReadsPublic Γ.1 dec events)
+    (recData : Normal.ReadsRecData Γ.1 dec events)
     (spines : Spine.checkInventory key = true)
     (levels : Levels.checkAir key = true) (reader : dec.readLevel = Levels.read traces)
     (constants : Constants.checkInventory key = true)
@@ -94,16 +105,22 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (declarations : Constants.ReadsConstType key params pvs traces events dec Γ)
     (steps : Remaining key params pvs traces events (dec.reading traces) Γ limit) :
     Below key params pvs traces events (dec.reading traces) Γ limit := by
-  suffices ∀ n ≤ limit, Below key params pvs traces events (dec.reading traces) Γ n from this limit le_rfl
+  suffices ∀ n ≤ limit, Below key params pvs traces events (dec.reading traces) Γ n ∧
+      Normal.Below (dec.reading traces) Γ events n ∧
+      Normal.StuckBelow (dec.reading traces) Γ events n from (this limit le_rfl).1
   intro n
   induction n with
   | zero =>
     intro _
-    constructor <;> intros <;> omega
+    refine ⟨⟨?_, ?_, ?_, ?_⟩, fun lt _ => (Nat.not_lt_zero _ lt).elim,
+      fun lt _ => (Nat.not_lt_zero _ lt).elim⟩ <;> intros <;> omega
   | succ n ih =>
     intro le
-    have earlier := ih (Nat.le_of_succ_le le)
-    constructor
+    obtain ⟨earlier, normals, stuck⟩ := ih (Nat.le_of_succ_le le)
+    have stuckAt {k : F} (lt : k.val < n.succ) :
+        Normal.StuckBelow (dec.reading traces) Γ events k.val :=
+      fun less req => stuck (less.trans_le (Nat.le_of_lt_succ lt)) req
+    refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_⟩
     · rintro x y k lt ⟨route, a, trace, pv, j, out, provider⟩
       by_cases imported : route.air = 36
       · exact (import_of_provider boundary provider (by simp [imported]) setup compress
@@ -162,7 +179,7 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
         · exact Rule.red_zeta (Γ := Γ) simple routing localStore inst provider zeta
         · exact Rule.red_app reductions routing localStore provider app ih
         · exact Rule.red_trans reductions routing localStore provider trans ih
-      exact steps.red (lt.trans_le le) ih provider (by simp [imported, supported])
+      exact steps.red (lt.trans_le le) ih (stuckAt lt) provider (by simp [imported, supported])
     · rintro x y k mode lt ⟨route, a, trace, pv, j, out, provider⟩
       by_cases imported : route.air = 42
       · exact (import_of_provider boundary provider (by simp [imported]) setup compress
@@ -172,9 +189,15 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       · exact Equality.defeq_of_rule localStore inst buses routing equalities terms guards norms
           levelEq arrays kinds provider supported ih
       by_cases converted : route.air ∈ Conversion.solved
-      · exact Conversion.defeq_of_rule conversion routing localStore terms normal kinds spines
-          inst levels reader provider converted ih
+      · exact Conversion.defeq_of_rule conversion routing localStore terms normalRows
+          consumerRanks (normals.mono (Nat.le_of_lt_succ lt)) kinds spines inst levels reader
+          provider converted ih
       exact steps.defeq (lt.trans_le le) ih provider imported supported converted
+    · intro i stage k lt sent
+      exact Normal.step localStore normalRows stuckRanks (Spine.readsSpine localStore spines)
+        guards slots publicSlots recData sent (normals.mono (Nat.le_of_lt_succ lt)) (stuckAt lt)
+    · intro i k neutral lt sent
+      exact steps.stuck (lt.trans_le le) (earlier.mono (Nat.le_of_lt_succ lt)) (stuckAt lt) sent
 
 end Judgment
 end VLean.K

@@ -36,8 +36,9 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
       Γ.1.eagerReduce (slot address) = true → address = K.ExportCore.paramDigest params 912)
     (pins : K.Judgment.LiteralTyping.Pins params (references (logOf p seen) slot) Γ.1)
     (natOp : K.Shape.ReadsNatOp (decoder key params events slot w.traces) Γ.1 events)
-    (normal : K.Judgment.Conversion.ReadsNormal
-      ((decoder key params events slot w.traces).reading w.traces) Γ events)
+    (slots : K.Judgment.Normal.ReadsSlots Γ.1 (decoder key params events slot w.traces) events)
+    (publicSlots : K.Judgment.Normal.ReadsPublic Γ.1 (decoder key params events slot w.traces) events)
+    (recData : K.Judgment.Normal.ReadsRecData Γ.1 (decoder key params events slot w.traces) events)
     (kinds : K.Judgment.Equality.SlotKinds Γ.1 (decoder key params events slot w.traces) events)
     (locals : K.Judgment.LocalTypes key params w.publicValues w.traces events
       (decoder key params events slot w.traces) Γ (logOf p seen))
@@ -79,7 +80,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
   have types := @FamilySoundness.NestedPublicContextFold.admits_slotType _ _ previous
   have rows := (K.Judgment.judgments_of_batch inventory evaluated replay batch.logged good
     store (batch.imported keyOk.toKeyChecks imported) eager pins
-    (K.Judgment.LiteralTyping.ReadsSlotType.of_published types) natOp normal kinds
+    (K.Judgment.LiteralTyping.ReadsSlotType.of_published types) natOp slots publicSlots recData kinds
     locals steps).1
   obtain ⟨_, _, _, _, _, _, _, _, run, _, iface, _⟩ := statement
   have info := (provider.theorem_preimages keyOk.point member selected batch.logged).2

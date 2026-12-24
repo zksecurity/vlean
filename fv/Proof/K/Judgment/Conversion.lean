@@ -5,8 +5,8 @@ import Proof.K.Judgment.Conversion.Projection
 /-! Term interpretation of AIRs 178–180 in both DefEq modes.
 Check, Infer, Red and DefEq requests use `Point.Below` at a strictly
 smaller rank. Eta's spine request is interpreted by `Spine.readsSpine`,
-and proof irrelevance reads the level-store zero flag. Normal is supplied
-on actual unit requests on bus 155 via `ReadsNormal`. -/
+and proof irrelevance reads the level-store zero flag. The Normal reads
+are justified by strict descent from each conversion conclusion. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Conversion
@@ -28,7 +28,9 @@ theorem defeq_of_rule {key : OracleCircuit} {route : Route} {a : Air} {params : 
     (routing : Routing key params pvs traces events)
     (store : Store key params pvs heights traces events d)
     (terms : Equality.ReadsTerms (d.reading traces) events)
-    (norms : ReadsNormal (d.reading traces) Γ events)
+    (normalRows : Normal.checkInventory key = true)
+    (consumerRanks : Normal.checkConsumerRanks key = true)
+    (norms : Normal.Below (d.reading traces) Γ events k.val)
     (slots : Equality.SlotKinds Γ.1 d events)
     (spines : Spine.checkInventory key = true)
     (inst : ReadsInst d traces events)
@@ -40,10 +42,10 @@ theorem defeq_of_rule {key : OracleCircuit} {route : Route} {a : Air} {params : 
     DefEq Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) mode := by
   simp only [solved, List.mem_cons, List.not_mem_nil, or_false] at air
   rcases air with eta | irrel | proj
-  · exact defeq_of_eta inventory routing store terms norms slots (Spine.readsSpine store spines)
+  · exact defeq_of_eta inventory routing store terms normalRows consumerRanks norms slots (Spine.readsSpine store spines)
       inst provider eta ih
-  · exact defeq_of_irrel inventory routing store terms norms levels reader provider irrel ih
-  · exact defeq_of_proj inventory routing store terms norms provider proj ih
+  · exact defeq_of_irrel inventory routing store terms normalRows consumerRanks norms levels reader provider irrel ih
+  · exact defeq_of_proj inventory routing store terms normalRows consumerRanks norms provider proj ih
 
 /-- The auxiliary Normal interface admits a nonempty list of unit
 requests at both stages, including distinct ranks. -/
