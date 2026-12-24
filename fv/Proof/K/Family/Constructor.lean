@@ -10,7 +10,8 @@ that it requests, the equation from its rule check, and the member from the
 `adm-family` row that provides its context. The premises that remain are in
 `Premises`. The enclosing block supplies them:
 
-* the block that the family key describes, and what its members' rows admit;
+* the block that the family key describes, with the universe count of its
+  recursors and the index counts of its members;
 * the meaning of the judgments, up to rank `ready` in the context of the
   formers, and below the row's rank in the context with all entries;
 * the annotation map at the constants of opened domains;
@@ -23,7 +24,7 @@ open Swirl J0 Core Core.Families
 open Expressions hiding childDifference
 open Judgment.Application (Store)
 open Judgment.Normal (Active add_val const_read)
-open Family.Recursive (Keyed AdmitsMembers)
+open Family.Recursive (Keyed)
 open Nested.Occur (SlotTests bit)
 
 local notation "c" => Swirl.Expr.cur
@@ -87,8 +88,10 @@ structure Premises (key : OracleCircuit) (params : Array F) (pvs : List (Array F
     (traces : List (Option Trace)) (events : List Event) (d : Decoders)
     (annotations : Nat → Option Nat) (ΓF ΓR : Context) (b : Block) (r : Frame) : Prop where
   keyed : Keyed d traces b (cell r.cur 31) (cell r.cur 338) (cell r.cur 409)
-  admits : AdmitsMembers params events b (cell r.cur 31) (cell r.cur 338) (cell r.cur 279)
+  universes : CountsUniverses d events b
+  targets : CountsIndices events b (cell r.cur 31) (cell r.cur 338) (cell r.cur 279)
     (cell r.cur 409) (cell r.cur 286) (cell r.cur 259)
+  indices : ∀ m, b.members[(cell r.cur 148).val]? = some m → (cell r.cur 266).val = m.numIndices
   formers : Point.Below key params pvs traces events (d.reading traces) ΓF
     ((cell r.cur 317).val + 1)
   staged : Point.Below key params pvs traces events (d.reading traces) ΓR (cell r.cur 424).val
@@ -191,7 +194,7 @@ theorem built_of_batch (checks : Checks key) (hashes : LevelHash.checkInventory 
   have store := sup.store
   have levels := premises.keyed.levels
   obtain ⟨m, described⟩ := describes_of_context store rfl checks.rows inv.get inv.levels
-    checks.levelParams live premises.keyed premises.admits
+    checks.levelParams live premises.keyed premises.universes premises.indices
   -- the field sorts, premise [2]
   have fieldRequest := live.request (bus := 66)
     (message := [c 31, c 113, c 103, c 361, c 199, c 110, c 456]) (by decide)
@@ -207,12 +210,14 @@ theorem built_of_batch (checks : Checks key) (hashes : LevelHash.checkInventory 
       c 345, c 160, c 465]) (by decide)
   have foldRank := le_ready live (child := 465) (low := 476) (by decide)
     (Recursive.fold_rank batch checks.recursive foldRequest)
-  obtain ⟨walked, v, recursive, fold, separated⟩ := Recursive.folds (annotations := annotations)
-    (Γ := ΓF) (b := b) checks.fold batch store.agrees rfl tests
-    ⟨premises.keyed, premises.admits,
-      Recursive.ReadsTelescope.mono (readsTelescope sup premises.formers premises.annotated)
-        (foldRank.trans (Nat.le_succ _)),
-      premises.formers.mono (foldRank.trans (Nat.le_succ _))⟩ foldRequest
+  obtain ⟨walked, v, recursive, fold, separated⟩ := Recursive.folds_of_request
+    (annotations := annotations) (Γ := ΓF) store sup.helpers sup.routing checks.recursive
+    premises.keyed
+    (readsTarget store rfl checks.recursive inv.get checks.apps inv.levels checks.levelParams
+      premises.keyed premises.universes premises.targets)
+    (Recursive.ReadsTelescope.mono (readsTelescope sup premises.formers premises.annotated)
+      (foldRank.trans (Nat.le_succ _)))
+    (premises.formers.mono (foldRank.trans (Nat.le_succ _))) foldRequest
   simp only [total] at erasable fieldSorts recursive fold separated
   have separation := separated.separation
     (sup.helpers.order (live.request (message := [c 113, c 292]) (by decide)))
