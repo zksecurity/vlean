@@ -71,6 +71,20 @@ theorem ctorList_of_request (store : Store key params pvs heights traces events 
 def allMessage (root : J0.Digest) (count first j xs : F) : List F :=
   root ++ [count, first, j, xs]
 
+/-- The extra guard on an all-prefix step is a comparison with the
+member's own admission rank, read from its authenticated slot record. -/
+theorem allStep_member_earlier (batch : Batch key params pvs heights traces events)
+    (owner : Slot.checkOwner key = true) {r : Frame}
+    (live : Judgment.Normal.Active params events allStep r) :
+    (cell r.cur 97).val < (cell r.cur 117).val := by
+  have sent := live.record (bus := 7) (start := 90) (width := 24) (by decide)
+  change ((7, cell r.cur 90 :: cell r.cur 91 :: cell r.cur 92 :: cell r.cur 93 :: cell r.cur 94 ::
+    cell r.cur 95 :: cell r.cur 96 :: cell r.cur 97 :: _), (1 : F)) ∈ events at sent
+  have bound := (Slot.owner_of_request batch owner sent).rankBound
+  exact (Range.lt28 bound (live.natBound (col := 117) (by decide))
+    (live.bound (s := splitAt 61 ((k (-1) +ₑ (c 97 *ₑ k (-1))) +ₑ c 117) 159)
+      (by decide) live.live) (by simp only [splitAt, total]; grind)).1
+
 theorem all_of_request (store : Store key params pvs heights traces events d)
     (checked : checkInventory key = true) (reader : d.readLevels = Arrays.readLevels traces)
     {groups : J0.Digest → SourceGroup} (members : BlockMembers events d groups)

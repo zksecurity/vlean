@@ -1,8 +1,11 @@
 import Proof.K.Nested.View.Annotations
 import Proof.K.Nested.View.Block
 import Proof.K.Nested.View.Check
+import Proof.K.Nested.View.DataRanks
 import Proof.K.Nested.View.Literal
 import Proof.K.Nested.View.Negative
+import Proof.K.Nested.View.Selection
+import Proof.K.Nested.View.Setup
 
 /-! Interpretation of the View providers in the nested public certificate.
 
@@ -86,5 +89,44 @@ theorem viewAny_of_request (store : Store key params pvs heights traces events d
   · exact blkFormer_of_live live tables (unique 1 (by decide))
   · exact blkCtor_of_live live tables (unique 2 (by decide))
   · exact genRec_of_live live tables (unique 3 (by decide))
+
+/-- A nonempty source list and unit source request satisfy the selection
+interface, with a genuine published type in the prefix. This exercises
+the semantic premises independently of production trace construction. -/
+theorem sourceSelection_satisfiable (d : Decoders) :
+    ∃ (before : Context) (src : Sources before []),
+      SourceSelection [((240, [2,3,0,1,0,4]), (1 : F))] d 2 3 src ∧
+      ViewType src.environment (d.slot 1) 0 (.sort .zero) := by
+  let idx := d.slot 1
+  let before := Core.Admission.publish Core.Admission.empty idx 0 (.sort .zero) none .axiomSlot
+    0 false false none none
+  let e : SourceEntry := .typeOnly idx 0 (.sort .zero)
+  let src : Sources before [] :=
+    { entries := [e]
+      distinct := by simp
+      valid := by
+        intro entry mem
+        have same := List.mem_singleton.mp mem
+        subst entry
+        refine ⟨⟨0, .inr ⟨rfl, rfl, rfl⟩⟩, ?_, trivial⟩
+        change Syntax 0 (.sort .zero)
+        exact ⟨rfl, rfl, Nat.le_refl 0⟩
+      complete := by
+        intro entry mem g m same
+        have eq := List.mem_singleton.mp mem
+        subst entry
+        contradiction }
+  refine ⟨before, src, ⟨?_, ?_⟩, sourceRecord_type (src := src) (e := e) (by simp [src])⟩
+  · intro i u ty sent
+    have fields := congrArg (fun e : Event => e.1.2[3]?) (List.mem_singleton.mp sent)
+    change some i = some (1 : F) at fields
+    rw [Option.some.inj fields]
+    exact ⟨e, by simp [src], rfl⟩
+  · intro x mem u t q typed
+    have same := List.mem_singleton.mp mem
+    subst x
+    rcases typed with invalid | ⟨_, arity, ty⟩
+    · exact invalid.elim
+    · exact ⟨arity.symm, ty.symm⟩
 
 end VLean.K.Nested.View

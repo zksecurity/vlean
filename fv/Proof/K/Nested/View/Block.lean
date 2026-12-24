@@ -54,17 +54,30 @@ theorem find_viewRecord {env : ConLeche.Env} (unique : (env.consts.map (·.name)
   obtain ⟨_, hit⟩ := List.getElem?_of_mem mem
   exact find?_nodup_at ConLeche.ConstantInfo.name _ unique hit
 
+theorem source_names_nodup {before : Context} {groups : List SourceGroup} (src : Sources before groups) :
+    (src.environment.consts.map (·.name)).Nodup := by
+  have name (x : SourceEntry) : x.record.name = indexNames.constant x.index := by
+    cases x <;> rfl
+  have inj : Function.Injective indexNames.constant := by intro i j h; exact (ConLeche.Name.num.inj h).2
+  simpa only [Sources.environment, List.map_map, Function.comp_def, name] using src.distinct.map inj
+
 theorem find_sourceRecord {before : Context} {groups : List SourceGroup} {src : Sources before groups}
     {e : SourceEntry} (mem : e ∈ src.entries) :
     src.environment.find? (indexNames.constant e.index) = some e.record := by
-  have name (x : SourceEntry) : x.record.name = indexNames.constant x.index := by
-    cases x <;> rfl
-  change src.environment.find? (indexNames.constant e.index) = some e.record
+  have name : e.record.name = indexNames.constant e.index := by cases e <;> rfl
   rw [← name]
-  apply find_viewRecord
-  · have inj : Function.Injective indexNames.constant := by intro i j h; exact (ConLeche.Name.num.inj h).2
-    simpa only [Sources.environment, List.map_map, Function.comp_def, name] using src.distinct.map inj
-  · exact List.mem_map_of_mem mem
+  exact find_viewRecord (source_names_nodup src) (List.mem_map_of_mem mem)
+
+theorem StageLayout.of_certificate {before after : Context} {groups : List SourceGroup}
+    {src : Sources before groups} {p : PublicBlock} {w : RelaxedWitness} {roles : Roles}
+    {annotations : Nat → Option Nat}
+    (cert : RelaxedCertificate roles annotations groups before p src w after) :
+    StageLayout before p := by
+  have nd : (p.original.entries.map (·.constant.index) ++ p.auxiliary.map (·.constant.index)).Nodup := by
+    simpa only [PublicBlock.constants, List.map_append, List.map_map, Function.comp_def] using cert.fresh.1
+  obtain ⟨original, _, apart⟩ := List.nodup_append.mp nd
+  exact ⟨fun x mem => (cert.fresh.2 x mem).2, original, fun a ha e he same =>
+    apart _ (List.mem_map_of_mem he) _ (List.mem_map_of_mem ha) same.symm⟩
 
 theorem sourceRecord_type {before : Context} {groups : List SourceGroup} {src : Sources before groups}
     {e : SourceEntry} (mem : e ∈ src.entries) :
