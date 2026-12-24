@@ -141,8 +141,8 @@ structure Walk (events : List Event) (d : Decoders) (traces : List (Option Trace
     Unit events 272 [block, first, h, n, act, pK, pH, pB, hi, us, ds, names, holes, cs, j] →
     readA B d traces act = [] → readA B d traces pK = [] → readA B d traces pH = [] →
     readA B d traces pB = [] →
-    ∃ L, ((readN B d traces cs).drop j.val).mapM K.table =
-        some L ∧
+    Openers (readA B d traces holes) →
+    ∀ L, ((readN B d traces cs).drop j.val).mapM K.table = some L →
       WalkAt B.source B.stage B.params B.view K.rows K.ctx n.val
         (.ctors [] [] hi.val (readL B traces us) (readA B d traces ds)
           (readN B d traces names)

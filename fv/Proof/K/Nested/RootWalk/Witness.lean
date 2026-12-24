@@ -274,12 +274,14 @@ theorem premises_satisfiable (d : Decoders) (slots : Function.Injective d.slot) 
       obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := eqs
       rw [empty]
       exact ⟨[], .teleNil⟩
-    · intro h m act pK pH pB hi us ds names holes cs j sent _ _ _ _
+    · intro h m act pK pH pB hi us ds names holes cs j sent _ _ _ _ _ L listed
       have eqs := member sent
       simp [requests] at eqs
       obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := eqs
-      rw [names2]
-      exact ⟨[], rfl, .ctorsNil⟩
+      rw [names2] at listed
+      have emptyList : L = [] := (Option.some.inj (show some [] = some L from listed)).symm
+      rw [emptyList]
+      exact .ctorsNil
     · intro h m act pK pH pB us ds gN gT sent _ _ _ _
       have eqs := member sent
       simp [requests] at eqs

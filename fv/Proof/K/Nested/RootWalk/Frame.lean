@@ -211,10 +211,10 @@ theorem npRootWalk_of_request
   simp only [total] at nP ps holes names levels member count list bound walked
   have base : (cell r.cur 238 + cell r.cur 245 : F).val = K.ctx.hiAt 0 :=
     root_base store live (start := 241) (by decide) (live.natBound (col := 238) (by decide)) nP names
-  obtain ⟨L, table, walked⟩ := walked empty empty empty empty
-  have zero : (0 : F).val = 0 := rfl
-  rw [list, zero, List.drop_zero, mapM_own own (List.mem_of_getElem? member)] at table
-  obtain rfl := Option.some.inj table
+  have present : Openers (readA B d traces (cell r.cur 120)) := holes.symm ▸ openH
+  have walked := walked empty empty empty empty present M.ctors (by
+    rw [list, show (0 : F).val = 0 from rfl, List.drop_zero]
+    exact mapM_own own (List.mem_of_getElem? member))
   rw [base, levels, ps, names, holes] at walked
   refine ⟨M, member, _, ?_, walked⟩
   intro x mem crest found
