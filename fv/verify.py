@@ -1777,6 +1777,14 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Point.point_facts",
             "VLean.K.Point.entryMeaning_of_admits",
         ],
+        "Proof.K.Schedule": [
+            "VLean.K.Schedule.nodup",
+            "VLean.K.Schedule.opened",
+            "VLean.K.Schedule.derived",
+            "VLean.K.Schedule.through",
+            "VLean.K.schedule_of_derived",
+            "VLean.K.derived_iff_scheduled",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

@@ -1,6 +1,7 @@
 import Proof.EndToEnd.Production
 import Proof.EndToEnd.PermissionsLogged
 import Proof.K.ExportCore.Static
+import Proof.K.Schedule
 
 /-! Identify the actual K provider that produced the accepted entry.
 No rule interpretation or model-existence premise is used. -/
@@ -49,7 +50,8 @@ theorem StatementOpening.headers {p : Equiv.Perm Block} {seen : Finset Block}
   exact ⟨unpack n, unpack t, addr, iface⟩
 
 /-- The selected row belongs to the decoded AIR and issued the consumer's
-exact entry. All imported cores have smaller derivations in the same log. -/
+exact entry. All imported cores occur in one earlier schedule, which
+does not yet contain the target core. -/
 def TargetRow (key : OracleCircuit) (q : Nat) (c : Claim) : Prop :=
   ∃ (pub : Public) (p : Equiv.Perm Block) (seen : Finset Block)
     (w : Witness) (imports exports : Digest) (events : List Event) (trace : Trace)
@@ -57,8 +59,8 @@ def TargetRow (key : OracleCircuit) (q : Nat) (c : Claim) : Prop :=
     (occurrence : F) (core : J0.Digest),
     seen.card ≤ q ∧ Prepared K.setupParams pub p seen ∧ ¬J0.Bad (logOf p seen) ∧
     K.CheckedBatch key (pub.setup.params .K) p seen w imports exports events trace ∧
-    (∀ i ∈ K.importRowIndices trace,
-      Derived key (pub.setup.params .K) p seen (K.importRowCore trace i)) ∧
+    (∃ prior, K.Schedule key (pub.setup.params .K) p seen prior ∧ core ∉ prior ∧
+      ∀ i ∈ K.importRowIndices trace, K.importRowCore trace i ∈ prior) ∧
     air ∈ key.circuit.airs ∧
     ProviderRow route air (pub.setup.params .K) r out events bus occurrence core ∧
     StatementOpening p seen c (route.entry (pub.setup.params .K) r) ∧
@@ -73,34 +75,18 @@ theorem targetRow_of_kernelEvidence {key : OracleCircuit} {q : Nat} {c : Claim}
   obtain ⟨arena, replay⟩ := K.ExportCore.setupReplay_of_mem_support run le
   have setup := K.ExportCore.SetupLogged.of_replay K.ExportCore.layout_checked replay
   change Derived key (pub.setup.params .K) p seen core at derived
-  cases derived with
-  | @batch w imports exports cores _ req rows pv fold prior opened =>
-    obtain ⟨events, trace, batch⟩ := K.checkedBatch_of_rows check req rows pv
-    have logged := K.ExportCore.coreRequestsLogged_of_checked check.decoded inventory rows
-      req batch.evaluation setup
-    have request := batch.export_request check good prepared.exportsLogged logged opened
-    have boundary : ∀ ev ∈ w.providers.map (providerEvent p key), ev.1.1 = 2 := by
-      intro ev he
-      obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
-      exact check.compressBus
-    have selected : ∃ (bus : Nat) (index : F), (bus = 45 ∨ bus = 120) ∧
-        ((bus, index :: core), (1 : F)) ∈ events := by
-      rcases request with ⟨i, h⟩ | ⟨i, h⟩
-      · exact ⟨45, i, .inl rfl, h⟩
-      · exact ⟨120, i, .inr rfl, h⟩
-    obtain ⟨bus, index, kind, sent⟩ := selected
-    obtain ⟨route, air, r, out, member, provider⟩ := K.ExportCore.provider_of_request
-      check.decoded inventory batch.evaluation batch.balance boundary kind sent
+  obtain ⟨prior, ordered⟩ :=
+    (K.derived_iff_scheduled check inventory good setup prepared.exportsLogged).mp derived
+  cases ordered with
+  | @next _ _ w imports exports events trace route air r out bus index
+      before fresh batch earlier _ member provider =>
     have eq := K.Entry.unique good opening (provider.core_hash setup batch.logged)
     rw [eq] at statement
     obtain ⟨_, _, _, info⟩ := statement.headers
     have dynamic := K.ExportCore.theorem_route replay good provider.listed info
-    refine ⟨pub, p, seen, w, imports, exports, events, trace, route, air, r, out,
-      bus, index, core, charge, prepared, good, batch, ?_, member, provider, statement, dynamic⟩
-    intro i hi
-    apply prior
-    rw [(batch.enumeration.exact_cores good).mp fold]
-    exact List.mem_map.mpr ⟨i, hi, rfl⟩
+    exact ⟨pub, p, seen, w, imports, exports, events, trace, route, air, r, out,
+      bus, index, core, charge, prepared, good, batch, ⟨prior, before, fresh, earlier⟩,
+      member, provider, statement, dynamic⟩
 
 theorem targetRow_bound {key : OracleCircuit}
     (check : K.KeyChecks key) (inventory : K.ExportCore.checkInventory key = true)

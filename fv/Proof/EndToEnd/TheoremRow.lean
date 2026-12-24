@@ -72,7 +72,7 @@ theorem StatementOpening.admission {key : OracleCircuit} {p : Equiv.Perm Block}
     provider.theorem_admission_requests keyOk.point member at203⟩
 
 /-- The premises for the deterministic theorem-admission proof, in one
-batch with an induction hypothesis for each imported entry. -/
+batch following one schedule that supplies all its imported entries. -/
 def TheoremRow (key : OracleCircuit) (q : Nat) (c : Claim) : Prop :=
   ∃ (pub : Public) (p : Equiv.Perm Block) (seen : Finset Block)
     (w : Witness) (imports exports : Digest) (events : List Event) (trace : Trace)
@@ -80,8 +80,8 @@ def TheoremRow (key : OracleCircuit) (q : Nat) (c : Claim) : Prop :=
     (occurrence : F) (core : J0.Digest),
     seen.card ≤ q ∧ Prepared K.setupParams pub p seen ∧ ¬J0.Bad (logOf p seen) ∧
     K.CheckedBatch key (pub.setup.params .K) p seen w imports exports events trace ∧
-    (∀ i ∈ K.importRowIndices trace,
-      Derived key (pub.setup.params .K) p seen (K.importRowCore trace i)) ∧
+    (∃ prior, K.Schedule key (pub.setup.params .K) p seen prior ∧ core ∉ prior ∧
+      ∀ i ∈ K.importRowIndices trace, K.importRowCore trace i ∈ prior) ∧
     air ∈ key.circuit.airs ∧
     ProviderRow route air (pub.setup.params .K) r out events bus occurrence core ∧
     StatementOpening p seen c (route.entry (pub.setup.params .K) r) ∧
