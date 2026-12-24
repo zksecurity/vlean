@@ -2534,6 +2534,9 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Nested.Close.npMap_of_checked_batch",
             "VLean.K.Nested.Close.npMap_indexed_at_zero",
         ],
+        "Proof.K.History.PublishedKinds": [
+            "VLean.K.History.Batch.published_kind",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
