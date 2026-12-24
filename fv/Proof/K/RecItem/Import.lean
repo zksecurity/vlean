@@ -128,16 +128,6 @@ theorem chainLink (compress : UnitCompressLogged log events)
   simpa only [Slot.RecChain.previous, List.map_append, List.map_cons, List.map_nil, total,
     Limbs.exprs, rowDigest, List.map_map, Function.comp_def] using sent_of_row accepted included prev active
 
-end VLean.K.RecItem
-
-namespace VLean.K.RecItem
-open Swirl J0 Expressions ExportCore
-local notation "c" => Swirl.Expr.cur
-
-variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
-  {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
-  {a : Air} {r : Frame} {out : List Event} {log : Log}
-
 theorem chainRow (batch : Batch key params pvs heights traces events)
     (compress : UnitCompressLogged log events)
     (inv : Slot.RecChain.checkAir a = true)
@@ -240,14 +230,6 @@ private theorem next_of_receive (batch : Batch key params pvs heights traces eve
     obtain ⟨slot, count, hs, hf⟩ := message_eq (by simp [rowDigest]) len parts
     exact .inl ⟨a, r, out, accepted, included, checked, live, slot, count, hs, hf⟩
 
-end VLean.K.RecItem
-
-namespace VLean.K.RecItem
-open Swirl J0 Expressions ExportCore
-
-variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
-  {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event} {log : Log}
-
 private theorem reaches_import (batch : Batch key params pvs heights traces events)
     (guard : checkChain key = true) (compress : UnitCompressLogged log events)
     {i n : F} {seed finish : Digest} (len : seed.length = 8)
@@ -299,7 +281,7 @@ theorem imported_of_link (batch : Batch key params pvs heights traces events)
     (Bool.and_eq_true_iff.mp guard).1 compress len prior
   obtain ⟨a, r, out, tail, accepted, included, checked, on, slot, full, hs, rest⟩ :=
     reaches_import batch guard compress len provided
-  simp only [checkImport, Bool.and_eq_true, List.contains_iff_mem, decide_eq_true_eq] at checked
+  simp only [checkImport, Bool.and_eq_true, List.contains_iff_mem] at checked
   obtain ⟨⟨⟨⟨_, plan⟩, pull⟩, core⟩, tied⟩ := checked
   let e := importRoute.entry params r
   have source : ((41, i :: importRoute.output.read params r), (1 : F)) ∈ events := by
@@ -310,21 +292,20 @@ theorem imported_of_link (batch : Batch key params pvs heights traces events)
       (fun reg mem => of_decide_eq_true (List.all_eq_true.mp core reg mem))
       (by intro s h; contradiction) (.of_replay layout_checked replay) compress
   have ok : valid e := (imports.1 _ source).read good opens
+  have listed : importRoute ∈ Slot.sources 27 := by
+    unfold Slot.sources Slot.importRoutes
+    simp only [List.cons_append]
+    exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
+      (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)))))
   have address : Address.read traces i = e.address :=
-    Slot.address_of_slot (bus := 27) batch replay (by exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))))))
-      accepted included on slot (List.any_eq_true.mp tied)
-  simp only [importPlan, Slot.Interface.Plan.check, Slot.Interface.Plan.typeState, Slot.typeIndex,
-    Slot.Interface.Plan.finish, Bool.and_eq_true, List.contains_iff_mem] at plan
+    Slot.address_of_slot batch replay listed accepted included on slot (List.any_eq_true.mp tied)
   have checks : importPlan.initial ∈ a.interactions ∧ Point.rowStep 95 9 ∈ a.interactions ∧
       Point.rowStep 103 26 ∈ a.interactions ∧
       Address.tied a (.cur 0) (Limbs.row 84).exprs (Limbs.row 50).exprs = true := by
-    have facts : importPlan.check a = true := by
-      simpa only [importPlan, Slot.Interface.Plan.check, Slot.Interface.Plan.typeState, Slot.typeIndex,
-        Slot.Interface.Plan.finish, Bool.and_eq_true, List.contains_iff_mem] using plan
-    unfold Slot.Interface.Plan.check at facts
-    simp only [Bool.and_eq_true, List.contains_iff_mem] at facts
-    exact ⟨facts.1.1.1.1.1.2, by simpa [importPlan, Slot.typeIndex] using facts.1.1.1.1.2,
-      facts.1.1.1.2, facts.2⟩
+    unfold Slot.Interface.Plan.check at plan
+    simp only [Bool.and_eq_true, List.contains_iff_mem] at plan
+    exact ⟨plan.1.1.1.1.1.2, by simpa [importPlan, Slot.typeIndex] using plan.1.1.1.1.2,
+      plan.1.1.1.2, plan.2⟩
   have first := initial_logged (p := importPlan) (by decide) compress on
     (included _ (L.row_emit accepted checks.1))
   have name := row_logged 95 9 compress on (included _ (L.row_emit accepted checks.2.1))
