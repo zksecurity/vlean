@@ -1,5 +1,4 @@
 import Proof.K.NatOp
-import Proof.K.NatOp.Setup
 import Spec.TermAdmission.PointDeclarations
 
 /-! Rows and parameters on which the hypotheses of the NatOp
@@ -111,27 +110,31 @@ def pinNames : List String :=
   ["Nat.add", "Nat.sub", "Nat.mul", "Nat.div", "Nat.mod", "Nat.gcd", "Nat.pow", "Nat.beq",
     "Nat.ble", "Nat.land", "Nat.lor", "Nat.xor", "Nat.shiftLeft", "Nat.shiftRight", "Nat.succ"]
 
-/- The production setup names the digest at the root of each pin as the
+/-- The production setup names the digest at the root of each pin as the
 reserved address of the primitive of its class. -/
-#guard (List.range 15).all fun i =>
-  (Generated.candidateDigests[root i]?).any fun entry =>
-    entry.1 == "reserved address " ++ pinNames.getD i ""
+def named : Bool :=
+  (List.range 15).all fun i =>
+    (Generated.candidateDigests[root i]?).any fun entry =>
+      entry.1 == "reserved address " ++ pinNames.getD i ""
+
+#guard named
 
 /- The production parameters hold the sign pairs of the pins, and the
 first limbs of the pins are distinct. -/
 #guard checkPins Generated.concreteParams
 
-/- Executable check against the decoded production fixture and the
-production parameters. A slot at the pinned address of class `i + 1`
-provides class `i + 1`. A slot at another address provides class 0, also
-when seven limbs equal those of a pin. A recursor, `Quot.lift` and
-`Quot.ind` provide the flag, and an inductive type does not. -/
-#guard Generated.candidateCircuit.any fun key =>
+/-- Executable check against a decoded fixture and the production
+parameters. A slot at the pinned address of class `i + 1` provides class
+`i + 1`. A slot at another address provides class 0, also when seven
+limbs equal those of a pin. A recursor, `Quot.lift` and `Quot.ind`
+provide the flag, and an inductive type does not. -/
+def positive (key : OracleCircuit) : Bool :=
   let params := Generated.concreteParams
   ((List.range 15).all fun i =>
     provides key params (frame (slotCells params 7 1 (pinDigest params i)))
       ((bus, [7, ofNat (i + 1), 0]), -1)) &&
-  provides key params (frame (slotCells params 7 5 (pinDigest params 14))) ((bus, [7, 15, 0]), -1) &&
+  provides key params (frame (slotCells params 7 5 (pinDigest params 14)))
+    ((bus, [7, 15, 0]), -1) &&
   provides key params (frame (slotCells params 7 1 plain)) ((bus, [7, 0, 0]), -1) &&
   provides key params (frame (slotCells params 7 1 (near params))) ((bus, [7, 0, 0]), -1) &&
   provides key params (frame (slotCells params 7 6 plain)) ((bus, [7, 0, 1]), -1) &&
@@ -139,13 +142,13 @@ when seven limbs equal those of a pin. A recursor, `Quot.lift` and
   provides key params (frame (slotCells params 7 10 plain)) ((bus, [7, 0, 1]), -1) &&
   provides key params (frame (slotCells params 7 4 plain)) ((bus, [7, 0, 0]), -1)
 
-/- Controls on the same fixture. Each row differs from an accepted row in
-the listed cells, and AIR 11 rejects it: the class of another pin, no
+/-- Controls on the same fixture. Each row differs from an accepted row
+in the listed cells, and AIR 11 rejects it: the class of another pin, no
 class at a pinned address, a class at an address that is not pinned, a
 class at an address that equals a pin on seven limbs, a pinned address
 without its first-limb indicator, no flag for a recursor, and a flag for
 a definition. -/
-#guard Generated.candidateCircuit.any fun key =>
+def negative (key : OracleCircuit) : Bool :=
   let params := Generated.concreteParams
   let add := slotCells params 7 1 (pinDigest params 0)
   accepted key params (frame add) &&
@@ -153,10 +156,15 @@ a definition. -/
   !accepted key params (frame ((236, 0) :: add)) &&
   !accepted key params (frame ((236, 1) :: slotCells params 7 1 plain)) &&
   !accepted key params (frame ((236, 1) :: slotCells params 7 1 (near params))) &&
-  !accepted key params (frame ((List.range 8).map (fun l => (22 + l, (pinDigest params 0).getD l 0)) ++
-    slotCells params 7 1 plain)) &&
+  !accepted key params
+    (frame ((List.range 8).map (fun l => (22 + l, (pinDigest params 0).getD l 0)) ++
+      slotCells params 7 1 plain)) &&
   !accepted key params (frame ((243, 0) :: slotCells params 7 6 plain)) &&
   !accepted key params (frame ((243, 1) :: slotCells params 7 1 plain))
+
+#guard Generated.candidateCircuit.any positive
+
+#guard Generated.candidateCircuit.any negative
 
 /-- The production parameters satisfy the two facts about the pins. The
 proof reads the fifteen pinned digests of the production setup. -/
