@@ -4,6 +4,7 @@ import Proof.K.CandidateSlots
 import Proof.K.Nested.Levels.Check
 import Proof.K.Nested.Apps.Check
 import Proof.K.Point.Definition.Rows
+import Proof.K.Point.Axiom.Rows
 import Proof.K.Address
 import Proof.K.Compression.Check
 import Proof.K.ImportRouting
@@ -169,7 +170,7 @@ def checkConcrete : IO Unit := do
   IO.println "Matched the CORE header and all twelve quotient CORE edges in the generated setup DAG"
   ExportCore.checkBlockAddressesConcrete
   unless Point.checkInventory candidate && Point.checkTermReads candidate &&
-      Point.Definition.checkInventory candidate do
+      Point.Definition.checkInventory candidate && Point.Axiom.checkInventory candidate do
     throw (IO.userError "K point admission register or constraint mismatch")
   IO.println "Matched theorem admission requests and point address and interface registers"
   unless JudgmentRouting.checkInventory candidate do

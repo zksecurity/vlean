@@ -1798,6 +1798,14 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Point.Definition": [
             "VLean.K.ExportCore.ProviderRow.definition_pointStep",
         ],
+        "Proof.K.Point.Axiom.Rows": [
+            "VLean.K.Point.Axiom.provider_address",
+            "VLean.K.Point.Axiom.premises_of_provider",
+        ],
+        "Proof.K.Point.Axiom": [
+            "VLean.K.Point.Axiom.type_closed",
+            "VLean.K.ExportCore.ProviderRow.axiom_pointStep",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
