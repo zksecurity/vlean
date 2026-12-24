@@ -16,6 +16,7 @@ structure ProviderRow (key : OracleCircuit) (params : Array F) (pvs : List (Arra
   traceAt : traces[k.air]? = some (some trace)
   publicAt : pvs[k.air]? = some pv
   rowIndex : j < trace.size
+  registered : k.provider ∈ a.interactions
   accepted : row a params (frameAt trace pv j) = some out
   included : ∀ e ∈ out, e ∈ events
   live : cell (frameAt trace pv j).cur 0 = 1
@@ -68,7 +69,7 @@ theorem provider_of_request {key : OracleCircuit} {params : Array F} {pvs : List
       id :: bound :: digest at message
     obtain ⟨idEq, rest⟩ := List.cons.inj message
     obtain ⟨boundEq, digestEq⟩ := List.cons.inj rest
-    exact ⟨k, a, trace, pv, j, out, airAt, traceAt, idAt ▸ pvAt, hj, accepted, included,
+    exact ⟨k, a, trace, pv, j, out, airAt, traceAt, idAt ▸ pvAt, hj, registered, accepted, included,
       live, idEq.symm, boundEq.symm, digestEq.symm, m, notZero, notOne, eq⟩
 
 end VLean.K.OpenExpr
