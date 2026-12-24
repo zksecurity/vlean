@@ -204,7 +204,8 @@ def publishCtor : Member :=
       need 54 229 [c 67, c 116, c 128, c 134, c 74, c 152, c 242, c 119],
       need 54 227 [c 67, c 116, c 128, c 134, c 74, c 149, c 98, c 107],
       need 54 413 ([c 67, c 116, c 128, c 134, c 176] ++ digest 314),
-      need 54 75 ([c 67, c 74] ++ digest 82), need 54 128 [c 242, k 0]] ++ ctorAddress.reads)
+      need 54 75 ([c 67, c 74] ++ digest 82), need 54 128 [c 242, k 0],
+      need 54 28 (c 74 :: digest 273), need 54 29 (c 242 :: digest 282)] ++ ctorAddress.reads)
     [natural 54 128, natural 54 134, splitAt 54 ((k (-1) +ₑ c 71) +ₑ c 128 *ₑ k (-1)) 271]
 
 /-- `np-seal-publish-rule` at rule `j` 116 of recursor `i` 110. The rule's
@@ -218,7 +219,7 @@ def publishRule : Member :=
       need 55 228 [c 67, c 98, c 110, c 179, c 173, c 203, c 176, c 206, c 161, c 164],
       need 55 229 [c 67, c 98, c 110, c 116, c 74, c 131, c 221, c 101],
       need 55 413 ([c 67, c 98, c 110, c 116, c 155] ++ digest 293),
-      need 55 128 [c 221, k 0]]
+      need 55 128 [c 221, k 0], need 55 28 (c 74 :: digest 252), need 55 29 (c 221 :: digest 261)]
     [natural 55 110, natural 55 116, splitAt 55 (c 71 *ₑ k (-1) +ₑ c 110) 250]
 
 /-- The rows of selectors 52 and 53 start bus 413 at a zero rule index. -/
