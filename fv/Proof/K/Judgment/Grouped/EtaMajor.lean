@@ -12,7 +12,8 @@ AIR 198 is its only reader. Both rows conclude from judgments at strictly
 smaller ranks, so a unit request is interpreted below its own rank.
 
 The fields of the expansion are read on bus 89. `ReadsEtaFields` states
-that read and is a premise here. -/
+that read. It is a premise of `readsEtaMajor` and is derived from AIRs 195
+and 196 in `Proof.K.Judgment.Grouped.EtaFields`. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Grouped
