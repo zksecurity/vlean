@@ -85,13 +85,49 @@ structure Columns where
 
 def columns (lift : Bool) : Columns :=
   if lift then
-    ⟨4, 301, 87, 96, 234, ⟨129, 26, liftPin, 9, 2, 244⟩, ⟨69, 138, mkPin, 8, 1, 247⟩,
-      105, 219, 180, 212, 205, 62, 5, 111, 120, 225,
-      ⟨105, 219, 261, false⟩, ⟨10, 53, 267, false⟩, ⟨187, 78, 273, true⟩, ⟨162, 171, 279, false⟩⟩
+    { selector := 4
+      mult := 301
+      left := 87
+      right := 96
+      rank := 234
+      elim := ⟨129, 26, liftPin, 9, 2, 244⟩
+      ctor := ⟨69, 138, mkPin, 8, 1, 247⟩
+      first := 105
+      ctorLevels := 219
+      prefixArgs := 180
+      through := 212
+      tail := 205
+      ctorArgs := 62
+      prefixLength := 5
+      fn := 111
+      app := 120
+      representative := 225
+      levels := ⟨105, 219, 261, false⟩
+      carrier := ⟨10, 53, 267, false⟩
+      relation := ⟨187, 78, 273, true⟩
+      major := ⟨162, 171, 279, false⟩ }
   else
-    ⟨5, 302, 84, 93, 222, ⟨126, 26, indPin, 10, 1, 227⟩, ⟨66, 135, mkPin, 8, 1, 230⟩,
-      102, 207, 177, 200, 193, 59, 4, 108, 117, 213,
-      ⟨102, 207, 233, false⟩, ⟨10, 50, 239, false⟩, ⟨184, 75, 245, true⟩, ⟨159, 168, 251, false⟩⟩
+    { selector := 5
+      mult := 302
+      left := 84
+      right := 93
+      rank := 222
+      elim := ⟨126, 26, indPin, 10, 1, 227⟩
+      ctor := ⟨66, 135, mkPin, 8, 1, 230⟩
+      first := 102
+      ctorLevels := 207
+      prefixArgs := 177
+      through := 200
+      tail := 193
+      ctorArgs := 59
+      prefixLength := 4
+      fn := 108
+      app := 117
+      representative := 213
+      levels := ⟨102, 207, 233, false⟩
+      carrier := ⟨10, 50, 239, false⟩
+      relation := ⟨184, 75, 245, true⟩
+      major := ⟨159, 168, 251, false⟩ }
 
 def repType : OptionalRead := ⟨196, 10, 255, true⟩
 
