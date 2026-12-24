@@ -3869,6 +3869,19 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.History.Batch.declared_of_package",
             "VLean.K.History.Batch.family_covered",
         ],
+        "Proof.K.History.SourceTables": [
+            "VLean.K.History.AtFormer.unique",
+            "VLean.K.History.AtFormer.typed",
+            "VLean.K.History.Origins.inductive_entry",
+            "VLean.K.History.Origins.constructor_entry",
+            "VLean.K.History.AtFormer.lists",
+            "VLean.K.History.Batch.prior_positions",
+            "VLean.K.History.Batch.source_tables",
+            "VLean.K.History.Batch.source_auxiliary",
+        ],
+        "Proof.K.History.Prior": [
+            "VLean.K.History.Batch.nested_prior",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
