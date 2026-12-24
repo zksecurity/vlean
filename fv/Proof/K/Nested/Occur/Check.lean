@@ -1,0 +1,37 @@
+import Proof.K.Nested.Occur.Inventory
+
+set_option autoImplicit false
+namespace VLean.K.Nested.Occur
+open Swirl
+open LevelNorm (Member need)
+
+private def changeAir (key : OracleCircuit) (air : Nat) (edit : Air → Air) : OracleCircuit :=
+  { key with circuit := { key.circuit with airs := key.circuit.airs.mapIdx fun i a =>
+      if i = air then (edit a) else a } }
+
+private def rejectMutation (key : OracleCircuit) (check : OracleCircuit → Bool)
+    (label : String) (edit : Air → Air) : IO Unit := do
+  let some a := key.circuit.airs[240]? | throw (IO.userError "Missing occur AIR")
+  let altered := edit a
+  if altered.zeros == a.zeros && altered.interactions == a.interactions then
+    throw (IO.userError s!"Mutation left occur AIR unchanged ({label})")
+  if check (changeAir key 240 edit) then
+    throw (IO.userError s!"Occur inventory accepted mutation ({label})")
+
+private def checkLayouts (key : OracleCircuit) (members : List Member) : IO Unit := do
+  for m in members do
+    unless (key.circuit.airs[m.air]?).any m.matches do
+      throw (IO.userError s!"Occur layout mismatch at AIR {m.air}, selector {m.selector}")
+
+def checkConcrete (key : OracleCircuit) : IO Unit := do
+  checkLayouts key boccMembers
+  unless checkBOcc key do throw (IO.userError "NpBOcc routing mismatch")
+  rejectMutation key checkBOcc "missing bvar tag" fun a =>
+    { a with zeros := a.zeros.erase (kind 26 118 0) }
+  rejectMutation key checkBOcc "lambda body at unchanged depth" fun a =>
+    let body := boccChild 32 127 (.add (.lit 1) (.cur 133)) 118
+    { a with interactions := a.interactions.map fun i =>
+        if i == body then boccChild 32 127 (.cur 133) 118 else i }
+  IO.println "Matched 11 NpBOcc providers and rejected two mutations"
+
+end VLean.K.Nested.Occur
