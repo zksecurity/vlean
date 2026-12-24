@@ -51,14 +51,6 @@ private theorem emit_at {route : Route} {a : Air} {params : Array F} {r : Frame}
     emit params r it ∈ events :=
   provider.included _ (L.row_emit provider.accepted (List.mem_of_getElem? atRegister))
 
-private theorem read_row (params : Array F) (r : Frame) (address : Nat) :
-    (Limbs.row address).read params r = (List.range 8).map (fun i => cell r.cur (address + i)) := by
-  simp [Limbs.read, Limbs.exprs, List.map_map, Function.comp_def, total]
-
-private theorem read_params (params : Array F) (r : Frame) (slot : Nat) :
-    (Limbs.params slot).read params r = paramDigest params slot := by
-  simp [Limbs.read, Limbs.exprs, List.map_map, Function.comp_def, total, paramDigest]
-
 private theorem read_length (params : Array F) (r : Frame) (limbs : Limbs) :
     (limbs.read params r).length = 8 := by
   cases limbs <;> simp [Limbs.read, Limbs.exprs]
@@ -114,7 +106,7 @@ private theorem address_step_logged {params : Array F} {r : Frame} {events : Lis
     have signed := negative i bound
     change total params r (source.negative address i) = -state[i]?.getD 0 at signed
     rw [List.getElem?_eq_getElem inState, Option.getD_some] at signed
-    simp only [List.getElem_zipWith, raw, List.getElem_map, List.getElem_range, read_row, signed]
+    simp only [List.getElem_zipWith, raw, List.getElem_map, List.getElem_range, read_row, rowDigest, signed]
     grind
   rw [feed] at call
   exact ⟨payload, call⟩
@@ -126,7 +118,7 @@ private theorem addressHeader_signed {arena : Nat → Vector F 8} {params : Arra
       -((source.state address).read params r)[i]?.getD 0 := by
   cases source with
   | row role member ordinal =>
-    simp [AddressHeader.negative, AddressHeader.state, total, read_row, hi]
+    simp [AddressHeader.negative, AddressHeader.state, total, read_row, rowDigest, hi]
   | setup recursor =>
     simpa [AddressHeader.negative, AddressHeader.state, total, read_params, paramDigest,
       List.getElem?_range, hi] using slot_negative replay recursor i hi
