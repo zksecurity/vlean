@@ -1,5 +1,5 @@
 import Proof.EndToEnd.Production
-import Proof.EndToEnd.Encoding
+import Proof.EndToEnd.PermissionsLogged
 import Proof.K.ExportCore.Static
 
 /-! Identify the actual K provider that produced the accepted entry.
@@ -23,9 +23,7 @@ def StatementOpening (p : Equiv.Perm Block) (seen : Finset Block) (c : Claim) (e
     bound.Pairwise (fun a b => a.toList < b.toList) ∧
     J0.Absorb (logOf p seen) J0.zero
       ((80 :: ofNat bound.length :: List.replicate 6 0) :: bound.map unpack) e.axiomSet ∧
-    ∃ (mid finish : Finset Block),
-      (allowed, finish) ∈ support
-        ((simulateQ (forward p) (c.allowed.mapM Encoder.axiomAddress)).run mid) ∧ finish ⊆ seen
+    List.Forall₂ (Encoder.PermissionOpening (logOf p seen)) c.allowed allowed
 
 theorem statementOpening_of_encoded {key : OracleCircuit} {p : Equiv.Perm Block}
     {seen : Finset Block} {c : Claim} {core : J0.Digest}
@@ -33,8 +31,10 @@ theorem statementOpening_of_encoded {key : OracleCircuit} {p : Equiv.Perm Block}
     ∃ e, K.Entry.Opens (logOf p seen) core e ∧ StatementOpening p seen c e := by
   obtain ⟨a, i, schedule, digests, address, info, ax, allowed, bound, execution,
     length, mem, order, axset, hash, perms⟩ := encoded.claim_execution rfl
+  obtain ⟨_, _, permissions, le⟩ := perms
   exact ⟨⟨unpack address, unpack info, unpack ax⟩, hash, a, i, schedule, digests, address,
-    info, allowed, bound, execution, rfl, rfl, length, mem, order, axset, perms⟩
+    info, allowed, bound, execution, rfl, rfl, length, mem, order, axset,
+    Encoder.permissions_logged permissions le⟩
 
 theorem StatementOpening.headers {p : Equiv.Perm Block} {seen : Finset Block}
     {c : Claim} {e : K.Entry} (h : StatementOpening p seen c e) :
