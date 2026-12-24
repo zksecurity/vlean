@@ -2222,6 +2222,34 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.History.Admitted.primitive_of_names",
             "VLean.K.History.Admitted.addition_of_name",
         ],
+        "Proof.K.Nested.Shift": [
+            "VLean.K.Nested.Shift.npInst1_of_request",
+            "VLean.K.Nested.Shift.npInstL_of_request",
+            "VLean.K.Nested.Shift.npInst1_of_checked_batch",
+            "VLean.K.Nested.Shift.npInstL_of_checked_batch",
+            "VLean.K.Nested.Shift.npInst1_agrees_with_inst",
+            "VLean.K.Nested.Shift.npInstL_agrees_with_inst",
+        ],
+        "Proof.K.Nested.Shift.Leaves": [
+            "VLean.K.Nested.Shift.auxiliary_reads_satisfiable",
+            "VLean.K.Nested.Shift.oneEq_of_live",
+            "VLean.K.Nested.Shift.oneGt_of_live",
+            "VLean.K.Nested.Shift.listHigh_of_live",
+            "VLean.K.Nested.Shift.listHit_of_live",
+            "VLean.K.Nested.Shift.listFvHit_of_live",
+        ],
+        "Proof.EndToEnd.Readback.Pins.Paths": [
+            "VLean.EndToEnd.Pins.read_path",
+        ],
+        "Proof.EndToEnd.Readback.Pins.Trace": [
+            "VLean.EndToEnd.Pins.checked",
+        ],
+        "Proof.EndToEnd.Readback.Pins": [
+            "VLean.EndToEnd.Pins.label_injective",
+            "VLean.EndToEnd.Pins.protected_iff",
+            "VLean.EndToEnd.Pins.read",
+            "VLean.EndToEnd.Pins.distinct",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
