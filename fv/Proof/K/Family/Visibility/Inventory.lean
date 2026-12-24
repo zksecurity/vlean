@@ -59,8 +59,8 @@ def chainStart : Member where
   selector := 0
   mult := 765
   bus := 71
-  message := [c 22, c 296, c 219, c 348, c 226, c 202, c 29, c 233, c 89, c 216, c 62, c 159, c 334,
-      c 92, c 166, c 269, c 287, c 117, c 124, c 11, c 257, c 372, c 114] ++
+  message := [c 22, c 296, c 219, c 348, c 226, c 202, c 29, c 233, c 89, c 216, c 62, c 159,
+      c 334, c 92, c 166, c 269, c 287, c 117, c 124, c 11, c 257, c 372, c 114] ++
     (List.range' 425 8).map c ++ [k 0, c 552, k 0, k 1, k 1] ++ (List.range' 512 8).map c ++
     (List.range' 544 8).map c
   zeros := []
@@ -77,8 +77,8 @@ def constructor : Member where
   selector := 1
   mult := 784
   bus := 71
-  message := [c 31, c 338, c 279, c 409, c 286, c 259, c 38, c 293, c 148, c 269, c 96, c 243, c 402,
-      c 151, c 250, c 320, c 329, c 199, c 206, c 20, c 317, c 424, c 266] ++
+  message := [c 31, c 338, c 279, c 409, c 286, c 259, c 38, c 293, c 148, c 269, c 96, c 243,
+      c 402, c 151, c 250, c 320, c 329, c 199, c 206, c 20, c 317, c 424, c 266] ++
     (List.range' 431 8).map c ++
     [k 1 +ₑ c 163, c 570, c 160 +ₑ c 478 +ₑ c 566 *ₑ k (-1), c 567, c 568] ++
     (List.range' 514 8).map c ++ (List.range' 556 8).map c
@@ -87,7 +87,7 @@ def constructor : Member where
   reads := [record 1 5 113 7, record 1 3 225 9, need 1 60 [c 113, c 141, c 218],
     need 1 61 [c 250, c 361, c 11], need 1 62 [c 225, c 218, c 234], need 1 64 [c 113, c 292],
     need 1 64 [c 141, c 292 +ₑ c 462], need 1 66 [c 31, c 113, c 103, c 361, c 199, c 110, c 456]]
-  splits := [natural 1 163, natural 1 424, ⟨c 1, childDifference 424 456, 457, 458⟩,
+  splits := [natural 1 424, ⟨c 1, childDifference 424 456, 457, 458⟩,
     ⟨c 1, c 119 *ₑ k (-1) +ₑ c 292 +ₑ c 462 *ₑ k 2, 463, 464⟩,
     ⟨c 1, c 317 +ₑ c 456 *ₑ k (-1), 472, 473⟩]
 

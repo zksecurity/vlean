@@ -109,7 +109,10 @@ theorem visible_of_row (checks : Checks key)
       .step (h.expr (start := 225) (by decide)).fields (by simp [children, tag, fn]) applied
     obtain ⟨depth, B, eq, lt⟩ := below_of_close store checks.close checks.abs
       (h.request (bus := 62) (message := [c 225, c 218, c 234]) (by decide)) result
-      (same.trans var) binder x (by simp only [total]; rw [binders]; exact List.mem_append_left _ field)
+      (same.trans var) binder x (by
+        simp only [total]
+        rw [binders]
+        exact List.mem_append_left _ field)
     rw [var] at eq
     injection eq with depths
     omega
