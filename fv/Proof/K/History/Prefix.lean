@@ -97,23 +97,27 @@ private theorem next (layout : Layout key) (setup : Setup params log)
     exact Point.inPrefix_iff.mp before x
       (lt_of_le_of_ne (Nat.le_of_lt_succ lt) fun eq => used ⟨x, eq⟩)
 
+theorem earlier (layout : Layout key) (setup : Setup params log)
+    (conditions : b.Conditions ids) (install : b.Packages ids)
+    (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events) :
+    ∃ later Δ, List.IsSuffix ds later ∧ Admitted ids log later Δ ∧ b.Earlier ids later limit := by
+  induction limit with
+  | zero =>
+    exact ⟨_, _, List.suffix_refl _, ok,
+      Point.inPrefix_iff.mpr fun _ lt => (Nat.not_lt_zero _ lt).elim⟩
+  | succ n ih =>
+    obtain ⟨past, ctx, inc, admitted, before⟩ := ih
+    obtain ⟨later, Δ, grows, valid, covered⟩ :=
+      b.next ids layout setup conditions install admitted (imports.extend inc) before
+    exact ⟨_, _, inc.trans grows, valid, covered⟩
+
 theorem prepare (layout : Layout key) (setup : Setup params log)
     (conditions : b.Conditions ids) (install : b.Packages ids)
     (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events) (cut : b.Cut limit) :
     ∃ later Δ, List.IsSuffix ds later ∧ Admitted ids log later Δ ∧
       b.Earlier ids later limit ∧ b.StableBlocks ids later limit := by
-  have build (n : Nat) : ∃ later Δ, List.IsSuffix ds later ∧ Admitted ids log later Δ ∧
-      b.Earlier ids later n := by
-    induction n with
-    | zero =>
-      exact ⟨_, _, List.suffix_refl _, ok,
-        Point.inPrefix_iff.mpr fun _ lt => (Nat.not_lt_zero _ lt).elim⟩
-    | succ n ih =>
-      obtain ⟨past, ctx, inc, admitted, before⟩ := ih
-      obtain ⟨later, Δ, grows, valid, covered⟩ :=
-        b.next ids layout setup conditions install admitted (imports.extend inc) before
-      exact ⟨_, _, inc.trans grows, valid, covered⟩
-  obtain ⟨past, ctx, inc, admitted, before⟩ := build limit
+  obtain ⟨past, ctx, inc, admitted, before⟩ :=
+    b.earlier ids (limit := limit) layout setup conditions install ok imports
   obtain ⟨later, Δ, grows, valid, blocks⟩ := install cut admitted (imports.extend inc) before
   exact ⟨_, _, inc.trans grows, valid, Point.InPrefix.weaken before grows, blocks⟩
 

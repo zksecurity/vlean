@@ -1807,6 +1807,7 @@ def check_proof_theorems(extra, sandboxed):
         ],
         "Proof.K.History.Prefix": [
             "VLean.K.History.Batch.rows",
+            "VLean.K.History.Batch.earlier",
             "VLean.K.History.Batch.prepare",
         ],
         "Proof.K.History.Step": [
@@ -2203,6 +2204,10 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Point.Quotient.Export": [
             "VLean.K.Point.Quotient.slot_of_provider",
             "VLean.K.Point.Quotient.entryMeaning_of_provider",
+        ],
+        "Proof.K.History.Packages": [
+            "VLean.K.History.Batch.serve_quotient",
+            "VLean.K.History.Batch.exports_of_install",
         ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",

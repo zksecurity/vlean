@@ -1,7 +1,8 @@
 import Proof.EndToEnd.Published
 import Proof.EndToEnd.Context
 import Proof.EndToEnd.Soundness
-import Proof.K.History.Step
+import Proof.EndToEnd.Readback.Names
+import Proof.K.History.Packages
 import Proof.K.History.Replay
 
 /-! The production game and the admission history. The opening identifies
@@ -73,7 +74,8 @@ Projection to the authorized dependencies uses the consumer opening. -/
 structure HistoryRules (key : OracleCircuit) (params : Array F) (log : J0.Log)
     (ids : Assignment) : Prop where
   start : ids.keep [] Core.Admission.empty
-  batches : ∀ b : Batch key params log, b.Conditions ids ∧ b.Packages ids ∧ b.PackageExports ids
+  members : K.History.MemberChecks key
+  batches : ∀ b : Batch key params log, b.Conditions ids ∧ b.Install ids
 
 theorem published_of_schedule {params : Array F} {core : J0.Digest} {earlier : List J0.Digest}
     (layout : Layout key) (setup : K.History.Setup params (logOf p seen))
@@ -84,7 +86,10 @@ theorem published_of_schedule {params : Array F} {core : J0.Digest} {earlier : L
     ∃ ds Γ, K.History.Admitted ids (logOf p seen) ds Γ ∧ ¬Fresh Γ (ids.slot e.address) ∧
       ∀ d ∈ core :: earlier, K.History.Serves ids (logOf p seen) ds d := by
   obtain ⟨ds, Γ, history, serves⟩ := order.interpret layout.keys rules.start
-    (K.History.batchStep layout setup rules.batches)
+    (K.History.batchStep layout setup fun b => by
+      obtain ⟨conditions, install⟩ := rules.batches b
+      exact ⟨conditions, b.packages_of_install rules.members install,
+        b.exports_of_install layout setup rules.members (J0.functional_logOf _ _) conditions install⟩)
   have entry := serves core List.mem_cons_self (List.suffix_refl _) history
   exact ⟨ds, Γ, history, statement.used (entry.read setup.good opening), serves⟩
 
