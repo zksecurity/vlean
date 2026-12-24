@@ -1262,6 +1262,13 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Judgment.Application.Active.optional_one",
             "VLean.K.Judgment.Application.Active.ranked",
         ],
+        "Proof.K.Judgment.Single": [
+            "VLean.K.Judgment.Rule.Active.open_single",
+            "VLean.K.Judgment.Rule.Active.letExpr",
+            "VLean.K.Judgment.Rule.red_beta",
+            "VLean.K.Judgment.Rule.red_zeta",
+            "VLean.K.Judgment.Rule.infer_let",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
