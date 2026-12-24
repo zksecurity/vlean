@@ -78,8 +78,9 @@ theorem ProviderRow.expr {key : OracleCircuit} {params : Array F} {pvs : List (A
     ((3, id :: L.cols (frameAt trace pv j).cur 2 8), (1 : F)) ∈ events := by
   have shape := row_inventory checked provider.airAt
   rw [provider.idEq]
+  have requests := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp shape).1).2
   exact OpenExpr.emit_request provider.accepted provider.included provider.live
-    (List.contains_iff_mem.mp (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp shape).1).2)
+    (List.contains_iff_mem.mp (Bool.and_eq_true_iff.mp requests).2)
 
 def Input.id (s : Input) (r : Frame) : F := cell r.cur s.idCol
 def Input.digest (s : Input) (r : Frame) : Digest := L.cols r.cur s.digestCol 8

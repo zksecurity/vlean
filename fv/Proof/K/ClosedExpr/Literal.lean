@@ -28,7 +28,8 @@ def checkCommitInventory (key : OracleCircuit) : Bool :=
       (if i.weight == 1 then Range.requestCountBit a.zeros i.count
        else a.id == unaryStore.air && i == commitProvider)) &&
   (key.circuit.airs[unaryStore.air]?).any (fun a =>
-    (commitOff :: selectors).all a.zeros.contains && Compression.countBit a.zeros (c 0))
+    (commitOff :: selectors).all a.zeros.contains &&
+    (Compression.countBit a.zeros (c 0) && a.interactions.contains commitProvider))
 
 private theorem commit_inventory_at {key : OracleCircuit} {a : Air} {i : Interaction}
     (checked : checkCommitInventory key = true)
@@ -79,7 +80,7 @@ private theorem store_of_commit {key : OracleCircuit} {params : Array F} {pvs : 
     have on := ((babyBear_mul_eq_zero _ _).mp off).resolve_right nonzero
     simp only [total] at on
     have live : cell r.cur 0 = 1 := by
-      rcases Compression.countBit_sound shape.2 zeros with inactive | active
+      rcases Compression.countBit_sound shape.2.1 zeros with inactive | active
       · have natGate := z (.sub (.mul (c 0) (c 52)) (c 54)) (by simp [selectors])
         have strGate := z (.sub (.mul (c 0) (c 77)) (c 79)) (by simp [selectors])
         change cell r.cur 0 = 0 at inactive

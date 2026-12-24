@@ -25,6 +25,8 @@ def Kind.air : Kind → Nat
   | .proj => 64
   | .literal => 86
 
+/-- The structural Expr tags. The literal provider accepts tags 9 and 10
+and uses its matched unary store row to distinguish them. -/
 def Kind.code : Kind → F
   | .bvar => 0
   | .sort => 2
@@ -76,7 +78,8 @@ def Kind.polynomials (k : Kind) : List Swirl.Expr :=
 
 def Kind.checkRow (k : Kind) (a : Air) : Bool :=
   k.polynomials.all a.zeros.contains &&
-  a.interactions.contains (OpenExpr.request 3 1 2 8) &&
+  (a.interactions.contains k.provider &&
+    a.interactions.contains (OpenExpr.request 3 1 2 8)) &&
   k.inputs.all (fun s => a.interactions.contains s.request)
 
 def checkInventory (key : OracleCircuit) : Bool :=
