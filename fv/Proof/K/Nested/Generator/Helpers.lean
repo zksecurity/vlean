@@ -58,7 +58,7 @@ theorem term_inj {n : Names} (constants : Function.Injective n.constant)
   | _ =>
     intro b same
     cases b <;> simp_all [term]
-    all_goals grind
+    grind
 
 /-- The annotation of a free variable, on stored expressions. -/
 def annotation : VLean.Expr → VLean.Expr

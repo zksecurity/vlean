@@ -267,4 +267,29 @@ theorem slotVar_at (store : Store key params pvs heights traces events (Arrays.w
   rw [readE, opened, sorted, total, total, total, val_add small small', count]
   rfl
 
+/-! ## The setting of one batch and certificate key -/
+
+structure Setting (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
+    (heights : List (Option Nat)) (traces : List (Option Trace)) (events : List Event)
+    (d : Decoders) (block first : F) (C : Cert) : Prop where
+  store : Store key params pvs heights traces events (Arrays.withLevels d traces)
+  checked : checkInventory key = true
+  levels : Levels.checkAir key = true
+  /-- Slots are injective for the decoder which numbers them. -/
+  slots : Function.Injective d.slot
+  helpers : Helpers events (Arrays.withLevels d traces) traces C.names
+  reads : Reads events d traces block first C
+
+theorem Setting.name_ne (S : Setting key params pvs heights traces events d block first C) {x y : F}
+    (ne : x ≠ y) : nameOf d x ≠ nameOf d y := fun same =>
+  ne (S.slots (by simpa [nameOf, indexNames] using same))
+
+/-- A unit event on a generator bus is supplied by a selected row of one of
+the bus's checked members. -/
+theorem Setting.provider (S : Setting key params pvs heights traces events d block first C)
+    {bus : Nat} {rows : List Member} {msg : List F} (sent : Unit events bus msg)
+    (listed : (bus, rows) ∈ buses) (internal : bus ≠ 2) :
+    ∃ m ∈ rows, ∃ r, Active params events m r ∧ m.message.map (total params r) = msg :=
+  Judgment.Normal.provider_of_request S.store.batch (bus_checked S.checked listed) internal sent
+
 end VLean.K.Nested.Generator
