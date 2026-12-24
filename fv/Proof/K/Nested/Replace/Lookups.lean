@@ -30,6 +30,26 @@ def MemberReads (events : List Event) (d : Decoders) (traces : List (Option Trac
   ∀ {slot xs : F}, ((46, [slot, xs, 0]), (1 : F)) ∈ events →
     Core.IndMember (d.slot slot) (Arrays.readArray d traces xs) false
 
+/-- The membership premise admits a unit request with an empty decoded
+array. Both name maps can at the same time be injective. -/
+theorem memberReads_satisfiable (d : Decoders) :
+    ∃ (names : Names) (events : List Event),
+      Function.Injective names.constant ∧ Function.Injective names.levelParam ∧
+        ((46, [1, 2, 0]), (1 : F)) ∈ events ∧ MemberReads events d [] := by
+  let name := ConLeche.Name.num .anonymous
+  have inj : Function.Injective name := fun _ _ h => (ConLeche.Name.num.inj h).2
+  refine ⟨⟨name, name⟩, [((46, [1, 2, 0]), 1)], inj, inj, by decide, ?_⟩
+  intro slot xs _
+  have noRow : ¬ ∃ a, Arrays.Kind.expr.HasRow [] xs a := by
+    rintro ⟨a, trace, j, fields, row, _⟩
+    have := row.traceAt
+    simp at this
+  have empty : Arrays.readArray d [] xs = [] := by
+    rw [Arrays.readArray, Arrays.Kind.read, Arrays.Kind.rowAt, dite_eq_right noRow]
+    simp [show cell (#[] : Array F) 7 ≠ 1 by decide]
+  rw [empty]
+  exact .ind_member_nil _
+
 private theorem absent_of_member (names : Names) (injective : Function.Injective names.constant)
     {slot : Nat} {xs : List VLean.Expr} {bit : Bool}
     (member : Core.IndMember slot xs bit) (off : bit = false) :
