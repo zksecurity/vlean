@@ -1,5 +1,4 @@
 import Proof.K.Family.Constructors.Decode
-import Proof.K.Family.Constructors.RecName
 import Proof.K.Judgment.Batch
 
 /-! The direct constructor loop of `adm-direct` and `adm-direct-prop`.
@@ -28,7 +27,6 @@ structure Checks (key : OracleCircuit) : Prop where
   judgments : Judgment.Inventory key
   rows : checkInventory key = true
   names : Names.checkInventory key = true
-  recName : checkRecName key = true
   opening : checkOpening key = true
   spans : Spans.checkInventory key = true
   slots : Slot.checkInventory key = true
@@ -190,24 +188,51 @@ theorem types_closed (set : Setting key params pvs heights traces events d)
 
 /-- What a direct block decodes to: its header and the ordered constructors of
 its loop, with the K flag `k` that the header row computes. -/
-structure Decoded (traces : List (Option Trace)) (events : List Event) (d : Decoders) (K : Key)
+structure Decoded (params : Array F) (traces : List (Option Trace)) (events : List Event) (d : Decoders) (K : Key)
     (q first nu ty recTy rules k flag : F) (name recName : List F) (large : Bool) (u : Level)
     (items : List Item) : Prop where
   header : Header traces events d K q first nu ty recTy name recName large u
   whole : Whole traces events d K q first nu recTy rules name recName large items
   closing : ∃ result, Closing traces events d K k rules result flag large
   flag : flag = if items.any (·.recursive) then 1 else 0
+  suffix : AppendsRec params events name recName
 
-/-- **The decoded constructor list.** A request for the header of a direct
-block recovers its constructors from the rows of the loop. -/
+/-- **The decoded constructor list.** A header of a direct block recovers its
+constructors from the rows of the loop. -/
+theorem BlockAt.decoded (set : Setting key params pvs heights traces events d)
+    (at_ : BlockAt params traces events d K q first) :
+    ∃ nu ty recTy rules k flag name recName large u items,
+      Decoded params traces events d K q first nu ty recTy rules k flag name recName large u items := by
+  obtain ⟨nu, ty, recTy, name, recName, large, u, k, rules, result, flag, H, close, suffix⟩ := at_
+  obtain ⟨items, whole, flags⟩ := whole_of_closing set H close
+  exact ⟨nu, ty, recTy, rules, k, flag, name, recName, large, u, items, H, whole, ⟨_, close⟩, flags, suffix⟩
+
+/-- `adm-direct`: the block of a live row, at the slots 8 and 48, the
+constructor array 32, the first rank 39 and the last rank 97. -/
+theorem decoded_of_direct (set : Setting key params pvs heights traces events d) {r : Frame}
+    (live : Judgment.Normal.Active params events admDirect r) :
+    ∃ nu ty recTy rules k flag name recName large u items,
+      Decoded params traces events d ⟨cell r.cur 8, cell r.cur 48, cell r.cur 32, cell r.cur 42,
+        cell r.cur 72, cell r.cur 121, 0⟩ (cell r.cur 97) (cell r.cur 39)
+        nu ty recTy rules k flag name recName large u items :=
+  (block_of_direct set live).decoded set
+
+/-- `adm-direct-prop`: the block of a live row, at the same columns but for
+the major premise. -/
+theorem decoded_of_prop (set : Setting key params pvs heights traces events d) {r : Frame}
+    (live : Judgment.Normal.Active params events admProp r) :
+    ∃ nu ty recTy rules k flag name recName large u items,
+      Decoded params traces events d ⟨cell r.cur 8, cell r.cur 48, cell r.cur 32, cell r.cur 42,
+        cell r.cur 72, cell r.cur 123, 1⟩ (cell r.cur 97) (cell r.cur 39)
+        nu ty recTy rules k flag name recName large u items :=
+  (block_of_prop set live).decoded set
+
+/-- The same block from any request for its header. -/
 theorem decoded_of_request (set : Setting key params pvs heights traces events d) {chain : List F}
     (sent : ((52, K.fields ++ [q, first] ++ chain), (1 : F)) ∈ events) :
     ∃ nu ty recTy rules k flag name recName large u items,
-      Decoded traces events d K q first nu ty recTy rules k flag name recName large u items := by
-  obtain ⟨nu, ty, recTy, name, recName, large, u, k, rules, result, flag, H, close⟩ :=
-    block_of_request set sent
-  obtain ⟨items, whole, flags⟩ := whole_of_closing set H close
-  exact ⟨nu, ty, recTy, rules, k, flag, name, recName, large, u, items, H, whole, ⟨_, close⟩, flags⟩
+      Decoded params traces events d K q first nu ty recTy rules k flag name recName large u items :=
+  (block_of_request set sent).decoded set
 
 /-- Either family of the direct rules, by whether a constructor is recursive. -/
 def Direct (roles : Roles) (ann : Nat → Option Nat) (before : Context) (b : Block) (m : Member) : Prop :=
@@ -219,14 +244,14 @@ member premises of the direct rules. -/
 theorem Decoded.direct (checks : Checks key) (batch : Batch key params pvs heights traces events)
     (facts : Judgment.StoreFacts d refs log traces events) (reads : FieldReads traces events d ann)
     {rules k flag : F}
-    (decoded : Decoded traces events d K q first nu ty recTy rules k flag name recName large u items)
+    (decoded : Decoded params traces events d K q first nu ty recTy rules k flag name recName large u items)
     {before : Context} {roles : Roles}
     (early : Point.Below key params pvs traces events (d.reading traces) before first.val)
     (below : let b := block d traces nameOf K nu ty recTy name recName large (k == 1) items
       Point.Below key params pvs traces events (d.reading traces) (withTypes before b roles b.entries) q.val) :
     Direct roles ann before (block d traces nameOf K nu ty recTy name recName large (k == 1) items)
       (member d traces nameOf K ty recTy name recName (k == 1) items) := by
-  obtain ⟨H, whole, ⟨_, close⟩, final⟩ := decoded
+  obtain ⟨H, whole, ⟨_, close⟩, final, _⟩ := decoded
   have set := checks.setting batch facts
   have ops := checks.operators batch facts
   have shift : Judgment.Projection.ReadsLInst d traces events := checks.shift batch facts
@@ -235,13 +260,12 @@ theorem Decoded.direct (checks : Checks key) (batch : Batch key params pvs heigh
   · exact .inl ⟨loops, directMember set ops reads shift routing H close whole final loops early below⟩
   · exact .inr ⟨loops, directRecursiveMember set ops reads shift routing H close whole final loops early below⟩
 
-/-- **The family step of a direct block.** The decoded block of a header
-request is admitted by `FamilyStep.direct` or `FamilyStep.directRecursive`. -/
+/-- **The family step of a direct block.** The decoded block is
+admitted by `FamilyStep.direct` or `FamilyStep.directRecursive`. -/
 theorem Decoded.familyStep (checks : Checks key) (batch : Batch key params pvs heights traces events)
     (facts : Judgment.StoreFacts d refs log traces events) (reads : FieldReads traces events d ann)
-    {rules k flag : F} {rest : List F}
-    (decoded : Decoded traces events d K q first nu ty recTy rules k flag name recName large u items)
-    (sent : ((52, K.fields ++ rest), (1 : F)) ∈ events)
+    {rules k flag : F}
+    (decoded : Decoded params traces events d K q first nu ty recTy rules k flag name recName large u items)
     (distinct : ∀ i ∈ slots K items, ∀ j ∈ slots K items, d.slot i = d.slot j → i = j)
     (named : NameReads params events nameOf (digests name recName items))
     {before : Context} {roles : Roles}
@@ -252,7 +276,7 @@ theorem Decoded.familyStep (checks : Checks key) (batch : Batch key params pvs h
     FamilyStep roles ann before b (published roles before b) := by
   subst shape
   have set := checks.setting batch facts
-  have suffix := named.suffix (appendsRec_of_request set checks.recName decoded.header sent)
+  have suffix := named.suffix decoded.suffix
   have ends : name ≠ recName := by
     intro same
     rw [← same] at suffix

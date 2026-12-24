@@ -143,6 +143,18 @@ def start : Member where
     list 5 10 98]
   splits := []
 
+/-- The compression that appends `rec` to the name at column 16. Its header is
+at parameter 192 and its result at column `out`. The message carries the
+result with the first operand subtracted, from the negated copies of the
+header at parameter 193. -/
+def appendRec (sel out : Nat) : Interaction :=
+  need sel 2 ((List.range 8).map (fun i => .param (192+2*i)) ++ (List.range' 16 8).map c ++
+    (List.range 8).map (fun i => .param (193+2*i) +ₑ c (out+i)))
+
+/-- The name of the recursor, at column 56, is the result at column `out`. -/
+def recName (sel out : Nat) : List Swirl.Expr :=
+  (List.range 8).map fun i => eq sel (56+i) (c (out+i))
+
 /-- `adm-direct`. The header of a direct block with a `Type` valued former. -/
 def admDirect : Member where
   air := 213
@@ -156,8 +168,8 @@ def admDirect : Member where
     eq 1 149 (k 1), on 1 (c 150), eq 1 82 (k 2), eq 1 46 (c 10), eq 1 73 (k 3), eq 1 74 (c 48),
     eq 1 169 (c 50), eq 1 172 (k 6), eq 1 173 (c 121), eq 1 180 (k 4), on 1 (c 188),
     eq 1 189 (k 1 +ₑ c 36), on 1 (c 196), on 1 (c 197), on 1 (c 204 *ₑ (k (-1) +ₑ c 204)), eq 1 15 (c 97),
-    on 1 (c 13), eq 1 55 (c 97), on 1 (c 53)]
-  reads := [slot 1 8 9, list 1 32 33, levels 1 42 43, slot 1 48 49, node 1 72 73, node 1 81 82,
+    on 1 (c 13), eq 1 55 (c 97), on 1 (c 53)] ++ recName 1 155
+  reads := [appendRec 1 155, slot 1 8 9, list 1 32 33, levels 1 42 43, slot 1 48 49, node 1 72 73, node 1 81 82,
     list 1 90 91, need 1 59 [k 1, c 32, c 39, c 97], node 1 11 104, node 1 51 112, node 1 113 120,
     node 1 121 128, levels 1 130 136, need 1 48 [c 130, k 1], node 1 122 141, level 1 142 149,
     need 1 18 [c 51, c 81, c 163], need 1 17 [c 105], need 1 48 [c 42, k 0], levels 1 75 166,
@@ -182,8 +194,8 @@ def admProp : Member where
     eq 2 46 (c 10), eq 2 73 (k 3), eq 2 74 (c 48), eq 2 171 (c 50), eq 2 174 (k 6), eq 2 175 (c 123),
     eq 2 182 (k 4), on 2 (c 190), eq 2 191 (k 1 +ₑ c 36), on 2 (c 198), on 2 (c 199),
     on 2 (c 206 *ₑ (k (-1) +ₑ c 206)), on 2 (c 104 *ₑ (k 1 +ₑ (c 206 *ₑ k (-1))) -ₑ c 207), eq 2 15 (c 97),
-    on 2 (c 13), eq 2 55 (c 97), on 2 (c 53)]
-  reads := [slot 2 8 9, list 2 32 33, levels 2 42 43, slot 2 48 49, node 2 72 73, node 2 81 82,
+    on 2 (c 13), eq 2 55 (c 97), on 2 (c 53)] ++ recName 2 157
+  reads := [appendRec 2 157, slot 2 8 9, list 2 32 33, levels 2 42 43, slot 2 48 49, node 2 72 73, node 2 81 82,
     list 2 90 91, need 2 59 [k 1, c 32, c 39, c 97], node 2 11 106, node 2 51 114, node 2 115 122,
     node 2 123 130, levels 2 132 138, need 2 48 [c 132, c 104], node 2 124 143, level 2 144 151,
     need 2 18 [c 51, c 81, c 165], need 2 16 [c 107], need 2 48 [c 42, k 0], levels 2 75 168,

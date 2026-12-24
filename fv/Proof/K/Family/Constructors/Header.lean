@@ -2,6 +2,7 @@ import Proof.K.Family.Constructors.Prefix
 import Proof.K.Nested.HeaderRest.Levels
 import Proof.K.Levels.Predicates
 import Proof.K.Spans
+import Proof.K.ExportCore.Setup
 
 /-! The header of a direct block. Every constructor row requests the bus
 `DirectBlock` (52), whose only providers are `adm-direct` and
@@ -55,6 +56,12 @@ def Key.fields (K : Key) : List F :=
 theorem Key.eq_of_fields {K L : Key} (h : K.fields = L.fields) : K = L := by
   cases K; cases L
   simpa [Key.fields] using h
+
+/-- The unit request that names `out` as the extension of `name` by `rec`. The
+meaning of the compression belongs to the name commitments. -/
+def AppendsRec (params : Array F) (events : List Event) (name out : List F) : Prop :=
+  ((2, ExportCore.paramDigest params 192 ++ name ++
+    List.zipWith (· + ·) (ExportCore.paramDigest params 193) out), (1 : F)) ∈ events
 
 /-- The decoded header of a direct block at one key. `q` is the rank of the
 block, `first` the first rank of its span, `nu` its number of universes. -/
@@ -151,7 +158,8 @@ theorem header_of_shape (set : Setting key params pvs heights traces events d) {
     Header traces events d K (cell r.cur 97) (cell r.cur 39) (cell r.cur 10) (cell r.cur 11)
         (cell r.cur 51) (L.cols r.cur 16 8) (L.cols r.cur 56 8) large (d.readLevel (cell r.cur (105+s))) ∧
       Closing traces events d K (total params r isK) (cell r.cur 90) (cell r.cur (171+s))
-        (cell r.cur (204+s)) large := by
+        (cell r.cur (204+s)) large ∧
+      AppendsRec params events (L.cols r.cur 16 8) (L.cols r.cur 56 8) := by
   intro K
   have store := set.store
   have ctors := list_of_live store live (id := 32) (start := 33) (by listed shape)
@@ -210,7 +218,7 @@ theorem header_of_shape (set : Setting key params pvs heights traces events d) {
     live.request (bus := 59) (message := [k 1, c 32, c 39, c 97]) (by listed shape),
     ⟨cell r.cur 81, cell r.cur (163+s), _,
       live.request (bus := 18) (message := [c 51, c 81, c (163+s)]) (by listed shape), formedSort, ?_⟩⟩,
-    ⟨?_, ?_, flag⟩⟩
+    ⟨?_, ?_, flag⟩, ?_⟩
   · rw [outer, motive, motiveSort, set.level, eliminator]
   · change 0 < (Arrays.readArray d traces (cell r.cur 32)).length
     rw [ctors.1]
@@ -229,17 +237,31 @@ theorem header_of_shape (set : Setting key params pvs heights traces events d) {
     change _ = VLean.Expr.pi _ (.app (.bvar ((Arrays.readArray d traces (cell r.cur 32)).length + 1)) _)
     rw [ctors.1]
     rfl
+  · have named (i : Nat) (hi : i < 8) : cell r.cur (56+i) = cell r.cur (155+s+i) := by
+      have mem : eq m.selector (56+i) (c (155+s+i)) ∈ m.zeros := by
+        have : eq m.selector (56+i) (c (155+s+i)) ∈ recName m.selector (155+s) :=
+          List.mem_map.mpr ⟨i, List.mem_range.mpr hi, rfl⟩
+        cases shape <;> exact List.mem_append_right _ this
+      exact live.column mem
+    have sent := live.request (bus := 2) (message := (appendRec m.selector (155+s)).message) (by
+      cases shape <;> exact List.mem_cons_self)
+    have result : L.cols r.cur 56 8 = (List.range 8).map fun i => cell r.cur (155+s+i) := by
+      rw [L.cols, List.range'_eq_map_range, List.map_map]
+      exact List.map_congr_left fun i mem => named i (List.mem_range.mp mem)
+    rw [AppendsRec, result]
+    simpa [appendRec, need, ExportCore.paramDigest, L.cols, List.range_succ, List.range', total] using sent
 
-/-- A header at one key together with the end of its loop. -/
-def BlockAt (traces : List (Option Trace)) (events : List Event) (d : Decoders) (K : Key)
+/-- A header at one key together with the end of its loop and the request that
+derives the name of the recursor. -/
+def BlockAt (params : Array F) (traces : List (Option Trace)) (events : List Event) (d : Decoders) (K : Key)
     (q first : F) : Prop :=
   ∃ nu ty recTy name recName large l isK rules result flag,
     Header traces events d K q first nu ty recTy name recName large l ∧
-      Closing traces events d K isK rules result flag large
+      Closing traces events d K isK rules result flag large ∧ AppendsRec params events name recName
 
 theorem block_of_direct (set : Setting key params pvs heights traces events d)
     (live : Active params events admDirect r) :
-    BlockAt traces events d ⟨cell r.cur 8, cell r.cur 48, cell r.cur 32, cell r.cur 42, cell r.cur 72,
+    BlockAt params traces events d ⟨cell r.cur 8, cell r.cur 48, cell r.cur 32, cell r.cur 42, cell r.cur 72,
       cell r.cur 121, 0⟩ (cell r.cur 97) (cell r.cur 39) := by
   have small := count_small set live (by decide) (by decide)
   have eliminator := (set.level_of_live live (id := 142) (start := 149) (by decide)).isParam
@@ -255,7 +277,7 @@ theorem block_of_direct (set : Setting key params pvs heights traces events d)
 
 theorem block_of_prop (set : Setting key params pvs heights traces events d)
     (live : Active params events admProp r) :
-    BlockAt traces events d ⟨cell r.cur 8, cell r.cur 48, cell r.cur 32, cell r.cur 42, cell r.cur 72,
+    BlockAt params traces events d ⟨cell r.cur 8, cell r.cur 48, cell r.cur 32, cell r.cur 42, cell r.cur 72,
       cell r.cur 123, 1⟩ (cell r.cur 97) (cell r.cur 39) := by
   have small := count_small set live (by decide) (by decide)
   have ctors := list_of_live set.store live (id := 32) (start := 33) (by decide)
@@ -305,7 +327,7 @@ two admission rows. -/
 theorem block_of_request (set : Setting key params pvs heights traces events d) {K : Key}
     {q first : F} {chain : List F}
     (sent : ((52, K.fields ++ [q, first] ++ chain), (1 : F)) ∈ events) :
-    BlockAt traces events d K q first := by
+    BlockAt params traces events d K q first := by
   obtain ⟨m, among, r, live, message⟩ := provider_of_request set.store.batch
     (bus_of_inventory set.checked (bus := 52) (members := blockMembers) (by simp [buses])) (by decide) sent
   obtain ⟨former, recursor, ctors, plain, head, major, prop⟩ := K
