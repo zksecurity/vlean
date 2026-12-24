@@ -86,11 +86,16 @@ def weighted : Swirl.Expr :=
 /-- The number of eliminator kinds that the kind column equals. -/
 def eliminators : Swirl.Expr := sum (c 237) [c 239, c 241]
 
+/-- The gate column of limb `l` of the comparison with the candidate. The
+indicator of the limb and its inverse are the next two columns. The gate
+of limb 0 is column 211, and the gate after limb 7 is column 235. -/
+def gate (l : Nat) : Nat := 211 + 3 * l
+
 /-- `Spec::digest_equal` on limb `l`: the indicator of an equal limb under
 the gate of the earlier limbs, and the gate of the next limb. -/
 def limb (l : Nat) : List Swirl.Expr :=
-  Shape.isZero (211 + 3 * l) (difference l) (212 + 3 * l) (213 + 3 * l) ++
-  [c (211 + 3 * l) *ₑ c (212 + 3 * l) -ₑ c (214 + 3 * l)]
+  Shape.isZero (gate l) (difference l) (gate l + 1) (gate l + 2) ++
+  [c (gate l) *ₑ c (gate l + 1) -ₑ c (gate (l + 1))]
 
 /-- The polynomials of `nat_primitive_class`. Column 211 is the valid flag
 times the number of selected pins. Column 235 indicates that all eight
@@ -99,9 +104,9 @@ limbs of the address equal the selected candidate, and the class in column
 in column 243 is the valid flag times the number of matching kinds. -/
 def zeros : List Swirl.Expr :=
   (List.range 15).flatMap (fun i => Shape.isZero 0 (firstLimb i) (pick i) (pick i + 1)) ++
-  [c 0 *ₑ picks -ₑ c 211] ++
+  [c 0 *ₑ picks -ₑ c (gate 0)] ++
   (List.range 8).flatMap limb ++
-  [c 235 *ₑ weighted -ₑ c 236] ++
+  [c (gate 8) *ₑ weighted -ₑ c 236] ++
   Shape.isZero 0 (k (-6) +ₑ c 7) 237 238 ++
   Shape.isZero 0 (k (-9) +ₑ c 7) 239 240 ++
   Shape.isZero 0 (k (-10) +ₑ c 7) 241 242 ++
