@@ -2,6 +2,7 @@ import Proof.K.Nested.Compare.Inventory
 import Proof.K.Nested.Compare.LevelNames
 import Proof.K.Nested.ArrayOps
 import Proof.K.Nested.Tele.Rows
+import Proof.K.LevelNorm.Routing
 import Spec.Rules.Families.NestedPublicStreamComparison
 
 /-! The setting of the comparison proofs: the meaning of a certificate
@@ -269,6 +270,23 @@ theorem levels_single (set : Setting key params pvs heights traces events d)
   · rw [tag] at zero
     exact absurd zero (by decide)
   · simp [Arrays.readLevels, step, prior, entry, empty]
+
+/-- The level record of parameter 0. -/
+theorem param_at (set : Setting key params pvs heights traces events d)
+    (live : Active params events m r) {start : Nat}
+    (record : LevelNorm.level m.selector start ∈ m.reads)
+    (tag : eq m.selector (start+1) (k 1) ∈ m.zeros)
+    (index : on m.selector (c (start+2)) ∈ m.zeros) :
+    Levels.read traces (v start) = .param 0 := by
+  have sent := live.request record
+  simp only [List.map_map, Function.comp_def, total] at sent
+  have shape := LevelNorm.shape_of_record set.store.batch set.checks.levels.air (a := r.cur)
+    (start := start) sent
+  have one := live.column tag
+  have zero := live.poly index
+  simp only [total] at one zero
+  rw [shape.param_of_tag one, zero]
+  rfl
 
 /-! ### The opened domain -/
 
