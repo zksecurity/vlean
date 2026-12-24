@@ -24,14 +24,29 @@ private def checkLayouts (key : OracleCircuit) (members : List Member) : IO Unit
       throw (IO.userError s!"Occur layout mismatch at AIR {m.air}, selector {m.selector}")
 
 def checkConcrete (key : OracleCircuit) : IO Unit := do
-  checkLayouts key boccMembers
+  checkLayouts key (boccMembers ++ occMembers ++ occAnyMembers ++ mentMembers ++
+    piDomMentMembers ++ piDomsOccMembers)
   unless checkBOcc key do throw (IO.userError "NpBOcc routing mismatch")
+  unless checkOcc key && checkOccAny key && checkMent key && checkPiDomMent key && checkPiDomsOcc key do
+    throw (IO.userError "Occurrence and mention routing mismatch")
+  rejectMutation key checkOcc "missing range on the true branch of the lower comparison" fun a =>
+    { a with interactions := a.interactions.erase ⟨0, [.cur 142], .mul (.cur 3) (.cur 141), 1⟩ }
+  rejectMutation key checkOccAny "array step reads the same index" fun a =>
+    let step := need 11 182 [.cur 149, .cur 142, .cur 139, .cur 133, .add (.lit 1) (.cur 136), .cur 118]
+    { a with interactions := a.interactions.map fun i =>
+        if i == step then need 11 182 [.cur 149, .cur 142, .cur 139, .cur 133, .cur 136, .cur 118] else i }
+  rejectMutation key checkMent "missing projection owner membership" fun a =>
+    { a with interactions := a.interactions.erase (need 18 46 [.cur 126, .cur 133, .cur 115]) }
+  rejectMutation key checkPiDomMent "missing body mention request" fun a =>
+    { a with interactions := a.interactions.erase (need 20 184 [.cur 127, .cur 133, .cur 118]) }
+  rejectMutation key checkPiDomsOcc "missing predecessor range on Pi row" fun a =>
+    { a with interactions := a.interactions.erase (need 23 0 [.cur 149]) }
   rejectMutation key checkBOcc "missing bvar tag" fun a =>
     { a with zeros := a.zeros.erase (kind 26 118 0) }
   rejectMutation key checkBOcc "lambda body at unchanged depth" fun a =>
     let body := boccChild 32 127 (.add (.lit 1) (.cur 133)) 118
     { a with interactions := a.interactions.map fun i =>
         if i == body then boccChild 32 127 (.cur 133) 118 else i }
-  IO.println "Matched 11 NpBOcc providers and rejected two mutations"
+  IO.println "Matched 36 occurrence and mention providers and rejected seven mutations"
 
 end VLean.K.Nested.Occur

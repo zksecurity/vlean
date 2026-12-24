@@ -84,4 +84,80 @@ scoped macro "read_node " src:term " at " col:term " with " store:ident ", " liv
      have tag := kind_of_live $live (start := $col) (tag := $src) (by decide)
      simp [construct, ht, hx, hy, hz, tag, Core.Primitive.Literal.expr] at $(Lean.mkIdent val.getId):ident))
 
+theorem excluded_of_live (live : Active params events m r) {start flag : Nat} {tag : F}
+    (mem : ∀ z ∈ excludedKind m.selector start tag flag, z ∈ m.zeros) :
+    cell r.cur (start+1) ≠ tag := by
+  intro same
+  have one := (live.tag (col := start+1) (bit := flag) (inverse := flag+1)
+    (fun z hz => mem z (by simp [excludedKind, hz]))).1 same
+  have zero := live.poly (e := c flag) (mem _ (by simp [excludedKind]))
+  exact (by decide : (1 : F) ≠ 0) (one.symm.trans zero)
+
+theorem compare_splits_of_live (live : Active params events m r) {flag : Nat}
+    {left right : F} {ltDiff geDiff : Swirl.Expr}
+    (zeros : ∀ z ∈ compareZeros m.selector flag, z ∈ m.zeros)
+    (ltSplit : ⟨c m.selector *ₑ c (flag+1), ltDiff, flag+2, flag+3⟩ ∈ m.splits)
+    (geSplit : ⟨c m.selector *ₑ (k 1 +ₑ c (flag+1) *ₑ k (-1)), geDiff, flag+4, flag+5⟩ ∈ m.splits)
+    (ltEq : total params r ltDiff = right - left - 1)
+    (geEq : total params r geDiff = left - right)
+    (smallL : left.val < 2 ^ 28) (smallR : right.val < 2 ^ 28) :
+    cell r.cur flag = bit (decide (left.val < right.val)) := by
+  have bool := live.poly (e := c flag *ₑ (k (-1) +ₑ c flag)) (zeros _ (by simp [compareZeros]))
+  have copy := live.poly (e := c flag -ₑ c (flag+1)) (zeros _ (by simp [compareZeros]))
+  simp only [total] at bool copy
+  have copyEq : cell r.cur flag = cell r.cur (flag+1) := by grind
+  have polynomial : cell r.cur flag * (cell r.cur flag - 1) = 0 := by grind
+  rcases babyBear_bit _ polynomial with zero | one
+  · have off : cell r.cur (flag+1) = 0 := copyEq.symm.trans zero
+    have gap := live.bound geSplit (by simp [total, live.live, off])
+    have le := le28 smallR gap geEq
+    simp [zero, Nat.not_lt_of_ge le, bit]
+  · have on : cell r.cur (flag+1) = 1 := copyEq.symm.trans one
+    have gap := live.bound ltSplit (by simp [total, live.live, on])
+    have lt := Instantiation.lt_of_split smallL gap ltEq
+    simp [one, lt, bit]
+
+theorem compare_of_live (live : Active params events m r) {flag left right : Nat}
+    (zeros : ∀ z ∈ compareZeros m.selector flag, z ∈ m.zeros)
+    (splits : ∀ s ∈ compareSplits m.selector flag left right, s ∈ m.splits)
+    (smallL : (cell r.cur left).val < 2 ^ 28) (smallR : (cell r.cur right).val < 2 ^ 28) :
+    cell r.cur flag = bit (decide ((cell r.cur left).val < (cell r.cur right).val)) :=
+  compare_splits_of_live live zeros
+    (ltDiff := k (-1) +ₑ c left *ₑ k (-1) +ₑ c right) (geDiff := c left +ₑ c right *ₑ k (-1))
+    (splits _ (by simp [compareSplits])) (splits _ (by simp [compareSplits]))
+    (by simp only [total]; grind) (by simp only [total]; grind) smallL smallR
+
+/-- The selected constant slots of the expression array used by IndMember. -/
+def constantSlots (xs : List VLean.Expr) : List Nat :=
+  xs.filterMap fun e => match e with | .const slot _ => some slot | _ => none
+
+noncomputable abbrev readSlots (d : Decoders) (traces : List (Option Trace)) (xs : F) : List Nat :=
+  constantSlots (Arrays.readArray d traces xs)
+
+noncomputable abbrev readNames (names : Names) (d : Decoders) (traces : List (Option Trace)) (xs : F) :
+    List ConLeche.Name := (readSlots d traces xs).map names.constant
+
+/-- The only external occurrence semantics used here: a unit IndMember
+request must return the Boolean membership of the decoded slot. -/
+def IndMemberReads (events : List Event) (slot : F → Nat) (readArray : F → List VLean.Expr) : Prop :=
+  ∀ {s xs b : F}, ((46, [s, xs, b]), (1 : F)) ∈ events →
+    b = bit ((constantSlots (readArray xs)).contains (slot s))
+
+theorem indMemberReads_satisfiable :
+    ∃ (events : List Event) (slot : F → Nat) (readArray : F → List VLean.Expr),
+      ((46, [1, 3, 1]), (1 : F)) ∈ events ∧ ((46, [2, 3, 0]), (1 : F)) ∈ events ∧
+        IndMemberReads events slot readArray := by
+  refine ⟨[((46, [1, 3, 1]), 1), ((46, [2, 3, 0]), 1)], Fin.val,
+    fun _ => [.const 1 []], by decide, by decide, ?_⟩
+  intro s xs b sent
+  simp only [List.mem_cons, Prod.mk.injEq, List.cons.injEq, List.not_mem_nil, or_false] at sent
+  rcases sent with ⟨⟨_, rfl, rfl, rfl, _⟩, _⟩ | ⟨⟨_, rfl, rfl, rfl, _⟩, _⟩ <;> decide
+
+theorem contains_names (names : Names) (injective : Function.Injective names.constant)
+    (slots : List Nat) (slot : Nat) :
+    (slots.map names.constant).contains (names.constant slot) = slots.contains slot := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [List.contains_iff_mem, List.mem_map]
+  exact ⟨fun ⟨_, mem, e⟩ => injective e ▸ mem, fun mem => ⟨_, mem, rfl⟩⟩
+
 end VLean.K.Nested.Occur
