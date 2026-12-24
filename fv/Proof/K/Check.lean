@@ -27,6 +27,7 @@ import Proof.K.Judgment.Binders.Rows
 import Proof.K.Judgment.Constants.Rows
 import Proof.K.LevelHash.Routing
 import Proof.K.Slot.Inventory
+import Proof.K.Slot.Owner
 import Proof.K.Expressions.Air
 import Proof.K.ClosedExpr.Hash
 import Proof.K.ClosedExpr.Literal
@@ -153,9 +154,9 @@ def checkConcrete : IO Unit := do
   unless Address.checkInventory candidate do
     throw (IO.userError "K address provider does not bind to its slot")
   IO.println "Matched K address providers with slot requests and all eight limb equalities"
-  unless Slot.checkInventory candidate && checkSlotMutations candidate do
+  unless Slot.checkInventory candidate && Slot.checkOwner candidate && checkSlotMutations candidate do
     throw (IO.userError "K slot checks or mutation controls failed")
-  IO.println "Matched AIR 11 slot constraints and rejected five invalid key variants"
+  IO.println "Matched AIR 11 slot constraints and owner requests and rejected five invalid key variants"
   unless Expressions.checkInventory candidate do
     throw (IO.userError "K expression constructor or attribute constraints changed")
   IO.println "Matched the constructor and attribute constraints on all four expression AIRs"
