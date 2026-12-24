@@ -9,9 +9,10 @@ expands, the expansion is or reduces to a constructor application, and the
 recursor fires on it with the rule of that constructor.
 
 The row reads its spines, splits, applications, level instance and type
-tail through requests that this directory or `Proof/K` interprets. The
-remaining requests are stated as the two premises `ReadsRules` and
-`ReadsCertificate` below. -/
+tail through requests that this directory or `Proof/K` interprets. Its
+declaration reads are the premise `ReadsRules` below. The meaning of its
+certificate requests is `ReadsCertificate`, which `Certificate.lean` proves
+from the rows of their providers. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.StringRules
@@ -36,11 +37,16 @@ def Absorbs (events : List Event) (state block next : List F) : Prop :=
 /-- Unit declaration reads of the recursor rows that no module of `Proof/K`
 interprets. Each field is about requests that are actually in the batch.
 
-* `ctorKind`: a slot record with tag 5 belongs to a constructor.
-  `Stuck.ReadsDeclarations.kind` reads the tags 6, 9 and 10 the same way.
-* `universes`: the field after the tag of a recursor's slot record is its
-  universe count. `RedProj.ReadsUniverseCount` reads the same field of an
-  inductive type.
+A slot record alone says nothing about the context, since its slot can
+belong to a declaration that has yet to be admitted. So the two slot reads
+are stated at a slot whose constructor or recursor data is read as well.
+
+* `ctorKind`: a slot record with tag 5 belongs to a constructor, at a slot
+  with a CtorData request. `Stuck.ReadsDeclarations.kind` reads the tags 6,
+  9 and 10.
+* `universes`: the field after the tag of a slot record is the universe
+  count, at a slot with a RecData request. `RedProj.ReadsUniverseCount`
+  reads the same field at a slot with an IndData request.
 * `exprPublic`: an ExprPrivate request with flag zero.
 * `ctorOf`: a CtorOf request at any ordinal. `Stuck.ReadsDeclarations.ctorOf`
   reads the requests at ordinal zero.
@@ -49,9 +55,10 @@ interprets. Each field is about requests that are actually in the batch.
   then the hash of the right-hand side. -/
 structure ReadsRules (Γ : Context) (d : Decoders) (traces : List (Option Trace))
     (events : List Event) : Prop where
-  ctorKind : ∀ {i : F} {tail : List F}, ((7, i :: 5 :: tail), (1 : F)) ∈ events →
-    Γ.1.kind (d.slot i) = .ctorSlot
-  universes : ∀ {i u : F} {tail : List F}, ((7, i :: 6 :: u :: tail), (1 : F)) ∈ events →
+  ctorKind : ∀ {i : F} {tail fields : List F}, ((7, i :: 5 :: tail), (1 : F)) ∈ events →
+    ((85, i :: fields), (1 : F)) ∈ events → Γ.1.kind (d.slot i) = .ctorSlot
+  universes : ∀ {i kind u : F} {tail fields : List F},
+    ((7, i :: kind :: u :: tail), (1 : F)) ∈ events → ((81, i :: fields), (1 : F)) ∈ events →
     Γ.2.universeCount (d.slot i) = u.val
   exprPublic : ∀ {e : F}, ((128, [e, 0]), (1 : F)) ∈ events →
     Γ.2.exprPrivate (readExpr d traces e) = false
@@ -99,13 +106,12 @@ def Certified (Γ : Context) (d : Decoders) (traces : List (Option Trace)) (even
       Recursive.ParameterPairs (fun x y => ∃ mode, DefEq Γ.1 Γ.2 x y mode) residualIndices
         (Arrays.readArray d traces indices))
 
-/-- The IotaCertificate requests, bus 160, are provided by AIRs 190 and 191,
-whose rows read LInst, PeelArgs, ParameterPairs and LevelEqArray. No module
-of `Proof/K` interprets them. A request has a 28-bit rank, and one below
-the limit means `Certified` once the judgments below its own rank are
-interpreted. This is the shape of `Constants.ReadsConstType`: it assumes no
-judgment, and it would follow by induction on the rank from an
-interpretation of the two provider AIRs. -/
+/-- The meaning of the IotaCertificate requests, bus 160: a request has a
+28-bit rank, and one below the limit means `Certified` once the judgments
+below its own rank are interpreted. This is the shape of
+`Constants.ReadsConstType`, and it assumes no judgment. `readsCertificate`
+of `Certificate.lean` proves it from the rows of AIRs 190 and 191, the
+providers of the bus. -/
 def ReadsCertificate (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context)
     (limit : Nat) : Prop :=
@@ -205,6 +211,7 @@ private theorem prefix_row (h : Active params events iotaString r)
   have slot := recursor_slot h
   have kind := declarations.kind (kind := .recursorSlot) slot (by decide)
   have count := rules.universes slot
+    (h.request (message := [c 193, c 181, c 126, c 278]) (by decide))
   obtain ⟨prefixLen, _⟩ := h.arrayLength store (start := 177) (by decide)
   obtain ⟨indexLen, _⟩ := h.arrayLength store (start := 122) (by decide)
   have data : Γ.1.recData (d.slot (v 193)) (v 181).val (v 126).val (v 278).val :=
@@ -226,7 +233,8 @@ private theorem public_row (h : Active params events iotaString r)
     declarations.publicSlot (h.request (message := [c 132, k 0]) (by decide))
   have rhsPublic : Γ.2.exprPrivate (term (v 226)) = false :=
     rules.exprPublic (h.request (message := [c 226, k 0]) (by decide))
-  exact ⟨rules.ctorKind slot, recPublic, ctorPublic, rhsPublic⟩
+  exact ⟨rules.ctorKind slot (h.request (message := [c 132, c 43, c 110, c 296]) (by decide)),
+    recPublic, ctorPublic, rhsPublic⟩
 
 private theorem ctor_arguments (h : Active params events iotaString r)
     (concat : Stuck.ReadsConcat d traces events) :
@@ -277,7 +285,8 @@ private theorem fire_row (h : Active params events iotaString r)
     rfl
   have gap := h.bound (s := ⟨c 5, iotaParamGap, 317, 318⟩) (by decide) h.live
   have params : exprLpb (term (v 226)) ≤ Γ.2.universeCount (d.slot (v 193)) := by
-    rw [attributes.2.2.1, rules.universes (recursor_slot h)]
+    rw [attributes.2.2.1, rules.universes (recursor_slot h)
+      (h.request (message := [c 193, c 181, c 126, c 278]) (by decide))]
     exact Expressions.le28 attributes.2.2.2 gap (by simp only [iotaParamGap, total]; grind)
   obtain ⟨fieldLen, _⟩ := h.arrayLength store (start := 106) (by decide)
   have address : ((28, v 132 :: L.cols r.cur 309 8), (1 : F)) ∈ events :=
@@ -455,24 +464,17 @@ theorem red_iota_string_row {route : Route} {a : Air} {trace : Trace} {pv : Arra
     (firing_row h reads concatReads tails former predicates declarations rules decl certificates
       ih) closed)) (fun _ premise => premise)
 
-/-- Without a certificate request in the batch the certificate premise
-holds: every `red-iota-string` row of such a batch fires on a positive
-family, and register 251 is interpreted from `ReadsRules` alone. -/
-theorem ReadsCertificate.of_absent {limit : Nat}
-    (absent : ∀ message : List F, ((160, message), (1 : F)) ∉ events) :
-    ReadsCertificate key params pvs traces events d Γ limit :=
-  fun sent => (absent _ sent).elim
-
 /-- The declaration reads are satisfiable with a unit request on each of
-their buses, and with every premise of the rule read met: a constructor at
-slot identifier 1, a recursor with three universe parameters at slot
-identifier 2, the public expression 4, the constructor as the member at
-ordinal 2 of the family at slot identifier 7, and rule 0 of the recursor,
-whose hash absorbs two fields, the address of the constructor and the hash
-of the expression. -/
+their buses, and with every premise of each read met: a constructor at
+slot identifier 1 with its data, a recursor with three universe parameters
+at slot identifier 2 with its data, the public expression 4, the
+constructor as the member at ordinal 2 of the family at slot identifier 7,
+and rule 0 of the recursor, whose hash absorbs two fields, the address of
+the constructor and the hash of the expression. -/
 example (d : Decoders) :
     ∃ (Γ : Context) (events : List Event), ReadsRules Γ d [] events ∧
-      ((7, [1, 5, 9]), (1 : F)) ∈ events ∧ ((7, [2, 6, 3, 9]), (1 : F)) ∈ events ∧
+      ((7, [1, 5, 3, 9]), (1 : F)) ∈ events ∧ ((85, [1, 0, 2, 0]), (1 : F)) ∈ events ∧
+      ((7, [2, 6, 3, 9]), (1 : F)) ∈ events ∧ ((81, [2, 0, 0, 0]), (1 : F)) ∈ events ∧
       ((128, [4, 0]), (1 : F)) ∈ events ∧ ((86, [1, 7, 2]), (1 : F)) ∈ events ∧
       ((28, 1 :: List.replicate 8 1), (1 : F)) ∈ events ∧
       ((29, 4 :: List.replicate 8 4), (1 : F)) ∈ events ∧
@@ -487,28 +489,28 @@ example (d : Decoders) :
         ctorOf := fun ctor ind ordinal => ctor = d.slot 1 ∧ ind = d.slot 7 ∧ ordinal = 2
         recItem := fun recursor item fields ctor rhs => recursor = d.slot 2 ∧ item = 0 ∧
           fields = 2 ∧ ctor = d.slot 1 ∧ rhs = readExpr d [] 4 }),
-    [((7, [1, 5, 9]), 1), ((7, [2, 6, 3, 9]), 1), ((128, [4, 0]), 1), ((86, [1, 7, 2]), 1),
+    [((7, [1, 5, 3, 9]), 1), ((7, [2, 6, 3, 9]), 1), ((128, [4, 0]), 1), ((86, [1, 7, 2]), 1),
       ((28, 1 :: List.replicate 8 1), 1), ((29, 4 :: List.replicate 8 4), 1),
       ((2, List.replicate 8 0 ++ [71, 2] ++ List.replicate 6 0 ++ List.replicate 8 2), 1),
       ((2, List.replicate 8 2 ++ List.replicate 8 1 ++
         List.zipWith (· - ·) (List.replicate 8 3) (List.replicate 8 2)), 1),
       ((2, List.replicate 8 3 ++ List.replicate 8 4 ++
         List.zipWith (· - ·) (List.replicate 8 5) (List.replicate 8 3)), 1),
-      ((82, 2 :: 0 :: List.replicate 8 5), 1)],
-    ⟨fun _ => rfl, ?_, fun _ => rfl, ?_, ?_⟩, by decide, by decide, by decide, by decide,
-    by decide, by decide, by decide, by unfold Absorbs; decide, by unfold Absorbs; decide,
-    by decide⟩
-  · intro i u tail sent
+      ((82, 2 :: 0 :: List.replicate 8 5), 1), ((85, [1, 0, 2, 0]), 1), ((81, [2, 0, 0, 0]), 1)],
+    ⟨fun _ _ => rfl, ?_, fun _ => rfl, ?_, ?_⟩, by decide, by decide, by decide, by decide,
+    by decide, by decide, by decide, by decide, by decide, by unfold Absorbs; decide,
+    by unfold Absorbs; decide, by decide⟩
+  · intro i kind u tail fields sent _
     simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
-    rcases sent with ⟨⟨-, -, bad, -⟩, -⟩ | ⟨⟨-, -, -, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
+    rcases sent with ⟨⟨-, -, -, rfl, -⟩, -⟩ | ⟨⟨-, -, -, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
       ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
-      ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
+      ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
     all_goals first | rfl | exact absurd bad (by decide)
   · intro i ind j sent
     simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
     rcases sent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
       ⟨⟨-, rfl, rfl, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
-      ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
+      ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
     all_goals first | exact ⟨rfl, rfl, rfl⟩ | exact absurd bad (by decide)
   · intro recursor item ctor rhs nf address digest seed state rule _ _ _ _ _ addressSent
       digestSent seedSent _ _ request
@@ -519,22 +521,22 @@ example (d : Decoders) :
     obtain rfl : ctor = 1 := by
       rcases addressSent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
         ⟨⟨-, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
-        ⟨⟨bad, -⟩, -⟩
+        ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
       all_goals first | rfl | exact absurd bad (by decide)
     obtain rfl : rhs = 4 := by
       rcases digestSent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
         ⟨⟨bad, -⟩, -⟩ | ⟨⟨-, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
-        ⟨⟨bad, -⟩, -⟩
+        ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
       all_goals first | rfl | exact absurd bad (by decide)
     obtain ⟨rfl, rfl⟩ : recursor = 2 ∧ item = 0 := by
       rcases request with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
         ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
-        ⟨⟨-, rfl, rfl, -⟩, -⟩
+        ⟨⟨-, rfl, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
       all_goals first | exact ⟨rfl, rfl⟩ | exact absurd bad (by decide)
     obtain rfl : nf = 2 := by
       rcases seedSent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
         ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨-, -, -, -, -, -, -, -, -, -, rfl, -⟩, -⟩ |
-        ⟨⟨-, bad, -⟩, -⟩ | ⟨⟨-, bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
+        ⟨⟨-, bad, -⟩, -⟩ | ⟨⟨-, bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
       all_goals first | rfl | exact absurd bad (by decide)
     exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
