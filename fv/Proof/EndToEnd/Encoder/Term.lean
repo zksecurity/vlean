@@ -17,7 +17,11 @@ structure Preimage where
   header : Digest
   payload : List Payload
 
-abbrev Build := StateT (Array Preimage) Option
+structure Schedule where
+  size : Nat := 0
+  reversed : List Preimage := []
+
+abbrev Build := StateT Schedule Option
 
 def require (condition : Bool) : Build Unit :=
   if condition then pure () else failure
@@ -36,7 +40,7 @@ private def emit (tag : Nat) (fields : List Nat) (payload : List Payload) : Buil
   require (payload.all fun
     | .immediate _ => true
     | .ref i => i < steps.size)
-  set (steps.push ⟨limbs (tag :: fields), payload⟩)
+  set (Schedule.mk (steps.size + 1) (⟨limbs (tag :: fields), payload⟩ :: steps.reversed))
   return steps.size
 
 def object (tag : Nat) (fields : List Nat := []) (refs : List Ref := []) : Build Ref :=
@@ -44,8 +48,8 @@ def object (tag : Nat) (fields : List Nat := []) (refs : List Ref := []) : Build
 
 /-- A miss can only occur for a schedule constructed outside the builder.
 Every reference accepted by emit is strictly earlier than its own step. -/
-def execute (steps : Array Preimage) : OracleComp forwardSpec (Array Digest) :=
-  steps.foldlM (fun digests step => do
+def execute (schedule : Schedule) : OracleComp forwardSpec (Array Digest) :=
+  schedule.reversed.reverse.foldlM (fun digests step => do
     let x ← compress zero step.header
     let y ← step.payload.foldlM (fun acc p => compress acc (match p with
       | .immediate block => block
