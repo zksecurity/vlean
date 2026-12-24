@@ -1,7 +1,9 @@
 //! Offline K-only facade. Keep the underlying hash and its consumers outside K concrete.
 use std::{collections::BTreeMap, sync::OnceLock};
 
-pub use vlean_hash::{from_u32s, tag, to_u32s, Digest, F, INLINE, NAT_BASE_BITS, NAT_MAX_WORDS, ZERO};
+pub use vlean_hash::{
+    from_u32s, role, tag, to_u32s, Digest, F, INLINE, NAT_BASE_BITS, NAT_MAX_WORDS, ZERO,
+};
 
 struct Source {
     concrete: Digest,
@@ -17,7 +19,10 @@ fn sources() -> &'static BTreeMap<String, Source> {
             .lines()
             .map(|line| {
                 let (label, words) = line.split_once('\t').unwrap();
-                let words: Vec<u32> = words.split_whitespace().map(|n| n.parse().unwrap()).collect();
+                let words: Vec<u32> = words
+                    .split_whitespace()
+                    .map(|n| n.parse().unwrap())
+                    .collect();
                 assert_eq!(words.len(), 16);
                 let concrete = from_u32s(words[..8].try_into().unwrap());
                 let tagged = from_u32s(words[8..].try_into().unwrap());
@@ -53,7 +58,11 @@ pub fn fold_header(left: &Digest, right: &Digest) -> Digest {
             (inputs == padded).then_some(label)
         })
         .collect();
-    assert_eq!(labels.len(), 1, "unclassified or ambiguous folded header {inputs:?}");
+    assert_eq!(
+        labels.len(),
+        1,
+        "unclassified or ambiguous folded header {inputs:?}"
+    );
     tag_digest(labels[0], vlean_hash::compress(left, right))
 }
 
@@ -143,8 +152,8 @@ pub fn bool_constructor_address(value: bool) -> Digest {
 
 pub mod reserved {
     use super::*;
-    use vlean_hash::reserved as native;
     pub use native::{ReservedName, NAT_SUCC_CLASS};
+    use vlean_hash::reserved as native;
 
     pub fn reserved_names() -> &'static [ReservedName] {
         static NAMES: OnceLock<Vec<ReservedName>> = OnceLock::new();
@@ -163,14 +172,29 @@ pub mod reserved {
     pub fn reserved_address(name: &Digest) -> Option<Digest> {
         // Use the full native name to identify the source, and the original API
         // to obtain the value. In K this is the eagerReduce guard.
-        let entry = native::reserved_names().iter().find(|entry| entry.name == *name)?;
+        let entry = native::reserved_names()
+            .iter()
+            .find(|entry| entry.name == *name)?;
         native::reserved_address(name).map(|d| address(entry.spelling, d))
     }
 
     pub fn nat_primitive_addresses() -> [Digest; 15] {
         let spellings = [
-            "Nat.add", "Nat.sub", "Nat.mul", "Nat.div", "Nat.mod", "Nat.gcd", "Nat.pow", "Nat.beq",
-            "Nat.ble", "Nat.land", "Nat.lor", "Nat.xor", "Nat.shiftLeft", "Nat.shiftRight", "Nat.succ",
+            "Nat.add",
+            "Nat.sub",
+            "Nat.mul",
+            "Nat.div",
+            "Nat.mod",
+            "Nat.gcd",
+            "Nat.pow",
+            "Nat.beq",
+            "Nat.ble",
+            "Nat.land",
+            "Nat.lor",
+            "Nat.xor",
+            "Nat.shiftLeft",
+            "Nat.shiftRight",
+            "Nat.succ",
         ];
         let native = native::nat_primitive_addresses();
         std::array::from_fn(|i| address(spellings[i], native[i]))
