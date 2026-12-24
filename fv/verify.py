@@ -2369,6 +2369,20 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Slot.Kind.grouped_slot_kind",
             "VLean.K.Slot.Kind.grouped_kind",
         ],
+        "Proof.K.Nested.Replace": [
+            "VLean.K.Nested.Replace.npPhApp_of_checked_batch",
+            "VLean.K.Nested.Replace.npRepConst_of_checked_batch",
+            "VLean.K.Nested.Replace.npRepApps_of_checked_batch",
+        ],
+        "Proof.K.Nested.Replace.Applications": [
+            "VLean.K.Nested.Replace.npRepApps_of_request",
+        ],
+        "Proof.K.Nested.Replace.Const": [
+            "VLean.K.Nested.Replace.npRepConst_of_request",
+        ],
+        "Proof.K.Nested.Replace.PhApp": [
+            "VLean.K.Nested.Replace.npPhApp_of_request",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

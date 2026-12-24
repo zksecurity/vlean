@@ -1,3 +1,4 @@
+import Proof.K.Nested.Replace.Check
 import Proof.K.Slot.Kind.Grouped.Check
 import Proof.K.Nested.Leq.Check
 import Proof.K.Slot.Kind.Import
@@ -239,6 +240,7 @@ def checkConcrete : IO Unit := do
   Judgment.Quotient.checkConcrete candidate
   Nested.Levels.checkConcrete candidate
   Nested.Apps.checkConcrete candidate
+  Nested.Replace.checkConcrete candidate
   Nested.Shift.checkConcrete candidate
   Nested.Substitution.checkConcrete candidate
   Nested.Leq.checkConcrete candidate
