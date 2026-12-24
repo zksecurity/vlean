@@ -86,8 +86,8 @@ translate the opened type back to the consumer's syntax, including its
 universe parameter names, projections and packed literals.
 
 [Induction](Judgment/Induction.lean) follows the ranks on buses 18–21.
-The `Remaining` fields list which rows still need a proof by excluding
-the rows already handled in each branch. The induction uses the existing
+The two typing branches cover every provider. The `Remaining` fields
+list the reduction and conversion rows still to interpret. The induction uses the existing
 rules for typing, reduction and conversion. For example, the lambda and
 Pi comparisons use [substitution](Instantiation.lean) on both bodies
 with the same fresh free variable. Lambda comparison also checks the
@@ -111,13 +111,25 @@ hash lookup on the particular row that provided the type.
 
 [Schedule](Schedule.lean) gives each distinct imported core one producer
 before its first use. Multiple cores can come from the same batch. The
-import rows retain all occurrences, including repeats. This order covers
-the dependencies between batches. Within each batch, the rank induction
-still has to justify every premise used to admit a declaration.
+import rows retain all occurrences, including repeats. Within a batch
+[the history induction](History/Prefix.lean) uses ordinary declaration ranks
+as cutoffs. The [span proof](History/Completed.lean) shows that a family
+type available before a cutoff comes from an already completed family.
+[Member publication](History/Members.lean) and [package exports](History/Packages.lean)
+use the same admitted declarations for local lookups and later imports.
 
-[BatchAdmission](../EndToEnd/BatchAdmission.lean) states exactly what is
-still needed to add the theorem to a history. This includes the remaining
-rules and their auxiliary operations, previous imports interpreted in a
-common context, freshness and address-to-name agreement. The proof of
-the earlier history and its correspondence to all context declarations
-remains open.
+The [reserved names](../EndToEnd/Readback/Pins.lean) are recovered from
+the logged setup, including member indices inside a family. A single
+[assignment](../EndToEnd/Readback/Assignment.lean) gives distinct slots to
+distinct addresses across batches and reserves those names for the pins.
+This still leaves the proof that a declaration using such an address meets
+the term rules for its reserved role.
+
+The [AXSET proof](AxiomSets/Points.lean) follows the type and proof fields
+of the selected theorem provider. Two proofs of the same theorem can have
+different dependencies. The [expression proof](AxiomSets/Expression.lean)
+tracks constant reads through these fields. A projection inherits the
+target's set, and the [support proof](AxiomSets/Support.lean) recovers its
+owner from the typing derivation in a closed set of declarations.
+Constructing that closed set for the actual opening and proving the
+[history obligations](../EndToEnd/History.lean) remain open.

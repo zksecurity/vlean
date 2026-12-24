@@ -392,18 +392,28 @@ A failure to decode the fixed key is a configuration error before sampling.
   and smaller ranks of both Check requests and each active Red and DefEq.
   [Name recovery](Proof/EndToEnd/Readback/Address.lean) identifies the name
   on that row with the submitted name, down to each text or numeric component.
-* [Readback](Proof/EndToEnd/Readback.lean) shows that the type decoded
-  from AIR 203 agrees with the submitted type, provided declaration
-  addresses resolve to the right names. [Context](Proof/EndToEnd/Context.lean)
-  proves that the consumer schedules precisely the reachable declarations
-  and schedules their dependencies first.
-* [BatchAdmission](Proof/EndToEnd/BatchAdmission.lean) applies the existing
-  point admission rule. It uses the checked expression, level, array and
-  literal stores and [rank induction](Proof/K/Judgment/Induction.lean) for
-  the two Check requests and any conversion. The theorem lists the open
-  rule cases, assumptions on imported entries and earlier history, and
-  the required assignment of names. [ModelTransfer](Proof/EndToEnd/ModelTransfer.lean)
-  transfers one model of a matching history to the target and its entire context.
+* [Header recovery](Proof/EndToEnd/Readback/Checked.lean) reads the submitted
+  name and type from AIR 203 using the consumer's universe parameter names.
+  [Context](Proof/EndToEnd/Context.lean) shows that the consumer schedules
+  exactly the reachable declarations, in dependency order. The
+  [setup pin proof](Proof/EndToEnd/Readback/Pins.lean) recovers the 36
+  reserved names from their declaration addresses and proves those
+  addresses distinct in a good log.
+* [Rank induction](Proof/K/Judgment/Induction.lean) interprets all Check and
+  Infer providers and part of Red and DefEq. It uses the earlier admission
+  rules with data from the checked expression, level, array and literal stores.
+  The proof lists the outstanding cases and the helper reads they rely on.
+* [History](Proof/K/History/Prefix.lean) orders ordinary declarations by
+  rank and reuses an earlier declaration at the same address. It assumes
+  the package steps and the outstanding observations of each batch.
+  [Axiom sets](Proof/K/AxiomSets/Support.lean) connect the theorem's type
+  and proof to the permitted opening. A closed set of declarations containing
+  those dependencies also covers projection owners by typing.
+* [Model transfer](Proof/EndToEnd/ModelTransfer.lean) gives one model of
+  the target and its entire context from a matching history. The
+  [renaming](Proof/EndToEnd/Readback/Names.lean) extends the correspondence
+  on visible addresses to all names, assuming agreement on equality and
+  the names interpreted directly by the literal model.
 * [Prelude](Proof/EndToEnd/Prelude.lean) proves that the 449 declarations
   for the bundled string prelude have a model. Lean checks each step of the
   pure con-leche checker, including the arithmetic results in the recorded
@@ -411,13 +421,15 @@ A failure to decode the fixed key is a configuration error before sampling.
   assuming acceptance by the cached checker. The original term-admission
   statement and its executable certificate check are unchanged.
 
-**The end-to-end theorem remains open.** The reduction
-[`soundness_of_matched_admission`](Proof/EndToEnd/Soundness.lean) needs the
-static key checks and a deterministic proof that each selected theorem row
-gives an admitted history matching the claim. This requires interpreting the
-remaining rules, justifying imported judgments in the right context,
-accounting for slot and name reuse across batches and covering every
-declaration reached by the target.
+**The end-to-end theorem remains open.** The current reduction
+[`soundness_of_history`](Proof/EndToEnd/History.lean) needs the static
+key checks and two deterministic arguments. First, every scheduled batch
+must extend one admitted history. This includes the remaining judgment
+cases, declaration-table reads, reserved declaration checks and the
+construction of inductive families and nested certificates. Second,
+the part of that history supporting the consumer's opening must use only
+standard axioms and match every reachable context declaration. The
+consumer opens one theorem, so this second argument is essential.
 
 ### Export checks and assumptions
 
