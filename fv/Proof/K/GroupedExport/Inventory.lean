@@ -49,6 +49,12 @@ def headerStep (gate : Nat) (tag : F) (arity : Nat) (fields : List Swirl.Expr) (
     Interaction :=
   ⟨2, List.replicate 8 (k 0) ++ (k tag :: c arity :: fields) ++ (Limbs.row state).exprs, c gate, 1⟩
 
+/-- One compression of a grouped AIR. The state at `left` absorbs the
+block at `right` into the state at `out`. -/
+def compressStep (gate left right out : Nat) : Interaction :=
+  ⟨2, (Limbs.row left).exprs ++ (Limbs.row right).exprs ++
+    (List.range 8).map (fun i => .add (.mul (c (left + i)) (k (-1))) (c (out + i))), c gate, 1⟩
+
 def hashRequest (gate index digest : Nat) : Interaction :=
   ⟨29, c index :: (Limbs.row digest).exprs, c gate, 1⟩
 
@@ -56,24 +62,29 @@ def agrees (a : Air) (gate left right : Swirl.Expr) : Bool :=
   left == right || a.zeros.contains (.mul gate (.sub left right)) ||
     a.zeros.contains (.mul gate (.sub right left))
 
-/-- The member's Slot request holds the arity and the type index that the
+/-- A Slot request of the row holds the arity and the type index that the
 interface uses. The header of AIR 242 reads a copy of the arity. -/
-def Plan.bindsSlot (p : Plan) (a : Air) (route : Route) (slot : Interaction) : Bool :=
+def bindsSlot (a : Air) (gate occurrence arity typeIndex : Nat) (slot : Interaction) : Bool :=
   match slot.message with
-  | id :: _ :: arity :: type :: _ =>
-    slot.bus == 7 && slot.count == c route.gateCol && id == c route.occurrence &&
-      type == c p.typeIndex && agrees a slot.count arity (c p.arity)
+  | id :: _ :: slotArity :: type :: _ =>
+    slot.bus == 7 && slot.count == c gate && id == c occurrence &&
+      type == c typeIndex && agrees a slot.count slotArity (c arity)
   | _ => false
 
-def Plan.check (p : Plan) (a : Air) (route : Route) : Bool :=
+/-- The header, name and type compressions under one selector, and the
+request that names the type digest. -/
+def Plan.head (p : Plan) (a : Air) (gate : Nat) : Bool :=
   p.fields.length == 6 &&
-  decide (a.interactions[p.header]? =
-    some (headerStep route.gateCol p.tag p.arity p.fields p.state)) &&
-  decide (a.interactions[p.header + 1]? = some (route.rowStep p.state (.row p.name))) &&
+  decide (a.interactions[p.header]? = some (headerStep gate p.tag p.arity p.fields p.state)) &&
+  decide (a.interactions[p.header + 1]? = some (compressStep gate p.state p.name (p.state + 8))) &&
   decide (a.interactions[p.header + 2]? =
-    some (route.rowStep (p.state + 8) (.row p.typeDigest))) &&
-  decide (a.interactions[p.hash]? = some (hashRequest route.gateCol p.typeIndex p.typeDigest)) &&
-  a.interactions.any (fun slot => Slot.tiesSlot a route slot && p.bindsSlot a route slot)
+    some (compressStep gate (p.state + 8) p.typeDigest (p.state + 16))) &&
+  decide (a.interactions[p.hash]? = some (hashRequest gate p.typeIndex p.typeDigest))
+
+def Plan.check (p : Plan) (a : Air) (route : Route) : Bool :=
+  p.head a route.gateCol &&
+  a.interactions.any (fun slot => Slot.tiesSlot a route slot &&
+    bindsSlot a route.gateCol route.occurrence p.arity p.typeIndex slot)
 
 /-- Check the interface registers of every planned provider in the key. -/
 def checkInterfaces (key : OracleCircuit) : Bool :=
