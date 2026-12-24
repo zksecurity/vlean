@@ -571,7 +571,9 @@ def check_proof_theorems(extra, sandboxed):
         ],
         "Proof.EndToEnd.Reduction": [
             "VLean.EndToEnd.simulate_program",
+            "VLean.EndToEnd.experiment_checked",
             "VLean.EndToEnd.experiment_hasModel",
+            "VLean.EndToEnd.game_bound",
             "VLean.EndToEnd.soundness_of_acceptance",
         ],
         "Proof.EndToEnd.Setup": [
@@ -594,6 +596,20 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.linksPreserve_of_batchesPreserve",
             "VLean.EndToEnd.derived_batches",
             "VLean.EndToEnd.soundness_of_kernel",
+        ],
+        "Proof.EndToEnd.Production": [
+            "VLean.EndToEnd.Prepared.exportsLogged",
+            "VLean.EndToEnd.kernelEvidence_of_experiment",
+            "VLean.EndToEnd.kernelEvidence_bound",
+            "VLean.EndToEnd.soundness_of_admission",
+        ],
+        "Proof.K.Derivation": [
+            "VLean.K.KeyChecks.candidate",
+            "VLean.K.KeyChecks.compressBus",
+            "VLean.K.checkedBatch_of_rows",
+            "VLean.K.CheckedBatch.imported",
+            "VLean.K.CheckedBatch.export_request",
+            "VLean.K.derived_induction",
         ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
