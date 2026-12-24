@@ -148,7 +148,8 @@ theorem installed_ctor (scope : Typing.BlockScope before p) {s : ConLeche.Level}
       have listed : ∃ e ∈ p.original.constructors, e.constant = x.toConstant := by
         obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
         obtain ⟨j, inside', rfl⟩ := List.getElem_of_mem ctor
-        exact ⟨_, FamilySoundness.NestedSourceEnv.ctor_constructors (List.getElem?_eq_getElem inside) (List.getElem?_eq_getElem inside'), rfl⟩
+        exact ⟨_, FamilySoundness.NestedSourceEnv.ctor_constructors (List.getElem?_eq_getElem inside)
+          (List.getElem?_eq_getElem inside'), rfl⟩
       obtain ⟨e, among, same⟩ := listed
       have bound := (scope.bounds e (List.mem_append_right _ among)).2.2
       rw [same] at bound
