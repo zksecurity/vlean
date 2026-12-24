@@ -33,9 +33,9 @@ theorem StatementOpening.used (statement : StatementOpening p seen c e)
   exact fun fresh => fresh _ _ 0 (meaning.type opened)
 
 /-- A subhistory for the permission check. The owner of the theorem
-must be retained, possibly with another admitted proof. No assumption
-is made about the translated target
-record, which is recovered from the opening and the recorded history. -/
+must be retained, possibly with another admitted proof. The opening
+and the recorded history determine its translated header. The names
+interpreted directly by the model must agree before the renaming. -/
 structure Slice (ids : Assignment) (log : J0.Log) (ds : List Declaration)
     (c : Claim) (e : K.Entry) where
   kept : List Declaration
@@ -45,28 +45,29 @@ structure Slice (ids : Assignment) (log : J0.Log) (ds : List Declaration)
   retains : ∀ d ∈ ds, ∀ n, (ids.slot e.address, n) ∈ d.constants →
     ∃ other ∈ kept, K.Replay d other
   standard : StandardAxiomsOnly kept
-  names : ConLeche.Name → ConLeche.Name
-  inj : Function.Injective names
-  equality : names ConLeche.eqName = ConLeche.eqName
-  literals : LitFixed names
-  target : names (ids.name (ids.slot e.address)) = Encoder.addressName log e.address
-  shared : SharedNames log c ids.slot kept names
-  dependencies : ∀ d, Encoder.Reachable c d → ∀ k ∈ d.constants,
-    ∃ src ∈ ConLeche.constantsOf (translate kept), ConstantMatch names src k
+  fixed : FixedAgreement ids log c e
+  dependencies : ∀ names : Equiv.Perm ConLeche.Name,
+    names ConLeche.eqName = ConLeche.eqName → LitFixed names →
+    SharedNames log c ids.slot kept names →
+    ∀ d, Encoder.Reachable c d → ∀ k ∈ d.constants,
+      ∃ src ∈ ConLeche.constantsOf (translate kept), ConstantMatch names src k
 
 theorem Slice.matching (slice : Slice ids (logOf p seen) ds c e)
     (ok : K.History.Admitted ids (logOf p seen) ds Γ) (used : ¬Fresh Γ (ids.slot e.address))
     (statement : StatementOpening p seen c e) (good : ¬J0.Bad (logOf p seen)) :
-    MatchedAdmittedClaim slice.names c := by
+    ∃ names : Equiv.Perm ConLeche.Name, names ConLeche.eqName = ConLeche.eqName ∧
+      LitFixed names ∧ MatchedAdmittedClaim names c := by
   obtain ⟨recorded, published⟩ := ok.project slice.projection slice.admitted used slice.retains
+  obtain ⟨ρ, eq, fixed, target, shared⟩ := renaming_of_visible statement good slice.fixed
+  refine ⟨ρ, eq, fixed, ?_⟩
   refine statement.matched_of_published good ids.distinct recorded slice.admitted slice.standard
-    published ?_ slice.shared ?_
+    published ?_ (shared _ recorded) ?_
   · obtain ⟨_, _, _, _, _, _, _, _, run, addr, _⟩ := statement
-    rw [slice.target, addr, run.target_name good]
+    rw [target, addr, run.target_name good]
   · intro k mem
     obtain ⟨_, _, _, _, _, _, _, _, run, _⟩ := statement
     obtain ⟨d, member, has⟩ := List.mem_flatMap.mp mem
-    exact slice.dependencies d (run.context_iff.mp member) k has
+    exact slice.dependencies ρ eq fixed (shared _ recorded) d (run.context_iff.mp member) k has
 
 /-- Remaining deterministic obligations for a fixed choice of addresses
 and names. The local rule proofs are independent of the claim's syntax.
@@ -119,6 +120,7 @@ theorem soundness_of_history (layout : Layout key)
   obtain ⟨ids, rules, project⟩ := interpret setup order opening statement
   obtain ⟨_, _, history, used, serves⟩ := published_of_schedule layout setup order opening statement rules
   obtain ⟨slice⟩ := project history used serves
-  exact (slice.matching history used statement clean).hasModel V slice.equality slice.literals slice.inj
+  obtain ⟨ρ, eq, fixed, matched⟩ := slice.matching history used statement clean
+  exact matched.hasModel V eq fixed ρ.injective
 
 end VLean.EndToEnd
