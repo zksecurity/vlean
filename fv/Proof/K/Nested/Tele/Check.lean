@@ -1,4 +1,4 @@
-import Proof.K.Nested.Tele.Inventory
+import Proof.K.Nested.Tele
 import Proof.K.CandidateSlots
 
 set_option autoImplicit false
@@ -24,6 +24,12 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
       throw (IO.userError s!"Telescope layout mismatch at AIR {m.air}, selector {m.selector}")
   unless checkInventory key do
     throw (IO.userError "Telescope bus routing mismatch")
+  unless Stores.checkInventory key && Expressions.checkInventory key && Arrays.checkInventory key &&
+      Judgment.Stuck.checkConcat key && Shift.checkOne key && Levels.checkAir key do
+    throw (IO.userError "Telescope store or helper layout mismatch")
+  rejectMutation key dropZero "unlisted NpDropL provider" fun a =>
+    let extra := { dropZero.provider with count := .neg (.cur 290) }
+    { a with interactions := a.interactions ++ [extra] }
   rejectMutation key dropCons "missing tail request" fun a =>
     { a with interactions := a.interactions.erase (LevelNorm.need 93 198 [.cur 126, .cur 109, .cur 140]) }
   rejectMutation key piAllStop "missing non-Pi test" fun a =>
@@ -35,7 +41,7 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
     { a with zeros := a.zeros.erase split }
   rejectMutation key fvarSeqSnoc "missing zero level tag" fun a =>
     { a with zeros := a.zeros.erase (LevelNorm.on 99 (.cur 104)) }
-  IO.println "Matched 22 telescope providers and rejected five layout mutations"
+  IO.println "Matched 22 telescope providers and rejected six layout and routing mutations"
 
 end VLean.K.Nested.Tele
 

@@ -4,13 +4,12 @@ set_option autoImplicit false
 namespace VLean.K.Nested.Tele
 open Swirl Expressions
 open Judgment.Application (Store)
-open Judgment.Normal (provider_of_request Active)
+open Judgment.Normal (provider_of_request)
 open Judgment.Stuck (array_nil checkConcat readsConcat)
 open CoreSoundness (Names term)
 open Shift (readTerm readTerms)
 
 local notation "c" => Swirl.Expr.cur
-local notation "k" => Swirl.Expr.lit
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
