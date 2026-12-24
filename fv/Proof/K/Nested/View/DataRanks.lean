@@ -1,4 +1,5 @@
 import Proof.K.Nested.View.Source
+import Proof.TermAdmission.Ownership
 
 set_option autoImplicit false
 namespace VLean.K.Nested.View
@@ -63,12 +64,13 @@ theorem SourceData.of_declarations {key : OracleCircuit} {params : Array F} {pvs
     {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
     {d : Decoders} {before : Core.Families.Context}
     (batch : Batch key params pvs heights traces events) (checked : checkDataRanks key = true)
+    {ds : List Core.Admission.Declaration} (ok : Core.Admission.Admits ds before)
     (decl : Judgment.Stuck.ReadsDeclarations before d events)
     (ctorOf : ∀ {i parent j}, ((86, [i, parent, j]), (1 : F)) ∈ events →
       before.2.ctorOf (d.slot i) (d.slot parent) j.val) :
     SourceData events d before :=
   ⟨fun sent _ => ⟨data_rank batch checked (pre := [_, _, _, _, _]) (.inl rfl) sent, decl.indData sent⟩,
     fun sent _ => ⟨data_rank batch checked (pre := [_, _, _]) (.inr rfl) sent, decl.ctorData sent⟩,
-    fun sent _ => ctorOf sent⟩
+    fun sent _ => ⟨ctorOf sent, ((TermAdmission.owned ok).1.ctorOf _ _ _ (ctorOf sent)).2⟩⟩
 
 end VLean.K.Nested.View
