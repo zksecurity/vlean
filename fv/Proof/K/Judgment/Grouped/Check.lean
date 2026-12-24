@@ -3,8 +3,8 @@ import Proof.K.Judgment.Grouped.Primitive
 
 /-! The layout guards of the Red and DefEq members of AIR 234, of the
 NatSafe providers of AIR 235, of the Apps providers of AIR 226 and of the
-EtaMajor and EtaData providers of AIRs 198 and 199 on the decoded
-production key, with negative controls. Every control removes, moves or
+EtaFields, EtaMajor and EtaData providers of AIRs 195, 196, 198 and 199 on
+the decoded production key, with negative controls. Every control removes, moves or
 adds one constraint, request or register that a row proof reads. -/
 
 set_option autoImplicit false
@@ -163,11 +163,29 @@ def checkEtaMutations (key : OracleCircuit) : Bool :=
   !checkEtaRanks (dropRead key 198 ⟨0, [c 131], c 0, 1⟩) &&
   !checkEtaRanks (dropZero key 199 (c 0 *ₑ (c 35 -ₑ (c 36 +ₑ c 37 *ₑ k 65536))))
 
+/-- Negative controls on the EtaFields providers of AIRs 195 and 196. -/
+def checkFieldsMutations (key : OracleCircuit) : Bool :=
+  -- fields-nil: the array tag.
+  !checkEtaFields (dropZero key 195 (c 0 *ₑ c 38)) &&
+  -- fields-snoc: the array, the projection, the exact flag and both premises.
+  !checkEtaFields (dropZero key 196 (c 0 *ₑ (c 38 -ₑ k 1))) &&
+  !checkEtaFields (dropZero key 196 (c 0 *ₑ (c 40 -ₑ c 60))) &&
+  !checkEtaFields (dropZero key 196 (c 0 *ₑ (c 52 -ₑ k 8))) &&
+  !checkEtaFields (dropZero key 196 (c 0 *ₑ (c 54 -ₑ c 48))) &&
+  !checkEtaFields (dropZero key 196 (c 0 *ₑ c 34 -ₑ c 77)) &&
+  !checkEtaFields (dropZero key 196 (c 77 *ₑ (c 51 -ₑ c 60))) &&
+  !checkEtaFields (dropRead key 196 ⟨89, [c 10, c 1, c 44, c 34, c 74], c 0, 1⟩) &&
+  !checkEtaFields (dropRead key 196 ⟨0, [c 75], c 0, 1⟩) &&
+  !checkEtaFields (dropRead key 196 ⟨21, [c 51, c 60, k 1, c 81], c 80, 1⟩) &&
+  -- A third provider on the bus.
+  !checkEtaFields (addRead key 198 ⟨89, [c 35, c 10, c 77, k 1, c 150], .neg (c 156), 0⟩)
+
 #guard Generated.candidateCircuit.any checkInventory
 #guard Generated.candidateCircuit.any checkNatSafe
 #guard Generated.candidateCircuit.any checkApps
 #guard Generated.candidateCircuit.any checkEtaMajor
 #guard Generated.candidateCircuit.any checkEtaData
+#guard Generated.candidateCircuit.any checkEtaFields
 #guard Generated.candidateCircuit.any checkEtaRanks
 #guard Generated.candidateCircuit.any Projection.checkTail
 
@@ -183,6 +201,9 @@ set_option maxHeartbeats 0 in
 set_option maxHeartbeats 0 in
 #guard Generated.candidateCircuit.any checkEtaMutations
 
+set_option maxHeartbeats 0 in
+#guard Generated.candidateCircuit.any checkFieldsMutations
+
 #print axioms deltaNatLeft_row
 #print axioms deltaNatRight_row
 #print axioms redEv_row
@@ -192,6 +213,7 @@ set_option maxHeartbeats 0 in
 #print axioms safe_step
 #print axioms readsApps
 #print axioms readsPrimitive
+#print axioms readsEtaFields
 #print axioms readsEtaData
 #print axioms readsEtaMajor
 #print axioms guards_below
