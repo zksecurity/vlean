@@ -1,6 +1,6 @@
 import Proof.K.Judgment.Projection.Result
 import Proof.K.Judgment.Projection.Guard
-import Proof.K.Judgment.Projection.Concat
+import Proof.K.Judgment.Stuck.Concat
 import Proof.K.Judgment.Projection.LInst
 
 /-! The projection cases of the simultaneous K judgment induction, AIR 153
@@ -25,7 +25,7 @@ local notation "litE" => Swirl.Expr.lit
 and the rows of the result, cursor, guard, field prefix, Pi tail,
 concatenation and plain universe substitution helpers. -/
 def checkInventory (key : OracleCircuit) : Bool :=
-  checkTyping key && checkResult key && checkGuard key && checkConcat key && checkLInst key
+  checkTyping key && checkResult key && checkGuard key && Stuck.checkConcat key && checkLInst key
 
 #guard Generated.candidateCircuit.any checkInventory
 
@@ -42,7 +42,7 @@ private theorem typeRow (h : Rule.Active (layout air bus) params events r)
     (store : Store key params pvs heights traces events d)
     (arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (levelInst : Constants.ReadsLInstS d traces events)
-    (declarations : Constants.ReadsConstType key params pvs traces events d Γ)
+    (declarations : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur 174).val)
     (lookups : Lookups key params pvs traces events d Γ)
     (concat : ReadsConcat d traces events)
     (results : ReadsProjResult key params pvs traces events d Γ)
@@ -88,6 +88,7 @@ private theorem typeRow (h : Rule.Active (layout air bus) params events r)
     request h (cols := List.range' 26 24) (by simp [layout, Rule.Layout.reqs])
   obtain ⟨_, _, familyRow⟩ := slotRow store.batch familySlot
   have familyType := declarations familyReq familyRow familyProvider
+    (child_lt h familyBound (by simp [layout, Rule.Layout.reqs]))
     (below h familyBound (by simp [layout, Rule.Layout.reqs]) ih)
   have sameCount : cell r.cur 28 = cell r.cur 156 :=
     h.col (v := c 156) (by simp [layout, Rule.Layout.reqs])
@@ -103,6 +104,7 @@ private theorem typeRow (h : Rule.Active (layout air bus) params events r)
     request h (cols := List.range' 103 24) (by simp [layout, Rule.Layout.reqs])
   obtain ⟨_, _, ctorRow⟩ := slotRow store.batch ctorSlot
   have ctorType := declarations ctorReq ctorRow ctorProvider
+    (child_lt h ctorBound (by simp [layout, Rule.Layout.reqs]))
     (below h ctorBound (by simp [layout, Rule.Layout.reqs]) ih)
   have ctorTy : cell r.cur 50 = cell r.cur 106 := by
     obtain ⟨kind, value, hasValue, ax, finalRank, tail, record, _⟩ :=
@@ -213,7 +215,7 @@ private theorem helpers (inventory : checkInventory key = true)
       ReadsProjectionGuard key params pvs traces events d Γ := by
   simp only [checkInventory, Bool.and_eq_true] at inventory
   obtain ⟨⟨⟨⟨typing, result⟩, guard⟩, concat⟩, plain⟩ := inventory
-  exact ⟨typing, readsConcat store concat,
+  exact ⟨typing, Stuck.readsConcat store concat,
     readsProjResult store result routing levels reader inst,
     readsProjectionGuard store guard routing levels reader inst
       (readsLInst store plain levels reader arrays)⟩
@@ -224,7 +226,7 @@ theorem check_proj_row (inventory : checkInventory key = true)
     (store : Store key params pvs heights traces events d)
     (arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (levelInst : Constants.ReadsLInstS d traces events)
-    (declarations : Constants.ReadsConstType key params pvs traces events d Γ)
+    (declarations : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (inst : ReadsInst d traces events)
     (levels : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
     (lookups : Lookups key params pvs traces events d Γ)
@@ -257,7 +259,7 @@ theorem infer_proj_row (inventory : checkInventory key = true)
     (store : Store key params pvs heights traces events d)
     (arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (levelInst : Constants.ReadsLInstS d traces events)
-    (declarations : Constants.ReadsConstType key params pvs traces events d Γ)
+    (declarations : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (inst : ReadsInst d traces events)
     (levels : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
     (lookups : Lookups key params pvs traces events d Γ)

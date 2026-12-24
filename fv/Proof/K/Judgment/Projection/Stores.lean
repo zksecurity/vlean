@@ -196,14 +196,19 @@ theorem fieldBound : (cell r.cur 93).val < (cell r.cur 127).val := by
   exact (Range.lt28 index count diff (by simp only [Rule.gap, total]; grind)).1
 
 /-- The induction hypothesis below a premise whose rank is bounded. -/
+theorem child_lt {child : Nat} (bound : (cell r.cur child).val < 2 ^ 28)
+    (mem : Rule.smaller 174 child ∈ (layout air bus).reqs) :
+    (cell r.cur child).val < (cell r.cur 174).val := by
+  have diff := h.checked.splitAt (gate := c 0) (value := Rule.gap 174 child)
+    (lo := child+1) (hi := child+2) mem h.checked.live
+  have parent : (cell r.cur 174).val < 2 ^ 28 := h.rank
+  exact (Range.lt28 bound parent diff (by simp only [Rule.gap, total]; grind)).1
+
 theorem below {child : Nat} (bound : (cell r.cur child).val < 2 ^ 28)
     (mem : Rule.smaller 174 child ∈ (layout air bus).reqs)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 174).val) :
     Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur child).val := by
-  have diff := h.checked.splitAt (gate := c 0) (value := Rule.gap 174 child)
-    (lo := child+1) (hi := child+2) mem h.checked.live
-  have parent : (cell r.cur 174).val < 2 ^ 28 := h.rank
-  have lt := (Range.lt28 bound parent diff (by simp only [Rule.gap, total]; grind)).1
+  have lt := child_lt h bound mem
   exact ⟨fun q => ih.check (q.trans lt), fun q => ih.infer (q.trans lt),
     fun q => ih.red (q.trans lt), fun q => ih.defeq (q.trans lt)⟩
 
