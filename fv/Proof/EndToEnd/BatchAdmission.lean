@@ -1,5 +1,5 @@
 import Proof.EndToEnd.PointHistory
-import Proof.K.Judgment.Batch
+import Proof.EndToEnd.Readback
 
 /-! From the provider selected by a consumer opening to the admission
 history. The type translation uses the consumer digest. The proof term
@@ -45,11 +45,10 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (fresh : Fresh Γ (slot (route.entry params r).address))
     (name : ∀ prev ∈ prior, ∀ old ∈ prev.constants, c.target.name ≠ old.2)
     (fixed : names c.target.name = c.target.name)
-    (translated :
-      term (declarationNames (consumerNames
+    (named : Encoder.ContextNames (logOf p seen) c slot
+      (consumerNames
         (.point (((decoder key params events slot w.traces).reading w.traces).theoremDecl r c.target.name) :: prior)
-        names) c.target.levelParams) id
-        (readDigest (logOf p seen) (references (logOf p seen) slot) (K.Point.digest r 113)) = c.target.type)
+        names))
     (context : ∀ k ∈ ConLeche.constantsOf c.context,
       ∃ source ∈ ConLeche.constantsOf
         (translate (.point (((decoder key params events slot w.traces).reading w.traces).theoremDecl r c.target.name) :: prior)),
@@ -77,6 +76,10 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
   have closed := requests.closed evaluated keyOk.slots keyOk.expressions store.agrees
   have rows := (K.Judgment.judgments_of_batch inventory evaluated replay batch.logged good
     store (batch.imported keyOk.toKeyChecks imported) imax eager guards norms steps).1
+  obtain ⟨_, _, _, _, _, _, _, _, run, _, iface, _⟩ := statement
+  have info := (provider.theorem_preimages keyOk.point member selected batch.logged).2
+  rw [iface] at info
+  have translated := run.type_of_info good named info
   have identified := (store.external.closed requests.typeHash).eq
   rw [identified] at translated
   exact columns.matched providers descent records (evaluated.readsSort (decoder key params events slot w.traces) store.zero)

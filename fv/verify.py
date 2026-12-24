@@ -1327,6 +1327,10 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.EndToEnd.Readback.Term": [
             "VLean.EndToEnd.Encoder.read_expr",
         ],
+        "Proof.EndToEnd.Readback": [
+            "VLean.EndToEnd.Encoder.theorem_type",
+            "VLean.EndToEnd.Encoder.ClaimExecution.type_of_info",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
