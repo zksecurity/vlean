@@ -345,7 +345,6 @@ def checkInventory (key : OracleCircuit) : Bool :=
   Normal.checkBus key 116 [listNil, listCons] && Normal.checkBus key 117 [expand] &&
   judgments.all fun m => (key.circuit.airs[m.air]?).any m.matches
 
-#guard Generated.candidateCircuit.any checkInventory
 
 -- The generated label of the candidate digest at the pin of `Char`, which
 -- `LiteralTyping` does not read.

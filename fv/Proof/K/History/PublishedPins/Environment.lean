@@ -16,6 +16,7 @@ structure SlotPins (env : Environment) (i : Nat) (name : ConLeche.Name) : Prop w
   boolFalse : name = ConLeche.boolFalseName → env.boolCtorAddress i = some false
   string : name = ConLeche.stringName → env.stringAddress i = some .stringType
   ofList : name = ConLeche.stringOfListName → env.stringAddress i = some .ofList
+  char : name = ConLeche.charName → env.stringAddress i = some .charType
   charOfNat : name = ConLeche.charOfNatName → env.stringAddress i = some .charOfNat
   listNil : name = ConLeche.listNilName → env.stringAddress i = some .listNil
   listCons : name = ConLeche.listConsName → env.stringAddress i = some .listCons
@@ -33,7 +34,8 @@ private theorem SlotPins.of_columns {before after : Environment} {i : Nat} {name
   exact ⟨fun h => nat.trans (pins.nat h), fun h => ctor.trans (pins.zero h),
     fun h => ctor.trans (pins.succ h), fun h => bool.trans (pins.boolTrue h),
     fun h => bool.trans (pins.boolFalse h), fun h => string.trans (pins.string h),
-    fun h => string.trans (pins.ofList h), fun h => string.trans (pins.charOfNat h),
+    fun h => string.trans (pins.ofList h), fun h => string.trans (pins.char h),
+    fun h => string.trans (pins.charOfNat h),
     fun h => string.trans (pins.listNil h), fun h => string.trans (pins.listCons h),
     fun h => quot.trans (pins.quotMk h), fun h => quot.trans (pins.quotLift h),
     fun h => quot.trans (pins.quotInd h)⟩

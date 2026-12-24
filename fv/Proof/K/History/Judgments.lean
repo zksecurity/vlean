@@ -47,7 +47,7 @@ theorem below (layout : Layout key) (setup : Setup params log)
   have pin := reads.names
   have primitive := reads.names.primitive
   have literals := ok.pins_of_names (params := params) (pin 0) (pin 1) (pin 2) (pin 5)
-    (pin 6) (pin 8) (pin 9) (pin 10)
+    (pin 6) (pin 7) (pin 8) (pin 9) (pin 10)
   have quotient := ok.quotPins_of_names (params := params) (pin 28) (pin 29) (pin 30)
   have arithmetic := ok.arithmetic_of_names (params := params) (pin 3) (pin 4) primitive
   exact (Judgment.judgments_of_batch layout.keys layout.core layout.judgments b.evaluated

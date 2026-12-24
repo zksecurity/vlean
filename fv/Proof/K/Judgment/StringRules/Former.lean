@@ -37,7 +37,6 @@ def formerPositive : Member where
 
 def checkFormer (key : OracleCircuit) : Bool := Normal.checkBus key 157 [formerPositive]
 
-#guard Generated.candidateCircuit.any checkFormer
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}

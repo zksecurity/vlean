@@ -74,6 +74,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   structures : StructureEq.checkInventory key = true
   iota : Iota.Checks key
   quotient : Quotient.checkInventory key = true
+  strings : StringRules.checkLayouts key = true
   logic : NatLogic.checkLayout key = true
   words : NatWords.checkInventory key = true
   natAdd : NatAdd.checkInventory key = true
@@ -270,7 +271,8 @@ theorem judgments_of_batch {limit : Nat}
     inv.delta natOp valueReads inv.natAdd inv.literals inv.bounded inv.commitments
     canonical inv.arithmetic arithReads
     inv.quotient (Quotient.ReadsPins.of_reference store.external.address
-      quotPins.mkAddr quotPins.lift quotPins.ind) mkKind inv.structures inv.iota recursors rules
+      quotPins.mkAddr quotPins.lift quotPins.ind) mkKind inv.structures inv.iota recursors
+      inv.strings (LiteralTyping.ReadsPin.of_reference store.external.address pins.char) rules
   exact ⟨rows, fun full {_ _} sent => backed_of_judgment_export keys inv.boundary inv.levelFact exports
     batch replay compress good (fun _ e => e.of_rows good operands routing (rows.mono full)) sent⟩
 

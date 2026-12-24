@@ -122,7 +122,6 @@ provider of one of the two rows, and both rows have the listed layout. -/
 def checkCertificate (key : OracleCircuit) : Bool :=
   Normal.checkBus key 160 [certificate.member, certificateIndexed.member]
 
-#guard Generated.candidateCircuit.any checkCertificate
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}

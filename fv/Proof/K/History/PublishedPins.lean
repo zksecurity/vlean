@@ -23,7 +23,7 @@ private theorem publishedPin_of_name {ids : Assignment} {log : J0.Log} {ds : Lis
   have named := (ok.recorded.named entry).symm.trans pin
   exact role i (slotPins_of_history ok.reaches (named ▸ entry))
 
-/-- The eight literal typing pins in `Batch.Reads.pins`. -/
+/-- The literal typing and expansion pins in `Batch.Reads.pins`. -/
 theorem Admitted.pins_of_names {ids : Assignment} {log : J0.Log} {ds : List Declaration}
     {Γ : Context} {params : Array F} (ok : Admitted ids log ds Γ)
     (nat : ids.name (ids.slot (ExportCore.paramDigest params 528)) = ConLeche.natName)
@@ -31,6 +31,7 @@ theorem Admitted.pins_of_names {ids : Assignment} {log : J0.Log} {ds : List Decl
     (succ : ids.name (ids.slot (ExportCore.paramDigest params 592)) = ConLeche.natSuccName)
     (string : ids.name (ids.slot (ExportCore.paramDigest params 688)) = ConLeche.stringName)
     (ofList : ids.name (ids.slot (ExportCore.paramDigest params 720)) = ConLeche.stringOfListName)
+    (char : ids.name (ids.slot (ExportCore.paramDigest params 752)) = ConLeche.charName)
     (charOfNat : ids.name (ids.slot (ExportCore.paramDigest params 784)) = ConLeche.charOfNatName)
     (listNil : ids.name (ids.slot (ExportCore.paramDigest params 816)) = ConLeche.listNilName)
     (listCons : ids.name (ids.slot (ExportCore.paramDigest params 848)) = ConLeche.listConsName) :
@@ -40,6 +41,7 @@ theorem Admitted.pins_of_names {ids : Assignment} {log : J0.Log} {ds : List Decl
    publishedPin_of_name ok succ (fun _ facts => facts.succ rfl),
    publishedPin_of_name ok string (fun _ facts => facts.string rfl),
    publishedPin_of_name ok ofList (fun _ facts => facts.ofList rfl),
+   publishedPin_of_name ok char (fun _ facts => facts.char rfl),
    publishedPin_of_name ok charOfNat (fun _ facts => facts.charOfNat rfl),
    publishedPin_of_name ok listNil (fun _ facts => facts.listNil rfl),
    publishedPin_of_name ok listCons (fun _ facts => facts.listCons rfl)⟩

@@ -41,7 +41,6 @@ def appsSnoc : Member where
 
 def checkApps (key : OracleCircuit) : Bool := Normal.checkBus key 61 [appsNil, appsSnoc]
 
-#guard Generated.candidateCircuit.any checkApps
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}

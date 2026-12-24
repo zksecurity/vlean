@@ -22,7 +22,6 @@ def checkLayouts (key : OracleCircuit) : Bool :=
   checkInventory key && checkApps key && checkFormer key && checkPairs key && checkPeel key &&
     checkCertificate key
 
-#guard Generated.candidateCircuit.any checkLayouts
 
 /-- The members of the six layout checks. -/
 def members : List Member :=
@@ -92,6 +91,5 @@ def checkControls (key : OracleCircuit) : Bool :=
   !checkPeel (recount 190 161 (c 217)) &&
   !checkCertificate (recount 233 160 (c 357))
 
-#guard Generated.candidateCircuit.any checkControls
 
 end VLean.K.Judgment.StringRules

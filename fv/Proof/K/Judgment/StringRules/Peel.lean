@@ -87,7 +87,6 @@ provider of one of the three rows, and the rows have the listed layout. -/
 def checkPeel (key : OracleCircuit) : Bool :=
   Normal.checkBus key 161 [peelStart, peelStep, peelChecked]
 
-#guard Generated.candidateCircuit.any checkPeel
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}

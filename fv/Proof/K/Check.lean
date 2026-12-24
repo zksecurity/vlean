@@ -1,3 +1,4 @@
+import Proof.K.Judgment.StringRules.Controls
 import Proof.K.Nested.Replace.Check
 import Proof.K.Slot.Kind.Grouped.Check
 import Proof.K.Nested.Leq.Check
@@ -249,6 +250,8 @@ def checkConcrete : IO Unit := do
     throw (IO.userError "K import slot kind layout changed")
   unless Nested.ArrayOps.checkTake candidate && Nested.ArrayOps.checkReverse candidate do
     throw <| IO.userError "K nested prefix or reverse check failed"
+  unless Judgment.StringRules.checkLayouts candidate && Judgment.StringRules.checkControls candidate do
+    throw (IO.userError "K string reduction or equality layout changed")
   unless Judgment.Arithmetic.checkInventory candidate do
     throw <| IO.userError "K arithmetic reduction check failed"
   unless Slot.checkSources candidate && Slot.checkTypes candidate &&

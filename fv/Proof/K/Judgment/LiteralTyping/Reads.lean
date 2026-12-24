@@ -26,6 +26,7 @@ structure Pins (params : Array F) (refs : References) (env : Environment) : Prop
   succ : PublishedPin params refs env 592 fun i => env.natCtorAddress i = some true
   string : PublishedPin params refs env 688 fun i => env.stringAddress i = some .stringType
   ofList : PublishedPin params refs env 720 fun i => env.stringAddress i = some .ofList
+  char : PublishedPin params refs env 752 fun i => env.stringAddress i = some .charType
   charOfNat : PublishedPin params refs env 784 fun i => env.stringAddress i = some .charOfNat
   listNil : PublishedPin params refs env 816 fun i => env.stringAddress i = some .listNil
   listCons : PublishedPin params refs env 848 fun i => env.stringAddress i = some .listCons

@@ -60,7 +60,6 @@ def pairsSnoc : Member where
 provider of one of the two rows, and both rows have the listed layout. -/
 def checkPairs (key : OracleCircuit) : Bool := Normal.checkBus key 156 [pairsNil, pairsSnoc]
 
-#guard Generated.candidateCircuit.any checkPairs
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}

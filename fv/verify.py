@@ -2396,6 +2396,30 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Slot.SourceRow.unit_slot",
             "VLean.K.Slot.unit_slot_of_read",
         ],
+        "Proof.K.Judgment.StringRules": [
+            "VLean.K.Judgment.StringRules.Group.red",
+            "VLean.K.Judgment.StringRules.Group.defeq",
+            "VLean.K.Judgment.StringRules.Group.certificates",
+            "VLean.K.Judgment.StringRules.Group.of_rows",
+        ],
+        "Proof.K.Judgment.StringRules.DefEq": [
+            "VLean.K.Judgment.StringRules.defeq_string_row",
+        ],
+        "Proof.K.Judgment.StringRules.Projection": [
+            "VLean.K.Judgment.StringRules.red_proj_string_row",
+        ],
+        "Proof.K.Judgment.StringRules.Iota": [
+            "VLean.K.Judgment.StringRules.red_iota_string_row",
+        ],
+        "Proof.K.Judgment.StringRules.Literal": [
+            "VLean.K.Judgment.StringRules.readsLiterals",
+        ],
+        "Proof.K.Judgment.StringRules.List": [
+            "VLean.K.Judgment.StringRules.list_of_request",
+        ],
+        "Proof.K.Judgment.StringRules.Expansion": [
+            "VLean.K.Judgment.StringRules.expansion_of_request",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
