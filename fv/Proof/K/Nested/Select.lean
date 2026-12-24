@@ -1,6 +1,7 @@
 import Proof.K.Nested.Select.Certificate
 import Proof.K.Nested.Select.Rows
 import Proof.K.Nested.Select.View
+import Proof.K.Nested.Select.Witness
 
 /-! Interpretation of the `select` family of the nested public certificate
 (`docs/nested-public/select.md`) on a checked production batch. A unit request
