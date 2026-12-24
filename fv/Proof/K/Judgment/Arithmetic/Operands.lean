@@ -30,9 +30,11 @@ declaration has published its type: `Nat.zero` and `Nat.succ` at
 parameters 560 and 592, `Bool.true` and `Bool.false` at 624 and 656, and
 the primitive of class `cls + 1` at `NatOp.pinSlots[cls]`.
 
-The NatBounded, NatDigit, NatAdd and NatLogic requests are about the
-literals that the batch reads at their identifiers. Each row that sends
-one of them also reads the NAT records of those identifiers.
+The NatBounded, NatDigit, NatAdd, NatLogic and NatShift requests are about
+the literals that the batch reads at their identifiers. Each row that
+sends one of them also reads the NAT records of those identifiers. The
+fifth field of a NatShift request is the direction: one for a right
+shift.
 
 A NatProduct request is different. `red-nat-mul` does not constrain the
 kind of its result, and the division and gcd rows do not constrain the
@@ -72,6 +74,10 @@ structure Reads (params : Array F) (d : Decoders) (env : Environment)
   power : ∀ {a lo hi s : F}, ((100, [a, lo, hi, s]), (1 : F)) ∈ events →
     ∃ x v : Literal, readExpr d traces a = x.expr ∧ readExpr d traces s = v.expr ∧
       NatPower x.digits lo.val hi.val v.digits
+  shift : ∀ {a s q bits n : F} {right : Bool} {x v : Literal},
+    ((99, [a, s, q, bits, if right then 1 else 0, n]), (1 : F)) ∈ events →
+    readExpr d traces a = x.expr → readExpr d traces s = v.expr →
+    NatShift x.digits v.digits q.val bits.val right n.val
   words : ∀ {id w : F} {x : Literal}, ((101, [id, w]), (1 : F)) ∈ events →
     readExpr d traces id = x.expr → x.words = w.val
 

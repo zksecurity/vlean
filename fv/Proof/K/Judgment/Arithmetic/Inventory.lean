@@ -199,6 +199,63 @@ def Bits.zeros (b : Bits) (sel : Nat) : List Swirl.Expr :=
   eq sel b.value (pack b.start b.last) ::
     (List.range (b.last + 1)).map fun i => boolPoly sel (b.start + i)
 
+/-- The `n + 1` bit columns from `start` after `head`: the bit of weight
+`2 ^ i` is scaled by `unit * 2 ^ i`. -/
+def scaledAfter (head : Swirl.Expr) (start : Nat) (unit : F) : Nat → Swirl.Expr
+  | 0 => head +ₑ c start *ₑ k unit
+  | n + 1 => scaledAfter head start unit n +ₑ c (start + n + 1) *ₑ k (unit * ofNat (2 ^ (n + 1)))
+
+/-- `Rule::shift_count`: the 28 bit columns from `bits` of the word count
+in the column `q`, the natural carry, and the bit count in the column `s`,
+or zero without a column. The six limb columns after the bits range check
+the carry below 24, the low word, and the low word below the base. -/
+structure Count where
+  q : Nat
+  bits : Nat
+  carry : Nat
+  s : Option Nat
+  deriving DecidableEq
+
+def Count.lowHead (g : Count) : Swirl.Expr :=
+  match g.s with
+  | none => c g.carry *ₑ k (-16777216)
+  | some s => c g.carry *ₑ k (-16777216) +ₑ c s
+
+def Count.spareHead (g : Count) : Swirl.Expr :=
+  match g.s with
+  | none => k 16777215 +ₑ c g.carry *ₑ k 16777216
+  | some s => k 16777215 +ₑ c g.carry *ₑ k 16777216 +ₑ c s *ₑ k (-1)
+
+/-- The low word of `24 * q + s`: 24 times the low 24 bits of `q`, plus
+`s`, minus the carry times the base. -/
+def Count.low (g : Count) : Swirl.Expr := scaledAfter g.lowHead g.bits 24 23
+
+/-- The high word of `24 * q + s`: 24 times the high four bits of `q`,
+plus the carry. -/
+def Count.high (g : Count) : Swirl.Expr := scaledAfter (c g.carry) (g.bits + 24) 24 3
+
+def Count.zeros (g : Count) (sel : Nat) : List Swirl.Expr := (⟨g.q, g.bits, 27⟩ : Bits).zeros sel
+
+def Count.splits (g : Count) (sel : Nat) : List Split :=
+  [natural sel g.carry, atMost sel g.carry 23 (g.bits + 28),
+    ⟨c sel, g.low, g.bits + 30, g.bits + 31⟩,
+    ⟨c sel, scaledAfter g.spareHead g.bits (-24) 23, g.bits + 32, g.bits + 33⟩]
+
+/-- `Spec::less_than`: the flag column `bit` and its copy select the range
+check of `strict`, the right value minus the left value minus one, or of
+`weak`, the left value minus the right value. -/
+structure Less where
+  bit : Nat
+  strict : Swirl.Expr
+  weak : Swirl.Expr
+
+def Less.zeros (g : Less) (sel : Nat) : List Swirl.Expr :=
+  [boolPoly sel g.bit, eq sel g.bit (c (g.bit + 1))]
+
+def Less.splits (g : Less) (sel : Nat) : List Split :=
+  [⟨c sel *ₑ c (g.bit + 1), g.strict, g.bit + 2, g.bit + 3⟩,
+    ⟨c sel *ₑ (k 1 +ₑ c (g.bit + 1) *ₑ k (-1)), g.weak, g.bit + 4, g.bit + 5⟩]
+
 /-- The columns of `Rule::natural_reduction`: the literals `A` and `B`, the
 arguments and their reducts, the slot of the operator, the subject
 `e = f b`, the result, `f = op a`, the operator, its type, the rank and
@@ -452,9 +509,105 @@ def land : Member := logical 8 1232 270 0
 def lor : Member := logical 9 1264 271 1
 def xor : Member := logical 10 1296 272 2
 
-/-- The Red providers of AIR 222 that the proofs cover. -/
+/-- The shift count, the two limbs of the second operand and the bit tests
+of `red-nat-shift-left`. -/
+def shiftLeftCount : Count := ⟨135, 208, 90, some 138⟩
+def shiftLeftLow : Digit := ⟨21, 23, false, 123, 190⟩
+def shiftLeftHigh : Digit := ⟨21, 23, true, 120, 197⟩
+def shiftLeftMid : Less := ⟨246, k (-8) +ₑ c 138, k 7 +ₑ c 138 *ₑ k (-1)⟩
+def shiftLeftTop : Less := ⟨252, k (-16) +ₑ c 138, k 15 +ₑ c 138 *ₑ k (-1)⟩
+
+/-- `red-nat-shift-left` (`Rule::shift_reduction`). Fields carry 90, e 93,
+e_prime 102, f 111, hi 120, lo 123, op 126, q 135, s 138, t 141, words 150
+and rank 153. The second operand has at most two limbs, which are the two
+words of `24 * q + s` with `s` below 24. The word count of the first
+operand is at most the base, `q` is below `2 ^ 26`, and the size cap bounds
+the bytes of the result. The result has at most `na + q + 1` limbs, and
+the NatShift request covers them. -/
+def shiftLeft : Member :=
+  (differenceHeader 4 93 102 111 126 141 153 1328).member 222 266
+    (eq 4 103 (k 9) :: eq 4 123 shiftLeftCount.low :: eq 4 120 shiftLeftCount.high ::
+      shiftLeftLow.zeros 4 ++ shiftLeftHigh.zeros 4 ++ shiftLeftCount.zeros 4 ++
+      shiftLeftMid.zeros 4 ++ shiftLeftTop.zeros 4)
+    [need 4 102 [c 102], need 4 101 [c 12, c 150],
+      need 4 99 [c 12, c 102, c 135, c 138, k 0, k 1 +ₑ c 14 +ₑ c 135],
+      shiftLeftLow.request 4, shiftLeftHigh.request 4]
+    ([natural 4 135, natural 4 138, natural 4 150, atMost 4 23 2 204, atMost 4 138 23 206,
+      atMost 4 150 16777216 242, atMost 4 135 67108863 244,
+      ⟨c 4, k 134217727 +ₑ c 135 *ₑ k (-3) +ₑ c 150 *ₑ k (-8) +ₑ c 246 *ₑ k (-1) +ₑ
+        c 252 *ₑ k (-1), 258, 259⟩,
+      ⟨c 4, k 1 +ₑ c 14 +ₑ c 104 *ₑ k (-1) +ₑ c 135, 260, 261⟩] ++
+      shiftLeftLow.splits 4 ++ shiftLeftHigh.splits 4 ++ shiftLeftCount.splits 4 ++
+      shiftLeftMid.splits 4 ++ shiftLeftTop.splits 4)
+
+/-- The shift count and the two limbs of the second operand of
+`red-nat-shift-right`. -/
+def shiftRightCount : Count := ⟨135, 205, 90, some 138⟩
+def shiftRightLow : Digit := ⟨21, 23, false, 123, 187⟩
+def shiftRightHigh : Digit := ⟨21, 23, true, 120, 194⟩
+
+/-- `red-nat-shift-right` (`Rule::shift_reduction`). Fields carry 90, e 93,
+e_prime 102, f 111, hi 120, lo 123, op 126, q 135, s 138, t 141 and
+rank 150. The second operand has at most two limbs, which are the two
+words of `24 * q + s` with `s` below 24. `q` is below the number of limbs
+`na` of the first operand, the result has at most `na - q` limbs, and the
+NatShift request covers them. -/
+def shiftRight : Member :=
+  (differenceHeader 5 93 102 111 126 141 150 1360).member 222 267
+    (eq 5 103 (k 9) :: eq 5 123 shiftRightCount.low :: eq 5 120 shiftRightCount.high ::
+      shiftRightLow.zeros 5 ++ shiftRightHigh.zeros 5 ++ shiftRightCount.zeros 5)
+    [need 5 102 [c 102], need 5 99 [c 12, c 102, c 135, c 138, k 1, c 14 +ₑ c 135 *ₑ k (-1)],
+      shiftRightLow.request 5, shiftRightHigh.request 5]
+    ([natural 5 135, natural 5 138, atMost 5 23 2 201, atMost 5 138 23 203,
+      ⟨c 5, k (-1) +ₑ c 14 +ₑ c 135 *ₑ k (-1), 239, 240⟩,
+      ⟨c 5, c 14 +ₑ c 104 *ₑ k (-1) +ₑ c 135 *ₑ k (-1), 241, 242⟩] ++
+      shiftRightLow.splits 5 ++ shiftRightHigh.splits 5 ++ shiftRightCount.splits 5)
+
+/-- The shift count of the limbs of the first operand, the two limbs of the
+second operand and the test for fewer than three limbs of
+`red-nat-shift-right-zero`. -/
+def shiftRightZeroCount : Count := ⟨14, 195, 90, none⟩
+def shiftRightZeroLow : Digit := ⟨21, 23, false, 123, 181⟩
+def shiftRightZeroHigh : Digit := ⟨21, 23, true, 120, 188⟩
+def shiftRightZeroShort : Less := ⟨229, k 2 +ₑ c 23 *ₑ k (-1), k (-3) +ₑ c 23⟩
+
+/-- The high word of the count minus the high limb of the second operand. -/
+def shiftRightZeroGap : Swirl.Expr := scaledAfter (c 90 +ₑ c 120 *ₑ k (-1)) 219 24 3
+
+/-- The high limb of the second operand is at least the high word of the
+count when the second operand has fewer than three limbs. -/
+def shiftRightZeroAbove : Split :=
+  ⟨c 7 *ₑ c 235, scaledAfter (c 90 *ₑ k (-1) +ₑ c 120) 219 (-24) 3, 236, 237⟩
+
+/-- The low limb of the second operand is at least the low word of the
+count when the high limb is the high word. -/
+def shiftRightZeroBeyond : Split :=
+  ⟨c 7 *ₑ c 240, scaledAfter (c 90 *ₑ k 16777216 +ₑ c 123) 195 (-24) 23, 241, 242⟩
+
+/-- `red-nat-shift-right-zero` (`Rule::shift_reduction`). Fields carry 90,
+e 93, e_prime 102, f 111, hi 120, lo 123, op 126, t 135 and rank 144. The
+result is the literal zero. The two words of 24 times the number of limbs
+of the first operand are compared with the two limbs of the second operand
+when it has fewer than three limbs: column 235 is that test, column 238
+states that the high words agree, and column 240 is both. Columns 274 and
+275 hold the products of the equality test. -/
+def shiftRightZero : Member :=
+  (differenceHeader 7 93 102 111 126 135 144 1360).member 222 269
+    (eq 7 103 (k 9) :: on 7 (c 104) :: eq 7 229 (c 235) :: (c 7 *ₑ c 235) *ₑ c 274 ::
+      (c 7 *ₑ c 235) *ₑ (c 275 -ₑ (k 1 +ₑ c 238 *ₑ k (-1))) ::
+      on 7 (shiftRightZeroGap *ₑ c 238 -ₑ c 274) :: on 7 (shiftRightZeroGap *ₑ c 239 -ₑ c 275) ::
+      on 7 (c 235 *ₑ c 238 -ₑ c 240) ::
+      shiftRightZeroLow.zeros 7 ++ shiftRightZeroHigh.zeros 7 ++ shiftRightZeroCount.zeros 7 ++
+      shiftRightZeroShort.zeros 7)
+    [need 7 102 [c 102], shiftRightZeroLow.request 7, shiftRightZeroHigh.request 7]
+    (shiftRightZeroAbove :: shiftRightZeroBeyond ::
+      shiftRightZeroLow.splits 7 ++ shiftRightZeroHigh.splits 7 ++ shiftRightZeroCount.splits 7 ++
+      shiftRightZeroShort.splits 7)
+
+/-- The Red providers of AIR 222. -/
 def difference : List Member :=
-  [sub, subTrunc, beqTrue, beqLess, beqGreater, shiftLeftZero, land, lor, xor]
+  [sub, subTrunc, beqTrue, beqLess, beqGreater, shiftLeft, shiftRight, shiftLeftZero,
+    shiftRightZero, land, lor, xor]
 
 /-- The header of a member of AIR 223, whose first fields are A 18, B 27,
 a 36, a_whnf 45, b 54, b_whnf 63 and c 72. -/

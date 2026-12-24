@@ -1,10 +1,11 @@
-import Proof.K.Judgment.Arithmetic.Operands
+import Proof.K.Judgment.Arithmetic.Shift
 
-/-! The Red cases of AIR 222 (`group-natural-difference`) that end in a
-sum, an equality of identifiers, empty literals or a NatLogic request:
-`red-nat-sub`, `red-nat-sub-trunc`, `red-nat-beq-true`, `red-nat-beq-less`,
-`red-nat-beq-greater`, `red-nat-shift-left-zero`, `red-nat-land`,
-`red-nat-lor` and `red-nat-xor`. -/
+/-! The Red cases of AIR 222 (`group-natural-difference`). Those that end
+in a sum, an equality of identifiers, empty literals or a NatLogic request
+are here: `red-nat-sub`, `red-nat-sub-trunc`, `red-nat-beq-true`,
+`red-nat-beq-less`, `red-nat-beq-greater`, `red-nat-shift-left-zero`,
+`red-nat-land`, `red-nat-lor` and `red-nat-xor`. The three shift cases with
+a shift count are in `Shift`. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Arithmetic
@@ -236,10 +237,8 @@ theorem xor_row (h : Active params events xor r)
     right ops.leftSteps ops.leftSkips ops.rightSteps ops.rightSkips result cl
 
 include store literals ranks levels reads in
-/-- The Red cases of AIR 222 other than `red-nat-shift-left` (selector 4),
-`red-nat-shift-right` (5) and `red-nat-shift-right-zero` (7). Every
-reduction that a row reads comes from the judgments below the rank of its
-conclusion. -/
+/-- The Red cases of AIR 222. Every reduction that a row reads comes from
+the judgments below the rank of its conclusion. -/
 theorem red_difference_row {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat}
     {out : List Event} {x y rank : F}
     (inventory : checkInventory key = true)
@@ -247,7 +246,6 @@ theorem red_difference_row {route : Route} {a : Air} {trace : Trace} {pv : Array
     (decl : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, rank])
     (selected : route.air = 222)
-    (covered : route.gate ∉ [Gate.grouped 4, .grouped 5, .grouped 7])
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
     Red Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) := by
   have mem : route ∈ routes.filter (fun t => t.air == 222) :=
@@ -271,13 +269,22 @@ theorem red_difference_row {route : Route} {a : Air} {trace : Trace} {pv : Array
       (by simp [members, difference]) routing provider rfl rfl rfl
     obtain ⟨rfl, rfl, rfl⟩ := message_eq values
     exact beqLess_row store literals ranks levels routing reads h decl ih
-  · exact absurd (by simp) covered
-  · exact absurd (by simp) covered
+  · obtain ⟨h, values⟩ := active_of_provider (m := shiftLeft) inventory
+      (by simp [members, difference]) routing provider rfl rfl rfl
+    obtain ⟨rfl, rfl, rfl⟩ := message_eq values
+    exact shiftLeft_row store literals ranks levels routing reads h decl ih
+  · obtain ⟨h, values⟩ := active_of_provider (m := shiftRight) inventory
+      (by simp [members, difference]) routing provider rfl rfl rfl
+    obtain ⟨rfl, rfl, rfl⟩ := message_eq values
+    exact shiftRight_row store literals ranks levels routing reads h decl ih
   · obtain ⟨h, values⟩ := active_of_provider (m := shiftLeftZero) inventory
       (by simp [members, difference]) routing provider rfl rfl rfl
     obtain ⟨rfl, rfl, rfl⟩ := message_eq values
     exact shiftLeftZero_row store literals ranks levels routing reads h decl ih
-  · exact absurd (by simp) covered
+  · obtain ⟨h, values⟩ := active_of_provider (m := shiftRightZero) inventory
+      (by simp [members, difference]) routing provider rfl rfl rfl
+    obtain ⟨rfl, rfl, rfl⟩ := message_eq values
+    exact shiftRightZero_row store literals ranks levels routing reads h decl ih
   · obtain ⟨h, values⟩ := active_of_provider (m := land) inventory
       (by simp [members, difference]) routing provider rfl rfl rfl
     obtain ⟨rfl, rfl, rfl⟩ := message_eq values

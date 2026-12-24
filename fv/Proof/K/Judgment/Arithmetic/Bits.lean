@@ -33,6 +33,23 @@ theorem val_ofNat {n : Nat} (small : n < 2013265921) : (ofNat n).val = n := by
   rw [Fin.val_ofNat]
   exact Nat.mod_eq_of_lt small
 
+/-- A difference whose subtrahend is at most the minuend has its natural
+value. -/
+theorem val_sub_le {a b : F} (le : b.val ≤ a.val) : (a - b).val = a.val - b.val := by
+  have small := a.isLt
+  rw [Fin.sub_def]
+  show (2013265921 - b.val + a.val) % 2013265921 = a.val - b.val
+  omega
+
+/-- `Rule::le`: a left value whose distance to the right value is range
+checked is at most the right value, when the two do not reach the modulus. -/
+theorem le_of_range {left right diff : F} (small : left.val + diff.val < 2013265921)
+    (eq : diff = right - left) : left.val ≤ right.val := by
+  have sum : left + diff = right := by grind
+  have val := congrArg Fin.val sum
+  rw [Fin.val_add, Nat.mod_eq_of_lt small] at val
+  omega
+
 /-- The number that the `n + 1` bit columns from `start` hold. -/
 def packed (r : Frame) (start : Nat) : Nat → Nat
   | 0 => (cell r.cur start).val
@@ -80,6 +97,18 @@ theorem packAfter_total (head : Swirl.Expr) (start : Nat) : ∀ n : Nat,
   | n + 1 => by
     simp only [packAfter, pack, total]
     rw [packAfter_total head start n]
+    grind
+
+/-- The scaled bit columns after a leading term. -/
+theorem scaledAfter_total (head : Swirl.Expr) (start : Nat) (unit : F) : ∀ n : Nat,
+    total params r (scaledAfter head start unit n) =
+      total params r head + unit * total params r (pack start n)
+  | 0 => by
+    simp only [scaledAfter, pack, total]
+    grind
+  | n + 1 => by
+    simp only [scaledAfter, pack, total]
+    rw [scaledAfter_total head start unit n]
     grind
 
 /-- A run of bits is its low `a + 1` bits and the rest. -/

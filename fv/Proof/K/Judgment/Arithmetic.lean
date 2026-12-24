@@ -21,12 +21,8 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
   {d : Decoders} {Γ : Context}
 
-/-- The Red providers of AIR 222 that these proofs leave open:
-`red-nat-shift-left`, `red-nat-shift-right` and `red-nat-shift-right-zero`. -/
-def remaining : List (Nat × Gate) :=
-  [(222, .grouped 4), (222, .grouped 5), (222, .grouped 7)]
-
-/-- The Red cases of AIRs 221, 222 and 223 outside `remaining`. -/
+/-- The Red cases of AIRs 221, 222 and 223: every Red provider row of the
+three natural arithmetic groups. -/
 theorem red_arithmetic_row {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat}
     {out : List Event} {x y rank : F}
     (store : Store key params pvs heights traces events d)
@@ -39,17 +35,13 @@ theorem red_arithmetic_row {route : Route} {a : Air} {trace : Trace} {pv : Array
     (decl : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, rank])
     (selected : route.air = 221 ∨ route.air = 222 ∨ route.air = 223)
-    (covered : (route.air, route.gate) ∉ remaining)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
     Red Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) := by
   rcases selected with air | air | air
   · exact red_comparison_row store literals ranks levels reads inventory routing decl provider air
       ih
-  · refine red_difference_row store literals ranks levels reads inventory routing decl provider
-      air (fun mem => covered ?_) ih
-    rw [air]
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
-    rcases mem with gate | gate | gate <;> simp [remaining, gate]
+  · exact red_difference_row store literals ranks levels reads inventory routing decl provider
+      air ih
   · exact red_product_row store literals ranks levels reads inventory routing decl provider air ih
 
 end VLean.K.Judgment.Arithmetic
