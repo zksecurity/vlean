@@ -151,7 +151,7 @@ with one universe name. -/
 def witnessView : ConLeche.Env :=
   ⟨[.axiomInfo ⟨indexNames.constant 5, formals 1, encode (formals 1) (.bvar 0)⟩,
     .defnInfo ⟨indexNames.constant 8, formals 1, encode (formals 1) (.bvar 0)⟩
-      (encode (formals 1) (.bvar 0)) .opaque], []⟩
+      (encode (formals 1) (.bvar 0)) (.regular 0)], []⟩
 
 /-- The table premises hold together on real-shaped unit requests of one
 block with one universe and large elimination: its header, a family read
@@ -217,7 +217,7 @@ theorem tables_satisfiable (d : Decoders) :
       rw [zero] at low
       exact absurd low (by decide)
     simp only [positive, ↓reduceIte]
-    refine ⟨⟨indexNames.constant 8, formals 1, encode (formals 1) (.bvar 0)⟩, .opaque, ?_, rfl,
+    refine ⟨⟨indexNames.constant 8, formals 1, encode (formals 1) (.bvar 0)⟩, .regular 0, ?_, rfl,
       by decide, ?_⟩
     · rw [readExpr_nil]
       rfl
