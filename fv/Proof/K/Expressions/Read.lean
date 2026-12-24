@@ -1,4 +1,5 @@
 import Proof.K.Expressions.Rows
+import Spec.Rules.NatLiteral
 
 set_option autoImplicit false
 namespace VLean.K.Expressions
@@ -6,13 +7,17 @@ open Swirl Stores
 
 /-- External stores used by expression constructors. For a literal, the
 arguments are the expression index, the stored digit count and the eight
-limbs of its commitment. The literal store supplies the payload. -/
+limbs of its commitment. The literal store supplies a canonical payload
+with that count. These functions are also used for rows without a literal
+hash opening, where the AIR supplies no authenticated digits. -/
 structure Decoders where
   readLevel : F → Level
   readLevels : F → List Level
   slot : F → Nat
-  readNat : F → F → List F → Nat
-  readString : F → F → List F → String
+  readNat : F → (count : F) → EndToEnd.Digest →
+    {n : Core.Primitive.Literal // n.digits.length = count.val}
+  readString : F → (count : F) → EndToEnd.Digest →
+    {s : String // s.toList.length = count.val}
 
 /-- Only the bound fields of the level and level-array stores are needed
 here. The level record is recovered using store balance and uniqueness;
@@ -39,8 +44,8 @@ def construct (d : Decoders) (read : F → VLean.Expr) (id : F) (a : Array F) : 
   | 6 => .pi (read x) (read y)
   | 7 => .letE (read x) (read y) (read z)
   | 8 => .proj (d.slot x) y.val (read z)
-  | 9 => .natLit (d.readNat id x (L.cols a 102 8))
-  | 10 => .strLit (d.readString id x (L.cols a 102 8))
+  | 9 => (d.readNat id x (Vector.ofFn fun i => cell a (102 + i.val))).val.expr
+  | 10 => .strLit (d.readString id x (Vector.ofFn fun i => cell a (102 + i.val))).val
   | _ => .bvar 0
 
 def HasRow (traces : List (Option Trace)) (id : F) (a : Array F) : Prop :=

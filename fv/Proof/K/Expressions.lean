@@ -72,7 +72,9 @@ private theorem Batch.construct_at {key : OracleCircuit} {params : Array F} {pvs
     · have kind : (v 9).val = 9 := congrArg Fin.val nat
       rw [step]
       exact ⟨by simp [construct, ← show v = cell a from rfl, kind],
-        by simpa only [construct, ← show v = cell a from rfl, kind] using h.nat_attributes nat _⟩
+        by
+          simp only [construct, ← show v = cell a from rfl, kind, Core.Primitive.Literal.expr]
+          exact h.nat_attributes nat _⟩
     · have kind : (v 9).val = 10 := congrArg Fin.val string
       rw [step]
       exact ⟨by simp [construct, ← show v = cell a from rfl, kind],
@@ -202,6 +204,22 @@ theorem Batch.interpret_row {key : OracleCircuit} {params : Array F} {pvs : List
     rw [lbr, fvb, lpb]
     exact facts
 
+/-- The attributes of a unit Expr lookup agree with the shared read function. -/
+theorem Batch.unit_attributes {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+    {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
+    (batch : Batch key params pvs heights traces events) (checked : checkInventory key = true)
+    {d : Decoders} (agrees : d.Agrees traces events)
+    {id kind x y z lbr fvb lpb ax : F}
+    (sent : ((3, [id, kind, x, y, z, lbr, fvb, lpb, ax]), (1 : F)) ∈ events) :
+    Attributes (readExpr d traces id) lbr fvb lpb := by
+  obtain ⟨_, _, _, found⟩ := batch.lookupExpr sent
+  have attr := (batch.interpret_row checked agrees found).2
+  have eq := fields_eq found
+  simp only [List.cons.injEq, and_true] at eq
+  obtain ⟨_, _, _, _, hlbr, hfvb, hlpb, _⟩ := eq
+  rw [hlbr, hfvb, hlpb]
+  exact attr
+
 /-- One read function for the batch, with constructor equations for its
 live rows and the exact attribute fields on every unit Expr message. -/
 theorem Batch.exists_read {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
@@ -218,16 +236,12 @@ theorem Batch.exists_read {key : OracleCircuit} {params : Array F} {pvs : List (
   refine ⟨readExpr d traces, ?_, ?_⟩
   · intro _ _ _ _ _ found
     exact ⟨(batch.interpret_row checked agrees found).1, batch.read_sort d found⟩
-  · intro id kind x y z lbr fvb lpb ax sent
-    obtain ⟨_, _, _, found⟩ := batch.lookupExpr sent
-    have attr := (batch.interpret_row checked agrees found).2
-    have eq := fields_eq found
-    simp only [List.cons.injEq, and_true] at eq
-    rw [eq.2.2.2.2.1, eq.2.2.2.2.2.1, eq.2.2.2.2.2.2.1]
-    exact attr
+  · intro _ _ _ _ _ _ _ _ _ sent
+    exact batch.unit_attributes checked agrees sent
 
 end VLean.K.Expressions
 
 #print axioms VLean.K.Expressions.Batch.childAt
 #print axioms VLean.K.Expressions.Batch.interpret_row
+#print axioms VLean.K.Expressions.Batch.unit_attributes
 #print axioms VLean.K.Expressions.Batch.exists_read

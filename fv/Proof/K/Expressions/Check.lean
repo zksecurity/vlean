@@ -4,6 +4,8 @@ import Proof.K.Expressions.Air
 def main : IO Unit := do
   let some key := VLean.K.Generated.candidateCircuit
     | throw (IO.userError "K candidate circuit did not decode")
+  unless (VLean.K.Generated.decodeCheckedKernel VLean.K.Generated.candidateSlots).isSome do
+    throw (IO.userError "K candidate circuit did not pass checked decoding")
   unless VLean.K.Stores.checkInventory key do
     throw (IO.userError "K store inventory did not match the candidate circuit")
   for arity in ([0, 1, 2, 3] : List (Fin 4)) do
