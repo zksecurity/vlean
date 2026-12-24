@@ -9,8 +9,10 @@ address of the constructor absorbs `[54, 1, member, ordinal, …]` and then the 
 root. Both slots also carry the same privacy flag. The member index and the
 ordinal are range checked in two limbs.
 
-The registers are those of `/tmp/InductiveData.out`, AIR 226, R22 to R36, and the
-polynomials are Z25 to Z28. No other AIR of the key provides bus 86. -/
+The row is `Rule::ctor_parent` of `crates/vlean-circuit/src/rule.rs`, the member
+`ctor-parent` of `group-reduction-helpers` in `groups.rs`. In the candidate key it
+occupies the interactions 22 to 36 of AIR 226, and its own polynomials are the last
+four of that AIR. No other AIR of the key provides bus 86. -/
 
 set_option autoImplicit false
 namespace VLean.K.Slot.CtorPositions
@@ -38,7 +40,7 @@ def rootStep (state out : Nat) : Interaction :=
 def addressRead (slot digest : Nat) : Interaction :=
   need 4 28 (c slot :: (List.range' digest 8).map c)
 
-/-- `ctor-of`: the former slot at column 5, the constructor slot at column 35, the
+/-- `ctor-parent`: the former slot at column 5, the constructor slot at column 35, the
 member index at column 29 and the ordinal at column 32. -/
 def ctorOwner : Member where
   air := 226
