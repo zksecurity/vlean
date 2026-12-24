@@ -30,6 +30,7 @@ structure Split where
   value : Swirl.Expr
   low : Nat
   high : Nat
+  deriving DecidableEq
 
 def Split.matches (s : Split) (a : Air) : Bool :=
   Range.splitMatches a s.gate s.value (c s.low) (c s.high)
