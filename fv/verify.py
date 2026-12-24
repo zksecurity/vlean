@@ -313,11 +313,14 @@ require(external == {sampler},
 seen.update(visited)
 unreachable = sorted(str(path) for path in modules.values() if path.resolve() not in seen)
 require(not unreachable, f"Trusted sources outside the challenge import closure: {', '.join(unreachable)}")
-subprocess.run(["lake", "build", "Spec", "+" + j0_challenge + ":olean"], check=True)
-samples = subprocess.check_output([*j0_export, "--", "--samples"], cwd=root.parent)
-subprocess.run(["lake", "env", "lean", "--run", "CheckJ0.lean"], input=samples, check=True)
+subprocess.run(["lake", "build", "Spec", "+" + j0_challenge + ":olean",
+                "Proof.J.Generated", "Proof.L.Generated"], check=True)
+for flag, mode in [("--samples", []), ("--recursive-samples", ["--recursive"]),
+                   ("--link-samples", ["--link"])]:
+    samples = subprocess.check_output([*j0_export, "--", flag], cwd=root.parent)
+    subprocess.run(["lake", "env", "lean", "--run", "CheckJ0.lean", *mode],
+                   input=samples, check=True)
 root_samples = subprocess.check_output([*j0_export, "--", "--root-samples"], cwd=root.parent)
-subprocess.run(["lake", "build", "Proof.J.Generated"], check=True)
 subprocess.run(["lake", "env", "lean", "--run", "CheckRoot.lean"], input=root_samples, check=True)
 subprocess.run(["lake", "build", "Proof.K.Check"], check=True)
 subprocess.run(["lake", "env", "lean", "--run", "Proof/K/Check.lean"], check=True)
