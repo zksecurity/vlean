@@ -6,7 +6,7 @@ candidate circuit. All are members of AIR 247 except the step of NpResAll,
 which is a member of AIR 250. Each member lists every polynomial, request and
 range-checked value of its rule.
 
-The ten rules of NpRecOk are five cases of the class (`outside`, `many`, `k`,
+The ten rules of NpRecOk are five cases of the class (`outside`, `many`, `members`,
 `prop`, `fields`), each with the generated type equal by id or compared. They
 share one row, whose recursor entry is stored 27 columns later in the `fields`
 case. -/
@@ -42,7 +42,7 @@ def nonzero (sel : Nat) (value : Swirl.Expr) (bit : Nat) : List Swirl.Expr :=
 
 /-- The five cases of a recursor's class. -/
 inductive Case
-  | outside | many | k | prop | fields
+  | outside | many | members | prop | fields
   deriving DecidableEq
 
 /-- The column offset of the recursor entry. -/
@@ -54,7 +54,7 @@ def Case.shift : Case → Nat
 def Case.zeros (sel : Nat) : Case → List Swirl.Expr
   | .outside => [on sel (c 80), eq sel 216 (c 122)]
   | .many => nonzero sel (c 80) 230 ++ [eq sel 216 (k (-1) +ₑ c 80)] ++ nonzero sel (k (-1) +ₑ c 83) 232
-  | .k => nonzero sel (c 80) 230 ++ [eq sel 216 (k (-1) +ₑ c 80), eq sel 83 (k 1)] ++
+  | .members => nonzero sel (c 80) 230 ++ [eq sel 216 (k (-1) +ₑ c 80), eq sel 83 (k 1)] ++
       nonzero sel (k (-1) +ₑ c 122) 232
   | .prop => nonzero sel (c 80) 230 ++
       [eq sel 216 (k (-1) +ₑ c 80), eq sel 83 (k 1), eq sel 122 (k 1), on sel (c 119)]
@@ -304,7 +304,7 @@ def ruleRow (sel : Nat) (same : Bool) : Member :=
 
 def recMembers : List Member :=
   [recRow 0 .outside true, recRow 1 .outside false, recRow 2 .many true, recRow 3 .many false,
-    recRow 4 .k true, recRow 5 .k false, recRow 6 .prop true, recRow 7 .prop false,
+    recRow 4 .members true, recRow 5 .members false, recRow 6 .prop true, recRow 7 .prop false,
     recRow 8 .fields true, recRow 9 .fields false]
 def ruleMembers : List Member := [ruleRow 19 true, ruleRow 20 false]
 def shapeMembers : List Member := [shapeNil, shapeStep]
