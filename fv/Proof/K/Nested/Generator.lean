@@ -86,6 +86,10 @@ structure Interprets (events : List Event) (d : Decoders) (traces : List (Option
       ∀ i', i.val ≤ i' → i' < C.classes.length → ClassOk C i'
   gen : Unit events 371 [block, first] →
     pubGenWithData (ConLeche.mkFEnv C.view) C.shape C.params C.read C.walked = some C.gen
+  visited : Unit events 371 [block, first] → ∀ i, Visits events block first C i 0
+  ctorRequests : ∀ {i j : F}, Unit events 356 [block, first, i, j] →
+    ∃ slot nf tyD tyN s, Unit events 234 [block, first, i, j, slot, nf, tyD, tyN, s] ∧
+      Unit events 353 [block, first, i, slot, s]
   preAll : ∀ {n : F}, Unit events 372 [block, first, n] → ∀ s < n.val, SlotOk C s
   ctorGenAll : pubMajors (ConLeche.mkFEnv C.view) C.shape C.params C.read = some C.classes →
     ∀ {i j : F}, Unit events 373 [block, first, i, j] → CtorsFrom C i.val j.val
@@ -116,6 +120,8 @@ theorem interprets_of_setting (S : Setting key params pvs heights traces events 
   ruleIhs sent _ := npRuleIhs_of_request S sent
   genStep majors _ := npGenStep_of_request S majors
   gen := npGen_of_request S
+  visited sent := (generated_and_visited S sent).2
+  ctorRequests := ctor_requests S
   preAll := npPreAll_of_request S
   ctorGenAll majors _ _ := npCtorGenAll_of_request S majors
 

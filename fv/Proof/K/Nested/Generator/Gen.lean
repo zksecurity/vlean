@@ -405,10 +405,18 @@ def CtorsFrom (C : Cert) (i j : Nat) : Prop :=
   ∃ M xs, C.classes[i]? = some M ∧ C.ctors[i]? = some xs ∧ xs.length = M.ctors.length ∧
     ∀ j', j ≤ j' → j' < xs.length → CtorOk C i j'
 
+/-- The scan issues a constructor-generation request at every covered
+position. This lets a consumer identify the minor-slot column of the
+constructor with the index used by the generator. -/
+def Visits (events : List Event) (block first : F) (C : Cert) (i start : Nat) : Prop :=
+  ∀ j, start ≤ j → ∀ {x}, C.ctor i j = some x →
+    ∃ a b : F, a.val = i ∧ b.val = j ∧ Unit events 356 [block, first, a, b]
+
 /-- `NpCtorGenAll`: the constructors of class `i` from `j` on. -/
-theorem npCtorGenAll_of_request (S : Setting key params pvs heights traces events d block first C)
+theorem ctor_scan (S : Setting key params pvs heights traces events d block first C)
     (majors : pubMajors (ConLeche.mkFEnv C.view) C.shape C.params C.read = some C.classes)
-    {i j : F} (sent : Unit events 373 [block, first, i, j]) : CtorsFrom C i.val j.val := by
+    {i j : F} (sent : Unit events 373 [block, first, i, j]) :
+    CtorsFrom C i.val j.val ∧ Visits events block first C i.val j.val := by
   induction rank : 2 ^ 28 - j.val using Nat.strong_induction_on generalizing j with
   | ind _ ih =>
     obtain ⟨m, among, r, live, msg⟩ := S.provider sent (rows := [ctorgenallNil, ctorgenallCons])
@@ -422,21 +430,36 @@ theorem npCtorGenAll_of_request (S : Setting key params pvs heights traces event
           cell r.cur 118, cell r.cur 75, cell r.cur 133, cell r.cur 130, cell r.cur 124, cell r.cur 127,
           cell r.cur 85] from live.request (bus := 232) (message := [c 65, c 82, c 72, c 94, c 118,
           c 75, c 133, c 130, c 124, c 127, c 85]) (by decide))
-      exact ⟨M, xs, class_, row, size'.trans size.symm, fun j' low high => by omega⟩
+      refine ⟨⟨M, xs, class_, row, size'.trans size.symm, fun j' low high => by omega⟩, ?_⟩
+      intro j' low x at_
+      simp only [Cert.ctor, row, Option.bind_some] at at_
+      have high := (List.getElem?_eq_some_iff.mp at_).1
+      omega
     · simp only [ctorgenallCons, List.map_cons, List.map_nil, total, List.cons.injEq, and_true] at msg
       obtain ⟨rfl, rfl, rfl, rfl⟩ := msg
       have small := (live.natBound (col := 40) (by decide))
-      obtain ⟨M, xs, class_, row, size, rest⟩ :=
+      obtain ⟨⟨M, xs, class_, row, size, rest⟩, visits⟩ :=
         ih _ (by rw [← rank, val_succ small]; omega) (show Unit events 373 [cell r.cur 27,
             cell r.cur 37, cell r.cur 34, 1 + cell r.cur 40] from live.request (bus := 373) (message :=
             [c 27, c 37, c 34, k 1 +ₑ c 40]) (by decide)) rfl
       have here := npCtorGen_of_request S majors (show Unit events 356 [cell r.cur 27, cell r.cur 37,
           cell r.cur 34, cell r.cur 40] from live.request (bus := 356) (message := [c 27, c 37, c 34,
           c 40]) (by decide))
-      refine ⟨M, xs, class_, row, size, fun j' low high => ?_⟩
-      rcases Nat.eq_or_lt_of_le low with rfl | low
-      · exact here
-      · exact rest j' (by rw [val_succ small]; omega) high
+      constructor
+      · refine ⟨M, xs, class_, row, size, fun j' low high => ?_⟩
+        rcases Nat.eq_or_lt_of_le low with rfl | low
+        · exact here
+        · exact rest j' (by rw [val_succ small]; omega) high
+      · intro j' low x at_
+        rcases Nat.eq_or_lt_of_le low with rfl | low
+        · refine ⟨cell r.cur 34, cell r.cur 40, rfl, rfl, ?_⟩
+          exact live.request (bus := 356) (message := [c 27, c 37, c 34, c 40]) (by decide)
+        · exact visits j' (by rw [val_succ small]; omega) at_
+
+theorem npCtorGenAll_of_request (S : Setting key params pvs heights traces events d block first C)
+    (majors : pubMajors (ConLeche.mkFEnv C.view) C.shape C.params C.read = some C.classes)
+    {i j : F} (sent : Unit events 373 [block, first, i, j]) : CtorsFrom C i.val j.val :=
+  (ctor_scan S majors sent).1
 
 /-! ## Classes -/
 
@@ -446,10 +469,10 @@ def ClassOk (C : Cert) (i : Nat) : Prop :=
     pubFormerTy (ConLeche.mkFEnv C.view) C.shape M = some ty) ∧ CtorsFrom C i 0
 
 /-- `NpGenStep`: the classes from `i` on. -/
-theorem npGenStep_of_request (S : Setting key params pvs heights traces events d block first C)
+theorem class_scan (S : Setting key params pvs heights traces events d block first C)
     (majors : pubMajors (ConLeche.mkFEnv C.view) C.shape C.params C.read = some C.classes)
     {i : F} (sent : Unit events 370 [block, first, i]) :
-    ∀ i', i.val ≤ i' → i' < C.classes.length → ClassOk C i' := by
+    ∀ i', i.val ≤ i' → i' < C.classes.length → ClassOk C i' ∧ Visits events block first C i' 0 := by
   induction rank : 2 ^ 28 - i.val using Nat.strong_induction_on generalizing i with
   | ind _ ih =>
     obtain ⟨m, among, r, live, msg⟩ := S.provider sent (rows := [genstepNil, genstepStep])
@@ -474,13 +497,19 @@ theorem npGenStep_of_request (S : Setting key params pvs heights traces events d
           k 1 +ₑ c 72]) (by decide)) rfl
       have former := npFormerTy_of_request S (show Unit events 357 [cell r.cur 65, cell r.cur 75,
           cell r.cur 72] from live.request (bus := 357) (message := [c 65, c 75, c 72]) (by decide))
-      have ctors := npCtorGenAll_of_request S majors (show Unit events 373 [cell r.cur 65,
+      have ctors := ctor_scan S majors (show Unit events 373 [cell r.cur 65,
           cell r.cur 75, cell r.cur 72, 0] from live.request (bus := 373) (message := [c 65, c 75, c 72,
           k 0]) (by decide))
       intro i' low high
       rcases Nat.eq_or_lt_of_le low with rfl | low
-      · exact ⟨former, ctors⟩
+      · exact ⟨⟨former, ctors.1⟩, ctors.2⟩
       · exact rest i' (by rw [val_succ small]; omega) high
+
+theorem npGenStep_of_request (S : Setting key params pvs heights traces events d block first C)
+    (majors : pubMajors (ConLeche.mkFEnv C.view) C.shape C.params C.read = some C.classes)
+    {i : F} (sent : Unit events 370 [block, first, i]) :
+    ∀ i', i.val ≤ i' → i' < C.classes.length → ClassOk C i' :=
+  fun i' low high => (class_scan S majors sent i' low high).1
 
 /-! ## The generator input -/
 
@@ -525,9 +554,10 @@ theorem gen_of_parts (majors : pubMajors (ConLeche.mkFEnv C.view) C.shape C.para
 
 /-- `NpGen`: the recorded tables are the generator input of the block, its
 parameters, the source view and the class reading over the recorded walked data. -/
-theorem npGen_of_request (S : Setting key params pvs heights traces events d block first C)
+theorem generated_and_visited (S : Setting key params pvs heights traces events d block first C)
     (sent : Unit events 371 [block, first]) :
-    pubGenWithData (ConLeche.mkFEnv C.view) C.shape C.params C.read C.walked = some C.gen := by
+    pubGenWithData (ConLeche.mkFEnv C.view) C.shape C.params C.read C.walked = some C.gen ∧
+      ∀ i, Visits events block first C i 0 := by
   obtain ⟨m, among, r, live, msg⟩ := S.provider sent (rows := [gen]) (by simp [buses]) (by decide)
   obtain rfl := List.mem_singleton.mp among
   simp only [gen, List.map_cons, List.map_nil, total, List.cons.injEq, and_true] at msg
@@ -541,7 +571,7 @@ theorem npGen_of_request (S : Setting key params pvs heights traces events d blo
       c 124]) (by decide))
   have majors := S.reads.classes (show Unit events 349 [cell r.cur 65, cell r.cur 79] from
       live.request (bus := 349) (message := [c 65, c 79]) (by decide))
-  have classes := npGenStep_of_request S majors (show Unit events 370 [cell r.cur 65, cell r.cur 79,
+  have classes := class_scan S majors (show Unit events 370 [cell r.cur 65, cell r.cur 79,
       0] from live.request (bus := 370) (message := [c 65, c 79, k 0]) (by decide))
   obtain ⟨pre, size, _⟩ := S.reads.prefix_ (show Unit events 224 [cell r.cur 65, cell r.cur 79,
       cell r.cur 228, cell r.cur 235] from live.request (bus := 224) (message := [c 65, c 79, c 228,
@@ -563,9 +593,40 @@ theorem npGen_of_request (S : Setting key params pvs heights traces events d blo
   rw [slots] at all
   rw [pre, numParams] at rest
   rw [pre, binders, parameters, rest] at front
-  refine gen_of_parts majors formers rows (fun i inside => classes i (Nat.zero_le _) inside)
-    (prefixBinders_of_slots all ?_ size)
-  have split := (List.take_append_drop C.shape.nP C.pre).trans front
-  exact List.append_cancel_right split
+  suffices visits : ∀ i, Visits events (cell r.cur 65) (cell r.cur 79) C i 0 from by
+    refine ⟨gen_of_parts majors formers rows (fun i inside => (classes i (Nat.zero_le _) inside).1)
+      (prefixBinders_of_slots all ?_ size), visits⟩
+    have split := (List.take_append_drop C.shape.nP C.pre).trans front
+    exact List.append_cancel_right split
+  intro i j low x at_
+  obtain ⟨xs, hit, _⟩ := Option.bind_eq_some_iff.mp at_
+  have inside := (List.getElem?_eq_some_iff.mp hit).1
+  rw [rows] at inside
+  exact (classes i (Nat.zero_le _) inside).2 j low at_
+
+theorem npGen_of_request (S : Setting key params pvs heights traces events d block first C)
+    (sent : Unit events 371 [block, first]) :
+    pubGenWithData (ConLeche.mkFEnv C.view) C.shape C.params C.read C.walked = some C.gen :=
+  (generated_and_visited S sent).1
+
+/-- The generator reads the minor premise at exactly the slot that it
+reads from the generated constructor table, for both kinds of class. -/
+theorem ctor_requests (S : Setting key params pvs heights traces events d block first C)
+    {i j : F} (sent : Unit events 356 [block, first, i, j]) :
+    ∃ slot nf tyD tyN s, Unit events 234 [block, first, i, j, slot, nf, tyD, tyN, s] ∧
+      Unit events 353 [block, first, i, slot, s] := by
+  obtain ⟨m, among, r, live, msg⟩ := S.provider sent (rows := [ctorMember, ctorOutside])
+    (by simp [buses]) (by decide)
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at among
+  rcases among with rfl | rfl <;>
+    simp only [ctorMember, ctorOutside, List.map_cons, List.map_nil, total, List.cons.injEq, and_true] at msg
+  · obtain ⟨rfl, rfl, rfl, rfl⟩ := msg
+    exact ⟨_, _, _, _, _, live.request (bus := 234) (message := [c 65, c 109, c 81, c 204, c 228,
+      c 216, c 255, c 264, c 225]) (by decide), live.request (bus := 353)
+      (message := [c 65, c 109, c 81, c 228, c 225]) (by decide)⟩
+  · obtain ⟨rfl, rfl, rfl, rfl⟩ := msg
+    exact ⟨_, _, _, _, _, live.request (bus := 234) (message := [c 77, c 103, c 93, c 198, c 246,
+      c 210, c 270, c 279, c 243]) (by decide), live.request (bus := 353)
+      (message := [c 77, c 103, c 93, c 246, c 243]) (by decide)⟩
 
 end VLean.K.Nested.Generator
