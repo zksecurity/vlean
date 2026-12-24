@@ -47,7 +47,6 @@ theorem npCRMinor_of_request (store : Store key params pvs heights traces events
   change [_, _, _, _, _, _] = _ at message
   simp only [total, List.cons.injEq, and_true] at message
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := message
-  
   obtain ⟨binders, count⟩ := Tele.npPiAll_of_request store helpers.piAll helpers.infer.concat names
     (live.request (bus := 201) (message := [c 101, c 234, c 240, c 247]) (by decide))
   have opened := Tele.npOpen_of_request store helpers.openPis helpers.infer.concat helpers.infer.one
@@ -268,7 +267,7 @@ theorem npCRSlots_of_request (store : Store key params pvs heights traces events
         have snoc := snoc_row store live (start := 239) (prior := 232) (entry := 267)
           (by decide) (by decide) (by decide) (by decide)
         rw [bvar_row store live (start := 267) (by decide) (by decide),
-          show cell r.cur (269) = total params r (c 128 +ₑ (c 195 *ₑ k (-1))) from
+          show cell r.cur 269 = total params r (c 128 +ₑ (c 195 *ₑ k (-1))) from
             live.column (col := 269) (rhs := c 128 +ₑ (c 195 *ₑ k (-1))) (by decide)] at snoc
         unfold positions
         rw [snoc, List.map_append, List.map_cons, List.map_nil, positionCode, counts]

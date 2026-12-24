@@ -181,7 +181,6 @@ theorem npClasses_of_request
   change [_, _] = _ at message
   simp only [total, List.cons.injEq, and_true] at message
   obtain ⟨rfl, rfl⟩ := message
-  
   have header := reads.header.counts
     (live.request (bus := 222) (message := header 65 72 75) (by decide))
   have slots : w.read.slots.length = (cell r.cur 102).val := header.2.2.2.2.2.1

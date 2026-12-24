@@ -67,7 +67,6 @@ theorem npKeyOk_of_request (store : Store key params pvs heights traces events d
   change [_, _, _] = _ at message
   simp only [total, List.cons.injEq, and_true] at message
   obtain ⟨rfl, rfl, rfl⟩ := message
-  
   have counts : p.original.numParams = (cell r.cur 134).val := (reads.counts
     (live.request (bus := 222) (message := header 65 113 116) (by decide))).1
   have opened : readTerms names d traces (cell r.cur 209) = w.params := (reads.arrays

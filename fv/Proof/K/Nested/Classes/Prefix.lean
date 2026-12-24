@@ -56,7 +56,6 @@ theorem npCRRec_of_request (store : Store key params pvs heights traces events d
   change [_, _, _] = _ at message
   simp only [total, List.cons.injEq, and_true] at message
   obtain ⟨rfl, rfl, rfl⟩ := message
-  
   have header := reads.counts
     (live.request (bus := 222) (message := header 72 91 110) (by decide))
   have counts : p.original.numParams = (cell r.cur 128).val := header.1
@@ -174,7 +173,6 @@ theorem npCRead_of_request (store : Store key params pvs heights traces events d
   change [_, _] = _ at message
   simp only [total, List.cons.injEq, and_true] at message
   obtain ⟨rfl, rfl⟩ := message
-  
   have header := reads.counts
     (live.request (bus := 222) (message := header 65 84 103) (by decide))
   have counts : p.original.numParams = (cell r.cur 121).val := header.1
