@@ -87,8 +87,8 @@ theorem k_row (h : Rule.Active kRule params events r)
       L.cols r.cur 92 20), (1 : F)) ∈ events := slotRead h (start := 88) (extra (by simp [kExtra]))
   have indKind : cell r.cur 89 = 4 := h.col (v := k 4) (extra (by simp [kExtra]))
   rw [indKind] at familySlot
-  have ind := reads.decls.inductiveSlot familySlot
   have ord := reads.decls.ctorOf (sent h (it := kCtorOf) (Cols.inst_mem (by simp)) rfl)
+  have ind := reads.decls.inductiveSlot familySlot (.inr ⟨_, _, ord⟩)
   have head := reads.spines (request h (cols := [56, 72, 65]) (extra (by simp [kExtra])))
   have familyHead : readExpr d traces (cell r.cur 72) =
       .const (d.slot (cell r.cur 74)) (d.readLevels (cell r.cur 75)) :=

@@ -35,7 +35,11 @@ structure ReadsDeclarations (Γ : Context) (d : Decoders) (events : List Event) 
   theoremHead : ∀ {params r tail}, Active params events recOpaque r → cell r.cur 165 = 1 →
     ((7, cell r.cur 173 :: 2 :: tail), (1 : F)) ∈ events →
     Γ.1.kind (d.slot (cell r.cur 173)) = .theoremSlot
+  /-- A slot of a future family can already be in the store. A published
+  inductive or constructor fact identifies the family used by these rows. -/
   inductiveSlot : ∀ {i tail}, ((7, i :: 4 :: tail), (1 : F)) ∈ events →
+    ((∃ np ni nc flag, Γ.2.indData (d.slot i) np ni nc flag) ∨
+      ∃ ctor ordinal, Γ.2.ctorOf ctor (d.slot i) ordinal) →
     Γ.2.isInd (d.slot i) = true
   publicSlot : Normal.ReadsPublic Γ.1 d events
   recData : Normal.ReadsRecData Γ.1 d events

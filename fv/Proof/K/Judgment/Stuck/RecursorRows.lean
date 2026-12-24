@@ -77,7 +77,8 @@ theorem recMany_row (h : Active params events recMany r)
   have familyData := reads.indData (h.request (message := [c 14, c 132, c 129, c 126, c 166, c 224]) (by decide))
   have family : RecursorRows.Family Γ.1 Γ.2 (Recursive.buses (Recursive.Full Γ.1 Γ.2))
       (expr (a 108)) (expr (a 52)) (d.slot (a 14)) (a 132).val (a 129).val (a 126).val (a 166).val :=
-    ⟨_, _, _, infer, reduceType, familySpine, reads.inductiveSlot indSlot, familyPublic, familyData⟩
+    ⟨_, _, _, infer, reduceType, familySpine,
+      reads.inductiveSlot indSlot (.inl ⟨_, _, _, _, familyData⟩), familyPublic, familyData⟩
   have notSingle : (a 126).val ≠ 1 := by
     intro single
     have test := h.tag (col := 126) (tag := 1) (bit := 227) (inverse := 228)
@@ -147,7 +148,8 @@ theorem recOne_row (h : Active params events recOne r)
   have familyData := reads.indData (h.request (message := [c 14, c 175, c 172, c 166, c 209, c 279]) (by decide))
   have family : RecursorRows.Family Γ.1 Γ.2 (Recursive.buses (Recursive.Full Γ.1 Γ.2))
       (expr (a 148)) (expr (a 61)) (d.slot (a 14)) (a 175).val (a 172).val (a 166).val (a 209).val :=
-    ⟨_, _, _, infer, reduceType, familySpine, reads.inductiveSlot indSlot, familyPublic, familyData⟩
+    ⟨_, _, _, infer, reduceType, familySpine,
+      reads.inductiveSlot indSlot (.inl ⟨_, _, _, _, familyData⟩), familyPublic, familyData⟩
   rw [show (a 166).val = 1 from congrArg Fin.val (h.column (col := 166) (rhs := k 1) (by decide))] at family
   have ctor := reads.ctorOf (h.request (message := [c 102, c 14, k 0]) (by decide))
   have ctorPublic := reads.publicSlot (h.request (message := [c 102, k 0]) (by decide))

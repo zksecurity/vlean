@@ -55,8 +55,8 @@ are stated at a slot whose constructor or recursor data is read as well.
   then the hash of the right-hand side. -/
 structure ReadsRules (Γ : Context) (d : Decoders) (traces : List (Option Trace))
     (events : List Event) : Prop where
-  ctorKind : ∀ {i : F} {tail fields : List F}, ((7, i :: 5 :: tail), (1 : F)) ∈ events →
-    ((85, i :: fields), (1 : F)) ∈ events → Γ.1.kind (d.slot i) = .ctorSlot
+  ctorKind : ∀ {i np nf rank : F} {tail : List F}, ((7, i :: 5 :: tail), (1 : F)) ∈ events →
+    ((85, [i, np, nf, rank]), (1 : F)) ∈ events → Γ.1.kind (d.slot i) = .ctorSlot
   universes : ∀ {i kind u : F} {tail fields : List F},
     ((7, i :: kind :: u :: tail), (1 : F)) ∈ events → ((81, i :: fields), (1 : F)) ∈ events →
     Γ.2.universeCount (d.slot i) = u.val
