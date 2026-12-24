@@ -152,8 +152,4 @@ theorem readNat_run_of_prefix (data : ByteArray) (pos length : Nat)
   rw [h]
   rfl
 
-#print axioms scanNat_append
-#print axioms readNat_run_eq_scanNat
-#print axioms readNat_run_of_prefix
-
 end VLean.K.Load

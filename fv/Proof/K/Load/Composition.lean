@@ -109,8 +109,4 @@ theorem decodeCircuit_isSome_of_each (slots : Nat → Array SetupSlot)
 
 end Generated
 
-#print axioms decodeAirs_length
-#print axioms AirBlockValid.append
-#print axioms Generated.decodeCircuit_isSome_of_each
-
 end VLean.K

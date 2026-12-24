@@ -63,9 +63,4 @@ theorem rawFalseClaimAt_hasModel (V : Type _) [SetTheory V] (u : Name) :
 theorem rawFalseClaim_hasModel (V : Type _) [SetTheory V] : HasModel V rawFalseClaim :=
   rawFalseClaimAt_hasModel V _
 
-#print axioms rawFalseClaim_constants
-#print axioms rawFalseClaimAt_matched
-#print axioms rawFalseClaim_not_subset
-#print axioms rawFalseClaim_hasModel
-
 end VLean.EndToEnd

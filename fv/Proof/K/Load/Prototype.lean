@@ -16,7 +16,4 @@ theorem candidateAir3 :
     ((decodeAir data0[3]! (candidateSlots 3)).filter (fun air => air.id == 3)).isSome = true := by
   decide +kernel
 
-#print axioms candidateAir0
-#print axioms candidateAir3
-
 end VLean.K.Generated

@@ -178,8 +178,4 @@ theorem ProviderRow.theorem_of_info {key : OracleCircuit} {route : Route} {a : A
   rw [arityEq, typeEq] at address
   exact ⟨theoremAir, arityEq, typeEq, address⟩
 
-#print axioms ProviderRow.theorem_air_of_info
-#print axioms ProviderRow.theorem_preimages
-#print axioms ProviderRow.theorem_of_info
-
 end VLean.K.ExportCore

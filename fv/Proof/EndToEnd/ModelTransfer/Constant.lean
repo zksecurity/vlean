@@ -52,6 +52,4 @@ theorem ConstantMatch.modelOf_iff {V : Type _} [SetTheory V] {names : Name → N
     modelOf_eraseModelMetadata]
   exact modelOf_rename _ eqFixed litFixed reads source matchRecord.levelsDefined inj
 
-#print axioms ConstantMatch.modelOf_iff
-
 end VLean.EndToEnd

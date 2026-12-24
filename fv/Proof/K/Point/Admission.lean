@@ -124,6 +124,4 @@ theorem ProviderRow.theorem_admission_requests {key : OracleCircuit} {route : Ro
       simpa only [emit, total, active, List.map_cons, List.map_nil] using
         sent 33 ⟨21, [.cur 10, .cur 33, .lit 0, .cur 167], .cur 166, 1⟩ (by decide)
 
-#print axioms ProviderRow.theorem_admission_requests
-
 end VLean.K.ExportCore

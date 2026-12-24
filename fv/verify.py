@@ -686,6 +686,65 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Range.high_split_of_inventory",
             "VLean.K.Range.exportNode_left_lt_count",
         ],
+        "Proof.EndToEnd.Target": [
+            "VLean.EndToEnd.statementOpening_of_encoded",
+            "VLean.EndToEnd.StatementOpening.headers",
+            "VLean.EndToEnd.targetRow_of_kernelEvidence",
+            "VLean.EndToEnd.targetRow_bound",
+        ],
+        "Proof.EndToEnd.PermissionsLogged": [
+            "VLean.EndToEnd.Encoder.permission_logged",
+            "VLean.EndToEnd.Encoder.permissions_logged",
+        ],
+        "Proof.K.Load.Composition": [
+            "VLean.K.decodeAirs_length",
+            "VLean.K.AirBlockValid.append",
+            "VLean.K.Generated.decodeCircuit_isSome_of_each",
+        ],
+        "Proof.K.Load.Header": [
+            "VLean.K.Generated.candidateAir244_header",
+        ],
+        "Proof.K.Load.Prototype": [
+            "VLean.K.Generated.candidateAir0",
+            "VLean.K.Generated.candidateAir3",
+        ],
+        "Proof.K.Load.Varint": [
+            "VLean.K.Load.scanNat_append",
+            "VLean.K.Load.readNat_run_eq_scanNat",
+            "VLean.K.Load.readNat_run_of_prefix",
+        ],
+        "Proof.K.BlockExport": [
+            "VLean.K.ExportCore.ProviderRow.block_address_opening",
+            "VLean.K.ExportCore.ProviderRow.block_address_ne_theorem",
+        ],
+        "Proof.K.Point.Admission": [
+            "VLean.K.ExportCore.ProviderRow.theorem_admission_requests",
+        ],
+        "Proof.K.Point.Opening": [
+            "VLean.K.Point.emit_checked",
+            "VLean.K.ExportCore.ProviderRow.theorem_air_of_info",
+            "VLean.K.ExportCore.ProviderRow.theorem_preimages",
+            "VLean.K.ExportCore.ProviderRow.theorem_of_info",
+        ],
+        "Proof.K.Point.Inventory": [
+            "VLean.K.Point.interaction_at",
+            "VLean.K.Point.zero_mem",
+        ],
+        "Proof.EndToEnd.ModelTransfer": [
+            "VLean.EndToEnd.HasModel.of_matchedHistory",
+            "VLean.EndToEnd.MatchedAdmittedClaim.hasModel",
+        ],
+        "Proof.EndToEnd.ModelTransfer.Constant": [
+            "VLean.EndToEnd.modelOf_eraseModelMetadata",
+            "VLean.EndToEnd.ConstantMatch.modelOf_iff",
+        ],
+        "Proof.EndToEnd.ModelTransfer.False": [
+            "VLean.EndToEnd.rawFalseClaim_constants",
+            "VLean.EndToEnd.rawFalseClaimAt_matched",
+            "VLean.EndToEnd.rawFalseClaim_not_subset",
+            "VLean.EndToEnd.rawFalseClaimAt_hasModel",
+            "VLean.EndToEnd.rawFalseClaim_hasModel",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

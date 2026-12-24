@@ -6,6 +6,8 @@ import Proof.K.ImportRouting
 import Proof.K.Exports.Inventory
 import Proof.K.ExportCore.SetupReplay
 import Proof.K.Range.Check
+import Proof.K.BlockExport.Check
+import Proof.K.Point.Inventory
 
 set_option autoImplicit false
 namespace VLean.K
@@ -45,7 +47,7 @@ private def checkCircuit (label : String) (key : OracleCircuit) (params : Array 
       throw (IO.userError s!"K evaluation differs from the Rust DAG at AIR {air.id}")
   IO.println s!"Matched {expected.size} K AIRs on three frames each ({label})"
 
-private def instantiate (params : Array F) : Expr → Option Expr
+private def instantiate (params : Array F) : Swirl.Expr → Option Swirl.Expr
   | .param i => return .lit (← params[i]?)
   | .add a b => return .add (← instantiate params a) (← instantiate params b)
   | .sub a b => return .sub (← instantiate params a) (← instantiate params b)
@@ -54,7 +56,7 @@ private def instantiate (params : Array F) : Expr → Option Expr
   | e => some e
 
 private def instantiateAir (params : Array F) (air : Air) :
-    Option (List Expr × List Interaction) := do
+    Option (List Swirl.Expr × List Interaction) := do
   let zeros ← air.zeros.mapM (instantiate params)
   let interactions ← air.interactions.mapM fun x => do
     let message ← x.message.mapM (instantiate params)
@@ -87,6 +89,10 @@ def checkConcrete : IO Unit := do
     throw (IO.userError "K CORE setup layout changed")
   IO.println s!"Matched {ExportCore.routes.length} local provider registers and all export-core bus interactions in the checked K candidate key"
   IO.println "Matched the CORE header and all twelve quotient CORE edges in the generated setup DAG"
+  ExportCore.checkBlockAddressesConcrete
+  unless Point.checkInventory candidate do
+    throw (IO.userError "K point admission register or constraint mismatch")
+  IO.println "Matched theorem admission requests and point address and interface registers"
   let params := Generated.concreteParams
   for i in [:Generated.providerAir] do
     for slot in Generated.candidateSlots i do

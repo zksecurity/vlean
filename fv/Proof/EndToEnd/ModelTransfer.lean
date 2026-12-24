@@ -50,7 +50,4 @@ theorem MatchedAdmittedClaim.hasModel {names : Name → Name} {c : Claim}
   exact HasModel.of_matchedHistory modeled matching eqFixed litFixed
     (fun _ _ same => congrArg model (injective same))
 
-#print axioms HasModel.of_matchedHistory
-#print axioms MatchedAdmittedClaim.hasModel
-
 end VLean.EndToEnd

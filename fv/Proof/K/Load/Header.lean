@@ -23,6 +23,4 @@ theorem candidateAir244_header :
   · apply readNat_run_of_prefix air244Bytes 0 2 "q7".toUTF8.data.toList 244 2 <;> decide +kernel
   · apply readNat_run_of_prefix air244Bytes 2 3 "zq3".toUTF8.data.toList 3741 5 <;> decide +kernel
 
-#print axioms candidateAir244_header
-
 end VLean.K.Generated
