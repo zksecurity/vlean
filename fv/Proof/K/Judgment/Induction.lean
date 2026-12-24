@@ -10,6 +10,7 @@ import Proof.K.Judgment.LiteralTyping
 import Proof.K.Judgment.Conversion
 import Proof.K.Judgment.Stuck
 import Proof.K.Judgment.RedProj
+import Proof.K.Judgment.Projection
 
 /-! Simultaneous induction on the ranks of judgments and of Normal and
 Stuck requests. Conversion reads Normal, which can read Stuck, which
@@ -33,22 +34,25 @@ theorem Point.Below.mono (h : Below key params pvs traces events d Γ n) (le : m
 
 namespace Judgment
 
-/-- The non-import rules may only use judgments at strictly smaller
-ranks. The induction handles imports, Check and Infer leaves,
-literals, constants, applications, binders, lets, Check-to-Infer, six reductions and the conversion
-rules listed in Equality.solved and Conversion.solved. -/
+/-- The two typing buses have a finite, exhaustive list of providers. -/
+private theorem typing_routes {route : Route} {a : Air} {trace : Trace} {pv : Array F}
+    {j bus : Nat} {out : List Event} {msg : List F}
+    (h : ProviderRow key route a params pvs traces trace pv j out events bus msg) :
+    (bus = 18 → route.air ∈ [36,133,134,135,136,137,138,139,140,141,142,153]) ∧
+    (bus = 19 → route.air ∈ [38,143,144,145,146,147,148,149,150,151,152,154]) := by
+  obtain ⟨_, _, _, sent⟩ := h.received
+  have eq : route.bus = bus := congrArg (fun e : Event => e.1.1) sent
+  have all : routes.all (fun r => decide
+      ((r.bus = 18 → r.air ∈ [36,133,134,135,136,137,138,139,140,141,142,153]) ∧
+       (r.bus = 19 → r.air ∈ [38,143,144,145,146,147,148,149,150,151,152,154]))) = true := by decide
+  rw [← eq]
+  exact of_decide_eq_true (List.all_eq_true.mp all route h.listed)
+
+/-- The induction covers every Check and Infer provider. The remaining
+Red and DefEq cases can only use judgments at strictly smaller ranks. -/
 structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Reading) (Γ : Context)
     (limit : Nat) : Prop where
-  check : ∀ {x y k : F} {route a trace pv j out},
-    k.val < limit → Below key params pvs traces events d Γ k.val →
-    ProviderRow key route a params pvs traces trace pv j out events 18 [x, y, k] →
-    route.air ∉ [36,133,134,135,136,137,138,139,140,141,142] → Check Γ.1 Γ.2 (d.expr x) (d.expr y)
-  infer : ∀ {x y k : F} {route a trace pv j out},
-    k.val < limit → Below key params pvs traces events d Γ k.val →
-    ProviderRow key route a params pvs traces trace pv j out events 19 [x, y, k] →
-    route.air ∉ [38,143,144,145,146,147,148,149,150,151,152] →
-    Infer Γ.1 Γ.2 (d.expr x) (d.expr y)
   red : ∀ {x y k : F} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     Normal.StuckBelow d Γ events k.val →
@@ -103,6 +107,7 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (spines : Spine.checkInventory key = true)
     (levels : Levels.checkAir key = true) (reader : dec.readLevel = Levels.read traces)
     (arrayReader : dec.readLevels = Arrays.readLevels traces)
+    (projection : Projection.checkInventory key = true)
     (constants : Constants.checkInventory key = true)
     (literalRows : LiteralTyping.checkInventory key = true)
     (literalReads : LiteralTyping.Reads params dec Γ.1 traces events)
@@ -113,6 +118,9 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (values : Delta.ReadsConstValue key params pvs traces events dec Γ limit)
     (steps : Remaining key params pvs traces events (dec.reading traces) Γ limit) :
     Below key params pvs traces events (dec.reading traces) Γ limit := by
+  have tables : Projection.Lookups key params pvs traces events dec Γ :=
+    ⟨fun slot family => universes slot family, fun sent => declarationReads.ctorOf sent,
+      fun sent _ _ => declarationReads.indData sent, fun sent _ _ => declarationReads.ctorData sent⟩
   have slots : Normal.ReadsSlots Γ.1 dec events :=
     ⟨fun req eq => declarationReads.kind req (by rw [eq]; rfl),
      fun req eq => declarationReads.kind req (by rw [eq]; rfl),
@@ -154,7 +162,12 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
         · exact Binders.check_lam_row binders routing localStore inst abs provider lam ih
         · exact Rule.check_let lets routing localStore inst provider letRule ih
         · exact Binders.check_pi_row binders routing localStore inst imax provider pi ih
-      exact steps.check (lt.trans_le le) ih provider (by simp at supported ⊢; tauto)
+      have proj : route.air = 153 := by
+        have all := (typing_routes provider).1 rfl
+        simp at all supported
+        tauto
+      exact Projection.check_proj_row projection routing localStore arrays levelInst
+        (declarations.mono (lt.trans_le le).le) inst levels reader tables provider proj ih
     · rintro x y k lt ⟨route, a, trace, pv, j, out, provider⟩
       by_cases imported : route.air = 38
       · exact (import_of_provider boundary provider (by simp [imported]) setup compress
@@ -178,7 +191,12 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       · exact Binders.infer_pi_row binders routing localStore inst imax provider pi ih
       by_cases letRule : route.air = 150
       · exact Rule.infer_let simple routing localStore inst provider letRule ih
-      exact steps.infer (lt.trans_le le) ih provider (by simp; tauto)
+      have proj : route.air = 154 := by
+        have all := (typing_routes provider).2 rfl
+        simp at all
+        tauto
+      exact Projection.infer_proj_row projection routing localStore arrays levelInst
+        (declarations.mono (lt.trans_le le).le) inst levels reader tables provider proj ih
     · rintro x y k lt ⟨route, a, trace, pv, j, out, provider⟩
       by_cases imported : route.air = 40
       · exact (import_of_provider boundary provider (by simp [imported]) setup compress

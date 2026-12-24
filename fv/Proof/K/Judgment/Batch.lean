@@ -62,6 +62,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   concat : Stuck.checkConcat key = true
   spines : Spine.checkInventory key = true
   equalities : Equality.checkEquality key = true
+  projection : Projection.checkInventory key = true
   constants : Constants.checkInventory key = true
   binders : Binders.checkInventory key = true
   apps : Application.checkInventory key = true
@@ -234,7 +235,7 @@ theorem judgments_of_batch {limit : Nat}
     inv.stuck inv.concat inv.ranks declarationReads inv.redProj inv.get universes
     ctor inv.spines inv.levels store.level
     store.levels
-    inv.constants inv.literalRows
+    inv.projection inv.constants inv.literalRows
     (.of_pins store.external.address pins types store.bounded) levelInst declarations
     inv.delta natOp valueReads rules
   exact ⟨rows, fun full {_ _} sent => backed_of_judgment_export keys inv.boundary inv.levelFact exports
