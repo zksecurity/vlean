@@ -58,12 +58,51 @@ def stepRegister (left : Limbs) (right out : Nat) (gate : Swirl.Expr) : Interact
     | .row start => minus (c (out + i)) (c (start + i))
     | .params start => .add (.param (start + 2 * i + 1)) (c (out + i))), gate, 1⟩
 
+/-- The order check uses the first different limb, then compares its
+canonical base-65536 decompositions. Each limb occupies sixteen columns. -/
+def compareBase (i : Nat) : Nat := 64 + 16 * i
+
+def searching (i : Nat) : Swirl.Expr :=
+  (List.range i).foldl (fun gate j => minus gate (c (compareBase j + 2))) (minus (c 0) (c 47))
+
+def compareZeros (i : Nat) : List Swirl.Expr :=
+  let b := compareBase i
+  let gate := searching i
+  let different := c (b + 2)
+  let leftHigh := c (b + 4)
+  let rightHigh := c (b + 9)
+  zeroTest gate (minus (c (48 + i)) (c (29 + i))) b (b + 1) ++
+  [gate *ₑ minus (k 1) (c b) -ₑ different] ++
+  [different *ₑ (c (48 + i) -ₑ (c (b + 3) +ₑ leftHigh *ₑ k 65536))] ++
+  zeroTest different (k (-30720) +ₑ leftHigh) (b + 5) (b + 6) ++
+  [different *ₑ c (b + 5) -ₑ c (b + 7), c (b + 7) *ₑ c (b + 3),
+   different *ₑ (c (29 + i) -ₑ (c (b + 8) +ₑ rightHigh *ₑ k 65536))] ++
+  zeroTest different (k (-30720) +ₑ rightHigh) (b + 10) (b + 11) ++
+  [different *ₑ c (b + 10) -ₑ c (b + 12), c (b + 12) *ₑ c (b + 8)] ++
+  zeroTest different (minus leftHigh rightHigh) (b + 13) (b + 14) ++
+  [different *ₑ c (b + 13) -ₑ c (b + 15)]
+
+def range16 (gate value : Swirl.Expr) : Interaction := ⟨0, [value], gate, 1⟩
+
+def compareRequests (i : Nat) : List Interaction :=
+  let b := compareBase i
+  let different := c (b + 2)
+  let low := c (b + 15)
+  [range16 different (c (b + 3)), range16 different (c (b + 4)),
+   range16 different (minus (k 30720) (c (b + 4))),
+   range16 different (c (b + 8)), range16 different (c (b + 9)),
+   range16 different (minus (k 30720) (c (b + 9))),
+   range16 (minus different low) (minus (predExpr (c (b + 9))) (c (b + 4))),
+   range16 low (minus (predExpr (c (b + 8))) (c (b + 3)))]
+
 def prefixRow : Member :=
   ⟨17, false, 0, 208, c 1 :: c 2 :: words 29 ++ words 37,
     [c 0 *ₑ (c 18 -ₑ k 1)] ++ zeroTest (c 0) (predExpr (c 2)) 45 46 ++
     [c 0 *ₑ c 45 -ₑ c 47] ++ equalWords (c 47) 56 (fun i => c (192 + i)) ++
-    equalWords (c 0) 37 (fun i => c (200 + i)),
-    [setRead 1 17 18 19, previousPrefix, prefixHeader, stepRegister (.row 56) 29 200 (c 0)],
+    equalWords (c 0) 37 (fun i => c (200 + i)) ++
+    ((List.range 8).flatMap compareZeros ++ [searching 8]),
+    [setRead 1 17 18 19, previousPrefix, prefixHeader, stepRegister (.row 56) 29 200 (c 0)] ++
+      (List.range 8).flatMap compareRequests,
     [⟨c 0, c 2, 6, 7⟩, ⟨c 0, predExpr (c 2), 15, 16⟩,
       ⟨c 0, minus (c 17) (c 2), 27, 28⟩]⟩
 
