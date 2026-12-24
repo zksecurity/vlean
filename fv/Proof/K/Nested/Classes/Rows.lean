@@ -73,6 +73,17 @@ theorem bvar_row (store : Store key params pvs heights traces events d)
   simp only [construct, ht, hx, zero]
   rfl
 
+theorem sort_row (store : Store key params pvs heights traces events d) (names : Names)
+    (live : Active params events m r) {start : Nat}
+    (record : Apps.exprRecord m.selector start ∈ m.reads)
+    (tag : eq m.selector (start+1) (k 2) ∈ m.zeros) :
+    ∃ u, readTerm names d traces (v start) = .sort u := by
+  obtain ⟨row, decoded, ht, _, _, _⟩ := Apps.expr_at store live record
+  have two := live.column tag
+  simp only [total] at two
+  simp only [readTerm, decoded, construct, ht, two]
+  exact ⟨_, rfl⟩
+
 theorem not_fvar_row (store : Store key params pvs heights traces events d) (names : Names)
     (live : Active params events m r) {start : Nat}
     (record : Apps.exprRecord m.selector start ∈ m.reads) (tag : v (start+1) ≠ 1) (i : Nat)
