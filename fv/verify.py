@@ -2461,6 +2461,8 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Nested.numbered_membership",
         ],
         "Proof.K.Nested.Occur.IndMember": [
+            "VLean.K.Nested.Occur.membership_of_tests",
+            "VLean.K.Nested.Occur.indMemberReads_of_tests",
             "VLean.K.Nested.Occur.membership_of_inventory",
             "VLean.K.Nested.Occur.indMemberReads_of_inventory",
         ],
@@ -3027,6 +3029,13 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Nested.Iota.reads_of_checked_batch",
             "VLean.K.Nested.Iota.certificateIota_of_checked_batch",
             "VLean.K.Nested.Iota.blockReads_satisfiable",
+        ],
+        "Proof.K.History.SlotTests": [
+            "VLean.K.History.Batch.address_ne_nil",
+            "VLean.K.History.Batch.slot_of_address",
+            "VLean.K.History.Batch.slot_eq_of_address",
+            "VLean.K.History.Batch.tested_slot",
+            "VLean.K.History.Batch.slotTests",
         ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
