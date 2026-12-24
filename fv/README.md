@@ -378,15 +378,20 @@ A failure to decode the fixed key is a configuration error before sampling.
   rule cases, assumptions on imported entries and earlier history, and
   the required assignment of names. [ModelTransfer](Proof/EndToEnd/ModelTransfer.lean)
   transfers one model of a matching history to the target and its entire context.
+* [Prelude](Proof/EndToEnd/Prelude.lean) proves that the 449 declarations
+  for the bundled string prelude have a model. Lean checks each step of the
+  pure con-leche checker, including the arithmetic results in the recorded
+  tables. This supplies the model used by the admission proof without
+  assuming acceptance by the cached checker. The original term-admission
+  statement and its executable certificate check are unchanged.
 
-**The end-to-end theorem remains open.** [Interpretation](Proof/EndToEnd/Interpretation.lean)
-isolates a sufficient deterministic obligation. Every K provider must preserve
-the meaning of imported entries, and any such theorem entry opened by the
-consumer must yield a joint model. In particular the proof must interpret
-the rule rows, justify imported judgments in the right context, account for
-slot and name reuse across batches and cover every declaration reached by the
-target. The existing admission theorem also takes a string-certificate
-acceptance premise. Its executable check alone cannot close a Lean proof.
+**The end-to-end theorem remains open.** The reduction
+[`soundness_of_matched_admission`](Proof/EndToEnd/Soundness.lean) needs the
+static key checks and a deterministic proof that each selected theorem row
+gives an admitted history matching the claim. This requires interpreting the
+remaining rules, justifying imported judgments in the right context,
+accounting for slot and name reuse across batches and covering every
+declaration reached by the target.
 
 ### Export checks and assumptions
 

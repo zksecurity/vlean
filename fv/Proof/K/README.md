@@ -93,6 +93,13 @@ Pi comparisons use [substitution](Instantiation.lean) on both bodies
 with the same fresh free variable. Lambda comparison also checks the
 opened bodies whenever their identifiers differ.
 
+[Declaration types](Slot/Type.lean) can become available before a whole
+family has been admitted. [Admission intervals](Spans.lean) separate
+different declarations, and [availability](Slot/Availability.lean) shows
+that a rank-zero type lookup always has an imported slot. The slot source
+authenticates its CORE. Interpreting the type also requires the expression
+hash lookup on the particular row that provided the type.
+
 [BatchAdmission](../EndToEnd/BatchAdmission.lean) states exactly what is
 still needed to add the theorem to a history. This includes the remaining
 rules and their auxiliary operations, previous imports interpreted in a
