@@ -126,6 +126,32 @@ theorem Denotes.isZero_of_flag {traces : List (Option Trace)} {read : F → Leve
     rw [value] at eq
     exact absurd eq (by decide)
 
+/-- Two readings of one store agree at every stored index. -/
+theorem Interprets.agree {traces : List (Option Trace)} {read other : F → Level}
+    (h : Interprets traces read) (h' : Interprets traces other) {id : F}
+    (stored : Stored traces id) : read id = other id := by
+  have bounded : ∀ (n : Nat) (id : F), id.val < n → Stored traces id → read id = other id := by
+    intro n
+    induction n with
+    | zero => intro _ lt; exact absurd lt (Nat.not_lt_zero _)
+    | succ n ih =>
+      intro id lt ⟨trace, j, fields, found⟩
+      have child {x : F} (before : x.val < id.val) (stored : Stored traces x) :
+          read x = other x := ih x (by omega) stored
+      rcases (h trace j id fields found).constructor with
+        ⟨kind, level⟩ | ⟨kind, level⟩ | ⟨kind, operand, before, level⟩ |
+        ⟨kind, left, right, leftBefore, rightBefore, level⟩ |
+        ⟨kind, left, right, leftBefore, rightBefore, level⟩ <;>
+      rcases (h' trace j id fields found).constructor with
+        ⟨kind', level'⟩ | ⟨kind', level'⟩ | ⟨kind', _, _, level'⟩ |
+        ⟨kind', _, _, _, _, level'⟩ | ⟨kind', _, _, _, _, level'⟩ <;>
+      first
+        | exact absurd (kind.symm.trans kind') (by decide)
+        | rw [level, level', child leftBefore left, child rightBefore right]
+        | rw [level, level', child before operand]
+        | rw [level, level']
+  exact bounded (id.val + 1) id (Nat.lt_succ_self _) stored
+
 private theorem and_flag (a b : Bool) :
     (if a then (1 : F) else 0) * (if b then 1 else 0) = if (a && b) then 1 else 0 := by
   cases a <;> cases b <;> decide

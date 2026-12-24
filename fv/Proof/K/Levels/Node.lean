@@ -22,9 +22,9 @@ inductive Node (traces : List (Option Trace)) (row : Array F) : Prop
   | param (kind : cell row 7 = 1) (y : cell row 9 = 0) (bound : (cell row 8).val < 2 ^ 28)
       (lpb : cell row 10 = 1 + cell row 8) (isZero : cell row 11 = 0)
       (positive : cell row 12 = 0)
-  | succ {zero positive : F} (kind : cell row 7 = 2) (y : cell row 9 = 0)
+  | succ {childZero childPositive : F} (kind : cell row 7 = 2) (y : cell row 9 = 0)
       (before : (cell row 8).val < (cell row 1).val)
-      (child : Flagged traces (cell row 8) (cell row 10) zero positive)
+      (child : Flagged traces (cell row 8) (cell row 10) childZero childPositive)
       (isZero : cell row 11 = 0) (positive : cell row 12 = 1)
   | max {leftLpb leftZero leftPositive rightLpb rightZero rightPositive : F}
       (kind : cell row 7 = 3)
@@ -185,7 +185,7 @@ theorem node_of_read {key : OracleCircuit} {params : Array F}
       Function.comp_def] at sent
     exact child_of_lookup decoded checked level evaluation balanced boundaryBus bounds sent
   change Node traces (frameAt trace pv j).cur
-  rcases local_of_row (row_total accepted).1 found.live with
+  rcases equations_of_row (row_total accepted).1 found.live with
     ⟨kind, x, y, lpb, isZero, positive⟩ | ⟨kind, gate, y, lpb, isZero, positive⟩ |
     ⟨kind, gate, y, lpb, isZero, positive⟩ |
     ⟨kind, gate, pick, difference, lpb, isZero, positive⟩ |

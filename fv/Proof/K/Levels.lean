@@ -77,6 +77,27 @@ theorem levels_of_evaluate {key : OracleCircuit} {params : Array F}
   exact ⟨read traces, interprets, fun trace j id fields found flag =>
     (interprets trace j id fields found).isZero_of_flag flag⟩
 
+/-- A unit read on the level bus carries the index and the six fields of a
+live row, which every reading of the store denotes. -/
+theorem Interprets.lookup {key : OracleCircuit} {params : Array F}
+    {pvs : List (Array F)} {heights : List (Option Nat)} {traces : List (Option Trace)}
+    {events boundary : List Event} {read : F → Level} {id : F} {fields : List F}
+    (interprets : Interprets traces read)
+    (decoded : Generated.decodeCheckedKernel Generated.candidateSlots = some key)
+    (checked : Stores.checkInventory key = true)
+    (evaluation : evaluate key.circuit params pvs heights traces = some events)
+    (balanced : Balanced (events ++ boundary))
+    (boundaryBus : ∀ e ∈ boundary, e.1.1 = 2)
+    (sent : ((4, id :: fields), (1 : F)) ∈ events) :
+    ∃ row : Array F, id = cell row 1 ∧
+      fields = [cell row 7, cell row 8, cell row 9, cell row 10, cell row 11, cell row 12] ∧
+      Denotes traces read id row := by
+  obtain ⟨s, trace, j, bus, found⟩ :=
+    lookup_of_evaluate decoded checked evaluation balanced boundaryBus (.inr rfl) sent
+  cases s with
+  | expr _ => simp [Store.bus] at bus
+  | level => exact ⟨_, found.indexEq, found.fieldsEq, interprets trace j id fields found⟩
+
 /-- The level that theorem admission requests for the sort of its type is
 zero for every universe assignment, under any reading of the level store. -/
 theorem theorem_admission_level_isZero {r : Frame} {traces : List (Option Trace)}
@@ -89,10 +110,12 @@ theorem theorem_admission_level_isZero {r : Frame} {traces : List (Option Trace)
 end VLean.K.Levels
 
 #print axioms VLean.K.Levels.air_of_check
-#print axioms VLean.K.Levels.local_of_row
+#print axioms VLean.K.Levels.equations_of_row
 #print axioms VLean.K.Levels.node_of_read
 #print axioms VLean.K.Levels.interprets_of_nodes
 #print axioms VLean.K.Levels.rowAt_of_read
 #print axioms VLean.K.Levels.read_interprets
 #print axioms VLean.K.Levels.levels_of_evaluate
+#print axioms VLean.K.Levels.Interprets.agree
+#print axioms VLean.K.Levels.Interprets.lookup
 #print axioms VLean.K.Levels.theorem_admission_level_isZero

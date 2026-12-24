@@ -15,7 +15,7 @@ theorem zero_at {params : Array F} {r : Frame}
 
 /-- The equations of a live row, by kind. Columns 28–33, 41–52 and 66–77 hold
 the records read from the children, and are tied to the store in `Node`. -/
-inductive Local (row : Array F) : Prop
+inductive Equations (row : Array F) : Prop
   | zero (kind : cell row 7 = 0) (x : cell row 8 = 0) (y : cell row 9 = 0)
       (lpb : cell row 10 = 0) (isZero : cell row 11 = 1) (positive : cell row 12 = 0)
   | param (kind : cell row 7 = 1) (gate : cell row 20 = 1) (y : cell row 9 = 0)
@@ -62,9 +62,9 @@ private theorem selected {pick a b d : F} (h : pick * (a + b * -1) - d = 0) :
 private theorem disjunction {out a b product : F} (h : out - (a + b + product * -1) = 0)
     (hp : a * b - product = 0) : out = a + b - a * b := by grind
 
-theorem local_of_row {params : Array F} {r : Frame}
+theorem equations_of_row {params : Array F} {r : Frame}
     (satisfied : ∀ e ∈ air.zeros, total params r e = 0) (live : cell r.cur 0 = 1) :
-    Local r.cur := by
+    Equations r.cur := by
   have z (k : Nat) {e : Swirl.Expr} (listed : zeros[k]? = some e) : total params r e = 0 :=
     zero_at satisfied k listed
   have on {x : F} (h : cell r.cur 0 * x = 0) : x = 0 := gated live h
