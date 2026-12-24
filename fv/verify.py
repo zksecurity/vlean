@@ -1807,6 +1807,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.History.Batch.fact",
         ],
         "Proof.K.History.Prefix": [
+            "VLean.K.History.Batch.judgments_before",
             "VLean.K.History.Batch.earlier",
             "VLean.K.History.Batch.prepare",
         ],
@@ -2000,6 +2001,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Point.inPrefix_iff",
         ],
         "Proof.K.Point.Build": [
+            "VLean.K.Point.Below.before",
             "VLean.K.Point.point_index",
             "VLean.K.Point.Ready.extend",
             "VLean.K.Point.InPrefix.weaken",
@@ -2682,6 +2684,9 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.History.Batch.store",
             "VLean.K.History.Batch.importedHere",
             "VLean.K.History.Batch.member_universes",
+            "VLean.K.History.Batch.Reads.classes",
+            "VLean.K.History.Batch.Reads.constructor_kind",
+            "VLean.K.History.Batch.Reads.slotKinds",
             "VLean.K.History.Batch.declarations",
             "VLean.K.History.Batch.recursors",
         ],
@@ -2927,6 +2932,35 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Nested.Header": [
             "VLean.K.Nested.Header.tables_of_read",
             "VLean.K.Nested.Header.blockTables_of_read",
+        ],
+        "Proof.K.History.Locality.Point": [
+            "VLean.K.History.Locality.pointStep",
+        ],
+        "Proof.K.History.Temporary": [
+            "VLean.K.History.temporary.forward",
+            "VLean.K.History.temporary.backward",
+            "VLean.K.History.temporary.closed",
+            "VLean.K.History.temporary.pointStep",
+        ],
+        "Proof.K.History.Closure": [
+            "VLean.K.History.Closure.publishKept",
+            "VLean.K.History.Closure.pointKept",
+            "VLean.K.History.Closure.quotientKept",
+            "VLean.K.History.Closure.ordinaryKept",
+            "VLean.K.History.Closure.nestedKept",
+            "VLean.K.History.Closure.termsKept",
+            "VLean.K.History.closed_of_admits",
+        ],
+        "Proof.K.History.Retained": [
+            "VLean.K.History.kept_expr",
+        ],
+        "Proof.K.History.Observations": [
+            "VLean.K.History.declaration_agrees",
+            "VLean.K.History.judgment_agrees",
+            "VLean.K.History.fact_agrees",
+        ],
+        "Proof.K.History.Before": [
+            "VLean.K.History.Batch.reads_before",
         ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
