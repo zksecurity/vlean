@@ -750,6 +750,13 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.theoremRow_of_kernelEvidence",
             "VLean.EndToEnd.theoremRow_bound",
         ],
+        "Proof.K.Providers": [
+            "VLean.K.ValidProviders.preserves",
+        ],
+        "Proof.EndToEnd.Interpretation": [
+            "VLean.EndToEnd.KernelEvidence.hasModel",
+            "VLean.EndToEnd.soundness_of_interpretation",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
