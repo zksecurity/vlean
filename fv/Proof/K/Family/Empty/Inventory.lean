@@ -1,5 +1,5 @@
 import Proof.K.Judgment.Normal.Inventory
-import Proof.K.ExportCore
+import Proof.K.GroupedExport.Inventory
 
 /-! The empty-family rule of AIR 213, selected by column 0. One row reads
 the former and the recursor, and exports both. The lists below name the
@@ -26,11 +26,46 @@ local infixl:70 " *ₑ " => Swirl.Expr.mul
 def pinned (bus id start width : Nat) : Interaction :=
   need 0 bus (c id :: (List.range' start width).map c)
 
-/-- The recursor's name absorbs the former's name after the signed header
-of the string `rec`. The eight results are at column 124. -/
-def nameHash : Interaction :=
-  need 0 2 (((List.range 8).map fun i => .param (192 + 2 * i)) ++ (List.range' 16 8).map c ++
-    (List.range 8).map fun i => .param (193 + 2 * i) +ₑ c (124 + i))
+/-- One compression whose left state is the setup digest at `slot`. The setup
+stores each limb next to its negation. -/
+def setupStep (count : Swirl.Expr) (slot : Nat) (right : List Swirl.Expr) (out : Nat) :
+    Interaction :=
+  ⟨2, ((List.range 8).map fun i => .param (16 * slot + 2 * i)) ++ right ++
+    (List.range 8).map fun i => .param (16 * slot + (2 * i + 1)) +ₑ c (out + i), count, 1⟩
+
+def cols (start : Nat) : List Swirl.Expr := (List.range 8).map fun i => c (start + i)
+
+/-- The payload of an address: the committed interface at `state`, corrected
+by the eight columns at `shift`. -/
+def shifted (state shift : Nat) : List Swirl.Expr :=
+  (List.range 8).map fun i => c (state + i) +ₑ c (shift + i)
+
+/-- The recursor's name absorbs the former's name after the header of the
+string `rec`. -/
+def nameHash : Interaction := setupStep (c 0) 12 (cols 16) 124
+
+/-- A member's interface commitment is made on a public row: the block
+header at slot 17, the block root 232 and the seal 288 of the last rank. -/
+def interfaceSteps (visible state : Nat) : List Interaction :=
+  [⟨139, c 68 :: cols 288, c 0 *ₑ c visible, 1⟩, setupStep (c 0 *ₑ c visible) 17 (cols 232) state,
+    { GroupedExport.compressStep 0 state 288 (state + 8) with count := c 0 *ₑ c visible }]
+
+/-- The hashes of the declaration: the block's specification 183 and root
+232, the interface under each member's privacy flag, and the two addresses. -/
+def commitments : List Interaction :=
+  [setupStep (c 0) 13 (cols 16) 175, GroupedExport.compressStep 0 175 167 183,
+    GroupedExport.hashRequest 0 11 167,
+    GroupedExport.headerStep 0 52 10 [k 0, k 1, k 0, k 0, k 0, k 0] 224,
+    GroupedExport.compressStep 0 224 183 232,
+    need 0 127 [c 8, c 286], need 0 127 [c 35, c 362]] ++
+  interfaceSteps 287 296 ++ interfaceSteps 363 364 ++
+  [setupStep (c 0) 14 (shifted 304 312) 320, setupStep (c 0) 15 (shifted 372 380) 388]
+
+/-- The privacy flag selects between the interface and the block root. -/
+def privacyZeros (flag visible state shift : Nat) : List Swirl.Expr :=
+  on 0 ((k 1 +ₑ c flag *ₑ k (-1)) -ₑ c visible) ::
+    (List.range 8).map fun i =>
+      on 0 (c flag *ₑ (c (232 + i) +ₑ c (state + i) *ₑ k (-1)) -ₑ c (shift + i))
 
 /-- The rule at the stage provider, which carries the admission rank 68.
 
@@ -61,13 +96,15 @@ def rule : Member where
     on 0 (k 0 -ₑ c 265), (c 0 *ₑ (k 1 +ₑ c 265 *ₑ k (-1))) *ₑ c 433] ++
     (List.range 8).map (fun i => eq 0 (43 + i) (c (124 + i))) ++
     (List.range 8).map (fun i => eq 0 (320 + i) (c (24 + i))) ++
-    (List.range 8).map (fun i => eq 0 (388 + i) (c (51 + i)))
+    (List.range 8).map (fun i => eq 0 (388 + i) (c (51 + i))) ++
+    privacyZeros 286 287 304 312 ++ privacyZeros 362 363 372 380
   reads := [record 0 7 8 24, record 0 7 35 24, need 0 59 [k 1, k 0, c 32, c 68],
     need 0 127 [c 8, k 0], need 0 127 [c 35, k 0],
     record 0 3 59 9, need 0 18 [c 38, c 59, c 132],
     pinned 3 11 73 8, pinned 3 38 81 8, pinned 3 82 89 8, pinned 3 90 97 8, pinned 6 99 105 5,
     need 0 48 [c 99, k 1], pinned 3 91 110 8, pinned 4 111 118 6,
-    pinned 3 83 135 8, pinned 3 137 143 8, pinned 3 144 151 8, pinned 3 145 159 8, nameHash]
+    pinned 3 83 135 8, pinned 3 137 143 8, pinned 3 144 151 8, pinned 3 145 159 8, nameHash] ++
+    commitments
   splits := [⟨c 0, c 32, 33, 34⟩, natural 0 68, ⟨c 0, previous 68, 71, 72⟩,
     ⟨c 0, childDifference 68 132, 133, 134⟩]
 
