@@ -160,4 +160,8 @@ theorem bound_of_located {log : Log} {refs : References} {p : PublicBlock}
       (List.mem_map_of_mem ((List.mem_zipIdx_iff_getElem? (x := (a, i))).mpr at_)))
     exact ⟨address, index, _, _, opened⟩
 
+#print axioms positions_nodup
+#print axioms nodup_of_located
+#print axioms bound_of_located
+
 end VLean.K.Nested.Formation.Distinct
