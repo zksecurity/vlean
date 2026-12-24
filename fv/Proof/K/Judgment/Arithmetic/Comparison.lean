@@ -23,48 +23,6 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
   {d : Decoders} {Γ : Context} {r : Frame} {m : LevelNorm.Member}
 
-/-- `Rule::complete_nat_sum`: the NatAdd request covers both inputs and
-the output. The literals have their identifiers at `ia`, `ib` and `iv`,
-and the two maxima follow each other. -/
-theorem sum (h : Active params events m r) (reads : Reads params d Γ.1 traces events)
-    {ia ib iv : Nat} {first second : Maximum} {a b v : Literal}
-    (readA : readExpr d traces (cell r.cur ia) = a.expr)
-    (lenA : a.digits.length = (cell r.cur (ia + 2)).val)
-    (boundA : (cell r.cur (ia + 2)).val < 2 ^ 28)
-    (readB : readExpr d traces (cell r.cur ib) = b.expr)
-    (lenB : b.digits.length = (cell r.cur (ib + 2)).val)
-    (boundB : (cell r.cur (ib + 2)).val < 2 ^ 28)
-    (readV : readExpr d traces (cell r.cur iv) = v.expr)
-    (lenV : v.digits.length = (cell r.cur (iv + 2)).val)
-    (boundV : (cell r.cur (iv + 2)).val < 2 ^ 28)
-    (firstZeros : ∀ e ∈ first.zeros m.selector, e ∈ m.zeros)
-    (firstSplit : first.split m.selector ∈ m.splits)
-    (secondZeros : ∀ e ∈ second.zeros m.selector, e ∈ m.zeros)
-    (secondSplit : second.split m.selector ∈ m.splits)
-    (firstDifference : total params r first.difference =
-      cell r.cur (ia + 2) - cell r.cur (ib + 2))
-    (firstDistance : total params r first.distance =
-      cell r.cur (first.bit + 1) * 2 - (cell r.cur (ia + 2) - cell r.cur (ib + 2)))
-    (secondDifference : total params r second.difference =
-      cell r.cur (ib + 2) + cell r.cur (first.bit + 1) - cell r.cur (iv + 2))
-    (secondDistance : total params r second.distance = cell r.cur (second.bit + 1) * 2 -
-      (cell r.cur (ib + 2) + cell r.cur (first.bit + 1) - cell r.cur (iv + 2)))
-    (sent : need m.selector 96 [c ia, c ib, c iv, c (iv + 2) +ₑ c (second.bit + 1), k 0] ∈
-      m.reads) : Primitive.Sum a b v := by
-  have inputs := maximum h (mx := first) firstZeros firstSplit boundA boundB
-    firstDifference firstDistance
-  have inputBound : (cell r.cur (ib + 2) + cell r.cur (first.bit + 1)).val < 2 ^ 28 := by
-    rw [inputs]
-    exact max_lt boundA boundB
-  have all := maximum h (mx := second) secondZeros secondSplit inputBound boundV
-    secondDifference secondDistance
-  have request := h.request sent
-  simp only [List.map_cons, List.map_nil, total] at request
-  have add := reads.add request readA readB readV
-  unfold Primitive.Sum
-  rw [lenA, lenB, lenV, ← inputs, ← all]
-  exact add
-
 variable (store : Store key params pvs heights traces events d)
   (literals : Literals.checkInventory key = true)
   (ranks : Constants.checkDeclarationRanks key = true)
@@ -114,8 +72,7 @@ theorem succ_row (h : Active params events succ r)
   have unitDigit : digit one.digits 0 = 1 :=
     reads.digit (h.request (bus := 95) (message := [c 56, k 0, k 1]) (by decide)) oneRead
   have length : (cell r.cur 31 + cell r.cur 89).val = max (cell r.cur 67).val (cell r.cur 31).val :=
-    maximum h (mx := succMaximum) (by decide) (by decide) predBound xBound
-      (by simp only [succMaximum, total]; grind) (by simp only [succMaximum, total]; grind)
+    pairMaximum h (left := 67) (right := 31) (bit := 88) (by decide) (by decide) predBound xBound
   have nonzero := positive h (p := succPositive) (value := cell r.cur 31 + cell r.cur 89)
     (by decide) (by decide) (by simp only [succPositive, total]; grind)
   have request := h.request (bus := 96) (message := [c 65, c 56, c 29, c 31 +ₑ c 89, k 0])
@@ -163,8 +120,8 @@ theorem succLit_row (h : Active params events succLit r)
     reads.digit (h.request (bus := 95) (message := [c 98, k 0, k 1]) (by decide)) oneRead
   have length : (cell r.cur 58 + cell r.cur 143).val =
       max (cell r.cur 109).val (cell r.cur 58).val :=
-    maximum h (mx := succLitMaximum) (by decide) (by decide) predBound xBound
-      (by simp only [succLitMaximum, total]; grind) (by simp only [succLitMaximum, total]; grind)
+    pairMaximum h (left := 109) (right := 58) (bit := 142) (by decide) (by decide) predBound
+      xBound
   have nonzero := positive h (p := succLitPositive) (value := cell r.cur 58 + cell r.cur 143)
     (by decide) (by decide) (by simp only [succLitPositive, total]; grind)
   have request := h.request (bus := 96) (message := [c 107, c 98, c 56, c 58 +ₑ c 143, k 0])
@@ -228,7 +185,6 @@ theorem bleTrue_row (h : Active params events bleTrue r)
     levels routing (reads.operator (cls := 8) (start := 976) rfl) decl ih
   obtain ⟨gap, gapRead, gapLen, gapBound⟩ :=
     literal h store literals (start := 110) (by decide) (by decide)
-  simp only [Nat.reduceAdd] at gapLen gapBound
   have result : readExpr d traces (cell r.cur 92) = .const (d.slot (cell r.cur 128)) [] :=
     constant h store levels (p := bleResult 624) (by decide) (by decide)
   have resultDecl : Γ.1.constType (d.slot (cell r.cur 128)) 0
@@ -237,23 +193,12 @@ theorem bleTrue_row (h : Active params events bleTrue r)
       (by decide) (by decide) (by decide) decl ih
   have boolAddress := reads.boolTrue.read
     (address h (slot := 128) (pin := 624) (by decide)) resultDecl
-  have total := sum h reads (ia := 5) (ib := 110) (iv := 14)
-    (first := ⟨225, c 7 +ₑ c 112 *ₑ k (-1), c 7 *ₑ k (-1) +ₑ c 112 +ₑ c 226 *ₑ k 2⟩)
-    (second := ⟨229, c 16 *ₑ k (-1) +ₑ c 112 +ₑ c 226,
-      c 16 +ₑ c 112 *ₑ k (-1) +ₑ c 226 *ₑ k (-1) +ₑ c 230 *ₑ k 2⟩)
+  have total := sum h reads (ia := 5) (ib := 110) (iv := 14) (g := ⟨7, 112, 16, 225⟩)
     ops.litA ops.lenA ops.boundA gapRead gapLen gapBound ops.litB ops.lenB ops.boundB
-    (by decide) (by decide) (by decide) (by decide)
-    (by simp only [Swirl.total]; grind) (by simp only [Swirl.total]; grind)
-    (by simp only [Swirl.total]; grind) (by simp only [Swirl.total]; grind) (by decide)
-  have subject : readExpr d traces (cell r.cur 83) =
-      app₂ (d.slot (cell r.cur 59)) (readExpr d traces (cell r.cur 23))
-        (readExpr d traces (cell r.cur 41)) := ops.subject
-  have cl : closedPair (readExpr d traces (cell r.cur 83)) (readExpr d traces (cell r.cur 92)) :=
-    ops.closed
-  rw [subject, result] at cl ⊢
-  exact Recursive.baseFull (.red_nat_ble_true _ _ _ _ _ _ _ x y ops.address ops.decl left right
-    ops.leftSteps ops.leftSkips ops.rightSteps ops.rightSkips _ _ _ boolAddress resultDecl gap
-    total cl)
+    (by decide) (by decide) (by decide)
+  exact ops.red result fun cl => .red_nat_ble_true _ _ _ _ _ _ _ x y ops.address ops.decl left
+    right ops.leftSteps ops.leftSkips ops.rightSteps ops.rightSkips _ _ _ boolAddress resultDecl
+    gap total cl
 
 include store literals ranks levels routing reads in
 /-- `red-nat-ble-false`: `Nat.ble a b` reduces to `Bool.false` when the
@@ -266,7 +211,6 @@ theorem bleFalse_row (h : Active params events bleFalse r)
     levels routing (reads.operator (cls := 8) (start := 976) rfl) decl ih
   obtain ⟨gap, gapRead, gapLen, gapBound⟩ :=
     literal h store literals (start := 110) (by decide) (by decide)
-  simp only [Nat.reduceAdd] at gapLen gapBound
   have result : readExpr d traces (cell r.cur 92) = .const (d.slot (cell r.cur 128)) [] :=
     constant h store levels (p := bleResult 656) (by decide) (by decide)
   have resultDecl : Γ.1.constType (d.slot (cell r.cur 128)) 0
@@ -275,37 +219,13 @@ theorem bleFalse_row (h : Active params events bleFalse r)
       (by decide) (by decide) (by decide) decl ih
   have boolAddress := reads.boolFalse.read
     (address h (slot := 128) (pin := 656) (by decide)) resultDecl
-  have previous : (Swirl.total params r (k (-1) +ₑ c 112)).val < 2 ^ 28 :=
-    h.bound (s := ⟨c 1, k (-1) +ₑ c 112, 225, 226⟩) (by decide) h.live
-  have positive : 0 < gap.digits.length := by
-    rw [gapLen]
-    by_contra none
-    have empty : cell r.cur 112 = 0 := Fin.ext (by omega)
-    simp only [Swirl.total, empty] at previous
-    exact absurd previous (by decide)
-  have total := sum h reads (ia := 14) (ib := 110) (iv := 5)
-    (first := ⟨227, c 16 +ₑ c 112 *ₑ k (-1), c 16 *ₑ k (-1) +ₑ c 112 +ₑ c 228 *ₑ k 2⟩)
-    (second := ⟨231, c 7 *ₑ k (-1) +ₑ c 112 +ₑ c 228,
-      c 7 +ₑ c 112 *ₑ k (-1) +ₑ c 228 *ₑ k (-1) +ₑ c 232 *ₑ k 2⟩)
+  have positive : 0 < gap.digits.length := gapLen ▸ nonzero h (col := 112) (low := 225) (by decide)
+  have total := sum h reads (ia := 14) (ib := 110) (iv := 5) (g := ⟨16, 112, 7, 227⟩)
     ops.litB ops.lenB ops.boundB gapRead gapLen gapBound ops.litA ops.lenA ops.boundA
-    (by decide) (by decide) (by decide) (by decide)
-    (by simp only [Swirl.total]; grind) (by simp only [Swirl.total]; grind)
-    (by simp only [Swirl.total]; grind) (by simp only [Swirl.total]; grind) (by decide)
-  have subject : readExpr d traces (cell r.cur 83) =
-      app₂ (d.slot (cell r.cur 59)) (readExpr d traces (cell r.cur 23))
-        (readExpr d traces (cell r.cur 41)) := ops.subject
-  have cl : closedPair (readExpr d traces (cell r.cur 83)) (readExpr d traces (cell r.cur 92)) :=
-    ops.closed
-  rw [subject, result] at cl ⊢
-  exact Recursive.baseFull (.red_nat_ble_false _ _ _ _ _ _ _ x y ops.address ops.decl left right
-    ops.leftSteps ops.leftSkips ops.rightSteps ops.rightSkips _ _ _ boolAddress resultDecl gap
-    positive total cl)
-
-/-- The provider message of a Red member is its subject, result and rank. -/
-theorem message_eq {subject result rank : Nat} {x y n : F}
-    (values : [c subject, c result, c rank].map (total params r) = [x, y, n]) :
-    cell r.cur subject = x ∧ cell r.cur result = y ∧ cell r.cur rank = n := by
-  simpa [total] using values
+    (by decide) (by decide) (by decide)
+  exact ops.red result fun cl => .red_nat_ble_false _ _ _ _ _ _ _ x y ops.address ops.decl left
+    right ops.leftSteps ops.leftSkips ops.rightSteps ops.rightSkips _ _ _ boolAddress resultDecl
+    gap positive total cl
 
 include store literals ranks levels reads in
 /-- The Red cases of AIR 221. Every reduction that a row reads comes from

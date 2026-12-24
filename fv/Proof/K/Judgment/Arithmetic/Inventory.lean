@@ -3,7 +3,8 @@ import Proof.K.Judgment.LiteralTyping.Rows
 
 /-! The Red providers of the natural arithmetic groups of the exported K
 circuit, in the order of `crates/vlean-circuit/src/groups.rs`. AIR 221 is
-`group-natural-comparison`. The polynomials and requests come from
+`group-natural-comparison`, AIR 222 is `group-natural-difference` and AIR
+223 is `group-natural-product`. The polynomials and requests come from
 `Rule::natural_constructor`, `Rule::natural_reduction` and
 `Rule::complete_nat_sum` in `crates/vlean-circuit/src/rule/natural.rs`,
 with `Rule::premise`, `Rule::optional`, `Rule::implicit_pin` and
@@ -78,6 +79,51 @@ def Maximum.zeros (m : Maximum) (sel : Nat) : List Swirl.Expr :=
 
 def Maximum.split (m : Maximum) (sel : Nat) : Split :=
   ⟨c sel, m.distance, m.bit + 2, m.bit + 3⟩
+
+/-- `Spec::maximum` of the counts at `left` and `right` in the four columns
+from `bit`. The expression builder orders the terms of a polynomial by
+column. -/
+def Maximum.pair (left right bit : Nat) : Maximum :=
+  ⟨bit,
+    if left < right then c left +ₑ c right *ₑ k (-1) else c right *ₑ k (-1) +ₑ c left,
+    if left < right then c left *ₑ k (-1) +ₑ c right +ₑ c (bit + 1) *ₑ k 2
+    else c right +ₑ c left *ₑ k (-1) +ₑ c (bit + 1) *ₑ k 2⟩
+
+/-- `Spec::maximum` of an earlier maximum, the sum of the columns `right`
+and `product`, and the count at `last`. -/
+def Maximum.chain (right product last bit : Nat) : Maximum :=
+  ⟨bit,
+    if last < right then c last *ₑ k (-1) +ₑ c right +ₑ c product
+    else c right +ₑ c last *ₑ k (-1) +ₑ c product,
+    if last < right then
+      c last +ₑ c right *ₑ k (-1) +ₑ c product *ₑ k (-1) +ₑ c (bit + 1) *ₑ k 2
+    else c right *ₑ k (-1) +ₑ c last +ₑ c product *ₑ k (-1) +ₑ c (bit + 1) *ₑ k 2⟩
+
+/-- The largest of three counts, as `Rule::complete_nat_sum` and the logic
+rows compute the length of a helper request: `Spec::maximum` of the counts
+at `left` and `right` in the four columns from `bit`, then of that maximum
+and the count at `last` in the next four. -/
+structure Largest where
+  left : Nat
+  right : Nat
+  last : Nat
+  bit : Nat
+  deriving DecidableEq
+
+def Largest.first (g : Largest) : Maximum := .pair g.left g.right g.bit
+
+def Largest.second (g : Largest) : Maximum := .chain g.right (g.bit + 1) g.last (g.bit + 4)
+
+def Largest.zeros (g : Largest) (sel : Nat) : List Swirl.Expr :=
+  g.first.zeros sel ++ g.second.zeros sel
+
+def Largest.splits (g : Largest) (sel : Nat) : List Split := [g.first.split sel, g.second.split sel]
+
+def Largest.value (g : Largest) : Swirl.Expr := c g.last +ₑ c (g.bit + 5)
+
+/-- `Rule::lt` of zero and the count at `col`: the predecessor of the count
+has its two limbs at `low` and the next column. -/
+def positiveCount (sel col low : Nat) : Split := ⟨c sel, k (-1) +ₑ c col, low, low + 1⟩
 
 /-- `Spec::less_than` with a zero left operand, forced to hold: the flag at
 `bit` equals one and equals the gate at `bit + 1` of the range check of
@@ -172,31 +218,19 @@ result_type 152, t 161 and rank 170. `A + gap = B` at the maximum of the
 three counts. -/
 def bleTrue : Member :=
   (bleHeader 0).member 221 235
-    ([eq 0 111 (k 9)] ++ (bleResult 624).zeros 0 ++
-      (Maximum.mk 225 (c 7 +ₑ c 112 *ₑ k (-1)) (c 7 *ₑ k (-1) +ₑ c 112 +ₑ c 226 *ₑ k 2)).zeros 0 ++
-      (Maximum.mk 229 (c 16 *ₑ k (-1) +ₑ c 112 +ₑ c 226)
-        (c 16 +ₑ c 112 *ₑ k (-1) +ₑ c 226 *ₑ k (-1) +ₑ c 230 *ₑ k 2)).zeros 0)
-    ([record 0 3 110 9, need 0 96 [c 5, c 110, c 14, c 16 +ₑ c 230, k 0]] ++
+    ([eq 0 111 (k 9)] ++ (bleResult 624).zeros 0 ++ (Largest.mk 7 112 16 225).zeros 0)
+    ([record 0 3 110 9, need 0 96 [c 5, c 110, c 14, (Largest.mk 7 112 16 225).value, k 0]] ++
       (bleResult 624).reads 0)
-    [(bleResult 624).split 0 170,
-      (Maximum.mk 225 (c 7 +ₑ c 112 *ₑ k (-1)) (c 7 *ₑ k (-1) +ₑ c 112 +ₑ c 226 *ₑ k 2)).split 0,
-      (Maximum.mk 229 (c 16 *ₑ k (-1) +ₑ c 112 +ₑ c 226)
-        (c 16 +ₑ c 112 *ₑ k (-1) +ₑ c 226 *ₑ k (-1) +ₑ c 230 *ₑ k 2)).split 0]
+    ((bleResult 624).split 0 170 :: (Largest.mk 7 112 16 225).splits 0)
 
 /-- `red-nat-ble-false`, with the fields of `bleTrue`. The gap is not
 empty and `B + gap = A` at the maximum of the three counts. -/
 def bleFalse : Member :=
   (bleHeader 1).member 221 236
-    ([eq 1 111 (k 9)] ++ (bleResult 656).zeros 1 ++
-      (Maximum.mk 227 (c 16 +ₑ c 112 *ₑ k (-1)) (c 16 *ₑ k (-1) +ₑ c 112 +ₑ c 228 *ₑ k 2)).zeros 1 ++
-      (Maximum.mk 231 (c 7 *ₑ k (-1) +ₑ c 112 +ₑ c 228)
-        (c 7 +ₑ c 112 *ₑ k (-1) +ₑ c 228 *ₑ k (-1) +ₑ c 232 *ₑ k 2)).zeros 1)
-    ([record 1 3 110 9, need 1 96 [c 14, c 110, c 5, c 7 +ₑ c 232, k 0]] ++
+    ([eq 1 111 (k 9)] ++ (bleResult 656).zeros 1 ++ (Largest.mk 16 112 7 227).zeros 1)
+    ([record 1 3 110 9, need 1 96 [c 14, c 110, c 5, (Largest.mk 16 112 7 227).value, k 0]] ++
       (bleResult 656).reads 1)
-    [(bleResult 656).split 1 170, ⟨c 1, k (-1) +ₑ c 112, 225, 226⟩,
-      (Maximum.mk 227 (c 16 +ₑ c 112 *ₑ k (-1)) (c 16 *ₑ k (-1) +ₑ c 112 +ₑ c 228 *ₑ k 2)).split 1,
-      (Maximum.mk 231 (c 7 *ₑ k (-1) +ₑ c 112 +ₑ c 228)
-        (c 7 +ₑ c 112 *ₑ k (-1) +ₑ c 228 *ₑ k (-1) +ₑ c 232 *ₑ k 2)).split 1]
+    ((bleResult 656).split 1 170 :: positiveCount 1 112 225 :: (Largest.mk 16 112 7 227).splits 1)
 
 /-- The constant of `red-nat-zero`: `Nat.zero` at parameter 560. -/
 def zeroHead : Pinned := ⟨38, 5, 61, 560, 47, 76⟩
@@ -216,8 +250,7 @@ def zero : Member where
 /-- The head of `red-nat-succ`: `Nat.succ` at parameter 592. -/
 def succHead : Pinned := ⟨47, 5, 98, 592, 74, 113⟩
 
-def succMaximum : Maximum :=
-  ⟨88, c 31 *ₑ k (-1) +ₑ c 67, c 31 +ₑ c 67 *ₑ k (-1) +ₑ c 89 *ₑ k 2⟩
+def succMaximum : Maximum := .pair 67 31 88
 
 def succPositive : Positive := ⟨92, k (-1) +ₑ c 31 +ₑ c 89⟩
 
@@ -241,8 +274,7 @@ def succ : Member where
 /-- The head of `red-nat-succ-lit`: `Nat.succ` at parameter 592. -/
 def succLitHead : Pinned := ⟨65, 23, 152, 592, 116, 157⟩
 
-def succLitMaximum : Maximum :=
-  ⟨142, c 58 *ₑ k (-1) +ₑ c 109, c 58 +ₑ c 109 *ₑ k (-1) +ₑ c 143 *ₑ k 2⟩
+def succLitMaximum : Maximum := .pair 109 58 142
 
 def succLitPositive : Positive := ⟨146, k (-1) +ₑ c 58 +ₑ c 143⟩
 
@@ -277,7 +309,94 @@ def succLit : Member where
 /-- The five Red providers of AIR 221. -/
 def comparison : List Member := [bleTrue, bleFalse, zero, succ, succLit]
 
-def members : List Member := comparison
+/-- The header of a member of AIR 222, whose first fields are A 12, B 21,
+a 30, a_whnf 39, b 48, b_whnf 57 and c 66. -/
+def differenceHeader (sel e out f op ty rank pin : Nat) : Binary :=
+  ⟨sel, 12, 21, 30, 39, 48, 57, 66, e, out, f, op, ty, rank, pin⟩
+
+/-- The members of AIR 222 with the fields e 90, e_prime 99, f 108, op 117,
+t 126 and rank 135 after the shared ones. -/
+def plainHeader (sel pin : Nat) : Binary := differenceHeader sel 90 99 108 117 126 135 pin
+
+/-- `red-nat-sub`: the result is bounded and `B + e_prime = A` at the
+maximum of the three counts. -/
+def sub : Member :=
+  (plainHeader 0 1040).member 222 262
+    (eq 0 100 (k 9) :: (Largest.mk 23 101 14 172).zeros 0)
+    [need 0 102 [c 99], need 0 96 [c 21, c 99, c 12, (Largest.mk 23 101 14 172).value, k 0]]
+    ((Largest.mk 23 101 14 172).splits 0)
+
+/-- `red-nat-sub-trunc`. Fields e 90, e_prime 99, f 108, gap 117, op 126,
+t 135 and rank 144. The result has no limbs, the gap is not empty and
+`A + gap = B` at the maximum of the three counts. -/
+def subTrunc : Member :=
+  (differenceHeader 1 90 99 108 126 135 144 1040).member 222 263
+    ([eq 1 100 (k 9), on 1 (c 101), eq 1 118 (k 9)] ++ (Largest.mk 14 119 23 183).zeros 1)
+    [record 1 3 117 9, need 1 102 [c 99],
+      need 1 96 [c 12, c 117, c 21, (Largest.mk 14 119 23 183).value, k 0]]
+    (positiveCount 1 119 181 :: (Largest.mk 14 119 23 183).splits 1)
+
+/-- The Boolean result of `red-nat-beq-true`. -/
+def beqTrueResult : Pinned := ⟨99, 126, 205, 624, 150, 220⟩
+
+/-- `red-nat-beq-true`. Fields e 90, e_prime 99, f 108, op 117,
+result_slot 126, result_type 150, t 159 and rank 168. The two literals
+have one identifier. -/
+def beqTrue : Member :=
+  (differenceHeader 2 90 99 108 117 159 168 1008).member 222 264
+    (eq 2 12 (c 21) :: beqTrueResult.zeros 2) (beqTrueResult.reads 2) [beqTrueResult.split 2 168]
+
+/-- The Boolean result of `red-nat-beq-less` and `red-nat-beq-greater`. -/
+def beqFalseResult : Pinned := ⟨99, 135, 214, 656, 159, 229⟩
+
+/-- The fields of `red-nat-beq-less` and `red-nat-beq-greater`: e 90,
+e_prime 99, f 108, gap 117, op 126, result_slot 135, result_type 159,
+t 168 and rank 177. -/
+def beqFalseHeader (sel : Nat) : Binary := differenceHeader sel 90 99 108 126 168 177 1008
+
+/-- `red-nat-beq-less`: the gap is not empty and `A + gap = B` at the
+maximum of the three counts. -/
+def beqLess : Member :=
+  (beqFalseHeader 3).member 222 265
+    (eq 3 118 (k 9) :: beqFalseResult.zeros 3 ++ (Largest.mk 14 119 23 234).zeros 3)
+    ([record 3 3 117 9, need 3 96 [c 12, c 117, c 21, (Largest.mk 14 119 23 234).value, k 0]] ++
+      beqFalseResult.reads 3)
+    (beqFalseResult.split 3 177 :: positiveCount 3 119 232 :: (Largest.mk 14 119 23 234).splits 3)
+
+/-- `red-nat-beq-greater`: the gap is not empty and `B + gap = A` at the
+maximum of the three counts. -/
+def beqGreater : Member :=
+  (beqFalseHeader 11).member 222 273
+    (eq 11 118 (k 9) :: beqFalseResult.zeros 11 ++ (Largest.mk 23 119 14 234).zeros 11)
+    ([record 11 3 117 9, need 11 96 [c 21, c 117, c 12, (Largest.mk 23 119 14 234).value, k 0]] ++
+      beqFalseResult.reads 11)
+    (beqFalseResult.split 11 177 :: positiveCount 11 119 232 ::
+      (Largest.mk 23 119 14 234).splits 11)
+
+/-- `red-nat-shift-left-zero`: the literal of the first operand and the
+bounded result have no limbs. -/
+def shiftLeftZero : Member :=
+  (plainHeader 6 1328).member 222 268 [eq 6 100 (k 9), on 6 (c 14), on 6 (c 101)]
+    [need 6 102 [c 99]] []
+
+/-- `red-nat-land`, `red-nat-lor` and `red-nat-xor`: the NatLogic request
+of the given kind covers the largest of the three counts, and the result
+is bounded. -/
+def logical (sel pin mult : Nat) (kind : F) : Member :=
+  (plainHeader sel pin).member 222 mult
+    (eq sel 100 (k 9) :: (Largest.mk 14 23 101 172).zeros sel)
+    [need sel 102 [c 99], need sel 98 [c 12, c 21, c 99, k kind, (Largest.mk 14 23 101 172).value]]
+    ((Largest.mk 14 23 101 172).splits sel)
+
+def land : Member := logical 8 1232 270 0
+def lor : Member := logical 9 1264 271 1
+def xor : Member := logical 10 1296 272 2
+
+/-- The Red providers of AIR 222 that the proofs cover. -/
+def difference : List Member :=
+  [sub, subTrunc, beqTrue, beqLess, beqGreater, shiftLeftZero, land, lor, xor]
+
+def members : List Member := comparison ++ difference
 
 /-- The AIR of every listed member has the member's provider and
 multiplicity gate and the polynomials, requests and range checks that the

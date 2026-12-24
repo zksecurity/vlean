@@ -206,6 +206,48 @@ theorem maximum (h : Active params events m r) {mx : Maximum} {left right : F}
     have same : right + (left - right) = left := by grind
     rw [same, max_eq_left le]
 
+/-- `Spec::maximum` of two 28-bit counts in their own columns. -/
+theorem pairMaximum (h : Active params events m r) {left right bit : Nat}
+    (zs : ∀ e ∈ (Maximum.pair left right bit).zeros m.selector, e ∈ m.zeros)
+    (split : (Maximum.pair left right bit).split m.selector ∈ m.splits)
+    (leftBound : (cell r.cur left).val < 2 ^ 28) (rightBound : (cell r.cur right).val < 2 ^ 28) :
+    (cell r.cur right + cell r.cur (bit + 1)).val =
+      max (cell r.cur left).val (cell r.cur right).val :=
+  maximum h zs split leftBound rightBound
+    (by simp only [Maximum.pair]; split <;> simp only [total] <;> grind)
+    (by simp only [Maximum.pair]; split <;> simp only [total] <;> grind)
+
+/-- The value of `Largest` is the largest of its three 28-bit counts. -/
+theorem largest (h : Active params events m r) {g : Largest}
+    (zs : ∀ e ∈ g.zeros m.selector, e ∈ m.zeros) (ss : ∀ s ∈ g.splits m.selector, s ∈ m.splits)
+    (leftBound : (cell r.cur g.left).val < 2 ^ 28) (rightBound : (cell r.cur g.right).val < 2 ^ 28)
+    (lastBound : (cell r.cur g.last).val < 2 ^ 28) :
+    (total params r g.value).val =
+      max (max (cell r.cur g.left).val (cell r.cur g.right).val) (cell r.cur g.last).val := by
+  have inputs := pairMaximum h (left := g.left) (right := g.right) (bit := g.bit)
+    (fun e mem => zs e (List.mem_append_left _ mem)) (ss _ (by simp [Largest.splits, Largest.first]))
+    leftBound rightBound
+  have inputBound : (cell r.cur g.right + cell r.cur (g.bit + 1)).val < 2 ^ 28 := by
+    rw [inputs]
+    exact max_lt leftBound rightBound
+  have all := maximum h (mx := g.second) (left := cell r.cur g.right + cell r.cur (g.bit + 1))
+    (right := cell r.cur g.last) (fun e mem => zs e (List.mem_append_right _ mem))
+    (ss _ (by simp [Largest.splits])) inputBound lastBound
+    (by simp only [Largest.second, Maximum.chain]; split <;> simp only [total] <;> grind)
+    (by simp only [Largest.second, Maximum.chain]; split <;> simp only [total] <;> grind)
+  simp only [Largest.value, total]
+  exact all.trans (congrArg (max · _) inputs)
+
+/-- `Rule::lt` of zero and a count: a count whose predecessor is range
+checked is positive. -/
+theorem nonzero (h : Active params events m r) {col low : Nat}
+    (split : positiveCount m.selector col low ∈ m.splits) : 0 < (cell r.cur col).val := by
+  have previous : (total params r (k (-1) +ₑ c col)).val < 2 ^ 28 := h.bound split h.live
+  by_contra none
+  have empty : cell r.cur col = 0 := Fin.ext (by omega)
+  simp only [total, empty] at previous
+  exact absurd previous (by decide)
+
 /-- `Spec::less_than` with a zero left operand, forced to hold: a 28-bit
 value whose predecessor is range checked is positive. -/
 theorem positive (h : Active params events m r) {p : Positive} {value : F}

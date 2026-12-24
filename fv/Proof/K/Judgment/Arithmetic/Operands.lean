@@ -17,6 +17,7 @@ open Stuck (OptionalRed child boolPoly)
 open LiteralTyping (pinned ReadsPin)
 local notation "c" => Swirl.Expr.cur
 local notation "k" => Swirl.Expr.lit
+local infixl:65 " +ₑ " => Swirl.Expr.add
 
 /-- What the unit requests of an arithmetic reduction row state, apart
 from the stores, the judgments and the ConstType facts.
@@ -27,9 +28,9 @@ declaration has published its type: `Nat.zero` and `Nat.succ` at
 parameters 560 and 592, `Bool.true` and `Bool.false` at 624 and 656, and
 the primitive of class `cls + 1` at `NatOp.pinSlots[cls]`.
 
-The NatBounded, NatDigit and NatAdd requests are about the literals that
-the batch reads at their identifiers. Each row that sends one of them also
-reads the NAT records of those identifiers. -/
+The NatBounded, NatDigit, NatAdd, NatProduct and NatLogic requests are
+about the literals that the batch reads at their identifiers. Each row
+that sends one of them also reads the NAT records of those identifiers. -/
 structure Reads (params : Array F) (d : Decoders) (env : Environment)
     (traces : List (Option Trace)) (events : List Event) : Prop where
   bounded : LiteralTyping.ReadsNatBounded d traces events
@@ -43,6 +44,12 @@ structure Reads (params : Array F) (d : Decoders) (env : Environment)
   add : ∀ {a b s n : F} {x y v : Literal}, ((96, [a, b, s, n, 0]), (1 : F)) ∈ events →
     readExpr d traces a = x.expr → readExpr d traces b = y.expr →
     readExpr d traces s = v.expr → NatAdd x.digits y.digits v.digits n.val false
+  product : ∀ {a b s : F} {x y v : Literal}, ((97, [a, b, s]), (1 : F)) ∈ events →
+    readExpr d traces a = x.expr → readExpr d traces b = y.expr →
+    readExpr d traces s = v.expr → NatProduct x.digits y.digits v.digits
+  logic : ∀ {a b s kind n : F} {x y v : Literal}, ((98, [a, b, s, kind, n]), (1 : F)) ∈ events →
+    readExpr d traces a = x.expr → readExpr d traces b = y.expr →
+    readExpr d traces s = v.expr → NatLogic x.digits y.digits v.digits kind.val n.val
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
@@ -146,5 +153,88 @@ theorem operands {b : Binary} {air mult : Nat} {zs : List Swirl.Expr} {rs : List
   change VLean.Expr.app (.app (readExpr d traces (cell r.cur b.operator.head)) _) _ = _
   rw [const]
   rfl
+
+/-- The conclusion of a binary arithmetic row from the rule that the row
+checks on the operator applied to both arguments. -/
+theorem Operands.red {b : Binary} {cls : Nat} {x y : Literal} {left right : ReadFlags}
+    {t : VLean.Expr} {p : Nat} (ops : Operands Γ d traces r b cls x y left right t p)
+    {out : VLean.Expr} (result : readExpr d traces (cell r.cur b.out) = out)
+    (row : closedPair (app₂ (d.slot (cell r.cur b.slot)) (readExpr d traces (cell r.cur b.a))
+        (readExpr d traces (cell r.cur b.b))) out →
+      Recursive.BaseRow Γ.1 (Recursive.Full Γ.1 Γ.2) (.red (app₂ (d.slot (cell r.cur b.slot))
+        (readExpr d traces (cell r.cur b.a)) (readExpr d traces (cell r.cur b.b))) out)) :
+    Red Γ.1 Γ.2 (readExpr d traces (cell r.cur b.e)) (readExpr d traces (cell r.cur b.out)) := by
+  have cl := ops.closed
+  rw [ops.subject, result] at cl ⊢
+  exact Recursive.baseFull (row cl)
+
+variable {m : LevelNorm.Member}
+
+/-- The literal result of an arithmetic row that sends a NatBounded
+request for it. -/
+theorem boundedResult (h : Active params events m r)
+    (store : Store key params pvs heights traces events d)
+    (literals : Literals.checkInventory key = true) (reads : Reads params d Γ.1 traces events)
+    {out : Nat} (sent : record m.selector 3 out 9 ∈ m.reads)
+    (kind : eq m.selector (out + 1) (k 9) ∈ m.zeros)
+    (request : need m.selector 102 [c out] ∈ m.reads) :
+    ∃ v : Literal, readExpr d traces (cell r.cur out) = v.expr ∧
+      v.digits.length = (cell r.cur (out + 2)).val ∧ (cell r.cur (out + 2)).val < 2 ^ 28 ∧
+      natBounded (decode v.digits) := by
+  obtain ⟨v, read, length, bound⟩ := literal h store literals sent kind
+  exact ⟨v, read, length, bound, reads.bounded (h.request request) read⟩
+
+/-- `Rule::complete_nat_sum`: the NatAdd request covers both inputs and
+the output. -/
+theorem sum (h : Active params events m r) (reads : Reads params d Γ.1 traces events)
+    {ia ib iv : Nat} {g : Largest} {a b v : Literal}
+    (readA : readExpr d traces (cell r.cur ia) = a.expr)
+    (lenA : a.digits.length = (cell r.cur g.left).val)
+    (boundA : (cell r.cur g.left).val < 2 ^ 28)
+    (readB : readExpr d traces (cell r.cur ib) = b.expr)
+    (lenB : b.digits.length = (cell r.cur g.right).val)
+    (boundB : (cell r.cur g.right).val < 2 ^ 28)
+    (readV : readExpr d traces (cell r.cur iv) = v.expr)
+    (lenV : v.digits.length = (cell r.cur g.last).val)
+    (boundV : (cell r.cur g.last).val < 2 ^ 28)
+    (zs : ∀ e ∈ g.zeros m.selector, e ∈ m.zeros) (ss : ∀ s ∈ g.splits m.selector, s ∈ m.splits)
+    (sent : need m.selector 96 [c ia, c ib, c iv, g.value, k 0] ∈ m.reads) :
+    Primitive.Sum a b v := by
+  have length := largest h zs ss boundA boundB boundV
+  have request := h.request sent
+  simp only [List.map_cons, List.map_nil, total] at request
+  have add := reads.add request readA readB readV
+  unfold Primitive.Sum
+  rw [lenA, lenB, lenV, ← length]
+  exact add
+
+/-- The NatLogic request of a logic row covers both inputs and the output. -/
+theorem logic (h : Active params events m r) (reads : Reads params d Γ.1 traces events)
+    {ia ib iv : Nat} {kind : F} {g : Largest} {a b v : Literal}
+    (readA : readExpr d traces (cell r.cur ia) = a.expr)
+    (lenA : a.digits.length = (cell r.cur g.left).val)
+    (boundA : (cell r.cur g.left).val < 2 ^ 28)
+    (readB : readExpr d traces (cell r.cur ib) = b.expr)
+    (lenB : b.digits.length = (cell r.cur g.right).val)
+    (boundB : (cell r.cur g.right).val < 2 ^ 28)
+    (readV : readExpr d traces (cell r.cur iv) = v.expr)
+    (lenV : v.digits.length = (cell r.cur g.last).val)
+    (boundV : (cell r.cur g.last).val < 2 ^ 28)
+    (zs : ∀ e ∈ g.zeros m.selector, e ∈ m.zeros) (ss : ∀ s ∈ g.splits m.selector, s ∈ m.splits)
+    (sent : need m.selector 98 [c ia, c ib, c iv, k kind, g.value] ∈ m.reads) :
+    NatLogic a.digits b.digits v.digits kind.val
+      (max (max a.digits.length b.digits.length) v.digits.length) := by
+  have length := largest h zs ss boundA boundB boundV
+  have request := h.request sent
+  simp only [List.map_cons, List.map_nil, total] at request
+  have result := reads.logic request readA readB readV
+  rw [lenA, lenB, lenV, ← length]
+  exact result
+
+/-- The provider message of a Red member is its subject, result and rank. -/
+theorem message_eq {subject result rank : Nat} {x y n : F}
+    (values : [c subject, c result, c rank].map (total params r) = [x, y, n]) :
+    cell r.cur subject = x ∧ cell r.cur result = y ∧ cell r.cur rank = n := by
+  simpa [total] using values
 
 end VLean.K.Judgment.Arithmetic
