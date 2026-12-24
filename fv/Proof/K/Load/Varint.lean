@@ -139,7 +139,21 @@ theorem readNat_run_eq_scanNat (data : ByteArray) (pos : Nat) :
   unfold finishDigits
   cases acc.1 <;> rfl
 
+/-- A proof about a bounded prefix suffices to check a production read at
+the corresponding byte offset. -/
+theorem readNat_run_of_prefix (data : ByteArray) (pos length : Nat)
+    (bytes : List UInt8) (value stop : Nat)
+    (prefix_eq : (data.data.toList.drop pos).take length = bytes)
+    (scan : scanNat (bytes, pos) = some (value, [], stop)) :
+    (readNat data).run pos = some (value, stop) := by
+  rw [readNat_run_eq_scanNat]
+  have h := scanNat_append _ ((data.data.toList.drop pos).drop length) _ _ _ _ scan
+  rw [← prefix_eq, List.take_append_drop] at h
+  rw [h]
+  rfl
+
 #print axioms scanNat_append
 #print axioms readNat_run_eq_scanNat
+#print axioms readNat_run_of_prefix
 
 end VLean.K.Load

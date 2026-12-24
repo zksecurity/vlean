@@ -57,6 +57,30 @@ private theorem validAir_of_filter (data : Array (Array String)) (slots : Nat �
   refine ⟨data[i]!, air, ?_, hdecode, beq_iff_eq.mp hid⟩
   rw [getElem?_pos data i hi, getElem!_pos data i hi]
 
+/-- Check each AIR in a contiguous block at its global VK index. -/
+def AirBlockValid (slots : Nat → Array SetupSlot) (offset : Nat)
+    (data : Array (Array String)) : Prop :=
+  ∀ i < data.size,
+    ((decodeAir data[i]! (slots (offset + i))).filter
+      (fun air => air.id == offset + i)).isSome = true
+
+theorem AirBlockValid.append (slots : Nat → Array SetupSlot) (offset : Nat)
+    (left right : Array (Array String))
+    (hleft : AirBlockValid slots offset left)
+    (hright : AirBlockValid slots (offset + left.size) right) :
+    AirBlockValid slots offset (left ++ right) := by
+  intro i hi
+  rw [getElem!_pos (left ++ right) i hi]
+  by_cases h : i < left.size
+  · rw [Array.getElem_append_left h]
+    simpa only [getElem!_pos left i h] using hleft i h
+  · rw [Array.getElem_append_right (Nat.le_of_not_gt h)]
+    have hi' : i - left.size < right.size := by
+      rw [Array.size_append] at hi
+      omega
+    have sameIndex : offset + left.size + (i - left.size) = offset + i := by omega
+    simpa only [getElem!_pos right (i - left.size) hi', sameIndex] using hright (i - left.size) hi'
+
 namespace Generated
 
 /-- The array supplied by the production circuit loader, in VK order. -/
@@ -67,11 +91,10 @@ def encodedAirs : Array (Array String) :=
 /-- A local success check for every encoded AIR discharges all failure
 conditions of the production circuit loader. -/
 theorem decodeCircuit_isSome_of_each (slots : Nat → Array SetupSlot)
-    (valid : ∀ i < encodedAirs.size,
-      ((decodeAir encodedAirs[i]! (slots i)).filter (fun air => air.id == i)).isSome = true) :
+    (valid : AirBlockValid slots 0 encodedAirs) :
     (decodeCircuit slots).isSome = true := by
   obtain ⟨airs, hdecode, hlength⟩ := decodeAirs_length encodedAirs slots
-    (fun i hi => validAir_of_filter encodedAirs slots i hi (valid i hi))
+    (fun i hi => validAir_of_filter encodedAirs slots i hi (by simpa only [Nat.zero_add] using valid i hi))
   have hsize : encodedAirs.size = providerAir := by decide +kernel
   unfold decodeCircuit
   change (do
@@ -87,6 +110,7 @@ theorem decodeCircuit_isSome_of_each (slots : Nat → Array SetupSlot)
 end Generated
 
 #print axioms decodeAirs_length
+#print axioms AirBlockValid.append
 #print axioms Generated.decodeCircuit_isSome_of_each
 
 end VLean.K
