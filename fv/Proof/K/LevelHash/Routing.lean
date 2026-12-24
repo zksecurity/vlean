@@ -109,10 +109,12 @@ def terminalLength : Swirl.Expr := .mul (c 0) (.mul (minus (c 8) (c 5)) (c 9))
 def digestEq (gate : Swirl.Expr) (out : Nat) (i : Nat) : Swirl.Expr :=
   .mul gate (.sub (c (20 + i)) (c (out + i)))
 
+def Kind.codeCheck (k : Kind) : Swirl.Expr :=
+  .mul (c 0) (if k = .zero then c 2 else .sub (c 2) (.lit (Swirl.ofNat k.code)))
+
 def Route.constraints (route : Route) : List Swirl.Expr :=
   route.off :: match route with
-  | .level .zero => [.mul (c 0) (c 2)]
-  | .level k => [.mul (c 0) (.sub (c 2) (.lit (ofNat k.code)))]
+  | .level k => [k.codeCheck]
   | .terminal => [terminalProduct, terminalLength]
   | .chain =>
     nonempty :: (List.range 8).map (digestEq nilGate 12) ++ (List.range 8).map (digestEq (c 7) 44)
