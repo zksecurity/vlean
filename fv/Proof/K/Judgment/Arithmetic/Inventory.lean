@@ -7,9 +7,12 @@ circuit, in the order of `crates/vlean-circuit/src/groups.rs`. AIR 221 is
 223 is `group-natural-product`. The polynomials and requests come from
 `Rule::natural_constructor`, `Rule::natural_reduction` and
 `Rule::complete_nat_sum` in `crates/vlean-circuit/src/rule/natural.rs`,
-with `Rule::premise`, `Rule::optional`, `Rule::implicit_pin` and
-`Rule::literal_member` in `crates/vlean-circuit/src/rule.rs` and
-`Spec::maximum` and `Spec::less_than` in `crates/vlean-circuit/src/air.rs`.
+`Rule::power_reduction` in `rule/power.rs`, `Rule::shift_reduction` and
+`Rule::shift_count` in `rule/shift.rs` and `Rule::literal_length` and
+`Rule::product_digit` in `rule/product.rs`, with `Rule::premise`,
+`Rule::optional`, `Rule::implicit_pin` and `Rule::literal_member` in
+`crates/vlean-circuit/src/rule.rs` and `Spec::maximum`, `Spec::less_than`,
+`Spec::is_zero` and `Spec::bits` in `crates/vlean-circuit/src/air.rs`.
 
 A member lays its schema fields out after the selectors in alphabetical
 order: an expression takes its identifier and eight fields, a slot its
