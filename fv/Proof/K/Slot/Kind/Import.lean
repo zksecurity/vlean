@@ -76,7 +76,7 @@ theorem import_kind (batch : Batch key params pvs heights traces events)
     (chain : Interface.RecChain log events)
     (source : SourceRow key params events 27 id [] route a r out)
     (slot : ((7, id :: kind :: tail), (1 : F)) ∈ events) :
-    (tag log (route.entry params r).info = kind + 64) ∨
+    (kind.val ≤ 6 ∧ tag log (route.entry params r).info = kind + 64) ∨
     (∃ i : Fin 4, (route.entry params r).address = paramDigest params (1392 + 32 * i.val) ∧
       kind = ofNat (7 + i.val)) := by
   obtain ⟨⟨_, actual⟩, addr⟩ := slot_request source inv
@@ -95,9 +95,13 @@ theorem import_kind (batch : Batch key params pvs heights traces events)
     obtain ⟨_, _, opened, _⟩ := p.opening_tagged layout compress source.accepted
       source.included on chain
     rw [eq, read_row, tag]
-    change ((blocks log (Point.digest r 50)).headD []).headD 0 = _
+    change (code route).val ≤ 6 ∧ ((blocks log (Point.digest r 50)).headD []).headD 0 = _
     rw [blocks_of_absorb good opened]
-    exact plan_tag listed plan
+    refine ⟨?_, plan_tag listed plan⟩
+    simp only [importRoutes, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
+      List.mem_map, List.mem_range] at listed
+    rcases listed with (rfl | rfl | rfl | rfl | rfl | rfl | rfl) | ⟨i, hi, rfl⟩ <;>
+      first | decide | simp [Interface.plan] at plan
   · right
     refine ⟨⟨i, hi⟩, ?_, ?_⟩
     · have eq : (route.entry params r).address = (Limbs.row 43).read params r := by
