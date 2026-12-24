@@ -19,7 +19,7 @@ open Judgment.Normal (Active const_read tagTests)
 open Judgment.Stuck (array_nil array_snoc)
 open LevelNorm (on)
 open Nested.Occur (splitAt)
-open Family.Recursive (Keyed ReadsTelescope fvar_read app_read gated_request)
+open Family.Recursive (Keyed Describes ReadsTelescope fvar_read app_read gated_request)
 open CoreSoundness.Locality (Kept)
 
 local notation "c" => Swirl.Expr.cur

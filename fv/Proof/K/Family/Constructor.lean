@@ -24,7 +24,7 @@ open Swirl J0 Core Core.Families
 open Expressions hiding childDifference
 open Judgment.Application (Store)
 open Judgment.Normal (Active add_val const_read)
-open Family.Recursive (Keyed)
+open Family.Recursive (Keyed CountsUniverses CountsIndices readsTarget)
 open Nested.Occur (SlotTests bit)
 
 local notation "c" => Swirl.Expr.cur

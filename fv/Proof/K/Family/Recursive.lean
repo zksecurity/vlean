@@ -51,15 +51,16 @@ theorem Checks.helpers (checks : Checks key) (store : Store key params pvs heigh
     apps := Judgment.Quotient.readsApps store checks.apps }
 
 /-- What the caller supplies for a request with the given family key and
-rank: the block that the key describes, the members that the admission rows
-of that key admit, and the meaning of telescopes and judgments of smaller
-rank in the staged context. -/
+rank. The arrays name the block, and recorded slot and target requests
+carry the corresponding counts. Smaller telescopes and judgments are
+interpreted in the staged context. -/
 structure Premises (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Decoders)
     (annotations : Nat → Option Nat) (Γ : Context) (b : Block)
     (block recs ps levels pre motives : F) (rank : Nat) : Prop where
   keyed : Keyed d traces b block recs levels
-  admits : AdmitsMembers params events b block recs ps levels pre motives
+  universes : CountsUniverses d events b
+  indices : CountsIndices events b block recs ps levels pre motives
   telescopes : ReadsTelescope annotations Γ d traces events rank
   below : Point.Below key params pvs traces events (d.reading traces) Γ rank
 
@@ -85,7 +86,7 @@ theorem folds (checks : Checks key) (batch : Batch key params pvs heights traces
   folds_of_request store (checks.helpers store tests)
     (Judgment.Routing.of_batch batch checks.judgments checks.ranks) checks.rows premises.keyed
     (readsTarget store reader checks.rows checks.get checks.apps checks.levels checks.levelParams
-      premises.keyed premises.admits) premises.telescopes premises.below sent
+      premises.keyed premises.universes premises.indices) premises.telescopes premises.below sent
 
 /-- A `FamilyHyps` request gives the field fold of a mutual block, and the
 separation of docs/rules.md §9.3 when the constructor row's requests for the
