@@ -25,8 +25,6 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
   {d : Decoders} {r : Frame}
 
-private theorem sub_zero {x y : F} (zero : x - y = 0) : x = y := by grind
-
 /-- The limb of `u` in `nat-product-inner-step`: zero at the index zero,
 and the limb at the earlier index otherwise. -/
 private theorem earlier (h : Active params events innerStep r) {w : Literal}
@@ -160,12 +158,12 @@ theorem inner_of_request (store : Store key params pvs heights traces events d)
           (by rw [← dv]; exact digit_lt _ _)
           (h.column (rhs := c 18 *ₑ k 4096 +ₑ c 21) (by decide))
           (h.column (rhs := c 33 *ₑ k 4096 +ₑ c 36) (by decide))
-          (sub_zero (h.poly (e := c 21 *ₑ c 33 -ₑ c 131) (by decide)))
-          (sub_zero (h.poly (e := c 18 *ₑ c 36 -ₑ c 132) (by decide)))
-          (sub_zero (h.poly (e := c 131 +ₑ c 132 -ₑ (c 45 *ₑ k 4096 +ₑ c 48)) (by decide)))
-          (sub_zero (h.poly (e := c 21 *ₑ c 36 -ₑ c 133) (by decide)))
-          (sub_zero (h.poly (e := c 18 *ₑ c 33 -ₑ c 134) (by decide)))
-          (sub_zero (h.poly (e := c 42 +ₑ c 48 *ₑ k 4096 +ₑ c 57 +ₑ c 133 -ₑ
+          (eq_of_sub (h.poly (e := c 21 *ₑ c 33 -ₑ c 131) (by decide)))
+          (eq_of_sub (h.poly (e := c 18 *ₑ c 36 -ₑ c 132) (by decide)))
+          (eq_of_sub (h.poly (e := c 131 +ₑ c 132 -ₑ (c 45 *ₑ k 4096 +ₑ c 48)) (by decide)))
+          (eq_of_sub (h.poly (e := c 21 *ₑ c 36 -ₑ c 133) (by decide)))
+          (eq_of_sub (h.poly (e := c 18 *ₑ c 33 -ₑ c 134) (by decide)))
+          (eq_of_sub (h.poly (e := c 42 +ₑ c 48 *ₑ k 4096 +ₑ c 57 +ₑ c 133 -ₑ
             (c 39 *ₑ k 16777216 +ₑ c 60)) (by decide)))
           (h.column (rhs := c 39 +ₑ c 45 +ₑ c 134) (by decide))
       rw [← db, ← dv, ← du] at limb

@@ -51,6 +51,8 @@ theorem le_of_range {left right diff : F} (leftBound : left.val ≤ 2 ^ 28)
   rw [Fin.val_add, Nat.mod_eq_of_lt (by omega : left.val + diff.val < 2013265921)] at val
   omega
 
+theorem eq_of_sub {x y : F} (zero : x - y = 0) : x = y := by grind
+
 theorem val_add {x y : F} (small : x.val + y.val < 2013265921) : (x + y).val = x.val + y.val := by
   rw [Fin.val_add, Nat.mod_eq_of_lt small]
 
