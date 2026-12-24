@@ -1,5 +1,5 @@
 {
-  "challenge_module": "Spec.J0.Challenge",
+  "challenge_module": "Proof.J0.Reference.Challenge",
   "solution_module": "Proof.J0.Solution",
   "theorem_names": [
     "VLean.J0.verifier_lookups",

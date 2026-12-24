@@ -1,6 +1,6 @@
 /-
 J0, the join over link proofs. From a satisfying trace of the exported
-application AIRs with the boundary of Spec.J0.Boundary, recover an actual
+application AIRs with the boundary of Proof.J0.Reference.Boundary, recover an actual
 join of the verified child statements, check their key profiles and justify
 compression, range and power lookups. A false accumulator statement with
 true children then implies a bad compression event in the same execution.
@@ -13,7 +13,7 @@ read per index. The consumer pins J0's public key profile and link cache.
 The probability of Bad, the recursive verifier and the permutation are
 outside this challenge.
 
-verify.py regenerates Spec.J0.Generated using the production key and checks
+verify.py regenerates Proof.J0.Reference.Generated using the production key and checks
 the J0 pre-hash and both link pins against
 crates/vlean-join/tests/join/tests/production_key_pins.json.
 The exporter is crates/vlean-join/examples/export_j0_vk.rs. CheckJ0.lean
@@ -23,7 +23,7 @@ with the backend. The exporter checks the link DAG's public variables,
 the shared registers and the upper bound on the number of stock events.
 The semantics use the versions of stark-backend and openvm pinned in Cargo.lock.
 -/
-import Spec.J0.Boundary
+import Proof.J0.Reference.Boundary
 
 set_option autoImplicit false
 namespace VLean.J0

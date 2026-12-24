@@ -1,7 +1,7 @@
 /- Differential test for the concrete J0 verifying key. Run by verify.py. -/
 import Lean.Data.Json
-import Spec.J0.Generated
-import Spec.J0.Join
+import Proof.J0.Reference.Generated
+import Proof.J0.Reference.Join
 
 set_option autoImplicit false
 open VLean.Swirl VLean.J0.Generated

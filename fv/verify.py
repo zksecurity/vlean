@@ -153,8 +153,8 @@ require(hashlib.sha256(evaluator.read_bytes()).hexdigest() ==
         "Review the J0 reference evaluator")
 j0_export = ["cargo", "run", "--locked", "--release", "--quiet", "-p", "vlean-join",
              "--example", "export_j0_vk"]
-require(subprocess.check_output(j0_export, cwd=root.parent) == Path("Spec/J0/Generated.lean").read_bytes(),
-        "J0 verifying key export differs from Spec/J0/Generated.lean")
+require(subprocess.check_output(j0_export, cwd=root.parent) == Path("Proof/J0/Reference/Generated.lean").read_bytes(),
+        "J0 verifying key export differs from Proof/J0/Reference/Generated.lean")
 require(subprocess.check_output([*j0_export, "--", "--recursive"], cwd=root.parent) ==
         Path("Proof/J/Generated.lean").read_bytes(),
         "Recursive join export differs from Proof/J/Generated.lean")
@@ -207,23 +207,30 @@ require(all(p and Path(p).resolve() in allowed for p in src_path.split(os.pathse
 
 configs = {p: read_json(p) for p in challenge_paths}
 modules = {".".join(p.with_suffix("").parts): p for p in Path("Spec").rglob("*.lean")}
+j0_reference = Path("Proof/J0/Reference")
+j0_challenge = "Proof.J0.Reference.Challenge"
 for path, cfg in configs.items():
     require(set(cfg) == {"challenge_module", "solution_module", "theorem_names", "permitted_axioms"},
             f"{path}: unexpected challenge configuration keys")
     module = cfg["challenge_module"]
-    require(module.startswith("Spec.") and module in modules, f"{path}: expected a module under Spec.")
+    if path.stem == "j0":
+        require(module == j0_challenge and cfg["solution_module"] == "Proof.J0.Solution",
+                "Unexpected J0 reference or solution")
+    else:
+        require(module in modules, f"{path}: expected a module under Spec.")
     require(cfg["solution_module"].startswith("Proof."), f"{path}: solution_module must start with Proof.")
     require(isinstance(cfg["permitted_axioms"], list) and
             set(cfg["permitted_axioms"]) == {"propext", "Quot.sound", "Classical.choice"},
             f"{path}: unexpected permitted_axioms")
 covered = {cfg["challenge_module"] for cfg in configs.values()}
+require(j0_challenge in covered, "Missing J0 comparator check")
 for module, source in modules.items():
     if source.name == "Challenge.lean":
         require(module in covered, f"Missing comparator configuration for {module}")
 
 require(all(p.resolve().is_relative_to(root / "Spec") for p in modules.values()),
         "Expected trusted sources under Spec/")
-pending = [modules[module] for module in sorted(covered)]
+pending = [modules[module] for module in sorted(covered - {j0_challenge})]
 seen = set()
 
 def source_imports(source):
@@ -246,8 +253,18 @@ with ThreadPoolExecutor(max_workers=6) as executor:
         pending = [Path(line) for imports in executor.map(source_imports, frontier)
                    for line in imports]
 
-# Only the standalone goal can import VCVio. Keep the comparator challenges'
-# source closure restricted to the same toolchain, Spec and con-leche as before.
+# Check the local J0 comparator independently. Its reference can see the same
+# four files, the SWIRL interpreter and Init. No Spec module can see J0.
+reference_files = {j0_reference / f"{name}.lean" for name in ("Challenge", "Boundary", "Join", "Generated")}
+require(set(j0_reference.rglob("*.lean")) == reference_files, "Unexpected J0 reference files")
+reference_imports = {root / path for path in reference_files} | {
+    root / "Spec/Swirl/Expr.lean", toolchain / "src/lean/Init.lean"}
+for source in reference_files:
+    require(source.resolve() == root / source, f"Unexpected J0 reference path: {source}")
+    for line in source_imports(source):
+        require(Path(line).resolve() in reference_imports, f"Unexpected import from {source}: {line}")
+
+# Only the standalone goal can import VCVio.
 goal = modules["Spec.EndToEnd"].resolve()
 standalone = {path.resolve() for name, path in modules.items()
               if name == "Spec.EndToEnd" or name.startswith("Spec.EndToEnd.")}
@@ -279,7 +296,7 @@ require(external == {sampler},
 seen.update(visited)
 unreachable = sorted(str(path) for path in modules.values() if path.resolve() not in seen)
 require(not unreachable, f"Trusted sources outside the challenge import closure: {', '.join(unreachable)}")
-subprocess.run(["lake", "build", "Spec"], check=True)
+subprocess.run(["lake", "build", "Spec", "+" + j0_challenge + ":olean"], check=True)
 samples = subprocess.check_output([*j0_export, "--", "--samples"], cwd=root.parent)
 subprocess.run(["lake", "env", "lean", "--run", "CheckJ0.lean"], input=samples, check=True)
 # Only this external comparison reads the export format. Large literals use

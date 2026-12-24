@@ -201,7 +201,7 @@ not circuit execution, hashing or batch verification.
 
 ## J0 circuit soundness
 
-The [J0 challenge](Spec/J0/Challenge.lean) starts with an extracted witness for
+The [J0 challenge](Proof/J0/Reference/Challenge.lean) starts with an extracted witness for
 the first join layer over link proofs. Its main results separate circuit
 execution from the cryptographic argument.
 
@@ -231,10 +231,11 @@ byte 255 and both five-bit and power lookups at 31. These witnesses
 demonstrate satisfiability of the modeled slice. They
 make no claim that the omitted verifier generated those inputs.
 
-Read [Join](Spec/J0/Join.lean) for the claim, [Boundary](Spec/J0/Boundary.lean)
+Read [Join](Proof/J0/Reference/Join.lean) for the claim, [Boundary](Proof/J0/Reference/Boundary.lean)
 for the extraction assumptions and [Expr](Spec/Swirl/Expr.lean) for the
-interpreter. The only circuit data in the trusted specification is the
-[generated key export](Spec/J0/Generated.lean). The readable row layouts,
+interpreter. The [generated key export](Proof/J0/Reference/Generated.lean) and
+the J0 comparator reference live with the local proof. Neither the end-to-end
+game nor the admission rule imports them. The readable row layouts,
 message matching rules and inductions are in [Proof/J0](Proof/J0) and
 [Proof/Swirl](Proof/Swirl). The [solution](Proof/J0/Solution.lean) assembles
 the local results.
@@ -351,12 +352,19 @@ A coarse upper bound adds the number of provider rows across the tree
 and at most `10 + 2 * path.length` opening calls to setup, prover and
 claim encoding costs. The game makes no efficiency claim about expanding a shared DAG.
 
-**What remains?** The soundness goal takes all four circuit exports as data.
-It imports no generated key. The [J0 example](Proof/J0/Encoding.lean) builds
-a `RecursiveCircuit` from the existing export. A production instantiation
-still needs the remaining exports, setup and consumer encoders. Exports must
-cover all shared interactions. In particular L must include its stock
-VerifierPvsAir so the consistency tuple balances locally. Check the bounds
+**Production inputs.** The soundness goal takes all four circuit exports as data.
+It imports no generated key. The [J0 adapter](Proof/J0/Encoding.lean) and the
+generated [J](Proof/J/Generated.lean) and [L](Proof/L/Generated.lean) modules
+each provide a `RecursiveCircuit`. The J exporter compares every shared
+application AIR with J0 and exports the distinct key AIR and all four pins.
+L includes VerifierPvsAir so the consistency tuple balances locally.
+Its setup recomputes four tagged headers in addition to NODE and EMPTY.
+The [link exporter](../crates/vlean-join/examples/export_j0_vk/link.rs)
+checks the omitted register inventory and the child public variable reads.
+`verify.py` regenerates all three keys and compares the results byte for byte.
+
+**What remains?** The production instantiation still needs the kernel export,
+kernel setup and consumer encoders. Check the bounds
 against the full register inventory and height limits, as the J0 exporter
 does. The lookup proofs must rule out field wraparound, for example by
 bounding unit requests per key below the characteristic. Check public-value
@@ -386,8 +394,10 @@ bridges, run `lake build Spec.EndToEnd Proof.J0.Game` from `fv/`.
 ## Trusted and untrusted
 
 `fv/Spec` is trusted: the rules, the admission relation, the translation, the
-reserved records and the generated data files. `fv/Proof` is untrusted and
-checked by the kernel. The proof derives the headline from three tiered
+reserved records and the generated data files. The J0 comparator separately
+uses the four [reference files](Proof/J0/Reference) under the local proof.
+Its eight theorem statements are checked against the solution. The rest of
+`fv/Proof` is untrusted and checked by the kernel. The proof derives the headline from three tiered
 model constructions and a proof that every admitted declaration lies in the
 widest of their coverage fragments. Those fragments, the tiered theorems and
 all other witnesses and controls (per-operation arithmetic and string

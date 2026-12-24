@@ -4,8 +4,8 @@ The inputs describe the claims exposed by the recursive verifier, in proof
 index order. In particular the children's key values are inputs to check.
 See crates/vlean-join/src/air.rs and the shared registers in Generated.lean.
 -/
-import Spec.J0.Join
-import Spec.J0.Generated
+import Proof.J0.Reference.Join
+import Proof.J0.Reference.Generated
 
 set_option autoImplicit false
 namespace VLean.J0

@@ -741,7 +741,7 @@ fn main() -> Result<()> {
     let params = &vk.inner.params;
     let max_log = params.log_stacked_height();
     ensure!(params.l_skip <= max_log, "skip exceeds the maximum height");
-    // The upper bound on the number of stock events in Spec.J0.Boundary
+    // The upper bound on the number of stock events in Proof.J0.Reference.Boundary
     // even allows all interaction slots at the maximum height.
     let slots: usize = airs
         .iter()

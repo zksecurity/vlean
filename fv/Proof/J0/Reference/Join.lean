@@ -15,7 +15,7 @@ that transcript gives binding without assuming global injectivity.
 
 The layer's AIRs start their hashes from precomputed constants. `Setup.Logged`
 lists the setup hash facts that tie those constants to the transcript.
-`circuit_sound` in Spec.J0.Challenge states the connection between the
+`circuit_sound` in Proof.J0.Reference.Challenge states the connection between the
 exported circuit and `ValidJoin`.
 -/
 import Init
