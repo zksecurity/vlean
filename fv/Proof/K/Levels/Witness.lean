@@ -192,13 +192,3 @@ theorem last_isZero : (decode rows 8).isZero = true :=
   (interprets store 6 8 _ last_read).isZero_of_flag (by decide +kernel)
 
 end VLean.K.Levels.Witness
-
-#print axioms VLean.K.Levels.Witness.accepted
-#print axioms VLean.K.Levels.Witness.kinds
-#print axioms VLean.K.Levels.Witness.lookups
-#print axioms VLean.K.Levels.Witness.level_bus_balanced
-#print axioms VLean.K.Levels.Witness.decoded
-#print axioms VLean.K.Levels.Witness.flags
-#print axioms VLean.K.Levels.Witness.interprets
-#print axioms VLean.K.Levels.Witness.last_read
-#print axioms VLean.K.Levels.Witness.last_isZero

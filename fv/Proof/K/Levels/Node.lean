@@ -94,7 +94,7 @@ private theorem accepted_row {key : OracleCircuit} {params : Array F}
   exact ⟨pv, Range.evaluated_row evaluation airAt traceAt pvAt hj⟩
 
 /-- The index and the lpb of a live row are 28-bit values. -/
-private theorem bounds_of_read {key : OracleCircuit} {params : Array F}
+theorem bounds_of_read {key : OracleCircuit} {params : Array F}
     {pvs : List (Array F)} {heights : List (Option Nat)} {traces : List (Option Trace)}
     {events : List Event} {trace : Trace} {j : Nat} {id : F} {fields : List F}
     (level : checkAir key = true)
@@ -124,9 +124,9 @@ private theorem child_of_lookup {key : OracleCircuit} {params : Array F}
     (sent : ((4, [index, kind, x, y, lpb, zero, positive]), (1 : F)) ∈ events) :
     Flagged traces index lpb zero positive ∧ index.val < 2 ^ 28 ∧ lpb.val < 2 ^ 28 := by
   obtain ⟨s, trace, j, bus, found⟩ :=
-    lookup_of_evaluate decoded checked evaluation balanced boundaryBus (.inr rfl) sent
+    lookup_of_evaluate decoded checked evaluation balanced boundaryBus (by decide : 4 ∈ storeBuses) sent
   cases s with
-  | expr _ => simp [Store.bus] at bus
+  | expr _ | exprArray | levelArray | slot => simp [Store.bus] at bus
   | level =>
     have fields : [kind, x, y, lpb, zero, positive] =
         [cell (frameAt trace #[] j).cur 7, cell (frameAt trace #[] j).cur 8,

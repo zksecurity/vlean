@@ -95,9 +95,9 @@ theorem Interprets.lookup {key : OracleCircuit} {params : Array F}
       fields = [cell row 7, cell row 8, cell row 9, cell row 10, cell row 11, cell row 12] ∧
       Denotes traces read id row := by
   obtain ⟨s, trace, j, bus, found⟩ :=
-    lookup_of_evaluate decoded checked evaluation balanced boundaryBus (.inr rfl) sent
+    lookup_of_evaluate decoded checked evaluation balanced boundaryBus (by decide : 4 ∈ storeBuses) sent
   cases s with
-  | expr _ => simp [Store.bus] at bus
+  | expr _ | exprArray | levelArray | slot => simp [Store.bus] at bus
   | level => exact ⟨_, found.indexEq, found.fieldsEq, interprets trace j id fields found⟩
 
 /-- The level that theorem admission requests for the sort of its type is
@@ -110,15 +110,3 @@ theorem theorem_admission_level_isZero {r : Frame} {traces : List (Option Trace)
   exact (interprets trace j _ _ found).isZero_of_flag flag
 
 end VLean.K.Levels
-
-#print axioms VLean.K.Levels.air_of_check
-#print axioms VLean.K.Levels.candidate_of_decoded
-#print axioms VLean.K.Levels.equations_of_row
-#print axioms VLean.K.Levels.node_of_read
-#print axioms VLean.K.Levels.interprets_of_nodes
-#print axioms VLean.K.Levels.rowAt_of_read
-#print axioms VLean.K.Levels.read_interprets
-#print axioms VLean.K.Levels.levels_of_evaluate
-#print axioms VLean.K.Levels.Interprets.agree
-#print axioms VLean.K.Levels.Interprets.lookup
-#print axioms VLean.K.Levels.theorem_admission_level_isZero
