@@ -35,9 +35,11 @@ def genHdr : Member :=
     zeros := [eq 0 157 (c 121 +ₑ c 130), eq 0 164 (c 121 +ₑ c 130), eq 0 143 (c 121), eq 0 94 (c 136),
       eq 0 193 (c 136), eq 0 174 (c 102 +ₑ c 136), on 0 (c 210),
       on 0 ((k (-2) +ₑ c 77) *ₑ c 220),
-      on 0 (((k (-2) +ₑ c 77) *ₑ c 221) -ₑ (k 1 +ₑ (c 220 *ₑ k (-1)))), eq 0 96 (c 220)]
+      on 0 (((k (-2) +ₑ c 77) *ₑ c 221) -ₑ (k 1 +ₑ (c 220 *ₑ k (-1)))), eq 0 96 (c 220),
+      eq 0 71 (c 102), on 0 (c 72)]
     reads := [record 0 5 153 7, record 0 5 160 7, record 0 5 139 7, record 0 6 90 6, record 0 6 189 6,
-      record 0 6 170 6, record 0 4 195 7, record 0 4 209 7, need 0 197 [c 160, c 121, c 139],
+      record 0 6 170 6, record 0 4 195 7, record 0 4 209 7, record 0 4 70 7,
+      need 0 197 [c 160, c 121, c 139],
       need 0 48 [c 90, k 0], need 0 48 [c 189, c 102], need 0 48 [c 170, k 0], need 0 214 [c 195, c 209, c 77]]
     splits := [natural 0 115, natural 0 118, natural 0 130, natural 0 133, natural 0 121, natural 0 136,
       natural 0 102] }
