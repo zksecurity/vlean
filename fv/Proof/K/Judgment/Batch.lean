@@ -1,3 +1,4 @@
+import Proof.K.Judgment.NatLogic
 import Proof.K.Judgment.NatWords
 import Proof.K.Judgment.Induction
 import Proof.K.Judgment.Fact
@@ -73,6 +74,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   structures : StructureEq.checkInventory key = true
   iota : Iota.Checks key
   quotient : Quotient.checkInventory key = true
+  logic : NatLogic.checkLayout key = true
   words : NatWords.checkInventory key = true
   natAdd : NatAdd.checkInventory key = true
   arithmetic : Arithmetic.checkInventory key = true
@@ -243,7 +245,10 @@ theorem judgments_of_batch {limit : Nat}
   have wordReads : Arithmetic.Helpers d traces events := by
     obtain ⟨base, rfl⟩ := canonical
     have chain := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp inv.natAdd).1).2
-    exact ⟨helpers, NatWords.unit_digit batch inv.literals inv.expressions inv.commitments compress good,
+    have digit : NatLogic.ReadsDigit (Literals.decoders key params events base) traces events :=
+      NatWords.unit_digit batch inv.literals inv.expressions inv.commitments compress good
+    exact ⟨helpers, NatLogic.readsLogic localStore inv.logic inv.literals digit,
+      NatLogic.readsShift localStore inv.logic inv.literals digit, digit,
       NatWords.unit_add localStore chain inv.literals inv.commitments compress good,
       NatWords.unit_words batch inv.words inv.literals inv.expressions inv.commitments compress good⟩
   have arithReads : Arithmetic.Reads params d Γ.1 traces events :=

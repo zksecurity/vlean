@@ -31,8 +31,3 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
   IO.println s!"Matched all five AIR 225 layouts and rejected {controls.length} mutations"
 
 end VLean.K.Judgment.NatLogic
-
-def main : IO Unit := do
-  let some key := VLean.K.Generated.decodeCheckedKernel VLean.K.Generated.candidateSlots
-    | throw (IO.userError "Could not decode the production K key")
-  VLean.K.Judgment.NatLogic.checkConcrete key

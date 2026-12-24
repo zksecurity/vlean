@@ -56,19 +56,19 @@ structure Operations (d : Decoders) (traces : List (Option Trace)) (events : Lis
   product : ∀ {a b s : F}, ((97, [a, b, s]), (1 : F)) ∈ events →
     ∃ x y v : Literal, readExpr d traces a = x.expr ∧ readExpr d traces b = y.expr ∧
       readExpr d traces s = v.expr ∧ NatProduct x.digits y.digits v.digits
-  logic : ∀ {a b s kind n : F} {x y v : Literal}, ((98, [a, b, s, kind, n]), (1 : F)) ∈ events →
-    readExpr d traces a = x.expr → readExpr d traces b = y.expr →
-    readExpr d traces s = v.expr → NatLogic x.digits y.digits v.digits kind.val n.val
   power : ∀ {a lo hi s : F}, ((100, [a, lo, hi, s]), (1 : F)) ∈ events →
     ∃ x v : Literal, readExpr d traces a = x.expr ∧ readExpr d traces s = v.expr ∧
       NatPower x.digits lo.val hi.val v.digits
+
+structure Helpers (d : Decoders) (traces : List (Option Trace)) (events : List Event) : Prop
+    extends Operations d traces events where
+  logic : ∀ {a b s kind n : F} {x y v : Literal}, ((98, [a, b, s, kind, n]), (1 : F)) ∈ events →
+    readExpr d traces a = x.expr → readExpr d traces b = y.expr →
+    readExpr d traces s = v.expr → NatLogic x.digits y.digits v.digits kind.val n.val
   shift : ∀ {a s q bits n : F} {right : Bool} {x v : Literal},
     ((99, [a, s, q, bits, if right then 1 else 0, n]), (1 : F)) ∈ events →
     readExpr d traces a = x.expr → readExpr d traces s = v.expr →
     NatShift x.digits v.digits q.val bits.val right n.val
-
-structure Helpers (d : Decoders) (traces : List (Option Trace)) (events : List Event) : Prop
-    extends Operations d traces events where
   digit : ∀ {id pos value : F} {x : Literal}, ((95, [id, pos, value]), (1 : F)) ∈ events →
     readExpr d traces id = x.expr → digit x.digits pos.val = value.val
   add : ∀ {a b s n : F} {x y v : Literal}, ((96, [a, b, s, n, 0]), (1 : F)) ∈ events →

@@ -2331,6 +2331,12 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Schedule.produced",
             "VLean.K.Schedule.producers_of_imports",
         ],
+        "Proof.K.Judgment.NatLogic.Logic": [
+            "VLean.K.Judgment.NatLogic.readsLogic",
+        ],
+        "Proof.K.Judgment.NatLogic.Shift": [
+            "VLean.K.Judgment.NatLogic.readsShift",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
