@@ -201,6 +201,4 @@ theorem import_stream_sound {s : Setup} {p : Pins} {parent : Roots} {log : Log}
   rw [← counter] at header
   exact ⟨cores, .step header folded, fun core mem => root ▸ all core mem⟩
 
-#print axioms import_stream_sound
-
 end VLean.L

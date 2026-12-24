@@ -23,6 +23,4 @@ theorem circuit_sound (s : Setup) (log : J0.Log) (p : Pins)
     · exact export_tree_sound route sat.1 setup (by simp) sent
   exact ⟨auth, link_holds good (child auth) importHash opened exportImage kind oldFold newFold⟩
 
-#print axioms circuit_sound
-
 end VLean.L

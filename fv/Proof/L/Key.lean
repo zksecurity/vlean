@@ -68,6 +68,4 @@ theorem air0_consistency_preHash {params : Array F} {r : Frame} {out : List Even
   simpa only [Received, emit, preInteraction, List.map_cons, List.map_map,
     total, msg.1, live, mapEq] using pre
 
-#print axioms air0_consistency_preHash
-
 end VLean.L

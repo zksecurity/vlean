@@ -261,6 +261,4 @@ theorem statement_links {s : Setup} {p : Pins} {parent : Roots} {log : Log}
       simpa only [Sent, emit, List.map_append, List.map_cons, List.map_nil, total,
         b, (emit_cols _ _ _).1, exportsEq, c, image, unpack] using ht
 
-#print axioms authenticated_preHash
-
 end VLean.L

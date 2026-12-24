@@ -1,6 +1,7 @@
 /- Differential check of the Lean decoder and frozen row evaluator against
 direct production DAG evaluation. Run with `lake env lean --run Proof/K/Check.lean`. -/
 import Proof.K.CandidateSlots
+import Proof.K.Bounds
 
 set_option autoImplicit false
 namespace VLean.K
@@ -58,9 +59,9 @@ private def instantiateAir (params : Array F) (air : Air) :
   return (zeros, interactions)
 
 def checkConcrete : IO Unit := do
-  let some key := Generated.concreteCircuit
+  let some key := Generated.decodeCircuitChecked (fun _ => #[])
     | throw (IO.userError "K DAG decoding failed")
-  let some candidate := Generated.candidateCircuit
+  let some candidate := Generated.decodeCircuitChecked Generated.candidateSlots
     | throw (IO.userError "K candidate slot decoding failed")
   let params := Generated.concreteParams
   for i in [:Generated.providerAir] do

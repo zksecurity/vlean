@@ -62,6 +62,4 @@ theorem soundness_of_recursiveChecked (perm : Equiv.Perm EndToEnd.Block)
     (accepted_of_recursiveChecked perm seen s p airCount imports exports preHash out w
       size outSize pv checked) child
 
-#print axioms soundness_of_recursiveChecked
-
 end VLean.L

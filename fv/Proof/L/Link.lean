@@ -54,8 +54,4 @@ theorem link_holds {log : Log} {valid : Digest → Prop} {out : Roots}
   · exact validImage
   · exact (good_node good node).mpr ⟨validAnchor, validImage⟩
 
-#print axioms Imports.unique
-#print axioms ExportImage.opens
-#print axioms link_holds
-
 end VLean.L

@@ -223,6 +223,4 @@ theorem export_tree_sound {s : Setup} {p : Pins} {parent : Roots} {log : Log}
           (fun j k x y hk hx h => ih k.val (hn ▸ hk) j k x y rfl hx h)
   exact descend n.val i n ex im rfl hex sent
 
-#print axioms export_tree_sound
-
 end VLean.L

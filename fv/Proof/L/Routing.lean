@@ -479,6 +479,4 @@ theorem routing {s : Setup} {log : Log} {p : Pins} {out : Roots}
   · intro msg h
     exact (forward 17 msg h).range
 
-#print axioms routing
-
 end VLean.L

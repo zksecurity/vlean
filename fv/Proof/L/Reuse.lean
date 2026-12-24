@@ -159,7 +159,4 @@ theorem power_height {s : AirShape} {params pvs : Array F}
     (hk : k ≤ 21) : k ≤ 19 :=
   counter_height (last := 31) h hk (by decide) (by decide) (by decide) (by decide)
 
-#print axioms path_row
-#print axioms double_row
-
 end VLean.L

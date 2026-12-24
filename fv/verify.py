@@ -542,6 +542,67 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.experiment_hasModel",
             "VLean.EndToEnd.soundness_of_acceptance",
         ],
+        "Proof.EndToEnd.Setup": [
+            "VLean.EndToEnd.concrete_preHash_injective",
+            "VLean.EndToEnd.Prepared.distinct",
+            "VLean.EndToEnd.prepared_of_mem_support",
+        ],
+        "Proof.EndToEnd.KernelChild": [
+            "VLean.EndToEnd.kernel_shapes_of_decode",
+            "VLean.EndToEnd.kernel_frame",
+            "VLean.EndToEnd.kernel_child_frame",
+            "VLean.EndToEnd.kernel_witness_of_authenticated",
+            "VLean.EndToEnd.link_of_checked",
+        ],
+        "Proof.EndToEnd.Joins": [
+            "VLean.EndToEnd.joinsPreserve_of_linksPreserve",
+        ],
+        "Proof.EndToEnd.Links": [
+            "VLean.EndToEnd.Prepared.linkSetup",
+            "VLean.EndToEnd.linksPreserve_of_batchesPreserve",
+            "VLean.EndToEnd.derived_batches",
+            "VLean.EndToEnd.soundness_of_kernel",
+        ],
+        "Proof.K.Bounds": [
+            "VLean.K.Generated.event_bound_of_layout",
+            "VLean.K.Generated.event_bound",
+        ],
+        "Proof.K.Bounds.Match": [
+            "VLean.Swirl.Balanced.match_send_suffix",
+        ],
+        "Proof.K.Bounds.Height": [
+            "VLean.Swirl.evaluate_length_add_unmodeled_charges_lt",
+        ],
+        "Proof.L.Batch": [
+            "VLean.L.Imports.unique",
+        ],
+        "Proof.L.Link": [
+            "VLean.L.ExportImage.opens",
+            "VLean.L.link_holds",
+        ],
+        "Proof.L.Routing": [
+            "VLean.L.routing",
+        ],
+        "Proof.L.Key": [
+            "VLean.L.air0_consistency_preHash",
+        ],
+        "Proof.L.Statement": [
+            "VLean.L.authenticated_preHash",
+            "VLean.L.statement_links",
+        ],
+        "Proof.L.Imports": [
+            "VLean.L.import_stream_sound",
+        ],
+        "Proof.L.Exports": [
+            "VLean.L.export_tree_sound",
+        ],
+        "Proof.L.Solution": [
+            "VLean.L.circuit_sound",
+        ],
+        "Proof.L.Execution": [
+            "VLean.L.accepted_of_recursiveChecked",
+            "VLean.L.soundness_of_recursiveChecked",
+        ],
         "Proof.EndToEnd.Verification": [
             "VLean.EndToEnd.bad_log_iff",
             "VLean.EndToEnd.verify_of_mem_support",
