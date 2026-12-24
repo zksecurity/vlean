@@ -50,8 +50,6 @@ private def pairsSnoc : LevelNorm.Member where
 
 def checkPairs (key : OracleCircuit) : Bool := Normal.checkBus key 156 [pairsNil, pairsSnoc]
 
-#guard Generated.candidateCircuit.any checkPairs
-
 /-- ParameterPairs at the rank of its unit request. The DefEq premises of
 its providers are at smaller ranks. -/
 def ReadsParameterPairs (key : OracleCircuit) (params : Array F) (pvs : List (Array F))

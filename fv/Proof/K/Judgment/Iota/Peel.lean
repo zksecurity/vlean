@@ -74,8 +74,6 @@ private def peelChecked : LevelNorm.Member where
 def checkPeel (key : OracleCircuit) : Bool :=
   Normal.checkBus key 161 [peelStart, peelStep, peelChecked]
 
-#guard Generated.candidateCircuit.any checkPeel
-
 /-- The certificate of an argument in mode 1: its checked type, which is
 the binder's domain or definitionally equal to it. -/
 def Checked (Γ : Context) (x a : VLean.Expr) : Prop :=

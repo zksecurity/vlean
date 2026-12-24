@@ -16,9 +16,9 @@ None of them mentions a Red conclusion.
 | `ReadsRules.publicExpr` | 128 | the expression mentions no private slot | open |
 | `ReadsRules.ctorOf` | 86 | constructor, family and ordinal | open |
 | `ReadsRules.recItem` | 28, 29, 2, 82 | the authenticated recursor rule | open |
-| `ReadsLInst` | 12 | `LInst` of a declared type | open |
-| `ReadsApps` | 61 | left-nested application to an array | `Iota.Apps` |
-| `ReadsPiTail` | 105 | `PiTail` | `Iota.PiTail` |
+| `ReadsLInst` | 12 | `LInst` of a declared type | `Projection.LInst` |
+| `ReadsApps` | 61 | left-nested application to an array | `Quotient.Apps` |
+| `ReadsPiTail` | 105 | `PiTail` | `Projection.Tail` |
 | `ReadsNatSafe` | 149 | `NatSafe` | `Iota.NatSafe` |
 | `ReadsFiring.formerPositive` | 157 | the positive former of `IotaData` | `Iota.Former` |
 | `ReadsCertificate` | 160, 7 | the certificate part of `IotaCertificate` | `Iota.Certificate` |
@@ -107,13 +107,13 @@ judgments at smaller ranks, so it is stated below its own rank. The
 certificate is read together with a slot record of its recursor, whose
 type field it instantiates. -/
 def ReadsCertificate (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
-    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) : Prop :=
+    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) (limit : Nat) : Prop :=
   ∀ {recursor us before ctor family ctorLevels ctorPrefix ctorArgs indices q rank
       kind u ty : F} {tail : List F},
     ((160, [recursor, us, before, ctor, family, ctorLevels, ctorPrefix, ctorArgs, indices, q,
       rank]), (1 : F)) ∈ events →
     ((7, recursor :: kind :: u :: ty :: tail), (1 : F)) ∈ events →
-    Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
+    rank.val ≤ limit → Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
     Certified Γ (readExpr d traces ty) (d.readLevels us) (Arrays.readArray d traces before)
       (d.slot ctor) (d.slot family) (d.readLevels ctorLevels)
       (Arrays.readArray d traces ctorPrefix) (Arrays.readArray d traces ctorArgs)
@@ -122,10 +122,10 @@ def ReadsCertificate (key : OracleCircuit) (params : Array F) (pvs : List (Array
 /-- The two ranked premises of the firing case, each with the range of
 its rank. -/
 structure ReadsFiring (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
-    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) : Prop where
+    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) (limit : Nat) : Prop where
   formerPositive : ∀ {family rank : F}, ((157, [family, rank]), (1 : F)) ∈ events →
     rank.val < 2 ^ 28 ∧
-    (Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
+    (rank.val ≤ limit → Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
       ∃ (arity provider count : Nat) (ft : VLean.Expr) (u : Level),
         Γ.1.constType (d.slot family) arity ft provider ∧ PiTail ft count (.sort u) ∧ Pos u)
   certificate : ∀ {recursor us before ctor family ctorLevels ctorPrefix ctorArgs indices q rank
@@ -134,7 +134,7 @@ structure ReadsFiring (key : OracleCircuit) (params : Array F) (pvs : List (Arra
       rank]), (1 : F)) ∈ events →
     ((7, recursor :: kind :: u :: ty :: tail), (1 : F)) ∈ events →
     rank.val < 2 ^ 28 ∧
-    (Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
+    (rank.val ≤ limit → Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
       Certified Γ (readExpr d traces ty) (d.readLevels us) (Arrays.readArray d traces before)
         (d.slot ctor) (d.slot family) (d.readLevels ctorLevels)
         (Arrays.readArray d traces ctorPrefix) (Arrays.readArray d traces ctorArgs)

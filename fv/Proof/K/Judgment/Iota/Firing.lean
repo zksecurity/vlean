@@ -21,8 +21,8 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
 
 /-- The selected premise of the row gives the firing case of its Core row. -/
 theorem Cols.firingCase (h : Rule.Active (m.layout extra inst) params events r)
-    (reads : Reads key params pvs heights traces events d Γ)
-    (firing : ReadsFiring key params pvs traces events d Γ)
+    (reads : Reads key params pvs heights traces events d Γ (cell r.cur m.rank).val)
+    (firing : ReadsFiring key params pvs traces events d Γ (cell r.cur m.rank).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur m.rank).val)
     (facts : Facts Γ m d traces r) {s : Choice}
     (mem : ∀ q ∈ m.choice s, q ∈ (m.layout extra inst).reqs) :
@@ -50,10 +50,10 @@ theorem Cols.firingCase (h : Rule.Active (m.layout extra inst) params events r)
       h.checked.requestAt (gate := c s.positive) (cols := [s.family, s.rank])
         (mem _ (by simp [Cols.choice])) enabled
     obtain ⟨bound, law⟩ := firing.formerPositive former
-    obtain ⟨_, earlier⟩ := below h ih (gate := c s.positive) (child := s.rank)
+    obtain ⟨lt, earlier⟩ := below h ih (gate := c s.positive) (child := s.rank)
       (mem (.split (c s.positive) (Rule.gap m.rank s.rank) (s.rank+1) (s.rank+2))
         (by simp [Cols.choice])) enabled bound
-    obtain ⟨_, _, _, _, _, familyType, tail, pos⟩ := law earlier
+    obtain ⟨_, _, _, _, _, familyType, tail, pos⟩ := law lt.le earlier
     exact .inl ⟨_, _, _, _, _, _, _, _, _, _, ctorOf, facts.ctorData, facts.constType,
       facts.piTail, familyType, tail, pos⟩
   · have enabled : cell r.cur s.checked = 1 := by
@@ -68,12 +68,12 @@ theorem Cols.firingCase (h : Rule.Active (m.layout extra inst) params events r)
           m.ctorArgs, m.indices, m.ctorRank, s.rank]) (mem _ (by simp [Cols.choice])) enabled
     have slotReq := slotRead h (start := m.recursor) (Cols.spine_mem (by simp [Cols.spine]))
     obtain ⟨bound, law⟩ := firing.certificate certificate slotReq
-    obtain ⟨_, earlier⟩ := below h ih (gate := c s.checked) (child := s.rank)
+    obtain ⟨lt, earlier⟩ := below h ih (gate := c s.checked) (child := s.rank)
       (mem (.split (c s.checked) (Rule.gap m.rank s.rank) (s.rank+3) (s.rank+4))
         (by simp [Cols.choice])) enabled bound
     obtain ⟨recInstance, dom, body, ct, ctorInstance, residual, vs, ps, domIndices,
       residualParams, residualIndices, hd, linst, peel, spine, len, levels, pairs, ctorType,
-      ctorLinst, ctorPeel, indexed⟩ := law earlier
+      ctorLinst, ctorPeel, indexed⟩ := law lt.le earlier
     rw [facts.before] at peel
     rw [facts.ctorArgs] at ctorPeel
     exact .inr ⟨_, _, _, _, _, recInstance, dom, body, ct, ctorInstance, residual, vs, ps,
@@ -85,8 +85,8 @@ theorem Cols.firingCase (h : Rule.Active (m.layout extra inst) params events r)
 the authenticated rule fires. When the constructor is the successor, the
 major premise's record is a numeral. -/
 theorem ordinary_row (h : Rule.Active ordinary params events r)
-    (reads : Reads key params pvs heights traces events d Γ)
-    (firing : ReadsFiring key params pvs traces events d Γ)
+    (reads : Reads key params pvs heights traces events d Γ (cell r.cur 250).val)
+    (firing : ReadsFiring key params pvs traces events d Γ (cell r.cur 250).val)
     (natOp : Shape.ReadsNatOp d Γ.1 events)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 250).val) :
     Red Γ.1 Γ.2 (readExpr d traces (cell r.cur 41)) (readExpr d traces (cell r.cur 50)) := by
@@ -133,8 +133,8 @@ theorem ordinary_row (h : Rule.Active ordinary params events r)
 /-- `red-iota-succ`: the constructor is the successor and the reduced
 major premise carries its NatSafe evidence at a smaller rank. -/
 theorem successor_row (h : Rule.Active successor params events r)
-    (reads : Reads key params pvs heights traces events d Γ)
-    (firing : ReadsFiring key params pvs traces events d Γ)
+    (reads : Reads key params pvs heights traces events d Γ (cell r.cur 259).val)
+    (firing : ReadsFiring key params pvs traces events d Γ (cell r.cur 259).val)
     (safe : ReadsNatSafe key params pvs traces events d Γ)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 259).val)
     (stuck : Normal.StuckBelow (d.reading traces) Γ events (cell r.cur 259).val) :

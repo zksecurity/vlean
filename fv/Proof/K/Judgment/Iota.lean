@@ -2,7 +2,8 @@ import Proof.K.Judgment.Iota.Firing
 import Proof.K.Judgment.Iota.K
 import Proof.K.Judgment.Iota.NatSafe
 import Proof.K.Judgment.Iota.Certificate
-import Proof.K.Judgment.Iota.Apps
+import Proof.K.Judgment.Quotient.Apps
+import Proof.K.Judgment.Projection.Tail
 
 /-! The Red cases of AIRs 166, 167 and 168 in the simultaneous judgment
 induction: `red-iota`, `red-iota-succ` and `red-iota-k`.
@@ -36,19 +37,19 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
 
 /-- Collect the reads of the iota rows. The Spine, Concat, Apps and
 PiTail readers come from their checked provider rows. -/
-theorem Reads.of_inventory (store : Store key params pvs heights traces events d)
+theorem Reads.of_inventory {limit : Nat} (store : Store key params pvs heights traces events d)
     (routing : Routing key params pvs traces events)
     (ranks : Constants.checkDeclarationRanks key = true)
     (levelArrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (spines : Spine.checkInventory key = true) (concat : Stuck.checkConcat key = true)
-    (apps : checkApps key = true) (piTail : checkPiTail key = true)
+    (apps : Quotient.checkApps key = true) (piTail : Projection.checkTail key = true)
     (decls : Stuck.ReadsDeclarations Γ d events)
     (linst : Constants.ReadsLInstS d traces events)
-    (constType : Constants.ReadsConstType key params pvs traces events d Γ)
+    (constType : Constants.ReadsConstType key params pvs traces events d Γ limit)
     (rules : ReadsRules Γ d traces events) :
-    Reads key params pvs heights traces events d Γ :=
+    Reads key params pvs heights traces events d Γ limit :=
   ⟨store, routing, ranks, levelArrays, Spine.readsSpine store spines,
-    Stuck.readsConcat store concat, readsApps store apps, readsPiTail store piTail, decls, linst,
+    Stuck.readsConcat store concat, Quotient.readsApps store apps, Projection.readsPiTail store piTail, decls, linst,
     constType, rules⟩
 
 private theorem layouts (inventory : checkInventory key = true) :
@@ -58,8 +59,8 @@ private theorem layouts (inventory : checkInventory key = true) :
 
 /-- AIR 166, `red-iota`. -/
 theorem red_iota_row (inventory : checkInventory key = true)
-    (reads : Reads key params pvs heights traces events d Γ)
-    (firing : ReadsFiring key params pvs traces events d Γ)
+    (reads : Reads key params pvs heights traces events d Γ rank.val)
+    (firing : ReadsFiring key params pvs traces events d Γ rank.val)
     (natOp : Shape.ReadsNatOp d Γ.1 events)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x,y,rank])
     (selected : route.air = 166)
@@ -78,8 +79,8 @@ theorem red_iota_row (inventory : checkInventory key = true)
 /-- AIR 167, `red-iota-succ`. Its NatSafe premise may come from a Stuck
 term, so the row also takes the Stuck hypotheses below its rank. -/
 theorem red_iota_succ_row (inventory : checkInventory key = true)
-    (reads : Reads key params pvs heights traces events d Γ)
-    (firing : ReadsFiring key params pvs traces events d Γ)
+    (reads : Reads key params pvs heights traces events d Γ rank.val)
+    (firing : ReadsFiring key params pvs traces events d Γ rank.val)
     (safe : ReadsNatSafe key params pvs traces events d Γ)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x,y,rank])
     (selected : route.air = 167)
@@ -98,7 +99,7 @@ theorem red_iota_succ_row (inventory : checkInventory key = true)
 
 /-- AIR 168, `red-iota-k`. -/
 theorem red_iota_k_row (inventory : checkInventory key = true)
-    (reads : Reads key params pvs heights traces events d Γ)
+    (reads : Reads key params pvs heights traces events d Γ rank.val)
     (level : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x,y,rank])
     (selected : route.air = 168)
@@ -117,8 +118,8 @@ theorem red_iota_k_row (inventory : checkInventory key = true)
 /-- The three rows in the shape of the Red arm of `Judgment.Remaining`:
 the hypotheses below the request's rank and its provider row. -/
 theorem red_rows (inventory : checkInventory key = true)
-    (reads : Reads key params pvs heights traces events d Γ)
-    (firing : ReadsFiring key params pvs traces events d Γ)
+    (reads : Reads key params pvs heights traces events d Γ rank.val)
+    (firing : ReadsFiring key params pvs traces events d Γ rank.val)
     (natOp : Shape.ReadsNatOp d Γ.1 events)
     (safe : ReadsNatSafe key params pvs traces events d Γ)
     (level : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
@@ -139,8 +140,8 @@ structure Checks (key : OracleCircuit) : Prop where
   ranks : Constants.checkDeclarationRanks key = true
   spines : Spine.checkInventory key = true
   concat : Stuck.checkConcat key = true
-  apps : checkApps key = true
-  piTail : checkPiTail key = true
+  apps : Quotient.checkApps key = true
+  piTail : Projection.checkTail key = true
   natSafe : checkNatSafe key = true
   stuckRanks : Normal.checkStuckRanks key = true
   formers : checkFormer key = true
@@ -151,20 +152,20 @@ structure Checks (key : OracleCircuit) : Prop where
   levels : Levels.checkAir key = true
   predicates : Levels.Predicates.checkInventory key = true
 
-#guard Generated.candidateCircuit.any fun key =>
+def checks (key : OracleCircuit) : Bool :=
   checkInventory key && Constants.checkDeclarationRanks key && Spine.checkInventory key &&
-  Stuck.checkConcat key && checkApps key && checkPiTail key && checkNatSafe key &&
+  Stuck.checkConcat key && Quotient.checkApps key && Projection.checkTail key && checkNatSafe key &&
   Normal.checkStuckRanks key && checkFormer key && checkCertificate key && checkPairs key &&
   checkPeel key && Arrays.Equality.checkInventory key && Levels.checkAir key &&
   Levels.Predicates.checkInventory key
 
 /-- The unit reads that are still premises of the three rows. -/
 structure Open (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
-    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) : Prop where
+    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) (limit : Nat) : Prop where
   decls : Stuck.ReadsDeclarations Γ d events
   linst : Constants.ReadsLInstS d traces events
   linstPlain : ReadsLInst d traces events
-  constType : Constants.ReadsConstType key params pvs traces events d Γ
+  constType : Constants.ReadsConstType key params pvs traces events d Γ limit
   natOp : Shape.ReadsNatOp d Γ.1 events
   rules : ReadsRules Γ d traces events
 
@@ -179,16 +180,16 @@ theorem red_of_checks (checks : Checks key)
     (reader : d.readLevel = Levels.read traces)
     (inst : Application.ReadsInst d traces events)
     (norms : Equality.LevelNorms (d.reading traces) events)
-    (premises : Open key params pvs traces events d Γ)
+    (premises : Open key params pvs traces events d Γ rank.val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val)
     (stuck : Normal.StuckBelow (d.reading traces) Γ events rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x,y,rank])
     (selected : route.air ∈ [166, 167, 168]) :
     Red Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) := by
-  have reads : Reads key params pvs heights traces events d Γ :=
+  have reads : Reads key params pvs heights traces events d Γ rank.val :=
     .of_inventory store routing checks.ranks levelArrays checks.spines checks.concat checks.apps
       checks.piTail premises.decls premises.linst premises.constType premises.rules
-  have certified : ReadsCertificate key params pvs traces events d Γ :=
+  have certified : ReadsCertificate key params pvs traces events d Γ rank.val :=
     readsCertificate store checks.ranks levelArrays reads.spines reads.concat premises.linstPlain
       premises.constType (readsPeelArgs store routing inst checks.peel)
       (readsParameterPairs store routing checks.pairs) checks.equal norms checks.certificates

@@ -57,7 +57,7 @@ private theorem majorEq (h : Rule.Active kRule params events r)
 fields, and the major premise's type is the recursor's own family applied
 to the constructor's parameters. -/
 theorem k_row (h : Rule.Active kRule params events r)
-    (reads : Reads key params pvs heights traces events d Γ)
+    (reads : Reads key params pvs heights traces events d Γ (cell r.cur 310).val)
     (level : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 310).val) :
     Red Γ.1 Γ.2 (readExpr d traces (cell r.cur 38)) (readExpr d traces (cell r.cur 47)) := by

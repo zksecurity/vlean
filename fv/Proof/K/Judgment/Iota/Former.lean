@@ -1,4 +1,4 @@
-import Proof.K.Judgment.Iota.PiTail
+import Proof.K.Judgment.Iota.Premises
 import Proof.K.Judgment.LiteralTyping.Reads
 import Proof.K.Levels.Predicates
 
@@ -33,8 +33,6 @@ private def former : LevelNorm.Member where
 
 def checkFormer (key : OracleCircuit) : Bool := Normal.checkBus key 157 [former]
 
-#guard Generated.candidateCircuit.any checkFormer
-
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
   {d : Decoders} {Γ : Context}
@@ -42,22 +40,22 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
 /-- A positive former: its declared type, the sort it ends in, and the
 positivity of that sort's level. The declared type is read at a rank
 below the request's. -/
-theorem formerPositive (store : Store key params pvs heights traces events d)
+theorem formerPositive {limit : Nat} (store : Store key params pvs heights traces events d)
     (ranks : Constants.checkDeclarationRanks key = true)
-    (constType : Constants.ReadsConstType key params pvs traces events d Γ)
+    (constType : Constants.ReadsConstType key params pvs traces events d Γ limit)
     (piTail : ReadsPiTail d traces events)
     (level : Levels.checkAir key = true) (predicates : Levels.Predicates.checkInventory key = true)
     (reader : d.readLevel = Levels.read traces) (checked : checkFormer key = true)
     {family rank : F} (sent : ((157, [family, rank]), (1 : F)) ∈ events) :
     rank.val < 2 ^ 28 ∧
-    (Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
+    (rank.val ≤ limit → Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
       ∃ (arity provider count : Nat) (ft : VLean.Expr) (u : Level),
         Γ.1.constType (d.slot family) arity ft provider ∧ PiTail ft count (.sort u) ∧ Pos u) := by
   obtain ⟨m, hm, r, h, payload⟩ := Normal.provider_of_request store.batch checked (by decide) sent
   obtain rfl := List.mem_singleton.mp hm
   simp only [former, List.map_cons, List.map_nil, total, List.cons.injEq, and_true] at payload
   obtain ⟨rfl, rfl⟩ := payload
-  refine ⟨h.natBound (by decide), fun ih => ?_⟩
+  refine ⟨h.natBound (by decide), fun le ih => ?_⟩
   have typeReq : ((24, [cell r.cur 1, cell r.cur 3, cell r.cur 4, cell r.cur 49]), (1 : F)) ∈
       events := h.request (message := [c 1, c 3, c 4, c 49]) (by decide)
   obtain ⟨bound, provider⟩ := Constants.declaration_rank store.batch ranks typeReq
@@ -66,7 +64,7 @@ theorem formerPositive (store : Store key params pvs heights traces events d)
   have slotReq : ((7, cell r.cur 1 :: L.cols r.cur 2 23), (1 : F)) ∈ events :=
     h.record (bus := 7) (start := 1) (width := 24) (by decide)
   obtain ⟨_, _, found⟩ := LiteralTyping.slotRow store.batch slotReq
-  have familyType := constType typeReq found provider
+  have familyType := constType typeReq found provider (lt.trans_le le)
     ⟨fun s => ih.check (s.trans lt), fun s => ih.infer (s.trans lt),
       fun s => ih.red (s.trans lt), fun s => ih.defeq (s.trans lt)⟩
   have tail : PiTail (readExpr d traces (cell r.cur 4)) (cell r.cur 25).val

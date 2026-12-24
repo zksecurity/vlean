@@ -377,9 +377,4 @@ def kRule : Rule.Layout := kCols.layout kExtra [kDefEq, kCtorOf]
 def checkInventory (key : OracleCircuit) : Bool :=
   ordinaryCols.matches ordinary key && succCols.matches successor key && kCols.matches kRule key
 
-#guard Generated.candidateCircuit.any (ordinaryCols.matches ordinary)
-#guard Generated.candidateCircuit.any (succCols.matches successor)
-#guard Generated.candidateCircuit.any (kCols.matches kRule)
-#guard Generated.candidateCircuit.any checkInventory
-
 end VLean.K.Judgment.Iota

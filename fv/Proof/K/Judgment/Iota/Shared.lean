@@ -19,7 +19,7 @@ local infixl:70 " *ₑ " => Swirl.Expr.mul
 providers have no interpretation yet. -/
 structure Reads (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (heights : List (Option Nat)) (traces : List (Option Trace)) (events : List Event)
-    (d : Decoders) (Γ : Context) : Prop where
+    (d : Decoders) (Γ : Context) (limit : Nat) : Prop where
   store : Store key params pvs heights traces events d
   routing : Routing key params pvs traces events
   ranks : Constants.checkDeclarationRanks key = true
@@ -30,7 +30,7 @@ structure Reads (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
   piTail : ReadsPiTail d traces events
   decls : Stuck.ReadsDeclarations Γ d events
   linst : Constants.ReadsLInstS d traces events
-  constType : Constants.ReadsConstType key params pvs traces events d Γ
+  constType : Constants.ReadsConstType key params pvs traces events d Γ limit
   rules : ReadsRules Γ d traces events
 
 /-- The Core row decoded from the cells of an iota row. -/
@@ -52,7 +52,7 @@ noncomputable def Cols.row (m : Cols) (d : Decoders) (traces : List (Option Trac
   rhs := readExpr d traces (cell r.cur m.rhs)
   shifted := readExpr d traces (cell r.cur m.shifted)
 
-variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+variable {limit : Nat} {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
   {d : Decoders} {Γ : Context} {r : Frame}
   {m : Cols} {extra : List Requirement} {inst : List Interaction}
@@ -121,7 +121,7 @@ structure Facts (Γ : Context) (m : Cols) (d : Decoders) (traces : List (Option 
 /-- Decode the recursor application: a recursor constant applied to its
 prefix, its indices, the major premise and the remaining arguments. -/
 theorem Cols.recursorPrefix (h : Rule.Active (m.layout extra inst) params events r)
-    (reads : Reads key params pvs heights traces events d Γ) :
+    (reads : Reads key params pvs heights traces events d Γ limit) :
     RecursorRows.Prefix Γ.1 Γ.2 (readExpr d traces (cell r.cur m.subject)) (m.row d traces r) ∧
     Arrays.readArray d traces (cell r.cur m.before) =
       (m.row d traces r).prefix ++ (m.row d traces r).indices ∧
@@ -193,7 +193,7 @@ theorem Cols.recursorPrefix (h : Rule.Active (m.layout extra inst) params events
 constructor's slot record has the constructor kind. The slot is the one
 whose constructor data the row reads. -/
 theorem Cols.public (h : Rule.Active (m.layout extra inst) params events r)
-    (reads : Reads key params pvs heights traces events d Γ) :
+    (reads : Reads key params pvs heights traces events d Γ limit) :
     RecursorRows.Public Γ.1 Γ.2 (m.row d traces r) := by
   have slotReq := slotRead h (start := m.ctor) (Cols.constructor_mem (by simp [Cols.constructor]))
   have ctorKind : cell r.cur (m.ctor+1) = 5 :=
@@ -214,7 +214,7 @@ theorem Cols.public (h : Rule.Active (m.layout extra inst) params events r)
 /-- Decode the reduced major premise: a constructor constant applied to
 its prefix and its fields, with the declared counts. -/
 theorem Cols.ctorSpine (h : Rule.Active (m.layout extra inst) params events r)
-    (reads : Reads key params pvs heights traces events d Γ) :
+    (reads : Reads key params pvs heights traces events d Γ limit) :
     RecursorRows.CtorSpine (m.row d traces r) ∧
     Arrays.readArray d traces (cell r.cur m.ctorArgs) =
       (m.row d traces r).ctorPrefix ++ (m.row d traces r).fields ∧
@@ -248,7 +248,7 @@ theorem Cols.ctorSpine (h : Rule.Active (m.layout extra inst) params events r)
 tail after the binders through the major premise. The ConstType rank is
 checked below the row's rank. -/
 theorem Cols.recursorType (h : Rule.Active (m.layout extra inst) params events r)
-    (reads : Reads key params pvs heights traces events d Γ)
+    (reads : Reads key params pvs heights traces events d Γ (cell r.cur m.rank).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur m.rank).val) :
     Γ.1.constType (d.slot (cell r.cur m.recursor)) (cell r.cur (m.recursor+2)).val
       (readExpr d traces (cell r.cur (m.recursor+3))) (cell r.cur m.recRank).val ∧
@@ -260,11 +260,11 @@ theorem Cols.recursorType (h : Rule.Active (m.layout extra inst) params events r
     request h (cols := [m.recursor, m.recursor+2, m.recursor+3, m.typeRank])
       (Cols.constructor_mem (by simp [Cols.constructor]))
   obtain ⟨bound, provider⟩ := Constants.declaration_rank reads.store.batch reads.ranks typeReq
-  obtain ⟨_, earlier⟩ := below h ih (gate := c 0) (child := m.typeRank)
+  obtain ⟨lt, earlier⟩ := below h ih (gate := c 0) (child := m.typeRank)
     (show Rule.smaller m.rank m.typeRank ∈ (m.layout extra inst).reqs from
       Cols.constructor_mem (by simp [Cols.constructor])) h.checked.live bound
   obtain ⟨_, _, found⟩ := LiteralTyping.slotRow reads.store.batch slotReq
-  have available := reads.constType typeReq found provider earlier
+  have available := reads.constType typeReq found provider lt earlier
   have sameRank : cell r.cur m.typeRank = cell r.cur m.recRank :=
     h.col (v := c m.recRank) (Cols.constructor_mem (by simp [Cols.constructor]))
   rw [sameRank] at available
@@ -275,7 +275,7 @@ theorem Cols.recursorType (h : Rule.Active (m.layout extra inst) params events r
 /-- The authenticated rule is closed, within the recursor's universe
 arity, and applied to the prefix, the fields and the remaining arguments. -/
 theorem Cols.fire (h : Rule.Active (m.layout extra inst) params events r)
-    (reads : Reads key params pvs heights traces events d Γ) :
+    (reads : Reads key params pvs heights traces events d Γ limit) :
     RecursorRows.Fire Γ.2 (m.row d traces r) (readExpr d traces (cell r.cur m.out)) := by
   have store := reads.store
   have rhsReq := h.expr (i := m.rhs) (Cols.firing_mem (by simp [Cols.firing]))
@@ -342,7 +342,7 @@ theorem Cols.fire (h : Rule.Active (m.layout extra inst) params events r)
 
 /-- All shared facts of an active iota row. -/
 theorem Cols.facts (h : Rule.Active (m.layout extra inst) params events r)
-    (reads : Reads key params pvs heights traces events d Γ)
+    (reads : Reads key params pvs heights traces events d Γ (cell r.cur m.rank).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur m.rank).val) :
     Facts Γ m d traces r := by
   obtain ⟨pre, before, depth, arity⟩ := Cols.recursorPrefix h reads

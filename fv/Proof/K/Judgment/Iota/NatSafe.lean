@@ -40,8 +40,6 @@ private def natSafeStuck : LevelNorm.Member where
 def checkNatSafe (key : OracleCircuit) : Bool :=
   Normal.checkBus key 149 [natSafeRed, natSafeStuck]
 
-#guard Generated.candidateCircuit.any checkNatSafe
-
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
   {d : Decoders} {Γ : Context}

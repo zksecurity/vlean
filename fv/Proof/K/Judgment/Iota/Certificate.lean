@@ -83,9 +83,7 @@ private def indexedCertificate : LevelNorm.Member :=
 def checkCertificate (key : OracleCircuit) : Bool :=
   Normal.checkBus key 160 [certificate, indexedCertificate]
 
-#guard Generated.candidateCircuit.any checkCertificate
-
-variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+variable {limit : Nat} {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
   {d : Decoders} {Γ : Context} {r : Frame} {m : LevelNorm.Member}
 
@@ -124,13 +122,14 @@ private theorem certified {air mult us : Nat} {zs : List Swirl.Expr} {rs : List 
     (levelArrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (spines : Spine.ReadsSpine d traces events) (concat : Stuck.ReadsConcat d traces events)
     (linst : ReadsLInst d traces events)
-    (constType : Constants.ReadsConstType key params pvs traces events d Γ)
+    (constType : Constants.ReadsConstType key params pvs traces events d Γ limit)
     (peel : ReadsPeelArgs key params pvs traces events d Γ)
     (pairs : ReadsParameterPairs key params pvs traces events d Γ)
     (equal : Arrays.Equality.checkInventory key = true)
     (norms : Equality.LevelNorms (d.reading traces) events)
     {kind u ty : F} {tail : List F}
     (slot : ((7, cell r.cur 140 :: kind :: u :: ty :: tail), (1 : F)) ∈ events)
+    (le : (cell r.cur (us+12)).val ≤ limit)
     (below : Point.Below key params pvs traces events (d.reading traces) Γ
       (cell r.cur (us+12)).val)
     (rest : ∃ (residualParams residualIndices : List VLean.Expr) (head : VLean.Expr),
@@ -216,8 +215,9 @@ private theorem certified {air mult us : Nat} {zs : List Swirl.Expr} {rs : List 
   have ctorSlot : ((7, cell r.cur 100 :: L.cols r.cur 101 23), (1 : F)) ∈ events :=
     h.record (bus := 7) (start := 100) (width := 24) (by simp [row])
   obtain ⟨_, _, found⟩ := LiteralTyping.slotRow store.batch ctorSlot
-  have ctorType := constType typeReq found provider (lower (Stuck.smaller h (gate := c 0)
-    (parent := us+12) (rank := us+29) (by simp [row]) (by simp [row]) h.live typeBound))
+  have earlier := Stuck.smaller h (gate := c 0)
+    (parent := us+12) (rank := us+29) (by simp [row]) (by simp [row]) h.live typeBound
+  have ctorType := constType typeReq found provider (earlier.trans_le le) (lower earlier)
   have arity : (d.readLevels (cell r.cur (us+6))).length = (cell r.cur (us+10)).val :=
     levelCount h store levelArrays (start := us+6) (by simp [row])
   rw [← arity] at ctorType
@@ -244,15 +244,15 @@ theorem readsCertificate (store : Store key params pvs heights traces events d)
     (levelArrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (spines : Spine.ReadsSpine d traces events) (concat : Stuck.ReadsConcat d traces events)
     (linst : ReadsLInst d traces events)
-    (constType : Constants.ReadsConstType key params pvs traces events d Γ)
+    (constType : Constants.ReadsConstType key params pvs traces events d Γ limit)
     (peel : ReadsPeelArgs key params pvs traces events d Γ)
     (pairs : ReadsParameterPairs key params pvs traces events d Γ)
     (equal : Arrays.Equality.checkInventory key = true)
     (norms : Equality.LevelNorms (d.reading traces) events)
     (checked : checkCertificate key = true) :
-    ReadsCertificate key params pvs traces events d Γ := by
+    ReadsCertificate key params pvs traces events d Γ limit := by
   intro recursor us before ctor family ctorLevels ctorPrefix ctorArgs indices q rank kind u ty tail
-    sent slot below
+    sent slot le below
   obtain ⟨m, hm, r, h, payload⟩ := Normal.provider_of_request store.batch checked (by decide) sent
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
   rcases hm with rfl | rfl <;>
@@ -260,7 +260,7 @@ theorem readsCertificate (store : Store key params pvs heights traces events d)
       List.cons.injEq, and_true] at payload <;>
     obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := payload
   · exact certified h store ranks levelArrays spines concat linst constType peel pairs equal norms
-      slot below ⟨[], [], readExpr d traces 0, fun nonempty =>
+      slot le below ⟨[], [], readExpr d traces 0, fun nonempty =>
         absurd (Stuck.array_nil h store (start := 93) (by decide)
           (h.poly (e := c 94) (by decide))) nonempty⟩
   · have spine := h.spine spines (e := 173) (head := 189) (args := 182) (by decide)
@@ -279,20 +279,20 @@ theorem readsCertificate (store : Store key params pvs heights traces events d)
       h.live bound
     rw [joined] at spine
     exact certified h store ranks levelArrays spines concat linst constType peel pairs equal norms
-      slot below ⟨_, _, _, fun _ => ⟨spine, lengths, paired
+      slot le below ⟨_, _, _, fun _ => ⟨spine, lengths, paired
         ⟨fun s => below.check (s.trans lt), fun s => below.infer (s.trans lt),
           fun s => below.red (s.trans lt), fun s => below.defeq (s.trans lt)⟩⟩⟩
 
 /-- The ranked premises of the firing case, from their provider rows. -/
 theorem readsFiring (store : Store key params pvs heights traces events d)
     (ranks : Constants.checkDeclarationRanks key = true)
-    (constType : Constants.ReadsConstType key params pvs traces events d Γ)
+    (constType : Constants.ReadsConstType key params pvs traces events d Γ limit)
     (piTail : ReadsPiTail d traces events)
     (level : Levels.checkAir key = true) (predicates : Levels.Predicates.checkInventory key = true)
     (reader : d.readLevel = Levels.read traces) (formers : checkFormer key = true)
     (certificates : checkCertificate key = true)
-    (certified : ReadsCertificate key params pvs traces events d Γ) :
-    ReadsFiring key params pvs traces events d Γ :=
+    (certified : ReadsCertificate key params pvs traces events d Γ limit) :
+    ReadsFiring key params pvs traces events d Γ limit :=
   ⟨fun sent => formerPositive store ranks constType piTail level predicates reader formers sent,
     fun sent slot => ⟨certificateRank store.batch certificates sent, certified sent slot⟩⟩
 
