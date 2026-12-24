@@ -10,7 +10,8 @@ the offset of its rules. They do not include the recursor's Slot index.
 A head with the same fields is therefore the provider's own head only if
 one row per member computes it. This file proves the opening relative to
 the row that computed the head, and the provider's own arity and type
-under that uniqueness. -/
+under that uniqueness. `Heads` proves the uniqueness from the name of
+the recursor. -/
 
 set_option autoImplicit false
 namespace VLean.K.GroupedExport.Nested
@@ -128,7 +129,7 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event} {log : Log}
   {a : Air} {r : Frame} {out : List Event}
 
-private theorem tied_digest {gate left right : Nat}
+theorem tied_digest {gate left right : Nat}
     (tied : Address.tied a (c gate) (Limbs.row left).exprs (Limbs.row right).exprs = true)
     (accepted : row a params r = some out) (live : cell r.cur gate = 1) :
     rowDigest r left = rowDigest r right := by
@@ -184,8 +185,9 @@ variable {route : Route} {bus : Nat} {occurrence : F} {core : Digest} {e : Endin
 and rule offset of the provider row. The exported INFO extends this head
 by rules. The row reads the Slot record whose arity and type the head
 uses, and the address of this record is the one that the row computes. -/
-structure Source (log : Log) (events : List Event) (params : Array F) (fields : List F)
-    (info : Digest) (s : Start) (r0 : Frame) : Prop where
+structure Source (key : OracleCircuit) (log : Log) (events : List Event) (params : Array F)
+    (fields : List F) (info : Digest) (s : Start) (r0 : Frame) : Prop where
+  row : ∃ a0 out0, Answer key params events s.site a0 r0 out0
   coordinates : s.key r0 = fields
   head : Head log events params r0 s.head
   rules : ∃ rules, Absorb log (rowDigest r0 (s.head.state + 16)) rules info
@@ -200,8 +202,8 @@ theorem source_of_provider (batch : Batch key params pvs heights traces events)
     (provider : ProviderRow route a params r out events bus occurrence core)
     (ended : ending route.air route.register = some e)
     (compress : UnitCompressLogged log events) :
-    ∃ s ∈ starts, ∃ r0, Source log events params (fixed (e.request.message.map (total params r)))
-      (route.entry params r).info s r0 := by
+    ∃ s ∈ starts, ∃ r0, Source key log events params
+      (fixed (e.request.message.map (total params r))) (route.entry params r).info s r0 := by
   simp only [checkInventory, Bool.and_eq_true] at inv
   obtain ⟨checked, onBus⟩ := ending_of_provider inv.2 airMem provider ended
   obtain ⟨sent, info⟩ := Ending.sent checked provider
@@ -235,7 +237,8 @@ theorem source_of_provider (batch : Batch key params pvs heights traces events)
     rw [at5]
     rfl
   rw [first, last] at chain
-  refine ⟨s, known, r0, ?_, head_of_row headed answer.accepted answer.included live compress,
+  refine ⟨s, known, r0, ⟨a0, out0, answer⟩, ?_,
+    head_of_row headed answer.accepted answer.included live compress,
     ⟨rules, chain⟩, ⟨kind0, _, sent0, stored⟩⟩
   rw [← unchanged, ← eq0]
   rfl
@@ -248,7 +251,7 @@ private theorem head_tag {s : Start} (known : s ∈ starts) : s.head.tag = 70 :=
 and type are those of the provider row's record. -/
 theorem Source.member {fields : List F} {info : Digest} {s : Start} {r0 : Frame}
     {id kind arity typeIndex : F} {rest : List F}
-    (source : Source log events params fields info s r0)
+    (source : Source key log events params fields info s r0)
     (batch : Batch key params pvs heights traces events) (known : s ∈ starts)
     (same : cell r0.cur s.slot = id)
     (slot : ((7, id :: kind :: arity :: typeIndex :: rest), (1 : F)) ∈ events) :
@@ -261,7 +264,7 @@ theorem Source.member {fields : List F} {info : Digest} {s : Start} {r0 : Frame}
 /-- The exported INFO is the interface of a recursor with the arity and
 the type of the source's own Slot record. -/
 theorem Source.memberAt {fields : List F} {info : Digest} {s : Start} {r0 : Frame}
-    (source : Source log events params fields info s r0) (known : s ∈ starts) :
+    (source : Source key log events params fields info s r0) (known : s ∈ starts) :
     Member log events info (cell r0.cur s.head.arity) (cell r0.cur s.head.typeIndex) := by
   obtain ⟨rules, chain⟩ := source.rules
   have opened : Opening log (rowDigest r0 (s.head.state + 16)) 70 (cell r0.cur s.head.arity)
@@ -270,10 +273,11 @@ theorem Source.memberAt {fields : List F} {info : Digest} {s : Start} {r0 : Fram
 
 /-- One row per member computes a recursor head: every source with the
 provider row's coordinates reads the provider row's Slot index. -/
-def OneHead (log : Log) (events : List Event) (params : Array F) (route : Route) (e : Ending)
-    (r : Frame) : Prop :=
-  ∀ s ∈ starts, ∀ r0, Source log events params (fixed (e.request.message.map (total params r)))
-    (route.entry params r).info s r0 → cell r0.cur s.slot = cell r.cur route.occurrence
+def OneHead (key : OracleCircuit) (log : Log) (events : List Event) (params : Array F)
+    (route : Route) (e : Ending) (r : Frame) : Prop :=
+  ∀ s ∈ starts, ∀ r0,
+    Source key log events params (fixed (e.request.message.map (total params r)))
+      (route.entry params r).info s r0 → cell r0.cur s.slot = cell r.cur route.occurrence
 
 /-- The provider row's Slot record for the recursor, with the exported address. -/
 theorem slot_of_provider (inv : checkInventory key = true) (airMem : a ∈ key.circuit.airs)
@@ -294,7 +298,7 @@ theorem member (batch : Batch key params pvs heights traces events)
     (provider : ProviderRow route a params r out events bus occurrence core)
     (ended : ending route.air route.register = some e)
     (compress : UnitCompressLogged log events)
-    (unique : OneHead log events params route e r) :
+    (unique : OneHead key log events params route e r) :
     Member log events (route.entry params r).info (cell r.cur e.arity)
       (cell r.cur e.typeIndex) := by
   obtain ⟨s, known, r0, source⟩ := source_of_provider batch inv airMem provider ended compress
@@ -317,7 +321,7 @@ theorem entryMeaning_of_sources {prior : List Declaration}
     (external : OpenExpr.ExternalReads d refs log traces events)
     (history : Admits prior Γ)
     (declared : ∀ s ∈ starts, ∀ r0,
-      Source log events params (fixed (e.request.message.map (total params r)))
+      Source key log events params (fixed (e.request.message.map (total params r)))
         (route.entry params r).info s r0 →
       Declared prior (refs.slot (route.entry params r).address) (cell r0.cur s.head.arity).val
         (readExpr d traces (cell r0.cur s.head.typeIndex))) :

@@ -1,6 +1,6 @@
 import Proof.K.GroupedExport.Direct
 import Proof.K.GroupedExport.Family
-import Proof.K.GroupedExport.Nested
+import Proof.K.GroupedExport.Heads
 
 /-! The exports of block members: inductive types, constructors and
 recursors of the grouped AIRs 212, 213, 214 and 242. This is the
@@ -11,8 +11,11 @@ universe arity and whose second block is the digest of the type. Both
 are fields of the Slot record that the provider row reads, and the
 address of that record is the exported address. Eleven providers finish
 the interface on their own row. Five recursors continue it with their
-rules along a bus. The two recursors of a nested block need one more
-fact, stated as `Settled`. -/
+rules along a bus. For the two recursors of a nested block the bus does
+not name the recursor, and the row that computed the head of the
+interface is the provider's own only because one row computes it for
+each member (`Settled`). This holds when the hash log has one output
+for each input, as the log of a permutation has. -/
 
 set_option autoImplicit false
 namespace VLean.K.GroupedExport
@@ -25,16 +28,17 @@ def columns (air register : Nat) : Option (Nat × Nat) :=
   | some p => some (p.arity, p.typeIndex)
   | none => (Direct.ending air register).map fun e => (e.arity, e.typeIndex)
 
-/-- The interface registers and the three rule chains. -/
+/-- The interface registers, the three rule chains, the table of member
+names and the naming registers of the nested recursor heads. -/
 def checkInventory (key : OracleCircuit) : Bool :=
   checkInterfaces key && Direct.checkInventory key && Family.checkInventory key &&
-    Nested.checkInventory key
+    Nested.checkInventory key && Names.checkInventory key && Heads.checkInventory key
 
 /- Executable check against the decoded production fixture, together
 with the other guards that the theorems below assume. -/
 #guard Generated.candidateCircuit.any fun key =>
-  checkInventory key && Arrays.checkInventory key && Stores.checkInventory key &&
-    ExportCore.checkInventory key
+  checkInventory key && Arrays.checkInventory key && Arrays.checkGet key &&
+    Stores.checkInventory key && ExportCore.checkInventory key
 
 /- All sixteen grouped providers have their columns, and no other
 provider has any. -/
@@ -62,15 +66,15 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {a : Air} {r : Frame} {out : List Event} {route : Route} {bus : Nat} {occurrence : F}
   {core : Digest} {arity typeIndex : Nat}
 
-/-- A recursor of a nested block needs one head row for its member. The
+/-- A recursor of a nested block has one head row for its member. The
 condition is empty for the other fourteen providers. -/
-def Settled (log : Log) (events : List Event) (params : Array F) (route : Route) (r : Frame) :
-    Prop :=
+def Settled (key : OracleCircuit) (log : Log) (events : List Event) (params : Array F)
+    (route : Route) (r : Frame) : Prop :=
   ∀ e, Nested.ending route.air route.register = some e →
-    Nested.OneHead log events params route e r
+    Nested.OneHead key log events params route e r
 
 theorem settled_of_not_nested (other : Nested.ending route.air route.register = none) :
-    Settled log events params route r := by
+    Settled key log events params route r := by
   intro e ended
   rw [other] at ended
   contradiction
@@ -79,18 +83,30 @@ theorem settled_of_not_nested (other : Nested.ending route.air route.register = 
 example : (routes.filter fun route => (Nested.ending route.air route.register).isSome).map
     (fun route => (route.air, route.register)) = [(242, 1905), (242, 2039)] := by decide
 
-/-- The INFO digest of every grouped export opens to a block member's
-interface. Its arity and type index are in the provider row's columns. -/
-theorem member_of_grouped (batch : Batch key params pvs heights traces events)
+/-- The name table and the head rows give the condition for a log with
+one output for each input. -/
+theorem settled_of_functional (batch : Batch key params pvs heights traces events)
+    (inv : checkInventory key = true) (arrays : Arrays.checkInventory key = true)
+    (gets : Arrays.checkGet key = true) (airMem : a ∈ key.circuit.airs)
+    (provider : ProviderRow route a params r out events bus occurrence core)
+    (compress : UnitCompressLogged log events) (functional : Functional log) :
+    Settled key log events params route r := by
+  simp only [checkInventory, Bool.and_eq_true] at inv
+  intro e ended
+  exact Heads.oneHead batch arrays gets inv.2 inv.1.2 airMem provider ended compress functional
+
+/-- The INFO digest of a grouped export opens to a block member's
+interface, given one head row for the member of a nested recursor. -/
+theorem member_of_settled (batch : Batch key params pvs heights traces events)
     (inv : checkInventory key = true) (arrays : Arrays.checkInventory key = true)
     (airMem : a ∈ key.circuit.airs)
     (provider : ProviderRow route a params r out events bus occurrence core)
     (cols : columns route.air route.register = some (arity, typeIndex))
     (compress : UnitCompressLogged log events)
-    (settled : Settled log events params route r) :
+    (settled : Settled key log events params route r) :
     Member log events (route.entry params r).info (cell r.cur arity) (cell r.cur typeIndex) := by
   simp only [checkInventory, Bool.and_eq_true] at inv
-  obtain ⟨⟨⟨interfaces, direct⟩, family⟩, nested⟩ := inv
+  obtain ⟨⟨⟨⟨⟨interfaces, direct⟩, family⟩, nested⟩, _⟩, _⟩ := inv
   unfold columns at cols
   split at cols
   · rename_i p planned
@@ -108,6 +124,18 @@ theorem member_of_grouped (batch : Batch key params pvs heights traces events)
     cases eq
     exact Direct.member batch direct arrays airMem provider ended compress
 
+/-- The INFO digest of every grouped export opens to a block member's
+interface. Its arity and type index are in the provider row's columns. -/
+theorem member_of_grouped (batch : Batch key params pvs heights traces events)
+    (inv : checkInventory key = true) (arrays : Arrays.checkInventory key = true)
+    (gets : Arrays.checkGet key = true) (airMem : a ∈ key.circuit.airs)
+    (provider : ProviderRow route a params r out events bus occurrence core)
+    (cols : columns route.air route.register = some (arity, typeIndex))
+    (compress : UnitCompressLogged log events) (functional : Functional log) :
+    Member log events (route.entry params r).info (cell r.cur arity) (cell r.cur typeIndex) :=
+  member_of_settled batch inv arrays airMem provider cols compress
+    (settled_of_functional batch inv arrays gets airMem provider compress functional)
+
 /-- The provider row requests the member's Slot record at the route's
 index column. The record holds the arity and the type index of the
 interface, and the exported address. -/
@@ -119,7 +147,7 @@ theorem slot_of_grouped (inv : checkInventory key = true) (airMem : a ∈ key.ci
         rest), (1 : F)) ∈ events ∧
       rest.drop 12 = (route.entry params r).address := by
   simp only [checkInventory, Bool.and_eq_true] at inv
-  obtain ⟨⟨⟨interfaces, direct⟩, family⟩, nested⟩ := inv
+  obtain ⟨⟨⟨⟨⟨interfaces, direct⟩, family⟩, nested⟩, _⟩, _⟩ := inv
   unfold columns at cols
   split at cols
   · rename_i p planned
@@ -163,16 +191,15 @@ variable {d : Decoders} {refs : References} {Γ : Core.Families.Context}
 /-- The meaning of a grouped export from the type of its Slot record. -/
 theorem entryMeaning_of_grouped (batch : Batch key params pvs heights traces events)
     (inv : checkInventory key = true) (arrays : Arrays.checkInventory key = true)
-    (airMem : a ∈ key.circuit.airs)
+    (gets : Arrays.checkGet key = true) (airMem : a ∈ key.circuit.airs)
     (provider : ProviderRow route a params r out events bus occurrence core)
     (cols : columns route.air route.register = some (arity, typeIndex))
-    (compress : UnitCompressLogged log events) (good : ¬Bad log)
+    (compress : UnitCompressLogged log events) (good : ¬Bad log) (functional : Functional log)
     (external : OpenExpr.ExternalReads d refs log traces events)
-    (settled : Settled log events params route r)
     (ty : Γ.1.constType (refs.slot (route.entry params r).address) (cell r.cur arity).val
       (readExpr d traces (cell r.cur typeIndex)) 0) :
     Judgment.EntryMeaning Γ refs log (route.entry params r) :=
-  (member_of_grouped batch inv arrays airMem provider cols compress settled).entryMeaning
+  (member_of_grouped batch inv arrays gets airMem provider cols compress functional).entryMeaning
     good external ty
 
 open Core.Admission
@@ -184,17 +211,16 @@ with the record's universe arity and type. -/
 theorem entryMeaning_of_admits {prior : List Declaration}
     (batch : Batch key params pvs heights traces events)
     (inv : checkInventory key = true) (arrays : Arrays.checkInventory key = true)
-    (airMem : a ∈ key.circuit.airs)
+    (gets : Arrays.checkGet key = true) (airMem : a ∈ key.circuit.airs)
     (provider : ProviderRow route a params r out events bus occurrence core)
     (cols : columns route.air route.register = some (arity, typeIndex))
-    (compress : UnitCompressLogged log events) (good : ¬Bad log)
+    (compress : UnitCompressLogged log events) (good : ¬Bad log) (functional : Functional log)
     (external : OpenExpr.ExternalReads d refs log traces events)
-    (settled : Settled log events params route r)
     (history : Admits prior Γ)
     (declared : Declared prior (refs.slot (route.entry params r).address)
       (cell r.cur arity).val (readExpr d traces (cell r.cur typeIndex))) :
     Judgment.EntryMeaning Γ refs log (route.entry params r) :=
-  (member_of_grouped batch inv arrays airMem provider cols compress settled).entryMeaning_of_admits
-    good external history declared
+  (member_of_grouped batch inv arrays gets airMem provider cols compress
+    functional).entryMeaning_of_admits good external history declared
 
 end VLean.K.GroupedExport
