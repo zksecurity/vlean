@@ -15,12 +15,41 @@ open private preimages_eq from Proof.K.Point.Opening
 def PackageAddress (log : Log) (address : Digest) : Prop :=
   ∃ h tail, h.head? ∈ [some (54 : F), some 56] ∧ Absorb log zero (h :: tail) address
 
+/-- The second limb identifies the member's role within the package.
+For a family it distinguishes the former, constructor and recursor. -/
+def PackageMember (log : Log) (refs : References) (i : Nat) (tag role : F) : Prop :=
+  ∃ address, i = refs.slot address ∧
+    ∃ tail payload, Absorb log zero ((tag :: role :: tail) :: payload) address
+
+def familyRole (e : Core.Families.Entry) : F :=
+  match e.position with
+  | .former _ => 0
+  | .ctor .. => 1
+  | .recursor _ => 2
+
+def quotientRole : QuotientPackage.Part → F
+  | .former => 0
+  | .ctor => 1
+  | .lift => 2
+  | .ind => 3
+
+def BoundFamily (log : Log) (refs : References) (b : Core.Families.Block) : Prop :=
+  ∀ e ∈ b.entries, PackageMember log refs e.constant.index 54 (familyRole e)
+
 /-- The address evidence belongs to the actual declaration at this
 position. In particular a point cannot use a package address. -/
 def BoundDeclaration (log : Log) (refs : References) : Declaration → Prop
   | .point p => ∃ address, Binding log refs address p
-  | d => ∀ {i n}, (i,n) ∈ d.constants →
-      ∃ address, i = refs.slot address ∧ PackageAddress log address
+  | .family b => BoundFamily log refs b
+  | .nested p => BoundFamily log refs p.original ∧
+      ∀ e ∈ p.auxiliary, PackageMember log refs e.constant.index 54 2
+  | .quotient q => PackageMember log refs q.index 56 (quotientRole q.part)
+
+theorem PackageMember.origin {log : Log} {refs : References} {i : Nat} {tag role : F}
+    (m : PackageMember log refs i tag role) (ok : tag ∈ ([54, 56] : List F)) :
+    ∃ address, i = refs.slot address ∧ PackageAddress log address := by
+  obtain ⟨address, index, tail, payload, path⟩ := m
+  exact ⟨address, index, _, _, by simpa using ok, path⟩
 
 /-- Each slot in the history carries an address opening of the right
 kind. The assignment of names may reserve names needed by the consumer
@@ -55,9 +84,23 @@ theorem Recorded.origin (h : Recorded log refs name prior)
     obtain ⟨a, binding⟩ := bound
     have same := (Prod.mk.inj (List.mem_singleton.mp owns)).1
     exact ⟨a, same.trans binding.index, .inl ⟨q, member, same.symm, binding⟩⟩
-  | _ =>
-    obtain ⟨a, index, packaged⟩ := bound owns
-    exact ⟨a, index, .inr packaged⟩
+  | quotient q =>
+    obtain ⟨a, index, packaged⟩ :=
+      PackageMember.origin (show PackageMember log refs q.index 56 _ from bound) (by decide)
+    exact ⟨a, (Prod.mk.inj (List.mem_singleton.mp owns)).1.trans index, .inr packaged⟩
+  | family b =>
+    obtain ⟨e, inBlock, eq⟩ := List.mem_map.mp owns
+    obtain ⟨a, index, packaged⟩ := (bound e inBlock).origin (by decide)
+    exact ⟨a, (Prod.mk.inj eq).1.symm.trans index, .inr packaged⟩
+  | nested p =>
+    obtain ⟨c, inBlock, eq⟩ := List.mem_map.mp owns
+    rcases List.mem_append.mp inBlock with original | aux
+    · obtain ⟨e, he, rfl⟩ := List.mem_map.mp original
+      obtain ⟨a, index, packaged⟩ := (bound.1 e he).origin (by decide)
+      exact ⟨a, (Prod.mk.inj eq).1.symm.trans index, .inr packaged⟩
+    · obtain ⟨e, he, rfl⟩ := List.mem_map.mp aux
+      obtain ⟨a, index, packaged⟩ := (bound.2 e he).origin (by decide)
+      exact ⟨a, (Prod.mk.inj eq).1.symm.trans index, .inr packaged⟩
 
 theorem Recorded.empty : Recorded log refs name [] :=
   ⟨by simp [historyEntries], by simp⟩
