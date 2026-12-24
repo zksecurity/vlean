@@ -75,4 +75,28 @@ def lConcatMembers : List Member := [concatNil, concatSnoc]
 
 def checkLConcat (key : OracleCircuit) : Bool := checkBus key 221 lConcatMembers
 
+def neqNilCons : Member :=
+  member 7 [118, 124] [nilConstraint 7 118, eq 7 125 (k 1)] [array 7 118, array 7 124]
+
+def neqConsNil : Member :=
+  member 8 [118, 124] [eq 8 119 (k 1), nilConstraint 8 124] [array 8 118, array 8 124]
+
+def neqHead : Member :=
+  member 9 [162, 168]
+    ([nilConstraint 9 132] ++ snocConstraints 9 150 132 118 ++ snocConstraints 9 156 132 125)
+    ([levelRecord (c 9) 118, levelRecord (c 9) 125] ++
+      [132, 138, 144, 150, 156, 162, 168].map (array 9) ++
+      [need 9 221 [c 150, c 138, c 162], need 9 221 [c 156, c 144, c 168],
+        need 9 217 [c 118, c 125]])
+
+def neqTail : Member :=
+  member 10 [149, 155] ([nilConstraint 10 125] ++ snocConstraints 10 143 125 118)
+    ([levelRecord (c 10) 118] ++ [125, 131, 137, 143, 149, 155].map (array 10) ++
+      [need 10 221 [c 143, c 131, c 149], need 10 221 [c 143, c 137, c 155],
+        need 10 218 [c 131, c 137]])
+
+def npLvNeqAMembers : List Member := [neqNilCons, neqConsNil, neqHead, neqTail]
+
+def checkNpLvNeqA (key : OracleCircuit) : Bool := checkBus key 218 npLvNeqAMembers
+
 end VLean.K.Nested.Levels
