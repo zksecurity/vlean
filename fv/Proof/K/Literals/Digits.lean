@@ -21,9 +21,6 @@ def ValidDigit (kind count pos : Nat) (x : F) : Prop :=
 private def Site.startField (s : Site) (r : Frame) : F :=
   if s = .header then 0 else cell r.cur 14
 
-private theorem startField_val : (s.startField r).val = s.start r := by
-  cases s <;> rfl
-
 theorem position_val {i : Nat} (hi : i < s.width) (hs : s.start r < 2 ^ 28) :
     (total params r (s.position i)).val = s.start r + i := by
   have iSmall : i < 8 := by cases s <;> simp [Site.width] at hi <;> omega

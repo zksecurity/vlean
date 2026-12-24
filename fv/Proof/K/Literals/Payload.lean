@@ -68,7 +68,7 @@ private def defaultNat (count : F) :
     | zero => simp
     | succ k =>
       rw [List.replicate_succ, List.getLast?_cons]
-      cases k <;> simp [List.getLast?_replicate] <;> decide⟩, by simp⟩
+      cases k <;> simp [List.getLast?_replicate]⟩, by simp⟩
 
 /-- Select a canonical natural payload only when the batch supplies one
 for the exact constructor input. -/
