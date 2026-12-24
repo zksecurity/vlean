@@ -246,12 +246,6 @@ def AuxData.message (x : AuxData) (b f a : F) : List F := [b, f, a, x.container,
 
 /-! ## Sizes of the nested tables -/
 
-private theorem lift {P Q : Prop} {t : Child} {r : Frame} {x : Coord} {i n : F}
-    (size : EntryAt key params pvs traces (t.coord params r i) ↔ i.val < (total params r t.count).val)
-    (coord : t.coord params r i = x) (count : total params r t.count = n)
-    (left : P ↔ EntryAt key params pvs traces x) (right : Q ↔ i.val < n.val) : P ↔ Q := by
-  rw [left, right, ← coord, size, count]
-
 /-- The table of induction hypotheses has the size stated by its slot. -/
 theorem slot_ihs (batch : Batch key params pvs heights traces events) (checked : checkInventory key = true)
     {x : SlotData} {b f s n : F} (h : Provides key params pvs traces events bus230 (x.message b f s n)) (l : F) :

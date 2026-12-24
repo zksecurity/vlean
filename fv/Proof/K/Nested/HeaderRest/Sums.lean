@@ -112,7 +112,7 @@ theorem slot_sums (tables : Recovers key params pvs traces events r T)
         change (cell r'.cur 56).val = _ ∧ (cell r'.cur 59).val = _ at old
         change (1 + cell r'.cur 56).val = _ ∧ (cell r'.cur 59).val = _
         rw [Header.succ_val b1, old.1, old.2]
-        simp only [motives, minors, List.countP_append, List.countP_singleton, motive, Bool.not_true, Bool.not_false,
+        simp only [motives, minors, List.countP_append, List.countP_singleton, motive, Bool.not_true,
           Bool.false_eq_true, ite_true, ite_false, Nat.add_zero, and_self]
       · have live := (row.row batch checked (m := slotMinor) (by simp [rows]) ⟨rfl, rfl⟩)
         have given : Provides key params pvs traces events bus230
@@ -140,7 +140,7 @@ theorem slot_sums (tables : Recovers key params pvs traces events r T)
         change (cell r'.cur 56).val = _ ∧ (cell r'.cur 59).val = _ at old
         change (cell r'.cur 56).val = _ ∧ (1 + cell r'.cur 59).val = _
         rw [Header.succ_val b2, old.1, old.2]
-        simp only [motives, minors, List.countP_append, List.countP_singleton, motive, Bool.not_true, Bool.not_false,
+        simp only [motives, minors, List.countP_append, List.countP_singleton, motive, Bool.not_false,
           Bool.false_eq_true, ite_true, ite_false, Nat.add_zero, and_self]
 
 /-- A requested class token carries the number of constructors before it. -/
