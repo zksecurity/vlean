@@ -1,3 +1,6 @@
+import Proof.K.Nested.Select.Check
+import Proof.K.Nested.Recursor.Check
+import Proof.K.Nested.Normal.Check
 import Proof.K.Nested.Apart.Check
 import Proof.K.Nested.Header.Check
 import Proof.K.Nested.Typing.Check
@@ -275,6 +278,9 @@ def checkConcrete : IO Unit := do
   Nested.Typing.checkConcrete candidate
   Nested.Apart.checkConcrete candidate
   Nested.Header.checkConcrete candidate
+  Nested.Normal.checkConcrete candidate
+  Nested.Select.checkConcrete candidate
+  Nested.Recursor.checkConcrete candidate
   Nested.Shift.checkConcrete candidate
   Nested.Substitution.checkConcrete candidate
   Nested.Leq.checkConcrete candidate

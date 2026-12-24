@@ -2962,6 +2962,36 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.History.Before": [
             "VLean.K.History.Batch.reads_before",
         ],
+        "Proof.K.Nested.Recursor": [
+            "VLean.K.Nested.Recursor.reads_of_setting",
+            "VLean.K.Nested.Recursor.resolveReads_of_view",
+            "VLean.K.Nested.Recursor.reads_of_batch",
+            "VLean.K.Nested.Recursor.recursorClauses_of_batch",
+        ],
+        "Proof.K.Nested.Recursor.Clauses": [
+            "VLean.K.Nested.Recursor.RecursorClauses.of_certificate",
+            "VLean.K.Nested.Recursor.recursorClauses_of_request",
+            "VLean.K.Nested.Recursor.ruleKeys_of_shapes",
+        ],
+        "Proof.K.Nested.Recursor.Witness": [
+            "VLean.K.Nested.Recursor.premises_satisfiable",
+        ],
+        "Proof.K.Nested.Select": [
+            "VLean.K.Nested.Select.meaning_of_inventory",
+            "VLean.K.Nested.Select.meaning_of_checked_batch",
+            "VLean.K.Nested.Select.Meaning.relaxedRows",
+        ],
+        "Proof.K.Nested.Select.Witness": [
+            "VLean.K.Nested.Select.premises_satisfiable",
+        ],
+        "Proof.K.Nested.Normal": [
+            "VLean.K.Nested.Normal.external_of_store",
+            "VLean.K.Nested.Normal.bit_one",
+            "VLean.K.Nested.Normal.Reads.bundle",
+            "VLean.K.Nested.Normal.Reads.endsSort_one",
+            "VLean.K.Nested.Normal.reads_of_store",
+            "VLean.K.Nested.Normal.reads_of_checked_batch",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
