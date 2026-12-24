@@ -1,3 +1,4 @@
+import Proof.K.Judgment.Grouped.Primitive
 import Proof.K.Judgment.NatProduct
 import Proof.K.Judgment.NatLogic
 import Proof.K.Judgment.NatWords
@@ -76,6 +77,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   iota : Iota.Checks key
   quotient : Quotient.checkInventory key = true
   strings : StringRules.checkLayouts key = true
+  grouped : Grouped.Checks key
   logic : NatLogic.checkLayout key = true
   words : NatWords.checkInventory key = true
   product : NatProduct.checkInventory key = true
@@ -196,7 +198,7 @@ theorem judgments_of_batch {limit : Nat}
     (recursors : Iota.ReadsRules Γ d traces events)
     (locals : LocalTypes key params pvs traces events d Γ log limit)
     (values : Delta.LocalValues key params pvs traces events d Γ limit)
-    (rules : Remaining key params pvs traces events (d.reading traces) Γ limit) :
+    (published : Grouped.Published d Γ.1 events) :
     Point.Below key params pvs traces events (d.reading traces) Γ limit ∧
     (2 ^ 28 ≤ limit →
       ∀ {i digest}, ((120, i :: digest), (1 : F)) ∈ events →
@@ -275,7 +277,8 @@ theorem judgments_of_batch {limit : Nat}
     canonical inv.arithmetic arithReads
     inv.quotient (Quotient.ReadsPins.of_reference store.external.address
       quotPins.mkAddr quotPins.lift quotPins.ind) mkKind inv.structures inv.iota recursors
-      inv.strings (LiteralTyping.ReadsPin.of_reference store.external.address pins.char) rules
+      inv.strings (LiteralTyping.ReadsPin.of_reference store.external.address pins.char) inv.grouped
+      (Grouped.readsPrimitive batch inv.primitives pinLayout store.slots arithmetic published)
   exact ⟨rows, fun full {_ _} sent => backed_of_judgment_export keys inv.boundary inv.levelFact exports
     batch replay compress good (fun _ e => e.of_rows good operands routing (rows.mono full)) sent⟩
 

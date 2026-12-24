@@ -17,14 +17,13 @@ variable {key : OracleCircuit} {params : Array F} {log : J0.Log}
   {ds : List Declaration} {Γ : Context} {limit : Nat}
   (b : Batch key params log) (ids : Assignment)
 
-/-- Remaining observations about the declaration tables and the rule
-cases that still need to be interpreted in the rank induction. -/
-structure Reads (Γ : Context) (limit : Nat) : Prop where
+/-- Observations about the declarations in the context at this cutoff. -/
+structure Reads (Γ : Context) : Prop where
   names : EndToEnd.Pins.Named params ids
   declarations : Judgment.Stuck.ReadsDeclarations Γ (b.localReader ids) b.events
   universes : Judgment.RedProj.ReadsUniverseCount Γ.2.toDeclarations (b.localReader ids) b.events
   recursors : Judgment.Iota.ReadsRules Γ (b.localReader ids) b.w.traces b.events
-  rules : Judgment.Remaining key params b.w.publicValues b.w.traces b.events (b.reading ids) Γ limit
+  published : Judgment.Grouped.Published (b.localReader ids) Γ.1 b.events
 
 theorem store (layout : Layout key) (setup : Setup params log) :
     Judgment.StoreFacts (b.localReader ids) (references log ids.slot) log b.w.traces b.events := by
@@ -34,7 +33,7 @@ theorem store (layout : Layout key) (setup : Setup params log) :
 theorem below (layout : Layout key) (setup : Setup params log)
     (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events)
     (points : b.Earlier ids ds limit) (packages : b.Blocks ids Γ limit)
-    (reads : b.Reads ids Γ limit) :
+    (reads : b.Reads ids Γ) :
     Point.Below key params b.w.publicValues b.w.traces b.events (b.reading ids) Γ limit := by
   obtain ⟨_, replay⟩ := setup.replay
   have types := @FamilySoundness.NestedPublicContextFold.admits_slotType _ _ ok.reaches
@@ -53,7 +52,7 @@ theorem below (layout : Layout key) (setup : Setup params log)
     reads.declarations reads.universes (b.constructor_kind layout setup ok)
     (b.slotKinds layout setup ok layout.importKinds layout.grouped) reads.recursors
     (Point.InPrefix.localTypes points ok.reaches layout.points layout.stages b.evaluated packages)
-    (Point.InPrefix.localValues points ok.reaches) reads.rules).1
+    (Point.InPrefix.localValues points ok.reaches) reads.published).1
 
 theorem fact {route : Route} {a : Air} {r : Frame} {out : List Event}
     {bus : Nat} {index : F} {core : J0.Digest}

@@ -17,6 +17,7 @@ import Proof.K.Judgment.StructureEq
 import Proof.K.Judgment.Iota
 import Proof.K.Judgment.Arithmetic
 import Proof.K.Judgment.StringRules
+import Proof.K.Judgment.Grouped
 
 /-! Simultaneous induction on the ranks of judgments and of Normal and
 Stuck requests. Conversion reads Normal, which can read Stuck, which
@@ -54,23 +55,30 @@ private theorem typing_routes {route : Route} {a : Air} {trace : Trace} {pv : Ar
   rw [← eq]
   exact of_decide_eq_true (List.all_eq_true.mp all route h.listed)
 
-/-- The induction covers every Check and Infer provider. The remaining
-Red and DefEq cases can only use judgments at strictly smaller ranks. -/
-structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
-    (traces : List (Option Trace)) (events : List Event) (d : Reading) (Γ : Context)
-    (limit : Nat) : Prop where
-  red : ∀ {x y k : F} {route a trace pv j out},
-    k.val < limit → Below key params pvs traces events d Γ k.val →
-    Normal.StuckBelow d Γ events k.val →
-    ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, k] →
-    route.air ∉ [40,161,162,163,164,165,166,167,168,169,170,211,221,222,223,233] → Red Γ.1 Γ.2 (d.expr x) (d.expr y)
-  defeq : ∀ {x y k : F} {mode : Bool} {route a trace pv j out},
-    k.val < limit → Below key params pvs traces events d Γ k.val →
-    ProviderRow key route a params pvs traces trace pv j out events 21
-      [x, y, if mode then 1 else 0, k] →
-    route.air ≠ 42 → route.air ∉ Equality.solved → route.air ∉ Conversion.solved →
-    route.air ∉ StructureEq.solved → route.air ≠ 233 →
-    DefEq Γ.1 Γ.2 (d.expr x) (d.expr y) mode
+/-- The remaining alternatives in each dispatch are determined by the
+finite inventory of registers, including strict and non-strict providers. -/
+private theorem last_route {route : Route} {a : Air} {trace : Trace} {pv : Array F}
+    {j bus : Nat} {out : List Event} {msg : List F}
+    (h : ProviderRow key route a params pvs traces trace pv j out events bus msg) :
+    (bus = 20 → route.air ∉ [40,161,162,163,164,165,166,167,168,169,170,211,221,222,223,233] →
+      route.air = 234) ∧
+    (bus = 21 → route.air ≠ 42 → route.air ∉ Equality.solved → route.air ∉ Conversion.solved →
+      route.air ∉ StructureEq.solved → route.air ≠ 233 → route.air = 234) := by
+  obtain ⟨_, _, _, sent⟩ := h.received
+  have eq : route.bus = bus := congrArg (fun e : Event => e.1.1) sent
+  have all : routes.all (fun r => decide
+      ((r.bus = 20 → r.air ∈ [40,161,162,163,164,165,166,167,168,169,170,211,221,222,223,233,234]) ∧
+       (r.bus = 21 → r.air ∈ [42,233,234] ++ Equality.solved ++ Conversion.solved ++ StructureEq.solved))) =
+      true := by decide
+  obtain ⟨red, defeq⟩ := of_decide_eq_true (List.all_eq_true.mp all route h.listed)
+  rw [← eq]
+  constructor
+  · intro bus absent
+    have mem := red bus
+    change route.air ∈ [40,161,162,163,164,165,166,167,168,169,170,211,221,222,223,233] ++ [234] at mem
+    exact List.mem_singleton.mp ((List.mem_append.mp mem).resolve_left absent)
+  · intro bus imported basic conversion structureEq strings
+    simpa [imported, basic, conversion, structureEq, strings] using defeq bus
 
 theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     {read : J0.Digest → VLean.Expr} {dec : Expressions.Decoders}
@@ -137,7 +145,7 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (iota : Iota.Checks key) (recursors : Iota.ReadsRules Γ dec traces events)
     (strings : StringRules.checkLayouts key = true)
     (char : StringRules.ReadsCharPin params dec Γ.1 events)
-    (steps : Remaining key params pvs traces events (dec.reading traces) Γ limit) :
+    (grouped : Grouped.Checks key) (classes : Grouped.ReadsPrimitive dec Γ.1 events) :
     Below key params pvs traces events (dec.reading traces) Γ limit := by
   have literalFacts : StringRules.ReadsLiterals dec traces events := by
     obtain ⟨base, rfl⟩ := canonical
@@ -147,6 +155,16 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     levelEq norms strings iota.piTail iota.predicates literalFacts char
     ⟨recursors.constructorSlot, recursors.universeCount, recursors.publicExpr,
       recursors.ctorOf, recursors.recItem⟩
+  have plain : Projection.ReadsLInst dec traces events :=
+    Projection.readsLInst localStore (Bool.and_eq_true_iff.mp projection).2 levels reader arrays
+  have certified : Iota.ReadsCertificate key params pvs traces events dec Γ limit :=
+    Iota.readsCertificate localStore iota.ranks arrays
+    (Spine.readsSpine localStore iota.spines) (Stuck.readsConcat localStore iota.concat) plain
+    declarations (Iota.readsPeelArgs localStore routing inst iota.peel)
+    (Iota.readsParameterPairs localStore routing iota.pairs) iota.equal norms iota.certificates
+  have firing := Iota.readsFiring localStore iota.ranks declarations
+    (Projection.readsPiTail localStore iota.piTail) iota.levels iota.predicates reader
+    iota.formers iota.certificates certified
   have tables : Projection.Lookups key params pvs traces events dec Γ :=
     ⟨fun slot family => universes slot family, fun sent => declarationReads.ctorOf sent,
       fun sent _ _ => declarationReads.indData sent, fun sent _ _ => declarationReads.ctorData sent⟩
@@ -254,18 +272,21 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
           mkKind ih provider quot
       by_cases recursor : route.air ∈ [166,167,168]
       · exact Iota.red_of_checks iota localStore routing arrays reader inst norms
-          ⟨declarationReads, levelInst, Projection.readsLInst localStore
-            (Bool.and_eq_true_iff.mp projection).2 levels reader arrays,
+          ⟨declarationReads, levelInst, plain,
             declarations.mono (lt.trans_le le).le, natOp, recursors⟩ ih (stuckAt lt) provider recursor
       by_cases arith : route.air = 221 ∨ route.air = 222 ∨ route.air = 223
       · exact Arithmetic.red_arithmetic_row localStore literals (Bool.and_eq_true_iff.mp constants).2
           arrays arithReads arithmetic routing (declarations.mono (lt.trans_le le).le) provider arith ih
       by_cases stringRule : route.air = 233
       · exact stringRows.red (lt.trans_le le) ih provider stringRule
-      exact steps.red (lt.trans_le le) ih (stuckAt lt) provider (by
-        simp at recursor arith
+      apply Grouped.red grouped.rows grouped.major grouped.data grouped.fields grouped.ranks
+        iota.piTail grouped.apps localStore buses ranks stuckRanks concat spines delta levels reader
+        arrayReader declarationReads tables.universes recursors classes levelInst declarations values
+        firing (lt.trans_le le) ih (stuckAt lt) provider
+      apply (last_route provider).1 rfl
+      · simp at recursor arith
         simpa [imported, add, proj, quot, recursor.1, recursor.2.1, recursor.2.2,
-          arith.1, arith.2.1, arith.2.2, stringRule] using supported)
+          arith.1, arith.2.1, arith.2.2, stringRule] using supported
     · rintro x y k mode lt ⟨route, a, trace, pv, j, out, provider⟩
       by_cases imported : route.air = 42
       · exact (import_of_provider boundary provider (by simp [imported]) setup compress
@@ -284,7 +305,10 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
           provider structured ih
       by_cases stringRule : route.air = 233
       · exact stringRows.defeq (lt.trans_le le) ih provider stringRule
-      exact steps.defeq (lt.trans_le le) ih provider imported supported converted structured stringRule
+      exact Grouped.defeq grouped.rows grouped.safe grouped.apps localStore buses ranks
+        normalRows stuckRanks levels reader arrayReader delta classes natOp levelInst declarations
+        values (lt.trans_le le) ih (normals.mono (Nat.le_of_lt_succ lt)) (stuckAt lt) provider
+        ((last_route provider).2 rfl imported supported converted structured stringRule)
     · intro i stage k lt sent
       exact Normal.step localStore normalRows stuckRanks (Spine.readsSpine localStore spines)
         guards slots declarationReads.publicSlot declarationReads.recData sent

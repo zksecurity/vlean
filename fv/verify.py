@@ -2537,6 +2537,60 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.History.PublishedKinds": [
             "VLean.K.History.Batch.published_kind",
         ],
+        "Proof.K.Judgment.Grouped": [
+            "VLean.K.Judgment.Grouped.red_delta_nat",
+            "VLean.K.Judgment.Grouped.red_iota_eta",
+            "VLean.K.Judgment.Grouped.red",
+            "VLean.K.Judgment.Grouped.defeq",
+        ],
+        "Proof.K.Judgment.Grouped.Primitive": [
+            "VLean.K.Judgment.Grouped.readsPrimitive",
+        ],
+        "Proof.K.Judgment.Grouped.IotaEta": [
+            "VLean.K.Judgment.Grouped.digestCols_total",
+            "VLean.K.Judgment.Grouped.feedForward_total",
+            "VLean.K.Judgment.Grouped.smaller_at",
+            "VLean.K.Judgment.Grouped.iotaEta_row",
+        ],
+        "Proof.K.Judgment.Grouped.IotaPremises": [
+            "VLean.K.Judgment.Iota.ReadsFiring.mono",
+        ],
+        "Proof.K.Judgment.Grouped.DeltaNat": [
+            "VLean.K.Judgment.Grouped.optional",
+            "VLean.K.Judgment.Grouped.deltaNatLeft_row",
+            "VLean.K.Judgment.Grouped.deltaNatRight_row",
+        ],
+        "Proof.K.Judgment.Grouped.EtaMajor": [
+            "VLean.K.Judgment.Grouped.readsEtaData",
+            "VLean.K.Judgment.Grouped.readsEtaMajor",
+        ],
+        "Proof.K.Judgment.Grouped.EtaFields": [
+            "VLean.K.Judgment.Grouped.readsEtaFields",
+        ],
+        "Proof.K.Judgment.Grouped.Apps": [
+            "VLean.K.Judgment.Grouped.readsApps",
+        ],
+        "Proof.K.Judgment.Grouped.NatSafe": [
+            "VLean.K.Judgment.Grouped.safe_step",
+            "VLean.K.Judgment.Grouped.safe_rank",
+        ],
+        "Proof.K.Judgment.Grouped.RedEv": [
+            "VLean.K.Judgment.Grouped.positive_read",
+            "VLean.K.Judgment.Grouped.sort_record",
+            "VLean.K.Judgment.Grouped.redEv_row",
+        ],
+        "Proof.K.Judgment.Grouped.AppEv": [
+            "VLean.K.Judgment.Grouped.appEv_row",
+        ],
+        "Proof.K.Judgment.Grouped.DeltaOpen": [
+            "VLean.K.Judgment.Grouped.deltaOpen_row",
+        ],
+        "Proof.K.Judgment.Grouped.Premises": [
+            "VLean.K.Judgment.Grouped.class_range",
+            "VLean.K.Judgment.Grouped.app_read",
+            "VLean.K.Judgment.Grouped.nat_read",
+            "VLean.K.Judgment.Grouped.primitive_value",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

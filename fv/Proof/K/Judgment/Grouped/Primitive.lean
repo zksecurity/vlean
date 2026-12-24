@@ -1,4 +1,5 @@
 import Proof.K.NatOp
+import Proof.K.Judgment.Arithmetic.Operands
 import Proof.K.Judgment.Grouped.Premises
 
 /-! The premise `ReadsPrimitive` from the live rows of the slot store.
@@ -6,21 +7,19 @@ import Proof.K.Judgment.Grouped.Premises
 `NatOp.record_of_request` shows that the class of a unit NatOp record is
 the position of the address of its slot row among the fifteen pinned
 addresses of the setup parameters. A nonzero class therefore names the pin
-that the address equals. What remains is the agreement `Pinned` of the
-environment with the slot store. `NatOp.Agrees.primitive` is its converse. -/
+that the address equals. At a published type, the pin observations give
+the corresponding class in the environment. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Grouped
 open Swirl Core Expressions
 open Stores (ReadAt)
 
-/-- A live row of the slot store at the pinned address of a class is the
-primitive of that class in the environment. -/
-def Pinned (params : Array F) (d : Decoders) (env : Environment)
-    (traces : List (Option Trace)) : Prop :=
-  ∀ {trace : Trace} {j n : Nat} {id : F} {fields : List F},
-    ReadAt traces .slot trace j id fields → n < 15 →
-      NatOp.pinDigest params n = fields.drop 15 → env.natOpClass (d.slot id) = n + 1
+/-- Only slots with nonzero class on a requested NatOp record need a
+published type. Shape handles the implication in the other direction. -/
+def Published (d : Decoders) (env : Environment) (events : List Event) : Prop :=
+  ∀ {i cls elim : F}, ((147, [i, cls, elim]), (1 : F)) ∈ events → cls ≠ 0 →
+    ∃ arity t q, env.constType (d.slot i) arity t q
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
@@ -28,7 +27,9 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
 
 theorem readsPrimitive (batch : Batch key params pvs heights traces events)
     (inventory : NatOp.checkInventory key = true) (pins : NatOp.Pins params)
-    (pinned : Pinned params d env traces) : ReadsPrimitive d env events := by
+    {refs : References} (slots : d.slot = refs.slot ∘ Address.read traces)
+    (arithmetic : Arithmetic.Pins params refs env) (published : Published d env events) :
+    ReadsPrimitive d env events := by
   intro slot cls elim sent nonzero
   obtain ⟨trace, j, kind, tail, read, classEq, _⟩ :=
     NatOp.record_of_request batch inventory pins sent
@@ -43,6 +44,14 @@ theorem readsPrimitive (batch : Batch key params pvs heights traces events)
   obtain ⟨n, eq⟩ := Nat.exists_eq_succ_of_ne_zero positive
   obtain ⟨lt, pin⟩ := NatOp.pin_of_classOf eq
   rw [value, eq]
-  exact pinned read lt pin
+  have start : NatOp.pinSlots[n]? = some (NatOp.pin n) := by
+    have length : n < NatOp.pinSlots.length := lt
+    simp [NatOp.pin, List.getD, List.getElem?_eq_getElem length]
+  have addr : d.slot slot = refs.slot (ExportCore.paramDigest params (NatOp.pin n)) := by
+    rw [slots, Function.comp_apply, NatOp.read_row batch read, ← pin]
+    rfl
+  obtain ⟨arity, t, q, typed⟩ := published sent nonzero
+  rw [addr] at typed ⊢
+  exact arithmetic.operator start typed
 
 end VLean.K.Judgment.Grouped

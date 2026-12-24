@@ -38,7 +38,7 @@ def Packages : Prop :=
 derivations. The latter are constructed from rows and earlier imports. -/
 structure Conditions : Prop where
   reads : ∀ {ds Γ n}, b.Cut n → Admitted ids log ds Γ → Supplies ids log ds b.events →
-    b.Earlier ids ds n → b.Blocks ids Γ n → b.Reads ids Γ n
+    b.Earlier ids ds n → b.Blocks ids Γ n → b.Reads ids Γ
   fresh : ∀ {ds Γ} {route : Route} {a : Air} {r : Frame} {out : List Event},
     a ∈ key.circuit.airs → ActiveRow route a params r out b.events →
     route.air ∈ [201,202,203,204] →

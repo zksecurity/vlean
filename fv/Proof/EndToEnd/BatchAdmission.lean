@@ -57,8 +57,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (blocks : K.Judgment.LocalTypes key params w.publicValues w.traces events
       (decoder key params events slot w.traces) Γ (logOf p seen) (K.Ranks.parentRank r).val
       (fun i => i ∈ [211,212,213,214,242]))
-    (steps : K.Judgment.Remaining key params w.publicValues w.traces events
-      ((decoder key params events slot w.traces).reading w.traces) Γ (K.Ranks.parentRank r).val)
+    (published : K.Judgment.Grouped.Published (decoder key params events slot w.traces) Γ.1 events)
     (previous : Admits prior Γ) (standard : StandardAxiomsOnly prior)
     (fresh : Fresh Γ (slot (route.entry params r).address))
     (name : ∀ prev ∈ prior, ∀ old ∈ prev.constants, c.target.name ≠ old.2)
@@ -105,7 +104,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (K.Judgment.LiteralTyping.ReadsSlotType.of_published types) pinLayout primitives
     declarationReads universes ctor kinds recursors
     (earlier.localTypes previous points stages evaluated blocks)
-    (earlier.localValues previous) steps).1
+    (earlier.localValues previous) published).1
   obtain ⟨_, _, _, _, _, _, _, _, run, _, iface, _⟩ := statement
   have info := (provider.theorem_preimages keyOk.point member selected batch.logged).2
   rw [iface] at info
