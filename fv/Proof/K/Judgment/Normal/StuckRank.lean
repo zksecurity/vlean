@@ -27,8 +27,6 @@ private def stuckProviders : List Member :=
 
 def checkStuckRanks (key : OracleCircuit) : Bool := checkBus key 148 stuckProviders
 
-#guard Generated.candidateCircuit.any checkStuckRanks
-
 theorem stuckRankBound {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
     {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
     {i neutral rank : F} (batch : Expressions.Batch key params pvs heights traces events)

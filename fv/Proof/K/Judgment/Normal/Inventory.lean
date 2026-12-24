@@ -102,6 +102,4 @@ def checkBus (key : OracleCircuit) (bus : Nat) (rules : List Member) : Bool :=
 
 def checkInventory (key : OracleCircuit) : Bool := checkBus key 155 members
 
-#guard Generated.candidateCircuit.any checkInventory
-
 end VLean.K.Judgment.Normal

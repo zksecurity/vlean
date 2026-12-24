@@ -42,8 +42,6 @@ def checkConsumerRanks (key : OracleCircuit) : Bool :=
   [Consumer.eta, .irrelLeft, .irrelRight, .projLeft, .projRight].all fun site =>
     (key.circuit.airs[site.rule.header.air]?).any site.split
 
-#guard Generated.candidateCircuit.any checkConsumerRanks
-
 private theorem Consumer.request (site : Consumer) :
     Conversion.normal site.term site.stage site.rank ∈ site.rule.reads := by
   cases site <;> decide

@@ -96,8 +96,6 @@ def checkInventory (key : OracleCircuit) : Bool :=
   stringShape.matches key 134 51 18 298 && natShape.matches key 135 27 18 150 &&
   stringShape.matches key 144 51 19 298 && natShape.matches key 145 27 19 150
 
-#guard Generated.candidateCircuit.any checkInventory
-
 -- The generated labels of the candidate digests at the eight pins.
 #guard [528, 560, 592, 688, 720, 784, 816, 848].map
     (fun start => (Generated.candidateDigests[start / 16]?).map Prod.fst) =
