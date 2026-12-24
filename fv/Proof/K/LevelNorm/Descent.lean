@@ -28,15 +28,13 @@ theorem list_step (s : Setting key params pvs heights traces events) {bound : Na
     intro u off args out first maxoff lt sent rank
     obtain ⟨m, row, live, bus, message⟩ :=
       provider_of_request s.batch s.inventory (by decide) sent
-    have listed := live.listed
-    simp only [members, List.mem_cons, List.not_mem_nil, or_false] at listed
-    rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    all_goals first
-      | exact absurd bus (by decide)
-      | exact listOne_sound s below live message rank
-      | exact listSnoc_sound s below live message rank
-          (fun sent' rank' smaller =>
-            ih (Nat.lt_of_lt_of_le smaller (Nat.le_of_lt_succ lt)) sent' rank')
+    have among : m ∈ [listOne, listSnoc] := on_bus live.listed bus
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at among
+    rcases among with rfl | rfl
+    · exact listOne_sound s below live message rank
+    · exact listSnoc_sound s below live message rank
+        (fun sent' rank' smaller =>
+          ih (Nat.lt_of_lt_of_le smaller (Nat.le_of_lt_succ lt)) sent' rank')
 
 /-- Every request of the four buses states its relation. -/
 theorem descent (s : Setting key params pvs heights traces events) (bound : Nat) :
@@ -51,37 +49,31 @@ theorem descent (s : Setting key params pvs heights traces events) (bound : Nat)
       have rank := Nat.le_of_lt_succ rank
       obtain ⟨m, row, live, bus, message⟩ :=
         provider_of_request s.batch s.inventory (by decide) sent
-      have listed := live.listed
-      simp only [members, List.mem_cons, List.not_mem_nil, or_false] at listed
-      rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-      all_goals first
-        | exact absurd bus (by decide)
-        | exact normAtom_sound s live message
-        | exact normIMax_sound s ih live message rank
-        | exact normMax_sound s ih live message rank
+      have among : m ∈ [normAtom, normIMax, normMax] := on_bus live.listed bus
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at among
+      rcases among with rfl | rfl | rfl
+      · exact normAtom_sound s live message
+      · exact normIMax_sound s ih live message rank
+      · exact normMax_sound s ih live message rank
     · intro u x sent rank
       have rank := Nat.le_of_lt_succ rank
       obtain ⟨m, row, live, bus, message⟩ :=
         provider_of_request s.batch s.inventory (by decide) sent
-      have listed := live.listed
-      simp only [members, List.mem_cons, List.not_mem_nil, or_false] at listed
-      rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-      all_goals first
-        | exact absurd bus (by decide)
-        | exact normArg_sound s ih live message rank
+      have among : m ∈ [normArg] := on_bus live.listed bus
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at among
+      subst among
+      exact normArg_sound s ih live message rank
     · intro u off args out first maxoff sent rank
       exact list_step s ih (args.val + 1) (Nat.lt_succ_self _) sent (Nat.le_of_lt_succ rank)
     · intro u args sent rank
       have rank := Nat.le_of_lt_succ rank
       obtain ⟨m, row, live, bus, message⟩ :=
         provider_of_request s.batch s.inventory (by decide) sent
-      have listed := live.listed
-      simp only [members, List.mem_cons, List.not_mem_nil, or_false] at listed
-      rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-      all_goals first
-        | exact absurd bus (by decide)
-        | exact domMax_sound s ih live message rank
-        | exact domLeaf_sound s ih live message rank
+      have among : m ∈ [domMax, domLeaf] := on_bus live.listed bus
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at among
+      rcases among with rfl | rfl
+      · exact domMax_sound s ih live message rank
+      · exact domLeaf_sound s ih live message rank
 
 #print axioms descent
 

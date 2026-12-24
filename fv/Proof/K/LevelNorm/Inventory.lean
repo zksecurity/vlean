@@ -1,19 +1,23 @@
 import Proof.K.Arrays.Get
 
-/-! Static requirements on AIR 229 (`group-level-normal`) of the exported K
-circuit, for its members that provide level normalization and the three
-judgments it is mutually defined with.
+/-! Static requirements on the AIRs of the exported K circuit that provide
+level normalization and the judgments it is defined with: the twenty members
+of AIR 229 (`group-level-normal`) and the two LOffset AIRs 105 and 106.
 
-Rust: `crates/vlean-circuit/src/rule/order.rs`, `Rule::level_normal`,
-`Rule::level_list` and `Rule::level_domination`, grouped by
-`crates/vlean-circuit/src/groups.rs` and `crates/vlean-circuit/src/air/group.rs`.
+Rust: `crates/vlean-circuit/src/rule/order.rs`, `Rule::level_order`,
+`Rule::level_leaf`, `Rule::level_normal`, `Rule::level_list` and
+`Rule::level_domination`, grouped by `crates/vlean-circuit/src/groups.rs` and
+`crates/vlean-circuit/src/air/group.rs`, and
+`crates/vlean-circuit/src/rule/simplify.rs`, `Rule::level_simplification`
+for LOffset.
 
 Columns 0 to 19 of the group are the member selectors in the order of
 `groups.rs`, and column `112 + i` is the provider multiplicity of member
 `i`. Every member lays its schema fields out from column 20 in alphabetical
 order: a level takes its identifier and the six fields of its record, a
 level array its identifier and five fields, and a natural its value and two
-limbs. The lists below name only what the proofs read. -/
+limbs. A standalone rule AIR has its selector in column 0 and its fields
+from column 1. The lists below name only what the proofs read. -/
 
 set_option autoImplicit false
 namespace VLean.K.LevelNorm
@@ -35,9 +39,10 @@ structure Split where
 def Split.matches (s : Split) (a : Air) : Bool :=
   Range.splitMatches a s.gate s.value (c s.low) (c s.high)
 
-/-- One member of the group: its selector, the judgment it provides, and
-the polynomials, requests and range checks that the proofs use. Polynomials
-and requests are listed exactly as they occur in the AIR. -/
+/-- One rule: its selector, the judgment it provides, and the polynomials,
+requests and range checks that the proofs use. Polynomials and requests are
+listed exactly as they occur in the AIR. A rule is a member of the group
+unless its AIR, multiplicity column and gate form are stated. -/
 structure Member where
   selector : Nat
   bus : Nat
@@ -45,15 +50,18 @@ structure Member where
   zeros : List Swirl.Expr
   reads : List Interaction
   splits : List Split
-
-def Member.mult (m : Member) : Nat := 112 + m.selector
+  air : Nat := groupAir
+  mult : Nat := 112 + selector
+  grouped : Bool := true
 
 def Member.provider (m : Member) : Interaction :=
   ⟨m.bus, m.message, .neg (c m.mult), 0⟩
 
-/-- `Group` zeroes the multiplicity of a member off its own rows. -/
+/-- The multiplicity of a provider is zero off its selected rows. `Group`
+writes the gate as `(1 - s) * m`, a standalone rule AIR as `(1 + s * -1) * m`. -/
 def Member.off (m : Member) : Swirl.Expr :=
-  .mul (.sub (k 1) (c m.selector)) (c m.mult)
+  if m.grouped then .mul (.sub (k 1) (c m.selector)) (c m.mult)
+  else .mul (.add (k 1) (.mul (c m.selector) (k (-1)))) (c m.mult)
 
 /-- A polynomial of member `sel`, gated by its selector. -/
 def on (sel : Nat) (e : Swirl.Expr) : Swirl.Expr := .mul (c sel) e
@@ -82,6 +90,141 @@ def notKind (sel kind : Nat) (tag : F) (ind : Nat) : List Swirl.Expr :=
   [on sel (.sub (.mul (.add (k (-tag)) (c kind)) (c (ind + 1)))
       (.add (k 1) (.mul (c ind) (k (-1))))),
     on sel (c ind)]
+
+/-- `loffset-base`, AIR 105. Field a 1. `a` is not a successor. -/
+def offsetBase : Member where
+  air := 105
+  selector := 0
+  mult := 10
+  grouped := false
+  bus := 112
+  message := [c 1, c 1, k 0]
+  zeros := notKind 0 2 2 8
+  reads := [level 0 1]
+  splits := []
+
+/-- `loffset-succ`, AIR 106. Fields a 1, b 8, k 15, sa 18. `sa` is the
+successor of `a`. -/
+def offsetSucc : Member where
+  air := 106
+  selector := 0
+  mult := 25
+  grouped := false
+  bus := 112
+  message := [c 18, c 8, .add (k 1) (c 15)]
+  zeros := [eq 0 19 (k 2), eq 0 20 (c 1)]
+  reads := [level 0 18, need 0 112 [c 1, c 8, c 15]]
+  splits := [natural 0 15]
+
+/-- `llt-offset`. Fields a 20, b 27, base 34, ka 41, kb 44. Columns 47 and
+48 range-check `kb - ka - 1`. -/
+def ltOffset : Member where
+  selector := 0
+  bus := 140
+  message := [c 20, c 27]
+  zeros := []
+  reads := [need 0 112 [c 20, c 34, c 41], need 0 112 [c 27, c 34, c 44]]
+  splits := [natural 0 41, natural 0 44,
+    ⟨c 0, .add (.add (k (-1)) (.mul (c 41) (k (-1)))) (c 44), 47, 48⟩]
+
+/-- `llt-zero`. Fields a 20, b 27, ka 34, kb 37, x 40, y 47. The base `x`
+is `zero`, and columns 54 and 55 hold `Spec::is_zero` of the kind of `y`
+with the indicator forced to zero. -/
+def ltZero : Member where
+  selector := 1
+  bus := 140
+  message := [c 20, c 27]
+  zeros := [on 1 (c 41),
+    on 1 (.sub (.mul (c 48) (c 55)) (.add (k 1) (.mul (c 54) (k (-1))))), on 1 (c 54)]
+  reads := [level 1 40, level 1 47, need 1 112 [c 20, c 40, c 34],
+    need 1 112 [c 27, c 47, c 37]]
+  splits := []
+
+/-- `llt-max`. The layout of `llt-zero`. The base `x` is a `max` and the
+base `y` is a parameter or an `imax`. -/
+def ltMax : Member where
+  selector := 2
+  bus := 140
+  message := [c 20, c 27]
+  zeros := [eq 2 41 (k 3), on 2 (.mul (.add (k (-4)) (c 48)) (.add (k (-1)) (c 48)))]
+  reads := [level 2 40, level 2 47, need 2 112 [c 20, c 40, c 34],
+    need 2 112 [c 27, c 47, c 37]]
+  splits := []
+
+/-- `llt-imax`. The layout of `llt-zero`. The base `x` is an `imax` and the
+base `y` is a parameter. -/
+def ltIMax : Member where
+  selector := 3
+  bus := 140
+  message := [c 20, c 27]
+  zeros := [eq 3 41 (k 4), eq 3 48 (k 1)]
+  reads := [level 3 40, level 3 47, need 3 112 [c 20, c 40, c 34],
+    need 3 112 [c 27, c 47, c 37]]
+  splits := []
+
+/-- `llt-param`. Fields a 20, b 27, i 34, j 37, ka 40, kb 43, x 46, y 53.
+The bases are the parameters `i` and `j`, and columns 60 and 61 range-check
+`j - i - 1`. -/
+def ltParam : Member where
+  selector := 4
+  bus := 140
+  message := [c 20, c 27]
+  zeros := [eq 4 47 (k 1), eq 4 48 (c 34), eq 4 54 (k 1), eq 4 55 (c 37)]
+  reads := [level 4 46, level 4 53, need 4 112 [c 20, c 46, c 40],
+    need 4 112 [c 27, c 53, c 43]]
+  splits := [natural 4 34, natural 4 37,
+    ⟨c 4, .add (.add (k (-1)) (.mul (c 34) (k (-1)))) (c 37), 60, 61⟩]
+
+/-- `llt-lhs`. Fields a 20, b 27, ka 34, kb 37, p 40, p' 47, q 54, q' 61,
+x 68, y 75. The bases are both `max` or both `imax`, of `p q` and `p' q'`. -/
+def ltLhs : Member where
+  selector := 5
+  bus := 140
+  message := [c 20, c 27]
+  zeros := [on 5 (.mul (.add (k (-3)) (c 69)) (.add (k (-4)) (c 69))),
+    eq 5 70 (c 40), eq 5 71 (c 54), eq 5 76 (c 69), eq 5 77 (c 47), eq 5 78 (c 61)]
+  reads := [level 5 68, level 5 75, need 5 112 [c 20, c 68, c 34],
+    need 5 112 [c 27, c 75, c 37], need 5 140 [c 40, c 47]]
+  splits := []
+
+/-- `llt-rhs`. Fields a 20, b 27, ka 34, kb 37, p 40, q 47, q' 54, x 61,
+y 68. The bases are both `max` or both `imax`, of `p q` and `p q'`. -/
+def ltRhs : Member where
+  selector := 6
+  bus := 140
+  message := [c 20, c 27]
+  zeros := [on 6 (.mul (.add (k (-3)) (c 62)) (.add (k (-4)) (c 62))),
+    eq 6 63 (c 40), eq 6 64 (c 47), eq 6 69 (c 62), eq 6 70 (c 40), eq 6 71 (c 54)]
+  reads := [level 6 61, level 6 68, need 6 112 [c 20, c 61, c 34],
+    need 6 112 [c 27, c 68, c 37], need 6 140 [c 47, c 54]]
+  splits := []
+
+/-- `lflat-leaf`. Field t 20. `t` is not a `max`. -/
+def flatLeaf : Member where
+  selector := 7
+  bus := 141
+  message := [c 20, c 20]
+  zeros := notKind 7 21 3 27
+  reads := [level 7 20]
+  splits := []
+
+/-- `lflat-l`. Fields a 20, b 27, m 34, t 41. `m` is `max a b`. -/
+def flatL : Member where
+  selector := 8
+  bus := 141
+  message := [c 34, c 41]
+  zeros := [eq 8 35 (k 3), eq 8 36 (c 20), eq 8 37 (c 27)]
+  reads := [level 8 34, need 8 141 [c 20, c 41]]
+  splits := []
+
+/-- `lflat-r`. The layout of `lflat-l`. -/
+def flatR : Member where
+  selector := 9
+  bus := 141
+  message := [c 34, c 41]
+  zeros := [eq 9 35 (k 3), eq 9 36 (c 20), eq 9 37 (c 27)]
+  reads := [level 9 34, need 9 141 [c 27, c 41]]
+  splits := []
 
 /-- `lnorm-atom`. Fields k 20, l 23, r 30. The base `r` of `l` is `zero`
 or a parameter. -/
@@ -180,36 +323,63 @@ def domLeaf : Member where
   reads := [level 17 33, need 17 142 [c 33, c 26], need 17 146 [c 26, c 20]]
   splits := []
 
-/-- The members that provide LNorm, LArg, LNList and LDom. -/
-def members : List Member :=
-  [normAtom, normIMax, normMax, normArg, listOne, listSnoc, domMax, domLeaf]
+/-- `ldomn-max`. Fields a 20, args 27, b 33, m 40. `m` is `max a b`. -/
+def domNMax : Member where
+  selector := 18
+  bus := 146
+  message := [c 40, c 27]
+  zeros := [eq 18 41 (k 3), eq 18 42 (c 20), eq 18 43 (c 33)]
+  reads := [level 18 40, need 18 146 [c 20, c 27], need 18 146 [c 33, c 27]]
+  splits := []
 
-/-- The buses of LNorm, LArg, LNList and LDom. -/
-def buses : List Nat := [142, 143, 144, 145]
+/-- `ldomn-leaf`. Fields a 20, args 27, base_a 33, base_x 40, i 47, ka 50,
+kx 53, x 56. `a` is not a `max`. Columns 65 and 66 range-check `kx - ka`,
+and columns 67 and 68 hold `Spec::is_zero` of the kind of `base_a`: off a
+`zero` base the two bases are the same level. -/
+def domNLeaf : Member where
+  selector := 19
+  bus := 146
+  message := [c 20, c 27]
+  zeros := notKind 19 21 3 63 ++ [on 19 (.mul (c 34) (c 67)),
+    on 19 (.mul (.add (k 1) (.mul (c 67) (k (-1)))) (.add (.mul (c 33) (k (-1))) (c 40)))]
+  reads := [level 19 20, level 19 33, need 19 9 [c 27, c 47, c 56],
+    need 19 112 [c 20, c 33, c 50], need 19 112 [c 56, c 40, c 53]]
+  splits := [natural 19 50, natural 19 53,
+    ⟨c 19, .add (.mul (c 50) (k (-1))) (c 53), 65, 66⟩]
+
+/-- The rules that provide LOffset, LLt, LFlat, LNorm, LArg, LNList, LDom
+and LDomN. -/
+def members : List Member :=
+  [offsetBase, offsetSucc, ltOffset, ltZero, ltMax, ltIMax, ltParam, ltLhs, ltRhs,
+    flatLeaf, flatL, flatR, normAtom, normIMax, normMax, normArg, listOne, listSnoc,
+    domMax, domLeaf, domNMax, domNLeaf]
+
+/-- The buses of LOffset, LLt, LFlat, LNorm, LArg, LNList, LDom and LDomN. -/
+def buses : List Nat := [112, 140, 141, 142, 143, 144, 145, 146]
 
 def Member.matches (m : Member) (a : Air) : Bool :=
   a.interactions.contains m.provider && a.zeros.contains m.off &&
   m.zeros.all a.zeros.contains && m.reads.all a.interactions.contains &&
   m.splits.all (·.matches a)
 
-/-- Every interaction on the four buses is a request with a bit count or
-the provider of a listed member of AIR 229, and that AIR has each member's
-multiplicity gate, polynomials, requests and range checks. -/
+/-- Every interaction on the listed buses is a request with a bit count or
+the provider of a listed rule on the AIR of that rule, and that AIR has the
+rule's multiplicity gate, polynomials, requests and range checks. -/
 def checkInventory (key : OracleCircuit) : Bool :=
   (key.circuit.airs.all fun a => a.interactions.all fun it =>
     !buses.contains it.bus ||
       (if it.weight == 1 then Range.requestCountBit a.zeros it.count
-       else a.id == groupAir && members.any fun m => it == m.provider)) &&
-  (key.circuit.airs[groupAir]?).any fun a => members.all (·.matches a)
+       else members.any fun m => a.id == m.air && it == m.provider)) &&
+  members.all fun m => (key.circuit.airs[m.air]?).any m.matches
 
 /- Executable check against the decoded production fixture. -/
 #guard Generated.candidateCircuit.any checkInventory
 
 /- Controls on the same fixture. The check fails once a provider on one of
-the four buses is moved to another AIR or is given a different message,
-once a member loses its multiplicity gate, a constructor tag, a child
-link, a premise request, a range limb or the inverse witness of a kind
-test, and once another AIR gains a provider on the LNorm bus. -/
+the listed buses is moved to another AIR or is given a different message,
+once a rule loses its multiplicity gate, a constructor tag, a child link, a
+premise request, a range limb or the inverse witness of a kind test, and
+once another AIR gains a provider on the LNorm or the LOffset bus. -/
 #guard Generated.candidateCircuit.any fun key =>
   let edit (id : Nat) (f : Air → Air) : OracleCircuit :=
     { key with circuit := { key.circuit with
@@ -234,7 +404,23 @@ test, and once another AIR gains a provider on the LNorm bus. -/
   !checkInventory (dropZero (on 17 (.sub (.mul (.add (k (-3)) (c 34)) (c 41))
     (.add (k 1) (.mul (c 40) (k (-1))))))) &&
   !checkInventory (edit 176 fun a =>
-    { a with interactions := a.interactions ++ [⟨142, [c 29, c 19], .neg (c 49), 0⟩] })
+    { a with interactions := a.interactions ++ [⟨142, [c 29, c 19], .neg (c 49), 0⟩] }) &&
+  !checkInventory (dropZero ltLhs.off) &&
+  !checkInventory (dropZero (eq 5 76 (c 69))) &&
+  !checkInventory (dropZero (eq 6 70 (c 40))) &&
+  !checkInventory (dropZero (on 1 (c 54))) &&
+  !checkInventory (dropRead (need 0 124 [c 48])) &&
+  !checkInventory (dropRead (need 8 141 [c 20, c 41])) &&
+  !checkInventory (dropZero (on 7 (c 27))) &&
+  !checkInventory (dropRead (need 19 9 [c 27, c 47, c 56])) &&
+  !checkInventory (dropZero (on 19 (.mul (c 34) (c 67)))) &&
+  !checkInventory (dropRead (need 19 0 [c 65])) &&
+  !checkInventory (edit 106 fun a => { a with zeros := a.zeros.erase (eq 0 19 (k 2)) }) &&
+  !checkInventory (edit 106 fun a => { a with zeros := a.zeros.erase offsetSucc.off }) &&
+  !checkInventory (edit 105 fun a => { a with zeros := a.zeros.erase (on 0 (c 8)) }) &&
+  !checkInventory (edit 106 fun a => { a with id := 105 }) &&
+  !checkInventory (edit 176 fun a =>
+    { a with interactions := a.interactions ++ [⟨112, [c 29, c 19, c 20], .neg (c 49), 0⟩] })
 
 theorem Member.off_mem {m : Member} {a : Air} (ok : m.matches a = true) : m.off ∈ a.zeros := by
   simp only [Member.matches, Bool.and_eq_true] at ok
@@ -255,27 +441,44 @@ theorem Member.split_mem {m : Member} {a : Air} {s : Split}
   simp only [Member.matches, Bool.and_eq_true] at ok
   exact List.all_eq_true.mp ok.2 s required
 
-/-- The group AIR of a checked key has every listed member. -/
+/-- The AIR of a listed rule in a checked key has what the rule lists. -/
 theorem matches_at {key : OracleCircuit} {m : Member} {a : Air}
     (checked : checkInventory key = true) (listed : m ∈ members)
-    (airAt : key.circuit.airs[groupAir]? = some a) : m.matches a = true := by
-  have present := (Bool.and_eq_true_iff.mp checked).2
-  simp only [airAt, Option.any_some] at present
-  exact List.all_eq_true.mp present m listed
+    (airAt : key.circuit.airs[m.air]? = some a) : m.matches a = true := by
+  have present := List.all_eq_true.mp (Bool.and_eq_true_iff.mp checked).2 m listed
+  simpa only [airAt, Option.any_some] using present
 
-/-- An interaction on one of the four buses is a request whose count is a
-bit, or the provider of a listed member on AIR 229. -/
+/-- An interaction on one of the listed buses is a request whose count is a
+bit, or the provider of a listed rule on the AIR of that rule. -/
 theorem classify {key : OracleCircuit} {a : Air} {it : Interaction}
     (checked : checkInventory key = true) (airMem : a ∈ key.circuit.airs)
     (registered : it ∈ a.interactions) (bus : buses.contains it.bus = true) :
     Range.requestCountBit a.zeros it.count = true ∨
-      (a.id = groupAir ∧ ∃ m ∈ members, it = m.provider) := by
+      ∃ m ∈ members, a.id = m.air ∧ it = m.provider := by
   have inv := List.all_eq_true.mp
     (List.all_eq_true.mp (Bool.and_eq_true_iff.mp checked).1 a airMem) it registered
   simp only [bus, Bool.not_true, Bool.false_or] at inv
   split at inv
   · exact .inl inv
-  · simp only [Bool.and_eq_true, beq_iff_eq, List.any_eq_true] at inv
+  · simp only [List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at inv
     exact .inr inv
+
+/-- A nonzero multiplicity selects the rule. -/
+theorem Member.selected {m : Member} {params : Array F} {r : Frame}
+    (off : total params r m.off = 0) (nonzero : cell r.cur m.mult ≠ 0) :
+    cell r.cur m.selector = 1 := by
+  unfold Member.off at off
+  split at off
+  · simp only [total] at off
+    have h := ((babyBear_mul_eq_zero _ _).mp off).resolve_right nonzero
+    grind
+  · simp only [total] at off
+    have h := ((babyBear_mul_eq_zero _ _).mp off).resolve_right nonzero
+    grind
+
+/-- A listed rule is among the rules of its bus. -/
+theorem on_bus {m : Member} (listed : m ∈ members) {bus : Nat} (eq : m.bus = bus) :
+    m ∈ members.filter (fun other => other.bus == bus) :=
+  List.mem_filter.mpr ⟨listed, beq_iff_eq.mpr eq⟩
 
 end VLean.K.LevelNorm

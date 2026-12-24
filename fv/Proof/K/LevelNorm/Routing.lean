@@ -1,10 +1,9 @@
 import Proof.K.LevelNorm.Inventory
 
-/-! Routing of a unit request on the LNorm, LArg, LNList and LDom buses.
-A unit request balances against a provider of a listed member of AIR 229
-in the same evaluation. The provider's nonzero multiplicity makes the
-member's selector one, so the row satisfies the member's polynomials and
-issues its requests. -/
+/-! Routing of a unit request on a listed bus. A unit request balances
+against the provider of a listed rule in the same evaluation. The provider's
+nonzero multiplicity makes the rule's selector one, so the row satisfies the
+rule's polynomials and issues its requests. -/
 
 set_option autoImplicit false
 namespace VLean.K.LevelNorm
@@ -12,7 +11,7 @@ open Swirl Expressions
 local notation "c" => Swirl.Expr.cur
 local notation "k" => Swirl.Expr.lit
 
-/-- A row of AIR 229 in the evaluated batch on which member `m` is selected. -/
+/-- A row of the evaluated batch on which rule `m` is selected. -/
 structure Live (params : Array F) (events : List Event) (m : Member) (r : Frame) : Prop where
   listed : m ∈ members
   active : cell r.cur m.selector = 1
@@ -20,9 +19,9 @@ structure Live (params : Array F) (events : List Event) (m : Member) (r : Frame)
   send : ∀ it ∈ m.reads, emit params r it ∈ events
   range : ∀ s ∈ m.splits, total params r s.gate = 1 → (total params r s.value).val < 2 ^ 28
 
-/-- Every unit request on one of the four buses matches the provider of a
-listed member on a row of AIR 229 where that member is selected. The whole
-message of the request is the provider's message on that row. -/
+/-- Every unit request on one of the listed buses matches the provider of a
+listed rule on a row where that rule is selected. The whole message of the
+request is the provider's message on that row. -/
 theorem provider_of_request {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
     {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
     {bus : Nat} {message : List F}
@@ -43,7 +42,7 @@ theorem provider_of_request {key : OracleCircuit} {params : Array F} {pvs : List
     Stores.event_origin batch.evaluation matched
   have busEq : it.bus = bus := congrArg (fun e : Event => e.1.1) eq
   rcases classify checked (List.mem_of_getElem? airAt) registered (busEq ▸ busKind) with
-    bit | ⟨idAt, m, listed, rfl⟩
+    bit | ⟨m, listed, idAt, rfl⟩
   · have bitCount := Range.requestCountBit_sound bit (row_total accepted).1
     rw [show total params (frameAt trace pv j) it.count = count from congrArg Prod.snd eq]
       at bitCount
@@ -62,11 +61,7 @@ theorem provider_of_request {key : OracleCircuit} {params : Array F} {pvs : List
       have countEq : -cell (frameAt trace pv j).cur m.mult = count := congrArg Prod.snd eq
       rw [z] at countEq
       exact countEq.symm
-    have active : cell (frameAt trace pv j).cur m.selector = 1 := by
-      simp only [Member.off, total] at off
-      have h := ((babyBear_mul_eq_zero _ _).mp off).resolve_right nonzero
-      grind
-    refine ⟨m, frameAt trace pv j, ⟨listed, active, ?_, ?_, ?_⟩, busEq,
+    refine ⟨m, frameAt trace pv j, ⟨listed, m.selected off nonzero, ?_, ?_, ?_⟩, busEq,
       congrArg (fun e : Event => e.1.2) eq⟩
     · intro e mem
       exact (row_total accepted).1 e (m.zero_mem shape mem)
@@ -201,6 +196,12 @@ theorem zero_of_tag (s : Shape read id kind x y) (tag : kind = 0) : read id = .z
   | zero _ level => exact level
   | param t _ | succ t _ | max t _ | imax t _ => exact absurd (t.symm.trans tag) (by decide)
 
+theorem succ_of_tag (s : Shape read id kind x y) (tag : kind = 2) :
+    read id = .succ (read x) := by
+  cases s with
+  | succ _ level => exact level
+  | zero t _ | param t _ | max t _ | imax t _ => exact absurd (t.symm.trans tag) (by decide)
+
 theorem param_of_tag (s : Shape read id kind x y) (tag : kind = 1) :
     read id = .param x.val := by
   cases s with
@@ -212,6 +213,14 @@ theorem tag_of_zero (s : Shape read id kind x y) (level : read id = .zero) : kin
   cases s with
   | zero tag _ => exact tag
   | param _ eq | succ _ eq | max _ eq | imax _ eq => rw [eq] at level; cases level
+
+/-- A record of another kind does not read as a successor. -/
+theorem not_succ (s : Shape read id kind x y) (tag : kind ≠ 2) (u : Level) :
+    read id ≠ .succ u := by
+  intro level
+  cases s with
+  | succ t _ => exact tag t
+  | zero _ eq | param _ eq | max _ eq | imax _ eq => rw [eq] at level; cases level
 
 /-- A record of another kind does not read as a `max`. -/
 theorem not_max (s : Shape read id kind x y) (tag : kind ≠ 3) (a b : Level) :
