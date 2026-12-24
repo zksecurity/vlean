@@ -1,15 +1,10 @@
 import Proof.K.NatOp.Witness
 
-open VLean.K.NatOp VLean.K.NatOp.Witness in
-/-- Run with `lake env lean --run Proof/K/NatOp/Check.lean`. The key is the
-one that `Expressions.Batch` fixes. The checks are the static hypothesis
-of `VLean.K.NatOp.readsNatOp` on it, the facts about the pins on the
-production parameters, and the rows of `Proof.K.NatOp.Witness` on AIR 11. -/
-def main : IO Unit := do
-  let some key := VLean.K.Generated.decodeCheckedKernel VLean.K.Generated.candidateSlots
-    | throw (IO.userError "K checked decoding failed")
-  unless VLean.K.Stores.checkInventory key do
-    throw (IO.userError "K store inventory mismatch")
+set_option autoImplicit false
+namespace VLean.K.NatOp
+open Witness
+
+def checkConcrete (key : Swirl.OracleCircuit) : IO Unit := do
   unless checkInventory key do
     throw (IO.userError "K NatOp bus routing or the class and flag layout of AIR 11 changed")
   unless checkMutations key do
@@ -21,3 +16,5 @@ def main : IO Unit := do
   unless negative key do
     throw (IO.userError "AIR 11 accepted a slot row with another class or flag")
   IO.println "Matched bus 147 routing, register 33 and the class and flag layout of AIR 11, and checked 22 positive and 7 negative slot rows"
+
+end VLean.K.NatOp

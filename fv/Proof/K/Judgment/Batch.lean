@@ -1,6 +1,7 @@
 import Proof.K.Judgment.Induction
 import Proof.K.Judgment.Fact
 import Proof.K.Shape
+import Proof.K.NatOp
 import Proof.K.OpenExpr.Reading
 import Proof.K.Arrays.Levels
 import Proof.K.LevelHash
@@ -52,6 +53,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   levelEq : Arrays.Equality.checkInventory key = true
   declarations : DeclarationInventory key
   shape : Shape.checkInventory key = true
+  primitives : NatOp.checkInventory key = true
   conversion : Conversion.checkInventory key = true
   normal : Normal.checkInventory key = true
   consumers : Normal.checkConsumerRanks key = true
@@ -167,7 +169,8 @@ theorem judgments_of_batch {limit : Nat}
       Γ.1.eagerReduce (refs.slot address) = true → address = ExportCore.paramDigest params 912)
     (pins : LiteralTyping.Pins params refs Γ.1)
     (types : LiteralTyping.ReadsSlotType Γ.1 d traces events)
-    (natOp : Shape.ReadsNatOp d Γ.1 events)
+    (pinLayout : NatOp.Pins params)
+    (primitives : NatOp.AddressAgrees params refs.slot Γ.1 traces)
     (declarationReads : Stuck.ReadsDeclarations Γ d events)
     (universes : RedProj.ReadsUniverseCount Γ.2.toDeclarations d events)
     (ctor : ∀ {i kind tail}, ((7, i :: kind :: tail), (1 : F)) ∈ events →
@@ -180,6 +183,9 @@ theorem judgments_of_batch {limit : Nat}
     (2 ^ 28 ≤ limit →
       ∀ {i digest}, ((120, i :: digest), (1 : F)) ∈ events →
         Backed log (EntryMeaning Γ refs log) digest) := by
+  have natOp : Shape.ReadsNatOp d Γ.1 events :=
+    NatOp.readsNatOp_of_addresses batch inv.primitives pinLayout
+      (fun i => congrFun store.slots i) primitives
   have operands : ReadsOperands (d.reading traces) (readDigest log refs) events :=
     OpenExpr.readsOperands batch inv.openRows inv.expressions inv.hashes inv.owners
       (OpenExpr.seeds_of_replay replay) compress store.agrees good store.external

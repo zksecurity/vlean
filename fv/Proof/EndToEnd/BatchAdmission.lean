@@ -19,7 +19,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     {imports exports : Digest} {events : List Event} {trace : Trace}
     {c : Claim} {route : K.ExportCore.Route} {air : Air}
     {r : Frame} {out : List Event} {bus : Nat} {index : F} {core : J0.Digest}
-    {arena : Nat → Digest} {slot : J0.Digest → Nat}
+    {slot : J0.Digest → Nat}
     {Γ : Context} {prior : List Declaration} {names : ConLeche.Name → ConLeche.Name}
     (statement : StatementOpening p seen c (route.entry params r))
     (keyOk : AdmissionKey key) (inventory : K.Judgment.Inventory key)
@@ -27,7 +27,8 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (member : air ∈ key.circuit.airs)
     (provider : K.ExportCore.ProviderRow route air params r out events bus index core)
     (dynamic : route.air ∈ [201, 202, 203, 204, 212, 213, 214, 242])
-    (replay : K.ExportCore.SetupReplay arena params (logOf p seen))
+    (setup : ∃ start finish, (some params, finish) ∈
+      support ((simulateQ (forward p) K.setupParams).run start) ∧ finish ⊆ seen)
     (good : ¬J0.Bad (logOf p seen))
     (imported : ∀ i ∈ K.importRowIndices trace, K.Backed (logOf p seen)
       (K.Judgment.EntryMeaning Γ (references (logOf p seen) slot) (logOf p seen))
@@ -35,7 +36,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ events →
       Γ.1.eagerReduce (slot address) = true → address = K.ExportCore.paramDigest params 912)
     (pins : K.Judgment.LiteralTyping.Pins params (references (logOf p seen) slot) Γ.1)
-    (natOp : K.Shape.ReadsNatOp (decoder key params events slot w.traces) Γ.1 events)
+    (primitives : K.NatOp.AddressAgrees params slot Γ.1 w.traces)
     (declarationReads : K.Judgment.Stuck.ReadsDeclarations Γ
       (decoder key params events slot w.traces) events)
     (universes : K.Judgment.RedProj.ReadsUniverseCount Γ.2.toDeclarations
@@ -62,6 +63,9 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
         (translate (.point (((decoder key params events slot w.traces).reading w.traces).theoremDecl r c.target.name) :: prior)),
         ConstantMatch names source k) :
     MatchedAdmittedClaim names c := by
+  obtain ⟨_, _, setupRun, le⟩ := setup
+  obtain ⟨_, replay⟩ := K.ExportCore.setupReplay_of_mem_support setupRun le
+  have pinLayout := K.NatOp.pins_of_mem_support setupRun
   obtain ⟨selected, columns, requests⟩ :=
     statement.admission keyOk member provider dynamic replay batch.logged good
   have evaluated := batch.expressionBatch keyOk.toKeyChecks keyOk.stores
@@ -86,7 +90,8 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
   have rows := (K.Judgment.judgments_of_batch keyOk.toKeyChecks keyOk.core
     inventory evaluated replay batch.logged good
     store (batch.imported keyOk.toKeyChecks imported) eager pins
-    (K.Judgment.LiteralTyping.ReadsSlotType.of_published types) natOp declarationReads universes ctor kinds
+    (K.Judgment.LiteralTyping.ReadsSlotType.of_published types) pinLayout primitives
+    declarationReads universes ctor kinds
     locals values steps).1
   obtain ⟨_, _, _, _, _, _, _, _, run, _, iface, _⟩ := statement
   have info := (provider.theorem_preimages keyOk.point member selected batch.logged).2

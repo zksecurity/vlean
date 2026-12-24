@@ -1851,6 +1851,18 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.EndToEnd.Readback.Checked": [
             "VLean.EndToEnd.StatementOpening.readHeader_eq",
         ],
+        "Proof.K.NatOp": [
+            "VLean.K.NatOp.record_of_request",
+            "VLean.K.NatOp.pins_of_mem_support",
+            "VLean.K.NatOp.Valid.cls",
+            "VLean.K.NatOp.Valid.flag",
+            "VLean.K.NatOp.readsNatOp",
+            "VLean.K.NatOp.read_row",
+            "VLean.K.NatOp.AddressAgrees.agrees",
+            "VLean.K.NatOp.readsNatOp_of_addresses",
+            "VLean.K.NatOp.AddressAgrees.of_replay",
+            "VLean.K.NatOp.readsNatOp_of_setup",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
