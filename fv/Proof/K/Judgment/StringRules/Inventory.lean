@@ -250,12 +250,96 @@ def projString : Member where
     projLiteralRed.split 4 139, child (c 4) 139 158, projMajorRed.split 4 139,
     ⟨c 4, projIndexGap, 170, 171⟩]
 
+/-! ### `red-iota-string`
+
+Fields: the arguments 6, the arguments before the major 13, the certificate
+flag 20, the constructor arguments 23, the constructor head 30, the
+constructor prefix 39, the recursor application `e` 46, the result 55, the
+expansion 64, the family slot 73, the application to the fields 97, the
+fields 106, the recursor head 113, the indices 122, the rule index 129, the
+constructor slot 132, the major 156, its constructor form 165, the ordinal
+174, the recursor prefix 177, the application to the prefix 184, the
+recursor slot 193, the tail of the recursor type 217, the rule's right-hand
+side 226, its level instance 235, the literal 244, the arguments after the
+major 253, the arguments through the major 260, the universe arguments 267
+and the rank 273.
+
+The ranks of the premises are in columns 278 (RecData), 284 (the optional
+reduction of the major to the literal), 287 (the expansion), 293 (the
+optional reduction of the expansion), 296 (CtorData), 299 (ConstType of the
+recursor, equal to the RecData rank) and 304 (FormerPositive when the flag
+is zero, IotaCertificate when it is one). Columns 309 to 316 hold the
+address of the constructor, 319 to 326 the hash of the right-hand side, and
+327 to 350 the three states of the rule hash that RecItem reads. -/
+
+def iotaLiteralRed : OptionalRed := ⟨156, 244, 281, 284, true⟩
+def iotaMajorRed : OptionalRed := ⟨64, 165, 290, 293, true⟩
+
+/-- `u - lpb`, the operand that `Spec::le` range-checks. -/
+def iotaParamGap : Swirl.Expr := c 195 +ₑ c 233 *ₑ k (-1)
+
+/-- The FormerPositive premise of a row without a certificate. -/
+def iotaPositive : Interaction := gated 5 (c 302) 157 [c 73, c 304]
+
+/-- The IotaCertificate premise of a row with a certificate. -/
+def iotaCertificate : Interaction :=
+  gated 5 (c 303) 160 [c 193, c 267, c 13, c 132, c 73, c 33, c 39, c 23, c 122, c 296, c 304]
+
+/-- A compression request: the state at `state`, the block and the
+difference of the state at `next`. -/
+def iotaAbsorb (state : Nat) (block : List Swirl.Expr) (next : Nat) : Interaction :=
+  need 5 2 ((List.range' state 8).map c ++ block ++
+    (List.range 8).map fun i => c (state + i) *ₑ k (-1) +ₑ c (next + i))
+
+/-- The first compression of the rule hash: the tag `REC_RULE` and the
+field count, from the zero state. -/
+def iotaRuleSeed : Interaction :=
+  need 5 2 (List.replicate 8 (k 0) ++ [k 71, c 110] ++ List.replicate 6 (k 0) ++
+    (List.range' 327 8).map c)
+
+def iotaString : Member where
+  air := groupAir
+  selector := 5
+  mult := 357
+  bus := 20
+  message := [c 46, c 55, c 273]
+  zeros := [eq 5 114 (k 3), eq 5 115 (c 193), eq 5 116 (c 267), eq 5 194 (k 6),
+    eq 5 271 (c 195), eq 5 261 (k 1), eq 5 262 (c 13), eq 5 263 (c 156),
+    eq 5 31 (k 3), eq 5 32 (c 132), eq 5 133 (k 5), eq 5 299 (c 278),
+    boolPoly 5 20, on 5 (complement 20 -ₑ c 302), eq 5 20 (c 303),
+    on 5 (c 231), on 5 (c 232), on 5 (c 51), on 5 (c 60)] ++
+    iotaLiteralRed.zeros 5 ++ iotaMajorRed.zeros 5
+  reads := [record 5 5 6 7, record 5 5 13 7, record 5 5 23 7, record 5 3 30 9,
+    record 5 5 39 7, record 5 3 46 9, record 5 3 55 9, record 5 5 106 7, record 5 3 113 9,
+    record 5 5 122 7, record 5 7 132 24, record 5 5 177 7, record 5 7 193 24,
+    record 5 3 226 9, record 5 5 253 7, record 5 5 260 7,
+    need 5 6 (c 267 :: (List.range' 268 5).map c),
+    need 5 15 [c 46, c 113, c 6], need 5 81 [c 193, c 181, c 126, c 278],
+    need 5 60 [c 177, c 122, c 13], need 5 60 [c 260, c 253, c 6],
+    iotaLiteralRed.request 5, need 5 117 [c 244, c 64, c 287], iotaMajorRed.request 5,
+    need 5 127 [c 193, k 0], need 5 127 [c 132, k 0], need 5 128 [c 226, k 0],
+    need 5 85 [c 132, c 43, c 110, c 296], need 5 24 [c 193, c 195, c 196, c 299],
+    need 5 105 [c 196, c 264, c 217], need 5 86 [c 132, c 73, c 174],
+    iotaPositive, iotaCertificate,
+    need 5 28 (c 132 :: (List.range' 309 8).map c),
+    need 5 15 [c 165, c 30, c 23], need 5 60 [c 39, c 106, c 23],
+    need 5 29 (c 226 :: (List.range' 319 8).map c),
+    iotaRuleSeed, iotaAbsorb 327 ((List.range' 309 8).map c) 335,
+    iotaAbsorb 335 ((List.range' 319 8).map c) 343,
+    need 5 82 (c 193 :: c 129 :: (List.range' 343 8).map c),
+    need 5 109 [c 226, c 267, c 235], need 5 61 [c 235, c 177, c 184],
+    need 5 61 [c 184, c 106, c 97], need 5 61 [c 97, c 253, c 55]]
+  splits := [natural 5 273, natural 5 129, natural 5 174, child (c 5) 273 278,
+    iotaLiteralRed.split 5 273, child (c 5) 273 287, iotaMajorRed.split 5 273,
+    child (c 5) 273 296, child (c 5) 273 299, child (c 5 *ₑ c 302) 273 304,
+    ⟨c 5 *ₑ c 303, childDifference 273 304, 307, 308⟩, ⟨c 5, iotaParamGap, 317, 318⟩]
+
 /-- The helper judgments of the group with their own buses. -/
 def helpers : List Member := [listNil, listCons, expand]
 
 /-- The members whose providers are judgments. Their registers are checked
 by `JudgmentRouting.checkInventory`. -/
-def judgments : List Member := [defeq, defeqStrict, projString]
+def judgments : List Member := [defeq, defeqStrict, projString, iotaString]
 
 def checkInventory (key : OracleCircuit) : Bool :=
   Normal.checkBus key 116 [listNil, listCons] && Normal.checkBus key 117 [expand] &&

@@ -137,6 +137,29 @@ theorem proj_of_provider {route : Route} {a : Air} {trace : Trace} {pv : Array F
       rfl, rfl, rfl⟩
   · exact absurd register (by decide)
 
+/-- A Red provider row of `red-iota-string`. -/
+theorem iota_of_provider {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat}
+    {out : List Event} {x y rank : F}
+    (inventory : checkInventory key = true) (routing : Routing key params pvs traces events)
+    (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, rank])
+    (selected : route.air = 233) (register : route.register = 251) :
+    Active params events iotaString (frameAt trace pv j) ∧ cell (frameAt trace pv j).cur 46 = x ∧
+      cell (frameAt trace pv j).cur 55 = y ∧ cell (frameAt trace pv j).cur 273 = rank := by
+  have matched : iotaString.matches a = true :=
+    matched_of_provider inventory provider selected (.tail _ (.tail _ (.tail _ (.head _)))) rfl
+  obtain ⟨_, _, _, sent⟩ := provider.received
+  have live := provider.live
+  have values := congrArg (fun e : Event => e.1.2) sent
+  rcases route_cases provider.listed selected with rfl | rfl | rfl | rfl
+  · exact absurd register (by decide)
+  · exact absurd register (by decide)
+  · exact absurd register (by decide)
+  · simp only [emit, Route.provider, List.map_cons, List.map_nil, total, List.cons.injEq,
+      and_true] at values
+    obtain ⟨rfl, rfl, rfl⟩ := values
+    exact ⟨active_of_row routing.range provider.accepted provider.included matched live,
+      rfl, rfl, rfl⟩
+
 /-- The Red providers of the group are the registers 168 and 251. -/
 theorem red_register {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat}
     {out : List Event} {message : List F}
