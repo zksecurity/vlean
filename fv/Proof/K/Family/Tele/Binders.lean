@@ -36,7 +36,8 @@ theorem Binders.append (h : Binders annotations Γ raw shared t xs ds y)
   | nil => exact rest
   | @snoc xs ds y A X B body d prior head stripped annotation typed fresh scope closed inst ih =>
     rw [List.append_assoc, List.append_assoc]
-    refine ih (xs' := .fvar d X :: xs') (ds' := A :: ds') (.pi head (fun h => stripped (by omega)) annotation typed fresh scope closed inst ?_)
+    refine ih (xs' := .fvar d X :: xs') (ds' := A :: ds')
+      (.pi head (fun h => stripped (by omega)) annotation typed fresh scope closed inst ?_)
     simpa only [List.length_append, List.length_singleton, Nat.sub_add_eq] using rest
 
 /-- The rule's telescope is the relation of the family rules once every

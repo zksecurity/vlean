@@ -234,7 +234,8 @@ private theorem snoc_of_live
     (known : ∀ A ∈ (Arrays.readArray d traces (cell r.cur 91)).drop
       (Arrays.readArray d traces (cell r.cur 118)).length, Kept (Known params traces events d annotations) A)
     (rest : (∀ A ∈ (Arrays.readArray d traces (cell r.cur 134)).drop
-        (Arrays.readArray d traces (cell r.cur 118)).length, Kept (Known params traces events d annotations) A) →
+        (Arrays.readArray d traces (cell r.cur 118)).length,
+          Kept (Known params traces events d annotations) A) →
       Telescope annotations Γ (rawBit (cell r.cur 141)) (Arrays.readArray d traces (cell r.cur 63))
         (Arrays.readArray d traces (cell r.cur 118)) (cell r.cur 101).val
         (readExpr d traces (cell r.cur 165)) (Arrays.readArray d traces (cell r.cur 111))

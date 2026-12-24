@@ -2,9 +2,9 @@ import Proof.K.Nested.Occur.IndMember
 
 /-! The rules of docs/rules.md §9.3 in the exported key. AIR 216 holds the
 two telescope rules, AIR 213 the type formation rule, and AIR 219 the
-occurrence and annotation helpers that they request. The lists below name
-the polynomials, requests and range checks that the proofs use, in the form
-in which they occur in the exported AIRs.
+occurrence and annotation helpers that they request. The lists below hold
+the polynomials, requests and range checks that determine the rules, in the
+form in which they occur in the exported AIRs.
 
 Rust: `Rule::telescope` in `crates/vlean-circuit/src/rule.rs`, and
 `Rule::family_type`, `Rule::annotation` in
