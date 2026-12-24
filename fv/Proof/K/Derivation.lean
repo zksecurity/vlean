@@ -61,6 +61,23 @@ theorem checkedBatch_of_rows {key : OracleCircuit} {params : Array F} {p : Equiv
   simp only [req, List.map_nil, List.nil_append] at balance
   exact ⟨events, trace, req, rows, pv, ev, balance, logged events ev, traceAt, enumeration⟩
 
+/-- Both uses of a rank-zero import inherit the induction hypothesis of
+an active row, after dropping the slot or occurrence index. -/
+theorem CheckedBatch.imported {key : OracleCircuit} {params : Array F}
+    {p : Equiv.Perm Block} {seen : Finset Block} {w : Witness} {imports exports : Digest}
+    {events : List Event} {trace : Trace} {valid : J0.Digest → Prop}
+    (batch : CheckedBatch key params p seen w imports exports events trace)
+    (check : KeyChecks key)
+    (prior : ∀ i ∈ importRowIndices trace, valid (importRowCore trace i)) :
+    (∀ msg, ((41, msg), (1 : F)) ∈ events → valid (msg.drop 1)) ∧
+    (∀ msg, ((119, msg), (-1 : F)) ∈ events → valid (msg.drop 1)) := by
+  have mem {core : J0.Digest} (h : core ∈ importRowCores trace) : valid core := by
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp h
+    exact prior i hi
+  obtain ⟨decl, judgment⟩ := import_cores_of_checked check.decoded check.imports check.routing
+    batch.rows batch.requests batch.pv batch.evaluation batch.traceAt
+  exact ⟨fun m h => mem (decl m h), fun m h => mem (judgment m h)⟩
+
 theorem CheckedBatch.export_request {key : OracleCircuit} {params : Array F}
     {p : Equiv.Perm Block} {seen : Finset Block} {w : Witness} {imports exports : Digest}
     {events : List Event} {trace : Trace} {core : J0.Digest}
