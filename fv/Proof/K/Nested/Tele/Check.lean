@@ -44,7 +44,3 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
   IO.println "Matched 22 telescope providers and rejected six layout and routing mutations"
 
 end VLean.K.Nested.Tele
-
-def main : IO Unit := do
-  let some key := VLean.K.Generated.candidateCircuit | throw (IO.userError "Missing candidate circuit")
-  VLean.K.Nested.Tele.checkConcrete key

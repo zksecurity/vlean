@@ -2463,6 +2463,45 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Nested.Occur.membership_of_inventory",
             "VLean.K.Nested.Occur.indMemberReads_of_inventory",
         ],
+        "Proof.K.Nested.Tele": [
+            "VLean.K.Nested.Tele.reads_of_checked_batch",
+        ],
+        "Proof.K.Nested.Tele.Drop": [
+            "VLean.K.Nested.Tele.npDropL_of_request",
+        ],
+        "Proof.K.Nested.Tele.Instantiate": [
+            "VLean.K.Nested.Tele.npOpen_of_request",
+            "VLean.K.Nested.Tele.npInstPis_of_request",
+            "VLean.K.Nested.Tele.npPiDomsWith_of_request",
+        ],
+        "Proof.K.Nested.Tele.Strip": [
+            "VLean.K.Nested.Tele.npStrip_of_request",
+            "VLean.K.Nested.Tele.npStripL_of_request",
+            "VLean.K.Nested.Tele.npPiAll_of_request",
+        ],
+        "Proof.K.Nested.Tele.Sequences": [
+            "VLean.K.Nested.Tele.npBvarSeq_of_request",
+            "VLean.K.Nested.Tele.npFvarSeq_of_request",
+            "VLean.K.Nested.Tele.npBvarSeq_structPsAt_of_request",
+            "VLean.K.Nested.Tele.npFvarSeq_nestPhs_of_request",
+        ],
+        "Proof.K.Slot.PointNames": [
+            "VLean.K.Slot.PointNames.point_name",
+            "VLean.K.Slot.PointNames.point_address_same_id",
+        ],
+        "Proof.K.Nested.LiteralHash": [
+            "VLean.K.Nested.LiteralHash.opens_of_request",
+            "VLean.K.Nested.LiteralHash.reads_of_batch",
+            "VLean.K.Nested.LiteralHash.reads_of_checked_batch",
+        ],
+        "Proof.K.Nested.LiteralHash.Canonical": [
+            "VLean.K.Nested.LiteralHash.PackedOpening.unique",
+            "VLean.K.Nested.LiteralHash.Opens.unique",
+            "VLean.K.Nested.LiteralHash.Opens.digest_eq",
+        ],
+        "Proof.K.Nested.LiteralHash.Padding": [
+            "VLean.K.Nested.LiteralHash.packed_terminal",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

@@ -1,3 +1,5 @@
+import Proof.K.Nested.Tele.Check
+import Proof.K.Slot.PointNames.Import
 import Proof.K.Nested.Occur.Check
 import Proof.K.Nested.Lift.Check
 import Proof.K.Judgment.StringRules.Controls
@@ -246,10 +248,13 @@ def checkConcrete : IO Unit := do
   Nested.Replace.checkConcrete candidate
   Nested.Occur.checkConcrete candidate
   Nested.Lift.checkConcrete candidate
+  Nested.Tele.checkConcrete candidate
   Nested.Shift.checkConcrete candidate
   Nested.Substitution.checkConcrete candidate
   Nested.Leq.checkConcrete candidate
   Slot.Kind.checkGroupedCandidate candidate
+  unless Slot.PointNames.checkImports candidate do
+    throw (IO.userError "K point import name or address opening changed")
   unless Slot.Kind.checkImports candidate do
     throw (IO.userError "K import slot kind layout changed")
   unless Nested.ArrayOps.checkTake candidate && Nested.ArrayOps.checkReverse candidate do
