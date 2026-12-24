@@ -2992,6 +2992,16 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Nested.Normal.reads_of_store",
             "VLean.K.Nested.Normal.reads_of_checked_batch",
         ],
+        "Proof.K.Nested.ConstructorNames": [
+            "VLean.K.Nested.major_ctor_names",
+            "VLean.K.Nested.ClassLiterals.of_tables",
+            "VLean.K.Nested.ClassLiterals.distinct",
+        ],
+        "Proof.K.Nested.Classes": [
+            "VLean.K.Nested.Classes.results_of_store",
+            "VLean.K.Nested.Classes.results_of_checked_batch",
+            "VLean.K.Nested.Classes.certificateClasses_of_checked_batch",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
