@@ -2358,6 +2358,17 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.History.Admitted.definition_or_theorem",
             "VLean.K.History.Batch.slotKinds",
         ],
+        "Proof.K.Slot.Kind.Grouped.Inventory": [
+            "VLean.K.Slot.Kind.grouped_route_kinds",
+        ],
+        "Proof.K.Slot.Kind.Grouped.Address": [
+            "VLean.K.Slot.Kind.grouped_address_opening",
+            "VLean.K.Slot.Kind.grouped_address_role",
+        ],
+        "Proof.K.Slot.Kind.Grouped": [
+            "VLean.K.Slot.Kind.grouped_slot_kind",
+            "VLean.K.Slot.Kind.grouped_kind",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

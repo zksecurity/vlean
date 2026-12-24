@@ -1,3 +1,4 @@
+import Proof.K.Slot.Kind.Grouped.Check
 import Proof.K.Nested.Leq.Check
 import Proof.K.Slot.Kind.Import
 import Proof.K.Judgment.NatLogic.Checks
@@ -241,6 +242,7 @@ def checkConcrete : IO Unit := do
   Nested.Shift.checkConcrete candidate
   Nested.Substitution.checkConcrete candidate
   Nested.Leq.checkConcrete candidate
+  Slot.Kind.checkGroupedCandidate candidate
   unless Slot.Kind.checkImports candidate do
     throw (IO.userError "K import slot kind layout changed")
   unless Nested.ArrayOps.checkTake candidate && Nested.ArrayOps.checkReverse candidate do

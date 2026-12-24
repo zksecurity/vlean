@@ -22,9 +22,7 @@ private def wrongHeader (a : Air) (route : Route) : Option Air := do
       (route.register - 5, addressInteraction route.gateCol address (.setup (!recursor)))
   return { a with interactions := a.interactions.set reg it }
 
-private def checkCandidate : IO Unit := do
-  let some key := Generated.decodeCheckedKernel Generated.candidateSlots
-    | throw (IO.userError "K candidate circuit did not pass checked decoding")
+def checkGroupedCandidate (key : OracleCircuit) : IO Unit := do
   unless ExportCore.checkInventory key && checkBlockAddresses key && checkGroupedSlots key &&
       GroupedExport.checkInterfaces key do
     throw (IO.userError "Grouped candidate failed a register inventory")
@@ -55,12 +53,5 @@ private def checkCandidate : IO Unit := do
       throw (IO.userError s!"Accepted wrong address role at {label}")
   IO.println "Checked all 16 grouped routes and rejected 48 altered candidate layouts"
 
-#eval checkCandidate
-
-#print axioms grouped_route_kinds
-#print axioms grouped_address_opening
-#print axioms grouped_address_role
-#print axioms grouped_slot_kind
-#print axioms grouped_kind
 
 end VLean.K.Slot.Kind
