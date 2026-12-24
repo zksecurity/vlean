@@ -1,4 +1,4 @@
-import Proof.K.Slot.FamilyIds.Members
+import Proof.K.Slot.FamilyIds.Local
 import Proof.K.GroupedExport
 
 /-! The exported interface of a member names its slot.
@@ -39,13 +39,6 @@ private theorem planned_heads : routes.all (fun route => match plan route.air ro
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events out : List Event} {log : Log}
   {a : Air} {r : Frame} {route : Route} {bus : Nat} {occurrence : F} {core : Digest}
-
-theorem air_at (batch : Batch key params pvs heights traces events) (mem : a ∈ key.circuit.airs) :
-    key.circuit.airs[a.id]? = some a := by
-  have layout := (Generated.decodeCheckedKernel_iff.mp batch.decoded).1
-  have cover := (Generated.decodeCircuitChecked_iff.mp layout).2
-  obtain ⟨i, at_⟩ := List.getElem?_of_mem mem
-  rwa [(HeightLimit.covers_at cover at_).1]
 
 theorem head_name (batch : Batch key params pvs heights traces events) (checked : checkHeads key = true)
     {air gate slot name : Nat} (listed : (air, gate, slot, name) ∈ heads) (mem : a ∈ key.circuit.airs)
