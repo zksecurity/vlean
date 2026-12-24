@@ -62,7 +62,7 @@ private theorem match_local {events boundary : List Event} {k : Key}
     (List.mem_filter.mpr ⟨sent, by simp⟩)
   exact ⟨m, (List.mem_filter.mp hm).1, hn, ho⟩
 
-private theorem provider_live {a : Air} {params : Array F} {r : Frame} {out : List Event}
+theorem provider_live {a : Air} {params : Array F} {r : Frame} {out : List Event}
     {route : Route} (accepted : row a params r = some out)
     (inactive : route.inactive ∈ a.zeros) (live : -cell r.cur route.countCol ≠ 0) :
     cell r.cur route.gateCol = 1 := by

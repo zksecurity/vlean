@@ -19,7 +19,7 @@ structure SetupReplay (arena : Nat → Vector F 8) (params : Array F) (log : Log
     params[16 * i + 2 * limb.val]? = some (arena node)[limb.val] ∧
     params[16 * i + (2 * limb.val + 1)]? = some (-(arena node)[limb.val])
 
-private theorem root_digest {arena : Nat → Vector F 8} {params : Array F} {log : Log}
+theorem root_digest {arena : Nat → Vector F 8} {params : Array F} {log : Log}
     (replay : SetupReplay arena params log) {i node : Nat}
     (root : SetupData.roots[i]? = some node) :
     paramDigest params (16 * i) = (arena node).toList := by

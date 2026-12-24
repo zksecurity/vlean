@@ -642,9 +642,11 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.ExportCore.inventory_at",
         ],
         "Proof.K.ExportCore.Routing": [
+            "VLean.K.ExportCore.provider_live",
             "VLean.K.ExportCore.provider_of_request",
         ],
         "Proof.K.ExportCore.SetupReplay": [
+            "VLean.K.ExportCore.root_digest",
             "VLean.K.ExportCore.layout_checked",
             "VLean.K.ExportCore.SetupLogged.of_replay",
         ],
@@ -656,6 +658,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.ExportCore.theorem_route",
         ],
         "Proof.K.ExportCore": [
+            "VLean.K.ExportCore.Route.opens_of_row",
             "VLean.K.ExportCore.logged_seedStep",
             "VLean.K.ExportCore.logged_rowStep",
             "VLean.K.ExportCore.ProviderRow.core_hash",

@@ -94,6 +94,42 @@ def Route.entry (route : Route) (params : Array F) (r : Frame) : Entry :=
   | .quotient slot =>
     ⟨paramDigest params (slot - 32), paramDigest params (slot - 16), paramDigest params 352⟩
 
+/-- The same three compression registers implement CORE on the import and
+export paths. They are enabled by the row selector even when the row's
+export is unused. A precomputed CORE must come from the quotient package. -/
+theorem Route.opens_of_row {route : Route} {a : Air} {params : Array F} {r : Frame}
+    {out events : List Event} {core : Digest} {log : Log}
+    (accepted : row a params r = some out) (included : ∀ e ∈ out, e ∈ events)
+    (live : cell r.cur route.gateCol = 1) (output : route.output.read params r = core)
+    (compressions : ∀ reg ∈ route.compressions, a.interactions[reg.1]? = some reg.2)
+    (quotient : ∀ slot, route.computation = .quotient slot → slot ∈ [1744, 1824, 1904, 1984])
+    (setup : SetupLogged params log) (compress : UnitCompressLogged log events) :
+    Entry.Opens log core (route.entry params r) := by
+  unfold Route.entry
+  cases kind : route.computation with
+  | chain reg addr info axiomSet state =>
+    have emitAt (i : Nat) (it : Interaction) (mem : (i, it) ∈ route.compressions) :
+        emit params r it ∈ events :=
+      included _ (L.row_emit accepted
+        (List.mem_of_getElem? (compressions _ mem)))
+    have c0 := logged_seedStep 384 addr state setup.negative compress live
+      (emitAt reg _ (by simp [Route.compressions, kind, Route.headerStep]))
+    have c1 := logged_rowStep state info compress live
+      (emitAt (reg + 1) _ (by simp [Route.compressions, kind]))
+    have c2 := logged_rowStep (state + 8) axiomSet compress live
+      (emitAt (reg + 2) _ (by simp [Route.compressions, kind]))
+    have hcore := output
+    simp only [Route.output, kind, read_row] at hcore
+    rw [show state + 16 = state + 8 + 8 by omega] at hcore
+    rw [hcore] at c2
+    exact .step setup.header (.step c0 (.step c1 (.step c2 .done)))
+  | quotient coreSlot =>
+    have hcore := output
+    simp only [Route.output, kind, read_params] at hcore
+    obtain ⟨_, _, c0, c1, c2⟩ := setup.quotient coreSlot (quotient coreSlot kind)
+    rw [hcore] at c2
+    exact .step setup.header (.step c0 (.step c1 (.step c2 .done)))
+
 /-- Recover the authenticated CORE payload at a matched provider. The row-local
 case reads address, info and axiom-set from the three actual compression
 messages. The quotient case uses the corresponding precomputed setup calls. -/
@@ -102,30 +138,8 @@ theorem ProviderRow.core_hash {route : Route} {a : Air} {params : Array F} {r : 
     (provider : ProviderRow route a params r out events bus occurrence core)
     (setup : SetupLogged params log) (compress : UnitCompressLogged log events) :
     Entry.Opens log core (route.entry params r) := by
-  unfold Route.entry
-  cases kind : route.computation with
-  | chain reg addr info axiomSet state =>
-    have emitAt (i : Nat) (it : Interaction) (mem : (i, it) ∈ route.compressions) :
-        emit params r it ∈ events :=
-      provider.included _ (L.row_emit provider.accepted
-        (List.mem_of_getElem? (provider.compressions _ mem)))
-    have c0 := logged_seedStep 384 addr state setup.negative compress provider.live
-      (emitAt reg _ (by simp [Route.compressions, kind, Route.headerStep]))
-    have c1 := logged_rowStep state info compress provider.live
-      (emitAt (reg + 1) _ (by simp [Route.compressions, kind]))
-    have c2 := logged_rowStep (state + 8) axiomSet compress provider.live
-      (emitAt (reg + 2) _ (by simp [Route.compressions, kind]))
-    have hcore := provider.output
-    simp only [Route.output, kind, read_row] at hcore
-    rw [show state + 16 = state + 8 + 8 by omega] at hcore
-    rw [hcore] at c2
-    exact .step setup.header (.step c0 (.step c1 (.step c2 .done)))
-  | quotient coreSlot =>
-    have hcore := provider.output
-    simp only [Route.output, kind, read_params] at hcore
-    obtain ⟨_, _, c0, c1, c2⟩ := setup.quotient coreSlot (quotient_slot provider.listed kind)
-    rw [hcore] at c2
-    exact .step setup.header (.step c0 (.step c1 (.step c2 .done)))
+  exact Route.opens_of_row provider.accepted provider.included provider.live provider.output
+    provider.compressions (fun _ => quotient_slot provider.listed) setup compress
 
 /-- Checked local K rows authenticate the CORE digest requested by each export
 leaf. Its ExportCore or JudgmentExport message is balanced entirely locally. -/
