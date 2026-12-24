@@ -1784,6 +1784,21 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Point.point_facts",
             "VLean.K.Point.entryMeaning_of_admits",
         ],
+        "Proof.K.History.Judgments": [
+            "VLean.K.History.Setup.of_run",
+            "VLean.K.History.Batch.store",
+            "VLean.K.History.Batch.below",
+            "VLean.K.History.Batch.fact",
+        ],
+        "Proof.K.History.Prefix": [
+            "VLean.K.History.Batch.rows",
+            "VLean.K.History.Batch.prepare",
+        ],
+        "Proof.K.History.Step": [
+            "VLean.K.History.Batch.judgment",
+            "VLean.K.History.Batch.point",
+            "VLean.K.History.batchStep",
+        ],
         "Proof.K.History.Schedule": [
             "VLean.K.History.Serves.extend",
             "VLean.K.History.Supplies.extend",
