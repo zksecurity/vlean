@@ -87,7 +87,9 @@ def checkInventory (key : OracleCircuit) : Bool :=
   key.circuit.airs.any (fun a => a.id == 211) &&
     key.circuit.airs.all fun a => a.id != 211 || selectors.all (checkSelector a)
 
-#guard Generated.candidateCircuit.any checkInventory
+#guard Generated.candidateCircuit.any fun key =>
+  checkInventory key && JudgmentRouting.checkInventory key &&
+    Ranks.checkProviderInventory key && Constants.checkDeclarationRanks key
 
 private def changeAir211 (key : OracleCircuit) (f : Air → Air) : OracleCircuit :=
   let airs := key.circuit.airs.map fun a => if a.id = 211 then f a else a
