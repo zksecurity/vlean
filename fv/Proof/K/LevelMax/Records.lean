@@ -1,5 +1,6 @@
 import Proof.K.LevelMax.Provider
-import Proof.K.Levels.Predicates
+import Proof.K.Arrays.Levels
+import Spec.Rules.LevelConstruction
 
 /-! What a unit lookup of a level record says about the level read at its
 index, and the shared arithmetic of the kind tests, the `max_by` selection
