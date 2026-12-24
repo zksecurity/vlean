@@ -1,6 +1,7 @@
 import Proof.Families.NestedPublicWalkedGeneratorBridge
 import Proof.Families.NestedWalkedGenRec
 import Proof.K.Nested.Select.Premises
+import Proof.K.Nested.Typing.Bundle
 
 /-! The generator facts `Generator` of a relaxed certificate, at the header
 and the constructor-row bundle which the certificate fixes. -/
@@ -16,11 +17,10 @@ open Apart (Header)
 def certificateHeader (p : PublicBlock) (w : RelaxedWitness) : Header :=
   ⟨shape p w.sort, (shape p w.sort).formers.map (·.type), w.params, w.classes⟩
 
-/-- The typing bundle of the constructor rows. -/
-def rowBundle {before : Context} {groups : List SourceGroup} (roles : Roles)
-    (src : Sources before groups) (p : PublicBlock) (large : Bool) : Bundle :=
-  { source := before.1, stage := (ctorRowBundle roles src p).stage,
-    params := (ctorRowBundle roles src p).formals, view := (ctorRowBundle roles src p).view, large }
+/-- The inference family's record of the constructor-row bundle. -/
+abbrev rowBundle {before : Context} {groups : List SourceGroup} (roles : Roles)
+    (src : Sources before groups) (p : PublicBlock) : Bundle :=
+  Typing.inferenceBundle before.1 false (ctorRowBundle roles src p)
 
 variable {before after : Context} {groups : List SourceGroup} {roles : Roles}
   {annotations : Nat → Option Nat} {src : Sources before groups} {p : PublicBlock} {w : RelaxedWitness}
