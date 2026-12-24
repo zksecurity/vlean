@@ -1246,6 +1246,22 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Judgment.Rule.Active.closed",
             "VLean.K.Judgment.Rule.Active.descent",
         ],
+        "Proof.K.Judgment.Reduction": [
+            "VLean.K.Judgment.Rule.Active.app",
+            "VLean.K.Judgment.Rule.Active.red",
+            "VLean.K.Judgment.Rule.red_app",
+            "VLean.K.Judgment.Rule.red_trans",
+        ],
+        "Proof.K.Judgment.Application.Rows": [
+            "VLean.K.Judgment.Application.Active.of_row",
+            "VLean.K.Judgment.Application.Active.column",
+            "VLean.K.Judgment.Application.Active.recordAt",
+            "VLean.K.Judgment.Application.Active.requestAt",
+            "VLean.K.Judgment.Application.Active.test_one",
+            "VLean.K.Judgment.Application.Active.select_one",
+            "VLean.K.Judgment.Application.Active.optional_one",
+            "VLean.K.Judgment.Application.Active.ranked",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
