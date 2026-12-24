@@ -44,21 +44,6 @@ private theorem need_right (bin ua ub ca cb st : Prop) [Decidable bin] [Decidabl
     simp only [h1, h2, h3, h4, h5, h6, ite_true, ite_false] <;>
     first | decide | (exfalso; tauto)
 
-/-- A classified subject of class zero enables its Normal premise. -/
-theorem Classified.unclassified {env : Environment} {e : VLean.Expr} {binary unary : F}
-    (h : Classified env e binary unary) (zero : primitiveClass env e = 0) :
-    (1 + binary * (-1)) + unary * (-1) = 1 := by
-  rw [h.binary, h.unary, zero]
-  decide
-
-/-- A subject of nonzero class has one of the two outputs. -/
-theorem Classified.primitive {env : Environment} {e : VLean.Expr} {binary unary : F}
-    (_ : Classified env e binary unary) (nonzero : primitiveClass env e ≠ 0) :
-    (primitiveClass env e ≠ 0 ∧ primitiveClass env e ≠ 15) ∨ primitiveClass env e = 15 := by
-  by_cases fifteen : primitiveClass env e = 15
-  · exact .inr fifteen
-  · exact .inl ⟨nonzero, fifteen⟩
-
 theorem appEv_row (h : Active params events appEv r)
     (store : Store key params pvs heights traces events d)
     (routing : Routing key params pvs traces events)

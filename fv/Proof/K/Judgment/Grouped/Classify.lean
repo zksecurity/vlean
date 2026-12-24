@@ -399,4 +399,19 @@ theorem SubjectSite.classified {site : SubjectSite} (h : Active params events m 
     rw [binary, unary]
     exact .none (primitiveClass_not_app Γ.1 _ (not_app_read store record.fields kind))
 
+/-- A classified subject of class zero enables its Normal premise. -/
+theorem Classified.unclassified {env : Environment} {e : VLean.Expr} {binary unary : F}
+    (h : Classified env e binary unary) (zero : primitiveClass env e = 0) :
+    (1 + binary * (-1)) + unary * (-1) = 1 := by
+  rw [h.binary, h.unary, zero]
+  decide
+
+/-- A subject of nonzero class has one of the two outputs. -/
+theorem Classified.primitive {env : Environment} {e : VLean.Expr} {binary unary : F}
+    (_ : Classified env e binary unary) (nonzero : primitiveClass env e ≠ 0) :
+    (primitiveClass env e ≠ 0 ∧ primitiveClass env e ≠ 15) ∨ primitiveClass env e = 15 := by
+  by_cases fifteen : primitiveClass env e = 15
+  · exact .inr fifteen
+  · exact .inl ⟨nonzero, fifteen⟩
+
 end VLean.K.Judgment.Grouped
