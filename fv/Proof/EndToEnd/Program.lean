@@ -214,7 +214,7 @@ private theorem errorBound_eq (q : Nat) : errorBound q = min 1 (remaining q 0) :
 -- Keep the frozen experiment's pair matcher and abstract its sampler so the
 -- kernel can check the specialization without reducing the permutation enumeration.
 set_option linter.auxLemma false in
-private theorem taggedRun_bound (step : StepBound) (q : Nat)
+theorem taggedRun_bound (step : StepBound) (q : Nat)
     (program : OracleComp proverSpec (Option Claim)) (sampler : SampleableType Perm) :
     letI := sampler
     letI : MeasurableSpace (Perm × Finset Block) := ⊤
@@ -237,6 +237,5 @@ theorem programBound_of_stepBound (step : StepBound) : ProgramBound := by
   -- Infer the sampler directly from the frozen experiment.
   exact taggedRun_bound step q program _
 
-#print axioms programBound_of_stepBound
 
 end VLean.EndToEnd.Exposure

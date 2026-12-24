@@ -1,4 +1,5 @@
-import Proof.EndToEnd.Exposure
+import Proof.EndToEnd.Counting
+import Proof.EndToEnd.Program
 import VCVio.OracleComp.EvalDist.Measure
 
 /-! Factor the adaptive game into a single oracle program and the
@@ -76,5 +77,111 @@ theorem prover_grows (p : Equiv.Perm Block) {α : Type} (x : OracleComp proverSp
     rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind] at hv
     obtain ⟨z, hz, hv⟩ := MonadAttach.mem_support_bind.mp hv
     exact (request_grows p s t z hz).trans (ih z.1 z.2 hv)
+
+/-- A deterministic obligation on a particular implementation. Any
+intervening computation may enlarge the log before presenting its answer. -/
+def AcceptanceSound (sys : System) : Prop :=
+  ∀ (V : Type u) [ConLeche.SetTheory V] (p : Equiv.Perm Block) (pub : Public) (answer : Answer)
+    (s₀ s₁ s₂ : Finset Block),
+    (some pub, s₀) ∈ support ((simulateQ (forward p) (prepare sys)).run ∅) →
+    s₀ ⊆ s₁ →
+    (true, s₂) ∈ support ((simulateQ (forward p) (verify sys pub answer)).run s₁) →
+    ¬ Exposure.Bad p s₂ → HasModel V answer.claim
+
+theorem experiment_hasModel {sys : System} (hs : AcceptanceSound.{u} sys)
+    (V : Type u) [ConLeche.SetTheory V] (a : Prover) (b : Budget) (p : Equiv.Perm Block)
+    (c : Claim) (seen : Finset Block)
+    (h : (some c, seen) ∈ support ((experiment sys a b p).run ∅))
+    (good : ¬ Exposure.Bad p seen) : HasModel V c := by
+  rw [experiment, StateT.run_bind] at h
+  obtain ⟨⟨(_ | pub), s₀⟩, hpub, h⟩ := MonadAttach.mem_support_bind.mp h
+  · simp at h
+  simp only [StateT.run_bind] at h
+  obtain ⟨⟨answer, s₁⟩, hans, h⟩ := MonadAttach.mem_support_bind.mp h
+  have grow := prover_grows p (a pub) s₀ _ hans
+  by_cases hn : answer.tree.nodes ≤ b.nodes
+  · simp only [hn, ite_true, StateT.run_bind] at h
+    obtain ⟨⟨(_ | _), s₂⟩, hver, h⟩ := MonadAttach.mem_support_bind.mp h
+    · simp at h
+    simp at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact hs V p pub answer s₀ s₁ seen hpub grow hver good
+  · simp [hn] at h
+
+private theorem bind_event_le {α β γ : Type} [MeasurableSpace β] [MeasurableSpace γ]
+    (x : ProbComp α) (f : α → ProbComp β) (g : α → ProbComp γ)
+    {A : Set β} {B : Set γ} (ha : MeasurableSet A) (hb : MeasurableSet B)
+    (h : ∀ a ∈ support x, 𝒟[f a] A ≤ 𝒟[g a] B) :
+    𝒟[x >>= f] A ≤ 𝒟[x >>= g] B := by
+  induction x using OracleComp.inductionOn with
+  | pure a => simpa only [pure_bind] using h a (by simp)
+  | query_bind t k ih =>
+    let : MeasurableSpace (unifSpec.Range t) := ⊤
+    rw [bind_assoc, bind_assoc, evalDist_bind_of_discrete, evalDist_bind_of_discrete,
+      Measure.bind_apply ha Measurable.of_discrete.aemeasurable,
+      Measure.bind_apply hb Measurable.of_discrete.aemeasurable]
+    exact lintegral_mono fun u => ih u fun a hu =>
+      h a (MonadAttach.mem_support_bind.mpr ⟨u, by simp, hu⟩)
+
+private theorem run_event_le {sys : System} (hs : AcceptanceSound.{u} sys)
+    (V : Type u) [ConLeche.SetTheory V] (a : Prover) (b : Budget)
+    (draw : ProbComp Exposure.Perm) :
+    letI : MeasurableSpace (Option Claim) := ⊤
+    letI : MeasurableSpace (Exposure.Perm × Finset Block) := ⊤
+    𝒟[(do
+      let p ← draw
+      let (result, seen) ← (experiment sys a b p).run ∅
+      return if seen.card ≤ b.pairs then result else none : ProbComp (Option Claim))]
+        {result | ∃ c, result = some c ∧ ¬ HasModel V c} ≤
+    𝒟[(do
+      let p ← draw
+      let pair ← (experiment sys a b p).run ∅
+      return (p, pair.2) : ProbComp (Exposure.Perm × Finset Block))]
+        {t | t.2.card ≤ b.pairs ∧ Exposure.Bad t.1 t.2} := by
+  classical
+  let : MeasurableSpace (Option Claim) := ⊤
+  let : MeasurableSpace (Exposure.Perm × Finset Block) := ⊤
+  refine bind_event_le draw _ _ .of_discrete .of_discrete fun p _ => ?_
+  refine bind_event_le ((experiment sys a b p).run ∅) _ _ .of_discrete .of_discrete ?_
+  rintro ⟨result, seen⟩ h
+  rw [evalDist_pure, evalDist_pure, Measure.dirac_apply' _ MeasurableSet.of_discrete,
+    Measure.dirac_apply' _ MeasurableSet.of_discrete]
+  by_cases hq : seen.card ≤ b.pairs
+  · by_cases bad : Exposure.Bad p seen
+    · simp [Set.indicator, hq, bad]
+      split <;> simp
+    · have hmodel : ∀ c, result = some c → HasModel V c := by
+        rintro c rfl
+        exact experiment_hasModel hs V a b p c seen h bad
+      simpa [Set.indicator, hq, bad] using hmodel
+  · simp [Set.indicator, hq]
+
+-- Keep the sampler abstract until the final specialization. In particular,
+-- the kernel never needs to reduce the enumeration of permutations.
+set_option linter.auxLemma false in
+private theorem sampled_game_bound {sys : System} (hs : AcceptanceSound.{u} sys)
+    (V : Type u) [ConLeche.SetTheory V] (a : Prover) (b : Budget)
+    (sampler : SampleableType (Equiv.Perm Block)) :
+    letI := sampler
+    letI : MeasurableSpace (Option Claim) := ⊤
+    𝒟[(do
+      let p ← uniformSample (Equiv.Perm Block)
+      let pair ← (experiment sys a b p).run ∅
+      game.match_1 (fun _ => ProbComp (Option Claim)) pair
+        (fun result seen => pure (if seen.card ≤ b.pairs then result else none)) :
+          ProbComp (Option Claim))]
+        {result | ∃ c, result = some c ∧ ¬ HasModel V c} ≤ errorBound b.pairs := by
+  have bound := Exposure.taggedRun_bound Exposure.stepBound b.pairs (program sys a b) sampler
+  simp only [simulate_program] at bound
+  exact le_trans (run_event_le hs V a b (@uniformSample Exposure.Perm sampler)) bound
+
+/-- All probabilistic obligations are discharged here. It remains to derive
+the claim's joint model from successful deterministic verification under the
+chosen system, on logs with no zero or repeated digest. -/
+theorem soundness_of_acceptance {sys : System} (hs : AcceptanceSound.{u} sys) :
+    Soundness.{u} sys := by
+  intro V _ a b
+  rw [game.eq_def]
+  exact sampled_game_bound hs V a b _
 
 end VLean.EndToEnd
