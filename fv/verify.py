@@ -467,6 +467,14 @@ def check_proof_theorems(extra, sandboxed):
     # proof-side theorems, not comparator statement holes: each must exist, build and use only the
     # permitted axioms.
     theorems = {
+        "Proof.EndToEnd.Admission": [
+            "VLean.EndToEnd.HasModel.of_subset",
+            "VLean.EndToEnd.AdmittedClaim.hasModel",
+            "VLean.EndToEnd.falseClaim_translation",
+            "VLean.EndToEnd.falseClaim_admitted",
+            "VLean.EndToEnd.falseClaim_declaresFalse",
+            "VLean.EndToEnd.falseClaim_hasModel",
+        ],
         "Proof.J0.Game": [
             "VLean.J0.Encoding.mem_logOf",
             "VLean.J0.Encoding.bad_logOf_iff",
