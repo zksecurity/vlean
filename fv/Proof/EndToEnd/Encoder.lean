@@ -2,7 +2,9 @@
    follow addressed declaration edges and required pins, and consume exactly
    the declarations the claim supplies. -/
 import Proof.EndToEnd.Encoder.Permissions
-import ConLeche.Frontend.ExportC
+import Proof.EndToEnd.Encoder.Annotations
+import Spec.ArithmeticCertificate.Data
+import Spec.StringCertificate.Data
 
 set_option autoImplicit false
 namespace VLean.EndToEnd.Encoder
@@ -133,11 +135,12 @@ private def reservedTarget (n : Name) : Bool :=
 addresses in vlean-hash/src/reserved_pins.rs. Match the reached slice rather
 than comparing concrete Poseidon outputs to ideal-oracle digests. -/
 private def checkPins (owners : Owners) (entries : Array Entry)
-    (names : List Name) (fixture : String) : Option Unit := do
+    (names : List Name) : Option Unit := do
   let required := names.filter owners.contains
   unless required.isEmpty do
-    let canonical ← (ConLeche.Frontend.parseExportD fixture).toOption
-    let (pins, records) ← indexContext canonical.decls.toList .anonymous
+    let canonical := TermAdmission.ArithmeticCertificateData.declarations ++
+      TermAdmission.StringCertificateData.declarations ++ Annotations.declarations
+    let (pins, records) ← indexContext canonical.toList .anonymous
     let closure ← required.foldlM (visit pins records (records.size + 1) []) {}
     for expected in closure.order do
       let n ← (declNames expected).head?
@@ -152,9 +155,7 @@ private def resolveClaim (claim : Claim) : Option (List Declaration) := do
     (visit owners entries (entries.size + 1) []) {}
   guard (done.seen.size == entries.size)
   done.order.forM (checkDeclaration claim owners entries)
-  checkPins owners entries arithmeticPins (include_str "../../../tests/lean/NatArithmetic.ndjson")
-  checkPins owners entries interfacePins (include_str "../../../tests/lean/Step6String.ndjson")
-  checkPins owners entries annotationPins (include_str "../../../tests/lean/KernelNames.ndjson")
+  checkPins owners entries (arithmeticPins ++ interfacePins ++ annotationPins)
   return done.order.reverse
 
 private def encodeDeclaration (addresses : Addresses) (decl : Declaration) : Build Addresses := do

@@ -363,6 +363,18 @@ string_data = subprocess.check_output([
 ])
 require(string_data == Path("Spec/StringCertificate/Data.lean").read_bytes(),
         "String certificate prelude differs from the reference exports")
+annotations = subprocess.check_output([
+    "lake", "env", "lean", "--load-dynlib=" + native, "--run", "GenerateCertificatePrelude.lean",
+    "--annotations", fixtures / "NatArithmetic.ndjson", fixtures / "LiteralAdmission.ndjson",
+    fixtures / "KernelNames.ndjson",
+])
+require(annotations == Path("Proof/EndToEnd/Encoder/Annotations.lean").read_bytes(),
+        "Consumer annotation records differ from the reference exports")
+subprocess.run(["lake", "build", "Proof.EndToEnd.Encoder"], check=True)
+subprocess.run([
+    "lake", "env", "lean", "--load-dynlib=" + native, "--run", "CheckEncoderPins.lean",
+    fixtures / "NatArithmetic.ndjson", fixtures / "Step6String.ndjson", fixtures / "KernelNames.ndjson",
+], check=True)
 # The headline's `accepted` hypothesis, evaluated by the compiler, not the kernel.
 marker = "string certificate prelude accepted"
 certificate_check = subprocess.check_output(

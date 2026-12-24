@@ -226,7 +226,35 @@ private def readExport (path : String) : IO (Array Declaration) := do
   let .ok parsed := parseExportD (← IO.FS.readFile path) | throw (IO.userError s!"could not parse {path}")
   return parsed.decls
 
+-- Supply the consumer's remaining pins, sharing the declaration records
+-- that are already generated for the two certificate preludes.
+private def renderAnnotations (raw : Array Declaration) (basis : List Declaration) :
+    Except String String := do
+  let names := ["outParam", "optParam", "semiOutParam", "autoParam", "eagerReduce"].map
+    (Name.str .anonymous)
+  let selected := addClosure raw names basis
+  for name in names do
+    unless (selected.flatMap Declaration.names).contains name do
+      throw s!"missing annotation pin {name}"
+  let (records, state) := ((selected.drop basis.length).mapM emitDecl).run {}
+  return String.intercalate "\n" ([
+    "/- Generated from KernelNames.ndjson above the arithmetic and string preludes.",
+    "Do not edit. fv/verify.py checks regeneration. -/",
+    "import ConLeche.Cached.Decls",
+    "",
+    "set_option autoImplicit false",
+    "namespace VLean.EndToEnd.Encoder.Annotations",
+    ""] ++ state.definitions.toList ++ ["",
+    "def declarations : Array ConLeche.Declaration := #" ++ rows records,
+    "", "end VLean.EndToEnd.Encoder.Annotations", ""])
+
 def main (args : List String) : IO Unit := do
+  if let ["--annotations", arithPath, litPath, namesPath] := args then
+    let literal ← readExport litPath
+    let arithmetic ← IO.ofExcept (declarations (← readExport arithPath) literal)
+    let strings ← IO.ofExcept (stringDeclarations literal arithmetic)
+    IO.print (← IO.ofExcept (renderAnnotations (← readExport namesPath) (arithmetic ++ strings)))
+    return
   let strings := args.head? == some "--strings"
   let [arithPath,litPath] := if strings then args.drop 1 else args
     | throw (IO.userError "expected the arithmetic and literal exports")
