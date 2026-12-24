@@ -106,7 +106,7 @@ theorem member_of_request (store : Store key params pvs heights traces events d)
     (sent : ((46, [i, b, Occur.bit t]), (1 : F)) ∈ events) :
     (shape p sort).memberNames.contains (indexNames.constant (d.slot i)) = t := by
   have read := (Occur.membership_of_inventory store helpers.indMember injective sent).1
-  rw [block] at read
+  rw [block.slots] at read
   have inj : ∀ x y, Occur.bit x = Occur.bit y → x = y := by decide
   rw [inj _ _ read, shape_memberNames, Bool.eq_iff_iff]
   simp [indexNames_injective.eq_iff]

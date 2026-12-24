@@ -139,9 +139,16 @@ structure SourceReads (events : List Event) (d : Decoders) (traces : List (Optio
     ∃ ci cv, env.find? (indexNames.constant (d.slot slot)) = some ci ∧
       ConLeche.nestCtorEntry (indexNames.constant (d.slot i)) ci = some (cv, np.val, nf.val)
 
-/-- The block key is an array of the original members' constants, in order. -/
+/-- The block key is the array of the original members' names, in order: a list of names
+is an array of constants without levels (`docs/nested-public/contract.md` §0, "Names"). -/
 def BlockArray (d : Decoders) (traces : List (Option Trace)) (b : F) (p : PublicBlock) : Prop :=
-  Occur.readSlots d traces b = p.original.members.map (·.former.index)
+  Arrays.readArray d traces b = p.original.members.map fun m => .const m.former.index []
+
+theorem BlockArray.slots {d : Decoders} {traces : List (Option Trace)} {b : F} {p : PublicBlock}
+    (block : BlockArray d traces b p) :
+    Occur.readSlots d traces b = p.original.members.map (·.former.index) := by
+  rw [Occur.readSlots, block, Occur.constantSlots, List.filterMap_map, ← List.filterMap_eq_map]
+  rfl
 
 /-- The inference bundle of the formers' view, whose code is 1. -/
 def formerInfer {before : Context} {groups : List SourceGroup} (roles : Roles)
