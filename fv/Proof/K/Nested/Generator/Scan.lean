@@ -87,7 +87,8 @@ theorem npMinorScan_of_request (S : Setting key params pvs heights traces events
           cell r.cur 71, cell r.cur 37, cell r.cur 40, cell r.cur 110, cell r.cur 74,
           cell r.cur 27] from live.request (bus := 352) (message := [c 30, c 71, c 37, c 40, c 110,
           c 74, c 27]) (by decide)) rfl
-      have hit : minorHit C.read.slots (cell r.cur 37).val (nameOf d (cell r.cur 40)) (cell r.cur 110).val = some ((cell r.cur 110).val, ihs) := by
+      have hit : minorHit C.read.slots (cell r.cur 37).val (nameOf d (cell r.cur 40)) (cell r.cur 110).val =
+          some ((cell r.cur 110).val, ihs) := by
         simp [minorHit, slot]
       unfold ScanAt
       rw [val_succ small, minorHits_succ, hit, val_succ (live.natBound (col := 74) (by decide))]
@@ -265,8 +266,7 @@ theorem ctor_split {i j : Nat} {x : ConLeche.ClassCtor} (h : C.ctor i j = some x
   simpa [Cert.ctor, Option.bind_eq_some_iff] using h
 
 theorem npPreFind_of_request (S : Setting key params pvs heights traces events d block first C)
-    {i ctor j x : F} (sent : Unit events 364 [block, first, i, ctor, j, x]) : FindAt C d i ctor j x :=
-        by
+    {i ctor j x : F} (sent : Unit events 364 [block, first, i, ctor, j, x]) : FindAt C d i ctor j x := by
   induction n : 2 ^ 28 - j.val using Nat.strong_induction_on generalizing j x with
   | ind _ ih =>
     obtain ⟨m, among, r, live, msg⟩ := S.provider sent (rows := [prefindHit, prefindMiss])

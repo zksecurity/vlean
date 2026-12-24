@@ -10,7 +10,8 @@ assembled from them. The equations of `prefixBinders`, `classGenRecTy`,
 
 `Reads` states what a unit lookup on each bus outside the family says about the
 tables: `BlockReads` for the block's entries, which the header rows determine
-(`Generator.Block`), and `ClassReads` for the class tables and the source view. None of its fields mentions one of the generator buses 352 to 373. -/
+(`Generator.Block`), and `ClassReads` for the class tables and the source view. None
+of their fields mentions one of the generator buses 352 to 373. -/
 
 set_option autoImplicit false
 namespace VLean.K.Nested.Generator
@@ -78,7 +79,8 @@ structure BlockReads (events : List Event) (d : Decoders) (traces : List (Option
   /-- The key array lists the members. -/
   members : Occur.readNames C.names (Arrays.withLevels d traces) traces block = C.shape.memberNames
   /-- `NpHdr`, bus 222: the parameter and member counts. -/
-  blockHeader : ∀ {q nu nP large m nRecs nAux nSlots nCls nMinors nRules nTbls recPrefix sort isProp recursive : F},
+  blockHeader : ∀ {q nu nP large m nRecs nAux nSlots nCls nMinors nRules nTbls recPrefix sort isProp
+      recursive : F},
     Unit events 222 [block, first, q, nu, nP, large, m, nRecs, nAux, nSlots, nCls, nMinors, nRules,
       nTbls, recPrefix, sort, isProp, recursive] →
     nP.val = C.shape.nP ∧ m.val = C.shape.k
@@ -101,7 +103,8 @@ view. -/
 structure ClassReads (events : List Event) (d : Decoders) (traces : List (Option Trace))
     (block first : F) (C : Cert) : Prop where
   /-- `NpHdr`, bus 222: the slot and class counts. -/
-  classHeader : ∀ {q nu nP large m nRecs nAux nSlots nCls nMinors nRules nTbls recPrefix sort isProp recursive : F},
+  classHeader : ∀ {q nu nP large m nRecs nAux nSlots nCls nMinors nRules nTbls recPrefix sort isProp
+      recursive : F},
     Unit events 222 [block, first, q, nu, nP, large, m, nRecs, nAux, nSlots, nCls, nMinors, nRules,
       nTbls, recPrefix, sort, isProp, recursive] →
     nSlots.val = C.read.slots.length ∧ nCls.val = C.classes.length ∧

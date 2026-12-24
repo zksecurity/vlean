@@ -1,5 +1,6 @@
 import Proof.K.Nested.Generator.Block
 import Proof.K.Nested.Generator.Gen
+import Proof.K.Nested.Generator.Witness
 import Proof.K.Derivation
 
 /-! Interpretation of the generator providers in the nested public certificate.
@@ -15,7 +16,8 @@ unit request at one certificate key gives. The main clauses are
 They are proved from the rows of a checked K batch. The entries read outside
 the family enter as `Reads`: the block's entries follow from the header rows
 (`Block`), and `ClassReads` states the class tables, the class majors (bus 349),
-the motive positions (bus 351) and the source view (buses 241 and 242). -/
+the motive positions (bus 351) and the source view (buses 241 and 242).
+`Witness` shows that these premises hold together on a nonempty certificate. -/
 
 set_option autoImplicit false
 namespace VLean.K.Nested.Generator

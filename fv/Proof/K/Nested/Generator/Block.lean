@@ -31,7 +31,8 @@ structure Matches (d : Decoders) (traces : List (Option Trace)) (r : Frame) (T :
   classes : C.read.recCls = T.recs.map (·.cls.val)
   shift : Arrays.readLevels traces (cell r.cur 189) =
     (List.range (cell r.cur 136).val).map fun i => .param (i + C.shape.large.toNat)
-  bounded : ∀ x ∈ T.members, exprLpb (readExpr (Arrays.withLevels d traces) traces x.type) ≤ (cell r.cur 136).val ∧
+  bounded : ∀ x ∈ T.members,
+    exprLpb (readExpr (Arrays.withLevels d traces) traces x.type) ≤ (cell r.cur 136).val ∧
     ∀ y ∈ x.ctors, exprLpb (readExpr (Arrays.withLevels d traces) traces y.type) ≤ (cell r.cur 136).val
 
 private theorem map_at {α β γ : Type} {f : α → γ} {g : β → γ} {xs : List α} {ys : List β}

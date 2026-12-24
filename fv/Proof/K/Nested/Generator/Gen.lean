@@ -25,8 +25,7 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {d : Decoders} {block first : F} {C : Cert}
 
 private theorem mapM_getElem {α β : Type} {f : α → Option β} {l : List α} {ys : List β}
-    (mapped : l.mapM f = some ys) {i : Nat} {y : β} (at_ : ys[i]? = some y) : ∃ a ∈ l, f a = some y :=
-        by
+    (mapped : l.mapM f = some ys) {i : Nat} {y : β} (at_ : ys[i]? = some y) : ∃ a ∈ l, f a = some y := by
   induction l generalizing ys i with
   | nil =>
     obtain rfl : [] = ys := by simpa using mapped
@@ -43,8 +42,7 @@ private theorem mapM_getElem {α β : Type} {f : α → Option β} {l : List α}
 
 private theorem mapM_of_getElem {α β : Type} {f : α → Option β} {l : List α} {ys : List β}
     (length : ys.length = l.length)
-    (each : ∀ (i : Nat) a, l[i]? = some a → ∃ y, ys[i]? = some y ∧ f a = some y) : l.mapM f = some ys :=
-        by
+    (each : ∀ (i : Nat) a, l[i]? = some a → ∃ y, ys[i]? = some y ∧ f a = some y) : l.mapM f = some ys := by
   induction l generalizing ys with
   | nil => simp [List.length_eq_zero_iff.mp length]
   | cons a l ih =>

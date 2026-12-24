@@ -48,8 +48,7 @@ theorem mapM_range_snoc {α β : Type} [Inhabited α] (f : Nat → α → Option
     {ys : List β} {y : β} (prior : (List.range l.length).mapM (fun n => f n (l.getD n default)) =
         some ys)
     (last : f l.length a = some y) :
-    (List.range (l ++ [a]).length).mapM (fun n => f n ((l ++ [a]).getD n default)) = some (ys ++ [y]) :=
-        by
+    (List.range (l ++ [a]).length).mapM (fun n => f n ((l ++ [a]).getD n default)) = some (ys ++ [y]) := by
   have front : (List.range l.length).mapM (fun n => f n ((l ++ [a]).getD n default)) = some ys := by
     rw [← prior]
     refine mapM_congr fun n mem => ?_
