@@ -349,10 +349,4 @@ theorem imports_of_checked {p : Equiv.Perm EndToEnd.Block} {seen : Finset EndToE
   obtain ⟨rows, rowAt, facts⟩ := imports_of_evaluate shape airMatches (pv ▸ evaluated) calls
   exact ⟨events, rows, evaluated, rowAt, facts⟩
 
-#print axioms importsAir_of_matches
-#print axioms ImportsEnumeration.exact_cores
-#print axioms ImportsEnumeration.requests_of_imports
-#print axioms imports_of_evaluate
-#print axioms imports_of_checked
-
 end VLean.K

@@ -583,6 +583,15 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.derived_batches",
             "VLean.EndToEnd.soundness_of_kernel",
         ],
+        "Proof.K.Imports.Air": [
+            "VLean.K.importsAir_of_matches",
+        ],
+        "Proof.K.Imports": [
+            "VLean.K.imports_of_evaluate",
+            "VLean.K.imports_of_checked",
+            "VLean.K.ImportsEnumeration.exact_cores",
+            "VLean.K.ImportsEnumeration.requests_of_imports",
+        ],
         "Proof.K.Bounds": [
             "VLean.K.Generated.event_bound_of_layout",
             "VLean.K.Generated.event_bound",
