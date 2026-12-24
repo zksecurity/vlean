@@ -263,6 +263,6 @@ def checkDeclarations (a : Air) : Bool :=
 def checkInventory (key : OracleCircuit) : Bool :=
   (sites.all fun (bus, listed) => GroupedExport.checkBus bus listed key) &&
   (key.circuit.airs.all fun a => a.id != 242 || (publishers.all (contains · a) && checkDeclarations a)) &&
-  Header.checkInventory key && Stores.checkInventory key && Privacy.checkInventory key
+  Header.checkInventory key && Privacy.checkInventory key
 
 end VLean.K.Nested.Publication

@@ -49,7 +49,7 @@ end Setup
 
 /-- A slot has one public flag. -/
 theorem flag_unique (batch : Batch key params pvs heights traces events)
-    (stores : Stores.checkInventory key = true) (privacy : Privacy.checkInventory key = true) {id x y : F}
+    (privacy : Privacy.checkInventory key = true) {id x y : F}
     (left : ((127, [id, x]), (1 : F)) ∈ events) (right : ((127, [id, y]), (1 : F)) ∈ events) : x = y := by
   obtain ⟨s, trace, j, bus, found, rfl⟩ := Privacy.lookup batch privacy (.inl rfl) left
   obtain ⟨s', trace', j', bus', found', rfl⟩ := Privacy.lookup batch privacy (.inl rfl) right
@@ -59,14 +59,14 @@ theorem flag_unique (batch : Batch key params pvs heights traces events)
     cases s' with
     | expr _ => simp [Privacy.Source.bus] at bus'
     | slot =>
-      obtain ⟨_, rfl, rfl, _⟩ := found.unique stores batch.evaluation batch.bounds rfl found'
+      obtain ⟨_, rfl, rfl, _⟩ := found.unique batch.stores batch.evaluation batch.bounds rfl found'
       rfl
 
 /-- A row with these registers logs the opening of its slot's address, and
 the slot is public. -/
 theorem Addressing.opens {x : Addressing} {arena : Nat → Vector F 8}
     (batch : Batch key params pvs heights traces events)
-    (stores : Stores.checkInventory key = true) (privacy : Privacy.checkInventory key = true)
+    (privacy : Privacy.checkInventory key = true)
     (replay : SetupReplay arena params log) (compress : UnitCompressLogged log events)
     (live : cell r.cur x.gate = 1) (zeros : ∀ e ∈ x.zeros, total params r e = 0)
     (reads : ∀ it ∈ x.reads, emit params r it ∈ events) :
@@ -81,7 +81,7 @@ theorem Addressing.opens {x : Addressing} {arena : Nat → Vector F 8}
   have head := reads _ (List.mem_of_getElem? (i := 5) rfl)
   have last := reads _ (List.mem_of_getElem? (i := 6) rfl)
   simp only [emit, need, List.map_cons, List.map_nil, total, live] at public_ flag
-  have closed : cell r.cur x.flag = 0 := flag_unique batch stores privacy flag public_
+  have closed : cell r.cur x.flag = 0 := flag_unique batch privacy flag public_
   have opened : cell r.cur (x.flag + 1) = 1 := by
     have z := zeros _ (List.mem_append_left _ List.mem_cons_self)
     simp only [on, total, live, closed, Fin.one_mul] at z

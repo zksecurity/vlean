@@ -33,15 +33,11 @@ theorem publisher_active (batch : Batch key params pvs heights traces events)
     (airId : a.id = 242) (accepted : row a params r = some out) (included : ∀ e ∈ out, e ∈ events)
     (live : cell r.cur m.selector = 1) : Active params events m r := by
   simp only [checkInventory, Bool.and_eq_true] at checked
-  have content := List.all_eq_true.mp checked.1.1.1.2 a member
+  have content := List.all_eq_true.mp checked.1.1.2 a member
   simp only [airId, bne_self_eq_false, Bool.false_or, Bool.and_eq_true] at content
   exact active_of_row batch (List.all_eq_true.mp content.1 m listed) accepted included live
 
 theorem header_checked (checked : checkInventory key = true) : Header.checkInventory key = true := by
-  simp only [checkInventory, Bool.and_eq_true] at checked
-  exact checked.1.1.2
-
-theorem stores_checked (checked : checkInventory key = true) : Stores.checkInventory key = true := by
   simp only [checkInventory, Bool.and_eq_true] at checked
   exact checked.1.2
 
@@ -56,7 +52,7 @@ private theorem site_of_sent (batch : Batch key params pvs heights traces events
     ∃ s ∈ listed, ∃ a r out, Answer key params events s a r out ∧
       s.provider.message.map (total params r) = message := by
   simp only [checkInventory, Bool.and_eq_true] at checked
-  exact site_of_request batch (List.all_eq_true.mp checked.1.1.1.1 _ at_) internal sent
+  exact site_of_request batch (List.all_eq_true.mp checked.1.1.1 _ at_) internal sent
 
 private theorem answer_active (batch : Batch key params pvs heights traces events) {it : Interaction}
     (h : Answer key params events ⟨242, m.selector, it, contains m⟩ a r out) : Active params events m r :=
