@@ -1,76 +1,28 @@
-import Proof.K.History.Schedule
-import Proof.K.Point.QuotientKind
-import Proof.K.Expressions.Closure
+import Proof.K.History.PublishedPins
+import Proof.EndToEnd.Readback.Assignment
 
-/-! Interpretation in one history. The local readers depend on the batch,
-while the assignment of addresses and the oracle log are shared by every
-batch. Only package types require a separate publication argument. -/
+/-! The shared name assignment and the current admitted prefix determine
+the literal, arithmetic, quotient and eager reduction observations. -/
 
 set_option autoImplicit false
-namespace VLean.K.History
+namespace VLean.K.History.Batch
 open Swirl EndToEnd Core.Admission
 open Core.Families (Context)
-open J0.Encoding (logOf)
 open Judgment (references decoder)
 open ExportCore (Route ProviderRow)
 
-structure Layout (key : OracleCircuit) : Prop where
-  keys : KeyChecks key
-  core : ExportCore.checkInventory key = true
-  stores : Stores.checkInventory key = true
-  points : Point.Checks key
-  terms : Point.checkTermReads key = true
-  addresses : Point.checkAddresses key = true
-  stages : Slot.Staged.checkInventory key = true
-  judgments : Judgment.Inventory key
-
-structure Setup (params : Array F) (log : J0.Log) : Prop where
-  replay : ∃ arena, ExportCore.SetupReplay arena params log
-  pins : NatOp.Pins params
-  good : ¬J0.Bad log
-
-attribute [local irreducible] K.setupParams
-
-theorem Setup.of_run {params : Array F} {p : Equiv.Perm Block} {seen start finish : Finset Block}
-    (run : (some params, finish) ∈ support ((simulateQ (forward p) K.setupParams).run start))
-    (le : finish ⊆ seen) (good : ¬J0.Bad (logOf p seen)) : Setup params (logOf p seen) :=
-  ⟨ExportCore.setupReplay_of_mem_support run le, NatOp.pins_of_mem_support run, good⟩
-
-/-- Only the rows and their logged compressions are needed once imports
-have been routed by the schedule. -/
-structure Batch (key : OracleCircuit) (params : Array F) (log : J0.Log) where
-  w : Witness
-  events : List Event
-  evaluated : Expressions.Batch key params w.publicValues w.heights w.traces events
-  logged : UnitCompressLogged log events
-
 variable {key : OracleCircuit} {params : Array F} {log : J0.Log}
   {ds : List Declaration} {Γ : Context} {limit : Nat}
-
-namespace Batch
-
-variable (b : Batch key params log) (ids : Assignment)
-
-noncomputable abbrev localReader := decoder key params b.events ids.slot b.w.traces
-noncomputable abbrev reading := (b.localReader ids).reading b.w.traces
-
-abbrev Earlier (ds : List Declaration) (limit : Nat) :=
-  Point.InPrefix key params b.events (b.reading ids) ds limit
-
-abbrev Blocks (Γ : Context) (limit : Nat) :=
-  Judgment.LocalTypes key params b.w.publicValues b.w.traces b.events (b.localReader ids)
-    Γ log limit (fun i => i ∈ [211,212,213,214,242])
+  (b : Batch key params log) (ids : Assignment)
 
 /-- Remaining observations about the declaration tables and the rule
 cases that still need to be interpreted in the rank induction. -/
 structure Reads (Γ : Context) (limit : Nat) : Prop where
-  eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ b.events →
-    Γ.1.eagerReduce (ids.slot address) = true → address = ExportCore.paramDigest params 912
-  pins : Judgment.LiteralTyping.Pins params (references log ids.slot) Γ.1
-  arithmetic : Judgment.Arithmetic.Pins params (references log ids.slot) Γ.1
+  names : EndToEnd.Pins.Named params ids
   helpers : Judgment.Arithmetic.Helpers (b.localReader ids) b.w.traces b.events
-  quotPins : Judgment.Quotient.Pins params (references log ids.slot) Γ.1
-  primitives : NatOp.AddressAgrees params ids.slot Γ.1 b.w.traces
+  eliminator : ∀ {trace : Trace} {j : Nat} {id kind : F} {tail : List F},
+    Stores.ReadAt b.w.traces .slot trace j id (kind :: tail) →
+      Γ.1.eliminator (ids.slot ((kind :: tail).drop 15)) = true → kind = 6 ∨ kind = 9 ∨ kind = 10
   declarations : Judgment.Stuck.ReadsDeclarations Γ (b.localReader ids) b.events
   universes : Judgment.RedProj.ReadsUniverseCount Γ.2.toDeclarations (b.localReader ids) b.events
   ctor : ∀ {i kind tail}, ((7, i :: kind :: tail), (1 : F)) ∈ b.events →
@@ -91,10 +43,18 @@ theorem below (layout : Layout key) (setup : Setup params log)
     Point.Below key params b.w.publicValues b.w.traces b.events (b.reading ids) Γ limit := by
   obtain ⟨_, replay⟩ := setup.replay
   have types := @FamilySoundness.NestedPublicContextFold.admits_slotType _ _ ok.reaches
+  letI : NeZero Slot.Reserved.pinCount := ⟨by decide⟩
+  have pin := reads.names
+  have primitive := reads.names.primitive
+  have literals := ok.pins_of_names (params := params) (pin 0) (pin 1) (pin 2) (pin 5)
+    (pin 6) (pin 8) (pin 9) (pin 10)
+  have quotient := ok.quotPins_of_names (params := params) (pin 28) (pin 29) (pin 30)
+  have arithmetic := ok.arithmetic_of_names (params := params) (pin 3) (pin 4) primitive
   exact (Judgment.judgments_of_batch layout.keys layout.core layout.judgments b.evaluated
     replay b.logged setup.good (b.store ids layout setup) (imports (List.suffix_refl _) ok)
-    reads.eager reads.pins reads.arithmetic reads.helpers reads.quotPins (Point.quotientKinds ok.reaches)
-    ⟨b.localReader ids, rfl⟩ (Judgment.LiteralTyping.ReadsSlotType.of_published types) setup.pins reads.primitives
+    (eager_of_name (b := b) ok (pin 12)) literals arithmetic reads.helpers quotient (Point.quotientKinds ok.reaches)
+    ⟨b.localReader ids, rfl⟩ (Judgment.LiteralTyping.ReadsSlotType.of_published types) setup.pins
+    ⟨ok.primitive_of_names primitive, reads.eliminator⟩
     reads.declarations reads.universes reads.ctor reads.kinds reads.recursors
     (Point.InPrefix.localTypes points ok.reaches layout.points layout.stages b.evaluated packages)
     (Point.InPrefix.localValues points ok.reaches) reads.rules).1
@@ -121,5 +81,4 @@ theorem fact {route : Route} {a : Air} {r : Frame} {out : List Event}
     inv.boundary inv.levelFact member provider selected replay b.logged setup.good
     (fun _ exp => exp.of_rows setup.good operands routing rows)⟩
 
-end Batch
-end VLean.K.History
+end VLean.K.History.Batch

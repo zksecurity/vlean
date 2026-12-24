@@ -12,6 +12,8 @@ structure SlotPins (env : Environment) (i : Nat) (name : ConLeche.Name) : Prop w
   nat : name = ConLeche.natName → env.natAddress i = true
   zero : name = ConLeche.natZeroName → env.natCtorAddress i = some false
   succ : name = ConLeche.natSuccName → env.natCtorAddress i = some true
+  boolTrue : name = ConLeche.boolTrueName → env.boolCtorAddress i = some true
+  boolFalse : name = ConLeche.boolFalseName → env.boolCtorAddress i = some false
   string : name = ConLeche.stringName → env.stringAddress i = some .stringType
   ofList : name = ConLeche.stringOfListName → env.stringAddress i = some .ofList
   charOfNat : name = ConLeche.charOfNatName → env.stringAddress i = some .charOfNat
@@ -25,10 +27,12 @@ private theorem SlotPins.of_columns {before after : Environment} {i : Nat} {name
     (pins : SlotPins before i name)
     (nat : after.natAddress i = before.natAddress i)
     (ctor : after.natCtorAddress i = before.natCtorAddress i)
+    (bool : after.boolCtorAddress i = before.boolCtorAddress i)
     (string : after.stringAddress i = before.stringAddress i)
     (quot : after.quotAddress i = before.quotAddress i) : SlotPins after i name := by
   exact ⟨fun h => nat.trans (pins.nat h), fun h => ctor.trans (pins.zero h),
-    fun h => ctor.trans (pins.succ h), fun h => string.trans (pins.string h),
+    fun h => ctor.trans (pins.succ h), fun h => bool.trans (pins.boolTrue h),
+    fun h => bool.trans (pins.boolFalse h), fun h => string.trans (pins.string h),
     fun h => string.trans (pins.ofList h), fun h => string.trans (pins.charOfNat h),
     fun h => string.trans (pins.listNil h), fun h => string.trans (pins.listCons h),
     fun h => quot.trans (pins.quotMk h), fun h => quot.trans (pins.quotLift h),
@@ -67,7 +71,8 @@ private theorem quotient_pins {before : Context} (d : QuotientEntry) :
       ConLeche.quotMkName, ConLeche.quotLiftName, ConLeche.quotIndName, ConLeche.natName,
       ConLeche.natZeroName, ConLeche.natSuccName, ConLeche.stringName,
       ConLeche.stringOfListName, ConLeche.charOfNatName, ConLeche.charName,
-      ConLeche.listNilName, ConLeche.listConsName, ConLeche.listName]
+      ConLeche.listNilName, ConLeche.listConsName, ConLeche.listName,
+      ConLeche.boolTrueName, ConLeche.boolFalseName, ConLeche.boolName]
 
 private theorem roles_at_entry {h : Reserved.History} {b : Block} {e : Entry}
     (mem : e ∈ b.entries) (matched : Reserved.blockMatches h b = true)

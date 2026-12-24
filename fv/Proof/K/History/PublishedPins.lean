@@ -1,4 +1,5 @@
-import Proof.K.History.Judgments
+import Proof.K.History.Batch
+import Proof.K.History.PrimitiveNames.Environment
 import Proof.K.History.PublishedPins.Environment
 
 /-! The shared assignment's setup names supply the literal and quotient
@@ -56,5 +57,26 @@ theorem Admitted.quotPins_of_names {ids : Assignment} {log : J0.Log} {ds : List 
   ⟨publishedPin_of_name ok mk (fun _ facts => facts.quotMk rfl),
    publishedPin_of_name ok lift (fun _ facts => facts.quotLift rfl),
    publishedPin_of_name ok ind (fun _ facts => facts.quotInd rfl)⟩
+
+/-- The arithmetic rules read Boolean constructors and primitive classes
+after obtaining the corresponding declaration type. -/
+theorem Admitted.arithmetic_of_names {ids : Assignment} {log : J0.Log} {ds : List Declaration}
+    {Γ : Context} {params : Array F} (ok : Admitted ids log ds Γ)
+    (yes : ids.name (ids.slot (ExportCore.paramDigest params 624)) = ConLeche.boolTrueName)
+    (no : ids.name (ids.slot (ExportCore.paramDigest params 656)) = ConLeche.boolFalseName)
+    (pins : ∀ n < 15, ids.name (ids.slot (NatOp.pinDigest params n)) =
+      (if n = 14 then ConLeche.natSuccName else primitiveName (n + 1))) :
+    Judgment.Arithmetic.Pins params (Judgment.references log ids.slot) Γ.1 := by
+  refine ⟨publishedPin_of_name ok yes (fun _ facts => facts.boolTrue rfl),
+    publishedPin_of_name ok no (fun _ facts => facts.boolFalse rfl), ?_⟩
+  intro cls start hit arity type rank typed
+  have bound : cls < 15 := (List.getElem?_eq_some_iff.mp hit).1
+  let i := ids.slot (ExportCore.paramDigest params start)
+  change Γ.1.constType i arity type rank at typed
+  obtain ⟨name, entry⟩ := (typeInHistory ok.reaches i).mp ⟨arity, type, rank, typed⟩
+  have pinned := pins cls bound
+  rw [NatOp.pinDigest, NatOp.pin, List.getD, hit, Option.getD_some] at pinned
+  have named := (ok.recorded.named entry).symm.trans pinned
+  exact natOpClass_of_mem_historyEntries ok.reaches bound (named ▸ entry)
 
 end VLean.K.History

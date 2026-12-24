@@ -11,7 +11,7 @@ open FamilySoundness.NestedRelaxedRoleSlots (blockMatches_decode recNames_of_ste
 
 def familyNames : List ConLeche.Name :=
   [ConLeche.natName, ConLeche.natZeroName, ConLeche.natSuccName, ConLeche.stringName,
-   ConLeche.listNilName, ConLeche.listConsName]
+   ConLeche.listNilName, ConLeche.listConsName, ConLeche.boolTrueName, ConLeche.boolFalseName]
 
 def pointNames : List ConLeche.Name := [ConLeche.stringOfListName, ConLeche.charOfNatName]
 
@@ -35,7 +35,7 @@ theorem point_name_exclusion {prior : List Declaration} {d : Point}
         Reserved.generatedPoints.lookup name = none := by
     simp only [familyNames, quotientNames, List.cons_append, List.nil_append, List.mem_cons,
       List.not_mem_nil, or_false] at listed
-    rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+    rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
   obtain ⟨notAuto, record, generated⟩ := absent _ mem
   have matched := auth (protectedName (by
     simp only [List.mem_append] at mem ⊢

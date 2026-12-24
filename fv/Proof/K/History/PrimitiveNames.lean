@@ -1,4 +1,4 @@
-import Proof.K.History.Judgments
+import Proof.K.History.Batch
 import Proof.K.History.PrimitiveNames.Environment
 
 /-! A shared assignment that gives the setup pins their reserved names
