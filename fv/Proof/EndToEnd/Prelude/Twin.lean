@@ -22,6 +22,9 @@ def nameOf (n : Name) : Name := `VLean.EndToEnd.Prelude.Twin ++ privateToUserNam
 the definitions that need no copy. -/
 partial def visit (n : Name) (done : NameSet) (map : Twins) : MetaM (NameSet × Twins) := do
   if map.contains n || done.contains n then return (done, map)
+  -- a copy made by an earlier call
+  if (← getEnv).contains (nameOf n ++ `eq) then
+    return (done, map.insert n (nameOf n, nameOf n ++ `eq))
   let some (.defnInfo v) := (← getEnv).find? n | return (done.insert n, map)
   let mut done := done.insert n
   let mut map := map
