@@ -52,6 +52,11 @@ def Block.Own (K : Block) : Prop :=
 entry, which such a list does not contain. -/
 def Openers (xs : List ConLeche.Expr) : Prop := ∀ x ∈ xs, ∃ i ty, x = .fvar i ty
 
+/-- The names denoted by an array of constants. -/
+noncomputable abbrev readN (B : Bundle) (d : Decoders) (traces : List (Option Trace)) (xs : F) :
+    List ConLeche.Name :=
+  Replace.readNames B.names (Arrays.withLevels d traces) traces xs
+
 /-- The lookups of the walk rules in the inference and header families, for
 one certificate key `(block, first)`, with the former bundle `B`. -/
 structure Outside (events : List Event) (d : Decoders) (traces : List (Option Trace))
@@ -73,7 +78,7 @@ structure Outside (events : List Event) (d : Decoders) (traces : List (Option Tr
     readA B d traces ps = K.params ∧ readA B d traces holes = K.holes ∧
       readA B d traces phs = ConLeche.nestPhs K.shape.nP ∧
       Occur.readNames B.names (Arrays.withLevels d traces) traces names = K.shape.memberNames ∧
-      Replace.readNames B.names (Arrays.withLevels d traces) traces names = K.shape.memberNames ∧
+      readN B d traces names = K.shape.memberNames ∧
       readL B traces shLv = K.levels
   /-- `NpMem`, bus 226. -/
   member : ∀ {t slot nIdx nCtors ty tyR : F},
@@ -88,7 +93,7 @@ structure Outside (events : List Event) (d : Decoders) (traces : List (Option Tr
   /-- `NpCtorList`, bus 252, at a member of the block. -/
   ctorList : ∀ {slot j cs : F}, Unit events 252 [slot, j, cs] →
     ∀ M ∈ K.shape.members, M.cvT.name = name d slot → M.ctors.length = j.val →
-      Replace.readNames B.names (Arrays.withLevels d traces) traces cs = M.ctors.map (·.1.name)
+      readN B d traces cs = M.ctors.map (·.1.name)
   /-- `NpCls`, bus 232. -/
   cls : ∀ {i ind lvls ds nPc nIdx mem nCtors formerTy : F},
     Unit events 232 [block, first, i, ind, lvls, ds, nPc, nIdx, mem, nCtors, formerTy] →
@@ -104,7 +109,7 @@ structure Views (events : List Event) (d : Decoders) (traces : List (Option Trac
     Unit events 241 [block, first, 0, i, u, ty, np, ni, all, ctors] →
     ∃ (cv : ConLeche.ConstantVal) (caps : ConLeche.IndCaps),
       find? (name d i) = some (.indInfo cv caps) ∧ caps.nparams = np.val ∧
-      caps.ctors = Replace.readNames B.names (Arrays.withLevels d traces) traces ctors
+      caps.ctors = readN B d traces ctors
   /-- `NpViewCtor`, bus 242. -/
   ctor : ∀ {i u ty np nf parent : F},
     Unit events 242 [block, first, 0, i, u, ty, np, nf, parent] →
@@ -132,11 +137,11 @@ structure Walk (events : List Event) (d : Decoders) (traces : List (Option Trace
     Unit events 272 [block, first, h, n, act, pK, pH, pB, hi, us, ds, names, holes, cs, j] →
     readA B d traces act = [] → readA B d traces pK = [] → readA B d traces pH = [] →
     readA B d traces pB = [] →
-    ∃ L, ((Replace.readNames B.names (Arrays.withLevels d traces) traces cs).drop j.val).mapM K.table =
+    ∃ L, ((readN B d traces cs).drop j.val).mapM K.table =
         some L ∧
       WalkAt B.source B.stage B.params B.view K.rows K.ctx n.val
         (.ctors [] [] hi.val (readL B traces us) (readA B d traces ds)
-          (Replace.readNames B.names (Arrays.withLevels d traces) traces names)
+          (readN B d traces names)
           (readA B d traces holes) L)
   /-- `NpWalkFrame`, bus 273. -/
   frame : ∀ {h n act pK pH pB us ds gN gT : F},
@@ -144,7 +149,7 @@ structure Walk (events : List Event) (d : Decoders) (traces : List (Option Trace
     readA B d traces act = [] → readA B d traces pK = [] → readA B d traces pH = [] →
     readA B d traces pB = [] →
     ∃ grp : List (ConLeche.Name × ConLeche.Expr),
-      grp.map (·.1) = Replace.readNames B.names (Arrays.withLevels d traces) traces gN ∧
+      grp.map (·.1) = readN B d traces gN ∧
       grp.map (·.2) = readA B d traces gT ∧
       WalkAt B.source B.stage B.params B.view K.rows K.ctx n.val
         (.frame [] [] (readL B traces us) (readA B d traces ds) grp)
@@ -160,7 +165,7 @@ structure Walk (events : List Event) (d : Decoders) (traces : List (Option Trace
   crest : ∀ {names us ds holes cty out : F},
     Unit events 289 [block, first, names, us, ds, holes, cty, out] →
     Openers (readA B d traces ds) → Openers (readA B d traces holes) →
-    ConLeche.nestCrest (Replace.readNames B.names (Arrays.withLevels d traces) traces names)
+    ConLeche.nestCrest (readN B d traces names)
       (readL B traces us) (readA B d traces ds) (readA B d traces holes) (readE B d traces cty) =
       some (readE B d traces out)
 
@@ -193,5 +198,62 @@ structure HelperChecks (key : OracleCircuit) : Prop where
   map : Close.checkMap key = true
   repApps : Replace.checkApps key = true
   placeholders : Replace.checkPh key = true
+
+/-! ## Array readings -/
+
+theorem drop_eq_cons {α : Type} {xs : List α} {j : Nat} {e : α} (entry : xs[j]? = some e) :
+    xs.drop j = e :: xs.drop (j + 1) := by
+  obtain ⟨inside, found⟩ := List.getElem?_eq_some_iff.mp entry
+  rw [List.drop_eq_getElem_cons inside, found]
+
+variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+  {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
+  {d : Decoders} {B : Bundle} {m : LevelNorm.Member} {r : Frame}
+
+theorem names_get (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
+    (checks : HelperChecks key) {xs j x : F} (sent : Unit events 8 [xs, j, x]) :
+    (readN B d traces xs)[j.val]? =
+      some (Replace.entryName B.names (readExpr (Arrays.withLevels d traces) traces x)) := by
+  have found := lookupExpr (Arrays.get store.batch store.arrays checks.apart.infer.get sent
+    (readExpr (Arrays.withLevels d traces) traces))
+  change (Arrays.readArray (Arrays.withLevels d traces) traces xs)[j.val]? = _ at found
+  simp [readN, Replace.readNames, List.getElem?_map, found]
+
+theorem names_concat
+    (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
+    (checks : HelperChecks key) {xs ys out : F} (sent : Unit events 60 [xs, ys, out]) :
+    readN B d traces out = readN B d traces xs ++ readN B d traces ys := by
+  have read := Judgment.Stuck.readsConcat store checks.apart.infer.concat sent
+  simp only [readN, Replace.readNames, read, List.map_append]
+
+theorem terms_concat
+    (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
+    (checks : HelperChecks key) {xs ys out : F} (sent : Unit events 60 [xs, ys, out]) :
+    readA B d traces out = readA B d traces xs ++ readA B d traces ys := by
+  have read := Judgment.Stuck.readsConcat store checks.apart.infer.concat sent
+  simp only [readA, Shift.readTerms, read, List.map_append]
+
+theorem array_empty
+    (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
+    (live : Judgment.Normal.Active params events m r) {start : Nat}
+    (mem : Apps.arrayRecord m.selector start ∈ m.reads)
+    (off : LevelNorm.on m.selector (.cur (start+1)) ∈ m.zeros) :
+    Arrays.readArray (Arrays.withLevels d traces) traces (cell r.cur start) = [] :=
+  Judgment.Stuck.array_nil live store mem (live.poly off)
+
+/-- An array record whose predecessor is empty holds one entry. -/
+theorem array_single
+    (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
+    (live : Judgment.Normal.Active params events m r) {start prior entry : Nat}
+    (mem : Apps.arrayRecord m.selector start ∈ m.reads)
+    (tag : LevelNorm.eq m.selector (start+1) (.lit 1) ∈ m.zeros)
+    (prev : LevelNorm.eq m.selector (start+2) (.cur prior) ∈ m.zeros)
+    (last : LevelNorm.eq m.selector (start+3) (.cur entry) ∈ m.zeros)
+    (empty : Arrays.readArray (Arrays.withLevels d traces) traces (cell r.cur prior) = []) :
+    Arrays.readArray (Arrays.withLevels d traces) traces (cell r.cur start) =
+      [readExpr (Arrays.withLevels d traces) traces (cell r.cur entry)] := by
+  have snoc := Judgment.Stuck.array_snoc live store mem (live.column tag) (live.column prev)
+    (live.column last)
+  rw [snoc, empty, List.nil_append]
 
 end VLean.K.Nested.RootWalk

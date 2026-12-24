@@ -226,4 +226,198 @@ theorem npCtorEntry_of_request
       cases ci <;> try rfl
       exact absurd found (missing _ _ _ _)
 
+/-- The kept constructors of a stored family from index `i` on. -/
+def keptFrom (find? : ConLeche.Name → Option ConLeche.ConstantInfo) (C : ConLeche.Name)
+    (ctors : List ConLeche.Name) (i : Nat) : List (ConLeche.ConstantVal × Nat × Nat) :=
+  (ctors.drop i).filterMap (entryOf find? C)
+
+/-- The names array `cs` lists the entries `L`, each found under its name. -/
+abbrev Lists (find? : ConLeche.Name → Option ConLeche.ConstantInfo) (C : ConLeche.Name) :
+    List ConLeche.Name → List (ConLeche.ConstantVal × Nat × Nat) → Prop :=
+  List.Forall₂ fun n e => entryOf find? C n = some e
+
+/-- Every NpContainer request computes the kept constructors from its index on,
+and the parameter count of the first of them. -/
+theorem npContainer_of_request
+    (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
+    (checks : HelperChecks key) (entries : checkEntry key = true)
+    (inventory : checkContainer key = true) (slots : Function.Injective d.slot)
+    (views : Views events d traces block first B K.find?) {C i acc nPc : F}
+    (sent : Unit events 285 [block, first, C, i, acc, nPc]) :
+    ∃ cv caps, K.find? (name d C) = some (.indInfo cv caps) ∧
+      Lists K.find? (name d C) (readN B d traces acc) (keptFrom K.find? (name d C) caps.ctors i.val) ∧
+      nPc.val = ((keptFrom K.find? (name d C) caps.ctors i.val).head?.map (·.2.1)).getD 0 := by
+  induction rank : 2 ^ 28 - i.val using Nat.strong_induction_on generalizing i acc nPc with
+  | ind _ ih =>
+    obtain ⟨m, among, r, live, payload⟩ :=
+      provider_of_request store.batch inventory (by decide : 285 ≠ 2) sent
+    simp only [containerMembers, List.mem_cons, List.not_mem_nil, or_false] at among
+    rcases among with rfl | rfl | rfl
+    all_goals
+      change [_, _, _, _, _, _] = _ at payload
+      simp only [total, List.cons.injEq, and_true] at payload
+      obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := payload
+      subst rank
+    · obtain ⟨cv, caps, found, _, ctors⟩ := views.ind (live.request (bus := 241)
+        (message := [c 103, c 141, k 0, c 110, c 100, c 153, c 150, c 147, c 93, c 134]) (by decide))
+      have empty := array_empty store live (start := 86) (by decide) (by decide)
+      have length := (Apart.array_length (B := B) store live (start := 134) (by decide)).1
+      have stop : cell r.cur 144 = cell r.cur 138 := live.column (rhs := c 138) (by decide)
+      have past : keptFrom K.find? (name d (cell r.cur 110)) caps.ctors (cell r.cur 144).val = [] := by
+        rw [keptFrom, List.drop_eq_nil_of_le, List.filterMap_nil]
+        rw [ctors, stop, ← length]
+        simp [readA, Shift.readTerms, total]
+      refine ⟨cv, caps, found, ?_, ?_⟩
+      · rw [past]
+        simp only [readN, Replace.readNames, empty, List.map_nil]
+        exact .nil
+      · rw [past]
+        rfl
+    · obtain ⟨cv, caps, found, _, ctors⟩ := views.ind (live.request (bus := 241)
+        (message := [c 110, c 157, k 0, c 117, c 107, c 222, c 212, c 196, c 100, c 141]) (by decide))
+      have at' := names_get (B := B) store checks
+        (live.request (bus := 8) (message := [c 141, c 163, c 231]) (by decide))
+      have read := (Select.expr_const store live (start := 231) (by decide)).2
+        (live.column (rhs := k 3) (by decide))
+      have slot : cell r.cur (231+2) = cell r.cur 166 := live.column (col := 233) (rhs := c 166) (by decide)
+      have read' := (Select.expr_const store live (start := 148) (by decide)).2
+        (live.column (rhs := k 3) (by decide))
+      have slot' : cell r.cur (148+2) = cell r.cur 166 := live.column (col := 150) (rhs := c 166) (by decide)
+      have single := array_single store live (start := 215) (prior := 202) (entry := 148) (by decide)
+        (by decide) (by decide) (by decide) (array_empty store live (start := 202) (by decide) (by decide))
+      have joined := names_concat (B := B) store checks
+        (live.request (bus := 60) (message := [c 215, c 93, c 86]) (by decide))
+      have entry := npCtorEntry_of_request (K := K) store checks entries slots views
+        (live.request (bus := 284) (message := [c 110, c 157, c 117, c 166, k 1, c 209, c 199]) (by decide))
+      obtain ⟨next, less⟩ := Select.next_index (live.natBound (col := 163) (by decide))
+      obtain ⟨cv', caps', found', lists, _⟩ := ih _ less (live.request (bus := 285)
+        (message := [c 110, c 157, c 117, k 1 +ₑ c 163, c 93, c 160]) (by decide)) rfl
+      simp only [total] at found ctors at' entry joined lists
+      obtain ⟨rfl, rfl⟩ : cv' = cv ∧ caps' = caps := by
+        have same := found'.symm.trans found
+        injection same with same
+        injection same with left right
+        exact ⟨left, right⟩
+      obtain ⟨_, entry⟩ | ⟨bad, _⟩ := entry
+      · obtain ⟨stored, entry⟩ := entry
+        rw [read, Replace.entryName, slot, ← ctors] at at'
+        have here := drop_eq_cons at'
+        have kept : keptFrom K.find? (name d (cell r.cur 117)) caps'.ctors (cell r.cur 163).val =
+            (stored, (cell r.cur 209).val, (cell r.cur 199).val) ::
+              keptFrom K.find? (name d (cell r.cur 117)) caps'.ctors (1 + cell r.cur 163 : F).val := by
+          rw [keptFrom, here, List.filterMap_cons, next]
+          simp only [show B.names.constant (d.slot (cell r.cur 166)) = name d (cell r.cur 166) from rfl,
+            entry]
+          rfl
+        refine ⟨_, _, found, ?_, ?_⟩
+        · rw [kept, joined]
+          simp only [readN, Replace.readNames, single, List.map_cons, List.map_nil, List.singleton_append]
+          refine .cons ?_ lists
+          rw [read', Replace.entryName, slot']
+          exact entry
+        · rw [kept]
+          rfl
+      · exact absurd bad (by decide)
+    · obtain ⟨cv, caps, found, _, ctors⟩ := views.ind (live.request (bus := 241)
+        (message := [c 103, c 141, k 0, c 110, c 100, c 180, c 177, c 174, c 93, c 134]) (by decide))
+      have at' := names_get (B := B) store checks
+        (live.request (bus := 8) (message := [c 134, c 147, c 189]) (by decide))
+      have read := (Select.expr_const store live (start := 189) (by decide)).2
+        (live.column (rhs := k 3) (by decide))
+      have slot : cell r.cur (189+2) = cell r.cur 150 := live.column (col := 191) (rhs := c 150) (by decide)
+      have entry := npCtorEntry_of_request (K := K) store checks entries slots views
+        (live.request (bus := 284) (message := [c 103, c 141, c 110, c 150, k 0, k 0, k 0]) (by decide))
+      obtain ⟨next, less⟩ := Select.next_index (live.natBound (col := 147) (by decide))
+      obtain ⟨cv', caps', found', lists, count⟩ := ih _ less (live.request (bus := 285)
+        (message := [c 103, c 141, c 110, k 1 +ₑ c 147, c 86, c 144]) (by decide)) rfl
+      simp only [total] at found ctors at' entry lists count
+      obtain ⟨rfl, rfl⟩ : cv' = cv ∧ caps' = caps := by
+        have same := found'.symm.trans found
+        injection same with same
+        injection same with left right
+        exact ⟨left, right⟩
+      obtain ⟨bad, _⟩ | ⟨_, entry⟩ := entry
+      · exact absurd bad (by decide)
+      · rw [read, Replace.entryName, slot, ← ctors] at at'
+        have here := drop_eq_cons at'
+        have kept : keptFrom K.find? (name d (cell r.cur 110)) caps'.ctors (cell r.cur 147).val =
+            keptFrom K.find? (name d (cell r.cur 110)) caps'.ctors (1 + cell r.cur 147 : F).val := by
+          rw [keptFrom, here, List.filterMap_cons, next]
+          simp only [show B.names.constant (d.slot (cell r.cur 150)) = name d (cell r.cur 150) from rfl,
+            entry]
+          rfl
+        refine ⟨_, _, found, ?_, ?_⟩
+        · rw [kept]
+          exact lists
+        · rw [kept]
+          exact count
+
+/-- con-leche's container reading, from the kept constructors. -/
+theorem nestContainer_of_kept {ctx : ConLeche.NestCtx} {C : ConLeche.Name}
+    {cv : ConLeche.ConstantVal} {caps : ConLeche.IndCaps}
+    (found : ctx.find? C = some (.indInfo cv caps)) :
+    ConLeche.nestContainer ctx C =
+      some (((keptFrom ctx.find? C caps.ctors 0).head?.map (·.2.1)).getD caps.nparams,
+        (keptFrom ctx.find? C caps.ctors 0).map fun e => (e.1, e.2.2)) := by
+  have same : (caps.ctors.filterMap fun n => (ctx.find? n).bind (ConLeche.nestCtorEntry C)) =
+      keptFrom ctx.find? C caps.ctors 0 := rfl
+  simp only [ConLeche.nestContainer, found, same]
+  cases keptFrom ctx.find? C caps.ctors 0 with
+  | nil => rfl
+  | cons => rfl
+
+/-- Every NpContainerRes request computes con-leche's `nestContainer`; its
+names array lists the constructors of the result. -/
+theorem npContainerRes_of_request
+    (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
+    (checks : HelperChecks key) (entries : checkEntry key = true)
+    (containers : checkContainer key = true) (inventory : checkRes key = true)
+    (slots : Function.Injective d.slot) (views : Views events d traces block first B K.find?)
+    {C nPc cs : F} (sent : Unit events 286 [block, first, C, nPc, cs]) :
+    ∃ L, ConLeche.nestContainer K.ctx (name d C) = some (nPc.val, L.map fun e => (e.1, e.2.2)) ∧
+      Lists K.find? (name d C) (readN B d traces cs) L := by
+  obtain ⟨m, among, r, live, payload⟩ :=
+    provider_of_request store.batch inventory (by decide : 286 ≠ 2) sent
+  simp only [resMembers, List.mem_cons, List.not_mem_nil, or_false] at among
+  rcases among with rfl | rfl
+  all_goals
+    change [_, _, _, _, _] = _ at payload
+    simp only [total, List.cons.injEq, and_true] at payload
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := payload
+    obtain ⟨cv, caps, found, count, ctors⟩ := views.ind (live.request (bus := 241)
+      (message := [c 103, c 141, k 0, c 110, c 100, c 153, c 150, c 147, c 93, c 134]) (by decide))
+    obtain ⟨cv', caps', found', lists, head⟩ := npContainer_of_request (K := K) store checks entries
+      containers slots views (live.request (bus := 285)
+        (message := [c 103, c 141, c 110, k 0, c 86, c 144]) (by decide))
+    simp only [total] at found count found' lists head
+    obtain ⟨rfl, rfl⟩ : cv' = cv ∧ caps' = caps := by
+      have same := found'.symm.trans found
+      injection same with same
+      injection same with left right
+      exact ⟨left, right⟩
+    refine ⟨_, ?_, lists⟩
+    rw [nestContainer_of_kept (ctx := K.ctx) found]
+    change some (((keptFrom K.find? _ caps'.ctors 0).head?.map (·.2.1)).getD caps'.nparams, _) = _
+    change Lists _ _ _ (keptFrom K.find? _ caps'.ctors 0) at lists
+    change _ = ((keptFrom K.find? _ caps'.ctors 0).head?.map (·.2.1)).getD 0 at head
+  · have empty := array_empty store live (start := 86) (by decide) (by decide)
+    simp only [readN, Replace.readNames, empty, List.map_nil] at lists
+    cases kept : keptFrom K.find? (name d (cell r.cur 110)) caps'.ctors 0 with
+    | nil =>
+      change some (caps'.nparams, _) = some ((cell r.cur 150).val, _)
+      rw [count]
+      rfl
+    | cons => rw [kept] at lists; cases lists
+  · cases kept : keptFrom K.find? (name d (cell r.cur 110)) caps'.ctors 0 with
+    | nil =>
+      rw [kept] at lists
+      have none' : readN B d traces (cell r.cur 86) = [] := List.forall₂_nil_right_iff.mp lists
+      have snoc := Judgment.Stuck.array_snoc live store (start := 86) (prior := 88) (entry := 89)
+        (by decide) (live.column (rhs := k 1) (by decide)) rfl rfl
+      simp [readN, Replace.readNames, snoc] at none'
+    | cons e rest =>
+      rw [kept] at head
+      rw [head]
+      rfl
+
 end VLean.K.Nested.RootWalk
