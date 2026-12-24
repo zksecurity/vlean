@@ -6,4 +6,4 @@ def main : IO Unit := do
     | throw (IO.userError "K candidate circuit did not decode")
   unless VLean.K.Stores.checkInventory key do
     throw (IO.userError "K store inventory did not match the candidate circuit")
-  IO.println "Matched five K store providers and all requester counts on buses 3 and 4"
+  IO.println "Matched eight K store providers and all requester counts on buses 3 through 7"

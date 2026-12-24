@@ -46,9 +46,9 @@ theorem TheoremAdmissionRequests.store_rows {key : OracleCircuit} {params : Arra
         ReadAt traces (.expr arity) trace j (cell r.cur start) (L.cols r.cur (start + 1) 8) := by
     rw [cols_succ r.cur start 8] at sent
     obtain ⟨s, trace, j, bus, found⟩ :=
-      lookup_of_evaluate decoded checked evaluation balanced boundaryBus (.inl rfl) sent
+      lookup_of_evaluate decoded checked evaluation balanced boundaryBus (by decide : 3 ∈ storeBuses) sent
     cases s with
-    | level => simp [Store.bus] at bus
+    | level | exprArray | levelArray | slot => simp [Store.bus] at bus
     | expr arity => exact ⟨arity, trace, j, found⟩
   refine ⟨?_, ?_, ?_⟩
   · obtain ⟨arity, trace, j, found⟩ := expr 61 requests.sort
@@ -59,11 +59,11 @@ theorem TheoremAdmissionRequests.store_rows {key : OracleCircuit} {params : Arra
   · have sent := requests.level
     rw [cols_succ r.cur 54 6] at sent
     obtain ⟨s, trace, j, bus, found⟩ :=
-      lookup_of_evaluate decoded checked evaluation balanced boundaryBus (.inr rfl) sent
+      lookup_of_evaluate decoded checked evaluation balanced boundaryBus (by decide : 4 ∈ storeBuses) sent
     cases s with
     | level =>
       exact ⟨trace, j, found, (cols_cell found.fieldsEq (offset := 4) (by decide)).symm.trans
         requests.propLevel⟩
-    | expr _ => simp [Store.bus] at bus
+    | expr _ | exprArray | levelArray | slot => simp [Store.bus] at bus
 
 end VLean.K.Point

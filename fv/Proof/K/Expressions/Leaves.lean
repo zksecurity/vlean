@@ -33,7 +33,7 @@ theorem Batch.sort_attributes {key : OracleCircuit} {params : Array F} {pvs : Li
     h.requestAt (gate := c 25) (cols := [10, 26, 27, 28, 29, 30, 31]) (by decide) on
   obtain ⟨s, trace, j, bus, found⟩ := batch.lookup (.inr rfl) sent
   cases s with
-  | expr _ => simp [Store.bus] at bus
+  | expr _ | exprArray | levelArray | slot => simp [Store.bus] at bus
   | level =>
     have lbr := h.equalAt (col := 13) (rhs := k 0) (by decide) on
     have fvb := h.equalAt (col := 14) (rhs := k 0) (by decide) on

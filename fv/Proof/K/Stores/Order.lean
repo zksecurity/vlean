@@ -92,10 +92,8 @@ private theorem expr_index_val {a : Fin 4} {seq : F} (bound : seq.val < 2 ^ 28) 
 private theorem index_injective {s t : Store} {seq seq' : F}
     (sameBus : s.bus = t.bus) (left : seq.val < 2 ^ 28) (right : seq'.val < 2 ^ 28)
     (sameIndex : s.index seq = t.index seq') : s = t ∧ seq.val = seq'.val := by
-  cases s <;> cases t
-  · exact ⟨rfl, congrArg Fin.val sameIndex⟩
-  · simp [Store.bus] at sameBus
-  · simp [Store.bus] at sameBus
+  cases s <;> cases t <;> simp only [Store.bus, Nat.reduceEqDiff] at sameBus
+  all_goals try exact ⟨rfl, congrArg Fin.val sameIndex⟩
   · have eq := congrArg Fin.val sameIndex
     rw [expr_index_val left, expr_index_val right] at eq
     rename_i a b
@@ -129,6 +127,15 @@ theorem ReadAt.unique {key : OracleCircuit} {params : Array F}
   subst j
   exact ⟨rfl, rfl, rfl, left.fieldsEq.trans right.fieldsEq.symm⟩
 
+theorem ReadAt.sequence_bound {key : OracleCircuit} {params : Array F}
+    {pvs : List (Array F)} {heights : List (Option Nat)} {traces : List (Option Trace)}
+    {events : List Event} {s : Store} {trace : Trace} {i : Nat} {index : F} {fields : List F}
+    (read : ReadAt traces s trace i index fields) (checked : checkInventory key = true)
+    (evaluation : evaluate key.circuit params pvs heights traces = some events)
+    (bounds : Range.LookupBounds events) :
+    (cell (frameAt trace #[] i).cur 1).val < 2 ^ 28 :=
+  (sequence_of_evaluate bounds checked evaluation read.traceAt).1 i read.inBounds read.live
+
 /-- Two unit lookups on one store bus at the same index agree on the entire record. -/
 theorem lookup_agree {key : OracleCircuit} {params : Array F}
     {pvs : List (Array F)} {heights : List (Option Nat)} {traces : List (Option Trace)}
@@ -138,7 +145,7 @@ theorem lookup_agree {key : OracleCircuit} {params : Array F}
     (evaluation : evaluate key.circuit params pvs heights traces = some events)
     (balanced : Balanced (events ++ boundary))
     (boundaryBus : ∀ e ∈ boundary, e.1.1 = 2)
-    (busKind : bus = 3 ∨ bus = 4)
+    (busKind : bus ∈ storeBuses)
     (left : ((bus, index :: fields), (1 : F)) ∈ events)
     (right : ((bus, index :: fields'), (1 : F)) ∈ events) : fields = fields' := by
   have inventory := checked

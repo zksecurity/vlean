@@ -795,6 +795,7 @@ def check_proof_theorems(extra, sandboxed):
         ],
         "Proof.K.Stores.Order": [
             "VLean.K.Stores.ReadAt.unique",
+            "VLean.K.Stores.ReadAt.sequence_bound",
             "VLean.K.Stores.lookup_agree",
         ],
         "Proof.K.Stores.Range": [

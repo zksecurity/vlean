@@ -28,7 +28,8 @@ theorem Batch.lookup {key : OracleCircuit} {params : Array F} {pvs : List (Array
     (internal : bus = 3 ∨ bus = 4) (sent : ((bus, id :: fields), (1 : F)) ∈ events) :
     ∃ (s : Store) (trace : Trace) (j : Nat), s.bus = bus ∧ ReadAt traces s trace j id fields := by
   obtain ⟨boundary, balance, onlyBus⟩ := batch.balance
-  exact lookup_of_evaluate batch.decoded batch.stores batch.evaluation balance onlyBus internal sent
+  exact lookup_of_evaluate batch.decoded batch.stores batch.evaluation balance onlyBus
+    (by rcases internal with rfl | rfl <;> decide) sent
 
 theorem Batch.lookupExpr {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
     {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
@@ -37,7 +38,7 @@ theorem Batch.lookupExpr {key : OracleCircuit} {params : Array F} {pvs : List (A
     ∃ (arity : Fin 4) (trace : Trace) (j : Nat), ReadAt traces (.expr arity) trace j id fields := by
   obtain ⟨s, trace, j, bus, found⟩ := batch.lookup (.inl rfl) sent
   cases s with
-  | level => simp [Store.bus] at bus
+  | level | exprArray | levelArray | slot => simp [Store.bus] at bus
   | expr arity => exact ⟨arity, trace, j, found⟩
 
 /-- The attribute tail of the eight-field Expr record, in bus order. -/

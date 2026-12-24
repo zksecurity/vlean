@@ -7,7 +7,7 @@ open Swirl
 
 def Store.index (s : Store) (seq : F) : F :=
   match s with
-  | .level => seq
+  | .level | .exprArray | .levelArray | .slot => seq
   | .expr a => ofNat a.val + seq * 4
 
 def Store.fields (s : Store) (row : Array F) : List F :=
@@ -16,7 +16,7 @@ def Store.fields (s : Store) (row : Array F) : List F :=
 private theorem indexExpr_total (s : Store) (params : Array F) (r : Frame) :
     total params r s.indexExpr = s.index (cell r.cur 1) := by
   cases s with
-  | level => rfl
+  | level | exprArray | levelArray | slot => rfl
   | expr a =>
     by_cases zero : a.val = 0
     · simp [Store.indexExpr, Store.index, zero, total, show ofNat 0 = 0 from rfl]
@@ -39,7 +39,7 @@ theorem live_of_off {r : Frame} {params : Array F} {col : Nat}
   have eq := ((babyBear_mul_eq_zero _ _).mp zero).resolve_right nonzero
   grind
 
-/-- A unit read on either store bus matches a provider on an evaluated,
+/-- A unit read on any store bus matches a provider on an evaluated,
 enabled row, with the full message of that provider. -/
 theorem lookupMessage_of_evaluate {key : OracleCircuit} {params : Array F}
     {pvs : List (Array F)} {heights : List (Option Nat)} {traces : List (Option Trace)}
@@ -49,12 +49,15 @@ theorem lookupMessage_of_evaluate {key : OracleCircuit} {params : Array F}
     (evaluation : evaluate key.circuit params pvs heights traces = some events)
     (balanced : Balanced (events ++ boundary))
     (boundaryBus : ∀ e ∈ boundary, e.1.1 = 2)
-    (busKind : bus = 3 ∨ bus = 4) (sent : ((bus, message), (1 : F)) ∈ events) :
+    (busKind : bus ∈ storeBuses) (sent : ((bus, message), (1 : F)) ∈ events) :
     ∃ (s : Store) (trace : Trace) (j : Nat) (index : F) (fields : List F),
       s.bus = bus ∧ message = index :: fields ∧ ReadAt traces s trace j index fields := by
   have layout := (Generated.decodeCheckedKernel_iff.mp decoded).1
   have cover := (Generated.decodeCircuitChecked_iff.mp layout).2
-  have internal : bus ≠ 2 := by rcases busKind with rfl | rfl <;> decide
+  have internal : bus ≠ 2 := by
+    intro eq
+    subst bus
+    exact (by decide : 2 ∉ storeBuses) busKind
   obtain ⟨m, hm, notZero, notOne⟩ :=
     match_local balanced (Generated.event_bound layout evaluation) boundaryBus internal sent
   obtain ⟨airIndex, a, trace, pv, j, out, it, airAt, traceAt, _, hj, accepted, registered, eq⟩ :=
@@ -92,7 +95,7 @@ theorem lookup_of_evaluate {key : OracleCircuit} {params : Array F}
     (evaluation : evaluate key.circuit params pvs heights traces = some events)
     (balanced : Balanced (events ++ boundary))
     (boundaryBus : ∀ e ∈ boundary, e.1.1 = 2)
-    (busKind : bus = 3 ∨ bus = 4) (sent : ((bus, index :: fields), (1 : F)) ∈ events) :
+    (busKind : bus ∈ storeBuses) (sent : ((bus, index :: fields), (1 : F)) ∈ events) :
     ∃ (s : Store) (trace : Trace) (j : Nat), s.bus = bus ∧ ReadAt traces s trace j index fields := by
   obtain ⟨s, trace, j, actualIndex, actualFields, busEq, message, found⟩ :=
     lookupMessage_of_evaluate decoded checked evaluation balanced boundaryBus busKind sent

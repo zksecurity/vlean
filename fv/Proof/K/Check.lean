@@ -126,7 +126,7 @@ def checkConcrete : IO Unit := do
   IO.println "Matched AIR 203 rank comparisons and every Check, Infer, Red and DefEq provider bound"
   unless Stores.checkInventory candidate do
     throw (IO.userError "K expression or level store inventory changed")
-  IO.println "Matched five K store providers and all requester counts on buses 3 and 4"
+  IO.println "Matched eight K store providers and all requester counts on buses 3 through 7"
   unless Slot.checkInventory candidate && checkSlotMutations candidate do
     throw (IO.userError "K slot checks or mutation controls failed")
   IO.println "Matched AIR 11 slot constraints and rejected five invalid key variants"
