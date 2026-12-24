@@ -125,6 +125,20 @@ theorem pin_of_classOf {n : Nat} (eq : classOf params address = n + 1) :
     exact ⟨mem, of_decide_eq_true holds⟩
   · omega
 
+/-- The class of an address is `n + 1` exactly when the address is the
+pin of that class. -/
+theorem classOf_eq_succ_iff (pins : Pins params) {n : Nat} :
+    classOf params address = n + 1 ↔ n < 15 ∧ pinDigest params n = address :=
+  ⟨pin_of_classOf, fun pinned => classOf_pin pins pinned.1 pinned.2⟩
+
+/-- The flag of a kind is not zero exactly for a recursor, `Quot.lift`
+and `Quot.ind`. -/
+theorem flagOf_ne_zero {kind : F} : flagOf kind ≠ 0 ↔ kind = 6 ∨ kind = 9 ∨ kind = 10 := by
+  unfold flagOf
+  split
+  · next eliminator => exact ⟨fun _ => eliminator, fun _ => by decide⟩
+  · next other => exact ⟨fun ne => absurd rfl ne, fun eliminator => absurd eliminator other⟩
+
 /-- A class below the modulus is the value of its field element. -/
 theorem val_ofNat_classOf (params : Array F) (address : List F) :
     (ofNat (classOf params address)).val = classOf params address := by
