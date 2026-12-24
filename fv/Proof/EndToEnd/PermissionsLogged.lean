@@ -18,7 +18,7 @@ private theorem permission_build {p : Permission} {address : Preimage} {schedule
   unfold permissionProgram at built
   obtain ⟨addresses, before, deps, rest⟩ := build_bind_iff.mp built
   have wf : before.WellFormed := by
-    refine preserves_foldlM _ ?_ _ empty_wellFormed deps
+    refine (preserves_foldlM _ ?_ _ empty_wellFormed deps).1
     intro addrs decl
     cases decl
     all_goals
@@ -31,7 +31,7 @@ private theorem permission_build {p : Permission} {address : Preimage} {schedule
   obtain ⟨result, after, axiomStep, returned⟩ := build_bind_iff.mp rest
   have eq : some (result.2, after) = some (address, schedule) := returned
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj eq)
-  exact ensures_axiomPreimage _ _ wf axiomStep
+  exact (ensures_axiomPreimage _ _ wf axiomStep).1
 
 def PermissionOpening (log : J0.Log) (p : Permission) (d : Digest) : Prop :=
   ∃ (address : Preimage) (schedule : Schedule) (digests : Array Digest) (blocks : List Digest),

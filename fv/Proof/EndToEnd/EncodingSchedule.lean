@@ -19,8 +19,21 @@ private theorem build_bind_iff {α β : Type} {x : Build α} {next : α → Buil
   change Option.bind (x.run start) (fun pair => (next pair.1).run pair.2) = _ ↔ _
   rw [Option.bind_eq_some_iff, Prod.exists]
 
+/-- Subsequent builds keep the same objects at all previously assigned
+positions. This lets a final execution certify any earlier part of the build. -/
+def Schedule.Extends (after before : Schedule) : Prop :=
+  before.reversed.reverse <+: after.reversed.reverse
+
+theorem Schedule.Extends.trans {s t u : Schedule} (later : u.Extends t) (earlier : t.Extends s) :
+    u.Extends s := List.IsPrefix.trans earlier later
+
+private theorem append_extends {s : Schedule} {step : Preimage} :
+    (Schedule.mk (s.size + 1) (step :: s.reversed)).Extends s :=
+  ⟨[step], (List.reverse_cons ..).symm⟩
+
 private def Ensures {α : Type} (x : Build α) (post : α → Schedule → Prop) : Prop :=
-  ∀ {start finish out}, start.WellFormed → x.run start = some (out, finish) → post out finish
+  ∀ {start finish out}, start.WellFormed → x.run start = some (out, finish) →
+    post out finish ∧ finish.Extends start
 
 private abbrev Preserves {α : Type} (x : Build α) : Prop :=
   Ensures x (fun _ s => s.WellFormed)
@@ -30,12 +43,15 @@ private theorem preserves_bind {α β : Type} {x : Build α} {next : α → Buil
     Preserves (x >>= next) := by
   intro start finish out wf h
   obtain ⟨a, mid, step, tail⟩ := build_bind_iff.mp h
-  exact rest a (first wf step) tail
+  obtain ⟨w, a1⟩ := first wf step
+  obtain ⟨w, a2⟩ := rest a w tail
+  exact ⟨w, a2.trans a1⟩
 
 private theorem preserves_pure {α : Type} (a : α) : Preserves (pure a : Build α) := by
   intro start finish out wf h
   have eq : some (a, start) = some (out, finish) := h
-  exact (Prod.mk.inj (Option.some.inj eq)).2 ▸ wf
+  obtain ⟨_, rfl⟩ := Prod.mk.inj (Option.some.inj eq)
+  exact ⟨wf, List.prefix_refl _⟩
 
 private theorem preserves_failure {α : Type} : Preserves (failure : Build α) := by
   intro start finish out _ h
@@ -145,7 +161,7 @@ private theorem preserves_emit {tag : Nat} {fields : List Nat} {payload : List P
   obtain ⟨_, rfl, bounds⟩ := preimage_run created
   rw [append_run] at appended
   obtain ⟨_, rfl⟩ := Prod.mk.inj (Option.some.inj appended)
-  exact append_wellFormed wf bounds
+  exact ⟨append_wellFormed wf bounds, append_extends⟩
 
 private theorem preserves_object (tag : Nat) (fields refs : List Nat) :
     Preserves (object tag fields refs) := preserves_emit
@@ -218,7 +234,9 @@ private theorem ensures_axiomPreimage (addresses : Addresses) (cv : ConLeche.Con
   have eq : some ((_, _), after) = some (out, finish) := h
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj eq)
   obtain ⟨_, rfl, bounds⟩ := preimage_run image
-  exact ⟨preserves_termHash _ _ (preserves_nameHash _ wf n) t, bounds⟩
+  obtain ⟨w, extName⟩ := preserves_nameHash _ wf n
+  obtain ⟨w, extType⟩ := preserves_termHash _ _ w t
+  exact ⟨⟨w, bounds⟩, extType.trans extName⟩
 
 private theorem preserves_simpleHashes (addresses : Addresses) (decl : ConLeche.Declaration) :
     Preserves (simpleHashes addresses decl) := by
@@ -226,12 +244,13 @@ private theorem preserves_simpleHashes (addresses : Addresses) (decl : ConLeche.
   case axiomDecl cv =>
     intro start finish out wf h
     obtain ⟨⟨ty, step⟩, before, built, h⟩ := build_bind_iff.mp h
-    obtain ⟨wf, bounds⟩ := ensures_axiomPreimage addresses cv wf built
+    obtain ⟨⟨wf, bounds⟩, ext⟩ := ensures_axiomPreimage addresses cv wf built
     obtain ⟨_, mid, appended, h⟩ := build_bind_iff.mp h
     rw [append_run] at appended
     obtain ⟨_, rfl⟩ := Prod.mk.inj (Option.some.inj appended)
-    exact preserves_bind (preserves_object _ _ _) (fun _ => preserves_pure _)
+    obtain ⟨wf, finalExt⟩ := preserves_bind (preserves_object _ _ _) (fun _ => preserves_pure _)
       (append_wellFormed wf bounds) h
+    exact ⟨wf, finalExt.trans (append_extends.trans ext)⟩
   all_goals
     repeat first
       | apply preserves_failure
@@ -353,8 +372,8 @@ entries, even when the context contains a mutual inductive block. -/
 theorem claimProgram_wellFormed {claim : Claim} {a i : Ref} {schedule : Schedule}
     (h : claimProgram claim = some ((a, i), schedule)) : schedule.WellFormed := by
   obtain ⟨order, addresses, _, _, built, target⟩ := claimProgram_resolvedBuild h
-  exact preserves_theoremHashes addresses claim.target
-    (preserves_foldlM order preserves_encodeDeclaration [] empty_wellFormed built) target
+  exact (preserves_theoremHashes addresses claim.target
+    (preserves_foldlM order preserves_encodeDeclaration [] empty_wellFormed built).1 target).1
 
 /-- The header of a theorem address or interface includes the universe arity. -/
 def theoremHeader (tag arity : Nat) : Digest :=
@@ -416,7 +435,7 @@ theorem claimProgram_theoremEntries {claim : Claim} {a i : Ref} {schedule : Sche
   have wfBefore := preserves_foldlM order preserves_encodeDeclaration [] empty_wellFormed built
   obtain ⟨n, t, afterName, afterType, nameRun, typeRun, hn, ht, rfl, rfl, rfl⟩ :=
     theoremHashes_suffix target
-  have wfType := preserves_termHash _ _ (preserves_nameHash _ wfBefore nameRun) typeRun
+  have wfType := (preserves_termHash _ _ (preserves_nameHash _ wfBefore.1 nameRun).1 typeRun).1
   let addressStep : Preimage := ⟨theoremHeader 50 claim.target.levelParams.length, [.ref n, .ref t]⟩
   let infoStep : Preimage := ⟨theoremHeader 66 claim.target.levelParams.length, [.ref t]⟩
   have hit (r : Nat) (hr : r < afterType.size) :
