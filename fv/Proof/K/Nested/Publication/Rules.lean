@@ -39,15 +39,23 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event} {log : Log}
   {r ra : Frame} {j : Nat} {T : Tables} {arena : Nat → Vector F 8}
 
-/-- The slot of a published recursor is the slot of the entry at its index. -/
-theorem Published.recursor_slot {i n slot : F} {address : Digest} {x : RecData}
-    (h : Published log events r T 2 i n slot address) (at_ : T.recs[i.val]? = some x) : slot = x.slot := by
-  obtain ⟨kind, arity, type, name, entry, _⟩ := h.entry
-  generalize role : (2 : F) = two at entry
-  cases entry with
-  | former _ => exact absurd role (by decide)
-  | ctor _ _ => exact absurd role (by decide)
-  | recursor at' => rw [Option.some.inj (at_.symm.trans at')]
+/-- A position of the tables has one slot. -/
+theorem Entry.slot_unique {role i n kind slot arity type kind' slot' arity' type' : F}
+    (left : Entry r T role i n kind slot arity type) (right : Entry r T role i n kind' slot' arity' type') :
+    slot = slot' := by
+  generalize same : role = role' at right
+  cases left <;> cases right <;> try exact absurd same (by decide)
+  · next at_ _ at' => rw [Option.some.inj (at_.symm.trans at')]
+  · next at_ ctorAt _ _ at' ctorAt' =>
+    cases Option.some.inj (at_.symm.trans at')
+    rw [Option.some.inj (ctorAt.symm.trans ctorAt')]
+  · next at_ _ at' => rw [Option.some.inj (at_.symm.trans at')]
+
+theorem Published.slot_eq {role i n kind slot slot' arity type : F} {address : Digest}
+    (h : Published log events r T role i n slot address) (entry : Entry r T role i n kind slot' arity type) :
+    slot = slot' := by
+  obtain ⟨_, _, _, _, own, _⟩ := h.entry
+  exact own.slot_unique entry
 
 section
 variable (batch : Batch key params pvs heights traces events) (checked : checkInventory key = true)
@@ -117,7 +125,7 @@ theorem original_rule (live : Active params events publishCtor ra) (block : cell
   cases Option.some.inj (at'.symm.trans at_)
   obtain ⟨rs, start⟩ := recursor_of_inner batch checked state
   obtain ⟨slot', where_, own⟩ := RecursorRow.published batch checked h tables compress replay start
-  rw [own.recursor_slot at_, slot] at own
+  rw [own.slot_eq (.recursor at_), slot] at own
   rw [← ctorEq] at address
   rw [← rhs] at visible hash
   rw [← nf] at opens
@@ -146,7 +154,7 @@ theorem auxiliary_rule (live : Active params events publishRule ra) (block : cel
   cases Option.some.inj (at'.symm.trans at_)
   obtain ⟨rs, start⟩ := recursor_of_inner batch checked state
   obtain ⟨slot', where_, own⟩ := RecursorRow.published batch checked h tables compress replay start
-  rw [own.recursor_slot at_, slot] at own
+  rw [own.slot_eq (.recursor at_), slot] at own
   rw [← ctorEq] at address
   rw [← rhs] at visible hash
   rw [← nf] at opens

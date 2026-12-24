@@ -1,4 +1,4 @@
-import Proof.K.Nested.Publication.Rules
+import Proof.K.Nested.Publication.Complete
 import Proof.K.Nested.Publication.Binding
 
 /-! The publications of a nested block: the last ten rules of
@@ -10,7 +10,7 @@ certificate on bus 408. The published rank is the rank of the header, and the
 address commits to the entry's role and indices, to the block root and to the
 interface root of this rank. The block root opens to the ordered names and
 type digests of the tables. An active rule row on bus 82 publishes a rule of
-the same tables.
+the same tables. Conversely, each entry of the tables has its publication row.
 
 The theorems use the selector of the row only, so they also hold for a row that
 has no export. They do not interpret the certificate, the type digests of bus
@@ -217,6 +217,8 @@ theorem rule_published {recursor index : F} {item : Digest} {p : RecItem.LocalPl
 #print axioms active_published
 #print axioms declaration_published
 #print axioms rule_published
+#print axioms entries_published
+#print axioms rule_rows
 #print axioms RootOpens.binds
 
 end VLean.K.Nested.Publication

@@ -1,6 +1,6 @@
 import Proof.K.Nested.Publication.Inventory
 
-/-! The rows behind the requests on buses 409 to 413, and the compressions
+/-! The rows behind the requests on buses 402 and 409 to 413, and the compressions
 that a selected row logs. -/
 
 set_option autoImplicit false
@@ -45,7 +45,7 @@ theorem privacy_checked (checked : checkInventory key = true) : Privacy.checkInv
   simp only [checkInventory, Bool.and_eq_true] at checked
   exact checked.2
 
-/-- The provider of a unit request on one of the five chain buses. -/
+/-- The provider of a unit request on one of the listed buses. -/
 private theorem site_of_sent (batch : Batch key params pvs heights traces events)
     (checked : checkInventory key = true) {bus : Nat} {listed : List GroupedExport.Site} {message : List F}
     (at_ : (bus, listed) ∈ sites) (internal : bus ≠ 2) (sent : ((bus, message), (1 : F)) ∈ events) :
@@ -95,6 +95,16 @@ theorem outer_state (batch : Batch key params pvs heights traces events)
     (by simp [sites]) (by decide) sent
   obtain ⟨m, listed, rfl⟩ := List.mem_map.mp among
   exact ⟨m, listed, r, answer_active batch h, eq⟩
+
+/-- The anchor of a block comes from its admission row. -/
+theorem anchor_row (batch : Batch key params pvs heights traces events)
+    (checked : checkInventory key = true) {message : List F} (sent : ((402, message), (1 : F)) ∈ events) :
+    ∃ r, Active params events admission r ∧ anchor.message.map (total params r) = message := by
+  obtain ⟨s, among, a, r, out, h, eq⟩ := site_of_sent batch checked (listed := [single admission anchor])
+    (by simp [sites]) (by decide) sent
+  simp only [List.mem_singleton] at among
+  subst among
+  exact ⟨r, answer_active batch h, eq⟩
 
 /-- A state of bus 413 comes from a recursor's row or from a row of one of its rules. -/
 theorem inner_state (batch : Batch key params pvs heights traces events)

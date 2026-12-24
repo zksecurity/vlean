@@ -174,6 +174,7 @@ def publishType : Member :=
       need 52 412 ([c 67, c 118, c 121, c 160, c 233] ++ digest 256),
       need 52 410 ([c 67, c 118, c 121, c 181] ++ digest 264 ++ [c 98]),
       need 52 75 ([c 67, c 74] ++ digest 82), need 52 75 ([c 67, c 184] ++ digest 192),
+      need 52 413 ([c 67, c 118, c 121, c 181, c 160] ++ digest 321),
       compressStep 52 256 264 272] ++ (recAddress.reads ++ indAddress.reads))
     [natural 52 121, splitAt 52 ((k (-1) +ₑ c 71) +ₑ c 121 *ₑ k (-1)) 249]
 
@@ -187,6 +188,7 @@ def publishAux : Member :=
       need 53 411 ([c 67, c 107] ++ digest 239 ++ [c 56]),
       need 53 228 [c 67, c 107, c 110, c 176, c 167, c 203, c 170, c 209, c 155, c 158],
       need 53 412 ([c 67, c 107, c 110, c 149, c 231] ++ digest 254),
+      need 53 413 ([c 67, c 107, c 110, c 170, c 149] ++ digest 303),
       need 53 75 ([c 67, c 176] ++ digest 184)] ++ auxAddress.reads)
     [natural 53 110, splitAt 53 (c 71 *ₑ k (-1) +ₑ c 110) 247]
 
@@ -241,13 +243,17 @@ def gives (m : Member) : Interaction := ⟨m.bus, m.message, .neg (c m.selector)
 
 def outerRows : List Member := [admission, publishType, publishAux]
 
+/-- The anchor that the header row of the block requests. -/
+def anchor : Interaction := ⟨402, [c 56, c 74, c 132], .neg (c 51), 1⟩
+
 def innerSites : List GroupedExport.Site :=
   [single publishType typeStart, single publishAux auxStart, single publishCtor (gives publishCtor),
     single publishRule (gives publishRule)]
 
 def sites : List (Nat × List GroupedExport.Site) :=
   [(409, [shared specNil, shared specMember]), (410, [shared specCtorNil, shared specCtorStep]),
-    (411, [shared specRoot]), (412, outerRows.map fun m => single m (gives m)), (413, innerSites)]
+    (411, [shared specRoot]), (412, outerRows.map fun m => single m (gives m)), (413, innerSites),
+    (402, [single admission anchor])]
 
 def publishers : List Member := [publishType, publishAux, publishCtor, publishRule]
 

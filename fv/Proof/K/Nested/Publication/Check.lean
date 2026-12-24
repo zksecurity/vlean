@@ -54,7 +54,7 @@ def rules : List (String × Member) :=
 def providers : List (Member × Interaction) :=
   ([specNil, specCtorNil, specCtorStep, specMember, specRoot].map fun m => (m, m.provider)) ++
     outerRows.map (fun m => (m, gives m)) ++
-    [(publishType, typeStart), (publishAux, auxStart), (publishCtor, gives publishCtor),
+    [(admission, anchor), (publishType, typeStart), (publishAux, auxStart), (publishCtor, gives publishCtor),
       (publishRule, gives publishRule)]
 
 private def removals (key : OracleCircuit) : IO Nat := do
@@ -120,7 +120,7 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
   let removed ← removals key
   let changed ← providerControls key
   let fields ← fieldControls key
-  IO.println s!"Matched the ten publication rules of AIR 242 and buses 409 to 413; rejected {
+  IO.println s!"Matched the ten publication rules of AIR 242 and buses 402 and 409 to 413; rejected {
     removed + changed + fields} changed keys"
 
 /-! ## The premises of the binding theorem hold together -/
