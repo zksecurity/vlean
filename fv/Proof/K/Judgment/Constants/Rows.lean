@@ -37,6 +37,8 @@ private def typingMatches (key : OracleCircuit) (air bus : Nat) : Bool :=
 def checkInventory (key : OracleCircuit) : Bool :=
   typingMatches key 137 18 && typingMatches key 147 19 && checkDeclarationRanks key
 
+#guard Generated.candidateCircuit.any checkInventory
+
 variable {events : List Event} {params : Array F} {r : Frame}
 
 /-- The requests and equations used to interpret either constant provider.

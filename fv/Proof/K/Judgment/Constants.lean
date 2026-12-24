@@ -1,7 +1,8 @@
 import Proof.K.Judgment.Constants.Rows
 import Proof.K.Arrays.Levels
 
-/-! The constant cases of the simultaneous K judgment induction. -/
+/-! The constant cases of the simultaneous K judgment induction.
+The canonical level-array equality is reflexive for `Judgment.decoder`. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Constants
