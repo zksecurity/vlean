@@ -24,7 +24,7 @@ local infixl:70 " *ₑ " => Swirl.Expr.mul
 def splitAt (sel : Nat) (value : Swirl.Expr) (lo : Nat) : Split :=
   ⟨c sel, value, lo, lo + 1⟩
 
-private def member (sel mult bus : Nat) (message : List Swirl.Expr)
+def member (sel mult bus : Nat) (message : List Swirl.Expr)
     (zeros : List Swirl.Expr) (reads : List Interaction) (splits : List Split) : Member :=
   { air := 239, selector := sel, mult, bus, message, zeros, reads, splits }
 
