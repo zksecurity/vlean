@@ -22,15 +22,15 @@ def diffNonneg : Swirl.Expr := .add (k (-1048576)) (c 118)
 def splitAt (gate value : Swirl.Expr) (lo : Nat) : Split := ⟨gate, value, lo, lo + 1⟩
 def selectGate (sel bit : Nat) : Swirl.Expr := .mul (c sel) (c bit)
 
-private def provider (sel : Nat) (msg : List Swirl.Expr) (zeros : List Swirl.Expr)
+def comparisonMember (sel : Nat) (msg : List Swirl.Expr) (zeros : List Swirl.Expr)
     (requests : List Interaction) (splits : List Split) : Member :=
   ⟨241, true, sel, sel + 286, msg, zeros, requests, splits⟩
 
-def fuelZero := provider 40 [k 0, c 121, c 128, c 118, k 0] [] [] []
+def fuelZero := comparisonMember 40 [k 0, c 121, c 128, c 118, k 0] [] [] []
 
 def positive (sel : Nat) (right : Nat) (res : Swirl.Expr) (lo : Nat)
     (zeros : List Swirl.Expr) (requests : List Interaction := []) (splits : List Split := []) : Member :=
-  provider sel [c 121, c 124, c right, c 118, res] zeros
+  comparisonMember sel [c 121, c 124, c right, c 118, res] zeros
     ([levelRecord (c sel) 124, levelRecord (c sel) right] ++ requests)
     ([splitAt (c sel) (c 118) 119, splitAt (c sel) diffUpper (lo + 2),
       splitAt (c sel) prev (lo + 4)] ++ splits)
@@ -130,9 +130,12 @@ def imaxGuards (sel left right witness : Nat) : List Swirl.Expr :=
       (c (right + 26))), on sel (c (right + 26)),
     eq sel left (c (right + 27)), eq sel right (c (right + 30)),
     on sel (.sub (.mul (c (left + 8)) (c (right + 8))) (c (right + 33)))] ++
-  (List.range 3).flatMap (fun i =>
-    tagTests sel (.add (k (-(Fin.ofNat 2013265921 (i + 1)))) (c witness)) (w + 1 + 3 * i) (w + 2 + 3 * i) ++
-      [eq sel (w + 1 + 3 * i) (c (w + 3 + 3 * i))]) ++
+  tagTests sel (.add (k (-1)) (c witness)) (w + 1) (w + 2) ++
+  [eq sel (w + 1) (c (w + 3))] ++
+  tagTests sel (.add (k (-2)) (c witness)) (w + 4) (w + 5) ++
+  [eq sel (w + 4) (c (w + 6))] ++
+  tagTests sel (.add (k (-3)) (c witness)) (w + 7) (w + 8) ++
+  [eq sel (w + 7) (c (w + 9))] ++
   [on sel (.sub (.add (.add (c (w + 3)) (c (w + 6))) (c (w + 9))) (c w))]
 
 def imaxMember (sel right lo : Nat) (res : Swirl.Expr)
