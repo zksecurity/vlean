@@ -5,7 +5,7 @@ import Proof.K.Nested.Membership
 import Proof.K.Slot.PointNames
 
 /-! A constant in an IndMember row always points to a live slot. If the
-other index decodes to that same declaration, its address is nonempty,
+other index decodes to that same declaration, its address has eight limbs,
 so it too has a slot record. Public names identify point declarations and quotient parts. -/
 
 set_option autoImplicit false
@@ -17,21 +17,21 @@ open scoped VLean.K.Nested.Occur
 variable {key : OracleCircuit} {params : Array F} {log : J0.Log}
   (b : Batch key params log) {i j code : F} {rest : List F}
 
-theorem address_ne_nil (sent : ((7, i :: rest), (1 : F)) ∈ b.events) :
-    Address.read b.w.traces i ≠ [] := by
+theorem address_length (sent : ((7, i :: rest), (1 : F)) ∈ b.events) :
+    (Address.read b.w.traces i).length = 8 := by
   obtain ⟨_, balance, ext⟩ := b.evaluated.balance
   obtain ⟨s, _, _, bus, row⟩ := lookup_of_evaluate b.evaluated.decoded b.evaluated.stores
     b.evaluated.evaluation balance ext (by decide : 7 ∈ storeBuses) sent
   have slot : s = .slot := by cases s <;> simp [Store.bus] at bus ⊢
   subst s
   rw [Address.read_slot b.evaluated sent, row.fieldsEq]
-  exact List.cons_ne_nil _ _
+  rfl
 
 theorem slot_of_address (layout : Layout key) (setup : Setup params log)
     (sent : ((7, i :: code :: rest), (1 : F)) ∈ b.events)
     (same : Address.read b.w.traces i = Address.read b.w.traces j) :
     ∃ tail, ((7, j :: code :: tail), (1 : F)) ∈ b.events := by
-  have has := b.address_ne_nil sent
+  have has := b.address_length sent
   rw [same, Address.read] at has
   split at has
   · rename_i h
@@ -42,7 +42,7 @@ theorem slot_of_address (layout : Layout key) (setup : Setup params log)
     rw [same, b.code_of_slot layout setup lookup] at eq
     rw [← eq]
     exact ⟨_, lookup⟩
-  · contradiction
+  · simp at has
 
 structure IdentityChecks (key : OracleCircuit) : Prop where
   imports : Slot.PointNames.checkImports key = true

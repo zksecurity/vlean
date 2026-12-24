@@ -4,9 +4,7 @@ import Proof.K.History.NestedReader
 /-! The distinct indices and the package addresses in an admission history.
 
 The local reader of a batch composes the shared assignment with the addresses
-of the slots. The nested reader differs from it only at numbers without a slot
-record, so both readers satisfy the premise of `Formation.Distinct`. The proofs
-do not use `Batch.FamilyIds`. -/
+of the slots. The proofs do not use `Batch.FamilyIds`. -/
 
 set_option autoImplicit false
 namespace VLean.K.History.Batch
@@ -19,9 +17,6 @@ variable {key : OracleCircuit} {params : Array F} {log : J0.Log} (b : Batch key 
 
 theorem local_addresses : ReadsAddresses b.events b.w.traces (b.localReader ids) ids.slot :=
   ReadsAddresses.of_eq rfl
-
-theorem nested_addresses : ReadsAddresses b.events b.w.traces (b.nestedReader ids) ids.slot :=
-  fun sent => b.nested_slot ids sent
 
 section Header
 variable (layout : Layout key) (setup : Setup params log) (checked : Publication.checkInventory key = true)

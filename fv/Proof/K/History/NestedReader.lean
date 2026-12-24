@@ -1,9 +1,9 @@
 import Proof.K.History.SlotTests
 
-/-! Complete the slot reader just on missing indices, using singletons
-disjoint from all eight-limb addresses. This lets the nested rules that
-compare arbitrary slot numbers use an injective reader without changing
-the interpretation of any stored expression, including projections. -/
+/-! The declaration reader used for judgments also distinguishes slot
+indices for nested comparisons. A slot absent from the store decodes to
+a singleton. Replacing all such singletons by the same default does not
+change any stored expression or expression array. -/
 
 set_option autoImplicit false
 namespace VLean.K.History.Batch
@@ -14,59 +14,41 @@ open AxiomSets.Expression (row_of_read)
 variable {key : OracleCircuit} {params : Array F} {log : J0.Log}
   (b : Batch key params log) (ids : Assignment)
 
-noncomputable def nestedSlot (i : F) : Nat :=
-  ids.slot (if (Address.read b.w.traces i).length = 8 then Address.read b.w.traces i else [i])
-
-noncomputable def nestedReader : Decoders :=
-  {b.localReader ids with slot := b.nestedSlot ids}
-
-theorem address_length {i : F} {fields : List F}
-    (sent : ((7, i :: fields), (1 : F)) ∈ b.events) :
-    (Address.read b.w.traces i).length = 8 := by
-  obtain ⟨_, balance, ext⟩ := b.evaluated.balance
-  obtain ⟨s, _, _, bus, row⟩ := lookup_of_evaluate b.evaluated.decoded b.evaluated.stores
-    b.evaluated.evaluation balance ext (by decide : 7 ∈ storeBuses) sent
-  have slot : s = .slot := by cases s <;> simp [Store.bus] at bus ⊢
-  subst s
-  rw [Address.read_slot b.evaluated sent, row.fieldsEq]
-  rfl
-
-theorem nested_slot {i : F} {fields : List F} (sent : ((7, i :: fields), (1 : F)) ∈ b.events) :
-    (b.nestedReader ids).slot i = (b.localReader ids).slot i := by
-  change b.nestedSlot ids i = ids.slot (Address.read b.w.traces i)
-  rw [nestedSlot, ite_eq_left (b.address_length sent)]
-
-theorem nested_injective (layout : Layout key) (setup : Setup params log)
+theorem local_injective (layout : Layout key) (setup : Setup params log)
     (checks : IdentityChecks key) (families : b.FamilyIds) :
-    Function.Injective (b.nestedReader ids).slot := by
+    Function.Injective (b.localReader ids).slot := by
   intro i j eq
-  change b.nestedSlot ids i = b.nestedSlot ids j at eq
-  unfold nestedSlot at eq
-  have same := ids.distinct eq
-  split at same <;> split at same
-  · rename_i hi hj
-    have nonempty : Address.read b.w.traces i ≠ [] :=
-      fun h => by rw [h] at hi; contradiction
-    rw [Address.read] at nonempty
-    split at nonempty
-    · rename_i h
-      obtain ⟨fields, t, k, row⟩ := h
+  have same : Address.read b.w.traces i = Address.read b.w.traces j := ids.distinct eq
+  by_cases live : ∃ fields, ∃ t k, ReadAt b.w.traces .slot t k i fields
+  · obtain ⟨fields, t, k, row⟩ := live
+    have actual := Slot.unit_slot_of_read b.evaluated layout.judgments.declarations row
+    rw [row.fieldsEq] at actual
+    exact b.slot_eq_of_address layout setup checks families actual same
+  · rw [Address.read, dite_eq_right live] at same
+    by_cases other : ∃ fields, ∃ t k, ReadAt b.w.traces .slot t k j fields
+    · obtain ⟨fields, t, k, row⟩ := other
       have actual := Slot.unit_slot_of_read b.evaluated layout.judgments.declarations row
-      rw [row.fieldsEq] at actual
-      exact b.slot_eq_of_address layout setup checks families actual same
-    · contradiction
-  · rename_i hi _
-    rw [same] at hi
-    simp at hi
-  · rename_i _ hj
-    rw [← same] at hj
-    simp at hj
-  · exact (List.cons.inj same).1
+      have len := b.address_length actual
+      rw [← same] at len
+      simp at len
+    rw [Address.read, dite_eq_right other] at same
+    exact (List.cons.inj same).1
+
+noncomputable def defaultReader : Decoders :=
+  {b.localReader ids with
+    slot := fun i =>
+      ids.slot (if (Address.read b.w.traces i).length = 8 then Address.read b.w.traces i else [])}
+
+theorem default_slot {i : F} {fields : List F} (sent : ((7, i :: fields), (1 : F)) ∈ b.events) :
+    (b.defaultReader ids).slot i = (b.localReader ids).slot i := by
+  change ids.slot (if (Address.read b.w.traces i).length = 8 then Address.read b.w.traces i else []) = _
+  rw [ite_eq_left (b.address_length sent)]
+  rfl
 
 private theorem slot_at_node (layout : Layout key) {id : F} {a : Array F}
     (atId : rowAt b.w.traces id = some a)
     (tag : (cell a 9).val = 3 ∨ (cell a 9).val = 8) :
-    (b.nestedReader ids).slot (cell a 10) = (b.localReader ids).slot (cell a 10) := by
+    (b.defaultReader ids).slot (cell a 10) = (b.localReader ids).slot (cell a 10) := by
   have allocated : HasRow b.w.traces id a := by
     unfold rowAt at atId
     split at atId
@@ -90,21 +72,21 @@ private theorem slot_at_node (layout : Layout key) {id : F} {a : Array F}
       exact absurd h (by decide))
     obtain ⟨_, _, _, _, _, _, sent⟩ := sites.slot
       (gate := Swirl.Expr.cur 62) (base := 63) (by decide) (checked.gate3.1 eq)
-    exact b.nested_slot ids sent
+    exact b.default_slot ids sent
   · have eq := kind.resolve_left (fun k => by
       have h := checked.kind3
       rw [k] at h
       exact absurd h (by decide))
     obtain ⟨_, _, _, _, _, _, sent⟩ := sites.slot
       (gate := Swirl.Expr.cur 84) (base := 85) (by decide) (checked.gate8.1 eq)
-    exact b.nested_slot ids sent
+    exact b.default_slot ids sent
 
-theorem nested_expr (layout : Layout key) (id : F) :
-    readExpr (b.nestedReader ids) b.w.traces id = readExpr (b.localReader ids) b.w.traces id := by
+theorem default_expr (layout : Layout key) (id : F) :
+    readExpr (b.defaultReader ids) b.w.traces id = readExpr (b.localReader ids) b.w.traces id := by
   induction n : id.val using Nat.strong_induction_on generalizing id with
   | ind n ih =>
     have child :
-        (fun i : F => if i.val < id.val then readExpr (b.nestedReader ids) b.w.traces i else .bvar 0) =
+        (fun i : F => if i.val < id.val then readExpr (b.defaultReader ids) b.w.traces i else .bvar 0) =
         (fun i : F => if i.val < id.val then readExpr (b.localReader ids) b.w.traces i else .bvar 0) := by
       funext i
       split
@@ -123,9 +105,9 @@ theorem nested_expr (layout : Layout key) (id : F) :
         | rw [b.slot_at_node ids layout atId (.inl (by assumption))]; rfl
         | rw [b.slot_at_node ids layout atId (.inr (by assumption))]
 
-theorem nested_array (layout : Layout key) (id : F) :
-    Arrays.readArray (b.nestedReader ids) b.w.traces id = Arrays.readArray (b.localReader ids) b.w.traces id := by
+theorem default_array (layout : Layout key) (id : F) :
+    Arrays.readArray (b.defaultReader ids) b.w.traces id = Arrays.readArray (b.localReader ids) b.w.traces id := by
   unfold Arrays.readArray
-  rw [funext (b.nested_expr ids layout)]
+  rw [funext (b.default_expr ids layout)]
 
 end VLean.K.History.Batch

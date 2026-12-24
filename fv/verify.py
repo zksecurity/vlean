@@ -3031,7 +3031,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Nested.Iota.blockReads_satisfiable",
         ],
         "Proof.K.History.SlotTests": [
-            "VLean.K.History.Batch.address_ne_nil",
+            "VLean.K.History.Batch.address_length",
             "VLean.K.History.Batch.slot_of_address",
             "VLean.K.History.Batch.slot_eq_of_address",
             "VLean.K.History.Batch.tested_slot",
@@ -3065,11 +3065,10 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Slot.QuotientNames.same_id",
         ],
         "Proof.K.History.NestedReader": [
-            "VLean.K.History.Batch.address_length",
-            "VLean.K.History.Batch.nested_slot",
-            "VLean.K.History.Batch.nested_injective",
-            "VLean.K.History.Batch.nested_expr",
-            "VLean.K.History.Batch.nested_array",
+            "VLean.K.History.Batch.default_slot",
+            "VLean.K.History.Batch.local_injective",
+            "VLean.K.History.Batch.default_expr",
+            "VLean.K.History.Batch.default_array",
         ],
         "Proof.K.Nested.HeaderRest": [
             "VLean.K.Nested.HeaderRest.tables_of_read",

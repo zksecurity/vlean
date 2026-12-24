@@ -116,10 +116,13 @@ theorem slot_of_request (batch : Batch key params pvs heights traces events)
   obtain ⟨payload, request, facts⟩ := slot_of_match accepted mem check notZero eq
   exact ⟨payload, included _ request, facts⟩
 
+/-- At a missing slot use its index as a singleton. This keeps missing
+indices distinct from one another and disjoint from all eight-limb addresses.
+Every actual slot lookup is interpreted by `read_slot`. -/
 noncomputable def read (traces : List (Option Trace)) (id : F) : List F := by
   classical
   exact if h : ∃ fields, ∃ t j, ReadAt traces .slot t j id fields then
-    (Classical.choose h).drop 15 else []
+    (Classical.choose h).drop 15 else [id]
 
 theorem read_slot (batch : Batch key params pvs heights traces events)
     {fields : List F} (sent : ((7, id :: fields), (1 : F)) ∈ events) :
