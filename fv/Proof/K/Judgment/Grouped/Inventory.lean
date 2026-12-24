@@ -278,7 +278,97 @@ def appEv : Member where
     child (c 11 *ₑ unclassified appLeft.inner) 95 210,
     child (c 11 *ₑ unclassified appRight.inner) 95 213]
 
-def members : List Member := [deltaNatLeft, deltaNatRight, appEv]
+/-- Neither the tail nor the proof branch of `defeq-red-ev` is taken. -/
+def redFinal : Swirl.Expr := (k 1 +ₑ c 113 *ₑ k (-1)) +ₑ c 117 *ₑ k (-1)
+
+def redTail : OptionalRed := ⟨41, 50, 111, 114, true⟩
+def redFull : OptionalRed := ⟨50, 59, 118, 121, true⟩
+def redSubject : SubjectSite := ⟨59, 124, 364⟩
+def redSafe : OptionalRed := ⟨59, 71, 185, 188, true⟩
+def redSort : OptionalRed := ⟨23, 90, 203, 206, true⟩
+
+/-- `defeq-red-ev`. Fields P 14, S 23, a 32, a' 41, b 50, b_full 59,
+b_normal 68, b_safe 71, l 80, proof 87, sort_l 90, strict 99, rank 102.
+Column 107 is the strict flag and column 117 the proof flag as gates.
+Column 178 holds whether `a` is a NAT record with a digit, column 182
+whether the row is lazy and `b_full` has a free variable. -/
+def redEv : Member where
+  air := 234
+  selector := 10
+  mult := 357
+  bus := 21
+  message := [c 32, c 50, k 0, c 102]
+  zeros := redTail.zeros 10 ++ redFull.zeros 10 ++ redSubject.zeros 10 ++ redSafe.zeros 10 ++
+    redSort.zeros 10 ++ tagTests 10 (k (-9) +ₑ c 33) 174 175 ++ tagTests 10 (c 34) 176 177 ++
+    tagTests 10 (c 65) 180 181 ++
+    [boolPoly 10 99, eq 10 99 (c 107), boolPoly 10 87, eq 10 87 (c 117),
+      (c 10 *ₑ c 117) *ₑ (complement 113 -ₑ k 1),
+      (c 10 *ₑ (c 113 +ₑ c 117)) *ₑ (c 59 -ₑ c 50),
+      product 10 redFinal (c 170 +ₑ c 172) 173,
+      product 10 (c 174) (complement 176) 178,
+      product 10 (c 172) (c 178) 179,
+      product 10 (complement 107) (complement 180) 182,
+      product 10 redFinal ((c 170 +ₑ c 172) +ₑ c 179 *ₑ k (-1)) 183,
+      product 10 (c 183) (c 182) 184,
+      safeNeed redSafe 10 (c 183 +ₑ c 184 *ₑ k (-1)),
+      (c 10 *ₑ complement 117) *ₑ (c 23 -ₑ c 90),
+      (c 10 *ₑ c 117) *ₑ (c 209 -ₑ k 2),
+      (c 10 *ₑ c 117) *ₑ (c 210 -ₑ c 80),
+      (c 10 *ₑ c 117) *ₑ c 217,
+      on 10 (c 37), on 10 (c 55)]
+  reads := redSubject.reads 10 ++
+    [record 10 3 32 9, record 10 3 50 9, need 10 20 [c 32, c 41, c 108],
+      equalRequest redTail 10 107, redFull.request 10, safeRequest redSafe 10,
+      normalRequest 10 (redFinal +ₑ c 173 *ₑ k (-1)) 59 191,
+      gated 10 (c 117) 155 [c 50, k 1, c 194],
+      gated 10 (c 117) 19 [c 50, c 14, c 197],
+      gated 10 (c 117) 19 [c 14, c 23, c 200],
+      redSort.request 10,
+      gated 10 (c 117) 3 [c 90, c 209, c 210, c 211, c 212, c 213, c 214, c 215, c 216],
+      gated 10 (c 117) 4 [c 80, c 217, c 218, c 219, c 220, c 221, c 222]]
+  splits := [natural 10 102, child (c 10) 102 108, redTail.split 10 102, redFull.split 10 102,
+    redSafe.split 10 102, child (c 10 *ₑ (redFinal +ₑ c 173 *ₑ k (-1))) 102 191,
+    child (c 10 *ₑ c 117) 102 194, child (c 10 *ₑ c 117) 102 197,
+    child (c 10 *ₑ c 117) 102 200, redSort.split 10 102]
+
+def openSite : PrimitiveSite := ⟨69, 93, 129, 134, 114, 105, 140, 143⟩
+def openRest : OptionalRed := ⟨23, 39, 150, 153, true⟩
+def openFull : OptionalRed := ⟨39, 48, 156, 159, true⟩
+def openSubject : SubjectSite := ⟨48, 162, 364⟩
+def openSafe : OptionalRed := ⟨48, 60, 219, 222, true⟩
+
+/-- `defeq-delta-nat`. Fields a 14, a' 23, args 32, b 39, b_full 48,
+b_normal 57, b_safe 60, slot 69, op 93, strict 102, t 105, v 114, rank 123.
+Column 128 is the strict flag as a gate and column 148 holds whether there
+are two arguments. -/
+def deltaOpen : Member where
+  air := 234
+  selector := 12
+  mult := 361
+  bus := 21
+  message := [c 14, c 39, k 0, c 123]
+  zeros := openSite.zeros 12 ++ openRest.zeros 12 ++ openFull.zeros 12 ++
+    openSubject.zeros 12 ++ openSafe.zeros 12 ++ tagTests 12 (k (-2) +ₑ c 36) 148 149 ++
+    tagTests 12 (c 20) 212 213 ++ tagTests 12 (c 54) 214 215 ++
+    [boolPoly 12 102, eq 12 102 (c 128),
+      on 12 ((c 208 +ₑ c 210) -ₑ c 211),
+      product 12 (c 212) (c 214) 216,
+      (c 12 *ₑ c 148) *ₑ c 216, (c 12 *ₑ c 148) *ₑ c 128,
+      product 12 (c 216) (c 128) 217,
+      product 12 (c 208 +ₑ c 210) ((c 128 +ₑ c 216) +ₑ c 217 *ₑ k (-1)) 218,
+      safeNeed openSafe 12 (c 218),
+      on 12 (c 19), on 12 (c 44)]
+  reads := openSite.reads 12 ++ openSubject.reads 12 ++
+    [record 12 3 14 9, record 12 3 39 9, record 12 5 32 7,
+      need 12 61 [c 93, c 32, c 14], need 12 61 [c 114, c 32, c 23],
+      equalRequest openRest 12 128, openFull.request 12, safeRequest openSafe 12,
+      normalRequest 12 (complement 211) 48 225]
+  splits := openSite.splits 12 123 ++
+    [natural 12 123, ⟨c 12, k 2 +ₑ c 36 *ₑ k (-1), 146, 147⟩, openRest.split 12 123,
+      openFull.split 12 123, openSafe.split 12 123,
+      child (c 12 *ₑ complement 211) 123 225]
+
+def members : List Member := [deltaNatLeft, deltaNatRight, redEv, appEv, deltaOpen]
 
 /-- AIR 234 has the provider, the multiplicity gate, the polynomials, the
 requests and the range checks of every listed member. The judgment routing
