@@ -1,10 +1,14 @@
 import Proof.EndToEnd.Prelude.Stream
 
-/-! Commands that check stream declarations in the kernel. `check_values`
-evaluates a range of declarations directly. `check_with_facts` first proves
-a list of answered calls, each from earlier ones, and then checks the
-declaration behind a table of them. The facts are untrusted data: the kernel
-evaluates the checker on every one. -/
+/-! Commands that check stream declarations in the kernel. Each proves
+`step_i`, the acceptance of `decl_i` in front of `env_i`.
+
+`check_values` evaluates the checks of definitions, theorems and axioms.
+`check_facts` first proves a list of answered calls, each from earlier ones,
+and `check_step` then checks a declaration behind a table of them. The lists
+were recorded from a run of the checker with a memo table. They are untrusted
+data: the kernel evaluates the checker on every entry. `check_blocks` has
+`cbv` run the check of an inductive block, which goes through hash maps. -/
 
 set_option autoImplicit false
 namespace VLean.EndToEnd.Prelude
@@ -17,6 +21,11 @@ theorem Step.of_checks {d : ConLeche.Declaration} {env next : ConLeche.Env} {t :
     (h : checks pins env t d = true)
     (push : env.pushDelta (ConLeche.declConstants d) (ConLeche.declTables d) = next) : Step env d next :=
   push ▸ checkDecl_ok ht h
+
+/-- A block's check never reads the pinned certificates. -/
+theorem Step.of_block {d : ConLeche.Declaration} {env next : ConLeche.Env}
+    (h : ∀ ps, ConLeche.checkDecl .verified (ConLeche.pureOps .verified) ps env d = .ok next) : Step env d next :=
+  h pins
 
 namespace Certify
 open Lean Meta Elab Command
@@ -228,7 +237,10 @@ end Certify
 open Certify Lean Elab Command in
 /-- `check_values a b` proves `step_i` for every definition, theorem and
 axiom with `a ≤ i < b`, except the listed ones. -/
-elab "check_values " a:num b:num " except " skip:num* : command => liftTermElabM do
+elab "check_values " a:num b:num skip:(" except " num+)? : command => liftTermElabM do
+  let skip : Array (TSyntax `num) := match skip with
+    | some s => s.raw[1].getArgs.map (⟨·⟩)
+    | .none => #[]
   let ds := stream.toArray
   for i in [a.getNat:b.getNat] do
     if isValue ds[i]! && !skip.any (·.getNat == i) then proveStep i #[]
@@ -251,5 +263,15 @@ open Certify Lean Elab Command in
 /-- `check_step i using n …` proves `step_i` behind a table of facts. -/
 elab "check_step " i:num " using " ns:num* : command => liftTermElabM do
   proveStep i.getNat (← ns.mapM (known i.getNat ·.getNat))
+
+open Certify Lean in
+/-- `check_blocks i …` proves `step_i` for inductive blocks. It needs the
+`cbv_eval` rules for the checker's hash maps and its knot in scope. -/
+macro "check_blocks " is:num* : command => do
+  let name (kind : String) (i : Nat) := mkIdent (Stream.nameAt kind i)
+  let steps ← is.mapM fun i => `(command| theorem $(mkIdent (`_root_ ++ Stream.nameAt "step" i.getNat)) :
+    Step $(name "env" i.getNat) $(name "decl" i.getNat) $(name "env" (i.getNat + 1)) :=
+      Step.of_block fun _ => by cbv)
+  return ⟨mkNullNode steps⟩
 
 end VLean.EndToEnd.Prelude
