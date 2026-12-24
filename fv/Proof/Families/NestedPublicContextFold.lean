@@ -539,48 +539,60 @@ def TypeExact (Γ : Context) (F : List Fact) : Prop :=
 theorem typeExact_mono {Γ : Context} {F G : List Fact} (h : TypeExact Γ F) (hs : ∀ f ∈ F, f ∈ G) :
     TypeExact Γ G := fun i a t q hq => hs _ (h i a t q hq)
 
-theorem admits_typeExact : ∀ {decls : List Declaration} {Γ : Context}, Admits decls Γ →
-    TypeExact Γ (foldFacts decls)
+/-- Each publication records both the type judgment and the slot column
+read by subsequent rules, including for auxiliary recursors. -/
+theorem admits_typeFields : ∀ {decls : List Declaration} {Γ : Context}, Admits decls Γ →
+    ∀ i a t q, Γ.1.constType i a t q → ∀ f,
+      f = Fact.type i a t 0 ∨ f = Fact.slotType i t → f ∈ foldFacts decls
   | _, _, .empty => fun i a t q h => h.elim
   | _, _, .point previous names step => by
     cases step with
     | admit fresh authentic closed u formation body prop =>
-      intro i a t q h
+      intro i a t q h f field
       rcases h with h | ⟨rfl, rfl, rfl⟩
-      · exact List.mem_append_right _ (admits_typeExact previous i a t q h)
+      · exact List.mem_append_right _ (admits_typeFields previous i a t q h f field)
       · refine List.mem_append_left _ ?_
-        simp [declFacts, pointFacts, publishFacts]
+        rcases field with rfl | rfl <;> simp [declFacts, pointFacts, publishFacts]
   | _, _, @Admits.quotient prior before after d previous names step => by
     cases step with
     | admit fresh inductiveType eqName eqTypeRead former ctor typeChecks liftCtor =>
-      intro i a t q h
+      intro i a t q h f field
       cases hp : d.part <;> simp only [publishQuotient, hp, publish] at h <;>
         rcases h with h | ⟨rfl, rfl, rfl⟩ <;>
         first
-        | exact List.mem_append_right _ (admits_typeExact previous i a t q h)
-        | (refine List.mem_append_left _ ?_; simp [declFacts, quotFacts, hp, publishFacts])
+        | exact List.mem_append_right _ (admits_typeFields previous i a t q h f field)
+        | (refine List.mem_append_left _ ?_; rcases field with rfl | rfl <;> simp [declFacts, quotFacts, hp, publishFacts])
   | _, _, .family previous fresh names authentic step => by
     obtain ⟨rfl, hnd⟩ := familyStep_published step
-    intro i a t q h
+    intro i a t q h f field
     rcases h with h | ⟨e, he, rfl, rfl, rfl⟩
-    · exact List.mem_append_right _ (admits_typeExact previous i a t q h)
+    · exact List.mem_append_right _ (admits_typeFields previous i a t q h f field)
     · refine List.mem_append_left _ ?_
       simp only [declFacts, familyFacts, List.mem_append, List.mem_flatMap]
-      exact Or.inl ⟨e, he, by simp [entryFacts]⟩
+      exact Or.inl ⟨e, he, by rcases field with rfl | rfl <;> simp [entryFacts]⟩
   | _, _, @Admits.nested prior before after p src w previous names unprotected step => by
     have hpub := step.publication
     subst hpub
-    intro i a t q h
+    intro i a t q h f field
     rcases h with (h | ⟨e, he, rfl, rfl, rfl⟩) | ⟨-, a', ha, rfl, rfl, rfl⟩
-    · exact List.mem_append_right _ (admits_typeExact previous i a t q h)
+    · exact List.mem_append_right _ (admits_typeFields previous i a t q h f field)
     · refine List.mem_append_left _ ?_
       simp only [declFacts, nestedFacts, List.mem_append]
       refine Or.inr ?_
       simp only [familyFacts, List.mem_append, List.mem_flatMap]
-      exact Or.inl ⟨e, he, by simp [entryFacts]⟩
+      exact Or.inl ⟨e, he, by rcases field with rfl | rfl <;> simp [entryFacts]⟩
     · refine List.mem_append_left _ ?_
       simp only [declFacts, nestedFacts, auxFacts, List.mem_append, List.mem_flatMap]
-      exact Or.inl ⟨a', ha, by simp⟩
+      exact Or.inl ⟨a', ha, by rcases field with rfl | rfl <;> simp⟩
+
+theorem admits_typeExact {decls : List Declaration} {Γ : Context} (run : Admits decls Γ) :
+    TypeExact Γ (foldFacts decls) :=
+  fun i a t q h => admits_typeFields run i a t q h _ (.inl rfl)
+
+/-- Reading a published type through its slot returns exactly that type. -/
+theorem admits_slotType {decls : List Declaration} {Γ : Context} (run : Admits decls Γ)
+    (i a : Nat) (t : Expr) (q : Nat) (h : Γ.1.constType i a t q) : Γ.1.slotType i = t :=
+  (admits_inv run).1 _ (admits_typeFields run i a t q h _ (.inr rfl))
 
 open VLean.FamilySoundness.NestedPublicSourceCertificate in
 theorem fresh_of_admits {decls : List Declaration} {Γ : Context} (h : Admits decls Γ) {i : Nat}
