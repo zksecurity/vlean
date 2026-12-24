@@ -12,7 +12,8 @@ namespace VLean.EndToEnd.Prelude
 open ConLeche Lean.Order
 
 make_twins checkDecl using
-  instantiateList_eq wscopedB_eq fvarLeaves_eq bvarB_eq fvarB_eq leqCore_eq
+  bvarBound_eq fvarRange_eq bvarB_eq fvarB_eq hasFvar_eq instantiate1_eq instantiateList_eq abstract1_eq
+  getAppFn_eq nameDecEq_eq levelDecEq_eq exprDecEq_eq findConst_eq wscopedB_eq fvarLeaves_eq leqCore_eq
 
 /-- The entry points of a core record, whatever environment is asked for. -/
 def ops (env : Env) (r : CoreFns) : CheckerOps CheckM where

@@ -11,13 +11,14 @@ set_option autoImplicit false
 namespace VLean.EndToEnd.Prelude
 open ConLeche Lean.Order
 
-make_twins whnfCoreBody inferBody inferBodyIO defeqBody ensureSort using
-  instantiateList_eq wscopedB_eq fvarLeaves_eq bvarB_eq fvarB_eq leqCore_eq
+make_twins whnfCoreBody whnfBody inferBody inferBodyIO defeqBody ensureSort using
+  bvarBound_eq fvarRange_eq bvarB_eq fvarB_eq hasFvar_eq instantiate1_eq instantiateList_eq abstract1_eq
+  getAppFn_eq nameDecEq_eq levelDecEq_eq exprDecEq_eq findConst_eq wscopedB_eq fvarLeaves_eq leqCore_eq
 
 /-- One round of the knot: every slot runs its body over `r`. -/
 noncomputable def step (env : Env) (r : Bool → CoreFns) (eager : Bool) : CoreFns where
   whnfCore c d e := Twin.ConLeche.whnfCoreBody .verified (r eager) env c d e
-  whnf d e := whnfBody (r eager) env d e
+  whnf d e := Twin.ConLeche.whnfBody (r eager) env d e
   infer d e := Twin.ConLeche.inferBody (r eager) env d e
   defeq d a b := Twin.ConLeche.defeqBody .verified eager (r eager) env d a b
   defeqE d a b := Twin.ConLeche.defeqBody .verified true (r true) env d a b
@@ -36,8 +37,8 @@ theorem step_below {env : Env} {r : Bool → CoreFns} (h : Below env r) :
     change Twin.ConLeche.whnfCoreBody .verified (r eager) env a b e ⊑ whnfCore .verified eager env b e a
     rw [← Twin.ConLeche.whnfCoreBody.eq, whnfCore_unfold]
     exact whnfCoreBody.record_monotone _ _ _ id_mono _ _ _ _ _ _ (h eager)
-  · change whnfBody (r eager) env a b ⊑ whnf .verified eager env a b
-    rw [whnf_unfold]
+  · change Twin.ConLeche.whnfBody (r eager) env a b ⊑ whnf .verified eager env a b
+    rw [← Twin.ConLeche.whnfBody.eq, whnf_unfold]
     exact whnfBody.record_monotone _ _ id_mono _ _ _ _ _ (h eager)
   · change Twin.ConLeche.inferBody (r eager) env a b ⊑ inferTypeCore .verified eager env a b
     rw [← Twin.ConLeche.inferBody.eq, inferTypeCore_unfold]
