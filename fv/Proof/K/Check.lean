@@ -1,3 +1,6 @@
+import Proof.K.Privacy.Check
+import Proof.K.Nested.View.Check
+import Proof.K.Nested.Infer.Check
 import Proof.K.Judgment.Grouped.Check
 import Proof.K.Nested.Close.Check
 import Proof.K.Judgment.NatProduct.Mutations
@@ -241,6 +244,7 @@ def checkConcrete : IO Unit := do
   IO.println "Matched AIR 11 slot constraints and owner requests and rejected five invalid key variants"
   Slot.ImportValue.checkConcrete candidate
   NatOp.checkConcrete candidate
+  Privacy.checkConcrete candidate
   Judgment.NatAdd.checkConcrete candidate
   Judgment.NatLogic.checkConcrete candidate
   Judgment.Grouped.checkConcrete candidate
@@ -256,6 +260,8 @@ def checkConcrete : IO Unit := do
   Nested.Lift.checkConcrete candidate
   Nested.Tele.checkConcrete candidate
   Nested.Close.checkConcrete candidate
+  Nested.View.checkConcrete candidate
+  Nested.Infer.checkConcrete candidate
   Nested.Shift.checkConcrete candidate
   Nested.Substitution.checkConcrete candidate
   Nested.Leq.checkConcrete candidate

@@ -1,5 +1,4 @@
 import Proof.K.Nested.Infer.Premises
-import Proof.K.CandidateSlots
 
 set_option autoImplicit false
 namespace VLean.K.Nested.Infer
@@ -43,7 +42,3 @@ def checkConcrete (key : OracleCircuit) : IO _root_.Unit := do
   IO.println "Matched 14 inference providers, checked the store and helper layouts, and rejected six mutations"
 
 end VLean.K.Nested.Infer
-
-def main : IO _root_.Unit := do
-  let some key := VLean.K.Generated.candidateCircuit | throw (IO.userError "Candidate key decode failed")
-  VLean.K.Nested.Infer.checkConcrete key

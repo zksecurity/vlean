@@ -1,6 +1,6 @@
 import Proof.K.Privacy
 
-/-! Run this executable on the exported production circuit. -/
+/-! Check the privacy layouts and negative controls on the exported circuit. -/
 
 set_option autoImplicit false
 namespace VLean.K.Privacy
@@ -46,23 +46,19 @@ example (env : VLean.Core.Environment) (decls : VLean.Core.RecursorRows.Declarat
   change true = false at bad
   contradiction
 
-end VLean.K.Privacy
-
-open VLean.K
-
-def main : IO Unit := do
-  let some key := Generated.decodeCheckedKernel Generated.candidateSlots
-    | throw (IO.userError "K circuit did not pass checked decoding")
+def checkConcrete (key : OracleCircuit) : IO Unit := do
   unless Stores.checkInventory key && Expressions.checkInventory key do
     throw (IO.userError "K store or expression inventory failed")
-  for s in Privacy.sources do
+  for s in sources do
     let some a := key.circuit.airs[s.store.air]?
       | throw (IO.userError s!"Missing AIR {s.store.air}")
     unless s.matches a do
       throw (IO.userError s!"Privacy layout failed for AIR {s.store.air}")
-  unless Privacy.checkInventory key do
+  unless checkInventory key do
     throw (IO.userError "Privacy bus routing failed")
-  unless Privacy.checkControls key do
+  unless checkControls key do
     throw (IO.userError "Privacy negative controls failed")
   IO.println "Matched production privacy constraints and routing on buses 127 and 128"
   IO.println "Rejected missing constraints and requests, foreign providers, unconstrained counts, and a swapped projection owner"
+
+end VLean.K.Privacy
