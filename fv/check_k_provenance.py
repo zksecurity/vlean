@@ -24,6 +24,9 @@ INSPECTED = (
     "crates/vlean-hash/src",
     "crates/vlean-circuit/Cargo.toml",
     "crates/vlean-hash/Cargo.toml",
+    "crates/vlean-cert/src/schema.rs",
+    "docs/rule-fields.json",
+    "docs/nested-public",
     "Cargo.lock",
 )
 
@@ -36,7 +39,7 @@ def require(condition: bool, message: str) -> None:
 def check_source_pin() -> None:
     for name in INSPECTED:
         root = REPO / name
-        files = sorted(root.rglob("*.rs")) if root.is_dir() else [root]
+        files = sorted(f for f in root.rglob("*") if f.suffix in {".rs", ".json"}) if root.is_dir() else [root]
         digest = hashlib.sha256()
         for file in files:
             digest.update(str(file.relative_to(REPO)).encode())
@@ -141,7 +144,8 @@ def write_tags(directory: Path, entries: list, slots: list, seed: int) -> tuple[
 def copy_workspace(destination: Path) -> None:
     tracked = subprocess.check_output(
         ["git", "ls-files", "-z", "--", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml",
-         ".cargo", "crates", "fv/Proof/K/CandidateSlots.lean", "third_party", "tests"],
+         ".cargo", "crates", "docs/nested-public", "docs/rule-fields.json",
+         "third_party", "tests"],
         cwd=REPO,
     )
     for name in tracked.decode().split("\0"):
@@ -149,7 +153,9 @@ def copy_workspace(destination: Path) -> None:
             path = destination / name
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(REPO / name, path)
-    shutil.copyfile(AUDIT / "compare_vk.rs", destination / "crates/vlean-join/examples/compare_vk.rs")
+    binary = destination / "crates/vlean-join/src/bin/compare_vk.rs"
+    binary.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(AUDIT / "compare_vk.rs", binary)
 
 
 def instrument(repo: Path) -> None:
@@ -195,13 +201,13 @@ def main() -> None:
         checkout = directory / "workspace"
         copy_workspace(checkout)
         snapshot = directory / "production.vk"
-        example = ("-p", "vlean-join", "--example", "compare_vk", "--")
-        cargo(checkout, *example, "record", str(snapshot))
+        binary = ("-p", "vlean-join", "--bin", "compare_vk", "--")
+        cargo(checkout, *binary, "record", str(snapshot))
         instrument(checkout)
         for seed in (0x4B01, 0x4B02, 0x4B03):
             tags, substitutions = write_tags(directory, entries, slots, seed)
             print(f"Comparing source tags with seed {seed:#06x}", flush=True)
-            cargo(checkout, *example, "compare", str(snapshot), str(substitutions), tags=tags)
+            cargo(checkout, *binary, "compare", str(snapshot), str(substitutions), tags=tags)
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ python3 fv/check_k_provenance.py
 
 The check runs Cargo offline under a 4 GiB memory limit with swap disabled and
 two build and Rayon threads. It uses `target/k-provenance` for builds and creates
-a disposable source copy there for the audit example. It regenerates and
+a disposable source copy there for the audit binary. It regenerates and
 byte-compares the existing production K export, which checks the K pre-hash and
 Link cache pins, and the existing setup export, which replays the concrete
 compression DAG. The audit needs no Lean build.
@@ -23,11 +23,11 @@ and quotient names and addresses of `Quot`, `Quot.mk`, `Quot.lift`, and
 index in the regenerated setup program. Different setup results receive
 different tags even when individual concrete limbs agree.
 
-The audit example snapshots an uninstrumented `KernelCircuit::new().keygen`
+The audit binary snapshots an uninstrumented `KernelCircuit::new().keygen`
 using the production engine preset. The Python script then redirects the
 circuit crate's hash API calls in the disposable copy through the audit facade.
 The facade selects each result by source and checks all eight concrete limbs
-against the setup export. The example uses the same constructor, grouping,
+against the setup export. The binary uses the same constructor, grouping,
 padding checks and keygen after instrumentation. For each of three independent
 tag assignments, it replaces the specified constant nodes in the native VK and
 requires exact equality with the tagged VK for every node, node index, constraint

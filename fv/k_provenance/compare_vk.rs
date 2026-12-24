@@ -1,4 +1,4 @@
-//! Built as an example in a disposable copy of vlean-join by check_k_provenance.py.
+//! Built as a binary in a disposable copy of vlean-join by check_k_provenance.py.
 use std::{
     env,
     fs::File,
