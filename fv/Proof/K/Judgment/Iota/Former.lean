@@ -2,15 +2,11 @@ import Proof.K.Judgment.Iota.PiTail
 import Proof.K.Judgment.LiteralTyping.Reads
 import Proof.K.Levels.Predicates
 
-/-! The two ranked premises of the firing case.
+/-! `former-positive`, AIR 183, from `Rule::former_positive` in
+`crates/vlean-circuit/src/rule.rs`.
 
-`former-positive`, AIR 183, is read from its provider row: the family's
-declared type at a smaller rank ends in a sort after some binders, and
-the level of that sort is positive.
-
-The iota certificates, AIRs 190 and 191, supply the range of their rank.
-What a certificate establishes below that rank stays the premise
-`ReadsCertificate`. -/
+The family's declared type, read at a smaller rank, ends in a sort after
+some binders, and the level of that sort is positive. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Iota
@@ -37,35 +33,7 @@ private def former : LevelNorm.Member where
 
 def checkFormer (key : OracleCircuit) : Bool := Normal.checkBus key 157 [former]
 
-/-- `iota-certificate`. Its rank is field 194. -/
-private def certificate : LevelNorm.Member where
-  air := 190
-  selector := 0
-  mult := 217
-  grouped := false
-  bus := 160
-  message := [c 140, c 182, c 1, c 100, c 69, c 24, c 30, c 8, c 93, c 211, c 194]
-  zeros := []
-  reads := []
-  splits := [natural 0 194]
-
-/-- `iota-certificate-indexed`. Its rank is field 224. -/
-private def indexedCertificate : LevelNorm.Member where
-  air := 191
-  selector := 0
-  mult := 250
-  grouped := false
-  bus := 160
-  message := [c 140, c 212, c 1, c 100, c 69, c 24, c 30, c 8, c 93, c 241, c 224]
-  zeros := []
-  reads := []
-  splits := [natural 0 224]
-
-def checkCertificateRanks (key : OracleCircuit) : Bool :=
-  Normal.checkBus key 160 [certificate, indexedCertificate]
-
 #guard Generated.candidateCircuit.any checkFormer
-#guard Generated.candidateCircuit.any checkCertificateRanks
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
@@ -116,33 +84,5 @@ theorem formerPositive (store : Store key params pvs heights traces events d)
     simpa [construct, kind, u, sortTag, sortLevel] using same
   rw [sortRead] at tail
   exact ⟨_, _, _, _, _, familyType, tail, pos⟩
-
-/-- The rank in a certificate message is a range-checked natural. -/
-theorem certificateRank (batch : Batch key params pvs heights traces events)
-    (checked : checkCertificateRanks key = true)
-    {recursor us before ctor family ctorLevels ctorPrefix ctorArgs indices q rank : F}
-    (sent : ((160, [recursor, us, before, ctor, family, ctorLevels, ctorPrefix, ctorArgs, indices,
-      q, rank]), (1 : F)) ∈ events) : rank.val < 2 ^ 28 := by
-  obtain ⟨m, hm, r, h, payload⟩ := Normal.provider_of_request batch checked (by decide) sent
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
-  rcases hm with rfl | rfl <;>
-    simp only [certificate, indexedCertificate, List.map_cons, List.map_nil, total,
-      List.cons.injEq, and_true] at payload <;>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := payload <;>
-    exact h.natBound (by decide)
-
-/-- The ranked premises of the firing case. Only the meaning of a
-certificate below its rank is taken as a premise. -/
-theorem readsFiring (store : Store key params pvs heights traces events d)
-    (ranks : Constants.checkDeclarationRanks key = true)
-    (constType : Constants.ReadsConstType key params pvs traces events d Γ)
-    (piTail : ReadsPiTail d traces events)
-    (level : Levels.checkAir key = true) (predicates : Levels.Predicates.checkInventory key = true)
-    (reader : d.readLevel = Levels.read traces) (formers : checkFormer key = true)
-    (certificates : checkCertificateRanks key = true)
-    (certified : ReadsCertificate key params pvs traces events d Γ) :
-    ReadsFiring key params pvs traces events d Γ :=
-  ⟨fun sent => formerPositive store ranks constType piTail level predicates reader formers sent,
-    fun sent slot => ⟨certificateRank store.batch certificates sent, certified sent slot⟩⟩
 
 end VLean.K.Judgment.Iota

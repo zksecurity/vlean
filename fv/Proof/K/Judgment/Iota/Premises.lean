@@ -16,12 +16,16 @@ None of them mentions a Red conclusion.
 | `ReadsRules.publicExpr` | 128 | the expression mentions no private slot | open |
 | `ReadsRules.ctorOf` | 86 | constructor, family and ordinal | open |
 | `ReadsRules.recItem` | 28, 29, 2, 82 | the authenticated recursor rule | open |
-| `ReadsCertificate` | 160, 7 | the certificate part of `IotaCertificate` | open |
+| `ReadsLInst` | 12 | `LInst` of a declared type | open |
 | `ReadsApps` | 61 | left-nested application to an array | `Iota.Apps` |
 | `ReadsPiTail` | 105 | `PiTail` | `Iota.PiTail` |
 | `ReadsNatSafe` | 149 | `NatSafe` | `Iota.NatSafe` |
 | `ReadsFiring.formerPositive` | 157 | the positive former of `IotaData` | `Iota.Former` |
-| `ReadsFiring.certificate` | 160, 7 | the rank of a certificate and its meaning | `Iota.Former` |
+| `ReadsCertificate` | 160, 7 | the certificate part of `IotaCertificate` | `Iota.Certificate` |
+| `ReadsFiring.certificate` | 160, 7 | the same with the range of its rank | `Iota.Certificate` |
+
+A certificate reads ParameterPairs, bus 156, and PeelArgs, bus 161. Their
+statements and providers are in `Iota.Pairs` and `Iota.Peel`.
 
 A slot record alone says nothing about the context: the slot can belong
 to a declaration that has yet to be admitted. The slot reads are stated
@@ -69,6 +73,12 @@ def ReadsApps (d : Decoders) (traces : List (Option Trace)) (events : List Event
 def ReadsPiTail (d : Decoders) (traces : List (Option Trace)) (events : List Event) : Prop :=
   ∀ {ty depth tail : F}, ((105, [ty, depth, tail]), (1 : F)) ∈ events →
     PiTail (readExpr d traces ty) depth.val (readExpr d traces tail)
+
+/-- Bus 12: the substitution of level arguments into a declared type. The
+bus carries no rank. -/
+def ReadsLInst (d : Decoders) (traces : List (Option Trace)) (events : List Event) : Prop :=
+  ∀ {ty us result : F}, ((12, [ty, us, result]), (1 : F)) ∈ events →
+    LInst (readExpr d traces ty) (d.readLevels us) (readExpr d traces result)
 
 /-- What an iota certificate establishes about its key: the conjuncts of
 `Recursive.IotaCertificate` after the four lookups that the iota row

@@ -1,7 +1,7 @@
 import Proof.K.Judgment.Iota.Firing
 import Proof.K.Judgment.Iota.K
 import Proof.K.Judgment.Iota.NatSafe
-import Proof.K.Judgment.Iota.Former
+import Proof.K.Judgment.Iota.Certificate
 import Proof.K.Judgment.Iota.Apps
 
 /-! The Red cases of AIRs 166, 167 and 168 in the simultaneous judgment
@@ -14,13 +14,13 @@ read from the row: the layouts in `Iota.Layout` are checked against the
 exported circuit, and each judgment premise has a checked rank gap below
 the row's rank.
 
-Spine, Concat, Apps, PiTail, NatSafe and the positive former are read
-from their own provider rows, and a certificate supplies the range of
-its rank. `red_of_checks` states what is left: the fields of `Open`. They
-are `ReadsRules` and `ReadsCertificate` of `Iota.Premises`, next to the
-reads of `Stuck.ReadsDeclarations`, `Constants.ReadsLInstS`,
-`Constants.ReadsConstType` and `Shape.ReadsNatOp` that other rows already
-take. -/
+Spine, Concat, Apps, PiTail, NatSafe, the positive former and the iota
+certificates are read from their own provider rows, and so are the
+ParameterPairs and PeelArgs walks of a certificate. `red_of_checks` states
+what is left: the fields of `Open`. They are `ReadsRules` and `ReadsLInst`
+of `Iota.Premises`, next to the reads of `Stuck.ReadsDeclarations`,
+`Constants.ReadsLInstS`, `Constants.ReadsConstType` and `Shape.ReadsNatOp`
+that other rows already take. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Iota
@@ -144,33 +144,41 @@ structure Checks (key : OracleCircuit) : Prop where
   natSafe : checkNatSafe key = true
   stuckRanks : Normal.checkStuckRanks key = true
   formers : checkFormer key = true
-  certificates : checkCertificateRanks key = true
+  certificates : checkCertificate key = true
+  pairs : checkPairs key = true
+  peel : checkPeel key = true
+  equal : Arrays.Equality.checkInventory key = true
   levels : Levels.checkAir key = true
   predicates : Levels.Predicates.checkInventory key = true
 
 #guard Generated.candidateCircuit.any fun key =>
   checkInventory key && Constants.checkDeclarationRanks key && Spine.checkInventory key &&
   Stuck.checkConcat key && checkApps key && checkPiTail key && checkNatSafe key &&
-  Normal.checkStuckRanks key && checkFormer key && checkCertificateRanks key &&
-  Levels.checkAir key && Levels.Predicates.checkInventory key
+  Normal.checkStuckRanks key && checkFormer key && checkCertificate key && checkPairs key &&
+  checkPeel key && Arrays.Equality.checkInventory key && Levels.checkAir key &&
+  Levels.Predicates.checkInventory key
 
 /-- The unit reads that are still premises of the three rows. -/
 structure Open (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) : Prop where
   decls : Stuck.ReadsDeclarations Γ d events
   linst : Constants.ReadsLInstS d traces events
+  linstPlain : ReadsLInst d traces events
   constType : Constants.ReadsConstType key params pvs traces events d Γ
   natOp : Shape.ReadsNatOp d Γ.1 events
   rules : ReadsRules Γ d traces events
-  certificate : ReadsCertificate key params pvs traces events d Γ
 
 /-- The Red arm for AIRs 166, 167 and 168 from the static checks, the
-evaluated batch and the reads that are still premises. -/
+evaluated batch and the reads that are still premises. The batch supplies
+the readers of its level arrays, of instantiation and of level
+normalization. -/
 theorem red_of_checks (checks : Checks key)
     (store : Store key params pvs heights traces events d)
     (routing : Routing key params pvs traces events)
     (levelArrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (reader : d.readLevel = Levels.read traces)
+    (inst : Application.ReadsInst d traces events)
+    (norms : Equality.LevelNorms (d.reading traces) events)
     (premises : Open key params pvs traces events d Γ)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val)
     (stuck : Normal.StuckBelow (d.reading traces) Γ events rank.val)
@@ -180,9 +188,13 @@ theorem red_of_checks (checks : Checks key)
   have reads : Reads key params pvs heights traces events d Γ :=
     .of_inventory store routing checks.ranks levelArrays checks.spines checks.concat checks.apps
       checks.piTail premises.decls premises.linst premises.constType premises.rules
+  have certified : ReadsCertificate key params pvs traces events d Γ :=
+    readsCertificate store checks.ranks levelArrays reads.spines reads.concat premises.linstPlain
+      premises.constType (readsPeelArgs store routing inst checks.peel)
+      (readsParameterPairs store routing checks.pairs) checks.equal norms checks.certificates
   exact red_rows checks.rows reads
     (readsFiring store checks.ranks premises.constType reads.piTail checks.levels
-      checks.predicates reader checks.formers checks.certificates premises.certificate)
+      checks.predicates reader checks.formers checks.certificates certified)
     premises.natOp (readsNatSafe store routing checks.natSafe checks.stuckRanks) checks.levels
     reader ih stuck provider selected
 
