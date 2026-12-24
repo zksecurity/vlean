@@ -98,4 +98,48 @@ theorem ClaimExecution.table_names_perm
   rw [List.map_nil, List.append_nil] at keys
   exact keys.trans (resolution.perm.flatMap_right declNames)
 
+/-- A successful claim execution produces a table with distinct keys. -/
+theorem ClaimExecution.table_names_nodup
+    (run : ClaimExecution log claim a i f ds address info) (good : ¬J0.Bad log)
+    (resolved : resolveClaim claim = some order)
+    (built : (order.foldlM encodeDeclaration []).run {} = some (table, before)) :
+    (table.map Prod.fst).Nodup :=
+  (run.table_names_perm good resolved built).nodup_iff.mpr (resolveClaim_resolved resolved).names
+
+/-- Lookup succeeds exactly for names declared in the submitted context. -/
+theorem ClaimExecution.table_lookup_iff
+    (run : ClaimExecution log claim a i f ds address info) (good : ¬J0.Bad log)
+    (resolved : resolveClaim claim = some order)
+    (built : (order.foldlM encodeDeclaration []).run {} = some (table, before)) {n : Name} :
+    (∃ record, table.lookup n = some record) ↔ n ∈ claim.context.flatMap declNames := by
+  rw [← Option.isSome_iff_exists, List.lookup_isSome_iff,
+    ← (run.table_names_perm good resolved built).mem_iff, List.mem_map]
+  constructor
+  · rintro ⟨entry, mem, key⟩
+    exact ⟨entry, mem, (beq_iff_eq.mp key).symm⟩
+  · rintro ⟨entry, mem, key⟩
+    exact ⟨entry, mem, beq_iff_eq.mpr key.symm⟩
+
+/-- Every key found by lookup differs from the target name. -/
+theorem ClaimExecution.table_lookup_ne_target
+    (run : ClaimExecution log claim a i f ds address info) (good : ¬J0.Bad log)
+    (resolved : resolveClaim claim = some order)
+    (built : (order.foldlM encodeDeclaration []).run {} = some (table, before))
+    {n : Name} {record : Address} (found : table.lookup n = some record) :
+    n ≠ claim.target.name := by
+  have mem := (run.table_lookup_iff good resolved built).mp ⟨record, found⟩
+  obtain ⟨decl, declared, owns⟩ := List.mem_flatMap.mp mem
+  exact ((resolveClaim_resolved resolved).fresh decl declared n owns).2.1
+
 end VLean.EndToEnd.Encoder
+
+namespace VLean.EndToEnd
+
+theorem ContextAddress.ne_target {log : J0.Log} {claim : Claim} {d : J0.Digest}
+    (h : ContextAddress log claim d) (good : ¬J0.Bad log) :
+    Encoder.addressName log d ≠ claim.target.name := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, run, resolved, built, found, rfl⟩ := h
+  rw [(run.table_named good resolved built).lookup found]
+  exact run.table_lookup_ne_target good resolved built found
+
+end VLean.EndToEnd
