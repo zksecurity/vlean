@@ -46,12 +46,12 @@ def Route.inactive (route : Route) : Expr :=
   let off := if route.air < 211 then add (lit 1) (mul gate (lit (-1))) else sub (lit 1) gate
   mul off (cur route.countCol)
 
-private def Route.headerStep (route : Route) (address : Limbs) (firstState : Nat) : Interaction :=
+def Route.headerStep (route : Route) (address : Limbs) (firstState : Nat) : Interaction :=
   ⟨2, (Limbs.params 384).exprs ++ address.exprs ++
     (List.range 8).map (fun i => add (param (385 + 2 * i)) (cur (firstState + i))),
     cur route.gateCol, 1⟩
 
-private def Route.rowStep (route : Route) (left : Nat) (right : Limbs) : Interaction :=
+def Route.rowStep (route : Route) (left : Nat) (right : Limbs) : Interaction :=
   let raw := (List.range 8).map fun i =>
     let out := cur (left + 8 + i)
     let negative := mul (cur (left + i)) (lit (-1))
