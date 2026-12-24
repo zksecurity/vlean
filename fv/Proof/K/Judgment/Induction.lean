@@ -1,4 +1,5 @@
 import Proof.K.Judgment.CheckLeaves
+import Proof.K.Judgment.Meaning
 
 /-! Simultaneous induction on the natural rank carried in three K
 judgment messages. The induction hypothesis is the one used directly
@@ -21,27 +22,32 @@ theorem Point.Below.mono (h : Below key params pvs traces events d Γ n) (le : m
 
 namespace Judgment
 
-/-- Each case has a live register and trace row, and may use the three
-judgments only at strictly smaller ranks. Rank-zero imports therefore
-have to be justified from the preceding batches. -/
+/-- The non-import rules may only use judgments at strictly smaller
+ranks. The induction handles the imports and both Check leaves. -/
 structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Reading) (Γ : Context)
     (limit : Nat) : Prop where
   check : ∀ {x y k : F} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 18 [x, y, k] →
-    route.air ≠ 133 → route.air ≠ 136 → Check Γ.1 Γ.2 (d.expr x) (d.expr y)
+    route.air ≠ 36 → route.air ≠ 133 → route.air ≠ 136 → Check Γ.1 Γ.2 (d.expr x) (d.expr y)
   red : ∀ {x y k : F} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, k] →
-    Red Γ.1 Γ.2 (d.expr x) (d.expr y)
+    route.air ≠ 40 → Red Γ.1 Γ.2 (d.expr x) (d.expr y)
   defeq : ∀ {x y k : F} {mode : Bool} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 21
       [x, y, if mode then 1 else 0, k] →
-    DefEq Γ.1 Γ.2 (d.expr x) (d.expr y) mode
+    route.air ≠ 42 → DefEq Γ.1 Γ.2 (d.expr x) (d.expr y) mode
 
-theorem below_of_rows {limit : Nat}
+theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
+    {read : J0.Digest → VLean.Expr}
+    (boundary : checkBoundary key = true)
+    (setup : Setup params log) (compress : UnitCompressLogged log events)
+    (good : ¬J0.Bad log) (prior : ImportsBacked log valid events)
+    (operands : ReadsOperands d read events)
+    (history : ∀ e, valid e → Meaning Γ read log e)
     (inventory : checkLeaves key = true) (store : ReadsLeaves d events)
     (steps : Remaining key params pvs traces events d Γ limit) :
     Below key params pvs traces events d Γ limit := by
@@ -56,14 +62,23 @@ theorem below_of_rows {limit : Nat}
     have earlier := ih (Nat.le_of_succ_le le)
     constructor
     · rintro x y k lt ⟨route, a, trace, pv, j, out, provider⟩
+      by_cases imported : route.air = 36
+      · exact (import_of_provider boundary provider (by simp [imported]) setup compress
+          good prior).check operands history
       by_cases leaf : route.air = 133 ∨ route.air = 136
       · exact check_of_leaf inventory store provider leaf Γ
-      exact steps.check (lt.trans_le le) (earlier.mono (Nat.le_of_lt_succ lt)) provider
+      exact steps.check (lt.trans_le le) (earlier.mono (Nat.le_of_lt_succ lt)) provider imported
         (fun eq => leaf (.inl eq)) (fun eq => leaf (.inr eq))
     · rintro x y k lt ⟨route, a, trace, pv, j, out, provider⟩
-      exact steps.red (lt.trans_le le) (earlier.mono (Nat.le_of_lt_succ lt)) provider
+      by_cases imported : route.air = 40
+      · exact (import_of_provider boundary provider (by simp [imported]) setup compress
+          good prior).red operands history
+      exact steps.red (lt.trans_le le) (earlier.mono (Nat.le_of_lt_succ lt)) provider imported
     · rintro x y k mode lt ⟨route, a, trace, pv, j, out, provider⟩
-      exact steps.defeq (lt.trans_le le) (earlier.mono (Nat.le_of_lt_succ lt)) provider
+      by_cases imported : route.air = 42
+      · exact (import_of_provider boundary provider (by simp [imported]) setup compress
+          good prior).defeq operands history mode
+      exact steps.defeq (lt.trans_le le) (earlier.mono (Nat.le_of_lt_succ lt)) provider imported
 
 end Judgment
 end VLean.K

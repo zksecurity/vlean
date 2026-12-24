@@ -1,6 +1,6 @@
 import Proof.K.Judgment.Import
 import Proof.K.Judgment.Export
-import Proof.K.Judgment.Induction
+import Proof.K.Point.Term
 import Proof.CoreSoundness.RecursorConversion
 
 /-! Interpretation of expression fact entries in an admission context.
