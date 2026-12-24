@@ -114,4 +114,114 @@ def stageOf (b : Nat) : Nat := if b ≤ 2 then b else b - 1
 /-- The `ps` code of a bundle. -/
 def psOf (b : Nat) : F := if b ≤ 2 then 0 else 1
 
+/-! ## The table premises are satisfiable -/
+
+/-- Without stored rows every identifier reads as the default term. -/
+theorem readExpr_nil (d : Decoders) (id : F) : readExpr d [] id = .bvar 0 := by
+  have noRow : ¬ ∃ a, Expressions.HasRow [] id a := by
+    rintro ⟨a, arity, trace, j, fields, row, _⟩
+    have := row.traceAt
+    simp at this
+  have absent : Expressions.rowAt [] id = none := by
+    unfold Expressions.rowAt
+    exact dite_eq_right noRow
+  rw [readExpr, absent]
+
+/-- A stage whose slot 5 is an inductive type and whose slot 6 is an axiom. -/
+def witnessStage : Core.Families.Context :=
+  ({ kind := fun c => if c = 6 then .axiomSlot else .other
+     natOpClass := fun _ => 0
+     eliminator := fun _ => false
+     eagerReduce := fun _ => false
+     constType := fun c arity template provider =>
+       (c = 5 ∨ c = 6) ∧ arity = 1 ∧ template = .sort .zero ∧ provider = 0
+     constValue := fun _ _ _ => False
+     natAddress := fun _ => false
+     natCtorAddress := fun _ => none
+     boolCtorAddress := fun _ => none
+     stringAddress := fun _ => none
+     quotAddress := fun _ => none
+     slotType := fun _ => .sort .zero
+     slotPrivate := fun _ => false
+     recData := fun _ _ _ _ => False },
+   { Core.RecursorRows.emptyDeclarations with isInd := fun c => c == 5 })
+
+/-- A view with a type entry for slot 5 and a definition for slot 8, each
+with one universe name. -/
+def witnessView : ConLeche.Env :=
+  ⟨[.axiomInfo ⟨indexNames.constant 5, formals 1, encode (formals 1) (.bvar 0)⟩,
+    .defnInfo ⟨indexNames.constant 8, formals 1, encode (formals 1) (.bvar 0)⟩
+      (encode (formals 1) (.bvar 0)) .opaque], []⟩
+
+/-- The table premises hold together on real-shaped unit requests of one
+block with one universe and large elimination: its header, a family read
+and a stuck constant read at stage one, and a type entry and a definition
+entry published at view one. Neither entry resolves in view zero. -/
+theorem tables_satisfiable (d : Decoders) :
+    ∃ (events : List Event) (stage : Nat → Core.Families.Context) (view : Nat → ConLeche.Env),
+      ((222, [1, 2, 0, 1, 0, 1, 1, 1, 0, 2, 1, 1, 1, 0, 0, 3, 0, 0]), (1 : F)) ∈ events ∧
+      ((246, [1, 2, 1, 5, 1]), (1 : F)) ∈ events ∧ ((246, [1, 2, 1, 6, 0]), (1 : F)) ∈ events ∧
+      ((240, [1, 2, 1, 5, 1, 7]), (1 : F)) ∈ events ∧
+      ((243, [1, 2, 1, 8, 1, 7, 9]), (1 : F)) ∈ events ∧
+      (view 0).find? (indexNames.constant 5) = none ∧
+      (view 0).find? (indexNames.constant 8) = none ∧
+      HeaderReads events 1 2 1 true ∧ Represents (repNames 1 true) 1 true ∧
+      StageReads { d with slot := Fin.val } events 1 2 stage ∧
+      ViewReads { d with slot := Fin.val } [] events 1 2 view := by
+  refine ⟨[((222, [1, 2, 0, 1, 0, 1, 1, 1, 0, 2, 1, 1, 1, 0, 0, 3, 0, 0]), 1),
+      ((246, [1, 2, 1, 5, 1]), 1), ((246, [1, 2, 1, 6, 0]), 1), ((240, [1, 2, 1, 5, 1, 7]), 1),
+      ((243, [1, 2, 1, 8, 1, 7, 9]), 1)],
+    fun _ => witnessStage, fun v => if v = 0 then .empty else witnessView,
+    by decide, by decide, by decide, by decide, by decide, rfl, rfl, ?_,
+    represents_repNames 1 true, ⟨?_, ?_⟩, ⟨?_, ?_⟩⟩
+  · intro q n nP l members nRecs nAux nSlots nCls nMinors nRulesTot nTbls recPrefix sort isProp
+      recursive sent
+    simp only [List.mem_cons, Prod.mk.injEq, List.cons.injEq, List.not_mem_nil, or_false] at sent
+    rcases sent with ⟨⟨_, _, _, _, rfl, _, rfl, _⟩, _⟩ | ⟨⟨bus, _⟩, _⟩ | ⟨⟨bus, _⟩, _⟩ |
+      ⟨⟨bus, _⟩, _⟩ | ⟨⟨bus, _⟩, _⟩
+    · exact ⟨rfl, rfl⟩
+    all_goals exact absurd bus (by decide)
+  · intro s slot sent
+    simp only [List.mem_cons, Prod.mk.injEq, List.cons.injEq, List.not_mem_nil, or_false] at sent
+    rcases sent with ⟨⟨bus, _⟩, _⟩ | ⟨⟨_, _, _, rfl, rfl, _⟩, _⟩ | ⟨⟨_, _, _, _, _, bad, _⟩, _⟩ |
+      ⟨⟨bus, _⟩, _⟩ | ⟨⟨bus, _⟩, _⟩
+    · exact absurd bus (by decide)
+    · exact ⟨⟨1, .sort .zero, 0, .inl rfl, rfl, rfl, rfl⟩, rfl⟩
+    · exact absurd bad (by decide)
+    all_goals exact absurd bus (by decide)
+  · intro s slot sent
+    simp only [List.mem_cons, Prod.mk.injEq, List.cons.injEq, List.not_mem_nil, or_false] at sent
+    rcases sent with ⟨⟨bus, _⟩, _⟩ | ⟨⟨_, _, _, _, _, bad, _⟩, _⟩ | ⟨⟨_, _, _, rfl, rfl, _⟩, _⟩ |
+      ⟨⟨bus, _⟩, _⟩ | ⟨⟨bus, _⟩, _⟩
+    · exact absurd bus (by decide)
+    · exact absurd bad (by decide)
+    · exact ⟨⟨1, .sort .zero, 0, .inr rfl, rfl, rfl, rfl⟩, .inl rfl, rfl, rfl⟩
+    all_goals exact absurd bus (by decide)
+  · intro lvl slot arity type sent v low _
+    simp only [List.mem_cons, Prod.mk.injEq, List.cons.injEq, List.not_mem_nil, or_false] at sent
+    rcases sent with ⟨⟨bus, _⟩, _⟩ | ⟨⟨bus, _⟩, _⟩ | ⟨⟨bus, _⟩, _⟩ |
+      ⟨⟨_, _, _, rfl, rfl, rfl, rfl, _⟩, _⟩ | ⟨⟨bus, _⟩, _⟩
+    iterate 3 exact absurd bus (by decide)
+    · have positive : v ≠ 0 := fun zero => by
+        rw [zero] at low
+        exact absurd low (by decide)
+      simp only [positive, ↓reduceIte]
+      exact ⟨_, rfl, rfl, by rw [readExpr_nil]; rfl⟩
+    · exact absurd bus (by decide)
+  · intro lvl slot arity type value sent v low _
+    simp only [List.mem_cons, Prod.mk.injEq, List.cons.injEq, List.not_mem_nil, or_false] at sent
+    rcases sent with ⟨⟨bus, _⟩, _⟩ | ⟨⟨bus, _⟩, _⟩ | ⟨⟨bus, _⟩, _⟩ | ⟨⟨bus, _⟩, _⟩ |
+      ⟨⟨_, _, _, rfl, rfl, rfl, rfl, rfl, _⟩, _⟩
+    iterate 4 exact absurd bus (by decide)
+    have positive : v ≠ 0 := fun zero => by
+      rw [zero] at low
+      exact absurd low (by decide)
+    simp only [positive, ↓reduceIte]
+    refine ⟨⟨indexNames.constant 8, formals 1, encode (formals 1) (.bvar 0)⟩, .opaque, ?_, rfl,
+      by decide, ?_⟩
+    · rw [readExpr_nil]
+      rfl
+    · rw [readExpr_nil]
+      exact Nat.zero_le _
+
 end VLean.K.Nested.Normal
