@@ -2349,6 +2349,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Slot.Kind.quotient_tag",
             "VLean.K.Slot.Kind.point_or_fact",
             "VLean.K.Slot.Kind.point_address_tag",
+            "VLean.K.Slot.Kind.fact_interface",
             "VLean.K.Slot.Kind.point_interface",
         ],
         "Proof.K.Slot.Kind.Point": [
@@ -2383,6 +2384,17 @@ def check_proof_theorems(extra, sandboxed):
         ],
         "Proof.K.Nested.Replace.PhApp": [
             "VLean.K.Nested.Replace.npPhApp_of_request",
+        ],
+        "Proof.K.Slot.Kind.Package": [
+            "VLean.K.Slot.Kind.quotient_kind",
+            "VLean.K.Slot.Kind.interface_role",
+            "VLean.K.Slot.Kind.grouped_interface",
+            "VLean.K.Slot.Kind.produced_interface",
+            "VLean.K.Slot.Kind.package_kind",
+        ],
+        "Proof.K.Slot.Kind.Live": [
+            "VLean.K.Slot.SourceRow.unit_slot",
+            "VLean.K.Slot.unit_slot_of_read",
         ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",

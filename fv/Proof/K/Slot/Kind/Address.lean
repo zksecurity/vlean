@@ -69,6 +69,20 @@ theorem point_address_tag (compress : UnitCompressLogged log events) (good : ¬B
   simp at single
   rcases single with eq | eq | eq | eq <;> rw [eq] <;> decide
 
+theorem fact_interface (replay : SetupReplay arena params log) (good : ¬Bad log)
+    {bus : Nat} {index : F} {core : Digest}
+    (provider : ExportCore.ProviderRow route a params r out events bus index core)
+    (fact : route.air ∈ [37,39,41,43,45]) :
+    tag log (route.entry params r).info = 73 := by
+  have info : (route.entry params r).info = paramDigest params 304 := by
+    have listed : route ∈ routes.filter (fun t => decide (t.air ∈ [37,39,41,43,45])) :=
+      List.mem_filter.mpr ⟨provider.listed, decide_eq_true fact⟩
+    change route ∈ [_,_,_,_,_] at listed
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
+    rcases listed with rfl | rfl | rfl | rfl | rfl <;> exact read_params params r 304
+  rw [info, tag, blocks_of_absorb good (Judgment.Setup.of_replay replay).info]
+  rfl
+
 theorem point_interface (replay : SetupReplay arena params log) (good : ¬Bad log)
     (grouped : checkBlockAddresses key = true) (addresses : Point.checkAddresses key = true)
     (points : Point.checkInventory key = true)
@@ -87,13 +101,6 @@ theorem point_interface (replay : SetupReplay arena params log) (good : ¬Bad lo
     simp at single
     rcases single with h | h | h | h <;> rw [h] <;> decide
   · right
-    have info : (route.entry params r).info = paramDigest params 304 := by
-      have listed : route ∈ routes.filter (fun t => decide (t.air ∈ [37,39,41,43,45])) :=
-        List.mem_filter.mpr ⟨provider.listed, decide_eq_true fact⟩
-      change route ∈ [_,_,_,_,_] at listed
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
-      rcases listed with rfl | rfl | rfl | rfl | rfl <;> exact read_params params r 304
-    rw [info, tag, blocks_of_absorb good (Judgment.Setup.of_replay replay).info]
-    rfl
+    exact fact_interface replay good provider fact
 
 end VLean.K.Slot.Kind
