@@ -46,4 +46,18 @@ theorem Admitted.primitive_of_names {ids : Assignment} {log : J0.Log} {ds : List
         n < 15 ∧ NatOp.pinDigest params n = fields.drop 15 :=
   fun {_ _ n _ _} _ classified => ok.primitive_address (pins n) classified
 
+/-- A published type at the addition pin belongs to the slot named `Nat.add`. -/
+theorem Admitted.addition_of_name {ids : Assignment} {log : J0.Log} {ds : List Declaration}
+    {Γ : Context} {params : Array F} (ok : Admitted ids log ds Γ)
+    (pin : ids.name (ids.slot (NatOp.pinDigest params 0)) = ConLeche.natAddName) :
+    Judgment.LiteralTyping.PublishedPin params (Judgment.references log ids.slot)
+      Γ.1 Judgment.NatAdd.addPin (fun i => Γ.1.natOpClass i = 1) := by
+  intro arity type rank typed
+  let i := ids.slot (NatOp.pinDigest params 0)
+  change Γ.1.constType i arity type rank at typed
+  change Γ.1.natOpClass i = 1
+  obtain ⟨name, entry⟩ := (typeInHistory ok.reaches i).mp ⟨arity, type, rank, typed⟩
+  have named := (ok.recorded.named entry).symm.trans pin
+  exact natAddClass_of_mem_historyEntries ok.reaches (named ▸ entry)
+
 end VLean.K.History
