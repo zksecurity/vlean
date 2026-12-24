@@ -45,6 +45,17 @@ theorem params_ordered : LocalsAfter (Arrays.readArray d traces (cell r.cur 219)
   simp only [total, variables_read sup live] at h
   exact localsAfter_left h
 
+/-- The motive lies above the parameters. -/
+theorem motive_above : LocalsAfter [readExpr d traces (cell r.cur 166)]
+    (arrayFvb (Arrays.readArray d traces (cell r.cur 219))) := by
+  have ⟨fvb, bound⟩ := array_fvb sup live (start := 219) (by decide)
+  simp only [Nat.reduceAdd] at fvb bound
+  have above : (cell r.cur 225).val ≤ (cell r.cur 168).val := le28 bound
+    (live.bound (s := ⟨c 0, c 168 +ₑ c 225 *ₑ k (-1), 465, 466⟩) (by decide) live.live)
+    (by simp only [total]; grind)
+  rw [motive_read sup live, fvb]
+  exact .locals_after_snoc [] _ _ _ (Nat.zero_le _) above (.locals_after_nil _)
+
 /-- The indices lie above the prefix, and the major premise above both. -/
 theorem locals_ordered (shared : LocalsAfter (Arrays.readArray d traces (cell r.cur 226)) 0) :
     LocalsAfter (Arrays.readArray d traces (cell r.cur 226) ++
