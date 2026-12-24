@@ -1,5 +1,5 @@
 import Proof.K.Family.Constructors.Forms
-import Proof.K.Judgment.Normal.Premises
+import Proof.K.Family.Constructors.Opening
 import Proof.K.Judgment.Requests
 import Proof.K.Instantiation.Rows
 
@@ -71,11 +71,6 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
 theorem rank_lt {child parent : F} (small : child.val < 2 ^ 28)
     (gap : (-1 + parent + child * -1).val < 2 ^ 28) : child.val < parent.val :=
   Instantiation.lt_of_split small gap (by grind)
-
-theorem val_le {x y : F} (small : x.val < 2 ^ 28) (gap : (x * -1 + y).val < 2 ^ 28) : x.val ≤ y.val := by
-  have sum : x + (x * -1 + y) = y := by grind
-  rw [← sum, Judgment.Normal.add_val small gap]
-  exact Nat.le_add_right _ _
 
 /-- What the field row establishes about a field type at the former's level. -/
 structure FieldOk (ann : Nat → Option Nat) (Γ : Context) (nu former : Nat) (result : Level)
