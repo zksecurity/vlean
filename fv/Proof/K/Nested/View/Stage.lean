@@ -1,3 +1,4 @@
+import Proof.TermAdmission.Publication
 import Proof.K.Nested.View.Rows
 import Proof.Families.NestedPublicLookups
 import Proof.Families.NestedSourceEnv
@@ -18,18 +19,19 @@ local notation "k" => Swirl.Expr.lit
 local infixl:65 " +ₑ " => Swirl.Expr.add
 local infixl:70 " *ₑ " => Swirl.Expr.mul
 
-/-- Only the three flags read by View's source stage and definition rows. -/
+/-- The source stage and definition rows first establish that the slot has
+a type in this prefix. The same batch may also read slots of the new block. -/
 structure SourceObservations (before : Context) (d : Decoders) (events : List Event) : Prop where
   axiomSlot : ∀ {i tail}, ((7, i :: 0 :: tail), (1 : F)) ∈ events →
-    before.1.kind (d.slot i) = .axiomSlot
+    TermAdmission.HasType before (d.slot i) → before.1.kind (d.slot i) = .axiomSlot
   opaqueSlot : ∀ {i tail}, ((7, i :: 3 :: tail), (1 : F)) ∈ events →
-    before.1.kind (d.slot i) = .opaqueSlot
+    TermAdmission.HasType before (d.slot i) → before.1.kind (d.slot i) = .opaqueSlot
   definition : ∀ {i tail}, ((7, i :: 1 :: tail), (1 : F)) ∈ events →
-    before.1.kind (d.slot i) = .definition
+    TermAdmission.HasType before (d.slot i) → before.1.kind (d.slot i) = .definition
   inductiveSlot : ∀ {i tail}, ((7, i :: 4 :: tail), (1 : F)) ∈ events →
-    before.2.isInd (d.slot i) = true
+    TermAdmission.HasType before (d.slot i) → before.2.isInd (d.slot i) = true
   natOp : ∀ {i cls elim}, ((147, [i, cls, elim]), (1 : F)) ∈ events →
-    before.1.natOpClass (d.slot i) = cls.val ∧ before.1.eliminator (d.slot i) = (elim != 0)
+    TermAdmission.HasType before (d.slot i) → before.1.natOpClass (d.slot i) = cls.val ∧ before.1.eliminator (d.slot i) = (elim != 0)
 
 /-- At the key of the enclosing certificate, the member request opens the
 indicated entry in the public block. The row also carries the translated
@@ -170,7 +172,7 @@ theorem stage_of_request (store : Store key params pvs heights traces events d)
     have slot := live.record (bus := 7) (start := 90) (width := 24) (by decide)
     change ((7, cell r.cur 90 :: cell r.cur 91 :: _), (1 : F)) ∈ events at slot
     rw [show cell r.cur 91 = 4 from live.column (col := 91) (rhs := k 4) (by decide)] at slot
-    exact ⟨upper, .inl ⟨rfl, sourceHead_staged layout upper ⟨_, _, _, ty.2, source.inductiveSlot slot⟩⟩⟩
+    exact ⟨upper, .inl ⟨rfl, sourceHead_staged layout upper ⟨_, _, _, ty.2, source.inductiveSlot slot ⟨_, _, _, ty.2⟩⟩⟩⟩
   · have upper := stageUpper live (s := 117) (lo := 137) (by decide) (by decide)
     have atFirst : cell r.cur 132 = cell r.cur 114 := live.column (col := 132) (rhs := c 114) (by decide)
     have ty := constType_of_live store live (first := 132) (history := atFirst.symm ▸ history)
@@ -193,9 +195,9 @@ theorem stage_of_request (store : Store key params pvs heights traces events d)
     have kind : before.1.kind (d.slot (cell r.cur 90)) = .axiomSlot ∨
         before.1.kind (d.slot (cell r.cur 90)) = .opaqueSlot := by
       rcases tag with h | h <;> rw [h] at slot
-      · exact .inl (source.axiomSlot slot)
-      · exact .inr (source.opaqueSlot slot)
-    have cls := source.natOp (live.request (bus := 147) (message := [c 90, k 0, k 0]) (by decide))
+      · exact .inl (source.axiomSlot slot ⟨_, _, _, ty.2⟩)
+      · exact .inr (source.opaqueSlot slot ⟨_, _, _, ty.2⟩)
+    have cls := source.natOp (live.request (bus := 147) (message := [c 90, k 0, k 0]) (by decide)) ⟨_, _, _, ty.2⟩
     exact ⟨upper, .inr ⟨rfl, sourceHead_staged layout upper ⟨_, _, _, ty.2, kind, cls.2, cls.1⟩⟩⟩
   · have upper := stageUpper live (s := 99) (lo := 149) (by decide) (by decide)
     have low := Expressions.le28 (left := (1 : F)) (right := cell r.cur 99) (by decide)

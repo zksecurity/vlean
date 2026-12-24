@@ -101,13 +101,13 @@ theorem srcAlias_of_live (store : Store key params pvs heights traces events d)
   have slot := live.record (bus := 7) (start := 90) (width := 24) (by decide)
   change ((7, cell r.cur 90 :: cell r.cur 91 :: _), (1 : F)) ∈ events at slot
   rw [show cell r.cur 91 = 1 from live.column (col := 91) (rhs := k 1) (by decide)] at slot
-  have nat := reads.observers.natOp (live.request (bus := 147) (message := [c 90, k 0, k 0]) (by decide))
+  have nat := reads.observers.natOp (live.request (bus := 147) (message := [c 90, k 0, k 0]) (by decide)) ⟨_, _, _, ty.2⟩
   rw [rankEq, body] at value
   rw [sort] at bounds
   have typed := ty.2
   rw [sort] at typed
   exact .inl ⟨_, _, rfl, sort, body, ⟨_, typed⟩, bounds,
-    reads.observers.definition slot, nat.1, nat.2, ⟨_, typed, value⟩⟩
+    reads.observers.definition slot ⟨_, _, _, ty.2⟩, nat.1, nat.2, ⟨_, typed, value⟩⟩
 
 theorem srcDefn_of_live (store : Store key params pvs heights traces events d)
     (live : Active params events srcDefn r)
@@ -131,9 +131,9 @@ theorem srcDefn_of_live (store : Store key params pvs heights traces events d)
   have slot := live.record (bus := 7) (start := 90) (width := 24) (by decide)
   change ((7, cell r.cur 90 :: cell r.cur 91 :: _), (1 : F)) ∈ events at slot
   rw [show cell r.cur 91 = 1 from live.column (col := 91) (rhs := k 1) (by decide)] at slot
-  have nat := reads.observers.natOp (live.request (bus := 147) (message := [c 90, k 0, k 0]) (by decide))
+  have nat := reads.observers.natOp (live.request (bus := 147) (message := [c 90, k 0, k 0]) (by decide)) ⟨_, _, _, ty.2⟩
   rw [rankEq] at value
-  exact ⟨⟨_, ty.2⟩, typeSyntax, bodySyntax, reads.observers.definition slot, nat.1, nat.2, ⟨_, ty.2, value⟩⟩
+  exact ⟨⟨_, ty.2⟩, typeSyntax, bodySyntax, reads.observers.definition slot ⟨_, _, _, ty.2⟩, nat.1, nat.2, ⟨_, ty.2, value⟩⟩
 
 theorem viewDefn_of_request (store : Store key params pvs heights traces events d)
     (checked : checkInventory key = true)

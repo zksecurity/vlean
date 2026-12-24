@@ -39,11 +39,11 @@ structure SourceTables (events : List Event) (d : Decoders) (before : Context)
 bounded rank fields, permitting the checked differences to be lifted to Nat. -/
 structure SourceData (events : List Event) (d : Decoders) (before : Context) : Prop where
   ind : ∀ {id np ni nc rec rank}, ((84, [id, np, ni, nc, rec, rank]), (1 : F)) ∈ events →
-    rank.val < 2 ^ 28 ∧ before.2.indData (d.slot id) np.val ni.val nc.val rec.val
+    TermAdmission.HasType before (d.slot id) → rank.val < 2 ^ 28 ∧ before.2.indData (d.slot id) np.val ni.val nc.val rec.val
   ctor : ∀ {id np nf rank}, ((85, [id, np, nf, rank]), (1 : F)) ∈ events →
-    rank.val < 2 ^ 28 ∧ before.2.ctorData (d.slot id) np.val nf.val rank.val
+    TermAdmission.HasType before (d.slot id) → rank.val < 2 ^ 28 ∧ before.2.ctorData (d.slot id) np.val nf.val rank.val
   owner : ∀ {id parent j}, ((86, [id, parent, j]), (1 : F)) ∈ events →
-    before.2.ctorOf (d.slot id) (d.slot parent) j.val
+    TermAdmission.HasType before (d.slot id) → before.2.ctorOf (d.slot id) (d.slot parent) j.val
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
@@ -91,7 +91,7 @@ theorem srcInd_of_live (store : Store key params pvs heights traces events d)
   have indReq : ((84, [cell r.cur 97, cell r.cur 143, cell r.cur 140, cell r.cur 137, cell r.cur 146,
       cell r.cur 179]), (1 : F)) ∈ events :=
     live.request (bus := 84) (message := [c 97, c 143, c 140, c 137, c 146, c 179]) (by decide)
-  have ind := data.ind indReq
+  have ind := data.ind indReq ⟨_, _, _, ty.2⟩
   have _rank := earlier live (first := 161) (q := c 179) (lo := 180) (by decide) ind.1
   obtain ⟨arity, np, count, m, memberAt, slot⟩ := table.blocks (by simp [root]) memberReq
   obtain ⟨ctorOrder, typeEq, metadata⟩ := table.member memberReq memberAt slot
@@ -135,7 +135,7 @@ theorem srcCtor_of_live (store : Store key params pvs heights traces events d)
     live.request (bus := 86) (message := [c 126, c 99, c 123]) (by decide)
   have ctorReq : ((85, [cell r.cur 126, cell r.cur 153, cell r.cur 150, cell r.cur 188]), (1 : F)) ∈ events :=
     live.request (bus := 85) (message := [c 126, c 153, c 150, c 188]) (by decide)
-  have dataAtRank := data.ctor ctorReq
+  have dataAtRank := data.ctor ctorReq ⟨_, _, _, ty.2⟩
   have _rank := earlier live (first := 168) (q := c 188) (lo := 189) (by decide) dataAtRank.1
   have slotRead := live.record (bus := 7) (start := 99) (width := 24) (by decide)
   change ((7, cell r.cur 99 :: cell r.cur 100 :: cell r.cur 101 :: cell r.cur 102 :: cell r.cur 103 ::
@@ -153,7 +153,7 @@ theorem srcCtor_of_live (store : Store key params pvs heights traces events d)
   simp only [total] at typeSyntax
   rw [← arity, typeMatch] at typeSyntax
   have ctorData := dataAtRank.2
-  have ctorOf := data.owner parentReq
+  have ctorOf := data.owner parentReq ⟨_, _, _, ty.2⟩
   rw [← slot, ← np] at ctorData
   rw [← slot, ← parentSlot] at ctorOf
   exact ⟨tables root, m, ctor, (cell r.cur 123).val,

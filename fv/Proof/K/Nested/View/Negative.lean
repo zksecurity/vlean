@@ -68,6 +68,10 @@ theorem viewNot_of_request (store : Store key params pvs heights traces events d
       List.map_cons, List.map_nil, total, List.cons.injEq, and_true] at msg
     obtain ⟨rfl, rfl, rfl, rfl⟩ := msg
     intro e slot tagEq valid
+    have typed : TermAdmission.HasType before (d.slot (cell r.cur 90)) := by
+      rw [← slot]
+      obtain ⟨q, ht⟩ := valid.1
+      exact ⟨_, _, q, ht⟩
     have observed := live.record (bus := 7) (start := 90) (width := 24) (by decide)
     change ((7, cell r.cur 90 :: cell r.cur 91 :: _), (1 : F)) ∈ events at observed
   · have nz := testMiss live (value := k (-4) +ₑ c 91) (flag := 122) (inverse := 123)
@@ -97,7 +101,7 @@ theorem viewNot_of_request (store : Store key params pvs heights traces events d
     exact nz (by simp [total, code])
   · have nz := testMiss live (value := c 114) (flag := 128) (inverse := 129) (by decide) (by decide)
     have cls := (source.natOp
-      (live.request (bus := 147) (message := [c 90, c 114, c 117]) (by decide))).1
+      (live.request (bus := 147) (message := [c 90, c 114, c 117]) (by decide)) typed).1
     have zero : before.1.natOpClass (d.slot (cell r.cur 90)) = 0 := by
       rw [← slot]
       cases e <;> simp [sourceTag] at tagEq
@@ -105,7 +109,7 @@ theorem viewNot_of_request (store : Store key params pvs heights traces events d
       · exact valid.2.2.2.2.1
     exact nz (Fin.ext (cls.symm.trans zero))
   · have elim := (source.natOp
-      (live.request (bus := 147) (message := [c 90, c 114, k 1]) (by decide))).2
+      (live.request (bus := 147) (message := [c 90, c 114, k 1]) (by decide)) typed).2
     have off : before.1.eliminator (d.slot (cell r.cur 90)) = false := by
       rw [← slot]
       cases e <;> simp [sourceTag] at tagEq

@@ -4,14 +4,6 @@ import Proof.K.Shape
 /-! The source rows of `NpViewAny` and `NpViewDefn`, read against the
 declaration history alone.
 
-`View.viewAny_of_request` and `View.viewDefn_of_request` read the slot kinds
-through `View.SourceObservations`, and the metadata of source inductives
-through `View.SourceData`. Both quantify over every slot, class and metadata
-request of the batch, so both fail in a batch that also requests the record of
-a declaration which `before` does not hold. The former of the certificate's
-own block is such a declaration (`not_sourceObservations_of_fresh`,
-`not_sourceData_of_fresh`).
-
 A typing rule reads only the type of an `NpViewAny` answer, which every source
 row takes from its ranked `ConstType` premise. A definition also needs its
 kind, which is read here only at a slot with a type in `before`. -/
@@ -33,15 +25,17 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
   {d : Decoders} {before : Context} {groups : List SourceGroup} {r : Frame}
 
-theorem not_sourceObservations_of_fresh {i : F} {tail : List F}
-    (sent : ((7, i :: 4 :: tail), (1 : F)) ∈ events) (fresh : before.2.isInd (d.slot i) = false) :
-    ¬SourceObservations before d events :=
-  fun all => Bool.false_ne_true (fresh.symm.trans (all.inductiveSlot sent))
-
-theorem not_sourceData_of_fresh {i np ni nc flag rank : F}
-    (sent : ((84, [i, np, ni, nc, flag, rank]), (1 : F)) ∈ events)
-    (fresh : ∀ a b e f, ¬before.2.indData (d.slot i) a b e f) : ¬SourceData events d before :=
-  fun all => fresh _ _ _ _ (all.ind sent).2
+/-- The source views can be used in a batch containing fresh slots.
+Even a request for the block's own former has no publication obligation
+when the earlier history has no type for it. -/
+theorem fresh_views {i : F} {tail : List F} {np ni nc flag rank : F}
+    (fresh : Core.Admission.Fresh before (d.slot i)) :
+    let reads : List Event := [((7, i :: 4 :: tail), 1), ((84, [i,np,ni,nc,flag,rank]), 1)]
+    SourceObservations before d reads ∧ SourceData reads d before := by
+  dsimp only
+  constructor <;> constructor <;> intros <;>
+    simp_all only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq,
+      TermAdmission.HasType, Core.Admission.Fresh] <;> grind
 
 /-- The kind and class of a definition slot. The kind is read only at a slot
 with a type in `before`. `Shape.ReadsNatOp` constrains only the slots that

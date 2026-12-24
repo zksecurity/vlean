@@ -67,7 +67,8 @@ theorem SourceData.of_declarations {key : OracleCircuit} {params : Array F} {pvs
     (ctorOf : ∀ {i parent j}, ((86, [i, parent, j]), (1 : F)) ∈ events →
       before.2.ctorOf (d.slot i) (d.slot parent) j.val) :
     SourceData events d before :=
-  ⟨fun sent => ⟨data_rank batch checked (pre := [_, _, _, _, _]) (.inl rfl) sent, decl.indData sent⟩,
-    fun sent => ⟨data_rank batch checked (pre := [_, _, _]) (.inr rfl) sent, decl.ctorData sent⟩, ctorOf⟩
+  ⟨fun sent _ => ⟨data_rank batch checked (pre := [_, _, _, _, _]) (.inl rfl) sent, decl.indData sent⟩,
+    fun sent _ => ⟨data_rank batch checked (pre := [_, _, _]) (.inr rfl) sent, decl.ctorData sent⟩,
+    fun sent _ => ctorOf sent⟩
 
 end VLean.K.Nested.View

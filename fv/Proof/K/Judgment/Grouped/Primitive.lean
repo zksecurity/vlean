@@ -25,12 +25,13 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
   {d : Decoders} {env : Environment}
 
-theorem readsPrimitive (batch : Batch key params pvs heights traces events)
+theorem primitive_of_typed (batch : Batch key params pvs heights traces events)
     (inventory : NatOp.checkInventory key = true) (pins : NatOp.Pins params)
     {refs : References} (slots : d.slot = refs.slot ∘ Address.read traces)
-    (arithmetic : Arithmetic.Pins params refs env) (published : Published d env events) :
-    ReadsPrimitive d env events := by
-  intro slot cls elim sent nonzero
+    (arithmetic : Arithmetic.Pins params refs env)
+    {slot cls elim : F} (sent : ((147, [slot, cls, elim]), (1 : F)) ∈ events) (nonzero : cls ≠ 0)
+    (published : ∃ arity t q, env.constType (d.slot slot) arity t q) :
+    env.natOpClass (d.slot slot) = cls.val := by
   obtain ⟨trace, j, kind, tail, read, classEq, _⟩ :=
     NatOp.record_of_request batch inventory pins sent
   have value : cls.val = NatOp.classOf params ((kind :: tail).drop 15) := by
@@ -50,8 +51,16 @@ theorem readsPrimitive (batch : Batch key params pvs heights traces events)
   have addr : d.slot slot = refs.slot (ExportCore.paramDigest params (NatOp.pin n)) := by
     rw [slots, Function.comp_apply, NatOp.read_row batch read, ← pin]
     rfl
-  obtain ⟨arity, t, q, typed⟩ := published sent nonzero
+  obtain ⟨arity, t, q, typed⟩ := published
   rw [addr] at typed ⊢
   exact arithmetic.operator start typed
+
+theorem readsPrimitive (batch : Batch key params pvs heights traces events)
+    (inventory : NatOp.checkInventory key = true) (pins : NatOp.Pins params)
+    {refs : References} (slots : d.slot = refs.slot ∘ Address.read traces)
+    (arithmetic : Arithmetic.Pins params refs env) (published : Published d env events) :
+    ReadsPrimitive d env events := by
+  intro slot cls elim sent nonzero
+  exact primitive_of_typed batch inventory pins slots arithmetic sent nonzero (published sent nonzero)
 
 end VLean.K.Judgment.Grouped
