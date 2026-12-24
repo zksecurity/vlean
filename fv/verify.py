@@ -507,6 +507,64 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.falseClaim_declaresFalse",
             "VLean.EndToEnd.falseClaim_hasModel",
         ],
+        "Proof.EndToEnd.Execution": [
+            "VLean.EndToEnd.simulateQ_forward_run",
+            "VLean.EndToEnd.simulateQ_forward_subset",
+        ],
+        "Proof.EndToEnd.CircuitExecution": [
+            "VLean.EndToEnd.provider_run",
+            "VLean.EndToEnd.providers_of_mem_support",
+            "VLean.EndToEnd.checkCircuit_of_mem_support",
+            "VLean.EndToEnd.checkRecursive_of_mem_support",
+        ],
+        "Proof.EndToEnd.Tree": [
+            "VLean.EndToEnd.compatible_eq_true_iff",
+            "VLean.EndToEnd.checkParent_of_mem_support",
+            "VLean.EndToEnd.checkTree_of_mem_support",
+        ],
+        "Proof.EndToEnd.Opening.Setup": [
+            "VLean.EndToEnd.compress_logged_of_mem_support",
+            "VLean.EndToEnd.prepare_logged_of_mem_support",
+        ],
+        "Proof.EndToEnd.Opening": [
+            "VLean.EndToEnd.openPath_fold_of_mem_support",
+            "VLean.EndToEnd.openRoot_of_mem_support",
+        ],
+        "Proof.EndToEnd.Counting": [
+            "VLean.EndToEnd.Exposure.stepBound",
+        ],
+        "Proof.EndToEnd.Program": [
+            "VLean.EndToEnd.Exposure.programBound_of_stepBound",
+            "VLean.EndToEnd.Exposure.taggedRun_bound",
+        ],
+        "Proof.EndToEnd.Reduction": [
+            "VLean.EndToEnd.simulate_program",
+            "VLean.EndToEnd.experiment_hasModel",
+            "VLean.EndToEnd.soundness_of_acceptance",
+        ],
+        "Proof.EndToEnd.Verification": [
+            "VLean.EndToEnd.bad_log_iff",
+            "VLean.EndToEnd.verify_of_mem_support",
+            "VLean.EndToEnd.soundness_of_recursion",
+        ],
+        "Proof.J.Key": [
+            "VLean.J.rootProfile_iff",
+            "VLean.J.key_sound",
+        ],
+        "Proof.J.KeyExamples": [
+            "VLean.J.key_accepts",
+        ],
+        "Proof.J.Routing": [
+            "VLean.J.routing",
+        ],
+        "Proof.J.Solution": [
+            "VLean.J.circuit_sound",
+            "VLean.J.soundness",
+        ],
+        "Proof.J.Examples": [
+            "VLean.J.Examples.accepted_unary",
+            "VLean.J.Examples.accepted_binary",
+        ],
         "Proof.J0.Game": [
             "VLean.J0.Encoding.mem_logOf",
             "VLean.J0.Encoding.bad_logOf_iff",
