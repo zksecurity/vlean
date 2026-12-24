@@ -51,7 +51,8 @@ theorem decode_succ {rows : F → Option (Array F)} {id : F} {row : Array F}
     decode rows id = .succ (decode rows (cell row 8)) := by
   rw [decode]
   simp only [stored]
-  rw [ite_eq_right (by rw [kind]; decide), ite_eq_right (by rw [kind]; decide), ite_eq_left kind, dite_eq_left before]
+  rw [ite_eq_right (by rw [kind]; decide), ite_eq_right (by rw [kind]; decide),
+    ite_eq_left kind, dite_eq_left before]
 
 theorem decode_max {rows : F → Option (Array F)} {id : F} {row : Array F}
     (stored : rows id = some row) (kind : cell row 7 = 3)
@@ -60,7 +61,8 @@ theorem decode_max {rows : F → Option (Array F)} {id : F} {row : Array F}
   rw [decode]
   simp only [stored]
   rw [ite_eq_right (by rw [kind]; decide), ite_eq_right (by rw [kind]; decide),
-    ite_eq_right (by rw [kind]; decide), ite_eq_left kind, dite_eq_left ⟨leftBefore, rightBefore⟩]
+    ite_eq_right (by rw [kind]; decide), ite_eq_left kind,
+    dite_eq_left ⟨leftBefore, rightBefore⟩]
 
 theorem decode_imax {rows : F → Option (Array F)} {id : F} {row : Array F}
     (stored : rows id = some row) (kind : cell row 7 = 4)

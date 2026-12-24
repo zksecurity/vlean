@@ -156,4 +156,11 @@ theorem air_of_check {key : OracleCircuit} (checked : checkAir key = true) :
     obtain ⟨rfl, rfl, rfl⟩ := of_decide_eq_true checked
     exact airAt
 
+/-- The key that the checked decoder returns is the candidate circuit, on
+which `Proof/K/Levels/Check.lean` runs `checkAir`. -/
+theorem candidate_of_decoded {key : OracleCircuit}
+    (decoded : Generated.decodeCheckedKernel Generated.candidateSlots = some key) :
+    Generated.candidateCircuit = some key :=
+  (Generated.decodeCircuitChecked_iff.mp (Generated.decodeCheckedKernel_iff.mp decoded).1).1
+
 end VLean.K.Levels

@@ -7,7 +7,9 @@ store: each live row has the constructor of its kind applied to the levels
 read at its operands, and its lpb, zero and positive cells are the attributes
 of that level. The proof uses the exact constraints of AIR 8 (`checkAir`),
 the unit lookups of the children, the strict descent of their indices and the
-uniqueness of a live row at an index. -/
+uniqueness of a live row at an index. `Levels/Check.lean` runs the guard on the
+candidate circuit, and `Levels/Witness.lean` holds a store with every kind
+that the constraints accept. -/
 
 set_option autoImplicit false
 namespace VLean.K.Levels
@@ -110,6 +112,7 @@ theorem theorem_admission_level_isZero {r : Frame} {traces : List (Option Trace)
 end VLean.K.Levels
 
 #print axioms VLean.K.Levels.air_of_check
+#print axioms VLean.K.Levels.candidate_of_decoded
 #print axioms VLean.K.Levels.equations_of_row
 #print axioms VLean.K.Levels.node_of_read
 #print axioms VLean.K.Levels.interprets_of_nodes
