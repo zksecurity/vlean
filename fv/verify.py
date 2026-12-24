@@ -962,6 +962,9 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.OpenExpr.Meaning.reads",
             "VLean.K.OpenExpr.readsOperands",
         ],
+        "Proof.K.Judgment.Batch": [
+            "VLean.K.Judgment.judgments_of_batch",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
