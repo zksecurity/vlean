@@ -45,16 +45,16 @@ inductive Node (traces : List (Option Trace)) (row : Array F) : Prop
       (isZero : cell row 11 = rightZero) (positive : cell row 12 = rightPositive)
 
 /-- `seq - child - 1`, range-checked under the gate of a kind with children. -/
-def gap (child : Nat) : Expr :=
+def gap (child : Nat) : Swirl.Expr :=
   .add (.add (.lit (-1)) (.cur 1)) (.mul (.cur child) (.lit (-1)))
 
 /-- `2 * selected - left + right`, the absolute difference of the two lpbs. -/
-def distance (selected left right : Nat) : Expr :=
+def distance (selected left right : Nat) : Swirl.Expr :=
   .add (.add (.mul (.cur selected) (.lit 2)) (.mul (.cur left) (.lit (-1)))) (.cur right)
 
 /-- The seven-cell record lookup of a child on the level bus. -/
 def childLookup (gate index start : Nat) : Interaction :=
-  ⟨4, .cur index :: (List.range' start 6).map Expr.cur, .cur gate, 1⟩
+  ⟨4, .cur index :: (List.range' start 6).map Swirl.Expr.cur, .cur gate, 1⟩
 
 private theorem le_of_small {a b d : F} (hb : b.val < 2 ^ 28) (hd : d.val < 2 ^ 28)
     (eq : b + d = a) : b.val ≤ a.val := by

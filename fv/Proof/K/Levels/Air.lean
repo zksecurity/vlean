@@ -23,7 +23,7 @@ set_option autoImplicit false
 namespace VLean.K.Levels
 open Swirl
 
-def zeros : List Expr := [
+def zeros : List Swirl.Expr := [
   -- live prefix, strictly increasing seq
   .mul (.cur 0) (.add (.lit (-1)) (.cur 0)),
   .mul .transition (.sub (.cur 2) (.next 0)),

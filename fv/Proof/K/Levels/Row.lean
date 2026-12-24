@@ -9,7 +9,7 @@ open Swirl
 
 /-- The constraint at position `k` of AIR 8 vanishes on an accepted row. -/
 theorem zero_at {params : Array F} {r : Frame}
-    (satisfied : ∀ e ∈ air.zeros, total params r e = 0) (k : Nat) {e : Expr}
+    (satisfied : ∀ e ∈ air.zeros, total params r e = 0) (k : Nat) {e : Swirl.Expr}
     (listed : zeros[k]? = some e) : total params r e = 0 :=
   satisfied e (List.mem_of_getElem? listed)
 
@@ -65,7 +65,7 @@ private theorem disjunction {out a b product : F} (h : out - (a + b + product * 
 theorem local_of_row {params : Array F} {r : Frame}
     (satisfied : ∀ e ∈ air.zeros, total params r e = 0) (live : cell r.cur 0 = 1) :
     Local r.cur := by
-  have z (k : Nat) {e : Expr} (listed : zeros[k]? = some e) : total params r e = 0 :=
+  have z (k : Nat) {e : Swirl.Expr} (listed : zeros[k]? = some e) : total params r e = 0 :=
     zero_at satisfied k listed
   have on {x : F} (h : cell r.cur 0 * x = 0) : x = 0 := gated live h
   have zeroKind := indicator (on (z 8 rfl)) (on (z 9 rfl))
