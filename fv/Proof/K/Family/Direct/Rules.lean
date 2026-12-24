@@ -132,7 +132,7 @@ theorem checked_of_request {limit : Nat}
     by_cases same : cell r.cur 8 = cell r.cur 33
     · exact .inl (congrArg _ same)
     · have ne : cell r.cur 8 + cell r.cur 33 * -1 ≠ 0 := fun eq => same (by grind)
-      have off : cell r.cur 146 = 0 := test.trans (if_neg ne)
+      have off : cell r.cur 146 = 0 := test.trans (ite_eq_right ne)
       have on : cell r.cur 148 = 1 := by rw [off] at gate; grind
       have request : ((21, [cell r.cur 8, cell r.cur 33, 0] ++ [cell r.cur 149]), (1 : F)) ∈ events := by
         simpa [emit, total, live, on] using

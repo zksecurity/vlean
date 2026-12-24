@@ -165,10 +165,11 @@ structure Loop (annotations : Nat → Option Nat) (Γ : Context) (d : Decoders)
     Step annotations Γ d traces events log s cs.length j c minor
 
 /-- The premise on the constructor loop: the unit request that ends the loop
-of an admission row has a finished loop behind it. `Γ` is the context of the
-declaration before any of its types is available. -/
-def ReadsLoop (annotations : Nat → Option Nat) (Γ : Context) (d : Decoders)
+of an admission row has a finished loop behind it. `Γ cs` is the context of
+the declaration with the constructors `cs` before any of its types is
+available. -/
+def ReadsLoop (annotations : Nat → Option Nat) (Γ : List Record → Context) (d : Decoders)
     (traces : List (Option Trace)) (events : List Event) (log : Log) (s : Site) : Prop :=
-  s.Requested events → ∃ cs minors, Loop annotations Γ d traces events log s cs minors
+  s.Requested events → ∃ cs minors, Loop annotations (Γ cs) d traces events log s cs minors
 
 end VLean.K.Family.Direct

@@ -86,8 +86,8 @@ theorem largeFlag_eq (h : Active params events (rule t) r) :
     · simp [isLarge, one]
     · have zero : cell r.cur 104 = 0 := by
         by_cases z : total params r (k (-1) +ₑ c 36) = 0
-        · exact (one (test.trans (if_pos z))).elim
-        · exact test.trans (if_neg z)
+        · exact (one (test.trans (ite_eq_left z))).elim
+        · exact test.trans (ite_eq_right z)
       simp [isLarge, zero]
 
 theorem largeFlag_val (h : Active params events (rule t) r) :
