@@ -31,29 +31,29 @@ def Ready (row : Occurrence key params events) (d : Reading) (pvs : List (Array 
 
 variable {slot : J0.Digest → Nat}
 
-private theorem index_eq (row : Occurrence key params events) (checks : Checks key)
+theorem point_index {route : ExportCore.Route} {a : Air} {r : Frame} {out : List Event}
+    (mem : a ∈ key.circuit.airs) (h : ExportCore.ActiveRow route a params r out events)
+    (point : route.air ∈ [201,202,203,204]) (checks : Checks key)
     (batch : Batch key params pvs heights traces events) (name : ConLeche.Name) :
-    (row.decl ((Judgment.decoder key params events slot traces).reading traces) name).index =
-      slot (row.route.entry params row.frame).address := by
-  let r := row.frame
+    (((Judgment.decoder key params events slot traces).reading traces).point route.air r name).index =
+      slot (route.entry params r).address := by
   have routing := Judgment.Routing.of_batch batch checks.judgments checks.ranks
-  have h := row.active
-  by_cases ax : row.route.air = 201
-  · have prem := Axiom.premises_of_provider checks.axiomRow routing row.member h ax
+  by_cases ax : route.air = 201
+  · have prem := Axiom.premises_of_provider checks.axiomRow routing mem h ax
     have read := Address.read_slot (fields := L.cols r.cur 22 23) batch prem.slot
     have addr := read.trans (prem.address.symm.trans (Axiom.provider_address h ax).symm)
-    simp only [Occurrence.decl, Reading.point, ite_eq_left ax]
+    simp only [Reading.point, ite_eq_left ax]
     exact congrArg slot addr
-  simp only [Occurrence.decl, Reading.point, ite_eq_right ax]
-  by_cases thm : row.route.air = 203
-  · have req := h.theorem_admission_requests checks.theoremRow row.member thm
+  simp only [Reading.point, ite_eq_right ax]
+  by_cases thm : route.air = 203
+  · have req := h.theorem_admission_requests checks.theoremRow mem thm
     have read := Address.read_slot (fields := L.cols r.cur 31 23) batch req.slot
     have addr := read.trans (req.address.symm.trans (h.theorem_address thm).symm)
     rw [ite_eq_left thm]
     exact congrArg slot addr
-  have body : Definition.IsAdmission row.route.air := by
-    simpa [Definition.IsAdmission, ax, thm] using row.point
-  have prem := Definition.premises_of_provider checks.definitionRow routing row.member h body
+  have body : Definition.IsAdmission route.air := by
+    simpa [Definition.IsAdmission, ax, thm] using point
+  have prem := Definition.premises_of_provider checks.definitionRow routing mem h body
   have read := Address.read_slot (fields := L.cols r.cur 31 23) batch prem.slot
   have addr := read.trans (prem.address.symm.trans (Definition.provider_address h body).symm)
   rw [ite_eq_right thm]
@@ -69,7 +69,8 @@ theorem Ready.extend {row : Occurrence key params events}
   rcases ready with old | ⟨name, fresh, names, auth, ih, next⟩
   · exact ⟨prior, Γ, List.suffix_refl _, history, inv, old⟩
   let p := row.decl ((Judgment.decoder key params events slot traces).reading traces) name
-  rw [index_eq row checks batch name] at fresh
+  unfold Occurrence.decl at fresh
+  rw [point_index row.member row.active row.point checks batch name] at fresh
   have step : PointStep (fun q => q.name ∈ Reserved.protectedNames →
       Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) q = true)
       Γ p (publishPoint Γ p) :=

@@ -30,10 +30,11 @@ def addressBlocks (air : Nat) (r : Frame) : List Digest :=
 variable {key : OracleCircuit} {params : Array F} {events : List Event} {log : Log}
 
 set_option maxRecDepth 4096 in
-theorem Occurrence.address_opening (x : Occurrence key params events)
+theorem address_opening {route : Route} {a : Air} {r : Frame} {out : List Event}
+    (member : a ∈ key.circuit.airs) (h : ActiveRow route a params r out events)
+    (point : route.air ∈ [201,202,203,204])
     (checked : checkAddresses key = true) (compress : UnitCompressLogged log events) :
-    Absorb log zero (addressBlocks x.route.air x.frame) (x.route.entry params x.frame).address := by
-  obtain ⟨route, a, r, out, member, h, point, _⟩ := x
+    Absorb log zero (addressBlocks route.air r) (route.entry params r).address := by
   have inv := List.all_eq_true.mp checked a member
   rw [h.airId] at inv
   have sent (i : Nat) (it : Interaction) (req : (i,it) ∈ addressRegisters route.air) :

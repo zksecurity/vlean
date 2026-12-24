@@ -1950,12 +1950,13 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Point.inPrefix_iff",
         ],
         "Proof.K.Point.Build": [
+            "VLean.K.Point.point_index",
             "VLean.K.Point.Ready.extend",
             "VLean.K.Point.InPrefix.weaken",
             "VLean.K.Point.build",
         ],
         "Proof.K.Point.Addresses": [
-            "VLean.K.Point.Occurrence.address_opening",
+            "VLean.K.Point.address_opening",
         ],
         "Proof.K.Judgment.NatAdd": [
             "VLean.K.Judgment.NatAdd.red_nat_add_row",
@@ -1996,6 +1997,10 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Slot.PublicNames.PublicRead.occurs",
             "VLean.K.Slot.PublicNames.point_store_row_public",
             "VLean.K.Slot.PublicNames.point_read_public",
+        ],
+        "Proof.K.Point.Binding": [
+            "VLean.K.Point.Binding.agree",
+            "VLean.K.Point.binding_of_row",
         ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
