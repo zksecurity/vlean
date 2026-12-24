@@ -176,8 +176,8 @@ def occursMembers : List Member :=
 /-! ### Annotations, AIR 219 -/
 
 def annotationRow (sel : Nat) (message : List Swirl.Expr) (zeros : List Swirl.Expr)
-    (reads : List Interaction) (splits : List Split := []) : Member :=
-  { air := 219, selector := sel, mult := 194 + sel, bus := 79, message, zeros, reads, splits }
+    (reads : List Interaction) : Member :=
+  { air := 219, selector := sel, mult := 194 + sel, bus := 79, message, zeros, reads, splits := [] }
 
 /-- The difference between limb `i` of the slot's address and limb `i` of the
 address committed at `params[base..]`, whose negation the setup stores. -/
@@ -224,7 +224,6 @@ def annotationStep : Member :=
     ([eq 16 58 (k 3), eq 16 59 (c 24)] ++ annotationTests 16 84 ++ [on 16 (annotationSum 84 -ₑ k 1)])
     [arrayRecord 16 17, record 16 7 24 24, exprRecord 16 48, exprRecord 16 57,
       need 16 15 [c 48, c 57, c 17], need 16 8 [c 17, k 0, c 66], need 16 79 [c 66, c 75]]
-    [⟨c 16, childDifference 48 66, 192, 193⟩]
 
 def annotationMembers : List Member := [annotationOther, annotationKeep, annotationStep]
 
