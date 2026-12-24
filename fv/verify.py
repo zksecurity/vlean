@@ -728,6 +728,7 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Point.Opening": [
             "VLean.K.Point.emit_checked",
             "VLean.K.ExportCore.ProviderRow.theorem_air_of_info",
+            "VLean.K.ExportCore.ProviderRow.theorem_address",
             "VLean.K.ExportCore.ProviderRow.theorem_preimages",
             "VLean.K.ExportCore.ProviderRow.theorem_of_info",
         ],
@@ -1211,6 +1212,39 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Levels.Predicates": [
             "VLean.K.Levels.Predicates.zero_of_request",
             "VLean.K.Levels.Predicates.pos_of_request",
+        ],
+        "Proof.K.Address": [
+            "VLean.K.Address.tied_sound",
+            "VLean.K.Address.slot_of_match",
+            "VLean.K.Address.slot_of_request",
+            "VLean.K.Address.read_slot",
+            "VLean.K.Address.read_address",
+        ],
+        "Proof.K.Judgment.Application.Eager": [
+            "VLean.K.Judgment.Application.eagerPin_negative",
+            "VLean.K.Judgment.Application.Active.notEager",
+        ],
+        "Proof.K.Judgment.Application.Stores": [
+            "VLean.K.Judgment.Application.ExprRequest.fields",
+            "VLean.K.Judgment.Application.Store.read_ctor",
+            "VLean.K.Judgment.Application.Store.app",
+            "VLean.K.Judgment.Application.Store.pi",
+            "VLean.K.Judgment.Application.Store.app_fields",
+            "VLean.K.Judgment.Application.Store.const_fields",
+            "VLean.K.Judgment.Application.Store.lbr",
+            "VLean.K.Judgment.Application.Store.singleton",
+        ],
+        "Proof.K.Judgment.Application": [
+            "VLean.K.Judgment.Application.check_app_row",
+            "VLean.K.Judgment.Application.check_app_open_row",
+            "VLean.K.Judgment.Application.infer_app_row",
+        ],
+        "Proof.K.Judgment.Rule": [
+            "VLean.K.Judgment.Rule.of_provider",
+            "VLean.K.Judgment.Rule.Active.expr",
+            "VLean.K.Judgment.Rule.Active.col",
+            "VLean.K.Judgment.Rule.Active.closed",
+            "VLean.K.Judgment.Rule.Active.descent",
         ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",

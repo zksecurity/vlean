@@ -16,6 +16,7 @@ import Proof.K.Levels.Air
 import Proof.K.Levels.Predicates
 import Proof.K.Arrays.Get
 import Proof.K.Judgment.Equality.Inventory
+import Proof.K.Judgment.Application.Rows
 import Proof.K.LevelHash.Routing
 import Proof.K.Slot.Inventory
 import Proof.K.Expressions.Air
@@ -153,6 +154,9 @@ def checkConcrete : IO Unit := do
   unless Judgment.checkLeaves candidate do
     throw (IO.userError "K variable or sort typing rule changed")
   IO.println "Matched Check and Infer for free variables and sorts in AIRs 133, 136, 143 and 146"
+  unless Judgment.Application.checkInventory candidate do
+    throw (IO.userError "K application rule layout changed")
+  IO.println "Matched the Check and Infer application rules in AIRs 138, 139 and 148"
   unless Judgment.Equality.checkEquality candidate && Judgment.Equality.checkMutations candidate do
     throw (IO.userError "K DefEq rows or their mutation controls failed")
   IO.println "Matched eight DefEq providers and rejected eleven invalid key variants"

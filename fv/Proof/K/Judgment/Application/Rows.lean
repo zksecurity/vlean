@@ -130,7 +130,6 @@ def checkInventory (key : OracleCircuit) : Bool :=
       (rankSites v).all fun s =>
         Range.splitMatches a (c s.gate) (difference s.rank v.rank) (c s.lo) (c s.hi)
 
-#guard Generated.candidateCircuit.any checkInventory
 
 structure Active (v : Variant) (params : Array F) (r : Frame) (events : List Event) : Prop where
   live : cell r.cur 0 = 1

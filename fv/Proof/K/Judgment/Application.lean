@@ -1,5 +1,4 @@
 import Proof.K.Judgment.Application.Eager
-import Proof.K.Judgment.Induction
 
 /-! The three application cases of the simultaneous K judgment induction.
 Only unit Inst and Address semantics come from the external helper stores. -/
@@ -190,8 +189,5 @@ theorem infer_app_row {route : Route} {a : Air} {trace : Trace} {pv : Array F} {
   exact Recursive.baseFull (.infer_app _ _ _ _ _ _ (ih.infer lt fn) toPi
     data.instantiate closed)
 
-#print axioms check_app_row
-#print axioms check_app_open_row
-#print axioms infer_app_row
 
 end VLean.K.Judgment.Application

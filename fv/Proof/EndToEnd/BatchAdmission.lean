@@ -10,6 +10,7 @@ namespace VLean.EndToEnd
 open Core.Admission TermAdmission CoreSoundness PublicRename Swirl
 open Core.Families (Context Closed)
 open K.Expressions (Decoders readDigest)
+open K.Judgment (decoder)
 open J0.Encoding (logOf)
 attribute [local irreducible] K.setupParams Encoder.encode Encoder.axiomAddress
 
@@ -28,37 +29,36 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (dynamic : route.air ∈ [201, 202, 203, 204, 212, 213, 214, 242])
     (replay : K.ExportCore.SetupReplay arena params (logOf p seen))
     (good : ¬J0.Bad (logOf p seen))
-    (addresses : ∀ {i digest}, ((28, i :: digest), (1 : F)) ∈ events → refs.slot digest = d.slot i)
     (literal : K.ClosedExpr.LiteralAuthentication key params w.publicValues w.traces events
-      (logOf p seen) (K.Arrays.withLevels d w.traces) refs)
+      (logOf p seen) (decoder d refs w.traces) refs)
     (imported : ∀ i ∈ K.importRowIndices trace, K.Backed (logOf p seen)
       (K.Judgment.Meaning Γ (readDigest (logOf p seen) (K.LevelHash.references (logOf p seen) refs)) (logOf p seen))
       (K.importRowCore trace i))
-    (guards : K.Judgment.Equality.ShapeGuards ((K.Arrays.withLevels d w.traces).reading w.traces)
+    (guards : K.Judgment.Equality.ShapeGuards ((decoder d refs w.traces).reading w.traces)
       Γ events)
-    (norms : K.Judgment.Equality.LevelNorms ((K.Arrays.withLevels d w.traces).reading w.traces)
+    (norms : K.Judgment.Equality.LevelNorms ((decoder d refs w.traces).reading w.traces)
       events)
     (steps : K.Judgment.Remaining key params w.publicValues w.traces events
-      ((K.Arrays.withLevels d w.traces).reading w.traces) Γ (2 ^ 28))
+      ((decoder d refs w.traces).reading w.traces) Γ (2 ^ 28))
     (previous : Admits prior Γ) (standard : StandardAxiomsOnly prior)
-    (fresh : Fresh Γ (d.slot (cell r.cur 30)))
+    (fresh : Fresh Γ (refs.slot (route.entry params r).address))
     (name : ∀ prev ∈ prior, ∀ old ∈ prev.constants, c.target.name ≠ old.2)
     (fixed : names c.target.name = c.target.name)
     (translated :
       term (declarationNames (consumerNames
-        (.point (((K.Arrays.withLevels d w.traces).reading w.traces).theoremDecl r c.target.name) :: prior)
+        (.point (((decoder d refs w.traces).reading w.traces).theoremDecl r c.target.name) :: prior)
         names) c.target.levelParams) id
         (readDigest (logOf p seen) (K.LevelHash.references (logOf p seen) refs) (K.Point.digest r 113)) = c.target.type)
     (context : ∀ k ∈ ConLeche.constantsOf c.context,
       ∃ source ∈ ConLeche.constantsOf
-        (translate (.point (((K.Arrays.withLevels d w.traces).reading w.traces).theoremDecl r c.target.name) :: prior)),
+        (translate (.point (((decoder d refs w.traces).reading w.traces).theoremDecl r c.target.name) :: prior)),
         ConstantMatch names source k) :
     MatchedAdmittedClaim names c := by
   obtain ⟨selected, columns, requests⟩ :=
     statement.admission keyOk member provider dynamic replay batch.logged good
   have evaluated := batch.expressionBatch keyOk.toKeyChecks keyOk.stores
   have store := K.Judgment.storeFacts_of_batch inventory evaluated replay batch.logged good
-    addresses literal
+    literal
   have boundary : ∀ e ∈ w.providers.map (providerEvent p key), e.1.1 = 2 := by
     intro e he
     obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
@@ -69,12 +69,17 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     batch.evaluation batch.balance boundary
   have descent := (provider.theorem_admission_rank_descent keyOk.point keyOk.parent
     keyOk.children member selected evaluated.bounds providers.matched).2
+  have address : K.Address.read w.traces (cell r.cur 30) = (route.entry params r).address := by
+    have eq := K.Address.read_slot (id := cell r.cur 30) (fields := L.cols r.cur 31 23)
+      evaluated requests.slot
+    exact eq.trans (requests.address.symm.trans (provider.theorem_address selected).symm)
+  rw [← address] at fresh
   have closed := requests.closed evaluated keyOk.slots keyOk.expressions store.agrees
   have rows := (K.Judgment.judgments_of_batch inventory evaluated replay batch.logged good
     store (batch.imported keyOk.toKeyChecks imported) guards norms steps).1
   have identified := (store.external.closed requests.typeHash).eq
   rw [identified] at translated
-  exact columns.matched providers descent records (evaluated.readsSort (K.Arrays.withLevels d w.traces) store.zero)
+  exact columns.matched providers descent records (evaluated.readsSort (decoder d refs w.traces) store.zero)
     (rows.mono descent.parentBound.le) previous standard fresh name closed.1 closed.2
     fixed translated context
 
