@@ -42,14 +42,14 @@ theorem below (layout : Layout key) (setup : Setup params log)
   exact (Judgment.judgments_of_batch layout.keys layout.core layout.judgments b.evaluated
     replay b.logged setup.good store (imports (List.suffix_refl _) ok (agrees_self _))
     (eager_of_name (b := b) ok (pin 12)) literals arithmetic quotient (Point.quotientKinds ok.reaches)
-    ⟨b.localReader ids, rfl⟩ (Judgment.LiteralTyping.ReadsSlotType.of_published types) setup.pins
-    pins (b.declarations ids layout setup ok reads ops classes)
+    ⟨b.localReader ids, rfl⟩ (Judgment.LiteralTyping.ReadsSlotType.of_published types) classes
+    (b.declarations ids layout setup ok reads ops classes)
     (fun slot data => b.member_universes ids ok (reads.member slot (.inr data)))
     (b.constructor_kind layout setup ok)
     (b.slotKinds layout setup ok layout.importKinds layout.grouped)
     (b.recursors ids layout setup ok imports reads ops)
-    (Point.InPrefix.localTypes points ok.reaches layout.points layout.stages b.evaluated packages)
-    (Point.InPrefix.localValues points ok.reaches) reads.published).1
+    (Point.InPrefix.localTypes points ok.reaches layout.points layout.stages b.evaluated rfl (packages rfl))
+    (Point.InPrefix.localValues points ok.reaches rfl) ops).1
 
 theorem fact {route : Route} {a : Air} {r : Frame} {out : List Event}
     {bus : Nat} {index : F} {core : J0.Digest}

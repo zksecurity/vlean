@@ -78,7 +78,7 @@ theorem Members.extend (members : b.Members ids ds limit) (inc : List.IsSuffix d
 
 theorem stable_of_members (checks : MemberChecks key) (cut : b.Cut limit)
     (members : b.Members ids ds limit) : b.StableBlocks ids ds limit := by
-  intro later Δ inc ok id arity ty rank kind value hasValue ax last tail route a r out
+  intro later Δ inc ok target same id arity ty rank kind value hasValue ax last tail route a r out
     selected _ read _ below _ _ available source address _ _
   have finalRank := cut.last_lt_of_available b checks.points checks.stages checks.spans available below
   have named := source.slot
@@ -87,6 +87,7 @@ theorem stable_of_members (checks : MemberChecks key) (cut : b.Cut limit)
   have complete := members source.member source.active selected sent
     (.inl ⟨_, _, _, _, _, rfl, finalRank, by rw [named]; exact source⟩)
   have old := (admits_inv ok.reaches).1 _ (extend_declared complete inc).fact
+  rw [same]
   change Δ.1.constType (ids.slot (Address.read b.w.traces id)) _ _ _
   rw [address]
   exact type_at_rank ok.reaches old _

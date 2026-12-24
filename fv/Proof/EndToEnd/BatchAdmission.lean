@@ -101,10 +101,14 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     store (batch.imported keyOk.toKeyChecks imported) eager pins arithmetic
     quotPins (K.Point.quotientKinds previous)
     ⟨decoder key params events slot w.traces, rfl⟩
-    (K.Judgment.LiteralTyping.ReadsSlotType.of_published types) pinLayout primitives
+    (K.Judgment.LiteralTyping.ReadsSlotType.of_published types)
+    (K.NatOp.readsNatOp_of_addresses evaluated inventory.primitives pinLayout
+      (fun i => congrFun store.slots i) primitives)
     declarationReads universes ctor kinds recursors
-    (earlier.localTypes previous points stages evaluated blocks)
-    (earlier.localValues previous) published).1
+    (earlier.localTypes previous points stages evaluated rfl blocks)
+    (earlier.localValues previous rfl)
+    (K.Judgment.Grouped.readsPrimitive evaluated inventory.primitives pinLayout
+      store.slots arithmetic published)).1
   obtain ⟨_, _, _, _, _, _, _, _, run, _, iface, _⟩ := statement
   have info := (provider.theorem_preimages keyOk.point member selected batch.logged).2
   rw [iface] at info

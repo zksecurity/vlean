@@ -188,8 +188,7 @@ theorem judgments_of_batch {limit : Nat}
     (mkKind : Quotient.ReadsMkKind Γ.1)
     (canonical : ∃ base, d = Literals.decoders key params events base)
     (types : LiteralTyping.ReadsSlotType Γ.1 d traces events)
-    (pinLayout : NatOp.Pins params)
-    (primitives : NatOp.AddressAgrees params refs.slot Γ.1 traces)
+    (natOp : Shape.ReadsNatOp d Γ.1 events)
     (declarationReads : Stuck.ReadsDeclarations Γ d events)
     (universes : RedProj.ReadsUniverseCount Γ.2.toDeclarations d events)
     (ctor : ∀ {i kind tail}, ((7, i :: kind :: tail), (1 : F)) ∈ events →
@@ -198,14 +197,11 @@ theorem judgments_of_batch {limit : Nat}
     (recursors : Iota.ReadsRules Γ d traces events)
     (locals : LocalTypes key params pvs traces events d Γ log limit)
     (values : Delta.LocalValues key params pvs traces events d Γ limit)
-    (published : Grouped.Published d Γ.1 events) :
+    (operators : Grouped.ReadsPrimitive d Γ.1 events) :
     Point.Below key params pvs traces events (d.reading traces) Γ limit ∧
     (2 ^ 28 ≤ limit →
       ∀ {i digest}, ((120, i :: digest), (1 : F)) ∈ events →
         Backed log (EntryMeaning Γ refs log) digest) := by
-  have natOp : Shape.ReadsNatOp d Γ.1 events :=
-    NatOp.readsNatOp_of_addresses batch inv.primitives pinLayout
-      (fun i => congrFun store.slots i) primitives
   have operands : ReadsOperands (d.reading traces) (readDigest log refs) events :=
     OpenExpr.readsOperands batch inv.openRows inv.expressions inv.hashes inv.owners
       (OpenExpr.seeds_of_replay replay) compress store.agrees good store.external
@@ -278,7 +274,7 @@ theorem judgments_of_batch {limit : Nat}
     inv.quotient (Quotient.ReadsPins.of_reference store.external.address
       quotPins.mkAddr quotPins.lift quotPins.ind) mkKind inv.structures inv.iota recursors
       inv.strings (LiteralTyping.ReadsPin.of_reference store.external.address pins.char) inv.grouped
-      (Grouped.readsPrimitive batch inv.primitives pinLayout store.slots arithmetic published)
+      operators
   exact ⟨rows, fun full {_ _} sent => backed_of_judgment_export keys inv.boundary inv.levelFact exports
     batch replay compress good (fun _ e => e.of_rows good operands routing (rows.mono full)) sent⟩
 

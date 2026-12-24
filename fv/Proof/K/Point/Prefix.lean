@@ -42,19 +42,20 @@ private theorem published_type {name : ConLeche.Name}
       (readExpr d traces (cell r.cur (typeCol route.air))) q := by
   rcases point_routes listed air with rfl | rfl | rfl | rfl <;> exact h.type q
 
-theorem InPrefix.localTypes (earlier : InPrefix key params events (d.reading traces) prior limit)
+theorem InPrefix.localTypes {Δ : Context} (earlier : InPrefix key params events (d.reading traces) prior limit)
     (history : Admits prior Γ) (checks : Checks key) (stages : Slot.Staged.checkInventory key = true)
     (batch : Batch key params pvs heights traces events)
-    (blocks : LocalTypes key params pvs traces events d Γ log limit
+    (same : Δ.1.constType = Γ.1.constType)
+    (blocks : LocalTypes key params pvs traces events d Δ log limit
       (fun i => i ∈ [211,212,213,214,242])) :
-    LocalTypes key params pvs traces events d Γ log limit := by
+    LocalTypes key params pvs traces events d Δ log limit := by
   intro id arity ty q kind value hasValue ax last tail route a r out _ req sent nz lt le bound
     position source address opened below
   by_cases point : route.air ∈ [201,202,203,204]
   · obtain ⟨final, ar, term⟩ := point_type_rank checks batch stages sent position source point
     obtain ⟨_, fact⟩ := earlier.published history source.member source.active point
       (final.symm ▸ lt)
-    rw [← source.slot, ar, term]
+    rw [same, ← source.slot, ar, term]
     exact published_type source.active.listed point fact _
   have covered : (Slot.sources 26).all (fun s =>
       decide (s.air ∈ [201,202,203,204] ∨ s.air ∈ [211,212,213,214,242])) = true := by decide
@@ -64,9 +65,9 @@ theorem InPrefix.localTypes (earlier : InPrefix key params events (d.reading tra
 private def definitionRoute : Route :=
   ⟨202, 44, 45, 30, 237, 0, .chain 41 (.row 153) (.row 177) (.row 204) 213⟩
 
-theorem InPrefix.localValues (earlier : InPrefix key params events (d.reading traces) prior limit)
-    (history : Admits prior Γ) :
-    Delta.LocalValues key params pvs traces events d Γ limit := by
+theorem InPrefix.localValues {Δ : Context} (earlier : InPrefix key params events (d.reading traces) prior limit)
+    (history : Admits prior Γ) (same : Δ.1.constValue = Γ.1.constValue) :
+    Delta.LocalValues key params pvs traces events d Δ limit := by
   constructor
   intro id value q trace j fields a r out req _ provider lt _
   have row := provider.source
@@ -78,6 +79,7 @@ theorem InPrefix.localValues (earlier : InPrefix key params events (d.reading tr
   simp only [List.cons.injEq, and_true] at fieldsEq
   obtain ⟨rfl, rfl, rfl⟩ := fieldsEq
   obtain ⟨_, fact⟩ := earlier.published history row.member active (by decide) lt
+  rw [same]
   exact fact.value _ rfl _
 
 end VLean.K.Point

@@ -73,9 +73,12 @@ noncomputable abbrev reading := (b.localReader ids).reading b.w.traces
 abbrev Earlier (ds : List Declaration) (limit : Nat) :=
   Point.InPrefix key params b.events (b.reading ids) ds limit
 
-abbrev Blocks (Γ : Context) (limit : Nat) :=
+/-- Changing observations at unpublished slots does not change the
+checked types that an already completed block provides. -/
+def Blocks (Γ : Context) (limit : Nat) :=
+  ∀ {Δ : Context}, Δ.1.constType = Γ.1.constType →
   Judgment.LocalTypes key params b.w.publicValues b.w.traces b.events (b.localReader ids)
-    Γ log limit (fun i => i ∈ [211,212,213,214,242])
+    Δ log limit (fun i => i ∈ [211,212,213,214,242])
 
 end Batch
 end VLean.K.History
