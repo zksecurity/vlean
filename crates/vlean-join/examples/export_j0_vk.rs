@@ -1,4 +1,4 @@
-//! Export the application-facing AIRs of J0 (default), J (--recursive) L (--link), or K (--kernel OUTPUT_DIRECTORY).
+//! Export the application-facing AIRs of J0 (default), J (--recursive), L (--link), or K (--kernel OUTPUT_DIRECTORY).
 #[path = "export_j0_vk/kernel.rs"]
 mod kernel;
 #[path = "export_j0_vk/link.rs"]

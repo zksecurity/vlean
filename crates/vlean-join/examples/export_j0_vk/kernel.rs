@@ -551,7 +551,7 @@ def concreteCircuit : Option OracleCircuit := decodeCircuit (fun _ => #[])
 \nend VLean.K.Generated",
         params.l_skip, params.w_stack
     )?;
-    let inventory = literals::inventory(&kernel, &airs[..provider])?;
+    let (inventory, slots) = literals::inventory(&kernel, &airs[..provider])?;
     fs::create_dir_all(dir)?;
     for (i, mut module) in modules.into_iter().enumerate() {
         writeln!(module, "]\n\nend VLean.K.Generated")?;
@@ -559,5 +559,6 @@ def concreteCircuit : Option OracleCircuit := decodeCircuit (fun _ => #[])
     }
     fs::write(dir.join("Generated.lean"), out)?;
     fs::write(dir.join("LiteralInventory.md"), inventory)?;
+    fs::write(dir.join("CandidateSlots.lean"), slots)?;
     Ok(())
 }
