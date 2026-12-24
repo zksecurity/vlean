@@ -122,6 +122,30 @@ theorem scan_distinct {arena : Array Digest} {l : List Nat} {seen : Array F}
 
 variable {params : Array F}
 
+/-- The parameters that sign a list of digests satisfy the two facts about
+the pins when the digests at the roots of the pins have distinct first
+limbs. -/
+theorem Pins.of_signed {digests : Array Digest} {entry : Nat → Digest}
+    (listed : ∀ i < 15, digests[root i]? = some (entry i))
+    (distinct : ∀ i < 15, ∀ j < 15, (entry i)[0] = (entry j)[0] → i = j) :
+    Pins (Generated.signedParams digests) := by
+  have slots : ∀ i < 15, ∀ (l : Nat) (bound : l < 8),
+      cell (Generated.signedParams digests) (pin i + 2 * l) = (entry i)[l] ∧
+      cell (Generated.signedParams digests) (pin i + 1 + 2 * l) = -(entry i)[l] := by
+    intro i lt l bound
+    have signed := signedParams_slots_of_lookup (listed i lt) ⟨l, bound⟩
+    rw [pin_root i lt, show 16 * root i + 1 + 2 * l = 16 * root i + 2 * l + 1 by omega]
+    exact ⟨congrArg (fun slot : Option F => slot.getD 0) signed.1,
+      congrArg (fun slot : Option F => slot.getD 0) signed.2⟩
+  constructor
+  · intro i lt l bound
+    rw [(slots i lt l bound).1, (slots i lt l bound).2]
+  · intro i lt j bound same
+    have first := (slots i lt 0 (by decide)).1
+    have second := (slots j bound 0 (by decide)).1
+    rw [Nat.mul_zero, Nat.add_zero] at first second
+    exact distinct i lt j bound (by rw [← first, ← second]; exact same)
+
 /-- The parameters of an accepted arena satisfy the two facts about the
 pins. -/
 theorem Pins.of_setupResult {arena : Array Digest} (done : setupResult arena = some params) :
@@ -137,32 +161,35 @@ theorem Pins.of_setupResult {arena : Array Digest} (done : setupResult arena = s
     | some digests =>
       have paramsEq : params = Generated.signedParams digests := (Option.some.inj done).symm
       subst paramsEq
-      have slots : ∀ i < 15, ∃ digest : Digest, arena[node i]? = some digest ∧
-          ∀ (l : Nat) (bound : l < 8),
-            cell (Generated.signedParams digests) (pin i + 2 * l) = digest[l] ∧
-            cell (Generated.signedParams digests) (pin i + 1 + 2 * l) = -digest[l] := by
-        intro i lt
-        obtain ⟨digest, listed, there⟩ := setup_mapM_lookup rootsEq (root_node i lt)
-        refine ⟨digest, there, fun l bound => ?_⟩
-        have signed := signedParams_slots_of_lookup listed ⟨l, bound⟩
-        rw [pin_root i lt, show 16 * root i + 1 + 2 * l = 16 * root i + 2 * l + 1 by omega]
-        exact ⟨congrArg (fun entry : Option F => entry.getD 0) signed.1,
-          congrArg (fun entry : Option F => entry.getD 0) signed.2⟩
-      constructor
-      · intro i lt l bound
-        obtain ⟨digest, _, limbs⟩ := slots i lt
-        rw [(limbs l bound).1, (limbs l bound).2]
+      have found : ∀ i < 15, ∃ digest : Digest,
+          digests[root i]? = some digest ∧ arena[node i]? = some digest :=
+        fun i lt => setup_mapM_lookup rootsEq (root_node i lt)
+      refine Pins.of_signed (entry := fun i => (arena[node i]?).getD EndToEnd.zero) ?_ ?_
+      · intro i lt
+        obtain ⟨digest, listed, there⟩ := found i lt
+        rw [listed, there]
+        rfl
       · intro i lt j bound same
-        obtain ⟨first, atFirst, firstLimbs⟩ := slots i lt
-        obtain ⟨second, atSecond, secondLimbs⟩ := slots j bound
-        have firstLimb := (firstLimbs 0 (by decide)).1
-        have secondLimb := (secondLimbs 0 (by decide)).1
-        rw [Nat.mul_zero, Nat.add_zero] at firstLimb secondLimb
-        rw [firstLimb, secondLimb] at same
+        obtain ⟨first, _, atFirst⟩ := found i lt
+        obtain ⟨second, _, atSecond⟩ := found j bound
+        simp only [atFirst, atSecond, Option.getD_some] at same
         exact distinct i j (node i) (node j) first second
           (by simpa using address_node i lt) (by simpa using address_node j bound)
           atFirst atSecond same
   · cases done
+
+/-- The two facts about the pins as a test on a parameter array. -/
+def checkPins (params : Array F) : Bool :=
+  ((List.range 15).all fun i => (List.range 8).all fun l =>
+    cell params (pin i + 1 + 2 * l) == -cell params (pin i + 2 * l)) &&
+  (List.range 15).all fun i => (List.range 15).all fun j =>
+    i == j || cell params (pin i) != cell params (pin j)
+
+theorem pins_of_check (checked : checkPins params = true) : Pins params := by
+  simp only [checkPins, Bool.and_eq_true, List.all_eq_true, List.mem_range, beq_iff_eq,
+    Bool.or_eq_true, bne_iff_ne] at checked
+  exact ⟨fun i lt l bound => checked.1 i lt l bound,
+    fun i lt j bound same => (checked.2 i lt j bound).resolve_right (fun ne => ne same)⟩
 
 -- Keep the generated data folded while the setup program is opened.
 attribute [local irreducible] SetupData.steps SetupData.literals SetupData.roots replaySetup
