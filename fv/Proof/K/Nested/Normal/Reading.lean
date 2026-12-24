@@ -58,6 +58,33 @@ theorem represents_repNames (nu : Nat) (large : Bool) : Represents (repNames nu 
 theorem readTerm_repNames (nu : Nat) (large : Bool) (e : VLean.Expr) :
     term (repNames nu large) id e = encode (repFormals nu large) e := rfl
 
+/-- The universe names of a stage bundle of a block, by its `ps` code. -/
+theorem formalsAt_block (b : Core.Families.Block) (ps : Swirl.F) :
+    formalsAt b.numUniverses b.large ps =
+      if ps = 0 then formals b.numUniverses else recursorFormals b := rfl
+
+/-- The level representation as one name assignment for every number of
+universes: index zero is the elimination universe of a large block, and
+the index `j + L` is the universe `j` of the block. -/
+def commonNames (large : Bool) : Names :=
+  { indexNames with
+    levelParam := fun i =>
+      if large && i == 0 then motiveName else indexNames.levelParam (i - large.toNat) }
+
+theorem represents_commonNames (nu : Nat) (large : Bool) :
+    Represents (commonNames large) nu large := by
+  refine ⟨fun _ => rfl, fun i below => ?_⟩
+  cases large with
+  | false =>
+    have inside : i < nu := by simpa using below
+    simp [commonNames, repFormals, formals, indexNames, inside]
+  | true =>
+    cases i with
+    | zero => rfl
+    | succ j =>
+      have inside : j < nu := by simpa using below
+      simp [commonNames, repFormals, formals, indexNames, inside]
+
 /-! ## Raw preimages -/
 
 /-- The stored term with every universe index lowered by `lo`. -/

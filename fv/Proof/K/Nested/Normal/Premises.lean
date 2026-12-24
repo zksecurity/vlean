@@ -114,6 +114,17 @@ def stageOf (b : Nat) : Nat := if b ≤ 2 then b else b - 1
 /-- The `ps` code of a bundle. -/
 def psOf (b : Nat) : F := if b ≤ 2 then 0 else 1
 
+/-- The keyed buses carry the stage of a bundle as its index less its `ps`
+code. -/
+theorem stageOf_code (b : F) : (b - psOf b.val).val = stageOf b.val := by
+  by_cases low : b.val ≤ 2
+  · simp only [psOf, stageOf, low, ↓reduceIte, sub_zero]
+  · simp only [psOf, stageOf, low, ↓reduceIte]
+    rw [Fin.val_sub]
+    have := b.isLt
+    change (2013265921 - 1 + b.val) % 2013265921 = b.val - 1
+    omega
+
 /-! ## The table premises are satisfiable -/
 
 /-- Without stored rows every identifier reads as the default term. -/

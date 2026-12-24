@@ -119,9 +119,47 @@ structure Reads (names : Names) (d : Decoders) (traces : List (Option Trace))
   endsSort : ∀ {e res : F}, ((262, [e, res]), (1 : F)) ∈ events →
     res = bit (endsInSort (readTerm names d traces e))
 
+/-- The relations that typing and comparison read at a bundle `b`. Their
+keyed requests carry the stage code `b - ps(b)` and the parameter-list code
+`ps(b)`, and they read non-proof heads at result one only. -/
+structure BundleReads (names : Names) (d : Decoders) (traces : List (Option Trace))
+    (events : List Event) (block first b : F) (stage : Core.Families.Context)
+    (ps : List ConLeche.Name) (view : ConLeche.Env) : Prop where
+  headNormal : ∀ {h e nf : F},
+    ((257, [block, first, b - psOf b.val, psOf b.val, h, e, nf]), (1 : F)) ∈ events →
+    HeadNormalAt stage ps (readTerm names d traces e) (readTerm names d traces nf)
+  headReduction : ∀ {h e e2 : F}, ((255, [h, e, e2]), (1 : F)) ∈ events →
+    HeadReduction (readTerm names d traces e) (readTerm names d traces e2)
+  rigid : ∀ {e : F}, ((258, [block, first, b - psOf b.val, psOf b.val, e]), (1 : F)) ∈ events →
+    EncodedRigid stage ps (readTerm names d traces e)
+  nonProof : ∀ {e : F}, ((261, [block, first, b, e, 1]), (1 : F)) ∈ events →
+    nonProofHead view (readTerm names d traces e) = true
+
+theorem bit_one {x : Bool} (one : (1 : F) = bit x) : x = true := by
+  cases x
+  · exact absurd one (by decide)
+  · rfl
+
 section Block
 variable {names : Names} {block first : F} {nu : Nat} {large : Bool}
   {stage : Nat → Core.Families.Context} {view : Nat → ConLeche.Env}
+
+/-- The meanings at one bundle, at the stage, the universe names and the
+view of that bundle. -/
+theorem Reads.bundle (reads : Reads names d traces events block first nu large stage view)
+    (b : F) :
+    BundleReads names d traces events block first b (stage (stageOf b.val))
+      (formalsAt nu large (psOf b.val)) (view (stageOf b.val)) where
+  headNormal sent := stageOf_code b ▸ reads.headNormal sent
+  headReduction sent := reads.headReduction sent
+  rigid sent := stageOf_code b ▸ reads.rigid sent
+  nonProof sent := bit_one (reads.nonProof sent)
+
+/-- A positive answer of the sort telescope test. -/
+theorem Reads.endsSort_one (reads : Reads names d traces events block first nu large stage view)
+    {e : F} (sent : ((262, [e, 1]), (1 : F)) ∈ events) :
+    endsInSort (readTerm names d traces e) = true :=
+  bit_one (reads.endsSort sent)
 
 /-- The eight meanings from the checked rows of the family, the readings
 of the outside buses, and the tables of the block. -/
