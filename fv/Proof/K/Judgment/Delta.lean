@@ -19,17 +19,9 @@ local notation "k" => Swirl.Expr.lit
 def checkInventory (key : OracleCircuit) : Bool :=
   checkRow key && checkValueProviders key && Constants.checkDeclarationRanks key
 
-/-- Interpret the ConstValue at its unit request. An import uses the bound
-value opening at rank zero. A local definition uses the judgments strictly
-below the positive rank of its matching provider. -/
-structure ReadsConstValue (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
+/-- Use smaller judgments only, up to the actual local definition rank. -/
+structure LocalValues (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) : Prop where
-  imported : ∀ {slot value : F} {trace : Trace} {j : Nat} {fields : List F}
-      {a : Air} {r : Frame} {out : List Event},
-    ((25, [slot, value, 0]), (1 : F)) ∈ events →
-    Stores.ReadAt traces .slot trace j slot fields →
-    ImportedValue key params events slot value a r out →
-    Γ.1.constValue (d.slot slot) (readExpr d traces value) 0
   localDef : ∀ {slot value rank : F} {trace : Trace} {j : Nat} {fields : List F}
       {a : Air} {r : Frame} {out : List Event},
     ((25, [slot, value, rank]), (1 : F)) ∈ events →
@@ -37,6 +29,17 @@ structure ReadsConstValue (key : OracleCircuit) (params : Array F) (pvs : List (
     LocalValue key params events slot value rank a r out →
     Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
     Γ.1.constValue (d.slot slot) (readExpr d traces value) rank.val
+
+/-- Rank-zero values are read from imported definitions. -/
+structure ReadsConstValue (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
+    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) : Prop
+    extends LocalValues key params pvs traces events d Γ where
+  imported : ∀ {slot value : F} {trace : Trace} {j : Nat} {fields : List F}
+      {a : Air} {r : Frame} {out : List Event},
+    ((25, [slot, value, 0]), (1 : F)) ∈ events →
+    Stores.ReadAt traces .slot trace j slot fields →
+    ImportedValue key params events slot value a r out →
+    Γ.1.constValue (d.slot slot) (readExpr d traces value) 0
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}

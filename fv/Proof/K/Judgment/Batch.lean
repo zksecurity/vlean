@@ -152,7 +152,7 @@ theorem inst_of_batch (inv : Inventory key)
   exact Instantiation.inst_of_request batch inv.inst inv.expressions agree arrays gets req
 
 /-- A hypothesis on imported entries applies only to actual import cores.
-The rank-zero judgment rules and the imported declaration types all
+The rank-zero judgments and imported declaration types and values
 use those prior facts in this context. -/
 theorem judgments_of_batch
     (keys : KeyChecks key) (exports : ExportCore.checkInventory key = true)
@@ -170,7 +170,7 @@ theorem judgments_of_batch
       Γ.1.kind (d.slot i) = .ctorSlot → kind = 5)
     (kinds : Equality.SlotKinds Γ.1 d events)
     (locals : LocalTypes key params pvs traces events d Γ log)
-    (values : Delta.ReadsConstValue key params pvs traces events d Γ)
+    (values : Delta.LocalValues key params pvs traces events d Γ)
     (rules : Remaining key params pvs traces events (d.reading traces) Γ (2 ^ 28)) :
     Point.Below key params pvs traces events (d.reading traces) Γ (2 ^ 28) ∧
     ∀ {i digest}, ((120, i :: digest), (1 : F)) ∈ events →
@@ -212,6 +212,8 @@ theorem judgments_of_batch
   have declarations : Constants.ReadsConstType key params pvs traces events d Γ :=
     readsConstType_of_local inv.declarations batch replay compress good imports
       store.external store.slots locals
+  have valueReads := readsConstValue_of_local inv.declarations batch replay compress good
+    imports store.external store.slots values
   have rows := below_of_rows inv.boundary (.of_replay replay) compress good imports operands
     (fun _ h => h.judgment) inv.inferRule routing inv.leaves leaves inv.judgments
     inv.apps inv.single inv.reductions inv.lets inv.binders localStore inst
@@ -222,7 +224,7 @@ theorem judgments_of_batch
     store.levels
     inv.constants inv.literalRows
     (.of_pins store.external.address pins types store.bounded) levelInst declarations
-    inv.delta natOp values rules
+    inv.delta natOp valueReads rules
   exact ⟨rows, fun sent => backed_of_judgment_export keys inv.boundary inv.levelFact exports
     batch replay compress good (fun _ e => e.of_rows good operands routing rows) sent⟩
 

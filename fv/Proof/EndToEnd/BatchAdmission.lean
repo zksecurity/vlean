@@ -43,7 +43,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (kinds : K.Judgment.Equality.SlotKinds Γ.1 (decoder key params events slot w.traces) events)
     (locals : K.Judgment.LocalTypes key params w.publicValues w.traces events
       (decoder key params events slot w.traces) Γ (logOf p seen))
-    (values : K.Judgment.Delta.ReadsConstValue key params w.publicValues w.traces events
+    (values : K.Judgment.Delta.LocalValues key params w.publicValues w.traces events
       (decoder key params events slot w.traces) Γ)
     (steps : K.Judgment.Remaining key params w.publicValues w.traces events
       ((decoder key params events slot w.traces).reading w.traces) Γ (2 ^ 28))

@@ -8,9 +8,7 @@ private def editProvider (key : OracleCircuit) (edit : Air → Air) : OracleCirc
   { key with circuit := { key.circuit with
     airs := key.circuit.airs.map fun a => if a.id == 51 then edit a else a } }
 
-def checkConcrete : IO Unit := do
-  let some key := Generated.decodeCheckedKernel Generated.candidateSlots
-    | throw (IO.userError "K candidate slot decoding failed")
+def checkConcrete (key : OracleCircuit) : IO Unit := do
   let some air := key.circuit.airs[51]?
     | throw (IO.userError "K candidate AIR 51 is missing")
   unless air.id == 51 && checkImportValue key && Judgment.Delta.checkValueProviders key do
@@ -31,10 +29,4 @@ def checkConcrete : IO Unit := do
     throw (IO.userError "An imported value guard accepted a damaged AIR 51")
   IO.println "Matched AIR 51 on the generated K key and rejected four damaged variants"
 
-#eval checkConcrete
-
 end VLean.K.Slot.ImportValue
-
-#print axioms VLean.K.Slot.Interface.value_opening
-#print axioms VLean.K.Slot.ValueOpening.typeOpening
-#print axioms VLean.K.Slot.value_of_import

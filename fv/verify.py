@@ -1597,6 +1597,7 @@ def check_proof_theorems(extra, sandboxed):
         ],
         "Proof.K.Judgment.DeclarationTypes": [
             "VLean.K.Judgment.readsConstType_of_local",
+            "VLean.K.Judgment.readsConstValue_of_local",
         ],
         "Proof.K.Shape": [
             "VLean.K.Shape.ReadsNatOp.of_records",
@@ -1736,6 +1737,13 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Judgment.Stuck.recMany_row",
             "VLean.K.Judgment.Stuck.recOne_row",
             "VLean.K.Judgment.Stuck.recOpaque_row",
+        ],
+        "Proof.K.Slot.ImportValue": [
+            "VLean.K.Slot.value_of_import",
+        ],
+        "Proof.K.Slot.ImportValue.Opening": [
+            "VLean.K.Slot.ValueOpening.typeOpening",
+            "VLean.K.Slot.Interface.value_opening",
         ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",

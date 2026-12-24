@@ -1,5 +1,6 @@
 import Proof.K.Judgment.Constants
-import Proof.K.Slot.BoundOpening
+import Proof.K.Slot.ImportValue
+import Proof.K.Judgment.Delta
 import Proof.K.Slot.RecChain
 
 /-! Interpretation of ConstType in a batch context. Earlier entries
@@ -11,6 +12,7 @@ namespace VLean.K.Judgment
 open Swirl Core.Families J0 Expressions
 
 structure DeclarationInventory (key : OracleCircuit) : Prop where
+  values : Slot.checkImportValue key = true
   types : Slot.checkTypes key = true
   owner : Slot.checkOwner key = true
   sources : Slot.checkSources key = true
@@ -20,12 +22,14 @@ structure DeclarationInventory (key : OracleCircuit) : Prop where
   quotients : Slot.Interface.checkQuotients key = true
   chains : Slot.RecChain.checkInventory key = true
 
-/-- An import is available at rank zero. Both judgments and declaration
-types are read in the same context and with the same digest readers. -/
+/-- An import is available at rank zero. Judgments, types and values
+are read in the same context and with the same digest readers. -/
 structure EntryMeaning (Γ : Context) (refs : References) (log : Log) (e : Entry) : Prop where
   judgment : Meaning Γ (readDigest log refs) log e
   type : ∀ {arity digest}, Slot.TypeOpening log e.info arity digest →
     Γ.1.constType (refs.slot e.address) arity.val (readDigest log refs digest) 0
+  value : ∀ {arity ty digest}, Slot.ValueOpening log e.info arity ty digest →
+    Γ.1.constValue (refs.slot e.address) (readDigest log refs digest) 0
 
 /-- Obligation only for locally admitted declarations. The induction
 hypothesis stops at the rank of the type, which may be earlier than
@@ -70,5 +74,26 @@ theorem readsConstType_of_local
   obtain ⟨_, _, _, _, _, _, _, _, _, _, sent, position, le, bound, source, address, opened⟩ :=
     record.local_source zero batch inv.owner inv.sources inv.spans replay compress
   exact locals req sent zero le bound position source address opened below
+
+/-- The same prior entry binds both the definition's type and its value.
+The two store indices need not be shared across batches. -/
+theorem readsConstValue_of_local
+    {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+    {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
+    {d : Decoders} {refs : References} {arena : Nat → Vector F 8} {log : Log} {Γ : Context}
+    (inv : DeclarationInventory key)
+    (batch : Batch key params pvs heights traces events)
+    (replay : ExportCore.SetupReplay arena params log) (compress : UnitCompressLogged log events)
+    (good : ¬Bad log) (imports : ImportsBacked log (EntryMeaning Γ refs log) events)
+    (external : OpenExpr.ExternalReads d refs log traces events)
+    (slots : d.slot = refs.slot ∘ Address.read traces)
+    (locals : Delta.LocalValues key params pvs traces events d Γ) :
+    Delta.ReadsConstValue key params pvs traces events d Γ := by
+  refine ⟨locals, ?_⟩
+  intro id value trace j fields a r out _ _ provider
+  obtain ⟨entry, arity, ty, digest, valid, addr, opened, read⟩ :=
+    Slot.value_of_import batch inv.values replay compress good imports external provider
+  rw [slots, Function.comp_apply, ← addr, ← read]
+  exact valid.value opened
 
 end VLean.K.Judgment

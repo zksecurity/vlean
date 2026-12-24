@@ -112,20 +112,23 @@ theorem entryMeaning_of_fact {Γ : Context} {refs : References}
     (derived : ∀ e, Exported log events e → Meaning Γ (readDigest log refs) log e) :
     EntryMeaning Γ refs log (route.entry params r) := by
   have setup := Setup.of_replay replay
+  have info : (route.entry params r).info = paramDigest params 304 := by
+    have listed : route ∈ routes.filter (fun t => decide (t.air ∈ [37,39,41,43,45])) :=
+      List.mem_filter.mpr ⟨provider.listed, decide_eq_true selected⟩
+    change route ∈ [_,_,_,_,_] at listed
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
+    rcases listed with rfl | rfl | rfl | rfl | rfl <;> exact read_params params r 304
   constructor
   · by_cases eq : route.air = 45
     · exact fun opened => (level_not_expression levels member provider eq setup compress good opened).elim
     have expr : route.air ∈ [37,39,41,43] := by simp at selected ⊢; tauto
     exact derived _ (export_of_provider keys checked member provider expr setup compress)
-  · have info : (route.entry params r).info = paramDigest params 304 := by
-      have listed : route ∈ routes.filter (fun t => decide (t.air ∈ [37,39,41,43,45])) :=
-        List.mem_filter.mpr ⟨provider.listed, decide_eq_true selected⟩
-      change route ∈ [_,_,_,_,_] at listed
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
-      rcases listed with rfl | rfl | rfl | rfl | rfl <;> exact read_params params r 304
-    intro arity digest opened
+  · intro arity digest opened
     rw [info] at opened
     exact (fact_has_no_type good (fact_header replay) opened).elim
+  · intro arity ty digest opened
+    rw [info] at opened
+    exact (fact_has_no_type good (fact_header replay) opened.typeOpening).elim
 
 /-- A JudgmentExport request authenticates the same entry and facts
 that rank-zero imports in later batches use. -/

@@ -18,6 +18,7 @@ import Proof.K.LevelNorm.Inventory
 import Proof.K.LevelMax
 import Proof.K.Spans.Inventory
 import Proof.K.Slot.Quotient
+import Proof.K.Slot.ImportValue.Check
 import Proof.K.Slot.RecChain
 import Proof.K.Shape.Witness
 import Proof.K.Literals.Bounded.Layout
@@ -190,6 +191,7 @@ def checkConcrete : IO Unit := do
   unless Slot.checkInventory candidate && Slot.checkOwner candidate && checkSlotMutations candidate do
     throw (IO.userError "K slot checks or mutation controls failed")
   IO.println "Matched AIR 11 slot constraints and owner requests and rejected five invalid key variants"
+  Slot.ImportValue.checkConcrete candidate
   unless Slot.checkSources candidate && Slot.checkTypes candidate &&
       Spans.checkInventory candidate && Slot.checkImportTypes candidate &&
       Slot.Interface.checkInventory candidate && Slot.Interface.checkQuotients candidate &&
