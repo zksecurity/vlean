@@ -107,7 +107,8 @@ def decodeAirs (data : Array (Array String))
     (slots : Nat → Array SetupSlot := fun _ => #[]) : Option (List Air) := do
   let mut airs := #[]
   for i in [:data.size] do
-    let air ← decodeAir data[i]! (slots i)
+    let chunks ← data[i]?
+    let air ← decodeAir chunks (slots i)
     guard (air.id == i)
     airs := airs.push air
   return airs.toList

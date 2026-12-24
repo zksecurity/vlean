@@ -1,9 +1,12 @@
 //! Compact export of the production K key. The only omitted AIR is Poseidon2.
+#[path = "kernel/literals.rs"]
+mod literals;
 use std::{
     cell::RefCell, collections::BTreeMap, fmt::Write, fs, mem::offset_of, path::Path, sync::Arc,
 };
 
 use openvm_recursion_circuit::transcript::poseidon2::Poseidon2Cols;
+use openvm_stark_backend::StarkEngine;
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use vlean_circuit::{
     air::{Bus, Cell, Column, E},
@@ -27,6 +30,7 @@ const COMMAND: &str =
 fn check_provider(key: &AirKey) -> Result<()> {
     type Cols = Poseidon2Cols<u8, 1>;
     let d = &key.symbolic_constraints;
+    let input = offset_of!(Cols, inner.inputs);
     let permute = offset_of!(Cols, permute_mult);
     let compress = offset_of!(Cols, compress_mult);
     // The final full round's post-state occupies the last 16 sub-AIR columns.
@@ -52,7 +56,7 @@ fn check_provider(key: &AirKey) -> Result<()> {
         for (&idx, col) in x
             .message
             .iter()
-            .zip((0..16).chain(output..output + output_len))
+            .zip((input..input + 16).chain(output..output + output_len))
         {
             ensure!(
                 is_cur(&nodes[idx], col),
@@ -347,6 +351,48 @@ fn encode_air(key: &AirKey, air: usize) -> Result<String> {
     Ok(out)
 }
 
+/// Independent evaluation of the production DAG. A small checksum covers the
+/// ordered constraints, bus IDs, weights, signed counts and message limbs.
+fn samples(key: &AirKey) -> u64 {
+    let d = &key.symbolic_constraints;
+    let width = key.params.width.common_main;
+    let mut checksum = 0u64;
+    let mut word = |n| checksum = (48271 * checksum + n) % 2147483647;
+    for (first, last) in [(true, false), (false, false), (false, true)] {
+        let cur = (0..width).map(|i| F::from_usize(i + 1)).collect::<Vec<_>>();
+        let next = (0..width)
+            .map(|i| -F::from_usize(i + 2))
+            .collect::<Vec<_>>();
+        let pv = (0..key.params.num_public_values)
+            .map(|i| F::from_usize(37 * i + 11))
+            .collect::<Vec<_>>();
+        let values = vlean_prove::kernel::interactions::eval_all(
+            &d.constraints.nodes,
+            &cur,
+            &next,
+            &pv,
+            first,
+            last,
+        );
+        let value = |i: usize| u64::from(values[i].as_canonical_u32());
+        word(d.constraints.constraint_idx.len() as u64);
+        for &root in &d.constraints.constraint_idx {
+            word(value(root));
+        }
+        word(d.interactions.len() as u64);
+        for x in &d.interactions {
+            word(u64::from(x.bus_index));
+            word(u64::from(x.count_weight));
+            word(value(x.count));
+            word(x.message.len() as u64);
+            for &root in &x.message {
+                word(value(root));
+            }
+        }
+    }
+    checksum
+}
+
 fn header(out: &mut String, imports: &str) -> Result<()> {
     writeln!(
         out,
@@ -390,6 +436,7 @@ pub(super) fn export(dir: &Path) -> Result<()> {
     let mut shapes = String::new();
     let mut modules = Vec::new();
     let mut request_slots = 0;
+    let mut checksums = Vec::new();
     for (i, a) in airs.iter().enumerate() {
         let w = &a.params.width;
         ensure!(
@@ -437,6 +484,7 @@ pub(super) fn export(dir: &Path) -> Result<()> {
         let out = modules.last_mut().expect("AIR data module");
         writeln!(out, "  #[ -- {i} {}", kernel.air_name(i).unwrap())?;
         let encoded = encode_air(a, i)?;
+        checksums.push(samples(a));
         for chunk in encoded.as_bytes().chunks(STRING_CHUNK) {
             writeln!(out, "    \"{}\",", std::str::from_utf8(chunk)?)?;
         }
@@ -455,8 +503,15 @@ pub(super) fn export(dir: &Path) -> Result<()> {
     writeln!(out, "def limits : List HeightLimit := [")?;
     for limit in &vk.inner.trace_height_constraints {
         ensure!(
-            limit.coefficients.len() == airs.len(),
-            "malformed K height limit"
+            limit.coefficients.len() == airs.len()
+                && limit
+                    .coefficients
+                    .iter()
+                    .map(|&x| u64::from(x))
+                    .sum::<u64>()
+                    .checked_mul(stock_limit)
+                    .is_some(),
+            "unsupported K height limit"
         );
         writeln!(out, "  ⟨{:?}, {}⟩,", limit.coefficients, limit.threshold)?;
     }
@@ -471,27 +526,38 @@ pub(super) fn export(dir: &Path) -> Result<()> {
     )?;
     writeln!(out, "def providerAir : Nat := {provider}")?;
     writeln!(out, "def compressionRequestSlots : Nat := {request_slots}")?;
+    writeln!(out, "def sampleChecksums : List Nat := [")?;
+    for chunk in checksums.chunks(12) {
+        let line = chunk
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        writeln!(out, "  {line},")?;
+    }
+    writeln!(out, "]\n")?;
     writeln!(
         out,
-        "\n/-- Concrete K literals, with only the final Poseidon2 provider omitted. -/"
-    )?;
-    writeln!(
-        out,
-        "def concreteCircuit : Option OracleCircuit := do
-  let airs ← decodeAirs ({data})
+        "def decodeCircuit (slots : Nat → Array SetupSlot) : Option OracleCircuit := do
+  let airs ← decodeAirs ({data}) slots
+  guard (airs.length == providerAir)
   return {{
     circuit := ⟨shapes, airs, {}, {max_log}, {}, limits⟩
     compressBus := compressBus
     stockLimit := {stock_limit}
   }}
+\n/-- Concrete K literals, with only the final Poseidon2 provider omitted. -/
+def concreteCircuit : Option OracleCircuit := decodeCircuit (fun _ => #[])
 \nend VLean.K.Generated",
         params.l_skip, params.w_stack
     )?;
+    let inventory = literals::inventory(&kernel, &airs[..provider])?;
     fs::create_dir_all(dir)?;
     for (i, mut module) in modules.into_iter().enumerate() {
         writeln!(module, "]\n\nend VLean.K.Generated")?;
         fs::write(dir.join(format!("Data{i}.lean")), module)?;
     }
     fs::write(dir.join("Generated.lean"), out)?;
+    fs::write(dir.join("LiteralInventory.md"), inventory)?;
     Ok(())
 }
