@@ -40,7 +40,7 @@ def psCode (b : F) : F := if b.val ≤ 2 then 0 else 1
 /-- The stage and view index of bundle `b`. -/
 def stageCode (b : F) : F := b - psCode b
 
-abbrev Unit (events : List Event) (bus : Nat) (args : List F) : Prop :=
+abbrev UnitRequest (events : List Event) (bus : Nat) (args : List F) : Prop :=
   ((bus, args), (1 : F)) ∈ events
 
 /-- The unit lookups of the comparison rules on the buses of the `view` and
@@ -51,18 +51,18 @@ each read at the declaration's own parameters, which bound the raw value. -/
 structure Reads (events : List Event) (d : Decoders) (traces : List (Option Trace))
     (block first b : F) (B : Bundle) : Prop where
   viewDefn : ∀ {lvl slot arity ty value},
-    Unit events 243 [block, first, lvl, slot, arity, ty, value] → lvl.val ≤ (stageCode b).val →
+    UnitRequest events 243 [block, first, lvl, slot, arity, ty, value] → lvl.val ≤ (stageCode b).val →
     ∃ (cv : ConLeche.ConstantVal) (hint : ConLeche.ReducibilityHint),
       B.view.find? (indexNames.constant (d.slot slot)) =
         some (.defnInfo cv (encode cv.levelParams (readExpr d traces value)) hint) ∧
       cv.levelParams.length = arity.val ∧
       cv.type = encode cv.levelParams (readExpr d traces ty) ∧
       Core.exprLpb (readExpr d traces value) ≤ arity.val
-  rigid : ∀ {e}, Unit events 258 [block, first, stageCode b, psCode b, e] →
+  rigid : ∀ {e}, UnitRequest events 258 [block, first, stageCode b, psCode b, e] →
     EncodedRigid B.stage B.params (readTerm B.names d traces e)
-  headReduction : ∀ {h e e'}, Unit events 255 [h, e, e'] →
+  headReduction : ∀ {h e e'}, UnitRequest events 255 [h, e, e'] →
     HeadReduction (readTerm B.names d traces e) (readTerm B.names d traces e')
-  nonProof : ∀ {e}, Unit events 261 [block, first, b, e, 1] →
+  nonProof : ∀ {e}, UnitRequest events 261 [block, first, b, e, 1] →
     nonProofHead B.view (readTerm B.names d traces e) = true
 
 /-- The inventories of the shared helper providers. -/
@@ -91,7 +91,7 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
 local notation "v" => cell r.cur
 
 theorem instList (set : Setting key params pvs heights traces events d) (names : Names)
-    {e xs out : F} (sent : Unit events 166 [e, xs, 0, out]) :
+    {e xs out : F} (sent : UnitRequest events 166 [e, xs, 0, out]) :
     readTerm names d traces out =
       (readTerm names d traces e).instantiateList (readTerms names d traces xs) :=
   ArrayOps.npInstL_of_request set.store set.checks.list set.checks.get set.checks.take

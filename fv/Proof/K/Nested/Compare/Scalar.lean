@@ -24,7 +24,7 @@ local notation "v" => cell r.cur
 theorem npLS_of_request (set : Setting key params pvs heights traces events d)
     (checked : Judgment.Normal.checkBus key 266 lsMembers = true)
     {names : Names} (distinct : Function.Injective names.levelParam)
-    {x y : F} (sent : Unit events 266 [x, y]) :
+    {x y : F} (sent : UnitRequest events 266 [x, y]) :
     LevelShape (readTerm names d traces x) (readTerm names d traces y) := by
   induction size : sizeOf (readTerm names d traces x) using Nat.strong_induction_on
       generalizing x y with
@@ -72,7 +72,7 @@ private theorem one_name {ps : List ConLeche.Name} (arity : ps.length = (1 : F).
 
 private theorem wrapped_of_reads {block first b lvl slot ty value : F}
     (reads : Reads events d traces block first b B) (stored : lvl.val ≤ (stageCode b).val)
-    (sent : Unit events 243 [block, first, lvl, slot, 1, ty, value])
+    (sent : UnitRequest events 243 [block, first, lvl, slot, 1, ty, value])
     {a bb second app arg target : VLean.Expr} {w u : Level}
     (typeEq : readExpr d traces ty = .pi a (.pi bb (.sort w)))
     (valueEq : readExpr d traces value = .lam (.sort (.param 0)) (.lam second (.bvar 1)))
@@ -92,7 +92,7 @@ private theorem wrapped_of_reads {block first b lvl slot ty value : F}
 /-- The view entry of a stored type alias: a monomorphic definition of a sort. -/
 private theorem alias_of_reads {block first b lvl slot ty value : F}
     (reads : Reads events d traces block first b B) (stored : lvl.val ≤ (stageCode b).val)
-    (sent : Unit events 243 [block, first, lvl, slot, 0, ty, value]) {u : Level}
+    (sent : UnitRequest events 243 [block, first, lvl, slot, 0, ty, value]) {u : Level}
     (typeEq : readExpr d traces ty = .sort u) :
     ValueAliasAt B.view (indexNames.constant (d.slot slot)) (readTerm B.names d traces value) := by
   obtain ⟨cv, hint, found, arity, type, bound⟩ := reads.viewDefn sent stored
@@ -226,7 +226,7 @@ private theorem head_of_live {right : Bool} (live : Active params events (head r
 /-- A unit `NpScalar(K, b, h, x, y)` lookup. -/
 theorem npScalar_of_request (checked : checkInventory key = true) {block first b h x y : F}
     (reads : Reads events d traces block first b B)
-    (sent : Unit events 265 [block, first, b, h, x, y]) : ScalarMeaning B d traces x y := by
+    (sent : UnitRequest events 265 [block, first, b, h, x, y]) : ScalarMeaning B d traces x y := by
   simp only [checkInventory, buses, List.all_cons, List.all_nil, Bool.and_eq_true] at checked
   obtain ⟨_, _, scalar, shape, _⟩ := checked
   obtain ⟨m, among, r, live, message⟩ :=

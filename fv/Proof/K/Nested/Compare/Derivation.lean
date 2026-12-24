@@ -42,9 +42,9 @@ abbrev AtMeaning (B : Bundle) (d : Decoders) (traces : List (Option Trace)) (dep
 structure Below (events : List Event) (B : Bundle) (d : Decoders) (traces : List (Option Trace))
     (block first b : F) (height : Nat) : Prop where
   cmp : ∀ {h fuel depth x y}, h.val < height →
-    Unit events 263 [block, first, b, h, fuel, depth, x, y] → CmpMeaning B d traces fuel depth x y
+    UnitRequest events 263 [block, first, b, h, fuel, depth, x, y] → CmpMeaning B d traces fuel depth x y
   tele : ∀ {h fuel depth fvs a x a' y}, h.val < height →
-    Unit events 264 [block, first, b, h, fuel, depth, fvs, a, x, a', y] →
+    UnitRequest events 264 [block, first, b, h, fuel, depth, fvs, a, x, a', y] →
     TeleMeaning B d traces fuel depth fvs a x a' y
 
 /-- The terminal guard of `TelescopeComparison.last`. -/
@@ -166,14 +166,14 @@ theorem npCmp_npTele_of_request (set : Setting key params pvs heights traces eve
 theorem npCmp_of_request (set : Setting key params pvs heights traces events d)
     (checked : checkInventory key = true) {block first b h fuel depth x y : F}
     (reads : Reads events d traces block first b B)
-    (sent : Unit events 263 [block, first, b, h, fuel, depth, x, y]) :
+    (sent : UnitRequest events 263 [block, first, b, h, fuel, depth, x, y]) :
     CmpMeaning B d traces fuel depth x y :=
   (npCmp_npTele_of_request set checked reads (h.val + 1)).cmp (Nat.lt_succ_self _) sent
 
 theorem npTele_of_request (set : Setting key params pvs heights traces events d)
     (checked : checkInventory key = true) {block first b h fuel depth fvs a x a' y : F}
     (reads : Reads events d traces block first b B)
-    (sent : Unit events 264 [block, first, b, h, fuel, depth, fvs, a, x, a', y]) :
+    (sent : UnitRequest events 264 [block, first, b, h, fuel, depth, fvs, a, x, a', y]) :
     TeleMeaning B d traces fuel depth fvs a x a' y :=
   (npCmp_npTele_of_request set checked reads (h.val + 1)).tele (Nat.lt_succ_self _) sent
 
@@ -181,7 +181,7 @@ theorem npTele_of_request (set : Setting key params pvs heights traces events d)
 theorem npCmpAt_of_request (set : Setting key params pvs heights traces events d)
     (checked : checkInventory key = true) {block first b depth x y : F}
     (reads : Reads events d traces block first b B)
-    (sent : Unit events 267 [block, first, b, depth, x, y]) : AtMeaning B d traces depth x y := by
+    (sent : UnitRequest events 267 [block, first, b, depth, x, y]) : AtMeaning B d traces depth x y := by
   have routing := checked
   simp only [checkInventory, buses, List.all_cons, List.all_nil, Bool.and_eq_true] at routing
   obtain ⟨_, _, _, _, atBus, _⟩ := routing

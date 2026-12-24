@@ -24,7 +24,7 @@ local notation "v" => cell r.cur
 /-- The unit `NpInfer` lookups of height below `height` have their meaning. -/
 def InferBelow (events : List Event) (B : Bundle) (d : Decoders) (traces : List (Option Trace))
     (block first b : F) (height : Nat) : Prop :=
-  ∀ {h depth e ty : F}, h.val < height → Unit events 253 [block, first, b, h, depth, e, ty] →
+  ∀ {h depth e ty : F}, h.val < height → UnitRequest events 253 [block, first, b, h, depth, e, ty] →
     InferAt B.source B.stage B.params B.view depth.val (readTerm B.names d traces e)
       (readTerm B.names d traces ty)
 
@@ -110,7 +110,7 @@ private theorem lamStop_of_live (live : Active params events lamStop r)
 theorem npLamTele_of_request {block first b h n depth fvs t₁ x t₂ y : F}
     (reads : Reads events d traces block first b B)
     (infer : InferBelow events B d traces block first b h.val)
-    (sent : Unit events 269 [block, first, b, h, n, depth, fvs, t₁, x, t₂, y]) :
+    (sent : UnitRequest events 269 [block, first, b, h, n, depth, fvs, t₁, x, t₂, y]) :
     LamMeaning B d traces n depth fvs t₁ x t₂ y := by
   have routing := checked
   simp only [checkInventory, buses, List.all_cons, List.all_nil, Bool.and_eq_true] at routing
@@ -137,7 +137,7 @@ theorem npLamTele_of_request {block first b h n depth fvs t₁ x t₂ y : F}
 theorem npStream_of_request {block first b h depth x y : F}
     (reads : Reads events d traces block first b B)
     (infer : InferBelow events B d traces block first b h.val)
-    (sent : Unit events 268 [block, first, b, h, depth, x, y]) : StreamMeaning B d traces depth x y := by
+    (sent : UnitRequest events 268 [block, first, b, h, depth, x, y]) : StreamMeaning B d traces depth x y := by
   have routing := checked
   simp only [checkInventory, buses, List.all_cons, List.all_nil, Bool.and_eq_true] at routing
   obtain ⟨_, _, _, _, _, stream, _⟩ := routing
