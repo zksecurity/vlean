@@ -2523,6 +2523,17 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Judgment.NatProduct.powerStep_decreases",
             "VLean.K.Judgment.NatProduct.power_of_request",
         ],
+        "Proof.K.Nested.Close": [
+            "VLean.K.Nested.Close.npAbs1_of_checked_batch",
+            "VLean.K.Nested.Close.npAbsPre_of_checked_batch",
+            "VLean.K.Nested.Close.npDrop_of_checked_batch",
+            "VLean.K.Nested.Close.npCloseT_of_checked_batch",
+            "VLean.K.Nested.Close.npCloseL_of_checked_batch",
+            "VLean.K.Nested.Close.npCloseT_at_zero",
+            "VLean.K.Nested.Close.npCloseL_at_zero",
+            "VLean.K.Nested.Close.npMap_of_checked_batch",
+            "VLean.K.Nested.Close.npMap_indexed_at_zero",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

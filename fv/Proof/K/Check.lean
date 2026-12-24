@@ -1,3 +1,4 @@
+import Proof.K.Nested.Close.Check
 import Proof.K.Judgment.NatProduct.Mutations
 import Proof.K.Nested.Tele.Check
 import Proof.K.Slot.PointNames.Import
@@ -252,6 +253,7 @@ def checkConcrete : IO Unit := do
   Nested.Occur.checkConcrete candidate
   Nested.Lift.checkConcrete candidate
   Nested.Tele.checkConcrete candidate
+  Nested.Close.checkConcrete candidate
   Nested.Shift.checkConcrete candidate
   Nested.Substitution.checkConcrete candidate
   Nested.Leq.checkConcrete candidate
