@@ -14,6 +14,20 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {d : Reading} {prior : List Declaration} {Γ : Context} {limit : Nat}
   {keep : List Declaration → Context → Prop}
 
+/-- The induction may temporarily observe not-yet-published slots.
+A point admission must replay in the actual earlier context before the
+history is extended. -/
+def JudgmentsBefore (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
+    (traces : List (Option Trace)) (events : List Event) (d : Reading) (Γ : Context)
+    (limit : Nat) : Prop :=
+  ∃ Δ : Context, Below key params pvs traces events d Δ limit ∧
+    (∀ i, Fresh Γ i → Fresh Δ i) ∧
+    ∀ {auth p}, PointStep auth Δ p (publishPoint Δ p) → PointStep auth Γ p (publishPoint Γ p)
+
+theorem Below.before (h : Below key params pvs traces events d Γ limit) :
+    JudgmentsBefore key params pvs traces events d Γ limit :=
+  ⟨Γ, h, fun _ fresh => fresh, fun step => step⟩
+
 /-- At a particular point we can reuse a previous publication, or
 choose a fresh name and supply the strictly earlier judgments. The
 circuit supplies the point rule and its closure premises in the latter
@@ -26,7 +40,7 @@ def Ready (row : Occurrence key params events) (d : Reading) (pvs : List (Array 
     Fresh Γ p.index ∧ NewNames prior (.point p) ∧
     (p.name ∈ Reserved.protectedNames →
       Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) p = true) ∧
-    Below key params pvs traces events d Γ row.time ∧
+    JudgmentsBefore key params pvs traces events d Γ row.time ∧
     keep (.point p :: prior) (publishPoint Γ p)
 
 variable {slot : J0.Digest → Nat}
@@ -71,10 +85,11 @@ theorem Ready.extend {row : Occurrence key params events}
   let p := row.decl ((Judgment.decoder key params events slot traces).reading traces) name
   unfold Occurrence.decl at fresh
   rw [point_index row.member row.active row.point checks batch name] at fresh
+  obtain ⟨Δ, rows, unused, replay⟩ := ih
   have step : PointStep (fun q => q.name ∈ Reserved.protectedNames →
       Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) q = true)
       Γ p (publishPoint Γ p) :=
-    row.active.pointStep checks batch row.member row.point ih fresh auth
+    replay (row.active.pointStep checks batch row.member row.point rows (unused _ fresh) auth)
   refine ⟨.point p :: prior, publishPoint Γ p, List.suffix_cons _ _,
     .point history names step, next, p, List.mem_cons_self, ?_⟩
   have same : p.name = name := by

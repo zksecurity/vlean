@@ -46,18 +46,6 @@ theorem importedHere (setup : Setup params log) (ok : Admitted ids log ds Γ)
 
 local notation "d" => (b.localReader ids)
 
-/-- Availability at heads used by the Stuck and Normal rules. -/
-structure Heads (Γ : Context) : Prop where
-  elim : ∀ {i code tail k}, ((7, i :: code :: tail), (1 : F)) ∈ b.events →
-    Judgment.Stuck.slotTag code = some k → HasType Γ ((b.localReader ids).slot i)
-  point : ∀ {params r code tail}, Judgment.Normal.Active params b.events Judgment.Stuck.const r →
-    ((7, cell r.cur 21 :: code :: tail), (1 : F)) ∈ b.events → (code = 0 ∨ code = 3) →
-    HasType Γ ((b.localReader ids).slot (cell r.cur 21))
-  opaqueHead : ∀ {params r tail},
-    Judgment.Normal.Active params b.events Judgment.Stuck.recOpaque r → cell r.cur 165 = 1 →
-    ((7, cell r.cur 173 :: 2 :: tail), (1 : F)) ∈ b.events →
-    HasType Γ ((b.localReader ids).slot (cell r.cur 173))
-
 /-- Sources of the arity of a slot used as a recursor or an inductive.
 A local member can be read from its installed declaration. An imported
 member can be read directly from the authenticated interface. -/
@@ -79,80 +67,101 @@ theorem member_universes (ok : Admitted ids log ds Γ) {i u : F}
 
 /-- The outstanding declaration data. Rule items here are indexed by
 authenticated local rows or actual earlier entries. -/
-structure Metadata (Γ : Context) : Prop where
+structure Metadata (Γ : Context) (target : Context := Γ) : Prop where
   names : EndToEnd.Pins.Named params ids
-  recData : Judgment.Normal.ReadsRecData Γ.1 d b.events
+  recData : Judgment.Normal.ReadsRecData target.1 d b.events
   indData : ∀ {i np ni nc flag rank : F}, ((84, [i, np, ni, nc, flag, rank]), (1 : F)) ∈ b.events →
-    Γ.2.indData ((b.localReader ids).slot i) np.val ni.val nc.val flag.val
+    target.2.indData ((b.localReader ids).slot i) np.val ni.val nc.val flag.val
   ctorOf : ∀ {i family ordinal : F}, ((86, [i, family, ordinal]), (1 : F)) ∈ b.events →
-    Γ.2.ctorOf ((b.localReader ids).slot i) ((b.localReader ids).slot family) ordinal.val
+    target.2.ctorOf ((b.localReader ids).slot i) ((b.localReader ids).slot family) ordinal.val
   ctorData : ∀ {i np nf rank : F}, ((85, [i, np, nf, rank]), (1 : F)) ∈ b.events →
-    Γ.2.ctorData ((b.localReader ids).slot i) np.val nf.val rank.val
+    target.2.ctorData ((b.localReader ids).slot i) np.val nf.val rank.val
   recK : ∀ {i np rank : F}, ((83, [i, np, rank]), (1 : F)) ∈ b.events →
-    Γ.2.recK ((b.localReader ids).slot i) np.val rank.val
+    target.2.recK ((b.localReader ids).slot i) np.val rank.val
   items : RecItem.TableAgreement key params b.w.traces b.events log (references log ids.slot)
-    (b.ImportedHere ids Γ) Γ
+    (b.ImportedHere ids Γ) target
 
-structure Reads (ds : List Declaration) (Γ : Context) extends b.Metadata ids Γ where
-  heads : b.Heads ids Γ
-  published : Judgment.Grouped.Published d Γ.1 b.events
+/-- Observations at a cut. Types and values come from the admitted
+prefix. Total tests can also inspect slots used by later declarations. -/
+structure Reads (Γ Δ : Context) extends b.Metadata ids Γ Δ where
+  agreement : Agrees Γ Δ
+  types : Δ.1.constType = Γ.1.constType
+  values : Δ.1.constValue = Γ.1.constValue
+  eager : Δ.1.eagerReduce = Γ.1.eagerReduce
+  mkKind : Judgment.Quotient.ReadsMkKind Δ.1
+  publicSlots : Privacy.PublicSlots Δ.1 (b.localReader ids).slot b.w.traces
+  exprPrivacy : Privacy.ExprPrivacy Δ
+  kind : ∀ {i code tail}, ((7, i :: code :: tail), (1 : F)) ∈ b.events →
+    Δ.1.kind ((b.localReader ids).slot i) = slotMeaning code
+  inductiveSlot : ∀ {i tail}, ((7, i :: 4 :: tail), (1 : F)) ∈ b.events →
+    Δ.2.isInd ((b.localReader ids).slot i) = true
+  operator : ∀ {i cls elim}, ((147, [i, cls, elim]), (1 : F)) ∈ b.events →
+    Δ.1.natOpClass ((b.localReader ids).slot i) = cls.val ∧
+    Δ.1.eliminator ((b.localReader ids).slot i) = (elim != 0)
   member : ∀ {i kind u : F} {tail fields : List F},
     ((7, i :: kind :: u :: tail), (1 : F)) ∈ b.events →
     (((81, i :: fields), (1 : F)) ∈ b.events ∨ ((84, i :: fields), (1 : F)) ∈ b.events) →
-    b.MemberArity ids ds Γ i u
+    Δ.2.universeCount ((b.localReader ids).slot i) = u.val
+
+variable {Δ : Context}
+
+theorem Reads.classes (reads : b.Reads ids Γ Δ) : Shape.ReadsNatOp d Δ.1 b.events := by
+  refine ⟨fun sent _ => (reads.operator sent).1.symm, ?_⟩
+  intro i cls elim sent active
+  rw [(reads.operator sent).2] at active
+  exact bne_iff_ne.mp active
+
+theorem Reads.constructor_kind (reads : b.Reads ids Γ Δ) {i code : F} {tail : List F}
+    (slot : ((7, i :: code :: tail), (1 : F)) ∈ b.events)
+    (ctor : Δ.1.kind ((b.localReader ids).slot i) = .ctorSlot) : code = 5 := by
+  rw [reads.kind slot] at ctor
+  unfold slotMeaning at ctor
+  split at ctor <;> first | contradiction | exact Fin.ext (by assumption)
+
+theorem Reads.slotKinds (reads : b.Reads ids Γ Δ) :
+    Judgment.Equality.SlotKinds Δ.1 d b.events := by
+  intro i code tail slot visible
+  simp only [Core.Environment.isDefOrThm, reads.kind slot] at visible
+  unfold slotMeaning at visible
+  split at visible <;> try contradiction
+  all_goals
+    rename_i h
+    split at h <;> first | contradiction | exact .inl (Fin.ext (by assumption)) | exact .inr (Fin.ext (by assumption))
 
 private theorem slotTag_eq {code : F} {kind : Core.SlotKind}
     (tag : Judgment.Stuck.slotTag code = some kind) : slotMeaning code = kind := by
   unfold Judgment.Stuck.slotTag at tag
   split at tag <;> simp_all [slotMeaning]
 
-theorem declarations (layout : Layout key) (setup : Setup params log)
-    (ok : Admitted ids log ds Γ) (reads : b.Reads ids ds Γ)
-    (primitive : Judgment.Grouped.ReadsPrimitive d Γ.1 b.events)
-    (natOp : Shape.ReadsNatOp d Γ.1 b.events) :
-    Judgment.Stuck.ReadsDeclarations Γ d b.events := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, reads.recData, reads.indData, ?_, reads.ctorData, reads.recK, ?_⟩
+theorem declarations (layout : Layout key) (reads : b.Reads ids Γ Δ) :
+    Judgment.Stuck.ReadsDeclarations Δ d b.events := by
+  refine ⟨?_, ?_, ?_, fun slot _ => reads.inductiveSlot slot, ?_, reads.recData, reads.indData,
+    fun sent => reads.ctorOf sent, reads.ctorData, reads.recK, ?_⟩
   · intro i code tail k slot tag
-    exact (b.published_kind layout setup ok slot (reads.heads.elim slot tag)).1.trans (slotTag_eq tag)
-  · intro p r code tail active slot
-    constructor
-    · intro h
-      subst code
-      exact (b.published_kind layout setup ok slot (reads.heads.point active slot (.inl rfl))).1
-    · intro h
-      subst code
-      exact (b.published_kind layout setup ok slot (reads.heads.point active slot (.inr rfl))).1
-  · intro p r tail active gate slot
-    exact (b.published_kind layout setup ok slot (reads.heads.opaqueHead active gate slot)).1
-  · intro i tail slot evidence
-    have owners := (owned ok.reaches).1
-    have typed : HasType Γ ((b.localReader ids).slot i) := by
-      rcases evidence with ⟨_, _, _, _, data⟩ | ⟨_, _, ord⟩
-      · exact owners.indData _ _ _ _ _ data
-      · exact (owners.ctorOf _ _ _ ord).2
-    exact (b.published_kind layout setup ok slot typed).2.2 rfl
-  · exact Privacy.readsPublic b.evaluated layout.privacy (ok.publicSlots (b.localReader ids).slot _)
-  · intro i ind sent
-    exact reads.ctorOf sent
+    exact (reads.kind slot).trans (slotTag_eq tag)
+  · intro p r code tail _ slot
+    rw [reads.kind slot]
+    exact ⟨fun h => h ▸ rfl, fun h => h ▸ rfl⟩
+  · intro p r tail _ _ slot
+    exact reads.kind slot
+  · exact Privacy.readsPublic b.evaluated layout.privacy reads.publicSlots
   · intro i sent
-    refine ⟨primitive sent (by decide), ?_⟩
-    exact Bool.eq_false_iff.mpr (fun h => natOp.eliminator sent h rfl)
+    have facts := reads.operator sent
+    exact ⟨facts.1, facts.2⟩
 
 theorem recursors (layout : Layout key) (setup : Setup params log)
     (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events)
-    (reads : b.Reads ids ds Γ) (primitive : Judgment.Grouped.ReadsPrimitive d Γ.1 b.events) :
-    Judgment.Iota.ReadsRules Γ d b.w.traces b.events := by
+    (reads : b.Reads ids Γ Δ) : Judgment.Iota.ReadsRules Δ d b.w.traces b.events := by
   have store := b.store ids layout setup
   obtain ⟨_, replay⟩ := setup.replay
-  refine ⟨?_, fun slot data => b.member_universes ids ok (reads.member slot (.inl data)),
+  refine ⟨?_, fun slot data => reads.member slot (.inl data),
     ?_, ?_, reads.ctorOf, ?_⟩
-  · intro i np nf rank tail slot data
-    have typed := (owned ok.reaches).1.ctorData _ _ _ _ (reads.ctorData data)
-    exact (b.published_kind layout setup ok slot typed).1
+  · intro i np nf rank tail slot _
+    exact reads.kind slot
   · intro i elim fields sent _
-    exact primitive sent (by decide)
+    exact (reads.operator sent).1
   · exact Privacy.publicExpr b.evaluated layout.privacy layout.judgments.expressions
-      (ok.publicSlots (b.localReader ids).slot _) ok.exprPrivacy
+      reads.publicSlots reads.exprPrivacy
   · exact RecItem.readsRecItem b.evaluated layout.items replay b.logged setup.functional setup.good
       (b.importedHere ids setup ok imports) store.external store.slots reads.items
 

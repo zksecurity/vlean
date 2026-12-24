@@ -65,7 +65,7 @@ theorem point (layout : Layout key) (setup : Setup params log)
     Point.Recorded.transport current.reaches current.recorded ids.distinct ids.labels setup.good
       layout.points b.evaluated layout.terms layout.addresses b.logged (b.store ids layout setup)
       member provider selected rfl (fun unused =>
-        ⟨(fresh unused).1, b.below ids layout setup current
+        ⟨(fresh unused).1, b.judgments_before ids layout setup current
           (imports.extend grows) before blocks (fresh unused).2.2⟩)
   have update : List.IsSuffix past later ∧ ids.keep later Δ := by
     rcases choice with ⟨rfl, rfl⟩ | ⟨rfl, rfl, unused⟩

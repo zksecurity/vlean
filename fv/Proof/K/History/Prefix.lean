@@ -1,3 +1,4 @@
+import Proof.K.History.Before
 import Proof.K.History.Judgments
 
 /-! Interleave ordinary declarations with whole packages. Before a rank
@@ -46,7 +47,17 @@ structure Conditions : Prop where
     Fresh Γ q.index →
       (q.name ∈ Reserved.protectedNames →
         Reserved.pointMatchesWithAutoParam (nestedBlocks ds) (canonical ds) q = true) ∧
-      ids.keep (.point q :: ds) (publishPoint Γ q) ∧ b.Reads ids ds Γ
+      ids.keep (.point q :: ds) (publishPoint Γ q) ∧ ∃ arity, b.Pending ids Γ arity
+
+theorem judgments_before (layout : Layout key) (setup : Setup params log)
+    (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events)
+    (before : b.Earlier ids ds limit) (packages : b.Blocks ids Γ limit)
+    (pending : ∃ arity, b.Pending ids Γ arity) :
+    Point.JudgmentsBefore key params b.w.publicValues b.w.traces b.events (b.reading ids) Γ limit := by
+  obtain ⟨arity, tables⟩ := pending
+  have reads := b.reads_before ids layout setup ok tables
+  exact ⟨_, b.below ids layout setup ok imports before packages reads,
+    fun _ fresh => fresh, fun step => temporary.pointStep (closed_of_admits ok.reaches) step⟩
 
 private theorem next (layout : Layout key) (setup : Setup params log)
     (conditions : b.Conditions ids) (install : b.Packages ids)
@@ -73,7 +84,7 @@ private theorem next (layout : Layout key) (setup : Setup params log)
           (b.store ids layout setup) y.member y.active y.point) ?_
       intro q fresh
       obtain ⟨auth, keep, reads⟩ := conditions.fresh y.member y.active y.point valid supply pre packages fresh
-      exact ⟨auth, b.below ids layout setup valid supply pre packages reads,
+      exact ⟨auth, b.judgments_before ids layout setup valid supply pre packages reads,
         keep, state.2.2.trans (List.suffix_cons _ _)⟩
     obtain ⟨later, Δ, inc, h, k, represented⟩ := fill (keep := stable) layout.points b.evaluated
       (slot := ids.slot) rfl x.time (b.events.flatMap fun e => e.1.2) offer current.reaches

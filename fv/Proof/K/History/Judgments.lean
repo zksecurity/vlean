@@ -16,40 +16,70 @@ variable {key : OracleCircuit} {params : Array F} {log : J0.Log}
   {ds : List Declaration} {Γ : Context} {limit : Nat}
   (b : Batch key params log) (ids : Assignment)
 
+variable {Δ : Context}
+
+private theorem pin {start : Nat} {α : Type} {value : α} {observe : Core.Environment → Nat → α}
+    (types : Δ.1.constType = Γ.1.constType)
+    (ag : ∀ i, TermAdmission.HasType Γ i → observe Δ.1 i = observe Γ.1 i)
+    (h : Judgment.LiteralTyping.PublishedPin params (references log ids.slot) Γ.1 start
+      fun i => observe Γ.1 i = value) :
+    Judgment.LiteralTyping.PublishedPin params (references log ids.slot) Δ.1 start
+      fun i => observe Δ.1 i = value := by
+  intro u t rank published
+  rw [types] at published
+  exact (ag _ ⟨_, _, _, published⟩).trans (h published)
+
 theorem below (layout : Layout key) (setup : Setup params log)
     (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events)
     (points : b.Earlier ids ds limit) (packages : b.Blocks ids Γ limit)
-    (reads : b.Reads ids ds Γ) :
-    Point.Below key params b.w.publicValues b.w.traces b.events (b.reading ids) Γ limit := by
+    (reads : b.Reads ids Γ Δ) :
+    Point.Below key params b.w.publicValues b.w.traces b.events (b.reading ids) Δ limit := by
   obtain ⟨_, replay⟩ := setup.replay
-  have types := @FamilySoundness.NestedPublicContextFold.admits_slotType _ _ ok.reaches
+  have types : ∀ i u t rank, Δ.1.constType i u t rank → Δ.1.slotType i = t := by
+    intro i u t rank ty
+    rw [reads.types] at ty
+    exact (reads.agreement.slotType _ ⟨u, t, rank, ty⟩).trans
+      (FamilySoundness.NestedPublicContextFold.admits_slotType ok.reaches i u t rank ty)
   let _ : NeZero Slot.Reserved.pinCount := ⟨by decide⟩
-  have pin := reads.names
+  have name := reads.names
   have primitive := reads.names.primitive
-  have literals := ok.pins_of_names (params := params) (pin 0) (pin 1) (pin 2) (pin 5)
-    (pin 6) (pin 7) (pin 8) (pin 9) (pin 10)
-  have quotient := ok.quotPins_of_names (params := params) (pin 28) (pin 29) (pin 30)
-  have arithmetic := ok.arithmetic_of_names (params := params) (pin 3) (pin 4) primitive
+  have literals := ok.pins_of_names (params := params) (name 0) (name 1) (name 2) (name 5)
+    (name 6) (name 7) (name 8) (name 9) (name 10)
+  have quotient := ok.quotPins_of_names (params := params) (name 28) (name 29) (name 30)
+  have arithmetic := ok.arithmetic_of_names (params := params) (name 3) (name 4) primitive
   have store := b.store ids layout setup
-  have pins : NatOp.AddressAgrees params ids.slot Γ.1 b.w.traces :=
-    ⟨ok.primitive_of_names primitive, b.eliminator_kind layout setup ok⟩
-  have ops : Judgment.Grouped.ReadsPrimitive (b.localReader ids) Γ.1 b.events :=
-    Judgment.Grouped.readsPrimitive b.evaluated layout.judgments.primitives
-      setup.pins store.slots arithmetic reads.published
-  have classes : Shape.ReadsNatOp (b.localReader ids) Γ.1 b.events :=
-    NatOp.readsNatOp_of_addresses b.evaluated layout.judgments.primitives setup.pins
-      (fun i => congrFun store.slots i) pins
+  have ag := reads.agreement
+  have ops : Judgment.Grouped.ReadsPrimitive (b.localReader ids) Δ.1 b.events :=
+    fun sent _ => (reads.operator sent).1
+  have lit : Judgment.LiteralTyping.Pins params (references log ids.slot) Δ.1 :=
+    ⟨pin ids (observe := Core.Environment.natAddress) reads.types ag.natAddress literals.nat,
+     pin ids (observe := Core.Environment.natCtorAddress) reads.types ag.natCtorAddress literals.zero,
+     pin ids (observe := Core.Environment.natCtorAddress) reads.types ag.natCtorAddress literals.succ,
+     pin ids (observe := Core.Environment.stringAddress) reads.types ag.stringAddress literals.string,
+     pin ids (observe := Core.Environment.stringAddress) reads.types ag.stringAddress literals.ofList,
+     pin ids (observe := Core.Environment.stringAddress) reads.types ag.stringAddress literals.char,
+     pin ids (observe := Core.Environment.stringAddress) reads.types ag.stringAddress literals.charOfNat,
+     pin ids (observe := Core.Environment.stringAddress) reads.types ag.stringAddress literals.listNil,
+     pin ids (observe := Core.Environment.stringAddress) reads.types ag.stringAddress literals.listCons⟩
+  have arith : Judgment.Arithmetic.Pins params (references log ids.slot) Δ.1 :=
+    ⟨pin ids (observe := Core.Environment.boolCtorAddress) reads.types ag.boolCtorAddress arithmetic.boolTrue,
+     pin ids (observe := Core.Environment.boolCtorAddress) reads.types ag.boolCtorAddress arithmetic.boolFalse,
+     fun h => pin ids (observe := Core.Environment.natOpClass) reads.types ag.natOpClass (arithmetic.operator h)⟩
+  have quot : Judgment.Quotient.Pins params (references log ids.slot) Δ.1 :=
+    ⟨pin ids (observe := Core.Environment.quotAddress) reads.types ag.quotAddress quotient.mkAddr,
+     pin ids (observe := Core.Environment.quotAddress) reads.types ag.quotAddress quotient.lift,
+     pin ids (observe := Core.Environment.quotAddress) reads.types ag.quotAddress quotient.ind⟩
   exact (Judgment.judgments_of_batch layout.keys layout.core layout.judgments b.evaluated
-    replay b.logged setup.good store (imports (List.suffix_refl _) ok (agrees_self _))
-    (eager_of_name (b := b) ok (pin 12)) literals arithmetic quotient (Point.quotientKinds ok.reaches)
-    ⟨b.localReader ids, rfl⟩ (Judgment.LiteralTyping.ReadsSlotType.of_published types) classes
-    (b.declarations ids layout setup ok reads ops classes)
-    (fun slot data => b.member_universes ids ok (reads.member slot (.inr data)))
-    (b.constructor_kind layout setup ok)
-    (b.slotKinds layout setup ok layout.importKinds layout.grouped)
-    (b.recursors ids layout setup ok imports reads ops)
-    (Point.InPrefix.localTypes points ok.reaches layout.points layout.stages b.evaluated rfl (packages rfl))
-    (Point.InPrefix.localValues points ok.reaches rfl) ops).1
+    replay b.logged setup.good store (imports (List.suffix_refl _) ok ag)
+    (fun addr eager => eager_of_name (b := b) ok (name 12) addr (by rwa [← reads.eager]))
+    lit arith quot reads.mkKind
+    ⟨b.localReader ids, rfl⟩ (Judgment.LiteralTyping.ReadsSlotType.of_published types)
+    (Reads.classes b ids reads) (b.declarations ids layout reads)
+    (fun slot data => reads.member slot (.inr data)) (Reads.constructor_kind b ids reads)
+    (Reads.slotKinds b ids reads) (b.recursors ids layout setup ok imports reads)
+    (Point.InPrefix.localTypes points ok.reaches layout.points layout.stages b.evaluated reads.types
+      (packages reads.types))
+    (Point.InPrefix.localValues points ok.reaches reads.values) ops).1
 
 theorem fact {route : Route} {a : Air} {r : Frame} {out : List Event}
     {bus : Nat} {index : F} {core : J0.Digest}
@@ -57,7 +87,7 @@ theorem fact {route : Route} {a : Air} {r : Frame} {out : List Event}
     (member : a ∈ key.circuit.airs)
     (provider : ProviderRow route a params r out b.events bus index core)
     (selected : route.air ∈ [37,39,41,43,45])
-    {Δ : Context} (ok : Admitted ids log ds Γ) (ag : Agrees Γ Δ)
+    (ok : Admitted ids log ds Γ) (ag : Agrees Γ Δ)
     (typed : ∀ {i code tail}, ((7, i :: code :: tail), (1 : F)) ∈ b.events →
       TermAdmission.HasType Γ ((b.localReader ids).slot i))
     (rows : Point.Below key params b.w.publicValues b.w.traces b.events

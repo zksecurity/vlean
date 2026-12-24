@@ -1,3 +1,4 @@
+import Proof.K.History.SourceView
 import Proof.K.History.Members
 import Proof.K.Slot.ImportArity
 
@@ -88,28 +89,30 @@ theorem typed_at_end (layout : Layout key) (setup : Setup params log)
   obtain ⟨_, typed⟩ := b.slot_at_end layout setup arities ok imports points members sent
   exact ⟨_, _, _, typed⟩
 
-/-- At the final cut every head is published. For primitive observations
-the slot lookup comes from the NatOp provider itself. -/
+/-- At the final cut every head is published. Hence all observations
+come directly from the admitted context. -/
 theorem reads_at_end (layout : Layout key) (setup : Setup params log)
     (arities : Slot.checkImportArities key = true)
     (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events)
     (points : b.Earlier ids ds (2 ^ 28)) (members : b.Members ids ds (2 ^ 28))
-    (tables : b.Metadata ids Γ) : b.Reads ids ds Γ := by
-  refine ⟨tables, ⟨?_, ?_, ?_⟩, ?_, ?_⟩
-  · intro i code rest kind read _
-    exact b.typed_at_end layout setup arities ok imports points members read
-  · intro p r code rest _ read _
-    exact b.typed_at_end layout setup arities ok imports points members read
-  · intro p r rest _ _ read
-    exact b.typed_at_end layout setup arities ok imports points members read
-  · intro i cls elim sent _
+    (tables : b.Metadata ids Γ) : b.Reads ids Γ Γ := by
+  refine ⟨tables, agrees_self Γ, rfl, rfl, rfl, Point.quotientKinds ok.reaches,
+    ok.publicSlots _ _, ok.exprPrivacy, ?_, ?_, ?_, ?_⟩
+  · intro i code rest read
+    have typed := b.typed_at_end layout setup arities ok imports points members read
+    exact (b.published_kind layout setup ok read typed).1
+  · intro i rest read
+    have typed := b.typed_at_end layout setup arities ok imports points members read
+    exact (b.published_kind layout setup ok read typed).2.2 rfl
+  · intro i cls elim sent
     obtain ⟨_, _, _, _, row, _⟩ :=
       NatOp.record_of_request b.evaluated layout.judgments.primitives setup.pins sent
-    exact b.typed_at_end layout setup arities ok imports points members
-      (Slot.unit_slot_of_read b.evaluated layout.judgments.declarations row)
+    exact b.published_natOp layout setup ok tables.names sent
+      (b.typed_at_end layout setup arities ok imports points members
+        (Slot.unit_slot_of_read b.evaluated layout.judgments.declarations row))
   · intro i kind arity rest fields slot _
     obtain ⟨t, fact⟩ := b.slot_at_end layout setup arities ok imports points members slot
-    exact .inl ⟨t, .published (admits_typeExact ok.reaches _ _ _ _ fact)⟩
+    exact arity_of_admits ok.reaches fact
 
 def FinalTables (ids : Assignment) : Prop :=
   ∀ {ds Γ}, Admitted ids log ds Γ → Supplies ids log ds b.events →

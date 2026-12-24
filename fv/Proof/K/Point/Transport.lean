@@ -35,7 +35,7 @@ theorem Recorded.publish (history : Admits prior Γ)
     (new : Fresh Γ q.index →
       (q.name ∈ Reserved.protectedNames →
         Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) q = true) ∧
-      Below key params pvs traces events
+      JudgmentsBefore key params pvs traces events
         ((Judgment.decoder key params events slot traces).reading traces) Γ (rank route.air r).val) :
     ∃ later Δ, ((later = prior ∧ Δ = Γ) ∨
       (later = .point q :: prior ∧ Δ = publishPoint Γ q ∧ Fresh Γ q.index)) ∧ Admits later Δ ∧
@@ -47,13 +47,13 @@ theorem Recorded.publish (history : Admits prior Γ)
       rfl
     have names := recorded.newNames history labels label fresh
     have next := recorded.point binding label
-    obtain ⟨auth, ih⟩ := new fresh
+    obtain ⟨auth, Δ, ih, liftFresh, replay⟩ := new fresh
     have unused := fresh
     rw [binding.index] at fresh
     subst q
-    have step := h.pointStep (reserved := fun p => p.name ∈ Reserved.protectedNames →
+    have step := replay (h.pointStep (reserved := fun p => p.name ∈ Reserved.protectedNames →
       Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) p = true)
-      (name := name (slot (route.entry params r).address)) checks batch member point ih fresh auth
+      (name := name (slot (route.entry params r).address)) checks batch member point ih (liftFresh _ fresh) auth)
     exact ⟨_, _, .inr ⟨rfl, rfl, unused⟩, .point history names step, next,
       fun run inc => published_of_mem run (inc List.mem_cons_self)⟩
   · obtain ⟨old, mem, _, same, u, ty, _, pub, _⟩ :=
@@ -92,7 +92,7 @@ theorem Recorded.transport (history : Admits prior Γ)
     (new : Fresh Γ q.index →
       (q.name ∈ Reserved.protectedNames →
         Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) q = true) ∧
-      Below key params pvs traces events
+      JudgmentsBefore key params pvs traces events
         ((Judgment.decoder key params events slot traces).reading traces) Γ (rank route.air r).val) :
     ∃ later Δ, ((later = prior ∧ Δ = Γ) ∨
       (later = .point q :: prior ∧ Δ = publishPoint Γ q ∧ Fresh Γ q.index)) ∧ Admits later Δ ∧

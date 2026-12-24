@@ -30,7 +30,7 @@ theorem Recorded.ready (recorder : Recorded log refs name prior)
             Fresh Γ p.index →
               (p.name ∈ Reserved.protectedNames →
                 Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) p = true) ∧
-              Below key params pvs traces events d Γ x.time ∧
+              JudgmentsBefore key params pvs traces events d Γ x.time ∧
               keep (.point p :: prior) (publishPoint Γ p)) :
     Ready x d pvs traces prior Γ (fun ds Δ => Recorded log refs name ds ∧ keep ds Δ) := by
   let addr := (x.route.entry params x.frame).address
@@ -75,7 +75,9 @@ theorem Recorded.extendPrefix (checks : Checks key) (batch : Batch key params pv
       ⟨recorder, inv⟩ (fun ok active x lt before =>
         active.1.ready ok distinct labels good x
           (binding_of_row checks batch terms addresses compress store x.member x.active x.point)
-          (step ok active.1 active.2 x lt before))
+          (fun fresh => by
+            obtain ⟨auth, rows, next⟩ := step ok active.1 active.2 x lt before fresh
+            exact ⟨auth, rows.before, next⟩))
   exact ⟨later, Δ, inc, h, b, k, pre⟩
 
 end VLean.K.Point
