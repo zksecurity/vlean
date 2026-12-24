@@ -1,4 +1,5 @@
 import Proof.K.AxiomSets.Expression.Rows
+import Proof.CoreLocality.Slices
 import Proof.TermAdmission.PublicSupport
 
 /-! The AXSET field of a checked expression record bounds the constants of
@@ -9,9 +10,11 @@ row. No admission history is used.
 
 A projection's owner is different. `expression_air` in
 `crates/vlean-circuit/src/store.rs` gives a PROJ row the set of its target
-only. The owner's slot is read and its kind is fixed to an inductive type, and
-its set stays unrelated. The statement keeps that record for the owner and
-makes no claim about its set. -/
+only, as `CoreSoundness.Locality.Kept` records. The owner's slot is read and
+its kind is fixed to an inductive type, and its set stays unrelated. The
+statements keep that record for the owner and make no claim about its set, so
+`TermAdmission.References`, which also counts owners, needs a separate bound
+on them. -/
 
 set_option autoImplicit false
 namespace VLean.K.AxiomSets.Expression
@@ -39,6 +42,11 @@ theorem ReferencesWith.mono {P Q P' Q' : Nat → Prop} (constants : ∀ i, P i �
     (owners : ∀ i, Q i → Q' i) {e : VLean.Expr} (h : ReferencesWith P Q e) :
     ReferencesWith P' Q' e := by
   induction e <;> simp_all [ReferencesWith]
+
+/-- Dropping the owners leaves the constants that the circuit's sets follow. -/
+theorem ReferencesWith.kept {P Q : Nat → Prop} {e : VLean.Expr} (h : ReferencesWith P Q e) :
+    CoreSoundness.Locality.Kept P e := by
+  induction e <;> simp_all [ReferencesWith, CoreSoundness.Locality.Kept]
 
 /-- Slot `i` is decoded from an identifier with a unit Slot record whose
 AXSET field opens inside the bound. -/
@@ -171,8 +179,27 @@ theorem references_of_request
   exact references_of_row batch exprs sites inventory order prefixOrder requests setup signed
     compress good found (eq.2.2.2.2.2.2.2 ▸ below)
 
-/-- The same in `TermAdmission.References`: each constant or owner either
-has its set inside the bound or is a projection owner read as an inductive. -/
+/-- In the predicate that follows the circuit's sets, where a projection
+keeps only its target: every kept constant has its set inside the bound. -/
+theorem kept_of_request
+    (batch : Batch key params pvs heights traces events)
+    (exprs : Expressions.checkInventory key = true)
+    (sites : Expression.checkInventory key = true)
+    (inventory : AxiomSets.checkInventory key = true) (order : checkStoreOrder key = true)
+    (prefixOrder : Union.checkPrefixOrder key = true)
+    (requests : Union.checkRequests key = true)
+    (setup : AxiomSets.SetupLogged params log) (signed : Union.EmptySigned params)
+    (compress : UnitCompressLogged log events) (good : ¬J0.Bad log)
+    {id kind x y z lbr fvb lpb ax : F}
+    (sent : ((3, [id, kind, x, y, z, lbr, fvb, lpb, ax]), (1 : F)) ∈ events)
+    (below : Union.OpensBelow events log ax bound) :
+    CoreSoundness.Locality.Kept (SlotBelow d events log bound) (readExpr d traces id) :=
+  (references_of_request batch exprs sites inventory order prefixOrder requests setup signed
+    compress good sent below).kept
+
+/-- In `TermAdmission.References`, which also counts projection owners: each
+constant or owner either has its set inside the bound or is an owner read as
+an inductive type. -/
 theorem references_or_owner
     (batch : Batch key params pvs heights traces events)
     (exprs : Expressions.checkInventory key = true)
