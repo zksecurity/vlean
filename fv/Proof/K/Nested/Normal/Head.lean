@@ -1,11 +1,9 @@
 import Proof.K.Nested.Normal.Inventory
-import Proof.K.Nested.Occur.Rows
-import Proof.K.Nested.Shift
-import Spec.Rules.Families.NestedPublicNormalization
+import Proof.K.Nested.Normal.Premises
 
 /-! Unit requests of NpHR and NpEndsSort. Both relations are read on the
 con-leche translation of the stored terms at any name assignment. The only
-external reading is NpInst1, by its checked provider inventory. -/
+reading of another bus is NpInst1 in the beta and zeta rows. -/
 
 set_option autoImplicit false
 namespace VLean.K.Nested.Normal
@@ -28,7 +26,7 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
 
 /-- A unit NpHR request is a head reduction between the decoded terms. -/
 theorem npHR_of_request (store : Store key params pvs heights traces events d)
-    (checked : checkHR key = true) (one : Shift.checkOne key = true) (names : Names)
+    (checked : checkHR key = true) {names : Names} (inst1 : Inst1Reads names d traces events)
     {h e e2 : F} (sent : ((255, [h, e, e2]), (1 : F)) ∈ events) :
     HeadReduction (readTerm names d traces e) (readTerm names d traces e2) := by
   induction rank : h.val using Nat.strong_induction_on generalizing h e e2 with
@@ -47,7 +45,7 @@ theorem npHR_of_request (store : Store key params pvs heights traces events d)
       have function := live.column (col := 76) (rhs := c 95) (by decide)
       have argument := live.column (col := 77) (rhs := c 56) (by decide)
       have body := live.column (col := 98) (rhs := c 65) (by decide)
-      have inst := Shift.npInst1_of_request store one names
+      have inst := inst1
         (live.request (bus := 165) (message := [c 65, c 56, k 0, c 83]) (by decide))
       simp only [total] at function argument body inst
       rw [function, argument, fn, body] at src
@@ -57,7 +55,7 @@ theorem npHR_of_request (store : Store key params pvs heights traces events d)
     · read_node 7 at 65 with store, live as src
       have value := live.column (col := 68) (rhs := c 95) (by decide)
       have body := live.column (col := 69) (rhs := c 56) (by decide)
-      have inst := Shift.npInst1_of_request store one names
+      have inst := inst1
         (live.request (bus := 165) (message := [c 56, c 95, k 0, c 74]) (by decide))
       simp only [total] at value body inst
       rw [value, body] at src
