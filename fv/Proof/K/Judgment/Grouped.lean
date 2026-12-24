@@ -2,6 +2,7 @@ import Proof.K.Judgment.Grouped.DeltaNat
 import Proof.K.Judgment.Grouped.AppEv
 import Proof.K.Judgment.Grouped.RedEv
 import Proof.K.Judgment.Grouped.DeltaOpen
+import Proof.K.Judgment.Grouped.IotaEta
 import Proof.K.Judgment.Stuck
 import Proof.K.Judgment.Normal
 
@@ -10,14 +11,21 @@ the shapes of `Remaining.red` and `Remaining.defeq` of
 `Proof.K.Judgment.Induction` at `route.air = 234`.
 
 `defeq` covers the six DefEq registers: `defeq-red-ev`, `defeq-app-ev` and
-`defeq-delta-nat`, each in both modes. `red` covers the two delta-nat Red
-registers 36 and 82. The third Red register, 579 of `red-iota-eta`, is not
-interpreted here.
+`defeq-delta-nat`, each in both modes. `red` covers the three Red
+registers: `red_delta_nat` the delta-nat registers 36 and 82, and
+`red_iota_eta` register 579 of `red-iota-eta`.
 
 Every recursive premise is a unit request of the provider row at a
 strictly smaller rank. The Normal and Stuck requests below the rank of a
 DefEq row are interpreted by `guards_below` from the judgments below that
-rank with `Normal.step` and `Stuck.step`. -/
+rank with `Normal.step` and `Stuck.step`.
+
+`red_iota_eta` interprets the EtaMajor and EtaData providers of AIRs 198
+and 199, the PiTail providers of AIR 218 and the Apps, Spine and Concat
+providers from their layout guards. It takes as premises the unit reads
+that have no interpreted provider on this base: the declaration tables of
+`ReadsRules`, the firing premises of `ReadsFiring` and the EtaFields reads
+of `ReadsEtaFields`. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Grouped
@@ -69,7 +77,7 @@ theorem guards_below (store : Store key params pvs heights traces events d)
         arrayReader declarationReads sent (below_of_le earlier lt.le) (stuckAt lt)
 
 /-- The delta-nat Red providers of AIR 234, registers 36 and 82. -/
-theorem red {limit : Nat} (inventory : checkInventory key = true)
+theorem red_delta_nat {limit : Nat} (inventory : checkInventory key = true)
     (store : Store key params pvs heights traces events d)
     (buses : JudgmentRouting.checkInventory key = true)
     (ranks : Ranks.checkProviderInventory key = true)
@@ -106,6 +114,93 @@ theorem red {limit : Nat} (inventory : checkInventory key = true)
       store routing stuckRanks types valuesAt arrayReader classes levelInst
       (declarations.mono lt.le) (values.mono lt.le) earlier stuckEarlier
   · exact (register rfl).elim
+
+/-- The `red-iota-eta` provider of AIR 234, register 579. -/
+theorem red_iota_eta {limit : Nat} (inventory : checkInventory key = true)
+    (etaRows : checkEtaMajor key = true) (etaData : checkEtaData key = true)
+    (etaRanks : checkEtaRanks key = true) (tails : Projection.checkTail key = true)
+    (appRows : checkApps key = true)
+    (store : Store key params pvs heights traces events d)
+    (buses : JudgmentRouting.checkInventory key = true)
+    (ranks : Ranks.checkProviderInventory key = true)
+    (stuckRanks : Normal.checkStuckRanks key = true)
+    (concat : Stuck.checkConcat key = true) (spines : Spine.checkInventory key = true)
+    (types : Constants.checkDeclarationRanks key = true)
+    (levels : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
+    (arrayReader : d.readLevels = Arrays.readLevels traces)
+    (declarationReads : Stuck.ReadsDeclarations Γ d events)
+    (universes : Projection.ReadsSlotUniverses d Γ events)
+    (rules : ReadsRules Γ d traces events)
+    (levelInst : Constants.ReadsLInstS d traces events)
+    (declarations : Constants.ReadsConstType key params pvs traces events d Γ limit)
+    (firing : ReadsFiring key params pvs traces events d Γ limit)
+    (fields : ReadsEtaFields key params pvs traces events d Γ)
+    {x y k : F} {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat}
+    {out : List Event} (lt : k.val < limit)
+    (earlier : Point.Below key params pvs traces events (d.reading traces) Γ k.val)
+    (stuckEarlier : Normal.StuckBelow (d.reading traces) Γ events k.val)
+    (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, k])
+    (selected : route.air = 234) (register : route.register = 579) :
+    Red Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) := by
+  have routing := Routing.of_batch store.batch buses ranks
+  have listed := red_route provider selected
+  have message := route_message provider
+  have live := provider.live
+  simp only [redRoutes, List.mem_cons, List.not_mem_nil, or_false] at listed
+  rcases listed with rfl | rfl | rfl
+  · exact absurd register (by decide)
+  · exact absurd register (by decide)
+  · simp only [List.map_cons, List.map_nil, total, List.cons.injEq, and_true] at message
+    obtain ⟨rfl, rfl, rfl⟩ := message
+    have spineReads : Spine.ReadsSpine d traces events := Spine.readsSpine store spines
+    have concatReads : Stuck.ReadsConcat d traces events := Stuck.readsConcat store concat
+    exact iotaEta_row
+      (active inventory routing provider rfl
+        (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))) live)
+      store routing stuckRanks types etaRanks arrayReader spineReads concatReads
+      (readsApps store appRows) (Projection.readsPiTail store tails) declarationReads rules
+      levelInst (declarations.mono lt.le) (firing.mono lt.le)
+      (readsEtaMajor store routing spineReads concatReads declarationReads
+        universes arrayReader fields
+        (readsEtaData store routing levels reader etaData) etaRanks etaRows)
+      earlier stuckEarlier
+
+/-- The three Red providers of AIR 234. -/
+theorem red {limit : Nat} (inventory : checkInventory key = true)
+    (etaRows : checkEtaMajor key = true) (etaData : checkEtaData key = true)
+    (etaRanks : checkEtaRanks key = true) (tails : Projection.checkTail key = true)
+    (appRows : checkApps key = true)
+    (store : Store key params pvs heights traces events d)
+    (buses : JudgmentRouting.checkInventory key = true)
+    (ranks : Ranks.checkProviderInventory key = true)
+    (stuckRanks : Normal.checkStuckRanks key = true)
+    (concat : Stuck.checkConcat key = true) (spines : Spine.checkInventory key = true)
+    (delta : Delta.checkInventory key = true)
+    (levels : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
+    (arrayReader : d.readLevels = Arrays.readLevels traces)
+    (declarationReads : Stuck.ReadsDeclarations Γ d events)
+    (universes : Projection.ReadsSlotUniverses d Γ events)
+    (rules : ReadsRules Γ d traces events)
+    (classes : ReadsPrimitive d Γ.1 events)
+    (levelInst : Constants.ReadsLInstS d traces events)
+    (declarations : Constants.ReadsConstType key params pvs traces events d Γ limit)
+    (values : Delta.ReadsConstValue key params pvs traces events d Γ limit)
+    (firing : ReadsFiring key params pvs traces events d Γ limit)
+    (fields : ReadsEtaFields key params pvs traces events d Γ)
+    {x y k : F} {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat}
+    {out : List Event} (lt : k.val < limit)
+    (earlier : Point.Below key params pvs traces events (d.reading traces) Γ k.val)
+    (stuckEarlier : Normal.StuckBelow (d.reading traces) Γ events k.val)
+    (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, k])
+    (selected : route.air = 234) :
+    Red Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) := by
+  by_cases register : route.register = 579
+  · exact red_iota_eta inventory etaRows etaData etaRanks tails appRows store buses ranks
+      stuckRanks concat spines (Bool.and_eq_true_iff.mp delta).2 levels reader arrayReader
+      declarationReads universes rules levelInst declarations firing fields lt earlier
+      stuckEarlier provider selected register
+  · exact red_delta_nat inventory store buses ranks stuckRanks delta arrayReader classes
+      levelInst declarations values lt earlier stuckEarlier provider selected register
 
 /-- A provider in mode 0 does not serve a strict request. -/
 private theorem lazy_mode {mode : Bool} {gate : F} (eq : (0 : F) = if mode then 1 else 0) :
