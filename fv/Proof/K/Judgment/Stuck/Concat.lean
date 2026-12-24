@@ -36,8 +36,6 @@ private def concatSnoc : Member where
 
 def checkConcat (key : OracleCircuit) : Bool := Normal.checkBus key 60 [concatNil, concatSnoc]
 
-#guard Generated.candidateCircuit.any checkConcat
-
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
   {d : Decoders} {r : Frame} {m : Member}

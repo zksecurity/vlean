@@ -23,6 +23,7 @@ import Proof.K.Shape.Witness
 import Proof.K.Literals.Bounded.Layout
 import Proof.K.Judgment.Conversion.Inventory
 import Proof.K.Judgment.Normal.Consumer
+import Proof.K.Judgment.Stuck.Concat
 import Proof.K.Judgment.LiteralTyping.Rows
 import Proof.K.LevelSubstitution.Rows
 import Proof.K.Arrays.Get
@@ -208,6 +209,8 @@ def checkConcrete : IO Unit := do
     throw <| IO.userError "K Normal or Stuck rank layout mismatch"
   unless Judgment.Delta.checkInventory candidate do
     throw <| IO.userError "K definition unfolding or value provider mismatch"
+  unless Judgment.Stuck.checkInventory candidate && Judgment.Stuck.checkConcat candidate do
+    throw <| IO.userError "K Stuck or array concatenation layout mismatch"
   unless Judgment.Constants.checkInventory candidate do
     throw (IO.userError "K constant typing or declaration rank layout changed")
   IO.println "Matched AIRs 137 and 147 and every ConstType provider rank"

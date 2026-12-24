@@ -56,6 +56,8 @@ structure Inventory (key : OracleCircuit) : Prop where
   normal : Normal.checkInventory key = true
   consumers : Normal.checkConsumerRanks key = true
   stuckRanks : Normal.checkStuckRanks key = true
+  stuck : Stuck.checkInventory key = true
+  concat : Stuck.checkConcat key = true
   spines : Spine.checkInventory key = true
   equalities : Equality.checkEquality key = true
   constants : Constants.checkInventory key = true
@@ -163,9 +165,9 @@ theorem judgments_of_batch
     (pins : LiteralTyping.Pins params refs Γ.1)
     (types : LiteralTyping.ReadsSlotType Γ.1 d traces events)
     (natOp : Shape.ReadsNatOp d Γ.1 events)
-    (slots : Normal.ReadsSlots Γ.1 d events)
-    (publicSlots : Normal.ReadsPublic Γ.1 d events)
-    (recData : Normal.ReadsRecData Γ.1 d events)
+    (declarationReads : Stuck.ReadsDeclarations Γ d events)
+    (ctor : ∀ {i kind tail}, ((7, i :: kind :: tail), (1 : F)) ∈ events →
+      Γ.1.kind (d.slot i) = .ctorSlot → kind = 5)
     (kinds : Equality.SlotKinds Γ.1 d events)
     (locals : LocalTypes key params pvs traces events d Γ log)
     (values : Delta.ReadsConstValue key params pvs traces events d Γ)
@@ -216,7 +218,8 @@ theorem judgments_of_batch
     (Abstraction.readsAbs localStore inv.abs) imax pinned replay
     inv.equalities (batch.readsTerms inv.expressions store.agrees) guards norms
     inv.levelEq arrays kinds inv.conversion inv.normal inv.consumers inv.stuckRanks
-    slots publicSlots recData inv.spines inv.levels store.level
+    inv.stuck inv.concat inv.ranks declarationReads ctor inv.spines inv.levels store.level
+    store.levels
     inv.constants inv.literalRows
     (.of_pins store.external.address pins types store.bounded) levelInst declarations
     inv.delta natOp values rules

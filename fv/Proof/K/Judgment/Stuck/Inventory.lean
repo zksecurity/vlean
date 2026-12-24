@@ -160,7 +160,4 @@ def members : List Member := [fvar, const, proj, recMany, recOne, recOpaque, quo
 
 def checkInventory (key : OracleCircuit) : Bool := Normal.checkBus key 148 members
 
-#guard Generated.candidateCircuit.any checkInventory
-#guard Generated.candidateCircuit.any Normal.checkStuckRanks
-
 end VLean.K.Judgment.Stuck

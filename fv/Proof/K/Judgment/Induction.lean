@@ -8,6 +8,7 @@ import Proof.K.Judgment.Constants
 import Proof.K.Judgment.Delta
 import Proof.K.Judgment.LiteralTyping
 import Proof.K.Judgment.Conversion
+import Proof.K.Judgment.Stuck
 
 /-! Simultaneous induction on the ranks of judgments and of Normal and
 Stuck requests. Conversion reads Normal, which can read Stuck, which
@@ -47,11 +48,6 @@ structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array 
     ProviderRow key route a params pvs traces trace pv j out events 19 [x, y, k] →
     route.air ∉ [38,143,144,145,146,147,148,149,150,151,152] →
     Infer Γ.1 Γ.2 (d.expr x) (d.expr y)
-  stuck : ∀ {i k : F} {neutral : Bool},
-    k.val < limit → Below key params pvs traces events d Γ k.val →
-    Normal.StuckBelow d Γ events k.val →
-    ((148, [i, if neutral then 1 else 0, k]), (1 : F)) ∈ events →
-    Recursive.Stuck (Recursive.Full Γ.1 Γ.2) (d.expr i) neutral
   red : ∀ {x y k : F} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     Normal.StuckBelow d Γ events k.val →
@@ -94,11 +90,15 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (normalRows : Normal.checkInventory key = true)
     (consumerRanks : Normal.checkConsumerRanks key = true)
     (stuckRanks : Normal.checkStuckRanks key = true)
-    (slots : Normal.ReadsSlots Γ.1 dec events)
-    (publicSlots : Normal.ReadsPublic Γ.1 dec events)
-    (recData : Normal.ReadsRecData Γ.1 dec events)
+    (stuckRows : Stuck.checkInventory key = true)
+    (concat : Stuck.checkConcat key = true)
+    (ranks : Ranks.checkProviderInventory key = true)
+    (declarationReads : Stuck.ReadsDeclarations Γ dec events)
+    (ctor : ∀ {i kind tail}, ((7, i :: kind :: tail), (1 : F)) ∈ events →
+      Γ.1.kind (dec.slot i) = .ctorSlot → kind = 5)
     (spines : Spine.checkInventory key = true)
     (levels : Levels.checkAir key = true) (reader : dec.readLevel = Levels.read traces)
+    (arrayReader : dec.readLevels = Arrays.readLevels traces)
     (constants : Constants.checkInventory key = true)
     (literalRows : LiteralTyping.checkInventory key = true)
     (literalReads : LiteralTyping.Reads params dec Γ.1 traces events)
@@ -109,6 +109,10 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (values : Delta.ReadsConstValue key params pvs traces events dec Γ)
     (steps : Remaining key params pvs traces events (dec.reading traces) Γ limit) :
     Below key params pvs traces events (dec.reading traces) Γ limit := by
+  have slots : Normal.ReadsSlots Γ.1 dec events :=
+    ⟨fun req eq => declarationReads.kind req (by rw [eq]; rfl),
+     fun req eq => declarationReads.kind req (by rw [eq]; rfl),
+     fun req eq => declarationReads.kind req (by rw [eq]; rfl), ctor⟩
   suffices ∀ n ≤ limit, Below key params pvs traces events (dec.reading traces) Γ n ∧
       Normal.Below (dec.reading traces) Γ events n ∧
       Normal.StuckBelow (dec.reading traces) Γ events n from (this limit le_rfl).1
@@ -201,9 +205,11 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       exact steps.defeq (lt.trans_le le) ih provider imported supported converted
     · intro i stage k lt sent
       exact Normal.step localStore normalRows stuckRanks (Spine.readsSpine localStore spines)
-        guards slots publicSlots recData sent (normals.mono (Nat.le_of_lt_succ lt)) (stuckAt lt)
+        guards slots declarationReads.publicSlot declarationReads.recData sent
+        (normals.mono (Nat.le_of_lt_succ lt)) (stuckAt lt)
     · intro i k neutral lt sent
-      exact steps.stuck (lt.trans_le le) (earlier.mono (Nat.le_of_lt_succ lt)) (stuckAt lt) sent
+      exact Stuck.step localStore stuckRows stuckRanks spines concat buses ranks levels reader
+        arrayReader declarationReads sent (earlier.mono (Nat.le_of_lt_succ lt)) (stuckAt lt)
 
 end Judgment
 end VLean.K
