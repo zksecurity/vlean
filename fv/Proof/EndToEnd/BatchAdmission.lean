@@ -1,0 +1,73 @@
+import Proof.EndToEnd.PointHistory
+import Proof.K.Judgment.Batch
+
+/-! From the provider selected by a consumer opening to the admission
+history. The type translation uses the consumer digest. The proof term
+comes entirely from the checked K batch. -/
+
+set_option autoImplicit false
+namespace VLean.EndToEnd
+open Core.Admission TermAdmission CoreSoundness PublicRename Swirl
+open Core.Families (Context Closed)
+open K.Expressions (Decoders readDigest)
+open J0.Encoding (logOf)
+attribute [local irreducible] K.setupParams Encoder.encode Encoder.axiomAddress
+
+theorem StatementOpening.matched_of_batch {key : OracleCircuit}
+    {params : Array F} {p : Equiv.Perm Block} {seen : Finset Block} {w : Witness}
+    {imports exports : Digest} {events : List Event} {trace : Trace}
+    {c : Claim} {route : K.ExportCore.Route} {air : Air}
+    {r : Frame} {out : List Event} {bus : Nat} {index : F} {core : J0.Digest}
+    {arena : Nat → Digest} {d : Decoders} {refs : K.Expressions.References}
+    {Γ : Context} {prior : List Declaration} {names : ConLeche.Name → ConLeche.Name}
+    (statement : StatementOpening p seen c (route.entry params r))
+    (keyOk : AdmissionKey key) (inventory : K.Judgment.Inventory key)
+    (batch : K.CheckedBatch key params p seen w imports exports events trace)
+    (member : air ∈ key.circuit.airs)
+    (provider : K.ExportCore.ProviderRow route air params r out events bus index core)
+    (dynamic : route.air ∈ [201, 202, 203, 204, 212, 213, 214, 242])
+    (replay : K.ExportCore.SetupReplay arena params (logOf p seen))
+    (good : ¬J0.Bad (logOf p seen))
+    (store : K.Judgment.StoreFacts d refs (logOf p seen) w.traces events)
+    (imported : ∀ i ∈ K.importRowIndices trace, K.Backed (logOf p seen)
+      (K.Judgment.Meaning Γ (readDigest (logOf p seen) refs) (logOf p seen))
+      (K.importRowCore trace i))
+    (steps : K.Judgment.Remaining key params w.publicValues w.traces events
+      (d.reading w.traces) Γ (2 ^ 28))
+    (previous : Admits prior Γ) (standard : StandardAxiomsOnly prior)
+    (fresh : Fresh Γ (d.slot (cell r.cur 30)))
+    (name : ∀ prev ∈ prior, ∀ old ∈ prev.constants, c.target.name ≠ old.2)
+    (fixed : names c.target.name = c.target.name)
+    (translated :
+      term (declarationNames (consumerNames
+        (.point ((d.reading w.traces).theoremDecl r c.target.name) :: prior)
+        names) c.target.levelParams) id
+        (readDigest (logOf p seen) refs (K.Point.digest r 113)) = c.target.type)
+    (context : ∀ k ∈ ConLeche.constantsOf c.context,
+      ∃ source ∈ ConLeche.constantsOf
+        (translate (.point ((d.reading w.traces).theoremDecl r c.target.name) :: prior)),
+        ConstantMatch names source k) :
+    MatchedAdmittedClaim names c := by
+  obtain ⟨selected, columns, requests⟩ :=
+    statement.admission keyOk member provider dynamic replay batch.logged good
+  have evaluated := batch.expressionBatch keyOk.toKeyChecks keyOk.stores
+  have boundary : ∀ e ∈ w.providers.map (providerEvent p key), e.1.1 = 2 := by
+    intro e he
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
+    exact keyOk.compressBus
+  have providers := requests.judgment_providers keyOk.decoded keyOk.judgments
+    batch.evaluation batch.balance boundary
+  have records := requests.store_rows keyOk.decoded keyOk.stores
+    batch.evaluation batch.balance boundary
+  have descent := (provider.theorem_admission_rank_descent keyOk.point keyOk.parent
+    keyOk.children member selected evaluated.bounds providers.matched).2
+  have closed := requests.closed evaluated keyOk.slots keyOk.expressions store.agrees
+  have rows := (K.Judgment.judgments_of_batch inventory evaluated replay batch.logged good
+    store (batch.imported keyOk.toKeyChecks imported) steps).1
+  have identified := (store.external.closed requests.typeHash).eq
+  rw [identified] at translated
+  exact columns.matched providers descent records (evaluated.readsSort d store.zero)
+    (rows.mono descent.parentBound.le) previous standard fresh name closed.1 closed.2
+    fixed translated context
+
+end VLean.EndToEnd
