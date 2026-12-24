@@ -92,7 +92,7 @@ open scoped Classical in
 /-- The fraction of completions satisfying a forward answer predicate is the
 fraction of unused answers satisfying it, expressed without division. -/
 private theorem card_filter_eval_mul_of_agrees (x : α) (hx : x ∉ s)
-    (test : α → Prop) :
+    (test : α → Prop) [DecidablePred test] :
     (perms.filter fun q => test (q x)).card *
         (Fintype.card α - s.card) =
       perms.card *
@@ -134,7 +134,7 @@ open scoped Classical in
 /-- Count completions satisfying a forward answer predicate by counting
 unused answers satisfying that predicate. -/
 theorem card_filter_eval_mul (p : Perm) (s : Finset Block) (x : Block) (hx : x ∉ s)
-    (test : Block → Prop) :
+    (test : Block → Prop) [DecidablePred test] :
     ((completions p s).filter fun q => test (q x)).card *
         (Fintype.card Block - s.card) =
       (completions p s).card *
