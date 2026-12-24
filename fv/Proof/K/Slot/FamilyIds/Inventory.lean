@@ -73,6 +73,9 @@ def rule (air selector : Nat) (zeros : List Swirl.Expr) (reads : List Interactio
     (splits : List Split) : Member :=
   { air, selector, zeros, reads, splits, bus := 0, message := [], mult := 0 }
 
+/-- The register of a message that every selected row provides once. -/
+def give (bus : Nat) (message : List Swirl.Expr) : Interaction := ⟨bus, message, .neg (c 0), 1⟩
+
 /-- One compression of the tables before AIR 211. -/
 def absorb (sel left right out : Nat) : Interaction :=
   need sel 2 (digest left ++ digest right ++
@@ -111,7 +114,8 @@ def step : Member :=
       c 38 *ₑ (k 1 +ₑ c 39 *ₑ k (-1)) -ₑ c 41, c 38 *ₑ c 39 -ₑ c 44, on 0 (c 44)] ++
       same 13 10 27 ++ same 14 11 33 ++ same 15 12 39)
     [need 0 138 stepTake, need 0 137 ([c 1, c 13, c 14, c 15] ++ digest 45),
-      headerCall 0 [k 59, c 13, c 14, c 15, k 0, k 0, k 0, k 0] 53, absorb 0 53 45 61, absorb 0 16 61 69]
+      headerCall 0 [k 59, c 13, c 14, c 15, k 0, k 0, k 0, k 0] 53, absorb 0 53 45 61, absorb 0 16 61 69,
+      FamilyIds.give 138 stepGive]
     [splitAt 0 (c 2) 4, splitAt 0 (c 3) 6, splitAt 0 ((k (-1) +ₑ c 2) +ₑ c 3 *ₑ k (-1)) 8,
       above 29 13 10 30, above 35 14 11 36, above 41 15 12 42]
 
@@ -142,13 +146,14 @@ def Kind.reads (x : Kind) : List Interaction :=
     headerCall 0 (k x.tag :: c 4 :: x.fields) x.state, absorb 0 x.state 10 (x.state + 8),
     absorb 0 (x.state + 8) x.type (x.state + 16)]
 
-def Kind.rule (x : Kind) : Member :=
-  FamilyIds.rule x.air 0 [] (x.reads ++ if x.role = 2 then [need 0 135 rulesTake] else []) []
-
 /-- The state after the type, or after the last rule. -/
 def Kind.output (x : Kind) : Nat := if x.role = 2 then x.state + 24 else x.state + 16
 
 def Kind.give (x : Kind) : List Swirl.Expr := [c 1, k x.role, c 26, c 27] ++ digest x.output
+
+def Kind.rule (x : Kind) : Member :=
+  FamilyIds.rule x.air 0 [] (FamilyIds.give 137 x.give :: x.reads ++
+    if x.role = 2 then [need 0 135 rulesTake] else []) []
 
 def kinds : List Kind := [former, ctor, recursor]
 
