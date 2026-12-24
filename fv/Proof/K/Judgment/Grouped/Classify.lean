@@ -243,4 +243,160 @@ theorem ClassSite.classified {site : ClassSite} (h : Active params events m r)
       rw [out, unary]
       exact .none (primitiveClass_other Γ.1 fn x (notApp applied) (notConst zero))
 
+/-- With neither function test set, neither output is set. -/
+theorem ClassSite.off {site : ClassSite} (h : Active params events m r)
+    (zeros : ∀ e ∈ site.zeros m.selector, e ∈ m.zeros)
+    (applied : cell r.cur site.applied = 0) (constant : cell r.cur site.constant = 0) :
+    cell r.cur site.binaryOut = 0 ∧ cell r.cur site.unaryOut = 0 := by
+  have binary := prod_eq h (x := c site.applied) (y := c site.opInd) (out := site.binary)
+    (zeros _ (by simp [ClassSite.zeros]))
+  have binaryNil := prod_eq h (x := c site.binary) (y := c site.nilInd) (out := site.binaryNil)
+    (zeros _ (by simp [ClassSite.zeros]))
+  have binaryOut := prod_eq h (x := c site.binaryNil)
+    (y := (k 1 +ₑ c site.noneInd *ₑ k (-1)) +ₑ c site.succInd *ₑ k (-1))
+    (out := site.binaryOut) (zeros _ (by simp [ClassSite.zeros]))
+  have constNil := prod_eq h (x := c site.constant) (y := c site.nilInd) (out := site.constNil)
+    (zeros _ (by simp [ClassSite.zeros]))
+  have unaryOut := prod_eq h (x := c site.constNil) (y := c site.succInd) (out := site.unaryOut)
+    (zeros _ (by simp [ClassSite.zeros]))
+  simp only [total] at binary binaryNil binaryOut constNil unaryOut
+  constructor
+  · rw [binaryOut, binaryNil, binary, applied]
+    grind
+  · rw [unaryOut, constNil, constant]
+    grind
+
+/-- `Rule::primitive` under the selector classifies an application of the
+function record. -/
+theorem TopSite.classified {site : TopSite} (h : Active params events m r)
+    (store : Store key params pvs heights traces events d)
+    (reader : d.readLevels = Arrays.readLevels traces)
+    (classes : ReadsPrimitive d Γ.1 events) (natOp : Shape.ReadsNatOp d Γ.1 events)
+    (zeros : ∀ e ∈ site.zeros m.selector, e ∈ m.zeros)
+    (reads : ∀ it ∈ site.reads m.selector, it ∈ m.reads) (x : VLean.Expr) :
+    Classified Γ.1 (.app (readExpr d traces (cell r.cur site.fn)) x)
+      (cell r.cur site.inner.binaryOut) (cell r.cur site.inner.unaryOut) := by
+  have record := h.expr (start := site.fn) (reads _ (by simp [TopSite.reads]))
+  have appTag := h.tag (col := site.fn+1) (bit := site.ind) (inverse := site.ind+1) (tag := 4)
+    (fun e mem => zeros e (by simp only [TopSite.zeros, List.mem_append]; tauto))
+  have constTag := h.tag (col := site.fn+1) (bit := site.ind+3) (inverse := site.ind+4)
+    (tag := 3) (fun e mem => zeros e (by simp only [TopSite.zeros, List.mem_append]; tauto))
+  have applied : cell r.cur site.ind = cell r.cur (site.ind+2) :=
+    h.column (rhs := c (site.ind+2)) (zeros _ (by simp [TopSite.zeros]))
+  have constant : cell r.cur (site.ind+3) = cell r.cur (site.ind+5) :=
+    h.column (rhs := c (site.ind+5)) (zeros _ (by simp [TopSite.zeros]))
+  refine ClassSite.classified (site := site.inner) h store reader classes natOp
+    (fun e mem => zeros e (by simp only [TopSite.zeros, List.mem_append]; tauto))
+    (fun it mem => reads it (List.mem_cons_of_mem _ mem)) x ?_ ?_ ?_ ?_ ?_
+  · intro on
+    have kind : cell r.cur (site.fn+1) = 4 := by
+      by_contra different
+      have off := appTag.2 different
+      rw [applied] at off
+      exact absurd (on.symm.trans off) (by decide)
+    exact store.app record.fields kind
+  · intro off
+    have kind : cell r.cur (site.fn+1) ≠ 4 := by
+      intro same
+      have on := appTag.1 same
+      rw [applied] at on
+      exact absurd (on.symm.trans off) (by decide)
+    exact not_app_read store record.fields kind
+  · intro on
+    have kind : cell r.cur (site.fn+1) = 3 := by
+      by_contra different
+      have off := constTag.2 different
+      rw [constant] at off
+      exact absurd (on.symm.trans off) (by decide)
+    exact const_record store record.fields kind
+  · intro off
+    have kind : cell r.cur (site.fn+1) ≠ 3 := by
+      intro same
+      have on := constTag.1 same
+      rw [constant] at on
+      exact absurd (on.symm.trans off) (by decide)
+    exact not_const_read store record.fields kind
+  · by_cases kind : cell r.cur (site.fn+1) = 3
+    · exact .inl (constant ▸ constTag.1 kind)
+    · exact .inr (constant ▸ constTag.2 kind)
+
+/-- `Rule::subject_primitive` classifies the subject record. -/
+theorem SubjectSite.classified {site : SubjectSite} (h : Active params events m r)
+    (store : Store key params pvs heights traces events d)
+    (reader : d.readLevels = Arrays.readLevels traces)
+    (classes : ReadsPrimitive d Γ.1 events) (natOp : Shape.ReadsNatOp d Γ.1 events)
+    (zeros : ∀ e ∈ site.zeros m.selector, e ∈ m.zeros)
+    (reads : ∀ it ∈ site.reads m.selector, it ∈ m.reads) :
+    Classified Γ.1 (readExpr d traces (cell r.cur site.node))
+      (cell r.cur site.inner.binaryOut) (cell r.cur site.inner.unaryOut) := by
+  have record := h.expr (start := site.node) (reads _ (by simp [SubjectSite.reads]))
+  have nodeTag := h.tag (col := site.node+1) (bit := site.ind) (inverse := site.ind+1)
+    (tag := 4) (fun e mem => zeros e (by simp only [SubjectSite.zeros, List.mem_append]; tauto))
+  have gateEq : cell r.cur site.ind = cell r.cur site.gate :=
+    h.column (rhs := c site.gate) (zeros _ (by simp [SubjectSite.zeros]))
+  have applied := prod_eq h (x := c site.gate) (y := c (site.ind+11)) (out := site.ind+13)
+    (zeros _ (by simp [SubjectSite.zeros]))
+  have constant := prod_eq h (x := c site.gate) (y := c (site.ind+14)) (out := site.ind+16)
+    (zeros _ (by simp [SubjectSite.zeros]))
+  simp only [total] at applied constant
+  have inner : ∀ e ∈ site.inner.zeros m.selector, e ∈ m.zeros :=
+    fun e mem => zeros e (by simp only [SubjectSite.zeros, List.mem_append]; tauto)
+  by_cases kind : cell r.cur (site.node+1) = 4
+  · have gate : cell r.cur site.gate = 1 := gateEq ▸ nodeTag.1 kind
+    have shape := store.app record.fields kind
+    have fnReq : ((3, [cell r.cur (site.node+2), cell r.cur (site.ind+3),
+        cell r.cur (site.ind+4), cell r.cur (site.ind+5), cell r.cur (site.ind+6),
+        cell r.cur (site.ind+7), cell r.cur (site.ind+8), cell r.cur (site.ind+9),
+        cell r.cur (site.ind+10)]), (1 : F)) ∈ events :=
+      Stuck.gated_request h (gate := c site.gate) (bus := 3)
+        (msg := [c (site.node+2), c (site.ind+3), c (site.ind+4), c (site.ind+5),
+          c (site.ind+6), c (site.ind+7), c (site.ind+8), c (site.ind+9), c (site.ind+10)])
+        (reads _ (by simp [SubjectSite.reads])) gate
+    have appInd := gated_test h (gate := c site.gate) (value := k (-4) +ₑ c (site.ind+3))
+      (bit := site.ind+11) (prod := site.prod)
+      (fun e mem => zeros e (by simp only [SubjectSite.zeros, List.mem_append]; tauto)) gate
+    have constInd := gated_test h (gate := c site.gate) (value := k (-3) +ₑ c (site.ind+3))
+      (bit := site.ind+14) (prod := site.prod+2)
+      (fun e mem => zeros e (by simp only [SubjectSite.zeros, List.mem_append]; tauto)) gate
+    simp only [total, shifted_zero] at appInd constInd
+    rw [gate, Fin.one_mul] at applied constant
+    rw [shape]
+    refine ClassSite.classified (site := site.inner) h store reader classes natOp inner
+      (fun it mem => reads it (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ mem))) _
+      ?_ ?_ ?_ ?_ ?_
+    · intro on
+      have function : cell r.cur (site.ind+3) = 4 := by
+        by_contra different
+        rw [ite_eq_right different] at appInd
+        exact absurd (on.symm.trans (applied.trans appInd)) (by decide)
+      exact store.app fnReq function
+    · intro off
+      have function : cell r.cur (site.ind+3) ≠ 4 := by
+        intro same
+        rw [ite_eq_left same] at appInd
+        exact absurd ((applied.trans appInd).symm.trans off) (by decide)
+      exact not_app_read store fnReq function
+    · intro on
+      have function : cell r.cur (site.ind+3) = 3 := by
+        by_contra different
+        rw [ite_eq_right different] at constInd
+        exact absurd (on.symm.trans (constant.trans constInd)) (by decide)
+      exact const_record store fnReq function
+    · intro off
+      have function : cell r.cur (site.ind+3) ≠ 3 := by
+        intro same
+        rw [ite_eq_left same] at constInd
+        exact absurd ((constant.trans constInd).symm.trans off) (by decide)
+      exact not_const_read store fnReq function
+    · by_cases function : cell r.cur (site.ind+3) = 3
+      · rw [ite_eq_left function] at constInd
+        exact .inl (constant.trans constInd)
+      · rw [ite_eq_right function] at constInd
+        exact .inr (constant.trans constInd)
+  · have gate : cell r.cur site.gate = 0 := gateEq ▸ nodeTag.2 kind
+    rw [gate, Fin.zero_mul] at applied constant
+    obtain ⟨binary, unary⟩ := ClassSite.off (site := site.inner) h inner applied constant
+    rw [binary, unary]
+    exact .none (primitiveClass_not_app Γ.1 _ (not_app_read store record.fields kind))
+
 end VLean.K.Judgment.Grouped
