@@ -1,6 +1,7 @@
 import Proof.K.Judgment.Projection.Result
 import Proof.K.Judgment.Projection.Guard
 import Proof.K.Judgment.Projection.Concat
+import Proof.K.Judgment.Projection.LInst
 
 /-! The projection cases of the simultaneous K judgment induction, AIR 153
 on the Check bus and AIR 154 on the Infer bus. Both rows build the same
@@ -9,8 +10,8 @@ grade of the conclusion. That judgment and the optional reduction of its
 type come from the induction hypothesis at strictly smaller ranks.
 
 The projection result with its cursor, the projection guard with its field
-prefix and Pi tail, and array concatenation are derived from their provider
-rows. The declaration tables and the plain universe substitution are read
+prefix, Pi tail and plain universe substitution, and array concatenation
+are derived from their provider rows. The declaration tables are read
 through `Lookups`, at the ranks of the row's own requests. -/
 
 set_option autoImplicit false
@@ -21,10 +22,10 @@ local notation "c" => Swirl.Expr.cur
 local notation "litE" => Swirl.Expr.lit
 
 /-- The inventory consumed by the two projection cases: the typing rows,
-and the rows of the result, cursor, guard, field prefix, Pi tail and
-concatenation helpers. -/
+and the rows of the result, cursor, guard, field prefix, Pi tail,
+concatenation and plain universe substitution helpers. -/
 def checkInventory (key : OracleCircuit) : Bool :=
-  checkTyping key && checkResult key && checkGuard key && checkConcat key
+  checkTyping key && checkResult key && checkGuard key && checkConcat key && checkLInst key
 
 #guard Generated.candidateCircuit.any checkInventory
 
@@ -203,17 +204,19 @@ private theorem typeRow (h : Rule.Active (layout air bus) params events r)
 /-- The helper relations of the typing row, derived from their providers. -/
 private theorem helpers (inventory : checkInventory key = true)
     (routing : Routing key params pvs traces events)
-    (store : Store key params pvs heights traces events d) (inst : ReadsInst d traces events)
-    (levels : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
-    (lookups : Lookups key params pvs traces events d Γ) :
+    (store : Store key params pvs heights traces events d)
+    (arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
+    (inst : ReadsInst d traces events)
+    (levels : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces) :
     checkTyping key = true ∧ ReadsConcat d traces events ∧
       ReadsProjResult key params pvs traces events d Γ ∧
       ReadsProjectionGuard key params pvs traces events d Γ := by
   simp only [checkInventory, Bool.and_eq_true] at inventory
-  obtain ⟨⟨⟨typing, result⟩, guard⟩, concat⟩ := inventory
+  obtain ⟨⟨⟨⟨typing, result⟩, guard⟩, concat⟩, plain⟩ := inventory
   exact ⟨typing, readsConcat store concat,
     readsProjResult store result routing levels reader inst,
-    readsProjectionGuard store guard routing levels reader inst lookups.plain⟩
+    readsProjectionGuard store guard routing levels reader inst
+      (readsLInst store plain levels reader arrays)⟩
 
 /-- AIR 153 checks a projection against the selected field type. -/
 theorem check_proj_row (inventory : checkInventory key = true)
@@ -230,7 +233,7 @@ theorem check_proj_row (inventory : checkInventory key = true)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
     Check Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) := by
   obtain ⟨typing, concat, results, guards⟩ :=
-    helpers inventory routing store inst levels reader lookups
+    helpers (Γ := Γ) inventory routing store arrays inst levels reader
   obtain ⟨h, rfl, rfl, rfl⟩ := of_provider typing routing provider selected (.inl ⟨rfl, rfl⟩)
   let r := frameAt trace pv j
   have major : Check Γ.1 Γ.2 (readExpr d traces (cell r.cur 165))
@@ -263,7 +266,7 @@ theorem infer_proj_row (inventory : checkInventory key = true)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
     Infer Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) := by
   obtain ⟨typing, concat, results, guards⟩ :=
-    helpers inventory routing store inst levels reader lookups
+    helpers (Γ := Γ) inventory routing store arrays inst levels reader
   obtain ⟨h, rfl, rfl, rfl⟩ := of_provider typing routing provider selected (.inr ⟨rfl, rfl⟩)
   let r := frameAt trace pv j
   have major : Infer Γ.1 Γ.2 (readExpr d traces (cell r.cur 165))
@@ -281,21 +284,14 @@ theorem infer_proj_row (inventory : checkInventory key = true)
   rw [subject h store] at closed ⊢
   exact Recursive.deriveFull (.core (.infer_proj _ _ _ _ row closed))
 
-/-- Without traces every identifier reads as the default expression. -/
-private theorem readExpr_nil (d : Decoders) (id : F) : readExpr d [] id = .bvar 0 := by
-  have absent : ¬∃ a, HasRow [] id a := by
-    rintro ⟨_, _, _, _, _, found, _⟩
-    simpa using found.traceAt
-  rw [readExpr, rowAt, dite_eq_right absent]
-
-/-- The lookup interface admits a unit request on each of its five buses:
-a structure at slot identifier 1 with two universe parameters, and its
-constructor at slot identifier 5 with three parameters and two fields. -/
+/-- The lookup interface is satisfiable with a unit request on each of its
+four buses: a structure at slot identifier 1 with two universe parameters,
+and its constructor at slot identifier 5 with three parameters and two
+fields. -/
 example (key : OracleCircuit) (params : Array F) (pvs : List (Array F)) (d : Decoders) :
     ∃ (Γ : Context) (events : List Event), Lookups key params pvs [] events d Γ ∧
       ((7, [1, 4, 2, 9]), (1 : F)) ∈ events ∧ ((86, [5, 1, 0]), (1 : F)) ∈ events ∧
-      ((84, [1, 3, 0, 1, 0, 6]), (1 : F)) ∈ events ∧ ((85, [5, 3, 2, 4]), (1 : F)) ∈ events ∧
-      ((12, [8, 6, 8]), (1 : F)) ∈ events := by
+      ((84, [1, 3, 0, 1, 0, 6]), (1 : F)) ∈ events ∧ ((85, [5, 3, 2, 4]), (1 : F)) ∈ events := by
   refine ⟨(Admission.empty.1, { RecursorRows.emptyDeclarations with
       universeCount := fun _ => 2
       ctorOf := fun ctor ind ordinal => ctor = d.slot 5 ∧ ind = d.slot 1 ∧ ordinal = 0
@@ -303,34 +299,27 @@ example (key : OracleCircuit) (params : Array F) (pvs : List (Array F)) (d : Dec
         ind = d.slot 1 ∧ np = 3 ∧ ni = 0 ∧ nc = 1 ∧ recursive = 0
       ctorData := fun ctor np nf rank => ctor = d.slot 5 ∧ np = 3 ∧ nf = 2 ∧ rank = 4 }),
     [((7, [1, 4, 2, 9]), 1), ((86, [5, 1, 0]), 1), ((84, [1, 3, 0, 1, 0, 6]), 1),
-      ((85, [5, 3, 2, 4]), 1), ((12, [8, 6, 8]), 1)],
-    ⟨?_, ?_, ?_, ?_, ?_⟩, by decide, by decide, by decide, by decide, by decide⟩
+      ((85, [5, 3, 2, 4]), 1)],
+    ⟨?_, ?_, ?_, ?_⟩, by decide, by decide, by decide, by decide⟩
   · intro slot kind u tail sent
     simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
     rcases sent with ⟨⟨-, rfl, rfl, rfl, rfl⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
-      ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
+      ⟨⟨bad, -⟩, -⟩
     all_goals first | rfl | exact absurd bad (by decide)
   · intro ctor ind ordinal sent
     simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
     rcases sent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨-, rfl, rfl, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
-      ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
+      ⟨⟨bad, -⟩, -⟩
     all_goals first | exact ⟨rfl, rfl, rfl⟩ | exact absurd bad (by decide)
   · intro ind np ni nc recursive rank sent _ _
     simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
     rcases sent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
-      ⟨⟨-, rfl, rfl, rfl, rfl, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
+      ⟨⟨-, rfl, rfl, rfl, rfl, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
     all_goals first | exact ⟨rfl, rfl, rfl, rfl, rfl⟩ | exact absurd bad (by decide)
   · intro ctor np nf rank sent _ _
     simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
     rcases sent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
-      ⟨⟨-, rfl, rfl, rfl, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
+      ⟨⟨-, rfl, rfl, rfl, rfl, -⟩, -⟩
     all_goals first | exact ⟨rfl, rfl, rfl, rfl⟩ | exact absurd bad (by decide)
-  · intro ty us result sent
-    simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
-    rcases sent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
-      ⟨⟨-, rfl, rfl, rfl, -⟩, -⟩
-    all_goals first
-      | exact absurd bad (by decide)
-      | (rw [readExpr_nil]; exact LInst.linst_skip (.bvar 0) _ rfl rfl)
 
 end VLean.K.Judgment.Projection

@@ -5,10 +5,10 @@ import Proof.K.Spine
 /-! Interpretation of the helper requests of a projection typing row. Every
 statement is about the unit requests that the row actually sends. A ranked
 statement receives the induction hypothesis below the requested rank. The
-declaration tables and the plain universe substitution are collected in
-`Lookups`. Concatenation, the projection result and the projection guard
-are stated here and derived from their provider rows in `Concat`, `Result`
-and `Guard`. -/
+declaration tables are collected in `Lookups`. Concatenation, the plain
+universe substitution, the projection result and the projection guard are
+stated here and derived from their provider rows in `Concat`, `LInst`,
+`Result` and `Guard`. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Projection
@@ -89,14 +89,13 @@ def ReadsProjectionGuard (key : OracleCircuit) (params : Array F) (pvs : List (A
       np.val i.val
 
 /-- The lookups of the two projection rows that are not interpreted here:
-the four declaration tables and the plain universe substitution. -/
+the four declaration tables. -/
 structure Lookups (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) : Prop where
   universes : ReadsSlotUniverses d Γ events
   ctorOf : ReadsCtorOf d Γ events
   indData : ReadsIndData key params pvs traces events d Γ
   ctorData : ReadsCtorData key params pvs traces events d Γ
-  plain : ReadsLInst d traces events
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
