@@ -101,6 +101,28 @@ theorem Active.closed (h : Active rule a params r out events) {d : Reading}
   rw [store.lbr sent, z]
   rfl
 
+/-- A requested record whose tag and first two fields are fixed by the row
+reads as the application of the terms at those two columns. -/
+theorem Active.app (h : Active rule a params r out events) {d : Reading}
+    (store : ReadsTerms d events) {start function argument : Nat}
+    (mem : Point.record 3 start 9 ∈ rule.reads)
+    (tag : eq (start + 1) (.lit 4) ∈ rule.zeros)
+    (first : eq (start + 2) (.cur function) ∈ rule.zeros)
+    (second : eq (start + 3) (.cur argument) ∈ rule.zeros) :
+    d.expr (cell r.cur start) =
+      .app (d.expr (cell r.cur function)) (d.expr (cell r.cur argument)) := by
+  have sent := h.recordAt mem
+  rw [cols9, h.column _ _ tag, h.column _ _ first, h.column _ _ second] at sent
+  simp only [total] at sent
+  exact store.app sent
+
+/-- A Shape request whose count is one on this row. -/
+theorem Active.shape (h : Active rule a params r out events) {d : Reading} {Γ : Context}
+    (guards : ShapeGuards d Γ events) {col : Nat} {count : Swirl.Expr}
+    (mem : ⟨154, [.cur col], count, 1⟩ ∈ rule.reads) (on : total params r count = 1) :
+    Shape Γ.1 (d.expr (cell r.cur col)) :=
+  guards (by simpa only [emit, List.map_cons, List.map_nil, total, on] using h.send mem)
+
 /-- The gate of an optional premise is one, or it is zero and the two
 identifiers agree. -/
 theorem Active.gate (h : Active rule a params r out events)
@@ -164,6 +186,25 @@ theorem Active.defeq (h : Active rule a params r out events)
   obtain ⟨provider, bound⟩ := routed batch routing ranks (.inr (.inr rfl))
     (pre := [cell r.cur left, cell r.cur right, if strict then 1 else 0]) sent
   exact ih.defeq (h.child_lt batch.bounds split on bound) provider
+
+/-- The comparison that `Rule::defeq_optional` omits exactly when the two
+identifiers are equal. Equal identifiers read the same term. -/
+theorem Active.unlessSame (h : Active rule a params r out events)
+    (batch : Batch key params pvs heights traces events)
+    (routing : JudgmentRouting.checkInventory key = true)
+    (ranks : Ranks.checkProviderInventory key = true)
+    (ih : Below key params pvs traces events d Γ (cell r.cur rule.header.rank).val)
+    {gate left right indicator child low high : Nat} {strict : Bool}
+    (zeros : ∀ e ∈ Equality.optional left right indicator gate, e ∈ rule.zeros)
+    (read : ⟨21, [.cur left, .cur right, .cur rule.header.strictGate, .cur child],
+      .cur gate, 1⟩ ∈ rule.reads)
+    (split : childSplit gate rule.header.rank child low high ∈ rule.splits)
+    (strictGate : cell r.cur rule.header.strictGate = if strict then 1 else 0)
+    (differ : d.expr (cell r.cur left) ≠ d.expr (cell r.cur right)) :
+    DefEq Γ.1 Γ.2 (d.expr (cell r.cur left)) (d.expr (cell r.cur right)) strict := by
+  rcases h.gate zeros with on | ⟨_, same⟩
+  · exact h.defeq batch routing ranks ih read split strictGate on
+  · exact absurd (congrArg d.expr same) differ
 
 /-- A Red request under an active gate. -/
 theorem Active.red (h : Active rule a params r out events)
@@ -256,5 +297,6 @@ theorem opened {key : OracleCircuit} {route : Route} {a : Air} {params : Array F
 #print axioms opened
 #print axioms Active.defeq
 #print axioms Active.red
+#print axioms Active.unlessSame
 
 end VLean.K.Judgment.Equality
