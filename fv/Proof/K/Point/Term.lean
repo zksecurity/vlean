@@ -38,6 +38,9 @@ structure Below (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
   check : ∀ {x y k : F}, k.val < parent →
     HasProvider key params pvs traces events 18 [x, y, k] →
     Check Γ.1 Γ.2 (d.expr x) (d.expr y)
+  infer : ∀ {x y k : F}, k.val < parent →
+    HasProvider key params pvs traces events 19 [x, y, k] →
+    Infer Γ.1 Γ.2 (d.expr x) (d.expr y)
   red : ∀ {x y k : F}, k.val < parent →
     HasProvider key params pvs traces events 20 [x, y, k] →
     Red Γ.1 Γ.2 (d.expr x) (d.expr y)

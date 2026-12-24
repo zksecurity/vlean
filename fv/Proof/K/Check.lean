@@ -131,8 +131,8 @@ def checkConcrete : IO Unit := do
     throw (IO.userError "K expression constructor or attribute constraints changed")
   IO.println "Matched the constructor and attribute constraints on all four expression AIRs"
   unless Judgment.checkLeaves candidate do
-    throw (IO.userError "K variable or sort Check rule changed")
-  IO.println "Matched the Check rules for free variables and sorts in AIRs 133 and 136"
+    throw (IO.userError "K variable or sort typing rule changed")
+  IO.println "Matched Check and Infer for free variables and sorts in AIRs 133, 136, 143 and 146"
   unless Judgment.checkBoundary candidate do
     throw (IO.userError "K judgment import or export layout changed")
   IO.println "Matched the Check, Infer, Red and DefEq openings in AIRs 36 through 43"

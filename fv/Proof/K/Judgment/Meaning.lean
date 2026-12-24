@@ -72,6 +72,14 @@ theorem ImportMessage.check {x y k : F} (h : ImportMessage log valid events 18 [
   obtain ⟨⟨rfl, rfl, _⟩, imp⟩ := casesMsg
   exact imp.holds operands history
 
+theorem ImportMessage.infer {x y k : F} (h : ImportMessage log valid events 19 [x,y,k])
+    (operands : ReadsOperands d read events)
+    (history : ∀ e, valid e → Meaning Γ read log e) : Infer Γ.1 Γ.2 (d.expr x) (d.expr y) := by
+  obtain ⟨a, b, casesMsg⟩ := h
+  simp only [Nat.reduceEqDiff, false_and, or_false, false_or, true_and, List.cons.injEq, and_true] at casesMsg
+  obtain ⟨⟨rfl, rfl, _⟩, imp⟩ := casesMsg
+  exact imp.holds operands history
+
 theorem ImportMessage.red {x y k : F} (h : ImportMessage log valid events 20 [x,y,k])
     (operands : ReadsOperands d read events)
     (history : ∀ e, valid e → Meaning Γ read log e) : Red Γ.1 Γ.2 (d.expr x) (d.expr y) := by

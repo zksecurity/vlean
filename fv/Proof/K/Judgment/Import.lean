@@ -1,7 +1,7 @@
 import Proof.K.Judgment.Boundary
 import Proof.K.JudgmentRouting
 
-/-! A rank-zero Check, Red or DefEq provider reads a specific earlier
+/-! A rank-zero Check, Infer, Red or DefEq provider reads a specific earlier
 entry. A DefEq import serves both modes from the same strict fact. -/
 
 set_option autoImplicit false
@@ -46,11 +46,12 @@ private theorem from_layout {b : Layout} {key : OracleCircuit} {a : Air} {params
   rw [isImport] at ops addr
   exact ⟨_, _, _, _, _, backed, addr, ops⟩
 
-/-- The four zero-rank register layouts in the routed provider inventory. -/
+/-- The five zero-rank register layouts in the routed provider inventory. -/
 def ImportMessage (log : Log) (valid : Entry → Prop) (events : List Event)
     (bus : Nat) (msg : List F) : Prop :=
   ∃ x y : F,
     (bus = 18 ∧ msg = [x,y,0] ∧ Imported log valid events 1 x y) ∨
+    (bus = 19 ∧ msg = [x,y,0] ∧ Imported log valid events 2 x y) ∨
     (bus = 20 ∧ msg = [x,y,0] ∧ Imported log valid events 3 x y) ∨
     (bus = 21 ∧ (msg = [x,y,0,0] ∨ msg = [x,y,1,0]) ∧ Imported log valid events 4 x y)
 
@@ -59,35 +60,39 @@ theorem import_of_provider {key : OracleCircuit} {route : Route} {a : Air} {para
     {j : Nat} {out events : List Event} {bus : Nat} {msg : List F} {log : Log}
     {valid : Entry → Prop} (checked : checkBoundary key = true)
     (provider : ProviderRow key route a params pvs traces trace pv j out events bus msg)
-    (imported : route.air ∈ [36,40,42]) (setup : Setup params log)
+    (imported : route.air ∈ [36,38,40,42]) (setup : Setup params log)
     (compress : UnitCompressLogged log events) (good : ¬Bad log)
     (prior : ImportsBacked log valid events) :
     ImportMessage log valid events bus msg := by
-  have selected : route ∈ routes.filter (fun t => decide (t.air ∈ [36,40,42])) :=
+  have selected : route ∈ routes.filter (fun t => decide (t.air ∈ [36,38,40,42])) :=
     List.mem_filter.mpr ⟨provider.listed, decide_eq_true imported⟩
   have casesRoute :
       route = ⟨36, 16, 18, [.cur 2, .cur 3, .lit 0], 90, .standalone 0⟩ ∨
+      route = ⟨38, 16, 19, [.cur 2, .cur 3, .lit 0], 90, .standalone 0⟩ ∨
       route = ⟨40, 16, 20, [.cur 2, .cur 3, .lit 0], 90, .standalone 0⟩ ∨
       route = ⟨42, 8, 21, [.cur 2, .cur 3, .lit 0, .lit 0], 42, .standalone 0⟩ ∨
       route = ⟨42, 17, 21, [.cur 2, .cur 3, .lit 1, .lit 0], 91, .standalone 0⟩ := by
-    change route ∈ [_, _, _, _] at selected
+    change route ∈ [_, _, _, _, _] at selected
     simpa only [List.mem_cons, List.not_mem_nil, or_false] using selected
   obtain ⟨m, _, _, received⟩ := provider.received
   have payload := congrArg Prod.fst received
   let r := frameAt trace pv j
   refine ⟨cell r.cur 2, cell r.cur 3, ?_⟩
-  rcases casesRoute with rfl | rfl | rfl | rfl
+  rcases casesRoute with rfl | rfl | rfl | rfl | rfl
   · exact .inl ⟨(congrArg Prod.fst payload).symm, (congrArg Prod.snd payload).symm,
       from_layout (b := ⟨36,1,2,42⟩) (by decide) rfl checked provider.airAt
         provider.accepted provider.included provider.live setup compress good prior⟩
   · exact .inr (.inl ⟨(congrArg Prod.fst payload).symm, (congrArg Prod.snd payload).symm,
+      from_layout (b := ⟨38,2,2,42⟩) (by decide) rfl checked provider.airAt
+        provider.accepted provider.included provider.live setup compress good prior⟩)
+  · exact .inr (.inr (.inl ⟨(congrArg Prod.fst payload).symm, (congrArg Prod.snd payload).symm,
       from_layout (b := ⟨40,3,2,42⟩) (by decide) rfl checked provider.airAt
-        provider.accepted provider.included provider.live setup compress good prior⟩)
-  · exact .inr (.inr ⟨(congrArg Prod.fst payload).symm, .inl (congrArg Prod.snd payload).symm,
+        provider.accepted provider.included provider.live setup compress good prior⟩))
+  · exact .inr (.inr (.inr ⟨(congrArg Prod.fst payload).symm, .inl (congrArg Prod.snd payload).symm,
       from_layout (b := ⟨42,4,2,43⟩) (by decide) rfl checked provider.airAt
-        provider.accepted provider.included provider.live setup compress good prior⟩)
-  · exact .inr (.inr ⟨(congrArg Prod.fst payload).symm, .inr (congrArg Prod.snd payload).symm,
+        provider.accepted provider.included provider.live setup compress good prior⟩))
+  · exact .inr (.inr (.inr ⟨(congrArg Prod.fst payload).symm, .inr (congrArg Prod.snd payload).symm,
       from_layout (b := ⟨42,4,2,43⟩) (by decide) rfl checked provider.airAt
-        provider.accepted provider.included provider.live setup compress good prior⟩)
+        provider.accepted provider.included provider.live setup compress good prior⟩))
 
 end VLean.K.Judgment

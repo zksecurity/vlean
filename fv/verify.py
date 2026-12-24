@@ -828,6 +828,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.rawFalseClaim_run",
         ],
         "Proof.K.Judgment.CheckLeaves": [
+            "VLean.K.Judgment.typing_of_leaf",
             "VLean.K.Judgment.check_of_leaf",
         ],
         "Proof.K.Judgment.Induction": [
@@ -871,6 +872,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Judgment.Exported.meaning",
             "VLean.K.Judgment.Imported.holds",
             "VLean.K.Judgment.ImportMessage.check",
+            "VLean.K.Judgment.ImportMessage.infer",
             "VLean.K.Judgment.ImportMessage.red",
             "VLean.K.Judgment.ImportMessage.defeq",
         ],

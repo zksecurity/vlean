@@ -1,7 +1,7 @@
 import Proof.K.Judgment.CheckLeaves
 import Proof.K.Judgment.Meaning
 
-/-! Simultaneous induction on the natural rank carried in three K
+/-! Simultaneous induction on the natural rank carried in four K
 judgment messages. The induction hypothesis is the one used directly
 by the theorem-admission proof. -/
 
@@ -17,13 +17,14 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
 theorem Point.Below.mono (h : Below key params pvs traces events d Γ n) (le : m ≤ n) :
     Below key params pvs traces events d Γ m where
   check lt := h.check (lt.trans_le le)
+  infer lt := h.infer (lt.trans_le le)
   red lt := h.red (lt.trans_le le)
   defeq lt := h.defeq (lt.trans_le le)
 
 namespace Judgment
 
 /-- The non-import rules may only use judgments at strictly smaller
-ranks. The induction handles the imports and both Check leaves. -/
+ranks. The induction handles the imports and the Check and Infer leaves. -/
 structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Reading) (Γ : Context)
     (limit : Nat) : Prop where
@@ -31,6 +32,10 @@ structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array 
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 18 [x, y, k] →
     route.air ≠ 36 → route.air ≠ 133 → route.air ≠ 136 → Check Γ.1 Γ.2 (d.expr x) (d.expr y)
+  infer : ∀ {x y k : F} {route a trace pv j out},
+    k.val < limit → Below key params pvs traces events d Γ k.val →
+    ProviderRow key route a params pvs traces trace pv j out events 19 [x, y, k] →
+    route.air ≠ 38 → route.air ≠ 143 → route.air ≠ 146 → Infer Γ.1 Γ.2 (d.expr x) (d.expr y)
   red : ∀ {x y k : F} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, k] →
@@ -68,6 +73,14 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       by_cases leaf : route.air = 133 ∨ route.air = 136
       · exact check_of_leaf inventory store provider leaf Γ
       exact steps.check (lt.trans_le le) (earlier.mono (Nat.le_of_lt_succ lt)) provider imported
+        (fun eq => leaf (.inl eq)) (fun eq => leaf (.inr eq))
+    · rintro x y k lt ⟨route, a, trace, pv, j, out, provider⟩
+      by_cases imported : route.air = 38
+      · exact (import_of_provider boundary provider (by simp [imported]) setup compress
+          good prior).infer operands history
+      by_cases leaf : route.air = 143 ∨ route.air = 146
+      · exact (typing_of_leaf inventory store provider (by simp; tauto) Γ).2
+      exact steps.infer (lt.trans_le le) (earlier.mono (Nat.le_of_lt_succ lt)) provider imported
         (fun eq => leaf (.inl eq)) (fun eq => leaf (.inr eq))
     · rintro x y k lt ⟨route, a, trace, pv, j, out, provider⟩
       by_cases imported : route.air = 40
