@@ -14,17 +14,26 @@ private def distinctFirstLimbs (arena : Array Digest) (indices : Array Nat) : Bo
     seen := seen.push first
   return true
 
-/-- Compute the candidate parameters by replaying the canonical setup with the shared forward
-oracle. Reject collisions within either first-limb selector table in the production K store.
-The parameter order is the concrete inventory order from `Proof.K.CandidateSlots`. -/
-def setupParams : OracleComp forwardSpec (Option (Array Swirl.F)) := do
-  let mut arena := SetupData.literals
-  for (left, right) in SetupData.steps do
+def replaySetup (steps : List (Nat × Nat)) (initial : Array Digest) :
+    OracleComp forwardSpec (Option (Array Digest)) := do
+  let mut arena := initial
+  for (left, right) in steps do
     let some a := arena[left]? | return none
     let some b := arena[right]? | return none
     arena := arena.push (← compress a b)
-  unless distinctFirstLimbs arena SetupData.reservedNames do return none
-  unless distinctFirstLimbs arena SetupData.natAddresses do return none
-  return (SetupData.roots.mapM fun index => arena[index]?).map Generated.signedParams
+  return some arena
+
+/-- Reject collisions within either first-limb selector table in the production K store. -/
+def setupResult (arena : Array Digest) : Option (Array Swirl.F) :=
+  if distinctFirstLimbs arena SetupData.reservedNames &&
+      distinctFirstLimbs arena SetupData.natAddresses then
+    (SetupData.roots.mapM fun index => arena[index]?).map Generated.signedParams
+  else none
+
+/-- Compute the candidate parameters by replaying the canonical setup with the shared forward
+oracle. The parameter order is the concrete inventory order from `Proof.K.CandidateSlots`. -/
+def setupParams : OracleComp forwardSpec (Option (Array Swirl.F)) := do
+  let some arena ← replaySetup SetupData.steps.toList SetupData.literals | return none
+  return setupResult arena
 
 end VLean.K
