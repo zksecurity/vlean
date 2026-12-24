@@ -13,6 +13,7 @@ import Proof.K.Judgment.Quotient
 import Proof.K.Judgment.NatAdd
 import Proof.K.Judgment.RedProj
 import Proof.K.Judgment.Projection
+import Proof.K.Judgment.StructureEq
 
 /-! Simultaneous induction on the ranks of judgments and of Normal and
 Stuck requests. Conversion reads Normal, which can read Stuck, which
@@ -65,6 +66,7 @@ structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array 
     ProviderRow key route a params pvs traces trace pv j out events 21
       [x, y, if mode then 1 else 0, k] →
     route.air ≠ 42 → route.air ∉ Equality.solved → route.air ∉ Conversion.solved →
+    route.air ∉ StructureEq.solved →
     DefEq Γ.1 Γ.2 (d.expr x) (d.expr y) mode
 
 theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
@@ -127,6 +129,7 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (quotient : Quotient.checkInventory key = true)
     (quotPins : Quotient.ReadsPins params dec Γ.1 events)
     (mkKind : Quotient.ReadsMkKind Γ.1)
+    (structures : StructureEq.checkInventory key = true)
     (steps : Remaining key params pvs traces events (dec.reading traces) Γ limit) :
     Below key params pvs traces events (dec.reading traces) Γ limit := by
   have tables : Projection.Lookups key params pvs traces events dec Γ :=
@@ -247,7 +250,11 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       · exact Conversion.defeq_of_rule conversion routing localStore terms normalRows
           consumerRanks (normals.mono (Nat.le_of_lt_succ lt)) kinds spines inst levels reader
           provider converted ih
-      exact steps.defeq (lt.trans_le le) ih provider imported supported converted
+      by_cases structured : route.air ∈ StructureEq.solved
+      · exact StructureEq.defeq_of_rule structures routing localStore terms normalRows
+          (normals.mono (Nat.le_of_lt_succ lt)) kinds spines concat levelEq arrays norms tables
+          provider structured ih
+      exact steps.defeq (lt.trans_le le) ih provider imported supported converted structured
     · intro i stage k lt sent
       exact Normal.step localStore normalRows stuckRanks (Spine.readsSpine localStore spines)
         guards slots declarationReads.publicSlot declarationReads.recData sent

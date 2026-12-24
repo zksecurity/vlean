@@ -217,8 +217,6 @@ def checkInventory (key : OracleCircuit) : Bool :=
   Projection.checkMembers key 156 pairs && Projection.checkRanked key 156 &&
   Projection.checkRanked key 84 && Projection.checkRanked key 85
 
-#guard Generated.candidateCircuit.any checkInventory
-
 /- Controls on the same fixture. The check fails once AIR 197 loses the
 product of the gate and the strict flag, a loose-bound constraint, the
 guard against a theorem head, the tag of the constructor head, the
@@ -283,8 +281,6 @@ def checkMutations (key : OracleCircuit) : Bool :=
     ⟨89, [c 60, c 19, c 109, v 0, c 240], .neg (c 249), 0⟩ :: a.interactions }) &&
   !checkInventory (edit 200 fun a => { a with interactions :=
     ⟨156, [c 138, c 138, c 148], .neg (c 258), 0⟩ :: a.interactions })
-
-#guard Generated.candidateCircuit.any checkMutations
 
 variable {key : OracleCircuit}
 

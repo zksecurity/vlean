@@ -2076,6 +2076,15 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Point.QuotientKind": [
             "VLean.K.Point.quotientKinds",
         ],
+        "Proof.K.Judgment.StructureEq": [
+            "VLean.K.Judgment.StructureEq.defeq_of_rule",
+        ],
+        "Proof.K.Judgment.StructureEq.Fields": [
+            "VLean.K.Judgment.StructureEq.readsEtaFields",
+        ],
+        "Proof.K.Judgment.StructureEq.Pairs": [
+            "VLean.K.Judgment.StructureEq.readsParameterPairs",
+        ],
         "Proof.K.Judgment.Quotient": [
             "VLean.K.Judgment.Quotient.red_quotient_row",
         ],

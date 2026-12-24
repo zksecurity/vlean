@@ -1,3 +1,4 @@
+import Proof.K.Judgment.StructureEq.Inventory
 /- Differential check of the Lean decoder and frozen row evaluator against
 direct production DAG evaluation. Run with `lake env lean --run Proof/K/Check.lean`. -/
 import Proof.K.CandidateSlots
@@ -244,6 +245,8 @@ def checkConcrete : IO Unit := do
     throw <| IO.userError "K reserved slot name, address or bus checks failed"
   unless Slot.PublicNames.checkInventory candidate && Slot.PublicNames.checkMutations candidate do
     throw <| IO.userError "K public slot name checks failed"
+  unless Judgment.StructureEq.checkInventory candidate && Judgment.StructureEq.checkMutations candidate do
+    throw <| IO.userError "K structure or unit comparison checks failed"
   unless Judgment.Projection.checkInventory candidate do
     throw <| IO.userError "K projection typing layout mismatch"
   unless Judgment.RedProj.checkInventory candidate do

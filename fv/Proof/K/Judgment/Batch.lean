@@ -69,6 +69,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   single : Rule.checkSingle key = true
   reductions : Rule.checkReduction key = true
   delta : Delta.checkInventory key = true
+  structures : StructureEq.checkInventory key = true
   quotient : Quotient.checkInventory key = true
   natAdd : NatAdd.checkInventory key = true
   redProj : RedProj.checkInventory key = true
@@ -247,7 +248,7 @@ theorem judgments_of_batch {limit : Nat}
     inv.delta natOp valueReads inv.natAdd inv.literals inv.bounded inv.commitments
     canonical (LiteralTyping.ReadsPin.of_reference store.external.address addition)
     inv.quotient (Quotient.ReadsPins.of_reference store.external.address
-      quotPins.mkAddr quotPins.lift quotPins.ind) mkKind rules
+      quotPins.mkAddr quotPins.lift quotPins.ind) mkKind inv.structures rules
   exact ⟨rows, fun full {_ _} sent => backed_of_judgment_export keys inv.boundary inv.levelFact exports
     batch replay compress good (fun _ e => e.of_rows good operands routing (rows.mono full)) sent⟩
 
