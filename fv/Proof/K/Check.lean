@@ -4,6 +4,7 @@ import Proof.K.CandidateSlots
 import Proof.K.Compression.Check
 import Proof.K.ImportRouting
 import Proof.K.Exports.Inventory
+import Proof.K.ExportCore.SetupReplay
 
 set_option autoImplicit false
 namespace VLean.K
@@ -73,6 +74,17 @@ def checkConcrete : IO Unit := do
   unless Exports.checkInventory candidate do
     throw (IO.userError "K export AIR inventory changed")
   IO.println "Matched AIRs 2–5 and every local ExportTree participant in the K candidate key"
+  unless ExportCore.checkInventory candidate do
+    throw (IO.userError "K ExportCore or JudgmentExport inventory changed")
+  for route in ExportCore.routes do
+    let some air := candidate.circuit.airs[route.air]?
+      | throw (IO.userError s!"Missing K provider AIR {route.air}")
+    unless decide (air.interactions[route.register]? = some route.provider) do
+      throw (IO.userError s!"Missing K provider at AIR {route.air}, register {route.register}")
+  unless ExportCore.checkSetupLayout do
+    throw (IO.userError "K CORE setup layout changed")
+  IO.println s!"Matched {ExportCore.routes.length} local provider registers and all export-core bus interactions in the checked K candidate key"
+  IO.println "Matched the CORE header and all twelve quotient CORE edges in the generated setup DAG"
   let params := Generated.concreteParams
   for i in [:Generated.providerAir] do
     for slot in Generated.candidateSlots i do

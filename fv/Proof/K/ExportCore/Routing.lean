@@ -94,7 +94,7 @@ theorem provider_of_request {key : OracleCircuit} {params : Array F}
     (boundaryBus : ∀ e ∈ boundary, e.1.1 = 2)
     (busKind : bus = 45 ∨ bus = 120)
     (sent : ((bus, occurrence :: core), (1 : F)) ∈ events) :
-    ∃ route a r out, ProviderRow route a params r out events bus occurrence core := by
+    ∃ route a r out, a ∈ key.circuit.airs ∧ ProviderRow route a params r out events bus occurrence core := by
   have small := Generated.event_bound (Generated.decodeCheckedKernel_iff.mp decoded).1 evaluation
   have absent : ∀ e ∈ boundary, e.1 ≠ (bus, occurrence :: core) := by
     intro e he eq
@@ -129,7 +129,7 @@ theorem provider_of_request {key : OracleCircuit} {params : Array F}
       have msg := congrArg (fun e : Event => e.1.2) eq
       change cell r.cur route.occurrence :: route.output.read params r = occurrence :: core at msg
       exact (List.cons.inj msg).2
-    exact ⟨route, a, r, rowOut i,
+    exact ⟨route, a, r, rowOut i, (List.of_mem_zip ha).1,
       ⟨listed, airId, hj, accepted, included, ⟨m, notZero, notOne, eq⟩,
         provider_live accepted inactive (count ▸ notZero), output, compressions⟩⟩
 

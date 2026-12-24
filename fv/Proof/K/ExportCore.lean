@@ -1,4 +1,5 @@
 import Proof.K.ExportCore.Setup
+import Proof.K.Entries
 import Proof.K.Exports
 import Proof.K.Imports
 import Proof.K.Compression
@@ -84,6 +85,14 @@ private theorem quotient_slot {route : Route} {slot : Nat} (listed : route ∈ r
   have matching := List.all_eq_true.mp h route listed
   simpa only [kind, decide_eq_true_eq] using matching
 
+/-- The lookup's three uncompressed fields, at the route's actual column offsets. -/
+def Route.entry (route : Route) (params : Array F) (r : Frame) : Entry :=
+  match route.computation with
+  | .chain _ address info axiomSet _ =>
+    ⟨address.read params r, info.read params r, axiomSet.read params r⟩
+  | .quotient slot =>
+    ⟨paramDigest params (slot - 32), paramDigest params (slot - 16), paramDigest params 352⟩
+
 /-- Recover the authenticated CORE payload at a matched provider. The row-local
 case reads address, info and axiom-set from the three actual compression
 messages. The quotient case uses the corresponding precomputed setup calls. -/
@@ -91,7 +100,8 @@ theorem ProviderRow.core_hash {route : Route} {a : Air} {params : Array F} {r : 
     {out events : List Event} {bus : Nat} {occurrence : F} {core : Digest} {log : Log}
     (provider : ProviderRow route a params r out events bus occurrence core)
     (setup : SetupLogged params log) (compress : UnitCompressLogged log events) :
-    ∃ address info axiomSet : Digest, Hash log 81 [address, info, axiomSet] core := by
+    Entry.Opens log core (route.entry params r) := by
+  unfold Route.entry
   cases kind : route.computation with
   | chain reg addr info axiomSet state =>
     have emitAt (i : Nat) (it : Interaction) (mem : (i, it) ∈ route.compressions) :
@@ -108,13 +118,13 @@ theorem ProviderRow.core_hash {route : Route} {a : Air} {params : Array F} {r : 
     simp only [Route.output, kind, read_row] at hcore
     rw [show state + 16 = state + 8 + 8 by omega] at hcore
     rw [hcore] at c2
-    exact ⟨_, _, _, .step setup.header (.step c0 (.step c1 (.step c2 .done)))⟩
+    exact .step setup.header (.step c0 (.step c1 (.step c2 .done)))
   | quotient coreSlot =>
     have hcore := provider.output
     simp only [Route.output, kind, read_params] at hcore
     obtain ⟨_, _, c0, c1, c2⟩ := setup.quotient coreSlot (quotient_slot provider.listed kind)
     rw [hcore] at c2
-    exact ⟨_, _, _, .step setup.header (.step c0 (.step c1 (.step c2 .done)))⟩
+    exact .step setup.header (.step c0 (.step c1 (.step c2 .done)))
 
 /-- Checked local K rows authenticate the CORE digest requested by each export
 leaf. Its ExportCore or JudgmentExport message is balanced entirely locally. -/
@@ -132,9 +142,10 @@ theorem coreRequestsLogged_of_evaluate {key : OracleCircuit} {params : Array F}
   have route (bus : Nat) (occurrence : F) (kind : bus = 45 ∨ bus = 120)
       (sent : ((bus, occurrence :: core), (1 : F)) ∈ events) :
       ∃ address info axiomSet : Digest, Hash log 81 [address, info, axiomSet] core := by
-    obtain ⟨_, _, _, _, provider⟩ :=
+    obtain ⟨route, _, r, _, _, provider⟩ :=
       provider_of_request decoded checked evaluation balanced boundaryBus kind sent
-    exact provider.core_hash setup compress
+    let e := route.entry params r
+    exact ⟨e.address, e.info, e.axiomSet, provider.core_hash setup compress⟩
   rcases requested with ⟨slot, sent⟩ | ⟨index, sent⟩
   · exact route 45 slot (.inl rfl) sent
   · exact route 120 index (.inr rfl) sent
