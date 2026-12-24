@@ -19,6 +19,8 @@ def majorGate : Swirl.Expr := c 0 *ₑ Stuck.complement majorRed.bit -ₑ majorR
 
 def indexGap : Swirl.Expr := Rule.gap 98 59
 
+def indDataRequest : Interaction := ⟨84, [c 8, c 101, k 0, k 1, c 104, c 126], c 0, 1⟩
+
 def getField : Interaction := ⟨8, [c 1, c 101 +ₑ c 59, c 41], c 0, 1⟩
 
 def layout : Rule.Layout where
@@ -42,7 +44,7 @@ def layout : Rule.Layout where
     .request 20 [majorRed.input, majorRed.output, majorRed.rank] majorRed.gate,
     .split majorRed.gate (Rule.gap 116 majorRed.rank) 133 134] ++
     zeroTest (c 0) majorRed.difference majorRed.bit (majorRed.bit + 1)
-  inst := [getField, ⟨84, [c 8, c 101, k 0, k 1, c 104, c 126], c 0, 1⟩]
+  inst := [indDataRequest, getField]
 
 def checkInventory (key : OracleCircuit) : Bool := layout.matches key
 
