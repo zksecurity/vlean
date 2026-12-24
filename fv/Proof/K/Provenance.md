@@ -47,10 +47,12 @@ production export because it commits to the concrete coefficients.
 | `air.rs`, `air/group.rs`, `groups.rs` | Affine offsets and coefficients propagate through addition, subtraction, scaling, and the fold in `E::symbolic`. Grouping substitutes the member-valid selector with one on member rows, merges coefficients and zeros, reuses auxiliary products by a canonical key, drops the checked padding guards and identically zero constant constraints, and emits selector-scoped constraints and interactions. The group padding hash computes witness column values for `check_padding`; its result never becomes an AIR coefficient. |
 | Locked `openvm-stark-backend`, `air_builders/symbolic/dag.rs` and `keygen/mod.rs` | Keygen builds the symbolic constraints and interactions, folds constant subexpressions, interns nodes and sorts/deduplicates the constraint roots. The comparison uses the resulting production VK rather than building a separate DAG with different folding rules. |
 
-The source pin closes the inspection over the circuit and hash crates and
-the dependency lock. Refresh it only after inspecting changes to the coefficient
-paths. The expected DAG starts from the actual VK, with the original literal
-checked before changing each listed node. An unrelated use merged into that
+The source pin covers the circuit and hash crates, the rule schema consumed by
+K, and the dependency lock. Refresh it only after inspecting changes to the
+coefficient paths. The expected DAG starts from the actual VK, with the original
+literal checked before changing each listed node. This follows `Encoding.lean`'s
+`readNode` and `readAir`, which check the original literal, put the parameter
+at its node index, then resolve later references using that node array. An unrelated use merged into that
 node, a coefficient missing from the list, or a fold that changes the VK shape
 under tagging causes a mismatch when the tagged rebuild differs.
 
