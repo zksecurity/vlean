@@ -347,26 +347,27 @@ A coarse upper bound adds the number of provider rows across the tree
 and at most `10 + 2 * path.length` opening calls to setup, prover and
 claim encoding costs. The game makes no efficiency claim about expanding a shared DAG.
 
-**How large is the error?** Write `N = 2013265921^8` for the number of
-digests. After `i` distinct pairs, there are `N² - i` possible answers to a
-fresh query and at most `(i + 1) N` answers giving zero or a previous digest.
-The game sums these fractions over the first `min(q, N²)` pairs and caps the
-sum at one. [QueryBound](Proof/EndToEnd/QueryBound.lean) proves that for
-`q ≤ Q ≤ N²` the sum is at most `Q(Q+1)N / (2(N² + 1 - Q))`. In particular
-the error is strictly below `2^(-128)` for at most `2^60` distinct pairs.
-Two linear estimates follow as well. The error is at most `q / 2^124`
-for all budgets and at most `q / 2^188` for `q ≤ 2^60`. Both round the
-per-pair cost up to a fixed rate. Before the cap at one the sum is at
-least `q(q+1) / (2N)` for `q ≤ N²`. The bound equals one for every
-`q ≥ 2^125`. These statements concern the bound alone. A repeated digest
-need not lead to an accepted false claim. The eight BabyBear limbs have
-about 247.26 bits of output space, so the birthday scale is about
-`2^123.63` queries. The example at `2^60` gives a probability guarantee
-for that budget and does not establish a 128-bit work factor.
+**How large is the error?** Let $q$ be the budget for distinct permutation
+pairs and $N = 2013265921^8$ the number of digests. The [game](Spec/EndToEnd.lean)
+uses the following bound.
 
-The upper bounds apply today to acceptance without a matching theorem row
-under the static key checks. Extending it to acceptance without a joint model
-requires the deterministic admission proof below.
+$$
+\varepsilon(q) = \min\!\left(1,\sum_{i=0}^{\min(q,N^2)-1}
+\frac{(i+1)N}{N^2-i}\right).
+$$
+
+After $i$ distinct pairs, a fresh query in either direction has $N^2-i$
+possible answers. At most $(i+1)N$ give zero or a previous digest.
+For $q \le N^2$, [QueryBound](Proof/EndToEnd/QueryBound.lean) bounds the
+sum by $q(q+1)N / (2(N^2+1-q))$. The quadratic dependence comes from
+counting every repeated digest. Such a repetition need not lead to an
+accepted false claim.
+
+The bound applies today to acceptance without a matching theorem row
+under the static key checks. Extending it to acceptance without a joint
+model requires the deterministic admission proof below. The per-key
+soundness estimates and the composition of extraction errors across the
+tree are separate from $\varepsilon(q)$.
 
 ### What Lean checks today
 
