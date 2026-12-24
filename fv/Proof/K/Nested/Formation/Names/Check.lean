@@ -29,6 +29,8 @@ private def reject (check : OracleCircuit → Bool) (key : OracleCircuit) (label
 private def swap (old new : Interaction) (a : Air) : Air :=
   { a with interactions := a.interactions.map fun it => if it == old then new else it }
 
+private def message (it : Interaction) (ms : List Swirl.Expr) : Interaction := { it with message := ms }
+
 private def drop (z : Swirl.Expr) (a : Air) : Air := { a with zeros := a.zeros.filter (· != z) }
 
 /-- The limb equalities of a name in the slot record with the computed name. -/
@@ -51,11 +53,11 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
   let empty : Interaction := ⟨0, [], k 0, 0⟩
   reject names key "original name without its hash" (swap Heads.originalName empty)
   reject names key "original name under the recursor's own name"
-    (swap Heads.originalName { Heads.originalName with message :=
-      Heads.originalName.message.take 8 ++ (Limbs.row 192).exprs ++ Heads.originalName.message.drop 16 })
+    (swap Heads.originalName (message Heads.originalName
+      (Heads.originalName.message.take 8 ++ (Limbs.row 192).exprs ++ Heads.originalName.message.drop 16)))
   reject names key "auxiliary name without its header" (swap Heads.auxiliaryHeader empty)
   reject names key "auxiliary name with the length of rec"
-    (swap Heads.auxiliaryHeader { Heads.auxiliaryHeader with message := Heads.auxiliaryHeader.message.set 9 (k 3) })
+    (swap Heads.auxiliaryHeader (message Heads.auxiliaryHeader (Heads.auxiliaryHeader.message.set 9 (k 3))))
   reject names key "auxiliary name under the recursor's own name"
     (swap (compressStep 53 316 82 324) (compressStep 53 316 184 324))
   reject names key "auxiliary name of another member"
@@ -140,7 +142,7 @@ private theorem example_digests : RecursorNames exampleLog exampleEvents example
       cases at_
       exact ⟨by decide, d 21, d 23, ⟨4, _, .head _, rfl⟩, ⟨6, _, .tail _ (.tail _ (.head _)), rfl⟩,
         .step (next := d 103) (by decide) (.step (by decide) .done)⟩
-    | n + 1 => exact absurd at_ (by simp [exampleTables, Nat.add_comm, Nat.add_left_comm])
+    | n + 1 => exact absurd at_ (by simp [exampleTables, Nat.add_left_comm])
 
 /-- The labels of the three indices of the example. -/
 private noncomputable def exampleLabels (n : Nat) : ConLeche.Name := nameAt exampleLog (d (ofNat (n + 20)))
