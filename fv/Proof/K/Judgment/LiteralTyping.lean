@@ -43,7 +43,7 @@ private theorem natTyping (h : Rule.Active (natShape.layout air) params events r
   have succ := Shape.member h (m := natSucc) (by simp [Shape.members, natShape])
   have declared : Γ.1.constType (d.slot (cell r.cur 10)) 0 (readExpr d traces (cell r.cur 91))
       (cell r.cur 121).val := type.constType store.batch ranks decl ih
-  have address : Γ.1.natAddress (d.slot (cell r.cur 10)) = true := nat.read type.address
+  have address : Γ.1.natAddress (d.slot (cell r.cur 10)) = true := nat.read type.address declared
   have support : NatSlots Γ.1 :=
     ⟨zero.natCtorSlot store.batch ranks decl ih rfl ctors.zero,
       succ.natCtorSlot store.batch ranks decl ih rfl ctors.succ⟩
@@ -78,7 +78,7 @@ private theorem stringTyping (h : Rule.Active (stringShape.layout air) params ev
   have declared : Γ.1.constType (d.slot (cell r.cur 10)) 0 (readExpr d traces (cell r.cur 187))
       (cell r.cur 217).val := type.constType store.batch ranks decl ih
   have address : Γ.1.stringAddress (d.slot (cell r.cur 10)) = some .stringType :=
-    pins.string.read type.address
+    pins.string.read type.address declared
   have support : StringSlots Γ.1 :=
     ⟨⟨zero.natCtorSlot store.batch ranks decl ih rfl ctors.zero,
         succ.natCtorSlot store.batch ranks decl ih rfl ctors.succ⟩,

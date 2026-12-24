@@ -1654,6 +1654,7 @@ def check_proof_theorems(extra, sandboxed):
         ],
         "Proof.K.Judgment.LiteralTyping.Reads": [
             "VLean.K.Judgment.LiteralTyping.ReadsPin.of_reference",
+            "VLean.K.Judgment.LiteralTyping.Reads.of_pins",
             "VLean.K.Judgment.LiteralTyping.ReadsSlotType.of_published",
             "VLean.K.Judgment.LiteralTyping.slotRow",
             "VLean.K.Judgment.LiteralTyping.Member.Active.record",

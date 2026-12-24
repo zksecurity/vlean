@@ -13,44 +13,61 @@ open Application (Store)
 local notation "c" => Swirl.Expr.cur
 local notation "k" => Swirl.Expr.lit
 
-/-- A unit Address read of the signed setup digest starting at parameter
-`start`. `holds` is what the environment records for the slot at that address. -/
-structure ReadsPin (params : Array F) (d : Decoders) (events : List Event) (start : Nat)
-    (holds : Nat → Prop) : Prop where
-  read : ∀ {id : F}, ((28, id :: ExportCore.paramDigest params start), (1 : F)) ∈ events →
-    holds (d.slot id)
+/-- The address determines the role of a slot once a declaration has
+published its type. In particular a batch can omit unused pins. -/
+def PublishedPin (params : Array F) (refs : References) (env : Environment)
+    (start : Nat) (holds : Nat → Prop) : Prop :=
+  ∀ {arity type rank}, env.constType (refs.slot (ExportCore.paramDigest params start))
+    arity type rank → holds (refs.slot (ExportCore.paramDigest params start))
 
-/-- A pin read holds once the environment records the pin at the slot which
-the references assign to the pinned digest. -/
+structure Pins (params : Array F) (refs : References) (env : Environment) : Prop where
+  nat : PublishedPin params refs env 528 fun i => env.natAddress i = true
+  zero : PublishedPin params refs env 560 fun i => env.natCtorAddress i = some false
+  succ : PublishedPin params refs env 592 fun i => env.natCtorAddress i = some true
+  string : PublishedPin params refs env 688 fun i => env.stringAddress i = some .stringType
+  ofList : PublishedPin params refs env 720 fun i => env.stringAddress i = some .ofList
+  charOfNat : PublishedPin params refs env 784 fun i => env.stringAddress i = some .charOfNat
+  listNil : PublishedPin params refs env 816 fun i => env.stringAddress i = some .listNil
+  listCons : PublishedPin params refs env 848 fun i => env.stringAddress i = some .listCons
+
+structure ReadsPin (params : Array F) (d : Decoders) (events : List Event) (env : Environment)
+    (start : Nat) (holds : Nat → Prop) : Prop where
+  read : ∀ {id : F} {arity type rank},
+    ((28, id :: ExportCore.paramDigest params start), (1 : F)) ∈ events →
+    env.constType (d.slot id) arity type rank → holds (d.slot id)
+
 theorem ReadsPin.of_reference {params : Array F} {d : Decoders} {events : List Event}
-    {refs : References} {start : Nat} {holds : Nat → Prop}
+    {env : Environment} {refs : References} {start : Nat} {holds : Nat → Prop}
     (slot : ∀ {id : F} {address : J0.Digest}, ((28, id :: address), (1 : F)) ∈ events →
       refs.slot address = d.slot id)
-    (pinned : holds (refs.slot (ExportCore.paramDigest params start))) :
-    ReadsPin params d events start holds :=
-  ⟨fun sent => slot sent ▸ pinned⟩
+    (pinned : PublishedPin params refs env start holds) :
+    ReadsPin params d events env start holds := by
+  constructor
+  intro id arity type rank sent
+  rw [← slot sent]
+  exact pinned
 
 /-- Parameter 528 starts the reserved address of `Nat`. -/
 def ReadsNatPin (params : Array F) (d : Decoders) (env : Environment)
     (events : List Event) : Prop :=
-  ReadsPin params d events 528 fun slot => env.natAddress slot = true
+  ReadsPin params d events env 528 fun slot => env.natAddress slot = true
 
 /-- Parameters 560 and 592 start the reserved addresses of `Nat.zero` and
 `Nat.succ`. Both literal rows read them. -/
 structure ReadsNatCtorPins (params : Array F) (d : Decoders) (env : Environment)
     (events : List Event) : Prop where
-  zero : ReadsPin params d events 560 fun slot => env.natCtorAddress slot = some false
-  succ : ReadsPin params d events 592 fun slot => env.natCtorAddress slot = some true
+  zero : ReadsPin params d events env 560 fun slot => env.natCtorAddress slot = some false
+  succ : ReadsPin params d events env 592 fun slot => env.natCtorAddress slot = some true
 
 /-- Parameters 688, 720, 784, 816 and 848 start the reserved addresses of
 `String`, `String.ofList`, `Char.ofNat`, `List.nil` and `List.cons`. -/
 structure ReadsStringPins (params : Array F) (d : Decoders) (env : Environment)
     (events : List Event) : Prop where
-  string : ReadsPin params d events 688 fun slot => env.stringAddress slot = some .stringType
-  ofList : ReadsPin params d events 720 fun slot => env.stringAddress slot = some .ofList
-  charOfNat : ReadsPin params d events 784 fun slot => env.stringAddress slot = some .charOfNat
-  listNil : ReadsPin params d events 816 fun slot => env.stringAddress slot = some .listNil
-  listCons : ReadsPin params d events 848 fun slot => env.stringAddress slot = some .listCons
+  string : ReadsPin params d events env 688 fun slot => env.stringAddress slot = some .stringType
+  ofList : ReadsPin params d events env 720 fun slot => env.stringAddress slot = some .ofList
+  charOfNat : ReadsPin params d events env 784 fun slot => env.stringAddress slot = some .charOfNat
+  listNil : ReadsPin params d events env 816 fun slot => env.stringAddress slot = some .listNil
+  listCons : ReadsPin params d events env 848 fun slot => env.stringAddress slot = some .listCons
 
 /-- The type field of a unit slot record is the environment's type of that
 slot, once the environment publishes that field as a type of the slot. A slot
@@ -84,6 +101,19 @@ structure Reads (params : Array F) (d : Decoders) (env : Environment)
   ctors : ReadsNatCtorPins params d env events
   strings : ReadsStringPins params d env events
   types : ReadsSlotType env d traces events
+
+theorem Reads.of_pins {params : Array F} {d : Decoders} {events : List Event}
+    {env : Environment} {refs : References} {traces : List (Option Trace)}
+    (slot : ∀ {id : F} {address : J0.Digest}, ((28, id :: address), (1 : F)) ∈ events →
+      refs.slot address = d.slot id)
+    (pins : Pins params refs env) (types : ReadsSlotType env d traces events)
+    (bounded : ReadsNatBounded d traces events) :
+    Reads params d env traces events :=
+  ⟨bounded, ReadsPin.of_reference slot pins.nat,
+    ⟨.of_reference slot pins.zero, .of_reference slot pins.succ⟩,
+    ⟨.of_reference slot pins.string, .of_reference slot pins.ofList,
+     .of_reference slot pins.charOfNat, .of_reference slot pins.listNil,
+     .of_reference slot pins.listCons⟩, types⟩
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
@@ -162,11 +192,11 @@ theorem Member.Active.natCtorSlot (h : m.Active l params events r)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur l.rank).val)
     (arity : m.arity = 0) {succ : Bool}
-    (pin : ReadsPin params d events m.pin fun slot => Γ.1.natCtorAddress slot = some succ) :
+    (pin : ReadsPin params d events Γ.1 m.pin fun slot => Γ.1.natCtorAddress slot = some succ) :
     NatCtorSlot Γ.1 succ := by
   have declared := h.constType batch ranks decl ih
   rw [arity] at declared
-  exact ⟨_, _, _, pin.read h.address, declared⟩
+  exact ⟨_, _, _, pin.read h.address declared, declared⟩
 
 /-- `Rule::literal_member` for a string constant. Its ConstType premise uses
 the type field of the member's own slot record. -/
@@ -176,12 +206,12 @@ theorem Member.Active.stringSlot (h : m.Active l params events r)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur l.rank).val)
     (types : ReadsSlotType Γ.1 d traces events) (own : m.ty = m.slot + 3) {name : StringPin}
-    (pin : ReadsPin params d events m.pin fun slot => Γ.1.stringAddress slot = some name) :
+    (pin : ReadsPin params d events Γ.1 m.pin fun slot => Γ.1.stringAddress slot = some name) :
     StringSlot Γ.1 name m.arity.val := by
   have declared := h.constType batch ranks decl ih
   rw [own] at declared
   have stored := types h.record declared
-  exact ⟨_, _, pin.read h.address, by rw [stored]; exact declared⟩
+  exact ⟨_, _, pin.read h.address declared, by rw [stored]; exact declared⟩
 
 theorem Shape.member (h : Rule.Active (s.layout air) params events r) (listed : m ∈ s.members) :
     m.Active (s.layout air) params events r :=

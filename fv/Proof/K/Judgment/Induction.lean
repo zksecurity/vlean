@@ -5,6 +5,7 @@ import Proof.K.Judgment.Application
 import Proof.K.Judgment.CheckLet
 import Proof.K.Judgment.Binders
 import Proof.K.Judgment.Constants
+import Proof.K.Judgment.LiteralTyping
 import Proof.K.Judgment.Conversion
 
 /-! Simultaneous induction on the natural rank carried in four K
@@ -31,7 +32,7 @@ namespace Judgment
 
 /-- The non-import rules may only use judgments at strictly smaller
 ranks. The induction handles imports, Check and Infer leaves,
-constants, applications, binders, lets, Check-to-Infer, four reductions and the conversion
+literals, constants, applications, binders, lets, Check-to-Infer, four reductions and the conversion
 rules listed in Equality.solved and Conversion.solved. -/
 structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Reading) (Γ : Context)
@@ -39,11 +40,11 @@ structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array 
   check : ∀ {x y k : F} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 18 [x, y, k] →
-    route.air ∉ [36,133,136,137,138,139,140,141,142] → Check Γ.1 Γ.2 (d.expr x) (d.expr y)
+    route.air ∉ [36,133,134,135,136,137,138,139,140,141,142] → Check Γ.1 Γ.2 (d.expr x) (d.expr y)
   infer : ∀ {x y k : F} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 19 [x, y, k] →
-    route.air ∉ [38,143,146,147,148,149,150,151,152] →
+    route.air ∉ [38,143,144,145,146,147,148,149,150,151,152] →
     Infer Γ.1 Γ.2 (d.expr x) (d.expr y)
   red : ∀ {x y k : F} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
@@ -87,6 +88,8 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (spines : Spine.checkInventory key = true)
     (levels : Levels.checkAir key = true) (reader : dec.readLevel = Levels.read traces)
     (constants : Constants.checkInventory key = true)
+    (literalRows : LiteralTyping.checkInventory key = true)
+    (literalReads : LiteralTyping.Reads params dec Γ.1 traces events)
     (levelInst : Constants.ReadsLInstS dec traces events)
     (declarations : Constants.ReadsConstType key params pvs traces events dec Γ)
     (steps : Remaining key params pvs traces events (dec.reading traces) Γ limit) :
@@ -108,6 +111,9 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       by_cases leaf : route.air = 133 ∨ route.air = 136
       · exact check_of_leaf inventory store provider leaf Γ
       have ih := earlier.mono (Nat.le_of_lt_succ lt)
+      by_cases literal : route.air = 134 ∨ route.air = 135
+      · exact LiteralTyping.check_literal_row literalRows (Bool.and_eq_true_iff.mp constants).2
+          routing localStore arrays literalReads declarations provider literal ih
       by_cases constant : route.air = 137
       · exact Constants.check_const_row constants routing localStore arrays levelInst declarations
           provider constant ih
@@ -127,6 +133,9 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       by_cases leaf : route.air = 143 ∨ route.air = 146
       · exact (typing_of_leaf inventory store provider (by simp; tauto) Γ).2
       have ih := earlier.mono (Nat.le_of_lt_succ lt)
+      by_cases literal : route.air = 144 ∨ route.air = 145
+      · exact LiteralTyping.infer_literal_row literalRows (Bool.and_eq_true_iff.mp constants).2
+          routing localStore arrays literalReads declarations provider literal ih
       by_cases constant : route.air = 147
       · exact Constants.infer_const_row constants routing localStore arrays levelInst declarations
           provider constant ih

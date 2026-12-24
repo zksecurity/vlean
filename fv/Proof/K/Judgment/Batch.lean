@@ -6,6 +6,7 @@ import Proof.K.Arrays.Levels
 import Proof.K.LevelHash
 import Proof.K.Address
 import Proof.K.Literals
+import Proof.K.Literals.Bounded
 import Proof.K.Instantiation
 import Proof.K.Abstraction
 import Proof.K.Arrays.Get
@@ -23,6 +24,8 @@ open Swirl Core.Families J0 Expressions
 
 structure Inventory (key : OracleCircuit) : Prop where
   literals : Literals.checkInventory key = true
+  bounded : Literals.Bounded.checkInventory key = true
+  literalRows : LiteralTyping.checkInventory key = true
   expressions : Expressions.checkInventory key = true
   levels : Levels.checkAir key = true
   abs : Abstraction.checkInventory key = true
@@ -65,6 +68,7 @@ structure StoreFacts (d : Decoders) (refs : Expressions.References) (log : Log)
   level : d.readLevel = Levels.read traces
   levels : d.readLevels = Arrays.readLevels traces
   slots : d.slot = refs.slot ∘ Address.read traces
+  bounded : LiteralTyping.ReadsNatBounded d traces events
   agrees : d.Agrees traces events
   external : OpenExpr.ExternalReads d refs log traces events
   succ : ∀ {i x y p zero pos : F}, ((4, [i, 2, x, y, p, zero, pos]), (1 : F)) ∈ events →
@@ -117,7 +121,12 @@ theorem storeFacts_of_batch (inv : Inventory key)
   have agrees : localRead.Agrees traces events :=
     Arrays.agrees batch inv.levels inv.arrays localRead
   have den := Arrays.levels batch inv.levels
-  refine ⟨rfl, rfl, rfl, agrees, ⟨?_, references.slot, references.levels⟩, ?_, ?_⟩
+  refine ⟨rfl, rfl, rfl, ?_, agrees, ⟨?_, references.slot, references.levels⟩, ?_, ?_⟩
+  · intro id n sent eq
+    obtain ⟨m, read, bound⟩ := Literals.Bounded.unit_natBounded batch inv.bounded
+      inv.literals inv.expressions inv.commitments compress good localRead sent
+    have same : n = m := VLean.Expr.natLit.inj (eq.symm.trans read)
+    exact same.symm ▸ bound
   · exact fun req => ClosedExpr.reads_of_request batch agrees replay good compress
       inv.closedRows inv.closedHashes inv.commitments inv.expressions references literal req
   · exact fun req => Arrays.level_succ batch inv.levels req
@@ -145,6 +154,8 @@ theorem judgments_of_batch
     (imports : ImportsBacked log (EntryMeaning Γ refs log) events)
     (eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ events →
       Γ.1.eagerReduce (refs.slot address) = true → address = ExportCore.paramDigest params 912)
+    (pins : LiteralTyping.Pins params refs Γ.1)
+    (types : LiteralTyping.ReadsSlotType Γ.1 d traces events)
     (natOp : Shape.ReadsNatOp d Γ.1 events)
     (normal : Conversion.ReadsNormal (d.reading traces) Γ events)
     (kinds : Equality.SlotKinds Γ.1 d events)
@@ -195,7 +206,8 @@ theorem judgments_of_batch
     (Abstraction.readsAbs localStore inv.abs) imax pinned replay
     inv.equalities (batch.readsTerms inv.expressions store.agrees) guards norms
     inv.levelEq arrays kinds inv.conversion normal inv.spines inv.levels store.level
-    inv.constants levelInst declarations rules
+    inv.constants inv.literalRows
+    (.of_pins store.external.address pins types store.bounded) levelInst declarations rules
   exact ⟨rows, fun _ e => e.of_rows good operands routing rows⟩
 
 end VLean.K.Judgment
