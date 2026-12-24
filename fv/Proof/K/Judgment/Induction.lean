@@ -5,6 +5,7 @@ import Proof.K.Judgment.Application
 import Proof.K.Judgment.CheckLet
 import Proof.K.Judgment.Binders
 import Proof.K.Judgment.Constants
+import Proof.K.Judgment.Delta
 import Proof.K.Judgment.LiteralTyping
 import Proof.K.Judgment.Conversion
 
@@ -32,7 +33,7 @@ namespace Judgment
 
 /-- The non-import rules may only use judgments at strictly smaller
 ranks. The induction handles imports, Check and Infer leaves,
-literals, constants, applications, binders, lets, Check-to-Infer, four reductions and the conversion
+literals, constants, applications, binders, lets, Check-to-Infer, five reductions and the conversion
 rules listed in Equality.solved and Conversion.solved. -/
 structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Reading) (Γ : Context)
@@ -55,7 +56,7 @@ structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array 
     k.val < limit → Below key params pvs traces events d Γ k.val →
     Normal.StuckBelow d Γ events k.val →
     ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, k] →
-    route.air ∉ [40,163,164,169,170] → Red Γ.1 Γ.2 (d.expr x) (d.expr y)
+    route.air ∉ [40,163,164,165,169,170] → Red Γ.1 Γ.2 (d.expr x) (d.expr y)
   defeq : ∀ {x y k : F} {mode : Bool} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 21
@@ -103,6 +104,9 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (literalReads : LiteralTyping.Reads params dec Γ.1 traces events)
     (levelInst : Constants.ReadsLInstS dec traces events)
     (declarations : Constants.ReadsConstType key params pvs traces events dec Γ)
+    (delta : Delta.checkInventory key = true)
+    (natOp : Shape.ReadsNatOp dec Γ.1 events)
+    (values : Delta.ReadsConstValue key params pvs traces events dec Γ)
     (steps : Remaining key params pvs traces events (dec.reading traces) Γ limit) :
     Below key params pvs traces events (dec.reading traces) Γ limit := by
   suffices ∀ n ≤ limit, Below key params pvs traces events (dec.reading traces) Γ n ∧
@@ -172,11 +176,13 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       · exact (import_of_provider boundary provider (by simp [imported]) setup compress
           good prior).red operands history
       have ih := earlier.mono (Nat.le_of_lt_succ lt)
-      by_cases supported : route.air ∈ [163,164,169,170]
+      by_cases supported : route.air ∈ [163,164,165,169,170]
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at supported
-        rcases supported with beta | zeta | app | trans
+        rcases supported with beta | zeta | unfoldDef | app | trans
         · exact Rule.red_beta (Γ := Γ) simple routing localStore inst provider beta
         · exact Rule.red_zeta (Γ := Γ) simple routing localStore inst provider zeta
+        · exact Delta.red_delta_row delta routing localStore arrays natOp levelInst declarations
+            values provider unfoldDef ih
         · exact Rule.red_app reductions routing localStore provider app ih
         · exact Rule.red_trans reductions routing localStore provider trans ih
       exact steps.red (lt.trans_le le) ih (stuckAt lt) provider (by simp [imported, supported])

@@ -62,6 +62,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   apps : Application.checkInventory key = true
   single : Rule.checkSingle key = true
   reductions : Rule.checkReduction key = true
+  delta : Delta.checkInventory key = true
   lets : Rule.checkLet.matches key = true
 
 /-- Only the observations on other stores still needed by the rule
@@ -165,6 +166,7 @@ theorem judgments_of_batch
     (recData : Normal.ReadsRecData Γ.1 d events)
     (kinds : Equality.SlotKinds Γ.1 d events)
     (locals : LocalTypes key params pvs traces events d Γ log)
+    (values : Delta.ReadsConstValue key params pvs traces events d Γ)
     (rules : Remaining key params pvs traces events (d.reading traces) Γ (2 ^ 28)) :
     Point.Below key params pvs traces events (d.reading traces) Γ (2 ^ 28) ∧
     ∀ e, Exported log events e → Meaning Γ (readDigest log refs) log e := by
@@ -213,7 +215,8 @@ theorem judgments_of_batch
     inv.levelEq arrays kinds inv.conversion inv.normal inv.consumers inv.stuckRanks
     slots publicSlots recData inv.spines inv.levels store.level
     inv.constants inv.literalRows
-    (.of_pins store.external.address pins types store.bounded) levelInst declarations rules
+    (.of_pins store.external.address pins types store.bounded) levelInst declarations
+    inv.delta natOp values rules
   exact ⟨rows, fun _ e => e.of_rows good operands routing rows⟩
 
 end VLean.K.Judgment

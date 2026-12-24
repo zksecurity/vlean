@@ -19,10 +19,6 @@ local notation "k" => Swirl.Expr.lit
 def checkInventory (key : OracleCircuit) : Bool :=
   checkRow key && checkValueProviders key && Constants.checkDeclarationRanks key
 
-set_option maxRecDepth 10000 in
-set_option maxHeartbeats 0 in
-#guard Generated.concreteCircuit.any checkInventory
-
 /-- Interpret the ConstValue at its unit request. An import uses the bound
 value opening at rank zero. A local definition uses the judgments strictly
 below the positive rank of its matching provider. -/

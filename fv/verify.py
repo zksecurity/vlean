@@ -1683,6 +1683,17 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.errorBound_lt_two_to_neg_128",
             "VLean.EndToEnd.theoremRow_bound_128",
         ],
+        "Proof.K.Judgment.Delta": [
+            "VLean.K.Judgment.Delta.red_delta_row",
+        ],
+        "Proof.K.Judgment.Delta.Rows": [
+            "VLean.K.Judgment.Delta.declaration_requests",
+            "VLean.K.Judgment.Delta.natOp_request",
+            "VLean.K.Judgment.Delta.of_provider",
+        ],
+        "Proof.K.Judgment.Delta.Value": [
+            "VLean.K.Judgment.Delta.value_provider",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

@@ -42,6 +42,8 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (kinds : K.Judgment.Equality.SlotKinds Γ.1 (decoder key params events slot w.traces) events)
     (locals : K.Judgment.LocalTypes key params w.publicValues w.traces events
       (decoder key params events slot w.traces) Γ (logOf p seen))
+    (values : K.Judgment.Delta.ReadsConstValue key params w.publicValues w.traces events
+      (decoder key params events slot w.traces) Γ)
     (steps : K.Judgment.Remaining key params w.publicValues w.traces events
       ((decoder key params events slot w.traces).reading w.traces) Γ (2 ^ 28))
     (previous : Admits prior Γ) (standard : StandardAxiomsOnly prior)
@@ -81,7 +83,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
   have rows := (K.Judgment.judgments_of_batch inventory evaluated replay batch.logged good
     store (batch.imported keyOk.toKeyChecks imported) eager pins
     (K.Judgment.LiteralTyping.ReadsSlotType.of_published types) natOp slots publicSlots recData kinds
-    locals steps).1
+    locals values steps).1
   obtain ⟨_, _, _, _, _, _, _, _, run, _, iface, _⟩ := statement
   have info := (provider.theorem_preimages keyOk.point member selected batch.logged).2
   rw [iface] at info
