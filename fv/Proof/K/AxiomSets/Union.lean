@@ -226,4 +226,48 @@ theorem union_of_request {out a b d len flag : F} {digest : J0.Digest} {bound : 
       batch inventory order prefixOrder requests setup signed compress good row
       (by decide : (277, c 4, c 1, .lit 0, .lit 0) ∈ unionBlocks) upper empty empty
 
+/-- The fourth comparison checks the converse inclusion. With a logged
+output opening, membership is exactly membership in one of the inputs. -/
+theorem union_exact_of_request {out a b d len flag : F} {digest : J0.Digest}
+    {bound : List J0.Digest}
+    (batch : Batch key params pvs heights traces events)
+    (inventory : checkInventory key = true) (order : checkStoreOrder key = true)
+    (prefixOrder : checkPrefixOrder key = true) (requests : checkRequests key = true)
+    (setup : SetupLogged params log) (signed : EmptySigned params) (compress : UnitCompressLogged log events)
+    (good : ¬J0.Bad log) (sent : AxiomUnion events out a b d)
+    (read : Reads events out len flag digest) (opening : Opens log bound digest)
+    (sorted : bound.Pairwise (· < ·)) :
+    ∃ (as bs ds : List J0.Digest) (al af bl bf dl df : F) (ad bd dd : J0.Digest),
+      Reads events a al af ad ∧ Opens log as ad ∧ as.Pairwise (· < ·) ∧
+      Reads events b bl bf bd ∧ Opens log bs bd ∧ bs.Pairwise (· < ·) ∧
+      Reads events d dl df dd ∧ Opens log ds dd ∧ ds.Pairwise (· < ·) ∧
+      ∀ x, x ∈ bound ↔ x ∈ as ∨ x ∈ bs ∨ x ∈ ds := by
+  obtain ⟨⟨al, af, ad, as, ar, ao, asorted, amem⟩,
+    ⟨bl, bf, bd, bs, br, bo, bsorted, bmem⟩, ⟨dl, df, dd, ds, dr, do_, dsorted, dmem⟩⟩ :=
+    union_of_request batch inventory order prefixOrder requests setup signed compress good sent read opening sorted
+  obtain ⟨r, row, eq⟩ :=
+    receive_single batch (by decide : 38 ≠ 2) (Bool.and_eq_true_iff.mp requests).2 sent
+  simp only [unionRow, List.map_cons, List.map_nil, total, List.cons.injEq] at eq
+  obtain ⟨rfl, rfl, rfl, rfl, _⟩ := eq
+  have ha : OpensBelow events log (cell r.cur 2) (as ++ bs ++ ds) :=
+    ⟨al, af, ad, as, ar, ao, asorted, fun _ h => List.mem_append_left _ (List.mem_append_left _ h)⟩
+  have hb : OpensBelow events log (cell r.cur 3) (as ++ bs ++ ds) :=
+    ⟨bl, bf, bd, bs, br, bo, bsorted, fun _ h => List.mem_append_left _ (List.mem_append_right _ h)⟩
+  have hd : OpensBelow events log (cell r.cur 4) (as ++ bs ++ ds) :=
+    ⟨dl, df, dd, ds, dr, do_, dsorted, fun _ h => List.mem_append_right _ h⟩
+  obtain ⟨_, _, outDigest, addresses, outRead, outOpening, _, covers⟩ :=
+    source_of_block batch inventory order prefixOrder requests setup signed compress good row
+      (by decide : (413, c 1, c 2, c 3, c 4) ∈ unionBlocks) ha hb hd
+  have same := (reads_agree batch inventory order read outRead).2.2
+  have sameList := opening.unique good (same.symm ▸ outOpening)
+  refine ⟨as, bs, ds, al, af, bl, bf, dl, df, ad, bd, dd,
+    ar, ao, asorted, br, bo, bsorted, dr, do_, dsorted, fun x => ⟨?_, ?_⟩⟩
+  · intro mem
+    have inside : x ∈ as ++ bs ++ ds := covers (sameList ▸ mem)
+    simpa only [List.mem_append, or_assoc] using inside
+  · rintro (mem | mem | mem)
+    · exact amem mem
+    · exact bmem mem
+    · exact dmem mem
+
 end VLean.K.AxiomSets.Union
