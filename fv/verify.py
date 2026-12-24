@@ -1807,7 +1807,6 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.History.Batch.fact",
         ],
         "Proof.K.History.Prefix": [
-            "VLean.K.History.Batch.rows",
             "VLean.K.History.Batch.earlier",
             "VLean.K.History.Batch.prepare",
         ],
@@ -2200,6 +2199,7 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.History.Members": [
             "VLean.K.History.type_at_rank",
             "VLean.K.History.extend_declared",
+            "VLean.K.History.Batch.Members.extend",
             "VLean.K.History.Batch.stable_of_members",
             "VLean.K.History.Batch.packages_of_install",
             "VLean.K.History.Batch.serve_grouped",
@@ -2898,6 +2898,12 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Nested.Apart.meaning_of_inventory",
             "VLean.K.Nested.Apart.stage_of_view",
             "VLean.K.Nested.Apart.meaning_of_checked_batch",
+        ],
+        "Proof.K.History.Available": [
+            "VLean.K.History.Batch.slot_published",
+            "VLean.K.History.Batch.slot_at_end",
+            "VLean.K.History.Batch.typed_at_end",
+            "VLean.K.History.Batch.reads_at_end",
         ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
