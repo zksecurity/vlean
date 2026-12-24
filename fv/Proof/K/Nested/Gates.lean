@@ -41,7 +41,7 @@ structure Meanings (events : List Event) (d : Decoders) (traces : List (Option T
     (roles : Roles) (src : Sources before groups) (p : PublicBlock) (w : RelaxedWitness)
     (ctors : Nat → List Constant) (arity : Nat → Nat) : Prop where
   members : Occur.IndMemberReads events d.slot (Arrays.readArray d traces)
-  sources : SourceReads events d before groups ctors arity (cell r.cur 80)
+  sources : SourceReads events d before groups ctors arity (cell r.cur 56) (cell r.cur 80)
   classes : ClassReads events r w
   seeds : SeedReads events (cell r.cur 56) (cell r.cur 80) roles src p w
   flags : FlagReads events (cell r.cur 56) (cell r.cur 80) p

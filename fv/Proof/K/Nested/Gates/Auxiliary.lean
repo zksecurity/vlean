@@ -129,7 +129,8 @@ theorem auxRules_of_request (batch : Batch key params pvs heights traces events)
         rw [← block, ← first, ← count]
         exact ⟨_, _, _, _, _, _, _, _,
           live.request (bus := 238) (message := [c 59, c 90, c 56, c 120, c 105, c 102]) (by decide),
-          live.request (bus := 229) (message := [c 59, c 90, c 56 +ₑ c 114, c 111, c 66, c 150, c 183, c 93]) (by decide),
+          live.request (bus := 229) (message := [c 59, c 90, c 56 +ₑ c 114, c 111, c 66, c 150, c 183, c 93])
+            (by decide),
           live.request (bus := 86) (message := [c 66, c 120, c 111]) (by decide), data, less⟩
 
 /-! ## The source record -/
@@ -241,19 +242,22 @@ theorem source_of_request (store : Store key params pvs heights traces events d)
 
 /-! ## The certificate clause -/
 
-/-- The earlier blocks behind the records of rank below `first`: an inductive
-record (bus 84) names a member of a group, with the number of parameters of
-the group and the number of constructors of the member, and a constructor
-record (bus 85) is an entry of the preceding declarations. Bus 86 gives the
-constructor at its position. `ctors` and `arity` are tables by address, so
-two records of one address agree. -/
+/-- The earlier blocks behind the source records of the block `(b, f)`. For a
+slot with a source record (bus 238), its inductive record of rank below `f`
+(bus 84) names a member of a group, with the number of parameters of the
+group and the number of constructors of the member. For a constructor of this
+slot (bus 86), its record of rank below `f` (bus 85) is an entry of the
+preceding declarations. `ctors` and `arity` are tables by address, so two
+records of one address agree. Records of other slots are not restricted. -/
 structure SourceReads (events : List Event) (d : Decoders) (before : Context) (groups : List SourceGroup)
-    (ctors : Nat → List Constant) (arity : Nat → Nat) (first : F) : Prop where
-  member : ∀ {id np ni nc recursion rank}, Sent events 84 [id, np, ni, nc, recursion, rank] →
-    rank.val < first.val → np.val = arity (d.slot id) ∧ ∃ g ∈ groups, ∃ m ∈ g.members,
+    (ctors : Nat → List Constant) (arity : Nat → Nat) (b f : F) : Prop where
+  member : ∀ {a id np ni nc recursion rank}, Sent events 238 [b, f, a, id, np, nc] →
+    Sent events 84 [id, np, ni, nc, recursion, rank] → rank.val < f.val →
+    np.val = arity (d.slot id) ∧ ∃ g ∈ groups, ∃ m ∈ g.members,
       m.former.index = d.slot id ∧ m.ctors = ctors (d.slot id) ∧ g.numParams = np.val ∧ m.ctors.length = nc.val
   position : View.CtorPositions events d ctors
-  constructor : ∀ {id np nf rank}, Sent events 85 [id, np, nf, rank] → rank.val < first.val →
+  constructor : ∀ {a m np nc id n nf rank}, Sent events 238 [b, f, a, m, np, nc] →
+    Sent events 86 [id, m, n] → Sent events 85 [id, np, nf, rank] → rank.val < f.val →
     ∃ q, before.2.ctorData (d.slot id) np.val nf.val q
 
 /-- The `auxRules` clause for one public block. -/
@@ -292,7 +296,7 @@ theorem auxRules_of_released (store : Store key params pvs heights traces events
     {j : Nat} {r : Frame} {T : Header.Tables}
     (row : Header.Row key params pvs traces events Header.hdr j r)
     (tables : Header.Recovers key params pvs traces events r T) (gates : Released events r)
-    (sources : SourceReads events d before groups ctors arity (cell r.cur 80))
+    (sources : SourceReads events d before groups ctors arity (cell r.cur 56) (cell r.cur 80))
     (names : Nat → ConLeche.Name) (isK : Nat → Bool) :
     AuxRules before groups (T.publicBlock d traces r names isK) := by
   have facts := Header.header_facts store row
@@ -318,7 +322,7 @@ theorem auxRules_of_released (store : Store key params pvs heights traces events
   rw [index, at_] at at'
   cases Option.some.inj at'
   obtain ⟨_, _, _, data, earlier⟩ := info.data
-  obtain ⟨arityEq, g, mg, s, ms, former, list, paramsEq, length⟩ := sources.member data earlier
+  obtain ⟨arityEq, g, mg, s, ms, former, list, paramsEq, length⟩ := sources.member source data earlier
   -- Every rule names the constructor of the member at its index.
   have rule {n : Nat} {y : Header.RuleData} (ruleAt : x.rules[n]? = some y) :
       ∃ z, s.ctors[n]? = some z ∧ z.index = d.slot y.ctor ∧
@@ -336,9 +340,9 @@ theorem auxRules_of_released (store : Store key params pvs heights traces events
     have same : d.slot m = d.slot m' := info.major.head_unique info'.major
     obtain ⟨_, _, _, data'', earlier''⟩ := info'.data
     have params' : np'.val = np.val := by
-      rw [(sources.member data'' earlier'').1, arityEq, same]
+      rw [(sources.member source' data'' earlier'').1, arityEq, same]
     obtain ⟨z, at', slot⟩ := sources.position owner
-    obtain ⟨q, constructor⟩ := sources.constructor data' earlier'
+    obtain ⟨q, constructor⟩ := sources.constructor source' owner data' earlier'
     rw [params', ← paramsEq] at constructor
     refine ⟨z, ?_, slot, q, constructor⟩
     rw [list, same]
