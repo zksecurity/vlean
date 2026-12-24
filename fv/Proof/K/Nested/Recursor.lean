@@ -1,4 +1,4 @@
-import Proof.K.Nested.Recursor.Clauses
+import Proof.K.Nested.Recursor.Identity
 
 /-! Interpretation of the `recursor` providers in the nested public
 certificate (`docs/nested-public/recursor.md`, contract §1.15).
@@ -28,8 +28,8 @@ first (`generatedScope`), from checks which use no typing judgment.
 
 These premises remain, all about other families. `EntryReads` holds the header
 entries, and `GeneratorReads` the two generated terms. The certificate's
-`generated` and `agree` clauses fix the generator input. `ConstructorIds` is
-the uniqueness of a constructor's slot id. `Normalization`, `BatchFacts` and
+`generated` and `agree` clauses fix the generator input. The literal classes and
+the header chain give the local constructor identifiers. `Normalization`, `BatchFacts` and
 `BlockScope` are those of the typing family. -/
 
 set_option autoImplicit false
@@ -125,23 +125,25 @@ theorem reads_of_batch (inv : Judgment.Inventory key) (checks : Typing.Checks ke
     (normal₄ : Normalization events d traces b first 4 p.original.large (rulesBundle roles src p w))
     (entries : EntryReads events d traces b first p w)
     (generator : GeneratorReads events d traces b first p w)
-    (ids : ConstructorIds events d b first)
+    (headers : Header.checkInventory key = true) (classes : ClassLiterals src p w)
     (generated : pubGenWithData (ConLeche.mkFEnv src.environment) (shape p w.sort) w.params w.read
       w.data = some w.gen)
     (agree : w.classes.map stripM = w.gen.cls.map stripM)
     (sent : Request events 384 [b, first]) : Reads events d traces b first roles src p w := by
   have set := Typing.setting_of_batch inv checks batch store
   have view := Typing.viewFacts_of_batch inv batch replay compress good store facts
-  refine reads_of_setting (key := key) (params := params) (pvs := pvs) (heights := heights)
+  have localRows : Setting key params pvs heights traces events d b first p w :=
     ⟨set.store, checked, helpers, ⟨fun _ => by rw [set.readLevel], fun _ => by rw [set.readLevels]⟩,
-      facts.tables, entries, generator, .of_generated generated agree⟩ ids
-    (resolveReads_of_view set checks view scope) ?_ ?_ sent
-  · exact Typing.typed_of_view (b := 3) (roles := roles) set checks view scope
-      (fun last => by
-        have := (Typing.stageCode_high (b := 3) (by decide)).1
-        rw [show (3 : F).val = 3 from rfl] at this
-        omega) normal₃
-  · exact fun last => Typing.typed_rules inv checks batch replay compress good store facts scope last normal₄
+      facts.tables, entries, generator, .of_generated generated agree⟩
+  have third := Typing.typed_of_view (b := 3) (roles := roles) set checks view scope
+    (fun last => by
+      have := (Typing.stageCode_high (b := 3) (by decide)).1
+      rw [show (3 : F).val = 3 from rfl] at this
+      omega) normal₃
+  have fourth := fun last =>
+    Typing.typed_rules inv checks batch replay compress good store facts scope last normal₄
+  have ids : ConstructorIds events d b first := constructorIds_of_request localRows headers classes scope third fourth sent
+  exact reads_of_setting localRows ids (resolveReads_of_view set checks view scope) third fourth sent
 
 /-- The recursor clauses of the relaxed certificate on a checked production
 batch. -/
@@ -156,12 +158,12 @@ theorem recursorClauses_of_batch (inv : Judgment.Inventory key) (checks : Typing
     (normal₄ : Normalization events d traces b first 4 p.original.large (rulesBundle roles src p w))
     (entries : EntryReads events d traces b first p w)
     (generator : GeneratorReads events d traces b first p w)
-    (ids : ConstructorIds events d b first)
+    (headers : Header.checkInventory key = true) (classes : ClassLiterals src p w)
     (generated : pubGenWithData (ConLeche.mkFEnv src.environment) (shape p w.sort) w.params w.read
       w.data = some w.gen)
     (agree : w.classes.map stripM = w.gen.cls.map stripM)
     (sent : Request events 384 [b, first]) : RecursorClauses roles src p w :=
   (reads_of_batch inv checks helpers checked batch replay compress good store facts scope normal₃
-    normal₄ entries generator ids generated agree sent).done sent
+    normal₄ entries generator headers classes generated agree sent).done sent
 
 end VLean.K.Nested.Recursor
