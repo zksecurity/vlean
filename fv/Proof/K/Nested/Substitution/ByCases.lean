@@ -44,12 +44,16 @@ def ReadsClSimp (traces : List (Option Trace)) (events : List Event) : Prop :=
     level (positionalNames fun _ => .anonymous) (K.Levels.read traces out) =
       (level (positionalNames fun _ => .anonymous) (K.Levels.read traces l)).simplify
 
-def ReadsClLeq (traces : List (Option Trace)) (events : List Event) : Prop :=
-  ∀ {f l r diff res : F}, ((212, [f, l, r, diff, res]), (1 : F)) ∈ events →
+/-- The comparison reads needed by one by-cases row all have its conclusion fuel. -/
+def ReadsClLeqAt (traces : List (Option Trace)) (events : List Event) (f : F) : Prop :=
+  ∀ {l r diff res : F}, ((212, [f, l, r, diff, res]), (1 : F)) ∈ events →
     levelResultCode
       (ConLeche.Level.leqCore f.val
         (level (positionalNames fun _ => .anonymous) (K.Levels.read traces l))
         (level (positionalNames fun _ => .anonymous) (K.Levels.read traces r)) (levelDiff diff)) = res
+
+def ReadsClLeq (traces : List (Option Trace)) (events : List Event) : Prop :=
+  ∀ {f : F}, ReadsClLeqAt traces events f
 
 theorem code_eq_two {r : Option Bool} (h : levelResultCode r = 2) : r = some true := by
   cases r with
@@ -68,11 +72,11 @@ private theorem substRead (batch : Batch key params pvs heights traces events)
         (level (positionalNames fun _ => .anonymous) (K.Levels.read traces l)) := by
   rw [npLSubst1_of_request batch levelStore check sent, level_subst_single]
 
-theorem clByCases_of_request (batch : Batch key params pvs heights traces events)
+theorem clByCases_of_request_at (batch : Batch key params pvs heights traces events)
     (levelStore : K.Levels.checkAir key = true) (subst1 : checkSubst1 key = true)
     (inventory : checkByCases key = true)
-    (simpReads : ReadsClSimp traces events) (leqReads : ReadsClLeq traces events)
-    {f p l r diff res : F} (sent : ((220, [f, p, l, r, diff, res]), (1 : F)) ∈ events) :
+    (simpReads : ReadsClSimp traces events)
+    {f p l r diff res : F} (leqReads : ReadsClLeqAt traces events f) (sent : ((220, [f, p, l, r, diff, res]), (1 : F)) ∈ events) :
     levelResultCode
       (ConLeche.Level.byCases f.val (.num .anonymous p.val)
         (level (positionalNames fun _ => .anonymous) (K.Levels.read traces l))
@@ -153,5 +157,16 @@ theorem clByCases_of_request (batch : Batch key params pvs heights traces events
     rw [ConLeche.Level.byCases, ← l0, ← r0, ← ls0, ← rs0, first]
     rw [← l1, ← r1, ← ls1, ← rs1]
     exact second
+
+theorem clByCases_of_request (batch : Batch key params pvs heights traces events)
+    (levelStore : K.Levels.checkAir key = true) (subst1 : checkSubst1 key = true)
+    (inventory : checkByCases key = true)
+    (simpReads : ReadsClSimp traces events) (leqReads : ReadsClLeq traces events)
+    {f p l r diff res : F} (sent : ((220, [f, p, l, r, diff, res]), (1 : F)) ∈ events) :
+    levelResultCode
+      (ConLeche.Level.byCases f.val (.num .anonymous p.val)
+        (level (positionalNames fun _ => .anonymous) (K.Levels.read traces l))
+        (level (positionalNames fun _ => .anonymous) (K.Levels.read traces r)) (levelDiff diff)) = res :=
+  clByCases_of_request_at batch levelStore subst1 inventory simpReads leqReads sent
 
 end VLean.K.Nested.Substitution
