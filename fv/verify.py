@@ -1110,6 +1110,11 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Arrays.levels_lpb",
             "VLean.K.Arrays.agrees",
         ],
+        "Proof.K.Arrays.Expressions": [
+            "VLean.K.Arrays.entry_bounds",
+            "VLean.K.Arrays.attributes",
+            "VLean.K.Arrays.expression_array",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
