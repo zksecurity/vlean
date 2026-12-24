@@ -1876,6 +1876,72 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.EndToEnd.Readback.History": [
             "VLean.EndToEnd.SharedNames.target_type",
         ],
+        "Proof.K.Point.Published": [
+            "VLean.K.Point.Published.publishPoint",
+            "VLean.K.Point.Published.publishQuotient",
+            "VLean.K.Point.Published.now",
+            "VLean.K.Point.published_of_mem",
+            "VLean.K.Point.Published.of_same_fields",
+        ],
+        "Proof.K.Point.Local": [
+            "VLean.K.Point.slot_fields",
+            "VLean.K.Point.point_type_rank",
+        ],
+        "Proof.K.Point.Prefix": [
+            "VLean.K.Point.InPrefix.published",
+            "VLean.K.Point.InPrefix.localTypes",
+            "VLean.K.Point.InPrefix.localValues",
+        ],
+        "Proof.K.Slot.Staged": [
+            "VLean.K.Slot.Staged.slot_of_request",
+            "VLean.K.Slot.Available.rank_eq_of_point_kind",
+        ],
+        "Proof.K.Slot.Staged.Inventory": [
+            "VLean.K.Slot.Staged.route_of_inventory",
+        ],
+        "Proof.K.AxiomSets": [
+            "VLean.K.AxiomSets.point_read",
+            "VLean.K.AxiomSets.batch_of_checked",
+            "VLean.K.AxiomSets.setup_of_prepared",
+            "VLean.K.AxiomSets.empty_of_batch",
+            "VLean.K.AxiomSets.axiom_singleton_of_batch",
+            "VLean.K.AxiomSets.statement_bound",
+            "VLean.K.AxiomSets.point_bound_of_batch",
+        ],
+        "Proof.K.AxiomSets.Opening": [
+            "VLean.K.AxiomSets.prefix_of_read",
+            "VLean.K.AxiomSets.prefix_opening",
+            "VLean.K.AxiomSets.opened_of_read",
+            "VLean.K.AxiomSets.empty_of_read",
+            "VLean.K.AxiomSets.empty_record",
+            "VLean.K.AxiomSets.singleton_of_request",
+            "VLean.K.AxiomSets.singleton_record",
+        ],
+        "Proof.K.Judgment.Projection": [
+            "VLean.K.Judgment.Projection.check_proj_row",
+            "VLean.K.Judgment.Projection.infer_proj_row",
+        ],
+        "Proof.K.Judgment.Projection.Cursor": [
+            "VLean.K.Judgment.Projection.readsCursor",
+        ],
+        "Proof.K.Judgment.Projection.Result": [
+            "VLean.K.Judgment.Projection.readsProjResult",
+        ],
+        "Proof.K.Judgment.Projection.Guard": [
+            "VLean.K.Judgment.Projection.readsProjectionGuard",
+        ],
+        "Proof.K.Judgment.Projection.Tail": [
+            "VLean.K.Judgment.Projection.readsPiTail",
+        ],
+        "Proof.K.Judgment.Projection.Prefix": [
+            "VLean.K.Judgment.Projection.open_snoc",
+            "VLean.K.Judgment.Projection.Opened.start",
+            "VLean.K.Judgment.Projection.Opened.step",
+            "VLean.K.Judgment.Projection.readsFieldPrefix",
+        ],
+        "Proof.K.Judgment.Projection.LInst": [
+            "VLean.K.Judgment.Projection.readsLInst",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

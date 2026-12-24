@@ -32,6 +32,9 @@ import Proof.K.Judgment.Conversion.Inventory
 import Proof.K.Judgment.Normal.Consumer
 import Proof.K.Judgment.Stuck.Concat
 import Proof.K.Judgment.RedProj.Rows
+import Proof.K.Judgment.Projection
+import Proof.K.Slot.Staged.Inventory
+import Proof.K.AxiomSets
 import Proof.K.Judgment.LiteralTyping.Rows
 import Proof.K.LevelSubstitution.Rows
 import Proof.K.Arrays.Get
@@ -220,6 +223,13 @@ def checkConcrete : IO Unit := do
   unless Judgment.Normal.checkInventory candidate && Judgment.Normal.checkStuckRanks candidate &&
       Judgment.Normal.checkConsumerRanks candidate do
     throw <| IO.userError "K Normal or Stuck rank layout mismatch"
+  unless Slot.Staged.checkInventory candidate do
+    throw <| IO.userError "K staged type slot layout mismatch"
+  unless AxiomSets.checkInventory candidate && AxiomSets.checkStoreOrder candidate &&
+      AxiomSets.checkPointReads candidate do
+    throw <| IO.userError "K axiom set or point dependency layout mismatch"
+  unless Judgment.Projection.checkInventory candidate do
+    throw <| IO.userError "K projection typing layout mismatch"
   unless Judgment.RedProj.checkInventory candidate do
     throw <| IO.userError "K projection reduction layout mismatch"
   unless Judgment.Delta.checkInventory candidate do
