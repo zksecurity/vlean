@@ -156,7 +156,8 @@ def checkInventory (key : OracleCircuit) : Bool :=
       (requests v).all (fun it => decide (it ∈ a.interactions)) &&
       (rankSites v).all (fun s =>
         Range.splitMatches a (c s.gate) (difference s.rank v.rank) (c s.lo) (c s.hi)) &&
-      (boundSites v).all (fun s => Range.splitMatches a (c 0) (s.delta v) (c s.lo) (c s.hi))
+      (boundSites v).all (fun s => Range.splitMatches a (c 0) (s.delta v) (c s.lo) (c s.hi)) &&
+      decide (a.interactions[v.route.register]? = some v.route.provider)
 
 #guard Generated.candidateCircuit.any checkInventory
 
@@ -176,6 +177,7 @@ theorem Active.of_row {v : Variant} {key : OracleCircuit} {a : Air} {params : Ar
     Active v params r events := by
   have sites := List.all_eq_true.mp inventory v (by cases v <;> decide)
   simp only [airAt, Option.any_some, Bool.and_eq_true] at sites
+  obtain ⟨sites, _⟩ := sites
   exact ⟨live,
     fun poly mem => L.row_zero accepted (List.contains_iff_mem.mp (List.all_eq_true.mp sites.1.1.1 poly mem)),
     fun it mem => included _ (L.row_emit accepted (of_decide_eq_true (List.all_eq_true.mp sites.1.1.2 it mem))),
