@@ -68,7 +68,7 @@ structure ReadsRules (Γ : Context) (d : Decoders) (traces : List (Option Trace)
     address.length = 8 → digest.length = 8 → seed.length = 8 → state.length = 8 →
     rule.length = 8 →
     ((28, ctor :: address), (1 : F)) ∈ events → ((29, rhs :: digest), (1 : F)) ∈ events →
-    ((2, List.replicate 8 0 ++ [71, nf] ++ List.replicate 6 0 ++ seed), (1 : F)) ∈ events →
+    ((2, List.replicate 8 0 ++ (71 :: nf :: List.replicate 6 0) ++ seed), (1 : F)) ∈ events →
     Absorbs events seed address state → Absorbs events state digest rule →
     ((82, recursor :: item :: rule), (1 : F)) ∈ events →
     Γ.2.recItem (d.slot recursor) item.val nf.val (d.slot ctor) (readExpr d traces rhs)
@@ -293,10 +293,11 @@ private theorem fire_row (h : Active params events iotaString r)
     fields h (start := 309) (width := 8) (by decide)
   have digest : ((29, v 226 :: L.cols r.cur 319 8), (1 : F)) ∈ events :=
     fields h (start := 319) (width := 8) (by decide)
-  have seed : ((2, List.replicate 8 0 ++ [71, v 110] ++ List.replicate 6 0 ++ L.cols r.cur 327 8),
-      (1 : F)) ∈ events := by
+  have seed : ((2, List.replicate 8 0 ++ (71 :: v 110 :: List.replicate 6 0) ++
+      L.cols r.cur 327 8), (1 : F)) ∈ events := by
     simpa only [iotaRuleSeed, List.map_append, List.map_replicate, List.map_cons, List.map_nil,
-      List.map_map, Function.comp_def, total, L.cols] using
+      List.map_map, Function.comp_def, total, L.cols, List.append_assoc, List.cons_append,
+      List.nil_append] using
       h.request (bus := 2) (message := List.replicate 8 (k 0) ++ [k 71, c 110] ++
         List.replicate 6 (k 0) ++ (List.range' 327 8).map c) (by decide)
   have first := absorbs h (state := 327) (next := 335) (block := (List.range' 309 8).map c)
@@ -478,8 +479,8 @@ example (d : Decoders) :
       ((128, [4, 0]), (1 : F)) ∈ events ∧ ((86, [1, 7, 2]), (1 : F)) ∈ events ∧
       ((28, 1 :: List.replicate 8 1), (1 : F)) ∈ events ∧
       ((29, 4 :: List.replicate 8 4), (1 : F)) ∈ events ∧
-      ((2, List.replicate 8 0 ++ [71, 2] ++ List.replicate 6 0 ++ List.replicate 8 2), (1 : F)) ∈
-        events ∧
+      ((2, List.replicate 8 0 ++ (71 :: 2 :: List.replicate 6 0) ++ List.replicate 8 2),
+        (1 : F)) ∈ events ∧
       Absorbs events (List.replicate 8 2) (List.replicate 8 1) (List.replicate 8 3) ∧
       Absorbs events (List.replicate 8 3) (List.replicate 8 4) (List.replicate 8 5) ∧
       ((82, 2 :: 0 :: List.replicate 8 5), (1 : F)) ∈ events := by
@@ -491,7 +492,7 @@ example (d : Decoders) :
           fields = 2 ∧ ctor = d.slot 1 ∧ rhs = readExpr d [] 4 }),
     [((7, [1, 5, 3, 9]), 1), ((7, [2, 6, 3, 9]), 1), ((128, [4, 0]), 1), ((86, [1, 7, 2]), 1),
       ((28, 1 :: List.replicate 8 1), 1), ((29, 4 :: List.replicate 8 4), 1),
-      ((2, List.replicate 8 0 ++ [71, 2] ++ List.replicate 6 0 ++ List.replicate 8 2), 1),
+      ((2, List.replicate 8 0 ++ (71 :: 2 :: List.replicate 6 0) ++ List.replicate 8 2), 1),
       ((2, List.replicate 8 2 ++ List.replicate 8 1 ++
         List.zipWith (· - ·) (List.replicate 8 3) (List.replicate 8 2)), 1),
       ((2, List.replicate 8 3 ++ List.replicate 8 4 ++
