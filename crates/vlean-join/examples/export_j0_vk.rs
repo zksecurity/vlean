@@ -1,4 +1,6 @@
-//! Export the application-facing AIRs of J0 (default), J (--recursive) or L (--link).
+//! Export the application-facing AIRs of J0 (default), J (--recursive) L (--link), or K (--kernel OUTPUT_DIRECTORY).
+#[path = "export_j0_vk/kernel.rs"]
+mod kernel;
 #[path = "export_j0_vk/link.rs"]
 mod link;
 use std::{fmt::Write as _, io::Write as _, mem::offset_of, ops::RangeInclusive};
@@ -711,6 +713,14 @@ fn recursive_export(
 }
 
 fn main() -> Result<()> {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|arg| arg == "--kernel") {
+        let dir = args
+            .next()
+            .ok_or_else(|| eyre!("--kernel requires an output directory"))?;
+        ensure!(args.next().is_none(), "--kernel takes one output directory");
+        return kernel::export(std::path::Path::new(&dir));
+    }
     let (first, recursive) = vlean_join::generate_keys()?;
     ensure!(
         first.flag() == 1 && first.sub().next_bus_idx() == CONSISTENCY.index,
