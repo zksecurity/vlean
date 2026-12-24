@@ -23,14 +23,14 @@ def digestCol (id : Nat) : Nat := if id = 201 then 95 else 113
 
 def termReads (id : Nat) : List Interaction :=
   let ty := (⟨29, .cur (typeCol id) :: (Limbs.row (digestCol id)).exprs, .cur 0, 1⟩ : Interaction)
-  if id = 202 then [ty, ⟨29, .cur 34 :: (Limbs.row 121).exprs, .cur 0, 1⟩] else [ty]
+  if id = 202 ∨ id = 204 then [ty, ⟨29, .cur 34 :: (Limbs.row 121).exprs, .cur 0, 1⟩] else [ty]
 
 def checkTermReads (key : OracleCircuit) : Bool :=
   key.circuit.airs.all fun a =>
     if [201,202,203,204].contains a.id then (termReads a.id).all a.interactions.contains else true
 
 private theorem requested (airMem : a ∈ key.circuit.airs)
-    (provider : ProviderRow route a params r out events bus index core)
+    (provider : ActiveRow route a params r out events)
     (point : route.air ∈ [201, 202, 203, 204])
     (terms : checkTermReads key = true)
     (id col : Nat) (req : (⟨29, .cur id :: (Limbs.row col).exprs, .cur 0, 1⟩ : Interaction)
@@ -101,7 +101,7 @@ theorem entryMeaning_of_point (checked : checkInventory key = true)
       (readExpr d traces (cell r.cur 34)) 0) :
     Judgment.EntryMeaning Γ refs log (route.entry params r) := by
   have fields := fields_of_provider checked member provider point compress good
-  have requests := requested member provider point terms
+  have requests := requested member provider.active point terms
   constructor
   · intro header
     exact (Judgment.fact_has_no_type good header fields.type).elim
