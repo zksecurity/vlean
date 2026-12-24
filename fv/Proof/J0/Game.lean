@@ -16,8 +16,7 @@ noncomputable def logOf (p : Equiv.Perm EndToEnd.Block) (seen : Finset EndToEnd.
 def compressed (p : Equiv.Perm EndToEnd.Block) (x : EndToEnd.Block) : EndToEnd.Digest :=
   pack (call p x).out (call_sizes p x).2.2
 
-/-- The zero game digest; `EndToEnd.Digest` has no `OfNat` instance. -/
-def zeroDigest : EndToEnd.Digest := ⟨0, by unfold EndToEnd.N; positivity⟩
+abbrev zeroDigest := EndToEnd.zero
 
 theorem mem_logOf (p : Equiv.Perm EndToEnd.Block) (seen : Finset EndToEnd.Block) (c : Call) :
     c ∈ logOf p seen ↔ ∃ x ∈ seen, call p x = c := by
@@ -26,8 +25,7 @@ theorem mem_logOf (p : Equiv.Perm EndToEnd.Block) (seen : Finset EndToEnd.Block)
 private theorem pack_eq_zero (d : Digest) (h : d.length = 8) :
     pack d h = zeroDigest ↔ d = zero := by
   have hz : pack zero (by simp [zero]) = zeroDigest := by
-    apply Fin.ext
-    simp [pack, zero, zeroDigest, Nat.ofDigits_cons]
+    rfl
   constructor
   · intro e
     rw [← unpack_pack d h, e, ← hz, unpack_pack]

@@ -4,48 +4,18 @@ import Spec.J0.Boundary
 set_option autoImplicit false
 namespace VLean.J0.Encoding
 
-private def base : Nat := 2013265921
-private theorem base_gt_one : 1 < base := by decide
-
-/-- Eight base-2013265921 digits, least significant first. -/
-def unpack (d : EndToEnd.Digest) : Digest :=
-  (Nat.digitsAppend base 8 d.val).attach.map fun x =>
-    ⟨x.val, Nat.lt_of_mem_digitsAppend base_gt_one 8 x.val x.property⟩
+/-- The game uses exactly eight limbs. The local J0 relations use lists. -/
+def unpack (d : EndToEnd.Digest) : Digest := d.toList
 
 @[simp] theorem unpack_length (d : EndToEnd.Digest) : (unpack d).length = 8 := by
-  simpa only [unpack, List.length_map, List.length_attach] using
-    (Nat.length_digitsAppend base_gt_one 8 d.isLt)
+  simp [unpack]
 
-/-- Interpret the eight limbs as a little-endian base-2013265921 numeral. -/
 def pack (d : Digest) (h : d.length = 8) : EndToEnd.Digest :=
-  ⟨Nat.ofDigits base (d.map Fin.val), by
-    have hb : ∀ x ∈ d.map Fin.val, x < base := by
-      intro x hx
-      obtain ⟨y, _, rfl⟩ := List.mem_map.mp hx
-      exact y.isLt
-    have := Nat.ofDigits_lt_base_pow_length base_gt_one hb
-    simpa [EndToEnd.N, base, h] using this⟩
+  ⟨d.toArray, by simpa using h⟩
 
-private theorem unpack_vals (d : EndToEnd.Digest) :
-    (unpack d).map Fin.val = Nat.digitsAppend base 8 d.val := by
-  simp [unpack, List.map_map]
+@[simp] theorem pack_unpack (d : EndToEnd.Digest) : pack (unpack d) (unpack_length d) = d := rfl
 
-@[simp] theorem pack_unpack (d : EndToEnd.Digest) : pack (unpack d) (unpack_length d) = d := by
-  apply Fin.ext
-  change Nat.ofDigits base ((unpack d).map Fin.val) = d.val
-  rw [unpack_vals]
-  exact (Nat.setInvOn_digitsAppend_ofDigits base_gt_one 8).2 d.isLt
-
-@[simp] theorem unpack_pack (d : Digest) (h : d.length = 8) : unpack (pack d h) = d := by
-  apply (List.map_inj_right Fin.val_injective).1
-  rw [unpack_vals]
-  change Nat.digitsAppend base 8 (Nat.ofDigits base (d.map Fin.val)) = d.map Fin.val
-  apply (Nat.setInvOn_digitsAppend_ofDigits base_gt_one 8).1
-  constructor
-  · simpa using h
-  · intro x hx
-    obtain ⟨y, _, rfl⟩ := List.mem_map.mp hx
-    exact y.isLt
+@[simp] theorem unpack_pack (d : Digest) (h : d.length = 8) : unpack (pack d h) = d := rfl
 
 def unpackRoots (r : EndToEnd.Roots) : Roots := ⟨unpack r.before, unpack r.after⟩
 
@@ -64,6 +34,29 @@ def packRoots (r : Roots) (h : r.Sized) : EndToEnd.Roots :=
     unpackRoots (packRoots r h) = r := by
   cases r
   simp [packRoots, unpackRoots]
+
+/-- The J0 exporter checks the register inventory, at most 1024 slots
+and maximum log height 19 (crates/vlean-join/examples/export_j0_vk.rs). -/
+def recursiveCircuit : Swirl.RecursiveCircuit where
+  circuit := Generated.circuit
+  compressBus := Generated.compressBus
+  stockLimit := 1024 * 2^19
+  pvBus := Generated.pvBus
+  preHashBus := Generated.preHashBus
+  cachePort := some ⟨Generated.cachedCommitBus, 3, 0, 0⟩
+  lookupBuses := [Generated.rangeBus, Generated.powerBus]
+
+/-- At each slot the generic wiring gives exactly the J0 link boundary
+before authentication (47 AIRs, DESIGN §10.7). -/
+theorem link_events (cache preHash : EndToEnd.Digest)
+    (keys : List Swirl.F) (roots : J0.Roots) (slot : Nat) :
+    recursiveCircuit.childEvents slot
+      ⟨[keys.toArray, roots.values.toArray] ++ List.replicate 45 #[], some cache, preHash⟩ =
+      some ((J0.Child.mk keys roots cache.toList preHash.toList).events (Swirl.ofNat slot)) := by
+  simp [Swirl.RecursiveCircuit.childEvents, Swirl.RecursiveCircuit.pvEvents, recursiveCircuit,
+    J0.Child.events, J0.pvEvents, List.zipIdx, Generated.pvBus, Generated.preHashBus,
+    Generated.cachedCommitBus]
+  rfl
 
 /-- Log feed-forward compression with the raw first permutation output. -/
 def call (p : Equiv.Perm EndToEnd.Block) (x : EndToEnd.Block) : Call :=
