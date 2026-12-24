@@ -1,4 +1,4 @@
-import Proof.K.Judgment.Iota.Helpers
+import Proof.K.Judgment.Iota.PiTail
 import Proof.K.Judgment.LiteralTyping.Reads
 import Proof.K.Levels.Predicates
 

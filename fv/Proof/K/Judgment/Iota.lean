@@ -2,6 +2,7 @@ import Proof.K.Judgment.Iota.Firing
 import Proof.K.Judgment.Iota.K
 import Proof.K.Judgment.Iota.NatSafe
 import Proof.K.Judgment.Iota.Former
+import Proof.K.Judgment.Iota.Apps
 
 /-! The Red cases of AIRs 166, 167 and 168 in the simultaneous judgment
 induction: `red-iota`, `red-iota-succ` and `red-iota-k`.

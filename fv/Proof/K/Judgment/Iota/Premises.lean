@@ -17,8 +17,8 @@ None of them mentions a Red conclusion.
 | `ReadsRules.ctorOf` | 86 | constructor, family and ordinal | open |
 | `ReadsRules.recItem` | 28, 29, 2, 82 | the authenticated recursor rule | open |
 | `ReadsCertificate` | 160, 7 | the certificate part of `IotaCertificate` | open |
-| `ReadsApps` | 61 | left-nested application to an array | `Iota.Helpers` |
-| `ReadsPiTail` | 105 | `PiTail` | `Iota.Helpers` |
+| `ReadsApps` | 61 | left-nested application to an array | `Iota.Apps` |
+| `ReadsPiTail` | 105 | `PiTail` | `Iota.PiTail` |
 | `ReadsNatSafe` | 149 | `NatSafe` | `Iota.NatSafe` |
 | `ReadsFiring.formerPositive` | 157 | the positive former of `IotaData` | `Iota.Former` |
 | `ReadsFiring.certificate` | 160, 7 | the rank of a certificate and its meaning | `Iota.Former` |
