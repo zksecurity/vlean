@@ -150,32 +150,41 @@ theorem instantiate_declared {N : Names} (constants : N.constant = indexNames.co
 
 /-! ## The equations of the helper buses -/
 
-structure Helpers (events : List Event) (d : Decoders) (traces : List (Option Trace))
-    (N : Names) : Prop where
-  tele : Tele.Reads N d traces events
+/-- The equations of the helper buses, for the reading `E` of an expression
+identifier and `A` of an expression array identifier at the names `N`. -/
+structure Helpers (events : List Event) (d : Decoders) (traces : List (Option Trace)) (N : Names)
+    (E : F → ConLeche.Expr) (A : F → List ConLeche.Expr) (members : F → List ConLeche.Name) : Prop where
+  opens : ∀ {e n i fvs body : F}, Unit events 202 [e, n, i, fvs, body] →
+    ConLeche.openPisAtFvars n.val (E e) i.val = some (A fvs, E body)
+  instPis : ∀ {xs e out : F}, Unit events 203 [xs, e, out] →
+    ConLeche.instPisWith (A xs) (E e) = some (E out)
+  piDoms : ∀ {xs e ds rest : F}, Unit events 204 [xs, e, ds, rest] →
+    ConLeche.targetPiDomsWith (A xs) (E e) = some (A ds)
+  piAll : ∀ {e n ds res : F}, Unit events 201 [e, n, ds, res] →
+    (E e).piBinders = (A ds, E res) ∧ n.val = (A ds).length
+  /-- The telescope of a declared type, at the declaration's own names. -/
+  declaredSort : ∀ {e n ds res : F} (N' : Names), Unit events 201 [e, n, ds, res] →
+    (term N' id (Substitution.readTerm d traces e)).piBinders.2 =
+      term N' id (Substitution.readTerm d traces res)
+  drop : ∀ {xs n ys : F}, Unit events 198 [xs, n, ys] → A ys = (A xs).drop n.val
   closeT : ∀ {ds i body out : F}, Unit events 172 [ds, 0, i, body, out] →
-    readTerm N d traces out =
-      ConLeche.closeTelescope (readTerms N d traces ds) i.val (readTerm N d traces body)
+    E out = ConLeche.closeTelescope (A ds) i.val (E body)
   closeL : ∀ {ds i body out : F}, Unit events 173 [ds, 0, i, body, out] →
-    readTerm N d traces out =
-      ConLeche.closeLams (readTerms N d traces ds) i.val (readTerm N d traces body)
+    E out = ConLeche.closeLams (A ds) i.val (E body)
   annotations : ∀ {n1 n2 n3 ea la xs ys : F}, Unit events 175 [9, n1, n2, n3, ea, la, xs, ys] →
-    readTerms N d traces ys = (readTerms N d traces xs).map ConLeche.Expr.fvarTypeD
+    A ys = (A xs).map ConLeche.Expr.fvarTypeD
   instantiate : ∀ {e us out : F} {arity : Nat}, Unit events 174 [e, us, out] →
-    exprLpb (readExpr d traces e) ≤ arity → arity ≤ (Arrays.readLevels traces us).length →
-    readTerm N d traces out = (encode (formals arity) (readExpr d traces e)).instantiateLevelParams
+    exprLpb (Substitution.readTerm d traces e) ≤ arity →
+    arity ≤ (Arrays.readLevels traces us).length →
+    E out = (encode (formals arity) (Substitution.readTerm d traces e)).instantiateLevelParams
       (formals arity) ((Arrays.readLevels traces us).map (level N))
-  get : ∀ {xs i x : F}, Unit events 8 [xs, i, x] →
-    (readTerms N d traces xs)[i.val]? = some (readTerm N d traces x)
-  concat : ∀ {xs ys out : F}, Unit events 60 [xs, ys, out] →
-    readTerms N d traces out = readTerms N d traces xs ++ readTerms N d traces ys
-  apps : ∀ {f xs out : F}, Unit events 61 [f, xs, out] →
-    readTerm N d traces out = ConLeche.Expr.mkAppN (readTerm N d traces f) (readTerms N d traces xs)
+  get : ∀ {xs i x : F}, Unit events 8 [xs, i, x] → (A xs)[i.val]? = some (E x)
+  concat : ∀ {xs ys out : F}, Unit events 60 [xs, ys, out] → A out = A xs ++ A ys
+  apps : ∀ {f xs out : F}, Unit events 61 [f, xs, out] → E out = (E f).mkAppN (A xs)
   spine : ∀ {e head args : F}, Unit events 15 [e, head, args] →
-    (readTerm N d traces e).getAppFn = readTerm N d traces head ∧
-      (readTerm N d traces e).getAppArgs = readTerms N d traces args
+    (E e).getAppFn = E head ∧ (E e).getAppArgs = A args
   occurs : ∀ {e xs b : F}, Unit events 181 [e, xs, 0, 0, b] →
-    b = Occur.bit ((readTerm N d traces e).nestOcc (Occur.readNames N d traces xs) 0 0)
+    b = Occur.bit ((E e).nestOcc (members xs) 0 0)
 
 private theorem mkAppN_term (N : Names) (xs : List VLean.Expr) (f : VLean.Expr) :
     term N id (xs.foldl VLean.Expr.app f) = ConLeche.Expr.mkAppN (term N id f) (xs.map (term N id)) := by
@@ -211,10 +220,12 @@ theorem helpers_of_store
     (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
     (checks : HelperChecks key) (slots : Function.Injective d.slot) {N : Names}
     (constants : N.constant = indexNames.constant) :
-    Helpers events (Arrays.withLevels d traces) traces N := by
+    Helpers events d traces N (readTerm N (Arrays.withLevels d traces) traces)
+      (readTerms N (Arrays.withLevels d traces) traces)
+      (Occur.readNames N (Arrays.withLevels d traces) traces) := by
   have inventory := checks.tele
   simp only [Tele.checkInventory, Bool.and_eq_true, and_assoc] at inventory
-  obtain ⟨take, drop, strip, stripL, piAll, openPis, instPis, piDoms, bvarSeq, fvarSeq⟩ := inventory
+  obtain ⟨_, drop, _, _, piAll, openPis, instPis, piDoms, _, _⟩ := inventory
   have concat := checks.maps.concat
   have inst := checks.maps.inst1
   have injective : Function.Injective N.constant := by
@@ -222,17 +233,13 @@ theorem helpers_of_store
     intro i j same
     simpa [indexNames] using same
   exact {
-    tele := {
-      take := ArrayOps.takeReads store take concat
-      dropL := Tele.npDropL_of_request store drop concat
-      strip := Tele.npStrip_of_request store strip concat N
-      stripL := Tele.npStripL_of_request store stripL concat N
-      piAll := Tele.npPiAll_of_request store piAll concat N
-      openPis := Tele.npOpen_of_request store openPis concat inst N
-      instPis := Tele.npInstPis_of_request store instPis concat inst N
-      piDomsWith := Tele.npPiDomsWith_of_request store piDoms concat inst N
-      bvarSeq := Tele.npBvarSeq_of_request store bvarSeq N
-      fvarSeq := Tele.npFvarSeq_of_request store fvarSeq checks.maps.levels rfl N }
+    opens := Tele.npOpen_of_request store openPis concat inst N
+    instPis := Tele.npInstPis_of_request store instPis concat inst N
+    piDoms := fun sent => (Tele.npPiDomsWith_of_request store piDoms concat inst N sent).1
+    piAll := Tele.npPiAll_of_request store piAll concat N
+    declaredSort := fun N' sent => congrArg Prod.snd (Tele.npPiAll_of_request store piAll concat N' sent).1
+    drop := fun sent => by
+      rw [readTerms, Tele.npDropL_of_request store drop concat sent, List.map_drop]
     closeT := fun sent => by
       simpa only [show (0 : F).val = 0 from rfl, List.drop_zero, closeAt_tele] using
         Close.npClose_of_request store false checks.closeT checks.maps.get checks.maps.range N sent

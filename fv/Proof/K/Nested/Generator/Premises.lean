@@ -277,7 +277,8 @@ structure Setting (key : OracleCircuit) (params : Array F) (pvs : List (Array F)
   levels : Levels.checkAir key = true
   /-- Slots are injective for the decoder which numbers them. -/
   slots : Function.Injective d.slot
-  helpers : Helpers events (Arrays.withLevels d traces) traces C.names
+  helpers : Helpers events d traces C.names (readE C d traces) (readA C d traces)
+    (Occur.readNames C.names (Arrays.withLevels d traces) traces)
   reads : Reads events d traces block first C
 
 theorem Setting.name_ne (S : Setting key params pvs heights traces events d block first C) {x y : F}
