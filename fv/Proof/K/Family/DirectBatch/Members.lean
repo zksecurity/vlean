@@ -224,8 +224,9 @@ theorem constructor_slot (layout : History.Layout key) (setup : History.Setup pa
 theorem exported_slot (layout : History.Layout key) (setup : History.Setup params log)
     (checks : Checks key) (families : b.FamilyIds) (listed : route ∈ ExportCore.routes)
     (own : IsRoute t route) (live : Active params b.events t.member r)
-    (x : DirectBlock b ids (t.blockKey r) q first) :
-    cell r.cur route.occurrence ∈ slots (t.blockKey r) x.items := by
+    (x : DirectBlock b ids K q first) (same : t.blockKey r = K) :
+    cell r.cur route.occurrence ∈ slots K x.items := by
+  subst same
   have ends : (t.blockKey r).former ∈ slots (t.blockKey r) x.items ∧
       (t.blockKey r).recursor ∈ slots (t.blockKey r) x.items := by simp [slots]
   have inner {y : Item} (mem : y ∈ x.items) : y.slot ∈ slots (t.blockKey r) x.items := by
@@ -237,12 +238,12 @@ theorem exported_slot (layout : History.Layout key) (setup : History.Setup param
   · cases t
     · exact absurd air (by decide)
     · exact absurd air (by decide)
-    · obtain ⟨y, mem, same⟩ := constructor_slot layout setup checks families x .nullary live rfl
-      exact same ▸ inner mem
-    · obtain ⟨y, mem, same⟩ := constructor_slot layout setup checks families x .unary live rfl
-      exact same ▸ inner mem
-    · obtain ⟨y, mem, same⟩ := constructor_slot layout setup checks families x .field live rfl
-      exact same ▸ inner mem
+    · obtain ⟨y, mem, eq⟩ := constructor_slot layout setup checks families x .nullary live rfl
+      exact eq ▸ inner mem
+    · obtain ⟨y, mem, eq⟩ := constructor_slot layout setup checks families x .unary live rfl
+      exact eq ▸ inner mem
+    · obtain ⟨y, mem, eq⟩ := constructor_slot layout setup checks families x .field live rfl
+      exact eq ▸ inner mem
 
 /-- The two uses of an export row in `Batch.Members`: a local source of an
 earlier rank, or a provider of the interface at the final cut. -/
@@ -264,21 +265,22 @@ theorem exported_address (layout : History.Layout key) (setup : History.Setup pa
     cases t <;> decide
 
 /-- **The member conclusion.** Let `x` be a decoded block at the key of an
-export row, in particular the one of `block_of_active`. A history that starts
-with this block declares the exported address with the arity and the type of
-any record at the exported slot. This is the conclusion of `Batch.Members` at
-the former, the recursor and each constructor. -/
+export row. The key can come from another row of the block, for example from
+its header row when the export is of a constructor. A history that starts with
+this block declares the exported address with the arity and the type of any
+record at the exported slot. This is the conclusion of `Batch.Members` at the
+former, the recursor and each constructor. -/
 theorem member_declared (layout : History.Layout key) (setup : History.Setup params log)
     (checks : Checks key) (families : b.FamilyIds) (member : a ∈ key.circuit.airs)
     (provider : ActiveRow route a params r out b.events) (own : IsRoute t route)
-    (x : DirectBlock b ids (t.blockKey r) q first) (use : Used b route a r out)
+    (x : DirectBlock b ids K q first) (same : t.blockKey r = K) (use : Used b route a r out)
     {kind arity ty : F} {rest : List F}
     (read : ((7, cell r.cur route.occurrence :: kind :: arity :: ty :: rest), (1 : F)) ∈ b.events)
     (ds : List Declaration) :
     Declared (.family (x.block nameOf) :: ds) (ids.slot (route.entry params r).address) arity.val
       (Expressions.readExpr (b.localReader ids) b.w.traces ty) := by
   have inside := exported_slot layout setup checks families provider.listed own
-    (active_of_row checks b member provider own) x
+    (active_of_row checks b member provider own) x same
   rw [← exported_address layout setup member provider own use]
   exact x.declared inside read ds
 
