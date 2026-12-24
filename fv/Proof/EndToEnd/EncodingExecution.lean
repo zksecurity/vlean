@@ -1,5 +1,6 @@
 import Proof.EndToEnd.Encoder.Term
 import Proof.EndToEnd.Opening
+import Batteries.Tactic.OpenPrivate
 
 /-! The forward execution of an encoder schedule resolves its references
 and logs the complete absorption chain for each object. -/
@@ -8,6 +9,7 @@ set_option autoImplicit false
 namespace VLean.EndToEnd.Encoder
 
 open J0.Encoding (logOf unpack)
+open private absorb_of_foldlM from Proof.EndToEnd.Opening
 
 def Payload.resolve (digests : Array Digest) : Payload → Option Digest
   | .immediate block => some block
@@ -61,23 +63,6 @@ private theorem resolve_payload_extend {before after : Array Digest} {payload : 
     rw [List.mapM_cons, List.mapM_cons, head,
       ih (fun i hi => bounds i (List.mem_cons_of_mem _ hi))]
 
-private theorem absorb_payload {p : Equiv.Perm Block} {blocks : List Digest}
-    {initial out : Digest} {start finish seen : Finset Block}
-    (h : (out, finish) ∈ support
-      ((simulateQ (forward p) (blocks.foldlM compress initial)).run start))
-    (le : finish ⊆ seen) :
-    J0.Absorb (logOf p seen) (unpack initial) (blocks.map unpack) (unpack out) := by
-  induction blocks generalizing initial start with
-  | nil =>
-    rw [List.foldlM_nil, mem_support_forward_pure_iff] at h
-    obtain ⟨rfl, _⟩ := h
-    exact .done
-  | cons block rest ih =>
-    rw [List.foldlM_cons, mem_support_forward_bind_iff] at h
-    obtain ⟨next, mid, step, tail⟩ := h
-    exact .step (compress_logged_of_mem_support step
-      ((simulateQ_forward_subset tail).trans le)) (ih tail)
-
 theorem executeObject_logged {p : Equiv.Perm Block} {start finish seen : Finset Block}
     {digests : Array Digest} {step : Preimage} {out : Digest}
     (h : (out, finish) ∈ support
@@ -97,7 +82,7 @@ theorem executeObject_logged {p : Equiv.Perm Block} {start finish seen : Finset 
     cases item <;> rfl
   erw [eq] at tail
   exact ⟨_, resolve_payload bounds, .step (compress_logged_of_mem_support headerCall
-    ((simulateQ_forward_subset tail).trans le)) (absorb_payload tail le)⟩
+    ((simulateQ_forward_subset tail).trans le)) (absorb_of_foldlM tail le)⟩
 
 private theorem execute_fold_logged {p : Equiv.Perm Block} {start finish seen : Finset Block}
     {steps : List Preimage} {initial digests : Array Digest}
