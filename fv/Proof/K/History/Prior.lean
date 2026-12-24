@@ -1,3 +1,4 @@
+import Proof.K.Family.DataRank
 import Proof.K.History.SourceTables
 import Proof.K.History.SourceView
 
@@ -32,7 +33,7 @@ theorem nested_prior (layout : Layout key) (setup : Setup params log)
     (members : b.Members ids ds first.val) (packages : b.Blocks ids Γ first.val)
     (records : b.Metadata ids Γ (temporary Γ ids params log arity))
     (base : View.CtorPositions b.events (b.localReader ids) other)
-    (groups : b.GroupsAt ids ds Γ roots) (visible : b.SourceRanks ids Γ first)
+    (groups : b.GroupsAt ids ds Γ roots) (ranks : Family.DataRank.checkInventory key = true)
     (early : ∀ {i kind u ty v hasValue ax rank tail n t q},
       ((7, i :: kind :: u :: ty :: v :: hasValue :: ax :: rank :: tail), (1 : F)) ∈ b.events →
       Γ.1.constType ((b.localReader ids).slot i) n t q → rank.val < first.val) :
@@ -53,6 +54,8 @@ theorem nested_prior (layout : Layout key) (setup : Setup params log)
     formers := chosen.formers
     selected := chosen.selected
     pins := b.annotationPins layout setup arities names ok imports points members
-    auxiliary := b.source_auxiliary ok records base visible }
+    auxiliary := b.source_auxiliary ok records base
+      ⟨b.indData_typed layout setup arities ranks ok imports points members,
+        b.ctorData_typed layout setup arities ranks ok imports points members⟩ }
 
 end VLean.K.History.Batch

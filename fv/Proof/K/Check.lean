@@ -3,6 +3,7 @@ import Proof.K.Family.Seal.Check
 import Proof.K.Family.Member.Check
 import Proof.K.Family.Decoded.Check
 import Proof.K.Family.Assembly.Check
+import Proof.K.Family.DataRank.Check
 import Proof.K.Family.Location.Check
 import Proof.K.Family.Constructor.Check
 import Proof.K.Nested.Formation.WalkTables.Check
@@ -315,6 +316,7 @@ def checkConcrete : IO Unit := do
   Family.Member.checkConcrete candidate
   Family.Decoded.checkConcrete candidate
   Family.Assembly.checkConcrete candidate
+  Family.DataRank.checkConcrete candidate
   Family.Location.checkConcrete candidate
   Family.Constructor.checkConcrete candidate Generated.concreteParams
   unless Family.LevelExports.checkAll candidate do
