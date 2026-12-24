@@ -240,8 +240,3 @@ theorem Batch.exists_read {key : OracleCircuit} {params : Array F} {pvs : List (
     exact batch.unit_attributes checked agrees sent
 
 end VLean.K.Expressions
-
-#print axioms VLean.K.Expressions.Batch.childAt
-#print axioms VLean.K.Expressions.Batch.interpret_row
-#print axioms VLean.K.Expressions.Batch.unit_attributes
-#print axioms VLean.K.Expressions.Batch.exists_read

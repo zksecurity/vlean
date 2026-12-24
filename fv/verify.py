@@ -845,6 +845,19 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Judgment.Layout.imported",
             "VLean.K.Judgment.import_of_provider",
         ],
+        "Proof.K.Expressions.Read": [
+            "VLean.K.Expressions.Batch.rowAt_eq",
+            "VLean.K.Expressions.Batch.read_at",
+            "VLean.K.Expressions.Batch.read_sort",
+        ],
+        "Proof.K.Expressions.Shape": [
+            "VLean.K.Expressions.Batch.childAt",
+        ],
+        "Proof.K.Expressions": [
+            "VLean.K.Expressions.Batch.interpret_row",
+            "VLean.K.Expressions.Batch.unit_attributes",
+            "VLean.K.Expressions.Batch.exists_read",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

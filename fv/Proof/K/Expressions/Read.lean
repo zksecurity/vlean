@@ -100,5 +100,3 @@ theorem Batch.read_sort {key : OracleCircuit} {params : Array F} {pvs : List (Ar
   simp [construct, kind]
 
 end VLean.K.Expressions
-
-#print axioms VLean.K.Expressions.Batch.read_sort

@@ -11,6 +11,7 @@ import Proof.K.Point.Inventory
 import Proof.K.JudgmentRouting.Inventory
 import Proof.K.Ranks
 import Proof.K.Stores.Inventory
+import Proof.K.Expressions.Air
 import Proof.K.Judgment.CheckLeaves
 import Proof.K.Judgment.Boundary
 
@@ -107,6 +108,9 @@ def checkConcrete : IO Unit := do
   unless Stores.checkInventory candidate do
     throw (IO.userError "K expression or level store inventory changed")
   IO.println "Matched five K store providers and all requester counts on buses 3 and 4"
+  unless Expressions.checkInventory candidate do
+    throw (IO.userError "K expression constructor or attribute constraints changed")
+  IO.println "Matched the constructor and attribute constraints on all four expression AIRs"
   unless Judgment.checkLeaves candidate do
     throw (IO.userError "K variable or sort Check rule changed")
   IO.println "Matched the Check rules for free variables and sorts in AIRs 133 and 136"
