@@ -82,24 +82,4 @@ theorem derived_batches (key : Swirl.OracleCircuit) (params : Array Swirl.F)
   intro w imports exports req rows pv cores fold prior core opened
   exact .batch req rows pv fold prior opened
 
-/-- The probability, recursive verification, native closure, and opening
-arguments are independent of how the kernel establishes admission. -/
-theorem soundness_of_kernel {sys : System} {key : Swirl.OracleCircuit} {setup : KernelSetup}
-    (certificate : TermAdmission.StringCertificate.Accepted)
-    (circuits : sys.circuits = recursiveKeys key) (init : sys.setup = recursiveSetup setup)
-    (shape : key.circuit.shapes = K.Generated.shapes)
-    (admission : ∀ (pub : Public) (p : Equiv.Perm Block) (seen : Finset Block),
-      Prepared setup pub p seen → ¬J0.Bad (logOf p seen) →
-      ∀ c core, EncodedCore sys p seen c core →
-        Derived key (pub.setup.params .K) p seen core → AdmittedClaim c) :
-    Soundness.{u} sys := by
-  apply soundness_of_recursion certificate
-  intro pub p initial seen h le _ good
-  have prepared := prepared_of_mem_support init h le
-  refine ⟨_, ?_, admission pub p seen prepared good⟩
-  rw [circuits]
-  exact joinsPreserve_of_linksPreserve prepared.firstJoin prepared.join prepared.distinct
-    prepared.headers good
-    (linksPreserve_of_batchesPreserve shape prepared good (derived_batches _ _ _ _))
-
 end VLean.EndToEnd

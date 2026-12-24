@@ -539,7 +539,6 @@ def check_proof_theorems(extra, sandboxed):
     theorems = {
         "Proof.EndToEnd.Admission": [
             "VLean.EndToEnd.HasModel.of_subset",
-            "VLean.EndToEnd.AdmittedClaim.hasModel",
             "VLean.EndToEnd.falseClaim_translation",
             "VLean.EndToEnd.falseClaim_admitted",
             "VLean.EndToEnd.falseClaim_declaresFalse",
@@ -601,13 +600,11 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.Prepared.linkSetup",
             "VLean.EndToEnd.linksPreserve_of_batchesPreserve",
             "VLean.EndToEnd.derived_batches",
-            "VLean.EndToEnd.soundness_of_kernel",
         ],
         "Proof.EndToEnd.Production": [
             "VLean.EndToEnd.Prepared.exportsLogged",
             "VLean.EndToEnd.kernelEvidence_of_experiment",
             "VLean.EndToEnd.kernelEvidence_bound",
-            "VLean.EndToEnd.soundness_of_admission",
         ],
         "Proof.K.Derivation": [
             "VLean.K.KeyChecks.candidate",
@@ -741,7 +738,6 @@ def check_proof_theorems(extra, sandboxed):
         ],
         "Proof.EndToEnd.ModelTransfer": [
             "VLean.EndToEnd.HasModel.of_matchedHistory",
-            "VLean.EndToEnd.MatchedAdmittedClaim.hasModel",
         ],
         "Proof.EndToEnd.ModelTransfer.Constant": [
             "VLean.EndToEnd.modelOf_eraseModelMetadata",
@@ -1437,11 +1433,18 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.LevelNorm.ltRhs_sound",
             "VLean.K.LevelNorm.Checked.orders",
         ],
+        "Proof.EndToEnd.Soundness": [
+            "VLean.EndToEnd.soundness_of_recursion",
+            "VLean.EndToEnd.soundness_of_kernel",
+            "VLean.EndToEnd.soundness_of_admission",
+            "VLean.EndToEnd.MatchedAdmittedClaim.hasModel",
+            "VLean.EndToEnd.soundness_of_matched_admission",
+        ],
         "Proof.EndToEnd.Prelude": [
             "VLean.EndToEnd.Prelude.buildPublicWithNested",
             "VLean.EndToEnd.Prelude.soundness",
             "VLean.EndToEnd.Prelude.soundnessStandard",
-            "VLean.EndToEnd.AdmittedClaim.hasModel_closed",
+            "VLean.EndToEnd.AdmittedClaim.hasModel",
         ],
         "Proof.EndToEnd.Prelude.Run": [
             "VLean.EndToEnd.Prelude.Run.fold",
@@ -1532,7 +1535,6 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.EndToEnd.Verification": [
             "VLean.EndToEnd.bad_log_iff",
             "VLean.EndToEnd.verify_of_mem_support",
-            "VLean.EndToEnd.soundness_of_recursion",
         ],
         "Proof.J.Key": [
             "VLean.J.rootProfile_iff",

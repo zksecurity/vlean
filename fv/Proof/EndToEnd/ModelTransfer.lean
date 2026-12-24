@@ -37,17 +37,4 @@ def MatchedAdmittedClaim (names : Name → Name) (c : Claim) : Prop :=
   ∃ (Γ : Core.Families.Context) (h : Admitted Γ),
     StandardAxiomsOnly h.declarations ∧ MatchesHistory names (translate h.declarations) c
 
-/-- An injective renaming (such as a permutation that renames auxiliary
-names and fixes the public ones) works for any history model. -/
-theorem MatchedAdmittedClaim.hasModel {names : Name → Name} {c : Claim}
-    (admitted : MatchedAdmittedClaim names c)
-    (accepted : StringCertificate.Accepted) (V : Type _) [SetTheory V]
-    (eqFixed : names eqName = eqName) (litFixed : LitFixed names)
-    (injective : Function.Injective names) :
-    HasModel V c := by
-  obtain ⟨Γ, h, standard, matching⟩ := admitted
-  obtain ⟨model, modeled⟩ := soundnessStandard V Γ h standard accepted
-  exact HasModel.of_matchedHistory modeled matching eqFixed litFixed
-    (fun _ _ same => congrArg model (injective same))
-
 end VLean.EndToEnd

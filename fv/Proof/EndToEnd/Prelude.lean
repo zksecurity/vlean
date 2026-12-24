@@ -73,9 +73,8 @@ end VLean.EndToEnd.Prelude
 
 namespace VLean.EndToEnd
 
-/-- An admitted claim has a model in every set theory. This is
-`AdmittedClaim.hasModel` without its `Accepted` premise. -/
-theorem AdmittedClaim.hasModel_closed {c : Claim} (admitted : AdmittedClaim c)
+/-- An admitted claim has a model in every set theory. -/
+theorem AdmittedClaim.hasModel {c : Claim} (admitted : AdmittedClaim c)
     (V : Type _) [ConLeche.SetTheory V] : HasModel V c := by
   obtain ⟨_, h, standard, target, context⟩ := admitted
   exact .of_subset target context (Prelude.soundnessStandard V _ h standard)

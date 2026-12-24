@@ -70,17 +70,4 @@ theorem kernelEvidence_bound {sys : System} (loaded : production = some sys)
   exact game_bound a b fun _ _ _ =>
     kernelEvidence_of_experiment (kernel_shapes_of_decode decoded)
 
-/-- To use the existing admission theorem it suffices to realize the
-consumer's declaration and dependencies from the checked K derivation. -/
-theorem soundness_of_admission {sys : System} (loaded : production = some sys)
-    (certificate : TermAdmission.StringCertificate.Accepted)
-    (admission : ∀ q c, KernelEvidence sys q c → AdmittedClaim c) :
-    Soundness.{u} sys := by
-  obtain ⟨key, decoded, rfl⟩ := Option.map_eq_some_iff.mp loaded
-  intro V _ a b
-  apply game_bound a b
-  intro p c seen accepted budget good
-  have evidence := kernelEvidence_of_experiment (kernel_shapes_of_decode decoded) accepted budget good
-  exact (admission b.pairs c evidence).hasModel certificate V
-
 end VLean.EndToEnd

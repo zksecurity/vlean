@@ -77,23 +77,4 @@ theorem verify_of_mem_support {sys : System} {pub : Public} {p : Equiv.Perm Bloc
       · cases (mem_support_forward_pure_iff.mp h).1
     · cases (mem_support_forward_pure_iff.mp h).1
 
-/-- The remaining deterministic obligations concern the circuit invariant
-and the interpretation of a core for the consumer's precise encoding. -/
-theorem soundness_of_recursion {sys : System}
-    (certificate : TermAdmission.StringCertificate.Accepted)
-    (invariant : ∀ (pub : Public) (p : Equiv.Perm Block) (initial seen : Finset Block),
-      (some pub, initial) ∈ support ((simulateQ (forward p) (prepare sys)).run ∅) →
-      initial ⊆ seen → pub.joinSetup.Logged (logOf p seen) → ¬J0.Bad (logOf p seen) →
-      ∃ valid, JoinsPreserve sys.circuits pub p seen valid ∧
-        ∀ c core, EncodedCore sys p seen c core → valid core → AdmittedClaim c) :
-    Soundness.{u} sys := by
-  apply soundness_of_acceptance
-  intro V _ p pub answer initial start seen prepared growth verified good
-  have le := growth.trans (simulateQ_forward_subset verified)
-  have setup := prepare_logged_of_mem_support prepared le
-  have clean := mt (bad_log_iff p seen).mp good
-  obtain ⟨valid, joins, admit⟩ := invariant pub p initial seen prepared le setup clean
-  obtain ⟨core, encoded, ok⟩ := verify_of_mem_support setup clean joins verified
-  exact (admit answer.claim core encoded ok).hasModel certificate V
-
 end VLean.EndToEnd

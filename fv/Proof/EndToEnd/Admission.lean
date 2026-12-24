@@ -33,12 +33,6 @@ theorem HasModel.of_subset {V : Type _} [ConLeche.SetTheory V] {c : Claim}
   · exact target
   · exact context k mem
 
-theorem AdmittedClaim.hasModel {c : Claim} (admitted : AdmittedClaim c)
-    (accepted : StringCertificate.Accepted) (V : Type _) [ConLeche.SetTheory V] :
-    HasModel V c := by
-  obtain ⟨Γ, h, standard, target, context⟩ := admitted
-  exact .of_subset target context (soundnessStandard V Γ h standard accepted)
-
 /-! ## A concrete claim
 
 The theorem `False → False` of `TermAdmission.falseWitness`. That statement
