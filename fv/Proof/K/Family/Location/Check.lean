@@ -38,12 +38,14 @@ def tryMutations (key : OracleCircuit) : Except String Nat := do
 
 end VLean.K.Family.Location
 
-/-- Run with `lake env lean --run Proof/K/Family/Location/Check.lean`. -/
-def main : IO Unit := do
-  let some key := VLean.K.Generated.candidateCircuit
-    | throw (IO.userError "K candidate circuit did not decode")
+namespace VLean.K.Family.Location
+open Swirl
+
+def checkConcrete (key : OracleCircuit) : IO Unit := do
   unless VLean.K.Family.Location.checkNames key do
     throw (IO.userError "K recursor name inventory mismatch")
   match VLean.K.Family.Location.tryMutations key with
   | .error label => throw (IO.userError s!"K recursor name mutation control failed: {label}")
   | .ok tried => IO.println s!"Matched the recursor name in candidateCircuit and rejected {tried} mutations"
+
+end VLean.K.Family.Location

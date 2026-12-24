@@ -17,7 +17,7 @@ open Expressions hiding childDifference
 open Seal (Row)
 open Member (Support)
 open Family.Recursive (Keyed SameHeads)
-open Constructor (CountsUniverses CountsIndices)
+open Recursive (CountsUniverses CountsIndices)
 open Decoded (block member layout)
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
