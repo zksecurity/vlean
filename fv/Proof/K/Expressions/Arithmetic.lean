@@ -112,7 +112,7 @@ theorem CheckedRow.maximumAt {events : List Event} {arity : Fin 4} {r : Frame}
   · have off : cell r.cur product = 0 := by rw [productEq, bitOff]; grind
     have diff : total #[] r distance = right - left := by rw [distanceEq, off]; grind
     have le := le28 leftBound dist diff
-    simpa [off, max_eq_right le]
+    simp [off, max_eq_right le]
   · have on : cell r.cur product = left - right := by rw [productEq, bitOn]; grind
     have diff : total #[] r distance = left - right := by rw [distanceEq, on]; grind
     have le := le28 rightBound dist diff
