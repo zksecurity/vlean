@@ -656,6 +656,8 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.ExportCore.theorem_route",
         ],
         "Proof.K.ExportCore": [
+            "VLean.K.ExportCore.logged_seedStep",
+            "VLean.K.ExportCore.logged_rowStep",
             "VLean.K.ExportCore.ProviderRow.core_hash",
             "VLean.K.ExportCore.coreRequestsLogged_of_evaluate",
             "VLean.K.ExportCore.coreRequestsLogged_of_checked",
@@ -831,6 +833,9 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Judgment.Induction": [
             "VLean.K.Point.Below.mono",
             "VLean.K.Judgment.below_of_rows",
+        ],
+        "Proof.K.Judgment.Setup": [
+            "VLean.K.Judgment.Setup.of_replay",
         ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
