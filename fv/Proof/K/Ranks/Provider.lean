@@ -171,9 +171,4 @@ theorem MatchedProvider.rank_lt {key : OracleCircuit} {params : Array F} {events
     exact provider_rank_lt inventory ha hi onRowBus count sourceAt accepted included
       (countEq ▸ notZero) bounds
 
-#guard Generated.candidateCircuit.any checkProviderInventory
-
-#print axioms provider_rank_lt
-#print axioms MatchedProvider.rank_lt
-
 end VLean.K.Ranks

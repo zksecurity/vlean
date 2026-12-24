@@ -44,8 +44,6 @@ theorem TheoremAdmissionRequests.judgment_providers {key : OracleCircuit} {param
     · exact .inl skip
     · exact .inr ⟨active, different, provider (.inr (.inr rfl)) sent⟩
 
-#print axioms TheoremAdmissionRequests.judgment_providers
-
 end VLean.K.Point
 
 namespace VLean.K.ExportCore
@@ -70,7 +68,5 @@ theorem ProviderRow.theorem_admission_providers {key : OracleCircuit} {route : R
     TheoremAdmissionProviders key params pvs traces r events :=
   (provider.theorem_admission_requests pointChecked airMem theoremAir).judgment_providers
     decoded judgmentsChecked evaluation balanced boundaryBus
-
-#print axioms ProviderRow.theorem_admission_providers
 
 end VLean.K.ExportCore

@@ -107,10 +107,6 @@ theorem descent_of_row {key : OracleCircuit} {a : Air} {params : Array F} {r : F
     typeReduction := fun on => child_lt bounds accepted included redSplit on (redBound on) parentBound
     proofConversion := fun on => child_lt bounds accepted included defEqSplit on (defEqBound on) parentBound }
 
-#guard Generated.candidateCircuit.any checkAdmissionInventory
-
-#print axioms descent_of_row
-
 end VLean.K.Ranks
 
 namespace VLean.K.ExportCore
@@ -146,7 +142,5 @@ theorem ProviderRow.theorem_admission_rank_descent {key : OracleCircuit} {route 
         providerInventory (by decide) bounds (children.typeReduction on))
       (fun on => MatchedProvider.rank_lt (pre := [cell r.cur 10, cell r.cur 33, 0])
         providerInventory (by decide) bounds (children.proofConversion on))⟩
-
-#print axioms ProviderRow.theorem_admission_rank_descent
 
 end VLean.K.ExportCore

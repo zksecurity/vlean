@@ -760,6 +760,29 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.KernelEvidence.hasModel",
             "VLean.EndToEnd.soundness_of_interpretation",
         ],
+        "Proof.K.Ranks.Admission": [
+            "VLean.K.Ranks.descent_of_row",
+            "VLean.K.ExportCore.ProviderRow.theorem_admission_rank_descent",
+        ],
+        "Proof.K.Ranks.Provider": [
+            "VLean.K.Ranks.provider_rank_lt",
+            "VLean.K.Ranks.MatchedProvider.rank_lt",
+        ],
+        "Proof.K.JudgmentRouting": [
+            "VLean.K.Point.TheoremAdmissionRequests.judgment_providers",
+            "VLean.K.ExportCore.ProviderRow.theorem_admission_providers",
+        ],
+        "Proof.K.JudgmentRouting.Inventory": [
+            "VLean.K.JudgmentRouting.inventory_at",
+            "VLean.K.JudgmentRouting.provider_live",
+        ],
+        "Proof.K.JudgmentRouting.Routing": [
+            "VLean.K.JudgmentRouting.provider_of_request",
+        ],
+        "Proof.K.Point.Ranked": [
+            "VLean.K.JudgmentRouting.HasProvider.matched",
+            "VLean.K.Point.TheoremAdmissionProviders.matched",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

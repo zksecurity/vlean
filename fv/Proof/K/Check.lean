@@ -8,6 +8,8 @@ import Proof.K.ExportCore.SetupReplay
 import Proof.K.Range.Check
 import Proof.K.BlockExport.Check
 import Proof.K.Point.Inventory
+import Proof.K.JudgmentRouting.Inventory
+import Proof.K.Ranks
 
 set_option autoImplicit false
 namespace VLean.K
@@ -93,6 +95,12 @@ def checkConcrete : IO Unit := do
   unless Point.checkInventory candidate do
     throw (IO.userError "K point admission register or constraint mismatch")
   IO.println "Matched theorem admission requests and point address and interface registers"
+  unless JudgmentRouting.checkInventory candidate do
+    throw (IO.userError "K Check, Red or DefEq bus inventory changed")
+  IO.println s!"Matched {JudgmentRouting.routes.length} K typing and conversion providers"
+  unless Ranks.checkAdmissionInventory candidate && Ranks.checkProviderInventory candidate do
+    throw (IO.userError "K theorem admission or judgment rank constraints changed")
+  IO.println "Matched AIR 203 rank comparisons and every Check, Red and DefEq provider bound"
   let params := Generated.concreteParams
   for i in [:Generated.providerAir] do
     for slot in Generated.candidateSlots i do

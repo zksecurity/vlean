@@ -172,8 +172,6 @@ def checkInventory (key : OracleCircuit) : Bool :=
       else true) &&
   routes.all (routePresent key)
 
-#guard Generated.candidateCircuit.any checkInventory
-
 theorem inventory_at {key : OracleCircuit} {a : Air} {i : Nat} {it : Interaction}
     (checked : checkInventory key = true) (airMem : a ∈ key.circuit.airs)
     (atRegister : a.interactions[i]? = some it) (bus : IsJudgmentBus it.bus) :

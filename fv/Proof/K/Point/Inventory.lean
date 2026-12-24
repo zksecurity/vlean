@@ -54,6 +54,8 @@ def zeros (id : Nat) : List Swirl.Expr :=
   if id = 203 then
     optionalZeros 1 61 99 100 101 ++ (optionalZeros 10 33 164 165 166 ++
     [guardedZero 0 (.sub (.cur 31) (.lit 2)),
+      guardedZero 0 (.sub (.cur 35) (.lit 1)),
+      guardedZero 0 (.sub (.cur 37) (.cur 91)),
       guardedZero 0 (.sub (.cur 59) (.lit 1)),
       guardedZero 0 (.sub (.cur 62) (.lit 2)),
       guardedZero 0 (.sub (.cur 63) (.cur 54)),

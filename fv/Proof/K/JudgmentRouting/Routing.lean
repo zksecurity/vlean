@@ -118,6 +118,4 @@ theorem provider_of_request {slots : Nat → Array SetupSlot} {key : OracleCircu
         ⟨listed, airId, indexEq ▸ airAt, hi, indexEq ▸ traceAt, airId ▸ pvAt,
           jBound, accepted, included, ⟨m, notZero, notOne, eq⟩, live⟩⟩
 
-#print axioms provider_of_request
-
 end VLean.K.JudgmentRouting

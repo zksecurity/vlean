@@ -11,6 +11,8 @@ differ. The prop-level field is the zero flag from the requested Level row. -/
 structure TheoremAdmissionRequests (r : Frame) (events : List Event) : Prop where
   slot : ((7, L.cols r.cur 30 24), (1 : F)) ∈ events
   slotKind : cell r.cur 31 = 2
+  hasValue : cell r.cur 35 = 1
+  slotRank : cell r.cur 37 = cell r.cur 91
   typeCheck : ((18, [cell r.cur 33, cell r.cur 1, cell r.cur 96]), (1 : F)) ∈ events
   typeHash : ((29, cell r.cur 33 :: digest r 113), (1 : F)) ∈ events
   proofExpr : ((3, L.cols r.cur 82 9), (1 : F)) ∈ events
@@ -92,6 +94,8 @@ theorem ProviderRow.theorem_admission_requests {key : OracleCircuit} {route : Ro
   refine {
     slot := recordSent 3 7 30 24 (by decide)
     slotKind := equalCol 31 (.lit 2) (by decide)
+    hasValue := equalCol 35 (.lit 1) (by decide)
+    slotRank := equalCol 37 (.cur 91) (by decide)
     typeCheck := ?_
     typeHash := ?_
     proofExpr := recordSent 9 3 82 9 (by decide)
