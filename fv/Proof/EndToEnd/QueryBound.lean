@@ -78,6 +78,24 @@ theorem errorBound_linear (q : Nat) : errorBound q ≤ (q : ℝ≥0∞) / 2 ^ 12
     one_mul, Nat.cast_le]
   exact le_of_not_ge cap
 
+theorem errorBound_mono : Monotone errorBound := by
+  intro q r le
+  apply min_le_min le_rfl
+  exact Finset.sum_le_sum_of_subset_of_nonneg
+    (Finset.range_mono (min_le_min le le_rfl)) (fun _ _ _ => bot_le)
+
+/-- At these budgets the numerical bound gives no information beyond
+the universal upper bound on a probability. -/
+theorem errorBound_eq_one {q : Nat} (cap : 2 ^ 125 ≤ q) : errorBound q = 1 := by
+  apply le_antisymm (min_le_left _ _)
+  apply le_trans _ (errorBound_mono cap)
+  apply le_trans _ (errorBound_ge_triangular (by decide))
+  refine le_min le_rfl ?_
+  have hd : (N : ℝ≥0∞) ≠ 0 := by exact_mod_cast (show N ≠ 0 by decide)
+  rw [ENNReal.le_div_iff_mul_le (.inl hd) (.inl (ENNReal.natCast_ne_top _)),
+    one_mul, Nat.cast_le]
+  decide
+
 theorem errorBound_lt_two_to_neg_128 {q : Nat} (cap : q ≤ 2 ^ 60) :
     errorBound q < 1 / 2 ^ 128 := by
   refine lt_of_le_of_lt (errorBound_le_closed cap (by decide)) ?_

@@ -357,8 +357,12 @@ the error is strictly below `2^(-128)` for at most `2^60` distinct pairs.
 Two linear estimates follow as well. The error is at most `q / 2^124`
 for all budgets and at most `q / 2^188` for `q ≤ 2^60`. Both round the
 per-pair cost up to a fixed rate. Before the cap at one the sum is at
-least `q(q+1) / (2N)` for `q ≤ N²`. This lower bound concerns the sum
-alone. A repeated digest need not lead to an accepted false claim.
+least `q(q+1) / (2N)` for `q ≤ N²`. The bound equals one for every
+`q ≥ 2^125`. These statements concern the bound alone. A repeated digest
+need not lead to an accepted false claim. The eight BabyBear limbs have
+about 247.26 bits of output space, so the birthday scale is about
+`2^123.63` queries. The example at `2^60` gives a probability guarantee
+for that budget and does not establish a 128-bit work factor.
 
 The upper bounds apply today to acceptance without a matching theorem row
 under the static key checks. Extending it to acceptance without a joint model
