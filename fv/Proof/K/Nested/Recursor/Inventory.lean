@@ -29,8 +29,8 @@ private def member (air sel mult bus : Nat) (message : List Swirl.Expr)
   { air, selector := sel, mult, bus, message, zeros, reads, splits }
 
 /-- A level record (bus 4) and an array of levels (bus 6). -/
-def level (sel start : Nat) : Interaction := record sel 4 start 7
-def array (sel start : Nat) : Interaction := record sel 6 start 6
+def levelRecord (sel start : Nat) : Interaction := record sel 4 start 7
+def levelArray (sel start : Nat) : Interaction := record sel 6 start 6
 
 private def naturals (sel : Nat) (cols : List Nat) : List LevelNorm.Split := cols.map (natural sel)
 
@@ -73,8 +73,8 @@ def Case.naturals : Case → List Nat
 
 /-- The requests of every NpRecOk row, with the entry's columns `o` later. -/
 def recReads (sel o : Nat) : List Interaction :=
-  [arrayRecord sel 27, arrayRecord sel 34, exprRecord sel 41, record sel 7 50 24, array sel 74,
-    exprRecord sel 101, exprRecord sel 110, level sel 164, exprRecord sel 174,
+  [arrayRecord sel 27, arrayRecord sel 34, exprRecord sel 41, record sel 7 50 24, levelArray sel 74,
+    exprRecord sel 101, exprRecord sel 110, levelRecord sel 164, exprRecord sel 174,
     record sel 7 (192 + o) 24, exprRecord sel (219 + o),
     need sel 228 [c 27, c 95, c (189 + o), c (192 + o), c (183 + o), c (216 + o), c (186 + o),
       c (219 + o), c 92, c 110],
@@ -142,7 +142,7 @@ def keysStep : Member :=
 def nestedPlain : Member :=
   member 247 14 381 378 [c 27, c 95, c 113]
     (nonzero 14 (c 80) 152)
-    [arrayRecord 14 27, arrayRecord 14 34, exprRecord 14 41, record 14 7 50 24, array 14 74,
+    [arrayRecord 14 27, arrayRecord 14 34, exprRecord 14 41, record 14 7 50 24, levelArray 14 74,
      exprRecord 14 98, record 14 7 116 24, exprRecord 14 143,
      need 14 228 [c 27, c 95, c 113, c 116, c 107, c 140, c 110, c 143, c 92, c 98],
      need 14 232 [c 27, c 95, c 92, c 50, c 74, c 34, c 89, c 86, c 80, c 83, c 41]]
@@ -153,8 +153,8 @@ def nestedAux : Member :=
     [on 15 (c 103), eq 15 42 (k 6), eq 15 43 (c 118), eq 15 199 (k 3), eq 15 201 (c 97),
      eq 15 54 (c 220)]
     [arrayRecord 15 27, arrayRecord 15 34, exprRecord 15 41, arrayRecord 15 50, arrayRecord 15 57,
-     exprRecord 15 64, record 15 7 73 24, array 15 97, exprRecord 15 118, arrayRecord 15 127,
-     exprRecord 15 137, level 15 191, exprRecord 15 198, array 15 207, arrayRecord 15 213,
+     exprRecord 15 64, record 15 7 73 24, levelArray 15 97, exprRecord 15 118, arrayRecord 15 127,
+     exprRecord 15 137, levelRecord 15 191, exprRecord 15 198, levelArray 15 207, arrayRecord 15 213,
      arrayRecord 15 226, arrayRecord 15 233, record 15 7 243 24, exprRecord 15 270,
      need 15 228 [c 34, c 134, c 240, c 243, c 220, c 267, c 223, c 270, c 115, c 137],
      need 15 222 [c 34, c 134, c 182, c 179, c 164, c 152, c 149, c 167, c 155, c 173, c 158,
@@ -170,7 +170,7 @@ def nestedAux : Member :=
 def recTy : Member :=
   member 247 16 383 379 [c 27, c 37, c 135]
     [eq 16 121 (k 2)]
-    [arrayRecord 16 27, arrayRecord 16 40, exprRecord 16 47, exprRecord 16 56, level 16 110,
+    [arrayRecord 16 27, arrayRecord 16 40, exprRecord 16 47, exprRecord 16 56, levelRecord 16 110,
      exprRecord 16 120, arrayRecord 16 138, record 16 7 145 24, exprRecord 16 169,
      exprRecord 16 184,
      need 16 228 [c 27, c 37, c 135, c 145, c 129, c 181, c 132, c 184, c 34, c 56],
@@ -194,7 +194,7 @@ def domNil : Member :=
 def domStep : Member :=
   member 247 18 385 380 [c 27, c 37, c 126, (k 1 +ₑ c 117)]
     [eq 18 185 (k 1), eq 18 194 (k 1)]
-    [arrayRecord 18 27, arrayRecord 18 40, exprRecord 18 47, exprRecord 18 56, level 18 110,
+    [arrayRecord 18 27, arrayRecord 18 40, exprRecord 18 47, exprRecord 18 56, levelRecord 18 110,
      arrayRecord 18 129, record 18 7 136 24, exprRecord 18 160, exprRecord 18 175,
      exprRecord 18 184, exprRecord 18 193,
      need 18 228 [c 27, c 37, c 126, c 136, c 120, c 172, c 123, c 175, c 34, c 56],
@@ -211,7 +211,7 @@ def domStep : Member :=
 def agree : Member :=
   member 247 22 389 381 [c 27, c 58, c 140, c 134]
     []
-    [arrayRecord 22 27, record 22 7 34 24, exprRecord 22 61, level 22 127, exprRecord 22 143,
+    [arrayRecord 22 27, record 22 7 34 24, exprRecord 22 61, levelRecord 22 127, exprRecord 22 143,
      exprRecord 22 152, exprRecord 22 161,
      need 22 229 [c 27, c 58, c 140, c 134, c 34, c 137, c 143, c 61],
      need 22 222 [c 27, c 58, c 118, c 115, c 100, c 88, c 85, c 103, c 91, c 109, c 94, c 97,
@@ -261,7 +261,7 @@ def stepNext : Member :=
 def done : Member :=
   member 247 26 393 384 [c 27, c 34]
     []
-    [arrayRecord 26 27, level 26 82,
+    [arrayRecord 26 27, levelRecord 26 82,
      need 26 222 [c 27, c 34, c 73, c 70, c 55, c 43, c 40, c 58, c 46, c 64, c 49, c 52, c 61,
        c 67, c 76, c 82, c 37, c 79],
      need 26 383 [c 27, c 34, c 58, k 0]]
@@ -270,10 +270,10 @@ def done : Member :=
 /-! ### NpRuleOk -/
 
 def ruleReads (sel : Nat) : List Interaction :=
-  [arrayRecord sel 27, level sel 34, arrayRecord sel 41, array sel 48, arrayRecord sel 54,
-    arrayRecord sel 61, arrayRecord sel 68, arrayRecord sel 75, array sel 82, arrayRecord sel 88,
-    array sel 95, arrayRecord sel 101, arrayRecord sel 108, record sel 7 118 24, exprRecord sel 145,
-    exprRecord sel 154, exprRecord sel 163, level sel 217, exprRecord sel 227, exprRecord sel 251,
+  [arrayRecord sel 27, levelRecord sel 34, arrayRecord sel 41, levelArray sel 48, arrayRecord sel 54,
+    arrayRecord sel 61, arrayRecord sel 68, arrayRecord sel 75, levelArray sel 82, arrayRecord sel 88,
+    levelArray sel 95, arrayRecord sel 101, arrayRecord sel 108, record sel 7 118 24, exprRecord sel 145,
+    exprRecord sel 154, exprRecord sel 163, levelRecord sel 217, exprRecord sel 227, exprRecord sel 251,
     arrayRecord sel 260, arrayRecord sel 267, exprRecord sel 274, record sel 7 283 24,
     exprRecord sel 310, record sel 7 325 24, exprRecord sel 349, exprRecord sel 358,
     need sel 229 [c 108, c 142, c 248, c 236, c 118, c 245, c 274, c 154],
