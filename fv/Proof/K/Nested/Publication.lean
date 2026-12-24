@@ -140,6 +140,24 @@ theorem active_published (batch : Batch key params pvs heights traces events)
     · exact absurd (gate.symm.trans other) (by decide)
     · exact absurd (gate.symm.trans other) (by decide)
 
+/-- The last rank sent on the source bus is the one in the publication. -/
+theorem source_rank {slot : F} {rest : List F}
+    (checked : checkInventory key = true)
+    (source : Slot.SourceRow key params events 26 slot rest route a row_ out) (air : route.air = 242) :
+    rest = [cell row_.cur (rankOf route)] := by
+  obtain ⟨it, mem, fit, m, _, _, eq⟩ := source.register
+  simp only [checkInventory, Bool.and_eq_true] at checked
+  have content := List.all_eq_true.mp checked.1.1.2 a source.member
+  simp only [source.airId.trans air, bne_self_eq_false, Bool.false_or, Bool.and_eq_true] at content
+  have shape := List.all_eq_true.mp content.2 it mem
+  have bus : it.bus = 26 := congrArg (fun e : Event => e.1.1) eq
+  simp only [bus, bne_self_eq_false, Bool.false_or] at shape
+  have shape := List.all_eq_true.mp shape route (List.mem_filter.mpr ⟨source.listed, beq_iff_eq.mpr air⟩)
+  simp only [fit, Bool.not_true, Bool.false_or, beq_iff_eq] at shape
+  have msg : it.message.map (total params row_) = slot :: rest := congrArg (fun e : Event => e.1.2) eq
+  rw [shape] at msg
+  exact (List.cons.inj msg).2.symm
+
 /-- A local declaration source of AIR 242. The fields after the slot in its
 bus 26 message are the rank of the header alone, and the address that the
 batch reads at the slot is the published one. -/
@@ -152,21 +170,9 @@ theorem declaration_published {slot : F} {rest : List F}
     ∃ rank, rest = [rank] ∧
       Declares key params pvs traces events log route slot rank (Address.read traces slot) := by
   have listed : route ∈ routes := (List.mem_filter.mp source.listed).1
-  refine ⟨cell row_.cur (rankOf route), ?_, ?_⟩
-  · obtain ⟨it, mem, fit, m, _, _, eq⟩ := source.register
-    simp only [checkInventory, Bool.and_eq_true] at checked
-    have content := List.all_eq_true.mp checked.1.1.2 a source.member
-    simp only [source.airId.trans air, bne_self_eq_false, Bool.false_or, Bool.and_eq_true] at content
-    have shape := List.all_eq_true.mp content.2 it mem
-    have bus : it.bus = 26 := congrArg (fun e : Event => e.1.1) eq
-    simp only [bus, bne_self_eq_false, Bool.false_or] at shape
-    have shape := List.all_eq_true.mp shape route (List.mem_filter.mpr ⟨source.listed, beq_iff_eq.mpr air⟩)
-    simp only [fit, Bool.not_true, Bool.false_or, beq_iff_eq] at shape
-    have msg : it.message.map (total params row_) = slot :: rest := congrArg (fun e : Event => e.1.2) eq
-    rw [shape] at msg
-    exact (List.cons.inj msg).2.symm
-  · rw [source.address batch replay, ← source.slot]
-    exact active_published batch checked arrays get compress replay source.member
+  refine ⟨cell row_.cur (rankOf route), source_rank checked source air, ?_⟩
+  rw [source.address batch replay, ← source.slot]
+  exact active_published batch checked arrays get compress replay source.member
       ⟨listed, source.airId, source.accepted, source.included, source.live⟩ air
 
 /-- A local rule item of AIR 242 is a rule of the tables of an admitted block,

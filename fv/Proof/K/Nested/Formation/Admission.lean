@@ -109,6 +109,43 @@ theorem nested_labeling (layout : Layout key) (setup : Setup params log) (inv : 
   exact ⟨indices, fresh, public_names ids.labels indices, fields.originalNames, fields.auxNames⟩
 
 /-- Step from the checked seal to the frozen nested admission rule. -/
+theorem nested_admitted_of_labeling (layout : Layout key) (setup : Setup params log)
+    (publication : Publication.checkInventory key = true) (checked : CertificateChecks key)
+    (checks : IdentityChecks key) (families : b.FamilyIds)
+    (ok : Admitted ids log ds Γ)
+    (row : Header.Row key params b.w.publicValues b.w.traces b.events Header.hdr j r)
+    (base : Header.Recovers key params b.w.publicValues b.w.traces b.events r H)
+    (tables : HeaderRest.Recovers key params b.w.publicValues b.w.traces b.events r T)
+    (certified : Gates.Sent b.events 408 [cell r.cur 56, cell r.cur 80])
+    {src : Sources Γ (sourceGroups ds)} {roots : Digest → SourceGroup}
+    {ctors : Nat → List Core.Families.Constant} {arity : Nat → Nat} :
+    let p := b.nestedBlock ids H r
+    let w := T.witness H (b.localReader ids) b.w.traces r p
+      (ClassTables.constructorDecl src.environment p)
+    let after := p.published Γ (Reserved.roles (canonical ds))
+    Labeling Γ p →
+    (∀ c ∈ p.constants, c.name ∉ Reserved.protectedNames) →
+    Formation.Earlier key params b.w.publicValues b.w.traces b.events (b.localReader ids)
+      (Judgment.references log ids.slot) log (cell r.cur 56) (cell r.cur 80) (canonical ds)
+      src p w roots ctors arity →
+    ids.keep (.nested p :: ds) after →
+    Admitted ids log (.nested p :: ds) after := by
+  intro p w after named protectedNames prior keep
+  obtain ⟨_, replay⟩ := setup.replay
+  have label : ∀ c ∈ p.constants, ids.name c.index = c.name :=
+    public_labels ids.name (fun _ => false)
+  have released := Gates.released_of_certified b.evaluated checked.formation.gates
+    (HeaderRest.base_check checked.formation.tables.header) row certified
+  have cert := certificate_of_header (roles := Reserved.roles (canonical ds))
+    checked b.evaluated replay b.logged setup.good (b.store ids layout setup)
+    (fun B => identity_of_decoder layout.judgments b.evaluated b.logged setup.good
+      setup.functional ids.slot B (b.local_injective ids layout setup checks families))
+    row base tables certified released ids.name (fun _ => false) named prior
+  exact ⟨.nested ok.reaches (ok.nested_newNames label named) protectedNames cert,
+    b.nested_recorded ids layout setup publication row base (b.local_addresses ids)
+      ids.name (fun _ => false) ok.recorded label, keep⟩
+
+/-- Recover the recursor names from the checked publication rows. -/
 theorem nested_admitted (layout : Layout key) (setup : Setup params log)
     (inv : NameChecks key) (checked : CertificateChecks key)
     (checks : IdentityChecks key) (families : b.FamilyIds)
@@ -133,20 +170,9 @@ theorem nested_admitted (layout : Layout key) (setup : Setup params log)
     ids.keep (.nested p :: ds) after →
     Admitted ids log (.nested p :: ds) after := by
   intro p w after fresh protectedNames prior keep
-  obtain ⟨_, replay⟩ := setup.replay
-  have label : ∀ c ∈ p.constants, ids.name c.index = c.name :=
-    public_labels ids.name (fun _ => false)
-  have named := b.nested_labeling ids layout setup inv row base suffixes labels fresh
-  have released := Gates.released_of_certified b.evaluated checked.formation.gates
-    (HeaderRest.base_check checked.formation.tables.header) row certified
-  have cert := certificate_of_header (roles := Reserved.roles (canonical ds))
-    checked b.evaluated replay b.logged setup.good (b.store ids layout setup)
-    (fun B => identity_of_decoder layout.judgments b.evaluated b.logged setup.good
-      setup.functional ids.slot B (b.local_injective ids layout setup checks families))
-    row base tables certified released ids.name (fun _ => false) named prior
-  exact ⟨.nested ok.reaches (ok.nested_newNames label named) protectedNames cert,
-    b.nested_recorded ids layout setup inv.publication row base (b.local_addresses ids)
-      ids.name (fun _ => false) ok.recorded label, keep⟩
+  exact b.nested_admitted_of_labeling ids layout setup inv.publication checked checks families
+    ok row base tables certified (b.nested_labeling ids layout setup inv row base suffixes labels fresh)
+    protectedNames prior keep
 
 end Batch
 end VLean.K.History
