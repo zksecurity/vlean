@@ -32,12 +32,12 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (imported : ∀ i ∈ K.importRowIndices trace, K.Backed (logOf p seen)
       (K.Judgment.Meaning Γ (readDigest (logOf p seen) (references (logOf p seen) slot)) (logOf p seen))
       (K.importRowCore trace i))
-    (maxes : K.LevelNorm.Maxes w.traces events)
-    (imaxes : K.LevelNorm.IMaxes w.traces events)
     (eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ events →
       Γ.1.eagerReduce (slot address) = true → address = K.ExportCore.paramDigest params 912)
     (guards : K.Judgment.Equality.ShapeGuards ((decoder key params events slot w.traces).reading w.traces)
       Γ events)
+    (normal : K.Judgment.Conversion.ReadsNormal
+      ((decoder key params events slot w.traces).reading w.traces) Γ events)
     (kinds : K.Judgment.Equality.SlotKinds Γ.1 (decoder key params events slot w.traces) events)
     (declarations : K.Judgment.Constants.ReadsConstType key params w.publicValues w.traces events
       (decoder key params events slot w.traces) Γ)
@@ -77,7 +77,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
   rw [← address] at fresh
   have closed := requests.closed evaluated keyOk.slots keyOk.expressions store.agrees
   have rows := (K.Judgment.judgments_of_batch inventory evaluated replay batch.logged good
-    store (batch.imported keyOk.toKeyChecks imported) maxes imaxes eager guards kinds
+    store (batch.imported keyOk.toKeyChecks imported) eager guards normal kinds
     declarations steps).1
   obtain ⟨_, _, _, _, _, _, _, _, run, _, iface, _⟩ := statement
   have info := (provider.theorem_preimages keyOk.point member selected batch.logged).2

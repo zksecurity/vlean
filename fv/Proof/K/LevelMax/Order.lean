@@ -85,8 +85,6 @@ def orderMembers : List Member :=
 
 def checkOrder (key : OracleCircuit) : Bool := checkBus key 140 orderMembers
 
-#guard Generated.candidateCircuit.any checkOrder
-
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
 

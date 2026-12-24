@@ -5,6 +5,7 @@ import Proof.K.Judgment.Application
 import Proof.K.Judgment.CheckLet
 import Proof.K.Judgment.Binders
 import Proof.K.Judgment.Constants
+import Proof.K.Judgment.Conversion
 
 /-! Simultaneous induction on the natural rank carried in four K
 judgment messages. The induction hypothesis is the one used directly
@@ -31,7 +32,7 @@ namespace Judgment
 /-- The non-import rules may only use judgments at strictly smaller
 ranks. The induction handles imports, Check and Infer leaves,
 constants, applications, binders, lets, Check-to-Infer, four reductions and the conversion
-rules listed in Equality.solved. -/
+rules listed in Equality.solved and Conversion.solved. -/
 structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Reading) (Γ : Context)
     (limit : Nat) : Prop where
@@ -52,7 +53,8 @@ structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array 
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 21
       [x, y, if mode then 1 else 0, k] →
-    route.air ≠ 42 → route.air ∉ Equality.solved → DefEq Γ.1 Γ.2 (d.expr x) (d.expr y) mode
+    route.air ≠ 42 → route.air ∉ Equality.solved → route.air ∉ Conversion.solved →
+    DefEq Γ.1 Γ.2 (d.expr x) (d.expr y) mode
 
 theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     {read : J0.Digest → VLean.Expr} {dec : Expressions.Decoders}
@@ -80,6 +82,10 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (levelEq : Arrays.Equality.checkInventory key = true)
     (arrays : ∀ i, dec.readLevels i = (Arrays.Kind.level.read traces i).map dec.readLevel)
     (kinds : Equality.SlotKinds Γ.1 dec events)
+    (conversion : Conversion.checkInventory key = true)
+    (normal : Conversion.ReadsNormal (dec.reading traces) Γ events)
+    (spines : Spine.checkInventory key = true)
+    (levels : Levels.checkAir key = true) (reader : dec.readLevel = Levels.read traces)
     (constants : Constants.checkInventory key = true)
     (levelInst : Constants.ReadsLInstS dec traces events)
     (declarations : Constants.ReadsConstType key params pvs traces events dec Γ)
@@ -156,7 +162,10 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       by_cases supported : route.air ∈ Equality.solved
       · exact Equality.defeq_of_rule localStore inst buses routing equalities terms guards norms
           levelEq arrays kinds provider supported ih
-      exact steps.defeq (lt.trans_le le) ih provider imported supported
+      by_cases converted : route.air ∈ Conversion.solved
+      · exact Conversion.defeq_of_rule conversion routing localStore terms normal kinds spines
+          inst levels reader provider converted ih
+      exact steps.defeq (lt.trans_le le) ih provider imported supported converted
 
 end Judgment
 end VLean.K

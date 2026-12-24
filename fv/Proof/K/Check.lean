@@ -15,6 +15,11 @@ import Proof.K.Stores.Inventory
 import Proof.K.Levels.Air
 import Proof.K.Levels.Predicates
 import Proof.K.LevelNorm.Inventory
+import Proof.K.LevelMax
+import Proof.K.Spans.Inventory
+import Proof.K.Slot.Type
+import Proof.K.Literals.Bounded.Layout
+import Proof.K.Judgment.Conversion.Inventory
 import Proof.K.LevelSubstitution.Rows
 import Proof.K.Arrays.Get
 import Proof.K.Judgment.Equality.Inventory
@@ -119,7 +124,8 @@ private def checkSourceMutations (key : OracleCircuit) : Bool :=
       else a } }
   !Slot.checkOwner (redirect 11 37) && !Slot.checkOwner (redirect 11 41) &&
   !Slot.checkSources (redirect 50 10) && !Slot.checkSources (redirect 211 231) &&
-  !Slot.checkSources (redirect 203 38) && !Slot.checkSources (redirect 242 1902)
+  !Slot.checkSources (redirect 203 38) && !Slot.checkSources (redirect 242 1902) &&
+  !Slot.checkTypes (redirect 213 258) && !Slot.checkTypes (redirect 220 96)
 
 def checkConcrete : IO Unit := do
   Compression.checkConcrete
@@ -166,18 +172,19 @@ def checkConcrete : IO Unit := do
     throw (IO.userError "K zero or positivity provider layout changed")
   IO.println "Matched seven level zero and positivity providers on buses 16 and 17"
   unless LevelNorm.checkInventory candidate && LevelNorm.checkMutations candidate &&
-      LevelSubstitution.checkInventory candidate do
+      LevelSubstitution.checkInventory candidate && LevelMax.checkInventory candidate do
     throw (IO.userError "K level normalization or substitution checks failed")
-  IO.println "Matched level normalization and substitution providers and rejected 30 invalid key variants"
+  IO.println "Matched max, imax, normalization and substitution providers and rejected 30 invalid key variants"
   unless Address.checkInventory candidate do
     throw (IO.userError "K address provider does not bind to its slot")
   IO.println "Matched K address providers with slot requests and all eight limb equalities"
   unless Slot.checkInventory candidate && Slot.checkOwner candidate && checkSlotMutations candidate do
     throw (IO.userError "K slot checks or mutation controls failed")
   IO.println "Matched AIR 11 slot constraints and owner requests and rejected five invalid key variants"
-  unless Slot.checkSources candidate && checkSourceMutations candidate do
+  unless Slot.checkSources candidate && Slot.checkTypes candidate &&
+      Spans.checkInventory candidate && checkSourceMutations candidate do
     throw (IO.userError "K slot source checks or mutation controls failed")
-  IO.println "Matched 11 import and 24 admission providers and rejected six invalid key variants"
+  IO.println "Matched declaration sources, type availability and spans and rejected eight invalid key variants"
   unless Expressions.checkInventory candidate do
     throw (IO.userError "K expression constructor or attribute constraints changed")
   IO.println "Matched the constructor and attribute constraints on all four expression AIRs"
@@ -197,6 +204,9 @@ def checkConcrete : IO Unit := do
   unless Judgment.Application.checkInventory candidate do
     throw (IO.userError "K application rule layout changed")
   IO.println "Matched the Check and Infer application rules in AIRs 138, 139 and 148"
+  unless Judgment.Conversion.checkInventory candidate do
+    throw (IO.userError "K eta, irrelevance or projection conversion layouts changed")
+  IO.println "Matched conversion AIRs 178–180 in both modes"
   unless Arrays.Equality.checkInventory candidate && Judgment.Equality.checkEquality candidate &&
       Judgment.Equality.checkMutations candidate do
     throw (IO.userError "K DefEq rows or their mutation controls failed")
@@ -213,7 +223,7 @@ def checkConcrete : IO Unit := do
   unless Instantiation.checkInventory candidate do
     throw (IO.userError "K substitution rules changed")
   IO.println "Matched all eleven substitution providers on bus 10"
-  unless Literals.checkInventory candidate do
+  unless Literals.checkInventory candidate && Literals.Bounded.checkInventory candidate do
     throw (IO.userError "K literal header, chunk or digit provider layout changed")
   IO.println "Matched natural and string headers, chunks and digit providers"
   unless ClosedExpr.checkInventory candidate && ClosedExpr.checkHashInventory candidate &&

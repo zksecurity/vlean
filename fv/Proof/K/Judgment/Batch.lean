@@ -8,6 +8,7 @@ import Proof.K.Instantiation
 import Proof.K.Abstraction
 import Proof.K.Arrays.Get
 import Proof.K.LevelNorm
+import Proof.K.LevelMax
 import Proof.K.LevelSubstitution
 
 /-! Composition for one K evaluation in a fixed admission context. A
@@ -39,9 +40,12 @@ structure Inventory (key : OracleCircuit) : Prop where
   ranks : Ranks.checkProviderInventory key = true
   inferRule : checkInferFromCheck key = true
   leaves : checkLeaves key = true
+  levelMax : LevelMax.checkInventory key = true
   norm : LevelNorm.checkInventory key = true
   substitution : LevelSubstitution.checkInventory key = true
   levelEq : Arrays.Equality.checkInventory key = true
+  conversion : Conversion.checkInventory key = true
+  spines : Spine.checkInventory key = true
   equalities : Equality.checkEquality key = true
   constants : Constants.checkInventory key = true
   binders : Binders.checkInventory key = true
@@ -133,10 +137,10 @@ theorem judgments_of_batch
     (replay : ExportCore.SetupReplay arena params log) (compress : UnitCompressLogged log events)
     (good : ¬Bad log) (store : StoreFacts d refs log traces events)
     (imports : ImportsBacked log (Meaning Γ (readDigest log refs) log) events)
-    (maxes : LevelNorm.Maxes traces events) (imaxes : LevelNorm.IMaxes traces events)
     (eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ events →
       Γ.1.eagerReduce (refs.slot address) = true → address = ExportCore.paramDigest params 912)
     (guards : Equality.ShapeGuards (d.reading traces) Γ events)
+    (normal : Conversion.ReadsNormal (d.reading traces) Γ events)
     (kinds : Equality.SlotKinds Γ.1 d events)
     (declarations : Constants.ReadsConstType key params pvs traces events d Γ)
     (rules : Remaining key params pvs traces events (d.reading traces) Γ (2 ^ 28)) :
@@ -153,6 +157,10 @@ theorem judgments_of_batch
   have same : Arrays.withLevels d traces = d := by
     unfold Arrays.withLevels
     rw [← store.level, ← store.levels]
+  have maxes : LevelNorm.Maxes traces events :=
+    fun sent => LevelMax.readsLMaxS (d := Arrays.withLevels d traces) batch inv.levels inv.levelMax rfl sent
+  have imaxes : LevelNorm.IMaxes traces events :=
+    LevelMax.readsLIMaxS_withLevels batch inv.levels inv.levelMax d
   have levelInst : Constants.ReadsLInstS d traces events := by
     have op : Constants.ReadsLInstS (Arrays.withLevels d traces) traces events :=
       LevelSubstitution.readsLInstS (d := d) (same.symm ▸ localStore)
@@ -161,10 +169,8 @@ theorem judgments_of_batch
   have arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel := by
     rw [store.level, store.levels]
     exact fun _ => rfl
-  have imax : Binders.ReadsLIMaxS d events := by
-    unfold Binders.ReadsLIMaxS
-    rw [store.level]
-    exact imaxes
+  have imax : Binders.ReadsLIMaxS d events :=
+    LevelMax.readsLIMaxS batch inv.levels inv.levelMax store.level
   have norms : Equality.LevelNorms (d.reading traces) events := by
     intro u n sent
     change Core.LNorm (d.readLevel u) (d.readLevel n)
@@ -177,7 +183,8 @@ theorem judgments_of_batch
     inv.apps inv.single inv.reductions inv.lets inv.binders localStore inst
     (Abstraction.readsAbs localStore inv.abs) imax pinned replay
     inv.equalities (batch.readsTerms inv.expressions store.agrees) guards norms
-    inv.levelEq arrays kinds inv.constants levelInst declarations rules
+    inv.levelEq arrays kinds inv.conversion normal inv.spines inv.levels store.level
+    inv.constants levelInst declarations rules
   exact ⟨rows, fun _ e => e.of_rows good operands routing rows⟩
 
 end VLean.K.Judgment

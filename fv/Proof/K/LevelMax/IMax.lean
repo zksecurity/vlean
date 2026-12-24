@@ -61,8 +61,6 @@ def imaxMembers : List Member :=
 
 def checkIMax (key : OracleCircuit) : Bool := checkBus key 114 imaxMembers
 
-#guard Generated.candidateCircuit.any checkIMax
-
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
 

@@ -30,8 +30,6 @@ LIMaxS (bus 114) are the listed rows, with every site the proofs use. -/
 def checkInventory (key : OracleCircuit) : Bool :=
   checkOffset key && checkOrder key && checkMax key && checkIMax key
 
-#guard Generated.candidateCircuit.any LevelMax.checkInventory
-
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
 

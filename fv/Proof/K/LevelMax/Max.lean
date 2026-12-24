@@ -96,8 +96,6 @@ def maxMembers : List Member :=
 
 def checkMax (key : OracleCircuit) : Bool := checkBus key 113 maxMembers
 
-#guard Generated.candidateCircuit.any checkMax
-
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
 

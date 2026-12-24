@@ -43,8 +43,6 @@ def offsetMembers : List Member := [offsetBase, offsetSucc]
 
 def checkOffset (key : OracleCircuit) : Bool := checkBus key 112 offsetMembers
 
-#guard Generated.candidateCircuit.any checkOffset
-
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
 
