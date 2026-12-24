@@ -210,6 +210,10 @@ fn check_request_count(key: &AirKey, root: usize, member: Option<usize>) -> Resu
                 is_cur(&nodes[selector], member),
                 "wrong compression request selector"
             );
+            // A gated boolean check only constrains the inner count on
+            // selected rows. The selector itself must be a bit on every row.
+            check_request_count(key, selector, None)
+                .wrap_err("missing boolean constraint on compression group selector")?;
             (Some(selector), count)
         }
     } else {
