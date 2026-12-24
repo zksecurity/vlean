@@ -91,7 +91,7 @@ theorem reads_of_batch (inv : Inventories key) (batch : Batch key params pvs hei
     (good : ¬Bad log) (store : Judgment.StoreFacts d refs log traces events)
     (facts : BatchFacts key params pvs traces events d refs log b first src p w)
     (scope : BlockScope before p) (source : View.SourceObservations before d events)
-    (injective : Function.Injective d.slot) (entries : EntryReads events d traces b first p w)
+    (tests : Occur.SlotTests params events d) (entries : EntryReads events d traces b first p w)
     (fields : FieldReads events d traces b first before.1 p.original.large (formerBundle roles src p)) :
     Reads events b first roles src p w := by
   have set := Typing.setting_of_batch inv.judgment inv.typing batch store
@@ -101,7 +101,7 @@ theorem reads_of_batch (inv : Inventories key) (batch : Batch key params pvs hei
     (fun s _ => normal.bundle s)
   exact reads_of_setting
     ⟨set.store, inv.members, inv.helpers,
-      Occur.indMemberReads_of_inventory set.store inv.indMember injective, facts.tables, entries, scope.bounds⟩
+      Occur.indMemberReads_of_tests set.store inv.indMember tests, facts.tables, entries, scope.bounds⟩
     typed.atBefore typed.atFormer fields
 
 /-- The nine clauses on a checked production batch. -/
@@ -111,10 +111,10 @@ theorem memberClauses_of_batch (inv : Inventories key)
     (good : ¬Bad log) (store : Judgment.StoreFacts d refs log traces events)
     (facts : BatchFacts key params pvs traces events d refs log b first src p w)
     (scope : BlockScope before p) (source : View.SourceObservations before d events)
-    (injective : Function.Injective d.slot) (entries : EntryReads events d traces b first p w)
+    (tests : Occur.SlotTests params events d) (entries : EntryReads events d traces b first p w)
     (fields : FieldReads events d traces b first before.1 p.original.large (formerBundle roles src p))
     (closed : Closed events b first) : MemberClauses roles src p w :=
-  (reads_of_batch inv batch replay compress good store facts scope source injective entries fields).closed
+  (reads_of_batch inv batch replay compress good store facts scope source tests entries fields).closed
     closed
 
 /-- **The nine clauses at the public block of a header row.** The entries come
@@ -132,11 +132,11 @@ theorem memberClauses_of_header (inv : Inventories key)
     (parameters : w.params = readTerms (levelNames p.original.large) d traces (cell r.cur 139))
     (facts : BatchFacts key params pvs traces events d refs log (cell r.cur 56) (cell r.cur 80) src p w)
     (scope : BlockScope before p) (source : View.SourceObservations before d events)
-    (injective : Function.Injective d.slot)
+    (tests : Occur.SlotTests params events d)
     (fields : FieldReads events d traces (cell r.cur 56) (cell r.cur 80) before.1 p.original.large
       (formerBundle roles src p))
     (closed : Closed events (cell r.cur 56) (cell r.cur 80)) : MemberClauses roles src p w := by
-  refine memberClauses_of_batch inv batch replay compress good store facts scope source injective ?_ fields
+  refine memberClauses_of_batch inv batch replay compress good store facts scope source tests ?_ fields
     closed
   subst block
   exact entryReads_of_header (Typing.setting_of_batch inv.judgment inv.typing batch store) inv.typing

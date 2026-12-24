@@ -3125,6 +3125,13 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Nested.Gates.Witness": [
             "VLean.K.Nested.Gates.meanings_satisfiable",
         ],
+        "Proof.K.Nested.Formation.Generation": [
+            "VLean.K.Nested.Formation.elimination",
+            "VLean.K.Nested.Formation.columns_of_header",
+            "VLean.K.Nested.Formation.Columns.agree",
+            "VLean.K.Nested.Formation.Columns.generated",
+            "VLean.K.Nested.Formation.Columns.generatorReads",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

@@ -103,11 +103,11 @@ variable {b first : F} {p : PublicBlock} {w : RelaxedWitness} {rows : ClassRows}
   {slotClass : Nat → Nat}
 
 /-- A unit NpMotPos request lists the motives among the first `s` slots of the layout. -/
-theorem npMotPos_of_request (store : Store key params pvs heights traces events d)
+theorem motive_array (store : Store key params pvs heights traces events d)
     (checked : checkInventory key = true)
     (reads : HeaderReads events d traces b first p w rows slotClass) {s mp : F}
     (sent : ((351, [b, first, s, mp]), (1 : F)) ∈ events) :
-    positions d traces mp = motivePositions w.read.slots s.val := by
+    Arrays.readArray d traces mp = (motivePositions w.read.slots s.val).map VLean.Expr.bvar := by
   induction rank : s.val using Nat.strong_induction_on generalizing s mp with
   | ind _ ih =>
     subst rank
@@ -120,7 +120,7 @@ theorem npMotPos_of_request (store : Store key params pvs heights traces events 
       change [_, _, _, _] = _ at message
       simp only [total, List.cons.injEq, and_true] at message
       obtain ⟨rfl, rfl, rfl, rfl⟩ := message
-    · simp [positions, nil_row store live (start := 75) (by decide) (by decide), motivePositions]
+    · simp [nil_row store live (start := 75) (by decide) (by decide), motivePositions]
     · have next := valAddOne (live.natBound (col := 156) (by decide))
       have before := ih _ (by simp only [total, next]; omega) (live.request (bus := 351)
         (message := [c 65, c 106, c 156, c 139]) (by decide)) rfl
@@ -133,9 +133,8 @@ theorem npMotPos_of_request (store : Store key params pvs heights traces events 
         rw [bvar_row store live (start := 159) (by decide) (by decide),
           show cell r.cur (159 + 2) = cell r.cur 156 from
             live.column (col := 161) (rhs := c 156) (by decide)] at grown
-        unfold positions at before ⊢
-        rw [grown, List.map_append, before, next]
-        simp [motivePositions, List.range_succ, slot, positionCode]
+        rw [grown, before, next]
+        simp [motivePositions, List.range_succ, slot]
       · exact ((by decide : (1 : F) ≠ 0) off).elim
     · have next := valAddOne (live.natBound (col := 111) (by decide))
       have before := ih _ (by simp only [total, next]; omega) (live.request (bus := 351)
@@ -147,5 +146,13 @@ theorem npMotPos_of_request (store : Store key params pvs heights traces events 
       · exact ((by decide : (0 : F) ≠ 1) off).elim
       · rw [before, next]
         simp [motivePositions, List.range_succ, slot]
+
+theorem npMotPos_of_request (store : Store key params pvs heights traces events d)
+    (checked : checkInventory key = true)
+    (reads : HeaderReads events d traces b first p w rows slotClass) {s mp : F}
+    (sent : ((351, [b, first, s, mp]), (1 : F)) ∈ events) :
+    positions d traces mp = motivePositions w.read.slots s.val := by
+  rw [positions, motive_array store checked reads sent, List.map_map]
+  exact List.map_id _
 
 end VLean.K.Nested.Classes
