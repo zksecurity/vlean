@@ -11,6 +11,7 @@ import Proof.K.Point.Inventory
 import Proof.K.JudgmentRouting.Inventory
 import Proof.K.Ranks
 import Proof.K.Stores.Inventory
+import Proof.K.Judgment.CheckLeaves
 
 set_option autoImplicit false
 namespace VLean.K
@@ -105,6 +106,9 @@ def checkConcrete : IO Unit := do
   unless Stores.checkInventory candidate do
     throw (IO.userError "K expression or level store inventory changed")
   IO.println "Matched five K store providers and all requester counts on buses 3 and 4"
+  unless Judgment.checkLeaves candidate do
+    throw (IO.userError "K variable or sort Check rule changed")
+  IO.println "Matched the Check rules for free variables and sorts in AIRs 133 and 136"
   let params := Generated.concreteParams
   for i in [:Generated.providerAir] do
     for slot in Generated.candidateSlots i do
