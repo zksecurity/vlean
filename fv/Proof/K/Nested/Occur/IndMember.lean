@@ -36,10 +36,15 @@ def indMemberMembers := [indMemberNil, indMemberSnoc]
 
 def checkIndMember (key : OracleCircuit) : Bool := Judgment.Normal.checkBus key 46 indMemberMembers
 
-theorem indMemberReads_of_inventory {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+theorem membership_of_inventory {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
     {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event} {d : Decoders}
     (store : Store key params pvs heights traces events d) (checked : checkIndMember key = true)
-    (injective : Function.Injective d.slot) : IndMemberReads events d.slot (Arrays.readArray d traces) := by
+    (injective : Function.Injective d.slot) :
+    ∀ {s xs b : F}, ((46, [s, xs, b]), (1 : F)) ∈ events →
+      b = bit ((readSlots d traces xs).contains (d.slot s)) ∧
+        Core.IndMember (d.slot s) (Arrays.readArray d traces xs)
+          ((readSlots d traces xs).contains (d.slot s)) := by
+  unfold readSlots
   intro s xs b sent
   induction rank : (Arrays.readArray d traces xs).length using Nat.strong_induction_on generalizing xs b with
   | ind _ ih =>
@@ -53,7 +58,7 @@ theorem indMemberReads_of_inventory {key : OracleCircuit} {params : Array F} {pv
       obtain ⟨rfl, rfl, rfl⟩ := message
     · have nil := array_nil live store (start := 12) (by decide) (live.poly (e := c 13) (by decide))
       rw [nil]
-      rfl
+      exact ⟨rfl, .ind_member_nil _⟩
     · have snoc := array_snoc live store (start := 15) (prior := 58) (entry := 46) (by decide)
         (live.column (rhs := k 1) (by decide)) (live.column (rhs := c 58) (by decide))
         (live.column (rhs := c 46) (by decide))
@@ -63,9 +68,9 @@ theorem indMemberReads_of_inventory {key : OracleCircuit} {params : Array F} {pv
       rw [slot] at entry
       have shorter : (Arrays.readArray d traces (cell r.cur 58)).length <
           (Arrays.readArray d traces (cell r.cur 15)).length := by simp [snoc]
-      have prev := ih _ (rank ▸ shorter)
+      obtain ⟨prev, chain⟩ := ih _ (rank ▸ shorter)
         (live.request (bus := 46) (message := [c 22, c 58, c 55]) (by decide)) rfl
-      simp only [total] at prev
+      simp only [total] at prev chain
       have test := live.test (value := slotDifference) (bit := 89) (inverse := 90)
         (by intro z hz; simp only [indMemberSnoc, List.mem_append, List.mem_cons]; tauto)
       have equal : total params r slotDifference = 0 ↔ d.slot (cell r.cur 65) = d.slot (cell r.cur 22) := by
@@ -84,8 +89,19 @@ theorem indMemberReads_of_inventory {key : OracleCircuit} {params : Array F} {pv
       have product := live.poly (e := c 89 *ₑ c 55 -ₑ c 91) (by decide)
       have out := live.poly (e := c 55 +ₑ c 89 +ₑ c 91 *ₑ k (-1) -ₑ c 12) (by decide)
       simp only [total, prev, hit] at product out
-      simp only [snoc, entry, constantSlots, List.filterMap_append, List.filterMap_cons,
-        List.filterMap_nil, List.contains_append, ← bit_or]
-      grind [constantSlots]
+      constructor
+      · simp only [snoc, entry, constantSlots, List.filterMap_append, List.filterMap_cons,
+          List.filterMap_nil, List.contains_append, ← bit_or]
+        grind [constantSlots]
+      · rw [snoc, entry]
+        simpa [constantSlots, Bool.or_comm, eq_comm] using
+          Core.IndMember.ind_member_snoc _ (d.slot (cell r.cur 65)) (d.readLevels (cell r.cur 49)) _ _ chain
+
+theorem indMemberReads_of_inventory {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+    {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event} {d : Decoders}
+    (store : Store key params pvs heights traces events d) (checked : checkIndMember key = true)
+    (injective : Function.Injective d.slot) : IndMemberReads events d.slot (Arrays.readArray d traces) := by
+  intro s xs b sent
+  exact (membership_of_inventory store checked injective sent).1
 
 end VLean.K.Nested.Occur

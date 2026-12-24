@@ -2454,6 +2454,15 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Nested.Lift.npRange_of_checked_batch",
             "VLean.K.Nested.Lift.npRange_agrees_with_abs",
         ],
+        "Proof.K.Nested.Membership": [
+            "VLean.K.Nested.Replace.memberReads_of_inventory",
+            "VLean.K.Nested.numbered_store",
+            "VLean.K.Nested.numbered_membership",
+        ],
+        "Proof.K.Nested.Occur.IndMember": [
+            "VLean.K.Nested.Occur.membership_of_inventory",
+            "VLean.K.Nested.Occur.indMemberReads_of_inventory",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
