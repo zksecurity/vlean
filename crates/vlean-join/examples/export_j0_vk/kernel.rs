@@ -14,7 +14,7 @@ use vlean_circuit::{
 };
 
 use super::{is_cur, references, AirKey, Entry, Node};
-use eyre::{ensure, eyre, Result};
+use eyre::{ensure, eyre, Result, WrapErr};
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use vlean_hash::F;
 
@@ -183,6 +183,64 @@ impl Affine {
     }
 }
 
+fn factors(node: &Node<F>) -> Option<(usize, usize)> {
+    match *node {
+        Node::Mul {
+            left_idx,
+            right_idx,
+            ..
+        } => Some((left_idx, right_idx)),
+        _ => None,
+    }
+}
+
+/// Check the actual boolean constraint on a request's positive multiplicity.
+/// For a group this is either the selector itself or the selector times a
+/// boolean expression checked under that selector.
+fn check_request_count(key: &AirKey, root: usize, member: Option<usize>) -> Result<()> {
+    let dag = &key.symbolic_constraints.constraints;
+    let nodes = &dag.nodes;
+    let (selector, count) = if let Some(member) = member {
+        if is_cur(&nodes[root], member) {
+            (None, root)
+        } else {
+            let (selector, count) = factors(&nodes[root])
+                .ok_or_else(|| eyre!("missing compression request selector"))?;
+            ensure!(
+                is_cur(&nodes[selector], member),
+                "wrong compression request selector"
+            );
+            (Some(selector), count)
+        }
+    } else {
+        (None, root)
+    };
+    let mut minus_one = Affine::from_dag(nodes, count)?;
+    minus_one.constant -= F::ONE;
+    let checked = dag.constraint_idx.iter().copied().any(|constraint| {
+        let product = if let Some(selector) = selector {
+            let Some((gate, product)) = factors(&nodes[constraint]) else {
+                return false;
+            };
+            if gate != selector {
+                return false;
+            }
+            product
+        } else {
+            constraint
+        };
+        let Some((left, right)) = factors(&nodes[product]) else {
+            return false;
+        };
+        left == count && Affine::from_dag(nodes, right).is_ok_and(|rhs| rhs == minus_one)
+    });
+    ensure!(
+        checked,
+        "missing boolean constraint on compression request multiplicity"
+    );
+    Ok(())
+}
+
 /// Each application compression has eight contiguous witness columns. Check
 /// its raw output (with feed-forward removed) against the actual register.
 fn check_requests(table: Option<&Table>, key: &AirKey, air: usize) -> Result<usize> {
@@ -196,10 +254,11 @@ fn check_requests(table: Option<&Table>, key: &AirKey, air: usize) -> Result<usi
                 .members()
                 .iter()
                 .enumerate()
-                .map(|(i, member)| (member, Some(group.member_columns(i))))
+                .map(|(i, member)| (member, Some((i, group.member_columns(i)))))
                 .collect(),
         };
-        for (spec, layout) in members {
+        for (spec, group_member) in members {
+            let layout = group_member.map(|(_, columns)| columns);
             for (col, column) in spec.columns().iter().enumerate() {
                 let Column::Compress(inputs, 0) = column else {
                     continue;
@@ -213,7 +272,7 @@ fn check_requests(table: Option<&Table>, key: &AirKey, air: usize) -> Result<usi
                 }
                 let output =
                     std::array::from_fn::<_, 8, _>(|i| layout.map_or(col + i, |map| map[col + i]));
-                expected.push((inputs, layout, output));
+                expected.push((inputs, group_member, output));
             }
         }
     }
@@ -222,7 +281,7 @@ fn check_requests(table: Option<&Table>, key: &AirKey, air: usize) -> Result<usi
         .iter()
         .enumerate()
         .filter(|(_, x)| x.bus_index == Bus::Compress.index());
-    for (inputs, layout, outputs) in &expected {
+    for (inputs, group_member, outputs) in &expected {
         let (slot, x) = slots
             .next()
             .ok_or_else(|| eyre!("K AIR {air}: missing compression request"))?;
@@ -232,11 +291,20 @@ fn check_requests(table: Option<&Table>, key: &AirKey, air: usize) -> Result<usi
                 && !matches!(nodes[x.count], Node::Neg { .. }),
             "K AIR {air} register {slot}: unexpected compression count or arity"
         );
+        if let (Some(Table::Group(group)), Some((member, _))) = (table, group_member) {
+            ensure!(
+                group.interaction_member(slot) == *member,
+                "K AIR {air} register {slot}: unexpected compression register member"
+            );
+        }
+        check_request_count(key, x.count, group_member.map(|(member, _)| member))
+            .wrap_err_with(|| format!("K AIR {air} register {slot}"))?;
+        let layout = group_member.map(|(_, columns)| columns);
         for (limb, &out) in outputs.iter().enumerate() {
-            let left = Affine::from_source(&inputs.0[limb], *layout)?;
-            let right = Affine::from_source(&inputs.1[limb], *layout)?;
+            let left = Affine::from_source(&inputs.0[limb], layout)?;
+            let right = Affine::from_source(&inputs.1[limb], layout)?;
             let raw = Affine::variable(Cell::Local(out))
-                .add_scaled(Affine::from_source(&inputs.0[limb], *layout)?, -F::ONE);
+                .add_scaled(Affine::from_source(&inputs.0[limb], layout)?, -F::ONE);
             for (root, expression) in [
                 (x.message[limb], left),
                 (x.message[8 + limb], right),

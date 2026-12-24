@@ -31,7 +31,7 @@ contributes its shape and is represented at the cut by the frozen oracle
 provider. The exporter checks both final registers and their column layouts,
 rejects Permute outside the final AIR, and matches all 505 compression
 requests against the production compression columns, including feed-forward
-subtraction. The stock bound is one compression provider event per row of the
+subtraction, and checks their boolean multiplicity constraints. The stock bound is one compression provider event per row of the
 final AIR, whose height is bounded by the maximum log height 24.
 
 `VLean.K.Generated.concreteCircuit` decodes to an
@@ -56,7 +56,8 @@ same quotient addresses and names.
 replacement verifies its node index and expected concrete literal before
 using a parameter reference for all of that node's consumers. The
 differential check verifies each candidate parameter against the original
-literal and evaluates the resulting circuit using `concreteParams`.
+literal, checks structural equality of every constraint and interaction after
+substitution, and evaluates the resulting circuit using `concreteParams`.
 
 An ideal K adapter still needs audited provenance for those replacements,
 including checking merged constant uses and folds that may have simplified

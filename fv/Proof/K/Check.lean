@@ -40,17 +40,39 @@ private def checkCircuit (label : String) (key : OracleCircuit) (params : Array 
       throw (IO.userError s!"K evaluation differs from the Rust DAG at AIR {air.id}")
   IO.println s!"Matched {expected.size} K AIRs on three frames each ({label})"
 
+private def instantiate (params : Array F) : Expr → Option Expr
+  | .param i => return .lit (← params[i]?)
+  | .add a b => return .add (← instantiate params a) (← instantiate params b)
+  | .sub a b => return .sub (← instantiate params a) (← instantiate params b)
+  | .mul a b => return .mul (← instantiate params a) (← instantiate params b)
+  | .neg a => return .neg (← instantiate params a)
+  | e => some e
+
+private def instantiateAir (params : Array F) (air : Air) :
+    Option (List Expr × List Interaction) := do
+  let zeros ← air.zeros.mapM (instantiate params)
+  let interactions ← air.interactions.mapM fun x => do
+    let message ← x.message.mapM (instantiate params)
+    let count ← instantiate params x.count
+    return { x with message := message, count := count }
+  return (zeros, interactions)
+
 def checkConcrete : IO Unit := do
   let some key := Generated.concreteCircuit
     | throw (IO.userError "K DAG decoding failed")
   let some candidate := Generated.candidateCircuit
     | throw (IO.userError "K candidate slot decoding failed")
+  let params := Generated.concreteParams
   for i in [:Generated.providerAir] do
     for slot in Generated.candidateSlots i do
-      unless Generated.concreteParams[slot.param]? == some slot.expected do
+      unless params[slot.param]? == some slot.expected do
         throw (IO.userError s!"K concrete setup differs at AIR {i}, node {slot.node}")
+  for (concrete, patched) in key.circuit.airs.zip candidate.circuit.airs do
+    unless decide (instantiateAir params patched = some (concrete.zeros, concrete.interactions)) do
+      throw (IO.userError s!"K concrete re-instantiation differs at AIR {concrete.id}")
+  IO.println s!"Matched every K constraint and interaction after concrete re-instantiation"
   checkCircuit "concrete literals" key #[]
-  checkCircuit "candidate slots with concrete setup" candidate Generated.concreteParams
+  checkCircuit "candidate slots with concrete setup" candidate params
 
 end VLean.K
 
