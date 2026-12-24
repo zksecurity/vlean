@@ -72,4 +72,47 @@ theorem slot_at_end (layout : Layout key) (setup : Setup params log)
   have bound := (Slot.owner_of_request b.evaluated layout.judgments.declarations.owner sent).rankBound
   exact b.slot_published layout setup arities ok imports points members sent (.inr bound)
 
+
+theorem typed_at_end (layout : Layout key) (setup : Setup params log)
+    (arities : Slot.checkImportArities key = true)
+    (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events)
+    (points : b.Earlier ids ds (2 ^ 28)) (members : b.Members ids ds (2 ^ 28))
+    (sent : ((7, id :: k :: tail), (1 : F)) ∈ b.events) :
+    HasType Γ ((b.localReader ids).slot id) := by
+  obtain ⟨_, balance, ext⟩ := b.evaluated.balance
+  obtain ⟨s, t, j, bus, found⟩ := Stores.lookup_of_evaluate b.evaluated.decoded layout.stores
+    b.evaluated.evaluation balance ext (by decide : 7 ∈ Stores.storeBuses) sent
+  have eq : s = .slot := by cases s <;> simp [Stores.Store.bus] at bus ⊢
+  subst s
+  rw [(List.cons.inj found.fieldsEq).2] at sent
+  obtain ⟨_, typed⟩ := b.slot_at_end layout setup arities ok imports points members sent
+  exact ⟨_, _, _, typed⟩
+
+/-- At the final cut every head is published. For primitive observations
+the slot lookup comes from the NatOp provider itself. -/
+theorem reads_at_end (layout : Layout key) (setup : Setup params log)
+    (arities : Slot.checkImportArities key = true)
+    (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events)
+    (points : b.Earlier ids ds (2 ^ 28)) (members : b.Members ids ds (2 ^ 28))
+    (tables : b.Metadata ids Γ) : b.Reads ids ds Γ := by
+  refine ⟨tables, ⟨?_, ?_, ?_⟩, ?_, ?_⟩
+  · intro i code rest kind read _
+    exact b.typed_at_end layout setup arities ok imports points members read
+  · intro p r code rest _ read _
+    exact b.typed_at_end layout setup arities ok imports points members read
+  · intro p r rest _ _ read
+    exact b.typed_at_end layout setup arities ok imports points members read
+  · intro i cls elim sent _
+    obtain ⟨_, _, _, _, row, _⟩ :=
+      NatOp.record_of_request b.evaluated layout.judgments.primitives setup.pins sent
+    exact b.typed_at_end layout setup arities ok imports points members
+      (Slot.unit_slot_of_read b.evaluated layout.judgments.declarations row)
+  · intro i kind arity rest fields slot _
+    obtain ⟨t, fact⟩ := b.slot_at_end layout setup arities ok imports points members slot
+    exact .inl ⟨t, .published (admits_typeExact ok.reaches _ _ _ _ fact)⟩
+
+def FinalTables (ids : Assignment) : Prop :=
+  ∀ {ds Γ}, Admitted ids log ds Γ → Supplies ids log ds b.events →
+    b.Earlier ids ds (2 ^ 28) → b.Members ids ds (2 ^ 28) → b.Metadata ids Γ
+
 end VLean.K.History.Batch

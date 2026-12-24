@@ -1,7 +1,6 @@
 import Proof.K.Point.Quotient.Rows
 import Proof.K.History.Completed
 import Proof.K.GroupedExport
-import Proof.K.History.Step
 
 /-! A package publishes its member types once. Local type reads and
 later consumers of exported entries use those same declarations. -/
@@ -71,6 +70,11 @@ def Members (ids : Assignment) (ds : List Declaration) (limit : Nat) : Prop :=
       (limit = 2 ^ 28 ∧ ∃ bus index core, ProviderRow route a params r out b.events bus index core)) →
     Declared ds (ids.slot (route.entry params r).address) arity.val
       (Expressions.readExpr (b.localReader ids) b.w.traces ty)
+
+theorem Members.extend (members : b.Members ids ds limit) (inc : List.IsSuffix ds later) :
+    b.Members ids later limit := by
+  intro route a r out kind arity ty rest mem act package id read use
+  exact extend_declared (members mem act package read use) inc
 
 theorem stable_of_members (checks : MemberChecks key) (cut : b.Cut limit)
     (members : b.Members ids ds limit) : b.StableBlocks ids ds limit := by

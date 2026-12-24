@@ -37,8 +37,6 @@ def Packages : Prop :=
 /-- Separate environment observations from the admission and judgment
 derivations. The latter are constructed from rows and earlier imports. -/
 structure Conditions : Prop where
-  reads : ∀ {ds Γ n}, b.Cut n → Admitted ids log ds Γ → Supplies ids log ds b.events →
-    b.Earlier ids ds n → b.Blocks ids Γ n → b.Reads ids ds Γ
   fresh : ∀ {ds Γ} {route : Route} {a : Air} {r : Frame} {out : List Event},
     a ∈ key.circuit.airs → ActiveRow route a params r out b.events →
     route.air ∈ [201,202,203,204] →
@@ -48,14 +46,7 @@ structure Conditions : Prop where
     Fresh Γ q.index →
       (q.name ∈ Reserved.protectedNames →
         Reserved.pointMatchesWithAutoParam (nestedBlocks ds) (canonical ds) q = true) ∧
-      ids.keep (.point q :: ds) (publishPoint Γ q)
-
-theorem rows (layout : Layout key) (setup : Setup params log) (conditions : b.Conditions ids)
-    (cut : b.Cut limit) (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events)
-    (covered : b.Earlier ids ds limit) (blocks : b.Blocks ids Γ limit) :
-    Point.Below key params b.w.publicValues b.w.traces b.events (b.reading ids) Γ limit :=
-  b.below ids layout setup ok imports covered blocks
-    (conditions.reads cut ok imports covered blocks)
+      ids.keep (.point q :: ds) (publishPoint Γ q) ∧ b.Reads ids ds Γ
 
 private theorem next (layout : Layout key) (setup : Setup params log)
     (conditions : b.Conditions ids) (install : b.Packages ids)
@@ -81,9 +72,9 @@ private theorem next (layout : Layout key) (setup : Setup params log)
         (Point.binding_of_row layout.points b.evaluated layout.terms layout.addresses b.logged
           (b.store ids layout setup) y.member y.active y.point) ?_
       intro q fresh
-      obtain ⟨auth, keep⟩ := conditions.fresh y.member y.active y.point valid supply pre packages fresh
-      exact ⟨auth, b.rows ids layout setup conditions (.point y.member y.active y.point)
-        valid supply pre packages, keep, state.2.2.trans (List.suffix_cons _ _)⟩
+      obtain ⟨auth, keep, reads⟩ := conditions.fresh y.member y.active y.point valid supply pre packages fresh
+      exact ⟨auth, b.below ids layout setup valid supply pre packages reads,
+        keep, state.2.2.trans (List.suffix_cons _ _)⟩
     obtain ⟨later, Δ, inc, h, k, represented⟩ := fill (keep := stable) layout.points b.evaluated
       (slot := ids.slot) rfl x.time (b.events.flatMap fun e => e.1.2) offer current.reaches
       ⟨current.recorded, current.invariant, List.suffix_refl _⟩ (Point.InPrefix.weaken before grows)

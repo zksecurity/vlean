@@ -79,14 +79,8 @@ theorem member_universes (ok : Admitted ids log ds Γ) {i u : F}
 
 /-- The outstanding declaration data. Rule items here are indexed by
 authenticated local rows or actual earlier entries. -/
-structure Reads (ds : List Declaration) (Γ : Context) : Prop where
+structure Metadata (Γ : Context) : Prop where
   names : EndToEnd.Pins.Named params ids
-  heads : b.Heads ids Γ
-  published : Judgment.Grouped.Published d Γ.1 b.events
-  member : ∀ {i kind u : F} {tail fields : List F},
-    ((7, i :: kind :: u :: tail), (1 : F)) ∈ b.events →
-    (((81, i :: fields), (1 : F)) ∈ b.events ∨ ((84, i :: fields), (1 : F)) ∈ b.events) →
-    b.MemberArity ids ds Γ i u
   recData : Judgment.Normal.ReadsRecData Γ.1 d b.events
   indData : ∀ {i np ni nc flag rank : F}, ((84, [i, np, ni, nc, flag, rank]), (1 : F)) ∈ b.events →
     Γ.2.indData ((b.localReader ids).slot i) np.val ni.val nc.val flag.val
@@ -98,6 +92,14 @@ structure Reads (ds : List Declaration) (Γ : Context) : Prop where
     Γ.2.recK ((b.localReader ids).slot i) np.val rank.val
   items : RecItem.TableAgreement key params b.w.traces b.events log (references log ids.slot)
     (b.ImportedHere ids Γ) Γ
+
+structure Reads (ds : List Declaration) (Γ : Context) extends b.Metadata ids Γ where
+  heads : b.Heads ids Γ
+  published : Judgment.Grouped.Published d Γ.1 b.events
+  member : ∀ {i kind u : F} {tail fields : List F},
+    ((7, i :: kind :: u :: tail), (1 : F)) ∈ b.events →
+    (((81, i :: fields), (1 : F)) ∈ b.events ∨ ((84, i :: fields), (1 : F)) ∈ b.events) →
+    b.MemberArity ids ds Γ i u
 
 private theorem slotTag_eq {code : F} {kind : Core.SlotKind}
     (tag : Judgment.Stuck.slotTag code = some kind) : slotMeaning code = kind := by

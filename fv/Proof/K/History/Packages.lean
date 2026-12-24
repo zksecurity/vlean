@@ -1,5 +1,5 @@
 import Proof.K.Point.Quotient
-import Proof.K.History.Members
+import Proof.K.History.Step
 import Proof.K.Point.Quotient.Export
 
 /-! The same package installation that justifies type premises at a

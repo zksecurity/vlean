@@ -1,4 +1,4 @@
-import Proof.K.History.Prefix
+import Proof.K.History.Available
 
 /-! Serve a checked export to all later consumers. We replay the rank
 induction for an exported judgment in the later context. A published
@@ -23,18 +23,26 @@ variable (b : Batch key params log)
 valid after a change of context because every earlier import is still
 available there and the rows can be interpreted again. -/
 theorem judgment (layout : Layout key) (setup : Setup params log)
-    (conditions : b.Conditions ids) (install : b.Packages ids)
+    (checks : MemberChecks key) (arities : Slot.checkImportArities key = true)
+    (conditions : b.Conditions ids) (install : b.Install ids) (metadata : b.FinalTables ids)
     (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events)
     (member : a ∈ key.circuit.airs)
     (provider : ProviderRow route a params r out b.events bus index core)
     (selected : route.air ∈ [37,39,41,43,45]) :
     ∃ later Δ, List.IsSuffix ds later ∧ Admitted ids log later Δ ∧ Serves ids log later core := by
-  obtain ⟨later, Δ, inc, valid, before, stable⟩ :=
-    b.prepare ids layout setup conditions install ok imports .full
-  refine ⟨later, Δ, inc, valid, ?_⟩
-  intro final ctx grows run
-  have rows := b.rows ids layout setup conditions .full run (imports.extend (inc.trans grows))
-    (Point.InPrefix.weaken before grows) (stable grows run)
+  obtain ⟨past, ctx, grows, current, before⟩ :=
+    b.earlier ids (limit := 2 ^ 28) layout setup conditions (b.packages_of_install checks install) ok imports
+  obtain ⟨later, Δ, inc, valid, members⟩ :=
+    install .full current (imports.extend grows) before
+  refine ⟨later, Δ, grows.trans inc, valid, ?_⟩
+  intro final ctx' more run
+  have early : b.Earlier ids final (2 ^ 28) := before.weaken (inc.trans more)
+  have supplied : Supplies ids log final b.events := imports.extend (grows.trans (inc.trans more))
+  have complete : b.Members ids final (2 ^ 28) := Members.extend b members more
+  have observations := b.reads_at_end layout setup arities run supplied early complete
+    (metadata run supplied early complete)
+  have rows := b.below ids layout setup run supplied early
+    (b.stable_of_members checks .full members more run) observations
   exact b.fact ids layout setup member provider selected rows
 
 /-- Publish an ordinary declaration at its actual rank, or reuse the
@@ -56,12 +64,12 @@ theorem point (layout : Layout key) (setup : Setup params log)
     Point.Recorded.transport current.reaches current.recorded ids.distinct ids.labels setup.good
       layout.points b.evaluated layout.terms layout.addresses b.logged (b.store ids layout setup)
       member provider selected rfl (fun unused =>
-        ⟨(fresh unused).1, b.rows ids layout setup conditions cut current
-          (imports.extend grows) before blocks⟩)
+        ⟨(fresh unused).1, b.below ids layout setup current
+          (imports.extend grows) before blocks (fresh unused).2.2⟩)
   have update : List.IsSuffix past later ∧ ids.keep later Δ := by
     rcases choice with ⟨rfl, rfl⟩ | ⟨rfl, rfl, unused⟩
     · exact ⟨List.suffix_refl _, current.invariant⟩
-    · exact ⟨List.suffix_cons _ _, (fresh unused).2⟩
+    · exact ⟨List.suffix_cons _ _, (fresh unused).2.1⟩
   refine ⟨later, Δ, grows.trans update.1, ⟨history, record, update.2⟩, ?_⟩
   intro final ctx inc run
   obtain ⟨_, replay⟩ := setup.replay
@@ -88,8 +96,9 @@ private theorem cases_of_listed (listed : route ∈ ExportCore.routes) :
 rows and their logged calls are passed to the rule interpretation. -/
 theorem batchStep {p : Equiv.Perm Block} {seen : Finset Block}
     (layout : Layout key) (setup : Setup params (logOf p seen))
+    (checks : MemberChecks key) (arities : Slot.checkImportArities key = true)
     (rules : ∀ b : Batch key params (logOf p seen),
-      b.Conditions ids ∧ b.Packages ids ∧ b.PackageExports ids) :
+      b.Conditions ids ∧ b.Install ids ∧ b.FinalTables ids ∧ b.PackageExports ids) :
     BatchStep key params p seen ids := by
   intro ds Γ w imports exports events trace core route air r out bus index
     prior ok batch order earlier inputs _ member provider
@@ -98,10 +107,10 @@ theorem batchStep {p : Equiv.Perm Block} {seen : Finset Block}
     (.of_replay ExportCore.layout_checked replay) batch earlier
   let b : Batch key params (logOf p seen) :=
     ⟨w, events, batch.expressionBatch layout.keys layout.stores, batch.logged, sources⟩
-  obtain ⟨conditions, install, packages⟩ := rules b
+  obtain ⟨conditions, install, metadata, packages⟩ := rules b
   rcases cases_of_listed provider.listed with fact | point | package
-  · exact b.judgment layout setup conditions install ok inputs member provider fact
-  · exact b.point layout setup conditions install ok inputs member provider point
+  · exact b.judgment layout setup checks arities conditions install metadata ok inputs member provider fact
+  · exact b.point layout setup conditions (b.packages_of_install checks install) ok inputs member provider point
   · exact packages ok inputs member provider package
 
 end VLean.K.History

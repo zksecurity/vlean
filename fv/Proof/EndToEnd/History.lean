@@ -76,7 +76,8 @@ structure HistoryRules (key : OracleCircuit) (params : Array F) (log : J0.Log)
     (ids : Assignment) : Prop where
   start : ids.keep [] Core.Admission.empty
   members : K.History.MemberChecks key
-  batches : ∀ b : Batch key params log, b.Conditions ids ∧ b.Install ids
+  arities : K.Slot.checkImportArities key = true
+  batches : ∀ b : Batch key params log, b.Conditions ids ∧ b.Install ids ∧ b.FinalTables ids
 
 theorem published_of_schedule {params : Array F} {core : J0.Digest} {earlier : List J0.Digest}
     (layout : Layout key) (setup : K.History.Setup params (logOf p seen))
@@ -87,9 +88,9 @@ theorem published_of_schedule {params : Array F} {core : J0.Digest} {earlier : L
     ∃ ds Γ, K.History.Admitted ids (logOf p seen) ds Γ ∧ ¬Fresh Γ (ids.slot e.address) ∧
       ∀ d ∈ core :: earlier, K.History.Serves ids (logOf p seen) ds d := by
   obtain ⟨ds, Γ, history, serves⟩ := order.interpret layout.keys rules.start
-    (K.History.batchStep layout setup fun b => by
-      obtain ⟨conditions, install⟩ := rules.batches b
-      exact ⟨conditions, b.packages_of_install rules.members install,
+    (K.History.batchStep layout setup rules.members rules.arities fun b => by
+      obtain ⟨conditions, install, tables⟩ := rules.batches b
+      exact ⟨conditions, install, tables,
         b.exports_of_install layout setup rules.members (J0.functional_logOf _ _) conditions install⟩)
   have entry := serves core List.mem_cons_self (List.suffix_refl _) history
   exact ⟨ds, Γ, history, statement.used (entry.read setup.good opening), serves⟩
