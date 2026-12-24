@@ -280,21 +280,32 @@ impl Dag {
         for literal in &self.literals {
             writeln!(lean, "  #v{:?},", hash::to_u32s(literal))?;
         }
-        writeln!(
-            lean,
-            "]\n\n/-- Operand indices in the arena of literals followed by earlier results. -/\n\
-             def steps : Array (Nat × Nat) := #["
-        )?;
-        for chunk in self.steps.chunks(6) {
-            write!(lean, " ")?;
-            for &([left, right], _) in chunk {
-                write!(lean, " ({}, {}),", self.index(left), self.index(right))?;
+        writeln!(lean, "]\n")?;
+        // Keep individual array declarations within Lean's elaboration limits.
+        let chunks = self.steps.chunks(384);
+        let chunk_count = chunks.len();
+        for (i, chunk) in chunks.enumerate() {
+            writeln!(lean, "private def steps{i} : Array (Nat × Nat) := #[")?;
+            for line in chunk.chunks(6) {
+                write!(lean, " ")?;
+                for &([left, right], _) in line {
+                    write!(lean, " ({}, {}),", self.index(left), self.index(right))?;
+                }
+                writeln!(lean)?;
             }
-            writeln!(lean)?;
+            writeln!(lean, "]\n")?;
         }
         writeln!(
             lean,
-            "]\n\n/-- Result indices in candidate digest order. -/\ndef roots : Array Nat := #["
+            "/-- Operand indices in the arena of literals followed by earlier results. -/\n\
+             def steps : Array (Nat × Nat) := #["
+        )?;
+        for i in 0..chunk_count {
+            writeln!(lean, "  steps{i},")?;
+        }
+        writeln!(
+            lean,
+            "].flatten\n\n/-- Result indices in candidate digest order. -/\ndef roots : Array Nat := #["
         )?;
         for (label, digest) in &roots.params {
             writeln!(lean, "  {}, -- {label}", self.result_index(*digest)?)?;
