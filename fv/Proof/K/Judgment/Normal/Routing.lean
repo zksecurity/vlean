@@ -111,4 +111,20 @@ theorem Active.test (h : Active params events m r) {value : Swirl.Expr} {bit inv
   · next same => rw [same] at inv; grind
   · next ne => exact ((babyBear_mul_eq_zero _ _).mp prod).resolve_left ne
 
+theorem Active.tag (h : Active params events m r) {col bit inverse : Nat} {tag : F}
+    (mem : ∀ e ∈ tagTests m.selector (.add (.lit (-tag)) (c col)) bit inverse, e ∈ m.zeros) :
+    (cell r.cur col = tag → cell r.cur bit = 1) ∧ (cell r.cur col ≠ tag → cell r.cur bit = 0) := by
+  have test := h.test mem
+  constructor
+  · intro same
+    have z : total params r (.add (.lit (-tag)) (c col)) = 0 := by
+      simp only [total, same]
+      grind
+    simpa only [ite_eq_left z] using test
+  · intro different
+    have nz : total params r (.add (.lit (-tag)) (c col)) ≠ 0 := by
+      simp only [total]
+      grind
+    simpa only [ite_eq_right nz] using test
+
 end VLean.K.Judgment.Normal
