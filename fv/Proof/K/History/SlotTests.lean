@@ -1,3 +1,4 @@
+import Proof.K.Slot.QuotientNames
 import Proof.K.History.Addresses
 import Proof.K.History.Tables
 import Proof.K.Nested.Membership
@@ -5,7 +6,7 @@ import Proof.K.Slot.PointNames
 
 /-! A constant in an IndMember row always points to a live slot. If the
 other index decodes to that same declaration, its address is nonempty,
-so it too has a slot record. The point case follows from public names. -/
+so it too has a slot record. Public names identify point declarations and quotient parts. -/
 
 set_option autoImplicit false
 namespace VLean.K.History.Batch
@@ -43,25 +44,40 @@ theorem slot_of_address (layout : Layout key) (setup : Setup params log)
     exact ⟨_, lookup⟩
   · contradiction
 
-/-- Only records of the same package kind and address remain to compare. -/
-def PackageIds : Prop :=
-  ∀ {i j code : F} {xs ys : List F}, code ∉ ([0,1,2,3] : List F) →
+structure IdentityChecks (key : OracleCircuit) : Prop where
+  imports : Slot.PointNames.checkImports key = true
+  names : Slot.PublicNames.checkInventory key = true
+  quotients : Slot.QuotientNames.checkInventory key = true
+  reserved : Slot.Reserved.checkInventory key = true
+
+/-- Only records for inductive families remain to compare. -/
+def FamilyIds : Prop :=
+  ∀ {i j code : F} {xs ys : List F}, code ∈ ([4,5,6] : List F) →
     ((7, i :: code :: xs), (1 : F)) ∈ b.events →
     ((7, j :: code :: ys), (1 : F)) ∈ b.events →
     Address.read b.w.traces i = Address.read b.w.traces j → i = j
 
 theorem slot_eq_of_address (layout : Layout key) (setup : Setup params log)
-    (imports : Slot.PointNames.checkImports key = true)
-    (names : Slot.PublicNames.checkInventory key = true) (packages : b.PackageIds)
+    (checks : IdentityChecks key) (families : b.FamilyIds)
     (sent : ((7, i :: code :: rest), (1 : F)) ∈ b.events)
     (same : Address.read b.w.traces i = Address.read b.w.traces j) :
     i = j := by
   obtain ⟨_, other⟩ := b.slot_of_address layout setup sent same
   by_cases point : code ∈ ([0,1,2,3] : List F)
-  · exact Slot.PointNames.point_address_same_id b.evaluated layout setup imports
-      (Bool.and_eq_true_iff.mp layout.judgments.constants).2 layout.judgments.get names
+  · exact Slot.PointNames.point_address_same_id b.evaluated layout setup checks.imports
+      (Bool.and_eq_true_iff.mp layout.judgments.constants).2 layout.judgments.get checks.names
       b.logged b.producers sent other point point same
-  · exact packages point sent other same
+  · by_cases high : 6 < code.val
+    · exact Slot.QuotientNames.same_id b.evaluated layout setup checks.quotients checks.reserved
+        setup.reserved checks.names b.logged b.producers sent other high
+    · apply families _ sent other same
+      have bound : code.val < 7 := by omega
+      have cases : ∀ i : Fin 7, (ofNat i.val : F) ∈ [0,1,2,3] ∨ (ofNat i.val : F) ∈ [4,5,6] := by
+        decide
+      have eq : ofNat code.val = code := Fin.ext (Nat.mod_eq_of_lt code.isLt)
+      have choices := cases ⟨code.val, bound⟩
+      simp only [eq] at choices
+      exact choices.resolve_left point
 
 theorem tested_slot (layout : Layout key) (setup : Setup params log)
     (ids : Assignment) {r : Frame}
@@ -84,11 +100,10 @@ theorem tested_slot (layout : Layout key) (setup : Setup params log)
   exact ⟨kind, tail, Fin.ext eq ▸ sent⟩
 
 theorem slotTests (layout : Layout key) (setup : Setup params log)
-    (imports : Slot.PointNames.checkImports key = true)
-    (names : Slot.PublicNames.checkInventory key = true) (packages : b.PackageIds)
+    (checks : IdentityChecks key) (families : b.FamilyIds)
     (ids : Assignment) : Occur.SlotTests params b.events (b.localReader ids) := by
   intro r live eq
   obtain ⟨_, _, sent⟩ := b.tested_slot layout setup ids live
-  exact b.slot_eq_of_address layout setup imports names packages sent (ids.distinct eq)
+  exact b.slot_eq_of_address layout setup checks families sent (ids.distinct eq)
 
 end VLean.K.History.Batch

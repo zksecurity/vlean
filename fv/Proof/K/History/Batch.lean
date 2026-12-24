@@ -1,3 +1,4 @@
+import Proof.K.Slot.Reserved.Setup
 import Proof.K.History.Retained
 import Proof.K.Privacy.Inventory
 import Proof.K.RecItem.Local
@@ -42,6 +43,7 @@ structure Setup (params : Array F) (log : J0.Log) : Prop where
   pins : NatOp.Pins params
   good : ¬J0.Bad log
   functional : J0.Functional log
+  reserved : Slot.Reserved.Pins params
 
 attribute [local irreducible] K.setupParams
 
@@ -49,7 +51,7 @@ theorem Setup.of_run {params : Array F} {p : Equiv.Perm Block} {seen start finis
     (run : (some params, finish) ∈ support ((simulateQ (forward p) K.setupParams).run start))
     (le : finish ⊆ seen) (good : ¬J0.Bad (logOf p seen)) : Setup params (logOf p seen) :=
   ⟨ExportCore.setupReplay_of_mem_support run le, NatOp.pins_of_mem_support run, good,
-    J0.functional_logOf p seen⟩
+    J0.functional_logOf p seen, Slot.Reserved.pins_of_mem_support run⟩
 
 /-- Only the rows and their logged compressions are needed once imports
 have been routed by the schedule. -/
