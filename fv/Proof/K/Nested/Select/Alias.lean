@@ -185,7 +185,7 @@ theorem npAliasNo_of_request
     obtain ⟨j, read, target⟩ := const_of_encode same.2.1
     obtain ⟨kind, slot, levels⟩ := (expr_const store live (start := 106) (by decide)).1 _ _ read
     simp only [Nat.reduceAdd] at kind slot levels
-    have slot : cell r.cur 108 = cell r.cur 43 := 
+    have slot : cell r.cur 108 = cell r.cur 43 :=
       name_injective slots ((congrArg indexNames.constant slot).symm.trans target)
     have zero := live.test (value := c 115) (bit := 120) (inverse := 121) (by decide)
     have one := live.test (value := .add (k (-1)) (c 115)) (bit := 122) (inverse := 123) (by decide)
