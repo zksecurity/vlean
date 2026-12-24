@@ -97,10 +97,17 @@ theorem multiplyLimb {al ah bl bh lo hi bridge da db dv u carry next cross1 cros
   · have val := congrArg Fin.val ecross
     rw [val_add_lt (by omega), val_add_lt (by omega), hi12, v1, v2] at val
     omega
-  · have val := congrArg Fin.val esum
-    rw [val_add_lt (by rw [val_add_lt (by rw [val_add_lt (by omega)]; omega)]; rw [val_add_lt (by omega)]; omega),
-      val_add_lt (by rw [val_add_lt (by omega)]; omega), val_add_lt (by omega), val_add_lt (by omega),
-      lo12, br24, v3] at val
+  · have s1 : (carry + lo * 4096).val = carry.val + lo.val * 4096 := by
+      rw [val_add_lt (by omega), lo12]
+    have s2 : (carry + lo * 4096 + u).val = carry.val + lo.val * 4096 + u.val := by
+      rw [val_add_lt (by omega), s1]
+    have s3 : (carry + lo * 4096 + u + low).val =
+        carry.val + lo.val * 4096 + u.val + al.val * bl.val := by
+      rw [val_add_lt (by omega), s2, v3]
+    have s4 : (bridge * 16777216 + dv).val = bridge.val * 16777216 + dv.val := by
+      rw [val_add_lt (by omega), br24]
+    have val := congrArg Fin.val esum
+    rw [s3, s4] at val
     change _ = dv.val + bridge.val * 16777216
     omega
   · rw [enext, val_add_lt (by rw [val_add_lt (by omega)]; omega), val_add_lt (by omega), v4]
