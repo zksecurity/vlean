@@ -151,7 +151,7 @@ private theorem list_forall₂_lookup {α β : Type} {rel : α → β → Prop}
       exact ⟨_, rfl, hxy⟩
     | succ i => exact ih atX
 
-private theorem mapM_lookup {α β : Type} {f : α → Option β} {xs : Array α} {ys : Array β}
+theorem setup_mapM_lookup {α β : Type} {f : α → Option β} {xs : Array α} {ys : Array β}
     (h : xs.mapM f = some ys) {i : Nat} {x : α} (atX : xs[i]? = some x) :
     ∃ y, ys[i]? = some y ∧ f x = some y := by
   have listMap : xs.toList.mapM f = some ys.toList := by
@@ -212,7 +212,7 @@ theorem setupParams_literalStepSlots_of_mem_support {p : Equiv.Perm Block}
   have eqLeft := Option.some.inj (ha.symm.trans (preserve l left litLeft))
   have eqRight := Option.some.inj (hb.symm.trans (preserve r right litRight))
   subst a b
-  obtain ⟨out, inDigests, inArena⟩ := mapM_lookup roots root
+  obtain ⟨out, inDigests, inArena⟩ := setup_mapM_lookup roots root
   have outEq := Option.some.inj (inArena.symm.trans outAt)
   subst out
   refine ⟨_, signedParams_slots_of_lookup inDigests, inSeen, (mem_logOf _ _ _).mpr ⟨_, inSeen, ?_⟩⟩

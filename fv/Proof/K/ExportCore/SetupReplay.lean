@@ -84,6 +84,16 @@ def checkSetupLayout : Bool :=
   checkQuotient 119 8728 9695 9696 9697 9698 &&
   checkQuotient 124 8732 9722 9723 9724 9725
 
+-- Reduce the individual edges through the chunk list, avoiding the
+-- allocation of one fully flattened replay array in the kernel.
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1500000 in
+theorem layout_checked : checkSetupLayout = true := by
+  simp only [checkSetupLayout, checkQuotient, Bool.and_eq_true, decide_eq_true_eq]
+  repeat' apply And.intro
+  all_goals try rw [← Array.getElem?_toList, SetupData.steps, Array.toList_flatten]
+  all_goals rfl
+
 /-- A logged replay of the frozen setup DAG includes the header call and all
 twelve compression calls that implement the four precomputed quotient cores. -/
 theorem SetupLogged.of_replay {arena : Nat → Vector F 8} {params : Array F} {log : Log}
