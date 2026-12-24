@@ -17,7 +17,9 @@ import Proof.K.Levels.Predicates
 import Proof.K.LevelNorm.Inventory
 import Proof.K.LevelMax
 import Proof.K.Spans.Inventory
-import Proof.K.Slot.Type
+import Proof.K.Slot.Quotient
+import Proof.K.Slot.RecChain
+import Proof.K.Shape.Witness
 import Proof.K.Literals.Bounded.Layout
 import Proof.K.Judgment.Conversion.Inventory
 import Proof.K.LevelSubstitution.Rows
@@ -125,7 +127,10 @@ private def checkSourceMutations (key : OracleCircuit) : Bool :=
   !Slot.checkOwner (redirect 11 37) && !Slot.checkOwner (redirect 11 41) &&
   !Slot.checkSources (redirect 50 10) && !Slot.checkSources (redirect 211 231) &&
   !Slot.checkSources (redirect 203 38) && !Slot.checkSources (redirect 242 1902) &&
-  !Slot.checkTypes (redirect 213 258) && !Slot.checkTypes (redirect 220 96)
+  !Slot.checkTypes (redirect 213 258) && !Slot.checkTypes (redirect 220 96) &&
+  !Slot.checkImportTypes (redirect 50 14) && !Slot.checkImportTypes (redirect 211 235) &&
+  !Slot.Interface.checkInventory (redirect 51 8) &&
+  !Slot.RecChain.checkInventory (redirect 7 2)
 
 def checkConcrete : IO Unit := do
   Compression.checkConcrete
@@ -182,9 +187,11 @@ def checkConcrete : IO Unit := do
     throw (IO.userError "K slot checks or mutation controls failed")
   IO.println "Matched AIR 11 slot constraints and owner requests and rejected five invalid key variants"
   unless Slot.checkSources candidate && Slot.checkTypes candidate &&
-      Spans.checkInventory candidate && checkSourceMutations candidate do
+      Spans.checkInventory candidate && Slot.checkImportTypes candidate &&
+      Slot.Interface.checkInventory candidate && Slot.Interface.checkQuotients candidate &&
+      Slot.RecChain.checkInventory candidate && checkSourceMutations candidate do
     throw (IO.userError "K slot source checks or mutation controls failed")
-  IO.println "Matched declaration sources, type availability and spans and rejected eight invalid key variants"
+  IO.println "Matched declaration sources, spans and imported types and rejected twelve invalid key variants"
   unless Expressions.checkInventory candidate do
     throw (IO.userError "K expression constructor or attribute constraints changed")
   IO.println "Matched the constructor and attribute constraints on all four expression AIRs"
@@ -214,6 +221,10 @@ def checkConcrete : IO Unit := do
   unless LevelHash.checkInventory candidate do
     throw (IO.userError "K level or level array hash layout changed")
   IO.println "Matched LevelHash, LevelsHash and LevelChain providers"
+  unless Shape.checkInventory candidate && Shape.checkMutations candidate &&
+      Shape.Witness.positive candidate && Shape.Witness.negative candidate do
+    throw (IO.userError "K shape guard layout or witness checks failed")
+  IO.println "Matched AIR 236 and checked two positive and four negative shape rows"
   unless Spine.checkInventory candidate do
     throw (IO.userError "K spine provider layout changed")
   IO.println "Matched application spine heads and recursive providers"

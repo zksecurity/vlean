@@ -161,9 +161,6 @@ def checkInventory (key : OracleCircuit) : Bool :=
     a.interactions.all fun it => it.bus != bus || checkInteraction a it) &&
   (key.circuit.airs[air]?).any fun a => members.all fun m => m.layout a
 
-/- Executable check against the decoded production fixture. -/
-#guard Generated.candidateCircuit.any checkInventory
-
 /-- Controls on the same fixture. The check fails once a member loses its
 provider gate, a head tag, the NatOp flag, an indicator polynomial, the
 exclusion of a primitive application or the alternative count, once a
@@ -199,8 +196,6 @@ def checkMutations (key : OracleCircuit) : Bool :=
   !checkInventory (edit 173 fun a => { a with
     interactions := Member.const.provider :: a.interactions }) &&
   !checkInventory (edit air fun a => { a with id := 237 })
-
-#guard Generated.candidateCircuit.any checkMutations
 
 /-- The two alternatives of an interaction on the Shape bus. -/
 theorem interaction_of_inventory {key : OracleCircuit} {a : Air} {it : Interaction}

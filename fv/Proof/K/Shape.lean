@@ -20,7 +20,7 @@ the unit requests that are actually issued.
 
 | premise | bus | providers | status |
 | --- | --- | --- | --- |
-| `ReadsSpine` | 15 | AIRs 122 and 123 | derived in `Proof.K.Shape.Spine` |
+| `ReadsSpine` | 15 | AIRs 122 and 123 | derived in `Proof.K.Spine` |
 | `ReadsNatOp` | 147 | the slot store, AIR 11 | open |
 
 `ReadsNatOp` relates the class and the eliminator flag of a requested

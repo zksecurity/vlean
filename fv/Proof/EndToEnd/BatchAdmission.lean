@@ -9,7 +9,6 @@ set_option autoImplicit false
 namespace VLean.EndToEnd
 open Core.Admission TermAdmission CoreSoundness PublicRename Swirl
 open Core.Families (Context Closed)
-open K.Expressions (readDigest)
 open K.Judgment (decoder references)
 open J0.Encoding (logOf)
 attribute [local irreducible] K.setupParams Encoder.encode Encoder.axiomAddress
@@ -30,17 +29,16 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (replay : K.ExportCore.SetupReplay arena params (logOf p seen))
     (good : ¬J0.Bad (logOf p seen))
     (imported : ∀ i ∈ K.importRowIndices trace, K.Backed (logOf p seen)
-      (K.Judgment.Meaning Γ (readDigest (logOf p seen) (references (logOf p seen) slot)) (logOf p seen))
+      (K.Judgment.EntryMeaning Γ (references (logOf p seen) slot) (logOf p seen))
       (K.importRowCore trace i))
     (eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ events →
       Γ.1.eagerReduce (slot address) = true → address = K.ExportCore.paramDigest params 912)
-    (guards : K.Judgment.Equality.ShapeGuards ((decoder key params events slot w.traces).reading w.traces)
-      Γ events)
+    (natOp : K.Shape.ReadsNatOp (decoder key params events slot w.traces) Γ.1 events)
     (normal : K.Judgment.Conversion.ReadsNormal
       ((decoder key params events slot w.traces).reading w.traces) Γ events)
     (kinds : K.Judgment.Equality.SlotKinds Γ.1 (decoder key params events slot w.traces) events)
-    (declarations : K.Judgment.Constants.ReadsConstType key params w.publicValues w.traces events
-      (decoder key params events slot w.traces) Γ)
+    (locals : K.Judgment.LocalTypes key params w.publicValues w.traces events
+      (decoder key params events slot w.traces) Γ (logOf p seen))
     (steps : K.Judgment.Remaining key params w.publicValues w.traces events
       ((decoder key params events slot w.traces).reading w.traces) Γ (2 ^ 28))
     (previous : Admits prior Γ) (standard : StandardAxiomsOnly prior)
@@ -77,8 +75,8 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
   rw [← address] at fresh
   have closed := requests.closed evaluated keyOk.slots keyOk.expressions store.agrees
   have rows := (K.Judgment.judgments_of_batch inventory evaluated replay batch.logged good
-    store (batch.imported keyOk.toKeyChecks imported) eager guards normal kinds
-    declarations steps).1
+    store (batch.imported keyOk.toKeyChecks imported) eager natOp normal kinds
+    locals steps).1
   obtain ⟨_, _, _, _, _, _, _, _, run, _, iface, _⟩ := statement
   have info := (provider.theorem_preimages keyOk.point member selected batch.logged).2
   rw [iface] at info

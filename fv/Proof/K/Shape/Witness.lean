@@ -50,14 +50,14 @@ def accepts (key : OracleCircuit) (index : Nat) (r : Frame) (event : Event) : Bo
 
 /- Executable check against the decoded production fixture: each row is
 accepted and provides its fact once. -/
-#guard Generated.candidateCircuit.any fun key =>
+def positive (key : OracleCircuit) : Bool :=
   accepts key air constRow ((bus, [40]), -1) &&
   accepts key air otherRow ((bus, [40]), -1)
 
 /- Controls on the same fixture. A binary primitive on two arguments, a
 successor on one argument, an eliminator head and a lambda with an
 argument are not accepted. -/
-#guard Generated.candidateCircuit.any fun key =>
+def negative (key : OracleCircuit) : Bool :=
   !accepts key air
     (frame 71 [(0, 1), (2, 11), (3, 1), (4, 10), (5, 21), (6, 2), (9, 5),
       (33, 40), (42, 30), (43, 3), (44, 5), (45, 8), (51, 8),

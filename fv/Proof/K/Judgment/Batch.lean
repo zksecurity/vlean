@@ -1,4 +1,6 @@
 import Proof.K.Judgment.Induction
+import Proof.K.Judgment.DeclarationTypes
+import Proof.K.Shape
 import Proof.K.OpenExpr.Reading
 import Proof.K.Arrays.Levels
 import Proof.K.LevelHash
@@ -44,6 +46,8 @@ structure Inventory (key : OracleCircuit) : Prop where
   norm : LevelNorm.checkInventory key = true
   substitution : LevelSubstitution.checkInventory key = true
   levelEq : Arrays.Equality.checkInventory key = true
+  declarations : DeclarationInventory key
+  shape : Shape.checkInventory key = true
   conversion : Conversion.checkInventory key = true
   spines : Spine.checkInventory key = true
   equalities : Equality.checkEquality key = true
@@ -60,6 +64,7 @@ structure StoreFacts (d : Decoders) (refs : Expressions.References) (log : Log)
     (traces : List (Option Trace)) (events : List Event) : Prop where
   level : d.readLevel = Levels.read traces
   levels : d.readLevels = Arrays.readLevels traces
+  slots : d.slot = refs.slot ∘ Address.read traces
   agrees : d.Agrees traces events
   external : OpenExpr.ExternalReads d refs log traces events
   succ : ∀ {i x y p zero pos : F}, ((4, [i, 2, x, y, p, zero, pos]), (1 : F)) ∈ events →
@@ -112,7 +117,7 @@ theorem storeFacts_of_batch (inv : Inventory key)
   have agrees : localRead.Agrees traces events :=
     Arrays.agrees batch inv.levels inv.arrays localRead
   have den := Arrays.levels batch inv.levels
-  refine ⟨rfl, rfl, agrees, ⟨?_, references.slot, references.levels⟩, ?_, ?_⟩
+  refine ⟨rfl, rfl, rfl, agrees, ⟨?_, references.slot, references.levels⟩, ?_, ?_⟩
   · exact fun req => ClosedExpr.reads_of_request batch agrees replay good compress
       inv.closedRows inv.closedHashes inv.commitments inv.expressions references literal req
   · exact fun req => Arrays.level_succ batch inv.levels req
@@ -131,18 +136,19 @@ theorem inst_of_batch (inv : Inventory key)
   exact Instantiation.inst_of_request batch inv.inst inv.expressions agree arrays gets req
 
 /-- A hypothesis on imported entries applies only to actual import cores.
-The four rank-zero rules use those prior facts in this context. -/
+The rank-zero judgment rules and the imported declaration types all
+use those prior facts in this context. -/
 theorem judgments_of_batch
     (inv : Inventory key) (batch : Batch key params pvs heights traces events)
     (replay : ExportCore.SetupReplay arena params log) (compress : UnitCompressLogged log events)
     (good : ¬Bad log) (store : StoreFacts d refs log traces events)
-    (imports : ImportsBacked log (Meaning Γ (readDigest log refs) log) events)
+    (imports : ImportsBacked log (EntryMeaning Γ refs log) events)
     (eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ events →
       Γ.1.eagerReduce (refs.slot address) = true → address = ExportCore.paramDigest params 912)
-    (guards : Equality.ShapeGuards (d.reading traces) Γ events)
+    (natOp : Shape.ReadsNatOp d Γ.1 events)
     (normal : Conversion.ReadsNormal (d.reading traces) Γ events)
     (kinds : Equality.SlotKinds Γ.1 d events)
-    (declarations : Constants.ReadsConstType key params pvs traces events d Γ)
+    (locals : LocalTypes key params pvs traces events d Γ log)
     (rules : Remaining key params pvs traces events (d.reading traces) Γ (2 ^ 28)) :
     Point.Below key params pvs traces events (d.reading traces) Γ (2 ^ 28) ∧
     ∀ e, Exported log events e → Meaning Γ (readDigest log refs) log e := by
@@ -178,8 +184,13 @@ theorem judgments_of_batch
     exact LevelNorm.levelNorms batch inv.levels inv.arrays inv.get inv.norm maxes imaxes sent
   have pinned : Application.ReadsEagerAddress params d refs Γ.1 events :=
     ⟨store.external.address, eager⟩
+  have guards : Equality.ShapeGuards (d.reading traces) Γ events :=
+    Shape.shapeGuards localStore inv.shape (Spine.readsSpine localStore inv.spines) natOp
+  have declarations : Constants.ReadsConstType key params pvs traces events d Γ :=
+    readsConstType_of_local inv.declarations batch replay compress good imports
+      store.external store.slots locals
   have rows := below_of_rows inv.boundary (.of_replay replay) compress good imports operands
-    (fun _ h => h) inv.inferRule routing inv.leaves leaves inv.judgments
+    (fun _ h => h.judgment) inv.inferRule routing inv.leaves leaves inv.judgments
     inv.apps inv.single inv.reductions inv.lets inv.binders localStore inst
     (Abstraction.readsAbs localStore inv.abs) imax pinned replay
     inv.equalities (batch.readsTerms inv.expressions store.agrees) guards norms

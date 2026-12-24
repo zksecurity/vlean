@@ -1375,6 +1375,7 @@ def check_proof_theorems(extra, sandboxed):
         ],
         "Proof.K.Slot.SourceRow": [
             "VLean.K.Slot.source_of_request",
+            "VLean.K.Slot.address_of_slot",
             "VLean.K.Slot.SourceRow.address",
             "VLean.K.Slot.SourceRow.opens",
             "VLean.K.Slot.SourceRow.request",
@@ -1571,6 +1572,66 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Slot.Available.zero_iff",
             "VLean.K.Slot.TypeRecord.imported",
             "VLean.K.Slot.TypeRecord.local_source",
+        ],
+        "Proof.K.Slot.ImportType": [
+            "VLean.K.Slot.bound_of_provider",
+            "VLean.K.Slot.BoundImport.valid_entry",
+            "VLean.K.Slot.BoundImport.address",
+        ],
+        "Proof.K.Slot.Interface": [
+            "VLean.K.Slot.TypeOpening.unique",
+            "VLean.K.Slot.Interface.Plan.opening",
+        ],
+        "Proof.K.Slot.Quotient": [
+            "VLean.K.Slot.Interface.quotient_type",
+            "VLean.K.Slot.Interface.quotient_opening",
+        ],
+        "Proof.K.Slot.BoundOpening": [
+            "VLean.K.Slot.BoundImport.opening",
+            "VLean.K.Slot.type_of_import",
+        ],
+        "Proof.K.Slot.RecChain": [
+            "VLean.K.Slot.RecChain.answer_of_request",
+            "VLean.K.Slot.RecChain.suffix",
+            "VLean.K.Slot.RecChain.recChain",
+        ],
+        "Proof.K.Judgment.DeclarationTypes": [
+            "VLean.K.Judgment.readsConstType_of_local",
+        ],
+        "Proof.K.Shape": [
+            "VLean.K.Shape.ReadsNatOp.of_records",
+            "VLean.K.Shape.Selected.args_length",
+            "VLean.K.Shape.shape_of_const",
+            "VLean.K.Shape.shape_of_other",
+            "VLean.K.Shape.shapeGuards",
+        ],
+        "Proof.K.Shape.Inventory": [
+            "VLean.K.Shape.Member.listed",
+            "VLean.K.Shape.interaction_of_inventory",
+            "VLean.K.Shape.member_of_inventory",
+        ],
+        "Proof.K.Shape.Routing": [
+            "VLean.K.Shape.served_of_request",
+        ],
+        "Proof.K.Shape.Rows": [
+            "VLean.K.Shape.selected_of_request",
+            "VLean.K.Shape.Selected.gated",
+            "VLean.K.Shape.Selected.indicator",
+            "VLean.K.Shape.Selected.requestAt",
+            "VLean.K.Shape.Selected.recordAt",
+            "VLean.K.Shape.Selected.spine",
+            "VLean.K.Shape.Selected.headRecord",
+            "VLean.K.Shape.Selected.argsRecord",
+            "VLean.K.Shape.Selected.natOp",
+            "VLean.K.Shape.Selected.constChecks",
+            "VLean.K.Shape.Selected.otherCheck",
+        ],
+        "Proof.K.Shape.Witness": [
+            "VLean.K.Shape.Witness.constRow_selected",
+            "VLean.K.Shape.Witness.otherRow_selected",
+            "VLean.K.Shape.Witness.readsNatOp_of_plain",
+            "VLean.K.Shape.Witness.constRow_records",
+            "VLean.K.Shape.Witness.constRow_natOp",
         ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
