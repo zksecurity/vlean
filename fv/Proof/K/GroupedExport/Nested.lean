@@ -30,6 +30,7 @@ structure Start where
   rules : Nat
   first : Nat
   slot : Nat
+  address : Nat
   head : Plan
 
 def Start.provider (s : Start) : Interaction :=
@@ -39,15 +40,16 @@ def Start.provider (s : Start) : Interaction :=
 def Start.check (s : Start) (a : Air) : Bool :=
   s.head.tag == 70 && s.head.head a s.gate &&
   Address.tied a (c s.gate) (Limbs.row s.first).exprs (Limbs.row (s.head.state + 16)).exprs &&
-  a.interactions.any (bindsSlot a s.gate s.slot s.head.arity s.head.typeIndex)
+  a.interactions.any (fun slot => bindsSlot a s.gate s.slot s.head.arity s.head.typeIndex slot &&
+    Address.tied a (c s.gate) (Limbs.row s.address).exprs (slot.message.drop 16))
 
 def Start.site (s : Start) : Site := ⟨242, s.gate, s.provider, s.check⟩
 
 /-- The recursor of an original member, and an auxiliary recursor. -/
 def starts : List Start :=
-  [⟨52, 118, 121, 160, 313, 184,
+  [⟨52, 118, 121, 160, 313, 184, 399,
       ⟨70, 1881, 186, [c 142, c 178, c 136, c 139, k 0, c 181], 289, 192, 187, 281, 1880⟩⟩,
-   ⟨53, 107, 110, 149, 295, 176,
+   ⟨53, 107, 110, 149, 295, 176, 392,
       ⟨70, 2009, 178, [c 131, c 167, c 125, c 128, k 0, c 170], 271, 184, 179, 263, 2008⟩⟩]
 
 /-- A selector of AIR 242 that absorbs one rule. The provided state is a
@@ -181,14 +183,15 @@ variable {route : Route} {bus : Nat} {occurrence : F} {core : Digest} {e : Endin
 /-- A row that computed a recursor head with the block, family, member
 and rule offset of the provider row. The exported INFO extends this head
 by rules. The row reads the Slot record whose arity and type the head
-uses. -/
+uses, and the address of this record is the one that the row computes. -/
 structure Source (log : Log) (events : List Event) (params : Array F) (fields : List F)
     (info : Digest) (s : Start) (r0 : Frame) : Prop where
   coordinates : s.key r0 = fields
   head : Head log events params r0 s.head
   rules : ∃ rules, Absorb log (rowDigest r0 (s.head.state + 16)) rules info
   slot : ∃ (kind : F) (rest : List F), ((7, cell r0.cur s.slot :: kind ::
-    cell r0.cur s.head.arity :: cell r0.cur s.head.typeIndex :: rest), (1 : F)) ∈ events
+    cell r0.cur s.head.arity :: cell r0.cur s.head.typeIndex :: rest), (1 : F)) ∈ events ∧
+    rest.drop 12 = rowDigest r0 s.address
 
 /-- The exported INFO of a nested recursor is the head of some row with
 the provider's coordinates, followed by rule digests. -/
@@ -210,9 +213,15 @@ theorem source_of_provider (batch : Batch key params pvs heights traces events)
   simp only [Start.check, Bool.and_eq_true, beq_iff_eq] at checked0
   obtain ⟨⟨⟨_, headed⟩, tied⟩, bound⟩ := checked0
   have live : cell r0.cur s.gate = 1 := answer.live
-  obtain ⟨slot0, mem0, binds0⟩ := List.any_eq_true.mp bound
-  obtain ⟨kind0, rest0, _, _, sent0⟩ :=
+  obtain ⟨slot0, mem0, both0⟩ := List.any_eq_true.mp bound
+  obtain ⟨binds0, address0⟩ := Bool.and_eq_true_iff.mp both0
+  obtain ⟨kind0, rest0, shape0, _, sent0⟩ :=
     slot_of_row mem0 binds0 answer.accepted answer.included live
+  have stored : (rest0.map (total params r0)).drop 12 = rowDigest r0 s.address := by
+    have eq := Address.tied_sound (row_total answer.accepted).1
+      (show total params r0 (c s.gate) = 1 from live) address0
+    rw [← List.map_drop, ← shape0, List.drop_drop, ← eq]
+    simp only [rowDigest, Limbs.exprs, List.map_map, Function.comp_def, total]
   have first : state origin = rowDigest r0 (s.head.state + 16) := by
     rw [← eq0, ← tied_digest tied answer.accepted live]
     simp only [Start.site, Start.provider, List.map_append, List.map_cons, List.map_nil, total,
@@ -227,9 +236,13 @@ theorem source_of_provider (batch : Batch key params pvs heights traces events)
     rfl
   rw [first, last] at chain
   refine ⟨s, known, r0, ?_, head_of_row headed answer.accepted answer.included live compress,
-    ⟨rules, chain⟩, ⟨kind0, _, sent0⟩⟩
+    ⟨rules, chain⟩, ⟨kind0, _, sent0, stored⟩⟩
   rw [← unchanged, ← eq0]
   rfl
+
+private theorem head_tag {s : Start} (known : s ∈ starts) : s.head.tag = 70 := by
+  have all : starts.all (fun s => s.head.tag == 70) = true := by decide
+  exact beq_iff_eq.mp (List.all_eq_true.mp all s known)
 
 /-- If the source reads the provider row's Slot index, the head's arity
 and type are those of the provider row's record. -/
@@ -241,12 +254,19 @@ theorem Source.member {fields : List F} {info : Digest} {s : Start} {r0 : Frame}
     (slot : ((7, id :: kind :: arity :: typeIndex :: rest), (1 : F)) ∈ events) :
     Member log events info arity typeIndex := by
   obtain ⟨rules, chain⟩ := source.rules
-  obtain ⟨kind0, rest0, slot0⟩ := source.slot
+  obtain ⟨kind0, rest0, slot0, _⟩ := source.slot
   rw [same] at slot0
-  have recursor : s.head.tag = 70 := by
-    have all : starts.all (fun s => s.head.tag == 70) = true := by decide
-    exact beq_iff_eq.mp (List.all_eq_true.mp all s known)
-  exact member_of_chain batch source.head recursor slot0 slot chain
+  exact member_of_chain batch source.head (head_tag known) slot0 slot chain
+
+/-- The exported INFO is the interface of a recursor with the arity and
+the type of the source's own Slot record. -/
+theorem Source.memberAt {fields : List F} {info : Digest} {s : Start} {r0 : Frame}
+    (source : Source log events params fields info s r0) (known : s ∈ starts) :
+    Member log events info (cell r0.cur s.head.arity) (cell r0.cur s.head.typeIndex) := by
+  obtain ⟨rules, chain⟩ := source.rules
+  have opened : Opening log (rowDigest r0 (s.head.state + 16)) 70 (cell r0.cur s.head.arity)
+      (rowDigest r0 s.head.typeDigest) := ⟨_, _, [], head_tag known ▸ source.head.blocks⟩
+  exact ⟨70, rowDigest r0 s.head.typeDigest, by decide, opened.append chain, source.head.hash⟩
 
 /-- One row per member computes a recursor head: every source with the
 provider row's coordinates reads the provider row's Slot index. -/
@@ -280,5 +300,30 @@ theorem member (batch : Batch key params pvs heights traces events)
   obtain ⟨s, known, r0, source⟩ := source_of_provider batch inv airMem provider ended compress
   obtain ⟨kind, rest, slot, _⟩ := slot_of_provider inv airMem provider ended
   exact source.member batch known (unique s known r0 source) slot
+
+variable {d : Decoders} {refs : References} {Γ : Core.Families.Context}
+
+open Core.Admission
+
+/-- Without the uniqueness of the head row, the history must declare
+the record of every row that computed a head for this member, at the
+slot of the exported address. -/
+theorem entryMeaning_of_sources {prior : List Declaration}
+    (batch : Batch key params pvs heights traces events)
+    (inv : checkInventory key = true) (airMem : a ∈ key.circuit.airs)
+    (provider : ProviderRow route a params r out events bus occurrence core)
+    (ended : ending route.air route.register = some e)
+    (compress : UnitCompressLogged log events) (good : ¬Bad log)
+    (external : OpenExpr.ExternalReads d refs log traces events)
+    (history : Admits prior Γ)
+    (declared : ∀ s ∈ starts, ∀ r0,
+      Source log events params (fixed (e.request.message.map (total params r)))
+        (route.entry params r).info s r0 →
+      Declared prior (refs.slot (route.entry params r).address) (cell r0.cur s.head.arity).val
+        (readExpr d traces (cell r0.cur s.head.typeIndex))) :
+    Judgment.EntryMeaning Γ refs log (route.entry params r) := by
+  obtain ⟨s, known, r0, source⟩ := source_of_provider batch inv airMem provider ended compress
+  exact (source.memberAt known).entryMeaning_of_admits good external history
+    (declared s known r0 source)
 
 end VLean.K.GroupedExport.Nested
