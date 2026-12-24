@@ -928,6 +928,36 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Expressions.Constructor": [
             "VLean.K.Expressions.Batch.unit_constructor",
         ],
+        "Proof.K.OpenExpr": [
+            "VLean.K.OpenExpr.request_induction",
+            "VLean.K.OpenExpr.meaning_of_request",
+            "VLean.K.OpenExpr.meanings_of_operands",
+            "VLean.K.OpenExpr.meanings_of_imported",
+        ],
+        "Proof.K.OpenExpr.Routing": [
+            "VLean.K.OpenExpr.provider_of_request",
+        ],
+        "Proof.K.OpenExpr.Rows": [
+            "VLean.K.OpenExpr.emit_request",
+            "VLean.K.OpenExpr.split_difference",
+            "VLean.K.OpenExpr.ProviderRow.facts",
+        ],
+        "Proof.K.OpenExpr.Descent": [
+            "VLean.K.OpenExpr.RowFacts.child_descent",
+            "VLean.K.OpenExpr.bound_of_request",
+            "VLean.K.OpenExpr.RowFacts.child_obligation",
+        ],
+        "Proof.K.OpenExpr.Hash": [
+            "VLean.K.OpenExpr.seeds_of_replay",
+            "VLean.K.OpenExpr.ProviderRow.hash",
+        ],
+        "Proof.K.OpenExpr.Owner": [
+            "VLean.K.OpenExpr.slot_rank_bound",
+            "VLean.K.OpenExpr.RowFacts.owner_obligation",
+        ],
+        "Proof.K.OpenExpr.Execution": [
+            "VLean.K.OpenExpr.meaning_of_checked_batch",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

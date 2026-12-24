@@ -23,15 +23,3 @@ def main : IO Unit := do
   unless VLean.K.OpenExpr.checkOwnerInventory key do
     throw (IO.userError "K owner rank inventory mismatch")
   IO.println "Matched bus 118 routing and all eleven OpenExprHash layouts in candidateCircuit"
-
-#print axioms VLean.K.OpenExpr.provider_of_request
-#print axioms VLean.K.OpenExpr.ProviderRow.facts
-#print axioms VLean.K.OpenExpr.RowFacts.child_obligation
-#print axioms VLean.K.OpenExpr.ProviderRow.hash
-#print axioms VLean.K.OpenExpr.seeds_of_replay
-#print axioms VLean.K.OpenExpr.RowFacts.owner_obligation
-#print axioms VLean.K.OpenExpr.request_induction
-#print axioms VLean.K.OpenExpr.meaning_of_request
-#print axioms VLean.K.OpenExpr.meanings_of_operands
-#print axioms VLean.K.OpenExpr.meanings_of_imported
-#print axioms VLean.K.OpenExpr.meaning_of_checked_batch
