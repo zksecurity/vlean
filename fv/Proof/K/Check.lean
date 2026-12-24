@@ -3,6 +3,7 @@ direct production DAG evaluation. Run with `lake env lean --run Proof/K/Check.le
 import Proof.K.CandidateSlots
 import Proof.K.Compression.Check
 import Proof.K.Imports.Air
+import Proof.K.Exports.Inventory
 
 set_option autoImplicit false
 namespace VLean.K
@@ -67,6 +68,9 @@ def checkConcrete : IO Unit := do
     | throw (IO.userError "K candidate slot decoding failed")
   unless importsAirMatches candidate do
     throw (IO.userError "K candidate AIR 2 differs from the imports proof")
+  unless Exports.checkInventory candidate do
+    throw (IO.userError "K export AIR inventory changed")
+  IO.println "Matched AIRs 2–5 and every local ExportTree participant in the K candidate key"
   let params := Generated.concreteParams
   for i in [:Generated.providerAir] do
     for slot in Generated.candidateSlots i do

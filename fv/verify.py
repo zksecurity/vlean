@@ -592,6 +592,17 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.ImportsEnumeration.exact_cores",
             "VLean.K.ImportsEnumeration.requests_of_imports",
         ],
+        "Proof.K.Exports.Inventory": [
+            "VLean.K.Exports.inventory",
+        ],
+        "Proof.K.Exports.Setup": [
+            "VLean.K.Exports.SetupLogged.of_signedParams",
+        ],
+        "Proof.K.Exports": [
+            "VLean.K.Exports.treeBalanced_of_boundary",
+            "VLean.K.Exports.exports_public_value",
+            "VLean.K.Exports.export_request",
+        ],
         "Proof.K.Bounds": [
             "VLean.K.Generated.event_bound_of_layout",
             "VLean.K.Generated.event_bound",
