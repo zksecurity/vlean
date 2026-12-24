@@ -2026,6 +2026,26 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Point.exported_fields",
             "VLean.K.Point.Recorded.transport",
         ],
+        "Proof.K.Point.QuotientKind": [
+            "VLean.K.Point.quotientKinds",
+        ],
+        "Proof.K.Judgment.Quotient": [
+            "VLean.K.Judgment.Quotient.red_quotient_row",
+        ],
+        "Proof.K.Judgment.Quotient.Apps": [
+            "VLean.K.Judgment.Quotient.readsApps",
+        ],
+        "Proof.K.Judgment.Quotient.Rows": [
+            "VLean.K.Judgment.Quotient.active_of_provider",
+        ],
+        "Proof.K.Judgment.Quotient.Premises": [
+            "VLean.K.Judgment.Quotient.ReadsPins.of_reference",
+            "VLean.K.Judgment.Quotient.optional_request",
+            "VLean.K.Judgment.Quotient.gated_smaller",
+            "VLean.K.Judgment.Quotient.optional_defeq",
+            "VLean.K.Judgment.Quotient.major_reduces",
+            "VLean.K.Judgment.Quotient.HeadSite.declaration",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

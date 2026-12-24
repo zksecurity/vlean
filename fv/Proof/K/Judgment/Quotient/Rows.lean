@@ -187,9 +187,6 @@ def member (lift : Bool) : Member :=
 def checkRows (key : OracleCircuit) : Bool :=
   (key.circuit.airs[211]?).any fun a => (member true).matches a && (member false).matches a
 
-#guard Generated.candidateCircuit.any checkRows
-#guard Generated.candidateCircuit.any checkApps
-
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {traces : List (Option Trace)} {events : List Event}
 

@@ -210,6 +210,7 @@ def checkConcrete : IO Unit := do
   Slot.ImportValue.checkConcrete candidate
   NatOp.checkConcrete candidate
   Judgment.NatAdd.checkConcrete candidate
+  Judgment.Quotient.checkConcrete candidate
   Nested.Levels.checkConcrete candidate
   Nested.Apps.checkConcrete candidate
   unless Slot.checkSources candidate && Slot.checkTypes candidate &&

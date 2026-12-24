@@ -35,12 +35,14 @@ theorem ReadsPins.of_reference {params : Array F} {d : Decoders} {events : List 
   ⟨LiteralTyping.ReadsPin.of_reference slot mk, LiteralTyping.ReadsPin.of_reference slot lift,
     LiteralTyping.ReadsPin.of_reference slot ind⟩
 
-/-- At a published Quot.mk declaration, the tag 8 in a unit slot read
-identifies its kind. Tags 9 and 10 already belong to `Stuck.ReadsDeclarations`. -/
-def ReadsMkKind (env : Environment) (d : Decoders) (events : List Event) : Prop :=
-  ∀ {i : F} {tail : List F} {arity rank : Nat} {type : VLean.Expr},
-    ((7, i :: 8 :: tail), (1 : F)) ∈ events →
-    env.constType (d.slot i) arity type rank → env.kind (d.slot i) = .quotMkSlot
+/-- The published quotient constructor has the corresponding slot kind. -/
+def ReadsMkKind (env : Environment) : Prop :=
+  ∀ i, env.quotAddress i = some .mk → env.kind i = .quotMkSlot
+
+structure Pins (params : Array F) (refs : References) (env : Environment) : Prop where
+  mkAddr : LiteralTyping.PublishedPin params refs env mkPin fun i => env.quotAddress i = some .mk
+  lift : LiteralTyping.PublishedPin params refs env liftPin fun i => env.quotAddress i = some .lift
+  ind : LiteralTyping.PublishedPin params refs env indPin fun i => env.quotAddress i = some .ind
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}

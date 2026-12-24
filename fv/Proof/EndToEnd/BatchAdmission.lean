@@ -2,6 +2,7 @@ import Proof.Families.NestedPublicContextFold
 import Proof.EndToEnd.PointHistory
 import Proof.EndToEnd.Readback.History
 import Proof.K.Point.Prefix
+import Proof.K.Point.QuotientKind
 
 /-! From the provider selected by a consumer opening to the admission
 history. The type translation uses the consumer digest. The proof term
@@ -39,6 +40,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (pins : K.Judgment.LiteralTyping.Pins params (references (logOf p seen) slot) Γ.1)
     (addition : K.Judgment.LiteralTyping.PublishedPin params (references (logOf p seen) slot)
       Γ.1 K.Judgment.NatAdd.addPin fun i => Γ.1.natOpClass i = 1)
+    (quotPins : K.Judgment.Quotient.Pins params (references (logOf p seen) slot) Γ.1)
     (primitives : K.NatOp.AddressAgrees params slot Γ.1 w.traces)
     (declarationReads : K.Judgment.Stuck.ReadsDeclarations Γ
       (decoder key params events slot w.traces) events)
@@ -98,6 +100,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
   have rows := (K.Judgment.judgments_of_batch keyOk.toKeyChecks keyOk.core
     inventory evaluated replay batch.logged good
     store (batch.imported keyOk.toKeyChecks imported) eager pins addition
+    quotPins (K.Point.quotientKinds previous)
     ⟨decoder key params events slot w.traces, rfl⟩
     (K.Judgment.LiteralTyping.ReadsSlotType.of_published types) pinLayout primitives
     declarationReads universes ctor kinds

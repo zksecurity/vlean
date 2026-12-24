@@ -21,8 +21,6 @@ def checkInventory (key : OracleCircuit) : Bool :=
       Arrays.Equality.checkInventory key && Levels.checkAir key &&
       Levels.Predicates.checkInventory key && Constants.checkDeclarationRanks key)
 
-#guard Generated.candidateCircuit.any checkInventory
-
 def checkConcrete (key : OracleCircuit) : IO Unit := do
   unless checkInventory key do
     throw (IO.userError "AIR 211 quotient reduction or helper inventory changed")
@@ -229,20 +227,15 @@ private theorem ctor_head (h : Normal.Active params events (member lift) r)
     (store : Store key params pvs heights traces events d) (ranks : Constants.checkDeclarationRanks key = true)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ (cellAt (rowCols).rank).val)
     (types : LiteralTyping.ReadsSlotType Γ.1 d traces events) (pins : ReadsPins params d Γ.1 events)
-    (kind : ReadsMkKind Γ.1 d events)
+    (kind : ReadsMkKind Γ.1)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cellAt (rowCols).rank).val) :
     Head Γ.1 (witness d traces r lift).ctor (witness d traces r lift).ctorProvider .mk := by
-  have slot : ((7, cellAt (rowCols).ctor.slot :: cellAt ((rowCols).ctor.slot+1) :: L.cols r.cur ((rowCols).ctor.slot+2) 22),
-      (1 : F)) ∈ events := h.record (by cases lift <;> decide :
-        record (rowCols).selector 7 (rowCols).ctor.slot 24 ∈ (member lift).reads)
-  have tag : cellAt ((rowCols).ctor.slot+1) = 8 := h.column (rhs := k 8) (by cases lift <;> decide)
-  rw [tag] at slot
   have pin : LiteralTyping.ReadsPin params d events Γ.1 (rowCols).ctor.pin
       (fun i => Γ.1.quotAddress i = some .mk) := by cases lift <;> exact pins.constructorPin
   have meaning := (rowCols).ctor.declaration h store ranks decl types pin ih
     (by cases lift <;> decide) (by cases lift <;> decide)
     (by cases lift <;> decide) (by cases lift <;> decide)
-  exact ⟨kind slot meaning.2, meaning.1, by cases lift <;> exact meaning.2⟩
+  exact ⟨kind _ meaning.1, meaning.1, by cases lift <;> exact meaning.2⟩
 
 private theorem elim_head (h : Normal.Active params events (member lift) r)
     (store : Store key params pvs heights traces events d) (ranks : Constants.checkDeclarationRanks key = true)
@@ -279,7 +272,7 @@ private theorem red_active (h : Normal.Active params events (member lift) r)
     (norms : Equality.LevelNorms (d.reading traces) events)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ (cellAt (rowCols).rank).val)
     (types : LiteralTyping.ReadsSlotType Γ.1 d traces events) (pins : ReadsPins params d Γ.1 events)
-    (reads : Stuck.ReadsDeclarations Γ d events) (mkKind : ReadsMkKind Γ.1 d events)
+    (reads : Stuck.ReadsDeclarations Γ d events) (mkKind : ReadsMkKind Γ.1)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cellAt (rowCols).rank).val) :
     Red Γ.1 Γ.2 (exprAt (rowCols).left) (exprAt (rowCols).right) := by
   simp only [checkInventory, Bool.and_eq_true] at inventory
@@ -324,7 +317,7 @@ theorem red_quotient_row {route : Route} {a : Air} {trace : Trace} {pv : Array F
     (norms : Equality.LevelNorms (d.reading traces) events)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (types : LiteralTyping.ReadsSlotType Γ.1 d traces events) (pins : ReadsPins params d Γ.1 events)
-    (reads : Stuck.ReadsDeclarations Γ d events) (mkKind : ReadsMkKind Γ.1 d events)
+    (reads : Stuck.ReadsDeclarations Γ d events) (mkKind : ReadsMkKind Γ.1)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x,y,rank])
     (selected : route.air = 211) :

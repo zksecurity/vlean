@@ -9,6 +9,7 @@ import Proof.K.Judgment.Delta
 import Proof.K.Judgment.LiteralTyping
 import Proof.K.Judgment.Conversion
 import Proof.K.Judgment.Stuck
+import Proof.K.Judgment.Quotient
 import Proof.K.Judgment.NatAdd
 import Proof.K.Judgment.RedProj
 import Proof.K.Judgment.Projection
@@ -58,7 +59,7 @@ structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array 
     k.val < limit → Below key params pvs traces events d Γ k.val →
     Normal.StuckBelow d Γ events k.val →
     ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, k] →
-    route.air ∉ [40,161,162,163,164,165,169,170] → Red Γ.1 Γ.2 (d.expr x) (d.expr y)
+    route.air ∉ [40,161,162,163,164,165,169,170,211] → Red Γ.1 Γ.2 (d.expr x) (d.expr y)
   defeq : ∀ {x y k : F} {mode : Bool} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 21
@@ -123,6 +124,9 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (commit : ClosedExpr.checkCommitInventory key = true)
     (canonical : ∃ base, dec = Literals.decoders key params events base)
     (addition : NatAdd.ReadsAddPin params dec Γ.1 events)
+    (quotient : Quotient.checkInventory key = true)
+    (quotPins : Quotient.ReadsPins params dec Γ.1 events)
+    (mkKind : Quotient.ReadsMkKind Γ.1)
     (steps : Remaining key params pvs traces events (dec.reading traces) Γ limit) :
     Below key params pvs traces events (dec.reading traces) Γ limit := by
   have tables : Projection.Lookups key params pvs traces events dec Γ :=
@@ -225,7 +229,12 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
             (declarations.mono (lt.trans_le le).le) (values.mono (lt.trans_le le).le) provider unfoldDef ih
         · exact Rule.red_app reductions routing localStore provider app ih
         · exact Rule.red_trans reductions routing localStore provider trans ih
-      exact steps.red (lt.trans_le le) ih (stuckAt lt) provider (by simp [imported, add, proj, supported])
+      by_cases quot : route.air = 211
+      · exact Quotient.red_quotient_row quotient routing localStore arrays reader norms
+          (declarations.mono (lt.trans_le le).le) literalReads.types quotPins declarationReads
+          mkKind ih provider quot
+      exact steps.red (lt.trans_le le) ih (stuckAt lt) provider
+        (by simpa [imported, add, proj, quot] using supported)
     · rintro x y k mode lt ⟨route, a, trace, pv, j, out, provider⟩
       by_cases imported : route.air = 42
       · exact (import_of_provider boundary provider (by simp [imported]) setup compress
