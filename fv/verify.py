@@ -1745,6 +1745,25 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Slot.ValueOpening.typeOpening",
             "VLean.K.Slot.Interface.value_opening",
         ],
+        "Proof.K.Nested.Levels.ClNeq": [
+            "VLean.K.Nested.Levels.clNeq_of_request",
+        ],
+        "Proof.K.Nested.Levels.Rows": [
+            "VLean.K.Nested.Levels.Live.column",
+            "VLean.K.Nested.Levels.Live.need",
+            "VLean.K.Nested.Levels.Live.arrayView",
+            "VLean.K.Nested.Levels.readLevels_nil",
+            "VLean.K.Nested.Levels.readLevels_snoc",
+            "VLean.K.Nested.Levels.Live.arrayNil",
+            "VLean.K.Nested.Levels.Live.arraySnoc",
+        ],
+        "Proof.K.Nested.Levels.LConcat": [
+            "VLean.K.Nested.Levels.lConcat_of_request",
+        ],
+        "Proof.K.Nested.Levels.LvNeqA": [
+            "VLean.K.Nested.Levels.readLevels_cons",
+            "VLean.K.Nested.Levels.npLvNeqA_of_request",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

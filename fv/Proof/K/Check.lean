@@ -1,6 +1,7 @@
 /- Differential check of the Lean decoder and frozen row evaluator against
 direct production DAG evaluation. Run with `lake env lean --run Proof/K/Check.lean`. -/
 import Proof.K.CandidateSlots
+import Proof.K.Nested.Levels.Check
 import Proof.K.Address
 import Proof.K.Compression.Check
 import Proof.K.ImportRouting
@@ -192,6 +193,7 @@ def checkConcrete : IO Unit := do
     throw (IO.userError "K slot checks or mutation controls failed")
   IO.println "Matched AIR 11 slot constraints and owner requests and rejected five invalid key variants"
   Slot.ImportValue.checkConcrete candidate
+  Nested.Levels.checkConcrete candidate
   unless Slot.checkSources candidate && Slot.checkTypes candidate &&
       Spans.checkInventory candidate && Slot.checkImportTypes candidate &&
       Slot.Interface.checkInventory candidate && Slot.Interface.checkQuotients candidate &&

@@ -1,18 +1,21 @@
 import Proof.K.Nested.Levels
 
 set_option autoImplicit false
-open VLean.K
+namespace VLean.K.Nested.Levels
+open Swirl
 
-/-- Check the layout against the generated production key. -/
-def main : IO Unit := do
-  let some key := Generated.decodeCheckedKernel Generated.candidateSlots
-    | throw (IO.userError "K candidate circuit failed layout or compression count checks")
-  unless Stores.checkInventory key && Levels.checkAir key && Arrays.checkInventory key do
-    throw (IO.userError "K level or array store inventory mismatch")
-  unless Nested.Levels.checkInventory key do
-    throw (IO.userError "K ClNeq, LConcat or NpLvNeqA inventory mismatch")
-  IO.println "Matched 7 ClNeq, 2 LConcat and 4 NpLvNeqA providers in AIR 241"
+/-- Drop a single essential constraint from each nested level operation. -/
+private def dropZero (key : OracleCircuit) (polynomial : Swirl.Expr) : OracleCircuit :=
+  { key with circuit := { key.circuit with airs := key.circuit.airs.map fun a =>
+      if a.id == 241 then { a with zeros := a.zeros.erase polynomial } else a } }
 
-#print axioms Nested.Levels.clNeq_of_request
-#print axioms Nested.Levels.lConcat_of_request
-#print axioms Nested.Levels.npLvNeqA_of_request
+def checkConcrete (key : OracleCircuit) : IO Unit := do
+  unless checkInventory key do
+    throw <| IO.userError "K ClNeq, LConcat or NpLvNeqA inventory mismatch"
+  if checkClNeq (dropZero key (LevelNorm.on 0 (.cur 132))) ||
+      checkLConcat (dropZero key (nilConstraint 11 124)) ||
+      checkNpLvNeqA (dropZero key (nilConstraint 7 118)) then
+    throw <| IO.userError "K nested level checks accepted an incomplete layout"
+  IO.println "Matched 13 nested level providers on AIR 241 and rejected three missing constraints"
+
+end VLean.K.Nested.Levels
