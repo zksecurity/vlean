@@ -1,5 +1,5 @@
 import Proof.K.Family.Fields.Rows
-import Proof.K.Judgment.Batch
+import Proof.K.Family.Fields.Import
 import Spec.Rules.Families.Indexed
 
 /-! The constructor field fold of a checked K batch, docs/rules.md §9.3.
@@ -12,8 +12,8 @@ context are assumed only strictly below the rank of the request.
 
 Two premises remain.
 
-* `ImportedLeq`: a universe comparison imported from an earlier batch holds.
-  `Fields/Import.lean` derives it from the meaning of the imported entries.
+* `LevelMeaning`: a universe comparison in an entry of an earlier batch holds.
+  `Fields/Import.lean` proves it again for every judgment export of a batch.
 * `Visible`: a field whose expression is a result index occurs there under
   its own identifier. Only the negative case of the erasability bit uses it,
   because the `Contains` bus compares identifiers. Rust leaves this to the
@@ -225,6 +225,22 @@ theorem Reading.fieldSorts_erasable
   obtain rfl : all = true := flag_true.mp h.bit.symm
   exact h.fieldSorts (fun off => absurd off (by decide))
 
+/-- Without that premise the fold still states the relation, with a bit that
+is at least the one that it sends. -/
+theorem Reading.fieldSorts_some
+    (h : Reading Γ d traces fields domains indices l erasable sorts all) :
+    ∃ visible, (all = true → visible = true) ∧
+      IndexedFieldSorts Γ (Arrays.readArray d traces fields) (Arrays.readArray d traces domains)
+        (Arrays.readArray d traces indices) (d.readLevel l) sorts visible := by
+  cases all with
+  | true => exact ⟨true, id, h.fieldSorts (fun off => absurd off (by decide))⟩
+  | false =>
+    by_cases each : ∀ (i : Nat) x u, (Arrays.readArray d traces fields)[i]? = some x →
+        sorts[i]? = some u → u.isZero = true ∨ x ∈ Arrays.readArray d traces indices
+    · exact ⟨true, fun _ => rfl, h.count, h.formed, ⟨fun _ => each, fun _ => rfl⟩⟩
+    · exact ⟨false, id, h.count, h.formed,
+        ⟨fun on => absurd on (by decide), fun all => absurd all each⟩⟩
+
 end Relation
 
 /-- A unit field request of a checked batch states the field relation of the
@@ -243,11 +259,14 @@ theorem fieldSorts_of_request (checks : Checks key)
   exact ⟨sorts, all, reading.bit, reading.fieldSorts fun off => visible (by
     rw [reading.bit, off]; rfl)⟩
 
-/-- The same statement for the decoder of the batch, whose store reads all
-follow from the checks. -/
-theorem fieldSorts_of_batch (checks : Checks key)
+/-- The same statement for the decoder of the batch. The store reads follow
+from the checks, and imported comparisons from the entries of earlier batches. -/
+theorem fieldSorts_of_batch {arena : Nat → Vector F 8} {log : J0.Log} {valid : Entry → Prop}
+    (checks : Checks key) (hashes : LevelHash.checkInventory key = true)
     (batch : Batch key params pvs heights traces events) (slot : J0.Digest → Nat)
-    (imports : ImportedLeq params traces events)
+    (replay : ExportCore.SetupReplay arena params log) (compress : UnitCompressLogged log events)
+    (good : ¬J0.Bad log) (prior : ImportsBacked log valid events)
+    (sound : ∀ e, valid e → LevelMeaning log e)
     {block fields domains indices l erasable rank : F}
     (sent : ((66, [block, fields, domains, indices, l, erasable, rank]), (1 : F)) ∈ events) :
     let d := Judgment.decoder key params events slot traces
@@ -257,6 +276,8 @@ theorem fieldSorts_of_batch (checks : Checks key)
       IndexedFieldSorts Γ (Arrays.readArray d traces fields) (Arrays.readArray d traces domains)
         (Arrays.readArray d traces indices) (Levels.read traces l) sorts all := by
   intro d below visible
+  have imports : ImportedLeq params traces events :=
+    importedLeq batch hashes checks.levels checks.arrays replay compress good prior sound
   have agrees : d.Agrees traces events := Arrays.agrees batch checks.levels checks.arrays d
   exact ⟨fields_bound batch checks.fields sent, fieldSorts_of_request checks
     ⟨batch, checks.expressions, checks.arrays, agrees⟩ rfl imports sent below visible⟩
@@ -264,5 +285,6 @@ theorem fieldSorts_of_batch (checks : Checks key)
 end VLean.K.Family.Fields
 
 #print axioms VLean.K.Family.Fields.reading_of_request
+#print axioms VLean.K.Family.Fields.Reading.fieldSorts_some
 #print axioms VLean.K.Family.Fields.fieldSorts_of_request
 #print axioms VLean.K.Family.Fields.fieldSorts_of_batch
