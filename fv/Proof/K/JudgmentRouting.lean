@@ -39,10 +39,10 @@ theorem TheoremAdmissionRequests.judgment_providers {key : OracleCircuit} {param
   refine ⟨provider (.inl rfl) requests.typeCheck, provider (.inl rfl) requests.proofCheck, ?_, ?_⟩
   · rcases requests.typeReduction with skip | ⟨active, different, sent⟩
     · exact .inl skip
-    · exact .inr ⟨active, different, provider (.inr (.inl rfl)) sent⟩
+    · exact .inr ⟨active, different, provider (by decide : IsJudgmentBus 20) sent⟩
   · rcases requests.proofConversion with skip | ⟨active, different, sent⟩
     · exact .inl skip
-    · exact .inr ⟨active, different, provider (.inr (.inr rfl)) sent⟩
+    · exact .inr ⟨active, different, provider (by decide : IsJudgmentBus 21) sent⟩
 
 end VLean.K.Point
 

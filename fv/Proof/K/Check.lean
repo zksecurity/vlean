@@ -116,11 +116,11 @@ def checkConcrete : IO Unit := do
     throw (IO.userError "K point admission register or constraint mismatch")
   IO.println "Matched theorem admission requests and point address and interface registers"
   unless JudgmentRouting.checkInventory candidate do
-    throw (IO.userError "K Check, Red or DefEq bus inventory changed")
+    throw (IO.userError "K Check, Infer, Red or DefEq bus inventory changed")
   IO.println s!"Matched {JudgmentRouting.routes.length} K typing and conversion providers"
   unless Ranks.checkAdmissionInventory candidate && Ranks.checkProviderInventory candidate do
     throw (IO.userError "K theorem admission or judgment rank constraints changed")
-  IO.println "Matched AIR 203 rank comparisons and every Check, Red and DefEq provider bound"
+  IO.println "Matched AIR 203 rank comparisons and every Check, Infer, Red and DefEq provider bound"
   unless Stores.checkInventory candidate do
     throw (IO.userError "K expression or level store inventory changed")
   IO.println "Matched five K store providers and all requester counts on buses 3 and 4"

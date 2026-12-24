@@ -81,7 +81,7 @@ theorem provider_of_request {slots : Nat → Array SetupSlot} {key : OracleCircu
   have absent : ∀ e ∈ boundary, e.1 ≠ (bus, message) := by
     intro e he eq
     have eb : 2 = bus := (boundaryBus e he).symm.trans (congrArg Prod.fst eq)
-    rcases busKind with h | h | h <;> omega
+    rcases busKind with h | h | h | h <;> omega
   obtain ⟨m, matched, notZero, notOne⟩ :=
     match_local balanced (Generated.event_bound decoded evaluation) absent sent
   obtain ⟨outputs, tables, flatten⟩ := evaluate_tables _ _ _ _ _ _ evaluation

@@ -1,7 +1,7 @@
 import Proof.K.CandidateSlots
 import Proof.K.Range.Counts
 
-/-! The Check, Red and DefEq provider registers in the exported K circuit.
+/-! The Check, Infer, Red and DefEq provider registers in the exported K circuit.
 The standalone and grouped constraints follow `Spec::provide` and `Group`
 in `crates/vlean-circuit/src/air.rs` and `crates/vlean-circuit/src/air/group.rs`. -/
 
@@ -11,10 +11,10 @@ namespace VLean.K.JudgmentRouting
 open Swirl
 
 def IsJudgmentBus (bus : Nat) : Prop :=
-  bus = 18 ∨ bus = 20 ∨ bus = 21
+  bus = 18 ∨ bus = 19 ∨ bus = 20 ∨ bus = 21
 
 instance (bus : Nat) : Decidable (IsJudgmentBus bus) :=
-  inferInstanceAs (Decidable (_ ∨ _ ∨ _))
+  inferInstanceAs (Decidable (_ ∨ _ ∨ _ ∨ _))
 
 inductive Gate where
   | standalone (col : Nat)
@@ -51,12 +51,13 @@ structure Route where
 def Route.provider (route : Route) : Interaction :=
   ⟨route.bus, route.message, .neg (.cur route.multiplicity), 0⟩
 
-/-- Provider locations in the candidate key. The first four registers are
+/-- Provider locations in the candidate key. The first five registers are
 imports with literal rank zero, including both DefEq modes on AIR 42.
 The strict standalone DefEq registers use the column for the strict enable
 flag. Their grouped counterparts need both the member selector and strict flag. -/
 def routes : List Route := [
   ⟨36, 16, 18, [.cur 2, .cur 3, .lit 0], 90, .standalone 0⟩,
+  ⟨38, 16, 19, [.cur 2, .cur 3, .lit 0], 90, .standalone 0⟩,
   ⟨40, 16, 20, [.cur 2, .cur 3, .lit 0], 90, .standalone 0⟩,
   ⟨42, 8, 21, [.cur 2, .cur 3, .lit 0, .lit 0], 42, .standalone 0⟩,
   ⟨42, 17, 21, [.cur 2, .cur 3, .lit 1, .lit 0], 91, .standalone 0⟩,
@@ -71,6 +72,17 @@ def routes : List Route := [
   ⟨141, 32, 18, [.cur 62, .cur 19, .cur 103], 129, .standalone 0⟩,
   ⟨142, 37, 18, [.cur 65, .cur 28, .cur 129], 154, .standalone 0⟩,
   ⟨153, 59, 18, [.cur 59, .cur 10, .cur 174], 208, .standalone 0⟩,
+  ⟨143, 8, 19, [.cur 13, .cur 1, .cur 22], 27, .standalone 0⟩,
+  ⟨144, 51, 19, [.cur 58, .cur 1, .cur 202], 298, .standalone 0⟩,
+  ⟨145, 27, 19, [.cur 34, .cur 1, .cur 106], 150, .standalone 0⟩,
+  ⟨146, 8, 19, [.cur 10, .cur 1, .cur 33], 38, .standalone 0⟩,
+  ⟨147, 15, 19, [.cur 34, .cur 1, .cur 61], 69, .standalone 0⟩,
+  ⟨148, 21, 19, [.cur 62, .cur 37, .cur 87], 101, .standalone 0⟩,
+  ⟨149, 25, 19, [.cur 65, .cur 28, .cur 90], 102, .standalone 0⟩,
+  ⟨150, 16, 19, [.cur 44, .cur 10, .cur 69], 77, .standalone 0⟩,
+  ⟨151, 37, 19, [.cur 65, .cur 28, .cur 129], 154, .standalone 0⟩,
+  ⟨152, 9, 19, [.cur 10, .cur 1, .cur 19], 27, .standalone 0⟩,
+  ⟨154, 59, 19, [.cur 59, .cur 10, .cur 174], 208, .standalone 0⟩,
   ⟨161, 44, 20, [.cur 79, .cur 88, .cur 124], 169, .standalone 0⟩,
   ⟨162, 37, 20, [.cur 32, .cur 41, .cur 116], 140, .standalone 0⟩,
   ⟨163, 13, 20, [.cur 35, .cur 44, .cur 69], 74, .standalone 0⟩,
@@ -159,7 +171,7 @@ private def routePresent (key : OracleCircuit) (route : Route) : Bool :=
     | none => false
     | some it => checkProvider a route.register it route
 
-/-- Check each interaction on the three buses. Weight-one requests must have
+/-- Check each interaction on the four buses. Weight-one requests must have
 bit counts, and each other interaction must be a listed provider with its
 exact signed count, message and gate constraints. Check that the listed
 provider registers are present as well. -/

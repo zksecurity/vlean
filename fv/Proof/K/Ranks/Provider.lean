@@ -1,6 +1,6 @@
 import Proof.K.Range
 
-/-! Rank certificates for the provider side of the Check, Red and DefEq buses. -/
+/-! Rank certificates for the provider side of the Check, Infer, Red and DefEq buses. -/
 
 set_option autoImplicit false
 namespace VLean.K.Ranks
@@ -8,7 +8,7 @@ namespace VLean.K.Ranks
 open Swirl
 
 /-- The buses carry their judgment rank in the last field of the message. -/
-def judgmentBus (bus : Nat) : Bool := bus == 18 || bus == 20 || bus == 21
+def judgmentBus (bus : Nat) : Bool := bus == 18 || bus == 19 || bus == 20 || bus == 21
 
 private def inactive (a : Air) (gate : Expr) (mult : Nat) : Bool :=
   a.zeros.contains (.mul (.sub (.lit 1) gate) (.cur mult)) ||
@@ -99,7 +99,7 @@ private def interactionMatches (a : Air) (i : Interaction) : Bool :=
       decide (rank = .lit 0) || hasRankSplit a rank mult
   | none => Range.requestCountBit a.zeros i.count
 
-/-- Check each interaction on the three buses. Requests have bit counts.
+/-- Check each interaction on the four buses. Requests have bit counts.
 Provider counts are signed multiplicities, with either a zero rank literal
 (the imported judgments) or a rank split enabled by the corresponding row. -/
 def checkProviderInventory (key : OracleCircuit) : Bool :=
@@ -114,7 +114,7 @@ private theorem interaction_of_inventory {key : OracleCircuit} {a : Air} {i : In
   simpa only [onBus, Bool.not_true, Bool.false_or] using check
 
 /-- For every live signed provider, its last message field is a bounded rank.
-This applies to every nonzero multiplicity on the three judgment buses. -/
+This applies to every nonzero multiplicity on the four judgment buses. -/
 theorem provider_rank_lt {key : OracleCircuit} {a : Air} {i : Interaction}
     {params : Array F} {r : Frame} {out events : List Event} {mult : Nat} {rank : Expr}
     (inventory : checkProviderInventory key = true) (airMem : a ∈ key.circuit.airs)
