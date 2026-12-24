@@ -1,0 +1,57 @@
+import Proof.K.LevelMax.Records
+import Proof.K.LevelNorm.Inventory
+
+/-! Layout of the first nested-public level rules in AIR 241
+(`group-np-level`). The member order is from `groups.rs` and the level
+schema fragment. The constraints and interactions are from
+`crates/vlean-circuit/src/rule/nested_public/level.rs`, with columns
+checked against the exported K circuit. -/
+
+set_option autoImplicit false
+namespace VLean.K.Nested.Levels
+open Swirl LevelMax
+open LevelNorm (on eq need array)
+local notation "c" => Swirl.Expr.cur
+local notation "k" => Swirl.Expr.lit
+
+private def member (sel : Nat) (message : List Nat) (zeros : List Swirl.Expr)
+    (requests : List Interaction) : Member :=
+  ⟨241, true, sel, 286 + sel, message.map c, zeros, requests, []⟩
+
+/-- Cleared `Spec::is_zero` indicator at column 132 for the difference
+between two fields, with the inverse witness at column 133. -/
+def differ (sel a b : Nat) : List Swirl.Expr :=
+  let difference := .add (c a) (.mul (c b) (k (-1)))
+  [on sel (.sub (.mul difference (c 133)) (.add (k 1) (.mul (c 132) (k (-1))))),
+    on sel (c 132)]
+
+private def neqMember (sel : Nat) (zeros : List Swirl.Expr)
+    (requests : List Interaction := []) : Member :=
+  member sel [118, 125] zeros
+    ([levelRecord (c sel) 118, levelRecord (c sel) 125] ++ requests)
+
+def neqKind : Member := neqMember 0 (differ 0 119 126)
+
+def neqParam : Member :=
+  neqMember 1 ([eq 1 119 (k 1), eq 1 126 (k 1)] ++ differ 1 120 127)
+
+private def neqChild (sel : Nat) (tag : F) (isRight : Bool) : Member :=
+  neqMember sel
+    ([eq sel 119 (k tag), eq sel 126 (k tag)] ++
+      (if isRight then [eq sel 120 (c 127)] else []))
+    [need sel 217 (if isRight then [c 121, c 128] else [c 120, c 127])]
+
+def neqSucc : Member := neqChild 2 2 false
+def neqMaxLeft : Member := neqChild 3 3 false
+def neqMaxRight : Member := neqChild 4 3 true
+def neqIMaxLeft : Member := neqChild 5 4 false
+def neqIMaxRight : Member := neqChild 6 4 true
+
+def clNeqMembers : List Member :=
+  [neqKind, neqParam, neqSucc, neqMaxLeft, neqMaxRight, neqIMaxLeft, neqIMaxRight]
+
+/-- Every interaction on ClNeq is a bit-count request or one of its seven
+providers, and each provider has the required constraints and reads. -/
+def checkClNeq (key : OracleCircuit) : Bool := checkBus key 217 clNeqMembers
+
+end VLean.K.Nested.Levels
