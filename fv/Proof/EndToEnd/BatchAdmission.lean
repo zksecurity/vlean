@@ -80,7 +80,8 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
   rw [← address] at fresh
   have closed := requests.closed evaluated keyOk.slots keyOk.expressions store.agrees
   have types := @FamilySoundness.NestedPublicContextFold.admits_slotType _ _ previous
-  have rows := (K.Judgment.judgments_of_batch inventory evaluated replay batch.logged good
+  have rows := (K.Judgment.judgments_of_batch keyOk.toKeyChecks keyOk.core
+    inventory evaluated replay batch.logged good
     store (batch.imported keyOk.toKeyChecks imported) eager pins
     (K.Judgment.LiteralTyping.ReadsSlotType.of_published types) natOp slots publicSlots recData kinds
     locals values steps).1

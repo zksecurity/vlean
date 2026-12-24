@@ -1696,6 +1696,13 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Judgment.Delta.Value": [
             "VLean.K.Judgment.Delta.value_provider",
         ],
+        "Proof.K.Judgment.Fact": [
+            "VLean.K.Judgment.fact_header",
+            "VLean.K.Judgment.fact_has_no_type",
+            "VLean.K.Judgment.level_not_expression",
+            "VLean.K.Judgment.entryMeaning_of_fact",
+            "VLean.K.Judgment.backed_of_judgment_export",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

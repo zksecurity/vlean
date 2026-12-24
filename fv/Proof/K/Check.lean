@@ -46,7 +46,7 @@ import Proof.K.ClosedExpr.Literal
 import Proof.K.OpenExpr.Hash
 import Proof.K.OpenExpr.Owner
 import Proof.K.Judgment.CheckLeaves
-import Proof.K.Judgment.Boundary
+import Proof.K.Judgment.Fact
 import Proof.K.Judgment.InferCheck
 
 set_option autoImplicit false
@@ -257,6 +257,8 @@ def checkConcrete : IO Unit := do
   IO.println "Matched bus 118 routing and all eleven open expression layouts"
   unless Judgment.checkInferFromCheck candidate do
     throw (IO.userError "K inference from Check changed in AIR 152")
+  unless Judgment.checkLevelFact candidate do
+    throw <| IO.userError "K level comparison fact header mismatch"
   unless Judgment.checkBoundary candidate do
     throw (IO.userError "K judgment import or export layout changed")
   IO.println "Matched the Check, Infer, Red and DefEq openings in AIRs 36 through 43"
