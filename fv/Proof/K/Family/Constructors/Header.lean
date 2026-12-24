@@ -57,10 +57,10 @@ theorem Key.eq_of_fields {K L : Key} (h : K.fields = L.fields) : K = L := by
   cases K; cases L
   simpa [Key.fields] using h
 
-/-- The unit request that names `out` as the extension of `name` by `rec`. The
+/-- The unit request that names the digest `out` as the extension of `name` by `rec`. The
 meaning of the compression belongs to the name commitments. -/
 def AppendsRec (params : Array F) (events : List Event) (name out : List F) : Prop :=
-  ((2, ExportCore.paramDigest params 192 ++ name ++
+  name.length = 8 ∧ out.length = 8 ∧ ((2, ExportCore.paramDigest params 192 ++ name ++
     List.zipWith (· + ·) (ExportCore.paramDigest params 193) out), (1 : F)) ∈ events
 
 /-- The decoded header of a direct block at one key. `q` is the rank of the
@@ -248,7 +248,8 @@ theorem header_of_shape (set : Setting key params pvs heights traces events d) {
     have result : L.cols r.cur 56 8 = (List.range 8).map fun i => cell r.cur (155+s+i) := by
       rw [L.cols, List.range'_eq_map_range, List.map_map]
       exact List.map_congr_left fun i mem => named i (List.mem_range.mp mem)
-    rw [AppendsRec, result]
+    refine ⟨by simp [L.cols], by simp [L.cols], ?_⟩
+    rw [result]
     simpa [appendRec, need, ExportCore.paramDigest, L.cols, List.range_succ, List.range', total] using sent
 
 /-- A header at one key together with the end of its loop and the request that
