@@ -1785,6 +1785,19 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.schedule_of_derived",
             "VLean.K.derived_iff_scheduled",
         ],
+        "Proof.K.Nested.Apps": [
+            "VLean.K.Nested.Apps.npRepF_of_request",
+            "VLean.K.Nested.Apps.npErase_of_request",
+            "VLean.K.Nested.Apps.npRepF_conLeche_of_request",
+            "VLean.K.Nested.Apps.npErase_conLeche_of_request",
+        ],
+        "Proof.K.Point.Definition.Rows": [
+            "VLean.K.Point.Definition.provider_address",
+            "VLean.K.Point.Definition.premises_of_provider",
+        ],
+        "Proof.K.Point.Definition": [
+            "VLean.K.ExportCore.ProviderRow.definition_pointStep",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

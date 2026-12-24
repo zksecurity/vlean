@@ -2,6 +2,8 @@
 direct production DAG evaluation. Run with `lake env lean --run Proof/K/Check.lean`. -/
 import Proof.K.CandidateSlots
 import Proof.K.Nested.Levels.Check
+import Proof.K.Nested.Apps.Check
+import Proof.K.Point.Definition.Rows
 import Proof.K.Address
 import Proof.K.Compression.Check
 import Proof.K.ImportRouting
@@ -166,7 +168,8 @@ def checkConcrete : IO Unit := do
   IO.println s!"Matched {ExportCore.routes.length} local provider registers and all export-core bus interactions in the checked K candidate key"
   IO.println "Matched the CORE header and all twelve quotient CORE edges in the generated setup DAG"
   ExportCore.checkBlockAddressesConcrete
-  unless Point.checkInventory candidate && Point.checkTermReads candidate do
+  unless Point.checkInventory candidate && Point.checkTermReads candidate &&
+      Point.Definition.checkInventory candidate do
     throw (IO.userError "K point admission register or constraint mismatch")
   IO.println "Matched theorem admission requests and point address and interface registers"
   unless JudgmentRouting.checkInventory candidate do
@@ -196,6 +199,7 @@ def checkConcrete : IO Unit := do
   IO.println "Matched AIR 11 slot constraints and owner requests and rejected five invalid key variants"
   Slot.ImportValue.checkConcrete candidate
   Nested.Levels.checkConcrete candidate
+  Nested.Apps.checkConcrete candidate
   unless Slot.checkSources candidate && Slot.checkTypes candidate &&
       Spans.checkInventory candidate && Slot.checkImportTypes candidate &&
       Slot.Interface.checkInventory candidate && Slot.Interface.checkQuotients candidate &&
