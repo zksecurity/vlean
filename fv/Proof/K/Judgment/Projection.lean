@@ -281,4 +281,56 @@ theorem infer_proj_row (inventory : checkInventory key = true)
   rw [subject h store] at closed ⊢
   exact Recursive.deriveFull (.core (.infer_proj _ _ _ _ row closed))
 
+/-- Without traces every identifier reads as the default expression. -/
+private theorem readExpr_nil (d : Decoders) (id : F) : readExpr d [] id = .bvar 0 := by
+  have absent : ¬∃ a, HasRow [] id a := by
+    rintro ⟨_, _, _, _, _, found, _⟩
+    simpa using found.traceAt
+  rw [readExpr, rowAt, dite_eq_right absent]
+
+/-- The lookup interface admits a unit request on each of its five buses:
+a structure at slot identifier 1 with two universe parameters, and its
+constructor at slot identifier 5 with three parameters and two fields. -/
+example (key : OracleCircuit) (params : Array F) (pvs : List (Array F)) (d : Decoders) :
+    ∃ (Γ : Context) (events : List Event), Lookups key params pvs [] events d Γ ∧
+      ((7, [1, 4, 2, 9]), (1 : F)) ∈ events ∧ ((86, [5, 1, 0]), (1 : F)) ∈ events ∧
+      ((84, [1, 3, 0, 1, 0, 6]), (1 : F)) ∈ events ∧ ((85, [5, 3, 2, 4]), (1 : F)) ∈ events ∧
+      ((12, [8, 6, 8]), (1 : F)) ∈ events := by
+  refine ⟨(Admission.empty.1, { RecursorRows.emptyDeclarations with
+      universeCount := fun _ => 2
+      ctorOf := fun ctor ind ordinal => ctor = d.slot 5 ∧ ind = d.slot 1 ∧ ordinal = 0
+      indData := fun ind np ni nc recursive =>
+        ind = d.slot 1 ∧ np = 3 ∧ ni = 0 ∧ nc = 1 ∧ recursive = 0
+      ctorData := fun ctor np nf rank => ctor = d.slot 5 ∧ np = 3 ∧ nf = 2 ∧ rank = 4 }),
+    [((7, [1, 4, 2, 9]), 1), ((86, [5, 1, 0]), 1), ((84, [1, 3, 0, 1, 0, 6]), 1),
+      ((85, [5, 3, 2, 4]), 1), ((12, [8, 6, 8]), 1)],
+    ⟨?_, ?_, ?_, ?_, ?_⟩, by decide, by decide, by decide, by decide, by decide⟩
+  · intro slot kind u tail sent
+    simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
+    rcases sent with ⟨⟨-, rfl, rfl, rfl, rfl⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
+      ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
+    all_goals first | rfl | exact absurd bad (by decide)
+  · intro ctor ind ordinal sent
+    simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
+    rcases sent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨-, rfl, rfl, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
+      ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
+    all_goals first | exact ⟨rfl, rfl, rfl⟩ | exact absurd bad (by decide)
+  · intro ind np ni nc recursive rank sent _ _
+    simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
+    rcases sent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
+      ⟨⟨-, rfl, rfl, rfl, rfl, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
+    all_goals first | exact ⟨rfl, rfl, rfl, rfl, rfl⟩ | exact absurd bad (by decide)
+  · intro ctor np nf rank sent _ _
+    simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
+    rcases sent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
+      ⟨⟨-, rfl, rfl, rfl, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
+    all_goals first | exact ⟨rfl, rfl, rfl, rfl⟩ | exact absurd bad (by decide)
+  · intro ty us result sent
+    simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
+    rcases sent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
+      ⟨⟨-, rfl, rfl, rfl, -⟩, -⟩
+    all_goals first
+      | exact absurd bad (by decide)
+      | (rw [readExpr_nil]; exact LInst.linst_skip (.bvar 0) _ rfl rfl)
+
 end VLean.K.Judgment.Projection
