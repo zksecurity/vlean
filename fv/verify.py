@@ -866,6 +866,14 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Expressions.Batch.readsSort",
             "VLean.K.Expressions.Batch.readsLeaves",
         ],
+        "Proof.K.Judgment.Meaning": [
+            "VLean.K.Judgment.defEq_import",
+            "VLean.K.Judgment.Exported.meaning",
+            "VLean.K.Judgment.Imported.holds",
+            "VLean.K.Judgment.ImportMessage.check",
+            "VLean.K.Judgment.ImportMessage.red",
+            "VLean.K.Judgment.ImportMessage.defeq",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
