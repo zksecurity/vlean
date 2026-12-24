@@ -1,9 +1,10 @@
-import Proof.K.Judgment.Arithmetic.Operands
+import Proof.K.Judgment.Arithmetic.Power
 
 /-! The Red cases of AIR 223 (`group-natural-product`) that end in
 NatProduct and NatAdd requests or in empty literals: `red-nat-mul`,
 `red-nat-gcd-left`, `red-nat-gcd-right`, `red-nat-div`, `red-nat-mod`,
-`red-nat-div-zero` and `red-nat-mod-zero`. -/
+`red-nat-div-zero` and `red-nat-mod-zero`. The cases of
+`Rule::power_reduction` are in `Power`. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Arithmetic
@@ -241,9 +242,9 @@ theorem modZero_row (h : Active params events modZero r)
     left right ops.leftSteps ops.leftSkips ops.rightSteps ops.rightSkips zero rfl cl
 
 include store literals ranks levels reads in
-/-- The Red cases of AIR 223 other than `red-nat-pow` (selector 10) and
-`red-nat-pow-base` (11). Every reduction that a row reads comes from the
-judgments below the rank of its conclusion. -/
+/-- The Red cases of AIR 223 other than `red-nat-pow` (selector 10). Every
+reduction that a row reads comes from the judgments below the rank of its
+conclusion. -/
 theorem red_product_row {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat}
     {out : List Event} {x y rank : F}
     (inventory : checkInventory key = true)
@@ -251,7 +252,7 @@ theorem red_product_row {route : Route} {a : Air} {trace : Trace} {pv : Array F}
     (decl : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, rank])
     (selected : route.air = 223)
-    (covered : route.gate ∉ [Gate.grouped 10, .grouped 11])
+    (covered : route.gate ∉ [Gate.grouped 10])
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
     Red Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) := by
   have mem : route ∈ routes.filter (fun t => t.air == 223) :=
@@ -264,7 +265,10 @@ theorem red_product_row {route : Route} {a : Air} {trace : Trace} {pv : Array F}
     obtain ⟨rfl, rfl, rfl⟩ := message_eq values
     exact mul_row store literals ranks levels routing reads h decl ih
   · exact absurd (by simp) covered
-  · exact absurd (by simp) covered
+  · obtain ⟨h, values⟩ := active_of_provider (m := powBase) inventory
+      (by simp [members, multiplication]) routing provider rfl rfl rfl
+    obtain ⟨rfl, rfl, rfl⟩ := message_eq values
+    exact powBase_row store literals ranks levels routing reads h decl ih
   · obtain ⟨h, values⟩ := active_of_provider (m := gcdLeft) inventory
       (by simp [members, multiplication]) routing provider rfl rfl rfl
     obtain ⟨rfl, rfl, rfl⟩ := message_eq values

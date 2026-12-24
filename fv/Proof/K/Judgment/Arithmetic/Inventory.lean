@@ -23,8 +23,8 @@ set_option autoImplicit false
 namespace VLean.K.Judgment.Arithmetic
 open Swirl
 open LevelNorm (Member Split on eq need natural)
-open Normal (record)
-open Stuck (OptionalRed child boolPoly)
+open Normal (record tagTests)
+open Stuck (OptionalRed child boolPoly gated)
 open LiteralTyping (pinned)
 local notation "c" => Swirl.Expr.cur
 local notation "k" => Swirl.Expr.lit
@@ -138,6 +138,42 @@ def Positive.zeros (p : Positive) (sel : Nat) : List Swirl.Expr :=
 
 def Positive.split (p : Positive) (sel : Nat) : Split :=
   ⟨c sel *ₑ c (p.bit + 1), p.previous, p.bit + 2, p.bit + 3⟩
+
+/-- `Rule::le` of a column and a constant, and `Rule::lt` as `Rule::le` of
+the predecessor of the constant: the difference has its two limbs at `low`
+and the next column. -/
+def atMost (sel col : Nat) (bound : F) (low : Nat) : Split :=
+  ⟨c sel, k bound +ₑ c col *ₑ k (-1), low, low + 1⟩
+
+/-- `Rule::product_digit` at index zero or one under the gate of the row:
+the limb of the literal at `id` with the count at `count`, in the column
+`value`. `Spec::less_than` of the index and the count takes the columns
+`bit` to `bit + 5`, the flag and its copy under the gate first, and the
+gate of the NatDigit request is the column `bit + 6`. Without the request
+the limb is zero. -/
+structure Digit where
+  id : Nat
+  count : Nat
+  second : Bool
+  value : Nat
+  bit : Nat
+  deriving DecidableEq
+
+def Digit.index (g : Digit) : F := if g.second then 1 else 0
+
+def Digit.zeros (g : Digit) (sel : Nat) : List Swirl.Expr :=
+  [boolPoly sel g.bit, eq sel g.bit (c (g.bit + 1)), eq sel g.bit (c (g.bit + 6)),
+    (c sel *ₑ (k 1 +ₑ c (g.bit + 6) *ₑ k (-1))) *ₑ c g.value]
+
+def Digit.request (g : Digit) (sel : Nat) : Interaction :=
+  gated sel (c (g.bit + 6)) 95 [c g.id, k g.index, c g.value]
+
+def Digit.splits (g : Digit) (sel : Nat) : List Split :=
+  [⟨c sel *ₑ c (g.bit + 1), (if g.second then k (-2) else k (-1)) +ₑ c g.count,
+      g.bit + 2, g.bit + 3⟩,
+    ⟨c sel *ₑ (k 1 +ₑ c (g.bit + 1) *ₑ k (-1)),
+      if g.second then k 1 +ₑ c g.count *ₑ k (-1) else c g.count *ₑ k (-1),
+      g.bit + 4, g.bit + 5⟩]
 
 /-- The columns of `Rule::natural_reduction`: the literals `A` and `B`, the
 arguments and their reducts, the slot of the operator, the subject
@@ -482,8 +518,31 @@ def gcdRight : Member :=
       need 13 96 [c 150, c 105, c 168, (Largest.mk 152 107 170 232).value, k 0]] ++ gcdProducts 13)
     ((Largest.mk 152 107 170 232).splits 13)
 
+/-- The high limb of the exponent of `red-nat-pow-base`. -/
+def powBaseHigh : Digit := ⟨27, 29, true, 126, 196⟩
+
+/-- The low limb of the base of `red-nat-pow-base`. -/
+def powBaseLow : Digit := ⟨18, 20, false, 96, 207⟩
+
+/-- `red-nat-pow-base` (`Rule::power_reduction`). Fields da 96, e 99,
+e_prime 108, f 117, hi 126, lo 129, op 132, t 141 and rank 150. The
+exponent has at most two limbs and its high limb is below 256. The base
+has at most one limb, which is at most one. Column 218 is the zero test of
+the count of the exponent: there the bounded result is the literal with
+the single limb one, and otherwise it has the identifier of the base. -/
+def powBase : Member :=
+  (productHeader 11 99 108 117 132 141 150 1200).member 223 279
+    (eq 11 109 (k 9) :: powBaseHigh.zeros 11 ++ powBaseLow.zeros 11 ++ tagTests 11 (c 29) 216 217 ++
+      [eq 11 216 (c 218), (c 11 *ₑ c 218) *ₑ (c 110 -ₑ k 1),
+        (c 11 *ₑ (k 1 +ₑ c 218 *ₑ k (-1))) *ₑ (c 108 -ₑ c 18)])
+    [need 11 102 [c 108], powBaseHigh.request 11, powBaseLow.request 11,
+      gated 11 (c 218) 95 [c 108, k 0, k 1]]
+    ([atMost 11 29 2 187, atMost 11 126 255 203, atMost 11 20 1 205, atMost 11 96 1 214] ++
+      powBaseHigh.splits 11 ++ powBaseLow.splits 11)
+
 /-- The Red providers of AIR 223 that the proofs cover. -/
-def multiplication : List Member := [mul, gcdLeft, gcdRight, div, mod, divZero, modZero]
+def multiplication : List Member :=
+  [mul, powBase, gcdLeft, gcdRight, div, mod, divZero, modZero]
 
 def members : List Member := comparison ++ difference ++ multiplication
 

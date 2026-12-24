@@ -14,11 +14,12 @@ open Core.Arithmetic Core.Primitive
 open Application (Store ExprRequest)
 open LevelNorm (Split on eq need natural)
 open Normal (Active record)
-open Stuck (OptionalRed child boolPoly)
+open Stuck (OptionalRed child boolPoly gated)
 open LiteralTyping (pinned ReadsPin)
 local notation "c" => Swirl.Expr.cur
 local notation "k" => Swirl.Expr.lit
 local infixl:65 " +ₑ " => Swirl.Expr.add
+local infixl:70 " *ₑ " => Swirl.Expr.mul
 
 /-- What the unit requests of an arithmetic reduction row state, apart
 from the stores, the judgments and the ConstType facts.
@@ -177,6 +178,50 @@ theorem Operands.red {b : Binary} {cls : Nat} {x y : Literal} {left right : Read
   exact Recursive.baseFull (row cl)
 
 variable {m : LevelNorm.Member}
+
+/-- A limb is below the base, and the limb past the end of a literal is
+zero. -/
+theorem digit_lt (xs : Digits) (i : Nat) : digit xs i < 16777216 := (xs[i]?.getD 0).isLt
+
+theorem digit_of_le {xs : Digits} {i : Nat} (past : xs.length ≤ i) : digit xs i = 0 := by
+  unfold digit
+  rw [List.getElem?_eq_none past]
+  rfl
+
+/-- `Rule::product_digit`: the column of the gadget holds the limb of the
+literal at the index of the gadget, which is zero past the end. -/
+theorem digitAt (h : Active params events m r) (reads : Reads params d Γ.1 traces events)
+    {g : Digit} {x : Literal} (read : readExpr d traces (cell r.cur g.id) = x.expr)
+    (length : x.digits.length = (cell r.cur g.count).val)
+    (bound : (cell r.cur g.count).val < 2 ^ 28)
+    (zs : ∀ e ∈ g.zeros m.selector, e ∈ m.zeros) (sent : g.request m.selector ∈ m.reads)
+    (ss : ∀ s ∈ g.splits m.selector, s ∈ m.splits) :
+    digit x.digits g.index.val = (cell r.cur g.value).val := by
+  obtain ⟨b, isBit⟩ := Stuck.bit h (col := g.bit) (zs _ (by simp [Digit.zeros]))
+  have less : cell r.cur g.bit = cell r.cur (g.bit + 1) :=
+    h.column (rhs := c (g.bit + 1)) (zs _ (by simp [Digit.zeros]))
+  have gate : cell r.cur g.bit = cell r.cur (g.bit + 6) :=
+    h.column (rhs := c (g.bit + 6)) (zs _ (by simp [Digit.zeros]))
+  cases b
+  · have off : cell r.cur (g.bit + 1) = 0 := less.symm.trans isBit
+    have closed : cell r.cur (g.bit + 6) = 0 := gate.symm.trans isBit
+    have range := h.bound (s := ⟨c m.selector *ₑ (k 1 +ₑ c (g.bit + 1) *ₑ k (-1)),
+        if g.second then k 1 +ₑ c g.count *ₑ k (-1) else c g.count *ₑ k (-1),
+        g.bit + 4, g.bit + 5⟩) (ss _ (by simp [Digit.splits]))
+      (by simp only [total, h.live, off]; decide)
+    have short : (cell r.cur g.count).val ≤ g.index.val :=
+      Expressions.le28 bound range (by
+        unfold Digit.index
+        cases g.second <;> simp only [total, ite_true, ite_false, Bool.false_eq_true] <;> grind)
+    have value : cell r.cur g.value = 0 :=
+      Stuck.gated_zero h (gate := k 1 +ₑ c (g.bit + 6) *ₑ k (-1)) (e := c g.value)
+        (zs _ (by simp [Digit.zeros])) (by simp only [total, closed]; decide)
+    rw [value, digit_of_le (length ▸ short)]
+    rfl
+  · have open_ : total params r (c (g.bit + 6)) = 1 := gate.symm.trans isBit
+    have request := Stuck.gated_request h sent open_
+    simp only [List.map_cons, List.map_nil, total] at request
+    exact reads.digit request read
 
 /-- The literal result of an arithmetic row that sends a NatBounded
 request for it. -/

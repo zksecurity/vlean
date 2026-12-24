@@ -22,10 +22,10 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {d : Decoders} {Γ : Context}
 
 /-- The Red providers of AIRs 222 and 223 that these proofs leave open:
-`red-nat-shift-left`, `red-nat-shift-right`, `red-nat-shift-right-zero`,
-`red-nat-pow` and `red-nat-pow-base`. -/
+`red-nat-shift-left`, `red-nat-shift-right`, `red-nat-shift-right-zero`
+and `red-nat-pow`. -/
 def remaining : List (Nat × Gate) :=
-  [(222, .grouped 4), (222, .grouped 5), (222, .grouped 7), (223, .grouped 10), (223, .grouped 11)]
+  [(222, .grouped 4), (222, .grouped 5), (222, .grouped 7), (223, .grouped 10)]
 
 /-- The Red cases of AIRs 221, 222 and 223 outside `remaining`. -/
 theorem red_arithmetic_row {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat}
@@ -55,6 +55,6 @@ theorem red_arithmetic_row {route : Route} {a : Air} {trace : Trace} {pv : Array
       (fun mem => covered ?_) ih
     rw [air]
     simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
-    rcases mem with gate | gate <;> simp [remaining, gate]
+    simp [remaining, mem]
 
 end VLean.K.Judgment.Arithmetic

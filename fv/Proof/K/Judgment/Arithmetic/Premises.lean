@@ -248,6 +248,12 @@ theorem nonzero (h : Active params events m r) {col low : Nat}
   simp only [total, empty] at previous
   exact absurd previous (by decide)
 
+/-- `Rule::le` of a 28-bit column and a constant. -/
+theorem atMost_le (h : Active params events m r) {col low : Nat} {n : F}
+    (split : atMost m.selector col n low ∈ m.splits) (bound : (cell r.cur col).val < 2 ^ 28) :
+    (cell r.cur col).val ≤ n.val :=
+  Expressions.le28 bound (h.bound split h.live) (by simp only [atMost, total]; grind)
+
 /-- `Spec::less_than` with a zero left operand, forced to hold: a 28-bit
 value whose predecessor is range checked is positive. -/
 theorem positive (h : Active params events m r) {p : Positive} {value : F}
