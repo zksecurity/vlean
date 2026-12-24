@@ -1,3 +1,4 @@
+import Proof.K.Nested.Formation.Containers
 import Proof.K.Nested.Formation.Members
 import Proof.K.Nested.Formation.Block
 import Proof.K.Nested.Formation.ClassTables
@@ -25,7 +26,7 @@ structure Checks (key : OracleCircuit) : Prop where
   gates : Gates.checkInventory key = true
   never : Substitution.checkNever key = true
   walk : RootWalk.HelperChecks key
-  fields : RootWalk.checkFields key = true
+  walkRows : RootWalk.checkInventory key = true
   classes : Classes.checkInventory key = true
   helpers : Classes.HelperChecks key
   gen : Generator.Checks key
@@ -52,6 +53,7 @@ theorem formed_of_header (inv : Checks key)
     (good : ¬Bad log) (store : Judgment.StoreFacts d refs log traces events)
     (source : View.SourceObservations before d events)
     (tests : Occur.SlotTests params events d) (scans : Generator.ScanTests events d)
+    (slots : SlotEquality events d)
     (row : Header.Row key params pvs traces events Header.hdr j r)
     (base : Header.Recovers key params pvs traces events r H)
     (tables : HeaderRest.Recovers key params pvs traces events r T)
@@ -67,12 +69,18 @@ theorem formed_of_header (inv : Checks key)
     Typing.BlockScope before p →
     Tables.ViewInputs key params pvs traces events d b f src p w roots ctors →
     RootWalk.MaterializedCtors events d traces b f src →
-    Classes.SourceReads events d traces b f src.environment →
+    Select.Materialized events d traces b f src →
+    View.NegativeReads d events before f.val →
     Formed events d traces b f roles src p w := by
-  intro p w b f prior scope views included sourceReads
+  intro p w b f prior scope views included former negative
+  have fields : RootWalk.checkFields key = true := by
+    have checked := inv.walkRows
+    simp only [RootWalk.checkInventory, Bool.and_eq_true] at checked
+    simp only [checked]
   let decl := ClassTables.constructorDecl src.environment p
   have header := HeaderRest.base_check inv.tables.header
   have set := Typing.setting_of_batch inv.members.judgment inv.members.typing batch store
+  have sourceReads := classSource set inv.walk inv.walkRows slots views source negative former included roles
   have same := Typing.withLevels_eq set.readLevel set.readLevels
   have rep := HeaderRest.witness_represents d traces r H T p decl
   have data := Header.publicBlock_represents names isK set.store header inv.tables.get set.readLevels
@@ -84,7 +92,7 @@ theorem formed_of_header (inv : Checks key)
   have entry := SealMembers.entryReads_of_header set inv.members.typing inv.members.header row base
     names isK (w := w) rep.sort rep.params
   have reads := memberReads (roles := roles) inv.members batch replay compress good store facts scope
-    source tests entry inv.walk inv.fields
+    source tests entry inv.walk fields
   have members := reads.closed (closed_of_certified batch inv.gates certified)
   have scalar := Gates.scalarClauses_of_released set.store inv.gates header inv.tables.get
     set.readLevels inv.tables.levels inv.never row base released names isK (witnessReads rep set.readLevel)
@@ -131,6 +139,7 @@ theorem formed_of_certified (inv : Checks key)
     (good : ¬Bad log) (store : Judgment.StoreFacts d refs log traces events)
     (source : View.SourceObservations before d events)
     (tests : Occur.SlotTests params events d) (scans : Generator.ScanTests events d)
+    (slots : SlotEquality events d)
     (certified : Gates.Sent events 408 [block, first]) :
     ∃ j r H T, Header.Row key params pvs traces events Header.hdr j r ∧
       cell r.cur 56 = block ∧ cell r.cur 80 = first ∧
@@ -145,14 +154,15 @@ theorem formed_of_certified (inv : Checks key)
         Typing.BlockScope before p →
         Tables.ViewInputs key params pvs traces events d block first src p w roots ctors →
         RootWalk.MaterializedCtors events d traces block first src →
-        Classes.SourceReads events d traces block first src.environment →
+        Select.Materialized events d traces block first src →
+        View.NegativeReads d events before first.val →
         Formed events d traces block first roles src p w := by
   obtain ⟨j, r, H, row, rfl, rfl, base, _, released⟩ :=
     Gates.gates_of_certified batch inv.gates (HeaderRest.base_check inv.tables.header) certified
   obtain ⟨T, tables⟩ := HeaderRest.tables_of_header batch inv.tables.header row
   refine ⟨j, r, H, T, row, rfl, rfl, base, tables, released, ?_⟩
   intro names isK roots ctors
-  exact formed_of_header inv batch replay compress good store source tests scans row base tables
+  exact formed_of_header inv batch replay compress good store source tests scans slots row base tables
     certified released names isK
 
 end VLean.K.Nested.Formation
