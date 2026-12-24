@@ -1676,6 +1676,10 @@ def check_proof_theorems(extra, sandboxed):
         ],
         "Proof.EndToEnd.QueryBound": [
             "VLean.EndToEnd.errorBound_le_closed",
+            "VLean.EndToEnd.errorBound_ge_triangular",
+            "VLean.EndToEnd.errorBound_le_linear_of_cap",
+            "VLean.EndToEnd.errorBound_linear",
+            "VLean.EndToEnd.errorBound_linear_60",
             "VLean.EndToEnd.errorBound_lt_two_to_neg_128",
             "VLean.EndToEnd.theoremRow_bound_128",
         ],

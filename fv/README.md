@@ -354,8 +354,14 @@ The game sums these fractions over the first `min(q, N²)` pairs and caps the
 sum at one. [QueryBound](Proof/EndToEnd/QueryBound.lean) proves that for
 `q ≤ Q ≤ N²` the sum is at most `Q(Q+1)N / (2(N² + 1 - Q))`. In particular
 the error is strictly below `2^(-128)` for at most `2^60` distinct pairs.
-This applies today to acceptance without a matching theorem row under
-the static key checks. Extending it to acceptance without a joint model
+Two linear estimates follow as well. The error is at most `q / 2^124`
+for all budgets and at most `q / 2^188` for `q ≤ 2^60`. Both round the
+per-pair cost up to a fixed rate. Before the cap at one the sum is at
+least `q(q+1) / (2N)` for `q ≤ N²`. This lower bound concerns the sum
+alone. A repeated digest need not lead to an accepted false claim.
+
+The upper bounds apply today to acceptance without a matching theorem row
+under the static key checks. Extending it to acceptance without a joint model
 requires the deterministic admission proof below.
 
 ### What Lean checks today

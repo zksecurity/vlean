@@ -28,6 +28,56 @@ theorem errorBound_le_closed {q Q : Nat} (cap : q ≤ Q) (fits : Q ≤ N * N) :
   have earlier := Finset.mem_range.mp hi
   exact ENNReal.div_le_div le_rfl (Nat.cast_le.mpr (by omega))
 
+/-- A lower bound on the numerical expression only. It gives no lower
+bound on the probability of accepting a claim without a model. -/
+theorem errorBound_ge_triangular {q : Nat} (fits : q ≤ N * N) :
+    min 1 ((↑(q * (q + 1) / 2) : ℝ≥0∞) / ↑N) ≤ errorBound q := by
+  have pos : (N : ℝ≥0∞) ≠ 0 := by exact_mod_cast (show N ≠ 0 by decide)
+  unfold errorBound
+  apply min_le_min le_rfl
+  rw [min_eq_left fits, ← target_sum, Nat.cast_sum, div_eq_mul_inv, Finset.sum_mul]
+  refine Finset.sum_le_sum fun i _ => ?_
+  rw [← div_eq_mul_inv, Nat.cast_add, Nat.cast_one, ← ENNReal.mul_div_mul_right _ _ pos
+    (ENNReal.natCast_ne_top _)]
+  exact ENNReal.div_le_div le_rfl (by rw [← Nat.cast_mul]; exact Nat.cast_le.mpr (Nat.sub_le _ _))
+
+/-- Charge a fixed amount per distinct pair up to Q. The rate depends on
+Q, since a fresh digest has to avoid up to Q earlier targets. -/
+theorem errorBound_le_linear_of_cap {q Q k : Nat} (cap : q ≤ Q) (fits : Q ≤ N * N)
+    (pos : 0 < k) (rate : k * (Q + 1) * N ≤ 2 * (N * N + 1 - Q)) :
+    errorBound q ≤ (q : ℝ≥0∞) / ↑k := by
+  have hd : (↑(N * N + 1 - q : Nat) : ℝ≥0∞) ≠ 0 := by
+    exact_mod_cast (show N * N + 1 - q ≠ 0 by omega)
+  have hk : (↑k : ℝ≥0∞) ≠ 0 := by exact_mod_cast Nat.ne_of_gt pos
+  refine le_trans (errorBound_le_closed le_rfl (cap.trans fits)) ?_
+  rw [ENNReal.le_div_iff_mul_le (.inl hk) (.inl (ENNReal.natCast_ne_top _)),
+    mul_comm _ (↑k : ℝ≥0∞), ← mul_div_assoc, ENNReal.div_le_iff hd (ENNReal.natCast_ne_top _),
+    ← Nat.cast_mul, ← Nat.cast_mul, Nat.cast_le]
+  apply Nat.le_of_mul_le_mul_right _ (by decide : 0 < 2)
+  calc
+    _ = k * (q * (q + 1) / 2 * 2) * N := by ring
+    _ ≤ k * (q * (Q + 1)) * N := Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _
+      ((Nat.div_mul_le_self _ _).trans (Nat.mul_le_mul_left q (Nat.succ_le_succ cap))))
+    _ = q * (k * (Q + 1) * N) := by ring
+    _ ≤ q * (2 * (N * N + 1 - q)) := Nat.mul_le_mul_left q
+      (rate.trans (Nat.mul_le_mul_left _ (Nat.sub_le_sub_left cap _)))
+    _ = _ := by ring
+
+theorem errorBound_linear_60 {q : Nat} (cap : q ≤ 2 ^ 60) :
+    errorBound q ≤ (q : ℝ≥0∞) / 2 ^ 188 := by
+  rw [← Nat.cast_ofNat (R := ℝ≥0∞) (n := 2), ← Nat.cast_pow]
+  exact errorBound_le_linear_of_cap cap (by decide) (by decide) (by decide)
+
+/-- A single linear upper bound over the full range of budgets. -/
+theorem errorBound_linear (q : Nat) : errorBound q ≤ (q : ℝ≥0∞) / 2 ^ 124 := by
+  rw [← Nat.cast_ofNat (R := ℝ≥0∞) (n := 2), ← Nat.cast_pow]
+  by_cases cap : q ≤ 2 ^ 124
+  · exact errorBound_le_linear_of_cap cap (by decide) (by decide) (by decide)
+  refine le_trans (min_le_left _ _) ?_
+  rw [ENNReal.le_div_iff_mul_le (.inl (by positivity)) (.inl (ENNReal.natCast_ne_top _)),
+    one_mul, Nat.cast_le]
+  exact le_of_not_ge cap
+
 theorem errorBound_lt_two_to_neg_128 {q : Nat} (cap : q ≤ 2 ^ 60) :
     errorBound q < 1 / 2 ^ 128 := by
   refine lt_of_le_of_lt (errorBound_le_closed cap (by decide)) ?_
