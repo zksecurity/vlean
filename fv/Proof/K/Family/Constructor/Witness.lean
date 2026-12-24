@@ -317,7 +317,7 @@ private theorem below_empty (key : OracleCircuit) (pvs : List (Array F)) (d : Po
   exact ⟨fun _ h => (none h).elim, fun _ h => (none h).elim, fun _ h => (none h).elim,
     fun _ h => (none h).elim⟩
 
-private theorem slot_none (id : F) : Address.read store id = [] := by
+private theorem slot_none (id : F) : Address.read store id = [id] := by
   rw [Address.read, dite_eq_right]
   rintro ⟨fields, t, j, read⟩
   have at' := read.traceAt
@@ -329,8 +329,9 @@ private theorem known (d : Decoders) (s : Nat) :
     Tele.Known #[] store events d (fun _ => none) s := by
   intro id rest _ _
   rw [slot_none]
-  have ne (start : Nat) : ([] : List F) ≠ ExportCore.paramDigest #[] start := by
-    simp [ExportCore.paramDigest]
+  have ne (start : Nat) : ([id] : List F) ≠ ExportCore.paramDigest #[] start := by
+    intro eq
+    simpa [ExportCore.paramDigest] using congrArg List.length eq
   exact ⟨fun h => (ne _ h).elim, fun h => (ne _ h).elim, fun h => (ne _ h).elim,
     fun h => (ne _ h).elim, fun _ _ _ _ => rfl⟩
 
