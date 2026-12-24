@@ -1,5 +1,6 @@
 import Proof.K.Nested.Close.Map
 import Proof.K.Nested.Occur
+import Proof.K.Nested.Replace
 import Proof.K.Nested.RootWalk.Contains
 import Proof.K.Nested.RootWalk.Inventory
 import Proof.K.Nested.Select.Fields
@@ -255,6 +256,19 @@ theorem terms_concat
     readA B d traces out = readA B d traces xs ++ readA B d traces ys := by
   have read := Judgment.Stuck.readsConcat store checks.apart.infer.concat sent
   simp only [readA, Shift.readTerms, read, List.map_append]
+
+/-- Replacing whole member applications is con-leche's `nestCanonSub`. -/
+theorem replaceApps_of_request
+    (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
+    (checks : HelperChecks key) (slots : Function.Injective d.slot) {e names us n out : F}
+    (sent : Unit events 179 [e, names, us, 0, n, out]) :
+    readE B d traces out = (readE B d traces e).replaceApps
+      (ConLeche.nestCanonSub (readN B d traces names) (readL B traces us) n.val) 0 n.val :=
+  Replace.npRepApps_of_request store checks.repApps checks.placeholders checks.apart.infer.get
+    checks.apart.infer.take checks.apart.infer.concat
+    (Replace.memberReads_of_inventory store checks.apart.member slots) checks.apart.infer.levels
+    checks.apart.levelNeq checks.apart.infer.levelConcat checks.apart.levelArrayNeq rfl rfl B.names
+    (Apart.bundle_constants B) (Apart.bundle_levels_injective B) sent
 
 /-- Closing a telescope is con-leche's `closeTelescope`. -/
 theorem close_of_request
