@@ -1,7 +1,7 @@
 import Proof.K.Judgment.Requests
 
-/-! Static requirements on four DefEq rule AIRs of the exported K circuit:
-symmetry (171), reduction (172), application (173) and sorts (176).
+/-! Static requirements on six DefEq rule AIRs of the exported K circuit:
+symmetry (171), reduction (172), application (173), binders (174 and 175) and sorts (176).
 Columns and polynomials follow `Rule::equality`, `Rule::strict`,
 `Rule::premise_when`, `Rule::defeq_optional` and `Rule::defeq_conclusion`
 in `crates/vlean-circuit/src/rule.rs`, with `Spec::lt`, `Spec::is_zero`
@@ -38,6 +38,7 @@ structure Split where
   value : Swirl.Expr
   low : Nat
   high : Nat
+  deriving DecidableEq
 
 def Split.matches (s : Split) (a : Air) : Bool :=
   Range.splitMatches a s.gate s.value (.cur s.low) (.cur s.high)
@@ -117,7 +118,43 @@ def sort : Rule where
     ⟨142, [.cur 29, .cur 19], .cur 0, 1⟩, ⟨142, [.cur 36, .cur 19], .cur 0, 1⟩]
   splits := []
 
-def rules : List Rule := [symm, red, app, sort]
+/-- AIR 174 carries two extra type records for the body comparison.
+All columns from the left binder through the body rank shift by 18. -/
+def offset (lam : Bool) : Nat := if lam then 18 else 0
+
+def slack (depth bound lo hi : Nat) : Split :=
+  ⟨.cur 0, .add (.cur depth) (.mul (.cur bound) (.lit (-1))), lo, hi⟩
+
+def binder (lam : Bool) : Rule :=
+  let n := offset lam
+  let tag : Swirl.Expr := .lit (if lam then 5 else 6)
+  { header := ⟨if lam then 174 else 175, n+19, n+35, n+72, n+107, n+102, n+103, n+104⟩
+    zeros :=
+      [eq (n+20) tag, eq (n+21) (.cur 1), eq (n+22) (.cur (n+54)),
+       eq (n+36) tag, eq (n+37) (.cur 10), eq (n+38) (.cur (n+75)),
+       eq (n+94) (.lit 1), eq (n+95) (.cur (n+44)), eq (n+96) (.cur 1),
+       guardedZero 0 (.cur (n+48)), eq (n+29) (.lit 1), eq (n+30) (.cur (n+47)),
+       eq (n+31) (.cur (n+93)), guardedZero 0 (.cur (n+24)), guardedZero 0 (.cur (n+40))] ++
+      optional 1 10 (n+108) (n+110) ++ optional (n+63) (n+84) (n+118) (n+120) ++
+      (if lam then optional 19 28 148 150 else [])
+    reads :=
+      [record 3 (n+19) 9, record 3 (n+35) 9, record 3 (n+93) 9, record 5 (n+28) 7,
+       record 5 (n+47) 7,
+       ⟨21, [.cur 1, .cur 10, .cur (n+107), .cur (n+111)], .cur (n+110), 1⟩,
+       ⟨10, [.cur (n+54), .cur (n+28), .lit 0, .cur (n+63)], .cur 0, 1⟩,
+       ⟨10, [.cur (n+75), .cur (n+28), .lit 0, .cur (n+84)], .cur 0, 1⟩,
+       ⟨21, [.cur (n+63), .cur (n+84), .cur (n+107), .cur (n+121)], .cur (n+120), 1⟩] ++
+      (if lam then [⟨18, [.cur 81, .cur 19, .cur 142], .cur 138, 1⟩,
+        ⟨18, [.cur 102, .cur 28, .cur 145], .cur 138, 1⟩,
+        ⟨21, [.cur 19, .cur 28, .lit 0, .cur 151], .cur 150, 1⟩] else [])
+    splits :=
+      [childSplit (n+110) (n+102) (n+111) (n+112) (n+113),
+       childSplit (n+120) (n+102) (n+121) (n+122) (n+123),
+       slack (n+44) (n+25) (n+114) (n+115), slack (n+44) (n+41) (n+116) (n+117)] ++
+      (if lam then [childSplit 138 120 142 143 144, childSplit 138 120 145 146 147,
+        childSplit 150 120 151 152 153] else []) }
+
+def rules : List Rule := [symm, red, app, sort, binder true, binder false]
 
 def Rule.matches (rule : Rule) (a : Air) : Bool :=
   a.id == rule.header.air &&
