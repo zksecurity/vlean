@@ -3057,6 +3057,41 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Nested.Generator.Witness": [
             "VLean.K.Nested.Generator.reads_satisfiable",
         ],
+        "Proof.K.Slot.QuotientNames": [
+            "VLean.K.Slot.QuotientNames.name_of_request",
+            "VLean.K.Slot.QuotientNames.public_of_pin",
+            "VLean.K.Slot.QuotientNames.same_id",
+        ],
+        "Proof.K.History.NestedReader": [
+            "VLean.K.History.Batch.address_length",
+            "VLean.K.History.Batch.nested_slot",
+            "VLean.K.History.Batch.nested_injective",
+            "VLean.K.History.Batch.nested_expr",
+            "VLean.K.History.Batch.nested_array",
+        ],
+        "Proof.K.Nested.HeaderRest": [
+            "VLean.K.Nested.HeaderRest.tables_of_read",
+            "VLean.K.Nested.HeaderRest.entries_of_read",
+        ],
+        "Proof.K.Nested.HeaderRest.Consumers": [
+            "VLean.K.Nested.HeaderRest.entriesUnique",
+            "VLean.K.Nested.HeaderRest.witness_represents",
+            "VLean.K.Nested.HeaderRest.memberCode_memberOf",
+            "VLean.K.Nested.HeaderRest.Represents.class_read",
+            "VLean.K.Nested.HeaderRest.Represents.classCtor_read",
+            "VLean.K.Nested.HeaderRest.Represents.genCtor_read",
+            "VLean.K.Nested.HeaderRest.Represents.kind_read",
+            "VLean.K.Nested.HeaderRest.Represents.slot_read",
+            "VLean.K.Nested.HeaderRest.Represents.ih_read",
+            "VLean.K.Nested.HeaderRest.tableReads",
+            "VLean.K.Nested.HeaderRest.levelNames_injective",
+            "VLean.K.Nested.HeaderRest.entryReads",
+        ],
+        "Proof.K.Nested.HeaderRest.Selection": [
+            "VLean.K.Nested.HeaderRest.selectRows",
+            "VLean.K.Nested.HeaderRest.outsideCls",
+            "VLean.K.Nested.HeaderRest.outsideArrays",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

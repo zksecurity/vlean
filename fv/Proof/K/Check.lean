@@ -1,3 +1,5 @@
+import Proof.K.Nested.HeaderRest.Check
+import Proof.K.Slot.QuotientNames
 import Proof.K.Nested.Generator.Check
 import Proof.K.Nested.Iota.Check
 import Proof.K.Nested.Classes.Check
@@ -281,6 +283,7 @@ def checkConcrete : IO Unit := do
   Nested.Typing.checkConcrete candidate
   Nested.Apart.checkConcrete candidate
   Nested.Header.checkConcrete candidate
+  Nested.HeaderRest.checkConcrete candidate
   Nested.Generator.checkConcrete candidate
   Nested.Iota.checkConcrete candidate
   Nested.Classes.checkConcrete candidate
@@ -340,6 +343,8 @@ def checkConcrete : IO Unit := do
   unless Slot.Reserved.checkInventory candidate && Slot.Reserved.checkMutations candidate &&
       Slot.Reserved.checkBusMutations candidate do
     throw <| IO.userError "K reserved slot name, address or bus checks failed"
+  unless Slot.QuotientNames.checkInventory candidate && Slot.QuotientNames.checkMutations candidate do
+    throw <| IO.userError "K quotient slot names did not match"
   unless Slot.PublicNames.checkInventory candidate && Slot.PublicNames.checkMutations candidate do
     throw <| IO.userError "K public slot name checks failed"
   unless Judgment.Iota.checks candidate do
