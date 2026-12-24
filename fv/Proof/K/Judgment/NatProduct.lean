@@ -6,9 +6,10 @@ import Proof.K.Judgment.NatAdd.Literal
 buses 97 and 100 of the exported K circuit.
 
 `product` and `power` have the statements of the fields `product` and
-`power` of `Arithmetic.Reads`. They hold for every set of decoders whose
-expression store satisfies the batch (`Application.Store`), under three
-assumptions.
+`power` of `Arithmetic.Reads`. They hold for every set of decoders with the
+facts of `Application.Store`: a satisfied batch, the expression and array
+store inventories of the key, and decoders that agree with the traces.
+They have three further assumptions.
 
 * `checkInventory key = true`: the layout of the nine providers of the
   buses 97, 100, 103 and 104 on AIR 223. `#guard` checks it on the
@@ -19,7 +20,8 @@ assumptions.
   identifiers that have a unit NAT record. It follows from the field
   `digit` of `Arithmetic.Reads` (`ReadsDigit.recorded`). For the production
   decoders it follows from the digit provider (`recordedDigit`), under the
-  commit inventory, the logged compressions and a log without a collision.
+  commit inventory, a transcript entry for each unit compression request,
+  and a transcript without a zero output or a collision.
 
 The NatAdd and NatWords unit properties are not used. -/
 
