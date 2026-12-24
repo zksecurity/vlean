@@ -34,11 +34,14 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
     let body := need 6 418 [.cur 22, .cur 52, .cur 55, .add (.lit 1) (.cur 40), .cur 31]
     { a with interactions := a.interactions.map fun i =>
         if i == body then need 6 418 [.cur 22, .cur 52, .cur 55, .cur 40, .cur 31] else i }
-  rejectMutation key 238 "unregistered positive provider on the lift bus" fun a =>
+  rejectMutation key 238 "unregistered provider on the lift bus" fun a =>
     { a with interactions := ⟨167, [.cur 103, .cur 115, .cur 100, .cur 118], .neg (.cur 215), 0⟩ ::
         a.interactions }
+  rejectMutation key 238 "non-unit requester on the instantiation lift bus" fun a =>
+    { a with interactions := ⟨168, [.cur 103, .cur 124, .cur 100, .cur 115], .lit 2, 1⟩ ::
+        a.interactions }
   IO.println "Matched 12 NpLift, 13 NpInstLift and 9 NpRange providers in the checked candidate key"
-  IO.println "Rejected five mutations of nested lift and range providers"
+  IO.println "Rejected six mutations of nested lift and range providers"
 
 end VLean.K.Nested.Lift
 
@@ -46,4 +49,8 @@ open VLean.K in
 def main : IO Unit := do
   let some key := Generated.decodeCheckedKernel Generated.candidateSlots
     | throw (IO.userError "K candidate slot decoding failed")
+  unless importsAirMatches key && importRoutingMatches key && Exports.checkInventory key &&
+      Stores.checkInventory key && Expressions.checkInventory key &&
+      Arrays.checkInventory key && Arrays.checkGet key do
+    throw (IO.userError "Shared K key or store checks failed")
   Nested.Lift.checkConcrete key
