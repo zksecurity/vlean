@@ -57,13 +57,16 @@ theorem MemberClauses.parameters (clauses : MemberClauses roles src p w)
   obtain ⟨_, opened⟩ := clauses.opened _ (List.mem_map_of_mem mem)
   exact open_length opened
 
-/-- What the certified header row requests: the member loop up to the member
-count, the constructor loop closed there, and the recursion flag. -/
+/-- A read of the scalar header with `nm` members and the recursion flag `rec`. -/
+def HeaderAt (events : List Event) (b first nm rec : F) : Prop :=
+  ∃ q nu np l nr na ns nc nmin nrt nt rp sort isProp : F, Request events 222
+    [b, first, q, nu, np, l, nm, nr, na, ns, nc, nmin, nrt, nt, rp, sort, isProp, rec]
+
+/-- The requests of `np-seal-ok-members` (bus 414) and `np-seal-ok-ctors`
+(buses 415 and 406). Each row makes them next to its own header read. -/
 structure Closed (events : List Event) (b first : F) : Prop where
-  loops : ∃ q nu np l nm nr na ns nc nmin nrt nt rp sort isProp rec : F,
-    Request events 222
-      [b, first, q, nu, np, l, nm, nr, na, ns, nc, nmin, nrt, nt, rp, sort, isProp, rec] ∧
-    Request events 414 [b, first, nm] ∧ Request events 415 [b, first, nm, 0] ∧
+  members : ∃ nm rec, HeaderAt events b first nm rec ∧ Request events 414 [b, first, nm]
+  ctors : ∃ nm rec, HeaderAt events b first nm rec ∧ Request events 415 [b, first, nm, 0] ∧
     Request events 406 [b, first, 0, 0, rec]
 
 /-- **The closed loops establish nine clauses of the relaxed certificate.** -/
@@ -72,8 +75,10 @@ theorem memberClauses_of_requests (set : Setting key params pvs heights traces e
     (typed₁ : Typed events d traces b first 1 before.1 p.original.large (formerBundle roles src p))
     (fields : FieldReads events d traces b first before.1 p.original.large (formerBundle roles src p))
     (closed : Closed events b first) : MemberClauses roles src p w := by
-  obtain ⟨_, _, _, _, nm, _, _, _, _, _, _, _, _, _, _, _, header, members, ctors, flag⟩ := closed.loops
+  obtain ⟨nm, _, ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, header⟩, members⟩ := closed.members
+  obtain ⟨nm', _, ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, header'⟩, ctors, flag⟩ := closed.ctors
   obtain ⟨count, _⟩ := set.entries.header header
+  obtain ⟨count', _⟩ := set.entries.header header'
   have small : p.original.members.length < 2013265921 := by rw [count]; exact nm.isLt
   have member {m : Member} (mem : m ∈ p.original.members) :
       MemberOk before.1 (beforeBundle src p) (formerBundle roles src p) p w m := by
@@ -88,7 +93,7 @@ theorem memberClauses_of_requests (set : Setting key params pvs heights traces e
     obtain ⟨t, inside, value⟩ := List.getElem_of_mem mem
     obtain ⟨t, rfl⟩ := index_cast inside small
     have hit := List.getElem?_eq_some_iff.mpr ⟨inside, value⟩
-    obtain ⟨m₁, hit₁, narrow, checked⟩ := (npCtorOkAll_of_request set ctors).1 t (count ▸ inside)
+    obtain ⟨m₁, hit₁, narrow, checked⟩ := (npCtorOkAll_of_request set ctors).1 t (count' ▸ inside)
     cases Option.some.inj (hit₁.symm.trans hit)
     obtain ⟨j, within, entry⟩ := List.getElem_of_mem among
     obtain ⟨j, rfl⟩ := index_cast within narrow
@@ -105,7 +110,7 @@ theorem memberClauses_of_requests (set : Setting key params pvs heights traces e
     exact all m among
   exact {
     formerTelescopes := fun _ mem => (member mem).telescope
-    recursiveFlag := recursiveFlag_of_requests set header flag
+    recursiveFlag := recursiveFlag_of_requests set header' flag
     ctorHeads := fun _ mem _ among => (ctor mem among).head
     originalMajors := fun _ mem => (member mem).major
     formersTyped := shaped fun _ mem => (member mem).typed
