@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 
 def require(condition, message):
@@ -161,6 +162,15 @@ require(subprocess.check_output([*j0_export, "--", "--recursive"], cwd=root.pare
 require(subprocess.check_output([*j0_export, "--", "--link"], cwd=root.parent) ==
         Path("Proof/L/Generated.lean").read_bytes(),
         "Link export differs from Proof/L/Generated.lean")
+with tempfile.TemporaryDirectory() as output:
+    subprocess.run([*j0_export, "--", "--kernel", output], cwd=root.parent, check=True)
+    kernel_files = {"Generated.lean", "CandidateSlots.lean", "LiteralInventory.md",
+                    *(f"Data{i}.lean" for i in range(16))}
+    require({path.name for path in Path(output).iterdir()} == kernel_files,
+            "Unexpected kernel key export inventory")
+    for name in sorted(kernel_files):
+        require((Path(output) / name).read_bytes() == (Path("Proof/K") / name).read_bytes(),
+                f"Kernel export differs from Proof/K/{name}")
 
 require(list(root.glob("lakefile.*")) == [root / "lakefile.toml"], "Expected only lakefile.toml")
 require(Path("lean-toolchain").read_bytes() == b"leanprover/lean4:v4.36.0\n", "Unexpected lean-toolchain")
@@ -299,6 +309,8 @@ require(not unreachable, f"Trusted sources outside the challenge import closure:
 subprocess.run(["lake", "build", "Spec", "+" + j0_challenge + ":olean"], check=True)
 samples = subprocess.check_output([*j0_export, "--", "--samples"], cwd=root.parent)
 subprocess.run(["lake", "env", "lean", "--run", "CheckJ0.lean"], input=samples, check=True)
+subprocess.run(["lake", "build", "Proof.K.Check"], check=True)
+subprocess.run(["lake", "env", "lean", "--run", "Proof/K/Check.lean"], check=True)
 # Only this external comparison reads the export format. Large literals use
 # con-leche's native parser dependency, which Lake resolves for the platform.
 subprocess.run(["lake", "build", "+ConLeche.Frontend.ExportC:olean",
