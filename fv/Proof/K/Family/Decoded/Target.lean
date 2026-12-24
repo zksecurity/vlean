@@ -136,7 +136,8 @@ theorem rank_of_types (sup : Support key params pvs heights traces events d)
   have agree {bus : Nat} {index : F} {fields fields' : List F} (kind : bus ∈ Stores.storeBuses)
       (left : ((bus, index :: fields), (1 : F)) ∈ events)
       (right : ((bus, index :: fields'), (1 : F)) ∈ events) : fields = fields' :=
-    Stores.lookup_agree store.batch.decoded store.batch.stores store.batch.evaluation balance ext kind left right
+    Stores.lookup_agree store.batch.decoded store.batch.stores store.batch.evaluation balance ext
+      kind left right
   have constants := agree (by decide : 3 ∈ _) (own.active.expr (start := 101) (by decide)).fields
     (entry ▸ (row.active.expr (start := 101) (by decide)).fields)
   have slot : cell e.row.2.cur 29 = cell t.cur 29 :=
@@ -145,7 +146,8 @@ theorem rank_of_types (sup : Support key params pvs heights traces events d)
         (row.active.column (col := 103) (rhs := c 29) (by decide)))
   have left := own.active.record (bus := 7) (start := 29) (width := 24) (by decide)
   have right := row.active.record (bus := 7) (start := 29) (width := 24) (by decide)
-  rw [show ∀ f : Frame, L.cols f.cur 29 24 = cell f.cur 29 :: L.cols f.cur 30 23 from fun _ => rfl] at left right
+  rw [show ∀ f : Frame, L.cols f.cur 29 24 = cell f.cur 29 :: L.cols f.cur 30 23 from fun _ => rfl]
+    at left right
   have records := agree (by decide : 7 ∈ _) (slot ▸ left) right
   have ranks : cell e.row.2.cur 36 = cell t.cur 36 :=
     Option.some.inj (congrArg (fun l : List F => l[6]?) records)
@@ -168,7 +170,8 @@ structure Target (d : Decoders) (traces : List (Option Trace)) (labels : Nat →
   head : readExpr d traces head = recursiveFamily (block d traces labels r es) (member d traces labels e)
   motive : readExpr d traces motive = (memberLayout d traces rest e).motive
   applied : readExpr d traces applied =
-    apps (recursorHead (block d traces labels r es) (member d traces labels e)) (layout d traces rest r es).prefixVars
+    apps (recursorHead (block d traces labels r es) (member d traces labels e))
+      (layout d traces rest r es).prefixVars
   numIndices : (member d traces labels e).numIndices = count.val
 
 theorem target_of_request (sup : Support key params pvs heights traces events d)
@@ -178,7 +181,8 @@ theorem target_of_request (sup : Support key params pvs heights traces events d)
     {recursors ps us prefixVars motives i head motive applied count : F}
     (sent : ((74, [cell r.cur 19, recursors, ps, us, prefixVars, motives, i, head, motive, applied, count]),
       (1 : F)) ∈ events) :
-    ∃ e, Target d traces labels rest r es recursors ps us prefixVars motives i head motive applied count e := by
+    ∃ e, Target d traces labels rest r es recursors ps us prefixVars motives i head motive applied
+      count e := by
   have batch := sup.tele.store.batch
   obtain ⟨m, among, j', a, t, place, live, message⟩ := place_of_request batch
     (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp checked).1).1 (by decide) sent
@@ -193,6 +197,7 @@ theorem target_of_request (sup : Support key params pvs heights traces events d)
   exact ⟨e, at_, same.recursors, same.params, same.universes, same.prefixVars, same.motives,
     Member.family_read sup active (reads_block sealed at_) (reads_member sealed.rows at_),
     Member.motive_read sup active,
-    applied_read sup checked appliedChecked block_ sealed at_, (active.arrayLength sup.tele.store (start := 110) (by decide)).1⟩
+    applied_read sup checked appliedChecked block_ sealed at_,
+    (active.arrayLength sup.tele.store (start := 110) (by decide)).1⟩
 
 end VLean.K.Family.Decoded
