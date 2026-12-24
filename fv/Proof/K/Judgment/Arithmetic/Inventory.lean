@@ -396,7 +396,96 @@ def xor : Member := logical 10 1296 272 2
 def difference : List Member :=
   [sub, subTrunc, beqTrue, beqLess, beqGreater, shiftLeftZero, land, lor, xor]
 
-def members : List Member := comparison ++ difference
+/-- The header of a member of AIR 223, whose first fields are A 18, B 27,
+a 36, a_whnf 45, b 54, b_whnf 63 and c 72. -/
+def productHeader (sel e out f op ty rank pin : Nat) : Binary :=
+  ⟨sel, 18, 27, 36, 45, 54, 63, 72, e, out, f, op, ty, rank, pin⟩
+
+/-- The members of AIR 223 with the fields e 96, e_prime 105, f 114, op 123,
+t 132 and rank 141 after the shared ones. -/
+def shortHeader (sel pin : Nat) : Binary := productHeader sel 96 105 114 123 132 141 pin
+
+/-- `red-nat-mul`: the result is bounded and the NatProduct request relates
+the two literals to it. The row does not constrain the kind of its
+result. -/
+def mul : Member :=
+  (shortHeader 6 1072).member 223 274 [] [need 6 102 [c 105], need 6 97 [c 18, c 27, c 105]] []
+
+/-- `red-nat-div-zero`: the literal of the second operand and the bounded
+result have no limbs. -/
+def divZero : Member :=
+  (shortHeader 16 1104).member 223 284 [on 16 (c 29), eq 16 106 (k 9), on 16 (c 107)]
+    [need 16 102 [c 105]] []
+
+/-- `red-nat-mod-zero`: the literal of the second operand has no limbs and
+the bounded result has the identifier of the first literal. -/
+def modZero : Member :=
+  (shortHeader 17 1136).member 223 285 [on 17 (c 29), eq 17 105 (c 18)] [need 17 102 [c 105]] []
+
+/-- The header of `red-nat-div` and `red-nat-mod`. Fields e 96, e_prime 105,
+f 114, gap 123, op 132, product 141, q 150, rem 159, t 168 and rank 177. -/
+def divisionHeader (sel pin : Nat) : Binary := productHeader sel 96 105 114 132 168 177 pin
+
+/-- The division certificate of `red-nat-div` and `red-nat-mod`: the gap,
+the product and the remainder are literals, the gap is not empty, `B * q`
+is the product, `product + rem = A` and `rem + gap = B`, each sum at the
+maximum of its three counts. The row does not constrain the kind of `q`. -/
+def divisionZeros (sel : Nat) : List Swirl.Expr :=
+  [eq sel 124 (k 9), eq sel 142 (k 9), eq sel 160 (k 9)] ++
+    (Largest.mk 143 161 20 216).zeros sel ++ (Largest.mk 161 125 29 224).zeros sel
+
+def divisionReads (sel : Nat) : List Interaction :=
+  [record sel 3 123 9, record sel 3 141 9, record sel 3 159 9, need sel 97 [c 27, c 150, c 141],
+    need sel 96 [c 141, c 159, c 18, (Largest.mk 143 161 20 216).value, k 0],
+    need sel 96 [c 159, c 123, c 27, (Largest.mk 161 125 29 224).value, k 0]]
+
+def divisionSplits (sel : Nat) : List Split :=
+  positiveCount sel 125 214 :: (Largest.mk 143 161 20 216).splits sel ++
+    (Largest.mk 161 125 29 224).splits sel
+
+/-- `red-nat-div` and `red-nat-mod`: the bounded result has the identifier
+at `result`, which is `q` or `rem`. -/
+def division (sel pin mult result : Nat) : Member :=
+  (divisionHeader sel pin).member 223 mult (eq sel 105 (c result) :: divisionZeros sel)
+    (need sel 102 [c 105] :: divisionReads sel) (divisionSplits sel)
+
+def div : Member := division 14 1104 282 150
+def mod : Member := division 15 1136 283 159
+
+/-- The header of `red-nat-gcd-left` and `red-nat-gcd-right`. Fields e 96,
+e_prime 105, f 114, op 123, t 132, u 141, ua 150, v 159, vb 168, x 177,
+y 186 and rank 195. -/
+def gcdHeader (sel : Nat) : Binary := productHeader sel 96 105 114 123 132 195 1168
+
+/-- The four NatProduct requests of a gcd row: `e_prime * x = A`,
+`e_prime * y = B`, `u * A = ua` and `v * B = vb`. The row does not
+constrain the kinds of `x`, `y`, `u` and `v`. -/
+def gcdProducts (sel : Nat) : List Interaction :=
+  [need sel 97 [c 105, c 177, c 18], need sel 97 [c 105, c 186, c 27],
+    need sel 97 [c 141, c 18, c 150], need sel 97 [c 159, c 27, c 168]]
+
+/-- `red-nat-gcd-left`: the bounded result divides both literals and
+`vb + e_prime = ua` at the maximum of the three counts. -/
+def gcdLeft : Member :=
+  (gcdHeader 12).member 223 280
+    ([eq 12 106 (k 9), eq 12 151 (k 9), eq 12 169 (k 9)] ++ (Largest.mk 170 107 152 232).zeros 12)
+    ([record 12 3 150 9, record 12 3 168 9, need 12 102 [c 105],
+      need 12 96 [c 168, c 105, c 150, (Largest.mk 170 107 152 232).value, k 0]] ++ gcdProducts 12)
+    ((Largest.mk 170 107 152 232).splits 12)
+
+/-- `red-nat-gcd-right`: the bounded result divides both literals and
+`ua + e_prime = vb` at the maximum of the three counts. -/
+def gcdRight : Member :=
+  (gcdHeader 13).member 223 281
+    ([eq 13 106 (k 9), eq 13 151 (k 9), eq 13 169 (k 9)] ++ (Largest.mk 152 107 170 232).zeros 13)
+    ([record 13 3 150 9, record 13 3 168 9, need 13 102 [c 105],
+      need 13 96 [c 150, c 105, c 168, (Largest.mk 152 107 170 232).value, k 0]] ++ gcdProducts 13)
+    ((Largest.mk 152 107 170 232).splits 13)
+
+/-- The Red providers of AIR 223 that the proofs cover. -/
+def multiplication : List Member := [mul, gcdLeft, gcdRight, div, mod, divZero, modZero]
+
+def members : List Member := comparison ++ difference ++ multiplication
 
 /-- The AIR of every listed member has the member's provider and
 multiplicity gate and the polynomials, requests and range checks that the

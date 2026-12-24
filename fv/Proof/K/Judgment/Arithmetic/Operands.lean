@@ -1,4 +1,5 @@
 import Proof.K.Judgment.Arithmetic.Premises
+import Proof.K.Judgment.Arithmetic.Canonical
 import Proof.K.NatOp.Inventory
 
 /-! The unit side lookups of the arithmetic reduction rows, and what the
@@ -28,9 +29,16 @@ declaration has published its type: `Nat.zero` and `Nat.succ` at
 parameters 560 and 592, `Bool.true` and `Bool.false` at 624 and 656, and
 the primitive of class `cls + 1` at `NatOp.pinSlots[cls]`.
 
-The NatBounded, NatDigit, NatAdd, NatProduct and NatLogic requests are
-about the literals that the batch reads at their identifiers. Each row
-that sends one of them also reads the NAT records of those identifiers. -/
+The NatBounded, NatDigit, NatAdd and NatLogic requests are about the
+literals that the batch reads at their identifiers. Each row that sends
+one of them also reads the NAT records of those identifiers.
+
+A NatProduct request is different. `red-nat-mul` does not constrain the
+kind of its result, and the division and gcd rows do not constrain the
+kind of their quotient and cofactors. Every NatProduct provider reads the
+NAT records of its three identifiers (`Rule::natural_product` with
+`Rule::literal_length`), so the request states that all three are
+literals. -/
 structure Reads (params : Array F) (d : Decoders) (env : Environment)
     (traces : List (Option Trace)) (events : List Event) : Prop where
   bounded : LiteralTyping.ReadsNatBounded d traces events
@@ -44,9 +52,9 @@ structure Reads (params : Array F) (d : Decoders) (env : Environment)
   add : ∀ {a b s n : F} {x y v : Literal}, ((96, [a, b, s, n, 0]), (1 : F)) ∈ events →
     readExpr d traces a = x.expr → readExpr d traces b = y.expr →
     readExpr d traces s = v.expr → NatAdd x.digits y.digits v.digits n.val false
-  product : ∀ {a b s : F} {x y v : Literal}, ((97, [a, b, s]), (1 : F)) ∈ events →
-    readExpr d traces a = x.expr → readExpr d traces b = y.expr →
-    readExpr d traces s = v.expr → NatProduct x.digits y.digits v.digits
+  product : ∀ {a b s : F}, ((97, [a, b, s]), (1 : F)) ∈ events →
+    ∃ x y v : Literal, readExpr d traces a = x.expr ∧ readExpr d traces b = y.expr ∧
+      readExpr d traces s = v.expr ∧ NatProduct x.digits y.digits v.digits
   logic : ∀ {a b s kind n : F} {x y v : Literal}, ((98, [a, b, s, kind, n]), (1 : F)) ∈ events →
     readExpr d traces a = x.expr → readExpr d traces b = y.expr →
     readExpr d traces s = v.expr → NatLogic x.digits y.digits v.digits kind.val n.val
@@ -207,6 +215,17 @@ theorem sum (h : Active params events m r) (reads : Reads params d Γ.1 traces e
   unfold Primitive.Sum
   rw [lenA, lenB, lenV, ← length]
   exact add
+
+/-- A NatProduct request: its three identifiers are literals in the
+product relation. -/
+theorem product (h : Active params events m r) (reads : Reads params d Γ.1 traces events)
+    {ia ib iv : Nat} (sent : need m.selector 97 [c ia, c ib, c iv] ∈ m.reads) :
+    ∃ a b v : Literal, readExpr d traces (cell r.cur ia) = a.expr ∧
+      readExpr d traces (cell r.cur ib) = b.expr ∧ readExpr d traces (cell r.cur iv) = v.expr ∧
+      NatProduct a.digits b.digits v.digits := by
+  have request := h.request sent
+  simp only [List.map_cons, List.map_nil, total] at request
+  exact reads.product request
 
 /-- The NatLogic request of a logic row covers both inputs and the output. -/
 theorem logic (h : Active params events m r) (reads : Reads params d Γ.1 traces events)

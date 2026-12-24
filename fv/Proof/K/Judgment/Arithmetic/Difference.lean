@@ -235,4 +235,64 @@ theorem xor_row (h : Active params events xor r)
   exact ops.red vRead fun cl => .red_nat_xor _ _ _ _ _ _ _ x y v bounded ops.address ops.decl left
     right ops.leftSteps ops.leftSkips ops.rightSteps ops.rightSkips result cl
 
+include store literals ranks levels reads in
+/-- The Red cases of AIR 222 other than `red-nat-shift-left` (selector 4),
+`red-nat-shift-right` (5) and `red-nat-shift-right-zero` (7). Every
+reduction that a row reads comes from the judgments below the rank of its
+conclusion. -/
+theorem red_difference_row {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat}
+    {out : List Event} {x y rank : F}
+    (inventory : checkInventory key = true)
+    (routing : Routing key params pvs traces events)
+    (decl : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
+    (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, rank])
+    (selected : route.air = 222)
+    (covered : route.gate ∉ [Gate.grouped 4, .grouped 5, .grouped 7])
+    (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
+    Red Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) := by
+  have mem : route ∈ routes.filter (fun t => t.air == 222) :=
+    List.mem_filter.mpr ⟨provider.listed, beq_iff_eq.mpr selected⟩
+  change route ∈ [_, _, _, _, _, _, _, _, _, _, _, _] at mem
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
+  rcases mem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · obtain ⟨h, values⟩ := active_of_provider (m := sub) inventory
+      (by simp [members, difference]) routing provider rfl rfl rfl
+    obtain ⟨rfl, rfl, rfl⟩ := message_eq values
+    exact sub_row store literals ranks levels routing reads h decl ih
+  · obtain ⟨h, values⟩ := active_of_provider (m := subTrunc) inventory
+      (by simp [members, difference]) routing provider rfl rfl rfl
+    obtain ⟨rfl, rfl, rfl⟩ := message_eq values
+    exact subTrunc_row store literals ranks levels routing reads h decl ih
+  · obtain ⟨h, values⟩ := active_of_provider (m := beqTrue) inventory
+      (by simp [members, difference]) routing provider rfl rfl rfl
+    obtain ⟨rfl, rfl, rfl⟩ := message_eq values
+    exact beqTrue_row store literals ranks levels routing reads h decl ih
+  · obtain ⟨h, values⟩ := active_of_provider (m := beqLess) inventory
+      (by simp [members, difference]) routing provider rfl rfl rfl
+    obtain ⟨rfl, rfl, rfl⟩ := message_eq values
+    exact beqLess_row store literals ranks levels routing reads h decl ih
+  · exact absurd (by simp) covered
+  · exact absurd (by simp) covered
+  · obtain ⟨h, values⟩ := active_of_provider (m := shiftLeftZero) inventory
+      (by simp [members, difference]) routing provider rfl rfl rfl
+    obtain ⟨rfl, rfl, rfl⟩ := message_eq values
+    exact shiftLeftZero_row store literals ranks levels routing reads h decl ih
+  · exact absurd (by simp) covered
+  · obtain ⟨h, values⟩ := active_of_provider (m := land) inventory
+      (by simp [members, difference]) routing provider rfl rfl rfl
+    obtain ⟨rfl, rfl, rfl⟩ := message_eq values
+    exact land_row store literals ranks levels routing reads h decl ih
+  · obtain ⟨h, values⟩ := active_of_provider (m := lor) inventory
+      (by simp [members, difference]) routing provider rfl rfl rfl
+    obtain ⟨rfl, rfl, rfl⟩ := message_eq values
+    exact lor_row store literals ranks levels routing reads h decl ih
+  · obtain ⟨h, values⟩ := active_of_provider (m := xor) inventory
+      (by simp [members, difference]) routing provider rfl rfl rfl
+    obtain ⟨rfl, rfl, rfl⟩ := message_eq values
+    exact xor_row store literals ranks levels routing reads h decl ih
+  · obtain ⟨h, values⟩ := active_of_provider (m := beqGreater) inventory
+      (by simp [members, difference]) routing provider rfl rfl rfl
+    obtain ⟨rfl, rfl, rfl⟩ := message_eq values
+    exact beqGreater_row store literals ranks levels routing reads h decl ih
+
 end VLean.K.Judgment.Arithmetic
