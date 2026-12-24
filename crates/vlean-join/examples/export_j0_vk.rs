@@ -3,6 +3,8 @@
 mod kernel;
 #[path = "export_j0_vk/link.rs"]
 mod link;
+#[path = "export_j0_vk/root_samples.rs"]
+mod root_samples;
 use std::{fmt::Write as _, io::Write as _, mem::offset_of, ops::RangeInclusive};
 
 use eyre::{ensure, eyre, Result, WrapErr};
@@ -764,6 +766,9 @@ fn main() -> Result<()> {
     if let Some(arg) = std::env::args().nth(1) {
         if arg == "--link" {
             return link::export(&first);
+        }
+        if arg == "--root-samples" {
+            return root_samples::export(&vlean_join::generated_pins(&first, &recursive)?);
         }
         if arg == "--recursive" {
             return recursive_export(&first, &recursive, &pins);

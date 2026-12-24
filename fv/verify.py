@@ -152,6 +152,13 @@ evaluator = root.parent / "crates/vlean-prove/src/kernel/interactions.rs"
 require(hashlib.sha256(evaluator.read_bytes()).hexdigest() ==
         "664e3bdd01f5b810614243346331a2cd5f0c9477da9253f332a0e06fcf0bd8af",
         "Review the J0 reference evaluator")
+for relative, expected in {
+    "root.rs": "dd085371763175d53c8cb663eaa21930682c9e81d461a18e8be0d2601f397f39",
+    "root/metadata.rs": "27f17ef108acd6e3850403bbfae1d9f5805193ff88584b09605835cff78c88dc",
+}.items():
+    source = root.parent / "crates/vlean-join/src" / relative
+    require(hashlib.sha256(source.read_bytes()).hexdigest() == expected,
+            f"Review native root verification against Spec.EndToEnd: {relative}")
 j0_export = ["cargo", "run", "--locked", "--release", "--quiet", "-p", "vlean-join",
              "--example", "export_j0_vk"]
 require(subprocess.check_output(j0_export, cwd=root.parent) == Path("Proof/J0/Reference/Generated.lean").read_bytes(),
@@ -309,6 +316,9 @@ require(not unreachable, f"Trusted sources outside the challenge import closure:
 subprocess.run(["lake", "build", "Spec", "+" + j0_challenge + ":olean"], check=True)
 samples = subprocess.check_output([*j0_export, "--", "--samples"], cwd=root.parent)
 subprocess.run(["lake", "env", "lean", "--run", "CheckJ0.lean"], input=samples, check=True)
+root_samples = subprocess.check_output([*j0_export, "--", "--root-samples"], cwd=root.parent)
+subprocess.run(["lake", "build", "Proof.J.Generated"], check=True)
+subprocess.run(["lake", "env", "lean", "--run", "CheckRoot.lean"], input=root_samples, check=True)
 subprocess.run(["lake", "build", "Proof.K.Check"], check=True)
 subprocess.run(["lake", "env", "lean", "--run", "Proof/K/Check.lean"], check=True)
 with tempfile.TemporaryDirectory() as output:
@@ -576,6 +586,15 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Bounds": [
             "VLean.K.Generated.event_bound_of_layout",
             "VLean.K.Generated.event_bound",
+        ],
+        "Proof.K.Compression.Counts": [
+            "VLean.K.Compression.countBit_sound",
+            "VLean.K.Generated.decodeCheckedKernel_iff",
+        ],
+        "Proof.K.Compression": [
+            "VLean.K.Compression.local_count_bit",
+            "VLean.K.Compression.request_in_final_log",
+            "VLean.K.Compression.call_of_request",
         ],
         "Proof.K.Bounds.Match": [
             "VLean.Swirl.Balanced.match_send_suffix",
