@@ -159,6 +159,9 @@ for relative, expected in {
     source = root.parent / "crates/vlean-join/src" / relative
     require(hashlib.sha256(source.read_bytes()).hexdigest() == expected,
             f"Review native root verification against Spec.EndToEnd: {relative}")
+# Require reinspection if a source covered by the tagged K audit changes.
+# The separate full audit also rebuilds three instrumented copies of the key.
+subprocess.run([sys.executable, "check_k_provenance.py", "--inputs-only"], check=True)
 j0_export = ["cargo", "run", "--locked", "--release", "--quiet", "-p", "vlean-join",
              "--example", "export_j0_vk"]
 require(subprocess.check_output(j0_export, cwd=root.parent) == Path("Proof/J0/Reference/Generated.lean").read_bytes(),

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import random
 import re
@@ -180,8 +181,15 @@ def instrument(repo: Path) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--inputs-only", action="store_true",
+                        help="check the reviewed sources, aliases and signed slots without rebuilding")
+    args = parser.parse_args()
     check_source_pin()
     entries, slots = read_setup()
+    if args.inputs_only:
+        print(f"Checked reviewed K sources, {len(entries)} setup digests and {len(slots)} signed slots")
+        return
     TARGET.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="run-", dir=TARGET) as tmp:
         directory = Path(tmp)
