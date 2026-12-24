@@ -15,10 +15,3 @@ def main : IO Unit := do
   unless VLean.K.ClosedExpr.checkCommitInventory key do
     throw (IO.userError "K LiteralCommit inventory mismatch")
   IO.println "Matched bus 29 providers, compression chains, and bus 92 LiteralCommit in candidateCircuit"
-
-#print axioms VLean.K.ClosedExpr.provider_of_request
-#print axioms VLean.K.ClosedExpr.ProviderRow.hash
-#print axioms VLean.K.ClosedExpr.seeds_of_replay
-#print axioms VLean.K.ClosedExpr.ProviderRow.literal_store
-#print axioms VLean.K.ClosedExpr.ProviderRow.child_descent
-#print axioms VLean.K.ClosedExpr.reads_of_request

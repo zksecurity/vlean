@@ -460,16 +460,4 @@ theorem encode_eq_none_of_unreachable {claim : Claim} {d : Declaration}
   unfold encode
   rw [claimProgram_eq_none_of_unreachable mem unreachable]
 
-#print axioms resolveClaim_resolved
-#print axioms Resolved.context_iff
-#print axioms Resolved.used
-#print axioms Resolved.constant_reachable
-#print axioms Resolved.goal_unique
-#print axioms Resolved.hasModel_iff
-#print axioms claimProgram_resolved
-#print axioms claimProgram_hasModel_iff
-#print axioms ClaimExecution.resolved
-#print axioms ClaimExecution.hasModel_iff
-#print axioms encode_eq_none_of_unreachable
-
 end VLean.EndToEnd.Encoder

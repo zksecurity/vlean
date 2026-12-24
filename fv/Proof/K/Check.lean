@@ -15,6 +15,8 @@ import Proof.K.Levels.Air
 import Proof.K.Arrays.Inventory
 import Proof.K.Slot.Inventory
 import Proof.K.Expressions.Air
+import Proof.K.ClosedExpr.Hash
+import Proof.K.ClosedExpr.Literal
 import Proof.K.OpenExpr.Hash
 import Proof.K.OpenExpr.Owner
 import Proof.K.Judgment.CheckLeaves
@@ -141,6 +143,10 @@ def checkConcrete : IO Unit := do
   unless Judgment.checkLeaves candidate do
     throw (IO.userError "K variable or sort typing rule changed")
   IO.println "Matched Check and Infer for free variables and sorts in AIRs 133, 136, 143 and 146"
+  unless ClosedExpr.checkInventory candidate && ClosedExpr.checkHashInventory candidate &&
+      ClosedExpr.checkCommitInventory candidate do
+    throw (IO.userError "K closed expression or literal commitment layout changed")
+  IO.println "Matched closed expression and literal commitment providers on buses 29 and 92"
   unless OpenExpr.checkInventory candidate && OpenExpr.checkHashInventory candidate &&
       OpenExpr.checkOwnerInventory candidate do
     throw (IO.userError "K open expression lookup or hash constraints changed")

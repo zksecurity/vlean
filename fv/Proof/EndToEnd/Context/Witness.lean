@@ -97,12 +97,4 @@ theorem strayClaim_rejected : resolveClaim strayClaim = none :=
 theorem strayClaim_not_encoded : encode strayClaim = pure none :=
   encode_eq_none_of_unreachable (d := strayHeader) (by decide) strayHeader_unreachable
 
-#print axioms rawFalseClaim_resolves
-#print axioms rawFalseClaim_resolved
-#print axioms rawFalseClaim_encodes
-#print axioms strayClaim_noModel
-#print axioms strayHeader_unreachable
-#print axioms strayClaim_rejected
-#print axioms strayClaim_not_encoded
-
 end VLean.EndToEnd.Encoder
