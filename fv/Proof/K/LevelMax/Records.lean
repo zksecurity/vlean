@@ -165,6 +165,10 @@ theorem eq_of_sub {a b : F} (h : a - b = 0) : a = b := by grind
 
 theorem eq_of_shift {tag kind : F} (h : -tag + kind = 0) : kind = tag := by grind
 
+theorem shift_of_eq {tag kind : F} (h : kind = tag) : -tag + kind = 0 := by
+  rw [h]
+  grind
+
 theorem ne_of_shift {tag kind : F} (h : -tag + kind ≠ 0) : kind ≠ tag := by
   intro eq
   apply h
@@ -209,6 +213,37 @@ theorem distinct_of_request {bit p q swap : F}
     have right : q + swap * -1 = p := by rw [product, on]; grind
     rw [left, right] at sent
     exact .inr (order sent)
+
+/-- The request of `Rule::distinct` on the levels at columns `p` and `q`,
+whose swap product is at column `swap`. -/
+def distinctRequest (gate : Swirl.Expr) (p q swap : Nat) : Interaction :=
+  ⟨140, [.add (.cur p) (.cur swap), .add (.cur q) (.mul (.cur swap) (.lit (-1)))], gate, 1⟩
+
+theorem swap_of_left {bit p q swap : F} (h : bit * (p * -1 + q) - swap = 0) :
+    swap = bit * (q - p) := by grind
+
+theorem swap_of_right {bit p q swap : F} (h : bit * (q + p * -1) - swap = 0) :
+    swap = bit * (q - p) := by grind
+
+theorem active_of_gate {selector gate : F} (live : selector = 1) (on : gate = 1) :
+    selector * gate = 1 := by
+  subst live on
+  decide
+
+/-- An active `distinct` site of a live member separates the two levels. -/
+theorem Live.distinct {m : Member} {r : Frame} (h : Live events m params r)
+    (order : ∀ {a b : F}, ((140, [a, b]), (1 : F)) ∈ events → Core.LLt (read a) (read b))
+    {gate : Swirl.Expr} {bit p q swap : Nat}
+    (boolean : Swirl.Expr.mul (.cur m.selector)
+      (.mul (.cur bit) (.add (.lit (-1)) (.cur bit))) ∈ m.zeros)
+    (product : cell r.cur swap = cell r.cur bit * (cell r.cur q - cell r.cur p))
+    (listed : distinctRequest gate p q swap ∈ m.requests) (active : total params r gate = 1) :
+    Core.distinctLevels (read (cell r.cur p)) (read (cell r.cur q)) := by
+  have bit := h.gated boolean
+  simp only [total] at bit
+  have sent : ((140, [cell r.cur p + cell r.cur swap,
+      cell r.cur q + cell r.cur swap * -1]), (1 : F)) ∈ events := h.request listed active
+  exact distinct_of_request order bit product sent
 
 /-- A level that is not a `max` has no children to separate. -/
 theorem distinctChildren_of_not_max {outer inner : Level}
