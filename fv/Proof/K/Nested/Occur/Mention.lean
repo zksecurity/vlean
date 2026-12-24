@@ -1,5 +1,6 @@
 import Proof.K.Nested.Occur.Rows
 import Spec.Rules.Families.NestedPublicLayout
+import ConLeche.Kernel.Inductives.BlockInstall
 
 set_option autoImplicit false
 namespace VLean.K.Nested.Occur
@@ -7,6 +8,8 @@ open Swirl Expressions
 open Judgment.Application (Store)
 open Judgment.Normal (provider_of_request)
 open Core.Families.Nested.PublicCheck (mentionsAny piDomainsMention)
+open CoreSoundness (Names term)
+open Shift (readTerm)
 
 local notation "c" => Swirl.Expr.cur
 
@@ -133,5 +136,37 @@ theorem npPiDomMent_of_request (store : Store key params pvs heights traces even
         first
         | (simp [src, piDomainsMention, Core.Primitive.Literal.expr, bit]; done)
         | exact (no (Fin.ext (by assumption))).elim
+
+private theorem mentionsAny_term (names : Names) (injective : Function.Injective names.constant)
+    (slots : List Nat) (e : VLean.Expr) :
+    (term names id e).mentionsAnyConst (slots.map names.constant) = mentionsAny slots e := by
+  induction e <;> simp only [term, ConLeche.Expr.mentionsAnyConst, mentionsAny,
+    contains_names names injective, *]
+
+private theorem piDomainsMention_term (names : Names) (injective : Function.Injective names.constant)
+    (slots : List Nat) (e : VLean.Expr) :
+    (term names id e).piDomsMentionAny (slots.map names.constant) = piDomainsMention slots e := by
+  induction e <;> simp only [term, ConLeche.Expr.piDomsMentionAny, piDomainsMention,
+    mentionsAny_term names injective, *]
+
+/-- The mention test on the translated con-leche expression and names. -/
+theorem npMent_conLeche_of_request (store : Store key params pvs heights traces events d)
+    (checked : checkMent key = true)
+    (members : IndMemberReads events d.slot (Arrays.readArray d traces))
+    (names : Names) (injective : Function.Injective names.constant) {e xs b : F}
+    (sent : ((183, [e, xs, b]), (1 : F)) ∈ events) :
+    b = bit ((readTerm names d traces e).mentionsAnyConst (readNames names d traces xs)) := by
+  rw [mentionsAny_term names injective]
+  exact npMent_of_request store checked members sent
+
+/-- The leading Pi domain mention test on the translated con-leche expression and names. -/
+theorem npPiDomMent_conLeche_of_request (store : Store key params pvs heights traces events d)
+    (checked : checkPiDomMent key = true) (ment : checkMent key = true)
+    (members : IndMemberReads events d.slot (Arrays.readArray d traces))
+    (names : Names) (injective : Function.Injective names.constant) {e xs b : F}
+    (sent : ((184, [e, xs, b]), (1 : F)) ∈ events) :
+    b = bit ((readTerm names d traces e).piDomsMentionAny (readNames names d traces xs)) := by
+  rw [piDomainsMention_term names injective]
+  exact npPiDomMent_of_request store checked ment members sent
 
 end VLean.K.Nested.Occur

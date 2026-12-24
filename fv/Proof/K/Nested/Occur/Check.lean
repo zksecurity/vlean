@@ -1,4 +1,7 @@
-import Proof.K.Nested.Occur.Inventory
+import Proof.K.Nested.Occur.IndMember
+import Proof.K.Nested.Occur.NeqInventory
+import Proof.K.Nested.Levels
+import Proof.K.Expressions.Closure
 
 set_option autoImplicit false
 namespace VLean.K.Nested.Occur
@@ -10,12 +13,12 @@ private def changeAir (key : OracleCircuit) (air : Nat) (edit : Air → Air) : O
       if i = air then (edit a) else a } }
 
 private def rejectMutation (key : OracleCircuit) (check : OracleCircuit → Bool)
-    (label : String) (edit : Air → Air) : IO Unit := do
-  let some a := key.circuit.airs[240]? | throw (IO.userError "Missing occur AIR")
+    (label : String) (edit : Air → Air) (air : Nat := 240) : IO Unit := do
+  let some a := key.circuit.airs[air]? | throw (IO.userError s!"Missing AIR {air}")
   let altered := edit a
   if altered.zeros == a.zeros && altered.interactions == a.interactions then
     throw (IO.userError s!"Mutation left occur AIR unchanged ({label})")
-  if check (changeAir key 240 edit) then
+  if check (changeAir key air edit) then
     throw (IO.userError s!"Occur inventory accepted mutation ({label})")
 
 private def checkLayouts (key : OracleCircuit) (members : List Member) : IO Unit := do
@@ -24,9 +27,11 @@ private def checkLayouts (key : OracleCircuit) (members : List Member) : IO Unit
       throw (IO.userError s!"Occur layout mismatch at AIR {m.air}, selector {m.selector}")
 
 def checkConcrete (key : OracleCircuit) : IO Unit := do
+  checkLayouts key indMemberMembers
+  unless checkIndMember key do throw (IO.userError "IndMember routing mismatch")
   checkLayouts key (boccMembers ++ occMembers ++ occAnyMembers ++ mentMembers ++
     piDomMentMembers ++ piDomsOccMembers ++ depthMembers ++ wscMembers ++ wscArrayMembers ++
-    lbbMembers ++ noFvMembers ++ scopeArrayMembers ++ lpMembers ++ lvMembers ++ lvArrayMembers)
+    lbbMembers ++ noFvMembers ++ scopeArrayMembers ++ lpMembers ++ lvMembers ++ lvArrayMembers ++ neqMembers)
   unless checkBOcc key do throw (IO.userError "NpBOcc routing mismatch")
   unless checkOcc key && checkOccAny key && checkMent key && checkPiDomMent key && checkPiDomsOcc key do
     throw (IO.userError "Occurrence and mention routing mismatch")
@@ -51,6 +56,13 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
     { a with interactions := a.interactions.erase (need 68 0 [.cur 130]) }
   rejectMutation key checkLvInA "missing level concatenation" fun a =>
     { a with interactions := a.interactions.erase (need 70 221 [.cur 140, .cur 134, .cur 146]) }
+  unless checkNeq key do throw (IO.userError "Structural inequality routing mismatch")
+  rejectMutation key checkNeq "missing literal hash equality gate" fun a =>
+    let gate := Swirl.Expr.mul (.cur 107) (.cur 151)
+    let inv := Swirl.Expr.sub (.cur 289) (.add (.lit 1) (.mul (.cur 152) (.lit (-1))))
+    { a with zeros := a.zeros.erase (.mul gate inv) }
+  rejectMutation key checkNeq "missing free-variable annotation inequality" fun a =>
+    { a with interactions := a.interactions.erase (need 94 193 [.cur 118, .cur 127]) }
   rejectMutation key checkOcc "missing range on the true branch of the lower comparison" fun a =>
     { a with interactions := a.interactions.erase ⟨0, [.cur 142], .mul (.cur 3) (.cur 141), 1⟩ }
   rejectMutation key checkOccAny "array step reads the same index" fun a =>
@@ -69,6 +81,25 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
     let body := boccChild 32 127 (.add (.lit 1) (.cur 133)) 118
     { a with interactions := a.interactions.map fun i =>
         if i == body then boccChild 32 127 (.cur 133) 118 else i }
-  IO.println "Matched 95 occur providers and rejected fifteen mutations"
+  rejectMutation key checkIndMember (air := 220) "missing prefix membership request" fun a =>
+    { a with interactions := a.interactions.erase (need 1 46 [.cur 22, .cur 58, .cur 55]) }
+  rejectMutation key checkNoFv (air := 253) "missing no-free-variable shortcut guard" fun a =>
+    { a with zeros := a.zeros.erase (LevelNorm.on 12 (.cur 28)) }
+  IO.println "Matched 117 occur providers and two IndMember providers"
+  IO.println "Rejected nineteen provider mutations"
 
 end VLean.K.Nested.Occur
+
+open VLean.K
+
+/-- Run with Lean's --run mode in the fv environment. -/
+def main : IO Unit := do
+  let some key := Generated.decodeCheckedKernel Generated.candidateSlots
+    | throw (IO.userError "K checked decoding failed")
+  unless Stores.checkInventory key && Expressions.checkInventory key &&
+      Arrays.checkInventory key && Arrays.checkGet key && Levels.checkAir key do
+    throw (IO.userError "K store inventory mismatch")
+  unless Nested.Levels.checkClNeq key && Nested.Levels.checkLConcat key &&
+      Nested.Levels.checkNpLvNeqA key do
+    throw (IO.userError "K level inequality or append inventory mismatch")
+  Nested.Occur.checkConcrete key

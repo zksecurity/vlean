@@ -1,3 +1,5 @@
+import Proof.K.Nested.Occur.IndMember
+import Proof.K.Nested.Occur.Neq
 import Proof.K.Nested.Occur.LevelRange
 import Proof.K.Nested.Occur.Depth
 import Proof.K.Nested.Occur.Scope
@@ -7,9 +9,13 @@ import Proof.K.Nested.Occur.Collections
 import Proof.K.Nested.Occur.Mention
 import Proof.K.Expressions.Closure
 
-/-! Checked K unit-request semantics for the occurrence and mention walks in
-`docs/nested-public/occur.md`. The external IndMember read is stated at its
-actual bus 46 requests. The array lookup uses the checked K Get inventory. -/
+/-! Checked K unit-request semantics for all sixteen buses in
+`docs/nested-public/occur.md`. These theorems use the shared expression,
+level and array readers. The occurrence and mention theorems take unit
+IndMember reads, which the checked IndMember inventory supplies for an
+injective slot decoder. Level range and inequality specify decoder
+agreement at their actual unit reads. Literal inequality uses digest
+agreement at ExprHash requests. -/
 
 set_option autoImplicit false
 namespace VLean.K.Nested.Occur
@@ -196,5 +202,34 @@ theorem npLpIn_of_checked_batch (keyChecks : KeyChecks key)
     (readTerm names d witness.traces e).allLevelParamsDefined (paramNames names lo.val hi.val) = true :=
   npLpIn_of_request ⟨batch.expressionBatch keyChecks stores, expressions, arrays, agrees⟩
     levels concat lv lva checked readings names sent
+
+theorem npNeq_of_checked_batch (keyChecks : KeyChecks key)
+    (batch : CheckedBatch key params p seen witness imports exports events trace)
+    (stores : Stores.checkInventory key = true)
+    (expressions : Expressions.checkInventory key = true)
+    (arrays : Arrays.checkInventory key = true) (agrees : d.Agrees witness.traces events)
+    (checked : checkNeq key = true)
+    (levels : Levels.checkAir key = true)
+    (clNeq : Nested.Levels.checkClNeq key = true) (lConcat : Nested.Levels.checkLConcat key = true)
+    (lvNeq : Nested.Levels.checkNpLvNeqA key = true) (reads : LevelNeqReads d witness.traces events)
+    (names : Names) (slotsInjective : Function.Injective (fun s => names.constant (d.slot s)))
+    (paramsInjective : Function.Injective names.levelParam) (digest : ConLeche.Literal → List F)
+    (hash : LiteralHashReads events (readTerm names d witness.traces) digest) {x y : F}
+    (sent : ((193, [x, y]), (1 : F)) ∈ events) :
+    (readTerm names d witness.traces x == readTerm names d witness.traces y) = false :=
+  npNeq_of_request ⟨batch.expressionBatch keyChecks stores, expressions, arrays, agrees⟩
+    checked levels clNeq lConcat lvNeq reads names slotsInjective paramsInjective digest hash sent
+
+/-- The checked IndMember providers supply the membership premise of the
+occurrence and mention theorems under an injective slot reading. -/
+theorem indMemberReads_of_checked_batch (keyChecks : KeyChecks key)
+    (batch : CheckedBatch key params p seen witness imports exports events trace)
+    (stores : Stores.checkInventory key = true)
+    (expressions : Expressions.checkInventory key = true)
+    (arrays : Arrays.checkInventory key = true) (agrees : d.Agrees witness.traces events)
+    (checked : checkIndMember key = true) (injective : Function.Injective d.slot) :
+    IndMemberReads events d.slot (Arrays.readArray d witness.traces) :=
+  indMemberReads_of_inventory ⟨batch.expressionBatch keyChecks stores, expressions, arrays, agrees⟩
+    checked injective
 
 end VLean.K.Nested.Occur
