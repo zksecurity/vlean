@@ -21,11 +21,10 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
   {d : Decoders} {Γ : Context}
 
-/-- The Red providers of AIRs 222 and 223 that these proofs leave open:
-`red-nat-shift-left`, `red-nat-shift-right`, `red-nat-shift-right-zero`
-and `red-nat-pow`. -/
+/-- The Red providers of AIR 222 that these proofs leave open:
+`red-nat-shift-left`, `red-nat-shift-right` and `red-nat-shift-right-zero`. -/
 def remaining : List (Nat × Gate) :=
-  [(222, .grouped 4), (222, .grouped 5), (222, .grouped 7), (223, .grouped 10)]
+  [(222, .grouped 4), (222, .grouped 5), (222, .grouped 7)]
 
 /-- The Red cases of AIRs 221, 222 and 223 outside `remaining`. -/
 theorem red_arithmetic_row {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat}
@@ -51,10 +50,6 @@ theorem red_arithmetic_row {route : Route} {a : Air} {trace : Trace} {pv : Array
     rw [air]
     simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
     rcases mem with gate | gate | gate <;> simp [remaining, gate]
-  · refine red_product_row store literals ranks levels reads inventory routing decl provider air
-      (fun mem => covered ?_) ih
-    rw [air]
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
-    simp [remaining, mem]
+  · exact red_product_row store literals ranks levels reads inventory routing decl provider air ih
 
 end VLean.K.Judgment.Arithmetic

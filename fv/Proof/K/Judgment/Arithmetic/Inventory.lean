@@ -175,6 +175,30 @@ def Digit.splits (g : Digit) (sel : Nat) : List Split :=
       if g.second then k 1 +ₑ c g.count *ₑ k (-1) else c g.count *ₑ k (-1),
       g.bit + 4, g.bit + 5⟩]
 
+/-- The packed value of the `n + 1` bit columns from `start`, as
+`Spec::bits` and `pack` write it: the first bit, and each later bit scaled
+by its power of two. -/
+def pack (start : Nat) : Nat → Swirl.Expr
+  | 0 => c start
+  | n + 1 => pack start n +ₑ c (start + n + 1) *ₑ k (ofNat (2 ^ (n + 1)))
+
+/-- `pack` after a term of an earlier column. -/
+def packAfter (head : Swirl.Expr) (start : Nat) : Nat → Swirl.Expr
+  | 0 => head +ₑ c start
+  | n + 1 => packAfter head start n +ₑ c (start + n + 1) *ₑ k (ofNat (2 ^ (n + 1)))
+
+/-- `Spec::bits`: the `last + 1` bit columns from `start` pack to the
+column `value`. -/
+structure Bits where
+  value : Nat
+  start : Nat
+  last : Nat
+  deriving DecidableEq
+
+def Bits.zeros (b : Bits) (sel : Nat) : List Swirl.Expr :=
+  eq sel b.value (pack b.start b.last) ::
+    (List.range (b.last + 1)).map fun i => boolPoly sel (b.start + i)
+
 /-- The columns of `Rule::natural_reduction`: the literals `A` and `B`, the
 arguments and their reducts, the slot of the operator, the subject
 `e = f b`, the result, `f = op a`, the operator, its type, the rank and
@@ -540,9 +564,48 @@ def powBase : Member :=
     ([atMost 11 29 2 187, atMost 11 126 255 203, atMost 11 20 1 205, atMost 11 96 1 214] ++
       powBaseHigh.splits 11 ++ powBaseLow.splits 11)
 
-/-- The Red providers of AIR 223 that the proofs cover. -/
+/-- The low and the high limb of the exponent of `red-nat-pow`. -/
+def powLow : Digit := ⟨27, 29, false, 126, 189⟩
+def powHigh : Digit := ⟨27, 29, true, 123, 196⟩
+
+/-- The 27 bits of the word count of the base and the 24 bits of the low
+limb of the exponent in `red-nat-pow`. -/
+def powWordBits : Bits := ⟨147, 207, 26⟩
+def powLowBits : Bits := ⟨126, 234, 23⟩
+
+/-- The high twelve bits of the low limb of the exponent, after 4096 times
+its high limb. -/
+def powHighPart : Swirl.Expr := packAfter (c 123 *ₑ k 4096) 246 11
+
+/-- The sum of the two cross products of `red-nat-pow` is at most 4096. -/
+def powCross : Split := ⟨c 10, k 4096 +ₑ c 259 *ₑ k (-1) +ₑ c 260 *ₑ k (-1), 262, 263⟩
+
+/-- The product of the word count and the exponent of `red-nat-pow` is at
+most the base. -/
+def powTotal : Split :=
+  ⟨c 10, k 16777216 +ₑ c 258 *ₑ k (-1) +ₑ c 259 *ₑ k (-4096) +ₑ c 260 *ₑ k (-4096) +ₑ
+    c 261 *ₑ k (-16777216), 266, 267⟩
+
+/-- `red-nat-pow` (`Rule::power_reduction`). Fields e 96, e_prime 105,
+f 114, hi 123, lo 126, op 129, t 138, words 147 and rank 150. The exponent
+has at most two limbs `lo` and `hi`, and `hi` is at most one. The word
+count of the base and `lo` split into twelve low bits and the rest, the
+columns 258 to 261 hold the four products of the parts, and the size cap
+bounds them. The NatPower request relates the base, the exponent and the
+bounded result. The row does not constrain the kind of its result. -/
+def pow : Member :=
+  (productHeader 10 96 105 114 129 138 150 1200).member 223 278
+    (powLow.zeros 10 ++ powHigh.zeros 10 ++ powWordBits.zeros 10 ++ powLowBits.zeros 10 ++
+      [on 10 (pack 207 11 *ₑ pack 234 11 -ₑ c 258), on 10 (pack 207 11 *ₑ powHighPart -ₑ c 259),
+        on 10 (pack 219 14 *ₑ pack 234 11 -ₑ c 260), on 10 (pack 219 14 *ₑ powHighPart -ₑ c 261)])
+    [need 10 102 [c 105], need 10 101 [c 18, c 147], need 10 100 [c 18, c 126, c 123, c 105],
+      powLow.request 10, powHigh.request 10]
+    ([atMost 10 29 2 187, atMost 10 123 255 203, atMost 10 123 1 205, powCross,
+      atMost 10 261 1 264, powTotal] ++ powLow.splits 10 ++ powHigh.splits 10)
+
+/-- The Red providers of AIR 223. -/
 def multiplication : List Member :=
-  [mul, powBase, gcdLeft, gcdRight, div, mod, divZero, modZero]
+  [mul, pow, powBase, gcdLeft, gcdRight, div, mod, divZero, modZero]
 
 def members : List Member := comparison ++ difference ++ multiplication
 

@@ -1,7 +1,8 @@
 import Proof.K.Judgment.Arithmetic.Operands
+import Proof.K.Judgment.Arithmetic.Bits
 
 /-! The Red cases of `Rule::power_reduction` in AIR 223
-(`group-natural-product`): `red-nat-pow-base`. -/
+(`group-natural-product`): `red-nat-pow` and `red-nat-pow-base`. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Arithmetic
@@ -96,5 +97,149 @@ theorem powBase_row (h : Active params events powBase r)
   exact ops.red vRead fun cl => .red_nat_pow_base _ _ _ _ _ _ _ x y v bounded ops.address ops.decl
     left right ops.leftSteps ops.leftSkips ops.rightSteps ops.rightSkips length high shortBase
     smallBase atZero atPositive cl
+
+include store literals ranks levels routing reads in
+/-- `red-nat-pow`: `Nat.pow a b` for an exponent of at most two limbs whose
+high limb is at most one reduces to the bounded literal that the NatPower
+request relates to the base and the exponent. The product of the word
+count of the base and the exponent is at most the base of the limbs. -/
+theorem pow_row (h : Active params events pow r)
+    (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur 150).val)
+    (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 150).val) :
+    Red Γ.1 Γ.2 (readExpr d traces (cell r.cur 96)) (readExpr d traces (cell r.cur 105)) := by
+  obtain ⟨x, y, left, right, t, p, ops⟩ :=
+    operands (b := productHeader 10 96 105 114 129 138 150 1200) h store literals ranks levels
+      routing (reads.operator (cls := 6) (start := 1200) rfl) decl ih
+  have request := h.request (bus := 100) (message := [c 18, c 126, c 123, c 105]) (by decide)
+  simp only [List.map_cons, List.map_nil, total] at request
+  obtain ⟨base, v, baseRead, vRead, power⟩ := reads.power request
+  have sameBase : base = x := literal_eq (baseRead.symm.trans ops.litA)
+  rw [sameBase] at power
+  have bounded : natBounded (decode v.digits) :=
+    reads.bounded (h.request (bus := 102) (message := [c 105]) (by decide)) vRead
+  have length : y.digits.length ≤ 2 :=
+    ops.lenB ▸ atMost_le h (col := 29) (n := 2) (low := 187) (by decide) ops.boundB
+  have lowDigit : digit y.digits 0 = (cell r.cur 126).val :=
+    digitAt h reads (g := powLow) ops.litB ops.lenB ops.boundB (by decide) (by decide)
+      (by decide)
+  have highDigit : digit y.digits 1 = (cell r.cur 123).val :=
+    digitAt h reads (g := powHigh) ops.litB ops.lenB ops.boundB (by decide) (by decide)
+      (by decide)
+  have highSmall : (cell r.cur 123).val < 2 ^ 28 := by
+    rw [← highDigit]
+    exact Nat.lt_trans (digit_lt _ _) (by decide)
+  have high : digit y.digits 1 < 256 := by
+    rw [highDigit]
+    exact Nat.lt_succ_of_le (atMost_le h (col := 123) (n := 255) (low := 203) (by decide) highSmall)
+  have top : digit y.digits 1 ≤ 1 := by
+    rw [highDigit]
+    exact atMost_le h (col := 123) (n := 1) (low := 205) (by decide) highSmall
+  have lowLimb := digit_lt y.digits 0
+  -- The word count of the base and its two parts.
+  have wordRequest := h.request (bus := 101) (message := [c 18, c 147]) (by decide)
+  simp only [List.map_cons, List.map_nil, total] at wordRequest
+  have words : x.words = (cell r.cur 147).val := reads.words wordRequest ops.litA
+  have wordBits : ∀ i ≤ 26, (cell r.cur (207 + i)).val ≤ 1 :=
+    (bits h (b := powWordBits) (by decide) (by decide)).1
+  have wordValue : (cell r.cur 147).val = packed r 207 26 :=
+    (bits h (b := powWordBits) (by decide) (by decide)).2
+  have wordParts := packed_parts (r := r) (start := 207) (a := 11) (b := 14) wordBits
+  have wordsSmall : x.words < 2 ^ 27 := by
+    rw [words, wordValue]
+    exact packed_lt wordBits
+  have wl : (total params r (pack 207 11)).val = x.words % 4096 := by
+    rw [pack_val (by decide) fun i le => wordBits i (by omega), words, wordValue]
+    exact wordParts.1
+  have wh : (total params r (pack 219 14)).val = x.words / 4096 := by
+    have upper : ∀ i ≤ 14, (cell r.cur (219 + i)).val ≤ 1 := fun i le =>
+      (show 207 + (12 + i) = 219 + i by omega) ▸ wordBits (12 + i) (by omega)
+    rw [pack_val (by decide) upper, words, wordValue]
+    exact wordParts.2
+  -- The low limb of the exponent and its two parts.
+  have lowBits : ∀ i ≤ 23, (cell r.cur (234 + i)).val ≤ 1 :=
+    (bits h (b := powLowBits) (by decide) (by decide)).1
+  have lowValue : (cell r.cur 126).val = packed r 234 23 :=
+    (bits h (b := powLowBits) (by decide) (by decide)).2
+  have lowParts := packed_parts (r := r) (start := 234) (a := 11) (b := 11) lowBits
+  have kl : (total params r (pack 234 11)).val = digit y.digits 0 % 4096 := by
+    rw [pack_val (by decide) fun i le => lowBits i (by omega), lowDigit, lowValue]
+    exact lowParts.1
+  have kh : (total params r powHighPart).val =
+      digit y.digits 0 / 4096 + digit y.digits 1 * 4096 := by
+    have upper : ∀ i ≤ 11, (cell r.cur (246 + i)).val ≤ 1 := fun i le =>
+      (show 234 + (12 + i) = 246 + i by omega) ▸ lowBits (12 + i) (by omega)
+    have rest : (total params r (pack 246 11)).val = digit y.digits 0 / 4096 := by
+      rw [pack_val (by decide) upper, lowDigit, lowValue]
+      exact lowParts.2
+    have scaled : (cell r.cur 123 * 4096).val = digit y.digits 1 * 4096 := by
+      rw [highDigit]
+      exact val_mul_lt (show (cell r.cur 123).val * 4096 < 2013265921 by omega)
+    have value : total params r powHighPart = cell r.cur 123 * 4096 + total params r (pack 246 11) :=
+      packAfter_total _ _ _
+    rw [value, val_add_lt (by rw [scaled, rest]; omega), scaled, rest]
+    omega
+  -- The four products of the parts.
+  have wlSmall : x.words % 4096 < 4096 := Nat.mod_lt _ (by decide)
+  have whSmall : x.words / 4096 < 32768 := by omega
+  have klSmall : digit y.digits 0 % 4096 < 4096 := Nat.mod_lt _ (by decide)
+  have khSmall : digit y.digits 0 / 4096 + digit y.digits 1 * 4096 < 8192 := by omega
+  have lowSmall := Nat.mul_lt_mul'' wlSmall klSmall
+  have firstSmall := Nat.mul_lt_mul'' wlSmall khSmall
+  have secondSmall := Nat.mul_lt_mul'' whSmall klSmall
+  have highProductSmall := Nat.mul_lt_mul'' whSmall khSmall
+  have lowProduct := productColumn h (x := pack 207 11) (y := pack 234 11) (col := 258)
+    (by decide) (by rw [wl, kl]; omega)
+  have firstCross := productColumn h (x := pack 207 11) (y := powHighPart) (col := 259)
+    (by decide) (by rw [wl, kh]; omega)
+  have secondCross := productColumn h (x := pack 219 14) (y := pack 234 11) (col := 260)
+    (by decide) (by rw [wh, kl]; omega)
+  have highProduct := productColumn h (x := pack 219 14) (y := powHighPart) (col := 261)
+    (by decide) (by rw [wh, kh]; omega)
+  rw [wl, kl] at lowProduct
+  rw [wl, kh] at firstCross
+  rw [wh, kl] at secondCross
+  rw [wh, kh] at highProduct
+  -- The size cap.
+  have cross : (cell r.cur 259).val + (cell r.cur 260).val ≤ 4096 := by
+    have sum : (cell r.cur 259 + cell r.cur 260).val = (cell r.cur 259).val + (cell r.cur 260).val :=
+      val_add_lt (by omega)
+    have le := Expressions.le28 (left := cell r.cur 259 + cell r.cur 260) (right := 4096)
+      (by rw [sum]; omega) (h.bound (s := powCross) (by decide) h.live)
+      (by simp only [powCross, total]; grind)
+    rw [sum] at le
+    exact le
+  have one : (cell r.cur 261).val ≤ 1 :=
+    atMost_le h (col := 261) (n := 1) (low := 264) (by decide) (by omega)
+  have all : (cell r.cur 258).val + (cell r.cur 259).val * 4096 + (cell r.cur 260).val * 4096 +
+      (cell r.cur 261).val * 16777216 ≤ 16777216 := by
+    have first : (cell r.cur 259 * 4096).val = (cell r.cur 259).val * 4096 :=
+      val_mul_lt (show (cell r.cur 259).val * 4096 < 2013265921 by omega)
+    have second : (cell r.cur 260 * 4096).val = (cell r.cur 260).val * 4096 :=
+      val_mul_lt (show (cell r.cur 260).val * 4096 < 2013265921 by omega)
+    have last : (cell r.cur 261 * 16777216).val = (cell r.cur 261).val * 16777216 :=
+      val_mul_lt (show (cell r.cur 261).val * 16777216 < 2013265921 by omega)
+    have sum : (cell r.cur 258 + cell r.cur 259 * 4096 + cell r.cur 260 * 4096 +
+        cell r.cur 261 * 16777216).val = (cell r.cur 258).val + (cell r.cur 259).val * 4096 +
+        (cell r.cur 260).val * 4096 + (cell r.cur 261).val * 16777216 := by
+      rw [val_add_lt (by rw [val_add_lt (by rw [val_add_lt (by rw [first]; omega), first, second]; omega),
+          val_add_lt (by rw [first]; omega), first, second, last]; omega),
+        val_add_lt (by rw [val_add_lt (by rw [first]; omega), first, second]; omega),
+        val_add_lt (by rw [first]; omega), first, second, last]
+    have le := Expressions.le28 (left := cell r.cur 258 + cell r.cur 259 * 4096 +
+        cell r.cur 260 * 4096 + cell r.cur 261 * 16777216) (right := 16777216)
+      (by rw [sum]; omega) (h.bound (s := powTotal) (by decide) h.live)
+      (by simp only [powTotal, total]; grind)
+    rw [sum] at le
+    exact le
+  rw [firstCross, secondCross] at cross
+  rw [highProduct] at one
+  rw [lowProduct, firstCross, secondCross, highProduct] at all
+  have size : PowerSize x (digit y.digits 0) (digit y.digits 1) :=
+    ⟨wordsSmall, top, cross, one, by
+      show _ + (_ + _) * 4096 + _ * 16777216 ≤ 16777216
+      omega⟩
+  rw [← lowDigit, ← highDigit] at power
+  exact ops.red vRead fun cl => .red_nat_pow _ _ _ _ _ _ _ x y v bounded ops.address ops.decl
+    left right ops.leftSteps ops.leftSkips ops.rightSteps ops.rightSkips length high size power cl
 
 end VLean.K.Judgment.Arithmetic

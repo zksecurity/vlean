@@ -39,7 +39,17 @@ kind of its result, and the division and gcd rows do not constrain the
 kind of their quotient and cofactors. Every NatProduct provider reads the
 NAT records of its three identifiers (`Rule::natural_product` with
 `Rule::literal_length`), so the request states that all three are
-literals. -/
+literals.
+
+A NatPower request is of the same kind: `red-nat-pow` does not constrain
+the kind of its result. The provider of exponent zero reads the NAT
+records of the base and of the result, and the other two providers take
+the base from a NatPower request and the result from a NatProduct request
+(`Rule::natural_power`), so the request states that both are literals.
+
+A NatWords request is about the literal that the batch reads at its
+identifier: the second field is the rounded word count that
+`literal_hash` authenticates for a NAT record. -/
 structure Reads (params : Array F) (d : Decoders) (env : Environment)
     (traces : List (Option Trace)) (events : List Event) : Prop where
   bounded : LiteralTyping.ReadsNatBounded d traces events
@@ -59,6 +69,11 @@ structure Reads (params : Array F) (d : Decoders) (env : Environment)
   logic : ∀ {a b s kind n : F} {x y v : Literal}, ((98, [a, b, s, kind, n]), (1 : F)) ∈ events →
     readExpr d traces a = x.expr → readExpr d traces b = y.expr →
     readExpr d traces s = v.expr → NatLogic x.digits y.digits v.digits kind.val n.val
+  power : ∀ {a lo hi s : F}, ((100, [a, lo, hi, s]), (1 : F)) ∈ events →
+    ∃ x v : Literal, readExpr d traces a = x.expr ∧ readExpr d traces s = v.expr ∧
+      NatPower x.digits lo.val hi.val v.digits
+  words : ∀ {id w : F} {x : Literal}, ((101, [id, w]), (1 : F)) ∈ events →
+    readExpr d traces id = x.expr → x.words = w.val
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
