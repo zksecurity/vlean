@@ -53,6 +53,19 @@ theorem record (batch : Batch key params pvs heights traces events)
   | max tag _ _ left right value => exact .max tag left right value
   | imax tag _ _ left right value => exact .imax tag left right value
 
+/-- The seven cells of a level record from its index column, requested under a gate. -/
+def levelRecord (gate : Swirl.Expr) (start : Nat) : Interaction :=
+  ⟨4, (List.range' start 7).map Swirl.Expr.cur, gate, 1⟩
+
+/-- An active record request of a live member reads the level at its index column. -/
+theorem Live.record {m : Member} {r : Frame} (h : Live events m params r)
+    (batch : Batch key params pvs heights traces events) (level : Levels.checkAir key = true)
+    {gate : Swirl.Expr} {start : Nat} (listed : levelRecord gate start ∈ m.requests)
+    (active : total params r gate = 1) :
+    Record traces (cell r.cur start) (cell r.cur (start + 1)) (cell r.cur (start + 2))
+      (cell r.cur (start + 3)) (cell r.cur (start + 6)) :=
+  LevelMax.record batch level (h.request listed active)
+
 variable {read : F → Level} {id kind x y : F}
 
 theorem Shape.isZero (h : Shape read id kind x y) (tag : kind = 0) : read id = .zero := by
