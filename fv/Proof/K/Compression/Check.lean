@@ -29,5 +29,3 @@ def checkConcrete : IO Unit := do
   checkKey "candidate slots" Generated.candidateSlots
 
 end VLean.K.Compression
-
-def main : IO Unit := VLean.K.Compression.checkConcrete
