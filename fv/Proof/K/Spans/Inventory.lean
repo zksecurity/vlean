@@ -29,13 +29,15 @@ def positiveDifference : Expr :=
 def strictDifference (left right : Expr) : Expr :=
   .add (.add (.lit (-1)) right) (.mul left (.lit (-1)))
 
+def rowConstraints : List Expr :=
+  [Stores.off 23, Stores.off 6, nextLive, stagedBit, stagedProduct,
+    .mul pointGate (.sub (c 1) (c 2)), .mul pointGate (c 3)]
+
 /-- The provider gate, the live-prefix and point/staged constraints, and all
 five authenticated splits used by the span proof. -/
 def shapeMatches (a : Air) : Bool :=
   a.id == 207 && decide (provider ∈ a.interactions) &&
-  ([Stores.off 23, Stores.off 6, nextLive, stagedBit, stagedProduct,
-    .mul pointGate (.sub (c 1) (c 2)), .mul pointGate (c 3)].all
-      fun expr => decide (expr ∈ a.zeros)) &&
+  (rowConstraints.all fun expr => decide (expr ∈ a.zeros)) &&
   Range.splitMatches a (c 0) (c 1) (c 7) (c 8) &&
   Range.splitMatches a (c 0) (c 2) (c 9) (c 10) &&
   Range.splitMatches a (c 0) positiveDifference (c 11) (c 12) &&
