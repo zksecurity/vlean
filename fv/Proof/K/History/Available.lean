@@ -28,7 +28,7 @@ theorem slot_published (layout : Layout key) (setup : Setup params log)
   have inv := layout.judgments.declarations
   have owner := Slot.owner_of_request b.evaluated inv.owner sent
   obtain ⟨route, a, r, out, addr, _, origin⟩ := owner.source b.evaluated inv.sources
-    replay b.logged setup.good (imports (List.suffix_refl _) ok)
+    replay b.logged setup.good (imports (List.suffix_refl _) ok (agrees_self _))
   rcases origin with ⟨_, src, semantic⟩ | ⟨nz, src⟩
   · have opened := src.import_opening b.evaluated layout.importKinds arities inv.interfaces
       inv.quotients replay b.logged (Slot.RecChain.recChain b.evaluated inv.chains b.logged) sent

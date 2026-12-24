@@ -33,7 +33,7 @@ def ImportedHere (Γ : Context) (e : Entry) : Prop :=
 
 theorem importedHere (setup : Setup params log) (ok : Admitted ids log ds Γ)
     (imports : Supplies ids log ds b.events) : ImportsBacked log (b.ImportedHere ids Γ) b.events := by
-  have semantics := imports (List.suffix_refl _) ok
+  have semantics := imports (List.suffix_refl _) ok (agrees_self _)
   constructor
   · intro msg sent
     obtain ⟨e, opening, produced⟩ := b.producers.1 msg sent

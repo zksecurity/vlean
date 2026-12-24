@@ -1,3 +1,5 @@
+import Proof.K.History.Locality.Agreement
+import Proof.TermAdmission.Publication
 import Proof.K.History.Producers
 import Proof.K.Point.Transport
 
@@ -29,14 +31,22 @@ structure Admitted (ids : Assignment) (log : J0.Log) (ds : List Declaration) (Γ
   recorded : Point.Recorded log (Judgment.references log ids.slot) ids.name ds
   invariant : ids.keep ds Γ
 
+/-- A consumer can have additional observations at untyped slots. Its
+publications at typed slots must include those of the history. -/
+abbrev Agrees (Γ Δ : Context) :=
+  Locality.Agreement Γ.1 Γ.2 Δ.1 Δ.2 (TermAdmission.HasType Γ)
+
+theorem agrees_self (Γ : Context) : Agrees Γ Γ := by
+  constructor <;> intros <;> first | rfl | assumption
+
 def Serves (ids : Assignment) (log : J0.Log) (prior : List Declaration) (core : J0.Digest) : Prop :=
-  ∀ {ds Γ}, List.IsSuffix prior ds → Admitted ids log ds Γ →
-    Backed log (Judgment.EntryMeaning Γ (Judgment.references log ids.slot) log) core
+  ∀ {ds Γ}, List.IsSuffix prior ds → Admitted ids log ds Γ → ∀ {Δ}, Agrees Γ Δ →
+    Backed log (Judgment.EntryMeaning Δ (Judgment.references log ids.slot) log) core
 
 def Supplies (ids : Assignment) (log : J0.Log) (prior : List Declaration)
     (events : List Event) : Prop :=
-  ∀ {ds Γ}, List.IsSuffix prior ds → Admitted ids log ds Γ →
-    ImportsBacked log (Judgment.EntryMeaning Γ (Judgment.references log ids.slot) log) events
+  ∀ {ds Γ}, List.IsSuffix prior ds → Admitted ids log ds Γ → ∀ {Δ}, Agrees Γ Δ →
+    ImportsBacked log (Judgment.EntryMeaning Δ (Judgment.references log ids.slot) log) events
 
 variable {key : OracleCircuit} {params : Array F} {p : Equiv.Perm Block}
   {seen : Finset Block} {ids : Assignment} {log : J0.Log}
@@ -53,8 +63,8 @@ theorem supplies_of_batch {w : Witness} {imports exports : Digest} {trace : Trac
     (batch : CheckedBatch key params p seen w imports exports events trace)
     (has : ∀ i ∈ importRowIndices trace, Serves ids (logOf p seen) prior (importRowCore trace i)) :
     Supplies ids (logOf p seen) prior events := by
-  intro ds Γ grows ok
-  exact batch.imported keys (fun i mem => has i mem grows ok)
+  intro ds Γ grows ok Δ agree
+  exact batch.imported keys (fun i mem => has i mem grows ok agree)
 
 /-- A single local obligation for the export selected by the accumulator
 opening. All earlier production and import routing are handled below. -/

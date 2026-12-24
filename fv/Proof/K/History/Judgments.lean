@@ -1,3 +1,4 @@
+import Proof.K.History.Observations
 import Proof.K.History.Tables
 import Proof.K.History.PointKinds
 
@@ -39,7 +40,7 @@ theorem below (layout : Layout key) (setup : Setup params log)
     NatOp.readsNatOp_of_addresses b.evaluated layout.judgments.primitives setup.pins
       (fun i => congrFun store.slots i) pins
   exact (Judgment.judgments_of_batch layout.keys layout.core layout.judgments b.evaluated
-    replay b.logged setup.good store (imports (List.suffix_refl _) ok)
+    replay b.logged setup.good store (imports (List.suffix_refl _) ok (agrees_self _))
     (eager_of_name (b := b) ok (pin 12)) literals arithmetic quotient (Point.quotientKinds ok.reaches)
     ⟨b.localReader ids, rfl⟩ (Judgment.LiteralTyping.ReadsSlotType.of_published types) setup.pins
     pins (b.declarations ids layout setup ok reads ops classes)
@@ -56,9 +57,12 @@ theorem fact {route : Route} {a : Air} {r : Frame} {out : List Event}
     (member : a ∈ key.circuit.airs)
     (provider : ProviderRow route a params r out b.events bus index core)
     (selected : route.air ∈ [37,39,41,43,45])
+    {Δ : Context} (ok : Admitted ids log ds Γ) (ag : Agrees Γ Δ)
+    (typed : ∀ {i code tail}, ((7, i :: code :: tail), (1 : F)) ∈ b.events →
+      TermAdmission.HasType Γ ((b.localReader ids).slot i))
     (rows : Point.Below key params b.w.publicValues b.w.traces b.events
       (b.reading ids) Γ (2 ^ 28)) :
-    Backed log (Judgment.EntryMeaning Γ (references log ids.slot) log) core := by
+    Backed log (Judgment.EntryMeaning Δ (references log ids.slot) log) core := by
   obtain ⟨_, replay⟩ := setup.replay
   have inv := layout.judgments
   have seed := ExportCore.SetupLogged.of_replay ExportCore.layout_checked replay
@@ -70,6 +74,8 @@ theorem fact {route : Route} {a : Air} {r : Frame} {out : List Event}
   have routing := Judgment.Routing.of_batch b.evaluated inv.judgments inv.ranks
   exact ⟨_, provider.core_hash seed b.logged, Judgment.entryMeaning_of_fact layout.keys
     inv.boundary inv.levelFact member provider selected replay b.logged setup.good
-    (fun _ exp => exp.of_rows setup.good operands routing rows)⟩
+    (fun _ exp => fact_agrees ok.reaches ag setup.good exp operands
+      (kept_expr b.evaluated inv.expressions layout.exprSlots typed)
+      (exp.of_rows setup.good operands routing rows))⟩
 
 end VLean.K.History.Batch

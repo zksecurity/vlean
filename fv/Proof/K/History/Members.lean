@@ -118,8 +118,11 @@ theorem serve_grouped (layout : Layout key) (setup : Setup params log)
     (GroupedExport.columns_of_grouped provider.listed grouped)
   have declared := members member provider.active (List.mem_cons_of_mem 211 grouped)
     read (.inr ⟨rfl, _, _, _, provider⟩)
-  intro later Δ inc ok
+  intro later Δ inc ok target ag
   refine ⟨_, provider.core_hash seed b.logged, ?_⟩
+  refine declaration_agrees layout setup member provider.active b.logged ?_ ok ag ?_
+  · simp at grouped ⊢
+    omega
   exact GroupedExport.entryMeaning_of_admits b.evaluated checks.grouped
     layout.judgments.arrays layout.judgments.get member provider grouped b.logged
     setup.good functional (b.store ids layout setup).external ok.reaches (extend_declared declared inc)

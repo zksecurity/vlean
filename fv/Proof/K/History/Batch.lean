@@ -1,3 +1,4 @@
+import Proof.K.History.Retained
 import Proof.K.Privacy.Inventory
 import Proof.K.RecItem.Local
 import Proof.K.Slot.Kind.Live
@@ -27,6 +28,7 @@ structure Layout (key : OracleCircuit) : Prop where
   groupedExports : GroupedExport.checkInventory key = true
   quotientRows : Point.Quotient.checkInventory key = true
   stores : Stores.checkInventory key = true
+  exprSlots : AxiomSets.Expression.checkInventory key = true
   privacy : Privacy.checkInventory key = true
   items : RecItem.checkInventory key = true
   points : Point.Checks key

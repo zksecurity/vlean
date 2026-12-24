@@ -35,7 +35,7 @@ theorem judgment (layout : Layout key) (setup : Setup params log)
   obtain ⟨later, Δ, inc, valid, members⟩ :=
     install .full current (imports.extend grows) before
   refine ⟨later, Δ, grows.trans inc, valid, ?_⟩
-  intro final ctx' more run
+  intro final ctx' more run target ag
   have early : b.Earlier ids final (2 ^ 28) := before.weaken (inc.trans more)
   have supplied : Supplies ids log final b.events := imports.extend (grows.trans (inc.trans more))
   have complete : b.Members ids final (2 ^ 28) := Members.extend b members more
@@ -43,7 +43,8 @@ theorem judgment (layout : Layout key) (setup : Setup params log)
     (metadata run supplied early complete)
   have rows := b.below ids layout setup run supplied early
     (b.stable_of_members checks .full members more run) observations
-  exact b.fact ids layout setup member provider selected rows
+  exact b.fact ids layout setup member provider selected run ag
+    (b.typed_at_end layout setup arities run supplied early complete) rows
 
 /-- Publish an ordinary declaration at its actual rank, or reuse the
 one already present at the same address. -/
@@ -71,10 +72,14 @@ theorem point (layout : Layout key) (setup : Setup params log)
     · exact ⟨List.suffix_refl _, current.invariant⟩
     · exact ⟨List.suffix_cons _ _, (fresh unused).2.1⟩
   refine ⟨later, Δ, grows.trans update.1, ⟨history, record, update.2⟩, ?_⟩
-  intro final ctx inc run
+  intro final ctx inc run target ag
   obtain ⟨_, replay⟩ := setup.replay
   have seed := ExportCore.SetupLogged.of_replay ExportCore.layout_checked replay
-  exact ⟨_, provider.core_hash seed b.logged, semantic run.reaches inc.subset⟩
+  refine ⟨_, provider.core_hash seed b.logged,
+    declaration_agrees layout setup member provider.active b.logged ?_ run ag
+      (semantic run.reaches inc.subset)⟩
+  simp at selected ⊢
+  omega
 
 /-- Remaining export providers belong to quotient and inductive packages. -/
 def PackageExports (ids : Assignment) : Prop :=

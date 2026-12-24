@@ -92,7 +92,7 @@ theorem published_of_schedule {params : Array F} {core : J0.Digest} {earlier : L
       obtain ⟨conditions, install, tables⟩ := rules.batches b
       exact ⟨conditions, install, tables,
         b.exports_of_install layout setup rules.members (J0.functional_logOf _ _) conditions install⟩)
-  have entry := serves core List.mem_cons_self (List.suffix_refl _) history
+  have entry := serves core List.mem_cons_self (List.suffix_refl _) history (K.History.agrees_self _)
   exact ⟨ds, Γ, history, statement.used (entry.read setup.good opening), serves⟩
 
 theorem soundness_of_history (layout : Layout key)

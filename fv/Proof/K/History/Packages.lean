@@ -33,8 +33,11 @@ theorem serve_quotient (layout : Layout key) (setup : Setup params log) (checks 
     layout.points.judgments layout.points.ranks ranks b.evaluated replay member provider quotient
   have declared := members member provider.active (List.mem_cons.mpr (.inl quotient))
     read (.inr ⟨rfl, _, _, _, provider⟩)
-  intro later Δ inc ok
+  intro later Δ inc ok target ag
   refine ⟨_, provider.core_hash seed b.logged, ?_⟩
+  refine declaration_agrees layout setup member provider.active b.logged ?_ ok ag ?_
+  · simp at quotient ⊢
+    omega
   exact Point.Quotient.entryMeaning_of_provider checks.quotient layout.points.judgments
     layout.points.ranks ranks b.evaluated replay setup.good (b.store ids layout setup).external
     member provider quotient ((FamilySoundness.NestedPublicContextFold.admits_inv
