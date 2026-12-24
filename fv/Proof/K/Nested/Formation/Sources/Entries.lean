@@ -38,6 +38,7 @@ private def sourceMember (x : Families.Member) : SourceMember :=
   ⟨x.former, x.numIndices, x.ctors.map (·.toConstant)⟩
 
 private theorem member_origin {b : Block} {m : SourceMember} (mem : m ∈ (SourceGroup.ofBlock b).members) :
+    
     ∃ (i : Nat) (x : Families.Member), b.members[i]? = some x ∧ m = sourceMember x := by
   obtain ⟨x, among, rfl⟩ := List.mem_map.mp mem
   obtain ⟨i, at_⟩ := List.getElem?_of_mem among
@@ -54,7 +55,8 @@ private def At (ds : List Declaration) (e : SourceEntry) (b : Block) (x : Entry)
   Origin ds b ∧ x ∈ b.entries ∧ x.constant.index = e.index ∧
     ((∃ (i : Nat) (m : Families.Member), b.members[i]? = some m ∧ x.position = .former i ∧
         e = .former (SourceGroup.ofBlock b) (sourceMember m)) ∨
-      ∃ (i j : Nat) (m : Families.Member) (k : Constructor), b.members[i]? = some m ∧ m.ctors[j]? = some k ∧ x.position = .ctor i j ∧
+      ∃ (i j : Nat) (m : Families.Member) (k : Constructor), b.members[i]? = some m ∧
+        m.ctors[j]? = some k ∧ x.position = .ctor i j ∧
         e = .ctor (SourceGroup.ofBlock b) (sourceMember m) k.toConstant j k.numFields)
 
 private theorem at_of_valid (h : Admits ds before) {e : SourceEntry}

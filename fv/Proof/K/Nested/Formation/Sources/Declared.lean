@@ -227,7 +227,8 @@ theorem entry_unique (h : Admits ds Γ) {b b' : Block} (o : Origin ds b) (o' : O
         simp only [Declaration.constants, PublicBlock.constants, List.map_append, List.map_map]
         exact List.mem_append_left _
           (List.mem_map_of_mem (f := fun e : Entry => e.constant.index) he))
-      simp only [Declaration.constants, PublicBlock.constants, List.map_append, List.map_map, Function.comp_def] at all
+      simp only [Declaration.constants, PublicBlock.constants, List.map_append, List.map_map,
+        Function.comp_def] at all
       exact (List.nodup_append.mp all).1
   exact nodup_map_inj _ nodup he he' same
 
