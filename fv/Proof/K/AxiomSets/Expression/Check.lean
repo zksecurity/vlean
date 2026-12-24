@@ -1,7 +1,9 @@
 import Proof.K.AxiomSets.Expression.Layout
 
 /-! Negative controls on the decoded candidate. Each mutation removes or
-redirects one constraint or register that the AXSET bound depends on. -/
+redirects one constraint or register that the AXSET bound depends on. A last
+check records the one reference the bound leaves out: the set of a
+projection's owner. -/
 
 set_option autoImplicit false
 namespace VLean.K.AxiomSets.Expression
@@ -72,5 +74,35 @@ def checkMutations (key : OracleCircuit) : Bool :=
 
 set_option maxHeartbeats 0 in
 #guard Generated.candidateCircuit.any checkMutations
+
+private def reads (col : Nat) : Swirl.Expr → Bool
+  | .cur i | .next i => i == col
+  | .add a b | .sub a b | .mul a b => reads col a || reads col b
+  | .neg a => reads col a
+  | _ => false
+
+private def ownerRecord : Interaction := slotRecord (c 84) 85
+
+/-- The AXSET field of a projection's owner, column 90 of AIR 49, occurs in
+the owner's Slot record and in no constraint or other interaction. -/
+def ownerSetUnused (key : OracleCircuit) : Bool :=
+  key.circuit.airs.any (·.id == 49) &&
+    key.circuit.airs.all fun a => a.id != 49 ||
+      (a.interactions.count ownerRecord == 1 &&
+        a.zeros.all (fun e => !reads 90 e) &&
+        (a.interactions.filter (· != ownerRecord)).all fun it =>
+          !reads 90 it.count && it.message.all fun e => !reads 90 e)
+
+/-- The bound makes no claim about the owner's set because the candidate does
+not relate it to the row. The check fails on a key that compares it with the
+row's own set, in a constraint or through a store record. -/
+def checkOwnerSet (key : OracleCircuit) : Bool :=
+  ownerSetUnused key &&
+    !ownerSetUnused (edit key 49 fun a => { a with zeros := c 84 *ₑ (c 90 -ₑ c 16) :: a.zeros }) &&
+    !ownerSetUnused (edit key 49 fun a =>
+      { a with interactions := setRecord (c 84) (c 90) 130 :: a.interactions })
+
+set_option maxHeartbeats 0 in
+#guard Generated.candidateCircuit.any checkOwnerSet
 
 end VLean.K.AxiomSets.Expression
