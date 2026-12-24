@@ -141,6 +141,6 @@ theorem build (checks : Checks key) (batch : Batch key params pvs heights traces
     intro x lt
     rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ lt) with old | same
     · exact inPrefix_iff.mp (before.weaken inc) x old
-    · exact current x same x.id_mem
+    · exact current x same (x.id_mem checks batch)
 
 end VLean.K.Point

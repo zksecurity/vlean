@@ -17,7 +17,6 @@ structure Occurrence (key : OracleCircuit) (params : Array F) (events : List Eve
   member : air ∈ key.circuit.airs
   active : ActiveRow route air params frame out events
   point : route.air ∈ [201,202,203,204]
-  requested : Requested events route frame
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
@@ -42,10 +41,12 @@ theorem Represented.weaken {row : Occurrence key params events} {later : List De
   obtain ⟨p, mem, fields⟩ := h
   exact ⟨p, inc mem, fields⟩
 
-theorem id_mem (row : Occurrence key params events) :
+theorem id_mem (row : Occurrence key params events) (checks : Checks key)
+    (batch : Batch key params pvs heights traces events) :
     row.id ∈ events.flatMap (fun e => e.1.2) := by
-  rcases row.requested with lookup | ⟨_, lookup⟩ <;>
-    exact List.mem_flatMap.mpr ⟨_, lookup, List.mem_cons_self⟩
+  obtain ⟨_, _, _, _, _, slot, _⟩ :=
+    (slot_fields checks batch row.member row.active row.point).record
+  exact List.mem_flatMap.mpr ⟨_, slot, List.mem_cons_self⟩
 
 private def decoded (d : Reading) (i tag u t v : F) (name : ConLeche.Name) :
     Core.Admission.Point :=
@@ -64,7 +65,7 @@ private theorem slot (row : Occurrence key params events)
   refine ⟨_, _, _, _, _, _, _, _, req, rfl, ?_⟩
   intro d
   rw [tag, body]
-  rcases row with ⟨route, air, r, out, member, h, point, requested⟩
+  rcases row with ⟨route, air, r, out, member, h, point⟩
   rcases point_routes h.listed point with rfl | rfl | rfl | rfl <;> funext name <;> rfl
 
 theorem agree (x y : Occurrence key params events) (checks : Checks key)
@@ -92,8 +93,8 @@ theorem inPrefix_iff : InPrefix key params events d prior limit ↔
     ∀ x : Occurrence key params events, x.time < limit → x.Represented d prior := by
   constructor
   · intro h x lt
-    exact h x.member x.active x.point lt x.requested
-  · intro h route a r out mem live point lt req
-    exact h ⟨route, a, r, out, mem, live, point, req⟩ lt
+    exact h x.member x.active x.point lt
+  · intro h route a r out mem live point lt
+    exact h ⟨route, a, r, out, mem, live, point⟩ lt
 
 end VLean.K.Point

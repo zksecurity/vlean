@@ -91,7 +91,7 @@ private theorem next (layout : Layout key) (setup : Setup params log)
     intro y lt
     rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ lt) with old | same
     · exact Point.inPrefix_iff.mp (Point.InPrefix.weaken before (grows.trans inc)) y old
-    · exact represented y same y.id_mem
+    · exact represented y same (y.id_mem layout.points b.evaluated)
   · refine ⟨_, _, List.suffix_refl _, ok, Point.inPrefix_iff.mpr ?_⟩
     intro x lt
     exact Point.inPrefix_iff.mp before x

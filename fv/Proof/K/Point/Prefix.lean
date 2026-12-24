@@ -8,21 +8,13 @@ set_option autoImplicit false
 namespace VLean.K.Point
 open Swirl Core Core.Families Core.Admission Expressions ExportCore Judgment
 
-/-- A row that answers either a local type lookup or a local definition
-lookup. Merely allocating an unused slot does not demand its publication. -/
-def Requested (events : List Event) (route : Route) (r : Frame) : Prop :=
-  let id := cell r.cur route.occurrence
-  let k := rank route.air r
-  ((24, [id, cell r.cur (arityCol route.air), cell r.cur (typeCol route.air), k]), (1 : F)) ∈ events ∨
-    (route.air = 202 ∧ ((25, [id, cell r.cur 34, k]), (1 : F)) ∈ events)
-
-/-- The prefix needs to represent the requested declaration only below
-the current rank. In particular it need not already contain the target. -/
+/-- The prefix covers every active point below the current rank. In
+particular, a slot can be inspected without a separate ConstType request. -/
 def InPrefix (key : OracleCircuit) (params : Array F) (events : List Event)
     (d : Reading) (prior : List Declaration) (limit : Nat) : Prop :=
   ∀ {route : Route} {a : Air} {r : Frame} {out : List Event}, a ∈ key.circuit.airs →
     ActiveRow route a params r out events → route.air ∈ [201,202,203,204] →
-    (rank route.air r).val < limit → Requested events route r →
+    (rank route.air r).val < limit →
     ∃ p, Declaration.point p ∈ prior ∧
       let row := d.point route.air r p.name
       p.index = row.index ∧ p.universes = row.universes ∧ p.type = row.type ∧
@@ -36,9 +28,9 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
 theorem InPrefix.published {reading : Reading} (earlier : InPrefix key params events reading prior limit)
     (history : Admits prior Γ) (member : a ∈ key.circuit.airs)
     (h : ActiveRow route a params r out events) (air : route.air ∈ [201,202,203,204])
-    (lt : (rank route.air r).val < limit) (requested : Requested events route r) :
+    (lt : (rank route.air r).val < limit) :
     ∃ name, Published Γ (reading.point route.air r name) := by
-  obtain ⟨p, mem, index, arity, ty, value⟩ := earlier member h air lt requested
+  obtain ⟨p, mem, index, arity, ty, value⟩ := earlier member h air lt
   exact ⟨p.name, (published_of_mem history mem).of_same_fields index arity ty value⟩
 
 open private point_routes from Proof.K.Point.Opening
@@ -60,11 +52,8 @@ theorem InPrefix.localTypes (earlier : InPrefix key params events (d.reading tra
     position source address opened below
   by_cases point : route.air ∈ [201,202,203,204]
   · obtain ⟨final, ar, term⟩ := point_type_rank checks batch stages sent position source point
-    have requested : Requested events route r := by
-      left
-      rwa [source.slot, final, ← ar, ← term]
     obtain ⟨_, fact⟩ := earlier.published history source.member source.active point
-      (final.symm ▸ lt) requested
+      (final.symm ▸ lt)
     rw [← source.slot, ar, term]
     exact published_type source.active.listed point fact _
   have covered : (Slot.sources 26).all (fun s =>
@@ -89,7 +78,6 @@ theorem InPrefix.localValues (earlier : InPrefix key params events (d.reading tr
   simp only [List.cons.injEq, and_true] at fieldsEq
   obtain ⟨rfl, rfl, rfl⟩ := fieldsEq
   obtain ⟨_, fact⟩ := earlier.published history row.member active (by decide) lt
-    (.inr ⟨rfl, req⟩)
   exact fact.value _ rfl _
 
 end VLean.K.Point
