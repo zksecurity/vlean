@@ -22,6 +22,8 @@ structure ReadsTerms (d : Reading) (events : List Event) : Prop where
   app : ∀ {i x y z l f p a : F},
     ((3, [i, 4, x, y, z, l, f, p, a]), (1 : F)) ∈ events →
       d.expr i = .app (d.expr x) (d.expr y)
+  sort : ∀ {i x y z l f p a : F},
+    ((3, [i, 2, x, y, z, l, f, p, a]), (1 : F)) ∈ events → d.expr i = .sort (d.level x)
 
 /-- Interpretation of the Shape guard, bus 154, on the unit requests that
 are actually issued. The bus carries no rank, so the three ranked judgments
@@ -29,6 +31,12 @@ of the induction hypothesis do not cover it. Its providers are the two
 members of AIR 236, which read the spine, array, slot and NatOp stores. -/
 def ShapeGuards (d : Reading) (Γ : Context) (events : List Event) : Prop :=
   ∀ {x : F}, ((154, [x]), (1 : F)) ∈ events → Shape Γ.1 (d.expr x)
+
+/-- Interpretation of level normalization, bus 142, on the unit requests
+that are actually issued. The bus carries no rank. Its providers are three
+members of AIR 229. -/
+def LevelNorms (d : Reading) (events : List Event) : Prop :=
+  ∀ {u n : F}, ((142, [u, n]), (1 : F)) ∈ events → LNorm (d.level u) (d.level n)
 
 /-- A base rule whose premises are already derived. -/
 theorem base {Γ : Context} {f : Recursive.Fact}
@@ -115,6 +123,26 @@ theorem Active.app (h : Active rule a params r out events) {d : Reading}
   rw [cols9, h.column _ _ tag, h.column _ _ first, h.column _ _ second] at sent
   simp only [total] at sent
   exact store.app sent
+
+/-- A requested record whose tag and first field are fixed by the row
+reads as the sort of the level at that column. -/
+theorem Active.sort (h : Active rule a params r out events) {d : Reading}
+    (store : ReadsTerms d events) {start level : Nat}
+    (mem : Point.record 3 start 9 ∈ rule.reads)
+    (tag : eq (start + 1) (.lit 2) ∈ rule.zeros)
+    (first : eq (start + 2) (.cur level) ∈ rule.zeros) :
+    d.expr (cell r.cur start) = .sort (d.level (cell r.cur level)) := by
+  have sent := h.recordAt mem
+  rw [cols9, h.column _ _ tag, h.column _ _ first] at sent
+  simp only [total] at sent
+  exact store.sort sent
+
+/-- A normalization request under the row gate. -/
+theorem Active.norm (h : Active rule a params r out events) {d : Reading}
+    (norms : LevelNorms d events) {level normal : Nat}
+    (mem : ⟨142, [.cur level, .cur normal], .cur 0, 1⟩ ∈ rule.reads) :
+    LNorm (d.level (cell r.cur level)) (d.level (cell r.cur normal)) :=
+  norms (by simpa only [emit, List.map_cons, List.map_nil, total, h.live] using h.send mem)
 
 /-- A Shape request whose count is one on this row. -/
 theorem Active.shape (h : Active rule a params r out events) {d : Reading} {Γ : Context}

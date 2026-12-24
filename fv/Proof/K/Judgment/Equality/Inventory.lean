@@ -1,11 +1,11 @@
 import Proof.K.Judgment.Induction
 
-/-! Static requirements on three DefEq rule AIRs of the exported K circuit:
-symmetry (171), reduction (172) and application (173). Columns and
-polynomials follow `Rule::equality`, `Rule::strict`, `Rule::premise_when`,
-`Rule::defeq_optional` and `Rule::defeq_conclusion` in
-`crates/vlean-circuit/src/rule.rs`, with `Spec::lt`, `Spec::is_zero` and
-`Spec::and` in `crates/vlean-circuit/src/air.rs`. -/
+/-! Static requirements on four DefEq rule AIRs of the exported K circuit:
+symmetry (171), reduction (172), application (173) and sorts (176).
+Columns and polynomials follow `Rule::equality`, `Rule::strict`,
+`Rule::premise_when`, `Rule::defeq_optional` and `Rule::defeq_conclusion`
+in `crates/vlean-circuit/src/rule.rs`, with `Spec::lt`, `Spec::is_zero`
+and `Spec::and` in `crates/vlean-circuit/src/air.rs`. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Equality
@@ -107,7 +107,17 @@ def app : Rule where
     ⟨154, [.cur 1], .cur 0, 1⟩, ⟨154, [.cur 10], .cur 0, 1⟩]
   splits := [childSplit 66 58 67 68 69, childSplit 72 58 73 74 75]
 
-def rules : List Rule := [symm, red, app]
+/-- AIR 176. Both operands are sort records over the levels in columns 29
+and 36, and both levels are normalized to the level in column 19. -/
+def sort : Rule where
+  header := ⟨176, 1, 10, 26, 48, 43, 44, 45⟩
+  zeros := [guardedZero 0 (.cur 6), guardedZero 0 (.cur 15),
+    eq 2 (.lit 2), eq 3 (.cur 29), eq 11 (.lit 2), eq 12 (.cur 36)]
+  reads := [record 3 1 9, record 3 10 9,
+    ⟨142, [.cur 29, .cur 19], .cur 0, 1⟩, ⟨142, [.cur 36, .cur 19], .cur 0, 1⟩]
+  splits := []
+
+def rules : List Rule := [symm, red, app, sort]
 
 def Rule.matches (rule : Rule) (a : Air) : Bool :=
   a.id == rule.header.air &&
@@ -133,8 +143,8 @@ def checkEquality (key : OracleCircuit) : Bool :=
 product of the gate and the strict flag, a loose-bound constraint, its
 premise request or the high limb of the premise difference, once AIR 172
 loses the bit constraint of its optional gate or its Shape guard, once
-AIR 173 loses a constructor tag or an argument link, and once an AIR is
-moved. -/
+AIR 173 loses a constructor tag or an argument link, once AIR 176 loses a
+level link or a normalization request, and once an AIR is moved. -/
 #guard Generated.candidateCircuit.any fun key =>
   let edit (id : Nat) (f : Air → Air) : OracleCircuit :=
     { key with circuit := { key.circuit with
@@ -152,6 +162,8 @@ moved. -/
     ⟨154, [.cur 19], .add (.cur 0) (.mul (.cur 42) (.lit (-1))), 1⟩) &&
   !checkEquality (dropZero 173 (eq 11 (.lit 4))) &&
   !checkEquality (dropZero 173 (eq 4 (.cur 40))) &&
+  !checkEquality (dropZero 176 (eq 12 (.cur 36))) &&
+  !checkEquality (dropRead 176 ⟨142, [.cur 29, .cur 19], .cur 0, 1⟩) &&
   !checkEquality (edit 173 fun a => { a with id := 174 })
 
 /-- The providers of a rule AIR in the routing inventory: mode zero under
