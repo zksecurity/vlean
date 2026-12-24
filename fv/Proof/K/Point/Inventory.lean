@@ -19,11 +19,18 @@ def rowStep (state payload : Nat) : Interaction :=
 
 def guardedZero (gate : Nat) (e : Swirl.Expr) : Swirl.Expr := .mul (.cur gate) e
 
+def record (bus start width : Nat) : Interaction :=
+  ⟨bus, (List.range' start width).map .cur, .cur 0, 1⟩
+
 def interactions (id : Nat) : List (Nat × Interaction) :=
   match id with
   | 201 => [(24, headerStep 64 23 127), (25, rowStep 127 95)]
   | 202 => [(28, headerStep 65 32 161), (29, rowStep 161 113), (30, rowStep 169 121)]
   | 203 => [
+      (3, record 7 30 24),
+      (4, record 4 54 7),
+      (5, record 3 61 9),
+      (9, record 3 82 9),
       (17, ⟨18, [.cur 33, .cur 1, .cur 96], .cur 0, 1⟩),
       (20, ⟨20, [.cur 1, .cur 61, .cur 102], .cur 101, 1⟩),
       (22, ⟨29, .cur 33 :: (Limbs.row 113).exprs, .cur 0, 1⟩),
@@ -45,11 +52,12 @@ def optionalZeros (left right indicator inverse gate : Nat) : List Swirl.Expr :=
 
 def zeros (id : Nat) : List Swirl.Expr :=
   if id = 203 then
-    optionalZeros 1 61 99 100 101 ++ optionalZeros 10 33 164 165 166 ++
-    [guardedZero 0 (.sub (.cur 59) (.lit 1)),
+    optionalZeros 1 61 99 100 101 ++ (optionalZeros 10 33 164 165 166 ++
+    [guardedZero 0 (.sub (.cur 31) (.lit 2)),
+      guardedZero 0 (.sub (.cur 59) (.lit 1)),
       guardedZero 0 (.sub (.cur 62) (.lit 2)),
       guardedZero 0 (.sub (.cur 63) (.cur 54)),
-      guardedZero 0 (.sub (.cur 34) (.cur 82))]
+      guardedZero 0 (.sub (.cur 34) (.cur 82))])
   else []
 
 /-- Check the registers and polynomials on every actual AIR with a point id. -/
