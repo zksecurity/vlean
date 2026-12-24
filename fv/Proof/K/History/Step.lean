@@ -1,3 +1,4 @@
+import Proof.K.History.Backing
 import Proof.K.History.Available
 
 /-! Serve a checked export to all later consumers. We replay the rank
@@ -103,6 +104,7 @@ theorem batchStep {p : Equiv.Perm Block} {seen : Finset Block}
     (layout : Layout key) (setup : Setup params (logOf p seen))
     (checks : MemberChecks key) (arities : Slot.checkImportArities key = true)
     (rules : ∀ b : Batch key params (logOf p seen),
+      Batch.Backing key params (logOf p seen) b.events →
       b.Conditions ids ∧ b.Install ids ∧ b.FinalTables ids ∧ b.PackageExports ids) :
     BatchStep key params p seen ids := by
   intro ds Γ w imports exports events trace core route air r out bus index
@@ -112,7 +114,8 @@ theorem batchStep {p : Equiv.Perm Block} {seen : Finset Block}
     (.of_replay ExportCore.layout_checked replay) batch earlier
   let b : Batch key params (logOf p seen) :=
     ⟨w, events, batch.expressionBatch layout.keys layout.stores, batch.logged, sources⟩
-  obtain ⟨conditions, install, metadata, packages⟩ := rules b
+  obtain ⟨conditions, install, metadata, packages⟩ :=
+    rules b (Batch.backing_of_schedule layout setup batch order earlier)
   rcases cases_of_listed provider.listed with fact | point | package
   · exact b.judgment layout setup checks arities conditions install metadata ok inputs member provider fact
   · exact b.point layout setup conditions (b.packages_of_install checks install) ok inputs member provider point

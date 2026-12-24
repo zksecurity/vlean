@@ -77,7 +77,8 @@ structure HistoryRules (key : OracleCircuit) (params : Array F) (log : J0.Log)
   start : ids.keep [] Core.Admission.empty
   members : K.History.MemberChecks key
   arities : K.Slot.checkImportArities key = true
-  batches : ∀ b : Batch key params log, b.Conditions ids ∧ b.Install ids ∧ b.FinalTables ids
+  batches : ∀ b : Batch key params log, Batch.Backing key params log b.events →
+    b.Conditions ids ∧ b.Install ids ∧ b.FinalTables ids
 
 theorem published_of_schedule {params : Array F} {core : J0.Digest} {earlier : List J0.Digest}
     (layout : Layout key) (setup : K.History.Setup params (logOf p seen))
@@ -88,8 +89,8 @@ theorem published_of_schedule {params : Array F} {core : J0.Digest} {earlier : L
     ∃ ds Γ, K.History.Admitted ids (logOf p seen) ds Γ ∧ ¬Fresh Γ (ids.slot e.address) ∧
       ∀ d ∈ core :: earlier, K.History.Serves ids (logOf p seen) ds d := by
   obtain ⟨ds, Γ, history, serves⟩ := order.interpret layout.keys rules.start
-    (K.History.batchStep layout setup rules.members rules.arities fun b => by
-      obtain ⟨conditions, install, tables⟩ := rules.batches b
+    (K.History.batchStep layout setup rules.members rules.arities fun b backing => by
+      obtain ⟨conditions, install, tables⟩ := rules.batches b backing
       exact ⟨conditions, install, tables,
         b.exports_of_install layout setup rules.members (J0.functional_logOf _ _) conditions install⟩)
   have entry := serves core List.mem_cons_self (List.suffix_refl _) history (K.History.agrees_self _)
