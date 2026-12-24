@@ -58,7 +58,7 @@ theorem annotationPins (layout : Layout key) (setup : Setup params log)
     fun _ h => name h Family.DirectBatch.outParam,
     fun _ h => name h Family.DirectBatch.semiOutParam⟩
 
-theorem sourceData (checks : CertificateChecks key)
+theorem sourceData (checks : CertificateChecks key) (ok : Admitted ids log ds Γ)
     {arity : Nat → Nat} (records : b.Metadata ids Γ (temporary Γ ids params log arity)) :
     View.SourceData b.events (b.localReader ids) Γ where
   ind := by
@@ -69,7 +69,9 @@ theorem sourceData (checks : CertificateChecks key)
     intro i np nf rank sent typed
     exact ⟨View.data_rank (pre := [i, np, nf]) (rank := rank)
       b.evaluated checks.ranks (.inr rfl) sent, records.ctorData sent typed⟩
-  owner sent typed := records.ctorOf sent (.inl typed)
+  owner sent typed :=
+    have link := records.ctorOf sent (.inl typed)
+    ⟨link, ((closed_of_admits ok.reaches).family _ _ _ link).mp typed⟩
 
 /-- Reading declarations at a cut requires no judgment induction hypothesis. -/
 theorem source_facts (layout : Layout key) (setup : Setup params log)

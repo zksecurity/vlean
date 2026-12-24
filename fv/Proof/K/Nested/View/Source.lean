@@ -15,16 +15,19 @@ local infixl:70 " *ₑ " => Swirl.Expr.mul
 
 /-- Agreement between the authenticated source groups and the prior
 declaration context. Group membership, prior types and constructor order
-are needed only for a member opened at a unit BlockType request. -/
+are needed only for a member that is already typed before the block.
+The same batch may also request members of later blocks. -/
 structure SourceTables (events : List Event) (d : Decoders) (before : Context)
     (tables : J0.Digest → SourceGroup) (groups : List SourceGroup)
     (ctors : Nat → List Constant) : Prop where
   blocks : BlockMembers events d tables
   positions : CtorPositions events d ctors
   present : ∀ {root u np count i id},
-    ((249, blockMessage root u np count i id), (1 : F)) ∈ events → tables root ∈ groups
+    root.length = 8 → ((249, blockMessage root u np count i id), (1 : F)) ∈ events →
+    TermAdmission.HasType before (d.slot id) → tables root ∈ groups
   member : ∀ {root u np count i id m},
-    ((249, blockMessage root u np count i id), (1 : F)) ∈ events →
+    root.length = 8 → ((249, blockMessage root u np count i id), (1 : F)) ∈ events →
+    TermAdmission.HasType before (d.slot id) →
     (tables root).members[i.val]? = some m → m.former.index = d.slot id →
     ctors (d.slot id) = m.ctors ∧
     (∀ n t q, before.1.constType (d.slot id) n t q → t = m.former.type) ∧
@@ -43,7 +46,8 @@ structure SourceData (events : List Event) (d : Decoders) (before : Context) : P
   ctor : ∀ {id np nf rank}, ((85, [id, np, nf, rank]), (1 : F)) ∈ events →
     TermAdmission.HasType before (d.slot id) → rank.val < 2 ^ 28 ∧ before.2.ctorData (d.slot id) np.val nf.val rank.val
   owner : ∀ {id parent j}, ((86, [id, parent, j]), (1 : F)) ∈ events →
-    TermAdmission.HasType before (d.slot id) → before.2.ctorOf (d.slot id) (d.slot parent) j.val
+    TermAdmission.HasType before (d.slot id) → before.2.ctorOf (d.slot id) (d.slot parent) j.val ∧
+      TermAdmission.HasType before (d.slot parent)
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
@@ -94,7 +98,8 @@ theorem srcInd_of_live (store : Store key params pvs heights traces events d)
   have ind := data.ind indReq ⟨_, _, _, ty.2⟩
   have _rank := earlier live (first := 161) (q := c 179) (lo := 180) (by decide) ind.1
   obtain ⟨arity, np, count, m, memberAt, slot⟩ := table.blocks (by simp [root]) memberReq
-  obtain ⟨ctorOrder, typeEq, metadata⟩ := table.member memberReq memberAt slot
+  obtain ⟨ctorOrder, typeEq, metadata⟩ :=
+    table.member (by simp [root]) memberReq ⟨_, _, _, ty.2⟩ memberAt slot
   obtain ⟨ni, nc, rec⟩ := metadata _ _ _ _ indReq
   have typed := ty.2
   have typeMatch := typeEq _ _ _ typed
@@ -110,8 +115,9 @@ theorem srcInd_of_live (store : Store key params pvs heights traces events d)
   simp only [total] at cs
   rw [← count, List.take_length] at all
   rw [ctorOrder, nc, List.take_length] at cs
-  exact ⟨tables root, m, ⟨⟨⟨_, typed⟩, typeSyntax, table.present memberReq,
-    List.mem_of_getElem? memberAt, caps⟩, slot, arity, typeMatch.symm⟩, np, ni.symm, all, cs⟩
+  exact ⟨tables root, m, ⟨⟨⟨_, typed⟩, typeSyntax,
+    table.present (by simp [root]) memberReq ⟨_, _, _, ty.2⟩, List.mem_of_getElem? memberAt, caps⟩,
+    slot, arity, typeMatch.symm⟩, np, ni.symm, all, cs⟩
 
 theorem srcCtor_of_live (store : Store key params pvs heights traces events d)
     (live : Active params events srcCtor r)
@@ -143,7 +149,8 @@ theorem srcCtor_of_live (store : Store key params pvs heights traces events d)
   have parent := Slot.owner_of_request store.batch owner slotRead
   have _parentEarlier := earlier live (first := 93) (q := c 106) (lo := 186) (by decide) parent.rankBound
   obtain ⟨arity, np, _, m, memberAt, parentSlot⟩ := table.blocks (by simp [root]) memberReq
-  have ctorOrder := (table.member memberReq memberAt parentSlot).1
+  obtain ⟨ctorOf, prior⟩ := data.owner parentReq ⟨_, _, _, ty.2⟩
+  have ctorOrder := (table.member (by simp [root]) memberReq prior memberAt parentSlot).1
   obtain ⟨ctor, atIndex, slot⟩ := table.positions parentReq
   have typeMatch := table.constructorType parentReq atIndex _ _ _ ty.2
   rw [ctorOrder] at atIndex
@@ -153,11 +160,11 @@ theorem srcCtor_of_live (store : Store key params pvs heights traces events d)
   simp only [total] at typeSyntax
   rw [← arity, typeMatch] at typeSyntax
   have ctorData := dataAtRank.2
-  have ctorOf := data.owner parentReq ⟨_, _, _, ty.2⟩
   rw [← slot, ← np] at ctorData
   rw [← slot, ← parentSlot] at ctorOf
   exact ⟨tables root, m, ctor, (cell r.cur 123).val,
-    ⟨⟨⟨_, typed⟩, typeSyntax, table.present memberReq, List.mem_of_getElem? memberAt,
+    ⟨⟨⟨_, typed⟩, typeSyntax, table.present (by simp [root]) memberReq prior,
+      List.mem_of_getElem? memberAt,
       atIndex, ctorOf, ⟨_, ctorData⟩⟩, slot, arity, typeMatch.symm⟩, np, parentSlot⟩
 
 theorem viewInd_of_request (store : Store key params pvs heights traces events d)
