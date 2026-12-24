@@ -12,6 +12,7 @@ import Proof.K.JudgmentRouting.Inventory
 import Proof.K.Ranks
 import Proof.K.Stores.Inventory
 import Proof.K.Levels.Air
+import Proof.K.Levels.Predicates
 import Proof.K.Arrays.Get
 import Proof.K.Judgment.Equality.Inventory
 import Proof.K.LevelHash.Routing
@@ -136,6 +137,9 @@ def checkConcrete : IO Unit := do
   unless Levels.checkAir candidate && Arrays.checkInventory candidate && Arrays.checkGet candidate do
     throw (IO.userError "K level or array store layout changed")
   IO.println "Matched the level and array stores and all Get and LGet providers"
+  unless Levels.Predicates.checkInventory candidate do
+    throw (IO.userError "K zero or positivity provider layout changed")
+  IO.println "Matched seven level zero and positivity providers on buses 16 and 17"
   unless Slot.checkInventory candidate && checkSlotMutations candidate do
     throw (IO.userError "K slot checks or mutation controls failed")
   IO.println "Matched AIR 11 slot constraints and rejected five invalid key variants"

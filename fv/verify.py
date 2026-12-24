@@ -1208,6 +1208,10 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Judgment.Equality": [
             "VLean.K.Judgment.Equality.defeq_of_rule",
         ],
+        "Proof.K.Levels.Predicates": [
+            "VLean.K.Levels.Predicates.zero_of_request",
+            "VLean.K.Levels.Predicates.pos_of_request",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
