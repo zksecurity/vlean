@@ -1,3 +1,4 @@
+import Proof.K.Nested.SlotEquality
 import Proof.K.History.SlotTests
 import Proof.K.Nested.Generator.Premises
 import Proof.K.Nested.HeaderRest.Tables
@@ -35,11 +36,15 @@ theorem scanned_slot (checked : HeaderRest.checkInventory key = true)
     rw [← msg.2.2.2.2.1]
     exact ⟨_, _, row.active.record (bus := 7) (start := 78) (width := 24) (by decide)⟩
 
+theorem slotEquality (layout : Layout key) (setup : Setup params log) (checks : IdentityChecks key)
+    (families : b.FamilyIds) (ids : Assignment) : SlotEquality b.events (b.localReader ids) :=
+  fun sent eq => b.slot_eq_of_address layout setup checks families sent (ids.distinct eq)
+
 theorem scanTests (layout : Layout key) (setup : Setup params log) (checks : IdentityChecks key)
     (families : b.FamilyIds) (ids : Assignment) (checked : HeaderRest.checkInventory key = true) :
     Generator.ScanTests b.events (b.localReader ids) := by
   intro i j scan eq
   obtain ⟨_, _, sent⟩ := b.scanned_slot checked scan
-  exact b.slot_eq_of_address layout setup checks families sent (ids.distinct eq)
+  exact b.slotEquality layout setup checks families ids sent eq
 
 end VLean.K.History.Batch

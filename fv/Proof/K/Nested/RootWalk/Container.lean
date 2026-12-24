@@ -1,3 +1,4 @@
+import Proof.K.Nested.SlotEquality
 import Proof.K.Nested.RootWalk.Premises
 
 /-! `NpCtorEntry`, `NpContainer` and `NpContainerRes`, buses 284 to 286: the
@@ -124,7 +125,7 @@ stored constant. -/
 theorem npCtorEntry_of_request
     (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
     (checks : HelperChecks key) (inventory : checkEntry key = true)
-    (slots : Function.Injective d.slot) (views : Views events d traces block first B K.find?)
+    (slots : SlotEquality events d) (views : Views events d traces block first B K.find?)
     {C i ok nPc nF : F} (sent : Unit events 284 [block, first, C, i, ok, nPc, nF]) :
     (ok = 1 ∧ ∃ cv, entryOf K.find? (name d C) (name d i) = some (cv, nPc.val, nF.val)) ∨
       (ok = 0 ∧ entryOf K.find? (name d C) (name d i) = none) := by
@@ -173,7 +174,12 @@ theorem npCtorEntry_of_request
     rw [Select.val_add_small (live.natBound (col := 179) (by decide))
       (live.natBound (col := 182) (by decide))] at head
     rw [head, readE, Shift.readTerm, read]
-    exact fun same => differ (Select.name_injective slots (Option.some.inj same))
+    intro same
+    have readSlot := live.record (bus := 7) (start := 112) (width := 24) (by decide)
+    apply differ
+    symm
+    apply slots (i := cell r.cur 112) (kind := cell r.cur 113) (tail := L.cols r.cur 114 22) readSlot
+    exact (ConLeche.Name.num.inj (Option.some.inj same).symm).2
   · obtain ⟨cv, hit, miss⟩ := entry_of_view views (live.request (bus := 242)
       (message := [c 96, c 143, k 0, c 155, c 93, c 209, c 182, c 179, c 185]) (by decide))
       (name d (cell r.cur 112))
@@ -241,7 +247,7 @@ and the parameter count of the first of them. -/
 theorem npContainer_of_request
     (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
     (checks : HelperChecks key) (entries : checkEntry key = true)
-    (inventory : checkContainer key = true) (slots : Function.Injective d.slot)
+    (inventory : checkContainer key = true) (slots : SlotEquality events d)
     (views : Views events d traces block first B K.find?) {C i acc nPc : F}
     (sent : Unit events 285 [block, first, C, i, acc, nPc]) :
     ∃ cv caps, K.find? (name d C) = some (.indInfo cv caps) ∧
@@ -372,7 +378,7 @@ theorem npContainerRes_of_request
     (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
     (checks : HelperChecks key) (entries : checkEntry key = true)
     (containers : checkContainer key = true) (inventory : checkRes key = true)
-    (slots : Function.Injective d.slot) (views : Views events d traces block first B K.find?)
+    (slots : SlotEquality events d) (views : Views events d traces block first B K.find?)
     {C nPc cs : F} (sent : Unit events 286 [block, first, C, nPc, cs]) :
     ∃ L, ConLeche.nestContainer K.ctx (name d C) = some (nPc.val, L.map fun e => (e.1, e.2.2)) ∧
       Lists K.find? (name d C) (readN B d traces cs) L := by

@@ -100,6 +100,7 @@ theorem meaning_of_inventory
     (walk : Walk events d traces block first B K) (own : K.Own) :
     Meaning events d traces block first B K := by
   simp only [checkInventory, Bool.and_eq_true] at inventory
+  have recordedSlots : SlotEquality events d := SlotEquality.of_injective slots
   have entries : checkEntry key = true := by simp only [inventory]
   have containers : checkContainer key = true := by simp only [inventory]
   have results : checkRes key = true := by simp only [inventory]
@@ -115,9 +116,9 @@ theorem meaning_of_inventory
   have seeds : SeedChecks key := ⟨by simp only [inventory], by simp only [inventory],
     by simp only [inventory]⟩
   exact {
-    entry := npCtorEntry_of_request store checks entries slots views
-    container := npContainer_of_request store checks entries containers slots views
-    containerRes := npContainerRes_of_request store checks entries containers results slots views
+    entry := npCtorEntry_of_request store checks entries recordedSlots views
+    container := npContainer_of_request store checks entries containers recordedSlots views
+    containerRes := npContainerRes_of_request store checks entries containers results recordedSlots views
     images := npImgArr_of_request store checks arrays reads
     ctorNf := npCtorNf_of_request store checks arrays normal reads
     uniform := npUniform_of_request store checks uniform slots reads
