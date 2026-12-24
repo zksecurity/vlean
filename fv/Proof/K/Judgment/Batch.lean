@@ -5,6 +5,7 @@ import Proof.K.LevelHash
 import Proof.K.Address
 import Proof.K.Literals
 import Proof.K.Instantiation
+import Proof.K.Abstraction
 import Proof.K.Arrays.Get
 
 /-! Composition for one K evaluation in a fixed admission context. A
@@ -19,6 +20,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   literals : Literals.checkInventory key = true
   expressions : Expressions.checkInventory key = true
   levels : Levels.checkAir key = true
+  abs : Abstraction.checkInventory key = true
   inst : Instantiation.checkInventory key = true
   get : Arrays.checkGet key = true
   arrays : Arrays.checkInventory key = true
@@ -123,7 +125,7 @@ theorem judgments_of_batch
     (replay : ExportCore.SetupReplay arena params log) (compress : UnitCompressLogged log events)
     (good : ¬Bad log) (store : StoreFacts d refs log traces events)
     (imports : ImportsBacked log (Meaning Γ (readDigest log refs) log) events)
-    (abs : Binders.ReadsAbs d traces events) (imax : Binders.ReadsLIMaxS d events)
+    (imax : Binders.ReadsLIMaxS d events)
     (eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ events →
       Γ.1.eagerReduce (refs.slot address) = true → address = ExportCore.paramDigest params 912)
     (guards : Equality.ShapeGuards (d.reading traces) Γ events)
@@ -143,7 +145,8 @@ theorem judgments_of_batch
     ⟨store.external.address, eager⟩
   have rows := below_of_rows inv.boundary (.of_replay replay) compress good imports operands
     (fun _ h => h) inv.inferRule routing inv.leaves leaves batch inv.judgments
-    inv.apps inv.single inv.reductions inv.lets inv.binders localStore inst abs imax pinned replay
+    inv.apps inv.single inv.reductions inv.lets inv.binders localStore inst
+    (Abstraction.readsAbs localStore inv.abs) imax pinned replay
     inv.equalities (batch.readsTerms inv.expressions store.agrees) guards norms rules
   exact ⟨rows, fun _ e => e.of_rows good operands routing rows⟩
 

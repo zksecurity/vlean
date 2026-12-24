@@ -20,6 +20,7 @@ import Proof.K.Judgment.Application.Rows
 import Proof.K.Judgment.CheckLet
 import Proof.K.Literals.Layout
 import Proof.K.Instantiation.Inventory
+import Proof.K.Abstraction.Rows
 import Proof.K.Judgment.Binders.Rows
 import Proof.K.LevelHash.Routing
 import Proof.K.Slot.Inventory
@@ -174,6 +175,9 @@ def checkConcrete : IO Unit := do
   unless LevelHash.checkInventory candidate do
     throw (IO.userError "K level or level array hash layout changed")
   IO.println "Matched LevelHash, LevelsHash and LevelChain providers"
+  unless Abstraction.checkInventory candidate do
+    throw (IO.userError "K abstraction or scope provider layout changed")
+  IO.println "Matched all eight abstraction providers and their scope requests"
   unless Instantiation.checkInventory candidate do
     throw (IO.userError "K substitution rules changed")
   IO.println "Matched all eleven substitution providers on bus 10"
