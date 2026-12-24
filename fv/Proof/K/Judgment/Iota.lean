@@ -1,6 +1,7 @@
 import Proof.K.Judgment.Iota.Firing
 import Proof.K.Judgment.Iota.K
-import Proof.K.Judgment.Iota.Helpers
+import Proof.K.Judgment.Iota.NatSafe
+import Proof.K.Judgment.Iota.Former
 
 /-! The Red cases of AIRs 166, 167 and 168 in the simultaneous judgment
 induction: `red-iota`, `red-iota-succ` and `red-iota-k`.
@@ -12,10 +13,11 @@ read from the row: the layouts in `Iota.Layout` are checked against the
 exported circuit, and each judgment premise has a checked rank gap below
 the row's rank.
 
-Spine, Concat, Apps and PiTail are read from their own provider rows.
-The unit reads without an interpretation are the fields of `ReadsRules`,
-`ReadsFiring` and `ReadsNatSafe` in `Iota.Premises`, next to the reads of
-`Stuck.ReadsDeclarations`, `Constants.ReadsLInstS`,
+Spine, Concat, Apps, PiTail, NatSafe and the positive former are read
+from their own provider rows, and a certificate supplies the range of
+its rank. `red_of_checks` states what is left: the fields of `Open`. They
+are `ReadsRules` and `ReadsCertificate` of `Iota.Premises`, next to the
+reads of `Stuck.ReadsDeclarations`, `Constants.ReadsLInstS`,
 `Constants.ReadsConstType` and `Shape.ReadsNatOp` that other rows already
 take. -/
 
@@ -129,5 +131,58 @@ theorem red_rows (inventory : checkInventory key = true)
   · exact red_iota_row inventory reads firing natOp provider plain ih
   · exact red_iota_succ_row inventory reads firing safe provider succ ih stuck
   · exact red_iota_k_row inventory reads level reader provider kLike ih
+
+/-- The static checks of the three rows and of the providers they read. -/
+structure Checks (key : OracleCircuit) : Prop where
+  rows : checkInventory key = true
+  ranks : Constants.checkDeclarationRanks key = true
+  spines : Spine.checkInventory key = true
+  concat : Stuck.checkConcat key = true
+  apps : checkApps key = true
+  piTail : checkPiTail key = true
+  natSafe : checkNatSafe key = true
+  stuckRanks : Normal.checkStuckRanks key = true
+  formers : checkFormer key = true
+  certificates : checkCertificateRanks key = true
+  levels : Levels.checkAir key = true
+  predicates : Levels.Predicates.checkInventory key = true
+
+#guard Generated.candidateCircuit.any fun key =>
+  checkInventory key && Constants.checkDeclarationRanks key && Spine.checkInventory key &&
+  Stuck.checkConcat key && checkApps key && checkPiTail key && checkNatSafe key &&
+  Normal.checkStuckRanks key && checkFormer key && checkCertificateRanks key &&
+  Levels.checkAir key && Levels.Predicates.checkInventory key
+
+/-- The unit reads that are still premises of the three rows. -/
+structure Open (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
+    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) : Prop where
+  decls : Stuck.ReadsDeclarations Γ d events
+  linst : Constants.ReadsLInstS d traces events
+  constType : Constants.ReadsConstType key params pvs traces events d Γ
+  natOp : Shape.ReadsNatOp d Γ.1 events
+  rules : ReadsRules Γ d traces events
+  certificate : ReadsCertificate key params pvs traces events d Γ
+
+/-- The Red arm for AIRs 166, 167 and 168 from the static checks, the
+evaluated batch and the reads that are still premises. -/
+theorem red_of_checks (checks : Checks key)
+    (store : Store key params pvs heights traces events d)
+    (routing : Routing key params pvs traces events)
+    (levelArrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
+    (reader : d.readLevel = Levels.read traces)
+    (premises : Open key params pvs traces events d Γ)
+    (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val)
+    (stuck : Normal.StuckBelow (d.reading traces) Γ events rank.val)
+    (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x,y,rank])
+    (selected : route.air ∈ [166, 167, 168]) :
+    Red Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) := by
+  have reads : Reads key params pvs heights traces events d Γ :=
+    .of_inventory store routing checks.ranks levelArrays checks.spines checks.concat checks.apps
+      checks.piTail premises.decls premises.linst premises.constType premises.rules
+  exact red_rows checks.rows reads
+    (readsFiring store checks.ranks premises.constType reads.piTail checks.levels
+      checks.predicates reader checks.formers checks.certificates premises.certificate)
+    premises.natOp (readsNatSafe store routing checks.natSafe checks.stuckRanks) checks.levels
+    reader ih stuck provider selected
 
 end VLean.K.Judgment.Iota
