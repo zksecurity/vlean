@@ -50,7 +50,7 @@ private theorem fixed_zero {params : Array F} {r : Frame} (on : cell r.cur 10 = 
     List.range_succ] at mem
   rcases mem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals simp [total, compareCell (params := params) on, compareColumn, on]
-  all_goals decide
+  decide
 
 private theorem fixed_split {params : Array F} {r : Frame} (on : cell r.cur 10 = 1)
     {s : Split} (mem : s ∈ prefixRow.splits) :
@@ -58,7 +58,7 @@ private theorem fixed_split {params : Array F} {r : Frame} (on : cell r.cur 10 =
   simp [prefixRow] at mem
   rcases mem with rfl | rfl | rfl
   all_goals simp [total, predExpr, minus, compareCell (params := params) on, compareColumn]
-  all_goals decide
+  decide
 
 private theorem rebase_emit {params : Array F} {r : Frame} (on : cell r.cur 10 = 1)
     (it : Interaction) :
