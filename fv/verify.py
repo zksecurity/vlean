@@ -2134,6 +2134,12 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Judgment.Iota.Peel": [
             "VLean.K.Judgment.Iota.readsPeelArgs",
         ],
+        "Proof.K.AxiomSets.Points": [
+            "VLean.K.AxiomSets.point_requests",
+            "VLean.K.AxiomSets.point_dependencies",
+            "VLean.K.AxiomSets.axiom_mem",
+            "VLean.K.AxiomSets.statement_dependencies",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

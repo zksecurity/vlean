@@ -38,7 +38,7 @@ import Proof.K.Judgment.RedProj.Rows
 import Proof.K.Judgment.NatAdd.Checks
 import Proof.K.Judgment.Projection
 import Proof.K.Slot.Staged.Inventory
-import Proof.K.AxiomSets
+import Proof.K.AxiomSets.Points
 import Proof.K.AxiomSets.Union.Check
 import Proof.K.Slot.PublicNames.Mutations
 import Proof.K.Slot.Reserved
@@ -147,6 +147,11 @@ private def checkSourceMutations (key : OracleCircuit) : Bool :=
       if a.id == id then { a with
         interactions := a.interactions.modify reg fun it => { it with bus := 0 } }
       else a } }
+  !AxiomSets.checkPointUnions (redirect 201 28) &&
+  !AxiomSets.checkPointUnions (redirect 202 37) &&
+  !AxiomSets.checkPointUnions (redirect 203 34) &&
+  !AxiomSets.checkPointUnions (redirect 203 36) &&
+  !AxiomSets.checkPointUnions (redirect 204 39) &&
   !Slot.checkOwner (redirect 11 37) && !Slot.checkOwner (redirect 11 41) &&
   !Slot.checkSources (redirect 50 10) && !Slot.checkSources (redirect 211 231) &&
   !Slot.checkSources (redirect 203 38) && !Slot.checkSources (redirect 242 1902) &&
@@ -237,7 +242,7 @@ def checkConcrete : IO Unit := do
   unless Slot.Staged.checkInventory candidate do
     throw <| IO.userError "K staged type slot layout mismatch"
   unless AxiomSets.checkInventory candidate && AxiomSets.checkStoreOrder candidate &&
-      AxiomSets.checkPointReads candidate do
+      AxiomSets.checkPointReads candidate && AxiomSets.checkPointUnions candidate do
     throw <| IO.userError "K axiom set or point dependency layout mismatch"
   unless AxiomSets.Union.checkRequests candidate && AxiomSets.Union.checkPrefixOrder candidate &&
       AxiomSets.Union.checkMutations candidate do
