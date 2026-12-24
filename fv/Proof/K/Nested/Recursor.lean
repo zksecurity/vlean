@@ -1,3 +1,4 @@
+import Proof.K.Nested.Typing.Normalized
 import Proof.K.Nested.Recursor.Identity
 
 /-! Interpretation of the `recursor` providers in the nested public
@@ -29,8 +30,8 @@ first (`generatedScope`), from checks which use no typing judgment.
 These premises remain, all about other families. `EntryReads` holds the header
 entries, and `GeneratorReads` the two generated terms. The certificate's
 `generated` and `agree` clauses fix the generator input. The literal classes and
-the header chain give the local constructor identifiers. `Normalization`, `BatchFacts` and
-`BlockScope` are those of the typing family. -/
+the header chain give the local constructor identifiers. The normalization
+premises follow from the checked stores and observations on published slots. -/
 
 set_option autoImplicit false
 namespace VLean.K.Nested.Recursor
@@ -121,8 +122,8 @@ theorem reads_of_batch (inv : Judgment.Inventory key) (checks : Typing.Checks ke
     (good : ¬Bad log) (store : Judgment.StoreFacts d refs log traces events)
     (facts : BatchFacts key params pvs traces events d refs log b first src p w)
     (scope : BlockScope before p)
-    (normal₃ : Normalization events d traces b first 3 p.original.large (ctorRecBundle roles src p))
-    (normal₄ : Normalization events d traces b first 4 p.original.large (rulesBundle roles src p w))
+    (norm : Normal.checkInventory key = true) (external : Normal.checkExternal key = true)
+    (source : View.SourceObservations before d events)
     (entries : EntryReads events d traces b first p w)
     (generator : GeneratorReads events d traces b first p w)
     (headers : Header.checkInventory key = true) (classes : ClassLiterals src p w)
@@ -132,6 +133,8 @@ theorem reads_of_batch (inv : Judgment.Inventory key) (checks : Typing.Checks ke
     (sent : Request events 384 [b, first]) : Reads events d traces b first roles src p w := by
   have set := Typing.setting_of_batch inv checks batch store
   have view := Typing.viewFacts_of_batch inv batch replay compress good store facts
+  have normal := Typing.normalized_of_batch (roles := roles) inv checks norm external
+    batch replay compress good store facts scope source
   have localRows : Setting key params pvs heights traces events d b first p w :=
     ⟨set.store, checked, helpers, ⟨fun _ => by rw [set.readLevel], fun _ => by rw [set.readLevels]⟩,
       facts.tables, entries, generator, .of_generated generated agree⟩
@@ -139,9 +142,9 @@ theorem reads_of_batch (inv : Judgment.Inventory key) (checks : Typing.Checks ke
     (fun last => by
       have := (Typing.stageCode_high (b := 3) (by decide)).1
       rw [show (3 : F).val = 3 from rfl] at this
-      omega) normal₃
+      omega) (normal.bundle 3)
   have fourth := fun last =>
-    Typing.typed_rules inv checks batch replay compress good store facts scope last normal₄
+    Typing.typed_rules inv checks batch replay compress good store facts scope last (normal.bundle 4)
   have ids : ConstructorIds events d b first := constructorIds_of_request localRows headers classes scope third fourth sent
   exact reads_of_setting localRows ids (resolveReads_of_view set checks view scope) third fourth sent
 
@@ -154,8 +157,8 @@ theorem recursorClauses_of_batch (inv : Judgment.Inventory key) (checks : Typing
     (good : ¬Bad log) (store : Judgment.StoreFacts d refs log traces events)
     (facts : BatchFacts key params pvs traces events d refs log b first src p w)
     (scope : BlockScope before p)
-    (normal₃ : Normalization events d traces b first 3 p.original.large (ctorRecBundle roles src p))
-    (normal₄ : Normalization events d traces b first 4 p.original.large (rulesBundle roles src p w))
+    (norm : Normal.checkInventory key = true) (external : Normal.checkExternal key = true)
+    (source : View.SourceObservations before d events)
     (entries : EntryReads events d traces b first p w)
     (generator : GeneratorReads events d traces b first p w)
     (headers : Header.checkInventory key = true) (classes : ClassLiterals src p w)
@@ -163,7 +166,7 @@ theorem recursorClauses_of_batch (inv : Judgment.Inventory key) (checks : Typing
       w.data = some w.gen)
     (agree : w.classes.map stripM = w.gen.cls.map stripM)
     (sent : Request events 384 [b, first]) : RecursorClauses roles src p w :=
-  (reads_of_batch inv checks helpers checked batch replay compress good store facts scope normal₃
-    normal₄ entries generator headers classes generated agree sent).done sent
+  (reads_of_batch inv checks helpers checked batch replay compress good store facts scope norm
+    external source entries generator headers classes generated agree sent).done sent
 
 end VLean.K.Nested.Recursor
