@@ -9,7 +9,8 @@ assembled from them. The equations of `prefixBinders`, `classGenRecTy`,
 `classGenRule` and `pubGenWithData` are not part of these data.
 
 `Reads` states what a unit lookup on each bus outside the family says about the
-tables. None of its fields mentions one of the generator buses 352 to 373. -/
+tables: `BlockReads` for the block's entries, which the header rows determine
+(`Generator.Block`), and `ClassReads` for the class tables and the source view. None of its fields mentions one of the generator buses 352 to 373. -/
 
 set_option autoImplicit false
 namespace VLean.K.Nested.Generator
@@ -71,28 +72,16 @@ def KindCode (x : ConLeche.ClassField) (code t tele : F) : Prop :=
 def Cert.ctor (C : Cert) (i j : Nat) : Option ConLeche.ClassCtor :=
   (C.ctors[i]?).bind (·[j]?)
 
-structure Reads (events : List Event) (d : Decoders) (traces : List (Option Trace))
+/-- The entries of the block: its names, sizes, members, constructors and recursors. -/
+structure BlockReads (events : List Event) (d : Decoders) (traces : List (Option Trace))
     (block first : F) (C : Cert) : Prop where
   /-- The key array lists the members. -/
   members : Occur.readNames C.names (Arrays.withLevels d traces) traces block = C.shape.memberNames
-  /-- `NpHdr`, bus 222. -/
-  header : ∀ {q nu nP large m nRecs nAux nSlots nCls nMinors nRules nTbls recPrefix sort isProp recursive : F},
+  /-- `NpHdr`, bus 222: the parameter and member counts. -/
+  blockHeader : ∀ {q nu nP large m nRecs nAux nSlots nCls nMinors nRules nTbls recPrefix sort isProp recursive : F},
     Unit events 222 [block, first, q, nu, nP, large, m, nRecs, nAux, nSlots, nCls, nMinors, nRules,
       nTbls, recPrefix, sort, isProp, recursive] →
-    nP.val = C.shape.nP ∧ m.val = C.shape.k ∧ nSlots.val = C.read.slots.length ∧
-      nCls.val = C.classes.length ∧ C.formerTys.length = C.classes.length ∧
-      C.ctors.length = C.classes.length
-  /-- `NpHdrA`, bus 223. -/
-  arrays : ∀ {ps holes tHoles phs chs idLv shLv recLv elim names recs apps : F},
-    Unit events 223 [block, first, ps, holes, tHoles, phs, chs, idLv, shLv, recLv, elim, names,
-      recs, apps] →
-    readA C d traces ps = C.params ∧
-      level C.names (Levels.read traces elim) = C.gen.elim
-  /-- `NpGenHdr`, bus 224: the prefix binders and the opened prefix variables. -/
-  prefix_ : ∀ {pre pvars : F}, Unit events 224 [block, first, pre, pvars] →
-    readA C d traces pre = C.pre ∧ C.pre.length = C.shape.nP + C.read.slots.length ∧
-      C.params.length = C.shape.nP ∧
-      readA C d traces pvars = C.params ++ (List.range C.read.slots.length).map C.gen.slotVar
+    nP.val = C.shape.nP ∧ m.val = C.shape.k
   /-- `NpMem`, bus 226. -/
   member : ∀ {t slot nIdx nCtors type typeR : F},
     Unit events 226 [block, first, t, slot, nIdx, nCtors, type, typeR] →
@@ -106,6 +95,28 @@ structure Reads (events : List Event) (d : Decoders) (traces : List (Option Trac
   recursor : ∀ {r slot nIdx tgt nRules type cls gty : F},
     Unit events 228 [block, first, r, slot, nIdx, tgt, nRules, type, cls, gty] →
     ∃ cv, C.recs[r.val]? = some cv ∧ cv.name = nameOf d slot ∧ C.read.recCls[r.val]? = some cls.val
+
+/-- The entries of the class reading and of the generator's own tables, and the source
+view. -/
+structure ClassReads (events : List Event) (d : Decoders) (traces : List (Option Trace))
+    (block first : F) (C : Cert) : Prop where
+  /-- `NpHdr`, bus 222: the slot and class counts. -/
+  classHeader : ∀ {q nu nP large m nRecs nAux nSlots nCls nMinors nRules nTbls recPrefix sort isProp recursive : F},
+    Unit events 222 [block, first, q, nu, nP, large, m, nRecs, nAux, nSlots, nCls, nMinors, nRules,
+      nTbls, recPrefix, sort, isProp, recursive] →
+    nSlots.val = C.read.slots.length ∧ nCls.val = C.classes.length ∧
+      C.formerTys.length = C.classes.length ∧ C.ctors.length = C.classes.length
+  /-- `NpHdrA`, bus 223. -/
+  arrays : ∀ {ps holes tHoles phs chs idLv shLv recLv elim names recs apps : F},
+    Unit events 223 [block, first, ps, holes, tHoles, phs, chs, idLv, shLv, recLv, elim, names,
+      recs, apps] →
+    readA C d traces ps = C.params ∧
+      level C.names (Levels.read traces elim) = C.gen.elim
+  /-- `NpGenHdr`, bus 224: the prefix binders and the opened prefix variables. -/
+  prefix_ : ∀ {pre pvars : F}, Unit events 224 [block, first, pre, pvars] →
+    readA C d traces pre = C.pre ∧ C.pre.length = C.shape.nP + C.read.slots.length ∧
+      C.params.length = C.shape.nP ∧
+      readA C d traces pvars = C.params ++ (List.range C.read.slots.length).map C.gen.slotVar
   /-- `NpSlot`, bus 230, at a motive. -/
   motive : ∀ {s ind lvls ds cls ctor nIhs : F},
     Unit events 230 [block, first, s, 1, ind, lvls, ds, cls, ctor, nIhs] →
@@ -156,6 +167,21 @@ structure Reads (events : List Event) (d : Decoders) (traces : List (Option Trac
   /-- `NpMotPos`, bus 351. -/
   motivePositions : ∀ {s mp : F}, Unit events 351 [block, first, s, mp] →
     readA C d traces mp = (motives C.read.slots s.val).map .bvar
+
+structure Reads (events : List Event) (d : Decoders) (traces : List (Option Trace))
+    (block first : F) (C : Cert) : Prop extends BlockReads events d traces block first C,
+    ClassReads events d traces block first C
+
+/-- The counts of `NpHdr`, bus 222. -/
+theorem Reads.header {events : List Event} {d : Decoders} {traces : List (Option Trace)}
+    {block first : F} {C : Cert} (R : Reads events d traces block first C)
+    {q nu nP large m nRecs nAux nSlots nCls nMinors nRules nTbls recPrefix sort isProp recursive : F}
+    (sent : Unit events 222 [block, first, q, nu, nP, large, m, nRecs, nAux, nSlots, nCls, nMinors,
+      nRules, nTbls, recPrefix, sort, isProp, recursive]) :
+    nP.val = C.shape.nP ∧ m.val = C.shape.k ∧ nSlots.val = C.read.slots.length ∧
+      nCls.val = C.classes.length ∧ C.formerTys.length = C.classes.length ∧
+      C.ctors.length = C.classes.length :=
+  ⟨(R.blockHeader sent).1, (R.blockHeader sent).2, R.classHeader sent⟩
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
