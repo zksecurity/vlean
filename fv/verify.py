@@ -1017,6 +1017,7 @@ def check_proof_theorems(extra, sandboxed):
         ],
         "Proof.K.Expressions.Air": [
             "VLean.K.Expressions.currentOnly_total",
+            "VLean.K.Expressions.Checked.of_row",
             "VLean.K.Expressions.Batch.checkedStore",
             "VLean.K.Expressions.Batch.checkedRow",
             "VLean.K.Expressions.Checked.zeroAt",
@@ -1114,6 +1115,14 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Arrays.entry_bounds",
             "VLean.K.Arrays.attributes",
             "VLean.K.Arrays.expression_array",
+        ],
+        "Proof.K.Structural": [
+            "VLean.K.Structural.receive",
+        ],
+        "Proof.K.Arrays.Get": [
+            "VLean.K.Arrays.indexed",
+            "VLean.K.Arrays.get",
+            "VLean.K.Arrays.lget",
         ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",

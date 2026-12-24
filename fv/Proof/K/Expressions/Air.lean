@@ -175,6 +175,37 @@ private theorem requirements_current (arity : Fin 4) :
     (requirements arity).all Requirement.current = true := by
   fin_cases arity <;> decide
 
+theorem Checked.of_row {a : Air} {params : Array F} {r target : Frame}
+    {out events : List Event} {reqs : List Requirement}
+    (bounds : Range.LookupBounds events) (accepted : row a params r = some out)
+    (included : ∀ e ∈ out, e ∈ events) (live : cell r.cur 0 = 1)
+    (currentRows : reqs.all Requirement.current = true)
+    (sites : reqs.all (Requirement.matches a) = true) (same : target.cur = r.cur) :
+    Checked events reqs target := by
+  have current {req : Requirement} (h : req ∈ reqs) :=
+    List.all_eq_true.mp currentRows req h
+  refine ⟨same.symm ▸ live, ?_, ?_, ?_⟩
+  · intro poly mem p
+    rw [currentOnly_total (current mem) p params target r same]
+    exact (row_total accepted).1 _ (of_decide_eq_true (List.all_eq_true.mp sites _ mem))
+  · intro gate value lo hi mem p active
+    have cur := current mem
+    simp only [Requirement.current, Bool.and_eq_true] at cur
+    rw [currentOnly_total cur.2 p params target r same]
+    rw [currentOnly_total cur.1 p params target r same] at active
+    exact (Range.split_of_row bounds accepted included
+      (List.all_eq_true.mp sites _ mem) active).2
+  · intro bus cols gate mem p active
+    have matchOK := List.all_eq_true.mp sites _ mem
+    obtain ⟨it, registered, hit⟩ := List.any_eq_true.mp matchOK
+    simp only [Bool.and_eq_true, beq_iff_eq] at hit
+    rw [currentOnly_total (current mem) p params target r same] at active
+    have sent := included _ (L.row_emit accepted registered)
+    simp only [emit, hit.1.1, hit.1.2, hit.2, active, List.map_map,
+      Function.comp_def, total] at sent
+    rw [← same] at sent
+    exact sent
+
 theorem Batch.checkedStore {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
     {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
     {store : Store} {reqs : List Requirement} {trace : Trace} {j : Nat} {id : F} {fields : List F}
@@ -194,29 +225,7 @@ theorem Batch.checkedStore {key : OracleCircuit} {params : Array F} {pvs : List 
     obtain ⟨_, _, pv, _, _, _, pvAt, _, _⟩ := tables _ _ _ entry
     obtain ⟨out, accepted, included⟩ :=
       Range.evaluated_row batch.evaluation airAt found.traceAt pvAt found.inBounds
-    have current {req : Requirement} (h : req ∈ reqs) :=
-      List.all_eq_true.mp currentRows req h
-    refine ⟨found.live, ?_, ?_, ?_⟩
-    · intro poly mem p
-      rw [currentOnly_total (current mem) p params (frameAt trace #[] j) (frameAt trace pv j) rfl]
-      exact (row_total accepted).1 _ (of_decide_eq_true (List.all_eq_true.mp sites _ mem))
-    · intro gate value lo hi mem p active
-      have cur := current mem
-      simp only [Requirement.current, Bool.and_eq_true] at cur
-      rw [currentOnly_total cur.2 p params (frameAt trace #[] j) (frameAt trace pv j) rfl]
-      rw [currentOnly_total cur.1 p params (frameAt trace #[] j) (frameAt trace pv j) rfl] at active
-      exact (Range.split_of_row batch.bounds accepted included
-        (List.all_eq_true.mp sites _ mem) active).2
-    · intro bus cols gate mem p active
-      have matchOK := List.all_eq_true.mp sites _ mem
-      obtain ⟨it, registered, hit⟩ := List.any_eq_true.mp matchOK
-      simp only [Bool.and_eq_true, beq_iff_eq] at hit
-      rw [currentOnly_total (current mem) p params (frameAt trace #[] j) (frameAt trace pv j) rfl] at active
-      have sent := included _ (L.row_emit accepted registered)
-      simp only [emit, hit.1.1, hit.1.2, hit.2, active, List.map_map,
-        Function.comp_def, total] at sent
-      rw [show (frameAt trace pv j).cur = (frameAt trace #[] j).cur from rfl] at sent
-      exact sent
+    exact .of_row batch.bounds accepted included found.live currentRows sites rfl
 
 theorem Batch.checkedRow {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
     {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
