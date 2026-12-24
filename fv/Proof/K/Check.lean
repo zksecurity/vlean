@@ -1,3 +1,6 @@
+import Proof.K.Nested.Apart.Check
+import Proof.K.Nested.Typing.Check
+import Proof.K.Slot.ImportArity
 import Proof.K.Nested.Tables.Check
 import Proof.K.Nested.Compare.Check
 import Proof.K.RecItem.InventoryTest
@@ -268,12 +271,21 @@ def checkConcrete : IO Unit := do
   Nested.Infer.checkConcrete candidate
   Nested.Compare.checkConcrete candidate
   Nested.Tables.checkConcrete candidate
+  Nested.Typing.checkConcrete candidate
+  Nested.Apart.checkConcrete candidate
   Nested.Shift.checkConcrete candidate
   Nested.Substitution.checkConcrete candidate
   Nested.Leq.checkConcrete candidate
   Slot.Kind.checkGroupedCandidate candidate
   unless Slot.PointNames.checkImports candidate do
     throw (IO.userError "K point import name or address opening changed")
+  unless Slot.checkImportArities candidate do
+    throw <| IO.userError "K import arity layout mismatch"
+  for route in Slot.importRoutes do
+    let airs := candidate.circuit.airs.map fun a =>
+      if a.id == route.air then { a with zeros := a.zeros.erase (Slot.importArityEq route) } else a
+    if Slot.checkImportArities { candidate with circuit := { candidate.circuit with airs } } then
+      throw <| IO.userError s!"Missing arity check accepted in K AIR {route.air}"
   unless Slot.Kind.checkImports candidate do
     throw (IO.userError "K import slot kind layout changed")
   unless Nested.ArrayOps.checkTake candidate && Nested.ArrayOps.checkReverse candidate do
