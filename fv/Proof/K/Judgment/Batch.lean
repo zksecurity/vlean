@@ -1,5 +1,7 @@
 import Proof.K.Judgment.Induction
 import Proof.K.OpenExpr.Reading
+import Proof.K.Arrays.Levels
+import Proof.K.ClosedExpr
 
 /-! Composition for one K evaluation in a fixed admission context. A
 subsequent batch may use different local indices. The judgment exported
@@ -11,6 +13,11 @@ open Swirl Core.Families J0 Expressions
 
 structure Inventory (key : OracleCircuit) : Prop where
   expressions : Expressions.checkInventory key = true
+  levels : Levels.checkAir key = true
+  arrays : Arrays.checkInventory key = true
+  closedRows : ClosedExpr.checkInventory key = true
+  closedHashes : ClosedExpr.checkHashInventory key = true
+  commitments : ClosedExpr.checkCommitInventory key = true
   openRows : OpenExpr.checkInventory key = true
   hashes : OpenExpr.checkHashInventory key = true
   owners : OpenExpr.checkOwnerInventory key = true
@@ -35,6 +42,25 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {traces : List (Option Trace)} {events : List Event} {heights : List (Option Nat)}
   {log : Log} {d : Decoders} {refs : Expressions.References} {Γ : Context}
   {arena : Nat → Vector F 8}
+
+/-- Derive the closed-expression reads and the universe-level observations
+from the actual stores. Address, level and literal digests are the remaining
+links between batch-local identifiers and the global references. -/
+theorem storeFacts_of_batch (inv : Inventory key)
+    (batch : Batch key params pvs heights traces events)
+    (replay : ExportCore.SetupReplay arena params log) (compress : UnitCompressLogged log events)
+    (good : ¬Bad log)
+    (references : ClosedExpr.ReferenceAgreement events (Arrays.withLevels d traces) refs)
+    (literal : ClosedExpr.LiteralAuthentication key params pvs traces events log
+      (Arrays.withLevels d traces) refs) :
+    StoreFacts (Arrays.withLevels d traces) refs log traces events := by
+  have agrees := Arrays.agrees batch inv.levels inv.arrays d
+  have den := Arrays.levels batch inv.levels
+  refine ⟨agrees, ⟨?_, references.slot, references.levels⟩, ?_, ?_⟩
+  · exact fun req => ClosedExpr.reads_of_request batch agrees replay good compress
+      inv.closedRows inv.closedHashes inv.commitments inv.expressions references literal req
+  · exact fun req => Arrays.level_succ batch inv.levels req
+  · exact fun found => (den _ _ _ _ found).isZero_of_flag
 
 /-- A hypothesis on imported entries applies only to actual import cores.
 The four rank-zero rules use those prior facts in this context. -/

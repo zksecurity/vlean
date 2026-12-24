@@ -964,6 +964,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.OpenExpr.readsOperands",
         ],
         "Proof.K.Judgment.Batch": [
+            "VLean.K.Judgment.storeFacts_of_batch",
             "VLean.K.Judgment.judgments_of_batch",
         ],
         "Proof.EndToEnd.BatchAdmission": [

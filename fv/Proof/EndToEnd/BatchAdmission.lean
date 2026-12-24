@@ -28,29 +28,33 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (dynamic : route.air ∈ [201, 202, 203, 204, 212, 213, 214, 242])
     (replay : K.ExportCore.SetupReplay arena params (logOf p seen))
     (good : ¬J0.Bad (logOf p seen))
-    (store : K.Judgment.StoreFacts d refs (logOf p seen) w.traces events)
+    (references : K.ClosedExpr.ReferenceAgreement events (K.Arrays.withLevels d w.traces) refs)
+    (literal : K.ClosedExpr.LiteralAuthentication key params w.publicValues w.traces events
+      (logOf p seen) (K.Arrays.withLevels d w.traces) refs)
     (imported : ∀ i ∈ K.importRowIndices trace, K.Backed (logOf p seen)
       (K.Judgment.Meaning Γ (readDigest (logOf p seen) refs) (logOf p seen))
       (K.importRowCore trace i))
     (steps : K.Judgment.Remaining key params w.publicValues w.traces events
-      (d.reading w.traces) Γ (2 ^ 28))
+      ((K.Arrays.withLevels d w.traces).reading w.traces) Γ (2 ^ 28))
     (previous : Admits prior Γ) (standard : StandardAxiomsOnly prior)
     (fresh : Fresh Γ (d.slot (cell r.cur 30)))
     (name : ∀ prev ∈ prior, ∀ old ∈ prev.constants, c.target.name ≠ old.2)
     (fixed : names c.target.name = c.target.name)
     (translated :
       term (declarationNames (consumerNames
-        (.point ((d.reading w.traces).theoremDecl r c.target.name) :: prior)
+        (.point (((K.Arrays.withLevels d w.traces).reading w.traces).theoremDecl r c.target.name) :: prior)
         names) c.target.levelParams) id
         (readDigest (logOf p seen) refs (K.Point.digest r 113)) = c.target.type)
     (context : ∀ k ∈ ConLeche.constantsOf c.context,
       ∃ source ∈ ConLeche.constantsOf
-        (translate (.point ((d.reading w.traces).theoremDecl r c.target.name) :: prior)),
+        (translate (.point (((K.Arrays.withLevels d w.traces).reading w.traces).theoremDecl r c.target.name) :: prior)),
         ConstantMatch names source k) :
     MatchedAdmittedClaim names c := by
   obtain ⟨selected, columns, requests⟩ :=
     statement.admission keyOk member provider dynamic replay batch.logged good
   have evaluated := batch.expressionBatch keyOk.toKeyChecks keyOk.stores
+  have store := K.Judgment.storeFacts_of_batch inventory evaluated replay batch.logged good
+    references literal
   have boundary : ∀ e ∈ w.providers.map (providerEvent p key), e.1.1 = 2 := by
     intro e he
     obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
@@ -66,7 +70,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     store (batch.imported keyOk.toKeyChecks imported) steps).1
   have identified := (store.external.closed requests.typeHash).eq
   rw [identified] at translated
-  exact columns.matched providers descent records (evaluated.readsSort d store.zero)
+  exact columns.matched providers descent records (evaluated.readsSort (K.Arrays.withLevels d w.traces) store.zero)
     (rows.mono descent.parentBound.le) previous standard fresh name closed.1 closed.2
     fixed translated context
 
