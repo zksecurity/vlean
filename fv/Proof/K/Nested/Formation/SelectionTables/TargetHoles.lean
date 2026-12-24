@@ -49,7 +49,8 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
 /-- A row keeps its selector when it is read with other contents. -/
 private theorem reread (batch : Batch key params pvs heights traces events)
     {m m' : LevelNorm.Member} (h : Header.Row key params pvs traces events m j r)
-    (checked : (key.circuit.airs[242]?).any (Header.contains m') = true) (same : m'.selector = m.selector) : Active params events m' r := by
+    (checked : (key.circuit.airs[242]?).any (Header.contains m') = true)
+    (same : m'.selector = m.selector) : Active params events m' r := by
   obtain ⟨a, at_⟩ := h.place
   rw [at_.1, Option.any_some] at checked
   simp only [Header.contains, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at checked
