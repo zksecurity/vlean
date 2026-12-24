@@ -1771,6 +1771,12 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Judgment.RedProj": [
             "VLean.K.Judgment.RedProj.red_proj_row",
         ],
+        "Proof.K.Point.Export": [
+            "VLean.K.Point.fields_of_provider",
+            "VLean.K.Point.entryMeaning_of_point",
+            "VLean.K.Point.point_facts",
+            "VLean.K.Point.entryMeaning_of_admits",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

@@ -10,6 +10,7 @@ import Proof.K.ExportCore.SetupReplay
 import Proof.K.Range.Check
 import Proof.K.BlockExport.Check
 import Proof.K.Point.Inventory
+import Proof.K.Point.Export
 import Proof.K.JudgmentRouting.Inventory
 import Proof.K.Ranks
 import Proof.K.Stores.Inventory
@@ -165,7 +166,7 @@ def checkConcrete : IO Unit := do
   IO.println s!"Matched {ExportCore.routes.length} local provider registers and all export-core bus interactions in the checked K candidate key"
   IO.println "Matched the CORE header and all twelve quotient CORE edges in the generated setup DAG"
   ExportCore.checkBlockAddressesConcrete
-  unless Point.checkInventory candidate do
+  unless Point.checkInventory candidate && Point.checkTermReads candidate do
     throw (IO.userError "K point admission register or constraint mismatch")
   IO.println "Matched theorem admission requests and point address and interface registers"
   unless JudgmentRouting.checkInventory candidate do
