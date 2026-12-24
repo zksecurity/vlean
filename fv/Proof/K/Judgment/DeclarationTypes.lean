@@ -31,10 +31,10 @@ structure EntryMeaning (Γ : Context) (refs : References) (log : Log) (e : Entry
   value : ∀ {arity ty digest}, Slot.ValueOpening log e.info arity ty digest →
     Γ.1.constValue (refs.slot e.address) (readDigest log refs digest) 0
 
-/-- Obligation only for locally admitted declarations. The induction
-hypothesis stops at the rank of the type, which may be earlier than
-the enclosing block's last rank. -/
-def LocalTypes (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
+/-- A locally admitted type can be available before its enclosing block
+finishes. Its interpretation depends only on the declaration history at
+the specified cutoff. -/
+def LocalTypes (key : OracleCircuit) (params : Array F) (_pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context)
     (log : Log) (limit : Nat) (selected : Nat → Prop := fun _ => True) : Prop :=
   ∀ {id arity ty rank kind value hasValue ax last : F} {tail : List F}
@@ -47,8 +47,44 @@ def LocalTypes (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     Slot.SourceRow key params events 26 id [last] route a r out →
     Address.read traces id = (route.entry params r).address →
     Entry.Opens log (route.output.read params r) (route.entry params r) →
-    Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
     Γ.1.constType (d.slot id) arity.val (readExpr d traces ty) rank.val
+
+/-- A type request whose provider rank precedes the cut is justified by
+the declarations already available at the cut. -/
+def AvailableTypes (key : OracleCircuit) (params : Array F) (traces : List (Option Trace))
+    (events : List Event) (d : Decoders) (Γ : Context) (limit : Nat) : Prop :=
+  ∀ {slot arity ty rank : F} {trace : Trace} {j : Nat} {fields : List F},
+    ((24, [slot, arity, ty, rank]), (1 : F)) ∈ events →
+    Stores.ReadAt traces .slot trace j slot fields →
+    Ranks.MatchedProvider key params events 24 [slot, arity, ty, rank] →
+    rank.val < limit →
+    Γ.1.constType (d.slot slot) arity.val (readExpr d traces ty) rank.val
+
+theorem availableTypes_of_local
+    {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+    {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
+    {d : Decoders} {refs : References} {arena : Nat → Vector F 8} {log : Log} {Γ : Context}
+    {limit : Nat} (inv : DeclarationInventory key)
+    (batch : Batch key params pvs heights traces events)
+    (replay : ExportCore.SetupReplay arena params log) (compress : UnitCompressLogged log events)
+    (good : ¬Bad log) (imports : ImportsBacked log (EntryMeaning Γ refs log) events)
+    (external : OpenExpr.ExternalReads d refs log traces events)
+    (slots : d.slot = refs.slot ∘ Address.read traces)
+    (locals : LocalTypes key params pvs traces events d Γ log limit) :
+    AvailableTypes key params traces events d Γ limit := by
+  intro id arity ty rank trace j fields req _ provider lt
+  by_cases zero : rank = 0
+  · subst rank
+    have chain : Slot.Interface.RecChain log events := Slot.RecChain.recChain batch inv.chains compress
+    obtain ⟨entry, digest, valid, addr, opened, read⟩ :=
+      Slot.type_of_import batch inv.bindings inv.interfaces inv.quotients replay compress
+        good imports chain external provider
+    rw [slots, Function.comp_apply, addr, ← read]
+    exact valid.type opened
+  have record := Slot.type_of_provider batch inv.types provider
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, sent, position, le, bound, source, address, opened⟩ :=
+    record.local_source zero batch inv.owner inv.sources inv.spans replay compress
+  exact locals trivial req sent zero lt le bound position source address opened
 
 theorem readsConstType_of_local
     {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
@@ -61,20 +97,9 @@ theorem readsConstType_of_local
     (external : OpenExpr.ExternalReads d refs log traces events)
     (slots : d.slot = refs.slot ∘ Address.read traces)
     (locals : LocalTypes key params pvs traces events d Γ log limit) :
-    Constants.ReadsConstType key params pvs traces events d Γ limit := by
-  intro id arity ty rank trace j fields req _ provider lt below
-  by_cases zero : rank = 0
-  · subst rank
-    have chain : Slot.Interface.RecChain log events := Slot.RecChain.recChain batch inv.chains compress
-    obtain ⟨entry, digest, valid, addr, opened, read⟩ :=
-      Slot.type_of_import batch inv.bindings inv.interfaces inv.quotients replay compress
-        good imports chain external provider
-    rw [slots, Function.comp_apply, addr, ← read]
-    exact valid.type opened
-  have record := Slot.type_of_provider batch inv.types provider
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, sent, position, le, bound, source, address, opened⟩ :=
-    record.local_source zero batch inv.owner inv.sources inv.spans replay compress
-  exact locals trivial req sent zero lt le bound position source address opened below
+    Constants.ReadsConstType key params pvs traces events d Γ limit :=
+  fun req read matched lt _ => availableTypes_of_local inv batch replay compress good imports
+    external slots locals req read matched lt
 
 /-- The same prior entry binds both the definition's type and its value.
 The two store indices need not be shared across batches. -/

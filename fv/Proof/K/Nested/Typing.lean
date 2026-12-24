@@ -34,7 +34,7 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
 
 /-- The premises about the prefix `before` and the certificate `(block, first)`
 that a batch does not establish by itself. The first group is the state of the
-judgment and declaration induction at the block's first rank. The last two
+declaration history at the block's first rank. The last two
 fields are the certificate's opened tables and the coverage of the source list. -/
 structure BatchFacts (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Decoders) (refs : References) (log : Log)
@@ -42,7 +42,6 @@ structure BatchFacts (key : OracleCircuit) (params : Array F) (pvs : List (Array
   imports : ImportsBacked log (EntryMeaning before refs log) events
   types : LocalTypes key params pvs traces events d before log first.val
   values : Judgment.Delta.LocalValues key params pvs traces events d before first.val
-  below : Point.Below key params pvs traces events (d.reading traces) before first.val
   pins : Judgment.LiteralTyping.Pins params refs before.1
   slotTypes : Judgment.LiteralTyping.ReadsSlotType before.1 d traces events
   primitivePins : NatOp.Pins params
@@ -70,9 +69,8 @@ theorem viewFacts_of_batch (inv : Judgment.Inventory key)
     ViewFacts key params pvs traces events d block first src p w where
   history := {
     ranks := (Bool.and_eq_true_iff.mp inv.delta).2
-    types := Judgment.readsConstType_of_local inv.declarations batch replay compress good facts.imports
-      store.external store.slots facts.types
-    below := facts.below }
+    types := Judgment.availableTypes_of_local inv.declarations batch replay compress good facts.imports
+      store.external store.slots facts.types }
   values := Judgment.readsConstValue_of_local inv.declarations batch replay compress good facts.imports
     store.external store.slots facts.values
   slots := ⟨facts.definition, NatOp.readsNatOp_of_addresses batch inv.primitives facts.primitivePins

@@ -1,6 +1,6 @@
 import Proof.K.Nested.View.Inventory
 import Proof.K.Nested.Apps.Rows
-import Proof.K.Judgment.Constants
+import Proof.K.Judgment.DeclarationTypes
 import Proof.K.Judgment.Stuck.Premises
 import Proof.K.Judgment.LiteralTyping.Reads
 import Spec.Rules.Families.NestedLiteral
@@ -51,15 +51,12 @@ theorem earlier (live : Active params events m r) {first : Nat} {q : Swirl.Expr}
       Nat.mod_eq_of_lt small] at vals
   omega
 
-/-- The caller supplies the declaration history at the block's cut. Its
-ConstType interpretation consumes the matched provider and all lower-ranked
-judgments, exactly as in the main judgment induction. -/
+/-- The declarations available before the block starts, with their provider ranks. -/
 structure Prefix (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Decoders)
     (before : Context) (first : Nat) : Prop where
   ranks : Judgment.Constants.checkDeclarationRanks key = true
-  types : Judgment.Constants.ReadsConstType key params pvs traces events d before first
-  below : Point.Below key params pvs traces events (d.reading traces) before first
+  types : Judgment.AvailableTypes key params traces events d before first
 
 theorem constType_of_live (store : Store key params pvs heights traces events d)
     (live : Active params events m r) {before : Context} {first : Nat}
@@ -76,8 +73,7 @@ theorem constType_of_live (store : Store key params pvs heights traces events d)
   obtain ⟨bound, matched⟩ := Judgment.Constants.declaration_rank store.batch history.ranks sent
   have smaller := earlier live gap bound
   obtain ⟨_, _, found⟩ := Judgment.LiteralTyping.slotRow store.batch (live.record slotRead)
-  exact ⟨smaller, history.types sent found matched smaller (⟨fun h => history.below.check (h.trans smaller), fun h => history.below.infer (h.trans smaller),
-      fun h => history.below.red (h.trans smaller), fun h => history.below.defeq (h.trans smaller)⟩)⟩
+  exact ⟨smaller, history.types sent found matched smaller⟩
 
 theorem syntax_of_live (store : Store key params pvs heights traces events d)
     (live : Active params events m r) {start lo : Nat} {arity diff : Swirl.Expr}

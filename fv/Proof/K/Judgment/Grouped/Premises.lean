@@ -154,7 +154,7 @@ theorem primitive_value {site : PrimitiveSite} {parent : Nat}
       ⟨zero, a, frame, out, src⟩ | ⟨a, frame, out, src⟩
     · rw [zero]
       exact values.imported (zero ▸ valueReq) found src
-    · exact values.localDef valueReq found src lt below
+    · exact values.localDef valueReq found src lt
   have instantiate : LInstS (readExpr d traces (cell r.cur site.value))
       (d.readLevels (cell r.cur (site.op+3))) (readExpr d traces (cell r.cur site.value)) :=
     inst (h.request (message := [c site.value, c (site.op+3), c site.value])

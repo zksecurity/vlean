@@ -44,7 +44,7 @@ theorem Covered.blocks (covered : b.Covered ids ds n) (checks : MemberChecks key
     (current : ((59, [tag, owner, first, finish]), (1 : F)) ∈ b.events)
     (le : first.val ≤ n) : b.Blocks ids Γ first.val := by
   intro Δ eq id arity ty rank kind value hasValue ax last tail route a r out
-    selected _ read _ below _ _ available source address _ _
+    selected _ read _ below _ _ available source address _
   have lt := b.available_before checks current available below
   have sent : ((7, cell r.cur route.occurrence :: kind :: arity :: ty :: value :: hasValue ::
       ax :: last :: tail), (1 : F)) ∈ b.events := by rw [source.slot]; exact read

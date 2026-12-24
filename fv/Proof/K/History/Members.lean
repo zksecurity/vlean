@@ -79,7 +79,7 @@ theorem Members.extend (members : b.Members ids ds limit) (inc : List.IsSuffix d
 theorem stable_of_members (checks : MemberChecks key) (cut : b.Cut limit)
     (members : b.Members ids ds limit) : b.StableBlocks ids ds limit := by
   intro later Δ inc ok target same id arity ty rank kind value hasValue ax last tail route a r out
-    selected _ read _ below _ _ available source address _ _
+    selected _ read _ below _ _ available source address _
   have finalRank := cut.last_lt_of_available b checks.points checks.stages checks.spans available below
   have named := source.slot
   have sent : ((7, cell r.cur route.occurrence :: kind :: arity :: ty :: value :: hasValue ::

@@ -140,13 +140,11 @@ theorem history_of_batch {refs : Expressions.References} {log : J0.Log} {arena :
     (replay : ExportCore.SetupReplay arena params log) (compress : UnitCompressLogged log events)
     (good : ¬J0.Bad log) (store : Judgment.StoreFacts d refs log traces events)
     (imports : ImportsBacked log (Judgment.EntryMeaning before refs log) events)
-    (types : Judgment.LocalTypes key params pvs traces events d before log first.val)
-    (below : Point.Below key params pvs traces events (d.reading traces) before first.val) :
+    (types : Judgment.LocalTypes key params pvs traces events d before log first.val) :
     View.Prefix key params pvs traces events d before first.val where
   ranks := (Bool.and_eq_true_iff.mp inv.delta).2
-  types := Judgment.readsConstType_of_local inv.declarations batch replay compress good imports
+  types := Judgment.availableTypes_of_local inv.declarations batch replay compress good imports
     store.external store.slots types
-  below := below
 
 /-- The source list of an admitted history supplies the four premises at every
 certificate of a checked batch, from the other history premises of
@@ -161,11 +159,10 @@ theorem sources_of_batch (h : Admits ds before) :
         UnitCompressLogged log events → ¬J0.Bad log → Judgment.StoreFacts d refs log traces events →
         ImportsBacked log (Judgment.EntryMeaning before refs log) events →
         Judgment.LocalTypes key params pvs traces events d before log first.val →
-        Point.Below key params pvs traces events (d.reading traces) before first.val →
         SourcesSelected events d traces block first src := by
   obtain ⟨src, cover, supplied⟩ := sources_of_history h
-  exact ⟨src, cover, fun inv checked batch replay compress good store imports types below =>
+  exact ⟨src, cover, fun inv checked batch replay compress good store imports types =>
     supplied ⟨batch, inv.expressions, inv.arrays, store.agrees⟩ checked
-      (history_of_batch inv batch replay compress good store imports types below)⟩
+      (history_of_batch inv batch replay compress good store imports types)⟩
 
 end VLean.K.Nested.Formation

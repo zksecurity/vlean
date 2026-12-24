@@ -112,26 +112,6 @@ theorem viewAny_of_history (store : Store key params pvs heights traces events d
 
 /-! ### Definitions -/
 
-private theorem value_at (store : Store key params pvs heights traces events d)
-    {m : LevelNorm.Member} (live : Active params events m r) {first slot value rank : Nat}
-    (ranks : Judgment.Delta.checkValueProviders key = true)
-    (values : Judgment.Delta.ReadsConstValue key params pvs traces events d before (cell r.cur first).val)
-    (history : Prefix key params pvs traces events d before (cell r.cur first).val)
-    (slotRead : record m.selector 7 slot 24 ∈ m.reads)
-    (valueRead : need m.selector 25 [c slot, c value, c rank] ∈ m.reads)
-    (smaller : (cell r.cur rank).val < (cell r.cur first).val) :
-    before.1.constValue (d.slot (cell r.cur slot)) (readExpr d traces (cell r.cur value))
-      (cell r.cur rank).val := by
-  have sent := live.request valueRead
-  simp only [List.map_cons, List.map_nil, total] at sent
-  obtain ⟨_, _, found⟩ := Judgment.LiteralTyping.slotRow store.batch (live.record slotRead)
-  rcases Judgment.Delta.value_provider store.batch ranks sent with ⟨rankZero, _, _, _, imp⟩ | ⟨_, _, _, defn⟩
-  · rw [rankZero] at sent ⊢
-    exact values.imported sent found imp
-  · exact values.localDef sent found defn smaller
-      ⟨fun h => history.below.check (h.trans smaller), fun h => history.below.infer (h.trans smaller),
-       fun h => history.below.red (h.trans smaller), fun h => history.below.defeq (h.trans smaller)⟩
-
 /-- A unit `NpViewDefn` request is a definition of the history, at level zero. -/
 theorem viewDefn_of_history (store : Store key params pvs heights traces events d)
     (checked : View.checkInventory key = true) (ranks : Judgment.Delta.checkValueProviders key = true)
@@ -155,7 +135,7 @@ theorem viewDefn_of_history (store : Store key params pvs heights traces events 
     have type := constType_of_live store live (first := 172) (same.symm ▸ history)
       (slot := 90) (ty := 130) (rank := 177) (lo := 178) (arity := k 0) (by decide) (by decide) (by decide)
     have rankEq : cell r.cur 182 = cell r.cur 177 := live.column (col := 182) (rhs := c 177) (by decide)
-    have body := value_at store live (first := 114) ranks values history (slot := 90) (value := 163)
+    have body := value_of_live store live (first := 114) ranks values (slot := 90) (value := 163)
       (rank := 182) (by decide) (by decide) (by rw [rankEq, ← same]; exact type.1)
     have bounds := syntax_of_live store live (start := 130) (lo := 180) (arity := k 0)
       (diff := c 137 *ₑ k (-1)) (by decide) (by decide) (by decide) (by decide)
@@ -181,7 +161,7 @@ theorem viewDefn_of_history (store : Store key params pvs heights traces events 
     have type := constType_of_live store live (first := 138) (same.symm ▸ history)
       (slot := 90) (ty := 117) (rank := 143) (lo := 144) (arity := c 126) (by decide) (by decide) (by decide)
     have rankEq : cell r.cur 150 = cell r.cur 143 := live.column (col := 150) (rhs := c 143) (by decide)
-    have body := value_at store live (first := 114) ranks values history (slot := 90) (value := 129)
+    have body := value_of_live store live (first := 114) ranks values (slot := 90) (value := 129)
       (rank := 150) (by decide) (by decide) (by rw [rankEq, ← same]; exact type.1)
     have typeSyntax := syntax_of_live store live (start := 117) (lo := 146) (arity := c 126)
       (diff := (c 124 *ₑ k (-1)) +ₑ c 126) (by decide) (by decide) (by decide) (by decide)

@@ -19,7 +19,7 @@ local notation "k" => Swirl.Expr.lit
 def checkInventory (key : OracleCircuit) : Bool :=
   checkRow key && checkValueProviders key && Constants.checkDeclarationRanks key
 
-/-- Use smaller judgments only, up to the actual local definition rank. -/
+/-- Local values are supplied by definitions admitted before the cutoff. -/
 structure LocalValues (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) (limit : Nat) : Prop where
   localDef : ∀ {slot value rank : F} {trace : Trace} {j : Nat} {fields : List F}
@@ -27,7 +27,7 @@ structure LocalValues (key : OracleCircuit) (params : Array F) (pvs : List (Arra
     ((25, [slot, value, rank]), (1 : F)) ∈ events →
     Stores.ReadAt traces .slot trace j slot fields →
     LocalValue key params events slot value rank a r out →
-    rank.val < limit → Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
+    rank.val < limit →
     Γ.1.constValue (d.slot slot) (readExpr d traces value) rank.val
 
 /-- Rank-zero values are read from imported definitions. -/
@@ -107,7 +107,7 @@ theorem red_delta_row (inventory : checkInventory key = true)
       ⟨a, frame, out, src⟩
     · rw [zero]
       exact values.imported (zero ▸ valueReq) found src
-    · exact values.localDef valueReq found src lt below
+    · exact values.localDef valueReq found src lt
   have noOp : Γ.1.natOpClass (d.slot (cell r.cur 1)) = 0 := by
     by_contra op
     exact op (natOp.natOpClass (natOp_request h) op).symm

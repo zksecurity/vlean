@@ -50,7 +50,7 @@ theorem InPrefix.localTypes {Δ : Context} (earlier : InPrefix key params events
       (fun i => i ∈ [211,212,213,214,242])) :
     LocalTypes key params pvs traces events d Δ log limit := by
   intro id arity ty q kind value hasValue ax last tail route a r out _ req sent nz lt le bound
-    position source address opened below
+    position source address opened
   by_cases point : route.air ∈ [201,202,203,204]
   · obtain ⟨final, ar, term⟩ := point_type_rank checks batch stages sent position source point
     obtain ⟨_, fact⟩ := earlier.published history source.member source.active point
@@ -60,7 +60,7 @@ theorem InPrefix.localTypes {Δ : Context} (earlier : InPrefix key params events
   have covered : (Slot.sources 26).all (fun s =>
       decide (s.air ∈ [201,202,203,204] ∨ s.air ∈ [211,212,213,214,242])) = true := by decide
   have other := (of_decide_eq_true (List.all_eq_true.mp covered route source.listed)).resolve_left point
-  exact blocks other req sent nz lt le bound position source address opened below
+  exact blocks other req sent nz lt le bound position source address opened
 
 private def definitionRoute : Route :=
   ⟨202, 44, 45, 30, 237, 0, .chain 41 (.row 153) (.row 177) (.row 204) 213⟩
@@ -69,7 +69,7 @@ theorem InPrefix.localValues {Δ : Context} (earlier : InPrefix key params event
     (history : Admits prior Γ) (same : Δ.1.constValue = Γ.1.constValue) :
     Delta.LocalValues key params pvs traces events d Δ limit := by
   constructor
-  intro id value q trace j fields a r out req _ provider lt _
+  intro id value q trace j fields a r out req _ provider lt
   have row := provider.source
   have active : ActiveRow definitionRoute a params r out events :=
     ⟨(by simp [routes, definitionRoute]), row.airId, row.accepted, row.included, row.live⟩
