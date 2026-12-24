@@ -1806,6 +1806,16 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Point.Axiom.type_closed",
             "VLean.K.ExportCore.ProviderRow.axiom_pointStep",
         ],
+        "Proof.EndToEnd.Readback.Name": [
+            "VLean.EndToEnd.Encoder.ReadsName.eq",
+            "VLean.EndToEnd.Encoder.read_name",
+        ],
+        "Proof.EndToEnd.Readback.Address": [
+            "VLean.EndToEnd.Encoder.Logged.restrict",
+            "VLean.EndToEnd.Encoder.theorem_name",
+            "VLean.EndToEnd.Encoder.ClaimExecution.target_name",
+            "VLean.EndToEnd.StatementOpening.theorem_name",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
