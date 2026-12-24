@@ -97,6 +97,7 @@ def group : Member where
   bus := 72
   message := sealContext.map c ++ [c 120]
   zeros := [eq 4 81 (c 23), eq 4 50 (c 23), on 4 ((k 1 +ₑ c 117 *ₑ k (-1)) -ₑ c 118), eq 4 117 (c 119),
+      on 4 (c 119 *ₑ (k (-1) +ₑ c 119)),
       on 4 (c 120 *ₑ (k (-1) +ₑ c 120)), on 4 (c 121 *ₑ (k (-1) +ₑ c 121)),
       on 4 (c 137 *ₑ c 121 -ₑ c 139), on 4 (c 133 *ₑ (c 135 +ₑ c 139) -ₑ c 140),
       on 4 (c 35 *ₑ c 140 -ₑ c 141), eq 4 36 ((c 35 +ₑ c 140) +ₑ c 141 *ₑ k (-1))] ++
