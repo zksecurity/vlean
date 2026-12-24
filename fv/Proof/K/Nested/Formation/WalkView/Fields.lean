@@ -184,13 +184,15 @@ theorem ctor_of_request (store : Store key params pvs heights traces events d)
     have closed := SealMembers.ctor_bound scope.bounds member ctor
     simp only [total] at arity slot fields type
     rw [arity, type] at closed
-    rw [show name d (cell r.cur 144) = indexNames.constant x.index from congrArg indexNames.constant slot.symm,
+    rw [show name d (cell r.cur 144) = indexNames.constant x.index from
+        congrArg indexNames.constant slot.symm,
       table_of_block scope member ctor]
     exact ⟨rfl, fields, (Typing.formals_length _).trans arity, Typing.formals_nodup _,
       congrArg (encode (formals p.original.numUniverses)) type, closed⟩
 
 /-- `NpContainerRes` lists the table entries of the kept constructors. -/
-theorem container_of_request (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
+theorem container_of_request
+    (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
     (checks : RootWalk.HelperChecks key) (layout : RootWalk.checkInventory key = true)
     (slots : SlotEquality events d)
     (view : RootWalk.Views events d traces block first (walkBundle roles src p) src.environment.find?)
