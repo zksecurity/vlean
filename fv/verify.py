@@ -2102,6 +2102,38 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Judgment.Quotient.major_reduces",
             "VLean.K.Judgment.Quotient.HeadSite.declaration",
         ],
+        "Proof.K.Point.Quotient": [
+            "VLean.K.Point.Quotient.ReadsInductiveSlot.of_declarations",
+            "VLean.K.Point.Quotient.ReadsLiftCtor.of_pins",
+            "VLean.K.Point.Quotient.selector_route",
+            "VLean.K.Point.Quotient.DeclarationRequest.observed",
+            "VLean.K.ExportCore.ActiveRow.quotient_step",
+        ],
+        "Proof.K.Point.Quotient.Rows": [
+            "VLean.K.Point.Quotient.route_cases",
+            "VLean.K.Point.Quotient.entry_address",
+            "VLean.K.Point.Quotient.premises_of_provider",
+        ],
+        "Proof.K.Point.Quotient.Setup": [
+            "VLean.K.Point.Quotient.member_address",
+            "VLean.K.Point.Quotient.pinned_types",
+        ],
+        "Proof.K.Judgment.Iota": [
+            "VLean.K.Judgment.Iota.Reads.of_inventory",
+            "VLean.K.Judgment.Iota.red_iota_row",
+            "VLean.K.Judgment.Iota.red_iota_succ_row",
+            "VLean.K.Judgment.Iota.red_iota_k_row",
+            "VLean.K.Judgment.Iota.red_rows",
+            "VLean.K.Judgment.Iota.red_of_checks",
+        ],
+        "Proof.K.Judgment.Iota.Certificate": [
+            "VLean.K.Judgment.Iota.certificateRank",
+            "VLean.K.Judgment.Iota.readsCertificate",
+            "VLean.K.Judgment.Iota.readsFiring",
+        ],
+        "Proof.K.Judgment.Iota.Peel": [
+            "VLean.K.Judgment.Iota.readsPeelArgs",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

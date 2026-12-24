@@ -49,6 +49,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (ctor : ∀ {i kind tail}, ((7, i :: kind :: tail), (1 : F)) ∈ events →
       Γ.1.kind ((decoder key params events slot w.traces).slot i) = .ctorSlot → kind = 5)
     (kinds : K.Judgment.Equality.SlotKinds Γ.1 (decoder key params events slot w.traces) events)
+    (recursors : K.Judgment.Iota.ReadsRules Γ (decoder key params events slot w.traces) w.traces events)
     (axioms : K.Point.Axiom.checkInventory key = true)
     (bodies : K.Point.Definition.checkInventory key = true)
     (stages : K.Slot.Staged.checkInventory key = true)
@@ -103,7 +104,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     quotPins (K.Point.quotientKinds previous)
     ⟨decoder key params events slot w.traces, rfl⟩
     (K.Judgment.LiteralTyping.ReadsSlotType.of_published types) pinLayout primitives
-    declarationReads universes ctor kinds
+    declarationReads universes ctor kinds recursors
     (earlier.localTypes previous points stages evaluated blocks)
     (earlier.localValues previous) steps).1
   obtain ⟨_, _, _, _, _, _, _, _, run, _, iface, _⟩ := statement

@@ -76,6 +76,7 @@ structure Reads (Γ : Context) (limit : Nat) : Prop where
   ctor : ∀ {i kind tail}, ((7, i :: kind :: tail), (1 : F)) ∈ b.events →
     Γ.1.kind ((b.localReader ids).slot i) = .ctorSlot → kind = 5
   kinds : Judgment.Equality.SlotKinds Γ.1 (b.localReader ids) b.events
+  recursors : Judgment.Iota.ReadsRules Γ (b.localReader ids) b.w.traces b.events
   rules : Judgment.Remaining key params b.w.publicValues b.w.traces b.events (b.reading ids) Γ limit
 
 theorem store (layout : Layout key) (setup : Setup params log) :
@@ -94,7 +95,7 @@ theorem below (layout : Layout key) (setup : Setup params log)
     replay b.logged setup.good (b.store ids layout setup) (imports (List.suffix_refl _) ok)
     reads.eager reads.pins reads.addition reads.quotPins (Point.quotientKinds ok.reaches)
     ⟨b.localReader ids, rfl⟩ (Judgment.LiteralTyping.ReadsSlotType.of_published types) setup.pins reads.primitives
-    reads.declarations reads.universes reads.ctor reads.kinds
+    reads.declarations reads.universes reads.ctor reads.kinds reads.recursors
     (Point.InPrefix.localTypes points ok.reaches layout.points layout.stages b.evaluated packages)
     (Point.InPrefix.localValues points ok.reaches) reads.rules).1
 

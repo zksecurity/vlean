@@ -70,6 +70,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   reductions : Rule.checkReduction key = true
   delta : Delta.checkInventory key = true
   structures : StructureEq.checkInventory key = true
+  iota : Iota.Checks key
   quotient : Quotient.checkInventory key = true
   natAdd : NatAdd.checkInventory key = true
   redProj : RedProj.checkInventory key = true
@@ -185,6 +186,7 @@ theorem judgments_of_batch {limit : Nat}
     (ctor : ∀ {i kind tail}, ((7, i :: kind :: tail), (1 : F)) ∈ events →
       Γ.1.kind (d.slot i) = .ctorSlot → kind = 5)
     (kinds : Equality.SlotKinds Γ.1 d events)
+    (recursors : Iota.ReadsRules Γ d traces events)
     (locals : LocalTypes key params pvs traces events d Γ log limit)
     (values : Delta.LocalValues key params pvs traces events d Γ limit)
     (rules : Remaining key params pvs traces events (d.reading traces) Γ limit) :
@@ -248,7 +250,7 @@ theorem judgments_of_batch {limit : Nat}
     inv.delta natOp valueReads inv.natAdd inv.literals inv.bounded inv.commitments
     canonical (LiteralTyping.ReadsPin.of_reference store.external.address addition)
     inv.quotient (Quotient.ReadsPins.of_reference store.external.address
-      quotPins.mkAddr quotPins.lift quotPins.ind) mkKind inv.structures rules
+      quotPins.mkAddr quotPins.lift quotPins.ind) mkKind inv.structures inv.iota recursors rules
   exact ⟨rows, fun full {_ _} sent => backed_of_judgment_export keys inv.boundary inv.levelFact exports
     batch replay compress good (fun _ e => e.of_rows good operands routing (rows.mono full)) sent⟩
 

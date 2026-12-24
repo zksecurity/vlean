@@ -14,6 +14,7 @@ import Proof.K.Judgment.NatAdd
 import Proof.K.Judgment.RedProj
 import Proof.K.Judgment.Projection
 import Proof.K.Judgment.StructureEq
+import Proof.K.Judgment.Iota
 
 /-! Simultaneous induction on the ranks of judgments and of Normal and
 Stuck requests. Conversion reads Normal, which can read Stuck, which
@@ -60,7 +61,7 @@ structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array 
     k.val < limit → Below key params pvs traces events d Γ k.val →
     Normal.StuckBelow d Γ events k.val →
     ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, k] →
-    route.air ∉ [40,161,162,163,164,165,169,170,211] → Red Γ.1 Γ.2 (d.expr x) (d.expr y)
+    route.air ∉ [40,161,162,163,164,165,166,167,168,169,170,211] → Red Γ.1 Γ.2 (d.expr x) (d.expr y)
   defeq : ∀ {x y k : F} {mode : Bool} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 21
@@ -130,6 +131,7 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (quotPins : Quotient.ReadsPins params dec Γ.1 events)
     (mkKind : Quotient.ReadsMkKind Γ.1)
     (structures : StructureEq.checkInventory key = true)
+    (iota : Iota.Checks key) (recursors : Iota.ReadsRules Γ dec traces events)
     (steps : Remaining key params pvs traces events (dec.reading traces) Γ limit) :
     Below key params pvs traces events (dec.reading traces) Γ limit := by
   have tables : Projection.Lookups key params pvs traces events dec Γ :=
@@ -236,8 +238,14 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       · exact Quotient.red_quotient_row quotient routing localStore arrays reader norms
           (declarations.mono (lt.trans_le le).le) literalReads.types quotPins declarationReads
           mkKind ih provider quot
-      exact steps.red (lt.trans_le le) ih (stuckAt lt) provider
-        (by simpa [imported, add, proj, quot] using supported)
+      by_cases recursor : route.air ∈ [166,167,168]
+      · exact Iota.red_of_checks iota localStore routing arrays reader inst norms
+          ⟨declarationReads, levelInst, Projection.readsLInst localStore
+            (Bool.and_eq_true_iff.mp projection).2 levels reader arrays,
+            declarations.mono (lt.trans_le le).le, natOp, recursors⟩ ih (stuckAt lt) provider recursor
+      exact steps.red (lt.trans_le le) ih (stuckAt lt) provider (by
+        simp at recursor
+        simpa [imported, add, proj, quot, recursor.1, recursor.2.1, recursor.2.2] using supported)
     · rintro x y k mode lt ⟨route, a, trace, pv, j, out, provider⟩
       by_cases imported : route.air = 42
       · exact (import_of_provider boundary provider (by simp [imported]) setup compress

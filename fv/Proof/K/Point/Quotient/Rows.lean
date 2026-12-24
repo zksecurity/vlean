@@ -87,25 +87,17 @@ def checkInventory (key : OracleCircuit) : Bool :=
   key.circuit.airs.any (fun a => a.id == 211) &&
     key.circuit.airs.all fun a => a.id != 211 || selectors.all (checkSelector a)
 
-#guard Generated.candidateCircuit.any fun key =>
-  checkInventory key && JudgmentRouting.checkInventory key &&
-    Ranks.checkProviderInventory key && Constants.checkDeclarationRanks key
-
 private def changeAir211 (key : OracleCircuit) (f : Air → Air) : OracleCircuit :=
   let airs := key.circuit.airs.map fun a => if a.id = 211 then f a else a
   let circuit := { key.circuit with airs := airs }
   { key with circuit := circuit }
 
-#guard Generated.candidateCircuit.any fun key =>
+def checkMutations (key : OracleCircuit) : Bool :=
   !checkInventory (changeAir211 key fun a =>
     let bad : Interaction := ⟨24, [c 67, k 1, c 70, c 102], c 2, 1⟩
-    { a with interactions := a.interactions.set 65 bad })
-
-#guard Generated.candidateCircuit.any fun key =>
+    { a with interactions := a.interactions.set 65 bad }) &&
   !checkInventory (changeAir211 key fun a =>
-    { a with zeros := a.zeros.filter (· != .mul (c 3) (.sub (c 44) (k 4))) })
-
-#guard Generated.candidateCircuit.any fun key =>
+    { a with zeros := a.zeros.filter (· != .mul (c 3) (.sub (c 44) (k 4))) }) &&
   !checkInventory (changeAir211 key fun a => { a with id := 0 })
 
 theorem route_cases {route : Route} (listed : route ∈ routes) (air : route.air = 211) :
