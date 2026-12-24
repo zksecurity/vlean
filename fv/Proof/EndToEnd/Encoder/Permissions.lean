@@ -55,7 +55,7 @@ def matchesFamily (actual expected : List ConstantInfo) : Bool :=
     expected.all (fun pin => (actual.find? (fun c => c.name == pin.name)).any
       (fun c => pinCopyOk c pin))
 
-private def permissionProgram (p : Permission) : Build Ref := do
+private def permissionProgram (p : Permission) : Build Preimage := do
   let addresses ← (permissionDeps p).foldlM (fun addresses d => do
     match d with
     | .indDecl cs np =>
@@ -65,11 +65,16 @@ private def permissionProgram (p : Permission) : Build Ref := do
       let (a, _) ← simpleHashes addresses d
       return (cv.name, ⟨a, cv.levelParams.length, none, none⟩) :: addresses
     | _ => failure) []
-  return (← simpleHashes addresses (.axiomDecl (permissionRecord p))).1
+  return (← axiomPreimage addresses (permissionRecord p)).2
+
+set_option maxHeartbeats 2000000 in
+private theorem permissionProgramDefined (p : Permission) :
+    ((permissionProgram p).run {}).isSome := by
+  cases p <;> cbv
 
 /-- Hash the canonical axiom, with the same oracle as its prerequisites. -/
 def axiomAddress (p : Permission) : OracleComp forwardSpec Digest := do
-  let some (ref, schedule) := (permissionProgram p).run {} | return zero
-  return (← execute schedule)[ref]?.getD zero
+  let (address, schedule) := ((permissionProgram p).run {}).get (permissionProgramDefined p)
+  executeObject (← execute schedule) address
 
 end VLean.EndToEnd.Encoder

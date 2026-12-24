@@ -34,27 +34,36 @@ private def limbs (xs : List Nat) : Digest :=
 
 def small (n : Nat) : Bool := n < 2 ^ 30
 
-private def emit (tag : Nat) (fields : List Nat) (payload : List Payload) : Build Ref := do
+private def preimage (tag : Nat) (fields : List Nat) (payload : List Payload) : Build Preimage := do
   let steps ← get
   require (small tag && fields.length ≤ 7 && fields.all small)
   require (payload.all fun
     | .immediate _ => true
     | .ref i => i < steps.size)
-  set (Schedule.mk (steps.size + 1) (⟨limbs (tag :: fields), payload⟩ :: steps.reversed))
+  return ⟨limbs (tag :: fields), payload⟩
+
+def appendObject (step : Preimage) : Build Ref := do
+  let steps ← get
+  set (Schedule.mk (steps.size + 1) (step :: steps.reversed))
   return steps.size
 
-def object (tag : Nat) (fields : List Nat := []) (refs : List Ref := []) : Build Ref :=
-  emit tag fields (refs.map .ref)
+def objectPreimage (tag : Nat) (fields : List Nat) (refs : List Ref) : Build Preimage :=
+  preimage tag fields (refs.map .ref)
 
-/-- A miss can only occur for a schedule constructed outside the builder.
-Every reference accepted by emit is strictly earlier than its own step. -/
+def object (tag : Nat) (fields : List Nat := []) (refs : List Ref := []) : Build Ref := do
+  appendObject (← objectPreimage tag fields refs)
+
+/-- Every reference checked by preimage points to a step already in the
+schedule. The executor receives the outputs of those steps in order. -/
+def executeObject (digests : Array Digest) (step : Preimage) : OracleComp forwardSpec Digest := do
+  let x ← compress zero step.header
+  step.payload.foldlM (fun acc p => compress acc (match p with
+    | .immediate block => block
+    | .ref i => digests[i]?.getD zero)) x
+
 def execute (schedule : Schedule) : OracleComp forwardSpec (Array Digest) :=
   schedule.reversed.reverse.foldlM (fun digests step => do
-    let x ← compress zero step.header
-    let y ← step.payload.foldlM (fun acc p => compress acc (match p with
-      | .immediate block => block
-      | .ref i => digests[i]?.getD zero)) x
-    return digests.push y) #[]
+    return digests.push (← executeObject digests step)) #[]
 
 private def digits (n : Nat) : List Nat :=
   if h : n = 0 then []
@@ -66,9 +75,11 @@ private def chunks : Nat → List Nat → List Payload
   | 0, _ | _, [] => []
   | fuel + 1, xs => .immediate (limbs (xs.take 8)) :: chunks fuel (xs.drop 8)
 
-private def packed (tag : Nat) (xs : List Nat) (initial : List Ref := []) : Build Ref :=
-  emit tag (xs.length :: xs.take 6)
-    (initial.map .ref ++ chunks ((xs.length + 1) / 8) (xs.drop 6))
+private def packed (tag : Nat) (xs : List Nat) (initial : List Ref := []) : Build Ref := do
+  let trailing := xs.drop 6
+  let item ← preimage tag (xs.length :: xs.take 6)
+    (initial.map .ref ++ chunks ((trailing.length + 7) / 8) trailing)
+  appendObject item
 
 private def codePoints (s : String) : List Nat := s.toList.map Char.toNat
 

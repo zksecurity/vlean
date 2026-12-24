@@ -13,6 +13,11 @@ def theoremHashes (addresses : Addresses) (cv : ConstantVal) : Build (Ref × Ref
   let fields := [cv.levelParams.length]
   return (← object 50 fields [n, t], ← object 66 fields [t])
 
+def axiomPreimage (addresses : Addresses) (cv : ConstantVal) : Build (Ref × Preimage) := do
+  let n ← nameHash cv.name
+  let t ← termHash ⟨addresses, []⟩ cv
+  return (t, ← objectPreimage 48 [cv.levelParams.length] [n, t])
+
 def simpleHashes (addresses : Addresses) (decl : Declaration) : Build (Ref × Ref) := do
   let mode : TermMode := ⟨addresses, []⟩
   let hashes := fun (cv : ConstantVal) tag infoTag includeName (body : Option Expr) => do
@@ -23,7 +28,9 @@ def simpleHashes (addresses : Addresses) (decl : Declaration) : Build (Ref × Re
     let info := (if includeName then [n] else []) ++ [t] ++ (if tag == 49 then value else [])
     return (← object tag fields ([n, t] ++ value), ← object infoTag fields info)
   match decl with
-  | .axiomDecl cv => hashes cv 48 64 false none
+  | .axiomDecl cv =>
+    let (t, preimage) ← axiomPreimage addresses cv
+    return (← appendObject preimage, ← object 64 [cv.levelParams.length] [t])
   | .defnDecl cv value _ => hashes cv 49 65 false (some value)
   | .thmDecl cv _ => theoremHashes addresses cv
   | .opaqueDecl cv value => hashes cv 51 67 true (some value)

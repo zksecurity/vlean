@@ -37,6 +37,7 @@ private def infoDeps (names : List Name) (c : ConstantInfo) : List Name :=
 private def declDeps : Declaration → List Name
   | .axiomDecl cv | .thmDecl cv _ => exprDeps [] cv.type
   | .defnDecl cv value _ | .opaqueDecl cv value => exprDeps (exprDeps [] cv.type) value
+  | .quotDecl .lift cv => exprDeps [eqName, quotMkName] cv.type
   | .quotDecl _ cv => exprDeps [eqName] cv.type
   | .indDecl cs _ =>
     let localNames := cs.map (·.name)
@@ -135,8 +136,8 @@ private def checkPins (owners : Owners) (entries : Array Entry)
     (names : List Name) (fixture : String) : Option Unit := do
   let required := names.filter owners.contains
   unless required.isEmpty do
-    let actual ← (ConLeche.Frontend.parseExportD fixture).toOption
-    let (pins, records) ← indexContext actual.decls.toList .anonymous
+    let canonical ← (ConLeche.Frontend.parseExportD fixture).toOption
+    let (pins, records) ← indexContext canonical.decls.toList .anonymous
     let closure ← required.foldlM (visit pins records (records.size + 1) []) {}
     for expected in closure.order do
       let n ← (declNames expected).head?
@@ -146,7 +147,6 @@ private def checkPins (owners : Owners) (entries : Array Entry)
 private def resolveClaim (claim : Claim) : Option (List Declaration) := do
   guard (claim.target.name != .anonymous && claim.target.name != sorryAxName &&
     !reservedTarget claim.target.name)
-  guard (decide claim.allowed.Nodup)
   let (owners, entries) ← indexContext claim.context claim.target.name
   let done ← (exprDeps [] claim.target.type).foldlM
     (visit owners entries (entries.size + 1) []) {}
