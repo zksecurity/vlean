@@ -99,4 +99,79 @@ private theorem type_live {mult : Nat} {gate count : Swirl.Expr}
     have one := ((babyBear_mul_eq_zero _ _).mp zero).resolve_right active
     grind
 
+/-- A rank-zero type provider and the two requests on that very row.
+The gate for importing the declaration is separate from the gate for
+opening the type. Both must be active. -/
+structure BoundImport (key : OracleCircuit) (params : Array F) (events : List Event)
+    (id arity ty : F) (route : Route) (a : Air) (r : Frame) (out : List Event) : Prop where
+  listed : route ∈ importRoutes
+  member : a ∈ key.circuit.airs
+  airId : a.id = route.air
+  accepted : row a params r = some out
+  included : ∀ e ∈ out, e ∈ events
+  live : cell r.cur route.gateCol = 1
+  slot : cell r.cur route.occurrence = id
+  size : cell r.cur (route.occurrence + 24) = arity
+  typeId : cell r.cur (route.occurrence + 3) = ty
+  core : ((41, id :: route.output.read params r), (1 : F)) ∈ events
+  hash : ((29, ty :: (importTypeDigest route).read params r), (1 : F)) ∈ events
+  compressions : ∀ reg ∈ route.compressions, a.interactions[reg.1]? = some reg.2
+  tied : ∃ slot ∈ a.interactions, tiesSlot a route slot = true
+
+private theorem bound_of_response
+    (member : a ∈ key.circuit.airs)
+    (accepted : row a params r = some out) (included : ∀ e ∈ out, e ∈ events)
+    (listed : route ∈ importRoutes) (check : responds a it route = true)
+    (eq : emit params r it = ((24, [id,arity,ty,0]), m)) (nz : m ≠ 0) :
+    BoundImport key params events id arity ty route a r out := by
+  unfold responds at check
+  dsimp only at check
+  split at check
+  · rename_i mult count
+    simp only [Bool.and_eq_true, beq_iff_eq, List.contains_iff_mem] at check
+    obtain ⟨⟨⟨⟨⟨⟨air, msg⟩, bind⟩, hash⟩, core⟩, calls⟩, tied⟩ := check
+    have mass : total params r it.count = m := congrArg Prod.snd eq
+    rw [count] at mass
+    obtain ⟨on, active⟩ := type_live accepted bind (fun h => nz (mass.symm.trans h))
+    have same := congrArg (fun event : Event => event.1.2) eq
+    simp only [emit, msg, List.map_cons, List.map_nil, List.cons.injEq, total, and_true] at same
+    have live : cell r.cur route.gateCol = 1 := on
+    refine ⟨listed, member, air, accepted, included, live, same.1, same.2.1, same.2.2, ?_, ?_,
+      fun reg h => decide_eq_true_eq.mp (List.all_eq_true.mp calls _ h), List.any_eq_true.mp tied⟩
+    · simpa only [emit, importRequest, List.map_cons, total, same.1, live, Limbs.read] using
+        included _ (L.row_emit accepted core)
+    · simpa only [emit, List.map_cons, total, same.2.2, active, Limbs.read] using
+        included _ (L.row_emit accepted hash)
+  · contradiction
+
+theorem bound_of_provider (batch : Batch key params pvs heights traces events)
+    (checked : checkImportTypes key = true)
+    (provider : Ranks.MatchedProvider key params events 24 [id,arity,ty,0]) :
+    ∃ route a r out, BoundImport key params events id arity ty route a r out := by
+  obtain ⟨a, r, out, it, m, member, reg, accepted, included, eq, nz, no⟩ := provider
+  have inv := List.all_eq_true.mp (List.all_eq_true.mp checked a member) it reg
+  have bus : it.bus = 24 := congrArg (fun e : Event => e.1.1) eq
+  simp only [bus, bne_self_eq_false, Bool.false_or] at inv
+  split at inv
+  · have bit := Range.requestCountBit_sound inv (row_total accepted).1
+    rw [show total params r it.count = m from congrArg Prod.snd eq] at bit
+    exact (bit.elim nz no).elim
+  rcases Bool.or_eq_true_iff.mp inv with positive | imported
+  · exact (positive_ne_zero accepted included batch.bounds positive eq nz).elim
+  obtain ⟨route, mem, test⟩ := List.any_eq_true.mp imported
+  exact ⟨_, _, _, _, bound_of_response member accepted included mem test eq nz⟩
+
+theorem BoundImport.valid_entry (h : BoundImport key params events id arity ty route a r out)
+    (replay : SetupReplay arena params log) (compress : UnitCompressLogged log events)
+    (good : ¬J0.Bad log) (prior : ImportsBacked log valid events) :
+    valid (route.entry params r) := by
+  have backed : Backed log valid (route.output.read params r) := prior.1 _ h.core
+  exact backed.read good (Route.opens_of_row h.accepted h.included h.live rfl h.compressions
+    (fun _ => source_quotient (bus := 27) h.listed) (.of_replay layout_checked replay) compress)
+
+theorem BoundImport.address (h : BoundImport key params events id arity ty route a r out)
+    (batch : Batch key params pvs heights traces events) (replay : SetupReplay arena params log) :
+    Address.read traces id = (route.entry params r).address :=
+  address_of_slot (bus := 27) batch replay h.listed h.accepted h.included h.live h.slot h.tied
+
 end VLean.K.Slot

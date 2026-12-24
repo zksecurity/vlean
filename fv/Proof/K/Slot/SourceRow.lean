@@ -83,22 +83,31 @@ theorem source_of_request (batch : Batch key params pvs heights traces events)
   obtain ⟨route, listed, fit⟩ := List.any_eq_true.mp chk
   exact ⟨_, _, _, _, of_fits member reg accepted included nz no eq listed fit⟩
 
-theorem SourceRow.address (source : SourceRow key params events bus id rest route a r out)
-    (batch : Batch key params pvs heights traces events) (replay : SetupReplay arena params log) :
+theorem address_of_slot (batch : Batch key params pvs heights traces events)
+    (replay : SetupReplay arena params log) (listed : route ∈ sources bus)
+    (accepted : row a params r = some out) (included : ∀ e ∈ out, e ∈ events)
+    (live : cell r.cur route.gateCol = 1) (slot : cell r.cur route.occurrence = id)
+    (tied : ∃ it ∈ a.interactions, tiesSlot a route it = true) :
     Address.read traces id = (route.entry params r).address := by
-  obtain ⟨it, mem, ties⟩ := source.tied
+  obtain ⟨it, mem, ties⟩ := tied
   unfold tiesSlot at ties
   split at ties
   · contradiction
   · rename_i ix fields msg
     simp only [Bool.and_eq_true, beq_iff_eq] at ties
     obtain ⟨⟨⟨busEq, rfl⟩, count⟩, linked⟩ := ties
-    have on : total params r it.count = 1 := by rw [count]; exact source.live
-    have sent := source.included _ (L.row_emit source.accepted mem)
-    simp only [emit, msg, busEq, List.map_cons, total, source.slot, on] at sent
-    have eq := Address.tied_sound (row_total source.accepted).1 on linked
-    rw [Address.read_slot batch sent, ← slot_address replay source.listed, Limbs.read, eq,
+    have on : total params r it.count = 1 := by rw [count]; exact live
+    have sent := included _ (L.row_emit accepted mem)
+    simp only [emit, msg, busEq, List.map_cons, total, slot, on] at sent
+    have eq := Address.tied_sound (row_total accepted).1 on linked
+    rw [Address.read_slot batch sent, ← slot_address replay listed, Limbs.read, eq,
       List.map_drop]
+
+theorem SourceRow.address (source : SourceRow key params events bus id rest route a r out)
+    (batch : Batch key params pvs heights traces events) (replay : SetupReplay arena params log) :
+    Address.read traces id = (route.entry params r).address :=
+  address_of_slot batch replay source.listed source.accepted source.included source.live
+    source.slot source.tied
 
 theorem SourceRow.opens (source : SourceRow key params events bus id rest route a r out)
     (replay : SetupReplay arena params log) (compress : UnitCompressLogged log events) :
