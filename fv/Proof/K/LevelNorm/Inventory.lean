@@ -372,15 +372,12 @@ def checkInventory (key : OracleCircuit) : Bool :=
        else members.any fun m => a.id == m.air && it == m.provider)) &&
   members.all fun m => (key.circuit.airs[m.air]?).any m.matches
 
-/- Executable check against the decoded production fixture. -/
-#guard Generated.candidateCircuit.any checkInventory
-
 /- Controls on the same fixture. The check fails once a provider on one of
 the listed buses is moved to another AIR or is given a different message,
 once a rule loses its multiplicity gate, a constructor tag, a child link, a
 premise request, a range limb or the inverse witness of a kind test, and
 once another AIR gains a provider on the LNorm or the LOffset bus. -/
-#guard Generated.candidateCircuit.any fun key =>
+def checkMutations (key : OracleCircuit) : Bool :=
   let edit (id : Nat) (f : Air → Air) : OracleCircuit :=
     { key with circuit := { key.circuit with
         airs := key.circuit.airs.map fun a => if a.id == id then f a else a } }

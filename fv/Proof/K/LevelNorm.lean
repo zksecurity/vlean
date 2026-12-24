@@ -41,6 +41,4 @@ theorem levelNorms (batch : Batch key params pvs heights traces events)
   exact (descent ⟨⟨batch, levels, arrays, get, inventory⟩, maxes, imaxes⟩ _).norm sent
     (Nat.lt_succ_self _)
 
-#print axioms levelNorms
-
 end VLean.K.LevelNorm

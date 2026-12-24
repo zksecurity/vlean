@@ -78,6 +78,4 @@ theorem Checked.offsets (h : Checked key params pvs heights traces events) :
   intro l b n sent
   exact step _ (Nat.lt_succ_self _) sent
 
-#print axioms Checked.offsets
-
 end VLean.K.LevelNorm

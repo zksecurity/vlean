@@ -14,11 +14,3 @@ def main : IO Unit := do
     throw (IO.userError "K level normalization inventory mismatch")
   IO.println s!"Matched {VLean.K.LevelNorm.members.length} level rules on buses \
     {VLean.K.LevelNorm.buses} in candidateCircuit"
-
-#print axioms VLean.K.LevelNorm.provider_of_request
-#print axioms VLean.K.LevelNorm.Checked.offsets
-#print axioms VLean.K.LevelNorm.Checked.flats
-#print axioms VLean.K.LevelNorm.Checked.orders
-#print axioms VLean.K.LevelNorm.Checked.dominations
-#print axioms VLean.K.LevelNorm.descent
-#print axioms VLean.K.LevelNorm.levelNorms

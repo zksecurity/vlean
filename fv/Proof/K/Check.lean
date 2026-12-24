@@ -14,6 +14,8 @@ import Proof.K.Ranks
 import Proof.K.Stores.Inventory
 import Proof.K.Levels.Air
 import Proof.K.Levels.Predicates
+import Proof.K.LevelNorm.Inventory
+import Proof.K.LevelSubstitution.Rows
 import Proof.K.Arrays.Get
 import Proof.K.Judgment.Equality.Inventory
 import Proof.K.Judgment.Application.Rows
@@ -163,6 +165,10 @@ def checkConcrete : IO Unit := do
   unless Levels.Predicates.checkInventory candidate do
     throw (IO.userError "K zero or positivity provider layout changed")
   IO.println "Matched seven level zero and positivity providers on buses 16 and 17"
+  unless LevelNorm.checkInventory candidate && LevelNorm.checkMutations candidate &&
+      LevelSubstitution.checkInventory candidate do
+    throw (IO.userError "K level normalization or substitution checks failed")
+  IO.println "Matched level normalization and substitution providers and rejected 30 invalid key variants"
   unless Address.checkInventory candidate do
     throw (IO.userError "K address provider does not bind to its slot")
   IO.println "Matched K address providers with slot requests and all eight limb equalities"

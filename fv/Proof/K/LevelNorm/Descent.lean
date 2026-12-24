@@ -75,6 +75,4 @@ theorem descent (s : Setting key params pvs heights traces events) (bound : Nat)
       · exact domMax_sound s ih live message rank
       · exact domLeaf_sound s ih live message rank
 
-#print axioms descent
-
 end VLean.K.LevelNorm

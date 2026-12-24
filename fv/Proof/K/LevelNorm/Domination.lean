@@ -107,6 +107,4 @@ theorem Checked.dominations (h : Checked key params pvs heights traces events) :
   intro u args sent
   exact step _ (Nat.lt_succ_self _) sent
 
-#print axioms Checked.dominations
-
 end VLean.K.LevelNorm

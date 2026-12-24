@@ -7,6 +7,8 @@ import Proof.K.Literals
 import Proof.K.Instantiation
 import Proof.K.Abstraction
 import Proof.K.Arrays.Get
+import Proof.K.LevelNorm
+import Proof.K.LevelSubstitution
 
 /-! Composition for one K evaluation in a fixed admission context. A
 subsequent batch may use different local indices. The judgment exported
@@ -37,6 +39,8 @@ structure Inventory (key : OracleCircuit) : Prop where
   ranks : Ranks.checkProviderInventory key = true
   inferRule : checkInferFromCheck key = true
   leaves : checkLeaves key = true
+  norm : LevelNorm.checkInventory key = true
+  substitution : LevelSubstitution.checkInventory key = true
   levelEq : Arrays.Equality.checkInventory key = true
   equalities : Equality.checkEquality key = true
   constants : Constants.checkInventory key = true
@@ -50,7 +54,8 @@ structure Inventory (key : OracleCircuit) : Prop where
 interpretation. Literal payloads are part of the closed expression reads. -/
 structure StoreFacts (d : Decoders) (refs : Expressions.References) (log : Log)
     (traces : List (Option Trace)) (events : List Event) : Prop where
-  arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel
+  level : d.readLevel = Levels.read traces
+  levels : d.readLevels = Arrays.readLevels traces
   agrees : d.Agrees traces events
   external : OpenExpr.ExternalReads d refs log traces events
   succ : ∀ {i x y p zero pos : F}, ((4, [i, 2, x, y, p, zero, pos]), (1 : F)) ∈ events →
@@ -103,7 +108,7 @@ theorem storeFacts_of_batch (inv : Inventory key)
   have agrees : localRead.Agrees traces events :=
     Arrays.agrees batch inv.levels inv.arrays localRead
   have den := Arrays.levels batch inv.levels
-  refine ⟨fun _ => rfl, agrees, ⟨?_, references.slot, references.levels⟩, ?_, ?_⟩
+  refine ⟨rfl, rfl, agrees, ⟨?_, references.slot, references.levels⟩, ?_, ?_⟩
   · exact fun req => ClosedExpr.reads_of_request batch agrees replay good compress
       inv.closedRows inv.closedHashes inv.commitments inv.expressions references literal req
   · exact fun req => Arrays.level_succ batch inv.levels req
@@ -128,13 +133,11 @@ theorem judgments_of_batch
     (replay : ExportCore.SetupReplay arena params log) (compress : UnitCompressLogged log events)
     (good : ¬Bad log) (store : StoreFacts d refs log traces events)
     (imports : ImportsBacked log (Meaning Γ (readDigest log refs) log) events)
-    (imax : Binders.ReadsLIMaxS d events)
+    (maxes : LevelNorm.Maxes traces events) (imaxes : LevelNorm.IMaxes traces events)
     (eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ events →
       Γ.1.eagerReduce (refs.slot address) = true → address = ExportCore.paramDigest params 912)
     (guards : Equality.ShapeGuards (d.reading traces) Γ events)
-    (norms : Equality.LevelNorms (d.reading traces) events)
     (kinds : Equality.SlotKinds Γ.1 d events)
-    (levelInst : Constants.ReadsLInstS d traces events)
     (declarations : Constants.ReadsConstType key params pvs traces events d Γ)
     (rules : Remaining key params pvs traces events (d.reading traces) Γ (2 ^ 28)) :
     Point.Below key params pvs traces events (d.reading traces) Γ (2 ^ 28) ∧
@@ -147,6 +150,26 @@ theorem judgments_of_batch
   have localStore : Application.Store key params pvs heights traces events d :=
     ⟨batch, inv.expressions, inv.arrays, store.agrees⟩
   have inst : Application.ReadsInst d traces events := inst_of_batch inv batch store.agrees
+  have same : Arrays.withLevels d traces = d := by
+    unfold Arrays.withLevels
+    rw [← store.level, ← store.levels]
+  have levelInst : Constants.ReadsLInstS d traces events := by
+    have op : Constants.ReadsLInstS (Arrays.withLevels d traces) traces events :=
+      LevelSubstitution.readsLInstS (d := d) (same.symm ▸ localStore)
+        inv.substitution maxes imaxes
+    rwa [same] at op
+  have arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel := by
+    rw [store.level, store.levels]
+    exact fun _ => rfl
+  have imax : Binders.ReadsLIMaxS d events := by
+    unfold Binders.ReadsLIMaxS
+    rw [store.level]
+    exact imaxes
+  have norms : Equality.LevelNorms (d.reading traces) events := by
+    intro u n sent
+    change Core.LNorm (d.readLevel u) (d.readLevel n)
+    rw [store.level]
+    exact LevelNorm.levelNorms batch inv.levels inv.arrays inv.get inv.norm maxes imaxes sent
   have pinned : Application.ReadsEagerAddress params d refs Γ.1 events :=
     ⟨store.external.address, eager⟩
   have rows := below_of_rows inv.boundary (.of_replay replay) compress good imports operands
@@ -154,7 +177,7 @@ theorem judgments_of_batch
     inv.apps inv.single inv.reductions inv.lets inv.binders localStore inst
     (Abstraction.readsAbs localStore inv.abs) imax pinned replay
     inv.equalities (batch.readsTerms inv.expressions store.agrees) guards norms
-    inv.levelEq store.arrays kinds inv.constants levelInst declarations rules
+    inv.levelEq arrays kinds inv.constants levelInst declarations rules
   exact ⟨rows, fun _ e => e.of_rows good operands routing rows⟩
 
 end VLean.K.Judgment

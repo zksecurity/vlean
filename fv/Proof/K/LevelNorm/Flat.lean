@@ -102,6 +102,4 @@ theorem Checked.flats (h : Checked key params pvs heights traces events) :
   intro u t sent
   exact step _ (Nat.lt_succ_self _) sent
 
-#print axioms Checked.flats
-
 end VLean.K.LevelNorm

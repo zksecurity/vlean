@@ -312,6 +312,4 @@ theorem Checked.orders (h : Checked key params pvs heights traces events) :
   intro u v sent
   exact step _ (Nat.lt_succ_self _) sent
 
-#print axioms Checked.orders
-
 end VLean.K.LevelNorm

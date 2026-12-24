@@ -1385,6 +1385,70 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Slot.SourceRow.import_valid",
             "VLean.K.Slot.Owner.source",
         ],
+        "Proof.K.LevelNorm.Routing": [
+            "VLean.K.LevelNorm.provider_of_request",
+            "VLean.K.LevelNorm.shape_of_record",
+            "VLean.K.LevelNorm.Live.shape",
+            "VLean.K.LevelNorm.Live.view",
+        ],
+        "Proof.K.LevelSubstitution": [
+            "VLean.K.LevelSubstitution.readsLInstS",
+        ],
+        "Proof.K.LevelSubstitution.Arrays": [
+            "VLean.K.LevelSubstitution.readsLInstAS",
+        ],
+        "Proof.K.LevelSubstitution.Levels": [
+            "VLean.K.LevelSubstitution.readsLInstLS",
+        ],
+        "Proof.K.LevelSubstitution.Expressions": [
+            "VLean.K.LevelSubstitution.readsLInstS_of_operators",
+        ],
+        "Proof.K.LevelNorm": [
+            "VLean.K.LevelNorm.levelNorms",
+        ],
+        "Proof.K.LevelNorm.Offset": [
+            "VLean.K.LevelNorm.offsetBase_sound",
+            "VLean.K.LevelNorm.offsetSucc_sound",
+            "VLean.K.LevelNorm.Checked.offsets",
+        ],
+        "Proof.K.LevelNorm.Descent": [
+            "VLean.K.LevelNorm.list_step",
+            "VLean.K.LevelNorm.descent",
+        ],
+        "Proof.K.LevelNorm.Flat": [
+            "VLean.K.LevelNorm.flatLeaf_sound",
+            "VLean.K.LevelNorm.flatL_sound",
+            "VLean.K.LevelNorm.flatR_sound",
+            "VLean.K.LevelNorm.Checked.flats",
+        ],
+        "Proof.K.LevelNorm.Domination": [
+            "VLean.K.LevelNorm.domNMax_sound",
+            "VLean.K.LevelNorm.domNLeaf_sound",
+            "VLean.K.LevelNorm.Checked.dominations",
+        ],
+        "Proof.K.LevelNorm.Order": [
+            "VLean.K.LevelNorm.ltOffset_sound",
+            "VLean.K.LevelNorm.kind_bases",
+            "VLean.K.LevelNorm.ltZero_sound",
+            "VLean.K.LevelNorm.ltMax_sound",
+            "VLean.K.LevelNorm.ltIMax_sound",
+            "VLean.K.LevelNorm.ltParam_sound",
+            "VLean.K.LevelNorm.ltLhs_sound",
+            "VLean.K.LevelNorm.ltRhs_sound",
+            "VLean.K.LevelNorm.Checked.orders",
+        ],
+        "Proof.EndToEnd.Prelude": [
+            "VLean.EndToEnd.Prelude.buildPublicWithNested",
+            "VLean.EndToEnd.Prelude.soundness",
+            "VLean.EndToEnd.Prelude.soundnessStandard",
+            "VLean.EndToEnd.AdmittedClaim.hasModel_closed",
+        ],
+        "Proof.EndToEnd.Prelude.Run": [
+            "VLean.EndToEnd.Prelude.Run.fold",
+            "VLean.EndToEnd.Prelude.stream_run",
+            "VLean.EndToEnd.Prelude.stream_accepted",
+            "VLean.EndToEnd.Prelude.modeled",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

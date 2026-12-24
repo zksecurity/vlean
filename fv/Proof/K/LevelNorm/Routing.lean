@@ -232,9 +232,4 @@ theorem not_max (s : Shape read id kind x y) (tag : kind ≠ 3) (a b : Level) :
 
 end Shape
 
-#print axioms provider_of_request
-#print axioms shape_of_record
-#print axioms Live.shape
-#print axioms Live.view
-
 end VLean.K.LevelNorm

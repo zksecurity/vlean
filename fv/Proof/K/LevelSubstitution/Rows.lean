@@ -127,6 +127,4 @@ def checkInventory (key : OracleCircuit) : Bool :=
   checkBus key 109 exprLayouts && checkBus key 110 levelLayouts &&
     checkBus key 111 arrayLayouts && Arrays.checkGet key && Levels.checkAir key
 
-#guard Generated.candidateCircuit.any checkInventory
-
 end VLean.K.LevelSubstitution
