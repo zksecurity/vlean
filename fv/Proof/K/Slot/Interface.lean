@@ -100,10 +100,12 @@ def RecChain (log : Log) (events : List Event) : Prop :=
     ((40, [i,n] ++ seed ++ finish), (1 : F)) ∈ events →
     ∃ tail, Absorb log seed tail finish
 
-theorem Plan.opening (checked : p.check a = true) (compress : UnitCompressLogged log events)
+theorem Plan.opening_tagged (checked : p.check a = true) (compress : UnitCompressLogged log events)
     (accepted : row a params r = some out) (included : ∀ e ∈ out, e ∈ events)
     (live : cell r.cur 0 = 1) (chain : RecChain log events) :
-    TypeOpening log (Point.digest r 50) (cell r.cur 25) (Point.digest r 26) := by
+    ∃ metadata : Digest, ∃ payload : List Digest,
+      Absorb log zero ((p.tag :: cell r.cur 25 :: metadata) :: payload) (Point.digest r 50) ∧
+      payload[typeIndex p.tag]? = some (Point.digest r 26) := by
   simp only [Plan.check, Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true, List.contains_iff_mem,
     bne_iff_ne] at checked
   obtain ⟨⟨⟨⟨⟨⟨width, initial⟩, named⟩, typed⟩, value⟩, recs⟩, tied⟩ := checked
@@ -139,12 +141,18 @@ theorem Plan.opening (checked : p.check a = true) (compress : UnitCompressLogged
   by_cases name : typeIndex p.tag = 1
   · have step := row_logged p.state 9 compress live (send _ (named.resolve_left (not_not.mpr name)))
     rw [← show p.typeState = p.state + 8 from ite_eq_left name] at step
-    exact ⟨p.tag, _, _, .step first (.step step (.step ty rest)), by rw [name]; rfl⟩
+    exact ⟨_, _, .step first (.step step (.step ty rest)), by rw [name]; rfl⟩
   · have idx : typeIndex p.tag = 0 := by
       unfold typeIndex at name ⊢
       split <;> grind
     rw [← show p.typeState = p.state from ite_eq_right name] at first
-    exact ⟨p.tag, _, _, .step first (.step ty rest), by rw [idx]; rfl⟩
+    exact ⟨_, _, .step first (.step ty rest), by rw [idx]; rfl⟩
+
+theorem Plan.opening (checked : p.check a = true) (compress : UnitCompressLogged log events)
+    (accepted : row a params r = some out) (included : ∀ e ∈ out, e ∈ events)
+    (live : cell r.cur 0 = 1) (chain : RecChain log events) :
+    TypeOpening log (Point.digest r 50) (cell r.cur 25) (Point.digest r 26) := by
+  exact ⟨p.tag, p.opening_tagged checked compress accepted included live chain⟩
 
 end Interface
 end VLean.K.Slot

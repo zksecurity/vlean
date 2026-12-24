@@ -95,13 +95,13 @@ theorem emit_checked {key : OracleCircuit} {route : Route} {a : Air} {params : A
   provider.included _ (L.row_emit provider.accepted
     (List.mem_of_getElem? (interaction_at checked airMem (provider.airId.symm ▸ required))))
 
-private theorem info_opening {key : OracleCircuit} {route : Route} {a : Air} {params : Array F}
+theorem info_opening {key : OracleCircuit} {route : Route} {a : Air} {params : Array F}
     {r : Frame} {out events : List Event} {bus : Nat} {occurrence : F} {core : Digest} {log : Log}
     (checked : checkInventory key = true) (airMem : a ∈ key.circuit.airs)
     (provider : ProviderRow route a params r out events bus occurrence core)
     (point : route.air ∈ [201, 202, 203, 204]) (compress : UnitCompressLogged log events) :
     ∃ (tag : F) (arity : F) (payload : List Digest),
-      (tag = 66 → route.air = 203) ∧ Absorb log zero (header tag arity :: payload)
+      tag = ofNat (route.air - 201 + 64) ∧ Absorb log zero (header tag arity :: payload)
         (route.entry params r).info := by
   have sent := emit_checked checked airMem provider.active
   have opening := point_routes provider.listed point
@@ -147,10 +147,14 @@ theorem ProviderRow.theorem_air_of_info {key : OracleCircuit} {route : Route} {a
     (good : ¬Bad log) (info : Absorb log zero
       (unpack (theoremHeader 66 arity) :: payload) (route.entry params r).info) :
     route.air = 203 := by
-  obtain ⟨tag, rowArity, payload, isTheorem, opening⟩ :=
+  obtain ⟨tag, rowArity, payload, code, opening⟩ :=
     Point.info_opening checked airMem provider point compress
   have headers := (List.cons.inj (Point.preimages_eq good opening info)).1
-  exact isTheorem (congrArg (fun d : Digest => d.headD 0) headers)
+  have h : tag = 66 := congrArg (fun d : Digest => d.headD 0) headers
+  have observed : ofNat (route.air - 201 + 64) = 66 := code.symm.trans h
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at point
+  rcases point with eq | eq | eq | eq <;> rw [eq] at observed ⊢ <;>
+    exact absurd observed (by decide)
 
 theorem ActiveRow.theorem_address {route : Route} {a : Air}
     {params : Array F} {r : Frame} {out events : List Event} (provider : ActiveRow route a params r out events)

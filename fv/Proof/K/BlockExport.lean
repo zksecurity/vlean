@@ -1,3 +1,4 @@
+import Proof.K.Point.Opening
 import Proof.K.BlockExport.Inventory
 import Proof.K.ExportCore
 import Proof.K.ExportCore.Execution
@@ -45,8 +46,8 @@ private theorem slot_negative {arena : Nat → Vector F 8} {params : Array F} {l
   simp only [cell, pos, neg, Option.getD_some]
 
 private theorem emit_at {route : Route} {a : Air} {params : Array F} {r : Frame}
-    {out events : List Event} {bus : Nat} {occurrence : F} {core : Digest}
-    (provider : ProviderRow route a params r out events bus occurrence core)
+    {out events : List Event}
+    (provider : ActiveRow route a params r out events)
     {i : Nat} {it : Interaction} (atRegister : a.interactions[i]? = some it) :
     emit params r it ∈ events :=
   provider.included _ (L.row_emit provider.accepted (List.mem_of_getElem? atRegister))
@@ -125,11 +126,10 @@ private theorem addressHeader_signed {arena : Nat → Vector F 8} {params : Arra
 
 /-- The selected grouped provider's actual CORE address has a logged tag-54
 header followed by its block payload. -/
-theorem ProviderRow.block_address_opening {key : OracleCircuit} {route : Route} {a : Air}
-    {params : Array F} {r : Frame} {out events : List Event} {bus : Nat} {occurrence : F}
-    {core : Digest} {log : Log} {arena : Nat → Vector F 8}
+theorem ActiveRow.block_address_opening {key : OracleCircuit} {route : Route} {a : Air}
+    {params : Array F} {r : Frame} {out events : List Event} {log : Log} {arena : Nat → Vector F 8}
     (checked : checkBlockAddresses key = true) (airMem : a ∈ key.circuit.airs)
-    (provider : ProviderRow route a params r out events bus occurrence core)
+    (provider : ActiveRow route a params r out events)
     (grouped : route.air ∈ [212, 213, 214, 242])
     (replay : SetupReplay arena params log) (compress : UnitCompressLogged log events) :
     ∃ header payload : Digest, header.head? = some (54 : F) ∧
@@ -161,6 +161,17 @@ theorem ProviderRow.block_address_opening {key : OracleCircuit} {route : Route} 
       rw [Route.entry, computation]
       exact .step headerCall (.step payloadCall .done)⟩
   next => contradiction
+
+theorem ProviderRow.block_address_opening {key : OracleCircuit} {route : Route} {a : Air}
+    {params : Array F} {r : Frame} {out events : List Event} {bus : Nat} {occurrence : F}
+    {core : Digest} {log : Log} {arena : Nat → Vector F 8}
+    (checked : checkBlockAddresses key = true) (airMem : a ∈ key.circuit.airs)
+    (provider : ProviderRow route a params r out events bus occurrence core)
+    (grouped : route.air ∈ [212, 213, 214, 242])
+    (replay : SetupReplay arena params log) (compress : UnitCompressLogged log events) :
+    ∃ header payload : Digest, header.head? = some (54 : F) ∧
+      Absorb log zero [header, payload] (route.entry params r).address := by
+  exact provider.active.block_address_opening checked airMem grouped replay compress
 
 /-- A grouped block-member provider cannot supply the actual address produced by
 the consumer's theorem encoding. -/
