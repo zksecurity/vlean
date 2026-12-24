@@ -73,9 +73,9 @@ private theorem targetCtors_get {env : ConLeche.Env} {I : ConLeche.Name} {np i n
     refine ⟨ci, n, ?_, entry⟩
     have own : ci.name = cv'.name := by
       unfold ConLeche.nestCtorEntry at entry
+      split at entry <;> simp at entry
       split at entry <;> try simp at entry
-      split at entry <;> try simp at entry
-      split at entry <;> try simp at entry
+      split at entry <;> simp at entry
       rw [← entry.2.1]
       rfl
     rw [← own, FamilySoundness.NestedSourceEnv.find_name found]

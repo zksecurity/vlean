@@ -3002,6 +3002,32 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Nested.Classes.results_of_checked_batch",
             "VLean.K.Nested.Classes.certificateClasses_of_checked_batch",
         ],
+        "Proof.K.Nested.Recursor.Identity": [
+            "VLean.K.Nested.Recursor.constructorIds_of_request",
+        ],
+        "Proof.K.Nested.Select.Certificate": [
+            "VLean.K.Nested.Select.names_of_generation",
+            "VLean.K.Nested.Select.names_of_certificate",
+            "VLean.K.Nested.Select.generator_of_classes",
+            "VLean.K.Nested.Select.generator_of_certificate",
+        ],
+        "Proof.K.Nested.Typing.Normalized": [
+            "VLean.K.Nested.Typing.BlockScope.layout",
+            "VLean.K.Nested.Typing.normal_headers",
+            "VLean.K.Nested.Typing.normal_stages",
+            "VLean.K.Nested.Typing.normal_views",
+            "VLean.K.Nested.Typing.Normalized.bundle",
+            "VLean.K.Nested.Typing.normalized_of_batch",
+            "VLean.K.Nested.Typing.typed_of_normalized",
+            "VLean.K.Nested.Typing.infer_of_normalized",
+        ],
+        "Proof.K.Nested.Iota": [
+            "VLean.K.Nested.Iota.helperChecks_of_test",
+            "VLean.K.Nested.Iota.reads_of_setting",
+            "VLean.K.Nested.Iota.reads_of_checked_batch",
+            "VLean.K.Nested.Iota.certificateIota_of_checked_batch",
+            "VLean.K.Nested.Iota.blockReads_satisfiable",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
