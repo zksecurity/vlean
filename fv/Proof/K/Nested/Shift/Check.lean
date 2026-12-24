@@ -18,10 +18,7 @@ private def rejectMutation (key : OracleCircuit) (air : Nat) (label : String)
   if checkInventory (changeAir key air edit) then
     throw (IO.userError s!"Shift inventory accepted mutation ({label})")
 
-def checkConcrete : IO Unit := do
-  let some key := Generated.candidateCircuit | throw (IO.userError "K candidate circuit did not decode")
-  unless (Generated.decodeCheckedKernel Generated.candidateSlots).isSome do
-    throw (IO.userError "K candidate circuit did not pass checked decoding")
+def checkConcrete (key : OracleCircuit) : IO Unit := do
   for m in oneMembers ++ listMembers do
     unless (key.circuit.airs[m.air]?).any m.matches do
       throw (IO.userError s!"Shift layout mismatch at AIR {m.air}, selector {m.selector}")
@@ -41,6 +38,3 @@ def checkConcrete : IO Unit := do
   IO.println "Rejected four mutations of the shift providers"
 
 end VLean.K.Nested.Shift
-
-/-- Run with `lake env lean --run Proof/K/Nested/Shift/Check.lean`. -/
-def main : IO Unit := VLean.K.Nested.Shift.checkConcrete

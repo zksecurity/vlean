@@ -8,6 +8,7 @@ direct production DAG evaluation. Run with `lake env lean --run Proof/K/Check.le
 import Proof.K.CandidateSlots
 import Proof.K.Nested.Levels.Check
 import Proof.K.Nested.Apps.Check
+import Proof.K.Nested.Shift.Check
 import Proof.K.Point.Definition.Rows
 import Proof.K.Point.Axiom.Rows
 import Proof.K.Address
@@ -224,6 +225,7 @@ def checkConcrete : IO Unit := do
   Judgment.Quotient.checkConcrete candidate
   Nested.Levels.checkConcrete candidate
   Nested.Apps.checkConcrete candidate
+  Nested.Shift.checkConcrete candidate
   unless Slot.checkSources candidate && Slot.checkTypes candidate &&
       Spans.checkInventory candidate && Slot.checkImportTypes candidate &&
       Slot.Interface.checkInventory candidate && Slot.Interface.checkQuotients candidate &&
