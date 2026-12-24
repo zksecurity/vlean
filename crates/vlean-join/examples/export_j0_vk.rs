@@ -448,13 +448,18 @@ fn render_air_with(
     Ok(())
 }
 
-fn check_ranges(airs: &[AirKey]) -> Result<()> {
+fn check_ranges(airs: &[AirKey], modeled: &[usize]) -> Result<()> {
     for (air, slot, bits, mult) in [(21, 0, 8, 1), (40, 1, 5, 3)] {
         let d = &airs[air].symbolic_constraints;
         let nodes = &d.constraints.nodes;
-        let x = &d.interactions[slot];
+        let x = d
+            .interactions
+            .get(slot)
+            .ok_or_else(|| eyre!("missing AIR {air} range provider at slot {slot}"))?;
         ensure!(
-            is_cur(&nodes[x.message[0]], 0)
+            x.bus_index == RANGE.index
+                && x.message.len() == RANGE.arity
+                && is_cur(&nodes[x.message[0]], 0)
                 && nodes[x.message[1]] == Node::Constant(F::from_u32(bits)),
             "unexpected AIR {air} range provider message"
         );
@@ -463,11 +468,15 @@ fn check_ranges(airs: &[AirKey]) -> Result<()> {
             "unexpected AIR {air} range multiplicity"
         );
     }
-    for air in [1, 42, 43, 44] {
+    for &air in modeled {
+        if matches!(air, 21 | 40) {
+            continue;
+        }
         let d = &airs[air].symbolic_constraints;
         for x in d.interactions.iter().filter(|x| x.bus_index == RANGE.index) {
             ensure!(
-                d.constraints.nodes[x.message[1]] == Node::Constant(F::from_u32(8)),
+                x.message.len() == RANGE.arity
+                    && d.constraints.nodes[x.message[1]] == Node::Constant(F::from_u32(8)),
                 "AIR {air} range request is not a byte lookup"
             );
         }
@@ -672,8 +681,14 @@ fn recursive_export(
     let vk = recursive.proving_key().get_vk();
     let airs = &vk.inner.per_air;
     let j0 = first.proving_key().get_vk();
-    check_registers(airs)?;
-    check_ranges(airs)?;
+    // The Lean circuit inherits the whole J0 frame and stock bound.
+    vlean_join::check_frame(first.proving_key(), recursive.proving_key())?;
+    ensure!(
+        check_registers(airs)? == check_registers(&j0.inner.per_air)?
+            && interaction_slots(airs) == interaction_slots(&j0.inner.per_air),
+        "J and J0 stock metadata differ"
+    );
+    check_ranges(airs, &MODELED)?;
     for &i in &MODELED[1..] {
         ensure!(
             bincode::serialize(&airs[i])? == bincode::serialize(&j0.inner.per_air[i])?,
@@ -712,6 +727,12 @@ fn recursive_export(
     writeln!(out, "def recursiveCircuit : RecursiveCircuit :=\n  {{ J0.Encoding.recursiveCircuit with\n    circuit := {{ J0.Generated.circuit with airs := [J.Generated.air0, {shared}] }} }}\n\nend VLean.J.Generated")?;
     std::io::stdout().lock().write_all(out.as_bytes())?;
     Ok(())
+}
+
+fn interaction_slots(airs: &[AirKey]) -> usize {
+    airs.iter()
+        .map(|air| air.symbolic_constraints.interactions.len())
+        .sum()
 }
 
 fn main() -> Result<()> {
@@ -755,12 +776,8 @@ fn main() -> Result<()> {
     ensure!(params.l_skip <= max_log, "skip exceeds the maximum height");
     // The upper bound on the number of stock events in Proof.J0.Reference.Boundary
     // even allows all interaction slots at the maximum height.
-    let slots: usize = airs
-        .iter()
-        .map(|air| air.symbolic_constraints.interactions.len())
-        .sum();
     ensure!(
-        slots <= 1024 && max_log <= 19,
+        interaction_slots(airs) <= 1024 && max_log <= 19,
         "recheck the J0 stock event bound"
     );
     if let Some(arg) = std::env::args().nth(1) {
@@ -844,7 +861,7 @@ fn main() -> Result<()> {
     }
     writeln!(out)?;
     let boundary = check_registers(airs)?;
-    check_ranges(airs)?;
+    check_ranges(airs, &MODELED)?;
     writeln!(out, "/-- AIR, slot, bus, arity, height weight and whether the count root is negated. -/\ndef boundaryRegisters : List (Nat × Nat × Nat × Nat × Nat × Bool) := [")?;
     for (j, &(air, slot, bus, arity, weight, negated)) in boundary.iter().enumerate() {
         let comma = if j + 1 == boundary.len() { "]" } else { "," };

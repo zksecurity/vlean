@@ -193,7 +193,7 @@ pub(super) fn export(first: &vlean_join::JoinKey) -> Result<()> {
             "unknown bus or arity at AIR {air}, bus {index}"
         );
     }
-    check_ranges(airs)?;
+    check_ranges(airs, &LOCAL)?;
     let stock_slots = boundary
         .iter()
         .filter(|r| [COMPRESS.index, RANGE.index, POWER.index].contains(&r.2))
