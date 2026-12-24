@@ -72,9 +72,6 @@ def checkMutations (key : OracleCircuit) : Bool :=
   checkInventory key &&
     (binaryMutations key ++ ternaryMutations key).all fun mutated => !checkInventory mutated
 
-set_option maxHeartbeats 0 in
-#guard Generated.candidateCircuit.any checkMutations
-
 private def reads (col : Nat) : Swirl.Expr → Bool
   | .cur i | .next i => i == col
   | .add a b | .sub a b | .mul a b => reads col a || reads col b
@@ -101,8 +98,5 @@ def checkOwnerSet (key : OracleCircuit) : Bool :=
     !ownerSetUnused (edit key 49 fun a => { a with zeros := c 84 *ₑ (c 90 -ₑ c 16) :: a.zeros }) &&
     !ownerSetUnused (edit key 49 fun a =>
       { a with interactions := setRecord (c 84) (c 90) 130 :: a.interactions })
-
-set_option maxHeartbeats 0 in
-#guard Generated.candidateCircuit.any checkOwnerSet
 
 end VLean.K.AxiomSets.Expression

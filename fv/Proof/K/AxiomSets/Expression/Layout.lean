@@ -80,9 +80,6 @@ def checkInventory (key : OracleCircuit) : Bool :=
   ([0, 1, 2, 3] : List (Fin 4)).all fun arity =>
     (key.circuit.airs[(Store.expr arity).air]?).any (sites arity).matches
 
-set_option maxHeartbeats 0 in
-#guard Generated.candidateCircuit.any checkInventory
-
 def Sites.current (s : Sites) : Bool :=
   s.zeros.all currentOnly &&
     s.requests.all fun it => it.message.all currentOnly && currentOnly it.count

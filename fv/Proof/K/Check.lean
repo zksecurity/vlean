@@ -42,6 +42,8 @@ import Proof.K.Judgment.NatAdd.Checks
 import Proof.K.Judgment.Projection
 import Proof.K.Slot.Staged.Inventory
 import Proof.K.AxiomSets.Points
+import Proof.K.AxiomSets.Expression.Check
+import Proof.K.AxiomSets.Expression.Checked
 import Proof.K.AxiomSets.Union.Check
 import Proof.K.Slot.PublicNames.Mutations
 import Proof.K.Slot.Reserved
@@ -251,6 +253,10 @@ def checkConcrete : IO Unit := do
   unless AxiomSets.Union.checkRequests candidate && AxiomSets.Union.checkPrefixOrder candidate &&
       AxiomSets.Union.checkMutations candidate do
     throw <| IO.userError "K axiom union, subset or prefix check failed"
+  unless AxiomSets.Expression.checkLayouts candidate &&
+      AxiomSets.Expression.checkMutations candidate &&
+      AxiomSets.Expression.checkOwnerSet candidate do
+    throw <| IO.userError "K expression axiom sets or projection owner layout changed"
   unless Slot.Reserved.checkInventory candidate && Slot.Reserved.checkMutations candidate &&
       Slot.Reserved.checkBusMutations candidate do
     throw <| IO.userError "K reserved slot name, address or bus checks failed"

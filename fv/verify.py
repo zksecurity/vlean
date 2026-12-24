@@ -2250,6 +2250,20 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.Pins.read",
             "VLean.EndToEnd.Pins.distinct",
         ],
+        "Proof.K.AxiomSets.Expression": [
+            "VLean.K.AxiomSets.Expression.referencesWith_same",
+            "VLean.K.AxiomSets.Expression.ReferencesWith.mono",
+            "VLean.K.AxiomSets.Expression.ReferencesWith.kept",
+            "VLean.K.AxiomSets.Expression.references_of_row",
+            "VLean.K.AxiomSets.Expression.references_of_request",
+            "VLean.K.AxiomSets.Expression.kept_of_request",
+            "VLean.K.AxiomSets.Expression.references_or_owner",
+            "VLean.K.AxiomSets.Expression.references_of_owners",
+        ],
+        "Proof.K.AxiomSets.Expression.Checked": [
+            "VLean.K.AxiomSets.Expression.references_of_checked",
+            "VLean.K.AxiomSets.Expression.kept_of_checked",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

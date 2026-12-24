@@ -18,9 +18,6 @@ def checkLayouts (key : OracleCircuit) : Bool :=
     Expression.checkInventory key && AxiomSets.checkInventory key &&
     checkStoreOrder key && Union.checkPrefixOrder key && Union.checkRequests key
 
-set_option maxHeartbeats 0 in
-#guard Generated.candidateCircuit.any checkLayouts
-
 variable {key : OracleCircuit} {p : Equiv.Perm Block} {seen : Finset Block} {w : Witness}
   {imports exports : Digest} {events : List Event} {trace : Trace} {pub : Public}
   {d : Decoders} {bound : List J0.Digest}
