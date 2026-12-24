@@ -7,8 +7,9 @@ Stuck providers of `Proof.K.Judgment.Stuck`.
 
 The polynomials and requests come from `Rule::delta_nat`,
 `Rule::primitive_value`, `Rule::reduction_sides`, `Rule::congruence_sides`
-and `Rule::delta_open` in `crates/vlean-circuit/src/rule/guard.rs`, written
-as they occur in the exported AIR. Each list names only what the proofs
+and `Rule::delta_open` in `crates/vlean-circuit/src/rule/guard.rs` and from
+`Rule::iota` in `crates/vlean-circuit/src/rule.rs`, written as they occur
+in the exported AIR. Each list names only what the proofs
 read. A DefEq member lists its mode 0 provider. The mode 1 provider has the
 same message with mode 1 and is located by the routing inventory. -/
 
@@ -368,7 +369,77 @@ def deltaOpen : Member where
       openFull.split 12 123, openSafe.split 12 123,
       child (c 12 *ₑ complement 211) 123 225]
 
-def members : List Member := [deltaNatLeft, deltaNatRight, redEv, appEv, deltaOpen]
+/-- The eight columns of a digest from `start`. -/
+def digestCols (start : Nat) : List Swirl.Expr := (List.range' start 8).map c
+
+/-- The output of a compression request: the digest at `out` minus the
+left input at `left`, cell by cell. -/
+def feedForward (out left : Nat) : List Swirl.Expr :=
+  [c left *ₑ k (-1) +ₑ c out, c (left+1) *ₑ k (-1) +ₑ c (out+1),
+    c (left+2) *ₑ k (-1) +ₑ c (out+2), c (left+3) *ₑ k (-1) +ₑ c (out+3),
+    c (left+4) *ₑ k (-1) +ₑ c (out+4), c (left+5) *ₑ k (-1) +ₑ c (out+5),
+    c (left+6) *ₑ k (-1) +ₑ c (out+6), c (left+7) *ₑ k (-1) +ₑ c (out+7)]
+
+def etaMajorRed : OptionalRed := ⟨164, 72, 280, 283, false⟩
+
+/-- The three compressions of the authenticated recursor rule: tag 71
+with the field count, then the constructor's address, then the hash of
+the rule. The digests are at 323, 331 and 339. -/
+def itemHeader : Interaction :=
+  need 13 2 (List.replicate 8 (k 0) ++ (k 71 :: c 118 :: List.replicate 6 (k 0)) ++ digestCols 323)
+
+def itemAddress : Interaction :=
+  need 13 2 (digestCols 323 ++ digestCols 305 ++ feedForward 331 323)
+
+def itemRule : Interaction :=
+  need 13 2 (digestCols 331 ++ digestCols 315 ++ feedForward 339 331)
+
+/-- `red-iota-eta`, `Rule::iota("iota-eta")`. Fields args 14,
+before_major 21, certificate 28, ctor_args 31, ctor_head 38, ctor_prefix 47,
+e 54, e_prime 63, eta_target 72, family_slot 81, field_app 105, fields 114,
+head 121, indices 130, j 137, k 140, major 164, major_reduced 173,
+ordinal 182, prefix 185, prefix_app 192, r 201, rec_tail 225, rhs 234,
+rhs_shifted 243, tail 252, through_major 259, us 266, rank 272. Column 277
+is the rank of the recursor data, 292 of the constructor data, 295 of the
+recursor type and 300 of the firing premise. Column 298 gates the positive
+former and column 299 the certificate. -/
+def iotaEta : Member where
+  air := 234
+  selector := 13
+  mult := 363
+  bus := 20
+  message := [c 54, c 63, c 272]
+  zeros := etaMajorRed.zeros 13 ++
+    [eq 13 122 (k 3), eq 13 123 (c 201), eq 13 124 (c 266), eq 13 202 (k 6),
+      eq 13 270 (c 203), eq 13 260 (k 1), eq 13 261 (c 21), eq 13 262 (c 164),
+      eq 13 39 (k 3), eq 13 40 (c 140), eq 13 141 (k 5), eq 13 295 (c 277),
+      boolPoly 13 28, on 13 (complement 28 -ₑ c 298), eq 13 28 (c 299),
+      on 13 (c 239), on 13 (c 240), on 13 (c 59), on 13 (c 68)]
+  reads := [record 13 3 54 9, record 13 3 63 9, record 13 3 121 9, record 13 3 38 9,
+    record 13 3 234 9, record 13 7 201 24, record 13 7 140 24, record 13 5 185 7,
+    record 13 5 130 7, record 13 5 259 7, record 13 5 47 7, record 13 5 114 7,
+    record 13 6 266 6,
+    need 13 15 [c 54, c 121, c 14], need 13 81 [c 201, c 189, c 134, c 277],
+    need 13 60 [c 185, c 130, c 21], need 13 60 [c 259, c 252, c 14],
+    etaMajorRed.request 13, need 13 90 [c 72, c 173, c 286], need 13 148 [c 72, k 1, c 289],
+    need 13 127 [c 201, k 0], need 13 127 [c 140, k 0], need 13 128 [c 234, k 0],
+    need 13 85 [c 140, c 51, c 118, c 292], need 13 24 [c 201, c 203, c 204, c 295],
+    need 13 105 [c 204, c 263, c 225], need 13 86 [c 140, c 81, c 182],
+    gated 13 (c 298) 157 [c 81, c 300],
+    gated 13 (c 299) 160 [c 201, c 266, c 21, c 140, c 81, c 41, c 47, c 31, c 130, c 292,
+      c 300],
+    need 13 15 [c 173, c 38, c 31], need 13 60 [c 47, c 114, c 31],
+    need 13 28 (c 140 :: digestCols 305), need 13 29 (c 234 :: digestCols 315),
+    itemHeader, itemAddress, itemRule, need 13 82 (c 201 :: c 137 :: digestCols 339),
+    need 13 109 [c 234, c 266, c 243], need 13 61 [c 243, c 185, c 192],
+    need 13 61 [c 192, c 114, c 105], need 13 61 [c 105, c 252, c 63]]
+  splits := [natural 13 272, etaMajorRed.split 13 272, child (c 13) 272 286,
+    child (c 13) 272 289, child (c 13) 272 295, child (c 13 *ₑ c 298) 272 300,
+    ⟨c 13 *ₑ c 299, childDifference 272 300, 303, 304⟩,
+    ⟨c 13, c 203 +ₑ c 241 *ₑ k (-1), 313, 314⟩]
+
+def members : List Member :=
+  [deltaNatLeft, deltaNatRight, redEv, appEv, deltaOpen, iotaEta]
 
 /-- AIR 234 has the provider, the multiplicity gate, the polynomials, the
 requests and the range checks of every listed member. The judgment routing
