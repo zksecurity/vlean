@@ -106,7 +106,179 @@ def deltaNatRight : Member where
     [natural 1 149, rightFirst.split 1 149, rightLiteral.split 1 149,
       rightSecond.split 1 149, child (c 1) 149 189]
 
-def members : List Member := [deltaNatLeft, deltaNatRight]
+/-- The product of two expressions in the column `out`. -/
+def product (sel : Nat) (x y : Swirl.Expr) (out : Nat) : Swirl.Expr :=
+  on sel (x *ₑ y -ₑ c out)
+
+/-- `Spec::is_zero` of `value` under `gate`. The indicator is at `bit` and
+the inverse witness after it. The two products have their own columns. -/
+def gatedTests (sel : Nat) (gate value : Swirl.Expr) (bit prod : Nat) : List Swirl.Expr :=
+  [(c sel *ₑ gate) *ₑ c prod, (c sel *ₑ gate) *ₑ (c (prod+1) -ₑ complement bit),
+    product sel value (c bit) prod, product sel value (c (bit+1)) (prod+1)]
+
+/-- The part of `Rule::primitive` below the tests of the function kind.
+`applied` and the column three after it hold whether the function is an
+application or a constant under the gate of the site. The fields of the
+function are at `fx` and `fx + 1`. The eight products of the four gated
+tests start at `prod`. -/
+structure ClassSite where
+  applied : Nat
+  fx : Nat
+  prod : Nat
+  deriving DecidableEq
+
+namespace ClassSite
+variable (s : ClassSite)
+
+def constant := s.applied + 3
+def op := s.applied + 4
+def opInd := s.applied + 12
+def binary := s.applied + 14
+def slotB := s.applied + 15
+def slotC := s.applied + 16
+def levelsB := s.applied + 17
+def levelsC := s.applied + 18
+def array := s.applied + 19
+def nilInd := s.applied + 24
+def cls := s.applied + 26
+def noneInd := s.applied + 28
+def succInd := s.applied + 30
+def binaryNil := s.applied + 32
+def binaryOut := s.applied + 33
+def constNil := s.applied + 34
+def unaryOut := s.applied + 35
+def candidate : Swirl.Expr := c s.constant +ₑ c s.binary
+
+def zeros (sel : Nat) : List Swirl.Expr :=
+  boolPoly sel s.applied ::
+  gatedTests sel (c s.applied) (k (-3) +ₑ c s.op) s.opInd s.prod ++
+  [product sel (c s.applied) (c s.opInd) s.binary,
+    product sel (c s.binary) (c (s.op+1)) s.slotB,
+    product sel (c s.constant) (c s.fx) s.slotC,
+    product sel (c s.binary) (c (s.op+2)) s.levelsB,
+    product sel (c s.constant) (c (s.fx+1)) s.levelsC] ++
+  gatedTests sel s.candidate (c s.array) s.nilInd (s.prod+2) ++
+  gatedTests sel s.candidate (c s.cls) s.noneInd (s.prod+4) ++
+  gatedTests sel s.candidate (k (-15) +ₑ c s.cls) s.succInd (s.prod+6) ++
+  [product sel (c s.binary) (c s.nilInd) s.binaryNil,
+    product sel (c s.binaryNil)
+      ((k 1 +ₑ c s.noneInd *ₑ k (-1)) +ₑ c s.succInd *ₑ k (-1)) s.binaryOut,
+    product sel (c s.constant) (c s.nilInd) s.constNil,
+    product sel (c s.constNil) (c s.succInd) s.unaryOut]
+
+def reads (sel : Nat) : List Interaction :=
+  [gated sel (c s.applied) 3 [c s.fx, c s.op, c (s.op+1), c (s.op+2), c (s.op+3),
+      c (s.op+4), c (s.op+5), c (s.op+6), c (s.op+7)],
+    gated sel s.candidate 6 [c s.levelsB +ₑ c s.levelsC, c s.array, c (s.array+1),
+      c (s.array+2), c (s.array+3), c (s.array+4)],
+    gated sel s.candidate 147 [c s.slotB +ₑ c s.slotC, c s.cls, c (s.cls+1)]]
+
+end ClassSite
+
+/-- `Rule::primitive` under the selector: the function record is at `fn`
+and the test of its kind against APP starts at `ind`. -/
+structure TopSite where
+  fn : Nat
+  ind : Nat
+  prod : Nat
+  deriving DecidableEq
+
+def TopSite.inner (s : TopSite) : ClassSite := ⟨s.ind+2, s.fn+2, s.prod⟩
+
+def TopSite.zeros (s : TopSite) (sel : Nat) : List Swirl.Expr :=
+  tagTests sel (k (-4) +ₑ c (s.fn+1)) s.ind (s.ind+1) ++
+  tagTests sel (k (-3) +ₑ c (s.fn+1)) (s.ind+3) (s.ind+4) ++
+  [eq sel s.ind (c (s.ind+2)), eq sel (s.ind+3) (c (s.ind+5))] ++ s.inner.zeros sel
+
+def TopSite.reads (s : TopSite) (sel : Nat) : List Interaction :=
+  record sel 3 s.fn 9 :: s.inner.reads sel
+
+/-- `Rule::subject_primitive`: the subject record is at `node`. The test of
+its kind against APP starts at `ind`, then come the gate of the function
+record, the eight fields of that record and the tests of its kind. -/
+structure SubjectSite where
+  node : Nat
+  ind : Nat
+  prod : Nat
+  deriving DecidableEq
+
+def SubjectSite.gate (s : SubjectSite) := s.ind + 2
+def SubjectSite.inner (s : SubjectSite) : ClassSite := ⟨s.ind+13, s.ind+4, s.prod+4⟩
+
+def SubjectSite.zeros (s : SubjectSite) (sel : Nat) : List Swirl.Expr :=
+  tagTests sel (k (-4) +ₑ c (s.node+1)) s.ind (s.ind+1) ++
+  gatedTests sel (c s.gate) (k (-4) +ₑ c (s.ind+3)) (s.ind+11) s.prod ++
+  gatedTests sel (c s.gate) (k (-3) +ₑ c (s.ind+3)) (s.ind+14) (s.prod+2) ++
+  [eq sel s.ind (c s.gate), boolPoly sel s.gate,
+    product sel (c s.gate) (c (s.ind+11)) (s.ind+13),
+    product sel (c s.gate) (c (s.ind+14)) (s.ind+16)] ++ s.inner.zeros sel
+
+def SubjectSite.reads (s : SubjectSite) (sel : Nat) : List Interaction :=
+  record sel 3 s.node 9 ::
+  gated sel (c s.gate) 3 [c (s.node+2), c (s.ind+3), c (s.ind+4), c (s.ind+5), c (s.ind+6),
+    c (s.ind+7), c (s.ind+8), c (s.ind+9), c (s.ind+10)] :: s.inner.reads sel
+
+/-- `Rule::safe_premise`: the NatSafe request of an optional site, and the
+polynomial that makes it present where `need` holds. -/
+def safeRequest (s : OptionalRed) (sel : Nat) : Interaction :=
+  gated sel s.gate 149 [c s.input, c s.output, c s.rank]
+
+def safeNeed (s : OptionalRed) (sel : Nat) (need : Swirl.Expr) : Swirl.Expr :=
+  (c sel *ₑ need) *ₑ (s.gate -ₑ k 1)
+
+/-- `Rule::defeq_optional`: the DefEq request of an optional site in the
+mode of the column `strict`. -/
+def equalRequest (s : OptionalRed) (sel strict : Nat) : Interaction :=
+  gated sel s.gate 21 [c s.input, c s.output, c strict, c s.rank]
+
+/-- A Normal request at stage 2 under `gate`, with its rank at `rank`. -/
+def normalRequest (sel : Nat) (gate : Swirl.Expr) (subject rank : Nat) : Interaction :=
+  gated sel gate 155 [c subject, k 2, c rank]
+
+/-- `x ∨ y` of two Boolean columns with their product at `both`. -/
+def either (x y both : Nat) : Swirl.Expr := (c x +ₑ c y) +ₑ c both *ₑ k (-1)
+
+/-- Neither output of a classification holds. -/
+def unclassified (s : ClassSite) : Swirl.Expr :=
+  (k 1 +ₑ c s.binaryOut *ₑ k (-1)) +ₑ c s.unaryOut *ₑ k (-1)
+
+def appFunctions : OptionalRed := ⟨56, 65, 101, 104, true⟩
+def appArguments : OptionalRed := ⟨77, 86, 107, 110, true⟩
+def appLeft : TopSite := ⟨56, 113, 364⟩
+def appRight : TopSite := ⟨65, 151, 372⟩
+def appSafeLeft : OptionalRed := ⟨14, 26, 198, 201, true⟩
+def appSafeRight : OptionalRed := ⟨35, 47, 204, 207, true⟩
+
+/-- `defeq-app-ev`. Fields a 14, a_normal 23, a_safe 26, b 35, b_normal 44,
+b_safe 47, f 56, g 65, strict 74, x 77, y 86, rank 95. Column 100 is the
+strict flag as a gate. -/
+def appEv : Member where
+  air := 234
+  selector := 11
+  mult := 359
+  bus := 21
+  message := [c 14, c 35, k 0, c 95]
+  zeros := appLeft.zeros 11 ++ appRight.zeros 11 ++ appFunctions.zeros 11 ++
+    appArguments.zeros 11 ++ appSafeLeft.zeros 11 ++ appSafeRight.zeros 11 ++
+    app 11 14 56 77 ++ app 11 35 65 86 ++
+    tagTests 11 (c 20) 190 191 ++ tagTests 11 (c 41) 192 193 ++
+    [boolPoly 11 74, eq 11 74 (c 100), on 11 (c 19), on 11 (c 40),
+      product 11 (c 150) (c 188) 189, product 11 (c 190) (c 192) 194,
+      product 11 (c 194) (c 100) 195,
+      product 11 ((c 148 +ₑ c 150) +ₑ c 189 *ₑ k (-1)) (either 100 194 195) 196,
+      product 11 ((c 186 +ₑ c 188) +ₑ c 189 *ₑ k (-1)) (either 100 194 195) 197,
+      safeNeed appSafeLeft 11 (c 196), safeNeed appSafeRight 11 (c 197)]
+  reads := appLeft.reads 11 ++ appRight.reads 11 ++
+    [record 11 3 14 9, record 11 3 35 9, equalRequest appFunctions 11 100,
+      equalRequest appArguments 11 100, safeRequest appSafeLeft 11,
+      safeRequest appSafeRight 11, normalRequest 11 (unclassified appLeft.inner) 14 210,
+      normalRequest 11 (unclassified appRight.inner) 35 213]
+  splits := [natural 11 95, appFunctions.split 11 95, appArguments.split 11 95,
+    appSafeLeft.split 11 95, appSafeRight.split 11 95,
+    child (c 11 *ₑ unclassified appLeft.inner) 95 210,
+    child (c 11 *ₑ unclassified appRight.inner) 95 213]
+
+def members : List Member := [deltaNatLeft, deltaNatRight, appEv]
 
 /-- AIR 234 has the provider, the multiplicity gate, the polynomials, the
 requests and the range checks of every listed member. The judgment routing
