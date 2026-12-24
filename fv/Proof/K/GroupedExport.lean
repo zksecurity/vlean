@@ -1,0 +1,181 @@
+import Proof.K.GroupedExport.Direct
+import Proof.K.GroupedExport.Family
+import Proof.K.GroupedExport.Nested
+
+/-! The exports of block members: inductive types, constructors and
+recursors of the grouped AIRs 212, 213, 214 and 242. This is the
+analogue of `Point.entryMeaning_of_admits` for their sixteen providers.
+
+The exported INFO digest opens to an interface whose header holds the
+universe arity and whose second block is the digest of the type. Both
+are fields of the Slot record that the provider row reads, and the
+address of that record is the exported address. Eleven providers finish
+the interface on their own row. Five recursors continue it with their
+rules along a bus. The two recursors of a nested block need one more
+fact, stated as `Settled`. -/
+
+set_option autoImplicit false
+namespace VLean.K.GroupedExport
+open Swirl J0 Expressions ExportCore
+
+/-- The columns of the universe arity and of the type index in the Slot
+record of each grouped provider row. -/
+def columns (air register : Nat) : Option (Nat × Nat) :=
+  match plan air register with
+  | some p => some (p.arity, p.typeIndex)
+  | none => (Direct.ending air register).map fun e => (e.arity, e.typeIndex)
+
+/-- The interface registers and the three rule chains. -/
+def checkInventory (key : OracleCircuit) : Bool :=
+  checkInterfaces key && Direct.checkInventory key && Family.checkInventory key &&
+    Nested.checkInventory key
+
+/- Executable check against the decoded production fixture, together
+with the other guards that the theorems below assume. -/
+#guard Generated.candidateCircuit.any fun key =>
+  checkInventory key && Arrays.checkInventory key && Stores.checkInventory key &&
+    ExportCore.checkInventory key
+
+/- All sixteen grouped providers have their columns, and no other
+provider has any. -/
+example : routes.all (fun route =>
+    (columns route.air route.register).isSome == BlockExport.blockMemberAir route.air) = true := by
+  decide
+
+example : (routes.filter fun route => BlockExport.blockMemberAir route.air).length = 16 := by
+  decide
+
+/-- A planned provider closes its interface on the row, or its plan is
+the head of a chain with the same columns. -/
+private theorem classes : routes.all (fun route =>
+    match plan route.air route.register with
+    | none => true
+    | some p => p.closes route ||
+        (Family.ending route.air route.register).any
+          (fun e => e.arity == p.arity && e.typeIndex == p.typeIndex) ||
+        (Nested.ending route.air route.register).any
+          (fun e => e.arity == p.arity && e.typeIndex == p.typeIndex)) = true := by
+  decide
+
+variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+  {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event} {log : Log}
+  {a : Air} {r : Frame} {out : List Event} {route : Route} {bus : Nat} {occurrence : F}
+  {core : Digest} {arity typeIndex : Nat}
+
+/-- A recursor of a nested block needs one head row for its member. The
+condition is empty for the other fourteen providers. -/
+def Settled (log : Log) (events : List Event) (params : Array F) (route : Route) (r : Frame) :
+    Prop :=
+  ∀ e, Nested.ending route.air route.register = some e →
+    Nested.OneHead log events params route e r
+
+theorem settled_of_not_nested (other : Nested.ending route.air route.register = none) :
+    Settled log events params route r := by
+  intro e ended
+  rw [other] at ended
+  contradiction
+
+/- The condition concerns the two recursor providers of AIR 242 only. -/
+example : (routes.filter fun route => (Nested.ending route.air route.register).isSome).map
+    (fun route => (route.air, route.register)) = [(242, 1905), (242, 2039)] := by decide
+
+/-- The INFO digest of every grouped export opens to a block member's
+interface. Its arity and type index are in the provider row's columns. -/
+theorem member_of_grouped (batch : Batch key params pvs heights traces events)
+    (inv : checkInventory key = true) (arrays : Arrays.checkInventory key = true)
+    (airMem : a ∈ key.circuit.airs)
+    (provider : ProviderRow route a params r out events bus occurrence core)
+    (cols : columns route.air route.register = some (arity, typeIndex))
+    (compress : UnitCompressLogged log events)
+    (settled : Settled log events params route r) :
+    Member log events (route.entry params r).info (cell r.cur arity) (cell r.cur typeIndex) := by
+  simp only [checkInventory, Bool.and_eq_true] at inv
+  obtain ⟨⟨⟨interfaces, direct⟩, family⟩, nested⟩ := inv
+  unfold columns at cols
+  split at cols
+  · rename_i p planned
+    cases cols
+    have kind := List.all_eq_true.mp classes route provider.listed
+    simp only [planned, Bool.or_eq_true, Option.any_eq_true, Bool.and_eq_true,
+      beq_iff_eq] at kind
+    rcases kind with (closed | ⟨e, ended, sameArity, sameType⟩) | ⟨e, ended, sameArity, sameType⟩
+    · exact member_of_closed interfaces airMem provider planned closed compress
+    · rw [← sameArity, ← sameType]
+      exact Family.member batch family airMem provider ended compress
+    · rw [← sameArity, ← sameType]
+      exact Nested.member batch nested airMem provider ended compress (settled e ended)
+  · obtain ⟨e, ended, eq⟩ := Option.map_eq_some_iff.mp cols
+    cases eq
+    exact Direct.member batch direct arrays airMem provider ended compress
+
+/-- The provider row requests the member's Slot record at the route's
+index column. The record holds the arity and the type index of the
+interface, and the exported address. -/
+theorem slot_of_grouped (inv : checkInventory key = true) (airMem : a ∈ key.circuit.airs)
+    (provider : ProviderRow route a params r out events bus occurrence core)
+    (cols : columns route.air route.register = some (arity, typeIndex)) :
+    ∃ (kind : F) (rest : List F),
+      ((7, cell r.cur route.occurrence :: kind :: cell r.cur arity :: cell r.cur typeIndex ::
+        rest), (1 : F)) ∈ events ∧
+      rest.drop 12 = (route.entry params r).address := by
+  simp only [checkInventory, Bool.and_eq_true] at inv
+  obtain ⟨⟨⟨interfaces, direct⟩, family⟩, nested⟩ := inv
+  unfold columns at cols
+  split at cols
+  · rename_i p planned
+    cases cols
+    exact slot_of_provider interfaces airMem provider planned
+  · obtain ⟨e, ended, eq⟩ := Option.map_eq_some_iff.mp cols
+    cases eq
+    exact Direct.slot_of_provider direct airMem provider ended
+
+/-- The address stored at the provider row's Slot index is the exported address. -/
+theorem address_of_grouped (batch : Batch key params pvs heights traces events)
+    (inv : checkInventory key = true) (airMem : a ∈ key.circuit.airs)
+    (provider : ProviderRow route a params r out events bus occurrence core)
+    (cols : columns route.air route.register = some (arity, typeIndex)) :
+    Address.read traces (cell r.cur route.occurrence) = (route.entry params r).address := by
+  obtain ⟨kind, rest, sent, address⟩ := slot_of_grouped inv airMem provider cols
+  rw [Address.read_slot batch sent, ← address]
+  rfl
+
+variable {d : Decoders} {refs : References} {Γ : Core.Families.Context}
+
+/-- The meaning of a grouped export from the type of its Slot record. -/
+theorem entryMeaning_of_grouped (batch : Batch key params pvs heights traces events)
+    (inv : checkInventory key = true) (arrays : Arrays.checkInventory key = true)
+    (airMem : a ∈ key.circuit.airs)
+    (provider : ProviderRow route a params r out events bus occurrence core)
+    (cols : columns route.air route.register = some (arity, typeIndex))
+    (compress : UnitCompressLogged log events) (good : ¬Bad log)
+    (external : OpenExpr.ExternalReads d refs log traces events)
+    (settled : Settled log events params route r)
+    (ty : Γ.1.constType (refs.slot (route.entry params r).address) (cell r.cur arity).val
+      (readExpr d traces (cell r.cur typeIndex)) 0) :
+    Judgment.EntryMeaning Γ refs log (route.entry params r) :=
+  (member_of_grouped batch inv arrays airMem provider cols compress settled).entryMeaning
+    good external ty
+
+open Core.Admission
+
+/-- The grouped analogue of `Point.entryMeaning_of_admits`. The premise
+is the membership in the admitted history of the member that the
+provider row's Slot record describes: the slot of the exported address
+with the record's universe arity and type. -/
+theorem entryMeaning_of_admits {prior : List Declaration}
+    (batch : Batch key params pvs heights traces events)
+    (inv : checkInventory key = true) (arrays : Arrays.checkInventory key = true)
+    (airMem : a ∈ key.circuit.airs)
+    (provider : ProviderRow route a params r out events bus occurrence core)
+    (cols : columns route.air route.register = some (arity, typeIndex))
+    (compress : UnitCompressLogged log events) (good : ¬Bad log)
+    (external : OpenExpr.ExternalReads d refs log traces events)
+    (settled : Settled log events params route r)
+    (history : Admits prior Γ)
+    (declared : Declared prior (refs.slot (route.entry params r).address)
+      (cell r.cur arity).val (readExpr d traces (cell r.cur typeIndex))) :
+    Judgment.EntryMeaning Γ refs log (route.entry params r) :=
+  (member_of_grouped batch inv arrays airMem provider cols compress settled).entryMeaning_of_admits
+    good external history declared
+
+end VLean.K.GroupedExport
