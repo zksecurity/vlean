@@ -98,7 +98,7 @@ def recOne : Member := provider 6 244 1 253
   ([eq 6 87 (k 3), eq 6 88 (c 185), eq 6 186 (k 6),
     eq 6 232 (k 1), eq 6 233 (c 54), eq 6 234 (c 148),
     eq 6 78 (k 3), eq 6 79 (c 14), eq 6 15 (k 4), eq 6 166 (k 1),
-    eq 6 291 (c 292), eq 6 221 (c 292),
+    eq 6 291 (c 292), boolPoly 6 292,
     on 6 (c 289 *ₑ complement 209 -ₑ c 291),
     (c 6 *ₑ complement 292) *ₑ (c 38 -ₑ c 212),
     (c 6 *ₑ c 292) *ₑ (c 302 -ₑ k 2),
