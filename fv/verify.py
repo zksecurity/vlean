@@ -828,6 +828,10 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Judgment.CheckLeaves": [
             "VLean.K.Judgment.check_of_leaf",
         ],
+        "Proof.K.Judgment.Induction": [
+            "VLean.K.Point.Below.mono",
+            "VLean.K.Judgment.below_of_rows",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

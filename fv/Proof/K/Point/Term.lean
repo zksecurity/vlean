@@ -41,9 +41,9 @@ structure Below (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
   red : ∀ {x y k : F}, k.val < parent →
     HasProvider key params pvs traces events 20 [x, y, k] →
     Red Γ.1 Γ.2 (d.expr x) (d.expr y)
-  defeq : ∀ {x y k : F}, k.val < parent →
-    HasProvider key params pvs traces events 21 [x, y, 0, k] →
-    DefEq Γ.1 Γ.2 (d.expr x) (d.expr y) false
+  defeq : ∀ {x y k : F} {mode : Bool}, k.val < parent →
+    HasProvider key params pvs traces events 21 [x, y, if mode then 1 else 0, k] →
+    DefEq Γ.1 Γ.2 (d.expr x) (d.expr y) mode
 
 /-- Apply the exact type formation, proof checking and conversion premises
 of the point rule to the fields from the two store lookups. -/
@@ -75,7 +75,7 @@ theorem TheoremAdmissionProviders.pointStep {key : OracleCircuit} {params : Arra
     refine ⟨proofClosed, _, ih.check descent.proofCheck h.proofCheck, ?_⟩
     rcases h.proofConversion with ⟨_, same⟩ | ⟨on, _, provider⟩
     · exact .inl (congrArg d.expr same)
-    · exact .inr (ih.defeq (descent.proofConversion on) provider)
+    · exact .inr (ih.defeq (mode := false) (descent.proofConversion on) provider)
 
 theorem standard_theorem {prior : List Declaration} (standard : TermAdmission.StandardAxiomsOnly prior)
     (d : Reading) (r : Frame) (name : ConLeche.Name) :
