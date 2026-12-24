@@ -46,19 +46,18 @@ def literalZero (sel start : Nat) : Swirl.Expr := eq sel (start + 1) (k 9)
 def literalRead (sel start : Nat) : Interaction := record sel 3 start 9
 
 /-- `Rule::product_digit` under the gate of the row: the limb of the
-literal at `id`, whose count is the column `count`, at the index `index`,
-in the column `value`. `Spec::less_than` of the index and the count takes
-the columns `bit` to `bit + 5`: the flag, its copy under the gate, the two
-limbs of `strict`, the count minus the index minus one, and the two limbs
-of `weak`, the index minus the count. The gate of the NatDigit request is
-the column `bit + 6`. Without the request the limb is zero. -/
+literal at `id` at the index `index`, in the column `value`.
+`Spec::less_than` of the index and the limb count, which is the column
+`id + 2`, takes the columns `bit` to `bit + 5`: the flag, its copy under
+the gate, the two limbs of the strict check, and the two limbs of `weak`,
+the index minus the count. The gate of the NatDigit request is the column
+`bit + 6`. Without the request the index is not below the count and the
+limb is zero. -/
 structure Limb where
   id : Nat
-  count : Nat
   index : Swirl.Expr
   value : Nat
   bit : Nat
-  strict : Swirl.Expr
   weak : Swirl.Expr
   deriving DecidableEq
 
@@ -69,9 +68,8 @@ def Limb.zeros (g : Limb) (sel : Nat) : List Swirl.Expr :=
 def Limb.request (g : Limb) (sel : Nat) : Interaction :=
   gated sel (c (g.bit + 6)) 95 [c g.id, g.index, c g.value]
 
-def Limb.splits (g : Limb) (sel : Nat) : List Split :=
-  [⟨c sel *ₑ c (g.bit + 1), g.strict, g.bit + 2, g.bit + 3⟩,
-    ⟨c sel *ₑ (k 1 +ₑ c (g.bit + 1) *ₑ k (-1)), g.weak, g.bit + 4, g.bit + 5⟩]
+def Limb.split (g : Limb) (sel : Nat) : Split :=
+  ⟨c sel *ₑ (k 1 +ₑ c (g.bit + 1) *ₑ k (-1)), g.weak, g.bit + 4, g.bit + 5⟩
 
 /-- `Spec::product_step_maximum` of `a` and `b`: the flag at `bit`, its
 copy under the gate, the two limbs of `above`, which is `a - b`, the two
@@ -152,11 +150,9 @@ def innerStart : Member where
 
 /-- The limbs of `b` and of `v` at the index `j` in
 `nat-product-inner-step`. -/
-def innerLimbB : Limb :=
-  ⟨24, 26, c 63, 54, 99, k (-1) +ₑ c 26 +ₑ c 63 *ₑ k (-1), c 26 *ₑ k (-1) +ₑ c 63⟩
+def innerLimbB : Limb := ⟨24, c 63, 54, 99, c 26 *ₑ k (-1) +ₑ c 63⟩
 
-def innerLimbV : Limb :=
-  ⟨78, 80, c 63, 60, 106, k (-1) +ₑ c 63 *ₑ k (-1) +ₑ c 80, c 63 +ₑ c 80 *ₑ k (-1)⟩
+def innerLimbV : Limb := ⟨78, c 63, 60, 106, c 63 +ₑ c 80 *ₑ k (-1)⟩
 
 /-- The gate of the limb of `u` in `nat-product-inner-step`: the index `j`
 is not zero. Column 89 is the zero test of `j` and column 91 its copy
@@ -167,9 +163,9 @@ def innerLater : Swirl.Expr := k 1 +ₑ c 91 *ₑ k (-1)
 (`Rule::product_digit` under the gate `innerLater`). It is zero at the
 index zero. Column 92 is the flag of `Spec::less_than` of `j - 1` and the
 limb count of `u`, a bit under the gate through its square in column 286.
-Column 93 is the flag under the gate, which selects the range check of
-`nu - j` or of `j - 1 - nu`, and column 98 is the gate of the NatDigit
-request. Without the request the limb is zero. -/
+Column 93 is the flag under the gate, without which `j - 1 - nu` is range
+checked, and column 98 is the gate of the NatDigit request. Without the
+request the limb is zero. -/
 def innerLimbU : List Swirl.Expr :=
   tagTests 3 (c 63) 89 90 ++
   [eq 3 89 (c 91), (c 3 *ₑ c 91) *ₑ c 57, (c 3 *ₑ innerLater) *ₑ c 286,
@@ -178,9 +174,8 @@ def innerLimbU : List Swirl.Expr :=
 
 def innerLimbURequest : Interaction := gated 3 (c 98) 95 [c 69, k (-1) +ₑ c 63, c 57]
 
-def innerLimbUSplits : List Split :=
-  [⟨c 3 *ₑ c 93, c 63 *ₑ k (-1) +ₑ c 71, 94, 95⟩,
-    ⟨c 3 *ₑ (innerLater +ₑ c 93 *ₑ k (-1)), k (-1) +ₑ c 63 +ₑ c 71 *ₑ k (-1), 96, 97⟩]
+def innerLimbUSplit : Split :=
+  ⟨c 3 *ₑ (innerLater +ₑ c 93 *ₑ k (-1)), k (-1) +ₑ c 63 +ₑ c 71 *ₑ k (-1), 96, 97⟩
 
 /-- `Rule::multiply_limb` in `nat-product-inner-step`. Fields ah 18, al 21,
 bh 33, bl 36, bridge 39, carry 42, cross_hi 45, cross_lo 48, da 51, db 54,
@@ -218,13 +213,13 @@ def innerStep : Member where
   reads := [literalRead 3 24, literalRead 3 69, literalRead 3 78,
     need 3 104 [c 24, c 69, c 78, c 51, c 63, c 42], innerLimbURequest,
     innerLimbB.request 3, innerLimbV.request 3]
-  splits := [natural 3 51, natural 3 63, atMost 3 51 16777215 87] ++ innerLimbUSplits ++
-    innerLimbB.splits 3 ++ innerLimbV.splits 3 ++ innerMultiplySplits
+  splits := [natural 3 51, natural 3 63, atMost 3 51 16777215 87, innerLimbUSplit,
+    innerLimbB.split 3, innerLimbV.split 3] ++ innerMultiplySplits
 
 /-- The single limbs of `a`, `b` and `v` in `nat-product-small`. -/
-def smallLimbA : Limb := ⟨18, 20, k 0, 57, 77, k (-1) +ₑ c 20, c 20 *ₑ k (-1)⟩
-def smallLimbB : Limb := ⟨33, 35, k 0, 60, 86, k (-1) +ₑ c 35, c 35 *ₑ k (-1)⟩
-def smallLimbV : Limb := ⟨66, 68, k 0, 63, 95, k (-1) +ₑ c 68, c 68 *ₑ k (-1)⟩
+def smallLimbA : Limb := ⟨18, k 0, 57, 77, c 20 *ₑ k (-1)⟩
+def smallLimbB : Limb := ⟨33, k 0, 60, 86, c 35 *ₑ k (-1)⟩
+def smallLimbV : Limb := ⟨66, k 0, 63, 95, c 68 *ₑ k (-1)⟩
 
 /-- `Rule::multiply_limb` in `nat-product-small`, without an earlier limb
 and with both carries zero. Fields ah 27, al 30, bh 42, bl 45, bridge 48,
@@ -259,8 +254,8 @@ def small : Member where
     smallLimbB.zeros 4 ++ smallLimbV.zeros 4 ++ smallMultiply
   reads := [literalRead 4 18, literalRead 4 33, literalRead 4 66, smallLimbA.request 4,
     smallLimbB.request 4, smallLimbV.request 4]
-  splits := [atMost 4 20 1 75, atMost 4 35 1 84, atMost 4 68 1 93] ++ smallLimbA.splits 4 ++
-    smallLimbB.splits 4 ++ smallLimbV.splits 4 ++ smallMultiplySplits
+  splits := [atMost 4 20 1 75, atMost 4 35 1 84, atMost 4 68 1 93, smallLimbA.split 4,
+    smallLimbB.split 4, smallLimbV.split 4] ++ smallMultiplySplits
 
 /-- `nat-product-complete`. Fields a 18, b 27, swap 36 and v 39. The three
 identifiers are literals, `swap` is a bit with its copy under the gate of
