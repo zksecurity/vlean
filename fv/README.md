@@ -383,11 +383,15 @@ A failure to decode the fixed key is a configuration error before sampling.
 * [Links](Proof/EndToEnd/Links.lean) composes the checked tree with the J,
   J0 and L circuit proofs. A successful opening in a good log comes from
   a K batch whose imports have earlier derivations in the same log.
+  [Schedule](Proof/K/Schedule.lean) orders their producers so that each
+  imported core occurs once, even when several branches use it.
 * [TheoremRow](Proof/EndToEnd/TheoremRow.lean) proves the bound for an
   accepted claim missing a matching theorem row, given the listed static
   key checks. It traces the consumer's name and type digests to AIR 203,
   recovers the expression and level records, and identifies the providers
   and smaller ranks of both Check requests and each active Red and DefEq.
+  [Name recovery](Proof/EndToEnd/Readback/Address.lean) identifies the name
+  on that row with the submitted name, down to each text or numeric component.
 * [Readback](Proof/EndToEnd/Readback.lean) shows that the type decoded
   from AIR 203 agrees with the submitted type, provided declaration
   addresses resolve to the right names. [Context](Proof/EndToEnd/Context.lean)

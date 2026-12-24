@@ -93,12 +93,27 @@ Pi comparisons use [substitution](Instantiation.lean) on both bodies
 with the same fresh free variable. Lambda comparison also checks the
 opened bodies whenever their identifiers differ.
 
+The [routing inventory](JudgmentRouting/Inventory.lean) has 102 provider
+registers across these four buses. This is a count of registers. A rule
+can have several registers, and many rules use other buses. The schema
+has 337 [main rules](../../../docs/rule-fields.json) and 865
+[nested public certificate rules](../../../docs/nested-public/).
+For example, the [nested level](Nested/Levels.lean) and
+[replacement and erasure](Nested/Apps.lean) proofs contribute to the
+certificate interpretation outside the four judgment buses.
+
 [Declaration types](Slot/Type.lean) can become available before a whole
 family has been admitted. [Admission intervals](Spans.lean) separate
 different declarations, and [availability](Slot/Availability.lean) shows
 that a rank-zero type lookup always has an imported slot. The slot source
 authenticates its CORE. Interpreting the type also requires the expression
 hash lookup on the particular row that provided the type.
+
+[Schedule](Schedule.lean) gives each distinct imported core one producer
+before its first use. Multiple cores can come from the same batch. The
+import rows retain all occurrences, including repeats. This order covers
+the dependencies between batches. Within each batch, the rank induction
+still has to justify every premise used to admit a declaration.
 
 [BatchAdmission](../EndToEnd/BatchAdmission.lean) states exactly what is
 still needed to add the theorem to a history. This includes the remaining
