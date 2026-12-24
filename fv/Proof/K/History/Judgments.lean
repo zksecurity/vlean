@@ -1,3 +1,4 @@
+import Proof.K.History.PackageKinds
 import Proof.K.History.PointKinds
 import Proof.K.History.PublishedPins
 import Proof.EndToEnd.Readback.Assignment
@@ -21,13 +22,8 @@ cases that still need to be interpreted in the rank induction. -/
 structure Reads (Γ : Context) (limit : Nat) : Prop where
   names : EndToEnd.Pins.Named params ids
   helpers : Judgment.Arithmetic.Operations (b.localReader ids) b.w.traces b.events
-  eliminator : ∀ {trace : Trace} {j : Nat} {id kind : F} {tail : List F},
-    Stores.ReadAt b.w.traces .slot trace j id (kind :: tail) →
-      Γ.1.eliminator (ids.slot ((kind :: tail).drop 15)) = true → kind = 6 ∨ kind = 9 ∨ kind = 10
   declarations : Judgment.Stuck.ReadsDeclarations Γ (b.localReader ids) b.events
   universes : Judgment.RedProj.ReadsUniverseCount Γ.2.toDeclarations (b.localReader ids) b.events
-  ctor : ∀ {i kind tail}, ((7, i :: kind :: tail), (1 : F)) ∈ b.events →
-    Γ.1.kind ((b.localReader ids).slot i) = .ctorSlot → kind = 5
   recursors : Judgment.Iota.ReadsRules Γ (b.localReader ids) b.w.traces b.events
   rules : Judgment.Remaining key params b.w.publicValues b.w.traces b.events (b.reading ids) Γ limit
 
@@ -54,8 +50,8 @@ theorem below (layout : Layout key) (setup : Setup params log)
     replay b.logged setup.good (b.store ids layout setup) (imports (List.suffix_refl _) ok)
     (eager_of_name (b := b) ok (pin 12)) literals arithmetic reads.helpers quotient (Point.quotientKinds ok.reaches)
     ⟨b.localReader ids, rfl⟩ (Judgment.LiteralTyping.ReadsSlotType.of_published types) setup.pins
-    ⟨ok.primitive_of_names primitive, reads.eliminator⟩
-    reads.declarations reads.universes reads.ctor
+    ⟨ok.primitive_of_names primitive, b.eliminator_kind layout setup ok⟩
+    reads.declarations reads.universes (b.constructor_kind layout setup ok)
     (b.slotKinds layout setup ok layout.importKinds layout.grouped) reads.recursors
     (Point.InPrefix.localTypes points ok.reaches layout.points layout.stages b.evaluated packages)
     (Point.InPrefix.localValues points ok.reaches) reads.rules).1

@@ -1,3 +1,4 @@
+import Proof.K.Slot.Kind.Live
 import Proof.K.Slot.Kind.Point
 import Proof.K.History.Schedule
 import Proof.K.Point.QuotientKind
@@ -20,6 +21,9 @@ structure Layout (key : OracleCircuit) : Prop where
   core : ExportCore.checkInventory key = true
   importKinds : Slot.Kind.checkImports key = true
   grouped : ExportCore.checkBlockAddresses key = true
+  groupedSlots : Slot.Kind.checkGroupedSlots key = true
+  groupedExports : GroupedExport.checkInventory key = true
+  quotientRows : Point.Quotient.checkInventory key = true
   stores : Stores.checkInventory key = true
   points : Point.Checks key
   terms : Point.checkTermReads key = true
@@ -31,13 +35,15 @@ structure Setup (params : Array F) (log : J0.Log) : Prop where
   replay : ∃ arena, ExportCore.SetupReplay arena params log
   pins : NatOp.Pins params
   good : ¬J0.Bad log
+  functional : J0.Functional log
 
 attribute [local irreducible] K.setupParams
 
 theorem Setup.of_run {params : Array F} {p : Equiv.Perm Block} {seen start finish : Finset Block}
     (run : (some params, finish) ∈ support ((simulateQ (forward p) K.setupParams).run start))
     (le : finish ⊆ seen) (good : ¬J0.Bad (logOf p seen)) : Setup params (logOf p seen) :=
-  ⟨ExportCore.setupReplay_of_mem_support run le, NatOp.pins_of_mem_support run, good⟩
+  ⟨ExportCore.setupReplay_of_mem_support run le, NatOp.pins_of_mem_support run, good,
+    J0.functional_logOf p seen⟩
 
 /-- Only the rows and their logged compressions are needed once imports
 have been routed by the schedule. -/

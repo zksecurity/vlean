@@ -2055,6 +2055,8 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Point.binding_of_row",
         ],
         "Proof.K.Point.History": [
+            "VLean.K.Point.PackageMember.origin",
+            "VLean.K.Point.Recorded.origin",
             "VLean.K.Point.Binding.point_only",
             "VLean.K.Point.Recorded.empty",
             "VLean.K.Point.Recorded.point",
@@ -2355,6 +2357,10 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.Slot.Kind.Point": [
             "VLean.K.Slot.Kind.owner",
             "VLean.K.Slot.Kind.point_kind",
+        ],
+        "Proof.K.History.PackageKinds": [
+            "VLean.K.History.Batch.constructor_kind",
+            "VLean.K.History.Batch.eliminator_kind",
         ],
         "Proof.K.History.PointKinds": [
             "VLean.K.History.Admitted.definition_or_theorem",
