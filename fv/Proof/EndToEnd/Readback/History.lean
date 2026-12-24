@@ -35,11 +35,10 @@ private noncomputable def fillNames (log : J0.Log) (slot : J0.Digest → Nat)
     if ∃ n, (i, n) ∈ historyEntries prior then base.constant i
     else addressName log (Function.invFun slot i) }
 
-private theorem filled_table (good : ¬J0.Bad log) (inj : Function.Injective slot)
-    (same : SharedNames log c slot prior names) (before : Admits prior Γ)
-    (fresh : Fresh Γ point.index) :
-    Encoder.ContextNames log c slot (fillNames log slot prior
-      (consumerNames (.point point :: prior) names)) := by
+private theorem filled_table {base : Names} (good : ¬J0.Bad log) (inj : Function.Injective slot)
+    (same : SharedNames log c slot prior names)
+    (lookup : ∀ {i n}, (i, n) ∈ historyEntries prior → base.constant i = names n) :
+    Encoder.ContextNames log c slot (fillNames log slot prior base) := by
   intro a i schedule ds addr info order table start run resolved built n record found
   let d := digestAt ds record.digest
   have reached : ContextAddress log c d :=
@@ -51,29 +50,14 @@ private theorem filled_table (good : ¬J0.Bad log) (inj : Function.Injective slo
   split
   · rename_i old
     obtain ⟨key, mem⟩ := old
-    have ne : slot d ≠ point.index := by
-      intro eq
-      obtain ⟨u, t, rank, declared⟩ := (typeInHistory before _).mpr ⟨key, mem⟩
-      exact fresh u t rank (eq ▸ declared)
-    have lookup : (inputNames (.point point :: prior)).constant (slot d) = key := by
-      change ((historyEntries (.point point :: prior)).lookup (slot d)).getD _ = _
-      have miss : (slot d == point.index) = false :=
-        Bool.eq_false_iff.mpr (fun h => ne (beq_iff_eq.mp h))
-      simp only [historyEntries, List.flatMap_cons, Declaration.constants, List.singleton_append,
-        List.lookup, miss]
-      have hit := lookupOfMem (indicesDistinct before) mem
-      unfold historyEntries at hit
-      rw [hit]; rfl
-    change names ((inputNames (.point point :: prior)).constant (slot d)) = _
-    rw [lookup, same mem reached, encoded]
+    rw [lookup mem, same mem reached, encoded]
   · rw [Function.leftInverse_invFun inj d, encoded]
 
-private theorem filled_type {e t : VLean.Expr} {base : Names} {params : List ConLeche.Name}
+private theorem filled_type {e : VLean.Expr} {base : Names} {params : List ConLeche.Name}
     (log : J0.Log) (slot : J0.Digest → Nat)
-    (before : Admits prior Γ) (checked : Core.Check Γ.1 Γ.2 e t) (closed : e.fvb = 0) :
+    (refs : References (fun i => ∃ n, (i, n) ∈ historyEntries prior) e) :
     term (declarationNames (fillNames log slot prior base) params) id e =
       term (declarationNames base params) id e := by
-  have refs := closedCheckReferences (fun i h => (typeInHistory before i).mp h) checked closed
   have entries : ∀ i, (∃ n, (i, n) ∈ historyEntries prior) →
       id (base.constant i) = (fillNames log slot prior base).constant i := by
     intro i mem
@@ -95,8 +79,43 @@ theorem SharedNames.target_type {a i : Encoder.Ref} {f : Encoder.Schedule} {ds :
     (checked : Core.Check Γ.1 Γ.2 e t) (closed : e.fvb = 0) :
     term (declarationNames (consumerNames (.point point :: prior) names)
       c.target.levelParams) id e = c.target.type := by
-  have translated := run.type_of_info good (filled_table good inj same before fresh) opened
-  rw [decoded, filled_type log slot before checked closed] at translated
+  have lookup {i n} (mem : (i, n) ∈ historyEntries prior) :
+      (consumerNames (.point point :: prior) names).constant i = names n := by
+    have ne : i ≠ point.index := by
+      intro eq
+      obtain ⟨u, t, rank, declared⟩ := (typeInHistory before _).mpr ⟨n, mem⟩
+      exact fresh u t rank (eq ▸ declared)
+    apply congrArg names
+    change ((historyEntries (.point point :: prior)).lookup i).getD _ = _
+    have miss : (i == point.index) = false :=
+      Bool.eq_false_iff.mpr (fun h => ne (beq_iff_eq.mp h))
+    simp only [historyEntries, List.flatMap_cons, Declaration.constants, List.singleton_append,
+      List.lookup, miss]
+    have hit := lookupOfMem (indicesDistinct before) mem
+    unfold historyEntries at hit
+    rw [hit]; rfl
+  have refs := closedCheckReferences (fun i h => (typeInHistory before i).mp h) checked closed
+  have translated := run.type_of_info good (filled_table good inj same lookup) opened
+  rw [decoded, filled_type log slot refs] at translated
+  exact translated
+
+/-- Read the target type using any history already containing this point.
+Its type refers only to constants from that history. -/
+theorem SharedNames.published_type {a i : Encoder.Ref} {f : Encoder.Schedule} {ds : Array Digest}
+    {address info : Digest} {header digest : J0.Digest}
+    (same : SharedNames log c slot prior names)
+    (run : ClaimExecution log c a i f ds address info) (good : ¬J0.Bad log)
+    (inj : Function.Injective slot) (history : Admits prior Γ)
+    (declared : Declaration.point point ∈ prior)
+    (opened : J0.Absorb log J0.zero [header, digest] (J0.Encoding.unpack info))
+    (decoded : point.type = K.Expressions.readDigest log (K.Judgment.references log slot) digest) :
+    term (declarationNames (consumerNames prior names) c.target.levelParams) id point.type =
+      c.target.type := by
+  have lookup {i n} (mem : (i, n) ∈ historyEntries prior) :
+      (consumerNames prior names).constant i = names n :=
+    congrArg names (inputNameAt history mem)
+  have translated := run.type_of_info good (filled_table good inj same lookup) opened
+  rw [← decoded, filled_type log slot (pointSupported history declared).1.2] at translated
   exact translated
 
 end VLean.EndToEnd

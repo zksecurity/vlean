@@ -825,6 +825,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.TargetColumns.fields",
         ],
         "Proof.EndToEnd.PointHistory": [
+            "VLean.EndToEnd.matchPublishedTheorem",
             "VLean.EndToEnd.TargetColumns.admits",
             "VLean.EndToEnd.TargetColumns.matchTarget",
             "VLean.EndToEnd.TargetColumns.matched",
@@ -1874,6 +1875,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.NatOp.readsNatOp_of_setup",
         ],
         "Proof.EndToEnd.Readback.History": [
+            "VLean.EndToEnd.SharedNames.published_type",
             "VLean.EndToEnd.SharedNames.target_type",
         ],
         "Proof.K.Point.Published": [
@@ -2013,6 +2015,10 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Point.Occurrence.decl_name",
             "VLean.K.Point.Recorded.ready",
             "VLean.K.Point.Recorded.extendPrefix",
+        ],
+        "Proof.EndToEnd.Published": [
+            "VLean.EndToEnd.StatementOpening.published_target",
+            "VLean.EndToEnd.StatementOpening.matched_of_published",
         ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",

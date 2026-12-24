@@ -41,29 +41,31 @@ def consumerNames (history : List Declaration) (names : ConLeche.Name → ConLec
     Names :=
   { inputNames history with constant := names ∘ (inputNames history).constant }
 
-theorem TargetColumns.matchTarget {c : Claim} {log : J0.Log} {entry : K.Entry}
-    {r : Frame} {d : Reading} {prior : List Declaration} {names : ConLeche.Name → ConLeche.Name}
-    (target : TargetColumns log c entry r) (fixed : names c.target.name = c.target.name)
-    (closed : Closed (cell r.cur 32).val (d.expr (cell r.cur 33)))
-    (translated :
-      term (declarationNames (consumerNames (.point (d.theoremDecl r c.target.name) :: prior)
-        names) c.target.levelParams) id (d.expr (cell r.cur 33)) = c.target.type) :
-    ∃ src ∈ ConLeche.constantsOf (translate (.point (d.theoremDecl r c.target.name) :: prior)),
+/-- The selected statement may already have been published by an earlier
+batch, with a different proof and an internal name. -/
+theorem matchPublishedTheorem {c : Claim} {history : List Declaration}
+    {point : Core.Admission.Point} {body : VLean.Expr} {names : ConLeche.Name → ConLeche.Name}
+    (mem : Declaration.point point ∈ history) (isThm : point.value = .theoremDecl body)
+    (label : names point.name = c.target.name) (distinct : c.target.levelParams.Nodup)
+    (count : point.universes = c.target.levelParams.length)
+    (closed : Closed point.universes point.type)
+    (translated : term (declarationNames (consumerNames history names)
+      c.target.levelParams) id point.type = c.target.type) :
+    ∃ src ∈ ConLeche.constantsOf (translate history),
       ConstantMatch names src (.thmInfo c.target) := by
-  let arity := (cell r.cur 32).val
-  let ty := d.expr (cell r.cur 33)
-  let point := d.theoremDecl r c.target.name
-  let history := Declaration.point point :: prior
+  let arity := point.universes
+  let ty := point.type
   let n := inputNames history
   let m := consumerNames history names
-  let src := inputValue n c.target.name arity ty
-  obtain ⟨_, distinct, count⟩ := target.fields
+  let src := inputValue n point.name arity ty
   have align : (universeNames arity).length = c.target.levelParams.length :=
     (universeNames_length _).trans count
   refine ⟨.thmInfo src, ?_, ?_⟩
   · apply List.mem_flatMap.mpr
-    refine ⟨inputPoint n point, ?_, List.mem_singleton.mpr rfl⟩
-    exact List.mem_map.mpr ⟨.point point, List.mem_reverse.mpr List.mem_cons_self, rfl⟩
+    refine ⟨inputPoint n point, ?_, ?_⟩
+    · exact List.mem_map.mpr ⟨.point point, List.mem_reverse.mpr mem, rfl⟩
+    rw [inputPoint, isThm]
+    exact List.mem_singleton.mpr rfl
   · refine ⟨termLevelsDefined n (universeNames arity) ty ?_, universeNames_nodup _,
       distinct, align, ?_⟩
     · rw [universeNames_length]
@@ -75,11 +77,24 @@ theorem TargetColumns.matchTarget {c : Claim} {log : J0.Log} {entry : K.Entry}
       (a := declarationNames n (universeNames arity)) (b := declarationNames m c.target.levelParams)
       (f := names) (fun _ _ => rfl) (renameLevelParamAt n m arity _ count.symm) id references
     change ConLeche.ConstantInfo.thmInfo
-      ⟨names c.target.name, (universeNames arity).map (renameParams (universeNames arity)
+      ⟨names point.name, (universeNames arity).map (renameParams (universeNames arity)
         c.target.levelParams), renameExpr names (renameParams (universeNames arity)
         c.target.levelParams) (term (declarationNames n (universeNames arity)) id ty)⟩ =
       .thmInfo c.target
-    rw [fixed, renameParams_map (universeNames_nodup _) align, eq, translated]
+    rw [label, renameParams_map (universeNames_nodup _) align, eq, translated]
+
+theorem TargetColumns.matchTarget {c : Claim} {log : J0.Log} {entry : K.Entry}
+    {r : Frame} {d : Reading} {prior : List Declaration} {names : ConLeche.Name → ConLeche.Name}
+    (target : TargetColumns log c entry r) (fixed : names c.target.name = c.target.name)
+    (closed : Closed (cell r.cur 32).val (d.expr (cell r.cur 33)))
+    (translated :
+      term (declarationNames (consumerNames (.point (d.theoremDecl r c.target.name) :: prior)
+        names) c.target.levelParams) id (d.expr (cell r.cur 33)) = c.target.type) :
+    ∃ src ∈ ConLeche.constantsOf (translate (.point (d.theoremDecl r c.target.name) :: prior)),
+      ConstantMatch names src (.thmInfo c.target) := by
+  exact matchPublishedTheorem (point := d.theoremDecl r c.target.name)
+    List.mem_cons_self (body := d.expr (cell r.cur 34)) rfl fixed target.fields.2.1
+    target.fields.2.2 closed translated
 
 /-- Slot numbers in separate batches need not agree. The translation
 uses one numbering for this history and a single name map for all
