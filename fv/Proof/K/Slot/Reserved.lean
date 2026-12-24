@@ -14,8 +14,22 @@ open EndToEnd (Block forward)
 open Stores (Store ReadAt)
 open Expressions (Batch)
 
-#guard (Generated.decodeCheckedKernel Generated.candidateSlots).any
-  (fun key => Stores.checkInventory key && checkInventory key && checkMutations key)
+/-- The routed theorem uses the store inventory too. Check that the decoded
+key loses its certified route if register 43 is removed or an unchecked
+unit-weight interaction is added on bus 7. -/
+private def checkBusMutations (key : OracleCircuit) : Bool :=
+  let edit (index : Nat) (f : Air → Air) : OracleCircuit :=
+    { key with circuit := { key.circuit with airs := key.circuit.airs.modify index f } }
+  let store := Store.slot
+  let missing := edit store.air fun a =>
+    { a with interactions := a.interactions.take store.register ++ a.interactions.drop (store.register + 1) }
+  let unchecked := edit store.air fun a =>
+    { a with interactions := a.interactions ++
+        [{ store.provider with weight := 1, count := .cur (gate 8) }] }
+  !Stores.checkInventory missing && !Stores.checkInventory unchecked
+
+#guard (Generated.decodeCheckedKernel Generated.candidateSlots).any (fun key =>
+  Stores.checkInventory key && checkInventory key && checkMutations key && checkBusMutations key)
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
