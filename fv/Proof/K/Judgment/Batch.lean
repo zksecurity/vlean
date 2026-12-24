@@ -30,6 +30,10 @@ structure Inventory (key : OracleCircuit) : Prop where
   inferRule : checkInferFromCheck key = true
   leaves : checkLeaves key = true
   equalities : Equality.checkEquality key = true
+  apps : Application.checkInventory key = true
+  single : Rule.checkSingle key = true
+  reductions : Rule.checkReduction key = true
+  lets : Rule.checkLet.matches key = true
 
 /-- Only the observations on other stores still needed by the rule
 interpretation. Literal payloads are part of the closed expression reads. -/
@@ -84,6 +88,9 @@ theorem judgments_of_batch
     (replay : ExportCore.SetupReplay arena params log) (compress : UnitCompressLogged log events)
     (good : ¬Bad log) (store : StoreFacts d refs log traces events)
     (imports : ImportsBacked log (Meaning Γ (readDigest log refs) log) events)
+    (inst : Application.ReadsInst d traces events)
+    (eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ events →
+      Γ.1.eagerReduce (refs.slot address) = true → address = ExportCore.paramDigest params 912)
     (guards : Equality.ShapeGuards (d.reading traces) Γ events)
     (norms : Equality.LevelNorms (d.reading traces) events)
     (rules : Remaining key params pvs traces events (d.reading traces) Γ (2 ^ 28)) :
@@ -94,9 +101,14 @@ theorem judgments_of_batch
       (OpenExpr.seeds_of_replay replay) compress store.agrees good store.external
   have routing := Routing.of_batch batch inv.judgments inv.ranks
   have leaves := batch.readsLeaves inv.expressions store.agrees store.succ
+  have localStore : Application.Store key params pvs heights traces events d :=
+    ⟨batch, inv.expressions, inv.arrays, store.agrees⟩
+  have pinned : Application.ReadsEagerAddress params d refs Γ.1 events :=
+    ⟨store.external.address, eager⟩
   have rows := below_of_rows inv.boundary (.of_replay replay) compress good imports operands
-    (fun _ h => h) inv.inferRule routing inv.leaves leaves batch inv.judgments inv.equalities
-    (batch.readsTerms inv.expressions store.agrees) guards norms rules
+    (fun _ h => h) inv.inferRule routing inv.leaves leaves batch inv.judgments
+    inv.apps inv.single inv.reductions inv.lets localStore inst pinned replay
+    inv.equalities (batch.readsTerms inv.expressions store.agrees) guards norms rules
   exact ⟨rows, fun _ e => e.of_rows good operands routing rows⟩
 
 end VLean.K.Judgment

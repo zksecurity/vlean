@@ -17,6 +17,7 @@ import Proof.K.Levels.Predicates
 import Proof.K.Arrays.Get
 import Proof.K.Judgment.Equality.Inventory
 import Proof.K.Judgment.Application.Rows
+import Proof.K.Judgment.CheckLet
 import Proof.K.LevelHash.Routing
 import Proof.K.Slot.Inventory
 import Proof.K.Expressions.Air
@@ -154,6 +155,10 @@ def checkConcrete : IO Unit := do
   unless Judgment.checkLeaves candidate do
     throw (IO.userError "K variable or sort typing rule changed")
   IO.println "Matched Check and Infer for free variables and sorts in AIRs 133, 136, 143 and 146"
+  unless Judgment.Rule.checkReduction candidate && Judgment.Rule.checkSingle candidate &&
+      Judgment.Rule.checkLet.matches candidate do
+    throw (IO.userError "K let or reduction layout changed")
+  IO.println "Matched let checking and inference, beta, zeta, application reduction and transitivity"
   unless Judgment.Application.checkInventory candidate do
     throw (IO.userError "K application rule layout changed")
   IO.println "Matched the Check and Infer application rules in AIRs 138, 139 and 148"

@@ -34,6 +34,9 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (imported : ∀ i ∈ K.importRowIndices trace, K.Backed (logOf p seen)
       (K.Judgment.Meaning Γ (readDigest (logOf p seen) (K.LevelHash.references (logOf p seen) refs)) (logOf p seen))
       (K.importRowCore trace i))
+    (inst : K.Judgment.Application.ReadsInst (decoder d refs w.traces) w.traces events)
+    (eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ events →
+      Γ.1.eagerReduce (refs.slot address) = true → address = K.ExportCore.paramDigest params 912)
     (guards : K.Judgment.Equality.ShapeGuards ((decoder d refs w.traces).reading w.traces)
       Γ events)
     (norms : K.Judgment.Equality.LevelNorms ((decoder d refs w.traces).reading w.traces)
@@ -76,7 +79,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
   rw [← address] at fresh
   have closed := requests.closed evaluated keyOk.slots keyOk.expressions store.agrees
   have rows := (K.Judgment.judgments_of_batch inventory evaluated replay batch.logged good
-    store (batch.imported keyOk.toKeyChecks imported) guards norms steps).1
+    store (batch.imported keyOk.toKeyChecks imported) inst eager guards norms steps).1
   have identified := (store.external.closed requests.typeHash).eq
   rw [identified] at translated
   exact columns.matched providers descent records (evaluated.readsSort (decoder d refs w.traces) store.zero)
