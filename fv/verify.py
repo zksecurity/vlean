@@ -862,6 +862,10 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Judgment.Layout.exported",
             "VLean.K.Judgment.export_of_provider",
         ],
+        "Proof.K.Expressions.Reading": [
+            "VLean.K.Expressions.Batch.readsSort",
+            "VLean.K.Expressions.Batch.readsLeaves",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
