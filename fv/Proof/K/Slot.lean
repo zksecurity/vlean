@@ -1,3 +1,4 @@
+import Proof.K.Slot.Bounds
 import Proof.K.Slot.Closure
 import Proof.K.Point.Admission
 import Proof.K.Derivation
@@ -71,25 +72,28 @@ namespace VLean.K.Point
 open Swirl EndToEnd
 
 /-- Closure of the type and proof of a theorem admission for the candidate K
-key, in any evaluation whose boundary holds only compression events. -/
+key, in any evaluation whose boundary holds only compression events. The
+range bounds come from the same balance. -/
 theorem TheoremAdmissionRequests.slot_closed {key : OracleCircuit} {params : Array F}
     {pvs : List (Array F)} {heights : List (Option Nat)} {traces : List (Option Trace)}
     {r : Frame} {events boundary : List Event} {decodes : F → VLean.Expr → Prop}
     (requests : TheoremAdmissionRequests r events)
     (decoded : Generated.decodeCheckedKernel Generated.candidateSlots = some key)
     (checked : Slot.checkInventory key = true)
+    (providers : Range.providersMatch key = true) (routing : Range.routingMatches key = true)
     (evaluation : evaluate key.circuit params pvs heights traces = some events)
     (balanced : Balanced (events ++ boundary))
     (boundaryBus : ∀ e ∈ boundary, e.1.1 = 2)
-    (bounds : Range.LookupBounds events)
     (reading : Slot.ExprReading events decodes) (hasValue : cell r.cur 35 = 1) :
     (∀ e, decodes (cell r.cur 33) e → Core.Families.Closed (cell r.cur 32).val e) ∧
     (∀ e, decodes (cell r.cur 34) e → Core.Families.Closed (cell r.cur 32).val e) :=
-  Slot.theorem_slot_closed (Generated.decodeCheckedKernel_iff.mp decoded).1 checked evaluation
-    balanced boundaryBus bounds reading requests.slot hasValue
+  have layout := (Generated.decodeCheckedKernel_iff.mp decoded).1
+  Slot.theorem_slot_closed layout checked evaluation balanced boundaryBus
+    (Slot.lookupBounds_of_boundary layout providers routing evaluation balanced boundaryBus)
+    reading requests.slot hasValue
 
-/-- The same closure in a checked batch. The batch supplies the balance, its
-compression boundary and the range bounds. -/
+/-- The same closure in a checked batch, whose boundary is its list of
+compression providers. -/
 theorem TheoremAdmissionRequests.slot_closed_of_batch {key : OracleCircuit}
     {params : Array F} {p : Equiv.Perm Block} {seen : Finset Block} {w : Witness}
     {imports exports : Digest} {events : List Event} {trace : Trace} {r : Frame}
@@ -101,9 +105,8 @@ theorem TheoremAdmissionRequests.slot_closed_of_batch {key : OracleCircuit}
     (reading : Slot.ExprReading events decodes) (hasValue : cell r.cur 35 = 1) :
     (∀ e, decodes (cell r.cur 33) e → Core.Families.Closed (cell r.cur 32).val e) ∧
     (∀ e, decodes (cell r.cur 34) e → Core.Families.Closed (cell r.cur 32).val e) := by
-  refine requests.slot_closed check.decoded checked batch.evaluation batch.balance ?_
-    (Range.lookupBounds_of_checked check.decoded providers routing batch.rows batch.requests
-      batch.evaluation) reading hasValue
+  refine requests.slot_closed check.decoded checked providers routing batch.evaluation
+    batch.balance ?_ reading hasValue
   intro e he
   obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
   simp [providerEvent, check.compressBus]
