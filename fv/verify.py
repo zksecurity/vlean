@@ -1784,6 +1784,12 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Point.point_facts",
             "VLean.K.Point.entryMeaning_of_admits",
         ],
+        "Proof.K.History.Schedule": [
+            "VLean.K.History.Serves.extend",
+            "VLean.K.History.Supplies.extend",
+            "VLean.K.History.supplies_of_batch",
+            "VLean.K.Schedule.interpret",
+        ],
         "Proof.K.Schedule": [
             "VLean.K.Schedule.nodup",
             "VLean.K.Schedule.opened",
