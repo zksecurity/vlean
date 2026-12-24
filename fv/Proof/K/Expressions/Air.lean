@@ -142,15 +142,18 @@ def checkInventory (key : OracleCircuit) : Bool :=
       (requirements arity).all (Requirement.matches a)
 
 /-- Guarded facts about one evaluated row. -/
-structure CheckedRow (events : List Event) (arity : Fin 4) (r : Frame) : Prop where
+structure Checked (events : List Event) (reqs : List Requirement) (r : Frame) : Prop where
   live : cell r.cur 0 = 1
-  zero : ∀ poly, .zero poly ∈ requirements arity → ∀ params : Array F,
+  zero : ∀ poly, .zero poly ∈ reqs → ∀ params : Array F,
     total params r poly = 0
-  split : ∀ gate value lo hi, .split gate value lo hi ∈ requirements arity →
+  split : ∀ gate value lo hi, .split gate value lo hi ∈ reqs →
     ∀ params : Array F, total params r gate = 1 → (total params r value).val < 2 ^ 28
-  request : ∀ bus cols gate, .request bus cols gate ∈ requirements arity →
+  request : ∀ bus cols gate, .request bus cols gate ∈ reqs →
     ∀ params : Array F, total params r gate = 1 →
       ((bus, cols.map (cell r.cur)), (1 : F)) ∈ events
+
+abbrev CheckedRow (events : List Event) (arity : Fin 4) (r : Frame) :=
+  Checked events (requirements arity) r
 
 /-- The checked expressions used here are all in literal and current-row columns. -/
 def currentOnly : Swirl.Expr → Bool
@@ -163,7 +166,7 @@ theorem currentOnly_total {poly : Swirl.Expr} (h : currentOnly poly = true)
     (a b : Array F) (r s : Frame) (eq : r.cur = s.cur) : total a r poly = total b s poly := by
   induction poly <;> simp_all [currentOnly, total, Bool.and_eq_true]
 
-private def Requirement.current : Requirement → Bool
+def Requirement.current : Requirement → Bool
   | .zero poly => currentOnly poly
   | .split gate value .. => currentOnly gate && currentOnly value
   | .request _ _ gate => currentOnly gate
@@ -172,26 +175,27 @@ private theorem requirements_current (arity : Fin 4) :
     (requirements arity).all Requirement.current = true := by
   fin_cases arity <;> decide
 
-theorem Batch.checkedRow {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+theorem Batch.checkedStore {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
     {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
-    {arity : Fin 4} {trace : Trace} {j : Nat} {id : F} {fields : List F}
-    (batch : Batch key params pvs heights traces events) (checked : checkInventory key = true)
-    (found : ReadAt traces (.expr arity) trace j id fields) :
-    CheckedRow events arity (frameAt trace #[] j) := by
-  have inv := List.all_eq_true.mp checked arity (by fin_cases arity <;> decide)
-  cases airAt : key.circuit.airs[(Store.expr arity).air]? with
+    {store : Store} {reqs : List Requirement} {trace : Trace} {j : Nat} {id : F} {fields : List F}
+    (batch : Batch key params pvs heights traces events)
+    (currentRows : reqs.all Requirement.current = true)
+    (inv : (key.circuit.airs[store.air]?).any (fun a => reqs.all (Requirement.matches a)) = true)
+    (found : ReadAt traces store trace j id fields) :
+    Checked events reqs (frameAt trace #[] j) := by
+  cases airAt : key.circuit.airs[store.air]? with
   | none => simp [airAt] at inv
   | some a =>
-    have sites : (requirements arity).all (Requirement.matches a) = true := by
+    have sites : reqs.all (Requirement.matches a) = true := by
       simpa only [airAt, Option.any_some] using inv
-    have entry : (key.circuit.airs.zip traces)[(Store.expr arity).air]? = some (a, some trace) := by
+    have entry : (key.circuit.airs.zip traces)[store.air]? = some (a, some trace) := by
       simp [List.zip_eq_zipWith, List.getElem?_zipWith, airAt, found.traceAt]
     obtain ⟨_, _, tables⟩ := evaluate_table_facts _ _ _ _ _ _ batch.evaluation
     obtain ⟨_, _, pv, _, _, _, pvAt, _, _⟩ := tables _ _ _ entry
     obtain ⟨out, accepted, included⟩ :=
       Range.evaluated_row batch.evaluation airAt found.traceAt pvAt found.inBounds
-    have current {req : Requirement} (h : req ∈ requirements arity) :=
-      List.all_eq_true.mp (requirements_current arity) req h
+    have current {req : Requirement} (h : req ∈ reqs) :=
+      List.all_eq_true.mp currentRows req h
     refine ⟨found.live, ?_, ?_, ?_⟩
     · intro poly mem p
       rw [currentOnly_total (current mem) p params (frameAt trace #[] j) (frameAt trace pv j) rfl]
@@ -214,18 +218,27 @@ theorem Batch.checkedRow {key : OracleCircuit} {params : Array F} {pvs : List (A
       rw [show (frameAt trace pv j).cur = (frameAt trace #[] j).cur from rfl] at sent
       exact sent
 
-theorem CheckedRow.zeroAt {events : List Event} {arity : Fin 4} {r : Frame}
-    (h : CheckedRow events arity r) {poly : Swirl.Expr}
-    (mem : .zero poly ∈ requirements arity) : total #[] r poly = 0 := h.zero poly mem #[]
+theorem Batch.checkedRow {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+    {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
+    {arity : Fin 4} {trace : Trace} {j : Nat} {id : F} {fields : List F}
+    (batch : Batch key params pvs heights traces events) (checked : checkInventory key = true)
+    (found : ReadAt traces (.expr arity) trace j id fields) :
+    CheckedRow events arity (frameAt trace #[] j) := by
+  have inv := List.all_eq_true.mp checked arity (by fin_cases arity <;> decide)
+  exact batch.checkedStore (requirements_current arity) inv found
 
-theorem CheckedRow.splitAt {events : List Event} {arity : Fin 4} {r : Frame}
-    (h : CheckedRow events arity r) {gate value : Swirl.Expr} {lo hi : Nat}
-    (mem : .split gate value lo hi ∈ requirements arity) (active : total #[] r gate = 1) :
+theorem Checked.zeroAt {events : List Event} {reqs : List Requirement} {r : Frame}
+    (h : Checked events reqs r) {poly : Swirl.Expr}
+    (mem : .zero poly ∈ reqs) : total #[] r poly = 0 := h.zero poly mem #[]
+
+theorem Checked.splitAt {events : List Event} {reqs : List Requirement} {r : Frame}
+    (h : Checked events reqs r) {gate value : Swirl.Expr} {lo hi : Nat}
+    (mem : .split gate value lo hi ∈ reqs) (active : total #[] r gate = 1) :
     (total #[] r value).val < 2 ^ 28 := h.split gate value lo hi mem #[] active
 
-theorem CheckedRow.requestAt {events : List Event} {arity : Fin 4} {r : Frame}
-    (h : CheckedRow events arity r) {bus : Nat} {cols : List Nat} {gate : Swirl.Expr}
-    (mem : .request bus cols gate ∈ requirements arity) (active : total #[] r gate = 1) :
+theorem Checked.requestAt {events : List Event} {reqs : List Requirement} {r : Frame}
+    (h : Checked events reqs r) {bus : Nat} {cols : List Nat} {gate : Swirl.Expr}
+    (mem : .request bus cols gate ∈ reqs) (active : total #[] r gate = 1) :
     ((bus, cols.map (cell r.cur)), (1 : F)) ∈ events := h.request bus cols gate mem #[] active
 
 theorem CheckedRow.selectorAt {events : List Event} {arity : Fin 4} {r : Frame}

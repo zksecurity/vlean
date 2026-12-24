@@ -19,32 +19,32 @@ theorem CheckedRow.indexBound {events : List Event} {arity : Fin 4} {r : Frame}
   exact h.splitAt (gate := c 0) (value := (Store.expr arity).indexExpr) (lo := 7) (hi := 8)
     (by simp [requirements, common]) h.live
 
-theorem CheckedRow.gatedZero {events : List Event} {arity : Fin 4} {r : Frame}
-    (h : CheckedRow events arity r) {gate poly : Swirl.Expr}
-    (mem : .zero (gate *ₑ poly) ∈ requirements arity) (active : total #[] r gate = 1) :
+theorem Checked.gatedZero {events : List Event} {reqs : List Requirement} {r : Frame}
+    (h : Checked events reqs r) {gate poly : Swirl.Expr}
+    (mem : .zero (gate *ₑ poly) ∈ reqs) (active : total #[] r gate = 1) :
     total #[] r poly = 0 := by
   simpa only [total, active, Fin.one_mul] using h.zeroAt mem
 
-theorem CheckedRow.gatedEq {events : List Event} {arity : Fin 4} {r : Frame}
-    (h : CheckedRow events arity r) {gate left right : Swirl.Expr}
-    (mem : .zero (gate *ₑ (left -ₑ right)) ∈ requirements arity) (active : total #[] r gate = 1) :
+theorem Checked.gatedEq {events : List Event} {reqs : List Requirement} {r : Frame}
+    (h : Checked events reqs r) {gate left right : Swirl.Expr}
+    (mem : .zero (gate *ₑ (left -ₑ right)) ∈ reqs) (active : total #[] r gate = 1) :
     total #[] r left = total #[] r right := by
   have eq := h.gatedZero mem active
   simp only [total] at eq
   grind
 
-theorem CheckedRow.equalAt {events : List Event} {arity : Fin 4} {r : Frame}
-    (h : CheckedRow events arity r) {gate col : Nat} {rhs : Swirl.Expr}
-    (mem : equalWhen gate col rhs ∈ requirements arity) (active : cell r.cur gate = 1) :
+theorem Checked.equalAt {events : List Event} {reqs : List Requirement} {r : Frame}
+    (h : Checked events reqs r) {gate col : Nat} {rhs : Swirl.Expr}
+    (mem : equalWhen gate col rhs ∈ reqs) (active : cell r.cur gate = 1) :
     cell r.cur col = total #[] r rhs := by
   by_cases z : rhs = k 0
   · subst rhs
     exact h.gatedZero (gate := c gate) (poly := c col) (by simpa [equalWhen] using mem) active
   · exact h.gatedEq (gate := c gate) (left := c col) (by simpa [equalWhen, z] using mem) active
 
-theorem CheckedRow.zeroTestAt {events : List Event} {arity : Fin 4} {r : Frame}
-    (h : CheckedRow events arity r) {gate value : Swirl.Expr} {bit inverse : Nat}
-    (mem : ∀ req ∈ zeroTest gate value bit inverse, req ∈ requirements arity)
+theorem Checked.zeroTestAt {events : List Event} {reqs : List Requirement} {r : Frame}
+    (h : Checked events reqs r) {gate value : Swirl.Expr} {bit inverse : Nat}
+    (mem : ∀ req ∈ zeroTest gate value bit inverse, req ∈ reqs)
     (active : total #[] r gate = 1) :
     (total #[] r value = 0 → cell r.cur bit = 1) ∧
     (total #[] r value ≠ 0 → cell r.cur bit = 0) := by
@@ -88,10 +88,10 @@ theorem valPred {x zero : F} (hx : x.val < 2 ^ 28)
     have sub : x - (1 - (0 : F)) = pred := by grind
     rw [sub]
 
-theorem CheckedRow.maximumAt {events : List Event} {arity : Fin 4} {r : Frame}
-    (h : CheckedRow events arity r) {gate difference distance : Swirl.Expr}
+theorem Checked.maximumAt {events : List Event} {reqs : List Requirement} {r : Frame}
+    (h : Checked events reqs r) {gate difference distance : Swirl.Expr}
     {bit product lo hi : Nat} {left right : F}
-    (mem : ∀ req ∈ maximum gate bit product lo hi difference distance, req ∈ requirements arity)
+    (mem : ∀ req ∈ maximum gate bit product lo hi difference distance, req ∈ reqs)
     (active : total #[] r gate = 1)
     (leftBound : left.val < 2 ^ 28) (rightBound : right.val < 2 ^ 28)
     (differenceEq : total #[] r difference = left - right)
@@ -119,9 +119,9 @@ theorem CheckedRow.maximumAt {events : List Event} {arity : Fin 4} {r : Frame}
     have eq : right + cell r.cur product = left := by rw [on]; grind
     rw [eq, max_eq_left le]
 
-theorem CheckedRow.maximumColsAt {events : List Event} {arity : Fin 4} {r : Frame}
-    (h : CheckedRow events arity r) {gate : Swirl.Expr} {left right bit product lo hi : Nat}
-    (mem : ∀ req ∈ maximumCols gate left right bit product lo hi, req ∈ requirements arity)
+theorem Checked.maximumColsAt {events : List Event} {reqs : List Requirement} {r : Frame}
+    (h : Checked events reqs r) {gate : Swirl.Expr} {left right bit product lo hi : Nat}
+    (mem : ∀ req ∈ maximumCols gate left right bit product lo hi, req ∈ reqs)
     (active : total #[] r gate = 1)
     (leftBound : (cell r.cur left).val < 2 ^ 28) (rightBound : (cell r.cur right).val < 2 ^ 28) :
     (cell r.cur right + cell r.cur product).val = max (cell r.cur left).val (cell r.cur right).val :=
