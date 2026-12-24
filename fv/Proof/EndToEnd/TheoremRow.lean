@@ -1,7 +1,7 @@
 import Proof.EndToEnd.Target
 import Proof.K.BlockExport
 import Proof.K.Point.Ranked
-import Proof.K.Stores
+import Proof.K.Expressions.Closure
 
 /-! Follow the consumer opening to the live theorem row. The key checks
 are static. No hypothesis about the meaning of a typing judgment occurs
@@ -19,6 +19,8 @@ structure AdmissionKey (key : OracleCircuit) : Prop extends K.KeyChecks key wher
   grouped : K.ExportCore.checkBlockAddresses key = true
   point : K.Point.checkInventory key = true
   stores : K.Stores.checkInventory key = true
+  expressions : K.Expressions.checkInventory key = true
+  slots : K.Slot.checkInventory key = true
   judgments : K.JudgmentRouting.checkInventory key = true
   rangeTables : K.Range.providersMatch key = true
   rangeRouting : K.Range.routingMatches key = true
@@ -88,7 +90,10 @@ def TheoremRow (key : OracleCircuit) (q : Nat) (c : Claim) : Prop :=
     K.Point.TheoremAdmissionRequests r events ∧
     K.Point.TheoremAdmissionProviders key (pub.setup.params .K) w.publicValues w.traces r events ∧
     K.Ranks.TheoremAdmissionRankDescent r ∧
-    K.Point.TheoremAdmissionStoreRows r w.traces
+    K.Point.TheoremAdmissionStoreRows r w.traces ∧
+    ∀ d : K.Expressions.Decoders, d.Agrees w.traces events →
+      Core.Families.Closed (cell r.cur 32).val (K.Expressions.readExpr d w.traces (cell r.cur 33)) ∧
+      Core.Families.Closed (cell r.cur 32).val (K.Expressions.readExpr d w.traces (cell r.cur 34))
 
 theorem theoremRow_of_kernelEvidence {key : OracleCircuit} {q : Nat} {c : Claim}
     (check : AdmissionKey key) (evidence : KernelEvidence (systemFor key) q c) :
@@ -113,7 +118,9 @@ theorem theoremRow_of_kernelEvidence {key : OracleCircuit} {q : Nat} {c : Claim}
   exact ⟨pub, p, seen, w, imports, exports, events, trace, route, air, r, out, bus,
     index, core, charge, prepared, good, batch, prior, member, provider, statement,
     air203, columns, requests, children, descent.2,
-    requests.store_rows check.decoded check.stores batch.evaluation batch.balance external⟩
+    requests.store_rows check.decoded check.stores batch.evaluation batch.balance external,
+    fun _ agrees => requests.closed (batch.expressionBatch check.toKeyChecks check.stores)
+      check.slots check.expressions agrees⟩
 
 theorem theoremRow_bound {key : OracleCircuit} (check : AdmissionKey key)
     (a : Prover) (b : Budget) :
