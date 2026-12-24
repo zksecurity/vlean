@@ -1,3 +1,4 @@
+import Proof.K.Nested.ConstructorNames
 import Proof.Families.NestedPublicWalkedGeneratorBridge
 import Proof.Families.NestedWalkedGenRec
 import Proof.K.Nested.Select.Premises
@@ -25,9 +26,9 @@ abbrev rowBundle {before : Context} {groups : List SourceGroup} (roles : Roles)
 variable {before after : Context} {groups : List SourceGroup} {roles : Roles}
   {annotations : Nat → Option Nat} {src : Sources before groups} {p : PublicBlock} {w : RelaxedWitness}
 
-private theorem stripped (cert : RelaxedCertificate roles annotations groups before p src w after)
+private theorem stripped (agree : w.classes.map stripM = w.gen.cls.map stripM)
     (i : Nat) : (w.classes.getD i default).ctors = (w.gen.cls.getD i default).ctors := by
-  have h := congrArg (·[i]?) cert.agree
+  have h := congrArg (·[i]?) agree
   simp only [List.getElem?_map] at h
   rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD]
   match left : w.classes[i]?, right : w.gen.cls[i]? with
@@ -41,15 +42,16 @@ private theorem stripped (cert : RelaxedCertificate roles annotations groups bef
     rw [same]
 
 /-- The walked constructors have the names of the class constructors. -/
-theorem names_of_certificate (cert : RelaxedCertificate roles annotations groups before p src w after)
+theorem names_of_generation {fe : ConLeche.FEnv}
+    (generated : pubGenWithData fe (shape p w.sort) w.params w.read w.data = some w.gen)
+    (agree : w.classes.map stripM = w.gen.cls.map stripM)
     (i : Nat) : (w.gen.ctors.getD i []).map (·.cv.name) =
       (w.classes.getD i default).ctors.map (·.1.name) := by
-  have generated := cert.generated
   rw [pubGenWithData_eq] at generated
   obtain ⟨_, _, _, _, _, ctors, _, _⟩ :=
     FamilySoundness.NestedWalkedGenRec.pubGenWithData_spec generated
   obtain ⟨length, each⟩ := FamilySoundness.NestedWalkedGenRec.pubCtorsWith_spec ctors
-  rw [stripped cert]
+  rw [stripped agree]
   rcases Nat.lt_or_ge i w.gen.cls.length with inside | beyond
   · rw [(each i inside).1, List.map_map]
     rfl
@@ -57,38 +59,34 @@ theorem names_of_certificate (cert : RelaxedCertificate roles annotations groups
       List.getElem?_eq_none (by rw [length]; exact beyond)]
     rfl
 
-/-- The constructors of a class with a recursor record have distinct names. -/
-theorem distinct_of_record (cert : RelaxedCertificate roles annotations groups before p src w after)
-    {i : Nat} (record : i ∈ w.read.recCls) : ((w.classes.getD i default).ctors.map (·.1.name)).Nodup := by
-  obtain ⟨r, small, at'⟩ := List.getElem_of_mem record
-  have inside : r < (shape p w.sort).recs.length := cert.records ▸ small
-  have shapes := cert.ruleShapes r _ i (List.getElem?_eq_getElem inside)
-    (at' ▸ List.getElem?_eq_getElem small)
-  have names := congrArg (List.map Prod.fst) shapes
-  simp only [List.map_map, Function.comp_def] at names
-  rw [← names]
-  obtain ⟨⟨x, j⟩, mem, same⟩ := List.mem_map.mp (List.getElem_mem inside)
-  have among : x ∈ p.recursors := (List.mem_zipIdx' mem).2 ▸ List.getElem_mem _
-  rw [← same]
-  simp only [List.map_map, Function.comp_def]
-  have keys := (cert.ruleKeys x among).map (f := indexNames.constant)
-    (fun _ _ h => (ConLeche.Name.num.inj h).2)
-  simpa only [List.map_map, Function.comp_def] using keys
+theorem names_of_certificate (cert : RelaxedCertificate roles annotations groups before p src w after)
+    (i : Nat) : (w.gen.ctors.getD i []).map (·.cv.name) =
+      (w.classes.getD i default).ctors.map (·.1.name) :=
+  names_of_generation cert.generated cert.agree i
 
-/-- The certificate gives the facts which the row rules use about the
-generator input, once every class has a recursor record. -/
-theorem generator_of_certificate
-    (cert : RelaxedCertificate roles annotations groups before p src w after)
-    (covered : ∀ i < w.classes.length, i ∈ w.read.recCls) :
+/-- Constructor selection only needs the original indices, literal readings of
+the classes, and facts about generation. It can therefore be used in the walks
+before constructing a certificate or checking any of its recursor rules. -/
+theorem generator_of_classes
+    (distinct : (p.constants.map (·.index)).Nodup) (classes : ClassLiterals src p w)
+    (generated : pubGenWithData (ConLeche.mkFEnv src.environment) (shape p w.sort)
+      w.params w.read w.data = some w.gen)
+    (agree : w.classes.map stripM = w.gen.cls.map stripM)
+    (kinds : ∀ i, ∀ x ∈ w.gen.ctors.getD i [], x.kinds.length = x.nF) :
     Generator (certificateHeader p w) w.gen where
-  agree := cert.agree
-  ctors := names_of_certificate cert
+  agree := agree
+  ctors := names_of_generation generated agree
   distinct i := by
-    rw [names_of_certificate cert]
-    rcases Nat.lt_or_ge i w.classes.length with inside | beyond
-    · exact distinct_of_record cert (covered i inside)
-    · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none beyond]
-      exact List.nodup_nil
-  kinds := cert.kinds
+    rw [names_of_generation generated agree, List.getD_eq_getElem?_getD]
+    cases hit : w.classes[i]? with
+    | none => exact List.nodup_nil
+    | some M => exact classes.distinct distinct hit
+  kinds := kinds
+
+theorem generator_of_certificate
+    (cert : RelaxedCertificate roles annotations groups before p src w after) :
+    Generator (certificateHeader p w) w.gen :=
+  generator_of_classes cert.fresh.1 (ClassLiterals.of_tables cert.classCount cert.classes)
+    cert.generated cert.agree cert.kinds
 
 end VLean.K.Nested.Select
