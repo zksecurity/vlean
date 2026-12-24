@@ -311,6 +311,16 @@ samples = subprocess.check_output([*j0_export, "--", "--samples"], cwd=root.pare
 subprocess.run(["lake", "env", "lean", "--run", "CheckJ0.lean"], input=samples, check=True)
 subprocess.run(["lake", "build", "Proof.K.Check"], check=True)
 subprocess.run(["lake", "env", "lean", "--run", "Proof/K/Check.lean"], check=True)
+with tempfile.TemporaryDirectory() as output:
+    data = Path(output) / "SetupData.lean"
+    oracle = Path(output) / "oracle-rows"
+    subprocess.run(["cargo", "run", "--locked", "--release", "--quiet", "-p", "vlean-verify",
+                    "--features", "setup-trace", "--example", "export_k_setup", "--", data, oracle],
+                   cwd=root.parent, check=True)
+    require(data.read_bytes() == Path("Proof/K/SetupData.lean").read_bytes(),
+            "Kernel setup replay differs from Proof/K/SetupData.lean")
+    subprocess.run(["lake", "build", "Proof.K.SetupCheck"], check=True)
+    subprocess.run(["lake", "env", "lean", "--run", "Proof/K/SetupCheck.lean", oracle], check=True)
 # Only this external comparison reads the export format. Large literals use
 # con-leche's native parser dependency, which Lake resolves for the platform.
 subprocess.run(["lake", "build", "+ConLeche.Frontend.ExportC:olean",
