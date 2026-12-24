@@ -15,7 +15,7 @@ open Application (Store)
 open LevelNorm (Member Split on eq need natural)
 open Normal (Active record)
 open Stuck (boolPoly gated)
-open Arithmetic (atMost)
+open Arithmetic (atMost digit_lt)
 local notation "c" => Swirl.Expr.cur
 local notation "k" => Swirl.Expr.lit
 local infixl:65 " +ₑ " => Swirl.Expr.add

@@ -19,7 +19,7 @@ open Application (Store)
 open LevelNorm (Member Split on eq need natural)
 open Normal (Active record)
 open Stuck (boolPoly gated)
-open Arithmetic (atMost)
+open Arithmetic (atMost val_add_lt val_mul_lt)
 local notation "c" => Swirl.Expr.cur
 local notation "k" => Swirl.Expr.lit
 local infixl:65 " +ₑ " => Swirl.Expr.add
@@ -41,13 +41,13 @@ theorem powerStep {lo hi p q carry parity : F} {flag odd : Bool}
   have od := Bool.toNat_le odd
   have k2 : (2 : F).val = 2 := rfl
   have k24 : (16777216 : F).val = 16777216 := rfl
-  have p2 : (p * 2).val = p.val * 2 := by rw [val_mul (by omega), k2]
-  have q2 : (q * 2).val = q.val * 2 := by rw [val_mul (by omega), k2]
-  have c24 : (carry * 16777216).val = carry.val * 16777216 := by rw [val_mul (by omega), k24]
+  have p2 : (p * 2).val = p.val * 2 := by rw [val_mul_lt (by omega), k2]
+  have q2 : (q * 2).val = q.val * 2 := by rw [val_mul_lt (by omega), k2]
+  have c24 : (carry * 16777216).val = carry.val * 16777216 := by rw [val_mul_lt (by omega), k24]
   have lowVal := congrArg Fin.val low
-  rw [val_add (by omega), val_add (by omega), p2, c24, pv, cv] at lowVal
+  rw [val_add_lt (by omega), val_add_lt (by omega), p2, c24, pv, cv] at lowVal
   have highVal := congrArg Fin.val high
-  rw [val_add (by omega), q2, cv] at highVal
+  rw [val_add_lt (by omega), q2, cv] at highVal
   have some : 0 < lo.val + hi.val := by
     rcases Nat.eq_zero_or_pos (lo.val + hi.val) with zero | pos
     · have lz : lo = 0 := Fin.ext (show lo.val = 0 by omega)

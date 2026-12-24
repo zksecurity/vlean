@@ -14,7 +14,7 @@ open Application (Store)
 open LevelNorm (Member Split on eq need natural)
 open Normal (Active record)
 open Stuck (boolPoly gated)
-open Arithmetic (atMost)
+open Arithmetic (atMost le_of_range digit_lt digit_of_le)
 local notation "c" => Swirl.Expr.cur
 local notation "k" => Swirl.Expr.lit
 local infixl:65 " +ₑ " => Swirl.Expr.add
@@ -64,10 +64,12 @@ private theorem earlier (h : Active params events innerStep r) {w : Literal}
     · have range := h.bound (s := innerLimbUSplit) (by decide) (by
         simp only [innerLimbUSplit, innerLater, total, live, flag, copy, off]
         decide)
-      have short := le_of_range (Nat.le_of_lt lit.bound) range
-        (show total params r innerLimbUSplit.value = ((-1 : F) + cell r.cur 63) - cell r.cur 71 by
-          simp only [innerLimbUSplit, total]
-          grind)
+      have count : (cell r.cur 71).val < 2 ^ 28 := lit.bound
+      have short : (cell r.cur 71).val ≤ ((-1 : F) + cell r.cur 63).val :=
+        le_of_range (by omega)
+          (show total params r innerLimbUSplit.value = ((-1 : F) + cell r.cur 63) - cell r.cur 71 by
+            simp only [innerLimbUSplit, total]
+            grind)
       rw [val_pred zero] at short
       have none : cell r.cur 57 = 0 :=
         Stuck.gated_zero h (gate := innerLater +ₑ c 98 *ₑ k (-1)) (e := c 57) (by decide) (by

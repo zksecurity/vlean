@@ -1,6 +1,6 @@
 import Proof.K.Judgment.NatProduct.Inventory
-import Proof.K.Judgment.Arithmetic.Premises
-import Proof.K.Judgment.Arithmetic.Canonical
+import Proof.K.Judgment.Arithmetic.Operands
+import Proof.K.Judgment.Arithmetic.Bits
 
 /-! What a selected row of a product or power helper states about the
 literals it reads, their limbs and its range checks, and the arithmetic
@@ -14,7 +14,7 @@ open Application (Store)
 open LevelNorm (Member Split on eq need natural)
 open Normal (Active record)
 open Stuck (boolPoly gated)
-open Arithmetic (atMost)
+open Arithmetic (atMost val_add_lt val_mul_lt le_of_range digit_lt digit_of_le)
 local notation "c" => Swirl.Expr.cur
 local notation "k" => Swirl.Expr.lit
 local infixl:65 " +ₑ " => Swirl.Expr.add
@@ -42,22 +42,7 @@ theorem ReadsDigit.recorded {d : Decoders} {traces : List (Option Trace)} {event
     (digits : ReadsDigit d traces events) : RecordedDigit d traces events :=
   fun _ sent read => digits sent read
 
-/-- A range checked difference orders its operands. The left operand may
-be `2 ^ 28` itself. -/
-theorem le_of_range {left right diff : F} (leftBound : left.val ≤ 2 ^ 28)
-    (diffBound : diff.val < 2 ^ 28) (eq : diff = right - left) : left.val ≤ right.val := by
-  have sum : left + diff = right := by grind
-  have val := congrArg Fin.val sum
-  rw [Fin.val_add, Nat.mod_eq_of_lt (by omega : left.val + diff.val < 2013265921)] at val
-  omega
-
 theorem eq_of_sub {x y : F} (zero : x - y = 0) : x = y := by grind
-
-theorem val_add {x y : F} (small : x.val + y.val < 2013265921) : (x + y).val = x.val + y.val := by
-  rw [Fin.val_add, Nat.mod_eq_of_lt small]
-
-theorem val_mul {x y : F} (small : x.val * y.val < 2013265921) : (x * y).val = x.val * y.val := by
-  rw [Fin.val_mul, Nat.mod_eq_of_lt small]
 
 /-- The predecessor of a nonzero field element. -/
 theorem val_pred {x : F} (nonzero : x ≠ 0) : ((-1 : F) + x).val = x.val - 1 := by
@@ -74,15 +59,6 @@ theorem val_pred {x : F} (nonzero : x ≠ 0) : ((-1 : F) + x).val = x.val - 1 :=
   · have exact : 1 + ((-1 : F) + x).val = 2013265921 := by omega
     rw [exact, Nat.mod_self] at val
     omega
-
-/-- A limb is below the base, and the limb past the end of a literal is
-zero. -/
-theorem digit_lt (xs : Digits) (i : Nat) : digit xs i < 16777216 := (xs[i]?.getD 0).isLt
-
-theorem digit_of_le {xs : Digits} {i : Nat} (past : xs.length ≤ i) : digit xs i = 0 := by
-  unfold digit
-  rw [List.getElem?_eq_none past]
-  rfl
 
 /-- `Rule::multiply_limb`: the field equations of the split product are
 equations of naturals, because every term is below the modulus. -/
@@ -105,29 +81,29 @@ theorem multiplyLimb {al ah bl bh lo hi bridge da db dv u carry next cross1 cros
   have hb : base = 16777216 := rfl
   have k12 : (4096 : F).val = 4096 := rfl
   have k24 : (16777216 : F).val = 16777216 := rfl
-  have v1 : cross1.val = al.val * bh.val := by rw [← e1, val_mul (by omega)]
-  have v2 : cross2.val = ah.val * bl.val := by rw [← e2, val_mul (by omega)]
-  have v3 : low.val = al.val * bl.val := by rw [← elow, val_mul (by omega)]
-  have v4 : high.val = ah.val * bh.val := by rw [← ehigh, val_mul (by omega)]
-  have ah12 : (ah * 4096).val = ah.val * 4096 := by rw [val_mul (by omega), k12]
-  have bh12 : (bh * 4096).val = bh.val * 4096 := by rw [val_mul (by omega), k12]
-  have hi12 : (hi * 4096).val = hi.val * 4096 := by rw [val_mul (by omega), k12]
-  have lo12 : (lo * 4096).val = lo.val * 4096 := by rw [val_mul (by omega), k12]
-  have br24 : (bridge * 16777216).val = bridge.val * 16777216 := by rw [val_mul (by omega), k24]
+  have v1 : cross1.val = al.val * bh.val := by rw [← e1, val_mul_lt (by omega)]
+  have v2 : cross2.val = ah.val * bl.val := by rw [← e2, val_mul_lt (by omega)]
+  have v3 : low.val = al.val * bl.val := by rw [← elow, val_mul_lt (by omega)]
+  have v4 : high.val = ah.val * bh.val := by rw [← ehigh, val_mul_lt (by omega)]
+  have ah12 : (ah * 4096).val = ah.val * 4096 := by rw [val_mul_lt (by omega), k12]
+  have bh12 : (bh * 4096).val = bh.val * 4096 := by rw [val_mul_lt (by omega), k12]
+  have hi12 : (hi * 4096).val = hi.val * 4096 := by rw [val_mul_lt (by omega), k12]
+  have lo12 : (lo * 4096).val = lo.val * 4096 := by rw [val_mul_lt (by omega), k12]
+  have br24 : (bridge * 16777216).val = bridge.val * 16777216 := by rw [val_mul_lt (by omega), k24]
   refine ⟨al.val, ah.val, bl.val, bh.val, lo.val, hi.val, bridge.val, by omega, by omega,
     by omega, by omega, by omega, by omega, by omega, by omega, by omega, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [eda, val_add (by omega), ah12]; omega
-  · rw [edb, val_add (by omega), bh12]; omega
+  · rw [eda, val_add_lt (by omega), ah12]; omega
+  · rw [edb, val_add_lt (by omega), bh12]; omega
   · have val := congrArg Fin.val ecross
-    rw [val_add (by omega), val_add (by omega), hi12, v1, v2] at val
+    rw [val_add_lt (by omega), val_add_lt (by omega), hi12, v1, v2] at val
     omega
   · have val := congrArg Fin.val esum
-    rw [val_add (by rw [val_add (by rw [val_add (by omega)]; omega)]; rw [val_add (by omega)]; omega),
-      val_add (by rw [val_add (by omega)]; omega), val_add (by omega), val_add (by omega),
+    rw [val_add_lt (by rw [val_add_lt (by rw [val_add_lt (by omega)]; omega)]; rw [val_add_lt (by omega)]; omega),
+      val_add_lt (by rw [val_add_lt (by omega)]; omega), val_add_lt (by omega), val_add_lt (by omega),
       lo12, br24, v3] at val
     change _ = dv.val + bridge.val * 16777216
     omega
-  · rw [enext, val_add (by rw [val_add (by omega)]; omega), val_add (by omega), v4]
+  · rw [enext, val_add_lt (by rw [val_add_lt (by omega)]; omega), val_add_lt (by omega), v4]
     omega
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
@@ -185,7 +161,8 @@ theorem Read.at (h : Active params events m r) {g : Limb} {x : Literal}
     have range := h.bound split (by simp only [Limb.split, total, h.live, off]; decide)
     simp only [Limb.split] at range
     rw [weak] at range
-    have short := le_of_range (Nat.le_of_lt lit.bound) range rfl
+    have count := lit.bound
+    have short : (cell r.cur (g.id + 2)).val ≤ index.val := le_of_range (by omega) rfl
     have value : cell r.cur g.value = 0 :=
       Stuck.gated_zero h (gate := k 1 +ₑ c (g.bit + 6) *ₑ k (-1)) (e := c g.value)
         (zs _ (by simp [Limb.zeros])) (by simp only [total, closed]; decide)
@@ -216,7 +193,7 @@ theorem stepMaximum (h : Active params events m r) {g : StepMaximum} {a b : F}
       (by simp only [total, h.live, ← copy, isBit]; decide)
     simp only at range
     rw [below] at range
-    have le := le_of_range aBound range rfl
+    have le : a.val ≤ b.val := le_of_range (by omega) rfl
     have value : cell r.cur (g.bit + 6) = b - a := by grind
     have same : a + (b - a) = b := by grind
     rw [value, same, max_eq_right le]
@@ -224,7 +201,7 @@ theorem stepMaximum (h : Active params events m r) {g : StepMaximum} {a b : F}
       (ss _ (by simp [StepMaximum.splits])) (by simp only [total, h.live, ← copy, isBit]; decide)
     simp only at range
     rw [above] at range
-    have le := le_of_range (Nat.le_of_lt bBound) range rfl
+    have le : b.val ≤ a.val := le_of_range (by omega) rfl
     have value : cell r.cur (g.bit + 6) = 0 := by grind
     have same : a + 0 = a := by grind
     rw [value, same, max_eq_left le]
