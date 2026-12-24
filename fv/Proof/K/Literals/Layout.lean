@@ -90,7 +90,7 @@ def Site.digitRequirements (s : Site) (i : Nat) : List Requirement :=
   let scalar := minus used nat
   let high := c (d + 15)
   let lastGate := c (d + 22)
-  [columnBit (d + 2),
+  [columnBit (d + 2), .zero ((live *ₑ c (d + 1)) -ₑ used),
     .split used (s.before i) (d + 3) (d + 4),
     .split pad (s.after i) (d + 5) (d + 6),
     .zero (pad *ₑ c d),

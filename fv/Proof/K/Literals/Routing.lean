@@ -22,7 +22,7 @@ private theorem chunk_route {key : OracleCircuit} {a : Air} {it : Interaction}
     simp only [Bool.and_eq_true, beq_iff_eq] at h
     exact .inr ⟨s, h.1.1, h.1.2, h.2⟩
 
-private theorem active_at {params : Array F} {a : Air} {r : Frame} {out : List Event}
+theorem active_at {params : Array F} {a : Air} {r : Frame} {out : List Event}
     {s : Site} (shape : s.check a = true) (accepted : row a params r = some out)
     (nonzero : cell r.cur 0 ≠ 0) : cell r.cur 0 = 1 := by
   have z := (row_total accepted).1 _ (of_decide_eq_true (List.all_eq_true.mp
