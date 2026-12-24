@@ -37,7 +37,7 @@ structure Inputs (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
   selected : ∀ {i u ty np nf : F}, UnitRequest events 245 [b, first, i, u, ty, np, nf] →
     ∀ g m ctor j, View.SourceRecord before groups (d.slot i) u.val (readExpr d traces ty)
       (.ctor g m ctor j nf.val) → SourceEntry.ctor g m ctor j nf.val ∈ src.entries
-  pins : View.AnnotationPins params traces d names first.val
+  pins : View.AnnotationPins params traces events d names first.val
   scope : Typing.BlockScope before p
   recursors : ∀ r ∈ p.recursors,
     Core.exprLpb r.constant.type ≤ p.original.numUniverses + p.original.large.toNat

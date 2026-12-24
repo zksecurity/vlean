@@ -71,7 +71,7 @@ theorem installed_of_header (inv : Checks key) (checked : InstallationChecks key
     (released : Gates.Released events r)
     (labels : Nat → ConLeche.Name) (isK : Nat → Bool)
     (rep : HeaderRest.Represents d traces r H T (H.publicBlock d traces r labels isK) w)
-    (pins : View.AnnotationPins params traces d hist (cell r.cur 80).val) :
+    (pins : View.AnnotationPins params traces events d hist (cell r.cur 80).val) :
     let p := H.publicBlock d traces r labels isK
     let b := cell r.cur 56
     let f := cell r.cur 80

@@ -16,19 +16,29 @@ local infixl:65 " +ₑ " => Swirl.Expr.add
 local infixl:65 " -ₑ " => Swirl.Expr.sub
 local infixl:70 " *ₑ " => Swirl.Expr.mul
 
-/-- Only the four pin assignments used by the annotation rows. A local
-name history and the signed setup limbs give the agreement. -/
-structure AnnotationPins (params : Array F) (traces : List (Option Trace)) (d : Decoders)
+/-- The actual slot read of the annotation row, with its publication rank. -/
+def EarlierSlot (events : List Event) (id : F) (first : Nat) : Prop :=
+  ∃ kind u ty v hv ax rank tail,
+    ((7, id :: kind :: u :: ty :: v :: hv :: ax :: rank :: tail), (1 : F)) ∈ events ∧
+    rank.val < first
+
+/-- Only slots read at a rank before the block need names in its history. -/
+structure AnnotationPins (params : Array F) (traces : List (Option Trace)) (events : List Event)
+    (d : Decoders)
     (names : History) (first : Nat) : Prop where
   signed : ∀ start ∈ [1552,1584,1616,1648], ∀ j < 8,
     cell params (start+1+2*j) = -cell params (start+2*j)
-  optParam : ∀ id rank, rank < first → Address.read traces id = ExportCore.paramDigest params 1552 →
+  optParam : ∀ id, EarlierSlot events id first →
+    Address.read traces id = ExportCore.paramDigest params 1552 →
     names (d.slot id) = some (.str .anonymous "optParam")
-  autoParam : ∀ id rank, rank < first → Address.read traces id = ExportCore.paramDigest params 1584 →
+  autoParam : ∀ id, EarlierSlot events id first →
+    Address.read traces id = ExportCore.paramDigest params 1584 →
     names (d.slot id) = some (.str .anonymous "autoParam")
-  outParam : ∀ id rank, rank < first → Address.read traces id = ExportCore.paramDigest params 1616 →
+  outParam : ∀ id, EarlierSlot events id first →
+    Address.read traces id = ExportCore.paramDigest params 1616 →
     names (d.slot id) = some (.str .anonymous "outParam")
-  semiOutParam : ∀ id rank, rank < first → Address.read traces id = ExportCore.paramDigest params 1648 →
+  semiOutParam : ∀ id, EarlierSlot events id first →
+    Address.read traces id = ExportCore.paramDigest params 1648 →
     names (d.slot id) = some (.str .anonymous "semiOutParam")
 
 variable {params : Array F} {events : List Event} {r : Frame} {row : LevelNorm.Member}
@@ -111,20 +121,21 @@ private theorem annotationRank {key : OracleCircuit} {pvs : List (Array F)}
     (slot : record row.selector 7 90 24 ∈ row.reads)
     (first : LevelNorm.natural row.selector 114 ∈ row.splits)
     (gap : splitAt row.selector ((k (-1) +ₑ (c 97 *ₑ k (-1))) +ₑ c 114) 122 ∈ row.splits) :
-    (cell r.cur 97).val < (cell r.cur 114).val ∧ Address.read traces (cell r.cur 90) = L.cols r.cur 106 8 := by
+    EarlierSlot events (cell r.cur 90) (cell r.cur 114).val ∧
+      Address.read traces (cell r.cur 90) = L.cols r.cur 106 8 := by
   have readSlot := live.record slot
   change ((7, cell r.cur 90 :: cell r.cur 91 :: cell r.cur 92 :: cell r.cur 93 :: cell r.cur 94 ::
     cell r.cur 95 :: cell r.cur 96 :: cell r.cur 97 :: _), (1 : F)) ∈ events at readSlot
   have rank := (Slot.owner_of_request batch owner readSlot).rankBound
-  exact ⟨(Range.lt28 rank (live.natBound first) (live.bound gap live.live)
-    (by simp only [splitAt, total]; grind)).1, Address.read_slot batch readSlot⟩
+  exact ⟨⟨_, _, _, _, _, _, _, _, readSlot, (Range.lt28 rank (live.natBound first) (live.bound gap live.live)
+    (by simp only [splitAt, total]; grind)).1⟩, Address.read_slot batch readSlot⟩
 
 theorem annRole_of_request {key : OracleCircuit} {pvs : List (Array F)}
     {heights : List (Option Nat)} {traces : List (Option Trace)} {d : Decoders}
     (batch : Batch key params pvs heights traces events)
     (checked : checkInventory key = true) (owner : Slot.checkOwner key = true)
     {b first i u : F} {names : History}
-    (pins : AnnotationPins params traces d names first.val)
+    (pins : AnnotationPins params traces events d names first.val)
     (sent : ((247, [b, first, i, u]), (1 : F)) ∈ events) :
     annotations names (d.slot i) = some u.val := by
   obtain ⟨row, among, r, live, msg⟩ :=
@@ -141,21 +152,21 @@ theorem annRole_of_request {key : OracleCircuit} {pvs : List (Array F)}
       (pins.signed _ (by decide)) (by decide) (by decide)
       (by intro j; fin_cases j <;> decide) (by intro j; fin_cases j <;> decide)
       (by intro j; fin_cases j <;> decide) left
-    simp [annotations, pins.optParam _ _ rank (address.trans pin)]
+    simp [annotations, pins.optParam _ rank (address.trans pin)]
   · have pin := annotationDigest live (start := 1584) (bit := 148) (aux := 417)
       (pins.signed _ (by decide)) (by decide) (by decide)
       (by intro j; fin_cases j <;> decide) (by intro j; fin_cases j <;> decide)
       (by intro j; fin_cases j <;> decide) right
-    simp [annotations, pins.autoParam _ _ rank (address.trans pin)]
+    simp [annotations, pins.autoParam _ rank (address.trans pin)]
   · have pin := annotationDigest live (start := 1616) (bit := 124) (aux := 403)
       (pins.signed _ (by decide)) (by decide) (by decide)
       (by intro j; fin_cases j <;> decide) (by intro j; fin_cases j <;> decide)
       (by intro j; fin_cases j <;> decide) left
-    simp [annotations, pins.outParam _ _ rank (address.trans pin)]
+    simp [annotations, pins.outParam _ rank (address.trans pin)]
   · have pin := annotationDigest live (start := 1648) (bit := 148) (aux := 417)
       (pins.signed _ (by decide)) (by decide) (by decide)
       (by intro j; fin_cases j <;> decide) (by intro j; fin_cases j <;> decide)
       (by intro j; fin_cases j <;> decide) right
-    simp [annotations, pins.semiOutParam _ _ rank (address.trans pin)]
+    simp [annotations, pins.semiOutParam _ rank (address.trans pin)]
 
 end VLean.K.Nested.View

@@ -64,7 +64,7 @@ structure Earlier (key : OracleCircuit) (params : Array F) (pvs : List (Array F)
   selected : ∀ {i u ty np nf : F}, Infer.Unit events 245 [block, first, i, u, ty, np, nf] →
     ∀ g m ctor j, View.SourceRecord before groups (d.slot i) u.val (readExpr d traces ty)
       (.ctor g m ctor j nf.val) → SourceEntry.ctor g m ctor j nf.val ∈ src.entries
-  pins : View.AnnotationPins params traces d hist first.val
+  pins : View.AnnotationPins params traces events d hist first.val
   auxiliary : Gates.SourceReads events d before groups ctors arity block first
 
 theorem certificate_of_header (checked : CertificateChecks key)
