@@ -223,6 +223,5 @@ theorem import_cores_of_checked {slots : Nat → Array SetupSlot} {key : OracleC
     exact import_core_of_opposite_count cover airMatches routing evaluated traceAt
       (List.mem_filter.mp hm).1 (.inr rfl) live opposite
 
-#print axioms import_cores_of_checked
 
 end VLean.K

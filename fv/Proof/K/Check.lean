@@ -2,7 +2,7 @@
 direct production DAG evaluation. Run with `lake env lean --run Proof/K/Check.lean`. -/
 import Proof.K.CandidateSlots
 import Proof.K.Compression.Check
-import Proof.K.Imports.Air
+import Proof.K.ImportRouting
 import Proof.K.Exports.Inventory
 
 set_option autoImplicit false
@@ -64,10 +64,12 @@ def checkConcrete : IO Unit := do
   Compression.checkConcrete
   let some key := Generated.decodeCircuitChecked (fun _ => #[])
     | throw (IO.userError "K DAG decoding failed")
-  let some candidate := Generated.decodeCircuitChecked Generated.candidateSlots
+  let some candidate := Generated.decodeCheckedKernel Generated.candidateSlots
     | throw (IO.userError "K candidate slot decoding failed")
   unless importsAirMatches candidate do
     throw (IO.userError "K candidate AIR 2 differs from the imports proof")
+  unless importRoutingMatches candidate do
+    throw (IO.userError "K import routing count check failed")
   unless Exports.checkInventory candidate do
     throw (IO.userError "K export AIR inventory changed")
   IO.println "Matched AIRs 2–5 and every local ExportTree participant in the K candidate key"

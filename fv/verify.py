@@ -583,6 +583,17 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.derived_batches",
             "VLean.EndToEnd.soundness_of_kernel",
         ],
+        "Proof.K.SetupLogged": [
+            "VLean.K.setupParams_logged_of_mem_support",
+            "VLean.K.setupParams_header80_zero_of_mem_support",
+            "VLean.K.setupParams_header80_one_of_mem_support",
+            "VLean.K.setupParams_header81_of_mem_support",
+            "VLean.K.setupParams_header85_of_mem_support",
+            "VLean.K.setupParams_header86_of_mem_support",
+        ],
+        "Proof.K.ImportRouting": [
+            "VLean.K.import_cores_of_checked",
+        ],
         "Proof.K.Imports.Air": [
             "VLean.K.importsAir_of_matches",
         ],
