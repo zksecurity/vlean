@@ -103,6 +103,29 @@ theorem isK_eq (h : Active params events (rule t) r)
     revert large recursive
     decide
 
+/-- The K flag of the row's message is a bit, the K flag of the member. -/
+theorem hashK_eq (h : Active params events (rule t) r)
+    (loop : Loop annotations Δ d traces events log (site t r) cs minors) :
+    (site t r).hashK = if (member d traces name t r cs).isK then 1 else 0 := by
+  cases t with
+  | positive => rfl
+  | prop =>
+    have flag := loop.recursive
+    change cell r.cur 206 = _ at flag
+    have eq := h.poly (e := c 104 *ₑ (k 1 +ₑ c 206 *ₑ k (-1)) -ₑ c 207) (by decide)
+    have large := largeFlag_eq h
+    change cell r.cur 104 = _ at large
+    change cell r.cur 207 = if decide (cell r.cur 207 = 1) then 1 else 0
+    simp only [total] at eq
+    rw [flag, large] at eq
+    have value : cell r.cur 207 = (if isLarge .prop r then 1 else 0) *
+        (1 + (if cs.any (·.form.isRecursive) then 1 else 0) * -1) := by grind
+    rw [value]
+    generalize isLarge .prop r = large
+    generalize cs.any (·.form.isRecursive) = recursive
+    revert large recursive
+    decide
+
 /-- The recursor's type has the shape of a direct recursor over the loop's
 minor premises, and its own type is a sort in the staged context. -/
 theorem recursorShape (batch : Batch key params pvs heights traces events)
