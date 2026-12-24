@@ -1,3 +1,5 @@
+import Proof.K.Nested.Gates.Check
+import Proof.K.Nested.SealMembers.Check
 import Proof.K.Nested.HeaderRest.Check
 import Proof.K.Slot.QuotientNames
 import Proof.K.Nested.Generator.Check
@@ -283,6 +285,8 @@ def checkConcrete : IO Unit := do
   Nested.Typing.checkConcrete candidate
   Nested.Apart.checkConcrete candidate
   Nested.Header.checkConcrete candidate
+  Nested.Gates.checkConcrete candidate
+  Nested.SealMembers.checkConcrete candidate
   Nested.HeaderRest.checkConcrete candidate
   Nested.Generator.checkConcrete candidate
   Nested.Iota.checkConcrete candidate

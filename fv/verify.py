@@ -3092,6 +3092,39 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Nested.HeaderRest.outsideCls",
             "VLean.K.Nested.HeaderRest.outsideArrays",
         ],
+        "Proof.K.Nested.Formation.Classes": [
+            "VLean.K.Nested.Formation.major_of_literal",
+            "VLean.K.Nested.Formation.majors",
+            "VLean.K.Nested.Formation.classResults",
+        ],
+        "Proof.K.Nested.SealMembers": [
+            "VLean.K.Nested.SealMembers.reads_of_setting",
+            "VLean.K.Nested.SealMembers.reads_of_batch",
+            "VLean.K.Nested.SealMembers.memberClauses_of_batch",
+            "VLean.K.Nested.SealMembers.memberClauses_of_header",
+        ],
+        "Proof.K.Nested.SealMembers.Clauses": [
+            "VLean.K.Nested.SealMembers.MemberClauses.of_certificate",
+            "VLean.K.Nested.SealMembers.MemberClauses.parameters",
+            "VLean.K.Nested.SealMembers.memberClauses_of_requests",
+        ],
+        "Proof.K.Nested.SealMembers.Witness": [
+            "VLean.K.Nested.SealMembers.premises_satisfiable",
+        ],
+        "Proof.K.Nested.Gates": [
+            "VLean.K.Nested.Gates.Clauses.of_certificate",
+            "VLean.K.Nested.Gates.clauses_of_released",
+            "VLean.K.Nested.Gates.certified_of_checked_batch",
+        ],
+        "Proof.K.Nested.Gates.Requests": [
+            "VLean.K.Nested.Gates.groups_of_certified",
+            "VLean.K.Nested.Gates.requests_of_group",
+            "VLean.K.Nested.Gates.released_of_certified",
+            "VLean.K.Nested.Gates.gates_of_certified",
+        ],
+        "Proof.K.Nested.Gates.Witness": [
+            "VLean.K.Nested.Gates.meanings_satisfiable",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
