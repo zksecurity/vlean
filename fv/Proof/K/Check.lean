@@ -22,6 +22,7 @@ import Proof.K.Literals.Layout
 import Proof.K.Instantiation.Inventory
 import Proof.K.Abstraction.Rows
 import Proof.K.Spine.Rows
+import Proof.K.Arrays.Equality
 import Proof.K.Judgment.Binders.Rows
 import Proof.K.LevelHash.Routing
 import Proof.K.Slot.Inventory
@@ -170,9 +171,10 @@ def checkConcrete : IO Unit := do
   unless Judgment.Application.checkInventory candidate do
     throw (IO.userError "K application rule layout changed")
   IO.println "Matched the Check and Infer application rules in AIRs 138, 139 and 148"
-  unless Judgment.Equality.checkEquality candidate && Judgment.Equality.checkMutations candidate do
+  unless Arrays.Equality.checkInventory candidate && Judgment.Equality.checkEquality candidate &&
+      Judgment.Equality.checkMutations candidate do
     throw (IO.userError "K DefEq rows or their mutation controls failed")
-  IO.println "Matched twelve DefEq providers and rejected eleven invalid key variants"
+  IO.println "Matched fourteen DefEq providers, checked universe list comparison and rejected fourteen invalid key variants"
   unless LevelHash.checkInventory candidate do
     throw (IO.userError "K level or level array hash layout changed")
   IO.println "Matched LevelHash, LevelsHash and LevelChain providers"

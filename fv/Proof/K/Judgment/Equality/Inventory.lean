@@ -1,7 +1,7 @@
 import Proof.K.Judgment.Requests
 
-/-! Static requirements on six DefEq rule AIRs of the exported K circuit:
-symmetry (171), reduction (172), application (173), binders (174 and 175) and sorts (176).
+/-! Static requirements on seven DefEq rule AIRs of the exported K circuit:
+symmetry (171), reduction (172), application (173), binders (174 and 175) sorts (176) and constants (177).
 Columns and polynomials follow `Rule::equality`, `Rule::strict`,
 `Rule::premise_when`, `Rule::defeq_optional` and `Rule::defeq_conclusion`
 in `crates/vlean-circuit/src/rule.rs`, with `Spec::lt`, `Spec::is_zero`
@@ -154,7 +154,26 @@ def binder (lam : Bool) : Rule :=
       (if lam then [childSplit 138 120 142 143 144, childSplit 138 120 145 146 147,
         childSplit 150 120 151 152 153] else []) }
 
-def rules : List Rule := [symm, red, app, sort, binder true, binder false]
+/-- For definition and theorem slots the arrays must be identical.
+The zero indicators for slot kinds one and two enforce this condition. -/
+def constant : Rule where
+  header := ⟨177, 1, 10, 43, 63, 58, 59, 60⟩
+  zeros :=
+    [eq 2 (.lit 3), eq 3 (.cur 19), eq 4 (.cur 46),
+     eq 11 (.lit 3), eq 12 (.cur 19), eq 13 (.cur 52),
+     guardedZero 0 (.cur 6), guardedZero 0 (.cur 15),
+     guardedZero 0 (.mul (.add (.cur 46) (.mul (.cur 52) (.lit (-1)))) (.cur 64)),
+     guardedZero 0 (.sub (.mul (.add (.lit (-1)) (.cur 20)) (.cur 67))
+       (.add (.lit 1) (.mul (.cur 66) (.lit (-1))))),
+     guardedZero 0 (.mul (.cur 66) (.add (.lit 1) (.mul (.cur 64) (.lit (-1))))),
+     guardedZero 0 (.sub (.mul (.add (.lit (-2)) (.cur 20)) (.cur 69))
+       (.add (.lit 1) (.mul (.cur 68) (.lit (-1))))),
+     guardedZero 0 (.mul (.cur 68) (.add (.lit 1) (.mul (.cur 64) (.lit (-1)))))]
+  reads := [record 3 1 9, record 3 10 9, record 7 19 24,
+    ⟨23, [.cur 46, .cur 52, .cur 70], .cur 0, 1⟩]
+  splits := []
+
+def rules : List Rule := [symm, red, app, sort, binder true, binder false, constant]
 
 def Rule.matches (rule : Rule) (a : Air) : Bool :=
   a.id == rule.header.air &&
@@ -198,6 +217,10 @@ def checkMutations (key : OracleCircuit) : Bool :=
   !checkEquality (dropZero 173 (eq 4 (.cur 40))) &&
   !checkEquality (dropZero 176 (eq 12 (.cur 36))) &&
   !checkEquality (dropRead 176 ⟨142, [.cur 29, .cur 19], .cur 0, 1⟩) &&
+  !checkEquality (dropRead 174 ⟨18, [.cur 81, .cur 19, .cur 142], .cur 138, 1⟩) &&
+  !checkEquality (dropZero 175 (eq 95 (.cur 44))) &&
+  !checkEquality (dropZero 177 (guardedZero 0 (.mul (.cur 68)
+    (.add (.lit 1) (.mul (.cur 64) (.lit (-1))))))) &&
   !checkEquality (edit 173 fun a => { a with id := 174 })
 
 /-- The providers of a rule AIR in the routing inventory: mode zero under

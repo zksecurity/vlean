@@ -37,6 +37,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   ranks : Ranks.checkProviderInventory key = true
   inferRule : checkInferFromCheck key = true
   leaves : checkLeaves key = true
+  levelEq : Arrays.Equality.checkInventory key = true
   equalities : Equality.checkEquality key = true
   binders : Binders.checkInventory key = true
   apps : Application.checkInventory key = true
@@ -48,6 +49,7 @@ structure Inventory (key : OracleCircuit) : Prop where
 interpretation. Literal payloads are part of the closed expression reads. -/
 structure StoreFacts (d : Decoders) (refs : Expressions.References) (log : Log)
     (traces : List (Option Trace)) (events : List Event) : Prop where
+  arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel
   agrees : d.Agrees traces events
   external : OpenExpr.ExternalReads d refs log traces events
   succ : ∀ {i x y p zero pos : F}, ((4, [i, 2, x, y, p, zero, pos]), (1 : F)) ∈ events →
@@ -100,7 +102,7 @@ theorem storeFacts_of_batch (inv : Inventory key)
   have agrees : localRead.Agrees traces events :=
     Arrays.agrees batch inv.levels inv.arrays localRead
   have den := Arrays.levels batch inv.levels
-  refine ⟨agrees, ⟨?_, references.slot, references.levels⟩, ?_, ?_⟩
+  refine ⟨fun _ => rfl, agrees, ⟨?_, references.slot, references.levels⟩, ?_, ?_⟩
   · exact fun req => ClosedExpr.reads_of_request batch agrees replay good compress
       inv.closedRows inv.closedHashes inv.commitments inv.expressions references literal req
   · exact fun req => Arrays.level_succ batch inv.levels req
@@ -130,6 +132,7 @@ theorem judgments_of_batch
       Γ.1.eagerReduce (refs.slot address) = true → address = ExportCore.paramDigest params 912)
     (guards : Equality.ShapeGuards (d.reading traces) Γ events)
     (norms : Equality.LevelNorms (d.reading traces) events)
+    (kinds : Equality.SlotKinds Γ.1 d events)
     (rules : Remaining key params pvs traces events (d.reading traces) Γ (2 ^ 28)) :
     Point.Below key params pvs traces events (d.reading traces) Γ (2 ^ 28) ∧
     ∀ e, Exported log events e → Meaning Γ (readDigest log refs) log e := by
@@ -147,7 +150,8 @@ theorem judgments_of_batch
     (fun _ h => h) inv.inferRule routing inv.leaves leaves inv.judgments
     inv.apps inv.single inv.reductions inv.lets inv.binders localStore inst
     (Abstraction.readsAbs localStore inv.abs) imax pinned replay
-    inv.equalities (batch.readsTerms inv.expressions store.agrees) guards norms rules
+    inv.equalities (batch.readsTerms inv.expressions store.agrees) guards norms
+    inv.levelEq store.arrays kinds rules
   exact ⟨rows, fun _ e => e.of_rows good operands routing rows⟩
 
 end VLean.K.Judgment

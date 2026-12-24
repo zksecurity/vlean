@@ -76,6 +76,9 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (replay : ExportCore.SetupReplay arena params log)
     (equalities : Equality.checkEquality key = true) (terms : Equality.ReadsTerms (dec.reading traces) events)
     (guards : Equality.ShapeGuards (dec.reading traces) Γ events) (norms : Equality.LevelNorms (dec.reading traces) events)
+    (levelEq : Arrays.Equality.checkInventory key = true)
+    (arrays : ∀ i, dec.readLevels i = (Arrays.Kind.level.read traces i).map dec.readLevel)
+    (kinds : Equality.SlotKinds Γ.1 dec events)
     (steps : Remaining key params pvs traces events (dec.reading traces) Γ limit) :
     Below key params pvs traces events (dec.reading traces) Γ limit := by
   suffices ∀ n ≤ limit, Below key params pvs traces events (dec.reading traces) Γ n from this limit le_rfl
@@ -142,7 +145,7 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       have ih := earlier.mono (Nat.le_of_lt_succ lt)
       by_cases supported : route.air ∈ Equality.solved
       · exact Equality.defeq_of_rule localStore inst buses routing equalities terms guards norms
-          provider supported ih
+          levelEq arrays kinds provider supported ih
       exact steps.defeq (lt.trans_le le) ih provider imported supported
 
 end Judgment

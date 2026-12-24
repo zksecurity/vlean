@@ -39,6 +39,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
       Γ events)
     (norms : K.Judgment.Equality.LevelNorms ((decoder key params events slot w.traces).reading w.traces)
       events)
+    (kinds : K.Judgment.Equality.SlotKinds Γ.1 (decoder key params events slot w.traces) events)
     (steps : K.Judgment.Remaining key params w.publicValues w.traces events
       ((decoder key params events slot w.traces).reading w.traces) Γ (2 ^ 28))
     (previous : Admits prior Γ) (standard : StandardAxiomsOnly prior)
@@ -75,7 +76,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
   rw [← address] at fresh
   have closed := requests.closed evaluated keyOk.slots keyOk.expressions store.agrees
   have rows := (K.Judgment.judgments_of_batch inventory evaluated replay batch.logged good
-    store (batch.imported keyOk.toKeyChecks imported) imax eager guards norms steps).1
+    store (batch.imported keyOk.toKeyChecks imported) imax eager guards norms kinds steps).1
   obtain ⟨_, _, _, _, _, _, _, _, run, _, iface, _⟩ := statement
   have info := (provider.theorem_preimages keyOk.point member selected batch.logged).2
   rw [iface] at info
