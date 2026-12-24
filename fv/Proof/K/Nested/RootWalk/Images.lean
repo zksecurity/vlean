@@ -427,4 +427,51 @@ theorem npImgArr_of_request
         simp only [readA, Shift.readTerms, snoc, List.map_append, List.map_cons, List.map_nil, none']
         rfl
 
+/-- Every NpCtorNf request computes con-leche's `nestCtorNf` for each frame
+stack whose key terms the request carries. -/
+theorem npCtorNf_of_request
+    (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
+    (checks : HelperChecks key) (arrays : checkImg key = true) (inventory : checkCtorNf key = true)
+    (reads : Outside events d traces block first B K) {pK pH pB hi us ds i nds cur rds rty : F}
+    (sent : Unit events 291 [block, first, pK, pH, pB, hi, us, ds, i, nds, cur, rds, rty])
+    (prog : List ConLeche.NestHole) (stack : readA B d traces pK = prog.reverse.map keyTerm)
+    (cv : ConLeche.ConstantVal) (named : cv.name = name d i) :
+    ConLeche.nestCtorNf K.ctx prog hi.val (readL B traces us) (readA B d traces ds) cv
+        (readA B d traces nds) (readE B d traces cur) =
+      ⟨name d i, readL B traces us, readA B d traces rds, readE B d traces rty⟩ := by
+  obtain ⟨m, among, r, live, payload⟩ :=
+    provider_of_request store.batch inventory (by decide : 291 ≠ 2) sent
+  simp only [ctorNfMembers, List.mem_singleton] at among
+  subst among
+  change [_, _, _, _, _, _, _, _, _, _, _, _, _] = _ at payload
+  simp only [total, List.cons.injEq, and_true] at payload
+  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := payload
+  obtain ⟨nP, _⟩ := reads.counts (live.request (bus := 222)
+    (message := [c 93, c 149, c 236, c 219, c 284, c 188, c 185, c 207, c 198, c 213, c 201, c 204,
+      c 210, c 216, c 245, c 264, c 182, c 255]) (by decide))
+  obtain ⟨_, _, _, _, names, _⟩ := reads.header (live.request (bus := 223)
+    (message := [c 93, c 149, c 222, c 166, c 271, c 229, c 152, c 176, c 258, c 239, c 159, c 287,
+      c 248, c 191]) (by decide))
+  have count : (readN B d traces (cell r.cur 287)).length = (cell r.cur 291).val ∧
+      (cell r.cur 291).val < 2 ^ 28 := names_length store live (start := 287) (by decide)
+  have depth : (readA B d traces (cell r.cur 315)).length = (cell r.cur 319).val ∧
+      (cell r.cur 319).val < 2 ^ 28 := Apart.array_length store live (start := 315) (by decide)
+  have table := (npImgArr_of_request store checks arrays reads (live.request (bus := 290)
+    (message := [c 93, c 149, c 315, c 308, c 301, c 284 +ₑ c 291 +ₑ c 319, c 86]) (by decide))
+    prog stack).2
+  have closed := close_of_request (B := B) store checks (live.request (bus := 172)
+    (message := [c 294, k 0, c 173, c 109, c 100]) (by decide))
+  have type := repF_of_request (B := B) store checks (live.request (bus := 176)
+    (message := [c 100, c 86, c 329]) (by decide))
+  have mapped := mapRep_of_request (B := B) store checks (live.request (bus := 175)
+    (message := [k 7, k 0, k 0, k 0, c 86, c 278, c 142, c 322]) (by decide))
+  simp only [total] at nP names table closed type mapped
+  rw [stack, List.length_map, List.length_reverse] at depth
+  have top : (cell r.cur 284 + cell r.cur 291 + cell r.cur 319).val = K.ctx.hiAt prog.length := by
+    rw [val_add_three (live.natBound (col := 284) (by decide)) count.2 depth.2, hiAt_eq, nP, ← names,
+      count.1, depth.1]
+  rw [table, top, tableAt_full] at type mapped
+  rw [type, mapped, closed]
+  simp only [ConLeche.nestCtorNf, named]
+
 end VLean.K.Nested.RootWalk

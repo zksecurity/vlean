@@ -185,6 +185,11 @@ theorem gap_val {left right gap : F} (small : left.val < 2 ^ 29) (range : gap.va
   have val := congrArg Fin.val sum
   rwa [Fin.val_add, Nat.mod_eq_of_lt (by omega)] at val
 
+theorem val_add_three {x y z : F} (hx : x.val < 2 ^ 28) (hy : y.val < 2 ^ 28) (hz : z.val < 2 ^ 28) :
+    (x + y + z).val = x.val + y.val + z.val := by
+  have base : (x + y).val = x.val + y.val := by rw [Fin.val_add, Nat.mod_eq_of_lt (by omega)]
+  rw [Fin.val_add, base, Nat.mod_eq_of_lt (by omega)]
+
 /-- Checked layouts of the helper providers. -/
 structure HelperChecks (key : OracleCircuit) : Prop where
   apart : Apart.HelperChecks key
@@ -247,6 +252,17 @@ theorem terms_concat
     readA B d traces out = readA B d traces xs ++ readA B d traces ys := by
   have read := Judgment.Stuck.readsConcat store checks.apart.infer.concat sent
   simp only [readA, Shift.readTerms, read, List.map_append]
+
+/-- Closing a telescope is con-leche's `closeTelescope`. -/
+theorem close_of_request
+    (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
+    (checks : HelperChecks key) {ds i body out : F} (sent : Unit events 172 [ds, 0, i, body, out]) :
+    readE B d traces out =
+      ConLeche.closeTelescope (readA B d traces ds) i.val (readE B d traces body) := by
+  have read := Close.npClose_of_request store false checks.close checks.apart.infer.get checks.range
+    B.names (by exact sent)
+  rw [readE, read, ← Core.Families.Nested.PublicCheck.closeAt_tele]
+  rfl
 
 theorem array_empty
     (store : Store key params pvs heights traces events (Arrays.withLevels d traces))
