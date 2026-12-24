@@ -146,6 +146,19 @@ theorem universes_val (sup : Support key params pvs heights traces events d)
   rw [(reads_block sealed at_).numUniverses, sup.levels, ← length]
   simp [Arrays.readLevels]
 
+/-- The universe count 235 of a recursor's slot has one more parameter when the
+block has large elimination. -/
+theorem recursor_universes (sup : Support key params pvs heights traces events d)
+    (sealed : Seal.Block key params pvs d traces events r es) (at_ : es[i]? = some e) :
+    (block d traces labels r es).numUniverses + (block d traces labels r es).large.toNat =
+      (cell e.row.2.cur 235).val := by
+  obtain ⟨count, bound⟩ := universes_val (labels := labels) sup sealed at_
+  have facts := (sealed.placed e (List.mem_of_getElem? at_)).facts
+  have flag := Member.bit_val facts.large_bit
+  have small := Bool.toNat_le (decide (cell e.row.2.cur 124 = 1))
+  rw [(reads_block sealed at_).large, ← flag, count, facts.universes, Fin.val_add]
+  omega
+
 /-- Every entry of the decoded block is stored at the rank of the seal. -/
 theorem stored (sup : Support key params pvs heights traces events d)
     (sealed : Seal.Block key params pvs d traces events r es) {x : Families.Entry}
@@ -188,12 +201,7 @@ theorem stored (sup : Support key params pvs heights traces events d)
     · rw [← placed.rank, ← placed.facts.recursor_rank, ← placed.facts.recursor_value, kindTag,
         ← placed.facts.recursor]
       exact record
-    · obtain ⟨count, bound⟩ := universes_val (labels := labels) sup sealed at_
-      have flag := Member.bit_val placed.facts.large_bit
-      have small := Bool.toNat_le (decide (cell e.row.2.cur 124 = 1))
-      change (block d traces labels r es).numUniverses + (block d traces labels r es).large.toNat = _
-      rw [(reads_block sealed at_).large, ← flag, count, placed.facts.universes, Fin.val_add]
-      omega
+    · exact recursor_universes sup sealed at_
 
 /-! ### The types before the block -/
 
