@@ -2,11 +2,13 @@ import Proof.K.Judgment.Projection.Rows
 import Proof.K.Judgment.Constants
 import Proof.K.Spine
 
-/-! Interpretation of the helper requests of a projection typing row. The
-declaration tables and the two projection helpers are isolated here as
-statements about the unit requests that the row actually sends. Every
-ranked statement receives the provider matched by the request and the
-induction hypothesis below the requested rank. -/
+/-! Interpretation of the helper requests of a projection typing row. Every
+statement is about the unit requests that the row actually sends. A ranked
+statement receives the induction hypothesis below the requested rank. The
+declaration tables and the plain universe substitution are collected in
+`Lookups`. Concatenation, the projection result and the projection guard
+are stated here and derived from their provider rows in `Concat`, `Result`
+and `Guard`. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Projection
@@ -52,13 +54,11 @@ def ReadsCtorData (key : OracleCircuit) (params : Array F) (pvs : List (Array F)
     Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
     Γ.2.ctorData (d.slot ctor) np.val nf.val rank.val
 
-/-- The universe count of a declaration is the arity at which its type is
-available. Only the types requested on bus 24 are concerned. -/
-def ReadsUniverseCount (d : Decoders) (traces : List (Option Trace)) (events : List Event)
-    (Γ : Context) : Prop :=
-  ∀ {slot arity ty rank : F}, ((24, [slot, arity, ty, rank]), (1 : F)) ∈ events →
-    Γ.1.constType (d.slot slot) arity.val (readExpr d traces ty) rank.val →
-    Γ.2.universeCount (d.slot slot) = arity.val
+/-- The universe count is read from the same row as the identifier on bus
+7, as the third field of the slot record. -/
+def ReadsSlotUniverses (d : Decoders) (Γ : Context) (events : List Event) : Prop :=
+  ∀ {slot kind u : F} {tail : List F}, ((7, slot :: kind :: u :: tail), (1 : F)) ∈ events →
+    Γ.2.universeCount (d.slot slot) = u.val
 
 /-- Bus 88, `Rule::projection_result`: the inductive, the projected term,
 the family instance, the constructor type, the parameters followed by the
@@ -88,19 +88,15 @@ def ReadsProjectionGuard (key : OracleCircuit) (params : Array F) (pvs : List (A
     ProjectionGuard (Infer Γ.1 Γ.2) (Red Γ.1 Γ.2) (readExpr d traces tyK) (d.readLevels us)
       np.val i.val
 
-/-- The interpretations of other buses used by the two projection rows. -/
-structure Reads (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
+/-- The lookups of the two projection rows that are not interpreted here:
+the four declaration tables and the plain universe substitution. -/
+structure Lookups (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) : Prop where
-  levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel
-  linst : Constants.ReadsLInstS d traces events
-  constType : Constants.ReadsConstType key params pvs traces events d Γ
-  universes : ReadsUniverseCount d traces events Γ
+  universes : ReadsSlotUniverses d Γ events
   ctorOf : ReadsCtorOf d Γ events
-  concat : ReadsConcat d traces events
   indData : ReadsIndData key params pvs traces events d Γ
   ctorData : ReadsCtorData key params pvs traces events d Γ
-  result : ReadsProjResult key params pvs traces events d Γ
-  guard : ReadsProjectionGuard key params pvs traces events d Γ
+  plain : ReadsLInst d traces events
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}

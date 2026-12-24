@@ -67,44 +67,44 @@ private def typingMatches (key : OracleCircuit) (air bus : Nat) : Bool :=
 /-- Both typing layouts, the rank certificates of the declaration type and
 helper buses, the slot record behind every declaration type provider and
 the two providers of the spine bus. -/
-def checkInventory (key : OracleCircuit) : Bool :=
+def checkTyping (key : OracleCircuit) : Bool :=
   typingMatches key 153 18 && typingMatches key 154 19 &&
   Constants.checkDeclarationRanks key && checkRanks key && Slot.checkTypes key &&
   Spine.checkInventory key
 
-#guard Generated.candidateCircuit.any checkInventory
+#guard Generated.candidateCircuit.any checkTyping
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {traces : List (Option Trace)} {events : List Event}
 
-theorem layout_matches (inventory : checkInventory key = true) :
+theorem layout_matches (inventory : checkTyping key = true) :
     (layout 153 18).matches key = true ∧ (layout 154 19).matches key = true := by
-  simp only [checkInventory, typingMatches, Bool.and_eq_true] at inventory
+  simp only [checkTyping, typingMatches, Bool.and_eq_true] at inventory
   exact ⟨inventory.1.1.1.1.1.1, inventory.1.1.1.1.2.1⟩
 
-theorem declarationRanks (inventory : checkInventory key = true) :
+theorem declarationRanks (inventory : checkTyping key = true) :
     Constants.checkDeclarationRanks key = true := by
-  simp only [checkInventory, Bool.and_eq_true] at inventory
+  simp only [checkTyping, Bool.and_eq_true] at inventory
   exact inventory.1.1.1.2
 
-theorem ranked (inventory : checkInventory key = true) {bus : Nat} (mem : bus ∈ rankedBuses) :
+theorem ranked (inventory : checkTyping key = true) {bus : Nat} (mem : bus ∈ rankedBuses) :
     checkRanked key bus = true := by
-  simp only [checkInventory, Bool.and_eq_true] at inventory
+  simp only [checkTyping, Bool.and_eq_true] at inventory
   exact List.all_eq_true.mp inventory.1.1.2 bus mem
 
-theorem slotTypes (inventory : checkInventory key = true) : Slot.checkTypes key = true := by
-  simp only [checkInventory, Bool.and_eq_true] at inventory
+theorem slotTypes (inventory : checkTyping key = true) : Slot.checkTypes key = true := by
+  simp only [checkTyping, Bool.and_eq_true] at inventory
   exact inventory.1.2
 
-theorem spines (inventory : checkInventory key = true) : Spine.checkInventory key = true := by
-  simp only [checkInventory, Bool.and_eq_true] at inventory
+theorem spines (inventory : checkTyping key = true) : Spine.checkInventory key = true := by
+  simp only [checkTyping, Bool.and_eq_true] at inventory
   exact inventory.2
 
 /-- Read the checked requirements of a live provider row of AIR 153 on the
 Check bus or of AIR 154 on the Infer bus. -/
 theorem of_provider {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat}
     {out : List Event} {air bus : Nat} {x y rank : F}
-    (inventory : checkInventory key = true) (routing : Routing key params pvs traces events)
+    (inventory : checkTyping key = true) (routing : Routing key params pvs traces events)
     (provider : ProviderRow key route a params pvs traces trace pv j out events bus [x,y,rank])
     (selected : route.air = air) (site : (air = 153 ∧ bus = 18) ∨ (air = 154 ∧ bus = 19)) :
     let r := frameAt trace pv j

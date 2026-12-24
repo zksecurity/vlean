@@ -1,19 +1,32 @@
-import Proof.K.Judgment.Projection.Stores
+import Proof.K.Judgment.Projection.Result
+import Proof.K.Judgment.Projection.Guard
+import Proof.K.Judgment.Projection.Concat
 
 /-! The projection cases of the simultaneous K judgment induction, AIR 153
 on the Check bus and AIR 154 on the Infer bus. Both rows build the same
 `ProjectionRows.TypeRow`, with the judgment on the projected term in the
 grade of the conclusion. That judgment and the optional reduction of its
-type come from the induction hypothesis at strictly smaller ranks. The
-declaration tables, array concatenation and the two projection helpers are
-read through `Reads`, at the ranks of the row's own requests. -/
+type come from the induction hypothesis at strictly smaller ranks.
+
+The projection result with its cursor, the projection guard with its field
+prefix and Pi tail, and array concatenation are derived from their provider
+rows. The declaration tables and the plain universe substitution are read
+through `Lookups`, at the ranks of the row's own requests. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Projection
 open Swirl Core Core.Families Expressions JudgmentRouting
-open Application (Store)
+open Application (Store ReadsInst)
 local notation "c" => Swirl.Expr.cur
 local notation "litE" => Swirl.Expr.lit
+
+/-- The inventory consumed by the two projection cases: the typing rows,
+and the rows of the result, cursor, guard, field prefix, Pi tail and
+concatenation helpers. -/
+def checkInventory (key : OracleCircuit) : Bool :=
+  checkTyping key && checkResult key && checkGuard key && checkConcat key
+
+#guard Generated.candidateCircuit.any checkInventory
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
@@ -24,9 +37,15 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
 /-- The typing row of `Rule::projection_type`, given the judgment on the
 projected term in the grade of the conclusion. -/
 private theorem typeRow (h : Rule.Active (layout air bus) params events r)
-    (inventory : checkInventory key = true) (routing : Routing key params pvs traces events)
+    (inventory : checkTyping key = true) (routing : Routing key params pvs traces events)
     (store : Store key params pvs heights traces events d)
-    (reads : Reads key params pvs traces events d Γ)
+    (arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
+    (levelInst : Constants.ReadsLInstS d traces events)
+    (declarations : Constants.ReadsConstType key params pvs traces events d Γ)
+    (lookups : Lookups key params pvs traces events d Γ)
+    (concat : ReadsConcat d traces events)
+    (results : ReadsProjResult key params pvs traces events d Γ)
+    (guards : ReadsProjectionGuard key params pvs traces events d Γ)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 174).val)
     {typing : VLean.Expr → VLean.Expr → Prop}
     (major : typing (readExpr d traces (cell r.cur 165)) (readExpr d traces (cell r.cur 1))) :
@@ -46,16 +65,16 @@ private theorem typeRow (h : Rule.Active (layout air bus) params events r)
     h.col (v := c 93) (by simp [layout, Rule.Layout.reqs])
   have indicesNil : Arrays.readArray d traces (cell r.cur 96) = [] :=
     List.length_eq_zero_iff.mp (by rw [indexCount, noIndices]; rfl)
-  have levelCount := levelCount h store reads.levels
+  have levelCount := levelCount h store arrays
   -- The family instance is the inductive applied to parameters and indices.
   have spine := Spine.readsSpine store (spines inventory)
     (request h (cols := [68, 84, 149]) (by simp [layout, Rule.Layout.reqs]))
   have typeArgs : Arrays.readArray d traces (cell r.cur 149) =
       Arrays.readArray d traces (cell r.cur 130) ++ Arrays.readArray d traces (cell r.cur 96) :=
-    reads.concat (request h (cols := [130, 96, 149]) (by simp [layout, Rule.Layout.reqs]))
+    concat (request h (cols := [130, 96, 149]) (by simp [layout, Rule.Layout.reqs]))
   have args : Arrays.readArray d traces (cell r.cur 19) =
       Arrays.readArray d traces (cell r.cur 130) ++ Arrays.readArray d traces (cell r.cur 77) :=
-    reads.concat (request h (cols := [130, 77, 19]) (by simp [layout, Rule.Layout.reqs]))
+    concat (request h (cols := [130, 77, 19]) (by simp [layout, Rule.Layout.reqs]))
   rw [head h store, typeArgs] at spine
   -- The type of the inductive at the universe arity of the instance.
   have familyReq : ((24, [cell r.cur 26, cell r.cur 156, cell r.cur 29, cell r.cur 181]),
@@ -67,9 +86,13 @@ private theorem typeRow (h : Rule.Active (layout air bus) params events r)
       L.cols r.cur 30 20), (1 : F)) ∈ events :=
     request h (cols := List.range' 26 24) (by simp [layout, Rule.Layout.reqs])
   obtain ⟨_, _, familyRow⟩ := slotRow store.batch familySlot
-  have familyType := reads.constType familyReq familyRow familyProvider
+  have familyType := declarations familyReq familyRow familyProvider
     (below h familyBound (by simp [layout, Rule.Layout.reqs]) ih)
-  have universes := reads.universes familyReq familyType
+  have sameCount : cell r.cur 28 = cell r.cur 156 :=
+    h.col (v := c 156) (by simp [layout, Rule.Layout.reqs])
+  have universes : Γ.2.universeCount (d.slot (cell r.cur 26)) = (cell r.cur 156).val := by
+    rw [← sameCount]
+    exact lookups.universes familySlot
   -- The type of the constructor. Its provider reads the constructor's slot
   -- record, so the type column of the row's own slot read is the same.
   have ctorReq : ((24, [cell r.cur 103, cell r.cur 156, cell r.cur 50, cell r.cur 202]),
@@ -81,7 +104,7 @@ private theorem typeRow (h : Rule.Active (layout air bus) params events r)
       L.cols r.cur 107 20), (1 : F)) ∈ events :=
     request h (cols := List.range' 103 24) (by simp [layout, Rule.Layout.reqs])
   obtain ⟨_, _, ctorRow⟩ := slotRow store.batch ctorSlot
-  have ctorType := reads.constType ctorReq ctorRow ctorProvider
+  have ctorType := declarations ctorReq ctorRow ctorProvider
     (below h ctorBound (by simp [layout, Rule.Layout.reqs]) ih)
   have ctorTy : cell r.cur 50 = cell r.cur 106 := by
     obtain ⟨kind, value, hasValue, ax, finalRank, tail, record, _⟩ :=
@@ -98,7 +121,7 @@ private theorem typeRow (h : Rule.Active (layout air bus) params events r)
   obtain ⟨dataBound, dataProvider⟩ :=
     ranked_request store.batch (ranked inventory (by decide)) (by decide)
       (pre := [cell r.cur 103, cell r.cur 134, cell r.cur 127]) dataReq
-  have ctorData := reads.ctorData dataReq dataProvider
+  have ctorData := lookups.ctorData dataReq dataProvider
     (below h dataBound (by simp [layout, Rule.Layout.reqs]) ih)
   have indReq : ((84, [cell r.cur 26, cell r.cur 134, cell r.cur 100, 1, cell r.cur 137,
       cell r.cur 196]), (1 : F)) ∈ events := by
@@ -107,13 +130,13 @@ private theorem typeRow (h : Rule.Active (layout air bus) params events r)
   obtain ⟨indBound, indProvider⟩ :=
     ranked_request store.batch (ranked inventory (by decide)) (by decide)
       (pre := [cell r.cur 26, cell r.cur 134, cell r.cur 100, 1, cell r.cur 137]) indReq
-  have indData := reads.indData indReq indProvider
+  have indData := lookups.indData indReq indProvider
     (below h indBound (by simp [layout, Rule.Layout.reqs]) ih)
   have parent : ((86, [cell r.cur 103, cell r.cur 26, 0]), (1 : F)) ∈ events := by
     simpa only [emit, total, List.map_cons, List.map_nil, h.checked.live] using
       h.extra ⟨86, [c 103, c 26, litE 0], c 0, 1⟩ (by simp [layout])
-  have ctorOf := reads.ctorOf parent
-  have shifted := reads.linst
+  have ctorOf := lookups.ctorOf parent
+  have shifted := levelInst
     (request h (cols := [50, 159, 140]) (by simp [layout, Rule.Layout.reqs]))
   -- The optional reduction of the type of the projected term.
   have toFamily : readExpr d traces (cell r.cur 1) = readExpr d traces (cell r.cur 68) ∨
@@ -135,7 +158,7 @@ private theorem typeRow (h : Rule.Active (layout air bus) params events r)
     ranked_request store.batch (ranked inventory (by decide)) (by decide)
       (pre := [cell r.cur 26, cell r.cur 165, cell r.cur 68, cell r.cur 140, cell r.cur 19,
         cell r.cur 134, cell r.cur 10]) resultReq
-  have result := reads.result resultReq
+  have result := results resultReq
     (below h resultBound (by simp [layout, Rule.Layout.reqs]) ih)
   have guardReq : ((158, [cell r.cur 26, cell r.cur 103, cell r.cur 159, cell r.cur 134,
       cell r.cur 93, cell r.cur 184]), (1 : F)) ∈ events :=
@@ -144,7 +167,7 @@ private theorem typeRow (h : Rule.Active (layout air bus) params events r)
     ranked_request store.batch (ranked inventory (by decide)) (by decide)
       (pre := [cell r.cur 26, cell r.cur 103, cell r.cur 159, cell r.cur 134, cell r.cur 93])
       guardReq
-  have guard := reads.guard guardReq familySlot ctorSlot
+  have guard := guards guardReq familySlot ctorSlot
     (below h guardBound (by simp [layout, Rule.Layout.reqs]) ih)
   have condition : projectionTypeCondition Γ.1 (Infer Γ.1 Γ.2) (Red Γ.1 Γ.2)
       (d.slot (cell r.cur 26)) (cell r.cur 93).val (readExpr d traces (cell r.cur 50))
@@ -177,16 +200,38 @@ private theorem typeRow (h : Rule.Active (layout air bus) params events r)
   · rw [paramCount, ← args]
     exact result
 
+/-- The helper relations of the typing row, derived from their providers. -/
+private theorem helpers (inventory : checkInventory key = true)
+    (routing : Routing key params pvs traces events)
+    (store : Store key params pvs heights traces events d) (inst : ReadsInst d traces events)
+    (levels : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
+    (lookups : Lookups key params pvs traces events d Γ) :
+    checkTyping key = true ∧ ReadsConcat d traces events ∧
+      ReadsProjResult key params pvs traces events d Γ ∧
+      ReadsProjectionGuard key params pvs traces events d Γ := by
+  simp only [checkInventory, Bool.and_eq_true] at inventory
+  obtain ⟨⟨⟨typing, result⟩, guard⟩, concat⟩ := inventory
+  exact ⟨typing, readsConcat store concat,
+    readsProjResult store result routing levels reader inst,
+    readsProjectionGuard store guard routing levels reader inst lookups.plain⟩
+
 /-- AIR 153 checks a projection against the selected field type. -/
 theorem check_proj_row (inventory : checkInventory key = true)
     (routing : Routing key params pvs traces events)
     (store : Store key params pvs heights traces events d)
-    (reads : Reads key params pvs traces events d Γ)
+    (arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
+    (levelInst : Constants.ReadsLInstS d traces events)
+    (declarations : Constants.ReadsConstType key params pvs traces events d Γ)
+    (inst : ReadsInst d traces events)
+    (levels : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
+    (lookups : Lookups key params pvs traces events d Γ)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 18 [x,y,rank])
     (selected : route.air = 153)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
     Check Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) := by
-  obtain ⟨h, rfl, rfl, rfl⟩ := of_provider inventory routing provider selected (.inl ⟨rfl, rfl⟩)
+  obtain ⟨typing, concat, results, guards⟩ :=
+    helpers inventory routing store inst levels reader lookups
+  obtain ⟨h, rfl, rfl, rfl⟩ := of_provider typing routing provider selected (.inl ⟨rfl, rfl⟩)
   let r := frameAt trace pv j
   have major : Check Γ.1 Γ.2 (readExpr d traces (cell r.cur 165))
       (readExpr d traces (cell r.cur 1)) := by
@@ -195,7 +240,8 @@ theorem check_proj_row (inventory : checkInventory key = true)
       (request h (cols := [165, 1, 187]) (by simp [layout, Rule.Layout.reqs]))
       (by simp [layout, Rule.Layout.reqs])
     exact ih.check lt p
-  have row := typeRow h inventory routing store reads ih major
+  have row := typeRow h typing routing store arrays levelInst declarations lookups concat
+    results guards ih major
   have closed : closedPair (readExpr d traces (cell r.cur 59))
       (readExpr d traces (cell r.cur 10)) := h.closed store
   change Check Γ.1 Γ.2 (readExpr d traces (cell r.cur 59)) (readExpr d traces (cell r.cur 10))
@@ -206,12 +252,19 @@ theorem check_proj_row (inventory : checkInventory key = true)
 theorem infer_proj_row (inventory : checkInventory key = true)
     (routing : Routing key params pvs traces events)
     (store : Store key params pvs heights traces events d)
-    (reads : Reads key params pvs traces events d Γ)
+    (arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
+    (levelInst : Constants.ReadsLInstS d traces events)
+    (declarations : Constants.ReadsConstType key params pvs traces events d Γ)
+    (inst : ReadsInst d traces events)
+    (levels : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
+    (lookups : Lookups key params pvs traces events d Γ)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 19 [x,y,rank])
     (selected : route.air = 154)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
     Infer Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) := by
-  obtain ⟨h, rfl, rfl, rfl⟩ := of_provider inventory routing provider selected (.inr ⟨rfl, rfl⟩)
+  obtain ⟨typing, concat, results, guards⟩ :=
+    helpers inventory routing store inst levels reader lookups
+  obtain ⟨h, rfl, rfl, rfl⟩ := of_provider typing routing provider selected (.inr ⟨rfl, rfl⟩)
   let r := frameAt trace pv j
   have major : Infer Γ.1 Γ.2 (readExpr d traces (cell r.cur 165))
       (readExpr d traces (cell r.cur 1)) := by
@@ -220,7 +273,8 @@ theorem infer_proj_row (inventory : checkInventory key = true)
       (request h (cols := [165, 1, 187]) (by simp [layout, Rule.Layout.reqs]))
       (by simp [layout, Rule.Layout.reqs])
     exact ih.infer lt p
-  have row := typeRow h inventory routing store reads ih major
+  have row := typeRow h typing routing store arrays levelInst declarations lookups concat
+    results guards ih major
   have closed : closedPair (readExpr d traces (cell r.cur 59))
       (readExpr d traces (cell r.cur 10)) := h.closed store
   change Infer Γ.1 Γ.2 (readExpr d traces (cell r.cur 59)) (readExpr d traces (cell r.cur 10))
