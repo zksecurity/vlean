@@ -48,6 +48,4 @@ def layout : Rule.Layout where
 
 def checkInventory (key : OracleCircuit) : Bool := layout.matches key
 
-#guard Generated.candidateCircuit.any checkInventory
-
 end VLean.K.Judgment.RedProj

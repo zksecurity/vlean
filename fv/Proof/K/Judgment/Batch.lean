@@ -66,6 +66,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   single : Rule.checkSingle key = true
   reductions : Rule.checkReduction key = true
   delta : Delta.checkInventory key = true
+  redProj : RedProj.checkInventory key = true
   lets : Rule.checkLet.matches key = true
 
 /-- Only the observations on other stores still needed by the rule
@@ -168,6 +169,7 @@ theorem judgments_of_batch {limit : Nat}
     (types : LiteralTyping.ReadsSlotType Γ.1 d traces events)
     (natOp : Shape.ReadsNatOp d Γ.1 events)
     (declarationReads : Stuck.ReadsDeclarations Γ d events)
+    (universes : RedProj.ReadsUniverseCount Γ.2.toDeclarations d events)
     (ctor : ∀ {i kind tail}, ((7, i :: kind :: tail), (1 : F)) ∈ events →
       Γ.1.kind (d.slot i) = .ctorSlot → kind = 5)
     (kinds : Equality.SlotKinds Γ.1 d events)
@@ -223,7 +225,8 @@ theorem judgments_of_batch {limit : Nat}
     (Abstraction.readsAbs localStore inv.abs) imax pinned replay
     inv.equalities (batch.readsTerms inv.expressions store.agrees) guards norms
     inv.levelEq arrays kinds inv.conversion inv.normal inv.consumers inv.stuckRanks
-    inv.stuck inv.concat inv.ranks declarationReads ctor inv.spines inv.levels store.level
+    inv.stuck inv.concat inv.ranks declarationReads inv.redProj inv.get universes
+    ctor inv.spines inv.levels store.level
     store.levels
     inv.constants inv.literalRows
     (.of_pins store.external.address pins types store.bounded) levelInst declarations

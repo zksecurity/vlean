@@ -26,6 +26,7 @@ import Proof.K.Literals.Bounded.Layout
 import Proof.K.Judgment.Conversion.Inventory
 import Proof.K.Judgment.Normal.Consumer
 import Proof.K.Judgment.Stuck.Concat
+import Proof.K.Judgment.RedProj.Rows
 import Proof.K.Judgment.LiteralTyping.Rows
 import Proof.K.LevelSubstitution.Rows
 import Proof.K.Arrays.Get
@@ -211,6 +212,8 @@ def checkConcrete : IO Unit := do
   unless Judgment.Normal.checkInventory candidate && Judgment.Normal.checkStuckRanks candidate &&
       Judgment.Normal.checkConsumerRanks candidate do
     throw <| IO.userError "K Normal or Stuck rank layout mismatch"
+  unless Judgment.RedProj.checkInventory candidate do
+    throw <| IO.userError "K projection reduction layout mismatch"
   unless Judgment.Delta.checkInventory candidate do
     throw <| IO.userError "K definition unfolding or value provider mismatch"
   unless Judgment.Stuck.checkInventory candidate && Judgment.Stuck.checkConcat candidate do

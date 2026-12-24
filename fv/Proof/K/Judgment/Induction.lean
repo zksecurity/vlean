@@ -9,6 +9,7 @@ import Proof.K.Judgment.Delta
 import Proof.K.Judgment.LiteralTyping
 import Proof.K.Judgment.Conversion
 import Proof.K.Judgment.Stuck
+import Proof.K.Judgment.RedProj
 
 /-! Simultaneous induction on the ranks of judgments and of Normal and
 Stuck requests. Conversion reads Normal, which can read Stuck, which
@@ -34,7 +35,7 @@ namespace Judgment
 
 /-- The non-import rules may only use judgments at strictly smaller
 ranks. The induction handles imports, Check and Infer leaves,
-literals, constants, applications, binders, lets, Check-to-Infer, five reductions and the conversion
+literals, constants, applications, binders, lets, Check-to-Infer, six reductions and the conversion
 rules listed in Equality.solved and Conversion.solved. -/
 structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Reading) (Γ : Context)
@@ -52,7 +53,7 @@ structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array 
     k.val < limit → Below key params pvs traces events d Γ k.val →
     Normal.StuckBelow d Γ events k.val →
     ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, k] →
-    route.air ∉ [40,163,164,165,169,170] → Red Γ.1 Γ.2 (d.expr x) (d.expr y)
+    route.air ∉ [40,162,163,164,165,169,170] → Red Γ.1 Γ.2 (d.expr x) (d.expr y)
   defeq : ∀ {x y k : F} {mode : Bool} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 21
@@ -94,6 +95,9 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (concat : Stuck.checkConcat key = true)
     (ranks : Ranks.checkProviderInventory key = true)
     (declarationReads : Stuck.ReadsDeclarations Γ dec events)
+    (redProj : RedProj.checkInventory key = true)
+    (get : Arrays.checkGet key = true)
+    (universes : RedProj.ReadsUniverseCount Γ.2.toDeclarations dec events)
     (ctor : ∀ {i kind tail}, ((7, i :: kind :: tail), (1 : F)) ∈ events →
       Γ.1.kind (dec.slot i) = .ctorSlot → kind = 5)
     (spines : Spine.checkInventory key = true)
@@ -180,6 +184,9 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       · exact (import_of_provider boundary provider (by simp [imported]) setup compress
           good prior).red operands history
       have ih := earlier.mono (Nat.le_of_lt_succ lt)
+      by_cases proj : route.air = 162
+      · exact RedProj.red_proj_row redProj routing localStore spines get arrays declarationReads
+          universes ih provider proj
       by_cases supported : route.air ∈ [163,164,165,169,170]
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at supported
         rcases supported with beta | zeta | unfoldDef | app | trans
@@ -189,7 +196,7 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
             (declarations.mono (lt.trans_le le).le) (values.mono (lt.trans_le le).le) provider unfoldDef ih
         · exact Rule.red_app reductions routing localStore provider app ih
         · exact Rule.red_trans reductions routing localStore provider trans ih
-      exact steps.red (lt.trans_le le) ih (stuckAt lt) provider (by simp [imported, supported])
+      exact steps.red (lt.trans_le le) ih (stuckAt lt) provider (by simp [imported, proj, supported])
     · rintro x y k mode lt ⟨route, a, trace, pv, j, out, provider⟩
       by_cases imported : route.air = 42
       · exact (import_of_provider boundary provider (by simp [imported]) setup compress

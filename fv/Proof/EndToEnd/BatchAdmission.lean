@@ -38,6 +38,8 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (natOp : K.Shape.ReadsNatOp (decoder key params events slot w.traces) Γ.1 events)
     (declarationReads : K.Judgment.Stuck.ReadsDeclarations Γ
       (decoder key params events slot w.traces) events)
+    (universes : K.Judgment.RedProj.ReadsUniverseCount Γ.2.toDeclarations
+      (decoder key params events slot w.traces) events)
     (ctor : ∀ {i kind tail}, ((7, i :: kind :: tail), (1 : F)) ∈ events →
       Γ.1.kind ((decoder key params events slot w.traces).slot i) = .ctorSlot → kind = 5)
     (kinds : K.Judgment.Equality.SlotKinds Γ.1 (decoder key params events slot w.traces) events)
@@ -84,7 +86,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
   have rows := (K.Judgment.judgments_of_batch keyOk.toKeyChecks keyOk.core
     inventory evaluated replay batch.logged good
     store (batch.imported keyOk.toKeyChecks imported) eager pins
-    (K.Judgment.LiteralTyping.ReadsSlotType.of_published types) natOp declarationReads ctor kinds
+    (K.Judgment.LiteralTyping.ReadsSlotType.of_published types) natOp declarationReads universes ctor kinds
     locals values steps).1
   obtain ⟨_, _, _, _, _, _, _, _, run, _, iface, _⟩ := statement
   have info := (provider.theorem_preimages keyOk.point member selected batch.logged).2

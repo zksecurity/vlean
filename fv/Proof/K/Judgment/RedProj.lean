@@ -14,11 +14,13 @@ local notation "k" => Swirl.Expr.lit
 local infixl:65 " +ₑ " => Swirl.Expr.add
 local infixl:70 " *ₑ " => Swirl.Expr.mul
 
-/-- The universe count in a unit Slot record agrees with the declaration
-table used in the Core projection rule. -/
+/-- Check arity only at a family with an actual IndData lookup. An
+unrelated slot can belong to a declaration that has yet to be admitted. -/
 def ReadsUniverseCount (ds : ProjectionRows.Declarations) (d : Decoders)
     (events : List Event) : Prop :=
-  ∀ {i kind u : F} {tail : List F}, ((7, i :: kind :: u :: tail), (1 : F)) ∈ events →
+  ∀ {i kind u : F} {tail fields : List F},
+    ((7, i :: kind :: u :: tail), (1 : F)) ∈ events →
+    ((84, i :: fields), (1 : F)) ∈ events →
     ds.universeCount (d.slot i) = u.val
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
@@ -111,13 +113,13 @@ private theorem field_row (h : Rule.Active layout params events r)
   have levelLength : (Arrays.Kind.level.read traces (a 53)).length = (a 124).val := ls.length
   have arity : (d.readLevels (a 53)).length = (a 10).val := by
     rwa [levels, List.length_map, ← size]
-  have declared := universes (request h (cols := List.range' 8 24) (by decide))
+  have declared := universes (request h (cols := List.range' 8 24) (by decide)) ind
   exact ⟨d.slot (a 65), (a 101).val, (a 98).val, 0, (a 135).val, d.readLevels (a 53),
     Arrays.readArray d traces (a 1), ctor, fieldLt, reads.ctorOf ordinal, spine, entry,
     rfl, ⟨(a 104).val, family⟩, length, arity.trans declared.symm⟩
 
 /-- The AIR 162 case of `Remaining.red`. Its row sends no Stuck request. -/
-theorem red_proj_row {limit : Nat} {route : Route} {a : Air} {trace : Trace} {pv : Array F}
+theorem red_proj_row {route : Route} {a : Air} {trace : Trace} {pv : Array F}
     {j : Nat} {out : List Event} {x y rank : F}
     (inventory : checkInventory key = true)
     (routing : Routing key params pvs traces events)
@@ -126,9 +128,7 @@ theorem red_proj_row {limit : Nat} {route : Route} {a : Air} {trace : Trace} {pv
     (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (reads : Stuck.ReadsDeclarations Γ d events)
     (universes : ReadsUniverseCount Γ.2.toDeclarations d events)
-    (_lt : rank.val < limit)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val)
-    (_stuck : Normal.StuckBelow (d.reading traces) Γ events rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x,y,rank])
     (selected : route.air = 162) :
     Red Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) := by
