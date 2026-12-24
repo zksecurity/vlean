@@ -16,12 +16,36 @@ use openvm_stark_backend::{
     prover::stacked_pcs::StackedLayout,
 };
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
-use vlean_hash::{Digest, F};
+use vlean_hash::{tag, Digest, F};
 use vlean_join::air::ItemRow;
 
 type AirKey = StarkVerifyingKey<F, Digest>;
 
 const MODELED: [usize; 8] = [0, 1, 2, 21, 40, 42, 43, 44];
+const SETUP_TAGS: [u32; 6] = [
+    tag::NODE,
+    tag::EMPTY,
+    tag::CORE,
+    tag::LEAF,
+    tag::EXPORT_NODE,
+    tag::EXPORT_EMPTY,
+];
+
+fn setup_seeds() -> Result<[Digest; SETUP_TAGS.len()]> {
+    let mut seeds = [vlean_hash::ZERO; SETUP_TAGS.len()];
+    for (seed, tag) in seeds.iter_mut().zip(SETUP_TAGS) {
+        *seed = vlean_hash::hash_tagged(tag, &[], &[])?;
+        ensure!(
+            *seed == vlean_hash::compress(&vlean_hash::ZERO, &vlean_hash::header(tag, &[])?),
+            "unexpected setup compression for tag {tag}"
+        );
+    }
+    ensure!(
+        seeds[1] == vlean_hash::empty() && seeds[5] == vlean_hash::export_empty(),
+        "empty tree digests differ from setup seeds"
+    );
+    Ok(seeds)
+}
 
 struct Bus {
     name: &'static str,
@@ -300,15 +324,9 @@ fn setup_slots(
     Ok(params)
 }
 
-fn render_air(
-    out: &mut String,
-    air: usize,
-    key: &AirKey,
-    node_seed: &Digest,
-    empty_seed: &Digest,
-) -> Result<()> {
-    render_air_with(out, air, key, BUSES, |uses| {
-        setup_slots(air, key, uses, node_seed, empty_seed)
+fn render_air(out: &mut String, air: usize, key: &AirKey, seeds: &[Digest]) -> Result<()> {
+    render_air_with(out, air, key, BUSES, seeds, |uses| {
+        setup_slots(air, key, uses, &seeds[0], &seeds[1])
     })
 }
 
@@ -317,6 +335,7 @@ fn render_air_with(
     air: usize,
     key: &AirKey,
     buses: &[&Bus],
+    seeds: &[Digest],
     slots: impl FnOnce(&[usize]) -> Result<Vec<Option<usize>>>,
 ) -> Result<()> {
     let d = &key.symbolic_constraints;
@@ -371,7 +390,15 @@ fn render_air_with(
             Node::IsTransition => ".transition".into(),
             Node::Constant(f) => match params[i] {
                 Some(slot) => format!("(.param {slot})"),
-                None => format!("(.lit {})", f.as_canonical_u32()),
+                None => {
+                    ensure!(
+                        !seeds
+                            .iter()
+                            .any(|seed| seed.contains(&f) || seed.contains(&-f)),
+                        "unparameterized setup limb at AIR {air} node {i}"
+                    );
+                    format!("(.lit {})", f.as_canonical_u32())
+                }
             },
             Node::Add {
                 left_idx,
@@ -486,20 +513,18 @@ fn check_ranges(airs: &[AirKey], modeled: &[usize]) -> Result<()> {
 
 /// Evaluate all roots and signed registers before export, including disabled ones.
 /// The Lean check uses these same inputs and the concrete setup slots.
-fn samples(airs: &[AirKey], skip: usize, max_log: usize) -> Result<()> {
-    let words = |xs: &[F]| xs.iter().map(|x| x.as_canonical_u32()).collect::<Vec<_>>();
+fn sample_rows(
+    airs: &[AirKey],
+    modeled: &[(usize, u64)],
+    accepting_row: impl Fn(usize, u64, &mut [F], &mut [F], &mut [F]),
+    expect_active: impl Fn(usize, BusIndex) -> bool,
+) -> Result<Vec<serde_json::Value>> {
     let mut cases = Vec::new();
-    for i in MODELED {
+    for &(i, accepting) in modeled {
         let air = &airs[i];
         let dag = &air.symbolic_constraints;
-        // The Statement and Item rows need multiple modes to exercise every slot.
-        let last_seed = match i {
-            1 => 12,
-            44 => 11,
-            _ => 10,
-        };
         let mut active = vec![false; dag.interactions.len()];
-        for seed in 0..=last_seed {
+        for seed in 0..10 + accepting {
             let mut state = seed;
             let mut vector = |n| {
                 (0..n)
@@ -527,34 +552,7 @@ fn samples(airs: &[AirKey], skip: usize, max_log: usize) -> Result<()> {
                 cur.fill(F::ZERO);
                 next.fill(F::ZERO);
                 pv.fill(F::ZERO);
-                match i {
-                    0 => {
-                        pv[0] = F::ONE;
-                        cur[1] = F::ONE; // live link child in slot zero
-                        cur[2] = F::ONE;
-                    }
-                    1 => {
-                        cur[seed as usize - 10] = F::ONE; // binary, unary, Rearrange
-                        if seed == 12 {
-                            cur[4] = F::ONE; // item count
-                        }
-                    }
-                    2 => next[0] = F::ONE, // unused values still advance the index
-                    21 => {
-                        cur[1] = F::TWO;
-                        next[0] = F::ONE;
-                    }
-                    40 => {
-                        cur[1..].copy_from_slice(&[F::ONE, F::ONE, F::TWO]);
-                        next[..2].copy_from_slice(&[F::ONE, F::TWO]);
-                    }
-                    42 | 43 => {
-                        cur[0] = F::ONE; // step at the largest valid rank
-                        cur[if i == 42 { 2 } else { 3 }] = F::from_u32(256);
-                    }
-                    44 => cur[if seed == 10 { 2 } else { 1 }] = F::ONE, // branch, open
-                    _ => unreachable!(),
-                }
+                accepting_row(i, seed - 10, &mut cur, &mut next, &mut pv);
             }
             let values = vlean_prove::kernel::interactions::eval_all(
                 &dag.constraints.nodes,
@@ -589,12 +587,82 @@ fn samples(airs: &[AirKey], skip: usize, max_log: usize) -> Result<()> {
                 "first": first, "last": last, "zeros": zeros, "events": events,
             }));
         }
-        // UnsetPvsAir forces its sole multiplicity to zero.
-        ensure!(
-            active.iter().all(|&seen| seen == (i != 2)),
-            "unexpected active register coverage for AIR {i}"
-        );
+        for (slot, (seen, interaction)) in active.into_iter().zip(&dag.interactions).enumerate() {
+            ensure!(
+                seen == expect_active(i, interaction.bus_index),
+                "unexpected active register coverage for AIR {i} slot {slot}"
+            );
+        }
     }
+    Ok(cases)
+}
+
+fn words(xs: &[F]) -> Vec<u32> {
+    xs.iter().map(|x| x.as_canonical_u32()).collect()
+}
+
+fn stock_sample(air: usize, cur: &mut [F], next: &mut [F]) {
+    match air {
+        2 => next[0] = F::ONE, // unused values still advance the index
+        21 => {
+            cur[1] = F::TWO;
+            next[0] = F::ONE;
+        }
+        40 => {
+            cur[1..].copy_from_slice(&[F::ONE, F::ONE, F::TWO]);
+            next[..2].copy_from_slice(&[F::ONE, F::TWO]);
+        }
+        _ => unreachable!(),
+    }
+}
+
+fn samples(airs: &[AirKey], skip: usize, max_log: usize, flag: u32) -> Result<()> {
+    let modeled = MODELED.map(|i| {
+        (
+            i,
+            match i {
+                0 if flag == 2 => 2,
+                1 => 3,
+                44 => 2,
+                _ => 1,
+            },
+        )
+    });
+    let cases = sample_rows(
+        airs,
+        &modeled,
+        |i, mode, cur, next, pv| {
+            match i {
+                0 => {
+                    pv[0] = F::from_u32(flag);
+                    cur[1] = F::ONE;
+                    if flag == 1 {
+                        cur[2] = F::ONE; // live link child
+                    } else {
+                        cur[3 + mode as usize] = F::ONE; // J0 or J child
+                        cur[5] = F::from_u64(1 + mode);
+                        cur[54] = F::from_u64(mode);
+                        pv[49] = cur[5];
+                    }
+                }
+                1 => {
+                    cur[mode as usize] = F::ONE; // binary, unary, Rearrange
+                    if mode == 2 {
+                        cur[4] = F::ONE; // item count
+                    }
+                }
+                2 | 21 | 40 => stock_sample(i, cur, next),
+                42 | 43 => {
+                    cur[0] = F::ONE; // step at the largest valid rank
+                    cur[if i == 42 { 2 } else { 3 }] = F::from_u32(256);
+                }
+                44 => cur[if mode == 0 { 2 } else { 1 }] = F::ONE, // branch, open
+                _ => unreachable!(),
+            }
+        },
+        // UnsetPvsAir forces its sole multiplicity to zero.
+        |i, _| i != 2,
+    )?;
     // Compare the interpreter's cell count with the backend's column layout.
     // Include all-short, all-tall, absent optional and mixed-height traces.
     let mut layouts = Vec::new();
@@ -673,6 +741,7 @@ fn recursive_export(
     first: &vlean_join::JoinKey,
     recursive: &vlean_join::JoinKey,
     pins: &serde_json::Value,
+    sample: bool,
 ) -> Result<()> {
     ensure!(
         recursive.flag() == 2 && recursive.sub().next_bus_idx() == CONSISTENCY.index,
@@ -698,6 +767,14 @@ fn recursive_export(
     for flag in [1, 2] {
         check_child_values(&recursive.child_vk(flag)?.inner.per_air, join_arity)?;
     }
+    if sample {
+        return samples(
+            airs,
+            vk.inner.params.l_skip,
+            vk.inner.params.log_stacked_height(),
+            2,
+        );
+    }
     let expected = vlean_join::generated_pins(first, recursive)?;
     let mut out = String::new();
     writeln!(out, "/- Generated by `cargo run --locked --release --quiet -p vlean-join --example export_j0_vk -- --recursive`. -/\nimport Proof.J0.Encoding\n\nset_option autoImplicit false\nnamespace VLean.J.Generated\nopen VLean.Swirl VLean.EndToEnd VLean.J0.Generated\n")?;
@@ -717,8 +794,7 @@ fn recursive_export(
         );
         writeln!(out, "  | .{key} => ⟨#v{cache:?}, #v{pre_hash:?}⟩")?;
     }
-    let node = vlean_hash::hash_tagged(vlean_hash::tag::NODE, &[], &[])?;
-    render_air(&mut out, 0, &airs[0], &node, &vlean_hash::empty())?;
+    render_air(&mut out, 0, &airs[0], &setup_seeds()?)?;
     let shared = MODELED[1..]
         .iter()
         .map(|i| format!("J0.Generated.air{i}"))
@@ -782,16 +858,19 @@ fn main() -> Result<()> {
     );
     if let Some(arg) = std::env::args().nth(1) {
         if arg == "--link" {
-            return link::export(&first);
+            return link::export(&first, false);
+        }
+        if arg == "--link-samples" {
+            return link::export(&first, true);
         }
         if arg == "--root-samples" {
             return root_samples::export(&vlean_join::generated_pins(&first, &recursive)?);
         }
-        if arg == "--recursive" {
-            return recursive_export(&first, &recursive, &pins);
+        if arg == "--recursive" || arg == "--recursive-samples" {
+            return recursive_export(&first, &recursive, &pins, arg == "--recursive-samples");
         }
         ensure!(arg == "--samples", "unknown argument {arg}");
-        return samples(airs, params.l_skip, max_log);
+        return samples(airs, params.l_skip, max_log, 1);
     }
     let max_height = 1u64 << max_log;
     for limit in &vk.inner.trace_height_constraints {
@@ -816,17 +895,11 @@ fn main() -> Result<()> {
     }
     let node_header = vlean_hash::header(vlean_hash::tag::NODE, &[])?;
     let empty_header = vlean_hash::header(vlean_hash::tag::EMPTY, &[])?;
-    let node_seed = vlean_hash::hash_tagged(vlean_hash::tag::NODE, &[], &[])?;
-    let empty_seed = vlean_hash::empty();
-    ensure!(
-        node_seed == vlean_hash::compress(&vlean_hash::ZERO, &node_header)
-            && empty_seed == vlean_hash::compress(&vlean_hash::ZERO, &empty_header),
-        "unexpected J0 setup compressions"
-    );
+    let seeds = setup_seeds()?;
     writeln!(out, "\n/-- The right inputs to the two setup compressions with left input zero. -/\ndef nodeHeader : Array F := #{:?}\ndef emptyHeader : Array F := #{:?}", vlean_hash::to_u32s(&node_header), vlean_hash::to_u32s(&empty_header))?;
     let concrete = [
-        vlean_hash::to_u32s(&node_seed),
-        vlean_hash::to_u32s(&empty_seed),
+        vlean_hash::to_u32s(&seeds[0]),
+        vlean_hash::to_u32s(&seeds[1]),
     ]
     .concat();
     writeln!(out, "\n/-- Production values for the setup slots. Ideal setup recomputes these slots. -/\ndef concreteSetup : Array F := #{concrete:?}\n")?;
@@ -872,8 +945,7 @@ fn main() -> Result<()> {
     }
     writeln!(out)?;
     for i in MODELED {
-        render_air(&mut out, i, &airs[i], &node_seed, &empty_seed)
-            .wrap_err_with(|| format!("AIR {i}"))?;
+        render_air(&mut out, i, &airs[i], &seeds).wrap_err_with(|| format!("AIR {i}"))?;
     }
 
     let modeled = MODELED.map(|i| format!("air{i}")).join(", ");

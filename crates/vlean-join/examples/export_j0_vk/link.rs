@@ -4,8 +4,7 @@ use super::*;
 use openvm_stark_backend::StarkEngine;
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use vlean_circuit::{Engine, KernelCircuit, EXPORTS_AIR, IMPORTS_AIR};
-use vlean_hash::tag;
-use vlean_link::air::Statement;
+use vlean_link::air::{BranchRow, DoubleRow, ImportRow, LeafRow, PathRow, Statement};
 
 const LOCAL: [usize; 10] = [0, 1, 2, 21, 40, 42, 43, 44, 45, 46];
 const END: Bus = Bus {
@@ -32,18 +31,8 @@ const PORTS: &[&Bus] = &[
     &DOUBLE,
 ];
 
-// The first two digests have the same slots as in the two join circuits.
-const TAGS: [u32; 6] = [
-    tag::NODE,
-    tag::EMPTY,
-    tag::CORE,
-    tag::LEAF,
-    tag::EXPORT_NODE,
-    tag::EXPORT_EMPTY,
-];
-
 fn seed_index(tag: u32) -> usize {
-    TAGS.iter().position(|&t| t == tag).unwrap() * 8
+    SETUP_TAGS.iter().position(|&t| t == tag).unwrap() * 8
 }
 
 fn setup(air: usize, key: &AirKey, uses: &[usize], seeds: &[Digest]) -> Result<Vec<Option<usize>>> {
@@ -148,7 +137,107 @@ fn setup(air: usize, key: &AirKey, uses: &[usize], seeds: &[Digest]) -> Result<V
     Ok(params)
 }
 
-pub(super) fn export(first: &vlean_join::JoinKey) -> Result<()> {
+fn samples(airs: &[AirKey], seeds: &[Digest]) -> Result<()> {
+    let modeled = LOCAL.map(|i| {
+        (
+            i,
+            match i {
+                1 | 42 => 2,
+                43 | 46 => 3,
+                _ => 1,
+            },
+        )
+    });
+    let cases = sample_rows(
+        airs,
+        &modeled,
+        |i, mode, cur, next, _| {
+            match i {
+                0 => cur[1] = F::ONE, // live kernel child without verifier public values
+                1 => {
+                    cur[offset_of!(Statement<u8>, v)] = F::ONE;
+                    if mode == 0 {
+                        let exports = offset_of!(Statement<u8>, exports);
+                        cur[exports..exports + 8].copy_from_slice(&seeds[5]);
+                        for start in [
+                            offset_of!(Statement<u8>, subtree),
+                            offset_of!(Statement<u8>, replacement),
+                        ] {
+                            cur[start..start + 8].copy_from_slice(&seeds[1]);
+                        }
+                    } else {
+                        cur[offset_of!(Statement<u8>, b)] = F::ONE;
+                        cur[offset_of!(Statement<u8>, n)] = F::ONE;
+                        cur[offset_of!(Statement<u8>, n_inv)] = F::ONE;
+                        cur[offset_of!(Statement<u8>, append)] = F::ONE;
+                    }
+                }
+                2 | 21 | 40 => stock_sample(i, cur, next),
+                42 => {
+                    cur[offset_of!(ImportRow<u8>, first)] = F::ONE;
+                    if mode == 0 {
+                        cur[offset_of!(ImportRow<u8>, end)] = F::ONE;
+                    } else {
+                        cur[offset_of!(ImportRow<u8>, item)] = F::ONE;
+                        cur[offset_of!(ImportRow<u8>, total)] = F::ONE;
+                        next[offset_of!(ImportRow<u8>, end)] = F::ONE;
+                        next[offset_of!(ImportRow<u8>, total)] = F::ONE;
+                        next[offset_of!(ImportRow<u8>, i)] = F::ONE;
+                    }
+                }
+                43 => {
+                    if mode == 0 {
+                        cur[offset_of!(PathRow<u8>, done)] = F::ONE;
+                    } else {
+                        cur[offset_of!(PathRow<u8>, step)] = F::ONE;
+                        cur[offset_of!(PathRow<u8>, r)] = F::from_u32(256);
+                        cur[offset_of!(PathRow<u8>, dir)] = F::from_u64(mode - 1);
+                        cur[offset_of!(PathRow<u8>, sibling)] = F::ONE;
+                    }
+                }
+                44 => cur[offset_of!(LeafRow<u8>, v)] = F::ONE,
+                45 => {
+                    cur[offset_of!(BranchRow<u8>, v)] = F::ONE;
+                    cur[offset_of!(BranchRow<u8>, n)] = F::TWO;
+                    cur[offset_of!(BranchRow<u8>, m)] = F::ONE;
+                }
+                46 => {
+                    if mode == 0 {
+                        cur[offset_of!(DoubleRow<u8>, done)] = F::ONE;
+                    } else {
+                        cur[offset_of!(DoubleRow<u8>, step)] = F::ONE;
+                        cur[offset_of!(DoubleRow<u8>, r)] = F::from_u32(256);
+                        cur[offset_of!(DoubleRow<u8>, dir)] = F::from_u64(mode - 1);
+                        cur[offset_of!(DoubleRow<u8>, sibling)] = F::ONE;
+                    }
+                }
+                _ => unreachable!(),
+            }
+        },
+        |i, bus| {
+            // The leaf verifier has no recursive child's PV or cached-DAG receives.
+            i != 2 && !(i == 0 && [PV.index, CACHE.index].contains(&bus))
+        },
+    )?;
+    // Supply the raw forward oracle transcript, separate from the production digests.
+    let oracle_rows = SETUP_TAGS
+        .iter()
+        .map(|&tag| {
+            let mut input = [F::ZERO; 16];
+            input[8..].copy_from_slice(&vlean_hash::header(tag, &[])?);
+            Ok([words(&input), words(&vlean_hash::permute(input))].concat())
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let data = serde_json::json!({
+        "oracleRows": oracle_rows,
+        "seeds": seeds.iter().flat_map(vlean_hash::to_u32s).collect::<Vec<_>>(),
+        "cases": cases,
+    });
+    serde_json::to_writer(std::io::stdout().lock(), &data)?;
+    Ok(())
+}
+
+pub(super) fn export(first: &vlean_join::JoinKey, sample: bool) -> Result<()> {
     let vk = first.child();
     let airs = &vk.inner.per_air;
     let params = &vk.inner.params;
@@ -204,15 +293,15 @@ pub(super) fn export(first: &vlean_join::JoinKey) -> Result<()> {
         "recheck the link lookup bound"
     );
 
+    let seeds = setup_seeds()?;
+    if sample {
+        return samples(airs, &seeds);
+    }
     let mut out = String::new();
     writeln!(out, "/- Generated by `cargo run --locked --release --quiet -p vlean-join --example export_j0_vk -- --link`. -/\nimport Spec.EndToEnd.Oracle\nimport Spec.Swirl.Recursive\n\nset_option autoImplicit false\nnamespace VLean.L.Generated\nopen VLean.Swirl VLean.EndToEnd\n")?;
     for bus in PORTS {
         writeln!(out, "def {} : Nat := {}", bus.name, bus.index)?;
     }
-    let seeds = TAGS
-        .map(|tag| vlean_hash::hash_tagged(tag, &[], &[]))
-        .into_iter()
-        .collect::<Result<Vec<_>, _>>()?;
     writeln!(
         out,
         "\n/-- NODE, EMPTY, CORE, LEAF, EXPORT_NODE and EXPORT_EMPTY, in AIR parameter order. -/"
@@ -222,10 +311,12 @@ pub(super) fn export(first: &vlean_join::JoinKey) -> Result<()> {
         "def setupParams (node empty : Digest) : OracleComp forwardSpec (Array F) := do"
     )?;
     writeln!(out, "  let mut params := node.toArray ++ empty.toArray")?;
-    for &tag in &TAGS[2..] {
+    for &tag in &SETUP_TAGS[2..] {
         writeln!(out, "  params := params ++ (← header {tag}).toArray")?;
     }
     writeln!(out, "  return params\n")?;
+    let concrete: Vec<_> = seeds.iter().flat_map(vlean_hash::to_u32s).collect();
+    writeln!(out, "/-- Production values for the 48 setup slots. -/\ndef concreteSetup : Array F := #{concrete:?}\n")?;
     writeln!(out, "def shapes : List AirShape := [")?;
     for (i, a) in airs.iter().enumerate() {
         let w = &a.params.width;
@@ -253,7 +344,7 @@ pub(super) fn export(first: &vlean_join::JoinKey) -> Result<()> {
     }
     writeln!(out)?;
     for i in LOCAL {
-        render_air_with(&mut out, i, &airs[i], PORTS, |uses| {
+        render_air_with(&mut out, i, &airs[i], PORTS, &seeds, |uses| {
             setup(i, &airs[i], uses, &seeds)
         })?;
     }
