@@ -17,11 +17,12 @@ open Application (Store)
 local notation "c" => Swirl.Expr.cur
 local notation "k" => Swirl.Expr.lit
 
-/-- Bus 86, `Rule::ctor_parent`: the constructor, its inductive and the
-constructor's ordinal. The bus carries no rank. -/
+/-- Bus 86, `Rule::ctor_parent`: the constructor and its inductive, at the
+ordinal zero of a structure's only constructor, which is the ordinal that
+the projection rows request. The bus carries no rank. -/
 def ReadsCtorOf (d : Decoders) (Γ : Context) (events : List Event) : Prop :=
-  ∀ {ctor ind ordinal : F}, ((86, [ctor, ind, ordinal]), (1 : F)) ∈ events →
-    Γ.2.ctorOf (d.slot ctor) (d.slot ind) ordinal.val
+  ∀ {ctor ind : F}, ((86, [ctor, ind, 0]), (1 : F)) ∈ events →
+    Γ.2.ctorOf (d.slot ctor) (d.slot ind) 0
 
 /-- Bus 60, `Rule::construction("concat", _)`: the third array is the first
 followed by the second. The bus carries no rank. -/
@@ -55,9 +56,13 @@ def ReadsCtorData (key : OracleCircuit) (params : Array F) (pvs : List (Array F)
     Γ.2.ctorData (d.slot ctor) np.val nf.val rank.val
 
 /-- The universe count is read from the same row as the identifier on bus
-7, as the third field of the slot record. -/
+7, as the third field of the slot record. It is read only at a slot with a
+unit request on bus 84, as the projection rows send for their inductive:
+another slot can hold a declaration that is yet to be admitted. -/
 def ReadsSlotUniverses (d : Decoders) (Γ : Context) (events : List Event) : Prop :=
-  ∀ {slot kind u : F} {tail : List F}, ((7, slot :: kind :: u :: tail), (1 : F)) ∈ events →
+  ∀ {slot kind u : F} {tail fields : List F},
+    ((7, slot :: kind :: u :: tail), (1 : F)) ∈ events →
+    ((84, slot :: fields), (1 : F)) ∈ events →
     Γ.2.universeCount (d.slot slot) = u.val
 
 /-- Bus 88, `Rule::projection_result`: the inductive, the projected term,

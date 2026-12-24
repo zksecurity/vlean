@@ -91,9 +91,6 @@ private theorem typeRow (h : Rule.Active (layout air bus) params events r)
     (below h familyBound (by simp [layout, Rule.Layout.reqs]) ih)
   have sameCount : cell r.cur 28 = cell r.cur 156 :=
     h.col (v := c 156) (by simp [layout, Rule.Layout.reqs])
-  have universes : Γ.2.universeCount (d.slot (cell r.cur 26)) = (cell r.cur 156).val := by
-    rw [← sameCount]
-    exact lookups.universes familySlot
   -- The type of the constructor. Its provider reads the constructor's slot
   -- record, so the type column of the row's own slot read is the same.
   have ctorReq : ((24, [cell r.cur 103, cell r.cur 156, cell r.cur 50, cell r.cur 202]),
@@ -133,6 +130,9 @@ private theorem typeRow (h : Rule.Active (layout air bus) params events r)
       (pre := [cell r.cur 26, cell r.cur 134, cell r.cur 100, 1, cell r.cur 137]) indReq
   have indData := lookups.indData indReq indProvider
     (below h indBound (by simp [layout, Rule.Layout.reqs]) ih)
+  have universes : Γ.2.universeCount (d.slot (cell r.cur 26)) = (cell r.cur 156).val := by
+    rw [← sameCount]
+    exact lookups.universes familySlot indReq
   have parent : ((86, [cell r.cur 103, cell r.cur 26, 0]), (1 : F)) ∈ events := by
     simpa only [emit, total, List.map_cons, List.map_nil, h.checked.live] using
       h.extra ⟨86, [c 103, c 26, litE 0], c 0, 1⟩ (by simp [layout])
@@ -301,14 +301,14 @@ example (key : OracleCircuit) (params : Array F) (pvs : List (Array F)) (d : Dec
     [((7, [1, 4, 2, 9]), 1), ((86, [5, 1, 0]), 1), ((84, [1, 3, 0, 1, 0, 6]), 1),
       ((85, [5, 3, 2, 4]), 1)],
     ⟨?_, ?_, ?_, ?_⟩, by decide, by decide, by decide, by decide⟩
-  · intro slot kind u tail sent
+  · intro slot kind u tail fields sent _
     simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
     rcases sent with ⟨⟨-, rfl, rfl, rfl, rfl⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
       ⟨⟨bad, -⟩, -⟩
     all_goals first | rfl | exact absurd bad (by decide)
-  · intro ctor ind ordinal sent
+  · intro ctor ind sent
     simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
-    rcases sent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨-, rfl, rfl, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
+    rcases sent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨-, rfl, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
       ⟨⟨bad, -⟩, -⟩
     all_goals first | exact ⟨rfl, rfl, rfl⟩ | exact absurd bad (by decide)
   · intro ind np ni nc recursive rank sent _ _
