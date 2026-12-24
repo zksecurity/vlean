@@ -74,5 +74,28 @@ an expression erased identically during all key generations.
 checks the full decodes of AIRs 0 and 3 and the header of AIR 244. The
 remaining decodes and the full inventory checks are executable fixtures.
 The [theorem-row bound](../EndToEnd/TheoremRow.lean) explicitly requires
-the key checks. [Point admission](Point/Term.lean) still requires the
-semantic interpretation of the earlier judgments and store records.
+the key checks.
+
+## From checked rows to admission
+
+[Batch](Judgment/Batch.lean) derives local readers for the expression,
+level, array and literal stores. A shared log supplies the corresponding
+digest readers. The batch still takes a map from declaration addresses
+to semantic slots. [Readback](../EndToEnd/Readback.lean) uses that map to
+translate the opened type back to the consumer's syntax, including its
+universe parameter names, projections and packed literals.
+
+[Induction](Judgment/Induction.lean) follows the ranks on buses 18–21.
+The `Remaining` fields list which rows still need a proof by excluding
+the rows already handled in each branch. The induction uses the existing
+rules for typing, reduction and conversion. For example, the lambda and
+Pi comparisons use [substitution](Instantiation.lean) on both bodies
+with the same fresh free variable. Lambda comparison also checks the
+opened bodies whenever their identifiers differ.
+
+[BatchAdmission](../EndToEnd/BatchAdmission.lean) states exactly what is
+still needed to add the theorem to a history. This includes the remaining
+rules and their auxiliary operations, previous imports interpreted in a
+common context, freshness and address-to-name agreement. The proof of
+the earlier history and its correspondence to all context declarations
+remains open.

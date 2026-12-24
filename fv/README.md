@@ -152,9 +152,9 @@ the proofs (a theorem's identity binds only its type). The sixth,
 `recursorWitness`, exhibits recursor rules that are read and compute in every
 model.
 
-Gaps to the circuit: imports; the restrictions of the nested port (above);
-and the Lean rules mirror the Rust by inspection, with no mechanical link
-between the Lean rule text and the circuit rows. `Admitted` starts
+The [K proofs](Proof/K/README.md) connect some of the emitted circuit
+rows to these rules. The remaining rules, the restrictions of the nested
+port and the handling of imports still limit that connection. `Admitted` starts
 from the empty context and has no import step, while the circuit installs
 imported declarations at rank 0 without re-running any admission premise
 (`crates/vlean-circuit/src/boundary.rs`: `import_opening` for their types,
@@ -174,7 +174,9 @@ a history built from several proofs only when every imported declaration and
 judgment (and every imported Leq fact, with zero offsets) was itself derived
 by these rules in an earlier proof, the proofs are matched by `vlean-link` and
 combined by `vlean-join`, and the combined history has globally fresh names.
-That composition is neither stated nor proved. The updated `Inst` constructors in
+The [batch proof](Proof/EndToEnd/BatchAdmission.lean) assumes an earlier
+admitted history. Constructing that history across batches remains open.
+The updated `Inst` constructors in
 `Spec/Rules/Substitution.lean` were inspected against `Rule::expr_substitution`
 at `f434b2a86` in the circuit PR. The other non-nested rules were re-inspected
 at `1c75dc83` by two independent audits per rule group. The nested port was
@@ -364,11 +366,18 @@ A failure to decode the fixed key is a configuration error before sampling.
   key checks. It traces the consumer's name and type digests to AIR 203,
   recovers the expression and level records, and identifies the providers
   and smaller ranks of both Check requests and each active Red and DefEq.
-* [Term](Proof/K/Point/Term.lean) applies the existing point admission
-  constructor given the interpretation of those records and smaller
-  judgments, closure, freshness and the reserved-name condition.
-  [ModelTransfer](Proof/EndToEnd/ModelTransfer.lean) transfers one model of
-  a matching history to the target and its entire context.
+* [Readback](Proof/EndToEnd/Readback.lean) shows that the type decoded
+  from AIR 203 agrees with the submitted type, provided declaration
+  addresses resolve to the right names. [Context](Proof/EndToEnd/Context.lean)
+  proves that the consumer schedules precisely the reachable declarations
+  and schedules their dependencies first.
+* [BatchAdmission](Proof/EndToEnd/BatchAdmission.lean) applies the existing
+  point admission rule. It uses the checked expression, level, array and
+  literal stores and [rank induction](Proof/K/Judgment/Induction.lean) for
+  the two Check requests and any conversion. The theorem lists the open
+  rule cases, assumptions on imported entries and earlier history, and
+  the required assignment of names. [ModelTransfer](Proof/EndToEnd/ModelTransfer.lean)
+  transfers one model of a matching history to the target and its entire context.
 
 **The end-to-end theorem remains open.** [Interpretation](Proof/EndToEnd/Interpretation.lean)
 isolates a sufficient deterministic obligation. Every K provider must preserve
