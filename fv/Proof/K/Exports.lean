@@ -1,4 +1,5 @@
 import Proof.K.Exports.Rows
+import Proof.L.Batch
 import Proof.Swirl.Balance
 
 /-! An authenticated opening at the K exports public value reaches a unit

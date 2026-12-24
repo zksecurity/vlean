@@ -1,5 +1,5 @@
 import Proof.K.Exports.Inventory
-import Proof.L.Batch
+import Proof.K.Exports.Setup
 import Proof.Swirl.BabyBear
 import Proof.Swirl.Row
 
@@ -11,16 +11,6 @@ open Swirl J0
 def CoreRequested (events : List Event) (core : Digest) : Prop :=
   (∃ slot : F, ((45, slot :: core), (1 : F)) ∈ events) ∨
   (∃ index : F, ((120, index :: core), (1 : F)) ∈ events)
-
-/-- The adapter supplies the logged EXPORT_NODE and EXPORT_EMPTY states,
-using the signed slots of the production candidate key. -/
-def SetupLogged (params : Array F) (log : Log) : Prop :=
-  ∃ node empty : Vector F 8,
-    (∀ i : Fin 8, params[400 + 2 * i.val]? = some node[i.val]) ∧
-    (∀ i : Fin 8, params[401 + 2 * i.val]? = some (-node[i.val])) ∧
-    (∀ i : Fin 8, params[416 + 2 * i.val]? = some empty[i.val]) ∧
-    ⟨zero, header 85, node.toList⟩ ∈ log ∧
-    ⟨zero, header 86, empty.toList⟩ ∈ log
 
 def CompressionRequestsLogged (events : List Event) (log : Log) : Prop :=
   ∀ a b raw : Digest, a.length = 8 → b.length = 8 → raw.length = 8 →
