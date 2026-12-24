@@ -1863,6 +1863,9 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.NatOp.AddressAgrees.of_replay",
             "VLean.K.NatOp.readsNatOp_of_setup",
         ],
+        "Proof.EndToEnd.Readback.History": [
+            "VLean.EndToEnd.SharedNames.target_type",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

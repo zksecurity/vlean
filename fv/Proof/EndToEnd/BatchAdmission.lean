@@ -1,6 +1,6 @@
 import Proof.Families.NestedPublicContextFold
 import Proof.EndToEnd.PointHistory
-import Proof.EndToEnd.Readback
+import Proof.EndToEnd.Readback.History
 
 /-! From the provider selected by a consumer opening to the admission
 history. The type translation uses the consumer digest. The proof term
@@ -54,10 +54,8 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (fresh : Fresh Γ (slot (route.entry params r).address))
     (name : ∀ prev ∈ prior, ∀ old ∈ prev.constants, c.target.name ≠ old.2)
     (fixed : names c.target.name = c.target.name)
-    (named : Encoder.ContextNames (logOf p seen) c slot
-      (consumerNames
-        (.point (((decoder key params events slot w.traces).reading w.traces).theoremDecl r c.target.name) :: prior)
-        names))
+    (distinct : Function.Injective slot)
+    (shared : SharedNames (logOf p seen) c slot prior names)
     (context : ∀ k ∈ ConLeche.constantsOf c.context,
       ∃ source ∈ ConLeche.constantsOf
         (translate (.point (((decoder key params events slot w.traces).reading w.traces).theoremDecl r c.target.name) :: prior)),
@@ -96,9 +94,10 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
   obtain ⟨_, _, _, _, _, _, _, _, run, _, iface, _⟩ := statement
   have info := (provider.theorem_preimages keyOk.point member selected batch.logged).2
   rw [iface] at info
-  have translated := run.type_of_info good named info
-  have identified := (store.external.closed requests.typeHash).eq
-  rw [identified] at translated
+  have translated := shared.target_type
+    (point := ((decoder key params events slot w.traces).reading w.traces).theoremDecl r c.target.name)
+    run good distinct previous fresh info (store.external.closed requests.typeHash).eq
+    (rows.check descent.typeCheck providers.typeCheck) closed.1.1
   exact columns.matched providers descent records (evaluated.readsSort (decoder key params events slot w.traces) store.zero)
     rows previous standard fresh name closed.1 closed.2
     fixed translated context
