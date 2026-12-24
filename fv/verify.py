@@ -2002,6 +2002,18 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Point.Binding.agree",
             "VLean.K.Point.binding_of_row",
         ],
+        "Proof.K.Point.History": [
+            "VLean.K.Point.Binding.point_only",
+            "VLean.K.Point.Recorded.empty",
+            "VLean.K.Point.Recorded.point",
+            "VLean.K.Point.Recorded.newNames",
+            "VLean.K.Point.Recorded.reuse",
+        ],
+        "Proof.K.Point.Extend": [
+            "VLean.K.Point.Occurrence.decl_name",
+            "VLean.K.Point.Recorded.ready",
+            "VLean.K.Point.Recorded.extendPrefix",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
