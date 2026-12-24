@@ -9,11 +9,13 @@ evaluates the checker on every one. -/
 set_option autoImplicit false
 namespace VLean.EndToEnd.Prelude
 
-/-- The declaration with this number is accepted in front of the rest. -/
-theorem step_ok {d : ConLeche.Declaration} {env next : ConLeche.Env} {t : Table} (ht : t.Holds env)
+/-- The specification accepts `d` in front of `env`, and installs `next`. -/
+def Step (env : ConLeche.Env) (d : ConLeche.Declaration) (next : ConLeche.Env) : Prop :=
+  ConLeche.checkDecl .verified (ConLeche.pureOps .verified) pins env d = .ok next
+
+theorem Step.of_checks {d : ConLeche.Declaration} {env next : ConLeche.Env} {t : Table} (ht : t.Holds env)
     (h : checks pins env t d = true)
-    (push : env.pushDelta (ConLeche.declConstants d) (ConLeche.declTables d) = next) :
-    ConLeche.checkDecl .verified (ConLeche.pureOps .verified) pins env d = .ok next :=
+    (push : env.pushDelta (ConLeche.declConstants d) (ConLeche.declTables d) = next) : Step env d next :=
   push ▸ checkDecl_ok ht h
 
 namespace Certify
@@ -217,13 +219,9 @@ def proveStep (i : Nat) (uses : Array (Quoted × Lean.Expr)) : MetaM Unit := do
   let next := mkConst (nameAt "env" (i + 1))
   let decl := mkConst (nameAt "decl" i)
   let (t, ht) ← table env uses
-  let ok ← mkAppOptM ``Except.ok #[mkConst ``ConLeche.CheckError, mkConst ``ConLeche.Env, next]
-  let run := mkAppN (mkConst ``ConLeche.checkDecl) #[mkConst ``ConLeche.CheckM, ← synthInstance (← mkAppM ``Monad #[mkConst ``ConLeche.CheckM]),
-    ← synthInstance (← mkAppM ``MonadExceptOf #[mkConst ``ConLeche.CheckError, mkConst ``ConLeche.CheckM]),
-    mkConst ``ConLeche.CheckMode.verified, mkApp (mkConst ``ConLeche.pureOps) (mkConst ``ConLeche.CheckMode.verified),
-    mkConst ``pins, env, decl]
-  addThm (nameAt "step" i) (← mkEq run ok) (mkAppN (mkConst ``step_ok) #[decl, env, next, t, ht, reflTrue,
-    mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``ConLeche.Env) next])
+  addThm (nameAt "step" i) (mkApp3 (mkConst ``Step) env decl next) <|
+    mkAppN (mkConst ``Step.of_checks) #[decl, env, next, t, ht, reflTrue,
+      mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``ConLeche.Env) next]
 
 end Certify
 
