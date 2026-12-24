@@ -85,9 +85,7 @@ private theorem map_of_request (store : Store key params pvs heights traces even
       change [_, _, _, _, _, _, _, _] = [op, n1, n2, n3, ea, la, xs, ys] at message
       simp only [total, List.cons.injEq, and_true] at message
       obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := message
-    all_goals first
-      | exact absurd which (by decide)
-      | skip
+    all_goals try exact absurd which (by decide)
     · have src := array_nil live store (start := 125) (by decide) (live.poly (e := c 126) (by decide))
       have out := array_nil live store (start := 132) (by decide) (live.poly (e := c 133) (by decide))
       simp [readTerms, src, out]
@@ -104,9 +102,7 @@ private theorem map_of_request (store : Store key params pvs heights traces even
       change [_, _, _, _, _, _, _, _] = [op, n1, n2, n3, ea, la, xs, ys] at message
       simp only [total, List.cons.injEq, and_true] at message
       obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := message
-    all_goals first
-      | exact absurd which (by decide)
-      | skip
+    all_goals try exact absurd which (by decide)
     · have src := array_nil live store (start := 125) (by decide) (live.poly (e := c 126) (by decide))
       exact absurd size (by simp [readTerms, src])
     · obtain ⟨_, _, input, output, rest⟩ := cons_of_live store checks.concat names live
