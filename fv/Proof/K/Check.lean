@@ -5,6 +5,7 @@ import Proof.K.Compression.Check
 import Proof.K.ImportRouting
 import Proof.K.Exports.Inventory
 import Proof.K.ExportCore.SetupReplay
+import Proof.K.Range.Check
 
 set_option autoImplicit false
 namespace VLean.K
@@ -67,6 +68,7 @@ def checkConcrete : IO Unit := do
     | throw (IO.userError "K DAG decoding failed")
   let some candidate := Generated.decodeCheckedKernel Generated.candidateSlots
     | throw (IO.userError "K candidate slot decoding failed")
+  Range.checkConcrete candidate
   unless importsAirMatches candidate do
     throw (IO.userError "K candidate AIR 2 differs from the imports proof")
   unless importRoutingMatches candidate do

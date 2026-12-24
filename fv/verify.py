@@ -614,6 +614,78 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.CheckedBatch.export_request",
             "VLean.K.derived_induction",
         ],
+        "Proof.EndToEnd.EncodingExecution": [
+            "VLean.EndToEnd.Encoder.executeObject_logged",
+            "VLean.EndToEnd.Encoder.execute_logged",
+        ],
+        "Proof.EndToEnd.EncodingSchedule": [
+            "VLean.EndToEnd.Encoder.claimProgram_resolvedBuild",
+            "VLean.EndToEnd.Encoder.claimProgram_wellFormed",
+            "VLean.EndToEnd.Encoder.theoremHashes_suffix",
+            "VLean.EndToEnd.Encoder.claimProgram_theoremEntries",
+        ],
+        "Proof.EndToEnd.Encoding": [
+            "VLean.EndToEnd.Encoder.encode_logged_of_mem_support",
+            "VLean.EndToEnd.Encoder.ClaimExecution.reference_logged",
+            "VLean.EndToEnd.Encoder.ClaimExecution.theorem_preimages",
+            "VLean.EndToEnd.EncodedCore.claim_execution",
+        ],
+        "Proof.K.Entries": [
+            "VLean.K.Entry.unique",
+            "VLean.K.Backed.read",
+            "VLean.K.derived_backed",
+        ],
+        "Proof.K.ExportCore.Inventory": [
+            "VLean.K.ExportCore.inventory_at",
+        ],
+        "Proof.K.ExportCore.Routing": [
+            "VLean.K.ExportCore.provider_of_request",
+        ],
+        "Proof.K.ExportCore.SetupReplay": [
+            "VLean.K.ExportCore.layout_checked",
+            "VLean.K.ExportCore.SetupLogged.of_replay",
+        ],
+        "Proof.K.ExportCore.Execution": [
+            "VLean.K.ExportCore.setupReplay_of_mem_support",
+            "VLean.K.ExportCore.setupLogged_of_mem_support",
+        ],
+        "Proof.K.ExportCore.Static": [
+            "VLean.K.ExportCore.theorem_route",
+        ],
+        "Proof.K.ExportCore": [
+            "VLean.K.ExportCore.ProviderRow.core_hash",
+            "VLean.K.ExportCore.coreRequestsLogged_of_evaluate",
+            "VLean.K.ExportCore.coreRequestsLogged_of_checked",
+        ],
+        "Proof.K.Range.Provider": [
+            "VLean.K.Range.providers_of_match",
+            "VLean.K.Range.provider_row_index",
+            "VLean.K.Range.provider_table",
+        ],
+        "Proof.K.Range.Counts": [
+            "VLean.K.Range.requestCountBit_sound",
+        ],
+        "Proof.K.Range.Lookup": [
+            "VLean.K.Range.unit_lookup",
+            "VLean.K.Range.lookupBounds_of_checked",
+        ],
+        "Proof.K.Range.Arithmetic": [
+            "VLean.K.Range.recombine28",
+            "VLean.K.Range.lt28",
+        ],
+        "Proof.K.Range.Comparison": [
+            "VLean.K.Range.split_of_row",
+            "VLean.K.Range.evaluated_row",
+            "VLean.K.Range.strictDifferenceMatches_sound",
+            "VLean.K.Range.strict_of_row",
+            "VLean.K.Range.split_of_checked",
+            "VLean.K.Range.strict_of_checked_difference",
+            "VLean.K.Range.strict_of_checked",
+        ],
+        "Proof.K.Range.Inventory": [
+            "VLean.K.Range.high_split_of_inventory",
+            "VLean.K.Range.exportNode_left_lt_count",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

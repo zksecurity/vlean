@@ -1,13 +1,12 @@
-/- Run with `lake env lean --run Proof/K/Range/Check.lean`. -/
+/- Range-table inventory and comparison checks run by Proof.K.Check. -/
 import Proof.K.Range
 
 set_option autoImplicit false
 
-open VLean VLean.K VLean.Swirl
+namespace VLean.K.Range
+open Swirl
 
-def main : IO Unit := do
-  let some key := Generated.decodeCheckedKernel Generated.candidateSlots
-    | throw (IO.userError "K candidate slot decoding failed")
+def checkConcrete (key : OracleCircuit) : IO Unit := do
   unless Range.providersMatch key do
     throw (IO.userError "K range provider AIR inventory changed")
   unless Range.routingMatches key do
@@ -26,17 +25,4 @@ def main : IO Unit := do
     throw (IO.userError "K export-node strict comparison changed")
   IO.println "Matched K AIRs 0 and 1, every range requester count, every range12 split, and the AIR 5 strict comparison"
 
-#print axioms Range.provider_row_index
-#print axioms Range.provider_table
-#print axioms Range.providers_of_match
-#print axioms Range.requestCountBit_sound
-#print axioms Range.unit_lookup
-#print axioms Range.lookupBounds_of_checked
-#print axioms Range.recombine28
-#print axioms Range.lt28
-#print axioms Range.high_split_of_inventory
-#print axioms Range.strictDifferenceMatches_sound
-#print axioms Range.split_of_checked
-#print axioms Range.strict_of_checked_difference
-#print axioms Range.strict_of_checked
-#print axioms Range.exportNode_left_lt_count
+end VLean.K.Range
