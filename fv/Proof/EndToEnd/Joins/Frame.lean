@@ -10,7 +10,7 @@ open J0.Encoding (unpackRoots)
 
 namespace JoinFrame
 
-private theorem matchingArities {shapes : List AirShape}
+theorem matchingArities {shapes : List AirShape}
     {values : List (Array F)} (len : shapes.length = values.length)
     (required : ∀ s ∈ shapes, s.arity = 0 ∨ s.required = true)
     (matched : ((shapes.zip values).all fun (s, v) =>

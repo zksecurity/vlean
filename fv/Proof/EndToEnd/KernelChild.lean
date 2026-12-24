@@ -1,6 +1,5 @@
-import Proof.EndToEnd.Recursion
+import Proof.EndToEnd.Joins.Frame
 import Proof.K.Generated
-import Proof.Swirl.Tables
 
 /-! The kernel's public boundary in L. The frame can be read even before
 authentication. The extracted witness can only be used afterwards. -/
@@ -20,50 +19,6 @@ theorem kernel_shapes_of_decode {slots : Nat → Array K.SetupSlot} {key : Oracl
   obtain ⟨_, _, _, _, rfl⟩ := h
   rfl
 
-private theorem match_of_shape {c : Circuit} {pvs : List (Array F)}
-    {hs : List (Option Nat)} (h : checkShape c pvs hs = true) :
-    c.matchesPublicValues pvs = true := by
-  simp only [checkShape, Bool.and_eq_true, beq_iff_eq] at h
-  have len := h.1.1.1.1.2
-  have len' := h.1.1.1.2
-  refine Bool.and_eq_true_iff.mpr ⟨by simpa using len.trans len', List.all_eq_true.mpr ?_⟩
-  rintro ⟨s, pv⟩ mem
-  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp mem
-  rw [List.zip_eq_zipWith, List.getElem?_zipWith_eq_some] at hi
-  obtain ⟨_, _, si, pi, e⟩ := hi
-  cases e
-  have ilt := (List.getElem?_eq_some_iff.mp si).choose
-  have bound : i < hs.length := by omega
-  have z : (s, hs[i], pv) ∈ c.shapes.zip (hs.zip pvs) := by
-    apply List.mem_of_getElem? (i := i)
-    simp [List.zip_eq_zipWith, List.getElem?_zipWith, si, pi, bound]
-  have ok := List.all_eq_true.mp h.1.2 _ z
-  cases hh : hs[i] <;> simp [hh] at ok ⊢
-  · exact .inr ok
-  · exact .inl ok.2
-
-private theorem pv_sizes {ss : List AirShape} {pvs : List (Array F)}
-    (len : ss.length = pvs.length)
-    (req : ∀ s ∈ ss, s.required = true ∨ s.arity = 0)
-    (ok : (ss.zip pvs).all (fun (s, pv) =>
-      pv.size == s.arity || (!s.required && pv.isEmpty)) = true) :
-    pvs.map Array.size = ss.map AirShape.arity := by
-  induction ss generalizing pvs with
-  | nil => simp [List.length_eq_zero_iff.mp len.symm]
-  | cons s ss ih =>
-    cases pvs with
-    | nil => simp at len
-    | cons x xs =>
-      simp only [List.zip_cons_cons, List.all_cons, Bool.and_eq_true] at ok
-      refine congrArg₂ List.cons ?_ (ih (Nat.succ.inj len) (fun u hu =>
-        req u (List.mem_cons_of_mem _ hu)) ok.2)
-      rcases Bool.or_eq_true_iff.mp ok.1 with h | h
-      · exact eq_of_beq h
-      · obtain ⟨absent, empty⟩ := Bool.and_eq_true_iff.mp h
-        rcases req s List.mem_cons_self with hs | hs
-        · simp [hs] at absent
-        · simp [Array.isEmpty_iff.mp empty, hs]
-
 private theorem empty_pvs (pvs : List (Array F)) (n : Nat)
     (h : pvs.map Array.size = List.replicate n 0) : pvs = List.replicate n #[] := by
   induction n generalizing pvs with
@@ -81,10 +36,10 @@ theorem kernel_frame {key : OracleCircuit} {pvs : List (Array F)}
     (h : key.circuit.matchesPublicValues pvs = true) :
     ∃ imports exports, pvs = kernelPVs imports exports := by
   rw [Circuit.matchesPublicValues, shape, Bool.and_eq_true, beq_iff_eq] at h
-  have req : ∀ s ∈ K.Generated.shapes, s.required = true ∨ s.arity = 0 := by
-    have all : K.Generated.shapes.all (fun s => s.required || s.arity == 0) = true := by decide
+  have req : ∀ s ∈ K.Generated.shapes, s.arity = 0 ∨ s.required = true := by
+    have all : K.Generated.shapes.all (fun s => s.arity == 0 || s.required) = true := by decide
     simpa using all
-  have sizes := pv_sizes h.1 req h.2
+  have sizes := JoinFrame.matchingArities h.1 req h.2
   have arities : K.Generated.shapes.map AirShape.arity =
       0 :: 0 :: 8 :: 8 :: List.replicate 252 0 := by decide
   rw [arities] at sizes
@@ -133,15 +88,11 @@ theorem kernel_child_frame {key : OracleCircuit} {pub : Public} {p : Equiv.Perm 
     subst k
     exact ok
   | checked k =>
-    have auth : out.source.preHash pub.setup = (pub.setup.pin .K).preHash := by
-      unfold ChildCompatible at compatible
-      rw [src] at compatible
-      have hk : k = .K := by simpa [childKeys] using compatible.1
-      rw [src, hk]
-      rfl
-    obtain ⟨w, _, rfl, _, rows⟩ := kernel_witness_of_authenticated checked compatible auth
-    obtain ⟨_, ev, _⟩ := rows.sat
-    exact match_of_shape (evaluate_guard ev).1
+    unfold ChildCompatible at compatible
+    rw [src] at compatible
+    have hk : k = .K := by simpa [childKeys] using compatible.1
+    subst k
+    exact JoinFrame.treeMatches checked src
 
 /-- A checked link exposes one child, one actual cache and the witness that
 checks this child. Its PV arrays sit at AIRs 2 and 3 of K. -/
