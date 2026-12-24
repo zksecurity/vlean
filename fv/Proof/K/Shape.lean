@@ -15,10 +15,16 @@ the constructor of `VLean.Core.Shape`.
 | `shape-other` | `shape_of_other` | `shape_other` | Spine, head record, array record |
 
 The head record and the array record are read from the expression and
-array stores of the same batch. Two auxiliary buses are not derived here
-and enter as premises on the unit requests that are actually issued:
-`ReadsSpine` (bus 15, provided by AIRs 122 and 123) and `ReadsNatOp`
-(bus 147, provided by the slot store, AIR 11). -/
+array stores of the same batch. Two auxiliary buses enter as premises on
+the unit requests that are actually issued.
+
+| premise | bus | providers | status |
+| --- | --- | --- | --- |
+| `ReadsSpine` | 15 | AIRs 122 and 123 | derived in `Proof.K.Shape.Spine` |
+| `ReadsNatOp` | 147 | the slot store, AIR 11 | open |
+
+`ReadsNatOp` relates the class and the eliminator flag of a requested
+slot record to the environment at the slot of its identifier. -/
 
 set_option autoImplicit false
 namespace VLean.K.Shape
@@ -32,7 +38,7 @@ entries of the argument array. Terms and arrays use the readers of the
 expression and array stores. -/
 def ReadsSpine (d : Decoders) (traces : List (Option Trace)) (events : List Event) : Prop :=
   ∀ {e head args : F}, ((15, [e, head, args]), (1 : F)) ∈ events →
-    Spine (readExpr d traces e) (readExpr d traces head) (Arrays.readArray d traces args)
+    Core.Spine (readExpr d traces e) (readExpr d traces head) (Arrays.readArray d traces args)
 
 /-- Correspondence between the NatOp records (bus 147) that are actually
 requested and the environment, at the slot that the decoders assign to the
@@ -82,7 +88,7 @@ theorem shape_of_const (store : Store key params pvs heights traces events d)
   have head : readExpr d traces (cell r.cur 42) =
       .const (d.slot (cell r.cur 9)) (d.readLevels (cell r.cur 45)) := by
     simpa [construct, tag, slot, levels, checks.kind, checks.slot] using eq
-  have decomposition : Spine (readExpr d traces x) (readExpr d traces (cell r.cur 42))
+  have decomposition : Core.Spine (readExpr d traces x) (readExpr d traces (cell r.cur 42))
       (Arrays.readArray d traces (cell r.cur 2)) := spine h.spine
   rw [head] at decomposition
   have length := h.args_length store
@@ -115,7 +121,7 @@ theorem shape_of_other (store : Store key params pvs heights traces events d)
       cell r.cur 23, cell r.cur 24, cell r.cur 25, cell r.cur 26]), (1 : F)) ∈ events :=
     h.headRecord
   obtain ⟨row, eq, tag, _, _⟩ := store.read_ctor sent
-  have decomposition : Spine (readExpr d traces x) (readExpr d traces (cell r.cur 18))
+  have decomposition : Core.Spine (readExpr d traces x) (readExpr d traces (cell r.cur 18))
       (Arrays.readArray d traces (cell r.cur 2)) := spine h.spine
   have length := h.args_length store
   refine .shape_other _ _ _ decomposition ?_
