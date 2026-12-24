@@ -183,18 +183,11 @@ inspected against Lean family by family. These checks rely on manual inspection.
 the mirrored Rust sources, the nested families among them with their dispatch,
 bus contract, generated bus builders and rule schemas
 (`docs/nested-public/<family>.json`), so that an edit fails `fv/verify.py`
-until it is re-inspected. Other files that shape what the circuit accepts are
-not pinned, and a change to one does not fail `fv/verify.py`:
-`docs/rule-fields.json` and `crates/vlean-cert/src/schema.rs` (the fields,
-rank and kind of every other rule, from which the circuit builds each rule's
-store lookups, range checks and rank check); `crates/vlean-circuit/src/air.rs`
-(the constraint builders and the `Bus` enum, whose generated nested region the
-bus contract test compares with `contract.tsv`); `crates/vlean-circuit/src/lib.rs`
-(which leaves reference-only rules out of the key); `literal.rs` and `hash_air.rs`
-in `crates/vlean-circuit/src` (literal support, the digest AIRs and
-`block-spec-prefix`, which the nested arm reads); and
-`crates/vlean-hash/src/quotient.rs` (the quotient templates). None of these
-was pinned before the nested port either. The premises marked `-- added:` in `fv/Spec`, added to the Rust by
+until it is re-inspected. The separate
+[K provenance check](Proof/K/Provenance.md) pins the full circuit and hash
+source trees, the certificate schema, rule fields, nested schemas and lockfile.
+Those pins identify the reviewed coefficient paths. They do not prove that a
+Rust admission row implements its term-level rule. The premises marked `-- added:` in `fv/Spec`, added to the Rust by
 [PR #66](https://github.com/zksecurity/vlean/pull/66), are enforced by the
 circuit; the Challenge header lists where. The claim concerns term-level rules,
 not circuit execution, hashing or batch verification.
@@ -352,44 +345,70 @@ A coarse upper bound adds the number of provider rows across the tree
 and at most `10 + 2 * path.length` opening calls to setup, prover and
 claim encoding costs. The game makes no efficiency claim about expanding a shared DAG.
 
-**Production inputs.** The soundness goal takes all four circuit exports as data.
-It imports no generated key. The [J0 adapter](Proof/J0/Encoding.lean) and the
-generated [J](Proof/J/Generated.lean) and [L](Proof/L/Generated.lean) modules
-each provide a `RecursiveCircuit`. The J exporter compares every shared
-application AIR with J0 and exports the distinct key AIR and all four pins.
-L includes VerifierPvsAir so the consistency tuple balances locally.
-Its setup recomputes four tagged headers in addition to NODE and EMPTY.
-The [link exporter](../crates/vlean-join/examples/export_j0_vk/link.rs)
-checks the omitted register inventory and the child public variable reads.
-`verify.py` regenerates all three keys and compares the results byte for byte.
+### What Lean checks today
 
-**What remains?** The production instantiation still needs the kernel export,
-kernel setup and consumer encoders. Check the bounds
-against the full register inventory and height limits, as the J0 exporter
-does. The lookup proofs must rule out field wraparound, for example by
-bounding unit requests per key below the characteristic. Check public-value
-and cache layouts, matching join frames, recursive key regeneration and
-distinct pre-hashes (DESIGN §10.7). The declaration
-encoder must validate the input contract on Claim. No well-formedness of
-the submitted claim is assumed. An implementation rejecting every input
-satisfies soundness trivially.
-`Nonvacuous` asks for one satisfiable request that can pass. It leaves
-coverage of the intended input domain open.
+The general goal imports no generated key. [Production](Proof/EndToEnd/Production.lean)
+assembles the [K export](Proof/K/README.md), [L](Proof/L/Generated.lean),
+[J0](Proof/J0/Encoding.lean) and [J](Proof/J/Generated.lean), together with
+[oracle setup](Proof/EndToEnd/Setup.lean) and the [consumer](Proof/EndToEnd/Encoder.lean).
+A failure to decode the fixed key is a configuration error before sampling.
 
-The game starts from a structured claim. A production link must justify
-parsing, agreement of the declaration and canonical axiom encoders, and
-how opening one target leaf authenticates every declaration in the submitted
-dependency context. Replacing concrete Poseidon2 by the ideal permutation
-throughout the circuits remains a modeling assumption.
+* [Reduction](Proof/EndToEnd/Reduction.lean) proves the adaptive probability
+  bound for a zero or repeated digest. It charges every exposed pair and
+  includes inverse queries, repeated queries and private coins.
+* [Links](Proof/EndToEnd/Links.lean) composes the checked tree with the J,
+  J0 and L circuit proofs. A successful opening in a good log comes from
+  a K batch whose imports have earlier derivations in the same log.
+* [TheoremRow](Proof/EndToEnd/TheoremRow.lean) proves the bound for an
+  accepted claim missing a matching theorem row, given the listed static
+  key checks. It traces the consumer's name and type digests to AIR 203,
+  recovers the expression and level records, and identifies the providers
+  and smaller ranks of both Check requests and each active Red and DefEq.
+* [Term](Proof/K/Point/Term.lean) applies the existing point admission
+  constructor given the interpretation of those records and smaller
+  judgments, closure, freshness and the reserved-name condition.
+  [ModelTransfer](Proof/EndToEnd/ModelTransfer.lean) transfers one model of
+  a matching history to the target and its entire context.
 
-There is no end-to-end proof or comparator challenge yet. The [encoding
-bridge](Proof/J0/Encoding.lean) identifies the exact J0 boundary events for
-a link child. [Game](Proof/J0/Game.lean) specializes J0 soundness to any
-permutation and finite set of exposed inputs. Relating local acceptance to
-the final handler state, composing the circuits and proving that the proposed
-error bound suffices remain open. Among trusted modules only the standalone
-goal and its submodules may import VCVio. To build the goal and its proof-side
-bridges, run `lake build Spec.EndToEnd Proof.J0.Game` from `fv/`.
+**The end-to-end theorem remains open.** [Interpretation](Proof/EndToEnd/Interpretation.lean)
+isolates a sufficient deterministic obligation. Every K provider must preserve
+the meaning of imported entries, and any such theorem entry opened by the
+consumer must yield a joint model. In particular the proof must interpret
+the rule rows, justify imported judgments in the right context, account for
+slot and name reuse across batches and cover every declaration reached by the
+target. The existing admission theorem also takes a string-certificate
+acceptance premise. Its executable check alone cannot close a Lean proof.
+
+### Export checks and assumptions
+
+`python3 fv/verify.py --quick` regenerates all four keys, compares them byte
+for byte and compares Rust and Lean evaluations on sample frames. It also
+checks the root profile, setup replay, reviewed K inputs and static circuit
+inventories. Run `python3 fv/check_k_provenance.py` separately to repeat the
+three tagged K rebuilds. These comparisons cover the current pinned sources.
+They do not establish correspondence for arbitrary oracle outputs. The
+complete K decoder and inventory checks pass by execution. Proving all of
+them in the Lean kernel remains open.
+
+The exporter checks the omitted verifier registers and child public-value
+reads. The meaning of the omitted messages and their multiplicities still
+depends on the pinned verifier implementation. L includes its consistency
+AIR locally. J checks the frame and common application AIRs against J0.
+The real protocol still needs an extraction argument and a justification
+for the ideal permutation model inside all four circuits.
+
+The consumer starts from a structured claim. The parser and metadata erased
+when constructing a claim are outside this goal. For instance, the encoder
+reconstructs inductive recursion metadata from the canonical records.
+Changing an erased flag on the wire can change the address. No theorem
+here establishes equivalence for all wire encodings.
+
+An implementation rejecting every input satisfies soundness trivially.
+`Nonvacuous` separately asks for a satisfiable request that can pass with
+a nontrivial budget. This is open even for the candidate production system.
+The end-to-end goal has no comparator challenge. To build the probability
+and interpretation reductions from `fv/`, run
+`lake build Proof.EndToEnd.Interpretation Proof.K.Point.Term`.
 
 ## Trusted and untrusted
 

@@ -50,5 +50,6 @@ The Rust check replays every compression with the concrete permutation and
 compares all signed parameters with the committed candidate digests. The Lean
 check compares each forward query with the Rust transcript, all signed
 parameters with `Generated.concreteParams`, and exercises collision
-rejection. The candidate slots still require provenance review before they
-can be used as substitutions in the ideal K circuit.
+rejection. The [source audit](Provenance.md) checks slot provenance by
+rebuilding the key under three tagged assignments. Its last section
+records the limits of these comparisons.

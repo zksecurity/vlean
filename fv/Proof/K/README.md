@@ -59,12 +59,20 @@ differential check verifies each candidate parameter against the original
 literal, checks structural equality of every constraint and interaction after
 substitution, and evaluates the resulting circuit using `concreteParams`.
 
-An ideal K adapter still needs audited provenance for those replacements,
-including checking merged constant uses and folds that may have simplified
-away during AIR construction or keygen. It needs one shared-oracle setup
-program for the headers and name digests, the canonical declaration and
-interface inputs for the reserved address cone (including `autoParam`'s
-nested `Lean.Syntax` dependency), and the quotient package and cores derived
-from the oracle's `Eq` address. Setup must also handle first-limb collisions in
-the reserved-name and Nat-primitive selectors. The candidate circuit and its
-concrete setup are a round-trip fixture for the production DAG.
+[Setup](Setup.md) replays the headers, reserved names, declaration and
+interface digests and quotient package against the same oracle as the game.
+It checks first-limb collisions separately in both selector tables.
+[SetupLogged](SetupLogged.lean) connects a successful run to the final log.
+
+The [source audit](Provenance.md) tests every replacement against three
+tagged key generations. `verify.py` checks the audited input pins, root
+aliases and signed slots. The full tagged comparison runs separately.
+It cannot prove correspondence for arbitrary field assignments or recover
+an expression erased identically during all key generations.
+
+[Load](Load.lean) reduces successful decoding to the individual AIRs and
+checks the full decodes of AIRs 0 and 3 and the header of AIR 244. The
+remaining decodes and the full inventory checks are executable fixtures.
+The [theorem-row bound](../EndToEnd/TheoremRow.lean) explicitly requires
+the key checks. [Point admission](Point/Term.lean) still requires the
+semantic interpretation of the earlier judgments and store records.
