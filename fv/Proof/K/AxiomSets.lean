@@ -35,13 +35,13 @@ def pointSetId (air : Nat) (r : Frame) : F :=
   cell r.cur (if air = 201 then 27 else 36)
 
 variable {key : OracleCircuit} {a : Air} {params : Array F} {r : Frame}
-  {out events : List Event} {route : Route} {bus : Nat} {occurrence : F}
-  {core : J0.Digest} {p : Equiv.Perm Block} {seen : Finset Block}
+  {out events : List Event} {route : Route}
+  {p : Equiv.Perm Block} {seen : Finset Block}
   {w : Witness} {imports exports : Digest} {trace : Trace}
 
 theorem point_read (inventory : checkPointReads key = true)
     (member : a ∈ key.circuit.airs)
-    (provider : ProviderRow route a params r out events bus occurrence core)
+    (provider : ActiveRow route a params r out events)
     (point : route.air ∈ [201, 202, 203, 204]) :
     ∃ len opened, Reads events (pointSetId route.air r) len opened (route.entry params r).axiomSet := by
   have inv := List.all_eq_true.mp inventory a member
@@ -99,7 +99,7 @@ theorem axiom_singleton_of_batch (check : KeyChecks key)
     (judgments : JudgmentRouting.checkInventory key = true)
     (ranks : Ranks.checkProviderInventory key = true)
     (member : a ∈ key.circuit.airs)
-    (provider : ProviderRow route a params r out events bus occurrence core)
+    (provider : ActiveRow route a params r out events)
     (admission : route.air = 201) :
     ∃ len opened digest, Reads events (cell r.cur 143) len opened digest ∧
       Opens (logOf p seen) [(route.entry params r).address] digest ∧
@@ -138,7 +138,7 @@ theorem point_bound_of_batch {claim : Claim} {len : F}
     (setup : SetupLogged params (logOf p seen)) (good : ¬J0.Bad (logOf p seen))
     (batch : CheckedBatch key params p seen w imports exports events trace)
     (member : a ∈ key.circuit.airs)
-    (provider : ProviderRow route a params r out events bus occurrence core)
+    (provider : ActiveRow route a params r out events)
     (point : route.air ∈ [201, 202, 203, 204])
     {digest : J0.Digest} (read : Reads events (pointSetId route.air r) len 1 digest)
     (statement : StatementOpening p seen claim (route.entry params r)) :
