@@ -18,6 +18,8 @@ import Proof.K.Arrays.Get
 import Proof.K.Judgment.Equality.Inventory
 import Proof.K.Judgment.Application.Rows
 import Proof.K.Judgment.CheckLet
+import Proof.K.Literals.Layout
+import Proof.K.Instantiation.Inventory
 import Proof.K.Judgment.Binders.Rows
 import Proof.K.LevelHash.Routing
 import Proof.K.Slot.Inventory
@@ -172,6 +174,12 @@ def checkConcrete : IO Unit := do
   unless LevelHash.checkInventory candidate do
     throw (IO.userError "K level or level array hash layout changed")
   IO.println "Matched LevelHash, LevelsHash and LevelChain providers"
+  unless Instantiation.checkInventory candidate do
+    throw (IO.userError "K substitution rules changed")
+  IO.println "Matched all eleven substitution providers on bus 10"
+  unless Literals.checkInventory candidate do
+    throw (IO.userError "K literal header, chunk or digit provider layout changed")
+  IO.println "Matched natural and string headers, chunks and digit providers"
   unless ClosedExpr.checkInventory candidate && ClosedExpr.checkHashInventory candidate &&
       ClosedExpr.checkCommitInventory candidate do
     throw (IO.userError "K closed expression or literal commitment layout changed")

@@ -966,6 +966,7 @@ def check_proof_theorems(extra, sandboxed):
         ],
         "Proof.K.Judgment.Batch": [
             "VLean.K.Judgment.storeFacts_of_batch",
+            "VLean.K.Judgment.inst_of_batch",
             "VLean.K.Judgment.judgments_of_batch",
         ],
         "Proof.EndToEnd.BatchAdmission": [
@@ -1279,6 +1280,39 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Judgment.Binders.check_pi_row",
             "VLean.K.Judgment.Binders.infer_lam_row",
             "VLean.K.Judgment.Binders.infer_pi_row",
+        ],
+        "Proof.K.Literals": [
+            "VLean.K.Literals.commit_toList",
+            "VLean.K.Literals.source_unique",
+            "VLean.K.Literals.readNat_of_source",
+            "VLean.K.Literals.readString_of_source",
+            "VLean.K.Literals.literalAuthentication",
+            "VLean.K.Literals.natDigit_agrees",
+            "VLean.K.Literals.stringScalar_agrees",
+        ],
+        "Proof.K.Instantiation": [
+            "VLean.K.Instantiation.inputs_satisfiable",
+            "VLean.K.Instantiation.Arg.meaning",
+            "VLean.K.Instantiation.node_descends",
+            "VLean.K.Instantiation.skip_out",
+            "VLean.K.Instantiation.Node.inst",
+            "VLean.K.Instantiation.inst_of_request",
+        ],
+        "Proof.K.Instantiation.Execution": [
+            "VLean.K.Instantiation.inst_of_checked_batch",
+            "VLean.K.Instantiation.inst_of_digests",
+        ],
+        "Proof.EndToEnd.Readback.Levels": [
+            "VLean.EndToEnd.Encoder.Logged.pop",
+            "VLean.EndToEnd.Encoder.Logged.emit",
+            "VLean.EndToEnd.Encoder.Logged.object",
+            "VLean.EndToEnd.Encoder.logged_hash",
+            "VLean.EndToEnd.Encoder.logged_scalar",
+            "VLean.EndToEnd.Encoder.built_option",
+            "VLean.EndToEnd.Encoder.built_require",
+            "VLean.EndToEnd.Encoder.read_level",
+            "VLean.EndToEnd.Encoder.read_levels_aux",
+            "VLean.EndToEnd.Encoder.read_levels",
         ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",

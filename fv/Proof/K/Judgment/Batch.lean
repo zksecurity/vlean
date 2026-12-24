@@ -3,6 +3,9 @@ import Proof.K.OpenExpr.Reading
 import Proof.K.Arrays.Levels
 import Proof.K.LevelHash
 import Proof.K.Address
+import Proof.K.Literals
+import Proof.K.Instantiation
+import Proof.K.Arrays.Get
 
 /-! Composition for one K evaluation in a fixed admission context. A
 subsequent batch may use different local indices. The judgment exported
@@ -13,8 +16,11 @@ namespace VLean.K.Judgment
 open Swirl Core.Families J0 Expressions
 
 structure Inventory (key : OracleCircuit) : Prop where
+  literals : Literals.checkInventory key = true
   expressions : Expressions.checkInventory key = true
   levels : Levels.checkAir key = true
+  inst : Instantiation.checkInventory key = true
+  get : Arrays.checkGet key = true
   arrays : Arrays.checkInventory key = true
   addresses : Address.checkInventory key = true
   levelHashes : LevelHash.checkInventory key = true
@@ -52,35 +58,63 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {log : Log} {d : Decoders} {refs : Expressions.References} {Γ : Context}
   {arena : Nat → Vector F 8}
 
-/-- Assign a single semantic slot to a given address, regardless of which
-batch-local identifier carries it. Only literal decoding is supplied by d. -/
-noncomputable def decoder (d : Decoders) (refs : Expressions.References)
-    (traces : List (Option Trace)) : Decoders :=
-  Arrays.withLevels { d with slot := refs.slot ∘ Address.read traces } traces
+/-- All batches use a common assignment of declaration slots. The other
+fields of the digest reader depend only on the shared log. -/
+noncomputable def references (log : Log) (slot : Digest → Nat) : References where
+  level := LevelHash.readLevel log
+  levels := LevelHash.readLevels log
+  slot := slot
+  nat := Literals.natReference log
+  string := Literals.stringReference log
+
+/-- Only indices local to this batch occur in the store readers. -/
+noncomputable def decoder (key : OracleCircuit) (params : Array F) (events : List Event)
+    (slot : Digest → Nat) (traces : List (Option Trace)) : Decoders where
+  readLevel := Levels.read traces
+  readLevels := Arrays.readLevels traces
+  slot := slot ∘ Address.read traces
+  readNat := Literals.readNat (Literals.source key params events 9)
+  readString := Literals.readString (Literals.source key params events 10)
 
 /-- Derive the closed-expression reads and the universe-level observations
-from the actual stores. Only the literal payloads still require authentication. -/
+from the actual stores, including count and payload authentication for
+each natural or string literal opened by a hash row. -/
 theorem storeFacts_of_batch (inv : Inventory key)
     (batch : Batch key params pvs heights traces events)
     (replay : ExportCore.SetupReplay arena params log) (compress : UnitCompressLogged log events)
-    (good : ¬Bad log)
-    (literal : ClosedExpr.LiteralAuthentication key params pvs traces events log
-      (decoder d refs traces) refs) :
-    StoreFacts (decoder d refs traces) (LevelHash.references log refs) log traces events := by
+    (good : ¬Bad log) (slot : Digest → Nat) :
+    StoreFacts (decoder key params events slot traces) (references log slot) log traces events := by
+  let localRead := decoder key params events slot traces
+  let globalRead := references log slot
   have addresses : ∀ {i digest}, ((28, i :: digest), (1 : F)) ∈ events →
-      refs.slot digest = (decoder d refs traces).slot i :=
-    fun sent => congrArg refs.slot (Address.read_address batch inv.addresses sent).symm
-  have references := LevelHash.referenceAgreement (decoders := decoder d refs traces)
-    (refs := refs) batch inv.levelHashes inv.levels rfl
+      slot digest = localRead.slot i :=
+    fun sent => congrArg slot (Address.read_address batch inv.addresses sent).symm
+  have references := LevelHash.referenceAgreement (decoders := localRead)
+    (refs := globalRead) batch inv.levelHashes inv.levels rfl
     (LevelHash.arrayStore_of_batch batch inv.levels inv.arrays) replay good compress addresses
-  have agrees : (decoder d refs traces).Agrees traces events :=
-    Arrays.agrees batch inv.levels inv.arrays { d with slot := refs.slot ∘ Address.read traces }
+  have literal : ClosedExpr.LiteralAuthentication key params pvs traces events log localRead globalRead :=
+    Literals.literalAuthentication batch inv.literals inv.expressions inv.commitments
+      compress good localRead globalRead
+  have agrees : localRead.Agrees traces events :=
+    Arrays.agrees batch inv.levels inv.arrays localRead
   have den := Arrays.levels batch inv.levels
   refine ⟨agrees, ⟨?_, references.slot, references.levels⟩, ?_, ?_⟩
   · exact fun req => ClosedExpr.reads_of_request batch agrees replay good compress
       inv.closedRows inv.closedHashes inv.commitments inv.expressions references literal req
   · exact fun req => Arrays.level_succ batch inv.levels req
   · exact fun found => (den _ _ _ _ found).isZero_of_flag
+
+/-- Supply the two array operations used by substitution from this batch. -/
+theorem inst_of_batch (inv : Inventory key)
+    (batch : Batch key params pvs heights traces events) (agree : d.Agrees traces events) :
+    Application.ReadsInst d traces events := by
+  have arrays : Instantiation.ArrayReads events (Arrays.readArray d traces) :=
+    ⟨fun req => (Arrays.expression_array batch inv.expressions inv.arrays agree req).1,
+     fun req => (Arrays.expression_array batch inv.expressions inv.arrays agree req).2.2.1.lbr_eq⟩
+  have gets : Instantiation.GetReads events (readExpr d traces) (Arrays.readArray d traces) :=
+    fun req => Arrays.get batch inv.arrays inv.get req (readExpr d traces)
+  intro body args depth result req
+  exact Instantiation.inst_of_request batch inv.inst inv.expressions agree arrays gets req
 
 /-- A hypothesis on imported entries applies only to actual import cores.
 The four rank-zero rules use those prior facts in this context. -/
@@ -89,7 +123,6 @@ theorem judgments_of_batch
     (replay : ExportCore.SetupReplay arena params log) (compress : UnitCompressLogged log events)
     (good : ¬Bad log) (store : StoreFacts d refs log traces events)
     (imports : ImportsBacked log (Meaning Γ (readDigest log refs) log) events)
-    (inst : Application.ReadsInst d traces events)
     (abs : Binders.ReadsAbs d traces events) (imax : Binders.ReadsLIMaxS d events)
     (eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ events →
       Γ.1.eagerReduce (refs.slot address) = true → address = ExportCore.paramDigest params 912)
@@ -105,6 +138,7 @@ theorem judgments_of_batch
   have leaves := batch.readsLeaves inv.expressions store.agrees store.succ
   have localStore : Application.Store key params pvs heights traces events d :=
     ⟨batch, inv.expressions, inv.arrays, store.agrees⟩
+  have inst : Application.ReadsInst d traces events := inst_of_batch inv batch store.agrees
   have pinned : Application.ReadsEagerAddress params d refs Γ.1 events :=
     ⟨store.external.address, eager⟩
   have rows := below_of_rows inv.boundary (.of_replay replay) compress good imports operands

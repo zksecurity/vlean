@@ -9,8 +9,8 @@ set_option autoImplicit false
 namespace VLean.EndToEnd
 open Core.Admission TermAdmission CoreSoundness PublicRename Swirl
 open Core.Families (Context Closed)
-open K.Expressions (Decoders readDigest)
-open K.Judgment (decoder)
+open K.Expressions (readDigest)
+open K.Judgment (decoder references)
 open J0.Encoding (logOf)
 attribute [local irreducible] K.setupParams Encoder.encode Encoder.axiomAddress
 
@@ -19,7 +19,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     {imports exports : Digest} {events : List Event} {trace : Trace}
     {c : Claim} {route : K.ExportCore.Route} {air : Air}
     {r : Frame} {out : List Event} {bus : Nat} {index : F} {core : J0.Digest}
-    {arena : Nat → Digest} {d : Decoders} {refs : K.Expressions.References}
+    {arena : Nat → Digest} {slot : J0.Digest → Nat}
     {Γ : Context} {prior : List Declaration} {names : ConLeche.Name → ConLeche.Name}
     (statement : StatementOpening p seen c (route.entry params r))
     (keyOk : AdmissionKey key) (inventory : K.Judgment.Inventory key)
@@ -29,41 +29,37 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (dynamic : route.air ∈ [201, 202, 203, 204, 212, 213, 214, 242])
     (replay : K.ExportCore.SetupReplay arena params (logOf p seen))
     (good : ¬J0.Bad (logOf p seen))
-    (literal : K.ClosedExpr.LiteralAuthentication key params w.publicValues w.traces events
-      (logOf p seen) (decoder d refs w.traces) refs)
     (imported : ∀ i ∈ K.importRowIndices trace, K.Backed (logOf p seen)
-      (K.Judgment.Meaning Γ (readDigest (logOf p seen) (K.LevelHash.references (logOf p seen) refs)) (logOf p seen))
+      (K.Judgment.Meaning Γ (readDigest (logOf p seen) (references (logOf p seen) slot)) (logOf p seen))
       (K.importRowCore trace i))
-    (inst : K.Judgment.Application.ReadsInst (decoder d refs w.traces) w.traces events)
-    (abs : K.Judgment.Binders.ReadsAbs (decoder d refs w.traces) w.traces events)
-    (imax : K.Judgment.Binders.ReadsLIMaxS (decoder d refs w.traces) events)
+    (abs : K.Judgment.Binders.ReadsAbs (decoder key params events slot w.traces) w.traces events)
+    (imax : K.Judgment.Binders.ReadsLIMaxS (decoder key params events slot w.traces) events)
     (eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ events →
-      Γ.1.eagerReduce (refs.slot address) = true → address = K.ExportCore.paramDigest params 912)
-    (guards : K.Judgment.Equality.ShapeGuards ((decoder d refs w.traces).reading w.traces)
+      Γ.1.eagerReduce (slot address) = true → address = K.ExportCore.paramDigest params 912)
+    (guards : K.Judgment.Equality.ShapeGuards ((decoder key params events slot w.traces).reading w.traces)
       Γ events)
-    (norms : K.Judgment.Equality.LevelNorms ((decoder d refs w.traces).reading w.traces)
+    (norms : K.Judgment.Equality.LevelNorms ((decoder key params events slot w.traces).reading w.traces)
       events)
     (steps : K.Judgment.Remaining key params w.publicValues w.traces events
-      ((decoder d refs w.traces).reading w.traces) Γ (2 ^ 28))
+      ((decoder key params events slot w.traces).reading w.traces) Γ (2 ^ 28))
     (previous : Admits prior Γ) (standard : StandardAxiomsOnly prior)
-    (fresh : Fresh Γ (refs.slot (route.entry params r).address))
+    (fresh : Fresh Γ (slot (route.entry params r).address))
     (name : ∀ prev ∈ prior, ∀ old ∈ prev.constants, c.target.name ≠ old.2)
     (fixed : names c.target.name = c.target.name)
     (translated :
       term (declarationNames (consumerNames
-        (.point (((decoder d refs w.traces).reading w.traces).theoremDecl r c.target.name) :: prior)
+        (.point (((decoder key params events slot w.traces).reading w.traces).theoremDecl r c.target.name) :: prior)
         names) c.target.levelParams) id
-        (readDigest (logOf p seen) (K.LevelHash.references (logOf p seen) refs) (K.Point.digest r 113)) = c.target.type)
+        (readDigest (logOf p seen) (references (logOf p seen) slot) (K.Point.digest r 113)) = c.target.type)
     (context : ∀ k ∈ ConLeche.constantsOf c.context,
       ∃ source ∈ ConLeche.constantsOf
-        (translate (.point (((decoder d refs w.traces).reading w.traces).theoremDecl r c.target.name) :: prior)),
+        (translate (.point (((decoder key params events slot w.traces).reading w.traces).theoremDecl r c.target.name) :: prior)),
         ConstantMatch names source k) :
     MatchedAdmittedClaim names c := by
   obtain ⟨selected, columns, requests⟩ :=
     statement.admission keyOk member provider dynamic replay batch.logged good
   have evaluated := batch.expressionBatch keyOk.toKeyChecks keyOk.stores
-  have store := K.Judgment.storeFacts_of_batch inventory evaluated replay batch.logged good
-    literal
+  have store := K.Judgment.storeFacts_of_batch inventory evaluated replay batch.logged good slot
   have boundary : ∀ e ∈ w.providers.map (providerEvent p key), e.1.1 = 2 := by
     intro e he
     obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
@@ -81,10 +77,10 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
   rw [← address] at fresh
   have closed := requests.closed evaluated keyOk.slots keyOk.expressions store.agrees
   have rows := (K.Judgment.judgments_of_batch inventory evaluated replay batch.logged good
-    store (batch.imported keyOk.toKeyChecks imported) inst abs imax eager guards norms steps).1
+    store (batch.imported keyOk.toKeyChecks imported) abs imax eager guards norms steps).1
   have identified := (store.external.closed requests.typeHash).eq
   rw [identified] at translated
-  exact columns.matched providers descent records (evaluated.readsSort (decoder d refs w.traces) store.zero)
+  exact columns.matched providers descent records (evaluated.readsSort (decoder key params events slot w.traces) store.zero)
     (rows.mono descent.parentBound.le) previous standard fresh name closed.1 closed.2
     fixed translated context
 
