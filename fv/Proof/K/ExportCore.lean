@@ -8,7 +8,7 @@ set_option autoImplicit false
 namespace VLean.K.ExportCore
 open Swirl J0
 
-private def rowDigest (r : Frame) (start : Nat) : Digest :=
+def rowDigest (r : Frame) (start : Nat) : Digest :=
   (List.range 8).map (fun i => cell r.cur (start + i))
 
 private theorem Limbs.read_length (limbs : Limbs) (params : Array F) (r : Frame) :
@@ -18,11 +18,11 @@ private theorem Limbs.read_length (limbs : Limbs) (params : Array F) (r : Frame)
 private theorem read_eq (limbs : Limbs) (params : Array F) (r : Frame) :
     limbs.read params r = limbs.exprs.map (total params r) := rfl
 
-private theorem read_row (params : Array F) (r : Frame) (start : Nat) :
+theorem read_row (params : Array F) (r : Frame) (start : Nat) :
     (Limbs.row start).read params r = rowDigest r start := by
   simp [Limbs.read, Limbs.exprs, rowDigest, List.map_map, Function.comp_def, total]
 
-private theorem read_params (params : Array F) (r : Frame) (start : Nat) :
+theorem read_params (params : Array F) (r : Frame) (start : Nat) :
     (Limbs.params start).read params r = paramDigest params start := by
   simp [Limbs.read, Limbs.exprs, paramDigest, List.map_map, Function.comp_def, total]
 
@@ -36,28 +36,29 @@ private theorem restore (left raw result : Digest) (hl : left.length = 8)
   rw [List.getElem_zipWith]
   exact step i (by simp_all) (by simp_all) hj
 
-private theorem logged_headerStep {route : Route} {params : Array F} {r : Frame}
-    {events : List Event} {log : Log} (addr : Limbs) (state : Nat)
-    (setup : SetupLogged params log) (compress : UnitCompressLogged log events)
+theorem logged_seedStep {route : Route} {params : Array F} {r : Frame}
+    {events : List Event} {log : Log} (seed : Nat) (addr : Limbs) (state : Nat)
+    (negative : ∀ i < 8, cell params (seed + 1 + 2 * i) = -cell params (seed + 2 * i))
+    (compress : UnitCompressLogged log events)
     (live : cell r.cur route.gateCol = 1)
-    (sent : emit params r (route.headerStep addr state) ∈ events) :
-    (⟨paramDigest params 384, addr.read params r, rowDigest r state⟩ : Call) ∈ log := by
-  let raw := (List.range 8).map (fun i => cell params (385 + 2 * i) + cell r.cur (state + i))
-  have event : ((2, paramDigest params 384 ++ addr.read params r ++ raw), (1 : F)) ∈ events := by
-    simpa only [emit, Route.headerStep, List.map_append, ← read_eq, read_params,
+    (sent : emit params r (route.seedStep seed addr state) ∈ events) :
+    (⟨paramDigest params seed, addr.read params r, rowDigest r state⟩ : Call) ∈ log := by
+  let raw := (List.range 8).map (fun i => cell params (seed + 1 + 2 * i) + cell r.cur (state + i))
+  have event : ((2, paramDigest params seed ++ addr.read params r ++ raw), (1 : F)) ∈ events := by
+    simpa only [emit, Route.seedStep, List.map_append, ← read_eq, read_params,
       List.map_map, Function.comp_def, total, raw, live] using sent
-  have feed : List.zipWith (· + ·) raw (paramDigest params 384) = rowDigest r state := by
+  have feed : List.zipWith (· + ·) raw (paramDigest params seed) = rowDigest r state := by
     apply restore _ _ _ (by simp [paramDigest]) (by simp [raw]) (by simp [rowDigest])
     intro i il _ _
     have hi : i < 8 := by simpa [paramDigest] using il
     simp only [raw, paramDigest, rowDigest, List.getElem_map, List.getElem_range,
-      setup.negative i hi]
+      negative i hi]
     grind
   have call := compress _ _ _ (by simp [paramDigest]) (addr.read_length _ _)
     (by simp [raw]) event
   simpa only [feed] using call
 
-private theorem logged_rowStep {route : Route} {params : Array F} {r : Frame}
+theorem logged_rowStep {route : Route} {params : Array F} {r : Frame}
     {events : List Event} {log : Log} (left : Nat) (right : Limbs)
     (compress : UnitCompressLogged log events) (live : cell r.cur route.gateCol = 1)
     (sent : emit params r (route.rowStep left right) ∈ events) :
@@ -108,8 +109,8 @@ theorem ProviderRow.core_hash {route : Route} {a : Air} {params : Array F} {r : 
         emit params r it ∈ events :=
       provider.included _ (L.row_emit provider.accepted
         (List.mem_of_getElem? (provider.compressions _ mem)))
-    have c0 := logged_headerStep addr state setup compress provider.live
-      (emitAt reg _ (by simp [Route.compressions, kind]))
+    have c0 := logged_seedStep 384 addr state setup.negative compress provider.live
+      (emitAt reg _ (by simp [Route.compressions, kind, Route.headerStep]))
     have c1 := logged_rowStep state info compress provider.live
       (emitAt (reg + 1) _ (by simp [Route.compressions, kind]))
     have c2 := logged_rowStep (state + 8) axiomSet compress provider.live
