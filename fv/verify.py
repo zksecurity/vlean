@@ -2905,6 +2905,29 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.History.Batch.typed_at_end",
             "VLean.K.History.Batch.reads_at_end",
         ],
+        "Proof.K.History.Addresses": [
+            "VLean.K.History.Assignment.address_slot",
+            "VLean.K.History.Batch.slot_tag",
+            "VLean.K.History.Batch.code_of_slot",
+            "VLean.K.History.Batch.code_at_index",
+            "VLean.K.History.Batch.class_at_index",
+        ],
+        "Proof.K.History.Locality": [
+            "VLean.K.History.Locality.Agreement.row",
+            "VLean.K.History.Locality.replayChecked",
+            "VLean.K.History.Locality.closedSlice",
+            "VLean.K.History.Locality.Agreement.ofSlice",
+            "VLean.K.History.Locality.replayPins",
+            "VLean.K.History.Locality.Agreement.slice",
+        ],
+        "Proof.K.History.Locality.Witness": [
+            "VLean.K.History.Locality.Agreement.splice",
+            "VLean.K.History.Locality.changedSlot",
+        ],
+        "Proof.K.Nested.Header": [
+            "VLean.K.Nested.Header.tables_of_read",
+            "VLean.K.Nested.Header.blockTables_of_read",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

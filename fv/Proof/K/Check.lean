@@ -1,4 +1,5 @@
 import Proof.K.Nested.Apart.Check
+import Proof.K.Nested.Header.Check
 import Proof.K.Nested.Typing.Check
 import Proof.K.Slot.ImportArity
 import Proof.K.Nested.Tables.Check
@@ -273,6 +274,7 @@ def checkConcrete : IO Unit := do
   Nested.Tables.checkConcrete candidate
   Nested.Typing.checkConcrete candidate
   Nested.Apart.checkConcrete candidate
+  Nested.Header.checkConcrete candidate
   Nested.Shift.checkConcrete candidate
   Nested.Substitution.checkConcrete candidate
   Nested.Leq.checkConcrete candidate
