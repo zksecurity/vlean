@@ -15,9 +15,9 @@ local notation "k" => Swirl.Expr.lit
 
 /-- A unit Address read of the signed setup digest starting at parameter
 `start`. `holds` is what the environment records for the slot at that address. -/
-def ReadsPin (params : Array F) (d : Decoders) (events : List Event) (start : Nat)
-    (holds : Nat → Prop) : Prop :=
-  ∀ {id : F}, ((28, id :: ExportCore.paramDigest params start), (1 : F)) ∈ events →
+structure ReadsPin (params : Array F) (d : Decoders) (events : List Event) (start : Nat)
+    (holds : Nat → Prop) : Prop where
+  read : ∀ {id : F}, ((28, id :: ExportCore.paramDigest params start), (1 : F)) ∈ events →
     holds (d.slot id)
 
 /-- A pin read holds once the environment records the pin at the slot which
@@ -28,7 +28,7 @@ theorem ReadsPin.of_reference {params : Array F} {d : Decoders} {events : List E
       refs.slot address = d.slot id)
     (pinned : holds (refs.slot (ExportCore.paramDigest params start))) :
     ReadsPin params d events start holds :=
-  fun sent => slot sent ▸ pinned
+  ⟨fun sent => slot sent ▸ pinned⟩
 
 /-- Parameter 528 starts the reserved address of `Nat`. -/
 def ReadsNatPin (params : Array F) (d : Decoders) (env : Environment)
@@ -166,7 +166,7 @@ theorem Member.Active.natCtorSlot (h : m.Active l params events r)
     NatCtorSlot Γ.1 succ := by
   have declared := h.constType batch ranks decl ih
   rw [arity] at declared
-  exact ⟨_, _, _, pin h.address, declared⟩
+  exact ⟨_, _, _, pin.read h.address, declared⟩
 
 /-- `Rule::literal_member` for a string constant. Its ConstType premise uses
 the type field of the member's own slot record. -/
@@ -181,7 +181,7 @@ theorem Member.Active.stringSlot (h : m.Active l params events r)
   have declared := h.constType batch ranks decl ih
   rw [own] at declared
   have stored := types h.record declared
-  exact ⟨_, _, pin h.address, by rw [stored]; exact declared⟩
+  exact ⟨_, _, pin.read h.address, by rw [stored]; exact declared⟩
 
 theorem Shape.member (h : Rule.Active (s.layout air) params events r) (listed : m ∈ s.members) :
     m.Active (s.layout air) params events r :=
