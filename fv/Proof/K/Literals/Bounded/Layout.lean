@@ -125,29 +125,24 @@ theorem header_of_request {key : OracleCircuit} {params : Array F} {pvs : List (
     have f42 := zero_at shape accepted (poly := fitsGate 42) (by simp [requirements])
     have ng := zero_at shape accepted (poly := naturalGate) (by simp [requirements])
     simp only [fitsGate, naturalGate, total] at f47 f42 ng
+    have naturalNonzero : cell r.cur 14 ≠ 0 := by
+      intro off14
+      rw [off14, Fin.zero_mul] at f47
+      grind
     have live : cell r.cur 0 = 1 := active_at (row_check literals airAt) accepted (by
       intro dead
       rw [dead, Fin.zero_mul] at ng
-      have off14 : cell r.cur 14 = 0 := by grind
-      rw [off14, Fin.zero_mul] at f47
-      grind)
+      exact naturalNonzero (by grind))
     obtain ⟨out', accepted', included⟩ :=
       Range.evaluated_row batch.evaluation airAt traceAt pvAt hj
     have same := Option.some.inj (accepted'.symm.trans accepted)
     subst out'
     have h : Active key params events .header a r out := ⟨airAt, accepted, included, live⟩
-    have tag : cell r.cur 2 = 9 := by
+    have ⟨tag, nat10⟩ : cell r.cur 2 = 9 ∧ cell r.cur 10 = 1 := by
       rcases h.kind literals with nat | str
-      · exact nat.1
+      · exact ⟨nat.1, nat.2.1⟩
       · rw [str.2.1, Fin.mul_zero] at ng
-        have off14 : cell r.cur 14 = 0 := by grind
-        rw [off14, Fin.zero_mul] at f47
-        grind
-    have nat10 : cell r.cur 10 = 1 := by
-      rcases h.kind literals with nat | str
-      · exact nat.2.1
-      · rw [tag] at str
-        exact (by decide : (9 : F) ≠ 10) str.1 |>.elim
+        exact (naturalNonzero (by grind)).elim
     have nat14 : cell r.cur 14 = 1 := by rw [live, nat10] at ng; grind
     have message : [cell r.cur 1] = [id] := congrArg (fun e : Event => e.1.2) eq
     exact ⟨a, r, out, h, (List.cons.inj message).1, tag, nat14, by grind⟩
