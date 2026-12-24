@@ -54,4 +54,25 @@ def clNeqMembers : List Member :=
 providers, and each provider has the required constraints and reads. -/
 def checkClNeq (key : OracleCircuit) : Bool := checkBus key 217 clNeqMembers
 
+/-- The selected row reads an empty level-array record at `start`. -/
+def nilConstraint (sel start : Nat) : Swirl.Expr := on sel (c (start + 1))
+
+/-- The selected row reads a snoc record at `start` with the given prefix
+and entry columns. -/
+def snocConstraints (sel start prior entry : Nat) : List Swirl.Expr :=
+  [eq sel (start + 1) (k 1), eq sel (start + 2) (c prior), eq sel (start + 3) (c entry)]
+
+def concatNil : Member :=
+  member 11 [118, 124, 118] [nilConstraint 11 124] [array 11 118, array 11 124]
+
+def concatSnoc : Member :=
+  member 12 [118, 124, 130]
+    (snocConstraints 12 124 136 148 ++ snocConstraints 12 130 142 148)
+    ([118, 124, 130, 136, 142].map (array 12) ++
+      [levelRecord (c 12) 148, need 12 221 [c 118, c 136, c 142]])
+
+def lConcatMembers : List Member := [concatNil, concatSnoc]
+
+def checkLConcat (key : OracleCircuit) : Bool := checkBus key 221 lConcatMembers
+
 end VLean.K.Nested.Levels

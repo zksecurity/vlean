@@ -1,24 +1,14 @@
-import Proof.K.Nested.Levels.Inventory
+import Proof.K.Nested.Levels.Rows
 
 set_option autoImplicit false
 namespace VLean.K.Nested.Levels
 open Swirl Expressions LevelMax
-open LevelNorm (on eq need)
+open LevelNorm (on)
 local notation "c" => Swirl.Expr.cur
 local notation "k" => Swirl.Expr.lit
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
-
-theorem Live.column {m : Member} {r : Frame} (live : LevelMax.Live events m params r)
-    {col : Nat} {rhs : Swirl.Expr} (mem : eq m.selector col rhs ∈ m.zeros) :
-    cell r.cur col = total params r rhs :=
-  eq_of_sub (live.gated (poly := .sub (c col) rhs) mem)
-
-theorem Live.need {m : Member} {r : Frame} (live : LevelMax.Live events m params r)
-    {bus : Nat} {message : List Swirl.Expr} (mem : need m.selector bus message ∈ m.requests) :
-    ((bus, message.map (total params r)), (1 : F)) ∈ events :=
-  live.request (count := c m.selector) mem live.selected
 
 private theorem differ_columns {m : Member} {r : Frame} (live : LevelMax.Live events m params r)
     {a b : Nat} (mem : ∀ poly ∈ differ m.selector a b, poly ∈ m.zeros) :
