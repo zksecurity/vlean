@@ -139,21 +139,21 @@ def formationType : Member := { formation with mult := 476, bus := 24, message :
 
 /-! ### Occurrences, AIR 219 -/
 
-private def occurs (sel : Nat) (message : List Swirl.Expr) (zeros : List Swirl.Expr)
+def occursRow (sel : Nat) (message : List Swirl.Expr) (zeros : List Swirl.Expr)
     (reads : List Interaction) : Member :=
   { air := 219, selector := sel, mult := 194 + sel, bus := 47, message, zeros, reads, splits := [] }
 
 def occursNode (sel : Nat) (tag : F) : Member :=
-  occurs sel [c 45, c 38, c 35]
+  occursRow sel [c 45, c 38, c 35]
     ([kind sel 45 tag, eq sel 47 (c 17), eq sel 48 (c 26)] ++ or2 sel 54 57 60 35)
     [exprRecord sel 45, need sel 47 [c 17, c 38, c 54], need sel 47 [c 26, c 38, c 57]]
 
 def occursConst : Member :=
-  occurs 1 [c 51, c 20, c 17] [kind 1 51 3, eq 1 53 (c 27)]
+  occursRow 1 [c 51, c 20, c 17] [kind 1 51 3, eq 1 53 (c 27)]
     [exprRecord 1 51, need 1 46 [c 27, c 20, c 17]]
 
 def occursLeaf : Member :=
-  occurs 3 [c 24, c 17, k 0]
+  occursRow 3 [c 24, c 17, k 0]
     (tagTests 3 (c 25) 33 34 ++ tagTests 3 (k (-1) +ₑ c 25) 35 36 ++
       tagTests 3 (k (-2) +ₑ c 25) 37 38 ++ tagTests 3 (k (-9) +ₑ c 25) 39 40 ++
       tagTests 3 (k (-10) +ₑ c 25) 41 42 ++
@@ -161,11 +161,11 @@ def occursLeaf : Member :=
     [exprRecord 3 24]
 
 def occursProj : Member :=
-  occurs 4 [c 27, c 20, c 17] [kind 4 27 8, eq 4 31 (c 36)]
+  occursRow 4 [c 27, c 20, c 17] [kind 4 27 8, eq 4 31 (c 36)]
     [exprRecord 4 27, need 4 47 [c 31, c 20, c 17]]
 
 def occursLet : Member :=
-  occurs 5 [c 45, c 38, c 35]
+  occursRow 5 [c 45, c 38, c 35]
     ([kind 5 45 7, eq 5 47 (c 17), eq 5 48 (c 60), eq 5 49 (c 26)] ++ or3 5 54 57 69 72 73 35)
     [exprRecord 5 45, need 5 47 [c 17, c 38, c 54], need 5 47 [c 26, c 38, c 57],
       need 5 47 [c 60, c 38, c 69]]
@@ -175,7 +175,7 @@ def occursMembers : List Member :=
 
 /-! ### Annotations, AIR 219 -/
 
-private def annotated (sel : Nat) (message : List Swirl.Expr) (zeros : List Swirl.Expr)
+def annotationRow (sel : Nat) (message : List Swirl.Expr) (zeros : List Swirl.Expr)
     (reads : List Interaction) (splits : List Split := []) : Member :=
   { air := 219, selector := sel, mult := 194 + sel, bus := 79, message, zeros, reads, splits }
 
@@ -210,17 +210,17 @@ def annotationSum (bits : Nat) : Swirl.Expr :=
   c (bits + 26) +ₑ c (bits + 53) +ₑ c (bits + 80) +ₑ c (bits + 107)
 
 def annotationOther : Member :=
-  annotated 14 [c 24, c 24] (tagTests 14 (k (-3) +ₑ c 34) 42 43 ++ [on 14 (c 42)])
+  annotationRow 14 [c 24, c 24] (tagTests 14 (k (-3) +ₑ c 34) 42 43 ++ [on 14 (c 42)])
     [arrayRecord 14 17, exprRecord 14 24, exprRecord 14 33, need 14 15 [c 24, c 33, c 17]]
 
 def annotationKeep : Member :=
-  annotated 15 [c 48, c 48]
+  annotationRow 15 [c 48, c 48]
     ([eq 15 58 (k 3), eq 15 59 (c 24)] ++ annotationTests 15 66 ++ [on 15 (annotationSum 66)])
     [arrayRecord 15 17, record 15 7 24 24, exprRecord 15 48, exprRecord 15 57,
       need 15 15 [c 48, c 57, c 17]]
 
 def annotationStep : Member :=
-  annotated 16 [c 48, c 75]
+  annotationRow 16 [c 48, c 75]
     ([eq 16 58 (k 3), eq 16 59 (c 24)] ++ annotationTests 16 84 ++ [on 16 (annotationSum 84 -ₑ k 1)])
     [arrayRecord 16 17, record 16 7 24 24, exprRecord 16 48, exprRecord 16 57,
       need 16 15 [c 48, c 57, c 17], need 16 8 [c 17, k 0, c 66], need 16 79 [c 66, c 75]]
