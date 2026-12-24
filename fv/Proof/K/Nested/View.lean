@@ -90,6 +90,15 @@ theorem viewAny_of_request (store : Store key params pvs heights traces events d
   · exact blkCtor_of_live live tables (unique 2 (by decide))
   · exact genRec_of_live live tables (unique 3 (by decide))
 
+/-- The selected row introduces the record at its advertised level. Every
+later certificate view resolves the same record with the same type. -/
+theorem viewType_later {src : Sources before groups} {p : PublicBlock} {w : RelaxedWitness}
+    {s later i u : Nat} {ty : VLean.Expr} (le : s ≤ later) (bound : later < 4)
+    (lookup : ViewType (introView src p w s) i u ty) :
+    ViewType (introView src p w later) i u ty := by
+  obtain ⟨ci, found, len, type⟩ := lookup
+  exact ⟨ci, view_lookup_later src p w le bound found, len, type⟩
+
 /-- A nonempty source list and unit source request satisfy the selection
 interface, with a genuine published type in the prefix. This exercises
 the semantic premises independently of production trace construction. -/

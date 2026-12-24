@@ -42,6 +42,39 @@ def introView {before : Context} {groups : List SourceGroup} (src : Sources befo
   | 2 => ctorView src p
   | _ => generatedView (ctorView src p) (generatedConsts (shape p w.sort).recs w.gtys)
 
+private theorem introView_step {before : Context} {groups : List SourceGroup}
+    (src : Sources before groups) (p : PublicBlock) (w : RelaxedWitness) {s : Nat}
+    (small : s < 3) :
+    ∃ tail, (introView src p w (s+1)).consts = (introView src p w s).consts ++ tail := by
+  have cases : s = 0 ∨ s = 1 ∨ s = 2 := by omega
+  rcases cases with rfl | rfl | rfl
+  · exact ⟨_, rfl⟩
+  · refine ⟨(p.original.constructors.map (·.constant)).map (typedEntry (formals p.original.numUniverses)), ?_⟩
+    simp only [introView, formerView, ctorView, extendView, List.map_append, List.append_assoc]
+  · exact ⟨_, rfl⟩
+
+/-- Extending the certificate view appends entries. The exact record for
+an already visible slot, including source constructor and definition
+records, is preserved at every later view level. -/
+theorem view_lookup_later {before : Context} {groups : List SourceGroup}
+    (src : Sources before groups) (p : PublicBlock) (w : RelaxedWitness)
+    {s later : Nat} {name : ConLeche.Name} {ci : ConLeche.ConstantInfo}
+    (le : s ≤ later) (bound : later < 4)
+    (lookup : (introView src p w s).find? name = some ci) :
+    (introView src p w later).find? name = some ci := by
+  induction later with
+  | zero =>
+    have same : s = 0 := by omega
+    rwa [same] at lookup
+  | succ later ih =>
+    by_cases same : s = later+1
+    · rwa [same] at lookup
+    have old := ih (by omega) (by omega)
+    obtain ⟨tail, extend⟩ := introView_step src p w (s := later) (by omega)
+    unfold ConLeche.Env.find? at old ⊢
+    rw [extend, List.find?_append, old]
+    rfl
+
 /-- The type and formal parameters of a view result, with the type payload
 decoded under the actual formal names of the entry. -/
 def ViewType (env : ConLeche.Env) (i arity : Nat) (raw : VLean.Expr) : Prop :=
