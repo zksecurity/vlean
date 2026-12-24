@@ -1819,6 +1819,35 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.EndToEnd.Readback.Simple": [
             "VLean.EndToEnd.Encoder.simple_name",
         ],
+        "Proof.EndToEnd.Readback.Member": [
+            "VLean.EndToEnd.Encoder.memberInfo_name",
+            "VLean.EndToEnd.Encoder.stamped",
+            "VLean.EndToEnd.Encoder.member_item",
+            "VLean.EndToEnd.Encoder.mapM_logged",
+            "VLean.EndToEnd.Encoder.Item.find",
+        ],
+        "Proof.EndToEnd.Readback.Block": [
+            "VLean.EndToEnd.Encoder.block_names",
+        ],
+        "Proof.EndToEnd.Readback.Table": [
+            "VLean.EndToEnd.Encoder.TableNamed.lookup",
+            "VLean.EndToEnd.Encoder.TableNamed.unique",
+            "VLean.EndToEnd.Encoder.ClaimExecution.table_named",
+            "VLean.EndToEnd.Encoder.addressSlot_injective",
+            "VLean.EndToEnd.Encoder.logNames_address",
+            "VLean.EndToEnd.Encoder.contextNames_of_log",
+        ],
+        "Proof.EndToEnd.BlockMembers": [
+            "VLean.EndToEnd.Encoder.inspectBlock_members_records_perm",
+            "VLean.EndToEnd.Encoder.inspectBlock_members_names_nodup",
+        ],
+        "Proof.EndToEnd.BlockMembers.Fields": [
+            "VLean.EndToEnd.Encoder.BlockMembers.map_former_index",
+            "VLean.EndToEnd.Encoder.BlockMembers.map_former_record",
+            "VLean.EndToEnd.Encoder.BlockMembers.map_ctor_record",
+            "VLean.EndToEnd.Encoder.inspectBlock_members_fields_nodup",
+            "VLean.EndToEnd.Encoder.inspectBlock_member_eq_of_fields_eq",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
