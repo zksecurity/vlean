@@ -158,6 +158,9 @@ require(subprocess.check_output(j0_export, cwd=root.parent) == Path("Spec/J0/Gen
 require(subprocess.check_output([*j0_export, "--", "--recursive"], cwd=root.parent) ==
         Path("Proof/J/Generated.lean").read_bytes(),
         "Recursive join export differs from Proof/J/Generated.lean")
+require(subprocess.check_output([*j0_export, "--", "--link"], cwd=root.parent) ==
+        Path("Proof/L/Generated.lean").read_bytes(),
+        "Link export differs from Proof/L/Generated.lean")
 
 require(list(root.glob("lakefile.*")) == [root / "lakefile.toml"], "Expected only lakefile.toml")
 require(Path("lean-toolchain").read_bytes() == b"leanprover/lean4:v4.36.0\n", "Unexpected lean-toolchain")

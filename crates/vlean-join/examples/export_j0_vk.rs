@@ -1,4 +1,6 @@
-//! Export the application-facing slice of J0 or, with --recursive, the recursive join J.
+//! Export the application-facing AIRs of J0 (default), J (--recursive) or L (--link).
+#[path = "export_j0_vk/link.rs"]
+mod link;
 use std::{fmt::Write as _, io::Write as _, mem::offset_of, ops::RangeInclusive};
 
 use eyre::{ensure, eyre, Result, WrapErr};
@@ -144,11 +146,27 @@ fn check_registers(airs: &[AirKey]) -> Result<Vec<Register>> {
     add(44, 9..=9, &PATH, 1, false);
     add(44, 10..=11, &COMPRESS, 1, false);
 
+    let actual = registers(airs, &MODELED, BUSES)?;
+    for i in 0..actual.len().max(expected.len()) {
+        ensure!(
+            actual.get(i) == expected.get(i),
+            "J0 register changed (AIR, slot, bus, arity, weight, negated): expected {:?}, got {:?}",
+            expected.get(i),
+            actual.get(i)
+        );
+    }
+    Ok(actual
+        .into_iter()
+        .filter(|x| !MODELED.contains(&x.0))
+        .collect())
+}
+
+fn registers(airs: &[AirKey], modeled: &[usize], buses: &[&Bus]) -> Result<Vec<Register>> {
     let mut actual = Vec::new();
     for (air, key) in airs.iter().enumerate() {
         let d = &key.symbolic_constraints;
         for (slot, x) in d.interactions.iter().enumerate() {
-            if MODELED.contains(&air) || BUSES.iter().any(|b| b.index == x.bus_index) {
+            if modeled.contains(&air) || buses.iter().any(|b| b.index == x.bus_index) {
                 let root = d.constraints.nodes.get(x.count).ok_or_else(|| {
                     eyre!("missing count expression in AIR {air} register {slot}")
                 })?;
@@ -163,18 +181,7 @@ fn check_registers(airs: &[AirKey]) -> Result<Vec<Register>> {
             }
         }
     }
-    for i in 0..actual.len().max(expected.len()) {
-        ensure!(
-            actual.get(i) == expected.get(i),
-            "J0 register changed (AIR, slot, bus, arity, weight, negated): expected {:?}, got {:?}",
-            expected.get(i),
-            actual.get(i)
-        );
-    }
-    Ok(actual
-        .into_iter()
-        .filter(|x| !MODELED.contains(&x.0))
-        .collect())
+    Ok(actual)
 }
 
 fn references(node: &Node<F>) -> Vec<usize> {
@@ -296,6 +303,18 @@ fn render_air(
     node_seed: &Digest,
     empty_seed: &Digest,
 ) -> Result<()> {
+    render_air_with(out, air, key, BUSES, |uses| {
+        setup_slots(air, key, uses, node_seed, empty_seed)
+    })
+}
+
+fn render_air_with(
+    out: &mut String,
+    air: usize,
+    key: &AirKey,
+    buses: &[&Bus],
+    slots: impl FnOnce(&[usize]) -> Result<Vec<Option<usize>>>,
+) -> Result<()> {
     let d = &key.symbolic_constraints;
     let nodes = &d.constraints.nodes;
     let mut uses = vec![0; nodes.len()];
@@ -317,7 +336,7 @@ fn render_air(
             .get_mut(root)
             .ok_or_else(|| eyre!("missing expression root {root}"))? += 1;
     }
-    let params = setup_slots(air, key, &uses, node_seed, empty_seed)?;
+    let params = slots(&uses)?;
     let mut expressions: Vec<String> = Vec::with_capacity(nodes.len());
     for (i, node) in nodes.iter().enumerate() {
         let expr = match *node {
@@ -397,7 +416,7 @@ fn render_air(
     writeln!(out, "    {}]", constraints.join(",\n    "))?;
     writeln!(out, "  interactions := [")?;
     for (slot, x) in d.interactions.iter().enumerate() {
-        let bus = BUSES
+        let bus = buses
             .iter()
             .find(|b| b.index == x.bus_index)
             .ok_or_else(|| eyre!("unknown local bus {}", x.bus_index))?;
@@ -602,15 +621,19 @@ fn samples(airs: &[AirKey], skip: usize, max_log: usize) -> Result<()> {
     Ok(())
 }
 
+fn join_arity(i: usize) -> usize {
+    match i {
+        0 => 66,
+        1 => 16,
+        _ => 0,
+    }
+}
+
 // AIR 20 sends each child public value twice. Each public variable in
 // the authenticated child DAG consumes one copy on AIR 3.
-fn check_child_values(airs: &[AirKey]) -> Result<()> {
+fn check_child_values(airs: &[AirKey], arity_at: impl Fn(usize) -> usize) -> Result<()> {
     for (i, air) in airs.iter().enumerate() {
-        let arity = match i {
-            0 => 66,
-            1 => 16,
-            _ => 0,
-        };
+        let arity = arity_at(i);
         let mut reads = Vec::new();
         for node in &air.symbolic_constraints.constraints.nodes {
             if let Node::Variable(v) = node {
@@ -654,7 +677,7 @@ fn recursive_export(
         );
     }
     for flag in [1, 2] {
-        check_child_values(&recursive.child_vk(flag)?.inner.per_air)?;
+        check_child_values(&recursive.child_vk(flag)?.inner.per_air, join_arity)?;
     }
     let expected = vlean_join::generated_pins(first, recursive)?;
     let mut out = String::new();
@@ -709,7 +732,7 @@ fn main() -> Result<()> {
             && serde_json::json!(vlean_hash::to_u32s(&link.vk_pre_hash)) == pins["L"]["pre_hash"],
         "link key differs from the production pin"
     );
-    check_child_values(&first.child().inner.per_air)?;
+    check_child_values(&first.child().inner.per_air, join_arity)?;
     let airs = &vk.inner.per_air;
     ensure!(
         airs.len() == 45 && pk.per_air.len() == airs.len(),
@@ -729,6 +752,9 @@ fn main() -> Result<()> {
         "recheck the J0 stock event bound"
     );
     if let Some(arg) = std::env::args().nth(1) {
+        if arg == "--link" {
+            return link::export(&first);
+        }
         if arg == "--recursive" {
             return recursive_export(&first, &recursive, &pins);
         }
@@ -776,11 +802,7 @@ fn main() -> Result<()> {
     writeln!(out, "def shapes : List AirShape := [")?;
     for (i, a) in airs.iter().enumerate() {
         let w = &a.params.width;
-        let expected_arity = match i {
-            0 => 66,
-            1 => 16,
-            _ => 0,
-        };
+        let expected_arity = join_arity(i);
         ensure!(
             a.preprocessed_data.is_none()
                 && w.preprocessed.is_none()
