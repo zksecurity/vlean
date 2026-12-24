@@ -69,6 +69,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   single : Rule.checkSingle key = true
   reductions : Rule.checkReduction key = true
   delta : Delta.checkInventory key = true
+  natAdd : NatAdd.checkInventory key = true
   redProj : RedProj.checkInventory key = true
   lets : Rule.checkLet.matches key = true
 
@@ -169,6 +170,9 @@ theorem judgments_of_batch {limit : Nat}
     (eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ events →
       Γ.1.eagerReduce (refs.slot address) = true → address = ExportCore.paramDigest params 912)
     (pins : LiteralTyping.Pins params refs Γ.1)
+    (addition : LiteralTyping.PublishedPin params refs Γ.1 NatAdd.addPin
+      fun i => Γ.1.natOpClass i = 1)
+    (canonical : ∃ base, d = Literals.decoders key params events base)
     (types : LiteralTyping.ReadsSlotType Γ.1 d traces events)
     (pinLayout : NatOp.Pins params)
     (primitives : NatOp.AddressAgrees params refs.slot Γ.1 traces)
@@ -237,7 +241,8 @@ theorem judgments_of_batch {limit : Nat}
     store.levels
     inv.projection inv.constants inv.literalRows
     (.of_pins store.external.address pins types store.bounded) levelInst declarations
-    inv.delta natOp valueReads rules
+    inv.delta natOp valueReads inv.natAdd inv.literals inv.bounded inv.commitments
+    canonical (LiteralTyping.ReadsPin.of_reference store.external.address addition) rules
   exact ⟨rows, fun full {_ _} sent => backed_of_judgment_export keys inv.boundary inv.levelFact exports
     batch replay compress good (fun _ e => e.of_rows good operands routing (rows.mono full)) sent⟩
 

@@ -1,6 +1,6 @@
 import Proof.K.Judgment.NatAdd
 
-/-! Run this module directly to check the generated candidate key and
+/-! Check the generated candidate key and
 controls that change one dependency of the AIR 161 or AIR 224 proof. -/
 
 set_option autoImplicit false
@@ -44,9 +44,7 @@ private def controls (key : OracleCircuit) : List (String × Bool) :=
       interactions := a.interactions.modify 43 fun it => { it with count := .cur 166 } }))
   ]
 
-def checkConcrete : IO Unit := do
-  let some key := Generated.decodeCheckedKernel Generated.candidateSlots
-    | throw (IO.userError "K candidate slot decoding failed")
+def checkConcrete (key : OracleCircuit) : IO Unit := do
   unless checkInventory key && JudgmentRouting.checkInventory key &&
       Ranks.checkProviderInventory key && Expressions.checkInventory key &&
       Arrays.checkInventory key && Literals.checkInventory key &&
@@ -56,7 +54,5 @@ def checkConcrete : IO Unit := do
     unless rejected do
       throw (IO.userError s!"Nat.add inventory accepted mutation {label}")
   IO.println s!"Matched AIRs 161 and 224 in the K candidate key and rejected {(controls key).length} mutations"
-
-#eval checkConcrete
 
 end VLean.K.Judgment.NatAdd

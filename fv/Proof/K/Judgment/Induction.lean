@@ -9,6 +9,7 @@ import Proof.K.Judgment.Delta
 import Proof.K.Judgment.LiteralTyping
 import Proof.K.Judgment.Conversion
 import Proof.K.Judgment.Stuck
+import Proof.K.Judgment.NatAdd
 import Proof.K.Judgment.RedProj
 import Proof.K.Judgment.Projection
 
@@ -57,7 +58,7 @@ structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array 
     k.val < limit → Below key params pvs traces events d Γ k.val →
     Normal.StuckBelow d Γ events k.val →
     ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, k] →
-    route.air ∉ [40,162,163,164,165,169,170] → Red Γ.1 Γ.2 (d.expr x) (d.expr y)
+    route.air ∉ [40,161,162,163,164,165,169,170] → Red Γ.1 Γ.2 (d.expr x) (d.expr y)
   defeq : ∀ {x y k : F} {mode : Bool} {route a trace pv j out},
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 21
@@ -116,6 +117,12 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (delta : Delta.checkInventory key = true)
     (natOp : Shape.ReadsNatOp dec Γ.1 events)
     (values : Delta.ReadsConstValue key params pvs traces events dec Γ limit)
+    (natAdd : NatAdd.checkInventory key = true)
+    (literals : Literals.checkInventory key = true)
+    (bounded : Literals.Bounded.checkInventory key = true)
+    (commit : ClosedExpr.checkCommitInventory key = true)
+    (canonical : ∃ base, dec = Literals.decoders key params events base)
+    (addition : NatAdd.ReadsAddPin params dec Γ.1 events)
     (steps : Remaining key params pvs traces events (dec.reading traces) Γ limit) :
     Below key params pvs traces events (dec.reading traces) Γ limit := by
   have tables : Projection.Lookups key params pvs traces events dec Γ :=
@@ -202,6 +209,10 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       · exact (import_of_provider boundary provider (by simp [imported]) setup compress
           good prior).red operands history
       have ih := earlier.mono (Nat.le_of_lt_succ lt)
+      by_cases add : route.air = 161
+      · obtain ⟨base, rfl⟩ := canonical
+        exact NatAdd.red_nat_add_row natAdd routing localStore literals bounded commit
+          compress good arrays addition (declarations.mono (lt.trans_le le).le) provider add ih
       by_cases proj : route.air = 162
       · exact RedProj.red_proj_row redProj routing localStore spines get arrays declarationReads
           universes ih provider proj
@@ -214,7 +225,7 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
             (declarations.mono (lt.trans_le le).le) (values.mono (lt.trans_le le).le) provider unfoldDef ih
         · exact Rule.red_app reductions routing localStore provider app ih
         · exact Rule.red_trans reductions routing localStore provider trans ih
-      exact steps.red (lt.trans_le le) ih (stuckAt lt) provider (by simp [imported, proj, supported])
+      exact steps.red (lt.trans_le le) ih (stuckAt lt) provider (by simp [imported, add, proj, supported])
     · rintro x y k mode lt ⟨route, a, trace, pv, j, out, provider⟩
       by_cases imported : route.air = 42
       · exact (import_of_provider boundary provider (by simp [imported]) setup compress

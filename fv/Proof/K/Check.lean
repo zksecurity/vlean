@@ -32,6 +32,7 @@ import Proof.K.Judgment.Conversion.Inventory
 import Proof.K.Judgment.Normal.Consumer
 import Proof.K.Judgment.Stuck.Concat
 import Proof.K.Judgment.RedProj.Rows
+import Proof.K.Judgment.NatAdd.Checks
 import Proof.K.Judgment.Projection
 import Proof.K.Slot.Staged.Inventory
 import Proof.K.AxiomSets
@@ -204,6 +205,7 @@ def checkConcrete : IO Unit := do
   IO.println "Matched AIR 11 slot constraints and owner requests and rejected five invalid key variants"
   Slot.ImportValue.checkConcrete candidate
   NatOp.checkConcrete candidate
+  Judgment.NatAdd.checkConcrete candidate
   Nested.Levels.checkConcrete candidate
   Nested.Apps.checkConcrete candidate
   unless Slot.checkSources candidate && Slot.checkTypes candidate &&
