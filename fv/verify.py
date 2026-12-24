@@ -1674,6 +1674,11 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.FamilySoundness.NestedPublicContextFold.admits_typeFields",
             "VLean.FamilySoundness.NestedPublicContextFold.admits_slotType",
         ],
+        "Proof.EndToEnd.QueryBound": [
+            "VLean.EndToEnd.errorBound_le_closed",
+            "VLean.EndToEnd.errorBound_lt_two_to_neg_128",
+            "VLean.EndToEnd.theoremRow_bound_128",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

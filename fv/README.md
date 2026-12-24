@@ -347,6 +347,17 @@ A coarse upper bound adds the number of provider rows across the tree
 and at most `10 + 2 * path.length` opening calls to setup, prover and
 claim encoding costs. The game makes no efficiency claim about expanding a shared DAG.
 
+**How large is the error?** Write `N = 2013265921^8` for the number of
+digests. After `i` distinct pairs, there are `N² - i` possible answers to a
+fresh query and at most `(i + 1) N` answers giving zero or a previous digest.
+The game sums these fractions over the first `min(q, N²)` pairs and caps the
+sum at one. [QueryBound](Proof/EndToEnd/QueryBound.lean) proves that for
+`q ≤ Q ≤ N²` the sum is at most `Q(Q+1)N / (2(N² + 1 - Q))`. In particular
+the error is strictly below `2^(-128)` for at most `2^60` distinct pairs.
+This applies today to acceptance without a matching theorem row under
+the static key checks. Extending it to acceptance without a joint model
+requires the deterministic admission proof below.
+
 ### What Lean checks today
 
 The general goal imports no generated key. [Production](Proof/EndToEnd/Production.lean)
