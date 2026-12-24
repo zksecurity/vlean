@@ -48,6 +48,11 @@ def Layout.route (b : Layout) : Route :=
 def Layout.operand (id start : Nat) : Interaction :=
   ⟨118, .cur id :: .cur start :: (Limbs.row (start + 1)).exprs, .cur 0, 1⟩
 
+/-- Exports ask for the local judgment at its rank. DefEq requires eager mode. -/
+def Layout.request (b : Layout) : Interaction :=
+  ⟨17 + b.kind, [.cur 7, .cur 8] ++ (if b.kind = 4 then [.lit 1] else []) ++ [.cur 2],
+    .cur 0, 1⟩
+
 def Layout.interactions (b : Layout) : List Interaction :=
   [operand b.left (b.left + 18), operand (b.left + 1) (b.left + 29),
    b.route.seedStep (factSeed b.kind) (.row (b.left + 19)) b.state,
@@ -55,7 +60,7 @@ def Layout.interactions (b : Layout) : List Interaction :=
    b.route.seedStep 256 (.row (b.state + 8)) (b.state + 16),
    b.route.headerStep (.row (b.state + 16)) (b.state + 24),
    b.route.rowStep (b.state + 24) (.params 304), b.route.rowStep (b.state + 32) (.params 352)] ++
-  (if b.left = 2 then [⟨119, .cur 1 :: (Limbs.row (b.state + 40)).exprs, .neg (.cur 0), 1⟩] else [])
+  (if b.left = 2 then [⟨119, .cur 1 :: (Limbs.row (b.state + 40)).exprs, .neg (.cur 0), 1⟩] else [b.request])
 
 def checkBoundary (key : OracleCircuit) : Bool :=
   layouts.all fun b =>
