@@ -131,6 +131,29 @@ theorem split_of_checked {key : OracleCircuit} {params : Array F}
   exact split_of_row (lookupBounds_of_checked decoded providers routing checked noRequests evaluated)
     rowOK included shapeOK active
 
+/-- A comparison can also use ranks already bounded by other checked rows.
+Only the difference split needs to be local to this row. -/
+theorem strict_of_checked_difference {key : OracleCircuit} {params : Array F}
+    {p : Equiv.Perm Block} {seen : Finset Block} {w : Witness} {events : List Event}
+    {index j : Nat} {air : Air} {trace : Trace} {pv : Array F} {gate diff low high : Expr}
+    {left right : F}
+    (decoded : Generated.decodeCheckedKernel Generated.candidateSlots = some key)
+    (providers : providersMatch key = true) (routing : routingMatches key = true)
+    (checked : RowsChecked p seen key params w []) (noRequests : w.requests = [])
+    (evaluated : evaluate key.circuit params w.publicValues w.heights w.traces = some events)
+    (airAt : key.circuit.airs[index]? = some air) (traceAt : w.traces[index]? = some (some trace))
+    (pvAt : w.publicValues[air.id]? = some pv) (hj : j < trace.size)
+    (diffSplit : splitMatches air gate diff low high = true)
+    (active : total params (frameAt trace pv j) gate = 1)
+    (leftBound : left.val < 2 ^ 28) (rightBound : right.val < 2 ^ 28)
+    (difference : total params (frameAt trace pv j) diff = right - left - 1) :
+    left.val < right.val ∧
+    (total params (frameAt trace pv j) diff).val = right.val - left.val - 1 :=
+  lt28 leftBound rightBound
+    (split_of_checked decoded providers routing checked noRequests evaluated
+      airAt traceAt pvAt hj diffSplit active).2
+    difference
+
 /-- A strict comparison in a specific row of the candidate K evaluation. -/
 theorem strict_of_checked {key : OracleCircuit} {params : Array F}
     {p : Equiv.Perm Block} {seen : Finset Block} {w : Witness} {events : List Event}

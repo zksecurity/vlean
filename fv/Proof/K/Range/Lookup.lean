@@ -57,28 +57,26 @@ private theorem provider_or_bit {key : OracleCircuit}
   obtain ⟨shape, pv, height, _, _, logAt, facts⟩ := tableCall_facts _ _ _ _ _ _ _ htable
   have tableSmall := small_table maxLog ev logAt facts
   rcases providers_of_match providers with ⟨air0, air1⟩
-  have rangeEvent {b n : Nat} (eq : event.1.1 = b)
-      (tableMsg : ∃ x : F, event.1 = (b, [x]) ∧ x.val < 2 ^ n) :
-      ∃ x : F, event.1 = (bus, [x]) ∧ x.val < 2 ^ n := by
-    rwa [← onBus, eq]
   by_cases zero : air.id = 0
-  · have eq : air = rangeAir 0 0 16 :=
-      Option.some.inj ((id ▸ zero : index = 0) ▸ airAt |>.symm.trans air0)
+  · have atZero : index = 0 := id.symm.trans zero
+    rw [atZero] at airAt
+    have eq : air = rangeAir 0 0 16 := Option.some.inj (airAt.symm.trans air0)
     subst air
     obtain ⟨x, msg, bound⟩ := (provider_table facts tableSmall (by decide)).2 event hmem
     have busZero : bus = 0 := onBus.symm.trans (congrArg Prod.fst msg)
-    rcases rangeBus with ⟨_, rfl⟩ | ⟨h, _⟩
-    · exact .inl (rangeEvent (congrArg Prod.fst msg) ⟨x, msg, bound⟩)
+    rcases rangeBus with ⟨rfl, rfl⟩ | ⟨h, _⟩
+    · exact .inl ⟨x, msg, bound⟩
     · omega
   by_cases one : air.id = 1
-  · have eq : air = rangeAir 1 124 12 :=
-      Option.some.inj ((id ▸ one : index = 1) ▸ airAt |>.symm.trans air1)
+  · have atOne : index = 1 := id.symm.trans one
+    rw [atOne] at airAt
+    have eq : air = rangeAir 1 124 12 := Option.some.inj (airAt.symm.trans air1)
     subst air
     obtain ⟨x, msg, bound⟩ := (provider_table facts tableSmall (by decide)).2 event hmem
     have bus124 : bus = 124 := onBus.symm.trans (congrArg Prod.fst msg)
-    rcases rangeBus with ⟨h, _⟩ | ⟨_, rfl⟩
+    rcases rangeBus with ⟨h, _⟩ | ⟨rfl, rfl⟩
     · omega
-    · exact .inl (rangeEvent (congrArg Prod.fst msg) ⟨x, msg, bound⟩)
+    · exact .inl ⟨x, msg, bound⟩
   · obtain ⟨j, _, rowEvents, hrowMem, hrow⟩ :=
       table_event_mem _ _ _ _ _ _ _ facts _ hmem
     obtain ⟨zeros, rfl⟩ := row_total hrow

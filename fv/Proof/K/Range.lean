@@ -1,1 +1,1 @@
-import Proof.K.Range.Comparison
+import Proof.K.Range.Inventory
