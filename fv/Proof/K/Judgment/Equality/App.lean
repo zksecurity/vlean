@@ -51,6 +51,4 @@ theorem defeq_of_app {key : OracleCircuit} {route : Route} {a : Air} {params : A
   rw [← leftApp, ← rightApp] at congruence
   exact congruence
 
-#print axioms defeq_of_app
-
 end VLean.K.Judgment.Equality

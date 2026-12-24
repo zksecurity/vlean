@@ -49,6 +49,4 @@ theorem defeq_of_red {key : OracleCircuit} {route : Route} {a : Air} {params : A
     exact base (.defeq_red _ _ _ strict mode false step (fun present => nomatch present)
       (fun _ => congrArg d.expr same) (fun _ => terminal) output)
 
-#print axioms defeq_of_red
-
 end VLean.K.Judgment.Equality

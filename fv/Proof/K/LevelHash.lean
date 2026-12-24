@@ -1,4 +1,5 @@
 import Proof.K.LevelHash.Array
+import Proof.K.Arrays.Levels
 
 /-! Agreement between the log-only digest readers and the local store
 decoders of a checked K evaluation. -/
@@ -65,5 +66,20 @@ theorem referenceAgreement {key : OracleCircuit} {params : Array F} {pvs : List 
   obtain ⟨level, levels⟩ :=
     level_fields_agree_of_evaluate batch checked levelChecked localLevel arrays setup good compress
   exact ⟨slot, level, levels⟩
+
+/-- Actual unit requests to AIR 10 give the array equations used by
+the level chain. No correspondence of array identifiers between batches
+is required. -/
+theorem arrayStore_of_batch {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+    {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
+    (batch : Expressions.Batch key params pvs heights traces events)
+    (level : Levels.checkAir key = true) (arrays : Arrays.checkInventory key = true) :
+    ArrayStore events (Levels.read traces) (Arrays.readLevels traces) := by
+  intro id snoc prior entry len lpb sent
+  have v := Arrays.view (b := .level) batch arrays sent
+  refine ⟨by simp [Arrays.readLevels, v.length], (Arrays.levels_lpb batch level arrays sent).1, ?_⟩
+  rcases v.cases with ⟨off, nil⟩ | ⟨on, lt, step⟩
+  · exact .inl ⟨off, by simp [Arrays.readLevels, nil]⟩
+  · exact .inr ⟨on, lt, by simp [Arrays.readLevels, step]⟩
 
 end VLean.K.LevelHash

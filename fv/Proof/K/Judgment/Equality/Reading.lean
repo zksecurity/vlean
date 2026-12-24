@@ -35,6 +35,4 @@ theorem Batch.readsTerms (batch : Batch key params pvs heights traces events)
     rw [hx]
     exact batch.read_sort d found tag.symm
 
-#print axioms Batch.readsTerms
-
 end VLean.K.Expressions

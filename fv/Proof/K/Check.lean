@@ -13,6 +13,8 @@ import Proof.K.Ranks
 import Proof.K.Stores.Inventory
 import Proof.K.Levels.Air
 import Proof.K.Arrays.Get
+import Proof.K.Judgment.Equality.Inventory
+import Proof.K.LevelHash.Routing
 import Proof.K.Slot.Inventory
 import Proof.K.Expressions.Air
 import Proof.K.ClosedExpr.Hash
@@ -143,6 +145,12 @@ def checkConcrete : IO Unit := do
   unless Judgment.checkLeaves candidate do
     throw (IO.userError "K variable or sort typing rule changed")
   IO.println "Matched Check and Infer for free variables and sorts in AIRs 133, 136, 143 and 146"
+  unless Judgment.Equality.checkEquality candidate && Judgment.Equality.checkMutations candidate do
+    throw (IO.userError "K DefEq rows or their mutation controls failed")
+  IO.println "Matched eight DefEq providers and rejected eleven invalid key variants"
+  unless LevelHash.checkInventory candidate do
+    throw (IO.userError "K level or level array hash layout changed")
+  IO.println "Matched LevelHash, LevelsHash and LevelChain providers"
   unless ClosedExpr.checkInventory candidate && ClosedExpr.checkHashInventory candidate &&
       ClosedExpr.checkCommitInventory candidate do
     throw (IO.userError "K closed expression or literal commitment layout changed")

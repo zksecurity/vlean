@@ -39,6 +39,4 @@ theorem defeq_of_sort {key : OracleCircuit} {route : Route} {a : Air} {params : 
   rw [← leftSort, ← rightSort] at same
   exact same
 
-#print axioms defeq_of_sort
-
 end VLean.K.Judgment.Equality

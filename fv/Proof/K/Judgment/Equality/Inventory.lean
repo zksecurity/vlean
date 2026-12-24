@@ -1,4 +1,4 @@
-import Proof.K.Judgment.Induction
+import Proof.K.Judgment.Requests
 
 /-! Static requirements on four DefEq rule AIRs of the exported K circuit:
 symmetry (171), reduction (172), application (173) and sorts (176).
@@ -136,16 +136,13 @@ def checkEquality (key : OracleCircuit) : Bool :=
     | none => false
     | some a => rule.matches a
 
-/- Executable check against the decoded production fixture. -/
-#guard Generated.candidateCircuit.any checkEquality
-
 /- Controls on the same fixture. The check fails once AIR 171 loses the
 product of the gate and the strict flag, a loose-bound constraint, its
 premise request or the high limb of the premise difference, once AIR 172
 loses the bit constraint of its optional gate or its Shape guard, once
 AIR 173 loses a constructor tag or an argument link, once AIR 176 loses a
 level link or a normalization request, and once an AIR is moved. -/
-#guard Generated.candidateCircuit.any fun key =>
+def checkMutations (key : OracleCircuit) : Bool :=
   let edit (id : Nat) (f : Air → Air) : OracleCircuit :=
     { key with circuit := { key.circuit with
         airs := key.circuit.airs.map fun a => if a.id == id then f a else a } }
@@ -243,8 +240,5 @@ theorem Rule.split_mem {rule : Rule} {a : Air} {s : Split}
     (ok : rule.matches a = true) (required : s ∈ rule.splits) : s.matches a = true := by
   simp only [Rule.matches, Bool.and_eq_true] at ok
   exact List.all_eq_true.mp ok.2 s required
-
-#print axioms provides
-#print axioms matches_at
 
 end VLean.K.Judgment.Equality

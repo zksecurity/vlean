@@ -1,5 +1,6 @@
 import Proof.K.Judgment.CheckLeaves
 import Proof.K.Judgment.InferCheck
+import Proof.K.Judgment.Equality
 
 /-! Simultaneous induction on the natural rank carried in four K
 judgment messages. The induction hypothesis is the one used directly
@@ -24,7 +25,8 @@ theorem Point.Below.mono (h : Below key params pvs traces events d Γ n) (le : m
 namespace Judgment
 
 /-- The non-import rules may only use judgments at strictly smaller
-ranks. The induction handles the imports and the Check and Infer leaves and the Check-to-Infer rule. -/
+ranks. The induction handles imports, Check and Infer leaves,
+Check-to-Infer and the conversion rules listed in Equality.solved. -/
 structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Reading) (Γ : Context)
     (limit : Nat) : Prop where
@@ -45,7 +47,7 @@ structure Remaining (key : OracleCircuit) (params : Array F) (pvs : List (Array 
     k.val < limit → Below key params pvs traces events d Γ k.val →
     ProviderRow key route a params pvs traces trace pv j out events 21
       [x, y, if mode then 1 else 0, k] →
-    route.air ≠ 42 → DefEq Γ.1 Γ.2 (d.expr x) (d.expr y) mode
+    route.air ≠ 42 → route.air ∉ Equality.solved → DefEq Γ.1 Γ.2 (d.expr x) (d.expr y) mode
 
 theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     {read : J0.Digest → VLean.Expr}
@@ -57,6 +59,10 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (inferRule : checkInferFromCheck key = true)
     (routing : Routing key params pvs traces events)
     (inventory : checkLeaves key = true) (store : ReadsLeaves d events)
+    {heights : List (Option Nat)} (batch : Expressions.Batch key params pvs heights traces events)
+    (buses : JudgmentRouting.checkInventory key = true)
+    (equalities : Equality.checkEquality key = true) (terms : Equality.ReadsTerms d events)
+    (guards : Equality.ShapeGuards d Γ events) (norms : Equality.LevelNorms d events)
     (steps : Remaining key params pvs traces events d Γ limit) :
     Below key params pvs traces events d Γ limit := by
   suffices ∀ n ≤ limit, Below key params pvs traces events d Γ n from this limit le_rfl
@@ -97,7 +103,11 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       by_cases imported : route.air = 42
       · exact (import_of_provider boundary provider (by simp [imported]) setup compress
           good prior).defeq operands history mode
-      exact steps.defeq (lt.trans_le le) (earlier.mono (Nat.le_of_lt_succ lt)) provider imported
+      have ih := earlier.mono (Nat.le_of_lt_succ lt)
+      by_cases supported : route.air ∈ Equality.solved
+      · exact Equality.defeq_of_rule batch buses routing.ranks equalities terms guards norms
+          provider supported ih
+      exact steps.defeq (lt.trans_le le) ih provider imported supported
 
 end Judgment
 end VLean.K

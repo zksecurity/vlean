@@ -115,6 +115,4 @@ example : ∃ (d : Reading) (events : List Event),
   · intro u n _
     exact .lnorm_atom _ .zero 0 (.loffset_base _ (fun _ eq => nomatch eq)) (.inl rfl)
 
-#print axioms defeq_of_rule
-
 end VLean.K.Judgment.Equality

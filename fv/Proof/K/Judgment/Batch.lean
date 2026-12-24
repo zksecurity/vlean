@@ -1,7 +1,7 @@
 import Proof.K.Judgment.Induction
 import Proof.K.OpenExpr.Reading
 import Proof.K.Arrays.Levels
-import Proof.K.ClosedExpr
+import Proof.K.LevelHash
 
 /-! Composition for one K evaluation in a fixed admission context. A
 subsequent batch may use different local indices. The judgment exported
@@ -15,6 +15,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   expressions : Expressions.checkInventory key = true
   levels : Levels.checkAir key = true
   arrays : Arrays.checkInventory key = true
+  levelHashes : LevelHash.checkInventory key = true
   closedRows : ClosedExpr.checkInventory key = true
   closedHashes : ClosedExpr.checkHashInventory key = true
   commitments : ClosedExpr.checkCommitInventory key = true
@@ -26,6 +27,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   ranks : Ranks.checkProviderInventory key = true
   inferRule : checkInferFromCheck key = true
   leaves : checkLeaves key = true
+  equalities : Equality.checkEquality key = true
 
 /-- Only the observations on other stores still needed by the rule
 interpretation. Literal payloads are part of the closed expression reads. -/
@@ -44,16 +46,19 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {arena : Nat → Vector F 8}
 
 /-- Derive the closed-expression reads and the universe-level observations
-from the actual stores. Address, level and literal digests are the remaining
+from the actual stores. Address and literal digests are the remaining
 links between batch-local identifiers and the global references. -/
 theorem storeFacts_of_batch (inv : Inventory key)
     (batch : Batch key params pvs heights traces events)
     (replay : ExportCore.SetupReplay arena params log) (compress : UnitCompressLogged log events)
     (good : ¬Bad log)
-    (references : ClosedExpr.ReferenceAgreement events (Arrays.withLevels d traces) refs)
+    (addresses : ∀ {i digest}, ((28, i :: digest), (1 : F)) ∈ events → refs.slot digest = d.slot i)
     (literal : ClosedExpr.LiteralAuthentication key params pvs traces events log
       (Arrays.withLevels d traces) refs) :
-    StoreFacts (Arrays.withLevels d traces) refs log traces events := by
+    StoreFacts (Arrays.withLevels d traces) (LevelHash.references log refs) log traces events := by
+  have references := LevelHash.referenceAgreement (decoders := Arrays.withLevels d traces)
+    (refs := refs) batch inv.levelHashes inv.levels rfl
+    (LevelHash.arrayStore_of_batch batch inv.levels inv.arrays) replay good compress addresses
   have agrees := Arrays.agrees batch inv.levels inv.arrays d
   have den := Arrays.levels batch inv.levels
   refine ⟨agrees, ⟨?_, references.slot, references.levels⟩, ?_, ?_⟩
@@ -69,6 +74,8 @@ theorem judgments_of_batch
     (replay : ExportCore.SetupReplay arena params log) (compress : UnitCompressLogged log events)
     (good : ¬Bad log) (store : StoreFacts d refs log traces events)
     (imports : ImportsBacked log (Meaning Γ (readDigest log refs) log) events)
+    (guards : Equality.ShapeGuards (d.reading traces) Γ events)
+    (norms : Equality.LevelNorms (d.reading traces) events)
     (rules : Remaining key params pvs traces events (d.reading traces) Γ (2 ^ 28)) :
     Point.Below key params pvs traces events (d.reading traces) Γ (2 ^ 28) ∧
     ∀ e, Exported log events e → Meaning Γ (readDigest log refs) log e := by
@@ -78,7 +85,8 @@ theorem judgments_of_batch
   have routing := Routing.of_batch batch inv.judgments inv.ranks
   have leaves := batch.readsLeaves inv.expressions store.agrees store.succ
   have rows := below_of_rows inv.boundary (.of_replay replay) compress good imports operands
-    (fun _ h => h) inv.inferRule routing inv.leaves leaves rules
+    (fun _ h => h) inv.inferRule routing inv.leaves leaves batch inv.judgments inv.equalities
+    (batch.readsTerms inv.expressions store.agrees) guards norms rules
   exact ⟨rows, fun _ e => e.of_rows good operands routing rows⟩
 
 end VLean.K.Judgment

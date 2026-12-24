@@ -35,6 +35,4 @@ theorem defeq_of_symm {key : OracleCircuit} {route : Route} {a : Air} {params : 
     ⟨active.closed store (start := 1) (by decide) (by decide),
       active.closed store (start := 10) (by decide) (by decide), allowed⟩)
 
-#print axioms defeq_of_symm
-
 end VLean.K.Judgment.Equality

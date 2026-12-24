@@ -58,11 +58,7 @@ theorem routed {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
     (onBus : IsJudgmentBus bus)
     (sent : ((bus, pre ++ [rank]), (1 : F)) ∈ events) :
     HasProvider key params pvs traces events bus (pre ++ [rank]) ∧ rank.val < 2 ^ 28 := by
-  obtain ⟨boundary, balanced, boundaryBus⟩ := batch.balance
-  have provider := provider_of_request (Generated.decodeCheckedKernel_iff.mp batch.decoded).1
-    routing batch.evaluation balanced boundaryBus onBus sent
-  refine ⟨provider, Ranks.MatchedProvider.rank_lt ranks ?_ batch.bounds provider.matched⟩
-  rcases onBus with rfl | rfl | rfl <;> rfl
+  exact ((Routing.of_batch batch routing ranks).ranked onBus sent).symm
 
 /-- A live row of a rule AIR in the evaluated batch. -/
 structure Active (rule : Rule) (a : Air) (params : Array F) (r : Frame)
@@ -211,7 +207,7 @@ theorem Active.defeq (h : Active rule a params r out events)
   have sent : ((21, [cell r.cur left, cell r.cur right, if strict then 1 else 0,
       cell r.cur child]), (1 : F)) ∈ events := by
     simpa only [emit, List.map_cons, List.map_nil, total, on, strictGate] using h.send read
-  obtain ⟨provider, bound⟩ := routed batch routing ranks (.inr (.inr rfl))
+  obtain ⟨provider, bound⟩ := routed batch routing ranks (by decide : IsJudgmentBus 21)
     (pre := [cell r.cur left, cell r.cur right, if strict then 1 else 0]) sent
   exact ih.defeq (h.child_lt batch.bounds split on bound) provider
 
@@ -248,7 +244,7 @@ theorem Active.red (h : Active rule a params r out events)
   have sent : ((20, [cell r.cur left, cell r.cur right, cell r.cur child]), (1 : F)) ∈
       events := by
     simpa only [emit, List.map_cons, List.map_nil, total, on] using h.send read
-  obtain ⟨provider, bound⟩ := routed batch routing ranks (.inr (.inl rfl))
+  obtain ⟨provider, bound⟩ := routed batch routing ranks (by decide : IsJudgmentBus 20)
     (pre := [cell r.cur left, cell r.cur right]) sent
   exact ih.red (h.child_lt batch.bounds split on bound) provider
 
@@ -320,11 +316,5 @@ theorem opened {key : OracleCircuit} {route : Route} {a : Air} {params : Array F
       · grind
     exact ⟨⟨matched, provider.accepted, provider.included, rowLive⟩, left.symm, right.symm,
       rank.symm, true, live, .inr rfl⟩
-
-#print axioms routed
-#print axioms opened
-#print axioms Active.defeq
-#print axioms Active.red
-#print axioms Active.unlessSame
 
 end VLean.K.Judgment.Equality
