@@ -1,7 +1,5 @@
-import Proof.K.History.PackageKinds
+import Proof.K.History.Tables
 import Proof.K.History.PointKinds
-import Proof.K.History.PublishedPins
-import Proof.EndToEnd.Readback.Assignment
 
 /-! The shared name assignment and the current admitted prefix determine
 the literal, arithmetic, quotient and eager reduction observations. -/
@@ -17,23 +15,10 @@ variable {key : OracleCircuit} {params : Array F} {log : J0.Log}
   {ds : List Declaration} {Γ : Context} {limit : Nat}
   (b : Batch key params log) (ids : Assignment)
 
-/-- Observations about the declarations in the context at this cutoff. -/
-structure Reads (Γ : Context) : Prop where
-  names : EndToEnd.Pins.Named params ids
-  declarations : Judgment.Stuck.ReadsDeclarations Γ (b.localReader ids) b.events
-  universes : Judgment.RedProj.ReadsUniverseCount Γ.2.toDeclarations (b.localReader ids) b.events
-  recursors : Judgment.Iota.ReadsRules Γ (b.localReader ids) b.w.traces b.events
-  published : Judgment.Grouped.Published (b.localReader ids) Γ.1 b.events
-
-theorem store (layout : Layout key) (setup : Setup params log) :
-    Judgment.StoreFacts (b.localReader ids) (references log ids.slot) log b.w.traces b.events := by
-  obtain ⟨_, replay⟩ := setup.replay
-  exact Judgment.storeFacts_of_batch layout.judgments b.evaluated replay b.logged setup.good ids.slot
-
 theorem below (layout : Layout key) (setup : Setup params log)
     (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events)
     (points : b.Earlier ids ds limit) (packages : b.Blocks ids Γ limit)
-    (reads : b.Reads ids Γ) :
+    (reads : b.Reads ids ds Γ) :
     Point.Below key params b.w.publicValues b.w.traces b.events (b.reading ids) Γ limit := by
   obtain ⟨_, replay⟩ := setup.replay
   have types := @FamilySoundness.NestedPublicContextFold.admits_slotType _ _ ok.reaches
@@ -44,13 +29,24 @@ theorem below (layout : Layout key) (setup : Setup params log)
     (pin 6) (pin 7) (pin 8) (pin 9) (pin 10)
   have quotient := ok.quotPins_of_names (params := params) (pin 28) (pin 29) (pin 30)
   have arithmetic := ok.arithmetic_of_names (params := params) (pin 3) (pin 4) primitive
+  have store := b.store ids layout setup
+  have pins : NatOp.AddressAgrees params ids.slot Γ.1 b.w.traces :=
+    ⟨ok.primitive_of_names primitive, b.eliminator_kind layout setup ok⟩
+  have ops : Judgment.Grouped.ReadsPrimitive (b.localReader ids) Γ.1 b.events :=
+    Judgment.Grouped.readsPrimitive b.evaluated layout.judgments.primitives
+      setup.pins store.slots arithmetic reads.published
+  have classes : Shape.ReadsNatOp (b.localReader ids) Γ.1 b.events :=
+    NatOp.readsNatOp_of_addresses b.evaluated layout.judgments.primitives setup.pins
+      (fun i => congrFun store.slots i) pins
   exact (Judgment.judgments_of_batch layout.keys layout.core layout.judgments b.evaluated
-    replay b.logged setup.good (b.store ids layout setup) (imports (List.suffix_refl _) ok)
+    replay b.logged setup.good store (imports (List.suffix_refl _) ok)
     (eager_of_name (b := b) ok (pin 12)) literals arithmetic quotient (Point.quotientKinds ok.reaches)
     ⟨b.localReader ids, rfl⟩ (Judgment.LiteralTyping.ReadsSlotType.of_published types) setup.pins
-    ⟨ok.primitive_of_names primitive, b.eliminator_kind layout setup ok⟩
-    reads.declarations reads.universes (b.constructor_kind layout setup ok)
-    (b.slotKinds layout setup ok layout.importKinds layout.grouped) reads.recursors
+    pins (b.declarations ids layout setup ok reads ops classes)
+    (fun slot data => b.member_universes ids ok (reads.member slot (.inr data)))
+    (b.constructor_kind layout setup ok)
+    (b.slotKinds layout setup ok layout.importKinds layout.grouped)
+    (b.recursors ids layout setup ok imports reads ops)
     (Point.InPrefix.localTypes points ok.reaches layout.points layout.stages b.evaluated packages)
     (Point.InPrefix.localValues points ok.reaches) reads.published).1
 
