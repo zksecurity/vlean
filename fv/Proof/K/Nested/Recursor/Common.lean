@@ -87,17 +87,17 @@ theorem ClosedTerm.encoded {e : VLean.Expr} (closed : ClosedTerm p e) :
   Typing.term_recursorFormals _ (small_of_defined closed.defined)
 
 theorem Setting.closed (set : Setting key params pvs heights traces events d b first p w)
-    {e nu large : F} (small : nu.val < 2 ^ 28) (smallLarge : large.val < 2 ^ 28)
+    {e nu large : F} (smallLarge : large.val < 2 ^ 28) (small : nu.val < 2 ^ 28)
     (universes : p.original.numUniverses = nu.val) (isLarge : p.original.large.toNat = large.val)
     (bound : Request events 194 [e, 0]) (noFvar : Request events 195 [e])
-    (range : Request events 190 [e, 0, nu + large]) : ClosedTerm p (readExpr d traces e) where
+    (range : Request events 190 [e, 0, large + nu]) : ClosedTerm p (readExpr d traces e) where
   bound := Occur.npLBB_of_request set.store set.helpers.bound _ bound
   noFvar := Occur.npNoFv_of_request set.store set.helpers.noFvar _ noFvar
   defined := by
     have here := Occur.npLpIn_of_request set.store set.helpers.levels set.helpers.levelConcat
       set.helpers.levelIn set.helpers.levelsIn set.helpers.levelRange set.levels
       (levelNames p.original.large) range
-    rwa [val_add_small small smallLarge, ← universes, ← isLarge, show (0 : F).val = 0 from rfl,
+    rwa [val_add_small smallLarge small, ← universes, ← isLarge, Nat.add_comm, show (0 : F).val = 0 from rfl,
       paramNames_recursor] at here
 
 /-- The is-zero gadget of a row: the tested value is not zero. -/
@@ -110,5 +110,14 @@ theorem nonzero_of_live {params : Array F} {m : LevelNorm.Member} {r : Frame} (l
   have off := live.poly (e := .cur bit) (mem _ (List.mem_append_right _ (List.mem_singleton.mpr rfl)))
   rw [ite_eq_left zero] at test
   exact (by decide : (1 : F) ≠ 0) (test.symm.trans off)
+
+/-- A record of kind 2 reads as a sort. -/
+theorem sort_at (store : Store key params pvs heights traces events d) {m : LevelNorm.Member}
+    {r : Frame} (live : Active params events m r) (names : Names) {start : Nat}
+    (record : Apps.exprRecord m.selector start ∈ m.reads)
+    (kind : LevelNorm.eq m.selector (start + 1) (.lit 2) ∈ m.zeros) :
+    ∃ u, readTerm names d traces (cell r.cur start) = .sort u := by
+  obtain ⟨_, decoded, tag, _⟩ := Apps.expr_at store live record
+  simp [readTerm, decoded, construct, tag, live.column kind, total, term]
 
 end VLean.K.Nested.Recursor
