@@ -1,6 +1,7 @@
 import Proof.EndToEnd.Target
 import Proof.K.BlockExport
-import Proof.K.Point.Admission
+import Proof.K.Point.Ranked
+import Proof.K.Stores
 
 /-! Follow the consumer opening to the live theorem row. The key checks
 are static. No hypothesis about the meaning of a typing judgment occurs
@@ -17,6 +18,12 @@ structure AdmissionKey (key : OracleCircuit) : Prop extends K.KeyChecks key wher
   core : K.ExportCore.checkInventory key = true
   grouped : K.ExportCore.checkBlockAddresses key = true
   point : K.Point.checkInventory key = true
+  stores : K.Stores.checkInventory key = true
+  judgments : K.JudgmentRouting.checkInventory key = true
+  rangeTables : K.Range.providersMatch key = true
+  rangeRouting : K.Range.routingMatches key = true
+  parent : K.Ranks.checkAdmissionInventory key = true
+  children : K.Ranks.checkProviderInventory key = true
 
 /-- The actual name and type columns are outputs of earlier consumer
 steps. Retain the indices so the term decoder can follow their references. -/
@@ -78,7 +85,10 @@ def TheoremRow (key : OracleCircuit) (q : Nat) (c : Claim) : Prop :=
     StatementOpening p seen c (route.entry (pub.setup.params .K) r) ∧
     route.air = 203 ∧
     TargetColumns (logOf p seen) c (route.entry (pub.setup.params .K) r) r ∧
-    K.Point.TheoremAdmissionRequests r events
+    K.Point.TheoremAdmissionRequests r events ∧
+    K.Point.TheoremAdmissionProviders key (pub.setup.params .K) w.publicValues w.traces r events ∧
+    K.Ranks.TheoremAdmissionRankDescent r ∧
+    K.Point.TheoremAdmissionStoreRows r w.traces
 
 theorem theoremRow_of_kernelEvidence {key : OracleCircuit} {q : Nat} {c : Claim}
     (check : AdmissionKey key) (evidence : KernelEvidence (systemFor key) q c) :
@@ -88,9 +98,22 @@ theorem theoremRow_of_kernelEvidence {key : OracleCircuit} {q : Nat} {c : Claim}
     targetRow_of_kernelEvidence check.toKeyChecks check.core evidence
   obtain ⟨_, _, run, le⟩ := prepared.kernelRun
   obtain ⟨_, replay⟩ := K.ExportCore.setupReplay_of_mem_support run le
+  obtain ⟨air203, columns, requests⟩ :=
+    statement.admission check member provider dynamic replay batch.logged good
+  have external : ∀ e ∈ w.providers.map (providerEvent p key), e.1.1 = 2 := by
+    intro e he
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
+    exact check.compressBus
+  have children := requests.judgment_providers check.decoded check.judgments batch.evaluation
+    batch.balance external
+  have bounds := K.Range.lookupBounds_of_checked check.decoded check.rangeTables
+    check.rangeRouting batch.rows batch.requests batch.evaluation
+  have descent := provider.theorem_admission_rank_descent check.point check.parent
+    check.children member air203 bounds children.matched
   exact ⟨pub, p, seen, w, imports, exports, events, trace, route, air, r, out, bus,
     index, core, charge, prepared, good, batch, prior, member, provider, statement,
-    statement.admission check member provider dynamic replay batch.logged good⟩
+    air203, columns, requests, children, descent.2,
+    requests.store_rows check.decoded check.stores batch.evaluation batch.balance external⟩
 
 theorem theoremRow_bound {key : OracleCircuit} (check : AdmissionKey key)
     (a : Prover) (b : Budget) :

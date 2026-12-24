@@ -67,10 +67,3 @@ theorem TheoremAdmissionRequests.store_rows {key : OracleCircuit} {params : Arra
     | expr _ => simp [Store.bus] at bus
 
 end VLean.K.Point
-
-#print axioms VLean.K.Stores.rangeBounds_of_evaluate
-#print axioms VLean.K.Stores.lookupMessage_of_evaluate
-#print axioms VLean.K.Stores.lookup_of_evaluate
-#print axioms VLean.K.Stores.ReadAt.unique
-#print axioms VLean.K.Stores.lookup_agree
-#print axioms VLean.K.Point.TheoremAdmissionRequests.store_rows

@@ -783,6 +783,30 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.JudgmentRouting.HasProvider.matched",
             "VLean.K.Point.TheoremAdmissionProviders.matched",
         ],
+        "Proof.K.Stores": [
+            "VLean.K.Point.TheoremAdmissionRequests.store_rows",
+        ],
+        "Proof.K.Stores.Rows": [
+            "VLean.K.Stores.live_of_off",
+            "VLean.K.Stores.lookupMessage_of_evaluate",
+            "VLean.K.Stores.lookup_of_evaluate",
+        ],
+        "Proof.K.Stores.Order": [
+            "VLean.K.Stores.ReadAt.unique",
+            "VLean.K.Stores.lookup_agree",
+        ],
+        "Proof.K.Stores.Range": [
+            "VLean.K.Stores.rangeBounds_of_evaluate",
+        ],
+        "Proof.K.Stores.Inventory": [
+            "VLean.K.Stores.Store.listed",
+            "VLean.K.Stores.shape_of_inventory",
+            "VLean.K.Stores.route_of_inventory",
+        ],
+        "Proof.K.Stores.Local": [
+            "VLean.K.Stores.match_local",
+            "VLean.K.Stores.event_origin",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",

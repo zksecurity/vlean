@@ -10,6 +10,7 @@ import Proof.K.BlockExport.Check
 import Proof.K.Point.Inventory
 import Proof.K.JudgmentRouting.Inventory
 import Proof.K.Ranks
+import Proof.K.Stores.Inventory
 
 set_option autoImplicit false
 namespace VLean.K
@@ -101,6 +102,9 @@ def checkConcrete : IO Unit := do
   unless Ranks.checkAdmissionInventory candidate && Ranks.checkProviderInventory candidate do
     throw (IO.userError "K theorem admission or judgment rank constraints changed")
   IO.println "Matched AIR 203 rank comparisons and every Check, Red and DefEq provider bound"
+  unless Stores.checkInventory candidate do
+    throw (IO.userError "K expression or level store inventory changed")
+  IO.println "Matched five K store providers and all requester counts on buses 3 and 4"
   let params := Generated.concreteParams
   for i in [:Generated.providerAir] do
     for slot in Generated.candidateSlots i do
