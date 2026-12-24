@@ -1,3 +1,4 @@
+import Proof.K.Nested.Generator.Check
 import Proof.K.Nested.Iota.Check
 import Proof.K.Nested.Classes.Check
 import Proof.K.Nested.Select.Check
@@ -280,6 +281,7 @@ def checkConcrete : IO Unit := do
   Nested.Typing.checkConcrete candidate
   Nested.Apart.checkConcrete candidate
   Nested.Header.checkConcrete candidate
+  Nested.Generator.checkConcrete candidate
   Nested.Iota.checkConcrete candidate
   Nested.Classes.checkConcrete candidate
   Nested.Normal.checkConcrete candidate

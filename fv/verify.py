@@ -3037,6 +3037,26 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.History.Batch.tested_slot",
             "VLean.K.History.Batch.slotTests",
         ],
+        "Proof.K.Nested.Generator": [
+            "VLean.K.Nested.Generator.interprets_of_setting",
+            "VLean.K.Nested.Generator.setting_of_store",
+            "VLean.K.Nested.Generator.store_of_checked_batch",
+            "VLean.K.Nested.Generator.interprets_of_checked_batch",
+            "VLean.K.Nested.Generator.interprets_of_header",
+        ],
+        "Proof.K.Nested.Generator.Gen": [
+            "VLean.K.Nested.Generator.major_member",
+            "VLean.K.Nested.Generator.major_outside",
+            "VLean.K.Nested.Generator.npFieldsOf_of_request",
+            "VLean.K.Nested.Generator.npCtorGen_of_request",
+            "VLean.K.Nested.Generator.npCtorGenAll_of_request",
+            "VLean.K.Nested.Generator.npGenStep_of_request",
+            "VLean.K.Nested.Generator.gen_of_parts",
+            "VLean.K.Nested.Generator.npGen_of_request",
+        ],
+        "Proof.K.Nested.Generator.Witness": [
+            "VLean.K.Nested.Generator.reads_satisfiable",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
