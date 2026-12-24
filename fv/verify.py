@@ -807,6 +807,10 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Stores.match_local",
             "VLean.K.Stores.event_origin",
         ],
+        "Proof.K.Point.Term": [
+            "VLean.K.Point.TheoremAdmissionProviders.pointStep",
+            "VLean.K.Point.standard_theorem",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
