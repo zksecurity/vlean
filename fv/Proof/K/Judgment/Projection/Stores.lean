@@ -27,6 +27,12 @@ def ReadsConcat (d : Decoders) (traces : List (Option Trace)) (events : List Eve
   ∀ {a b out : F}, ((60, [a, b, out]), (1 : F)) ∈ events →
     Arrays.readArray d traces out = Arrays.readArray d traces a ++ Arrays.readArray d traces b
 
+/-- Bus 12, `Bus::LInst`: plain substitution of universe arguments into a
+declaration type. The bus carries no rank. -/
+def ReadsLInst (d : Decoders) (traces : List (Option Trace)) (events : List Event) : Prop :=
+  ∀ {ty us result : F}, ((12, [ty, us, result]), (1 : F)) ∈ events →
+    LInst (readExpr d traces ty) (d.readLevels us) (readExpr d traces result)
+
 /-- Bus 84: the inductive, its parameter, index and constructor counts and
 the raw recursion field, followed by the rank of the provider. -/
 def ReadsIndData (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
