@@ -76,12 +76,12 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     batch.evaluation batch.balance boundary
   have records := requests.store_rows keyOk.decoded keyOk.stores
     batch.evaluation batch.balance boundary
-  have descent := (provider.theorem_admission_rank_descent keyOk.point keyOk.parent
+  have descent := (provider.active.theorem_admission_rank_descent keyOk.point keyOk.parent
     keyOk.children member selected evaluated.bounds providers.matched).2
   have address : K.Address.read w.traces (cell r.cur 30) = (route.entry params r).address := by
     have eq := K.Address.read_slot (id := cell r.cur 30) (fields := L.cols r.cur 31 23)
       evaluated requests.slot
-    exact eq.trans (requests.address.symm.trans (provider.theorem_address selected).symm)
+    exact eq.trans (requests.address.symm.trans (provider.active.theorem_address selected).symm)
   rw [← address] at fresh
   have closed := requests.closed evaluated keyOk.slots keyOk.expressions store.agrees
   have types := @FamilySoundness.NestedPublicContextFold.admits_slotType _ _ previous

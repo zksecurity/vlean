@@ -116,14 +116,13 @@ open Swirl Point Ranks
 /-- Compose the admission requests, their actual provider rows and the range
 bounds for the execution. The optional premises use the gates certified by
 `theorem_admission_requests`. -/
-theorem ProviderRow.theorem_admission_rank_descent {key : OracleCircuit} {route : Route}
-    {a : Air} {params : Array F} {r : Frame} {out events : List Event} {bus : Nat}
-    {occurrence : F} {core : J0.Digest}
+theorem ActiveRow.theorem_admission_rank_descent {key : OracleCircuit} {route : Route}
+    {a : Air} {params : Array F} {r : Frame} {out events : List Event}
     (requestsInventory : Point.checkInventory key = true)
     (admissionInventory : checkAdmissionInventory key = true)
     (providerInventory : checkProviderInventory key = true)
     (airMem : a ∈ key.circuit.airs)
-    (provider : ProviderRow route a params r out events bus occurrence core)
+    (provider : ActiveRow route a params r out events)
     (theoremAir : route.air = 203) (bounds : Range.LookupBounds events)
     (children : TheoremAdmissionProviders key params r events) :
     TheoremAdmissionRequests r events ∧ TheoremAdmissionRankDescent r := by

@@ -66,7 +66,7 @@ theorem ProviderRow.theorem_admission_providers {key : OracleCircuit} {route : R
     (provider : ProviderRow route a params r out events bus occurrence core)
     (theoremAir : route.air = 203) :
     TheoremAdmissionProviders key params pvs traces r events :=
-  (provider.theorem_admission_requests pointChecked airMem theoremAir).judgment_providers
+  (provider.active.theorem_admission_requests pointChecked airMem theoremAir).judgment_providers
     decoded judgmentsChecked evaluation balanced boundaryBus
 
 end VLean.K.ExportCore

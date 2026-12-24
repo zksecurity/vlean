@@ -2,6 +2,27 @@ import Proof.K.Point.Inventory
 import Proof.EndToEnd.Encoding
 
 set_option autoImplicit false
+namespace VLean.K.ExportCore
+open Swirl
+
+/-- A live declaration row need not supply an export. Local type and
+value lookups can reach the same row through other registers. -/
+structure ActiveRow (route : Route) (a : Air) (params : Array F) (r : Frame)
+    (out events : List Event) : Prop where
+  listed : route ∈ routes
+  airId : a.id = route.air
+  accepted : row a params r = some out
+  included : ∀ e ∈ out, e ∈ events
+  live : cell r.cur route.gateCol = 1
+
+theorem ProviderRow.active {route : Route} {a : Air} {params : Array F} {r : Frame}
+    {out events : List Event} {bus : Nat} {index : F} {core : J0.Digest}
+    (h : ProviderRow route a params r out events bus index core) :
+    ActiveRow route a params r out events :=
+  ⟨h.listed, h.airId, h.accepted, h.included, h.live⟩
+
+end VLean.K.ExportCore
+
 namespace VLean.K.Point
 
 open Swirl J0 ExportCore
@@ -66,9 +87,9 @@ private theorem point_routes {route : Route}
   simpa only [List.mem_cons, List.not_mem_nil, or_false] using mem
 
 theorem emit_checked {key : OracleCircuit} {route : Route} {a : Air} {params : Array F}
-    {r : Frame} {out events : List Event} {bus : Nat} {occurrence : F} {core : Digest}
+    {r : Frame} {out events : List Event}
     (checked : checkInventory key = true) (airMem : a ∈ key.circuit.airs)
-    (provider : ProviderRow route a params r out events bus occurrence core)
+    (provider : ActiveRow route a params r out events)
     (i : Nat) (request : Interaction) (required : (i, request) ∈ interactions route.air) :
     emit params r request ∈ events :=
   provider.included _ (L.row_emit provider.accepted
@@ -82,7 +103,7 @@ private theorem info_opening {key : OracleCircuit} {route : Route} {a : Air} {pa
     ∃ (tag : F) (arity : F) (payload : List Digest),
       (tag = 66 → route.air = 203) ∧ Absorb log zero (header tag arity :: payload)
         (route.entry params r).info := by
-  have sent := emit_checked checked airMem provider
+  have sent := emit_checked checked airMem provider.active
   have opening := point_routes provider.listed point
   rcases opening with rfl | rfl | rfl | rfl
   · exact ⟨64, _, [digest r 95], by decide, .step
@@ -131,9 +152,8 @@ theorem ProviderRow.theorem_air_of_info {key : OracleCircuit} {route : Route} {a
   have headers := (List.cons.inj (Point.preimages_eq good opening info)).1
   exact isTheorem (congrArg (fun d : Digest => d.headD 0) headers)
 
-theorem ProviderRow.theorem_address {route : Route} {a : Air}
-    {params : Array F} {r : Frame} {out events : List Event} {bus : Nat} {occurrence : F}
-    {core : Digest} (provider : ProviderRow route a params r out events bus occurrence core)
+theorem ActiveRow.theorem_address {route : Route} {a : Air}
+    {params : Array F} {r : Frame} {out events : List Event} (provider : ActiveRow route a params r out events)
     (theoremAir : route.air = 203) : (route.entry params r).address = Point.digest r 137 := by
   have point : route.air ∈ [201, 202, 203, 204] := theoremAir ▸ (by decide : 203 ∈ [201, 202, 203, 204])
   rcases Point.point_routes provider.listed point with rfl | rfl | rfl | rfl <;> try contradiction
@@ -155,7 +175,7 @@ theorem ProviderRow.theorem_preimages {key : OracleCircuit} {route : Route} {a :
   have point : route.air ∈ [201, 202, 203, 204] := theoremAir ▸ (by decide : 203 ∈ [201, 202, 203, 204])
   have casesRoute := Point.point_routes provider.listed point
   rcases casesRoute with rfl | rfl | rfl | rfl <;> try contradiction
-  have sent := Point.emit_checked checked airMem provider
+  have sent := Point.emit_checked checked airMem provider.active
   exact ⟨.step (Point.header_logged 50 32 121 compress provider.live (sent 23 _ (by decide)))
       (.step (Point.row_logged 121 38 compress provider.live (sent 24 _ (by decide)))
       (.step (Point.row_logged 129 113 compress provider.live (sent 25 _ (by decide))) .done)),

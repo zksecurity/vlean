@@ -69,7 +69,7 @@ theorem StatementOpening.admission {key : OracleCircuit} {p : Equiv.Perm Block}
   simp at nameEq
   exact ⟨at203, ⟨arity, a, i, n, t, schedule, digests, address, info, name, type, ns, ts,
     run, addr, iface, hn, ht, nsAt, tsAt, nameAt, typeAt, nameEq, typeEq⟩,
-    provider.theorem_admission_requests keyOk.point member at203⟩
+    provider.active.theorem_admission_requests keyOk.point member at203⟩
 
 /-- The premises for the deterministic theorem-admission proof, in one
 batch following one schedule that supplies all its imported entries. -/
@@ -113,7 +113,7 @@ theorem theoremRow_of_kernelEvidence {key : OracleCircuit} {q : Nat} {c : Claim}
     batch.balance external
   have bounds := K.Range.lookupBounds_of_checked check.decoded check.rangeTables
     check.rangeRouting batch.rows batch.requests batch.evaluation
-  have descent := provider.theorem_admission_rank_descent check.point check.parent
+  have descent := provider.active.theorem_admission_rank_descent check.point check.parent
     check.children member air203 bounds children.matched
   exact ⟨pub, p, seen, w, imports, exports, events, trace, route, air, r, out, bus,
     index, core, charge, prepared, good, batch, prior, member, provider, statement,

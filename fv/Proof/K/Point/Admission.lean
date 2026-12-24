@@ -58,11 +58,10 @@ open Swirl Point
 
 /-- Recover the admission requests from the same accepted provider row.
 The two Check requests carry the child ranks in columns 96 and 161. -/
-theorem ProviderRow.theorem_admission_requests {key : OracleCircuit} {route : Route} {a : Air}
-    {params : Array F} {r : Frame} {out events : List Event} {bus : Nat} {occurrence : F}
-    {core : J0.Digest}
+theorem ActiveRow.theorem_admission_requests {key : OracleCircuit} {route : Route} {a : Air}
+    {params : Array F} {r : Frame} {out events : List Event}
     (checked : Point.checkInventory key = true) (airMem : a ∈ key.circuit.airs)
-    (provider : ProviderRow route a params r out events bus occurrence core)
+    (provider : ActiveRow route a params r out events)
     (theoremAir : route.air = 203) : TheoremAdmissionRequests r events := by
   have routeLive : cell r.cur 0 = 1 := by
     have gateCol : route.gateCol = 0 := by

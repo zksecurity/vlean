@@ -69,7 +69,7 @@ theorem fields_of_provider (checked : checkInventory key = true)
     (point : route.air ∈ [201, 202, 203, 204])
     (compress : UnitCompressLogged log events) (good : ¬Bad log) :
     Fields log route.air r (route.entry params r).info := by
-  have sent := emit_checked checked member provider
+  have sent := emit_checked checked member provider.active
   rcases point_routes provider.listed point with rfl | rfl | rfl | rfl
   · exact fields_of_opening (tag := 64) (payload := [digest r 95]) good (.step
       (header_logged 64 23 127 compress provider.live (sent 24 _ (by decide))) (.step

@@ -77,9 +77,9 @@ structure Premises (key : OracleCircuit) (params : Array F) (pvs : List (Array F
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {traces : List (Option Trace)} {r : Frame} {out events : List Event}
-  {route : Route} {a : Air} {bus : Nat} {index : F} {core : J0.Digest}
+  {route : Route} {a : Air}
 
-private theorem route_of_provider (provider : ProviderRow route a params r out events bus index core)
+private theorem route_of_provider (provider : ActiveRow route a params r out events)
     (admission : route.air = 201) :
     route = ⟨201, 33, 45, 21, 179, 0, .chain 30 (.row 119) (.row 135) (.row 146) 155⟩ := by
   have point : route.air ∈ [201, 202, 203, 204] :=
@@ -87,7 +87,7 @@ private theorem route_of_provider (provider : ProviderRow route a params r out e
   rcases point_routes provider.listed point with rfl | rfl | rfl | rfl <;>
     first | rfl | contradiction
 
-theorem provider_address (provider : ProviderRow route a params r out events bus index core)
+theorem provider_address (provider : ActiveRow route a params r out events)
     (admission : route.air = 201) : (route.entry params r).address = digest r 119 := by
   rw [route_of_provider provider admission]
   exact ExportCore.read_row params r 119
@@ -99,7 +99,7 @@ theorem premises_of_provider
     (inventory : checkInventory key = true)
     (routing : Judgment.Routing key params pvs traces events)
     (member : a ∈ key.circuit.airs)
-    (provider : ProviderRow route a params r out events bus index core)
+    (provider : ActiveRow route a params r out events)
     (admission : route.air = 201) : Premises key params pvs traces events r := by
   have inv := List.all_eq_true.mp (Bool.and_eq_true_iff.mp inventory).2 a member
   rw [ite_eq_left (provider.airId.trans admission)] at inv

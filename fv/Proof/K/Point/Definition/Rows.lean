@@ -81,23 +81,23 @@ structure Premises (key : OracleCircuit) (params : Array F) (pvs : List (Array F
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {traces : List (Option Trace)} {r : Frame} {out events : List Event}
-  {route : Route} {a : Air} {bus : Nat} {index : F} {core : J0.Digest}
+  {route : Route} {a : Air}
 
 private theorem point_air (admission : IsAdmission route.air) : route.air ∈ [201,202,203,204] := by
   rcases admission with h | h <;> rw [h] <;> decide
 
-theorem provider_address (provider : ProviderRow route a params r out events bus index core)
+theorem provider_address (provider : ActiveRow route a params r out events)
     (admission : IsAdmission route.air) : (route.entry params r).address = digest r 153 := by
   rcases point_routes provider.listed (point_air admission) with rfl | rfl | rfl | rfl <;>
     first | exact ExportCore.read_row params r 153 | rcases admission with e | e <;> contradiction
 
-/-- Extract the admission premises from the accepted export provider and
+/-- Extract the admission premises from the active declaration row and
 match each active judgment request in the same execution. -/
 theorem premises_of_provider
     (inventory : checkInventory key = true)
     (routing : Judgment.Routing key params pvs traces events)
     (member : a ∈ key.circuit.airs)
-    (provider : ProviderRow route a params r out events bus index core)
+    (provider : ActiveRow route a params r out events)
     (admission : IsAdmission route.air) : Premises key params pvs traces events route.air r := by
   have inv := List.all_eq_true.mp (Bool.and_eq_true_iff.mp inventory).2 a member
   rw [provider.airId, ite_eq_left admission] at inv

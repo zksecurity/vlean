@@ -45,13 +45,12 @@ namespace VLean.K.ExportCore
 
 open Swirl Core Core.Families Core.Admission Expressions Point
 
-/-- The AIR 201 export provider admits the declaration decoded from its
+/-- A live AIR 201 row admits the declaration decoded from its
 slot in an arbitrary preceding context. The judgment hypotheses apply
 only to matched providers below the admission rank. -/
-theorem ProviderRow.axiom_pointStep {key : OracleCircuit} {params : Array F}
+theorem ActiveRow.axiom_pointStep {key : OracleCircuit} {params : Array F}
     {pvs : List (Array F)} {heights : List (Option Nat)} {traces : List (Option Trace)}
-    {route : Route} {a : Air} {r : Frame} {out events : List Event} {bus : Nat} {index : F}
-    {core : J0.Digest} {Γ : Context} {slot : J0.Digest → Nat}
+    {route : Route} {a : Air} {r : Frame} {out events : List Event} {Γ : Context} {slot : J0.Digest → Nat}
     {name : ConLeche.Name} {reserved : Core.Admission.Point → Prop}
     (inventory : Point.Axiom.checkInventory key = true)
     (judgments : JudgmentRouting.checkInventory key = true)
@@ -62,7 +61,7 @@ theorem ProviderRow.axiom_pointStep {key : OracleCircuit} {params : Array F}
     (slots : Slot.checkInventory key = true)
     (batch : Expressions.Batch key params pvs heights traces events)
     (member : a ∈ key.circuit.airs)
-    (provider : ProviderRow route a params r out events bus index core)
+    (provider : ActiveRow route a params r out events)
     (admission : route.air = 201)
     (ih : Point.Below key params pvs traces events
       ((Judgment.decoder key params events slot traces).reading traces) Γ (Point.Axiom.parentRank r).val)

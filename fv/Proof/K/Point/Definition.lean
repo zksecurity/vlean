@@ -28,13 +28,12 @@ namespace VLean.K.ExportCore
 
 open Swirl Core Core.Families Core.Admission Expressions Point
 
-/-- A definition or opaque export provider admits the declaration decoded
+/-- A live definition or opaque declaration row admits the declaration decoded
 from its own slot. The induction hypothesis covers only judgments whose
 matched ranks are strictly below this row's admission rank. -/
-theorem ProviderRow.definition_pointStep {key : OracleCircuit} {params : Array F}
+theorem ActiveRow.definition_pointStep {key : OracleCircuit} {params : Array F}
     {pvs : List (Array F)} {heights : List (Option Nat)} {traces : List (Option Trace)}
-    {route : Route} {a : Air} {r : Frame} {out events : List Event} {bus : Nat} {index : F}
-    {core : J0.Digest} {Γ : Context} {slot : J0.Digest → Nat}
+    {route : Route} {a : Air} {r : Frame} {out events : List Event} {Γ : Context} {slot : J0.Digest → Nat}
     {name : ConLeche.Name} {reserved : Core.Admission.Point → Prop}
     (inventory : Point.Definition.checkInventory key = true)
     (judgments : JudgmentRouting.checkInventory key = true)
@@ -45,7 +44,7 @@ theorem ProviderRow.definition_pointStep {key : OracleCircuit} {params : Array F
     (slots : Slot.checkInventory key = true)
     (batch : Expressions.Batch key params pvs heights traces events)
     (member : a ∈ key.circuit.airs)
-    (provider : ProviderRow route a params r out events bus index core)
+    (provider : ActiveRow route a params r out events)
     (admission : Point.Definition.IsAdmission route.air)
     (ih : Point.Below key params pvs traces events
       ((Judgment.decoder key params events slot traces).reading traces) Γ (Ranks.parentRank r).val)

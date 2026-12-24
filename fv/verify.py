@@ -723,12 +723,18 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.ExportCore.ProviderRow.block_address_ne_theorem",
         ],
         "Proof.K.Point.Admission": [
-            "VLean.K.ExportCore.ProviderRow.theorem_admission_requests",
+            "VLean.K.ExportCore.ActiveRow.theorem_admission_requests",
+        ],
+        "Proof.K.Point.Active": [
+            "VLean.K.Slot.SourceRow.active",
+            "VLean.K.ExportCore.ActiveRow.theorem_pointStep",
+            "VLean.K.ExportCore.ActiveRow.pointStep",
         ],
         "Proof.K.Point.Opening": [
+            "VLean.K.ExportCore.ProviderRow.active",
             "VLean.K.Point.emit_checked",
             "VLean.K.ExportCore.ProviderRow.theorem_air_of_info",
-            "VLean.K.ExportCore.ProviderRow.theorem_address",
+            "VLean.K.ExportCore.ActiveRow.theorem_address",
             "VLean.K.ExportCore.ProviderRow.theorem_preimages",
             "VLean.K.ExportCore.ProviderRow.theorem_of_info",
         ],
@@ -764,7 +770,7 @@ def check_proof_theorems(extra, sandboxed):
         ],
         "Proof.K.Ranks.Admission": [
             "VLean.K.Ranks.descent_of_row",
-            "VLean.K.ExportCore.ProviderRow.theorem_admission_rank_descent",
+            "VLean.K.ExportCore.ActiveRow.theorem_admission_rank_descent",
         ],
         "Proof.K.Ranks.Provider": [
             "VLean.K.Ranks.provider_rank_lt",
@@ -1796,7 +1802,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Point.Definition.premises_of_provider",
         ],
         "Proof.K.Point.Definition": [
-            "VLean.K.ExportCore.ProviderRow.definition_pointStep",
+            "VLean.K.ExportCore.ActiveRow.definition_pointStep",
         ],
         "Proof.K.Point.Axiom.Rows": [
             "VLean.K.Point.Axiom.provider_address",
@@ -1804,7 +1810,7 @@ def check_proof_theorems(extra, sandboxed):
         ],
         "Proof.K.Point.Axiom": [
             "VLean.K.Point.Axiom.type_closed",
-            "VLean.K.ExportCore.ProviderRow.axiom_pointStep",
+            "VLean.K.ExportCore.ActiveRow.axiom_pointStep",
         ],
         "Proof.EndToEnd.Readback.Name": [
             "VLean.EndToEnd.Encoder.ReadsName.eq",
