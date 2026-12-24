@@ -231,7 +231,7 @@ theorem header_of_shape (set : Setting key params pvs heights traces events d) {
     rfl
 
 /-- A header at one key together with the end of its loop. -/
-def Block (traces : List (Option Trace)) (events : List Event) (d : Decoders) (K : Key)
+def BlockAt (traces : List (Option Trace)) (events : List Event) (d : Decoders) (K : Key)
     (q first : F) : Prop :=
   ∃ nu ty recTy name recName large l isK rules result flag,
     Header traces events d K q first nu ty recTy name recName large l ∧
@@ -239,7 +239,7 @@ def Block (traces : List (Option Trace)) (events : List Event) (d : Decoders) (K
 
 theorem block_of_direct (set : Setting key params pvs heights traces events d)
     (live : Active params events admDirect r) :
-    Block traces events d ⟨cell r.cur 8, cell r.cur 48, cell r.cur 32, cell r.cur 42, cell r.cur 72,
+    BlockAt traces events d ⟨cell r.cur 8, cell r.cur 48, cell r.cur 32, cell r.cur 42, cell r.cur 72,
       cell r.cur 121, 0⟩ (cell r.cur 97) (cell r.cur 39) := by
   have small := count_small set live (by decide) (by decide)
   have eliminator := (set.level_of_live live (id := 142) (start := 149) (by decide)).isParam
@@ -255,7 +255,7 @@ theorem block_of_direct (set : Setting key params pvs heights traces events d)
 
 theorem block_of_prop (set : Setting key params pvs heights traces events d)
     (live : Active params events admProp r) :
-    Block traces events d ⟨cell r.cur 8, cell r.cur 48, cell r.cur 32, cell r.cur 42, cell r.cur 72,
+    BlockAt traces events d ⟨cell r.cur 8, cell r.cur 48, cell r.cur 32, cell r.cur 42, cell r.cur 72,
       cell r.cur 123, 1⟩ (cell r.cur 97) (cell r.cur 39) := by
   have small := count_small set live (by decide) (by decide)
   have ctors := list_of_live set.store live (id := 32) (start := 33) (by decide)
@@ -305,7 +305,7 @@ two admission rows. -/
 theorem block_of_request (set : Setting key params pvs heights traces events d) {K : Key}
     {q first : F} {chain : List F}
     (sent : ((52, K.fields ++ [q, first] ++ chain), (1 : F)) ∈ events) :
-    Block traces events d K q first := by
+    BlockAt traces events d K q first := by
   obtain ⟨m, among, r, live, message⟩ := provider_of_request set.store.batch
     (bus_of_inventory set.checked (bus := 52) (members := blockMembers) (by simp [buses])) (by decide) sent
   obtain ⟨former, recursor, ctors, plain, head, major, prop⟩ := K

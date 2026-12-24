@@ -40,7 +40,7 @@ noncomputable def member (K : Key) (ty recTy : F) (name recName : List F) (isK :
 
 /-- The block of one member, recursive when a constructor is. -/
 noncomputable def block (K : Key) (nu ty recTy : F) (name recName : List F) (large isK : Bool)
-    (items : List Item) : Core.Families.Block where
+    (items : List Item) : Block where
   numUniverses := nu.val
   numParams := 0
   members := [member d traces nameOf K ty recTy name recName isK items]
