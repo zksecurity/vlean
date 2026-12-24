@@ -14,7 +14,7 @@ namespace VLean.EndToEnd.Encoder
 open ConLeche
 
 open private Entry Entry.decl Entry.deps Entry.mk Owners Visit Visit.seen Visit.order Visit.mk
-  visit declNames declDeps exprDeps indexContext resolveClaim encodeDeclaration
+  visit declNames declDeps exprDeps indexContext checkDeclaration resolveClaim encodeDeclaration
   from Proof.EndToEnd.Encoder
 
 /-- A context declaration is reachable when a chain of the resolver's
@@ -65,6 +65,9 @@ structure Resolved (claim : Claim) (order : List Declaration) : Prop where
   /-- No context declaration takes the anonymous name, the target's or `sorryAx`. -/
   fresh : ∀ d ∈ claim.context, ∀ n ∈ declNames d,
     n ≠ .anonymous ∧ n ≠ claim.target.name ∧ n ≠ sorryAxName
+  /-- Every constant a context declaration contributes to the joint-model goal
+  carries a name that declaration declares. -/
+  declares : ∀ d ∈ claim.context, ∀ c ∈ d.constants, c.name ∈ declNames d
 
 private theorem perm_range {ids : List Nat} {n : Nat} (nodup : ids.Nodup)
     (bound : ∀ id ∈ ids, id < n) (length : ids.length = n) : ids.Perm (List.range n) :=
@@ -88,6 +91,66 @@ private theorem Indexed.map_declAt_range {target : Name} {context : List Declara
     rw [List.getElem_map, List.getElem_range]
     exact indexed.declAt_eq (List.getElem?_eq_getElem h₂)
 
+private theorem forM_eq_some {α : Type} (f : α → Option Unit) :
+    ∀ (l : List α), l.forM f = some () → ∀ a ∈ l, f a = some ()
+  | [], _, _, mem => nomatch mem
+  | _ :: l, h, a, mem => by
+    rw [List.forM] at h
+    obtain ⟨_, first, rest⟩ := Option.bind_eq_some_iff.mp h
+    cases mem with
+    | head => exact first
+    | tail _ mem => exact forM_eq_some f l rest a mem
+
+private theorem name_atLps (c : ConstantInfo) (ps : List Name) : (c.atLps ps).name = c.name := by
+  cases c <;> rfl
+
+private theorem quotSound_name : (quotPin .sound).name = quotSoundName := by decide
+
+/-- A checked quotient record is its slot's pin, names included. -/
+private theorem checkDeclaration_quot {claim : Claim} {owners : Owners} {entries : Array Entry}
+    {k : QuotKind} {cv : ConstantVal}
+    (h : checkDeclaration claim owners entries (.quotDecl k cv) = some ()) :
+    cv = (quotPin k).toConstantVal := by
+  unfold checkDeclaration at h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_, pinned, _⟩ := Option.bind_eq_some_iff.mp h
+  exact of_decide_eq_true (Bool.and_eq_true_iff.mp ((Option.guard_eq_some' _).mp pinned)).2
+
+/-- The constants the joint-model goal reads off a checked declaration carry
+names the declaration declares. A quotient record contributes its slot's pin,
+whose name the check ties to the record's. -/
+private theorem checkDeclaration_declares {claim : Claim} {owners : Owners}
+    {entries : Array Entry} {d : Declaration}
+    (h : checkDeclaration claim owners entries d = some ()) :
+    ∀ c ∈ d.constants, c.name ∈ declNames d := by
+  intro c mem
+  cases d with
+  | axiomDecl cv =>
+    simp only [Declaration.constants] at mem
+    split at mem
+    · next sound =>
+      obtain rfl := List.mem_singleton.mp mem
+      exact List.mem_singleton.mpr (((name_atLps _ _).trans quotSound_name).trans sound.symm)
+    · split at mem
+      · exact nomatch mem
+      · obtain rfl := List.mem_singleton.mp mem
+        exact List.mem_singleton.mpr rfl
+  | defnDecl cv v hint =>
+    simp only [Declaration.constants] at mem
+    split at mem <;> obtain rfl := List.mem_singleton.mp mem <;> exact List.mem_singleton.mpr rfl
+  | thmDecl cv v =>
+    obtain rfl := List.mem_singleton.mp mem
+    exact List.mem_singleton.mpr rfl
+  | opaqueDecl cv v =>
+    obtain rfl := List.mem_singleton.mp mem
+    exact List.mem_singleton.mpr rfl
+  | quotDecl k cv =>
+    obtain rfl := List.mem_singleton.mp mem
+    refine List.mem_singleton.mpr ((name_atLps _ _).trans ?_)
+    rw [checkDeclaration_quot h]
+    rfl
+  | indDecl cs np => exact List.mem_map.mpr ⟨c, mem, rfl⟩
+
 /-- A successful resolution returns the submitted context as a schedule.
 Each declaration appears once, is reachable from the target type, and
 follows the owners of all its dependencies. -/
@@ -98,7 +161,7 @@ theorem resolveClaim_resolved {claim : Claim} {order : List Declaration}
   obtain ⟨⟨owners, entries⟩, index, h⟩ := Option.bind_eq_some_iff.mp h
   obtain ⟨done, walked, h⟩ := Option.bind_eq_some_iff.mp h
   obtain ⟨_, sized, h⟩ := Option.bind_eq_some_iff.mp h
-  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_, checked, h⟩ := Option.bind_eq_some_iff.mp h
   obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
   obtain rfl : (Visit.order done).reverse = order := Option.some.inj h
   have indexed := indexContext_indexed index
@@ -125,11 +188,12 @@ theorem resolveClaim_resolved {claim : Claim} {order : List Declaration}
     intro id mem
     have bound : id < claim.context.length := indexed.size ▸ tracks.bound id mem
     exact ⟨_, List.getElem?_eq_getElem bound, indexed.declAt_eq (List.getElem?_eq_getElem bound)⟩
-  refine ⟨?_, ?_, ?_, ?_, indexed.names_nodup, indexed.fresh⟩
-  · rw [tracks.order]
+  have perm : (Visit.order done).reverse.Perm claim.context := by
+    rw [tracks.order]
     refine (List.reverse_perm _).trans ?_
     rw [← indexed.map_declAt_range]
     exact (perm_range tracks.nodup tracks.bound (tracks.size.symm.trans size)).map _
+  refine ⟨perm, ?_, ?_, ?_, indexed.names_nodup, indexed.fresh, ?_⟩
   · intro d mem
     rw [List.mem_reverse, tracks.order] at mem
     obtain ⟨id, hid, rfl⟩ := List.mem_map.mp mem
@@ -158,6 +222,9 @@ theorem resolveClaim_resolved {claim : Claim} {order : List Declaration}
     refine ⟨d, ?_, owns⟩
     rw [List.mem_reverse, tracks.order]
     exact List.mem_map.mpr ⟨id, by simpa using hid, indexed.declAt_eq at_⟩
+  · intro d mem
+    exact checkDeclaration_declares
+      (forM_eq_some _ _ checked d (List.mem_reverse.mp (perm.mem_iff.mpr mem)))
 
 namespace Resolved
 
@@ -179,6 +246,20 @@ theorem closed (resolved : Resolved claim order) {d : Declaration} (mem : d ∈ 
   obtain ⟨pre, post, split⟩ := List.append_of_mem (resolved.mem_iff.mpr mem)
   obtain ⟨d', before, owns⟩ := resolved.earlier pre d post split n dep
   exact ⟨d', resolved.mem_iff.mp (split ▸ List.mem_append_left _ before), owns⟩
+
+/-- The target type refers neither to the target itself nor to `sorryAx`. -/
+theorem root_fresh (resolved : Resolved claim order) {n : Name}
+    (dep : n ∈ exprDeps [] claim.target.type) :
+    n ≠ .anonymous ∧ n ≠ claim.target.name ∧ n ≠ sorryAxName := by
+  obtain ⟨d, mem, owns⟩ := resolved.roots n dep
+  exact resolved.fresh d (resolved.mem_iff.mp mem) n owns
+
+/-- No context declaration depends on the target or on `sorryAx`. -/
+theorem dep_fresh (resolved : Resolved claim order) {d : Declaration} (mem : d ∈ claim.context)
+    {n : Name} (dep : n ∈ declDeps d) :
+    n ≠ .anonymous ∧ n ≠ claim.target.name ∧ n ≠ sorryAxName := by
+  obtain ⟨d', mem', owns⟩ := resolved.closed mem dep
+  exact resolved.fresh d' mem' n owns
 
 /-- A name has at most one declaring context declaration. -/
 theorem owner_unique (resolved : Resolved claim order) {d d' : Declaration} {n : Name}
@@ -246,6 +327,54 @@ theorem goal_iff (resolved : Resolved claim order) (c : ConstantInfo) :
       c = .thmInfo claim.target ∨ ∃ d, Reachable claim d ∧ c ∈ d.constants := by
   rw [List.mem_cons, constantsOf, List.mem_flatMap]
   exact or_congr_right (exists_congr fun d => and_congr_left fun _ => resolved.context_iff)
+
+/-- Every context constant of the joint-model goal is declared, under its own
+name, by a declaration reachable from the target type. -/
+theorem constant_reachable (resolved : Resolved claim order) {c : ConstantInfo}
+    (mem : c ∈ constantsOf claim.context) :
+    ∃ d, Reachable claim d ∧ c ∈ d.constants ∧ c.name ∈ declNames d := by
+  obtain ⟨d, mem, has⟩ := List.mem_flatMap.mp mem
+  exact ⟨d, resolved.context_iff.mp mem, has, resolved.declares d mem c has⟩
+
+/-- No context constant of the joint-model goal takes the target's name. -/
+theorem constant_fresh (resolved : Resolved claim order) {c : ConstantInfo}
+    (mem : c ∈ constantsOf claim.context) : c.name ≠ claim.target.name := by
+  obtain ⟨d, mem, has⟩ := List.mem_flatMap.mp mem
+  exact (resolved.fresh d mem c.name (resolved.declares d mem c has)).2.1
+
+/-- The context contributes at most one constant under each name. -/
+theorem constant_unique (resolved : Resolved claim order) {c c' : ConstantInfo}
+    (mem : c ∈ constantsOf claim.context) (mem' : c' ∈ constantsOf claim.context)
+    (same : c.name = c'.name) : c = c' := by
+  obtain ⟨d, hd, has⟩ := List.mem_flatMap.mp mem
+  obtain ⟨d', hd', has'⟩ := List.mem_flatMap.mp mem'
+  have owns := resolved.declares d hd c has
+  obtain rfl : d = d' :=
+    resolved.owner_unique hd hd' owns (same ▸ resolved.declares d' hd' c' has')
+  have nodup : (declNames d).Nodup := (List.nodup_flatMap.mp resolved.names).1 d hd
+  cases d with
+  | indDecl cs np => exact List.inj_on_of_nodup_map nodup has has' same
+  | axiomDecl cv =>
+    simp only [Declaration.constants] at has has'
+    split at has <;> split at has' <;> simp_all
+  | defnDecl cv v hint =>
+    simp only [Declaration.constants] at has has'
+    split at has <;> split at has' <;> simp_all
+  | thmDecl cv v => exact (List.mem_singleton.mp has).trans (List.mem_singleton.mp has').symm
+  | opaqueDecl cv v => exact (List.mem_singleton.mp has).trans (List.mem_singleton.mp has').symm
+  | quotDecl k cv => exact (List.mem_singleton.mp has).trans (List.mem_singleton.mp has').symm
+
+/-- The joint-model goal holds at most one constant under each name, the
+target header included. -/
+theorem goal_unique (resolved : Resolved claim order) {c c' : ConstantInfo}
+    (mem : c ∈ ConstantInfo.thmInfo claim.target :: constantsOf claim.context)
+    (mem' : c' ∈ ConstantInfo.thmInfo claim.target :: constantsOf claim.context)
+    (same : c.name = c'.name) : c = c' := by
+  rcases List.mem_cons.mp mem with rfl | mem <;> rcases List.mem_cons.mp mem' with rfl | mem'
+  · rfl
+  · exact absurd same.symm (resolved.constant_fresh mem')
+  · exact absurd same (resolved.constant_fresh mem)
+  · exact resolved.constant_unique mem mem' same
 
 /-- A joint model of the claim is a model of the target header together with
 the constants of the declarations its type reaches. -/
@@ -330,5 +459,17 @@ theorem encode_eq_none_of_unreachable {claim : Claim} {d : Declaration}
     (mem : d ∈ claim.context) (unreachable : ¬ Reachable claim d) : encode claim = pure none := by
   unfold encode
   rw [claimProgram_eq_none_of_unreachable mem unreachable]
+
+#print axioms resolveClaim_resolved
+#print axioms Resolved.context_iff
+#print axioms Resolved.used
+#print axioms Resolved.constant_reachable
+#print axioms Resolved.goal_unique
+#print axioms Resolved.hasModel_iff
+#print axioms claimProgram_resolved
+#print axioms claimProgram_hasModel_iff
+#print axioms ClaimExecution.resolved
+#print axioms ClaimExecution.hasModel_iff
+#print axioms encode_eq_none_of_unreachable
 
 end VLean.EndToEnd.Encoder
