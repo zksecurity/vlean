@@ -12,6 +12,7 @@ import Proof.EndToEnd.Readback.Recursors.Direct.Check
 import Proof.EndToEnd.Readback.Recursors.Staged.Check
 import Proof.K.Slot.FamilyIds.Check
 import Proof.K.History.Quotient.Check
+import Proof.K.History.Stage.SealTypes.Check
 import Proof.K.Slot.CtorPositions.Check
 import Proof.K.Family.LevelExports.Layout
 import Proof.K.Family.Seal.Check
@@ -346,6 +347,7 @@ def checkConcrete : IO Unit := do
   EndToEnd.Recursors.Direct.checkConcrete candidate Generated.concreteParams
   EndToEnd.Recursors.checkConcrete candidate
   History.Quotient.checkConcrete candidate
+  History.Stage.SealTypes.checkConcrete candidate
   Slot.CtorPositions.checkConcrete candidate
   Slot.FamilyIds.checkConcrete candidate
   Family.Location.checkConcrete candidate

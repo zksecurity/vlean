@@ -5003,6 +5003,60 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.History.Stage.entry_pins",
             "VLean.K.History.Stage.entry_class",
         ],
+        "Proof.K.History.Stage.DirectTypes.Root": [
+            "VLean.K.History.Reuse.UnderRoot.eq",
+            "VLean.K.History.Reuse.Owns.under",
+            "VLean.K.History.Reuse.Shape.shared_of_under",
+        ],
+        "Proof.K.History.Stage.DirectTypes.Rank": [
+            "VLean.K.History.Stage.Ends.eq",
+            "VLean.K.History.Stage.ends_of_published",
+            "VLean.K.History.Stage.bound_of_slot",
+        ],
+        "Proof.K.History.Stage.DirectTypes.Package": [
+            "VLean.K.History.Stage.direct_placed",
+            "VLean.K.History.Stage.package_placed",
+        ],
+        "Proof.K.History.Stage.DirectTypes": [
+            "VLean.K.History.Stage.direct_span",
+            "VLean.K.History.Stage.direct_former",
+            "VLean.K.History.Stage.last_of_available",
+            "VLean.K.History.Stage.entry_of_rank",
+            "VLean.K.History.Stage.direct_local_types",
+        ],
+        "Proof.K.History.Stage.SealTypes.Rows": [
+            "VLean.K.History.Stage.SealTypes.span_of_seal",
+            "VLean.K.History.Stage.SealTypes.not_single",
+            "VLean.K.History.Stage.SealTypes.not_direct",
+            "VLean.K.History.Stage.SealTypes.not_child",
+            "VLean.K.History.Stage.SealTypes.not_nested",
+            "VLean.K.History.Stage.SealTypes.slot_of_declared",
+            "VLean.K.History.Stage.SealTypes.ready_of_provisional",
+        ],
+        "Proof.K.History.Stage.SealTypes": [
+            "VLean.K.History.Batch.PackageChecks.sealTypes",
+            "VLean.K.History.Stage.SealTypes.former_of_slot",
+            "VLean.K.History.Batch.seal_span",
+            "VLean.K.History.Batch.seal_slot",
+            "VLean.K.History.Batch.formers_available",
+            "VLean.K.History.Batch.entries_available",
+        ],
+        "Proof.K.History.Stage.Admissions": [
+            "VLean.K.History.Batch.staged_facts",
+            "VLean.K.History.Batch.direct_facts",
+        ],
+        "Proof.K.History.Stage.Policy": [
+            "VLean.K.History.Batch.inputs_of_policy",
+        ],
+        "Proof.EndToEnd.Readback.Recursors.Unprotected.Interface": [
+            "VLean.EndToEnd.Pins.address_single",
+        ],
+        "Proof.EndToEnd.Readback.Recursors.Unprotected": [
+            "VLean.K.History.Batch.nested_entry",
+            "VLean.K.History.Batch.nested_auxiliary",
+            "VLean.K.History.Batch.nested_not_single",
+            "VLean.K.History.Batch.nested_unprotected",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
