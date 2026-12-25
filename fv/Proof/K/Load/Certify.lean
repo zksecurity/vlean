@@ -1,4 +1,5 @@
 import Proof.K.Load.Segments
+import Proof.K.Load.Quotation
 import Proof.K.Load.Composition
 import Proof.K.CandidateSlots
 
@@ -25,27 +26,11 @@ theorem decode_of_texts {groups : List (List Piece)} {chunks : List String} {slo
 namespace Certify
 open Lean Meta Elab Command
 
-/-! ## Quotation -/
+open Quotation
 
-private def nat (n : Nat) : Lean.Expr := mkRawNatLit n
-private def natT : Lean.Expr := mkConst ``Nat
-private def boolT : Lean.Expr := mkConst ``Bool
 private def exprT : Lean.Expr := mkConst ``Swirl.Expr
 private def busT : Lean.Expr := mkConst ``Swirl.Interaction
 private def pieceT : Lean.Expr := mkConst ``Piece
-private def stringT : Lean.Expr := mkConst ``String
-
-private def listT (ty : Lean.Expr) : Lean.Expr := mkApp (mkConst ``List [0]) ty
-private def optionT (ty : Lean.Expr) : Lean.Expr := mkApp (mkConst ``Option [0]) ty
-private def pairT (a b : Lean.Expr) : Lean.Expr := mkApp2 (mkConst ``Prod [0, 0]) a b
-private def some' (ty x : Lean.Expr) : Lean.Expr := mkApp2 (mkConst ``some [0]) ty x
-private def pair (a b x y : Lean.Expr) : Lean.Expr := mkApp4 (mkConst ``Prod.mk [0, 0]) a b x y
-private def refl (ty x : Lean.Expr) : Lean.Expr := mkApp2 (mkConst ``Eq.refl [1]) ty x
-private def eq (ty x y : Lean.Expr) : Lean.Expr := mkApp3 (mkConst ``Eq [1]) ty x y
-private def yes : Lean.Expr := refl boolT (mkConst ``true)
-
-private def list (ty : Lean.Expr) (xs : Array Lean.Expr) : Lean.Expr :=
-  xs.foldr (fun x t => mkApp3 (mkConst ``List.cons [0]) ty x t) (mkApp (mkConst ``List.nil [0]) ty)
 
 private def node (c : Lean.Name) (args : Array Lean.Expr) : Lean.Expr :=
   mkAppN (mkConst (``Swirl.Expr ++ c)) args
@@ -133,14 +118,6 @@ private structure Run where
 private def nodeLimit : Nat := 128
 private def listLimit : Nat := 512
 
-private def proof (name : Lean.Name) (type value : Lean.Expr) : CoreM Lean.Expr := do
-  addDecl (.thmDecl { name, levelParams := [], type, value })
-  return mkConst name
-
-private def define (name : Lean.Name) (type value : Lean.Expr) : CoreM Lean.Expr := do
-  addDecl (.defnDecl { name, levelParams := [], type, value, hints := .abbrev, safety := .safe })
-  return mkConst name
-
 /-- `Adds` for all runs of a list, one theorem for each. -/
 private def addsList (base : Lean.Name) (toks : Tokens) (runs : Array Run)
     (ty step table size : Lean.Expr) (rule : Lean.Name) : CoreM (Lean.Expr × Lean.Expr × Lean.Expr) := do
@@ -149,16 +126,16 @@ private def addsList (base : Lean.Name) (toks : Tokens) (runs : Array Run)
   for h : j in [:runs.size] do
     let run := runs[j]
     let p := toks.piece (toks.stop run.first) (toks.stop run.last)
-    let es := list ty run.items
+    let es := listOf ty run.items
     let k := nat run.items.size
     let ds := mkApp2 (mkConst ``digits) (.proj ``Prod 0 p) (.proj ``Prod 1 p)
     let value := mkAppN (mkConst rule)
       #[table, size, k, p, es, yes, refl (optionT (listT ty)) (some' (listT ty) es)]
     proofs := proofs.push (p, k, es, ← proof (.num base j) (adds ds k es) value)
   let mut whole := mkApp2 (mkConst ``Adds.nil) ty step
-  let mut ps := list pieceT #[]
+  let mut ps := listOf pieceT #[]
   let mut total := nat 0
-  let mut all := list ty #[]
+  let mut all := listOf ty #[]
   for (p, k, es, h) in proofs.reverse do
     whole := mkAppN (mkConst ``Adds.cons) #[ty, step, p, ps, k, total, es, all, h, whole]
     ps := mkApp3 (mkConst ``List.cons [0]) pieceT p ps
@@ -208,7 +185,7 @@ def air (i : Nat) (chunks : Array String) (slots : Array SetupSlot) : CoreM Unit
     let n := v (at_ + 3)
     let here := at_
     let message := (Array.range n).map fun k => nodes[v (here + 4 + k)]!
-    items := items.push (mkApp4 (mkConst ``Swirl.Interaction.mk) (nat (v at_)) (list exprT message)
+    items := items.push (mkApp4 (mkConst ``Swirl.Interaction.mk) (nat (v at_)) (listOf exprT message)
       nodes[v (at_ + 2)]! (nat (v (at_ + 1))))
     at_ := at_ + 4 + n
     if at_ - first ≥ listLimit then
@@ -241,7 +218,7 @@ def air (i : Nat) (chunks : Array String) (slots : Array SetupSlot) : CoreM Unit
       #[table, slotsE, p, nat i, nat k, nat a, nat b, yes, refl (optionT answerT) answer]
     parts := parts.push (p, i, k, a, b, ← proof (.num (base ++ `nodes) j) type value)
   let mut spans := mkApp4 (mkConst ``Span.nodes_nil) table slotsE sizeE (nat used)
-  let mut ns := list pieceT #[]
+  let mut ns := listOf pieceT #[]
   let mut left := 0
   for (p, i, k, a, b, h) in parts.reverse do
     spans := mkAppN (mkConst ``Span.nodes_cons) #[table, slotsE, p, ns, nat i, nat (i + k), nat k, nat left,
@@ -254,19 +231,19 @@ def air (i : Nat) (chunks : Array String) (slots : Array SetupSlot) : CoreM Unit
     (mkApp (mkConst ``refStep) arrayNodes) table sizeE ``Adds.of_refs
   let (bs, busList, busProof) ← addsList (base ++ `buses) toks busRuns busT
     (mkApp (mkConst ``busStep) arrayNodes) table sizeE ``Adds.of_buses
-  let airE := mkApp3 (mkConst ``Swirl.Air.mk) (nat i) (list exprT (zeroRuns.flatMap (·.items)))
-    (list busT (busRuns.flatMap (·.items)))
+  let airE := mkApp3 (mkConst ``Swirl.Air.mk) (nat i) (listOf exprT (zeroRuns.flatMap (·.items)))
+    (listOf busT (busRuns.flatMap (·.items)))
   let airC ← define (base ++ `air) (mkConst ``Swirl.Air) airE
   -- Chunks
-  let mut texts := refl (listT stringT) (list stringT #[])
-  let mut groups := list (listT pieceT) #[]
-  let mut strings := list stringT #[]
+  let mut texts := refl (listT stringT) (listOf stringT #[])
+  let mut groups := listOf (listT pieceT) #[]
+  let mut strings := listOf stringT #[]
   let mut stop := toks.digits.size
   for j in [:chunks.size] do
     let j := chunks.size - 1 - j
     let chunk := chunks[j]!
     let start := stop - chunk.length
-    let g := list pieceT <| (Array.range ((chunk.length + 255) / 256)).map fun k =>
+    let g := listOf pieceT <| (Array.range ((chunk.length + 255) / 256)).map fun k =>
       toks.piece (start + 256 * k) (min stop (start + 256 * (k + 1)))
     let c := mkStrLit chunk
     let h ← proof (.num (base ++ `text) j) (eq stringT (mkApp (mkConst ``text) g) c) (refl stringT c)
