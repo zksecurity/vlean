@@ -351,12 +351,23 @@ impl Recording {
             }
         }
         // Preserve matching instance projections before reducing either side.
+        let key = (a, b, tc.eager());
         if Self::matching_argument_heads(tc, a, b)
+            && !tc
+                .refused_congruence
+                .as_ref()
+                .is_some_and(|seen| seen.contains(&key))
             && Self::primitive_application(tc, a).is_none()
             && Self::primitive_application(tc, b).is_none()
         {
             if let Some(rank) = self.alternative(|r| r.application_congruence(tc, a, b))? {
                 return Ok(rank);
+            }
+            // The admission oracle outlives speculative rows. Remember only
+            // this failed shortcut, never a kernel verdict or a witness rank.
+            // A repeat still tries the ordinary reductions in their usual order.
+            if let Some(seen) = &mut tc.refused_congruence {
+                seen.insert(key);
             }
         }
         // Cheap beta/zeta normalization on both sides precedes proof

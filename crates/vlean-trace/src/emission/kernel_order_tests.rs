@@ -393,6 +393,39 @@ fn matching_argument_heads_do_not_imply_equal_arguments() {
 }
 
 #[test]
+fn failed_congruence_survives_rollback_without_caching_a_verdict() {
+    let mut f = Fixture::new();
+    let ty = f.env.store.pi(f.ty, f.ty);
+    let value = f.env.store.lam(f.ty, f.x);
+    let ignore = declare(&mut f.env, "ignore", ty, regular(value));
+    let other = declare(&mut f.env, "other", f.ty, ConstKind::Axiom);
+    let x = f.env.store.app(f.id, f.x);
+    let y = f.env.store.app(f.id, other);
+    let a = f.env.store.app(ignore, x);
+    let b = f.env.store.app(ignore, y);
+    let mut tc = TypeChecker::new(&mut f.env, Default::default());
+    tc.refused_congruence = Some(Default::default());
+    let mut r = Recording::for_certificate();
+    r.set_row_limit(Some(0));
+    assert!(r.defeq(&mut tc, a, b).is_err());
+    assert!(r.row_limit_hit());
+    assert!(tc.refused_congruence.as_ref().unwrap().is_empty());
+
+    r.set_row_limit(None);
+    let mark = r.checkpoint();
+    r.defeq(&mut tc, a, b).unwrap();
+    let first = r.rules().to_vec();
+    r.rollback(mark);
+    let refused = tc.refused_congruence.as_ref().unwrap();
+    assert!(refused.contains(&(a, b, false)));
+    assert!(!refused.contains(&(b, a, false)));
+    assert!(!refused.contains(&(a, b, true)));
+    r.defeq(&mut tc, a, b).unwrap();
+    assert_eq!(r.rules(), first);
+    assert!(f.unfolded(&r, "ignore"));
+}
+
+#[test]
 fn regular_head_with_unequal_arguments_unfolds() {
     let mut f = Fixture::new();
     let ty = f.env.store.pi(f.ty, f.ty);
