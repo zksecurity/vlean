@@ -141,7 +141,7 @@ private def exampleLog : Log :=
     ⟨zero, [52, 0, 0, 1, 0, 0, 0, 0], d 104⟩, ⟨d 104, d 103, d 105⟩]
 
 private theorem example_opens : RootOpens exampleLog exampleEvents exampleFrame exampleTables (d 105) 5 := by
-  refine ⟨[(d 103, 3)], .cons ⟨⟨d 21, d 23, 3⟩, [], ⟨⟨0, 1, d 22, 0, 0, 0, ?_⟩, ?_, ?_⟩, .nil, ?_, .nil⟩ .nil, ?_,
+  refine ⟨[(d 103, 3)], .cons ⟨⟨d 21, d 23, 3⟩, [], ⟨⟨0, 1, d 22, 0, 0, 0, ?_⟩, ?_, ?_, rfl⟩, .nil, ?_, .nil⟩ .nil, ?_,
     .snoc (xs := []) .nil ?_⟩
   · decide
   · decide

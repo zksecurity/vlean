@@ -33,6 +33,7 @@ structure Commits (events : List Event) (b kind slot type : F) (e : Commit) : Pr
   record : ∃ arity rank address, SlotAt events slot kind arity type rank e.name address
   relative : ((55, b :: type :: e.type), (1 : F)) ∈ events
   axiomSet : ((78, [b, type, e.axioms]), (1 : F)) ∈ events
+  nameWidth : e.name.length = 8
 
 /-- Axiom unions from `a` over the sets of a list, in order. -/
 inductive Joins (events : List Event) (a : F) : List F → F → Prop
@@ -124,7 +125,7 @@ theorem ctors_open (batch : Batch key params pvs heights traces events)
     simp only [List.map_cons, List.map_nil, total] at head
     subst size
     refine ⟨x, at_, Nat.zero_le _, ⟨rowDigest r' 113, rowDigest r' 163, cell r'.cur 141⟩, [],
-      ⟨⟨_, _, _, record⟩, rel, axs⟩, .nil, ?_, .nil⟩
+      ⟨⟨_, _, _, record⟩, rel, axs, rowDigest_length _ _⟩, .nil, ?_, .nil⟩
     rw [count, ofNat_val, copy_eq live (dst := 195) (src := 187) (by decide)]
     exact .step head (.step name (.step last .done))
   · simp only [specCtorStep, member, List.map_append, List.map_cons, List.map_nil, digest_total, total] at msg
@@ -159,7 +160,7 @@ theorem ctors_open (batch : Batch key params pvs heights traces events)
     subst size
     refine ⟨x, at_, by omega, e, es ++ [⟨rowDigest r' 71, rowDigest r' 185, cell r'.cur 172⟩], own, ?_, ?_, ?_⟩
     · rw [next, take_succ ctorAt']
-      exact forall₂_snoc ctors ⟨⟨_, _, _, record⟩, rel, axs⟩
+      exact forall₂_snoc ctors ⟨⟨_, _, _, record⟩, rel, axs, rowDigest_length _ _⟩
     · rw [copy_eq live (dst := 217) (src := 209) (by decide), ← List.cons_append, List.flatMap_append,
         ← List.cons_append]
       have longer := Literals.absorb_snoc (Literals.absorb_snoc chain name) last
