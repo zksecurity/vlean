@@ -67,7 +67,7 @@ theorem point_step (env : SelectionSetup key params log ids) (checks : Checks ke
     have reads := b.reads_before ids env.layout env.setup full tables
     have rows := b.below_masked ids env.layout env.setup full imports prior blocks reads
       (eligible env small cut havePast logged)
-      (inputs (List.suffix_refl _) full inc small reads.agreement)
+      (inputs (List.suffix_refl _) full inc small (mask_allows small) reads.agreement)
     have current := src.active.point_checked (name := name) env.layout.points b.evaluated src.member single rows
     have terms := current.typed (keep := HasType Γ) fun _ known => known
     let tmp := temporary Γ ids params log arity

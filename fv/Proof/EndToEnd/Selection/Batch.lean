@@ -54,19 +54,20 @@ theorem select (env : SelectionSetup key params log ids) (checks : Checks key)
     (allowed : ∀ a ∈ bound, K.AxiomSets.Permitted log claim a)
     (selected : Selection ds kept Δ) (inputs : Inputs ids log ds kept b.events)
     (prior : K.ImportsBacked log (Selected ids log bound Δ) b.events) :
-    ∃ later Ξ more Θ, List.IsSuffix ds later ∧ Admitted ids log later Ξ ∧
+    ∃ later Ξ more Θ, b.Trace ids ds later ∧ Admitted ids log later Ξ ∧
       List.IsSuffix kept more ∧ Selection later more Θ ∧ Available b ids bound Θ (2 ^ 28) ∧
       b.Earlier ids later (2 ^ 28) ∧ b.Members ids later (2 ^ 28) := by
-  obtain ⟨conditions, install, _⟩ := rules (b := b) env backing
-  obtain ⟨past, ctx, grows, current, before⟩ :=
-    b.earlier ids (limit := 2 ^ 28) env.layout env.setup conditions
-      (b.packages_of_install env.rules.packages.nested.members install) full imports
-  obtain ⟨later, Ξ, inc, valid, members⟩ :=
-    install .full current (imports.extend grows) before
-  have supply : Supplies ids log later b.events := imports.extend (grows.trans inc)
-  have first := selected.extend (grows.trans inc)
-  have shifted : Inputs ids log later kept b.events := inputs.extend (grows.trans inc) (List.suffix_refl _)
-  have earlier : b.Earlier ids later (2 ^ 28) := before.weaken inc
+  obtain ⟨policy, families⟩ := env.rules.batches b backing
+  have packages := b.inputs_of_policy ids env.layout env.setup env.rules.packages env.rules.providers
+    env.rules.retain env.rules.named backing families
+  have conditions := b.conditions_of_observed ids env.layout env.setup env.rules.packages
+    env.rules.named env.rules.retain policy backing
+  obtain ⟨later, Ξ, trace, valid, earlier, members⟩ :=
+    b.complete_with_trace ids env.layout env.setup env.rules.packages backing env.rules.named
+      env.rules.linked env.rules.retain conditions packages full imports
+  have supply : Supplies ids log later b.events := imports.extend trace.grows
+  have first := selected.extend trace.grows
+  have shifted : Inputs ids log later kept b.events := inputs.extend trace.grows (List.suffix_refl _)
   have pending := conditions.pending valid supply
   have localRows := rows valid supply shifted earlier members pending
   obtain ⟨more, Θ, extend, next, all⟩ := available
@@ -74,6 +75,6 @@ theorem select (env : SelectionSetup key params log ids) (checks : Checks key)
     (fun n lt => step_of_rows env checks first prior
       (point_step env checks valid supply earlier members pending logged signed allowed shifted)
       (localRows n lt)) first
-  exact ⟨later, Ξ, more, Θ, grows.trans inc, valid, extend, next, all, earlier, members⟩
+  exact ⟨later, Ξ, more, Θ, trace, valid, extend, next, all, earlier, members⟩
 
 end VLean.EndToEnd.Selection

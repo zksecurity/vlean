@@ -23,7 +23,7 @@ theorem ready_export {a : Air} {r : Frame} {out : List Event} {bus : Nat} {index
     (early : b.Earlier ids ds (2 ^ 28)) (packages : b.Members ids ds (2 ^ 28))
     (small : Admits kept Δ) (past : Available b ids bound Δ (2 ^ 28)) :
     Ready ids log ds kept core := by
-  intro later Ξ inc ok more Θ sub selected target ag
+  intro later Ξ inc ok more Θ sub selected allow visible target ag
   by_cases fact : route.air ∈ [37,39,41,43,45]
 
   · have stages := env.rules.packages.nested
@@ -33,16 +33,16 @@ theorem ready_export {a : Air} {r : Frame} {out : List Event} {bus : Nat} {index
     have members : b.Members ids later (2 ^ 28) := Batch.Members.extend b packages inc
     obtain ⟨arity,tables⟩ := conditions.pending ok next
     have reads := b.reads_before ids env.layout env.setup ok tables
-    have permitted := eligible env selected .full (past.extend small selected.reaches sub) logged
+    have permitted := eligible_of_allows env visible .full (past.extend small selected.reaches sub) logged
     have rows := b.below_masked ids env.layout env.setup ok next points
       (b.stable_of_members stages.members .full packages inc ok) reads permitted
-      (inputs inc ok sub selected reads.agreement)
+      (inputs inc ok sub selected visible reads.agreement)
     let tmp := temporary Ξ ids params log arity
-    have closed := mask_closed (Γ := tmp) (mask Θ) (temporary.closed (closed_of_admits ok.reaches))
-    have same : Agrees (masked tmp (mask Θ)) (masked target (mask Θ)) :=
+    have closed := mask_closed (Γ := tmp) allow (temporary.closed (closed_of_admits ok.reaches))
+    have same : Agrees (masked tmp allow) (masked target allow) :=
       mask_agrees (Γ := tmp) (Δ := target) _ (agree_after_temporary ag)
     exact b.fact ids env.layout env.setup member provider fact closed same
       (b.typed_at_end (Γ := Ξ) env.layout env.setup stages.arities ok next points members) rows
-  · exact ready_declaration (b := b) env member provider fact served inc ok sub selected ag
+  · exact ready_declaration (b := b) env member provider fact served inc ok sub selected visible ag
 
 end VLean.EndToEnd.Selection

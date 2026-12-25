@@ -106,15 +106,33 @@ variable {key : OracleCircuit} {params : Array F} {log : J0.Log} {ids : Assignme
   {ds kept : List Declaration} {Γ Δ : Context} {b : Batch key params log}
   {bound : List J0.Digest} {n : Nat}
 
-theorem eligible (env : SelectionSetup key params log ids) (small : Admitted ids log kept Δ)
+/-- A mask for a later replay may also enable the entries currently in
+formation. Its typed prefix remains visible, and the two packing pins are
+enabled together in the direction needed by successor reduction. -/
+structure Allows (ids : Assignment) (Δ : Context) (allow : Nat → Bool) : Prop where
+  old : ∀ i, HasType Δ i → allow i = true
+  succ : ∀ i j, ids.name i = natZeroName → ids.name j = natSuccName →
+    allow i = true → allow j = true
+
+theorem mask_allows (small : Admitted ids log kept Δ) : Allows ids Δ (mask Δ) where
+  old _ h := mask_eq.mpr h
+  succ i j zero succ on_ := by
+    obtain ⟨_,entry⟩ := (typeInHistory small.reaches _).mp (mask_eq.mp on_)
+    obtain ⟨k,hit⟩ := successor_of_zero small.reaches
+      (((small.recorded.named entry).symm.trans zero) ▸ entry)
+    have eq := ids.labels (succ.trans (small.recorded.named hit).symm)
+    exact mask_eq.mpr ((typeInHistory small.reaches _).mpr ⟨_,eq.symm ▸ hit⟩)
+
+theorem eligible_of_allows {allow : Nat → Bool} (env : SelectionSetup key params log ids)
+    (visible : Allows ids Δ allow)
     (cut : b.Cut n) (past : Available b ids bound Δ n) (logged : K.AxiomSets.SetupLogged params log) :
-    Eligible params b.events (b.localReader ids) (mask Δ) n := by
+    Eligible params b.events (b.localReader ids) allow n := by
   have store := b.store ids env.layout env.setup
   have atSlot {i : F} {d : J0.Digest} (sent : ((28,i :: d),(1:F)) ∈ b.events) :
       ids.slot d = (b.localReader ids).slot i := store.external.address sent
   constructor
   · intro i kind u ty v hv ax last tail rank len flag start slot addr tp lt read j other
-    apply mask_eq.mpr
+    apply visible.old
     rw [← atSlot other, atSlot addr]
     exact past _ (Prior.of_type env.layout env.rules.packages.nested.members cut tp lt)
       ⟨i,kind,ax,⟨_,_,_,_,_,_,slot⟩,rfl,⟨len,flag,_,[],read,logged.empty,.nil,List.nil_subset _⟩⟩
@@ -123,12 +141,13 @@ theorem eligible (env : SelectionSetup key params log ids) (small : Admitted ids
       env.rules.named ⟨1,by decide⟩
     have succ : ids.name (ids.slot (K.ExportCore.paramDigest params 592)) = natSuccName :=
       env.rules.named ⟨2,by decide⟩
-    rw [mask_eq, ← atSlot addr] at on_
-    rw [mask_eq, ← atSlot target]
-    obtain ⟨_,entry⟩ := (typeInHistory small.reaches _).mp on_
-    obtain ⟨k,hit⟩ := successor_of_zero small.reaches
-      (((small.recorded.named entry).symm.trans zero) ▸ entry)
-    have eq := ids.labels (succ.trans (small.recorded.named hit).symm)
-    exact (typeInHistory small.reaches _).mpr ⟨_,eq.symm ▸ hit⟩
+    rw [← atSlot addr] at on_
+    rw [← atSlot target]
+    exact visible.succ _ _ zero succ on_
+
+theorem eligible (env : SelectionSetup key params log ids) (small : Admitted ids log kept Δ)
+    (cut : b.Cut n) (past : Available b ids bound Δ n) (logged : K.AxiomSets.SetupLogged params log) :
+    Eligible params b.events (b.localReader ids) (mask Δ) n := by
+  exact eligible_of_allows env (mask_allows small) cut past logged
 
 end VLean.EndToEnd.Selection

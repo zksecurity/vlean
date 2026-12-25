@@ -14,15 +14,15 @@ def Ready (ids : Assignment) (log : J0.Log) (prior start : List Declaration)
     (core : J0.Digest) : Prop :=
   ∀ {ds Γ}, List.IsSuffix prior ds → Admitted ids log ds Γ →
     ∀ {kept Δ}, List.IsSuffix start kept → Admitted ids log kept Δ →
-    ∀ {Ω}, Agrees Γ Ω →
-      K.Backed log (EntryMeaning (masked Ω (mask Δ)) (references log ids.slot) log) core
+    ∀ {allow}, Allows ids Δ allow → ∀ {Ω}, Agrees Γ Ω →
+      K.Backed log (EntryMeaning (masked Ω allow) (references log ids.slot) log) core
 
 def Inputs (ids : Assignment) (log : J0.Log) (prior start : List Declaration)
     (events : List Event) : Prop :=
   ∀ {ds Γ}, List.IsSuffix prior ds → Admitted ids log ds Γ →
     ∀ {kept Δ}, List.IsSuffix start kept → Admitted ids log kept Δ →
-    ∀ {Ω}, Agrees Γ Ω →
-      K.ImportsBacked log (EntryMeaning (masked Ω (mask Δ)) (references log ids.slot) log) events
+    ∀ {allow}, Allows ids Δ allow → ∀ {Ω}, Agrees Γ Ω →
+      K.ImportsBacked log (EntryMeaning (masked Ω allow) (references log ids.slot) log) events
 
 variable {key : OracleCircuit} {params : Array F} {log : J0.Log} {ids : Assignment}
   {ds kept more start : List Declaration} {Γ Δ Ω : Context} {b : Batch key params log}
@@ -44,7 +44,7 @@ theorem ready_declaration {a : Air} {r : Frame} {out : List Event} {bus : Nat} {
     (provider : K.ExportCore.ProviderRow route a params r out b.events bus index core)
     (decl : route.air ∉ [37,39,41,43,45]) (served : Serves ids log ds core) :
     Ready ids log ds kept core := by
-  intro later Ξ inc ok more Θ _ _ target ag
+  intro later Ξ inc ok more Θ _ _ allow _ target ag
   obtain ⟨_,replay⟩ := env.setup.replay
   have opened := provider.core_hash (.of_replay K.ExportCore.layout_checked replay) b.logged
   have entry := (served inc ok ag).read env.setup.good opened
