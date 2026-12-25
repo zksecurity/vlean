@@ -11,6 +11,7 @@ use crate::{
     level::{LevelNode, L},
     tc::{KernelError, Refusal, TypeChecker, R},
 };
+use rustc_hash::FxHashMap;
 use std::collections::HashMap;
 use vlean_cert::{Field, Fields, RuleInstance};
 mod admission;
@@ -175,10 +176,10 @@ pub struct Recording {
     pub(crate) prefer_literal_iota_certificates: bool,
     providers: providers::Providers,
     judgments: Option<Judgments>,
-    memo: HashMap<MemoKey, u64>,
-    memo_arrays: HashMap<MemoKey, Vec<L>>,
-    expression_array_index: HashMap<(u64, E), u64>,
-    level_array_index: HashMap<(u64, L), u64>,
+    memo: indexmap::IndexMap<MemoKey, u64, rustc_hash::FxBuildHasher>,
+    memo_arrays: indexmap::IndexMap<MemoKey, Vec<L>, rustc_hash::FxBuildHasher>,
+    expression_array_index: FxHashMap<(u64, E), u64>,
+    level_array_index: FxHashMap<(u64, L), u64>,
     undo: Vec<rollback::Undo>,
     transaction_depth: usize,
 }
@@ -474,10 +475,10 @@ impl Default for Recording {
             prefer_literal_iota_certificates: false,
             providers: Default::default(),
             judgments: None,
-            memo: HashMap::new(),
-            memo_arrays: HashMap::new(),
-            expression_array_index: HashMap::new(),
-            level_array_index: HashMap::new(),
+            memo: Default::default(),
+            memo_arrays: Default::default(),
+            expression_array_index: FxHashMap::default(),
+            level_array_index: FxHashMap::default(),
             undo: Vec::new(),
             transaction_depth: 0,
         }

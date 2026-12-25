@@ -30,9 +30,9 @@ pub struct Metrics {
     pub journal_entries_peak: usize,
     pub journal_reserved_bytes_peak: usize,
     pub journal_payload_bytes_peak: usize,
-    /// Element bytes copied by transactional memo-insert key.clone() only.
+    /// Retained for comparisons with recordings before index-based undo.
     pub cloned_memo_key_bytes: usize,
-    /// Nonempty vectors copied by those inserts; excludes lookup/row/checkpoint copies.
+    /// New memo inserts no longer clone keys for the journal.
     pub cloned_memo_key_allocations: usize,
     #[serde(skip)]
     live_payload: usize,
@@ -47,18 +47,9 @@ pub fn snapshot() -> Metrics {
 pub(crate) fn update(f: impl FnOnce(&mut Metrics)) {
     METRICS.with(|m| f(&mut m.borrow_mut()));
 }
-fn key_bytes(k: &super::MemoKey) -> usize {
-    (k.scope.capacity() + k.source_scope.capacity()) * size_of::<super::N>()
-        + k.args.capacity() * size_of::<u64>()
-}
 fn payload(u: &Undo) -> usize {
     match u {
-        Undo::Memo(k, _) => key_bytes(k),
-        Undo::MemoArray(k, v) => {
-            key_bytes(k)
-                + v.as_ref()
-                    .map_or(0, |v| v.capacity() * size_of::<super::L>())
-        }
+        Undo::MemoArray(_, v) => v.capacity() * size_of::<super::L>(),
         Undo::Admission(_, v) => v
             .as_ref()
             .map_or(0, |v| v.lparams.capacity() * size_of::<super::N>()),
@@ -73,14 +64,6 @@ pub(super) fn pushed(u: &Undo, len: usize, capacity: usize) {
         m.journal_reserved_bytes_peak = m
             .journal_reserved_bytes_peak
             .max(capacity * size_of::<Undo>());
-        if let Undo::Memo(k, _) | Undo::MemoArray(k, _) = u {
-            m.cloned_memo_key_bytes += (k.scope.len() + k.source_scope.len())
-                * size_of::<super::N>()
-                + k.args.len() * size_of::<u64>();
-            m.cloned_memo_key_allocations += usize::from(!k.scope.is_empty())
-                + usize::from(!k.source_scope.is_empty())
-                + usize::from(!k.args.is_empty());
-        }
     });
 }
 pub(super) fn popped(u: &Undo) {
@@ -103,8 +86,7 @@ mod tests {
     #[test]
     fn misplaced_reset_is_detected_in_debug_and_does_not_wrap_in_release() {
         reset();
-        let r = super::super::Recording::new();
-        let entry = Undo::Memo(r.key("probe", &[], vec![1]), None);
+        let entry = Undo::MemoArray(0, vec![1]);
         pushed(&entry, 1, 1);
         reset();
         let result = std::panic::catch_unwind(|| popped(&entry));
@@ -119,15 +101,18 @@ mod tests {
         r.set_scope(vec![10]);
         let failed: crate::tc::R<()> = r.attempt(|r| {
             let key = r.key("probe", &[], vec![1, 2]);
-            r.memo_insert(key, 1);
+            r.memo_insert(key.clone(), 1);
+            r.memo_array_insert(key.clone(), vec![1, 2]);
+            assert!(snapshot().journal_entries_peak == 0);
+            r.memo_array_insert(key, vec![3]);
             Err(crate::tc::KernelError::operational("probe".into()))
         });
         assert!(failed.is_err());
         let m = snapshot();
         assert_eq!(m.journal_entries_peak, 1);
-        assert_eq!(m.journal_payload_bytes_peak, 20);
-        assert_eq!(m.cloned_memo_key_bytes, 20);
-        assert_eq!(m.cloned_memo_key_allocations, 2);
+        assert_eq!(m.journal_payload_bytes_peak, 8);
+        assert_eq!(m.cloned_memo_key_bytes, 0);
+        assert_eq!(m.cloned_memo_key_allocations, 0);
         assert_eq!(m.live_payload, 0);
         r.attempt(|r| {
             let key = r.key("probe", &[], vec![3]);

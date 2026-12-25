@@ -4,8 +4,8 @@ use super::*;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Undo {
-    Memo(MemoKey, Option<u64>),
-    MemoArray(MemoKey, Option<Vec<L>>),
+    Memo(usize, u64),
+    MemoArray(usize, Vec<L>),
     Fvar(E, Option<FreeVariable>),
     ConstantRank(N, Option<u64>),
     Admission(N, Option<AdmittedDeclaration>),
@@ -19,6 +19,8 @@ pub(crate) struct Checkpoint {
     counted: Option<([usize; 7], Option<usize>)>,
     expression_arrays: usize,
     level_arrays: usize,
+    memo: usize,
+    memo_arrays: usize,
     undo: usize,
     scope: Vec<N>,
     depth: usize,
@@ -44,6 +46,8 @@ impl Recording {
             counted: self.counts.as_ref().map(|c| c.mark()),
             expression_arrays: self.expression_arrays.len(),
             level_arrays: self.level_arrays.len(),
+            memo: self.memo.len(),
+            memo_arrays: self.memo_arrays.len(),
             undo: self.undo.len(),
             scope: self.scope.clone(),
             depth: self.transaction_depth,
@@ -72,22 +76,8 @@ impl Recording {
             #[cfg(feature = "recorder-metrics")]
             super::metrics::popped(&entry);
             match entry {
-                Undo::Memo(key, old) => match old {
-                    Some(value) => {
-                        self.memo.insert(key, value);
-                    }
-                    None => {
-                        self.memo.remove(&key);
-                    }
-                },
-                Undo::MemoArray(key, old) => match old {
-                    Some(value) => {
-                        self.memo_arrays.insert(key, value);
-                    }
-                    None => {
-                        self.memo_arrays.remove(&key);
-                    }
-                },
+                Undo::Memo(index, old) => self.memo[index] = old,
+                Undo::MemoArray(index, old) => self.memo_arrays[index] = old,
                 Undo::Fvar(key, old) => match old {
                     Some(value) => {
                         self.free_variables.insert(key, value);
@@ -114,6 +104,10 @@ impl Recording {
                 },
             }
         }
+        // New entries are a contiguous suffix. Restore overwrites first, while
+        // their indices (including those of committed child inserts) are live.
+        self.memo.truncate(cp.memo);
+        self.memo_arrays.truncate(cp.memo_arrays);
         for cell in self.expression_arrays.drain(cp.expression_arrays..) {
             self.expression_array_index.remove(&cell.expect("snoc row"));
         }
@@ -135,20 +129,20 @@ impl Recording {
     }
 
     pub(super) fn memo_insert(&mut self, key: MemoKey, value: u64) {
-        if self.transaction_depth == 0 {
-            self.memo.insert(key, value);
-        } else {
-            let old = self.memo.insert(key.clone(), value);
-            self.push_undo(Undo::Memo(key, old));
+        let (index, old) = self.memo.insert_full(key, value);
+        if self.transaction_depth != 0 {
+            if let Some(old) = old {
+                self.push_undo(Undo::Memo(index, old));
+            }
         }
     }
 
     pub(super) fn memo_array_insert(&mut self, key: MemoKey, value: Vec<L>) {
-        if self.transaction_depth == 0 {
-            self.memo_arrays.insert(key, value);
-        } else {
-            let old = self.memo_arrays.insert(key.clone(), value);
-            self.push_undo(Undo::MemoArray(key, old));
+        let (index, old) = self.memo_arrays.insert_full(key, value);
+        if self.transaction_depth != 0 {
+            if let Some(old) = old {
+                self.push_undo(Undo::MemoArray(index, old));
+            }
         }
     }
 
