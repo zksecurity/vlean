@@ -38,4 +38,13 @@ theorem groupsAt_of_rooted (b : Batch key params log) (layout : Layout key)
     addresses width sent
   exact published inGroup m (List.mem_of_getElem? at_) (index ▸ typed)
 
+/-- When every family is a family of the prefix, nothing more is needed. -/
+theorem groupsAt_of_prior (b : Batch key params log) (layout : Layout key)
+    (setup : Setup params log) (view : Nested.View.checkInventory key = true)
+    (prefixes : Nested.Formation.SourceGroup.checkInventory key = true)
+    (families : Families log ids.slot (· ∈ sourceGroups ds))
+    (homed : Homed log b.events (b.localReader ids) (· ∈ sourceGroups ds)) :
+    b.GroupsAt ids ds Γ (groupAt log ids.slot (· ∈ sourceGroups ds)) :=
+  b.groupsAt_of_rooted layout setup view prefixes families homed fun inGroup _ _ _ => inGroup
+
 end VLean.K.History.Batch
