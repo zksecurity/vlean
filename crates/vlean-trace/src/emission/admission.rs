@@ -12,7 +12,10 @@ pub struct AdmittedDeclaration {
     pub kind: SlotKind,
     pub lparams: Vec<N>,
     pub ty: E,
+    /// Original export value, also used to detect changes between admissions.
     pub value: Option<E>,
+    /// Proof checked by the certificate when its universe spelling differs.
+    pub proof_override: Option<E>,
     /// Caller-owned axiom-set handle; materialization/checking must bind its contents.
     pub axioms: u64,
 }
@@ -252,6 +255,34 @@ impl Recording {
         c: &ConstInfo,
         axioms: u64,
     ) -> R<u64> {
+        // The original declaration has already passed check_simple_core. A theorem
+        // commits to its statement, so a separately checked proof can avoid an
+        // expensive conversion at the end of admission (DESIGN.md sections 5–6).
+        if self.certificate && !tc.opts.unfold_theorems {
+            if let Some(proof) = aligned_proof(tc, c)? {
+                let candidate = ConstInfo {
+                    kind: ConstKind::Thm { value: proof },
+                    ..c.clone()
+                };
+                if tc.oracle(|other| other.check_simple(&candidate)).is_ok() {
+                    if let Some(rank) =
+                        self.alternative(|r| r.emit_with_proof(tc, c, axioms, Some(proof)))?
+                    {
+                        return Ok(rank);
+                    }
+                }
+            }
+        }
+        self.emit_with_proof(tc, c, axioms, None)
+    }
+
+    fn emit_with_proof(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        c: &ConstInfo,
+        axioms: u64,
+        proof: Option<E>,
+    ) -> R<u64> {
         if self.admissions.contains_key(&c.name) {
             return Err(KernelError::operational(
                 "duplicate recorded admission".into(),
@@ -323,7 +354,7 @@ impl Recording {
             ("l", l as u64),
             ("ax", axioms),
         ];
-        if let Some(v) = value {
+        if let Some(v) = proof.or(value) {
             if tc.env.store.lbr(v) != 0 || self.fvb(tc, v)? != 0 {
                 return Err(KernelError::operational("open declaration value".into()));
             }
@@ -340,7 +371,7 @@ impl Recording {
         }
         // Previous admission is an ordering bound, not a fabricated rule premise.
         let rank = self.push_with_floor(name, &fields, &ps, true, self.last_admission_rank)?;
-        self.publish_admission(c, kind, value, axioms, rank, false);
+        self.publish_admission(c, kind, proof.or(value), axioms, rank, false);
         Ok(rank)
     }
 
@@ -384,6 +415,12 @@ impl Recording {
         rank: u64,
         private: bool,
     ) {
+        let (value, proof_override) = match c.kind {
+            ConstKind::Thm { value: original } => {
+                (Some(original), value.filter(|&v| v != original))
+            }
+            _ => (value, None),
+        };
         self.admission_insert(
             c.name,
             AdmittedDeclaration {
@@ -393,12 +430,87 @@ impl Recording {
                 lparams: c.lparams.clone(),
                 ty: c.ty,
                 value,
+                proof_override,
                 axioms,
             },
         );
         self.set_constant_rank(c.name, rank);
         self.last_admission_rank = rank;
     }
+}
+
+/// A proof concluding in F.{max v u} can force the recorder to unfold F and
+/// its entire implementation when the statement says F.{max u v}. Try using
+/// the statement's spelling throughout the proof. Only direct universe arguments
+/// change. The declaration, its statement and all constant references stay put.
+fn aligned_proof(tc: &mut TypeChecker<'_>, c: &ConstInfo) -> R<Option<E>> {
+    let ConstKind::Thm { value } = c.kind else {
+        return Ok(None);
+    };
+    if c.lparams.len() < 2 {
+        return Ok(None);
+    }
+    let store = &mut tc.env.store;
+    let mut ty = c.ty;
+    while let ExprNode::Pi(_, body) = store.node(ty) {
+        ty = body;
+    }
+    let ExprNode::Const(head, us) = store.node(store.app_fn(ty)) else {
+        return Ok(None);
+    };
+    // Other heads already have a cheap universe-congruence witness.
+    if !matches!(
+        tc.env.consts.get(&head).map(|h| &h.kind),
+        Some(ConstKind::Def { .. })
+    ) {
+        return Ok(None);
+    }
+    let &[target] = store.llist(us) else {
+        return Ok(None);
+    };
+    let LevelNode::Max(u, v) = store.levels.node(target) else {
+        return Ok(None);
+    };
+    if u == v
+        || !matches!(
+            (store.levels.node(u), store.levels.node(v)),
+            (LevelNode::Param(_), LevelNode::Param(_))
+        )
+    {
+        return Ok(None);
+    }
+    let mut tail = value;
+    while let ExprNode::Lam(_, body) | ExprNode::Let(_, _, body) = store.node(tail) {
+        tail = body;
+    }
+    let ExprNode::Const(_, levels) = store.node(store.app_fn(tail)) else {
+        return Ok(None);
+    };
+    let &[source] = store.llist(levels) else {
+        return Ok(None);
+    };
+    if store.levels.node(source) != LevelNode::Max(v, u) {
+        return Ok(None);
+    }
+    let proof = store.replace_subterms(value, |st, e| {
+        if !st.has_lparam(e) {
+            return Ok(Some(e));
+        }
+        Ok(match st.node(e) {
+            ExprNode::Sort(l) if l == source => Some(st.sort(target)),
+            ExprNode::Const(n, ls) if st.llist(ls).contains(&source) => {
+                let mut ls = st.llist(ls).to_vec();
+                for l in &mut ls {
+                    if *l == source {
+                        *l = target;
+                    }
+                }
+                Some(st.cnst(n, &ls))
+            }
+            _ => None,
+        })
+    })?;
+    Ok(Some(proof))
 }
 
 #[cfg(test)]

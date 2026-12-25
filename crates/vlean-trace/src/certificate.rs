@@ -982,7 +982,13 @@ impl<'a> Materializer<'a> {
             _ => None,
         };
         let value = if bind_value {
-            raw_value.map(|e| self.expr(e, scope)).transpose()?
+            // An admitted theorem may carry a second, independently checked
+            // witness. The frozen interface still describes the original input.
+            admitted
+                .and_then(|a| a.proof_override)
+                .or(raw_value)
+                .map(|e| self.expr(e, scope))
+                .transpose()?
         } else {
             None
         };

@@ -45,6 +45,21 @@ disk stops the export with an error. A copy-on-write filesystem may not honor
 that reservation. Allow room for both the output and the scratch index. Only
 the output is needed for reading.
 
+## Theorem witnesses
+
+The native checker checks the original declaration first. When a theorem's
+conclusion and the final proof application use opposite orders for the same
+two universe parameters in `max`, the recorder can try a proof using the
+statement's order. This avoids unfolding a chain of definitions just to
+compare two universe spellings. A fresh checker checks that proof against
+the original statement before recording it. Replay checks the proof stored
+in the certificate.
+
+Only theorem witnesses can differ this way. The input, statement, constant
+references and axiom set stay unchanged. A theorem address commits to the
+statement. Definition and opaque values are part of their addresses and are
+always recorded as supplied.
+
 ## What is shared
 
 The writer replaces local references with file-wide IDs. It compares all
