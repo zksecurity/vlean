@@ -7,7 +7,7 @@ import Proof.K.Judgment.CheckLet
 import Proof.K.Judgment.Binders
 import Proof.K.Judgment.Constants
 import Proof.K.Judgment.Delta
-import Proof.K.Judgment.LiteralTyping
+import Proof.K.Judgment.LiteralTyping.Masked
 import Proof.K.Judgment.Conversion
 import Proof.K.Judgment.Stuck
 import Proof.K.Judgment.Quotient
@@ -81,14 +81,14 @@ private theorem last_route {route : Route} {a : Air} {trace : Trace} {pv : Array
   · intro bus imported basic conversion structureEq strings
     simpa [imported, basic, conversion, structureEq, strings] using defeq bus
 
-theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
+theorem below_of_rows {limit : Nat} {allow : Nat → Bool} {log : J0.Log} {valid : Entry → Prop}
     {read : J0.Digest → VLean.Expr} {dec : Expressions.Decoders}
     {refs : Expressions.References} {arena : Nat → Vector F 8}
     (boundary : checkBoundary key = true)
     (setup : Setup params log) (compress : UnitCompressLogged log events)
     (good : ¬J0.Bad log) (prior : ImportsBacked log valid events)
     (operands : ReadsOperands (dec.reading traces) read events)
-    (history : ∀ e, valid e → J0.Hash log 73 [] e.info → Meaning Γ read log e)
+    (history : ∀ e, valid e → J0.Hash log 73 [] e.info → Meaning (masked Γ allow) read log e)
     (inferRule : checkInferFromCheck key = true)
     (routing : Routing key params pvs traces events)
     (inventory : checkLeaves key = true) (store : ReadsLeaves (dec.reading traces) events)
@@ -100,13 +100,13 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (localStore : Application.Store key params pvs heights traces events dec)
     (inst : Application.ReadsInst dec traces events)
     (abs : Binders.ReadsAbs dec traces events) (imax : Binders.ReadsLIMaxS dec events)
-    (eager : Application.ReadsEagerAddress params dec refs Γ.1 events)
+    (eager : Application.ReadsEagerAddress params dec refs (masked Γ allow).1 events)
     (replay : ExportCore.SetupReplay arena params log)
     (equalities : Equality.checkEquality key = true) (terms : Equality.ReadsTerms (dec.reading traces) events)
-    (guards : Equality.ShapeGuards (dec.reading traces) Γ events) (norms : Equality.LevelNorms (dec.reading traces) events)
+    (guards : Equality.ShapeGuards (dec.reading traces) (masked Γ allow) events) (norms : Equality.LevelNorms (dec.reading traces) events)
     (levelEq : Arrays.Equality.checkInventory key = true)
     (arrays : ∀ i, dec.readLevels i = (Arrays.Kind.level.read traces i).map dec.readLevel)
-    (kinds : Equality.SlotKinds Γ.1 dec events)
+    (kinds : Equality.SlotKinds (masked Γ allow).1 dec events)
     (conversion : Conversion.checkInventory key = true)
     (normalRows : Normal.checkInventory key = true)
     (consumerRanks : Normal.checkConsumerRanks key = true)
@@ -114,12 +114,12 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (stuckRows : Stuck.checkInventory key = true)
     (concat : Stuck.checkConcat key = true)
     (ranks : Ranks.checkProviderInventory key = true)
-    (declarationReads : Stuck.RankedDeclarations Γ dec events limit)
+    (declarationReads : Stuck.RankedDeclarations (masked Γ allow) dec events limit)
     (redProj : RedProj.checkInventory key = true)
     (get : Arrays.checkGet key = true)
-    (universes : RedProj.ReadsUniverseCount Γ.2.toDeclarations dec events)
+    (universes : RedProj.ReadsUniverseCount (masked Γ allow).2.toDeclarations dec events)
     (ctor : ∀ {i kind tail}, ((7, i :: kind :: tail), (1 : F)) ∈ events →
-      Γ.1.kind (dec.slot i) = .ctorSlot → kind = 5)
+      (masked Γ allow).1.kind (dec.slot i) = .ctorSlot → kind = 5)
     (spines : Spine.checkInventory key = true)
     (levels : Levels.checkAir key = true) (reader : dec.readLevel = Levels.read traces)
     (arrayReader : dec.readLevels = Arrays.readLevels traces)
@@ -128,10 +128,10 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (literalRows : LiteralTyping.checkInventory key = true)
     (literalReads : LiteralTyping.Reads params dec Γ.1 traces events)
     (levelInst : Constants.ReadsLInstS dec traces events)
-    (declarations : Constants.ReadsConstType key params pvs traces events dec Γ limit)
+    (declarations : Constants.ReadsConstType key params pvs traces events dec (masked Γ allow) limit)
     (delta : Delta.checkInventory key = true)
-    (natOp : Shape.ReadsNatOp dec Γ.1 events)
-    (values : Delta.ReadsConstValue key params pvs traces events dec Γ limit)
+    (natOp : Shape.ReadsNatOp dec (masked Γ allow).1 events)
+    (values : Delta.ReadsConstValue key params pvs traces events dec (masked Γ allow) limit)
     (natAdd : NatAdd.checkInventory key = true)
     (literals : Literals.checkInventory key = true)
     (bounded : Literals.Bounded.checkInventory key = true)
@@ -140,24 +140,20 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     (arithmetic : Arithmetic.checkInventory key = true)
     (arithReads : Arithmetic.Reads params dec Γ.1 traces events)
     (quotient : Quotient.checkInventory key = true)
-    (quotPins : Quotient.ReadsPins params dec Γ.1 events)
-    (mkKind : Quotient.ReadsMkKind Γ.1)
+    (quotPins : Quotient.ReadsPins params dec (masked Γ allow).1 events)
+    (mkKind : Quotient.ReadsMkKind (masked Γ allow).1)
     (structures : StructureEq.checkInventory key = true)
-    (iota : Iota.Checks key) (recursors : Iota.RankedRules Γ dec traces events limit)
-    (strings : StringRules.checkLayouts key = true)
-    (char : StringRules.ReadsCharPin params dec Γ.1 events)
-    (grouped : Grouped.Checks key) (classes : Grouped.ReadsPrimitive dec Γ.1 events) :
-    Below key params pvs traces events (dec.reading traces) Γ limit := by
-  have literalFacts : StringRules.ReadsLiterals dec traces events := by
-    obtain ⟨base, rfl⟩ := canonical
-    exact StringRules.readsLiterals localStore literals commit compress good
-  have stringRows := StringRules.Group.of_rows routing localStore arrays levels reader constants
-    literalReads spines get concat declarationReads universes levelInst declarations inst projection
-    levelEq norms strings iota.piTail iota.predicates literalFacts char
-    recursors
+    (iota : Iota.Checks key) (recursors : Iota.RankedRules (masked Γ allow) dec traces events limit)
+    (stringRows : StringRules.Group key params pvs heights traces events dec (masked Γ allow) limit)
+    (eligible : Eligible params events dec allow limit)
+    (empty : LiteralTyping.checkEmptySets key = true)
+    (arithmeticPins : Arithmetic.checkImplicit key = true)
+    (types : Slot.checkTypes key = true)
+    (grouped : Grouped.Checks key) (classes : Grouped.ReadsPrimitive dec (masked Γ allow).1 events) :
+    Below key params pvs traces events (dec.reading traces) (masked Γ allow) limit := by
   have plain : Projection.ReadsLInst dec traces events :=
     Projection.readsLInst localStore (Bool.and_eq_true_iff.mp projection).2 levels reader arrays
-  have certified : Iota.ReadsCertificate key params pvs traces events dec Γ limit :=
+  have certified : Iota.ReadsCertificate key params pvs traces events dec (masked Γ allow) limit :=
     Iota.readsCertificate localStore iota.ranks arrays
     (Spine.readsSpine localStore iota.spines) (Stuck.readsConcat localStore iota.concat) plain
     declarations (Iota.readsPeelArgs localStore routing inst iota.peel)
@@ -165,17 +161,17 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
   have firing := Iota.readsFiring localStore iota.ranks declarations
     (Projection.readsPiTail localStore iota.piTail) iota.levels iota.predicates reader
     iota.formers iota.certificates certified
-  have tables : Projection.Lookups key params pvs traces events dec Γ limit :=
+  have tables : Projection.Lookups key params pvs traces events dec (masked Γ allow) limit :=
     ⟨fun slot family => universes slot family, fun sent => declarationReads.ctorOf sent,
       fun sent _ _ => (declarationReads.indData sent).2,
       fun sent _ _ => (declarationReads.ctorData sent).2⟩
-  have slots : Normal.ReadsSlots Γ.1 dec events :=
+  have slots : Normal.ReadsSlots (masked Γ allow).1 dec events :=
     ⟨fun req eq => declarationReads.kind req (by rw [eq]; rfl),
      fun req eq => declarationReads.kind req (by rw [eq]; rfl),
      fun req eq => declarationReads.kind req (by rw [eq]; rfl), ctor⟩
-  suffices ∀ n ≤ limit, Below key params pvs traces events (dec.reading traces) Γ n ∧
-      Normal.Below (dec.reading traces) Γ events n ∧
-      Normal.StuckBelow (dec.reading traces) Γ events n from (this limit le_rfl).1
+  suffices ∀ n ≤ limit, Below key params pvs traces events (dec.reading traces) (masked Γ allow) n ∧
+      Normal.Below (dec.reading traces) (masked Γ allow) events n ∧
+      Normal.StuckBelow (dec.reading traces) (masked Γ allow) events n from (this limit le_rfl).1
   intro n
   induction n with
   | zero =>
@@ -186,7 +182,7 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
     intro le
     obtain ⟨earlier, normals, stuck⟩ := ih (Nat.le_of_succ_le le)
     have stuckAt {k : F} (lt : k.val < n.succ) :
-        Normal.StuckBelow (dec.reading traces) Γ events k.val :=
+        Normal.StuckBelow (dec.reading traces) (masked Γ allow) events k.val :=
       fun less req => stuck (less.trans_le (Nat.le_of_lt_succ lt)) req
     refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_⟩
     · rintro x y k lt ⟨route, a, trace, pv, j, out, provider⟩
@@ -194,11 +190,12 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       · exact (import_of_provider boundary provider (by simp [imported]) setup compress
           good prior).check operands history
       by_cases leaf : route.air = 133 ∨ route.air = 136
-      · exact check_of_leaf inventory store provider leaf Γ
+      · exact check_of_leaf inventory store provider leaf (masked Γ allow)
       have ih := earlier.mono (Nat.le_of_lt_succ lt)
       by_cases literal : route.air = 134 ∨ route.air = 135
-      · exact LiteralTyping.check_literal_row literalRows (Bool.and_eq_true_iff.mp constants).2
-          routing localStore arrays literalReads (declarations.mono (lt.trans_le le).le) provider literal ih
+      · exact LiteralTyping.check_literal_masked (Γ := Γ) literalRows empty types (Bool.and_eq_true_iff.mp constants).2
+          routing localStore arrays literalReads (eligible.mono (lt.trans_le le).le)
+          (declarations.mono (lt.trans_le le).le) provider literal ih
       by_cases constant : route.air = 137
       · exact Constants.check_const_row constants routing localStore arrays levelInst
           (declarations.mono (lt.trans_le le).le) provider constant ih
@@ -222,11 +219,12 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       · exact (import_of_provider boundary provider (by simp [imported]) setup compress
           good prior).infer operands history
       by_cases leaf : route.air = 143 ∨ route.air = 146
-      · exact (typing_of_leaf inventory store provider (by simp; tauto) Γ).2
+      · exact (typing_of_leaf inventory store provider (by simp; tauto) (masked Γ allow)).2
       have ih := earlier.mono (Nat.le_of_lt_succ lt)
       by_cases literal : route.air = 144 ∨ route.air = 145
-      · exact LiteralTyping.infer_literal_row literalRows (Bool.and_eq_true_iff.mp constants).2
-          routing localStore arrays literalReads (declarations.mono (lt.trans_le le).le) provider literal ih
+      · exact LiteralTyping.infer_literal_masked (Γ := Γ) literalRows empty types (Bool.and_eq_true_iff.mp constants).2
+          routing localStore arrays literalReads (eligible.mono (lt.trans_le le).le)
+          (declarations.mono (lt.trans_le le).le) provider literal ih
       by_cases constant : route.air = 147
       · exact Constants.infer_const_row constants routing localStore arrays levelInst
           (declarations.mono (lt.trans_le le).le) provider constant ih
@@ -255,7 +253,7 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       by_cases add : route.air = 161
       · obtain ⟨base, rfl⟩ := canonical
         exact NatAdd.red_nat_add_row natAdd routing localStore literals bounded commit
-          compress good arrays (arithReads.operator (cls := 0) rfl)
+          compress good arrays ⟨(arithReads.operator (cls := 0) rfl).read⟩
           (declarations.mono (lt.trans_le le).le) provider add ih
       by_cases proj : route.air = 162
       · exact RedProj.red_proj_row redProj routing localStore spines get arrays
@@ -263,8 +261,8 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
       by_cases supported : route.air ∈ [163,164,165,169,170]
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at supported
         rcases supported with beta | zeta | unfoldDef | app | trans
-        · exact Rule.red_beta (Γ := Γ) simple routing localStore inst provider beta
-        · exact Rule.red_zeta (Γ := Γ) simple routing localStore inst provider zeta
+        · exact Rule.red_beta (Γ := masked Γ allow) simple routing localStore inst provider beta
+        · exact Rule.red_zeta (Γ := masked Γ allow) simple routing localStore inst provider zeta
         · exact Delta.red_delta_row delta routing localStore arrays natOp levelInst
             (declarations.mono (lt.trans_le le).le) (values.mono (lt.trans_le le).le) provider unfoldDef ih
         · exact Rule.red_app reductions routing localStore provider app ih
@@ -278,8 +276,9 @@ theorem below_of_rows {limit : Nat} {log : J0.Log} {valid : Entry → Prop}
           ⟨declarationReads.mono (lt.trans_le le).le, levelInst, plain,
             declarations.mono (lt.trans_le le).le, natOp, recursors.mono (lt.trans_le le).le⟩ ih (stuckAt lt) provider recursor
       by_cases arith : route.air = 221 ∨ route.air = 222 ∨ route.air = 223
-      · exact Arithmetic.red_arithmetic_row localStore literals (Bool.and_eq_true_iff.mp constants).2
+      · exact Arithmetic.red_arithmetic_masked (Γ := Γ) localStore literals (Bool.and_eq_true_iff.mp constants).2
           arrays arithReads arithmetic routing (declarations.mono (lt.trans_le le).le) provider arith ih
+          (eligible.mono (lt.trans_le le).le) types arithmeticPins
       by_cases stringRule : route.air = 233
       · exact stringRows.red (lt.trans_le le) ih provider stringRule
       apply Grouped.red grouped.rows grouped.major grouped.data grouped.fields grouped.ranks

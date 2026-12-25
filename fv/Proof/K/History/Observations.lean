@@ -39,10 +39,9 @@ theorem declaration_agrees (layout : Layout key) (setup : Setup params log)
     have old := entry.value h
     exact ag.constValue _ _ _ ((owned ok.reaches).1.constValue _ _ _ old) old
 
-theorem judgment_agrees (history : Admits ds Γ) (ag : Agrees Γ Δ)
+theorem judgment_agrees (closed : CoreSoundness.Locality.Closed Γ.1 Γ.2 (HasType Γ)) (ag : Agrees Γ Δ)
     {k : Nat} {x y : VLean.Expr} (hx : Kept (HasType Γ) x) (hy : Kept (HasType Γ) y)
     (holds : Judgment.Holds Γ k x y) : Judgment.Holds Δ k x y := by
-  have closed := closed_of_admits history
   unfold Judgment.Holds at *
   split at holds <;> first
     | exact (Locality.replayChecked closed ag (f := .check x y) holds hx).2
@@ -51,7 +50,7 @@ theorem judgment_agrees (history : Admits ds Γ) (ag : Agrees Γ Δ)
     | exact (Locality.replayChecked closed ag (f := .defeq x y true) holds ⟨hx, hy⟩).2
     | contradiction
 
-theorem fact_agrees (history : Admits ds Γ) (ag : Agrees Γ Δ)
+theorem fact_agrees (closed : CoreSoundness.Locality.Closed Γ.1 Γ.2 (HasType Γ)) (ag : Agrees Γ Δ)
     {e : Entry} {d : K.Point.Reading} {read : Digest → VLean.Expr}
     (good : ¬Bad log) (exp : Judgment.Exported log events e)
     (operands : Judgment.ReadsOperands d read events)
@@ -62,6 +61,6 @@ theorem fact_agrees (history : Admits ds Γ) (ag : Agrees Γ Δ)
   have old := meaning later
   obtain ⟨rfl, rfl, rfl⟩ := opened.unique good later
   rw [operands left, operands right] at old ⊢
-  exact judgment_agrees history ag (kept x) (kept y) old
+  exact judgment_agrees closed ag (kept x) (kept y) old
 
 end VLean.K.History

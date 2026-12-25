@@ -85,7 +85,6 @@ theorem red_arithmetic_masked {route : Route} {a : Air} {trace : Trace} {pv : Ar
     (selected : route.air = 221 ∨ route.air = 222 ∨ route.air = 223)
     (ih : Point.Below key params pvs traces events (d.reading traces) (masked Γ allow) rank.val)
     (eligible : Eligible params events d allow rank.val)
-    (_signed : AxiomSets.Union.EmptySigned params)
     (types : Slot.checkTypes key = true)
     (empties : checkImplicit key = true) :
     Red (masked Γ allow).1 (masked Γ allow).2 ((d.reading traces).expr x)

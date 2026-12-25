@@ -31,6 +31,8 @@ structure Inventory (key : OracleCircuit) : Prop where
   literals : Literals.checkInventory key = true
   bounded : Literals.Bounded.checkInventory key = true
   literalRows : LiteralTyping.checkInventory key = true
+  literalPins : LiteralTyping.checkEmptySets key = true
+  arithmeticPins : Arithmetic.checkImplicit key = true
   expressions : Expressions.checkInventory key = true
   levels : Levels.checkAir key = true
   abs : Abstraction.checkInventory key = true
@@ -77,6 +79,7 @@ structure Inventory (key : OracleCircuit) : Prop where
   iota : Iota.Checks key
   quotient : Quotient.checkInventory key = true
   strings : StringRules.checkLayouts key = true
+  stringPins : StringRules.checkAxioms key = true
   grouped : Grouped.Checks key
   logic : NatLogic.checkLayout key = true
   words : NatWords.checkInventory key = true
@@ -174,12 +177,13 @@ The rank-zero judgments and imported declaration types and values
 use those prior facts in this context. A declaration needs only the
 strict prefix below its own rank. Exporting arbitrary judgments requires
 a history covering the full range of ranks. -/
-theorem judgments_of_batch {limit : Nat}
+theorem judgments_masked {limit : Nat} {allow : Nat → Bool}
+    (eligible : Eligible params events d allow limit)
     (keys : KeyChecks key) (exports : ExportCore.checkInventory key = true)
     (inv : Inventory key) (batch : Batch key params pvs heights traces events)
     (replay : ExportCore.SetupReplay arena params log) (compress : UnitCompressLogged log events)
     (good : ¬Bad log) (store : StoreFacts d refs log traces events)
-    (imports : ImportsBacked log (EntryMeaning Γ refs log) events)
+    (imports : ImportsBacked log (EntryMeaning (masked Γ allow) refs log) events)
     (eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ events →
       Γ.1.eagerReduce (refs.slot address) = true → address = ExportCore.paramDigest params 912)
     (pins : LiteralTyping.Pins params refs Γ.1)
@@ -198,10 +202,10 @@ theorem judgments_of_batch {limit : Nat}
     (locals : LocalTypes key params pvs traces events d Γ log limit)
     (values : Delta.LocalValues key params pvs traces events d Γ limit)
     (operators : Grouped.ReadsPrimitive d Γ.1 events) :
-    Point.Below key params pvs traces events (d.reading traces) Γ limit ∧
+    Point.Below key params pvs traces events (d.reading traces) (masked Γ allow) limit ∧
     (2 ^ 28 ≤ limit →
       ∀ {i digest}, ((120, i :: digest), (1 : F)) ∈ events →
-        Backed log (EntryMeaning Γ refs log) digest) := by
+        Backed log (EntryMeaning (masked Γ allow) refs log) digest) := by
   have operands : ReadsOperands (d.reading traces) (readDigest log refs) events :=
     OpenExpr.readsOperands batch inv.openRows inv.expressions inv.hashes inv.owners
       (OpenExpr.seeds_of_replay replay) compress store.agrees good store.external
@@ -232,15 +236,16 @@ theorem judgments_of_batch {limit : Nat}
     change Core.LNorm (d.readLevel u) (d.readLevel n)
     rw [store.level]
     exact LevelNorm.levelNorms batch inv.levels inv.arrays inv.get inv.norm maxes imaxes sent
-  have pinned : Application.ReadsEagerAddress params d refs Γ.1 events :=
+  have pinned : Application.ReadsEagerAddress params d refs (masked Γ allow).1 events :=
     ⟨store.external.address, eager⟩
-  have guards : Equality.ShapeGuards (d.reading traces) Γ events :=
-    Shape.shapeGuards localStore inv.shape (Spine.readsSpine localStore inv.spines) natOp
-  have declarations : Constants.ReadsConstType key params pvs traces events d Γ limit :=
+  have guards : Equality.ShapeGuards (d.reading traces) (masked Γ allow) events :=
+    Shape.shapeGuards (Γ := masked Γ allow) localStore inv.shape (Spine.readsSpine localStore inv.spines)
+      ⟨natOp.natOpClass, natOp.eliminator⟩
+  have declarations : Constants.ReadsConstType key params pvs traces events d (masked Γ allow) limit :=
     readsConstType_of_local inv.declarations batch replay compress good imports
       store.external store.slots locals
   have valueReads := readsConstValue_of_local inv.declarations batch replay compress good
-    imports store.external store.slots values
+    imports store.external store.slots ⟨values.localDef⟩
   have literalReads := LiteralTyping.Reads.of_pins store.external.address pins types store.bounded
   have wordReads : Arithmetic.Helpers d traces events := by
     obtain ⟨base, rfl⟩ := canonical
@@ -258,24 +263,69 @@ theorem judgments_of_batch {limit : Nat}
       .of_reference store.external.address arithmetic.boolTrue,
       .of_reference store.external.address arithmetic.boolFalse,
       fun h => .of_reference store.external.address (arithmetic.operator h)⟩
-  have rows := below_of_rows inv.boundary (.of_replay replay) compress good imports operands
+  have decls : Stuck.RankedDeclarations (masked Γ allow) d events limit :=
+    { declarationReads with kind := declarationReads.kind }
+  have tables : Iota.RankedRules (masked Γ allow) d traces events limit :=
+    { recursors with ctorOf := recursors.ctorOf }
+  have literalFacts : StringRules.ReadsLiterals d traces events := by
+    obtain ⟨base, rfl⟩ := canonical
+    exact StringRules.readsLiterals localStore inv.literals inv.commitments compress good
+  have stringRows := StringRules.Group.of_masked (Γ := Γ) routing localStore arrays inv.levels
+    store.level inv.constants literalReads inv.spines inv.get inv.concat decls universes levelInst
+    declarations inst inv.projection inv.levelEq norms inv.strings inv.iota.piTail inv.iota.predicates
+    literalFacts (LiteralTyping.ReadsPin.of_reference store.external.address pins.char) tables
+    inv.stringPins inv.declarations.types eligible
+  have rows := below_of_rows (Γ := Γ) (allow := allow) inv.boundary (.of_replay replay) compress good imports operands
     (fun _ h => h.judgment) inv.inferRule routing inv.leaves leaves inv.judgments
     inv.apps inv.single inv.reductions inv.lets inv.binders localStore inst
     (Abstraction.readsAbs localStore inv.abs) imax pinned replay
     inv.equalities (batch.readsTerms inv.expressions store.agrees) guards norms
     inv.levelEq arrays kinds inv.conversion inv.normal inv.consumers inv.stuckRanks
-    inv.stuck inv.concat inv.ranks declarationReads inv.redProj inv.get universes
+    inv.stuck inv.concat inv.ranks decls inv.redProj inv.get universes
     ctor inv.spines inv.levels store.level
     store.levels
     inv.projection inv.constants inv.literalRows
     literalReads levelInst declarations
-    inv.delta natOp valueReads inv.natAdd inv.literals inv.bounded inv.commitments
+    inv.delta ⟨natOp.natOpClass, natOp.eliminator⟩ valueReads inv.natAdd inv.literals inv.bounded inv.commitments
     canonical inv.arithmetic arithReads
     inv.quotient (Quotient.ReadsPins.of_reference store.external.address
-      quotPins.mkAddr quotPins.lift quotPins.ind) mkKind inv.structures inv.iota recursors
-      inv.strings (LiteralTyping.ReadsPin.of_reference store.external.address pins.char) inv.grouped
+      quotPins.mkAddr quotPins.lift quotPins.ind) mkKind inv.structures inv.iota tables
+      stringRows eligible inv.literalPins inv.arithmeticPins inv.declarations.types inv.grouped
       operators
   exact ⟨rows, fun full {_ _} sent => backed_of_judgment_export keys inv.boundary inv.levelFact exports
     batch replay compress good (fun _ e => e.of_rows good operands routing (rows.mono full)) sent⟩
+
+/-- At the full set of implicit addresses we recover the original interpretation. -/
+theorem judgments_of_batch {limit : Nat}
+    (keys : KeyChecks key) (exports : ExportCore.checkInventory key = true)
+    (inv : Inventory key) (batch : Batch key params pvs heights traces events)
+    (replay : ExportCore.SetupReplay arena params log) (compress : UnitCompressLogged log events)
+    (good : ¬Bad log) (store : StoreFacts d refs log traces events)
+    (imports : ImportsBacked log (EntryMeaning Γ refs log) events)
+    (eager : ∀ {i address}, ((28, i :: address), (1 : F)) ∈ events →
+      Γ.1.eagerReduce (refs.slot address) = true → address = ExportCore.paramDigest params 912)
+    (pins : LiteralTyping.Pins params refs Γ.1)
+    (arithmetic : Arithmetic.Pins params refs Γ.1)
+    (quotPins : Quotient.Pins params refs Γ.1)
+    (mkKind : Quotient.ReadsMkKind Γ.1)
+    (canonical : ∃ base, d = Literals.decoders key params events base)
+    (types : LiteralTyping.ReadsSlotType Γ.1 d traces events)
+    (natOp : Shape.ReadsNatOp d Γ.1 events)
+    (declarationReads : Stuck.RankedDeclarations Γ d events limit)
+    (universes : RedProj.ReadsUniverseCount Γ.2.toDeclarations d events)
+    (ctor : ∀ {i kind tail}, ((7, i :: kind :: tail), (1 : F)) ∈ events →
+      Γ.1.kind (d.slot i) = .ctorSlot → kind = 5)
+    (kinds : Equality.SlotKinds Γ.1 d events)
+    (recursors : Iota.RankedRules Γ d traces events limit)
+    (locals : LocalTypes key params pvs traces events d Γ log limit)
+    (values : Delta.LocalValues key params pvs traces events d Γ limit)
+    (operators : Grouped.ReadsPrimitive d Γ.1 events) :
+    Point.Below key params pvs traces events (d.reading traces) Γ limit ∧
+    (2 ^ 28 ≤ limit →
+      ∀ {i digest}, ((120, i :: digest), (1 : F)) ∈ events →
+        Backed log (EntryMeaning Γ refs log) digest) :=
+  judgments_masked (Γ := Γ) (Eligible.all params events d limit) keys exports inv batch replay
+    compress good store imports eager pins arithmetic quotPins mkKind canonical types natOp
+    declarationReads universes ctor kinds recursors locals values operators
 
 end VLean.K.Judgment

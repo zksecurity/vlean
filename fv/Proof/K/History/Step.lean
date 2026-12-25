@@ -43,7 +43,7 @@ theorem judgment (layout : Layout key) (setup : Setup params log)
   obtain ⟨_, pending⟩ := conditions.pending run supplied
   have rows := b.below_at_end ids layout setup arities run supplied early complete
     (b.stable_of_members checks .full members more run) pending
-  exact b.fact ids layout setup member provider selected run ag
+  exact b.fact ids layout setup member provider selected (closed_of_admits run.reaches) ag
     (b.typed_at_end layout setup arities run supplied early complete) rows
 
 /-- Publish an ordinary declaration at its actual rank, or reuse the

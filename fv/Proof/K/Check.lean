@@ -74,6 +74,7 @@ import Proof.K.GroupedExport
 import Proof.K.Judgment.Iota
 import Proof.K.Judgment.Iota.Check
 import Proof.K.Judgment.Arithmetic
+import Proof.K.Judgment.Arithmetic.Check
 import Proof.K.Nested.ArrayOps.Inventory
 import Proof.K.Point.Quotient.Rows
 import Proof.K.Judgment.StructureEq.Inventory
@@ -129,6 +130,7 @@ import Proof.K.Slot.PublicNames.Mutations
 import Proof.K.Slot.Reserved
 import Proof.K.Point.Addresses
 import Proof.K.Judgment.LiteralTyping.Rows
+import Proof.K.Judgment.LiteralTyping.Masked.Check
 import Proof.K.LevelSubstitution.Rows
 import Proof.K.Arrays.Get
 import Proof.K.Judgment.Equality.Inventory
@@ -392,9 +394,11 @@ def checkConcrete : IO Unit := do
     throw (IO.userError "K import slot kind layout changed")
   unless Nested.ArrayOps.checkTake candidate && Nested.ArrayOps.checkReverse candidate do
     throw <| IO.userError "K nested prefix or reverse check failed"
-  unless Judgment.StringRules.checkLayouts candidate && Judgment.StringRules.checkControls candidate do
+  unless Judgment.StringRules.checkLayouts candidate && Judgment.StringRules.checkAxioms candidate &&
+      Judgment.StringRules.checkControls candidate do
     throw (IO.userError "K string reduction or equality layout changed")
-  unless Judgment.Arithmetic.checkInventory candidate do
+  unless Judgment.Arithmetic.checkInventory candidate && Judgment.Arithmetic.checkImplicit candidate &&
+      Judgment.Arithmetic.checkImplicitMutations candidate do
     throw <| IO.userError "K arithmetic reduction check failed"
   unless Slot.checkSources candidate && Slot.checkTypes candidate &&
       Spans.checkInventory candidate && Slot.checkImportTypes candidate &&
@@ -408,7 +412,8 @@ def checkConcrete : IO Unit := do
   unless Judgment.checkLeaves candidate do
     throw (IO.userError "K variable or sort typing rule changed")
   IO.println "Matched Check and Infer for free variables and sorts in AIRs 133, 136, 143 and 146"
-  unless Judgment.LiteralTyping.checkInventory candidate do
+  unless Judgment.LiteralTyping.checkInventory candidate && Judgment.LiteralTyping.checkEmptySets candidate &&
+      Judgment.LiteralTyping.checkMaskedControls candidate do
     throw <| IO.userError "K literal typing layout mismatch"
   unless Judgment.Normal.checkInventory candidate && Judgment.Normal.checkStuckRanks candidate &&
       Judgment.Normal.checkConsumerRanks candidate do

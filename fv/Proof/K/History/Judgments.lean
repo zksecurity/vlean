@@ -29,11 +29,13 @@ private theorem pin {start : Nat} {α : Type} {value : α} {observe : Core.Envir
   rw [types] at published
   exact (ag _ ⟨_, _, _, published⟩).trans (h published)
 
-theorem below (layout : Layout key) (setup : Setup params log)
+theorem below_masked {allow : Nat → Bool} (layout : Layout key) (setup : Setup params log)
     (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events)
     (points : b.Earlier ids ds limit) (packages : b.Blocks ids Γ limit)
-    (reads : b.Reads ids Γ Δ) :
-    Point.Below key params b.w.publicValues b.w.traces b.events (b.reading ids) Δ limit := by
+    (reads : b.Reads ids Γ Δ) (eligible : Judgment.Eligible params b.events (b.localReader ids) allow limit)
+    (past : ImportsBacked log (Judgment.EntryMeaning (Judgment.masked Δ allow)
+      (references log ids.slot) log) b.events) :
+    Point.Below key params b.w.publicValues b.w.traces b.events (b.reading ids) (Judgment.masked Δ allow) limit := by
   obtain ⟨_, replay⟩ := setup.replay
   have types : ∀ i u t rank, Δ.1.constType i u t rank → Δ.1.slotType i = t := by
     intro i u t rank ty
@@ -69,8 +71,8 @@ theorem below (layout : Layout key) (setup : Setup params log)
     ⟨pin ids (observe := Core.Environment.quotAddress) reads.types ag.quotAddress quotient.mkAddr,
      pin ids (observe := Core.Environment.quotAddress) reads.types ag.quotAddress quotient.lift,
      pin ids (observe := Core.Environment.quotAddress) reads.types ag.quotAddress quotient.ind⟩
-  exact (Judgment.judgments_of_batch layout.keys layout.core layout.judgments b.evaluated
-    replay b.logged setup.good store (imports (List.suffix_refl _) ok ag)
+  exact (Judgment.judgments_masked (Γ := Δ) eligible layout.keys layout.core layout.judgments b.evaluated
+    replay b.logged setup.good store past
     (fun addr eager => eager_of_name (b := b) ok (name 12) addr (by rwa [← reads.eager]))
     lit arith quot reads.mkKind
     ⟨b.localReader ids, rfl⟩ (Judgment.LiteralTyping.ReadsSlotType.of_published types)
@@ -82,13 +84,21 @@ theorem below (layout : Layout key) (setup : Setup params log)
       (packages reads.types))
     (Point.InPrefix.localValues points ok.reaches reads.values) ops).1
 
+theorem below (layout : Layout key) (setup : Setup params log)
+    (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events)
+    (points : b.Earlier ids ds limit) (packages : b.Blocks ids Γ limit)
+    (reads : b.Reads ids Γ Δ) :
+    Point.Below key params b.w.publicValues b.w.traces b.events (b.reading ids) Δ limit :=
+  b.below_masked ids layout setup ok imports points packages reads
+    (Judgment.Eligible.all _ _ _ _) (imports (List.suffix_refl _) ok reads.agreement)
+
 theorem fact {route : Route} {a : Air} {r : Frame} {out : List Event}
     {bus : Nat} {index : F} {core : J0.Digest}
     (layout : Layout key) (setup : Setup params log)
     (member : a ∈ key.circuit.airs)
     (provider : ProviderRow route a params r out b.events bus index core)
     (selected : route.air ∈ [37,39,41,43,45])
-    (ok : Admitted ids log ds Γ) (ag : Agrees Γ Δ)
+    (closed : CoreSoundness.Locality.Closed Γ.1 Γ.2 (TermAdmission.HasType Γ)) (ag : Agrees Γ Δ)
     (typed : ∀ {i code tail}, ((7, i :: code :: tail), (1 : F)) ∈ b.events →
       TermAdmission.HasType Γ ((b.localReader ids).slot i))
     (rows : Point.Below key params b.w.publicValues b.w.traces b.events
@@ -105,7 +115,7 @@ theorem fact {route : Route} {a : Air} {r : Frame} {out : List Event}
   have routing := Judgment.Routing.of_batch b.evaluated inv.judgments inv.ranks
   exact ⟨_, provider.core_hash seed b.logged, Judgment.entryMeaning_of_fact layout.keys
     inv.boundary inv.levelFact member provider selected replay b.logged setup.good
-    (fun _ exp => fact_agrees ok.reaches ag setup.good exp operands
+    (fun _ exp => fact_agrees closed ag setup.good exp operands
       (kept_expr b.evaluated inv.expressions layout.exprSlots typed)
       (exp.of_rows setup.good operands routing rows))⟩
 
