@@ -4001,7 +4001,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.History.Direct.Decoded.names",
             "VLean.K.History.Direct.Decoded.types",
             "VLean.K.History.Direct.Decoded.declares",
-            "VLean.K.History.Direct._root_.VLean.K.Family.DirectBatch.DirectBlock.slot_of_mem",
+            "VLean.K.Family.DirectBatch.DirectBlock.slot_of_mem",
             "VLean.K.History.Direct.block_of_package",
         ],
         "Proof.K.History.Direct": [
@@ -4152,6 +4152,14 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.History.Batch.conditions_of_observed",
             "VLean.K.History.Batch.step_of_packages",
             "VLean.K.History.Batch.install_of_packages",
+        ],
+        "Proof.EndToEnd.Readback.Recursors.Link": [
+            "VLean.EndToEnd.Recursors.suffix_injective",
+            "VLean.EndToEnd.Recursors.Width.unique",
+            "VLean.EndToEnd.Recursors.AtRole.unique",
+            "VLean.EndToEnd.Recursors.Link.disjoint",
+            "VLean.EndToEnd.Recursors.Link.parent_unique",
+            "VLean.EndToEnd.Recursors.Link.child_unique",
         ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
@@ -4460,16 +4468,20 @@ def check_proof_theorems(extra, sandboxed):
     listed = [name for names in theorems.values() for name in names]
     require(len(listed) == len(set(listed)), "A theorem is listed twice in the proof-side check")
     imports = "\n".join(f"import {module}" for module in theorems)
-    checks = ",\n    ".join(f"({json.dumps(module)}, #[{', '.join(map(json.dumps, names))}])"
-                           for module, names in theorems.items())
+    # Keep each generated declaration small enough for Lean's code generator.
+    # The modules are imported once and each group runs the same checks.
+    checks = [f"({json.dumps(module)}, #[{', '.join(map(json.dumps, names))}])"
+              for module, names in theorems.items()]
     script = f"import Lean\n{imports}\n\n" + """
 open Lean Elab Command
-
+"""
+    for offset in range(0, len(checks), 64):
+        script += """
 run_cmd do
   let env ← getEnv
   let allowed := #[``propext, ``Quot.sound, ``Classical.choice]
   let checks : Array (String × Array String) := #[
-""" + checks + """
+""" + ",\n    ".join(checks[offset:offset + 64]) + """
   ]
   for (module, names) in checks do
     let some idx := env.getModuleIdx? module.toName
@@ -4482,8 +4494,8 @@ run_cmd do
       let unexpected := (← collectAxioms name).filter (fun ax => !allowed.contains ax)
       unless unexpected.isEmpty do
         throwError "{name} depends on unpermitted axioms {unexpected}"
-  liftIO (IO.println "Proof-side theorem checks passed")
 """
+    script += 'run_cmd do liftIO (IO.println "Proof-side theorem checks passed")\n'
     # Build and inspect proof code with the same filesystem and network
     # isolation as the comparator. Only Lake's build area is writable.
     lake = toolchain / "bin/lake"
