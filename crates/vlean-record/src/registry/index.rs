@@ -14,6 +14,14 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+// The interner does not use these yet.
+#[allow(dead_code)]
+mod exact;
+#[allow(dead_code)]
+mod slots;
+#[allow(unused_imports)]
+pub(super) use exact::{Exact, ExactWorker, Usage};
+
 const SHARD_BITS: u32 = 8;
 /// Mixed hash and file offset, both native-endian. Offset zero marks a free
 /// slot, since no frame starts there.
@@ -86,6 +94,29 @@ fn mix(mut x: u64) -> u64 {
     x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
     x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
     x ^ (x >> 31)
+}
+
+fn varint(out: &mut Vec<u8>, mut value: u64) {
+    while value >= 0x80 {
+        out.push(value as u8 | 0x80);
+        value >>= 7;
+    }
+    out.push(value as u8);
+}
+
+fn parse(bytes: &mut &[u8]) -> Result<u64> {
+    let mut value = 0;
+    for shift in (0..64).step_by(7) {
+        let (&byte, rest) = bytes
+            .split_first()
+            .ok_or_else(|| eyre!("truncated index key"))?;
+        *bytes = rest;
+        value |= u64::from(byte & 0x7f) << shift;
+        if byte < 0x80 {
+            return Ok(value);
+        }
+    }
+    Err(eyre!("invalid integer in the index"))
 }
 
 fn shard(key: u64) -> usize {
@@ -167,7 +198,7 @@ impl Table {
 
 /// Maps a zeroed file that has no name. The mapping alone keeps it alive, and
 /// the kernel frees its space on unmap or exit.
-fn map_scratch(dir: &Path, bytes: usize) -> Result<MmapMut> {
+pub(super) fn map_scratch(dir: &Path, bytes: usize) -> Result<MmapMut> {
     let mut file = unnamed_file(dir)?;
     reserve(&mut file, bytes)?;
     // SAFETY: the file was created exclusively with owner-only permissions
