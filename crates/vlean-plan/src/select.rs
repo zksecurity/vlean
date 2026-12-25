@@ -303,7 +303,7 @@ impl Source {
         self.recorder.declarations().len()
     }
     pub fn new(path: &Path) -> Result<Self> {
-        let (recorder, metadata) = Recorder::load(BufReader::new(File::open(path)?))?;
+        let (recorder, metadata) = Recorder::load(File::open(path)?)?;
         Ok(Self {
             present: HashSet::new(),
             cores: metadata.cores,

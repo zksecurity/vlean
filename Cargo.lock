@@ -2634,7 +2634,6 @@ dependencies = [
  "sha2",
  "vlean-cert",
  "vlean-circuit",
- "vlean-coverage",
  "vlean-hash",
  "vlean-import",
  "vlean-join",

@@ -3,9 +3,12 @@
 use eyre::{ensure, Result};
 use std::{
     collections::HashSet,
-    io::BufRead,
+    io::{BufReader, Read},
     sync::{atomic::AtomicUsize, Arc},
 };
+mod archive;
+pub use archive::{Archive, Batch};
+use sha2::Digest;
 use vlean_cert::Certificate;
 use vlean_import::Import;
 use vlean_trace::{
@@ -54,6 +57,7 @@ pub struct Metadata {
 }
 
 pub struct Recorder {
+    input_sha256: [u8; 32],
     env: Env,
     next: usize,
     decls: Arc<[Declaration]>,
@@ -61,9 +65,13 @@ pub struct Recorder {
 }
 
 impl Recorder {
-    pub fn load(reader: impl BufRead) -> Result<(Self, Metadata)> {
+    pub fn load(reader: impl Read) -> Result<(Self, Metadata)> {
+        let mut input = archive::Hashed {
+            inner: reader,
+            hash: Default::default(),
+        };
         let (mut env, mut decls, mut s) =
-            env::load_with_import(reader).map_err(eyre::Report::msg)?;
+            env::load_with_import(BufReader::new(&mut input)).map_err(eyre::Report::msg)?;
         let cores = (0..s.decls.len())
             .map(|i| vlean_hash::to_u32s(&s.core(i as u32)))
             .collect();
@@ -88,6 +96,7 @@ impl Recorder {
         );
         Ok((
             Self {
+                input_sha256: input.hash.finalize().into(),
                 env,
                 next: 0,
                 decls: decls.into(),
@@ -185,3 +194,6 @@ impl Recorder {
         result
     }
 }
+
+mod workers;
+pub use workers::{Job, Recorded};
