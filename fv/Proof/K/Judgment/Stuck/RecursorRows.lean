@@ -1,7 +1,8 @@
-import Proof.K.Judgment.Stuck.Premises
+import Proof.K.Judgment.Stuck.Ranked
 
 /-! Interpretation of the three recursor Stuck rows. The major's
-position is recovered from the two Concat reads and the checked snoc. -/
+position is recovered from the two Concat reads and the checked snoc.
+Each declaration record is read at a rank below the rank of the row. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Stuck
@@ -16,11 +17,19 @@ local infixl:70 " *ₑ " => Swirl.Expr.mul
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
-  {d : Decoders} {Γ : Context} {r : Frame}
+  {d : Decoders} {Γ : Context} {r : Frame} {m : LevelNorm.Member}
+
+/-- A declaration record is available when its rank descends from the row's. -/
+private theorem below (h : Active params events m r) {gate : Swirl.Expr} {parent rank : Nat} {P : Prop}
+    (read : (cell r.cur rank).val < 2 ^ 28 ∧ ((cell r.cur rank).val < (cell r.cur parent).val → P))
+    (own : LevelNorm.natural m.selector parent ∈ m.splits) (split : child gate parent rank ∈ m.splits)
+    (on : total params r gate = 1) : P :=
+  read.2 (smaller h own split on read.1)
 
 theorem recMany_row (h : Active params events recMany r)
     (store : Store key params pvs heights traces events d) (spines : Spine.ReadsSpine d traces events)
-    (concat : ReadsConcat d traces events) (reads : ReadsDeclarations Γ d events)
+    (concat : ReadsConcat d traces events)
+    (reads : RankedDeclarations Γ d events (cell r.cur 198).val)
     (routing : Routing key params pvs traces events) (ranges : Normal.checkStuckRanks key = true)
     (earlier : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 198).val)
     (stuckEarlier : Normal.StuckBelow (d.reading traces) Γ events (cell r.cur 198).val) :
@@ -38,7 +47,8 @@ theorem recMany_row (h : Active params events recMany r)
   have recPublic := reads.publicSlot (h.request (message := [c 142, k 0]) (by decide))
   obtain ⟨prefixLen, _⟩ := h.arrayLength store (start := 135) (by decide)
   obtain ⟨indexLen, _⟩ := h.arrayLength store (start := 86) (by decide)
-  have data := reads.recData (h.request (message := [c 142, c 139, c 90, c 203]) (by decide))
+  have data := below h (gate := c 5) (reads.recData (h.request (message := [c 142, c 139, c 90, c 203]) (by decide)))
+    (by decide) (by decide) h.live
   have beforeMajor : args (a 45) = args (a 135) ++ args (a 86) :=
     concat (h.request (message := [c 135, c 86, c 45]) (by decide))
   have throughMajor := array_snoc h store (start := 176) (prior := 45) (entry := 108) (by decide)
@@ -74,7 +84,9 @@ theorem recMany_row (h : Active params events recMany r)
   change ((7, a 14 :: a 15 :: L.cols r.cur 16 22), (1 : F)) ∈ events at indSlot
   rw [show a 15 = 4 from h.column (col := 15) (rhs := k 4) (by decide)] at indSlot
   have familyPublic := reads.publicSlot (h.request (message := [c 14, k 0]) (by decide))
-  have familyData := reads.indData (h.request (message := [c 14, c 132, c 129, c 126, c 166, c 224]) (by decide))
+  have familyData := below h (gate := c 5)
+    (reads.indData (h.request (message := [c 14, c 132, c 129, c 126, c 166, c 224]) (by decide)))
+    (by decide) (by decide) h.live
   have family : RecursorRows.Family Γ.1 Γ.2 (Recursive.buses (Recursive.Full Γ.1 Γ.2))
       (expr (a 108)) (expr (a 52)) (d.slot (a 14)) (a 132).val (a 129).val (a 126).val (a 166).val :=
     ⟨_, _, _, infer, reduceType, familySpine,
@@ -89,7 +101,8 @@ theorem recMany_row (h : Active params events recMany r)
 
 theorem recOne_row (h : Active params events recOne r)
     (store : Store key params pvs heights traces events d) (spines : Spine.ReadsSpine d traces events)
-    (concat : ReadsConcat d traces events) (reads : ReadsDeclarations Γ d events)
+    (concat : ReadsConcat d traces events)
+    (reads : RankedDeclarations Γ d events (cell r.cur 253).val)
     (routing : Routing key params pvs traces events) (ranges : Normal.checkStuckRanks key = true)
     (level : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
     (earlier : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 253).val)
@@ -108,7 +121,8 @@ theorem recOne_row (h : Active params events recOne r)
   have recPublic := reads.publicSlot (h.request (message := [c 185, k 0]) (by decide))
   obtain ⟨prefixLen, _⟩ := h.arrayLength store (start := 178) (by decide)
   obtain ⟨indexLen, _⟩ := h.arrayLength store (start := 95) (by decide)
-  have data := reads.recData (h.request (message := [c 185, c 182, c 99, c 258]) (by decide))
+  have data := below h (gate := c 6) (reads.recData (h.request (message := [c 185, c 182, c 99, c 258]) (by decide)))
+    (by decide) (by decide) h.live
   have beforeMajor : args (a 54) = args (a 178) ++ args (a 95) :=
     concat (h.request (message := [c 178, c 95, c 54]) (by decide))
   have throughMajor := array_snoc h store (start := 231) (prior := 54) (entry := 148) (by decide)
@@ -145,15 +159,22 @@ theorem recOne_row (h : Active params events recOne r)
   change ((7, a 14 :: a 15 :: L.cols r.cur 16 22), (1 : F)) ∈ events at indSlot
   rw [show a 15 = 4 from h.column (col := 15) (rhs := k 4) (by decide)] at indSlot
   have familyPublic := reads.publicSlot (h.request (message := [c 14, k 0]) (by decide))
-  have familyData := reads.indData (h.request (message := [c 14, c 175, c 172, c 166, c 209, c 279]) (by decide))
+  have familyData := below h (gate := c 6)
+    (reads.indData (h.request (message := [c 14, c 175, c 172, c 166, c 209, c 279]) (by decide)))
+    (by decide) (by decide) h.live
   have family : RecursorRows.Family Γ.1 Γ.2 (Recursive.buses (Recursive.Full Γ.1 Γ.2))
       (expr (a 148)) (expr (a 61)) (d.slot (a 14)) (a 175).val (a 172).val (a 166).val (a 209).val :=
     ⟨_, _, _, infer, reduceType, familySpine,
       reads.inductiveSlot indSlot (.inl ⟨_, _, _, _, familyData⟩), familyPublic, familyData⟩
   rw [show (a 166).val = 1 from congrArg Fin.val (h.column (col := 166) (rhs := k 1) (by decide))] at family
-  have ctor := reads.ctorOf (h.request (message := [c 102, c 14, k 0]) (by decide))
   have ctorPublic := reads.publicSlot (h.request (message := [c 102, k 0]) (by decide))
-  have ctorData := reads.ctorData (h.request (message := [c 102, c 175, c 169, c 284]) (by decide))
+  have ctorSent : ((85, [a 102, a 175, a 169, a 284]), (1 : F)) ∈ events :=
+    h.request (message := [c 102, c 175, c 169, c 284]) (by decide)
+  have ctorBelow : (a 284).val < (a 253).val :=
+    smaller h (gate := c 6) (by decide) (by decide) h.live (reads.ctorData ctorSent).1
+  have ctorData := (reads.ctorData ctorSent).2 ctorBelow
+  have ctor := reads.ctorOf (h.request (message := [c 102, c 14, k 0]) (by decide))
+    ⟨_, _, _, ctorSent, ctorBelow⟩
   have pos : 0 < (a 169).val := by
     have diff := h.bound (s := ⟨c 6, k (-1) +ₑ c 169, 287, 288⟩) (by decide) h.live
     have eq : total params r (k (-1) +ₑ c 169) = a 169 - 0 - 1 := by
@@ -223,7 +244,8 @@ theorem recOne_row (h : Active params events recOne r)
 
 theorem recOpaque_row (h : Active params events recOpaque r)
     (store : Store key params pvs heights traces events d) (spines : Spine.ReadsSpine d traces events)
-    (concat : ReadsConcat d traces events) (reads : ReadsDeclarations Γ d events)
+    (concat : ReadsConcat d traces events)
+    (reads : RankedDeclarations Γ d events (cell r.cur 150).val)
     (routing : Routing key params pvs traces events) (ranges : Normal.checkStuckRanks key = true)
     (earlier : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 150).val)
     (stuckEarlier : Normal.StuckBelow (d.reading traces) Γ events (cell r.cur 150).val) :
@@ -241,7 +263,8 @@ theorem recOpaque_row (h : Active params events recOpaque r)
   have recPublic := reads.publicSlot (h.request (message := [c 94, k 0]) (by decide))
   obtain ⟨prefixLen, _⟩ := h.arrayLength store (start := 87) (by decide)
   obtain ⟨indexLen, _⟩ := h.arrayLength store (start := 37) (by decide)
-  have data := reads.recData (h.request (message := [c 94, c 91, c 41, c 155]) (by decide))
+  have data := below h (gate := c 7) (reads.recData (h.request (message := [c 94, c 91, c 41, c 155]) (by decide)))
+    (by decide) (by decide) h.live
   have beforeMajor : args (a 21) = args (a 87) ++ args (a 37) :=
     concat (h.request (message := [c 87, c 37, c 21]) (by decide))
   have throughMajor := array_snoc h store (start := 128) (prior := 21) (entry := 75) (by decide)
@@ -281,7 +304,11 @@ theorem recOpaque_row (h : Active params events recOpaque r)
       sent stuckEarlier
   have rk (on : isK = true) : Γ.2.recK (d.slot (a 94)) (a 84).val (a 169).val := by
     rw [on] at kBit
-    exact reads.recK (gated_request h (gate := c 164) (msg := [c 94, c 84, c 169]) (by decide) kBit)
+    change a 164 = 1 at kBit
+    have live : a 7 = 1 := h.live
+    exact below h (gate := c 7 *ₑ c 164)
+      (reads.recK (gated_request h (gate := c 164) (msg := [c 94, c 84, c 169]) (by decide) kBit))
+      (by decide) (by decide) (by change a 7 * a 164 = 1; rw [live, kBit]; decide)
   have mustThm (off : isK = false) : isThm = true := by
     cases isThm with
     | true => rfl

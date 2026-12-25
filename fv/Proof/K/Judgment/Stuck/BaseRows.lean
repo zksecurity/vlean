@@ -1,4 +1,4 @@
-import Proof.K.Judgment.Stuck.Premises
+import Proof.K.Judgment.Stuck.Ranked
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Stuck
@@ -12,7 +12,7 @@ local infixl:65 " -ₑ " => Swirl.Expr.sub
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
-  {d : Decoders} {Γ : Context} {r : Frame}
+  {d : Decoders} {Γ : Context} {r : Frame} {limit : Nat}
 
 theorem fvar_row (h : Active params events fvar r)
     (store : Store key params pvs heights traces events d) (spines : Spine.ReadsSpine d traces events) :
@@ -29,7 +29,7 @@ theorem fvar_row (h : Active params events fvar r)
 
 theorem const_row (h : Active params events const r)
     (store : Store key params pvs heights traces events d) (spines : Spine.ReadsSpine d traces events)
-    (reads : ReadsDeclarations Γ d events) :
+    (reads : RankedDeclarations Γ d events limit) :
     Recursive.Stuck (Recursive.Full Γ.1 Γ.2) (readExpr d traces (cell r.cur 60)) true := by
   have spine := h.spine spines (e := 60) (head := 45) (args := 14) (by decide)
   rw [Normal.const_read store (h.expr (by decide)) (h.column (col := 46) (rhs := k 3) (by decide)),
@@ -75,7 +75,7 @@ theorem proj_row (h : Active params events proj r)
 
 theorem quot_row (h : Active params events quot r)
     (store : Store key params pvs heights traces events d) (spines : Spine.ReadsSpine d traces events)
-    (concat : ReadsConcat d traces events) (reads : ReadsDeclarations Γ d events)
+    (concat : ReadsConcat d traces events) (reads : RankedDeclarations Γ d events limit)
     (routing : Routing key params pvs traces events) (ranges : Normal.checkStuckRanks key = true)
     (earlier : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 111).val)
     (stuckEarlier : Normal.StuckBelow (d.reading traces) Γ events (cell r.cur 111).val) :
@@ -134,7 +134,7 @@ theorem quot_row (h : Active params events quot r)
 
 theorem succ_row (h : Active params events succ r)
     (store : Store key params pvs heights traces events d)
-    (reader : d.readLevels = Arrays.readLevels traces) (reads : ReadsDeclarations Γ d events)
+    (reader : d.readLevels = Arrays.readLevels traces) (reads : RankedDeclarations Γ d events limit)
     (routing : Routing key params pvs traces events) (ranges : Normal.checkStuckRanks key = true)
     (earlier : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 77).val)
     (stuckEarlier : Normal.StuckBelow (d.reading traces) Γ events (cell r.cur 77).val) :

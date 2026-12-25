@@ -1,4 +1,4 @@
-import Proof.K.Judgment.Normal.Premises
+import Proof.K.Judgment.Normal.Ranked
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Normal
@@ -15,7 +15,7 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
 theorem partial_rec_row (h : Active params events partialRec r)
     (store : Store key params pvs heights traces events d)
     (spines : Spine.ReadsSpine d traces events) (slots : ReadsSlots Γ.1 d events)
-    (pub : ReadsPublic Γ.1 d events) (data : ReadsRecData Γ.1 d events) :
+    (pub : ReadsPublic Γ.1 d events) (data : RankedRecData Γ.1 d events (cell r.cur 69).val) :
     Recursive.Normal (Recursive.Full Γ.1 Γ.2) (readExpr d traces (cell r.cur 36)) (cell r.cur 54).val := by
   have spine := h.spine spines (e := 36) (head := 45) (args := 5) (by decide)
   have constant := const_read store (h.expr (start := 45) (by decide))
@@ -25,8 +25,10 @@ theorem partial_rec_row (h : Active params events partialRec r)
   have kind : (cell r.cur 13) = 6 := h.column (rhs := k 6) (by decide)
   have recursor := slots.recursor (i := (cell r.cur 12)) (kind := (cell r.cur 13)) (tail := L.cols r.cur 14 22) slot kind
   have publicSlot := pub (i := (cell r.cur 12)) (h.request (bus := 127) (message := [c 12, k 0]) (by decide))
-  have counts := data (i := (cell r.cur 12)) (nparams := (cell r.cur 60)) (indices := (cell r.cur 57)) (rank := (cell r.cur 74))
+  have ⟨rankBound, read⟩ := data (i := (cell r.cur 12)) (nparams := (cell r.cur 60)) (indices := (cell r.cur 57)) (rank := (cell r.cur 74))
     (h.request (bus := 81) (message := [c 12, c 60, c 57, c 74]) (by decide))
+  have counts := read (h.child_lt (parent := 69) (child := 74) (lo := 75) (hi := 76)
+    (by decide) (by decide) rankBound)
   have ⟨length, lenBound⟩ := h.arrayLength store (start := 5) (by decide)
   have diff := h.bound (s := ⟨c 2, .add (.add (.mul (c 9) (k (-1))) (c 57)) (c 60), 77, 78⟩)
     (by decide) h.live

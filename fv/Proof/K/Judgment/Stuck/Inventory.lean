@@ -89,7 +89,8 @@ def recMany : Member := provider 5 189 1 198
     recMajorRed.request 5, need 5 148 [c 99, k 1, c 212], need 5 19 [c 108, c 117, c 215],
     recTypeRed.request 5, need 5 15 [c 52, c 68, c 61], record 5 3 68 9,
     record 5 7 14 24, need 5 127 [c 14, k 0], need 5 84 [c 14, c 132, c 129, c 126, c 166, c 224]]
-  [recMajorRed.split 5 198, child (c 5) 198 212, child (c 5) 198 215, recTypeRed.split 5 198]
+  [recMajorRed.split 5 198, child (c 5) 198 212, child (c 5) 198 215, recTypeRed.split 5 198,
+    child (c 5) 198 203, child (c 5) 198 224]
 
 def oneMajorRed : OptionalRed := ⟨148, 139, 261, 264, false⟩
 def oneTypeRed : OptionalRed := ⟨157, 61, 273, 276, false⟩
@@ -118,7 +119,8 @@ def recOne : Member := provider 6 244 1 253
     gated 6 (c 292) 4 (c 126 :: (List.range' 310 6).map c)]
   [oneMajorRed.split 6 253, child (c 6) 253 267, child (c 6) 253 270, oneTypeRed.split 6 253,
     natural 6 169, ⟨c 6, .add (k (-1)) (c 169), 287, 288⟩,
-    child (c 6 *ₑ c 292) 253 293, oneSortRed.split 6 253]
+    child (c 6 *ₑ c 292) 253 293, oneSortRed.split 6 253,
+    child (c 6) 253 258, child (c 6) 253 279, child (c 6) 253 284]
 
 def opaqueMajorRed : OptionalRed := ⟨75, 47, 158, 161, false⟩
 def recOpaque : Member := provider 7 141 1 150
@@ -136,7 +138,8 @@ def recOpaque : Member := provider 7 141 1 150
     gated 7 (c 164) 83 [c 94, c 84, c 169], need 7 15 [c 47, c 63, c 56],
     gated 7 (c 165) 3 (c 63 :: (List.range' 172 8).map c),
     gated 7 (c 165) 7 (c 173 :: (List.range' 180 23).map c)]
-  [opaqueMajorRed.split 7 150, child (c 7 *ₑ complement 165) 150 166]
+  [opaqueMajorRed.split 7 150, child (c 7 *ₑ complement 165) 150 166,
+    child (c 7) 150 155, child (c 7 *ₑ c 164) 150 169]
 
 def quotRed : OptionalRed := ⟨63, 54, 120, 123, false⟩
 def quot : Member := provider 8 102 1 111

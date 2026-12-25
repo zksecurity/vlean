@@ -46,15 +46,14 @@ private theorem stuck_row {r : Frame} (h : Active params events stuck r)
     rw [bit] at sent
     exact Equality.base (Γ := Γ) (.normal_stuck _ _ true mode (earlier (neutral := true) lt sent))
 
-/-- The Normal step takes only lower-rank recursive judgments. The shape
-and spine premises use unranked store observations. -/
+/-- The Normal step takes only lower-rank recursive judgments and
+recursor data. The shape and spine premises use unranked store observations. -/
 theorem step (store : Store key params pvs heights traces events d)
     (inventory : checkInventory key = true) (ranges : checkStuckRanks key = true)
     (spines : Spine.ReadsSpine d traces events)
     (shapes : Equality.ShapeGuards (d.reading traces) Γ events)
     (slots : ReadsSlots Γ.1 d events) (pub : ReadsPublic Γ.1 d events)
-    (data : ReadsRecData Γ.1 d events)
-    {i stage rank : F}
+    {i stage rank : F} (data : RankedRecData Γ.1 d events rank.val)
     (sent : ((155, [i, stage, rank]), (1 : F)) ∈ events)
     (normEarlier : Below (d.reading traces) Γ events rank.val)
     (stuckEarlier : StuckBelow (d.reading traces) Γ events rank.val) :
@@ -73,20 +72,23 @@ theorem step (store : Store key params pvs heights traces events d)
   · exact proj_row h store spines slots normEarlier (fun req => rank_bound store.batch inventory req)
 
 /-- Assemble the unchanged `Conversion.ReadsNormal` interface from an
-evaluated batch. Only projection invokes the Normal induction hypothesis. -/
+evaluated batch. Only projection invokes the Normal induction hypothesis.
+Every provider rank is below `2 ^ 28`, so that cut covers all recursor data
+read by the rows. -/
 theorem readsNormal (store : Store key params pvs heights traces events d)
     (inventory : checkInventory key = true) (ranges : checkStuckRanks key = true)
     (spines : Spine.checkInventory key = true)
     (shapes : Equality.ShapeGuards (d.reading traces) Γ events)
     (slots : ReadsSlots Γ.1 d events) (pub : ReadsPublic Γ.1 d events)
-    (data : ReadsRecData Γ.1 d events)
+    (data : RankedRecData Γ.1 d events (2 ^ 28))
     (stuckEarlier : StuckBelow (d.reading traces) Γ events (2 ^ 28)) :
     Conversion.ReadsNormal (d.reading traces) Γ events := by
   have spineReads : Spine.ReadsSpine d traces events := Spine.readsSpine store spines
   intro i stage rank sent
   induction n : rank.val using Nat.strong_induction_on generalizing i stage rank with
   | ind _ ih =>
-    refine step store inventory ranges spineReads shapes slots pub data sent ?_
+    refine step store inventory ranges spineReads shapes slots pub
+      (data.mono (rank_bound store.batch inventory sent).le) sent ?_
       (fun lt req => stuckEarlier (lt.trans (rank_bound store.batch inventory sent)) req)
     intro child mode k lt req
     exact ih _ (n ▸ lt) req rfl

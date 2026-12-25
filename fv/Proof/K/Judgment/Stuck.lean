@@ -15,15 +15,15 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {d : Decoders} {Γ : Context}
 
 /-- All eight bus 148 providers are interpreted with the existing Core
-constructors. Declaration hypotheses apply only to unit store reads. -/
+constructors. Declaration hypotheses apply only to unit store reads, and
+ranked records are used only below the rank of the request. -/
 theorem step (store : Store key params pvs heights traces events d)
     (inventory : checkInventory key = true) (ranges : Normal.checkStuckRanks key = true)
     (spineLayout : Spine.checkInventory key = true) (concatLayout : checkConcat key = true)
     (judgments : JudgmentRouting.checkInventory key = true) (ranks : Ranks.checkProviderInventory key = true)
     (level : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
     (arrayReader : d.readLevels = Arrays.readLevels traces)
-    (reads : ReadsDeclarations Γ d events)
-    {i rank : F} {neutral : Bool}
+    {i rank : F} {neutral : Bool} (reads : RankedDeclarations Γ d events rank.val)
     (sent : ((148, [i, if neutral then 1 else 0, rank]), (1 : F)) ∈ events)
     (earlier : Point.Below key params pvs traces events (d.reading traces) Γ rank.val)
     (stuckEarlier : Normal.StuckBelow (d.reading traces) Γ events rank.val) :
