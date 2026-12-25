@@ -101,6 +101,19 @@ impl Recorder {
     /// Record every addressable unit. Multiple workers intern their own units.
     /// Final IDs follow export order regardless of which worker finished first.
     pub fn export(&self, path: &Path, workers: usize) -> Result<Stats> {
+        self.export_with_index_limit(path, workers, u64::MAX)
+    }
+
+    /// Like [`Self::export`], with an additional limit in bytes on the
+    /// anonymous memory used for lookup slots. A limit of zero puts every
+    /// slot table in a scratch file. File cache, key buffers, the import and
+    /// active certificates are outside this limit.
+    pub fn export_with_index_limit(
+        &self,
+        path: &Path,
+        workers: usize,
+        index_bytes: u64,
+    ) -> Result<Stats> {
         let count = self.declarations().len();
         ensure!(
             count > 0 && workers > 0,
@@ -118,7 +131,7 @@ impl Recorder {
         let bytes = crate::memory_headroom_mib()
             .unwrap_or(1024)
             .saturating_mul(1 << 20);
-        let interner = intern::Interner::new(dir, bytes / 5 * 2)?;
+        let interner = intern::Interner::new(dir, index_bytes.min(bytes / 5 * 2))?;
         let verbose = std::env::var_os("VLEAN_RECORD_PROGRESS").is_some();
         // With a single recording worker the calling thread would otherwise
         // sit idle until layout. Let it index the preceding unit, as in the

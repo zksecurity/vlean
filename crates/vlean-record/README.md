@@ -81,6 +81,24 @@ file. The remaining scratch files hold temporary handle mappings and staged
 records. They live in the output directory and are unlinked immediately. Only
 the finished graph is needed for reading.
 
+Use `--index-mib N` to lower the slot budget. For example, the following
+command keeps up to 8 GiB of slots in anonymous memory. Use zero to back all
+slot tables with files. In Rust, `Recorder::export_with_index_limit` takes
+the limit in bytes. Both settings produce the same graph as the default.
+
+```sh
+zstd -dc library.ndjson.zst | target/release/vlean-record - library.vreg 8 --index-mib 8192
+```
+
+The slot budget covers one part of memory use. The importer streams lines but
+keeps the expression store and declaration interfaces available for random
+access. Workers release each certificate after encoding it. The exporter
+keeps segment metadata and resolves lists in memory during final layout.
+File-backed pages also count towards RSS while cached. If the index exceeds
+the page cache, lookups can turn into random reads. Prefer a local SSD for
+the output directory. With `VLEAN_RECORD_PROGRESS=1`, the end of recording
+reports total slot bytes (`slots`) and anonymous slot bytes (`slots_in_ram`).
+
 The scheduler delays new admissions when the estimated memory of active
 certificates reaches 20% of the starting headroom, using 2 KiB per live row.
 This estimate does not cap total memory. Units already running may grow, and

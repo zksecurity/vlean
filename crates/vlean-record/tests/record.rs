@@ -158,6 +158,37 @@ fn compare_with_replay(d: &Derivation) -> Result<()> {
 }
 
 #[test]
+fn disk_backed_slots_preserve_the_graph() -> Result<()> {
+    let tmp = output("disk-slots")?;
+    let input = tmp.0.join("input.ndjson");
+    fs::write(&input, INPUT)?;
+    let expected = tmp.0.join("expected.vreg");
+    let (recorder, _) = Recorder::load(INPUT)?;
+    recorder.export(&expected, 1)?;
+
+    let path = tmp.0.join("disk.vreg");
+    let run = |limit: &str| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_vlean-record"))
+            .arg(&input)
+            .arg(&path)
+            .args(["2", "--index-mib", limit])
+            .env("VLEAN_RECORD_PROGRESS", "1")
+            .output()
+    };
+    for bad in ["-1", "18446744073709551615"] {
+        assert!(!run(bad)?.status.success());
+        assert!(!path.exists());
+    }
+    let result = run("0")?;
+    let log = String::from_utf8_lossy(&result.stderr);
+    assert!(result.status.success(), "{log}");
+    assert!(log.contains("slots_in_ram: 0,"), "{log}");
+    assert_eq!(fs::read(path)?, fs::read(expected)?);
+    assert_eq!(fs::read_dir(tmp.0.as_path())?.count(), 3);
+    Ok(())
+}
+
+#[test]
 fn graphs_are_exact_connected_and_independent_of_workers() -> Result<()> {
     use sha2::{Digest, Sha256};
     for (name, input) in [
