@@ -339,10 +339,6 @@ impl KernelRun {
     ) -> Result<Prepared> {
         let vk = &keys.vk;
         let t = JobTimings::default();
-        let cert = match streamed {
-            Some(accepted) => accepted.certificate,
-            None => t.measure("input_read", || b.certificate(root))?,
-        };
         let mut details = BTreeMap::new();
         let mut start = Instant::now();
         let ranges = if check {
@@ -350,14 +346,25 @@ impl KernelRun {
         } else {
             RangeTables::Device
         };
-        let traces = t.measure("trace", || {
-            keys.circuit
-                .compact_traces_profiled(cert, vk, ranges, |phase| {
-                    let now = Instant::now();
-                    details.insert(phase, now.duration_since(start).as_secs_f64());
-                    start = now;
-                })
-        })?;
+        let mark = |phase| {
+            let now = Instant::now();
+            details.insert(phase, now.duration_since(start).as_secs_f64());
+            start = now;
+        };
+        let traces = match streamed {
+            Some(accepted) => t.measure("trace", || {
+                drop(accepted.certificate);
+                accepted.measured.compact(&keys.circuit, vk, ranges, mark)
+            })?,
+            None => {
+                let cert = t.measure("input_read", || b.certificate(root))?;
+                let mut mark = mark;
+                mark("input_read");
+                t.measure("trace", || {
+                    keys.circuit.compact_traces_profiled(cert, vk, ranges, mark)
+                })?
+            }
+        };
         println!(
             "{}",
             json!({"event":"kernel_witness","index":index,"phase_seconds":details})

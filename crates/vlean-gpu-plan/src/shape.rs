@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use vlean_cert::Certificate;
 use vlean_circuit::{Engine, KernelCircuit, SC};
-use vlean_gpu_witness::KernelTraces;
+use vlean_gpu_witness::kernel::witness::{self, Measured};
 
 /// Reserve for the resident proving key, the driver and pool fragmentation.
 const DEVICE_RESERVE_MIB: u64 = 2048;
@@ -176,15 +176,14 @@ impl Kernel {
         certificate: Certificate,
         budget: Budget,
         published: usize,
-    ) -> Result<(Shape, Load)> {
+    ) -> Result<(Shape, Load, Measured)> {
         // A level of an import path is hashed in two halves. An export is hashed as a core, a
         // leaf and two tree nodes.
         let depth = 2 + u64::from(usize::BITS - published.leading_zeros());
         let hashes =
             8 * certificate.exports.len() as u64 + 2 * depth * certificate.imports.len() as u64;
-        let dims = self
-            .circuit
-            .measure_dimensions_owned(certificate, &self.vk)?;
+        let measured = witness::measure(&self.circuit, certificate, &self.vk)?;
+        let dims = &measured.dimensions;
         let params = &self.vk.inner.params;
         let height_limit = 1usize << (params.l_skip + params.n_stack);
         let height = dims.iter().map(|&(_, height, _)| height).max().unwrap_or(0);
@@ -219,6 +218,6 @@ impl Kernel {
             height: height as f64 / height_limit as f64,
             link: hashes as f64 / LINK_HASHES as f64,
         };
-        Ok((shape, load))
+        Ok((shape, load, measured))
     }
 }

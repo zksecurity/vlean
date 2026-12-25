@@ -101,7 +101,6 @@ impl KernelTraces for KernelCircuit {
         certificate: vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
     ) -> eyre::Result<Vec<(usize, usize, usize)>> {
-        check_certificate(&certificate)?;
         witness::measure_dimensions(self, certificate, vk)
     }
 }

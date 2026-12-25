@@ -1597,6 +1597,23 @@ pub fn measure_dimensions(
     certificate: Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
 ) -> Result<Vec<(usize, usize, usize)>> {
+    Ok(measure(circuit, certificate, vk)?.dimensions)
+}
+
+/// The compact input rows already produced while sizing a candidate. Keeping
+/// them for the selected batch avoids a second normalization, hashing pass,
+/// rule walk and generation of scope and axiom tables.
+pub struct Measured {
+    pub dimensions: Vec<(usize, usize, usize)>,
+    witness: Witness,
+}
+
+pub fn measure(
+    circuit: &KernelCircuit,
+    certificate: Certificate,
+    vk: &MultiStarkVerifyingKey<SC>,
+) -> Result<Measured> {
+    super::check_certificate(&certificate)?;
     let (cert, mut witness) = prepare(certificate, &mut |_| ())?;
     let counts = witness.generate_streamed(circuit, &cert, vk, &[Bus::Compress])?;
     let mut dimensions = Vec::new();
@@ -1615,7 +1632,36 @@ pub fn measure_dimensions(
     if !inputs.is_empty() {
         account(circuit.tables().len() + 2, height(inputs.len()));
     }
-    Ok(dimensions)
+    Ok(Measured {
+        dimensions,
+        witness,
+    })
+}
+
+impl Measured {
+    pub fn compact(
+        self,
+        circuit: &KernelCircuit,
+        vk: &MultiStarkVerifyingKey<SC>,
+        ranges: RangeTables,
+        mut mark: impl FnMut(&'static str),
+    ) -> Result<CompactTraces> {
+        let mut traces = self.witness.collect(circuit);
+        drop(self);
+        mark("expand");
+        // Scope and axiom tables are already present, so count them once
+        // together with the other tables.
+        let counts = interactions::collect_for(vk, &traces, ranges);
+        mark("count_lookups");
+        if ranges == RangeTables::Host {
+            for (air, bits) in RANGES {
+                traces[air] = Some(range_trace(bits));
+            }
+        }
+        let (compact, missing) = finish_compact(circuit, vk, traces, counts, &mut mark)?;
+        super::check_providers(&missing)?;
+        Ok(compact)
+    }
 }
 
 /// The traces and the lookups left without a provider. For tests.
@@ -1665,9 +1711,18 @@ pub(super) fn build_compact(
     ranges: RangeTables,
     log: &mut impl FnMut(&'static str),
 ) -> Result<(CompactTraces, interactions::LookupCounts)> {
-    let (mut traces, mut counts) =
-        build_tables(circuit, certificate, vk, |_, _, _| (), ranges, log)?;
+    let (traces, counts) = build_tables(circuit, certificate, vk, |_, _, _| (), ranges, log)?;
     log("release_inputs");
+    finish_compact(circuit, vk, traces, counts, log)
+}
+
+fn finish_compact(
+    circuit: &KernelCircuit,
+    vk: &MultiStarkVerifyingKey<SC>,
+    mut traces: Traces,
+    mut counts: interactions::LookupCounts,
+    log: &mut impl FnMut(&'static str),
+) -> Result<(CompactTraces, interactions::LookupCounts)> {
     let poseidon = PoseidonRequests::take(vk, &mut counts)?;
     log("poseidon_requests");
     assign_multiplicities(circuit, vk, &mut traces, &mut counts);

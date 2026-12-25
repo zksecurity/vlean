@@ -89,6 +89,8 @@ pub struct AcceptedBatch {
     /// [`Plan::kernel_key`] of the plan.
     pub kernel_key: Words,
     pub budget: Budget,
+    /// Rows from the exact shape measurement of the accepted certificate.
+    pub measured: vlean_gpu_witness::kernel::witness::Measured,
 }
 
 type Accept<'a> = &'a mut dyn FnMut(AcceptedBatch) -> Result<()>;
@@ -273,6 +275,7 @@ struct Cut {
     end: usize,
     certificate: Arc<Certificate>,
     shape: Shape,
+    measured: Option<vlean_gpu_witness::kernel::witness::Measured>,
     load: Load,
     /// The replay of the certificate, if it already started.
     replay: Option<Replay>,
@@ -290,7 +293,7 @@ struct Planner<'a> {
     /// Padded cells for each distinct row, from the last measurement.
     cells: u64,
     certificates: Certificates,
-    consumer: Accept<'a>,
+    consumer: Option<Accept<'a>>,
     unsynced: files::Unsynced,
     phases: Phases,
     /// Shared with every running replay.
@@ -383,7 +386,7 @@ impl Planner<'_> {
             .then(|| Replay::start(&certificate, &self.running))
             .transpose()?;
         let copy = phases.measure("copy", || Certificate::clone(&certificate));
-        let (shape, load) = phases.measure("measure", || {
+        let (shape, load, measured) = phases.measure("measure", || {
             self.kernel.measure(copy, self.budget, published)
         })?;
         if !load.fits() {
@@ -393,6 +396,7 @@ impl Planner<'_> {
             end,
             certificate,
             shape,
+            measured: self.consumer.is_some().then_some(measured),
             load,
             replay,
         }))
@@ -499,17 +503,20 @@ impl Planner<'_> {
         );
         self.batches.push(batch.clone());
         self.layout.push(entries);
-        let accepted = AcceptedBatch {
-            index,
-            batch,
-            // The replay has ended, so this is the only reference.
-            certificate: Arc::unwrap_or_clone(cut.certificate),
-            kernel_key: h::to_u32s(&self.kernel.vk().pre_hash),
-            budget: self.budget,
-        };
-        phases
-            .measure("consumer", || (self.consumer)(accepted))
-            .wrap_err_with(|| format!("consume batch {index}"))?;
+        if let Some(consumer) = self.consumer.as_mut() {
+            let accepted = AcceptedBatch {
+                measured: cut.measured.expect("streamed rows"),
+                index,
+                batch,
+                // The replay has ended, so this is the only reference.
+                certificate: Arc::unwrap_or_clone(cut.certificate),
+                kernel_key: h::to_u32s(&self.kernel.vk().pre_hash),
+                budget: self.budget,
+            };
+            phases
+                .measure("consumer", || consumer(accepted))
+                .wrap_err_with(|| format!("consume batch {index}"))?;
+        }
         self.phases.merge(&phases);
         Ok(())
     }
@@ -621,7 +628,7 @@ pub fn plan(registry: &Path, export: &Path, output: &Path, budget: Budget) -> Re
         &staged.dir,
         budget,
         Certificates::Persist,
-        &mut |_| Ok(()),
+        None,
     )?;
     check_absent(output)?;
     fs::rename(&staged.dir, output).wrap_err_with(|| format!("create {}", output.display()))?;
@@ -656,10 +663,10 @@ pub fn plan_stream(
         output,
         budget,
         certificates,
-        &mut |batch| {
+        Some(&mut |batch| {
             *keep = true;
             accept(batch)
-        },
+        }),
     )?;
     sync_parent(output)?;
     report(output, &plan, &phases, clock);
@@ -667,13 +674,13 @@ pub fn plan_stream(
 }
 
 /// Write a sealed plan to the directory `dir`.
-fn fill(
+fn fill<'a>(
     registry: &Path,
     export: &Path,
-    dir: &Path,
+    dir: &'a Path,
     budget: Budget,
     certificates: Certificates,
-    consumer: Accept<'_>,
+    consumer: Option<Accept<'a>>,
 ) -> Result<(Plan, Phases)> {
     let clock = Instant::now();
     let mut phases = Phases::default();
