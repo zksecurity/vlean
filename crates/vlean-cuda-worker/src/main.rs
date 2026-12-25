@@ -179,6 +179,10 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool) -> Result<()> {
     metrics::set_global_recorder(recorder).map_err(|e| eyre!("install metrics recorder: {e}"))?;
     let run = KernelRun::open(work, shard)?;
     let assigned = run.assigned();
+    let jobs = std::env::var("VLEAN_GPU_PREPARE_JOBS")
+        .map_or(Ok(1), |s| s.parse::<usize>())
+        .wrap_err("invalid VLEAN_GPU_PREPARE_JOBS")?;
+    ensure!(jobs > 0, "VLEAN_GPU_PREPARE_JOBS must be positive");
     let shard = format!("{}/{}", shard.0, shard.1);
     let open_seconds = start.elapsed().as_secs_f64();
     let keygen = Instant::now();
@@ -188,7 +192,7 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool) -> Result<()> {
         json!({"event": "cuda_worker", "work_dir": work, "shard": shard,
             "batches": run.batches(), "assigned": assigned.len(),
             "visible_devices": std::env::var("CUDA_VISIBLE_DEVICES").ok(),
-            "threads": rayon::current_num_threads(),
+            "threads": rayon::current_num_threads(), "prepare_jobs":jobs,
             "open_seconds": open_seconds, "keygen_seconds": keygen.elapsed().as_secs_f64(),
         })
     );
@@ -202,8 +206,8 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool) -> Result<()> {
     let setup_seconds = start.elapsed().as_secs_f64();
     let (mut proved, mut reused) = (0, 0);
     let mut phases = BTreeMap::<_, f64>::new();
-    let result: Result<()> = assigned.iter().try_for_each(|&index| {
-        let batch = run.prove(index, &keys, |traces, timings| {
+    let result: Result<()> = run.schedule(&keys, jobs, |index, prepared| {
+        let batch = run.prove(index, &keys, prepared, |traces, timings| {
             device.prove(index, traces, timings, &tracer)
         })?;
         *(if batch.created {

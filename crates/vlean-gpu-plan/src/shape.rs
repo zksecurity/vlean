@@ -29,6 +29,17 @@ pub struct Budget {
     pub host_mib: u64,
 }
 
+impl Shape {
+    /// Estimated host reservation for one batch, including the fixed overhead.
+    pub fn host_mib(self) -> u64 {
+        HOST_RESERVE_MIB
+            + self
+                .padded_cells
+                .saturating_mul(HOST_CELL_BYTES)
+                .div_ceil(1 << 20)
+    }
+}
+
 impl Budget {
     pub fn validate(self) -> Result<()> {
         ensure!(
@@ -139,10 +150,6 @@ impl Kernel {
         DEVICE_RESERVE_MIB + (self.memory.estimate(counts).total as u64).div_ceil(1 << 20)
     }
 
-    fn host_mib(shape: Shape) -> u64 {
-        HOST_RESERVE_MIB + (shape.padded_cells * HOST_CELL_BYTES).div_ceil(1 << 20)
-    }
-
     /// Rows that fill the memory budgets if a row costs no more than `cells` padded cells.
     pub fn rows(&self, budget: Budget, cells: u64) -> u64 {
         let (mut low, mut high) = (0, u64::MAX >> 16);
@@ -153,9 +160,7 @@ impl Kernel {
                 gkr_leaves: 0,
                 interaction_slots: 0,
             };
-            if self.device_mib(shape) <= budget.device_mib
-                && Self::host_mib(shape) <= budget.host_mib
-            {
+            if self.device_mib(shape) <= budget.device_mib && shape.host_mib() <= budget.host_mib {
                 low = middle;
             } else {
                 high = middle - 1;
@@ -184,7 +189,7 @@ impl Kernel {
         let height_limit = 1usize << (params.l_skip + params.n_stack);
         let height = dims.iter().map(|&(_, height, _)| height).max().unwrap_or(0);
         let shape = Shape::from_dimensions(&self.vk, dims.iter().copied());
-        let (device_mib, host_mib) = (self.device_mib(shape), Self::host_mib(shape));
+        let (device_mib, host_mib) = (self.device_mib(shape), shape.host_mib());
         // The verifier requires each sum to stay strictly below its threshold.
         let interactions = self
             .vk

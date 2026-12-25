@@ -8,8 +8,8 @@ use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{
-    cell::RefCell,
-    collections::BTreeMap,
+    cell::{Cell, RefCell},
+    collections::{BTreeMap, VecDeque},
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     os::unix::fs::OpenOptionsExt,
@@ -22,12 +22,16 @@ use vlean_gpu_witness::{kernel::poseidon::CompactTraces, KernelTraces};
 use vlean_join::Vk;
 
 #[derive(Default)]
-pub struct JobTimings(RefCell<BTreeMap<&'static str, f64>>);
+pub struct JobTimings {
+    phases: RefCell<BTreeMap<&'static str, f64>>,
+    // Service time before job() began. Queue wait is excluded.
+    prepared_seconds: Cell<f64>,
+}
 impl JobTimings {
     pub fn measure<T>(&self, name: &'static str, f: impl FnOnce() -> T) -> T {
         let start = Instant::now();
         let value = f();
-        *self.0.borrow_mut().entry(name).or_default() += start.elapsed().as_secs_f64();
+        *self.phases.borrow_mut().entry(name).or_default() += start.elapsed().as_secs_f64();
         value
     }
 }
@@ -60,6 +64,11 @@ pub struct KernelRun {
     plan: Plan,
     assigned: Vec<usize>,
     _lock: File,
+}
+
+pub struct Prepared {
+    traces: CompactTraces,
+    timings: JobTimings,
 }
 
 pub struct Summary {
@@ -149,11 +158,12 @@ fn job(
         t.measure("self_verify", || check(&proof))?;
         t.measure("output_write", || publish(dest, &proof))?;
     }
-    let phase_seconds = t.0.into_inner();
+    let phase_seconds = t.phases.into_inner();
+    let seconds = start.elapsed().as_secs_f64() + t.prepared_seconds.get();
     println!(
         "{}",
         json!({"event":"job","stage":stage,"index":index,"created":created,
-        "success":true,"phase_seconds":phase_seconds,"seconds":start.elapsed().as_secs_f64()})
+        "success":true,"phase_seconds":phase_seconds,"seconds":seconds})
     );
     Ok(Summary {
         created,
@@ -213,17 +223,99 @@ impl KernelRun {
         &self.assigned
     }
 
-    pub fn prove(
+    fn prepare(&self, index: usize, keys: &KernelKeys) -> Result<Prepared> {
+        let b = &self.plan.batches[index];
+        let vk = &keys.vk;
+        let t = JobTimings::default();
+        let cert = t.measure("input_read", || b.certificate(&self.root))?;
+        let mut details = BTreeMap::new();
+        let mut start = Instant::now();
+        let traces = t.measure("trace", || {
+            keys.circuit.compact_traces_profiled(cert, vk, |phase| {
+                let now = Instant::now();
+                details.insert(phase, now.duration_since(start).as_secs_f64());
+                start = now;
+            })
+        })?;
+        println!(
+            "{}",
+            json!({"event":"kernel_witness","index":index,"phase_seconds":details})
+        );
+        ensure!(
+            Shape::from_dimensions(vk, traces.dimensions()) == b.shape,
+            "trace shape differs from GPU plan"
+        );
+        Ok(Prepared { traces, timings: t })
+    }
+
+    /// The CUDA context stays on the calling thread. Only missing witnesses can
+    /// be prepared ahead of it. Charge every queued job through the end of proof
+    /// generation, including jobs that may need to repair a damaged cache.
+    pub fn schedule(
         &self,
-        index: usize,
         keys: &KernelKeys,
-        prove: impl FnOnce(CompactTraces, &JobTimings) -> Result<Proof<SC>>,
-    ) -> Result<Summary> {
-        ensure!(self.assigned.binary_search(&index).is_ok(), "wrong shard");
+        jobs: usize,
+        mut consume: impl FnMut(usize, Option<Prepared>) -> Result<()>,
+    ) -> Result<()> {
+        ensure!(jobs > 0, "expected at least one preparation job");
         ensure!(
             self.plan.kernel_key == vlean_hash::to_u32s(&keys.vk.pre_hash),
             "K key differs from planned key"
         );
+        let budget = self.plan.budget.host_mib;
+        let mut next = self.assigned.iter().copied().peekable();
+        std::thread::scope(|scope| {
+            let mut queue = VecDeque::new();
+            let mut free = budget;
+            loop {
+                while queue.len() < jobs {
+                    let Some(&index) = next.peek() else { break };
+                    let batch = &self.plan.batches[index];
+                    let cost = batch.shape.host_mib();
+                    ensure!(
+                        cost <= budget,
+                        "K batch {index} exceeds the plan's host budget"
+                    );
+                    if cost > free {
+                        break;
+                    }
+                    next.next();
+                    free -= cost;
+                    let task = if jobs == 1 || Plan::kernel_proof(&self.root, batch).try_exists()? {
+                        None
+                    } else {
+                        Some(
+                            std::thread::Builder::new()
+                                .stack_size(vlean_gpu_plan::STACK)
+                                .spawn_scoped(scope, move || self.prepare(index, keys))?,
+                        )
+                    };
+                    queue.push_back((index, cost, task));
+                }
+                let Some((index, cost, task)) = queue.pop_front() else {
+                    return Ok(());
+                };
+                let prepared = task
+                    .map(|task| {
+                        task.join()
+                            .map_err(|_| eyre!("K witness {index} panicked"))?
+                    })
+                    .transpose()
+                    .wrap_err_with(|| format!("prepare K batch {index}"))?;
+                consume(index, prepared)?;
+                free += cost;
+            }
+        })
+    }
+
+    pub fn prove(
+        &self,
+        index: usize,
+        keys: &KernelKeys,
+        prepared: Option<Prepared>,
+        prove: impl FnOnce(CompactTraces, &JobTimings) -> Result<Proof<SC>>,
+    ) -> Result<Summary> {
+        ensure!(self.assigned.binary_search(&index).is_ok(), "wrong shard");
         let b = &self.plan.batches[index];
         let dest = Plan::kernel_proof(&self.root, b);
         let vk = &keys.vk;
@@ -244,24 +336,18 @@ impl KernelRun {
                 verify(vk, p)
             },
             |t| {
-                let cert = t.measure("input_read", || b.certificate(&self.root))?;
-                let mut details = BTreeMap::new();
-                let mut start = Instant::now();
-                let traces = t.measure("trace", || {
-                    keys.circuit.compact_traces_profiled(cert, vk, |phase| {
-                        let now = Instant::now();
-                        details.insert(phase, now.duration_since(start).as_secs_f64());
-                        start = now;
-                    })
-                })?;
-                println!(
-                    "{}",
-                    json!({"event":"kernel_witness","index":index,"phase_seconds":details})
-                );
-                ensure!(
-                    Shape::from_dimensions(vk, traces.dimensions()) == b.shape,
-                    "trace shape differs from GPU plan"
-                );
+                let ready = match prepared {
+                    Some(ready) => {
+                        t.prepared_seconds
+                            .set(ready.timings.phases.borrow().values().sum());
+                        ready
+                    }
+                    None => self.prepare(index, keys)?,
+                };
+                for (phase, seconds) in ready.timings.phases.into_inner() {
+                    *t.phases.borrow_mut().entry(phase).or_default() += seconds;
+                }
+                let traces = ready.traces;
                 prove(traces, t)
             },
         )
