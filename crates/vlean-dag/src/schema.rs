@@ -68,7 +68,7 @@ tables! {
     UnitStores ["providers", "run", "object"],
     /// Consecutive local IDs `(seq + i) * providers + tag`.
     UnitRuns ["seq", "tag", "len"],
-    /// Global IDs in the order given by the runs.
+    /// Graph IDs in the order given by the runs.
     UnitObjects ["object"],
 }
 
@@ -120,7 +120,16 @@ macro_rules! codes {
 }
 
 codes! {
-    /// What an operand of a row means: a global ID or a number.
+    /// The kind of declaration in an opening.
+    OpeningKind {
+        Axiom, Definition, Theorem, Opaque, Inductive, Constructor,
+        Recursor, Quot, QuotMk, QuotLift, QuotInd,
+    }
+    /// The role of the slot in the unit that opens it.
+    OpeningRole { Imported, Admitted, Private }
+    /// The first word of each pair in an opening's name component list.
+    NameTag { Str, Num }
+    /// What an operand of a row means: a graph ID or a number.
     Kind {
         Expression, Level, ExpressionArray, LevelArray,
         /// A row of `Symbols`. The unit's store has the opening.

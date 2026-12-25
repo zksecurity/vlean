@@ -29,7 +29,7 @@ pub struct Field {
 pub struct Shape {
     pub rule: String,
     pub fields: Vec<Field>,
-    /// Global IDs of the rows. Row `rows.start + i` is record `i` of the
+    /// Graph IDs of the rows. Row `rows.start + i` is record `i` of the
     /// table `TableId::Rows(shape)`.
     pub rows: Range<u64>,
 }
@@ -80,7 +80,7 @@ impl Source {
     }
 }
 
-/// An exact rule instance with global operands.
+/// An exact rule instance with graph operands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     /// Index into [`Dag::shapes`].
@@ -106,7 +106,7 @@ pub struct Store {
     pub providers: u64,
     /// First sequence number, tag and length.
     pub runs: Vec<[u64; 3]>,
-    /// Global IDs in stored order.
+    /// Graph IDs in stored order.
     pub objects: Vec<u64>,
 }
 
@@ -608,7 +608,7 @@ impl Reader {
         self.values(Table::UnitRoots, roots)
     }
 
-    /// The local objects of a unit and their global IDs.
+    /// The local objects of a unit and their graph IDs.
     pub fn store(&mut self, unit: u64, kind: StoreKind) -> Result<Store> {
         ensure!(unit < self.dag.units(), "unit {unit} outside the graph");
         let i = unit * 6 + kind.code();
@@ -721,6 +721,8 @@ impl Reader {
             }
             Openings => {
                 self.refer(Symbols, r[0])?;
+                crate::OpeningKind::from_code(r[1])?;
+                crate::OpeningRole::from_code(r[8])?;
                 self.refer(Expressions, r[3])?;
                 if let Some(value) = optional(r[4]) {
                     self.refer(Expressions, value)?;

@@ -18,23 +18,10 @@ use vlean_cert::{
     Import, Level, LevelArray, LevelNode, NameComponent, RuleInstance, Slot, SlotKind, SlotRole,
     Store,
 };
-use vlean_dag::{self as dag, ExpressionTag, Kind, LevelTag, StoreKind, Table};
+use vlean_dag::{
+    self as dag, ExpressionTag, Kind, LevelTag, NameTag, OpeningKind, OpeningRole, StoreKind, Table,
+};
 use vlean_refcheck::dependencies::RowDependencies;
-
-/// The position in this list is the code in the file.
-pub(super) const SLOT_KINDS: [SlotKind; 11] = [
-    SlotKind::Axiom,
-    SlotKind::Definition,
-    SlotKind::Theorem,
-    SlotKind::Opaque,
-    SlotKind::Inductive,
-    SlotKind::Constructor,
-    SlotKind::Recursor,
-    SlotKind::Quot,
-    SlotKind::QuotMk,
-    SlotKind::QuotLift,
-    SlotKind::QuotInd,
-];
 
 /// A translation of the IDs of each `Kind` that has local IDs.
 #[derive(Default)]
@@ -417,22 +404,31 @@ impl Encoder {
     }
 
     fn opening(&mut self, symbol: Word, slot: &Slot) -> Result<u64> {
-        let kind = SLOT_KINDS
-            .iter()
-            .position(|kind| *kind == slot.kind)
-            .context("unknown slot kind")?;
+        let kind = match slot.kind {
+            SlotKind::Axiom => OpeningKind::Axiom,
+            SlotKind::Definition => OpeningKind::Definition,
+            SlotKind::Theorem => OpeningKind::Theorem,
+            SlotKind::Opaque => OpeningKind::Opaque,
+            SlotKind::Inductive => OpeningKind::Inductive,
+            SlotKind::Constructor => OpeningKind::Constructor,
+            SlotKind::Recursor => OpeningKind::Recursor,
+            SlotKind::Quot => OpeningKind::Quot,
+            SlotKind::QuotMk => OpeningKind::QuotMk,
+            SlotKind::QuotLift => OpeningKind::QuotLift,
+            SlotKind::QuotInd => OpeningKind::QuotInd,
+        };
         let mut components = Vec::new();
         for part in &slot.name_components {
             let (tag, text) = match part {
-                NameComponent::Str(text) => (0, text),
-                NameComponent::Num(text) => (1, text),
+                NameComponent::Str(text) => (NameTag::Str, text),
+                NameComponent::Num(text) => (NameTag::Num, text),
             };
-            components.extend([Plain(tag), self.text(text.as_bytes().into())]);
+            components.extend([Plain(tag.code()), self.text(text.as_bytes().into())]);
         }
         let (role, rank) = match slot.role {
-            SlotRole::Imported => (0, 0),
-            SlotRole::Admitted { rank } => (1, rank),
-            SlotRole::Private { rank } => (2, rank),
+            SlotRole::Imported => (OpeningRole::Imported, 0),
+            SlotRole::Admitted { rank } => (OpeningRole::Admitted, rank),
+            SlotRole::Private { rank } => (OpeningRole::Private, rank),
         };
         let value = slot
             .value
@@ -440,14 +436,14 @@ impl Encoder {
             .transpose()?;
         let record = [
             symbol,
-            Plain(kind as u64),
+            Plain(kind.code()),
             Plain(slot.u),
             self.get(Kind::Expression, slot.ty)?,
             Optional(Table::Expressions, value),
             Ref(Table::Digests, self.digest(&slot.name)),
             Ref(Table::Lists, self.list(components)),
             self.get(Kind::AxiomSet, slot.ax)?,
-            Plain(role),
+            Plain(role.code()),
             Plain(rank),
         ];
         Ok(self.record(Table::Openings, record))

@@ -5,7 +5,8 @@ use eyre::{ensure, Result};
 use sha2::{Digest, Sha256};
 use std::{fs::File, ops::Range, os::unix::fs::FileExt, path::Path, sync::Arc};
 
-const PARTITIONED: &[u8; 8] = b"VLEANPT1";
+/// Magic for a library containing more than one graph.
+pub const PARTITIONED_MAGIC: &[u8; 8] = b"VLEANPT1";
 const HEADER: usize = 8 + 8 + 8 + 32;
 
 /// Append one graph per consecutive range of admission units to an empty file.
@@ -27,7 +28,7 @@ pub fn write_library(
         return append(file, 0..units);
     }
     let mut header = [0; HEADER];
-    header[..8].copy_from_slice(PARTITIONED);
+    header[..8].copy_from_slice(PARTITIONED_MAGIC);
     header[8..16].copy_from_slice(&(units as u64).to_le_bytes());
     header[16..24].copy_from_slice(&(size as u64).to_le_bytes());
     header[24..].copy_from_slice(&input);
@@ -73,7 +74,7 @@ impl Library {
                 partitions: vec![dag],
             });
         }
-        ensure!(&header[..8] == PARTITIONED, "unknown library format");
+        ensure!(&header[..8] == PARTITIONED_MAGIC, "unknown library format");
         let mut left = u64::from_le_bytes(header[8..16].try_into()?);
         let size = u64::from_le_bytes(header[16..24].try_into()?);
         ensure!(0 < size && size < left, "invalid partition size");

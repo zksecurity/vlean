@@ -1,13 +1,16 @@
 //! From global records to the exact certificate of a unit.
-use super::{encode::Ids, encode::SLOT_KINDS, Derivation, Objects, Premise, Premises, Provider};
+use super::{encode::Ids, Derivation, Objects, Premise, Premises, Provider};
 use eyre::{bail, ensure, ContextCompat, OptionExt, Result};
 use rustc_hash::FxHashMap;
 use vlean_cert::{
     ArrayNode, AxiomSet, Certificate, ExprNode, Expression, ExpressionArray, Field, Fields, Id,
-    Import, Level, LevelArray, LevelNode, NameComponent, Row, RuleInstance, Slot, SlotRole, Store,
-    Stores,
+    Import, Level, LevelArray, LevelNode, NameComponent, Row, RuleInstance, Slot, SlotKind,
+    SlotRole, Store, Stores,
 };
-use vlean_dag::{ExpressionTag, Kind, LevelTag, Reader, Source, StoreKind, Table};
+use vlean_dag::{
+    ExpressionTag, Kind, LevelTag, NameTag, OpeningKind, OpeningRole, Reader, Source, StoreKind,
+    Table,
+};
 
 struct Decoder<'a> {
     ids: Ids,
@@ -162,18 +165,26 @@ impl Decoder<'_> {
         ensure!(rest.is_empty(), "invalid name components");
         let components = components.iter().map(|&[tag, text]| {
             let text = self.reader.string(text)?;
-            Ok(match flag(tag)? {
-                false => NameComponent::Str(text),
-                true => NameComponent::Num(text),
+            Ok(match NameTag::from_code(tag)? {
+                NameTag::Str => NameComponent::Str(text),
+                NameTag::Num => NameComponent::Num(text),
             })
         });
         Ok(Slot {
             name_components: components.collect::<Result<_>>()?,
-            kind: usize::try_from(r[1])
-                .ok()
-                .and_then(|kind| SLOT_KINDS.get(kind))
-                .context("invalid slot kind")?
-                .clone(),
+            kind: match OpeningKind::from_code(r[1])? {
+                OpeningKind::Axiom => SlotKind::Axiom,
+                OpeningKind::Definition => SlotKind::Definition,
+                OpeningKind::Theorem => SlotKind::Theorem,
+                OpeningKind::Opaque => SlotKind::Opaque,
+                OpeningKind::Inductive => SlotKind::Inductive,
+                OpeningKind::Constructor => SlotKind::Constructor,
+                OpeningKind::Recursor => SlotKind::Recursor,
+                OpeningKind::Quot => SlotKind::Quot,
+                OpeningKind::QuotMk => SlotKind::QuotMk,
+                OpeningKind::QuotLift => SlotKind::QuotLift,
+                OpeningKind::QuotInd => SlotKind::QuotInd,
+            },
             u: r[2],
             ty: self.ids.get(Kind::Expression, r[3])?,
             value: match r[4].checked_sub(1) {
@@ -182,11 +193,10 @@ impl Decoder<'_> {
             },
             name: self.reader.digest(r[5])?,
             ax: self.ids.get(Kind::AxiomSet, r[7])?,
-            role: match r[8] {
-                0 => SlotRole::Imported,
-                1 => SlotRole::Admitted { rank: r[9] },
-                2 => SlotRole::Private { rank: r[9] },
-                role => bail!("invalid slot role {role}"),
+            role: match OpeningRole::from_code(r[8])? {
+                OpeningRole::Imported => SlotRole::Imported,
+                OpeningRole::Admitted => SlotRole::Admitted { rank: r[9] },
+                OpeningRole::Private => SlotRole::Private { rank: r[9] },
             },
         })
     }

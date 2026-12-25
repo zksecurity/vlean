@@ -137,6 +137,26 @@ One table for each rule shape follows.
   several local IDs. It is zero for the first one.
 - Objects only refer to earlier objects of their own table.
 
+### Objects and declarations
+
+- `Levels` and `Expressions` store the operands of `LevelTag` and
+  `ExpressionTag` in order, with zeros in unused fields. The `loose`, `fvars`
+  and `params` columns hold the loose bound variable range, free variable
+  bound and universe parameter bound. Array entries extend a prefix by one.
+- `AxiomSets.digest` indexes `Digests`. A nonzero opening points to a list
+  of digest IDs, including the empty list for the opened empty set.
+- Public symbols have `private = 0` and a name digest ID. For private
+  symbols, `name` holds the unit ID and `ordinal` distinguishes its slots.
+  An opening has an `OpeningKind`, universe parameter count, type expression
+  ID, optional value expression ID, name digest ID, component list ID, axiom
+  set ID, `OpeningRole` and admission rank (zero for imports). Each component
+  uses two list items, a `NameTag` followed by a UTF-8 text ID.
+- An import holds the symbol ID and digest IDs of the address, info and
+  axioms. The `fields` list contains triples of field name text ID, `Kind`
+  and value. The value is a number for `Natural`, a digest ID for `Digest`
+  or a list of digest IDs for `Digests`. The `rules` list holds digest IDs
+  of recursor rules. The two bind flags are 0 or 1.
+
 ### Rows
 
 A *shape* is a rule with a list of fields. Row IDs are contiguous by shape: row
