@@ -30,6 +30,7 @@ struct Progress {
     completed: usize,
     occurrences: u64,
     elapsed: [Duration; 4],
+    paused: Duration,
 }
 
 /// In-flight declaration. Dropping an unfinished job cancels dispatch, even
@@ -70,7 +71,9 @@ impl Schedule {
                     finished: false,
                 });
             }
+            let start = Instant::now();
             p = self.changed.wait(p).unwrap();
+            p.paused += start.elapsed();
         }
         None
     }
@@ -92,8 +95,8 @@ impl Job<'_> {
                 let prefix = p.active.first().copied().unwrap_or(p.next);
                 let [emit, replay, encode, intern] = p.elapsed.map(|d| d.as_secs_f64());
                 eprintln!(
-                    "Recorded {}/{} units (prefix {prefix}), {} occurrences in {:.3}s (worker seconds: emit {emit:.2}, replay {replay:.2}, encode {encode:.2}, intern {intern:.2})",
-                    p.completed, self.queue.count, p.occurrences, start.elapsed().as_secs_f64()
+                    "Recorded {}/{} units (prefix {prefix}), {} occurrences in {:.3}s (worker seconds: emit {emit:.2}, replay {replay:.2}, encode {encode:.2}, intern {intern:.2}, waiting for memory {:.2})",
+                    p.completed, self.queue.count, p.occurrences, start.elapsed().as_secs_f64(), p.paused.as_secs_f64()
                 );
             }
         }
