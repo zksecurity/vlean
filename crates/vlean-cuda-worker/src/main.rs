@@ -4,7 +4,9 @@
 //! here. `CUDA_VISIBLE_DEVICES` selects the device. The CUDA allocator picks it before `main`, so
 //! it has to be set before the process starts.
 use eyre::{ensure, eyre, Result, WrapErr};
-use metrics::{Counter, Gauge, Histogram, Key, KeyName, Metadata, Recorder, SharedString, Unit};
+use metrics::{
+    Counter, Gauge, GaugeFn, Histogram, Key, KeyName, Metadata, Recorder, SharedString, Unit,
+};
 use openvm_cuda_backend::{
     data_transporter::transport_matrix_h2d_row, BabyBearPoseidon2GpuEngine, GpuBackend,
 };
@@ -36,7 +38,20 @@ use vlean_prove::kernel::interactions::Traces;
 
 /// The allocator publishes its peak only as a metric. Keep that gauge and drop everything else.
 #[derive(Default)]
-struct PeakRecorder(Arc<AtomicU64>);
+struct PeakRecorder(Arc<PhasePeaks>);
+
+/// OpenVM resets the peak at phase boundaries. A final gauge reading alone
+/// would report only the memory used since the last reset.
+#[derive(Default)]
+struct PhasePeaks(AtomicU64);
+
+impl GaugeFn for PhasePeaks {
+    fn increment(&self, _: f64) {}
+    fn decrement(&self, _: f64) {}
+    fn set(&self, bytes: f64) {
+        self.0.fetch_max(bytes as u64, Ordering::Relaxed);
+    }
+}
 
 impl Recorder for PeakRecorder {
     fn describe_counter(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
@@ -61,11 +76,11 @@ impl Recorder for PeakRecorder {
 struct Device {
     engine: BabyBearPoseidon2GpuEngine,
     key: DeviceMultiStarkProvingKey<GpuBackend>,
-    peak: Arc<AtomicU64>,
+    peak: Arc<PhasePeaks>,
 }
 
 impl Device {
-    fn new(keys: &KernelKeys, peak: Arc<AtomicU64>) -> Result<Self> {
+    fn new(keys: &KernelKeys, peak: Arc<PhasePeaks>) -> Result<Self> {
         let pk = keys.proving_key();
         let start = Instant::now();
         let engine = BabyBearPoseidon2GpuEngine::new(pk.params.clone());
@@ -85,6 +100,7 @@ impl Device {
     }
 
     fn prove(&self, index: usize, traces: Traces, timings: &JobTimings) -> Result<Proof<SC>> {
+        self.peak.0.store(0, Ordering::Relaxed);
         let memory = MemTracker::start_and_reset_peak("kernel");
         let public_values: Vec<_> = traces
             .iter()
@@ -108,6 +124,7 @@ impl Device {
             device_synchronize()?;
             Ok(ProvingContext::new(airs))
         })?;
+        memory.emit_metrics_with_label("kernel.upload");
         let proof = timings.measure("prove", || -> Result<_> {
             let proof = self
                 .engine
@@ -120,7 +137,7 @@ impl Device {
         println!(
             "{}",
             json!({"event": "cuda_kernel", "index": index, "active_airs": active, "cells": cells,
-                "device_peak_bytes": f64::from_bits(self.peak.load(Ordering::Relaxed)) as u64,
+                "device_peak_bytes": self.peak.0.load(Ordering::Relaxed),
                 "device_used_bytes": device_memory_used(),
             })
         );
