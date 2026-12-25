@@ -106,7 +106,7 @@ impl Identities {
         INTERNED + self.nodes.insert_full(node).0 as Id
     }
 
-    fn scope_index(&mut self, scope: &[N]) -> u32 {
+    pub fn scope_index(&mut self, scope: &[N]) -> u32 {
         let Hint(last) = self.last_scope;
         if self.scopes.get_index(last).is_none_or(|s| s != scope) {
             let index = match self.scopes.get_index_of(scope) {

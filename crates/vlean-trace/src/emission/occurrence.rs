@@ -18,7 +18,7 @@ impl Recording {
     }
 
     fn record_occurs(&mut self, tc: &TypeChecker<'_>, e: E, block: u64) -> R<u64> {
-        let key = self.key("occurs", &[], vec![e as u64, block]);
+        let key = self.key("occurs", &[], [e as u64, block]);
         if let Some(&bit) = self.memo.get(&key) {
             return Ok(bit);
         }
@@ -75,7 +75,7 @@ impl Recording {
     }
 
     pub(super) fn record_member(&mut self, tc: &TypeChecker<'_>, name: N, block: u64) -> R<u64> {
-        let key = self.key("ind-member", &[], vec![name as u64, block]);
+        let key = self.key("ind-member", &[], [name as u64, block]);
         if let Some(&bit) = self.memo.get(&key) {
             return Ok(bit);
         }

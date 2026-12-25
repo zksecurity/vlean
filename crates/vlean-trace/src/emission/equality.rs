@@ -162,17 +162,13 @@ impl Recording {
     }
 
     /// Whether the `DefEq(a, b)` fact at `rank` holds in eager mode.
-    pub(super) fn strict_fact(&self, a: E, b: E, rank: u64) -> bool {
-        a == b
-            || self.memo.contains_key(&self.key(
-                "strict-defeq",
-                &[],
-                vec![a as u64, b as u64, rank],
-            ))
+    pub(super) fn strict_fact(&mut self, a: E, b: E, rank: u64) -> bool {
+        let key = self.key("strict-defeq", &[], [a as u64, b as u64, rank]);
+        a == b || self.memo.contains_key(&key)
     }
 
     pub(super) fn mark_strict(&mut self, a: E, b: E, rank: u64) {
-        let key = self.key("strict-defeq", &[], vec![a as u64, b as u64, rank]);
+        let key = self.key("strict-defeq", &[], [a as u64, b as u64, rank]);
         self.memo_insert(key, 1);
     }
 

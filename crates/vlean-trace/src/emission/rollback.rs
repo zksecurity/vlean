@@ -287,7 +287,7 @@ mod tests {
         row(&mut r, ty as u64);
         r.expression_array(&[ty]);
         r.level_array(&[0]);
-        let key = r.key("test", &[], vec![1]);
+        let key = r.key("test", &[], [1]);
         r.memo_insert(key.clone(), 7);
         r.memo_array_insert(key.clone(), vec![0]);
         let fv = r.fresh(&mut tc, ty, 0).unwrap();
@@ -312,7 +312,7 @@ mod tests {
                 r.set_constant_rank(99, 6);
                 r.set_constant_rank(100, 7);
                 r.fresh(&mut tc, ty, 3)?;
-                let new = r.key("new", &[], vec![2]);
+                let new = r.key("new", &[], [2]);
                 r.memo_insert(new.clone(), 99);
                 r.memo_array_insert(new, vec![0]);
                 Ok(())
@@ -335,7 +335,7 @@ mod tests {
             row(r, 1);
             r.expression_array(&[1]);
             r.level_array(&[1]);
-            let key = r.key("parent", &[], vec![]);
+            let key = r.key("parent", &[], []);
             r.memo_insert(key, 42);
             let before = r.clone();
             let discarded_e = r.expression_arrays.len() as u64;
@@ -345,7 +345,7 @@ mod tests {
                 row(r, 2);
                 assert_eq!(r.expression_array(&[1, 2]), discarded_e);
                 assert_eq!(r.level_array(&[1, 2]), discarded_l);
-                let key = r.key("child", &[], vec![]);
+                let key = r.key("child", &[], []);
                 r.memo_insert(key, 9);
                 fail()
             });
@@ -374,6 +374,36 @@ mod tests {
         });
         assert!(result.is_err());
         assert_eq!(r, before);
+    }
+
+    #[test]
+    fn a_discarded_scope_leaves_no_memo_entry_for_the_scope_that_takes_its_index() {
+        let mut r = Recording::new();
+        r.set_scope(vec![10]);
+        let kept = r.key("probe", &[], [1]);
+        r.memo_insert(kept.clone(), 1);
+        let mut discarded = None;
+        let failed: R<()> = r.attempt(|r| {
+            r.set_scope(vec![20]);
+            let key = r.key("probe", &[], [1]);
+            assert_ne!(key, kept);
+            r.memo_insert(key.clone(), 2);
+            r.memo_array_insert(key.clone(), vec![2]);
+            discarded = Some(key);
+            fail()
+        });
+        assert!(failed.is_err());
+        assert_eq!(r.key("probe", &[], [1]), kept);
+        r.set_scope(vec![30]);
+        let key = r.key("probe", &[], [1]);
+        assert_eq!(Some(&key), discarded.as_ref());
+        assert!(!r.memo.contains_key(&key) && !r.memo_arrays.contains_key(&key));
+        assert_eq!(r.memo[&kept], 1);
+        // The scope of the rule and its source scope are told apart.
+        r.set_scope(vec![10]);
+        let source = r.key("probe", &[30], [1]);
+        r.set_scope(vec![30]);
+        assert_ne!(r.key("probe", &[10], [1]), source);
     }
 
     #[test]

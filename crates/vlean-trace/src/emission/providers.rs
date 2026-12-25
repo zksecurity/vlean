@@ -22,7 +22,7 @@ const INLINE: usize = 5;
 
 /// Bus arguments. Most facts have few, so only a longer list has its own allocation.
 #[derive(Debug, Clone)]
-enum Args {
+pub(super) enum Args {
     Inline(u8, [u64; INLINE]),
     Heap(Vec<u64>),
 }
@@ -57,6 +57,25 @@ impl Args {
     }
 }
 
+impl FromIterator<u64> for Args {
+    fn from_iter<T: IntoIterator<Item = u64>>(values: T) -> Self {
+        let mut args = Self::new();
+        values.into_iter().for_each(|value| args.push(value));
+        args
+    }
+}
+impl PartialEq for Args {
+    fn eq(&self, other: &Self) -> bool {
+        self.as_slice() == other.as_slice()
+    }
+}
+impl Eq for Args {}
+impl Hash for Args {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.as_slice().iter().for_each(|&arg| state.write_u64(arg));
+    }
+}
+
 /// A bus and its arguments, hashed once for both the lookup and the insertion.
 #[derive(Debug, Clone)]
 pub(crate) struct Fact {
@@ -69,27 +88,19 @@ impl Fact {
     fn new(bus: Bus, args: Args) -> Self {
         let mut hasher = FxHasher::default();
         bus.hash(&mut hasher);
-        for &arg in args.as_slice() {
-            hasher.write_u64(arg);
-        }
+        args.hash(&mut hasher);
         let hash = hasher.finish();
         Self { hash, bus, args }
     }
 
     fn of(bus: Bus, values: &[u64]) -> Self {
-        let mut args = Args::new();
-        for &value in values {
-            args.push(value);
-        }
-        Self::new(bus, args)
+        Self::new(bus, values.iter().copied().collect())
     }
 }
 
 impl PartialEq for Fact {
     fn eq(&self, other: &Self) -> bool {
-        self.hash == other.hash
-            && self.bus == other.bus
-            && self.args.as_slice() == other.args.as_slice()
+        self.hash == other.hash && self.bus == other.bus && self.args == other.args
     }
 }
 impl Eq for Fact {}
@@ -251,7 +262,7 @@ pub(crate) fn conclusion(
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Providers {
-    ids: Identities,
+    pub(super) ids: Identities,
     typed: indexmap::IndexSet<(Bus, u64), FxBuildHasher>,
     facts: IndexMap<Fact, u64, FxBuildHasher>,
 }

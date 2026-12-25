@@ -27,9 +27,7 @@ impl Recording {
     }
 
     fn linsts(&mut self, tc: &mut TypeChecker<'_>, e: E, ps: &[N], ls: &[L]) -> R<E> {
-        let args = std::iter::once(e as u64)
-            .chain(ls.iter().map(|&l| l as u64))
-            .collect();
+        let args = std::iter::once(e as u64).chain(ls.iter().map(|&l| l as u64));
         let key = self.key("linsts", ps, args);
         if let Some(&out) = self.memo.get(&key) {
             return Ok(out as E);
@@ -126,9 +124,7 @@ impl Recording {
 
     /// `LInstLS(l, us) = l'`: the kernel's level `instantiate(l, ps, ls)`.
     fn linstls(&mut self, tc: &mut TypeChecker<'_>, l: L, ps: &[N], ls: &[L]) -> R<L> {
-        let args = std::iter::once(l as u64)
-            .chain(ls.iter().map(|&l| l as u64))
-            .collect();
+        let args = std::iter::once(l as u64).chain(ls.iter().map(|&l| l as u64));
         let key = self.key("linstls", ps, args);
         if let Some(&out) = self.memo.get(&key) {
             return Ok(out as L);
@@ -194,7 +190,7 @@ impl Recording {
     fn linstas(&mut self, tc: &mut TypeChecker<'_>, vs: &[L], ps: &[N], ls: &[L]) -> R<Vec<L>> {
         let vs_id = self.level_array(vs);
         let ls_id = self.level_array(ls);
-        let key = self.key("linstas", ps, vec![vs_id, ls_id]);
+        let key = self.key("linstas", ps, [vs_id, ls_id]);
         if let Some(out) = self.memo_arrays.get(&key) {
             return Ok(out.clone());
         }
@@ -234,7 +230,7 @@ impl Recording {
 
     /// `LOffset(l) = (base, k)`: `l` is `succ^k base` and `base` is not a successor.
     pub(super) fn loffset(&mut self, tc: &TypeChecker<'_>, l: L) -> R<(L, u64)> {
-        let key = self.key("loffset", &[], vec![l as u64]);
+        let key = self.key("loffset", &[], [l as u64]);
         if let Some(&packed) = self.memo.get(&key) {
             return Ok(((packed >> 32) as L, packed & u64::from(u32::MAX)));
         }
@@ -269,7 +265,7 @@ impl Recording {
     pub(super) fn lmaxs(&mut self, tc: &mut TypeChecker<'_>, a: L, b: L) -> R<L> {
         let case = tc.env.store.levels.max_case(a, b);
         let out = tc.env.store.levels.max(a, b);
-        let key = self.key("lmaxs", &[], vec![a as u64, b as u64, out as u64]);
+        let key = self.key("lmaxs", &[], [a as u64, b as u64, out as u64]);
         if self.memo.contains_key(&key) {
             return Ok(out);
         }
@@ -342,7 +338,7 @@ impl Recording {
     pub(super) fn limaxs(&mut self, tc: &mut TypeChecker<'_>, a: L, b: L) -> R<L> {
         let case = tc.env.store.levels.imax_case(a, b);
         let out = tc.env.store.levels.imax(a, b);
-        let key = self.key("limaxs", &[], vec![a as u64, b as u64, out as u64]);
+        let key = self.key("limaxs", &[], [a as u64, b as u64, out as u64]);
         if self.memo.contains_key(&key) {
             return Ok(out);
         }

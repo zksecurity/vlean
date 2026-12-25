@@ -483,7 +483,7 @@ impl Recording {
 
     /// `Normal(e, l)`: the kernel's `whnf_core(e)` with `cheap_proj = (l = 1)` returns `e`.
     pub(super) fn normal(&mut self, tc: &mut TypeChecker<'_>, e: E, l: u64) -> R<u64> {
-        let key = self.key("normal", &[], vec![e as u64, l]);
+        let key = self.key("normal", &[], [e as u64, l]);
         if let Some(&rank) = self.memo.get(&key) {
             return Ok(rank);
         }

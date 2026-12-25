@@ -100,7 +100,7 @@ mod tests {
         let mut r = super::super::Recording::new();
         r.set_scope(vec![10]);
         let failed: crate::tc::R<()> = r.attempt(|r| {
-            let key = r.key("probe", &[], vec![1, 2]);
+            let key = r.key("probe", &[], [1, 2]);
             r.memo_insert(key.clone(), 1);
             r.memo_array_insert(key.clone(), vec![1, 2]);
             assert!(snapshot().journal_entries_peak == 0);
@@ -115,7 +115,7 @@ mod tests {
         assert_eq!(m.cloned_memo_key_allocations, 0);
         assert_eq!(m.live_payload, 0);
         r.attempt(|r| {
-            let key = r.key("probe", &[], vec![3]);
+            let key = r.key("probe", &[], [3]);
             r.memo_insert(key, 2);
             Ok(())
         })

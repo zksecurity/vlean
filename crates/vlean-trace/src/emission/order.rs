@@ -31,7 +31,7 @@ impl Recording {
 
     /// `LLt(a, b)`: the kernel's `is_norm_lt(a, b)`; not applicable when it is false.
     pub(super) fn llt(&mut self, tc: &TypeChecker<'_>, a: L, b: L) -> R<()> {
-        let key = self.key("llt", &[], vec![a as u64, b as u64]);
+        let key = self.key("llt", &[], [a as u64, b as u64]);
         if self.memo.contains_key(&key) {
             return Ok(());
         }
@@ -108,7 +108,7 @@ impl Recording {
 
     /// `LFlat(m, t)`: `t` is a leaf of the `max` tree of `m`.
     fn lflat(&mut self, tc: &TypeChecker<'_>, m: L, t: L) -> R<()> {
-        let key = self.key("lflat", &[], vec![m as u64, t as u64]);
+        let key = self.key("lflat", &[], [m as u64, t as u64]);
         if self.memo.contains_key(&key) {
             return Ok(());
         }
@@ -136,7 +136,7 @@ impl Recording {
 
     /// `LNorm(l) = n`: the kernel's `normalize(l)`.
     pub(super) fn lnorm(&mut self, tc: &mut TypeChecker<'_>, l: L) -> R<L> {
-        let key = self.key("lnorm", &[], vec![l as u64]);
+        let key = self.key("lnorm", &[], [l as u64]);
         if let Some(&n) = self.memo.get(&key) {
             return Ok(n as L);
         }
@@ -314,7 +314,7 @@ impl Recording {
 
     /// `LDom(m, list)` over the leaves of `m`.
     fn ldom(&mut self, tc: &mut TypeChecker<'_>, m: L, list: &[L], id: u64) -> R<()> {
-        let key = self.key("ldom", &[], vec![m as u64, id]);
+        let key = self.key("ldom", &[], [m as u64, id]);
         if self.memo.contains_key(&key) {
             return Ok(());
         }
@@ -346,7 +346,7 @@ impl Recording {
 
     /// `LDomN(m, list)` over the leaves of the normal form `m`.
     fn ldomn(&mut self, tc: &mut TypeChecker<'_>, m: L, list: &[L], id: u64) -> R<()> {
-        let key = self.key("ldomn", &[], vec![m as u64, id]);
+        let key = self.key("ldomn", &[], [m as u64, id]);
         if self.memo.contains_key(&key) {
             return Ok(());
         }
@@ -423,7 +423,7 @@ impl Recording {
     }
 
     fn geq(&mut self, tc: &mut TypeChecker<'_>, u: L, v: L) -> R<u64> {
-        let key = self.key("geq", &[], vec![u as u64, v as u64]);
+        let key = self.key("geq", &[], [u as u64, v as u64]);
         if let Some(&rank) = self.memo.get(&key) {
             return Ok(rank);
         }

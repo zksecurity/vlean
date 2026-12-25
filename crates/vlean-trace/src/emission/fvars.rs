@@ -22,13 +22,16 @@ impl Recording {
     /// Resolve free-variable bounds through explicit mappings and carried types.
     /// Unknown variables are errors, never interpreted as local-context indices.
     pub fn fvb(&self, tc: &TypeChecker<'_>, e: E) -> R<u64> {
+        self.fvb_shared(tc, e, &mut Bounds::default())
+    }
+
+    /// `fvb` for a caller that asks repeatedly while the mappings stay the same.
+    pub(super) fn fvb_shared(&self, tc: &TypeChecker<'_>, e: E, bounds: &mut Bounds) -> R<u64> {
         let store = &tc.env.store;
         if !store.has_fvar(e) {
             return Ok(0);
         }
-        scopes::with_supports(store, |supports| {
-            self.fvb_in(tc, e, supports, &mut Bounds::default())
-        })
+        scopes::with_supports(store, |supports| self.fvb_in(tc, e, supports, bounds))
     }
 
     /// `fvb` sharing the bounds of one pass. Supports only accept: any failed
@@ -256,9 +259,9 @@ impl Recording {
             // so optional premises comparing expressions in one scope agree.
             let key = MemoKey {
                 relation: "binder witness",
-                scope: Vec::new(),
-                source_scope: Vec::new(),
-                args: vec![u64::from(ty), d],
+                scope: u32::MAX,
+                source_scope: u32::MAX,
+                args: [u64::from(ty), d].into_iter().collect(),
             };
             if let Some(&e) = r.memo.get(&key) {
                 return Ok((e as E, d));

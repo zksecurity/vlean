@@ -81,12 +81,14 @@ mod structural;
 mod structure;
 mod typing;
 
+/// Scopes are named by their index in the recording's identities. A rollback that forgets
+/// a scope also forgets every entry made under it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct MemoKey {
     relation: &'static str,
-    scope: Vec<N>,
-    source_scope: Vec<N>,
-    args: Vec<u64>,
+    scope: u32,
+    source_scope: u32,
+    args: providers::Args,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -230,12 +232,18 @@ impl Recording {
         self.scope = scope;
     }
 
-    fn key(&self, relation: &'static str, source_scope: &[N], args: Vec<u64>) -> MemoKey {
+    fn key(
+        &mut self,
+        relation: &'static str,
+        source_scope: &[N],
+        args: impl IntoIterator<Item = u64>,
+    ) -> MemoKey {
+        let ids = &mut self.providers.ids;
         MemoKey {
             relation,
-            scope: self.scope.clone(),
-            source_scope: source_scope.to_vec(),
-            args,
+            source_scope: ids.scope_index(source_scope),
+            scope: ids.scope_index(&self.scope),
+            args: args.into_iter().collect(),
         }
     }
     fn push(
@@ -379,7 +387,7 @@ impl Recording {
         name: &'static str,
         fields: &[(&str, u64)],
     ) -> R<()> {
-        let key = self.key(name, &[], fields.iter().map(|(_, value)| *value).collect());
+        let key = self.key(name, &[], fields.iter().map(|(_, value)| *value));
         if !self.memo.contains_key(&key) {
             self.push_in_scope(name, fields, &[], false, 0, (tc, None))?;
             self.memo_insert(key, 0);

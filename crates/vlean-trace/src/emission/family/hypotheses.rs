@@ -201,7 +201,7 @@ impl Recording {
         let block = self.expression_array(members);
         let params = self.expression_array(arguments);
         let levels = self.level_array(universes);
-        let key = self.key("uniform", &[], vec![e as u64, block, params, levels]);
+        let key = self.key("uniform", &[], [e as u64, block, params, levels]);
         if self.memo.contains_key(&key) {
             return Ok(());
         }

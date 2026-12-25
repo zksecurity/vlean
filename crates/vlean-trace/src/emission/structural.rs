@@ -1,14 +1,27 @@
 use super::*;
 impl Recording {
     pub fn instantiate(&mut self, tc: &mut TypeChecker<'_>, e: E, xs: &[E], k: u32) -> R<E> {
-        self.atomic(|r| r.instantiate_memo(tc, e, xs, k))
+        self.atomic(|r| {
+            // These hold for every subterm that the walk below reaches.
+            if xs.iter().any(|&x| tc.env.store.lbr(x) != 0) {
+                return Err(KernelError::operational("open substitution".into()));
+            }
+            r.fvb(tc, e)?;
+            for &x in xs {
+                r.fvb(tc, x)?;
+            }
+            let s = r.expression_array(xs);
+            r.instantiate_memo(tc, e, (xs, s), k)
+        })
     }
-    fn instantiate_memo(&mut self, tc: &mut TypeChecker<'_>, e: E, xs: &[E], k: u32) -> R<E> {
-        let args = [e as u64, k as u64]
-            .into_iter()
-            .chain(xs.iter().map(|&e| e as u64))
-            .collect();
-        let key = self.key("inst", &[], args);
+    fn instantiate_memo(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        xs: (&[E], u64),
+        k: u32,
+    ) -> R<E> {
+        let key = self.key("inst", &[], [e as u64, k as u64, xs.1]);
         if let Some(&out) = self.memo.get(&key) {
             return Ok(out as E);
         }
@@ -16,16 +29,16 @@ impl Recording {
         self.memo_insert(key, out as u64);
         Ok(out)
     }
-    fn instantiate_uncached(&mut self, tc: &mut TypeChecker<'_>, e: E, xs: &[E], k: u32) -> R<E> {
-        if xs.iter().any(|&x| tc.env.store.lbr(x) != 0) {
-            return Err(KernelError::operational("open substitution".into()));
-        }
-        self.fvb(tc, e)?;
-        for &x in xs {
-            self.fvb(tc, x)?;
-        }
-        let s = self.expression_array(xs);
-        let mut fs = vec![("e", e as u64), ("s", s), ("k", k as u64)];
+    /// `s` is the array of the substitution `xs`.
+    fn instantiate_uncached(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        (xs, s): (&[E], u64),
+        k: u32,
+    ) -> R<E> {
+        let mut fs = Vec::with_capacity(10);
+        fs.extend([("e", e as u64), ("s", s), ("k", k as u64)]);
         let (name, out) = if tc.env.store.lbr(e) <= k {
             ("inst-skip", e)
         } else {
@@ -41,16 +54,16 @@ impl Recording {
                     // The parent did not qualify for inst-skip. Always
                     // recurse into at least one child with the same xs.
                     if tc.env.store.lbr(f) <= k {
-                        let ap = self.instantiate(tc, a, xs, k)?;
+                        let ap = self.instantiate_memo(tc, a, (xs, s), k)?;
                         fs.push(("a_prime", ap as u64));
                         ("inst-app-skip-fn", tc.env.store.app(f, ap))
                     } else if tc.env.store.lbr(a) <= k {
-                        let fp = self.instantiate(tc, f, xs, k)?;
+                        let fp = self.instantiate_memo(tc, f, (xs, s), k)?;
                         fs.push(("f_prime", fp as u64));
                         ("inst-app-skip-arg", tc.env.store.app(fp, a))
                     } else {
-                        let fp = self.instantiate(tc, f, xs, k)?;
-                        let ap = self.instantiate(tc, a, xs, k)?;
+                        let fp = self.instantiate_memo(tc, f, (xs, s), k)?;
+                        let ap = self.instantiate_memo(tc, a, (xs, s), k)?;
                         fs.extend([("f_prime", fp as u64), ("a_prime", ap as u64)]);
                         ("inst-app", tc.env.store.app(fp, ap))
                     }
@@ -60,11 +73,11 @@ impl Recording {
                     let ap = if skip {
                         a
                     } else {
-                        let ap = self.instantiate(tc, a, xs, k)?;
+                        let ap = self.instantiate_memo(tc, a, (xs, s), k)?;
                         fs.push(("A_prime", ap as u64));
                         ap
                     };
-                    let bp = self.instantiate(tc, b, xs, k + 1)?;
+                    let bp = self.instantiate_memo(tc, b, (xs, s), k + 1)?;
                     fs.extend([("A", a as u64), ("b", b as u64), ("b_prime", bp as u64)]);
                     if matches!(tc.env.store.node(e), ExprNode::Lam(..)) {
                         let rule = if skip {
@@ -83,9 +96,9 @@ impl Recording {
                     }
                 }
                 ExprNode::Let(a, v, b) => {
-                    let ap = self.instantiate(tc, a, xs, k)?;
-                    let vp = self.instantiate(tc, v, xs, k)?;
-                    let bp = self.instantiate(tc, b, xs, k + 1)?;
+                    let ap = self.instantiate_memo(tc, a, (xs, s), k)?;
+                    let vp = self.instantiate_memo(tc, v, (xs, s), k)?;
+                    let bp = self.instantiate_memo(tc, b, (xs, s), k + 1)?;
                     fs.extend([
                         ("A", a as u64),
                         ("v", v as u64),
@@ -97,7 +110,7 @@ impl Recording {
                     ("inst-let", tc.env.store.mk(ExprNode::Let(ap, vp, bp)))
                 }
                 ExprNode::Proj(c, i, x) => {
-                    let xp = self.instantiate(tc, x, xs, k)?;
+                    let xp = self.instantiate_memo(tc, x, (xs, s), k)?;
                     fs.extend([
                         ("c", c as u64),
                         ("i", i as u64),
@@ -125,7 +138,7 @@ impl Recording {
         Ok(out)
     }
     pub(super) fn get_expr(&mut self, tc: &TypeChecker<'_>, a: u64, i: usize, e: E) -> R<()> {
-        let key = self.key("get", &[], vec![a, i as u64, e as u64]);
+        let key = self.key("get", &[], [a, i as u64, e as u64]);
         if self.memo.contains_key(&key) {
             return Ok(());
         }
@@ -164,52 +177,56 @@ impl Recording {
         d: u64,
         k: u32,
     ) -> R<E> {
-        self.atomic(|r| r.abstract_vars_memo(tc, e, xs, d, k))
+        self.atomic(|r| {
+            for (j, &x) in xs.iter().enumerate() {
+                if !matches!(tc.env.store.node(x), ExprNode::FVar(_))
+                    || r.fvb(tc, x)? != d + xs.len() as u64 - j as u64
+                {
+                    return Err(KernelError::operational("abstraction telescope".into()));
+                }
+            }
+            let s = r.expression_array(xs);
+            r.abstract_vars_memo(tc, e, (xs, s, d), k, &mut Default::default())
+        })
     }
     fn abstract_vars_memo(
         &mut self,
         tc: &mut TypeChecker<'_>,
         e: E,
-        xs: &[E],
-        d: u64,
+        telescope: (&[E], u64, u64),
         k: u32,
+        bounds: &mut fvars::Bounds,
     ) -> R<E> {
-        let args = [e as u64, d, k as u64]
-            .into_iter()
-            .chain(xs.iter().map(|&e| e as u64))
-            .collect();
-        let key = self.key("abs", &[], args);
+        let (_, s, d) = telescope;
+        let key = self.key("abs", &[], [e as u64, d, k as u64, s]);
         if let Some(&out) = self.memo.get(&key) {
             return Ok(out as E);
         }
-        let out = self.abstract_vars_uncached(tc, e, xs, d, k)?;
+        let out = self.abstract_vars_uncached(tc, e, telescope, k, bounds)?;
         self.memo_insert(key, out as u64);
         Ok(out)
     }
+    /// The telescope is `(xs, s, d)`, with `s` the array of `xs`. No variable is registered
+    /// during the walk, so all of it shares the free-variable bounds.
     fn abstract_vars_uncached(
         &mut self,
         tc: &mut TypeChecker<'_>,
         e: E,
-        xs: &[E],
-        d: u64,
+        telescope: (&[E], u64, u64),
         k: u32,
+        bounds: &mut fvars::Bounds,
     ) -> R<E> {
-        for (j, &x) in xs.iter().enumerate() {
-            if !matches!(tc.env.store.node(x), ExprNode::FVar(_))
-                || self.fvb(tc, x)? != d + xs.len() as u64 - j as u64
-            {
-                return Err(KernelError::operational("abstraction telescope".into()));
-            }
-        }
-        let s = self.expression_array(xs);
-        let mut fs = vec![("e", e as u64), ("s", s), ("d", d), ("k", k as u64)];
-        let (name, out) = if self.fvb(tc, e)? <= d {
+        let (xs, s, d) = telescope;
+        let mut fs = Vec::with_capacity(12);
+        fs.extend([("e", e as u64), ("s", s), ("d", d), ("k", k as u64)]);
+        let bound = self.fvb_shared(tc, e, bounds)?;
+        let (name, out) = if bound <= d {
             ("abs-skip", e)
         } else {
             match tc.env.store.node(e) {
                 ExprNode::FVar(_) => {
                     let ty = tc.env.store.local_decl(e).unwrap().ty;
-                    fs.extend([("A", ty as u64), ("fv_level", self.fvb(tc, e)? - 1)]);
+                    fs.extend([("A", ty as u64), ("fv_level", bound - 1)]);
                     if let Some(j) = xs.iter().position(|&x| x == e) {
                         self.get_expr(tc, s, j, e)?;
                         fs.push(("j", j as u64));
@@ -219,8 +236,8 @@ impl Recording {
                     }
                 }
                 ExprNode::App(f, a) => {
-                    let fp = self.abstract_vars(tc, f, xs, d, k)?;
-                    let ap = self.abstract_vars(tc, a, xs, d, k)?;
+                    let fp = self.abstract_vars_memo(tc, f, telescope, k, bounds)?;
+                    let ap = self.abstract_vars_memo(tc, a, telescope, k, bounds)?;
                     fs.extend([
                         ("f", f as u64),
                         ("a", a as u64),
@@ -230,8 +247,8 @@ impl Recording {
                     ("abs-app", tc.env.store.app(fp, ap))
                 }
                 ExprNode::Lam(a, b) | ExprNode::Pi(a, b) => {
-                    let ap = self.abstract_vars(tc, a, xs, d, k)?;
-                    let bp = self.abstract_vars(tc, b, xs, d, k + 1)?;
+                    let ap = self.abstract_vars_memo(tc, a, telescope, k, bounds)?;
+                    let bp = self.abstract_vars_memo(tc, b, telescope, k + 1, bounds)?;
                     fs.extend([
                         ("A", a as u64),
                         ("b", b as u64),
@@ -245,9 +262,9 @@ impl Recording {
                     }
                 }
                 ExprNode::Let(a, v, b) => {
-                    let ap = self.abstract_vars(tc, a, xs, d, k)?;
-                    let vp = self.abstract_vars(tc, v, xs, d, k)?;
-                    let bp = self.abstract_vars(tc, b, xs, d, k + 1)?;
+                    let ap = self.abstract_vars_memo(tc, a, telescope, k, bounds)?;
+                    let vp = self.abstract_vars_memo(tc, v, telescope, k, bounds)?;
+                    let bp = self.abstract_vars_memo(tc, b, telescope, k + 1, bounds)?;
                     fs.extend([
                         ("A", a as u64),
                         ("v", v as u64),
@@ -259,7 +276,7 @@ impl Recording {
                     ("abs-let", tc.env.store.mk(ExprNode::Let(ap, vp, bp)))
                 }
                 ExprNode::Proj(c, i, x) => {
-                    let xp = self.abstract_vars(tc, x, xs, d, k)?;
+                    let xp = self.abstract_vars_memo(tc, x, telescope, k, bounds)?;
                     fs.extend([
                         ("c", c as u64),
                         ("i", i as u64),
@@ -293,9 +310,7 @@ impl Recording {
         ps: &[N],
         ls: &[L],
     ) -> R<E> {
-        let args = std::iter::once(e as u64)
-            .chain(ls.iter().map(|&l| l as u64))
-            .collect();
+        let args = std::iter::once(e as u64).chain(ls.iter().map(|&l| l as u64));
         let key = self.key("linst", ps, args);
         if let Some(&out) = self.memo.get(&key) {
             return Ok(out as E);
@@ -393,5 +408,40 @@ impl Recording {
         }
         self.structural_scoped(tc, ps, name, &fs)?;
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::env::Env;
+
+    #[test]
+    fn a_walk_checks_its_whole_input_first() {
+        let mut env = Env::default();
+        let ty = env.store.sort(0);
+        let body = env.store.bvar(0);
+        let options = crate::tc::Options {
+            unfold_theorems: false,
+        };
+        let mut tc = TypeChecker::new(&mut env, options);
+        let mut r = Recording::new();
+        let x = r.fresh(&mut tc, ty, 0).unwrap();
+        let y = r.fresh(&mut tc, ty, 1).unwrap();
+        let foreign = tc.env.store.mk_fvar(ty, None);
+        let before = r.clone();
+        let mut inst = |e, xs: &[E]| r.instantiate(&mut tc, e, xs, 0).map_err(|e| e.0);
+        assert_eq!(inst(body, &[body]).unwrap_err(), "open substitution");
+        assert!(inst(body, &[foreign]).is_err());
+        // The term may be closed otherwise, and its variable deep inside.
+        assert!(inst(foreign, &[x]).is_err());
+        assert_eq!(inst(body, &[x]), Ok(x));
+        let mut abs = |e, xs: &[E], d| r.abstract_vars(&mut tc, e, xs, d, 0).map_err(|e| e.0);
+        for (xs, d) in [(&[ty][..], 0), (&[x], 1), (&[x, y], 0)] {
+            assert_eq!(abs(x, xs, d).unwrap_err(), "abstraction telescope");
+        }
+        assert!(abs(foreign, &[x], 0).is_err());
+        assert_eq!(abs(x, &[x], 0), Ok(body));
+        assert!(r.rules.len() > before.rules.len());
     }
 }
