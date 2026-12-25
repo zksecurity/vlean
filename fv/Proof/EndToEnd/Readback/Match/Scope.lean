@@ -88,8 +88,8 @@ theorem ScopedBlock.under {names : Names} {ds : Array Digest} {prior table : Add
   ⟨_, _, _, (h.reading.opened r mem).address⟩
 
 /-- An address of the context that names a constant of an inductive block is the
-address of a row of this block. The history has to be admitted only because its
-labels have to be distinct. -/
+address of a row of this block. `history` is only used to know that no slot has
+two entries in the history. -/
 theorem block_scope {records : List ConLeche.ConstantInfo} {params : Nat} (good : ¬Bad log)
     (functional : Functional log) (distinct : Function.Injective slot) (history : Admits kept Γ)
     (shared : SharedNames log claim slot kept names)
