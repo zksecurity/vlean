@@ -61,9 +61,3 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
   IO.println "Matched the nested publication rows in candidateCircuit"
 
 end VLean.K.Family.Parent
-
-/-- Run with `lake env lean --run Proof/K/Family/Parent/Check.lean`. -/
-def main : IO Unit := do
-  let some key := VLean.K.Generated.decodeCheckedKernel VLean.K.Generated.candidateSlots
-    | throw (IO.userError "K candidate circuit did not pass checked decoding")
-  VLean.K.Family.Parent.checkConcrete key

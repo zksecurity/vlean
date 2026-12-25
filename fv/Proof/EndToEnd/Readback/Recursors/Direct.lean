@@ -112,8 +112,3 @@ theorem suffix_of_links (layout : History.Layout key) (setup : History.Setup par
   exact named
 
 end VLean.EndToEnd.Recursors.Direct
-
-#print axioms VLean.EndToEnd.Recursors.Direct.link_of_row
-#print axioms VLean.EndToEnd.Recursors.Direct.header_row
-#print axioms VLean.EndToEnd.Recursors.Direct.links
-#print axioms VLean.EndToEnd.Recursors.Direct.suffix_of_links

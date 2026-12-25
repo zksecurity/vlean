@@ -113,8 +113,3 @@ theorem staged_suffix (layout : Layout key) (setup : Setup params log) (checks :
   exact named
 
 end VLean.K.History.Batch
-
-#print axioms VLean.EndToEnd.Recursors.seal_root
-#print axioms VLean.EndToEnd.Recursors.member_link
-#print axioms VLean.K.History.Batch.staged_links
-#print axioms VLean.K.History.Batch.staged_suffix

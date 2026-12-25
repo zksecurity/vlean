@@ -238,12 +238,3 @@ theorem earlierConstructors_of_ids (layout : Layout key) (setup : Setup params l
   b.earlierConstructors layout setup checks (b.local_injective ids layout setup identity families) paired
 
 end VLean.K.History.Batch
-
-#print axioms VLean.K.Family.Parent.staged_parent
-#print axioms VLean.K.Family.Parent.direct_parent
-#print axioms VLean.K.Family.Parent.BlockDigest.block_unique
-#print axioms VLean.K.Family.Parent.nested_parent
-#print axioms VLean.K.History.Batch.ctor_parent
-#print axioms VLean.K.History.Batch.pair_of_owner
-#print axioms VLean.K.History.Batch.earlierConstructors
-#print axioms VLean.K.History.Batch.earlierConstructors_of_ids

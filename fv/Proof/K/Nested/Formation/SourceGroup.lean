@@ -22,16 +22,3 @@ prefix. `View.SourceGroupReads` states what that lookup has to mean for
   `History` derives `Batch.GroupsAt`.
 * `Witness` shows that the hypotheses hold together and that the condition on
   interface roots cannot be dropped. -/
-
-#print axioms VLean.K.Nested.Formation.SourceGroup.prefix_of_request
-#print axioms VLean.K.Nested.Formation.SourceGroup.completed_agrees
-#print axioms VLean.K.Nested.Formation.SourceGroup.completed_agrees_published
-#print axioms VLean.K.Nested.Formation.SourceGroup.blockType_opens_of_replay
-#print axioms VLean.K.Nested.Formation.SourceGroup.groupAt_member
-#print axioms VLean.K.Nested.Formation.SourceGroup.reads_of_rooted
-#print axioms VLean.K.Nested.Formation.SourceGroup.blockMembers_of_rooted
-#print axioms VLean.K.Nested.Formation.SourceGroup.family_of_request
-#print axioms VLean.K.History.Batch.groupsAt_of_rooted
-#print axioms VLean.K.History.Batch.groupsAt_of_prior
-#print axioms VLean.K.Nested.Formation.SourceGroup.Witness.hypotheses_satisfiable
-#print axioms VLean.K.Nested.Formation.SourceGroup.Witness.single_needed

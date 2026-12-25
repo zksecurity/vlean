@@ -1,3 +1,8 @@
+import Proof.K.Family.Parent.Check
+import Proof.K.Family.RecData.Check
+import Proof.K.Nested.Formation.SourceGroup.Check
+import Proof.EndToEnd.Readback.Recursors.Direct.Check
+import Proof.EndToEnd.Readback.Recursors.Staged.Check
 import Proof.K.Slot.FamilyIds.Check
 import Proof.K.History.Quotient.Check
 import Proof.K.Slot.CtorPositions.Check
@@ -320,6 +325,11 @@ def checkConcrete : IO Unit := do
   Family.Decoded.checkConcrete candidate
   Family.Assembly.checkConcrete candidate
   Family.DataRank.checkConcrete candidate
+  Family.Parent.checkConcrete candidate
+  Family.RecData.checkConcrete candidate
+  Nested.Formation.SourceGroup.checkConcrete candidate
+  EndToEnd.Recursors.Direct.checkConcrete candidate Generated.concreteParams
+  EndToEnd.Recursors.checkConcrete candidate
   History.Quotient.checkConcrete candidate
   Slot.CtorPositions.checkConcrete candidate
   Slot.FamilyIds.checkConcrete candidate
