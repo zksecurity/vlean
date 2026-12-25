@@ -5,8 +5,11 @@ use crate::{
     expr::{ExprNode, E, N},
 };
 use indexmap::IndexSet;
-use rustc_hash::FxBuildHasher;
-use std::sync::Arc;
+use rustc_hash::{FxBuildHasher, FxHashSet, FxHasher};
+use std::{
+    hash::{Hash, Hasher},
+    sync::Arc,
+};
 use vlean_hash::Digest;
 
 /// Results kept between calls of `emit_batch_cached` with the same environment and boundary.
@@ -18,9 +21,20 @@ pub struct DerivationCache {
     pub(super) digests: Digests,
 }
 
+impl Binary {
+    pub(super) fn digest(self, a: &Digest, b: &Digest) -> Digest {
+        match self {
+            Self::App => vlean_hash::expr_app(a, b),
+            Self::Lam => vlean_hash::expr_lam(a, b),
+            Self::Pi => vlean_hash::expr_pi(a, b),
+        }
+    }
+}
+
 /// Contexts of universe parameters that are numbered before starting over.
 const SCOPES: usize = 1 << 12;
 const MAX_ENTRIES: usize = 1 << 18;
+const NODES: usize = 1 << 14;
 const VACANT: E = E::MAX;
 
 /// Digests of imported expressions. Their nodes never change while the input arena is alive,
@@ -31,6 +45,19 @@ pub(super) struct Digests {
     scopes: IndexSet<Vec<N>, FxBuildHasher>,
     /// Direct-mapped. The full key is compared, and a collision replaces the older entry.
     entries: Vec<(E, u32, Digest)>,
+    /// Constants whose frozen interface was hashed and agreed with their address.
+    addressed: FxHashSet<N>,
+    /// Digests of binary nodes over known children, direct-mapped as well. These only depend
+    /// on the key. Expressions outside the input often have the same digests in many
+    /// certificates.
+    nodes: Vec<(Option<Binary>, [Digest; 3])>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Binary {
+    App,
+    Lam,
+    Pi,
 }
 
 /// A power of two in proportion to the input.
@@ -50,7 +77,37 @@ impl Digests {
             self.source = Some((input.clone(), export.clone()));
             self.scopes.clear();
             self.entries.clear();
+            self.addressed.clear();
         }
+    }
+
+    pub(super) fn is_addressed(&self, n: N) -> bool {
+        self.addressed.contains(&n)
+    }
+
+    /// The caller compared the hashes of this constant of the export, whose interface consists
+    /// of `expressions`. The boundary fixes the interface and the address, and imported
+    /// expressions keep their meaning. Another interface is checked every time.
+    pub(super) fn set_addressed(&mut self, n: N, expressions: impl IntoIterator<Item = E>) {
+        let Some((input, _)) = &self.source else {
+            return;
+        };
+        if expressions.into_iter().all(|e| (e as usize) < input.len()) {
+            self.addressed.insert(n);
+        }
+    }
+
+    pub(super) fn node(&mut self, kind: Binary, a: Digest, b: Digest) -> Digest {
+        if self.nodes.is_empty() {
+            self.nodes = vec![Default::default(); NODES];
+        }
+        let mut hasher = FxHasher::default();
+        (kind as u8, a, b).hash(&mut hasher);
+        let entry = &mut self.nodes[hasher.finish() as usize & (NODES - 1)];
+        if entry.0 != Some(kind) || entry.1[..2] != [a, b] {
+            *entry = (Some(kind), [a, b, kind.digest(&a, &b)]);
+        }
+        entry.1[2]
     }
 
     /// Number an ordered list of universe parameters.
@@ -125,14 +182,49 @@ mod tests {
     }
 
     #[test]
+    fn an_interface_outside_the_input_is_never_kept() {
+        let (mut env, boundary) = fixture();
+        let scratch = env.store.bvar(9);
+        let mut cache = Digests::default();
+        cache.set_addressed(7, [0]);
+        assert!(!cache.is_addressed(7));
+        cache.prepare(&env, &boundary);
+        cache.set_addressed(7, [0, scratch]);
+        assert!(!cache.is_addressed(7));
+        cache.set_addressed(7, [0, 1]);
+        assert!(cache.is_addressed(7) && !cache.is_addressed(8));
+    }
+
+    #[test]
+    fn a_kept_node_digest_belongs_to_its_kind_and_ordered_children() {
+        let mut cache = Digests::default();
+        // Twice as many keys as slots, so entries also replace each other.
+        let count = (2 * NODES / 6) as u64;
+        for _ in 0..2 {
+            for i in 0..count {
+                let (a, b) = (digest(i), digest(i + 1));
+                for kind in [Binary::App, Binary::Lam, Binary::Pi] {
+                    for (a, b) in [(a, b), (b, a)] {
+                        assert_eq!(cache.node(kind, a, b), kind.digest(&a, &b));
+                        assert_eq!(cache.node(kind, a, b), kind.digest(&a, &b));
+                    }
+                }
+            }
+        }
+        assert_eq!(cache.nodes.len(), NODES);
+    }
+
+    #[test]
     fn another_export_worker_input_or_rollback_empties_the_cache() {
         let (mut env, boundary) = fixture();
         let mut cache = Digests::default();
         let mut fill = |env: &Env, boundary: &Boundary, reused: bool| {
             cache.prepare(env, boundary);
             assert_eq!(cache.get(1, 0).is_some(), reused);
+            assert_eq!(cache.is_addressed(7), reused);
             cache.scope(&[]);
             cache.insert(1, 0, digest(1));
+            cache.set_addressed(7, [1, 2]);
         };
         fill(&env, &boundary, false);
         let cp = env.store.checkpoint();

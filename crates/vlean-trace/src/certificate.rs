@@ -15,6 +15,7 @@ use std::{
 use vlean_cert::{self as c, schema::FieldType, Field};
 use vlean_hash as h;
 mod cache;
+use cache::Binary;
 pub use cache::DerivationCache;
 impl From<h::HashError> for KernelError {
     fn from(e: h::HashError) -> Self {
@@ -915,9 +916,9 @@ impl<'a> Materializer<'a> {
                     .collect::<R<Vec<_>>>()?;
                 h::expr_const(&h::from_u32s(b.get(n)?.address), &h::level_list(&ds)?)
             }
-            KExpr::App(a, b) => h::expr_app(&self.digest(a, scope)?, &self.digest(b, scope)?),
-            KExpr::Lam(a, b) => h::expr_lam(&self.digest(a, scope)?, &self.digest(b, scope)?),
-            KExpr::Pi(a, b) => h::expr_pi(&self.digest(a, scope)?, &self.digest(b, scope)?),
+            KExpr::App(a, b) => self.binary_digest(Binary::App, a, b, scope)?,
+            KExpr::Lam(a, b) => self.binary_digest(Binary::Lam, a, b, scope)?,
+            KExpr::Pi(a, b) => self.binary_digest(Binary::Pi, a, b, scope)?,
             KExpr::Let(a, b, d) => h::expr_let(
                 &self.digest(a, scope)?,
                 &self.digest(b, scope)?,
@@ -936,6 +937,13 @@ impl<'a> Materializer<'a> {
             cache.insert(e, scope, d);
         }
         Ok(d)
+    }
+    fn binary_digest(&mut self, kind: Binary, a: E, b: E, scope: Scope) -> R<h::Digest> {
+        let (a, b) = (self.digest(a, scope)?, self.digest(b, scope)?);
+        Ok(match &mut self.cache {
+            Some(cache) => cache.node(kind, a, b),
+            None => kind.digest(&a, &b),
+        })
     }
     fn slot(&mut self, n: N) -> R<u64> {
         if let Some(&id) = self.slots.get(&n) {
@@ -1042,26 +1050,12 @@ impl<'a> Materializer<'a> {
             ("u".into(), Field::Integer(u)),
             ("type".into(), Field::Digest(h::to_u32s(&ty_hash))),
         ]);
-        let mut recursor_rules = vec![];
-        let name = h::from_u32s(frozen.name);
-        let (info, address) = match &c.kind {
-            ConstKind::Axiom => {
-                let x = h::axiom(u, &name, &ty_hash)?;
-                (x.info, Some(x.address))
-            }
+        let mut rules = vec![];
+        let mut natural = |name: &str, n: u64| fields.insert(name.into(), Field::Integer(n));
+        match &c.kind {
             ConstKind::Def { .. } => {
-                let value = value_hash.unwrap();
-                fields.insert("value".into(), Field::Digest(h::to_u32s(&value)));
-                let x = h::definition(u, &name, &ty_hash, &value)?;
-                (x.info, Some(x.address))
-            }
-            ConstKind::Thm { .. } => {
-                let x = h::theorem(u, &name, &ty_hash)?;
-                (x.info, Some(x.address))
-            }
-            ConstKind::Opaque { .. } => {
-                let x = h::opaque(u, &name, &ty_hash, &value_hash.unwrap())?;
-                (x.info, Some(x.address))
+                let value = h::to_u32s(&value_hash.unwrap());
+                fields.insert("value".into(), Field::Digest(value));
             }
             ConstKind::Induct {
                 num_params,
@@ -1070,44 +1064,18 @@ impl<'a> Materializer<'a> {
                 is_rec,
                 ..
             } => {
-                for (k, v) in [
-                    ("num_params", u64::from(*num_params)),
-                    ("num_indices", u64::from(*num_indices)),
-                    ("num_ctors", ctors.len() as u64),
-                    ("is_rec", u64::from(*is_rec)),
-                ] {
-                    fields.insert(k.into(), Field::Integer(v));
-                }
-                (
-                    h::inductive_info(
-                        &name,
-                        u,
-                        u64::from(*num_params),
-                        u64::from(*num_indices),
-                        ctors.len() as u64,
-                        *is_rec,
-                        &ty_hash,
-                    )?,
-                    None,
-                )
+                natural("num_params", u64::from(*num_params));
+                natural("num_indices", u64::from(*num_indices));
+                natural("num_ctors", ctors.len() as u64);
+                natural("is_rec", u64::from(*is_rec));
             }
             ConstKind::Ctor {
                 num_params,
                 num_fields,
                 ..
             } => {
-                fields.insert("num_params".into(), Field::Integer(u64::from(*num_params)));
-                fields.insert("num_fields".into(), Field::Integer(u64::from(*num_fields)));
-                (
-                    h::constructor_info(
-                        &name,
-                        u,
-                        u64::from(*num_params),
-                        u64::from(*num_fields),
-                        &ty_hash,
-                    )?,
-                    None,
-                )
+                natural("num_params", u64::from(*num_params));
+                natural("num_fields", u64::from(*num_fields));
             }
             ConstKind::Rec {
                 num_params,
@@ -1115,64 +1083,43 @@ impl<'a> Materializer<'a> {
                 num_motives,
                 num_minors,
                 k,
-                rules,
+                rules: raw,
                 ..
             } => {
-                let mut rs = vec![];
-                for r in rules {
-                    let rh = h::RecRule {
-                        ctor: h::from_u32s(self.b.get(r.ctor)?.address),
+                natural("num_params", u64::from(*num_params));
+                natural("num_indices", u64::from(*num_indices));
+                natural("num_motives", u64::from(*num_motives));
+                natural("num_minors", u64::from(*num_minors));
+                natural("k", u64::from(*k));
+                natural("num_rules", raw.len() as u64);
+                for r in raw {
+                    rules.push(h::RecRule {
+                        ctor: h::from_u32s(b.get(r.ctor)?.address),
                         nfields: u64::from(r.nfields),
                         rhs: self.digest(r.rhs, scope)?,
-                    };
-                    recursor_rules.push(h::to_u32s(&h::rec_rule(&rh)?));
-                    rs.push(rh);
+                    });
                 }
-                for (key, v) in [
-                    ("num_params", u64::from(*num_params)),
-                    ("num_indices", u64::from(*num_indices)),
-                    ("num_motives", u64::from(*num_motives)),
-                    ("num_minors", u64::from(*num_minors)),
-                    ("k", u64::from(*k)),
-                    ("num_rules", rules.len() as u64),
-                ] {
-                    fields.insert(key.into(), Field::Integer(v));
-                }
-                (
-                    h::recursor_info(&h::RecursorInfo {
-                        name,
-                        u,
-                        num_params: u64::from(*num_params),
-                        num_indices: u64::from(*num_indices),
-                        num_motives: u64::from(*num_motives),
-                        num_minors: u64::from(*num_minors),
-                        k: *k,
-                        ty: ty_hash,
-                        rules: rs,
-                    })?,
-                    None,
-                )
             }
-            ConstKind::Quot(k) => {
-                let m = &h::quotient::package().members[k.slot_kind().quotient_index().unwrap()];
-                let computed = h::quot_member(
-                    &h::quot_package(&h::quotient::package().eq),
-                    k.slot_kind().quotient_index().unwrap() as u64,
-                    u,
-                    &ty_hash,
-                )?;
-                if computed != m.hashes {
-                    return error("quotient member type mismatch");
-                }
-                (computed.info, Some(computed.address))
+            _ => (),
+        }
+        let recursor_rules = rules
+            .iter()
+            .map(|rule| Ok(h::to_u32s(&h::rec_rule(rule)?)))
+            .collect::<R<Vec<_>>>()?;
+        // The boundary fixes the interface and the address, so a constant whose hashes agreed
+        // once agrees in every certificate.
+        if !self.cache.as_ref().is_some_and(|c| c.is_addressed(n)) {
+            let (info, address) = interface_hashes(frozen, ty_hash, value_hash, rules)?;
+            if frozen
+                .info
+                .is_some_and(|digest| h::to_u32s(&info) != digest)
+                || address.is_some_and(|a| h::to_u32s(&a) != frozen.address)
+            {
+                return error(format!("boundary hash mismatch for {n}"));
             }
-        };
-        if frozen
-            .info
-            .is_some_and(|digest| h::to_u32s(&info) != digest)
-            || address.is_some_and(|a| h::to_u32s(&a) != frozen.address)
-        {
-            return error(format!("boundary hash mismatch for {n}"));
+            if let Some(cache) = &mut self.cache {
+                cache.set_addressed(n, expressions(&c.kind).chain([c.ty]));
+            }
         }
         if admitted.is_some() {
             if !matches!(
@@ -1521,6 +1468,88 @@ impl<'a> Materializer<'a> {
         }
         Ok(())
     }
+}
+
+/// The expressions of an interface besides the type.
+fn expressions(kind: &ConstKind) -> impl Iterator<Item = E> + '_ {
+    let (value, rules) = match kind {
+        ConstKind::Def { value, .. } | ConstKind::Thm { value } | ConstKind::Opaque { value } => {
+            (Some(*value), &[][..])
+        }
+        ConstKind::Rec { rules, .. } => (None, &rules[..]),
+        _ => (None, &[][..]),
+    };
+    value.into_iter().chain(rules.iter().map(|rule| rule.rhs))
+}
+
+/// The information digest of a constant, and its address where its interface determines it.
+fn interface_hashes(
+    frozen: &Addressed,
+    ty: h::Digest,
+    value: Option<h::Digest>,
+    rules: Vec<h::RecRule>,
+) -> R<(h::Digest, Option<h::Digest>)> {
+    let c = &frozen.interface;
+    let u = c.lparams.len() as u64;
+    let name = h::from_u32s(frozen.name);
+    let both = match &c.kind {
+        ConstKind::Axiom => h::axiom(u, &name, &ty)?,
+        ConstKind::Def { .. } => h::definition(u, &name, &ty, &value.unwrap())?,
+        ConstKind::Thm { .. } => h::theorem(u, &name, &ty)?,
+        ConstKind::Opaque { .. } => h::opaque(u, &name, &ty, &value.unwrap())?,
+        ConstKind::Quot(k) => {
+            let index = k.slot_kind().quotient_index().unwrap();
+            let package = h::quotient::package();
+            let computed = h::quot_member(&h::quot_package(&package.eq), index as u64, u, &ty)?;
+            if computed != package.members[index].hashes {
+                return error("quotient member type mismatch");
+            }
+            computed
+        }
+        // The block determines the address of its members.
+        ConstKind::Induct {
+            num_params,
+            num_indices,
+            ctors,
+            is_rec,
+            ..
+        } => {
+            let (params, indices) = (u64::from(*num_params), u64::from(*num_indices));
+            let ctors = ctors.len() as u64;
+            let info = h::inductive_info(&name, u, params, indices, ctors, *is_rec, &ty)?;
+            return Ok((info, None));
+        }
+        ConstKind::Ctor {
+            num_params,
+            num_fields,
+            ..
+        } => {
+            let (params, fields) = (u64::from(*num_params), u64::from(*num_fields));
+            return Ok((h::constructor_info(&name, u, params, fields, &ty)?, None));
+        }
+        ConstKind::Rec {
+            num_params,
+            num_indices,
+            num_motives,
+            num_minors,
+            k,
+            ..
+        } => {
+            let info = h::recursor_info(&h::RecursorInfo {
+                name,
+                u,
+                num_params: u64::from(*num_params),
+                num_indices: u64::from(*num_indices),
+                num_motives: u64::from(*num_motives),
+                num_minors: u64::from(*num_minors),
+                k: *k,
+                ty,
+                rules,
+            })?;
+            return Ok((info, None));
+        }
+    };
+    Ok((both.info, Some(both.address)))
 }
 
 /// Check exactly the named declarations; all other addressed declarations are explicit imports.
@@ -2181,6 +2210,44 @@ mod boundary_tests {
         other.forget(2..5);
         assert!(other.get(1).is_ok() && other.get(2).is_err());
         assert!(shared.get(2).is_ok());
+    }
+
+    #[test]
+    fn a_warm_cache_still_rejects_an_export_with_another_interface_digest() {
+        let source = include_str!("../../../tests/lean/TheoremUniverses.ndjson");
+        let (mut env, units, mut import) =
+            crate::env::load_with_import(std::io::Cursor::new(source)).unwrap();
+        let mut boundary = Boundary::from_export(&env, &units, &mut import).unwrap();
+        env.store.separate_input_index();
+        for d in &units {
+            if let Declaration::Simple(c) = d {
+                env.consts.remove(&c.name);
+            }
+        }
+        let mut cache = DerivationCache::default();
+        let mut tampered = 0;
+        for d in &units {
+            let Declaration::Simple(c) = d else { continue };
+            let mut emit = |boundary: &mut Boundary| {
+                let result = emit_batch_cached(&mut env, boundary, [d], None, None, &mut cache);
+                env.consts.remove(&c.name);
+                result.map_err(|failure| failure.error.0)
+            };
+            if emit(&mut boundary).is_ok() {
+                assert!(emit(&mut boundary).is_ok());
+                let mut entries = (*boundary.entries).clone();
+                entries.get_mut(&c.name).unwrap().info = Some([7; 8]);
+                let mut other = Boundary {
+                    entries: Arc::new(entries),
+                    export: Arc::default(),
+                };
+                let expected = format!("boundary hash mismatch for {}", c.name);
+                assert_eq!(emit(&mut other).unwrap_err(), expected);
+                tampered += 1;
+            }
+            env.add(c.clone());
+        }
+        assert!(tampered > 0);
     }
 }
 
