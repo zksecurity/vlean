@@ -16,7 +16,9 @@ use p3_matrix::{dense::RowMajorMatrix, Matrix};
 
 use vlean_hash::F;
 
-use vlean_circuit::SC;
+use vlean_circuit::{air::Bus, SC};
+
+use super::lookup_eval::merge_counts;
 
 #[derive(Clone, Debug)]
 pub struct Trace {
@@ -162,27 +164,61 @@ fn interaction_rows(
     }
 }
 
+/// The buses whose valid messages are the single field elements below a bound.
+const RANGES: [(Bus, usize); 2] = [(Bus::Range, 1 << 16), (Bus::Range12, 1 << 12)];
+
+/// Requests on the [`RANGES`] buses, indexed by value. `None` marks a value never requested, as
+/// opposed to one whose counts sum to zero. An array stays empty until a table is large enough to
+/// repay it; smaller tables and out-of-range messages go to the hash map.
+#[derive(Default)]
+struct RangeCounts([Vec<Option<F>>; RANGES.len()]);
+
+impl RangeCounts {
+    fn merge(&mut self, other: Self) {
+        for (a, mut b) in self.0.iter_mut().zip(other.0) {
+            if a.is_empty() {
+                std::mem::swap(a, &mut b);
+            }
+            for (total, count) in a.iter_mut().zip(b) {
+                if let Some(count) = count {
+                    *total.get_or_insert(F::ZERO) += count;
+                }
+            }
+        }
+    }
+
+    fn add_to(self, counts: &mut LookupCounts) {
+        for ((bus, _), values) in RANGES.into_iter().zip(self.0) {
+            for (value, count) in values.into_iter().enumerate() {
+                if let Some(count) = count {
+                    *counts
+                        .entry((bus.index(), vec![F::from_usize(value)]))
+                        .or_default() += count;
+                }
+            }
+        }
+    }
+}
+
 /// Collects every interaction with `count_weight` 1 (a lookup) and non-zero count.
 pub fn collect_lookups(vk: &MultiStarkVerifyingKey<SC>, traces: &Traces) -> LookupCounts {
     use openvm_stark_backend::p3_maybe_rayon::prelude::*;
-    traces
+    let (ranges, mut counts) = traces
         .par_iter()
         .enumerate()
         .filter_map(|(i, trace)| {
             let trace = trace.as_ref()?;
+            let mut ranges = RangeCounts::default();
             let mut counts = LookupCounts::default();
-            count_table(vk, i, trace, &mut counts);
-            Some(counts)
+            count_rows(vk, i, trace, &mut ranges, &mut counts);
+            Some((ranges, counts))
         })
-        .reduce(LookupCounts::default, |mut a, mut b| {
-            if a.len() < b.len() {
-                std::mem::swap(&mut a, &mut b);
-            }
-            for (key, count) in b {
-                *a.entry(key).or_default() += count;
-            }
-            a
-        })
+        .reduce(Default::default, |(mut ranges, a), (more, b)| {
+            ranges.merge(more);
+            (ranges, merge_counts(a, b))
+        });
+    ranges.add_to(&mut counts);
+    counts
 }
 
 /// Accumulate this trace exactly once. Existing counts include requests from earlier tables.
@@ -192,24 +228,58 @@ pub fn count_table(
     trace: &Trace,
     counts: &mut LookupCounts,
 ) {
+    let mut ranges = RangeCounts::default();
+    count_rows(vk, air_idx, trace, &mut ranges, counts);
+    ranges.add_to(counts);
+}
+
+fn count_rows(
+    vk: &MultiStarkVerifyingKey<SC>,
+    air_idx: usize,
+    trace: &Trace,
+    ranges: &mut RangeCounts,
+    counts: &mut LookupCounts,
+) {
     let dag = &vk.inner.per_air[air_idx].symbolic_constraints;
     let lookups: Vec<_> = dag
         .interactions
         .iter()
         .filter(|int| int.count_weight == 1)
+        .map(|int| {
+            let range = RANGES
+                .iter()
+                .position(|(bus, _)| int.message.len() == 1 && int.bus_index == bus.index());
+            (int, range)
+        })
         .collect();
     if lookups.is_empty() {
         return;
     }
+    for (k, (_, size)) in RANGES.into_iter().enumerate() {
+        let per_row = lookups
+            .iter()
+            .filter(|(_, range)| *range == Some(k))
+            .count();
+        if per_row * trace.matrix.height() >= size {
+            ranges.0[k].resize(size, None);
+        }
+    }
     let roots = lookups
         .iter()
-        .flat_map(|int| std::iter::once(int.count).chain(int.message.iter().copied()));
+        .flat_map(|(int, _)| std::iter::once(int.count).chain(int.message.iter().copied()));
     let mut key = (0, Vec::new());
     interaction_rows(trace, &dag.constraints.nodes, roots, |_, _, vals| {
-        for int in &lookups {
+        for &(int, range) in &lookups {
             let count = vals[int.count];
             if count == F::ZERO {
                 continue;
+            }
+            if let Some(k) = range {
+                let value = vals[int.message[0]].as_canonical_u32() as usize;
+                if let Some(total) = ranges.0[k].get_mut(value) {
+                    *total.get_or_insert(F::ZERO) += count;
+                    continue;
+                }
             }
             key.0 = int.bus_index;
             key.1.clear();
@@ -349,6 +419,140 @@ pub fn assign_multiplicities_where(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use openvm_stark_backend::{
+        air_builders::symbolic::{
+            symbolic_variable::SymbolicVariable, SymbolicConstraintsDag, SymbolicExpressionDag,
+        },
+        interaction::Interaction,
+        keygen::MultiStarkKeygenBuilder,
+        test_utils::test_system_params_small,
+        StarkEngine,
+    };
+    use vlean_circuit::{Engine, KernelCircuit, RANGE12_AIR};
+
+    /// Hashes every message of every row.
+    fn reference(vk: &MultiStarkVerifyingKey<SC>, traces: &Traces) -> LookupCounts {
+        let mut counts = LookupCounts::default();
+        for (air, trace) in traces.iter().enumerate() {
+            let Some(trace) = trace else { continue };
+            let dag = &vk.inner.per_air[air].symbolic_constraints;
+            for row in trace.matrix.rows() {
+                let row: Vec<_> = row.collect();
+                let vals = eval_all(&dag.constraints.nodes, &row, &row, &[], false, false);
+                for int in &dag.interactions {
+                    if int.count_weight == 1 && vals[int.count] != F::ZERO {
+                        let message = int.message.iter().map(|&m| vals[m]).collect();
+                        *counts.entry((int.bus_index, message)).or_default() += vals[int.count];
+                    }
+                }
+            }
+        }
+        counts
+    }
+
+    #[test]
+    fn range_requests_match_hashed_messages() {
+        let engine = Engine::new(test_system_params_small(3, 5, 3));
+        let mut builder = MultiStarkKeygenBuilder::new(engine.config().clone());
+        // Only the number of AIRs matters. Their interactions are replaced below.
+        let air = &KernelCircuit::new().airs()[RANGE12_AIR];
+        for _ in 0..5 {
+            builder.add_air(air.clone());
+        }
+        let mut vk = builder.generate_pk().unwrap().get_vk();
+        let interaction = |bus: Bus, message: &[usize], count_weight| Interaction {
+            message: message.to_vec(),
+            count: 0,
+            bus_index: bus.index(),
+            count_weight,
+        };
+        for air in &mut vk.inner.per_air {
+            air.symbolic_constraints = SymbolicConstraintsDag {
+                constraints: SymbolicExpressionDag {
+                    nodes: (0..2)
+                        .map(|index| {
+                            let entry = Entry::Main {
+                                part_index: 0,
+                                offset: 0,
+                            };
+                            SymbolicExpressionNode::Variable(SymbolicVariable::new(entry, index))
+                        })
+                        .collect(),
+                    constraint_idx: vec![],
+                },
+                interactions: vec![
+                    interaction(Bus::Range, &[1], 1),
+                    interaction(Bus::Range12, &[1], 1),
+                    interaction(Bus::Range, &[1, 1], 1),
+                    interaction(Bus::Range12, &[], 1),
+                    interaction(Bus::Expr, &[1], 1),
+                    interaction(Bus::Range, &[0], 0),
+                ],
+            };
+        }
+        // The two counts at value 7 cancel, and the two tallest tables cancel each other.
+        let edges = [
+            (1, 0),
+            (0, 1),
+            (5, 7),
+            (-5, 7),
+            (3, 4095),
+            (3, 4096),
+            (2, 65535),
+            (2, 65536),
+            (-1, -1),
+            (4, 9),
+        ];
+        let trace = |height: usize, sign: i32| {
+            let mut values = F::zero_vec(2 * height);
+            for (i, row) in values.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+                let (count, value) = match edges.get(i) {
+                    Some(&edge) => edge,
+                    None => (i as i32 % 3, i as i32 * 17 % 70_000),
+                };
+                *row = [F::from_i32(sign * count), F::from_i32(value)];
+            }
+            Some(Trace {
+                matrix: RowMajorMatrix::new(values, 2),
+                public_values: vec![],
+            })
+        };
+        // Below both array thresholds, above the Range12 one only, and above both.
+        for (height, arrays) in [
+            (16, [false; 2]),
+            (1 << 12, [false, true]),
+            (1 << 16, [true; 2]),
+        ] {
+            let (mut ranges, mut counts) = Default::default();
+            count_rows(&vk, 0, &trace(height, 1).unwrap(), &mut ranges, &mut counts);
+            assert_eq!(ranges.0.map(|values| !values.is_empty()), arrays);
+        }
+        let traces = vec![
+            trace(16, 1),
+            trace(1 << 16, 1),
+            None,
+            trace(1 << 12, 1),
+            trace(1 << 16, -1),
+        ];
+        let expected = reference(&vk, &traces);
+        for value in [7, 9] {
+            let key = (Bus::Range.index(), vec![F::from_u32(value)]);
+            assert!(expected.contains_key(&key));
+        }
+        assert_eq!(collect_lookups(&vk, &traces), expected);
+        let cancelled = vec![None, traces[1].clone(), None, None, traces[4].clone()];
+        let counts = collect_lookups(&vk, &cancelled);
+        assert_eq!(counts, reference(&vk, &cancelled));
+        assert!(counts.values().all(|count| *count == F::ZERO));
+
+        let mut counts = LookupCounts::default();
+        for (air, trace) in traces.iter().enumerate() {
+            if let Some(trace) = trace {
+                count_table(&vk, air, trace, &mut counts);
+            }
+        }
+        assert_eq!(counts, expected);
+    }
 
     /// Dependent kernel AIRs append rows in this API's message order.
     #[test]
