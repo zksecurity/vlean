@@ -1,4 +1,5 @@
 import Proof.K.Slot.FamilyIds
+import Proof.K.History.RankReads
 import Proof.K.History.Direct
 import Proof.K.History.NestedPackage
 import Proof.K.History.Quotient
@@ -52,14 +53,22 @@ structure PackageInputs (ids : Assignment) : Prop where
     Nested.Publication.Certified b.events r → (cell r.cur 167).val ≤ n →
     Declaration.nested (b.nestedBlock ids H r) ∈ ds ∨ b.NestedInputs ids ds Γ r H
 
+theorem conditions_of_observed (layout : Layout key) (setup : Setup params log)
+    (checks : PackageChecks key) (policy : b.Authorizes ids)
+    (observations : ∀ {ds Γ}, Admitted ids log ds Γ → Supplies ids log ds b.events →
+      b.Observed ids Γ) : b.Conditions ids := by
+  refine ⟨policy, fun ok imports => ⟨_, b.pending_of_observed ids ?_ (observations ok imports)⟩⟩
+  exact b.local_injective ids layout setup checks.nested.identity
+    (b.familyIds layout setup checks.nested.identity.names checks.interfaces)
+
 theorem step_of_packages (layout : Layout key) (setup : Setup params log) (checks : PackageChecks key)
     (backed : Backing key params log b.events) (named : EndToEnd.Pins.Named params ids)
-    (inputs : b.PackageInputs ids)
+    (shared : b.Conditions ids) (inputs : b.PackageInputs ids)
     (cut : b.Cut limit) (reaches : n < limit ∨ limit = 2 ^ 28 ∧ n = limit) :
     b.StepAt ids limit n := by
   have families : b.FamilyIds := b.familyIds layout setup checks.nested.identity.names checks.interfaces
   have le : n ≤ limit := reaches.elim Nat.le_of_lt (fun h => h.2.le)
-  apply b.stepAt_of_grouped layout setup checks.nested.members checks.spans named inputs.quotient le
+  apply b.stepAt_of_grouped layout setup checks.nested.members checks.spans named inputs.quotient shared le
   intro ds Γ valid imports before past x air need
   have front : b.Prefix ids ds Γ limit n := ⟨cut, reaches, valid, imports, before, past⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at air
@@ -70,13 +79,13 @@ theorem step_of_packages (layout : Layout key) (setup : Setup params log) (check
       (.inl direct) need le (fun s served rank _ => inputs.direct front need s served rank)
   · exact Direct.direct_package layout setup checks.direct backed named families valid x
       (.inr ctor) need le (fun s served rank _ => inputs.direct front need s served rank)
-  · exact b.nested_package ids layout setup checks.nested named families valid imports before
+  · exact b.nested_package ids layout setup checks.nested named families valid imports shared before
       past le x nested need (inputs.nested front)
 
 theorem install_of_packages (layout : Layout key) (setup : Setup params log)
     (checks : PackageChecks key) (backed : Backing key params log b.events)
     (named : EndToEnd.Pins.Named params ids)
-    (inputs : b.PackageInputs ids) : b.Install ids :=
-  install_of_steps (b.step_of_packages ids layout setup checks backed named inputs)
+    (shared : b.Conditions ids) (inputs : b.PackageInputs ids) : b.Install ids :=
+  install_of_steps (b.step_of_packages ids layout setup checks backed named shared inputs)
 
 end VLean.K.History.Batch

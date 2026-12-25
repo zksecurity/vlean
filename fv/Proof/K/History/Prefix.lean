@@ -37,7 +37,7 @@ def Packages : Prop :=
 
 /-- Separate environment observations from the admission and judgment
 derivations. The latter are constructed from rows and earlier imports. -/
-structure Conditions : Prop where
+structure Authorizes : Prop where
   fresh : ∀ {ds Γ} {route : Route} {a : Air} {r : Frame} {out : List Event},
     a ∈ key.circuit.airs → ActiveRow route a params r out b.events →
     route.air ∈ [201,202,203,204] →
@@ -47,7 +47,13 @@ structure Conditions : Prop where
     Fresh Γ q.index →
       (q.name ∈ Reserved.protectedNames →
         Reserved.pointMatchesWithAutoParam (nestedBlocks ds) (canonical ds) q = true) ∧
-      ids.keep (.point q :: ds) (publishPoint Γ q) ∧ ∃ arity, b.Pending ids Γ arity
+      ids.keep (.point q :: ds) (publishPoint Γ q)
+
+/-- Reuse the same table readings for point, quotient, nested and final
+judgment checks. Unpublished slots do not require a declaration. -/
+structure Conditions : Prop extends b.Authorizes ids where
+  pending : ∀ {ds Γ}, Admitted ids log ds Γ → Supplies ids log ds b.events →
+    ∃ arity, b.Pending ids Γ arity
 
 theorem judgments_before (layout : Layout key) (setup : Setup params log)
     (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events)
@@ -83,8 +89,8 @@ private theorem next (layout : Layout key) (setup : Setup params log)
         (Point.binding_of_row layout.points b.evaluated layout.terms layout.addresses b.logged
           (b.store ids layout setup) y.member y.active y.point) ?_
       intro q fresh
-      obtain ⟨auth, keep, reads⟩ := conditions.fresh y.member y.active y.point valid supply pre packages fresh
-      exact ⟨auth, b.judgments_before ids layout setup valid supply pre packages reads,
+      obtain ⟨auth, keep⟩ := conditions.fresh y.member y.active y.point valid supply pre packages fresh
+      exact ⟨auth, b.judgments_before ids layout setup valid supply pre packages (conditions.pending valid supply),
         keep, state.2.2.trans (List.suffix_cons _ _)⟩
     obtain ⟨later, Δ, inc, h, k, represented⟩ := fill (keep := stable) layout.points b.evaluated
       (slot := ids.slot) rfl x.time (b.events.flatMap fun e => e.1.2) offer current.reaches

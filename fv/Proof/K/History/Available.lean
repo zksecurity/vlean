@@ -114,8 +114,4 @@ theorem reads_at_end (layout : Layout key) (setup : Setup params log)
     obtain ⟨t, fact⟩ := b.slot_at_end layout setup arities ok imports points members slot
     exact arity_of_admits ok.reaches fact
 
-def FinalTables (ids : Assignment) : Prop :=
-  ∀ {ds Γ}, Admitted ids log ds Γ → Supplies ids log ds b.events →
-    b.Earlier ids ds (2 ^ 28) → b.Members ids ds (2 ^ 28) → b.Metadata ids Γ
-
 end VLean.K.History.Batch

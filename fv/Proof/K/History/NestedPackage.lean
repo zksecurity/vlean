@@ -46,7 +46,6 @@ been installed. No declaration selection or typing premise of the
 certificate is assumed. -/
 structure NestedInputs (ids : Assignment) (ds : List Declaration) (Γ : Context)
     (r : Frame) (H : Header.Tables) : Prop where
-  metadata : ∃ arity, b.Metadata ids Γ (temporary Γ ids params log arity)
   groups : ∃ roots, b.GroupsAt ids ds Γ roots
   constructors : b.EarlierConstructors ids Γ (cell r.cur 80)
   names : RecursorFields (b.nestedBlock ids H r)
@@ -58,7 +57,7 @@ structure NestedInputs (ids : Assignment) (ds : List Declaration) (Γ : Context)
 theorem nested_package (layout : Layout key) (setup : Setup params log) (checks : NestedChecks key)
     (named : EndToEnd.Pins.Named params ids) (families : b.FamilyIds)
     (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events)
-    (before : b.Earlier ids ds limit) (past : b.Covered ids ds n) (le : n ≤ limit)
+    (shared : b.Conditions ids) (before : b.Earlier ids ds limit) (past : b.Covered ids ds n) (le : n ≤ limit)
     (x : Package b) (air : x.route.air = 242) (need : x.Needed n)
     (install : ∀ {j r H},
       Header.Row key params b.w.publicValues b.w.traces b.events Header.hdr j r →
@@ -72,7 +71,7 @@ theorem nested_package (layout : Layout key) (setup : Setup params log) (checks 
   obtain ⟨first, bound, last⟩ := x.nested_before checks air need cert same
   rcases install row base cert last with old | inputs
   · exact ⟨ds, Γ, List.suffix_refl _, ok, declared old⟩
-  obtain ⟨_, records⟩ := inputs.metadata
+  obtain ⟨_, records⟩ := shared.pending ok imports
   obtain ⟨_, positions⟩ := b.ctor_positions ids layout setup checks.positions
   obtain ⟨_, groups⟩ := inputs.groups
   have starts := first.le.trans last
@@ -96,7 +95,7 @@ theorem nested_package (layout : Layout key) (setup : Setup params log) (checks 
   obtain ⟨src, prior⟩ := b.nested_prior (block := cell r.cur 56) (first := cell r.cur 80)
     layout setup checks.certificate checks.arities named ok imports
     (earlier_at_start before (starts.trans le)) (past.before (first.trans bound) starts) blocks
-    records positions groups checks.ranks (b.local_injective ids layout setup checks.identity families)
+    records.toMetadata positions groups checks.ranks (b.local_injective ids layout setup checks.identity families)
     positive inputs.constructors
   have step := b.nested_admitted_of_labeling ids layout setup checks.publication checks.certificate
     checks.identity families ok row base tables cert.certificate labels inputs.unprotected

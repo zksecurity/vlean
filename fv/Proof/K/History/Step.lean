@@ -1,5 +1,5 @@
 import Proof.K.History.Backing
-import Proof.K.History.Available
+import Proof.K.History.RankReads
 
 /-! Serve a checked export to all later consumers. We replay the rank
 induction for an exported judgment in the later context. A published
@@ -25,7 +25,7 @@ valid after a change of context because every earlier import is still
 available there and the rows can be interpreted again. -/
 theorem judgment (layout : Layout key) (setup : Setup params log)
     (checks : MemberChecks key) (arities : Slot.checkImportArities key = true)
-    (conditions : b.Conditions ids) (install : b.Install ids) (metadata : b.FinalTables ids)
+    (conditions : b.Conditions ids) (install : b.Install ids)
     (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events)
     (member : a ∈ key.circuit.airs)
     (provider : ProviderRow route a params r out b.events bus index core)
@@ -40,10 +40,9 @@ theorem judgment (layout : Layout key) (setup : Setup params log)
   have early : b.Earlier ids final (2 ^ 28) := before.weaken (inc.trans more)
   have supplied : Supplies ids log final b.events := imports.extend (grows.trans (inc.trans more))
   have complete : b.Members ids final (2 ^ 28) := Members.extend b members more
-  have observations := b.reads_at_end layout setup arities run supplied early complete
-    (metadata run supplied early complete)
-  have rows := b.below ids layout setup run supplied early
-    (b.stable_of_members checks .full members more run) observations
+  obtain ⟨_, pending⟩ := conditions.pending run supplied
+  have rows := b.below_at_end ids layout setup arities run supplied early complete
+    (b.stable_of_members checks .full members more run) pending
   exact b.fact ids layout setup member provider selected run ag
     (b.typed_at_end layout setup arities run supplied early complete) rows
 
@@ -67,11 +66,11 @@ theorem point (layout : Layout key) (setup : Setup params log)
       layout.points b.evaluated layout.terms layout.addresses b.logged (b.store ids layout setup)
       member provider selected rfl (fun unused =>
         ⟨(fresh unused).1, b.judgments_before ids layout setup current
-          (imports.extend grows) before blocks (fresh unused).2.2⟩)
+          (imports.extend grows) before blocks (conditions.pending current (imports.extend grows))⟩)
   have update : List.IsSuffix past later ∧ ids.keep later Δ := by
     rcases choice with ⟨rfl, rfl⟩ | ⟨rfl, rfl, unused⟩
     · exact ⟨List.suffix_refl _, current.invariant⟩
-    · exact ⟨List.suffix_cons _ _, (fresh unused).2.1⟩
+    · exact ⟨List.suffix_cons _ _, (fresh unused).2⟩
   refine ⟨later, Δ, grows.trans update.1, ⟨history, record, update.2⟩, ?_⟩
   intro final ctx inc run target ag
   obtain ⟨_, replay⟩ := setup.replay
@@ -105,7 +104,7 @@ theorem batchStep {p : Equiv.Perm Block} {seen : Finset Block}
     (checks : MemberChecks key) (arities : Slot.checkImportArities key = true)
     (rules : ∀ b : Batch key params (logOf p seen),
       Batch.Backing key params (logOf p seen) b.events →
-      b.Conditions ids ∧ b.Install ids ∧ b.FinalTables ids ∧ b.PackageExports ids) :
+      b.Conditions ids ∧ b.Install ids ∧ b.PackageExports ids) :
     BatchStep key params p seen ids := by
   intro ds Γ w imports exports events trace core route air r out bus index
     prior ok batch order earlier inputs _ member provider
@@ -114,10 +113,10 @@ theorem batchStep {p : Equiv.Perm Block} {seen : Finset Block}
     (.of_replay ExportCore.layout_checked replay) batch earlier
   let b : Batch key params (logOf p seen) :=
     ⟨w, events, batch.expressionBatch layout.keys layout.stores, batch.logged, sources⟩
-  obtain ⟨conditions, install, metadata, packages⟩ :=
+  obtain ⟨conditions, install, packages⟩ :=
     rules b (Batch.backing_of_schedule layout setup batch order earlier)
   rcases cases_of_listed provider.listed with fact | point | package
-  · exact b.judgment layout setup checks arities conditions install metadata ok inputs member provider fact
+  · exact b.judgment layout setup checks arities conditions install ok inputs member provider fact
   · exact b.point layout setup conditions (b.packages_of_install checks install) ok inputs member provider point
   · exact packages ok inputs member provider package
 

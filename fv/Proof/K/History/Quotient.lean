@@ -27,7 +27,7 @@ structure QuotientConditions (b : Batch key params log) (ids : Assignment) : Pro
     b.Earlier ids ds (parentRank i r).val → b.Blocks ids Γ (parentRank i r).val →
     let q := Point.Quotient.entry params (b.localReader ids) ids.slot i r
     Fresh Γ q.index →
-      ids.keep (.quotient q :: ds) (publishQuotient Γ q) ∧ ∃ arity, b.Pending ids Γ arity
+      ids.keep (.quotient q :: ds) (publishQuotient Γ q)
 
 /-- The package step for the AIRs in one class. -/
 def StepOn (b : Batch key params log) (ids : Assignment) (limit n : Nat)
@@ -86,7 +86,7 @@ end Package
 /-- Every quotient package has a history extension which declares it. -/
 theorem quotient_step (layout : Layout key) (setup : Setup params log) (checks : MemberChecks key)
     (spans : Quotient.checkSpans key = true) (named : Named params ids)
-    (conditions : b.QuotientConditions ids) (le : n ≤ limit) :
+    (conditions : b.QuotientConditions ids) (shared : b.Conditions ids) (le : n ≤ limit) :
     b.StepOn ids limit n (· = 211) := by
   intro ds Γ ok imports before covered x quotient used
   obtain ⟨i, route⟩ := Point.Quotient.route_cases x.active.listed quotient
@@ -104,7 +104,8 @@ theorem quotient_step (layout : Layout key) (setup : Setup params log) (checks :
   have index : q.index = ids.slot (paramDigest params (memberPin i)) :=
     b.quotient_index layout x.member active
   have unused : Fresh Γ q.index := index.symm ▸ fresh
-  obtain ⟨keep, pending⟩ :=
+  have pending := shared.pending ok imports
+  have keep : ids.keep (.quotient q :: ds) (publishQuotient Γ q) :=
     conditions.fresh x.member active ok imports points blocks unused
   have step := b.quotient_admission layout setup ok imports x.member active points blocks pending fresh
   have valid : Admitted ids log (.quotient q :: ds) (publishQuotient Γ q) :=
@@ -116,11 +117,11 @@ theorem quotient_step (layout : Layout key) (setup : Setup params log) (checks :
 /-- Only the grouped families remain to be supplied by the caller. -/
 theorem stepAt_of_grouped (layout : Layout key) (setup : Setup params log)
     (checks : MemberChecks key) (spans : Quotient.checkSpans key = true)
-    (named : Named params ids) (conditions : b.QuotientConditions ids) (le : n ≤ limit)
+    (named : Named params ids) (conditions : b.QuotientConditions ids) (shared : b.Conditions ids) (le : n ≤ limit)
     (grouped : b.StepOn ids limit n (· ∈ [212,213,214,242])) : b.StepAt ids limit n := by
   intro ds Γ ok imports before covered x used
   rcases List.mem_cons.mp x.selected with quotient | family
-  · exact b.quotient_step layout setup checks spans named conditions le ok imports before covered
+  · exact b.quotient_step layout setup checks spans named conditions shared le ok imports before covered
       x quotient used
   · exact grouped ok imports before covered x family used
 
