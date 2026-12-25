@@ -6,8 +6,9 @@ import Proof.K.Family.Parent.Inventory
 Bus 131 carries the admission of each rank. Five rules provide it. AIR 213 has
 four of them: an empty family, the two rules for a direct family with
 constructors, and the seal of an ordinary staged block. The fifth is the
-certificate of a nested block in AIR 242. Each rule has a register of its own. `Nested.Header.checkAdmission` already lists the register of the
-nested certificate and bounds the count of every other register of the bus, and
+certificate of a nested block in AIR 242. Each rule has a register of its own.
+`Nested.Header.checkAdmission` already lists the register of the nested
+certificate and bounds the count of every other register of the bus, and
 `Family.Seal.checkAdmission` lists the register of the seal. This file adds the
 three direct ones. -/
 
