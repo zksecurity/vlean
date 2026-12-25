@@ -4161,6 +4161,12 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.Recursors.Link.parent_unique",
             "VLean.EndToEnd.Recursors.Link.child_unique",
         ],
+        "Proof.K.Slot.FamilyIds.Arity": [
+            "VLean.K.Slot.FamilyIds.Arity.eq",
+            "VLean.K.Slot.FamilyIds.route_arity",
+            "VLean.K.Slot.FamilyIds.arity_of_slot",
+            "VLean.K.History.Batch.member_arity",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
