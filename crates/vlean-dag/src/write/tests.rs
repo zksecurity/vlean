@@ -226,11 +226,11 @@ fn reading_ahead_keeps_the_order() -> Result<()> {
     let block = BLOCK as usize;
     for len in [0, 1, block, block + 1, 4 * block, 5 * block - 1, len] {
         let expected: [u8; 32] = Sha256::digest(&bytes[..len]).into();
-        assert_eq!(checksum(&file, len as u64)?, expected, "{len}");
+        assert_eq!(checksum(&file, 0, len as u64)?, expected, "{len}");
     }
     // A short file is an error and does not leave a thread waiting.
     for extra in [1, 3 * BLOCK, 40 * BLOCK] {
-        assert!(checksum(&file, len as u64 + extra).is_err());
+        assert!(checksum(&file, 0, len as u64 + extra).is_err());
     }
     Ok(())
 }

@@ -1,14 +1,46 @@
 # The derivation graph format
 
-A file holds the derivations of one library as a single graph. The recorder
+A file holds the derivations of one library in one or more partitions. The recorder
 writes it once. Planners and witness generators read it, on any device, without
 the recorder or its certificate types.
 
 A **node** is one derivation step: an exact rule row and the ordered providers
 of its premises. A row that is derived in two ways is stored once and has two
-nodes. Nodes, rows and the objects they mention are shared by the whole library.
+nodes. Nodes, rows and the objects they mention are shared within a partition.
 The file knows nothing about proof boundaries, row budgets or where a planner
 will repeat a step.
+
+## Device interface
+
+Use `Library::open` for both single and partitioned files. Each `Dag` is an
+independent set of tables with the same versioned layout. Process partitions in
+export order. All IDs, including unit and shape IDs, start over in each graph.
+For a stable key within one file use the pair (partition number, local ID).
+Keep the whole file checksum with any plan. A new recording can assign new IDs.
+
+```rust
+use vlean_dag::{Library, Table};
+
+fn upload(path: &std::path::Path, mut send: impl FnMut(usize, &[u8], &[u8]))
+    -> eyre::Result<()>
+{
+    let library = Library::open(path, 1 << 28)?;
+    for (partition, dag) in library.partitions().iter().enumerate() {
+        let n = dag.table(Table::UnitNodes).count;
+        for start in (0..n).step_by(65536) {
+            let data = dag.load(Table::UnitNodes, start..n.min(start + 65536))?;
+            send(partition, data.widths(), data.bytes());
+        }
+    }
+    Ok(())
+}
+```
+
+A partition can feed many K proofs. Keep every unit and every cyclic group
+intact when reading the graph. Handle a public import with no local
+`SymbolUnits` entry through its name digest in `Symbols` and its interface
+in `Imports`. Match the full interface to the exporting declaration before
+discharging the import. Numeric symbol IDs do not link partitions.
 
 ## Read a graph
 
@@ -16,9 +48,7 @@ will repeat a step.
 use vlean_dag::{Dag, Source, Table};
 
 /// How often each node is a premise, and which units the last unit imports.
-fn uses(path: &std::path::Path) -> eyre::Result<(Vec<u64>, Vec<u64>)> {
-    // The limit is for the directory and the rule shapes.
-    let dag = Dag::open(path, 1 << 24)?;
+fn uses(dag: &Dag) -> eyre::Result<(Vec<u64>, Vec<u64>)> {
     let mut uses = vec![0; usize::try_from(dag.nodes())?];
 
     // Whole columns, still packed: `bytes()` and `widths()` can go to a device.
@@ -56,9 +86,27 @@ kinds. `Reader::set_budget` limits how much an untrusted file can make a reader
 load. A `Dag` can be shared between threads. It does not map the file, so a file
 that changes gives errors or wrong values and never a fault.
 
-## Layout
+## Library layout
 
-All integers are little-endian and unsigned.
+All integers are little-endian and unsigned. A single partition uses the
+`VLEANDG1` graph directly. A multi-partition file uses this envelope.
+
+| Bytes | Content |
+|---|---|
+| 8 | Magic `VLEANPT1` |
+| 8 | Total count of admission units |
+| 8 | Units per partition, positive and smaller than the total |
+| 32 | SHA-256 of the entire uncompressed NDJSON input |
+| variable | Complete `VLEANDG1` graphs in order, each with the same input digest |
+| 32 | SHA-256 of the 56-byte header followed by each graph's 32-byte checksum in order |
+
+Each partition covers the next consecutive units. Only the last may be short.
+There is no separator or padding between graphs. The next graph starts at
+`dag.file_offset() + dag.directory().file_len()`. All table offsets and
+alignment below are relative to that graph's start. Verify both the graph
+checksums and the outer checksum.
+
+## Graph layout
 
 | Bytes | Content |
 |---|---|
@@ -114,7 +162,7 @@ absent. The origin says what the source is.
 
 - `Node`: a node with a smaller ID.
 - `Import`: a symbol whose interface the unit assumes. `SymbolUnits` gives the
-  unit that admits it, unless that is outside the library.
+  unit that admits it, unless that is outside this partition.
 - `Group`: a node of the same group, in any order.
 
 A **group** is a run of consecutive nodes that need each other. The rows that
@@ -141,7 +189,7 @@ rebuild the certificate exactly as recorded.
 A file is untrusted. Opening one checks the layout and the checksum, which
 detects damage and not forgery. Access by ID then checks that references are in
 range and that there are no cycles outside groups. `Reader::check` does this for
-the whole file and also checks that units are closed and reachable. `Dag::load`
+one partition and also checks that units are closed and reachable. `Dag::load`
 returns unchecked records.
 
 None of this says that a step is valid. Compare the input digest with the

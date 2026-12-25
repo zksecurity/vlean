@@ -39,7 +39,8 @@ pub struct Shape {
 pub struct Dag(Arc<Inner>);
 
 struct Inner {
-    file: File,
+    file: Arc<File>,
+    base: u64,
     directory: Directory,
     checksum: [u8; 32],
     shapes: Vec<Shape>,
@@ -172,36 +173,45 @@ impl Dag {
     /// Check the version, layout and checksum. The limit applies to the memory
     /// for the directory and rule shapes. The whole file is read once.
     pub fn open(path: &Path, limit: u64) -> Result<Self> {
-        let file = File::open(path)?;
+        let file = Arc::new(File::open(path)?);
         let len = file.metadata()?.len();
+        let mut remaining = limit;
+        let dag = Self::at(file, 0, len, &mut remaining)?;
+        ensure!(dag.directory().file_len() == len, "incorrect graph length");
+        Ok(dag)
+    }
+
+    pub(crate) fn at(file: Arc<File>, base: u64, available: u64, limit: &mut u64) -> Result<Self> {
         ensure!(
-            len >= HEADER as u64 + CHECKSUM,
+            available >= HEADER as u64 + CHECKSUM,
             "incomplete derivation graph"
         );
         let mut start = [0; 16];
-        file.read_exact_at(&mut start, 0)?;
+        file.read_exact_at(&mut start, base)?;
         ensure!(&start[..8] == MAGIC, "unknown derivation graph format");
         let size = load(&start[8..]);
-        ensure!(size <= len, "invalid directory length");
-        ensure!(size <= limit, "graph directory exceeds the byte limit");
-        let mut bytes = vec![0; size as usize];
-        file.read_exact_at(&mut bytes, 0)?;
+        ensure!(size <= available, "invalid directory length");
+        ensure!(size <= *limit, "graph directory exceeds the byte limit");
+        let mut bytes = vec![0; usize::try_from(size)?];
+        file.read_exact_at(&mut bytes, base)?;
         let directory = Directory::decode(&bytes)?;
-        ensure!(directory.file_len() == len, "incomplete derivation graph");
+        let len = directory.file_len();
+        ensure!(len <= available, "incomplete derivation graph");
         let mut expected = [0; 32];
-        file.read_exact_at(&mut expected, len - CHECKSUM)?;
+        file.read_exact_at(&mut expected, base + len - CHECKSUM)?;
         ensure!(
-            checksum(&file, len - CHECKSUM)? == expected,
+            checksum(&file, base, len - CHECKSUM)? == expected,
             "incorrect derivation graph checksum"
         );
         let mut reader = Self(Arc::new(Inner {
             file,
+            base,
             directory,
             checksum: expected,
             shapes: Vec::new(),
         }))
         .reader();
-        reader.set_budget(limit - size);
+        reader.set_budget(*limit - size);
         let shapes = reader.read_shapes().wrap_err("invalid rule shapes")?;
         // Units and texts have a final entry with the end of the last one.
         for table in [Table::Texts, Table::Lists, Table::Nodes, Table::Units] {
@@ -211,11 +221,17 @@ impl Dag {
             );
         }
         ensure!(
-            reader.dag.table(Table::UnitStores).count == reader.dag.units() * 6 + 1
+            reader
+                .dag
+                .units()
+                .checked_mul(6)
+                .and_then(|n| n.checked_add(1))
+                == Some(reader.dag.table(Table::UnitStores).count)
                 && reader.dag.table(Table::SymbolUnits).count
                     == reader.dag.table(Table::Symbols).count,
             "inconsistent table sizes"
         );
+        *limit = reader.budget;
         let mut inner = Arc::into_inner(reader.dag.0).expect("only reference");
         inner.shapes = shapes;
         Ok(Self(Arc::new(inner)))
@@ -224,6 +240,10 @@ impl Dag {
     /// SHA-256 of everything before the checksum itself.
     pub fn checksum(&self) -> [u8; 32] {
         self.0.checksum
+    }
+    /// Absolute file position of the graph. Directory offsets are relative to it.
+    pub fn file_offset(&self) -> u64 {
+        self.0.base
     }
     pub fn directory(&self) -> &Directory {
         &self.0.directory
@@ -270,7 +290,9 @@ impl Dag {
         bytes.try_reserve_exact(len)?;
         bytes.resize(len, 0);
         let offset = info.offset + records.start * stride as u64;
-        self.0.file.read_exact_at(&mut bytes[..len - 8], offset)?;
+        self.0
+            .file
+            .read_exact_at(&mut bytes[..len - 8], self.0.base + offset)?;
         let mut at = 0;
         let fields = info
             .widths
@@ -308,7 +330,7 @@ struct Pages(Vec<(u64, Vec<u8>)>);
 impl Pages {
     fn read(&mut self, dag: &Inner, mut offset: u64, mut out: &mut [u8]) -> Result<()> {
         if out.len() as u64 > 4 * PAGE {
-            return Ok(dag.file.read_exact_at(out, offset)?);
+            return Ok(dag.file.read_exact_at(out, dag.base + offset)?);
         }
         while !out.is_empty() {
             let page = offset / PAGE;
@@ -318,7 +340,7 @@ impl Pages {
                 let start = page * PAGE;
                 let len = (dag.directory.file_len() - start).min(PAGE);
                 data.resize(len as usize, 0);
-                dag.file.read_exact_at(data, start)?;
+                dag.file.read_exact_at(data, dag.base + start)?;
                 *tag = page;
             }
             let from = &data[(offset % PAGE) as usize..];
@@ -341,6 +363,10 @@ impl Reader {
     /// the memory needed to follow untrusted sizes.
     pub fn set_budget(&mut self, bytes: u64) {
         self.budget = bytes;
+    }
+
+    pub fn remaining_budget(&self) -> u64 {
+        self.budget
     }
 
     fn charge(&mut self, bytes: u64) -> Result<()> {
@@ -612,7 +638,7 @@ impl Reader {
         Ok(store)
     }
 
-    /// The unit that admits a symbol, if it is in the library. This connects an
+    /// The unit that admits a symbol, if it is in this partition. This connects an
     /// import to the admission in that unit.
     pub fn symbol_unit(&mut self, symbol: u64) -> Result<Option<u64>> {
         let [unit] = self.record(Table::SymbolUnits, symbol)?;

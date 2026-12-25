@@ -2,7 +2,7 @@
 //!
 //! A *node* is one derivation step: an exact rule row together with the
 //! ordered providers of the premises it used. Nodes, rows and the objects they
-//! mention each occur once in the file, whichever units use them. The file does
+//! mention each occur once per recording partition. The file does
 //! not depend on how the graph is later divided into proofs.
 //!
 //! A node's ID exceeds the IDs of its providers, except in a *group*: a run of
@@ -15,11 +15,13 @@
 //! groups, and says nothing about the truth of any step.
 mod check;
 mod directory;
+mod library;
 mod read;
 mod schema;
 mod write;
 
 pub use directory::{Directory, TableInfo};
+pub use library::{write_library, Library};
 pub use read::{Dag, Data, Field, Node, Premise, Reader, Row, Shape, Source, Store, Unit};
 pub use schema::{
     ExpressionTag, Kind, LevelTag, Origin, Slot, StoreKind, Table, TableId, FIXED_TABLES,

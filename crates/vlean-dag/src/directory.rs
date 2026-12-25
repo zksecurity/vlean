@@ -39,7 +39,7 @@ pub struct Directory {
     /// SHA-256 of the library export, as claimed by the producer.
     pub input_sha256: [u8; 32],
     tables: Vec<TableInfo>,
-    /// File offset of the checksum.
+    /// Graph-relative offset of the checksum.
     pub(crate) end: u64,
 }
 
@@ -59,13 +59,17 @@ impl Directory {
         let entries: usize = tables.iter().map(|t| 16 + 1 + t.widths.len()).sum();
         let mut end = (HEADER + entries) as u64;
         for table in &mut tables {
-            table.offset = end.next_multiple_of(ALIGN);
+            table.offset = end
+                .checked_next_multiple_of(ALIGN)
+                .ok_or_eyre("the graph is too large")?;
             end = table.end().ok_or_eyre("the graph is too large")?;
         }
         Ok(Self {
             input_sha256,
             tables,
-            end: end.next_multiple_of(ALIGN),
+            end: end
+                .checked_next_multiple_of(ALIGN)
+                .ok_or_eyre("the graph is too large")?,
         })
     }
 
@@ -81,7 +85,7 @@ impl Directory {
         &self.tables
     }
 
-    /// Bytes of the file, including the checksum.
+    /// Bytes of the graph, including the checksum.
     pub fn file_len(&self) -> u64 {
         self.end + CHECKSUM
     }

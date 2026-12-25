@@ -62,6 +62,7 @@ struct Claims {
 /// The checksum comes last, so an interrupted file is not readable.
 pub struct Writer {
     file: File,
+    base: u64,
     directory: Directory,
     claims: Mutex<Vec<Claims>>,
     /// Tables that are written with [`Self::push`].
@@ -77,7 +78,7 @@ pub struct Section<'a> {
 
 impl Writer {
     /// Fixed tables in order, then one table for each shape. Takes a file from
-    /// [`Self::create`].
+    /// [`Self::create`]. Each graph starts at the current end of the file.
     pub fn new(file: File, input_sha256: [u8; 32], tables: &[TableSpec]) -> Result<Self> {
         ensure!(tables.len() >= FIXED_TABLES, "missing table sizes");
         for (table, spec) in Table::ALL.iter().zip(tables) {
@@ -94,11 +95,15 @@ impl Writer {
             .iter()
             .map(|t| (t.count, t.max.iter().map(|&max| width(max)).collect()));
         let directory = Directory::new(input_sha256, specs)?;
-        file.write_all_at(&directory.encode(), 0)?;
+        let base = file.metadata()?.len();
+        base.checked_add(directory.file_len())
+            .ok_or_eyre("library is too large")?;
+        file.write_all_at(&directory.encode(), base)?;
         // The gaps between tables are zeros.
-        file.set_len(directory.end)?;
+        file.set_len(base + directory.end)?;
         Ok(Self {
             file,
+            base,
             directory,
             claims: Mutex::new(tables.iter().map(|_| Claims::default()).collect()),
             serial: Outputs::new(tables.len()),
@@ -150,7 +155,7 @@ impl Writer {
             .wrap_err_with(|| format!("records {range:?} of {id:?}"))?;
         output.count = range.end - range.start;
         output.left = output.count;
-        output.at = info.offset + range.start * info.stride() as u64;
+        output.at = self.base + info.offset + range.start * info.stride() as u64;
         Ok(())
     }
 
@@ -226,8 +231,9 @@ impl Writer {
         }
         // Tables grow side by side, so little of the file is final before this
         // point and the hash cannot run ahead.
-        let checksum = checksum(&self.file, self.directory.end)?;
-        self.file.write_all_at(&checksum, self.directory.end)?;
+        let checksum = checksum(&self.file, self.base, self.directory.end)?;
+        self.file
+            .write_all_at(&checksum, self.base + self.directory.end)?;
         Ok(checksum)
     }
 }
@@ -374,15 +380,15 @@ impl Output {
     }
 }
 
-/// SHA-256 of the first `len` bytes. Some threads read ahead, so that the disk
+/// SHA-256 of `len` bytes starting at `base`. Some threads read ahead, so that the disk
 /// and the hash work at the same time.
-pub(crate) fn checksum(file: &File, len: u64) -> Result<[u8; 32]> {
+pub(crate) fn checksum(file: &File, base: u64, len: u64) -> Result<[u8; 32]> {
     let blocks = len.div_ceil(BLOCK);
     let readers = blocks.min(READERS);
     let read = |block: u64, buffer: &mut Vec<u8>| -> Result<()> {
         let at = block * BLOCK;
         buffer.resize((len - at).min(BLOCK) as usize, 0);
-        Ok(file.read_exact_at(buffer, at)?)
+        Ok(file.read_exact_at(buffer, base + at)?)
     };
     let mut hash = Sha256::new();
     if readers < 2 {
