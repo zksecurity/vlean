@@ -52,8 +52,8 @@ struct Directory {
 }
 
 impl Recorder {
-    /// Record every addressable unit. Give each worker a single outstanding
-    /// result so later, cheaper terms cannot overrun a slow predecessor.
+    /// Record every addressable unit. Workers can run ahead on small terms,
+    /// but must wait for the writer after filling their row allowance.
     /// The writer interns in export order, independent of scheduling.
     pub fn export(&self, path: &Path, workers: usize, max_rows: Option<usize>) -> Result<Stats> {
         let count = self.declarations().len();
@@ -71,16 +71,27 @@ impl Recorder {
         std::thread::scope(|scope| -> Result<()> {
             let mut receivers = Vec::new();
             for worker in 0..workers {
-                let (send, receive) = sync_channel(0);
-                receivers.push(receive);
+                let (send, receive) = sync_channel(64);
+                let (ack, resume) = sync_channel(1);
+                receivers.push((receive, ack));
                 std::thread::Builder::new()
                     .stack_size(128 << 20)
                     .spawn_scoped(scope, move || {
                         let mut r = self.worker();
+                        let mut pending = 0;
                         for i in (worker..count).step_by(workers) {
                             let outcome = r.emit(&[i], max_rows, None).map_err(|e| e.error);
-                            if send.send(outcome).is_err() {
+                            pending += outcome.as_ref().map_or(0, |c| c.rules.len());
+                            // At most one oversized term and 32k small rows
+                            // can be queued per worker. Disconnect cancels both waits.
+                            let wait = pending >= 32768 || outcome.is_err();
+                            if send.send((outcome, wait)).is_err()
+                                || (wait && resume.recv().is_err())
+                            {
                                 break;
+                            }
+                            if wait {
+                                pending = 0;
                             }
                         }
                     })?;
@@ -90,9 +101,10 @@ impl Recorder {
                     .into_iter()
                     .map(|c| self.name(c))
                     .collect();
-                let cert = receivers[i % workers]
-                    .recv()?
-                    .wrap_err_with(|| format!("recording unit {i} ({})", names[0]))?;
+                let (receive, ack) = &receivers[i % workers];
+                let (outcome, wait) = receive.recv()?;
+                let cert =
+                    outcome.wrap_err_with(|| format!("recording unit {i} ({})", names[0]))?;
                 let rows = cert.rules.len() as u64;
                 let term = normalize::encode(i, cert, |node| {
                     let (id, fresh) = writer.intern(&postcard::to_stdvec(node)?)?;
@@ -106,6 +118,9 @@ impl Recorder {
                 dir.roots.push(Root { names, rows, pos });
                 dir.stats.occurrences += rows;
                 dir.stats.units += 1;
+                if wait {
+                    ack.send(())?;
+                }
             }
             Ok(())
         })?;

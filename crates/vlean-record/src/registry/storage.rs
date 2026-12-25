@@ -27,7 +27,7 @@ impl Writer {
         let file = OpenOptions::new().create_new(true).write(true).open(path)?;
         let mut writer = Self {
             index: Index::new(),
-            out: BufWriter::with_capacity(1 << 20, file),
+            out: BufWriter::with_capacity(1 << 26, file),
             input: File::open(path)?,
             pos: 0,
             checksum: Sha256::new(),
@@ -101,7 +101,9 @@ impl Writer {
 
 pub(super) struct Reader {
     input: BufReader<File>,
+    pos: u64,
     end: u64,
+    buf: Vec<u8>,
 }
 
 impl Reader {
@@ -125,14 +127,18 @@ impl Reader {
             <[u8; 32]>::from(checksum.finalize()) == expected,
             "incorrect registry checksum"
         );
-        let mut reader = Reader { input, end };
+        // Shared rows are scattered throughout the file. Keep short reads
+        // small and avoid a stream_position syscall on every reference.
+        let mut reader = Reader {
+            input: BufReader::with_capacity(1024, input.into_inner()),
+            pos: len,
+            end,
+            buf: Vec::new(),
+        };
         let pos = u64::from_le_bytes(offset);
         let mut remaining = limit;
         let dir = reader.read(pos, &mut remaining)?;
-        ensure!(
-            reader.input.stream_position()? == end,
-            "invalid directory length"
-        );
+        ensure!(reader.pos == end, "invalid directory length");
         reader.end = pos;
         Ok((reader, dir))
     }
@@ -142,17 +148,22 @@ impl Reader {
             pos >= 8 && pos <= self.end.saturating_sub(4),
             "invalid registry offset"
         );
-        let delta = pos as i128 - self.input.stream_position()? as i128;
-        self.input.seek_relative(delta.try_into()?)?;
+        let delta = pos as i128 - self.pos as i128;
+        if delta != 0 {
+            self.input.seek_relative(delta.try_into()?)?;
+        }
+        self.pos = pos;
         let mut len = [0; 4];
         self.input.read_exact(&mut len)?;
+        self.pos += 4;
         let len = u64::from(u32::from_le_bytes(len));
         ensure!(len <= self.end - pos - 4, "invalid registry frame length");
         ensure!(len + 4 <= *remaining, "registry read exceeds byte limit");
         *remaining -= len + 4;
-        let mut buf = vec![0; len as usize];
-        self.input.read_exact(&mut buf)?;
-        let (obj, rest) = postcard::take_from_bytes(&buf)?;
+        self.buf.resize(len as usize, 0);
+        self.input.read_exact(&mut self.buf)?;
+        self.pos += len;
+        let (obj, rest) = postcard::take_from_bytes(&self.buf)?;
         ensure!(rest.is_empty(), "trailing bytes in registry frame");
         Ok(obj)
     }
