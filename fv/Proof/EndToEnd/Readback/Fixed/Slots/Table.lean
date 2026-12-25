@@ -20,7 +20,7 @@ open private build_bind_iff Preserves preserves_bind preserves_pure preserves_li
   preserves_memberInfo preserves_nameHash preserves_termHash preserves_exprHash preserves_mapM
   preserves_object from Proof.EndToEnd.EncodingSchedule
 open private paired_at MemberAddress member_address from Proof.EndToEnd.Readback.Block
-open private resolveClaim encodeDeclaration from Proof.EndToEnd.Encoder
+open private declNames resolveClaim encodeDeclaration from Proof.EndToEnd.Encoder
 
 variable {log : J0.Log} {s f : Schedule} {ds : Array Digest} {a i : Ref}
     {addresses table : Addresses} {b : BlockShape}
@@ -125,16 +125,15 @@ private theorem spelled_address {name : ConLeche.Name} {code n k infoTag : Nat} 
   exact (spelled_of_run nameRun
     (earlier.restrict (preserves_nameHash _ wf nameRun).1 ext)).2
 
+/-- The address of a declaration outside a block. -/
 theorem simple_points {decl : ConLeche.Declaration} {n : ConLeche.Name}
     (good : ¬J0.Bad log) (wf : s.WellFormed)
     (built : (simpleHashes addresses decl).run s = some ((a, i), f)) (h : Logged log ds f)
-    (named : ∀ cv, (decl = .axiomDecl cv ∨ (∃ v x, decl = .defnDecl cv v x) ∨
-      (∃ v, decl = .thmDecl cv v) ∨ ∃ v, decl = .opaqueDecl cv v) → cv.name = n) :
-    PointSpelled log n (digestAt ds a) := by
+    (named : n ∈ declNames decl) : PointSpelled log n (digestAt ds a) := by
   cases decl
   case indDecl => rw [simpleHashes] at built; cases built
   case axiomDecl cv =>
-    obtain rfl := named cv (.inl rfl)
+    obtain rfl := List.mem_singleton.mp named
     rw [simpleHashes] at built
     obtain ⟨⟨ty, obj⟩, middle, pre, tail⟩ := build_bind_iff.mp built
     obtain ⟨n, _, nameRun, tailPre⟩ := build_bind_iff.mp pre
@@ -150,7 +149,7 @@ theorem simple_points {decl : ConLeche.Declaration} {n : ConLeche.Name}
     exact spelled_address (code := 48) good wf nameRun ext
       (build_bind_iff.mpr ⟨_, _, addrBuilt, tail⟩) h
   case thmDecl cv v =>
-    obtain rfl := named cv (.inr (.inr (.inl ⟨v, rfl⟩)))
+    obtain rfl := List.mem_singleton.mp named
     rw [simpleHashes, theoremHashes] at built
     obtain ⟨_, _, nameRun, tail⟩ := build_bind_iff.mp built
     obtain ⟨_, _, typeRun, tail⟩ := build_bind_iff.mp tail
@@ -170,7 +169,7 @@ theorem simple_points {decl : ConLeche.Declaration} {n : ConLeche.Name}
     rw [tag, blocks_of_absorb good (logged_scalar addrRun prior).2.2] at point
     exact absurd (show (56 : F) ∈ pointTags from point) (by decide)
   case defnDecl cv v x =>
-    obtain rfl := named cv (.inr (.inl ⟨v, x, rfl⟩))
+    obtain rfl := List.mem_singleton.mp named
     rw [simpleHashes] at built
     obtain ⟨_, _, nameRun, tail⟩ := build_bind_iff.mp built
     obtain ⟨_, _, typeRun, tail⟩ := build_bind_iff.mp tail
@@ -179,7 +178,7 @@ theorem simple_points {decl : ConLeche.Declaration} {n : ConLeche.Name}
     have ext := (preserves_mapM _ (fun _ _ => preserves_exprHash _ _ _ _) ty.1 bodyRun).2
     exact spelled_address (code := 49) good wf nameRun (ext.trans ty.2) tail h
   case opaqueDecl cv v =>
-    obtain rfl := named cv (.inr (.inr (.inr ⟨v, rfl⟩)))
+    obtain rfl := List.mem_singleton.mp named
     rw [simpleHashes] at built
     obtain ⟨_, _, nameRun, tail⟩ := build_bind_iff.mp built
     obtain ⟨_, _, typeRun, tail⟩ := build_bind_iff.mp tail
@@ -209,7 +208,7 @@ private theorem points_step {decl : ConLeche.Declaration}
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj done)
     intro p hp
     rcases List.mem_cons.mp hp with rfl | earlier
-    · exact simple_points good wf step h (by simp)
+    · exact simple_points good wf step h (List.mem_singleton.mpr rfl)
     · exact named p earlier
 
 private theorem points_fold {order : List ConLeche.Declaration}
