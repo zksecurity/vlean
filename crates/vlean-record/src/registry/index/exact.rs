@@ -22,6 +22,7 @@ use std::{
 };
 
 const PARTITION_BITS: u32 = 12;
+const PARTITIONS: usize = 1 << PARTITION_BITS;
 const BLOCK: usize = 1 << 16;
 /// The file is mapped in parts of this size, which is also the most that one
 /// partition can address.
@@ -54,7 +55,15 @@ impl Exact {
     /// tails, 256 MiB plus any keys longer than a block, and 2 MiB per worker.
     pub fn new(dir: &Path, ram: u64) -> Result<Self> {
         Ok(Self {
-            partitions: (0..1 << PARTITION_BITS).map(|_| Mutex::default()).collect(),
+            partitions: (0..PARTITIONS)
+                .map(|i| {
+                    Mutex::new(Partition {
+                        slots: Slots::new(i, PARTITIONS),
+                        blocks: Vec::new(),
+                        tail: Vec::new(),
+                    })
+                })
+                .collect(),
             memory: Memory::new(dir, ram),
             spill: Spill::new(dir)?,
         })
@@ -181,7 +190,6 @@ impl ExactWorker<'_> {
 }
 
 /// Offsets count from the first block through the tail.
-#[derive(Default)]
 struct Partition {
     slots: Slots,
     blocks: Vec<Block>,
@@ -418,7 +426,7 @@ mod tests {
                 let i = (n * [1, 7919][t as usize % 2] + t) % KEYS;
                 // Every eighth key shares its whole hash with 31 others. Only
                 // 64 partitions are in use, so that they fill many blocks.
-                let hash = super::super::mix(if i % 8 == 0 { i / 256 } else { i }) >> 6;
+                let hash = super::super::mix(if i.is_multiple_of(8) { i / 256 } else { i }) >> 6;
                 let make = || Ok(next.fetch_add(1, Ordering::Relaxed));
                 let found = worker.intern_hashed(hash, &key(i), make)?;
                 values[i as usize] = found.0;
@@ -457,7 +465,8 @@ mod tests {
         assert_eq!(worker.intern(b"key", || Ok(4))?, (4, true));
         assert_eq!(worker.intern(b"key", || Ok(5))?, (4, false));
         let usage = all.usage()?;
-        assert_eq!((usage.keys, usage.slots, usage.spilled), (1, 4096, 0));
+        assert_eq!((usage.keys, usage.spilled), (1, 0));
+        assert!((4096..8192).contains(&usage.slots));
         assert!(usage.tails < 64);
         Ok(())
     }

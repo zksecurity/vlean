@@ -4,18 +4,17 @@
 //! Slots are ordered by hash up to displacement. The stored hash is enough to
 //! grow, which copies sequentially and never reads a key.
 use eyre::{ensure, Result, WrapErr};
-use memmap2::MmapMut;
+use memmap2::{MmapMut, MmapOptions};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const SLOT: usize = 8;
-/// One page.
+/// One page. The first table has at least this capacity and less than twice.
 const INITIAL: usize = 512;
-/// Smaller tables double. The others grow by a quarter, which keeps the load
-/// above 0.64.
-const DOUBLE_UNTIL: usize = 1 << 16;
-/// Tables from this size (4 MiB) ask for huge pages.
-const HUGE: usize = 1 << 19;
+/// Tables from this size (4 MiB) ask for huge pages and grow by a quarter, which
+/// keeps their load above 0.64. The others double, since faulting in small pages
+/// costs more than the space that this can waste.
+const LARGE: usize = 1 << 19;
 
 /// Where tables live. Those that do not fit in `ram` bytes together are mapped
 /// from unnamed files in `dir`, so the kernel can write them back.
@@ -42,11 +41,17 @@ impl Memory {
     fn map(&self, bytes: usize) -> Result<(MmapMut, bool)> {
         let size = bytes as u64;
         if self.used.fetch_add(size, Ordering::Relaxed) + size <= self.ram {
-            match MmapMut::map_anon(bytes) {
+            let mut options = MmapOptions::new();
+            options.len(bytes);
+            if bytes < LARGE * SLOT {
+                // One call is cheaper than a fault for each page.
+                options.populate();
+            }
+            match options.map_anon() {
                 Ok(map) => {
                     // A refusal is harmless.
                     #[cfg(target_os = "linux")]
-                    if bytes >= HUGE * SLOT {
+                    if bytes >= LARGE * SLOT {
                         let _ = map.advise(memmap2::Advice::HugePage);
                     }
                     return Ok((map, true));
@@ -73,14 +78,25 @@ impl Memory {
 }
 
 /// Linear probing at a load of at most 4/5. An empty table has no mapping.
-#[derive(Default)]
 pub struct Slots {
+    first: usize,
     map: Option<MmapMut>,
     in_ram: bool,
     len: usize,
 }
 
 impl Slots {
+    /// Table `i` of `count` that fill at the same rate. Their capacities differ
+    /// so that they do not all grow at the same time and block every thread.
+    pub fn new(i: usize, count: usize) -> Self {
+        Self {
+            first: INITIAL + INITIAL * i / count,
+            map: None,
+            in_ram: false,
+            len: 0,
+        }
+    }
+
     pub fn len(&self) -> usize {
         self.len
     }
@@ -119,8 +135,8 @@ impl Slots {
             return Ok(());
         }
         let capacity = match old {
-            0 => INITIAL,
-            _ if old < DOUBLE_UNTIL => old * 2,
+            0 => self.first,
+            _ if old < LARGE => old * 2,
             _ => old + old / 4,
         };
         ensure!(capacity as u64 <= 1 << 32, "registry index is too large");
@@ -189,7 +205,7 @@ mod tests {
     fn equal_and_wrapping_hashes_survive_growth_and_spill() -> Result<()> {
         // The budget holds the first tables only.
         let memory = Memory::new(&std::env::temp_dir(), 20 << 10);
-        let mut slots = Slots::default();
+        let mut slots = Slots::new(0, 1);
         let hash = |i: u32| match i % 4 {
             0 => u32::MAX,
             1 => u32::MAX - i,
@@ -218,15 +234,15 @@ mod tests {
     #[test]
     fn large_tables_grow_by_a_quarter() -> Result<()> {
         let memory = Memory::new(&std::env::temp_dir(), u64::MAX);
-        let mut slots = Slots::default();
+        let mut slots = Slots::new(0, 1);
         let hash = |i: u32| i.wrapping_mul(0x9e37_79b9);
-        for i in 0..200_000 {
+        for i in 0..1_000_000 {
             slots.reserve(&memory)?;
             slots.insert(hash(i), i);
-            assert!(i < 60_000 || slots.len() * 100 >= slots.capacity() * 63);
+            assert!(i < 450_000 || slots.len() * 100 >= slots.capacity() * 63);
         }
         assert_eq!(memory.used(), slots.bytes());
-        for i in 0..200_000 {
+        for i in 0..1_000_000 {
             assert_eq!(slots.find(hash(i), |v| v == i), Some(i));
         }
         Ok(())
@@ -236,7 +252,7 @@ mod tests {
     fn failed_growth_keeps_the_values() -> Result<()> {
         let missing = std::env::temp_dir().join("vlean-index-missing/directory");
         let memory = Memory::new(&missing, 4096);
-        let mut slots = Slots::default();
+        let mut slots = Slots::new(0, 1);
         let mut count = 0;
         while slots.reserve(&memory).is_ok() {
             slots.insert(count, count);
