@@ -71,6 +71,7 @@ import Proof.K.Judgment.NatWords
 import Proof.K.History.Completed
 import Proof.K.GroupedExport
 import Proof.K.Judgment.Iota
+import Proof.K.Judgment.Iota.Check
 import Proof.K.Judgment.Arithmetic
 import Proof.K.Nested.ArrayOps.Inventory
 import Proof.K.Point.Quotient.Rows
@@ -424,7 +425,7 @@ def checkConcrete : IO Unit := do
     throw <| IO.userError "K quotient slot names did not match"
   unless Slot.PublicNames.checkInventory candidate && Slot.PublicNames.checkMutations candidate do
     throw <| IO.userError "K public slot name checks failed"
-  unless Judgment.Iota.checks candidate do
+  unless Judgment.Iota.checks candidate && Judgment.Iota.checkRankControls candidate do
     throw <| IO.userError "K recursor reduction checks failed"
   unless History.Completed.checkPoints candidate && History.Completed.checkStages candidate do
     throw <| IO.userError "K package admission spans did not match"
