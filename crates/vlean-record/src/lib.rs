@@ -193,5 +193,8 @@ impl Recorder {
     }
 }
 
+mod memory;
+pub use memory::memory_headroom_mib;
+
 mod workers;
 pub use workers::{Job, Recorded};
