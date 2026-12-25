@@ -1,10 +1,10 @@
 import Proof.EndToEnd.Selection.Packages
-import Proof.EndToEnd.Selection.Rename
+import Proof.EndToEnd.Selection.Implicit
 import Proof.EndToEnd.Selection.Schedule
 
 /-! The selected history in the production game. The two remaining issues
 for nested blocks concern the group lookup and transfer of the nested
-certificate. Locating consumer dependencies is separate from replay. -/
+certificate. The selected history provides every reachable declaration. -/
 
 set_option autoImplicit false
 namespace VLean.EndToEnd
@@ -17,23 +17,12 @@ universe u
 
 variable {key : OracleCircuit}
 
-/-- Each reachable declaration must have a typed representative in the
-selected history. A family needs just one such representative. -/
-def DependenciesLocated (key : OracleCircuit) : Prop :=
-  ∀ {p : Equiv.Perm Block} {seen : Finset Block} {params : Array F}
-    {ids ds Γ kept Δ bound c e},
-    Selection ds kept Δ → SelectionSetup key params (logOf p seen) ids →
-    Admitted ids (logOf p seen) ds Γ → Archive key params (logOf p seen) ids bound ds kept Δ →
-    (∀ i, ids.name i ≠ ConLeche.sorryAxName) → HasType Δ (ids.slot e.address) →
-    StatementOpening p seen c e → ∀ d, Encoder.Reachable c d → Located ids (logOf p seen) c Δ d
-
 theorem soundness_of_selection (admission : AdmissionChecks key) (checks : SupportChecks key)
     (lookups : ∀ {params log}, K.History.Setup params log → ∀ ids : Assignment,
       ids.slot = Encoder.addressSlot → SourceLookups key params log ids)
     (nested : ∀ {params log ids}, SelectionSetup key params log ids →
       K.AxiomSets.SetupLogged params log → K.AxiomSets.Union.EmptySigned params →
-      ∀ bound, NestedReplay key params log ids bound)
-    (locate : DependenciesLocated key) :
+      ∀ bound, NestedReplay key params log ids bound) :
     Soundness.{u} (systemFor key) := by
   intro V _ a b
   apply game_bound a b
@@ -58,7 +47,7 @@ theorem soundness_of_selection (admission : AdmissionChecks key) (checks : Suppo
   obtain ⟨ds, Γ, kept, Δ, full, selected, used, bound, archive⟩ :=
     Selection.target env checks.toChecks logged signed order opening statement
       (fun bound _ _ _ _ => family_rows env checks logged signed (nested env logged signed bound))
-  have reached := locate selected env full archive free used statement
+  have reached := dependencies_located selected env checks.toChecks full archive used statement
   obtain ⟨ρ, eq, fixed, matched⟩ :=
     archive.matching selected env checks.toChecks full free used statement reached
   exact matched.hasModel V eq fixed ρ.injective
