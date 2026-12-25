@@ -457,6 +457,46 @@ The proof discharges the premise of `production_of_validated` in three steps.
    in the kernel. The proof uses the exported data directly and takes no
    validation result as an input.
 
+### What the nested checks establish
+
+The two changes in `02db6c89f` supply facts used by the production proof.
+The following results isolate which facts are needed. Neither establishes
+that a false claim was accepted by the previous circuit.
+
+**Source groups.** For requests at one structural root,
+[`Join.answers_iff`](Proof/K/Nested/Formation/SourceGroup/Join.lean)
+characterizes when one group can answer them, given the member openings,
+header and the history interpretation of typed slots. Requests for the
+same position must agree on the interface. If any requested slot is
+typed, all the requests must agree on the interface of its group.
+The bound root gives that agreement directly.
+
+There are two useful limits to this conclusion.
+The [two-family example](Proof/K/Nested/Formation/SourceGroup/Witness.lean)
+shows why the structural digest alone is insufficient in the abstract table
+model. It supplies no accepted batch. Conversely,
+[`ContextAddress.interface_eq`](Proof/EndToEnd/Readback/Match/Structural.lean)
+proves that two formers in the same submitted context with the same
+structural root already have the same interface. The first specification
+fixes the first former's name, and the context table gives that name one
+address. The proof does not put every batch lookup in the submitted context.
+
+**Literal declarations.** The relevant question is which declarations
+survive selection under the consumer's axiom allowance. In a projection
+of an admitted history that already supports the literal, the
+[retention criteria](Proof/EndToEnd/Selection/Nested/Retention.lean) are
+exact. Natural literals require `Nat`. String literals require both
+`String.ofList` and `Char.ofNat`. Their types and the ownership of
+constructors account for the rest of the package.
+
+[`replay_of_literal_rows`](Proof/EndToEnd/Selection/Nested/LiteralRows.lean)
+proves the same nested replay obligation using one funding fact for natural
+requests and two for string requests. The production rows check three and
+seven respectively. An empty axiom set fits every allowance, so the checks
+are sufficient. This reduction leaves the production inventory and ranked
+type checks in place. It does not show how to obtain the retained names
+from the previous rows, or that a different key passes the production checks.
+
 ### Export checks and assumptions
 
 `python3 fv/verify.py --quick` regenerates all four keys, compares them byte
