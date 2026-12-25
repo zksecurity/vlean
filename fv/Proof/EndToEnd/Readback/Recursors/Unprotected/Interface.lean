@@ -167,8 +167,8 @@ private theorem single_of_member {n : Nat} (ok : memberNode n = true) :
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 2000000 in
-/-- Every setup pin is a point or quotient address, or is in a block with one
-inductive type and one recursor. -/
+/-- Every setup pin is a point or quotient address, or is in a block whose
+interface root lists only members of index zero. -/
 theorem address_single (i : Index) : Single log (addressPin params i) := by
   obtain ⟨_, a⟩ := pinDigests_of_replay replay i.isLt
   rw [a]
