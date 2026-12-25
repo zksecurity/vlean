@@ -92,7 +92,8 @@ theorem Moves.streamRules (types : ∀ t ∈ w.gtys, Fits Q t)
       rc.rules.length = gens.length ∧
       ∀ (j : Nat) rule g, rc.rules[j]? = some rule → gens[j]? = some g →
         rule.rhs = g ∨
-          RuleAgreeAt Δ.1 (streamBundle (Reserved.roles h') dst p w) rc.cvR.levelParams rule.rhs g := by
+          RuleAgreeAt Δ.1 (streamBundle (Reserved.roles h') dst p w) rc.cvR.levelParams
+            rule.rhs g := by
   intro r rc gens hrc hgens
   obtain ⟨count, all⟩ := cert.streamRules r rc gens hrc hgens
   refine ⟨count, fun j rule g hrule hg => (all j rule g hrule hg).imp_right fun read => ?_⟩
