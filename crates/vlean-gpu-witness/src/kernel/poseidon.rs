@@ -61,6 +61,15 @@ impl PoseidonRequests {
             });
             false
         });
+        Self::from_rows(vk, rows)
+    }
+
+    /// Canonicalize one entry per distinct (input, output) message, including
+    /// entries whose counts cancel. Duplicate live inputs must be rejected.
+    pub fn from_rows(
+        vk: &MultiStarkVerifyingKey<SC>,
+        mut rows: Vec<PoseidonRequest>,
+    ) -> Result<Option<Self>> {
         // A request whose counts cancel still has a row on the CPU path, but its claimed output
         // needs no provider. It sorts last so that it yields to a live request on the same input.
         rows.par_sort_unstable_by(|a, b| {
