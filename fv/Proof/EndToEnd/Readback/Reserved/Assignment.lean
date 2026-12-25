@@ -14,7 +14,7 @@ open Swirl J0 K Core.Admission Encoder Recursors
 open K.History (Assignment Setup Retains)
 open K.Slot.Reserved (addressPin addressNode pinDigests_of_replay)
 open K.Expressions (blocks blocks_of_absorb)
-open ConLeche (Name)
+open ConLeche (Name sorryAxName)
 open private stem suffix_prefix from Proof.EndToEnd.Readback.Recursors.Assignment
 
 variable {arena : Nat → Vector F 8} {params : Array F} {log : Log}
@@ -149,18 +149,48 @@ def Follows (arena : Nat → Vector F 8) (log : Log) : Prop :=
 def PermissionNames (log : Log) (ids : Assignment) : Prop :=
   ∀ d a, Permissions.Wants log d a → ids.name (ids.slot d) = a
 
+set_option maxRecDepth 8000 in
+private theorem tables_total : names.all (fun e => e.2 != sorryAxName) &&
+    children.all (fun e => e.2.2 != sorryAxName) &&
+    Permissions.names.all (· != sorryAxName) = true := by
+  decide +kernel
+
+theorem Requested.ne_sorry (w : Requested arena log d a) : a ≠ sorryAxName := by
+  have total := tables_total
+  simp only [Bool.and_eq_true] at total
+  obtain ⟨⟨first, second⟩, third⟩ := total
+  rcases w with (⟨_, mem, _⟩ | ⟨_, _, mem, _⟩) | listed
+  · exact bne_iff_ne.mp (List.all_eq_true.mp first _ mem)
+  · exact bne_iff_ne.mp (List.all_eq_true.mp second _ mem)
+  · exact bne_iff_ne.mp (List.all_eq_true.mp third _ listed.listed)
+
+/-- `ReservedNames.assign` takes its labels from this function. -/
+theorem base_ne_sorry (arena : Nat → Vector F 8) (functional : Functional log) (i : Nat) :
+    (base arena functional).nameAt log i ≠ sorryAxName := by
+  intro eq
+  rcases (base arena functional).cases_name log i with bare | ⟨_, _, n, _, _, child⟩
+  · have found : initial arena log i = sorryAxName := bare.symm.trans eq
+    rcases initial_cases arena log i with num | ⟨_, w, _⟩
+    · rw [found] at num
+      cases num
+    · exact w.ne_sorry found
+  · have simple' : stem sorryAxName = true := by decide
+    rw [← eq, child, stem, suffix_prefix n] at simple'
+    cases simple'
+
 theorem assign (key : OracleCircuit) (setup : K.History.Setup params log)
     (replay : ExportCore.SetupReplay arena params log) (reads : Readable arena log)
     (links : Follows arena log) :
     ∃ ids : Assignment, ids.slot = addressSlot ∧ Retains key params ids log ∧
-      Pins.Named params ids ∧ Linked log ids ∧ Extended arena log ids ∧ PermissionNames log ids := by
+      Pins.Named params ids ∧ Linked log ids ∧ Extended arena log ids ∧ PermissionNames log ids ∧
+      (∀ i, ids.name i ≠ sorryAxName) := by
   let root := base arena setup.functional
   let seed : Assignment := ⟨addressSlot, root.nameAt log, addressSlot_injective,
     root.injective_nameAt setup.good setup.functional, fun _ _ => True⟩
   let keep := fun ds (_ : Core.Families.Context) =>
     History.Evidence seed log ds ∧ History.Fields seed log ds ∧
     History.RuleHistory key params log seed ds ∧ History.Reuse.Placements key params log seed ds
-  refine ⟨{ seed with keep := keep }, rfl, ?_, ?_, ?_, ⟨?_, ?_, ?_⟩, ?_⟩
+  refine ⟨{ seed with keep := keep }, rfl, ?_, ?_, ?_, ⟨?_, ?_, ?_⟩, ?_, base_ne_sorry arena setup.functional⟩
   · exact fun _ _ => ⟨And.imp (History.Evidence.transport rfl)
       (And.imp (History.Fields.transport rfl)
         (And.imp (History.RuleHistory.transport rfl) (History.Reuse.Placements.transport rfl))),
@@ -204,7 +234,8 @@ theorem readable_of_setup (replay : ExportCore.SetupReplay arena params log) (go
 theorem assignment_with_permissions (key : OracleCircuit) (setup : K.History.Setup params log)
     (replay : ExportCore.SetupReplay arena params log) :
     ∃ ids : Assignment, ids.slot = addressSlot ∧ Retains key params ids log ∧
-      Pins.Named params ids ∧ Linked log ids ∧ Extended arena log ids ∧ PermissionNames log ids :=
+      Pins.Named params ids ∧ Linked log ids ∧ Extended arena log ids ∧ PermissionNames log ids ∧
+      (∀ i, ids.name i ≠ sorryAxName) :=
   assign key setup replay (readable_of_setup replay setup.good
     (Catalog.read replay setup.good) (Catalog.read_child replay setup.good))
     (Catalog.links replay setup.good)
