@@ -26,6 +26,7 @@ pub struct Recorded<T> {
 }
 
 impl Recorder {
+    /// Independent admission state over the same read-only export.
     fn worker(&self) -> Self {
         Self {
             input_sha256: self.input_sha256,
@@ -46,6 +47,28 @@ impl Recorder {
         max_rows: Option<usize>,
         sink: impl Fn(usize, &Certificate) -> Result<T> + Sync,
     ) -> Result<Vec<Recorded<T>>> {
+        self.run(jobs, workers, |recorder, i| {
+            let start = Instant::now();
+            let cert = recorder
+                .emit(&jobs[i].indices, max_rows, None)
+                .map_err(|failure| failure.error)?;
+            Ok(Recorded {
+                rows: cert.rules.len(),
+                elapsed: start.elapsed(),
+                output: sink(i, &cert)?,
+            })
+        })
+    }
+
+    /// Visit independent jobs with a private recorder on each worker. The
+    /// callback can split an oversized batch or inspect failure details.
+    /// Returned values follow the input order, callbacks can run in any order.
+    pub fn run<T: Send>(
+        &self,
+        jobs: &[Job],
+        workers: usize,
+        visit: impl Fn(&mut Self, usize) -> Result<T> + Sync,
+    ) -> Result<Vec<T>> {
         ensure!(workers > 0, "expected a positive worker count");
         ensure!(!jobs.is_empty(), "expected at least one batch");
         let mut order: Vec<_> = (0..jobs.len()).collect();
@@ -55,19 +78,7 @@ impl Recorder {
             let mut recorder = self.worker();
             let mut results = Vec::new();
             while let Some(&i) = order.get(next.fetch_add(1, Ordering::Relaxed)) {
-                let start = Instant::now();
-                let result = recorder
-                    .emit(&jobs[i].indices, max_rows, None)
-                    .map_err(|failure| failure.error)
-                    .map_err(eyre::Report::from)
-                    .and_then(|cert| {
-                        Ok(Recorded {
-                            rows: cert.rules.len(),
-                            elapsed: start.elapsed(),
-                            output: sink(i, &cert)?,
-                        })
-                    });
-                match result {
+                match visit(&mut recorder, i) {
                     Ok(record) => results.push((i, record)),
                     Err(error) => {
                         next.store(jobs.len(), Ordering::Relaxed);

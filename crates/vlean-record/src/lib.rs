@@ -54,6 +54,34 @@ pub fn check_native(
 pub struct Metadata {
     pub import: Import,
     pub cores: Vec<[u32; 8]>,
+    sizes: Vec<u64>,
+}
+
+impl Metadata {
+    /// Cover every addressable admission unit in order. A block stays whole
+    /// even if its own node count exceeds the target. Sizes are estimates of
+    /// input work, not bounds on the number of derived rules.
+    pub fn groups(&self, target: u64) -> Result<Vec<Job>> {
+        ensure!(target > 0, "expected a positive node target");
+        let mut jobs = Vec::new();
+        let mut indices = Vec::new();
+        let mut size = 0u64;
+        for (i, &count) in self.sizes.iter().enumerate() {
+            if !indices.is_empty() && count > target.saturating_sub(size) {
+                jobs.push(Job {
+                    indices: std::mem::take(&mut indices),
+                    rows: 0,
+                });
+                size = 0;
+            }
+            indices.push(i);
+            size = size.saturating_add(count);
+        }
+        if !indices.is_empty() {
+            jobs.push(Job { indices, rows: 0 });
+        }
+        Ok(jobs)
+    }
 }
 
 pub struct Recorder {
@@ -88,6 +116,13 @@ impl Recorder {
                 .iter()
                 .all(|c| meta.by_name.contains_key(&c.name))
         });
+        let sizes = decls
+            .iter()
+            .map(|d| {
+                let c = &meta.decls[meta.by_name[&members(d)[0].name] as usize];
+                c.block.map_or(c.size, |b| meta.blocks[b as usize].size)
+            })
+            .collect();
         let boundary = Boundary::from_export(&env, &decls, &mut meta)?;
         env.store.separate_input_index();
         ensure!(
@@ -103,6 +138,7 @@ impl Recorder {
                 boundary,
             },
             Metadata {
+                sizes,
                 import: meta,
                 cores,
             },

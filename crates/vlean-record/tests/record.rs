@@ -98,3 +98,40 @@ fn archive_round_trip_and_corruption() -> Result<()> {
     assert!(Archive::open(&failed).is_err());
     Ok(())
 }
+
+#[test]
+fn groups_cover_whole_blocks_and_preserve_dependencies() -> Result<()> {
+    let (mut recorder, meta) =
+        Recorder::load(&include_bytes!("../../../tests/lean/NestedAdmission.ndjson")[..])?;
+    let n = recorder.declarations().len();
+    assert!(meta.groups(0).is_err());
+    assert_eq!(meta.groups(u64::MAX)?.len(), 1);
+    let groups = meta.groups(100)?;
+    assert!(groups.len() > 1);
+    assert!(groups
+        .iter()
+        .flat_map(|job| job.indices.iter().copied())
+        .eq(0..n));
+    let index = |name| {
+        recorder
+            .declarations()
+            .iter()
+            .position(|d| recorder.name(vlean_record::members(d)[0]) == name)
+            .unwrap()
+    };
+    let rose = index("Rose");
+    let def = index("Rose.isLeaf");
+    let user = index("Rose.leaf_isLeaf");
+    let groups = [vec![rose], vec![def, user], vec![rose]].map(|indices| Job { indices, rows: 0 });
+    assert!(recorder.emit(&[user, def], None, None).is_err());
+    let certs = recorder.record(&groups, 2, None, |_, cert| {
+        vlean_refcheck::check(cert)?;
+        Ok(cert.clone())
+    })?;
+    assert_eq!(certs[0].output, certs[2].output);
+    assert_eq!(
+        certs[1].output,
+        recorder.emit(&[def, user], None, None).unwrap()
+    );
+    Ok(())
+}
