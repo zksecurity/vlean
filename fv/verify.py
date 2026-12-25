@@ -229,6 +229,9 @@ configs = {p: read_json(p) for p in challenge_paths}
 modules = {".".join(p.with_suffix("").parts): p for p in Path("Spec").rglob("*.lean")}
 j0_reference = Path("Proof/J0/Reference")
 j0_challenge = "Proof.J0.Reference.Challenge"
+e2e_challenge = "Proof.EndToEnd.Reference.Challenge"
+e2e_solution = "Proof.EndToEnd.Static.Validated"
+e2e_theorems = ["VLean.EndToEnd.production_sound"]
 for path, cfg in configs.items():
     require(set(cfg) == {"challenge_module", "solution_module", "theorem_names", "permitted_axioms"},
             f"{path}: unexpected challenge configuration keys")
@@ -236,6 +239,10 @@ for path, cfg in configs.items():
     if path.stem == "j0":
         require(module == j0_challenge and cfg["solution_module"] == "Proof.J0.Solution",
                 "Unexpected J0 reference or solution")
+    elif path.stem == "end-to-end":
+        require(module == e2e_challenge and cfg["solution_module"] == e2e_solution
+                and cfg["theorem_names"] == e2e_theorems,
+                "Expected the closed production soundness theorem")
     else:
         require(module in modules, f"{path}: expected a module under Spec.")
     require(cfg["solution_module"].startswith("Proof."), f"{path}: solution_module must start with Proof.")
@@ -244,13 +251,14 @@ for path, cfg in configs.items():
             f"{path}: unexpected permitted_axioms")
 covered = {cfg["challenge_module"] for cfg in configs.values()}
 require(j0_challenge in covered, "Missing J0 comparator check")
+require(e2e_challenge in covered, "Missing end-to-end comparator check")
 for module, source in modules.items():
     if source.name == "Challenge.lean":
         require(module in covered, f"Missing comparator configuration for {module}")
 
 require(all(p.resolve().is_relative_to(root / "Spec") for p in modules.values()),
         "Expected trusted sources under Spec/")
-pending = [modules[module] for module in sorted(covered - {j0_challenge})]
+pending = [modules[module] for module in sorted(covered - {j0_challenge, e2e_challenge})]
 seen = set()
 
 def source_imports(source):
@@ -284,11 +292,11 @@ for source in reference_files:
     for line in source_imports(source):
         require(Path(line).resolve() in reference_imports, f"Unexpected import from {source}: {line}")
 
-# Only the standalone goal can import VCVio.
+# Only the general end-to-end game can import VCVio.
 goal = modules["Spec.EndToEnd"].resolve()
 standalone = {path.resolve() for name, path in modules.items()
               if name == "Spec.EndToEnd" or name.startswith("Spec.EndToEnd.")}
-require(standalone.isdisjoint(seen), "EndToEnd must stay independent of the comparator challenges")
+require(standalone.isdisjoint(seen), "Term admission must stay independent of the end-to-end game")
 sampler = packages / "VCVio/VCVio/OracleComp/Constructions/SampleableType/Basic.lean"
 # Walk the goal independently, even where it shares sources with a challenge.
 # No generated key may enter the general circuit semantics. Generated keys
@@ -316,6 +324,40 @@ require(external == {sampler},
 seen.update(visited)
 unreachable = sorted(str(path) for path in modules.values() if path.resolve() not in seen)
 require(not unreachable, f"Trusted sources outside the challenge import closure: {', '.join(unreachable)}")
+
+# The end-to-end reference fixes the decoder, four exports, setup and consumer.
+# Follow its actual imports, stopping at the audited Spec and pinned library
+# inputs. Neither the solution nor a different challenge can supply a definition.
+e2e_files = {root / "Proof" / (name + ".lean") for name in (
+    "EndToEnd/Reference/Challenge", "EndToEnd/Reference/System", "EndToEnd/Reference/Recursive",
+    "EndToEnd/Encoder", "EndToEnd/Encoder/Term", "EndToEnd/Encoder/Declaration",
+    "EndToEnd/Encoder/Permissions", "EndToEnd/Encoder/Annotations",
+    "J/Generated", "J0/Encoding", "J0/Reference/Boundary", "J0/Reference/Generated",
+    "J0/Reference/Join", "L/Generated", "K/Encoding", "K/Generated", "K/CandidateSlots",
+    "K/Setup", "K/SetupData", *(f"K/Data{i}" for i in range(16)),
+)}
+e2e_inputs = {
+    toolchain / "src/lean/Init.lean",
+    *(root / "Spec" / (name + ".lean") for name in (
+        "EndToEnd", "EndToEnd/Oracle", "Swirl/Expr", "Swirl/Recursive",
+        "ArithmeticCertificate/Data", "StringCertificate/Data")),
+    *(dep / "ConLeche" / (name + ".lean") for name in (
+        "Cached/Decls", "Kernel/Basis", "Kernel/Env", "Kernel/StdAxioms")),
+}
+pending = [root / "Proof/EndToEnd/Reference/Challenge.lean"]
+reviewed = set()
+while pending:
+    source = pending.pop()
+    if source in reviewed:
+        continue
+    require(source in e2e_files and source.resolve() == source,
+            f"Unexpected end-to-end reference source: {source}")
+    reviewed.add(source)
+    for line in source_imports(source):
+        path = Path(line).resolve()
+        if path not in e2e_inputs:
+            pending.append(path)
+require(reviewed == e2e_files, f"Unused end-to-end reference files: {e2e_files - reviewed}")
 subprocess.run(["lake", "build", "Spec", "+" + j0_challenge + ":olean",
                 "Proof.J.Generated", "Proof.L.Generated"], check=True)
 for flag, mode in [("--samples", []), ("--recursive-samples", ["--recursive"]),
@@ -6784,9 +6826,8 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.StaticChecks.Checked.counts",
             "VLean.EndToEnd.StaticChecks.Checked.decoded",
         ],
-        "Proof.EndToEnd.Static.Validated": [
+        e2e_solution: [
             "VLean.EndToEnd.StaticChecks.validated",
-            "VLean.EndToEnd.production_sound",
         ],
         "Proof.EndToEnd.Selection.Nested": [
             "VLean.EndToEnd.Selection.nested_replay",
@@ -7265,4 +7306,4 @@ else:
                 subprocess.run(["lake", "comparator", "--config", path], check=True)
                 check_checkout()
     if args.challenge is None:
-        check_proof_theorems({}, sandboxed=True)
+        check_proof_theorems({e2e_solution: e2e_theorems}, sandboxed=True)

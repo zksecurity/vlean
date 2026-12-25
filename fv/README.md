@@ -268,7 +268,7 @@ To check just this challenge with the shared link checks, run
 python3 fv/verify.py --challenge j0
 ```
 
-## Standalone end-to-end theorem
+## Adaptive end-to-end soundness
 
 [Soundness](Spec/EndToEnd.lean) states a probability bound for a fixed
 implementation after recursive knowledge extraction. The prover sees public
@@ -358,10 +358,10 @@ across the tree are separate from $\varepsilon(q)$.
 
 ### What Lean checks today
 
-The general goal imports no generated key. [Production](Proof/EndToEnd/Production.lean)
+The general goal imports no generated key. [Production](Proof/EndToEnd/Reference/System.lean)
 assembles the [K export](Proof/K/README.md), [L](Proof/L/Generated.lean),
 [J0](Proof/J0/Encoding.lean) and [J](Proof/J/Generated.lean), together with
-[oracle setup](Proof/EndToEnd/Setup.lean) and the [consumer](Proof/EndToEnd/Encoder.lean).
+[oracle setup](Proof/EndToEnd/Reference/Recursive.lean) and the [consumer](Proof/EndToEnd/Encoder.lean).
 A failure to decode the fixed key is a configuration error before sampling.
 
 * [Reduction](Proof/EndToEnd/Reduction.lean) proves the adaptive probability
@@ -516,7 +516,12 @@ AIR locally. J checks the frame and common application AIRs against J0.
 The real protocol still needs an extraction argument and a justification
 for the ideal permutation model inside all four circuits.
 
-The consumer starts from a structured claim. The parser and metadata erased
+The game checks a single tree starting at the empty root and permits only
+the three canonical axiom records. The Rust consumer also supports chaining
+from a prior proof and user-supplied axiom lists. Those extensions are
+outside the theorem.
+
+The Lean consumer starts from a structured claim. The parser and metadata erased
 when constructing a claim are outside this goal. For instance, the encoder
 reconstructs inductive recursion metadata from the canonical records.
 Changing an erased flag on the wire can change the address. No theorem
@@ -525,42 +530,42 @@ here establishes equivalence for all wire encodings.
 An implementation rejecting every input satisfies soundness trivially.
 `Nonvacuous` separately asks for a satisfiable request that can pass with
 a nontrivial budget. This remains open for the production system.
-The end-to-end goal has no comparator challenge. To build the result from
-`fv/`, run `lake build Proof.EndToEnd.Static.Validated`. Use the quick check above
-to run the loader and audit the proof against the production exports.
 
-### Replaying the end-to-end proof
+### Checking the end-to-end challenge
 
-The bundled Lean checker can replay the proof and its dependencies in
-an empty kernel environment. Run these commands from `fv/` after the build.
-Allow several gigabytes of temporary space and substantial time for the replay.
+The [challenge](Proof/EndToEnd/Reference/Challenge.lean) states the closed
+`production_sound` theorem. It fixes the production decoder, circuits, setup
+and encoder independently of the [solution](Proof/EndToEnd/Static/Validated.lean).
+The [comparator configuration](challenges/end-to-end.json) leaves no definition
+holes. The solution must prove that the decoder succeeds and that the resulting
+system satisfies the adaptive bound, including the static validation proof.
+
+From the repository root, run the shared link checks and this comparator with
 
 ```sh
-(
-  set -eu
-  proof=$(mktemp)
-  trap 'rm -f "$proof"' EXIT
-  lake env leanexport Proof.EndToEnd.Static.Validated -- \
-    Quot Quot.mk Quot.lift Quot.ind \
-    VLean.EndToEnd.production_sound \
-    VLean.EndToEnd.StaticChecks.validated \
-    VLean.EndToEnd.production_soundness \
-    VLean.EndToEnd.certifiedProduction > "$proof"
-  lake env leanchecker --from-export "$proof"
-)
+python3 fv/verify.py --challenge end-to-end
 ```
 
-Replay includes the proof of the fixed validation computation.
-Use `python3 fv/verify.py --quick` from the repository root to exercise the
-loader, check the permitted axioms and compare the pinned exports.
+To run just the comparator from `fv/`, use
+`lake comparator --config challenges/end-to-end.json`. Allow several
+gigabytes of temporary space for the exports and substantial time for the
+kernel replay. For development, `lake build Proof.EndToEnd.Static.Validated`
+builds the proof alone.
 
 ## Trusted and untrusted
 
-`fv/Spec` is trusted: the rules, the admission relation, the translation, the
-reserved records and the generated data files. The J0 comparator separately
-uses the four [reference files](Proof/J0/Reference) under the local proof.
-Its eight theorem statements are checked against the solution. The rest of
-`fv/Proof` is untrusted and checked by the kernel. The proof derives the headline from three tiered
+`fv/Spec` contains trusted definitions, including the admission rules,
+translation, reserved records and general adaptive game. Two challenges
+also use trusted sources under `fv/Proof`. The J0 comparator uses the four
+[J0 reference files](Proof/J0/Reference). The end-to-end comparator uses
+the [production reference](Proof/EndToEnd/Reference), the structured encoder,
+the J0 circuit definitions and reference data, the J and L exports, and
+the K decoder, export, parameter slots and setup replay data. The import
+checks in [verify.py](verify.py) enumerate these inputs and reject unexpected
+dependencies, including imports of the solutions.
+
+The remaining proof modules are untrusted and checked by the kernel.
+The admission proof derives the headline from three tiered
 model constructions and a proof that every admitted declaration lies in the
 widest of their coverage fragments. Those fragments, the tiered theorems and
 all other witnesses and controls (per-operation arithmetic and string
