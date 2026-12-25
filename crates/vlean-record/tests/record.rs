@@ -1,6 +1,6 @@
 use eyre::Result;
 use std::{fs, path::PathBuf};
-use vlean_record::{Archive, Job, Recorder};
+use vlean_record::{Job, Recorder, Registry};
 
 const INPUT: &[u8] = include_bytes!("../../../tests/lean/InitSelected.ndjson");
 
@@ -60,58 +60,53 @@ fn invalid_batches_and_limit_failures_do_not_pollute_the_next_call() -> Result<(
 }
 
 #[test]
-fn archive_round_trip_and_corruption() -> Result<()> {
+fn registry_round_trip_and_corruption() -> Result<()> {
     use sha2::{Digest, Sha256};
-    let (recorder, _) = Recorder::load(INPUT)?;
+    let (mut recorder, _) = Recorder::load(INPUT)?;
     let tmp = std::env::temp_dir().join(format!("vlean-record-{}", std::process::id()));
     fs::create_dir(&tmp)?;
     let tmp = Output(tmp);
-    let path = tmp.0.join("ok");
-    let jobs = jobs(recorder.declarations().len());
-    recorder.export(&jobs, 2, None, &path)?;
-    assert!(recorder.export(&jobs, 2, None, &path).is_err());
-    let archive = Archive::open(&path)?;
-    assert_eq!(
-        archive.input_sha256(),
-        <[u8; 32]>::from(Sha256::digest(INPUT))
-    );
-    assert_eq!(archive.batches().len(), jobs.len());
-    for (i, batch) in archive.batches().iter().enumerate() {
-        assert_eq!(batch.indices, jobs[i].indices);
-        assert!(archive.read(i, batch.bytes - 1).is_err());
-        let cert = archive.read(i, batch.bytes)?;
-        vlean_refcheck::check(&cert)?;
+    let path = tmp.0.join("ok.vreg");
+    let stats = recorder.export(&path, 3, None)?;
+    assert!(recorder.export(&path, 2, None).is_err());
+    let serial = tmp.0.join("serial.vreg");
+    assert_eq!(recorder.export(&serial, 1, None)?, stats);
+    assert_eq!(fs::read(&path)?, fs::read(&serial)?);
+    let mut reg = Registry::open(&path, 1 << 20)?;
+    assert_eq!(reg.input_sha256(), <[u8; 32]>::from(Sha256::digest(INPUT)));
+    let n = recorder.declarations().len();
+    assert_eq!(reg.roots().len(), n);
+    assert_eq!(reg.stats(), &stats);
+    let mut distinct = std::collections::HashSet::new();
+    for i in 0..n {
+        assert!(reg.read(i, 1).is_err());
+        let d = reg.read(i, 1 << 27)?;
+        assert_eq!(d.certificate, recorder.emit(&[i], None, None).unwrap());
+        assert_eq!(reg.rule_ids(i, 1 << 27)?, d.rules);
+        assert_eq!(d.dependencies()?.len(), d.rules.len());
+        distinct.extend(d.rules);
     }
-    assert!(archive.read(jobs.len(), u64::MAX).is_err());
-    let manifest = path.join("manifest.json");
-    let mut data: serde_json::Value = serde_json::from_slice(&fs::read(&manifest)?)?;
-    data["batches"][0]["sha256"][0] = (archive.batches()[0].sha256[0] ^ 1).into();
-    fs::write(&manifest, serde_json::to_vec(&data)?)?;
-    assert!(Archive::open(&path)?.read(0, u64::MAX).is_err());
-    data["version"] = 2.into();
-    fs::write(&manifest, serde_json::to_vec(&data)?)?;
-    assert!(Archive::open(&path).is_err());
-    fs::write(path.join("0.bin"), b"")?;
-    assert!(archive.read(0, u64::MAX).is_err());
-    let failed = tmp.0.join("failed");
-    assert!(recorder.export(&jobs, 2, Some(0), &failed).is_err());
-    assert!(Archive::open(&failed).is_err());
+    assert_eq!(distinct.len() as u64, stats.unique_rules);
+    assert!(stats.occurrences > stats.unique_rules);
+    assert!(reg.read(n, u64::MAX).is_err());
+    assert!(Registry::open(&path, 1).is_err());
+    let mut bytes = fs::read(&path)?;
+    for i in [7, 9, bytes.len() - 1] {
+        bytes[i] ^= 1;
+        fs::write(&path, &bytes)?;
+        assert!(Registry::open(&path, 1 << 20).is_err());
+        bytes[i] ^= 1;
+    }
+    let failed = tmp.0.join("failed.vreg");
+    assert!(recorder.export(&failed, 3, Some(0)).is_err());
+    assert!(Registry::open(&failed, 1 << 20).is_err());
     Ok(())
 }
 
 #[test]
-fn groups_cover_whole_blocks_and_preserve_dependencies() -> Result<()> {
-    let (mut recorder, meta) =
+fn whole_blocks_preserve_dependencies() -> Result<()> {
+    let (mut recorder, _) =
         Recorder::load(&include_bytes!("../../../tests/lean/NestedAdmission.ndjson")[..])?;
-    let n = recorder.declarations().len();
-    assert!(meta.groups(0).is_err());
-    assert_eq!(meta.groups(u64::MAX)?.len(), 1);
-    let groups = meta.groups(100)?;
-    assert!(groups.len() > 1);
-    assert!(groups
-        .iter()
-        .flat_map(|job| job.indices.iter().copied())
-        .eq(0..n));
     let index = |name| {
         recorder
             .declarations()

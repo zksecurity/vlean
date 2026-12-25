@@ -27,7 +27,7 @@ pub struct Recorded<T> {
 
 impl Recorder {
     /// Independent admission state over the same read-only export.
-    fn worker(&self) -> Self {
+    pub(super) fn worker(&self) -> Self {
         Self {
             input_sha256: self.input_sha256,
             decls: self.decls.clone(),

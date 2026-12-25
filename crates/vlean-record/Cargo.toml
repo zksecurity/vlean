@@ -1,12 +1,15 @@
 [package]
 name = "vlean-record"
-description = "Record independent admission batches from a Lean export"
+description = "Record a shared derivation registry from a Lean export"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+rustc-hash.workspace = true
+postcard = { version = "=1.1.3", default-features = false, features = ["use-std"] }
+rusqlite = { version = "=0.40.2", features = ["bundled"] }
 eyre.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -15,6 +18,4 @@ vlean-cert = { path = "../vlean-cert" }
 vlean-hash = { path = "../vlean-hash" }
 vlean-import = { path = "../vlean-import" }
 vlean-trace = { path = "../vlean-trace" }
-
-[dev-dependencies]
 vlean-refcheck = { path = "../vlean-refcheck" }

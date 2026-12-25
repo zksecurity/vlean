@@ -1,52 +1,42 @@
-"""Check the coverage of a library sweep and summarize typing overlap."""
+"""Check one outcome per admission unit and summarize global row sharing."""
 import json
 import sys
 from collections import Counter
 
 header = json.loads(next(sys.stdin))
 samples = Counter()
-completed = []
+completed = bytearray(header["units"])
 failed = []
-rows = closed = 0
+rows = sampled_rows = 0
 elapsed = None
 for line in sys.stdin:
-    batch = json.loads(line)
+    term = json.loads(line)
     if elapsed is not None:
         sys.exit("Unexpected data after the end of the sweep")
-    if "record_s" in batch:
-        elapsed = batch["record_s"]
+    if "record_s" in term:
+        elapsed = term["record_s"]
         continue
-    first = batch["first"]
-    end = first + batch["units"]
-    completed.append((first, end))
-    if "error" in batch:
-        if end != first + 1:
-            sys.exit("Expected a single refused unit")
-        failed.append(batch)
+    i = term["unit"]
+    if i < 0 or i >= len(completed) or completed[i]:
+        sys.exit(f"Invalid or duplicate unit {i}")
+    completed[i] = 1
+    if "error" in term:
+        failed.append(term)
     else:
-        samples.update(batch["typing"]["sample"])
-        closed += batch["typing"]["closed"]
-        rows += batch["rows"]
+        samples.update(set(term["sample"]))
+        sampled_rows += len(term["sample"])
+        rows += term["rows"]
 
-if elapsed is None:
-    sys.exit("Incomplete sweep")
-cursor = 0
-for first, end in sorted(completed):
-    if cursor != first or end <= first:
-        sys.exit(f"Gap or overlap at unit {cursor}")
-    cursor = end
-if cursor != header["units"]:
-    sys.exit(f"Expected {header['units']} units, covered {cursor}")
+if elapsed is None or not all(completed):
+    sys.exit(f"Incomplete sweep, covered {sum(completed)} of {len(completed)} units")
 
 print(json.dumps(dict(
     header=header,
-    recorded=cursor - len(failed),
-    batches=len(completed) - len(failed),
+    recorded=len(completed) - len(failed),
     rules=rows,
     record_s=elapsed,
-    closed_typing_rows=closed,
+    sampled_rule_occurrences=sampled_rows,
     sampled_distinct=len(samples),
-    sampled_batch_occurrences=sum(samples.values()),
-    sampled_shared=sum(n > 1 for n in samples.values()),
-    refused=sorted(failed, key=lambda x: x["first"]),
+    sampled_shared_between_terms=sum(n > 1 for n in samples.values()),
+    refused=sorted(failed, key=lambda x: x["unit"]),
 ), indent=2))

@@ -120,9 +120,11 @@ struct Table {
     nodes: Vec<u64>,
 }
 
+type PositionedRows<T> = Vec<(Id, usize, T)>;
+
 impl Table {
     /// Record the layout. Return the rows by increasing local id, with their positions.
-    fn new<T>(store: Store<T>) -> Result<(Self, Vec<(Id, usize, T)>)> {
+    fn new<T>(store: Store<T>) -> Result<(Self, PositionedRows<T>)> {
         let mut table = Self {
             providers: store.providers,
             runs: Vec::new(),
@@ -302,13 +304,15 @@ stored!(Expression, |expression, ids| {
     }
 });
 
+type Shape = (u64, Vec<(String, Kind)>);
+
 struct Encoder<F> {
     ids: Ids,
     intern: F,
     /// Local occurrences of each global node so far.
     copies: FxHashMap<u64, u64>,
     /// Shapes met so far, by rule.
-    shapes: FxHashMap<String, Vec<(u64, Vec<(String, Kind)>)>>,
+    shapes: FxHashMap<String, Vec<Shape>>,
 }
 
 impl<F: FnMut(&Node) -> Result<u64>> Encoder<F> {
@@ -342,9 +346,7 @@ impl<F: FnMut(&Node) -> Result<u64>> Encoder<F> {
             self.shapes.insert(row.rule.clone(), Vec::new());
         }
         let known = self.shapes.get_mut(&row.rule).unwrap();
-        let same = |(_, fields): &(u64, Vec<(String, Kind)>)| {
-            row.fields.keys().eq(fields.iter().map(|(name, _)| name))
-        };
+        let same = |(_, fields): &Shape| row.fields.keys().eq(fields.iter().map(|(name, _)| name));
         let at = match known.iter().position(same) {
             Some(at) => at,
             None => {

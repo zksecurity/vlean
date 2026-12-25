@@ -1,33 +1,38 @@
 use eyre::{ensure, Result};
-use std::{fs::File, io::BufReader, path::Path, time::Instant};
-use vlean_record::{Job, Recorder};
+use std::{fs::File, io::Read, path::Path, time::Instant};
+use vlean_record::Recorder;
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     ensure!(
-        (4..=5).contains(&args.len()),
-        "usage: vlean-record INPUT.ndjson (JOBS.json | --nodes=N) OUT_DIR WORKERS [MAX_ROWS]"
+        (3..=4).contains(&args.len()),
+        "usage: vlean-record INPUT.ndjson|- OUTPUT.vreg WORKERS [MAX_ROWS_PER_UNIT]"
     );
-    let workers = args[3].to_string_lossy().parse()?;
+    let workers = args[2].to_string_lossy().parse()?;
     let limit = args
-        .get(4)
+        .get(3)
         .map(|arg| arg.to_string_lossy().parse())
         .transpose()?;
     let start = Instant::now();
-    let (recorder, metadata) = Recorder::load(File::open(&args[0])?)?;
-    let jobs: Vec<Job> = match args[1].to_string_lossy().strip_prefix("--nodes=") {
-        Some(n) => metadata.groups(n.parse()?)?,
-        None => serde_json::from_reader(BufReader::new(File::open(&args[1])?))?,
+    let input: Box<dyn Read> = if args[0] == "-" {
+        Box::new(std::io::stdin().lock())
+    } else {
+        Box::new(File::open(&args[0])?)
     };
+    let (recorder, metadata) = Recorder::load(input)?;
+    let skipped = &metadata.import.skipped;
+    ensure!(skipped.units.is_empty() && skipped.unresolved.is_empty() && skipped.unsafe_or_partial.is_empty(),
+        "incomplete input coverage ({} skipped units, {} unresolved dependencies, {:?} unsafe or partial)",
+        skipped.units.len(), skipped.unresolved.len(), skipped.unsafe_or_partial);
     drop(metadata);
-    let load = start.elapsed();
+    eprintln!("Loaded input in {:.3}s", start.elapsed().as_secs_f64());
     let start = Instant::now();
-    let archive = recorder.export(&jobs, workers, limit, Path::new(&args[2]))?;
+    let stats = recorder.export(Path::new(&args[1]), workers, limit)?;
     eprintln!(
-        "Loaded input in {:.3}s, exported {} batches ({} rules) in {:.3}s",
-        load.as_secs_f64(),
-        jobs.len(),
-        archive.batches().iter().map(|b| b.rows).sum::<usize>(),
+        "Exported {} units, {} unique rules in {} occurrences in {:.3}s",
+        stats.units,
+        stats.unique_rules,
+        stats.occurrences,
         start.elapsed().as_secs_f64()
     );
     Ok(())
