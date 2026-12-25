@@ -1,33 +1,28 @@
-//! The environment of an export. One thread validates the rows in order, and addresses them if
-//! asked. Another interns the validated rows into the expression store.
+//! The environment of an export. A thread collects the validated rows with their structural
+//! hashes. At the end of the stream several threads find equal expressions and number the
+//! distinct ones in input order.
 use crate::{
     env::{ConstInfo, ConstKind, Declaration, Env, QuotKind, RecRule},
     expr::{ExprNode, Store, E},
-    index::{mix, Interner},
+    index::{mix, repeated, RANGE},
     level::{LevelNode, L},
 };
 use num_bigint::BigUint;
 use std::{io::Read, sync::mpsc::sync_channel, thread};
 use vlean_export::{stream, Batch, DeclRecord, ExprRecord, LevelRecord, NameNode, Record};
-use vlean_import::{Import, ImportError, Validation};
-
-/// Validated batches that wait for the store.
-const QUEUE: usize = 4;
-/// Expressions hashed before the first of them is interned.
-const AHEAD: usize = 64;
+use vlean_import::{parallel, Import};
 
 /// The returned environment has no constants added yet; the declarations are in export order.
 pub fn load(reader: impl Read) -> Result<(Env, Vec<Declaration>), String> {
-    let mut validation = Validation::default();
-    let mut lines = 0;
-    load_inner(
+    stream(
         reader,
         |_| {},
-        |batch| match batch {
-            Some(batch) => batch.validate(&mut validation, &mut lines, |_, _| {}),
-            None => validation
-                .finish()
-                .map_err(|cause| ImportError::new(lines, cause)),
+        |batches| {
+            let mut loader = Loader::new();
+            for batch in batches {
+                loader.add(batch.map_err(|e| e.to_string())?);
+            }
+            Ok(loader.finish())
         },
     )
 }
@@ -42,92 +37,117 @@ pub fn load_observed(
     reader: impl Read,
     observe: impl FnMut(&[u8]) + Send,
 ) -> Result<(Env, Vec<Declaration>, Import), String> {
-    let mut import = Import::new();
-    let (env, decls) = load_inner(reader, observe, |batch| match batch {
-        Some(batch) => import.records(batch),
-        None => import.finish(),
-    })?;
-    Ok((env, decls, import))
-}
-
-/// `check` receives every batch, then `None` at the end of the stream.
-fn load_inner(
-    reader: impl Read,
-    observe: impl FnMut(&[u8]) + Send,
-    mut check: impl FnMut(Option<&Batch>) -> Result<(), ImportError> + Send,
-) -> Result<(Env, Vec<Declaration>), String> {
     stream(reader, observe, |batches| {
         thread::scope(|scope| {
-            let (send, receive) = sync_channel::<Batch>(QUEUE);
+            let (send, receive) = sync_channel::<Batch>(4);
             let tables = scope.spawn(move || {
                 let mut loader = Loader::new();
                 for batch in receive {
-                    loader.records(batch.records);
+                    loader.add(batch);
                 }
                 loader.finish()
             });
+            let mut import = Import::new();
             for batch in batches {
-                check(Some(&batch))?;
+                let batch = batch.map_err(|e| e.to_string())?;
+                import.add(&batch);
                 if send.send(batch).is_err() {
                     // The other thread panicked. Its panic is raised below.
                     break;
                 }
             }
             drop(send);
-            let checked = check(None);
-            let tables = tables
+            import.finish();
+            let (env, decls) = tables
                 .join()
                 .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-            checked.map(|()| tables)
+            Ok((env, decls, import))
         })
     })
-    .map_err(|e| e.to_string())
 }
 
-/// An export expression.
-#[derive(Clone, Copy)]
-struct Term {
-    /// Structural hash. Equal expressions have equal hashes.
-    hash: u32,
-    id: E,
-    /// Loose bound variable range, times two, plus whether there is a universe parameter.
-    props: u32,
-}
-const MISSING: Term = Term {
-    hash: 0,
-    id: E::MAX,
-    props: 0,
-};
+/// Marks a row that is no expression of its own: metadata, with the row below it, or an index
+/// that the export skips. An export has no free variables.
+use ExprNode::FVar as Alias;
+const UNUSED: ExprNode = Alias(u32::MAX);
 
-/// An expression that is hashed but not interned. Its children are export indices.
-enum Pending {
-    Node(ExprNode),
-    /// Metadata stands for the expression below it.
-    Same(u32),
-}
-
-/// Builds the store from validated records.
+/// Collects validated records.
 struct Loader {
     /// Everything except the expression nodes.
     store: Store,
     names: Vec<NameNode>,
-    decls: Vec<Declaration>,
+    decls: Vec<DeclRecord>,
     /// Export index -> store identifier.
     levels: Vec<L>,
-    terms: Vec<Term>,
-    pending: Vec<(u32, Pending)>,
-    interner: Interner,
+    /// By export index. Children are export indices too.
     nodes: Vec<ExprNode>,
-    lbr: Vec<u32>,
-    has_lparam: Vec<bool>,
+    /// Structural hashes: equal expressions have equal hashes.
+    hashes: Vec<u64>,
+    /// Loose bound variable range, times two, plus whether there is a universe parameter.
+    props: Vec<u32>,
+    salt: u64,
 }
 
 fn set<T: Clone>(v: &mut Vec<T>, i: u32, x: T, fill: T) {
     let i = i as usize;
-    if v.len() <= i {
+    if v.len() == i {
+        v.push(x);
+        return;
+    }
+    if v.len() < i {
         v.resize(i + 1, fill);
     }
     v[i] = x;
+}
+
+/// The hash of a node from the hashes of its children.
+#[inline(always)]
+fn structural(node: ExprNode, salt: u64, hashes: &[u64]) -> u64 {
+    let h = |x: u32| hashes[x as usize];
+    let leaf = |tag: u64, a: u32, b: u32| mix(u64::from(a) | u64::from(b) << 32, salt + tag);
+    let pair = |tag: u64, a: u64, b: u64| mix(a.wrapping_add(salt + tag), b);
+    match node {
+        ExprNode::BVar(i) => leaf(0, i, 0),
+        ExprNode::Sort(l) => leaf(1, l, 0),
+        ExprNode::Const(n, ls) => leaf(2, n, ls),
+        ExprNode::NatLit(i) => leaf(3, i, 0),
+        ExprNode::StrLit(i) => leaf(4, i, 0),
+        ExprNode::App(f, a) => pair(5, h(f), h(a)),
+        ExprNode::Lam(t, b) => pair(6, h(t), h(b)),
+        ExprNode::Pi(t, b) => pair(7, h(t), h(b)),
+        ExprNode::Let(t, v, b) => pair(8, pair(9, h(t), h(v)), h(b)),
+        ExprNode::Proj(s, i, e) => pair(10, leaf(11, s, i), h(e)),
+        UNUSED => 0,
+        Alias(e) => h(e),
+    }
+}
+
+/// The node with its children replaced.
+#[inline(always)]
+fn renumber(node: ExprNode, id: impl Fn(u32) -> E) -> ExprNode {
+    match node {
+        ExprNode::App(f, a) => ExprNode::App(id(f), id(a)),
+        ExprNode::Lam(t, b) => ExprNode::Lam(id(t), id(b)),
+        ExprNode::Pi(t, b) => ExprNode::Pi(id(t), id(b)),
+        ExprNode::Let(t, v, b) => ExprNode::Let(id(t), id(v), id(b)),
+        ExprNode::Proj(s, n, e) => ExprNode::Proj(s, n, id(e)),
+        leaf => leaf,
+    }
+}
+
+/// Remove the elements at `gaps`, which are ascending.
+fn remove<T: Copy>(v: &mut Vec<T>, gaps: &[(u32, u32)]) {
+    let Some(&(first, _)) = gaps.first() else {
+        return;
+    };
+    let mut to = first as usize;
+    for (i, &(gap, _)) in gaps.iter().enumerate() {
+        let from = gap as usize + 1;
+        let end = gaps.get(i + 1).map_or(v.len(), |&(gap, _)| gap as usize);
+        v.copy_within(from..end, to);
+        to += end - from;
+    }
+    v.truncate(to);
 }
 
 impl Loader {
@@ -137,17 +157,15 @@ impl Loader {
             names: vec![NameNode::Anon],
             decls: vec![],
             levels: vec![crate::level::ZERO],
-            terms: vec![],
-            pending: Vec::with_capacity(AHEAD),
-            interner: Interner::new(),
             nodes: vec![],
-            lbr: vec![],
-            has_lparam: vec![],
+            hashes: vec![],
+            props: vec![],
+            salt: 0,
         }
     }
 
-    fn records(&mut self, records: Vec<Record>) {
-        for record in records {
+    fn add(&mut self, batch: Batch) {
+        for record in batch.records {
             match record {
                 Record::Meta(_) => {}
                 Record::Name(i, node) => set(&mut self.names, i, node, NameNode::Anon),
@@ -163,205 +181,192 @@ impl Loader {
                     let id = self.store.levels.mk(node);
                     set(&mut self.levels, i, id, L::MAX);
                 }
-                Record::Expr(i, node) => {
-                    self.hash(i, node);
-                    if self.pending.len() == AHEAD {
-                        self.intern();
-                    }
-                }
-                Record::Decl(decl) => {
-                    self.intern();
-                    self.declaration(*decl);
-                }
+                Record::Expr(i, node) => self.expression(i, node),
+                Record::Decl(decl) => self.decls.push(*decl),
             }
         }
-        self.intern();
     }
 
-    /// Compute the hash and properties of an expression, and request its slot of the interner.
     #[inline(always)]
-    fn hash(&mut self, i: u32, node: ExprRecord) {
-        let term = |x: u32| self.terms[x as usize];
-        // The range below a binder of a body with this range.
-        let under = |props: u32| (props >> 1).saturating_sub(1) << 1;
-        let leaf = |tag: u64, id: u32| mix(u64::from(id), tag);
-        let nodes =
-            |tag: u64, a: Term, b: Term| mix(u64::from(a.hash) | u64::from(b.hash) << 32, tag);
+    fn expression(&mut self, i: u32, node: ExprRecord) {
+        let props = |x: u32| self.props[x as usize];
         let join = |a: u32, b: u32| (a >> 1).max(b >> 1) << 1 | (a | b) & 1;
-        let (hash, props, node) = match node {
-            ExprRecord::BVar(n) => {
-                let n = n as u32;
-                (leaf(0, n), (n + 1) << 1, ExprNode::BVar(n))
-            }
+        // Below a binder, the range is one smaller.
+        let under = |a: u32| (a >> 1).saturating_sub(1) << 1 | a & 1;
+        let (node, props) = match node {
+            ExprRecord::BVar(n) => (ExprNode::BVar(n as u32), (n as u32 + 1) << 1),
             ExprRecord::Sort(l) => {
                 let l = self.levels[l as usize];
-                let props = u32::from(self.store.levels.has_param(l));
-                (leaf(1, l), props, ExprNode::Sort(l))
+                let param = self.store.levels.has_param(l);
+                (ExprNode::Sort(l), u32::from(param))
             }
-            ExprRecord::Const(name, us) => {
-                let us: Vec<L> = us.iter().map(|&u| self.levels[u as usize]).collect();
-                let list = self.store.mk_llist(&us);
-                let props = us.iter().any(|&l| self.store.levels.has_param(l));
-                (
-                    mix(u64::from(name) | u64::from(list) << 32, 2),
-                    u32::from(props),
-                    ExprNode::Const(name, list),
-                )
-            }
-            ExprRecord::App(f, a) => {
-                let (x, y) = (term(f), term(a));
-                (nodes(3, x, y), join(x.props, y.props), ExprNode::App(f, a))
-            }
-            ExprRecord::Lam(ty, body) | ExprRecord::Pi(ty, body) => {
-                let (x, y) = (term(ty), term(body));
-                let props = join(x.props, under(y.props) | y.props & 1);
-                if matches!(node, ExprRecord::Lam(..)) {
-                    (nodes(4, x, y), props, ExprNode::Lam(ty, body))
-                } else {
-                    (nodes(5, x, y), props, ExprNode::Pi(ty, body))
+            ExprRecord::Const(name, mut us) => {
+                for u in &mut us {
+                    *u = self.levels[*u as usize];
                 }
+                let param = us.iter().any(|&l| self.store.levels.has_param(l));
+                let list = self.store.mk_llist(&us);
+                (ExprNode::Const(name, list), u32::from(param))
             }
+            ExprRecord::App(f, a) => (ExprNode::App(f, a), join(props(f), props(a))),
+            ExprRecord::Lam(t, b) => (ExprNode::Lam(t, b), join(props(t), under(props(b)))),
+            ExprRecord::Pi(t, b) => (ExprNode::Pi(t, b), join(props(t), under(props(b)))),
             ExprRecord::Let {
                 ty, value, body, ..
-            } => {
-                let (x, y, z) = (term(ty), term(value), term(body));
-                let props = join(join(x.props, y.props), under(z.props) | z.props & 1);
-                let hash = nodes(6 | u64::from(z.hash) << 32, x, y);
-                (hash, props, ExprNode::Let(ty, value, body))
-            }
-            ExprRecord::Proj(name, index, e) => {
-                let (index, x) = (index as u32, term(e));
-                (
-                    mix(
-                        u64::from(name) | u64::from(index) << 32,
-                        7 | u64::from(x.hash) << 32,
-                    ),
-                    x.props,
-                    ExprNode::Proj(name, index, e),
-                )
-            }
+            } => (
+                ExprNode::Let(ty, value, body),
+                join(join(props(ty), props(value)), under(props(body))),
+            ),
+            ExprRecord::Proj(name, index, e) => (ExprNode::Proj(name, index as u32, e), props(e)),
             ExprRecord::Nat(n) => {
                 let value: BigUint = n.parse().expect("validated Nat literal");
-                let id = self.store.nat_index(value);
-                (leaf(8, id), 0, ExprNode::NatLit(id))
+                (ExprNode::NatLit(self.store.nat_index(value)), 0)
             }
-            ExprRecord::Str(s) => {
-                let id = self.store.str_index(s.into());
-                (leaf(9, id), 0, ExprNode::StrLit(id))
-            }
-            ExprRecord::MData(e) => {
-                let term = Term {
-                    id: E::MAX,
-                    ..term(e)
-                };
-                set(&mut self.terms, i, term, MISSING);
-                self.pending.push((i, Pending::Same(e)));
-                return;
-            }
+            ExprRecord::Str(s) => (ExprNode::StrLit(self.store.str_index(s.into())), 0),
+            ExprRecord::MData(e) => (Alias(e), props(e)),
         };
-        let hash = (hash >> 32) as u32;
-        self.interner.prefetch(hash);
-        let term = Term {
-            hash,
-            id: E::MAX,
-            props,
-        };
-        set(&mut self.terms, i, term, MISSING);
-        self.pending.push((i, Pending::Node(node)));
+        let hash = structural(node, self.salt, &self.hashes);
+        set(&mut self.nodes, i, node, UNUSED);
+        set(&mut self.hashes, i, hash, 0);
+        set(&mut self.props, i, props, 0);
     }
 
-    /// Assign identifiers to the pending expressions, in input order.
-    fn intern(&mut self) {
-        for (i, pending) in self.pending.drain(..) {
-            let id = |x: u32| self.terms[x as usize].id;
-            let node = match pending {
-                Pending::Same(e) => {
-                    self.terms[i as usize].id = id(e);
-                    continue;
+    /// The export indices without a store node of their own, ascending, each with an earlier
+    /// index for the same expression, and the store identifiers of all export indices.
+    fn number(&mut self) -> (Vec<(u32, u32)>, Vec<E>) {
+        loop {
+            let nodes = &self.nodes;
+            let mut gaps = repeated(nodes.len(), |i| {
+                (!matches!(nodes[i], Alias(_))).then_some(self.hashes[i])
+            });
+            let equal = gaps.len();
+            // The default export has neither metadata nor unused indices.
+            gaps.extend(nodes.iter().enumerate().filter_map(|(i, node)| match node {
+                Alias(e) => Some((i as u32, *e)),
+                _ => None,
+            }));
+            if gaps.len() > equal {
+                gaps.sort_unstable();
+            }
+            let mut ids = vec![0; nodes.len()];
+            let ranges = ids.chunks_mut(RANGE).enumerate().collect();
+            parallel::each(ranges, |(i, ids): (usize, &mut [E])| {
+                let start = (i * RANGE) as u32;
+                let mut before = gaps.partition_point(|&(gap, _)| gap < start);
+                for (x, id) in (start..).zip(ids) {
+                    if gaps.get(before).is_some_and(|&(gap, _)| gap == x) {
+                        before += 1;
+                    } else {
+                        *id = x - before as u32;
+                    }
                 }
-                Pending::Node(node) => match node {
-                    ExprNode::App(f, a) => ExprNode::App(id(f), id(a)),
-                    ExprNode::Lam(t, b) => ExprNode::Lam(id(t), id(b)),
-                    ExprNode::Pi(t, b) => ExprNode::Pi(id(t), id(b)),
-                    ExprNode::Let(t, v, b) => ExprNode::Let(id(t), id(v), id(b)),
-                    ExprNode::Proj(s, n, e) => ExprNode::Proj(s, n, id(e)),
-                    leaf => leaf,
-                },
+            });
+            for &(x, same) in &gaps {
+                if same != u32::MAX {
+                    ids[x as usize] = ids[same as usize];
+                }
+            }
+            // Equal hashes suggest equal nodes. Children come first, so if the claim holds for
+            // every pair with these identifiers then the pairs are equal expressions.
+            let id = |x: u32| ids[x as usize];
+            let holds = |&(x, same): &(u32, u32)| match nodes[x as usize] {
+                Alias(_) => true,
+                node => renumber(node, id) == renumber(nodes[same as usize], id),
             };
-            let term = &mut self.terms[i as usize];
-            let (id, new) = self
-                .interner
-                .find_or_insert(term.hash, node, &mut self.nodes);
-            term.id = id;
-            if new {
-                self.lbr.push(term.props >> 1);
-                self.has_lparam.push(term.props & 1 == 1);
+            if parallel::map(&gaps, || (), |_, gap| holds(gap))
+                .into_iter()
+                .all(|holds| holds)
+            {
+                return (gaps, ids);
+            }
+            self.salt = mix(self.salt, self.salt) >> 1;
+            for i in 0..self.nodes.len() {
+                self.hashes[i] = structural(self.nodes[i], self.salt, &self.hashes);
             }
         }
     }
 
-    fn finish(self) -> (Env, Vec<Declaration>) {
+    fn finish(mut self) -> (Env, Vec<Declaration>) {
+        let (gaps, ids) = self.number();
         let Self {
             mut store,
             names,
             decls,
-            terms,
-            interner,
-            nodes,
-            lbr,
-            has_lparam,
+            mut nodes,
+            hashes,
+            mut props,
             ..
         } = self;
-        drop((terms, interner));
-        store.set_input(nodes, lbr, has_lparam);
+        drop(hashes);
+        if !gaps.is_empty() {
+            parallel::each(nodes.chunks_mut(RANGE).collect(), |nodes| {
+                for node in nodes {
+                    *node = renumber(*node, |x| ids[x as usize]);
+                }
+            });
+            remove(&mut nodes, &gaps);
+            remove(&mut props, &gaps);
+        }
+        let mut has_lparam = vec![false; props.len()];
+        let ranges = props.chunks_mut(RANGE).zip(has_lparam.chunks_mut(RANGE));
+        parallel::each(ranges.collect(), |(props, has_lparam)| {
+            for (props, has_lparam) in props.iter_mut().zip(has_lparam) {
+                *has_lparam = *props & 1 == 1;
+                *props >>= 1;
+            }
+        });
+        store.set_input(nodes, props, has_lparam);
+        let decls = decls
+            .into_iter()
+            .filter_map(|d| declaration(d, |x| ids[x as usize]))
+            .collect();
         (Env::from_tables(store, names), decls)
     }
+}
 
-    fn declaration(&mut self, decl: DeclRecord) {
-        let e = |x: u32| self.terms[x as usize].id;
-        let simple = |name, lparams, ty, kind| {
-            Declaration::Simple(ConstInfo {
-                name,
-                lparams,
-                ty: e(ty),
-                kind,
-            })
-        };
-        let decl = match decl {
-            DeclRecord::Axiom(d) if d.is_unsafe => return,
-            DeclRecord::Def(d) if d.safety != "safe" => return,
-            DeclRecord::Opaque(d) if d.is_unsafe => return,
-            DeclRecord::Inductive(d) if d.types.iter().any(|t| t.is_unsafe) => return,
-            DeclRecord::Axiom(d) => simple(d.name, d.level_params, d.ty, ConstKind::Axiom),
-            DeclRecord::Def(d) => {
-                let kind = ConstKind::Def {
-                    value: e(d.value),
-                    hints: d.hints,
-                };
-                simple(d.name, d.level_params, d.ty, kind)
-            }
-            DeclRecord::Thm(d) => {
-                let kind = ConstKind::Thm { value: e(d.value) };
-                simple(d.name, d.level_params, d.ty, kind)
-            }
-            DeclRecord::Opaque(d) => {
-                let kind = ConstKind::Opaque { value: e(d.value) };
-                simple(d.name, d.level_params, d.ty, kind)
-            }
-            DeclRecord::Quot(d) => {
-                let kind = match d.kind.as_str() {
-                    "type" => QuotKind::Type,
-                    "ctor" => QuotKind::Ctor,
-                    "lift" => QuotKind::Lift,
-                    "ind" => QuotKind::Ind,
-                    kind => unreachable!("validated quotient kind {kind}"),
-                };
-                simple(d.name, d.level_params, d.ty, ConstKind::Quot(kind))
-            }
-            DeclRecord::Inductive(d) => inductive(d, e),
-        };
-        self.decls.push(decl);
-    }
+/// A declaration to check, or `None` for an unsafe or partial one. `e` maps export indices.
+fn declaration(decl: DeclRecord, e: impl Fn(u32) -> E) -> Option<Declaration> {
+    let simple = |name, lparams, ty, kind| {
+        Declaration::Simple(ConstInfo {
+            name,
+            lparams,
+            ty: e(ty),
+            kind,
+        })
+    };
+    Some(match decl {
+        DeclRecord::Axiom(d) if d.is_unsafe => return None,
+        DeclRecord::Def(d) if d.safety != "safe" => return None,
+        DeclRecord::Opaque(d) if d.is_unsafe => return None,
+        DeclRecord::Inductive(d) if d.types.iter().any(|t| t.is_unsafe) => return None,
+        DeclRecord::Axiom(d) => simple(d.name, d.level_params, d.ty, ConstKind::Axiom),
+        DeclRecord::Def(d) => {
+            let kind = ConstKind::Def {
+                value: e(d.value),
+                hints: d.hints,
+            };
+            simple(d.name, d.level_params, d.ty, kind)
+        }
+        DeclRecord::Thm(d) => {
+            let kind = ConstKind::Thm { value: e(d.value) };
+            simple(d.name, d.level_params, d.ty, kind)
+        }
+        DeclRecord::Opaque(d) => {
+            let kind = ConstKind::Opaque { value: e(d.value) };
+            simple(d.name, d.level_params, d.ty, kind)
+        }
+        DeclRecord::Quot(d) => {
+            let kind = match d.kind.as_str() {
+                "type" => QuotKind::Type,
+                "ctor" => QuotKind::Ctor,
+                "lift" => QuotKind::Lift,
+                "ind" => QuotKind::Ind,
+                kind => unreachable!("validated quotient kind {kind}"),
+            };
+            simple(d.name, d.level_params, d.ty, ConstKind::Quot(kind))
+        }
+        DeclRecord::Inductive(d) => inductive(d, e),
+    })
 }
 
 fn inductive(d: vlean_export::InductiveDecl, e: impl Fn(u32) -> E) -> Declaration {
@@ -423,6 +428,51 @@ fn inductive(d: vlean_export::InductiveDecl, e: impl Fn(u32) -> E) -> Declaratio
 #[cfg(test)]
 mod loader_tests {
     use super::*;
+
+    #[test]
+    fn colliding_hashes_do_not_merge_expressions() {
+        let source = include_str!("../../../tests/lean/InductiveAdmission.ndjson");
+        let load = |damage: &dyn Fn(&mut Loader)| {
+            let batches = stream(
+                source.as_bytes(),
+                |_| {},
+                |b| b.collect::<Result<Vec<_>, _>>(),
+            );
+            let mut loader = Loader::new();
+            batches.unwrap().into_iter().for_each(|b| loader.add(b));
+            damage(&mut loader);
+            let (env, _) = loader.finish();
+            let nodes = (0..env.store.len() as E).map(|e| env.store.node(e));
+            nodes.collect::<Vec<_>>()
+        };
+        let expected = load(&|_| {});
+        assert!(expected.len() > 100);
+        assert_eq!(load(&|loader| loader.hashes.fill(7)), expected);
+        assert_eq!(
+            load(&|loader| loader.hashes[90] = loader.hashes[40]),
+            expected
+        );
+    }
+
+    #[test]
+    fn metadata_and_repeated_expressions_share_a_node() {
+        let source = r#"{"meta":{"format":{"version":"3.1.0"}}}
+{"in":1,"str":{"pre":0,"str":"x"}}
+{"ie":2,"sort":0}
+{"ie":3,"mdata":{"expr":2,"data":{}}}
+{"ie":5,"mdata":{"expr":3,"data":{}}}
+{"ie":6,"forallE":{"binderInfo":"default","name":0,"type":5,"body":2}}
+{"ie":7,"forallE":{"binderInfo":"implicit","name":1,"type":2,"body":3}}
+{"ie":9,"lam":{"binderInfo":"default","name":1,"type":7,"body":6}}"#;
+        let (env, _) = load(source.as_bytes()).unwrap();
+        let nodes: Vec<_> = (0..env.store.len() as E)
+            .map(|e| env.store.node(e))
+            .collect();
+        assert_eq!(
+            nodes,
+            [ExprNode::Sort(0), ExprNode::Pi(0, 0), ExprNode::Lam(1, 1)]
+        );
+    }
 
     #[test]
     fn reject_forward_and_missing_level_references() {

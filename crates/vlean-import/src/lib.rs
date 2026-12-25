@@ -4,7 +4,7 @@
 //! declarations, computes addresses, info digests, and axiom sets with `vlean-hash`, and builds the
 //! declaration DAG. Encodings follow `docs/hashing.md`.
 //!
-//! `Import::records` fills the tables in input order. `Import::finish` then walks every
+//! `Import::add` fills the tables in input order. `Import::finish` then walks every
 //! declaration (`resolve`) and hashes them on several threads (`digest`).
 
 use rustc_hash::FxHashMap;
@@ -14,7 +14,7 @@ use vlean_hash::{self as vh, Digest, NamePart};
 
 mod batch;
 mod digest;
-mod parallel;
+pub mod parallel;
 mod resolve;
 
 pub use vlean_export::RecordError as ImportError;
@@ -152,7 +152,6 @@ pub struct Import {
 /// The export's rows, dropped when the addresses are known.
 #[derive(Default)]
 struct Tables {
-    validation: Validation,
     levels: Vec<LevelNode>,
     level_has_param: Vec<bool>,
     level_lists: Vec<Box<[u32]>>,
@@ -193,38 +192,34 @@ impl Import {
             |_| {},
             |batches| {
                 for batch in batches {
-                    self.records(&batch)?;
+                    self.add(&batch?);
                 }
-                self.finish()
+                self.finish();
+                Ok(())
             },
         )
     }
 
-    /// Validate the next rows of the stream and add them to the tables.
-    pub fn records(&mut self, batch: &Batch) -> Result<(), ImportError> {
-        let mut validation = std::mem::take(&mut self.tables.validation);
-        let mut lines = self.lines;
-        let result = batch.validate(&mut validation, &mut lines, |record, recursors| {
-            self.record(record, recursors)
-        });
-        self.tables.validation = validation;
-        self.lines = lines;
-        result
+    /// Add the next rows of the stream to the tables.
+    pub fn add(&mut self, batch: &Batch) {
+        let mut recursors = batch.recursors.iter();
+        for record in &batch.records {
+            self.record(record, &mut recursors);
+        }
+        self.lines += batch.lines;
     }
 
-    /// Check the end of the stream and compute the address, info and axioms of every
-    /// declaration.
-    pub fn finish(&mut self) -> Result<(), ImportError> {
-        self.tables
-            .validation
-            .finish()
-            .map_err(|e| ImportError::new(self.lines, e))?;
+    /// Compute the address, info and axioms of every declaration, after the last row.
+    pub fn finish(&mut self) {
         let tables = std::mem::take(&mut self.tables);
         self.resolve(tables);
-        Ok(())
     }
 
-    fn record(&mut self, record: &Record, recursors: Vec<usize>) {
+    fn record<'a>(
+        &mut self,
+        record: &Record,
+        recursors: &mut impl Iterator<Item = &'a Vec<usize>>,
+    ) {
         let t = &mut self.tables;
         match record {
             Record::Meta(_) => {}
@@ -281,6 +276,7 @@ impl Import {
                     }
                     DeclRecord::Quot(d) => Unit::Quot(d.clone()),
                     DeclRecord::Inductive(d) if d.types.iter().any(|t| t.is_unsafe) => {
+                        recursors.next();
                         Unit::Dropped(
                             d.member_names().collect(),
                             "unsafe inductive block".into(),
@@ -289,10 +285,11 @@ impl Import {
                     }
                     DeclRecord::Inductive(d) => {
                         let mut d = d.clone();
-                        if !recursors.is_sorted() {
+                        let positions = recursors.next().expect("one entry for each block");
+                        if !positions.is_sorted() {
                             self.reordered_recursor_blocks += 1;
-                            let mut indexed: Vec<_> = recursors.into_iter().zip(d.recs).collect();
-                            indexed.sort_unstable_by_key(|(index, _)| *index);
+                            let mut indexed: Vec<_> = positions.iter().zip(d.recs).collect();
+                            indexed.sort_unstable_by_key(|(index, _)| **index);
                             d.recs = indexed.into_iter().map(|(_, r)| r).collect();
                         }
                         Unit::Block(d)

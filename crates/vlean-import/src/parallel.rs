@@ -32,8 +32,28 @@ fn run<T: Send>(workers: usize, work: impl Fn() -> T + Sync) -> Vec<T> {
     })
 }
 
-/// Map `items` in order. Every thread keeps the state that `init` creates.
-pub(crate) fn map<I: Sync, S, T: Send>(
+/// Map a few large pieces of work, in order.
+pub fn each<I: Send, T: Send>(items: Vec<I>, work: impl Fn(I) -> T + Sync) -> Vec<T> {
+    let workers = workers(items.len(), 1);
+    let items = Mutex::new(items.into_iter().enumerate());
+    let mut out: Vec<_> = run(workers, || {
+        let mut out = Vec::new();
+        loop {
+            // The lock is released before the work starts.
+            let item = items.lock().unwrap().next();
+            let Some((i, item)) = item else { return out };
+            out.push((i, work(item)));
+        }
+    })
+    .into_iter()
+    .flatten()
+    .collect();
+    out.sort_unstable_by_key(|(i, _)| *i);
+    out.into_iter().map(|(_, result)| result).collect()
+}
+
+/// Map many small `items`, in order. Every thread keeps the state that `init` creates.
+pub fn map<I: Sync, S, T: Send>(
     items: &[I],
     init: impl Fn() -> S + Sync,
     apply: impl Fn(&mut S, &I) -> T + Sync,
@@ -48,13 +68,9 @@ pub(crate) fn map<I: Sync, S, T: Send>(
             let Some(rest) = items.get(start..).filter(|rest| !rest.is_empty()) else {
                 return parts;
             };
-            let part = &rest[..GRAIN.min(rest.len())];
-            parts.push((
-                start,
-                part.iter()
-                    .map(|item| apply(&mut state, item))
-                    .collect::<Vec<_>>(),
-            ));
+            let part = rest[..GRAIN.min(rest.len())].iter();
+            let part: Vec<_> = part.map(|item| apply(&mut state, item)).collect();
+            parts.push((start, part));
         }
     })
     .into_iter()
@@ -243,5 +259,6 @@ mod tests {
     fn map_keeps_the_order() {
         let items: Vec<_> = (0..10_000).collect();
         assert_eq!(map(&items, || (), |_, &i: &i32| i), items);
+        assert_eq!(each(items.clone(), |i| i), items);
     }
 }

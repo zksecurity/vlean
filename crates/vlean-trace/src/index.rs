@@ -1,32 +1,115 @@
-//! The read-only index of the imported expressions. It stores identifiers and compares them
-//! against the node arena, which takes less than half the memory of a map with the nodes as keys.
+//! Bulk construction of the expression store: equal nodes of an export, and the read-only index
+//! of the distinct ones. Both split their work by the top bits of a hash.
 use crate::expr::{ExprNode, E};
-use std::{
-    num::NonZeroUsize,
-    sync::{
-        atomic::{AtomicUsize, Ordering::Relaxed},
-        Mutex,
-    },
-    thread,
-};
+use vlean_import::parallel;
 
-/// Independent tables, selected by the top bits of the hash. Threads build them in parallel.
-const PARTS: usize = 64;
-const EMPTY: E = E::MAX;
+/// Independent tables. The tables of a large export fit in a core's cache while they are built.
+const PARTS: usize = 512;
+/// Nodes that one thread handles at a time.
+pub(crate) const RANGE: usize = 1 << 19;
+const EMPTY: u32 = u32::MAX;
 
-/// Hash bits and identifier. A table is ordered by hash bits up to collisions.
-type Slot = (u32, E);
-
-#[derive(Clone, Default)]
-pub(crate) struct NodeIndex {
-    parts: Vec<Box<[Slot]>>,
-}
+/// Hash bits and position of a node.
+type Slot = (u32, u32);
 
 /// Mix two words into 64 well distributed bits.
 #[inline(always)]
 pub(crate) fn mix(a: u64, b: u64) -> u64 {
     let product = u128::from(a ^ 0x9e37_79b9_7f4a_7c15) * u128::from(b ^ 0xd1b5_4a32_d192_ed03);
     (product as u64) ^ (product >> 64) as u64
+}
+
+/// The table and the hash bits kept in it.
+#[inline(always)]
+fn place(hash: u64) -> (usize, u32) {
+    ((hash >> 55) as usize, (hash >> 23) as u32)
+}
+
+/// The first slot to probe.
+#[inline(always)]
+fn first(bits: u32, table: &[Slot]) -> usize {
+    ((u64::from(bits) * table.len() as u64) >> 32) as usize
+}
+
+/// The slot of an entry that satisfies `equal`, or the empty slot where it belongs.
+#[inline(always)]
+fn probe(table: &[Slot], bits: u32, mut equal: impl FnMut(u32) -> bool) -> usize {
+    let mut at = first(bits, table);
+    loop {
+        let (found, position) = table[at];
+        if position == EMPTY || found == bits && equal(position) {
+            return at;
+        }
+        at += 1;
+        if at == table.len() {
+            at = 0;
+        }
+    }
+}
+
+/// Group the positions below `len` by table, then call `build` for every table with an empty
+/// table of sufficient size and its entries in ascending order.
+fn by_part<T: Send>(
+    len: usize,
+    hash: impl Fn(usize) -> Option<u64> + Sync,
+    build: impl Fn(Box<[Slot]>, &mut dyn Iterator<Item = Slot>) -> T + Sync,
+) -> Vec<T> {
+    assert!(
+        len < EMPTY as usize,
+        "recorder expression index exceeds u32"
+    );
+    let ranges = parallel::each((0..len).step_by(RANGE).collect(), |start| {
+        let end = len.min(start + RANGE);
+        let part = || Vec::with_capacity((end - start) / PARTS * 9 / 8);
+        let mut parts: Vec<_> = (0..PARTS).map(|_| part()).collect();
+        for i in start..end {
+            if let Some(hash) = hash(i) {
+                let (part, bits) = place(hash);
+                parts[part].push((bits, i as u32));
+            }
+        }
+        parts
+    });
+    let mut parts: Vec<Vec<Vec<Slot>>> = (0..PARTS).map(|_| Vec::new()).collect();
+    for range in ranges {
+        for (part, slots) in parts.iter_mut().zip(range) {
+            part.push(slots);
+        }
+    }
+    parallel::each(parts, |part| {
+        let len = part.iter().map(Vec::len).sum::<usize>();
+        // An empty slot ends every probe.
+        let table = vec![(0, EMPTY); len + len / 2 + 1].into_boxed_slice();
+        build(table, &mut part.into_iter().flatten())
+    })
+}
+
+/// The positions whose hash is that of an earlier position, each with the first such position,
+/// ascending. Positions without a hash are ignored.
+pub(crate) fn repeated(len: usize, hash: impl Fn(usize) -> Option<u64> + Sync) -> Vec<(u32, u32)> {
+    let mut repeated: Vec<_> = by_part(len, &hash, |mut table, entries| {
+        let mut repeated = Vec::new();
+        for (bits, i) in entries {
+            let at = probe(&table, bits, |j| hash(j as usize) == hash(i as usize));
+            match table[at].1 {
+                EMPTY => table[at] = (bits, i),
+                j => repeated.push((i, j)),
+            }
+        }
+        repeated
+    })
+    .into_iter()
+    .flatten()
+    .collect();
+    repeated.sort_unstable();
+    repeated
+}
+
+/// Finds an imported node. The index stores positions and compares them with the node arena,
+/// which takes less than half the memory of a map with the nodes as keys.
+#[derive(Clone, Default)]
+pub(crate) struct NodeIndex {
+    parts: Vec<Box<[Slot]>>,
 }
 
 #[inline(always)]
@@ -47,196 +130,31 @@ fn hash(node: &ExprNode) -> u64 {
     mix(u64::from(a) | u64::from(b) << 32, u64::from(c) | tag << 32)
 }
 
-/// The table and the hash bits kept in it.
-#[inline(always)]
-fn place(node: &ExprNode) -> (usize, u32) {
-    let h = hash(node);
-    ((h >> 58) as usize, (h >> 26) as u32)
-}
-
-/// The first slot to probe in a table of `len` slots.
-#[inline(always)]
-pub(crate) fn slot(bits: u32, len: usize) -> usize {
-    ((u64::from(bits) * len as u64) >> 32) as usize
-}
-
 impl NodeIndex {
     /// Index distinct nodes by their positions.
     pub(crate) fn new(nodes: &[ExprNode]) -> Self {
-        let threads = thread::available_parallelism()
-            .map_or(1, NonZeroUsize::get)
-            .min(nodes.len() / (1 << 14))
-            .clamp(1, PARTS);
-        // Every thread sorts a range of the nodes by table. Then every thread builds whole tables.
-        let range = nodes.len().div_ceil(threads).max(1);
-        let scatter = |(i, nodes): (usize, &[ExprNode])| {
-            let mut parts: Vec<Vec<Slot>> = (0..PARTS)
-                .map(|_| Vec::with_capacity(nodes.len() / PARTS * 17 / 16))
-                .collect();
-            for (j, node) in nodes.iter().enumerate() {
-                let (part, bits) = place(node);
-                parts[part].push((bits, (i * range + j) as E));
-            }
-            parts
-        };
-        let ranges: Vec<Vec<Mutex<Vec<Slot>>>> = thread::scope(|scope| {
-            let mut ranges = nodes.chunks(range).enumerate();
-            let first = ranges.next();
-            let rest: Vec<_> = ranges.map(|r| scope.spawn(move || scatter(r))).collect();
-            let first = first.map(scatter);
-            first
-                .into_iter()
-                .chain(rest.into_iter().map(|t| t.join().unwrap()))
-                .map(|parts| parts.into_iter().map(Mutex::new).collect())
-                .collect()
-        });
-        let next = AtomicUsize::new(0);
-        let build = || {
-            let mut built = Vec::new();
-            loop {
-                let part = next.fetch_add(1, Relaxed);
-                if part >= PARTS {
-                    return built;
+        let parts = by_part(
+            nodes.len(),
+            |i| Some(hash(&nodes[i])),
+            |mut table, entries| {
+                for (bits, i) in entries {
+                    let at = probe(&table, bits, |_| false);
+                    table[at] = (bits, i);
                 }
-                let slots: Vec<Vec<Slot>> = ranges
-                    .iter()
-                    .map(|parts| std::mem::take(&mut *parts[part].lock().unwrap()))
-                    .collect();
-                let len = slots.iter().map(Vec::len).sum::<usize>();
-                // An empty slot ends every probe.
-                let mut table = vec![(0, EMPTY); len + len / 2 + 1].into_boxed_slice();
-                for (bits, e) in slots.into_iter().flatten() {
-                    insert(&mut table, bits, e);
-                }
-                built.push((part, table));
-            }
-        };
-        let mut parts = thread::scope(|scope| {
-            let rest: Vec<_> = (1..threads).map(|_| scope.spawn(build)).collect();
-            let mut parts = build();
-            parts.extend(rest.into_iter().flat_map(|t| t.join().unwrap()));
-            parts
-        });
-        parts.sort_unstable_by_key(|(part, _)| *part);
-        Self {
-            parts: parts.into_iter().map(|(_, table)| table).collect(),
-        }
+                table
+            },
+        );
+        Self { parts }
     }
 
     /// The position in `nodes`, the arena that this index was built from, of an equal node.
     #[inline]
     pub(crate) fn get(&self, node: &ExprNode, nodes: &[ExprNode]) -> Option<E> {
-        let (part, bits) = place(node);
+        let (part, bits) = place(hash(node));
         let table = self.parts.get(part)?;
-        let mut at = slot(bits, table.len());
-        loop {
-            let (found, e) = table[at];
-            if e == EMPTY {
-                return None;
-            }
-            if found == bits && nodes[e as usize] == *node {
-                return Some(e);
-            }
-            at += 1;
-            if at == table.len() {
-                at = 0;
-            }
-        }
+        let at = probe(table, bits, |i| nodes[i as usize] == *node);
+        Some(table[at].1).filter(|&i| i != EMPTY)
     }
-}
-
-/// Insert an entry that the table does not hold. It must have an empty slot.
-#[inline(always)]
-pub(crate) fn insert(table: &mut [Slot], bits: u32, e: E) {
-    let mut at = slot(bits, table.len());
-    while table[at].1 != EMPTY {
-        at += 1;
-        if at == table.len() {
-            at = 0;
-        }
-    }
-    table[at] = (bits, e);
-}
-
-/// Interns nodes in input order. Its hash is structural: it uses the hashes of the children
-/// instead of their identifiers, so a caller can compute it for many nodes ahead and prefetch.
-pub(crate) struct Interner {
-    table: Vec<Slot>,
-    len: usize,
-}
-
-impl Interner {
-    pub(crate) fn new() -> Self {
-        Self {
-            table: vec![(0, EMPTY); 1 << 12],
-            len: 0,
-        }
-    }
-
-    /// Load the slot of a later `find_or_insert` into the cache.
-    #[inline(always)]
-    pub(crate) fn prefetch(&self, bits: u32) {
-        prefetch(&self.table[slot(bits, self.table.len())]);
-    }
-
-    /// Append `node` to `nodes` unless it is there. `bits` is a function of the node.
-    #[inline(always)]
-    pub(crate) fn find_or_insert(
-        &mut self,
-        bits: u32,
-        node: ExprNode,
-        nodes: &mut Vec<ExprNode>,
-    ) -> (E, bool) {
-        let mut at = slot(bits, self.table.len());
-        loop {
-            let (found, e) = self.table[at];
-            if e == EMPTY {
-                break;
-            }
-            if found == bits && nodes[e as usize] == node {
-                return (e, false);
-            }
-            at += 1;
-            if at == self.table.len() {
-                at = 0;
-            }
-        }
-        let e = E::try_from(nodes.len())
-            .ok()
-            .filter(|&e| e != EMPTY)
-            .expect("recorder expression index exceeds u32");
-        nodes.push(node);
-        self.table[at] = (bits, e);
-        self.len += 1;
-        if self.len > self.table.len() / 4 * 3 {
-            self.grow();
-        }
-        (e, true)
-    }
-
-    #[cold]
-    fn grow(&mut self) {
-        // Slots follow the order of the hash bits, so this reads and writes sequentially.
-        let mut table = vec![(0, EMPTY); self.table.len() * 2];
-        for &(bits, e) in &self.table {
-            if e != EMPTY {
-                insert(&mut table, bits, e);
-            }
-        }
-        self.table = table;
-    }
-}
-
-#[inline(always)]
-fn prefetch<T>(value: &T) {
-    #[cfg(target_arch = "x86_64")]
-    // SAFETY: SSE is part of the x86_64 baseline, and a prefetch does not access memory.
-    unsafe {
-        use std::arch::x86_64::{_mm_prefetch, _MM_HINT_T0};
-        _mm_prefetch(std::ptr::from_ref(value).cast(), _MM_HINT_T0);
-    }
-    #[cfg(not(target_arch = "x86_64"))]
-    let _ = value;
 }
 
 #[cfg(test)]
@@ -245,7 +163,7 @@ mod tests {
 
     #[test]
     fn the_index_finds_exactly_its_nodes() {
-        for len in [0, 1, 5, 200_000] {
+        for len in [0, 1, 5, 1_200_000] {
             let nodes: Vec<_> = (0..len)
                 .map(|i| match i % 5 {
                     0 => ExprNode::App(i, i / 2),
@@ -269,13 +187,20 @@ mod tests {
     }
 
     #[test]
-    fn interning_compares_nodes_when_hashes_collide() {
-        let (mut interner, mut nodes) = (Interner::new(), Vec::new());
-        for round in 0..2 {
-            for i in 0..20_000 {
-                let found = interner.find_or_insert((i / 3) << 7, ExprNode::BVar(i), &mut nodes);
-                assert_eq!(found, (i, round == 0));
-            }
-        }
+    fn repeated_hashes_point_to_the_first_position() {
+        // Hashes that share a table and its kept bits must still be told apart.
+        let hash = |i: usize| {
+            let node = (i % 400_000) as u64;
+            (i % 7 > 2).then_some((mix(node / 4, 0) & !3) | (node % 4))
+        };
+        let expected: Vec<_> = (0..1_000_000)
+            .filter_map(|i| {
+                let first = (i % 400_000..i)
+                    .step_by(400_000)
+                    .find(|&j| hash(j).is_some())?;
+                hash(i).map(|_| (i as u32, first as u32))
+            })
+            .collect();
+        assert_eq!(repeated(1_000_000, hash), expected);
     }
 }

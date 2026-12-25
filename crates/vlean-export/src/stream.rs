@@ -1,10 +1,10 @@
 //! Ordered parallel decoding of an export stream.
-use crate::{parse_line, Record, Validation};
+use crate::{parse_line, DeclRecord, Record, Validation};
 use std::{
     io::Read,
     num::NonZeroUsize,
     sync::{
-        mpsc::{sync_channel, Receiver},
+        mpsc::{sync_channel, Receiver, SyncSender},
         Arc,
     },
     thread,
@@ -37,10 +37,20 @@ impl std::fmt::Display for RecordError {
 }
 impl std::error::Error for RecordError {}
 
-/// Consecutive rows of the export.
+/// Consecutive rows of the export, validated with all the rows before them.
 #[derive(Debug, Default)]
 pub struct Batch {
     pub records: Vec<Record>,
+    /// For each inductive block among the records, the canonical positions of its recursors.
+    pub recursors: Vec<Vec<usize>>,
+    /// Input lines read, including blank ones.
+    pub lines: u64,
+}
+
+/// Consecutive rows as decoded.
+#[derive(Default)]
+struct Decoded {
+    records: Vec<Record>,
     /// Input lines read, including blank ones and the line of `error`.
     lines: u64,
     /// Offsets of the blank lines among them, in order.
@@ -49,28 +59,7 @@ pub struct Batch {
     error: Option<String>,
 }
 
-impl Batch {
-    /// Validate the records and pass each to `accept` with the canonical positions of its
-    /// recursors. `lines` counts the input lines before the batch and is advanced past it.
-    pub fn validate(
-        &self,
-        validation: &mut Validation,
-        lines: &mut u64,
-        mut accept: impl FnMut(&Record, Vec<usize>),
-    ) -> Result<(), RecordError> {
-        for (i, record) in self.records.iter().enumerate() {
-            match validation.observe(record) {
-                Ok(recursors) => accept(record, recursors),
-                Err(cause) => return Err(RecordError::new(*lines + self.line(i) + 1, cause)),
-            }
-        }
-        *lines += self.lines;
-        match &self.error {
-            Some(cause) => Err(RecordError::new(*lines, cause.clone())),
-            None => Ok(()),
-        }
-    }
-
+impl Decoded {
     /// The offset in this batch of the line that holds record `index`, counted from zero.
     fn line(&self, index: usize) -> u64 {
         let mut line = index as u64;
@@ -82,19 +71,55 @@ impl Batch {
         }
         line
     }
+
+    /// `before` counts the input lines before the batch.
+    fn validate(self, validation: &mut Validation, before: u64) -> Result<Batch, RecordError> {
+        let mut recursors = Vec::new();
+        for (i, record) in self.records.iter().enumerate() {
+            let positions = validation
+                .observe(record)
+                .map_err(|cause| RecordError::new(before + self.line(i) + 1, cause))?;
+            if matches!(record, Record::Decl(d) if matches!(**d, DeclRecord::Inductive(_))) {
+                recursors.push(positions);
+            }
+        }
+        match self.error {
+            Some(cause) => Err(RecordError::new(before + self.lines, cause)),
+            None => Ok(Batch {
+                records: self.records,
+                recursors,
+                lines: self.lines,
+            }),
+        }
+    }
 }
 
-/// Batches in input order.
-pub struct Batches {
-    decoders: Vec<Receiver<Batch>>,
-    next: usize,
-}
+/// Validated batches in input order. An error is the last item. An export without errors is
+/// complete when the iterator ends.
+pub struct Batches(Receiver<Result<Batch, RecordError>>);
 impl Iterator for Batches {
-    type Item = Batch;
-    fn next(&mut self) -> Option<Batch> {
-        let batch = self.decoders[self.next].recv().ok()?;
-        self.next = (self.next + 1) % self.decoders.len();
-        Some(batch)
+    type Item = Result<Batch, RecordError>;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.0.recv().ok()
+    }
+}
+
+/// Validate what the decoders send in turn, up to the first error.
+fn validate(decoders: &[Receiver<Decoded>], send: &SyncSender<Result<Batch, RecordError>>) {
+    let mut validation = Validation::default();
+    let mut lines = 0;
+    for decoder in decoders.iter().cycle() {
+        let Ok(decoded) = decoder.recv() else { break };
+        let before = lines;
+        lines += decoded.lines;
+        let batch = decoded.validate(&mut validation, before);
+        let failed = batch.is_err();
+        if send.send(batch).is_err() || failed {
+            return;
+        }
+    }
+    if let Err(cause) = validation.finish() {
+        let _ = send.send(Err(RecordError::new(lines, cause)));
     }
 }
 
@@ -104,8 +129,8 @@ struct Chunk {
     error: Option<String>,
 }
 
-/// Decode `reader` on several threads. `consume` receives the batches in input order on its own
-/// thread, and `observe` receives the raw input on another. The stream stops early when `consume`
+/// Decode `reader` on several threads and validate it on another. `consume` receives the batches
+/// in input order on its own thread, and `observe` receives the raw input on another. The stream stops early when `consume`
 /// returns.
 pub fn stream<T: Send>(
     mut reader: impl Read,
@@ -137,12 +162,9 @@ pub fn stream<T: Send>(
                 observe(&text);
             }
         });
-        let consumer = scope.spawn(move || {
-            consume(Batches {
-                decoders: batches,
-                next: 0,
-            })
-        });
+        let (validated, receive) = sync_channel(QUEUE);
+        scope.spawn(move || validate(&batches, &validated));
+        let consumer = scope.spawn(move || consume(Batches(receive)));
 
         let mut rest = Vec::new();
         for send in chunks.iter().cycle() {
@@ -189,8 +211,8 @@ fn read_chunk(reader: &mut impl Read, rest: &mut Vec<u8>) -> (Chunk, bool) {
     }
 }
 
-fn decode(chunk: &Chunk) -> Batch {
-    let mut batch = Batch {
+fn decode(chunk: &Chunk) -> Decoded {
+    let mut batch = Decoded {
         // Rows of a real export average about 50 bytes.
         records: Vec::with_capacity(chunk.text.len() / 40),
         ..Default::default()
@@ -276,11 +298,11 @@ mod tests {
             reader,
             |bytes| raw.extend_from_slice(bytes),
             |batches| {
-                let (mut validation, mut lines) = (Validation::default(), 0);
+                let mut lines = 0;
                 for batch in batches {
-                    batch.validate(&mut validation, &mut lines, |record, _| {
-                        records.push(record.clone());
-                    })?;
+                    let batch = batch?;
+                    records.extend(batch.records);
+                    lines += batch.lines;
                 }
                 Ok(lines)
             },
@@ -351,8 +373,7 @@ mod tests {
     fn invalid_utf8_and_read_failures_are_errors_at_their_line() {
         let header = b"{\"meta\":{\"format\":{\"version\":\"3.1.0\"}}}\n";
         let text = [&header[..], b"\n{\"ie\":0,\"strVal\":\"\xff\"}\n"].concat();
-        let (records, result, _) = read(Cursor::new(text));
-        assert_eq!(records.len(), 1);
+        let (_, result, _) = read(Cursor::new(text));
         assert_eq!(
             result.unwrap_err().to_string(),
             "line 3: stream did not contain valid UTF-8"
@@ -365,15 +386,17 @@ mod tests {
             }
         }
         let text = [&header[..], b"{\"bvar\":0,\"ie\":0}\n{\"bvar\""].concat();
-        let (records, result, _) = read(Cursor::new(text).chain(Broken));
-        assert_eq!(records.len(), 2);
+        let (_, result, _) = read(Cursor::new(text).chain(Broken));
         assert_eq!(result.unwrap_err().to_string(), "line 3: broken pipe");
     }
 
     #[test]
-    fn an_empty_input_has_no_batch_with_records() {
-        let (records, lines, raw) = read(io::empty());
+    fn an_empty_input_lacks_the_header() {
+        let (records, result, raw) = read(io::empty());
         assert!(records.is_empty() && raw.is_empty());
-        assert_eq!(lines, Ok(0));
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "line 0: missing export header"
+        );
     }
 }
