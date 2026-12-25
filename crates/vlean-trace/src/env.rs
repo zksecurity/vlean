@@ -195,6 +195,18 @@ impl Default for Env {
 }
 
 impl Env {
+    /// Independent scratch space over the same import. Call
+    /// Store::separate_input_index before starting workers to share the input.
+    pub fn for_worker(&self) -> Self {
+        Self {
+            store: self.store.for_worker(),
+            consts: self.consts.clone(),
+            names: self.names.clone(),
+            prims: self.prims.clone(),
+            quot_initialized: self.quot_initialized,
+        }
+    }
+
     fn from_tables(store: Store, names: Vec<NameNode>) -> Self {
         let mut env = Self {
             store,
