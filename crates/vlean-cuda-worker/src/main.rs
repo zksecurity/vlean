@@ -1,6 +1,7 @@
 //! Execute a GPU plan on one device. The CUDA allocator initializes before
 //! main, so set CUDA_VISIBLE_DEVICES before launching the worker.
 mod kernel_trace;
+mod range_trace;
 #[cfg(feature = "cuda-recursion")]
 mod recursion;
 mod run;
@@ -13,6 +14,7 @@ use metrics::{
 use openvm_cuda_backend::{
     data_transporter::transport_matrix_h2d_row, BabyBearPoseidon2GpuEngine, GpuBackend,
 };
+use openvm_cuda_common::copy::MemCopyD2H;
 use openvm_cuda_common::{
     memory_manager::{device_memory_used, MemTracker},
     stream::device_synchronize,
@@ -25,6 +27,7 @@ use openvm_stark_backend::{
     },
     StarkEngine,
 };
+use range_trace::RangeTracer;
 use run::{JobTimings, KernelKeys, KernelRun};
 use serde_json::json;
 use std::{
@@ -37,7 +40,7 @@ use std::{
     },
     time::Instant,
 };
-use vlean_circuit::SC;
+use vlean_circuit::{RANGE12_AIR, RANGE16_AIR, SC};
 use vlean_gpu_witness::kernel::poseidon::CompactTraces;
 
 /// The allocator publishes its peak only as a metric. Keep that gauge and drop everything else.
@@ -108,13 +111,17 @@ impl Device {
         compact: CompactTraces,
         timings: &JobTimings,
         tracer: &PoseidonTracer,
+        ranges: &RangeTracer,
     ) -> Result<Proof<SC>> {
         self.peak.0.store(0, Ordering::Relaxed);
         let memory = MemTracker::start_and_reset_peak("kernel");
         let (active, cells) = compact
             .dimensions()
             .fold((0usize, 0usize), |(n, c), (_, h, w)| (n + 1, c + h * w));
-        let traces = compact.traces;
+        let mut traces = compact.traces;
+        // The host computes the two reference matrices only in differential mode.
+        let range_airs = [RANGE16_AIR, RANGE12_AIR];
+        let references = range_airs.map(|air| traces[air].take());
         let public_values: Vec<_> = traces
             .iter()
             .map(|t| {
@@ -144,7 +151,27 @@ impl Device {
                 );
                 airs.push((requests.air(), AirProvingContext::simple(matrix, vec![])));
             }
+            let ctx = &self.engine.device().device_ctx;
+            let start = Instant::now();
+            let matrices = ranges.trace(&airs, ctx)?;
+            for ((air, matrix), reference) in range_airs.into_iter().zip(matrices).zip(references) {
+                if let Some(trace) = reference {
+                    kernel_trace::compare(
+                        &matrix.to_host_on(ctx)?,
+                        &trace.matrix.values,
+                        trace.matrix.width,
+                    )
+                    .wrap_err_with(|| format!("check range AIR {air}"))?;
+                }
+                airs.push((air, AirProvingContext::simple(matrix, vec![])));
+            }
+            // Range AIRs precede the other tables in the verifying key.
+            airs.rotate_right(2);
             device_synchronize()?;
+            println!(
+                "{}",
+                json!({"event":"range_trace","index":index,"seconds":start.elapsed().as_secs_f64()})
+            );
             Ok(ProvingContext::new(airs))
         })?;
         memory.emit_metrics_with_label("kernel.upload");
@@ -197,7 +224,8 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool) -> Result<()> {
         })
     );
     let device = Device::new("kernel", keys.proving_key(), peak.clone())?;
-    let tracer = PoseidonTracer::new(std::env::var_os("VLEAN_CHECK_DEVICE_TRACE").map(|_| {
+    let ranges = RangeTracer::new(&keys.proving_key().get_vk())?;
+    let tracer = PoseidonTracer::new(run.check_device_trace.then(|| {
         (
             vlean_circuit::KernelCircuit::new(),
             keys.proving_key().get_vk(),
@@ -208,7 +236,7 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool) -> Result<()> {
     let mut phases = BTreeMap::<_, f64>::new();
     let result: Result<()> = run.schedule(&keys, jobs, |index, prepared| {
         let batch = run.prove(index, &keys, prepared, |traces, timings| {
-            device.prove(index, traces, timings, &tracer)
+            device.prove(index, traces, timings, &tracer, &ranges)
         })?;
         *(if batch.created {
             &mut proved
@@ -231,7 +259,7 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool) -> Result<()> {
     result?;
     if recursive {
         // Free the K keys on both sides before the recursive ones are built.
-        drop((device, keys, tracer));
+        drop((device, keys, tracer, ranges));
         prove_recursion(&run, peak)?;
     }
     Ok(())

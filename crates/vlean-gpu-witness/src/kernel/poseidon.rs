@@ -36,7 +36,7 @@ pub struct PoseidonRequests {
 /// Kernel traces with the Poseidon2 table, the last AIR, left as requests.
 #[derive(Clone, Debug)]
 pub struct CompactTraces {
-    /// One entry per AIR. The Poseidon2 entry is always `None`.
+    /// One entry per AIR. Device-generated tables have no host matrix.
     pub traces: Traces,
     /// `None` when nothing is hashed, in which case the AIR is absent from the proof.
     pub poseidon: Option<PoseidonRequests>,
@@ -137,6 +137,14 @@ impl CompactTraces {
             .iter()
             .enumerate()
             .filter_map(|(air, trace)| {
+                // The two fixed-height ranges are present even when built entirely on device.
+                if trace.is_none() {
+                    match air {
+                        vlean_circuit::RANGE16_AIR => return Some((air, 1 << 16, 2)),
+                        vlean_circuit::RANGE12_AIR => return Some((air, 1 << 12, 2)),
+                        _ => return None,
+                    }
+                }
                 let matrix = &trace.as_ref()?.matrix;
                 Some((air, matrix.values.len() / matrix.width, matrix.width))
             })

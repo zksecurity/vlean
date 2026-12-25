@@ -17,6 +17,13 @@ pub use eval::{GroupWitness, Inputs, Records, SpecWitness};
 use interactions::{LookupCounts, Traces};
 use poseidon::CompactTraces;
 
+/// In device mode the host skips both the range requests and their provider tables.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RangeTables {
+    Host,
+    Device,
+}
+
 pub trait KernelTraces {
     /// Building traces does not validate the certificate: the AIR constraints do.
     fn traces(
@@ -37,7 +44,7 @@ pub trait KernelTraces {
         certificate: vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
     ) -> eyre::Result<CompactTraces> {
-        self.compact_traces_profiled(certificate, vk, |_| ())
+        self.compact_traces_profiled(certificate, vk, RangeTables::Host, |_| ())
     }
 
     /// Calls `mark` as each host stage completes. The device stage runs during upload.
@@ -45,6 +52,7 @@ pub trait KernelTraces {
         &self,
         certificate: vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
+        ranges: RangeTables,
         mark: impl FnMut(&'static str),
     ) -> eyre::Result<CompactTraces>;
 
@@ -78,11 +86,12 @@ impl KernelTraces for KernelCircuit {
         &self,
         certificate: vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
+        ranges: RangeTables,
         mut mark: impl FnMut(&'static str),
     ) -> eyre::Result<CompactTraces> {
         check_certificate(&certificate)?;
         mark("validate");
-        let (traces, missing) = witness::build_compact(self, certificate, vk, &mut mark)?;
+        let (traces, missing) = witness::build_compact(self, certificate, vk, ranges, &mut mark)?;
         check_providers(&missing)?;
         Ok(traces)
     }

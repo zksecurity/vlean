@@ -60,6 +60,28 @@ fn compare(
         dimensions,
         "compact dimensions"
     );
+    let device = circuit.compact_traces_profiled(
+        certificate.clone(),
+        vk,
+        vlean_gpu_witness::kernel::RangeTables::Device,
+        |_| (),
+    )?;
+    assert_eq!(device.dimensions().collect::<Vec<_>>(), dimensions);
+    for (i, (host, gpu)) in compact.traces.iter().zip(&device.traces).enumerate() {
+        if i == vlean_circuit::RANGE16_AIR || i == vlean_circuit::RANGE12_AIR {
+            assert!(gpu.is_none());
+        } else {
+            assert_eq!(
+                host.as_ref().map(|t| &t.matrix.values),
+                gpu.as_ref().map(|t| &t.matrix.values),
+                "range offload changed AIR {i}"
+            );
+        }
+    }
+    assert_eq!(
+        device.poseidon.as_ref().map(|p| p.rows()),
+        compact.poseidon.as_ref().map(|p| p.rows())
+    );
     let mut actual = compact.traces;
     let requests = compact.poseidon.expect("a certificate hashes something");
     assert!(actual[requests.air()].is_none());

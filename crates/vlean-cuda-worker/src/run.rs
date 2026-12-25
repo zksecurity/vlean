@@ -18,7 +18,10 @@ use std::{
 };
 use vlean_circuit::{Engine, KernelCircuit, EXPORTS_AIR, IMPORTS_AIR, SC};
 use vlean_gpu_plan::{Plan, Shape};
-use vlean_gpu_witness::{kernel::poseidon::CompactTraces, KernelTraces};
+use vlean_gpu_witness::{
+    kernel::{poseidon::CompactTraces, RangeTables},
+    KernelTraces,
+};
 use vlean_join::Vk;
 
 #[derive(Default)]
@@ -63,6 +66,7 @@ pub struct KernelRun {
     root: PathBuf,
     plan: Plan,
     assigned: Vec<usize>,
+    pub check_device_trace: bool,
     _lock: File,
 }
 
@@ -213,6 +217,7 @@ impl KernelRun {
             root: root.to_owned(),
             plan,
             assigned,
+            check_device_trace: std::env::var_os("VLEAN_CHECK_DEVICE_TRACE").is_some(),
             _lock: lock,
         })
     }
@@ -230,12 +235,18 @@ impl KernelRun {
         let cert = t.measure("input_read", || b.certificate(&self.root))?;
         let mut details = BTreeMap::new();
         let mut start = Instant::now();
+        let ranges = if self.check_device_trace {
+            RangeTables::Host
+        } else {
+            RangeTables::Device
+        };
         let traces = t.measure("trace", || {
-            keys.circuit.compact_traces_profiled(cert, vk, |phase| {
-                let now = Instant::now();
-                details.insert(phase, now.duration_since(start).as_secs_f64());
-                start = now;
-            })
+            keys.circuit
+                .compact_traces_profiled(cert, vk, ranges, |phase| {
+                    let now = Instant::now();
+                    details.insert(phase, now.duration_since(start).as_secs_f64());
+                    start = now;
+                })
         })?;
         println!(
             "{}",

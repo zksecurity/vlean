@@ -18,7 +18,7 @@ use vlean_hash::F;
 
 use vlean_circuit::{air::Bus, SC};
 
-use super::lookup_eval::merge_counts;
+use super::{lookup_eval::merge_counts, RangeTables};
 
 #[derive(Clone, Debug)]
 pub struct Trace {
@@ -202,6 +202,14 @@ impl RangeCounts {
 
 /// Collects every interaction with `count_weight` 1 (a lookup) and non-zero count.
 pub fn collect_lookups(vk: &MultiStarkVerifyingKey<SC>, traces: &Traces) -> LookupCounts {
+    collect_for(vk, traces, RangeTables::Host)
+}
+
+pub(super) fn collect_for(
+    vk: &MultiStarkVerifyingKey<SC>,
+    traces: &Traces,
+    mode: RangeTables,
+) -> LookupCounts {
     use openvm_stark_backend::p3_maybe_rayon::prelude::*;
     let (ranges, mut counts) = traces
         .par_iter()
@@ -210,7 +218,7 @@ pub fn collect_lookups(vk: &MultiStarkVerifyingKey<SC>, traces: &Traces) -> Look
             let trace = trace.as_ref()?;
             let mut ranges = RangeCounts::default();
             let mut counts = LookupCounts::default();
-            count_rows(vk, i, trace, &mut ranges, &mut counts);
+            count_rows(vk, i, trace, &mut ranges, &mut counts, mode);
             Some((ranges, counts))
         })
         .reduce(Default::default, |(mut ranges, a), (more, b)| {
@@ -228,8 +236,18 @@ pub fn count_table(
     trace: &Trace,
     counts: &mut LookupCounts,
 ) {
+    count_for(vk, air_idx, trace, counts, RangeTables::Host);
+}
+
+pub(super) fn count_for(
+    vk: &MultiStarkVerifyingKey<SC>,
+    air_idx: usize,
+    trace: &Trace,
+    counts: &mut LookupCounts,
+    mode: RangeTables,
+) {
     let mut ranges = RangeCounts::default();
-    count_rows(vk, air_idx, trace, &mut ranges, counts);
+    count_rows(vk, air_idx, trace, &mut ranges, counts, mode);
     ranges.add_to(counts);
 }
 
@@ -239,6 +257,7 @@ fn count_rows(
     trace: &Trace,
     ranges: &mut RangeCounts,
     counts: &mut LookupCounts,
+    mode: RangeTables,
 ) {
     let dag = &vk.inner.per_air[air_idx].symbolic_constraints;
     let lookups: Vec<_> = dag
@@ -251,6 +270,7 @@ fn count_rows(
                 .position(|(bus, _)| int.message.len() == 1 && int.bus_index == bus.index());
             (int, range)
         })
+        .filter(|(_, range)| mode == RangeTables::Host || range.is_none())
         .collect();
     if lookups.is_empty() {
         return;
@@ -616,7 +636,14 @@ mod tests {
             (1 << 16, [true; 2]),
         ] {
             let (mut ranges, mut counts) = Default::default();
-            count_rows(&vk, 0, &trace(height, 1).unwrap(), &mut ranges, &mut counts);
+            count_rows(
+                &vk,
+                0,
+                &trace(height, 1).unwrap(),
+                &mut ranges,
+                &mut counts,
+                RangeTables::Host,
+            );
             assert_eq!(ranges.0.map(|values| !values.is_empty()), arrays);
         }
         let traces = vec![

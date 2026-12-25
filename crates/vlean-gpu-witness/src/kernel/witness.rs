@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{
     interactions::{self, Trace, Traces},
     lookup_eval::{self, LookupPlan},
+    RangeTables,
 };
 use eyre::{ensure, eyre, Result, WrapErr};
 use openvm_stark_backend::{keygen::types::MultiStarkVerifyingKey, p3_maybe_rayon::prelude::*};
@@ -1632,7 +1633,14 @@ pub fn build_with_owned(
     vk: &MultiStarkVerifyingKey<SC>,
     edit: impl FnOnce(&mut FxHashMap<Key, Rows>, &mut Records, &mut BTreeMap<String, Vec<F>>),
 ) -> Result<(Traces, interactions::LookupCounts)> {
-    let (mut traces, mut counts) = build_tables(circuit, certificate, vk, edit, &mut |_| ())?;
+    let (mut traces, mut counts) = build_tables(
+        circuit,
+        certificate,
+        vk,
+        edit,
+        RangeTables::Host,
+        &mut |_| (),
+    )?;
     *traces.last_mut().unwrap() = poseidon_trace(circuit, &counts);
     assign_multiplicities(circuit, vk, &mut traces, &mut counts);
     counts.retain(|_, count| *count != F::ZERO);
@@ -1644,9 +1652,11 @@ pub(super) fn build_compact(
     circuit: &KernelCircuit,
     certificate: Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
+    ranges: RangeTables,
     log: &mut impl FnMut(&'static str),
 ) -> Result<(CompactTraces, interactions::LookupCounts)> {
-    let (mut traces, mut counts) = build_tables(circuit, certificate, vk, |_, _, _| (), log)?;
+    let (mut traces, mut counts) =
+        build_tables(circuit, certificate, vk, |_, _, _| (), ranges, log)?;
     log("release_inputs");
     let poseidon = PoseidonRequests::take(vk, &mut counts)?;
     log("poseidon_requests");
@@ -1662,6 +1672,7 @@ fn build_tables(
     certificate: Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
     edit: impl FnOnce(&mut FxHashMap<Key, Rows>, &mut Records, &mut BTreeMap<String, Vec<F>>),
+    ranges: RangeTables,
     log: &mut impl FnMut(&'static str),
 ) -> Result<(Traces, interactions::LookupCounts)> {
     let (mut cert, mut witness) = prepare(certificate, log)?;
@@ -1672,7 +1683,7 @@ fn build_tables(
     let rules = std::mem::take(&mut cert.rules);
     let (mut traces, ()) = join(|| witness.collect(circuit), || drop(rules));
     log("expand");
-    let mut counts = interactions::collect_lookups(vk, &traces);
+    let mut counts = interactions::collect_for(vk, &traces, ranges);
     log("count_lookups");
     let refresh = |witness: &Witness, names: &[&str], counts: &mut interactions::LookupCounts| {
         // Generated tables start absent. The test edit hook can seed one, in which
@@ -1685,18 +1696,20 @@ fn build_tables(
                 traces[air] = witness.table_trace(table);
                 if !replaced {
                     if let Some(trace) = &traces[air] {
-                        interactions::count_table(vk, air, trace, counts);
+                        interactions::count_for(vk, air, trace, counts, ranges);
                     }
                 }
             }
         }
         if replaced {
-            *counts = interactions::collect_lookups(vk, &traces);
+            *counts = interactions::collect_for(vk, &traces, ranges);
         }
     };
     witness.generated_tables(&cert, &mut counts, refresh)?;
-    for (air, bits) in RANGES {
-        traces[air] = Some(range_trace(bits));
+    if ranges == RangeTables::Host {
+        for (air, bits) in RANGES {
+            traces[air] = Some(range_trace(bits));
+        }
     }
     log("generated_tables");
     Ok((traces, counts))

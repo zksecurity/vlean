@@ -76,7 +76,7 @@ impl PoseidonTracer {
 }
 
 /// Compare a column-major device matrix with a row-major host matrix.
-fn compare(device: &[F], host: &[F], width: usize) -> Result<()> {
+pub(crate) fn compare(device: &[F], host: &[F], width: usize) -> Result<()> {
     ensure!(
         width != 0 && device.len() == host.len() && host.len().is_multiple_of(width),
         "the device table has {} cells, the CPU table {}",
