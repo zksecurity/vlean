@@ -205,7 +205,7 @@ struct Planning {
     /// Lean kernel export to inventory.
     #[arg(value_name = "EXPORT")]
     export: PathBuf,
-    /// Pack units using shared rules in a registry recorded from this exact export.
+    /// Pack and assemble proofs from a derivation graph recorded from this exact export.
     #[arg(long, value_name = "FILE.vreg")]
     registry: Option<PathBuf>,
     /// Trusted initial publication or declaration list (default empty).

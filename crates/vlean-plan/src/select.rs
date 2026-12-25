@@ -15,6 +15,7 @@ mod batches;
 pub(crate) use batches::{streaming_planner_floor, typical_recording_mib};
 mod cut_jobs;
 mod fork_workers;
+mod lower;
 mod packing;
 
 #[derive(Debug)]
@@ -296,6 +297,7 @@ pub(crate) struct Source {
     cores: Vec<Words>,
     meta: Import,
     recorder: Recorder,
+    registry: Option<vlean_record::Registry>,
     costs: Option<crate::cut::KernelCosts>,
 }
 impl Source {
@@ -310,9 +312,20 @@ impl Source {
             cores: metadata.cores,
             meta: metadata.import,
             recorder,
+            registry: None,
             costs: None,
         })
     }
+    /// Reopen the pinned graph only when a planned certificate needs repair.
+    pub(crate) fn restore_registry(&mut self, run: &Path) -> Result<()> {
+        if self.registry.is_none() {
+            if let Some((path, checksum)) = crate::workflow::recorded_graph(run)? {
+                self.registry = Some(packing::open(&path, Some(checksum), self)?);
+            }
+        }
+        Ok(())
+    }
+
     // A small rule/store count can still generate a large structural trace.
     fn costs(&mut self) -> &crate::cut::KernelCosts {
         self.costs.get_or_insert_with(crate::cut::KernelCosts::new)
@@ -417,21 +430,25 @@ impl Source {
         progress: Option<&std::sync::atomic::AtomicUsize>,
         unit_usage: &mut Option<(usize, u64)>,
     ) -> Result<vlean_cert::Certificate> {
-        let result = self.recorder.try_plan(indices, max_rows, progress);
-        let mut cert = result.map_err(|failure| {
-            *unit_usage = failure
-                .unit_usage
-                .map(|(position, rows)| (indices[position], rows as u64));
-            if failure.row_limit_hit {
-                BudgetLimit(format!(
-                    "recording exceeds {} rule rows",
-                    max_rows.expect("bounded recording")
-                ))
-                .into()
-            } else {
-                eyre!(failure.error)
-            }
-        })?;
+        let mut cert = if let Some(registry) = &mut self.registry {
+            lower::assemble(registry, indices, max_rows, progress)?
+        } else {
+            let result = self.recorder.try_plan(indices, max_rows, progress);
+            result.map_err(|failure| {
+                *unit_usage = failure
+                    .unit_usage
+                    .map(|(position, rows)| (indices[position], rows as u64));
+                if failure.row_limit_hit {
+                    BudgetLimit(format!(
+                        "recording exceeds {} rule rows",
+                        max_rows.expect("bounded recording")
+                    ))
+                    .into()
+                } else {
+                    eyre!(failure.error)
+                }
+            })?
+        };
         if !self.present.is_empty() {
             let public = indices
                 .iter()
@@ -591,8 +608,8 @@ pub struct Selection {
     pub record_rows: Option<u64>,
     pub names: HashSet<String>,
     pub first: Option<usize>,
-    /// A derivation registry of the same export. Its shared rule IDs suggest
-    /// which units to batch together. They never replace recording and replay.
+    /// A graph recorded from the same export. Use the nodes for grouping
+    /// and for certificate assembly, then replay against the requested cores.
     pub registry: Option<PathBuf>,
     /// The expected checksum of the registry, if it was chosen earlier.
     pub registry_checksum: Option<[u8; 32]>,

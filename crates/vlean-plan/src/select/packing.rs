@@ -1,12 +1,9 @@
 //! Batch proposals from the overlap recorded in a derivation registry.
 //!
-//! A registry gives matching rule rows of different units the same ID. Two
-//! units that use the same rows can often share them in one certificate, so
-//! the union of their IDs estimates its size. It is only an estimate: equal
-//! rows can still rest on different premises, and a joint recording can take
-//! another path. The IDs rank candidates and nothing else. Every proposed
-//! group is still recorded, replayed and checked against the budget like a
-//! contiguous range.
+//! A node identifies a rule together with the providers of its premises.
+//! The union of node IDs estimates the rows needed in a proof. Large graphs
+//! are sampled and some rows are specific to an admission interval. Replay
+//! and trace sizing on the assembled certificate decide whether it fits.
 use super::{Budget, Selection, Source, Unit, Work};
 use crate::{h, Words};
 use eyre::{ensure, Result, WrapErr};
@@ -21,7 +18,7 @@ use vlean_record::{members, Registry};
 const SAMPLE_LIMIT: u64 = 1 << 23;
 /// Encoded bytes of the root directory and of one unit's row list.
 const DIRECTORY_LIMIT: u64 = 1 << 30;
-const TERM_LIMIT: u64 = 4 << 30;
+pub(super) const TERM_LIMIT: u64 = 4 << 30;
 /// A row used by more units than this says little about which belong together.
 /// It counts towards sizes without being followed to its users.
 const FOLLOWED_USERS: usize = 256;
@@ -79,7 +76,7 @@ impl Overlap {
             .map(|i| {
                 let mut ids = Vec::new();
                 registry
-                    .visit_rule_ids(i, TERM_LIMIT, |id| {
+                    .visit_node_ids(i, TERM_LIMIT, |id| {
                         if sampled(id, bits) {
                             if room > 0 {
                                 ids.push(id);
@@ -526,6 +523,18 @@ fn regroup(
     result
 }
 
+pub(super) fn open(path: &Path, expected: Option<[u8; 32]>, src: &Source) -> Result<Registry> {
+    let registry = Registry::open(path, DIRECTORY_LIMIT)
+        .wrap_err_with(|| format!("open registry {}", path.display()))?;
+    ensure!(
+        expected.is_none_or(|expected| registry.checksum() == expected),
+        "registry {} changed since the plan was requested",
+        path.display()
+    );
+    check(&registry, src).wrap_err_with(|| format!("registry {}", path.display()))?;
+    Ok(registry)
+}
+
 /// The registry must describe these units in this order.
 fn check(registry: &Registry, src: &Source) -> Result<()> {
     ensure!(
@@ -599,26 +608,14 @@ fn providers(units: &[Unit]) -> Vec<Vec<usize>> {
 /// good. Isolated units are separated afterwards, so that isolating one unit
 /// leaves the other batches alone.
 pub(super) fn groups(
-    path: &Path,
+    registry: &mut Registry,
     selection: &Selection,
-    src: &Source,
     units: &[Unit],
     base: &HashSet<Words>,
     budget: Budget,
     ranges: &[Vec<usize>],
 ) -> Result<Option<Vec<Vec<usize>>>> {
-    let mut registry = Registry::open(path, DIRECTORY_LIMIT)
-        .wrap_err_with(|| format!("open registry {}", path.display()))?;
-    ensure!(
-        selection
-            .registry_checksum
-            .is_none_or(|expected| registry.checksum() == expected),
-        "registry {} changed since the plan was requested",
-        path.display()
-    );
-    check(&registry, src).wrap_err_with(|| format!("registry {}", path.display()))?;
-    let overlap = Overlap::read(&mut registry)?;
-    drop(registry);
+    let overlap = Overlap::read(registry)?;
     let present: Vec<_> = units
         .iter()
         .map(|unit| unit.cores.iter().all(|core| base.contains(core)))

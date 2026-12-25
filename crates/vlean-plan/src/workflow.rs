@@ -79,6 +79,19 @@ impl RegistryBinding {
         read().wrap_err_with(|| format!("read registry {}", path.display()))
     }
 }
+/// The same graph and lowering must be used after a lost certificate.
+pub(crate) fn recorded_graph(run: &Path) -> Result<Option<(PathBuf, [u8; 32])>> {
+    let path = run.join("binding.json");
+    if !path.try_exists()? {
+        return Ok(None);
+    }
+    let binding: Binding = read(&path)?;
+    Ok(binding
+        .registry
+        .filter(|_| binding.record_rows.is_none())
+        .map(|r| (r.path, r.sha256)))
+}
+
 struct ExportInput {
     file: fs::File,
     hash: Sha256,
@@ -284,7 +297,7 @@ pub struct Request<'a> {
     pub bases: &'a [PathBuf],
     pub budget: Budget,
     pub record_rows: Option<u64>,
-    /// A derivation registry of the same export, to batch units that share rows.
+    /// A derivation graph of the same export, to pack and assemble K proofs.
     pub registry: Option<&'a Path>,
     pub work: &'a Path,
     pub output: Option<&'a Path>,

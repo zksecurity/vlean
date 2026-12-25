@@ -421,6 +421,7 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
     let cert = if let Some(piece) = &job.piece {
         timings.measure("input_read", || piece.source.certificate(run))?
     } else {
+        timings.measure("input_read", || src.restore_registry(run))?;
         timings.measure("native_check", || {
             src.emit_recording(
                 &job.indices,

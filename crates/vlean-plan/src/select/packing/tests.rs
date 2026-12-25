@@ -247,7 +247,7 @@ fn a_registry_changes_batches_but_not_what_is_checked() -> Result<()> {
     let many = tmp.registry(&input, "many.vreg", 3)?;
     let budget = Budget {
         rows: 12_000,
-        memory_mib: 8192,
+        memory_mib: 4096,
     };
     let with = |registry: Option<&Path>| {
         planned(
@@ -276,19 +276,31 @@ fn a_registry_changes_batches_but_not_what_is_checked() -> Result<()> {
     assert_eq!(packed.inventory.covered, plain.inventory.covered);
     assert!(packed.inventory.excluded.is_empty() && packed.assumed.is_empty());
 
-    // Record and replay each planned batch again, from the export alone.
+    // Reassemble each batch and compare the public exports with an
+    // independent recording. The sets of intermediate rows can differ.
+    let mut graph = Registry::open(&one, DIRECTORY_LIMIT)?;
     let mut src = Source::new(&input)?;
     let mut available = HashSet::new();
     for (i, batch) in packed.batches.iter().enumerate() {
         assert!(batch.rows <= budget.rows);
         budget.check_shape(batch.kernel_shape.unwrap())?;
-        let cert = src.emit(&batch.indices, budget.rows)?;
+        let cert = super::super::lower::assemble(
+            &mut graph,
+            &batch.indices,
+            Some(budget.rows as usize),
+            None,
+        )?;
+        let native = src.emit(&batch.indices, u64::MAX)?;
+        let expected = vlean_refcheck::check(&native)?;
         let checked = vlean_refcheck::check(&cert)?;
         assert_eq!(cert.rules.len() as u64, batch.rows);
         let imports: Vec<_> = checked.imports.iter().map(super::super::core).collect();
         assert!(imports.iter().all(|core| available.contains(core)));
         assert!(imports.iter().eq(batch.imports.iter().map(|i| &i.core)));
         let exports = checked.exports.iter().map(super::super::core);
+        assert!(exports
+            .clone()
+            .eq(expected.exports.iter().map(super::super::core)));
         src.check_planned_exports(&packed, i)?;
         src.check_exports(&batch.indices, exports.clone())?;
         available.extend(exports);
@@ -379,5 +391,52 @@ fn groups_ahead_of_their_providers_still_cover_every_unit() -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+#[test]
+fn shared_nodes_are_instantiated_once_and_imports_become_local() -> Result<()> {
+    let tmp = Scratch::new("relocate")?;
+    let input = fixture("PhaseA.ndjson");
+    let path = tmp.registry(&input, "phase.vreg", 2)?;
+    let mut graph = Registry::open(&path, DIRECTORY_LIMIT)?;
+    let all: Vec<_> = (0..graph.roots().len()).collect();
+    let mut expected = Vec::new();
+    let mut imports = 0;
+    for &i in &all {
+        let term = graph.read(i, TERM_LIMIT)?;
+        let checked = vlean_refcheck::check(&term.certificate)?;
+        expected.extend(checked.exports.iter().map(super::super::core));
+        imports += checked.imports.len();
+    }
+    assert!(imports > 0);
+    let count = graph.stats().unique_nodes;
+    assert!(count < graph.stats().occurrences);
+    let mut src = Source::new(&input)?;
+    src.registry = Some(graph);
+    let error = src.emit(&all, count - 1).unwrap_err();
+    assert!(error.is::<super::super::BudgetLimit>(), "{error:#}");
+    let cert = src.emit(&all, count)?;
+    assert_eq!(cert.rules.len() as u64, count);
+    let checked = vlean_refcheck::check(&cert)?;
+    assert!(checked.imports.is_empty());
+    assert!(checked.exports.iter().map(super::super::core).eq(expected));
+    Ok(())
+}
+
+#[test]
+fn nested_admission_intervals_survive_joint_lowering() -> Result<()> {
+    let tmp = Scratch::new("nested")?;
+    let input = fixture("NestedAdmission.ndjson");
+    let path = tmp.registry(&input, "nested.vreg", 2)?;
+    let mut src = Source::new(&input)?;
+    let graph = open(&path, None, &src)?;
+    let all: Vec<_> = (0..graph.roots().len()).collect();
+    src.registry = Some(graph);
+    let joint = src.emit(&all, u64::MAX)?;
+    assert!(joint.rules.iter().any(|row| row.rule == "np-seal-adm"));
+    let checked = vlean_refcheck::check(&joint)?;
+    assert!(checked.imports.is_empty());
+    src.check_exports(&all, checked.exports.iter().map(super::super::core))?;
     Ok(())
 }

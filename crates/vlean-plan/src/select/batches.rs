@@ -608,6 +608,9 @@ fn record_with_replay(
                 }
                 return Ok(Outcome::Budget(format!("{error:#}")));
             }
+            Err(error) if src.registry.is_some() => {
+                return Err(error).wrap_err("assembling the recorded graph");
+            }
             Err(error) => {
                 let mut native = None;
                 for &i in indices {
@@ -652,7 +655,7 @@ fn record_with_replay(
             replay(&cert)
         }) {
             Ok(checked) => checked,
-            Err(error) if indices.len() == 1 => {
+            Err(error) if indices.len() == 1 && src.registry.is_none() => {
                 return Ok(Outcome::Refused(format!(
                     "replay-reject: reference-check: {error:#}"
                 )));
@@ -2708,11 +2711,22 @@ pub(super) fn plan(
             || selection.record_rows.is_some()
         {
             eprintln!("the registry is unused: this selection keeps export order");
-        } else if let Some(regrouped) =
-            super::packing::groups(path, selection, &src, &units, &base_cores, budget, &groups)?
-        {
-            groups = regrouped;
-            packed = true;
+        } else {
+            let mut registry = super::packing::open(path, selection.registry_checksum, &src)?;
+            if let Some(regrouped) = super::packing::groups(
+                &mut registry,
+                selection,
+                &units,
+                &base_cores,
+                budget,
+                &groups,
+            )? {
+                groups = regrouped;
+                packed = true;
+            }
+            // Keep the checked file open for assembly, even when packing
+            // keeps the original groups. Reads use positional I/O after fork.
+            src.registry = Some(registry);
         }
     }
     #[cfg(test)]
