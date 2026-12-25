@@ -69,7 +69,7 @@ fn optional_premises_keep_fixed_indices_and_compare_ids() {
 #[test]
 fn import_info_contract_distinguishes_addresses_from_infos() {
     let c = catalog();
-    let base = BTreeMap::from([
+    let base = Fields::from([
         ("u".into(), Field::Integer(1)),
         ("type".into(), Field::Digest([2; 8])),
     ]);
@@ -123,7 +123,7 @@ fn complete_inventory_is_consistent_and_every_field_shape_is_checked() {
     );
     for schema in &c.rules {
         assert!(!schema.conclusion.is_empty());
-        let mut fields = BTreeMap::new();
+        let mut fields = Fields::new();
         for (index, (name, kind)) in schema.fields.iter().enumerate() {
             assert!(!name.starts_with("premise_"));
             fields.insert(
@@ -187,7 +187,7 @@ fn complete_inventory_is_consistent_and_every_field_shape_is_checked() {
         assert!(c.validate_rule_shape(&wrong_rank).is_err());
     }
     assert!(c
-        .validate_rule_shape(&rule("unknown", BTreeMap::new(), None))
+        .validate_rule_shape(&rule("unknown", Fields::new(), None))
         .is_err());
 }
 
@@ -453,7 +453,7 @@ fn iota_firing_selects_a_fact_at_the_same_required_rank_on_both_routes() {
             .fields
             .keys()
             .map(|k| (k.clone(), Field::Integer(0)))
-            .collect::<BTreeMap<_, _>>();
+            .collect::<Fields>();
         for flag in [0, 1] {
             fields.insert("certificate".into(), Field::Integer(flag));
             for (i, p) in schema.premises.iter().enumerate() {

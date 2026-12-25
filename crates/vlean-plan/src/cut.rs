@@ -297,7 +297,7 @@ impl Derivation<'_> {
             if live.next_if_eq(&i).is_some() {
                 continue;
             }
-            rule.fields = BTreeMap::new();
+            rule.fields = Default::default();
             edges.premises = Vec::new();
             edges.assumptions = Vec::new();
         }

@@ -1,5 +1,4 @@
 use bincode::Options;
-use std::collections::BTreeMap;
 use vlean_cert::*;
 
 fn store<T>(nodes: Vec<T>) -> Store<T> {
@@ -158,7 +157,7 @@ fn fixture() -> Certificate {
             address: [1; 8],
             info: [2; 8],
             axioms: [3; 8],
-            info_fields: BTreeMap::from([
+            info_fields: Fields::from([
                 ("u".into(), Field::Integer(1)),
                 ("type".into(), Field::Digest([4; 8])),
             ]),
@@ -170,7 +169,7 @@ fn fixture() -> Certificate {
         rules: vec![
             RuleInstance {
                 rule: "inst-skip".into(),
-                fields: BTreeMap::from([
+                fields: Fields::from([
                     ("e".into(), Field::Integer(2)),
                     ("k".into(), Field::Integer(0)),
                 ]),
@@ -178,7 +177,7 @@ fn fixture() -> Certificate {
             },
             RuleInstance {
                 rule: "infer-check".into(),
-                fields: BTreeMap::from([
+                fields: Fields::from([
                     ("e".into(), Field::Integer(2)),
                     ("T".into(), Field::Integer(3)),
                     ("premise_0_rank".into(), Field::Integer(1)),

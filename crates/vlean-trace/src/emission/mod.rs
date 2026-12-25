@@ -12,7 +12,7 @@ use crate::{
     tc::{KernelError, Refusal, TypeChecker, R},
 };
 use std::collections::HashMap;
-use vlean_cert::{Field, RuleInstance};
+use vlean_cert::{Field, Fields, RuleInstance};
 mod admission;
 mod annotations;
 mod construction;
@@ -271,28 +271,6 @@ impl Recording {
         floor: u64,
         context: (Option<&TypeChecker<'_>>, Option<&[N]>),
     ) -> R<u64> {
-        self.push_fields(
-            name,
-            fields
-                .iter()
-                .map(|(key, value)| (key.to_string(), Field::Integer(*value)))
-                .collect(),
-            premises,
-            ranked,
-            floor,
-            context,
-        )
-    }
-
-    fn push_fields(
-        &mut self,
-        name: &str,
-        mut fields: vlean_cert::Fields,
-        premises: &[(usize, u64)],
-        ranked: bool,
-        floor: u64,
-        context: (Option<&TypeChecker<'_>>, Option<&[N]>),
-    ) -> R<u64> {
         #[cfg(feature = "recorder-metrics")]
         metrics::update(|m| m.row_attempts += 1);
         let rank = if ranked {
@@ -309,13 +287,9 @@ impl Recording {
         } else {
             None
         };
-        for &(i, r) in premises {
-            let key = vlean_cert::schema::premise_rank_key(i);
-            fields.insert(key.into_owned(), Field::Integer(r));
-        }
         let instance = RuleInstance {
             rule: name.into(),
-            fields,
+            fields: Fields::from_integers(fields, premises),
             rank,
         };
         vlean_cert::schema::catalog()

@@ -6,18 +6,18 @@
 use bincode::Options;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
     fmt,
     io::{Read, Write},
 };
 
+mod fields;
 pub mod inductive;
 pub mod schema;
 pub mod width;
 
 pub type Id = u64;
 pub type Digest = [u32; 8];
-pub type Fields = BTreeMap<String, Field>;
+pub use fields::Fields;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
