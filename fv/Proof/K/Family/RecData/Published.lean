@@ -97,7 +97,8 @@ inductive DataBlock (key : OracleCircuit) (params : Array F) (pvs : List (Array 
         ∀ name, BlockRecord (Direct.block d traces name t r cs) (d.slot id) pre.val ni.val)
   | nested {j : Nat} {g : Frame} {T : Nested.Header.Tables}
       (row : Nested.Header.Row key params pvs traces events Nested.Header.hdr j g)
-      (tables : Nested.Header.Recovers key params pvs traces events g T) (own : rank = cell g.cur 167)
+      (tables : Nested.Header.Recovers key params pvs traces events g T)
+      (certified : Nested.Publication.Certified events g) (own : rank = cell g.cur 167)
       (record : ∀ names isK,
         NestedRecord (T.publicBlock d traces g names isK) (d.slot id) pre.val ni.val)
 
@@ -244,7 +245,7 @@ private theorem original_data (source : Source key params pvs traces events .ori
   have scalar := live.request (bus := 222)
     (message := [c 67, c 118, c 163, c 157, c 142, c 130, c 127, c 145, c 133, c 151, c 136, c 139, c 148,
       c 154, c 220, c 226, c 124, c 223]) (List.mem_append_left _ (by decide))
-  obtain ⟨j, g, T, row, _, first, tables, _⟩ := tables_of_read store.batch header scalar
+  obtain ⟨j, g, T, row, block, first, tables, _⟩ := tables_of_read store.batch header scalar
   have same := header_read store.batch header row scalar first.symm
   simp only [hdr, Nested.Header.member, List.map_cons, List.map_nil, total, List.cons.injEq] at same
   have rank := live.column (col := 236) (rhs := c 163) (List.mem_append_left _ (by decide))
@@ -253,7 +254,10 @@ private theorem original_data (source : Source key params pvs traces events .ori
     (List.mem_append_left _ (by decide))
   simp only [List.map_cons, List.map_nil, total] at read rank
   rw [same.1, same.2.1] at read
-  refine .nested row tables (rank.trans same.2.2.1) fun names isK => ?_
+  have certified := Nested.Publication.certified_of_admission store.batch checks.nested row
+    (Nested.Publication.RecursorRow.admission store.batch checks.nested
+      (.inl ⟨live, block.symm, first.symm, rfl⟩))
+  refine .nested row tables certified (rank.trans same.2.2.1) fun names isK => ?_
   rw [same.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
   exact nested_record checks store levels row tables read names isK
 
@@ -267,7 +271,7 @@ private theorem auxiliary_data (source : Source key params pvs traces events .au
   have scalar := live.request (bus := 222)
     (message := [c 67, c 107, c 152, c 146, c 131, c 119, c 116, c 134, c 122, c 140, c 125, c 128, c 137,
       c 143, c 218, c 224, c 113, c 221]) (List.mem_append_left _ (by decide))
-  obtain ⟨j, g, T, row, _, first, tables, _⟩ := tables_of_read store.batch header scalar
+  obtain ⟨j, g, T, row, block, first, tables, _⟩ := tables_of_read store.batch header scalar
   have same := header_read store.batch header row scalar first.symm
   simp only [hdr, Nested.Header.member, List.map_cons, List.map_nil, total, List.cons.injEq] at same
   have rank := live.column (col := 234) (rhs := c 152) (List.mem_append_left _ (by decide))
@@ -276,7 +280,10 @@ private theorem auxiliary_data (source : Source key params pvs traces events .au
     (List.mem_append_left _ (by decide))
   simp only [List.map_cons, List.map_nil, total] at read rank
   rw [same.1, same.2.1] at read
-  refine .nested row tables (rank.trans same.2.2.1) fun names isK => ?_
+  have certified := Nested.Publication.certified_of_admission store.batch checks.nested row
+    (Nested.Publication.RecursorRow.admission store.batch checks.nested
+      (.inr ⟨live, block.symm, first.symm, rfl⟩))
+  refine .nested row tables certified (rank.trans same.2.2.1) fun names isK => ?_
   rw [same.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
   exact nested_record checks store levels row tables read names isK
 
@@ -329,5 +336,70 @@ theorem kBlock_of_recK (sent : ((83, [id, np, rank]), (1 : F)) ∈ events) :
     subst slot numParams own
     exact .inr (.prop (direct_active checks store.batch source) rfl fun name cs =>
       ⟨_, List.mem_cons_self .., rfl, decide_eq_true isK, rfl⟩)
+
+omit store levels in
+/-- The rank of a local block is a positive 28-bit number. -/
+theorem DataBlock.rank_bounds (batch : Batch key params pvs heights traces events)
+    (h : DataBlock key params pvs traces events d id pre ni rank) : 0 < rank.val ∧ rank.val < 2 ^ 28 := by
+  have spans := Seal.spans_check checks.sealing
+  cases h with
+  | ordinary row sealed own _ =>
+    subst own
+    have facts := sealed.seal_
+    exact ⟨by have := facts.ready_lt; omega, facts.rank_bound⟩
+  | empty active own _ =>
+    subst own
+    obtain ⟨first, less, bound⟩ := Spans.staged_bounds batch spans
+      (active.request (bus := 59) (message := [.lit 1, .lit 0, c 32, c 68]) (by decide))
+    exact ⟨Nat.lt_trans first less, bound⟩
+  | direct active own _ =>
+    rename_i t _ _
+    subst own
+    obtain ⟨first, less, bound⟩ := Spans.staged_bounds batch spans
+      (active.request (bus := 59) (message := [.lit 1, c 32, c 39, c 97]) (by cases t <;> decide))
+    exact ⟨Nat.lt_trans first less, bound⟩
+  | nested row tables certified own _ =>
+    subst own
+    obtain ⟨first, less, bound⟩ := Spans.staged_bounds batch spans certified.span
+    exact ⟨Nat.lt_trans first less, bound⟩
+
+omit store levels in
+theorem KBlock.rank_bounds (batch : Batch key params pvs heights traces events)
+    (h : KBlock key params pvs traces events d id np rank) : 0 < rank.val ∧ rank.val < 2 ^ 28 := by
+  cases h with
+  | ordinary row sealed own _ =>
+    subst own
+    have facts := sealed.seal_
+    exact ⟨by have := facts.ready_lt; omega, facts.rank_bound⟩
+  | prop active own _ =>
+    subst own
+    obtain ⟨first, less, bound⟩ := Spans.staged_bounds batch (Seal.spans_check checks.sealing)
+      (active.request (bus := 59) (message := [.lit 1, c 32, c 39, c 97]) (by decide))
+    exact ⟨Nat.lt_trans first less, bound⟩
+
+/-- A RecData request at rank zero is answered by an imported row, and one at
+another rank by a block of this batch. -/
+theorem recData_at (sent : ((81, [id, pre, ni, rank]), (1 : F)) ∈ events) :
+    (rank = 0 → ∃ a r out, Source key params pvs traces events .imported a r out ∧ cell r.cur 1 = id ∧
+      pre = cell r.cur 68 + cell r.cur 74 + cell r.cur 77 ∧ ni = cell r.cur 71) ∧
+    (rank ≠ 0 → DataBlock key params pvs traces events d id pre ni rank) := by
+  rcases dataBlock_of_recData checks store levels sent with ⟨zero, row⟩ | block
+  · exact ⟨fun _ => row, fun other => absurd zero other⟩
+  · refine ⟨fun zero => ?_, fun _ => block⟩
+    have := (block.rank_bounds checks store.batch).1
+    rw [zero] at this
+    exact absurd this (by decide)
+
+/-- The same for a RecK request. -/
+theorem recK_at (sent : ((83, [id, np, rank]), (1 : F)) ∈ events) :
+    (rank = 0 → ∃ a r out, Source key params pvs traces events .imported a r out ∧ cell r.cur 1 = id ∧
+      np = cell r.cur 68 ∧ cell r.cur 80 = 1) ∧
+    (rank ≠ 0 → KBlock key params pvs traces events d id np rank) := by
+  rcases kBlock_of_recK checks store levels sent with ⟨zero, row⟩ | block
+  · exact ⟨fun _ => row, fun other => absurd zero other⟩
+  · refine ⟨fun zero => ?_, fun _ => block⟩
+    have := (block.rank_bounds checks store.batch).1
+    rw [zero] at this
+    exact absurd this (by decide)
 
 end VLean.K.Family.RecData
