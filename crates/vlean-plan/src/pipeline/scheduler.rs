@@ -797,11 +797,12 @@ fn with_scope_margin(mib: u64) -> u64 {
     (mib + mib.saturating_mul(8).div_ceil(100)).next_multiple_of(256)
 }
 
-/// Maximum Link scope peak (MiB, rounded up) on LiteralAdmission.ndjson
-/// with 303 units. One batch at the default row limit used eight threads,
-/// and seven batches at 25,000 rows used three to five threads per Link.
+/// Maximum Link scope peak (MiB, rounded up) on NestedCoverage.ndjson
+/// (299 units, one batch, eight threads). LiteralAdmission.ndjson (303 units)
+/// peaked at 3,647 MiB with one batch and 3,541 MiB with seven batches
+/// at 25,000 rows, using three to five threads per Link in the latter run.
 /// Re-measure when K or L changes (link_reservation_is_measured_for_the_pinned_keys).
-const LINK_PEAK_MIB: u64 = 3647;
+const LINK_PEAK_MIB: u64 = 4287;
 /// The seven-batch run through Lean.Syntax peaked at 7,754 MiB on
 /// the earlier keys. Keep that allowance for unseen shapes. A single
 /// prefix on the new keys does not bound the memory of a large Link.
