@@ -7,13 +7,24 @@ use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 use std::fs::{File, OpenOptions};
 use std::hash::Hasher;
-use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
+use std::io::{BufReader, BufWriter, Read, Write};
+use std::os::unix::fs::FileExt;
 use std::path::Path;
 
 const MAGIC: &[u8; 8] = b"VLEANRG1";
 const FOOTER: u64 = 8 + 32;
 
+// Exact copies of frequently reused short frames avoid random disk reads
+// back into the older part of a library. A miss always uses the full index.
+#[derive(Clone)]
+struct Cached {
+    pos: u64,
+    length: u8,
+    bytes: [u8; 55],
+}
+
 pub(super) struct Writer {
+    cache: Vec<Cached>,
     index: Index,
     out: BufWriter<File>,
     input: File,
@@ -30,6 +41,7 @@ impl Writer {
             _ => Path::new("."),
         };
         let mut writer = Self {
+            cache: Vec::new(),
             index: Index::new(dir)?,
             out: BufWriter::with_capacity(1 << 26, file),
             input: File::open(path)?,
@@ -62,6 +74,13 @@ impl Writer {
     }
 
     fn probe(&mut self, mut hash: u64, data: &[u8]) -> Result<(u64, bool)> {
+        const SLOTS: usize = 1 << 18;
+        let slot = (hash as usize) & (SLOTS - 1);
+        if let Some(hit) = self.cache.get(slot) {
+            if hit.pos != 0 && hit.bytes[..hit.length as usize] == *data {
+                return Ok((hit.pos, false));
+            }
+        }
         while let Some(start) = self.index.get(hash) {
             let buffered = self.pos - self.out.buffer().len() as u64;
             let equal = if start >= buffered {
@@ -73,18 +92,37 @@ impl Writer {
                 if start + 4 + data.len() as u64 > buffered {
                     self.out.flush()?;
                 }
-                self.input.seek(SeekFrom::Start(start))?;
-                let mut len = [0; 4];
-                self.input.read_exact(&mut len)?;
-                if u32::from_le_bytes(len) as usize == data.len() {
-                    self.scratch.resize(data.len(), 0);
-                    self.input.read_exact(&mut self.scratch)?;
-                    self.scratch == data
-                } else {
+                // Read the length and bytes with one pread on a match.
+                // A shorter frame at the end of the file cannot match.
+                let n = 4 + data.len();
+                if start + n as u64 > self.pos {
                     false
+                } else {
+                    self.scratch.resize(n, 0);
+                    self.input.read_exact_at(&mut self.scratch, start)?;
+                    self.scratch[..4] == (data.len() as u32).to_le_bytes()
+                        && self.scratch[4..] == *data
                 }
             };
             if equal {
+                // Populate only on reuse of flushed data. New nodes and
+                // short-range repeats already live in the write buffer.
+                if start < buffered && data.len() <= 55 {
+                    if self.cache.is_empty() {
+                        self.cache.resize(
+                            SLOTS,
+                            Cached {
+                                pos: 0,
+                                length: 0,
+                                bytes: [0; 55],
+                            },
+                        );
+                    }
+                    let hit = &mut self.cache[slot];
+                    hit.pos = start;
+                    hit.length = data.len() as u8;
+                    hit.bytes[..data.len()].copy_from_slice(data);
+                }
                 return Ok((start, false));
             }
             hash = hash.wrapping_add(1);
@@ -191,7 +229,11 @@ mod tests {
         assert_eq!(w.index.file_backed(), 256);
         w.out.flush()?;
         assert_eq!(w.probe(5, b"world")?, (b, false));
+        assert_eq!(w.probe(5, b"world")?, (b, false));
+        assert_eq!(w.probe(5, b"hello")?, (a, false));
         assert!(w.probe(5, b"another")?.1);
+        assert!(w.probe(5, b"hel")?.1);
+        assert!(w.probe(5, &[0; 300])?.1);
         for i in 0..100_000u32 {
             assert!(!w.intern(&i.to_le_bytes())?.1);
         }
