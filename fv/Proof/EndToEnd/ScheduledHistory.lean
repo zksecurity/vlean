@@ -20,13 +20,10 @@ variable {key : OracleCircuit} {params : Array F} {arena : Nat → Vector F 8} {
   {ids : Assignment} {p : Equiv.Perm Block} {seen : Finset Block} {c : Claim} {e : K.Entry}
   {core : J0.Digest} {earlier : List J0.Digest}
 
-def SourceLookups (key : OracleCircuit) (params : Array F) (log : J0.Log) (ids : Assignment) : Prop :=
-  ∀ b : Batch key params log, Batch.Backing key params log b.events → SourceAgreement b ids
-
 theorem rules_of_setup (checks : AdmissionChecks key) (setup : K.History.Setup params log)
     (replay : K.ExportCore.SetupReplay arena params log) (extended : Extended arena log ids)
     (named : Pins.Named params ids) (linked : Recursors.Linked log ids)
-    (retain : Retains key params ids log) (lookups : SourceLookups key params log ids) :
+    (retain : Retains key params ids log) :
     HistoryRules key params log ids where
   retain := retain
   packages := checks.packages
@@ -36,14 +33,12 @@ theorem rules_of_setup (checks : AdmissionChecks key) (setup : K.History.Setup p
   batches b backed :=
     ⟨Catalog.point_policy replay checks.layout setup checks.packages extended named retain b backed,
       package_policy replay checks.layout setup checks.packages extended named retain linked
-        checks.providers checks.prefixes b backed (lookups b backed)⟩
+        checks.providers checks.prefixes b backed⟩
 
 theorem admission_of_schedule (checks : AdmissionChecks key) (setup : K.History.Setup params (logOf p seen))
     (order : K.Schedule key params p seen (core :: earlier))
     (opening : K.Entry.Opens (logOf p seen) core e)
-    (statement : StatementOpening p seen c e)
-    (lookups : ∀ ids : Assignment, ids.slot = Encoder.addressSlot →
-      SourceLookups key params (logOf p seen) ids) :
+    (statement : StatementOpening p seen c e) :
     ∃ ids ds Γ, ids.slot = Encoder.addressSlot ∧ (∀ i, ids.name i ≠ ConLeche.sorryAxName) ∧
       PermissionNames (logOf p seen) ids ∧
       (∃ arena, K.ExportCore.SetupReplay arena params (logOf p seen) ∧ Extended arena (logOf p seen) ids) ∧
@@ -52,7 +47,7 @@ theorem admission_of_schedule (checks : AdmissionChecks key) (setup : K.History.
       ∀ d ∈ core :: earlier, K.History.Serves ids (logOf p seen) ds d := by
   obtain ⟨_, replay⟩ := setup.replay
   obtain ⟨ids, slots, retain, named, linked, extended, allowed, free⟩ := assignment_with_permissions key setup replay
-  have rules := rules_of_setup checks setup replay extended named linked retain (lookups ids slots)
+  have rules := rules_of_setup checks setup replay extended named linked retain
   obtain ⟨ds, Γ, history, target, serves⟩ :=
     published_of_schedule checks.layout setup order opening statement rules
   exact ⟨ids, ds, Γ, slots, free, allowed, ⟨_, replay, extended⟩, rules, history, target, serves⟩

@@ -34,21 +34,11 @@ theorem authentic_of_rows {b : K.History.Batch key params log} {B : Core.Familie
   have covered : Catalog.Covered ds := Catalog.covered_of_setup replay layout setup checks extended retain old
   exact fun e mem locked => covered.family old step labels (check e mem locked)
 
-/-- Only compare the source lookups when entering a fresh nested block. -/
-def SourceAgreement (b : K.History.Batch key params log) (ids : Assignment) : Prop :=
-  ∀ {ds Γ limit n}, b.Prefix ids ds Γ limit n → ∀ {j r H},
-    K.Nested.Header.Row key params b.w.publicValues b.w.traces b.events K.Nested.Header.hdr j r →
-    K.Nested.Header.Recovers key params b.w.publicValues b.w.traces b.events r H →
-    K.Nested.Publication.Certified b.events r → (cell r.cur 167).val ≤ n →
-    (∀ c ∈ (b.nestedBlock ids H r).constants, Fresh Γ c.index) →
-    Groups.Consistent b ids Γ
-
 include replay layout setup checks extended named retain in
 theorem package_policy (linked : Recursors.Linked log ids)
     (providers : Stage.SealTypes.checkInventory key = true)
     (prefixes : K.Nested.Formation.SourceGroup.checkInventory key = true)
-    (b : K.History.Batch key params log) (backed : Backing key params log b.events)
-    (agree : SourceAgreement b ids) : b.PackagePolicy ids where
+    (b : K.History.Batch key params log) (backed : Backing key params log b.events) : b.PackagePolicy ids where
   staged := by
     intro ds Γ limit n front i r es row sealed finish fresh
     exact authentic_of_rows replay layout setup checks extended named retain front.valid
@@ -62,8 +52,7 @@ theorem package_policy (linked : Recursors.Linked log ids)
       (b.direct_provisional layout setup checks retain named backed linked front s finish fresh)
   nested := by
     intro ds Γ limit n front j r H row base cert finish fresh
-    exact Groups.groups_of_consistent layout setup checks.nested.certificate.formation.members.typing.view
+    exact Groups.groups_of_bound layout setup checks.nested.certificate.formation.members.typing.view
       prefixes checks.interfaces checks.nested.arities front.valid (front.valid.evidence retain)
-      (agree front row base cert finish fresh)
 
 end VLean.EndToEnd.ReservedNames
