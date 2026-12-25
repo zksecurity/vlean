@@ -1,6 +1,10 @@
 use eyre::Result;
-use std::{fs, path::PathBuf};
-use vlean_record::{Job, Recorder, Registry};
+use std::{collections::HashSet, fs, path::PathBuf};
+use vlean_dag::{Slot, Table};
+use vlean_record::{
+    registry::{Derivation, Provider},
+    Job, Recorder, Registry,
+};
 
 const INPUT: &[u8] = include_bytes!("../../../tests/lean/InitSelected.ndjson");
 
@@ -9,6 +13,13 @@ impl Drop for Output {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+fn output(name: &str) -> Result<Output> {
+    let name = format!("vlean-record-{name}-{}", std::process::id());
+    let dir = std::env::temp_dir().join(name);
+    fs::create_dir(&dir)?;
+    Ok(Output(dir))
 }
 
 fn jobs(n: usize) -> Vec<Job> {
@@ -110,56 +121,167 @@ fn invalid_jobs_do_not_pollute_the_next_call() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn registry_round_trip_and_corruption() -> Result<()> {
-    use sha2::{Digest, Sha256};
-    let (mut recorder, _) = Recorder::load(INPUT)?;
-    let tmp = std::env::temp_dir().join(format!("vlean-record-{}", std::process::id()));
-    fs::create_dir(&tmp)?;
-    let tmp = Output(tmp);
-    let path = tmp.0.join("ok.vreg");
-    let stats = recorder.export(&path, 3)?;
-    assert!(recorder.export(&path, 2).is_err());
-    let serial = tmp.0.join("serial.vreg");
-    assert_eq!(recorder.export(&serial, 1)?, stats);
-    assert_eq!(fs::read(&path)?, fs::read(&serial)?);
-    let mut reg = Registry::open(&path, 1 << 20)?;
-    assert_eq!(reg.input_sha256(), <[u8; 32]>::from(Sha256::digest(INPUT)));
-    assert_eq!(recorder.input_sha256(), reg.input_sha256());
-    let n = recorder.declarations().len();
-    assert_eq!(reg.roots().len(), n);
-    assert_eq!(reg.stats(), &stats);
-    let mut distinct = std::collections::HashSet::new();
-    assert!(reg.visit_rule_ids(n, u64::MAX, |_| unreachable!()).is_err());
-    for i in 0..n {
-        assert!(reg.visit_rule_ids(i, 1, |_| unreachable!()).is_err());
-        let mut ids = Vec::new();
-        reg.visit_rule_ids(i, 1 << 27, |id| ids.push(id))?;
-        assert!(reg.read(i, 1).is_err());
-        let d = reg.read(i, 1 << 27)?;
-        assert_eq!(ids, d.rules);
-        assert_eq!(d.certificate, recorder.emit(&[i]).unwrap());
-        assert_eq!(reg.rule_ids(i, 1 << 27)?, d.rules);
-        assert_eq!(d.dependencies()?.len(), d.rules.len());
-        distinct.extend(d.rules);
+/// Replay every premise again and compare it with the graph.
+fn compare_with_replay(d: &Derivation) -> Result<()> {
+    let observed = vlean_refcheck::dependencies::observe_piece(&d.certificate)?;
+    assert_eq!(observed.len(), d.premises.len());
+    for (row, observed) in observed.iter().enumerate() {
+        let (mut rows, mut imports) = (Vec::new(), Vec::new());
+        for premise in d.premises.row(row) {
+            let slot = match premise.slot {
+                Slot::Ranked(k) => Some(k as usize),
+                Slot::Structural => None,
+            };
+            match premise.provider {
+                Provider::Row(provider) => rows.push((slot, d.nodes[provider])),
+                Provider::Import {
+                    slot: local,
+                    symbol,
+                } => {
+                    let at = d.objects.symbols.iter().position(|&s| s == symbol).unwrap();
+                    let slots = &d.certificate.slots;
+                    assert_eq!(slots.rows[at].id(slots.providers), Some(local));
+                    imports.push((slot.unwrap(), local));
+                }
+            }
+        }
+        let mut expected: Vec<_> = observed
+            .premises
+            .iter()
+            .map(|edge| (edge.premise, d.nodes[edge.provider]))
+            .collect();
+        expected.sort_by_key(|&(slot, _)| (slot.is_none(), slot));
+        assert_eq!(rows, expected);
+        assert_eq!(imports, observed.imports);
     }
-    assert_eq!(distinct.len() as u64, stats.unique_rules);
-    assert!(stats.occurrences > stats.unique_rules);
-    assert!(reg.read(n, u64::MAX).is_err());
-    assert!(Registry::open(&path, 1).is_err());
+    Ok(())
+}
+
+#[test]
+fn graphs_are_exact_connected_and_independent_of_workers() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    for (name, input) in [
+        ("init", INPUT),
+        (
+            "nested",
+            include_bytes!("../../../tests/lean/NestedAdmission.ndjson"),
+        ),
+        (
+            "quotient",
+            include_bytes!("../../../tests/lean/QuotientCases.ndjson"),
+        ),
+    ] {
+        let (mut recorder, _) = Recorder::load(input)?;
+        let tmp = output(name)?;
+        let path = tmp.0.join("ok.vreg");
+        let stats = recorder.export(&path, 3)?;
+        assert!(recorder.export(&path, 2).is_err());
+        let serial = tmp.0.join("serial.vreg");
+        assert_eq!(recorder.export(&serial, 1)?, stats);
+        assert_eq!(fs::read(&path)?, fs::read(&serial)?);
+        // Scratch files have no names.
+        assert_eq!(fs::read_dir(&tmp.0)?.count(), 2);
+        let mut reg = Registry::open(&path, 1 << 20)?;
+        assert_eq!(reg.input_sha256(), <[u8; 32]>::from(Sha256::digest(input)));
+        assert_eq!(recorder.input_sha256(), reg.input_sha256());
+        assert_eq!(reg.stats(), &stats);
+        let n = recorder.declarations().len();
+        assert_eq!(reg.roots().len(), n);
+        let mut reader = reg.dag().reader();
+        reader.check()?;
+        let (mut rows, mut nodes) = (HashSet::new(), HashSet::new());
+        for i in 0..n {
+            let mut ids = Vec::new();
+            reg.visit_rule_ids(i, 1 << 27, |id| ids.push(id))?;
+            assert!(reg.visit_rule_ids(i, 1, |_| unreachable!()).is_err());
+            assert!(reg.visit_node_ids(i, 1, |_| unreachable!()).is_err());
+            assert!(reg.read(i, 1).is_err());
+            let d = reg.read(i, 1 << 27)?;
+            assert_eq!(d.certificate, recorder.emit(&[i])?);
+            assert_eq!(reg.roots()[i].rows, d.rules.len() as u64);
+            assert_eq!(ids, d.rules);
+            assert_eq!(reg.rule_ids(i, 1 << 27)?, d.rules);
+            assert_eq!(reader.unit_nodes(i as u64)?, d.nodes);
+            compare_with_replay(&d)?;
+            // Imports lead to the unit with the admission.
+            for premise in (0..d.premises.len()).flat_map(|row| d.premises.row(row)) {
+                if let Provider::Import { symbol, .. } = premise.provider {
+                    let provider = reader.symbol_unit(symbol)?.unwrap();
+                    assert!(provider < i as u64);
+                    let unit = reader.unit(provider)?;
+                    let exports = reader.values(Table::UnitExports, unit.exports)?;
+                    assert!(exports.contains(&symbol));
+                }
+            }
+            rows.extend(d.rules);
+            nodes.extend(d.nodes);
+        }
+        assert_eq!(rows.len() as u64, stats.unique_rules);
+        assert_eq!(nodes.len() as u64, stats.unique_nodes);
+        assert!(stats.occurrences > stats.unique_nodes);
+        assert!(reg.visit_rule_ids(n, u64::MAX, |_| unreachable!()).is_err());
+        assert!(reg.read(n, u64::MAX).is_err());
+        assert!(Registry::open(&path, 1).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn damaged_files_are_refused() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let (recorder, _) = Recorder::load(INPUT)?;
+    let tmp = output("damaged")?;
+    let path = tmp.0.join("ok.vreg");
+    recorder.export(&path, 3)?;
     let mut bytes = fs::read(&path)?;
     let (body, footer) = bytes.split_at(bytes.len() - 32);
-    assert_eq!(reg.checksum(), <[u8; 32]>::from(Sha256::digest(body)));
-    assert_eq!(reg.checksum(), footer);
-    for i in [7, 9, bytes.len() - 1] {
+    let checksum = Registry::open(&path, 1 << 20)?.checksum();
+    assert_eq!(checksum, <[u8; 32]>::from(Sha256::digest(body)));
+    assert_eq!(checksum, footer);
+    for i in [7, 9, 60, bytes.len() / 2, bytes.len() - 1] {
         bytes[i] ^= 1;
         fs::write(&path, &bytes)?;
         assert!(Registry::open(&path, 1 << 20).is_err());
         bytes[i] ^= 1;
     }
-    let failed = tmp.0.join("failed.vreg");
-    fs::write(&failed, &bytes[..bytes.len() - 40])?;
-    assert!(Registry::open(&failed, 1 << 20).is_err());
+    for len in [0, 8, 100, bytes.len() - 40, bytes.len() - 1] {
+        fs::write(&path, &bytes[..len])?;
+        assert!(Registry::open(&path, 1 << 20).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn readers_work_after_the_file_changes_and_on_other_threads() -> Result<()> {
+    let (recorder, _) = Recorder::load(INPUT)?;
+    let tmp = output("changed")?;
+    let path = tmp.0.join("ok.vreg");
+    recorder.export(&path, 3)?;
+    let dag = Registry::open(&path, 1 << 20)?.dag().clone();
+    std::thread::scope(|scope| {
+        let read = || dag.reader().check();
+        let threads: Vec<_> = (0..4).map(|_| scope.spawn(read)).collect();
+        threads.into_iter().try_for_each(|t| t.join().unwrap())
+    })?;
+    // Whatever replaces the contents, reading returns.
+    let mut bytes = fs::read(&path)?;
+    let mut random = 1u64;
+    for _ in 0..200 {
+        for _ in 0..20 {
+            random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let at = (random >> 20) as usize % bytes.len();
+            bytes[at] = (random >> 56) as u8;
+        }
+        fs::write(&path, &bytes)?;
+        let mut reader = dag.reader();
+        let _ = reader.check();
+        for i in 0..dag.units() {
+            let _ = reader.unit_nodes(i);
+        }
+    }
+    fs::write(&path, [])?;
+    assert!(dag.reader().check().is_err());
+    assert!(dag.load(Table::Nodes, 0..1).is_err());
     Ok(())
 }
 

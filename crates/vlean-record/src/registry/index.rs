@@ -1,5 +1,5 @@
 //! Scratch index only. Equality always compares the complete encoded bytes
-//! in the output file, even on a hash hit. The index is not part of the file.
+//! in the scratch file, even on a hash hit.
 //!
 //! Hashes are split over independent open-addressing tables, so growth copies
 //! a small part of the index at a time. A table orders its slots by the high
@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 const SHARD_BITS: u32 = 8;
 /// Mixed hash and file offset, both native-endian. Offset zero marks a free
-/// slot, since the magic occupies it in the output file.
+/// slot, since no frame starts there.
 const SLOT: usize = 16;
 const INITIAL_BITS: u32 = 8;
 /// Tables from this size (2 MiB) are file-backed. The others take at most
@@ -177,7 +177,7 @@ fn map_scratch(dir: &Path, bytes: usize) -> Result<MmapMut> {
     Ok(unsafe { MmapMut::map_mut(&file)? })
 }
 
-fn unnamed_file(dir: &Path) -> Result<File> {
+pub(super) fn unnamed_file(dir: &Path) -> Result<File> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     loop {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -222,6 +222,21 @@ fn reserve(file: &mut File, bytes: usize) -> Result<()> {
         }
     }
     write_zeros(file, bytes)
+}
+
+/// Give back the space of a part that is not needed any more. This is only an
+/// optimization, so a refusal is harmless.
+pub(super) fn release(file: &File, start: u64, end: u64) {
+    #[cfg(target_os = "linux")]
+    if let (Ok(start), Ok(len)) = (start.try_into(), (end - start).try_into()) {
+        use std::os::fd::AsRawFd;
+        let mode = libc::FALLOC_FL_PUNCH_HOLE | libc::FALLOC_FL_KEEP_SIZE;
+        // SAFETY: the descriptor is open for the duration of the call, which
+        // accesses no memory of this process.
+        unsafe { libc::fallocate(file.as_raw_fd(), mode, start, len) };
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (file, start, end);
 }
 
 fn write_zeros(file: &mut File, mut bytes: usize) -> Result<()> {
