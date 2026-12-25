@@ -1,7 +1,7 @@
 //! Typed free-variable mappings. Arena identity is preserved independently of
 //! fv-level: two variables may have the same descriptor and still be distinct.
 use super::*;
-use std::collections::HashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FreeVariable {
@@ -10,18 +10,108 @@ pub struct FreeVariable {
     pub ty: E,
 }
 
+/// Free-variable bounds established during one pass over immutable mappings.
+#[derive(Default)]
+pub(super) struct Bounds {
+    /// `None` marks a variable whose carried type is still being checked.
+    vars: FxHashMap<E, Option<u64>>,
+    sets: FxHashMap<u32, u64>,
+}
+
 impl Recording {
     /// Resolve free-variable bounds through explicit mappings and carried types.
     /// Unknown variables are errors, never interpreted as local-context indices.
     pub fn fvb(&self, tc: &TypeChecker<'_>, e: E) -> R<u64> {
+        let store = &tc.env.store;
+        if !store.has_fvar(e) {
+            return Ok(0);
+        }
+        scopes::with_supports(store, |supports| {
+            self.fvb_in(tc, e, supports, &mut Bounds::default())
+        })
+    }
+
+    /// `fvb` sharing the bounds of one pass. Supports only accept: any failed
+    /// check is diagnosed again by the full traversal.
+    pub(super) fn fvb_in(
+        &self,
+        tc: &TypeChecker<'_>,
+        e: E,
+        supports: &mut scopes::Supports,
+        bounds: &mut Bounds,
+    ) -> R<u64> {
         #[cfg(feature = "recorder-metrics")]
         super::metrics::update(|m| m.fvb_calls += 1);
+        if !tc.env.store.has_fvar(e) {
+            return Ok(0);
+        }
+        #[cfg(feature = "recorder-metrics")]
+        let start = std::time::Instant::now();
+        let set = supports.expr(&tc.env.store, e).fvars;
+        let result = match self.set_bound(tc, set, supports, bounds) {
+            Some(bound) => Ok(bound),
+            None => self.fvb_traversal(tc, e),
+        };
+        #[cfg(feature = "recorder-metrics")]
+        super::metrics::update(|m| m.fvb_ns += start.elapsed().as_nanos() as u64);
+        result
+    }
+
+    fn set_bound(
+        &self,
+        tc: &TypeChecker<'_>,
+        set: u32,
+        supports: &mut scopes::Supports,
+        bounds: &mut Bounds,
+    ) -> Option<u64> {
+        if let Some(&bound) = bounds.sets.get(&set) {
+            return Some(bound);
+        }
+        let mut bound = 0;
+        for i in 0..supports.set(set).len() {
+            let x = supports.set(set)[i];
+            bound = bound.max(self.variable_bound(tc, x, supports, bounds)?);
+        }
+        bounds.sets.insert(set, bound);
+        Some(bound)
+    }
+
+    fn variable_bound(
+        &self,
+        tc: &TypeChecker<'_>,
+        x: E,
+        supports: &mut scopes::Supports,
+        bounds: &mut Bounds,
+    ) -> Option<u64> {
+        if let Some(&bound) = bounds.vars.get(&x) {
+            return bound;
+        }
+        #[cfg(feature = "recorder-metrics")]
+        super::metrics::update(|m| m.fvb_nodes += 1);
+        let store = &tc.env.store;
+        let info = self.free_variables.get(&x)?;
+        let local = store.local_decl(x)?;
+        if local.value.is_some() || local.ty != info.ty || store.lbr(info.ty) != 0 {
+            return None;
+        }
+        bounds.vars.insert(x, None);
+        let ty = supports.expr(store, info.ty).fvars;
+        if self.set_bound(tc, ty, supports, bounds)? > info.level {
+            return None;
+        }
+        let bound = info.level.checked_add(1)?;
+        bounds.vars.insert(x, Some(bound));
+        Some(bound)
+    }
+
+    /// The unshared traversal behind `fvb`, which names the check that failed.
+    pub(super) fn fvb_traversal(&self, tc: &TypeChecker<'_>, e: E) -> R<u64> {
         fn visit(
             r: &Recording,
             tc: &TypeChecker<'_>,
             e: E,
-            memo: &mut HashMap<E, u64>,
-            active: &mut HashSet<E>,
+            memo: &mut FxHashMap<E, u64>,
+            active: &mut FxHashSet<E>,
         ) -> R<u64> {
             if !tc.env.store.has_fvar(e) {
                 return Ok(0);
@@ -72,12 +162,13 @@ impl Recording {
             memo.insert(e, d);
             Ok(d)
         }
-        #[cfg(feature = "recorder-metrics")]
-        let start = std::time::Instant::now();
-        let result = visit(self, tc, e, &mut HashMap::new(), &mut HashSet::new());
-        #[cfg(feature = "recorder-metrics")]
-        crate::emission::metrics::update(|m| m.fvb_ns += start.elapsed().as_nanos() as u64);
-        result
+        visit(
+            self,
+            tc,
+            e,
+            &mut FxHashMap::default(),
+            &mut FxHashSet::default(),
+        )
     }
 
     /// Explicitly register an ambient kernel variable, after registering any
