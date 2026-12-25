@@ -17,8 +17,17 @@ use vlean_gpu_witness::kernel::witness::{self, Measured};
 const DEVICE_RESERVE_MIB: u64 = 2048;
 /// Reserve for keys, lookup maps and the process itself.
 const HOST_RESERVE_MIB: u64 = 2048;
-/// Host bytes for each padded trace cell, with the certificate and the lookup counts.
-const HOST_CELL_BYTES: u64 = 28;
+/// Host bytes for each padded trace cell while a worker prepares and proves a batch. Large batches
+/// peak at 9 to 11 bytes. The rest covers a second copy of the traces (4 bytes) for differential
+/// checks, and variation between batches.
+const HOST_CELL_BYTES: u64 = 18;
+/// Host bytes for each padded trace cell while a batch is planned: the best cut, a candidate that
+/// may not fit, its copies and the replay. Offline planning peaks at 9 to 12 bytes for each cell of
+/// the largest accepted batch.
+const PLANNING_CELL_BYTES: u64 = 14;
+/// Padded cells for each interaction slot, to predict the device memory of unmeasured batches.
+/// Large batches have 4.1 to 4.7.
+const CELLS_PER_SLOT: u64 = 4;
 /// Permutations left for the boundary in the link circuit, whose tables have 2^21 rows.
 const LINK_HASHES: u64 = 1 << 20;
 
@@ -29,14 +38,16 @@ pub struct Budget {
     pub host_mib: u64,
 }
 
+fn mib(cells: u64, bytes: u64) -> u64 {
+    cells.saturating_mul(bytes).div_ceil(1 << 20)
+}
+
 impl Shape {
-    /// Estimated host reservation for one batch, including the fixed overhead.
+    /// Estimated host reservation to prepare and prove one batch, including the fixed overhead.
+    /// The reservations of batches that overlap add up. Planning at the same time is not included,
+    /// see [`crate::AcceptedBatch::planning_mib`].
     pub fn host_mib(self) -> u64 {
-        HOST_RESERVE_MIB
-            + self
-                .padded_cells
-                .saturating_mul(HOST_CELL_BYTES)
-                .div_ceil(1 << 20)
+        HOST_RESERVE_MIB + mib(self.padded_cells, HOST_CELL_BYTES)
     }
 }
 
@@ -150,15 +161,15 @@ impl Kernel {
         DEVICE_RESERVE_MIB + (self.memory.estimate(counts).total as u64).div_ceil(1 << 20)
     }
 
-    /// Rows that fill the memory budgets if a row costs no more than `cells` padded cells.
-    pub fn rows(&self, budget: Budget, cells: u64) -> u64 {
+    /// The padded cells that fill the memory budgets.
+    fn capacity(&self, budget: Budget) -> u64 {
         let (mut low, mut high) = (0, u64::MAX >> 16);
         while low < high {
             let middle = low + (high - low).div_ceil(2);
             let shape = Shape {
                 padded_cells: middle,
                 gkr_leaves: 0,
-                interaction_slots: 0,
+                interaction_slots: middle / CELLS_PER_SLOT,
             };
             if self.device_mib(shape) <= budget.device_mib && shape.host_mib() <= budget.host_mib {
                 low = middle;
@@ -166,7 +177,17 @@ impl Kernel {
                 high = middle - 1;
             }
         }
-        (low / cells).max(1)
+        low
+    }
+
+    /// Rows that fill the memory budgets if a row costs no more than `cells` padded cells.
+    pub fn rows(&self, budget: Budget, cells: u64) -> u64 {
+        (self.capacity(budget) / cells).max(1)
+    }
+
+    /// Host memory for planning the next batch while a worker holds the last one.
+    pub fn planning_mib(&self, budget: Budget) -> u64 {
+        mib(self.capacity(budget), PLANNING_CELL_BYTES)
     }
 
     /// The exact padded shape of the traces, and what they use of every limit. `published` is
@@ -219,5 +240,57 @@ impl Kernel {
             link: hashes as f64 / LINK_HASHES as f64,
         };
         Ok((shape, load, measured))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Padded cells and peak resident bytes of recorded worker runs, one large batch at a time.
+    const SERIAL: [(u64, u64); 3] = [
+        (1_258_291_382, 14_012_828 << 10),
+        (1_282_697_364, 14_218_568 << 10),
+        (1_486_117_392, 14_351_780 << 10),
+    ];
+
+    fn shape(padded_cells: u64) -> Shape {
+        Shape {
+            padded_cells,
+            gkr_leaves: 0,
+            interaction_slots: 0,
+        }
+    }
+
+    #[test]
+    fn the_host_reservation_covers_recorded_peaks() {
+        for (cells, peak) in SERIAL {
+            // A second copy of the traces for differential checks.
+            let checked = (peak + 4 * cells) >> 20;
+            assert!(shape(cells).host_mib() > checked + checked / 10);
+        }
+        // Two preparations that overlap.
+        let pair = shape(722_211_322).host_mib() + shape(708_222_094).host_mib();
+        assert!(pair > 2 * (12_328_712 >> 10));
+    }
+
+    #[test]
+    fn planning_is_reserved_apart_from_the_budget() {
+        let kernel = Kernel::new();
+        let budget = |device_mib, host_mib| Budget {
+            device_mib,
+            host_mib,
+        };
+        // The recorded stream, whose peak includes planning.
+        let large = budget(29_696, 46_080);
+        let planning = kernel.planning_mib(large);
+        assert!(shape(1_305_686_030).host_mib() + planning > (20_690_556 >> 10) * 3 / 2);
+        // The device limit binds, so more host memory changes nothing.
+        assert_eq!(planning, kernel.planning_mib(budget(29_696, 92_160)));
+        assert!(planning > kernel.planning_mib(budget(29_696, 16_384)));
+        // The prediction stays within both budgets.
+        let cells = kernel.capacity(large);
+        assert!(shape(cells).host_mib() <= large.host_mib);
+        assert!(cells > SERIAL[2].0);
     }
 }

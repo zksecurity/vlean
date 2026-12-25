@@ -37,6 +37,11 @@ const UNIT_LIMIT: u64 = 4 << 30;
 const FIRST_CELLS: u64 = 200;
 /// Stop growing a batch that uses this much of some limit.
 const FULL: f64 = 0.85;
+/// Once a longer cut is known not to fit, take one that uses this much of some limit. Another
+/// attempt costs as much as the batch, and padding makes the gain uncertain.
+const ENOUGH: f64 = 0.65;
+/// Lower [`ENOUGH`] by this much for each attempt between a cut that fits and one that does not.
+const RELAX: f64 = 0.1;
 /// Take a cut when the shortest one that does not fit has at most this many times its rows.
 const CLOSE: f64 = 1.15;
 /// Rows of the item path table in the link circuit.
@@ -89,6 +94,11 @@ pub struct AcceptedBatch {
     /// [`Plan::kernel_key`] of the plan.
     pub kernel_key: Words,
     pub budget: Budget,
+    /// Estimated host memory for planning the next batch, on top of [`Shape::host_mib`] of the
+    /// batches that the consumer holds. It is the same for the whole plan and is not taken from
+    /// `budget.host_mib`, so that a streamed plan equals an offline one. The consumer has to admit
+    /// it.
+    pub planning_mib: u64,
     /// Rows from the exact shape measurement of the accepted certificate.
     pub measured: vlean_gpu_witness::kernel::witness::Measured,
 }
@@ -246,6 +256,81 @@ impl Rows {
     }
 }
 
+/// One measured prefix of the remaining units.
+struct Attempt {
+    end: usize,
+    rows: u64,
+    load: f64,
+}
+
+/// The search for one batch. The cost of a prefix grows with its rows up to the padding, so each
+/// measurement predicts where the next cut should be.
+struct Search {
+    start: usize,
+    /// The last possible end.
+    end: usize,
+    /// The longest prefix known to fit.
+    fit: Option<Attempt>,
+    /// The shortest prefix known not to fit.
+    miss: Option<Attempt>,
+    misses: i32,
+    /// Attempts since both are known.
+    refined: i32,
+    /// Rows to try next.
+    target: u64,
+}
+
+impl Search {
+    fn new(start: usize, end: usize, target: u64) -> Self {
+        Self {
+            start,
+            end,
+            fit: None,
+            miss: None,
+            misses: 0,
+            refined: 0,
+            target,
+        }
+    }
+
+    /// The next end to try, if `end` is the last one within the target.
+    fn clamp(&self, end: usize) -> usize {
+        let low = self.fit.as_ref().map_or(self.start, |fit| fit.end);
+        let high = self.miss.as_ref().map_or(self.end, |miss| miss.end - 1);
+        end.clamp(low + 1, high)
+    }
+
+    /// Whether the longest prefix that fits should be taken after this attempt.
+    fn record(&mut self, attempt: Attempt, fits: bool) -> bool {
+        let predicted = attempt.rows as f64 / attempt.load;
+        if fits {
+            self.target = predicted as u64;
+            self.fit = Some(attempt);
+        } else {
+            self.misses += 1;
+            // Repeated misses mean that a large table crossed a power of two.
+            self.target = (predicted * 0.98f64.powi(self.misses * self.misses)) as u64;
+            self.miss = Some(attempt);
+        }
+        let Some(fit) = &self.fit else { return false };
+        if fit.end == self.end || fit.load >= FULL {
+            return true;
+        }
+        let Some(miss) = &self.miss else { return false };
+        if miss.end - fit.end == 1
+            || miss.rows as f64 <= fit.rows as f64 * CLOSE
+            || fit.load >= ENOUGH - RELAX * f64::from(self.refined)
+        {
+            return true;
+        }
+        self.refined += 1;
+        // Stay clear of both ends of the range that is left.
+        let margin = (miss.rows - fit.rows) / 4;
+        self.target = self.target.clamp(fit.rows + margin, miss.rows - margin);
+        false
+    }
+}
+
 /// A replay in the background and its seconds.
 struct Replay(
     JoinHandle<(
@@ -301,25 +386,22 @@ struct Planner<'a> {
 }
 
 impl Planner<'_> {
-    /// A batch from `start` that is close to the largest one. The cost of a prefix grows with
-    /// its rows up to the padding, so each measurement predicts where the next cut should be.
+    /// A batch from `start` that is close to the largest one.
     fn cut(&mut self, start: usize) -> Result<Cut> {
         let mut rows = Rows::new(&self.registry, start);
         let mut best: Option<Cut> = None;
-        // The shortest prefix known not to fit.
-        let mut over = rows.end + 1;
-        let mut misses = 0;
-        let mut target = self.kernel.rows(self.budget, self.cells);
+        let target = self.kernel.rows(self.budget, self.cells);
+        let mut search = Search::new(start, rows.end, target);
         loop {
-            let low = best.as_ref().map_or(start, |cut| cut.end);
             let mut phases = Phases::default();
-            let end = phases
-                .measure("rows", || rows.last_within(&mut self.registry, target))?
-                .clamp(low + 1, over - 1);
+            let end = phases.measure("rows", || {
+                rows.last_within(&mut self.registry, search.target)
+            })?;
+            let end = search.clamp(end);
             let count = rows.get(end);
             // Only the first attempt of a plan is meant to be too large.
             let likely =
-                end == rows.end || !self.batches.is_empty() || best.is_some() || misses > 0;
+                end == rows.end || !self.batches.is_empty() || best.is_some() || search.misses > 0;
             let clock = Instant::now();
             let result = self.attempt(start..end, likely, &mut phases)?;
             println!(
@@ -330,15 +412,12 @@ impl Planner<'_> {
                     "seconds": clock.elapsed().as_secs_f64(), "phase_seconds": phases})
             );
             self.phases.merge(&phases);
-            match result {
+            let (load, fits) = match result {
                 Ok(cut) => {
-                    let load = cut.load.max();
                     self.cells = (cut.shape.padded_cells / count.max(1)).max(1);
+                    let load = cut.load.max();
                     best = Some(cut);
-                    if end == rows.end || load >= FULL {
-                        break;
-                    }
-                    target = (count as f64 / load) as u64;
+                    (load, true)
                 }
                 Err(load) => {
                     ensure!(
@@ -346,20 +425,16 @@ impl Planner<'_> {
                         "unit {start} ({}) does not fit in one kernel proof: {load}",
                         self.registry.roots()[start].names.join(", ")
                     );
-                    over = end;
-                    misses += 1;
-                    // Repeated misses mean that a large table crossed a power of two.
-                    target = (count as f64 / load.max() * 0.98f64.powi(misses * misses)) as u64;
+                    (load.max(), false)
                 }
-            }
-            if let Some(cut) = best.as_ref().filter(|_| over <= rows.end) {
-                let (low, high) = (rows.get(cut.end), rows.get(over));
-                if over - cut.end == 1 || high as f64 <= low as f64 * CLOSE {
-                    break;
-                }
-                // Stay clear of both ends of the range that is left.
-                let margin = (high - low) / 4;
-                target = target.clamp(low + margin, high - margin);
+            };
+            let attempt = Attempt {
+                end,
+                rows: count,
+                load,
+            };
+            if search.record(attempt, fits) {
+                break;
             }
         }
         best.ok_or_eyre("no batch found")
@@ -512,6 +587,7 @@ impl Planner<'_> {
                 certificate: Arc::unwrap_or_clone(cut.certificate),
                 kernel_key: h::to_u32s(&self.kernel.vk().pre_hash),
                 budget: self.budget,
+                planning_mib: self.kernel.planning_mib(self.budget),
             };
             phases
                 .measure("consumer", || consumer(accepted))
@@ -707,8 +783,9 @@ fn fill<'a>(
         "{}",
         json!({"event": "input", "units": registry.roots().len(),
             "partitions": registry.partitions().len(), "declarations": inventory.entries.len(),
-            "budget": budget, "seconds": clock.elapsed().as_secs_f64(),
-            "phase_seconds": phases})
+            "budget": budget,
+            "planning_mib": consumer.is_some().then(|| kernel.planning_mib(budget)),
+            "seconds": clock.elapsed().as_secs_f64(), "phase_seconds": phases})
     );
     Planner {
         dir,
@@ -727,4 +804,73 @@ fn fill<'a>(
         running: Arc::new(()),
     }
     .run()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Ends tried from unit 0, one unit per row, and the end taken.
+    fn search(end: usize, target: u64, load: impl Fn(usize) -> f64) -> (Vec<usize>, usize) {
+        let mut search = Search::new(0, end, target);
+        let mut tried = Vec::new();
+        loop {
+            let end = search.clamp(search.target as usize);
+            tried.push(end);
+            let load = load(end);
+            let attempt = Attempt {
+                end,
+                rows: end as u64,
+                load,
+            };
+            if search.record(attempt, load <= 1.0) {
+                return (tried, search.fit.unwrap().end);
+            }
+        }
+    }
+
+    /// Padding doubles the cost at `step`.
+    fn padded(step: usize, low: f64) -> impl Fn(usize) -> f64 {
+        move |end| if end < step { low } else { 2.0 * low }
+    }
+
+    #[test]
+    fn a_good_cut_ends_the_search_once_a_longer_one_fails() {
+        // It fits first, then one attempt to grow fails.
+        assert_eq!(
+            search(2000, 1000, padded(1200, 0.67)),
+            (vec![1000, 1492], 1000)
+        );
+        // It fails first.
+        let (tried, taken) = search(2000, 1500, padded(1200, 0.67));
+        assert_eq!((tried.len(), taken), (2, tried[1]));
+    }
+
+    #[test]
+    fn small_cuts_still_grow() {
+        // Nothing failed yet, so a good cut is not enough.
+        assert_eq!(search(2000, 1000, |end| end as f64 / 1400.0).1, 1400);
+        // Nothing is left to add.
+        assert_eq!(search(1000, 1000, |_| 0.2), (vec![1000], 1000));
+        // One attempt between a poor cut and a failure, but not a second.
+        let (tried, taken) = search(2000, 1000, padded(1100, 0.6));
+        assert_eq!((tried.len(), taken), (3, 1000));
+        // A very poor cut is improved for longer.
+        let step = |end| if end < 1500 { end as f64 / 5000.0 } else { 1.1 };
+        let (tried, taken) = search(4000, 1000, step);
+        assert!(tried.len() > 3 && taken > 1300, "{tried:?} {taken}");
+    }
+
+    #[test]
+    fn every_search_ends_with_a_prefix_that_fits() {
+        for step in 2..200 {
+            for low in [0.01, 0.3, 0.51, 0.64, 0.7, 0.9] {
+                for target in [1, 50, 199, 1000] {
+                    let (tried, taken) =
+                        search(200, target, |end| if end < step { low } else { 1.3 });
+                    assert!(taken < step && tried.len() < 20, "{step} {low} {tried:?}");
+                }
+            }
+        }
+    }
 }
