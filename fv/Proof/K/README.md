@@ -72,9 +72,10 @@ an expression erased identically during all key generations.
 
 [Load](Load.lean) reduces successful decoding to the individual AIRs and
 checks the full decodes of AIRs 0 and 3 and the header of AIR 244. The
-remaining decodes and the full inventory checks are executable fixtures.
-The [theorem-row bound](../EndToEnd/TheoremRow.lean) explicitly requires
-the key checks.
+[static loader](../EndToEnd/Static.lean) decodes the production export and
+checks the full inventory by execution. Each successful result carries the
+proofs used by [end-to-end soundness](../EndToEnd/Solution.lean). Success
+on the concrete data is tested separately by `fv/verify.py`.
 
 ## From checked rows to admission
 
@@ -135,16 +136,18 @@ families on AIRs 213 and 214, and nested blocks on AIR 242.
 The [interface proof](Slot/FamilyIds.lean) shows that two grouped slots
 with the same address have the same identifier within a batch. It covers
 imports and local declarations, even when nobody reads the export.
-Installation still needs the judgments in each staged context, agreement
-between the declarations and their table records, and the conditions for
-adding a fresh block or reusing an existing one.
+The [package policy](../EndToEnd/Readback/Reserved/Packages.lean) derives
+the staged judgments and matches the table records used at installation.
+For nested blocks, bus 249 uses the tag-58 digest of the structure and
+interface roots. [Source groups](History/Groups.lean) therefore agree on
+both roots throughout the member lookups.
 
 The [reserved names](../EndToEnd/Readback/Pins.lean) are recovered from
 the logged setup, including member indices inside a family. A single
 [assignment](../EndToEnd/Readback/Assignment.lean) gives distinct slots to
 distinct addresses across batches and reserves those names for the pins.
-This still leaves the proof that a declaration using such an address meets
-the term rules for its reserved role.
+The [catalog](../EndToEnd/Readback/Reserved/Catalog/Policy.lean) connects
+the setup records with the declaration checks for those reserved roles.
 
 The [AXSET proof](AxiomSets/Points.lean) follows the type and proof fields
 of the selected theorem provider. Two proofs of the same theorem can have
@@ -152,5 +155,7 @@ different dependencies. The [expression proof](AxiomSets/Expression.lean)
 tracks constant reads through these fields. A projection inherits the
 target's set, and the [support proof](AxiomSets/Support.lean) recovers its
 owner from the typing derivation in a closed set of declarations.
-Constructing that closed set for the actual opening and proving the
-[history obligations](../EndToEnd/History.lean) remain open.
+The [selected history](../EndToEnd/Selection/Schedule.lean) replays the
+needed declarations for the actual opening. The [nested literal proof](../EndToEnd/Selection/Nested/Funding.lean)
+uses the empty-set reads and strict type ranks of AIR 239 to keep the
+literal support available in that history.

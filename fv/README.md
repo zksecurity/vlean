@@ -152,30 +152,16 @@ the proofs (a theorem's identity binds only its type). The sixth,
 `recursorWitness`, exhibits recursor rules that are read and compute in every
 model.
 
-The [K proofs](Proof/K/README.md) connect some of the emitted circuit
-rows to these rules. The remaining rules, the restrictions of the nested
-port and the handling of imports still limit that connection. `Admitted` starts
-from the empty context and has no import step, while the circuit installs
-imported declarations at rank 0 without re-running any admission premise
-(`crates/vlean-circuit/src/boundary.rs`: `import_opening` for their types,
-values, addresses and inductive data, `recursor_chain` for their recursor
-rules) and, in judgment mode, provides imported Check, Infer, Red, DefEq and
-Leq facts with no derivation (`judgment.rs`, `judgment-import-*`), which point
-and quotient admission can read; an imported Leq fact may carry nonzero
-offsets (`judgment-import-5`), which no local level rule concludes. Only family
-admission, nested admission (`np-seal-adm`) and admitted inductive, constructor
-and recursor slots require the other mode; imported ones are allowed in
-judgment mode. `Admitted` also requires every new name to differ from every
-earlier one in the whole history (`NewNames`), while the circuit checks name
-freshness only within one proof (`public-slot-names`, over its admitted and
-imported public slots): two proofs that do not import each other can admit the
-same unreserved name. So the theorem covers one proof's admissions; it covers
-a history built from several proofs only when every imported declaration and
-judgment (and every imported Leq fact, with zero offsets) was itself derived
-by these rules in an earlier proof, the proofs are matched by `vlean-link` and
-combined by `vlean-join`, and the combined history has globally fresh names.
-The [batch proof](Proof/EndToEnd/BatchAdmission.lean) assumes an earlier
-admitted history. Constructing that history across batches remains open.
+The [K proofs](Proof/K/README.md) connect the emitted rows to the
+admission rules in the end-to-end game. A standalone batch can import
+declarations and judgments at rank zero. The [schedule](Proof/K/Schedule.lean)
+orders the producing batches, starting at the empty accumulator. The
+[history proof](Proof/EndToEnd/ScheduledHistory.lean) interprets the imports
+in that order. Distinct addresses receive distinct slots and internal
+names, even when two batches independently declare the same unreserved
+name. A final [permutation](Proof/EndToEnd/Selection/Rename.lean) recovers
+the consumer's names on the selected history.
+
 The updated `Inst` constructors in
 `Spec/Rules/Substitution.lean` were inspected against `Rule::expr_substitution`
 at `f434b2a86` in the circuit PR. The other non-nested rules were re-inspected
@@ -363,11 +349,10 @@ sum by $q(q+1)N / (2(N^2+1-q))$. The quadratic dependence comes from
 counting every repeated digest. Such a repetition need not lead to an
 accepted false claim.
 
-The bound applies today to acceptance without a matching theorem row
-under the static key checks. Extending it to acceptance without a joint
-model requires the deterministic admission proof below. The per-key
-soundness estimates and the composition of extraction errors across the
-tree are separate from $\varepsilon(q)$.
+The [selection proof](Proof/EndToEnd/Selection/Soundness.lean) gives this
+bound for acceptance without a joint model under the static key checks.
+The per-key soundness estimates and the composition of extraction errors
+across the tree are separate from $\varepsilon(q)$.
 
 ### What Lean checks today
 
@@ -428,16 +413,24 @@ A failure to decode the fixed key is a configuration error before sampling.
   assuming acceptance by the cached checker. The original term-admission
   statement and its executable certificate check are unchanged.
 
-**The end-to-end theorem remains open.** The current reduction
-[`soundness_of_history`](Proof/EndToEnd/History.lean) needs the static
-key checks and two deterministic arguments. First, every scheduled batch
-must extend one admitted history. The outstanding premises include
-agreement of declaration tables across batches, reserved names and their
-declaration checks, and the judgments available at each stage of a family.
-Second,
-the part of that history supporting the consumer's opening must use only
-standard axioms and match every reachable context declaration. The
-consumer opens one theorem, so this second argument is essential.
+[Selection](Proof/EndToEnd/Selection/Schedule.lean) constructs two histories
+in schedule order. The first interprets all imports and declarations. The
+second retains the declarations needed for the consumer's opening. When a
+theorem has several proofs at one address, the second history can replay
+the proof that meets the consumer's axiom bound. For nested blocks,
+[bound roots](Proof/K/History/Groups.lean) identify one structure and
+interface per source group. [Literal reads](Proof/EndToEnd/Selection/Nested.lean)
+supply the primitive declarations needed when replaying the certificate.
+[Dependency recovery](Proof/EndToEnd/Selection/Implicit.lean) locates every
+reachable context declaration, including those required by literals.
+
+[Solution](Proof/EndToEnd/Solution.lean) returns an optional pair. Its first
+component is a system. The second proves that the original production
+decoder returns exactly this system and that it satisfies the frozen
+`Soundness` statement. The [static loader](Proof/EndToEnd/Static.lean)
+uses the fields of the two check records to build the executable test
+and its correctness proof. It runs before sampling and takes no claim,
+witness or oracle as input. The system uses the original setup and verifier.
 
 ### Export checks and assumptions
 
@@ -447,8 +440,11 @@ checks the root profile, setup replay, reviewed K inputs and static circuit
 inventories. Run `python3 fv/check_k_provenance.py` separately to repeat the
 three tagged K rebuilds. These comparisons cover the current pinned sources.
 They do not establish correspondence for arbitrary oracle outputs. The
-complete K decoder and inventory checks pass by execution. Proving all of
-them in the Lean kernel remains open.
+proof audit checks the result type of `certifiedProduction`, requires the
+loader to return a system and checks the axioms of the loader and the
+soundness proof. The Lean kernel checks the implication from successful
+loading to soundness. Success on the fixed bytes is checked by execution
+with `#guard`. A kernel proof of that closed computation remains open.
 
 The exporter checks the omitted verifier registers and child public-value
 reads. The meaning of the omitted messages and their multiplicities still
@@ -466,9 +462,9 @@ here establishes equivalence for all wire encodings.
 An implementation rejecting every input satisfies soundness trivially.
 `Nonvacuous` separately asks for a satisfiable request that can pass with
 a nontrivial budget. This is open even for the candidate production system.
-The end-to-end goal has no comparator challenge. To build the probability
-and interpretation reductions from `fv/`, run
-`lake build Proof.EndToEnd.Interpretation Proof.K.Point.Term`.
+The end-to-end goal has no comparator challenge. To build the result from
+`fv/`, run `lake build Proof.EndToEnd.Solution`. Use the quick check above
+to run the loader and audit the proof against the production exports.
 
 ## Trusted and untrusted
 
