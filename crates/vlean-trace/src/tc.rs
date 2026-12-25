@@ -146,7 +146,7 @@ pub struct TypeChecker<'a> {
     // Only the reconstruction oracle for one simple admission enables these caches.
     // Its declaration environment, parameter scope and arena handles are fixed.
     pub(crate) stuck_reductions: Option<FxHashMap<(E, crate::emission::Reduction), Refusal>>,
-    pub(crate) refused_congruence: Option<FxHashSet<(E, E, bool)>>,
+    pub(crate) refused_arguments: Option<FxHashSet<(E, E, bool)>>,
 }
 
 #[derive(PartialEq, Eq, Clone, Copy)]
@@ -204,7 +204,7 @@ impl<'a> TypeChecker<'a> {
             fvar_supports: FxHashMap::default(),
             eager_reduce: false,
             stuck_reductions: None,
-            refused_congruence: None,
+            refused_arguments: None,
         }
     }
 
@@ -2160,7 +2160,7 @@ impl<'a> TypeChecker<'a> {
                     let mut oracle = TypeChecker::new(tc.env, tc.opts);
                     oracle.lparams = tc.lparams.clone();
                     oracle.stuck_reductions = Some(FxHashMap::default());
-                    oracle.refused_congruence = Some(FxHashSet::default());
+                    oracle.refused_arguments = Some(FxHashSet::default());
                     r.emit_admission(&mut oracle, c, axioms)
                 })
             },

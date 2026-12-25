@@ -351,23 +351,12 @@ impl Recording {
             }
         }
         // Preserve matching instance projections before reducing either side.
-        let key = (a, b, tc.eager());
         if Self::matching_argument_heads(tc, a, b)
-            && !tc
-                .refused_congruence
-                .as_ref()
-                .is_some_and(|seen| seen.contains(&key))
             && Self::primitive_application(tc, a).is_none()
             && Self::primitive_application(tc, b).is_none()
         {
             if let Some(rank) = self.alternative(|r| r.application_congruence(tc, a, b))? {
                 return Ok(rank);
-            }
-            // The admission oracle outlives speculative rows. Remember only
-            // this failed shortcut, never a kernel verdict or a witness rank.
-            // A repeat still tries the ordinary reductions in their usual order.
-            if let Some(seen) = &mut tc.refused_congruence {
-                seen.insert(key);
             }
         }
         // Cheap beta/zeta normalization on both sides precedes proof
@@ -879,7 +868,12 @@ impl Recording {
         let mut different = false;
         while let (ExprNode::App(f, x), ExprNode::App(g, y)) = (store.node(a), store.node(b)) {
             if x != y {
-                if store.app_fn(x) != store.app_fn(y) {
+                if store.app_fn(x) != store.app_fn(y)
+                    || tc
+                        .refused_arguments
+                        .as_ref()
+                        .is_some_and(|seen| seen.contains(&(x, y, tc.eager())))
+                {
                     return false;
                 }
                 different = true;
@@ -940,7 +934,19 @@ impl Recording {
         for (x, y) in xs.into_iter().zip(ys) {
             let (fx, gy) = (tc.env.store.app(f, x), tc.env.store.app(g, y));
             if fx != gy {
-                self.optional_eq(tc, x, y, 1, &mut ps)?;
+                // Several projections can ask for the same argument equality.
+                // Remember a refusal across rollbacks of speculative rows in
+                // this admission. It only rules out the early shortcut. The
+                // ordinary check below reduction must still try its arguments.
+                self.optional_eq(tc, x, y, 1, &mut ps)
+                    .inspect_err(|error| {
+                        let eager = tc.eager();
+                        if error.is_not_applicable() {
+                            if let Some(seen) = &mut tc.refused_arguments {
+                                seen.insert((x, y, eager));
+                            }
+                        }
+                    })?;
                 rank = self.push_congruence(tc, [fx, gy, f, x, g, y], std::mem::take(&mut ps))?;
                 ps.push((0, rank));
             }

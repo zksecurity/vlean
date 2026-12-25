@@ -404,22 +404,22 @@ fn failed_congruence_survives_rollback_without_caching_a_verdict() {
     let a = f.env.store.app(ignore, x);
     let b = f.env.store.app(ignore, y);
     let mut tc = TypeChecker::new(&mut f.env, Default::default());
-    tc.refused_congruence = Some(Default::default());
+    tc.refused_arguments = Some(Default::default());
     let mut r = Recording::for_certificate();
     r.set_row_limit(Some(0));
     assert!(r.defeq(&mut tc, a, b).is_err());
     assert!(r.row_limit_hit());
-    assert!(tc.refused_congruence.as_ref().unwrap().is_empty());
+    assert!(tc.refused_arguments.as_ref().unwrap().is_empty());
 
     r.set_row_limit(None);
     let mark = r.checkpoint();
     r.defeq(&mut tc, a, b).unwrap();
     let first = r.rules().to_vec();
     r.rollback(mark);
-    let refused = tc.refused_congruence.as_ref().unwrap();
-    assert!(refused.contains(&(a, b, false)));
-    assert!(!refused.contains(&(b, a, false)));
-    assert!(!refused.contains(&(a, b, true)));
+    let refused = tc.refused_arguments.as_ref().unwrap();
+    assert!(refused.contains(&(x, y, false)));
+    assert!(!refused.contains(&(y, x, false)));
+    assert!(!refused.contains(&(x, y, true)));
     r.defeq(&mut tc, a, b).unwrap();
     assert_eq!(r.rules(), first);
     assert!(f.unfolded(&r, "ignore"));
