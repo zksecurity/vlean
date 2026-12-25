@@ -119,8 +119,9 @@ target/release/vlean prove library.ndjson --registry library.vreg --work-dir lib
 
 The planner checks the export's SHA-256 and the ordered members of each unit. It
 builds the certificate of a group from the saved nodes and replays it, so no
-derivation is recorded again. A node that several members use costs one row in
-the proof. The same node in two K proofs costs a row in each.
+derivation is recorded again. A shared reduction costs one row per K proof
+that uses it. Structural rows tied to an admission interval need a separate
+instance in each such interval, even within one K proof.
 
 The planner also uses the nodes to choose groups. It compares its usual ranges
 with resized ranges in export order and two greedy layouts. One starts with

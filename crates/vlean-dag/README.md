@@ -16,19 +16,22 @@ will repeat a step.
 use vlean_dag::{Dag, Source, Table};
 
 /// How often each node is a premise, and which units the last unit imports.
-fn uses(path: &std::path::Path) -> eyre::Result<(Vec<u32>, Vec<u64>)> {
+fn uses(path: &std::path::Path) -> eyre::Result<(Vec<u64>, Vec<u64>)> {
     // The limit is for the directory and the rule shapes.
     let dag = Dag::open(path, 1 << 24)?;
-    let mut uses = vec![0; dag.nodes() as usize];
+    let mut uses = vec![0; usize::try_from(dag.nodes())?];
 
     // Whole columns, still packed: `bytes()` and `widths()` can go to a device.
     let total = dag.table(Table::Premises).count;
     for start in (0..total).step_by(1 << 16) {
-        let premises = dag.load(Table::Premises, start..total.min(start + (1 << 16)))?;
+        let end = total.min(start.saturating_add(1 << 16));
+        let premises = dag.load(Table::Premises, start..end)?;
         for i in 0..premises.len() {
             let [origin, source] = [premises.get(i, 1), premises.get(i, 2)];
             if origin != vlean_dag::Origin::Import.code() {
-                uses[source as usize] += 1;
+                let count = uses.get_mut(usize::try_from(source)?)
+                    .ok_or_else(|| eyre::eyre!("invalid premise source"))?;
+                *count += 1;
             }
         }
     }
@@ -36,7 +39,8 @@ fn uses(path: &std::path::Path) -> eyre::Result<(Vec<u32>, Vec<u64>)> {
     // Checked random access. Each thread takes its own reader.
     let mut reader = dag.reader();
     let mut units = Vec::new();
-    for node in reader.unit_nodes(dag.units() - 1)? {
+    let Some(last) = dag.units().checked_sub(1) else { return Ok((uses, units)) };
+    for node in reader.unit_nodes(last)? {
         for premise in reader.premises(node)? {
             if let Source::Import(symbol) = premise.source {
                 units.extend(reader.symbol_unit(symbol)?);
