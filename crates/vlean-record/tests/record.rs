@@ -71,6 +71,30 @@ fn replay_preserves_the_exported_declarations_and_axioms() -> Result<()> {
 }
 
 #[test]
+fn repeated_imports_survive_reordering_and_failed_probes() -> Result<()> {
+    let input = INPUT;
+    let (mut recorder, _) = Recorder::load(input)?;
+    let n = recorder.declarations().len();
+    let all: Vec<_> = (0..n).collect();
+    let (mut cold, _) = Recorder::load(input)?;
+    let expected = cold.emit(&all)?;
+    // Alternate between importing dependencies and admitting them in the
+    // same certificate. A rejected planner probe can occur between the two.
+    for i in (0..n).rev() {
+        let actual = recorder.emit(&[i])?;
+        vlean_refcheck::check(&actual)?;
+        let (mut fresh, _) = Recorder::load(input)?;
+        assert_eq!(actual, fresh.emit(&[i])?);
+        let failure = recorder.try_plan(&all, Some(1), None).unwrap_err();
+        assert!(failure.row_limit_hit);
+    }
+    let actual = recorder.emit(&all)?;
+    vlean_refcheck::check(&actual)?;
+    assert_eq!(actual, expected);
+    Ok(())
+}
+
+#[test]
 fn invalid_jobs_do_not_pollute_the_next_call() -> Result<()> {
     let (mut recorder, _) = Recorder::load(INPUT)?;
     let n = recorder.declarations().len();

@@ -12,7 +12,7 @@ use sha2::Digest;
 use vlean_cert::Certificate;
 use vlean_import::Import;
 use vlean_trace::{
-    certificate::{self, BatchEmissionFailure, Boundary},
+    certificate::{self, BatchEmissionFailure, Boundary, DerivationCache},
     env::{self, ConstInfo, Declaration, Env},
     inductive,
     tc::{Options, TypeChecker},
@@ -62,6 +62,7 @@ pub struct Recorder {
     next: usize,
     decls: Arc<[Declaration]>,
     boundary: Boundary,
+    reuse: DerivationCache,
 }
 
 impl Recorder {
@@ -88,6 +89,7 @@ impl Recorder {
                 next: 0,
                 decls: decls.into(),
                 boundary,
+                reuse: DerivationCache::default(),
             },
             Metadata { import, cores },
         ))
@@ -173,12 +175,13 @@ impl Recorder {
             }
         }
         self.env.quot_initialized = self.env.quot_package_present();
-        let result = certificate::emit_batch_with_usage(
+        let result = certificate::emit_batch_cached(
             &mut self.env,
             &mut self.boundary,
             units.iter().copied(),
             max_rows,
             progress,
+            &mut self.reuse,
         );
         for d in units {
             for c in members(d) {

@@ -32,6 +32,7 @@ impl Recorder {
             input_sha256: self.input_sha256,
             decls: self.decls.clone(),
             boundary: self.boundary.clone(),
+            reuse: Default::default(),
             env: self.env.for_worker(),
             next: self.next,
         }
