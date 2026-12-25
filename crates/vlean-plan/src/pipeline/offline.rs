@@ -1,8 +1,9 @@
 //! Kernel proving over a finished plan, outside the scheduler and its memory scopes.
 use super::{certificates, kernel_proof, lock_run, scope_directory, BatchJob, Job, StoredPlan};
-use eyre::{ensure, Result, WrapErr};
+use eyre::{ensure, eyre, Result, WrapErr};
 use openvm_stark_backend::{keygen::types::MultiStarkProvingKey, proof::Proof, StarkEngine};
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs::File,
@@ -39,10 +40,21 @@ impl KernelKeys {
     }
 }
 
-/// A finished plan, held under the exclusive run lock.
+/// The shard that proves a K proof. It depends only on the proof key, so batches that share a
+/// proof stay together.
+fn shard_of(key: &str, count: usize) -> usize {
+    let hash = Sha256::digest(key);
+    let prefix = u64::from_le_bytes(hash[..8].try_into().expect("eight bytes"));
+    (prefix % count as u64) as usize
+}
+
+/// One shard of a finished plan, held under the exclusive run lock. Shards that run at the same
+/// time need separate copies of the run directory.
 pub struct KernelRun {
     run: PathBuf,
     plan: StoredPlan,
+    /// Indices of the batches this shard proves.
+    assigned: Vec<usize>,
     _lock: File,
 }
 
@@ -53,9 +65,18 @@ pub struct KernelSummary {
 }
 
 impl KernelRun {
-    /// Check the plan and job checksums, and that every batch without a proof has its certificate.
-    /// Certificate contents are checked when they are read for proving.
-    pub fn open(run: &Path) -> Result<Self> {
+    /// Parse `I/N`, a zero-based shard index and the number of shards.
+    pub fn parse_shard(text: &str) -> Result<(usize, usize)> {
+        text.split_once('/')
+            .and_then(|(index, count)| Some((index.parse().ok()?, count.parse().ok()?)))
+            .filter(|(index, count)| index < count)
+            .ok_or_else(|| eyre!("invalid shard {text:?}: expected I/N with 0 <= I < N"))
+    }
+
+    /// Check the plan and every job checksum, and that every assigned batch without a proof has
+    /// its certificate. Certificate contents are checked when they are read for proving.
+    pub fn open(run: &Path, (shard, shards): (usize, usize)) -> Result<Self> {
+        ensure!(shard < shards, "invalid shard {shard}/{shards}");
         // Locking creates the directory. Do not turn a mistyped path into an empty run.
         vlean_verify::wire::open_input(&run.join("plan.sha256"))
             .wrap_err_with(|| format!("no finished plan in {run:?}"))?;
@@ -66,22 +87,37 @@ impl KernelRun {
         }
         let plan = crate::workflow::finished_plan(run)?;
         plan.validate()?;
+        let assigned = (0..plan.batches.len())
+            .filter(|&i| shard_of(&plan.batches[i].key, shards) == shard)
+            .collect();
         let this = Self {
             run: run.to_owned(),
             plan,
+            assigned,
             _lock: lock,
         };
         let binding = certificates::binding(run)?;
         for index in 0..this.batches() {
             this.job(index)
-                .and_then(|job| this.check_inputs(&job, binding))
+                .and_then(|job| {
+                    if this.assigned.binary_search(&index).is_ok() {
+                        this.check_inputs(&job, binding)?;
+                    }
+                    Ok(())
+                })
                 .wrap_err_with(|| format!("kernel batch {index}"))?;
         }
         Ok(this)
     }
 
+    /// All batches of the plan, over every shard.
     pub fn batches(&self) -> usize {
         self.plan.batches.len()
+    }
+
+    /// Indices of the batches this shard proves, in plan order.
+    pub fn assigned(&self) -> &[usize] {
+        &self.assigned
     }
 
     /// Units the plan left out. They have no batch here.
@@ -132,6 +168,10 @@ impl KernelRun {
         keys: &KernelKeys,
         prove: impl FnOnce(Traces, &Job) -> Result<Proof<SC>>,
     ) -> Result<KernelSummary> {
+        ensure!(
+            self.assigned.binary_search(&index).is_ok(),
+            "kernel batch {index} belongs to another shard"
+        );
         let info = &self.plan.batches[index];
         let timings = Job::start();
         let result = timings
@@ -170,7 +210,6 @@ mod tests {
     use super::*;
     use crate::{plan_selected, records, Budget, Mode, Selection};
     use serde_json::{json, Value};
-    use sha2::{Digest, Sha256};
     use std::fs;
 
     fn sha(bytes: &[u8]) -> String {
@@ -223,7 +262,7 @@ mod tests {
     fn a_finished_plan_is_proved_outside_the_scheduler() -> Result<()> {
         let temp = std::env::temp_dir().join(format!("vlean-offline-{}", std::process::id()));
         let _ = fs::remove_dir_all(&temp);
-        assert!(KernelRun::open(&temp).is_err() && !temp.exists());
+        assert!(KernelRun::open(&temp, (0, 1)).is_err() && !temp.exists());
         planned(&temp)?;
         let keys = KernelKeys::new()?;
         let engine = Cpu::new(keys.pk.params.clone());
@@ -233,8 +272,11 @@ mod tests {
             })
         };
 
-        let run = KernelRun::open(&temp)?;
-        assert!(KernelRun::open(&temp).is_err(), "the run lock is exclusive");
+        let run = KernelRun::open(&temp, (0, 1))?;
+        assert!(
+            KernelRun::open(&temp, (0, 1)).is_err(),
+            "the run lock is exclusive"
+        );
         let find = |piece| {
             let batches = &run.plan.batches;
             batches.iter().position(|b| b.piece.is_some() == piece)
@@ -275,13 +317,70 @@ mod tests {
         fs::remove_file(proof(piece)?)?;
         fs::remove_file(run.job(piece)?.certificate_path(&temp))?;
         drop(run);
-        let error = format!("{:#}", KernelRun::open(&temp).err().unwrap());
+        let error = format!("{:#}", KernelRun::open(&temp, (0, 1)).err().unwrap());
         assert!(
             error.contains("missing or mismatched certificate"),
             "{error}"
         );
         fs::remove_dir_all(temp)?;
         Ok(())
+    }
+
+    #[test]
+    fn shards_cover_the_plan_and_need_only_their_own_certificates() -> Result<()> {
+        assert_eq!(KernelRun::parse_shard("0/1")?, (0, 1));
+        assert_eq!(KernelRun::parse_shard("2/3")?, (2, 3));
+        for text in ["", "1", "/", "0/0", "1/1", "3/2", "-1/2", "0/2/3", "a/2"] {
+            assert!(KernelRun::parse_shard(text).is_err(), "{text}");
+        }
+
+        let temp = std::env::temp_dir().join(format!("vlean-shards-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp);
+        planned(&temp)?;
+        assert!(KernelRun::open(&temp, (2, 2)).is_err());
+
+        // Give the plan a second batch with the proof key of an uncut one.
+        let path = temp.join("plan.json");
+        let mut plan: Value = serde_json::from_slice(&fs::read(&path)?)?;
+        let batches = plan["batches"].as_array().unwrap();
+        let last = batches.len();
+        let plain = batches.iter().position(|b| b["piece"].is_null()).unwrap();
+        let batch = batches[plain].clone();
+        let original = Id(plan["jobs"]["batches"][plain].as_str().unwrap().into()).path(&temp)?;
+        let mut job: Value = serde_json::from_slice(&fs::read(&original)?)?;
+        job["index"] = last.into();
+        let bytes = job.to_string();
+        let id = Id(sha(bytes.as_bytes()));
+        fs::write(id.path(&temp)?, bytes)?;
+        plan["batches"].as_array_mut().unwrap().push(batch);
+        let jobs = plan["jobs"]["batches"].as_array_mut().unwrap();
+        jobs.push(id.0.into());
+        fs::write(&path, plan.to_string())?;
+        stamp(&temp)?;
+
+        let shards = 2;
+        let mut owners = vec![Vec::new(); last + 1];
+        for shard in 0..shards {
+            for &index in KernelRun::open(&temp, (shard, shards))?.assigned() {
+                owners[index].push(shard);
+            }
+        }
+        assert!(owners.iter().all(|o| o.len() == 1), "{owners:?}");
+        assert_eq!(owners[plain], owners[last]);
+        let all = KernelRun::open(&temp, (0, 1))?;
+        assert!(all.assigned().iter().copied().eq(0..=last));
+        let certificate = all.job(plain)?.certificate_path(&temp);
+        drop(all);
+
+        // Only the shard that owns the batch needs its certificate.
+        let mine = owners[plain][0];
+        fs::remove_file(certificate)?;
+        assert!(KernelRun::open(&temp, (mine, shards)).is_err());
+        KernelRun::open(&temp, (1 - mine, shards))?;
+        // Job descriptors are checked in every shard.
+        fs::write(original, b"{}")?;
+        assert!(KernelRun::open(&temp, (1 - mine, shards)).is_err());
+        Ok(fs::remove_dir_all(temp)?)
     }
 
     #[test]
@@ -296,10 +395,10 @@ mod tests {
         let piece = batches.iter().position(|b| !b["piece"].is_null()).unwrap();
         let rejects = |plan: &Value, expected: &str| -> Result<()> {
             fs::write(&path, plan.to_string())?;
-            let error = format!("{:#}", KernelRun::open(&temp).err().unwrap());
+            let error = format!("{:#}", KernelRun::open(&temp, (0, 1)).err().unwrap());
             assert!(error.contains("plan index checksum differs"), "{error}");
             stamp(&temp)?;
-            let error = format!("{:#}", KernelRun::open(&temp).err().unwrap());
+            let error = format!("{:#}", KernelRun::open(&temp, (0, 1)).err().unwrap());
             assert!(error.contains(expected), "{error}");
             Ok(())
         };
@@ -332,11 +431,11 @@ mod tests {
 
         fs::write(&path, original)?;
         stamp(&temp)?;
-        KernelRun::open(&temp)?;
+        KernelRun::open(&temp, (0, 1))?;
         let outside = temp.with_extension("outside");
         fs::create_dir_all(&outside)?;
         std::os::unix::fs::symlink(&outside, temp.join("kernel"))?;
-        assert!(KernelRun::open(&temp).is_err());
+        assert!(KernelRun::open(&temp, (0, 1)).is_err());
         fs::remove_dir_all(temp)?;
         Ok(fs::remove_dir_all(outside)?)
     }

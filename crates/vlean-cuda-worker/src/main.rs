@@ -3,6 +3,9 @@
 //! `vlean plan` prepares the run directory and `vlean prove` resumes from the proofs written
 //! here. `CUDA_VISIBLE_DEVICES` selects the device. The CUDA allocator picks it before `main`, so
 //! it has to be set before the process starts.
+//!
+//! For several devices, run one process per device with `--shard I/N`, each on its own copy of
+//! the run directory.
 use eyre::{ensure, eyre, Result, WrapErr};
 use metrics::{
     Counter, Gauge, GaugeFn, Histogram, Key, KeyName, Metadata, Recorder, SharedString, Unit,
@@ -149,19 +152,21 @@ impl Device {
     }
 }
 
-fn run(work: &Path) -> Result<()> {
+fn run(work: &Path, shard: (usize, usize)) -> Result<()> {
     let start = Instant::now();
     let recorder = PeakRecorder::default();
     let peak = recorder.0.clone();
     metrics::set_global_recorder(recorder).map_err(|e| eyre!("install metrics recorder: {e}"))?;
-    let run = KernelRun::open(work)?;
+    let run = KernelRun::open(work, shard)?;
+    let assigned = run.assigned();
+    let shard = format!("{}/{}", shard.0, shard.1);
     let open_seconds = start.elapsed().as_secs_f64();
     let keygen = Instant::now();
     let keys = KernelKeys::new()?;
     println!(
         "{}",
-        json!({"event": "cuda_worker", "work_dir": work, "batches": run.batches(),
-            "excluded": run.excluded(),
+        json!({"event": "cuda_worker", "work_dir": work, "shard": shard,
+            "batches": run.batches(), "assigned": assigned.len(), "excluded": run.excluded(),
             "visible_devices": std::env::var("CUDA_VISIBLE_DEVICES").ok(),
             "threads": rayon::current_num_threads(),
             "open_seconds": open_seconds, "keygen_seconds": keygen.elapsed().as_secs_f64(),
@@ -171,7 +176,7 @@ fn run(work: &Path) -> Result<()> {
     let setup_seconds = start.elapsed().as_secs_f64();
     let (mut proved, mut reused) = (0, 0);
     let mut phases = BTreeMap::<_, f64>::new();
-    let result = (0..run.batches()).try_for_each(|index| {
+    let result = assigned.iter().try_for_each(|&index| {
         let batch = run.prove(index, &keys, |traces, timings| {
             device.prove(index, traces, timings)
         })?;
@@ -187,7 +192,8 @@ fn run(work: &Path) -> Result<()> {
     });
     println!(
         "{}",
-        json!({"event": "cuda_run", "success": result.is_ok(), "batches": run.batches(),
+        json!({"event": "cuda_run", "success": result.is_ok(), "shard": shard,
+            "batches": run.batches(), "assigned": assigned.len(),
             "proved": proved, "reused": reused, "phase_seconds": phases,
             "setup_seconds": setup_seconds, "seconds": start.elapsed().as_secs_f64(),
         })
@@ -196,15 +202,25 @@ fn run(work: &Path) -> Result<()> {
 }
 
 fn main() -> ExitCode {
-    let mut args = std::env::args_os().skip(1);
-    let (Some(work), None) = (args.next(), args.next()) else {
-        eprintln!("usage: vlean-cuda-worker WORK_DIR");
-        return 2.into();
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let parsed = match args.as_slice() {
+        [work] => Ok((work.clone(), (0, 1))),
+        [work, flag, shard] if flag == "--shard" => {
+            KernelRun::parse_shard(&shard.to_string_lossy()).map(|shard| (work.clone(), shard))
+        }
+        _ => Err(eyre!("usage: vlean-cuda-worker WORK_DIR [--shard I/N]")),
+    };
+    let (work, shard) = match parsed {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            eprintln!("{error}");
+            return 2.into();
+        }
     };
     // Trace construction still walks kernel terms recursively.
     let result = std::thread::Builder::new()
         .stack_size(128 << 20)
-        .spawn(move || run(Path::new(&work)))
+        .spawn(move || run(Path::new(&work), shard))
         .wrap_err("start the proving thread")
         .and_then(|thread| {
             thread
