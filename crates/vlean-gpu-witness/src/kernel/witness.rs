@@ -148,7 +148,7 @@ impl Witness {
         Ok(row)
     }
 
-    fn stores(&mut self, cert: &Certificate, hashes: &Hashes<'_>) -> Result<()> {
+    fn expression_store(&mut self, cert: &Certificate, hashes: &Hashes<'_>) -> Result<()> {
         let mut private_exprs = FxHashMap::default();
         for row in &cert.stores.expressions.rows {
             use ExprNode::*;
@@ -217,6 +217,11 @@ impl Witness {
             self.records
                 .insert((Bus::ExprPrivate, integer(id)?), [F::from_bool(private)]);
         }
+        Ok(())
+    }
+
+    /// The level, array and slot stores.
+    fn other_stores(&mut self, cert: &Certificate, hashes: &Hashes<'_>) -> Result<()> {
         let mut flags: Vec<[bool; 2]> = Vec::with_capacity(cert.stores.levels.rows.len());
         for row in &cert.stores.levels.rows {
             let ([x, y], [zero, positive]) = match row.node.node {
@@ -336,6 +341,11 @@ impl Witness {
             limbs(&mut row, "name", digest(name)?);
             self.row("public-slot-names", row);
         }
+        Ok(())
+    }
+
+    /// The rows and records of every computed hash. Reads the axiom sets of block expressions.
+    fn hash_rows(&mut self, cert: &Certificate, hashes: &Hashes<'_>) -> Result<()> {
         for (&node, &hash) in &hashes.values {
             let (bus, id, name) = match node {
                 Node::Open(id) => {
@@ -1574,6 +1584,9 @@ pub(super) fn poseidon_trace(
     })
 }
 
+/// Reserved, not used, by each thread of `prepare`.
+const PART_STACK: usize = 64 << 20;
+
 fn prepare(
     certificate: Certificate,
     log: &mut impl FnMut(&'static str),
@@ -1584,11 +1597,39 @@ fn prepare(
     log("hashes");
     let mut witness = Witness::default();
     let singletons = witness.axiom_sets(&cert, &hashes)?;
-    witness.stores(&cert, &hashes)?;
-    log("stores");
-    witness.rules(&cert, &singletons, &hashes)?;
-    witness.boundaries(&cert, &hashes)?;
-    log("rules");
+    // The parts fill different tables and buses. Rules only read the axiom sets, which stay in
+    // `witness`, and each part keeps its rows in the order of the certificate.
+    let mut hashed = Witness {
+        block_axioms: witness.block_axioms.clone(),
+        ..Witness::default()
+    };
+    let (mut expressions, mut others) = (Witness::default(), Witness::default());
+    std::thread::scope(|scope| {
+        let part = || std::thread::Builder::new().stack_size(PART_STACK);
+        let expressions =
+            part().spawn_scoped(scope, || expressions.expression_store(&cert, &hashes))?;
+        let others = part().spawn_scoped(scope, || others.other_stores(&cert, &hashes))?;
+        let rules = part().spawn_scoped(scope, || {
+            witness.rules(&cert, &singletons, &hashes)?;
+            witness.boundaries(&cert, &hashes)
+        })?;
+        let hashed = hashed.hash_rows(&cert, &hashes);
+        let join = |part: std::thread::ScopedJoinHandle<'_, Result<()>>| {
+            part.join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+        };
+        join(expressions)?;
+        join(others)?;
+        hashed?;
+        join(rules)
+    })?;
+    for part in [expressions, others, hashed] {
+        for (name, rows) in part.rows {
+            witness.rows.entry(name).or_default().append(rows);
+        }
+        witness.records.merge(part.records);
+    }
+    log("rows");
     Ok((cert, witness))
 }
 

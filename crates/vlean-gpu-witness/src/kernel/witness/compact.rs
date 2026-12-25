@@ -108,6 +108,8 @@ pub struct BusIndex {
     pub dense: u32,
     /// Then `sparse` larger identifiers in increasing order, and their positions.
     pub sparse: u32,
+    /// The first value of the bus in [`KernelInputs::records`].
+    pub first_value: u32,
 }
 
 /// One rule, alone in its table or a member of a group.
@@ -346,7 +348,7 @@ pub struct KernelInputs {
     pub public: Vec<F>,
     /// By bus number.
     pub buses: Vec<BusIndex>,
-    /// Record positions, one more than the first value in `records`. Zero for no record.
+    /// Record positions within the values of the bus, plus one. Zero for no record.
     pub index: Vec<u32>,
     pub records: Vec<F>,
 }
@@ -362,13 +364,16 @@ pub fn build(
     Ok(prepare_inputs(circuit, programs, certificate, vk, &[], mark)?.0)
 }
 
+/// AIR index, height and width of each table.
+pub type Dimensions = Vec<(usize, usize, usize)>;
+
 /// As [`build`], with the dimensions of every table in the proof, Poseidon2 included.
 pub fn measure(
     circuit: &KernelCircuit,
     programs: &Programs,
     certificate: Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
-) -> Result<(Vec<(usize, usize, usize)>, KernelInputs)> {
+) -> Result<(Dimensions, KernelInputs)> {
     let more = [Bus::Compress];
     let (inputs, messages) = prepare_inputs(circuit, programs, certificate, vk, &more, |_| ())?;
     let mut hashed: Vec<[F; 16]> = messages[&Bus::Compress.index()]
@@ -401,8 +406,6 @@ fn prepare_inputs(
     mark("pack");
     let messages = packed.generate(circuit, programs, &cert, &mut witness, more)?;
     mark("generated_tables");
-    // Unmapping these takes a while and nobody waits for it.
-    std::thread::spawn(move || drop((cert, witness)));
     Ok((packed, messages))
 }
 
@@ -426,14 +429,13 @@ fn pack(
 }
 
 fn pack_records(programs: &Programs, records: Records, packed: &mut KernelInputs) -> Result<()> {
-    let buses = records.buses.len();
     let size = programs.records.keys().last().map_or(0, |bus| bus + 1);
-    packed.buses = vec![BusIndex::default(); size.max(buses)];
+    packed.buses = vec![BusIndex::default(); size];
     for (&bus, &width) in &programs.records {
         let Some(from) = records.buses.get(bus) else {
             continue;
         };
-        if from.dense.is_empty() && from.sparse.is_empty() {
+        if from.values.is_empty() {
             continue;
         }
         ensure!(
@@ -447,12 +449,13 @@ fn pack_records(programs: &Programs, records: Records, packed: &mut KernelInputs
             start: u32::try_from(packed.index.len())?,
             dense: from.dense.len() as u32,
             sparse: sparse.len() as u32,
+            first_value: u32::try_from(packed.records.len())?,
         };
+        packed.records.extend(&from.values);
         packed.index.extend(&from.dense);
         packed.index.extend(sparse.iter().map(|(id, _)| id));
         packed.index.extend(sparse.iter().map(|(_, at)| at));
     }
-    packed.records = records.values;
     Ok(())
 }
 
@@ -551,11 +554,7 @@ impl KernelInputs {
 
     /// `(air, height, width)` of every table in the proof, in AIR order, when the Poseidon2 table
     /// has `poseidon_rows` rows before padding.
-    pub fn dimensions(
-        &self,
-        vk: &MultiStarkVerifyingKey<SC>,
-        poseidon_rows: usize,
-    ) -> Vec<(usize, usize, usize)> {
+    pub fn dimensions(&self, vk: &MultiStarkVerifyingKey<SC>, poseidon_rows: usize) -> Dimensions {
         let width = |air: usize| vk.inner.per_air[air].params.width.common_main;
         let poseidon = vk.inner.per_air.len() - 1;
         RANGES
@@ -578,7 +577,7 @@ impl KernelInputs {
                 at[ids.binary_search(&id).ok()?]
             }
         };
-        (at as usize).checked_sub(1)
+        Some(bus.first_value as usize + (at as usize).checked_sub(1)?)
     }
 
     /// The device computation on the host, in the row-major layout of the CPU witness. For tests.

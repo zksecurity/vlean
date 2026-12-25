@@ -82,6 +82,17 @@ impl Rows {
         self.ends.push(self.entries.len());
     }
 
+    /// Append the rows of `other`.
+    pub fn append(&mut self, other: Self) {
+        if self.is_empty() {
+            *self = other;
+            return;
+        }
+        let start = self.entries.len();
+        self.entries.extend(other.entries);
+        self.ends.extend(other.ends.iter().map(|end| start + end));
+    }
+
     pub fn len(&self) -> usize {
         self.ends.len()
     }
@@ -100,17 +111,17 @@ impl Rows {
     }
 }
 
-/// Provider messages by bus and identifier, stored contiguously.
+/// Provider messages by bus and identifier, stored contiguously for each bus.
 #[derive(Clone, Debug, Default)]
 pub struct Records {
     pub(super) buses: Vec<BusRecords>,
-    pub(super) values: Vec<F>,
 }
 
 /// The records of one bus. Certificate identifiers are dense after normalization. A larger one,
 /// which only a malformed certificate has, goes to the map instead of growing the array.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct BusRecords {
+    pub values: Vec<F>,
     /// One more than the position of the record's first value, by identifier. Zero for none.
     pub dense: Vec<u32>,
     pub sparse: FxHashMap<u32, u32>,
@@ -122,20 +133,16 @@ const MAX_DENSE: usize = 1 << 26;
 
 impl Records {
     pub fn insert(&mut self, (bus, id): (Bus, F), fields: impl IntoIterator<Item = F>) {
-        let start = u32::try_from(self.values.len() + 1).expect("record values exceed 32 bits");
-        self.values.extend(fields);
-        let width = self.values.len() + 1 - start as usize;
         let bus = usize::from(bus.index());
         if self.buses.len() <= bus {
-            self.buses.resize_with(bus + 1, || BusRecords {
-                dense: vec![],
-                sparse: FxHashMap::default(),
-                width,
-            });
+            self.buses.resize_with(bus + 1, BusRecords::default);
         }
         let records = &mut self.buses[bus];
-        let empty = records.dense.is_empty() && records.sparse.is_empty();
-        records.width = if empty {
+        let start = records.values.len();
+        records.values.extend(fields);
+        let width = records.values.len() - start;
+        let start = u32::try_from(start + 1).expect("record values exceed 32 bits");
+        records.width = if start == 1 {
             width
         } else {
             records.width.min(width)
@@ -161,7 +168,21 @@ impl Records {
             None => records.sparse.get(&id)?,
         };
         let start = *start as usize - 1;
-        Some(&self.values[start..start + records.width])
+        Some(&records.values[start..start + records.width])
+    }
+
+    /// Add the records of `other`, which has no bus in common.
+    pub fn merge(&mut self, other: Self) {
+        for (bus, records) in other.buses.into_iter().enumerate() {
+            if records.values.is_empty() {
+                continue;
+            }
+            if self.buses.len() <= bus {
+                self.buses.resize_with(bus + 1, BusRecords::default);
+            }
+            assert!(self.buses[bus].values.is_empty(), "bus {bus} has two parts");
+            self.buses[bus] = records;
+        }
     }
 }
 

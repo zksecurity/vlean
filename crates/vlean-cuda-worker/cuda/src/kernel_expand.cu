@@ -64,6 +64,7 @@ struct BusIndex {
     uint32_t start;
     uint32_t dense;
     uint32_t sparse;
+    uint32_t first_value;
 };
 
 struct Lookup {
@@ -87,7 +88,7 @@ static_assert(sizeof(Term) == 8, "term layout");
 static_assert(sizeof(Linear) == 12, "linear layout");
 static_assert(sizeof(Step) == 20, "step layout");
 static_assert(sizeof(Span) == 40, "span layout");
-static_assert(sizeof(BusIndex) == 12, "bus layout");
+static_assert(sizeof(BusIndex) == 16, "bus layout");
 static_assert(sizeof(Lookup) == 24, "lookup layout");
 static_assert(sizeof(Provider) == 24, "provider layout");
 
@@ -125,7 +126,7 @@ static __device__ uint32_t find_record(const Records &records, uint32_t bus_numb
     BusIndex bus = records.buses[bus_number];
     const uint32_t *index = records.index + bus.start;
     if (id < bus.dense) {
-        return index[id];
+        return index[id] == 0 ? 0 : bus.first_value + index[id];
     }
     const uint32_t *ids = index + bus.dense;
     uint32_t low = 0;
@@ -138,7 +139,7 @@ static __device__ uint32_t find_record(const Records &records, uint32_t bus_numb
             high = middle;
         }
     }
-    return low < bus.sparse && ids[low] == id ? ids[bus.sparse + low] : 0;
+    return low < bus.sparse && ids[low] == id ? bus.first_value + ids[bus.sparse + low] : 0;
 }
 
 // One row while its columns are filled from left to right.
