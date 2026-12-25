@@ -1,3 +1,4 @@
+import Proof.K.History.Reuse.Shapes
 import Proof.K.History.Evidence.RuleHistory
 import Proof.K.History.Evidence.Fields
 import Proof.K.History.Evidence.Counts
@@ -14,7 +15,7 @@ open ExportCore (Route ActiveRow)
 
 def Retains (key : OracleCircuit) (params : Array F) (ids : Assignment) (log : Log) : Prop :=
   ∀ ds Γ, ids.keep ds Γ ↔ Evidence ids log ds ∧ Fields ids log ds ∧
-    RuleHistory key params log ids ds
+    RuleHistory key params log ids ds ∧ Reuse.Placements key params log ids ds
 
 variable {key : OracleCircuit} {params : Array F} {log : Log} {ids : Assignment}
   {ds : List Declaration} {Γ : Context}
@@ -91,12 +92,14 @@ theorem assign_with_evidence (key : OracleCircuit) (setup : Setup params log) :
   obtain ⟨ids, slot, _, named, linked⟩ :=
     EndToEnd.Recursors.assign setup (fun _ _ => True)
   let keep := fun ds (_ : Context) =>
-    Evidence ids log ds ∧ Fields ids log ds ∧ RuleHistory key params log ids ds
+    Evidence ids log ds ∧ Fields ids log ds ∧ RuleHistory key params log ids ds ∧ Reuse.Placements key params log ids ds
   exact ⟨{ ids with keep := keep }, slot,
     fun _ _ => ⟨And.imp (Evidence.transport rfl)
-      (And.imp (Fields.transport rfl) (RuleHistory.transport rfl)),
+      (And.imp (Fields.transport rfl)
+        (And.imp (RuleHistory.transport rfl) (Reuse.Placements.transport rfl))),
       And.imp (Evidence.transport rfl)
-      (And.imp (Fields.transport rfl) (RuleHistory.transport rfl))⟩, named, linked⟩
+      (And.imp (Fields.transport rfl)
+        (And.imp (RuleHistory.transport rfl) (Reuse.Placements.transport rfl)))⟩, named, linked⟩
 
 theorem Admitted.evidence (ok : Admitted ids log ds Γ) (retain : Retains key params ids log) :
     Evidence ids log ds :=
@@ -108,10 +111,14 @@ theorem Admitted.fields (ok : Admitted ids log ds Γ) (retain : Retains key para
 
 theorem Admitted.rules (ok : Admitted ids log ds Γ) (retain : Retains key params ids log) :
     RuleHistory key params log ids ds :=
-  ((retain ds Γ).mp ok.invariant).2.2
+  ((retain ds Γ).mp ok.invariant).2.2.1
+
+theorem Admitted.placements (ok : Admitted ids log ds Γ) (retain : Retains key params ids log) :
+    Reuse.Placements key params log ids ds :=
+  ((retain ds Γ).mp ok.invariant).2.2.2
 
 theorem Retains.start (retain : Retains key params ids log) : ids.keep [] Core.Admission.empty :=
-  (retain _ _).mpr ⟨Evidence.empty, Fields.empty, by simp [RuleHistory]⟩
+  (retain _ _).mpr ⟨Evidence.empty, Fields.empty, by simp [RuleHistory, Reuse.Placements]⟩
 
 namespace Batch
 variable (b : Batch key params log) (ids : Assignment)
@@ -120,7 +127,7 @@ theorem quotient_conditions (retain : Retains key params ids log) : b.QuotientCo
   constructor
   intro ds Γ i a r out _ _ ok _ _ _ q _
   exact (retain _ _).mpr ⟨(ok.evidence retain).quotient q, (ok.fields retain).quotient q,
-      (ok.rules retain).add trivial⟩
+      (ok.rules retain).add trivial, (ok.placements retain).add trivial⟩
 
 /-- The reserved declarations are checked at their actual point rows. -/
 def PointPolicy : Prop :=
@@ -139,7 +146,7 @@ theorem authorizes (retain : Retains key params ids log) (policy : b.PointPolicy
   intro ds Γ route a r out mem live selected ok imports earlier blocks q fresh
   exact ⟨policy mem live selected ok imports earlier blocks fresh,
     (retain _ _).mpr ⟨(ok.evidence retain).point q, (ok.fields retain).point q,
-      (ok.rules retain).add trivial⟩⟩
+      (ok.rules retain).add trivial, (ok.placements retain).add trivial⟩⟩
 
 end Batch
 end VLean.K.History

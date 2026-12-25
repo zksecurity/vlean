@@ -1,3 +1,4 @@
+import Proof.K.History.Reuse.Declared
 import Proof.K.Slot.CtorPositions
 import Proof.K.History.Prior
 
@@ -66,14 +67,14 @@ theorem nested_package (layout : Layout key) (setup : Setup params log) (checks 
       Header.Row key params b.w.publicValues b.w.traces b.events Header.hdr j r →
       Header.Recovers key params b.w.publicValues b.w.traces b.events r H →
       Publication.Certified b.events r → (cell r.cur 167).val ≤ n →
-      Declaration.nested (b.nestedBlock ids H r) ∈ ds ∨ b.NestedInputs ids ds Γ r H) :
+      Reuse.Covered ds (.nested (b.nestedBlock ids H r)) ∨ b.NestedInputs ids ds Γ r H) :
     ∃ later Δ, List.IsSuffix ds later ∧ Admitted ids log later Δ ∧ x.Seen ids later := by
   obtain ⟨j, r, H, T, row, base, tables, cert, same, declared⟩ :=
     b.nested_publication ids layout setup checks.certificate.formation checks.publication
       x.member x.active air x.read
   obtain ⟨first, bound, last⟩ := x.nested_before checks air need cert same
   rcases install row base cert last with old | inputs
-  · exact ⟨ds, Γ, List.suffix_refl _, ok, declared old⟩
+  · exact ⟨ds, Γ, List.suffix_refl _, ok, old (declared (List.mem_singleton_self _))⟩
   obtain ⟨_, records⟩ := shared.pending ok imports
   obtain ⟨_, positions⟩ := b.ctor_positions ids layout setup checks.positions
   obtain ⟨_, groups⟩ := inputs.groups

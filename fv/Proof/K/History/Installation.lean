@@ -1,3 +1,6 @@
+import Proof.K.History.Reuse.Fresh
+import Proof.K.History.Reuse.Ordinary
+import Proof.K.History.Reuse.Nested
 import Proof.K.History.Evidence.DirectFields
 import Proof.K.History.Evidence.NestedFields
 import Proof.K.History.Evidence.Producers
@@ -42,11 +45,15 @@ structure PackageChecks (key : OracleCircuit) : Prop where
   contributions : Family.RuleFields.checkInventory key = true
   terms : Family.Relative.checkInventory key = true
   admissions : Family.Common.checkInventory key = true
+  memberTypes : Family.MemberType.checkInventory key = true
   rulePlans : RuleImport.checkInventory key = true
 
 theorem PackageChecks.common (checks : PackageChecks key) : Family.Common.Checks key :=
   ⟨⟨checks.terms, checks.contributions, checks.interfaces.inventory, checks.interfaces.sealed⟩,
     checks.parents, checks.admissions⟩
+
+theorem PackageChecks.reuse (checks : PackageChecks key) : Reuse.Checks key :=
+  ⟨checks.common, checks.interfaces, checks.nested.arities, checks.memberTypes⟩
 
 theorem PackageChecks.fields (checks : PackageChecks key) : FieldChecks key :=
   ⟨checks.interfaces, checks.nested.arities, checks.nested.ranks,
@@ -80,15 +87,16 @@ structure PackageInputs (ids : Assignment) : Prop where
     Family.Seal.Row key params b.w.publicValues b.w.traces b.events Family.Seal.group i r →
     Family.Seal.Block key params b.w.publicValues (b.localReader ids) b.w.traces b.events r es →
     (cell r.cur 90).val ≤ n →
-    Declaration.family (b.familyBlock ids r es) ∈ ds ∨ b.StagedFacts ids ds Γ r es
+    (∀ e ∈ (b.familyBlock ids r es).entries, Fresh Γ e.constant.index) →
+    b.StagedFacts ids ds Γ r es
   direct : ∀ {ds Γ limit n}, b.Prefix ids ds Γ limit n → ∀ {x : Package b},
     x.Needed n → ∀ s : Direct.Decoded b ids, Direct.Serves x s → s.last.val ≤ n →
-      Declaration.family s.block ∈ ds ∨ Direct.Facts ids ds Γ s
+      (∀ e ∈ s.block.entries, Fresh Γ e.constant.index) → Direct.Facts ids ds Γ s
   nested : ∀ {ds Γ limit n}, b.Prefix ids ds Γ limit n → ∀ {j r H},
     Nested.Header.Row key params b.w.publicValues b.w.traces b.events Nested.Header.hdr j r →
     Nested.Header.Recovers key params b.w.publicValues b.w.traces b.events r H →
     Nested.Publication.Certified b.events r → (cell r.cur 167).val ≤ n →
-    Declaration.nested (b.nestedBlock ids H r) ∈ ds ∨ b.NestedFacts ids ds Γ r H
+    (∀ c ∈ (b.nestedBlock ids H r).constants, Fresh Γ c.index) → b.NestedFacts ids ds Γ r H
 
 theorem PackageChecks.owner (checks : PackageChecks key) : OwnerChecks key :=
   ⟨checks.staged, checks.evidence, checks.directEvidence, checks.nested, checks.fields⟩
@@ -147,48 +155,64 @@ theorem step_of_packages (layout : Layout key) (setup : Setup params log) (check
   have ev := valid.evidence retain
   have recorded := valid.fields retain
   have rules := valid.rules retain
+  have placed := valid.placements retain
   have counts : b.CountsRules := b.countsRules layout setup checks.recFields checks.contributions
   have single : x.route.air = 213 ∨ x.route.air = 214 →
       ∃ later Δ, List.IsSuffix ds later ∧ Admitted ids log later Δ ∧ x.Seen ids later := by
     intro kind
     apply Direct.direct_package layout setup checks.direct backed named families valid x kind need le
     intro s served rank _
-    exact (inputs.direct front need s served rank).imp_right fun facts =>
-      ⟨facts, (retain _ _).mpr ⟨ev.add_family (s.evidence layout setup checks.directEvidence),
-        recorded.add_family (s.fields layout setup checks.directEvidence checks.dataFields
-          checks.recFields),
-        rules.add ⟨b, s.rules layout setup checks.directEvidence checks.contributions counts⟩⟩,
-        EndToEnd.Recursors.Direct.suffix_of_links layout setup checks.direct
-        checks.directHeader linked s⟩
+    have e := s.evidence layout setup checks.directEvidence
+    have f := s.fields layout setup checks.directEvidence checks.dataFields checks.recFields
+    have t := s.rules layout setup checks.directEvidence checks.contributions counts
+    obtain ⟨ls, slots⟩ := Reuse.direct_reuse layout setup checks.directEvidence s
+    have block : Reuse.Placed b ids ⟨s.block, []⟩ := ⟨.ordinary e f ls t, slots⟩
+    refine (block.fresh_or_covered layout setup checks.reuse valid placed (.ordinary rfl)).imp_right ?_
+    intro fresh
+    exact ⟨inputs.direct front need s served rank fun entry hit =>
+        fresh _ (List.mem_append_left _ (List.mem_map.mpr ⟨entry, hit, rfl⟩)),
+      (retain _ _).mpr ⟨ev.add_family e, recorded.add_family f, rules.add ⟨b, t⟩,
+        placed.add ⟨b, block⟩⟩,
+      EndToEnd.Recursors.Direct.suffix_of_links layout setup checks.direct checks.directHeader linked s⟩
   rcases air with staged | direct | ctor | nested
   · apply b.staged_package ids layout setup checks.staged backed named families valid x staged need
     intro i r es row sealed rank
     have keyChecks : EndToEnd.Recursors.StagedKey key :=
       ⟨checks.stagedHeader, checks.staged.assembly.seal_, checks.interfaces.inventory⟩
-    exact (inputs.staged front row sealed rank).imp_right fun facts =>
-      ⟨facts, (retain _ _).mpr ⟨ev.add_family
-        (b.staged_evidence ids layout setup checks.evidence row sealed), recorded.add_family
-        (b.staged_fields ids layout setup checks.evidence checks.dataFields checks.recFields
-          row sealed), rules.add ⟨b, b.sealed_rules ids layout checks.interfaces.sealed
-            checks.contributions counts sealed⟩⟩,
-        b.staged_suffix ids layout setup keyChecks linked sealed⟩
+    have e := b.staged_evidence ids layout setup checks.evidence row sealed
+    have f := b.staged_fields ids layout setup checks.evidence checks.dataFields checks.recFields row sealed
+    have t := b.sealed_rules ids layout checks.interfaces.sealed checks.contributions counts sealed
+    obtain ⟨ls, slots⟩ := Reuse.staged_reuse layout setup checks.evidence row sealed
+    have block : Reuse.Placed b ids ⟨b.familyBlock ids r es, []⟩ := ⟨.ordinary e f ls t, slots⟩
+    refine (block.fresh_or_covered layout setup checks.reuse valid placed (.ordinary rfl)).imp_right ?_
+    intro fresh
+    exact ⟨inputs.staged front row sealed rank fun entry hit =>
+        fresh _ (List.mem_append_left _ (List.mem_map.mpr ⟨entry, hit, rfl⟩)),
+      (retain _ _).mpr ⟨ev.add_family e, recorded.add_family f, rules.add ⟨b, t⟩,
+        placed.add ⟨b, block⟩⟩,
+      b.staged_suffix ids layout setup keyChecks linked sealed⟩
   · exact single (.inl direct)
   · exact single (.inr ctor)
   · apply b.nested_package ids layout setup checks.nested named families valid imports shared before
       past le x nested need
     intro j r H row base cert rank
-    exact (inputs.nested front row base cert rank).imp_right fun facts =>
-      ⟨facts, (retain _ _).mpr ⟨ev.add_nested
-        (b.nested_evidence ids layout setup checks.parents row base checks.interfaces
-          checks.nested.arities), recorded.add_nested
-        (b.nested_fields ids layout setup checks.parents row base checks.interfaces
-          checks.nested.arities checks.dataFields checks.recFields checks.nested.certificate.formation.gates
-          checks.nested.certificate.formation.members.members),
-        rules.add ⟨b, b.nested_rules ids layout setup checks.parents row base checks.interfaces
-          checks.contributions counts⟩⟩,
-        b.earlierConstructors_of_ids layout setup checks.parents checks.nested.identity
+    have e := b.nested_evidence ids layout setup checks.parents row base checks.interfaces
+      checks.nested.arities
+    have f := b.nested_fields ids layout setup checks.parents row base checks.interfaces
+      checks.nested.arities checks.dataFields checks.recFields checks.nested.certificate.formation.gates
+      checks.nested.certificate.formation.members.members
+    have t := b.nested_rules ids layout setup checks.parents row base checks.interfaces
+      checks.contributions counts
+    obtain ⟨ls, slots⟩ := b.nested_reuse ids layout setup checks.parents row base checks.recursorNames
+      checks.nested.members.spans
+    have block : Reuse.Placed b ids (b.nestedBlock ids H r) := ⟨.nested e f ls t, slots⟩
+    refine (block.fresh_or_covered layout setup checks.reuse valid placed .nested).imp_right ?_
+    intro fresh
+    exact ⟨inputs.nested front row base cert rank fresh,
+      (retain _ _).mpr ⟨ev.add_nested e, recorded.add_nested f, rules.add ⟨b, t⟩, placed.add ⟨b, block⟩⟩,
+      b.earlierConstructors_of_ids layout setup checks.parents checks.nested.identity
         families (ev.paired valid.reaches),
-        b.nested_names ids layout setup checks.parents row base checks.recursorNames linked⟩
+      b.nested_names ids layout setup checks.parents row base checks.recursorNames linked⟩
 
 theorem install_of_packages (layout : Layout key) (setup : Setup params log)
     (checks : PackageChecks key) (backed : Backing key params log b.events)

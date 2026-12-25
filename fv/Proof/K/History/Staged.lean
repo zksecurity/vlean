@@ -1,3 +1,4 @@
+import Proof.K.History.Reuse.Declared
 import Proof.K.History.Backing
 import Proof.K.Family.Step
 import Proof.K.Family.Annotations
@@ -69,13 +70,13 @@ theorem staged_package (layout : Layout key) (setup : Setup params log)
       Seal.Row key params b.w.publicValues b.w.traces b.events Seal.group i r →
       Seal.Block key params b.w.publicValues (b.localReader ids) b.w.traces b.events r es →
       (cell r.cur 90).val ≤ n →
-      Declaration.family (b.familyBlock ids r es) ∈ ds ∨ b.StagedInputs ids ds Γ r es) :
+      Reuse.Covered ds (.family (b.familyBlock ids r es)) ∨ b.StagedInputs ids ds Γ r es) :
     ∃ later Δ, List.IsSuffix ds later ∧ Admitted ids log later Δ ∧ x.Seen ids later := by
   have inv : LocationChecks key := ⟨checks.assembly.seal_, checks.names⟩
   obtain ⟨i, r, row, rank, declared⟩ := b.declared_of_package ids layout setup inv x air
   obtain ⟨es, sealed⟩ := b.family_block ids layout setup inv row
   rcases install row sealed (rank need) with old | inputs
-  · exact ⟨ds, Γ, List.suffix_refl _, ok, declared sealed old⟩
+  · exact ⟨ds, Γ, List.suffix_refl _, ok, old (declared sealed (List.mem_singleton_self _))⟩
   · have step := b.staged_admitted ids layout setup checks backed named families ok row sealed inputs
     exact ⟨_, _, List.suffix_cons _ _, step, declared sealed List.mem_cons_self⟩
 

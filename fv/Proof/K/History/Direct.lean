@@ -1,3 +1,4 @@
+import Proof.K.History.Reuse.Declared
 import Proof.K.History.Direct.Block
 
 /-! The step of `Batch.StepAt` for the exports of AIR 213 and AIR 214. The
@@ -106,11 +107,11 @@ its premises hold, some extension of the history declares the export. -/
 theorem direct_package (ok : Admitted ids log ds Γ) (x : Batch.Package b)
     (air : x.route.air = 213 ∨ x.route.air = 214) (need : x.Needed n) (within : n ≤ limit)
     (install : ∀ s : Decoded b ids, Serves x s → s.last.val ≤ n → s.last.val ≤ limit →
-      Declaration.family s.block ∈ ds ∨ Inputs ids ds Γ s) :
+      Reuse.Covered ds (.family s.block) ∨ Inputs ids ds Γ s) :
     ∃ later Δ, List.IsSuffix ds later ∧ Admitted ids log later Δ ∧ x.Seen ids later := by
   obtain ⟨s, serves⟩ := block_of_package layout setup checks families ids x air
   rcases install s serves (serves.rank need) ((serves.rank need).trans within) with old | inputs
-  · exact ⟨ds, Γ, List.suffix_refl _, ok, serves.seen need old⟩
+  · exact ⟨ds, Γ, List.suffix_refl _, ok, old (serves.seen need (List.mem_singleton_self _))⟩
   · exact ⟨_, _, List.suffix_cons _ _, direct_admitted layout setup checks backed named families s ok inputs,
       serves.seen need (List.mem_cons_self ..)⟩
 
