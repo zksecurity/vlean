@@ -93,6 +93,21 @@ structure Reads (params : Array F) (d : Decoders) (env : Environment)
   operator : ∀ {cls start : Nat}, NatOp.pinSlots[cls]? = some start →
     ReadsPin params d events env start fun slot => env.natOpClass slot = cls + 1
 
+/-- The reads that do not depend on an implicit primitive address. The rows
+take the address reads of `Nat.zero`, `Nat.succ` and the two Booleans
+separately, each at the parameters that the row requests. -/
+structure RowReads (params : Array F) (d : Decoders) (env : Environment)
+    (traces : List (Option Trace)) (events : List Event) : Prop
+    extends Helpers d traces events where
+  bounded : LiteralTyping.ReadsNatBounded d traces events
+  operator : ∀ {cls start : Nat}, NatOp.pinSlots[cls]? = some start →
+    ReadsPin params d events env start fun slot => env.natOpClass slot = cls + 1
+
+theorem Reads.row {params : Array F} {d : Decoders} {env : Environment}
+    {traces : List (Option Trace)} {events : List Event}
+    (reads : Reads params d env traces events) : RowReads params d env traces events :=
+  ⟨reads.toHelpers, reads.bounded, reads.operator⟩
+
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
   {d : Decoders} {Γ : Context} {r : Frame}
@@ -223,7 +238,7 @@ theorem digit_of_le {xs : Digits} {i : Nat} (past : xs.length ≤ i) : digit xs 
 
 /-- `Rule::product_digit`: the column of the gadget holds the limb of the
 literal at the index of the gadget, which is zero past the end. -/
-theorem digitAt (h : Active params events m r) (reads : Reads params d Γ.1 traces events)
+theorem digitAt (h : Active params events m r) (reads : RowReads params d Γ.1 traces events)
     {g : Digit} {x : Literal} (read : readExpr d traces (cell r.cur g.id) = x.expr)
     (length : x.digits.length = (cell r.cur g.count).val)
     (bound : (cell r.cur g.count).val < 2 ^ 28)
@@ -260,7 +275,7 @@ theorem digitAt (h : Active params events m r) (reads : Reads params d Γ.1 trac
 request for it. -/
 theorem boundedResult (h : Active params events m r)
     (store : Store key params pvs heights traces events d)
-    (literals : Literals.checkInventory key = true) (reads : Reads params d Γ.1 traces events)
+    (literals : Literals.checkInventory key = true) (reads : RowReads params d Γ.1 traces events)
     {out : Nat} (sent : record m.selector 3 out 9 ∈ m.reads)
     (kind : eq m.selector (out + 1) (k 9) ∈ m.zeros)
     (request : need m.selector 102 [c out] ∈ m.reads) :
@@ -272,7 +287,7 @@ theorem boundedResult (h : Active params events m r)
 
 /-- `Rule::complete_nat_sum`: the NatAdd request covers both inputs and
 the output. -/
-theorem sum (h : Active params events m r) (reads : Reads params d Γ.1 traces events)
+theorem sum (h : Active params events m r) (reads : RowReads params d Γ.1 traces events)
     {ia ib iv : Nat} {g : Largest} {a b v : Literal}
     (readA : readExpr d traces (cell r.cur ia) = a.expr)
     (lenA : a.digits.length = (cell r.cur g.left).val)
@@ -296,7 +311,7 @@ theorem sum (h : Active params events m r) (reads : Reads params d Γ.1 traces e
 
 /-- A NatProduct request: its three identifiers are literals in the
 product relation. -/
-theorem product (h : Active params events m r) (reads : Reads params d Γ.1 traces events)
+theorem product (h : Active params events m r) (reads : RowReads params d Γ.1 traces events)
     {ia ib iv : Nat} (sent : need m.selector 97 [c ia, c ib, c iv] ∈ m.reads) :
     ∃ a b v : Literal, readExpr d traces (cell r.cur ia) = a.expr ∧
       readExpr d traces (cell r.cur ib) = b.expr ∧ readExpr d traces (cell r.cur iv) = v.expr ∧
@@ -306,7 +321,7 @@ theorem product (h : Active params events m r) (reads : Reads params d Γ.1 trac
   exact reads.product request
 
 /-- The NatLogic request of a logic row covers both inputs and the output. -/
-theorem logic (h : Active params events m r) (reads : Reads params d Γ.1 traces events)
+theorem logic (h : Active params events m r) (reads : RowReads params d Γ.1 traces events)
     {ia ib iv : Nat} {kind : F} {g : Largest} {a b v : Literal}
     (readA : readExpr d traces (cell r.cur ia) = a.expr)
     (lenA : a.digits.length = (cell r.cur g.left).val)

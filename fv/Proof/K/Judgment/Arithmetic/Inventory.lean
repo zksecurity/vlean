@@ -20,7 +20,7 @@ identifier and twenty-three fields, and the rank its value, two limbs and
 the two limbs of its predecessor. The lists below name only what the
 proofs read. In particular they omit the LiteralValid requests on bus 94
 and the AxiomSet request of `Rule::implicit_pin` on bus 34, for which the
-Lean rules have no premise. -/
+Lean rules have no premise. `Implicit` lists those AxiomSet requests. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Arithmetic

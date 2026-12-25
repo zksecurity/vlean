@@ -1,4 +1,4 @@
-import Proof.K.Judgment.Arithmetic.Operands
+import Proof.K.Judgment.Arithmetic.Implicit
 
 /-! The five Red cases of AIR 221 (`group-natural-comparison`):
 `red-nat-ble-true`, `red-nat-ble-false`, `red-nat-zero`, `red-nat-succ`
@@ -28,11 +28,12 @@ variable (store : Store key params pvs heights traces events d)
   (ranks : Constants.checkDeclarationRanks key = true)
   (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
   (routing : Routing key params pvs traces events)
-  (reads : Reads params d Γ.1 traces events)
+  (reads : RowReads params d Γ.1 traces events)
 
-include store literals ranks levels reads in
+include store literals ranks levels in
 /-- `red-nat-zero`: the literal without limbs reduces to `Nat.zero`. -/
 theorem zero_row (h : Active params events zero r)
+    (zeroPin : ReadsPin params d events Γ.1 560 fun slot => Γ.1.natCtorAddress slot = some false)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur 56).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 56).val) :
     Red Γ.1 Γ.2 (readExpr d traces (cell r.cur 29)) (readExpr d traces (cell r.cur 38)) := by
@@ -46,7 +47,7 @@ theorem zero_row (h : Active params events zero r)
       (cell r.cur 76).val :=
     pinnedDeclared h store.batch ranks (p := zeroHead) (parent := 56)
       (by decide) (by decide) (by decide) decl ih
-  have role := reads.ctors.zero.read (address h (slot := 5) (pin := 560) (by decide)) declared
+  have role := zeroPin.read (address h (slot := 5) (pin := 560) (by decide)) declared
   have cl := closed h store (left := 29) (right := 38) (by decide) (by decide) (by decide)
     (by decide)
   rw [subject, result] at cl ⊢
@@ -56,6 +57,7 @@ include store literals ranks levels reads in
 /-- `red-nat-succ`: a bounded literal reduces to the successor of its
 predecessor literal. -/
 theorem succ_row (h : Active params events succ r)
+    (succPin : ReadsPin params d events Γ.1 592 fun slot => Γ.1.natCtorAddress slot = some true)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur 83).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 83).val) :
     Red Γ.1 Γ.2 (readExpr d traces (cell r.cur 29)) (readExpr d traces (cell r.cur 38)) := by
@@ -92,7 +94,7 @@ theorem succ_row (h : Active params events succ r)
       (cell r.cur 113).val :=
     pinnedDeclared h store.batch ranks (p := succHead) (parent := 83)
       (by decide) (by decide) (by decide) decl ih
-  have role := reads.ctors.succ.read (address h (slot := 5) (pin := 592) (by decide)) declared
+  have role := succPin.read (address h (slot := 5) (pin := 592) (by decide)) declared
   have cl := closed h store (left := 29) (right := 38) (by decide) (by decide) (by decide)
     (by decide)
   rw [app, fn, arg, subject, head, predRead] at cl ⊢
@@ -103,6 +105,8 @@ include store literals ranks levels routing reads in
 /-- `red-nat-succ-lit`: the successor of an argument that reduces to the
 reduct of a literal is the bounded successor literal. -/
 theorem succLit_row (h : Active params events succLit r)
+    (zeroPin : ReadsPin params d events Γ.1 560 fun slot => Γ.1.natCtorAddress slot = some false)
+    (succPin : ReadsPin params d events Γ.1 592 fun slot => Γ.1.natCtorAddress slot = some true)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur 125).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 125).val) :
     Red Γ.1 Γ.2 (readExpr d traces (cell r.cur 47)) (readExpr d traces (cell r.cur 56)) := by
@@ -150,12 +154,12 @@ theorem succLit_row (h : Active params events succLit r)
       (readExpr d traces (cell r.cur 116)) (cell r.cur 157).val :=
     pinnedDeclared h store.batch ranks (p := succLitHead) (parent := 125)
       (by decide) (by decide) (by decide) decl ih
-  have role := reads.ctors.succ.read (address h (slot := 23) (pin := 592) (by decide))
+  have role := succPin.read (address h (slot := 23) (pin := 592) (by decide))
     headDeclared
   have zeroDeclared := declared h store.batch ranks (slot := 74) (ty := 77) (rank := 170)
     (parent := 125) (by decide) (by decide) (by decide) (by decide) decl ih
   have support : NatCtorSlot Γ.1 false :=
-    ⟨_, _, _, reads.ctors.zero.read (address h (slot := 74) (pin := 560) (by decide))
+    ⟨_, _, _, zeroPin.read (address h (slot := 74) (pin := 560) (by decide))
       zeroDeclared, zeroDeclared⟩
   have cl := closed h store (left := 47) (right := 56) (by decide) (by decide) (by decide)
     (by decide)
@@ -178,6 +182,7 @@ include store literals ranks levels routing reads in
 /-- `red-nat-ble-true`: `Nat.ble a b` reduces to `Bool.true` when the
 literal of `a` plus a gap is the literal of `b`. -/
 theorem bleTrue_row (h : Active params events bleTrue r)
+    (truePin : ReadsPin params d events Γ.1 624 fun slot => Γ.1.boolCtorAddress slot = some true)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur 170).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 170).val) :
     Red Γ.1 Γ.2 (readExpr d traces (cell r.cur 83)) (readExpr d traces (cell r.cur 92)) := by
@@ -191,7 +196,7 @@ theorem bleTrue_row (h : Active params events bleTrue r)
       (readExpr d traces (cell r.cur 152)) (cell r.cur 222).val :=
     pinnedDeclared h store.batch ranks (p := bleResult 624) (parent := 170)
       (by decide) (by decide) (by decide) decl ih
-  have boolAddress := reads.boolTrue.read
+  have boolAddress := truePin.read
     (address h (slot := 128) (pin := 624) (by decide)) resultDecl
   have total := sum h reads (ia := 5) (ib := 110) (iv := 14) (g := ⟨7, 112, 16, 225⟩)
     ops.litA ops.lenA ops.boundA gapRead gapLen gapBound ops.litB ops.lenB ops.boundB
@@ -204,6 +209,7 @@ include store literals ranks levels routing reads in
 /-- `red-nat-ble-false`: `Nat.ble a b` reduces to `Bool.false` when the
 literal of `b` plus a nonzero gap is the literal of `a`. -/
 theorem bleFalse_row (h : Active params events bleFalse r)
+    (falsePin : ReadsPin params d events Γ.1 656 fun slot => Γ.1.boolCtorAddress slot = some false)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur 170).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 170).val) :
     Red Γ.1 Γ.2 (readExpr d traces (cell r.cur 83)) (readExpr d traces (cell r.cur 92)) := by
@@ -217,7 +223,7 @@ theorem bleFalse_row (h : Active params events bleFalse r)
       (readExpr d traces (cell r.cur 152)) (cell r.cur 222).val :=
     pinnedDeclared h store.batch ranks (p := bleResult 656) (parent := 170)
       (by decide) (by decide) (by decide) decl ih
-  have boolAddress := reads.boolFalse.read
+  have boolAddress := falsePin.read
     (address h (slot := 128) (pin := 656) (by decide)) resultDecl
   have positive : 0 < gap.digits.length := gapLen ▸ nonzero h (col := 112) (low := 225) (by decide)
   have total := sum h reads (ia := 14) (ib := 110) (iv := 5) (g := ⟨16, 112, 7, 227⟩)
@@ -237,6 +243,7 @@ theorem red_comparison_row {route : Route} {a : Air} {trace : Trace} {pv : Array
     (decl : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, rank])
     (selected : route.air = 221)
+    (implicit : ImplicitPins params d Γ.1 events (Used route))
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
     Red Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) := by
   have mem : route ∈ routes.filter (fun t => t.air == 221) :=
@@ -247,22 +254,28 @@ theorem red_comparison_row {route : Route} {a : Air} {trace : Trace} {pv : Array
   · obtain ⟨h, values⟩ := active_of_provider (m := bleTrue) inventory
       (by simp [members, comparison]) routing provider rfl rfl rfl
     obtain ⟨rfl, rfl, rfl⟩ := message_eq values
-    exact bleTrue_row store literals ranks levels routing reads h decl ih
+    exact bleTrue_row store literals ranks levels routing reads h
+      (implicit.boolTrue ⟨bleTrueSite, by simp [sites], ⟨rfl, rfl, rfl⟩, .inl rfl⟩) decl ih
   · obtain ⟨h, values⟩ := active_of_provider (m := bleFalse) inventory
       (by simp [members, comparison]) routing provider rfl rfl rfl
     obtain ⟨rfl, rfl, rfl⟩ := message_eq values
-    exact bleFalse_row store literals ranks levels routing reads h decl ih
+    exact bleFalse_row store literals ranks levels routing reads h
+      (implicit.boolFalse ⟨bleFalseSite, by simp [sites], ⟨rfl, rfl, rfl⟩, .inl rfl⟩) decl ih
   · obtain ⟨h, values⟩ := active_of_provider (m := zero) inventory
       (by simp [members, comparison]) routing provider rfl rfl rfl
     obtain ⟨rfl, rfl, rfl⟩ := message_eq values
-    exact zero_row store literals ranks levels reads h decl ih
+    exact zero_row store literals ranks levels h
+      (implicit.zero ⟨zeroSite, by simp [sites], ⟨rfl, rfl, rfl⟩, .inl rfl⟩) decl ih
   · obtain ⟨h, values⟩ := active_of_provider (m := succ) inventory
       (by simp [members, comparison]) routing provider rfl rfl rfl
     obtain ⟨rfl, rfl, rfl⟩ := message_eq values
-    exact succ_row store literals ranks levels reads h decl ih
+    exact succ_row store literals ranks levels reads h
+      (implicit.succ ⟨succSite, by simp [sites], ⟨rfl, rfl, rfl⟩, .inl rfl⟩) decl ih
   · obtain ⟨h, values⟩ := active_of_provider (m := succLit) inventory
       (by simp [members, comparison]) routing provider rfl rfl rfl
     obtain ⟨rfl, rfl, rfl⟩ := message_eq values
-    exact succLit_row store literals ranks levels routing reads h decl ih
+    exact succLit_row store literals ranks levels routing reads h
+      (implicit.zero ⟨succLitSite, by simp [sites], ⟨rfl, rfl, rfl⟩, .inl rfl⟩)
+      (implicit.succ ⟨succLitSite, by simp [sites], ⟨rfl, rfl, rfl⟩, .inr ⟨rfl, rfl⟩⟩) decl ih
 
 end VLean.K.Judgment.Arithmetic

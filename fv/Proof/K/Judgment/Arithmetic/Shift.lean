@@ -151,7 +151,7 @@ variable (store : Store key params pvs heights traces events d)
   (ranks : Constants.checkDeclarationRanks key = true)
   (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
   (routing : Routing key params pvs traces events)
-  (reads : Reads params d Γ.1 traces events)
+  (reads : RowReads params d Γ.1 traces events)
 
 include store literals ranks levels routing reads in
 /-- `red-nat-shift-right-zero`: `Nat.shiftRight a b` reduces to the literal

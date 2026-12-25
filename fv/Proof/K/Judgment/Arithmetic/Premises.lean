@@ -25,21 +25,18 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
   {d : Decoders} {Γ : Context} {r : Frame} {m : LevelNorm.Member}
 
-/-- The row of a listed member that supplies a Red provider event is
+/-- The row of a matched member that supplies a Red provider event is
 selected, satisfies the member's polynomials, sends its requests and has
 its range checks. The provider message is the member's message. -/
-theorem active_of_provider {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat}
+theorem active_of_matched {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat}
     {out : List Event} {message : List F}
-    (inventory : checkInventory key = true) (listed : m ∈ members)
+    (matched : m.matches a = true)
     (routing : Routing key params pvs traces events)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 20 message)
-    (air : route.air = m.air) (gate : route.gate = .grouped m.selector)
+    (gate : route.gate = .grouped m.selector)
     (msg : route.message = m.message) :
     Active params events m (frameAt trace pv j) ∧
       m.message.map (total params (frameAt trace pv j)) = message := by
-  have airAt := provider.airAt
-  rw [air] at airAt
-  have matched := matches_at inventory listed airAt
   have live := provider.live
   rw [gate] at live
   obtain ⟨_, _, _, received⟩ := provider.received
@@ -49,6 +46,18 @@ theorem active_of_provider {route : Route} {a : Air} {trace : Trace} {pv : Array
     fun mem => provider.included _ (L.row_emit provider.accepted (m.read_mem matched mem)),
     fun mem on => (Range.split_of_row routing.range provider.accepted provider.included
       (m.split_mem matched mem) on).2⟩, values⟩
+
+/-- `active_of_matched` for a member of the inventory. -/
+theorem active_of_provider {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat}
+    {out : List Event} {message : List F}
+    (inventory : checkInventory key = true) (listed : m ∈ members)
+    (routing : Routing key params pvs traces events)
+    (provider : ProviderRow key route a params pvs traces trace pv j out events 20 message)
+    (air : route.air = m.air) (gate : route.gate = .grouped m.selector)
+    (msg : route.message = m.message) :
+    Active params events m (frameAt trace pv j) ∧
+      m.message.map (total params (frameAt trace pv j)) = message :=
+  active_of_matched (matches_at inventory listed (air ▸ provider.airAt)) routing provider gate msg
 
 /-- The limb count of a NAT record is a 28-bit natural. -/
 theorem count_lt (batch : Batch key params pvs heights traces events)

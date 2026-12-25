@@ -27,7 +27,7 @@ literals of both operands. The quotient is a literal because the
 NatProduct request reads it. -/
 theorem quotient (h : Active params events m r)
     (store : Store key params pvs heights traces events d)
-    (literals : Literals.checkInventory key = true) (reads : Reads params d Γ.1 traces events)
+    (literals : Literals.checkInventory key = true) (reads : RowReads params d Γ.1 traces events)
     {x y : Literal} (readX : readExpr d traces (cell r.cur 18) = x.expr)
     (lenX : x.digits.length = (cell r.cur 20).val) (boundX : (cell r.cur 20).val < 2 ^ 28)
     (readY : readExpr d traces (cell r.cur 27) = y.expr)
@@ -66,7 +66,7 @@ theorem quotient (h : Active params events m r)
 /-- The four NatProduct requests of a gcd row for the literals of both
 operands, the result and the two multiples. The cofactors and the two
 coefficients are literals because the requests read them. -/
-theorem cofactors (h : Active params events m r) (reads : Reads params d Γ.1 traces events)
+theorem cofactors (h : Active params events m r) (reads : RowReads params d Γ.1 traces events)
     {x y v ua vb : Literal} (readX : readExpr d traces (cell r.cur 18) = x.expr)
     (readY : readExpr d traces (cell r.cur 27) = y.expr)
     (readV : readExpr d traces (cell r.cur 105) = v.expr)
@@ -95,7 +95,7 @@ variable (store : Store key params pvs heights traces events d)
   (ranks : Constants.checkDeclarationRanks key = true)
   (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
   (routing : Routing key params pvs traces events)
-  (reads : Reads params d Γ.1 traces events)
+  (reads : RowReads params d Γ.1 traces events)
 
 include store literals ranks levels routing reads in
 /-- `red-nat-mul`: `Nat.mul a b` reduces to the bounded literal that the

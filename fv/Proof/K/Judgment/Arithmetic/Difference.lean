@@ -1,4 +1,5 @@
 import Proof.K.Judgment.Arithmetic.Shift
+import Proof.K.Judgment.Arithmetic.Implicit
 
 /-! The Red cases of AIR 222 (`group-natural-difference`). Those that end
 in a sum, an equality of identifiers, empty literals or a NatLogic request
@@ -28,7 +29,7 @@ variable (store : Store key params pvs heights traces events d)
   (ranks : Constants.checkDeclarationRanks key = true)
   (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
   (routing : Routing key params pvs traces events)
-  (reads : Reads params d Γ.1 traces events)
+  (reads : RowReads params d Γ.1 traces events)
 
 include store literals ranks levels routing reads in
 /-- `red-nat-sub`: `Nat.sub a b` reduces to the bounded literal whose sum
@@ -75,6 +76,7 @@ include store literals ranks levels routing reads in
 /-- `red-nat-beq-true`: `Nat.beq a b` reduces to `Bool.true` when both
 operands have the literal of one identifier. -/
 theorem beqTrue_row (h : Active params events beqTrue r)
+    (truePin : ReadsPin params d events Γ.1 624 fun slot => Γ.1.boolCtorAddress slot = some true)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur 168).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 168).val) :
     Red Γ.1 Γ.2 (readExpr d traces (cell r.cur 90)) (readExpr d traces (cell r.cur 99)) := by
@@ -87,7 +89,7 @@ theorem beqTrue_row (h : Active params events beqTrue r)
       (readExpr d traces (cell r.cur 150)) (cell r.cur 220).val :=
     pinnedDeclared h store.batch ranks (p := beqTrueResult) (parent := 168)
       (by decide) (by decide) (by decide) decl ih
-  have boolAddress := reads.boolTrue.read
+  have boolAddress := truePin.read
     (address h (slot := 126) (pin := 624) (by decide)) resultDecl
   have ids : cell r.cur 12 = cell r.cur 21 := h.column (rhs := c 21) (by decide)
   have same : x.expr = y.expr :=
@@ -100,6 +102,7 @@ include store literals ranks levels routing reads in
 /-- `red-nat-beq-less`: `Nat.beq a b` reduces to `Bool.false` when the
 literal of `a` plus a nonzero gap is the literal of `b`. -/
 theorem beqLess_row (h : Active params events beqLess r)
+    (falsePin : ReadsPin params d events Γ.1 656 fun slot => Γ.1.boolCtorAddress slot = some false)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur 177).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 177).val) :
     Red Γ.1 Γ.2 (readExpr d traces (cell r.cur 90)) (readExpr d traces (cell r.cur 99)) := by
@@ -113,7 +116,7 @@ theorem beqLess_row (h : Active params events beqLess r)
       (readExpr d traces (cell r.cur 159)) (cell r.cur 229).val :=
     pinnedDeclared h store.batch ranks (p := beqFalseResult) (parent := 177)
       (by decide) (by decide) (by decide) decl ih
-  have boolAddress := reads.boolFalse.read
+  have boolAddress := falsePin.read
     (address h (slot := 135) (pin := 656) (by decide)) resultDecl
   have positive : 0 < gap.digits.length := gapLen ▸ nonzero h (col := 119) (low := 232) (by decide)
   have total := sum h reads (ia := 12) (ib := 117) (iv := 21) (g := ⟨14, 119, 23, 234⟩)
@@ -127,6 +130,7 @@ include store literals ranks levels routing reads in
 /-- `red-nat-beq-greater`: `Nat.beq a b` reduces to `Bool.false` when the
 literal of `b` plus a nonzero gap is the literal of `a`. -/
 theorem beqGreater_row (h : Active params events beqGreater r)
+    (falsePin : ReadsPin params d events Γ.1 656 fun slot => Γ.1.boolCtorAddress slot = some false)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur 177).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 177).val) :
     Red Γ.1 Γ.2 (readExpr d traces (cell r.cur 90)) (readExpr d traces (cell r.cur 99)) := by
@@ -140,7 +144,7 @@ theorem beqGreater_row (h : Active params events beqGreater r)
       (readExpr d traces (cell r.cur 159)) (cell r.cur 229).val :=
     pinnedDeclared h store.batch ranks (p := beqFalseResult) (parent := 177)
       (by decide) (by decide) (by decide) decl ih
-  have boolAddress := reads.boolFalse.read
+  have boolAddress := falsePin.read
     (address h (slot := 135) (pin := 656) (by decide)) resultDecl
   have positive : 0 < gap.digits.length := gapLen ▸ nonzero h (col := 119) (low := 232) (by decide)
   have total := sum h reads (ia := 21) (ib := 117) (iv := 12) (g := ⟨23, 119, 14, 234⟩)
@@ -246,6 +250,7 @@ theorem red_difference_row {route : Route} {a : Air} {trace : Trace} {pv : Array
     (decl : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, rank])
     (selected : route.air = 222)
+    (implicit : ImplicitPins params d Γ.1 events (Used route))
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
     Red Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) := by
   have mem : route ∈ routes.filter (fun t => t.air == 222) :=
@@ -264,11 +269,13 @@ theorem red_difference_row {route : Route} {a : Air} {trace : Trace} {pv : Array
   · obtain ⟨h, values⟩ := active_of_provider (m := beqTrue) inventory
       (by simp [members, difference]) routing provider rfl rfl rfl
     obtain ⟨rfl, rfl, rfl⟩ := message_eq values
-    exact beqTrue_row store literals ranks levels routing reads h decl ih
+    exact beqTrue_row store literals ranks levels routing reads h
+      (implicit.boolTrue ⟨beqTrueSite, by simp [sites], ⟨rfl, rfl, rfl⟩, .inl rfl⟩) decl ih
   · obtain ⟨h, values⟩ := active_of_provider (m := beqLess) inventory
       (by simp [members, difference]) routing provider rfl rfl rfl
     obtain ⟨rfl, rfl, rfl⟩ := message_eq values
-    exact beqLess_row store literals ranks levels routing reads h decl ih
+    exact beqLess_row store literals ranks levels routing reads h
+      (implicit.boolFalse ⟨beqLessSite, by simp [sites], ⟨rfl, rfl, rfl⟩, .inl rfl⟩) decl ih
   · obtain ⟨h, values⟩ := active_of_provider (m := shiftLeft) inventory
       (by simp [members, difference]) routing provider rfl rfl rfl
     obtain ⟨rfl, rfl, rfl⟩ := message_eq values
@@ -300,6 +307,7 @@ theorem red_difference_row {route : Route} {a : Air} {trace : Trace} {pv : Array
   · obtain ⟨h, values⟩ := active_of_provider (m := beqGreater) inventory
       (by simp [members, difference]) routing provider rfl rfl rfl
     obtain ⟨rfl, rfl, rfl⟩ := message_eq values
-    exact beqGreater_row store literals ranks levels routing reads h decl ih
+    exact beqGreater_row store literals ranks levels routing reads h
+      (implicit.boolFalse ⟨beqGreaterSite, by simp [sites], ⟨rfl, rfl, rfl⟩, .inl rfl⟩) decl ih
 
 end VLean.K.Judgment.Arithmetic
