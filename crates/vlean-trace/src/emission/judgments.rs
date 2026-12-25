@@ -12,21 +12,29 @@ pub(super) enum Query {
 
 type Key = (Vec<N>, Query);
 
+/// Hash the borrowed scope exactly as the owned key, without allocating
+/// a parameter vector on a cache hit.
+#[derive(Hash)]
+struct Lookup<'a>(&'a [N], Query);
+
+impl indexmap::Equivalent<Key> for Lookup<'_> {
+    fn equivalent(&self, key: &Key) -> bool {
+        self.1 == key.1 && self.0 == key.0
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Judgments {
-    providers: HashMap<Key, (E, u64)>,
-    inserted: Vec<Key>,
+    providers: indexmap::IndexMap<Key, (E, u64), rustc_hash::FxBuildHasher>,
 }
 
 impl Judgments {
     pub(super) fn len(&self) -> usize {
-        self.inserted.len()
+        self.providers.len()
     }
 
     pub(super) fn rollback(&mut self, len: usize) {
-        for key in self.inserted.drain(len..) {
-            self.providers.remove(&key);
-        }
+        self.providers.truncate(len);
     }
 }
 
@@ -42,17 +50,16 @@ impl Recording {
         self.judgments
             .as_ref()?
             .providers
-            .get(&(self.scope.clone(), query))
+            .get(&Lookup(&self.scope, query))
             .copied()
     }
 
     pub(super) fn remember(&mut self, query: Query, result: E, rank: u64) {
         if let Some(cache) = &mut self.judgments {
-            let key = (self.scope.clone(), query);
-            if let std::collections::hash_map::Entry::Vacant(entry) = cache.providers.entry(key) {
-                cache.inserted.push(entry.key().clone());
-                entry.insert((result, rank));
-            }
+            cache
+                .providers
+                .entry((self.scope.clone(), query))
+                .or_insert((result, rank));
         }
     }
 }
@@ -60,6 +67,22 @@ impl Recording {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn borrowed_keys_preserve_scope_order_and_the_first_provider() {
+        let mut r = Recording::new();
+        r.with_judgments(|r| {
+            let q = Query::Equal(1, 2, true);
+            r.set_scope(vec![2, 1]);
+            r.remember(q, 4, 5);
+            r.remember(q, 6, 7);
+            assert_eq!(r.lookup(q), Some((4, 5)));
+            r.set_scope(vec![1, 2]);
+            assert_eq!(r.lookup(q), None);
+            Ok(())
+        })
+        .unwrap();
+    }
 
     #[test]
     fn rollback_removes_only_discarded_providers() {
