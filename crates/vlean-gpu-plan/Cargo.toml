@@ -24,3 +24,6 @@ vlean-import = { path = "../vlean-import" }
 vlean-record = { path = "../vlean-record" }
 vlean-refcheck = { path = "../vlean-refcheck" }
 vlean-verify = { path = "../vlean-verify" }
+
+[dev-dependencies]
+vlean-prove = { path = "../vlean-prove" }

@@ -2683,6 +2683,7 @@ dependencies = [
  "vlean-gpu-witness",
  "vlean-hash",
  "vlean-import",
+ "vlean-prove",
  "vlean-record",
  "vlean-refcheck",
  "vlean-verify",
