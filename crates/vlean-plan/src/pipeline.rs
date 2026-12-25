@@ -29,20 +29,15 @@ use vlean_prove::{JoinProver, KernelTraces, Mode};
 
 mod certificates;
 mod jobs;
-mod offline;
 mod planning_memory;
 mod replay;
 mod scheduler;
 mod stored;
-pub use crate::timing::Job as JobTimings;
 pub use certificates::CertificateTimings;
 pub(crate) use certificates::{prune as prune_certificates, Candidates};
 pub(crate) use jobs::{archive_cut, check_cut_archive, BatchWriter, JoinFrontier};
 use jobs::{BatchJob, Id, JoinJob, LinkData};
-pub use offline::{KernelKeys, KernelRun, KernelSummary};
-mod recursion;
 pub(crate) use planning_memory::{LeaseState, RecorderMemory, COORDINATOR_MIB};
-pub use recursion::RecursiveProver;
 pub(crate) use replay::replay_prefix;
 pub(crate) use scheduler::link_mib;
 pub use stored::{read_plan, StoredPlan};
@@ -275,25 +270,14 @@ pub(crate) fn levels(xs: &[crate::Step]) -> Result<Vec<vlean_link::Level>> {
         .collect()
 }
 fn link(run: &Path, job: &BatchJob, timings: &Job) -> Result<bool> {
-    let l = timings.measure("keygen", || {
+    let dest = run.join("links").join(format!("{}.proof", job.index));
+    let (vk, l) = timings.measure("keygen", || -> Result<_> {
         let (_, vk) = vlean_circuit::KernelCircuit::new()
             .keygen(&Engine::new(app_params_with_100_bits_security(24)));
-        vlean_prove::LinkProver::new(Arc::new(vk))
+        let vk = Arc::new(vk);
+        let l = vlean_prove::LinkProver::new(vk.clone())?;
+        Ok((vk, l))
     })?;
-    link_proof(run, job, timings, &l, |child, boundary| {
-        let ctx = timings.measure("trace", || l.proving_ctx(child, boundary))?;
-        timings.measure("prove", || l.prove_ctx(ctx))
-    })
-}
-
-fn link_proof(
-    run: &Path,
-    job: &BatchJob,
-    timings: &Job,
-    l: &vlean_link::LinkKey,
-    prove: impl FnOnce(&Proof<SC>, &vlean_prove::Boundary<'_>) -> Result<Proof<SC>>,
-) -> Result<bool> {
-    let dest = run.join("links").join(format!("{}.proof", job.index));
     let l_vk = l.proving_key().get_vk();
     let pin = l.kernel_pin();
     let roots = [digest(job.before)?, digest(job.after)?].concat();
@@ -322,9 +306,8 @@ fn link_proof(
         || {
             let b: LinkData<Vec<ImportPath>, Vec<Step>> =
                 timings.measure("descriptor_read", || job.link.openings(run))?;
-            let child =
-                timings.measure("input_read", || proof(l.kernel(), &job.kernel_path(run)))?;
-            {
+            let child = timings.measure("input_read", || proof(&vk, &job.kernel_path(run)))?;
+            let ctx = timings.measure("trace", || {
                 let imports = b
                     .imports
                     .iter()
@@ -335,7 +318,7 @@ fn link_proof(
                         })
                     })
                     .collect::<Result<Vec<_>>>()?;
-                prove(
+                l.proving_ctx(
                     &child,
                     &vlean_prove::Boundary {
                         before: digest(job.before)?,
@@ -353,7 +336,8 @@ fn link_proof(
                             .collect::<Result<Vec<_>>>()?,
                     },
                 )
-            }
+            })?;
+            timings.measure("prove", || l.prove_ctx(ctx))
         },
     )
 }
@@ -396,19 +380,6 @@ fn kernel_traces(
 }
 
 impl BatchJob {
-    /// Read a batch descriptor whose artifact names all stay inside the run directory.
-    fn load(run: &Path, id: &Id) -> Result<Self> {
-        let job: Self = id.read(run)?;
-        ensure!(
-            job.key == certificates::key(&digest(job.import_root)?, &digest(job.export_root)?),
-            "job certificate key"
-        );
-        if let Some(piece) = &job.piece {
-            piece.source.path(run)?;
-        }
-        Ok(job)
-    }
-
     fn needs_extended_repair(&self) -> bool {
         self.extended_recording && self.indices.len() == 1 && self.piece.is_none()
     }
@@ -473,77 +444,18 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
 
 fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
     let i = job.index;
+    let (dest, certificate_path) = (job.kernel_path(run), job.certificate_path(run));
     let k = vlean_circuit::KernelCircuit::new();
     let e = Engine::new(app_params_with_100_bits_security(24));
     let (pk, vk) = timings.measure("keygen", || k.keygen(&e));
+    let (a, b) = (digest(job.import_root)?, digest(job.export_root)?);
     // The padded-cell check is part of the plan's admission policy. The
     // execution scope independently caps the worker's actual memory use.
-    let budget = job.budget;
-    kernel_proof(run, job, &k, &vk, timings, |ts| {
-        ensure!(
-            budget.cuda_mib.is_none(),
-            "missing or invalid offline proof, run vlean-cuda-worker before publication"
-        );
-        let directory = scope_directory().ok();
-        let memory = |file| {
-            directory
-                .as_ref()
-                .and_then(|path| fs::read_to_string(path.join(file)).ok())
-                .and_then(|value| value.trim().parse::<u64>().ok())
-        };
-        println!(
-            "{}",
-            serde_json::json!({"event": "kernel_proving", "index": i,
-                "trace_peak_bytes": memory("memory.peak"),
-                "trace_current_bytes": memory("memory.current"),
-            })
-        );
-        if let Some(target) = std::env::var_os("VLEAN_KERNEL_PROVE_MIB") {
-            let target = target
-                .to_str()
-                .and_then(|n| n.parse::<u64>().ok())
-                .filter(|&n| n > 0 && n <= budget.memory_mib)
-                .ok_or_eyre("invalid kernel proving reservation")?;
-            // The verified hard limit is the grant. The existing
-            // parent-death signal also covers this waiting phase.
-            let directory = directory.as_ref().ok_or_eyre("missing kernel scope")?;
-            let max = directory.join("memory.max");
-            loop {
-                let bytes: u64 = fs::read_to_string(&max)?.trim().parse()?;
-                ensure!(
-                    bytes <= target << 20,
-                    "kernel scope exceeds proving reservation"
-                );
-                if bytes == target << 20 {
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(25));
-            }
-        }
-        timings.measure("prove", || {
-            vlean_prove::prove_owned(&e, &pk, ts).wrap_err(KernelFailure(i))
-        })
-    })
-}
-
-/// Reuse or publish the K proof of `job`. `prove` turns its checked traces into a proof, which
-/// is accepted only after it verifies on the CPU against the job's roots.
-fn kernel_proof(
-    run: &Path,
-    job: BatchJob,
-    k: &vlean_circuit::KernelCircuit,
-    vk: &Vk,
-    timings: &Job,
-    prove: impl FnOnce(vlean_prove::kernel::interactions::Traces) -> Result<Proof<SC>>,
-) -> Result<bool> {
-    let i = job.index;
-    let (dest, certificate_path) = (job.kernel_path(run), job.certificate_path(run));
-    let (a, b) = (digest(job.import_root)?, digest(job.export_root)?);
     let budget = job.budget;
     let shape = job.kernel_shape;
     ensure_proof(
         &dest,
-        vk,
+        &vk,
         |x| {
             ensure!(
                 x.public_values
@@ -554,7 +466,7 @@ fn kernel_proof(
                         .is_some_and(|v| v == &b),
                 "K public commitments"
             );
-            stark(vk, x).wrap_err(KernelFailure(i))
+            stark(&vk, x).wrap_err(KernelFailure(i))
         },
         timings,
         || {
@@ -562,7 +474,46 @@ fn kernel_proof(
                 measured_certificate(&job, run, &certificate_path)
             })?;
             drop(job);
-            prove(timings.measure("trace", || kernel_traces(k, vk, cert, budget, shape, i))?)
+            let ts = timings.measure("trace", || kernel_traces(&k, &vk, cert, budget, shape, i))?;
+            let directory = scope_directory().ok();
+            let memory = |file| {
+                directory
+                    .as_ref()
+                    .and_then(|path| fs::read_to_string(path.join(file)).ok())
+                    .and_then(|value| value.trim().parse::<u64>().ok())
+            };
+            println!(
+                "{}",
+                serde_json::json!({"event": "kernel_proving", "index": i,
+                    "trace_peak_bytes": memory("memory.peak"),
+                    "trace_current_bytes": memory("memory.current"),
+                })
+            );
+            if let Some(target) = std::env::var_os("VLEAN_KERNEL_PROVE_MIB") {
+                let target = target
+                    .to_str()
+                    .and_then(|n| n.parse::<u64>().ok())
+                    .filter(|&n| n > 0 && n <= budget.memory_mib)
+                    .ok_or_eyre("invalid kernel proving reservation")?;
+                // The verified hard limit is the grant. The existing
+                // parent-death signal also covers this waiting phase.
+                let directory = directory.as_ref().ok_or_eyre("missing kernel scope")?;
+                let max = directory.join("memory.max");
+                loop {
+                    let bytes: u64 = fs::read_to_string(&max)?.trim().parse()?;
+                    ensure!(
+                        bytes <= target << 20,
+                        "kernel scope exceeds proving reservation"
+                    );
+                    if bytes == target << 20 {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(25));
+                }
+            }
+            timings.measure("prove", || {
+                vlean_prove::prove_owned(&e, &pk, ts).wrap_err(KernelFailure(i))
+            })
         },
     )
 }
@@ -609,77 +560,19 @@ fn adopt_preview(
 }
 
 fn join(run: &Path, n: &JoinJob, stage: &str, timings: &Job) -> Result<bool> {
-    let keys = timings.measure("keygen", vlean_join::generate_keys)?;
-    join_proof(
-        run,
-        n,
-        stage,
-        timings,
-        &keys,
-        |key, children, mode, prune| {
-            let ctx = timings.measure("trace", || key.proving_ctx(children, mode))?;
-            if let Some(prune) = prune {
-                let pk = key.proving_key();
-                let cells = ctx
-                    .per_trace
-                    .iter()
-                    .map(|(i, t)| {
-                        let w = &pk.per_air[*i].vk.params.width;
-                        t.height() * (w.common_main + w.cached_mains.iter().sum::<usize>())
-                    })
-                    .sum::<usize>();
-                let actual_optional = ctx
-                    .per_trace
-                    .iter()
-                    .filter(|(air, _)| matches!(air, 43 | 44))
-                    .map(|(air, t)| t.height() * pk.per_air[*air].vk.params.width.total_width())
-                    .sum::<usize>();
-                ensure!(
-                    actual_optional == prune.padded_item_and_path_cells,
-                    "planned prune table cost differs from Join context"
-                );
-                let retained = prune
-                    .items
-                    .iter()
-                    .filter(|item| matches!(item, crate::pieces::Item::Open { .. }))
-                    .count();
-                println!(
-                    "{}",
-                    serde_json::json!({"stage":"prune_fit","index":n.index,"retained_items":retained,
-                "path_rows":prune.path_rows,"item_and_path_cells":actual_optional,"padded_main_cells":cells,
-                "before":n.children[0].after,"after":n.after})
-                );
-            }
-            timings.measure("prove", || key.prove_ctx(ctx))
-        },
-    )
-}
-
-fn join_proof(
-    run: &Path,
-    n: &JoinJob,
-    stage: &str,
-    timings: &Job,
-    (first, recursive): &(vlean_join::JoinKey, vlean_join::JoinKey),
-    prove: impl FnOnce(
-        &vlean_join::JoinKey,
-        &[Proof<SC>],
-        Mode<'_>,
-        Option<&crate::pieces::Prune>,
-    ) -> Result<Proof<SC>>,
-) -> Result<bool> {
     let join_path = run.join("joins").join(format!("{}.proof", n.index));
     let preview_path_for_job = preview_path(run, n.layer, n.before, n.after);
     let dest = match stage {
         "early-join" => preview_path_for_job.clone(),
         _ => join_path,
     };
-    let key = if n.layer == 1 { first } else { recursive };
+    let (first, recursive) = timings.measure("keygen", vlean_join::generate_keys)?;
+    let key = if n.layer == 1 { &first } else { &recursive };
     let vk = key.proving_key().get_vk();
     let before = digest(n.before)?;
     let after = digest(n.after)?;
     let check =
-        |x: &Proof<SC>| vlean_join::verify_claimed_roots(first, recursive, x, before, after);
+        |x: &Proof<SC>| vlean_join::verify_claimed_roots(&first, &recursive, x, before, after);
     ensure_proof(&dest, &vk, check, timings, || {
         if stage == "join" && preview_path_for_job.exists() {
             if let Ok(p) = timings.measure("input_read", || proof(&vk, &preview_path_for_job)) {
@@ -708,36 +601,46 @@ fn join_proof(
                 })
                 .collect::<Result<Vec<_>>>()
         })?;
-        if let Some(prune) = &n.prune {
+        let ctx = if let Some(prune) = &n.prune {
             let prune: crate::pieces::Prune =
                 timings.measure("descriptor_read", || prune.read(run))?;
-            use crate::pieces::Item;
-            let opened = prune
-                .items
-                .iter()
-                .filter_map(|x| match x {
-                    Item::Open { digest: d, path } => {
-                        Some(digest(*d).and_then(|d| Ok((d, levels(path)?))))
-                    }
-                    _ => None,
-                })
-                .collect::<Result<Vec<_>>>()?;
-            let mut cursor = opened.iter();
-            let items = prune
-                .items
-                .iter()
-                .map(|x| match x {
+            timings.measure("trace", || {
+                use crate::pieces::Item;
+                let opened = prune
+                    .items.iter().filter_map(|x| match x {
+                        Item::Open { digest: d, path } => Some(digest(*d).and_then(|d| Ok((d, levels(path)?)))),
+                        _ => None,
+                    }).collect::<Result<Vec<_>>>()?;
+                let mut cursor = opened.iter();
+                let items = prune.items.iter().map(|x| match x {
                     Item::Branch => vlean_prove::Item::Branch,
                     Item::Open { .. } => {
                         let (d, path) = cursor.next().unwrap();
                         vlean_prove::Item::Open(*d, path)
                     }
-                })
-                .collect::<Vec<_>>();
-            prove(key, &children, Mode::Rearrange(&items), Some(&prune))
+                }).collect::<Vec<_>>();
+                let ctx = key.proving_ctx(&children, Mode::Rearrange(&items))?;
+                let pk = key.proving_key();
+                let cells = ctx.per_trace.iter().map(|(i, t)| {
+                    let w = &pk.per_air[*i].vk.params.width;
+                    t.height() * (w.common_main + w.cached_mains.iter().sum::<usize>())
+                }).sum::<usize>();
+                let actual_optional = ctx.per_trace.iter().filter(|(air, _)| matches!(air, 43 | 44))
+                    .map(|(air, t)| t.height() * pk.per_air[*air].vk.params.width.total_width())
+                    .sum::<usize>();
+                ensure!(
+                    actual_optional == prune.padded_item_and_path_cells,
+                    "planned prune table cost differs from Join context"
+                );
+                println!("{}", serde_json::json!({"stage":"prune_fit","index":n.index,"retained_items":opened.len(),
+                    "path_rows":prune.path_rows,"item_and_path_cells":actual_optional,"padded_main_cells":cells,
+                    "before":n.children[0].after,"after":n.after}));
+                Ok(ctx)
+            })?
         } else {
-            prove(key, &children, Mode::Replace(&[]), None)
-        }
+            timings.measure("trace", || key.proving_ctx(&children, Mode::Replace(&[])))?
+        };
+        timings.measure("prove", || key.prove_ctx(ctx))
     })
 }
 
@@ -761,10 +664,14 @@ fn worker(
         return crate::rearrange::worker(run, timings);
     }
     let load_batch = |id: &String| -> Result<BatchJob> {
-        let job = timings.measure("descriptor_read", || BatchJob::load(run, &Id(id.clone())))?;
+        let job: BatchJob = timings.measure("descriptor_read", || Id(id.clone()).read(run))?;
         ensure!(
             job.allows_scope(stage, ids.len(), mib),
             "scope memory limit exceeds the plan budget or is zero"
+        );
+        ensure!(
+            job.key == certificates::key(&digest(job.import_root)?, &digest(job.export_root)?),
+            "job certificate key"
         );
         Ok(job)
     };
@@ -1623,7 +1530,6 @@ mod cut_plan {
         let k = vlean_circuit::KernelCircuit::new();
         let (_, vk) = k.keygen(&Engine::new(app_params_with_100_bits_security(24)));
         let budget = Budget {
-            cuda_mib: None,
             rows: 256,
             memory_mib: 256,
         };
@@ -1677,7 +1583,6 @@ mod cut_plan {
             &input,
             &coverage,
             Budget {
-                cuda_mib: None,
                 rows: 12,
                 memory_mib: 10240,
             },

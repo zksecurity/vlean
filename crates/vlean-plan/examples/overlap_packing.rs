@@ -13,7 +13,6 @@ fn main() -> Result<()> {
     let run = Path::new(&args[1]);
     fs::create_dir_all(run)?;
     let budget = Budget {
-        cuda_mib: None,
         rows: args[2].parse()?,
         memory_mib: args[3].parse()?,
     };

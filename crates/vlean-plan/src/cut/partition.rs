@@ -232,7 +232,6 @@ mod tests {
         let expected = partition(
             &c,
             Budget {
-                cuda_mib: None,
                 rows: 2500,
                 memory_mib: 10240,
             },

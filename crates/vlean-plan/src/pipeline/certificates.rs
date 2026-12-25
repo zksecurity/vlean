@@ -104,7 +104,11 @@ fn decode_checked(
     )?)
 }
 
-fn matching_check(dest: &Path, max_rows: u64, binding: Option<[u8; 32]>) -> Result<Check> {
+pub(super) fn read_ordinary(
+    dest: &Path,
+    max_rows: u64,
+    binding: Option<[u8; 32]>,
+) -> Result<Certificate> {
     let check = open_check(dest)?;
     ensure!(
         dest.file_stem()
@@ -113,25 +117,6 @@ fn matching_check(dest: &Path, max_rows: u64, binding: Option<[u8; 32]>) -> Resu
             && check.rows <= max_rows,
         "certificate sidecar does not match the job"
     );
-    Ok(check)
-}
-
-/// Check that a certificate is present and matches its job, without reading its contents.
-pub(super) fn check_present(dest: &Path, max_rows: u64, binding: Option<[u8; 32]>) -> Result<()> {
-    let check = matching_check(dest, max_rows, binding)?;
-    ensure!(
-        wire::open_input(dest)?.metadata()?.len() == check.bytes,
-        "certificate size differs from its sidecar"
-    );
-    Ok(())
-}
-
-pub(super) fn read_ordinary(
-    dest: &Path,
-    max_rows: u64,
-    binding: Option<[u8; 32]>,
-) -> Result<Certificate> {
-    let check = matching_check(dest, max_rows, binding)?;
     let cert = read_checked(dest, |digest, bytes| {
         (digest, bytes) == (check.digest, check.bytes)
     })?;

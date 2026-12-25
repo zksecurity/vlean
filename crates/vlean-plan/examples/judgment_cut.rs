@@ -121,15 +121,7 @@ fn main() -> Result<()> {
             result["pieces"] = json!([profile(&c, &full)]);
         } else {
             let start = Instant::now();
-            let pieces = split(
-                &c,
-                Budget {
-                    cuda_mib: None,
-                    rows,
-                    memory_mib,
-                },
-                &costs,
-            )?;
+            let pieces = split(&c, Budget { rows, memory_mib }, &costs)?;
             let certs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
             let combined = glue(&certs)?;
             ensure!(
@@ -146,15 +138,7 @@ fn main() -> Result<()> {
         return Ok(());
     }
     let start = Instant::now();
-    let pieces = split(
-        &c,
-        Budget {
-            cuda_mib: None,
-            rows,
-            memory_mib,
-        },
-        &costs,
-    )?;
+    let pieces = split(&c, Budget { rows, memory_mib }, &costs)?;
     let cut_seconds = start.elapsed().as_secs_f64();
     let certs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
     let combined = glue(&certs)?;

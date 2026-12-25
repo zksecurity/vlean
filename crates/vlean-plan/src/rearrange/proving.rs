@@ -53,7 +53,6 @@ pub fn prove(
         "input roots or kind changed while reading {input:?}"
     );
     Budget {
-        cuda_mib: None,
         rows: 1,
         memory_mib: MEMORY_MIB,
     }

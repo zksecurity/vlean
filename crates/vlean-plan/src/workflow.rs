@@ -29,8 +29,6 @@ struct Binding {
     rows: u64,
     memory_mib: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    cuda_mib: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     record_rows: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     registry: Option<RegistryBinding>,
@@ -197,37 +195,6 @@ struct PlanStamp {
     recovery: Recovery,
 }
 
-/// Read the plan index and every job file against their checksums.
-fn checked_plan(work: &Path) -> Result<(PlanStamp, StoredPlan)> {
-    let (plan_file, stamp_path) = (work.join("plan.json"), work.join("plan.sha256"));
-    let stamp = read::<PlanStamp>(&stamp_path)
-        .wrap_err_with(|| format!("read plan checksum {stamp_path:?}"))?;
-    ensure!(
-        checksum(&plan_file)? == stamp.plan,
-        "plan index checksum differs"
-    );
-    let plan = pipeline::load(work)?;
-    plan.check_job_files(work)?;
-    Ok((stamp, plan))
-}
-
-/// The finished plan of a bound run. The caller holds the run lock.
-pub(crate) fn finished_plan(work: &Path) -> Result<StoredPlan> {
-    let path = work.join("binding.json");
-    let binding: Binding = read(&path).wrap_err_with(|| format!("read plan binding {path:?}"))?;
-    let (_, plan) = checked_plan(work)?;
-    ensure!(
-        (binding.rows, binding.memory_mib, binding.cuda_mib)
-            == (
-                plan.budget.rows,
-                plan.budget.memory_mib,
-                plan.budget.cuda_mib
-            ),
-        "plan budget differs from its binding"
-    );
-    Ok(plan)
-}
-
 #[derive(Deserialize, Serialize)]
 struct PendingRecovery {
     binding: Binding,
@@ -257,7 +224,6 @@ pub unsafe fn prepare_worker(
         ensure!(scope_mib > 0, "invalid planning scope budget");
         pipeline::check_scope(&scope, scope_mib)?;
         let budget = Budget {
-            cuda_mib: config.cuda_mib,
             rows: config.rows,
             memory_mib: config.memory_mib,
         };
@@ -473,7 +439,6 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         initial: base.after,
         rows: budget.rows,
         memory_mib: budget.memory_mib,
-        cuda_mib: budget.cuda_mib,
         record_rows,
         registry: registry.map(RegistryBinding::new).transpose()?,
     };
@@ -492,7 +457,6 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             (binding.initial != previous.initial, "initial tree"),
             (binding.rows != previous.rows, "row budget"),
             (binding.memory_mib != previous.memory_mib, "memory budget"),
-            (binding.cuda_mib != previous.cuda_mib, "CUDA budget"),
             (
                 binding.record_rows != previous.record_rows,
                 "--record-rows limit",
@@ -544,7 +508,16 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     let stage_start = Instant::now();
     let plan_file = work.join("plan.json");
     let stamp_path = work.join("plan.sha256");
-    let cached = same.then(|| checked_plan(work).map(|(stamp, _)| stamp));
+    let cached = same.then(|| -> Result<PlanStamp> {
+        let stamp = read::<PlanStamp>(&stamp_path)
+            .wrap_err_with(|| format!("read plan checksum {stamp_path:?}"))?;
+        ensure!(
+            checksum(&plan_file)? == stamp.plan,
+            "plan index checksum differs"
+        );
+        pipeline::load(work)?.check_job_files(work)?;
+        Ok(stamp)
+    });
     let save_state = |recovery: &Recovery| -> Result<()> {
         write(
             &stamp_path,

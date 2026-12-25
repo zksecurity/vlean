@@ -236,7 +236,6 @@ fn partial_public_block_is_rejected_at_the_plan_boundary() -> Result<()> {
         &fixture,
         &records,
         Budget {
-            cuda_mib: None,
             rows: 10_000,
             memory_mib: 2048,
         },

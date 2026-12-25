@@ -943,7 +943,7 @@ impl Queue<'_> {
                 && descriptor.kernel_shape == b.kernel_shape
                 && b.kernel_shape.is_none_or(|shape| {
                     shape.gkr_leaves.is_power_of_two()
-                        && descriptor.budget.batch_mib(shape.padded_cells) == b.estimate_mib
+                        && Budget::padded_mib(shape.padded_cells) == b.estimate_mib
                 }),
             "invalid batch cost for job {}",
             b.index
@@ -2239,7 +2239,6 @@ mod tests {
             weighted: true,
         };
         let budget = super::Budget {
-            cuda_mib: None,
             rows: 250_000,
             memory_mib: 10240,
         };
@@ -2518,7 +2517,6 @@ mod tests {
             weighted: true,
         };
         let budget = super::Budget {
-            cuda_mib: None,
             rows: 1_000_000,
             memory_mib: 32_768,
         };

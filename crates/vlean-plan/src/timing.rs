@@ -66,8 +66,7 @@ const PHASES: [&str; 8] = [
     "output_write",
 ];
 
-/// Wall and processor time of one job, by phase.
-pub struct Job {
+pub(crate) struct Job {
     start: Instant,
     before: Usage,
     phases: RefCell<BTreeMap<&'static str, Phase>>,
@@ -87,7 +86,7 @@ impl Job {
         }
     }
 
-    pub fn measure<T>(&self, name: &'static str, f: impl FnOnce() -> T) -> T {
+    pub(crate) fn measure<T>(&self, name: &'static str, f: impl FnOnce() -> T) -> T {
         let start = Instant::now();
         let before = usage(libc::RUSAGE_SELF).0;
         let result = f();
@@ -104,22 +103,7 @@ impl Job {
         phase.usage.add(delta);
     }
 
-    pub(crate) fn seconds(&self) -> BTreeMap<&'static str, f64> {
-        let phases = self.phases.borrow();
-        phases.iter().map(|(name, p)| (*name, p.seconds)).collect()
-    }
-
     pub(crate) fn report(self, stage: &str, index: usize, created: Option<bool>, scope: &Path) {
-        println!("{}", self.summary(stage, index, created, scope));
-    }
-
-    pub(crate) fn summary(
-        self,
-        stage: &str,
-        index: usize,
-        created: Option<bool>,
-        scope: &Path,
-    ) -> serde_json::Value {
         let seconds = self.start.elapsed().as_secs_f64();
         let (end, rss_kib) = usage(libc::RUSAGE_SELF);
         let children = usage(libc::RUSAGE_CHILDREN).0;
@@ -129,16 +113,19 @@ impl Job {
         let scope_peak = std::fs::read_to_string(scope.join("memory.peak"))
             .ok()
             .and_then(|s| s.trim().parse::<u64>().ok());
-        serde_json::json!({
-            "event": "job", "stage": stage, "index": index,
-            "created": created, "success": created.is_some(),
-            "seconds": seconds, "phases": phases,
-            "other_seconds": (seconds - accounted).max(0.0),
-            "user_seconds": usage.user_seconds, "system_seconds": usage.system_seconds,
-            "minor_faults": usage.minor_faults, "major_faults": usage.major_faults,
-            "child_usage": children,
-            "peak_rss_bytes": rss_kib * 1024, "scope_peak_bytes": scope_peak,
-        })
+        println!(
+            "{}",
+            serde_json::json!({
+                "event": "job", "stage": stage, "index": index,
+                "created": created, "success": created.is_some(),
+                "seconds": seconds, "phases": phases,
+                "other_seconds": (seconds - accounted).max(0.0),
+                "user_seconds": usage.user_seconds, "system_seconds": usage.system_seconds,
+                "minor_faults": usage.minor_faults, "major_faults": usage.major_faults,
+                "child_usage": children,
+                "peak_rss_bytes": rss_kib * 1024, "scope_peak_bytes": scope_peak,
+            })
+        );
     }
 }
 

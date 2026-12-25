@@ -52,9 +52,6 @@ impl std::error::Error for UncoveredDeclaration {}
 pub struct Budget {
     pub rows: u64,
     pub memory_mib: u64,
-    /// Device budget for offline K proofs. The host only prepares traces in this mode.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cuda_mib: Option<u64>,
 }
 impl Budget {
     #[cfg(test)]
@@ -98,47 +95,6 @@ impl Budget {
     pub(crate) fn shape_mib(shape: crate::cut::KernelShape) -> u64 {
         Self::padded_mib(shape.padded_cells).max(Self::gkr_mib(shape.gkr_leaves))
     }
-    /// Initial host estimate for a serial batch with device proving. The
-    /// 196M-cell Init job used 3.7 GiB of RSS. Reserve 28 bytes per cell
-    /// plus 2 GiB for certificate decoding, maps, keys and runtime overhead.
-    fn trace_mib(cells: u64) -> u64 {
-        2048u64.saturating_add(cells.saturating_mul(28).div_ceil(1 << 20))
-    }
-
-    pub(crate) fn batch_mib(self, cells: u64) -> u64 {
-        if self.cuda_mib.is_some() {
-            Self::trace_mib(cells)
-        } else {
-            Self::padded_mib(cells)
-        }
-    }
-
-    /// Use the pinned CUDA backend's default cache and zerocheck settings.
-    /// The plan lacks per-AIR rotation and scratch counts. Charge every
-    /// column for rotations and use the backend's full temporary allowance.
-    fn device_mib(shape: crate::cut::KernelShape) -> u64 {
-        use openvm_stark_backend::{
-            memory_metering::{ProvingMemoryConfig, ProvingMemoryCounts},
-            StarkEngine,
-        };
-        use openvm_stark_sdk::config::app_params_with_100_bits_security;
-        static MODEL: std::sync::OnceLock<ProvingMemoryConfig> = std::sync::OnceLock::new();
-        let model = MODEL.get_or_init(|| {
-            let params = app_params_with_100_bits_security(24);
-            let save = params.log_blowup == 1;
-            let engine = vlean_circuit::Engine::new(params);
-            ProvingMemoryConfig::from_protocol_config(engine.config(), false, false, save)
-        });
-        let counts = ProvingMemoryCounts::new(
-            shape.padded_cells as usize,
-            0,
-            Self::interaction_slots(shape) as usize,
-            0,
-        );
-        // Includes a reserve for the resident key, driver and pool fragmentation.
-        2048 + (model.estimate(counts).total as u64).div_ceil(1 << 20)
-    }
-
     /// Check a measured K shape: first the interaction bound, which no budget lifts
     /// (`ProofLimit`), then its estimated memory, padded cells and GKR floor (`BudgetLimit`).
     pub(crate) fn check_shape(self, shape: crate::cut::KernelShape) -> Result<()> {
@@ -150,21 +106,6 @@ impl Budget {
                 Self::INTERACTION_BOUND
             ))
             .into());
-        }
-        if let Some(device) = self.cuda_mib {
-            let host = Self::trace_mib(shape.padded_cells);
-            if host > self.memory_mib {
-                return Err(BudgetLimit(format!(
-                    "K trace needs an estimated {host} MiB of host RAM within a {} MiB budget",
-                    self.memory_mib
-                ))
-                .into());
-            }
-            let estimate = Self::device_mib(shape);
-            if estimate > device {
-                return Err(BudgetLimit(format!("K proving needs an estimated {estimate} MiB of device memory within a {device} MiB CUDA budget")).into());
-            }
-            return Ok(());
         }
         let reserve = Self::shape_mib(shape);
         if reserve > self.memory_mib {
@@ -190,12 +131,6 @@ impl Budget {
             self.rows > 0 && self.memory_mib > 0,
             "invalid proving budget"
         );
-        if let Some(device) = self.cuda_mib {
-            ensure!(
-                device > 2048 && self.memory_mib > 2048,
-                "offline CUDA proving requires more than 2048 MiB each of host and device memory"
-            );
-        }
         let minimum = Work::default().mib();
         ensure!(
             self.memory_mib >= minimum,
@@ -222,7 +157,7 @@ impl Budget {
         let mut high = self.rows.min(1 << 24);
         while low < high {
             let mid = low + (high - low).div_ceil(2);
-            if Work::new(mid, 0).fits(self) {
+            if Work::new(mid, 0).mib() <= self.memory_mib {
                 low = mid;
             } else {
                 high = mid - 1;
@@ -259,23 +194,16 @@ impl Work {
         )
     }
 
-    fn cells(self) -> u64 {
-        // Calibrated against the mixed Init traces in DESIGN.md section 10.15.
-        1_000_000u64
-            .saturating_add(self.rows.saturating_mul(160))
-            .saturating_add(self.expressions.saturating_mul(256))
-    }
-
     fn mib(self) -> u64 {
-        Budget::padded_mib(self.cells())
+        // Calibrated against the mixed Init traces in DESIGN.md section 10.15.
+        let cells = 1_000_000u64
+            .saturating_add(self.rows.saturating_mul(160))
+            .saturating_add(self.expressions.saturating_mul(256));
+        Budget::padded_mib(cells)
     }
 
     fn fits(self, budget: Budget) -> bool {
-        self.rows <= budget.rows
-            && match budget.cuda_mib {
-                Some(device) => Budget::trace_mib(self.cells()) <= budget.memory_mib.min(device),
-                None => self.mib() <= budget.memory_mib,
-            }
+        self.rows <= budget.rows && self.mib() <= budget.memory_mib
     }
 }
 
@@ -920,21 +848,8 @@ pub fn estimate_plan(plan: &Plan) -> Result<serde_json::Value> {
 mod tests {
     use super::*;
     #[test]
-    fn offline_fit_checks_host_device_and_interactions_independently() {
-        let budget = Budget { rows: 1<<24, memory_mib: 28_672, cuda_mib: Some(29_696) };
-        let shape = crate::cut::KernelShape { padded_cells:384_340_000, interaction_slots:89_200_000, gkr_leaves:1<<27 };
-        assert!(budget.check_shape(shape).is_ok());
-        assert!(Budget{cuda_mib:None, ..budget}.check_shape(shape).is_err());
-        assert!(Budget{cuda_mib:Some(4096), ..budget}.check_shape(shape).is_err());
-        assert!(Budget{memory_mib:4096, ..budget}.check_shape(shape).is_err());
-        let oversized = crate::cut::KernelShape{interaction_slots: Budget::INTERACTION_BOUND, ..shape};
-        assert!(budget.check_shape(oversized).unwrap_err().is::<ProofLimit>());
-    }
-
-    #[test]
     fn memory_budget_covers_observed_padding_residual() {
         let budget = Budget {
-            cuda_mib: None,
             rows: 700_826,
             memory_mib: 10_240,
         };
@@ -975,7 +890,6 @@ mod tests {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/NestedAdmission.ndjson");
         // Below every runner's memory: `Budget::validate` refuses a budget above the host's.
         let budget = Budget {
-            cuda_mib: None,
             rows: 100,
             memory_mib: 2048,
         };
@@ -1016,7 +930,6 @@ mod tests {
         let src = dir.join("../../tests/lean/PhaseA.ndjson");
         let records = records(&[dir.join("tests/data/phase-a.ndjson")])?;
         let budget = Budget {
-            cuda_mib: None,
             rows: 80,
             memory_mib: 2048,
         };
@@ -1056,7 +969,6 @@ mod tests {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
         let src = dir.join("../../tests/lean/PhaseA.ndjson");
         let budget = Budget {
-            cuda_mib: None,
             rows: 80,
             memory_mib: 2048,
         };
@@ -1092,7 +1004,6 @@ mod tests {
         let mut r = records(&[dir.join("tests/data/phase-a.ndjson")])?;
         r.fail("baseProof")?;
         let budget = Budget {
-            cuda_mib: None,
             rows: 80,
             memory_mib: 2048,
         };

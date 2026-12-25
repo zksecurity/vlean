@@ -21,7 +21,7 @@ const LIMIT: u64 = 1 << 30;
 pub(super) struct Id(pub(super) String);
 
 impl Id {
-    pub(super) fn path(&self, run: &Path) -> Result<PathBuf> {
+    fn path(&self, run: &Path) -> Result<PathBuf> {
         ensure!(
             self.0.len() == 64
                 && self

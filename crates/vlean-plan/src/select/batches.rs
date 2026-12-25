@@ -234,7 +234,6 @@ fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usiz
     // than a few large declarations do. Only discount proposals. Recording,
     // shape checks and bisection still decide what can actually be proved.
     let target = Budget {
-        cuda_mib: budget.cuda_mib,
         rows: budget.rows.saturating_mul(88) / 100,
         memory_mib: 1700 + budget.memory_mib.saturating_sub(1700).saturating_mul(88) / 100,
     };
@@ -2154,7 +2153,7 @@ impl<'a> Consumer<'a> {
             batch.indices,
             batch.imports,
             batch.rows,
-            recorder.budget.batch_mib(batch.shape.padded_cells),
+            Budget::padded_mib(batch.shape.padded_cells),
             None,
             ready,
             Some(batch.shape),
@@ -3154,7 +3153,6 @@ mod record_tests {
         let mut source = Source::new(&export)?;
         let units = units(&source, &Coverage::default())?;
         let budget = Budget {
-            cuda_mib: None,
             rows: 250_000,
             memory_mib: 10_240,
         };
@@ -3220,7 +3218,6 @@ mod record_tests {
     #[test]
     fn the_interaction_bound_is_refused_before_any_memory_comparison() {
         let budget = |memory_mib| Budget {
-            cuda_mib: None,
             rows: 1 << 24,
             memory_mib,
         };
@@ -3265,7 +3262,6 @@ mod record_tests {
             .expect("the Rose block");
         assert!(!cut_jobs::may_split(&units[rose], &source));
         let budget = Budget {
-            cuda_mib: None,
             rows: 250_000,
             memory_mib: 65_536,
         };
@@ -3285,7 +3281,6 @@ mod record_tests {
         // The recorder refuses the whole block (no cut, no retry) when it is over the row
         // budget, with its measured shape.
         let small = Budget {
-            cuda_mib: None,
             rows: 100,
             memory_mib: 10_240,
         };
@@ -3323,7 +3318,6 @@ mod record_tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir(&dir)?;
         let budget = Budget {
-            cuda_mib: None,
             rows: 12,
             memory_mib: 10_240,
         };
@@ -3428,7 +3422,6 @@ mod record_tests {
             0,
             &[0, 0],
             Budget {
-                cuda_mib: None,
                 rows: 250_000,
                 memory_mib: 10_240,
             },
@@ -3447,7 +3440,6 @@ mod record_tests {
     #[test]
     fn a_large_singleton_reserves_space_for_its_cut() {
         let budget = Budget {
-            cuda_mib: None,
             rows: 1_000_000,
             memory_mib: 28_000,
         };
@@ -3483,7 +3475,6 @@ mod record_tests {
                 0,
                 selected,
                 Budget {
-                    cuda_mib: None,
                     rows: 250_000,
                     memory_mib: 10_240,
                 },

@@ -17,7 +17,6 @@ pub fn run() -> Result<()> {
     let mut mode = Mode::Strict;
     let mut fork_workers = false;
     let mut budget = Budget {
-        cuda_mib: None,
         rows: 250_000,
         memory_mib: 10_240,
     };

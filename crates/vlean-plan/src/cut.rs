@@ -810,7 +810,6 @@ mod tests {
         let cert = Source::new(&path)?.emit(&[2], 100_000)?;
         let checked = vlean_refcheck::check(&cert)?;
         let budget = Budget {
-            cuda_mib: None,
             rows: 12,
             memory_mib: 10_240,
         };
@@ -868,7 +867,6 @@ mod tests {
             let pieces = split(
                 &c,
                 Budget {
-                    cuda_mib: None,
                     rows,
                     memory_mib: 10240,
                 },
@@ -894,7 +892,6 @@ mod tests {
         let error = split(
             &c,
             Budget {
-                cuda_mib: None,
                 rows: 1,
                 memory_mib: 1700,
             },
@@ -980,7 +977,6 @@ mod corpus {
         let pieces = split(
             &c,
             Budget {
-                cuda_mib: None,
                 rows: (c.rules.len() / 4) as u64,
                 memory_mib: 10240,
             },
@@ -1027,7 +1023,6 @@ mod corpus {
                 let pieces = split_measured(
                     &c,
                     Budget {
-                        cuda_mib: None,
                         rows: rows as u64,
                         memory_mib: 10240,
                     },
@@ -1295,7 +1290,6 @@ mod cycle {
             };
             let err = crate::assemble(
                 Budget {
-                    cuda_mib: None,
                     rows: 1,
                     memory_mib: 2048,
                 },

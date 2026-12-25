@@ -246,7 +246,6 @@ fn a_registry_changes_batches_but_not_what_is_checked() -> Result<()> {
     let one = tmp.registry(&input, "one.vreg", 1)?;
     let many = tmp.registry(&input, "many.vreg", 3)?;
     let budget = Budget {
-        cuda_mib: None,
         rows: 12_000,
         memory_mib: 4096,
     };
@@ -315,7 +314,6 @@ fn a_registry_of_another_export_is_an_error() -> Result<()> {
     let input = fixture("PhaseA.ndjson");
     let good = tmp.registry(&input, "good.vreg", 1)?;
     let budget = Budget {
-        cuda_mib: None,
         rows: 80,
         memory_mib: 2048,
     };
@@ -359,7 +357,6 @@ fn a_registry_of_another_export_is_an_error() -> Result<()> {
 fn groups_ahead_of_their_providers_still_cover_every_unit() -> Result<()> {
     let input = fixture("PhaseA.ndjson");
     let budget = Budget {
-        cuda_mib: None,
         rows: 80,
         memory_mib: 2048,
     };
@@ -450,7 +447,6 @@ fn export_order_selections_still_use_the_pinned_graph() -> Result<()> {
     let input = fixture("PhaseA.ndjson");
     let path = tmp.registry(&input, "phase.vreg", 2)?;
     let budget = Budget {
-        cuda_mib: None,
         rows: 256,
         memory_mib: 2048,
     };
@@ -499,7 +495,6 @@ fn proposals_and_refills_stay_in_one_partition() -> Result<()> {
     assert!(stats.units > 2);
     let mut graph = Registry::open(&path, DIRECTORY_LIMIT)?;
     let budget = Budget {
-        cuda_mib: None,
         rows: 100_000,
         memory_mib: 4096,
     };
