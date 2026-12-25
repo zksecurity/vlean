@@ -156,6 +156,8 @@ Components:
 | `vlean-verify` | Reads publication layouts, authenticates claims and their trust premises, hashes a consumer’s kernel statement and checks exported declaration interfaces (sections 5.2 and 7.6). | Yes. |
 | `vlean-export` | Parses lean4export records and validates their structure and references. | Yes, for verifier statement binding (section 5.4). |
 | `vlean-import` | Reads lean4export output; computes addresses, info digests and axiom sets with `vlean-hash`. | No. |
+| `vlean-dag` | Portable derivation graph format and table access. | No. |
+| `vlean-record` | Import, derivation recording, graph construction and per-unit decoding. | No. |
 | `vlean-plan` | Batch selection and ordering, roots, paths, manifest and scoped proving pipeline (section 7.8). | No. |
 | `vlean-cli` | The `vlean` binary, command dispatch and Lake challenge adapter. | Yes for consumer checks. |
 | `vlean-coverage` | Measures and replays admission units for the planner. | No. |
@@ -764,19 +766,45 @@ member sequence against the input after omitting cores already in the base so th
 indivisible unit. A nested block's public members are its original types and constructors
 and all of its recursors, the auxiliary ones included.
 
+**Library recording.** The recorder can export one [derivation graph](crates/vlean-dag/README.md)
+before any proof sizes are chosen. During replay it observes which earlier fact
+supplied each premise. A node identifies a rule row and its ordered providers.
+Equal rows with different providers share the row payload and retain distinct
+nodes. A rank-zero premise refers to a declaration symbol. The graph identifies
+the unit admitting that symbol separately. Units retain their full membership,
+including structural rows and mutual families. When several rows in a nested
+block publish facts for one another, they form a single group. Between groups,
+providers precede consumers. Membership and ordered roots
+let a reader reconstruct a unit without searching for a derivation.
+
+The file contains typed, fixed-stride tables with 64-bit logical IDs. The
+directory specifies the width of each field on disk. A consumer can read ranges
+of these tables independently of the Rust certificate representation. The
+recorder does not choose K proofs, enforce their row budgets or decide which
+shared nodes will occur in several proofs.
+
 **Batch selection.** By default the planner proposes contiguous ranges in export order
 using the expression-node counts of admission units. Given a derivation registry of
 the same export, it also considers resizing those ranges and grouping units that
-share rule rows. One greedy pass starts with providers. Another builds the groups
+share derivation nodes. One greedy pass starts with providers. Another builds the groups
 in reverse, starting with consumers so that units using a common derivation can
 meet before their providers are placed. It then tries moving units between groups
 in both directions, keeping each unit between its providers and consumers. The
-planner uses shared row IDs only to estimate costs. A change requires at least 2% fewer estimated
+planner estimates costs from unions of node IDs, sampling large graphs. A change requires at least 2% fewer estimated
 rows and no more estimated batches. The order of the leaves and the final root can
 change. A unit that needs a provider from a later group is retried in export order.
 
-The planner records each proposed batch in export
-context and replays its certificate to obtain the exact ordered imports and public
+With a registry, the planner checks the input digest and ordered unit names.
+It assembles each proposed certificate from the graph, coalescing objects by
+global ID and slots by symbol. It assigns disjoint admission rank intervals
+and redirects ranked premises to their retained providers. An import supplied
+within the group uses its admission rank. External imports keep rank zero.
+A shared step occurs once per certificate except where a structural row must
+be instantiated for a particular admission interval. Splitting across K proofs
+can repeat a step. The same lowering rebuilds a lost certificate from the pinned
+graph. Without a registry the planner records each candidate in export context.
+
+Both paths replay the certificate to obtain the exact ordered imports and public
 exports. It accepts a batch only if all external import cores occur in the initial tree
 or in earlier accepted batches. An over-budget batch is bisected unless the recorder
 can isolate a single dense unit in a streamed full export (section 7.8). Strict mode
@@ -2931,7 +2959,7 @@ limit), `--registry FILE.vreg` (optional derivation registry), and
 `--work-dir DIR` (default `EXPORT.work`, appending the suffix to the
 input path). The explicit row limit first records each unit separately and
 excludes units exceeding it. Units that pass can still pack together. When
-present the limit is part of the plan binding and disables registry-based grouping.
+present the limit is part of the plan binding and disables graph grouping and assembly.
 The registry checksum is also part of the binding when supplied. Use the same
 registry for planning and proving.
 Budgets are positive. Memory below the fixed K floor (1807 MiB, 1700 MiB plus a planning reserve of 1,000,000 cells at 112 bytes each) or above physical memory is a startup error (2). For a split declaration, each piece’s estimate uses its measured padded cell count and can fall below the planning floor. Lock the work directory during updates. A busy work directory exits 1. Bind the plan and recording cache to the export

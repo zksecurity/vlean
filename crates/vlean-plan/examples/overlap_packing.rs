@@ -1,5 +1,5 @@
 //! Compare the recorded sizes of contiguous and registry-packed plans.
-//! Plans, records and replays every batch. Nothing is proved.
+//! Builds and replays every proposed certificate. Nothing is proved.
 use eyre::{ensure, Result};
 use std::{fs, path::Path};
 use vlean_plan::{plan_selected_in, Budget, Coverage, Mode, Selection, WorkerLimit};

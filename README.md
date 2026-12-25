@@ -26,4 +26,4 @@ A declaration is identified by an address: a hash of its name and its value, bin
 
 ## Recording derivations
 
-[Build a shared derivation registry](crates/vlean-record/README.md) to record a Lean export, find rule rows shared across declarations, and replay individual terms. Pass `--registry library.vreg` to `vlean plan` and `vlean prove` to group declarations that share work.
+[Record a library](crates/vlean-record/README.md) once to produce a [derivation graph](crates/vlean-dag/README.md) shared across declarations. The graph contains no proof boundaries or row budgets. Give `vlean plan` and `vlean prove` the original export and `--registry library.vreg` to group declarations, assemble certificates from saved steps and replay them. Regenerate earlier `VLEANRG1` files from the original export to include premise edges.
