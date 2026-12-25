@@ -4,7 +4,7 @@ use vlean_hash::inductive::Member;
 
 fn coordinates(row: &mut Inputs, prefix: &str, member: Member) -> Result<()> {
     for (key, value) in ["role", "i", "j"].into_iter().zip(member.fields()) {
-        field(row, &format!("{prefix}{key}"), value)?;
+        field(row, Key::from(prefix).then(key), value)?;
     }
     Ok(())
 }
@@ -35,11 +35,11 @@ impl Witness {
                 .copied()
                 .ok_or_else(|| eyre!("missing absolute digest for interface: {node:?}"))
         };
-        let mut base = valid();
         for (&rank, group) in &hashes.interfaces {
             let Some(commitment) = group.opened_commitment() else {
                 continue;
             };
+            let mut base = valid();
             field(&mut base, "rank", rank)?;
             let mut opening = Opening {
                 expressions: BTreeMap::new(),
@@ -63,7 +63,7 @@ impl Witness {
                 field(&mut row, "i", member.i)?;
                 field(&mut row, "j", member.j)?;
                 for (i, &scalar) in item.fields.iter().enumerate().skip(1) {
-                    field(&mut row, &format!("field{i}"), scalar)?;
+                    field(&mut row, Key::from("field").index(i), scalar)?;
                 }
                 limbs(&mut row, "type", opening.expressions[&ty]);
                 for (&j, &rule) in &item.rules {
@@ -85,7 +85,10 @@ impl Witness {
                     info = hash::compress(&info, &digest);
                 }
                 limbs(&mut row, "rules", info);
-                self.row(&format!("interface-member-{}", member.role), row);
+                self.row(
+                    Key::from("interface-member-").index(member.role as usize),
+                    row,
+                );
                 let mut row = fold.clone();
                 field(&mut row, "position", i as u64)?;
                 coordinates(&mut row, "", member)?;
@@ -124,9 +127,16 @@ impl Witness {
                     _ => &[],
                 };
                 for (i, &child) in children.iter().enumerate() {
-                    limbs(&mut row, &format!("child{i}"), opening.expressions[&child]);
+                    limbs(
+                        &mut row,
+                        Key::from("child").index(i),
+                        opening.expressions[&child],
+                    );
                 }
-                self.row(&format!("interface-expression-{}", expr_kind(expr)), row);
+                self.row(
+                    Key::from("interface-expression-").index(expr_kind(expr) as usize),
+                    row,
+                );
             }
         }
         Ok(())

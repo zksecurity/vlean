@@ -20,7 +20,7 @@ use vlean_circuit::{
 };
 
 use super::{
-    eval::{GroupWitness, Inputs, Records, SpecWitness},
+    eval::{input, Entry, GroupWitness, Inputs, Key, Records, Rows, SpecWitness},
     hash_witness::{DirectBlock, Hashes, Node},
     normalize::{self, digest, expr_kind, level_kind, slot_kind},
     poseidon::{CompactTraces, PoseidonRequests},
@@ -39,23 +39,25 @@ mod interfaces;
 mod names;
 
 fn valid_with_capacity(extra: usize) -> Inputs {
-    let mut row = Inputs::with_capacity_and_hasher(extra + 1, Default::default());
-    row.insert("valid".into(), F::ONE);
+    let mut row = Inputs::with_capacity(extra + 1);
+    row.insert("valid", F::ONE);
     row
 }
 
 fn valid() -> Inputs {
-    valid_with_capacity(0)
+    // Room for a few fields and a digest.
+    valid_with_capacity(15)
 }
 
-fn field(row: &mut Inputs, key: &str, n: u64) -> Result<()> {
-    row.insert(key.into(), integer(n)?);
+fn field(row: &mut Inputs, key: impl Into<Key>, n: u64) -> Result<()> {
+    row.insert(key, integer(n)?);
     Ok(())
 }
 
-fn limbs(row: &mut Inputs, key: &str, d: Digest) {
+fn limbs(row: &mut Inputs, key: impl Into<Key>, d: Digest) {
+    let prefix = key.into().then(".");
     for (i, x) in d.into_iter().enumerate() {
-        row.insert(format!("{key}.{i}"), x);
+        row.insert(prefix.index(i), x);
     }
 }
 
@@ -70,7 +72,7 @@ fn input_fields(row: &mut Inputs, fields: &vlean_cert::Fields) -> Result<()> {
     for (key, field) in fields {
         match *field {
             Field::Integer(n) => {
-                row.insert(key.clone(), integer(n)?);
+                row.insert(key, integer(n)?);
             }
             Field::Digest(d) => limbs(row, key, digest(d)?),
             Field::Digests(_) => (),
@@ -105,7 +107,7 @@ impl Set {
 #[derive(Default)]
 struct Witness {
     name_parts: FxHashMap<(Digest, u64, vlean_cert::NameComponent), Digest>,
-    rows: BTreeMap<String, Vec<Inputs>>,
+    rows: FxHashMap<Key, Rows>,
     records: Records,
     public: BTreeMap<String, Vec<F>>,
     sets: FxHashMap<Id, Set>,
@@ -115,43 +117,38 @@ struct Witness {
 }
 
 impl Witness {
-    fn row(&mut self, name: &str, row: Inputs) {
-        if let Some(rows) = self.rows.get_mut(name) {
-            rows.push(row);
-        } else {
-            self.rows.insert(name.into(), vec![row]);
-        }
+    fn row(&mut self, name: impl Into<Key>, row: Inputs) {
+        self.rows.entry(name.into()).or_default().push(&row);
     }
 
+    /// Record the message of a stored entry and return its row.
     fn store(
         &mut self,
-        name: &str,
         bus: Bus,
         id: Id,
         fields: &[&str],
         scalars: &[u64],
         digests: &[(&str, Digest)],
-    ) -> Result<()> {
-        let size = fields.len() + 8 * digests.len();
-        let mut row = valid_with_capacity(1 + size);
+    ) -> Result<Inputs> {
+        // Room for `seq` and the few columns callers add.
+        let mut row = valid_with_capacity(8 + fields.len() + 8 * digests.len());
         field(&mut row, "seq", if bus == Bus::Expr { id / 4 } else { id })?;
         assert_eq!(fields.len(), scalars.len());
-        let mut payload = Vec::with_capacity(size);
+        let header = row.len();
         for (&key, &n) in fields.iter().zip(scalars) {
-            let value = integer(n)?;
-            row.insert(key.into(), value);
-            payload.push(value);
+            field(&mut row, key, n)?;
         }
         for &(key, digest) in digests {
             limbs(&mut row, key, digest);
-            payload.extend(digest);
         }
+        let payload = row[header..].iter().map(|&(_, value)| value);
         self.records.insert((bus, integer(id)?), payload);
-        self.row(name, row);
-        Ok(())
+        Ok(row)
     }
 
     fn stores(&mut self, cert: &Certificate, hashes: &Hashes<'_>) -> Result<()> {
+        self.records
+            .reserve(2 * cert.stores.expressions.rows.len() + hashes.values.len());
         let mut private_exprs = FxHashMap::default();
         for row in &cert.stores.expressions.rows {
             use ExprNode::*;
@@ -183,8 +180,7 @@ impl Witness {
                     [scalars.len() as u64, 0, 0]
                 }
             };
-            self.store(
-                &format!("expression-{}", row.tag),
+            let mut stored = self.store(
                 Bus::Expr,
                 id,
                 &EXPR_FIELDS,
@@ -216,15 +212,10 @@ impl Witness {
                 },
             )?;
             private_exprs.insert(id, private);
-            let stored = self
-                .rows
-                .get_mut(&format!("expression-{}", row.tag))
-                .unwrap();
-            field(stored.last_mut().unwrap(), "private", u64::from(private))?;
-            self.records.insert(
-                (Bus::ExprPrivate, integer(id)?),
-                vec![F::from_bool(private)],
-            );
+            field(&mut stored, "private", u64::from(private))?;
+            self.row(Key::from("expression-").index(row.tag as usize), stored);
+            self.records
+                .insert((Bus::ExprPrivate, integer(id)?), [F::from_bool(private)]);
         }
         let mut flags: Vec<[bool; 2]> = Vec::with_capacity(cert.stores.levels.rows.len());
         for row in &cert.stores.levels.rows {
@@ -252,8 +243,7 @@ impl Witness {
                 ),
             };
             flags.push([zero, positive]);
-            self.store(
-                "level-store",
+            let stored = self.store(
                 Bus::Level,
                 row.seq,
                 &LEVEL_FIELDS,
@@ -267,6 +257,7 @@ impl Witness {
                 ],
                 &[],
             )?;
+            self.row("level-store", stored);
         }
         let array = |node: &ArrayNode| match *node {
             ArrayNode::Nil => [0, 0, 0],
@@ -275,26 +266,26 @@ impl Witness {
         for row in &cert.stores.expression_arrays.rows {
             let e = &row.node;
             let [snoc, prefix, entry] = array(&e.node);
-            self.store(
-                "expression-array-store",
+            let stored = self.store(
                 Bus::ExprArray,
                 row.seq,
                 &EA_FIELDS,
                 &[snoc, prefix, entry, e.len, e.lbr, e.fvb],
                 &[],
             )?;
+            self.row("expression-array-store", stored);
         }
         for row in &cert.stores.level_arrays.rows {
             let e = &row.node;
             let [snoc, prefix, entry] = array(&e.node);
-            self.store(
-                "level-array-store",
+            let stored = self.store(
                 Bus::LevelArray,
                 row.seq,
                 &LA_FIELDS,
                 &[snoc, prefix, entry, e.len, e.lpb],
                 &[],
             )?;
+            self.row("level-array-store", stored);
         }
         let exports: FxHashSet<_> = cert.declaration_exports().collect();
         let mut public_names = Vec::new();
@@ -302,8 +293,7 @@ impl Witness {
             let slot = &row.node;
             let rank = slot.role.admission_rank().unwrap_or(0);
             let private = slot.role.is_private();
-            self.store(
-                "slot-store",
+            let mut stored = self.store(
                 Bus::Slot,
                 row.seq,
                 &SLOT_FIELDS,
@@ -321,29 +311,23 @@ impl Witness {
                     ("address", hashes.values[&Node::Address(row.seq)]),
                 ],
             )?;
-            let slot_row = self.rows.get_mut("slot-store").unwrap().last_mut().unwrap();
-            field(slot_row, "private", u64::from(private))?;
+            field(&mut stored, "private", u64::from(private))?;
             self.records.insert(
                 (Bus::SlotPrivate, integer(row.seq)?),
-                vec![F::from_bool(private)],
+                [F::from_bool(private)],
             );
             if rank != 0 {
                 let scoped = self.name_components(&slot.name_components)?;
-                let slot_row = self.rows.get_mut("slot-store").unwrap().last_mut().unwrap();
-                field(slot_row, "macro-scoped", u64::from(scoped))?;
-                field(slot_row, "name-depth", slot.name_components.len() as u64)?;
+                field(&mut stored, "macro-scoped", u64::from(scoped))?;
+                field(&mut stored, "name-depth", slot.name_components.len() as u64)?;
             }
             if !private {
                 public_names.push((slot.name, row.seq));
             }
             if exports.contains(&row.seq) {
-                self.rows
-                    .get_mut("slot-store")
-                    .unwrap()
-                    .last_mut()
-                    .unwrap()
-                    .insert("exported".into(), F::ONE);
+                stored.insert("exported", F::ONE);
             }
+            self.row("slot-store", stored);
         }
         public_names.sort_unstable();
         for (name, slot) in public_names {
@@ -363,33 +347,38 @@ impl Witness {
                     field(&mut row, "bound", bound)?;
                     self.records.insert(
                         (Bus::OpenExprHash, integer(id)?),
-                        [integer(bound)?].into_iter().chain(hash).collect(),
+                        [integer(bound)?].into_iter().chain(hash),
                     );
-                    self.row(&format!("open-expression-{kind}"), row);
+                    self.row(Key::from("open-expression-").index(kind as usize), row);
                     continue;
                 }
                 Node::Expr(id) => {
                     let kind =
                         expr_kind(&cert.stores.expressions.rows[(id / 4) as usize].node.node);
                     if matches!(kind, vlean_circuit::store::NAT | vlean_circuit::store::STR) {
-                        self.records
-                            .insert((Bus::ExprHash, integer(id)?), hash.to_vec());
+                        self.records.insert((Bus::ExprHash, integer(id)?), hash);
                         continue;
                     }
-                    (Bus::ExprHash, id, format!("digest-expression-{kind}"))
+                    (
+                        Bus::ExprHash,
+                        id,
+                        Key::from("digest-expression-").index(kind as usize),
+                    )
                 }
                 Node::Level(id) => {
                     let kind = level_kind(&cert.stores.levels.rows[id as usize].node.node);
-                    (Bus::LevelHash, id, format!("digest-level-{kind}"))
+                    (
+                        Bus::LevelHash,
+                        id,
+                        Key::from("digest-level-").index(kind as usize),
+                    )
                 }
                 Node::Levels(id) => {
-                    self.records
-                        .insert((Bus::LevelsHash, integer(id)?), hash.to_vec());
+                    self.records.insert((Bus::LevelsHash, integer(id)?), hash);
                     continue;
                 }
                 Node::Address(id) => {
-                    self.records
-                        .insert((Bus::Address, integer(id)?), hash.to_vec());
+                    self.records.insert((Bus::Address, integer(id)?), hash);
                     let class = vlean_hash::reserved::nat_primitive_class(&hash);
                     let elim = matches!(
                         cert.slots.rows[id as usize].node.kind,
@@ -397,7 +386,7 @@ impl Witness {
                     );
                     self.records.insert(
                         (Bus::NatOp, integer(id)?),
-                        vec![F::from_u32(class), F::from_bool(elim)],
+                        [F::from_u32(class), F::from_bool(elim)],
                     );
                     continue;
                 }
@@ -406,10 +395,10 @@ impl Witness {
                     continue;
                 }
             };
-            self.records.insert((bus, integer(id)?), hash.to_vec());
+            self.records.insert((bus, integer(id)?), hash);
             let mut row = valid();
             field(&mut row, "id", id)?;
-            self.row(&name, row);
+            self.row(name, row);
         }
         self.interface_rows(hashes)?;
         for (&(id, total), &(prev, state)) in &hashes.chains {
@@ -441,9 +430,9 @@ impl Witness {
         let pack = |row: &mut Inputs, width: usize, data: &[u32]| -> Result<()> {
             for i in 0..width {
                 let word = data.get(i).copied().unwrap_or(0);
-                field(row, &format!("used{i}"), u64::from(i < data.len()))?;
-                field(row, &format!("digit{i}"), u64::from(word))?;
-                field(row, &format!("high{i}"), u64::from(word >= 0xe000))?;
+                field(row, Key::from("used").index(i), u64::from(i < data.len()))?;
+                field(row, Key::from("digit").index(i), u64::from(word))?;
+                field(row, Key::from("high").index(i), u64::from(word >= 0xe000))?;
             }
             Ok(())
         };
@@ -512,16 +501,19 @@ impl Witness {
         for (j, child) in children.into_iter().enumerate() {
             field(
                 &mut row,
-                &format!("child-ax{j}"),
+                Key::from("child-ax").index(j),
                 self.block_axioms[&(block, child)],
             )?;
             limbs(
                 &mut row,
-                &format!("child{j}"),
+                Key::from("child").index(j),
                 hashes.values[&Node::BlockExpr(block, child)],
             );
         }
-        self.row(&format!("block-digest-{}", expr_kind(expr)), row);
+        self.row(
+            Key::from("block-digest-").index(expr_kind(expr) as usize),
+            row,
+        );
         Ok(())
     }
 
@@ -564,22 +556,16 @@ impl Witness {
                 .and_then(|rows| rows.last())
                 .copied()
                 .unwrap_or_default();
-            self.store(
-                "axiom-set-store",
+            let mut stored = self.store(
                 Bus::AxiomSet,
                 id,
                 &["len", "open"],
                 &[len, u64::from(set.opening.is_some())],
                 &[("digest", set.digest)],
             )?;
-            let row = self
-                .rows
-                .get_mut("axiom-set-store")
-                .unwrap()
-                .last_mut()
-                .unwrap();
-            limbs(row, "last", last.0);
-            limbs(row, "chain", last.1);
+            limbs(&mut stored, "last", last.0);
+            limbs(&mut stored, "chain", last.1);
+            self.row("axiom-set-store", stored);
             if let Some(records) = set.opening {
                 let mut prev = (
                     hash::ZERO,
@@ -603,20 +589,22 @@ impl Witness {
 
     fn block_spec_prefix(&mut self, fields: [u64; 3], specs: &[[u32; 8]]) -> Result<Digest> {
         let mut state = hash::hash_tagged(hash::tag::ADDR_BLOCK, &fields, &[])?;
-        let mut prefix = valid();
+        let mut base = valid();
         for (key, value) in ["u", "params", "count"].into_iter().zip(fields) {
-            field(&mut prefix, key, value)?;
+            field(&mut base, key, value)?;
         }
+        let mut prefix = base.clone();
         limbs(&mut prefix, "state", state);
-        self.row("block-spec-prefix", prefix.clone());
+        self.row("block-spec-prefix", prefix);
         for (i, words) in specs.iter().enumerate() {
             let item = digest(*words)?;
+            let mut prefix = base.clone();
             limbs(&mut prefix, "previous", state);
             state = hash::compress(&state, &item);
             field(&mut prefix, "index", i as u64 + 1)?;
             limbs(&mut prefix, "spec", item);
             limbs(&mut prefix, "state", state);
-            self.row("block-spec-prefix", prefix.clone());
+            self.row("block-spec-prefix", prefix);
         }
         Ok(state)
     }
@@ -852,11 +840,11 @@ impl Witness {
         field(&mut start, "prefix_rules", block.nil[1])?;
         self.row("direct-start", start);
         field(&mut common, "rank", block.rank)?;
-        common.insert("first".into(), header["first"]);
+        common.insert("first", input(header, "first").expect("rule field"));
         limbs(&mut common, "block", block.block);
         for i in 0..8 {
-            let key = format!("interfaces.{i}");
-            common.insert(key.clone(), header[&key]);
+            let key = Key::from("interfaces.").index(i);
+            common.insert(key, input(header, key).expect("opened interfaces"));
         }
         for (j, member) in block.members.iter().enumerate() {
             let mut row = common.clone();
@@ -927,7 +915,13 @@ impl Witness {
             &hashes.values[&node(j.right)],
         )?;
         let dir = if rank.is_some() { "export" } else { "import" };
-        self.row(&format!("judgment-{dir}-{}", j.kind as u64), row);
+        self.row(
+            Key::from("judgment-")
+                .then(dir)
+                .then("-")
+                .index(j.kind as usize),
+            row,
+        );
         Ok(hash::core(
             &opening.address,
             &opening.info,
@@ -951,6 +945,7 @@ impl Witness {
                     let computed = self.judgment(hashes, opening, position, None)?;
                     ensure!(computed == digest(*core)?, "judgment import core mismatch");
                     let mut chain = valid();
+                    field(&mut chain, "first", u64::from(index == 0))?;
                     field(&mut chain, "remaining", position)?;
                     field(&mut chain, "judgment", 1)?;
                     limbs(&mut chain, "core", computed);
@@ -967,6 +962,7 @@ impl Witness {
             let ax = digest(import.axioms)?;
             let core = hash::core(&addr, &info, &ax);
             let mut chain = valid();
+            field(&mut chain, "first", u64::from(index == 0))?;
             field(&mut chain, "remaining", (count - index) as u64)?;
             field(&mut chain, "slot", import.slot)?;
             limbs(&mut chain, "core", core);
@@ -1031,13 +1027,21 @@ impl Witness {
                 limbs(&mut opening, "rule-chain", hash);
             }
             self.row(
-                &format!("import-opening-{}", slot_kind(&slot.kind)),
+                Key::from("import-opening-").index(slot_kind(&slot.kind) as usize),
                 opening,
             );
         }
         let imports = self.rows.entry("imports".into()).or_default();
-        imports.resize_with(height(imports.len()), || empty_import_row(acc));
-        field(&mut imports[0], "first", 1)?;
+        let padding = empty_import_row(acc);
+        let count = imports.len();
+        if count == 0 {
+            let mut first = padding.clone();
+            field(&mut first, "first", 1)?;
+            imports.push(&first);
+        }
+        for _ in imports.len()..height(count) {
+            imports.push(&padding);
+        }
         self.public.insert("imports".into(), acc.to_vec());
 
         let mut cores = Vec::new();
@@ -1070,8 +1074,7 @@ impl Witness {
                 .ok_or_else(|| eyre!("export slot is not admitted"))?;
             let ax = digest(cert.stores.axiom_sets[(slot.ax - 1) as usize].digest)?;
             let core = hash::core(&declared.address, &declared.info, &ax);
-            self.records
-                .insert((Bus::ExportCore, integer(id)?), core.to_vec());
+            self.records.insert((Bus::ExportCore, integer(id)?), core);
             cores.push(core);
             let mut row = valid();
             field(&mut row, "slot", id)?;
@@ -1151,7 +1154,7 @@ impl Witness {
         for request in requests {
             let mut row = valid();
             for (name, value) in ["out", "a", "b", "c"].into_iter().zip(request) {
-                row.insert(name.into(), value);
+                row.insert(name, value);
             }
             self.row("axiom-union", row);
         }
@@ -1173,7 +1176,7 @@ impl Witness {
             if count > opening.len() {
                 continue;
             }
-            let mut rows = Vec::new();
+            let rows = self.rows.entry("axiom-subset".into()).or_default();
             while seen.insert((src, a, b, c, count)) {
                 let mut row = valid();
                 field(&mut row, "src", src_id)?;
@@ -1195,16 +1198,12 @@ impl Witness {
                         field(&mut row, ["pick-a", "pick-b", "pick-c"][p], 1)?;
                     }
                 }
-                rows.push(row);
+                rows.push(&row);
                 if count == 0 {
                     break;
                 }
                 count -= 1;
             }
-            self.rows
-                .entry("axiom-subset".into())
-                .or_default()
-                .extend(rows);
         }
         Ok(())
     }
@@ -1230,13 +1229,13 @@ impl Witness {
         group
             .members()
             .iter()
-            .map(|member| self.rows.get(&member.name).map_or(0, Vec::len))
+            .map(|member| self.rows.get(&Key::from(&member.name)).map_or(0, Rows::len))
             .sum()
     }
 
     fn padded_height(&self, table: &Table) -> Option<usize> {
         match table {
-            Table::Single(spec) => Some(height(self.rows.get(&spec.name)?.len())),
+            Table::Single(spec) => Some(height(self.rows.get(&Key::from(&spec.name))?.len())),
             Table::Group(group) => {
                 let rows = self.group_rows(group);
                 (rows != 0).then(|| height(rows))
@@ -1252,15 +1251,16 @@ impl Witness {
         let Some(h) = self.padded_height(table) else {
             return interactions::LookupCounts::default();
         };
-        let empty = Inputs::default();
+        let empty: &[Entry] = &[];
         match table {
             Table::Single(spec) => {
-                let rows = &self.rows[&spec.name];
+                let columns = spec.input_columns();
+                let rows = &self.rows[&Key::from(&spec.name)];
                 let public = self.public.get(&spec.name).map_or(&[][..], Vec::as_slice);
                 // Regular padding is the same at every position. The last row may
                 // have a different witness, even if it is also padding.
                 let padding = (rows.len() + 1 < h)
-                    .then(|| spec.witness(&empty, &empty, &self.records, public, false));
+                    .then(|| spec.witness(&columns, empty, empty, &self.records, public, false));
                 plan.count_generated(h, spec.width(), public, || {
                     |i: usize, out: &mut [F]| {
                         if let Some(pad) = padding.as_ref().filter(|_| i >= rows.len() && i + 1 < h)
@@ -1268,8 +1268,9 @@ impl Witness {
                             out.copy_from_slice(pad);
                         } else {
                             spec.witness_into(
-                                rows.get(i).unwrap_or(&empty),
-                                rows.get(i + 1).unwrap_or(&empty),
+                                &columns,
+                                rows.get(i),
+                                rows.get(i + 1),
                                 &self.records,
                                 public,
                                 i + 1 == h,
@@ -1287,27 +1288,34 @@ impl Witness {
                     .iter()
                     .enumerate()
                     .filter_map(|(i, member)| {
-                        let rows = self.rows.get(&member.name)?;
+                        let rows = self.rows.get(&Key::from(&member.name))?;
                         if rows.is_empty() {
                             return None;
                         }
                         end += rows.len();
                         max_width = max_width.max(member.width());
-                        Some((end, i, member, rows))
+                        Some((end, i, member, member.input_columns(), rows))
                     })
                     .collect();
                 plan.count_generated(h, group.width(), &[], || {
                     let mut local = F::zero_vec(max_width);
                     let members = &members;
-                    let empty = &empty;
                     move |i: usize, out: &mut [F]| {
                         out.fill(F::ZERO);
                         let k = members.partition_point(|(end, ..)| *end <= i);
-                        if let Some(&(end, member_idx, member, rows)) = members.get(k) {
-                            let row = &rows[i - (end - rows.len())];
+                        if let Some((end, member_idx, member, columns, rows)) = members.get(k) {
+                            let row = rows.get(i - (end - rows.len()));
                             let local = &mut local[..member.width()];
-                            member.witness_into(row, empty, &self.records, &[], false, local);
-                            group.place_into(member_idx, local, out);
+                            member.witness_into(
+                                columns,
+                                row,
+                                empty,
+                                &self.records,
+                                &[],
+                                false,
+                                local,
+                            );
+                            group.place_into(*member_idx, local, out);
                         }
                     }
                 })
@@ -1316,12 +1324,13 @@ impl Witness {
     }
 
     fn trace(&self, spec: &Spec) -> Option<Trace> {
-        let rows = self.rows.get(&spec.name)?;
+        let rows = self.rows.get(&Key::from(&spec.name))?;
         let public_values = self.public.get(&spec.name).cloned().unwrap_or_default();
         let h = height(rows.len());
         let width = spec.width();
         let mut values = F::zero_vec(width * h);
-        let empty = Inputs::default();
+        let columns = spec.input_columns();
+        let empty: &[Entry] = &[];
         // Keep a global row index so next-row columns can cross worker boundaries.
         let (live, padding) = values.split_at_mut(rows.len() * width);
         live.par_chunks_exact_mut(width)
@@ -1329,8 +1338,9 @@ impl Witness {
             .enumerate()
             .for_each(|(i, out)| {
                 spec.witness_into(
-                    &rows[i],
-                    rows.get(i + 1).unwrap_or(&empty),
+                    &columns,
+                    rows.get(i),
+                    rows.get(i + 1),
                     &self.records,
                     &public_values,
                     i + 1 == h,
@@ -1340,12 +1350,21 @@ impl Witness {
         if !padding.is_empty() {
             let (regular, last) = padding.split_at_mut(padding.len() - width);
             if !regular.is_empty() {
-                let row = spec.witness(&empty, &empty, &self.records, &public_values, false);
+                let row =
+                    spec.witness(&columns, empty, empty, &self.records, &public_values, false);
                 for out in regular.chunks_exact_mut(width) {
                     out.copy_from_slice(&row);
                 }
             }
-            spec.witness_into(&empty, &empty, &self.records, &public_values, true, last);
+            spec.witness_into(
+                &columns,
+                empty,
+                empty,
+                &self.records,
+                &public_values,
+                true,
+                last,
+            );
         }
         Some(Trace {
             matrix: RowMajorMatrix::new(values, spec.width()),
@@ -1363,22 +1382,31 @@ impl Witness {
         let width = group.width();
         let mut values = F::zero_vec(width * height(total));
         let mut tail = &mut values[..];
-        let empty = Inputs::default();
+        let empty: &[Entry] = &[];
         for (i, member) in group.members().iter().enumerate() {
-            let Some(rows) = self.rows.get(&member.name) else {
+            let Some(rows) = self.rows.get(&Key::from(&member.name)) else {
                 continue;
             };
             // Disjoint, zero-initialized spans preserve selector order and
             // leave inactive columns and all padding zero.
             let (span, rest) = tail.split_at_mut(rows.len() * width);
             tail = rest;
+            let columns = member.input_columns();
             span.par_chunks_exact_mut(width)
-                .zip(rows.par_iter())
+                .enumerate()
                 .with_min_len(64)
                 .for_each_init(
                     || F::zero_vec(member.width()),
-                    |local, (out, row)| {
-                        member.witness_into(row, &empty, &self.records, &[], false, local);
+                    |local, (j, out)| {
+                        member.witness_into(
+                            &columns,
+                            rows.get(j),
+                            empty,
+                            &self.records,
+                            &[],
+                            false,
+                            local,
+                        );
                         group.place_into(i, local, out);
                     },
                 );
@@ -1410,8 +1438,8 @@ impl Witness {
 pub fn empty_import_row(previous: Digest) -> Inputs {
     let mut row = Inputs::default();
     for (i, &value) in previous.iter().enumerate() {
-        row.insert(format!("previous.{i}"), value);
-        row.insert(format!("accumulator.{i}"), value);
+        row.insert(Key::from("previous.").index(i), value);
+        row.insert(Key::from("accumulator.").index(i), value);
     }
     row
 }
@@ -1593,7 +1621,7 @@ pub fn build_with(
     circuit: &KernelCircuit,
     certificate: &Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
-    edit: impl FnOnce(&mut BTreeMap<String, Vec<Inputs>>, &mut Records, &mut BTreeMap<String, Vec<F>>),
+    edit: impl FnOnce(&mut FxHashMap<Key, Rows>, &mut Records, &mut BTreeMap<String, Vec<F>>),
 ) -> Result<(Traces, interactions::LookupCounts)> {
     build_with_owned(circuit, certificate.clone(), vk, edit)
 }
@@ -1602,7 +1630,7 @@ pub fn build_with_owned(
     circuit: &KernelCircuit,
     certificate: Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
-    edit: impl FnOnce(&mut BTreeMap<String, Vec<Inputs>>, &mut Records, &mut BTreeMap<String, Vec<F>>),
+    edit: impl FnOnce(&mut FxHashMap<Key, Rows>, &mut Records, &mut BTreeMap<String, Vec<F>>),
 ) -> Result<(Traces, interactions::LookupCounts)> {
     let (mut traces, mut counts) = build_tables(circuit, certificate, vk, edit, &mut |_| ())?;
     *traces.last_mut().unwrap() = poseidon_trace(circuit, &counts);
@@ -1633,14 +1661,16 @@ fn build_tables(
     circuit: &KernelCircuit,
     certificate: Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
-    edit: impl FnOnce(&mut BTreeMap<String, Vec<Inputs>>, &mut Records, &mut BTreeMap<String, Vec<F>>),
+    edit: impl FnOnce(&mut FxHashMap<Key, Rows>, &mut Records, &mut BTreeMap<String, Vec<F>>),
     log: &mut impl FnMut(&'static str),
 ) -> Result<(Traces, interactions::LookupCounts)> {
-    let (cert, mut witness) = prepare(certificate, log)?;
+    let (mut cert, mut witness) = prepare(certificate, log)?;
     log("release_hashes");
     edit(&mut witness.rows, &mut witness.records, &mut witness.public);
 
-    let mut traces = witness.collect(circuit);
+    // No later step reads the rules, and each owns several small allocations.
+    let rules = std::mem::take(&mut cert.rules);
+    let (mut traces, ()) = join(|| witness.collect(circuit), || drop(rules));
     log("expand");
     let mut counts = interactions::collect_lookups(vk, &traces);
     log("count_lookups");

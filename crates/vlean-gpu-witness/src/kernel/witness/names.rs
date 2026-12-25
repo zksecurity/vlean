@@ -52,7 +52,7 @@ impl Witness {
                 hash::ZERO
             };
             for (j, &word) in words[offset..end].iter().enumerate() {
-                field(&mut row, &format!("word{j}"), u64::from(word))?;
+                field(&mut row, Key::from("word").index(j), u64::from(word))?;
                 block[j + if first { 2 } else { 0 }] = F::from_u32(word);
             }
             previous = if first {

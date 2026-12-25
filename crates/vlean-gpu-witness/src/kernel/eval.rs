@@ -4,8 +4,129 @@ use rustc_hash::FxHashMap;
 use vlean_circuit::air::{Bus, Cell, Column, Group, Spec, E};
 use vlean_hash::F;
 
-pub type Inputs = FxHashMap<String, F>;
-pub type Records = FxHashMap<(Bus, F), Vec<F>>;
+/// A column or table name, as its 64-bit FNV-1a hash. Composite names such as `chain.3` extend
+/// the hash of their prefix, so no row write allocates or formats a string.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct Key(u64);
+
+impl Key {
+    #[inline]
+    pub fn then(self, suffix: &str) -> Self {
+        Self(suffix.bytes().fold(self.0, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        }))
+    }
+
+    /// Append `i` in decimal.
+    #[inline]
+    pub fn index(self, i: usize) -> Self {
+        let prefix = if i < 10 { self } else { self.index(i / 10) };
+        let digit = [b'0' + (i % 10) as u8];
+        prefix.then(std::str::from_utf8(&digit).unwrap())
+    }
+}
+
+impl From<&str> for Key {
+    #[inline]
+    fn from(name: &str) -> Self {
+        Self(0xcbf2_9ce4_8422_2325).then(name)
+    }
+}
+
+impl From<&String> for Key {
+    fn from(name: &String) -> Self {
+        name.as_str().into()
+    }
+}
+
+pub type Entry = (Key, F);
+
+/// The named values of one row, in insertion order. The last value of a repeated name holds.
+#[derive(Clone, Debug, Default)]
+pub struct Inputs(Vec<Entry>);
+
+impl Inputs {
+    pub fn with_capacity(capacity: usize) -> Self {
+        Self(Vec::with_capacity(capacity))
+    }
+
+    #[inline]
+    pub fn insert(&mut self, key: impl Into<Key>, value: F) {
+        self.0.push((key.into(), value));
+    }
+}
+
+impl std::ops::Deref for Inputs {
+    type Target = [Entry];
+
+    fn deref(&self) -> &[Entry] {
+        &self.0
+    }
+}
+
+pub fn input(row: &[Entry], key: impl Into<Key>) -> Option<F> {
+    let key = key.into();
+    row.iter().rev().find(|(k, _)| *k == key).map(|(_, v)| *v)
+}
+
+/// The rows of one table, stored contiguously.
+#[derive(Clone, Debug, Default)]
+pub struct Rows {
+    entries: Vec<Entry>,
+    ends: Vec<usize>,
+}
+
+impl Rows {
+    pub fn push(&mut self, row: &[Entry]) {
+        self.entries.extend_from_slice(row);
+        self.ends.push(self.entries.len());
+    }
+
+    pub fn len(&self) -> usize {
+        self.ends.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.ends.is_empty()
+    }
+
+    /// Row `i`, or the empty row past the end.
+    pub fn get(&self, i: usize) -> &[Entry] {
+        let Some(&end) = self.ends.get(i) else {
+            return &[];
+        };
+        let start = i.checked_sub(1).map_or(0, |i| self.ends[i]);
+        &self.entries[start..end]
+    }
+}
+
+/// Provider messages by bus and identifier, stored contiguously.
+#[derive(Clone, Debug, Default)]
+pub struct Records {
+    spans: FxHashMap<(Bus, F), (usize, usize)>,
+    values: Vec<F>,
+}
+
+impl Records {
+    pub fn reserve(&mut self, records: usize) {
+        self.spans.reserve(records);
+    }
+
+    pub fn insert(&mut self, key: (Bus, F), fields: impl IntoIterator<Item = F>) {
+        let start = self.values.len();
+        self.values.extend(fields);
+        self.spans.insert(key, (start, self.values.len()));
+    }
+
+    pub fn get(&self, key: &(Bus, F)) -> Option<&[F]> {
+        self.spans
+            .get(key)
+            .map(|&(start, end)| &self.values[start..end])
+    }
+}
+
+/// The position of each input column of a `Spec`.
+pub type InputColumns = FxHashMap<Key, usize>;
 
 // Variable-multiplicity provider gates in K read only the current row.
 fn enabled_on(gate: &E, row: &[F]) -> bool {
@@ -16,10 +137,13 @@ fn enabled_on(gate: &E, row: &[F]) -> bool {
 }
 
 pub trait SpecWitness {
+    fn input_columns(&self) -> InputColumns;
+
     fn witness(
         &self,
-        input: &Inputs,
-        next_input: &Inputs,
+        columns: &InputColumns,
+        input: &[Entry],
+        next_input: &[Entry],
         records: &Records,
         public: &[F],
         last: bool,
@@ -28,8 +152,9 @@ pub trait SpecWitness {
     #[allow(clippy::too_many_arguments)]
     fn witness_into(
         &self,
-        input: &Inputs,
-        next_input: &Inputs,
+        columns: &InputColumns,
+        input: &[Entry],
+        next_input: &[Entry],
         records: &Records,
         public: &[F],
         last: bool,
@@ -40,31 +165,60 @@ pub trait SpecWitness {
 }
 
 impl SpecWitness for Spec {
+    fn input_columns(&self) -> InputColumns {
+        let mut positions = InputColumns::default();
+        for (i, column) in self.columns().iter().enumerate() {
+            if let Column::Input(name) = column {
+                let previous = positions.insert(name.into(), i);
+                assert!(previous.is_none(), "input column key collision: {name}");
+            }
+        }
+        positions
+    }
+
     fn witness(
         &self,
-        input: &Inputs,
-        next_input: &Inputs,
+        columns: &InputColumns,
+        input: &[Entry],
+        next_input: &[Entry],
         records: &Records,
         public: &[F],
         last: bool,
     ) -> Vec<F> {
         let mut values = F::zero_vec(self.width());
-        self.witness_into(input, next_input, records, public, last, &mut values);
+        self.witness_into(
+            columns,
+            input,
+            next_input,
+            records,
+            public,
+            last,
+            &mut values,
+        );
         values
     }
 
     fn witness_into(
         &self,
-        input: &Inputs,
-        next_input: &Inputs,
+        columns: &InputColumns,
+        input: &[Entry],
+        next_input: &[Entry],
         records: &Records,
         public: &[F],
         last: bool,
         values: &mut [F],
     ) {
+        values.fill(F::ZERO);
+        for (key, value) in input {
+            if let Some(&i) = columns.get(key) {
+                values[i] = *value;
+            }
+        }
         let columns = self.columns();
         debug_assert_eq!(values.len(), columns.len());
         let mut last_hash = None;
+        // The columns of one record are usually adjacent.
+        let mut last_record: Option<((Bus, F), Option<&[F]>)> = None;
         for (index, col) in columns.iter().enumerate() {
             let eval = |e: &E| {
                 e.eval(|cell| match cell {
@@ -72,7 +226,7 @@ impl SpecWitness for Spec {
                     Cell::Public(i) => public[i],
                     Cell::Next(i) => {
                         if let Column::Input(name) = &columns[i] {
-                            next_input.get(name).copied().unwrap_or(F::ZERO)
+                            self::input(next_input, name).unwrap_or(F::ZERO)
                         } else {
                             panic!("next-row witness expression must refer to an input column")
                         }
@@ -80,10 +234,16 @@ impl SpecWitness for Spec {
                 })
             };
             let value = match col {
-                Column::Input(key) => input.get(key).copied().unwrap_or(F::ZERO),
-                Column::Record(bus, id, i) => records
-                    .get(&(*bus, eval(id)))
-                    .map_or(F::ZERO, |fields| fields[*i]),
+                Column::Input(_) => continue,
+                Column::Record(bus, id, i) => {
+                    let key = (*bus, eval(id));
+                    let fields = match last_record {
+                        Some((last, fields)) if last == key => fields,
+                        _ => records.get(&key),
+                    };
+                    last_record = Some((key, fields));
+                    fields.map_or(F::ZERO, |fields| fields[*i])
+                }
                 Column::Product(x, y) => eval(x) * eval(y),
                 Column::Zero(x) => F::from_bool(eval(x) == F::ZERO),
                 Column::Inverse(x) => eval(x).try_inverse().unwrap_or(F::ZERO),
