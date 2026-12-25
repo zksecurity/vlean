@@ -4,7 +4,7 @@
 //! the declaration checks of `environment.cpp` (`add_axiom`, `add_definition`, `add_theorem`,
 //! `add_opaque`). Function names in comments are the C++ originals.
 
-use std::{collections::HashMap, rc::Rc};
+use std::{collections::HashMap, sync::Arc};
 
 use num_bigint::BigUint;
 use num_integer::Integer;
@@ -141,7 +141,7 @@ pub struct TypeChecker<'a> {
     /// Variables opened by `is_def_eq_binding`, by type, in creation order.
     binder_fvars: FxHashMap<E, Vec<E>>,
     /// Memo of `fvar_support`.
-    fvar_supports: FxHashMap<E, Rc<[u32]>>,
+    fvar_supports: FxHashMap<E, Arc<[u32]>>,
     eager_reduce: bool,
     // Only the reconstruction oracle for one simple admission enables this map.
     // Its declaration environment, parameter scope and arena handles are fixed.
@@ -164,9 +164,9 @@ fn lb(b: bool) -> LBool {
 }
 
 /// Union of two sorted identifier lists, sharing an argument that already contains the other.
-fn merge_supports(a: Rc<[u32]>, b: Rc<[u32]>) -> Rc<[u32]> {
+fn merge_supports(a: Arc<[u32]>, b: Arc<[u32]>) -> Arc<[u32]> {
     let contains = |x: &[u32], y: &[u32]| y.iter().all(|id| x.binary_search(id).is_ok());
-    if Rc::ptr_eq(&a, &b) || contains(&a, &b) {
+    if Arc::ptr_eq(&a, &b) || contains(&a, &b) {
         return a;
     }
     if contains(&b, &a) {
@@ -1513,16 +1513,16 @@ impl<'a> TypeChecker<'a> {
 
     /// The sorted identifiers of the free variables `e` depends on, directly or through the
     /// types and values of other free variables.
-    fn fvar_support(&mut self, e: E) -> Rc<[u32]> {
+    fn fvar_support(&mut self, e: E) -> Arc<[u32]> {
         if !self.env.store.has_fvar(e) {
-            return Rc::default();
+            return Arc::default();
         }
         if let Some(support) = self.fvar_supports.get(&e) {
             return support.clone();
         }
         let support = match self.node(e) {
             ExprNode::FVar(id) => {
-                let mut support = Rc::from([id]);
+                let mut support = Arc::from([id]);
                 if let Some(d) = self.env.store.local_decl(e) {
                     support = merge_supports(support, self.fvar_support(d.ty));
                     if let Some(v) = d.value {

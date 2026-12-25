@@ -31,6 +31,11 @@ allocation limit.
 
 - Objects are hash-consed into arenas and identified by `u32`; structural equality (`operator==`)
   is identifier equality.
+- When comparing matching binders, C++ creates a fresh local each time.
+  `is_def_eq_binding` can reuse a local of exactly the required type if neither expression
+  depends on it, including through local types and values, and no earlier binder of this
+  comparison uses it. This keeps domain and body checks in order and lets repeated comparisons
+  share cache entries. More cache hits can change which definitions need unfolding.
 - Universe parameters are kept as name indices from the export. `normalize` sorts parameters by
   name index instead of by `name` order; the results of `is_equivalent` and `is_geq` do not depend
   on which total order is used.
