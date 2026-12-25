@@ -7,12 +7,21 @@ fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     ensure!(
         args.len() >= 3,
-        "usage: throughput INPUT.ndjson JOBS.json WORKERS..."
+        "usage: throughput INPUT.ndjson (JOBS.json | --all) WORKERS..."
     );
-    let jobs: Vec<Job> = serde_json::from_reader(BufReader::new(File::open(&args[1])?))?;
     let start = Instant::now();
     let (recorder, _) = Recorder::load(File::open(&args[0])?)?;
     eprintln!("Loaded input in {:.3}s", start.elapsed().as_secs_f64());
+    let jobs: Vec<Job> = if args[1] == "--all" {
+        (0..recorder.declarations().len())
+            .map(|i| Job {
+                indices: vec![i],
+                rows: 0,
+            })
+            .collect()
+    } else {
+        serde_json::from_reader(BufReader::new(File::open(&args[1])?))?
+    };
     println!("workers,batches,rows,wall_s,sum_emit_s,rows_per_second");
     for w in &args[2..] {
         let workers = w.parse()?;
