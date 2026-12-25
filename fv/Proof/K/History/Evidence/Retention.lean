@@ -1,3 +1,4 @@
+import Proof.K.History.Evidence.Fields
 import Proof.K.History.Evidence.Counts
 import Proof.K.History.Quotient
 import Proof.EndToEnd.Readback.Recursors.Assignment
@@ -11,7 +12,7 @@ open Core.Families (Context)
 open ExportCore (Route ActiveRow)
 
 def Retains (ids : Assignment) (log : Log) : Prop :=
-  ∀ ds Γ, ids.keep ds Γ ↔ Evidence ids log ds
+  ∀ ds Γ, ids.keep ds Γ ↔ Evidence ids log ds ∧ Fields ids log ds
 
 variable {key : OracleCircuit} {params : Array F} {log : Log} {ids : Assignment}
   {ds : List Declaration} {Γ : Context}
@@ -33,20 +34,74 @@ theorem Evidence.transport {other : Assignment} (same : ids.slot = other.slot)
   exact ⟨fun mem => block (h.ordinary mem),
     fun mem => ⟨block (h.nested mem).original, fun a hit => count ((h.nested mem).auxiliary a hit)⟩⟩
 
+namespace Fields
+
+theorem empty : Fields ids log [] := by
+  constructor <;> simp
+
+theorem point (h : Fields ids log ds) (p) : Fields ids log (.point p :: ds) := by
+  constructor
+  · intro B mem
+    exact h.ordinary ((List.mem_cons.mp mem).resolve_left (by simp))
+  · intro q mem
+    exact h.nested ((List.mem_cons.mp mem).resolve_left (by simp))
+
+theorem quotient (h : Fields ids log ds) (p) : Fields ids log (.quotient p :: ds) := by
+  constructor
+  · intro B mem
+    exact h.ordinary ((List.mem_cons.mp mem).resolve_left (by simp))
+  · intro q mem
+    exact h.nested ((List.mem_cons.mp mem).resolve_left (by simp))
+
+theorem add_family (h : Fields ids log ds) {B} (row : FamilyFields ids log B) :
+    Fields ids log (.family B :: ds) := by
+  constructor
+  · intro b mem
+    rcases List.mem_cons.mp mem with eq|past
+    · cases eq; exact row
+    · exact h.ordinary past
+  · intro q mem
+    exact h.nested ((List.mem_cons.mp mem).resolve_left (by simp))
+
+theorem add_nested (h : Fields ids log ds) {p} (row : NestedFields ids log p) :
+    Fields ids log (.nested p :: ds) := by
+  constructor
+  · intro B mem
+    exact h.ordinary ((List.mem_cons.mp mem).resolve_left (by simp))
+  · intro q mem
+    rcases List.mem_cons.mp mem with eq|past
+    · cases eq; exact row
+    · exact h.nested past
+
+theorem transport {other : Assignment} (same : ids.slot = other.slot)
+    (h : Fields ids log ds) : Fields other log ds := by
+  cases ids; cases other
+  dsimp only at same
+  cases same
+  exact ⟨fun mem => ⟨⟨(h.ordinary mem).former, (h.ordinary mem).ctor⟩, (h.ordinary mem).recursor⟩,
+    fun mem => ⟨⟨(h.nested mem).former, (h.nested mem).ctor⟩, (h.nested mem).recursor⟩⟩
+
+end Fields
+
 theorem assign_with_evidence (setup : Setup params log) :
     ∃ ids : Assignment, ids.slot = EndToEnd.Encoder.addressSlot ∧ Retains ids log ∧
       EndToEnd.Pins.Named params ids ∧ EndToEnd.Recursors.Linked log ids := by
   obtain ⟨ids, slot, _, named, linked⟩ :=
     EndToEnd.Recursors.assign setup (fun _ _ => True)
-  exact ⟨{ ids with keep := fun ds _ => Evidence ids log ds }, slot,
-    fun _ _ => ⟨Evidence.transport rfl, Evidence.transport rfl⟩, named, linked⟩
+  exact ⟨{ ids with keep := fun ds _ => Evidence ids log ds ∧ Fields ids log ds }, slot,
+    fun _ _ => ⟨And.imp (Evidence.transport rfl) (Fields.transport rfl),
+      And.imp (Evidence.transport rfl) (Fields.transport rfl)⟩, named, linked⟩
 
 theorem Admitted.evidence (ok : Admitted ids log ds Γ) (retain : Retains ids log) :
     Evidence ids log ds :=
-  (retain ds Γ).mp ok.invariant
+  ((retain ds Γ).mp ok.invariant).1
+
+theorem Admitted.fields (ok : Admitted ids log ds Γ) (retain : Retains ids log) :
+    Fields ids log ds :=
+  ((retain ds Γ).mp ok.invariant).2
 
 theorem Retains.start (retain : Retains ids log) : ids.keep [] Core.Admission.empty :=
-  (retain _ _).mpr Evidence.empty
+  (retain _ _).mpr ⟨Evidence.empty, Fields.empty⟩
 
 namespace Batch
 variable (b : Batch key params log) (ids : Assignment)
@@ -54,7 +109,7 @@ variable (b : Batch key params log) (ids : Assignment)
 theorem quotient_conditions (retain : Retains ids log) : b.QuotientConditions ids := by
   constructor
   intro ds Γ i a r out _ _ ok _ _ _ q _
-  exact (retain _ _).mpr ((ok.evidence retain).quotient q)
+  exact (retain _ _).mpr ⟨(ok.evidence retain).quotient q, (ok.fields retain).quotient q⟩
 
 /-- The reserved declarations are checked at their actual point rows. -/
 def PointPolicy : Prop :=
@@ -72,7 +127,7 @@ theorem authorizes (retain : Retains ids log) (policy : b.PointPolicy ids) :
   constructor
   intro ds Γ route a r out mem live selected ok imports earlier blocks q fresh
   exact ⟨policy mem live selected ok imports earlier blocks fresh,
-    (retain _ _).mpr ((ok.evidence retain).point q)⟩
+    (retain _ _).mpr ⟨(ok.evidence retain).point q, (ok.fields retain).point q⟩⟩
 
 end Batch
 end VLean.K.History
