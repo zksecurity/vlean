@@ -28,6 +28,17 @@ address=$("$v" hash polyId --export "$input")
 
 The example claim is axiom-free. Choose a declaration and verification policy appropriate to your export. Use a new directory for each plan and a new filename for each publication.
 
+## Stream certificates directly to the GPU worker
+
+For a fresh run, the following command combines planning and recursive proving. The positional budgets are device MiB and host MiB, in that order. Publish and verify as above.
+
+```sh
+CUDA_VISIBLE_DEVICES=0 target/release/vlean-cuda-worker "$out/streamed" \
+    --stream "$out/input.vreg" "$input" 29696 46080
+```
+
+The planner hands over one replayed certificate at a time and may plan the next batch during proving. Keep additional host memory free for planning. This mode has one witness in flight regardless of `VLEAN_GPU_PREPARE_JOBS`. The output directory must be new. After the planner seals it with `plan.sha256`, the ordinary `--recursive` command can resume from disk. If the run failed before sealing, start in a new directory. No publication can be produced from an unsealed plan.
+
 ## Size and schedule batches
 
 Choose a registry partition size large enough for sharing. A batch stays within one partition and contains whole units. For a small export use `all`. For larger ones, start with 2,048 or 4,096 units per partition and measure. The planner tries large contiguous prefixes and shrinks them as needed. Its fit tests cover padded trace sizes, interaction bounds, the Link boundary and separate host and device estimates. Budget values are MiB. They include reserves for fixed costs. They are estimates and do not enforce an operating system memory limit. Planning can transiently hold several certificates. Leave additional headroom.
@@ -42,6 +53,7 @@ The worker holds the plan lock, verifies each proof on the host and uses atomic 
 
 ```sh
 CUDA_VISIBLE_DEVICES=0 python3 scripts/check-cuda-prover.py --check-traces --check-repair
+CUDA_VISIBLE_DEVICES=0 python3 scripts/check-cuda-prover.py --stream --check-traces --check-repair
 CUDA_ARCH=120 cargo test --release --locked -p vlean-cuda-worker --features cuda-recursion
 CUDA_ARCH=120 cargo clippy --release --locked -p vlean-cuda-worker \
     --features cuda-recursion --all-targets -- -D warnings

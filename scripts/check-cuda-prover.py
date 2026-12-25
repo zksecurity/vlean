@@ -33,9 +33,18 @@ def check(args, directory):
     claim = directory / "result.vclaim"
     subprocess.run([args.recorder, args.export, registry, "4",
                     "--partition-size", args.partition_size], check=True)
-    subprocess.run([args.planner, "plan", "--registry", registry, "--export", args.export,
-                    "--output", work, "--device-mib", str(args.device_mib),
-                    "--host-mib", str(args.host_mib)], check=True)
+    env = os.environ.copy()
+    if args.check_traces:
+        env["VLEAN_CHECK_DEVICE_TRACE"] = "1"
+    if args.stream:
+        with (directory / "prove.log").open("w") as log:
+            subprocess.run([args.worker, work, "--stream", registry, args.export,
+                            str(args.device_mib), str(args.host_mib)],
+                           check=True, stdout=log, env=env)
+    else:
+        subprocess.run([args.planner, "plan", "--registry", registry, "--export", args.export,
+                        "--output", work, "--device-mib", str(args.device_mib),
+                        "--host-mib", str(args.host_mib)], check=True)
     plan = json.loads((work / "plan.json").read_text())
     expected = {("kernel", i): work / "kernel" / (b["key"] + ".proof")
                 for i, b in enumerate(plan["batches"])}
@@ -45,16 +54,15 @@ def check(args, directory):
             expected["join", i] = work / "joins" / f"{i}.proof"
         else:
             expected["link", batch] = work / "links" / f"{batch}.proof"
-    require(expected and not any(p.exists() for p in expected.values()),
-            "Expected an unproved GPU plan")
+    if not args.stream:
+        require(expected and not any(p.exists() for p in expected.values()),
+                "Expected an unproved GPU plan")
 
-    env = os.environ.copy()
-    if args.check_traces:
-        env["VLEAN_CHECK_DEVICE_TRACE"] = "1"
     for fresh, name in [(True, "prove"), (False, "resume")]:
         log = directory / f"{name}.log"
-        with log.open("w") as stream:
-            subprocess.run([args.worker, work, "--recursive"], check=True, stdout=stream, env=env)
+        if not (args.stream and fresh):
+            with log.open("w") as stream:
+                subprocess.run([args.worker, work, "--recursive"], check=True, stdout=stream, env=env)
         seen = set()
         created = set()
         for line in log.read_text().splitlines():
@@ -124,6 +132,8 @@ def main():
                         help="Default exercises recursive joins on PhaseA. Use all for one partition.")
     parser.add_argument("--device-mib", type=int, default=29696)
     parser.add_argument("--host-mib", type=int, default=46080)
+    parser.add_argument("--stream", action="store_true",
+                        help="Pass certificates to the prover while planning, then resume offline")
     parser.add_argument("--check-traces", action="store_true",
                         help="Compare the device Poseidon2 and range tables to the host cell by cell")
     parser.add_argument("--check-repair", action="store_true",

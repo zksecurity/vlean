@@ -32,7 +32,7 @@ use run::{JobTimings, KernelKeys, KernelRun};
 use serde_json::json;
 use std::{
     collections::BTreeMap,
-    path::Path,
+    path::{Path, PathBuf},
     process::ExitCode,
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -199,17 +199,26 @@ impl Device {
     }
 }
 
-fn run(work: &Path, shard: (usize, usize), recursive: bool) -> Result<()> {
+struct Stream {
+    registry: PathBuf,
+    export: PathBuf,
+    budget: vlean_gpu_plan::Budget,
+}
+
+fn run(work: &Path, shard: (usize, usize), recursive: bool, stream: Option<Stream>) -> Result<()> {
     let start = Instant::now();
     let recorder = PeakRecorder::default();
     let peak = recorder.0.clone();
     metrics::set_global_recorder(recorder).map_err(|e| eyre!("install metrics recorder: {e}"))?;
-    let run = KernelRun::open(work, shard)?;
-    let assigned = run.assigned();
+    let run = stream
+        .is_none()
+        .then(|| KernelRun::open(work, shard))
+        .transpose()?;
     let jobs = std::env::var("VLEAN_GPU_PREPARE_JOBS")
         .map_or(Ok(1), |s| s.parse::<usize>())
         .wrap_err("invalid VLEAN_GPU_PREPARE_JOBS")?;
     ensure!(jobs > 0, "VLEAN_GPU_PREPARE_JOBS must be positive");
+    let check = std::env::var_os("VLEAN_CHECK_DEVICE_TRACE").is_some();
     let shard = format!("{}/{}", shard.0, shard.1);
     let open_seconds = start.elapsed().as_secs_f64();
     let keygen = Instant::now();
@@ -217,46 +226,60 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool) -> Result<()> {
     println!(
         "{}",
         json!({"event": "cuda_worker", "work_dir": work, "shard": shard,
-            "batches": run.batches(), "assigned": assigned.len(),
+            "batches": run.as_ref().map(KernelRun::batches), "assigned": run.as_ref().map(|r| r.assigned().len()),
             "visible_devices": std::env::var("CUDA_VISIBLE_DEVICES").ok(),
-            "threads": rayon::current_num_threads(), "prepare_jobs":jobs,
+            "threads": rayon::current_num_threads(), "prepare_jobs":if stream.is_some(){1}else{jobs}, "stream":stream.is_some(),
             "open_seconds": open_seconds, "keygen_seconds": keygen.elapsed().as_secs_f64(),
         })
     );
     let device = Device::new("kernel", keys.proving_key(), peak.clone())?;
     let ranges = RangeTracer::new(&keys.proving_key().get_vk())?;
-    let tracer = PoseidonTracer::new(run.check_device_trace.then(|| {
+    let tracer = PoseidonTracer::new(check.then(|| {
         (
             vlean_circuit::KernelCircuit::new(),
             keys.proving_key().get_vk(),
         )
     }));
     let setup_seconds = start.elapsed().as_secs_f64();
-    let (mut proved, mut reused) = (0, 0);
-    let mut phases = BTreeMap::<_, f64>::new();
-    let result: Result<()> = run.schedule(&keys, jobs, |index, prepared| {
-        let batch = run.prove(index, &keys, prepared, |traces, timings| {
+    let run = if let Some(inputs) = stream {
+        let run = KernelRun::stream(work, &inputs, &keys, check, |index, traces, timings| {
             device.prove(index, traces, timings, &tracer, &ranges)
         })?;
-        *(if batch.created {
-            &mut proved
-        } else {
-            &mut reused
-        }) += 1;
-        for (name, seconds) in batch.phase_seconds {
-            *phases.entry(name).or_default() += seconds;
-        }
-        Ok(())
-    });
-    println!(
-        "{}",
-        json!({"event": "cuda_run", "success": result.is_ok(), "shard": shard,
-            "batches": run.batches(), "assigned": assigned.len(),
-            "proved": proved, "reused": reused, "phase_seconds": phases,
-            "setup_seconds": setup_seconds, "seconds": start.elapsed().as_secs_f64(),
-        })
-    );
-    result?;
+        println!(
+            "{}",
+            json!({"event":"cuda_stream","success":true,"batches":run.batches(),"seconds":start.elapsed().as_secs_f64()})
+        );
+        run
+    } else {
+        let run = run.expect("offline plan");
+        let assigned = run.assigned();
+        let (mut proved, mut reused) = (0, 0);
+        let mut phases = BTreeMap::<_, f64>::new();
+        let result: Result<()> = run.schedule(&keys, jobs, |index, prepared| {
+            let batch = run.prove(index, &keys, prepared, |traces, timings| {
+                device.prove(index, traces, timings, &tracer, &ranges)
+            })?;
+            *(if batch.created {
+                &mut proved
+            } else {
+                &mut reused
+            }) += 1;
+            for (name, seconds) in batch.phase_seconds {
+                *phases.entry(name).or_default() += seconds;
+            }
+            Ok(())
+        });
+        println!(
+            "{}",
+            json!({"event": "cuda_run", "success": result.is_ok(), "shard": shard,
+                "batches": run.batches(), "assigned": assigned.len(),
+                "proved": proved, "reused": reused, "phase_seconds": phases,
+                "setup_seconds": setup_seconds, "seconds": start.elapsed().as_secs_f64(),
+            })
+        );
+        result?;
+        run
+    };
     if recursive {
         // Free the K keys on both sides before the recursive ones are built.
         drop((device, keys, tracer, ranges));
@@ -284,11 +307,21 @@ fn prove_recursion(_: &KernelRun, _: Arc<PhasePeaks>) -> Result<()> {
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let parsed = match args.as_slice() {
-        [work] => Ok((work.clone(), (0, 1), false)),
+    let parsed = (|| -> Result<_> {
+        match args.as_slice() {
+        [work, flag, registry, export, device, host] if flag=="--stream" => {
+            ensure!(cfg!(feature="cuda-recursion"),"--stream needs the cuda-recursion feature");
+            let budget=vlean_gpu_plan::Budget {
+                device_mib:device.to_string_lossy().parse().wrap_err("invalid device budget")?,
+                host_mib:host.to_string_lossy().parse().wrap_err("invalid host budget")?,
+            };
+            budget.validate()?;
+            Ok((work.clone(),(0,1),true,Some(Stream{registry:registry.into(),export:export.into(),budget})))
+        }
+        [work] => Ok((work.clone(), (0, 1), false,None)),
         [work, flag] if flag == "--recursive" => {
             if cfg!(feature = "cuda-recursion") {
-                Ok((work.clone(), (0, 1), true))
+                Ok((work.clone(), (0, 1), true,None))
             } else {
                 Err(eyre!(
                     "--recursive needs a build with the cuda-recursion feature"
@@ -297,13 +330,14 @@ fn main() -> ExitCode {
         }
         [work, flag, shard] if flag == "--shard" => {
             KernelRun::parse_shard(&shard.to_string_lossy())
-                .map(|shard| (work.clone(), shard, false))
+                .map(|shard| (work.clone(), shard, false,None))
         }
         _ => Err(eyre!(
-            "usage: vlean-cuda-worker WORK_DIR [--shard I/N | --recursive]"
+            "usage: vlean-cuda-worker WORK_DIR [--shard I/N | --recursive | --stream REGISTRY EXPORT DEVICE_MIB HOST_MIB]"
         )),
-    };
-    let (work, shard, recursive) = match parsed {
+    }
+    })();
+    let (work, shard, recursive, stream) = match parsed {
         Ok(parsed) => parsed,
         Err(error) => {
             eprintln!("{error}");
@@ -313,7 +347,7 @@ fn main() -> ExitCode {
     // Trace construction still walks kernel terms recursively.
     let result = std::thread::Builder::new()
         .stack_size(vlean_gpu_plan::STACK)
-        .spawn(move || run(Path::new(&work), shard, recursive))
+        .spawn(move || run(Path::new(&work), shard, recursive, stream))
         .wrap_err("start the proving thread")
         .and_then(|thread| {
             thread

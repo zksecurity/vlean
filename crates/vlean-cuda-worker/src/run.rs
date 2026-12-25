@@ -17,7 +17,7 @@ use std::{
     time::Instant,
 };
 use vlean_circuit::{Engine, KernelCircuit, EXPORTS_AIR, IMPORTS_AIR, SC};
-use vlean_gpu_plan::{Plan, Shape};
+use vlean_gpu_plan::{AcceptedBatch, Batch, Plan, Shape};
 use vlean_gpu_witness::{
     kernel::{poseidon::CompactTraces, RangeTables},
     KernelTraces,
@@ -189,6 +189,10 @@ impl KernelRun {
     }
     pub fn open(root: &Path, (i, n): (usize, usize)) -> Result<Self> {
         ensure!(i < n, "invalid shard");
+        Self::load(root, Self::lock(root)?, (i, n))
+    }
+
+    fn lock(root: &Path) -> Result<File> {
         let lock = OpenOptions::new()
             .create(true)
             .truncate(false)
@@ -196,6 +200,10 @@ impl KernelRun {
             .custom_flags(libc::O_NOFOLLOW)
             .open(root.join("run.lock"))?;
         lock.try_lock().wrap_err("GPU plan already in use")?;
+        Ok(lock)
+    }
+
+    fn load(root: &Path, lock: File, (i, n): (usize, usize)) -> Result<Self> {
         let plan = Plan::load(root)?;
         for dir in ["kernel", "links", "joins"] {
             let path = root.join(dir);
@@ -221,6 +229,88 @@ impl KernelRun {
             _lock: lock,
         })
     }
+    /// Hand off each replayed certificate directly to the proving thread. A
+    /// rendezvous bounds the pipeline to one active witness plus the planner's
+    /// current batch. CUDA never moves to the planning thread.
+    pub fn stream(
+        root: &Path,
+        inputs: &crate::Stream,
+        keys: &KernelKeys,
+        check: bool,
+        mut prove: impl FnMut(usize, CompactTraces, &JobTimings) -> Result<Proof<SC>>,
+    ) -> Result<Self> {
+        use vlean_gpu_plan::{plan_stream, Certificates};
+        std::thread::scope(|scope| {
+            let (send, recv) = std::sync::mpsc::sync_channel::<(AcceptedBatch, Option<File>)>(0);
+            let planning = std::thread::Builder::new()
+                .stack_size(vlean_gpu_plan::STACK)
+                .spawn_scoped(scope, move || {
+                    plan_stream(
+                        &inputs.registry,
+                        &inputs.export,
+                        root,
+                        inputs.budget,
+                        Certificates::Persist,
+                        |batch| {
+                            // Acquire before the first send. Even a single-batch
+                            // plan must never become sealed without our lock.
+                            let guard = (batch.index == 0).then(|| Self::lock(root)).transpose()?;
+                            send.send((batch, guard))
+                                .map_err(|_| eyre!("CUDA consumer stopped"))
+                        },
+                    )
+                })?;
+            let mut lock = None;
+            let mut done = Vec::new();
+            let result = (|| -> Result<()> {
+                for (accepted, guard) in recv {
+                    if lock.is_none() {
+                        lock = Some(guard.ok_or_else(|| eyre!("missing GPU run lock"))?);
+                        fs::create_dir(root.join("kernel"))?;
+                    }
+                    let index = accepted.index;
+                    let batch = accepted.batch.clone();
+                    ensure!(
+                        index == done.len()
+                            && accepted.kernel_key == vlean_hash::to_u32s(&keys.vk.pre_hash),
+                        "streamed K index or key mismatch"
+                    );
+                    ensure!(
+                        accepted.budget == inputs.budget
+                            && batch.shape.host_mib() <= inputs.budget.host_mib,
+                        "streamed K exceeds host budget"
+                    );
+                    Self::prove_batch(
+                        root,
+                        index,
+                        &batch,
+                        keys,
+                        None,
+                        || Self::prepare_batch(root, index, &batch, keys, check, Some(accepted)),
+                        |traces, t| prove(index, traces, t),
+                    )?;
+                    done.push(batch);
+                }
+                Ok(())
+            })();
+            // The receiver is gone on any error, unblocking a pending send.
+            let plan = planning
+                .join()
+                .map_err(|_| eyre!("planning thread panicked"))?;
+            result?;
+            let plan = plan?;
+            ensure!(done == plan.batches, "incomplete streamed plan");
+            let run = Self::load(root, lock.ok_or_else(|| eyre!("empty stream"))?, (0, 1))?;
+            ensure!(
+                run.plan.batches == done
+                    && run.plan.budget == inputs.budget
+                    && run.plan.kernel_key == plan.kernel_key,
+                "sealed GPU batches changed"
+            );
+            Ok(run)
+        })
+    }
+
     pub fn batches(&self) -> usize {
         self.plan.batches.len()
     }
@@ -229,13 +319,33 @@ impl KernelRun {
     }
 
     fn prepare(&self, index: usize, keys: &KernelKeys) -> Result<Prepared> {
-        let b = &self.plan.batches[index];
+        Self::prepare_batch(
+            &self.root,
+            index,
+            &self.plan.batches[index],
+            keys,
+            self.check_device_trace,
+            None,
+        )
+    }
+
+    fn prepare_batch(
+        root: &Path,
+        index: usize,
+        b: &Batch,
+        keys: &KernelKeys,
+        check: bool,
+        streamed: Option<AcceptedBatch>,
+    ) -> Result<Prepared> {
         let vk = &keys.vk;
         let t = JobTimings::default();
-        let cert = t.measure("input_read", || b.certificate(&self.root))?;
+        let cert = match streamed {
+            Some(accepted) => accepted.certificate,
+            None => t.measure("input_read", || b.certificate(root))?,
+        };
         let mut details = BTreeMap::new();
         let mut start = Instant::now();
-        let ranges = if self.check_device_trace {
+        let ranges = if check {
             RangeTables::Host
         } else {
             RangeTables::Device
@@ -327,8 +437,27 @@ impl KernelRun {
         prove: impl FnOnce(CompactTraces, &JobTimings) -> Result<Proof<SC>>,
     ) -> Result<Summary> {
         ensure!(self.assigned.binary_search(&index).is_ok(), "wrong shard");
-        let b = &self.plan.batches[index];
-        let dest = Plan::kernel_proof(&self.root, b);
+        Self::prove_batch(
+            &self.root,
+            index,
+            &self.plan.batches[index],
+            keys,
+            prepared,
+            || self.prepare(index, keys),
+            prove,
+        )
+    }
+
+    fn prove_batch(
+        root: &Path,
+        index: usize,
+        b: &Batch,
+        keys: &KernelKeys,
+        prepared: Option<Prepared>,
+        prepare: impl FnOnce() -> Result<Prepared>,
+        prove: impl FnOnce(CompactTraces, &JobTimings) -> Result<Proof<SC>>,
+    ) -> Result<Summary> {
+        let dest = Plan::kernel_proof(root, b);
         let vk = &keys.vk;
         job(
             "kernel",
@@ -353,7 +482,7 @@ impl KernelRun {
                             .set(ready.timings.phases.borrow().values().sum());
                         ready
                     }
-                    None => self.prepare(index, keys)?,
+                    None => prepare()?,
                 };
                 for (phase, seconds) in ready.timings.phases.into_inner() {
                     *t.phases.borrow_mut().entry(phase).or_default() += seconds;
