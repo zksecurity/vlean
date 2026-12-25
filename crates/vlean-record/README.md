@@ -3,8 +3,8 @@
 `vlean-record` imports a Lean NDJSON export once and writes **one file for the
 library**. Each declaration or complete inductive block is a unit. Units refer
 to common derivation steps, and each step names the steps that provided its
-premises. The file is the same for every worker count and there is no partition
-to choose. The [`vlean-dag` README](../vlean-dag/README.md) specifies the format
+premises. The file is the same for every worker count at a given partition
+size. The [`vlean-dag` README](../vlean-dag/README.md) specifies the format
 and shows how to read it without this crate.
 
 ## Record, query and replay
@@ -41,6 +41,24 @@ expressions across admissions. It compares expression IDs and universe
 contexts within the same input arena and export. Scratch expressions are
 never eligible. The writer also reuses each rule's field layout across roots.
 
+## Recording partitions
+
+`--partition-size N` groups consecutive units in export order. The default is
+4,096 units. A whole inductive block counts as one unit. There is no row cap.
+Use `--partition-size all` for one graph over the full input.
+
+```sh
+target/release/vlean-record library.ndjson library.vreg 16 --partition-size 2048
+```
+
+All workers share one exact index for the current partition. The writer finishes
+its tables and releases its index and staging files before starting the next.
+Only the imported environment and its declaration prefix carry over. A later
+unit may import an earlier declaration across the boundary. An identical
+derivation in two partitions occupies one copy in each. Smaller partitions
+reduce peak scratch space and can increase total output and work. A partition
+can feed many K proofs, each sized independently by the planner.
+
 ## Parallel export
 
 Each worker takes the next unclaimed unit, records it and replays its
@@ -50,7 +68,7 @@ calling thread indexes completed units while that worker prepares the next one.
 Up to eight units can wait between the two threads. With one CPU available,
 the worker also handles indexing.
 
-The index has 4,096 independently locked partitions. Each thread caches recent
+The index has 4,096 independently locked buckets. Each thread caches recent
 exact matches locally. A hash or a 32-bit tag only picks
 candidates. Reuse requires equality of the complete keys.
 
@@ -60,11 +78,11 @@ example, if unit 50 finishes before unit 20 and both need the same derivation,
 unit 20 still determines its position in the file. The writer stages both
 candidates and keeps the earliest. Mutually dependent rows are interned together.
 
-After recording, the exporter releases the lookup index. It counts first uses
+After recording a partition, the exporter releases the lookup index. It counts first uses
 in consecutive ranges of the input, computes their starting offsets, and assigns
 final IDs in parallel. It resolves lists by their final contents, measures column
-widths and writes disjoint ranges of each table. The SHA-256 footer covers the
-file in byte order. No worker partition or temporary handle appears in the file.
+widths and writes disjoint ranges of each table. Each graph has a SHA-256 checksum. For multiple partitions the
+file checksum covers the header and the ordered graph checksums.
 
 Set `VLEAN_RECORD_PROGRESS=1` to print the number of completed units, the length
 of the completed input prefix, and elapsed time by stage. Worker seconds add
@@ -83,7 +101,7 @@ the finished graph is needed for reading.
 
 Use `--index-mib N` to lower the slot budget. For example, the following
 command keeps up to 8 GiB of slots in anonymous memory. Use zero to back all
-slot tables with files. In Rust, `Recorder::export_with_index_limit` takes
+slot tables with files. In Rust, `Recorder::export_partitioned` takes
 the limit in bytes. Both settings produce the same graph as the default.
 
 ```sh
@@ -124,7 +142,7 @@ always recorded as supplied.
 
 ## What is shared
 
-The writer replaces local references with file-wide IDs. It compares all
+The writer replaces local references with partition-local IDs. It compares all
 encoded bytes before reusing a record, including on hash collisions. Public
 symbols use name digests within one export. Private symbols stay local to their
 unit. Slot openings are separate from symbols and preserve the information
@@ -138,9 +156,11 @@ rows can have it.
 In Rust, use `Registry::open(path, directory_limit)`, inspect `roots()` and
 `input_sha256()`, then call `read(index, limit)`. It returns the exact
 certificate, the row and node ID of each rule, its premises by position, and the
-global IDs of the local objects. `visit_node_ids` and `visit_rule_ids` stream the
+partition-local IDs of the local objects. The registry gives row and node IDs
+disjoint ranges across partitions. Object and symbol IDs are scoped to
+`Derivation::partition`. `visit_node_ids` and `visit_rule_ids` stream the
 IDs of a unit in recorded order without decoding it. Limits are in bytes read.
-`dag()` gives access to the tables.
+`partitions()` gives access to the raw tables where every ID is partition-local.
 
 The `overlap` example reports the ten other units that share the most rows with
 one unit. Its last argument is a byte limit. The `replay` example checks the
@@ -168,7 +188,7 @@ derivation is recorded again. A shared reduction costs one row per K proof
 that uses it. Structural rows tied to an admission interval need a separate
 instance in each such interval, even within one K proof.
 
-The planner also uses the nodes to choose groups. It compares its usual ranges
+The planner chooses groups within each partition independently. It compares its usual ranges
 with resized ranges in export order and two greedy layouts. One starts with
 providers. The other starts at the end with consumers, then moves units to groups
 where they share more nodes. Moves respect the dependency order. For large graphs

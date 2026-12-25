@@ -56,7 +56,7 @@ fn graph(name: &str, units: &[Observed]) -> Result<(Registry, Stats)> {
     let output = Output::new(name);
     let stats = write(units, &output.0)?;
     let registry = Registry::open(&output.0, 1 << 20)?;
-    registry.dag().reader().check()?;
+    registry.partitions()[0].reader().check()?;
     assert_eq!(registry.stats(), &stats);
     Ok((registry, stats))
 }
@@ -279,8 +279,7 @@ fn ranks_and_shapes_separate_rows() -> Result<()> {
     let term = registry.read(0, u64::MAX)?;
     assert_eq!(term.certificate, cert);
     assert_eq!(term.rules.iter().collect::<HashSet<_>>().len(), 3);
-    let premise: Vec<_> = registry
-        .dag()
+    let premise: Vec<_> = registry.partitions()[0]
         .shapes()
         .iter()
         .flat_map(|shape| &shape.fields)
@@ -329,7 +328,7 @@ fn equal_rows_with_other_providers_are_other_nodes() -> Result<()> {
     ];
     let expected = expected.map(|(slot, provider)| Premise { slot, provider });
     assert_eq!(terms[1].premises.row(2), expected);
-    let mut reader = registry.dag().reader();
+    let mut reader = registry.partitions()[0].reader();
     assert_eq!(
         reader.unit_roots(1)?,
         [terms[1].nodes[0], terms[1].nodes[2]]
@@ -360,7 +359,7 @@ fn rows_that_need_each_other_form_a_group() -> Result<()> {
     assert_eq!((stats.unique_nodes, stats.premises), (5, 5));
     let term = registry.read(1, u64::MAX)?;
     let node = |row: usize| term.nodes[row];
-    let mut reader = registry.dag().reader();
+    let mut reader = registry.partitions()[0].reader();
     assert_eq!(reader.group(node(1))?, Some(node(1)..node(3) + 1));
     assert_eq!(reader.group(node(2))?, Some(node(2)..node(2) + 1));
     assert_eq!(reader.group(node(0))?, None);
@@ -404,8 +403,7 @@ fn a_flag_selects_the_kind_of_other_operands() -> Result<()> {
     cert.rules = vec![row(0), row(1)];
     let (mut registry, _) = graph("flag", &[unconnected(cert.clone())])?;
     assert_eq!(registry.read(0, u64::MAX)?.certificate, cert);
-    let kinds: Vec<_> = registry
-        .dag()
+    let kinds: Vec<_> = registry.partitions()[0]
         .shapes()
         .iter()
         .map(|shape| {

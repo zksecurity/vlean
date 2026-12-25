@@ -1,5 +1,5 @@
-//! The recorder's side of the derivation graph: write one graph for a whole
-//! import, and rebuild the certificate of a unit from it. The file itself is
+//! The recorder's side of the derivation graph: write one graph per recording
+//! partition, and rebuild the certificate of a unit from it. The file itself is
 //! described in `vlean_dag`, which consumers can use without this crate.
 mod decode;
 mod encode;
@@ -10,14 +10,14 @@ mod schedule;
 mod scratch;
 
 use super::{members, Recorder};
-use eyre::{ensure, Result, WrapErr};
+use eyre::{ensure, OptionExt, Result, WrapErr};
 use std::{
     path::Path,
     time::{Duration, Instant},
 };
 use vlean_cert::{Certificate, Id};
 pub use vlean_dag::Slot;
-use vlean_dag::{Dag, Reader, Table, Writer};
+use vlean_dag::{write_library, Dag, Library, Reader, Table, Writer};
 use vlean_refcheck::dependencies::RowDependencies;
 
 /// One root per admission unit, including all members of an inductive block.
@@ -40,6 +40,21 @@ pub struct Stats {
     pub premises: u64,
 }
 
+impl Stats {
+    fn add(&mut self, other: Self) -> Result<()> {
+        let sum = |a: u64, b| a.checked_add(b).ok_or_eyre("registry count overflow");
+        self.units = sum(self.units, other.units)?;
+        self.occurrences = sum(self.occurrences, other.occurrences)?;
+        self.unique_rules = sum(self.unique_rules, other.unique_rules)?;
+        self.unique_nodes = sum(self.unique_nodes, other.unique_nodes)?;
+        self.premises = sum(self.premises, other.premises)?;
+        Ok(())
+    }
+}
+
+/// Maximum number of whole admission units in a default partition.
+pub const DEFAULT_PARTITION_SIZE: usize = 4096;
+
 /// Where a premise of a row comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Provider {
@@ -49,7 +64,7 @@ pub enum Provider {
     Import {
         /// The slot in the certificate.
         slot: Id,
-        /// Its global symbol.
+        /// Its symbol in this partition.
         symbol: u64,
     },
 }
@@ -101,17 +116,20 @@ impl Recorder {
     /// Record every addressable unit. Multiple workers intern their own units.
     /// Final IDs follow export order regardless of which worker finished first.
     pub fn export(&self, path: &Path, workers: usize) -> Result<Stats> {
-        self.export_with_index_limit(path, workers, u64::MAX)
+        self.export_partitioned(path, workers, DEFAULT_PARTITION_SIZE, u64::MAX)
     }
 
-    /// Like [`Self::export`], with an additional limit in bytes on the
+    /// Deduplicate within each consecutive partition of at most `partition_size`
+    /// admission units. Use `usize::MAX` for one graph over the entire input.
+    /// `index_bytes` sets an additional limit in bytes on the
     /// anonymous memory used for lookup slots. A limit of zero puts every
     /// slot table in a scratch file. File cache, key buffers, the import and
     /// active certificates are outside this limit.
-    pub fn export_with_index_limit(
+    pub fn export_partitioned(
         &self,
         path: &Path,
         workers: usize,
+        partition_size: usize,
         index_bytes: u64,
     ) -> Result<Stats> {
         let count = self.declarations().len();
@@ -119,12 +137,53 @@ impl Recorder {
             count > 0 && workers > 0,
             "expected declarations and a positive worker count"
         );
-        let workers = workers.min(count);
+        ensure!(partition_size > 0, "expected a positive partition size");
+        let workers = workers.min(count).min(partition_size);
         let file = Writer::create(path)?;
         let dir = path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
+        let mut totals = Stats::default();
+        // Keep the installed declaration prefix. Rebuilding it from the start
+        // of the export for every partition would be quadratic.
+        let mut pool: Vec<_> = (0..workers).map(|_| self.worker()).collect();
+        let verbose = std::env::var_os("VLEAN_RECORD_PROGRESS").is_some();
+        write_library(
+            file,
+            self.input_sha256,
+            count,
+            partition_size,
+            |file, range| {
+                let active = pool.len().min(range.len());
+                if verbose {
+                    eprintln!("Recording units {}..{} of {count}", range.start, range.end);
+                }
+                let stats = Self::record_partition(
+                    &mut pool[..active],
+                    file,
+                    dir,
+                    range,
+                    index_bytes,
+                    verbose,
+                )?;
+                totals.add(stats)
+            },
+        )?;
+        Ok(totals)
+    }
+
+    fn record_partition(
+        pool: &mut [Recorder],
+        file: std::fs::File,
+        dir: &Path,
+        units: std::ops::Range<usize>,
+        index_bytes: u64,
+        verbose: bool,
+    ) -> Result<Stats> {
+        let workers = pool.len();
+        let count = units.len();
+        let input = pool[0].input_sha256;
         // Size the resident index for 40% of available memory. Use one fifth
         // for active certificates at an estimated 2 KiB per live row. This is
         // backpressure between admissions, never a limit on an individual term.
@@ -132,7 +191,6 @@ impl Recorder {
             .unwrap_or(1024)
             .saturating_mul(1 << 20);
         let interner = intern::Interner::new(dir, index_bytes.min(bytes / 5 * 2))?;
-        let verbose = std::env::var_os("VLEAN_RECORD_PROGRESS").is_some();
         // With a single recording worker the calling thread would otherwise
         // sit idle until layout. Let it index the preceding unit, as in the
         // original streaming exporter. Keep a live counter for each queued
@@ -148,12 +206,15 @@ impl Recorder {
             (bytes / 5 / 2048) as usize,
             verbose,
         );
-        let run = |mut worker, send: Option<std::sync::mpsc::SyncSender<_>>| -> Result<()> {
-            let mut recorder = self.worker();
+        let run = |recorder: &mut Recorder,
+                   mut worker,
+                   send: Option<std::sync::mpsc::SyncSender<_>>|
+         -> Result<()> {
+            recorder.release_scratch();
             let mut writer = interner.worker();
             let mut shapes = encode::Shapes::default();
             while let Some(job) = queue.take(worker) {
-                let ready = recorder.prepare(job, &mut shapes)?;
+                let ready = recorder.prepare(units.start, job, &mut shapes)?;
                 if let Some(send) = &send {
                     if send.send(ready).is_err() {
                         break; // The calling thread has the write error.
@@ -169,7 +230,8 @@ impl Recorder {
             let thread = || std::thread::Builder::new().stack_size(128 << 20);
             if overlap {
                 let (send, receive) = std::sync::mpsc::sync_channel(QUEUED);
-                let handle = thread().spawn_scoped(scope, move || run(0, Some(send)))?;
+                let handle =
+                    thread().spawn_scoped(scope, move || run(&mut pool[0], 0, Some(send)))?;
                 let mut writer = interner.worker();
                 for ready in receive {
                     ready.intern(&mut writer)?;
@@ -180,8 +242,8 @@ impl Recorder {
                 return writer.finish();
             }
             let mut handles = Vec::new();
-            for worker in 0..workers {
-                handles.push(thread().spawn_scoped(scope, move || run(worker, None))?);
+            for (worker, recorder) in pool.iter_mut().enumerate() {
+                handles.push(thread().spawn_scoped(scope, move || run(recorder, worker, None))?);
             }
             for handle in handles {
                 handle
@@ -190,15 +252,16 @@ impl Recorder {
             }
             Ok(())
         })?;
-        interner.finish(file, self.input_sha256, workers)
+        interner.finish(file, input, workers)
     }
 
     fn prepare<'a>(
         &mut self,
+        first: usize,
         job: schedule::Job<'a>,
         shapes: &mut encode::Shapes,
     ) -> Result<Prepared<'a>> {
-        let i = job.unit;
+        let i = first + job.unit;
         let names: Vec<_> = members(&self.declarations()[i])
             .into_iter()
             .map(|c| self.name(c))
@@ -212,7 +275,7 @@ impl Recorder {
         let emitted = Instant::now();
         let premises = vlean_refcheck::dependencies::observe_piece(&cert).wrap_err_with(context)?;
         let replayed = Instant::now();
-        let unit = encode::encode(i, &cert, premises, shapes).wrap_err_with(context)?;
+        let unit = encode::encode(job.unit, &cert, premises, shapes).wrap_err_with(context)?;
         drop(cert);
         Ok(Prepared {
             job,
@@ -254,11 +317,17 @@ impl Prepared<'_> {
 pub struct Registry {
     roots: Vec<Root>,
     stats: Stats,
+    library: Library,
+    // Prefix sums make rule and node IDs disjoint across partitions.
+    bases: Vec<(u64, u64)>,
+    active: usize,
     reader: Reader,
 }
 
 /// One unit, rebuilt from the graph without replay.
 pub struct Derivation {
+    /// Namespace of the object and symbol IDs.
+    pub partition: usize,
     pub certificate: Certificate,
     /// Global row ID for each row of the certificate.
     pub rules: Vec<u64>,
@@ -269,7 +338,7 @@ pub struct Derivation {
     pub objects: Objects,
 }
 
-/// The global ID of each row of a certificate's stores, in the same order.
+/// The partition-local ID of each row of a certificate's stores, in the same order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Objects {
     pub expressions: Vec<u64>,
@@ -288,45 +357,65 @@ impl Registry {
     /// Check the version and checksum. The size limit applies to the directory,
     /// including the names of the roots.
     pub fn open(path: &Path, directory_limit: u64) -> Result<Self> {
-        let dag = Dag::open(path, directory_limit)?;
-        let mut reader = dag.reader();
-        reader.set_budget(directory_limit);
-        ensure!(dag.units() > 0, "invalid root directory");
+        let library = Library::open(path, directory_limit)?;
         let mut roots = Vec::new();
-        for i in 0..dag.units() {
-            let nodes = reader.unit(i)?.nodes;
-            roots.push(Root {
-                names: reader.unit_names(i)?,
-                rows: nodes.end - nodes.start,
-            });
+        let mut stats = Stats::default();
+        let mut bases = Vec::new();
+        let mut remaining = directory_limit;
+        for dag in library.partitions() {
+            bases.push((stats.unique_rules, stats.unique_nodes));
+            stats.add(Stats {
+                units: dag.units(),
+                occurrences: dag.table(Table::UnitNodes).count,
+                unique_rules: dag.rows(),
+                unique_nodes: dag.nodes(),
+                premises: dag.table(Table::Premises).count,
+            })?;
+            let mut reader = dag.reader();
+            reader.set_budget(remaining);
+            for i in 0..dag.units() {
+                let nodes = reader.unit(i)?.nodes;
+                roots.push(Root {
+                    names: reader.unit_names(i)?,
+                    rows: nodes.end - nodes.start,
+                });
+            }
+            remaining = reader.remaining_budget();
         }
-        let stats = Stats {
-            units: dag.units(),
-            occurrences: dag.table(Table::UnitNodes).count,
-            unique_rules: dag.rows(),
-            unique_nodes: dag.nodes(),
-            premises: dag.table(Table::Premises).count,
-        };
+        let reader = library.partitions()[0].reader();
         Ok(Self {
             roots,
             stats,
+            library,
+            bases,
+            active: 0,
             reader,
         })
     }
 
-    /// The graph behind this registry.
-    pub fn dag(&self) -> &Dag {
-        self.reader.dag()
+    /// The graphs in export order. Raw IDs in each graph start at zero.
+    pub fn partitions(&self) -> &[Dag] {
+        self.library.partitions()
     }
 
-    /// The verified checksum of everything before the checksum itself.
+    /// Number of units in a full partition. The last can be shorter.
+    pub fn partition_size(&self) -> usize {
+        self.partitions()[0].units() as usize
+    }
+
+    pub fn same_partition(&self, indices: &[usize]) -> bool {
+        let size = self.partition_size();
+        indices.iter().all(|i| i / size == indices[0] / size)
+    }
+
+    /// Verified file checksum, including partition order.
     pub fn checksum(&self) -> [u8; 32] {
-        self.dag().checksum()
+        self.library.checksum()
     }
 
     /// The registry's claim about the original NDJSON bytes.
     pub fn input_sha256(&self) -> [u8; 32] {
-        self.dag().directory().input_sha256
+        self.library.input_sha256()
     }
     pub fn roots(&self) -> &[Root] {
         &self.roots
@@ -335,9 +424,15 @@ impl Registry {
         &self.stats
     }
 
-    fn unit(&self, i: usize) -> Result<u64> {
+    fn unit(&mut self, i: usize) -> Result<u64> {
         ensure!(i < self.roots.len(), "unit outside registry");
-        Ok(i as u64)
+        let size = self.partition_size();
+        let partition = i / size;
+        if partition != self.active {
+            self.reader = self.partitions()[partition].reader();
+            self.active = partition;
+        }
+        Ok((i % size) as u64)
     }
 
     /// Global row IDs of a unit in recorded order, repetitions included.
@@ -347,7 +442,7 @@ impl Registry {
         Ok(ids)
     }
 
-    /// Stream the row IDs of a unit. Equal rows have equal IDs whatever their
+    /// Stream the row IDs of a unit. Within a partition, equal rows share IDs whatever their
     /// premises, so only use them as hints about what units can share.
     pub fn visit_rule_ids(
         &mut self,
@@ -355,8 +450,8 @@ impl Registry {
         byte_limit: u64,
         mut visit: impl FnMut(u64),
     ) -> Result<()> {
-        self.visit_nodes(i, byte_limit, |reader, node| {
-            visit(reader.node(node)?.row);
+        self.visit_nodes(i, byte_limit, |reader, node, (rows, _)| {
+            visit(rows + reader.node(node)?.row);
             Ok(())
         })
     }
@@ -369,8 +464,8 @@ impl Registry {
         byte_limit: u64,
         mut visit: impl FnMut(u64),
     ) -> Result<()> {
-        self.visit_nodes(i, byte_limit, |_, node| {
-            visit(node);
+        self.visit_nodes(i, byte_limit, |_, node, (_, nodes)| {
+            visit(nodes + node);
             Ok(())
         })
     }
@@ -379,7 +474,7 @@ impl Registry {
         &mut self,
         i: usize,
         byte_limit: u64,
-        mut visit: impl FnMut(&mut Reader, u64) -> Result<()>,
+        mut visit: impl FnMut(&mut Reader, u64, (u64, u64)) -> Result<()>,
     ) -> Result<()> {
         const CHUNK: u64 = 1 << 12;
         let unit = self.unit(i)?;
@@ -389,7 +484,8 @@ impl Registry {
         while at < nodes.end {
             let end = nodes.end.min(at + CHUNK);
             for node in self.reader.values(Table::UnitNodes, at..end)? {
-                visit(&mut self.reader, node)?;
+                ensure!(node < self.reader.dag().nodes(), "invalid unit node");
+                visit(&mut self.reader, node, self.bases[self.active])?;
             }
             at = end;
         }
@@ -402,7 +498,13 @@ impl Registry {
     pub fn read(&mut self, i: usize, byte_limit: u64) -> Result<Derivation> {
         let unit = self.unit(i)?;
         self.reader.set_budget(byte_limit);
-        decode::decode(&mut self.reader, unit)
+        let mut term = decode::decode(&mut self.reader, unit, self.active)?;
+        let (rows, nodes) = self.bases[self.active];
+        if self.active != 0 {
+            term.rules.iter_mut().for_each(|id| *id += rows);
+            term.nodes.iter_mut().for_each(|id| *id += nodes);
+        }
+        Ok(term)
     }
 }
 

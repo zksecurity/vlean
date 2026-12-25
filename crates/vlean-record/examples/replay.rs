@@ -41,7 +41,9 @@ fn main() -> Result<()> {
     ensure!(args.len() == 2, "usage: replay REGISTRY BYTE_LIMIT");
     let limit = args[1].parse()?;
     let mut registry = Registry::open(Path::new(&args[0]), limit)?;
-    registry.dag().reader().check()?;
+    for dag in registry.partitions() {
+        dag.reader().check()?;
+    }
     let mut rows = 0u64;
     for i in 0..registry.roots().len() {
         let term = registry

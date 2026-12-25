@@ -1,20 +1,44 @@
 use eyre::{ensure, OptionExt, Result, WrapErr};
 use std::{fs::File, io::Read, path::Path, time::Instant};
-use vlean_record::Recorder;
+use vlean_record::{registry::DEFAULT_PARTITION_SIZE, Recorder};
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let index_bytes = match args.as_slice() {
-        [_, _, _] => u64::MAX,
-        [_, _, _, flag, mib] if flag == "--index-mib" => mib
-            .to_string_lossy()
-            .parse::<u64>()
-            .wrap_err("expected a nonnegative integer for --index-mib")?
-            .checked_mul(1 << 20)
-            .ok_or_eyre("--index-mib is too large")?,
-        _ => eyre::bail!("usage: vlean-record INPUT.ndjson|- OUTPUT.vreg WORKERS [--index-mib N]"),
+    const USAGE: &str = "usage: vlean-record INPUT.ndjson|- OUTPUT.vreg WORKERS [--partition-size N|all] [--index-mib N]";
+    let [_, _, workers, flags @ ..] = args.as_slice() else {
+        eyre::bail!(USAGE)
     };
-    let workers = args[2].to_string_lossy().parse()?;
+    let workers: usize = workers.to_string_lossy().parse()?;
+    ensure!(workers > 0, "expected a positive worker count");
+    let mut index_bytes = None;
+    let mut partition_size = None;
+    for pair in flags.chunks(2) {
+        let [flag, value] = pair else {
+            eyre::bail!(USAGE)
+        };
+        let value = value.to_string_lossy();
+        if flag == "--index-mib" && index_bytes.is_none() {
+            index_bytes = Some(
+                value
+                    .parse::<u64>()
+                    .wrap_err("expected a nonnegative integer for --index-mib")?
+                    .checked_mul(1 << 20)
+                    .ok_or_eyre("--index-mib is too large")?,
+            );
+        } else if flag == "--partition-size" && partition_size.is_none() {
+            partition_size = Some(if value == "all" {
+                usize::MAX
+            } else {
+                value
+                    .parse::<std::num::NonZeroUsize>()
+                    .wrap_err("expected a positive integer or all for --partition-size")?
+                    .get()
+            });
+        } else {
+            eyre::bail!(USAGE)
+        }
+    }
+    let partition_size = partition_size.unwrap_or(DEFAULT_PARTITION_SIZE);
     let start = Instant::now();
     let input: Box<dyn Read> = if args[0] == "-" {
         Box::new(std::io::stdin().lock())
@@ -29,10 +53,16 @@ fn main() -> Result<()> {
     drop(metadata);
     eprintln!("Loaded input in {:.3}s", start.elapsed().as_secs_f64());
     let start = Instant::now();
-    let stats = recorder.export_with_index_limit(Path::new(&args[1]), workers, index_bytes)?;
+    let stats = recorder.export_partitioned(
+        Path::new(&args[1]),
+        workers,
+        partition_size,
+        index_bytes.unwrap_or(u64::MAX),
+    )?;
     eprintln!(
-        "Exported {} units, {} unique rules in {} occurrences, {} unique derivations with {} premises in {:.3}s",
+        "Exported {} units in {} partitions, {} unique rules in {} occurrences, {} unique derivations with {} premises in {:.3}s",
         stats.units,
+        stats.units.div_ceil(partition_size as u64),
         stats.unique_rules,
         stats.occurrences,
         stats.unique_nodes,

@@ -284,7 +284,7 @@ impl Decoder<'_> {
 }
 
 /// This checks references and types, not the derivation.
-pub(super) fn decode(reader: &mut Reader, unit: u64) -> Result<Derivation> {
+pub(super) fn decode(reader: &mut Reader, unit: u64, partition: usize) -> Result<Derivation> {
     let mut d = Decoder {
         ids: Ids::default(),
         reader,
@@ -361,6 +361,7 @@ pub(super) fn decode(reader: &mut Reader, unit: u64) -> Result<Derivation> {
     let premises = d.premises(&nodes)?;
     let global = |store: Store<u64>| store.rows.into_iter().map(|row| row.node).collect();
     Ok(Derivation {
+        partition,
         certificate: Certificate {
             rules: rows,
             stores,

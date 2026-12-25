@@ -218,7 +218,7 @@ fn graphs_are_exact_connected_and_independent_of_workers() -> Result<()> {
         assert_eq!(reg.stats(), &stats);
         let n = recorder.declarations().len();
         assert_eq!(reg.roots().len(), n);
-        let mut reader = reg.dag().reader();
+        let mut reader = reg.partitions()[0].reader();
         reader.check()?;
         let (mut rows, mut nodes) = (HashSet::new(), HashSet::new());
         for i in 0..n {
@@ -308,7 +308,7 @@ fn readers_work_after_the_file_changes_and_on_other_threads() -> Result<()> {
     let tmp = output("changed")?;
     let path = tmp.0.join("ok.vreg");
     recorder.export(&path, 3)?;
-    let dag = Registry::open(&path, 1 << 20)?.dag().clone();
+    let dag = Registry::open(&path, 1 << 20)?.partitions()[0].clone();
     std::thread::scope(|scope| {
         let read = || dag.reader().check();
         let threads: Vec<_> = (0..4).map(|_| scope.spawn(read)).collect();
@@ -358,5 +358,127 @@ fn whole_blocks_preserve_dependencies() -> Result<()> {
     })?;
     assert_eq!(certs[0].output, certs[2].output);
     assert_eq!(certs[1].output, recorder.emit(&[def, user]).unwrap());
+    Ok(())
+}
+
+#[test]
+fn partitions_preserve_units_and_keep_separate_namespaces() -> Result<()> {
+    let dir = output("partitions")?;
+    let (mut recorder, _) = Recorder::load(INPUT)?;
+    let n = recorder.declarations().len();
+    let size = n.div_ceil(2) + 1;
+    assert!(size < n);
+    let path = dir.0.join("two.vreg");
+    assert!(recorder.export_partitioned(&path, 3, 0, 0).is_err());
+    let stats = recorder.export_partitioned(&path, 3, size, u64::MAX)?;
+    let other = dir.0.join("serial.vreg");
+    recorder.export_partitioned(&other, 1, size, 0)?;
+    let bytes = fs::read(&path)?;
+    assert_eq!(bytes, fs::read(&other)?);
+    let mut reg = Registry::open(&path, 1 << 24)?;
+    assert_eq!(reg.stats(), &stats);
+    assert_eq!(reg.checksum(), bytes[bytes.len() - 32..]);
+    assert_eq!(reg.input_sha256(), recorder.input_sha256());
+    assert_eq!(reg.partition_size(), size);
+    assert_eq!(reg.partitions().len(), 2);
+    let mut crosses = false;
+    let mut ids = HashSet::new();
+    let mut rows = HashSet::new();
+    for graph in reg.partitions() {
+        graph.reader().check()?;
+        let data = graph.load(Table::UnitNodes, 0..graph.table(Table::UnitNodes).count)?;
+        let mut reader = graph.reader();
+        for j in 0..graph.units() {
+            let at = reader.unit(j)?.nodes.start;
+            for (k, node) in reader.unit_nodes(j)?.into_iter().enumerate() {
+                assert_eq!(data.get(at as usize + k, 0), node);
+            }
+        }
+    }
+    for i in 0..n {
+        let term = reg.read(i, 1 << 24)?;
+        assert_eq!(term.partition, i / size);
+        assert_eq!(term.certificate, recorder.emit(&[i])?);
+        compare_with_replay(&term)?;
+        let mut nodes = Vec::new();
+        reg.visit_node_ids(i, 1 << 24, |id| nodes.push(id))?;
+        assert_eq!(nodes, term.nodes);
+        assert_eq!(term.rules, reg.rule_ids(i, 1 << 24)?);
+        if i >= size {
+            assert!(nodes.iter().all(|&id| id >= reg.partitions()[0].nodes()));
+            assert!(term
+                .rules
+                .iter()
+                .all(|&id| id >= reg.partitions()[0].rows()));
+            let mut reader = reg.partitions()[1].reader();
+            for premise in (0..term.premises.len()).flat_map(|row| term.premises.row(row)) {
+                if let Provider::Import { symbol, .. } = premise.provider {
+                    crosses |= reader.symbol_unit(symbol)?.is_none();
+                }
+            }
+        }
+        ids.extend(nodes);
+        rows.extend(term.rules);
+    }
+    assert!(crosses);
+    assert_eq!(stats.unique_nodes, ids.len() as u64);
+    assert_eq!(stats.unique_rules, rows.len() as u64);
+    assert_eq!(reg.read(0, 1 << 24)?.partition, 0);
+    let flat = dir.0.join("flat.vreg");
+    let single = recorder.export_partitioned(&flat, 2, n, u64::MAX)?;
+    assert_eq!(single.occurrences, stats.occurrences);
+    assert!(single.unique_nodes < stats.unique_nodes);
+    assert_eq!(&fs::read(&flat)?[..8], b"VLEANDG1");
+    assert!(vlean_dag::Dag::open(&path, 1 << 24).is_err());
+
+    let second = reg.partitions()[1].file_offset() as usize;
+    for offset in [0, 8, 16, 24, 56, second - 1, second + 18, bytes.len() - 1] {
+        let mut bad = bytes.clone();
+        bad[offset] ^= 1;
+        fs::write(&other, bad)?;
+        assert!(Registry::open(&other, 1 << 24).is_err());
+    }
+    for end in [0, 56, second, bytes.len() - 32, bytes.len() - 1] {
+        fs::write(&other, &bytes[..end])?;
+        assert!(Registry::open(&other, 1 << 24).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn partition_size_is_independent_of_index_storage() -> Result<()> {
+    let dir = output("flags")?;
+    let run = |name: &str, flags: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_vlean-record"))
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/lean/InitSelected.ndjson"
+            ))
+            .arg(dir.0.join(name))
+            .arg("2")
+            .args(flags)
+            .output()
+    };
+    for bad in [
+        &["--partition-size", "0"][..],
+        &["--partition-size"],
+        &["--partition-size", "3", "--partition-size", "all"],
+    ] {
+        assert!(!run("bad", bad)?.status.success());
+    }
+    for (name, flags) in [
+        ("a", ["--partition-size", "3", "--index-mib", "0"]),
+        ("b", ["--index-mib", "128", "--partition-size", "3"]),
+    ] {
+        let output = run(name, &flags)?;
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    assert_eq!(fs::read(dir.0.join("a"))?, fs::read(dir.0.join("b"))?);
+    assert!(run("one", &["--partition-size", "all"])?.status.success());
+    vlean_dag::Dag::open(&dir.0.join("one"), 1 << 24)?;
     Ok(())
 }
