@@ -166,18 +166,111 @@ theorem conditions_of_observed (layout : Layout key) (setup : Setup params log)
   exact b.local_injective ids layout setup checks.nested.identity
     (b.familyIds layout setup checks.nested.identity.names checks.interfaces)
 
-theorem step_of_packages (layout : Layout key) (setup : Setup params log) (checks : PackageChecks key)
+end VLean.K.History.Batch
+
+/-! Record the row that introduced each declaration of a batch. For a family we
+also keep the cut at which its staged judgments were checked. An export that
+reuses an earlier declaration leaves this trace unchanged. -/
+
+namespace VLean.K.History.Batch
+open Swirl Core Core.Admission Core.Families
+open ExportCore (ActiveRow)
+
+variable {key : OracleCircuit} {params : Array F} {log : J0.Log} {b : Batch key params log}
+  {ids : Assignment} {ds base : List Declaration} {Γ : Context}
+
+/-- The premises at admission, before the declaration becomes visible. -/
+inductive Origin (b : Batch key params log) (ids : Assignment) (ds : List Declaration) (Γ : Context) :
+    Declaration → Prop where
+  | point {a r out route} (mem : a ∈ key.circuit.airs)
+      (active : ActiveRow route a params r out b.events) (single : route.air ∈ [201,202,203,204]) :
+      Origin b ids ds Γ (.point ((b.reading ids).point route.air r
+        (ids.name (ids.slot (route.entry params r).address))))
+  | quotient {i a r out} (mem : a ∈ key.circuit.airs)
+      (active : ActiveRow (Point.Quotient.admissionRoute i) a params r out b.events) :
+      Origin b ids ds Γ (.quotient (Point.Quotient.entry params (b.localReader ids) ids.slot i r))
+  | direct {limit n} (front : b.Prefix ids ds Γ limit n)
+      (s : Direct.Decoded b ids) (rank : s.last.val ≤ n) (facts : Direct.Facts ids ds Γ s) :
+      Origin b ids ds Γ (.family s.block)
+  | staged {limit n i r es} (front : b.Prefix ids ds Γ limit n)
+      (row : Family.Seal.Row key params b.w.publicValues b.w.traces b.events Family.Seal.group i r)
+      (sealed : Family.Seal.Block key params b.w.publicValues (b.localReader ids) b.w.traces b.events r es)
+      (rank : (cell r.cur 90).val ≤ n) (facts : b.StagedFacts ids ds Γ r es) :
+      Origin b ids ds Γ (.family (b.familyBlock ids r es))
+  | nested {limit n j r H} (front : b.Prefix ids ds Γ limit n)
+      (row : Nested.Header.Row key params b.w.publicValues b.w.traces b.events Nested.Header.hdr j r)
+      (recovers : Nested.Header.Recovers key params b.w.publicValues b.w.traces b.events r H)
+      (cert : Nested.Publication.Certified b.events r) (rank : (cell r.cur 167).val ≤ n)
+      (facts : b.NestedFacts ids ds Γ r H) : Origin b ids ds Γ (.nested (b.nestedBlock ids H r))
+
+inductive Trace (b : Batch key params log) (ids : Assignment) (base : List Declaration) :
+    List Declaration → Prop where
+  | start : Trace b ids base base
+  | step {ds Γ d} (past : Trace b ids base ds) (ok : Admitted ids log ds Γ)
+      (row : Origin b ids ds Γ d) : Trace b ids base (d :: ds)
+
+theorem Trace.grows (past : Trace b ids base ds) : List.IsSuffix base ds := by
+  induction past with
+  | start => exact List.suffix_refl _
+  | step _ _ _ ih => exact ih.trans (List.suffix_cons _ _)
+
+def tracking (b : Batch key params log) (ids : Assignment) (base : List Declaration) : Assignment :=
+  { ids with keep := fun ds Γ => ids.keep ds Γ ∧ Trace b ids base ds }
+
+theorem forget (ok : Admitted (tracking b ids base) log ds Γ) : Admitted ids log ds Γ :=
+  ⟨ok.reaches, ok.recorded, ok.invariant.1⟩
+
+theorem tracking_supplies (inputs : Supplies ids log base b.events) :
+    Supplies (tracking b ids base) log base b.events := fun inc ok => inputs inc (forget ok)
+
+theorem tracking_conditions (inputs : Supplies ids log base b.events) (orig : b.Conditions ids) :
+    b.Conditions (tracking b ids base) := by
+  constructor
+  · constructor
+    intro ds Γ route a r out mem active single ok _ before blocks q fresh
+    have old := forget ok
+    obtain ⟨auth,keep⟩ := orig.fresh mem active single old
+      (inputs.extend ok.invariant.2.grows) before blocks fresh
+    exact ⟨auth, keep, ok.invariant.2.step old (.point mem active single)⟩
+  · intro ds Γ ok _
+    obtain ⟨arity, pending⟩ := orig.pending (forget ok) (inputs.extend ok.invariant.2.grows)
+    exact ⟨arity, ⟨pending.names, pending.recData, pending.indData, pending.ctorOf,
+      pending.ctorData, pending.recK, pending.items⟩, pending.member⟩
+
+theorem tracking_quotient (inputs : Supplies ids log base b.events) (orig : b.QuotientConditions ids) :
+    b.QuotientConditions (tracking b ids base) := by
+  constructor
+  intro ds Γ i a r out mem active ok _ before blocks q fresh
+  have old := forget ok
+  exact ⟨orig.fresh mem active old (inputs.extend ok.invariant.2.grows) before blocks fresh,
+    ok.invariant.2.step old (.quotient mem active)⟩
+
+end VLean.K.History.Batch
+
+namespace VLean.K.History.Batch
+
+open Swirl J0 Expressions Core Core.Admission Core.Families
+
+variable {key : OracleCircuit} {params : Array F} {log : Log} (b : Batch key params log)
+  (ids : Assignment) {ds : List Declaration} {Γ : Context} {limit n : Nat}
+
+theorem step_with_trace {initial : List Declaration} (supplies : Supplies ids log initial b.events)
+    (layout : Layout key) (setup : Setup params log) (checks : PackageChecks key)
     (backed : Backing key params log b.events) (named : EndToEnd.Pins.Named params ids)
     (linked : EndToEnd.Recursors.Linked log ids)
     (retain : Retains key params ids log)
     (shared : b.Conditions ids) (inputs : b.PackageInputs ids)
     (cut : b.Cut limit) (reaches : n < limit ∨ limit = 2 ^ 28 ∧ n = limit) :
-    b.StepAt ids limit n := by
+    b.StepAt (b.tracking ids initial) limit n := by
   have families : b.FamilyIds := b.familyIds layout setup checks.nested.identity.names checks.interfaces
   have le : n ≤ limit := reaches.elim Nat.le_of_lt (fun h => h.2.le)
-  apply b.stepAt_of_grouped layout setup checks.nested.members checks.spans named
-    (b.quotient_conditions ids retain) shared le
-  intro ds Γ valid imports before past x air need
+  have shared' := tracking_conditions supplies shared
+  apply b.stepAt_of_grouped (ids := b.tracking ids initial) layout setup checks.nested.members checks.spans named
+    (tracking_quotient supplies (b.quotient_conditions ids retain)) shared' le
+  intro ds Γ current ins before past x air need
+  have valid := forget current
+  have trace := current.invariant.2
+  have imports : Supplies ids log ds b.events := supplies.extend trace.grows
   have front : b.Prefix ids ds Γ limit n := ⟨cut, reaches, valid, imports, before, past⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at air
   have ev := valid.evidence retain
@@ -186,34 +279,40 @@ theorem step_of_packages (layout : Layout key) (setup : Setup params log) (check
   have placed := valid.placements retain
   have counts : b.CountsRules := b.countsRules layout setup checks.recFields checks.contributions
   have single : x.route.air = 213 ∨ x.route.air = 214 →
-      ∃ later Δ, List.IsSuffix ds later ∧ Admitted ids log later Δ ∧ x.Seen ids later := by
+      ∃ later Δ, List.IsSuffix ds later ∧ Admitted (b.tracking ids initial) log later Δ ∧ x.Seen ids later := by
     intro kind
-    apply Direct.direct_package layout setup checks.direct backed named families valid x kind need le
-    intro s served rank _
+    obtain ⟨s, served⟩ := Direct.block_of_package layout setup checks.direct families ids x kind
+    have rank := served.rank need
     obtain ⟨e, f, t, block⟩ := b.direct_rows ids layout setup checks s
-    refine (block.fresh_or_covered layout setup checks.reuse valid placed (.ordinary rfl)).imp_right ?_
-    intro fresh
-    exact ⟨inputs.direct front need s served rank fun entry hit =>
-        fresh _ (List.mem_append_left _ (List.mem_map.mpr ⟨entry, hit, rfl⟩)),
-      (retain _ _).mpr ⟨ev.add_family e, recorded.add_family f, rules.add ⟨b, t⟩,
+    rcases block.fresh_or_covered layout setup checks.reuse valid placed (.ordinary rfl) with old | fresh
+    · exact ⟨ds, Γ, List.suffix_refl _, current, old (served.seen need (List.mem_singleton_self _))⟩
+    have facts := inputs.direct front need s served rank fun entry hit =>
+      fresh _ (List.mem_append_left _ (List.mem_map.mpr ⟨entry, hit, rfl⟩))
+    have step := Direct.direct_admitted layout setup checks.direct backed named families s valid
+      ⟨facts, (retain _ _).mpr ⟨ev.add_family e, recorded.add_family f, rules.add ⟨b, t⟩,
         placed.add ⟨b, block⟩⟩,
-      EndToEnd.Recursors.Direct.suffix_of_links layout setup checks.direct checks.directHeader linked s⟩
+        EndToEnd.Recursors.Direct.suffix_of_links layout setup checks.direct checks.directHeader linked s⟩
+    exact ⟨_, _, List.suffix_cons _ _,
+      ⟨step.reaches, step.recorded, step.invariant, trace.step valid (.direct front s rank facts)⟩,
+      served.seen need (List.mem_cons_self ..)⟩
   rcases air with staged | direct | ctor | nested
-  · apply b.staged_package ids layout setup checks.staged backed named families valid x staged need
+  · apply b.staged_package (b.tracking ids initial) layout setup checks.staged backed named families current x staged need
     intro i r es row sealed rank
     have keyChecks : EndToEnd.Recursors.StagedKey key :=
       ⟨checks.stagedHeader, checks.staged.assembly.seal_, checks.interfaces.inventory⟩
     obtain ⟨e, f, t, block⟩ := b.staged_rows ids layout setup checks row sealed
     refine (block.fresh_or_covered layout setup checks.reuse valid placed (.ordinary rfl)).imp_right ?_
     intro fresh
-    exact ⟨inputs.staged front row sealed rank fun entry hit =>
-        fresh _ (List.mem_append_left _ (List.mem_map.mpr ⟨entry, hit, rfl⟩)),
-      (retain _ _).mpr ⟨ev.add_family e, recorded.add_family f, rules.add ⟨b, t⟩,
-        placed.add ⟨b, block⟩⟩,
+    have facts := inputs.staged front row sealed rank fun entry hit =>
+      fresh _ (List.mem_append_left _ (List.mem_map.mpr ⟨entry, hit, rfl⟩))
+    exact ⟨⟨facts.fresh, facts.authentic, facts.staged⟩,
+      ⟨(retain _ _).mpr ⟨ev.add_family e, recorded.add_family f, rules.add ⟨b, t⟩,
+        placed.add ⟨b, block⟩⟩, trace.step valid (.staged front row sealed rank facts)⟩,
       b.staged_suffix ids layout setup keyChecks linked sealed⟩
   · exact single (.inl direct)
   · exact single (.inr ctor)
-  · apply b.nested_package ids layout setup checks.nested named families valid imports shared before
+  · apply b.nested_package (b.tracking ids initial) layout setup checks.nested named families
+      current ins shared' before
       past le x nested need
     intro j r H row base cert rank
     have e := b.nested_evidence ids layout setup checks.parents row base checks.interfaces
@@ -228,11 +327,49 @@ theorem step_of_packages (layout : Layout key) (setup : Setup params log) (check
     have block : Reuse.Placed b ids (b.nestedBlock ids H r) := ⟨.nested e f ls t, slots⟩
     refine (block.fresh_or_covered layout setup checks.reuse valid placed .nested).imp_right ?_
     intro fresh
-    exact ⟨inputs.nested front row base cert rank fresh,
-      (retain _ _).mpr ⟨ev.add_nested e, recorded.add_nested f, rules.add ⟨b, t⟩, placed.add ⟨b, block⟩⟩,
+    have facts := inputs.nested front row base cert rank fresh
+    obtain ⟨roots, groups⟩ := facts.groups
+    exact ⟨⟨⟨roots, groups.blocks, groups.prior⟩, facts.fresh, facts.unprotected⟩,
+      ⟨(retain _ _).mpr ⟨ev.add_nested e, recorded.add_nested f, rules.add ⟨b, t⟩, placed.add ⟨b, block⟩⟩,
+        trace.step valid (.nested front row base cert rank facts)⟩,
       b.earlierConstructors_of_ids layout setup checks.parents checks.nested.identity
         families (ev.paired valid.reaches),
       b.nested_names ids layout setup checks.parents row base checks.recursorNames linked⟩
+
+theorem step_of_packages (layout : Layout key) (setup : Setup params log) (checks : PackageChecks key)
+    (backed : Backing key params log b.events) (named : EndToEnd.Pins.Named params ids)
+    (linked : EndToEnd.Recursors.Linked log ids)
+    (retain : Retains key params ids log)
+    (shared : b.Conditions ids) (inputs : b.PackageInputs ids)
+    (cut : b.Cut limit) (reaches : n < limit ∨ limit = 2 ^ 28 ∧ n = limit) :
+    b.StepAt ids limit n := by
+  intro ds Γ valid imports before past x need
+  have tracked : Admitted (b.tracking ids ds) log ds Γ :=
+    ⟨valid.reaches, valid.recorded, valid.invariant, .start⟩
+  obtain ⟨later, Δ, inc, next, seen⟩ :=
+    b.step_with_trace ids imports layout setup checks backed named linked retain shared inputs cut
+      reaches tracked (tracking_supplies imports) before past x need
+  exact ⟨later, Δ, inc, forget next, seen⟩
+
+/-- At the final cut every declaration and every export has an interpretation.
+The trace gives the witnesses of the steps that actually extended the history. -/
+theorem complete_with_trace (layout : Layout key) (setup : Setup params log) (checks : PackageChecks key)
+    (backed : Backing key params log b.events) (named : EndToEnd.Pins.Named params ids)
+    (linked : EndToEnd.Recursors.Linked log ids) (retain : Retains key params ids log)
+    (shared : b.Conditions ids) (inputs : b.PackageInputs ids)
+    (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events) :
+    ∃ later Δ, Trace b ids ds later ∧ Admitted ids log later Δ ∧
+      b.Earlier ids later (2 ^ 28) ∧ b.Members ids later (2 ^ 28) := by
+  have install : b.Install (b.tracking ids ds) := install_of_steps
+    (b.step_with_trace ids imports layout setup checks backed named linked retain shared inputs)
+  have initial : Admitted (b.tracking ids ds) log ds Γ :=
+    ⟨ok.reaches, ok.recorded, ok.invariant, .start⟩
+  have supply : Supplies (b.tracking ids ds) log ds b.events := tracking_supplies imports
+  obtain ⟨past, ctx, grows, current, before⟩ :=
+    b.earlier (b.tracking ids ds) (limit := 2 ^ 28) layout setup (tracking_conditions imports shared)
+      (b.packages_of_install checks.nested.members install) initial supply
+  obtain ⟨later, Δ, inc, valid, members⟩ := install .full current (supply.extend grows) before
+  exact ⟨later, Δ, valid.invariant.2, forget valid, before.weaken inc, members⟩
 
 theorem install_of_packages (layout : Layout key) (setup : Setup params log)
     (checks : PackageChecks key) (backed : Backing key params log b.events)
