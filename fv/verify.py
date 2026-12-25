@@ -5045,6 +5045,8 @@ def check_proof_theorems(extra, sandboxed):
         ],
         "Proof.K.History.Stage.Admissions": [
             "VLean.K.History.Batch.staged_facts",
+            "VLean.K.History.Batch.staged_judgments",
+            "VLean.K.History.Batch.direct_judgments",
             "VLean.K.History.Batch.direct_facts",
         ],
         "Proof.K.History.Stage.Policy": [
@@ -5458,6 +5460,18 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.K.History.Groups.Table": [
             "VLean.K.History.Groups.Observed.structure_eq",
             "VLean.K.History.Groups.groups_of_consistent",
+        ],
+        "Proof.K.History.Stage.Provisional": [
+            "VLean.K.History.Batch.staged_provisional",
+            "VLean.K.History.Batch.direct_provisional",
+        ],
+        "Proof.EndToEnd.Readback.Reserved.Packages": [
+            "VLean.EndToEnd.ReservedNames.authentic_of_rows",
+            "VLean.EndToEnd.ReservedNames.package_policy",
+        ],
+        "Proof.EndToEnd.ScheduledHistory": [
+            "VLean.EndToEnd.rules_of_setup",
+            "VLean.EndToEnd.admission_of_schedule",
         ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
