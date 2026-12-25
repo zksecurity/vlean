@@ -21,20 +21,27 @@ def Authentic (ds : List Declaration) (B : Core.Families.Block) : Prop :=
 
 include layout setup checks retain named backed
 
-theorem staged_facts (providers : Stage.SealTypes.checkInventory key = true)
+/-- The staged judgments of a sealed block, under the roles of any reserved
+history that matches the block. -/
+theorem staged_judgments (providers : Stage.SealTypes.checkInventory key = true)
     (front : b.Prefix ids ds Γ limit n) {i r es}
     (row : Family.Seal.Row key params b.w.publicValues b.w.traces b.events Family.Seal.group i r)
     (sealed : Family.Seal.Block key params b.w.publicValues (b.localReader ids) b.w.traces b.events r es)
     (finish : (cell r.cur 90).val ≤ n)
     (fresh : ∀ e ∈ (b.familyBlock ids r es).entries, Fresh Γ e.constant.index)
-    (auth : Authentic ds (b.familyBlock ids r es)) :
-    b.StagedFacts ids ds Γ r es := by
+    {h : Reserved.History}
+    (auth : ∀ e ∈ (b.familyBlock ids r es).entries, e.constant.name ∈ Reserved.protectedNames →
+      Reserved.blockMatches h (b.familyBlock ids r es) = true) :
+    let B := b.familyBlock ids r es
+    let roles := Reserved.roles h
+    Family.Singleton.Staged key params b.w.publicValues b.w.traces b.events (b.localReader ids)
+      roles (withColumns (Stage.base Γ ids params log (b.counts ids)) B roles) B r := by
   have bounds := sealed.seal_
   have stages := stages_of_span layout setup checks retain named backed front bounds.span
     (bounds.first_le.trans bounds.ready_lt.le) bounds.rank_bound finish fresh
     (b.family_indices ids layout setup sealed.rows) (b.family_bound ids layout setup sealed.rows)
     (Reuse.staged_slots layout setup checks.evidence row sealed) (b.family_labels ids) auth
-  refine ⟨fresh, auth, stages.seal bounds.ready_lt ?_ ?_⟩
+  refine stages.seal bounds.ready_lt ?_ ?_
   · intro Δ old new
     exact b.formers_available ids layout setup checks providers row sealed front.valid front.past
       finish (old _ _ _ _) new
@@ -42,10 +49,15 @@ theorem staged_facts (providers : Stage.SealTypes.checkInventory key = true)
     exact b.entries_available ids layout setup checks providers row sealed front.valid front.past
       finish (old _ _ _ _) new
 
-theorem direct_facts (front : b.Prefix ids ds Γ limit n)
+/-- The staged judgments of a direct block, under the roles of any reserved
+history that matches the block. -/
+theorem direct_judgments (front : b.Prefix ids ds Γ limit n)
     (s : Direct.Decoded b ids) (finish : s.last.val ≤ n)
     (fresh : ∀ e ∈ s.block.entries, Fresh Γ e.constant.index)
-    (auth : Authentic ds s.block) : Direct.Facts ids ds Γ s := by
+    {h : Reserved.History}
+    (auth : ∀ e ∈ s.block.entries, e.constant.name ∈ Reserved.protectedNames →
+      Reserved.blockMatches h s.block = true) :
+    s.Staged (Reserved.roles h) (Stage.base Γ ids params log (b.counts ids)) := by
   obtain ⟨_, span⟩ := Stage.direct_span b checks s
   have bounds := s.ranks layout checks.direct
   have families : b.FamilyIds := b.familyIds layout setup checks.nested.identity.names checks.interfaces
@@ -53,8 +65,25 @@ theorem direct_facts (front : b.Prefix ids ds Γ limit n)
     bounds.2.2 finish fresh (s.indices layout setup checks.direct families)
     (s.bound layout setup checks.direct) (Reuse.direct_slots layout checks.directEvidence s)
     s.labels auth
-  refine ⟨fresh, auth, stages.singleton ?_⟩
+  refine stages.singleton ?_
   intro Δ old new
   exact Stage.direct_local_types b layout setup checks s front.valid front.past finish old new
+
+theorem staged_facts (providers : Stage.SealTypes.checkInventory key = true)
+    (front : b.Prefix ids ds Γ limit n) {i r es}
+    (row : Family.Seal.Row key params b.w.publicValues b.w.traces b.events Family.Seal.group i r)
+    (sealed : Family.Seal.Block key params b.w.publicValues (b.localReader ids) b.w.traces b.events r es)
+    (finish : (cell r.cur 90).val ≤ n)
+    (fresh : ∀ e ∈ (b.familyBlock ids r es).entries, Fresh Γ e.constant.index)
+    (auth : Authentic ds (b.familyBlock ids r es)) :
+    b.StagedFacts ids ds Γ r es :=
+  ⟨fresh, auth, b.staged_judgments layout setup checks retain named backed providers front row
+    sealed finish fresh auth⟩
+
+theorem direct_facts (front : b.Prefix ids ds Γ limit n)
+    (s : Direct.Decoded b ids) (finish : s.last.val ≤ n)
+    (fresh : ∀ e ∈ s.block.entries, Fresh Γ e.constant.index)
+    (auth : Authentic ds s.block) : Direct.Facts ids ds Γ s :=
+  ⟨fresh, auth, b.direct_judgments layout setup checks retain named backed front s finish fresh auth⟩
 
 end VLean.K.History.Batch
