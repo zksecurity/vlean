@@ -1196,13 +1196,22 @@ fn open_reduction_cut_in_recorded_eta_derivation() {
     });
     let export = check(&p).unwrap().exports[0];
     let expected = check(&c).unwrap();
+    // A beta step can now follow the application immediately. Redirect
+    // the actual user, whether it composes reductions or compares results.
+    let dependencies = vlean_refcheck::dependencies::observe_piece(&c).unwrap();
+    let mut uses = 0;
+    for (i, row) in dependencies.iter().enumerate() {
+        for edge in &row.premises {
+            if c.rules[edge.provider] == provider {
+                let key = vlean_cert::schema::premise_rank_key(edge.premise.unwrap());
+                assert_eq!(n(&c.rules[i], &key), provider.rank.unwrap());
+                set(&mut c.rules[i], &key, 0);
+                uses += 1;
+            }
+        }
+    }
+    assert!(uses > 0);
     c.rules.retain(|s| s != &provider);
-    let user = c
-        .rules
-        .iter_mut()
-        .find(|s| s.rule == "defeq-red" && n(s, "a") == l && n(s, "a_prime") == r)
-        .unwrap();
-    set(user, "premise_0_rank", 0);
     mixed(&mut c).imports.push(ImportEntry::Judgment {
         opening,
         core: hash::to_u32s(&export.digest()),
