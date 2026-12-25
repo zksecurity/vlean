@@ -81,7 +81,7 @@ pub fn premise_rank_key(index: usize) -> Cow<'static, str> {
 }
 
 /// Inverse of `premise_rank_key`; other spellings of an index are not rank fields.
-pub(crate) fn premise_rank_index(key: &str) -> Option<usize> {
+pub fn premise_rank_index(key: &str) -> Option<usize> {
     let digits = key.strip_prefix("premise_")?.strip_suffix("_rank")?;
     let canonical =
         digits.bytes().all(|b| b.is_ascii_digit()) && (digits == "0" || !digits.starts_with('0'));
@@ -162,6 +162,33 @@ pub struct RuleSchema {
     #[serde(skip)]
     pub family: Option<&'static str>,
 }
+impl RuleSchema {
+    /// The reference type to translate when renumbering a certificate. In a
+    /// failed partial application the two output fields are literal zeros,
+    /// even if slot zero and level array zero happen to exist.
+    pub fn operand_type(&self, field: &str, fields: &Fields) -> Option<FieldType> {
+        if self.rule == "np-apps-phapp-step" && fields.get("ok") == Some(&Field::Integer(1)) {
+            match field {
+                "c" => return Some(FieldType::Slot),
+                "us" => return Some(FieldType::LevelArray),
+                _ => {}
+            }
+        }
+        self.fields.get(field).copied()
+    }
+
+    /// Natural fields that move with the unit's admission interval. The
+    /// nested header has three prefixed forms. Elsewhere q can be a counter.
+    /// The rule's own rank and premise ranks are separate from these fields.
+    pub fn is_admission_rank(&self, field: &str) -> bool {
+        self.fields.get(field) == Some(&FieldType::Natural)
+            && (matches!(
+                field,
+                "first" | "last" | "ready" | "admission" | "hdr_q" | "h_q" | "hq"
+            ) || (field == "q" && self.family.is_some() && self.fields.contains_key("nu")))
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ImportSchema {
@@ -557,6 +584,38 @@ mod shape_tests {
         assert_eq!(shape.matches(row), explained.is_ok(), "{row:?}");
         assert_eq!(catalog().validate_rule_shape(row), explained);
         explained.is_ok()
+    }
+
+    #[test]
+    fn registry_distinguishes_local_references_from_literal_zeros_and_counters() {
+        let c = catalog();
+        let step = c.rule("np-apps-phapp-step").unwrap();
+        for (field, kind) in [("c", FieldType::Slot), ("us", FieldType::LevelArray)] {
+            let fields = |ok| Fields::from([("ok".into(), Field::Integer(ok))]);
+            assert_eq!(
+                step.operand_type(field, &fields(0)),
+                Some(FieldType::Natural)
+            );
+            assert_eq!(step.operand_type(field, &fields(1)), Some(kind));
+        }
+        for (name, field) in [
+            ("admission-span", "last"),
+            ("adm-family", "ready"),
+            ("inductive-interfaces", "admission"),
+            ("np-view-all-nil", "first"),
+            ("np-header-hdr", "q"),
+            ("np-recursor-rule-eq", "h_q"),
+            ("np-walk-holes-step", "hq"),
+        ] {
+            assert!(c.rule(name).unwrap().is_admission_rank(field));
+        }
+        for name in [
+            "np-iota-minors-hit",
+            "np-classes-crih-nil",
+            "red-nat-shift-left",
+        ] {
+            assert!(!c.rule(name).unwrap().is_admission_rank("q"));
+        }
     }
 
     #[test]
