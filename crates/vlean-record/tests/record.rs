@@ -268,9 +268,15 @@ fn an_emission_failure_stops_the_writer_without_a_footer() -> Result<()> {
     let input = format!("{prefix}\n{row}\n");
     let (recorder, _) = Recorder::load(input.as_bytes())?;
     let tmp = output("failed-emission")?;
-    for workers in [1, 3] {
-        let path = tmp.0.join(format!("failed-{workers}.vreg"));
-        let error = recorder.export(&path, workers).unwrap_err();
+    for (workers, size) in [
+        (1, usize::MAX),
+        (3, usize::MAX),
+        (3, recorder.declarations().len() - 1),
+    ] {
+        let path = tmp.0.join(format!("failed-{workers}-{size}.vreg"));
+        let error = recorder
+            .export_partitioned(&path, workers, size, u64::MAX)
+            .unwrap_err();
         assert!(format!("{error:#}").contains("declaration type mismatch"));
         assert!(Registry::open(&path, 1 << 20).is_err());
     }
@@ -432,6 +438,17 @@ fn partitions_preserve_units_and_keep_separate_namespaces() -> Result<()> {
     assert!(vlean_dag::Dag::open(&path, 1 << 24).is_err());
 
     let second = reg.partitions()[1].file_offset() as usize;
+    // Read each embedded graph by itself, then compare the footer against
+    // an independent calculation over the original ordered digests.
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new_with_prefix(&bytes[..56]);
+    for part in [&bytes[56..second], &bytes[second..bytes.len() - 32]] {
+        fs::write(&other, part)?;
+        let graph = vlean_dag::Dag::open(&other, 1 << 24)?;
+        graph.reader().check()?;
+        hash.update(graph.checksum());
+    }
+    assert_eq!(reg.checksum(), <[u8; 32]>::from(hash.finalize()));
     for offset in [0, 8, 16, 24, 56, second - 1, second + 18, bytes.len() - 1] {
         let mut bad = bytes.clone();
         bad[offset] ^= 1;

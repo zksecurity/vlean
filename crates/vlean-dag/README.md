@@ -21,20 +21,25 @@ Keep the whole file checksum with any plan. A new recording can assign new IDs.
 ```rust
 use vlean_dag::{Library, Table};
 
-fn upload(path: &std::path::Path, mut send: impl FnMut(usize, &[u8], &[u8]))
+fn upload(path: &std::path::Path, mut send: impl FnMut(usize, u64, usize, &[u8], &[u8]))
     -> eyre::Result<()>
 {
     let library = Library::open(path, 1 << 28)?;
     for (partition, dag) in library.partitions().iter().enumerate() {
         let n = dag.table(Table::UnitNodes).count;
         for start in (0..n).step_by(65536) {
-            let data = dag.load(Table::UnitNodes, start..n.min(start + 65536))?;
-            send(partition, data.widths(), data.bytes());
+            let data = dag.load(Table::UnitNodes, start..n.min(start.saturating_add(65536)))?;
+            send(partition, start, data.len(), data.widths(), data.bytes());
         }
     }
     Ok(())
 }
 ```
+
+Pass the record count with the bytes. A table of all zeros has a stride of
+zero and can have records even when the byte slice is empty. The slice has
+no trailing padding. A device reader using wide loads at the last record must
+supply its own padding or use bounded loads.
 
 A partition can feed many K proofs. Keep every unit and every cyclic group
 intact when reading the graph. Handle a public import with no local
@@ -51,7 +56,7 @@ use vlean_dag::{Dag, Source, Table};
 fn uses(dag: &Dag) -> eyre::Result<(Vec<u64>, Vec<u64>)> {
     let mut uses = vec![0; usize::try_from(dag.nodes())?];
 
-    // Whole columns, still packed: `bytes()` and `widths()` can go to a device.
+    // Whole records, still packed: `bytes()` and `widths()` can go to a device.
     let total = dag.table(Table::Premises).count;
     for start in (0..total).step_by(1 << 16) {
         let end = total.min(start.saturating_add(1 << 16));

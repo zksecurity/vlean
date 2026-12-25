@@ -371,6 +371,11 @@ impl Registry {
                 unique_nodes: dag.nodes(),
                 premises: dag.table(Table::Premises).count,
             })?;
+            // Zero-width fields can encode many roots in no table bytes.
+            ensure!(
+                stats.units <= directory_limit / size_of::<Root>() as u64,
+                "root directory exceeds the byte limit"
+            );
             let mut reader = dag.reader();
             reader.set_budget(remaining);
             for i in 0..dag.units() {
