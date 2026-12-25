@@ -6,10 +6,11 @@ mod encode;
 mod index;
 mod intern;
 mod order;
+mod schedule;
 
 use super::{members, Recorder};
 use eyre::{ensure, Result, WrapErr};
-use std::{path::Path, sync::mpsc::sync_channel};
+use std::{path::Path, time::Instant};
 use vlean_cert::{Certificate, Id};
 pub use vlean_dag::Slot;
 use vlean_dag::{Dag, Reader, Table, Writer};
@@ -93,9 +94,8 @@ impl Premises {
 }
 
 impl Recorder {
-    /// Record every addressable unit. Workers can run ahead on small terms,
-    /// but must wait for the writer after filling their row allowance.
-    /// The writer interns in export order, independent of scheduling.
+    /// Record every addressable unit. Each worker interns its own units.
+    /// Final IDs follow export order regardless of which worker finished first.
     pub fn export(&self, path: &Path, workers: usize) -> Result<Stats> {
         let count = self.declarations().len();
         ensure!(
@@ -104,67 +104,76 @@ impl Recorder {
         );
         let workers = workers.min(count);
         let file = Writer::create(path)?;
-        let dir = match path.parent() {
-            Some(dir) if !dir.as_os_str().is_empty() => dir,
-            _ => Path::new("."),
-        };
-        let mut interner = intern::Interner::new(dir)?;
-        std::thread::scope(|scope| -> Result<()> {
-            let mut receivers = Vec::new();
-            for worker in 0..workers {
-                let (send, receive) = sync_channel(64);
-                let (ack, resume) = sync_channel(1);
-                receivers.push((receive, ack));
-                std::thread::Builder::new()
-                    .stack_size(128 << 20)
-                    .spawn_scoped(scope, move || {
-                        let mut r = self.worker();
-                        let mut shapes = encode::Shapes::default();
-                        let mut pending = 0;
-                        for i in (worker..count).step_by(workers) {
-                            let outcome = r.unit(i, &mut shapes);
-                            pending += outcome.as_ref().map_or(0, |unit| unit.row_shapes.len());
-                            // At most one oversized term and 32k small rows
-                            // can be queued per worker. Disconnect cancels both waits.
-                            let wait = pending >= 32768 || outcome.is_err();
-                            if send.send((outcome, wait)).is_err()
-                                || (wait && resume.recv().is_err())
-                            {
-                                break;
-                            }
-                            if wait {
-                                pending = 0;
-                            }
-                        }
-                    })?;
-            }
-            let mut shapes: Vec<_> = (0..workers)
-                .map(|_| intern::WorkerShapes::default())
-                .collect();
-            for i in 0..count {
+        let dir = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        // Size the resident index for 40% of available memory. Use one fifth
+        // for active certificates at an estimated 2 KiB per live row. This is
+        // backpressure between admissions, never a limit on an individual term.
+        let bytes = crate::memory_headroom_mib()
+            .unwrap_or(1024)
+            .saturating_mul(1 << 20);
+        let interner = intern::Interner::new(dir, bytes / 5 * 2)?;
+        let verbose = std::env::var_os("VLEAN_RECORD_PROGRESS").is_some();
+        let queue = schedule::Schedule::new(count, workers, (bytes / 5 / 2048) as usize, verbose);
+        let run = |worker| -> Result<()> {
+            let mut recorder = self.worker();
+            let mut writer = interner.worker();
+            let mut shapes = encode::Shapes::default();
+            while let Some(job) = queue.take(worker) {
+                let i = job.unit;
                 let names: Vec<_> = members(&self.declarations()[i])
                     .into_iter()
                     .map(|c| self.name(c))
                     .collect();
-                let (receive, ack) = &receivers[i % workers];
-                let (outcome, wait) = receive.recv()?;
-                outcome
-                    .and_then(|unit| interner.unit(&names, &unit, &mut shapes[i % workers]))
-                    .wrap_err_with(|| format!("recording unit {i} ({})", names[0]))?;
-                if wait {
-                    ack.send(())?;
-                }
+                let mut record = || -> Result<_> {
+                    let start = Instant::now();
+                    let cert = recorder
+                        .try_plan(&[i], None, Some(job.live))
+                        .map_err(|f| f.error)?;
+                    let emitted = Instant::now();
+                    let premises = vlean_refcheck::dependencies::observe_piece(&cert)?;
+                    let replayed = Instant::now();
+                    let unit = encode::encode(i, &cert, premises, &mut shapes)?;
+                    drop(cert);
+                    let encoded = Instant::now();
+                    writer.unit(i, &names, &unit)?;
+                    let rows = unit.row_shapes.len();
+                    drop(unit);
+                    Ok((
+                        rows,
+                        [
+                            emitted - start,
+                            replayed - emitted,
+                            encoded - replayed,
+                            encoded.elapsed(),
+                        ],
+                    ))
+                };
+                let (rows, times) =
+                    record().wrap_err_with(|| format!("recording unit {i} ({})", names[0]))?;
+                job.complete(rows, times);
+            }
+            writer.finish()
+        };
+        std::thread::scope(|scope| -> Result<()> {
+            let mut handles = Vec::new();
+            for worker in 0..workers {
+                handles.push(
+                    std::thread::Builder::new()
+                        .stack_size(128 << 20)
+                        .spawn_scoped(scope, move || run(worker))?,
+                );
+            }
+            for handle in handles {
+                handle
+                    .join()
+                    .unwrap_or_else(|e| std::panic::resume_unwind(e))?;
             }
             Ok(())
         })?;
-        interner.finish(file, self.input_sha256)
-    }
-
-    /// Record a unit and replay it to find the provider of each premise.
-    fn unit(&mut self, i: usize, shapes: &mut encode::Shapes) -> Result<encode::Unit> {
-        let cert = self.emit(&[i])?;
-        let premises = vlean_refcheck::dependencies::observe_piece(&cert)?;
-        encode::encode(i, &cert, premises, shapes)
+        interner.finish(file, self.input_sha256, workers)
     }
 }
 

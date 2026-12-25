@@ -1,6 +1,6 @@
 use super::{
     encode::{encode, Shapes},
-    intern::{Interner, WorkerShapes},
+    intern::Interner,
     *,
 };
 use crate::Recorder;
@@ -41,14 +41,15 @@ fn copy(rows: &[RowDependencies]) -> Vec<RowDependencies> {
 
 /// Write units with given premises, as the exporter does.
 fn write(units: &[Observed], path: &Path) -> Result<Stats> {
-    let mut interner = Interner::new(&std::env::temp_dir())?;
+    let interner = Interner::new(&std::env::temp_dir(), 1 << 20)?;
     let mut shapes = Shapes::default();
-    let mut known = WorkerShapes::default();
+    let mut worker = interner.worker();
     for (i, (cert, premises)) in units.iter().enumerate() {
         let unit = encode(i, cert, copy(premises), &mut shapes)?;
-        interner.unit(&[], &unit, &mut known)?;
+        worker.unit(i, &[], &unit)?;
     }
-    interner.finish(Writer::create(path)?, [7; 32])
+    worker.finish()?;
+    interner.finish(Writer::create(path)?, [7; 32], 2)
 }
 
 fn graph(name: &str, units: &[Observed]) -> Result<(Registry, Stats)> {
@@ -199,6 +200,50 @@ fn irregular() -> Certificate {
         rules: vec![row(9, 1, 3), row(9, 0, 1), row(9, 1, 3)],
         boundary: None,
     }
+}
+
+/// Force the last unit to win every first insertion. Revisit the common
+/// records on both workers, including hits in a worker's own recent cache.
+/// Numbering must still agree with an entirely serial traversal.
+#[test]
+fn first_insertion_does_not_determine_the_file() -> Result<()> {
+    let mut units = Vec::new();
+    for i in 0..8 {
+        let mut unit = unconnected(irregular());
+        unit.0.rules[1].rank = Some(i % 3 + 1);
+        if i % 2 == 0 {
+            unit.0.rules[1]
+                .fields
+                .insert("premise_0_rank".into(), Field::Integer(1));
+        }
+        // A shared mutually recursive pair, and an external consumer.
+        for (row, provider) in [(0, 2), (2, 0), (1, 2)] {
+            unit.1[row].premises.push(Edge {
+                provider,
+                premise: None,
+            });
+        }
+        units.push(unit);
+    }
+    let serial = Output::new("earliest-serial");
+    let parallel = Output::new("earliest-parallel");
+    let stats = write(&units, &serial.0)?;
+    let interner = Interner::new(&std::env::temp_dir(), 1 << 20)?;
+    let mut a = (Shapes::default(), interner.worker());
+    let mut b = (Shapes::default(), interner.worker());
+    for (i, (cert, premises)) in units.iter().enumerate().rev() {
+        let (shapes, worker) = if i % 3 == 0 { &mut a } else { &mut b };
+        let unit = encode(i, cert, copy(premises), shapes)?;
+        worker.unit(i, &[], &unit)?;
+    }
+    b.1.finish()?;
+    a.1.finish()?;
+    assert_eq!(
+        interner.finish(Writer::create(&parallel.0)?, [7; 32], 3)?,
+        stats
+    );
+    assert_eq!(std::fs::read(&serial.0)?, std::fs::read(&parallel.0)?);
+    Ok(())
 }
 
 #[test]
