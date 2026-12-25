@@ -299,9 +299,48 @@ def checkEntry (names : NameTable) (e : Nat × ConLeche.Name) : Bool :=
     | _ => checkPoint names e.1 e.2
   | _ => false
 
+/- Seven parts, since the kernel keeps its caches for the whole of one proof. -/
+
 set_option maxRecDepth 100000 in
-theorem closure_checked : closure.all (checkEntry closure) = true := by
+private theorem checked0 : ((closure.drop 0).take 40).all (checkEntry closure) = true := by
   decide +kernel
+
+set_option maxRecDepth 100000 in
+private theorem checked1 : ((closure.drop 40).take 40).all (checkEntry closure) = true := by
+  decide +kernel
+
+set_option maxRecDepth 100000 in
+private theorem checked2 : ((closure.drop 80).take 40).all (checkEntry closure) = true := by
+  decide +kernel
+
+set_option maxRecDepth 100000 in
+private theorem checked3 : ((closure.drop 120).take 40).all (checkEntry closure) = true := by
+  decide +kernel
+
+set_option maxRecDepth 100000 in
+private theorem checked4 : ((closure.drop 160).take 40).all (checkEntry closure) = true := by
+  decide +kernel
+
+set_option maxRecDepth 100000 in
+private theorem checked5 : ((closure.drop 200).take 40).all (checkEntry closure) = true := by
+  decide +kernel
+
+set_option maxRecDepth 100000 in
+private theorem checked6 : ((closure.drop 240).take 40).all (checkEntry closure) = true := by
+  decide +kernel
+
+private theorem all_step {n : Nat} {p : Nat × ConLeche.Name → Bool} (k : Nat)
+    (first : ((closure.drop n).take k).all p = true) (rest : (closure.drop (n + k)).all p = true) :
+    (closure.drop n).all p = true := by
+  rw [← List.take_append_drop k (closure.drop n), List.all_append, first, List.drop_drop, rest,
+    Bool.and_self]
+
+theorem closure_checked : closure.all (checkEntry closure) = true := by
+  have done : (closure.drop 280).all (checkEntry closure) = true := by
+    rw [List.drop_eq_nil_of_le (by decide +kernel)]
+    rfl
+  exact all_step (n := 0) 40 checked0 (all_step 40 checked1 (all_step 40 checked2
+    (all_step 40 checked3 (all_step 40 checked4 (all_step 40 checked5 (all_step 40 checked6 done))))))
 
 set_option maxRecDepth 100000 in
 /-- The direct dependencies are part of the closure. -/
