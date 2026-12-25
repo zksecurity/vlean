@@ -174,6 +174,11 @@ fn upload<T: Clone>(values: &[T], empty: T, ctx: &GpuDeviceCtx) -> Result<Device
     })
 }
 
+type Assigned = (
+    Vec<(usize, AirProvingContext<GpuBackend>)>,
+    Option<PoseidonRequests>,
+);
+
 impl Expander {
     /// Upload the programs of the circuit.
     pub fn new(programs: Programs, ctx: &GpuDeviceCtx) -> Result<Self> {
@@ -268,10 +273,7 @@ impl Expander {
         expanded: Expanded,
         vk: &MultiStarkVerifyingKey<SC>,
         ctx: &GpuDeviceCtx,
-    ) -> Result<(
-        Vec<(usize, AirProvingContext<GpuBackend>)>,
-        Option<PoseidonRequests>,
-    )> {
+    ) -> Result<Assigned> {
         let mut requests = None;
         for seed in 0..SEEDS {
             if let Some(rows) = self.try_assign(&expanded, seed, ctx)? {
@@ -416,5 +418,64 @@ impl Expander {
         let mut requests = requests.to_host_on(ctx)?;
         requests.truncate(written as usize);
         Ok(Some(requests))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{kernel_trace::compare, run::KernelKeys};
+    use vlean_circuit::KernelCircuit;
+    use vlean_gpu_witness::kernel::{witness::compact, KernelTraces, RangeTables};
+
+    /// A certificate without declarations still folds its import and export roots. Set
+    /// `VLEAN_CHECK_DEVICE_TRACE` on a run of the worker to compare the tables of a real plan.
+    const EMPTY: &str = r#"{"stores":{"expressions":{"providers":1,"rows":[]},"levels":{"providers":1,"rows":[]},"expression_arrays":{"providers":1,"rows":[]},"level_arrays":{"providers":1,"rows":[]},"axiom_sets":[]},"slots":{"providers":1,"rows":[]},"imports":[],"exports":[],"rules":[],"boundary":null}"#;
+
+    /// Needs a CUDA device.
+    #[test]
+    fn device_tables_match_the_cpu_witness() -> Result<()> {
+        let circuit = KernelCircuit::new();
+        let vk = KernelKeys::new()?.proving_key().get_vk();
+        let ctx = GpuDeviceCtx::for_current_device()?;
+        let certificate = || serde_json::from_str(EMPTY);
+        let expected =
+            circuit.compact_traces_profiled(certificate()?, &vk, RangeTables::Device, |_| ())?;
+        let expander = Expander::new(Programs::new(&circuit, &vk)?, &ctx)?;
+        let mut inputs =
+            compact::build(&circuit, expander.programs(), certificate()?, &vk, |_| ())?;
+        let (airs, requests) = expander.assign(expander.expand(&inputs, &ctx)?, &vk, &ctx)?;
+        let rows = |requests: &Option<PoseidonRequests>| {
+            requests.as_ref().map(|requests| requests.rows().to_vec())
+        };
+        assert_eq!(rows(&requests), rows(&expected.poseidon));
+        let active = expected.traces.iter().filter(|trace| trace.is_some());
+        assert_eq!(airs.len(), active.count());
+        for (air, context) in airs {
+            let trace = expected.traces[air].as_ref().unwrap();
+            assert_eq!(context.public_values, trace.public_values);
+            compare(
+                &context.common_main.to_host_on(&ctx)?,
+                &trace.matrix.values,
+                trace.matrix.width,
+            )
+            .wrap_err_with(|| format!("AIR {air}"))?;
+        }
+
+        // Without the store of axiom sets, the lookups of the empty set have no provider.
+        let first = inputs.tables.len() - 1;
+        for skipped in 0..=first {
+            let table = inputs.tables.remove(skipped);
+            let result = expander.assign(expander.expand(&inputs, &ctx)?, &vk, &ctx);
+            if let Err(error) = result {
+                ensure!(
+                    error.to_string().contains("missing a provider"),
+                    "{error:#}"
+                );
+                return Ok(());
+            }
+            inputs.tables.insert(skipped, table);
+        }
+        Err(eyre!("every table is dispensable"))
     }
 }
