@@ -609,8 +609,12 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
         .iter_mut()
         .find(|r| r.rule == "defeq-eta")
         .unwrap();
-    assert_eq!(number(eta, "d"), 1);
-    eta.fields.insert("d".into(), Field::Integer(0));
+    let original = number(eta, "d");
+    let function = number(eta, "f");
+    let bound = nonfresh.stores.expressions.rows[function as usize].node.fvb;
+    assert!(bound > 0 && original >= bound);
+    let captured = bound - 1;
+    eta.fields.insert("d".into(), Field::Integer(captured));
     reject(
         "the original exists_true_left eta mutation",
         &nonfresh,
@@ -626,18 +630,19 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
         number(eta, "s_prime"),
         number(eta, "args"),
     );
-    let (domain, function) = (number(eta, "A"), number(eta, "f"));
+    let domain = number(eta, "A");
     let vlean_cert::ExprNode::Fvar { level, .. } =
         &mut nonfresh.stores.expressions.rows[z as usize].node.node
     else {
         unreachable!()
     };
-    *level = 0;
-    nonfresh.stores.expressions.rows[z as usize].node.fvb = 1;
-    nonfresh.stores.expressions.rows[opened as usize].node.fvb = 1;
+    assert_eq!(*level, original);
+    *level = captured;
+    nonfresh.stores.expressions.rows[z as usize].node.fvb = bound;
+    nonfresh.stores.expressions.rows[opened as usize].node.fvb = bound;
     nonfresh.stores.expression_arrays.rows[args as usize]
         .node
-        .fvb = 1;
+        .fvb = bound;
     reject(
         "the consistent non-fresh exists_true_left eta opening",
         &nonfresh,
