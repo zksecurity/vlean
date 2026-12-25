@@ -366,8 +366,27 @@ pub fn assign_multiplicities_where(
     vk: &MultiStarkVerifyingKey<SC>,
     traces: &mut Traces,
     counts: &mut LookupCounts,
-    eligible: impl Fn(usize, usize, &[F]) -> bool,
+    eligible: impl Fn(usize, usize, &[F]) -> bool + Sync,
 ) {
+    use openvm_stark_backend::p3_maybe_rayon::prelude::*;
+    use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+    const TILE: usize = 1 << 10;
+    // Bounds the buffered hits, and keeps the provider ranks below in 32 bits.
+    const BLOCK: usize = 1 << 16;
+    const ASSIGNED: u32 = 0;
+    // Removing messages one at a time would serialize the pass. Number them instead, and let each
+    // block claim them in parallel: the least rank, in row then provider order, wins. Blocks run
+    // in order, and an assigned message stays below every rank.
+    let mut requests = std::mem::take(counts);
+    assert!(requests.len() < F::ORDER_U32 as usize);
+    let claims: Vec<_> = requests
+        .values_mut()
+        .enumerate()
+        .map(|(index, count)| {
+            let count = std::mem::replace(count, F::from_usize(index));
+            (count, AtomicU32::new(u32::MAX))
+        })
+        .collect();
     for (air_idx, trace) in traces.iter_mut().enumerate() {
         let Some(trace) = trace else { continue };
         let dag = &vk.inner.per_air[air_idx].symbolic_constraints;
@@ -405,54 +424,88 @@ pub fn assign_multiplicities_where(
             continue;
         }
         // Zero all multiplicity columns first so that evaluation does not depend on stale values.
-        for i in 0..h {
-            for &(_, col) in &providers {
-                trace.matrix.values[i * w + col] = F::ZERO;
-            }
-        }
-        // The only rotation is +1. Once a row has been evaluated it
-        // can be updated in place, except for row zero at wrap-around.
-        let first = trace.matrix.values[..w].to_vec();
+        trace
+            .matrix
+            .values
+            .par_chunks_mut(TILE * w)
+            .for_each(|tile| {
+                for row in tile.chunks_mut(w) {
+                    for &(_, col) in &providers {
+                        row[col] = F::ZERO;
+                    }
+                }
+            });
         let roots = providers
             .iter()
             .flat_map(|&(k, _)| dag.interactions[k].message.iter().copied());
         let needed = dependencies(nodes, roots);
-        let mut vals = F::zero_vec(nodes.len());
-        let mut key = (0, Vec::new());
-        let mut updates = Vec::with_capacity(providers.len());
-        for i in 0..h {
-            let (row, rest) = trace.matrix.values[i * w..].split_at_mut(w);
-            let next = if i + 1 == h { &first } else { &rest[..w] };
-            for &k in &needed {
-                vals[k] = eval_node(
-                    &nodes[k],
-                    &vals,
-                    row,
-                    next,
-                    &trace.public_values,
-                    i == 0,
-                    i + 1 == h,
-                );
-            }
-            for &(k, col) in &providers {
-                if !eligible(air_idx, k, row) {
-                    continue;
+        let mut first_row = Vec::new();
+        for block in (0..h).step_by(BLOCK) {
+            let end = (block + BLOCK).min(h);
+            let shared = &*trace;
+            let hits: Vec<_> = (block..end)
+                .step_by(TILE)
+                .collect::<Vec<_>>()
+                .into_par_iter()
+                .map(|start| {
+                    let mut hits = Vec::new();
+                    let mut key = (0, Vec::new());
+                    let rows = start..(start + TILE).min(end);
+                    interaction_rows(shared, nodes, &needed, rows, |i, row, vals| {
+                        for (p, &(k, _)) in providers.iter().enumerate() {
+                            if !eligible(air_idx, k, row) {
+                                continue;
+                            }
+                            let int = &dag.interactions[k];
+                            key.0 = int.bus_index;
+                            key.1.clear();
+                            key.1.extend(int.message.iter().map(|&m| vals[m]));
+                            if let Some(index) = requests.get(&key) {
+                                let index = index.as_canonical_u32();
+                                let rank = ((i - block) * providers.len() + p + 1) as u32;
+                                let (_, claim) = &claims[index as usize];
+                                if claim.fetch_min(rank, Relaxed) > rank {
+                                    hits.push((index, rank));
+                                }
+                            }
+                        }
+                    });
+                    hits
+                })
+                .collect();
+            trace.matrix.values[block * w..end * w]
+                .par_chunks_mut(TILE * w)
+                .zip(hits)
+                .enumerate()
+                .for_each(|(tile, (values, hits))| {
+                    for (index, rank) in hits {
+                        let (count, claim) = &claims[index as usize];
+                        if claim.load(Relaxed) == rank {
+                            claim.store(ASSIGNED, Relaxed);
+                            let at = rank as usize - 1;
+                            let row = at / providers.len() - tile * TILE;
+                            values[row * w + providers[at % providers.len()].1] = *count;
+                        }
+                    }
+                });
+            // The last row reads row zero through the +1 rotation, so keep it zeroed until then.
+            if block == 0 {
+                first_row = trace.matrix.values[..w].to_vec();
+                for &(_, col) in &providers {
+                    trace.matrix.values[col] = F::ZERO;
                 }
-                let int = &dag.interactions[k];
-                key.0 = int.bus_index;
-                key.1.clear();
-                key.1.extend(int.message.iter().map(|&m| vals[m]));
-                if let Some(c) = counts.remove(&key) {
-                    updates.push((col, c));
-                }
-            }
-            // Every eligibility gate sees the zeroed row, including when
-            // more than one provider is active on that row.
-            for (col, count) in updates.drain(..) {
-                row[col] = count;
             }
         }
+        trace.matrix.values[..w].copy_from_slice(&first_row);
     }
+    // `requests` still iterates in the order that numbered it.
+    for ((key, _), (count, claim)) in requests.iter().zip(claims) {
+        if claim.into_inner() != ASSIGNED {
+            counts.insert(key.clone(), count);
+        }
+    }
+    // Freeing one small allocation per message is slow, and nothing waits for it.
+    std::thread::spawn(move || drop(requests));
 }
 
 #[cfg(test)]
@@ -591,6 +644,156 @@ mod tests {
             }
         }
         assert_eq!(counts, expected);
+    }
+
+    /// Visits providers one by one on a zeroed copy of each table.
+    fn reference_assignment(
+        vk: &MultiStarkVerifyingKey<SC>,
+        traces: &mut Traces,
+        counts: &mut LookupCounts,
+        column: impl Fn(usize) -> usize,
+        eligible: impl Fn(usize, usize, &[F]) -> bool,
+    ) {
+        for (air, trace) in traces.iter_mut().enumerate() {
+            let Some(trace) = trace else { continue };
+            let dag = &vk.inner.per_air[air].symbolic_constraints;
+            let (w, h) = (trace.matrix.width, trace.matrix.height());
+            let providers: Vec<_> = (0..dag.interactions.len())
+                .filter(|&k| dag.interactions[k].count_weight == 0)
+                .collect();
+            for row in trace.matrix.values.chunks_mut(w) {
+                for &k in &providers {
+                    row[column(k)] = F::ZERO;
+                }
+            }
+            let zeroed = trace.matrix.values.clone();
+            let row = |i: usize| &zeroed[i * w..(i + 1) * w];
+            for i in 0..h {
+                let next = row((i + 1) % h);
+                let nodes = &dag.constraints.nodes;
+                let vals = eval_all(nodes, row(i), next, &[], i == 0, i + 1 == h);
+                for &k in &providers {
+                    let int = &dag.interactions[k];
+                    let message = int.message.iter().map(|&m| vals[m]).collect();
+                    if eligible(air, k, row(i)) {
+                        if let Some(count) = counts.remove(&(int.bus_index, message)) {
+                            trace.matrix.values[i * w + column(k)] = count;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn multiplicities_go_to_the_first_eligible_provider() {
+        let engine = Engine::new(test_system_params_small(3, 5, 3));
+        let mut builder = MultiStarkKeygenBuilder::new(engine.config().clone());
+        let air = &KernelCircuit::new().airs()[RANGE12_AIR];
+        for _ in 0..4 {
+            builder.add_air(air.clone());
+        }
+        let mut vk = builder.generate_pk().unwrap().get_vk();
+        // Columns: multiplicities 0 and 1, value 2, gate 3.
+        let variable = |index, offset| {
+            let entry = Entry::Main {
+                part_index: 0,
+                offset,
+            };
+            SymbolicExpressionNode::Variable(SymbolicVariable::new(entry, index))
+        };
+        let neg = |idx| SymbolicExpressionNode::Neg {
+            idx,
+            degree_multiple: 1,
+        };
+        let provider = |bus: Bus, message: &[usize], count| Interaction {
+            message: message.to_vec(),
+            count,
+            bus_index: bus.index(),
+            count_weight: 0,
+        };
+        for air in &mut vk.inner.per_air {
+            air.symbolic_constraints = SymbolicConstraintsDag {
+                constraints: SymbolicExpressionDag {
+                    nodes: vec![
+                        variable(0, 0),
+                        variable(1, 0),
+                        neg(0),
+                        neg(1),
+                        variable(2, 0),
+                        variable(2, 1),
+                        // Row zero's multiplicity as seen from the last row.
+                        variable(0, 1),
+                    ],
+                    constraint_idx: vec![],
+                },
+                interactions: vec![
+                    provider(Bus::Expr, &[4], 2),
+                    provider(Bus::Expr, &[5], 3),
+                    Interaction {
+                        count_weight: 1,
+                        ..provider(Bus::Expr, &[4], 0)
+                    },
+                    provider(Bus::Range, &[4, 5, 6], 3),
+                ],
+            };
+        }
+        let column = |k: usize| usize::from(k != 0);
+        // Interactions 1 and 3 share a column, so at most one of them is eligible on a row.
+        let eligible = |_: usize, k: usize, row: &[F]| {
+            assert_eq!(row[..2], [F::ZERO; 2]);
+            let gate = row[3].as_canonical_u32();
+            match k {
+                0 => gate != 1,
+                1 => gate < 2,
+                _ => gate == 2,
+            }
+        };
+        // Values repeat within a tile, across tiles and blocks, and across tables.
+        let trace = |height: usize, stride: usize, modulus: usize| {
+            let values = (0..height)
+                .flat_map(|i| [77, 78, i * stride % modulus, (i + 2) % 3])
+                .map(F::from_usize)
+                .collect();
+            Some(Trace {
+                matrix: RowMajorMatrix::new(values, 4),
+                public_values: vec![],
+            })
+        };
+        let traces = vec![
+            trace(1, 1, 7),
+            trace(1 << 17, 5, 100_003),
+            None,
+            trace(1 << 11, 13, 200_003),
+        ];
+        let mut counts = LookupCounts::default();
+        for value in (0..120_000).filter(|v| v % 4 != 1) {
+            // Includes requests whose counts sum to zero, and messages nobody provides.
+            let key = (Bus::Expr.index(), vec![F::from_usize(value)]);
+            counts.insert(key, F::from_usize(value % 5));
+        }
+        for trace in traces.iter().flatten() {
+            let values = &trace.matrix.values;
+            let h = trace.matrix.height();
+            for i in (0..h).step_by(3).chain([h - 1]) {
+                let message = vec![values[4 * i + 2], values[4 * ((i + 1) % h) + 2], F::ZERO];
+                counts.insert((Bus::Range.index(), message), F::from_usize(i + 1));
+            }
+        }
+        let (mut expected, mut expected_left) = (traces.clone(), counts.clone());
+        reference_assignment(&vk, &mut expected, &mut expected_left, column, eligible);
+        // The wrap-around message must be found although row zero receives a count.
+        let table = &expected[1].as_ref().unwrap().matrix.values;
+        assert_ne!(table[0] + table[1], F::ZERO);
+        assert!(!expected_left.is_empty() && expected_left.len() < counts.len());
+
+        let mut actual = traces;
+        assign_multiplicities_where(&vk, &mut actual, &mut counts, eligible);
+        assert_eq!(counts, expected_left);
+        for (actual, expected) in actual.iter().zip(&expected) {
+            let values = |t: &Option<Trace>| t.as_ref().map(|t| t.matrix.values.clone());
+            assert!(values(actual) == values(expected));
+        }
     }
 
     /// Dependent kernel AIRs append rows in this API's message order.
