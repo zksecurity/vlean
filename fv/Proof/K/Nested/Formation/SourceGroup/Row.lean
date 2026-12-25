@@ -4,12 +4,13 @@ import Proof.K.Nested.Formation.SourceGroup.Root
 /-! What a block type row opens.
 
 The only reader of a completed prefix is the block type row of the View,
-selector 59 of AIR 239. For its request `(root, u, np, count, i, id)` on bus
-249 the row asks for the completed prefix at `root`, opens the address of the
-slot `id` as the address of the former at position `i` under a bound root over
-`root` and some interface root, reads the slot as an inductive type with `u`
-universes, and checks `i < count`. These are the premises of
-`View.SourceGroupReads`, stated here for a request. -/
+selector 59 of AIR 239. For its request `(bound, u, np, count, i, id)` on bus
+249 the row opens `bound` as the bound root over a structural root and an
+interface root. It asks for the completed prefix at that structural root, opens
+the address of the slot `id` as the address of the former at position `i` under
+the same bound root, reads the slot as an inductive type with `u` universes,
+and checks `i < count`. These are the premises of `View.SourceGroupReads`,
+stated here for a request. -/
 
 set_option autoImplicit false
 namespace VLean.K.Nested.Formation.SourceGroup
@@ -30,12 +31,14 @@ def MemberAddress (log : Log) (root interfaces : Digest) (i : F) (address : Dige
   ∃ bound, Hash log 58 [root, interfaces] bound ∧
     Absorb log zero [[54, 0, i, 0, 0, 0, 0, 0], bound] address
 
-/-- The facts behind one request for a block type. -/
-structure RowOpens (log : Log) (events : List Event) (root : Digest) (u np count i id : F) :
+/-- The facts behind one request for a block type at the bound root `bound`.
+One structural root and one interface root serve the bound root, the completed
+prefix and the member address. -/
+structure RowOpens (log : Log) (events : List Event) (bound : Digest) (u np count i id : F) :
     Prop where
-  completed : ((250, [u, np, count, count] ++ root), (1 : F)) ∈ events
-  address : ∃ interfaces address, MemberAddress log root interfaces i address ∧
-    ((28, id :: address), (1 : F)) ∈ events
+  opened : ∃ root interfaces address, Hash log 58 [root, interfaces] bound ∧
+    ((250, [u, np, count, count] ++ root), (1 : F)) ∈ events ∧
+    MemberAddress log root interfaces i address ∧ ((28, id :: address), (1 : F)) ∈ events
   slot : ∃ tail, ((7, id :: 4 :: u :: tail), (1 : F)) ∈ events
   below : i.val < count.val
 
@@ -46,16 +49,16 @@ theorem blockType_opens (batch : Batch key params pvs heights traces events)
     (checked : View.checkInventory key = true) (logged : UnitCompressLogged log events)
     (boundSeed : (⟨zero, header 58, ExportCore.paramDigest params 272⟩ : Call) ∈ log)
     (signed : ∀ i < 8, cell params (273 + 2*i) = -cell params (272 + 2*i))
-    {root : Digest} {u np count i id : F} (width : root.length = 8)
-    (sent : ((249, blockMessage root u np count i id), (1 : F)) ∈ events) :
-    RowOpens log events root u np count i id := by
+    {bound : Digest} {u np count i id : F} (width : bound.length = 8)
+    (sent : ((249, blockMessage bound u np count i id), (1 : F)) ∈ events) :
+    RowOpens log events bound u np count i id := by
   obtain ⟨row, among, r, live, msg⟩ :=
     viewProvider batch checked (rows := bus249) (by simp [buses]) (by decide) sent
   have same : row = blockType := List.mem_singleton.mp among
   subst row
-  have parts : L.cols r.cur 119 8 ++
+  have parts : L.cols r.cur 145 8 ++
       [cell r.cur 116, cell r.cur 113, cell r.cur 107, cell r.cur 110, cell r.cur 83] =
-      root ++ [u, np, count, i, id] := msg
+      bound ++ [u, np, count, i, id] := msg
   obtain ⟨rfl, tail⟩ := List.append_inj parts (by simpa using width.symm)
   simp only [List.cons.injEq, and_true] at tail
   obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := tail
@@ -91,7 +94,7 @@ theorem blockType_opens (batch : Batch key params pvs heights traces events)
   change ((7, cell r.cur 83 :: cell r.cur 84 :: cell r.cur 85 :: _), (1 : F)) ∈ events at slot
   rw [show cell r.cur 84 = 4 from live.column (col := 84) (rhs := k 4) (by decide),
     show cell r.cur 85 = cell r.cur 116 from live.column (col := 85) (rhs := c 116) (by decide)] at slot
-  exact ⟨prefixReq, ⟨_, _, ⟨_, bound, boundAddress⟩, addressReq⟩, ⟨_, slot⟩, small.1⟩
+  exact ⟨⟨_, _, _, bound, prefixReq, ⟨_, bound, boundAddress⟩, addressReq⟩, ⟨_, slot⟩, small.1⟩
 
 set_option maxRecDepth 20000 in
 /-- The same with the setup constants of the bound root read from the replay. -/
@@ -99,9 +102,9 @@ theorem blockType_opens_of_replay {arena : Nat → Vector F 8}
     (batch : Batch key params pvs heights traces events)
     (checked : View.checkInventory key = true)
     (replay : ExportCore.SetupReplay arena params log) (logged : UnitCompressLogged log events)
-    {root : Digest} {u np count i id : F} (width : root.length = 8)
-    (sent : ((249, blockMessage root u np count i id), (1 : F)) ∈ events) :
-    RowOpens log events root u np count i id :=
+    {bound : Digest} {u np count i id : F} (width : bound.length = 8)
+    (sent : ((249, blockMessage bound u np count i id), (1 : F)) ∈ events) :
+    RowOpens log events bound u np count i id :=
   blockType_opens batch checked logged (View.blockInterfaceSeed_of_replay replay)
     (fun _ small => View.negativeParam_of_replay replay
       (show SetupData.roots[17]? = some 476 from rfl) small) width sent

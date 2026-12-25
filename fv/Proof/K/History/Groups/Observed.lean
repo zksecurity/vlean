@@ -17,10 +17,12 @@ variable {key : OracleCircuit} {params : Array F} {log : Log} {ids : Assignment}
   {ds : List Declaration} {Γ : Context} {b : Batch key params log} {k root x : Digest}
   {u np count i id : F}
 
-/-- The public request, its local slot, and its two roots. -/
+/-- The public request at a bound root, its local slot, and the two roots
+that the bound root hashes. -/
 structure Observed (b : Batch key params log) (k root x : Digest) (u np count i id : F) : Prop where
   width : k.length = 8
   request : ((249, Nested.View.blockMessage k u np count i id), (1 : F)) ∈ b.events
+  bound : Hash log 58 [root, x] k
   completed : ((250, [u, np, count, count] ++ root), (1 : F)) ∈ b.events
   slot : ∃ tail, ((7, id :: 4 :: u :: tail), (1 : F)) ∈ b.events
   address : MemberAddress log root x i (Address.read b.w.traces id)
@@ -30,12 +32,12 @@ theorem observed (layout : Layout key) (setup : Setup params log)
     (view : Nested.View.checkInventory key = true)
     (width : k.length = 8)
     (request : ((249, Nested.View.blockMessage k u np count i id), (1 : F)) ∈ b.events) :
-    ∃ x, Observed b k k x u np count i id := by
+    ∃ root x, Observed b k root x u np count i id := by
   obtain ⟨_, replay⟩ := setup.replay
   have row := blockType_opens_of_replay b.evaluated view replay b.logged width request
-  obtain ⟨x, a, member, read⟩ := row.address
+  obtain ⟨root, x, a, bound, completed, member, read⟩ := row.opened
   have eq := Address.read_address b.evaluated layout.judgments.addresses read
-  exact ⟨x, width, request, row.completed, row.slot, eq.symm ▸ member, row.below⟩
+  exact ⟨root, x, width, request, bound, completed, row.slot, eq.symm ▸ member, row.below⟩
 
 def Prior (ids : Assignment) (log : Log) (ds : List Declaration) (root x : Digest) : Prop :=
   ∃ g ∈ sourceGroups ds, Rooted log ids.slot g root x

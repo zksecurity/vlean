@@ -15,15 +15,19 @@ local notation "p" => Swirl.Expr.param
 local infixl:65 " +ₑ " => Swirl.Expr.add
 local infixl:70 " *ₑ " => Swirl.Expr.mul
 
-/-- External declaration-table interpretation. The completed spec prefix
-identifies the group and its dimensions. Address agreement then identifies
-the indicated former in that group, using the bound address actually
-opened by the row. This is the join with the authenticated family history. -/
+/-- External declaration-table interpretation. Groups are keyed by the bound
+root over a structural root and an interface root. The completed spec prefix
+at the structural root gives the dimensions of the group. Address agreement
+then identifies the indicated former in that group, using the bound root
+actually opened by the row. This is the join with the authenticated family
+history. -/
 structure SourceGroupReads (log : Log) (events : List Event) (d : Decoders)
     (tables : Digest → SourceGroup) : Prop where
-  completedPrefix : ∀ {root u np count}, ((250, [u, np, count, count] ++ root), (1 : F)) ∈ events →
-    (tables root).numUniverses = u.val ∧ (tables root).numParams = np.val ∧
-      (tables root).members.length = count.val
+  completedPrefix : ∀ {root u np count interfaces bound},
+    ((250, [u, np, count, count] ++ root), (1 : F)) ∈ events →
+    Hash log 58 [root, interfaces] bound →
+    (tables bound).numUniverses = u.val ∧ (tables bound).numParams = np.val ∧
+      (tables bound).members.length = count.val
   memberAddress : ∀ {root u np count i id interfaces bound address},
     ((250, [u, np, count, count] ++ root), (1 : F)) ∈ events →
     Hash log 58 [root, interfaces] bound →
@@ -31,7 +35,7 @@ structure SourceGroupReads (log : Log) (events : List Event) (d : Decoders)
     ((28, id :: address), (1 : F)) ∈ events →
     (∃ tail, ((7, id :: 4 :: u :: tail), (1 : F)) ∈ events) →
     i.val < count.val →
-    ∃ m, (tables root).members[i.val]? = some m ∧ m.former.index = d.slot id
+    ∃ m, (tables bound).members[i.val]? = some m ∧ m.former.index = d.slot id
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
@@ -59,7 +63,7 @@ private theorem firstCompression {r : Frame}
 
 /-- A checked BlockType provider opens the actual bound former address
 recorded in the batch, and selects member i of the authenticated source
-group for that same structural root. -/
+group at the bound root that it publishes. -/
 theorem blockType_of_request (batch : Batch key params pvs heights traces events)
     (checked : checkInventory key = true)
     (logged : UnitCompressLogged log events)
@@ -72,7 +76,7 @@ theorem blockType_of_request (batch : Batch key params pvs heights traces events
     viewProvider batch checked (rows := bus249) (by simp [buses]) (by decide) sent
   have same : row = blockType := List.mem_singleton.mp among
   subst row
-  have parts : L.cols r.cur 119 8 ++
+  have parts : L.cols r.cur 145 8 ++
       [cell r.cur 116, cell r.cur 113, cell r.cur 107, cell r.cur 110, cell r.cur 83] =
       root ++ [u, np, count, i, id] := msg
   obtain ⟨rfl, tail⟩ := List.append_inj parts (by simpa using width.symm)
@@ -106,7 +110,7 @@ theorem blockType_of_request (batch : Batch key params pvs heights traces events
     (live.natBound (col := 107) (by decide))
     (live.bound (s := splitAt 59 ((k (-1) +ₑ c 107) +ₑ (c 110 *ₑ k (-1))) 127)
       (by decide) live.live) (by simp only [splitAt, total]; grind)
-  obtain ⟨hu, hn, hc⟩ := groups.completedPrefix prefixReq
+  obtain ⟨hu, hn, hc⟩ := groups.completedPrefix prefixReq bound
   have slot := live.record (bus := 7) (start := 83) (width := 24) (by decide)
   change ((7, cell r.cur 83 :: cell r.cur 84 :: cell r.cur 85 :: _), (1 : F)) ∈ events at slot
   rw [show cell r.cur 84 = 4 from live.column (col := 84) (rhs := k 4) (by decide),

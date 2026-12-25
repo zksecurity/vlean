@@ -3,7 +3,7 @@ import Proof.K.History.Prior
 
 /-! The groups of a history batch.
 
-`Batch.GroupsAt` asks for a table of groups by structural root that answers
+`Batch.GroupsAt` asks for a table of groups by bound root that answers
 every block type request of the batch, with a family of the prefix wherever
 the requested slot is published. The table `groupAt` of a set of families
 answers the requests. The second part needs that a family with a published

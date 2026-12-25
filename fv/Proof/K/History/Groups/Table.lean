@@ -1,9 +1,11 @@
 import Proof.K.History.Groups.Observed
 import Proof.K.History.Prior
 
-/-! Characterize the consistency needed of the block-type requests in
-one batch. Unpublished groups need only agree at repeated positions. A
-group used at a typed slot must be the group declaring that slot. -/
+/-! The consistency needed of the block-type requests in one batch, and the
+table of groups that it gives. Unpublished groups need only agree at repeated
+positions. A group used at a typed slot must be the group declaring that slot.
+Requests are keyed by bound roots, so the log gives this consistency
+(`consistent_of_bound`). -/
 set_option autoImplicit false
 namespace VLean.K.History.Groups
 open Swirl J0 Core.Admission Core.Families Core.Families.Nested
@@ -19,11 +21,21 @@ def Consistent (b : Batch key params log) (ids : Assignment) (Γ : Context) : Pr
     Observed b k s y u np n i id → Observed b k t z u' np' n' j id' →
     (i = j ∨ HasType Γ ((b.localReader ids).slot id)) → s = t ∧ y = z
 
-theorem Observed.structure_eq (read : Observed b k root x u np count i id)
-    (layout : Layout key) (setup : Setup params log) (view : Nested.View.checkInventory key = true) :
-    root = k := by
-  obtain ⟨_, h⟩ := observed (b := b) layout setup view read.width read.request
-  exact (read.address.eq setup.good h.address).1
+/-- Two observations of one key have the same structural root and the same
+interface root. -/
+theorem Observed.roots_eq {s y t z : Digest} {u np n i id u' np' n' j id' : F}
+    (good : ¬Bad log) (left : Observed b k s y u np n i id)
+    (right : Observed b k t z u' np' n' j id') : s = t ∧ y = z :=
+  bound_eq good left.bound right.bound
+
+theorem Observed.structure_eq {s y t z : Digest} {u np n i id u' np' n' j id' : F}
+    (good : ¬Bad log) (left : Observed b k s y u np n i id)
+    (right : Observed b k t z u' np' n' j id') : s = t :=
+  (left.roots_eq good right).1
+
+/-- The bound root of the requests makes them consistent. -/
+theorem consistent_of_bound (good : ¬Bad log) : Consistent b ids Γ :=
+  fun left right _ => left.roots_eq good right
 
 private def Requested (b : Batch key params log) (k : Digest) (j : Nat) (a : Digest) : Prop :=
   ∃ root x u np count i id, Observed b k root x u np count i id ∧ i.val = j ∧
@@ -52,7 +64,7 @@ private def Table (b : Batch key params log) (ids : Assignment) (ds : List Decla
       (HasType Γ ((b.localReader ids).slot id) → g ∈ sourceGroups ds)
 
 private theorem table_at (layout : Layout key) (setup : Setup params log)
-    (view : Nested.View.checkInventory key = true) (prefixes : checkInventory key = true)
+    (prefixes : checkInventory key = true)
     (interfaces : Slot.FamilyIds.Checks key) (arities : Slot.checkImportArities key = true)
     (old : Admitted ids log ds Γ) (ev : Evidence ids log ds)
     (agree : Consistent b ids Γ) (k : Digest) : ∃ g, Table b ids ds Γ k g := by
@@ -69,9 +81,9 @@ private theorem table_at (layout : Layout key) (setup : Setup params log)
   refine ⟨{dims with members}, ?_⟩
   intro s y u np count i id read
   refine ⟨?_, fun ty => (typed ⟨s,y,u,np,count,i,id,read,ty⟩).elim⟩
-  cases read.structure_eq layout setup view
   obtain ⟨_, len, opened⟩ := completed_of_request b.evaluated prefixes b.logged read.completed
   obtain ⟨a,p,l⟩ := groupAt_dims (slot := ids.slot) (Group := fun _ => False) setup.good opened.chain
+    read.bound
   have size : members.length = count.val := (List.length_ofFn).trans (l.trans len)
   have hi : i.val < members.length := size.symm ▸ read.below
   refine ⟨a,p,size,_,List.getElem?_eq_getElem hi,?_⟩
@@ -83,13 +95,13 @@ theorem groups_of_consistent (layout : Layout key) (setup : Setup params log)
     (interfaces : Slot.FamilyIds.Checks key) (arities : Slot.checkImportArities key = true)
     (old : Admitted ids log ds Γ) (ev : Evidence ids log ds)
     (agree : Consistent b ids Γ) : ∃ roots, b.GroupsAt ids ds Γ roots := by
-  choose roots tables using table_at layout setup view prefixes interfaces arities old ev agree
+  choose roots tables using table_at layout setup prefixes interfaces arities old ev agree
   refine ⟨roots, ?_, ?_⟩
   · intro k u np n i id width sent
-    obtain ⟨_, read⟩ := observed (b := b) layout setup view width sent
+    obtain ⟨_, _, read⟩ := observed (b := b) layout setup view width sent
     exact (tables k read).1
   · intro k u np n i id width sent
-    obtain ⟨_, read⟩ := observed (b := b) layout setup view width sent
+    obtain ⟨_, _, read⟩ := observed (b := b) layout setup view width sent
     exact (tables k read).2
 
 end VLean.K.History.Groups

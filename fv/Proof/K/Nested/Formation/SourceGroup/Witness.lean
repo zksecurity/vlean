@@ -2,14 +2,14 @@ import Proof.K.Nested.Formation.SourceGroup.Reads
 import Mathlib.Logic.Encodable.Basic
 
 /-! The hypotheses on the log, the families and the slots hold together, and
-`Families.single` cannot be dropped.
+the table has to be keyed by bound roots.
 
 One log without collisions holds a block root over one digest, two bound roots
 of it over two interface roots, and the address of the former at position zero
-under each. With the first address as the only family, every hypothesis of
-`groupAt_member` holds at a slot that meets the premises of `Homed`, and the
-table returns this family. With both addresses, each of the two families has
-its evidence, but no table of groups by structural root answers both slots. -/
+under each. Each address is the only former of one family. With both families
+every hypothesis of `groupAt_member` holds at two slots that meet the premises
+of `Homed`, and the table answers each slot at its own bound root. No table of
+groups by structural root answers both slots. -/
 
 set_option autoImplicit false
 namespace VLean.K.Nested.Formation.SourceGroup.Witness
@@ -81,82 +81,88 @@ theorem first_address : MemberAddress model (w 2) (w 10) 0 (w 7) :=
 theorem second_address : MemberAddress model (w 2) (w 11) 0 (w 13) :=
   address (bound := w 12) (by decide) (by decide)
 
-/-- The hypotheses of `groupAt_member` hold together at a family with a
-member, at a root that opens to a digest, and at a slot that meets the
-premises of `Homed`. The table then returns this family. -/
-theorem hypotheses_satisfiable (d : Decoders) :
-    ∃ (log : Log) (slot : Digest → Nat) (Group : SourceGroup → Prop) (events : List Event)
-      (d' : Decoders) (g : SourceGroup) (root interfaces address : Digest) (id u : F),
-      ¬Bad log ∧ Functional log ∧ Function.Injective slot ∧ Families log slot Group ∧
-      Homed log events d' Group ∧
-      (∀ {id : F} {address : Digest}, ((28, id :: address), (1 : F)) ∈ events →
-        d'.slot id = slot address) ∧
-      Group g ∧ g.members.length = 1 ∧ Opens log u 0 1 [w 9] root ∧
-      MemberAddress log root interfaces 0 address ∧
-      ((28, id :: address), (1 : F)) ∈ events ∧ ((7, [id, 4, u]), (1 : F)) ∈ events ∧
-      groupAt log slot Group root = g := by
-  let events : List Event := [((7, [0, 4, 0]), 1), ((28, 0 :: w 7), 1)]
-  let d' : Decoders := { d with slot := fun _ => slot (w 7) }
-  have families : Families model slot (· = family (w 7)) := by
-    refine ⟨fun same => same ▸ ⟨_, _, first_rooted⟩, ?_⟩
-    rintro g g' root x x' rfl rfl h h' nonempty
-    exact (h.root_eq model_good slot_injective h' nonempty).2
-  have homed : Homed model events d' (· = family (w 7)) := fun _ _ _ =>
-    ⟨_, rfl, _, List.mem_singleton_self _, rfl⟩
-  have addresses : ∀ {id : F} {address : Digest}, ((28, id :: address), (1 : F)) ∈ events →
-      d'.slot id = slot address := by
-    intro id address sent
-    simp only [events, List.mem_cons, Prod.mk.injEq, List.cons.injEq, List.not_mem_nil,
-      or_false] at sent
-    rcases sent with ⟨⟨wrong, _⟩, _⟩ | ⟨⟨_, _, rfl⟩, _⟩
-    · exact absurd wrong (by decide)
-    · rfl
-  have found := groupAt_member (count := 1) (u := 0) (np := 0) model_good model_functional
-    slot_injective families homed addresses opens.chain rfl first_address
-    (List.mem_cons_of_mem _ (List.mem_singleton_self _)) ⟨[], List.mem_cons_self⟩ (by decide)
-  exact ⟨model, slot, _, events, d', _, _, _, _, 0, 0, model_good, model_functional, slot_injective,
-    families, homed, addresses, rfl, rfl, opens, first_address,
-    List.mem_cons_of_mem _ (List.mem_singleton_self _), List.mem_cons_self, found.1⟩
+theorem first_bound : Hash model 58 [w 2, w 10] (w 5) :=
+  .step (next := w 3) (by decide) (.step (next := w 4) (by decide) (.step (by decide) .done))
 
-/-- Without `Families.single` the conclusion fails. Both families have their
-evidence at the structural root `w 2`, under different interface roots. Both
-slots are formers at position zero under this root, and they are different
-slots, so no table of groups by structural root answers both. -/
-theorem single_needed (d : Decoders) :
-    ∃ (log : Log) (slot : Digest → Nat) (Group : SourceGroup → Prop) (events : List Event)
-      (d' : Decoders), ¬Bad log ∧ Functional log ∧ Function.Injective slot ∧
-      (∀ {g}, Group g → ∃ root interfaces, Rooted log slot g root interfaces) ∧
-      Homed log events d' Group ∧
+theorem second_bound : Hash model 58 [w 2, w 11] (w 12) :=
+  .step (next := w 3) (by decide) (.step (next := w 4) (by decide) (.step (by decide) .done))
+
+/-- The two families. They share the structural root `w 2`. -/
+def Both (g : SourceGroup) : Prop := g = family (w 7) ∨ g = family (w 13)
+
+/-- The records and the addresses of the two slots. -/
+def events : List Event :=
+  [((7, [0, 4, 0]), 1), ((28, 0 :: w 7), 1), ((7, [1, 4, 0]), 1), ((28, 1 :: w 13), 1)]
+
+/-- The slot numbers of the two identifiers. -/
+def decoders (d : Decoders) : Decoders :=
+  { d with slot := fun id => if id = 0 then slot (w 7) else slot (w 13) }
+
+theorem families : Families model slot Both := by
+  rintro g (rfl | rfl)
+  · exact ⟨_, _, first_rooted⟩
+  · exact ⟨_, _, second_rooted⟩
+
+theorem homed (d : Decoders) : Homed model events (decoders d) Both := by
+  intro id u tail address _ _ _
+  by_cases first : id = 0
+  · exact ⟨_, .inl rfl, _, List.mem_singleton_self _, by simp [decoders, first]⟩
+  · exact ⟨_, .inr rfl, _, List.mem_singleton_self _, by simp [decoders, first]⟩
+
+theorem addresses (d : Decoders) {id : F} {address : Digest}
+    (sent : ((28, id :: address), (1 : F)) ∈ events) : (decoders d).slot id = slot address := by
+  simp only [events, List.mem_cons, Prod.mk.injEq, List.cons.injEq, List.not_mem_nil,
+    or_false, and_true] at sent
+  rcases sent with ⟨wrong, _⟩ | ⟨_, rfl, rfl⟩ | ⟨wrong, _⟩ | ⟨_, rfl, rfl⟩
+  · exact absurd wrong (by decide)
+  · rfl
+  · exact absurd wrong (by decide)
+  · rfl
+
+/-- The hypotheses of `groupAt_member` hold together at two families with one
+structural root, and the table by bound root answers the slot of each. -/
+theorem hypotheses_satisfiable (d : Decoders) :
+    ¬Bad model ∧ Functional model ∧ Function.Injective slot ∧ Families model slot Both ∧
+      Homed model events (decoders d) Both ∧
       (∀ {id : F} {address : Digest}, ((28, id :: address), (1 : F)) ∈ events →
-        d'.slot id = slot address) ∧
-      ∀ tables : Digest → SourceGroup,
-        ¬∀ {root interfaces address : Digest} {i id : F},
-          MemberAddress log root interfaces i address →
-          ((28, id :: address), (1 : F)) ∈ events →
-          ∃ m, (tables root).members[i.val]? = some m ∧ m.former.index = d'.slot id := by
-  let events : List Event := [((28, 0 :: w 7), 1), ((28, 1 :: w 13), 1)]
-  let d' : Decoders := { d with slot := fun id => if id = 0 then slot (w 7) else slot (w 13) }
-  refine ⟨model, slot, fun g => g = family (w 7) ∨ g = family (w 13), events, d', model_good,
-    model_functional, slot_injective, ?_, ?_, ?_, ?_⟩
-  · rintro g (rfl | rfl)
-    · exact ⟨_, _, first_rooted⟩
-    · exact ⟨_, _, second_rooted⟩
-  · intro id u tail address _ _ _
-    by_cases first : id = 0
-    · exact ⟨_, .inl rfl, _, List.mem_singleton_self _, by simp [d', first]⟩
-    · exact ⟨_, .inr rfl, _, List.mem_singleton_self _, by simp [d', first]⟩
-  · intro id address sent
-    simp only [events, List.mem_cons, Prod.mk.injEq, List.cons.injEq, List.not_mem_nil,
-      or_false, and_true] at sent
-    rcases sent with ⟨_, rfl, rfl⟩ | ⟨_, rfl, rfl⟩
-    · rfl
-    · rfl
-  · intro tables answers
-    obtain ⟨m, at_, index⟩ := answers first_address (id := 0) List.mem_cons_self
-    obtain ⟨m', at', index'⟩ := answers second_address (id := 1)
-      (List.mem_cons_of_mem _ (List.mem_singleton_self _))
-    cases Option.some.inj (at_.symm.trans at')
-    have same : slot (w 7) = slot (w 13) := index.symm.trans index'
-    exact absurd (slot_injective same) (by decide)
+        (decoders d).slot id = slot address) ∧
+      Opens model 0 0 1 [w 9] (w 2) ∧
+      ∀ {id : F} {interfaces bound address : Digest},
+        (id, interfaces, bound, address) ∈ [(0, w 10, w 5, w 7), (1, w 11, w 12, w 13)] →
+        Hash model 58 [w 2, interfaces] bound ∧ MemberAddress model (w 2) interfaces 0 address ∧
+        ((28, id :: address), (1 : F)) ∈ events ∧ ((7, [id, 4, 0]), (1 : F)) ∈ events ∧
+        Both (groupAt model slot Both bound) ∧
+        ∃ m, (groupAt model slot Both bound).members[0]? = some m ∧
+          m.former.index = (decoders d).slot id := by
+  refine ⟨model_good, model_functional, slot_injective, families, homed d, addresses d, opens, ?_⟩
+  intro id interfaces bound address listed
+  simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at listed
+  rcases listed with ⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩
+  · have request : ((28, 0 :: w 7), (1 : F)) ∈ events := by decide
+    have record : ((7, [0, 4, 0]), (1 : F)) ∈ events := by decide
+    exact ⟨first_bound, first_address, request, record,
+      groupAt_member model_good model_functional slot_injective families (homed d) (addresses d)
+        first_bound opens.chain first_address request ⟨[], record⟩⟩
+  · have request : ((28, 1 :: w 13), (1 : F)) ∈ events := by decide
+    have record : ((7, [1, 4, 0]), (1 : F)) ∈ events := by decide
+    exact ⟨second_bound, second_address, request, record,
+      groupAt_member model_good model_functional slot_injective families (homed d) (addresses d)
+        second_bound opens.chain second_address request ⟨[], record⟩⟩
+
+/-- The bound root in the key of the table is needed. Under the same
+hypotheses both slots are formers at position zero under the structural root
+`w 2`, and they are different slots, so no table of groups by structural root
+answers both. -/
+theorem structural_insufficient (d : Decoders) (tables : Digest → SourceGroup) :
+    ¬∀ {root interfaces address : Digest} {i id : F},
+      MemberAddress model root interfaces i address →
+      ((28, id :: address), (1 : F)) ∈ events →
+      ∃ m, (tables root).members[i.val]? = some m ∧ m.former.index = (decoders d).slot id := by
+  intro answers
+  obtain ⟨m, at_, index⟩ := answers first_address (id := 0) (by decide)
+  obtain ⟨m', at', index'⟩ := answers second_address (id := 1) (by decide)
+  cases Option.some.inj (at_.symm.trans at')
+  have same : slot (w 7) = slot (w 13) := index.symm.trans index'
+  exact absurd (slot_injective same) (by decide)
 
 end VLean.K.Nested.Formation.SourceGroup.Witness

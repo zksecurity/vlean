@@ -5,7 +5,8 @@ import Proof.K.Nested.Formation.SourceGroup.Check
 /-! The source group behind a block type request.
 
 A block type row of the View asks bus 250 for a completed block specification
-prefix. `View.SourceGroupReads` states what that lookup has to mean for
+prefix at a structural root, and publishes the bound root over it and an
+interface root. `View.SourceGroupReads` states what that lookup has to mean for
 `View.blockType_of_request`. This folder proves it.
 
 * `Inventory` lists the prefix row of AIR 208, the only provider of bus 250,
@@ -16,9 +17,9 @@ prefix. `View.SourceGroupReads` states what that lookup has to mean for
   every logged opening of its root, in particular with the root that a nested
   block publishes in the batch (`completed_agrees`, `completed_agrees_published`).
 * `Row` states what the reader opens for one request (`blockType_opens`).
-* `Groups` assigns a family to each structural root from logged evidence of the
+* `Groups` assigns a family to each bound root from logged evidence of the
   families (`Rooted`, `Families`, `Homed`, `groupAt`, `groupAt_member`).
 * `Reads` derives `View.SourceGroupReads` and `View.BlockMembers`, and
   `History` derives `Batch.GroupsAt`.
-* `Witness` shows that the hypotheses hold together and that the condition on
-  interface roots cannot be dropped. -/
+* `Witness` shows that the hypotheses hold together at two families with one
+  structural root, and that no table by structural root answers both. -/
