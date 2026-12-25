@@ -7,7 +7,8 @@ fn main() {
         let builder = CudaBuilder::new()
             .include_from_dep("DEP_CUDA_COMMON_INCLUDE")
             .library_name("vlean_kernel_trace")
-            .file("cuda/src/kernel_poseidon2.cu");
+            .file("cuda/src/kernel_poseidon2.cu")
+            .file("cuda/src/kernel_range.cu");
         builder.emit_link_directives();
         builder.build();
     }
