@@ -350,6 +350,15 @@ impl Recording {
                 }
             }
         }
+        // Preserve matching instance projections before reducing either side.
+        if Self::matching_argument_heads(tc, a, b)
+            && Self::primitive_application(tc, a).is_none()
+            && Self::primitive_application(tc, b).is_none()
+        {
+            if let Some(rank) = self.alternative(|r| r.application_congruence(tc, a, b))? {
+                return Ok(rank);
+            }
+        }
         // Cheap beta/zeta normalization on both sides precedes proof
         // irrelevance and height-directed delta unfolding.
         let mut left = Refusal::Other;
@@ -846,6 +855,27 @@ impl Recording {
                 "not literal universe congruence",
             )),
         }
+    }
+
+    /// Two paths through a hierarchy of instances often differ in both the
+    /// carrier and its instance, with matching applications on each path.
+    /// Asking the oracle to unfold those arguments can expand the whole
+    /// hierarchy. Try the ordinary congruence witness directly in this case.
+    /// A matching spine is only a search hint. Every differing argument must
+    /// still be proved equal and a failed attempt rolls back before delta.
+    fn matching_argument_heads(tc: &TypeChecker<'_>, mut a: E, mut b: E) -> bool {
+        let store = &tc.env.store;
+        let mut different = false;
+        while let (ExprNode::App(f, x), ExprNode::App(g, y)) = (store.node(a), store.node(b)) {
+            if x != y {
+                if store.app_fn(x) != store.app_fn(y) {
+                    return false;
+                }
+                different = true;
+            }
+            (a, b) = (f, g);
+        }
+        different && a == b && matches!(store.node(a), ExprNode::Const(..) | ExprNode::FVar(..))
     }
 
     /// The lazy equal-head optimization checks universe arguments first,

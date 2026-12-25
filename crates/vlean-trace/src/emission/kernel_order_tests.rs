@@ -351,6 +351,48 @@ fn explicit_string_endpoint_is_available_before_delta() {
 }
 
 #[test]
+fn nested_applications_can_keep_an_abbreviation_folded() {
+    let mut f = Fixture::new();
+    let ty = f.env.store.pi(f.ty, f.ty);
+    let outer = declare(
+        &mut f.env,
+        "outer",
+        ty,
+        ConstKind::Def {
+            value: f.id,
+            hints: Hints::Abbrev,
+        },
+    );
+    let x = f.env.store.app(f.id, f.x);
+    let y = f.env.store.app(f.id, f.alias);
+    let lhs = f.env.store.app(outer, x);
+    let rhs = f.env.store.app(outer, y);
+    for (a, b) in [(lhs, rhs), (rhs, lhs)] {
+        let r = f.equality(a, b);
+        assert!(!f.unfolded(&r, "outer"));
+        assert!(f.unfolded(&r, "alias"));
+        assert_eq!(rows(&r, "defeq-app"), 2);
+    }
+}
+
+#[test]
+fn matching_argument_heads_do_not_imply_equal_arguments() {
+    let mut f = Fixture::new();
+    let ty = f.env.store.pi(f.ty, f.ty);
+    let value = f.env.store.lam(f.ty, f.x);
+    let ignore = declare(&mut f.env, "ignore", ty, regular(value));
+    let other = declare(&mut f.env, "other", f.ty, ConstKind::Axiom);
+    let x = f.env.store.app(f.id, f.x);
+    let y = f.env.store.app(f.id, other);
+    let lhs = f.env.store.app(ignore, x);
+    let rhs = f.env.store.app(ignore, y);
+    let r = f.equality(lhs, rhs);
+    assert!(f.unfolded(&r, "ignore"));
+    assert!(!f.unfolded(&r, "id"));
+    assert_eq!(rows(&r, "defeq-app"), 0);
+}
+
+#[test]
 fn regular_head_with_unequal_arguments_unfolds() {
     let mut f = Fixture::new();
     let ty = f.env.store.pi(f.ty, f.ty);
