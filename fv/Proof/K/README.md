@@ -105,9 +105,13 @@ registers across these four buses. This is a count of registers. A rule
 can have several registers, and many rules use other buses. The schema
 has 337 [main rules](../../../docs/rule-fields.json) and 865
 [nested public certificate rules](../../../docs/nested-public/).
-For example, the [nested level](Nested/Levels.lean) and
-[replacement and erasure](Nested/Apps.lean) proofs contribute to the
-certificate interpretation outside the four judgment buses.
+The [certificate proof](Nested/Formation/Certificate.lean) combines the
+nested rule proofs. It starts at a single `NpCertified` request, recovers
+the ordered tables and checks the ten groups of premises at one header.
+It yields the existing `RelaxedCertificate` under the key checks, earlier
+declaration observations, and freshness and naming conditions.
+The [source view](History/Window.lean) includes the entries available at
+the start of the block and the constructors of each included former.
 
 [Declaration types](Slot/Type.lean) can become available before a whole
 family has been admitted. [Admission intervals](Spans.lean) separate
@@ -124,6 +128,16 @@ as cutoffs. The [span proof](History/Completed.lean) shows that a family
 type available before a cutoff comes from an already completed family.
 [Member publication](History/Members.lean) and [package exports](History/Packages.lean)
 use the same admitted declarations for local lookups and later imports.
+
+[Package installation](History/Installation.lean) handles quotient
+declarations on AIR 211, staged families on AIR 212, empty and direct
+families on AIRs 213 and 214, and nested blocks on AIR 242.
+The [interface proof](Slot/FamilyIds.lean) shows that two grouped slots
+with the same address have the same identifier within a batch. It covers
+imports and local declarations, even when nobody reads the export.
+Installation still needs the judgments in each staged context, agreement
+between the declarations and their table records, and the conditions for
+adding a fresh block or reusing an existing one.
 
 The [reserved names](../EndToEnd/Readback/Pins.lean) are recovered from
 the logged setup, including member indices inside a family. A single

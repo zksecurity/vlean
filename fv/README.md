@@ -405,9 +405,15 @@ A failure to decode the fixed key is a configuration error before sampling.
   literal stores. Its [batch theorem](Proof/K/Judgment/Batch.lean) still
   needs the declaration and primitive observations at the current cutoff.
 * [History](Proof/K/History/Prefix.lean) orders ordinary declarations by
-  rank and reuses an earlier declaration at the same address. It assumes
-  the package steps and the outstanding observations of each batch.
-  [Axiom sets](Proof/K/AxiomSets/Support.lean) connect the theorem's type
+  rank and reuses an earlier declaration at the same address. The
+  [installation proof](Proof/K/History/Installation.lean) handles all five
+  package routes. For a nested block, the
+  [certificate proof](Proof/K/Nested/Formation/Certificate.lean) derives
+  the full certificate from a single request given the earlier declaration
+  observations, the block's naming and freshness conditions, and the static
+  checks. The [slot proof](Proof/K/Slot/FamilyIds.lean) identifies grouped
+  declarations by address within each batch.
+* [Axiom sets](Proof/K/AxiomSets/Support.lean) connect the theorem's type
   and proof to the permitted opening. A closed set of declarations containing
   those dependencies also covers projection owners by typing.
 * [Model transfer](Proof/EndToEnd/ModelTransfer.lean) gives one model of
@@ -425,9 +431,10 @@ A failure to decode the fixed key is a configuration error before sampling.
 **The end-to-end theorem remains open.** The current reduction
 [`soundness_of_history`](Proof/EndToEnd/History.lean) needs the static
 key checks and two deterministic arguments. First, every scheduled batch
-must extend one admitted history. This includes declaration-table reads,
-availability of primitive types, reserved declaration checks and the
-construction of inductive families and nested certificates. Second,
+must extend one admitted history. The outstanding premises include
+agreement of declaration tables across batches, reserved names and their
+declaration checks, and the judgments available at each stage of a family.
+Second,
 the part of that history supporting the consumer's opening must use only
 standard axioms and match every reachable context declaration. The
 consumer opens one theorem, so this second argument is essential.
