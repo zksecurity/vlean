@@ -35,7 +35,8 @@ def check(args, directory):
     claim = directory / "result.vclaim"
     subprocess.run([args.recorder, args.export, registry, "4",
                     "--partition-size", args.partition_size], check=True)
-    inputs = [args.export, "--registry", registry, "--work-dir", work, "--json"]
+    inputs = [args.export, "--registry", registry, "--work-dir", work, "--json",
+              "--rows", str(args.rows), "--memory-mib", str(args.memory_mib)]
     with (directory / "plan.log").open("w") as log:
         plan = json.loads(subprocess.check_output([args.cli, "plan", *inputs], stderr=log))
     require(plan["covered"] and not plan["skipped"] and not plan["excluded"],
@@ -89,7 +90,12 @@ def main():
     parser.add_argument("--worker", type=Path, default=RELEASE / "vlean-cuda-worker")
     parser.add_argument("--export", type=Path, default=ROOT / "tests/lean/PhaseA.ndjson")
     parser.add_argument("--name", default="polyId", help="An axiom-free declaration to open")
-    parser.add_argument("--partition-size", default="3")
+    parser.add_argument("--partition-size", default="all",
+                        help="Registry partition size, default all for the small fixture")
+    parser.add_argument("--rows", type=int, default=1 << 24,
+                        help="K row ceiling, default to the live recording ceiling so memory governs packing")
+    parser.add_argument("--memory-mib", type=int, default=10240,
+                        help="Host memory budget per K for both planning and publication")
     parser.add_argument("--output", type=Path, help="Keep results in this new directory")
     args = parser.parse_args()
     if args.output:
