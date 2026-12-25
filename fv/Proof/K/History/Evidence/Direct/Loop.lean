@@ -150,29 +150,29 @@ theorem rows_of_request (set : Setting key params pvs heights traces events d)
     · have own := active_left live
       have child := active_right live rfl rfl
       obtain ⟨former, recursor, ctors, plain, head, major, prop⟩ := K
-      simp only [joint, Family.Constructors.nullary, List.map_cons, total, Family.Constructors.Key.fields, List.cons_append,
-        List.nil_append, List.cons.injEq] at message
+      simp only [joint, Family.Constructors.nullary, List.map_cons, total, Family.Constructors.Key.fields,
+        List.cons_append, List.nil_append, List.cons.injEq] at message
       obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, _, array, _⟩ := message
       exact step .nullary (by simp [directCtors]) own child rfl array ⟨false, rfl⟩ rfl
     · have own := active_left live
       have child := active_right live rfl rfl
       obtain ⟨former, recursor, ctors, plain, head, major, prop⟩ := K
-      simp only [joint, Family.Constructors.unary, List.map_cons, total, Family.Constructors.Key.fields, List.cons_append,
-        List.nil_append, List.cons.injEq] at message
+      simp only [joint, Family.Constructors.unary, List.map_cons, total, Family.Constructors.Key.fields,
+        List.cons_append, List.nil_append, List.cons.injEq] at message
       obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, _, array, _⟩ := message
       exact step .unary (by simp [directCtors]) own child rfl array ⟨true, rfl⟩ rfl
     · have own := active_left live
       have child := active_right live rfl rfl
       obtain ⟨former, recursor, ctors, plain, head, major, prop⟩ := K
-      simp only [joint, Family.Constructors.field, List.map_cons, total, Family.Constructors.Key.fields, List.cons_append,
-        List.nil_append, List.cons.injEq] at message
+      simp only [joint, Family.Constructors.field, List.map_cons, total, Family.Constructors.Key.fields,
+        List.cons_append, List.nil_append, List.cons.injEq] at message
       obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, _, array, _⟩ := message
       exact step .field (by simp [directCtors]) own child rfl array ⟨false, rfl⟩ rfl
     · have empty := Family.Constructors.list_nil set.store (active_left live) (id := 13) (start := 16)
         (by decide) (by decide)
       obtain ⟨former, recursor, ctors, plain, head, major, prop⟩ := K
-      simp only [joint, Family.Constructors.start, List.map_cons, total, Family.Constructors.Key.fields, List.cons_append,
-        List.nil_append, List.cons.injEq] at message
+      simp only [joint, Family.Constructors.start, List.map_cons, total, Family.Constructors.Key.fields,
+        List.cons_append, List.nil_append, List.cons.injEq] at message
       obtain ⟨_, _, _, _, _, _, _, _, array, _⟩ := message
       intro j e at_
       rw [← array, empty] at at_
