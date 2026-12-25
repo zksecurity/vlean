@@ -22,6 +22,21 @@ variable {key : OracleCircuit} {params : Array F} {log : J0.Log} {ids : Assignme
 
 namespace FamilyPins
 
+theorem allows {B : Core.Families.Block} (small : Admitted ids log kept Δ)
+    (on_ : ∀ i, allow i = true ↔ Stage.Scope Δ B i)
+    (labels : ∀ e ∈ B.entries, ids.name e.constant.index = e.constant.name)
+    (suffix : ∀ m ∈ B.members, m.recursor.name = .str m.former.name "rec")
+    (auth : Batch.Authentic ds B) : Allows ids Δ allow where
+  old i h := (on_ i).mpr (.inl h)
+  succ i j zero succ visible := by
+    apply (on_ j).mpr
+    rcases (on_ i).mp visible with old | ⟨e, mem, rfl⟩
+    · exact .inl (mask_eq.mp ((mask_allows small).succ _ _ zero succ (mask_eq.mpr old)))
+    · have name := (labels e mem).symm.trans zero
+      obtain ⟨f, inside, named⟩ := successor_entry suffix
+        (auth e mem (name ▸ (by decide : natZeroName ∈ Reserved.protectedNames))) mem name
+      exact .inr ⟨f, inside, ids.labels ((labels f inside).trans (named.trans succ.symm))⟩
+
 /-- Both rules of eligibility for a block, given where the types read below
 the last rank come from. -/
 theorem eligible_of_known {B : Core.Families.Block} {n : Nat}
@@ -49,19 +64,9 @@ theorem eligible_of_known {B : Core.Families.Block} {n : Nat}
       env.rules.named ⟨1, by decide⟩
     have succ : ids.name (ids.slot (K.ExportCore.paramDigest params 592)) = natSuccName :=
       env.rules.named ⟨2, by decide⟩
-    rw [on_, ← atSlot addr] at visible
-    rw [on_, ← atSlot target]
-    rcases visible with old | ⟨e, mem, index⟩
-    · obtain ⟨_, entry⟩ := (typeInHistory small.reaches _).mp old
-      obtain ⟨k, hit⟩ := successor_of_zero small.reaches
-        (((small.recorded.named entry).symm.trans zero) ▸ entry)
-      have eq := ids.labels (succ.trans (small.recorded.named hit).symm)
-      exact .inl ((typeInHistory small.reaches _).mpr ⟨_, eq.symm ▸ hit⟩)
-    · have name : e.constant.name = natZeroName :=
-        (labels e mem).symm.trans ((congrArg ids.name index).trans zero)
-      obtain ⟨f, inside, named⟩ := successor_entry suffix
-        (auth e mem (name ▸ (by decide : natZeroName ∈ Reserved.protectedNames))) mem name
-      exact .inr ⟨f, inside, ids.labels ((labels f inside).trans (named.trans succ.symm))⟩
+    rw [← atSlot addr] at visible
+    rw [← atSlot target]
+    exact (allows small on_ labels suffix auth).succ _ _ zero succ visible
 
 end FamilyPins
 
