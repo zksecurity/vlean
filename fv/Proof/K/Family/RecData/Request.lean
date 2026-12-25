@@ -112,11 +112,11 @@ private theorem source_of_site {i j : Nat} (batch : Batch key params pvs heights
   exact ⟨out, ⟨j, site.1.1 ▸ airId.symm ▸ place⟩, site.1.1, accepted, included, site.1.2, columns⟩
 
 /-- A RecData request is answered by a selected row of one of the sites. -/
-theorem source_of_recData (batch : Batch key params pvs heights traces events)
+theorem source_of_data_message {msg : List F} (batch : Batch key params pvs heights traces events)
     (checked : checkInventory key = true)
-    (sent : ((81, [id, pre, ni, rank]), (1 : F)) ∈ events) :
+    (sent : ((81, msg), (1 : F)) ∈ events) :
     ∃ p a r out, Source key params pvs traces events p a r out ∧
-      p.dataMessage.map (total params r) = [id, pre, ni, rank] := by
+      p.dataMessage.map (total params r) = msg := by
   obtain ⟨i, j, a, r, it, m, place, airId, member, registered, bus, message, count, nz, no⟩ :=
     provider_of_request batch (by decide) sent
   obtain ⟨_, accepted, _⟩ := place.checked batch.evaluation
@@ -136,6 +136,23 @@ theorem source_of_recData (batch : Batch key params pvs heights traces events)
     obtain ⟨out, source⟩ := source_of_site batch place airId site
       (dataColumns site (row_total accepted).1 live)
     exact ⟨p, a, r, out, source, message⟩
+
+theorem source_of_recData (batch : Batch key params pvs heights traces events)
+    (checked : checkInventory key = true)
+    (sent : ((81, [id, pre, ni, rank]), (1 : F)) ∈ events) :
+    ∃ p a r out, Source key params pvs traces events p a r out ∧
+      p.dataMessage.map (total params r) = [id, pre, ni, rank] :=
+  source_of_data_message batch checked sent
+
+theorem slot_of_message {tail : List F} (batch : Batch key params pvs heights traces events)
+    (checked : checkInventory key = true)
+    (sent : ((81, id :: tail), (1 : F)) ∈ events) :
+    ∃ rest, ((7, id :: 6 :: rest), (1 : F)) ∈ events := by
+  obtain ⟨p, _, r, _, source, msg⟩ := source_of_data_message batch checked sent
+  have ident : cell r.cur p.slot = id := by
+    simpa [Provider.dataMessage, total] using congrArg List.head? msg
+  obtain ⟨_, _, _, _, _, _, slot⟩ := source.slot
+  exact ⟨_, ident ▸ slot⟩
 
 /-- A RecK request is answered by a selected row with a K flag of 1. -/
 theorem source_of_recK (batch : Batch key params pvs heights traces events)
