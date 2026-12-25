@@ -49,11 +49,11 @@ structure NestedFacts (ids : Assignment) (ds : List Declaration) (Γ : Context)
   groups : ∃ roots, b.GroupsAt ids ds Γ roots
   fresh : ∀ c ∈ (b.nestedBlock ids H r).constants, Fresh Γ c.index
   unprotected : ∀ c ∈ (b.nestedBlock ids H r).constants, c.name ∉ Reserved.protectedNames
-  keep : let p := b.nestedBlock ids H r
-    ids.keep (.nested p :: ds) (p.published Γ (Reserved.roles (canonical ds)))
 
 structure NestedInputs (ids : Assignment) (ds : List Declaration) (Γ : Context)
     (r : Frame) (H : Header.Tables) : Prop extends NestedFacts b ids ds Γ r H where
+  keep : let p := b.nestedBlock ids H r
+    ids.keep (.nested p :: ds) (p.published Γ (Reserved.roles (canonical ds)))
   constructors : b.EarlierConstructors ids Γ (cell r.cur 80)
   names : RecursorFields (b.nestedBlock ids H r)
 

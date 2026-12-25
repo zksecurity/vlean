@@ -75,15 +75,14 @@ and names. The local rule proofs are independent of the claim's syntax.
 Projection to the authorized dependencies uses the consumer opening. -/
 structure HistoryRules (key : OracleCircuit) (params : Array F) (log : J0.Log)
     (ids : Assignment) : Prop where
-  start : ids.keep [] Core.Admission.empty
+  retain : K.History.Retains ids log
   packages : Batch.PackageChecks key
   named : Pins.Named params ids
   linked : Recursors.Linked log ids
-  paired : ∀ {ds Γ}, K.History.Admitted ids log ds Γ → K.Family.Parent.PairedAddresses ids log Γ
   batches : ∀ b : Batch key params log, Batch.Backing key params log b.events →
-    b.Authorizes ids ∧ b.PackageInputs ids ∧
+    b.PointPolicy ids ∧ b.PackageInputs ids ∧
       ∀ {ds Γ}, K.History.Admitted ids log ds Γ → K.History.Supplies ids log ds b.events →
-        b.Observed ids Γ
+        b.Metadata ids Γ (K.History.temporary Γ ids params log (b.counts ids))
 
 theorem published_of_schedule {params : Array F} {core : J0.Digest} {earlier : List J0.Digest}
     (layout : Layout key) (setup : K.History.Setup params (logOf p seen))
@@ -95,12 +94,13 @@ theorem published_of_schedule {params : Array F} {core : J0.Digest} {earlier : L
       ∀ d ∈ core :: earlier, K.History.Serves ids (logOf p seen) ds d := by
   have members := rules.packages.nested.members
   have arities := rules.packages.nested.arities
-  obtain ⟨ds, Γ, history, serves⟩ := order.interpret layout.keys rules.start
+  obtain ⟨ds, Γ, history, serves⟩ := order.interpret layout.keys rules.retain.start
     (K.History.batchStep layout setup members arities fun b backing => by
       obtain ⟨policy, inputs, tables⟩ := rules.batches b backing
-      have conditions := b.conditions_of_observed ids layout setup rules.packages policy tables
+      have conditions := b.conditions_of_observed ids layout setup rules.packages
+        rules.retain policy tables
       have install : b.Install ids := b.install_of_packages ids layout setup rules.packages backing
-        rules.named rules.linked rules.paired conditions inputs
+        rules.named rules.linked rules.retain conditions inputs
       exact ⟨conditions, install,
         b.exports_of_install layout setup members (J0.functional_logOf _ _) conditions install⟩)
   have entry := serves core List.mem_cons_self (List.suffix_refl _) history (K.History.agrees_self _)

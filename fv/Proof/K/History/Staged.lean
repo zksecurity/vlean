@@ -31,11 +31,11 @@ structure StagedFacts (ids : Assignment) (ds : List Declaration) (Γ : Context)
     let roles := Reserved.roles (canonical ds)
     Singleton.Staged key params b.w.publicValues b.w.traces b.events (b.localReader ids)
       roles (withColumns Γ B roles) B r
-  keep : let B := b.familyBlock ids r es
-    ids.keep (.family B :: ds) (published (Reserved.roles (canonical ds)) Γ B)
 
 structure StagedInputs (ids : Assignment) (ds : List Declaration) (Γ : Context)
     (r : Frame) (es : List Seal.Entry) : Prop extends StagedFacts b ids ds Γ r es where
+  keep : let B := b.familyBlock ids r es
+    ids.keep (.family B :: ds) (published (Reserved.roles (canonical ds)) Γ B)
   suffix : ∀ m ∈ (b.familyBlock ids r es).members, m.recursor.name = .str m.former.name "rec"
 
 theorem staged_admitted (layout : Layout key) (setup : Setup params log)

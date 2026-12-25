@@ -48,9 +48,9 @@ structure Facts (ids : Assignment) (ds : List Declaration) (Γ : Context) (s : D
   authentic : ∀ e ∈ s.block.entries, e.constant.name ∈ Reserved.protectedNames →
     Reserved.blockMatches (canonical ds) s.block = true
   staged : s.Staged (Reserved.roles (canonical ds)) Γ
-  keep : ids.keep (.family s.block :: ds) (published (Reserved.roles (canonical ds)) Γ s.block)
 
 structure Inputs (ids : Assignment) (ds : List Declaration) (Γ : Context) (s : Decoded b ids) : Prop extends Facts ids ds Γ s where
+  keep : ids.keep (.family s.block :: ds) (published (Reserved.roles (canonical ds)) Γ s.block)
   suffix : ∀ m ∈ s.block.members, m.recursor.name = .str m.former.name "rec"
 
 section Step
