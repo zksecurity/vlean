@@ -14,15 +14,30 @@ required-features = ["cuda"]
 
 [features]
 cuda = ["dep:openvm-cuda-backend", "dep:openvm-cuda-common", "dep:metrics"]
+# Link and Join on the device as well (`--recursive`). This compiles the CUDA kernels of openvm.
+cuda-recursion = [
+    "cuda",
+    "openvm-recursion-circuit/cuda",
+    "dep:openvm-cpu-backend",
+    "dep:openvm-recursion-circuit",
+    "dep:vlean-hash",
+    "dep:vlean-join",
+    "dep:vlean-link",
+]
 
 [dependencies]
 eyre.workspace = true
 metrics = { version = "0.23", optional = true }
 openvm-cuda-backend = { workspace = true, optional = true }
 openvm-cuda-common = { workspace = true, optional = true }
+openvm-cpu-backend = { workspace = true, optional = true }
+openvm-recursion-circuit = { workspace = true, optional = true }
 openvm-stark-backend.workspace = true
 rayon = "1"
 serde_json.workspace = true
 vlean-circuit = { path = "../vlean-circuit" }
+vlean-hash = { path = "../vlean-hash", optional = true }
+vlean-join = { path = "../vlean-join", optional = true }
+vlean-link = { path = "../vlean-link", optional = true }
 vlean-plan = { path = "../vlean-plan" }
 vlean-prove = { path = "../vlean-prove" }

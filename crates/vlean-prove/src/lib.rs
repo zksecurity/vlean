@@ -17,10 +17,41 @@ type ProvingEngine = openvm_stark_sdk::config::baby_bear_poseidon2::BabyBearPose
 use openvm_cpu_backend::{CpuBackend, CpuProverError};
 use openvm_stark_backend::{
     proof::Proof,
-    prover::{DeviceMultiStarkProvingKey, ProvingContext},
+    prover::{AirProvingContext, DeviceMultiStarkProvingKey, ProverBackend, ProvingContext},
     StarkEngine,
 };
 use vlean_circuit::SC;
+use vlean_hash::{Digest, F};
+
+/// Where a link or join witness is built. The recursive verifier generates its own traces there,
+/// and the boundary rows are built on the host and uploaded.
+pub trait RecursionDevice {
+    type Backend: ProverBackend<Val = F, Commitment = Digest>;
+    /// The context that the recursive trace generator of `Backend` runs in.
+    type Ctx: Clone + Send + Sync;
+    fn ctx(&self) -> &Self::Ctx;
+    fn upload(
+        &self,
+        trace: AirProvingContext<CpuBackend<SC>>,
+    ) -> eyre::Result<AirProvingContext<Self::Backend>>;
+}
+
+/// The CPU, where uploading is the identity.
+struct Host;
+
+impl RecursionDevice for Host {
+    type Backend = CpuBackend<SC>;
+    type Ctx = ();
+    fn ctx(&self) -> &() {
+        &()
+    }
+    fn upload(
+        &self,
+        trace: AirProvingContext<CpuBackend<SC>>,
+    ) -> eyre::Result<AirProvingContext<CpuBackend<SC>>> {
+        Ok(trace)
+    }
+}
 
 fn prove_main(
     engine: &ProvingEngine,

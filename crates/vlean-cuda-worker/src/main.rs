@@ -1,4 +1,5 @@
-//! Prove every kernel batch of a finished plan on one CUDA device.
+//! Prove every kernel batch of a finished plan on one CUDA device, and with `--recursive` the
+//! link and join proofs above them.
 //!
 //! `vlean plan` prepares the run directory and `vlean prove` resumes from the proofs written
 //! here. `CUDA_VISIBLE_DEVICES` selects the device. The CUDA allocator picks it before `main`, so
@@ -6,6 +7,9 @@
 //!
 //! For several devices, run one process per device with `--shard I/N`, each on its own copy of
 //! the run directory.
+#[cfg(feature = "cuda-recursion")]
+mod recursion;
+
 use eyre::{ensure, eyre, Result, WrapErr};
 use metrics::{
     Counter, Gauge, GaugeFn, Histogram, Key, KeyName, Metadata, Recorder, SharedString, Unit,
@@ -18,6 +22,7 @@ use openvm_cuda_common::{
     stream::device_synchronize,
 };
 use openvm_stark_backend::{
+    keygen::types::MultiStarkProvingKey,
     proof::Proof,
     prover::{
         AirProvingContext, DeviceDataTransporter, DeviceMultiStarkProvingKey, ProvingContext,
@@ -75,7 +80,7 @@ impl Recorder for PeakRecorder {
     }
 }
 
-/// One device with the K proving key resident for the whole run.
+/// One device with a proving key resident.
 struct Device {
     engine: BabyBearPoseidon2GpuEngine,
     key: DeviceMultiStarkProvingKey<GpuBackend>,
@@ -83,8 +88,7 @@ struct Device {
 }
 
 impl Device {
-    fn new(keys: &KernelKeys, peak: Arc<PhasePeaks>) -> Result<Self> {
-        let pk = keys.proving_key();
+    fn new(stage: &str, pk: &MultiStarkProvingKey<SC>, peak: Arc<PhasePeaks>) -> Result<Self> {
         let start = Instant::now();
         let engine = BabyBearPoseidon2GpuEngine::new(pk.params.clone());
         let engine_seconds = start.elapsed().as_secs_f64();
@@ -93,7 +97,7 @@ impl Device {
         device_synchronize()?;
         println!(
             "{}",
-            json!({"event": "cuda_key", "airs": pk.per_air.len(),
+            json!({"event": "cuda_key", "stage": stage, "airs": pk.per_air.len(),
                 "engine_seconds": engine_seconds,
                 "transport_seconds": start.elapsed().as_secs_f64(),
                 "device_used_bytes": device_memory_used(),
@@ -152,7 +156,7 @@ impl Device {
     }
 }
 
-fn run(work: &Path, shard: (usize, usize)) -> Result<()> {
+fn run(work: &Path, shard: (usize, usize), recursive: bool) -> Result<()> {
     let start = Instant::now();
     let recorder = PeakRecorder::default();
     let peak = recorder.0.clone();
@@ -172,11 +176,11 @@ fn run(work: &Path, shard: (usize, usize)) -> Result<()> {
             "open_seconds": open_seconds, "keygen_seconds": keygen.elapsed().as_secs_f64(),
         })
     );
-    let device = Device::new(&keys, peak)?;
+    let device = Device::new("kernel", keys.proving_key(), peak.clone())?;
     let setup_seconds = start.elapsed().as_secs_f64();
     let (mut proved, mut reused) = (0, 0);
     let mut phases = BTreeMap::<_, f64>::new();
-    let result = assigned.iter().try_for_each(|&index| {
+    let result: Result<()> = assigned.iter().try_for_each(|&index| {
         let batch = run.prove(index, &keys, |traces, timings| {
             device.prove(index, traces, timings)
         })?;
@@ -198,19 +202,54 @@ fn run(work: &Path, shard: (usize, usize)) -> Result<()> {
             "setup_seconds": setup_seconds, "seconds": start.elapsed().as_secs_f64(),
         })
     );
+    result?;
+    if recursive {
+        // Free the K keys on both sides before the recursive ones are built.
+        drop((device, keys));
+        prove_recursion(&run, peak)?;
+    }
+    Ok(())
+}
+
+#[cfg(feature = "cuda-recursion")]
+fn prove_recursion(run: &KernelRun, peak: Arc<PhasePeaks>) -> Result<()> {
+    let start = Instant::now();
+    let result = run.prove_recursion(&mut recursion::Recursion::new(peak));
+    println!(
+        "{}",
+        json!({"event": "cuda_recursion_run", "success": result.is_ok(),
+            "seconds": start.elapsed().as_secs_f64()})
+    );
     result
+}
+
+#[cfg(not(feature = "cuda-recursion"))]
+fn prove_recursion(_: &KernelRun, _: Arc<PhasePeaks>) -> Result<()> {
+    unreachable!("main rejects --recursive in this build")
 }
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let parsed = match args.as_slice() {
-        [work] => Ok((work.clone(), (0, 1))),
-        [work, flag, shard] if flag == "--shard" => {
-            KernelRun::parse_shard(&shard.to_string_lossy()).map(|shard| (work.clone(), shard))
+        [work] => Ok((work.clone(), (0, 1), false)),
+        [work, flag] if flag == "--recursive" => {
+            if cfg!(feature = "cuda-recursion") {
+                Ok((work.clone(), (0, 1), true))
+            } else {
+                Err(eyre!(
+                    "--recursive needs a build with the cuda-recursion feature"
+                ))
+            }
         }
-        _ => Err(eyre!("usage: vlean-cuda-worker WORK_DIR [--shard I/N]")),
+        [work, flag, shard] if flag == "--shard" => {
+            KernelRun::parse_shard(&shard.to_string_lossy())
+                .map(|shard| (work.clone(), shard, false))
+        }
+        _ => Err(eyre!(
+            "usage: vlean-cuda-worker WORK_DIR [--shard I/N | --recursive]"
+        )),
     };
-    let (work, shard) = match parsed {
+    let (work, shard, recursive) = match parsed {
         Ok(parsed) => parsed,
         Err(error) => {
             eprintln!("{error}");
@@ -220,7 +259,7 @@ fn main() -> ExitCode {
     // Trace construction still walks kernel terms recursively.
     let result = std::thread::Builder::new()
         .stack_size(128 << 20)
-        .spawn(move || run(Path::new(&work), shard))
+        .spawn(move || run(Path::new(&work), shard, recursive))
         .wrap_err("start the proving thread")
         .and_then(|thread| {
             thread
