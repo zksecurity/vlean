@@ -451,7 +451,7 @@ impl Planner<'_> {
         phases: &mut Phases,
     ) -> Result<std::result::Result<Cut, Load>> {
         let end = units.end;
-        let certificate = match phases.measure("assemble", || assemble(&mut self.registry, units)) {
+        let certificate = match phases.measure("assemble", || assemble(&self.registry, units)) {
             Ok(certificate) => certificate,
             Err(error) if error.is::<Oversize>() => return Ok(Err(Load::oversize())),
             Err(error) => return Err(error),

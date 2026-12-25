@@ -254,6 +254,7 @@ impl Device {
         witness: Witness,
         timings: &JobTimings,
         generators: &Generators,
+        uploaded: impl FnOnce() -> Result<()>,
     ) -> Result<Proof<SC>> {
         self.peak.0.store(0, Ordering::Relaxed);
         let memory = MemTracker::start_and_reset_peak("kernel");
@@ -261,6 +262,7 @@ impl Device {
         let (context, active, cells) = timings.measure("upload", || {
             self.generate(index, witness, generators, &mut public_values)
         })?;
+        uploaded()?;
         memory.emit_metrics_with_label("kernel.upload");
         let proof = timings.measure("prove", || -> Result<_> {
             let proof = self
@@ -350,9 +352,15 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool, stream: Option<Strea
     };
     let setup_seconds = start.elapsed().as_secs_f64();
     let run = if let Some(inputs) = stream {
-        let run = KernelRun::stream(work, &inputs, &keys, check, |index, traces, timings| {
-            device.prove(index, traces, timings, &generators)
-        })?;
+        let run = KernelRun::stream(
+            work,
+            &inputs,
+            &keys,
+            check,
+            |index, traces, timings, uploaded| {
+                device.prove(index, traces, timings, &generators, uploaded)
+            },
+        )?;
         println!(
             "{}",
             json!({"event":"cuda_stream","success":true,"batches":run.batches(),"seconds":start.elapsed().as_secs_f64()})
@@ -365,7 +373,7 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool, stream: Option<Strea
         let mut phases = BTreeMap::<_, f64>::new();
         let result: Result<()> = run.schedule(&keys, jobs, |index, prepared| {
             let batch = run.prove(index, &keys, prepared, |traces, timings| {
-                device.prove(index, traces, timings, &generators)
+                device.prove(index, traces, timings, &generators, || Ok(()))
             })?;
             *(if batch.created {
                 &mut proved

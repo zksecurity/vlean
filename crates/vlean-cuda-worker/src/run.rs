@@ -256,7 +256,12 @@ impl KernelRun {
         inputs: &crate::Stream,
         keys: &KernelKeys,
         check: bool,
-        mut prove: impl FnMut(usize, Witness, &JobTimings) -> Result<Proof<SC>>,
+        mut prove: impl FnMut(
+            usize,
+            Witness,
+            &JobTimings,
+            &mut dyn FnMut() -> Result<()>,
+        ) -> Result<Proof<SC>>,
     ) -> Result<Self> {
         use vlean_gpu_plan::plan_stream;
         std::thread::scope(|scope| {
@@ -276,14 +281,16 @@ impl KernelRun {
                             let guard = (batch.index == 0).then(|| Self::lock(root)).transpose()?;
                             // If both reservations do not fit, keep the same cut
                             // and wait until the worker has released its witness.
-                            let overlap = batch.batch.shape.host_mib().saturating_add(batch.planning_mib) <= inputs.budget.host_mib;
-                            let (release,wait)=std::sync::mpsc::channel::<()>();
+                            let worker_mib = batch.batch.shape.host_mib();
+                            let overlap = worker_mib.saturating_add(batch.planning_mib)
+                                <= inputs.budget.host_mib;
+                            let (release, wait) = std::sync::mpsc::channel::<()>();
                             println!("{}",json!({"event":"stream_admission","index":batch.index,"overlap":overlap,
                                 "worker_mib":batch.batch.shape.host_mib(),"planner_mib":batch.planning_mib}));
                             send.send((batch, guard, (!overlap).then_some(release)))
                                 .map_err(|_| eyre!("CUDA consumer stopped"))?;
                             if !overlap {
-                                wait.recv().map_err(|_|eyre!("CUDA consumer failed"))?;
+                                wait.recv().map_err(|_| eyre!("CUDA consumer failed"))?;
                             }
                             Ok(())
                         },
@@ -293,7 +300,7 @@ impl KernelRun {
             let mut done = Vec::new();
             let mut reused = 0usize;
             let result = (|| -> Result<()> {
-                for (accepted, guard, release) in recv {
+                for (accepted, guard, mut release) in recv {
                     if lock.is_none() {
                         lock = Some(guard.ok_or_else(|| eyre!("missing GPU run lock"))?);
                         fs::create_dir(root.join("kernel"))?;
@@ -313,6 +320,15 @@ impl KernelRun {
                     if let Some(previous) = &inputs.previous {
                         crate::reuse::import(previous, &Plan::kernel_proof(root, &batch))?;
                     }
+                    // Once the last host inputs are consumed the planner can use
+                    // that memory while the device proves. A cache hit skips the
+                    // upload, so release after dropping the unused inputs instead.
+                    let mut uploaded = || -> Result<()> {
+                        if let Some(send) = release.take() {
+                            send.send(()).map_err(|_| eyre!("GPU planner stopped"))?;
+                        }
+                        Ok(())
+                    };
                     let summary = Self::prove_batch(
                         root,
                         index,
@@ -320,13 +336,11 @@ impl KernelRun {
                         keys,
                         None,
                         || Self::prepare_batch(root, index, &batch, keys, check, Some(accepted)),
-                        |traces, t| prove(index, traces, t),
+                        |traces, t| prove(index, traces, t, &mut uploaded),
                     )?;
                     reused += usize::from(!summary.created);
                     done.push(batch);
-                    if let Some(release) = release {
-                        release.send(()).map_err(|_| eyre!("GPU planner stopped"))?;
-                    }
+                    uploaded()?;
                 }
                 Ok(())
             })();
