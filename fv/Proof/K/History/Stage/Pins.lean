@@ -2,7 +2,10 @@ import Proof.K.History.Stage.Pins.Entries
 
 /-! The setup pins at each stage of a family's formation. The fixed
 columns of the block suffice, whichever types have been published. These
-facts are inputs to the family step and do not assume that step. -/
+facts are inputs to the family step and do not assume that step.
+
+The reserved history `h` only classifies the block. It need not be the
+canonical history of the declarations admitted before. -/
 
 set_option autoImplicit false
 namespace VLean.K.History.Stage
@@ -13,8 +16,9 @@ open private SlotPins.of_columns from Proof.K.History.PublishedPins.Environment
 
 variable {ids : Assignment} {params : Array F} {log : J0.Log} {ds : List Declaration}
   {Γ : Context} {arity : Nat → Nat} {B : Core.Families.Block} {es : List Core.Families.Entry}
+  {h : Reserved.History}
 
-local notation "Δ" => (withTypes (base Γ ids params log arity) B (Reserved.roles (canonical ds)) es)
+local notation "Δ" => (withTypes (base Γ ids params log arity) B (Reserved.roles h) es)
 
 private theorem unlisted {i : Nat} (fresh : ∀ e ∈ B.entries, Fresh Γ e.constant.index)
     (typed : HasType Γ i) : B.entries.find? (fun e => e.constant.index == i) = none := by
@@ -27,7 +31,7 @@ theorem natOpClass (setup : Setup params log) (named : Named params ids)
     (bound : Point.BoundFamily log (Judgment.references log ids.slot) B)
     (labels : ∀ e ∈ B.entries, ids.name e.constant.index = e.constant.name)
     (auth : ∀ e ∈ B.entries, e.constant.name ∈ Reserved.protectedNames →
-      Reserved.blockMatches (canonical ds) B = true)
+      Reserved.blockMatches h B = true)
     (fresh : ∀ e ∈ B.entries, Fresh Γ e.constant.index) :
     (Δ).1.natOpClass = (temporary Γ ids params log arity).1.natOpClass := by
   funext i
@@ -49,7 +53,7 @@ theorem slotPins (setup : Setup params log) (named : Named params ids) (ok : Adm
     (bound : Point.BoundFamily log (Judgment.references log ids.slot) B)
     (labels : ∀ e ∈ B.entries, ids.name e.constant.index = e.constant.name)
     (auth : ∀ e ∈ B.entries, e.constant.name ∈ Reserved.protectedNames →
-      Reserved.blockMatches (canonical ds) B = true)
+      Reserved.blockMatches h B = true)
     (fresh : ∀ e ∈ B.entries, Fresh Γ e.constant.index) (inside : es ⊆ B.entries)
     {i : Nat} (typed : HasType Δ i) : SlotPins (Δ).1 i (ids.name i) := by
   obtain ⟨u, t, q, old | ⟨e, mem, same, _⟩⟩ := typed
@@ -79,7 +83,7 @@ theorem literalPins (setup : Setup params log) (named : Named params ids) (ok : 
     (bound : Point.BoundFamily log (Judgment.references log ids.slot) B)
     (labels : ∀ e ∈ B.entries, ids.name e.constant.index = e.constant.name)
     (auth : ∀ e ∈ B.entries, e.constant.name ∈ Reserved.protectedNames →
-      Reserved.blockMatches (canonical ds) B = true)
+      Reserved.blockMatches h B = true)
     (fresh : ∀ e ∈ B.entries, Fresh Γ e.constant.index) (inside : es ⊆ B.entries) :
     Judgment.LiteralTyping.Pins params (Judgment.references log ids.slot) (Δ).1 := by
   let _ : NeZero Slot.Reserved.pinCount := ⟨by decide⟩
@@ -99,7 +103,7 @@ theorem quotientPins (setup : Setup params log) (named : Named params ids) (ok :
     (bound : Point.BoundFamily log (Judgment.references log ids.slot) B)
     (labels : ∀ e ∈ B.entries, ids.name e.constant.index = e.constant.name)
     (auth : ∀ e ∈ B.entries, e.constant.name ∈ Reserved.protectedNames →
-      Reserved.blockMatches (canonical ds) B = true)
+      Reserved.blockMatches h B = true)
     (fresh : ∀ e ∈ B.entries, Fresh Γ e.constant.index) (inside : es ⊆ B.entries) :
     Judgment.Quotient.Pins params (Judgment.references log ids.slot) (Δ).1 := by
   let _ : NeZero Slot.Reserved.pinCount := ⟨by decide⟩
@@ -113,7 +117,7 @@ theorem arithmeticPins (setup : Setup params log) (named : Named params ids) (ok
     (bound : Point.BoundFamily log (Judgment.references log ids.slot) B)
     (labels : ∀ e ∈ B.entries, ids.name e.constant.index = e.constant.name)
     (auth : ∀ e ∈ B.entries, e.constant.name ∈ Reserved.protectedNames →
-      Reserved.blockMatches (canonical ds) B = true)
+      Reserved.blockMatches h B = true)
     (fresh : ∀ e ∈ B.entries, Fresh Γ e.constant.index) (inside : es ⊆ B.entries) :
     Judgment.Arithmetic.Pins params (Judgment.references log ids.slot) (Δ).1 := by
   let _ : NeZero Slot.Reserved.pinCount := ⟨by decide⟩

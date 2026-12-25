@@ -14,10 +14,10 @@ open Stage (base)
 
 variable {key : OracleCircuit} {params : Array F} {log : J0.Log} {ids : Assignment}
   {ds : List Declaration} {Γ : Context} {B : Core.Families.Block} {limit n : Nat}
-  {first last tag owner : F} {b : Batch key params log}
+  {first last tag owner : F} {h : Reserved.History} {b : Batch key params log}
 
 local notation "prior" => (base Γ ids params log (b.counts ids))
-local notation "roles" => (Reserved.roles (canonical ds))
+local notation "roles" => (Reserved.roles h)
 
 def TypesAt (b : Batch key params log) (ids : Assignment) (Γ : Context)
     (es : List Core.Families.Entry) (cut : Nat) : Prop :=
@@ -27,16 +27,17 @@ def TypesAt (b : Batch key params log) (ids : Assignment) (Γ : Context)
     Judgment.LocalTypes key params b.w.publicValues b.w.traces b.events (b.localReader ids)
       Δ log cut (fun i => i ∈ [211,212,213,214,242])
 
-/-- The selected types are the only varying input to judgment replay. -/
-def Stages (b : Batch key params log) (ids : Assignment) (ds : List Declaration)
+/-- The selected types are the only varying input to judgment replay. The
+reserved history `h` determines the roles of the entries. -/
+def Stages (b : Batch key params log) (ids : Assignment) (h : Reserved.History)
     (Γ : Context) (B : Core.Families.Block) (first last : F) : Prop :=
   Point.Below key params b.w.publicValues b.w.traces b.events (b.reading ids)
-    (withColumns (base Γ ids params log (b.counts ids)) B (Reserved.roles (canonical ds))) first.val ∧
+    (withColumns (base Γ ids params log (b.counts ids)) B (Reserved.roles h)) first.val ∧
   ∀ es : List Core.Families.Entry, (∀ e ∈ es, e ∈ B.entries) → ∀ cut ≤ last.val,
     b.TypesAt ids Γ es cut →
     Point.Below key params b.w.publicValues b.w.traces b.events (b.reading ids)
       (withTypes (withColumns (base Γ ids params log (b.counts ids)) B
-        (Reserved.roles (canonical ds))) B (Reserved.roles (canonical ds)) es) cut
+        (Reserved.roles h)) B (Reserved.roles h) es) cut
 
 theorem stages_of_span (layout : Layout key) (setup : Setup params log) (checks : PackageChecks key)
     (retain : Retains key params ids log) (named : EndToEnd.Pins.Named params ids)
@@ -49,8 +50,8 @@ theorem stages_of_span (layout : Layout key) (setup : Setup params log) (checks 
     (slots : Reuse.Slots b ids ⟨B, []⟩)
     (labels : ∀ e ∈ B.entries, ids.name e.constant.index = e.constant.name)
     (auth : ∀ e ∈ B.entries, e.constant.name ∈ Reserved.protectedNames →
-      Reserved.blockMatches (canonical ds) B = true) :
-    b.Stages ids ds Γ B first last := by
+      Reserved.blockMatches h B = true) :
+    b.Stages ids h Γ B first last := by
   have families : b.FamilyIds := b.familyIds layout setup checks.nested.identity.names checks.interfaces
   have inj : Function.Injective (b.localReader ids).slot := b.local_injective ids layout setup checks.nested.identity families
   have fields := b.metadata_of_history ids layout setup checks named retain backed front.valid front.imports
@@ -83,7 +84,7 @@ theorem stages_of_span (layout : Layout key) (setup : Setup params log) (checks 
       fun e mem _ => .inr ⟨e, mem, rfl, rfl, rfl⟩)
 
 theorem Stages.seal {r : Frame}
-    (stages : b.Stages ids ds Γ B (cell r.cur 26) (cell r.cur 90))
+    (stages : b.Stages ids h Γ B (cell r.cur 26) (cell r.cur 90))
     (ready : (cell r.cur 74).val < (cell r.cur 90).val)
     (formers : b.TypesAt ids Γ B.formers ((cell r.cur 74).val + 1))
     (entries : b.TypesAt ids Γ B.entries (cell r.cur 90).val) :
@@ -93,7 +94,7 @@ theorem Stages.seal {r : Frame}
     stages.2 _ (fun _ h => h) _ le_rfl entries⟩
 
 theorem Stages.singleton {s : Direct.Decoded b ids}
-    (stages : b.Stages ids ds Γ s.block s.first s.last)
+    (stages : b.Stages ids h Γ s.block s.first s.last)
     (entries : b.TypesAt ids Γ s.block.entries s.last.val) :
     s.Staged roles prior :=
   Direct.Decoded.Staged.of_below stages.1 (stages.2 _ (fun _ h => h) _ le_rfl entries)
