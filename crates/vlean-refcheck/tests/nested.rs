@@ -288,3 +288,104 @@ fn later_declarations_reduce_with_the_nested_recursors() {
         }
     }
 }
+
+/// Propagate the new singleton axiom set through all explicit uses of the
+/// imported slot. Implicit dependencies of literal syntax do not appear here.
+fn propagate_set(cert: &mut Certificate, pin: u64, ax: u64) {
+    let mut reaches = std::collections::BTreeSet::new();
+    let exprs = &mut cert.stores.expressions;
+    assert!(exprs.rows.is_sorted_by_key(|row| row.id(exprs.providers)));
+    for row in &mut exprs.rows {
+        // A projection contributes its target, but not its owner, to the set.
+        let mentions = match row.node.node {
+            vlean_cert::ExprNode::Proj { target, .. } => reaches.contains(&target),
+            _ => row
+                .node
+                .node
+                .mentions_private::<()>(
+                    |slot| Ok(slot == pin),
+                    |child| Ok(reaches.contains(&child)),
+                )
+                .unwrap(),
+        };
+        if mentions {
+            reaches.insert(row.id(exprs.providers).unwrap());
+            row.node.ax = ax;
+        }
+    }
+}
+
+/// Change just the axiom set of one imported pin, including its import commitment.
+/// The nested literal rule must reject it even when the import and slot agree.
+#[test]
+fn nested_literal_pins_need_empty_axiom_sets() {
+    use vlean_hash as hash;
+    let input = INPUTS
+        .iter()
+        .find(|(f, _)| *f == "NestedCoverage")
+        .unwrap()
+        .1;
+    for (first, rule, fields) in [
+        // NatRose also uses Nat explicitly in its block specification. Changing
+        // Nat itself fails at the seal before the literal rule gets to run.
+        ("NatRose", "np-view-lit-nat", &["nat_zero", "nat_succ"][..]),
+        (
+            "StrRose",
+            "np-view-lit-str",
+            &[
+                "c",
+                "nat_zero",
+                "nat_succ",
+                "string_of_list",
+                "list_nil",
+                "list_cons",
+                "char_of_nat",
+            ][..],
+        ),
+    ] {
+        let names = nested_blocks(input)
+            .into_iter()
+            .find(|block| block[0] == first)
+            .unwrap();
+        let cert = emit_from(input, &names).unwrap();
+        check(&cert).unwrap();
+        let row = cert.rules.iter().find(|r| r.rule == rule).expect(rule);
+        for &field in fields {
+            let Field::Integer(slot) = row.fields[field] else {
+                panic!("{field}")
+            };
+            let mut changed = cert.clone();
+            let import = changed
+                .imports
+                .iter_mut()
+                .find(|i| i.slot == slot)
+                .expect(field);
+            let address = import.address;
+            let digest = hash::to_u32s(&hash::axiom_set(&[hash::from_u32s(address)]).unwrap());
+            assert_ne!(import.axioms, digest);
+            import.axioms = digest;
+            let id = changed.stores.axiom_sets.len() as u64;
+            changed.stores.axiom_sets.push(vlean_cert::AxiomSet {
+                id,
+                digest,
+                addresses: Some(vec![address]),
+            });
+            let providers = changed.slots.providers;
+            changed
+                .slots
+                .rows
+                .iter_mut()
+                .find(|r| r.id(providers) == Some(slot))
+                .unwrap()
+                .node
+                .ax = id;
+            propagate_set(&mut changed, slot, id);
+            let error = check(&changed).unwrap_err().to_string();
+            assert!(
+                error.contains(rule)
+                    && error.contains("implicit literal pin has a nonempty axiom set"),
+                "{rule} {field}: {error}"
+            );
+        }
+    }
+}
