@@ -27,14 +27,23 @@ def certifiedProduction : Option { sys : System // production = some sys ∧ Sou
     ⟨systemFor key.val, key.property.production_eq,
       soundness_of_selection key.property.admission key.property.support⟩
 
+/-- The single static check suffices for both production decoding and
+soundness. No separate successful decoding premise is needed. -/
+theorem production_of_validated (validated : StaticChecks.load.isSome = true) :
+    ∃ sys, production = some sys ∧ Soundness.{u} sys := by
+  have built : certifiedProduction.{u}.isSome = true := by
+    rw [certifiedProduction, Option.isSome_map]
+    exact validated
+  obtain ⟨sys, _⟩ := Option.isSome_iff_exists.mp built
+  exact ⟨sys.val, sys.property⟩
+
 theorem production_soundness {sys : System} (loaded : production = some sys)
     (validated : StaticChecks.load.isSome = true) : Soundness.{u} sys := by
-  obtain ⟨key, _⟩ := Option.isSome_iff_exists.mp validated
-  have same := Option.some.inj (loaded.symm.trans key.property.production_eq)
-  rw [same]
-  exact soundness_of_selection key.property.admission key.property.support
+  obtain ⟨actual, eq, sound⟩ := production_of_validated.{u} validated
+  exact (Option.some.inj (eq.symm.trans loaded)) ▸ sound
 
 end VLean.EndToEnd
 
 #print axioms VLean.EndToEnd.certifiedProduction
+#print axioms VLean.EndToEnd.production_of_validated
 #print axioms VLean.EndToEnd.production_soundness
