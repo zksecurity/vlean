@@ -2,6 +2,7 @@ import Proof.K.Judgment.StringRules.Expansion
 import Proof.K.Judgment.StringRules.Apps
 import Proof.K.Judgment.StringRules.Former
 import Proof.K.Judgment.Projection.Stores
+import Proof.K.Judgment.Iota.Ranked
 
 /-! The Red register 251 of AIR 233, `red-iota-string`: a recursor applied
 to a major premise that is, or reduces to, a string literal. The literal
@@ -10,7 +11,10 @@ recursor fires on it with the rule of that constructor.
 
 The row reads its spines, splits, applications, level instance and type
 tail through requests that this directory or `Proof/K` interprets. Its
-declaration reads are the premise `ReadsRules` below. The meaning of its
+declaration reads are the premises `Stuck.RankedDeclarations` and
+`Iota.RankedRules`, which publish recursor and constructor data only below a
+rank limit. The row checks the ranks 278 of its RecData request and 296 of
+its CtorData request strictly below its own rank 273. The meaning of its
 certificate requests is `ReadsCertificate`, which `Certificate.lean` proves
 from the rows of their providers. -/
 
@@ -33,45 +37,6 @@ The request carries the difference of the two states, the form that
 `UnitCompressLogged` reads. -/
 def Absorbs (events : List Event) (state block next : List F) : Prop :=
   ((2, state ++ block ++ List.zipWith (· - ·) next state), (1 : F)) ∈ events
-
-/-- Unit declaration reads of the recursor rows that no module of `Proof/K`
-interprets. Each field is about requests that are actually in the batch.
-
-A slot record alone says nothing about the context, since its slot can
-belong to a declaration that has yet to be admitted. So the two slot reads
-are stated at a slot whose constructor or recursor data is read as well.
-
-* `ctorKind`: a slot record with tag 5 belongs to a constructor, at a slot
-  with a CtorData request. `Stuck.ReadsDeclarations.kind` reads the tags 6,
-  9 and 10.
-* `universes`: the field after the tag of a slot record is the universe
-  count, at a slot with a RecData request. `RedProj.ReadsUniverseCount`
-  reads the same field at a slot with an IndData request.
-* `exprPublic`: an ExprPrivate request with flag zero.
-* `ctorOf`: a CtorOf request at any ordinal. `Stuck.ReadsDeclarations.ctorOf`
-  reads the requests at ordinal zero.
-* `recItem`: a RecItem request for the rule hash that absorbs the tag
-  `REC_RULE` (71) with the field count, then the address of the constructor,
-  then the hash of the right-hand side. -/
-structure ReadsRules (Γ : Context) (d : Decoders) (traces : List (Option Trace))
-    (events : List Event) : Prop where
-  ctorKind : ∀ {i np nf rank : F} {tail : List F}, ((7, i :: 5 :: tail), (1 : F)) ∈ events →
-    ((85, [i, np, nf, rank]), (1 : F)) ∈ events → Γ.1.kind (d.slot i) = .ctorSlot
-  universes : ∀ {i kind u : F} {tail fields : List F},
-    ((7, i :: kind :: u :: tail), (1 : F)) ∈ events → ((81, i :: fields), (1 : F)) ∈ events →
-    Γ.2.universeCount (d.slot i) = u.val
-  exprPublic : ∀ {e : F}, ((128, [e, 0]), (1 : F)) ∈ events →
-    Γ.2.exprPrivate (readExpr d traces e) = false
-  ctorOf : ∀ {i ind j : F}, ((86, [i, ind, j]), (1 : F)) ∈ events →
-    Γ.2.ctorOf (d.slot i) (d.slot ind) j.val
-  recItem : ∀ {recursor item ctor rhs nf : F} {address digest seed state rule : List F},
-    address.length = 8 → digest.length = 8 → seed.length = 8 → state.length = 8 →
-    rule.length = 8 →
-    ((28, ctor :: address), (1 : F)) ∈ events → ((29, rhs :: digest), (1 : F)) ∈ events →
-    ((2, List.replicate 8 0 ++ (71 :: nf :: List.replicate 6 0) ++ seed), (1 : F)) ∈ events →
-    Absorbs events seed address state → Absorbs events state digest rule →
-    ((82, recursor :: item :: rule), (1 : F)) ∈ events →
-    Γ.2.recItem (d.slot recursor) item.val nf.val (d.slot ctor) (readExpr d traces rhs)
 
 /-- What the provider of an IotaCertificate request checks about its first
 ten cells, `Rule::iota_certificate` of
@@ -195,10 +160,29 @@ private theorem recursor_slot (h : Active params events iotaString r) :
   change ((7, v 193 :: v 194 :: v 195 :: v 196 :: L.cols r.cur 197 20), (1 : F)) ∈ events at slot
   rwa [show v 194 = 6 from h.column (col := 194) (rhs := k 6) (by decide)] at slot
 
+/-- The RecData request of the row and its rank, strictly below the row. -/
+private theorem recursor_data (h : Active params events iotaString r)
+    (declarations : Stuck.RankedDeclarations Γ d events (v 273).val) :
+    ((81, [v 193, v 181, v 126, v 278]), (1 : F)) ∈ events ∧ (v 278).val < (v 273).val := by
+  have sent : ((81, [v 193, v 181, v 126, v 278]), (1 : F)) ∈ events :=
+    h.request (message := [c 193, c 181, c 126, c 278]) (by decide)
+  exact ⟨sent, Stuck.smaller h (gate := c 5) (parent := 273) (rank := 278) (by decide)
+    (by decide) h.live (declarations.recData sent).1⟩
+
+/-- The CtorData request of the row and its rank, strictly below the row. -/
+private theorem constructor_data (h : Active params events iotaString r)
+    (declarations : Stuck.RankedDeclarations Γ d events (v 273).val) :
+    ((85, [v 132, v 43, v 110, v 296]), (1 : F)) ∈ events ∧ (v 296).val < (v 273).val := by
+  have sent : ((85, [v 132, v 43, v 110, v 296]), (1 : F)) ∈ events :=
+    h.request (message := [c 132, c 43, c 110, c 296]) (by decide)
+  exact ⟨sent, Stuck.smaller h (gate := c 5) (parent := 273) (rank := 296) (by decide)
+    (by decide) h.live (declarations.ctorData sent).1⟩
+
 private theorem prefix_row (h : Active params events iotaString r)
     (reads : Reads key params pvs heights traces events d Γ)
     (spines : Spine.ReadsSpine d traces events) (concat : Stuck.ReadsConcat d traces events)
-    (declarations : Stuck.ReadsDeclarations Γ d events) (rules : ReadsRules Γ d traces events) :
+    (declarations : Stuck.RankedDeclarations Γ d events (v 273).val)
+    (rules : Iota.RankedRules Γ d traces events (v 273).val) :
     RecursorRows.Prefix Γ.1 Γ.2 (term (v 46)) (iotaRow d traces r) := by
   have store := reads.store
   have spine := h.spine spines (e := 46) (head := 113) (args := 6) (by decide)
@@ -210,19 +194,20 @@ private theorem prefix_row (h : Active params events iotaString r)
   rw [head, (arguments h store concat).2.1] at spine
   have slot := recursor_slot h
   have kind := declarations.kind (kind := .recursorSlot) slot (by decide)
-  have count := rules.universes slot
-    (h.request (message := [c 193, c 181, c 126, c 278]) (by decide))
+  obtain ⟨dataSent, dataLt⟩ := recursor_data h declarations
+  have count := rules.universeCount slot dataSent
   obtain ⟨prefixLen, _⟩ := h.arrayLength store (start := 177) (by decide)
   obtain ⟨indexLen, _⟩ := h.arrayLength store (start := 122) (by decide)
   have data : Γ.1.recData (d.slot (v 193)) (v 181).val (v 126).val (v 278).val :=
-    declarations.recData (h.request (message := [c 193, c 181, c 126, c 278]) (by decide))
+    (declarations.recData dataSent).2 dataLt
   refine ⟨kind, (levels_length h reads).trans count.symm, spine, ?_⟩
   change Γ.1.recData (d.slot (v 193)) (list (v 177)).length (list (v 122)).length (v 278).val
   rw [prefixLen, indexLen]
   exact data
 
 private theorem public_row (h : Active params events iotaString r)
-    (declarations : Stuck.ReadsDeclarations Γ d events) (rules : ReadsRules Γ d traces events) :
+    (declarations : Stuck.RankedDeclarations Γ d events (v 273).val)
+    (rules : Iota.RankedRules Γ d traces events (v 273).val) :
     RecursorRows.Public Γ.1 Γ.2 (iotaRow d traces r) := by
   have slot := h.record (bus := 7) (start := 132) (width := 24) (by decide)
   change ((7, v 132 :: v 133 :: L.cols r.cur 134 22), (1 : F)) ∈ events at slot
@@ -232,8 +217,8 @@ private theorem public_row (h : Active params events iotaString r)
   have ctorPublic : Γ.1.slotPrivate (d.slot (v 132)) = false :=
     declarations.publicSlot (h.request (message := [c 132, k 0]) (by decide))
   have rhsPublic : Γ.2.exprPrivate (term (v 226)) = false :=
-    rules.exprPublic (h.request (message := [c 226, k 0]) (by decide))
-  exact ⟨rules.ctorKind slot (h.request (message := [c 132, c 43, c 110, c 296]) (by decide)),
+    rules.publicExpr (h.request (message := [c 226, k 0]) (by decide))
+  exact ⟨rules.constructorSlot slot (constructor_data h declarations).1,
     recPublic, ctorPublic, rhsPublic⟩
 
 private theorem ctor_arguments (h : Active params events iotaString r)
@@ -272,9 +257,12 @@ private theorem absorbs (h : Active params events iotaString r) {state next : Na
 private theorem fire_row (h : Active params events iotaString r)
     (reads : Reads key params pvs heights traces events d Γ)
     (applications : ReadsApps d traces events)
-    (levelInst : Constants.ReadsLInstS d traces events) (rules : ReadsRules Γ d traces events) :
+    (levelInst : Constants.ReadsLInstS d traces events)
+    (declarations : Stuck.RankedDeclarations Γ d events (v 273).val)
+    (rules : Iota.RankedRules Γ d traces events (v 273).val) :
     RecursorRows.Fire Γ.2 (iotaRow d traces r) (term (v 55)) := by
   have store := reads.store
+  obtain ⟨dataSent, dataLt⟩ := recursor_data h declarations
   have record := h.expr (start := 226) (by decide)
   have attributes := store.batch.unit_attributes store.expressions store.agrees record.fields
   have lbr : (term (v 226)).lbr = 0 := by
@@ -285,8 +273,7 @@ private theorem fire_row (h : Active params events iotaString r)
     rfl
   have gap := h.bound (s := ⟨c 5, iotaParamGap, 317, 318⟩) (by decide) h.live
   have params : exprLpb (term (v 226)) ≤ Γ.2.universeCount (d.slot (v 193)) := by
-    rw [attributes.2.2.1, rules.universes (recursor_slot h)
-      (h.request (message := [c 193, c 181, c 126, c 278]) (by decide))]
+    rw [attributes.2.2.1, rules.universeCount (recursor_slot h) dataSent]
     exact Expressions.le28 attributes.2.2.2 gap (by simp only [iotaParamGap, total]; grind)
   obtain ⟨fieldLen, _⟩ := h.arrayLength store (start := 106) (by decide)
   have address : ((28, v 132 :: L.cols r.cur 309 8), (1 : F)) ∈ events :=
@@ -312,6 +299,7 @@ private theorem fire_row (h : Active params events iotaString r)
       (term (v 226)) :=
     rules.recItem (L.cols_length _ _ _) (L.cols_length _ _ _) (L.cols_length _ _ _)
       (L.cols_length _ _ _) (L.cols_length _ _ _) address digest seed first second request
+      ⟨_, _, _, dataSent, dataLt⟩
   have shifted : LInstS (term (v 226)) (d.readLevels (v 267)) (term (v 235)) :=
     levelInst (h.request (message := [c 226, c 267, c 235]) (by decide))
   have overPrefix : term (v 184) = (list (v 177)).foldl VLean.Expr.app (term (v 235)) :=
@@ -336,21 +324,24 @@ private theorem firing_row (h : Active params events iotaString r)
     (concat : Stuck.ReadsConcat d traces events) (tails : Projection.ReadsPiTail d traces events)
     (former : checkFormer key = true)
     (predicates : Levels.Predicates.checkInventory key = true)
-    (declarations : Stuck.ReadsDeclarations Γ d events) (rules : ReadsRules Γ d traces events)
+    (declarations : Stuck.RankedDeclarations Γ d events (v 273).val)
+    (rules : Iota.RankedRules Γ d traces events (v 273).val)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ (v 273).val)
     (certificates : ReadsCertificate key params pvs traces events d Γ (v 273).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (v 273).val) :
     Recursive.FiringCase Γ.1 Γ.2 (Recursive.Full Γ.1 Γ.2) (iotaRow d traces r) := by
   have store := reads.store
   have live : v 5 = 1 := h.live
+  obtain ⟨dataSent, dataLt⟩ := constructor_data h declarations
   have ordinal : Γ.2.ctorOf (d.slot (v 132)) (d.slot (v 73)) (v 174).val :=
     rules.ctorOf (h.request (message := [c 132, c 73, c 174]) (by decide))
+      ⟨_, _, _, dataSent, dataLt⟩
   obtain ⟨prefixLen, _⟩ := h.arrayLength store (start := 39) (by decide)
   obtain ⟨fieldLen, _⟩ := h.arrayLength store (start := 106) (by decide)
   have ctorData : Γ.2.ctorData (d.slot (v 132)) (list (v 39)).length (list (v 106)).length
       (v 296).val := by
     rw [prefixLen, fieldLen]
-    exact declarations.ctorData (h.request (message := [c 132, c 43, c 110, c 296]) (by decide))
+    exact (declarations.ctorData dataSent).2 dataLt
   have typeSent : ((24, [v 193, v 195, v 196, v 299]), (1 : F)) ∈ events :=
     h.request (message := [c 193, c 195, c 196, c 299]) (by decide)
   have slot := recursor_slot h
@@ -427,7 +418,8 @@ theorem red_iota_string_row {route : Route} {a : Air} {trace : Trace} {pv : Arra
     (tails : Projection.ReadsPiTail d traces events)
     (predicates : Levels.Predicates.checkInventory key = true)
     (levelInst : Constants.ReadsLInstS d traces events)
-    (declarations : Stuck.ReadsDeclarations Γ d events) (rules : ReadsRules Γ d traces events)
+    (declarations : Stuck.RankedDeclarations Γ d events rank.val)
+    (rules : Iota.RankedRules Γ d traces events rank.val)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (certificates : ReadsCertificate key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, rank])
@@ -461,19 +453,21 @@ theorem red_iota_string_row {route : Route} {a : Air} {trace : Trace} {pv : Arra
   exact .step _ (.iota (.red_iota_string _ _ _ _ (iotaRow d traces (frameAt trace pv j))
     (prefix_row h reads spineReads concatReads declarations rules) literal expansion step
     (public_row h declarations rules) (ctor_row h store spineReads concatReads)
-    (fire_row h reads (readsApps store apps) levelInst rules)
+    (fire_row h reads (readsApps store apps) levelInst declarations rules)
     (firing_row h reads concatReads tails former predicates declarations rules decl certificates
       ih) closed)) (fun _ premise => premise)
 
-/-- The declaration reads are satisfiable with a unit request on each of
-their buses, and with every premise of each read met: a constructor at
+/-- The ranked rule reads are satisfiable with a unit request on each bus that
+the row uses, and with every premise of each of those reads met, the ranks
+of the constructor and recursor data included: a constructor at
 slot identifier 1 with its data, a recursor with three universe parameters
 at slot identifier 2 with its data, the public expression 4, the
 constructor as the member at ordinal 2 of the family at slot identifier 7,
 and rule 0 of the recursor, whose hash absorbs two fields, the address of
 the constructor and the hash of the expression. -/
 example (d : Decoders) :
-    ∃ (Γ : Context) (events : List Event), ReadsRules Γ d [] events ∧
+    ∃ (Γ : Context) (events : List Event), Iota.RankedRules Γ d [] events 1 ∧
+      EarlierCtor events 1 1 ∧ EarlierRec events 1 2 ∧
       ((7, [1, 5, 3, 9]), (1 : F)) ∈ events ∧ ((85, [1, 0, 2, 0]), (1 : F)) ∈ events ∧
       ((7, [2, 6, 3, 9]), (1 : F)) ∈ events ∧ ((81, [2, 0, 0, 0]), (1 : F)) ∈ events ∧
       ((128, [4, 0]), (1 : F)) ∈ events ∧ ((86, [1, 7, 2]), (1 : F)) ∈ events ∧
@@ -498,23 +492,26 @@ example (d : Decoders) :
       ((2, List.replicate 8 3 ++ List.replicate 8 4 ++
         List.zipWith (· - ·) (List.replicate 8 5) (List.replicate 8 3)), 1),
       ((82, 2 :: 0 :: List.replicate 8 5), 1), ((85, [1, 0, 2, 0]), 1), ((81, [2, 0, 0, 0]), 1)],
-    ⟨fun _ _ => rfl, ?_, fun _ => rfl, ?_, ?_⟩, by decide, by decide, by decide, by decide,
-    by decide, by decide, by decide, by decide, by decide, by unfold Absorbs; decide,
-    by unfold Absorbs; decide, by decide⟩
+    ⟨fun _ _ => rfl, ?_, ?_, fun _ => rfl, ?_, ?_⟩,
+    ⟨0, 2, 0, by decide, by decide⟩, ⟨0, 0, 0, by decide, by decide⟩, by decide,
+    by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+    by unfold Absorbs; decide, by unfold Absorbs; decide, by decide⟩
   · intro i kind u tail fields sent _
     simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
     rcases sent with ⟨⟨-, -, -, rfl, -⟩, -⟩ | ⟨⟨-, -, -, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
       ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
       ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
     all_goals first | rfl | exact absurd bad (by decide)
-  · intro i ind j sent
+  · intro i elim fields sent
+    simp at sent
+  · intro i ind j sent _
     simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
     rcases sent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
       ⟨⟨-, rfl, rfl, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
       ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
     all_goals first | exact ⟨rfl, rfl, rfl⟩ | exact absurd bad (by decide)
-  · intro recursor item ctor rhs nf address digest seed state rule _ _ _ _ _ addressSent
-      digestSent seedSent _ _ request
+  · intro recursor item nf ctor rhs address digest seed state rule _ _ _ _ _ addressSent
+      digestSent seedSent _ _ request _
     simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq]
       at addressSent digestSent request
     simp only [List.replicate, List.zipWith, List.cons_append, List.nil_append, List.mem_cons,

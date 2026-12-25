@@ -222,7 +222,8 @@ Fields: the arguments 6, the structure slot 13, the projection `e` 37, the
 result 46, the expansion 55, the constructor head 64, the index 73, the
 constructor ordinal 76, the constructor slot 79, the major 103, the field
 count 112, the parameter count 115, the recursive flag 118, the literal 121,
-the projected term 130 and the rank 139. -/
+the projected term 130 and the rank 139. Columns 149 and 167 are the ranks
+of the IndData and CtorData premises, both strictly below the row's rank. -/
 
 def projLiteralRed : OptionalRed := ⟨130, 121, 152, 155, false⟩
 def projMajorRed : OptionalRed := ⟨55, 103, 161, 164, true⟩
@@ -247,8 +248,8 @@ def projString : Member where
     need 4 85 [c 79, c 115, c 112, c 167], need 4 86 [c 79, c 13, c 76],
     need 4 15 [c 103, c 64, c 6], need 4 8 [c 6, c 73 +ₑ c 115, c 46]]
   splits := [natural 4 73, natural 4 112, natural 4 115, natural 4 139,
-    projLiteralRed.split 4 139, child (c 4) 139 158, projMajorRed.split 4 139,
-    ⟨c 4, projIndexGap, 170, 171⟩]
+    child (c 4) 139 149, projLiteralRed.split 4 139, child (c 4) 139 158,
+    projMajorRed.split 4 139, child (c 4) 139 167, ⟨c 4, projIndexGap, 170, 171⟩]
 
 /-! ### `red-iota-string`
 

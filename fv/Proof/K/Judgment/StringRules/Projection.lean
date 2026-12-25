@@ -1,11 +1,13 @@
 import Proof.K.Judgment.StringRules.Expansion
 import Proof.K.Judgment.RedProj
+import Proof.K.Judgment.Stuck.Ranked
 
 /-! The Red register 168 of AIR 233, `red-proj-string`: a projection of a
 term that is, or reduces to, a string literal. The literal expands, the
 expansion is or reduces to a saturated constructor application, and the
 projection selects a field of it. The field row is read as in the
-standalone `red-proj` row of AIR 162. -/
+standalone `red-proj` row of AIR 162. The declaration data that it selects
+is published at ranks strictly below the row. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.StringRules
@@ -25,7 +27,7 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
 private theorem field_row (h : Active params events projString r)
     (reads : Reads key params pvs heights traces events d Γ)
     (spines : Spine.ReadsSpine d traces events) (gets : Arrays.checkGet key = true)
-    (declarations : Stuck.ReadsDeclarations Γ d events)
+    (declarations : Stuck.RankedDeclarations Γ d events (cell r.cur 139).val)
     (universes : RedProj.ReadsUniverseCount Γ.2.toDeclarations d events) :
     ProjectionRows.FieldRow Γ.2.toDeclarations (d.slot (cell r.cur 13)) (cell r.cur 73).val
       (readExpr d traces (cell r.cur 103)) (readExpr d traces (cell r.cur 46)) := by
@@ -34,7 +36,10 @@ private theorem field_row (h : Active params events projString r)
   have ctorSent : ((85, [a 79, a 115, a 112, a 167]), (1 : F)) ∈ events := by
     simpa only [List.map_cons, List.map_nil, total] using
       h.request (bus := 85) (message := [c 79, c 115, c 112, c 167]) (by decide)
-  have ctor := declarations.ctorData ctorSent
+  have ctorLt : (a 167).val < (a 139).val :=
+    Stuck.smaller h (gate := c 4) (parent := 139) (rank := 167) (by decide) (by decide) h.live
+      (declarations.ctorData ctorSent).1
+  have ctor := (declarations.ctorData ctorSent).2 ctorLt
   have ordinal : ((86, [a 79, a 13, a 76]), (1 : F)) ∈ events := by
     simpa only [List.map_cons, List.map_nil, total] using
       h.request (bus := 86) (message := [c 79, c 13, c 76]) (by decide)
@@ -43,7 +48,9 @@ private theorem field_row (h : Active params events projString r)
   have ind : ((84, [a 13, a 115, 0, 1, a 118, a 149]), (1 : F)) ∈ events := by
     simpa only [List.map_cons, List.map_nil, total] using
       h.request (bus := 84) (message := [c 13, c 115, k 0, k 1, c 118, c 149]) (by decide)
-  have family := declarations.indData ind
+  have family := (declarations.indData ind).2
+    (Stuck.smaller h (gate := c 4) (parent := 139) (rank := 149) (by decide) (by decide) h.live
+      (declarations.indData ind).1)
   have head : readExpr d traces (a 64) = .const (d.slot (a 66)) (d.readLevels (a 67)) :=
     Normal.const_read store (h.expr (start := 64) (by decide))
       (h.column (col := 65) (rhs := k 3) (by decide))
@@ -76,8 +83,9 @@ private theorem field_row (h : Active params events projString r)
     h.record (bus := 7) (start := 13) (width := 24) (by decide)
   have declared := universes slotSent ind
   exact ⟨d.slot (a 79), (a 115).val, (a 112).val, 0, (a 167).val, d.readLevels (a 67),
-    Arrays.readArray d traces (a 6), ctor, fieldLt, declarations.ctorOf ordinal, spine, entry,
-    rfl, ⟨(a 118).val, family⟩, length, arity.trans declared.symm⟩
+    Arrays.readArray d traces (a 6), ctor, fieldLt,
+    declarations.ctorOf ordinal ⟨_, _, _, ctorSent, ctorLt⟩, spine, entry, rfl,
+    ⟨(a 118).val, family⟩, length, arity.trans declared.symm⟩
 
 /-- The register 168 case of `Remaining.red` at AIR 233. Its row sends no
 Stuck request. -/
@@ -86,7 +94,7 @@ theorem red_proj_string_row {route : Route} {a : Air} {trace : Trace} {pv : Arra
     (inventory : checkInventory key = true) (routing : Routing key params pvs traces events)
     (reads : Reads key params pvs heights traces events d Γ)
     (spines : Spine.checkInventory key = true) (gets : Arrays.checkGet key = true)
-    (declarations : Stuck.ReadsDeclarations Γ d events)
+    (declarations : Stuck.RankedDeclarations Γ d events rank.val)
     (universes : RedProj.ReadsUniverseCount Γ.2.toDeclarations d events)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x, y, rank])

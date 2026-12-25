@@ -40,9 +40,9 @@ structure Group (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
   tails : Projection.checkTail key = true
   predicates : Levels.Predicates.checkInventory key = true
   levelInst : Constants.ReadsLInstS d traces events
-  declarations : Stuck.ReadsDeclarations Γ d events
+  declarations : Stuck.RankedDeclarations Γ d events limit
   universes : RedProj.ReadsUniverseCount Γ.2.toDeclarations d events
-  rules : ReadsRules Γ d traces events
+  rules : Iota.RankedRules Γ d traces events limit
   decl : Constants.ReadsConstType key params pvs traces events d Γ limit
   inst : Application.ReadsInst d traces events
   linst : Projection.checkLInst key = true
@@ -58,8 +58,8 @@ namespace Group
 /-- The group from the hypotheses of `below_of_rows`. The hypotheses up to
 `norms` are hypotheses of that theorem. The others are new: the six layout
 checks of this directory, the PiTail and level predicate layouts, the
-literal reads, the pin of `Char` and the declaration reads of the recursor
-row. -/
+literal reads, the pin of `Char` and the rule reads of the recursor row. The
+declaration and rule reads are ranked at the limit of the other premises. -/
 theorem of_rows (routing : Routing key params pvs traces events)
     (localStore : Application.Store key params pvs heights traces events d)
     (arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
@@ -68,7 +68,7 @@ theorem of_rows (routing : Routing key params pvs traces events)
     (literalReads : LiteralTyping.Reads params d Γ.1 traces events)
     (spines : Spine.checkInventory key = true) (get : Arrays.checkGet key = true)
     (concat : Stuck.checkConcat key = true)
-    (declarationReads : Stuck.ReadsDeclarations Γ d events)
+    (declarationReads : Stuck.RankedDeclarations Γ d events limit)
     (universes : RedProj.ReadsUniverseCount Γ.2.toDeclarations d events)
     (levelInst : Constants.ReadsLInstS d traces events)
     (declarations : Constants.ReadsConstType key params pvs traces events d Γ limit)
@@ -79,7 +79,7 @@ theorem of_rows (routing : Routing key params pvs traces events)
     (layouts : checkLayouts key = true) (tails : Projection.checkTail key = true)
     (predicates : Levels.Predicates.checkInventory key = true)
     (literals : ReadsLiterals d traces events) (char : ReadsCharPin params d Γ.1 events)
-    (rules : ReadsRules Γ d traces events) :
+    (rules : Iota.RankedRules Γ d traces events limit) :
     Group key params pvs heights traces events d Γ limit :=
   ⟨layouts, routing,
     ⟨localStore, levels, reader, arrays, (Bool.and_eq_true_iff.mp constants).2, literals,
@@ -130,11 +130,12 @@ theorem red {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat}
   obtain ⟨_, routing, reads, spines, gets, concat, tails, predicates, levelInst, declarations,
     universes, rules, decl, _, _, _, _⟩ := g
   rcases red_register provider selected with register | register
-  · exact red_proj_string_row inventory routing reads spines gets declarations universes
-      (decl.mono lt.le) provider selected register ih
+  · exact red_proj_string_row inventory routing reads spines gets (declarations.mono lt.le)
+      universes (decl.mono lt.le) provider selected register ih
   · exact red_iota_string_row inventory routing reads spines concat apps former
-      (Projection.readsPiTail reads.store tails) predicates levelInst declarations rules
-      (decl.mono lt.le) (certificates.mono lt.le) provider selected register ih
+      (Projection.readsPiTail reads.store tails) predicates levelInst
+      (declarations.mono lt.le) (rules.mono lt.le) (decl.mono lt.le)
+      (certificates.mono lt.le) provider selected register ih
 
 /-- The case `route.air = 233` of `Remaining.defeq`, for both registers. -/
 theorem defeq {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat}
