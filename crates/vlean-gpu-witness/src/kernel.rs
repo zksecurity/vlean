@@ -36,6 +36,16 @@ pub trait KernelTraces {
         &self,
         certificate: vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
+    ) -> eyre::Result<CompactTraces> {
+        self.compact_traces_profiled(certificate, vk, |_| ())
+    }
+
+    /// Calls `mark` as each host stage completes. The device stage runs during upload.
+    fn compact_traces_profiled(
+        &self,
+        certificate: vlean_cert::Certificate,
+        vk: &MultiStarkVerifyingKey<SC>,
+        mark: impl FnMut(&'static str),
     ) -> eyre::Result<CompactTraces>;
 
     /// Return the AIR index, height and width for every active trace, including
@@ -64,13 +74,15 @@ impl KernelTraces for KernelCircuit {
         traces_from(self, Cow::Owned(certificate), vk)
     }
 
-    fn compact_traces_owned(
+    fn compact_traces_profiled(
         &self,
         certificate: vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
+        mut mark: impl FnMut(&'static str),
     ) -> eyre::Result<CompactTraces> {
         check_certificate(&certificate)?;
-        let (traces, missing) = witness::build_compact(self, certificate, vk)?;
+        mark("validate");
+        let (traces, missing) = witness::build_compact(self, certificate, vk, &mut mark)?;
         check_providers(&missing)?;
         Ok(traces)
     }

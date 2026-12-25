@@ -1504,7 +1504,10 @@ pub(super) fn poseidon_trace(
     })
 }
 
-fn prepare(certificate: Certificate, log: &mut impl FnMut(&str)) -> Result<(Certificate, Witness)> {
+fn prepare(
+    certificate: Certificate,
+    log: &mut impl FnMut(&'static str),
+) -> Result<(Certificate, Witness)> {
     let cert = normalize::certificate(certificate)?;
     log("normalize");
     let hashes = Hashes::build(&cert)?;
@@ -1601,7 +1604,7 @@ pub fn build_with_owned(
     vk: &MultiStarkVerifyingKey<SC>,
     edit: impl FnOnce(&mut BTreeMap<String, Vec<Inputs>>, &mut Records, &mut BTreeMap<String, Vec<F>>),
 ) -> Result<(Traces, interactions::LookupCounts)> {
-    let (mut traces, mut counts) = build_tables(circuit, certificate, vk, edit)?;
+    let (mut traces, mut counts) = build_tables(circuit, certificate, vk, edit, &mut |_| ())?;
     *traces.last_mut().unwrap() = poseidon_trace(circuit, &counts);
     assign_multiplicities(circuit, vk, &mut traces, &mut counts);
     counts.retain(|_, count| *count != F::ZERO);
@@ -1613,11 +1616,15 @@ pub(super) fn build_compact(
     circuit: &KernelCircuit,
     certificate: Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
+    log: &mut impl FnMut(&'static str),
 ) -> Result<(CompactTraces, interactions::LookupCounts)> {
-    let (mut traces, mut counts) = build_tables(circuit, certificate, vk, |_, _, _| ())?;
+    let (mut traces, mut counts) = build_tables(circuit, certificate, vk, |_, _, _| (), log)?;
+    log("release_inputs");
     let poseidon = PoseidonRequests::take(vk, &mut counts)?;
+    log("poseidon_requests");
     assign_multiplicities(circuit, vk, &mut traces, &mut counts);
     counts.retain(|_, count| *count != F::ZERO);
+    log("assign_multiplicities");
     Ok((CompactTraces { traces, poseidon }, counts))
 }
 
@@ -1627,12 +1634,16 @@ fn build_tables(
     certificate: Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
     edit: impl FnOnce(&mut BTreeMap<String, Vec<Inputs>>, &mut Records, &mut BTreeMap<String, Vec<F>>),
+    log: &mut impl FnMut(&'static str),
 ) -> Result<(Traces, interactions::LookupCounts)> {
-    let (cert, mut witness) = prepare(certificate, &mut |_| ())?;
+    let (cert, mut witness) = prepare(certificate, log)?;
+    log("release_hashes");
     edit(&mut witness.rows, &mut witness.records, &mut witness.public);
 
     let mut traces = witness.collect(circuit);
+    log("expand");
     let mut counts = interactions::collect_lookups(vk, &traces);
+    log("count_lookups");
     let refresh = |witness: &Witness, names: &[&str], counts: &mut interactions::LookupCounts| {
         // Generated tables start absent. The test edit hook can seed one, in which
         // case replace its old contribution by recounting the current matrices.
@@ -1657,6 +1668,7 @@ fn build_tables(
     for (air, bits) in RANGES {
         traces[air] = Some(range_trace(bits));
     }
+    log("generated_tables");
     Ok((traces, counts))
 }
 

@@ -215,7 +215,19 @@ impl KernelRun {
             },
             |t| {
                 let cert = t.measure("input_read", || b.certificate(&self.root))?;
-                let traces = t.measure("trace", || keys.circuit.compact_traces_owned(cert, vk))?;
+                let mut details = BTreeMap::new();
+                let mut start = Instant::now();
+                let traces = t.measure("trace", || {
+                    keys.circuit.compact_traces_profiled(cert, vk, |phase| {
+                        let now = Instant::now();
+                        details.insert(phase, now.duration_since(start).as_secs_f64());
+                        start = now;
+                    })
+                })?;
+                println!(
+                    "{}",
+                    json!({"event":"kernel_witness","index":index,"phase_seconds":details})
+                );
                 ensure!(
                     Shape::from_dimensions(vk, traces.dimensions()) == b.shape,
                     "trace shape differs from GPU plan"
