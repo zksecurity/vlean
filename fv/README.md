@@ -477,6 +477,30 @@ The end-to-end goal has no comparator challenge. To build the result from
 `fv/`, run `lake build Proof.EndToEnd.Solution`. Use the quick check above
 to run the loader and audit the proof against the production exports.
 
+### Replaying the end-to-end proof
+
+The bundled Lean checker can replay the proof and its dependencies in
+an empty kernel environment. Run these commands from `fv/` after the build.
+The export is about 2 GB. Allow over an hour for the replay.
+
+```sh
+(
+  set -eu
+  proof=$(mktemp)
+  trap 'rm -f "$proof"' EXIT
+  lake env leanexport Proof.EndToEnd.Solution -- \
+    Quot Quot.mk Quot.lift Quot.ind \
+    VLean.EndToEnd.production_of_validated \
+    VLean.EndToEnd.production_soundness \
+    VLean.EndToEnd.certifiedProduction > "$proof"
+  lake env leanchecker --from-export "$proof"
+)
+```
+
+Replay checks the implications with the fixed validation premise intact.
+Use `python3 fv/verify.py --quick` from the repository root to exercise the
+loader, check the permitted axioms and compare the pinned exports.
+
 ## Trusted and untrusted
 
 `fv/Spec` is trusted: the rules, the admission relation, the translation, the
