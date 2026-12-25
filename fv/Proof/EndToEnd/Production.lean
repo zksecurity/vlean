@@ -1,4 +1,4 @@
-import Proof.EndToEnd.Encoder
+import Proof.EndToEnd.Reference.System
 import Proof.K.Derivation
 import Proof.K.SetupLogged
 
@@ -12,16 +12,6 @@ open J0.Encoding (logOf)
 universe u
 -- Keep the replay graph and parser out of definitional equality checks.
 attribute [local irreducible] K.setupParams Encoder.encode Encoder.axiomAddress
-
-def systemFor (key : Swirl.OracleCircuit) : System where
-  circuits := recursiveKeys key
-  setup := recursiveSetup K.setupParams
-  encode := Encoder.encode
-  axiomAddress := Encoder.axiomAddress
-
-/-- Only the hash-parameterized K export is used. A decoder error is a
-configuration failure, separate from rejection of a submitted witness. -/
-def production : Option System := K.Generated.candidateCircuit.map systemFor
 
 theorem Prepared.exportsLogged {pub : Public} {p : Equiv.Perm Block} {seen : Finset Block}
     (h : Prepared K.setupParams pub p seen) :

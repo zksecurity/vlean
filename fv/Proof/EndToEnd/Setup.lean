@@ -9,18 +9,6 @@ set_option autoImplicit false
 namespace VLean.EndToEnd
 open J0.Encoding (logOf unpack)
 
-abbrev KernelSetup := OracleComp forwardSpec (Option (Array Swirl.F))
-
-def recursiveSetup (kernel : KernelSetup) (node empty : Digest) :
-    OracleComp forwardSpec (Option Setup) := do
-  let some params ← kernel | return none
-  let link ← L.Generated.setupParams node empty
-  let join := (J0.Setup.mk (unpack node) (unpack empty)).params
-  return some ⟨J.Generated.concretePin, fun
-    | .K => params
-    | .L => link
-    | .J0 | .J => join⟩
-
 theorem concrete_preHash_injective :
     Function.Injective (fun k => (J.Generated.concretePin k).preHash) := by
   intro a b

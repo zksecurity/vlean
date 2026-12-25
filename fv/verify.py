@@ -6936,7 +6936,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.J0.Encoding.bad_logOf_iff",
             "VLean.J0.Encoding.soundness_game",
         ],
-        "Proof.J0.Encoding": [
+        "Proof.J0.Encoding.Lemmas": [
             "VLean.J0.Encoding.unpack_length",
             "VLean.J0.Encoding.pack_unpack",
             "VLean.J0.Encoding.unpack_pack",

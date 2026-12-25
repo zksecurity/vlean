@@ -1,19 +1,13 @@
 import Proof.EndToEnd.Tree
 import Proof.J0.Game
 import Proof.J.Key
-import Proof.L.Generated
+import Proof.EndToEnd.Reference.Recursive
 
 /-! The three recursive keys and their common accumulator interface. -/
 
 set_option autoImplicit false
 namespace VLean.EndToEnd
 open J0.Encoding (logOf unpack unpackRoots)
-
-def recursiveKeys (kernel : Swirl.OracleCircuit) : Circuits where
-  kernel := kernel
-  link := L.Generated.recursiveCircuit
-  firstJoin := J0.Encoding.recursiveCircuit
-  join := J.Generated.recursiveCircuit
 
 def Public.joinSetup (pub : Public) : J0.Setup :=
   ⟨unpack pub.node, unpack pub.empty⟩

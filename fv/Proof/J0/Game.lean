@@ -1,4 +1,4 @@
-import Proof.J0.Encoding
+import Proof.J0.Encoding.Lemmas
 import Proof.J0.Solution
 
 /-! J0 soundness in the digest types of EndToEnd, for any permutation and
