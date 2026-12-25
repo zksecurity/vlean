@@ -1,8 +1,50 @@
 //! The messages of a few buses, from packed inputs. Only the columns they depend on are computed.
 use super::*;
 
-/// Distinct messages by bus number, in canonical order.
-pub(super) type Messages = FxHashMap<u16, Vec<Vec<F>>>;
+/// The distinct inputs of the compressions, which no table is generated from.
+pub(super) type Hashed = FxHashSet<[F; 16]>;
+
+/// Distinct messages.
+#[derive(Default)]
+struct Messages {
+    /// By bus number, in canonical order.
+    sorted: FxHashMap<u16, Vec<Vec<F>>>,
+    /// On the compression bus, without the digest and in no order.
+    hashed: Hashed,
+}
+
+#[derive(Default)]
+struct Found {
+    messages: FxHashSet<(u16, Vec<F>)>,
+    hashed: Hashed,
+}
+
+impl Found {
+    fn merge(self, other: Self) -> Self {
+        Self {
+            messages: union(self.messages, other.messages),
+            hashed: union(self.hashed, other.hashed),
+        }
+    }
+}
+
+fn union<T: Eq + std::hash::Hash>(mut a: FxHashSet<T>, mut b: FxHashSet<T>) -> FxHashSet<T> {
+    if a.len() < b.len() {
+        std::mem::swap(&mut a, &mut b);
+    }
+    a.extend(b);
+    a
+}
+
+/// The linears of a message that identify it. The digest of a compression follows from its input.
+fn identity(lookup: &Lookup) -> Range<u32> {
+    let len = if lookup.bus == u32::from(Bus::Compress.index()) {
+        16
+    } else {
+        lookup.len
+    };
+    lookup.message..lookup.message + len
+}
 
 /// The lookups of one member on the selected buses.
 struct Selected<'a> {
@@ -28,11 +70,7 @@ impl Programs {
             .collect();
         let mut needed = FxHashSet::default();
         for lookup in &lookups {
-            for linear in lookup
-                .counts
-                .into_iter()
-                .chain(lookup.message..lookup.message + lookup.len)
-            {
+            for linear in lookup.counts.into_iter().chain(identity(lookup)) {
                 let form = self.linears[linear as usize];
                 let terms = &self.terms[form.start as usize..][..form.len as usize];
                 ensure!(
@@ -99,14 +137,7 @@ impl KernelInputs {
                 }
             }
         }
-        type Found = FxHashSet<(u16, Vec<F>)>;
-        let merge = |mut a: Found, mut b: Found| {
-            if a.len() < b.len() {
-                std::mem::swap(&mut a, &mut b);
-            }
-            a.extend(b);
-            a
-        };
+        let compress = u32::from(Bus::Compress.index());
         let found = jobs
             .par_iter()
             .map(|(width, span, selected)| {
@@ -128,12 +159,18 @@ impl KernelInputs {
                         if a * b == F::ZERO {
                             continue;
                         }
+                        if lookup.bus == compress {
+                            found.hashed.insert(std::array::from_fn(|i| {
+                                view.eval(programs, lookup.message + i as u32)
+                            }));
+                            continue;
+                        }
                         key.0 = lookup.bus as u16;
                         key.1.clear();
-                        let message = lookup.message..lookup.message + lookup.len;
-                        key.1.extend(message.map(|id| view.eval(programs, id)));
-                        if !found.contains(key) {
-                            found.insert(key.clone());
+                        key.1
+                            .extend(identity(lookup).map(|id| view.eval(programs, id)));
+                        if !found.messages.contains(key) {
+                            found.messages.insert(key.clone());
                         }
                     }
                 };
@@ -149,66 +186,82 @@ impl KernelInputs {
                         },
                     )
                     .map(|(found, ..)| found)
-                    .reduce(Found::default, merge)
+                    .reduce(Found::default, Found::merge)
             })
-            .reduce(Found::default, merge);
-        let mut messages: Messages = buses.iter().map(|bus| (*bus, vec![])).collect();
-        for (bus, message) in found {
-            messages.get_mut(&bus).unwrap().push(message);
+            .reduce(Found::default, Found::merge);
+        let mut sorted: FxHashMap<_, _> = buses
+            .iter()
+            .filter(|bus| u32::from(**bus) != compress)
+            .map(|bus| (*bus, vec![]))
+            .collect();
+        for (bus, message) in found.messages {
+            sorted.get_mut(&bus).unwrap().push(message);
         }
-        for messages in messages.values_mut() {
+        for messages in sorted.values_mut() {
             sort(messages);
         }
-        Ok(messages)
+        Ok(Messages {
+            sorted,
+            hashed: found.hashed,
+        })
     }
 
     /// Append the tables whose rows answer the messages of the others. Returns the distinct
-    /// messages on the buses in `more`.
+    /// inputs of all compressions if `hashes` is set.
     pub(super) fn generate(
         &mut self,
         circuit: &KernelCircuit,
         programs: &Programs,
         cert: &Certificate,
         witness: &mut Witness,
-        more: &[Bus],
-    ) -> Result<Messages> {
+        hashes: bool,
+    ) -> Result<Hashed> {
         let [scope, union, subset] =
             [Bus::AbstractionScope, Bus::AxiomUnion, Bus::AxiomSubset].map(Bus::index);
-        let more: Vec<_> = more.iter().map(|bus| bus.index()).collect();
-        let mut messages = self.messages(
-            programs,
-            &[&[scope, union, subset], &more[..]].concat(),
-            |_| true,
-        )?;
-        witness.scopes(cert, messages.remove(&scope).unwrap())?;
-        witness.unions(messages.remove(&union).unwrap());
+        let compress = hashes.then(|| Bus::Compress.index());
+        let buses: Vec<_> = [scope, union, subset].into_iter().chain(compress).collect();
+        let mut messages = self.messages(programs, &buses, |_| true)?;
+        witness.scopes(cert, messages.sorted.remove(&scope).unwrap())?;
+        witness.unions(messages.sorted.remove(&union).unwrap());
         // The rows of the first two tables request subsets themselves.
         self.answer(
             circuit,
             programs,
             witness,
             &["abstraction-scope", "axiom-union"],
+            compress,
             &mut messages,
         )?;
-        witness.subsets(messages.remove(&subset).unwrap())?;
-        self.answer(circuit, programs, witness, &["axiom-subset"], &mut messages)?;
-        Ok(messages)
+        witness.subsets(messages.sorted.remove(&subset).unwrap())?;
+        self.answer(
+            circuit,
+            programs,
+            witness,
+            &["axiom-subset"],
+            compress,
+            &mut messages,
+        )?;
+        Ok(messages.hashed)
     }
 
-    /// Append the tables in `names`, and their messages on the buses that `messages` lists.
+    /// Append the tables in `names`, and their messages on `compress` and the buses that `messages`
+    /// lists.
     fn answer(
         &mut self,
         circuit: &KernelCircuit,
         programs: &Programs,
         witness: &Witness,
         names: &[&str],
+        compress: Option<u16>,
         messages: &mut Messages,
     ) -> Result<()> {
         self.append(circuit, programs, witness, |name| names.contains(&name))?;
-        let buses: Vec<_> = messages.keys().copied().collect();
+        let buses: Vec<_> = messages.sorted.keys().copied().chain(compress).collect();
         let added = |air: usize| names.contains(&circuit.tables()[air - 2].name());
-        for (bus, found) in self.messages(programs, &buses, added)? {
-            let all = messages.get_mut(&bus).unwrap();
+        let found = self.messages(programs, &buses, added)?;
+        messages.hashed.extend(found.hashed);
+        for (bus, found) in found.sorted {
+            let all = messages.sorted.get_mut(&bus).unwrap();
             all.extend(found);
             sort(all);
         }

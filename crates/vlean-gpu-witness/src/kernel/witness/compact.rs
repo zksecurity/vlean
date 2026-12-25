@@ -361,7 +361,7 @@ pub fn build(
     vk: &MultiStarkVerifyingKey<SC>,
     mark: impl FnMut(&'static str),
 ) -> Result<KernelInputs> {
-    Ok(prepare_inputs(circuit, programs, certificate, vk, &[], mark)?.0)
+    Ok(prepare_inputs(circuit, programs, certificate, vk, false, mark)?.0)
 }
 
 /// AIR index, height and width of each table.
@@ -374,26 +374,19 @@ pub fn measure(
     certificate: Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
 ) -> Result<(Dimensions, KernelInputs)> {
-    let more = [Bus::Compress];
-    let (inputs, messages) = prepare_inputs(circuit, programs, certificate, vk, &more, |_| ())?;
-    let mut hashed: Vec<[F; 16]> = messages[&Bus::Compress.index()]
-        .par_iter()
-        .map(|message| message[..16].try_into().unwrap())
-        .collect();
-    hashed.par_sort_unstable_by_key(|input| input.map(|limb| limb.as_canonical_u32()));
-    hashed.dedup();
+    let (inputs, hashed) = prepare_inputs(circuit, programs, certificate, vk, true, |_| ())?;
     Ok((inputs.dimensions(vk, hashed.len()), inputs))
 }
 
-/// The packed tables and the distinct messages on the buses in `more`.
+/// The packed tables and the distinct inputs of all compressions if `hashes` is set.
 fn prepare_inputs(
     circuit: &KernelCircuit,
     programs: &Programs,
     certificate: Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
-    more: &[Bus],
+    hashes: bool,
     mut mark: impl FnMut(&'static str),
-) -> Result<(KernelInputs, requests::Messages)> {
+) -> Result<(KernelInputs, requests::Hashed)> {
     super::super::check_certificate(&certificate)?;
     ensure!(
         vk.inner.per_air.len() == programs.tables.len() + 3,
@@ -404,9 +397,9 @@ fn prepare_inputs(
     mark("release_hashes");
     let mut packed = pack(circuit, programs, &mut witness)?;
     mark("pack");
-    let messages = packed.generate(circuit, programs, &cert, &mut witness, more)?;
+    let hashed = packed.generate(circuit, programs, &cert, &mut witness, hashes)?;
     mark("generated_tables");
-    Ok((packed, messages))
+    Ok((packed, hashed))
 }
 
 /// Pack every table that has rows, and take the records.
@@ -449,6 +442,12 @@ fn pack_records(programs: &Programs, records: Records, packed: &mut KernelInputs
         packed.index.extend(sparse.iter().map(|(id, _)| id));
         packed.index.extend(sparse.iter().map(|(_, at)| at));
     }
+    // The loop checks where each bus starts, not where the last one ends.
+    ensure!(
+        packed.records.len() <= u32::MAX as usize,
+        "the records have {} values, more than a 32-bit position can address",
+        packed.records.len()
+    );
     Ok(())
 }
 
