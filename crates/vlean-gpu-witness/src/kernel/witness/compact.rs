@@ -5,6 +5,7 @@
 //! arrays once per circuit, and [`build`] packs one certificate. [`KernelInputs::expand`] and
 //! [`KernelInputs::assign`] do the device computation on the host.
 mod lookups;
+mod requests;
 
 use std::{cell::RefCell, ops::Range};
 
@@ -356,108 +357,71 @@ pub fn build(
     programs: &Programs,
     certificate: Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
-    mut mark: impl FnMut(&'static str),
+    mark: impl FnMut(&'static str),
 ) -> Result<KernelInputs> {
+    Ok(prepare_inputs(circuit, programs, certificate, vk, &[], mark)?.0)
+}
+
+/// As [`build`], with the dimensions of every table in the proof, Poseidon2 included.
+pub fn measure(
+    circuit: &KernelCircuit,
+    programs: &Programs,
+    certificate: Certificate,
+    vk: &MultiStarkVerifyingKey<SC>,
+) -> Result<(Vec<(usize, usize, usize)>, KernelInputs)> {
+    let more = [Bus::Compress];
+    let (inputs, messages) = prepare_inputs(circuit, programs, certificate, vk, &more, |_| ())?;
+    let mut hashed: Vec<[F; 16]> = messages[&Bus::Compress.index()]
+        .par_iter()
+        .map(|message| message[..16].try_into().unwrap())
+        .collect();
+    hashed.par_sort_unstable_by_key(|input| input.map(|limb| limb.as_canonical_u32()));
+    hashed.dedup();
+    Ok((inputs.dimensions(vk, hashed.len()), inputs))
+}
+
+/// The packed tables and the distinct messages on the buses in `more`.
+fn prepare_inputs(
+    circuit: &KernelCircuit,
+    programs: &Programs,
+    certificate: Certificate,
+    vk: &MultiStarkVerifyingKey<SC>,
+    more: &[Bus],
+    mut mark: impl FnMut(&'static str),
+) -> Result<(KernelInputs, requests::Messages)> {
     super::super::check_certificate(&certificate)?;
-    mark("validate");
-    let (mut cert, mut witness) = prepare(certificate, &mut mark)?;
-    mark("release_hashes");
-    let rules = std::mem::take(&mut cert.rules);
-    let (generated, ()) = join(
-        || witness.generate_streamed(circuit, &cert, vk, &[]),
-        || drop(rules),
+    ensure!(
+        vk.inner.per_air.len() == programs.tables.len() + 3,
+        "the programs belong to another circuit"
     );
-    generated?;
-    mark("generated_tables");
-    let inputs = pack(circuit, programs, witness)?;
+    mark("validate");
+    let (cert, mut witness) = prepare(certificate, &mut mark)?;
+    mark("release_hashes");
+    let mut packed = pack(circuit, programs, &mut witness)?;
     mark("pack");
-    Ok(inputs)
+    let messages = packed.generate(circuit, programs, &cert, &mut witness, more)?;
+    mark("generated_tables");
+    // Unmapping these takes a while and nobody waits for it.
+    std::thread::spawn(move || drop((cert, witness)));
+    Ok((packed, messages))
 }
 
 impl Measured {
     /// Pack the already measured rows without walking the certificate again.
-    pub fn pack(self, circuit: &KernelCircuit, programs: &Programs) -> Result<KernelInputs> {
-        pack(circuit, programs, self.witness)
+    pub fn pack(mut self, circuit: &KernelCircuit, programs: &Programs) -> Result<KernelInputs> {
+        pack(circuit, programs, &mut self.witness)
     }
 }
 
-fn pack(circuit: &KernelCircuit, programs: &Programs, witness: Witness) -> Result<KernelInputs> {
+/// Pack every table that has rows, and take the records.
+fn pack(
+    circuit: &KernelCircuit,
+    programs: &Programs,
+    witness: &mut Witness,
+) -> Result<KernelInputs> {
     let mut packed = KernelInputs::default();
-    let mut members = Vec::new();
-    let mut cells = 0;
-    for (i, (table, program)) in circuit.tables().iter().zip(&programs.tables).enumerate() {
-        let Some(height) = witness.padded_height(table) else {
-            continue;
-        };
-        let height32 = u32::try_from(height)?;
-        let public_values = match table {
-            Table::Single(spec) => witness.public.get(&spec.name).cloned().unwrap_or_default(),
-            Table::Group(_) => vec![],
-        };
-        let first_span = packed.spans.len();
-        let mut first_row = 0;
-        for index in program.members.clone() {
-            let member = &programs.members[index];
-            let Some(rows) = witness.rows.get(&member.name) else {
-                continue;
-            };
-            if program.group && rows.is_empty() {
-                continue;
-            }
-            let live = rows.len() as u32;
-            packed.spans.push(Span {
-                first_step: member.steps.start as u32,
-                steps: member.steps.len() as u32,
-                first_row,
-                rows: if program.group { live } else { height32 },
-                live,
-                inputs: member.inputs.len() as u32,
-                first_input: cells as u64,
-                public: packed.public.len() as u32,
-                member: index as u32,
-            });
-            cells += rows.len() * member.inputs.len();
-            first_row += live;
-            members.push((member, rows));
-        }
-        packed.public.extend(&public_values);
-        packed.tables.push(TableInputs {
-            air: i + 2,
-            height,
-            width: program.width,
-            public_values,
-            spans: first_span..packed.spans.len(),
-        });
-    }
-    packed.inputs = F::zero_vec(cells);
-    let mut rest = &mut packed.inputs[..];
-    for (member, rows) in members {
-        let width = member.inputs.len();
-        let (span, tail) = rest.split_at_mut(rows.len() * width);
-        rest = tail;
-        if width == 0 {
-            continue;
-        }
-        span.par_chunks_exact_mut(width)
-            .enumerate()
-            .with_min_len(256)
-            .for_each_init(
-                Vec::new,
-                |positions: &mut Vec<(Key, Option<u32>)>, (i, out)| {
-                    // Rows of one table usually name the same columns in the same order.
-                    for (j, &(key, value)) in rows.get(i).iter().enumerate() {
-                        if positions.get(j).is_none_or(|(known, _)| *known != key) {
-                            positions.truncate(j);
-                            positions.push((key, member.inputs.get(&key).copied()));
-                        }
-                        if let Some(position) = positions[j].1 {
-                            out[position as usize] = value;
-                        }
-                    }
-                },
-            );
-    }
-    pack_records(programs, witness.records, &mut packed)?;
+    packed.append(circuit, programs, witness, |_| true)?;
+    pack_records(programs, std::mem::take(&mut witness.records), &mut packed)?;
     Ok(packed)
 }
 
@@ -493,6 +457,98 @@ fn pack_records(programs: &Programs, records: Records, packed: &mut KernelInputs
 }
 
 impl KernelInputs {
+    /// Append the selected tables that have rows.
+    fn append(
+        &mut self,
+        circuit: &KernelCircuit,
+        programs: &Programs,
+        witness: &Witness,
+        select: impl Fn(&str) -> bool,
+    ) -> Result<()> {
+        let mut members = Vec::new();
+        let first_cell = self.inputs.len();
+        let mut cells = first_cell;
+        for (i, (table, program)) in circuit.tables().iter().zip(&programs.tables).enumerate() {
+            let height = Some(table.name()).filter(|name| select(name));
+            let Some(height) = height.and_then(|_| witness.padded_height(table)) else {
+                continue;
+            };
+            let height32 = u32::try_from(height)?;
+            let public_values = match table {
+                Table::Single(spec) => witness.public.get(&spec.name).cloned().unwrap_or_default(),
+                Table::Group(_) => vec![],
+            };
+            let first_span = self.spans.len();
+            let mut first_row = 0;
+            for index in program.members.clone() {
+                let member = &programs.members[index];
+                let Some(rows) = witness.rows.get(&member.name) else {
+                    continue;
+                };
+                if program.group && rows.is_empty() {
+                    continue;
+                }
+                let live = rows.len() as u32;
+                self.spans.push(Span {
+                    first_step: member.steps.start as u32,
+                    steps: member.steps.len() as u32,
+                    first_row,
+                    rows: if program.group { live } else { height32 },
+                    live,
+                    inputs: member.inputs.len() as u32,
+                    first_input: cells as u64,
+                    public: self.public.len() as u32,
+                    member: index as u32,
+                });
+                cells += rows.len() * member.inputs.len();
+                first_row += live;
+                members.push((member, rows));
+            }
+            self.public.extend(&public_values);
+            self.tables.push(TableInputs {
+                air: i + 2,
+                height,
+                width: program.width,
+                public_values,
+                spans: first_span..self.spans.len(),
+            });
+        }
+        if first_cell == 0 {
+            self.inputs = F::zero_vec(cells);
+        } else {
+            self.inputs.resize(cells, F::ZERO);
+        }
+        let mut rest = &mut self.inputs[first_cell..];
+        for (member, rows) in members {
+            let width = member.inputs.len();
+            let (span, tail) = rest.split_at_mut(rows.len() * width);
+            rest = tail;
+            if width == 0 {
+                continue;
+            }
+            span.par_chunks_exact_mut(width)
+                .enumerate()
+                .with_min_len(256)
+                .for_each_init(
+                    Vec::new,
+                    |positions: &mut Vec<(Key, Option<u32>)>, (i, out)| {
+                        // Rows of one table usually name the same columns in the same order.
+                        for (j, &(key, value)) in rows.get(i).iter().enumerate() {
+                            if positions.get(j).is_none_or(|(known, _)| *known != key) {
+                                positions.truncate(j);
+                                positions.push((key, member.inputs.get(&key).copied()));
+                            }
+                            if let Some(position) = positions[j].1 {
+                                out[position as usize] = value;
+                            }
+                        }
+                    },
+                );
+        }
+        self.tables.sort_unstable_by_key(|table| table.air);
+        Ok(())
+    }
+
     /// `(air, height, width)` of every table in the proof, in AIR order, when the Poseidon2 table
     /// has `poseidon_rows` rows before padding.
     pub fn dimensions(
@@ -548,6 +604,19 @@ impl KernelInputs {
     }
 
     fn expand_row(&self, programs: &Programs, span: &Span, i: usize, row: &mut [F]) {
+        let steps = &programs.steps[span.first_step as usize..][..span.steps as usize];
+        self.run(programs, steps, span, i, row);
+    }
+
+    /// Run `steps` on row `i` of the span.
+    fn run<'a>(
+        &self,
+        programs: &Programs,
+        steps: impl IntoIterator<Item = &'a Step>,
+        span: &Span,
+        i: usize,
+        row: &mut [F],
+    ) {
         let input = |i: usize, position: u32| {
             if i < span.live as usize {
                 let row = span.first_input as usize + i * span.inputs as usize;
@@ -558,7 +627,7 @@ impl KernelInputs {
         };
         let mut record = None;
         let mut digest = [F::ZERO; 8];
-        for step in &programs.steps[span.first_step as usize..][..span.steps as usize] {
+        for step in steps {
             let eval = |id: u32| {
                 let linear = programs.linears[id as usize];
                 programs.terms[linear.start as usize..][..linear.len as usize]

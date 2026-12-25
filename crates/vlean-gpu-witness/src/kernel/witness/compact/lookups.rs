@@ -334,7 +334,7 @@ impl KernelInputs {
     }
 }
 
-struct RowView<'a> {
+pub(super) struct RowView<'a> {
     table: usize,
     index: usize,
     local: &'a [F],
@@ -342,8 +342,19 @@ struct RowView<'a> {
     public: &'a [F],
 }
 
-impl RowView<'_> {
-    fn eval(&self, programs: &Programs, id: u32) -> F {
+impl<'a> RowView<'a> {
+    /// A row whose successor is not read.
+    pub(super) fn alone(local: &'a [F], public: &'a [F]) -> Self {
+        Self {
+            table: 0,
+            index: 0,
+            local,
+            next: &[],
+            public,
+        }
+    }
+
+    pub(super) fn eval(&self, programs: &Programs, id: u32) -> F {
         let linear = programs.linears[id as usize];
         programs.terms[linear.start as usize..][..linear.len as usize]
             .iter()
