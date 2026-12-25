@@ -8,7 +8,7 @@ namespace VLean.K.History.Locality
 open Core Core.Families
 open CoreSoundness
 open CoreSoundness.Locality (Kept plainKept)
-open Closure (Receives MemberKept)
+open Closure (MemberKept)
 
 variable {K : Nat → Prop} {Γ Δ ΓR ΔR : Context} {roles : Roles} {ann : Nat → Option Nat}
   {b : Block} {m : Member}
@@ -74,7 +74,7 @@ theorem Transfer.mutualConstructor (T : Transfer K Γ Δ) (R : Transfer K ΓR Δ
         (List.mem_append.mp mem).elim (shared x) (vars x)) body }
 
 /-- **The mutual rule.** -/
-theorem Stages.mutual (S : Stages K roles Γ Δ b) (receives : Receives K Γ b) {L : MutualLayout}
+theorem Stages.mutual (S : Stages K roles Γ Δ b) (receives : EntriesKept K b) {L : MutualLayout}
     (kept : ∀ m ∈ b.members, MemberKept K m) (h : MutualFamily roles ann Γ b L) :
     MutualFamily roles ann Δ b L := by
   refine { h with

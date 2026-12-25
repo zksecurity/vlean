@@ -19,6 +19,22 @@ structure Transfer (K : Nat → Prop) (Γ Δ : Context) : Prop where
 
 variable {K : Nat → Prop} {Γ Δ : Context}
 
+/-- The declarations of this block are retained. Earlier typed declarations
+need only be retained when they occur in the block or its dependencies. -/
+def EntriesKept (K : Nat → Prop) (b : Block) : Prop :=
+  ∀ e ∈ b.entries, K e.constant.index
+
+theorem EntriesKept.recursor {b : Block} (entries : EntriesKept K b) {m : Member}
+    (mem : m ∈ b.members) : K m.recursor.index := by
+  obtain ⟨e, he, eq⟩ := Closure.recursorEntry mem
+  exact eq ▸ entries e he
+
+theorem EntriesKept.ctor {b : Block} (entries : EntriesKept K b) {m : Member}
+    {c : Constructor} (mem : m ∈ b.members) (hc : c ∈ m.ctors) : K c.index := by
+  obtain ⟨e, he, eq⟩ := Closure.ctorEntry mem hc
+  have kept := entries e he
+  rwa [eq] at kept
+
 theorem lamTailKept {e tail : Expr} {n : Nat} (h : LamTail e n tail) (kept : Kept K e) : Kept K tail := by
   induction h with
   | lam_tail_nil => exact kept

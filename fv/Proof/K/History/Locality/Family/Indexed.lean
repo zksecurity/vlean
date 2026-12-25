@@ -7,7 +7,7 @@ namespace VLean.K.History.Locality
 open Core Core.Families
 open CoreSoundness
 open CoreSoundness.Locality (Kept plainKept)
-open Closure (Receives MemberKept)
+open Closure (MemberKept)
 
 variable {K : Nat → Prop} {Γ Δ ΓR ΔR : Context} {roles : Roles} {ann : Nat → Option Nat}
   {b : Block} {m : Member}
@@ -44,7 +44,7 @@ theorem Transfer.indexedConstructor (T : Transfer K Γ Δ) (R : Transfer K ΓR �
         (List.mem_append.mp mem).elim (shared x) (vars x)) body⟩
 
 /-- **The nonrecursive rule.** -/
-theorem Stages.indexed (S : Stages K roles Γ Δ b) (receives : Receives K Γ b) (kept : MemberKept K m)
+theorem Stages.indexed (S : Stages K roles Γ Δ b) (receives : EntriesKept K b) (kept : MemberKept K m)
     (h : IndexedMember roles ann Γ b m) : IndexedMember roles ann Δ b m := by
   have mem : m ∈ b.members := h.single ▸ List.mem_singleton_self m
   obtain ⟨result, level, params, indices, paramDomains, indexDomains, minors, motiveDepth, majorDepth,

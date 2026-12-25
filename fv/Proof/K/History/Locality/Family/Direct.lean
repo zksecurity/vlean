@@ -9,7 +9,7 @@ namespace VLean.K.History.Locality
 open Core Core.Families
 open CoreSoundness
 open CoreSoundness.Locality (Kept All)
-open Closure (Receives MemberKept beforeAbs)
+open Closure (MemberKept beforeAbs)
 
 variable {K : Nat → Prop} {Γ Δ ΓR ΔR : Context} {roles : Roles} {ann : Nat → Option Nat}
   {b : Block} {m : Member}
@@ -60,7 +60,7 @@ theorem Transfer.directConstructor (T : Transfer K Γ Δ) (R : Transfer K ΓR Δ
       (formed.imp fun _ => And.imp_left fun sort => T.hasSort sort type.1) bare positive shift
 
 /-- **The direct rule without recursion.** -/
-theorem Stages.direct (S : Stages K roles Γ Δ b) (receives : Receives K Γ b) (kept : MemberKept K m)
+theorem Stages.direct (S : Stages K roles Γ Δ b) (receives : EntriesKept K b) (kept : MemberKept K m)
     (h : DirectMember roles ann Γ b m) : DirectMember roles ann Δ b m := by
   have mem : m ∈ b.members := h.single ▸ List.mem_singleton_self m
   obtain ⟨l, minorTypes, sort, elimination, shape, rows⟩ := h.shape
@@ -72,7 +72,7 @@ theorem Stages.direct (S : Stages K roles Γ Δ b) (receives : Receives K Γ b) 
     (receives.ctor mem at') (receives.recursor mem) (rows j c minor hc hm)
 
 /-- **The direct rule with recursion.** -/
-theorem Stages.directRecursive (S : Stages K roles Γ Δ b) (receives : Receives K Γ b)
+theorem Stages.directRecursive (S : Stages K roles Γ Δ b) (receives : EntriesKept K b)
     (kept : MemberKept K m) (h : DirectRecursiveMember roles ann Γ b m) :
     DirectRecursiveMember roles ann Δ b m := by
   have mem : m ∈ b.members := h.single ▸ List.mem_singleton_self m

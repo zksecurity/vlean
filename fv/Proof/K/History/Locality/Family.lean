@@ -2,12 +2,9 @@ import Proof.K.History.Locality.Family.Recursive
 import Proof.K.History.Locality.Family.Mutual
 import Proof.K.History.Locality.Family.Direct
 
-/-! An ordinary family step checked in a context with extra observations about
-later slots is also a step in every context that agrees with it on a closed
-slice. The slice must contain the slots typed before the block and the block's
-entries, so the extra observations concern slots without a type. Closure and
-agreement are premises at each of the three contexts in which the step checks
-its judgments. -/
+/-! Ordinary family checks replay on a closed slice. The block's members
+and their terms may be retained explicitly, or derived from the stronger
+hypothesis that every preceding type is retained. -/
 
 set_option autoImplicit false
 namespace VLean.K.History.Locality
@@ -22,13 +19,11 @@ structure FamilySlice (K : Nat → Prop) (roles : Roles) (before target : Contex
   receives : Receives K before b
   stages : Stages K roles (withColumns before b roles) (withColumns target b roles) b
 
-/-- **Every ordinary family step** replays before a target that agrees on the
-slice. The target publishes the same block. -/
-theorem familyStep (slice : FamilySlice K roles before target b) (step : FamilyStep roles ann before b after) :
+theorem familyStep_of_kept (receives : EntriesKept K b)
+    (kept : ∀ m ∈ b.members, Closure.MemberKept K m)
+    (stages : Stages K roles (withColumns before b roles) (withColumns target b roles) b)
+    (step : FamilyStep roles ann before b after) :
     FamilyStep roles ann target b (published roles target b) := by
-  have kept := familyKept step slice.receives
-  have receives : Receives K (withColumns before b roles) b := ⟨slice.receives.prior, slice.receives.entries⟩
-  have stages := slice.stages
   have only {m : Member} (single : b.members = [m]) := kept m (single ▸ List.mem_singleton_self m)
   cases step with
   | nonrecursive m family indexNames declNames recName types bodies =>
@@ -46,5 +41,9 @@ theorem familyStep (slice : FamilySlice K roles before target b) (step : FamilyS
   | directRecursive m family indexNames declNames recName types =>
     exact .directRecursive m (stages.directRecursive receives (only family.single) family)
       indexNames declNames recName types
+
+theorem familyStep (slice : FamilySlice K roles before target b) (step : FamilyStep roles ann before b after) :
+    FamilyStep roles ann target b (published roles target b) :=
+  familyStep_of_kept slice.receives.entries (familyKept step slice.receives) slice.stages step
 
 end VLean.K.History.Locality
