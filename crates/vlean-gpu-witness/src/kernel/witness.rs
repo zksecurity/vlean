@@ -5,9 +5,7 @@ use super::{
     lookup_eval::{self, LookupPlan},
 };
 use eyre::{ensure, eyre, Result, WrapErr};
-use openvm_stark_backend::{
-    calculate_n_logup, keygen::types::MultiStarkVerifyingKey, p3_maybe_rayon::prelude::*,
-};
+use openvm_stark_backend::{keygen::types::MultiStarkVerifyingKey, p3_maybe_rayon::prelude::*};
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use p3_matrix::dense::RowMajorMatrix;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -1521,11 +1519,11 @@ fn prepare(certificate: Certificate, log: &mut impl FnMut(&str)) -> Result<(Cert
     Ok((cert, witness))
 }
 
-pub fn measure_shape(
+pub fn measure_dimensions(
     circuit: &KernelCircuit,
     certificate: Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
-) -> Result<(u64, u64, u64)> {
+) -> Result<Vec<(usize, usize, usize)>> {
     let (cert, mut witness) = prepare(certificate, &mut |_| ())?;
     let buses = [
         Bus::AbstractionScope,
@@ -1559,13 +1557,9 @@ pub fn measure_shape(
             }
         }
     })?;
-    let mut cells = 0;
-    let mut interactions = 0;
-    let l_skip = vk.inner.params.l_skip;
+    let mut dimensions = Vec::new();
     let mut account = |i: usize, h: usize| {
-        let air = &vk.inner.per_air[i];
-        cells += (h as u64) * (air.params.width.common_main as u64);
-        interactions += (h.max(1 << l_skip) as u64) * (air.num_interactions() as u64);
+        dimensions.push((i, h, vk.inner.per_air[i].params.width.common_main));
     };
     for (air, bits) in RANGES {
         account(air, 1 << bits);
@@ -1579,12 +1573,7 @@ pub fn measure_shape(
     if !inputs.is_empty() {
         account(circuit.tables().len() + 2, height(inputs.len()));
     }
-    let leaves = if interactions == 0 {
-        0
-    } else {
-        1 << (l_skip + calculate_n_logup(l_skip, interactions))
-    };
-    Ok((cells, leaves, interactions))
+    Ok(dimensions)
 }
 
 /// The traces and the lookups left without a provider. For tests.

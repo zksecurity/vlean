@@ -138,18 +138,18 @@ fn dependencies(
 fn interaction_rows(
     trace: &Trace,
     nodes: &[SymbolicExpressionNode<F>],
-    roots: impl Iterator<Item = usize>,
+    needed: &[usize],
+    rows: std::ops::Range<usize>,
     mut f: impl FnMut(usize, &[F], &[F]),
 ) {
-    let needed = dependencies(nodes, roots);
     let mut vals = F::zero_vec(nodes.len());
     let w = trace.matrix.width;
     let h = trace.matrix.height();
     let row = |i: usize| &trace.matrix.values[i * w..(i + 1) * w];
-    for i in 0..h {
+    for i in rows {
         let local = row(i);
         let next = row((i + 1) % h);
-        for &k in &needed {
+        for &k in needed {
             vals[k] = eval_node(
                 &nodes[k],
                 &vals,
@@ -267,30 +267,69 @@ fn count_rows(
     let roots = lookups
         .iter()
         .flat_map(|(int, _)| std::iter::once(int.count).chain(int.message.iter().copied()));
-    let mut key = (0, Vec::new());
-    interaction_rows(trace, &dag.constraints.nodes, roots, |_, _, vals| {
-        for &(int, range) in &lookups {
-            let count = vals[int.count];
-            if count == F::ZERO {
-                continue;
-            }
-            if let Some(k) = range {
-                let value = vals[int.message[0]].as_canonical_u32() as usize;
-                if let Some(total) = ranges.0[k].get_mut(value) {
-                    *total.get_or_insert(F::ZERO) += count;
-                    continue;
+    let needed = dependencies(&dag.constraints.nodes, roots);
+    // Keep absolute row indices and read the full table for +1 rotations,
+    // including the last row of each chunk. Only the accumulators are local.
+    let count = |rows, ranges: &mut RangeCounts, counts: &mut LookupCounts| {
+        let mut key = (0, Vec::new());
+        interaction_rows(
+            trace,
+            &dag.constraints.nodes,
+            &needed,
+            rows,
+            |_, _, vals| {
+                for &(int, range) in &lookups {
+                    let count = vals[int.count];
+                    if count == F::ZERO {
+                        continue;
+                    }
+                    if let Some(k) = range {
+                        let value = vals[int.message[0]].as_canonical_u32() as usize;
+                        if let Some(total) = ranges.0[k].get_mut(value) {
+                            *total.get_or_insert(F::ZERO) += count;
+                            continue;
+                        }
+                    }
+                    key.0 = int.bus_index;
+                    key.1.clear();
+                    key.1.extend(int.message.iter().map(|&m| vals[m]));
+                    if let Some(total) = counts.get_mut(&key) {
+                        *total += count;
+                    } else {
+                        counts.insert(std::mem::take(&mut key), count);
+                    }
                 }
-            }
-            key.0 = int.bus_index;
-            key.1.clear();
-            key.1.extend(int.message.iter().map(|&m| vals[m]));
-            if let Some(total) = counts.get_mut(&key) {
-                *total += count;
-            } else {
-                counts.insert(std::mem::take(&mut key), count);
-            }
-        }
-    });
+            },
+        );
+    };
+    let h = trace.matrix.height();
+    let chunk = (2_000_000 / needed.len().max(1)).clamp(2048, 32768);
+    if h <= chunk {
+        count(0..h, ranges, counts);
+        return;
+    }
+    use openvm_stark_backend::p3_maybe_rayon::prelude::*;
+    let (partial, messages) = (0..h.div_ceil(chunk))
+        .into_par_iter()
+        .fold(
+            || (RangeCounts::default(), LookupCounts::default()),
+            |(mut local, mut messages), tile| {
+                for (dst, src) in local.0.iter_mut().zip(&ranges.0) {
+                    if dst.is_empty() {
+                        dst.resize(src.len(), None);
+                    }
+                }
+                let start = tile * chunk;
+                count(start..(start + chunk).min(h), &mut local, &mut messages);
+                (local, messages)
+            },
+        )
+        .reduce(Default::default, |(mut left, a), (right, b)| {
+            left.merge(right);
+            (left, merge_counts(a, b))
+        });
+    ranges.merge(partial);
+    *counts = merge_counts(std::mem::take(counts), messages);
 }
 
 /// Distinct messages on one bus in lexicographic order of canonical field limbs.
