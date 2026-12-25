@@ -409,13 +409,6 @@ fn prepare_inputs(
     Ok((packed, messages))
 }
 
-impl Measured {
-    /// Pack the already measured rows without walking the certificate again.
-    pub fn pack(mut self, circuit: &KernelCircuit, programs: &Programs) -> Result<KernelInputs> {
-        pack(circuit, programs, &mut self.witness)
-    }
-}
-
 /// Pack every table that has rows, and take the records.
 fn pack(
     circuit: &KernelCircuit,
@@ -691,7 +684,22 @@ pub fn check(
         RangeTables::Device,
         &mut |_| (),
     )?;
-    let inputs = build(circuit, programs, certificate, vk, |_| ())?;
+    let offline = build(circuit, programs, certificate.clone(), vk, |_| ())?;
+    check_inputs(programs, vk, &expected, offline).wrap_err("offline witness")?;
+    let (dimensions, streamed) = measure(circuit, programs, certificate, vk)?;
+    ensure!(
+        dimensions == expected.dimensions().collect::<Vec<_>>(),
+        "streamed dimensions differ"
+    );
+    check_inputs(programs, vk, &expected, streamed).wrap_err("streamed witness")
+}
+
+fn check_inputs(
+    programs: &Programs,
+    vk: &MultiStarkVerifyingKey<SC>,
+    expected: &CompactTraces,
+    inputs: KernelInputs,
+) -> Result<()> {
     let mut actual = inputs.expand(programs);
     let (mut requests, missing) = inputs.assign(programs, &mut actual);
     ensure!(missing == 0, "{missing} messages have no provider");
@@ -709,6 +717,11 @@ pub fn check(
         ensure!(
             trace.public_values == expected.public_values,
             "public values of AIR {air} differ"
+        );
+        ensure!(
+            trace.matrix.width == expected.matrix.width
+                && trace.matrix.values.len() == expected.matrix.values.len(),
+            "matrix dimensions of AIR {air} differ"
         );
         let cells = trace.matrix.values.iter().zip(&expected.matrix.values);
         if let Some(i) = cells

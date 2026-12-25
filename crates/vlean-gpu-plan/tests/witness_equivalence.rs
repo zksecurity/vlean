@@ -67,25 +67,6 @@ fn compare(
         |_| (),
     )?;
     assert_eq!(device.dimensions().collect::<Vec<_>>(), dimensions);
-    let sized = vlean_gpu_witness::kernel::witness::measure(circuit, certificate.clone(), vk)?;
-    let streamed = sized.compact(
-        circuit,
-        vk,
-        vlean_gpu_witness::kernel::RangeTables::Device,
-        |_| (),
-    )?;
-    assert_eq!(streamed.dimensions().collect::<Vec<_>>(), dimensions);
-    assert_eq!(
-        streamed.poseidon.as_ref().map(|p| p.rows()),
-        device.poseidon.as_ref().map(|p| p.rows())
-    );
-    for (i, (a, b)) in streamed.traces.iter().zip(&device.traces).enumerate() {
-        assert!(
-            a.as_ref().map(|t| (&t.matrix.values, &t.public_values))
-                == b.as_ref().map(|t| (&t.matrix.values, &t.public_values)),
-            "streaming changed AIR {i}"
-        );
-    }
     for (i, (host, gpu)) in compact.traces.iter().zip(&device.traces).enumerate() {
         if i == vlean_circuit::RANGE16_AIR || i == vlean_circuit::RANGE12_AIR {
             assert!(gpu.is_none());
