@@ -6763,6 +6763,21 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.production_of_validated",
             "VLean.EndToEnd.production_soundness",
         ],
+        "Proof.K.Load.Key": [
+            "VLean.K.Loaded.decodeCircuit_eq",
+        ],
+        "Proof.K.Load.Index": [
+            "VLean.K.Loaded.indexed",
+        ],
+        "Proof.EndToEnd.Static.Decoded": [
+            "VLean.EndToEnd.StaticChecks.Checked.covers",
+            "VLean.EndToEnd.StaticChecks.Checked.counts",
+            "VLean.EndToEnd.StaticChecks.Checked.decoded",
+        ],
+        "Proof.EndToEnd.Static.Validated": [
+            "VLean.EndToEnd.StaticChecks.validated",
+            "VLean.EndToEnd.production_sound",
+        ],
         "Proof.EndToEnd.Selection.Nested": [
             "VLean.EndToEnd.Selection.nested_replay",
         ],
@@ -7116,6 +7131,11 @@ example : Option { sys : System // production = some sys ∧ Soundness.{0} sys }
 open VLean.EndToEnd in
 example : StaticChecks.load.isSome = true → ∃ sys, production = some sys ∧ Soundness.{0} sys :=
   production_of_validated
+universe u
+open VLean.EndToEnd in
+example : StaticChecks.load.isSome = true := StaticChecks.validated
+open VLean.EndToEnd in
+example : ∃ sys, production = some sys ∧ Soundness.{u} sys := production_sound.{u}
 #guard VLean.EndToEnd.certifiedProduction.{0}.isSome
 
 run_cmd do
