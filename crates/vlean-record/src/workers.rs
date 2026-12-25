@@ -44,14 +44,11 @@ impl Recorder {
         &self,
         jobs: &[Job],
         workers: usize,
-        max_rows: Option<usize>,
         sink: impl Fn(usize, &Certificate) -> Result<T> + Sync,
     ) -> Result<Vec<Recorded<T>>> {
         self.run(jobs, workers, |recorder, i| {
             let start = Instant::now();
-            let cert = recorder
-                .emit(&jobs[i].indices, max_rows, None)
-                .map_err(|failure| failure.error)?;
+            let cert = recorder.emit(&jobs[i].indices)?;
             Ok(Recorded {
                 rows: cert.rules.len(),
                 elapsed: start.elapsed(),

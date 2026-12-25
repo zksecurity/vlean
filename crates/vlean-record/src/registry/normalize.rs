@@ -676,7 +676,7 @@ mod tests {
             let mut registry = Registry::default();
             let mut terms = Vec::new();
             for unit in 0..recorder.declarations().len() {
-                let cert = recorder.emit(&[unit], None, None).map_err(|e| e.error)?;
+                let cert = recorder.emit(&[unit])?;
                 let term = registry.round_trip(unit, &cert)?;
                 assert_eq!(term.rules.len(), cert.rules.len());
                 for &id in &term.rules {

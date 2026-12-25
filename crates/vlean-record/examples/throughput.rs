@@ -17,7 +17,7 @@ fn main() -> Result<()> {
     for w in &args[2..] {
         let workers = w.parse()?;
         let start = Instant::now();
-        let results = recorder.record(&jobs, workers, Some(6_500_000), |_, _| Ok(()))?;
+        let results = recorder.record(&jobs, workers, |_, _| Ok(()))?;
         let wall = start.elapsed().as_secs_f64();
         let rows: usize = results.iter().map(|r| r.rows).sum();
         let emit: f64 = results.iter().map(|r| r.elapsed.as_secs_f64()).sum();

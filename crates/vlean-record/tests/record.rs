@@ -30,31 +30,28 @@ fn workers_agree_with_serial_replay_and_preserve_order() -> Result<()> {
         indices: (0..n).collect(),
         rows: 0,
     });
-    let results = recorder.record(&jobs, 3, None, |i, cert| {
+    let results = recorder.record(&jobs, 3, |i, cert| {
         vlean_refcheck::check(cert)?;
         Ok((i, cert.clone()))
     })?;
     assert_eq!(results.len(), jobs.len());
     for (i, result) in results.into_iter().enumerate() {
-        let expected = recorder.emit(&jobs[i].indices, None, None).unwrap();
+        let expected = recorder.emit(&jobs[i].indices).unwrap();
         assert_eq!(result.output, (i, expected));
     }
     Ok(())
 }
 
 #[test]
-fn invalid_batches_and_limit_failures_do_not_pollute_the_next_call() -> Result<()> {
+fn invalid_jobs_do_not_pollute_the_next_call() -> Result<()> {
     let (mut recorder, _) = Recorder::load(INPUT)?;
     let n = recorder.declarations().len();
-    assert!(recorder.record(&jobs(n), 0, None, |_, _| Ok(())).is_err());
+    assert!(recorder.record(&jobs(n), 0, |_, _| Ok(())).is_err());
     for indices in [&[][..], &[n], &[0, 0]] {
-        assert!(recorder.emit(indices, None, None).is_err());
+        assert!(recorder.emit(indices).is_err());
     }
     let indices = (0..n).collect::<Vec<_>>();
-    let failure = recorder.emit(&indices, Some(0), None).unwrap_err();
-    assert!(failure.row_limit_hit);
-    assert_eq!(failure.unit_usage, Some((0, 0)));
-    let cert = recorder.emit(&indices, None, None).unwrap();
+    let cert = recorder.emit(&indices).unwrap();
     vlean_refcheck::check(&cert)?;
     Ok(())
 }
@@ -67,10 +64,10 @@ fn registry_round_trip_and_corruption() -> Result<()> {
     fs::create_dir(&tmp)?;
     let tmp = Output(tmp);
     let path = tmp.0.join("ok.vreg");
-    let stats = recorder.export(&path, 3, None)?;
-    assert!(recorder.export(&path, 2, None).is_err());
+    let stats = recorder.export(&path, 3)?;
+    assert!(recorder.export(&path, 2).is_err());
     let serial = tmp.0.join("serial.vreg");
-    assert_eq!(recorder.export(&serial, 1, None)?, stats);
+    assert_eq!(recorder.export(&serial, 1)?, stats);
     assert_eq!(fs::read(&path)?, fs::read(&serial)?);
     let mut reg = Registry::open(&path, 1 << 20)?;
     assert_eq!(reg.input_sha256(), <[u8; 32]>::from(Sha256::digest(INPUT)));
@@ -81,7 +78,7 @@ fn registry_round_trip_and_corruption() -> Result<()> {
     for i in 0..n {
         assert!(reg.read(i, 1).is_err());
         let d = reg.read(i, 1 << 27)?;
-        assert_eq!(d.certificate, recorder.emit(&[i], None, None).unwrap());
+        assert_eq!(d.certificate, recorder.emit(&[i]).unwrap());
         assert_eq!(reg.rule_ids(i, 1 << 27)?, d.rules);
         assert_eq!(d.dependencies()?.len(), d.rules.len());
         distinct.extend(d.rules);
@@ -98,7 +95,7 @@ fn registry_round_trip_and_corruption() -> Result<()> {
         bytes[i] ^= 1;
     }
     let failed = tmp.0.join("failed.vreg");
-    assert!(recorder.export(&failed, 3, Some(0)).is_err());
+    fs::write(&failed, &bytes[..bytes.len() - 40])?;
     assert!(Registry::open(&failed, 1 << 20).is_err());
     Ok(())
 }
@@ -118,15 +115,12 @@ fn whole_blocks_preserve_dependencies() -> Result<()> {
     let def = index("Rose.isLeaf");
     let user = index("Rose.leaf_isLeaf");
     let groups = [vec![rose], vec![def, user], vec![rose]].map(|indices| Job { indices, rows: 0 });
-    assert!(recorder.emit(&[user, def], None, None).is_err());
-    let certs = recorder.record(&groups, 2, None, |_, cert| {
+    assert!(recorder.emit(&[user, def]).is_err());
+    let certs = recorder.record(&groups, 2, |_, cert| {
         vlean_refcheck::check(cert)?;
         Ok(cert.clone())
     })?;
     assert_eq!(certs[0].output, certs[2].output);
-    assert_eq!(
-        certs[1].output,
-        recorder.emit(&[def, user], None, None).unwrap()
-    );
+    assert_eq!(certs[1].output, recorder.emit(&[def, user]).unwrap());
     Ok(())
 }

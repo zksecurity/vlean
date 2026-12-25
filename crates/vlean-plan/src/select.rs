@@ -416,7 +416,7 @@ impl Source {
         progress: Option<&std::sync::atomic::AtomicUsize>,
         unit_usage: &mut Option<(usize, u64)>,
     ) -> Result<vlean_cert::Certificate> {
-        let result = self.recorder.emit(indices, max_rows, progress);
+        let result = self.recorder.try_plan(indices, max_rows, progress);
         let mut cert = result.map_err(|failure| {
             *unit_usage = failure
                 .unit_usage

@@ -145,10 +145,15 @@ impl Recorder {
         self.next = index;
     }
 
-    /// Record one batch on the calling thread, in the supplied order. Use
-    /// a large stack for recursive terms. Keep failure details for adaptive
-    /// splitting and restore the environment even after a capped failure.
-    pub fn emit(
+    /// Record the supplied units in order, without a row budget. Use a
+    /// large stack for recursive terms. All scratch state is rolled back.
+    pub fn emit(&mut self, indices: &[usize]) -> vlean_trace::tc::R<Certificate> {
+        self.try_plan(indices, None, None).map_err(|f| f.error)
+    }
+
+    /// The planner can probe a prospective proof against its own budget.
+    /// Keep diagnostic information so it can attribute and split a failed probe.
+    pub fn try_plan(
         &mut self,
         indices: &[usize],
         max_rows: Option<usize>,

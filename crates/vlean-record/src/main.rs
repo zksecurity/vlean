@@ -5,14 +5,10 @@ use vlean_record::Recorder;
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     ensure!(
-        (3..=4).contains(&args.len()),
-        "usage: vlean-record INPUT.ndjson|- OUTPUT.vreg WORKERS [MAX_ROWS_PER_UNIT]"
+        args.len() == 3,
+        "usage: vlean-record INPUT.ndjson|- OUTPUT.vreg WORKERS"
     );
     let workers = args[2].to_string_lossy().parse()?;
-    let limit = args
-        .get(3)
-        .map(|arg| arg.to_string_lossy().parse())
-        .transpose()?;
     let start = Instant::now();
     let input: Box<dyn Read> = if args[0] == "-" {
         Box::new(std::io::stdin().lock())
@@ -27,7 +23,7 @@ fn main() -> Result<()> {
     drop(metadata);
     eprintln!("Loaded input in {:.3}s", start.elapsed().as_secs_f64());
     let start = Instant::now();
-    let stats = recorder.export(Path::new(&args[1]), workers, limit)?;
+    let stats = recorder.export(Path::new(&args[1]), workers)?;
     eprintln!(
         "Exported {} units, {} unique rules in {} occurrences in {:.3}s",
         stats.units,

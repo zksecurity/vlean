@@ -16,9 +16,8 @@ target/release/examples/overlap /tmp/init.vreg id 1048576
 target/release/examples/replay /tmp/init.vreg 1048576
 ```
 
-The writer takes an NDJSON path or `-` for stdin, a **new** file path, a
-positive number of recording workers and an optional limit on live rule rows
-per admission unit. A refusal stops export. A partial file has no valid footer.
+The writer takes an NDJSON path or `-` for stdin, a **new** file path, and a
+positive number of recording workers. Recording has no row limit. A refusal stops export. A partial file has no valid footer.
 The CLI rejects importer skips and unresolved dependencies. The lower-level
 `Recorder::load` API also serves the planner, which handles skips separately.
 
@@ -32,8 +31,8 @@ records one admission at a time against the preceding declarations, with
 private scratch space. A worker can run ahead by up to 64 queued results and
 waits after reaching 32,768 queued rule occurrences, so it can have at most
 one oversized term in flight. One writer interns the results in export order.
-Large terms can still exhaust memory. The row limit does not bound scratch
-space or serialized size. The temporary lookup index starts in RAM and
+Large terms can still exhaust memory. Reduce the worker count if several large terms
+would otherwise compete for memory. The temporary lookup index starts in RAM and
 spills to a SQLite temporary file at 8,388,608 nodes. Allow room for both
 the output and the scratch index. Only the output is needed for reading.
 
@@ -84,7 +83,7 @@ prove the library.
 
 ```sh
 set -o pipefail
-zstd -dc library.ndjson.zst | target/release/examples/library 8 1000000 > results.jsonl
+zstd -dc library.ndjson.zst | target/release/examples/library 8 > results.jsonl
 python3 crates/vlean-record/examples/summarize.py < results.jsonl > summary.json
 ```
 

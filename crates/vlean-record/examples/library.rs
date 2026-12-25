@@ -10,10 +10,10 @@ fn main() -> Result<()> {
         .skip(1)
         .map(|s| s.parse())
         .collect::<Result<_, _>>()?;
-    let [workers, cap] = args[..] else {
-        eyre::bail!("usage: library WORKERS ROW_LIMIT < INPUT.ndjson")
+    let [workers] = args[..] else {
+        eyre::bail!("usage: library WORKERS < INPUT.ndjson")
     };
-    ensure!(workers > 0 && cap > 0, "expected positive limits");
+    ensure!(workers > 0, "expected positive worker count");
     let start = Instant::now();
     let (recorder, metadata) = Recorder::load(std::io::stdin().lock())?;
     let meta = &metadata.import;
@@ -28,7 +28,6 @@ fn main() -> Result<()> {
             "unsupported": meta.skipped.unsupported,
             "unsafe_or_partial": meta.skipped.unsafe_or_partial,
             "workers": workers,
-            "row_limit": cap,
             "load_s": start.elapsed().as_secs_f64()
         })
     );
@@ -42,14 +41,13 @@ fn main() -> Result<()> {
         .collect();
     recorder.run(&jobs, workers, |r, i| {
         let mut record = json!({"unit": i});
-        match r.emit(&[i], Some(cap), None) {
+        match r.emit(&[i]) {
             Ok(cert) => {
                 record["rows"] = json!(cert.rules.len());
                 record["sample"] = json!(sample_rules(i, cert)?);
             }
             Err(f) => {
-                record["error"] = json!(f.error.to_string());
-                record["limit"] = json!(f.row_limit_hit);
+                record["error"] = json!(f.to_string());
                 record["name"] = json!(r.name(members(&r.declarations()[i])[0]));
             }
         }

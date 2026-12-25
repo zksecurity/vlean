@@ -55,7 +55,7 @@ impl Recorder {
     /// Record every addressable unit. Workers can run ahead on small terms,
     /// but must wait for the writer after filling their row allowance.
     /// The writer interns in export order, independent of scheduling.
-    pub fn export(&self, path: &Path, workers: usize, max_rows: Option<usize>) -> Result<Stats> {
+    pub fn export(&self, path: &Path, workers: usize) -> Result<Stats> {
         let count = self.declarations().len();
         ensure!(
             count > 0 && workers > 0,
@@ -80,7 +80,7 @@ impl Recorder {
                         let mut r = self.worker();
                         let mut pending = 0;
                         for i in (worker..count).step_by(workers) {
-                            let outcome = r.emit(&[i], max_rows, None).map_err(|e| e.error);
+                            let outcome = r.emit(&[i]);
                             pending += outcome.as_ref().map_or(0, |c| c.rules.len());
                             // At most one oversized term and 32k small rows
                             // can be queued per worker. Disconnect cancels both waits.
