@@ -756,6 +756,8 @@ impl Recording {
         self.push_reduction(tc, (a, b, an), ar.unwrap(), inner)
     }
 
+    /// Unfold the head, contracting each argument as soon as the head is a function.
+    /// Beta after the whole spine was rebuilt would carry the later arguments along twice.
     pub(super) fn delta_step(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
         let query = Query::Delta(e);
         if let Some((out, rank)) = self.lookup(query) {
@@ -775,8 +777,8 @@ impl Recording {
         }
         if let ExprNode::App(f, a) = tc.env.store.node(e) {
             let (fp, r) = self.delta_step(tc, f)?;
-            let out = tc.env.store.app(fp, a);
-            let r = self.push(
+            let mid = tc.env.store.app(fp, a);
+            let first = self.push(
                 tc,
                 "red-app",
                 &[
@@ -784,7 +786,7 @@ impl Recording {
                     ("f", f as u64),
                     ("a", a as u64),
                     ("f_prime", fp as u64),
-                    ("e_prime", out as u64),
+                    ("e_prime", mid as u64),
                 ],
                 &[(
                     0,
@@ -792,7 +794,14 @@ impl Recording {
                 )],
                 true,
             )?;
-            return Ok((out, Some(r)));
+            if !matches!(tc.env.store.node(fp), ExprNode::Lam(..)) {
+                return Ok((mid, Some(first)));
+            }
+            let (out, second) = self.beta_step(tc, mid)?;
+            return Ok((
+                out,
+                self.compose(tc, e, mid, out, Some(first), Some(second))?,
+            ));
         }
         self.unfold(tc, e)
     }
