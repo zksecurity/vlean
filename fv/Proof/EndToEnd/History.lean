@@ -1,3 +1,4 @@
+import Proof.K.History.Installation
 import Proof.EndToEnd.Published
 import Proof.EndToEnd.Context
 import Proof.EndToEnd.Soundness
@@ -75,10 +76,10 @@ Projection to the authorized dependencies uses the consumer opening. -/
 structure HistoryRules (key : OracleCircuit) (params : Array F) (log : J0.Log)
     (ids : Assignment) : Prop where
   start : ids.keep [] Core.Admission.empty
-  members : K.History.MemberChecks key
-  arities : K.Slot.checkImportArities key = true
+  packages : Batch.PackageChecks key
+  named : Pins.Named params ids
   batches : ∀ b : Batch key params log, Batch.Backing key params log b.events →
-    b.Conditions ids ∧ b.Install ids ∧ b.FinalTables ids
+    b.Conditions ids ∧ b.PackageInputs ids ∧ b.FinalTables ids
 
 theorem published_of_schedule {params : Array F} {core : J0.Digest} {earlier : List J0.Digest}
     (layout : Layout key) (setup : K.History.Setup params (logOf p seen))
@@ -88,11 +89,14 @@ theorem published_of_schedule {params : Array F} {core : J0.Digest} {earlier : L
     (rules : HistoryRules key params (logOf p seen) ids) :
     ∃ ds Γ, K.History.Admitted ids (logOf p seen) ds Γ ∧ ¬Fresh Γ (ids.slot e.address) ∧
       ∀ d ∈ core :: earlier, K.History.Serves ids (logOf p seen) ds d := by
+  have members := rules.packages.nested.members
+  have arities := rules.packages.nested.arities
   obtain ⟨ds, Γ, history, serves⟩ := order.interpret layout.keys rules.start
-    (K.History.batchStep layout setup rules.members rules.arities fun b backing => by
-      obtain ⟨conditions, install, tables⟩ := rules.batches b backing
+    (K.History.batchStep layout setup members arities fun b backing => by
+      obtain ⟨conditions, inputs, tables⟩ := rules.batches b backing
+      have install : b.Install ids := b.install_of_packages ids layout setup rules.packages backing rules.named inputs
       exact ⟨conditions, install, tables,
-        b.exports_of_install layout setup rules.members (J0.functional_logOf _ _) conditions install⟩)
+        b.exports_of_install layout setup members (J0.functional_logOf _ _) conditions install⟩)
   have entry := serves core List.mem_cons_self (List.suffix_refl _) history (K.History.agrees_self _)
   exact ⟨ds, Γ, history, statement.used (entry.read setup.good opening), serves⟩
 

@@ -1,3 +1,4 @@
+import Proof.K.Slot.FamilyIds
 import Proof.K.History.Direct
 import Proof.K.History.NestedPackage
 import Proof.K.History.Quotient
@@ -15,6 +16,7 @@ variable {key : OracleCircuit} {params : Array F} {log : Log} (b : Batch key par
   (ids : Assignment) {ds : List Declaration} {Γ : Context} {limit n : Nat}
 
 structure PackageChecks (key : OracleCircuit) : Prop where
+  interfaces : Slot.FamilyIds.Checks key
   spans : Quotient.checkSpans key = true
   staged : StagedChecks key
   direct : Direct.Checks key
@@ -52,9 +54,10 @@ structure PackageInputs (ids : Assignment) : Prop where
 
 theorem step_of_packages (layout : Layout key) (setup : Setup params log) (checks : PackageChecks key)
     (backed : Backing key params log b.events) (named : EndToEnd.Pins.Named params ids)
-    (families : b.FamilyIds) (inputs : b.PackageInputs ids)
+    (inputs : b.PackageInputs ids)
     (cut : b.Cut limit) (reaches : n < limit ∨ limit = 2 ^ 28 ∧ n = limit) :
     b.StepAt ids limit n := by
+  have families : b.FamilyIds := b.familyIds layout setup checks.nested.identity.names checks.interfaces
   have le : n ≤ limit := reaches.elim Nat.le_of_lt (fun h => h.2.le)
   apply b.stepAt_of_grouped layout setup checks.nested.members checks.spans named inputs.quotient le
   intro ds Γ valid imports before past x air need
@@ -72,8 +75,8 @@ theorem step_of_packages (layout : Layout key) (setup : Setup params log) (check
 
 theorem install_of_packages (layout : Layout key) (setup : Setup params log)
     (checks : PackageChecks key) (backed : Backing key params log b.events)
-    (named : EndToEnd.Pins.Named params ids) (families : b.FamilyIds)
+    (named : EndToEnd.Pins.Named params ids)
     (inputs : b.PackageInputs ids) : b.Install ids :=
-  install_of_steps (b.step_of_packages ids layout setup checks backed named families inputs)
+  install_of_steps (b.step_of_packages ids layout setup checks backed named inputs)
 
 end VLean.K.History.Batch
