@@ -65,7 +65,10 @@ theorem packed_step {i : Nat} (lt : i < stepCount) :
 
 /-- Evaluate a number before passing it on. Without this step the kernel would
 substitute the unevaluated number, and the terms it caches would keep growing. -/
-def force {α : Type} (n : Nat) (f : Nat → α) : α := Nat.rec (f 0) (fun k _ => f (k + 1)) n
+def force {α : Type} (n : Nat) (f : Nat → α) : α :=
+  match n with
+  | 0 => f 0
+  | k + 1 => f (k + 1)
 
 theorem force_eq {α : Type} (n : Nat) (f : Nat → α) : force n f = f n := by
   cases n <;> rfl
@@ -106,10 +109,16 @@ private theorem preimage_absorb (replay : ExportCore.SetupReplay arena params lo
         exact ih found (.step step rest)
       · cases found
 
-/-- A computed preimage is the one that the shared log opens. -/
+/-- A computed preimage is a chain of compressions in the shared log. -/
+theorem preimage_logged (replay : ExportCore.SetupReplay arena params log)
+    {fuel n : Nat} {xs : List Nat} (found : preimage fuel n [] = some xs) :
+    Absorb log J0.zero (xs.map fun i => (arena i).toList) (arena n).toList :=
+  preimage_absorb replay found .done
+
+/-- Without a collision it is the one that the shared log opens. -/
 theorem preimage_blocks (replay : ExportCore.SetupReplay arena params log) (good : ¬Bad log)
     {fuel n : Nat} {xs : List Nat} (found : preimage fuel n [] = some xs) :
     blocks log (arena n).toList = xs.map fun i => (arena i).toList :=
-  blocks_of_absorb good (preimage_absorb replay found .done)
+  blocks_of_absorb good (preimage_logged replay found)
 
 end VLean.EndToEnd.ReservedPoints

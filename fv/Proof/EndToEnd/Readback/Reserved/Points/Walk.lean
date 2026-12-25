@@ -120,7 +120,8 @@ def matchesExpr (names : NameTable) (ps : List ConLeche.Name) : ConLeche.Expr â†
         (matchesExpr names ps a x && (matchesExpr names ps b y && (matchesExpr names ps c z && true)))
     | _ => false
   | .proj c j a, n => match view n with
-    | some (t, i, [x, y]) => Nat.beq t 23 && (named names x c && (Nat.beq i j && (matchesExpr names ps a y && true)))
+    | some (t, i, [x, y]) => Nat.beq t 23 &&
+        (named names x c && (Nat.beq i j && (matchesExpr names ps a y && true)))
     | _ => false
   | .lit (.natVal m), n => match opening n with
     | some [h] => decide ((headAt h).map Prod.fst = some 24) && decide (natAt h = some m)
