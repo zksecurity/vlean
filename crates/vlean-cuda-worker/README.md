@@ -37,13 +37,13 @@ CUDA_VISIBLE_DEVICES=0 target/release/vlean-cuda-worker "$out/streamed" \
     --stream "$out/input.vreg" "$input" 29696 46080
 ```
 
-The planner hands over one replayed certificate at a time and may plan the next batch during proving. Keep additional host memory free for planning. This mode has one witness in flight regardless of `VLEAN_GPU_PREPARE_JOBS`. The output directory must be new. After the planner seals it with `plan.sha256`, the ordinary `--recursive` command can resume from disk. If the run failed before sealing, start in a new directory. No publication can be produced from an unsealed plan.
+The planner hands over the replayed certificate and the rows it built for sizing. The worker packs those rows once. When the current witness and the next planning reservation fit the host budget together, planning and proving overlap. Otherwise the planner waits for the proof. The `stream_admission` events show both estimates in MiB. This mode has one witness in flight regardless of `VLEAN_GPU_PREPARE_JOBS`. The output directory must be new. After the planner seals it with `plan.sha256`, the ordinary `--recursive` command can resume from disk. If the run failed before sealing, start in a new directory and append `--reuse "$out/streamed"` to the new stream command to import matching K proofs. Even an unsealed directory can supply proofs. The worker checks their public roots and verifies each proof before reuse. No publication can be produced from an unsealed plan.
 
 ## Size and schedule batches
 
 Choose a registry partition size large enough for sharing. A batch stays within one partition and contains whole units. For a small export use `all`. For larger ones, start with 2,048 or 4,096 units per partition and measure. The planner tries large contiguous prefixes and shrinks them as needed. Its fit tests cover padded trace sizes, interaction bounds, the Link boundary and separate host and device estimates. Budget values are MiB. They include reserves for fixed costs. They are estimates and do not enforce an operating system memory limit. Planning can transiently hold several certificates. Leave additional headroom.
 
-The worker defaults to one witness at a time. To overlap host work for adjacent batches, set `VLEAN_GPU_PREPARE_JOBS=2` on the worker. The sum of their estimated host reservations must fit the plan's host budget. Device proofs still execute sequentially, with one resident key per active proof stage. Large batches can consume the whole reservation. Compare wall times on the same plan, because durations of concurrent jobs overlap.
+The offline worker defaults to one witness at a time. To overlap host work for adjacent batches, set `VLEAN_GPU_PREPARE_JOBS=2` on the worker. The sum of their estimated host reservations must fit the plan's host budget. Device proofs still execute sequentially, with one resident key per active proof stage. Large batches can consume the whole reservation. Compare wall times on the same plan, because durations of concurrent jobs overlap.
 
 The current planner requires an empty base and complete coverage. It stops on unsupported input or a single unit that exceeds the budget. It does not divide units, drop declarations, or retry on CPU. Registry boundaries and different legal batch layouts can change the publication root.
 
@@ -60,12 +60,19 @@ CUDA_ARCH=120 cargo clippy --release --locked -p vlean-cuda-worker \
 cargo test --release --locked -p vlean-gpu-witness -p vlean-gpu-plan
 ```
 
-The script uses four PhaseA batches, checks every proof's reuse and hash, optionally damages one cache entry, then verifies a claim and tests a wrong address. Use `--cli` to point at a previously built verifier. `VLEAN_CHECK_DEVICE_TRACE=1` enables per-cell comparison of the three device-generated kernel tables against the host reference. Leave it unset for timing.
+The script uses four PhaseA batches, checks every proof's reuse and hash, optionally damages one cache entry, then verifies a claim and tests a wrong address. Use `--cli` to point at a previously built verifier. The default worker expands every active K matrix on CUDA. `VLEAN_CHECK_DEVICE_TRACE=1` compares the cells, public values and Poseidon2 requests with an additional host witness. Leave it unset for timing. To diagnose a device mismatch, `VLEAN_GPU_EXPAND=0` builds ordinary tables on the host while keeping Poseidon2, range tables and proving on the GPU. There is no automatic fallback.
 
-The worker emits JSON lines. `kernel_witness` measures host stages. `poseidon_trace` and `range_trace` are part of upload. `cuda_kernel` and `cuda_recursion` report device allocations. Driver and pool reservations can raise the sampled VRAM peak. `cuda_run` covers the kernel stage and `cuda_recursion_run` covers recursion. Time the entire process to include CUDA startup.
+The worker emits JSON lines. `kernel_witness` measures host stages. `device_witness` measures expansion and lookup assignment within upload. `poseidon_trace` and `range_trace` are part of upload. `cuda_kernel` and `cuda_recursion` report device allocations. Driver and pool reservations can raise the sampled VRAM peak. `cuda_run` covers the offline kernel stage, `cuda_stream` covers the combined planner and kernel stage and `cuda_recursion_run` covers recursion. Time the entire process to include CUDA startup.
 
 ## Multiple devices
 
-The `cuda` feature alone supports K proofs. To distribute them, use a separate plan copy per device and run `CUDA_VISIBLE_DEVICES=0 vlean-cuda-worker COPY_0 --shard 0/2` and `CUDA_VISIBLE_DEVICES=1 vlean-cuda-worker COPY_1 --shard 1/2`. A hash of the proof key assigns each batch. Duplicate keys stay on one device. The assignment can be uneven. Account for aggregate host RAM and thread use.
+Use the shard launcher on a sealed plan. Each worker sees one device from process startup. This example allows four concurrent 46,080 MiB worker reservations. Set the total to fit the host, including any container limits. Budget Rayon threads per worker.
 
-Collect the expected `kernel/*.proof` files in one complete plan and run the worker with `--recursive` there. It verifies all cached K proofs, builds any missing ones and proves Link and Join. Collection is manual. Only single-device hardware has been benchmarked.
+```sh
+RAYON_NUM_THREADS=16 python3 scripts/prove-cuda-shards.py "$out/work" \
+    --devices 0,1,2,3 --host-mib 184320 --recursive
+```
+
+The launcher holds the parent lock, hard-links inputs into separate shard directories and collects verified K proofs. A hash of the proof key assigns each batch. Duplicate keys stay on one device. The layout can be uneven. Recursion runs on the first device after collection. The `cuda` feature alone supports K proofs. Use `cuda-recursion` for `--recursive`.
+
+To exercise the same workflow on one card, pass `--devices 0 --shards 4`. This was tested on a single 5090, including a second run with identical proof hashes. Concurrent physical devices have not been benchmarked.

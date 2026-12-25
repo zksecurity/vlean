@@ -6,8 +6,8 @@ See the [build and run instructions](../crates/vlean-cuda-worker/README.md) and 
 
 1. **Record.** The shared `vlean-record` producer writes the registry of derivations, roots and partitions. The GPU planner checks the digest of the original NDJSON export.
 2. **Plan.** `vlean-gpu-plan` chooses contiguous ranges of whole admission units, lowers them into certificates, replays the chosen certificates and writes boundary openings. It builds a tree of Link and Join jobs. A plan starts at the empty root and covers the export. An oversized unit, unsupported input or missing dependency stops the plan.
-3. **Generate witnesses.** `vlean-gpu-witness` normalizes IDs, computes digests and creates compact rows and records on the host. A batch produces a matrix of field elements for each active AIR and its public values. Matrix dimensions, AIR indices, lookup multiplicities, rotations and padding are fixed by the circuit.
-4. **Prove.** `vlean-cuda-worker` sends the host matrices to the device and generates three kernel tables on CUDA. It runs the OpenVM CUDA prover for K, Link, J0 and J, keeping the key and child commitments resident for each active stage. It checks the kernel pin, planned shapes and public values. Every proof must verify on the host before the worker publishes it to the cache.
+3. **Generate witnesses.** `vlean-gpu-witness` normalizes IDs, computes digests and creates compact rows and records on the host. For a streamed run it retains the compact rows of accepted candidates and packs those directly. A batch produces a matrix of field elements for each active AIR and its public values. Matrix dimensions, AIR indices, lookup multiplicities, rotations and padding are fixed by the circuit.
+4. **Prove.** `vlean-cuda-worker` uploads packed row inputs, record indices and values, then generates all active kernel matrices on CUDA. It runs the OpenVM CUDA prover for K, Link, J0 and J, keeping the key and child commitments resident for each active stage. It checks the kernel pin, planned shapes and public values. Every proof must verify on the host before the worker publishes it to the cache.
 5. **Publish.** The GPU planner checks the original export, reconstructs the publication and authenticates the final proof with the local verifier. The CPU CLI can independently check claims against the strict publication.
 
 The CPU CLI, planner, witness generator, circuit definitions, keys and verifier are unchanged from the base branch. Neither GPU binary depends on `vlean-plan` or `vlean-prove` at runtime. The GPU planner's test suite uses `vlean-prove` as an independent witness oracle. The CPU CLI has no CUDA dependency.
@@ -17,8 +17,9 @@ The CPU CLI, planner, witness generator, circuit definitions, keys and verifier 
 | Work | Execution |
 | --- | --- |
 | Certificate replay, normalization, stores and rules | Host |
-| Ordinary kernel tables and generated scope and axiom tables | Host |
-| Non-range lookup counting and assignment | Host, parallel with deterministic provider selection |
+| Scope, union and subset messages that determine row counts | Host |
+| Ordinary K matrices including the scope and axiom tables | Device |
+| Non-range lookup counting and assignment | Device, with deterministic provider selection |
 | Kernel Poseidon2 table | Device, from distinct compression requests |
 | Kernel Range16 and Range12 lookups and tables | Device, from the other device matrices and the verifying key |
 | Recursive verifier traces for Link, J0 and J | Device, with host preflight |
@@ -27,11 +28,15 @@ The CPU CLI, planner, witness generator, circuit definitions, keys and verifier 
 
 The device writes field elements column by column into the matrices consumed by the prover. Each distinct Poseidon2 input takes a 100-byte request. CUDA fills the 301 columns, including padding, and checks claimed outputs for nonzero multiplicities. For the ranges, small programs compiled from the verifying key evaluate the lookup expressions. CUDA accumulates counts and emits the two fixed-height matrices. In normal mode the host skips those requests and matrices. Differential mode builds the reference too and compares every cell.
 
-On the one-batch Init prefix, the device built 524,288 × 301 Poseidon2 cells and 139,264 range cells out of 745,298,484 kernel cells. That is 21.2% by cell count. It measures neither runtime share nor the proportion of recursive traces on CUDA.
+For ordinary matrices, programs derived from the circuit and verifying key expand each row and evaluate lookup messages. CUDA accumulates counts and assigns each to the first eligible provider in AIR, row and interaction order. The device message table uses a fingerprint and a separate weighted checksum. Detected collisions trigger a retry with a different seed. This matching is probabilistic. A bad witness must still pass the original verifier. A missing provider can fail generation even if the missing counts would cancel.
+
+On the one-batch Init prefix the device generated 207 ordinary matrices plus Poseidon2 and both range tables, covering all 745,298,484 kernel cells. A differential run compared all of them against the host. Normalization, hashing the certificate, preparing row inputs, the final ordering of Poseidon2 requests and recursive preflight remain host work.
 
 ## Scheduling
 
-The planner uses actual padded heights and interaction counts for candidate batches. It checks the key's height and interaction constraints, host and device memory estimates and Link capacity. A search can stop near a limit, so the accepted prefix need not be the absolute largest one. Registry partitions are hard boundaries. The host model reserves 2 GiB plus 28 bytes per padded cell. The device model adds a 2 GiB reserve to OpenVM's estimate. Both are heuristics. The planner's transient memory and GPU driver allocations require separate headroom.
+The planner uses actual padded heights and interaction counts for candidate batches. It checks the key's height and interaction constraints, host and device memory estimates and Link capacity. A search can stop near a limit, so the accepted prefix need not be the absolute largest one. Registry partitions are hard boundaries. The host model reserves 2 GiB plus 18 bytes per padded cell. Streaming separately reserves 14 bytes per estimated capacity cell for concurrent planning. The device model adds a 2 GiB reserve to OpenVM's estimate. Both are heuristics. The planner's transient memory and GPU driver allocations require separate headroom.
+
+In a streamed run the planner hands over one replayed batch at a time and seals the plan only after checking coverage. A rendezvous limits the number of active witnesses to one. If both estimates do not fit, the planner waits for the worker.
 
 A single process owns a device. Host preparation may run ahead only while its estimated reservations fit the host budget. Device work is sequential. A valid cached proof skips preparation. Requests for the same provider are resolved in AIR, row and interaction order. A failure prevents publication of a new proof for that job. Earlier complete proofs remain reusable.
 
@@ -43,13 +48,13 @@ The host had a Ryzen 9 7900, 16 Rayon threads and one RTX 5090 reporting 32,607 
 
 The matched plan had 3,450 units and 3,917 declarations. Each worker read the same certificate and boundary, built one kernel proof, one Link and one J0 lift, and checked its proofs. The CPU baseline was a benchmark driver using the original CPU prover on that plan. It bypassed the production CPU scheduler. Both publications had the same root. The independent verifier accepted the axiom-free `Subtype` claim and rejected the wrong address.
 
-| Measured stage | CPU (s) | GPU pipeline (s) |
-| --- | ---: | ---: |
-| Kernel trace preparation on the host | 15.57 | 6.71 |
-| Kernel proving call | 20.94 | 0.70 |
-| Complete worker including startup, upload, recursion, checks and I/O | 46.66 | 13.63 |
+| Measured stage | CPU (s) | CUDA with ordinary host matrices (s) | CUDA with all K matrices on device (s) |
+| --- | ---: | ---: | ---: |
+| Kernel preparation on the host | 15.57 | 6.71 | 2.94 |
+| Kernel proving call | 20.94 | 0.70 | 0.79 |
+| Complete worker including startup, upload, recursion, checks and I/O | 46.66 | 13.63 | 9.76 |
 
-The worker speedup was 3.42×. A separate fresh run took 14.18 s for planning, 14.45 s for the worker and 2.53 s for publication, or 31.16 s from the registry. Recording the original prefix took 3.96 s separately. Neither run establishes a speedup for the entire CPU CLI.
+The matched worker speedup was 4.78×. Device expansion and lookup assignment took 0.09 and 0.14 s within upload. A separate streamed run took 16.10 s for planning and proving together and 2.54 s for publication, or 18.64 s from the registry. Recording the original prefix took 3.96 s separately. These runs do not establish a speedup for the entire CPU CLI.
 
 ### Mathlib export prefix
 
@@ -65,9 +70,17 @@ Larger batches reduced duplicate work and recursion. The smallest proof count di
 
 After compacting the host rows and moving range evaluation to CUDA, the five-batch plan took 44.94 s with one preparation job and 33.44 s with two. The latter run used 12,040 MiB peak host RSS and 9,728 MiB sampled VRAM. Planning took 48.96 s and publication 5.56 s, giving 87.96 s from the registry. A separate two-batch run with cell-by-cell differential checks enabled passed at 18,400 MiB sampled VRAM. Two logical shards were also exercised sequentially on the same physical GPU, followed by recursion and independent verification.
 
+With all K matrices generated on CUDA, the five-batch worker took 19.51 s with two host preparation jobs. The two-batch worker took 26.05 s with one. Both the layout and concurrency changed, so the difference cannot be attributed to batch size alone. The streamed five-batch run took 46.33 s for planning and proving together plus 5.56 s for publication, or 51.89 s from the registry. It produced the same root as offline proving of the five-batch plan.
+
+### Large declarations
+
+We checked claims for the actual target declarations against their dependency-closed exports. The Init string-decoding proof, `TensorProduct.AlgebraTensorModule.rTensor_tensor` and `Coalgebra.TensorProduct.assoc._proof_2` used an explicit allowlist of `propext` and `Quot.sound`. `Algebra.TensorProduct.map_ker` additionally required `Classical.choice`. The independent CLI rejected a wrong address for each.
+
+The coalgebra run covered 2,646 declarations, 4.99 billion padded cells and three K proofs. Its largest K contained 1,966,908,094 cells. Peak sampled device memory was 24,988 MiB. The planner and GPU worker together took 106.27 s and publication took 3.11 s. Other small acceptance checks ran on the machine during this test. Assembly and shape measurement across candidate batches consumed 43.28 s and 36.26 s respectively.
+
 ## Remaining work
 
-- Profile the remaining host lookups by bus. Move the highest-cost expressions and their provider assignment to the device, preserving field arithmetic, row rotations and the exact first eligible provider.
-- Expand more AIRs directly from compact row inputs. Compare each new device table cell by cell against the independent CPU witness before removing its host copy.
-- Reduce duplicate work between planning and witness generation. The planner currently builds temporary rows to measure candidates. Planning completes before proving begins. A future streaming implementation must preserve the final plan digest, export coverage and proof-cache checks.
-- Measure full-library fit and planner memory on a larger disk. A failure on one oversized unit still aborts the plan. No full Init, full Mathlib or physical multi-device result is claimed here.
+- Reduce repeated decoding and assembly when testing neighboring cuts. Profile planner memory on whole libraries.
+- Measure parallel planning of independent partitions while retaining ordered placement and bounded host reservations.
+- Measure simultaneous devices and uneven shard workloads. The current launcher runs recursion on one GPU.
+- A single oversized unit still aborts planning. These tests cover prefixes and dependency closures. They do not establish full Init, Mathlib or RH throughput.
