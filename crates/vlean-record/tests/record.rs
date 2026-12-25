@@ -91,6 +91,8 @@ fn repeated_imports_survive_reordering_and_failed_probes() -> Result<()> {
     let actual = recorder.emit(&all)?;
     vlean_refcheck::check(&actual)?;
     assert_eq!(actual, expected);
+    recorder.release_scratch();
+    assert_eq!(recorder.emit(&all)?, expected);
     Ok(())
 }
 

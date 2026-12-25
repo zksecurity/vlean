@@ -109,6 +109,7 @@ impl Recorder {
     }
 
     pub fn release_scratch(&mut self) {
+        self.reuse = DerivationCache::default();
         self.env.store.release_empty_scratch_indices();
     }
 
