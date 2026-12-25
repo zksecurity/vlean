@@ -41,26 +41,48 @@ expressions across admissions. It compares expression IDs and universe
 contexts within the same input arena and export. Scratch expressions are
 never eligible. The writer also reuses each rule's field layout across roots.
 
-A worker can run ahead by up to 64 queued results and
-waits after reaching 32,768 queued rule occurrences, so it can have at most
-one oversized term in flight. One writer interns the results in export order.
-Large terms can still exhaust memory. Reduce the worker count if several large terms
-would otherwise compete for memory. Workers also replay each certificate to find
-out which earlier row provided each premise.
+## Parallel export
 
-New records first go to a scratch file, since the field widths are only known at
-the end. A last pass moves them to their tables and frees the scratch file as it
-goes. A lookup index of 256 hash tables finds repeated records. The tables start
-in RAM and take at most 256 MiB there. Each moves to a memory-mapped file as it
-grows, after about 12.6 million records in total. The kernel can reclaim the
-mapped pages, but lookups are random, so recording slows down once the index no
-longer fits in free memory. The index takes 21 to 43 bytes per record, plus one
-table during growth. Its space is reserved in advance, so a full disk stops the
-export with an error. A copy-on-write filesystem may not honor that reservation.
+Each worker takes the next unclaimed unit, records it and replays its
+certificate to find the providers of its premises. It interns records directly
+in the shared index. The index has 4,096 independently locked partitions. A
+worker caches recent exact matches locally. A hash or a 32-bit tag only picks
+candidates. Reuse requires equality of the complete keys.
 
-Both are unnamed files in the directory of the output and disappear when the
-writer exits. Allow room there for the output, the index and a scratch file of
-about the size of the output. Only the output is needed for reading.
+Workers intern providers before consumers. They use temporary handles for
+references and record the earliest use of each handle in input order. For
+example, if unit 50 finishes before unit 20 and both need the same derivation,
+unit 20 still determines its position in the file. The writer stages both
+candidates and keeps the earliest. Mutually dependent rows are interned together.
+
+After recording, the exporter releases the lookup index. It counts first uses
+in consecutive ranges of the input, computes their starting offsets, and assigns
+final IDs in parallel. It resolves lists by their final contents, measures column
+widths and writes disjoint ranges of each table. The SHA-256 footer covers the
+file in byte order. No worker partition or temporary handle appears in the file.
+
+Set `VLEAN_RECORD_PROGRESS=1` to print the number of completed units, the length
+of the completed input prefix, and elapsed time by stage. Worker seconds add
+the elapsed times of concurrent workers and can exceed wall time. The clock
+for final output starts after the recording workers finish.
+
+### Memory and scratch storage
+
+The exporter uses the memory available after import, including Linux cgroup v2
+limits when visible. It budgets 40% for resident index slots. The index uses
+eight bytes per slot, with spare capacity for growth. Beyond the budget, tables
+can use files backed by the OS page cache. Key bytes spill to an append-only
+file. The remaining scratch files hold temporary handle mappings and staged
+records. They live in the output directory and are unlinked immediately. Only
+the finished graph is needed for reading.
+
+The scheduler delays new admissions when the estimated memory of active
+certificates reaches 20% of the starting headroom, using 2 KiB per live row.
+This estimate does not cap total memory. Units already running may grow, and
+a single large declaration must still fit. Reduce the worker count if several
+large declarations compete for memory. Leave room on disk for concurrent
+scratch files and the output. A copy-on-write filesystem may not honor space
+reservations for mapped scratch files.
 
 ## Theorem witnesses
 
