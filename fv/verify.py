@@ -4394,6 +4394,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Family.RecData.kRow_of_recK",
         ],
         "Proof.K.Nested.Formation.SourceGroup.Groups": [
+            "VLean.K.Nested.Formation.SourceGroup.bound_eq",
             "VLean.K.Nested.Formation.SourceGroup.absorb_unique",
             "VLean.K.Nested.Formation.SourceGroup.MemberAddress.eq",
             "VLean.K.Nested.Formation.SourceGroup.MemberAddress.unique",
@@ -4439,7 +4440,12 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Nested.Formation.SourceGroup.Witness.first_address",
             "VLean.K.Nested.Formation.SourceGroup.Witness.second_address",
             "VLean.K.Nested.Formation.SourceGroup.Witness.hypotheses_satisfiable",
-            "VLean.K.Nested.Formation.SourceGroup.Witness.single_needed",
+            "VLean.K.Nested.Formation.SourceGroup.Witness.first_bound",
+            "VLean.K.Nested.Formation.SourceGroup.Witness.second_bound",
+            "VLean.K.Nested.Formation.SourceGroup.Witness.families",
+            "VLean.K.Nested.Formation.SourceGroup.Witness.homed",
+            "VLean.K.Nested.Formation.SourceGroup.Witness.addresses",
+            "VLean.K.Nested.Formation.SourceGroup.Witness.structural_insufficient",
         ],
         "Proof.K.Nested.Publication.Determinism": [
             "VLean.K.Nested.Publication.Commits.same",
@@ -5468,8 +5474,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.AxiomSets.Staged.rhs_below",
         ],
         "Proof.K.History.Groups": [
-            "VLean.K.History.Groups.consistent_of_groups",
-            "VLean.K.History.Groups.groups_iff",
+            "VLean.K.History.Groups.groups_of_bound",
         ],
         "Proof.K.History.Groups.Observed": [
             "VLean.K.History.Groups.observed",
@@ -5477,6 +5482,8 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.History.Groups.Observed.answers",
         ],
         "Proof.K.History.Groups.Table": [
+            "VLean.K.History.Groups.Observed.roots_eq",
+            "VLean.K.History.Groups.consistent_of_bound",
             "VLean.K.History.Groups.Observed.structure_eq",
             "VLean.K.History.Groups.groups_of_consistent",
         ],
@@ -6751,6 +6758,41 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.Selection.Nested.Walk.image_fits",
             "VLean.EndToEnd.Selection.Nested.Walk.row_fits",
         ],
+        "Proof.EndToEnd.Solution": [
+            "VLean.EndToEnd.StaticChecks.production_eq",
+            "VLean.EndToEnd.production_soundness",
+        ],
+        "Proof.EndToEnd.Selection.Nested": [
+            "VLean.EndToEnd.Selection.nested_replay",
+        ],
+        "Proof.EndToEnd.Selection.Nested.Funding": [
+            "VLean.EndToEnd.Selection.Nested.nat_funded",
+            "VLean.EndToEnd.Selection.Nested.string_funded",
+        ],
+        "Proof.EndToEnd.Selection.Nested.Paid": [
+            "VLean.EndToEnd.Selection.Nested.safe_of_requests",
+        ],
+        "Proof.EndToEnd.Selection.Nested.Paid.Infer": [
+            "VLean.EndToEnd.Selection.Nested.Paid.lits_of_instantiate1",
+            "VLean.EndToEnd.Selection.Nested.Paid.lits_of_instantiateList",
+            "VLean.EndToEnd.Selection.Nested.Paid.safe_of_lits",
+            "VLean.EndToEnd.Selection.Nested.Paid.safe_of_subst",
+            "VLean.EndToEnd.Selection.Nested.Paid.infer_step",
+            "VLean.EndToEnd.Selection.Nested.Paid.lams_step",
+            "VLean.EndToEnd.Selection.Nested.Paid.lits_atHeight",
+            "VLean.EndToEnd.Selection.Nested.Paid.safe_of_infer",
+        ],
+        "Proof.EndToEnd.Selection.Nested.PinTypes": [
+            "VLean.EndToEnd.Selection.Nested.final_before",
+            "VLean.EndToEnd.Selection.Nested.Funded.typed",
+            "VLean.EndToEnd.Selection.Nested.selected_pins",
+            "VLean.EndToEnd.Selection.Nested.nat_paid",
+            "VLean.EndToEnd.Selection.Nested.string_paid",
+        ],
+        "Proof.EndToEnd.Selection.Nested.Replay": [
+            "VLean.EndToEnd.Selection.Nested.nested_cut",
+            "VLean.EndToEnd.Selection.Nested.replay_of_safe",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
@@ -7064,6 +7106,20 @@ def check_proof_theorems(extra, sandboxed):
               for module, names in theorems.items()]
     script = f"import Lean\n{imports}\n\n" + """
 open Lean Elab Command
+
+-- Check the result type independently, then run the loader on the actual export.
+-- Failure to return a certified system must fail the build.
+open VLean.EndToEnd in
+example : Option { sys : System // production = some sys ∧ Soundness.{0} sys } :=
+  certifiedProduction
+#guard VLean.EndToEnd.certifiedProduction.{0}.isSome
+
+run_cmd do
+  let allowed := #[``propext, ``Quot.sound, ``Classical.choice]
+  for name in [``VLean.EndToEnd.StaticChecks.load, ``VLean.EndToEnd.certifiedProduction] do
+    let unexpected := (← collectAxioms name).filter (fun ax => !allowed.contains ax)
+    unless unexpected.isEmpty do
+      throwError "{name} depends on unpermitted axioms {unexpected}"
 """
     for offset in range(0, len(checks), 64):
         script += """
