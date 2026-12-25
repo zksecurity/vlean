@@ -68,6 +68,34 @@ theorem PackageChecks.evidence (checks : PackageChecks key) : EvidenceChecks key
 theorem PackageChecks.directEvidence (checks : PackageChecks key) : Direct.EvidenceChecks key :=
   ⟨checks.direct, checks.directHeader, checks.parents, checks.interfaces, checks.nested.arities⟩
 
+/-- These facts describe the checked rows before deciding whether to reuse
+an earlier declaration or to admit the block for the first time. -/
+def OrdinaryRows (B : Core.Families.Block) : Prop :=
+  BlockEvidence ids log B ∧ FamilyFields ids log B ∧ FamilyRules b ids B ∧
+  Reuse.Placed b ids ⟨B, []⟩
+
+theorem direct_rows (layout : Layout key) (setup : Setup params log) (checks : PackageChecks key)
+    (s : Direct.Decoded b ids) : b.OrdinaryRows ids s.block := by
+  have counts : b.CountsRules := b.countsRules layout setup checks.recFields checks.contributions
+  have e := s.evidence layout setup checks.directEvidence
+  have f := s.fields layout setup checks.directEvidence checks.dataFields checks.recFields
+  have t := s.rules layout setup checks.directEvidence checks.contributions counts
+  obtain ⟨ls, slots⟩ := Reuse.direct_reuse layout setup checks.directEvidence s
+  have block : Reuse.Placed b ids ⟨s.block, []⟩ := ⟨.ordinary e f ls t, slots⟩
+  exact ⟨e, f, t, block⟩
+
+theorem staged_rows (layout : Layout key) (setup : Setup params log) (checks : PackageChecks key)
+    {i r es} (row : Family.Seal.Row key params b.w.publicValues b.w.traces b.events Family.Seal.group i r)
+    (sealed : Family.Seal.Block key params b.w.publicValues (b.localReader ids) b.w.traces b.events r es) :
+    b.OrdinaryRows ids (b.familyBlock ids r es) := by
+  have counts : b.CountsRules := b.countsRules layout setup checks.recFields checks.contributions
+  have e := b.staged_evidence ids layout setup checks.evidence row sealed
+  have f := b.staged_fields ids layout setup checks.evidence checks.dataFields checks.recFields row sealed
+  have t := b.sealed_rules ids layout checks.interfaces.sealed checks.contributions counts sealed
+  obtain ⟨ls, slots⟩ := Reuse.staged_reuse layout setup checks.evidence row sealed
+  have block : Reuse.Placed b ids ⟨b.familyBlock ids r es, []⟩ := ⟨.ordinary e f ls t, slots⟩
+  exact ⟨e, f, t, block⟩
+
 /-- At the last cut, include exports even when no later row in this batch
 asks for them. At a point declaration use only strictly earlier ranks. -/
 structure Prefix (ids : Assignment) (ds : List Declaration) (Γ : Context) (limit n : Nat) :
@@ -162,11 +190,7 @@ theorem step_of_packages (layout : Layout key) (setup : Setup params log) (check
     intro kind
     apply Direct.direct_package layout setup checks.direct backed named families valid x kind need le
     intro s served rank _
-    have e := s.evidence layout setup checks.directEvidence
-    have f := s.fields layout setup checks.directEvidence checks.dataFields checks.recFields
-    have t := s.rules layout setup checks.directEvidence checks.contributions counts
-    obtain ⟨ls, slots⟩ := Reuse.direct_reuse layout setup checks.directEvidence s
-    have block : Reuse.Placed b ids ⟨s.block, []⟩ := ⟨.ordinary e f ls t, slots⟩
+    obtain ⟨e, f, t, block⟩ := b.direct_rows ids layout setup checks s
     refine (block.fresh_or_covered layout setup checks.reuse valid placed (.ordinary rfl)).imp_right ?_
     intro fresh
     exact ⟨inputs.direct front need s served rank fun entry hit =>
@@ -179,11 +203,7 @@ theorem step_of_packages (layout : Layout key) (setup : Setup params log) (check
     intro i r es row sealed rank
     have keyChecks : EndToEnd.Recursors.StagedKey key :=
       ⟨checks.stagedHeader, checks.staged.assembly.seal_, checks.interfaces.inventory⟩
-    have e := b.staged_evidence ids layout setup checks.evidence row sealed
-    have f := b.staged_fields ids layout setup checks.evidence checks.dataFields checks.recFields row sealed
-    have t := b.sealed_rules ids layout checks.interfaces.sealed checks.contributions counts sealed
-    obtain ⟨ls, slots⟩ := Reuse.staged_reuse layout setup checks.evidence row sealed
-    have block : Reuse.Placed b ids ⟨b.familyBlock ids r es, []⟩ := ⟨.ordinary e f ls t, slots⟩
+    obtain ⟨e, f, t, block⟩ := b.staged_rows ids layout setup checks row sealed
     refine (block.fresh_or_covered layout setup checks.reuse valid placed (.ordinary rfl)).imp_right ?_
     intro fresh
     exact ⟨inputs.staged front row sealed rank fun entry hit =>
