@@ -6,8 +6,8 @@ A constructor of a staged block is admitted by AIR 212, at the member whose
 context it requests on bus 70. A constructor of a directly admitted family is
 admitted by AIR 214, at a stage of the family that AIR 213 provides on bus 52.
 In both cases the message of the bus contains the slot of the type, the last
-rank and the root of the block. A constructor of a nested block is admitted by
-AIR 242, which reads the root of the block from its own publication chain. -/
+rank and the root of the block. AIR 242 admits the constructors of a nested
+block, and `Nested/Publication/Inventory.lean` lists its rows. -/
 
 set_option autoImplicit false
 namespace VLean.K.Family.Parent
@@ -36,9 +36,6 @@ def directFormer (gate late : Nat) : Block :=
 def plainCtor : Block := ⟨214, 0, 13, 72, 21, 1, k 0, k (-1) +ₑ c 170, 361, 267, 363, 371, false⟩
 def recursiveCtor : Block := ⟨214, 1, 13, 72, 21, 1, k 0, k (-1) +ₑ c 178, 473, 379, 475, 483, false⟩
 def laterCtor : Block := ⟨214, 2, 13, 73, 22, 1, k 0, k (-1) +ₑ c 184, 447, 353, 449, 457, false⟩
-
-def nestedFormer : Block := ⟨242, 52, 74, 75, 236, 0, c 121, k 0, 482, 241, 359, 484, false⟩
-def nestedCtor : Block := ⟨242, 54, 74, 75, 258, 1, c 128, c 134, 389, 263, 391, 399, false⟩
 
 /-! ## The links -/
 
@@ -70,7 +67,7 @@ def directCtors : List Block := [plainCtor, recursiveCtor, laterCtor]
 
 /-- The rows without a bus of their own: the AIR of each has its content. -/
 def rows : List Member :=
-  stagedChild :: directCtors.map directChild ++ [nestedFormer.rule, nestedCtor.rule]
+  stagedChild :: directCtors.map directChild
 
 def checkInventory (key : OracleCircuit) : Bool :=
   checkInterface key && checkBus key 70 [stagedParent] && checkBus key 52 directParents &&

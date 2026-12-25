@@ -119,7 +119,7 @@ structure Placed (log : Log) (traces : List (Option Trace)) (events : List Event
   slot : ∃ u ty v hv ax tail,
     ((7, id :: (4 + role) :: u :: ty :: v :: hv :: ax :: q :: tail), (1 : F)) ∈ events
   privacy : ((127, [id, flag]), (1 : F)) ∈ events
-  opened : ∃ payload : Digest, payload.length = 8 ∧ Payload log events q root flag payload ∧
+  opened : ∃ payload : Digest, Payload log events q root flag payload ∧
     Absorb log zero [[54, role, member, ordinal, 0, 0, 0, 0], payload] (Address.read traces id)
 
 private theorem flag_bit (b : Block) (h : Active params events b.rule r) :
@@ -165,7 +165,7 @@ theorem Block.placed (b : Block) (shape : b.shaped) (batch : Batch key params pv
     grind
   let payload := (shifted (b.state + 8) (b.state + 16)).map (total params r)
   have width : payload.length = 8 := by simp [payload, shifted]
-  refine ⟨payload, width, ?_, ?_⟩
+  refine ⟨payload, ?_, ?_⟩
   · rcases flag_bit b h with ⟨on, _⟩ | ⟨off, opened⟩
     · refine .inl ⟨on, ?_⟩
       simp only [payload, shifted, rowDigest, List.map_map, Function.comp_def, total]
@@ -237,7 +237,7 @@ structure Paired (log : Log) (traces : List (Option Trace)) (events : List Event
   former : ∃ u ty v hv ax tail,
     ((7, parent :: 4 :: u :: ty :: v :: hv :: ax :: q :: tail), (1 : F)) ∈ events
   ctor : ∃ u ty v hv ax tail, ((7, id :: 5 :: u :: ty :: v :: hv :: ax :: q :: tail), (1 : F)) ∈ events
-  opened : ∃ (member ordinal : F) (payload : Digest), payload.length = 8 ∧
+  opened : ∃ (member ordinal : F) (payload : Digest),
     Absorb log zero [[54, 0, member, 0, 0, 0, 0, 0], payload] (Address.read traces parent) ∧
     Absorb log zero [[54, 1, member, ordinal, 0, 0, 0, 0], payload] (Address.read traces id)
 
@@ -249,9 +249,9 @@ theorem paired_of_placed (batch : Batch key params pvs heights traces events)
     (former : Placed log traces events parent 0 q root member 0 flag)
     (ctor : Placed log traces events id 1 q root member ordinal flag) :
     Paired log traces events id parent q := by
-  obtain ⟨x, width, left, openedX⟩ := former.opened
-  obtain ⟨y, _, right, openedY⟩ := ctor.opened
+  obtain ⟨x, left, openedX⟩ := former.opened
+  obtain ⟨y, right, openedY⟩ := ctor.opened
   obtain rfl := left.unique batch checked header functional right
-  exact ⟨former.slot, ctor.slot, member, ordinal, x, width, openedX, openedY⟩
+  exact ⟨former.slot, ctor.slot, member, ordinal, x, openedX, openedY⟩
 
 end VLean.K.Family.Parent
