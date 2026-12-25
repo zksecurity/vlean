@@ -14,7 +14,7 @@ byte-compares the existing production K export, which checks the K pre-hash and
 Link cache pins, and the existing setup export, which replays the concrete
 compression DAG. The audit needs no Lean build.
 
-The 3,008 entries in `CandidateSlots.lean` are AIR node replacements. They refer
+The 3,016 entries in `CandidateSlots.lean` are AIR node replacements. They refer
 to 2,000 signed parameter positions from 125 digest entries. Each distinct
 setup DAG result gets eight distinct field tags, with each negative tag
 derived by field negation. The only permitted alias pairs are the reserved
@@ -22,6 +22,10 @@ and quotient names and addresses of `Quot`, `Quot.mk`, `Quot.lift`, and
 `Quot.ind`. Each pair must have the same full digest and the same result
 index in the regenerated setup program. Different setup results receive
 different tags even when individual concrete limbs agree.
+
+The nested view uses eight of these replacements for the empty axiom set.
+AIR 239 compares all eight limbs at each of its three natural and seven
+string pin reads. The ten comparisons share the same eight parameter nodes.
 
 The audit binary snapshots an uninstrumented `KernelCircuit::new().keygen`
 using the production engine preset. The Python script then redirects the
