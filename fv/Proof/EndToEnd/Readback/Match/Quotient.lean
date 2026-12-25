@@ -148,9 +148,9 @@ private theorem mk_refers {kind : ConLeche.QuotKind} (h : kind = .lift ∨ kind 
   apply Encoder.mem_declDeps.mp
   rcases h with rfl | rfl <;> decide
 
-/-- The quotient case of `Slice.dependencies`. The slot of the submitted
-constant must have a type in the kept context. -/
-theorem quotient_dependency (setup : K.History.Setup params log)
+/-- An installed quotient identifies its package. The lift also fixes the
+constructor name under every renaming of shared declarations. -/
+theorem quotient_coverage (setup : K.History.Setup params log)
     (ok : K.History.Admitted ids log kept Γ) (named : Pins.Named params ids)
     (shared : SharedNames log claim ids.slot kept names)
     (eqFixed : names ConLeche.eqName = ConLeche.eqName)
@@ -160,10 +160,10 @@ theorem quotient_dependency (setup : K.History.Setup params log)
     (label : addressName log z ∈
       (ConLeche.Declaration.quotDecl kind cv).constants.map (·.name))
     (typed : HasType Γ (ids.slot z)) :
+    (∃ q, Declaration.quotient q ∈ kept) ∧
+    (kind = .lift → names ConLeche.quotMkName = ConLeche.quotMkName) ∧
     ∀ k ∈ (ConLeche.Declaration.quotDecl kind cv).constants,
       ∃ src ∈ ConLeche.constantsOf (translate kept), ConstantMatch names src k := by
-  intro k has
-  obtain rfl := List.mem_singleton.mp has
   have good := setup.good
   obtain ⟨_, _, _, ds, _, _, order, table, _, n, record, run, resolved, built, found, rfl⟩ :=
     context
@@ -214,6 +214,17 @@ theorem quotient_dependency (setup : K.History.Setup params log)
       (Encoder.mem_declDeps.mpr dep)
     exact Encoder.quotient_owner ne resolved inside owns ▸ inside
   obtain ⟨former, ctor⟩ := quotient_references ok.reaches member
+  have fixesCtor (elim : kindAt j = .lift ∨ kindAt j = .ind) :
+      names ConLeche.quotMkName = ConLeche.quotMkName := by
+    have eliminator : q.part = .lift ∨ q.part = .ind := by
+      rw [role]
+      revert elim
+      fin_cases j <;> decide
+    obtain ⟨_, old⟩ := ctor eliminator
+    exact fixes (j' := 1) (closed (kind := .ctor) (by decide) (mk_refers elim)) old
+  refine ⟨⟨q,member⟩, fun lift => fixesCtor (.inl lift), ?_⟩
+  intro k has
+  obtain rfl := List.mem_singleton.mp has
   have kindEq := entry_kind role
   rw [← kindEq]
   refine matchPublishedQuotient member (by rw [kindEq]) ?_ eqFixed ?_ ?_
@@ -229,12 +240,22 @@ theorem quotient_dependency (setup : K.History.Setup params log)
     obtain ⟨_, old⟩ := former notFormer
     exact fixes (j' := 0) (closed (kind := .type) (by decide) (type_refers ne notSound)) old
   · rw [kindEq]
-    intro elim
-    have eliminator : q.part = .lift ∨ q.part = .ind := by
-      rw [role]
-      revert elim
-      fin_cases j <;> decide
-    obtain ⟨_, old⟩ := ctor eliminator
-    exact fixes (j' := 1) (closed (kind := .ctor) (by decide) (mk_refers elim)) old
+    exact fixesCtor
+
+/-- The quotient case of `Slice.dependencies`. The slot of the submitted
+constant must have a type in the kept context. -/
+theorem quotient_dependency (setup : K.History.Setup params log)
+    (ok : K.History.Admitted ids log kept Γ) (named : Pins.Named params ids)
+    (shared : SharedNames log claim ids.slot kept names)
+    (eqFixed : names ConLeche.eqName = ConLeche.eqName)
+    {kind : ConLeche.QuotKind} {cv : ConLeche.ConstantVal}
+    (mem : ConLeche.Declaration.quotDecl kind cv ∈ claim.context) {z : J0.Digest}
+    (context : ContextAddress log claim z)
+    (label : addressName log z ∈
+      (ConLeche.Declaration.quotDecl kind cv).constants.map (·.name))
+    (typed : HasType Γ (ids.slot z)) :
+    ∀ k ∈ (ConLeche.Declaration.quotDecl kind cv).constants,
+      ∃ src ∈ ConLeche.constantsOf (translate kept), ConstantMatch names src k :=
+  (quotient_coverage setup ok named shared eqFixed mem context label typed).2.2
 
 end VLean.EndToEnd
