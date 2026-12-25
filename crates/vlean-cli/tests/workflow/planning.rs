@@ -1472,6 +1472,56 @@ fn damaged_job_files_require_refreshing_the_pinned_plan() -> Result<()> {
 }
 
 #[test]
+fn plan_pins_the_requested_registry() -> Result<()> {
+    support::in_scratch(|dir| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let driver = Driver {
+            binary: Path::new(env!("CARGO_BIN_EXE_vlean")),
+            root: &root,
+            dir: &dir,
+        };
+        let (recorder, _) =
+            vlean_record::Recorder::load(fs::File::open(root.join("tests/lean/PhaseA.ndjson"))?)?;
+        let path = dir.join("phase.vreg");
+        recorder.export(&path, 2)?;
+        let options = ["--registry", "phase.vreg"];
+        let (first, _) = driver.command("plan", "PhaseA", "work", 65, &options, 0)?;
+        let (second, _) = driver.command("plan", "PhaseA", "work", 65, &options, 0)?;
+        assert_eq!(first, second);
+
+        // Different trees can still publish the same declarations, including
+        // addresses, information digests and complete axiom sets.
+        driver.command("plan", "PhaseA", "plain", 65, &[], 0)?;
+        let entries = |work: &str| -> Result<_> {
+            let plan = vlean_plan::pipeline::read_plan(&dir.join(work))?;
+            let mut entries: Vec<_> = plan.manifest.batches.into_iter().flatten().collect();
+            entries.sort_by(|a, b| a.name.cmp(&b.name));
+            Ok(serde_json::to_value(entries)?)
+        };
+        assert_eq!(entries("work")?, entries("plain")?);
+
+        // The same file path with new contents must not reuse a pinned layout.
+        let mut bytes = fs::read(&path)?;
+        *bytes.last_mut().unwrap() ^= 1;
+        fs::write(&path, bytes)?;
+        let (_, err) = driver.command(
+            "prove",
+            "PhaseA",
+            "work",
+            65,
+            &["--registry", "phase.vreg", "-o", "result.vlean"],
+            1,
+        )?;
+        assert!(
+            err.contains("different") && err.contains("registry"),
+            "{err}"
+        );
+        assert!(!dir.join("result.vlean").exists());
+        Ok(())
+    })
+}
+
+#[test]
 fn parallel_plans_match_the_serial_plan() -> Result<()> {
     support::in_scratch(|dir| {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

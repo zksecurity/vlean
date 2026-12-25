@@ -2506,6 +2506,7 @@ dependencies = [
  "vlean-link",
  "vlean-plan",
  "vlean-prove",
+ "vlean-record",
  "vlean-refcheck",
  "vlean-verify",
 ]
