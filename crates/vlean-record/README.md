@@ -32,9 +32,18 @@ private scratch space. A worker can run ahead by up to 64 queued results and
 waits after reaching 32,768 queued rule occurrences, so it can have at most
 one oversized term in flight. One writer interns the results in export order.
 Large terms can still exhaust memory. Reduce the worker count if several large terms
-would otherwise compete for memory. The temporary lookup index starts in RAM and
-spills to a SQLite temporary file at 8,388,608 nodes. Allow room for both
-the output and the scratch index. Only the output is needed for reading.
+would otherwise compete for memory.
+
+The temporary lookup index is a set of 256 hash tables. They start in RAM and
+take at most 256 MiB there. Each moves to a memory-mapped file as it grows,
+after about 12.6 million nodes in total. The kernel can reclaim the mapped
+pages, but lookups are random, so recording slows down once the index no
+longer fits in free memory. The files are unnamed, live in the directory of
+the output, and disappear when the writer exits. They take 21 to 43 bytes per
+node, plus one table during growth. Space is reserved in advance, so a full
+disk stops the export with an error. A copy-on-write filesystem may not honor
+that reservation. Allow room for both the output and the scratch index. Only
+the output is needed for reading.
 
 ## What is shared
 

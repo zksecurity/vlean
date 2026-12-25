@@ -25,8 +25,12 @@ pub(super) struct Writer {
 impl Writer {
     pub fn create(path: &Path) -> Result<Self> {
         let file = OpenOptions::new().create_new(true).write(true).open(path)?;
+        let dir = match path.parent() {
+            Some(dir) if !dir.as_os_str().is_empty() => dir,
+            _ => Path::new("."),
+        };
         let mut writer = Self {
-            index: Index::new(),
+            index: Index::new(dir)?,
             out: BufWriter::with_capacity(1 << 26, file),
             input: File::open(path)?,
             pos: 0,
@@ -58,7 +62,7 @@ impl Writer {
     }
 
     fn probe(&mut self, mut hash: u64, data: &[u8]) -> Result<(u64, bool)> {
-        while let Some(start) = self.index.get(hash)? {
+        while let Some(start) = self.index.get(hash) {
             let buffered = self.pos - self.out.buffer().len() as u64;
             let equal = if start >= buffered {
                 let i = (start - buffered) as usize;
@@ -176,14 +180,21 @@ mod tests {
     fn collisions_compare_bytes_before_and_after_spill() -> Result<()> {
         let path = std::env::temp_dir().join(format!("vlean-spill-{}", std::process::id()));
         let mut w = Writer::create(&path)?;
+        w.index = Index::with_file_bits(&std::env::temp_dir(), 9)?;
         let (a, _) = w.probe(5, b"hello")?;
         let (b, _) = w.probe(5, b"world")?;
         assert_ne!(a, b);
         assert_eq!(w.probe(5, b"hello")?, (a, false));
-        w.index.spill()?;
+        for i in 0..100_000u32 {
+            assert!(w.intern(&i.to_le_bytes())?.1);
+        }
+        assert_eq!(w.index.file_backed(), 256);
         w.out.flush()?;
         assert_eq!(w.probe(5, b"world")?, (b, false));
         assert!(w.probe(5, b"another")?.1);
+        for i in 0..100_000u32 {
+            assert!(!w.intern(&i.to_le_bytes())?.1);
+        }
         drop(w);
         std::fs::remove_file(path)?;
         Ok(())
