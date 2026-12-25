@@ -18,6 +18,7 @@ serde_json.workspace = true
 sha2 = "0.10.9"
 vlean-cert = { path = "../vlean-cert" }
 vlean-circuit = { path = "../vlean-circuit" }
+vlean-dag = { path = "../vlean-dag" }
 vlean-gpu-witness = { path = "../vlean-gpu-witness" }
 vlean-hash = { path = "../vlean-hash" }
 vlean-import = { path = "../vlean-import" }
