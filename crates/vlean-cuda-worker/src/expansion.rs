@@ -9,6 +9,7 @@ use openvm_cuda_common::{
     stream::{cudaStream_t, GpuDeviceCtx},
 };
 use openvm_stark_backend::{keygen::types::MultiStarkVerifyingKey, prover::AirProvingContext};
+use serde_json::json;
 use vlean_circuit::{air::Bus, SC};
 use vlean_gpu_witness::kernel::{
     poseidon::{PoseidonRequest, PoseidonRequests},
@@ -165,6 +166,32 @@ impl Slots {
     }
 }
 
+/// Upper bounds on the messages of each kind.
+#[derive(Default)]
+struct Bounds {
+    provided: u64,
+    balanced: u64,
+    lookups: u64,
+}
+
+impl Bounds {
+    fn new<'a>(programs: &Programs, spans: impl IntoIterator<Item = &'a Span>) -> Result<Self> {
+        let mut bounds = Self::default();
+        for span in spans {
+            ensure!(span.live <= span.rows, "a span has more inputs than rows");
+            let member = &programs.members[span.member as usize];
+            let requests = &programs.lookups[member.lookups.clone()];
+            let rows = u64::from(span.rows);
+            // The selector of a provider is the input column `valid`, which is zero on padding.
+            // Padding can still have lookups.
+            bounds.provided += u64::from(span.live) * member.providers.len() as u64;
+            bounds.balanced += rows * requests.iter().filter(|l| l.balanced != 0).count() as u64;
+            bounds.lookups += rows * requests.len() as u64;
+        }
+        Ok(bounds)
+    }
+}
+
 /// Device buffers cannot be empty.
 fn upload<T: Clone>(values: &[T], empty: T, ctx: &GpuDeviceCtx) -> Result<DeviceBuffer<T>> {
     Ok(if values.is_empty() {
@@ -298,17 +325,22 @@ impl Expander {
         seed: u64,
         ctx: &GpuDeviceCtx,
     ) -> Result<Option<Vec<PoseidonRequest>>> {
-        let (mut provided, mut balanced, mut lookups) = (0, 0, 0);
-        for (_, span) in &expanded.spans {
-            let member = &self.programs.members[span.member as usize];
-            let requests = &self.programs.lookups[member.lookups.clone()];
-            let rows = u64::from(span.rows);
-            provided += rows * member.providers.len() as u64;
-            balanced += rows * requests.iter().filter(|l| l.balanced != 0).count() as u64;
-            lookups += rows * requests.len() as u64;
-        }
-        ensure!(lookups < MAX_LOOKUPS, "the batch has too many lookups");
-        let slots = [Slots::new(provided, ctx)?, Slots::new(balanced, ctx)?];
+        let bounds = Bounds::new(&self.programs, expanded.spans.iter().map(|(_, span)| span))?;
+        ensure!(
+            bounds.lookups < MAX_LOOKUPS,
+            "the batch has too many lookups"
+        );
+        let slots = [
+            Slots::new(bounds.provided, ctx)?,
+            Slots::new(bounds.balanced, ctx)?,
+        ];
+        let bytes = |slots: &Slots| slots.words.len() * size_of::<u64>();
+        println!(
+            "{}",
+            json!({"event":"lookup_slots","seed":seed,
+                "provided_bound":bounds.provided,"provided_slots":slots[0].size,"provided_bytes":bytes(&slots[0]),
+                "balanced_bound":bounds.balanced,"balanced_slots":slots[1].size,"balanced_bytes":bytes(&slots[1])})
+        );
         for slots in &slots {
             slots.words.fill_zero_on(ctx)?;
         }
@@ -332,12 +364,14 @@ impl Expander {
             let range = self.programs.members[span.member as usize]
                 .providers
                 .clone();
-            if range.is_empty() {
+            // A kernel cannot be launched on no rows.
+            if range.is_empty() || span.live == 0 {
                 continue;
             }
             // SAFETY: the matrices belong to `expanded`, `provided` has two slots for every
-            // provider of every row, and the programs name columns of this table. This holds for
-            // the next loop as well, where `balanced` has two slots for every balanced lookup.
+            // provider of every live row, the only rows the kernel visits, and the programs name
+            // columns of this table. In the next loop, `balanced` has two slots for every balanced
+            // lookup of every row, padding included.
             check(unsafe {
                 _vlean_expand_providers(
                     &programs,
@@ -425,12 +459,58 @@ impl Expander {
 mod tests {
     use super::*;
     use crate::{kernel_trace::compare, run::KernelKeys};
-    use vlean_circuit::KernelCircuit;
+    use vlean_circuit::{air::Column, KernelCircuit, Table};
     use vlean_gpu_witness::kernel::{witness::compact, KernelTraces, RangeTables};
 
     /// A certificate without declarations still folds its import and export roots. Set
     /// `VLEAN_CHECK_DEVICE_TRACE` on a run of the worker to compare the tables of a real plan.
     const EMPTY: &str = r#"{"stores":{"expressions":{"providers":1,"rows":[]},"levels":{"providers":1,"rows":[]},"expression_arrays":{"providers":1,"rows":[]},"level_arrays":{"providers":1,"rows":[]},"axiom_sets":[]},"slots":{"providers":1,"rows":[]},"imports":[],"exports":[],"rules":[],"boundary":null}"#;
+
+    /// [`Bounds`] and the device leave the providers of padding out.
+    #[test]
+    fn padding_has_no_providers() -> Result<()> {
+        let circuit = KernelCircuit::new();
+        let vk = KernelKeys::new()?.proving_key().get_vk();
+        let programs = Programs::new(&circuit, &vk)?;
+        // The rows of a group are all live. Alone in its table, a rule has padding, whose inputs
+        // are zero.
+        let mut members = programs.members.iter();
+        for table in circuit.tables() {
+            match table {
+                Table::Single(spec) => {
+                    let member = members.next().unwrap();
+                    for provider in &programs.providers[member.providers.clone()] {
+                        let selector = &spec.columns()[provider.selector as usize];
+                        assert!(matches!(selector, Column::Input(_)), "{}", spec.name);
+                    }
+                }
+                Table::Group(group) => {
+                    members.by_ref().take(group.members().len()).for_each(drop);
+                }
+            }
+        }
+        assert!(members.next().is_none());
+
+        let certificate = serde_json::from_str(EMPTY)?;
+        let inputs = compact::build(&circuit, &programs, certificate, &vk, |_| ())?;
+        let mut padding = 0;
+        for (table, (_, trace)) in inputs.tables.iter().zip(inputs.expand(&programs)) {
+            let single = matches!(circuit.tables()[table.air - 2], Table::Single(_));
+            for span in &inputs.spans[table.spans.clone()] {
+                assert!(single || span.live == span.rows);
+                let member = &programs.members[span.member as usize];
+                for row in span.first_row + span.live..span.first_row + span.rows {
+                    padding += 1;
+                    let row = &trace.matrix.values[row as usize * table.width..][..table.width];
+                    for provider in &programs.providers[member.providers.clone()] {
+                        assert_eq!(row[provider.selector as usize], F::default());
+                    }
+                }
+            }
+        }
+        assert_ne!(padding, 0);
+        Ok(())
+    }
 
     /// Needs a CUDA device.
     #[test]
@@ -459,6 +539,19 @@ mod tests {
                 trace.matrix.width,
             )
             .wrap_err_with(|| format!("AIR {air}"))?;
+        }
+
+        // A collision moves on to the next seed, which must give the same tables.
+        for seed in 1..SEEDS {
+            let expanded = expander.expand(&inputs, &ctx)?;
+            let requests = expander.try_assign(&expanded, seed, &ctx)?;
+            let requests = PoseidonRequests::from_rows(&vk, requests.expect("no collision"))?;
+            assert_eq!(rows(&requests), rows(&expected.poseidon));
+            for (air, matrix, _) in &expanded.airs {
+                let trace = &expected.traces[*air].as_ref().unwrap().matrix;
+                compare(&matrix.to_host_on(&ctx)?, &trace.values, trace.width)
+                    .wrap_err_with(|| format!("AIR {air}, seed {seed}"))?;
+            }
         }
 
         // Hash requests have no provider among these tables.

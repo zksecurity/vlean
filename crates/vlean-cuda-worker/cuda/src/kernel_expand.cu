@@ -402,7 +402,7 @@ __global__ void kernel_expand_providers(
     Slots slots
 ) {
     size_t index = static_cast<size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
-    if (index >= span.rows) {
+    if (index >= span.live) {
         return;
     }
     Row row(programs, table, span.first_row + index);
@@ -581,7 +581,8 @@ extern "C" int _vlean_expand_span(
     return CHECK_KERNEL();
 }
 
-// Enters the providers `first..last` of every row of the span.
+// Enters the providers `first..last` of every live row of the span. The selector of a padding row
+// is an input column, hence zero. The slots have no room for such rows.
 extern "C" int _vlean_expand_providers(
     const Programs *programs,
     const Table *table,
@@ -593,7 +594,7 @@ extern "C" int _vlean_expand_providers(
     const Slots *slots,
     cudaStream_t stream
 ) {
-    auto [grid, block] = kernel_launch_params(span->rows, 256);
+    auto [grid, block] = kernel_launch_params(span->live, 256);
     kernel_expand_providers<<<grid, block, 0, stream>>>(
         *programs, *table, table_index, *span, first, last, seed, *slots
     );
