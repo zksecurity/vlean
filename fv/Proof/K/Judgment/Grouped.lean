@@ -8,7 +8,8 @@ import Proof.K.Judgment.Stuck
 import Proof.K.Judgment.Normal
 
 /-! AIR 234 provides three reductions and six equality judgments. The
-simultaneous induction supplies Normal and Stuck below the current rank.
+simultaneous induction supplies Normal and Stuck below the current rank,
+and the declaration and rule reads are ranked at the limit of the induction.
 The eta case reuses the ordinary recursor certificate. -/
 
 set_option autoImplicit false
@@ -81,9 +82,9 @@ theorem red_iota_eta {limit : Nat} (inventory : checkInventory key = true)
     (types : Constants.checkDeclarationRanks key = true)
     (levels : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
     (arrayReader : d.readLevels = Arrays.readLevels traces)
-    (declarationReads : Stuck.ReadsDeclarations Γ d events)
+    (declarationReads : Stuck.RankedDeclarations Γ d events limit)
     (universes : Projection.ReadsSlotUniverses d Γ events)
-    (rules : Iota.ReadsRules Γ d traces events)
+    (rules : Iota.RankedRules Γ d traces events limit)
     (levelInst : Constants.ReadsLInstS d traces events)
     (declarations : Constants.ReadsConstType key params pvs traces events d Γ limit)
     (firing : Iota.ReadsFiring key params pvs traces events d Γ limit)
@@ -110,9 +111,10 @@ theorem red_iota_eta {limit : Nat} (inventory : checkInventory key = true)
       (active inventory routing provider rfl
         (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))) live)
       store routing stuckRanks types etaRanks arrayReader spineReads concatReads
-      (readsApps store appRows) (Projection.readsPiTail store tails) declarationReads rules
-      levelInst (declarations.mono lt.le) (firing.mono lt.le)
-      (readsEtaMajor store routing spineReads concatReads declarationReads
+      (readsApps store appRows) (Projection.readsPiTail store tails)
+      (declarationReads.mono lt.le) (rules.mono lt.le) levelInst
+      (declarations.mono lt.le) (firing.mono lt.le)
+      (readsEtaMajor store routing spineReads concatReads (declarationReads.mono lt.le)
         universes arrayReader (readsEtaFields store routing etaRanks etaFields)
         (readsEtaData store routing levels reader etaData) etaRanks etaRows)
       earlier stuckEarlier
@@ -130,9 +132,9 @@ theorem red {limit : Nat} (inventory : checkInventory key = true)
     (delta : Delta.checkInventory key = true)
     (levels : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
     (arrayReader : d.readLevels = Arrays.readLevels traces)
-    (declarationReads : Stuck.ReadsDeclarations Γ d events)
+    (declarationReads : Stuck.RankedDeclarations Γ d events limit)
     (universes : Projection.ReadsSlotUniverses d Γ events)
-    (rules : Iota.ReadsRules Γ d traces events)
+    (rules : Iota.RankedRules Γ d traces events limit)
     (classes : ReadsPrimitive d Γ.1 events)
     (levelInst : Constants.ReadsLInstS d traces events)
     (declarations : Constants.ReadsConstType key params pvs traces events d Γ limit)

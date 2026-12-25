@@ -1,7 +1,7 @@
 import Proof.K.Judgment.Projection.Checked
 import Proof.K.Judgment.Projection.Ranks
 import Proof.K.Judgment.Projection.Stores
-import Proof.K.Judgment.Stuck.Premises
+import Proof.K.Judgment.Stuck.Ranked
 
 /-! Eta expansion of a structure value: `Rule::eta_major` and
 `Rule::eta_data` in `crates/vlean-circuit/src/rule/structure.rs`.
@@ -9,7 +9,10 @@ import Proof.K.Judgment.Stuck.Premises
 AIR 198 is the only provider of bus 90 and the `red-iota-eta` member of
 AIR 234 is its only reader. AIR 199 is the only provider of bus 91 and
 AIR 198 is its only reader. Both rows conclude from judgments at strictly
-smaller ranks, so a unit request is interpreted below its own rank.
+smaller ranks, so a unit request is interpreted below its own rank. AIR 198
+also reads the data of the inductive and of its constructor at strictly
+smaller ranks, so its requests are interpreted below the limit of the
+declaration reads.
 
 The fields of the expansion are read on bus 89. `ReadsEtaFields` states
 that read. It is a premise of `readsEtaMajor` and is derived from AIRs 195
@@ -32,7 +35,8 @@ def etaData : Projection.Member where
 
 /-- `eta-major`. Fields ty 1, a 10, args 19, b 26, ind 35, family 59,
 family head 68, fields 77, constructor head 84, ctor 93, params 117,
-levels 124, rank 130. -/
+levels 124, rank 130. Columns 135 and 138 are the ranks of the IndData and
+CtorData premises. -/
 def etaMajor : Projection.Member where
   air := 198
   mult := 156
@@ -44,6 +48,7 @@ def etaMajor : Projection.Member where
     .request 15 [26, 84, 19] (c 0), .request 60 [117, 77, 19] (c 0),
     .request 85 [93, 121, 81, 138] (c 0), .request 15 [59, 68, 117] (c 0),
     .request 19 [10, 1, 141] (c 0), Rule.smaller 130 141,
+    Rule.smaller 130 135, Rule.smaller 130 138,
     .request 20 [1, 59, 147] (c 146),
     Rule.smaller 130 150, .request 91 [59, 153] (c 0), Rule.smaller 130 153,
     equalWhen 0 85 (k 3), equalWhen 0 86 (c 93), equalWhen 0 124 (c 87),
@@ -80,10 +85,12 @@ def ReadsEtaData (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
     StructureRows.EtaData (Infer Γ.1 Γ.2) (Red Γ.1 Γ.2) (readExpr d traces family)
 
-/-- Bus 90: the second term is the eta expansion of the first. -/
+/-- Bus 90: the second term is the eta expansion of the first, for a request
+ranked below the limit of the declaration reads. -/
 def ReadsEtaMajor (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
-    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) : Prop :=
-  ∀ {a b rank : F}, ((90, [a, b, rank]), (1 : F)) ∈ events →
+    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context)
+    (limit : Nat) : Prop :=
+  ∀ {a b rank : F}, ((90, [a, b, rank]), (1 : F)) ∈ events → rank.val < limit →
     Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
     StructureRows.EtaExpansion Γ.2.toDeclarations (DefEq Γ.1 Γ.2) (Infer Γ.1 Γ.2) (Red Γ.1 Γ.2)
       (readExpr d traces a) (readExpr d traces b)
@@ -108,17 +115,17 @@ theorem readsEtaData (store : Store key params pvs heights traces events d)
   exact .eta_data _ (Projection.sortFlag h store routing levels reader
     (fun _ listed => List.mem_append_right _ listed) own below)
 
-theorem readsEtaMajor (store : Store key params pvs heights traces events d)
+theorem readsEtaMajor {limit : Nat} (store : Store key params pvs heights traces events d)
     (routing : Routing key params pvs traces events)
     (spines : Spine.ReadsSpine d traces events) (concat : Stuck.ReadsConcat d traces events)
-    (decls : Stuck.ReadsDeclarations Γ d events)
+    (decls : Stuck.RankedDeclarations Γ d events limit)
     (universes : Projection.ReadsSlotUniverses d Γ events)
     (arrayReader : d.readLevels = Arrays.readLevels traces)
     (fields : ReadsEtaFields key params pvs traces events d Γ)
     (data : ReadsEtaData key params pvs traces events d Γ)
     (ranks : checkEtaRanks key = true) (inventory : checkEtaMajor key = true) :
-    ReadsEtaMajor key params pvs traces events d Γ := by
-  intro a b rank sent below
+    ReadsEtaMajor key params pvs traces events d Γ limit := by
+  intro a b rank sent within below
   obtain ⟨m, mem, r, received⟩ := Projection.receive store.batch (by decide) inventory sent
   obtain rfl := List.mem_singleton.mp mem
   have message := received.message
@@ -160,13 +167,19 @@ theorem readsEtaMajor (store : Store key params pvs heights traces events d)
     (Projection.lengthAt h store (start := 117) (by decide)).1
   have fieldsLen : (Arrays.readArray d traces (cell r.cur 77)).length = (cell r.cur 81).val :=
     (Projection.lengthAt h store (start := 77) (by decide)).1
-  have ctorOf := decls.ctorOf ctorSent
+  have dataSent : ((85, [cell r.cur 93, cell r.cur 121, cell r.cur 81, cell r.cur 138]),
+      (1 : F)) ∈ events :=
+    h.requestAt (bus := 85) (cols := [93, 121, 81, 138]) (gate := c 0) (by decide) h.live
+  have indLt : (cell r.cur 135).val < (cell r.cur 130).val :=
+    Projection.childLt h own (decls.indData indSent).1 (by decide)
+  have dataLt : (cell r.cur 138).val < (cell r.cur 130).val :=
+    Projection.childLt h own (decls.ctorData dataSent).1 (by decide)
+  have ctorOf := decls.ctorOf ctorSent ⟨_, _, _, dataSent, dataLt.trans within⟩
   have indData : Γ.2.indData (d.slot (cell r.cur 35)) (cell r.cur 121).val 0 1 0 :=
-    decls.indData indSent
+    (decls.indData indSent).2 (indLt.trans within)
   have ctorData : Γ.2.ctorData (d.slot (cell r.cur 93)) (cell r.cur 121).val
       (cell r.cur 81).val (cell r.cur 138).val :=
-    decls.ctorData (h.requestAt (bus := 85) (cols := [93, 121, 81, 138]) (gate := c 0)
-      (by decide) h.live)
+    (decls.ctorData dataSent).2 (dataLt.trans within)
   rw [← paramsLen] at indData ctorData
   rw [← fieldsLen] at ctorData
   -- The family of the major premise.
@@ -211,13 +224,13 @@ theorem readsEtaMajor (store : Store key params pvs heights traces events d)
   have projections : StructureRows.EtaFields (DefEq Γ.1 Γ.2) (d.slot (cell r.cur 35))
       (readExpr d traces (cell r.cur 10)) true (Arrays.readArray d traces (cell r.cur 77)) :=
     fields fieldsSent (Projection.weaken below fieldsLt.le)
-  have dataSent : ((91, [cell r.cur 59, cell r.cur 153]), (1 : F)) ∈ events :=
+  have sortSent : ((91, [cell r.cur 59, cell r.cur 153]), (1 : F)) ∈ events :=
     h.requestAt (bus := 91) (cols := [59, 153]) (gate := c 0) (by decide) h.live
-  have dataLt : (cell r.cur 153).val < (cell r.cur 130).val :=
+  have sortLt : (cell r.cur 153).val < (cell r.cur 130).val :=
     Projection.childLt h own
       (Projection.ranked_request store.batch dataRanks (by decide)
-        (pre := [cell r.cur 59]) dataSent).1 (by decide)
-  have nonProp := data dataSent (Projection.weaken below dataLt.le)
+        (pre := [cell r.cur 59]) sortSent).1 (by decide)
+  have nonProp := data sortSent (Projection.weaken below sortLt.le)
   -- The universe arguments have the declared count of the inductive.
   have slotSent : ((7, cell r.cur 35 :: cell r.cur 36 :: cell r.cur 37 :: L.cols r.cur 38 21),
       (1 : F)) ∈ events :=

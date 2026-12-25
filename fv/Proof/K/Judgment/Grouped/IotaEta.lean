@@ -3,6 +3,7 @@ import Proof.K.Judgment.Grouped.Apps
 import Proof.K.Judgment.Grouped.EtaMajor
 import Proof.K.Judgment.Grouped.IotaPremises
 import Proof.K.Judgment.Projection.Tail
+import Proof.K.Judgment.Iota.Ranked
 
 /-! `red-iota-eta`, member 13 of AIR 234, `Rule::iota("iota-eta")`: a
 recursor applied to a major premise that reduces to a neutral term of a
@@ -24,7 +25,10 @@ The row decodes to `RecursorRows.Row`. Its requests give the premises of
 
 The certificate flag at column 28 selects the firing premise: column 298
 is its complement and gates FormerPositive, column 299 is the flag and
-gates IotaCertificate. -/
+gates IotaCertificate.
+
+The ranks of RecData, column 277, and of CtorData, column 292, are strictly
+below the row, so the declaration and rule reads at the row's rank suffice. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Grouped
@@ -101,11 +105,12 @@ theorem iotaEta_row (h : Active params events iotaEta r)
     (reader : d.readLevels = Arrays.readLevels traces)
     (spines : Spine.ReadsSpine d traces events) (concat : Stuck.ReadsConcat d traces events)
     (apps : ReadsApps d traces events) (piTail : Projection.ReadsPiTail d traces events)
-    (decls : Stuck.ReadsDeclarations Γ d events) (rules : Iota.ReadsRules Γ d traces events)
+    (decls : Stuck.RankedDeclarations Γ d events (cell r.cur 272).val)
+    (rules : Iota.RankedRules Γ d traces events (cell r.cur 272).val)
     (inst : Constants.ReadsLInstS d traces events)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur 272).val)
     (firing : Iota.ReadsFiring key params pvs traces events d Γ (cell r.cur 272).val)
-    (expansions : ReadsEtaMajor key params pvs traces events d Γ)
+    (expansions : ReadsEtaMajor key params pvs traces events d Γ (cell r.cur 272).val)
     (earlier : Point.Below key params pvs traces events (d.reading traces) Γ
       (cell r.cur 272).val)
     (stuckEarlier : Normal.StuckBelow (d.reading traces) Γ events (cell r.cur 272).val) :
@@ -121,6 +126,12 @@ theorem iotaEta_row (h : Active params events iotaEta r)
   have dataReq : ((81, [cell r.cur 201, cell r.cur 189, cell r.cur 134, cell r.cur 277]),
       (1 : F)) ∈ events :=
     h.request (message := [c 201, c 189, c 134, c 277]) (by decide)
+  have sameRank : cell r.cur 295 = cell r.cur 277 :=
+    h.column (col := 295) (rhs := c 277) (by decide)
+  have dataLt : (cell r.cur 277).val < (cell r.cur 272).val := by
+    rw [← sameRank]
+    exact Stuck.smaller h (gate := c 13) (parent := 272) (rank := 295) (by decide) (by decide)
+      h.live (by rw [sameRank]; exact (decls.recData dataReq).1)
   have arity : Γ.2.universeCount (d.slot (cell r.cur 201)) = (cell r.cur 203).val :=
     rules.universeCount slotReq dataReq
   have levelSent : ((6, [cell r.cur 266, cell r.cur 267, cell r.cur 268, cell r.cur 269,
@@ -171,7 +182,7 @@ theorem iotaEta_row (h : Active params events iotaEta r)
     (h.arrayLength store (start := 130) (by decide)).1
   have pre : RecursorRows.Prefix Γ.1 Γ.2 (readExpr d traces (cell r.cur 54))
       (etaRow d traces r) := by
-    have recData := decls.recData dataReq
+    have recData := (decls.recData dataReq).2 dataLt
     rw [← prefixLen, ← indicesLen] at recData
     exact ⟨kind, levelCount, spine, recData⟩
   -- The constructor application.
@@ -183,6 +194,9 @@ theorem iotaEta_row (h : Active params events iotaEta r)
   have ctorDataReq : ((85, [cell r.cur 140, cell r.cur 51, cell r.cur 118, cell r.cur 292]),
       (1 : F)) ∈ events :=
     h.request (message := [c 140, c 51, c 118, c 292]) (by decide)
+  have ctorLt : (cell r.cur 292).val < (cell r.cur 272).val :=
+    Stuck.smaller h (gate := c 13) (parent := 272) (rank := 292) (by decide) (by decide) h.live
+      (decls.ctorData ctorDataReq).1
   have pub : RecursorRows.Public Γ.1 Γ.2 (etaRow d traces r) :=
     ⟨rules.constructorSlot ctorSlotReq ctorDataReq,
       decls.publicSlot (h.request (message := [c 201, k 0]) (by decide)),
@@ -214,7 +228,7 @@ theorem iotaEta_row (h : Active params events iotaEta r)
       (Arrays.readArray d traces (cell r.cur 47)).length
       (Arrays.readArray d traces (cell r.cur 114)).length (cell r.cur 292).val := by
     rw [ctorPrefixLen, fieldsLen]
-    exact decls.ctorData ctorDataReq
+    exact (decls.ctorData ctorDataReq).2 ctorLt
   -- The authenticated rule, instantiated and applied.
   have rhsAttrs : (readExpr d traces (cell r.cur 234)).lbr = (cell r.cur 239).val ∧
       (readExpr d traces (cell r.cur 234)).fvb = (cell r.cur 240).val ∧
@@ -251,7 +265,7 @@ theorem iotaEta_row (h : Active params events iotaEta r)
     simpa only [List.map_append, digestCols_total, feedForward_total] using sent
   have item := rules.recItem (L.cols_length ..) (L.cols_length ..) (L.cols_length ..)
     (L.cols_length ..) (L.cols_length ..) addressReq hashReq headerReq addressHash ruleHash
-    itemReq
+    itemReq ⟨_, _, _, dataReq, dataLt⟩
   rw [← fieldsLen] at item
   have prefixApp : readExpr d traces (cell r.cur 192) =
       (Arrays.readArray d traces (cell r.cur 185)).foldl VLean.Expr.app
@@ -285,8 +299,6 @@ theorem iotaEta_row (h : Active params events iotaEta r)
       typeBound
   obtain ⟨_, _, found⟩ := LiteralTyping.slotRow store.batch slotReq
   have recType := decl typeReq found typeProvider typeLt (below_of_lt earlier typeLt)
-  have sameRank : cell r.cur 295 = cell r.cur 277 :=
-    h.column (col := 295) (rhs := c 277) (by decide)
   rw [sameRank, ← declared, ← levelLen] at recType
   have throughLen : (Arrays.readArray d traces (cell r.cur 259)).length =
       (cell r.cur 263).val :=
@@ -304,6 +316,7 @@ theorem iotaEta_row (h : Active params events iotaEta r)
   have ctorOf : Γ.2.ctorOf (d.slot (cell r.cur 140)) (d.slot (cell r.cur 81))
       (cell r.cur 182).val :=
     rules.ctorOf (h.request (message := [c 140, c 81, c 182]) (by decide))
+      ⟨_, _, _, ctorDataReq, ctorLt⟩
   obtain ⟨certified, flag⟩ := Stuck.bit h (col := 28) (by decide)
   have positiveGate : cell r.cur 298 = 1 - cell r.cur 28 := by
     have zero := h.poly (e := complement 28 -ₑ c 298) (by decide)
@@ -364,7 +377,7 @@ theorem iotaEta_row (h : Active params events iotaEta r)
   have expandLt : (cell r.cur 286).val < (cell r.cur 272).val :=
     Stuck.smaller h (gate := c 13) (parent := 272) (rank := 286) (by decide) (by decide) h.live
       expandBound
-  have expansion := expansions expandReq (below_of_lt earlier expandLt)
+  have expansion := expansions expandReq expandLt (below_of_lt earlier expandLt)
   have neutral : Recursive.Stuck (Recursive.Full Γ.1 Γ.2) (readExpr d traces (cell r.cur 72))
       true :=
     Stuck.stuckBelow h store.batch ranges (gate := c 13) (parent := 272) (id := 72)

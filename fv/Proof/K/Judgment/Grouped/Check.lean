@@ -103,10 +103,11 @@ def checkIotaMutations (key : OracleCircuit) : Bool :=
   !checkInventory (dropRead key 234 (etaMajorRed.request 13)) &&
   !checkInventory (dropRead key 234 (need 13 90 [c 72, c 173, c 286])) &&
   !checkInventory (dropRead key 234 (need 13 148 [c 72, k 1, c 289])) &&
-  -- The constructor: its kind, its data and the privacy of the rule.
+  -- The constructor: its kind, its data and their descent, and the privacy of the rule.
   !checkInventory (dropZero key 234 (eq 13 141 (k 5))) &&
   !checkInventory (dropRead key 234 (need 13 85 [c 140, c 51, c 118, c 292])) &&
   !checkInventory (dropRead key 234 (need 13 128 [c 234, k 0])) &&
+  !checkInventory (dropRead key 234 ⟨0, [c 293], c 13, 1⟩) &&
   -- The recursor type: its rank, its descent and its binders.
   !checkInventory (dropRead key 234 (need 13 24 [c 201, c 203, c 204, c 295])) &&
   !checkInventory (dropZero key 234 (eq 13 295 (c 277))) &&
@@ -150,6 +151,9 @@ def checkEtaMutations (key : OracleCircuit) : Bool :=
   !checkEtaMajor (dropRead key 198 ⟨89, [c 35, c 10, c 77, k 1, c 150], c 0, 1⟩) &&
   !checkEtaMajor (dropRead key 198 ⟨91, [c 59, c 153], c 0, 1⟩) &&
   !checkEtaMajor (dropRead key 198 ⟨0, [c 151], c 0, 1⟩) &&
+  -- The descent of the inductive and constructor data.
+  !checkEtaMajor (dropRead key 198 ⟨0, [c 136], c 0, 1⟩) &&
+  !checkEtaMajor (dropRead key 198 ⟨0, [c 139], c 0, 1⟩) &&
   -- eta-data: the sort, its level, the zero flag and the type premise.
   !checkEtaData (dropZero key 199 (c 0 *ₑ (c 27 -ₑ k 2))) &&
   !checkEtaData (dropZero key 199 (c 0 *ₑ (c 28 -ₑ c 19))) &&

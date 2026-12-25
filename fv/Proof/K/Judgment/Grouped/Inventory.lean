@@ -434,7 +434,7 @@ def iotaEta : Member where
     need 13 109 [c 234, c 266, c 243], need 13 61 [c 243, c 185, c 192],
     need 13 61 [c 192, c 114, c 105], need 13 61 [c 105, c 252, c 63]]
   splits := [natural 13 272, etaMajorRed.split 13 272, child (c 13) 272 286,
-    child (c 13) 272 289, child (c 13) 272 295, child (c 13 *ₑ c 298) 272 300,
+    child (c 13) 272 289, child (c 13) 272 292, child (c 13) 272 295, child (c 13 *ₑ c 298) 272 300,
     ⟨c 13 *ₑ c 299, childDifference 272 300, 303, 304⟩,
     ⟨c 13, c 203 +ₑ c 241 *ₑ k (-1), 313, 314⟩]
 
