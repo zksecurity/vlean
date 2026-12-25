@@ -53,8 +53,9 @@ structure Pinned (params : Array F) (log : J0.Log) (ids : Assignment)
   classes : after.1.natOpClass = before.1.natOpClass
 
 /-- Only the type read in the current stage changes with the cutoff.
-Imports and completed declaration tables are supplied by the prefix. -/
-theorem below (layout : Layout key) (setup : Setup params log)
+Imports and completed declaration tables are supplied by the prefix. The
+rows may observe the implicit addresses that `allow` retains. -/
+theorem below_masked {allow : Nat → Bool} (layout : Layout key) (setup : Setup params log)
     (arities : Slot.checkImportArities key = true)
     (recursors : Family.RecData.checkInventory key = true)
     (members : Family.DataRank.checkInventory key = true)
@@ -66,8 +67,12 @@ theorem below (layout : Layout key) (setup : Setup params log)
     (inside : ∀ e ∈ es, e ∈ B.entries)
     (cols : Columns obs targetStage) (pins : Pinned params log ids obs targetStage) (le : limit ≤ last.val)
     (packages : Judgment.LocalTypes key params b.w.publicValues b.w.traces b.events d
-      targetStage log limit (fun i => i ∈ [211,212,213,214,242])) :
-    Point.Below key params b.w.publicValues b.w.traces b.events (b.reading ids) targetStage limit := by
+      targetStage log limit (fun i => i ∈ [211,212,213,214,242]))
+    (eligible : Judgment.Eligible params b.events d allow limit)
+    (prior : ImportsBacked log (Judgment.EntryMeaning (Judgment.masked targetStage allow)
+      (references log ids.slot) log) b.events) :
+    Point.Below key params b.w.publicValues b.w.traces b.events (b.reading ids)
+      (Judgment.masked targetStage allow) limit := by
   obtain ⟨_, replay⟩ := setup.replay
   let _ : NeZero Slot.Reserved.pinCount := ⟨by decide⟩
   have reads := b.reads_before ids layout setup ok pending
@@ -75,7 +80,6 @@ theorem below (layout : Layout key) (setup : Setup params log)
     fun mem live route lt => points mem live route (lt.trans_le le)
   obtain ⟨decls, rules⟩ := b.ranked_at_finish layout setup arities recursors members
     ok imports points past pending
-  have agree : Agrees Γ targetStage := agrees fresh
   have classes : Shape.ReadsNatOp d targetStage.1 b.events := by
     refine ⟨?_, ?_⟩
     · intro i cls elim sent active
@@ -93,8 +97,8 @@ theorem below (layout : Layout key) (setup : Setup params log)
     intro i code tail sent visible
     simp only [Environment.isDefOrThm, cols.kind] at visible
     exact Batch.Reads.slotKinds b ids reads sent visible
-  exact (Judgment.judgments_of_batch layout.keys layout.core layout.judgments b.evaluated
-    replay b.logged setup.good (b.store ids layout setup) (imports (List.suffix_refl _) ok agree)
+  exact (Judgment.judgments_masked (Γ := targetStage) eligible layout.keys layout.core layout.judgments b.evaluated
+    replay b.logged setup.good (b.store ids layout setup) prior
     (fun addr on_ => Batch.eager_of_name (b := b) ok (reads.names 12) addr (eager on_))
     pins.literals pins.arith pins.quotient mk ⟨d, rfl⟩
     (Judgment.LiteralTyping.ReadsSlotType.of_published (slot_type ok.reaches fresh indices inside))
@@ -106,5 +110,23 @@ theorem below (layout : Layout key) (setup : Setup params log)
       b.evaluated (fun _ _ _ _ h => .inl h) packages)
     (Point.InPrefix.localValues (Δ := targetStage) earlier ok.reaches rfl)
     (fun sent _ => by rw [pins.classes]; exact (reads.operator sent).1)).1
+
+/-- The judgments that observe every implicit address. -/
+theorem below (layout : Layout key) (setup : Setup params log)
+    (arities : Slot.checkImportArities key = true)
+    (recursors : Family.RecData.checkInventory key = true)
+    (members : Family.DataRank.checkInventory key = true)
+    (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events)
+    (points : b.Earlier ids ds last.val) (past : b.Members ids ds last.val)
+    (pending : b.Pending ids Γ arity)
+    (fresh : ∀ e ∈ B.entries, Fresh Γ e.constant.index)
+    (indices : (B.entries.map (·.constant.index)).Nodup)
+    (inside : ∀ e ∈ es, e ∈ B.entries)
+    (cols : Columns obs targetStage) (pins : Pinned params log ids obs targetStage) (le : limit ≤ last.val)
+    (packages : Judgment.LocalTypes key params b.w.publicValues b.w.traces b.events d
+      targetStage log limit (fun i => i ∈ [211,212,213,214,242])) :
+    Point.Below key params b.w.publicValues b.w.traces b.events (b.reading ids) targetStage limit :=
+  below_masked layout setup arities recursors members ok imports points past pending fresh indices
+    inside cols pins le packages (.all _ _ _ _) (imports (List.suffix_refl _) ok (agrees fresh))
 
 end VLean.K.History.Stage
