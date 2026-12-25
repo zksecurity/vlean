@@ -432,6 +432,17 @@ uses the fields of the two check records to build the executable test
 and its correctness proof. It runs before sampling and takes no claim,
 witness or oracle as input. The system uses the original setup and verifier.
 
+The theorem `VLean.EndToEnd.production_of_validated` has one premise,
+the result of a fixed computation on the exported key. In the
+`VLean.EndToEnd` namespace its type is
+
+```lean
+StaticChecks.load.isSome = true → ∃ sys, production = some sys ∧ Soundness.{u} sys
+```
+
+For a system already returned by `production`, use `production_soundness`
+with the decoding equation and the same validation result.
+
 ### Export checks and assumptions
 
 `python3 fv/verify.py --quick` regenerates all four keys, compares them byte
