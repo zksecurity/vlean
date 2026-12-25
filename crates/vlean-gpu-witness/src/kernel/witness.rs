@@ -35,6 +35,7 @@ fn integer(n: u64) -> Result<F> {
     Ok(F::from_u64(n))
 }
 
+pub mod compact;
 mod family_axioms;
 mod interfaces;
 mod names;
@@ -148,8 +149,6 @@ impl Witness {
     }
 
     fn stores(&mut self, cert: &Certificate, hashes: &Hashes<'_>) -> Result<()> {
-        self.records
-            .reserve(2 * cert.stores.expressions.rows.len() + hashes.values.len());
         let mut private_exprs = FxHashMap::default();
         for row in &cert.stores.expressions.rows {
             use ExprNode::*;
@@ -1226,6 +1225,48 @@ impl Witness {
         Ok(())
     }
 
+    /// Add the generated tables from streamed lookup counts, without building a matrix. Returns
+    /// the counts on the buses that generate rows and on those in `more`.
+    fn generate_streamed(
+        &mut self,
+        circuit: &KernelCircuit,
+        cert: &Certificate,
+        vk: &MultiStarkVerifyingKey<SC>,
+        more: &[Bus],
+    ) -> Result<interactions::LookupCounts> {
+        let buses: Vec<_> = [Bus::AbstractionScope, Bus::AxiomUnion, Bus::AxiomSubset]
+            .iter()
+            .chain(more)
+            .map(|bus| bus.index())
+            .collect();
+        let plans: Vec<_> = vk
+            .inner
+            .per_air
+            .iter()
+            .map(|air| LookupPlan::new(&air.symbolic_constraints, |bus| buses.contains(&bus)))
+            .collect();
+        let mut counts = circuit
+            .tables()
+            .par_iter()
+            .enumerate()
+            .filter_map(|(i, table)| Some(self.count_shape_lookups(table, plans[i + 2].as_ref()?)))
+            .reduce(
+                interactions::LookupCounts::default,
+                lookup_eval::merge_counts,
+            );
+        self.generated_tables(cert, &mut counts, |witness, names, counts| {
+            for (i, table) in circuit.tables().iter().enumerate() {
+                if names.contains(&table.name()) {
+                    if let Some(plan) = &plans[i + 2] {
+                        let more = witness.count_shape_lookups(table, plan);
+                        *counts = lookup_eval::merge_counts(std::mem::take(counts), more);
+                    }
+                }
+            }
+        })?;
+        Ok(counts)
+    }
+
     fn group_rows(&self, group: &Group) -> usize {
         group
             .members()
@@ -1557,38 +1598,7 @@ pub fn measure_dimensions(
     vk: &MultiStarkVerifyingKey<SC>,
 ) -> Result<Vec<(usize, usize, usize)>> {
     let (cert, mut witness) = prepare(certificate, &mut |_| ())?;
-    let buses = [
-        Bus::AbstractionScope,
-        Bus::AxiomUnion,
-        Bus::AxiomSubset,
-        Bus::Compress,
-    ]
-    .map(Bus::index);
-    let plans: Vec<_> = vk
-        .inner
-        .per_air
-        .iter()
-        .map(|air| LookupPlan::new(&air.symbolic_constraints, |bus| buses.contains(&bus)))
-        .collect();
-    let mut counts = circuit
-        .tables()
-        .par_iter()
-        .enumerate()
-        .filter_map(|(i, table)| Some(witness.count_shape_lookups(table, plans[i + 2].as_ref()?)))
-        .reduce(
-            interactions::LookupCounts::default,
-            lookup_eval::merge_counts,
-        );
-    witness.generated_tables(&cert, &mut counts, |witness, names, counts| {
-        for (i, table) in circuit.tables().iter().enumerate() {
-            if names.contains(&table.name()) {
-                if let Some(plan) = &plans[i + 2] {
-                    let more = witness.count_shape_lookups(table, plan);
-                    *counts = lookup_eval::merge_counts(std::mem::take(counts), more);
-                }
-            }
-        }
-    })?;
+    let counts = witness.generate_streamed(circuit, &cert, vk, &[Bus::Compress])?;
     let mut dimensions = Vec::new();
     let mut account = |i: usize, h: usize| {
         dimensions.push((i, h, vk.inner.per_air[i].params.width.common_main));

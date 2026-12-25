@@ -103,25 +103,61 @@ impl Rows {
 /// Provider messages by bus and identifier, stored contiguously.
 #[derive(Clone, Debug, Default)]
 pub struct Records {
-    spans: FxHashMap<(Bus, F), (usize, usize)>,
-    values: Vec<F>,
+    pub(super) buses: Vec<BusRecords>,
+    pub(super) values: Vec<F>,
 }
 
+/// The records of one bus. Certificate identifiers are dense after normalization. A larger one,
+/// which only a malformed certificate has, goes to the map instead of growing the array.
+#[derive(Clone, Debug)]
+pub(super) struct BusRecords {
+    /// One more than the position of the record's first value, by identifier. Zero for none.
+    pub dense: Vec<u32>,
+    pub sparse: FxHashMap<u32, u32>,
+    /// Values in the shortest record. A literal expression appends its hash to the common fields.
+    pub width: usize,
+}
+
+const MAX_DENSE: usize = 1 << 26;
+
 impl Records {
-    pub fn reserve(&mut self, records: usize) {
-        self.spans.reserve(records);
-    }
-
-    pub fn insert(&mut self, key: (Bus, F), fields: impl IntoIterator<Item = F>) {
-        let start = self.values.len();
+    pub fn insert(&mut self, (bus, id): (Bus, F), fields: impl IntoIterator<Item = F>) {
+        let start = u32::try_from(self.values.len() + 1).expect("record values exceed 32 bits");
         self.values.extend(fields);
-        self.spans.insert(key, (start, self.values.len()));
+        let width = self.values.len() + 1 - start as usize;
+        let bus = usize::from(bus.index());
+        if self.buses.len() <= bus {
+            self.buses.resize_with(bus + 1, || BusRecords {
+                dense: vec![],
+                sparse: FxHashMap::default(),
+                width,
+            });
+        }
+        let records = &mut self.buses[bus];
+        let empty = records.dense.is_empty() && records.sparse.is_empty();
+        records.width = if empty { width } else { records.width.min(width) };
+        let id = id.as_canonical_u32();
+        if id as usize >= MAX_DENSE {
+            records.sparse.insert(id, start);
+            return;
+        }
+        if records.dense.len() <= id as usize {
+            records.dense.resize(id as usize + 1, 0);
+        }
+        records.dense[id as usize] = start;
     }
 
-    pub fn get(&self, key: &(Bus, F)) -> Option<&[F]> {
-        self.spans
-            .get(key)
-            .map(|&(start, end)| &self.values[start..end])
+    /// The fields that every record of the bus has.
+    pub fn get(&self, (bus, id): &(Bus, F)) -> Option<&[F]> {
+        let records = self.buses.get(usize::from(bus.index()))?;
+        let id = id.as_canonical_u32();
+        let start = match records.dense.get(id as usize) {
+            Some(0) => return None,
+            Some(start) => start,
+            None => records.sparse.get(&id)?,
+        };
+        let start = *start as usize - 1;
+        Some(&self.values[start..start + records.width])
     }
 }
 
