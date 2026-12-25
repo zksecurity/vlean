@@ -1,3 +1,5 @@
+import Proof.K.History.Stage.Replay
+import Proof.K.History.RankReads
 import Proof.K.History.Reuse.Declared
 import Proof.K.History.Direct.Block
 
@@ -48,7 +50,7 @@ structure Facts (ids : Assignment) (ds : List Declaration) (Γ : Context) (s : D
   fresh : ∀ e ∈ s.block.entries, Fresh Γ e.constant.index
   authentic : ∀ e ∈ s.block.entries, e.constant.name ∈ Reserved.protectedNames →
     Reserved.blockMatches (canonical ds) s.block = true
-  staged : s.Staged (Reserved.roles (canonical ds)) Γ
+  staged : s.Staged (Reserved.roles (canonical ds)) (Stage.base Γ ids params log (b.counts ids))
 
 structure Inputs (ids : Assignment) (ds : List Declaration) (Γ : Context) (s : Decoded b ids) : Prop extends Facts ids ds Γ s where
   keep : ids.keep (.family s.block :: ds) (published (Reserved.roles (canonical ds)) Γ s.block)
@@ -62,15 +64,18 @@ include layout setup checks backed named families
 /-- **The family step** of the empty rule and of the four direct rules. -/
 theorem Decoded.familyStep (s : Decoded b ids) (ok : Admitted ids log ds Γ)
     (suffix : ∀ m ∈ s.block.members, m.recursor.name = .str m.former.name "rec")
-    (staged : s.Staged (Reserved.roles (canonical ds)) Γ) :
+    (staged : s.Staged (Reserved.roles (canonical ds)) (Stage.base Γ ids params log (b.counts ids))) :
     FamilyStep (Reserved.roles (canonical ds)) (Reserved.annotations (canonical ds)) Γ s.block
       (published (Reserved.roles (canonical ds)) Γ s.block) := by
+  let temp := Stage.base Γ ids params log (b.counts ids)
+  apply Stage.replay ok.reaches (arity := b.counts ids) (ids := ids) (params := params) (log := log)
+    (after := published (Reserved.roles (canonical ds)) temp s.block)
   have indices := s.indices layout setup checks families
   have names := s.names layout setup checks families
   have types := s.types layout setup checks
   cases s with
   | empty y own =>
-    have member := y.active.empty_member (Γ := Γ) (name := fun _ => .anonymous) (slot := ids.slot)
+    have member := y.active.empty_member (Γ := temp) (name := fun _ => .anonymous) (slot := ids.slot)
       (roles := namedRoles ids.name (Reserved.roles (canonical ds))) checks.empty b.evaluated y.member own (by
         intro d
         have read := staged
@@ -82,7 +87,7 @@ theorem Decoded.familyStep (s : Decoded b ids) (ok : Admitted ids log ds Γ)
   | direct x =>
     obtain ⟨early, below⟩ := staged
     simp only [Decoded.block, staged_named, columns_named] at early below
-    have member := direct_congr (fun _ typed => pinned_agrees named ok (columns_typed typed))
+    have member := direct_congr (fun _ typed => pinned_agrees named ok (columns_typed (Γ := temp) typed))
       (x.decoded.direct checks.direct.constructors b.evaluated (b.store ids layout setup)
         (fieldReads b ids layout setup checks.direct families (b.importedLeq backed layout setup checks.levels))
         (nameOf := fun _ => .anonymous) early below)

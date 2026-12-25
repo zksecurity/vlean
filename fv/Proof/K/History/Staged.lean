@@ -1,3 +1,5 @@
+import Proof.K.History.Stage.Replay
+import Proof.K.History.RankReads
 import Proof.K.History.Reuse.Declared
 import Proof.K.History.Backing
 import Proof.K.Family.Step
@@ -31,7 +33,7 @@ structure StagedFacts (ids : Assignment) (ds : List Declaration) (Γ : Context)
   staged : let B := b.familyBlock ids r es
     let roles := Reserved.roles (canonical ds)
     Singleton.Staged key params b.w.publicValues b.w.traces b.events (b.localReader ids)
-      roles (withColumns Γ B roles) B r
+      roles (withColumns (Stage.base Γ ids params log (b.counts ids)) B roles) B r
 
 structure StagedInputs (ids : Assignment) (ds : List Declaration) (Γ : Context)
     (r : Frame) (es : List Seal.Entry) : Prop extends StagedFacts b ids ds Γ r es where
@@ -53,6 +55,8 @@ theorem staged_admitted (layout : Layout key) (setup : Setup params log)
   refine ⟨.family ok.reaches inputs.fresh (ok.family_newNames (b.family_labels ids) inputs.fresh)
     inputs.authentic ?_, b.family_recorded ids layout setup sealed.rows ok, inputs.keep⟩
   apply b.family_step ids layout setup named ok sealed.rows
+  apply Stage.replay ok.reaches (arity := b.counts ids) (ids := ids) (params := params) (log := log)
+    (after := published (Reserved.roles (canonical ds)) (Stage.base Γ ids params log (b.counts ids)) B)
   exact Assembly.family_step checks.assembly layout.points.slots b.evaluated replay b.logged setup.good
     (backed.levels layout setup checks.levels) (fun _ h => h)
     (b.local_injective ids layout setup checks.ids families) row sealed
