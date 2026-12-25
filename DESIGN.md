@@ -764,8 +764,15 @@ member sequence against the input after omitting cores already in the base so th
 indivisible unit. A nested block's public members are its original types and constructors
 and all of its recursors, the auxiliary ones included.
 
-**Batch selection.** The planner proposes contiguous ranges in export order using the
-expression-node counts of admission units. It records each proposed batch in export
+**Batch selection.** By default the planner proposes contiguous ranges in export order
+using the expression-node counts of admission units. Given a derivation registry of
+the same export, it also considers resizing those ranges and greedily grouping units
+whose dependencies are ready and whose rule rows overlap. It uses shared row IDs
+only to estimate the cost of a proposal. A change requires at least 2% fewer estimated
+rows and no more estimated batches. The order of the leaves and the final root can
+change. A unit that needs a provider from a later group is retried in export order.
+
+The planner records each proposed batch in export
 context and replays its certificate to obtain the exact ordered imports and public
 exports. It accepts a batch only if all external import cores occur in the initial tree
 or in earlier accepted batches. An over-budget batch is bisected unless the recorder
@@ -2917,10 +2924,13 @@ original base and prove the remainder. Successful partial publication exits 0 an
 
 Planning options are `--rows N` (rule rows per physical K batch, default 250000), `--memory-mib N` (K worker
 limit, default 10240), `--record-rows N` (optional per-unit live recording row
-limit), and `--work-dir DIR` (default `EXPORT.work`, appending the suffix to the
+limit), `--registry FILE.vreg` (optional derivation registry), and
+`--work-dir DIR` (default `EXPORT.work`, appending the suffix to the
 input path). The explicit row limit first records each unit separately and
 excludes units exceeding it. Units that pass can still pack together. When
-present the limit is part of the plan binding.
+present the limit is part of the plan binding and disables registry-based grouping.
+The registry checksum is also part of the binding when supplied. Use the same
+registry for planning and proving.
 Budgets are positive. Memory below the fixed K floor (1807 MiB, 1700 MiB plus a planning reserve of 1,000,000 cells at 112 bytes each) or above physical memory is a startup error (2). For a split declaration, each piece’s estimate uses its measured padded cell count and can fall below the planning floor. Lock the work directory during updates. A busy work directory exits 1. Bind the plan and recording cache to the export
 content, base tree, budgets and executable. Rerunning resumes by validating boundaries, certificates,
 paths, roots and proofs as in section 7.8, regenerating stale or missing work. Use the same executable for
