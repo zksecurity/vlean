@@ -23,3 +23,7 @@ The kernel is written as a Plonky3 circuit, based on the [SWIRL](https://openvm.
 2. It provides a nice and reasonably efficient recursion circuit, which we can leverage to continuously aggregate proofs.
 
 A declaration is identified by an address: a hash of its name and its value, binding also the addresses of everything it mentions. Checked declarations are inserted as leaves of a Merkle tree. To check a theorem from a VLean proof, a user computes its address from the Lean export, looks at its axiom list, and verifies a Merkle path to the proven root.
+
+## Recording derivations
+
+[Build a shared derivation registry](crates/vlean-record/README.md) to record a Lean export, find rule rows shared across declarations, and replay individual terms.
