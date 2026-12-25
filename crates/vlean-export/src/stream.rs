@@ -130,8 +130,8 @@ struct Chunk {
 }
 
 /// Decode `reader` on several threads and validate it on another. `consume` receives the batches
-/// in input order on its own thread, and `observe` receives the raw input on another. The stream stops early when `consume`
-/// returns.
+/// in input order on its own thread, and `observe` receives the raw input on another. The stream
+/// stops early when `consume` returns.
 pub fn stream<T: Send>(
     mut reader: impl Read,
     mut observe: impl FnMut(&[u8]) + Send,

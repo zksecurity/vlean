@@ -3509,14 +3509,13 @@ a different declaration. The pinned Init export with that option contained 8,610
 rows and 6,909 lets with `nondep: true`. Of 58,547 declarations, 4,754 violated the position
 rule. The default export had no metadata rows or true flags.
 
-The importer and tracer size some tables by the greatest ID, so a sufficiently sparse ID can
-cause allocation failure. The importer recurses on name and universe level chains, and the tracer loads names
-and levels iteratively. Both run in `vlean`’s producer commands on a 128 MiB stack, which bounds that
-recursion and the recorder’s recursive term walks. The verifier reader uses hash maps that accommodate sparse IDs, but
-storing the full spelling at each name row costs quadratic memory along a name chain; `plan` and `prove`
-also read the export with it. It traverses expressions, levels and declaration dependencies with explicit
-work lists, so their depth is bounded by memory rather than by the stack. Genuine lean4export output for Init is far
-from these limits.
+The importer and tracer size some tables by the greatest ID, so a sufficiently sparse ID can cause
+allocation failure. Both follow every reference chain iteratively. They run in `vlean`’s producer
+commands on a 128 MiB stack, which bounds the recorder’s recursive term walks. The verifier reader
+uses hash maps that accommodate sparse IDs, but storing the full spelling at each name row costs
+quadratic memory along a name chain; `plan` and `prove` also read the export with it. It traverses
+expressions, levels and declaration dependencies with explicit work lists, so their depth is bounded
+by memory rather than by the stack. Genuine lean4export output for Init is far from these limits.
 
 The design relies on the following properties of the pinned exports.
 

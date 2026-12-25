@@ -26,6 +26,11 @@ set -o pipefail
 zstd -dc library.ndjson.zst | target/release/vlean-record - library.vreg 8
 ```
 
+The import uses the available cores regardless of the worker count. It reads the
+input as a stream and holds a bounded number of undecoded lines. Rows are
+decoded on up to eight threads and validated in input order, so an invalid
+input reports its first bad line.
+
 Workers share the imported expression arenas and frozen interfaces. Each
 records one admission at a time against the preceding declarations, with
 private scratch space. A worker can run ahead by up to 64 queued results and
