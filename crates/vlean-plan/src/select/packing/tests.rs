@@ -95,7 +95,14 @@ fn interleaved_families_are_packed_together() {
         .collect();
     let overlap = Overlap::new(&units, 1);
     let (providers, present) = (vec![Vec::new(); 30], vec![false; 30]);
-    let packed = pack(&overlap, &providers, &present, 100);
+    let packed = pack(
+        &overlap,
+        &providers,
+        &consumers(&providers, &present),
+        &present,
+        100,
+        Direction::Providers,
+    );
     check_groups(&overlap, &providers, &present, 100, &packed);
     let expected: Vec<Vec<usize>> = (0..3).map(|f| (f..30).step_by(3).collect()).collect();
     assert_eq!(packed, expected);
@@ -118,7 +125,14 @@ fn interleaved_families_are_packed_together() {
     let chain: Vec<_> = (0..30usize)
         .map(|i| i.checked_sub(1).into_iter().collect())
         .collect();
-    let packed = pack(&overlap, &chain, &present, 100);
+    let packed = pack(
+        &overlap,
+        &chain,
+        &consumers(&chain, &present),
+        &present,
+        100,
+        Direction::Providers,
+    );
     check_groups(&overlap, &chain, &present, 100, &packed);
     assert!(packed.iter().flatten().is_sorted());
 }
@@ -148,14 +162,21 @@ fn packing_keeps_dependencies_and_limits_on_random_inputs() {
             .collect();
         let overlap = Overlap::new(&units, 1);
         let limit = 1 + random(&mut state) as u64 % 120;
-        let packed = pack(&overlap, &providers, &present, limit);
-        check_groups(&overlap, &providers, &present, limit, &packed);
-        assert_eq!(packed, pack(&overlap, &providers, &present, limit));
-        // Sizes agree with sets of the original IDs.
-        for group in &packed {
-            let rows: HashSet<_> = group.iter().flat_map(|&u| &units[u]).collect();
-            let measured = estimate(&overlap, std::iter::once(group.clone()), u64::MAX);
-            assert_eq!(measured.rows, rows.len() as u64);
+        let users = consumers(&providers, &present);
+        for direction in [Direction::Providers, Direction::Consumers] {
+            let propose = || pack(&overlap, &providers, &users, &present, limit, direction);
+            let packed = propose();
+            assert_eq!(packed, propose());
+            let moved = regroup(&overlap, &providers, &users, &packed, limit);
+            assert_eq!(moved, regroup(&overlap, &providers, &users, &packed, limit));
+            for groups in [&packed, &moved] {
+                check_groups(&overlap, &providers, &present, limit, groups);
+                for group in groups {
+                    let rows: HashSet<_> = group.iter().flat_map(|&u| &units[u]).collect();
+                    let measured = estimate(&overlap, std::iter::once(group.clone()), u64::MAX);
+                    assert_eq!(measured.rows, rows.len() as u64);
+                }
+            }
         }
         check_groups(
             &overlap,
@@ -165,6 +186,45 @@ fn packing_keeps_dependencies_and_limits_on_random_inputs() {
             &contiguous(&overlap, &present, limit),
         );
     }
+}
+
+#[test]
+fn shared_chain_moves_together_only_when_it_fits() {
+    // Three units use the same three rows. The last two can fit together at
+    // either limit. The larger limit also admits their shared provider.
+    let overlap = Overlap::new(
+        &[
+            vec![1, 2, 3, 4],
+            vec![1, 2, 3, 5],
+            vec![6],
+            vec![1, 2, 3, 7],
+        ],
+        2,
+    );
+    let groups = vec![vec![0, 2], vec![1], vec![3]];
+    let run = |providers: &[Vec<usize>], limit| {
+        let users = consumers(providers, &[false; 4]);
+        let moved = regroup(&overlap, providers, &users, &groups, limit);
+        check_groups(&overlap, providers, &[false; 4], limit, &moved);
+        moved
+    };
+    let providers = [vec![], vec![0], vec![], vec![1, 2]];
+    assert_eq!(run(&providers, 12), [vec![2], vec![0, 1, 3]]);
+    assert_eq!(run(&providers, 10), [vec![0, 2], vec![1, 3]]);
+}
+
+#[test]
+fn consumers_can_meet_before_their_providers_are_placed() {
+    // The first two units fill the first group in export order. The second
+    // unit also uses three rows of the third unit, which gives the reverse
+    // traversal a chance to place that whole chain only once.
+    let overlap = Overlap::new(&[vec![1, 2], vec![3, 4, 5], vec![3, 4, 5, 6, 7]], 1);
+    let links = [vec![], vec![0], vec![1]];
+    let present = [false; 3];
+    let users = consumers(&links, &present);
+    let group = |direction| pack(&overlap, &links, &users, &present, 5, direction);
+    assert_eq!(group(Direction::Providers), [vec![0, 1], vec![2]]);
+    assert_eq!(group(Direction::Consumers), [vec![0], vec![1, 2]]);
 }
 
 #[test]

@@ -112,11 +112,16 @@ target/release/vlean prove library.ndjson --registry library.vreg --work-dir lib
 ```
 
 The planner checks the export's SHA-256 and the ordered members of each
-root. It compares its usual ranges with two proposals based on rule IDs.
-One resizes the ranges in export order. The other greedily adds ready
-units with a large fraction of rows already in the group. For large
-registries, it samples the same IDs across all roots. Shared rows are
-estimates. Each group still goes through recording, reference replay and
+root. It compares its usual ranges with resized ranges in export order
+and two greedy layouts. One starts with providers. The other starts at the
+end with consumers, then moves units to groups where they share more rows.
+Moves respect the dependency order. For large registries, the planner
+samples the same IDs across all roots.
+
+Several declarations in one K proof can use the same recorded derivation.
+An identical registry row in two K proofs still costs a row in each proof.
+The registry estimates potential savings. It does not authorize a premise.
+Each group still goes through recording, reference replay and
 the proof budget checks. Fewer rows do not always mean fewer padded cells.
 The planner changes proposals only when it estimates at least 2% fewer rows
 and no increase in the number of groups.

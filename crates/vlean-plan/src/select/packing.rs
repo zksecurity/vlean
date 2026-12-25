@@ -256,29 +256,52 @@ fn contiguous(overlap: &Overlap, present: &[bool], limit: u64) -> Vec<Vec<usize>
     groups
 }
 
-/// Fill one batch at a time with the ready unit that has the largest share of
-/// its shared rows in the batch already. Rows private to a unit cost the same
-/// in any batch and do not count. A unit is ready once its providers are in
-/// this batch or an earlier one. With no overlap left, continue in export
-/// order. Work is linear in the samples up to the constants above.
-///
-/// `providers` lists earlier units only. Groups are in dependency order and
-/// each is in export order. Units that are `present` already take no part.
+#[derive(Clone, Copy)]
+enum Direction {
+    Providers,
+    Consumers,
+}
+
+fn consumers(providers: &[Vec<usize>], present: &[bool]) -> Vec<Vec<usize>> {
+    let mut users = vec![Vec::new(); providers.len()];
+    for (unit, deps) in providers.iter().enumerate() {
+        if !present[unit] {
+            for &dep in deps {
+                users[dep].push(unit);
+            }
+        }
+    }
+    users
+}
+
+/// Fill a batch with the ready unit that already shares the largest fraction
+/// of its non-private rows with it. Building from the end lets consumers with
+/// a common derivation choose one another before placing their providers.
+/// Either way the result is in dependency order, with export order within a
+/// group. Present units take no part in either direction.
 fn pack(
     overlap: &Overlap,
     providers: &[Vec<usize>],
+    consumers: &[Vec<usize>],
     present: &[bool],
     limit: u64,
+    direction: Direction,
 ) -> Vec<Vec<usize>> {
     let count = providers.len();
-    let mut missing = vec![0u32; count];
-    let mut dependents = vec![Vec::new(); count];
-    for (unit, providers) in providers.iter().enumerate() {
-        for &provider in providers.iter().filter(|&&provider| !present[provider]) {
-            missing[unit] += 1;
-            dependents[provider].push(unit);
-        }
-    }
+    let (required, dependents) = match direction {
+        Direction::Providers => (providers, consumers),
+        Direction::Consumers => (consumers, providers),
+    };
+    // Visit ready units and break ties in the same direction. This permutation
+    // is its own inverse, so the heap can store priority instead of unit ID.
+    let index = |i| match direction {
+        Direction::Providers => i,
+        Direction::Consumers => count - 1 - i,
+    };
+    let mut missing: Vec<_> = required
+        .iter()
+        .map(|deps| deps.iter().filter(|&&dep| !present[dep]).count())
+        .collect();
     let mut union = Union::new(overlap);
     let mut placed = present.to_vec();
     // The batch each unit was last found in, and the rows it shares with it.
@@ -289,10 +312,13 @@ fn pack(
     let mut groups = Vec::new();
     let mut first = 0;
     loop {
-        while first < count && placed[first] {
+        while first < count && placed[index(first)] {
             first += 1;
         }
         if first == count {
+            if matches!(direction, Direction::Consumers) {
+                groups.reverse();
+            }
             return groups;
         }
         union.clear();
@@ -309,7 +335,7 @@ fn pack(
         let mut ranked = BinaryHeap::new();
         let mut misses = 0;
         let mut next = first;
-        let mut unit = first;
+        let mut unit = index(first);
         loop {
             placed[unit] = true;
             group.push(unit);
@@ -333,6 +359,9 @@ fn pack(
                 }
             });
             for &dependent in &dependents[unit] {
+                if present[dependent] {
+                    continue;
+                }
                 missing[dependent] -= 1;
                 if missing[dependent] == 0 && by[dependent] != unit {
                     touched.push(dependent);
@@ -341,7 +370,7 @@ fn pack(
             for user in touched.drain(..) {
                 let score = score(user, &common);
                 if missing[user] == 0 && score > 0 {
-                    ranked.push((score, Reverse(user)));
+                    ranked.push((score, Reverse(index(user))));
                 }
             }
             let candidate = loop {
@@ -350,23 +379,24 @@ fn pack(
                 }
                 let candidate = if let Some((rank, Reverse(candidate))) = ranked.pop() {
                     // More overlap was found since, under another entry.
+                    let candidate = index(candidate);
                     if placed[candidate] || rank != score(candidate, &common) {
                         continue;
                     }
                     candidate
                 } else {
-                    while next < count && placed[next] {
+                    while next < count && placed[index(next)] {
                         next += 1;
                     }
                     if next == count {
                         break None;
                     }
                     next += 1;
-                    if missing[next - 1] != 0 {
+                    if missing[index(next - 1)] != 0 {
                         misses += 1;
                         continue;
                     }
-                    next - 1
+                    index(next - 1)
                 };
                 if union.with(candidate) <= limit {
                     break Some(candidate);
@@ -381,6 +411,119 @@ fn pack(
         group.sort_unstable();
         groups.push(group);
     }
+}
+
+/// Greedy packing only sees one group at a time. Once all groups exist, a
+/// provider can often move to the group that needs its whole derivation.
+/// Visit consumers first, then providers first, so that either end of a
+/// dependency chain can follow the other. Keep both passes bounded by the
+/// same fan-out limit as packing.
+fn regroup(
+    overlap: &Overlap,
+    providers: &[Vec<usize>],
+    consumers: &[Vec<usize>],
+    groups: &[Vec<usize>],
+    limit: u64,
+) -> Vec<Vec<usize>> {
+    let n = groups.len();
+    if n < 2 {
+        return groups.to_vec();
+    }
+    let mut at = vec![usize::MAX; providers.len()];
+    let mut sizes = Vec::with_capacity(n);
+    let mut union = Union::new(overlap);
+    for (batch, group) in groups.iter().enumerate() {
+        union.clear();
+        for &unit in group {
+            at[unit] = batch;
+            union.add(unit, |_| {});
+        }
+        sizes.push(union.samples);
+    }
+    drop(union);
+
+    // Score only groups reached from a row of this unit. Even if several
+    // other members use that row, moving the unit there saves it only once.
+    let mut seen = vec![0; n];
+    let mut stamp = 0usize;
+    let mut common = vec![0u64; n];
+    let mut touched = Vec::new();
+    let count = at.len();
+    for unit in (0..count).rev().chain(0..count) {
+        let from = at[unit];
+        if from == usize::MAX {
+            continue;
+        }
+        let first = providers[unit]
+            .iter()
+            .map(|&p| at[p])
+            .filter(|&b| b != usize::MAX)
+            .max()
+            .unwrap_or(0);
+        let last = consumers[unit]
+            .iter()
+            .map(|&c| at[c])
+            .min()
+            .unwrap_or(n - 1);
+        if first == last {
+            continue;
+        }
+
+        let rows = overlap.rows.get(unit);
+        let mut skipped = 0;
+        for &row in rows {
+            let users = overlap.users.get(row as usize);
+            if users.len() > FOLLOWED_USERS {
+                skipped += 1;
+                continue;
+            }
+            stamp += 1;
+            for &other in users {
+                let batch = at[other as usize];
+                if other as usize == unit
+                    || !(first..=last).contains(&batch)
+                    || seen[batch] == stamp
+                {
+                    continue;
+                }
+                seen[batch] = stamp;
+                if common[batch] == 0 {
+                    touched.push(batch);
+                }
+                common[batch] += 1;
+            }
+        }
+
+        // Rows shared with the source stay behind. Only move if even more
+        // are shared with the destination. For size accounting assume all
+        // skipped rows stay behind and none exist at the destination.
+        let samples = u64::from(overlap.private[unit]) + rows.len() as u64;
+        let mut to = from;
+        for &batch in &touched {
+            if common[batch] > common[to]
+                && sizes[batch] + samples - common[batch] <= limit / overlap.stride
+            {
+                to = batch;
+            }
+        }
+        if to != from {
+            sizes[from] -= samples - common[from] - skipped;
+            sizes[to] += samples - common[to];
+            at[unit] = to;
+        }
+        for batch in touched.drain(..) {
+            common[batch] = 0;
+        }
+    }
+
+    let mut result = vec![Vec::new(); n];
+    for (unit, batch) in at.into_iter().enumerate() {
+        if batch != usize::MAX {
+            result[batch].push(unit);
+        }
+    }
+    result.retain(|group| !group.is_empty());
+    result
 }
 
 /// The registry must describe these units in this order.
@@ -488,19 +631,33 @@ pub(super) fn groups(
     });
     let mut best = ("ranges", estimate(&overlap, proposed, capacity), None);
     let mut estimates = vec![(best.0, best.1)];
-    for (name, groups) in [
-        ("contiguous", contiguous(&overlap, &present, limit)),
-        (
-            "overlap",
-            pack(&overlap, &providers(units), &present, limit),
-        ),
+    let links = providers(units);
+    let users = consumers(&links, &present);
+    for (name, direction) in [
+        ("contiguous", None),
+        ("overlap", Some(Direction::Providers)),
+        ("consumers", Some(Direction::Consumers)),
     ] {
+        let groups = match direction {
+            None => contiguous(&overlap, &present, limit),
+            Some(direction) => {
+                let groups = pack(&overlap, &links, &users, &present, limit, direction);
+                if matches!(direction, Direction::Consumers) {
+                    // Let a move spend a quarter of the padding reserve.
+                    let room = limit + (capacity - limit) / 4;
+                    regroup(&overlap, &links, &users, &groups, room)
+                } else {
+                    groups
+                }
+            }
+        };
         let expected = estimate(&overlap, groups.iter().cloned(), capacity);
         estimates.push((name, expected));
         if expected.improves(best.1) {
             best = (name, expected, Some(groups));
         }
     }
+    drop((links, users));
     eprintln!(
         "{}",
         serde_json::json!({

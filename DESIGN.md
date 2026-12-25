@@ -766,9 +766,12 @@ and all of its recursors, the auxiliary ones included.
 
 **Batch selection.** By default the planner proposes contiguous ranges in export order
 using the expression-node counts of admission units. Given a derivation registry of
-the same export, it also considers resizing those ranges and greedily grouping units
-whose dependencies are ready and whose rule rows overlap. It uses shared row IDs
-only to estimate the cost of a proposal. A change requires at least 2% fewer estimated
+the same export, it also considers resizing those ranges and grouping units that
+share rule rows. One greedy pass starts with providers. Another builds the groups
+in reverse, starting with consumers so that units using a common derivation can
+meet before their providers are placed. It then tries moving units between groups
+in both directions, keeping each unit between its providers and consumers. The
+planner uses shared row IDs only to estimate costs. A change requires at least 2% fewer estimated
 rows and no more estimated batches. The order of the leaves and the final root can
 change. A unit that needs a provider from a later group is retried in export order.
 
