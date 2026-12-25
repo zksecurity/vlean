@@ -64,25 +64,37 @@ impl PoseidonRequests {
         Self::from_rows(vk, rows)
     }
 
-    /// Canonicalize one entry per distinct (input, output) message, including
-    /// entries whose counts cancel. Duplicate live inputs must be rejected.
+    /// Aggregate equal messages before checking for conflicting live outputs.
+    /// Keep a row even for an input whose multiplicities cancel.
     pub fn from_rows(
         vk: &MultiStarkVerifyingKey<SC>,
         mut rows: Vec<PoseidonRequest>,
     ) -> Result<Option<Self>> {
-        // A request whose counts cancel still has a row on the CPU path, but its claimed output
-        // needs no provider. It sorts last so that it yields to a live request on the same input.
         rows.par_sort_unstable_by(|a, b| {
             let limbs = |r: &PoseidonRequest| r.input.map(|limb| limb.as_canonical_u32());
-            limbs(a)
-                .cmp(&limbs(b))
-                .then((a.mult == F::ZERO).cmp(&(b.mult == F::ZERO)))
+            limbs(a).cmp(&limbs(b)).then_with(|| {
+                let output = |r: &PoseidonRequest| r.output.map(|limb| limb.as_canonical_u32());
+                output(a).cmp(&output(b))
+            })
+        });
+        rows.dedup_by(|next, kept| {
+            if next.input != kept.input || next.output != kept.output {
+                return false;
+            }
+            kept.mult += next.mult;
+            true
         });
         let mut conflicts = 0;
         rows.dedup_by(|next, kept| {
-            let same = next.input == kept.input;
-            conflicts += usize::from(same && next.mult != F::ZERO);
-            same
+            if next.input != kept.input {
+                return false;
+            }
+            if kept.mult == F::ZERO {
+                *kept = *next;
+            } else if next.mult != F::ZERO {
+                conflicts += 1;
+            }
+            true
         });
         ensure!(
             conflicts == 0,
@@ -231,6 +243,50 @@ mod tests {
         let mut wrong = requests.clone();
         wrong.rows[0].output[7] += F::ONE;
         assert!(wrong.trace(&circuit, &vk).is_err());
+        let row = PoseidonRequest {
+            input: [F::from_u32(5); 16],
+            output: permuted(5),
+            mult: F::ONE,
+        };
+        let other = PoseidonRequest {
+            output: [F::ONE; 8],
+            ..row
+        };
+        let split = PoseidonRequests::from_rows(
+            &vk,
+            vec![
+                row,
+                other,
+                row,
+                PoseidonRequest {
+                    mult: -F::ONE,
+                    ..other
+                },
+            ],
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            split.rows(),
+            &[PoseidonRequest {
+                mult: F::TWO,
+                ..row
+            }]
+        );
+        let cancelled = PoseidonRequests::from_rows(
+            &vk,
+            vec![
+                row,
+                PoseidonRequest {
+                    mult: -F::ONE,
+                    ..row
+                },
+            ],
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(cancelled.rows()[0].mult, F::ZERO);
+        assert!(PoseidonRequests::from_rows(&vk, vec![row, other]).is_err());
         let mut conflict = LookupCounts::default();
         conflict.insert(message(5, permuted(5)), F::ONE);
         conflict.insert(message(5, [F::ONE; 8]), F::ONE);
