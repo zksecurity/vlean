@@ -1,5 +1,6 @@
 import Proof.K.Nested.Typing.Judgments
-import Proof.Families.RelaxedPrefixReferences
+import Proof.Families.NestedPublicLookup
+import Proof.TermAdmission.PublicSupport
 
 /-! The constants of a term that a nested certificate types. An inference row
 answers bus 253 at the height of its request, and each premise has a smaller
@@ -7,13 +8,15 @@ height. The row of a constant reads its slot from the view of the certificate
 on bus 240. So each constant of the term is a slot that the view provides.
 This needs no meaning of the view and no typing judgment. A bound variable is
 opened at a fresh variable or at the value of a `let`, and the constants of a
-body remain in the opened body. -/
+body remain in the opened body. No row infers a projection, so a certified term
+has none and its references are its constants. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 4096
 namespace VLean.K.AxiomSets.Prior.Nested
-open Swirl Expressions CoreSoundness Core.Families.Nested Core.Families.Nested.PublicCheck
-open Core.Families.RelaxedPrefixReferences (ConstsIn)
+open Swirl CoreSoundness Core.Families.Nested Core.Families.Nested.PublicCheck
+open Expressions hiding References
+open TermAdmission (References)
 open Judgment.Normal (Active provider_of_request)
 open VLean.K.Nested
 open K.Nested.Infer hiding AtHeight infer_step lams_step
@@ -24,6 +27,24 @@ local notation "k" => Swirl.Expr.lit
 
 /-! ## Terms -/
 
+/-- The constants of the term are in `Q`, and it has no projection. The type
+that a free variable carries is excluded. -/
+def ConstsIn (Q : ConLeche.Name → Prop) : ConLeche.Expr → Prop
+  | .const n _ => Q n
+  | .proj _ _ _ => False
+  | .app a b | .lam a b | .forallE a b => ConstsIn Q a ∧ ConstsIn Q b
+  | .letE t v b => ConstsIn Q t ∧ ConstsIn Q v ∧ ConstsIn Q b
+  | .bvar _ | .fvar _ _ | .sort _ | .lit _ => True
+
+theorem consts_of_instantiate1 (Q : ConLeche.Name → Prop) (x : ConLeche.Expr) :
+    ∀ (e : ConLeche.Expr) (depth : Nat), ConstsIn Q (e.instantiate1 x depth) → ConstsIn Q e := by
+  intro e
+  induction e <;> intro depth h <;> simp_all only [ConLeche.Expr.instantiate1, ConstsIn]
+  case app f a hf ha => exact ⟨hf _ h.1, ha _ h.2⟩
+  case lam a b ha hb => exact ⟨ha _ h.1, hb _ h.2⟩
+  case forallE a b ha hb => exact ⟨ha _ h.1, hb _ h.2⟩
+  case letE t x b ht hx hb => exact ⟨ht _ h.1, hx _ h.2.1, hb _ h.2.2⟩
+
 theorem consts_of_instantiateList (Q : ConLeche.Name → Prop) (xs : List ConLeche.Expr) :
     ∀ (e : ConLeche.Expr) (depth : Nat), ConstsIn Q (e.instantiateList xs depth) → ConstsIn Q e := by
   intro e
@@ -32,21 +53,24 @@ theorem consts_of_instantiateList (Q : ConLeche.Name → Prop) (xs : List ConLec
   case lam a b ha hb => exact ⟨ha _ h.1, hb _ h.2⟩
   case forallE a b ha hb => exact ⟨ha _ h.1, hb _ h.2⟩
   case letE t x b ht hx hb => exact ⟨ht _ h.1, hx _ h.2.1, hb _ h.2.2⟩
-  case proj t ht => exact ht _ h
 
-/-- A closed term keeps the slots that its translation names. -/
-theorem kept_of_consts {P : Nat → Prop} {e : VLean.Expr} (closed : e.fvb = 0)
+/-- The references of a closed term are the slots that its translation names. -/
+theorem references_of_consts {P : Nat → Prop} {e : VLean.Expr} (closed : e.fvb = 0)
     (h : ConstsIn (fun n => ∃ i, n = indexNames.constant i ∧ P i) (term indexNames id e)) :
-    Locality.Kept P e := by
-  induction e <;> simp_all [term, ConstsIn, Locality.Kept, VLean.Expr.fvb]
+    References P e := by
+  induction e <;> simp_all [term, ConstsIn, References, VLean.Expr.fvb]
   case const i us =>
     obtain ⟨j, same, holds⟩ := h
     exact FamilySoundness.NestedPublicSourceCertificate.indexNames_constant_inj same ▸ holds
 
 /-- The instantiation of universe parameters does not change the slots. -/
-theorem kept_of_subst {P : Nat → Prop} (lookup : Nat → Option Level) {e : VLean.Expr}
-    (h : Locality.Kept P (K.Nested.Substitution.substExpr lookup e)) : Locality.Kept P e := by
-  induction e <;> simp_all [K.Nested.Substitution.substExpr, Locality.Kept]
+theorem references_of_subst {P : Nat → Prop} (lookup : Nat → Option Level) {e : VLean.Expr}
+    (h : References P (K.Nested.Substitution.substExpr lookup e)) : References P e := by
+  induction e <;> simp_all [K.Nested.Substitution.substExpr, References]
+
+theorem fvb_subst (lookup : Nat → Option Level) (e : VLean.Expr) :
+    (K.Nested.Substitution.substExpr lookup e).fvb = e.fvb := by
+  induction e <;> simp_all [K.Nested.Substitution.substExpr, VLean.Expr.fvb]
 
 /-! ## Inference rows -/
 
@@ -118,7 +142,7 @@ theorem infer_step (store : Judgment.Application.Store key params pvs heights tr
       (by decide) (by decide) (by decide) (by decide)]
     exact ⟨(below (below_at live (lo := 175) (parent := 65) (by decide) (by decide) (by decide))).infer
         (live.request (bus := 253) (message := [c 25, c 62, c 22, c 68, c 41, c 44, c 117]) (by decide)),
-      Core.Families.RelaxedPrefixReferences.constsIn_of_instantiate1 _ _ _ _ body⟩
+      consts_of_instantiate1 _ _ _ _ body⟩
   · -- a function
     have body := (below (below_at live (lo := 189) (parent := 108) (by decide) (by decide) (by decide))).infer
       (live.request (bus := 253) (message := [c 59, c 105, c 56, c 117, .add (k 1) (c 84), c 120, c 141]) (by decide))
@@ -130,7 +154,7 @@ theorem infer_step (store : Judgment.Application.Store key params pvs heights tr
       (by decide) (by decide) (by decide) (by decide)]
     exact ⟨(below (below_at live (lo := 185) (parent := 108) (by decide) (by decide) (by decide))).infer
         (live.request (bus := 253) (message := [c 59, c 105, c 56, c 111, c 84, c 87, c 150]) (by decide)),
-      Core.Families.RelaxedPrefixReferences.constsIn_of_instantiate1 _ _ _ _ body⟩
+      consts_of_instantiate1 _ _ _ _ body⟩
   · -- a `let`
     have body := (below (below_at live (lo := 185) (parent := 90) (by decide) (by decide) (by decide))).infer
       (live.request (bus := 253) (message := [c 59, c 87, c 56, c 93, c 75, c 105, c 153]) (by decide))
@@ -146,7 +170,7 @@ theorem infer_step (store : Judgment.Application.Store key params pvs heights tr
         (live.request (bus := 253) (message := [c 59, c 87, c 56, c 96, c 75, c 126, c 135]) (by decide)),
       (below (below_at live (lo := 183) (parent := 90) (by decide) (by decide) (by decide))).infer
         (live.request (bus := 253) (message := [c 59, c 87, c 56, c 102, c 75, c 162, c 144]) (by decide)),
-      Core.Families.RelaxedPrefixReferences.constsIn_of_instantiate1 _ _ _ _ body⟩
+      consts_of_instantiate1 _ _ _ _ body⟩
   · -- a natural literal
     obtain ⟨_, src, tag, _⟩ := Apps.expr_at store live (start := 69) (by decide)
     simp only [Names, readTerm, src, construct, tag, live.column (col := 70) (rhs := k 9) (by decide), total]
@@ -208,15 +232,15 @@ theorem names_atHeight (store : Judgment.Application.Store key params pvs height
       lams_step store (fun sent => K.Nested.ArrayOps.npInstL_of_request store checks.list checks.get
         checks.take checks.reverse checks.concat indexNames sent) lamsChecked below⟩
 
-/-- A closed term that the certificate types keeps the slots of its view. -/
-theorem kept_of_infer (store : Judgment.Application.Store key params pvs heights traces events d)
+/-- A closed term that the certificate types refers only to slots of its view. -/
+theorem references_of_infer (store : Judgment.Application.Store key params pvs heights traces events d)
     (level : d.readLevel = Levels.read traces) (levels : d.readLevels = Arrays.readLevels traces)
     (checks : HelperChecks key) (inventory : K.Nested.Infer.checkInventory key = true) {depth e ty : F}
     (closed : (readExpr d traces e).fvb = 0)
     (sent : Unit events 253 [block, first, b, h, depth, e, ty]) :
-    Locality.Kept (Viewed events d block first) (readExpr d traces e) := by
+    References (Viewed events d block first) (readExpr d traces e) := by
   have same : Arrays.withLevels d traces = d := K.Nested.Typing.withLevels_eq level levels
   rw [← same] at store closed ⊢
-  exact kept_of_consts closed ((names_atHeight store checks inventory).infer sent)
+  exact references_of_consts closed ((names_atHeight store checks inventory).infer sent)
 
 end VLean.K.AxiomSets.Prior.Nested
