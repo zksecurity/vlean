@@ -45,8 +45,13 @@ never eligible. The writer also reuses each rule's field layout across roots.
 
 Each worker takes the next unclaimed unit, records it and replays its
 certificate to find the providers of its premises. It interns records directly
-in the shared index. The index has 4,096 independently locked partitions. A
-worker caches recent exact matches locally. A hash or a 32-bit tag only picks
+in the shared index. With one recording worker on a multicore machine, the
+calling thread indexes completed units while that worker prepares the next one.
+Up to eight units can wait between the two threads. With one CPU available,
+the worker also handles indexing.
+
+The index has 4,096 independently locked partitions. Each thread caches recent
+exact matches locally. A hash or a 32-bit tag only picks
 candidates. Reuse requires equality of the complete keys.
 
 Workers intern providers before consumers. They use temporary handles for

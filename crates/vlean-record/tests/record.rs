@@ -227,6 +227,26 @@ fn graphs_are_exact_connected_and_independent_of_workers() -> Result<()> {
 }
 
 #[test]
+fn an_emission_failure_stops_the_writer_without_a_footer() -> Result<()> {
+    // Replace the last theorem's proof with its type. Import succeeds and
+    // earlier units can reach the writer before the worker reports failure.
+    let input = std::str::from_utf8(INPUT)?.trim_end();
+    let (prefix, last) = input.rsplit_once('\n').unwrap();
+    let mut row: serde_json::Value = serde_json::from_str(last)?;
+    row["thm"]["value"] = row["thm"]["type"].clone();
+    let input = format!("{prefix}\n{row}\n");
+    let (recorder, _) = Recorder::load(input.as_bytes())?;
+    let tmp = output("failed-emission")?;
+    for workers in [1, 3] {
+        let path = tmp.0.join(format!("failed-{workers}.vreg"));
+        let error = recorder.export(&path, workers).unwrap_err();
+        assert!(format!("{error:#}").contains("declaration type mismatch"));
+        assert!(Registry::open(&path, 1 << 20).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn damaged_files_are_refused() -> Result<()> {
     use sha2::{Digest, Sha256};
     let (recorder, _) = Recorder::load(INPUT)?;

@@ -11,7 +11,10 @@ mod scratch;
 
 use super::{members, Recorder};
 use eyre::{ensure, Result, WrapErr};
-use std::{path::Path, time::Instant};
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
 use vlean_cert::{Certificate, Id};
 pub use vlean_dag::Slot;
 use vlean_dag::{Dag, Reader, Table, Writer};
@@ -95,7 +98,7 @@ impl Premises {
 }
 
 impl Recorder {
-    /// Record every addressable unit. Each worker interns its own units.
+    /// Record every addressable unit. Multiple workers intern their own units.
     /// Final IDs follow export order regardless of which worker finished first.
     pub fn export(&self, path: &Path, workers: usize) -> Result<Stats> {
         let count = self.declarations().len();
@@ -117,55 +120,55 @@ impl Recorder {
             .saturating_mul(1 << 20);
         let interner = intern::Interner::new(dir, bytes / 5 * 2)?;
         let verbose = std::env::var_os("VLEAN_RECORD_PROGRESS").is_some();
-        let queue = schedule::Schedule::new(count, workers, (bytes / 5 / 2048) as usize, verbose);
-        let run = |worker| -> Result<()> {
+        // With a single recording worker the calling thread would otherwise
+        // sit idle until layout. Let it index the preceding unit, as in the
+        // original streaming exporter. Keep a live counter for each queued
+        // unit and one each for the producer and consumer. FIFO order makes
+        // it safe to reuse the oldest counter once the send completes.
+        const QUEUED: usize = 8;
+        let overlap = workers == 1
+            && count > 1
+            && std::thread::available_parallelism().is_ok_and(|n| n.get() > 1);
+        let queue = schedule::Schedule::new(
+            count,
+            if overlap { QUEUED + 2 } else { workers },
+            (bytes / 5 / 2048) as usize,
+            verbose,
+        );
+        let run = |mut worker, send: Option<std::sync::mpsc::SyncSender<_>>| -> Result<()> {
             let mut recorder = self.worker();
             let mut writer = interner.worker();
             let mut shapes = encode::Shapes::default();
             while let Some(job) = queue.take(worker) {
-                let i = job.unit;
-                let names: Vec<_> = members(&self.declarations()[i])
-                    .into_iter()
-                    .map(|c| self.name(c))
-                    .collect();
-                let mut record = || -> Result<_> {
-                    let start = Instant::now();
-                    let cert = recorder
-                        .try_plan(&[i], None, Some(job.live))
-                        .map_err(|f| f.error)?;
-                    let emitted = Instant::now();
-                    let premises = vlean_refcheck::dependencies::observe_piece(&cert)?;
-                    let replayed = Instant::now();
-                    let unit = encode::encode(i, &cert, premises, &mut shapes)?;
-                    drop(cert);
-                    let encoded = Instant::now();
-                    writer.unit(i, &names, &unit)?;
-                    let rows = unit.row_shapes.len();
-                    drop(unit);
-                    Ok((
-                        rows,
-                        [
-                            emitted - start,
-                            replayed - emitted,
-                            encoded - replayed,
-                            encoded.elapsed(),
-                        ],
-                    ))
-                };
-                let (rows, times) =
-                    record().wrap_err_with(|| format!("recording unit {i} ({})", names[0]))?;
-                job.complete(rows, times);
+                let ready = recorder.prepare(job, &mut shapes)?;
+                if let Some(send) = &send {
+                    if send.send(ready).is_err() {
+                        break; // The calling thread has the write error.
+                    }
+                    worker = (worker + 1) % (QUEUED + 2);
+                } else {
+                    ready.intern(&mut writer)?;
+                }
             }
             writer.finish()
         };
         std::thread::scope(|scope| -> Result<()> {
+            let thread = || std::thread::Builder::new().stack_size(128 << 20);
+            if overlap {
+                let (send, receive) = std::sync::mpsc::sync_channel(QUEUED);
+                let handle = thread().spawn_scoped(scope, move || run(0, Some(send)))?;
+                let mut writer = interner.worker();
+                for ready in receive {
+                    ready.intern(&mut writer)?;
+                }
+                handle
+                    .join()
+                    .unwrap_or_else(|e| std::panic::resume_unwind(e))?;
+                return writer.finish();
+            }
             let mut handles = Vec::new();
             for worker in 0..workers {
-                handles.push(
-                    std::thread::Builder::new()
-                        .stack_size(128 << 20)
-                        .spawn_scoped(scope, move || run(worker))?,
-                );
+                handles.push(thread().spawn_scoped(scope, move || run(worker, None))?);
             }
             for handle in handles {
                 handle
@@ -175,6 +178,62 @@ impl Recorder {
             Ok(())
         })?;
         interner.finish(file, self.input_sha256, workers)
+    }
+
+    fn prepare<'a>(
+        &mut self,
+        job: schedule::Job<'a>,
+        shapes: &mut encode::Shapes,
+    ) -> Result<Prepared<'a>> {
+        let i = job.unit;
+        let names: Vec<_> = members(&self.declarations()[i])
+            .into_iter()
+            .map(|c| self.name(c))
+            .collect();
+        let context = || format!("recording unit {i} ({})", names[0]);
+        let start = Instant::now();
+        let cert = self
+            .try_plan(&[i], None, Some(job.live))
+            .map_err(|f| f.error)
+            .wrap_err_with(context)?;
+        let emitted = Instant::now();
+        let premises = vlean_refcheck::dependencies::observe_piece(&cert).wrap_err_with(context)?;
+        let replayed = Instant::now();
+        let unit = encode::encode(i, &cert, premises, shapes).wrap_err_with(context)?;
+        drop(cert);
+        Ok(Prepared {
+            job,
+            names,
+            unit,
+            elapsed: [
+                emitted - start,
+                replayed - emitted,
+                replayed.elapsed(),
+                Duration::ZERO,
+            ],
+        })
+    }
+}
+
+struct Prepared<'a> {
+    job: schedule::Job<'a>,
+    names: Vec<String>,
+    unit: encode::Unit,
+    elapsed: [Duration; 4],
+}
+
+impl Prepared<'_> {
+    fn intern(mut self, writer: &mut intern::Worker<'_>) -> Result<()> {
+        let start = Instant::now();
+        let i = self.job.unit;
+        writer
+            .unit(i, &self.names, &self.unit)
+            .wrap_err_with(|| format!("interning unit {i} ({})", self.names[0]))?;
+        let rows = self.unit.row_shapes.len();
+        drop(self.unit);
+        self.elapsed[3] = start.elapsed();
+        self.job.complete(rows, self.elapsed);
+        Ok(())
     }
 }
 
