@@ -258,7 +258,7 @@ impl KernelRun {
         check: bool,
         mut prove: impl FnMut(usize, Witness, &JobTimings) -> Result<Proof<SC>>,
     ) -> Result<Self> {
-        use vlean_gpu_plan::{plan_stream, Certificates};
+        use vlean_gpu_plan::plan_stream;
         std::thread::scope(|scope| {
             let (send, recv) = std::sync::mpsc::sync_channel(0);
             let planning = std::thread::Builder::new()
@@ -269,7 +269,7 @@ impl KernelRun {
                         &inputs.export,
                         root,
                         inputs.budget,
-                        Certificates::Persist,
+                        inputs.certificates,
                         |batch| {
                             // Acquire before the first send. Even a single-batch
                             // plan must never become sealed without our lock.

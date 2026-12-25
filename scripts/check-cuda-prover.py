@@ -39,12 +39,15 @@ def check(args, directory):
     if args.stream:
         with (directory / "prove.log").open("w") as log:
             subprocess.run([args.worker, work, "--stream", registry, args.export,
-                            str(args.device_mib), str(args.host_mib)],
+                            str(args.device_mib), str(args.host_mib),
+                            *(["--no-certificates"] if args.no_certificates else [])],
                            check=True, stdout=log, env=env)
     else:
         subprocess.run([args.planner, "plan", "--registry", registry, "--export", args.export,
                         "--output", work, "--device-mib", str(args.device_mib),
                         "--host-mib", str(args.host_mib)], check=True)
+    if args.no_certificates:
+        require(not any((work / "certificates").iterdir()), "Unexpected saved certificate")
     plan = json.loads((work / "plan.json").read_text())
     expected = {("kernel", i): work / "kernel" / (b["key"] + ".proof")
                 for i, b in enumerate(plan["batches"])}
@@ -134,12 +137,16 @@ def main():
     parser.add_argument("--host-mib", type=int, default=46080)
     parser.add_argument("--stream", action="store_true",
                         help="Pass certificates to the prover while planning, then resume offline")
+    parser.add_argument("--no-certificates", action="store_true",
+                        help="Stream without storing certificates and test proof-only resume")
     parser.add_argument("--check-traces", action="store_true",
-                        help="Compare the device Poseidon2 and range tables to the host cell by cell")
+                        help="Compare every device K table to the host cell by cell")
     parser.add_argument("--check-repair", action="store_true",
                         help="Damage one proof in the fresh test directory and check recovery")
     parser.add_argument("--output", type=Path, help="Keep results in this new directory")
     args = parser.parse_args()
+    if args.no_certificates and (not args.stream or args.check_repair):
+        parser.error("--no-certificates requires --stream and is incompatible with --check-repair")
     if args.output:
         args.output.mkdir()
         check(args, args.output.resolve())

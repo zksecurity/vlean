@@ -287,6 +287,7 @@ impl Device {
 }
 
 struct Stream {
+    certificates: vlean_gpu_plan::Certificates,
     previous: Option<PathBuf>,
     registry: PathBuf,
     export: PathBuf,
@@ -315,6 +316,7 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool, stream: Option<Strea
         "{}",
         json!({"event": "cuda_worker", "work_dir": work, "shard": shard,
             "batches": run.as_ref().map(KernelRun::batches), "assigned": run.as_ref().map(|r| r.assigned().len()),
+            "persist_certificates":stream.as_ref().map(|s| s.certificates == vlean_gpu_plan::Certificates::Persist),
             "visible_devices": std::env::var("CUDA_VISIBLE_DEVICES").ok(),
             "threads": rayon::current_num_threads(), "prepare_jobs":if stream.is_some(){1}else{jobs}, "stream":stream.is_some(),
             "open_seconds": open_seconds, "keygen_seconds": keygen.elapsed().as_secs_f64(),
@@ -416,9 +418,18 @@ fn prove_recursion(_: &KernelRun, _: Arc<PhasePeaks>) -> Result<()> {
 type Command = (PathBuf, (usize, usize), bool, Option<Stream>);
 
 fn parse(args: &[std::ffi::OsString]) -> Result<Command> {
-    let usage="usage: vlean-cuda-worker WORK_DIR [--shard I/N | --recursive | --stream REGISTRY EXPORT DEVICE_MIB HOST_MIB [--reuse OLD_DIR]]";
+    let usage = concat!(
+        "usage: vlean-cuda-worker WORK_DIR [--shard I/N | --recursive | ",
+        "--stream REGISTRY EXPORT DEVICE_MIB HOST_MIB [--no-certificates] [--reuse OLD_DIR]]"
+    );
     let command = match args {
         [work, flag, registry, export, device, host, rest @ ..] if flag == "--stream" => {
+            let (certificates, rest) = match rest {
+                [flag, tail @ ..] if flag == "--no-certificates" => {
+                    (vlean_gpu_plan::Certificates::Memory, tail)
+                }
+                _ => (vlean_gpu_plan::Certificates::Persist, rest),
+            };
             let previous = match rest {
                 [] => None,
                 [flag, path] if flag == "--reuse" => {
@@ -444,6 +455,7 @@ fn parse(args: &[std::ffi::OsString]) -> Result<Command> {
                 (0, 1),
                 true,
                 Some(Stream {
+                    certificates,
                     previous,
                     registry: registry.into(),
                     export: export.into(),
