@@ -65,7 +65,7 @@ theorem traversal (inv : Checks key) (checked : WalkChecks key)
     (ident : Apart.Identity events d traces (walkBundle roles src p) digest)
     (views : Tables.ViewInputs key params pvs traces events d block first src p w roots ctors)
     (observed : View.SourceObservations before d events)
-    (negative : View.NegativeReads d events before first.val)
+    (negative : View.NegativeReads d events before first.val src.entries)
     (former : Select.Materialized events d traces block first src)
     (constructor : RootWalk.MaterializedCtors events d traces block first src)
     (selected : ∀ {i u ty np nf : F}, Unit events 245 [block, first, i, u, ty, np, nf] →

@@ -49,7 +49,7 @@ theorem nested_prior (layout : Layout key) (setup : Setup params log)
     source := b.sourceObservations layout setup ok names
     records := b.source_tables ok records base groups.blocks groups.prior
     data := b.sourceData checks ok records
-    negative := b.negativeReads layout setup ok early
+    negative := b.negativeReads layout setup ok (fun sent ty _ _ _ => early sent ty)
     constructors := chosen.constructors
     formers := chosen.formers
     selected := chosen.selected

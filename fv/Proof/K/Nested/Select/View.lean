@@ -56,7 +56,7 @@ theorem views_of_family (store : Store key params pvs heights traces events d)
     (table : View.SourceTables events d before tables groups ctors)
     (data : View.SourceData events d before)
     (materialized : Materialized events d traces block first src)
-    (negative : View.NegativeReads d events before first.val)
+    (negative : View.NegativeReads d events before first.val src.entries)
     (observed : View.SourceObservations before d events) :
     Views events d traces block first (View.introView src p w 2) := by
   have declared {n : ConLeche.Name} {ci : ConLeche.ConstantInfo}
@@ -79,11 +79,11 @@ theorem views_of_family (store : Store key params pvs heights traces events d)
       (bounded here rfl).trans_eq (Typing.formals_length _)⟩
   · intro i sent cv value hint found
     obtain ⟨e, mem, record, slot⟩ := source_of_find found (fun _ h => by cases h)
-    refine View.viewNot_of_request store checked negative observed sent e slot ?_ (src.valid e mem)
+    refine View.viewNot_of_request store checked negative observed sent e mem slot ?_ (src.valid e mem)
     cases e <;> first | rfl | cases record
   · intro i sent cv caps found
     obtain ⟨e, mem, record, slot⟩ := source_of_find found (fun _ h => by cases h)
-    refine View.viewNot_of_request store checked negative observed sent e slot ?_ (src.valid e mem)
+    refine View.viewNot_of_request store checked negative observed sent e mem slot ?_ (src.valid e mem)
     cases e <;> first | rfl | cases record
 
 end VLean.K.Nested.Select

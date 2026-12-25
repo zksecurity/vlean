@@ -70,7 +70,7 @@ theorem formed_of_header (inv : Checks key)
     Tables.ViewInputs key params pvs traces events d b f src p w roots ctors →
     RootWalk.MaterializedCtors events d traces b f src →
     Select.Materialized events d traces b f src →
-    View.NegativeReads d events before f.val →
+    View.NegativeReads d events before f.val src.entries →
     Formed events d traces b f roles src p w := by
   intro p w b f prior scope views included former negative
   have fields : RootWalk.checkFields key = true := by
@@ -155,7 +155,7 @@ theorem formed_of_certified (inv : Checks key)
         Tables.ViewInputs key params pvs traces events d block first src p w roots ctors →
         RootWalk.MaterializedCtors events d traces block first src →
         Select.Materialized events d traces block first src →
-        View.NegativeReads d events before first.val →
+        View.NegativeReads d events before first.val src.entries →
         Formed events d traces block first roles src p w := by
   obtain ⟨j, r, H, row, rfl, rfl, base, _, released⟩ :=
     Gates.gates_of_certified batch inv.gates (HeaderRest.base_check inv.tables.header) certified

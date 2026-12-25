@@ -23,8 +23,9 @@ def sourceTag : SourceEntry → Option Nat
   | .typeOnly .. => none
 
 /-- Reverse tag agreement at the unit slot request. The late case needs the
-publication rank of that record in the prefix represented by `first`. -/
-structure NegativeReads (d : Decoders) (events : List Event) (before : Context) (first : Nat) : Prop where
+rank check only for entries selected into this particular source view. -/
+structure NegativeReads (d : Decoders) (events : List Event) (before : Context) (first : Nat)
+    (entries : List SourceEntry) : Prop where
   ind : ∀ {i code tail np ni nc flag}, ((7, i :: code :: tail), (1 : F)) ∈ events →
     before.2.indData (d.slot i) np ni nc flag → code = 4
   ctor : ∀ {i code tail parent j}, ((7, i :: code :: tail), (1 : F)) ∈ events →
@@ -33,7 +34,8 @@ structure NegativeReads (d : Decoders) (events : List Event) (before : Context) 
     before.1.kind (d.slot i) = .definition → code = 1
   published : ∀ {i kind u ty v hasValue ax rank tail n t q},
     ((7, i :: kind :: u :: ty :: v :: hasValue :: ax :: rank :: tail), (1 : F)) ∈ events →
-    before.1.constType (d.slot i) n t q → rank.val < first
+    before.1.constType (d.slot i) n t q →
+    ∀ e ∈ entries, e.index = d.slot i → rank.val < first
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
@@ -55,10 +57,10 @@ private theorem testMiss {row : LevelNorm.Member} {r : Frame}
 theorem viewNot_of_request (store : Store key params pvs heights traces events d)
     (checked : checkInventory key = true)
     {b first i tag : F} {before : Context} {groups : List Core.Families.Nested.SourceGroup}
-    (reads : NegativeReads d events before first.val)
+    {entries : List SourceEntry} (reads : NegativeReads d events before first.val entries)
     (source : SourceObservations before d events)
     (sent : ((244, [b, first, i, tag]), (1 : F)) ∈ events) :
-    ∀ e : SourceEntry, e.index = d.slot i → sourceTag e = some tag.val → ¬e.valid before groups := by
+    ∀ e ∈ entries, e.index = d.slot i → sourceTag e = some tag.val → ¬e.valid before groups := by
   obtain ⟨row, among, r, live, msg⟩ :=
     viewProvider store.batch checked (rows := bus244) (by simp [buses]) (by decide) sent
   simp only [bus244, List.mem_cons, List.not_mem_nil, or_false] at among
@@ -67,7 +69,7 @@ theorem viewNot_of_request (store : Store key params pvs heights traces events d
     simp only [notInd, notCtor, notDefnKind, notDefnNatOp, notDefnElim, notLate, member,
       List.map_cons, List.map_nil, total, List.cons.injEq, and_true] at msg
     obtain ⟨rfl, rfl, rfl, rfl⟩ := msg
-    intro e slot tagEq valid
+    intro e mem slot tagEq valid
     have typed : TermAdmission.HasType before (d.slot (cell r.cur 90)) := by
       rw [← slot]
       obtain ⟨q, ht⟩ := valid.1
@@ -126,6 +128,6 @@ theorem viewNot_of_request (store : Store key params pvs heights traces events d
       cell r.cur 95 :: cell r.cur 96 :: cell r.cur 97 :: _), (1 : F)) ∈ events at observed
     obtain ⟨q, ht⟩ := valid.1
     rw [slot] at ht
-    exact (Nat.not_lt_of_ge late) (reads.published observed ht)
+    exact (Nat.not_lt_of_ge late) (reads.published observed ht e mem slot)
 
 end VLean.K.Nested.View

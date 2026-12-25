@@ -30,7 +30,7 @@ theorem walkView (set : Compare.Setting key params pvs heights traces events d)
     (views : Tables.ViewInputs key params pvs traces events d block first src p w roots ctors)
     (tables : View.BlockTables events d traces block first p w) (scope : Typing.BlockScope before p)
     (observed : View.SourceObservations before d events)
-    (negative : View.NegativeReads d events before first.val)
+    (negative : View.NegativeReads d events before first.val src.entries)
     (former : Select.Materialized events d traces block first src)
     (constructor : MaterializedCtors events d traces block first src)
     (selected : ∀ {i u ty np nf : F}, Unit events 245 [block, first, i, u, ty, np, nf] →
@@ -73,7 +73,7 @@ theorem walkView_of_header (set : Compare.Setting key params pvs heights traces 
     Tables.ViewInputs key params pvs traces events d b f src p w roots ctors →
     Typing.BlockScope before p →
     View.SourceObservations before d events →
-    View.NegativeReads d events before f.val →
+    View.NegativeReads d events before f.val src.entries →
     Select.Materialized events d traces b f src →
     MaterializedCtors events d traces b f src →
     (∀ {i u ty np nf : F}, Unit events 245 [b, f, i, u, ty, np, nf] →

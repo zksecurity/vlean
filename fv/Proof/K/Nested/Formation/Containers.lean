@@ -112,7 +112,7 @@ theorem classSource (set : Compare.Setting key params pvs heights traces events 
     {roots : Digest → SourceGroup} {ctors : Nat → List Constant}
     (views : Tables.ViewInputs key params pvs traces events d block first src p w roots ctors)
     (observed : View.SourceObservations before d events)
-    (negative : View.NegativeReads d events before first.val)
+    (negative : View.NegativeReads d events before first.val src.entries)
     (former : Select.Materialized events d traces block first src)
     (constructor : MaterializedCtors events d traces block first src) (roles : Roles) :
     Classes.SourceReads events d traces block first src.environment := by

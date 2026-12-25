@@ -48,7 +48,7 @@ structure SourceInputs (key : OracleCircuit) (params : Array F) (pvs : List (Arr
   history : View.Prefix key params pvs traces events d before first.val
   tables : View.SourceTables events d before roots groups ctors
   data : View.SourceData events d before
-  negative : View.NegativeReads d events before first.val
+  negative : View.NegativeReads d events before first.val src.entries
   observed : View.SourceObservations before d events
   materialized : ∀ {i u ty np ni all cs},
     ((241, [b, first, 0, i, u, ty, np, ni, all, cs]), (1 : F)) ∈ events →
@@ -82,7 +82,7 @@ theorem sourceReads_of_view (store : Store key params pvs heights traces events 
     obtain ⟨entry, mem, record⟩ := List.mem_map.mp (List.mem_of_find?_eq_some found)
     have name := List.find?_some found
     have other := View.viewNot_of_request store inputs.checked (groups := groups) inputs.negative
-      inputs.observed sent entry
+      inputs.observed sent entry mem
     have slot : entry.index = d.slot i := by
       rw [beq_iff_eq, ← record] at name
       cases entry <;> exact indexNames_injective name

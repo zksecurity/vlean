@@ -51,7 +51,7 @@ theorem views_of_family
     (data : View.SourceData events (Arrays.withLevels d traces) before)
     (inductives : Select.Materialized events (Arrays.withLevels d traces) traces block first src)
     (constructors : MaterializedCtors events (Arrays.withLevels d traces) traces block first src)
-    (negative : View.NegativeReads (Arrays.withLevels d traces) events before first.val)
+    (negative : View.NegativeReads (Arrays.withLevels d traces) events before first.val src.entries)
     (observed : View.SourceObservations before (Arrays.withLevels d traces) events) :
     Views events d traces block first B src.environment.find? := by
   constructor
@@ -71,7 +71,7 @@ theorem views_of_family
       (constructors sent), rfl⟩
   · intro i sent cv np nf parent found
     obtain ⟨e, mem, record, slot⟩ := source_entry found
-    refine View.viewNot_of_request store checked negative observed sent e slot ?_ (src.valid e mem)
+    refine View.viewNot_of_request store checked negative observed sent e mem slot ?_ (src.valid e mem)
     cases e <;> first | rfl | cases record
 
 end VLean.K.Nested.RootWalk

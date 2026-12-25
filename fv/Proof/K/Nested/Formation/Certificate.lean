@@ -58,7 +58,7 @@ structure Earlier (key : OracleCircuit) (params : Array F) (pvs : List (Array F)
   source : View.SourceObservations before d events
   records : View.SourceTables events d before roots groups ctors
   data : View.SourceData events d before
-  negative : View.NegativeReads d events before first.val
+  negative : View.NegativeReads d events before first.val src.entries
   constructors : RootWalk.MaterializedCtors events d traces block first src
   formers : Select.Materialized events d traces block first src
   selected : ∀ {i u ty np nf : F}, Infer.Unit events 245 [block, first, i, u, ty, np, nf] →

@@ -119,11 +119,12 @@ theorem definition_code (layout : Layout key) (setup : Setup params log) (ok : A
 /-- At the start of a block a negative view may reject a late publication.
 The other branches follow from the roles of the actual published entries. -/
 theorem negativeReads (layout : Layout key) (setup : Setup params log) (ok : Admitted ids log ds Γ)
-    {first : Nat}
+    {first : Nat} {entries : List Core.Families.Nested.PublicCheck.SourceEntry}
     (early : ∀ {i kind u ty v hasValue ax rank tail n t q},
       ((7, i :: kind :: u :: ty :: v :: hasValue :: ax :: rank :: tail), (1 : F)) ∈ b.events →
-      Γ.1.constType ((b.localReader ids).slot i) n t q → rank.val < first) :
-    K.Nested.View.NegativeReads (b.localReader ids) b.events Γ first where
+      Γ.1.constType ((b.localReader ids).slot i) n t q →
+      ∀ e ∈ entries, e.index = (b.localReader ids).slot i → rank.val < first) :
+    K.Nested.View.NegativeReads (b.localReader ids) b.events Γ first entries where
   ind := fun read => b.former_code layout setup ok read
   ctor := fun read => b.constructor_code layout setup ok read
   defn := fun read => b.definition_code layout setup ok read
