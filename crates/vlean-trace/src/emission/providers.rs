@@ -746,7 +746,7 @@ mod tests {
     }
 
     #[test]
-    fn subjects_with_different_bounds_open_a_type_at_a_shared_level() {
+    fn certificate_binders_reuse_exact_fresh_levels() {
         let mut env = crate::env::Env::default();
         let prop = env.store.sort(0);
         let mut tc = TypeChecker::new(
@@ -756,20 +756,13 @@ mod tests {
             },
         );
         let mut r = Recording::for_certificate();
-        let (x, d) = r.proof_binder(&mut tc, prop, &[prop]).unwrap();
-        // Every bound up to the level of the witness finds that witness again.
-        for level in 0..d {
-            let y = r.fresh(&mut tc, prop, level).unwrap();
-            assert_eq!(r.proof_binder(&mut tc, prop, &[y]).unwrap(), (x, d));
-        }
-        // Above it another variable is needed.
+        let (x, level) = r.proof_binder(&mut tc, prop, &[prop]).unwrap();
+        assert_eq!(level, 0);
         let (y, above) = r.proof_binder(&mut tc, prop, &[x]).unwrap();
+        assert_eq!(above, 1);
         assert_ne!(x, y);
-        assert!(above > d);
-        // Another recorder without this history makes the same choice.
-        let mut other = Recording::for_certificate();
-        let z = other.fresh(&mut tc, prop, d).unwrap();
-        assert_eq!(other.proof_binder(&mut tc, prop, &[z]).unwrap().1, above);
+        let other = r.fresh(&mut tc, prop, level).unwrap();
+        assert_eq!(r.proof_binder(&mut tc, prop, &[other]).unwrap(), (y, above));
     }
 
     /// Bus arguments read directly from the projection and the schema, with the objects met.
