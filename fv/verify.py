@@ -5057,6 +5057,31 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.History.Batch.nested_not_single",
             "VLean.K.History.Batch.nested_unprotected",
         ],
+        "Proof.EndToEnd.Readback.Reserved.Assignment": [
+            "VLean.EndToEnd.ReservedNames.Wants.stem_of",
+            "VLean.EndToEnd.ReservedNames.Wants.unique",
+            "VLean.EndToEnd.ReservedNames.initial_cases",
+            "VLean.EndToEnd.ReservedNames.initial_injective",
+            "VLean.EndToEnd.ReservedNames.wanted",
+            "VLean.EndToEnd.ReservedNames.assign",
+            "VLean.EndToEnd.ReservedNames.readable_of_setup",
+            "VLean.EndToEnd.ReservedNames.assignment_of_setup",
+        ],
+        "Proof.EndToEnd.Readback.Reserved.PointRows": [
+            "VLean.K.History.Batch.TypedPoint.of_step",
+            "VLean.K.History.Batch.typed_point",
+        ],
+        "Proof.EndToEnd.Readback.Reserved.Routing": [
+            "VLean.EndToEnd.Pins.cases_point",
+            "VLean.EndToEnd.Pins.point_policy",
+        ],
+        "Proof.EndToEnd.Readback.Reserved.Address": [
+            "VLean.EndToEnd.ReservedNames.read",
+            "VLean.EndToEnd.ReservedNames.syntax_missing",
+            "VLean.EndToEnd.ReservedNames.syntax_opened",
+            "VLean.EndToEnd.ReservedNames.syntax_ordinal",
+            "VLean.EndToEnd.ReservedNames.recursor_prefix",
+        ],
         "Proof.K.SetupLogged": [
             "VLean.K.setupParams_logged_of_mem_support",
             "VLean.K.setupParams_header80_zero_of_mem_support",
