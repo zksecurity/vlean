@@ -143,7 +143,8 @@ theorem object_node (shared : Shared arena params log) (tag : Nat) (fields refs 
         clear found hit node opened built
         induction same with
         | nil => rfl
-        | cons first _ ih => rw [List.map_cons, List.map_cons, ih, show digestAt ds _ = _ from first]
+        | cons first _ ih => rw [List.map_cons, List.map_cons, ih,
+          show digestAt ds _ = _ from first]
       rw [eq] at opened
       exact absorb_functional shared.functional opened node
     · cases found
@@ -303,8 +304,10 @@ theorem level_node (shared : Shared arena params log) (nodup : qs.Nodup)
         | zero => exact (object_node shared 1 [] []).mono fun _ _ => trivial
         | succ _ ih => exact .bind ih fun _ => (object_node shared 2 [] _).mono fun _ _ _ => trivial
         | max _ _ ih jh | imax _ _ ih jh =>
-          exact .bind ih fun _ => .bind jh fun _ => (object_node shared _ [] _).mono fun _ _ _ _ => trivial
-        | param q => exact .bind (.option _) fun _ => (object_node shared 5 _ _).mono fun _ _ _ => trivial
+          exact .bind ih fun _ => .bind jh fun _ =>
+            (object_node shared _ [] _).mono fun _ _ _ _ => trivial
+        | param q => exact .bind (.option _) fun _ =>
+          (object_node shared 5 _ _).mono fun _ _ _ => trivial
       exact (ends _).mono fun _ _ {n} ok => by rw [bad] at ok; cases ok
     | some i =>
       obtain ⟨q, go, at_⟩ := renamed_index nodup size found

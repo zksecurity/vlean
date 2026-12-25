@@ -69,6 +69,39 @@ theorem plain_node (shared : Shared arena params log) {addresses : Addresses}
     exact h found (.cons (named ok.1) (.cons (typed ok.2) .nil))
   · cases ok
 
+theorem former_node (shared : Shared arena params log) {addresses : Addresses}
+    (knows : Knows arena ds addresses table) {b : BlockShape} {i indices : Nat}
+    {ctors : List Member} {pin : ConLeche.ConstantVal} {caps : ConLeche.IndCaps}
+    (names : Renames qs pin) (index : BlockShape.numIndices b i = some indices)
+    (children : b.constructors[i]? = some ctors) :
+    Yields log ds (memberInfo b addresses
+      ⟨0, i, 0, (ConLeche.ConstantInfo.indInfo pin caps).atLps qs⟩)
+      fun ref => ∀ {n}, plainOk generated table 68
+        [pin.levelParams.length, b.params, indices, ctors.length, b.isRec.toNat] pin n = true →
+          At arena ds ref n := by
+  change Yields log ds (do
+    let name ← nameHash pin.name
+    let type ← termHash ⟨addresses, []⟩ (pin.atLps qs)
+    let k ← Encoder.liftOption (BlockShape.numIndices b i)
+    let cs ← Encoder.liftOption b.constructors[i]?
+    object 68 [qs.length, b.params, k, cs.length, b.isRec.toNat] [name, type]) _
+  rw [index, children, names.2]
+  exact plain_node shared knows names _ _
+
+theorem constructor_node (shared : Shared arena params log) {addresses : Addresses}
+    (knows : Knows arena ds addresses table) {b : BlockShape} {i j np nf : Nat}
+    {parent : ConLeche.Name} {pin : ConLeche.ConstantVal} (names : Renames qs pin) :
+    Yields log ds (memberInfo b addresses
+      ⟨1, i, j, (ConLeche.ConstantInfo.ctorInfo pin np nf parent).atLps qs⟩)
+      fun ref => ∀ {n}, plainOk generated table 69 [pin.levelParams.length, np, nf] pin n = true →
+        At arena ds ref n := by
+  change Yields log ds (do
+    let name ← nameHash pin.name
+    let type ← termHash ⟨addresses, []⟩ (pin.atLps qs)
+    object 69 [qs.length, np, nf] [name, type]) _
+  rw [names.2]
+  exact plain_node shared knows names _ _
+
 def ruleOk (next : Next) (table : List (ConLeche.Name × Nat)) (ps : List ConLeche.Name)
     (rule : ConLeche.RecRule) (n : Nat) : Bool :=
   match args next 71 [rule.nfields] n with
@@ -204,7 +237,8 @@ theorem spec_node (shared : Shared arena params log) {mode : TermMode} {former :
   have tails : Yields log ds (ctors.mapM fun c => do
       return [← nameHash c.cv.name, ← termHash mode c.cv]) fun out => ∀ {ns},
       allOk (fun ok n => ok n) (pins.flatMap fun c =>
-        [nameOk generated c.name, exprOk generated [] mode.selfTypes c.levelParams c.type]) ns = true →
+        [nameOk generated c.name,
+          exprOk generated [] mode.selfTypes c.levelParams c.type]) ns = true →
       List.Forall₂ (At arena ds) out.flatten ns := by
     clear ok
     induction each with
