@@ -18,6 +18,7 @@ open K.Slot.FamilyIds (Exposes)
 open Core.Admission (Point)
 open K.Point (Binding)
 open private flat from Proof.EndToEnd.Readback.Pins.Trace
+open private path_logged from Proof.EndToEnd.Readback.Pins.Paths
 
 def autoTable : Table := [
   (504, [38]),
@@ -85,6 +86,16 @@ private theorem auto_row (n : Nat) {h : Nat} {v : Vector F 8} {xs : List Nat}
 theorem syntax_address :
     blocks log (arena 9639).toList = [[54, 0, 0, 0, 0, 0, 0, 0], (arena 9638).toList] :=
   auto_row replay good 9639 rfl rfl
+
+omit good in
+/-- The logged hash of this address. -/
+theorem syntax_absorb :
+    Absorb log J0.zero [[54, 0, 0, 0, 0, 0, 0, 0], (arena 9638).toList] (arena 9639).toList := by
+  have opening := path_logged replay
+    (List.all_eq_true.mp autoTable_checked (9639, [15, 9638]) (by decide))
+  simp only [List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append, List.map_cons,
+    List.map_nil, replay.literal 15 _ rfl] at opening
+  exact opening
 
 theorem syntax_bound :
     blocks log (arena 9638).toList =
