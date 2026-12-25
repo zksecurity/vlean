@@ -328,8 +328,12 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool, stream: Option<Strea
             keys.proving_key().get_vk(),
         )
     }));
-    let expander = std::env::var_os("VLEAN_GPU_EXPAND")
-        .is_some()
+    let expand = match std::env::var("VLEAN_GPU_EXPAND").as_deref() {
+        Ok("0") => false,
+        Ok("1") | Err(std::env::VarError::NotPresent) => true,
+        _ => return Err(eyre!("VLEAN_GPU_EXPAND must be 0 or 1")),
+    };
+    let expander = expand
         .then(|| {
             let programs = Programs::new(&vlean_circuit::KernelCircuit::new(), &keys.vk)?;
             expansion::Expander::new(programs, &device.engine.device().device_ctx)

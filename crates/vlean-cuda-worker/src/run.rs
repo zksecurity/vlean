@@ -260,7 +260,7 @@ impl KernelRun {
     ) -> Result<Self> {
         use vlean_gpu_plan::{plan_stream, Certificates};
         std::thread::scope(|scope| {
-            let (send, recv) = std::sync::mpsc::sync_channel::<(AcceptedBatch, Option<File>)>(0);
+            let (send, recv) = std::sync::mpsc::sync_channel(0);
             let planning = std::thread::Builder::new()
                 .stack_size(vlean_gpu_plan::STACK)
                 .spawn_scoped(scope, move || {
@@ -274,8 +274,18 @@ impl KernelRun {
                             // Acquire before the first send. Even a single-batch
                             // plan must never become sealed without our lock.
                             let guard = (batch.index == 0).then(|| Self::lock(root)).transpose()?;
-                            send.send((batch, guard))
-                                .map_err(|_| eyre!("CUDA consumer stopped"))
+                            // If both reservations do not fit, keep the same cut
+                            // and wait until the worker has released its witness.
+                            let overlap = batch.batch.shape.host_mib().saturating_add(batch.planning_mib) <= inputs.budget.host_mib;
+                            let (release,wait)=std::sync::mpsc::channel::<()>();
+                            println!("{}",json!({"event":"stream_admission","index":batch.index,"overlap":overlap,
+                                "worker_mib":batch.batch.shape.host_mib(),"planner_mib":batch.planning_mib}));
+                            send.send((batch, guard, (!overlap).then_some(release)))
+                                .map_err(|_| eyre!("CUDA consumer stopped"))?;
+                            if !overlap {
+                                wait.recv().map_err(|_|eyre!("CUDA consumer failed"))?;
+                            }
+                            Ok(())
                         },
                     )
                 })?;
@@ -283,7 +293,7 @@ impl KernelRun {
             let mut done = Vec::new();
             let mut reused = 0usize;
             let result = (|| -> Result<()> {
-                for (accepted, guard) in recv {
+                for (accepted, guard, release) in recv {
                     if lock.is_none() {
                         lock = Some(guard.ok_or_else(|| eyre!("missing GPU run lock"))?);
                         fs::create_dir(root.join("kernel"))?;
@@ -314,6 +324,9 @@ impl KernelRun {
                     )?;
                     reused += usize::from(!summary.created);
                     done.push(batch);
+                    if let Some(release) = release {
+                        release.send(()).map_err(|_| eyre!("GPU planner stopped"))?;
+                    }
                 }
                 Ok(())
             })();
