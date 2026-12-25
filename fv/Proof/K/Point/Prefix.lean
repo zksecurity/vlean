@@ -42,10 +42,10 @@ private theorem published_type {name : ConLeche.Name}
       (readExpr d traces (cell r.cur (typeCol route.air))) q := by
   rcases point_routes listed air with rfl | rfl | rfl | rfl <;> exact h.type q
 
-theorem InPrefix.localTypes {Δ : Context} (earlier : InPrefix key params events (d.reading traces) prior limit)
+theorem InPrefix.localTypes_of_extension {Δ : Context} (earlier : InPrefix key params events (d.reading traces) prior limit)
     (history : Admits prior Γ) (checks : Checks key) (stages : Slot.Staged.checkInventory key = true)
     (batch : Batch key params pvs heights traces events)
-    (same : Δ.1.constType = Γ.1.constType)
+    (extend : ∀ i u t q, Γ.1.constType i u t q → Δ.1.constType i u t q)
     (blocks : LocalTypes key params pvs traces events d Δ log limit
       (fun i => i ∈ [211,212,213,214,242])) :
     LocalTypes key params pvs traces events d Δ log limit := by
@@ -55,12 +55,23 @@ theorem InPrefix.localTypes {Δ : Context} (earlier : InPrefix key params events
   · obtain ⟨final, ar, term⟩ := point_type_rank checks batch stages sent position source point
     obtain ⟨_, fact⟩ := earlier.published history source.member source.active point
       (final.symm ▸ lt)
-    rw [same, ← source.slot, ar, term]
+    apply extend
+    rw [← source.slot, ar, term]
     exact published_type source.active.listed point fact _
   have covered : (Slot.sources 26).all (fun s =>
       decide (s.air ∈ [201,202,203,204] ∨ s.air ∈ [211,212,213,214,242])) = true := by decide
   have other := (of_decide_eq_true (List.all_eq_true.mp covered route source.listed)).resolve_left point
   exact blocks other req sent nz lt le bound position source address opened
+
+theorem InPrefix.localTypes {Δ : Context} (earlier : InPrefix key params events (d.reading traces) prior limit)
+    (history : Admits prior Γ) (checks : Checks key) (stages : Slot.Staged.checkInventory key = true)
+    (batch : Batch key params pvs heights traces events)
+    (same : Δ.1.constType = Γ.1.constType)
+    (blocks : LocalTypes key params pvs traces events d Δ log limit
+      (fun i => i ∈ [211,212,213,214,242])) :
+    LocalTypes key params pvs traces events d Δ log limit :=
+  earlier.localTypes_of_extension history checks stages batch
+    (by rw [same]; exact fun _ _ _ _ h => h) blocks
 
 private def definitionRoute : Route :=
   ⟨202, 44, 45, 30, 237, 0, .chain 41 (.row 153) (.row 177) (.row 204) 213⟩
