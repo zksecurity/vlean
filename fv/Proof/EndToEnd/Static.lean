@@ -71,14 +71,33 @@ private def validate (key : OracleCircuit) (decoded : decodeCheckedKernel candid
     Test (StaticChecks key) := by
   assembleChecks decoded
 
+/-- Keep the case split separate from the decoder. This lets the kernel
+rewrite by the decoding theorem without evaluating the export a second time. -/
+private def loadFrom (candidate : Option OracleCircuit)
+    (check : ∀ key, candidate = some key → Test (StaticChecks key)) :
+    Option { key // StaticChecks key } :=
+  match (generalizing := false) decoded : candidate with
+  | none => none
+  | some key =>
+    let checks := check key decoded
+    if ok : checks.ok then some ⟨key, checks.sound ok⟩ else none
+
+private theorem loadFrom_ok {candidate : Option OracleCircuit}
+    (check : ∀ key, candidate = some key → Test (StaticChecks key)) {key : OracleCircuit}
+    (decoded : candidate = some key) (ok : (check key decoded).ok = true) :
+    (loadFrom candidate check).isSome = true := by
+  subst candidate
+  simp only [loadFrom, ok, ↓reduceDIte, Option.isSome_some]
+
 /-- Decode the production export once, then run all static checks on that key.
 The result carries a kernel proof for each field of both inventories. -/
 def load : Option { key // StaticChecks key } :=
-  match decoded : decodeCheckedKernel candidateSlots with
-  | none => none
-  | some key =>
-    let checks := validate key decoded
-    if ok : checks.ok then some ⟨key, checks.sound ok⟩ else none
+  loadFrom (decodeCheckedKernel candidateSlots) validate
+
+theorem load_isSome {key : OracleCircuit}
+    (decoded : decodeCheckedKernel candidateSlots = some key)
+    (ok : (validate key decoded).ok = true) : load.isSome = true :=
+  loadFrom_ok validate decoded ok
 
 end StaticChecks
 end VLean.EndToEnd
