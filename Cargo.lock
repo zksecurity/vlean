@@ -2660,6 +2660,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "vlean-gpu-witness"
+version = "0.0.0"
+dependencies = [
+ "eyre",
+ "openvm-continuations",
+ "openvm-cpu-backend",
+ "openvm-recursion-circuit",
+ "openvm-stark-backend",
+ "openvm-stark-sdk",
+ "p3-field",
+ "p3-matrix",
+ "rustc-hash",
+ "vlean-cert",
+ "vlean-circuit",
+ "vlean-hash",
+ "vlean-join",
+ "vlean-link",
+]
+
+[[package]]
 name = "vlean-hash"
 version = "0.0.0"
 dependencies = [
