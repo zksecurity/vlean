@@ -1,4 +1,4 @@
-import Proof.K.History.Installation
+import Proof.K.History.Stage.Policy
 import Proof.EndToEnd.Published
 import Proof.EndToEnd.Context
 import Proof.EndToEnd.Soundness
@@ -77,10 +77,11 @@ structure HistoryRules (key : OracleCircuit) (params : Array F) (log : J0.Log)
     (ids : Assignment) : Prop where
   retain : K.History.Retains key params ids log
   packages : Batch.PackageChecks key
+  providers : K.History.Stage.SealTypes.checkInventory key = true
   named : Pins.Named params ids
   linked : Recursors.Linked log ids
   batches : ∀ b : Batch key params log, Batch.Backing key params log b.events →
-    b.PointPolicy ids ∧ b.PackageInputs ids
+    b.PointPolicy ids ∧ b.PackagePolicy ids
 
 theorem published_of_schedule {params : Array F} {core : J0.Digest} {earlier : List J0.Digest}
     (layout : Layout key) (setup : K.History.Setup params (logOf p seen))
@@ -94,7 +95,9 @@ theorem published_of_schedule {params : Array F} {core : J0.Digest} {earlier : L
   have arities := rules.packages.nested.arities
   obtain ⟨ds, Γ, history, serves⟩ := order.interpret layout.keys rules.retain.start
     (K.History.batchStep layout setup members arities fun b backing => by
-      obtain ⟨policy, inputs⟩ := rules.batches b backing
+      obtain ⟨policy, families⟩ := rules.batches b backing
+      have inputs := b.inputs_of_policy ids layout setup rules.packages rules.providers
+        rules.retain rules.named backing families
       have conditions := b.conditions_of_observed ids layout setup rules.packages
         rules.named rules.retain policy backing
       have install : b.Install ids := b.install_of_packages ids layout setup rules.packages backing

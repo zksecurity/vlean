@@ -1,0 +1,60 @@
+import Proof.K.History.Stage.Family
+import Proof.K.History.Stage.DirectTypes
+import Proof.K.History.Stage.SealTypes
+
+/-! Discharge the staged judgments of both ordinary routes. The only
+condition on a fresh family's semantics is the reserved-name check. -/
+set_option autoImplicit false
+namespace VLean.K.History.Batch
+
+open Swirl Core.Admission Core.Families
+
+variable {key : OracleCircuit} {params : Array F} {log : J0.Log} {ids : Assignment}
+  {ds : List Declaration} {Γ : Context} {limit n : Nat}
+  (b : Batch key params log) (layout : Layout key) (setup : Setup params log)
+  (checks : PackageChecks key) (retain : Retains key params ids log)
+  (named : EndToEnd.Pins.Named params ids) (backed : Backing key params log b.events)
+
+def Authentic (ds : List Declaration) (B : Core.Families.Block) : Prop :=
+  ∀ e ∈ B.entries, e.constant.name ∈ Reserved.protectedNames →
+    Reserved.blockMatches (canonical ds) B = true
+
+include layout setup checks retain named backed
+
+theorem staged_facts (providers : Stage.SealTypes.checkInventory key = true)
+    (front : b.Prefix ids ds Γ limit n) {i r es}
+    (row : Family.Seal.Row key params b.w.publicValues b.w.traces b.events Family.Seal.group i r)
+    (sealed : Family.Seal.Block key params b.w.publicValues (b.localReader ids) b.w.traces b.events r es)
+    (finish : (cell r.cur 90).val ≤ n)
+    (fresh : ∀ e ∈ (b.familyBlock ids r es).entries, Fresh Γ e.constant.index)
+    (auth : Authentic ds (b.familyBlock ids r es)) :
+    b.StagedFacts ids ds Γ r es := by
+  have bounds := sealed.seal_
+  have stages := stages_of_span layout setup checks retain named backed front bounds.span
+    (bounds.first_le.trans bounds.ready_lt.le) bounds.rank_bound finish fresh
+    (b.family_indices ids layout setup sealed.rows) (b.family_bound ids layout setup sealed.rows)
+    (Reuse.staged_slots layout setup checks.evidence row sealed) (b.family_labels ids) auth
+  refine ⟨fresh, auth, stages.seal bounds.ready_lt ?_ ?_⟩
+  · intro Δ old new
+    exact b.formers_available ids layout setup checks providers row sealed front.valid front.past
+      finish (old _ _ _ _) new
+  · intro Δ old new
+    exact b.entries_available ids layout setup checks providers row sealed front.valid front.past
+      finish (old _ _ _ _) new
+
+theorem direct_facts (front : b.Prefix ids ds Γ limit n)
+    (s : Direct.Decoded b ids) (finish : s.last.val ≤ n)
+    (fresh : ∀ e ∈ s.block.entries, Fresh Γ e.constant.index)
+    (auth : Authentic ds s.block) : Direct.Facts ids ds Γ s := by
+  obtain ⟨_, span⟩ := Stage.direct_span b checks s
+  have bounds := s.ranks layout checks.direct
+  have families : b.FamilyIds := b.familyIds layout setup checks.nested.identity.names checks.interfaces
+  have stages := stages_of_span layout setup checks retain named backed front span bounds.2.1.le
+    bounds.2.2 finish fresh (s.indices layout setup checks.direct families)
+    (s.bound layout setup checks.direct) (Reuse.direct_slots layout checks.directEvidence s)
+    s.labels auth
+  refine ⟨fresh, auth, stages.singleton ?_⟩
+  intro Δ old new
+  exact Stage.direct_local_types b layout setup checks s front.valid front.past finish old new
+
+end VLean.K.History.Batch
