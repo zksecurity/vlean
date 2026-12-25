@@ -61,6 +61,46 @@ fn reject(cert: &Certificate, reason: &str) {
 }
 
 #[test]
+fn observes_imported_and_local_declaration_premises() {
+    use vlean_refcheck::dependencies::observe_piece;
+    let (single, _) = emit(PHASE, &["baseProof"]);
+    let single_edges = observe_piece(&single).unwrap();
+    let mut uses = single_edges.iter().enumerate().flat_map(|(i, row)| {
+        row.imports
+            .iter()
+            .map(move |&(premise, slot)| (i, premise, slot))
+    });
+    let (i, premise, slot) = uses.next().unwrap();
+    assert_eq!(single.imports[0].slot, slot);
+    let key = format!("premise_{premise}_rank");
+    assert_eq!(n(&single.rules[i], &key), 0);
+
+    let (joint, _) = emit(PHASE, &["baseP", "baseProof"]);
+    let joint_edges = observe_piece(&joint).unwrap();
+    assert!(joint_edges.iter().all(|row| row.imports.is_empty()));
+    let (j, edge) = joint_edges
+        .iter()
+        .enumerate()
+        .find_map(|(j, row)| {
+            if joint.rules[j].rule != single.rules[i].rule {
+                return None;
+            }
+            row.premises
+                .iter()
+                .find(|e| e.premise == Some(premise))
+                .map(|e| (j, e))
+        })
+        .unwrap();
+    let provider = &joint.rules[edge.provider];
+    assert_eq!(provider.rule, "adm-axiom");
+    assert_eq!(Some(n(&joint.rules[j], &key)), provider.rank);
+    assert_eq!(
+        check(&single).unwrap().exports[0],
+        check(&joint).unwrap().exports[1]
+    );
+}
+
+#[test]
 fn honest_batches_match_importer_commitments() {
     for (source, names) in [
         (PHASE, PHASE_EXPORTS),

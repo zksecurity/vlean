@@ -1,4 +1,4 @@
-//! Optional observation of ordinary single-admission replay for the untrusted cutter.
+//! Optional observation of replay for the derivation registry and the untrusted cutter.
 //! Observations never participate in a premise check.
 use crate::{ranked, structural, Certificate, Error, Result};
 use rustc_hash::FxHashMap;
@@ -15,6 +15,9 @@ pub struct Edge {
 #[derive(Default, Debug)]
 pub struct RowDependencies {
     pub premises: Vec<Edge>,
+    /// Ranked premises discharged by declaration imports, as (premise index, slot).
+    /// A planner placing the provider in this proof must rebind the premise.
+    pub imports: Vec<(usize, vlean_cert::Id)>,
     pub assumptions: Vec<(usize, Judgment)>,
     pub judgment: Option<Judgment>,
 }
@@ -25,6 +28,7 @@ struct Observer {
     rows: Vec<RowDependencies>,
     structural: FxHashMap<structural::Fact, usize>,
     ranked: FxHashMap<(ranked::Fact, u64), usize>,
+    fields: FxHashMap<(u64, u64, u64), usize>,
 }
 
 thread_local! {
@@ -60,9 +64,23 @@ pub(crate) fn structural(f: structural::Fact) {
 pub(crate) fn ranked(f: ranked::Fact, rank: u64, premise: usize) {
     observe(|s| {
         if rank == 0 {
-            if let Some(j) = opening(f) {
-                s.rows[s.row].assumptions.push((premise, j));
+            use ranked::Fact::*;
+            match f {
+                ConstType(slot, ..)
+                | ConstValue(slot, ..)
+                | RecData(slot, ..)
+                | RecK(slot, ..)
+                | IndData(slot, ..)
+                | CtorData(slot, ..) => {
+                    s.rows[s.row].imports.push((premise, slot));
+                }
+                _ => {
+                    if let Some(j) = opening(f) {
+                        s.rows[s.row].assumptions.push((premise, j));
+                    }
+                }
             }
+            return;
         }
         if let Some(&provider) = s.ranked.get(&(f, rank)) {
             s.rows[s.row].premises.push(Edge {
@@ -72,6 +90,36 @@ pub(crate) fn ranked(f: ranked::Fact, rank: u64, premise: usize) {
         }
     });
 }
+/// Implicit lookups have no premise rank field to patch. As in replay, use
+/// the first provider for a given key, even when several rows derive it.
+pub(crate) fn implicit(f: ranked::Fact, rank: u64) {
+    observe(|s| {
+        if let Some(&provider) = s.ranked.get(&(f, rank)) {
+            s.rows[s.row].premises.push(Edge {
+                provider,
+                premise: None,
+            });
+        }
+    });
+}
+
+pub(crate) fn provide_field(key: (u64, u64, u64)) {
+    observe(|s| {
+        s.fields.entry(key).or_insert(s.row);
+    });
+}
+
+pub(crate) fn use_field(key: (u64, u64, u64)) {
+    observe(|s| {
+        if let Some(&provider) = s.fields.get(&key) {
+            s.rows[s.row].premises.push(Edge {
+                provider,
+                premise: None,
+            });
+        }
+    });
+}
+
 pub(crate) fn conclusion(f: ranked::Fact, rank: u64) {
     observe(|s| {
         s.ranked.entry((f, rank)).or_insert(s.row);

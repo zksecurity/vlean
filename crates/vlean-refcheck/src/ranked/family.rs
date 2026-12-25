@@ -298,6 +298,7 @@ impl Replay<'_, '_> {
                 .contains(&(Fact::FamilyType(block, id, last), first)),
             "missing staged inductive type",
         )?;
+        crate::dependencies::implicit(Fact::FamilyType(block, id, last), first);
         self.family_entry("block", "ind_entry", id)?;
         self.family_entry("rec_entries", "rec_entry", rec_id)?;
         self.structural
