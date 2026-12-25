@@ -38,7 +38,7 @@ private def sourceMember (x : Families.Member) : SourceMember :=
   ⟨x.former, x.numIndices, x.ctors.map (·.toConstant)⟩
 
 private theorem member_origin {b : Block} {m : SourceMember} (mem : m ∈ (SourceGroup.ofBlock b).members) :
-    
+
     ∃ (i : Nat) (x : Families.Member), b.members[i]? = some x ∧ m = sourceMember x := by
   obtain ⟨x, among, rfl⟩ := List.mem_map.mp mem
   obtain ⟨i, at_⟩ := List.getElem?_of_mem among

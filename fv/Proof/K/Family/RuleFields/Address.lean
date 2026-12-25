@@ -190,7 +190,7 @@ theorem kind_exposes {x : Kind} (batch : Batch key params pvs heights traces eve
     (replay : SetupReplay arena params log) (compress : UnitCompressLogged log events)
     (h : Active params events x.rule r) :
     Exposes log (Address.read traces (cell r.cur 2)) (rowDigest r x.output) := by
-  have asked := h.request (bus := 132) (message := x.coordinates) 
+  have asked := h.request (bus := 132) (message := x.coordinates)
     (List.mem_append_left _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)))
   simp only [Kind.coordinates, List.map_cons, List.map_nil, total] at asked
   obtain ⟨p, a, s, out, published⟩ := published_of_request batch interfaces asked
