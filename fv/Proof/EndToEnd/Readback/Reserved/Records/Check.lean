@@ -19,8 +19,8 @@ theorem described_premises :
   obtain ⟨params, log, setup⟩ := Pins.setup_exists
   obtain ⟨arena, replay⟩ := setup.replay
   obtain ⟨ids, _, _, _, _, labels, _⟩ := assignment_of_setup ⟨⟨[], [], 0, 0, 0, []⟩, 0, 0⟩ setup replay
-  exact ⟨arena, params, log, ids, replay, setup.good, setup.functional, labels,
-    fun _ root => described_of_setup replay setup.good labels root⟩
+  exact ⟨arena, params, log, ids, replay, setup.good, setup.functional, labels.basic,
+    fun _ root => described_of_setup replay setup.good labels.basic root⟩
 
 /-- No description of the block of `Bool` lists `Bool.true` first. -/
 theorem bool_order {arena : Nat → Vector F 8} {params : Array F} {log : J0.Log} {ids : Assignment}
@@ -38,7 +38,7 @@ theorem bool_order {arena : Nat → Vector F 8} {params : Array F} {log : J0.Log
   exact absurd name (by decide)
 
 /-- A type with a relative reference to another member does not decode. -/
-example : refAt id 613 [(1, [46])] 1 = none ∧ refAt id 613 [(1, [45, 2])] 1 = none := by
+example : refAt id 613 [(1, [52])] 1 = none ∧ refAt id 613 [(1, [45, 2])] 1 = none := by
   constructor <;> rfl
 
 set_option maxRecDepth 10000 in

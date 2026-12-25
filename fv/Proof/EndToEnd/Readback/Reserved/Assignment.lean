@@ -1,3 +1,5 @@
+import Proof.EndToEnd.Readback.Reserved.Catalog.Read
+import Proof.EndToEnd.Readback.Reserved.Catalog.Distinct
 import Proof.EndToEnd.Readback.Reserved.Address
 import Proof.EndToEnd.Readback.Reserved.Names
 import Proof.EndToEnd.Readback.Recursors.Assignment
@@ -14,63 +16,8 @@ open K.Expressions (blocks blocks_of_absorb)
 open ConLeche (Name)
 open private stem suffix_prefix from Proof.EndToEnd.Readback.Recursors.Assignment
 
-abbrev missingName := Reserved.leanSyntaxName.str "missing"
-
-def Missing (arena : Nat → Vector F 8) (log : Log) (d : J0.Digest) : Prop :=
-  Absorb log J0.zero [[54,1,0,0,0,0,0,0],(arena 9638).toList] d
-
-def Wants (arena : Nat → Vector F 8) (log : Log) (d : J0.Digest) (a : Name) : Prop :=
-  (∃ i : Nat, (i,a) ∈ dependencies ∧ d = (arena i).toList) ∨ (Missing arena log d ∧ a = missingName)
-
-def Readable (arena : Nat → Vector F 8) (log : Log) : Prop :=
-  ∀ d a, Wants arena log d a → addressName log d = a ∧
-    ((blocks log d).headD []).take 2 ≠ [54,2]
-
-set_option maxHeartbeats 3000000
-set_option maxRecDepth 4000
-
-private theorem covers : ∀ i : Pins.Index, (addressNode i, Pins.label i) ∈ dependencies := by
-  decide
-
-private theorem simple : dependencies.all (fun e => stem e.2 && e.2 != missingName) := by
-  decide
-
-private theorem different : dependencies.Pairwise (fun a b => a.2 ≠ b.2) := by
-  decide
-
-private theorem determines {xs : List (Nat × Name)} {i j : Nat} {a : Name}
-    (pairs : xs.Pairwise (fun v w => v.2 ≠ w.2))
-    (left : (i,a) ∈ xs) (right : (j,a) ∈ xs) : i = j := by
-  induction xs with
-  | nil => cases left
-  | cons h t ih =>
-    obtain ⟨avoid, pairs⟩ := List.pairwise_cons.mp pairs
-    rcases List.mem_cons.mp left with e|l <;> rcases List.mem_cons.mp right with f|r
-    · exact congrArg Prod.fst (e.trans f.symm)
-    · subst h
-      exact (avoid _ r rfl).elim
-    · subst h
-      exact (avoid _ l rfl).elim
-    · exact ih pairs l r
-
 variable {arena : Nat → Vector F 8} {params : Array F} {log : Log}
   {d d' : J0.Digest} {a : Name}
-
-theorem Wants.stem_of (w : Wants arena log d a) : stem a := by
-  rcases w with ⟨i, mem, _⟩ | ⟨_, rfl⟩
-  · exact (Bool.and_eq_true_iff.mp (List.all_eq_true.mp simple _ mem)).1
-  · decide
-
-theorem Wants.unique (functional : Functional log) (w : Wants arena log d a)
-    (w' : Wants arena log d' a) : d = d' := by
-  rcases w with ⟨i, hi, rfl⟩|⟨h, rfl⟩ <;> rcases w' with ⟨j, hj, rfl⟩|⟨g, eq⟩
-  · rw [determines different hi hj]
-  · subst a
-    have ne := (Bool.and_eq_true_iff.mp (List.all_eq_true.mp simple _ hi)).2
-    simp at ne
-  · have ne := (Bool.and_eq_true_iff.mp (List.all_eq_true.mp simple _ hj)).2
-    simp at ne
-  · exact Slot.CtorPositions.absorb_functional functional h g
 
 noncomputable def initial (arena : Nat → Vector F 8) (log : Log) (k : Nat) : Name := by
   classical
@@ -132,11 +79,45 @@ theorem wanted (setup : K.History.Setup params log) (reads : Readable arena log)
   cases addressSlot_injective eq
   exact (reads _ _ h).1.symm.trans (reads _ _ w).1
 
+open private apart determines children_different from Proof.EndToEnd.Readback.Reserved.Catalog.Distinct
+
+/-- An optional constructor name cannot be assigned to any other declaration,
+even if its address is absent from the log. -/
+theorem child_name (functional : Functional log) (i r j : Nat) (a : Name)
+    (mem : (r,j,a) ∈ Catalog.children)
+    (eq : (base arena functional).nameAt log i = a) :
+    ∃ d, Catalog.Child arena log r j d ∧ addressSlot d = i := by
+  have item : (r,j,a) ∈ children := List.mem_cons_of_mem _ mem
+  have simple' : stem a := List.all_eq_true.mp simple_children _ item
+  rcases (base arena functional).cases_name log i with bare|⟨_,_,n,_,_,child⟩
+  · have found : initial arena log i = a := bare.symm.trans eq
+    rcases initial_cases arena log i with num|⟨d,w,hi⟩
+    · rw [← found, num] at simple'
+      cases simple'
+    rw [found] at w
+    rcases w with ⟨_,hn,_⟩|⟨s,k,hk,op⟩
+    · exact (apart hn item).elim
+    have same : (s,k) = (r,j) := determines children_different
+      (List.mem_map.mpr ⟨_,hk,rfl⟩) (List.mem_map.mpr ⟨_,item,rfl⟩)
+    obtain ⟨rfl,rfl⟩ := Prod.mk.inj same
+    exact ⟨d,op,hi⟩
+  · rw [← eq, child, stem, suffix_prefix n] at simple'
+    cases simple'
+
 def Extended (arena : Nat → Vector F 8) (log : Log) (ids : Assignment) : Prop :=
-  Labels arena ids ∧ ∀ d, Missing arena log d → ids.name (ids.slot d) = missingName
+  Catalog.Named arena log ids ∧
+  (∀ d, Missing arena log d → ids.name (ids.slot d) = missingName) ∧
+  ∀ i r j name, (r,j,name) ∈ Catalog.children → ids.name i = name →
+    ∃ d, Catalog.Child arena log r j d ∧ ids.slot d = i
+
+def Follows (arena : Nat → Vector F 8) (log : Log) : Prop :=
+  ∀ n name, (n, name) ∈ Catalog.recursors →
+    ∃ m parent, ((m,parent) ∈ dependencies ∨ (m,parent) ∈ Catalog.extra) ∧
+      name = .str parent "rec" ∧ Link log (arena m).toList (arena n).toList 0
 
 theorem assign (key : OracleCircuit) (setup : K.History.Setup params log)
-    (replay : ExportCore.SetupReplay arena params log) (reads : Readable arena log) :
+    (replay : ExportCore.SetupReplay arena params log) (reads : Readable arena log)
+    (links : Follows arena log) :
     ∃ ids : Assignment, ids.slot = addressSlot ∧ Retains key params ids log ∧
       Pins.Named params ids ∧ Linked log ids ∧ Extended arena log ids := by
   let root := base arena setup.functional
@@ -145,7 +126,7 @@ theorem assign (key : OracleCircuit) (setup : K.History.Setup params log)
   let keep := fun ds (_ : Core.Families.Context) =>
     History.Evidence seed log ds ∧ History.Fields seed log ds ∧
     History.RuleHistory key params log seed ds ∧ History.Reuse.Placements key params log seed ds
-  refine ⟨{ seed with keep := keep }, rfl, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨{ seed with keep := keep }, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact fun _ _ => ⟨And.imp (History.Evidence.transport rfl)
       (And.imp (History.Fields.transport rfl)
         (And.imp (History.RuleHistory.transport rfl) (History.Reuse.Placements.transport rfl))),
@@ -153,22 +134,44 @@ theorem assign (key : OracleCircuit) (setup : K.History.Setup params log)
       (And.imp (History.Fields.transport rfl)
         (And.imp (History.RuleHistory.transport rfl) (History.Reuse.Placements.transport rfl)))⟩
   · intro i
-    exact wanted setup reads (.inl ⟨_, covers i, (pinDigests_of_replay replay i.isLt).2⟩)
+    exact wanted setup reads (.inl ⟨_, List.mem_append_left _ (covers i), (pinDigests_of_replay replay i.isLt).2⟩)
   · exact fun _ _ _ h => root.recursor setup.good setup.functional h
-  · exact fun n _ h => wanted setup reads (.inl ⟨n, h, rfl⟩)
-  · exact fun _ h => wanted setup reads (.inr ⟨h, rfl⟩)
+  · refine ⟨?_, ?_, ?_, ?_⟩
+    · exact fun n _ h => wanted setup reads (.inl ⟨n, List.mem_append_left _ h, rfl⟩)
+    · exact fun n _ h => wanted setup reads (.inl ⟨n, List.mem_append_right _ h, rfl⟩)
+    · exact fun r j _ h _ child => wanted setup reads (.inr ⟨r,j,List.mem_cons_of_mem _ h,child⟩)
+    · intro n name mem
+      obtain ⟨m, parent, target, rfl, link⟩ := links n name mem
+      have parentName := wanted setup reads
+        (d := (arena m).toList) (a := parent) (.inl ⟨m, List.mem_append.mpr target, rfl⟩)
+      exact (root.recursor setup.good setup.functional link).trans
+        (congrArg (fun x => Name.str x "rec") parentName)
+  · exact fun _ h => wanted setup reads (.inr ⟨9638,0,List.mem_cons_self,h⟩)
 
-theorem readable_of_setup (replay : ExportCore.SetupReplay arena params log) (good : ¬Bad log) :
+  · exact child_name setup.functional
+
+theorem readable_of_setup (replay : ExportCore.SetupReplay arena params log) (good : ¬Bad log)
+    (extra : ∀ i a, (i,a) ∈ Catalog.extra →
+      addressName log (arena i).toList = a ∧ ((blocks log (arena i).toList).headD []).take 2 ≠ [54,2])
+    (child : ∀ r j a, (r,j,a) ∈ Catalog.children → ∀ d, Catalog.Child arena log r j d →
+      addressName log d = a ∧ ((blocks log d).headD []).take 2 ≠ [54,2]) :
     Readable arena log := by
   intro d a h
-  rcases h with ⟨i, mem, rfl⟩|⟨opened, rfl⟩
-  · exact read replay good i a mem
-  · exact syntax_missing replay good opened
+  rcases h with ⟨i, mem, rfl⟩|⟨r,j,mem,opened⟩
+  · rcases List.mem_append.mp mem with old|new
+    · exact read replay good i a old
+    · exact extra i a new
+  · rcases List.mem_cons.mp mem with first|other
+    · obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj first |>.imp_right Prod.mk.inj
+      exact syntax_missing replay good opened
+    · exact child r j a other d opened
 
 theorem assignment_of_setup (key : OracleCircuit) (setup : K.History.Setup params log)
     (replay : ExportCore.SetupReplay arena params log) :
     ∃ ids : Assignment, ids.slot = addressSlot ∧ Retains key params ids log ∧
       Pins.Named params ids ∧ Linked log ids ∧ Extended arena log ids :=
-  assign key setup replay (readable_of_setup replay setup.good)
+  assign key setup replay (readable_of_setup replay setup.good
+    (Catalog.read replay setup.good) (Catalog.read_child replay setup.good))
+    (Catalog.links replay setup.good)
 
 end VLean.EndToEnd.ReservedNames
