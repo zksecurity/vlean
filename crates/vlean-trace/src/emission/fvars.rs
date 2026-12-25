@@ -333,6 +333,14 @@ impl Recording {
     }
 
     fn level_hash(&self, tc: &TypeChecker<'_>, l: L, hasher: &mut impl Hasher) {
+        // A shared universe DAG can expand into an exponential tree. The
+        // hash only selects a preferred fresh level, so use the cached
+        // depth for large terms. Witness reuse still compares the exact type.
+        let depth = tc.env.store.levels.depth(l);
+        if depth > 8 {
+            depth.hash(hasher);
+            return;
+        }
         let node = tc.env.store.levels.node(l);
         std::mem::discriminant(&node).hash(hasher);
         match node {

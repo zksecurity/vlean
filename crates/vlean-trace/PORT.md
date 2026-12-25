@@ -22,6 +22,14 @@ equal to it. The kernel's caches, including its success cache, are never treated
 `certificate.rs` turns recorded events into certificates, and `fragment.rs` reports kernel
 operations outside the base catalogue.
 
+The recorder can contract each argument while unfolding an applied definition.
+For an opening it chooses a fresh level at or above the bound of its subjects.
+A hash of the carried type selects a preferred level so independent openings
+can share more rows. Reuse requires the exact type and level. Within one
+certificate, consecutive simple admissions can also use an earlier completed
+reduction with its provider rank. Inductive blocks and quotient declarations
+clear this cache. Replay still checks the premises of the resulting witness.
+
 The loader sizes some tables by the greatest export ID, so a sufficiently sparse ID can cause
 allocation failure. The loader handles names and universe levels iteratively. The checker runs in
 `vlean`'s producer commands on a 128 MiB stack. Genuine lean4export output for Init is far from the

@@ -724,6 +724,28 @@ mod tests {
     }
 
     #[test]
+    fn choosing_a_binder_level_does_not_expand_a_shared_universe_tree() {
+        let mut env = crate::env::Env::default();
+        let mut level = 0;
+        for _ in 0..64 {
+            level = env
+                .store
+                .levels
+                .mk(crate::level::LevelNode::Max(level, level));
+        }
+        let ty = env.store.sort(level);
+        let mut tc = TypeChecker::new(
+            &mut env,
+            crate::tc::Options {
+                unfold_theorems: false,
+            },
+        );
+        let mut r = Recording::for_certificate();
+        let first = r.proof_binder(&mut tc, ty, &[ty]).unwrap();
+        assert_eq!(r.proof_binder(&mut tc, ty, &[ty]).unwrap(), first);
+    }
+
+    #[test]
     fn subjects_with_different_bounds_open_a_type_at_a_shared_level() {
         let mut env = crate::env::Env::default();
         let prop = env.store.sort(0);
