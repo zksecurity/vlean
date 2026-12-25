@@ -33,7 +33,12 @@ input reports its first bad line.
 
 Workers share the imported expression arenas and frozen interfaces. Each
 records one admission at a time against the preceding declarations, with
-private scratch space. A worker can run ahead by up to 64 queued results and
+private scratch space. A worker keeps a cache of digests of imported
+expressions across admissions. It compares expression IDs and universe
+contexts within the same input arena and export. Scratch expressions are
+never eligible. The writer also reuses each rule's field layout across roots.
+
+A worker can run ahead by up to 64 queued results and
 waits after reaching 32,768 queued rule occurrences, so it can have at most
 one oversized term in flight. One writer interns the results in export order.
 Large terms can still exhaust memory. Reduce the worker count if several large terms
@@ -87,11 +92,52 @@ The `overlap` example scans roots for exact shared rule IDs and reports the ten
 other roots with the most overlap. Its last argument is a byte limit. The
 `replay` example reconstructs and checks every root. In Rust, use
 `Registry::open(path, directory_limit)`, inspect `roots()` and `input_sha256()`,
-then call `rule_ids(index, limit)` or `read(index, limit)`. Limits count encoded
-bytes accessed by that call. The registry and all its metadata are untrusted.
+then call `rule_ids(index, limit)` or `read(index, limit)`. To scan very large
+terms, `visit_rule_ids(index, limit, visit)` streams the IDs in order, including
+repeats, without decoding the local store layout. This scan still charges
+the whole term frame against the byte limit. The registry and all its metadata are untrusted.
 Check the input identity and the requested statement, including how imports
 are discharged, before accepting any result. Local replay alone does not
 prove the library.
+
+## Plan with a registry
+
+On Linux with systemd, use the same registry when planning and proving.
+
+```sh
+cargo build --release --locked -p vlean-cli -p vlean-record
+target/release/vlean-record library.ndjson library.vreg 8
+target/release/vlean plan library.ndjson --registry library.vreg --work-dir library.work
+target/release/vlean prove library.ndjson --registry library.vreg --work-dir library.work -o library.vlean
+```
+
+The planner checks the export's SHA-256 and the ordered members of each
+root. It compares its usual ranges with two proposals based on rule IDs.
+One resizes the ranges in export order. The other greedily adds ready
+units with a large fraction of rows already in the group. For large
+registries, it samples the same IDs across all roots. Shared rows are
+estimates. Each group still goes through recording, reference replay and
+the proof budget checks. Fewer rows do not always mean fewer padded cells.
+The planner changes proposals only when it estimates at least 2% fewer rows
+and no increase in the number of groups.
+
+Without `--registry`, the planner keeps its usual export-order proposals.
+An explicit `--record-rows` or a library selection by name or prefix also
+keeps export order.
+
+Different groupings can change the order of the leaves and the final root.
+Use a separate work directory to compare layouts. The plan pins the registry
+checksum alongside the export and budgets. Changing the checksum requires
+replanning.
+
+To compare the actual row counts, imports and padded cells before committing
+to a proof, run both plans with the same budgets in separate directories.
+
+```sh
+cargo build --release --locked -p vlean-plan --example overlap_packing
+target/release/examples/overlap_packing library.ndjson plain.work 250000 10240
+target/release/examples/overlap_packing library.ndjson packed.work 250000 10240 library.vreg
+```
 
 ## File format, version 1
 
@@ -128,6 +174,14 @@ in 4,096. Multiply the number of distinct sampled fingerprints by 4,096 to
 estimate the number of distinct normalized rows among successful units.
 The summary also counts sampled fingerprints seen in multiple units. These
 are estimates. The registry writer never uses sampled equality.
+
+To isolate recording and materialization, run the following command.
+It emits one certificate per addressable unit and discards it. Each worker
+count starts with empty caches over the same imported library.
+
+```sh
+target/release/examples/throughput library.ndjson --all 1 4 8 16
+```
 
 For a fixed comparison with earlier planner measurements, run
 

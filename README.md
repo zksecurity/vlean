@@ -26,4 +26,4 @@ A declaration is identified by an address: a hash of its name and its value, bin
 
 ## Recording derivations
 
-[Build a shared derivation registry](crates/vlean-record/README.md) to record a Lean export, find rule rows shared across declarations, and replay individual terms.
+[Build a shared derivation registry](crates/vlean-record/README.md) to record a Lean export, find rule rows shared across declarations, and replay individual terms. Pass `--registry library.vreg` to `vlean plan` and `vlean prove` to group declarations that share work.
