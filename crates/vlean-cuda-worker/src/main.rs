@@ -280,7 +280,7 @@ fn main() -> ExitCode {
     };
     // Trace construction still walks kernel terms recursively.
     let result = std::thread::Builder::new()
-        .stack_size(128 << 20)
+        .stack_size(vlean_gpu_plan::STACK)
         .spawn(move || run(Path::new(&work), shard, recursive))
         .wrap_err("start the proving thread")
         .and_then(|thread| {

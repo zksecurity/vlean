@@ -1,8 +1,9 @@
-"""Check CUDA proofs through an independent CPU publication and strict verification."""
+"""Prove a DAG on one GPU, check reuse and verify the publication with a CPU-only CLI."""
 
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -16,56 +17,84 @@ def require(condition, message):
         raise SystemExit(message)
 
 
-def proof_hashes(work, batches):
+def proof_hashes(work, expected):
     hashes = {}
-    for batch in batches:
-        path = work / "kernel" / (batch["key"] + ".proof")
+    for path in expected.values():
         require(path.is_file() and not path.is_symlink(), f"Missing proof {path}")
         with path.open("rb") as stream:
-            hashes[path.name] = hashlib.file_digest(stream, "sha256").hexdigest()
+            hashes[path] = hashlib.file_digest(stream, "sha256").hexdigest()
     return hashes
 
 
 def check(args, directory):
-    # The worker may also be a launcher that sends the frozen inputs to a GPU host
-    # and returns just the proof files. Keep the CLI and the export local.
     work = directory / "work"
     registry = directory / "input.vreg"
     publication = directory / "result.vlean"
     claim = directory / "result.vclaim"
     subprocess.run([args.recorder, args.export, registry, "4",
                     "--partition-size", args.partition_size], check=True)
-    inputs = [args.export, "--registry", registry, "--work-dir", work, "--json",
-              "--rows", str(args.rows), "--memory-mib", str(args.memory_mib)]
-    with (directory / "plan.log").open("w") as log:
-        plan = json.loads(subprocess.check_output([args.cli, "plan", *inputs], stderr=log))
-    require(plan["covered"] and not plan["skipped"] and not plan["excluded"],
-            "Expected complete coverage")
-    batches = json.loads((work / "plan.json").read_text())["batches"]
-    require(batches and not list((work / "kernel").glob("*.proof")),
-            "Expected a new plan without proofs")
-    subprocess.run([args.worker, work], check=True)
-    before = proof_hashes(work, batches)
+    subprocess.run([args.planner, "plan", "--registry", registry, "--export", args.export,
+                    "--output", work, "--device-mib", str(args.device_mib),
+                    "--host-mib", str(args.host_mib)], check=True)
+    plan = json.loads((work / "plan.json").read_text())
+    expected = {("kernel", i): work / "kernel" / (b["key"] + ".proof")
+                for i, b in enumerate(plan["batches"])}
+    for i, node in enumerate(plan["nodes"]):
+        batch = node["batch"]
+        if batch is None:
+            expected["join", i] = work / "joins" / f"{i}.proof"
+        else:
+            expected["link", batch] = work / "links" / f"{batch}.proof"
+    require(expected and not any(p.exists() for p in expected.values()),
+            "Expected an unproved GPU plan")
 
-    log = directory / "prove.log"
-    with log.open("w") as stream:
-        result = json.loads(subprocess.check_output(
-            [args.cli, "prove", *inputs, "-o", publication], stderr=stream,
-        ))
-    for key in ("before", "after", "covered", "skipped", "excluded", "batches"):
-        require(result[key] == plan[key], f"Publication differs from the plan in {key}")
-    require(proof_hashes(work, batches) == before, "CPU resume replaced a CUDA proof")
-    reused = set()
-    for line in log.read_text().splitlines():
-        require("rebuilding " not in line, f"Unexpected proof rebuild: {line}")
-        if line.startswith("{"):
+    env = os.environ.copy()
+    if args.check_traces:
+        env["VLEAN_CHECK_DEVICE_TRACE"] = "1"
+    for fresh, name in [(True, "prove"), (False, "resume")]:
+        log = directory / f"{name}.log"
+        with log.open("w") as stream:
+            subprocess.run([args.worker, work, "--recursive"], check=True, stdout=stream, env=env)
+        seen = set()
+        created = set()
+        for line in log.read_text().splitlines():
+            if not line.startswith("{"):
+                continue
             event = json.loads(line)
-            if event.get("event") == "job" and event.get("stage") == "kernel":
-                require(event["success"] and event["created"] is False,
-                        f"Expected a reused kernel proof: {event}")
-                reused.add(event["index"])
-    require(reused == set(range(len(batches))), "Missing kernel verification events")
+            if event.get("event") != "job":
+                continue
+            key = event["stage"], event["index"]
+            require(key in expected and key not in seen and event["success"],
+                    f"Unexpected proof event {event}")
+            path = expected[key]
+            require(event["created"] == (fresh and path not in created),
+                    f"Unexpected proof reuse or replacement {event}")
+            seen.add(key)
+            created.add(path)
+        require(seen == expected.keys(), f"Missing jobs in {log}")
+        if fresh:
+            before = proof_hashes(work, expected)
+        else:
+            require(proof_hashes(work, expected) == before, "Resume replaced a proof")
 
+    if args.check_repair:
+        damaged = expected["kernel", 0]
+        damaged.write_bytes(b"damaged")
+        log = directory / "repair.log"
+        with log.open("w") as stream:
+            subprocess.run([args.worker, work, "--recursive"], check=True, stdout=stream, env=env)
+        events = [json.loads(line) for line in log.read_text().splitlines() if line.startswith("{")]
+        rejected = [e for e in events if e["event"] == "invalid_proof"]
+        require(len(rejected) == 1 and Path(rejected[0]["preserved"]).read_bytes() == b"damaged",
+                "Rejected proof was not preserved")
+        rebuilt = [(e["stage"], e["index"]) for e in events if e["event"] == "job" and e["created"]]
+        require(rebuilt == [("kernel", 0)], f"Unexpected repair jobs {rebuilt}")
+        require(all(p == damaged or digest == before[p]
+                    for p, digest in proof_hashes(work, expected).items()), "Another proof changed")
+
+    output = subprocess.check_output([args.planner, "publish", "--plan", work, "--export",
+                                      args.export, "--output", publication], text=True)
+    published = json.loads(output.splitlines()[-1])
     address = subprocess.check_output(
         [args.cli, "hash", args.name, "--export", args.export], text=True,
     ).strip()
@@ -74,28 +103,31 @@ def check(args, directory):
               "--export", args.export, "--no-axioms", "--json", "--address"]
     verdict = json.loads(subprocess.check_output([*verify, address]))
     require(verdict["result"] == "accepted" and not verdict["conditional"]
-            and verdict["after"] == plan["after"], "Unexpected verification result")
+            and verdict["after"] == published["root"], "Unexpected verification result")
     wrong = subprocess.run([*verify, "0" * 64], capture_output=True)
     require(wrong.returncode == 1 and json.loads(wrong.stdout)["result"] == "rejected",
             "Wrong address was not rejected by the verifier")
-    print(f'Verified {len(reused)} reused kernel proofs, {len(plan["covered"])} units, '
-          f'root {plan["after"]}')
+    print(f'Verified {len(before)} reused GPU proofs, {published["declarations"]} declarations, '
+          f'root {published["root"]}')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cli", type=Path, default=RELEASE / "vlean",
-                        help="CPU-only CLI used for planning, publication and verification")
+                        help="Independent CPU-only CLI used for strict verification")
     parser.add_argument("--recorder", type=Path, default=RELEASE / "vlean-record")
+    parser.add_argument("--planner", type=Path, default=RELEASE / "vlean-gpu-plan")
     parser.add_argument("--worker", type=Path, default=RELEASE / "vlean-cuda-worker")
     parser.add_argument("--export", type=Path, default=ROOT / "tests/lean/PhaseA.ndjson")
     parser.add_argument("--name", default="polyId", help="An axiom-free declaration to open")
-    parser.add_argument("--partition-size", default="all",
-                        help="Registry partition size, default all for the small fixture")
-    parser.add_argument("--rows", type=int, default=1 << 24,
-                        help="K row ceiling, default to the live recording ceiling so memory governs packing")
-    parser.add_argument("--memory-mib", type=int, default=10240,
-                        help="Host memory budget per K for both planning and publication")
+    parser.add_argument("--partition-size", default="3",
+                        help="Default exercises recursive joins on PhaseA. Use all for one partition.")
+    parser.add_argument("--device-mib", type=int, default=29696)
+    parser.add_argument("--host-mib", type=int, default=46080)
+    parser.add_argument("--check-traces", action="store_true",
+                        help="Compare every cell of the device Poseidon2 table to the host reference")
+    parser.add_argument("--check-repair", action="store_true",
+                        help="Damage one proof in the fresh test directory and check recovery")
     parser.add_argument("--output", type=Path, help="Keep results in this new directory")
     args = parser.parse_args()
     if args.output:

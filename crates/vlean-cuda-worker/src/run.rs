@@ -73,7 +73,10 @@ fn read(vk: &Vk, path: &Path) -> Result<Proof<SC>> {
     const MAX: u64 = 64 << 20;
     file.take(MAX + 1).read_to_end(&mut bytes)?;
     ensure!(bytes.len() as u64 <= MAX, "oversized proof {path:?}");
-    Ok(Proof::decode_from_bytes_using_vk(&vk.inner, &bytes)?)
+    // Decode errors also use std::io::Error, but describe the cached bytes,
+    // unlike the filesystem errors above.
+    Proof::decode_from_bytes_using_vk(&vk.inner, &bytes)
+        .map_err(|error| eyre!("decode proof {path:?}: {error}"))
 }
 fn verify(vk: &Vk, p: &Proof<SC>) -> Result<()> {
     Engine::new(vk.inner.params.clone())
@@ -93,6 +96,21 @@ fn publish(path: &Path, proof: &Proof<SC>) -> Result<()> {
     File::open(path.parent().unwrap())?.sync_all()?;
     Ok(())
 }
+
+/// Preserve the rejected bytes without replacing an earlier diagnostic. The original
+/// path remains in place until the replacement proof has passed verification.
+fn preserve_invalid(dest: &Path) -> Result<PathBuf> {
+    for n in 0.. {
+        let path = dest.with_extension(format!("invalid.{n}"));
+        match fs::hard_link(dest, &path) {
+            Ok(()) => return Ok(path),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    unreachable!()
+}
+
 fn job(
     stage: &str,
     index: usize,
@@ -106,19 +124,31 @@ fn job(
     let created = match dest.symlink_metadata() {
         Ok(meta) => {
             ensure!(meta.is_file(), "expected regular file at {dest:?}");
-            let proof = t.measure("input_read", || read(vk, dest))?;
-            t.measure("self_verify", || check(&proof))
-                .wrap_err_with(|| format!("invalid cached proof {dest:?}"))?;
-            false
+            let cached = t
+                .measure("input_read", || read(vk, dest))
+                .and_then(|proof| t.measure("self_verify", || check(&proof)));
+            match cached {
+                Ok(()) => false,
+                Err(err) if err.is::<std::io::Error>() => return Err(err),
+                Err(err) => {
+                    let rejected = preserve_invalid(dest)?;
+                    println!(
+                        "{}",
+                        json!({"event":"invalid_proof","stage":stage,"index":index,
+                        "preserved":rejected,"reason":format!("{err:#}")})
+                    );
+                    true
+                }
+            }
         }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            let proof = build(&t)?;
-            t.measure("self_verify", || check(&proof))?;
-            t.measure("output_write", || publish(dest, &proof))?;
-            true
-        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
         Err(e) => return Err(e.into()),
     };
+    if created {
+        let proof = build(&t)?;
+        t.measure("self_verify", || check(&proof))?;
+        t.measure("output_write", || publish(dest, &proof))?;
+    }
     let phase_seconds = t.0.into_inner();
     println!(
         "{}",
