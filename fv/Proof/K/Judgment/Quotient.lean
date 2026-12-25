@@ -1,3 +1,4 @@
+import Proof.K.Judgment.Stuck.Ranked
 import Proof.K.Judgment.Quotient.Premises
 
 /-! Interpretation of the two AIR 211 Red providers for the remaining arm
@@ -241,7 +242,7 @@ private theorem elim_head (h : Normal.Active params events (member lift) r)
     (store : Store key params pvs heights traces events d) (ranks : Constants.checkDeclarationRanks key = true)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ (cellAt (rowCols).rank).val)
     (types : LiteralTyping.ReadsSlotType Γ.1 d traces events) (pins : ReadsPins params d Γ.1 events)
-    (reads : Stuck.ReadsDeclarations Γ d events)
+    (reads : Stuck.RankedDeclarations Γ d events (cellAt (rowCols).rank).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cellAt (rowCols).rank).val) :
     Head Γ.1 (witness d traces r lift).elim (witness d traces r lift).recProvider
       (if lift then .lift else .ind) := by
@@ -272,7 +273,7 @@ private theorem red_active (h : Normal.Active params events (member lift) r)
     (norms : Equality.LevelNorms (d.reading traces) events)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ (cellAt (rowCols).rank).val)
     (types : LiteralTyping.ReadsSlotType Γ.1 d traces events) (pins : ReadsPins params d Γ.1 events)
-    (reads : Stuck.ReadsDeclarations Γ d events) (mkKind : ReadsMkKind Γ.1)
+    (reads : Stuck.RankedDeclarations Γ d events (cellAt (rowCols).rank).val) (mkKind : ReadsMkKind Γ.1)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cellAt (rowCols).rank).val) :
     Red Γ.1 Γ.2 (exprAt (rowCols).left) (exprAt (rowCols).right) := by
   simp only [checkInventory, Bool.and_eq_true] at inventory
@@ -317,7 +318,7 @@ theorem red_quotient_row {route : Route} {a : Air} {trace : Trace} {pv : Array F
     (norms : Equality.LevelNorms (d.reading traces) events)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (types : LiteralTyping.ReadsSlotType Γ.1 d traces events) (pins : ReadsPins params d Γ.1 events)
-    (reads : Stuck.ReadsDeclarations Γ d events) (mkKind : ReadsMkKind Γ.1)
+    (reads : Stuck.RankedDeclarations Γ d events rank.val) (mkKind : ReadsMkKind Γ.1)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x,y,rank])
     (selected : route.air = 211) :

@@ -72,7 +72,7 @@ theorem defeq_of_rule {route : Route} {a : Air} {trace : Trace} {pv : Array F} {
     (levelRows : Arrays.Equality.checkInventory key = true)
     (arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (levelNorms : Equality.LevelNorms (d.reading traces) events)
-    (lookups : Projection.Lookups key params pvs traces events d Γ)
+    (lookups : Projection.Lookups key params pvs traces events d Γ k.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 21
       [x, y, if mode then 1 else 0, k])
     (air : route.air ∈ solved)
@@ -102,7 +102,7 @@ theorem remaining_defeq {limit : Nat}
     (levelRows : Arrays.Equality.checkInventory key = true)
     (arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (levelNorms : Equality.LevelNorms (d.reading traces) events)
-    (lookups : Projection.Lookups key params pvs traces events d Γ) :
+    (lookups : Projection.Lookups key params pvs traces events d Γ limit) :
     ∀ {x y k : F} {mode : Bool} {route : Route} {a : Air} {trace : Trace} {pv : Array F}
       {j : Nat} {out : List Event},
       k.val < limit → Below key params pvs traces events (d.reading traces) Γ k.val →
@@ -112,7 +112,7 @@ theorem remaining_defeq {limit : Nat}
       DefEq Γ.1 Γ.2 ((d.reading traces).expr x) ((d.reading traces).expr y) mode := by
   intro x y k mode route a trace pv j out lt ih provider air
   exact defeq_of_rule inventory routing store terms normalRows (norms.mono lt.le) slots spines
-    concat levelRows arrays levelNorms lookups provider air ih
+    concat levelRows arrays levelNorms (lookups.mono lt.le) provider air ih
 
 /-- The array at identifier zero is empty in every batch: a snoc entry
 reads a strictly smaller identifier. -/

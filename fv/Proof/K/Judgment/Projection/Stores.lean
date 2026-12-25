@@ -1,3 +1,4 @@
+import Proof.K.Judgment.Normal.Ranked
 import Proof.K.Judgment.Projection.Rows
 import Proof.K.Judgment.Constants
 import Proof.K.Spine
@@ -20,9 +21,9 @@ local notation "k" => Swirl.Expr.lit
 /-- Bus 86, `Rule::ctor_parent`: the constructor and its inductive, at the
 ordinal zero of a structure's only constructor, which is the ordinal that
 the projection rows request. The bus carries no rank. -/
-def ReadsCtorOf (d : Decoders) (Γ : Context) (events : List Event) : Prop :=
+def ReadsCtorOf (d : Decoders) (Γ : Context) (events : List Event) (limit : Nat) : Prop :=
   ∀ {ctor ind : F}, ((86, [ctor, ind, 0]), (1 : F)) ∈ events →
-    Γ.2.ctorOf (d.slot ctor) (d.slot ind) 0
+    EarlierCtor events limit ctor → Γ.2.ctorOf (d.slot ctor) (d.slot ind) 0
 
 /-- Bus 60, `Rule::construction("concat", _)`: the third array is the first
 followed by the second. The bus carries no rank. -/
@@ -39,21 +40,21 @@ def ReadsLInst (d : Decoders) (traces : List (Option Trace)) (events : List Even
 /-- Bus 84: the inductive, its parameter, index and constructor counts and
 the raw recursion field, followed by the rank of the provider. -/
 def ReadsIndData (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
-    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) : Prop :=
+    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) (limit : Nat) : Prop :=
   ∀ {ind np ni nc recursive rank : F},
     ((84, [ind, np, ni, nc, recursive, rank]), (1 : F)) ∈ events →
     Ranks.MatchedProvider key params events 84 [ind, np, ni, nc, recursive, rank] →
     Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
-    Γ.2.indData (d.slot ind) np.val ni.val nc.val recursive.val
+    rank.val < limit → Γ.2.indData (d.slot ind) np.val ni.val nc.val recursive.val
 
 /-- Bus 85: the constructor with its parameter and field counts. The rank
 of the provider is the fourth component of the declaration fact. -/
 def ReadsCtorData (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
-    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) : Prop :=
+    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) (limit : Nat) : Prop :=
   ∀ {ctor np nf rank : F}, ((85, [ctor, np, nf, rank]), (1 : F)) ∈ events →
     Ranks.MatchedProvider key params events 85 [ctor, np, nf, rank] →
     Point.Below key params pvs traces events (d.reading traces) Γ rank.val →
-    Γ.2.ctorData (d.slot ctor) np.val nf.val rank.val
+    rank.val < limit → Γ.2.ctorData (d.slot ctor) np.val nf.val rank.val
 
 /-- The universe count is read from the same row as the identifier on bus
 7, as the third field of the slot record. It is read only at a slot with a
@@ -96,11 +97,20 @@ def ReadsProjectionGuard (key : OracleCircuit) (params : Array F) (pvs : List (A
 /-- The lookups of the two projection rows that are not interpreted here:
 the four declaration tables. -/
 structure Lookups (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
-    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) : Prop where
+    (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) (limit : Nat) : Prop where
   universes : ReadsSlotUniverses d Γ events
-  ctorOf : ReadsCtorOf d Γ events
-  indData : ReadsIndData key params pvs traces events d Γ
-  ctorData : ReadsCtorData key params pvs traces events d Γ
+  ctorOf : ReadsCtorOf d Γ events limit
+  indData : ReadsIndData key params pvs traces events d Γ limit
+  ctorData : ReadsCtorData key params pvs traces events d Γ limit
+
+theorem Lookups.mono {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+    {traces : List (Option Trace)} {events : List Event} {d : Decoders} {Γ : Context} {m n : Nat}
+    (h : Lookups key params pvs traces events d Γ n) (le : m ≤ n) :
+    Lookups key params pvs traces events d Γ m where
+  universes := h.universes
+  ctorOf sent earlier := h.ctorOf sent (earlier.mono le)
+  indData sent prov ih lt := h.indData sent prov ih (lt.trans_le le)
+  ctorData sent prov ih lt := h.ctorData sent prov ih (lt.trans_le le)
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}

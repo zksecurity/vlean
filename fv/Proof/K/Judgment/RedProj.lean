@@ -1,3 +1,4 @@
+import Proof.K.Judgment.Stuck.Ranked
 import Proof.K.Judgment.RedProj.Rows
 import Proof.K.Judgment.Stuck.Premises
 import Proof.K.Arrays.Get
@@ -67,12 +68,22 @@ private theorem field_row (h : Rule.Active layout params events r)
     (store : Application.Store key params pvs heights traces events d)
     (spines : Spine.ReadsSpine d traces events) (gets : Arrays.checkGet key = true)
     (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
-    (reads : Stuck.ReadsDeclarations Γ d events)
+    (reads : Stuck.RankedDeclarations Γ d events (cell r.cur 116).val)
     (universes : ReadsUniverseCount Γ.2.toDeclarations d events) :
     ProjectionRows.FieldRow Γ.2.toDeclarations (d.slot (cell r.cur 8)) (cell r.cur 59).val
       (readExpr d traces (cell r.cur 89)) (readExpr d traces (cell r.cur 41)) := by
   let a := cell r.cur
-  have ctor := reads.ctorData (request h (cols := [65,101,98,135]) (by decide))
+  have earlier : ∀ {i}, (a i).val < 2 ^ 28 → Rule.smaller 116 i ∈ layout.reqs →
+      (a i).val < (a 116).val := by
+    intro i bound mem
+    have diff := h.checked.splitAt (gate := c 0) (value := Rule.gap 116 i)
+      (lo := i+1) (hi := i+2) mem h.checked.live
+    have parent : (a 116).val < 2 ^ 28 := h.rank
+    exact (Range.lt28 bound parent diff (by simp only [Rule.gap, total]; grind)).1
+  have sentCtor := request h (bus := 85) (cols := [65,101,98,135]) (by decide)
+  obtain ⟨ctorBound, ctorRead⟩ := reads.ctorData sentCtor
+  have ctorLt := earlier ctorBound (by decide)
+  have ctor := ctorRead ctorLt
   have ordinal := request h (bus := 86) (cols := [65,8,62]) (by decide)
   have first : a 62 = 0 := h.col (v := k 0) (by decide)
   change ((86, [a 65, a 8, a 62]), (1 : F)) ∈ events at ordinal
@@ -80,7 +91,8 @@ private theorem field_row (h : Rule.Active layout params events r)
   have ind : ((84, [a 8, a 101, 0, 1, a 104, a 126]), (1 : F)) ∈ events := by
     simpa only [indDataRequest, emit, List.map_cons, List.map_nil, total, h.checked.live]
       using h.extra indDataRequest (by decide)
-  have family := reads.indData ind
+  obtain ⟨familyBound, familyRead⟩ := reads.indData ind
+  have family := familyRead (earlier familyBound (by decide))
   have head : readExpr d traces (a 50) = .const (d.slot (a 52)) (d.readLevels (a 53)) :=
     Normal.const_read store (h.expr (i := 50) (by decide))
       (h.col (i := 51) (v := k 3) (by decide))
@@ -115,7 +127,8 @@ private theorem field_row (h : Rule.Active layout params events r)
     rwa [levels, List.length_map, ← size]
   have declared := universes (request h (cols := List.range' 8 24) (by decide)) ind
   exact ⟨d.slot (a 65), (a 101).val, (a 98).val, 0, (a 135).val, d.readLevels (a 53),
-    Arrays.readArray d traces (a 1), ctor, fieldLt, reads.ctorOf ordinal, spine, entry,
+    Arrays.readArray d traces (a 1), ctor, fieldLt, reads.ctorOf ordinal ⟨_, _, _, sentCtor, ctorLt⟩,
+    spine, entry,
     rfl, ⟨(a 104).val, family⟩, length, arity.trans declared.symm⟩
 
 /-- The AIR 162 case of `Remaining.red`. Its row sends no Stuck request. -/
@@ -126,7 +139,7 @@ theorem red_proj_row {route : Route} {a : Air} {trace : Trace} {pv : Array F}
     (store : Application.Store key params pvs heights traces events d)
     (spines : Spine.checkInventory key = true) (gets : Arrays.checkGet key = true)
     (levels : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
-    (reads : Stuck.ReadsDeclarations Γ d events)
+    (reads : Stuck.RankedDeclarations Γ d events rank.val)
     (universes : ReadsUniverseCount Γ.2.toDeclarations d events)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 20 [x,y,rank])

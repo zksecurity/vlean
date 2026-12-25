@@ -43,7 +43,7 @@ private theorem typeRow (h : Rule.Active (layout air bus) params events r)
     (arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (levelInst : Constants.ReadsLInstS d traces events)
     (declarations : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur 174).val)
-    (lookups : Lookups key params pvs traces events d Γ)
+    (lookups : Lookups key params pvs traces events d Γ (cell r.cur 174).val)
     (concat : ReadsConcat d traces events)
     (results : ReadsProjResult key params pvs traces events d Γ)
     (guards : ReadsProjectionGuard key params pvs traces events d Γ)
@@ -121,8 +121,9 @@ private theorem typeRow (h : Rule.Active (layout air bus) params events r)
   obtain ⟨dataBound, dataProvider⟩ :=
     ranked_request store.batch (ranked inventory (by decide)) (by decide)
       (pre := [cell r.cur 103, cell r.cur 134, cell r.cur 127]) dataReq
+  have dataLt := child_lt h dataBound (by simp [layout, Rule.Layout.reqs])
   have ctorData := lookups.ctorData dataReq dataProvider
-    (below h dataBound (by simp [layout, Rule.Layout.reqs]) ih)
+    (below h dataBound (by simp [layout, Rule.Layout.reqs]) ih) dataLt
   have indReq : ((84, [cell r.cur 26, cell r.cur 134, cell r.cur 100, 1, cell r.cur 137,
       cell r.cur 196]), (1 : F)) ∈ events := by
     simpa only [emit, total, List.map_cons, List.map_nil, h.checked.live] using
@@ -130,15 +131,16 @@ private theorem typeRow (h : Rule.Active (layout air bus) params events r)
   obtain ⟨indBound, indProvider⟩ :=
     ranked_request store.batch (ranked inventory (by decide)) (by decide)
       (pre := [cell r.cur 26, cell r.cur 134, cell r.cur 100, 1, cell r.cur 137]) indReq
+  have indLt := child_lt h indBound (by simp [layout, Rule.Layout.reqs])
   have indData := lookups.indData indReq indProvider
-    (below h indBound (by simp [layout, Rule.Layout.reqs]) ih)
+    (below h indBound (by simp [layout, Rule.Layout.reqs]) ih) indLt
   have universes : Γ.2.universeCount (d.slot (cell r.cur 26)) = (cell r.cur 156).val := by
     rw [← sameCount]
     exact lookups.universes familySlot indReq
   have parent : ((86, [cell r.cur 103, cell r.cur 26, 0]), (1 : F)) ∈ events := by
     simpa only [emit, total, List.map_cons, List.map_nil, h.checked.live] using
       h.extra ⟨86, [c 103, c 26, litE 0], c 0, 1⟩ (by simp [layout])
-  have ctorOf := lookups.ctorOf parent
+  have ctorOf := lookups.ctorOf parent ⟨_, _, _, dataReq, dataLt⟩
   have shifted := levelInst
     (request h (cols := [50, 159, 140]) (by simp [layout, Rule.Layout.reqs]))
   -- The optional reduction of the type of the projected term.
@@ -229,7 +231,7 @@ theorem check_proj_row (inventory : checkInventory key = true)
     (declarations : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (inst : ReadsInst d traces events)
     (levels : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
-    (lookups : Lookups key params pvs traces events d Γ)
+    (lookups : Lookups key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 18 [x,y,rank])
     (selected : route.air = 153)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
@@ -262,7 +264,7 @@ theorem infer_proj_row (inventory : checkInventory key = true)
     (declarations : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (inst : ReadsInst d traces events)
     (levels : Levels.checkAir key = true) (reader : d.readLevel = Levels.read traces)
-    (lookups : Lookups key params pvs traces events d Γ)
+    (lookups : Lookups key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 19 [x,y,rank])
     (selected : route.air = 154)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ rank.val) :
@@ -291,7 +293,7 @@ four buses: a structure at slot identifier 1 with two universe parameters,
 and its constructor at slot identifier 5 with three parameters and two
 fields. -/
 example (key : OracleCircuit) (params : Array F) (pvs : List (Array F)) (d : Decoders) :
-    ∃ (Γ : Context) (events : List Event), Lookups key params pvs [] events d Γ ∧
+    ∃ (Γ : Context) (events : List Event), Lookups key params pvs [] events d Γ 7 ∧
       ((7, [1, 4, 2, 9]), (1 : F)) ∈ events ∧ ((86, [5, 1, 0]), (1 : F)) ∈ events ∧
       ((84, [1, 3, 0, 1, 0, 6]), (1 : F)) ∈ events ∧ ((85, [5, 3, 2, 4]), (1 : F)) ∈ events := by
   refine ⟨(Admission.empty.1, { RecursorRows.emptyDeclarations with
@@ -308,17 +310,17 @@ example (key : OracleCircuit) (params : Array F) (pvs : List (Array F)) (d : Dec
     rcases sent with ⟨⟨-, rfl, rfl, rfl, rfl⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
       ⟨⟨bad, -⟩, -⟩
     all_goals first | rfl | exact absurd bad (by decide)
-  · intro ctor ind sent
+  · intro ctor ind sent _
     simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
     rcases sent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨-, rfl, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
       ⟨⟨bad, -⟩, -⟩
     all_goals first | exact ⟨rfl, rfl, rfl⟩ | exact absurd bad (by decide)
-  · intro ind np ni nc recursive rank sent _ _
+  · intro ind np ni nc recursive rank sent _ _ _
     simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
     rcases sent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
       ⟨⟨-, rfl, rfl, rfl, rfl, rfl, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩
     all_goals first | exact ⟨rfl, rfl, rfl, rfl, rfl⟩ | exact absurd bad (by decide)
-  · intro ctor np nf rank sent _ _
+  · intro ctor np nf rank sent _ _ _
     simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq] at sent
     rcases sent with ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ | ⟨⟨bad, -⟩, -⟩ |
       ⟨⟨-, rfl, rfl, rfl, rfl, -⟩, -⟩

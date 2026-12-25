@@ -43,7 +43,7 @@ private theorem constructorOf (h : Active struct a params r out events)
     (store : Store key params pvs heights traces events d)
     (spines : Spine.ReadsSpine d traces events)
     (concat : Stuck.ReadsConcat d traces events)
-    (lookups : Projection.Lookups key params pvs traces events d Γ)
+    (lookups : Projection.Lookups key params pvs traces events d Γ (cell r.cur 171).val)
     (ih : Below key params pvs traces events (d.reading traces) Γ (cell r.cur 171).val) :
     StructureRows.Constructor Γ.2.toDeclarations (readExpr d traces (cell r.cur 51))
       (d.slot (cell r.cur 60)) (d.slot (cell r.cur 125)) (d.readLevels (cell r.cur 159))
@@ -68,17 +68,17 @@ private theorem constructorOf (h : Active struct a params r out events)
   have family := familySent h
   have ctor : ((85, [cell r.cur 125, cell r.cur 153, cell r.cur 113, cell r.cur 210]), (1 : F)) ∈
       events := requestSent h (bus := 85) (cols := [125, 153, 113, 210]) (by decide)
-  obtain ⟨familyProvider, familyBelow⟩ := helperBelow h store.batch (data_checked inventory).1
+  obtain ⟨familyProvider, familyLt, familyBelow⟩ := helperBelow h store.batch (data_checked inventory).1
     (by decide) ih (pre := [cell r.cur 60, cell r.cur 153, 0, 1, 0]) (child := 207)
     (low := 208) (high := 209) family (by decide)
-  obtain ⟨ctorProvider, ctorBelow⟩ := helperBelow h store.batch (data_checked inventory).2
+  obtain ⟨ctorProvider, ctorLt, ctorBelow⟩ := helperBelow h store.batch (data_checked inventory).2
     (by decide) ih (pre := [cell r.cur 125, cell r.cur 153, cell r.cur 113]) (child := 210)
     (low := 211) (high := 212) ctor (by decide)
-  have ind := lookups.indData family familyProvider familyBelow
-  have data := lookups.ctorData ctor ctorProvider ctorBelow
+  have ind := lookups.indData family familyProvider familyBelow familyLt
+  have data := lookups.ctorData ctor ctorProvider ctorBelow ctorLt
   rw [← paramCount] at ind data
   rw [← fieldCount] at data
-  exact ⟨spine, lookups.ctorOf parent, ind, _, data⟩
+  exact ⟨spine, lookups.ctorOf parent ⟨_, _, _, ctor, ctorLt⟩, ind, _, data⟩
 
 /-- The checked head of the left type: it is, or reduces to, the family at
 column 60 applied to some parameters. The universe arguments of that
@@ -92,7 +92,7 @@ private theorem headCondition (h : Active struct a params r out events)
     (levelRows : Arrays.Equality.checkInventory key = true)
     (arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (levelNorms : LevelNorms (d.reading traces) events)
-    (lookups : Projection.Lookups key params pvs traces events d Γ)
+    (lookups : Projection.Lookups key params pvs traces events d Γ (cell r.cur 171).val)
     (ih : Below key params pvs traces events (d.reading traces) Γ (cell r.cur 171).val) :
     Recursive.structureHeadCondition Γ.2.toDeclarations (Recursive.Full Γ.1 Γ.2)
       (readExpr d traces (cell r.cur 1)) (d.slot (cell r.cur 60))
@@ -140,7 +140,7 @@ private theorem headCondition (h : Active struct a params r out events)
     (pre := [cell r.cur 149, cell r.cur 102]) (child := 225) (low := 226) (high := 227)
     pairsSent (by decide)
   exact ⟨_, _, _, step, spine, arity, same,
-    readsParameterPairs store inventory routing pairsSent pairsBelow⟩
+    readsParameterPairs store inventory routing pairsSent pairsBelow.2⟩
 
 /-- A live row of AIR 197 derives the comparison of its two terms in every
 mode that its strict flag allows. -/
@@ -156,7 +156,7 @@ theorem defeq_of_struct_row {strict mode : Bool} (h : Active struct a params r o
     (levelRows : Arrays.Equality.checkInventory key = true)
     (arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (levelNorms : LevelNorms (d.reading traces) events)
-    (lookups : Projection.Lookups key params pvs traces events d Γ)
+    (lookups : Projection.Lookups key params pvs traces events d Γ (cell r.cur 171).val)
     (gate : cell r.cur 176 = if strict then 1 else 0) (allowed : mode = false ∨ strict = true)
     (ih : Below key params pvs traces events (d.reading traces) Γ (cell r.cur 171).val) :
     DefEq Γ.1 Γ.2 (readExpr d traces (cell r.cur 19)) (readExpr d traces (cell r.cur 51)) mode := by
@@ -174,7 +174,7 @@ theorem defeq_of_struct_row {strict mode : Bool} (h : Active struct a params r o
   obtain ⟨_, fieldsBelow⟩ := helperBelow h store.batch (fields_checked inventory).2 (by decide)
     ih (pre := [cell r.cur 60, cell r.cur 19, cell r.cur 109, 0]) (child := 240) (low := 241)
     (high := 242) fieldsSent (by decide)
-  have projections := readsEtaFields store inventory routing fieldsSent fieldsBelow
+  have projections := readsEtaFields store inventory routing fieldsSent fieldsBelow.2
   rw [show decide ((0 : F) = 1) = false by decide] at projections
   have leftNormal := readNormal h store.batch normalRows norms (term := 19) (stage := 2)
     (rank := 243) (low := 244) (high := 245) (by decide) (by decide)
@@ -207,7 +207,7 @@ theorem defeq_of_struct {route : Route} {trace : Trace} {pv : Array F} {j : Nat}
     (levelRows : Arrays.Equality.checkInventory key = true)
     (arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (levelNorms : LevelNorms (d.reading traces) events)
-    (lookups : Projection.Lookups key params pvs traces events d Γ)
+    (lookups : Projection.Lookups key params pvs traces events d Γ k.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 21
       [x, y, if mode then 1 else 0, k])
     (air : route.air = 197)

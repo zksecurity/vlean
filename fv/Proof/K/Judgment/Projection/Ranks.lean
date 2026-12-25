@@ -32,8 +32,8 @@ def checkRanked (key : OracleCircuit) (bus : Nat) : Bool :=
   key.circuit.airs.all fun a =>
     a.interactions.all fun it => it.bus != bus || rankedInteraction a it
 
-/-- The declaration data, projection result and projection guard buses. -/
-def rankedBuses : List Nat := [84, 85, 88, 158]
+/-- The recursor, declaration data, projection result and projection guard buses. -/
+def rankedBuses : List Nat := [81, 83, 84, 85, 88, 158]
 
 def checkRanks (key : OracleCircuit) : Bool :=
   rankedBuses.all (checkRanked key)

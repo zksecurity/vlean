@@ -105,9 +105,11 @@ theorem helperBelow (h : Active rule a params r out events)
     (sent : ((bus, pre ++ [cell r.cur child]), (1 : F)) ∈ events)
     (split : childSplit 0 rule.header.rank child low high ∈ rule.splits) :
     Ranks.MatchedProvider key params events bus (pre ++ [cell r.cur child]) ∧
+      (cell r.cur child).val < (cell r.cur rule.header.rank).val ∧
       Below key params pvs traces events read Γ (cell r.cur child).val := by
   obtain ⟨bound, provider⟩ := Projection.ranked_request batch ranked localBus sent
-  exact ⟨provider, Projection.weaken ih (h.child_lt batch.bounds split h.live bound).le⟩
+  have lt := h.child_lt batch.bounds split h.live bound
+  exact ⟨provider, lt, Projection.weaken ih lt.le⟩
 
 /-- A record request under the row gate sends the columns of the record. -/
 theorem recordSent (h : Active rule a params r out events) {bus start width : Nat}

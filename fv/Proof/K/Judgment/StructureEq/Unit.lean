@@ -36,7 +36,7 @@ private theorem familyHead (h : Active unit a params r out events)
     (store : Store key params pvs heights traces events d)
     (spines : Spine.ReadsSpine d traces events)
     (arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
-    (lookups : Projection.Lookups key params pvs traces events d Γ) :
+    (lookups : Projection.Lookups key params pvs traces events d Γ (cell r.cur 148).val) :
     Γ.2.universeCount (d.slot (cell r.cur 78)) = (d.readLevels (cell r.cur 108)).length ∧
       Core.Spine (readExpr d traces (cell r.cur 19))
         (.const (d.slot (cell r.cur 78)) (d.readLevels (cell r.cur 108)))
@@ -65,7 +65,7 @@ constructor with no fields. -/
 private theorem declarations (h : Active unit a params r out events)
     (inventory : checkInventory key = true)
     (store : Store key params pvs heights traces events d)
-    (lookups : Projection.Lookups key params pvs traces events d Γ)
+    (lookups : Projection.Lookups key params pvs traces events d Γ (cell r.cur 148).val)
     (ih : Below key params pvs traces events (d.reading traces) Γ (cell r.cur 148).val) :
     Γ.2.ctorOf (d.slot (cell r.cur 114)) (d.slot (cell r.cur 78)) 0 ∧
       Γ.2.indData (d.slot (cell r.cur 78)) (Arrays.readArray d traces (cell r.cur 138)).length
@@ -81,16 +81,16 @@ private theorem declarations (h : Active unit a params r out events)
   have ctor : ((85, [cell r.cur 114, cell r.cur 142, 0, cell r.cur 231]), (1 : F)) ∈ events := by
     simpa only [emit, List.map_cons, List.map_nil, total, h.live] using
       (h.send (it := ⟨85, [c 114, c 142, v 0, c 231], c 0, 1⟩) (by decide))
-  obtain ⟨familyProvider, familyBelow⟩ := helperBelow h store.batch (data_checked inventory).1
+  obtain ⟨familyProvider, familyLt, familyBelow⟩ := helperBelow h store.batch (data_checked inventory).1
     (by decide) ih (pre := [cell r.cur 78, cell r.cur 142, 0, 1, 0]) (child := 228)
     (low := 229) (high := 230) family (by decide)
-  obtain ⟨ctorProvider, ctorBelow⟩ := helperBelow h store.batch (data_checked inventory).2
+  obtain ⟨ctorProvider, ctorLt, ctorBelow⟩ := helperBelow h store.batch (data_checked inventory).2
     (by decide) ih (pre := [cell r.cur 114, cell r.cur 142, 0]) (child := 231)
     (low := 232) (high := 233) ctor (by decide)
-  have ind := lookups.indData family familyProvider familyBelow
-  have data := lookups.ctorData ctor ctorProvider ctorBelow
+  have ind := lookups.indData family familyProvider familyBelow familyLt
+  have data := lookups.ctorData ctor ctorProvider ctorBelow ctorLt
   rw [← paramCount] at ind data
-  exact ⟨lookups.ctorOf parent, ind, data⟩
+  exact ⟨lookups.ctorOf parent ⟨_, _, _, ctor, ctorLt⟩, ind, data⟩
 
 /-- A lambda on the right at a Pi type turns on the gate of the Check
 request, which is then below the rank of the row. -/
@@ -125,7 +125,7 @@ theorem defeq_of_unit_row {strict mode : Bool} (h : Active unit a params r out e
     (norms : Normal.Below (d.reading traces) Γ events (cell r.cur 148).val)
     (slots : SlotKinds Γ.1 d events) (spines : Spine.ReadsSpine d traces events)
     (arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
-    (lookups : Projection.Lookups key params pvs traces events d Γ)
+    (lookups : Projection.Lookups key params pvs traces events d Γ (cell r.cur 148).val)
     (gate : cell r.cur 153 = if strict then 1 else 0) (allowed : mode = false ∨ strict = true)
     (ih : Below key params pvs traces events (d.reading traces) Γ (cell r.cur 148).val) :
     DefEq Γ.1 Γ.2 (readExpr d traces (cell r.cur 28)) (readExpr d traces (cell r.cur 53)) mode := by
@@ -171,7 +171,7 @@ theorem defeq_of_unit {route : Route} {trace : Trace} {pv : Array F} {j : Nat} {
     (norms : Normal.Below (d.reading traces) Γ events k.val)
     (slots : SlotKinds Γ.1 d events) (spines : Spine.ReadsSpine d traces events)
     (arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
-    (lookups : Projection.Lookups key params pvs traces events d Γ)
+    (lookups : Projection.Lookups key params pvs traces events d Γ k.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 21
       [x, y, if mode then 1 else 0, k])
     (air : route.air = 200)
