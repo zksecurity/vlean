@@ -351,6 +351,21 @@ fn explicit_string_endpoint_is_available_before_delta() {
 }
 
 #[test]
+fn reaching_the_other_side_needs_no_reflexive_symmetry() {
+    let mut f = Fixture::new();
+    // Both definitions have the same unfolding priority. The left one
+    // unfolds to the original right side, which also unfolds in this step.
+    let outer = declare(&mut f.env, "outer", f.ty, regular(f.alias));
+    let r = recorded_equality(&mut f.env, outer, f.alias);
+    assert!(f.unfolded(&r, "outer") && f.unfolded(&r, "alias"));
+    assert_eq!(rows(&r, "defeq-symm"), 0);
+    let last = &r.rules().last().unwrap().instance;
+    assert_eq!(last.fields["a"], Field::Integer(outer.into()));
+    assert_eq!(last.fields["b"], Field::Integer(f.alias.into()));
+    assert!(!last.fields.contains_key("premise_1_rank"));
+}
+
+#[test]
 fn nested_applications_can_keep_an_abbreviation_folded() {
     let mut f = Fixture::new();
     let ty = f.env.store.pi(f.ty, f.ty);

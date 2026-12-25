@@ -737,6 +737,13 @@ impl Recording {
         (an, ar): (E, Option<u64>),
         (bn, br): (E, Option<u64>),
     ) -> R<u64> {
+        // The left reduction already reaches the original right side. Even
+        // when both sides stepped, the outer rule takes no equality premise.
+        // Reversing an unused proof of b = b could ask for a strict premise
+        // when the proof only holds outside eager mode.
+        if an == b {
+            return self.push_reduction(tc, (a, b, an), ar.unwrap(), None);
+        }
         // Nest the two reductions; no DefEq transitivity rule is assumed.
         let inner = if bn != b {
             let rest = if bn != an {
@@ -752,8 +759,7 @@ impl Recording {
         if an == a {
             return Ok(inner);
         }
-        let inner = (an != b).then_some(inner);
-        self.push_reduction(tc, (a, b, an), ar.unwrap(), inner)
+        self.push_reduction(tc, (a, b, an), ar.unwrap(), Some(inner))
     }
 
     /// Unfold the head, contracting each argument as soon as the head is a function.
