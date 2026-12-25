@@ -17,7 +17,8 @@ use std::{
     io::Write,
     ops::Range,
     path::{Path, PathBuf},
-    thread,
+    sync::Arc,
+    thread::{self, JoinHandle},
     time::Instant,
 };
 use vlean_cert::Certificate;
@@ -243,14 +244,38 @@ impl Rows {
     }
 }
 
+/// A replay in the background and its seconds.
+struct Replay(
+    JoinHandle<(
+        std::result::Result<CheckedBatch, vlean_refcheck::Error>,
+        f64,
+    )>,
+);
+
+impl Replay {
+    /// `running` is held until the replay ends, also when nobody waits for it.
+    fn start(certificate: &Arc<Certificate>, running: &Arc<()>) -> Result<Self> {
+        let (certificate, running) = (certificate.clone(), running.clone());
+        let replay = move || {
+            let _running = running;
+            timed(|| vlean_refcheck::check(&certificate))
+        };
+        Ok(Self(
+            thread::Builder::new()
+                .stack_size(crate::STACK)
+                .spawn(replay)?,
+        ))
+    }
+}
+
 /// A prefix of the remaining units that fits.
 struct Cut {
     end: usize,
-    certificate: Certificate,
+    certificate: Arc<Certificate>,
     shape: Shape,
     load: Load,
-    /// The replay of the certificate, if it already ran.
-    checked: Option<CheckedBatch>,
+    /// The replay of the certificate, if it already started.
+    replay: Option<Replay>,
 }
 
 struct Planner<'a> {
@@ -268,6 +293,8 @@ struct Planner<'a> {
     consumer: Accept<'a>,
     unsynced: files::Unsynced,
     phases: Phases,
+    /// Shared with every running replay.
+    running: Arc<()>,
 }
 
 impl Planner<'_> {
@@ -287,8 +314,11 @@ impl Planner<'_> {
                 .measure("rows", || rows.last_within(&mut self.registry, target))?
                 .clamp(low + 1, over - 1);
             let count = rows.get(end);
+            // Only the first attempt of a plan is meant to be too large.
+            let likely =
+                end == rows.end || !self.batches.is_empty() || best.is_some() || misses > 0;
             let clock = Instant::now();
-            let result = self.attempt(start..end, end == rows.end, &mut phases)?;
+            let result = self.attempt(start..end, likely, &mut phases)?;
             println!(
                 "{}",
                 json!({"event": "cut", "batch": self.batches.len(), "units": [start, end],
@@ -333,7 +363,8 @@ impl Planner<'_> {
     }
 
     /// Assemble and measure one candidate. `Err` holds the load of a batch that does not fit.
-    /// The replay runs at the same time if the candidate is `likely` to be taken.
+    /// The replay starts at the same time if the candidate is `likely` to be taken, unless one of
+    /// an earlier candidate still runs. Nobody waits for the replay of a candidate that is not.
     fn attempt(
         &mut self,
         units: Range<usize>,
@@ -347,28 +378,14 @@ impl Planner<'_> {
             Err(error) => return Err(error),
         };
         let published = self.layout.iter().map(Vec::len).sum();
-        let (measured, checked) = thread::scope(|scope| -> Result<_> {
-            let replay = likely
-                .then(|| {
-                    thread::Builder::new()
-                        .stack_size(crate::STACK)
-                        .spawn_scoped(scope, || timed(|| vlean_refcheck::check(&certificate)))
-                })
-                .transpose()?;
-            let copy = phases.measure("copy", || certificate.clone());
-            let measured = phases.measure("measure", || {
-                self.kernel.measure(copy, self.budget, published)
-            });
-            let checked = replay.map(|replay| {
-                let (checked, seconds) = replay
-                    .join()
-                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-                phases.add("replay", seconds);
-                checked
-            });
-            Ok((measured?, checked))
+        let certificate = Arc::new(certificate);
+        let replay = (likely && Arc::strong_count(&self.running) == 1)
+            .then(|| Replay::start(&certificate, &self.running))
+            .transpose()?;
+        let copy = phases.measure("copy", || Certificate::clone(&certificate));
+        let (shape, load) = phases.measure("measure", || {
+            self.kernel.measure(copy, self.budget, published)
         })?;
-        let (shape, load) = measured;
         if !load.fits() {
             return Ok(Err(load));
         }
@@ -377,9 +394,7 @@ impl Planner<'_> {
             certificate,
             shape,
             load,
-            checked: checked
-                .transpose()
-                .wrap_err_with(|| format!("replay batch {}", self.batches.len()))?,
+            replay,
         }))
     }
 
@@ -388,6 +403,10 @@ impl Planner<'_> {
         let index = self.batches.len();
         let clock = Instant::now();
         let mut phases = Phases::default();
+        let replay = match cut.replay {
+            Some(replay) => replay,
+            None => Replay::start(&cut.certificate, &self.running)?,
+        };
         let (checked, key) = thread::scope(|scope| -> Result<(CheckedBatch, String)> {
             let (dir, unsynced) = (self.dir, &mut self.unsynced);
             let (certificates, certificate) = (self.certificates, &cut.certificate);
@@ -397,12 +416,11 @@ impl Planner<'_> {
                     Certificates::Memory => files::certificate_name(certificate),
                 })
             });
-            let checked = match cut.checked {
-                Some(checked) => checked,
-                None => phases
-                    .measure("replay", || vlean_refcheck::check(certificate))
-                    .wrap_err_with(|| format!("replay batch {index}"))?,
-            };
+            let (checked, seconds) = phases
+                .measure("replay_wait", || replay.0.join())
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+            phases.add("replay", seconds);
+            let checked = checked.wrap_err_with(|| format!("replay batch {index}"))?;
             let (key, seconds) = writer
                 .join()
                 .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
@@ -484,7 +502,8 @@ impl Planner<'_> {
         let accepted = AcceptedBatch {
             index,
             batch,
-            certificate: cut.certificate,
+            // The replay has ended, so this is the only reference.
+            certificate: Arc::unwrap_or_clone(cut.certificate),
             kernel_key: h::to_u32s(&self.kernel.vk().pre_hash),
             budget: self.budget,
         };
@@ -698,6 +717,7 @@ fn fill(
         consumer,
         unsynced: files::Unsynced::default(),
         phases,
+        running: Arc::new(()),
     }
     .run()
 }
