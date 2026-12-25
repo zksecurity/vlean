@@ -344,8 +344,27 @@ impl Store {
     }
 
     pub fn mk(&mut self, n: ExprNode) -> E {
-        if let Some(&e) = self.map.get(&n) {
+        if let Some(&e) = self.map.scratch.get(&n) {
             return e;
+        }
+        // Every imported expression refers only to earlier nodes. In particular
+        // substitution results with a fresh child cannot hit the large shared
+        // table, even when every other argument was in the export.
+        let input = self.nodes.input.len();
+        if input > 0 {
+            let imported = match n {
+                ExprNode::App(a, b) | ExprNode::Lam(a, b) | ExprNode::Pi(a, b) => {
+                    (a.max(b) as usize) < input
+                }
+                ExprNode::Let(a, b, c) => (a.max(b).max(c) as usize) < input,
+                ExprNode::Proj(_, _, e) => (e as usize) < input,
+                _ => true,
+            };
+            if imported {
+                if let Some(&e) = self.map.input.get(&n) {
+                    return e;
+                }
+            }
         }
         let (lbr, fv, lp) = match n {
             ExprNode::BVar(i) => (i + 1, false, false),
@@ -881,6 +900,10 @@ mod coverage_store_tests {
         assert!(!worker.retains(&store.retention_stamp()));
         assert!(Arc::ptr_eq(&worker.nodes.input, &store.nodes.input));
         let id = store.app(first, second);
+        let derived = store.app(id, first);
+        assert_eq!(store.app(id, first), derived);
+        store.separate_input_index();
+        assert_eq!(store.app(id, first), derived);
         assert_eq!(worker.app(second, first), id);
         assert_ne!(worker.node(id), store.node(id));
         store.rollback(cp);
