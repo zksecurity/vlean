@@ -25,10 +25,12 @@ fn main() -> Result<()> {
     let start = Instant::now();
     let stats = recorder.export(Path::new(&args[1]), workers)?;
     eprintln!(
-        "Exported {} units, {} unique rules in {} occurrences in {:.3}s",
+        "Exported {} units, {} unique rules in {} occurrences, {} unique derivations with {} premises in {:.3}s",
         stats.units,
         stats.unique_rules,
         stats.occurrences,
+        stats.unique_nodes,
+        stats.premises,
         start.elapsed().as_secs_f64()
     );
     Ok(())

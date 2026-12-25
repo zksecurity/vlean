@@ -1,6 +1,6 @@
 use super::{
     encode::{encode, Shapes},
-    intern::Interner,
+    intern::{Interner, WorkerShapes},
     *,
 };
 use crate::Recorder;
@@ -43,9 +43,10 @@ fn copy(rows: &[RowDependencies]) -> Vec<RowDependencies> {
 fn write(units: &[Observed], path: &Path) -> Result<Stats> {
     let mut interner = Interner::new(&std::env::temp_dir())?;
     let mut shapes = Shapes::default();
+    let mut known = WorkerShapes::default();
     for (i, (cert, premises)) in units.iter().enumerate() {
-        let term = encode(i, cert.clone(), copy(premises), &mut shapes, &mut interner)?;
-        interner.unit(&[], &term)?;
+        let unit = encode(i, cert, copy(premises), &mut shapes)?;
+        interner.unit(&[], &unit, &mut known)?;
     }
     interner.finish(Writer::create(path)?, [7; 32])
 }

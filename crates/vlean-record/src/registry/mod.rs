@@ -12,7 +12,7 @@ use eyre::{ensure, Result, WrapErr};
 use std::{path::Path, sync::mpsc::sync_channel};
 use vlean_cert::{Certificate, Id};
 pub use vlean_dag::Slot;
-use vlean_dag::{Dag, Reader, Store, Table, Writer};
+use vlean_dag::{Dag, Reader, Table, Writer};
 use vlean_refcheck::dependencies::RowDependencies;
 
 /// One root per admission unit, including all members of an inductive block.
@@ -92,18 +92,6 @@ impl Premises {
     }
 }
 
-/// A unit in terms of global IDs, before interning its nodes.
-struct Term {
-    /// By `StoreKind`.
-    stores: [Store; 6],
-    rows: Vec<u64>,
-    premises: Premises,
-    imports: Vec<u64>,
-    exports: Vec<u64>,
-    /// Symbols of the unit's own declarations.
-    admitted: Vec<u64>,
-}
-
 impl Recorder {
     /// Record every addressable unit. Workers can run ahead on small terms,
     /// but must wait for the writer after filling their row allowance.
@@ -131,10 +119,11 @@ impl Recorder {
                     .stack_size(128 << 20)
                     .spawn_scoped(scope, move || {
                         let mut r = self.worker();
+                        let mut shapes = encode::Shapes::default();
                         let mut pending = 0;
                         for i in (worker..count).step_by(workers) {
-                            let outcome = r.observed(i);
-                            pending += outcome.as_ref().map_or(0, |(c, _)| c.rules.len());
+                            let outcome = r.unit(i, &mut shapes);
+                            pending += outcome.as_ref().map_or(0, |unit| unit.row_shapes.len());
                             // At most one oversized term and 32k small rows
                             // can be queued per worker. Disconnect cancels both waits.
                             let wait = pending >= 32768 || outcome.is_err();
@@ -149,7 +138,9 @@ impl Recorder {
                         }
                     })?;
             }
-            let mut shapes = encode::Shapes::default();
+            let mut shapes: Vec<_> = (0..workers)
+                .map(|_| intern::WorkerShapes::default())
+                .collect();
             for i in 0..count {
                 let names: Vec<_> = members(&self.declarations()[i])
                     .into_iter()
@@ -158,14 +149,7 @@ impl Recorder {
                 let (receive, ack) = &receivers[i % workers];
                 let (outcome, wait) = receive.recv()?;
                 outcome
-                    .and_then(|(cert, premises)| {
-                        let names = names
-                            .iter()
-                            .map(|name| intern::Sink::text(&mut interner, name.as_bytes()))
-                            .collect::<Result<Vec<_>>>()?;
-                        let term = encode::encode(i, cert, premises, &mut shapes, &mut interner)?;
-                        interner.unit(&names, &term)
-                    })
+                    .and_then(|unit| interner.unit(&names, &unit, &mut shapes[i % workers]))
                     .wrap_err_with(|| format!("recording unit {i} ({})", names[0]))?;
                 if wait {
                     ack.send(())?;
@@ -177,10 +161,10 @@ impl Recorder {
     }
 
     /// Record a unit and replay it to find the provider of each premise.
-    fn observed(&mut self, i: usize) -> Result<(Certificate, Vec<RowDependencies>)> {
+    fn unit(&mut self, i: usize, shapes: &mut encode::Shapes) -> Result<encode::Unit> {
         let cert = self.emit(&[i])?;
         let premises = vlean_refcheck::dependencies::observe_piece(&cert)?;
-        Ok((cert, premises))
+        encode::encode(i, &cert, premises, shapes)
     }
 }
 
@@ -350,13 +334,8 @@ pub fn sample_rules(unit: usize, cert: Certificate) -> Result<Vec<u64>> {
         .iter()
         .map(|_| RowDependencies::default())
         .collect();
-    encode::encode(
-        unit,
-        cert,
-        premises,
-        &mut encode::Shapes::default(),
-        &mut sink,
-    )?;
+    let unit = encode::encode(unit, &cert, premises, &mut encode::Shapes::default())?;
+    intern::resolve(&unit, &mut Default::default(), &mut sink)?;
     sink.rows.retain(|id| id & 4095 == 0);
     Ok(sink.rows)
 }

@@ -1,19 +1,22 @@
-//! From a certificate to global records.
+//! From a certificate to records that only need global IDs filled in.
 //!
-//! Every local ID becomes the ID of a record with the same content. A symbol
-//! names a slot in expressions and rows, apart from the slot's opening, so
-//! equal public names agree across units whichever parts of the slot each one
-//! opens. Equal rows are equal rule instances, ranks included.
+//! This part runs on the recording workers. References are positions among the
+//! unit's own records of a table, so the writer only has to look them up. A
+//! symbol names a slot in expressions and rows, apart from the slot's opening,
+//! so equal public names agree across units whichever parts of the slot each
+//! one opens. Equal rows are equal rule instances, ranks included.
 use super::{
-    intern::{Shape, Sink},
-    Premise, Premises, Provider, Term,
+    order::{self, Groups},
+    Premise, Premises, Provider,
 };
 use eyre::{bail, ensure, ContextCompat, Result};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHasher};
+use std::hash::Hasher;
 use vlean_cert::{
     schema::{catalog, premise_rank_index, FieldType, RuleSchema},
-    ArrayNode, Certificate, ExprNode, Expression, ExpressionArray, Field, Fields, Id, Import,
-    Level, LevelArray, LevelNode, NameComponent, RuleInstance, Slot, SlotKind, SlotRole, Store,
+    ArrayNode, Certificate, Digest, ExprNode, Expression, ExpressionArray, Field, Fields, Id,
+    Import, Level, LevelArray, LevelNode, NameComponent, RuleInstance, Slot, SlotKind, SlotRole,
+    Store,
 };
 use vlean_dag::{self as dag, ExpressionTag, Kind, LevelTag, StoreKind, Table};
 use vlean_refcheck::dependencies::RowDependencies;
@@ -33,7 +36,7 @@ pub(super) const SLOT_KINDS: [SlotKind; 11] = [
     SlotKind::QuotInd,
 ];
 
-/// Global IDs of each `Kind` that has local IDs, or the inverse.
+/// A translation of the IDs of each `Kind` that has local IDs.
 #[derive(Default)]
 pub(super) struct Ids([FxHashMap<u64, u64>; 6]);
 
@@ -50,14 +53,67 @@ impl Ids {
     }
 }
 
-/// Fields that hold a value or nothing are one plus the value, or zero. The
-/// addition only wraps for fingerprints.
-fn some(id: u64) -> u64 {
-    id.wrapping_add(1)
+/// One field of a record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Word {
+    Plain(u64),
+    /// A record of the same unit.
+    Ref(Table, u64),
+    /// The same or nothing, written as one plus the ID or zero.
+    Optional(Table, Option<u64>),
+}
+use Word::{Optional, Plain, Ref};
+
+/// The fields that some rows of a rule have in common.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(super) struct Shape {
+    pub rule: String,
+    /// Name, kind and premise index.
+    pub fields: Vec<(String, Kind, u32)>,
 }
 
-/// Shape IDs belong to one graph. Member names and types come from the schema,
-/// so entries can outlive a unit's local object bindings.
+/// One admission unit. References are positions among the records with the
+/// same table, or among `texts`.
+pub(super) struct Unit {
+    pub texts: Vec<Vec<u8>>,
+    /// Records other than rows and texts, each after those it refers to.
+    pub tables: Vec<Table>,
+    ends: Vec<usize>,
+    words: Vec<Word>,
+    /// Shapes that this worker had not seen before. The rows count all shapes
+    /// of the worker in order.
+    pub shapes: Vec<Shape>,
+    pub row_shapes: Vec<usize>,
+    /// Ranks and operands of all rows, by the fields of their shapes.
+    pub operands: Vec<u64>,
+    /// With positions as symbols.
+    pub premises: Premises,
+    pub groups: Groups,
+    /// By `StoreKind`.
+    pub stores: [dag::Store; 6],
+    pub imports: Vec<u64>,
+    /// Symbols.
+    pub exports: Vec<u64>,
+    /// Symbols of the unit's own declarations.
+    pub admitted: Vec<u64>,
+}
+
+impl Unit {
+    pub fn records(&self) -> impl Iterator<Item = (Table, &[Word])> {
+        let mut start = 0;
+        self.tables
+            .iter()
+            .zip(&self.ends)
+            .map(move |(&table, &end)| {
+                let words = &self.words[start..end];
+                start = end;
+                (table, words)
+            })
+    }
+}
+
+/// The shapes that one worker has seen. Member names and types come from the
+/// schema, so entries can outlive a unit's local object bindings.
 #[derive(Default)]
 pub(super) struct Shapes {
     rules: FxHashMap<String, Known>,
@@ -68,11 +124,12 @@ struct Known {
     schema: &'static RuleSchema,
     /// Whether a flag among the operands can change the kind of others.
     flagged: bool,
-    shapes: Vec<Shape>,
+    shapes: Vec<(usize, Shape)>,
 }
 
 impl Shapes {
-    fn get(&mut self, row: &RuleInstance) -> Result<&Shape> {
+    /// The shape of a row, which is also added to `new` if this is its first.
+    fn get(&mut self, row: &RuleInstance, new: &mut Vec<Shape>) -> Result<(usize, &Shape)> {
         if !self.rules.contains_key(&row.rule) {
             let schema = catalog()
                 .rule(&row.rule)
@@ -85,7 +142,7 @@ impl Shapes {
             self.rules.insert(row.rule.clone(), known);
         }
         let known = self.rules.get_mut(&row.rule).expect("inserted rule");
-        let same = |shape: &Shape| {
+        let same = |(_, shape): &(usize, Shape)| {
             row.fields
                 .keys()
                 .eq(shape.fields.iter().map(|(name, ..)| name))
@@ -102,16 +159,18 @@ impl Shapes {
                     let (kind, premise) = field_kind(known.schema, name, &row.fields)?;
                     Ok((name.clone(), kind, premise))
                 });
-                known.shapes.push(Shape {
-                    id: self.count,
+                let shape = Shape {
                     rule: row.rule.clone(),
                     fields: fields.collect::<Result<_>>()?,
-                });
+                };
+                new.push(shape.clone());
+                known.shapes.push((self.count, shape));
                 self.count += 1;
                 known.shapes.len() - 1
             }
         };
-        Ok(&known.shapes[at])
+        let (id, shape) = &known.shapes[at];
+        Ok((*id, shape))
     }
 }
 
@@ -135,128 +194,221 @@ fn field_kind(schema: &RuleSchema, name: &str, fields: &Fields) -> Result<(Kind,
     Ok((kind, 0))
 }
 
-struct Encoder<'a, S> {
+#[derive(Default)]
+struct Encoder {
+    /// Positions of local IDs.
     ids: Ids,
-    sink: &'a mut S,
-    /// Local occurrences of each global record so far, by table.
-    copies: FxHashMap<(Table, u64), u64>,
+    texts: Vec<Vec<u8>>,
+    text_index: FxHashMap<Vec<u8>, u64>,
+    digest_index: FxHashMap<Digest, u64>,
+    tables: Vec<Table>,
+    ends: Vec<usize>,
+    words: Vec<Word>,
+    /// Records of each table so far.
+    counts: [u64; dag::FIXED_TABLES],
+    /// The first record with some content, by hash.
+    contents: FxHashMap<u64, Content>,
 }
 
-impl<S: Sink> Encoder<'_, S> {
-    /// Give a local ID a global ID that no other local ID of this unit has. A
-    /// further occurrence of the same content differs in the last field.
-    fn bind(&mut self, kind: Kind, local: Id, mut record: Vec<u64>) -> Result<u64> {
-        let table = kind.table().context("kind without a table")?;
-        record.push(0);
-        let mut id = self.sink.object(table, &record)?;
-        let copies = self.copies.entry((table, id)).or_insert(0);
-        if *copies > 0 {
-            *record.last_mut().expect("copy field") = *copies;
-            id = self.sink.object(table, &record)?;
+struct Content {
+    /// Index among all records, and how many of its words are the content.
+    record: usize,
+    len: usize,
+    /// Position in its table.
+    position: u64,
+    uses: u64,
+}
+
+impl Encoder {
+    fn record(&mut self, table: Table, words: impl IntoIterator<Item = Word>) -> u64 {
+        self.words.extend(words);
+        self.tables.push(table);
+        self.ends.push(self.words.len());
+        let at = &mut self.counts[table as usize];
+        *at += 1;
+        *at - 1
+    }
+
+    /// The position of the first record in a table that starts with these
+    /// words, and how often this was asked before. The caller adds a record
+    /// if there is none.
+    fn find(&mut self, table: Table, words: &[Word]) -> (u64, u64) {
+        let mut h = FxHasher::default();
+        h.write_usize(table as usize);
+        for word in words {
+            h.write_u64(match *word {
+                Plain(n) | Ref(_, n) => n,
+                Optional(_, n) => n.map_or(0, |n| n + 1),
+            });
         }
-        *copies += 1;
-        self.ids.insert(kind, local, id)?;
-        Ok(id)
+        let mut hash = h.finish();
+        loop {
+            let Some(found) = self.contents.get_mut(&hash) else {
+                let position = self.counts[table as usize];
+                let content = Content {
+                    record: self.tables.len(),
+                    len: words.len(),
+                    position,
+                    uses: 1,
+                };
+                self.contents.insert(hash, content);
+                return (position, 0);
+            };
+            let start = found.record.checked_sub(1).map_or(0, |i| self.ends[i]);
+            if self.tables[found.record] == table && self.words[start..start + found.len] == *words
+            {
+                found.uses += 1;
+                return (found.position, found.uses - 1);
+            }
+            hash = hash.wrapping_add(1);
+        }
     }
 
-    fn digest(&mut self, digest: &[u32; 8]) -> Result<u64> {
-        self.sink.object(Table::Digests, &digest.map(u64::from))
+    /// A record for a local ID. A further one with the same content differs in
+    /// the last field, so that both local IDs can be told apart.
+    fn bind(&mut self, kind: Kind, local: Id, words: &[Word]) -> Result<u64> {
+        let table = kind.table().context("kind without a table")?;
+        let (_, copy) = self.find(table, words);
+        let words = words.iter().copied().chain([Plain(copy)]);
+        let at = self.record(table, words);
+        self.ids.insert(kind, local, at)?;
+        Ok(at)
     }
 
-    fn digests(&mut self, digests: &[[u32; 8]]) -> Result<u64> {
-        let ids = digests
+    /// Equal lists have one position, so that `bind` can compare records that
+    /// contain them.
+    fn list(&mut self, words: Vec<Word>) -> u64 {
+        let (at, uses) = self.find(Table::Lists, &words);
+        if uses == 0 {
+            self.record(Table::Lists, words);
+        }
+        at
+    }
+
+    fn get(&self, kind: Kind, id: Id) -> Result<Word> {
+        let table = kind.table().context("kind without a table")?;
+        Ok(Ref(table, self.ids.get(kind, id)?))
+    }
+
+    fn text(&mut self, bytes: Vec<u8>) -> Word {
+        let at = self.texts.len() as u64;
+        let at = *self.text_index.entry(bytes).or_insert_with_key(|bytes| {
+            self.texts.push(bytes.clone());
+            at
+        });
+        Ref(Table::Texts, at)
+    }
+
+    fn digest(&mut self, digest: &Digest) -> u64 {
+        if let Some(&at) = self.digest_index.get(digest) {
+            return at;
+        }
+        let at = self.record(Table::Digests, digest.map(|limb| Plain(limb.into())));
+        self.digest_index.insert(*digest, at);
+        at
+    }
+
+    fn digests(&mut self, digests: &[Digest]) -> u64 {
+        let ids: Vec<_> = digests
             .iter()
-            .map(|digest| self.digest(digest))
-            .collect::<Result<Vec<_>>>()?;
-        self.sink.list(&ids)
+            .map(|digest| Ref(Table::Digests, self.digest(digest)))
+            .collect();
+        self.list(ids)
     }
 
-    fn store<T>(
+    fn store<T, const N: usize>(
         &mut self,
         kind: Kind,
         store: &Store<T>,
-        record: impl Fn(&mut Self, &T) -> Result<Vec<u64>>,
+        record: impl Fn(&mut Self, &T) -> Result<[Word; N]>,
     ) -> Result<dag::Store> {
         let (mut out, order) = layout(store)?;
         // References within a store decrease, so each one is already bound.
         for (local, at) in order {
             let record = record(self, &store.rows[at].node)?;
-            out.objects[at] = self.bind(kind, local, record)?;
+            out.objects[at] = self.bind(kind, local, &record)?;
         }
         Ok(out)
     }
 
-    fn level(&mut self, level: &Level) -> Result<Vec<u64>> {
-        let get = |id| self.ids.get(Kind::Level, id);
+    fn level(&mut self, level: &Level) -> Result<[Word; 4]> {
+        let get = |id| self.get(Kind::Level, id);
+        let none = Plain(0);
         let (tag, a, b) = match level.node {
-            LevelNode::Zero => (LevelTag::Zero, 0, 0),
-            LevelNode::Succ { level } => (LevelTag::Succ, get(level)?, 0),
+            LevelNode::Zero => (LevelTag::Zero, none, none),
+            LevelNode::Succ { level } => (LevelTag::Succ, get(level)?, none),
             LevelNode::Max { left, right } => (LevelTag::Max, get(left)?, get(right)?),
             LevelNode::Imax { left, right } => (LevelTag::Imax, get(left)?, get(right)?),
-            LevelNode::Param { index } => (LevelTag::Param, index, 0),
+            LevelNode::Param { index } => (LevelTag::Param, Plain(index), none),
         };
-        Ok(vec![tag.code(), a, b, level.lpb])
+        Ok([Plain(tag.code()), a, b, Plain(level.lpb)])
     }
 
-    fn array(&self, node: &ArrayNode, array: Kind, entry: Kind) -> Result<[u64; 2]> {
+    fn array(&self, node: &ArrayNode, array: Kind, entry: Kind) -> Result<[Word; 2]> {
+        let table = array.table().context("array without a table")?;
         Ok(match *node {
-            ArrayNode::Nil => [0, 0],
-            ArrayNode::Snoc { prefix, entry: e } => {
-                [some(self.ids.get(array, prefix)?), self.ids.get(entry, e)?]
-            }
+            ArrayNode::Nil => [Optional(table, None), Plain(0)],
+            ArrayNode::Snoc { prefix, entry: e } => [
+                Optional(table, Some(self.ids.get(array, prefix)?)),
+                self.get(entry, e)?,
+            ],
         })
     }
 
-    fn level_array(&mut self, array: &LevelArray) -> Result<Vec<u64>> {
+    fn level_array(&mut self, array: &LevelArray) -> Result<[Word; 4]> {
         let [prefix, entry] = self.array(&array.node, Kind::LevelArray, Kind::Level)?;
-        Ok(vec![prefix, entry, array.len, array.lpb])
+        Ok([prefix, entry, Plain(array.len), Plain(array.lpb)])
     }
 
-    fn expression_array(&mut self, array: &ExpressionArray) -> Result<Vec<u64>> {
+    fn expression_array(&mut self, array: &ExpressionArray) -> Result<[Word; 5]> {
         let [prefix, entry] = self.array(&array.node, Kind::ExpressionArray, Kind::Expression)?;
-        Ok(vec![prefix, entry, array.len, array.lbr, array.fvb])
+        let [len, loose, fvars] = [array.len, array.lbr, array.fvb].map(Plain);
+        Ok([prefix, entry, len, loose, fvars])
     }
 
-    fn expression(&mut self, expression: &Expression) -> Result<Vec<u64>> {
+    fn expression(&mut self, expression: &Expression) -> Result<[Word; 8]> {
         use ExpressionTag as T;
-        let get = |id| self.ids.get(Kind::Expression, id);
-        let slot = |id| self.ids.get(Kind::Slot, id);
+        let get = |id| self.get(Kind::Expression, id);
+        let slot = |id| self.get(Kind::Slot, id);
+        let none = Plain(0);
         let (tag, [a, b, c]) = match &expression.node {
-            ExprNode::Bvar { index } => (T::Bvar, [*index, 0, 0]),
-            ExprNode::Fvar { level, ty } => (T::Fvar, [*level, get(*ty)?, 0]),
-            ExprNode::Sort { level } => (T::Sort, [self.ids.get(Kind::Level, *level)?, 0, 0]),
+            ExprNode::Bvar { index } => (T::Bvar, [Plain(*index), none, none]),
+            ExprNode::Fvar { level, ty } => (T::Fvar, [Plain(*level), get(*ty)?, none]),
+            ExprNode::Sort { level } => (T::Sort, [self.get(Kind::Level, *level)?, none, none]),
             ExprNode::Const { slot: s, levels } => {
-                let levels = self.ids.get(Kind::LevelArray, *levels)?;
-                (T::Const, [slot(*s)?, levels, 0])
+                let levels = self.get(Kind::LevelArray, *levels)?;
+                (T::Const, [slot(*s)?, levels, none])
             }
-            ExprNode::App { function, argument } => (T::App, [get(*function)?, get(*argument)?, 0]),
-            ExprNode::Lam { domain, body } => (T::Lam, [get(*domain)?, get(*body)?, 0]),
-            ExprNode::Pi { domain, body } => (T::Pi, [get(*domain)?, get(*body)?, 0]),
+            ExprNode::App { function, argument } => {
+                (T::App, [get(*function)?, get(*argument)?, none])
+            }
+            ExprNode::Lam { domain, body } => (T::Lam, [get(*domain)?, get(*body)?, none]),
+            ExprNode::Pi { domain, body } => (T::Pi, [get(*domain)?, get(*body)?, none]),
             ExprNode::Let { ty, value, body } => (T::Let, [get(*ty)?, get(*value)?, get(*body)?]),
             ExprNode::Proj {
                 structure,
                 index,
                 target,
-            } => (T::Proj, [slot(*structure)?, *index, get(*target)?]),
+            } => (T::Proj, [slot(*structure)?, Plain(*index), get(*target)?]),
             ExprNode::Nat { digits } => {
-                let bytes: Vec<_> = digits.iter().flat_map(|d| d.to_le_bytes()).collect();
-                (T::Nat, [self.sink.text(&bytes)?, 0, 0])
+                let bytes = digits.iter().flat_map(|d| d.to_le_bytes()).collect();
+                (T::Nat, [self.text(bytes), none, none])
             }
-            ExprNode::Str { value } => (T::Str, [self.sink.text(value.as_bytes())?, 0, 0]),
+            ExprNode::Str { value } => (T::Str, [self.text(value.as_bytes().into()), none, none]),
         };
-        Ok(vec![
-            tag.code(),
+        Ok([
+            Plain(tag.code()),
             a,
             b,
             c,
-            expression.lbr,
-            expression.fvb,
-            expression.lpb,
-            self.ids.get(Kind::AxiomSet, expression.ax)?,
+            Plain(expression.lbr),
+            Plain(expression.fvb),
+            Plain(expression.lpb),
+            self.get(Kind::AxiomSet, expression.ax)?,
         ])
     }
 
-    fn opening(&mut self, symbol: u64, slot: &Slot) -> Result<u64> {
+    fn opening(&mut self, symbol: Word, slot: &Slot) -> Result<u64> {
         let kind = SLOT_KINDS
             .iter()
             .position(|kind| *kind == slot.kind)
@@ -267,75 +419,70 @@ impl<S: Sink> Encoder<'_, S> {
                 NameComponent::Str(text) => (0, text),
                 NameComponent::Num(text) => (1, text),
             };
-            components.extend([tag, self.sink.text(text.as_bytes())?]);
+            components.extend([Plain(tag), self.text(text.as_bytes().into())]);
         }
         let (role, rank) = match slot.role {
             SlotRole::Imported => (0, 0),
             SlotRole::Admitted { rank } => (1, rank),
             SlotRole::Private { rank } => (2, rank),
         };
-        let value = match slot.value {
-            Some(value) => some(self.ids.get(Kind::Expression, value)?),
-            None => 0,
-        };
+        let value = slot
+            .value
+            .map(|value| self.ids.get(Kind::Expression, value))
+            .transpose()?;
         let record = [
             symbol,
-            kind as u64,
-            slot.u,
-            self.ids.get(Kind::Expression, slot.ty)?,
-            value,
-            self.digest(&slot.name)?,
-            self.sink.list(&components)?,
-            self.ids.get(Kind::AxiomSet, slot.ax)?,
-            role,
-            rank,
+            Plain(kind as u64),
+            Plain(slot.u),
+            self.get(Kind::Expression, slot.ty)?,
+            Optional(Table::Expressions, value),
+            Ref(Table::Digests, self.digest(&slot.name)),
+            Ref(Table::Lists, self.list(components)),
+            self.get(Kind::AxiomSet, slot.ax)?,
+            Plain(role),
+            Plain(rank),
         ];
-        self.sink.object(Table::Openings, &record)
+        Ok(self.record(Table::Openings, record))
     }
 
     fn import(&mut self, import: &Import) -> Result<u64> {
         let mut fields = Vec::new();
         for (name, value) in &import.info_fields {
-            let name = self.sink.text(name.as_bytes())?;
             let (kind, value) = match value {
-                Field::Integer(n) => (Kind::Natural, *n),
-                Field::Digest(d) => (Kind::Digest, self.digest(d)?),
-                Field::Digests(ds) => (Kind::Digests, self.digests(ds)?),
+                Field::Integer(n) => (Kind::Natural, Plain(*n)),
+                Field::Digest(d) => (Kind::Digest, Ref(Table::Digests, self.digest(d))),
+                Field::Digests(ds) => (Kind::Digests, Ref(Table::Lists, self.digests(ds))),
             };
-            fields.extend([name, kind.code(), value]);
+            fields.extend([self.text(name.as_bytes().into()), Plain(kind.code()), value]);
         }
         let record = [
-            self.ids.get(Kind::Slot, import.slot)?,
-            self.digest(&import.address)?,
-            self.digest(&import.info)?,
-            self.digest(&import.axioms)?,
-            self.sink.list(&fields)?,
-            self.digests(&import.recursor_rules)?,
-            import.bind_type.into(),
-            import.bind_value.into(),
+            self.get(Kind::Slot, import.slot)?,
+            Ref(Table::Digests, self.digest(&import.address)),
+            Ref(Table::Digests, self.digest(&import.info)),
+            Ref(Table::Digests, self.digest(&import.axioms)),
+            Ref(Table::Lists, self.list(fields)),
+            Ref(Table::Lists, self.digests(&import.recursor_rules)),
+            Plain(import.bind_type.into()),
+            Plain(import.bind_value.into()),
         ];
-        self.sink.object(Table::Imports, &record)
+        Ok(self.record(Table::Imports, record))
     }
 
-    fn row(
-        &mut self,
-        shapes: &mut Shapes,
-        row: &RuleInstance,
-        record: &mut Vec<u64>,
-    ) -> Result<u64> {
-        let shape = shapes.get(row)?;
-        record.clear();
-        record.push(row.rank.map_or(0, some));
+    fn row(&mut self, shape: &Shape, row: &RuleInstance, out: &mut Vec<u64>) -> Result<()> {
+        out.push(match row.rank {
+            Some(rank) => rank.checked_add(1).context("invalid rank")?,
+            None => 0,
+        });
         for (value, (name, kind, _)) in row.fields.values().zip(&shape.fields) {
-            record.push(match (kind, value) {
-                (Kind::Digest, Field::Digest(d)) => self.digest(d)?,
-                (Kind::Digests, Field::Digests(ds)) => self.digests(ds)?,
+            out.push(match (kind, value) {
+                (Kind::Digest, Field::Digest(d)) => self.digest(d),
+                (Kind::Digests, Field::Digests(ds)) => self.digests(ds),
                 (Kind::Natural | Kind::PremiseRank | Kind::AdmissionRank, Field::Integer(n)) => *n,
                 (_, Field::Integer(id)) => self.ids.get(*kind, *id)?,
                 _ => bail!("wrong type for field {name} of {}", row.rule),
             });
         }
-        self.sink.row(shape, record)
+        Ok(())
     }
 }
 
@@ -363,38 +510,32 @@ fn push_run(store: &mut dag::Store, seq: u64, tag: u64) {
 }
 
 /// Encode the certificate of one complete admission unit, with the premises
-/// that its replay used.
-pub(super) fn encode<S: Sink>(
+/// that its replay used. The unit's position only names its private slots.
+pub(super) fn encode(
     unit: usize,
-    cert: Certificate,
+    cert: &Certificate,
     observed: Vec<RowDependencies>,
     shapes: &mut Shapes,
-    sink: &mut S,
-) -> Result<Term> {
+) -> Result<Unit> {
     ensure!(
         cert.boundary.is_none(),
         "a unit cannot have a mixed boundary"
     );
     ensure!(observed.len() == cert.rules.len(), "wrong premise count");
-    let mut e = Encoder {
-        ids: Ids::default(),
-        sink,
-        copies: FxHashMap::default(),
-    };
+    let mut e = Encoder::default();
     let mut axiom_sets = dag::Store {
         providers: 1,
         ..Default::default()
     };
     for set in &cert.stores.axiom_sets {
-        let opening = match &set.addresses {
-            Some(addresses) => some(e.digests(addresses)?),
-            None => 0,
-        };
-        let record = vec![e.digest(&set.digest)?, opening];
+        let opening = set.addresses.as_ref().map(|list| e.digests(list));
+        let record = [
+            Ref(Table::Digests, e.digest(&set.digest)),
+            Optional(Table::Lists, opening),
+        ];
         push_run(&mut axiom_sets, set.id, 0);
-        axiom_sets
-            .objects
-            .push(e.bind(Kind::AxiomSet, set.id, record)?);
+        let at = e.bind(Kind::AxiomSet, set.id, &record)?;
+        axiom_sets.objects.push(at);
     }
     // Name every slot before the expressions that its opening refers to.
     let (mut slots, order) = layout(&cert.slots)?;
@@ -404,11 +545,12 @@ pub(super) fn encode<S: Sink>(
         let slot = &cert.slots.rows[at].node;
         let record = if slot.role.is_private() {
             private += 1;
-            vec![1, unit as u64, private - 1]
+            [Plain(1), Plain(unit as u64), Plain(private - 1)]
         } else {
-            vec![0, e.digest(&slot.name)?, 0]
+            let name = Ref(Table::Digests, e.digest(&slot.name));
+            [Plain(0), name, Plain(0)]
         };
-        let symbol = e.bind(Kind::Slot, local, record)?;
+        let symbol = e.bind(Kind::Slot, local, &record)?;
         if slot.role.admission_rank().is_some() {
             admitted.push(symbol);
         }
@@ -423,7 +565,7 @@ pub(super) fn encode<S: Sink>(
         Encoder::expression_array,
     )?;
     for &(local, at) in &order {
-        let symbol = e.ids.get(Kind::Slot, local)?;
+        let symbol = e.get(Kind::Slot, local)?;
         slots.objects[at] = e.opening(symbol, &cert.slots.rows[at].node)?;
     }
     let imports = cert
@@ -436,16 +578,19 @@ pub(super) fn encode<S: Sink>(
         .iter()
         .map(|&slot| e.ids.get(Kind::Slot, slot))
         .collect::<Result<_>>()?;
-    let mut record = Vec::new();
-    let rows = cert
-        .rules
-        .iter()
-        .map(|row| e.row(shapes, row, &mut record))
-        .collect::<Result<_>>()?;
+    let mut new = Vec::new();
+    let mut operands = Vec::new();
+    let mut row_shapes = Vec::with_capacity(cert.rules.len());
+    for row in &cert.rules {
+        let (id, shape) = shapes.get(row, &mut new)?;
+        row_shapes.push(id);
+        e.row(shape, row, &mut operands)?;
+    }
     let premises = observed
         .into_iter()
         .map(|row| premises(&e.ids, row))
         .collect::<Result<Vec<_>>>()?;
+    let premises = Premises::new(premises);
     // In the order of `StoreKind`.
     let stores: [dag::Store; StoreKind::ALL.len()] = [
         axiom_sets,
@@ -455,10 +600,17 @@ pub(super) fn encode<S: Sink>(
         expression_arrays,
         slots,
     ];
-    Ok(Term {
+    Ok(Unit {
+        texts: e.texts,
+        tables: e.tables,
+        ends: e.ends,
+        words: e.words,
+        shapes: new,
+        row_shapes,
+        operands,
+        groups: order::groups(&premises)?,
+        premises,
         stores,
-        rows,
-        premises: Premises::new(premises),
         imports,
         exports,
         admitted,

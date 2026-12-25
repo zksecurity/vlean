@@ -4,9 +4,13 @@
 //!
 //! A frame holds a tag, the payload length and the payload, which identify it,
 //! and then its ID. Integers are LEB128. An ID counts the records of its tag.
-use super::{index::Index, order, Provider, Stats, Term};
+use super::{
+    encode::{Shape, Unit, Word},
+    index::Index,
+    Provider, Stats,
+};
 use eyre::{ensure, OptionExt, Result, WrapErr};
-use rustc_hash::{FxHashSet, FxHasher};
+use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
 use std::{
     fs::File,
     hash::Hasher,
@@ -14,7 +18,7 @@ use std::{
     os::unix::fs::FileExt,
     path::Path,
 };
-use vlean_dag::{Kind, Origin, StoreKind, Table, TableId, TableSpec, Writer, FIXED_TABLES};
+use vlean_dag::{Origin, StoreKind, Table, TableId, TableSpec, Writer, FIXED_TABLES};
 
 /// Bytes kept in memory before writing. Repeats are usually recent.
 const TAIL: usize = 1 << 26;
@@ -25,19 +29,81 @@ const MAX_VARINT: usize = 10;
 
 /// Assigns global IDs to exact records.
 pub(super) trait Sink {
-    fn object(&mut self, table: Table, record: &[u64]) -> Result<u64>;
-    fn list(&mut self, values: &[u64]) -> Result<u64>;
     fn text(&mut self, bytes: &[u8]) -> Result<u64>;
+    /// A record of a fixed table. `Table::Lists` stands for the list itself.
+    fn record(&mut self, table: Table, record: &[u64]) -> Result<u64>;
+    fn shape(&mut self, shape: &Shape) -> Result<u64>;
     /// The rank and operands of a row.
-    fn row(&mut self, shape: &Shape, record: &[u64]) -> Result<u64>;
+    fn row(&mut self, shape: u64, record: &[u64]) -> Result<u64>;
 }
 
-/// The fields that some rows of a rule have in common.
-pub(super) struct Shape {
-    /// Position among all shapes, by first use.
-    pub id: usize,
-    pub rule: String,
-    pub fields: Vec<(String, Kind, u32)>,
+/// The global IDs of a unit's records.
+pub(super) struct Global {
+    /// By table and position in the unit.
+    ids: Vec<Vec<u64>>,
+    pub rows: Vec<u64>,
+}
+
+impl Global {
+    fn get(&self, table: Table, at: u64) -> u64 {
+        self.ids[table as usize][at as usize]
+    }
+
+    fn list(&self, table: Table, positions: &[u64]) -> Vec<u64> {
+        positions.iter().map(|&at| self.get(table, at)).collect()
+    }
+}
+
+/// What the writer knows about the shapes of one worker.
+#[derive(Default)]
+pub(super) struct WorkerShapes(Vec<(u64, Vec<Option<Table>>)>);
+
+/// Fill in the global IDs of a unit's records, in the unit's own order.
+pub(super) fn resolve(
+    unit: &Unit,
+    shapes: &mut WorkerShapes,
+    sink: &mut impl Sink,
+) -> Result<Global> {
+    let mut global = Global {
+        ids: vec![Vec::new(); FIXED_TABLES],
+        rows: Vec::with_capacity(unit.row_shapes.len()),
+    };
+    for text in &unit.texts {
+        let id = sink.text(text)?;
+        global.ids[Table::Texts as usize].push(id);
+    }
+    let mut record = Vec::new();
+    for (table, words) in unit.records() {
+        record.clear();
+        record.extend(words.iter().map(|word| match *word {
+            Word::Plain(value) => value,
+            Word::Ref(table, at) => global.get(table, at),
+            // The addition only wraps for fingerprints.
+            Word::Optional(table, at) => at.map_or(0, |at| global.get(table, at).wrapping_add(1)),
+        }));
+        let id = sink.record(table, &record)?;
+        global.ids[table as usize].push(id);
+    }
+    for shape in &unit.shapes {
+        let tables = shape.fields.iter().map(|(_, kind, _)| kind.table());
+        shapes.0.push((sink.shape(shape)?, tables.collect()));
+    }
+    let mut operands = &unit.operands[..];
+    for &shape in &unit.row_shapes {
+        let (id, tables) = &shapes.0[shape];
+        let (row, rest) = operands.split_at(1 + tables.len());
+        operands = rest;
+        record.clear();
+        record.push(row[0]);
+        record.extend(
+            row[1..]
+                .iter()
+                .zip(tables)
+                .map(|(&value, table)| table.map_or(value, |table| global.get(table, value))),
+        );
+        global.rows.push(sink.row(*id, &record)?);
+    }
+    Ok(global)
 }
 
 pub(super) fn varint(out: &mut Vec<u8>, mut value: u64) {
@@ -176,6 +242,9 @@ pub(super) struct Interner {
     spool: Spool,
     /// By `TableId`. Sizes and largest values so far.
     tables: Vec<TableSpec>,
+    /// Position of each shape, by first use.
+    known: FxHashMap<Shape, u64>,
+    /// Rule name and first field.
     shapes: Vec<[u64; 2]>,
     shape_fields: Vec<[u64; 3]>,
     /// One plus the admitting unit of each symbol.
@@ -203,6 +272,7 @@ impl Interner {
                     max: vec![0; table.fields().len()],
                 })
                 .collect(),
+            known: FxHashMap::default(),
             shapes: Vec::new(),
             shape_fields: Vec::new(),
             symbol_units: Vec::new(),
@@ -228,7 +298,7 @@ impl Interner {
         Ok(found)
     }
 
-    fn record(&mut self, tag: usize, record: &[u64]) -> Result<(u64, bool)> {
+    fn tagged(&mut self, tag: usize, record: &[u64]) -> Result<u64> {
         self.payload.clear();
         for &value in record {
             varint(&mut self.payload, value);
@@ -239,7 +309,7 @@ impl Interner {
                 grow(max, value);
             }
         }
-        Ok(found)
+        Ok(found.0)
     }
 
     /// Intern rows that depend on each other, or a single row. A group is
@@ -247,14 +317,15 @@ impl Interner {
     fn group(
         &mut self,
         group: &[usize],
-        term: &Term,
+        unit: &Unit,
+        global: &Global,
         nodes: &mut [u64],
         named: &mut FxHashSet<u64>,
     ) -> Result<()> {
         let mut premises = Vec::new();
         let uses_itself = |row| {
             let own = Provider::Row(row);
-            term.premises.row(row).iter().any(|p| p.provider == own)
+            unit.premises.row(row).iter().any(|p| p.provider == own)
         };
         let mutual = group.len() > 1 || uses_itself(group[0]);
         self.payload.clear();
@@ -262,14 +333,16 @@ impl Interner {
             varint(&mut self.payload, group.len() as u64);
         }
         for &row in group {
-            let edges = term.premises.row(row);
-            varint(&mut self.payload, term.rows[row]);
+            let edges = unit.premises.row(row);
+            varint(&mut self.payload, global.rows[row]);
             if mutual {
                 varint(&mut self.payload, edges.len() as u64);
             }
             for premise in edges {
                 let (origin, source) = match premise.provider {
-                    Provider::Import { symbol, .. } => (Origin::Import, symbol),
+                    Provider::Import { symbol, .. } => {
+                        (Origin::Import, global.get(Table::Symbols, symbol))
+                    }
                     Provider::Row(provider) => match group.binary_search(&provider) {
                         Ok(at) => (Origin::Group, at as u64),
                         Err(_) => {
@@ -316,15 +389,19 @@ impl Interner {
     }
 
     /// Add the next unit. Its nodes are interned providers first.
-    pub fn unit(&mut self, names: &[u64], term: &Term) -> Result<()> {
-        let mut nodes = vec![0; term.rows.len()];
+    pub fn unit(&mut self, names: &[String], unit: &Unit, shapes: &mut WorkerShapes) -> Result<()> {
+        let names = names
+            .iter()
+            .map(|name| self.text(name.as_bytes()))
+            .collect::<Result<Vec<_>>>()?;
+        let global = resolve(unit, shapes, self)?;
+        let mut nodes = vec![0; global.rows.len()];
         let mut named = FxHashSet::default();
-        let groups = order::groups(&term.premises)?;
-        for group in groups.iter() {
-            self.group(group, term, &mut nodes, &mut named)?;
+        for group in unit.groups.iter() {
+            self.group(group, unit, &global, &mut nodes, &mut named)?;
         }
         // One node of a group leads to all of them.
-        for group in groups.iter() {
+        for group in unit.groups.iter() {
             if group.iter().any(|&row| named.contains(&nodes[row])) {
                 named.extend(group.iter().map(|&row| nodes[row]));
             } else {
@@ -338,26 +415,32 @@ impl Interner {
             .filter(|node| !named.contains(node) && seen.insert(*node))
             .collect();
         self.units += 1;
-        for &symbol in &term.admitted {
-            let symbol = symbol as usize;
+        for &symbol in &unit.admitted {
+            let symbol = global.get(Table::Symbols, symbol) as usize;
             if self.symbol_units.len() <= symbol {
                 self.symbol_units.resize(symbol + 1, 0);
             }
-            let unit = &mut self.symbol_units[symbol];
-            ensure!(*unit == 0, "two units admit the same symbol");
-            *unit = self.units;
+            let owner = &mut self.symbol_units[symbol];
+            ensure!(*owner == 0, "two units admit the same symbol");
+            *owner = self.units;
         }
         self.payload.clear();
         for (table, values) in [
             (Table::UnitNames, names),
-            (Table::UnitNodes, &nodes),
-            (Table::UnitRoots, &roots),
-            (Table::UnitImports, &term.imports),
-            (Table::UnitExports, &term.exports),
+            (Table::UnitNodes, nodes),
+            (Table::UnitRoots, roots),
+            (
+                Table::UnitImports,
+                global.list(Table::Imports, &unit.imports),
+            ),
+            (
+                Table::UnitExports,
+                global.list(Table::Symbols, &unit.exports),
+            ),
         ] {
-            self.unit_list(table, values);
+            self.unit_list(table, &values);
         }
-        for store in &term.stores {
+        for (store, kind) in unit.stores.iter().zip(StoreKind::ALL) {
             varint(&mut self.payload, store.providers);
             grow(
                 &mut self.tables[Table::UnitStores as usize].max[0],
@@ -372,7 +455,8 @@ impl Interner {
                     grow(max, value);
                 }
             }
-            self.unit_list(Table::UnitObjects, &store.objects);
+            let objects = global.list(kind.table(), &store.objects);
+            self.unit_list(Table::UnitObjects, &objects);
         }
         self.frame(Table::Units as usize);
         self.spool.append(&self.key, self.units - 1)?;
@@ -496,21 +580,20 @@ impl Interner {
 }
 
 impl Sink for Interner {
-    fn object(&mut self, table: Table, record: &[u64]) -> Result<u64> {
-        debug_assert_eq!(record.len(), table.fields().len());
-        Ok(self.record(table as usize, record)?.0)
-    }
-
-    fn list(&mut self, values: &[u64]) -> Result<u64> {
+    fn record(&mut self, table: Table, record: &[u64]) -> Result<u64> {
+        if table != Table::Lists {
+            debug_assert_eq!(record.len(), table.fields().len());
+            return self.tagged(table as usize, record);
+        }
         self.payload.clear();
-        for &value in values {
+        for &value in record {
             varint(&mut self.payload, value);
         }
-        let (id, fresh) = self.payload(Table::Lists as usize)?;
+        let (id, fresh) = self.payload(table as usize)?;
         if fresh {
             let items = &mut self.tables[Table::ListItems as usize];
-            items.count += values.len() as u64;
-            for &value in values {
+            items.count += record.len() as u64;
+            for &value in record {
                 grow(&mut items.max[0], value);
             }
         }
@@ -529,24 +612,31 @@ impl Sink for Interner {
         Ok(id)
     }
 
-    fn row(&mut self, shape: &Shape, record: &[u64]) -> Result<u64> {
-        if shape.id == self.shapes.len() {
-            ensure!(shape.id >> SHAPE_BITS == 0, "too many rule shapes");
-            let rule = self.text(shape.rule.as_bytes())?;
-            self.shapes.push([rule, self.shape_fields.len() as u64]);
-            for (name, kind, premise) in &shape.fields {
-                let name = self.text(name.as_bytes())?;
-                self.shape_fields
-                    .push([name, kind.code(), u64::from(*premise)]);
-            }
-            self.tables.push(TableSpec {
-                count: 0,
-                max: vec![0; record.len()],
-            });
+    fn shape(&mut self, shape: &Shape) -> Result<u64> {
+        if let Some(&id) = self.known.get(shape) {
+            return Ok(id);
         }
-        let (index, _) = self.record(FIXED_TABLES + shape.id, record)?;
+        let id = self.shapes.len() as u64;
+        ensure!(id >> SHAPE_BITS == 0, "too many rule shapes");
+        let rule = self.text(shape.rule.as_bytes())?;
+        self.shapes.push([rule, self.shape_fields.len() as u64]);
+        for (name, kind, premise) in &shape.fields {
+            let name = self.text(name.as_bytes())?;
+            self.shape_fields
+                .push([name, kind.code(), u64::from(*premise)]);
+        }
+        self.tables.push(TableSpec {
+            count: 0,
+            max: vec![0; 1 + shape.fields.len()],
+        });
+        self.known.insert(shape.clone(), id);
+        Ok(id)
+    }
+
+    fn row(&mut self, shape: u64, record: &[u64]) -> Result<u64> {
+        let index = self.tagged(FIXED_TABLES + shape as usize, record)?;
         ensure!(index >> INDEX_BITS == 0, "too many rows of one shape");
-        Ok((shape.id as u64) << INDEX_BITS | index)
+        Ok(shape << INDEX_BITS | index)
     }
 }
 
@@ -743,28 +833,26 @@ pub(super) struct Fingerprints {
 }
 
 impl Fingerprints {
-    fn hash(tag: impl std::hash::Hash, values: impl std::hash::Hash) -> Result<u64> {
-        use std::hash::DefaultHasher;
-        let mut h = DefaultHasher::new();
+    fn hash(tag: impl std::hash::Hash, values: impl std::hash::Hash) -> u64 {
+        let mut h = std::hash::DefaultHasher::new();
         tag.hash(&mut h);
         values.hash(&mut h);
-        Ok(h.finish())
+        h.finish()
     }
 }
 
 impl Sink for Fingerprints {
-    fn object(&mut self, table: Table, record: &[u64]) -> Result<u64> {
-        Self::hash(table, record)
-    }
-    fn list(&mut self, values: &[u64]) -> Result<u64> {
-        Self::hash(Table::Lists, values)
-    }
     fn text(&mut self, bytes: &[u8]) -> Result<u64> {
-        Self::hash(Table::Texts, bytes)
+        Ok(Self::hash(Table::Texts, bytes))
     }
-    fn row(&mut self, shape: &Shape, record: &[u64]) -> Result<u64> {
-        let names: Vec<_> = shape.fields.iter().map(|(name, ..)| name).collect();
-        let id = Self::hash((&shape.rule, names), record)?;
+    fn record(&mut self, table: Table, record: &[u64]) -> Result<u64> {
+        Ok(Self::hash(table, record))
+    }
+    fn shape(&mut self, shape: &Shape) -> Result<u64> {
+        Ok(Self::hash(Table::Shapes, shape))
+    }
+    fn row(&mut self, shape: u64, record: &[u64]) -> Result<u64> {
+        let id = Self::hash(shape, record);
         self.rows.push(id);
         Ok(id)
     }
