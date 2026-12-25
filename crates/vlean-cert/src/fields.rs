@@ -26,6 +26,7 @@ struct Names {
     list: &'static [Name],
     premises: Vec<&'static Name>,
     index: NameMap<&'static Name>,
+    single: [Option<&'static Name>; 256],
 }
 
 fn names() -> &'static Names {
@@ -51,7 +52,14 @@ fn names() -> &'static Names {
                 .collect()
         });
         let index: NameMap<_> = list.iter().map(|name| (name.text.as_str(), name)).collect();
+        let mut single = [None; 256];
+        for name in list {
+            if let [byte] = name.text.as_bytes() {
+                single[*byte as usize] = Some(name);
+            }
+        }
         Names {
+            single,
             list,
             premises: PREMISE_RANK_KEYS.iter().map(|key| index[key]).collect(),
             index,
@@ -60,8 +68,13 @@ fn names() -> &'static Names {
 }
 
 /// The shared entry of a schema name.
+#[inline]
 pub(crate) fn known(text: &str) -> Option<&'static Name> {
-    names().index.get(text).copied()
+    // Expression operands (e, t, f, a, ...) dominate field lookups.
+    match text.as_bytes() {
+        [byte] => names().single[*byte as usize],
+        _ => names().index.get(text).copied(),
+    }
 }
 
 /// Every schema name is `Known`, so equal keys have the same variant.
