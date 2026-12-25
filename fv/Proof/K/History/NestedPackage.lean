@@ -1,3 +1,4 @@
+import Proof.K.Slot.CtorPositions
 import Proof.K.History.Prior
 
 /-! Admission from a nested export, at the rank of the request. The
@@ -18,6 +19,7 @@ structure NestedChecks (key : OracleCircuit) : Prop where
   certificate : CertificateChecks key
   members : MemberChecks key
   arities : Slot.checkImportArities key = true
+  positions : Slot.CtorPositions.checkInventory key = true
   ranks : Family.DataRank.checkInventory key = true
 
 /-- The selected header is no later than its use, including a use
@@ -45,11 +47,8 @@ certificate is assumed. -/
 structure NestedInputs (ids : Assignment) (ds : List Declaration) (Γ : Context)
     (r : Frame) (H : Header.Tables) : Prop where
   metadata : ∃ arity, b.Metadata ids Γ (temporary Γ ids params log arity)
-  positions : ∃ other, View.CtorPositions b.events (b.localReader ids) other
   groups : ∃ roots, b.GroupsAt ids ds Γ roots
-  early : ∀ {i kind u ty v hasValue ax rank tail n t q},
-    ((7, i :: kind :: u :: ty :: v :: hasValue :: ax :: rank :: tail), (1 : F)) ∈ b.events →
-    Γ.1.constType ((b.localReader ids).slot i) n t q → rank.val < (cell r.cur 80).val
+  constructors : b.EarlierConstructors ids Γ (cell r.cur 80)
   names : RecursorFields (b.nestedBlock ids H r)
   fresh : ∀ c ∈ (b.nestedBlock ids H r).constants, Fresh Γ c.index
   unprotected : ∀ c ∈ (b.nestedBlock ids H r).constants, c.name ∉ Reserved.protectedNames
@@ -74,19 +73,31 @@ theorem nested_package (layout : Layout key) (setup : Setup params log) (checks 
   rcases install row base cert last with old | inputs
   · exact ⟨ds, Γ, List.suffix_refl _, ok, declared old⟩
   obtain ⟨_, records⟩ := inputs.metadata
-  obtain ⟨_, positions⟩ := inputs.positions
+  obtain ⟨_, positions⟩ := b.ctor_positions ids layout setup checks.positions
   obtain ⟨_, groups⟩ := inputs.groups
   have starts := first.le.trans last
   have blocks : b.Blocks ids Γ (cell r.cur 80).val := past.blocks checks.members ok cert.span starts
-  obtain ⟨src, prior⟩ := b.nested_prior (block := cell r.cur 56) (first := cell r.cur 80)
-    layout setup checks.certificate checks.arities named ok imports
-    (earlier_at_start before (starts.trans le)) (past.before (first.trans bound) starts) blocks
-    records positions groups checks.ranks inputs.early
   have indices := b.nested_indices_nodup ids layout setup checks.publication row base
     (b.local_addresses ids) ids.name (fun _ => false)
   have labels : Labeling Γ (b.nestedBlock ids H r) :=
     ⟨indices, fun c mem => ⟨(public_history ok.reaches).1 _, inputs.fresh c mem⟩,
       public_names ids.labels indices, inputs.names.originalNames, inputs.names.auxNames⟩
+  have inv := checks.certificate.formation
+  have setting := Typing.setting_of_batch inv.members.judgment inv.members.typing
+    b.evaluated (b.store ids layout setup)
+  have scope := scope_of_header inv setting row base ids.name (fun _ => false) labels
+  have rep := HeaderRest.witness_represents (b.localReader ids) b.w.traces r H T
+    (b.nestedBlock ids H r) (fun _ => default)
+  have header := HeaderRest.base_check inv.tables.header
+  have data := Header.publicBlock_represents ids.name (fun _ => false) setting.store header
+    inv.tables.get setting.readLevels row base rep.gtys
+  have positive := sourceRanks_of_span layout checks.members inv.members.typing.view cert.span
+    scope (Header.blockTables b.evaluated header row base data)
+  obtain ⟨src, prior⟩ := b.nested_prior (block := cell r.cur 56) (first := cell r.cur 80)
+    layout setup checks.certificate checks.arities named ok imports
+    (earlier_at_start before (starts.trans le)) (past.before (first.trans bound) starts) blocks
+    records positions groups checks.ranks (b.local_injective ids layout setup checks.identity families)
+    positive inputs.constructors
   have step := b.nested_admitted_of_labeling ids layout setup checks.publication checks.certificate
     checks.identity families ok row base tables cert.certificate labels inputs.unprotected
     (prior _ _) inputs.keep

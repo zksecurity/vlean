@@ -1,3 +1,4 @@
+import Proof.K.History.Window
 import Proof.K.Family.DataRank
 import Proof.K.History.SourceTables
 import Proof.K.History.SourceView
@@ -34,22 +35,23 @@ theorem nested_prior (layout : Layout key) (setup : Setup params log)
     (records : b.Metadata ids Γ (temporary Γ ids params log arity))
     (base : View.CtorPositions b.events (b.localReader ids) other)
     (groups : b.GroupsAt ids ds Γ roots) (ranks : Family.DataRank.checkInventory key = true)
-    (early : ∀ {i kind u ty v hasValue ax rank tail n t q},
-      ((7, i :: kind :: u :: ty :: v :: hasValue :: ax :: rank :: tail), (1 : F)) ∈ b.events →
-      Γ.1.constType ((b.localReader ids).slot i) n t q → rank.val < first.val) :
+    (injective : Function.Injective (b.localReader ids).slot)
+    (positive : Formation.SourceRanks b.events (b.localReader ids) Γ block first)
+    (ctors : b.EarlierConstructors ids Γ first) :
     ∃ src : Sources Γ (sourceGroups ds), ∀ p w,
       Formation.Earlier key params b.w.publicValues b.w.traces b.events (b.localReader ids)
         (Judgment.references log ids.slot) log block first (canonical ds) src p w roots
         (constructorsAt ds other) (parametersAt ds) := by
-  obtain ⟨src, _, chosen⟩ :=
+  obtain ⟨src, _, all⟩ :=
     b.sources_at_start (block := block) layout setup checks ok imports points packages
-  refine ⟨src, fun p w => ?_⟩
+  have chosen := Formation.Sources.selected_window all (b.requested_of_ranks positive)
+  refine ⟨Formation.Sources.window src (b.Visible ids first), fun p w => ?_⟩
   exact {
     facts := b.source_facts layout setup names ok imports points packages chosen.requests
     source := b.sourceObservations layout setup ok names
     records := b.source_tables ok records base groups.blocks groups.prior
     data := b.sourceData checks ok records
-    negative := b.negativeReads layout setup ok (fun sent ty _ _ _ => early sent ty)
+    negative := b.negative_window layout setup ok injective ctors src
     constructors := chosen.constructors
     formers := chosen.formers
     selected := chosen.selected
