@@ -24,7 +24,7 @@ pub use read::{Dag, Data, Field, Node, Premise, Reader, Row, Shape, Source, Stor
 pub use schema::{
     ExpressionTag, Kind, LevelTag, Origin, Slot, StoreKind, Table, TableId, FIXED_TABLES,
 };
-pub use write::{TableSpec, Writer};
+pub use write::{Section, TableSpec, Writer};
 
 /// Eight bytes, including the format version.
 pub const MAGIC: &[u8; 8] = b"VLEANDG1";

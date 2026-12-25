@@ -77,6 +77,10 @@ impl Directory {
         &self.tables[id.into().index()]
     }
 
+    pub(crate) fn tables(&self) -> &[TableInfo] {
+        &self.tables
+    }
+
     /// Bytes of the file, including the checksum.
     pub fn file_len(&self) -> u64 {
         self.end + CHECKSUM
