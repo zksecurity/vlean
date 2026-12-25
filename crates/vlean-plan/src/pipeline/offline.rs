@@ -135,6 +135,7 @@ impl KernelRun {
                 && job.indices == info.indices
                 && job.kernel_shape == info.kernel_shape
                 && job.piece.as_ref().map(|p| &p.source) == info.piece.as_ref().map(|p| &p.source)
+                && job.budget.cuda_mib == budget.cuda_mib
                 && (job.budget.rows, job.budget.memory_mib) == (budget.rows, budget.memory_mib),
             "job descriptor differs from the plan"
         );
@@ -227,6 +228,7 @@ mod tests {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
         let input = dir.join("../../tests/lean/PhaseA.ndjson");
         let budget = Budget {
+            cuda_mib: None,
             rows: 12,
             memory_mib: 10240,
         };

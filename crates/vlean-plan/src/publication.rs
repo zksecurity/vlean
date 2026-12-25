@@ -468,6 +468,7 @@ pub fn aggregate(
         None => crate::pipeline::lock_run(work)?,
     };
     crate::Budget {
+        cuda_mib: None,
         rows: 1,
         memory_mib: 10240,
     }

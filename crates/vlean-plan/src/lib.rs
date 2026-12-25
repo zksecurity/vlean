@@ -647,6 +647,7 @@ mod tests {
     #[test]
     fn canonical_library_anchors_and_every_opening() -> Result<()> {
         let budget = Budget {
+            cuda_mib: None,
             rows: 500,
             memory_mib: 2048,
         };

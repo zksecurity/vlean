@@ -480,6 +480,10 @@ fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
     // execution scope independently caps the worker's actual memory use.
     let budget = job.budget;
     kernel_proof(run, job, &k, &vk, timings, |ts| {
+        ensure!(
+            budget.cuda_mib.is_none(),
+            "missing or invalid offline proof, run vlean-cuda-worker before publication"
+        );
         let directory = scope_directory().ok();
         let memory = |file| {
             directory
@@ -1619,6 +1623,7 @@ mod cut_plan {
         let k = vlean_circuit::KernelCircuit::new();
         let (_, vk) = k.keygen(&Engine::new(app_params_with_100_bits_security(24)));
         let budget = Budget {
+            cuda_mib: None,
             rows: 256,
             memory_mib: 256,
         };
@@ -1672,6 +1677,7 @@ mod cut_plan {
             &input,
             &coverage,
             Budget {
+                cuda_mib: None,
                 rows: 12,
                 memory_mib: 10240,
             },

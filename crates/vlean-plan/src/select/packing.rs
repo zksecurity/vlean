@@ -656,6 +656,16 @@ fn regroup_partition(
         .map(|unit| unit.cores.iter().all(|core| base.contains(core)))
         .collect();
     let capacity = capacity(budget);
+    // A partition that fits as a whole needs no import edges between its
+    // units. Try it before reserving padding for a multi-batch proposal.
+    // The recorder still measures the exact shape and retries oversized groups.
+    if budget.cuda_mib.is_some() {
+        let groups = contiguous(&overlap, &present, capacity);
+        if groups.len() == 1 {
+            let covered = (0..units.len()).filter(|&i| present[i]).collect();
+            return Some(std::iter::once(covered).chain(groups).collect());
+        }
+    }
     let limit = capacity * FILL / 100;
     let proposed = ranges.iter().map(|range| {
         let units = range.iter().map(|i| i - start);

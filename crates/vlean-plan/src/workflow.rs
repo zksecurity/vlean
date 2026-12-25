@@ -29,6 +29,8 @@ struct Binding {
     rows: u64,
     memory_mib: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    cuda_mib: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     record_rows: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     registry: Option<RegistryBinding>,
@@ -215,7 +217,12 @@ pub(crate) fn finished_plan(work: &Path) -> Result<StoredPlan> {
     let binding: Binding = read(&path).wrap_err_with(|| format!("read plan binding {path:?}"))?;
     let (_, plan) = checked_plan(work)?;
     ensure!(
-        (binding.rows, binding.memory_mib) == (plan.budget.rows, plan.budget.memory_mib),
+        (binding.rows, binding.memory_mib, binding.cuda_mib)
+            == (
+                plan.budget.rows,
+                plan.budget.memory_mib,
+                plan.budget.cuda_mib
+            ),
         "plan budget differs from its binding"
     );
     Ok(plan)
@@ -250,6 +257,7 @@ pub unsafe fn prepare_worker(
         ensure!(scope_mib > 0, "invalid planning scope budget");
         pipeline::check_scope(&scope, scope_mib)?;
         let budget = Budget {
+            cuda_mib: config.cuda_mib,
             rows: config.rows,
             memory_mib: config.memory_mib,
         };
@@ -465,6 +473,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         initial: base.after,
         rows: budget.rows,
         memory_mib: budget.memory_mib,
+        cuda_mib: budget.cuda_mib,
         record_rows,
         registry: registry.map(RegistryBinding::new).transpose()?,
     };
@@ -483,6 +492,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             (binding.initial != previous.initial, "initial tree"),
             (binding.rows != previous.rows, "row budget"),
             (binding.memory_mib != previous.memory_mib, "memory budget"),
+            (binding.cuda_mib != previous.cuda_mib, "CUDA budget"),
             (
                 binding.record_rows != previous.record_rows,
                 "--record-rows limit",

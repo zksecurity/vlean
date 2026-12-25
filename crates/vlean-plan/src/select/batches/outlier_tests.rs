@@ -11,6 +11,7 @@ fn capped_admission_reports_live_rows_since_the_failed_unit_started() -> Result<
         .find(|&cap| source.emit_recording(&[0], Some(cap), None).is_ok())
         .expect("the baseP axiom should fit in 64 live rows");
     let budget = |rows| Budget {
+        cuda_mib: None,
         rows,
         memory_mib: 10_240,
     };

@@ -220,7 +220,10 @@ struct Planning {
     /// Optional per-unit live recording row limit. Larger units are excluded.
     #[arg(long, value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
     record_rows: Option<u64>,
-    /// Memory limit and plan fit for K workers in MiB.
+    /// Plan for offline CUDA proving with this device budget in MiB. Requires staged K proofs.
+    #[arg(long, value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
+    cuda_mib: Option<u64>,
+    /// Host memory limit and plan fit for K workers in MiB.
     #[arg(long,default_value_t=10240,value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
     memory_mib: u64,
     /// Locked directory created beside the export by default (EXPORT.work). A clean plan pins its target root in after.vlist.
@@ -636,6 +639,7 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
         path.into()
     });
     let budget = vlean_plan::Budget {
+        cuda_mib: p.cuda_mib,
         rows: p.rows,
         memory_mib: p.memory_mib,
     };
