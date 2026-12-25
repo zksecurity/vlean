@@ -44,14 +44,16 @@ theorem admission_of_schedule (checks : AdmissionChecks key) (setup : K.History.
     (statement : StatementOpening p seen c e)
     (lookups : ∀ ids : Assignment, ids.slot = Encoder.addressSlot →
       SourceLookups key params (logOf p seen) ids) :
-    ∃ ids ds Γ, ids.slot = Encoder.addressSlot ∧ HistoryRules key params (logOf p seen) ids ∧
+    ∃ ids ds Γ, ids.slot = Encoder.addressSlot ∧ PermissionNames (logOf p seen) ids ∧
+      (∃ arena, K.ExportCore.SetupReplay arena params (logOf p seen) ∧ Extended arena (logOf p seen) ids) ∧
+      HistoryRules key params (logOf p seen) ids ∧
       K.History.Admitted ids (logOf p seen) ds Γ ∧ ¬Fresh Γ (ids.slot e.address) ∧
       ∀ d ∈ core :: earlier, K.History.Serves ids (logOf p seen) ds d := by
   obtain ⟨_, replay⟩ := setup.replay
-  obtain ⟨ids, slots, retain, named, linked, extended⟩ := assignment_of_setup key setup replay
+  obtain ⟨ids, slots, retain, named, linked, extended, allowed⟩ := assignment_with_permissions key setup replay
   have rules := rules_of_setup checks setup replay extended named linked retain (lookups ids slots)
   obtain ⟨ds, Γ, history, target, serves⟩ :=
     published_of_schedule checks.layout setup order opening statement rules
-  exact ⟨ids, ds, Γ, slots, rules, history, target, serves⟩
+  exact ⟨ids, ds, Γ, slots, allowed, ⟨_, replay, extended⟩, rules, history, target, serves⟩
 
 end VLean.EndToEnd
