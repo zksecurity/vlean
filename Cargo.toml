@@ -1,5 +1,5 @@
 [workspace]
-members = ["third_party/openvm-cpu-backend", "crates/vlean-export", "crates/vlean-hash", "crates/vlean-import", "crates/vlean-trace", "crates/vlean-dag", "crates/vlean-record", "crates/vlean-cert", "crates/vlean-refcheck", "crates/vlean-circuit", "crates/vlean-prove", "crates/vlean-coverage", "crates/vlean-link", "crates/vlean-join", "crates/vlean-verify", "crates/vlean-plan", "crates/vlean-cli", "crates/vlean-conleche"]
+members = ["third_party/openvm-cpu-backend", "crates/vlean-export", "crates/vlean-hash", "crates/vlean-import", "crates/vlean-trace", "crates/vlean-dag", "crates/vlean-record", "crates/vlean-cert", "crates/vlean-refcheck", "crates/vlean-circuit", "crates/vlean-prove", "crates/vlean-coverage", "crates/vlean-link", "crates/vlean-join", "crates/vlean-verify", "crates/vlean-plan", "crates/vlean-cli", "crates/vlean-conleche", "crates/vlean-cuda-worker"]
 resolver = "2"
 
 [workspace.package]
@@ -14,6 +14,10 @@ publish = false
 openvm-stark-backend = { git = "https://github.com/openvm-org/stark-backend.git", tag = "v2.1.0", default-features = false }
 openvm-stark-sdk = { git = "https://github.com/openvm-org/stark-backend.git", tag = "v2.1.0", default-features = false }
 openvm-cpu-backend = { git = "https://github.com/openvm-org/stark-backend.git", tag = "v2.1.0", default-features = false }
+
+# Only vlean-cuda-worker uses these, behind its `cuda` feature.
+openvm-cuda-backend = { git = "https://github.com/openvm-org/stark-backend.git", tag = "v2.1.0", default-features = false }
+openvm-cuda-common = { git = "https://github.com/openvm-org/stark-backend.git", tag = "v2.1.0", default-features = false }
 
 openvm-recursion-circuit = { git = "https://github.com/openvm-org/openvm.git", rev = "df4e8c5cce33b31e103be78856a6cc66ed08e410", default-features = false }
 openvm-recursion-circuit-derive = { git = "https://github.com/openvm-org/openvm.git", rev = "df4e8c5cce33b31e103be78856a6cc66ed08e410", default-features = false }

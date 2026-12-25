@@ -1,0 +1,204 @@
+//! Prove every kernel batch of a finished plan on one CUDA device.
+//!
+//! `vlean plan` prepares the run directory and `vlean prove` resumes from the proofs written
+//! here. `CUDA_VISIBLE_DEVICES` selects the device. The CUDA allocator picks it before `main`, so
+//! it has to be set before the process starts.
+use eyre::{ensure, eyre, Result, WrapErr};
+use metrics::{Counter, Gauge, Histogram, Key, KeyName, Metadata, Recorder, SharedString, Unit};
+use openvm_cuda_backend::{
+    data_transporter::transport_matrix_h2d_row, BabyBearPoseidon2GpuEngine, GpuBackend,
+};
+use openvm_cuda_common::{
+    memory_manager::{device_memory_used, MemTracker},
+    stream::device_synchronize,
+};
+use openvm_stark_backend::{
+    proof::Proof,
+    prover::{
+        AirProvingContext, DeviceDataTransporter, DeviceMultiStarkProvingKey, ProvingContext,
+    },
+    StarkEngine,
+};
+use serde_json::json;
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    process::ExitCode,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
+    time::Instant,
+};
+use vlean_circuit::SC;
+use vlean_plan::pipeline::{JobTimings, KernelKeys, KernelRun};
+use vlean_prove::kernel::interactions::Traces;
+
+/// The allocator publishes its peak only as a metric. Keep that gauge and drop everything else.
+#[derive(Default)]
+struct PeakRecorder(Arc<AtomicU64>);
+
+impl Recorder for PeakRecorder {
+    fn describe_counter(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+    fn describe_gauge(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+    fn describe_histogram(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+    fn register_counter(&self, _: &Key, _: &Metadata<'_>) -> Counter {
+        Counter::noop()
+    }
+    fn register_gauge(&self, key: &Key, _: &Metadata<'_>) -> Gauge {
+        if key.name() == "gpu_mem.local_peak_bytes" {
+            Gauge::from_arc(self.0.clone())
+        } else {
+            Gauge::noop()
+        }
+    }
+    fn register_histogram(&self, _: &Key, _: &Metadata<'_>) -> Histogram {
+        Histogram::noop()
+    }
+}
+
+/// One device with the K proving key resident for the whole run.
+struct Device {
+    engine: BabyBearPoseidon2GpuEngine,
+    key: DeviceMultiStarkProvingKey<GpuBackend>,
+    peak: Arc<AtomicU64>,
+}
+
+impl Device {
+    fn new(keys: &KernelKeys, peak: Arc<AtomicU64>) -> Result<Self> {
+        let pk = keys.proving_key();
+        let start = Instant::now();
+        let engine = BabyBearPoseidon2GpuEngine::new(pk.params.clone());
+        let engine_seconds = start.elapsed().as_secs_f64();
+        let start = Instant::now();
+        let key = engine.device().transport_pk_to_device(pk);
+        device_synchronize()?;
+        println!(
+            "{}",
+            json!({"event": "cuda_key", "airs": pk.per_air.len(),
+                "engine_seconds": engine_seconds,
+                "transport_seconds": start.elapsed().as_secs_f64(),
+                "device_used_bytes": device_memory_used(),
+            })
+        );
+        Ok(Self { engine, key, peak })
+    }
+
+    fn prove(&self, index: usize, traces: Traces, timings: &JobTimings) -> Result<Proof<SC>> {
+        let memory = MemTracker::start_and_reset_peak("kernel");
+        let public_values: Vec<_> = traces
+            .iter()
+            .map(|t| {
+                t.as_ref()
+                    .map_or_else(Vec::new, |t| t.public_values.clone())
+            })
+            .collect();
+        let cells: usize = traces.iter().flatten().map(|t| t.matrix.values.len()).sum();
+        let active = traces.iter().flatten().count();
+        let context = timings.measure("upload", || -> Result<_> {
+            let mut airs = Vec::with_capacity(active);
+            // Each host matrix is freed as soon as it is on the device.
+            for (air, trace) in traces.into_iter().enumerate() {
+                let Some(trace) = trace else { continue };
+                let matrix =
+                    transport_matrix_h2d_row(&trace.matrix, &self.engine.device().device_ctx)
+                        .wrap_err_with(|| format!("upload trace of AIR {air}"))?;
+                airs.push((air, AirProvingContext::simple(matrix, trace.public_values)));
+            }
+            device_synchronize()?;
+            Ok(ProvingContext::new(airs))
+        })?;
+        let proof = timings.measure("prove", || -> Result<_> {
+            let proof = self
+                .engine
+                .prove(&self.key, context)
+                .map_err(|e| eyre!("CUDA prover: {e:?}"))?;
+            device_synchronize()?;
+            Ok(proof)
+        })?;
+        memory.emit_metrics();
+        println!(
+            "{}",
+            json!({"event": "cuda_kernel", "index": index, "active_airs": active, "cells": cells,
+                "device_peak_bytes": f64::from_bits(self.peak.load(Ordering::Relaxed)) as u64,
+                "device_used_bytes": device_memory_used(),
+            })
+        );
+        ensure!(
+            proof.public_values == public_values,
+            "the CUDA proof has different public values from its traces"
+        );
+        Ok(proof)
+    }
+}
+
+fn run(work: &Path) -> Result<()> {
+    let start = Instant::now();
+    let recorder = PeakRecorder::default();
+    let peak = recorder.0.clone();
+    metrics::set_global_recorder(recorder).map_err(|e| eyre!("install metrics recorder: {e}"))?;
+    let run = KernelRun::open(work)?;
+    let open_seconds = start.elapsed().as_secs_f64();
+    let keygen = Instant::now();
+    let keys = KernelKeys::new()?;
+    println!(
+        "{}",
+        json!({"event": "cuda_worker", "work_dir": work, "batches": run.batches(),
+            "excluded": run.excluded(),
+            "visible_devices": std::env::var("CUDA_VISIBLE_DEVICES").ok(),
+            "threads": rayon::current_num_threads(),
+            "open_seconds": open_seconds, "keygen_seconds": keygen.elapsed().as_secs_f64(),
+        })
+    );
+    let device = Device::new(&keys, peak)?;
+    let setup_seconds = start.elapsed().as_secs_f64();
+    let (mut proved, mut reused) = (0, 0);
+    let mut phases = BTreeMap::<_, f64>::new();
+    let result = (0..run.batches()).try_for_each(|index| {
+        let batch = run.prove(index, &keys, |traces, timings| {
+            device.prove(index, traces, timings)
+        })?;
+        *(if batch.created {
+            &mut proved
+        } else {
+            &mut reused
+        }) += 1;
+        for (name, seconds) in batch.phase_seconds {
+            *phases.entry(name).or_default() += seconds;
+        }
+        Ok(())
+    });
+    println!(
+        "{}",
+        json!({"event": "cuda_run", "success": result.is_ok(), "batches": run.batches(),
+            "proved": proved, "reused": reused, "phase_seconds": phases,
+            "setup_seconds": setup_seconds, "seconds": start.elapsed().as_secs_f64(),
+        })
+    );
+    result
+}
+
+fn main() -> ExitCode {
+    let mut args = std::env::args_os().skip(1);
+    let (Some(work), None) = (args.next(), args.next()) else {
+        eprintln!("usage: vlean-cuda-worker WORK_DIR");
+        return 2.into();
+    };
+    // Trace construction still walks kernel terms recursively.
+    let result = std::thread::Builder::new()
+        .stack_size(128 << 20)
+        .spawn(move || run(Path::new(&work)))
+        .wrap_err("start the proving thread")
+        .and_then(|thread| {
+            thread
+                .join()
+                .unwrap_or_else(|_| Err(eyre!("the proving thread panicked")))
+        });
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
