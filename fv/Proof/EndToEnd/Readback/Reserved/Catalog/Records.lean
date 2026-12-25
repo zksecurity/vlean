@@ -17,8 +17,8 @@ theorem described_of_setup {arena : Nat → Vector F 8} {params : Array F} {log 
     (present : ∀ j name, (n, j, name) ∈ children → ∃ d, Child arena log n j d) :
     described log ids (arena n).toList := by
   simp only [roots, List.mem_cons, List.not_mem_nil, or_false] at root
-  rcases root with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases root with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact array_family.described dataTable_checked replay good named present
   · exact lt_family.described homogeneousTable_checked replay good named present
   · exact natLe_family.described logicTable_checked replay good named present
