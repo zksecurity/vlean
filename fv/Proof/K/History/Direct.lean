@@ -61,22 +61,23 @@ variable (layout : Layout key) (setup : Setup params log) (checks : Checks key)
   (backed : Batch.Backing key params log b.events) (named : EndToEnd.Pins.Named params ids) (families : b.FamilyIds)
 include layout setup checks backed named families
 
-/-- **The family step** of the empty rule and of the four direct rules. -/
+/-- **The family step** of the empty rule and of the four direct rules, for the
+roles under which the judgments were staged. The annotations are those of the
+admitted history. -/
 theorem Decoded.familyStep (s : Decoded b ids) (ok : Admitted ids log ds Γ)
     (suffix : ∀ m ∈ s.block.members, m.recursor.name = .str m.former.name "rec")
-    (staged : s.Staged (Reserved.roles (canonical ds)) (Stage.base Γ ids params log (b.counts ids))) :
-    FamilyStep (Reserved.roles (canonical ds)) (Reserved.annotations (canonical ds)) Γ s.block
-      (published (Reserved.roles (canonical ds)) Γ s.block) := by
+    {roles : Roles} (staged : s.Staged roles (Stage.base Γ ids params log (b.counts ids))) :
+    FamilyStep roles (Reserved.annotations (canonical ds)) Γ s.block (published roles Γ s.block) := by
   let temp := Stage.base Γ ids params log (b.counts ids)
   apply Stage.replay ok.reaches (arity := b.counts ids) (ids := ids) (params := params) (log := log)
-    (after := published (Reserved.roles (canonical ds)) temp s.block)
+    (after := published roles temp s.block)
   have indices := s.indices layout setup checks families
   have names := s.names layout setup checks families
   have types := s.types layout setup checks
   cases s with
   | empty y own =>
     have member := y.active.empty_member (Γ := temp) (name := fun _ => .anonymous) (slot := ids.slot)
-      (roles := namedRoles ids.name (Reserved.roles (canonical ds))) checks.empty b.evaluated y.member own (by
+      (roles := namedRoles ids.name roles) checks.empty b.evaluated y.member own (by
         intro d
         have read := staged
         simp only [Decoded.Staged, Decoded.block, staged_named, columns_named] at read
