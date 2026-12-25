@@ -192,6 +192,23 @@ private theorem fact_or_local (listed : route ∈ routes) :
     t.air ∈ localAirs ∧ t.bus = 45)) = true := by decide
   exact of_decide_eq_true (List.all_eq_true.mp inv route listed)
 
+/-- A judgment export cannot supply a declaration type. -/
+theorem local_of_type {u : F} {t : J0.Digest} (setup : History.Setup params log)
+    (listed : route ∈ routes) (opening : TypeOpening log (route.entry params r).info u t) :
+    route.air ∈ localAirs ∧ route.bus = 45 := by
+  obtain ⟨_, replay⟩ := setup.replay
+  rcases fact_or_local listed with fact | localRow
+  · refine (Judgment.fact_has_no_type setup.good ?_ opening).elim
+    have info : (route.entry params r).info = paramDigest params 304 := by
+      have listed : route ∈ routes.filter (fun t => decide (t.air ∈ [37,39,41,43,45])) :=
+        List.mem_filter.mpr ⟨listed, decide_eq_true fact⟩
+      change route ∈ [_,_,_,_,_] at listed
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
+      rcases listed with rfl | rfl | rfl | rfl | rfl <;> exact read_params params r 304
+    rw [info]
+    exact (Judgment.Setup.of_replay replay).info
+  · exact localRow
+
 /-- An imported declaration is exported by a declaration row of an evaluation
 in the same log, with the same address and the same axiom set. The interface that
 the import opens has a type, so the entry is not one of a judgment. -/
@@ -210,27 +227,19 @@ theorem exported_of_import (layout : History.Layout key) (setup : History.Setup 
     (Slot.RecChain.recChain b.evaluated declarations.chains b.logged) own
   obtain ⟨w, events, route', a', r', out', bus, occurrence, core, batch, logged, member,
     provider, eq⟩ := source.import_valid replay b.logged setup.good b.producers
-  rcases fact_or_local provider.listed with fact | ⟨air, isExport⟩
-  · refine (Judgment.fact_has_no_type setup.good ?_ opening).elim
-    have info : (route'.entry params r').info = paramDigest params 304 := by
-      have listed : route' ∈ routes.filter (fun t => decide (t.air ∈ [37,39,41,43,45])) :=
-        List.mem_filter.mpr ⟨provider.listed, decide_eq_true fact⟩
-      change route' ∈ [_,_,_,_,_] at listed
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
-      rcases listed with rfl | rfl | rfl | rfl | rfl <;> exact read_params params r' 304
-    rw [eq, info]
-    exact (Judgment.Setup.of_replay replay).info
-  · obtain ⟨m, nonzero, notOne, sent⟩ := provider.received
-    have isBus : route'.bus = bus := congrArg (fun e : Event => e.1.1) sent
-    refine ⟨w, events, route', a', r', out', batch, logged, member, provider.active,
-      ⟨m, nonzero, notOne, occurrence, core, ?_⟩, air, eq, ?_⟩
-    · rw [sent, ← isBus, isExport]
-    · intro ids bound under
-      rw [eq] at under ⊢
-      obtain ⟨_, _, _, _, _, _, _, _, requests⟩ :=
-        requests_of_active inv member provider.active air
-      exact slotBelow_of_requests rfl batch replay (local_listed provider.listed air)
-        provider.accepted provider.included provider.live requests under
+  rw [eq] at opening
+  obtain ⟨air, isExport⟩ := local_of_type setup provider.listed opening
+  obtain ⟨m, nonzero, notOne, sent⟩ := provider.received
+  have isBus : route'.bus = bus := congrArg (fun e : Event => e.1.1) sent
+  refine ⟨w, events, route', a', r', out', batch, logged, member, provider.active,
+    ⟨m, nonzero, notOne, occurrence, core, ?_⟩, air, eq, ?_⟩
+  · rw [sent, ← isBus, isExport]
+  · intro ids bound under
+    rw [eq] at under ⊢
+    obtain ⟨_, _, _, _, _, _, _, _, requests⟩ :=
+      requests_of_active inv member provider.active air
+    exact slotBelow_of_requests rfl batch replay (local_listed provider.listed air)
+      provider.accepted provider.included provider.live requests under
 
 /-- Where a slot within the bound comes from. Either a local row of this
 batch declares it, or a declaration row of a producing evaluation exports it.
