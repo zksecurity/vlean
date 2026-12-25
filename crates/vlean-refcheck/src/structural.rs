@@ -9,7 +9,7 @@ pub(crate) use family::target_key;
 pub(crate) use nested_public::family as nested_public_family;
 pub(crate) use nested_public::NpFact;
 
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance};
 
 use crate::digest::Digests;
@@ -78,11 +78,14 @@ pub(crate) enum Fact {
 
 #[derive(Default)]
 pub(crate) struct Structural {
-    facts: FxHashSet<Fact>,
+    /// Row being indexed, recorded as the provider of its conclusions.
+    pub row: usize,
+    /// The first row that concludes each fact. Membership is the check; the row is only observed.
+    facts: FxHashMap<Fact, usize>,
     telescopes: FxHashSet<(Id, u64)>,
     /// Provide-once facts (`nested_public::provided_once`): providers and reads, which must
     /// balance as the circuit's LogUp sum does.
-    once: std::cell::RefCell<rustc_hash::FxHashMap<NpFact, (u64, u64)>>,
+    once: std::cell::RefCell<FxHashMap<NpFact, (u64, u64)>>,
 }
 
 /// Every unranked fact a row concludes: one per ordinary structural rule, any number for a
@@ -256,13 +259,12 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
 
 impl Structural {
     pub fn insert(&mut self, fact: Fact) {
-        crate::dependencies::index(fact);
         if let Fact::NestedPublic(np) = fact {
             if nested_public::provided_once(&np) {
                 self.once.get_mut().entry(np).or_default().0 += 1;
             }
         }
-        self.facts.insert(fact);
+        self.facts.entry(fact).or_insert(self.row);
     }
 
     /// Every provide-once fact was read exactly as often as it was provided. The error lists
@@ -302,8 +304,8 @@ impl Structural {
     // substitutions to lookup and occurrence to membership, so the
     // pre-indexed rows cannot justify a cycle.
     pub fn premise(&self, fact: Fact) -> Result<()> {
-        if self.facts.contains(&fact) {
-            crate::dependencies::structural(fact);
+        if let Some(&provider) = self.facts.get(&fact) {
+            crate::dependencies::provider(provider, None);
             if let Fact::NestedPublic(np) = fact {
                 if nested_public::provided_once(&np) {
                     self.once.borrow_mut().entry(np).or_default().1 += 1;

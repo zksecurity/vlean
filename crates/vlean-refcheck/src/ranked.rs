@@ -59,8 +59,13 @@ pub(crate) enum Fact {
 
 #[derive(Default)]
 pub(crate) struct Facts {
-    judgments: FxHashSet<(Fact, u64)>,
-    fields: FxHashMap<(Id, Id, Id), u64>,
+    /// Row being replayed, recorded as the provider of its conclusions.
+    pub row: usize,
+    /// The first row that provides each fact at a rank, or none for an import. Membership is the
+    /// check; the row is only observed.
+    judgments: FxHashMap<(Fact, u64), Option<usize>>,
+    /// The rank and row of the first field check for each key.
+    fields: FxHashMap<(Id, Id, Id), (u64, usize)>,
     spans: FxHashSet<(Id, u64, u64)>,
     /// The `adm-family-block` seal that completed an admission interval `(block, last rank)`.
     completed: FxHashMap<(Id, u64), RuleInstance>,
@@ -110,20 +115,25 @@ impl Facts {
     }
 
     pub fn import_type(&mut self, id: Id, u: u64, ty: Id) {
-        self.judgments.insert((Fact::ConstType(id, u, ty), 0));
+        self.import(Fact::ConstType(id, u, ty));
     }
 
     pub fn import_value(&mut self, id: Id, value: Id) {
-        self.judgments.insert((Fact::ConstValue(id, value), 0));
+        self.import(Fact::ConstValue(id, value));
+    }
+
+    fn import(&mut self, fact: Fact) {
+        self.judgments.insert((fact, 0), None);
     }
 
     // A row can provide several ranked facts. Record every provider, including
     // declaration interfaces that later rows can consume in the same proof.
     fn provide(&mut self, fact: Fact, rank: u64) {
-        if rank != 0 {
-            crate::dependencies::conclusion(fact, rank);
+        if rank == 0 {
+            return self.import(fact);
         }
-        self.judgments.insert((fact, rank));
+        crate::dependencies::conclusion(fact);
+        self.judgments.entry((fact, rank)).or_insert(Some(self.row));
     }
 
     pub fn recursor(&mut self, id: Id, prefix: u64, indices: u64, rank: u64) {
@@ -162,9 +172,9 @@ impl Facts {
     pub fn import_judgment(&mut self, opening: &vlean_cert::Judgment) {
         let fact = Self::boundary_fact(opening);
         if let Fact::DefEq(a, b, _) = fact {
-            self.judgments.insert((Fact::DefEq(a, b, 0), 0));
+            self.import(Fact::DefEq(a, b, 0));
         }
-        self.judgments.insert((fact, 0));
+        self.import(fact);
     }
 
     pub fn derived_judgment(&self, opening: &vlean_cert::Judgment, rank: u64) -> Result<()> {
@@ -174,31 +184,37 @@ impl Facts {
         )?;
         require(
             self.judgments
-                .contains(&(Self::boundary_fact(opening), rank)),
+                .contains_key(&(Self::boundary_fact(opening), rank)),
             "missing exact judgment export provider",
         )
     }
 
     pub fn admitted(&self, id: Id, rank: u64) -> bool {
-        self.judgments.contains(&(Fact::Admitted(id), rank))
+        self.judgments.contains_key(&(Fact::Admitted(id), rank))
+    }
+
+    /// Read a fact at a rank that no premise field states.
+    fn implicit(&self, fact: Fact, rank: u64, missing: &str) -> Result<()> {
+        let provider = self
+            .judgments
+            .get(&(fact, rank))
+            .ok_or_else(|| Error(missing.into()))?;
+        if let Some(row) = *provider {
+            crate::dependencies::provider(row, None);
+        }
+        Ok(())
     }
 
     pub fn recursor_check(&self, fact: Fact, rank: u64) -> Result<()> {
-        require(
-            self.judgments.contains(&(fact, rank)),
-            "missing generated recursor computation check",
-        )?;
-        crate::dependencies::implicit(fact, rank);
-        Ok(())
+        self.implicit(fact, rank, "missing generated recursor computation check")
     }
     pub fn ctor_field(&self, ind: Id, ctor: Id, domain: Id, rank: u64) -> Result<()> {
-        require(
-            self.fields
-                .get(&(ind, ctor, domain))
-                .is_some_and(|&r| r < rank),
-            "missing prior constructor field check",
-        )?;
-        crate::dependencies::use_field((ind, ctor, domain));
+        let &(_, row) = self
+            .fields
+            .get(&(ind, ctor, domain))
+            .filter(|&&(r, _)| r < rank)
+            .ok_or_else(|| Error("missing prior constructor field check".into()))?;
+        crate::dependencies::provider(row, None);
         Ok(())
     }
 
@@ -286,8 +302,7 @@ impl Facts {
             replay.telescope()?
         } else if name == "ctor-field" {
             let key = replay.check_ctor_field()?;
-            self.fields.entry(key).or_insert(rank);
-            crate::dependencies::provide_field(key);
+            self.fields.entry(key).or_insert((rank, self.row));
             return Ok(());
         } else if name.starts_with("family-hyps-") {
             replay.family_hyps()?
@@ -627,14 +642,16 @@ impl Replay<'_, '_> {
     fn premise(&self, index: usize, fact: Fact) -> Result<()> {
         let rank = self.premise_rank(index);
         require(rank < self.rank, "premise rank must be strictly smaller")?;
-        if self.facts.judgments.contains(&(fact, rank)) {
-            crate::dependencies::ranked(fact, rank, index);
-            Ok(())
-        } else {
-            Err(Error(format!(
-                "missing ranked premise {index} {fact:?} at {rank}"
-            )))
+        match self.facts.judgments.get(&(fact, rank)) {
+            Some(Some(row)) => crate::dependencies::provider(*row, Some(index)),
+            Some(None) => crate::dependencies::import(fact, index),
+            None => {
+                return Err(Error(format!(
+                    "missing ranked premise {index} {fact:?} at {rank}"
+                )))
+            }
         }
+        Ok(())
     }
 
     fn optional_red(&self, index: usize, source: Id, result: Id) -> Result<()> {

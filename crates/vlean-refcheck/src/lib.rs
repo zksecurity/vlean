@@ -184,6 +184,7 @@ fn replay(
     }
     for (index, row) in certificate.rules.iter().enumerate() {
         dependencies::row(index);
+        structural.row = index;
         let checked = (|| {
             catalog().validate_rule_shape(row)?;
             let schema = catalog().rule(&row.rule).expect("checked rule name");
@@ -282,6 +283,7 @@ fn replay(
     });
     for (rank, index, row) in ranked {
         dependencies::row(index);
+        facts.row = index;
         facts
             .validate(row, rank, &mut stores, &structural, &mut hashes)
             .map_err(|error| rule_error(index, row, error))?;
