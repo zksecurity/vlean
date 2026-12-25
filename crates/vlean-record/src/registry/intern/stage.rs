@@ -4,8 +4,8 @@
 //!
 //! A segment belongs to one unit. Large units have several, so that later
 //! passes can divide them between threads.
-use super::super::index::{release, unnamed_file};
-use eyre::{ensure, eyre, OptionExt, Result, WrapErr};
+use super::super::scratch::{parse, release, unnamed_file, varint};
+use eyre::{ensure, eyre, Result, WrapErr};
 use std::{
     fs::File,
     os::unix::fs::FileExt,
@@ -18,27 +18,6 @@ use std::{
 
 /// Bytes that a thread collects before writing.
 const BUFFER: usize = 1 << 22;
-
-pub fn varint(out: &mut Vec<u8>, mut value: u64) {
-    while value >= 0x80 {
-        out.push(value as u8 | 0x80);
-        value >>= 7;
-    }
-    out.push(value as u8);
-}
-
-pub fn parse(bytes: &mut &[u8]) -> Result<u64> {
-    let mut value = 0;
-    for shift in (0..64).step_by(7) {
-        let (&byte, rest) = bytes.split_first().ok_or_eyre("truncated scratch file")?;
-        *bytes = rest;
-        value |= u64::from(byte & 0x7f) << shift;
-        if byte < 0x80 {
-            return Ok(value);
-        }
-    }
-    eyre::bail!("invalid integer in scratch file")
-}
 
 /// The difference to the previous value, small for neighbours in either
 /// direction.

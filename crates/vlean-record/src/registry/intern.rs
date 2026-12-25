@@ -11,6 +11,7 @@ mod finish;
 mod handles;
 mod stage;
 
+use super::scratch::varint;
 use super::{
     encode::{Shape, Unit, Word},
     index::{Exact, ExactWorker},
@@ -19,7 +20,7 @@ use super::{
 use eyre::{ensure, eyre, Result};
 use handles::Handles;
 use rustc_hash::{FxHashMap, FxHashSet};
-use stage::{delta, varint, Buffer, Part, Stage};
+use stage::{delta, Buffer, Part, Stage};
 use std::{
     fs::File,
     hash::Hasher,

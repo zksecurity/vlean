@@ -1,6 +1,6 @@
 //! What is known about each temporary handle: first the earliest place that
 //! uses it, and after numbering its final ID.
-use super::super::index::map_scratch;
+use super::super::scratch::map_scratch;
 use eyre::{ensure, OptionExt, Result, WrapErr};
 use memmap2::{MmapMut, MmapRaw};
 use std::{

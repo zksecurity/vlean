@@ -8,10 +8,13 @@
 use super::{
     handles::Handles,
     kind, lock,
-    stage::{parse, parse_delta, varint, Part, Segment, Staged},
+    stage::{parse_delta, Part, Segment, Staged},
     Interner, KnownShape, FIXED_TABLES, OPTIONAL, REF, ROWS, UNIT_SHIFT,
 };
-use crate::registry::Stats;
+use crate::registry::{
+    scratch::{parse, varint},
+    Stats,
+};
 use eyre::{ensure, OptionExt, Result, WrapErr};
 use rustc_hash::{FxHashMap, FxHasher};
 use std::{

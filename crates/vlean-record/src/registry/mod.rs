@@ -7,6 +7,7 @@ mod index;
 mod intern;
 mod order;
 mod schedule;
+mod scratch;
 
 use super::{members, Recorder};
 use eyre::{ensure, Result, WrapErr};
