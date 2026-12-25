@@ -44,15 +44,18 @@ variable (b) (ids : Assignment)
 /-- The history conditions still needed when the block has not already
 been installed. No declaration selection or typing premise of the
 certificate is assumed. -/
-structure NestedInputs (ids : Assignment) (ds : List Declaration) (Γ : Context)
+structure NestedFacts (ids : Assignment) (ds : List Declaration) (Γ : Context)
     (r : Frame) (H : Header.Tables) : Prop where
   groups : ∃ roots, b.GroupsAt ids ds Γ roots
-  constructors : b.EarlierConstructors ids Γ (cell r.cur 80)
-  names : RecursorFields (b.nestedBlock ids H r)
   fresh : ∀ c ∈ (b.nestedBlock ids H r).constants, Fresh Γ c.index
   unprotected : ∀ c ∈ (b.nestedBlock ids H r).constants, c.name ∉ Reserved.protectedNames
   keep : let p := b.nestedBlock ids H r
     ids.keep (.nested p :: ds) (p.published Γ (Reserved.roles (canonical ds)))
+
+structure NestedInputs (ids : Assignment) (ds : List Declaration) (Γ : Context)
+    (r : Frame) (H : Header.Tables) : Prop extends NestedFacts b ids ds Γ r H where
+  constructors : b.EarlierConstructors ids Γ (cell r.cur 80)
+  names : RecursorFields (b.nestedBlock ids H r)
 
 theorem nested_package (layout : Layout key) (setup : Setup params log) (checks : NestedChecks key)
     (named : EndToEnd.Pins.Named params ids) (families : b.FamilyIds)

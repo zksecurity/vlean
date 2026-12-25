@@ -20,10 +20,9 @@ structure StagedChecks (key : OracleCircuit) : Prop where
   levels : LevelExports.checkAll key = true
   names : Location.checkNames key = true
 
-/-- Only the name equations on the block itself are needed here. -/
-structure StagedInputs (ids : Assignment) (ds : List Declaration) (Γ : Context)
+/-- The history and judgments needed to install a new staged block. -/
+structure StagedFacts (ids : Assignment) (ds : List Declaration) (Γ : Context)
     (r : Frame) (es : List Seal.Entry) : Prop where
-  suffix : ∀ m ∈ (b.familyBlock ids r es).members, m.recursor.name = .str m.former.name "rec"
   fresh : ∀ e ∈ (b.familyBlock ids r es).entries, Fresh Γ e.constant.index
   authentic : ∀ e ∈ (b.familyBlock ids r es).entries,
     e.constant.name ∈ Reserved.protectedNames →
@@ -34,6 +33,10 @@ structure StagedInputs (ids : Assignment) (ds : List Declaration) (Γ : Context)
       roles (withColumns Γ B roles) B r
   keep : let B := b.familyBlock ids r es
     ids.keep (.family B :: ds) (published (Reserved.roles (canonical ds)) Γ B)
+
+structure StagedInputs (ids : Assignment) (ds : List Declaration) (Γ : Context)
+    (r : Frame) (es : List Seal.Entry) : Prop extends StagedFacts b ids ds Γ r es where
+  suffix : ∀ m ∈ (b.familyBlock ids r es).members, m.recursor.name = .str m.former.name "rec"
 
 theorem staged_admitted (layout : Layout key) (setup : Setup params log)
     (checks : StagedChecks key) (backed : Backing key params log b.events)

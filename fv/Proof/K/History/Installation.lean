@@ -1,3 +1,6 @@
+import Proof.EndToEnd.Readback.Recursors.Direct
+import Proof.EndToEnd.Readback.Recursors.Staged
+import Proof.EndToEnd.Readback.Recursors.Nested
 import Proof.K.Slot.FamilyIds
 import Proof.K.History.RankReads
 import Proof.K.History.Direct
@@ -22,6 +25,10 @@ structure PackageChecks (key : OracleCircuit) : Prop where
   staged : StagedChecks key
   direct : Direct.Checks key
   nested : NestedChecks key
+  parents : Family.Parent.ParentChecks key
+  directHeader : EndToEnd.Recursors.Direct.checkInventory key = true
+  stagedHeader : EndToEnd.Recursors.checkHeader key = true
+  recursorNames : Nested.Formation.NameChecks key
 
 /-- At the last cut, include exports even when no later row in this batch
 asks for them. At a point declaration use only strictly earlier ranks. -/
@@ -43,15 +50,15 @@ structure PackageInputs (ids : Assignment) : Prop where
     Family.Seal.Row key params b.w.publicValues b.w.traces b.events Family.Seal.group i r →
     Family.Seal.Block key params b.w.publicValues (b.localReader ids) b.w.traces b.events r es →
     (cell r.cur 90).val ≤ n →
-    Declaration.family (b.familyBlock ids r es) ∈ ds ∨ b.StagedInputs ids ds Γ r es
+    Declaration.family (b.familyBlock ids r es) ∈ ds ∨ b.StagedFacts ids ds Γ r es
   direct : ∀ {ds Γ limit n}, b.Prefix ids ds Γ limit n → ∀ {x : Package b},
     x.Needed n → ∀ s : Direct.Decoded b ids, Direct.Serves x s → s.last.val ≤ n →
-      Declaration.family s.block ∈ ds ∨ Direct.Inputs ids ds Γ s
+      Declaration.family s.block ∈ ds ∨ Direct.Facts ids ds Γ s
   nested : ∀ {ds Γ limit n}, b.Prefix ids ds Γ limit n → ∀ {j r H},
     Nested.Header.Row key params b.w.publicValues b.w.traces b.events Nested.Header.hdr j r →
     Nested.Header.Recovers key params b.w.publicValues b.w.traces b.events r H →
     Nested.Publication.Certified b.events r → (cell r.cur 167).val ≤ n →
-    Declaration.nested (b.nestedBlock ids H r) ∈ ds ∨ b.NestedInputs ids ds Γ r H
+    Declaration.nested (b.nestedBlock ids H r) ∈ ds ∨ b.NestedFacts ids ds Γ r H
 
 theorem conditions_of_observed (layout : Layout key) (setup : Setup params log)
     (checks : PackageChecks key) (policy : b.Authorizes ids)
@@ -63,6 +70,8 @@ theorem conditions_of_observed (layout : Layout key) (setup : Setup params log)
 
 theorem step_of_packages (layout : Layout key) (setup : Setup params log) (checks : PackageChecks key)
     (backed : Backing key params log b.events) (named : EndToEnd.Pins.Named params ids)
+    (linked : EndToEnd.Recursors.Linked log ids)
+    (paired : ∀ {ds Γ}, Admitted ids log ds Γ → Family.Parent.PairedAddresses ids log Γ)
     (shared : b.Conditions ids) (inputs : b.PackageInputs ids)
     (cut : b.Cut limit) (reaches : n < limit ∨ limit = 2 ^ 28 ∧ n = limit) :
     b.StepAt ids limit n := by
@@ -72,20 +81,37 @@ theorem step_of_packages (layout : Layout key) (setup : Setup params log) (check
   intro ds Γ valid imports before past x air need
   have front : b.Prefix ids ds Γ limit n := ⟨cut, reaches, valid, imports, before, past⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at air
+  have single : x.route.air = 213 ∨ x.route.air = 214 →
+      ∃ later Δ, List.IsSuffix ds later ∧ Admitted ids log later Δ ∧ x.Seen ids later := by
+    intro kind
+    apply Direct.direct_package layout setup checks.direct backed named families valid x kind need le
+    intro s served rank _
+    exact (inputs.direct front need s served rank).imp_right fun facts =>
+      ⟨facts, EndToEnd.Recursors.Direct.suffix_of_links layout setup checks.direct
+        checks.directHeader linked s⟩
   rcases air with staged | direct | ctor | nested
-  · exact b.staged_package ids layout setup checks.staged backed named families valid
-      x staged need (inputs.staged front)
-  · exact Direct.direct_package layout setup checks.direct backed named families valid x
-      (.inl direct) need le (fun s served rank _ => inputs.direct front need s served rank)
-  · exact Direct.direct_package layout setup checks.direct backed named families valid x
-      (.inr ctor) need le (fun s served rank _ => inputs.direct front need s served rank)
-  · exact b.nested_package ids layout setup checks.nested named families valid imports shared before
-      past le x nested need (inputs.nested front)
+  · apply b.staged_package ids layout setup checks.staged backed named families valid x staged need
+    intro i r es row sealed rank
+    have keyChecks : EndToEnd.Recursors.StagedKey key :=
+      ⟨checks.stagedHeader, checks.staged.assembly.seal_, checks.interfaces.inventory⟩
+    exact (inputs.staged front row sealed rank).imp_right fun facts =>
+      ⟨facts, b.staged_suffix ids layout setup keyChecks linked sealed⟩
+  · exact single (.inl direct)
+  · exact single (.inr ctor)
+  · apply b.nested_package ids layout setup checks.nested named families valid imports shared before
+      past le x nested need
+    intro j r H row base cert rank
+    exact (inputs.nested front row base cert rank).imp_right fun facts =>
+      ⟨facts, b.earlierConstructors_of_ids layout setup checks.parents checks.nested.identity
+        families (paired valid),
+        b.nested_names ids layout setup checks.parents row base checks.recursorNames linked⟩
 
 theorem install_of_packages (layout : Layout key) (setup : Setup params log)
     (checks : PackageChecks key) (backed : Backing key params log b.events)
     (named : EndToEnd.Pins.Named params ids)
+    (linked : EndToEnd.Recursors.Linked log ids)
+    (paired : ∀ {ds Γ}, Admitted ids log ds Γ → Family.Parent.PairedAddresses ids log Γ)
     (shared : b.Conditions ids) (inputs : b.PackageInputs ids) : b.Install ids :=
-  install_of_steps (b.step_of_packages ids layout setup checks backed named shared inputs)
+  install_of_steps (b.step_of_packages ids layout setup checks backed named linked paired shared inputs)
 
 end VLean.K.History.Batch

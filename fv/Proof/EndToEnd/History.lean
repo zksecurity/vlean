@@ -78,6 +78,8 @@ structure HistoryRules (key : OracleCircuit) (params : Array F) (log : J0.Log)
   start : ids.keep [] Core.Admission.empty
   packages : Batch.PackageChecks key
   named : Pins.Named params ids
+  linked : Recursors.Linked log ids
+  paired : ∀ {ds Γ}, K.History.Admitted ids log ds Γ → K.Family.Parent.PairedAddresses ids log Γ
   batches : ∀ b : Batch key params log, Batch.Backing key params log b.events →
     b.Authorizes ids ∧ b.PackageInputs ids ∧
       ∀ {ds Γ}, K.History.Admitted ids log ds Γ → K.History.Supplies ids log ds b.events →
@@ -98,7 +100,7 @@ theorem published_of_schedule {params : Array F} {core : J0.Digest} {earlier : L
       obtain ⟨policy, inputs, tables⟩ := rules.batches b backing
       have conditions := b.conditions_of_observed ids layout setup rules.packages policy tables
       have install : b.Install ids := b.install_of_packages ids layout setup rules.packages backing
-        rules.named conditions inputs
+        rules.named rules.linked rules.paired conditions inputs
       exact ⟨conditions, install,
         b.exports_of_install layout setup members (J0.functional_logOf _ _) conditions install⟩)
   have entry := serves core List.mem_cons_self (List.suffix_refl _) history (K.History.agrees_self _)

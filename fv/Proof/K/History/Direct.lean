@@ -42,16 +42,16 @@ theorem Staged.of_below {s : Decoded b ids} {roles : Roles}
 
 end Decoded
 
-/-- The premises of the step that no row of the batch gives. They are those of
-a staged block: the recursor's name, fresh indices, the policy on protected
-names, the staged judgments and the invariant of the history. -/
-structure Inputs (ids : Assignment) (ds : List Declaration) (Γ : Context) (s : Decoded b ids) : Prop where
-  suffix : ∀ m ∈ s.block.members, m.recursor.name = .str m.former.name "rec"
+/-- The history and judgments needed to install a new direct block. -/
+structure Facts (ids : Assignment) (ds : List Declaration) (Γ : Context) (s : Decoded b ids) : Prop where
   fresh : ∀ e ∈ s.block.entries, Fresh Γ e.constant.index
   authentic : ∀ e ∈ s.block.entries, e.constant.name ∈ Reserved.protectedNames →
     Reserved.blockMatches (canonical ds) s.block = true
   staged : s.Staged (Reserved.roles (canonical ds)) Γ
   keep : ids.keep (.family s.block :: ds) (published (Reserved.roles (canonical ds)) Γ s.block)
+
+structure Inputs (ids : Assignment) (ds : List Declaration) (Γ : Context) (s : Decoded b ids) : Prop extends Facts ids ds Γ s where
+  suffix : ∀ m ∈ s.block.members, m.recursor.name = .str m.former.name "rec"
 
 section Step
 variable (layout : Layout key) (setup : Setup params log) (checks : Checks key)
