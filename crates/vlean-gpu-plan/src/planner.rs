@@ -100,7 +100,7 @@ pub struct AcceptedBatch {
     /// it.
     pub planning_mib: u64,
     /// Rows from the exact shape measurement of the accepted certificate.
-    pub measured: vlean_gpu_witness::kernel::witness::Measured,
+    pub measured: vlean_gpu_witness::kernel::witness::compact::KernelInputs,
 }
 
 type Accept<'a> = &'a mut dyn FnMut(AcceptedBatch) -> Result<()>;
@@ -360,7 +360,7 @@ struct Cut {
     end: usize,
     certificate: Arc<Certificate>,
     shape: Shape,
-    measured: Option<vlean_gpu_witness::kernel::witness::Measured>,
+    measured: Option<vlean_gpu_witness::kernel::witness::compact::KernelInputs>,
     load: Load,
     /// The replay of the certificate, if it already started.
     replay: Option<Replay>,
@@ -370,6 +370,7 @@ struct Planner<'a> {
     dir: &'a Path,
     registry: Registry,
     kernel: Kernel,
+    programs: vlean_gpu_witness::kernel::witness::compact::Programs,
     budget: Budget,
     inventory: Inventory,
     tree: Accumulator,
@@ -462,7 +463,8 @@ impl Planner<'_> {
             .transpose()?;
         let copy = phases.measure("copy", || Certificate::clone(&certificate));
         let (shape, load, measured) = phases.measure("measure", || {
-            self.kernel.measure(copy, self.budget, published)
+            self.kernel
+                .measure(&self.programs, copy, self.budget, published)
         })?;
         if !load.fits() {
             return Ok(Err(load));
@@ -790,6 +792,7 @@ fn fill<'a>(
     Planner {
         dir,
         registry,
+        programs: kernel.programs()?,
         kernel,
         budget,
         inventory,

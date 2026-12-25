@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use vlean_cert::Certificate;
 use vlean_circuit::{Engine, KernelCircuit, SC};
-use vlean_gpu_witness::kernel::witness::{self, Measured};
+use vlean_gpu_witness::kernel::witness::compact::{self, KernelInputs, Programs};
 
 /// Reserve for the resident proving key, the driver and pool fragmentation.
 const DEVICE_RESERVE_MIB: u64 = 2048;
@@ -145,6 +145,10 @@ impl Kernel {
         }
     }
 
+    pub fn programs(&self) -> Result<Programs> {
+        Programs::new(&self.circuit, &self.vk)
+    }
+
     pub fn vk(&self) -> &MultiStarkVerifyingKey<SC> {
         &self.vk
     }
@@ -194,17 +198,17 @@ impl Kernel {
     /// the number of declarations below which the imports are opened.
     pub fn measure(
         &self,
+        programs: &Programs,
         certificate: Certificate,
         budget: Budget,
         published: usize,
-    ) -> Result<(Shape, Load, Measured)> {
+    ) -> Result<(Shape, Load, KernelInputs)> {
         // A level of an import path is hashed in two halves. An export is hashed as a core, a
         // leaf and two tree nodes.
         let depth = 2 + u64::from(usize::BITS - published.leading_zeros());
         let hashes =
             8 * certificate.exports.len() as u64 + 2 * depth * certificate.imports.len() as u64;
-        let measured = witness::measure(&self.circuit, certificate, &self.vk)?;
-        let dims = &measured.dimensions;
+        let (dims, measured) = compact::measure(&self.circuit, programs, certificate, &self.vk)?;
         let params = &self.vk.inner.params;
         let height_limit = 1usize << (params.l_skip + params.n_stack);
         let height = dims.iter().map(|&(_, height, _)| height).max().unwrap_or(0);

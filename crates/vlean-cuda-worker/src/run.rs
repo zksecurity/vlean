@@ -407,7 +407,7 @@ impl KernelRun {
             let inputs = t.measure("trace", || match measured {
                 Some(rows) => {
                     drop(cert);
-                    rows.pack(&keys.circuit, programs)
+                    Ok(rows)
                 }
                 None => compact::build(&keys.circuit, programs, cert, vk, mark),
             })?;
@@ -419,8 +419,9 @@ impl KernelRun {
         } else {
             let traces = match streamed {
                 Some(accepted) => t.measure("trace", || {
-                    drop(accepted.certificate);
-                    accepted.measured.compact(&keys.circuit, vk, ranges, mark)
+                    drop(accepted.measured);
+                    keys.circuit
+                        .compact_traces_profiled(accepted.certificate, vk, ranges, mark)
                 })?,
                 None => {
                     let cert = t.measure("input_read", || b.certificate(root))?;
