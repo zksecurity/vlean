@@ -1,9 +1,11 @@
 //! Execute a GPU plan on one device. The CUDA allocator initializes before
 //! main, so set CUDA_VISIBLE_DEVICES before launching the worker.
+mod expansion;
 mod kernel_trace;
 mod range_trace;
 #[cfg(feature = "cuda-recursion")]
 mod recursion;
+mod reuse;
 mod run;
 
 use eyre::{ensure, eyre, Result, WrapErr};
@@ -19,6 +21,7 @@ use openvm_cuda_common::{
     memory_manager::{device_memory_used, MemTracker},
     stream::device_synchronize,
 };
+use openvm_stark_backend::prover::MatrixDimensions;
 use openvm_stark_backend::{
     keygen::types::MultiStarkProvingKey,
     proof::Proof,
@@ -28,6 +31,7 @@ use openvm_stark_backend::{
     StarkEngine,
 };
 use range_trace::RangeTracer;
+use run::Witness;
 use run::{JobTimings, KernelKeys, KernelRun};
 use serde_json::json;
 use std::{
@@ -41,7 +45,14 @@ use std::{
     time::Instant,
 };
 use vlean_circuit::{RANGE12_AIR, RANGE16_AIR, SC};
-use vlean_gpu_witness::kernel::poseidon::CompactTraces;
+use vlean_gpu_witness::kernel::witness::compact::Programs;
+
+struct Generators<'a> {
+    poseidon: PoseidonTracer,
+    ranges: RangeTracer,
+    vk: &'a vlean_join::Vk,
+    expander: Option<&'a expansion::Expander>,
+}
 
 /// The allocator publishes its peak only as a metric. Keep that gauge and drop everything else.
 #[derive(Default)]
@@ -105,74 +116,150 @@ impl Device {
         Ok(Self { engine, key, peak })
     }
 
-    fn prove(
+    fn generate(
         &self,
         index: usize,
-        compact: CompactTraces,
-        timings: &JobTimings,
-        tracer: &PoseidonTracer,
-        ranges: &RangeTracer,
-    ) -> Result<Proof<SC>> {
-        self.peak.0.store(0, Ordering::Relaxed);
-        let memory = MemTracker::start_and_reset_peak("kernel");
-        let (active, cells) = compact
-            .dimensions()
-            .fold((0usize, 0usize), |(n, c), (_, h, w)| (n + 1, c + h * w));
-        let mut traces = compact.traces;
-        // The host computes the two reference matrices only in differential mode.
+        witness: Witness,
+        generators: &Generators,
+        public_values: &mut [Vec<vlean_hash::F>],
+    ) -> Result<(ProvingContext<GpuBackend>, usize, usize)> {
         let range_airs = [RANGE16_AIR, RANGE12_AIR];
-        let references = range_airs.map(|air| traces[air].take());
-        let public_values: Vec<_> = traces
-            .iter()
-            .map(|t| {
-                t.as_ref()
-                    .map_or_else(Vec::new, |t| t.public_values.clone())
-            })
-            .collect();
+        let ctx = &self.engine.device().device_ctx;
+        let vk = generators.vk;
 
-        let context = timings.measure("upload", || -> Result<_> {
-            let mut airs = Vec::with_capacity(active);
-            // Each host matrix is freed as soon as it is on the device.
-            for (air, trace) in traces.into_iter().enumerate() {
-                let Some(trace) = trace else { continue };
-                let matrix =
-                    transport_matrix_h2d_row(&trace.matrix, &self.engine.device().device_ctx)
+        let (mut airs, requests, references) = match witness {
+            Witness::Host(mut compact) => {
+                let references = range_airs.map(|air| compact.traces[air].take());
+                let mut airs = Vec::new();
+                for (air, trace) in compact.traces.into_iter().enumerate() {
+                    let Some(trace) = trace else { continue };
+                    let matrix = transport_matrix_h2d_row(&trace.matrix, ctx)
                         .wrap_err_with(|| format!("upload trace of AIR {air}"))?;
-                airs.push((air, AirProvingContext::simple(matrix, trace.public_values)));
+                    public_values[air] = trace.public_values.clone();
+                    airs.push((air, AirProvingContext::simple(matrix, trace.public_values)));
+                }
+                (airs, compact.poseidon, references)
             }
-            if let Some(requests) = &compact.poseidon {
+            Witness::Device {
+                inputs,
+                mut reference,
+                shape,
+            } => {
+                let expander = generators
+                    .expander
+                    .ok_or_else(|| eyre!("missing CUDA expansion programs"))?;
                 let start = Instant::now();
-                let matrix = tracer.trace(requests, &self.engine.device().device_ctx)?;
-                device_synchronize()?;
+                let expanded = expander.expand(&inputs, ctx)?;
+                let expand = start.elapsed().as_secs_f64();
+                let (airs, requests) = expander.assign(expanded, vk, ctx)?;
+                let assign = start.elapsed().as_secs_f64() - expand;
+                let dims = inputs.dimensions(vk, requests.as_ref().map_or(0, |p| p.rows().len()));
+                ensure!(
+                    vlean_gpu_plan::Shape::from_dimensions(vk, dims.iter().copied()) == shape,
+                    "device trace shape differs from GPU plan"
+                );
+                ensure!(
+                    airs.len() == inputs.tables.len(),
+                    "wrong number of expanded tables"
+                );
+                for ((air, context), table) in airs.iter().zip(&inputs.tables) {
+                    ensure!(
+                        *air == table.air
+                            && context.common_main.height() == table.height
+                            && context.common_main.width() == table.width
+                            && context.public_values == table.public_values,
+                        "expanded AIR {air} has the wrong dimensions or public values"
+                    );
+                    public_values[*air] = table.public_values.clone();
+                    if let Some(expected) = &mut reference {
+                        let host = expected.traces[*air]
+                            .take()
+                            .ok_or_else(|| eyre!("unexpected device AIR {air}"))?;
+                        ensure!(
+                            host.public_values == table.public_values
+                                && host.matrix.width == table.width,
+                            "AIR {air} reference metadata differs"
+                        );
+                        kernel_trace::compare(
+                            &context.common_main.to_host_on(ctx)?,
+                            &host.matrix.values,
+                            table.width,
+                        )
+                        .wrap_err_with(|| format!("check expanded AIR {air}"))?;
+                    }
+                }
+                let mut references = [None, None];
+                if let Some(mut expected) = reference {
+                    references = range_airs.map(|air| expected.traces[air].take());
+                    ensure!(
+                        expected.traces.iter().all(Option::is_none),
+                        "missing device AIR"
+                    );
+                    ensure!(
+                        requests.as_ref().map(|p| p.rows())
+                            == expected.poseidon.as_ref().map(|p| p.rows()),
+                        "device Poseidon requests differ"
+                    );
+                }
                 println!(
                     "{}",
-                    json!({"event":"poseidon_trace","index":index,"rows":requests.rows().len(),
-                    "height":requests.height(),"seconds":start.elapsed().as_secs_f64()})
+                    json!({"event":"device_witness","index":index,"tables":airs.len(),"expand_seconds":expand,"lookup_seconds":assign,"checked":references[0].is_some()})
                 );
-                airs.push((requests.air(), AirProvingContext::simple(matrix, vec![])));
+                (airs, requests, references)
             }
-            let ctx = &self.engine.device().device_ctx;
+        };
+        if let Some(requests) = &requests {
             let start = Instant::now();
-            let matrices = ranges.trace(&airs, ctx)?;
-            for ((air, matrix), reference) in range_airs.into_iter().zip(matrices).zip(references) {
-                if let Some(trace) = reference {
-                    kernel_trace::compare(
-                        &matrix.to_host_on(ctx)?,
-                        &trace.matrix.values,
-                        trace.matrix.width,
-                    )
-                    .wrap_err_with(|| format!("check range AIR {air}"))?;
-                }
-                airs.push((air, AirProvingContext::simple(matrix, vec![])));
-            }
-            // Range AIRs precede the other tables in the verifying key.
-            airs.rotate_right(2);
+            let matrix = generators.poseidon.trace(requests, ctx)?;
             device_synchronize()?;
             println!(
                 "{}",
-                json!({"event":"range_trace","index":index,"seconds":start.elapsed().as_secs_f64()})
+                json!({"event":"poseidon_trace","index":index,"rows":requests.rows().len(),
+                    "height":requests.height(),"seconds":start.elapsed().as_secs_f64()})
             );
-            Ok(ProvingContext::new(airs))
+            airs.push((requests.air(), AirProvingContext::simple(matrix, vec![])));
+        }
+        let ctx = &self.engine.device().device_ctx;
+        let start = Instant::now();
+        let matrices = generators.ranges.trace(&airs, ctx)?;
+        for ((air, matrix), reference) in range_airs.into_iter().zip(matrices).zip(references) {
+            if let Some(trace) = reference {
+                kernel_trace::compare(
+                    &matrix.to_host_on(ctx)?,
+                    &trace.matrix.values,
+                    trace.matrix.width,
+                )
+                .wrap_err_with(|| format!("check range AIR {air}"))?;
+            }
+            airs.push((air, AirProvingContext::simple(matrix, vec![])));
+        }
+        // Range AIRs precede the other tables in the verifying key.
+        airs.rotate_right(2);
+        device_synchronize()?;
+        println!(
+            "{}",
+            json!({"event":"range_trace","index":index,"seconds":start.elapsed().as_secs_f64()})
+        );
+        let cells: usize = airs
+            .iter()
+            .map(|(_, a)| a.common_main.width() * a.common_main.height())
+            .sum();
+        let active = airs.len();
+        Ok((ProvingContext::new(airs), active, cells))
+    }
+
+    fn prove(
+        &self,
+        index: usize,
+        witness: Witness,
+        timings: &JobTimings,
+        generators: &Generators,
+    ) -> Result<Proof<SC>> {
+        self.peak.0.store(0, Ordering::Relaxed);
+        let memory = MemTracker::start_and_reset_peak("kernel");
+        let mut public_values = vec![vec![]; generators.vk.inner.per_air.len()];
+        let (context, active, cells) = timings.measure("upload", || {
+            self.generate(index, witness, generators, &mut public_values)
         })?;
         memory.emit_metrics_with_label("kernel.upload");
         let proof = timings.measure("prove", || -> Result<_> {
@@ -200,6 +287,7 @@ impl Device {
 }
 
 struct Stream {
+    previous: Option<PathBuf>,
     registry: PathBuf,
     export: PathBuf,
     budget: vlean_gpu_plan::Budget,
@@ -222,7 +310,7 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool, stream: Option<Strea
     let shard = format!("{}/{}", shard.0, shard.1);
     let open_seconds = start.elapsed().as_secs_f64();
     let keygen = Instant::now();
-    let keys = KernelKeys::new()?;
+    let mut keys = KernelKeys::new()?;
     println!(
         "{}",
         json!({"event": "cuda_worker", "work_dir": work, "shard": shard,
@@ -240,10 +328,24 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool, stream: Option<Strea
             keys.proving_key().get_vk(),
         )
     }));
+    let expander = std::env::var_os("VLEAN_GPU_EXPAND")
+        .is_some()
+        .then(|| {
+            let programs = Programs::new(&vlean_circuit::KernelCircuit::new(), &keys.vk)?;
+            expansion::Expander::new(programs, &device.engine.device().device_ctx)
+        })
+        .transpose()?;
+    keys.programs = expander.as_ref().map(expansion::Expander::programs);
+    let generators = Generators {
+        poseidon: tracer,
+        ranges,
+        vk: &keys.vk,
+        expander: expander.as_ref(),
+    };
     let setup_seconds = start.elapsed().as_secs_f64();
     let run = if let Some(inputs) = stream {
         let run = KernelRun::stream(work, &inputs, &keys, check, |index, traces, timings| {
-            device.prove(index, traces, timings, &tracer, &ranges)
+            device.prove(index, traces, timings, &generators)
         })?;
         println!(
             "{}",
@@ -257,7 +359,7 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool, stream: Option<Strea
         let mut phases = BTreeMap::<_, f64>::new();
         let result: Result<()> = run.schedule(&keys, jobs, |index, prepared| {
             let batch = run.prove(index, &keys, prepared, |traces, timings| {
-                device.prove(index, traces, timings, &tracer, &ranges)
+                device.prove(index, traces, timings, &generators)
             })?;
             *(if batch.created {
                 &mut proved
@@ -282,7 +384,9 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool, stream: Option<Strea
     };
     if recursive {
         // Free the K keys on both sides before the recursive ones are built.
-        drop((device, keys, tracer, ranges));
+        drop(generators);
+        drop(keys);
+        drop((expander, device));
         prove_recursion(&run, peak)?;
     }
     Ok(())
@@ -305,38 +409,64 @@ fn prove_recursion(_: &KernelRun, _: Arc<PhasePeaks>) -> Result<()> {
     unreachable!("main rejects --recursive in this build")
 }
 
-fn main() -> ExitCode {
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let parsed = (|| -> Result<_> {
-        match args.as_slice() {
-        [work, flag, registry, export, device, host] if flag=="--stream" => {
-            ensure!(cfg!(feature="cuda-recursion"),"--stream needs the cuda-recursion feature");
-            let budget=vlean_gpu_plan::Budget {
-                device_mib:device.to_string_lossy().parse().wrap_err("invalid device budget")?,
-                host_mib:host.to_string_lossy().parse().wrap_err("invalid host budget")?,
+type Command = (PathBuf, (usize, usize), bool, Option<Stream>);
+
+fn parse(args: &[std::ffi::OsString]) -> Result<Command> {
+    let usage="usage: vlean-cuda-worker WORK_DIR [--shard I/N | --recursive | --stream REGISTRY EXPORT DEVICE_MIB HOST_MIB [--reuse OLD_DIR]]";
+    let command = match args {
+        [work, flag, registry, export, device, host, rest @ ..] if flag == "--stream" => {
+            let previous = match rest {
+                [] => None,
+                [flag, path] if flag == "--reuse" => {
+                    let dir = PathBuf::from(path);
+                    ensure!(dir.is_dir(), "missing previous GPU work directory {dir:?}");
+                    Some(dir)
+                }
+                _ => return Err(eyre!(usage)),
+            };
+            let budget = vlean_gpu_plan::Budget {
+                device_mib: device
+                    .to_string_lossy()
+                    .parse()
+                    .wrap_err("invalid device budget")?,
+                host_mib: host
+                    .to_string_lossy()
+                    .parse()
+                    .wrap_err("invalid host budget")?,
             };
             budget.validate()?;
-            Ok((work.clone(),(0,1),true,Some(Stream{registry:registry.into(),export:export.into(),budget})))
+            (
+                work.into(),
+                (0, 1),
+                true,
+                Some(Stream {
+                    previous,
+                    registry: registry.into(),
+                    export: export.into(),
+                    budget,
+                }),
+            )
         }
-        [work] => Ok((work.clone(), (0, 1), false,None)),
-        [work, flag] if flag == "--recursive" => {
-            if cfg!(feature = "cuda-recursion") {
-                Ok((work.clone(), (0, 1), true,None))
-            } else {
-                Err(eyre!(
-                    "--recursive needs a build with the cuda-recursion feature"
-                ))
-            }
-        }
-        [work, flag, shard] if flag == "--shard" => {
-            KernelRun::parse_shard(&shard.to_string_lossy())
-                .map(|shard| (work.clone(), shard, false,None))
-        }
-        _ => Err(eyre!(
-            "usage: vlean-cuda-worker WORK_DIR [--shard I/N | --recursive | --stream REGISTRY EXPORT DEVICE_MIB HOST_MIB]"
-        )),
-    }
-    })();
+        [work] => (work.into(), (0, 1), false, None),
+        [work, flag] if flag == "--recursive" => (work.into(), (0, 1), true, None),
+        [work, flag, shard] if flag == "--shard" => (
+            work.into(),
+            KernelRun::parse_shard(&shard.to_string_lossy())?,
+            false,
+            None,
+        ),
+        _ => return Err(eyre!(usage)),
+    };
+    ensure!(
+        !command.2 || cfg!(feature = "cuda-recursion"),
+        "--recursive and --stream need a build with the cuda-recursion feature"
+    );
+    Ok(command)
+}
+
+fn main() -> ExitCode {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let parsed = parse(&args);
     let (work, shard, recursive, stream) = match parsed {
         Ok(parsed) => parsed,
         Err(error) => {

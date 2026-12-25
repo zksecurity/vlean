@@ -19,7 +19,11 @@ use std::{
 use vlean_circuit::{Engine, KernelCircuit, EXPORTS_AIR, IMPORTS_AIR, SC};
 use vlean_gpu_plan::{AcceptedBatch, Batch, Plan, Shape};
 use vlean_gpu_witness::{
-    kernel::{poseidon::CompactTraces, RangeTables},
+    kernel::{
+        poseidon::CompactTraces,
+        witness::compact::{self, KernelInputs, Programs},
+        RangeTables,
+    },
     KernelTraces,
 };
 use vlean_join::Vk;
@@ -39,12 +43,13 @@ impl JobTimings {
     }
 }
 
-pub struct KernelKeys {
+pub struct KernelKeys<'a> {
+    pub programs: Option<&'a Programs>,
     circuit: KernelCircuit,
     pk: MultiStarkProvingKey<SC>,
-    vk: Vk,
+    pub vk: Vk,
 }
-impl KernelKeys {
+impl KernelKeys<'_> {
     pub fn new() -> Result<Self> {
         let circuit = KernelCircuit::new();
         let (pk, vk) = circuit.keygen(&Engine::new(app_params_with_100_bits_security(24)));
@@ -55,7 +60,12 @@ impl KernelKeys {
             pins["K"]["pre_hash"] == json!(vlean_hash::to_u32s(&vk.pre_hash)),
             "K key differs from production pin"
         );
-        Ok(Self { circuit, pk, vk })
+        Ok(Self {
+            circuit,
+            pk,
+            vk,
+            programs: None,
+        })
     }
     pub fn proving_key(&self) -> &MultiStarkProvingKey<SC> {
         &self.pk
@@ -70,8 +80,17 @@ pub struct KernelRun {
     _lock: File,
 }
 
+pub enum Witness {
+    Host(CompactTraces),
+    Device {
+        inputs: Box<KernelInputs>,
+        reference: Option<CompactTraces>,
+        shape: Shape,
+    },
+}
+
 pub struct Prepared {
-    traces: CompactTraces,
+    traces: Witness,
     timings: JobTimings,
 }
 
@@ -237,7 +256,7 @@ impl KernelRun {
         inputs: &crate::Stream,
         keys: &KernelKeys,
         check: bool,
-        mut prove: impl FnMut(usize, CompactTraces, &JobTimings) -> Result<Proof<SC>>,
+        mut prove: impl FnMut(usize, Witness, &JobTimings) -> Result<Proof<SC>>,
     ) -> Result<Self> {
         use vlean_gpu_plan::{plan_stream, Certificates};
         std::thread::scope(|scope| {
@@ -262,6 +281,7 @@ impl KernelRun {
                 })?;
             let mut lock = None;
             let mut done = Vec::new();
+            let mut reused = 0usize;
             let result = (|| -> Result<()> {
                 for (accepted, guard) in recv {
                     if lock.is_none() {
@@ -280,7 +300,10 @@ impl KernelRun {
                             && batch.shape.host_mib() <= inputs.budget.host_mib,
                         "streamed K exceeds host budget"
                     );
-                    Self::prove_batch(
+                    if let Some(previous) = &inputs.previous {
+                        crate::reuse::import(previous, &Plan::kernel_proof(root, &batch))?;
+                    }
+                    let summary = Self::prove_batch(
                         root,
                         index,
                         &batch,
@@ -289,6 +312,7 @@ impl KernelRun {
                         || Self::prepare_batch(root, index, &batch, keys, check, Some(accepted)),
                         |traces, t| prove(index, traces, t),
                     )?;
+                    reused += usize::from(!summary.created);
                     done.push(batch);
                 }
                 Ok(())
@@ -299,6 +323,10 @@ impl KernelRun {
                 .map_err(|_| eyre!("planning thread panicked"))?;
             result?;
             let plan = plan?;
+            println!(
+                "{}",
+                json!({"event":"stream_proofs","proved":done.len()-reused,"reused":reused})
+            );
             ensure!(done == plan.batches, "incomplete streamed plan");
             let run = Self::load(root, lock.ok_or_else(|| eyre!("empty stream"))?, (0, 1))?;
             ensure!(
@@ -351,27 +379,54 @@ impl KernelRun {
             details.insert(phase, now.duration_since(start).as_secs_f64());
             start = now;
         };
-        let traces = match streamed {
-            Some(accepted) => t.measure("trace", || {
-                drop(accepted.certificate);
-                accepted.measured.compact(&keys.circuit, vk, ranges, mark)
-            })?,
-            None => {
-                let cert = t.measure("input_read", || b.certificate(root))?;
-                let mut mark = mark;
-                mark("input_read");
-                t.measure("trace", || {
-                    keys.circuit.compact_traces_profiled(cert, vk, ranges, mark)
-                })?
+        let traces = if let Some(programs) = keys.programs {
+            let (cert, measured) = match streamed {
+                Some(batch) => (batch.certificate, Some(batch.measured)),
+                None => (t.measure("input_read", || b.certificate(root))?, None),
+            };
+            let reference = check
+                .then(|| {
+                    t.measure("reference", || {
+                        keys.circuit.compact_traces_owned(cert.clone(), vk)
+                    })
+                })
+                .transpose()?;
+            let inputs = t.measure("trace", || match measured {
+                Some(rows) => {
+                    drop(cert);
+                    rows.pack(&keys.circuit, programs)
+                }
+                None => compact::build(&keys.circuit, programs, cert, vk, mark),
+            })?;
+            Witness::Device {
+                inputs: Box::new(inputs),
+                reference,
+                shape: b.shape,
             }
+        } else {
+            let traces = match streamed {
+                Some(accepted) => t.measure("trace", || {
+                    drop(accepted.certificate);
+                    accepted.measured.compact(&keys.circuit, vk, ranges, mark)
+                })?,
+                None => {
+                    let cert = t.measure("input_read", || b.certificate(root))?;
+                    let mut mark = mark;
+                    mark("input_read");
+                    t.measure("trace", || {
+                        keys.circuit.compact_traces_profiled(cert, vk, ranges, mark)
+                    })?
+                }
+            };
+            ensure!(
+                Shape::from_dimensions(vk, traces.dimensions()) == b.shape,
+                "trace shape differs from GPU plan"
+            );
+            Witness::Host(traces)
         };
         println!(
             "{}",
             json!({"event":"kernel_witness","index":index,"phase_seconds":details})
-        );
-        ensure!(
-            Shape::from_dimensions(vk, traces.dimensions()) == b.shape,
-            "trace shape differs from GPU plan"
         );
         Ok(Prepared { traces, timings: t })
     }
@@ -441,7 +496,7 @@ impl KernelRun {
         index: usize,
         keys: &KernelKeys,
         prepared: Option<Prepared>,
-        prove: impl FnOnce(CompactTraces, &JobTimings) -> Result<Proof<SC>>,
+        prove: impl FnOnce(Witness, &JobTimings) -> Result<Proof<SC>>,
     ) -> Result<Summary> {
         ensure!(self.assigned.binary_search(&index).is_ok(), "wrong shard");
         Self::prove_batch(
@@ -462,7 +517,7 @@ impl KernelRun {
         keys: &KernelKeys,
         prepared: Option<Prepared>,
         prepare: impl FnOnce() -> Result<Prepared>,
-        prove: impl FnOnce(CompactTraces, &JobTimings) -> Result<Proof<SC>>,
+        prove: impl FnOnce(Witness, &JobTimings) -> Result<Proof<SC>>,
     ) -> Result<Summary> {
         let dest = Plan::kernel_proof(root, b);
         let vk = &keys.vk;
