@@ -30,4 +30,4 @@ A declaration is identified by an address: a hash of its name and its value, bin
 
 ## GPU proving
 
-The optional [CUDA worker](crates/vlean-cuda-worker/README.md) proves the kernel batches of a finished plan on one GPU. Resume with the ordinary CPU CLI to verify the kernel proofs, prove Link and Join, and publish the result.
+The [GPU pipeline](crates/vlean-cuda-worker/README.md) plans batches from the shared DAG registry and proves K, Link and Join on CUDA. It uses its own witness generator and publisher. Verify the resulting publication with the ordinary CPU CLI. See [measurements and remaining host work](docs/gpu-proving.md).

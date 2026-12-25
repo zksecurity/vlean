@@ -1,66 +1,59 @@
-# Prove kernel batches on CUDA
+# GPU proving
 
-This worker reads a finished VLean plan, builds each kernel trace on the CPU and proves it with OpenVM's CUDA backend. One process keeps one device key resident across all its batches. It checks the kernel key against the production pin, checks the planned shape and public roots, and verifies each proof on CPU before publishing it atomically. Link, Join and publication still run in the ordinary CPU pipeline.
+The GPU pipeline starts from the shared recorder's registry and its original Lean export. It has its own planner, witness generator, CUDA worker and publisher. The CPU CLI can verify the result independently. No systemd service is required.
 
 ## Run on one GPU
 
-Use a Linux systemd host for planning and publication. Build the CPU tools and the GPU process separately. Set `CUDA_ARCH` to match your device. The example uses an RTX 5090 with the CUDA 13.3 toolkit. When building for a different CPU, set `RUSTFLAGS="-C target-cpu=x86-64-v3"` for both builds on a compatible x86-64 host.
+Use a CUDA toolkit and driver that support your device. The example uses an RTX 5090, CUDA 13.3 and 16 host threads. Build the host tools and CUDA binary in separate Cargo invocations. OpenVM initializes CUDA before `main`, and the recursion feature selects device-specific implementations. Keep it out of the CPU build.
 
 ```sh
-cargo build --release --locked -p vlean-cli -p vlean-record
-CUDA_ARCH=120 cargo build --release --locked -p vlean-cuda-worker --features cuda
+cargo build --release --locked -p vlean-cli -p vlean-record -p vlean-gpu-plan
+CUDA_ARCH=120 cargo build --release --locked -p vlean-cuda-worker --features cuda-recursion
+export RAYON_NUM_THREADS=16
 out=$(mktemp -d)
 input=tests/lean/PhaseA.ndjson
 target/release/vlean-record "$input" "$out/input.vreg" 4 --partition-size all
-set -- "$input" --registry "$out/input.vreg" --work-dir "$out/run" \
-    --rows 16777216 --memory-mib 10240
-target/release/vlean plan "$@"
-CUDA_VISIBLE_DEVICES=0 target/release/vlean-cuda-worker "$out/run"
-target/release/vlean prove "$@" -o "$out/result.vlean"
+target/release/vlean-gpu-plan plan --registry "$out/input.vreg" --export "$input" \
+    --output "$out/work" --device-mib 29696 --host-mib 46080
+CUDA_VISIBLE_DEVICES=0 target/release/vlean-cuda-worker "$out/work" --recursive
+target/release/vlean-gpu-plan publish --plan "$out/work" --export "$input" \
+    --output "$out/result.vlean"
+
+v=target/release/vlean
+address=$("$v" hash polyId --export "$input")
+"$v" open "$out/result.vlean" polyId -o "$out/result.vclaim"
+"$v" verify "$out/result.vclaim" --address "$address" --no-axioms \
+    --strict-publication "$out/result.vlean" --export "$input"
 ```
 
-Use the same CPU executable, export, registry and budgets for planning and publication. The run binding includes the CPU executable digest. The CUDA allocator initializes before `main`, so select the GPU before launching the worker. A missing driver or device may terminate the process before it can report a JSON error.
+The example claim is axiom-free. Choose a declaration and verification policy appropriate to your export. Use a new directory for each plan and a new filename for each publication.
 
-Run the [acceptance check](../../scripts/check-cuda-prover.py) for a fresh plan, independent verification and a wrong-address negative test. It checks the proof hashes and reuse events because the ordinary CPU pipeline can rebuild invalid proofs. An existing CPU-only binary from the same verifier revision can be supplied with `--cli`.
+## Size and schedule batches
+
+Choose a registry partition size large enough for sharing. A batch stays within one partition and contains whole units. For a small export use `all`. For larger ones, start with 2,048 or 4,096 units per partition and measure. The planner tries large contiguous prefixes and shrinks them as needed. Its fit tests cover padded trace sizes, interaction bounds, the Link boundary and separate host and device estimates. Budget values are MiB. They include reserves for fixed costs. They are estimates and do not enforce an operating system memory limit. Planning can transiently hold several certificates. Leave additional headroom.
+
+The worker defaults to one witness at a time. To overlap host work for adjacent batches, set `VLEAN_GPU_PREPARE_JOBS=2` on the worker. The sum of their estimated host reservations must fit the plan's host budget. Device proofs still execute sequentially, with one resident key per active proof stage. Large batches can consume the whole reservation. Compare wall times on the same plan, because durations of concurrent jobs overlap.
+
+The current planner requires an empty base and complete coverage. It stops on unsupported input or a single unit that exceeds the budget. It does not divide units, drop declarations, or retry on CPU. Registry boundaries and different legal batch layouts can change the publication root.
+
+## Check and resume
+
+The worker holds the plan lock, verifies each proof on the host and uses atomic file replacement. A rerun verifies and reuses valid proofs. It preserves rejected bytes as `*.invalid.N` and rebuilds that job. File errors, failed device work or bad new proofs stop the run. To move a job between hosts, keep a private copy of the complete plan directory. Certificates and boundaries contain witness data. The publisher checks the export digest, reconstructs the layout and authenticates the final proof.
 
 ```sh
-CUDA_VISIBLE_DEVICES=0 python3 scripts/check-cuda-prover.py
+CUDA_VISIBLE_DEVICES=0 python3 scripts/check-cuda-prover.py --check-traces --check-repair
+CUDA_ARCH=120 cargo test --release --locked -p vlean-cuda-worker --features cuda-recursion
+CUDA_ARCH=120 cargo clippy --release --locked -p vlean-cuda-worker \
+    --features cuda-recursion --all-targets -- -D warnings
+cargo test --release --locked -p vlean-gpu-witness -p vlean-gpu-plan
 ```
 
-## Size batches before assigning devices
+The script uses four PhaseA batches, checks every proof's reuse and hash, optionally damages one cache entry, then verifies a claim and tests a wrong address. Use `--cli` to point at a previously built verifier. `VLEAN_CHECK_DEVICE_TRACE=1` enables per-cell comparison of the three device-generated kernel tables against the host reference. Leave it unset for timing.
 
-Prefer the largest whole-unit batches that fit. Within a batch the planner can share derivations and resolve imports locally. Each additional K also adds a Link and can add Join work. A worker cannot merge batches after planning.
+The worker emits JSON lines. `kernel_witness` measures host stages. `poseidon_trace` and `range_trace` are part of upload. `cuda_kernel` and `cuda_recursion` report device allocations. Driver and pool reservations can raise the sampled VRAM peak. `cuda_run` covers the kernel stage and `cuda_recursion_run` covers recursion. Time the entire process to include CUDA startup.
 
-- Use `--partition-size all` for small exports. For larger inputs choose the largest registry partition that recording and planning memory permit. K cannot span registry partitions.
-- Set `--memory-mib` to a host budget available on both machines. Leave room for other processes. The planner still uses CPU memory estimates, including padding and GKR, even for GPU runs. VRAM is separate. Measure it on representative large batches before increasing this budget.
-- The example and acceptance script use the live recording ceiling of 2²⁴ rows so the usual 250,000-row CLI default does not constrain packing. The planner still estimates fit and checks the actual trace and interaction limits. Override `--rows` for a lower cap. Use a fresh work directory when changing budgets.
+## Multiple devices
 
-On the same 3,450 Init units and registry, `--rows 2000000 --memory-mib 28672` reduced the default plan from 24 to 7 K proofs. The [measurements](../../docs/gpu-proving.md) break down the cost.
+The `cuda` feature alone supports K proofs. To distribute them, use a separate plan copy per device and run `CUDA_VISIBLE_DEVICES=0 vlean-cuda-worker COPY_0 --shard 0/2` and `CUDA_VISIBLE_DEVICES=1 vlean-cuda-worker COPY_1 --shard 1/2`. A hash of the proof key assigns each batch. Duplicate keys stay on one device. The assignment can be uneven. Account for aggregate host RAM and thread use.
 
-## Device assignment
-
-Use the unsharded invocation above on one GPU. For several GPUs, give each process a private copy of the same finished plan and a distinct visible device. Each worker locks its own directory.
-
-```sh
-CUDA_VISIBLE_DEVICES=0 vlean-cuda-worker run-0 --shard 0/2 &
-first=$!
-CUDA_VISIBLE_DEVICES=1 vlean-cuda-worker run-1 --shard 1/2 &
-second=$!
-wait "$first" && wait "$second"
-```
-
-The zero-based index is the first eight SHA-256 bytes of the ASCII proof key interpreted as a little-endian integer modulo the worker count. This assigns existing proofs without changing any batch boundary. Duplicate keys stay together. Work per device may vary. Each copy needs all descriptors and at least the certificates assigned to it. Collect the union of expected proof files into the original run before resuming on CPU. There is no automatic collector.
-
-## Transfer a plan to a GPU host
-
-The offline step does not use systemd. The plan's host memory budget and shape checks still apply. The worker does not create its own memory scope, so provision sufficient RAM and use an outer container or scope to bound the process. It runs one batch at a time. Device memory is additional to the host budget.
-
-After planning finishes, stage a private directory on the GPU host containing `plan.json`, `plan.sha256`, `binding.json`, `jobs/` and `certificates/` (including sidecars and cut pieces). Preserve their relative names and contents. These inputs include witness data. Use a host authorized to receive it. The registry and original export stay on the planning host.
-
-Run the worker on that directory. Bring back only the expected regular `kernel/<key>.proof` files to the original run. Keep the CPU host's own plan and verification inputs. Run `vlean prove` there and verify the resulting claim against the export. For split-host testing, the acceptance script's `--worker` may point to a launcher that takes a local work directory, stages these inputs, runs the GPU worker and returns the proofs.
-
-## Failure and resume
-
-The worker holds the run lock. A valid existing proof is verified and reused, including when several batches share the same kernel key. An invalid existing proof requires its certificate for rebuilding. Missing inputs or a failed device proof stop the command. No unit is excluded. Repair a damaged input on the planning host or restore it from an intact copy. Rerun the worker on the same directory to reuse completed proofs.
-
-The worker writes JSON lines. `cuda_key` reports device setup. `cuda_kernel` reports active AIRs, cells and device allocations. `job` reports phase times and whether a proof was created. `cuda_run` reports totals since entry into the worker thread, excluding process and CUDA constructor startup. The allocation peak is the maximum reported by the OpenVM allocator across phases. Driver allocations and reserved pool memory can raise total VRAM use further.
+Collect the expected `kernel/*.proof` files in one complete plan and run the worker with `--recursive` there. It verifies all cached K proofs, builds any missing ones and proves Link and Join. Collection is manual. Only single-device hardware has been benchmarked.
