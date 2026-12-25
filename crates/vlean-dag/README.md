@@ -47,6 +47,15 @@ intact when reading the graph. Handle a public import with no local
 in `Imports`. Match the full interface to the exporting declaration before
 discharging the import. Numeric symbol IDs do not link partitions.
 
+### Compatibility fixture
+
+[`PhaseA-3.vreg`](tests/data/PhaseA-3.vreg) contains the ten admission units
+of `tests/lean/PhaseA.ndjson` in partitions of 3, 3, 3 and 1 units.
+[`compatibility.rs`](tests/compatibility.rs) gives the expected byte offsets,
+counts and a packed read. Keep these bytes fixed when the recorder learns to
+produce shorter derivations. The test exercises the reader independently of
+the current choice of witness.
+
 ## Read a graph
 
 ```rust

@@ -36,10 +36,16 @@ input reports its first bad line.
 
 Workers share the imported expression arenas and frozen interfaces. Each
 records one admission at a time against the preceding declarations, with
-private scratch space. A worker keeps a cache of digests of imported
-expressions across admissions. It compares expression IDs and universe
-contexts within the same input arena and export. Scratch expressions are
-never eligible. The writer also reuses each rule's field layout across roots.
+private scratch space. Instantiation and abstraction check the input once
+per walk and reuse results within a recording. Across admissions a worker
+reuses checked interface hashes and imported expression digests. The latter
+are keyed by expression ID and universe context in the same input arena and
+export. Scratch expression IDs are never eligible. A separate bounded table
+caches application and binder digests by node kind and ordered child hashes.
+
+Each unit still has its own complete certificate. Common derivations can
+therefore cost time to construct and replay in several units even though the
+graph stores them once. The recorder resets its caches between partitions.
 
 ## Recording partitions
 
