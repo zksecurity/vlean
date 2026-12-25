@@ -6,12 +6,13 @@ The check passes on the key, the only provider of bus 86 is register 36 of AIR 2
 and the check fails once the row loses a kind constraint, a slot read, a privacy
 read, a compression, an address lookup or a range limb, once a header carries
 another role, member or ordinal, once the provider is moved or its message is
-changed, and once another AIR provides bus 86. -/
+changed, and once another AIR provides bus 86. An edit of another member of AIR 226
+is still accepted. -/
 
 set_option autoImplicit false
 namespace VLean.K.Slot.CtorPositions
 open Swirl
-open LevelNorm (need eq)
+open LevelNorm (need eq on)
 
 local notation "c" => Swirl.Expr.cur
 local notation "k" => Swirl.Expr.lit
@@ -22,15 +23,20 @@ def providers (key : OracleCircuit) : List (Nat × Nat) :=
     (a.interactions.zipIdx.filter fun (it, _) => it.bus == 86 && it.weight != 1).map
       fun (_, register) => (a.id, register)
 
-private def rejectMutation (key : OracleCircuit) (air : Nat) (label : String) (edit : Air → Air) :
-    IO Unit := do
+/-- The key with one AIR edited. The edit must change the AIR. -/
+private def mutate (key : OracleCircuit) (air : Nat) (label : String) (edit : Air → Air) :
+    IO OracleCircuit := do
   let some original := key.circuit.airs[air]? | throw (IO.userError s!"Missing AIR {air}")
   let altered := edit original
   if altered.id == original.id && altered.zeros == original.zeros &&
       altered.interactions == original.interactions then
     throw (IO.userError s!"Mutation left AIR {air} unchanged ({label})")
   let airs := key.circuit.airs.mapIdx fun i a => if i = air then altered else a
-  if checkInventory { key with circuit := { key.circuit with airs } } then
+  return { key with circuit := { key.circuit with airs } }
+
+private def rejectMutation (key : OracleCircuit) (air : Nat) (label : String) (edit : Air → Air) :
+    IO Unit := do
+  if checkInventory (← mutate key air label edit) then
     throw (IO.userError s!"Constructor-owner inventory accepted mutation ({label})")
 
 private def replace (old new : Interaction) (a : Air) : Air :=
@@ -93,7 +99,12 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
   rejectMutation key 239 "request with a count that is not a bit" fun a =>
     { a with interactions := a.interactions.map fun it =>
         if it == need 58 86 [c 117, c 83, c 114] then { it with count := k 2 } else it }
+  -- The inventory does not depend on the other members of AIR 226.
+  let other ← mutate key 226 "polynomial of apps-nil removed" fun a =>
+    { a with zeros := a.zeros.erase (on 2 (c 15)) }
+  unless checkInventory other do
+    throw (IO.userError "Constructor-owner inventory rejected an edit of another member")
   IO.println "Matched the constructor-owner provider at AIR 226, register 36, the only provider of bus 86"
-  IO.println s!"Rejected {mutations.length + 3} altered layouts"
+  IO.println s!"Rejected {mutations.length + 3} altered layouts and accepted one unrelated edit"
 
 end VLean.K.Slot.CtorPositions
