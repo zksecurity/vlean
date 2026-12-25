@@ -132,7 +132,7 @@ history and those of the entries. Then each type request below the last rank of
 the block, for a slot of a package, holds in `Δ`. -/
 theorem direct_local_types (ok : Admitted ids log ds Γ) (past : b.Covered ids ds n)
     (le : s.last.val ≤ n)
-    (old : ∀ {i u : Nat} {t : VLean.Expr} {q : Nat}, Γ.1.constType i u t q → Δ.1.constType i u t q)
+    (old : ∀ i u t q, Γ.1.constType i u t q → Δ.1.constType i u t q)
     (new : ∀ e ∈ s.block.entries, ∀ q : Nat,
       Δ.1.constType e.constant.index e.universes e.constant.type q) :
     Judgment.LocalTypes key params b.w.publicValues b.w.traces b.events (b.localReader ids) Δ log
@@ -152,7 +152,7 @@ theorem direct_local_types (ok : Admitted ids log ds Γ) (past : b.Covered ids d
   by_cases early : last.val < s.last.val
   · have known := past x (early.trans_le le) (.source (v := value) (hasValue := hasValue)
       (ax := ax) (tail := tail) rfl origin)
-    exact old (type_at_rank ok.reaches
+    exact old _ _ _ _ (type_at_rank ok.reaches
       ((admits_inv ok.reaches).1 _ (GroupedExport.Declared.fact known)) _)
   obtain ⟨_, span⟩ := direct_span b checks s
   obtain ⟨rfl, member⟩ := last_of_available b layout checks.nested.members span
