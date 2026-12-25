@@ -341,11 +341,15 @@ impl<F: FnMut(&Node) -> Result<u64>> Encoder<F> {
         Ok(table)
     }
 
-    fn shape(&mut self, row: &RuleInstance) -> Result<(u64, &[(String, Kind)])> {
-        if !self.shapes.contains_key(&row.rule) {
-            self.shapes.insert(row.rule.clone(), Vec::new());
+    fn shape<'a>(
+        shapes: &'a mut FxHashMap<String, Vec<Shape>>,
+        intern: &mut F,
+        row: &RuleInstance,
+    ) -> Result<&'a Shape> {
+        if !shapes.contains_key(&row.rule) {
+            shapes.insert(row.rule.clone(), Vec::new());
         }
-        let known = self.shapes.get_mut(&row.rule).unwrap();
+        let known = shapes.get_mut(&row.rule).unwrap();
         let same = |(_, fields): &Shape| row.fields.keys().eq(fields.iter().map(|(name, _)| name));
         let at = match known.iter().position(same) {
             Some(at) => at,
@@ -359,7 +363,7 @@ impl<F: FnMut(&Node) -> Result<u64>> Encoder<F> {
                     None => bail!("unknown field {name} of {}", row.rule),
                 };
                 let fields = row.fields.keys().map(kind).collect::<Result<Vec<_>>>()?;
-                let id = (self.intern)(&Node::Shape {
+                let id = intern(&Node::Shape {
                     rule: row.rule.clone(),
                     fields: fields.clone(),
                 })?;
@@ -367,28 +371,35 @@ impl<F: FnMut(&Node) -> Result<u64>> Encoder<F> {
                 known.len() - 1
             }
         };
-        let (id, fields) = &known[at];
-        Ok((*id, fields))
+        Ok(&known[at])
     }
 
-    fn rule(&mut self, row: RuleInstance) -> Result<u64> {
-        let (shape, fields) = self.shape(&row)?;
-        let kinds: Vec<_> = fields.iter().map(|(_, kind)| *kind).collect();
-        let mut values = Vec::with_capacity(kinds.len());
-        for ((name, value), kind) in row.fields.into_iter().zip(kinds) {
-            values.push(match (kind, value) {
-                (Kind::Natural, Field::Integer(n)) => n,
-                (Kind::Digest, Field::Digest(d)) => (self.intern)(&Node::Digest(d))?,
-                (Kind::Digests, Field::Digests(ds)) => (self.intern)(&Node::Digests(ds))?,
-                (_, Field::Integer(id)) => self.ids.get(kind, id)?,
+    fn rule(&mut self, mut row: RuleInstance, scratch: &mut Vec<u64>) -> Result<u64> {
+        let (shape, fields) = Self::shape(&mut self.shapes, &mut self.intern, &row)?;
+        // Consuming Fields would copy the interned key of every operand.
+        // Borrow them instead and move out only the variable-size payloads.
+        scratch.clear();
+        for ((name, value), &(_, kind)) in row.fields.iter_mut().zip(fields) {
+            scratch.push(match (kind, value) {
+                (Kind::Natural, Field::Integer(n)) => *n,
+                (Kind::Digest, Field::Digest(d)) => (self.intern)(&Node::Digest(*d))?,
+                (Kind::Digests, Field::Digests(ds)) => {
+                    (self.intern)(&Node::Digests(std::mem::take(ds)))?
+                }
+                (_, Field::Integer(id)) => self.ids.get(kind, *id)?,
                 _ => bail!("wrong type for field {name} of {}", row.rule),
             });
         }
-        (self.intern)(&Node::Rule {
-            shape,
-            values,
+        let node = Node::Rule {
+            shape: *shape,
+            values: std::mem::take(scratch),
             rank: row.rank,
-        })
+        };
+        let id = (self.intern)(&node)?;
+        if let Node::Rule { values, .. } = node {
+            *scratch = values;
+        }
+        Ok(id)
     }
 }
 
@@ -449,9 +460,13 @@ pub(crate) fn encode(
     if let Some(boundary) = &mut boundary {
         encoder.ids.boundary(boundary)?;
     }
-    let rules = cert.rules.into_iter().map(|row| encoder.rule(row));
+    let mut scratch = Vec::new();
+    let mut rules = Vec::with_capacity(cert.rules.len());
+    for row in cert.rules {
+        rules.push(encoder.rule(row, &mut scratch)?);
+    }
     Ok(Term {
-        rules: rules.collect::<Result<_>>()?,
+        rules,
         axiom_sets,
         levels,
         level_arrays,

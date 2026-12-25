@@ -221,9 +221,12 @@ impl Registry {
 pub fn sample_rules(unit: usize, cert: Certificate) -> Result<Vec<u64>> {
     use std::hash::{DefaultHasher, Hasher};
     let mut samples = Vec::new();
+    let mut encoded = Vec::new();
     normalize::encode(unit, cert, |node| {
         let mut h = DefaultHasher::new();
-        h.write(&postcard::to_stdvec(node)?);
+        encoded.clear();
+        encoded = postcard::to_extend(node, std::mem::take(&mut encoded))?;
+        h.write(&encoded);
         let id = h.finish();
         if node.is_rule() && id & 4095 == 0 {
             samples.push(id);
