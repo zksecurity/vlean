@@ -1,5 +1,6 @@
 //! Link and join proofs on the device. The recursive verifier generates its own traces there and
 //! the boundary rows are uploaded.
+use crate::run::JobTimings;
 use crate::{Device, PhasePeaks};
 use eyre::{ensure, eyre, Result, WrapErr};
 use openvm_cpu_backend::CpuBackend;
@@ -20,11 +21,10 @@ use std::{
     time::Instant,
 };
 use vlean_circuit::SC;
+use vlean_gpu_witness::{join, link, Boundary, Mode, RecursionDevice};
 use vlean_hash::Digest;
 use vlean_join::{JoinKey, Vk};
 use vlean_link::{LinkKey, SubCircuit};
-use vlean_plan::pipeline::{JobTimings, RecursiveProver};
-use vlean_prove::{join, link, Boundary, Mode, RecursionDevice};
 
 type Cache = CommittedTraceData<GpuBackend>;
 
@@ -160,8 +160,8 @@ impl Recursion {
     }
 }
 
-impl RecursiveProver for Recursion {
-    fn link(
+impl Recursion {
+    pub(super) fn link(
         &mut self,
         index: usize,
         key: &LinkKey,
@@ -177,7 +177,7 @@ impl RecursiveProver for Recursion {
         })
     }
 
-    fn join(
+    pub(super) fn join(
         &mut self,
         index: usize,
         key: &JoinKey,

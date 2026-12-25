@@ -1,16 +1,12 @@
-//! Prove every kernel batch of a finished plan on one CUDA device, and with `--recursive` the
-//! link and join proofs above them.
-//!
-//! `vlean plan` prepares the run directory and `vlean prove` resumes from the proofs written
-//! here. `CUDA_VISIBLE_DEVICES` selects the device. The CUDA allocator picks it before `main`, so
-//! it has to be set before the process starts.
-//!
-//! For several devices, run one process per device with `--shard I/N`, each on its own copy of
-//! the run directory.
+//! Execute a GPU plan on one device. The CUDA allocator initializes before
+//! main, so set CUDA_VISIBLE_DEVICES before launching the worker.
+mod kernel_trace;
 #[cfg(feature = "cuda-recursion")]
 mod recursion;
+mod run;
 
 use eyre::{ensure, eyre, Result, WrapErr};
+use kernel_trace::PoseidonTracer;
 use metrics::{
     Counter, Gauge, GaugeFn, Histogram, Key, KeyName, Metadata, Recorder, SharedString, Unit,
 };
@@ -29,6 +25,7 @@ use openvm_stark_backend::{
     },
     StarkEngine,
 };
+use run::{JobTimings, KernelKeys, KernelRun};
 use serde_json::json;
 use std::{
     collections::BTreeMap,
@@ -41,8 +38,7 @@ use std::{
     time::Instant,
 };
 use vlean_circuit::SC;
-use vlean_plan::pipeline::{JobTimings, KernelKeys, KernelRun};
-use vlean_prove::kernel::interactions::Traces;
+use vlean_gpu_witness::kernel::poseidon::CompactTraces;
 
 /// The allocator publishes its peak only as a metric. Keep that gauge and drop everything else.
 #[derive(Default)]
@@ -106,9 +102,19 @@ impl Device {
         Ok(Self { engine, key, peak })
     }
 
-    fn prove(&self, index: usize, traces: Traces, timings: &JobTimings) -> Result<Proof<SC>> {
+    fn prove(
+        &self,
+        index: usize,
+        compact: CompactTraces,
+        timings: &JobTimings,
+        tracer: &PoseidonTracer,
+    ) -> Result<Proof<SC>> {
         self.peak.0.store(0, Ordering::Relaxed);
         let memory = MemTracker::start_and_reset_peak("kernel");
+        let (active, cells) = compact
+            .dimensions()
+            .fold((0usize, 0usize), |(n, c), (_, h, w)| (n + 1, c + h * w));
+        let traces = compact.traces;
         let public_values: Vec<_> = traces
             .iter()
             .map(|t| {
@@ -116,8 +122,7 @@ impl Device {
                     .map_or_else(Vec::new, |t| t.public_values.clone())
             })
             .collect();
-        let cells: usize = traces.iter().flatten().map(|t| t.matrix.values.len()).sum();
-        let active = traces.iter().flatten().count();
+
         let context = timings.measure("upload", || -> Result<_> {
             let mut airs = Vec::with_capacity(active);
             // Each host matrix is freed as soon as it is on the device.
@@ -127,6 +132,17 @@ impl Device {
                     transport_matrix_h2d_row(&trace.matrix, &self.engine.device().device_ctx)
                         .wrap_err_with(|| format!("upload trace of AIR {air}"))?;
                 airs.push((air, AirProvingContext::simple(matrix, trace.public_values)));
+            }
+            if let Some(requests) = &compact.poseidon {
+                let start = Instant::now();
+                let matrix = tracer.trace(requests, &self.engine.device().device_ctx)?;
+                device_synchronize()?;
+                println!(
+                    "{}",
+                    json!({"event":"poseidon_trace","index":index,"rows":requests.rows().len(),
+                    "height":requests.height(),"seconds":start.elapsed().as_secs_f64()})
+                );
+                airs.push((requests.air(), AirProvingContext::simple(matrix, vec![])));
             }
             device_synchronize()?;
             Ok(ProvingContext::new(airs))
@@ -170,19 +186,25 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool) -> Result<()> {
     println!(
         "{}",
         json!({"event": "cuda_worker", "work_dir": work, "shard": shard,
-            "batches": run.batches(), "assigned": assigned.len(), "excluded": run.excluded(),
+            "batches": run.batches(), "assigned": assigned.len(),
             "visible_devices": std::env::var("CUDA_VISIBLE_DEVICES").ok(),
             "threads": rayon::current_num_threads(),
             "open_seconds": open_seconds, "keygen_seconds": keygen.elapsed().as_secs_f64(),
         })
     );
     let device = Device::new("kernel", keys.proving_key(), peak.clone())?;
+    let tracer = PoseidonTracer::new(std::env::var_os("VLEAN_CHECK_DEVICE_TRACE").map(|_| {
+        (
+            vlean_circuit::KernelCircuit::new(),
+            keys.proving_key().get_vk(),
+        )
+    }));
     let setup_seconds = start.elapsed().as_secs_f64();
     let (mut proved, mut reused) = (0, 0);
     let mut phases = BTreeMap::<_, f64>::new();
     let result: Result<()> = assigned.iter().try_for_each(|&index| {
         let batch = run.prove(index, &keys, |traces, timings| {
-            device.prove(index, traces, timings)
+            device.prove(index, traces, timings, &tracer)
         })?;
         *(if batch.created {
             &mut proved
@@ -205,7 +227,7 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool) -> Result<()> {
     result?;
     if recursive {
         // Free the K keys on both sides before the recursive ones are built.
-        drop((device, keys));
+        drop((device, keys, tracer));
         prove_recursion(&run, peak)?;
     }
     Ok(())

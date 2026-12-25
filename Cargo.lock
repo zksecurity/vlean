@@ -2625,20 +2625,26 @@ name = "vlean-cuda-worker"
 version = "0.0.0"
 dependencies = [
  "eyre",
+ "libc",
  "metrics",
  "openvm-cpu-backend",
  "openvm-cuda-backend",
+ "openvm-cuda-builder",
  "openvm-cuda-common",
  "openvm-recursion-circuit",
  "openvm-stark-backend",
+ "openvm-stark-sdk",
+ "p3-field",
  "rayon",
  "serde_json",
+ "sha2",
  "vlean-circuit",
+ "vlean-gpu-plan",
+ "vlean-gpu-witness",
  "vlean-hash",
  "vlean-join",
  "vlean-link",
- "vlean-plan",
- "vlean-prove",
+ "vlean-verify",
 ]
 
 [[package]]
@@ -2657,6 +2663,29 @@ dependencies = [
  "serde",
  "serde_json",
  "vlean-hash",
+]
+
+[[package]]
+name = "vlean-gpu-plan"
+version = "0.0.0"
+dependencies = [
+ "bincode",
+ "eyre",
+ "openvm-stark-backend",
+ "openvm-stark-sdk",
+ "p3-field",
+ "rustc-hash",
+ "serde",
+ "serde_json",
+ "sha2",
+ "vlean-cert",
+ "vlean-circuit",
+ "vlean-gpu-witness",
+ "vlean-hash",
+ "vlean-import",
+ "vlean-record",
+ "vlean-refcheck",
+ "vlean-verify",
 ]
 
 [[package]]

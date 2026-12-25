@@ -1,6 +1,6 @@
 [package]
 name = "vlean-cuda-worker"
-description = "Offline CUDA prover for the kernel batches of a finished vlean plan"
+description = "CUDA proving for K, Link and Join from GPU plans"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,15 +13,13 @@ path = "src/main.rs"
 required-features = ["cuda"]
 
 [features]
-cuda = ["dep:openvm-cuda-backend", "dep:openvm-cuda-common", "dep:metrics"]
+cuda = ["dep:openvm-cuda-backend", "dep:openvm-cuda-common", "dep:metrics", "dep:openvm-cuda-builder"]
 # Link and Join on the device as well (`--recursive`). This compiles the CUDA kernels of openvm.
 cuda-recursion = [
     "cuda",
     "openvm-recursion-circuit/cuda",
     "dep:openvm-cpu-backend",
     "dep:openvm-recursion-circuit",
-    "dep:vlean-hash",
-    "dep:vlean-join",
     "dep:vlean-link",
 ]
 
@@ -36,8 +34,16 @@ openvm-stark-backend.workspace = true
 rayon = "1"
 serde_json.workspace = true
 vlean-circuit = { path = "../vlean-circuit" }
-vlean-hash = { path = "../vlean-hash", optional = true }
-vlean-join = { path = "../vlean-join", optional = true }
+vlean-hash = { path = "../vlean-hash" }
+vlean-join = { path = "../vlean-join" }
 vlean-link = { path = "../vlean-link", optional = true }
-vlean-plan = { path = "../vlean-plan" }
-vlean-prove = { path = "../vlean-prove" }
+vlean-gpu-plan = { path = "../vlean-gpu-plan" }
+vlean-gpu-witness = { path = "../vlean-gpu-witness" }
+vlean-verify = { path = "../vlean-verify" }
+openvm-stark-sdk.workspace = true
+p3-field.workspace = true
+libc.workspace = true
+sha2 = "0.10.9"
+
+[build-dependencies]
+openvm-cuda-builder = { workspace = true, optional = true }

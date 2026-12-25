@@ -1,0 +1,333 @@
+//! GPU plan execution. Keep one device context for the run, but keep the
+//! plan, proof checks and atomic cache writes on the host.
+use eyre::{ensure, eyre, Result, WrapErr};
+use openvm_stark_backend::{
+    codec::Encode, keygen::types::MultiStarkProvingKey, proof::Proof, StarkEngine,
+};
+use openvm_stark_sdk::config::app_params_with_100_bits_security;
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::{
+    cell::RefCell,
+    collections::BTreeMap,
+    fs::{self, File, OpenOptions},
+    io::{Read, Write},
+    os::unix::fs::OpenOptionsExt,
+    path::{Path, PathBuf},
+    time::Instant,
+};
+use vlean_circuit::{Engine, KernelCircuit, EXPORTS_AIR, IMPORTS_AIR, SC};
+use vlean_gpu_plan::{Plan, Shape};
+use vlean_gpu_witness::{kernel::poseidon::CompactTraces, KernelTraces};
+use vlean_join::Vk;
+
+#[derive(Default)]
+pub struct JobTimings(RefCell<BTreeMap<&'static str, f64>>);
+impl JobTimings {
+    pub fn measure<T>(&self, name: &'static str, f: impl FnOnce() -> T) -> T {
+        let start = Instant::now();
+        let value = f();
+        *self.0.borrow_mut().entry(name).or_default() += start.elapsed().as_secs_f64();
+        value
+    }
+}
+
+pub struct KernelKeys {
+    circuit: KernelCircuit,
+    pk: MultiStarkProvingKey<SC>,
+    vk: Vk,
+}
+impl KernelKeys {
+    pub fn new() -> Result<Self> {
+        let circuit = KernelCircuit::new();
+        let (pk, vk) = circuit.keygen(&Engine::new(app_params_with_100_bits_security(24)));
+        let pins: serde_json::Value = serde_json::from_str(include_str!(
+            "../../vlean-join/tests/join/tests/production_key_pins.json"
+        ))?;
+        ensure!(
+            pins["K"]["pre_hash"] == json!(vlean_hash::to_u32s(&vk.pre_hash)),
+            "K key differs from production pin"
+        );
+        Ok(Self { circuit, pk, vk })
+    }
+    pub fn proving_key(&self) -> &MultiStarkProvingKey<SC> {
+        &self.pk
+    }
+}
+
+pub struct KernelRun {
+    root: PathBuf,
+    plan: Plan,
+    assigned: Vec<usize>,
+    _lock: File,
+}
+
+pub struct Summary {
+    pub created: bool,
+    pub phase_seconds: BTreeMap<&'static str, f64>,
+}
+
+fn read(vk: &Vk, path: &Path) -> Result<Proof<SC>> {
+    let file = vlean_verify::wire::open_input(path)?;
+    let mut bytes = vec![];
+    const MAX: u64 = 64 << 20;
+    file.take(MAX + 1).read_to_end(&mut bytes)?;
+    ensure!(bytes.len() as u64 <= MAX, "oversized proof {path:?}");
+    Ok(Proof::decode_from_bytes_using_vk(&vk.inner, &bytes)?)
+}
+fn verify(vk: &Vk, p: &Proof<SC>) -> Result<()> {
+    Engine::new(vk.inner.params.clone())
+        .verify(vk, p)
+        .map_err(|e| eyre!("STARK: {e:?}"))
+}
+fn publish(path: &Path, proof: &Proof<SC>) -> Result<()> {
+    let tmp = path.with_extension("partial");
+    // The run lock excludes other writers. An interrupted writer may leave a temporary file.
+    if tmp.try_exists()? {
+        fs::remove_file(&tmp)?;
+    }
+    let mut f = File::create_new(&tmp)?;
+    f.write_all(&proof.encode_to_vec()?)?;
+    f.sync_all()?;
+    fs::rename(tmp, path)?;
+    File::open(path.parent().unwrap())?.sync_all()?;
+    Ok(())
+}
+fn job(
+    stage: &str,
+    index: usize,
+    dest: &Path,
+    vk: &Vk,
+    check: impl Fn(&Proof<SC>) -> Result<()>,
+    build: impl FnOnce(&JobTimings) -> Result<Proof<SC>>,
+) -> Result<Summary> {
+    let start = Instant::now();
+    let t = JobTimings::default();
+    let created = match dest.symlink_metadata() {
+        Ok(meta) => {
+            ensure!(meta.is_file(), "expected regular file at {dest:?}");
+            let proof = t.measure("input_read", || read(vk, dest))?;
+            t.measure("self_verify", || check(&proof))
+                .wrap_err_with(|| format!("invalid cached proof {dest:?}"))?;
+            false
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let proof = build(&t)?;
+            t.measure("self_verify", || check(&proof))?;
+            t.measure("output_write", || publish(dest, &proof))?;
+            true
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let phase_seconds = t.0.into_inner();
+    println!(
+        "{}",
+        json!({"event":"job","stage":stage,"index":index,"created":created,
+        "success":true,"phase_seconds":phase_seconds,"seconds":start.elapsed().as_secs_f64()})
+    );
+    Ok(Summary {
+        created,
+        phase_seconds,
+    })
+}
+
+fn shard_of(key: &str, count: usize) -> usize {
+    let hash = Sha256::digest(key);
+    (u64::from_le_bytes(hash[..8].try_into().unwrap()) % count as u64) as usize
+}
+
+impl KernelRun {
+    pub fn parse_shard(s: &str) -> Result<(usize, usize)> {
+        s.split_once('/')
+            .and_then(|(i, n)| Some((i.parse().ok()?, n.parse().ok()?)))
+            .filter(|(i, n)| i < n)
+            .ok_or_else(|| eyre!("invalid shard {s:?}, expected I/N with 0 <= I < N"))
+    }
+    pub fn open(root: &Path, (i, n): (usize, usize)) -> Result<Self> {
+        ensure!(i < n, "invalid shard");
+        let lock = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(root.join("run.lock"))?;
+        lock.try_lock().wrap_err("GPU plan already in use")?;
+        let plan = Plan::load(root)?;
+        for dir in ["kernel", "links", "joins"] {
+            let path = root.join(dir);
+            match fs::create_dir(&path) {
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => ensure!(
+                    path.symlink_metadata()?.is_dir(),
+                    "invalid proof directory {path:?}"
+                ),
+                other => other?,
+            }
+        }
+        let assigned = plan
+            .batches
+            .iter()
+            .enumerate()
+            .filter_map(|(j, b)| (shard_of(&b.key, n) == i).then_some(j))
+            .collect();
+        Ok(Self {
+            root: root.to_owned(),
+            plan,
+            assigned,
+            _lock: lock,
+        })
+    }
+    pub fn batches(&self) -> usize {
+        self.plan.batches.len()
+    }
+    pub fn assigned(&self) -> &[usize] {
+        &self.assigned
+    }
+
+    pub fn prove(
+        &self,
+        index: usize,
+        keys: &KernelKeys,
+        prove: impl FnOnce(CompactTraces, &JobTimings) -> Result<Proof<SC>>,
+    ) -> Result<Summary> {
+        ensure!(self.assigned.binary_search(&index).is_ok(), "wrong shard");
+        ensure!(
+            self.plan.kernel_key == vlean_hash::to_u32s(&keys.vk.pre_hash),
+            "K key differs from planned key"
+        );
+        let b = &self.plan.batches[index];
+        let dest = Plan::kernel_proof(&self.root, b);
+        let vk = &keys.vk;
+        job(
+            "kernel",
+            index,
+            &dest,
+            vk,
+            |p| {
+                for (air, root) in [(IMPORTS_AIR, b.import_root), (EXPORTS_AIR, b.export_root)] {
+                    ensure!(
+                        p.public_values
+                            .get(air)
+                            .is_some_and(|v| v.as_slice() == vlean_hash::from_u32s(root)),
+                        "K public commitments"
+                    );
+                }
+                verify(vk, p)
+            },
+            |t| {
+                let cert = t.measure("input_read", || b.certificate(&self.root))?;
+                let traces = t.measure("trace", || keys.circuit.compact_traces_owned(cert, vk))?;
+                ensure!(
+                    Shape::from_dimensions(vk, traces.dimensions()) == b.shape,
+                    "trace shape differs from GPU plan"
+                );
+                prove(traces, t)
+            },
+        )
+        .wrap_err_with(|| format!("K batch {index}"))
+    }
+}
+
+#[cfg(feature = "cuda-recursion")]
+impl KernelRun {
+    pub fn prove_recursion(&self, prover: &mut crate::recursion::Recursion) -> Result<()> {
+        use p3_field::PrimeCharacteristicRing;
+        use std::sync::Arc;
+        use vlean_gpu_witness::Mode;
+        use vlean_link::LinkKey;
+
+        ensure!(
+            self.assigned.len() == self.batches(),
+            "recursion requires the complete plan"
+        );
+        let start = Instant::now();
+        let (link, joins) = rayon::join(
+            || {
+                let (_, vk) = KernelCircuit::new()
+                    .keygen(&Engine::new(app_params_with_100_bits_security(24)));
+                LinkKey::new(Arc::new(vk))
+            },
+            vlean_join::generate_keys,
+        );
+        let (link, (first, recursive)) = (link?, joins?);
+        println!(
+            "{}",
+            json!({"event":"recursive_keys","seconds":start.elapsed().as_secs_f64()})
+        );
+        let link_vk = link.proving_key().get_vk();
+        let first_vk = first.proving_key().get_vk();
+        let recursive_vk = recursive.proving_key().get_vk();
+        let keys = [&link_vk, &first_vk, &recursive_vk];
+        let plan = &self.plan;
+        let dir = &self.root;
+        for (i, node) in plan.nodes.iter().enumerate() {
+            let dest = plan.node_proof(dir, i);
+            let vk = keys[node.layer as usize];
+            let before = vlean_hash::from_u32s(node.before);
+            let after = vlean_hash::from_u32s(node.after);
+            if let Some(index) = node.batch {
+                let b = &plan.batches[index];
+                let pin = link.kernel_pin();
+                let mut meta = [vlean_hash::F::ZERO; 66];
+                meta[1..9].copy_from_slice(&pin.cached_commit);
+                meta[9..17].copy_from_slice(&pin.vk_pre_hash);
+                let roots = [before, after].concat();
+                job(
+                    "link",
+                    index,
+                    &dest,
+                    vk,
+                    |p| {
+                        ensure!(
+                            p.public_values.first().is_some_and(|v| v == &meta)
+                                && p.public_values.get(1) == Some(&roots),
+                            "link statement"
+                        );
+                        ensure!(
+                            p.trace_vdata
+                                .get(3)
+                                .and_then(Option::as_ref)
+                                .is_some_and(
+                                    |t| t.cached_commitments.as_slice() == [pin.cached_commit]
+                                ),
+                            "link cache"
+                        );
+                        verify(vk, p)
+                    },
+                    |t| {
+                        let child = t.measure("input_read", || {
+                            read(link.kernel(), &Plan::kernel_proof(dir, b))
+                        })?;
+                        t.measure("native_check", || verify(link.kernel(), &child))?;
+                        b.with_boundary(dir, |boundary| {
+                            prover.link(index, &link, &child, boundary, t)
+                        })
+                    },
+                )
+                .wrap_err_with(|| format!("link {index}"))?;
+            } else {
+                let key = if node.layer == 1 { &first } else { &recursive };
+                job(
+                    "join",
+                    i,
+                    &dest,
+                    vk,
+                    |p| vlean_join::verify_claimed_roots(&first, &recursive, p, before, after),
+                    |t| {
+                        let children = t.measure("input_read", || {
+                            node.children
+                                .iter()
+                                .map(|&j| {
+                                    let child_vk = keys[plan.nodes[j].layer as usize];
+                                    read(child_vk, &plan.node_proof(dir, j))
+                                })
+                                .collect::<Result<Vec<_>>>()
+                        })?;
+                        prover.join(i, key, &children, Mode::Replace(&[]), t)
+                    },
+                )
+                .wrap_err_with(|| format!("join {i}"))?;
+            }
+        }
+        Ok(())
+    }
+}
