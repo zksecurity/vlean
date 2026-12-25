@@ -80,9 +80,7 @@ structure HistoryRules (key : OracleCircuit) (params : Array F) (log : J0.Log)
   named : Pins.Named params ids
   linked : Recursors.Linked log ids
   batches : ∀ b : Batch key params log, Batch.Backing key params log b.events →
-    b.PointPolicy ids ∧ b.PackageInputs ids ∧
-      ∀ {ds Γ}, K.History.Admitted ids log ds Γ → K.History.Supplies ids log ds b.events →
-        b.Remaining ids Γ
+    b.PointPolicy ids ∧ b.PackageInputs ids
 
 theorem published_of_schedule {params : Array F} {core : J0.Digest} {earlier : List J0.Digest}
     (layout : Layout key) (setup : K.History.Setup params (logOf p seen))
@@ -96,9 +94,9 @@ theorem published_of_schedule {params : Array F} {core : J0.Digest} {earlier : L
   have arities := rules.packages.nested.arities
   obtain ⟨ds, Γ, history, serves⟩ := order.interpret layout.keys rules.retain.start
     (K.History.batchStep layout setup members arities fun b backing => by
-      obtain ⟨policy, inputs, tables⟩ := rules.batches b backing
+      obtain ⟨policy, inputs⟩ := rules.batches b backing
       have conditions := b.conditions_of_observed ids layout setup rules.packages
-        rules.named rules.retain policy tables
+        rules.named rules.retain policy backing
       have install : b.Install ids := b.install_of_packages ids layout setup rules.packages backing
         rules.named rules.linked rules.retain conditions inputs
       exact ⟨conditions, install,

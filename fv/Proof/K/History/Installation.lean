@@ -1,8 +1,8 @@
 import Proof.K.History.Evidence.DirectFields
 import Proof.K.History.Evidence.NestedFields
-import Proof.K.History.Evidence.RuleLocal
+import Proof.K.History.Evidence.Producers
 import Proof.K.History.Evidence.RuleCount
-import Proof.K.History.Evidence.Owner
+import Proof.K.History.Evidence.OwnerParent
 import Proof.EndToEnd.Readback.Recursors.Direct
 import Proof.EndToEnd.Readback.Recursors.Staged
 import Proof.EndToEnd.Readback.Recursors.Nested
@@ -42,6 +42,7 @@ structure PackageChecks (key : OracleCircuit) : Prop where
   contributions : Family.RuleFields.checkInventory key = true
   terms : Family.Relative.checkInventory key = true
   admissions : Family.Common.checkInventory key = true
+  rulePlans : RuleImport.checkInventory key = true
 
 theorem PackageChecks.common (checks : PackageChecks key) : Family.Common.Checks key :=
   ⟨⟨checks.terms, checks.contributions, checks.interfaces.inventory, checks.interfaces.sealed⟩,
@@ -89,23 +90,15 @@ structure PackageInputs (ids : Assignment) : Prop where
     Nested.Publication.Certified b.events r → (cell r.cur 167).val ≤ n →
     Declaration.nested (b.nestedBlock ids H r) ∈ ds ∨ b.NestedFacts ids ds Γ r H
 
-/-- Unranked lookups still required at a cut. A constructor whose own
-slot is typed already has an owner by the address evidence. -/
-structure Remaining (ids : Assignment) (Γ : Context) : Prop where
-  owner : ∀ {i family ordinal : F}, ((86, [i, family, ordinal]), (1 : F)) ∈ b.events →
-    TermAdmission.HasType Γ ((b.localReader ids).slot family) →
-    Γ.2.ctorOf ((b.localReader ids).slot i) ((b.localReader ids).slot family) ordinal.val
-  imported : ∀ {recAddress : Digest} {index : Nat} {digest : Digest}
-      {count : F} {address hash : Digest} {rhs : VLean.Expr},
-    RecItem.Imported log (b.ImportedHere ids Γ) recAddress index digest →
-    RecItem.Opens log count address hash digest →
-    Expressions.Reads log (Judgment.references log ids.slot) hash rhs →
-    TermAdmission.HasType Γ (ids.slot recAddress) →
-    Γ.2.recItem (ids.slot recAddress) index count.val (ids.slot address) rhs
+theorem PackageChecks.owner (checks : PackageChecks key) : OwnerChecks key :=
+  ⟨checks.staged, checks.evidence, checks.directEvidence, checks.nested, checks.fields⟩
 
+/-- All six declaration lookups, using the history at this cut and
+the exporting batches of its imports. -/
 theorem metadata_of_history (layout : Layout key) (setup : Setup params log)
     (checks : PackageChecks key) (named : EndToEnd.Pins.Named params ids)
-    (retain : Retains key params ids log) (ok : Admitted ids log ds Γ) (rest : b.Remaining ids Γ) :
+    (retain : Retains key params ids log) (backed : Backing key params log b.events)
+    (ok : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events) :
     b.Metadata ids Γ (temporary Γ ids params log (b.counts ids)) where
   names := named
   recData sent := b.recData_of_history layout setup checks.fields ok (ok.fields retain) sent
@@ -114,23 +107,26 @@ theorem metadata_of_history (layout : Layout key) (setup : Setup params log)
   recK sent := b.recK_of_history layout setup checks.fields ok (ok.fields retain) sent
   ctorOf sent := fun known => known.elim
     (b.ctorOf_of_history layout setup checks.nested.positions ok (ok.evidence retain)
-      (ok.fields retain) sent) (rest.owner sent)
+      (ok.fields retain) sent)
+    (b.ctorOf_of_parent layout setup checks.owner ok (ok.evidence retain) (ok.fields retain)
+      imports sent)
   items := {
     localRule := fun item opens expr =>
       b.local_item layout setup checks.common ok (ok.rules retain) item opens expr
-    importRule := fun item opens expr => rest.imported item opens expr
+    importRule := fun item opens expr =>
+      b.imported_item layout setup backed checks.common checks.rulePlans checks.nested.publication
+        ok (ok.rules retain) item opens expr
   }
 
 theorem conditions_of_observed (layout : Layout key) (setup : Setup params log)
     (checks : PackageChecks key) (named : EndToEnd.Pins.Named params ids)
     (retain : Retains key params ids log) (policy : b.PointPolicy ids)
-    (observations : ∀ {ds Γ}, Admitted ids log ds Γ → Supplies ids log ds b.events →
-      b.Remaining ids Γ) : b.Conditions ids := by
+    (backed : Backing key params log b.events) : b.Conditions ids := by
   refine ⟨b.authorizes ids retain policy, fun ok imports =>
     ⟨_, b.pending_of_observed ids ?_ (b.observed_of_evidence ids layout setup checks.interfaces
       checks.nested.arities checks.recFields.blocks.requests checks.nested.ranks ok
-      (ok.evidence retain) (b.metadata_of_history ids layout setup checks named retain ok
-        (observations ok imports)))⟩⟩
+      (ok.evidence retain) (b.metadata_of_history ids layout setup checks named retain backed
+        ok imports))⟩⟩
   exact b.local_injective ids layout setup checks.nested.identity
     (b.familyIds layout setup checks.nested.identity.names checks.interfaces)
 
