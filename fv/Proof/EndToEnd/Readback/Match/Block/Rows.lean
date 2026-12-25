@@ -93,7 +93,7 @@ structure MemberRow.Opened (log : J0.Log) (ds : Array Digest) (b : BlockShape)
       digestAt ds block] (digestAt ds r.address.digest)
 
 /-- An entry of one of the two tables, before the rows are assembled. -/
-structure Entry (log : J0.Log) (ds : Array Digest) (b : BlockShape) (tag : Nat)
+structure TableEntry (log : J0.Log) (ds : Array Digest) (b : BlockShape) (tag : Nat)
     (refs : List Ref) (m : Member) (pair : ConLeche.Name × Address) : Prop where
   name : pair.1 = m.cv.name
   fits : m.Fits
@@ -106,7 +106,7 @@ theorem entry_of_run {tag : Nat} {refs : List Ref} {pair : ConLeche.Name × Addr
     (built : (do
       let a ← object tag m.fields refs
       pure (m.cv.name, Member.address m a (BlockShape.projection b m)) : Build _).run s = some (pair, f))
-    (h : Logged log ds f) : Entry log ds b tag refs m pair := by
+    (h : Logged log ds f) : TableEntry log ds b tag refs m pair := by
   obtain ⟨a, last, step, done⟩ := build_bind_iff.mp built
   have eq : ((m.cv.name, Member.address m a (BlockShape.projection b m)), last) = (pair, f) :=
     Option.some.inj done
@@ -131,9 +131,9 @@ theorem item_of_run (wf : s.WellFormed)
 /-- Assemble the rows from the three passes over the members. -/
 theorem rows_of_passes {scope : Addresses} {block : Ref} {members : List Member}
     {relative table : Addresses} {items : List Ref}
-    (inner : List.Forall₂ (Entry log ds b 60 []) members relative)
+    (inner : List.Forall₂ (TableEntry log ds b 60 []) members relative)
     (made : List.Forall₂ (ItemMade log ds b scope) members items)
-    (outer : List.Forall₂ (Entry log ds b 54 [block]) members table) :
+    (outer : List.Forall₂ (TableEntry log ds b 54 [block]) members table) :
     ∃ rows : List MemberRow, rows.map MemberRow.member = members ∧
       rows.map MemberRow.inner = relative ∧ rows.map MemberRow.item = items ∧
       rows.map MemberRow.outer = table ∧ ∀ r ∈ rows, r.Opened log ds b scope block := by
