@@ -218,7 +218,7 @@ impl SpecWitness for Spec {
         debug_assert_eq!(values.len(), columns.len());
         let mut last_hash = None;
         // The columns of one record are usually adjacent.
-        let mut last_record: Option<((Bus, F), Option<&[F]>)> = None;
+        let mut last_record = None;
         for (index, col) in columns.iter().enumerate() {
             let eval = |e: &E| {
                 e.eval(|cell| match cell {
