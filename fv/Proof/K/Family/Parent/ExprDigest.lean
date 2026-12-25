@@ -25,8 +25,8 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
 of the child in the record is 3, 4 or 5. -/
 theorem record_descent (batch : Batch key params pvs heights traces events)
     (checked : Expressions.checkInventory key = true) {id tag x y z : F} {tail : List F}
-    (sent : ((3, id :: tag :: x :: y :: z :: tail), (1 : F)) ∈ events) {k : OpenExpr.Kind} {col : Nat}
-    (kind : tag = ofNat k.val) (child : col ∈ k.children.map OpenExpr.ChildSite.idCol) :
+    (sent : ((3, id :: tag :: x :: y :: z :: tail), (1 : F)) ∈ events) {shape : OpenExpr.Kind} {col : Nat}
+    (kind : tag = ofNat shape.val) (child : col ∈ shape.children.map OpenExpr.ChildSite.idCol) :
     (col = 3 → x.val < id.val) ∧ (col = 4 → y.val < id.val) ∧ (col = 5 → z.val < id.val) := by
   obtain ⟨_, trace, j, found⟩ := batch.lookupExpr sent
   have fields := Expressions.fields_eq found
