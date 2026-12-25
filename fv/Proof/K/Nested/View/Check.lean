@@ -26,6 +26,19 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
     { a with interactions := a.interactions.erase (need 58 86 [.cur 117, .cur 83, .cur 114]) }
   rejectMutation key "block member address omitted" fun a =>
     { a with interactions := a.interactions.erase (need 59 28 (.cur 83 :: (List.range' 161 8).map .cur)) }
+  rejectMutation key "structural root instead of bound root" fun a =>
+    { a with interactions := a.interactions.map fun i =>
+        if i == blockType.provider then
+          { i with message := (List.range' 119 8).map Swirl.Expr.cur ++ i.message.drop 8 }
+        else i }
+  for (sel, slot, start) in [(75,90,206), (75,141,216), (75,117,226),
+      (76,90,314), (76,213,324), (76,189,334), (76,237,344), (76,165,354),
+      (76,141,364), (76,114,374)] do
+    rejectMutation key s!"missing literal axiom set read at {start}" fun a =>
+      { a with interactions := a.interactions.erase (pinSet sel slot start) }
+    for limb in emptySet sel start do
+      rejectMutation key s!"missing empty digest limb at {start}" fun a =>
+        { a with zeros := a.zeros.erase limb }
   rejectMutation key "source type rank decrease removed" fun a =>
     { a with interactions := a.interactions.erase (need 62 0 [.cur 135]) }
   rejectMutation key "definition provider equality removed" fun a =>
@@ -51,6 +64,6 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
   if checkDataRanks { key with circuit := { key.circuit with airs := damaged } } then
     throw (IO.userError "Rank inventory accepted an unchecked IndData provider rank")
   IO.println "Matched 32 View provider registers and all IndData/CtorData rank layouts"
-  IO.println "Rejected seven layout mutations"
+  IO.println "Rejected 98 layout mutations"
 
 end VLean.K.Nested.View

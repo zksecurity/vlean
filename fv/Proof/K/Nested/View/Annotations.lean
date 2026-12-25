@@ -148,22 +148,22 @@ theorem annRole_of_request {key : OracleCircuit} {pvs : List (Array F)}
     obtain ⟨rfl, rfl, rfl, rfl⟩ := msg
     obtain ⟨rank, address⟩ := annotationRank batch owner live (by decide) (by decide) (by decide)
     rcases annotationChoice live (by decide) with left | right
-  · have pin := annotationDigest live (start := 1552) (bit := 124) (aux := 403)
+  · have pin := annotationDigest live (start := 1552) (bit := 124) (aux := 473)
       (pins.signed _ (by decide)) (by decide) (by decide)
       (by intro j; fin_cases j <;> decide) (by intro j; fin_cases j <;> decide)
       (by intro j; fin_cases j <;> decide) left
     simp [annotations, pins.optParam _ rank (address.trans pin)]
-  · have pin := annotationDigest live (start := 1584) (bit := 148) (aux := 417)
+  · have pin := annotationDigest live (start := 1584) (bit := 148) (aux := 487)
       (pins.signed _ (by decide)) (by decide) (by decide)
       (by intro j; fin_cases j <;> decide) (by intro j; fin_cases j <;> decide)
       (by intro j; fin_cases j <;> decide) right
     simp [annotations, pins.autoParam _ rank (address.trans pin)]
-  · have pin := annotationDigest live (start := 1616) (bit := 124) (aux := 403)
+  · have pin := annotationDigest live (start := 1616) (bit := 124) (aux := 473)
       (pins.signed _ (by decide)) (by decide) (by decide)
       (by intro j; fin_cases j <;> decide) (by intro j; fin_cases j <;> decide)
       (by intro j; fin_cases j <;> decide) left
     simp [annotations, pins.outParam _ rank (address.trans pin)]
-  · have pin := annotationDigest live (start := 1648) (bit := 148) (aux := 417)
+  · have pin := annotationDigest live (start := 1648) (bit := 148) (aux := 487)
       (pins.signed _ (by decide)) (by decide) (by decide)
       (by intro j; fin_cases j <;> decide) (by intro j; fin_cases j <;> decide)
       (by intro j; fin_cases j <;> decide) right

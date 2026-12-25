@@ -29,7 +29,7 @@ def Operation.message (op : Operation) (e out : Nat) : List Swirl.Expr :=
 
 @[simp] private def member (op : Operation) (sel e out : Nat) (zeros : List Swirl.Expr)
     (reads : List Interaction) (splits : List LevelNorm.Split := [])
-    (air : Nat := 239) (mult : Nat := 314 + sel) : Member :=
+    (air : Nat := 239) (mult : Nat := 384 + sel) : Member :=
   { selector := sel, bus := op.bus, message := op.message e out,
     zeros, reads, splits, air, mult }
 
@@ -80,7 +80,7 @@ def eraseFvar : Member :=
 /-- A compound rule rebuilds the same constructor from the pairs of old
 and new child identifiers. Projection also copies the owner and index. -/
 def compound (op : Operation) (sel : Nat) (tag : F) (e out : Nat)
-    (children : List (Nat × Nat)) (air : Nat := 239) (mult : Nat := 314 + sel) : Member :=
+    (children : List (Nat × Nat)) (air : Nat := 239) (mult : Nat := 384 + sel) : Member :=
   let fields := if tag == 8 then 4 else 2
   let childFields := (children.zipIdx fields).flatMap fun ((old, new), i) =>
     [eq sel (e + i) (c old), eq sel (out + i) (c new)]

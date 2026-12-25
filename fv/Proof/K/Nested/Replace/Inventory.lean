@@ -20,7 +20,7 @@ def member (sel bus e : Nat) (args : List Swirl.Expr)
     (zeros : List Swirl.Expr := []) (reads : List Interaction := [])
     (splits : List Split := []) : Member :=
   { selector := sel, bus, message := c e :: args, zeros,
-    reads := exprRecord sel e :: reads, splits, air := 239, mult := 314 + sel }
+    reads := exprRecord sel e :: reads, splits, air := 239, mult := 384 + sel }
 
 def reject (sel bit : Nat) (value : Swirl.Expr) : List Swirl.Expr :=
   tagTests sel value bit (bit+1) ++ [on sel (c bit)]
