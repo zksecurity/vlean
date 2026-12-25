@@ -43,6 +43,34 @@ fn workers_agree_with_serial_replay_and_preserve_order() -> Result<()> {
 }
 
 #[test]
+fn replay_preserves_the_exported_declarations_and_axioms() -> Result<()> {
+    use vlean_hash as h;
+    for input in [
+        INPUT,
+        include_bytes!("../../../tests/lean/TheoremUniverses.ndjson"),
+        include_bytes!("../../../tests/lean/NestedAdmission.ndjson"),
+    ] {
+        let (mut recorder, meta) = Recorder::load(input)?;
+        for i in 0..recorder.declarations().len() {
+            let cert = recorder.emit(&[i])?;
+            let checked = vlean_refcheck::check(&cert)?;
+            let members = vlean_record::members(&recorder.declarations()[i]);
+            assert_eq!(checked.exports.len(), members.len());
+            for (core, member) in checked.exports.iter().zip(members) {
+                let digest = h::core(
+                    &h::from_u32s(core.address),
+                    &h::from_u32s(core.info),
+                    &h::from_u32s(core.axioms),
+                );
+                let expected = meta.cores[meta.import.by_name[&member.name] as usize];
+                assert_eq!(h::to_u32s(&digest), expected, "{}", recorder.name(member));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn invalid_jobs_do_not_pollute_the_next_call() -> Result<()> {
     let (mut recorder, _) = Recorder::load(INPUT)?;
     let n = recorder.declarations().len();
