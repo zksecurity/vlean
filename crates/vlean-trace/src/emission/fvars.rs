@@ -1,7 +1,9 @@
 //! Typed free-variable mappings. Arena identity is preserved independently of
 //! fv-level: two variables may have the same descriptor and still be distinct.
 use super::*;
+use crate::level::LevelNode;
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::hash::{Hash, Hasher};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FreeVariable {
@@ -9,6 +11,10 @@ pub struct FreeVariable {
     /// Kernel expression handle, interpreted in the referring event's scope.
     pub ty: E,
 }
+
+/// Openings of one type use levels congruent modulo this number. More slots find more
+/// shared levels but leave larger gaps between nested binders.
+const LEVEL_SLOTS: u64 = 8;
 
 /// Free-variable bounds established during one pass over immutable mappings.
 #[derive(Default)]
@@ -217,6 +223,7 @@ impl Recording {
         self.open_subjects(tc, ty, subjects, false)
     }
 
+    /// Open the subjects at a level no lower than their bound d.
     /// Each subject, including the carried types of its locals, lies below d.
     /// Thus a previously allocated witness at d is fresh for this opening.
     /// Explicit ambient variables and independently allocated family locals
@@ -251,6 +258,14 @@ impl Recording {
                 return Ok((r.fresh(tc, ty, d)?, d));
             }
             r.validate_local_type(tc, ty, d)?;
+            // Any level from the bound upwards is fresh. Prefer one that the type
+            // selects: subjects with different bounds then often open the same type
+            // at the same level and share the derivations below the binder. The choice
+            // depends on nothing recorded before, so other certificates make it too.
+            let slot = r.type_hash(tc, ty, &mut FxHashMap::default())? % LEVEL_SLOTS;
+            let d = d
+                .checked_add((slot + LEVEL_SLOTS - d % LEVEL_SLOTS) % LEVEL_SLOTS)
+                .ok_or_else(|| KernelError::operational("free-variable bound overflow".into()))?;
             // The kernel local carries this exact raw type, interpreted in the
             // referring row's scope. Reuse the handle as well as the wire identity
             // so optional premises comparing expressions in one scope agree.
@@ -268,6 +283,70 @@ impl Recording {
             r.memo_insert(key, u64::from(e));
             Ok((e, d))
         })
+    }
+
+    /// A hash of the wire identity of a carried type: universe parameters by position and
+    /// variables by level and type. A collision only affects the choice of a level.
+    fn type_hash(&self, tc: &TypeChecker<'_>, e: E, memo: &mut FxHashMap<E, u64>) -> R<u64> {
+        if let Some(&hash) = memo.get(&e) {
+            return Ok(hash);
+        }
+        let store = &tc.env.store;
+        let node = store.node(e);
+        let mut hasher = rustc_hash::FxHasher::default();
+        std::mem::discriminant(&node).hash(&mut hasher);
+        match node {
+            ExprNode::FVar(_) => {
+                let var = self.free_variables.get(&e).ok_or_else(|| {
+                    KernelError::operational("unmapped kernel free variable".into())
+                })?;
+                var.level.hash(&mut hasher);
+                self.type_hash(tc, var.ty, memo)?.hash(&mut hasher);
+            }
+            ExprNode::Sort(l) => self.level_hash(tc, l, &mut hasher),
+            ExprNode::Const(name, levels) => {
+                name.hash(&mut hasher);
+                for &l in store.llist(levels) {
+                    self.level_hash(tc, l, &mut hasher);
+                }
+            }
+            ExprNode::App(a, b) | ExprNode::Lam(a, b) | ExprNode::Pi(a, b) => {
+                self.type_hash(tc, a, memo)?.hash(&mut hasher);
+                self.type_hash(tc, b, memo)?.hash(&mut hasher);
+            }
+            ExprNode::Let(a, b, c) => {
+                for e in [a, b, c] {
+                    self.type_hash(tc, e, memo)?.hash(&mut hasher);
+                }
+            }
+            ExprNode::Proj(name, index, e) => {
+                (name, index).hash(&mut hasher);
+                self.type_hash(tc, e, memo)?.hash(&mut hasher);
+            }
+            ExprNode::BVar(i) => i.hash(&mut hasher),
+            // Their handles depend on the order in which literals were met.
+            ExprNode::NatLit(_) | ExprNode::StrLit(_) => (),
+        }
+        let hash = hasher.finish();
+        memo.insert(e, hash);
+        Ok(hash)
+    }
+
+    fn level_hash(&self, tc: &TypeChecker<'_>, l: L, hasher: &mut impl Hasher) {
+        let node = tc.env.store.levels.node(l);
+        std::mem::discriminant(&node).hash(hasher);
+        match node {
+            LevelNode::Zero => (),
+            LevelNode::Param(name) => {
+                let position = self.scope.iter().position(|&p| p == name);
+                position.hash(hasher);
+            }
+            LevelNode::Succ(a) => self.level_hash(tc, a, hasher),
+            LevelNode::Max(a, b) | LevelNode::IMax(a, b) => {
+                self.level_hash(tc, a, hasher);
+                self.level_hash(tc, b, hasher);
+            }
+        }
     }
 
     pub(super) fn fresh(&mut self, tc: &mut TypeChecker<'_>, ty: E, d: u64) -> R<E> {
