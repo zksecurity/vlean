@@ -84,8 +84,9 @@ theorem enabled_of_provider {route : Route} {a : Air} {trace : Trace} {pv : Arra
     fun {_} sent => Site.enabled listed batch ranks types h empty eligible sent
   rcases pin with rfl | ⟨zero, rfl⟩
   · exact fun {_} sent => own sent
-  · rw [zero] at own
-    exact fun {_} sent => eligible.successor own sent
+  · have read := address h listed.address
+    rw [zero] at own read
+    exact fun {_} sent => eligible.successor read (own read) sent
 
 /-- The operator classes and the helper reads do not depend on the mask. -/
 theorem RowReads.masked (reads : RowReads params d Γ.1 traces events) :

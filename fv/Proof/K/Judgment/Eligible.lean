@@ -27,7 +27,8 @@ structure Eligible (params : Array F) (events : List Event) (d : Decoders)
     ((24, [i,u,ty,rank]), (1 : F)) ∈ events → rank.val < limit →
     AxiomSets.Reads events ax len flag (paramDigest params 352) →
     Enabled params events d allow start
-  successor : Enabled params events d allow 560 → Enabled params events d allow 592
+  successor : ∀ {i}, ((28, i :: paramDigest params 560), (1 : F)) ∈ events →
+    allow (d.slot i) = true → Enabled params events d allow 592
 
 variable {params : Array F} {events : List Event} {d : Decoders} {allow : Nat → Bool}
   {limit n start : Nat} {s : Environment}
@@ -40,7 +41,7 @@ theorem Eligible.mono (h : Eligible params events d allow limit) (le : n ≤ lim
 theorem Eligible.all (params : Array F) (events : List Event) (d : Decoders) (limit : Nat) :
     Eligible params events d (fun _ => true) limit where
   paid _ _ _ _ _ := fun _ => rfl
-  successor _ := fun _ => rfl
+  successor _ _ := fun _ => rfl
 
 theorem LiteralTyping.ReadsPin.masked {P Q : Nat → Prop}
     (read : LiteralTyping.ReadsPin params d events s start P)
