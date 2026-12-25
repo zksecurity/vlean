@@ -63,6 +63,13 @@ theorem packed_step {i : Nat} (lt : i < stepCount) :
   have lt' : i < SetupData.steps.toList.length := size ▸ lt
   rw [← eq, unpackStep_pack small lt', ← Array.getElem?_toList, List.getElem?_eq_getElem lt']
 
+/-- Evaluate a number before passing it on. Without this step the kernel would
+substitute the unevaluated number, and the terms it caches would keep growing. -/
+def force {α : Type} (n : Nat) (f : Nat → α) : α := Nat.rec (f 0) (fun k _ => f (k + 1)) n
+
+theorem force_eq {α : Type} (n : Nat) (f : Nat → α) : force n f = f n := by
+  cases n <;> rfl
+
 /-- The node numbers of the preimage of a node, in the order of absorption. -/
 def preimage : Nat → Nat → List Nat → Option (List Nat)
   | 0, _, _ => none
@@ -70,7 +77,7 @@ def preimage : Nat → Nat → List Nat → Option (List Nat)
     if Nat.beq n 0 then some acc
     else if Nat.ble 459 n && Nat.blt (n - 459) stepCount then
       let e := unpackStep packed (n - 459)
-      preimage fuel e.1 (e.2 :: acc)
+      force e.1 fun left => force e.2 fun right => preimage fuel left (right :: acc)
     else none
 
 variable {arena : Nat → Vector F 8} {params : Array F} {log : J0.Log}
@@ -92,6 +99,8 @@ private theorem preimage_absorb (replay : ExportCore.SetupReplay arena params lo
     · split at found
       · next bound =>
         simp only [Bool.and_eq_true, Nat.ble_eq, Nat.blt_eq] at bound
+        dsimp only at found
+        rw [force_eq, force_eq] at found
         have step := replay.step (n - 459) _ _ (packed_step bound.2)
         rw [show SetupData.literals.size = 459 by rfl, Nat.add_sub_of_le bound.1] at step
         exact ih found (.step step rest)
