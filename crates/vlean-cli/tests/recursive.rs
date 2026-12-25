@@ -592,13 +592,16 @@ fn check_resume(run: PathBuf) -> Result<()> {
     eprintln!("PhaseA workflow artifacts: {}", run.display());
     let p = Path::new;
     let publication = run.join("phase.vlean");
+    // Put both theorems in the right subtree with at least one later batch.
+    // The checks below need both a new theorem and an assumed theorem.
+    const ROWS: &str = "350";
     let prove_args = [
         p("prove"),
         &input,
         p("--work-dir"),
         &run,
         p("--rows"),
-        p("380"),
+        p(ROWS),
         p("-o"),
         &publication,
     ];
@@ -624,7 +627,7 @@ fn check_resume(run: PathBuf) -> Result<()> {
         .iter()
         .map(|(_, p)| Ok((p.clone(), fs::read(p)?)))
         .collect::<Result<Vec<_>>>()?;
-    let plan = create_plan("380")?;
+    let plan = create_plan(ROWS)?;
     let certificates = certificate_paths::ordinary_certificates(&run, &plan)?;
     let (stale_path, stale) = stale
         .into_iter()
@@ -637,7 +640,7 @@ fn check_resume(run: PathBuf) -> Result<()> {
         .map(|(_, p)| Ok(fs::read(p)?))
         .collect::<Result<Vec<_>>>()?;
     assert!(certificates.len() >= 3);
-    check_failed_replan(&run, &binary, &plan_args("380"))?;
+    check_failed_replan(&run, &binary, &plan_args(ROWS))?;
     let jobs = |report: &str| -> Vec<serde_json::Value> {
         report
             .lines()

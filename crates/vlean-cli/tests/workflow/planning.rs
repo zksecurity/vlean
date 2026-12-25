@@ -337,7 +337,7 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         0,
     )?;
     assert_eq!(named["skipped"], json!([]));
-    // 500 rows admit Nat (415 with its generated recursor check) but not OfNat (587).
+    // 500 rows admit Nat with its generated recursor check but exclude OfNat.
     let (planned, _) = d.command("plan", "Excluded", "excluded.work", 500, &[], 0)?;
     assert!(!dir.join("excluded.work/after.vlist").exists());
     fs::write(dir.join("refused.vlean"), "old")?;
@@ -361,8 +361,17 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
     )?;
     assert_eq!(partial, planned);
     let excl = partial["excluded"].as_array().unwrap();
-    assert!(excl.iter().any(|u| u["unit"] == "OfNat"
-        && u["reason"] == "certificate needs 587 rows within a 500-row budget"));
+    let reason = excl.iter().find(|u| u["unit"] == "OfNat").unwrap()["reason"]
+        .as_str()
+        .unwrap();
+    let needed: usize = reason
+        .strip_prefix("OfNat cannot be cut: it needs ")
+        .and_then(|s| s.split_once(" rule rows"))
+        .unwrap_or_else(|| panic!("missing OfNat row count in {reason}"))
+        .0
+        .parse()?;
+    assert!(needed > 500 && reason.contains("within a budget of 500 rows / 4096 MiB"));
+    assert!(reason.contains(&format!("--rows {needed} --memory-mib 4096")));
     assert!(excl.iter().any(|u| u["unit"] == "hiddenLiteral"
         && u["reason"].as_str().unwrap().starts_with("dependency: ")));
     let kept = rows(&dir.join("partial.vlean"))?;
