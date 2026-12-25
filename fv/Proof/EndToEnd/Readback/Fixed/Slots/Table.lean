@@ -238,7 +238,8 @@ theorem ClaimExecution.table_points {c : Claim} {address info : Digest}
   have wf := (preserves_foldlM _ preserves_encodeDeclaration [] empty_wellFormed built).1
   have ext := (preserves_theoremHashes _ _ wf target).2
   have last : Logged log ds f := ⟨run.wellFormed.1, run.logged⟩
-  exact points_fold good empty_wellFormed (by intro p hp; contradiction) built (last.restrict wf ext)
+  exact points_fold good empty_wellFormed (by intro p hp; contradiction) built
+    (last.restrict wf ext)
 
 end VLean.EndToEnd.Encoder
 
