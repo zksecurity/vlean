@@ -121,7 +121,8 @@ include checks store levels
 
 /-- The selected row is a member row of the block sealed at its rank. -/
 private theorem ordinary_entry (source : Source key params pvs traces events .ordinary a r out) :
-    ∃ (j : Nat) (g : Frame) (es : List Seal.Entry) (e : Seal.Entry) (n : Nat), Seal.Row key params pvs traces events Seal.group j g ∧
+    ∃ (j : Nat) (g : Frame) (es : List Seal.Entry) (e : Seal.Entry) (n : Nat),
+      Seal.Row key params pvs traces events Seal.group j g ∧
       Seal.Block key params pvs d traces events g es ∧ es[n]? = some e ∧ e.row.2 = r := by
   obtain ⟨i, place⟩ := source.place
   have row : Seal.Row key params pvs traces events Seal.member i r :=
@@ -222,10 +223,12 @@ variable (checks : Checks key) (store : Store key params pvs heights traces even
   (levels : d.readLevels = Arrays.readLevels traces)
 include checks store levels
 
-private theorem nested_record {g : Frame} {j : Nat} {T : Nested.Header.Tables} {i slot nIdx tgt nRules type cls gty : F}
+private theorem nested_record {g : Frame} {j : Nat} {T : Nested.Header.Tables}
+    {i slot nIdx tgt nRules type cls gty : F}
     (row : Nested.Header.Row key params pvs traces events hdr j g)
     (tables : Nested.Header.Recovers key params pvs traces events g T)
-    (read : ((228, [cell g.cur 56, cell g.cur 80, i, slot, nIdx, tgt, nRules, type, cls, gty]), (1 : F)) ∈ events)
+    (read : ((228, [cell g.cur 56, cell g.cur 80, i, slot, nIdx, tgt, nRules, type, cls, gty]),
+      (1 : F)) ∈ events)
     (names : Nat → ConLeche.Name) (isK : Nat → Bool) :
     NestedRecord (T.publicBlock d traces g names isK) (d.slot slot) (cell g.cur 176).val nIdx.val := by
   have header := header_checked checks.nested
@@ -295,31 +298,46 @@ variable (checks : Checks key) (store : Store key params pvs heights traces even
   (levels : d.readLevels = Arrays.readLevels traces)
 include checks store levels
 
+/-- A selected local row is the row of a recursor of its block. -/
+theorem dataBlock_of_source {p : Provider} (here : p ≠ .imported)
+    (source : Source key params pvs traces events p a r out) :
+    DataBlock key params pvs traces events d (cell r.cur p.slot) (total params r p.recPrefix)
+      (total params r p.numIndices) (total params r p.rank) := by
+  cases p
+  case imported => exact absurd rfl here
+  case ordinary => exact ordinary_data checks store levels source
+  case empty =>
+    exact .empty (empty_active checks store.batch source) rfl fun name => ⟨_, List.mem_cons_self .., rfl, rfl, rfl⟩
+  case positive => exact direct_data store (direct_active checks store.batch (t := .positive) source)
+  case prop => exact direct_data store (direct_active checks store.batch (t := .prop) source)
+  case original => exact original_data checks store levels source
+  case auxiliary => exact auxiliary_data checks store levels source
+
+/-- With a K flag of 1 the member has the K rule. -/
+theorem kBlock_of_source {p : Provider} (here : p ≠ .imported)
+    (source : Source key params pvs traces events p a r out) (flag : total params r p.isK = 1) :
+    KBlock key params pvs traces events d (cell r.cur p.slot) (total params r p.numParams)
+      (total params r p.rank) := by
+  cases p
+  case imported => exact absurd rfl here
+  case ordinary => exact ordinary_k checks store levels source flag
+  case prop =>
+    exact .prop (direct_active checks store.batch (t := .prop) source) rfl fun name cs =>
+      ⟨_, List.mem_cons_self .., rfl, decide_eq_true flag, rfl⟩
+  all_goals exact absurd (show (0 : F) = 1 from flag) (by decide)
+
 /-- **RecData.** An imported row answers the request at rank zero, or a local
 block publishes exactly these values. -/
 theorem dataBlock_of_recData (sent : ((81, [id, pre, ni, rank]), (1 : F)) ∈ events) :
     (rank = 0 ∧ ∃ a r out, Source key params pvs traces events .imported a r out ∧ cell r.cur 1 = id ∧
       pre = cell r.cur 68 + cell r.cur 74 + cell r.cur 77 ∧ ni = cell r.cur 71) ∨
     DataBlock key params pvs traces events d id pre ni rank := by
-  cases dataRow_of_recData store.batch checks.requests sent with
-  | imported source slot recPrefix numIndices zero =>
-    exact .inl ⟨zero, _, _, _, source, slot, recPrefix, numIndices⟩
-  | ordinary source slot recPrefix numIndices own =>
-    subst slot recPrefix numIndices own
-    exact .inr (ordinary_data checks store levels source)
-  | empty source slot recPrefix numIndices own =>
-    subst slot recPrefix numIndices own
-    exact .inr (.empty (empty_active checks store.batch source) rfl fun name =>
-      ⟨_, List.mem_cons_self .., rfl, rfl, rfl⟩)
-  | direct t source slot recPrefix numIndices own =>
-    subst slot recPrefix numIndices own
-    exact .inr (direct_data store (direct_active checks store.batch source))
-  | original source slot column _ numIndices own =>
-    subst slot column numIndices own
-    exact .inr (original_data checks store levels source)
-  | auxiliary source slot column _ numIndices own =>
-    subst slot column numIndices own
-    exact .inr (auxiliary_data checks store levels source)
+  obtain ⟨p, a, r, out, source, message⟩ := source_of_recData store.batch checks.requests sent
+  obtain ⟨rfl, rfl, rfl, rfl⟩ := data_fields message
+  by_cases here : p = .imported
+  · subst here
+    exact .inl ⟨rfl, _, _, _, source, rfl, rfl, rfl⟩
+  · exact .inr (dataBlock_of_source checks store levels here source)
 
 /-- **RecK.** The K flag of the imported row is 1, or the member of a local
 block has the K rule. -/
@@ -327,15 +345,12 @@ theorem kBlock_of_recK (sent : ((83, [id, np, rank]), (1 : F)) ∈ events) :
     (rank = 0 ∧ ∃ a r out, Source key params pvs traces events .imported a r out ∧ cell r.cur 1 = id ∧
       np = cell r.cur 68 ∧ cell r.cur 80 = 1) ∨
     KBlock key params pvs traces events d id np rank := by
-  cases kRow_of_recK store.batch checks.requests sent with
-  | imported source slot numParams isK zero => exact .inl ⟨zero, _, _, _, source, slot, numParams, isK⟩
-  | ordinary source slot numParams isK own =>
-    subst slot numParams own
-    exact .inr (ordinary_k checks store levels source isK)
-  | prop source slot numParams isK _ _ own =>
-    subst slot numParams own
-    exact .inr (.prop (direct_active checks store.batch source) rfl fun name cs =>
-      ⟨_, List.mem_cons_self .., rfl, decide_eq_true isK, rfl⟩)
+  obtain ⟨p, a, r, out, source, isK, message⟩ := source_of_recK store.batch checks.requests sent
+  obtain ⟨rfl, rfl, rfl⟩ := k_fields message
+  by_cases here : p = .imported
+  · subst here
+    exact .inl ⟨rfl, _, _, _, source, rfl, rfl, isK.isK (params := params)⟩
+  · exact .inr (kBlock_of_source checks store levels here source isK.isK)
 
 omit store levels in
 /-- The rank of a local block is a positive 28-bit number. -/

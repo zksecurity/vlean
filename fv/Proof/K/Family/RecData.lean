@@ -1,12 +1,13 @@
-import Proof.K.Family.RecData.Imports
 import Proof.K.Family.RecData.Installed
+import Proof.K.Family.RecData.Producer
 import Proof.K.History.Available
 
 /-! RecData and RecK messages in the admitted history. A message below a cut
 names a slot that already has a published type. At rank zero the values are
-those of the interface of an earlier entry, and at another rank they are
-those of the block of this batch that publishes the recursor. When the
-history contains this block, its context has the requested fact.
+those of the interface of an earlier entry, and so those of the block that
+the producer of the entry publishes. At another rank they are those of the
+block of this batch that publishes the recursor. When the history contains
+the block, its context has the requested fact.
 
 The hypotheses are those of `slot_published`, the inventories of this
 directory, and, for the last step, the presence of the block in the history. -/
@@ -17,7 +18,8 @@ namespace VLean.K.History.Batch
 open Swirl Core.Admission TermAdmission
 open Core.Families (Context)
 open Family (RecData.checkInventory RecData.Checks RecData.checkImports RecData.DataBlock RecData.KBlock
-  RecData.SuppliedRecursor RecData.Records RecData.RecordsK)
+  RecData.SuppliedRecursor RecData.Records RecData.RecordsK RecData.checkSites RecData.checkHeaders
+  RecData.ProducerChecks)
 
 variable {key : OracleCircuit} {params : Array F} {log : J0.Log}
   {ds : List Declaration} {Γ : Context} (b : Batch key params log) {ids : Assignment}
@@ -74,7 +76,8 @@ private theorem reader_store (layout : Layout key) :
     Judgment.Application.Store key params b.w.publicValues b.w.heights b.w.traces b.events
       (b.localReader ids) :=
   have inv := layout.judgments
-  ⟨b.evaluated, inv.expressions, inv.arrays, Arrays.agrees b.evaluated inv.levels inv.arrays (b.localReader ids)⟩
+  ⟨b.evaluated, inv.expressions, inv.arrays,
+    Arrays.agrees b.evaluated inv.levels inv.arrays (b.localReader ids)⟩
 
 /-- A RecData message at rank zero has the counts in the interface of an
 entry that an earlier batch produced and that the history interprets. -/
@@ -101,6 +104,68 @@ theorem recK_supplied (setup : Setup params log) (checks : RecData.Checks key) (
   exact Family.RecData.supplied_of_recK b.evaluated headers replay b.logged setup.good
     (b.importedHere ids setup ok imports)
     ((Family.RecData.recK_at checks (b.reader_store ids layout) rfl sent).1 rfl)
+
+/-- The checks for the producer that the layout of the key contains. -/
+theorem producerChecks (layout : Layout key) (sites : RecData.checkSites key = true)
+    (headers : RecData.checkHeaders key = true) : RecData.ProducerChecks key :=
+  ⟨layout.core, layout.groupedExports, layout.judgments.arrays, layout.judgments.get,
+    layout.points.theoremRow, sites, headers⟩
+
+/-- **RecData across batches.** The values of a RecData message at rank zero
+are those of a block that an earlier batch publishes, and the recursor of this
+block has the slot of the message. -/
+theorem recData_producer (setup : Setup params log) (checks : RecData.Checks key) (layout : Layout key)
+    (headers : RecData.checkImports key = true) (producer : RecData.ProducerChecks key) (ok : Admitted ids log ds Γ)
+    (imports : Supplies ids log ds b.events) (sent : ((81, [id, pre, ni, 0]), (1 : F)) ∈ b.events) :
+    ∃ (w : EndToEnd.Witness) (events : List Event) (id' rank' : F),
+      let d := Judgment.decoder key params events ids.slot w.traces
+      Expressions.Batch key params w.publicValues w.heights w.traces events ∧
+        d.slot id' = (b.localReader ids).slot id ∧
+        RecData.DataBlock key params w.publicValues w.traces events d id' pre ni rank' := by
+  obtain ⟨_, replay⟩ := setup.replay
+  obtain ⟨e, valid, address, _, np', ni', motives, minors, isK, _, _, _, info, _, _, rfl, sum⟩ :=
+    b.recData_supplied setup checks layout headers ok imports sent
+  obtain ⟨w, events, p, a, r, out, batch, _, here, source, same, _, rfl, prefix_, _⟩ :=
+    Family.RecData.producer_of_header producer checks replay setup.good setup.functional valid.1 info.header
+  have inv := layout.judgments
+  have store : Judgment.Application.Store key params w.publicValues w.heights w.traces events
+      (Judgment.decoder key params events ids.slot w.traces) :=
+    ⟨batch, inv.expressions, inv.arrays, Arrays.agrees batch inv.levels inv.arrays
+      (Judgment.decoder key params events ids.slot w.traces)⟩
+  have total_ : total params r p.recPrefix = pre := by
+    rw [prefix_]
+    apply Fin.ext
+    have := pre.isLt
+    rw [Fin.val_add, Fin.val_add]
+    omega
+  refine ⟨w, events, cell r.cur p.slot, total params r p.rank, batch, ?_, ?_⟩
+  · exact congrArg ids.slot (same.trans address.symm)
+  · rw [← total_]
+    exact Family.RecData.dataBlock_of_source checks store rfl here source
+
+/-- **RecK across batches.** The recursor of a RecK message at rank zero has
+the K rule in a block that an earlier batch publishes. -/
+theorem recK_producer (setup : Setup params log) (checks : RecData.Checks key) (layout : Layout key)
+    (headers : RecData.checkImports key = true) (producer : RecData.ProducerChecks key) (ok : Admitted ids log ds Γ)
+    (imports : Supplies ids log ds b.events) (sent : ((83, [id, np, 0]), (1 : F)) ∈ b.events) :
+    ∃ (w : EndToEnd.Witness) (events : List Event) (id' rank' : F),
+      let d := Judgment.decoder key params events ids.slot w.traces
+      Expressions.Batch key params w.publicValues w.heights w.traces events ∧
+        d.slot id' = (b.localReader ids).slot id ∧
+        RecData.KBlock key params w.publicValues w.traces events d id' np rank' := by
+  obtain ⟨_, replay⟩ := setup.replay
+  obtain ⟨e, valid, address, _, np', ni', motives, minors, isK, _, _, _, info, _, _, rfl, rfl⟩ :=
+    b.recK_supplied setup checks layout headers ok imports sent
+  obtain ⟨w, events, p, a, r, out, batch, _, here, source, same, rfl, _, _, flag⟩ :=
+    Family.RecData.producer_of_header producer checks replay setup.good setup.functional valid.1 info.header
+  have inv := layout.judgments
+  have store : Judgment.Application.Store key params w.publicValues w.heights w.traces events
+      (Judgment.decoder key params events ids.slot w.traces) :=
+    ⟨batch, inv.expressions, inv.arrays, Arrays.agrees batch inv.levels inv.arrays
+      (Judgment.decoder key params events ids.slot w.traces)⟩
+  exact ⟨w, events, cell r.cur p.slot, total params r p.rank, batch,
+    congrArg ids.slot (same.trans address.symm),
+    Family.RecData.kBlock_of_source checks store rfl here source flag⟩
 
 /-- A RecData message at another rank describes a recursor of a block of this
 batch, with the last rank of the block. -/

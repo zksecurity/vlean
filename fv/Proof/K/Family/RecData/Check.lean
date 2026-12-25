@@ -1,4 +1,4 @@
-import Proof.K.Family.RecData.Imports
+import Proof.K.Family.RecData.Producer
 import Proof.K.CandidateSlots
 
 /-! The inventories on the candidate circuit, with controls. The list of
@@ -33,7 +33,8 @@ private def requested (key : OracleCircuit) : List (Nat × Nat × Nat) :=
     if count 81 + count 83 = 0 then none else some (n, count 81, count 83)
 
 private def edit (key : OracleCircuit) (air : Nat) (f : Air → Air) : OracleCircuit :=
-  { key with circuit := { key.circuit with airs := key.circuit.airs.mapIdx fun i a => if i = air then f a else a } }
+  { key with circuit := { key.circuit with
+      airs := key.circuit.airs.mapIdx fun i a => if i = air then f a else a } }
 
 private def change (p : Interaction → Bool) (f : Interaction → Interaction) (a : Air) : Air :=
   { a with interactions := a.interactions.map fun i => if p i then f i else i }
@@ -70,10 +71,12 @@ private def importMutations : List (Nat × String × (Air → Air)) :=
   let plan := RecItem.importPlan
   let sends (i : Interaction) := change (· == i) fun x => { x with count := .lit 0 }
   let tag : Interaction → Interaction := fun x => { x with message := x.message.set 8 (.lit 69) }
-  let field (n : Nat) : Interaction → Interaction := fun x => { x with message := x.message.set (10 + n) (.lit 0) }
+  let field (n : Nat) : Interaction → Interaction :=
+    fun x => { x with message := x.message.set (10 + n) (.lit 0) }
   [(56, "the header is not hashed", sends plan.initial),
     (56, "the header has another tag", change (· == plan.initial) tag)] ++
-  ((List.range 6).map fun n => (56, s!"header field {n} is not a column", change (· == plan.initial) (field n))) ++
+  ((List.range 6).map fun n =>
+    (56, s!"header field {n} is not a column", change (· == plan.initial) (field n))) ++
   [(56, "the name is not hashed", sends (Point.rowStep 95 9)),
     (56, "the type is not hashed", sends (Point.rowStep 103 26)),
     (56, "the rules are not requested", sends Slot.Interface.recRequest),
@@ -96,13 +99,31 @@ private def tryAll (check : OracleCircuit → Bool) (key : OracleCircuit)
     tried := tried + 1
   return tried
 
+/-- The changes of the three array lookups that count the minor premises of a
+direct recursor. -/
+private def headerMutations : List (Nat × String × (Air → Air)) :=
+  [(5, 10, 98), (1, 32, 33), (2, 32, 33)].flatMap fun (gate, id, first) =>
+    let read := GroupedExport.snocRequest gate id first
+    [(213, s!"selector {gate} does not read its constructors",
+        change (· == read) fun x => { x with count := .lit 0 }),
+      (213, s!"selector {gate} reads another length",
+        change (· == read) fun x => { x with message := x.message.set 4 (.cur 6) })]
+
+/-- A site that a table lacks: its slot request or one of its constraints. -/
+private def siteMutations : List (Nat × String × (Air → Air)) :=
+  Provider.all.flatMap fun p =>
+    (p.air, s!"{name p}: no slot request", change (· == p.slotRequest) fun x => { x with count := .lit 0 }) ::
+      p.zeros.zipIdx.map fun (z, n) => (p.air, s!"{name p}: site constraint {n} is missing", drop z)
+
 /-- The number of rejected keys, or the label of one that is accepted. -/
 def tryMutations (key : OracleCircuit) : Except String Nat := do
   let extra := [(0, "a provider at no site", register ⟨81, [.cur 0, .lit 0, .lit 0, .lit 0], .neg (.cur 0), 0⟩),
     (0, "a request with a free count", register ⟨83, [.cur 0, .lit 0, .lit 0], .cur 100000, 1⟩),
     (212, "an ordinary provider in another table", register Provider.empty.dataProvides)]
   let first ← tryAll checkInventory key (extra ++ Provider.all.flatMap mutations)
-  return first + (← tryAll checkImports key importMutations)
+  let imports ← tryAll checkImports key importMutations
+  let headers ← tryAll checkHeaders key headerMutations
+  return first + imports + headers + (← tryAll checkSites key siteMutations)
 
 /-! ### Rows -/
 
@@ -142,7 +163,8 @@ private def tryRows : Except String Nat := do
   let mut tried := 0
   for p in Provider.all do
     unless satisfies p (sample p) do throw s!"{name p}: the sample row is rejected"
-    unless total #[] (frame (sample p)) (.sub p.recPrefix (.add (.add p.numParams p.numMotives) p.numMinors)) == 0 do
+    let sum := Swirl.Expr.add (.add p.numParams p.numMotives) p.numMinors
+    unless total #[] (frame (sample p)) (.sub p.recPrefix sum) == 0 do
       throw s!"{name p}: the sample row has another prefix"
     for (n, x) in badCells p do
       if satisfies p (sample p ++ [(n, x)]) then throw s!"{name p}: accepted a changed column {n}"
@@ -158,6 +180,10 @@ def checkConcrete (key : OracleCircuit) : IO Unit := do
     throw (IO.userError "A RecData or RecK provider is not one of the listed sites")
   unless checkImports key do
     throw (IO.userError "The imported recursor row does not compute the listed interface")
+  unless checkHeaders key do
+    throw (IO.userError "A direct recursor row does not read its array of constructors")
+  unless checkSites key do
+    throw (IO.userError "A table lacks the slot request or a constraint of a recursor row")
   let keys ← IO.ofExcept ((tryMutations key).mapError fun label =>
     IO.userError s!"K recursor data mutation control failed: {label}")
   let rows ← IO.ofExcept (tryRows.mapError fun label =>

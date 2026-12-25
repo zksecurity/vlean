@@ -34,7 +34,8 @@ theorem RecInfo.header {log : Log} {info name type : Digest} {rules : List Diges
     RecHeader log info np ni motives minors isK := ⟨_, _, _, _, _, h⟩
 
 /-- An interface digest has one header. -/
-theorem RecHeader.unique {log : Log} {info : Digest} {np ni motives minors isK np' ni' motives' minors' isK' : F}
+theorem RecHeader.unique {log : Log} {info : Digest}
+    {np ni motives minors isK np' ni' motives' minors' isK' : F}
     (good : ¬Bad log) (left : RecHeader log info np ni motives minors isK)
     (right : RecHeader log info np' ni' motives' minors' isK') :
     np = np' ∧ ni = ni' ∧ motives = motives' ∧ minors = minors' ∧ isK = isK' := by

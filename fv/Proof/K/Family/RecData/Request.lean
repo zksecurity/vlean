@@ -265,7 +265,7 @@ inductive DataRow (key : OracleCircuit) (params : Array F) (pvs : List (Array F)
       (numIndices : ni = cell r.cur 167) (own : rank = cell r.cur 234)
 
 /-- The row that answers a RecK request `[id, np, rank]`. The flag is the
-column that the row hashes as the K field of the recursor. -/
+K field in the header of the exported interface (`header_of_source`). -/
 inductive KRow (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (id np rank : F) : Prop
   | imported {a : Air} {r : Frame} {out : List Event}
