@@ -14,7 +14,7 @@ use std::{
 use vlean_cert::Certificate;
 use vlean_circuit::{Engine, KernelCircuit, EXPORTS_AIR, IMPORTS_AIR, SC};
 use vlean_gpu_plan::{plan, Budget, Plan, Shape, STACK};
-use vlean_gpu_witness::KernelTraces as _;
+use vlean_gpu_witness::{kernel::witness::compact, KernelTraces as _};
 use vlean_hash as h;
 use vlean_record::Recorder;
 
@@ -166,12 +166,15 @@ fn check(name: &'static str, partition: usize) -> Result<()> {
         let circuit = KernelCircuit::new();
         let (pk, vk) = circuit.keygen(&Engine::new(app_params_with_100_bits_security(24)));
         assert_eq!(h::to_u32s(&vk.pre_hash), plan.kernel_key);
+        let programs = compact::Programs::new(&circuit, &vk)?;
         let mut imports = 0;
         for (i, batch) in plan.batches.iter().enumerate() {
             let certificate = batch.certificate(&dir)?;
             imports += certificate.imports.len();
             let (shape, roots) = compare(&circuit, &pk, &vk, &certificate)
                 .wrap_err_with(|| format!("{name} batch {i}"))?;
+            compact::check(&circuit, &programs, certificate, &vk)
+                .wrap_err_with(|| format!("{name} packed AIRs in batch {i}"))?;
             assert_eq!(shape, batch.shape, "{name} batch {i}");
             for (root, planned) in roots.iter().zip([batch.import_root, batch.export_root]) {
                 assert_eq!(

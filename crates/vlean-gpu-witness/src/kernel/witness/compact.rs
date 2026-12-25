@@ -374,6 +374,13 @@ pub fn build(
     Ok(inputs)
 }
 
+impl Measured {
+    /// Pack the already measured rows without walking the certificate again.
+    pub fn pack(self, circuit: &KernelCircuit, programs: &Programs) -> Result<KernelInputs> {
+        pack(circuit, programs, self.witness)
+    }
+}
+
 fn pack(circuit: &KernelCircuit, programs: &Programs, witness: Witness) -> Result<KernelInputs> {
     let mut packed = KernelInputs::default();
     let mut members = Vec::new();
