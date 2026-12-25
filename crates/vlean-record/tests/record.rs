@@ -99,13 +99,19 @@ fn registry_round_trip_and_corruption() -> Result<()> {
     assert_eq!(fs::read(&path)?, fs::read(&serial)?);
     let mut reg = Registry::open(&path, 1 << 20)?;
     assert_eq!(reg.input_sha256(), <[u8; 32]>::from(Sha256::digest(INPUT)));
+    assert_eq!(recorder.input_sha256(), reg.input_sha256());
     let n = recorder.declarations().len();
     assert_eq!(reg.roots().len(), n);
     assert_eq!(reg.stats(), &stats);
     let mut distinct = std::collections::HashSet::new();
+    assert!(reg.visit_rule_ids(n, u64::MAX, |_| unreachable!()).is_err());
     for i in 0..n {
+        assert!(reg.visit_rule_ids(i, 1, |_| unreachable!()).is_err());
+        let mut ids = Vec::new();
+        reg.visit_rule_ids(i, 1 << 27, |id| ids.push(id))?;
         assert!(reg.read(i, 1).is_err());
         let d = reg.read(i, 1 << 27)?;
+        assert_eq!(ids, d.rules);
         assert_eq!(d.certificate, recorder.emit(&[i]).unwrap());
         assert_eq!(reg.rule_ids(i, 1 << 27)?, d.rules);
         assert_eq!(d.dependencies()?.len(), d.rules.len());

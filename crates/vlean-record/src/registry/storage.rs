@@ -7,7 +7,7 @@ use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 use std::fs::{File, OpenOptions};
 use std::hash::Hasher;
-use std::io::{BufReader, BufWriter, Read, Write};
+use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::os::unix::fs::FileExt;
 use std::path::Path;
 
@@ -185,7 +185,7 @@ impl Reader {
         Ok((reader, dir))
     }
 
-    pub fn read<T: DeserializeOwned>(&mut self, pos: u64, remaining: &mut u64) -> Result<T> {
+    fn frame_len(&mut self, pos: u64, remaining: &mut u64) -> Result<u64> {
         ensure!(
             pos >= 8 && pos <= self.end.saturating_sub(4),
             "invalid registry offset"
@@ -202,6 +202,11 @@ impl Reader {
         ensure!(len <= self.end - pos - 4, "invalid registry frame length");
         ensure!(len + 4 <= *remaining, "registry read exceeds byte limit");
         *remaining -= len + 4;
+        Ok(len)
+    }
+
+    pub fn read<T: DeserializeOwned>(&mut self, pos: u64, remaining: &mut u64) -> Result<T> {
+        let len = self.frame_len(pos, remaining)?;
         self.buf.resize(len as usize, 0);
         self.input.read_exact(&mut self.buf)?;
         self.pos += len;
@@ -209,11 +214,70 @@ impl Reader {
         ensure!(rest.is_empty(), "trailing bytes in registry frame");
         Ok(obj)
     }
+
+    pub fn visit_rules(
+        &mut self,
+        pos: u64,
+        rows: u64,
+        mut limit: u64,
+        visit: impl FnMut(u64),
+    ) -> Result<()> {
+        let len = self.frame_len(pos, &mut limit)?;
+        let mut frame = self.input.by_ref().take(len);
+        let result = visit_prefix(&mut frame, rows, visit);
+        self.pos += len - frame.limit();
+        result
+    }
+}
+
+// VLEANRG1 puts Term.rules first. Decode directly out of the reader buffer
+// and let Postcard handle a varint that might cross a buffer boundary.
+fn visit_prefix(input: &mut impl BufRead, mut rows: u64, mut visit: impl FnMut(u64)) -> Result<()> {
+    let (count, _) = postcard::from_io::<u64, _>((&mut *input, &mut []))?;
+    ensure!(count == rows, "wrong registry row count");
+    while rows != 0 {
+        let mut bytes = input.fill_buf()?;
+        let len = bytes.len();
+        if len < 10 {
+            let (id, _) = postcard::from_io::<u64, _>((&mut *input, &mut []))?;
+            visit(id);
+            rows -= 1;
+            continue;
+        }
+        while bytes.len() >= 10 && rows != 0 {
+            let (id, rest) = postcard::take_from_bytes(bytes)?;
+            visit(id);
+            rows -= 1;
+            bytes = rest;
+        }
+        let used = len - bytes.len();
+        input.consume(used);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rule_prefix_is_bounded_even_across_buffer_refills() -> Result<()> {
+        let ids = [0, 1, 128, u64::MAX, 1, 1 << 44, 99];
+        let encoded = postcard::to_stdvec(&ids.to_vec())?;
+        let n = ids.len() as u64;
+        for size in 1..=encoded.len() {
+            let mut reader = BufReader::with_capacity(size, encoded.as_slice());
+            let mut out = Vec::new();
+            visit_prefix(&mut reader, n, |id| out.push(id))?;
+            assert_eq!(out, ids);
+        }
+        for end in 0..encoded.len() {
+            assert!(visit_prefix(&mut &encoded[..end], n, |_| {}).is_err());
+        }
+        assert!(visit_prefix(&mut encoded.as_slice(), n + 1, |_| unreachable!()).is_err());
+        Ok(())
+    }
+
     #[test]
     fn collisions_compare_bytes_before_and_after_spill() -> Result<()> {
         let path = std::env::temp_dir().join(format!("vlean-spill-{}", std::process::id()));

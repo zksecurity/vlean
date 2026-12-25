@@ -15,20 +15,26 @@ fn main() -> Result<()> {
         .iter()
         .position(|root| root.names.contains(&args[1]))
         .ok_or_eyre("unknown declaration")?;
-    let wanted: FxHashSet<_> = reg.rule_ids(target, limit)?.into_iter().collect();
+    let mut wanted = FxHashSet::default();
+    reg.visit_rule_ids(target, limit, |id| {
+        wanted.insert(id);
+    })?;
     let mut shared = FxHashSet::default();
+    let mut common = FxHashSet::default();
     let mut peers = Vec::new();
     for i in 0..reg.roots().len() {
         if i == target {
             continue;
         }
-        let mut common = reg.rule_ids(i, limit)?;
-        common.retain(|id| wanted.contains(id));
+        common.clear();
+        reg.visit_rule_ids(i, limit, |id| {
+            if wanted.contains(&id) {
+                common.insert(id);
+            }
+        })?;
         if !common.is_empty() {
-            common.sort_unstable();
-            common.dedup();
             peers.push((common.len(), i));
-            shared.extend(common);
+            shared.extend(common.iter().copied());
         }
     }
     println!(

@@ -93,6 +93,11 @@ impl Recorder {
         ))
     }
 
+    /// SHA-256 of the exact input bytes read by [`Self::load`].
+    pub fn input_sha256(&self) -> [u8; 32] {
+        self.input_sha256
+    }
+
     pub fn declarations(&self) -> &[Declaration] {
         &self.decls
     }

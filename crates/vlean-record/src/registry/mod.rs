@@ -188,6 +188,24 @@ impl Registry {
         Ok(self.term(i, &mut byte_limit)?.rules)
     }
 
+    /// Stream the prefix of a term containing its rule IDs, repetitions included.
+    /// The byte limit covers the entire term frame. Only use these IDs as hints.
+    /// This skips the local store layout and does not check the referenced nodes.
+    pub fn visit_rule_ids(
+        &mut self,
+        i: usize,
+        byte_limit: u64,
+        visit: impl FnMut(u64),
+    ) -> Result<()> {
+        let root = self
+            .directory
+            .roots
+            .get(i)
+            .ok_or_eyre("unit outside registry")?;
+        self.reader
+            .visit_rules(root.pos, root.rows, byte_limit, visit)
+    }
+
     /// Rebuild one untrusted certificate under a cumulative encoded byte limit.
     /// Replay and check the statement before accepting any derivation.
     pub fn read(&mut self, i: usize, mut byte_limit: u64) -> Result<Derivation> {
