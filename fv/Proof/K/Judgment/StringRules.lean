@@ -135,7 +135,8 @@ theorem of_masked {allow : Nat → Bool} (routing : Routing key params pvs trace
     (declarationReads : Stuck.RankedDeclarations (masked Γ allow) d events limit)
     (universes : RedProj.ReadsUniverseCount (masked Γ allow).2.toDeclarations d events)
     (levelInst : Constants.ReadsLInstS d traces events)
-    (declarations : Constants.ReadsConstType key params pvs traces events d (masked Γ allow) limit)
+    (declarations : Constants.ReadsConstType key params pvs traces events d (masked Γ allow)
+      limit)
     (inst : Application.ReadsInst d traces events)
     (projection : Projection.checkInventory key = true)
     (levelEq : Arrays.Equality.checkInventory key = true)
@@ -200,8 +201,8 @@ theorem red {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat}
   obtain ⟨_, routing, reads, spines, gets, concat, tails, predicates, levelInst, declarations,
     universes, rules, decl, _, _, _, _⟩ := g
   rcases red_register provider selected with register | register
-  · exact red_proj_string_row inventory routing (reads.mono lt.le) spines gets (declarations.mono lt.le)
-      universes (decl.mono lt.le) provider selected register ih
+  · exact red_proj_string_row inventory routing (reads.mono lt.le) spines gets
+      (declarations.mono lt.le) universes (decl.mono lt.le) provider selected register ih
   · exact red_iota_string_row inventory routing (reads.mono lt.le) spines concat apps former
       (Projection.readsPiTail reads.store tails) predicates levelInst
       (declarations.mono lt.le) (rules.mono lt.le) (decl.mono lt.le)
