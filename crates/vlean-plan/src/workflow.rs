@@ -86,10 +86,7 @@ pub(crate) fn recorded_graph(run: &Path) -> Result<Option<(PathBuf, [u8; 32])>> 
         return Ok(None);
     }
     let binding: Binding = read(&path)?;
-    Ok(binding
-        .registry
-        .filter(|_| binding.record_rows.is_none())
-        .map(|r| (r.path, r.sha256)))
+    Ok(binding.registry.map(|r| (r.path, r.sha256)))
 }
 
 struct ExportInput {

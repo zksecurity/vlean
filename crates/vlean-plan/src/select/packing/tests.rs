@@ -440,3 +440,47 @@ fn nested_admission_intervals_survive_joint_lowering() -> Result<()> {
     src.check_exports(&all, checked.exports.iter().map(super::super::core))?;
     Ok(())
 }
+
+#[test]
+fn export_order_selections_still_use_the_pinned_graph() -> Result<()> {
+    let tmp = Scratch::new("ordered")?;
+    let input = fixture("PhaseA.ndjson");
+    let path = tmp.registry(&input, "phase.vreg", 2)?;
+    let budget = Budget {
+        rows: 256,
+        memory_mib: 2048,
+    };
+    for mut selection in [
+        Selection {
+            first: Some(3),
+            ..Default::default()
+        },
+        Selection {
+            names: HashSet::from(["useAxiom".to_owned()]),
+            ..Default::default()
+        },
+        Selection {
+            record_rows: Some(100),
+            ..Default::default()
+        },
+    ] {
+        let baseline = planned(&input, budget, &selection)?;
+        selection.registry = Some(path.clone());
+        let plan = planned(&input, budget, &selection)?;
+        assert_eq!(plan.inventory.covered, baseline.inventory.covered);
+        selection.registry_checksum = Some([0; 32]);
+        let error = planned(&input, budget, &selection).unwrap_err();
+        assert!(format!("{error:#}").contains("changed since"));
+    }
+    let limited = planned(
+        &input,
+        budget,
+        &Selection {
+            registry: Some(path),
+            record_rows: Some(1),
+            ..Default::default()
+        },
+    )?;
+    assert!(!limited.inventory.excluded.is_empty());
+    Ok(())
+}

@@ -425,6 +425,20 @@ pub(super) fn assemble(
         boundary: None,
     };
     for &i in indices {
+        // Decoding materializes the entire input unit before merging any
+        // of its nodes. Respect the planner's live-row limit on that input
+        // too. An oversized singleton can be retried under a larger lease.
+        if let Some(max) = limit {
+            let root = registry
+                .roots()
+                .get(i)
+                .ok_or_eyre("unit outside registry")?;
+            if root.rows > max as u64 {
+                return Err(
+                    BudgetLimit(format!("registry unit {i} exceeds {max} rule rows")).into(),
+                );
+            }
+        }
         let unit = registry.read(i, TERM_LIMIT)?;
         index
             .append(&mut out, unit, limit)

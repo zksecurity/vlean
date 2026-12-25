@@ -2706,13 +2706,11 @@ pub(super) fn plan(
     let mut groups = ranges(&units, budget, selection);
     let mut packed = false;
     if let Some(path) = &selection.registry {
-        if selection.first.is_some()
-            || !selection.names.is_empty()
-            || selection.record_rows.is_some()
+        let mut registry = super::packing::open(path, selection.registry_checksum, &src)?;
+        if selection.first.is_none()
+            && selection.names.is_empty()
+            && selection.record_rows.is_none()
         {
-            eprintln!("the registry is unused: this selection keeps export order");
-        } else {
-            let mut registry = super::packing::open(path, selection.registry_checksum, &src)?;
             if let Some(regrouped) = super::packing::groups(
                 &mut registry,
                 selection,
@@ -2724,10 +2722,10 @@ pub(super) fn plan(
                 groups = regrouped;
                 packed = true;
             }
-            // Keep the checked file open for assembly, even when packing
-            // keeps the original groups. Reads use positional I/O after fork.
-            src.registry = Some(registry);
         }
+        // Keep the checked file open for assembly, even for selections
+        // in export order. Reads use positional I/O after fork.
+        src.registry = Some(registry);
     }
     #[cfg(test)]
     if let Some(proposal) = &selection.proposal {
