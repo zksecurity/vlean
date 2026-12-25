@@ -1,3 +1,4 @@
+import Proof.EndToEnd.Readback.Reserved.Address
 import Proof.EndToEnd.Readback.Reserved.Names
 import Proof.EndToEnd.Readback.Recursors.Assignment
 import Proof.K.History.Evidence.Retention
@@ -156,5 +157,18 @@ theorem assign (key : OracleCircuit) (setup : K.History.Setup params log)
   · exact fun _ _ _ h => root.recursor setup.good setup.functional h
   · exact fun n _ h => wanted setup reads (.inl ⟨n, h, rfl⟩)
   · exact fun _ h => wanted setup reads (.inr ⟨h, rfl⟩)
+
+theorem readable_of_setup (replay : ExportCore.SetupReplay arena params log) (good : ¬Bad log) :
+    Readable arena log := by
+  intro d a h
+  rcases h with ⟨i, mem, rfl⟩|⟨opened, rfl⟩
+  · exact read replay good i a mem
+  · exact syntax_missing replay good opened
+
+theorem assignment_of_setup (key : OracleCircuit) (setup : K.History.Setup params log)
+    (replay : ExportCore.SetupReplay arena params log) :
+    ∃ ids : Assignment, ids.slot = addressSlot ∧ Retains key params ids log ∧
+      Pins.Named params ids ∧ Linked log ids ∧ Extended arena log ids :=
+  assign key setup replay (readable_of_setup replay setup.good)
 
 end VLean.EndToEnd.ReservedNames
