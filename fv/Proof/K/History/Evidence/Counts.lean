@@ -26,9 +26,15 @@ theorem CountAt.tag (good : ¬Bad log) (a : CountAt ids log c n) :
   rw [Slot.Kind.tag, blocks_of_absorb good opened]
   rfl
 
-theorem Evidence.declared (h : Evidence ids log ds) (good : ¬Bad log)
-    (ok : Admitted ids log ds Γ) (read : CountAt ids log c n) (typed : HasType Γ c) :
-    ∃ ty, GroupedExport.Declared ds c n ty := by
+open FamilySoundness.NestedSourceEnv (Origin)
+
+inductive GroupedAt (ds : List Declaration) (c : Nat) : Prop
+  | entry {B e} (origin : Origin ds B) (hit : e ∈ B.entries) (idx : e.constant.index = c)
+  | aux {p a} (mem : Declaration.nested p ∈ ds) (hit : a ∈ p.auxiliary) (idx : a.constant.index = c)
+
+theorem Admitted.groupedAt (ok : Admitted ids log ds Γ)
+    (good : ¬Bad log) (tagged : Slot.Kind.tag log (ids.address c) = 54) (typed : HasType Γ c) :
+    GroupedAt ds c := by
   obtain ⟨name, entry⟩ := (typeInHistory ok.reaches c).mp typed
   obtain ⟨d, mem, item⟩ := List.mem_flatMap.mp entry
   have bound := ok.recorded.bound mem
@@ -37,7 +43,7 @@ theorem Evidence.declared (h : Evidence ids log ds) (good : ¬Bad log)
     obtain ⟨addr, binding⟩ := bound
     simp only [Declaration.constants, List.mem_singleton, Prod.mk.injEq] at item
     have eq : c = ids.slot addr := item.1.trans binding.index
-    have tag := read.tag good
+    have tag := tagged
     obtain ⟨_, _, _, _, opened, _⟩ := binding.fields
     rw [eq, ids.address_slot, Slot.Kind.tag, blocks_of_absorb good opened] at tag
     change Point.tag p.value = 54 at tag
@@ -46,26 +52,36 @@ theorem Evidence.declared (h : Evidence ids log ds) (good : ¬Bad log)
     obtain ⟨addr, index, _, _, opened⟩ := bound
     simp only [Declaration.constants, List.mem_singleton, Prod.mk.injEq] at item
     have eq : c = ids.slot addr := item.1.trans index
-    have tag := read.tag good
+    have tag := tagged
     rw [eq, ids.address_slot, Slot.Kind.tag, blocks_of_absorb good opened] at tag
     exact absurd tag (by decide : (56 : F) ≠ 54)
   | family B =>
     obtain ⟨e, hit, eq⟩ := List.mem_map.mp item
     have idx : e.constant.index = c := congrArg Prod.fst eq
-    exact ⟨_, .family B e mem hit idx ((h.ordinary mem).counts e hit |>.unique good
-      (idx.symm ▸ read)) rfl⟩
+    exact .entry (.inl mem) hit idx
   | nested p =>
     simp only [Declaration.constants, Core.Families.Nested.PublicBlock.constants, List.map_append,
       List.mem_append, List.map_map] at item
     rcases item with former | aux
     · obtain ⟨e, hit, eq⟩ := List.mem_map.mp former
       have idx : e.constant.index = c := congrArg Prod.fst eq
-      exact ⟨_, .nested p e mem hit idx ((h.nested mem).original.counts e hit |>.unique good
-        (idx.symm ▸ read)) rfl⟩
+      exact .entry (.inr ⟨p, mem, rfl⟩) hit idx
     · obtain ⟨a, hit, eq⟩ := List.mem_map.mp aux
       have idx : a.constant.index = c := congrArg Prod.fst eq
-      exact ⟨_, .auxiliary p a mem hit idx ((h.nested mem).auxiliary a hit |>.unique good
-        (idx.symm ▸ read)) rfl⟩
+      exact .aux mem hit idx
+
+theorem Evidence.declared (h : Evidence ids log ds) (good : ¬Bad log)
+    (ok : Admitted ids log ds Γ) (read : CountAt ids log c n) (typed : HasType Γ c) :
+    ∃ ty, GroupedExport.Declared ds c n ty := by
+  cases ok.groupedAt good (read.tag good) typed with
+  | @entry B e orig hit idx =>
+    have eq := ((h.origin orig).counts e hit).unique good (idx.symm ▸ read)
+    rcases orig with mem | ⟨p, mem, rfl⟩
+    · exact ⟨_, .family B e mem hit idx eq rfl⟩
+    · exact ⟨_, .nested p e mem hit idx eq rfl⟩
+  | @aux p a mem hit idx =>
+    exact ⟨_, .auxiliary p a mem hit idx ((h.nested mem).auxiliary a hit |>.unique good
+      (idx.symm ▸ read)) rfl⟩
 
 namespace Batch
 variable (b : Batch key params log) (ids : Assignment)
