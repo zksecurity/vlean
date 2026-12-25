@@ -442,8 +442,7 @@ mod tests {
         let expected =
             circuit.compact_traces_profiled(certificate()?, &vk, RangeTables::Device, |_| ())?;
         let expander = Expander::new(Programs::new(&circuit, &vk)?, &ctx)?;
-        let mut inputs =
-            compact::build(&circuit, expander.programs(), certificate()?, &vk, |_| ())?;
+        let inputs = compact::build(&circuit, expander.programs(), certificate()?, &vk, |_| ())?;
         let (airs, requests) = expander.assign(expander.expand(&inputs, &ctx)?, &vk, &ctx)?;
         let rows = |requests: &Option<PoseidonRequests>| {
             requests.as_ref().map(|requests| requests.rows().to_vec())
@@ -462,20 +461,15 @@ mod tests {
             .wrap_err_with(|| format!("AIR {air}"))?;
         }
 
-        // Without the store of axiom sets, the lookups of the empty set have no provider.
-        let first = inputs.tables.len() - 1;
-        for skipped in 0..=first {
-            let table = inputs.tables.remove(skipped);
-            let result = expander.assign(expander.expand(&inputs, &ctx)?, &vk, &ctx);
-            if let Err(error) = result {
-                ensure!(
-                    error.to_string().contains("missing a provider"),
-                    "{error:#}"
-                );
-                return Ok(());
-            }
-            inputs.tables.insert(skipped, table);
+        // Hash requests have no provider among these tables.
+        let mut programs = Programs::new(&circuit, &vk)?;
+        for lookup in &mut programs.lookups {
+            lookup.balanced = 0;
         }
-        Err(eyre!("every table is dispensable"))
+        let expander = Expander::new(programs, &ctx)?;
+        let result = expander.assign(expander.expand(&inputs, &ctx)?, &vk, &ctx);
+        let error = result.map(drop).unwrap_err().to_string();
+        ensure!(error.contains("missing a provider"), "{error}");
+        Ok(())
     }
 }
