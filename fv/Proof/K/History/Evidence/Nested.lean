@@ -26,7 +26,7 @@ variable {key : OracleCircuit} {params : Array F} {log : Log} (b : Batch key par
   (ids : Assignment) {H : Header.Tables} {r : Frame} {j : Nat}
 
 /-- A universe count read from the slot record holds for the index of the slot. -/
-theorem count_of_slot (layout : Layout key) (setup : Setup params log)
+theorem count_of_publication (layout : Layout key) (setup : Setup params log)
     (interfaces : Slot.FamilyIds.Checks key) (arities : Slot.checkImportArities key = true)
     {id kind arity type rank : F} {name address : Digest}
     (record : Publication.SlotAt b.events id kind arity type rank name address)
@@ -80,7 +80,7 @@ theorem nested_count (inv : Publication.checkInventory key = true)
   obtain ⟨kind', arity', _, _, entry', record, _⟩ :=
     (b.nested_published ids layout setup row base inv entry).entry
   obtain ⟨rfl, rfl, member⟩ := entry_columns entry entry'
-  exact b.count_of_slot ids layout setup interfaces arities record member
+  exact b.count_of_publication ids layout setup interfaces arities record member
 
 include checks
 
