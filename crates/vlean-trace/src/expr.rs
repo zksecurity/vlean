@@ -207,6 +207,11 @@ impl Store {
         }
     }
 
+    /// The imported nodes. Rolling back into them replaces the shared allocation.
+    pub(crate) fn input(&self) -> &Arc<Vec<ExprNode>> {
+        &self.nodes.input
+    }
+
     pub(crate) fn retention_stamp(&self) -> ArenaRetention {
         ArenaRetention {
             store: self.retention_token.clone(),

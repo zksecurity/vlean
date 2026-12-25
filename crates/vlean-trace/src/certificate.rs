@@ -14,6 +14,8 @@ use std::{
 };
 use vlean_cert::{self as c, schema::FieldType, Field};
 use vlean_hash as h;
+mod cache;
+pub use cache::DerivationCache;
 impl From<h::HashError> for KernelError {
     fn from(e: h::HashError) -> Self {
         Self::operational(e.to_string())
@@ -59,6 +61,8 @@ pub(crate) struct BlockOpening {
 #[derive(Clone, Default)]
 pub struct Boundary {
     entries: Arc<FxHashMap<N, Addressed>>,
+    /// Identifies the export. Its constants keep their addresses in every clone.
+    export: Arc<()>,
 }
 impl Boundary {
     pub fn from_export(
@@ -127,6 +131,7 @@ impl Boundary {
         }
         Ok(Self {
             entries: Arc::new(entries),
+            export: Arc::default(),
         })
     }
     fn get(&self, n: N) -> R<&Addressed> {
@@ -453,6 +458,9 @@ struct Materializer<'a> {
     level_digests: FxHashMap<(L, Scope), h::Digest>,
     active: FxHashSet<(E, Scope)>,
     nested: &'a [NestedAdmission],
+    /// Digests from earlier certificates, and the number there of each context here.
+    cache: Option<&'a mut cache::Digests>,
+    cached_scopes: Vec<Option<u32>>,
 }
 fn integer_field(row: &c::RuleInstance, name: &str) -> u64 {
     let Field::Integer(n) = row.fields[name] else {
@@ -477,6 +485,14 @@ impl<'a> Materializer<'a> {
                 }
             }
         }
+        self
+    }
+
+    fn with_cache(mut self, cache: Option<&'a mut DerivationCache>) -> Self {
+        self.cache = cache.map(|cache| {
+            cache.digests.prepare(self.env, self.b);
+            &mut cache.digests
+        });
         self
     }
 
@@ -540,6 +556,8 @@ impl<'a> Materializer<'a> {
             level_digests: Default::default(),
             active: Default::default(),
             nested: &[],
+            cache: None,
+            cached_scopes: vec![],
         }
     }
     fn scope(&mut self, scope: &[N]) -> Scope {
@@ -861,12 +879,25 @@ impl<'a> Materializer<'a> {
         self.level_digests.insert((l, scope), d);
         Ok(d)
     }
+    /// The number of a context in the cache, looked up once for each certificate.
+    fn cached_scope(&mut self, scope: Scope) -> Option<u32> {
+        let cache = self.cache.as_mut()?;
+        if self.cached_scopes.len() <= scope {
+            self.cached_scopes.resize(self.scopes.len(), None);
+        }
+        let id = &mut self.cached_scopes[scope];
+        Some(*id.get_or_insert_with(|| cache.scope(&self.scopes[scope])))
+    }
     fn digest(&mut self, e: E, scope: Scope) -> R<h::Digest> {
         let (b, store) = (self.b, &self.env.store);
         let scope = if store.has_lparam(e) { scope } else { CLOSED };
         let key = (e, scope);
         if let Some(d) = self.digests.get(&key) {
             return Ok(*d);
+        }
+        let cached = self.cached_scope(scope);
+        if let Some(d) = cached.and_then(|scope| self.cache.as_ref()?.get(e, scope)) {
+            return Ok(d);
         }
         let d = match store.node(e) {
             KExpr::BVar(i) => h::expr_bvar(u64::from(i))?,
@@ -897,6 +928,9 @@ impl<'a> Materializer<'a> {
             KExpr::StrLit(i) => h::expr_str(&store.strs[i as usize])?,
         };
         self.digests.insert(key, d);
+        if let (Some(cache), Some(scope)) = (&mut self.cache, cached) {
+            cache.insert(e, scope, d);
+        }
         Ok(d)
     }
     fn slot(&mut self, n: N) -> R<u64> {
@@ -992,7 +1026,13 @@ impl<'a> Materializer<'a> {
         } else {
             None
         };
-        let value_hash = raw_value.map(|e| self.digest(e, scope)).transpose()?;
+        // A theorem's address commits to its statement alone.
+        let value_hash = match c.kind {
+            ConstKind::Def { value, .. } | ConstKind::Opaque { value } => {
+                Some(self.digest(value, scope)?)
+            }
+            _ => None,
+        };
         let u = c.lparams.len() as u64;
         let mut fields = c::Fields::from([
             ("u".into(), Field::Integer(u)),
@@ -2019,6 +2059,30 @@ pub fn emit_batch_with_usage<'a>(
     max_rows: Option<usize>,
     progress: Option<&std::sync::atomic::AtomicUsize>,
 ) -> Result<c::Certificate, BatchEmissionFailure> {
+    emit_with_cache(env, boundary, units, max_rows, progress, None)
+}
+
+/// Emit a batch as `emit_batch_with_usage` does, reusing work that earlier calls left in the
+/// cache. Every unit still passes its own native check.
+pub fn emit_batch_cached<'a>(
+    env: &mut Env,
+    boundary: &mut Boundary,
+    units: impl IntoIterator<Item = &'a Declaration>,
+    max_rows: Option<usize>,
+    progress: Option<&std::sync::atomic::AtomicUsize>,
+    cache: &mut DerivationCache,
+) -> Result<c::Certificate, BatchEmissionFailure> {
+    emit_with_cache(env, boundary, units, max_rows, progress, Some(cache))
+}
+
+fn emit_with_cache<'a>(
+    env: &mut Env,
+    boundary: &mut Boundary,
+    units: impl IntoIterator<Item = &'a Declaration>,
+    max_rows: Option<usize>,
+    progress: Option<&std::sync::atomic::AtomicUsize>,
+    cache: Option<&mut DerivationCache>,
+) -> Result<c::Certificate, BatchEmissionFailure> {
     let _progress = crate::emission::observe_live_rows(progress);
     let cp = env.store.checkpoint();
     let names = env.names.len();
@@ -2049,6 +2113,7 @@ pub fn emit_batch_with_usage<'a>(
         let events = batch.recording.take_events_for_materialization();
         let result = Materializer::from_events(env, &batch.recording, &batch.boundary, &events)
             .with_nested(&batch.nested)
+            .with_cache(cache)
             .finish_events(&batch.exports, events.into_iter());
         #[cfg(feature = "recorder-metrics")]
         crate::emission::metrics::update(|m| m.materialize_ns += start.elapsed().as_nanos() as u64);
@@ -2104,6 +2169,7 @@ mod boundary_tests {
         let entries = [1, 2].map(|name| (name, entry(name)));
         let shared = Boundary {
             entries: Arc::new(entries.into_iter().collect()),
+            export: Arc::default(),
         };
         let mut other = shared.clone();
         other.forget(3..5);
