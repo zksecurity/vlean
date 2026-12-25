@@ -113,10 +113,51 @@ impl Hash for Fact {
 /// A projected field that refers to a kernel object.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Object {
-    name: &'static str,
-    sort: Sort,
+    pub name: &'static str,
+    pub sort: Sort,
     /// Whether the field is read in the source universe scope of its rule.
-    source: bool,
+    pub source: bool,
+}
+
+impl Object {
+    /// The field `name` of a rule, if it refers to a kernel object.
+    fn of(schema: &vlean_cert::schema::RuleSchema, name: &'static str) -> Option<Self> {
+        let sort = match schema.fields.get(name)? {
+            FieldType::Expression => Sort::Expr,
+            FieldType::Level => Sort::Level,
+            FieldType::ExpressionArray => Sort::ExprArray,
+            FieldType::LevelArray => Sort::LevelArray,
+            _ => return None,
+        };
+        // Only a field in the source scope needs that scope to be present.
+        let probe = RecordedRule {
+            instance: RuleInstance {
+                rule: schema.rule.clone(),
+                fields: Default::default(),
+                rank: None,
+            },
+            scope: Default::default(),
+            source_scope: None,
+        };
+        let source = probe.field_scope(name).is_err();
+        Some(Self { name, sort, source })
+    }
+
+    /// All such fields of a rule in the catalog, in name order.
+    pub fn all(rule: &str) -> &'static [Self] {
+        static ALL: OnceLock<FxHashMap<&str, Box<[Object]>>> = OnceLock::new();
+        let all = ALL.get_or_init(|| {
+            let rules = vlean_cert::schema::catalog().rules.iter();
+            rules
+                .map(|schema| {
+                    let names = schema.fields.keys();
+                    let objects = names.filter_map(|name| Self::of(schema, name)).collect();
+                    (schema.rule.as_str(), objects)
+                })
+                .collect()
+        });
+        &all[rule]
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -180,32 +221,17 @@ impl Plan {
     }
 
     fn arg(schema: &vlean_cert::schema::RuleSchema, name: &'static str) -> Arg {
-        let sort = match schema.fields.get(name) {
-            Some(FieldType::Expression) => Sort::Expr,
-            Some(FieldType::Level) => Sort::Level,
-            Some(FieldType::ExpressionArray) => Sort::ExprArray,
-            Some(FieldType::LevelArray) => Sort::LevelArray,
-            Some(_) => return Arg::Plain(name),
-            None => {
-                return match (name.split_once('+'), Term::new(name)) {
-                    (Some((a, b)), _) => Arg::Sum(Term::new(a), Term::new(b)),
-                    (None, Term::Literal(n)) => Arg::Literal(n),
-                    (None, Term::Field(name)) => Arg::Plain(name),
-                }
-            }
-        };
-        // Only a field in the source scope needs that scope to be present.
-        let probe = RecordedRule {
-            instance: RuleInstance {
-                rule: schema.rule.clone(),
-                fields: Default::default(),
-                rank: None,
-            },
-            scope: Default::default(),
-            source_scope: None,
-        };
-        let source = probe.field_scope(name).is_err();
-        Arg::Object(Object { name, sort, source })
+        if let Some(object) = Object::of(schema, name) {
+            return Arg::Object(object);
+        }
+        if schema.fields.contains_key(name) {
+            return Arg::Plain(name);
+        }
+        match (name.split_once('+'), Term::new(name)) {
+            (Some((a, b)), _) => Arg::Sum(Term::new(a), Term::new(b)),
+            (None, Term::Literal(n)) => Arg::Literal(n),
+            (None, Term::Field(name)) => Arg::Plain(name),
+        }
     }
 
     fn of(rule: &str) -> Option<&'static Self> {
@@ -410,6 +436,36 @@ mod tests {
             .map(|name| (*name).to_owned())
             .collect::<Vec<_>>();
         emit_selected(env, units, boundary, &names).unwrap()
+    }
+
+    #[test]
+    fn the_objects_of_a_rule_are_its_typed_fields_in_their_own_scopes() {
+        for schema in &vlean_cert::schema::catalog().rules {
+            let row = RecordedRule {
+                instance: RuleInstance {
+                    rule: schema.rule.clone(),
+                    fields: Default::default(),
+                    rank: None,
+                },
+                scope: vec![1],
+                source_scope: Some(vec![2]),
+            };
+            let mut objects = Object::all(&schema.rule).iter();
+            for (name, ty) in &schema.fields {
+                let sort = match ty {
+                    FieldType::Expression => Sort::Expr,
+                    FieldType::Level => Sort::Level,
+                    FieldType::ExpressionArray => Sort::ExprArray,
+                    FieldType::LevelArray => Sort::LevelArray,
+                    _ => continue,
+                };
+                let object = objects.next().unwrap();
+                assert_eq!((object.name, object.sort), (name.as_str(), sort));
+                let scope = if object.source { [2] } else { [1] };
+                assert_eq!(row.field_scope(name).unwrap(), scope);
+            }
+            assert!(objects.next().is_none(), "{}", schema.rule);
+        }
     }
 
     #[test]

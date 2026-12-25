@@ -44,10 +44,10 @@ pub(crate) struct Inputs<'a> {
 
 /// An open input packed into one word: two bits of sort, thirty of scope index, then the handle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-struct Key(u64);
+pub(super) struct Key(u64);
 
 impl Key {
-    fn new(sort: Sort, raw: u64, scope: u32) -> Self {
+    pub fn new(sort: Sort, raw: u64, scope: u32) -> Self {
         // Expression and level handles are 32 bits wide; only an array index could be longer.
         let raw = match sort {
             Sort::Expr | Sort::Level => raw as u32,

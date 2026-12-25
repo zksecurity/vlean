@@ -1,10 +1,9 @@
 use super::*;
 use crate::expr::Store;
-use identity::Sort;
+use identity::{Key, Sort};
 use indexmap::IndexSet;
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 use std::cell::RefCell;
-use vlean_cert::schema::FieldType;
 
 /// An interned sorted set of arena handles or names; zero is the empty set.
 type SetId = u32;
@@ -378,25 +377,34 @@ impl Recording {
         with_supports(&tc.env.store, |supports| {
             let mut pass = Validation::new(self, tc, supports);
             let mut checked = FxHashSet::default();
+            // Consecutive events mostly share their contexts.
+            let mut last = [None; 2];
             for event in events {
-                let schema = vlean_cert::schema::catalog()
-                    .rule(&event.instance.rule)
-                    .unwrap();
-                for (name, ty) in &schema.fields {
-                    let scope = event.field_scope(name)?;
-                    let sort = match ty {
-                        FieldType::Expression => Sort::Expr,
-                        FieldType::Level => Sort::Level,
-                        FieldType::ExpressionArray => Sort::ExprArray,
-                        FieldType::LevelArray => Sort::LevelArray,
-                        _ => continue,
+                let mut values = event.instance.fields.iter();
+                for object in providers::Object::all(&event.instance.rule) {
+                    let scope = match object.source {
+                        true => event.source_scope.as_deref().ok_or_else(|| {
+                            KernelError::operational("missing source parameter scope".into())
+                        })?,
+                        false => &event.scope,
                     };
-                    let Field::Integer(id) = event.instance.fields[name] else {
+                    let (_, value) = values
+                        .find(|(name, _)| *name == object.name)
+                        .expect("checked rule shape");
+                    let Field::Integer(id) = *value else {
                         continue;
                     };
-                    let scope = pass.scope(scope);
-                    if checked.insert((sort, id, scope)) {
-                        pass.field(sort, id, scope)?;
+                    let scope = match last[usize::from(object.source)] {
+                        Some((known, index)) if known == scope => index,
+                        _ => {
+                            let index = pass.scope(scope);
+                            last[usize::from(object.source)] = Some((scope, index));
+                            index
+                        }
+                    };
+                    let key = Key::new(object.sort, id, scope as u32);
+                    if checked.insert(key) {
+                        pass.field(object.sort, id, scope)?;
                     }
                 }
             }
