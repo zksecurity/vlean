@@ -13,7 +13,7 @@ fn maximum_tied(row: &[F], col: usize) -> bool {
     row[128 + limb] == rhs
 }
 
-// Four active-path exceptions. The fixture fixes the exact row and column layout.
+// Four active-path exceptions. The fixture fixes the column layout.
 fn active_exception(label: &str, col: usize, replacement: F, row: &[F]) -> bool {
     match (label, col) {
         // The selected kind has difference zero, so its inverse is arbitrary.
@@ -140,27 +140,35 @@ fn single_cell_mutations_stay_within_reviewed_exceptions() {
         unreachable!()
     };
     let kind = spec.input_column("kind").unwrap();
-    for (traces, r, label, k) in [
-        (&phase, 7, "APP", APP),
-        (&phase, 0, "CONST", CONST),
-        (&phase, 16, "FVAR", FVAR),
-        (&init, 177, "LAM-closed", LAM),
-        (&phase, 3, "LAM-open", LAM),
-        (&phase, 29, "PAD", 0),
-        (&phase, 17, "PI-closed", PI),
-        (&phase, 1, "PI-open", PI),
+    // Sharing a binder can move the first occurrence of an expression.
+    // Select the same eight cases by their active constraints.
+    for (traces, label, k) in [
+        (&phase, "APP", APP),
+        (&phase, "CONST", CONST),
+        (&phase, "FVAR", FVAR),
+        (&init, "LAM-closed", LAM),
+        (&phase, "LAM-open", LAM),
+        (&phase, "PAD", 0),
+        (&phase, "PI-closed", PI),
+        (&phase, "PI-open", PI),
     ] {
         let t = traces[air].as_ref().unwrap();
         let width = t.matrix.width;
         assert_eq!(width, 166);
-        let row = &t.matrix.values[r * width..(r + 1) * width];
-        assert_eq!(row[0], F::from_bool(label != "PAD"));
-        if label != "PAD" {
-            assert_eq!(row[kind], F::from_u32(k));
-        }
-        if matches!(k, LAM | PI) {
-            assert_eq!(row[136] == F::ZERO, label.ends_with("closed"));
-        }
+        let r = t
+            .matrix
+            .values
+            .chunks_exact(width)
+            .position(|row| {
+                if label == "PAD" {
+                    return row[0] == F::ZERO;
+                }
+                row[0] == F::ONE
+                    && row[kind] == F::from_u32(k)
+                    && (!matches!(k, LAM | PI)
+                        || (row[136] == F::ZERO) == label.ends_with("closed"))
+            })
+            .unwrap_or_else(|| panic!("missing expression-2 fixture for {label}"));
         sweep(&m, traces, air, r, label);
     }
     let imports = fixture(1);
