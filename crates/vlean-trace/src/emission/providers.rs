@@ -304,34 +304,44 @@ impl Recording {
         )
     }
 
-    /// An earlier `DefEq(a, b)` provider and whether it holds in eager mode. A strict one is
-    /// preferred; `strict` asks for nothing else.
+    /// Reuse a direct provider first. A proof in the other direction
+    /// needs just one symmetry row, even if the original comparison took
+    /// many reductions. Never weaken the requested evaluation mode.
     pub(super) fn prior_equality(
         &mut self,
-        tc: &TypeChecker<'_>,
+        tc: &mut TypeChecker<'_>,
         a: E,
         b: E,
-        strict: bool,
+        eager: bool,
     ) -> R<Option<(u64, bool)>> {
         if !self.certificate {
             return Ok(None);
         }
         let (x, y) = (self.expression_id(tc, a)?, self.expression_id(tc, b)?);
-        let mut provider = None;
-        for mode in [1, 0] {
-            if mode == 1 || !strict {
-                if let Some(rank) = self.providers.rank(&Fact::of(Bus::DEF_EQ, &[x, y, mode])) {
-                    provider = Some((rank, mode == 1));
+        for (lhs, rhs, i, j) in [(a, b, x, y), (b, a, y, x)] {
+            for mode in [1, 0] {
+                if mode == 0 && eager {
                     break;
                 }
+                let Some(rank) = self.providers.rank(&Fact::of(Bus::DEF_EQ, &[i, j, mode])) else {
+                    continue;
+                };
+                self.fvb(tc, a)?;
+                self.fvb(tc, b)?;
+                Self::operation_scope(tc, &[a, b], &[], Some(&self.scope))?;
+                let strict = mode == 1;
+                if strict {
+                    self.mark_strict(lhs, rhs, rank);
+                }
+                let rank = if lhs == a {
+                    rank
+                } else {
+                    self.push_symm(tc, a, b, rank)?
+                };
+                return Ok(Some((rank, strict)));
             }
         }
-        if provider.is_some() {
-            self.fvb(tc, a)?;
-            self.fvb(tc, b)?;
-            Self::operation_scope(tc, &[a, b], &[], Some(&self.scope))?;
-        }
-        Ok(provider)
+        Ok(None)
     }
 
     pub(super) fn prior_typing(
@@ -486,6 +496,43 @@ mod tests {
             r.rules.last().unwrap().instance.fields["premise_0_rank"],
             Field::Integer(row.instance.rank.unwrap())
         );
+    }
+
+    #[test]
+    fn reversed_equality_needs_one_row_and_preserves_the_mode() {
+        let mut env = crate::env::Env::default();
+        let a = env.store.sort(0);
+        let one = env.store.levels.one();
+        let ty = env.store.sort(one);
+        let var = env.store.bvar(0);
+        let id = env.store.lam(ty, var);
+        let b = env.store.app(id, a);
+        let mut tc = TypeChecker::new(&mut env, Default::default());
+        let mut r = Recording::for_certificate();
+        let first = r.defeq(&mut tc, b, a).unwrap();
+        let mark = r.checkpoint();
+        let n = r.rules.len();
+        let reversed = r.strict_defeq(&mut tc, a, b).unwrap();
+        assert_eq!(r.rules.len(), n + 1);
+        let row = &r.rules[n].instance;
+        assert_eq!(row.rule, "defeq-symm");
+        assert_eq!(row.fields["premise_0_rank"], Field::Integer(first));
+        assert_eq!(row.fields["strict"], Field::Integer(1));
+        assert_eq!(r.defeq(&mut tc, a, b).unwrap(), reversed);
+        assert_eq!(r.rules.len(), n + 1);
+        r.rollback(mark);
+        assert_eq!(r.strict_defeq(&mut tc, a, b).unwrap(), reversed);
+        assert_eq!(r.rules.len(), n + 1);
+
+        // Model a provider that is usable only in non-eager comparisons.
+        let mut r = Recording::for_certificate();
+        let x = r.expression_id(&tc, a).unwrap();
+        let y = r.expression_id(&tc, b).unwrap();
+        r.providers.insert(Fact::of(Bus::DEF_EQ, &[y, x, 0]), first);
+        assert_eq!(r.prior_equality(&mut tc, a, b, true).unwrap(), None);
+        let (_, strict) = r.prior_equality(&mut tc, a, b, false).unwrap().unwrap();
+        assert!(!strict);
+        assert_eq!(r.rules[0].instance.fields["strict"], Field::Integer(0));
     }
 
     #[test]

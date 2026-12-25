@@ -108,12 +108,7 @@ impl Recording {
             }
         }
         let (rank, strict) = self.attempt(|s| match s.prior_equality(tc, a, b, eager)? {
-            Some((rank, strict)) => {
-                if strict {
-                    s.mark_strict(a, b, rank);
-                }
-                Ok((rank, strict))
-            }
+            Some(provider) => Ok(provider),
             None => {
                 let rank = s.defeq_core(tc, a, b)?;
                 Ok((rank, s.strict_fact(a, b, rank)))
@@ -163,7 +158,7 @@ impl Recording {
             ))
     }
 
-    fn mark_strict(&mut self, a: E, b: E, rank: u64) {
+    pub(super) fn mark_strict(&mut self, a: E, b: E, rank: u64) {
         let key = self.key("strict-defeq", &[], vec![a as u64, b as u64, rank]);
         self.memo_insert(key, 1);
     }
