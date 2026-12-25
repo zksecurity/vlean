@@ -269,6 +269,30 @@ open EndToEnd
 open J0.Encoding (logOf unpack)
 attribute [local irreducible] VLean.K.setupParams
 
+/-- The selected axiom set is sorted and its addresses are permitted by
+the consumer. No identification of the exporting row is needed here. -/
+theorem statement_bound {claim : Claim} {e : Entry} {p : Equiv.Perm Block} {seen : Finset Block}
+    (statement : StatementOpening p seen claim e) :
+    ∃ bound : List J0.Digest, bound.length ≤ 3 ∧
+      (∀ addr ∈ bound, Permitted (logOf p seen) claim addr) ∧
+      Opens (logOf p seen) bound e.axiomSet ∧ bound.Pairwise (· < ·) := by
+  obtain ⟨_, _, _, _, _, _, allowed, bound, _, _, _, len, mem, sorted, hash, perms⟩ := statement
+  have opening : Opens (logOf p seen) (bound.map unpack)
+      e.axiomSet := by
+    simpa only [Opens, List.length_map] using hash
+  refine ⟨bound.map unpack, by simpa using len, ?_, opening, List.pairwise_map.mpr sorted⟩
+  intro addr inside
+  obtain ⟨d, hd, rfl⟩ := List.mem_map.mp inside
+  obtain ⟨permission, allows, opened⟩ : ∃ q ∈ claim.allowed,
+      Encoder.PermissionOpening (logOf p seen) q d := by
+    obtain ⟨i, at_⟩ := List.mem_iff_getElem?.mp (mem d hd)
+    have small := (List.getElem?_eq_some_iff.mp at_).1
+    have source : i < claim.allowed.length := by rw [perms.length_eq]; exact small
+    refine ⟨claim.allowed[i], List.getElem_mem _, ?_⟩
+    have pair := perms.get source small
+    simpa only [List.get_eq_getElem, (List.getElem?_eq_some_iff.mp at_).2] using pair
+  exact ⟨permission, allows, d, opened, rfl⟩
+
 /-- The entry selected by the consumer commits to at most three addresses,
 each with a permission of the claim, and its slot is within that bound in the
 batch of the exporting row. -/
@@ -285,24 +309,9 @@ theorem statement_within {key : OracleCircuit} {claim : Claim} {pub : Public}
       (∀ addr ∈ bound, Permitted (logOf p seen) claim addr) ∧
       Opens (logOf p seen) bound (route.entry (pub.setup.params .K) r).axiomSet ∧
       Within b ids bound (ids.slot (route.entry (pub.setup.params .K) r).address) := by
-  obtain ⟨_, _, _, _, _, _, allowed, bound, _, _, _, len, mem, sorted, hash, perms⟩ := statement
-  have opening : Opens (logOf p seen) (bound.map unpack)
-      (route.entry (pub.setup.params .K) r).axiomSet := by
-    simpa only [Opens, List.length_map] using hash
-  refine ⟨bound.map unpack, by simpa using len, ?_, opening,
-    within_of_active b ids setup inv member active air
-      ⟨_, opening, List.pairwise_map.mpr sorted, List.Subset.refl _⟩⟩
-  intro addr inside
-  obtain ⟨d, hd, rfl⟩ := List.mem_map.mp inside
-  obtain ⟨permission, allows, opened⟩ : ∃ q ∈ claim.allowed,
-      Encoder.PermissionOpening (logOf p seen) q d := by
-    obtain ⟨i, at_⟩ := List.mem_iff_getElem?.mp (mem d hd)
-    have small := (List.getElem?_eq_some_iff.mp at_).1
-    have source : i < claim.allowed.length := by rw [perms.length_eq]; exact small
-    refine ⟨claim.allowed[i], List.getElem_mem _, ?_⟩
-    have pair := perms.get source small
-    simpa only [List.get_eq_getElem, (List.getElem?_eq_some_iff.mp at_).2] using pair
-  exact ⟨permission, allows, d, opened, rfl⟩
+  obtain ⟨bound, len, perms, opening, sorted⟩ := statement_bound statement
+  exact ⟨bound, len, perms, opening, within_of_active b ids setup inv member active air
+    ⟨_, opening, sorted, List.Subset.refl _⟩⟩
 
 end Statement
 
