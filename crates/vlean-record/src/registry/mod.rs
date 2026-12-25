@@ -96,6 +96,7 @@ impl Recorder {
                         }
                     })?;
             }
+            let mut encoded = Vec::new();
             for i in 0..count {
                 let names: Vec<_> = members(&self.declarations()[i])
                     .into_iter()
@@ -107,7 +108,9 @@ impl Recorder {
                     outcome.wrap_err_with(|| format!("recording unit {i} ({})", names[0]))?;
                 let rows = cert.rules.len() as u64;
                 let term = normalize::encode(i, cert, |node| {
-                    let (id, fresh) = writer.intern(&postcard::to_stdvec(node)?)?;
+                    encoded.clear();
+                    encoded = postcard::to_extend(node, std::mem::take(&mut encoded))?;
+                    let (id, fresh) = writer.intern(&encoded)?;
                     if fresh {
                         dir.stats.unique_nodes += 1;
                         dir.stats.unique_rules += u64::from(node.is_rule());

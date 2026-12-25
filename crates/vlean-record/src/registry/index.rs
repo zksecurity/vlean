@@ -57,8 +57,15 @@ impl Index {
         )?;
         {
             let mut stmt = db.prepare("INSERT INTO offsets VALUES (?,?)")?;
-            for (&hash, &offset) in map.iter() {
-                stmt.execute((hash as i64, i64::try_from(offset)?))?;
+            // Populate in B-tree order so the initial copy writes each
+            // page once even when the map exceeds the SQLite cache.
+            let mut rows: Vec<_> = std::mem::take(map)
+                .into_iter()
+                .map(|(hash, pos)| (hash as i64, pos))
+                .collect();
+            rows.sort_unstable_by_key(|&(hash, _)| hash);
+            for (hash, offset) in rows {
+                stmt.execute((hash, i64::try_from(offset)?))?;
             }
         }
         *self = Self::Disk(db);
