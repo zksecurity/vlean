@@ -9,7 +9,11 @@ use crate::{
     level::{LevelNode as KLevel, L},
     tc::{KernelError, Options, R},
 };
-use std::collections::{BTreeMap, HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    sync::Arc,
+};
 use vlean_cert::{self as c, schema::FieldType, Field};
 use vlean_hash as h;
 impl From<h::HashError> for KernelError {
@@ -38,7 +42,9 @@ struct Addressed {
     block: Option<BlockOpening>,
     info: Option<c::Digest>,
     name: c::Digest,
-    axioms: Vec<c::Digest>,
+    axioms: Arc<[c::Digest]>,
+    /// Whether the name is reserved for a constant at another address.
+    misplaced: bool,
 }
 #[derive(Clone)]
 pub(crate) struct BlockOpening {
@@ -46,14 +52,15 @@ pub(crate) struct BlockOpening {
     pub interfaces: Option<c::Digest>,
     /// The member specifications in block order, and the block's universe and parameter counts:
     /// what a nested certificate's rows open an imported block with (`block-spec-prefix`).
-    pub specs: std::sync::Arc<[c::Digest]>,
+    pub specs: Arc<[c::Digest]>,
     pub universes: u64,
     pub params: u64,
 }
 /// Frozen export interfaces. Later Env mutations cannot silently change an import.
-#[derive(Default)]
+/// Clones share the entries.
+#[derive(Clone, Default)]
 pub struct Boundary {
-    entries: BTreeMap<N, Addressed>,
+    entries: Arc<FxHashMap<N, Addressed>>,
 }
 impl Boundary {
     pub fn from_export(
@@ -85,42 +92,70 @@ impl Boundary {
                 params: block.params,
             })
             .collect();
-        let mut entries = BTreeMap::new();
-        for d in source.decls.clone() {
-            let Some(interface) = interfaces.remove(&d.name) else {
+        let axiom_sets: Vec<Arc<[c::Digest]>> = source
+            .axiom_sets
+            .iter()
+            .map(|set| {
+                set.iter()
+                    .map(|&i| h::to_u32s(&source.decls[i as usize].address))
+                    .collect()
+            })
+            .collect();
+        let reserved: FxHashMap<_, _> = h::reserved::reserved_names()
+            .iter()
+            .map(|r| (h::to_u32s(&r.name), h::to_u32s(&r.address)))
+            .collect();
+        let mut entries = FxHashMap::default();
+        for i in 0..source.decls.len() {
+            let d = &source.decls[i];
+            let (id, address, info, block) = (d.name, h::to_u32s(&d.address), d.info, d.block);
+            let axioms = d.axioms as usize;
+            let Some(interface) = interfaces.remove(&id) else {
                 continue;
             };
-            let name = h::to_u32s(&source.name_digest(d.name));
-            let axioms = source.axiom_sets[d.axioms as usize]
-                .iter()
-                .map(|&i| h::to_u32s(&source.decls[i as usize].address))
-                .collect();
+            let name = h::to_u32s(&source.name_digest(id));
             entries.insert(
-                d.name,
+                id,
                 Addressed {
                     interface,
-                    address: h::to_u32s(&d.address),
-                    block: d.block.map(|i| openings[i as usize].clone()),
-                    info: Some(h::to_u32s(&d.info)),
+                    address,
+                    block: block.map(|i| openings[i as usize].clone()),
+                    info: Some(h::to_u32s(&info)),
                     name,
-                    axioms,
+                    axioms: axiom_sets[axioms].clone(),
+                    misplaced: reserved.get(&name).is_some_and(|&r| r != address),
                 },
             );
         }
-        Ok(Self { entries })
+        Ok(Self {
+            entries: Arc::new(entries),
+        })
     }
     fn get(&self, n: N) -> R<&Addressed> {
         let entry = self.entries.get(&n).ok_or_else(|| {
             KernelError::operational(format!("no addressed interface for constant {n}"))
         })?;
-        if h::reserved::reserved_address(&h::from_u32s(entry.name))
-            .is_some_and(|address| h::to_u32s(&address) != entry.address)
-        {
+        if entry.misplaced {
             return error(format!(
                 "reserved kernel name at another address for constant {n}"
             ));
         }
         Ok(entry)
+    }
+    fn check_interface(&self, env: &Env, n: N) -> R<()> {
+        if env.get(n) != Some(&self.get(n)?.interface) {
+            return error("frozen interface changed");
+        }
+        Ok(())
+    }
+    /// Forget the entries of `names`. Shared entries are copied only if there is one to forget.
+    fn forget(&mut self, names: std::ops::Range<N>) {
+        if names.clone().any(|n| self.entries.contains_key(&n)) {
+            let entries = Arc::make_mut(&mut self.entries);
+            for n in names {
+                entries.remove(&n);
+            }
+        }
     }
 }
 /// A nested block the Lean nested rule certifies (`crate::nested_public`), admitted from rank
@@ -137,8 +172,13 @@ pub struct Batch {
     boundary: Boundary,
     nested: Vec<NestedAdmission>,
     exports: Vec<N>,
-    referenced_slots: std::collections::BTreeSet<N>,
+    referenced_slots: FxHashSet<N>,
+    /// The slot fields of each recorded rule.
+    slot_fields: FxHashMap<&'static str, Vec<&'static str>>,
     indexed_rules: usize,
+    /// Only the batch changes the environment between admissions. An interface is then checked
+    /// when a rule first mentions its slot and once more before materialization.
+    exclusive: bool,
 }
 impl Batch {
     pub fn new(boundary: Boundary) -> Self {
@@ -148,28 +188,46 @@ impl Batch {
             nested: vec![],
             exports: vec![],
             referenced_slots: Default::default(),
+            slot_fields: Default::default(),
             indexed_rules: 0,
+            exclusive: false,
         }
     }
+    /// Index the slots that newly recorded rules mention, and check the referenced interfaces.
     fn check_frozen(&mut self, env: &Env) -> R<()> {
         for event in &self.recording.rules()[self.indexed_rules..] {
-            let schema = c::schema::catalog().rule(&event.instance.rule).unwrap();
-            for (field, ty) in &schema.fields {
-                if *ty == FieldType::Slot {
-                    let Field::Integer(n) = event.instance.fields[field] else {
-                        unreachable!()
-                    };
-                    self.referenced_slots.insert(n as N);
+            let rule = event.instance.rule.as_str();
+            let fields = match self.slot_fields.get(rule) {
+                Some(fields) => fields,
+                None => {
+                    let schema = c::schema::catalog().rule(rule).unwrap();
+                    let fields = schema
+                        .fields
+                        .iter()
+                        .filter(|(_, ty)| **ty == FieldType::Slot)
+                        .map(|(field, _)| field.as_str())
+                        .collect();
+                    self.slot_fields.entry(&schema.rule).or_insert(fields)
+                }
+            };
+            for field in fields {
+                let n = integer_field(&event.instance, field) as N;
+                if self.referenced_slots.insert(n) {
+                    self.boundary.check_interface(env, n)?;
                 }
             }
         }
         self.indexed_rules = self.recording.rules().len();
-        for &n in &self.referenced_slots {
-            if env.get(n) != Some(&self.boundary.get(n)?.interface) {
-                return error("frozen interface changed");
-            }
+        if self.exclusive {
+            return Ok(());
         }
-        Ok(())
+        self.recheck_frozen(env)
+    }
+    /// Check the interfaces of every slot indexed so far.
+    fn recheck_frozen(&self, env: &Env) -> R<()> {
+        self.referenced_slots
+            .iter()
+            .try_for_each(|&n| self.boundary.check_interface(env, n))
     }
     pub fn admit(&mut self, env: &mut Env, c: ConstInfo) -> R<u64> {
         self.check_frozen(env)?;
@@ -414,7 +472,7 @@ impl<'a> Materializer<'a> {
             nested: &[],
         }
     }
-    fn axiom_set(&mut self, addresses: Vec<c::Digest>) -> R<u64> {
+    fn axiom_set(&mut self, addresses: &[c::Digest]) -> R<u64> {
         let hs: Vec<_> = addresses.iter().map(|a| h::from_u32s(*a)).collect();
         let canonical: Vec<_> = h::canonical_axioms(&hs).iter().map(h::to_u32s).collect();
         if let Some(&id) = self.ax.get(&canonical) {
@@ -440,7 +498,7 @@ impl<'a> Materializer<'a> {
                     .unwrap(),
             );
         }
-        self.axiom_set(addresses)
+        self.axiom_set(&addresses)
     }
     fn identity(&mut self, sort: Sort, raw: u64, scope: &[N]) -> R<u64> {
         self.identities.id(
@@ -618,7 +676,7 @@ impl<'a> Materializer<'a> {
                 let ls = self.env.store.llist(ll).to_vec();
                 let levels = self.levels_array(&ls, scope)?;
                 level_bound = self.cert.stores.level_arrays.rows[levels as usize].node.lpb;
-                own_ax = Some(self.axiom_set(self.b.get(n)?.axioms.clone())?);
+                own_ax = Some(self.axiom_set(&self.b.get(n)?.axioms)?);
                 c::ExprNode::Const { slot, levels }
             }
             KExpr::App(a, b) | KExpr::Lam(a, b) | KExpr::Pi(a, b) => {
@@ -773,7 +831,7 @@ impl<'a> Materializer<'a> {
         };
         let admitted = self.r.admissions().get(&n).cloned();
         let bind_value = admitted.is_some() || self.unfolded.contains(&u64::from(n));
-        let ax = self.axiom_set(frozen.axioms.clone())?;
+        let ax = self.axiom_set(&frozen.axioms)?;
         let mut name_components = Vec::new();
         if admitted.is_some() || kind == c::SlotKind::Constructor {
             let mut cursor = n;
@@ -992,7 +1050,7 @@ impl<'a> Materializer<'a> {
                             .clone()
                             .unwrap();
                         addresses.push(frozen.address);
-                        self.axiom_set(addresses)?
+                        self.axiom_set(&addresses)?
                     }
                 } else {
                     self.union(&axes)?
@@ -1130,7 +1188,7 @@ impl<'a> Materializer<'a> {
     ) -> R<c::Certificate> {
         self.cert.rules.reserve(events.len());
         self.r.validate_retained_arena(self.env)?;
-        self.axiom_set(vec![])?;
+        self.axiom_set(&[])?;
         self.array(0, &[], false)?;
         self.array(0, &[], true)?;
         for &n in exports {
@@ -1158,9 +1216,7 @@ impl<'a> Materializer<'a> {
                         FieldType::ExpressionArray => self.array(x, scope, false)?,
                         FieldType::LevelArray => self.array(x, scope, true)?,
                         FieldType::Slot => self.slot(x as N)?,
-                        FieldType::AxiomSet => {
-                            self.axiom_set(self.b.get(x as N)?.axioms.clone())?
-                        }
+                        FieldType::AxiomSet => self.axiom_set(&self.b.get(x as N)?.axioms)?,
                         _ => continue,
                     };
                     *event.instance.fields.get_mut(name).unwrap() = Field::Integer(id);
@@ -1480,7 +1536,7 @@ fn record_inductive(
         return Ok(Some(NestedAdmission { x, first, q }));
     }
     if let ([ind], [rec]) = (types, recs) {
-        let direct = axioms.is_some_and(Vec::is_empty)
+        let direct = axioms.is_some_and(|a| a.is_empty())
             && matches!(
                 ind.kind,
                 ConstKind::Induct {
@@ -1791,7 +1847,7 @@ pub fn emit_supported_filtered(
                     }
                     if env.names.len() != names {
                         env.consts.retain(|&name, _| (name as usize) < names);
-                        boundary.entries.retain(|&name, _| (name as usize) < names);
+                        boundary.forget(names as N..env.names.len() as N);
                         env.names.truncate(names);
                     }
                     env.store.rollback(cp);
@@ -1862,6 +1918,7 @@ pub fn emit_batch_with_usage<'a>(
     let cp = env.store.checkpoint();
     let names = env.names.len();
     let mut batch = Batch::new(std::mem::take(boundary));
+    batch.exclusive = true;
     let mut row_limit_hit = false;
     let mut unit_usage = None;
     let result = (|| {
@@ -1880,6 +1937,7 @@ pub fn emit_batch_with_usage<'a>(
             }
             result?;
         }
+        batch.recheck_frozen(env)?;
         #[cfg(feature = "recorder-metrics")]
         let start = std::time::Instant::now();
         // The recorder is done. Transfer its fields directly into the certificate.
@@ -1894,8 +1952,8 @@ pub fn emit_batch_with_usage<'a>(
     *boundary = batch.boundary;
     for name in names..env.names.len() {
         env.consts.remove(&(name as N));
-        boundary.entries.remove(&(name as N));
     }
+    boundary.forget(names as N..env.names.len() as N);
     env.names.truncate(names);
     env.store.rollback(cp);
     result.map_err(|error| BatchEmissionFailure {
