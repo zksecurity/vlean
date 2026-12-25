@@ -27,14 +27,7 @@ pub(super) fn export(pins: &ExpectedKeys) -> Result<()> {
                     .collect()
             })
             .collect();
-        let values: Vec<Vec<_>> = pvs
-            .iter()
-            .map(|row| {
-                row.iter()
-                    .map(|x| p3_field::PrimeField32::as_canonical_u32(x))
-                    .collect()
-            })
-            .collect();
+        let values: Vec<_> = pvs.iter().map(|row| super::words(row)).collect();
         cases.push(serde_json::json!({"key": key, "caches": caches, "values": values}));
     };
     for (depth, child) in [pins.link, pins.join_for_link, pins.join_recursive]
