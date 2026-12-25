@@ -1,12 +1,16 @@
+import Proof.K.History.Evidence.DirectFields
+import Proof.K.History.Evidence.NestedFields
+import Proof.K.History.Evidence.RuleLocal
+import Proof.K.History.Evidence.RuleCount
 import Proof.K.History.Evidence.Owner
 import Proof.EndToEnd.Readback.Recursors.Direct
 import Proof.EndToEnd.Readback.Recursors.Staged
 import Proof.EndToEnd.Readback.Recursors.Nested
 import Proof.K.Slot.FamilyIds
 import Proof.K.History.Evidence.Retention
-import Proof.K.History.Evidence.DirectFields
-import Proof.K.History.Evidence.StagedFields
-import Proof.K.History.Evidence.NestedFields
+import Proof.K.History.Evidence.DirectRules
+import Proof.K.History.Evidence.StagedRules
+import Proof.K.History.Evidence.NestedRules
 import Proof.K.History.Direct
 import Proof.K.History.NestedPackage
 import Proof.K.History.Quotient
@@ -35,6 +39,13 @@ structure PackageChecks (key : OracleCircuit) : Prop where
   recursorNames : Nested.Formation.NameChecks key
   recFields : Family.RecFields.Checks key
   dataFields : Family.DataFields.checkInventory key = true
+  contributions : Family.RuleFields.checkInventory key = true
+  terms : Family.Relative.checkInventory key = true
+  admissions : Family.Common.checkInventory key = true
+
+theorem PackageChecks.common (checks : PackageChecks key) : Family.Common.Checks key :=
+  ⟨⟨checks.terms, checks.contributions, checks.interfaces.inventory, checks.interfaces.sealed⟩,
+    checks.parents, checks.admissions⟩
 
 theorem PackageChecks.fields (checks : PackageChecks key) : FieldChecks key :=
   ⟨checks.interfaces, checks.nested.arities, checks.nested.ranks,
@@ -84,12 +95,17 @@ structure Remaining (ids : Assignment) (Γ : Context) : Prop where
   owner : ∀ {i family ordinal : F}, ((86, [i, family, ordinal]), (1 : F)) ∈ b.events →
     TermAdmission.HasType Γ ((b.localReader ids).slot family) →
     Γ.2.ctorOf ((b.localReader ids).slot i) ((b.localReader ids).slot family) ordinal.val
-  items : RecItem.TableAgreement key params b.w.traces b.events log (Judgment.references log ids.slot)
-    (b.ImportedHere ids Γ) (temporary Γ ids params log (b.counts ids))
+  imported : ∀ {recAddress : Digest} {index : Nat} {digest : Digest}
+      {count : F} {address hash : Digest} {rhs : VLean.Expr},
+    RecItem.Imported log (b.ImportedHere ids Γ) recAddress index digest →
+    RecItem.Opens log count address hash digest →
+    Expressions.Reads log (Judgment.references log ids.slot) hash rhs →
+    TermAdmission.HasType Γ (ids.slot recAddress) →
+    Γ.2.recItem (ids.slot recAddress) index count.val (ids.slot address) rhs
 
 theorem metadata_of_history (layout : Layout key) (setup : Setup params log)
     (checks : PackageChecks key) (named : EndToEnd.Pins.Named params ids)
-    (retain : Retains ids log) (ok : Admitted ids log ds Γ) (rest : b.Remaining ids Γ) :
+    (retain : Retains key params ids log) (ok : Admitted ids log ds Γ) (rest : b.Remaining ids Γ) :
     b.Metadata ids Γ (temporary Γ ids params log (b.counts ids)) where
   names := named
   recData sent := b.recData_of_history layout setup checks.fields ok (ok.fields retain) sent
@@ -99,11 +115,15 @@ theorem metadata_of_history (layout : Layout key) (setup : Setup params log)
   ctorOf sent := fun known => known.elim
     (b.ctorOf_of_history layout setup checks.nested.positions ok (ok.evidence retain)
       (ok.fields retain) sent) (rest.owner sent)
-  items := rest.items
+  items := {
+    localRule := fun item opens expr =>
+      b.local_item layout setup checks.common ok (ok.rules retain) item opens expr
+    importRule := fun item opens expr => rest.imported item opens expr
+  }
 
 theorem conditions_of_observed (layout : Layout key) (setup : Setup params log)
     (checks : PackageChecks key) (named : EndToEnd.Pins.Named params ids)
-    (retain : Retains ids log) (policy : b.PointPolicy ids)
+    (retain : Retains key params ids log) (policy : b.PointPolicy ids)
     (observations : ∀ {ds Γ}, Admitted ids log ds Γ → Supplies ids log ds b.events →
       b.Remaining ids Γ) : b.Conditions ids := by
   refine ⟨b.authorizes ids retain policy, fun ok imports =>
@@ -117,7 +137,7 @@ theorem conditions_of_observed (layout : Layout key) (setup : Setup params log)
 theorem step_of_packages (layout : Layout key) (setup : Setup params log) (checks : PackageChecks key)
     (backed : Backing key params log b.events) (named : EndToEnd.Pins.Named params ids)
     (linked : EndToEnd.Recursors.Linked log ids)
-    (retain : Retains ids log)
+    (retain : Retains key params ids log)
     (shared : b.Conditions ids) (inputs : b.PackageInputs ids)
     (cut : b.Cut limit) (reaches : n < limit ∨ limit = 2 ^ 28 ∧ n = limit) :
     b.StepAt ids limit n := by
@@ -130,6 +150,8 @@ theorem step_of_packages (layout : Layout key) (setup : Setup params log) (check
   simp only [List.mem_cons, List.not_mem_nil, or_false] at air
   have ev := valid.evidence retain
   have recorded := valid.fields retain
+  have rules := valid.rules retain
+  have counts : b.CountsRules := b.countsRules layout setup checks.recFields checks.contributions
   have single : x.route.air = 213 ∨ x.route.air = 214 →
       ∃ later Δ, List.IsSuffix ds later ∧ Admitted ids log later Δ ∧ x.Seen ids later := by
     intro kind
@@ -138,7 +160,8 @@ theorem step_of_packages (layout : Layout key) (setup : Setup params log) (check
     exact (inputs.direct front need s served rank).imp_right fun facts =>
       ⟨facts, (retain _ _).mpr ⟨ev.add_family (s.evidence layout setup checks.directEvidence),
         recorded.add_family (s.fields layout setup checks.directEvidence checks.dataFields
-          checks.recFields)⟩,
+          checks.recFields),
+        rules.add ⟨b, s.rules layout setup checks.directEvidence checks.contributions counts⟩⟩,
         EndToEnd.Recursors.Direct.suffix_of_links layout setup checks.direct
         checks.directHeader linked s⟩
   rcases air with staged | direct | ctor | nested
@@ -150,7 +173,8 @@ theorem step_of_packages (layout : Layout key) (setup : Setup params log) (check
       ⟨facts, (retain _ _).mpr ⟨ev.add_family
         (b.staged_evidence ids layout setup checks.evidence row sealed), recorded.add_family
         (b.staged_fields ids layout setup checks.evidence checks.dataFields checks.recFields
-          row sealed)⟩,
+          row sealed), rules.add ⟨b, b.sealed_rules ids layout checks.interfaces.sealed
+            checks.contributions counts sealed⟩⟩,
         b.staged_suffix ids layout setup keyChecks linked sealed⟩
   · exact single (.inl direct)
   · exact single (.inr ctor)
@@ -163,7 +187,9 @@ theorem step_of_packages (layout : Layout key) (setup : Setup params log) (check
           checks.nested.arities), recorded.add_nested
         (b.nested_fields ids layout setup checks.parents row base checks.interfaces
           checks.nested.arities checks.dataFields checks.recFields checks.nested.certificate.formation.gates
-          checks.nested.certificate.formation.members.members)⟩,
+          checks.nested.certificate.formation.members.members),
+        rules.add ⟨b, b.nested_rules ids layout setup checks.parents row base checks.interfaces
+          checks.contributions counts⟩⟩,
         b.earlierConstructors_of_ids layout setup checks.parents checks.nested.identity
         families (ev.paired valid.reaches),
         b.nested_names ids layout setup checks.parents row base checks.recursorNames linked⟩
@@ -172,7 +198,7 @@ theorem install_of_packages (layout : Layout key) (setup : Setup params log)
     (checks : PackageChecks key) (backed : Backing key params log b.events)
     (named : EndToEnd.Pins.Named params ids)
     (linked : EndToEnd.Recursors.Linked log ids)
-    (retain : Retains ids log)
+    (retain : Retains key params ids log)
     (shared : b.Conditions ids) (inputs : b.PackageInputs ids) : b.Install ids :=
   install_of_steps (b.step_of_packages ids layout setup checks backed named linked retain shared inputs)
 

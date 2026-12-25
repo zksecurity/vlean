@@ -75,7 +75,7 @@ and names. The local rule proofs are independent of the claim's syntax.
 Projection to the authorized dependencies uses the consumer opening. -/
 structure HistoryRules (key : OracleCircuit) (params : Array F) (log : J0.Log)
     (ids : Assignment) : Prop where
-  retain : K.History.Retains ids log
+  retain : K.History.Retains key params ids log
   packages : Batch.PackageChecks key
   named : Pins.Named params ids
   linked : Recursors.Linked log ids
