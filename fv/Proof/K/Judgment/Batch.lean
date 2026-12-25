@@ -189,12 +189,12 @@ theorem judgments_of_batch {limit : Nat}
     (canonical : ∃ base, d = Literals.decoders key params events base)
     (types : LiteralTyping.ReadsSlotType Γ.1 d traces events)
     (natOp : Shape.ReadsNatOp d Γ.1 events)
-    (declarationReads : Stuck.ReadsDeclarations Γ d events)
+    (declarationReads : Stuck.RankedDeclarations Γ d events limit)
     (universes : RedProj.ReadsUniverseCount Γ.2.toDeclarations d events)
     (ctor : ∀ {i kind tail}, ((7, i :: kind :: tail), (1 : F)) ∈ events →
       Γ.1.kind (d.slot i) = .ctorSlot → kind = 5)
     (kinds : Equality.SlotKinds Γ.1 d events)
-    (recursors : Iota.ReadsRules Γ d traces events)
+    (recursors : Iota.RankedRules Γ d traces events limit)
     (locals : LocalTypes key params pvs traces events d Γ log limit)
     (values : Delta.LocalValues key params pvs traces events d Γ limit)
     (operators : Grouped.ReadsPrimitive d Γ.1 events) :

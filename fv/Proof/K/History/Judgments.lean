@@ -74,9 +74,10 @@ theorem below (layout : Layout key) (setup : Setup params log)
     (fun addr eager => eager_of_name (b := b) ok (name 12) addr (by rwa [← reads.eager]))
     lit arith quot reads.mkKind
     ⟨b.localReader ids, rfl⟩ (Judgment.LiteralTyping.ReadsSlotType.of_published types)
-    (Reads.classes b ids reads) (b.declarations ids layout reads)
+    (Reads.classes b ids reads)
+    ((b.declarations ids layout reads).atCut b.evaluated layout.judgments.projection)
     (fun slot data => reads.member slot (.inr data)) (Reads.constructor_kind b ids reads)
-    (Reads.slotKinds b ids reads) (b.recursors ids layout setup ok imports reads)
+    (Reads.slotKinds b ids reads) (b.recursors ids layout setup ok imports reads).atCut
     (Point.InPrefix.localTypes points ok.reaches layout.points layout.stages b.evaluated reads.types
       (packages reads.types))
     (Point.InPrefix.localValues points ok.reaches reads.values) ops).1

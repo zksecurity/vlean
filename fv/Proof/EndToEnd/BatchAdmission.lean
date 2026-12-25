@@ -104,7 +104,7 @@ theorem StatementOpening.matched_of_batch {key : OracleCircuit}
     (K.Judgment.LiteralTyping.ReadsSlotType.of_published types)
     (K.NatOp.readsNatOp_of_addresses evaluated inventory.primitives pinLayout
       (fun i => congrFun store.slots i) primitives)
-    declarationReads universes ctor kinds recursors
+    (declarationReads.atCut evaluated inventory.projection) universes ctor kinds recursors.atCut
     (earlier.localTypes previous points stages evaluated rfl blocks)
     (earlier.localValues previous rfl)
     (K.Judgment.Grouped.readsPrimitive evaluated inventory.primitives pinLayout
