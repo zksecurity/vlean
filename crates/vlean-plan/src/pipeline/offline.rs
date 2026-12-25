@@ -51,8 +51,8 @@ fn shard_of(key: &str, count: usize) -> usize {
 /// One shard of a finished plan, held under the exclusive run lock. Shards that run at the same
 /// time need separate copies of the run directory.
 pub struct KernelRun {
-    run: PathBuf,
-    plan: StoredPlan,
+    pub(super) run: PathBuf,
+    pub(super) plan: StoredPlan,
     /// Indices of the batches this shard proves.
     assigned: Vec<usize>,
     _lock: File,
@@ -125,7 +125,7 @@ impl KernelRun {
         self.plan.inventory.excluded.len()
     }
 
-    fn job(&self, index: usize) -> Result<BatchJob> {
+    pub(super) fn job(&self, index: usize) -> Result<BatchJob> {
         let job = BatchJob::load(&self.run, &self.plan.jobs.batches[index])?;
         let info = &self.plan.batches[index];
         let budget = self.plan.budget;

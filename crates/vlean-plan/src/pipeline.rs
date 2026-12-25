@@ -40,7 +40,9 @@ pub(crate) use certificates::{prune as prune_certificates, Candidates};
 pub(crate) use jobs::{archive_cut, check_cut_archive, BatchWriter, JoinFrontier};
 use jobs::{BatchJob, Id, JoinJob, LinkData};
 pub use offline::{KernelKeys, KernelRun, KernelSummary};
+mod recursion;
 pub(crate) use planning_memory::{LeaseState, RecorderMemory, COORDINATOR_MIB};
+pub use recursion::RecursiveProver;
 pub(crate) use replay::replay_prefix;
 pub(crate) use scheduler::link_mib;
 pub use stored::{read_plan, StoredPlan};
@@ -273,14 +275,25 @@ pub(crate) fn levels(xs: &[crate::Step]) -> Result<Vec<vlean_link::Level>> {
         .collect()
 }
 fn link(run: &Path, job: &BatchJob, timings: &Job) -> Result<bool> {
-    let dest = run.join("links").join(format!("{}.proof", job.index));
-    let (vk, l) = timings.measure("keygen", || -> Result<_> {
+    let l = timings.measure("keygen", || {
         let (_, vk) = vlean_circuit::KernelCircuit::new()
             .keygen(&Engine::new(app_params_with_100_bits_security(24)));
-        let vk = Arc::new(vk);
-        let l = vlean_prove::LinkProver::new(vk.clone())?;
-        Ok((vk, l))
+        vlean_prove::LinkProver::new(Arc::new(vk))
     })?;
+    link_proof(run, job, timings, &l, |child, boundary| {
+        let ctx = timings.measure("trace", || l.proving_ctx(child, boundary))?;
+        timings.measure("prove", || l.prove_ctx(ctx))
+    })
+}
+
+fn link_proof(
+    run: &Path,
+    job: &BatchJob,
+    timings: &Job,
+    l: &vlean_link::LinkKey,
+    prove: impl FnOnce(&Proof<SC>, &vlean_prove::Boundary<'_>) -> Result<Proof<SC>>,
+) -> Result<bool> {
+    let dest = run.join("links").join(format!("{}.proof", job.index));
     let l_vk = l.proving_key().get_vk();
     let pin = l.kernel_pin();
     let roots = [digest(job.before)?, digest(job.after)?].concat();
@@ -309,8 +322,9 @@ fn link(run: &Path, job: &BatchJob, timings: &Job) -> Result<bool> {
         || {
             let b: LinkData<Vec<ImportPath>, Vec<Step>> =
                 timings.measure("descriptor_read", || job.link.openings(run))?;
-            let child = timings.measure("input_read", || proof(&vk, &job.kernel_path(run)))?;
-            let ctx = timings.measure("trace", || {
+            let child =
+                timings.measure("input_read", || proof(l.kernel(), &job.kernel_path(run)))?;
+            {
                 let imports = b
                     .imports
                     .iter()
@@ -321,7 +335,7 @@ fn link(run: &Path, job: &BatchJob, timings: &Job) -> Result<bool> {
                         })
                     })
                     .collect::<Result<Vec<_>>>()?;
-                l.proving_ctx(
+                prove(
                     &child,
                     &vlean_prove::Boundary {
                         before: digest(job.before)?,
@@ -339,8 +353,7 @@ fn link(run: &Path, job: &BatchJob, timings: &Job) -> Result<bool> {
                             .collect::<Result<Vec<_>>>()?,
                     },
                 )
-            })?;
-            timings.measure("prove", || l.prove_ctx(ctx))
+            }
         },
     )
 }
@@ -592,19 +605,77 @@ fn adopt_preview(
 }
 
 fn join(run: &Path, n: &JoinJob, stage: &str, timings: &Job) -> Result<bool> {
+    let keys = timings.measure("keygen", vlean_join::generate_keys)?;
+    join_proof(
+        run,
+        n,
+        stage,
+        timings,
+        &keys,
+        |key, children, mode, prune| {
+            let ctx = timings.measure("trace", || key.proving_ctx(children, mode))?;
+            if let Some(prune) = prune {
+                let pk = key.proving_key();
+                let cells = ctx
+                    .per_trace
+                    .iter()
+                    .map(|(i, t)| {
+                        let w = &pk.per_air[*i].vk.params.width;
+                        t.height() * (w.common_main + w.cached_mains.iter().sum::<usize>())
+                    })
+                    .sum::<usize>();
+                let actual_optional = ctx
+                    .per_trace
+                    .iter()
+                    .filter(|(air, _)| matches!(air, 43 | 44))
+                    .map(|(air, t)| t.height() * pk.per_air[*air].vk.params.width.total_width())
+                    .sum::<usize>();
+                ensure!(
+                    actual_optional == prune.padded_item_and_path_cells,
+                    "planned prune table cost differs from Join context"
+                );
+                let retained = prune
+                    .items
+                    .iter()
+                    .filter(|item| matches!(item, crate::pieces::Item::Open { .. }))
+                    .count();
+                println!(
+                    "{}",
+                    serde_json::json!({"stage":"prune_fit","index":n.index,"retained_items":retained,
+                "path_rows":prune.path_rows,"item_and_path_cells":actual_optional,"padded_main_cells":cells,
+                "before":n.children[0].after,"after":n.after})
+                );
+            }
+            timings.measure("prove", || key.prove_ctx(ctx))
+        },
+    )
+}
+
+fn join_proof(
+    run: &Path,
+    n: &JoinJob,
+    stage: &str,
+    timings: &Job,
+    (first, recursive): &(vlean_join::JoinKey, vlean_join::JoinKey),
+    prove: impl FnOnce(
+        &vlean_join::JoinKey,
+        &[Proof<SC>],
+        Mode<'_>,
+        Option<&crate::pieces::Prune>,
+    ) -> Result<Proof<SC>>,
+) -> Result<bool> {
     let join_path = run.join("joins").join(format!("{}.proof", n.index));
     let preview_path_for_job = preview_path(run, n.layer, n.before, n.after);
     let dest = match stage {
         "early-join" => preview_path_for_job.clone(),
         _ => join_path,
     };
-    let (first, recursive) = timings.measure("keygen", vlean_join::generate_keys)?;
-    let key = if n.layer == 1 { &first } else { &recursive };
+    let key = if n.layer == 1 { first } else { recursive };
     let vk = key.proving_key().get_vk();
     let before = digest(n.before)?;
     let after = digest(n.after)?;
     let check =
-        |x: &Proof<SC>| vlean_join::verify_claimed_roots(&first, &recursive, x, before, after);
+        |x: &Proof<SC>| vlean_join::verify_claimed_roots(first, recursive, x, before, after);
     ensure_proof(&dest, &vk, check, timings, || {
         if stage == "join" && preview_path_for_job.exists() {
             if let Ok(p) = timings.measure("input_read", || proof(&vk, &preview_path_for_job)) {
@@ -633,46 +704,36 @@ fn join(run: &Path, n: &JoinJob, stage: &str, timings: &Job) -> Result<bool> {
                 })
                 .collect::<Result<Vec<_>>>()
         })?;
-        let ctx = if let Some(prune) = &n.prune {
+        if let Some(prune) = &n.prune {
             let prune: crate::pieces::Prune =
                 timings.measure("descriptor_read", || prune.read(run))?;
-            timings.measure("trace", || {
-                use crate::pieces::Item;
-                let opened = prune
-                    .items.iter().filter_map(|x| match x {
-                        Item::Open { digest: d, path } => Some(digest(*d).and_then(|d| Ok((d, levels(path)?)))),
-                        _ => None,
-                    }).collect::<Result<Vec<_>>>()?;
-                let mut cursor = opened.iter();
-                let items = prune.items.iter().map(|x| match x {
+            use crate::pieces::Item;
+            let opened = prune
+                .items
+                .iter()
+                .filter_map(|x| match x {
+                    Item::Open { digest: d, path } => {
+                        Some(digest(*d).and_then(|d| Ok((d, levels(path)?))))
+                    }
+                    _ => None,
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let mut cursor = opened.iter();
+            let items = prune
+                .items
+                .iter()
+                .map(|x| match x {
                     Item::Branch => vlean_prove::Item::Branch,
                     Item::Open { .. } => {
                         let (d, path) = cursor.next().unwrap();
                         vlean_prove::Item::Open(*d, path)
                     }
-                }).collect::<Vec<_>>();
-                let ctx = key.proving_ctx(&children, Mode::Rearrange(&items))?;
-                let pk = key.proving_key();
-                let cells = ctx.per_trace.iter().map(|(i, t)| {
-                    let w = &pk.per_air[*i].vk.params.width;
-                    t.height() * (w.common_main + w.cached_mains.iter().sum::<usize>())
-                }).sum::<usize>();
-                let actual_optional = ctx.per_trace.iter().filter(|(air, _)| matches!(air, 43 | 44))
-                    .map(|(air, t)| t.height() * pk.per_air[*air].vk.params.width.total_width())
-                    .sum::<usize>();
-                ensure!(
-                    actual_optional == prune.padded_item_and_path_cells,
-                    "planned prune table cost differs from Join context"
-                );
-                println!("{}", serde_json::json!({"stage":"prune_fit","index":n.index,"retained_items":opened.len(),
-                    "path_rows":prune.path_rows,"item_and_path_cells":actual_optional,"padded_main_cells":cells,
-                    "before":n.children[0].after,"after":n.after}));
-                Ok(ctx)
-            })?
+                })
+                .collect::<Vec<_>>();
+            prove(key, &children, Mode::Rearrange(&items), Some(&prune))
         } else {
-            timings.measure("trace", || key.proving_ctx(&children, Mode::Replace(&[])))?
-        };
-        timings.measure("prove", || key.prove_ctx(ctx))
+            prove(key, &children, Mode::Replace(&[]), None)
+        }
     })
 }
 
