@@ -512,8 +512,12 @@ fn proposals_and_refills_stay_in_one_partition() -> Result<()> {
         let plain = planned(&input, budget, &selection)?;
         selection.registry = Some(path.clone());
         let plan = planned(&input, budget, &selection)?;
-        assert_eq!(plan.inventory.covered, plain.inventory.covered);
-        assert!(plan.inventory.excluded.is_empty());
+        // A prefix selection deliberately excludes the remaining units.
+        assert_eq!(
+            serde_json::to_value(&plan.inventory)?,
+            serde_json::to_value(&plain.inventory)?
+        );
+        assert_eq!(plan.inventory.covered.len(), selection.first.unwrap_or(10));
         assert!(plan.batches.len() >= 2);
         for batch in &plan.batches {
             assert!(graph.same_partition(&batch.indices));
