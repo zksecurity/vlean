@@ -1,3 +1,4 @@
+import Proof.K.Family.Annotations.Pinned
 import Proof.K.History.Stage.Replay
 import Proof.K.History.RankReads
 import Proof.K.History.Reuse.Declared
@@ -11,7 +12,7 @@ for a block already in the history is served by the same block. -/
 set_option autoImplicit false
 namespace VLean.K.History.Direct
 open Swirl J0 Core Core.Families Core.Admission
-open Family.DirectBatch (direct_congr pinned_agrees columns_typed fieldReads)
+open Family.DirectBatch (pinned fieldReads)
 
 variable {key : OracleCircuit} {params : Array F} {log : Log} {b : Batch key params log}
   {ids : Assignment} {ds : List Declaration} {Γ : Context} {n limit : Nat}
@@ -61,16 +62,13 @@ variable (layout : Layout key) (setup : Setup params log) (checks : Checks key)
   (backed : Batch.Backing key params log b.events) (named : EndToEnd.Pins.Named params ids) (families : b.FamilyIds)
 include layout setup checks backed named families
 
-/-- **The family step** of the empty rule and of the four direct rules, for the
-roles under which the judgments were staged. The annotations are those of the
-admitted history. -/
-theorem Decoded.familyStep (s : Decoded b ids) (ok : Admitted ids log ds Γ)
+omit named in
+/-- The block rule before interpreting annotation addresses in a particular
+history. The staging context may restrict its implicit observations. -/
+theorem Decoded.pinnedStep (s : Decoded b ids)
     (suffix : ∀ m ∈ s.block.members, m.recursor.name = .str m.former.name "rec")
-    {roles : Roles} (staged : s.Staged roles (Stage.base Γ ids params log (b.counts ids))) :
-    FamilyStep roles (Reserved.annotations (canonical ds)) Γ s.block (published roles Γ s.block) := by
-  let temp := Stage.base Γ ids params log (b.counts ids)
-  apply Stage.replay ok.reaches (arity := b.counts ids) (ids := ids) (params := params) (log := log)
-    (after := published roles temp s.block)
+    {roles : Roles} {temp : Context} (staged : s.Staged roles temp) :
+    FamilyStep roles (pinned params ids.slot) temp s.block (published roles temp s.block) := by
   have indices := s.indices layout setup checks families
   have names := s.names layout setup checks families
   have types := s.types layout setup checks
@@ -88,10 +86,9 @@ theorem Decoded.familyStep (s : Decoded b ids) (ok : Admitted ids log ds Γ)
   | direct x =>
     obtain ⟨early, below⟩ := staged
     simp only [Decoded.block, staged_named, columns_named] at early below
-    have member := direct_congr (fun _ typed => pinned_agrees named ok (columns_typed (Γ := temp) typed))
-      (x.decoded.direct checks.direct.constructors b.evaluated (b.store ids layout setup)
+    have member := x.decoded.direct checks.direct.constructors b.evaluated (b.store ids layout setup)
         (fieldReads b ids layout setup checks.direct families (b.importedLeq backed layout setup checks.levels))
-        (nameOf := fun _ => .anonymous) early below)
+        (nameOf := fun _ => .anonymous) early below
     rcases member with ⟨_, family⟩ | ⟨_, family⟩
     · have family := direct_named family
       rw [← columns_named] at family
@@ -99,6 +96,19 @@ theorem Decoded.familyStep (s : Decoded b ids) (ok : Admitted ids log ds Γ)
     · have family := recursive_named family
       rw [← columns_named] at family
       exact .directRecursive _ family indices names (suffix _ (List.mem_cons_self ..)) types
+
+/-- **The family step** of the empty rule and of the four direct rules, for the
+roles under which the judgments were staged. The annotations are those of the
+admitted history. -/
+theorem Decoded.familyStep (s : Decoded b ids) (ok : Admitted ids log ds Γ)
+    (suffix : ∀ m ∈ s.block.members, m.recursor.name = .str m.former.name "rec")
+    {roles : Roles} (staged : s.Staged roles (Stage.base Γ ids params log (b.counts ids))) :
+    FamilyStep roles (Reserved.annotations (canonical ds)) Γ s.block (published roles Γ s.block) := by
+  apply Family.Annotations.step_of_pinned named setup ok (s.bound layout setup checks)
+  let temp := Stage.base Γ ids params log (b.counts ids)
+  apply Stage.replay ok.reaches (arity := b.counts ids) (ids := ids) (params := params) (log := log)
+    (after := published roles temp s.block)
+  exact s.pinnedStep layout setup checks backed families suffix staged
 
 /-- **Admission.** The block of the rows extends the history. -/
 theorem direct_admitted (s : Decoded b ids) (ok : Admitted ids log ds Γ) (inputs : Inputs ids ds Γ s) :
