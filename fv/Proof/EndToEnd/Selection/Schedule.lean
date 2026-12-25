@@ -24,13 +24,14 @@ theorem schedule {claim : Claim} (env : SelectionSetup key params (logOf p seen)
     (rows : ∀ b : Batch key params (logOf p seen), Batch.Backing key params (logOf p seen) b.events →
       Rows b ids bound) :
     ∃ ds Γ kept Δ, Admitted ids (logOf p seen) ds Γ ∧ Selection ds kept Δ ∧
+      Archive key params (logOf p seen) ids bound ds kept Δ ∧
       ∀ core ∈ cores, Serves ids (logOf p seen) ds core ∧
         Ready ids (logOf p seen) ds kept core ∧
         K.Backed (logOf p seen) (Selected ids (logOf p seen) bound Δ) core := by
   induction order with
-  | empty => exact ⟨[], _, [], _, ⟨.empty, .empty, env.rules.retain.start⟩, empty _, by simp⟩
+  | empty => exact ⟨[], _, [], _, ⟨.empty, .empty, env.rules.retain.start⟩, empty _, by simp [Archive], by simp⟩
   | @next prior core w imp exp events trace route air r out bus idx order _ batch earlier opened member provider ih =>
-    obtain ⟨ds, Γ, kept, Δ, valid, selected, served⟩ := ih
+    obtain ⟨ds, Γ, kept, Δ, valid, selected, archive, served⟩ := ih
     have inputs : Supplies ids (logOf p seen) ds events :=
       supplies_of_batch env.layout.keys batch (fun i h => (served _ (earlier i h)).1)
     have replayable : Inputs ids (logOf p seen) ds kept events := by
@@ -46,13 +47,13 @@ theorem schedule {claim : Claim} (env : SelectionSetup key params (logOf p seen)
       ⟨w, events, batch.expressionBatch env.layout.keys env.layout.stores, batch.logged, sources⟩
     have backing : Batch.Backing key params (logOf p seen) b.events :=
       Batch.backing_of_schedule env.layout env.setup batch order earlier
-    obtain ⟨later, Ξ', more, Θ, trace, valid', add, selected', all, points, members⟩ :=
-      select env checks backing (rows b backing) valid inputs logged signed allowed selected replayable small
+    obtain ⟨later, Ξ', more, Θ, trace, valid', add, selected', all, points, members, updated⟩ :=
+      select env checks backing (rows b backing) valid inputs logged signed allowed selected replayable archive small
     have grow := trace.grows
     have serve : Serves ids (logOf p seen) later core :=
       b.serves_at_end env.layout env.setup env.rules.packages (rules (b := b) env backing).1 valid'
         (inputs.extend grow) points members member provider
-    refine ⟨later, Ξ', more, Θ, valid', selected', ?_⟩
+    refine ⟨later, Ξ', more, Θ, valid', selected', updated, ?_⟩
     intro d mem
     rcases List.mem_cons.mp mem with rfl | old
     · have stepReady : Ready ids (logOf p seen) later more _ := ready_export (b := b) env logged backing member provider serve
@@ -73,14 +74,14 @@ theorem target {c : Claim} {e : K.Entry} {core : J0.Digest}
       ∀ b : Batch key params (logOf p seen), Batch.Backing key params (logOf p seen) b.events →
         Rows b ids bound) :
     ∃ ds Γ kept Δ, Admitted ids (logOf p seen) ds Γ ∧ Selection ds kept Δ ∧
-      HasType Δ (ids.slot e.address) := by
+      HasType Δ (ids.slot e.address) ∧ (∃ bound, Archive key params (logOf p seen) ids bound ds kept Δ) := by
   obtain ⟨bound, len, allowed, set, sorted⟩ := Source.statement_bound statement
-  obtain ⟨ds, Γ, kept, Δ, full, selected, serves⟩ :=
+  obtain ⟨ds, Γ, kept, Δ, full, selected, archive, serves⟩ :=
     schedule env checks logged signed allowed order (rows bound len allowed)
   obtain ⟨_, ty, _, info⟩ := statement.headers
   have typed : K.Slot.TypeOpening (logOf p seen) e.info (ofNat c.target.levelParams.length) ty :=
     ⟨66, List.replicate 6 0, [ty], info, rfl⟩
   exact ⟨ds, Γ, kept, Δ, full, selected, (serves core List.mem_cons_self).2.2.read env.setup.good
-    opening ⟨_, set, sorted, List.Subset.refl _⟩ typed⟩
+    opening ⟨_, set, sorted, List.Subset.refl _⟩ typed, ⟨bound, archive⟩⟩
 
 end VLean.EndToEnd.Selection
