@@ -1,4 +1,5 @@
 import Proof.K.Judgment.Iota.Row
+import Proof.K.Judgment.Iota.Ranked
 
 /-! The part of an iota row that `red-iota`, `red-iota-succ` and
 `red-iota-k` share: the recursor application, the constructor
@@ -16,7 +17,8 @@ local infixl:70 " *ₑ " => Swirl.Expr.mul
 
 /-- The interpreted reads used by every iota row. The fields through
 `piTail` are derived from the batch. The others are unit reads whose
-providers have no interpretation yet. -/
+providers have no interpretation yet. Declaration and rule reads are
+interpreted only below `limit`, the bound of the judgments. -/
 structure Reads (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (heights : List (Option Nat)) (traces : List (Option Trace)) (events : List Event)
     (d : Decoders) (Γ : Context) (limit : Nat) : Prop where
@@ -28,10 +30,21 @@ structure Reads (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
   concat : Stuck.ReadsConcat d traces events
   apps : ReadsApps d traces events
   piTail : ReadsPiTail d traces events
-  decls : Stuck.ReadsDeclarations Γ d events
+  decls : Stuck.RankedDeclarations Γ d events limit
   linst : Constants.ReadsLInstS d traces events
   constType : Constants.ReadsConstType key params pvs traces events d Γ limit
-  rules : ReadsRules Γ d traces events
+  rules : RankedRules Γ d traces events limit
+
+/-- Reads at a limit serve every smaller limit. -/
+theorem Reads.mono {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
+    {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
+    {d : Decoders} {Γ : Context} {n n' : Nat}
+    (h : Reads key params pvs heights traces events d Γ n) (le : n' ≤ n) :
+    Reads key params pvs heights traces events d Γ n' :=
+  { h with
+    decls := h.decls.mono le
+    constType := Constants.ReadsConstType.mono h.constType le
+    rules := h.rules.mono le }
 
 /-- The Core row decoded from the cells of an iota row. -/
 noncomputable def Cols.row (m : Cols) (d : Decoders) (traces : List (Option Trace)) (r : Frame) :
@@ -118,10 +131,45 @@ structure Facts (Γ : Context) (m : Cols) (d : Decoders) (traces : List (Option 
   closed : closedPair (readExpr d traces (cell r.cur m.subject))
     (readExpr d traces (cell r.cur m.out))
 
+/-- The recursor data of the row, read at a rank below the row's. -/
+theorem Cols.recData (h : Rule.Active (m.layout extra inst) params events r)
+    (decls : Stuck.RankedDeclarations Γ d events limit) :
+    ((81, [cell r.cur m.recursor, cell r.cur (m.pre+4), cell r.cur (m.indices+4),
+      cell r.cur m.recRank]), (1 : F)) ∈ events ∧
+    (cell r.cur m.recRank).val < (cell r.cur m.rank).val := by
+  have dataReq : ((81, [cell r.cur m.recursor, cell r.cur (m.pre+4), cell r.cur (m.indices+4),
+      cell r.cur m.recRank]), (1 : F)) ∈ events :=
+    request h (cols := [m.recursor, m.pre+4, m.indices+4, m.recRank])
+      (Cols.spine_mem (by simp [Cols.spine]))
+  exact ⟨dataReq, rankBelow h (gate := c 0) (child := m.recRank)
+    (show Rule.smaller m.rank m.recRank ∈ (m.layout extra inst).reqs from
+      Cols.spine_mem (by simp [Cols.spine])) h.checked.live (decls.recData dataReq).1⟩
+
+/-- The constructor data of the row, read at a rank below the row's. -/
+theorem Cols.ctorData (h : Rule.Active (m.layout extra inst) params events r)
+    (decls : Stuck.RankedDeclarations Γ d events limit) :
+    ((85, [cell r.cur m.ctor, cell r.cur (m.ctorPrefix+4), cell r.cur (m.fields+4),
+      cell r.cur m.ctorRank]), (1 : F)) ∈ events ∧
+    (cell r.cur m.ctorRank).val < (cell r.cur m.rank).val := by
+  have dataReq : ((85, [cell r.cur m.ctor, cell r.cur (m.ctorPrefix+4), cell r.cur (m.fields+4),
+      cell r.cur m.ctorRank]), (1 : F)) ∈ events :=
+    request h (cols := [m.ctor, m.ctorPrefix+4, m.fields+4, m.ctorRank])
+      (Cols.constructor_mem (by simp [Cols.constructor]))
+  exact ⟨dataReq, rankBelow h (gate := c 0) (child := m.ctorRank)
+    (show Rule.smaller m.rank m.ctorRank ∈ (m.layout extra inst).reqs from
+      Cols.constructor_mem (by simp [Cols.constructor])) h.checked.live (decls.ctorData dataReq).1⟩
+
+/-- The row's own constructor data admits its CtorOf request. -/
+theorem Cols.earlierCtor (h : Rule.Active (m.layout extra inst) params events r)
+    (decls : Stuck.RankedDeclarations Γ d events limit) :
+    EarlierCtor events (cell r.cur m.rank).val (cell r.cur m.ctor) :=
+  have ⟨sent, lt⟩ := Cols.ctorData h decls
+  ⟨_, _, _, sent, lt⟩
+
 /-- Decode the recursor application: a recursor constant applied to its
 prefix, its indices, the major premise and the remaining arguments. -/
 theorem Cols.recursorPrefix (h : Rule.Active (m.layout extra inst) params events r)
-    (reads : Reads key params pvs heights traces events d Γ limit) :
+    (reads : Reads key params pvs heights traces events d Γ (cell r.cur m.rank).val) :
     RecursorRows.Prefix Γ.1 Γ.2 (readExpr d traces (cell r.cur m.subject)) (m.row d traces r) ∧
     Arrays.readArray d traces (cell r.cur m.before) =
       (m.row d traces r).prefix ++ (m.row d traces r).indices ∧
@@ -132,10 +180,7 @@ theorem Cols.recursorPrefix (h : Rule.Active (m.layout extra inst) params events
   have slotReq := slotRead h (start := m.recursor) (Cols.spine_mem (by simp [Cols.spine]))
   have recKind : cell r.cur (m.recursor+1) = 6 :=
     h.col (v := k 6) (Cols.spine_mem (by simp [Cols.spine]))
-  have dataReq : ((81, [cell r.cur m.recursor, cell r.cur (m.pre+4), cell r.cur (m.indices+4),
-      cell r.cur m.recRank]), (1 : F)) ∈ events :=
-    request h (cols := [m.recursor, m.pre+4, m.indices+4, m.recRank])
-      (Cols.spine_mem (by simp [Cols.spine]))
+  obtain ⟨dataReq, recBelow⟩ := Cols.recData h reads.decls
   have arity := reads.rules.universeCount slotReq dataReq
   rw [recKind] at slotReq
   have kind := reads.decls.kind (kind := .recursorSlot) slotReq (by decide)
@@ -177,7 +222,7 @@ theorem Cols.recursorPrefix (h : Rule.Active (m.layout extra inst) params events
         Arrays.readArray d traces (cell r.cur m.tail) :=
     reads.concat (request h (cols := [m.through, m.tail, m.args])
       (Cols.spine_mem (by simp [Cols.spine])))
-  have data := reads.decls.recData dataReq
+  have data := (reads.decls.recData dataReq).2 recBelow
   have preLen := arrayLength h store (start := m.pre) (Cols.spine_mem (by simp [Cols.spine]))
   have indicesLen := arrayLength h store (start := m.indices)
     (Cols.spine_mem (by simp [Cols.spine]))
@@ -199,10 +244,7 @@ theorem Cols.public (h : Rule.Active (m.layout extra inst) params events r)
   have ctorKind : cell r.cur (m.ctor+1) = 5 :=
     h.col (v := k 5) (Cols.constructor_mem (by simp [Cols.constructor]))
   rw [ctorKind] at slotReq
-  have dataReq : ((85, [cell r.cur m.ctor, cell r.cur (m.ctorPrefix+4), cell r.cur (m.fields+4),
-      cell r.cur m.ctorRank]), (1 : F)) ∈ events :=
-    request h (cols := [m.ctor, m.ctorPrefix+4, m.fields+4, m.ctorRank])
-      (Cols.constructor_mem (by simp [Cols.constructor]))
+  obtain ⟨dataReq, _⟩ := Cols.ctorData h reads.decls
   exact ⟨reads.rules.constructorSlot slotReq dataReq,
     reads.decls.publicSlot (sent h (it := publicSlot m.recursor)
       (Cols.exact_mem (by simp [Cols.exact])) rfl),
@@ -214,7 +256,7 @@ theorem Cols.public (h : Rule.Active (m.layout extra inst) params events r)
 /-- Decode the reduced major premise: a constructor constant applied to
 its prefix and its fields, with the declared counts. -/
 theorem Cols.ctorSpine (h : Rule.Active (m.layout extra inst) params events r)
-    (reads : Reads key params pvs heights traces events d Γ limit) :
+    (reads : Reads key params pvs heights traces events d Γ (cell r.cur m.rank).val) :
     RecursorRows.CtorSpine (m.row d traces r) ∧
     Arrays.readArray d traces (cell r.cur m.ctorArgs) =
       (m.row d traces r).ctorPrefix ++ (m.row d traces r).fields ∧
@@ -234,9 +276,8 @@ theorem Cols.ctorSpine (h : Rule.Active (m.layout extra inst) params events r)
         Arrays.readArray d traces (cell r.cur m.fields) :=
     reads.concat (request h (cols := [m.ctorPrefix, m.fields, m.ctorArgs])
       (Cols.constructor_mem (by simp [Cols.constructor])))
-  have data := reads.decls.ctorData (request h
-    (cols := [m.ctor, m.ctorPrefix+4, m.fields+4, m.ctorRank])
-    (Cols.constructor_mem (by simp [Cols.constructor])))
+  obtain ⟨dataReq, ctorBelow⟩ := Cols.ctorData h reads.decls
+  have data := (reads.decls.ctorData dataReq).2 ctorBelow
   rw [arrayLength h store (start := m.ctorPrefix)
       (Cols.constructor_mem (by simp [Cols.constructor])),
     arrayLength h store (start := m.fields)
@@ -275,7 +316,7 @@ theorem Cols.recursorType (h : Rule.Active (m.layout extra inst) params events r
 /-- The authenticated rule is closed, within the recursor's universe
 arity, and applied to the prefix, the fields and the remaining arguments. -/
 theorem Cols.fire (h : Rule.Active (m.layout extra inst) params events r)
-    (reads : Reads key params pvs heights traces events d Γ limit) :
+    (reads : Reads key params pvs heights traces events d Γ (cell r.cur m.rank).val) :
     RecursorRows.Fire Γ.2 (m.row d traces r) (readExpr d traces (cell r.cur m.out)) := by
   have store := reads.store
   have rhsReq := h.expr (i := m.rhs) (Cols.firing_mem (by simp [Cols.firing]))
@@ -288,10 +329,7 @@ theorem Cols.fire (h : Rule.Active (m.layout extra inst) params events r)
   rw [noLoose] at lbr
   rw [noFree] at fvb
   have slotReq := slotRead h (start := m.recursor) (Cols.spine_mem (by simp [Cols.spine]))
-  have dataReq : ((81, [cell r.cur m.recursor, cell r.cur (m.pre+4), cell r.cur (m.indices+4),
-      cell r.cur m.recRank]), (1 : F)) ∈ events :=
-    request h (cols := [m.recursor, m.pre+4, m.indices+4, m.recRank])
-      (Cols.spine_mem (by simp [Cols.spine]))
+  obtain ⟨dataReq, recBelow⟩ := Cols.recData h reads.decls
   have arity := reads.rules.universeCount slotReq dataReq
   have diff := h.checked.splitAt (gate := c 0)
     (value := c (m.recursor+2) +ₑ c (m.rhs+7) *ₑ k (-1)) (lo := m.lpb) (hi := m.lpb+1)
@@ -327,6 +365,7 @@ theorem Cols.fire (h : Rule.Active (m.layout extra inst) params events r)
     simpa only [Cols.withHash, List.map_append, digestCols_total, raw_total] using out
   have item := reads.rules.recItem (L.cols_length ..) (L.cols_length ..) (L.cols_length ..)
     (L.cols_length ..) (L.cols_length ..) addressReq hashReq headerReq addressHash ruleHash itemReq
+    ⟨_, _, _, dataReq, recBelow⟩
   rw [arrayLength h store (start := m.fields)
     (Cols.constructor_mem (by simp [Cols.constructor]))] at item
   have prefixApp := reads.apps (request h (cols := [m.shifted, m.pre, m.prefixApp])

@@ -35,7 +35,8 @@ set_option autoImplicit false
 namespace VLean.K.Judgment.Iota
 open Swirl Core Core.Families Expressions
 
-/-- Unranked reads of the declaration tables. -/
+/-- Unranked reads of the declaration tables. The rows of `Iota` take the
+ranked form, `RankedRules` of `Iota.Ranked`. -/
 structure ReadsRules (Γ : Context) (d : Decoders) (traces : List (Option Trace))
     (events : List Event) : Prop where
   constructorSlot : ∀ {i np nf rank : F} {tail : List F}, ((7, i :: 5 :: tail), (1 : F)) ∈ events →

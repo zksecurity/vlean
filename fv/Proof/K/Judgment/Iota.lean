@@ -18,10 +18,13 @@ the row's rank.
 Spine, Concat, Apps, PiTail, NatSafe, the positive former and the iota
 certificates are read from their own provider rows, and so are the
 ParameterPairs and PeelArgs walks of a certificate. `red_of_checks` states
-what is left: the fields of `Open`. They are `ReadsRules` and `ReadsLInst`
-of `Iota.Premises`, next to the reads of `Stuck.ReadsDeclarations`,
-`Constants.ReadsLInstS`, `Constants.ReadsConstType` and `Shape.ReadsNatOp`
-that other rows already take. -/
+what is left: the fields of `Open`. They are `RankedRules` of `Iota.Ranked`
+and `ReadsLInst` of `Iota.Premises`, next to `Stuck.RankedDeclarations`,
+`Constants.ReadsLInstS`, `Constants.ReadsConstType` and `Shape.ReadsNatOp`.
+
+The declaration and rule reads are interpreted only below the limit of the
+judgments. Each row checks a rank gap from its RecData, CtorData and RecK
+requests to its own rank, so the limit can be the rank of the row. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.Iota
@@ -43,10 +46,10 @@ theorem Reads.of_inventory {limit : Nat} (store : Store key params pvs heights t
     (levelArrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel)
     (spines : Spine.checkInventory key = true) (concat : Stuck.checkConcat key = true)
     (apps : Quotient.checkApps key = true) (piTail : Projection.checkTail key = true)
-    (decls : Stuck.ReadsDeclarations Γ d events)
+    (decls : Stuck.RankedDeclarations Γ d events limit)
     (linst : Constants.ReadsLInstS d traces events)
     (constType : Constants.ReadsConstType key params pvs traces events d Γ limit)
-    (rules : ReadsRules Γ d traces events) :
+    (rules : RankedRules Γ d traces events limit) :
     Reads key params pvs heights traces events d Γ limit :=
   ⟨store, routing, ranks, levelArrays, Spine.readsSpine store spines,
     Stuck.readsConcat store concat, Quotient.readsApps store apps, Projection.readsPiTail store piTail, decls, linst,
@@ -159,15 +162,24 @@ def checks (key : OracleCircuit) : Bool :=
   checkPeel key && Arrays.Equality.checkInventory key && Levels.checkAir key &&
   Levels.Predicates.checkInventory key
 
-/-- The unit reads that are still premises of the three rows. -/
+/-- The unit reads that are still premises of the three rows. The reads of
+declarations and rules hold below `limit`, like the declared types. -/
 structure Open (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
     (traces : List (Option Trace)) (events : List Event) (d : Decoders) (Γ : Context) (limit : Nat) : Prop where
-  decls : Stuck.ReadsDeclarations Γ d events
+  decls : Stuck.RankedDeclarations Γ d events limit
   linst : Constants.ReadsLInstS d traces events
   linstPlain : ReadsLInst d traces events
   constType : Constants.ReadsConstType key params pvs traces events d Γ limit
   natOp : Shape.ReadsNatOp d Γ.1 events
-  rules : ReadsRules Γ d traces events
+  rules : RankedRules Γ d traces events limit
+
+/-- Premises at a limit serve the rows at every smaller rank. -/
+theorem Open.mono {m n : Nat} (h : Open key params pvs traces events d Γ n) (le : m ≤ n) :
+    Open key params pvs traces events d Γ m :=
+  { h with
+    decls := h.decls.mono le
+    constType := Constants.ReadsConstType.mono h.constType le
+    rules := h.rules.mono le }
 
 /-- The Red arm for AIRs 166, 167 and 168 from the static checks, the
 evaluated batch and the reads that are still premises. The batch supplies

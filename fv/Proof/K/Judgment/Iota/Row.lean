@@ -80,6 +80,15 @@ theorem constRead (h : Rule.Active l params events r)
       .const (d.slot (cell r.cur (start+2))) (d.readLevels (cell r.cur (start+3))) :=
   Normal.const_read store (h.expr mem) (h.col (v := k 3) tag)
 
+/-- A checked gap puts a range-checked rank strictly below the row's own
+rank. The split may be gated. -/
+theorem rankBelow (h : Rule.Active l params events r) {gate : Swirl.Expr} {child lo hi : Nat}
+    (mem : .split gate (Rule.gap l.rank child) lo hi ∈ l.reqs) (active : total #[] r gate = 1)
+    (bound : (cell r.cur child).val < 2 ^ 28) :
+    (cell r.cur child).val < (cell r.cur l.rank).val :=
+  (Range.lt28 bound h.rank (h.checked.splitAt mem active)
+    (by simp only [Rule.gap, total]; grind)).1
+
 /-- A checked gap below the row's own rank gives the hypotheses at the
 smaller rank. The split may be gated. -/
 theorem below (h : Rule.Active l params events r)
@@ -89,9 +98,7 @@ theorem below (h : Rule.Active l params events r)
     (bound : (cell r.cur child).val < 2 ^ 28) :
     (cell r.cur child).val < (cell r.cur l.rank).val ∧
     Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur child).val := by
-  have diff := h.checked.splitAt mem active
-  have lt : (cell r.cur child).val < (cell r.cur l.rank).val :=
-    (Range.lt28 bound h.rank diff (by simp only [Rule.gap, total]; grind)).1
+  have lt := rankBelow h mem active bound
   exact ⟨lt, ⟨fun s => ih.check (s.trans lt), fun s => ih.infer (s.trans lt),
     fun s => ih.red (s.trans lt), fun s => ih.defeq (s.trans lt)⟩⟩
 

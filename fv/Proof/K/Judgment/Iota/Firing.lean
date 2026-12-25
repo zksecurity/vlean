@@ -28,7 +28,7 @@ theorem Cols.firingCase (h : Rule.Active (m.layout extra inst) params events r)
     (mem : ∀ q ∈ m.choice s, q ∈ (m.layout extra inst).reqs) :
     Recursive.FiringCase Γ.1 Γ.2 (Recursive.Full Γ.1 Γ.2) (m.row d traces r) := by
   have ctorOf := reads.rules.ctorOf (request h (cols := [m.ctor, s.family, s.ordinal])
-    (mem _ (by simp [Cols.choice])))
+    (mem _ (by simp [Cols.choice]))) (Cols.earlierCtor h reads.decls)
   have bool := h.checked.zeroAt (poly := c 0 *ₑ (c s.flag *ₑ (k (-1) +ₑ c s.flag)))
     (mem _ (by simp [Cols.choice]))
   have positive := h.checked.zeroAt
@@ -150,11 +150,7 @@ theorem successor_row (h : Rule.Active successor params events r)
   have cls : cell r.cur 273 = 15 :=
     h.col (v := k 15) (Cols.extra_mem (List.mem_append_right _ (by simp [succSafe])))
   rw [cls] at natReq
-  have dataReq : ((85, [cell r.cur 118, cell r.cur (succCols.ctorPrefix+4),
-      cell r.cur (succCols.fields+4), cell r.cur succCols.ctorRank]), (1 : F)) ∈ events :=
-    request h (cols := [118, succCols.ctorPrefix+4, succCols.fields+4, succCols.ctorRank])
-      (Cols.constructor_mem (m := succCols) (by simp [Cols.constructor, succCols]))
-  have succ := reads.rules.successor natReq dataReq
+  have succ := reads.rules.successor natReq (Cols.ctorData (m := succCols) h reads.decls).1
   have safeReq : ((149, [cell r.cur 151, cell r.cur 160, cell r.cur 275]), (1 : F)) ∈ events :=
     request h (cols := [151, 160, 275])
       (Cols.extra_mem (List.mem_append_right _ (by simp [succSafe])))

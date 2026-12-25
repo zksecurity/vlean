@@ -66,8 +66,11 @@ theorem k_row (h : Rule.Active kRule params events r)
   have ctorArgs : Arrays.readArray d traces (cell r.cur 15) =
       (kCols.row d traces r).ctorPrefix ++ (kCols.row d traces r).fields := facts.ctorArgs
   -- the K record of the recursor, at the rank of its RecData record
+  obtain ⟨recKBound, recKData⟩ := reads.decls.recK
+    (request h (cols := [239, 19, 341]) (extra (by simp [kExtra])))
   have recK : Γ.2.recK (d.slot (cell r.cur 239)) (cell r.cur 19).val (cell r.cur 341).val :=
-    reads.decls.recK (request h (cols := [239, 19, 341]) (extra (by simp [kExtra])))
+    recKData (rankBelow h (gate := c 0) (child := 341)
+      (extra (show Rule.smaller 310 341 ∈ kExtra by simp [kExtra])) h.checked.live recKBound)
   have sameRank : cell r.cur 341 = cell r.cur 315 := h.col (v := c 315) (extra (by simp [kExtra]))
   have nparams : (cell r.cur 19).val = (Arrays.readArray d traces (cell r.cur 15)).length :=
     arrayLength h store (start := 15)
@@ -88,6 +91,7 @@ theorem k_row (h : Rule.Active kRule params events r)
   have indKind : cell r.cur 89 = 4 := h.col (v := k 4) (extra (by simp [kExtra]))
   rw [indKind] at familySlot
   have ord := reads.decls.ctorOf (sent h (it := kCtorOf) (Cols.inst_mem (by simp)) rfl)
+    (Cols.earlierCtor (m := kCols) h reads.decls)
   have ind := reads.decls.inductiveSlot familySlot (.inr ⟨_, _, ord⟩)
   have head := reads.spines (request h (cols := [56, 72, 65]) (extra (by simp [kExtra])))
   have familyHead : readExpr d traces (cell r.cur 72) =

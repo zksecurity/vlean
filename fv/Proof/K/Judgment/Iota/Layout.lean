@@ -67,7 +67,8 @@ def levels (start : Nat) : Requirement := .request 6 (List.range' start 6) (c 0)
 
 /-- The recursor application: its constant head, the slot of a recursor
 with the supplied universe arity, and the split of the arguments into the
-prefix, the indices, the major premise and the remaining arguments. -/
+prefix, the indices, the major premise and the remaining arguments. The
+rank of the recursor data is below the row's. -/
 def Cols.spine (m : Cols) : List Requirement := [
   array m.args, array m.before, array m.indices, array m.pre, array m.tail, array m.through,
   Rule.record m.head, Rule.record m.major, slot m.recursor, levels m.us,
@@ -76,6 +77,7 @@ def Cols.spine (m : Cols) : List Requirement := [
   equalWhen 0 (m.us+4) (c (m.recursor+2)),
   .request 15 [m.subject, m.head, m.args] (c 0),
   .request 81 [m.recursor, m.pre+4, m.indices+4, m.recRank] (c 0),
+  Rule.smaller m.rank m.recRank,
   .request 60 [m.pre, m.indices, m.before] (c 0),
   equalWhen 0 (m.through+1) (k 1), equalWhen 0 (m.through+2) (c m.before),
   equalWhen 0 (m.through+3) (c m.major),
@@ -83,13 +85,15 @@ def Cols.spine (m : Cols) : List Requirement := [
 
 /-- The constructor application reached by the major premise, the
 constructor's field count, and the recursor type with binders through
-the major premise at the rank of the recursor data. -/
+the major premise at the rank of the recursor data. The rank of the
+constructor data is below the row's. -/
 def Cols.constructor (m : Cols) : List Requirement := [
   array m.ctorArgs, array m.ctorPrefix, array m.fields,
   Rule.record m.ctorHead, Rule.record m.reduced, Rule.record m.recTail, slot m.ctor,
   equalWhen 0 (m.ctorHead+1) (k 3), equalWhen 0 (m.ctorHead+2) (c m.ctor),
   equalWhen 0 (m.ctor+1) (k 5),
   .request 85 [m.ctor, m.ctorPrefix+4, m.fields+4, m.ctorRank] (c 0),
+  Rule.smaller m.rank m.ctorRank,
   .request 24 [m.recursor, m.recursor+2, m.recursor+3, m.typeRank] (c 0),
   Rule.smaller m.rank m.typeRank,
   equalWhen 0 m.typeRank (c m.recRank),
@@ -363,7 +367,8 @@ def kExtra : List Requirement :=
   kSortRed.red 310 ++
   [equalWhen 0 197 (k 2), equalWhen 0 198 (c 180), equalWhen 0 185 (k 1),
    -- the recursor supports K at the rank of its data, and the rule is its first
-   .request 83 [239, 19, 341] (c 0), equalWhen 0 341 (c 315), equalWhen 0 144 (k 0),
+   .request 83 [239, 19, 341] (c 0), Rule.smaller 310 341, equalWhen 0 341 (c 315),
+   equalWhen 0 144 (k 0),
    .request 19 [171, 214, 344] (c 0), Rule.smaller 310 344] ++
   kTypeRed.red 310 ++ kEq.tests ++
   [kEq.split 310,
