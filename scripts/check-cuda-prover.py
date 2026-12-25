@@ -125,7 +125,7 @@ def main():
     parser.add_argument("--device-mib", type=int, default=29696)
     parser.add_argument("--host-mib", type=int, default=46080)
     parser.add_argument("--check-traces", action="store_true",
-                        help="Compare every cell of the device Poseidon2 table to the host reference")
+                        help="Compare the device Poseidon2 and range tables to the host cell by cell")
     parser.add_argument("--check-repair", action="store_true",
                         help="Damage one proof in the fresh test directory and check recovery")
     parser.add_argument("--output", type=Path, help="Keep results in this new directory")

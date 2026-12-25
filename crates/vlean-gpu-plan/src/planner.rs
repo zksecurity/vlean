@@ -432,8 +432,12 @@ impl Planner<'_> {
         plan.nodes = proof_tree(&plan.roots());
         plan.validate()?;
         let checksum = files::store_json(&self.dir.join("plan.json"), &plan)?;
-        fs::File::create_new(self.dir.join("plan.sha256"))?
-            .write_all(format!("{checksum}\n").as_bytes())?;
+        let mut seal = fs::File::create_new(self.dir.join("plan.sha256"))?;
+        writeln!(seal, "{checksum}")?;
+        seal.sync_all()?;
+        for directory in ["certificates", "boundaries", "."] {
+            fs::File::open(self.dir.join(directory))?.sync_all()?;
+        }
         Ok(plan)
     }
 }
@@ -500,6 +504,11 @@ pub fn plan(registry: &Path, export: &Path, output: &Path, budget: Budget) -> Re
     .run()?;
     ensure!(!exists(), "output {} already exists", output.display());
     fs::rename(&staged.0, output).wrap_err_with(|| format!("create {}", output.display()))?;
+    let parent = output
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::File::open(parent)?.sync_all()?;
     println!(
         "{}",
         json!({"event": "plan", "output": output, "batches": plan.batches.len(),

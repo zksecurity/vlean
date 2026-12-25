@@ -438,6 +438,7 @@ pub fn assign_multiplicities_where(
         if providers.is_empty() {
             continue;
         }
+        assert!(providers.len() <= (u32::MAX as usize - 1) / BLOCK);
         let w = trace.matrix.width();
         let h = trace.matrix.height();
         if h == 0 {
@@ -518,14 +519,14 @@ pub fn assign_multiplicities_where(
         }
         trace.matrix.values[..w].copy_from_slice(&first_row);
     }
-    // `requests` still iterates in the order that numbered it.
-    for ((key, _), (count, claim)) in requests.iter().zip(claims) {
-        if claim.into_inner() != ASSIGNED {
-            counts.insert(key.clone(), count);
+    // Release every message before giving back the host reservation. The
+    // stored index identifies the claim independently of map iteration order.
+    for (key, index) in requests {
+        let (count, claim) = &claims[index.as_canonical_u32() as usize];
+        if claim.load(Relaxed) != ASSIGNED {
+            counts.insert(key, *count);
         }
     }
-    // Freeing one small allocation per message is slow, and nothing waits for it.
-    std::thread::spawn(move || drop(requests));
 }
 
 #[cfg(test)]
