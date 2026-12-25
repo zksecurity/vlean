@@ -3,7 +3,10 @@ import Proof.K.Judgment.StringRules.Expansion
 /-! The two DefEq registers of AIR 233, `defeq-string` in mode zero and in
 strict mode. The expansion of the literal, its optional reduction, the
 optional comparison of the reduct with the right side and the ConstType
-premise of `String.ofList` all lie strictly below the rank of the row. -/
+premise of `String.ofList` all lie strictly below the rank of the row. The
+right side names `String.ofList` explicitly, so the row does not read its
+axiom set. The provider of the requested expansion does, for the constant at
+the same address. -/
 
 set_option autoImplicit false
 namespace VLean.K.Judgment.StringRules
@@ -62,7 +65,7 @@ with an application of `String.ofList` through its expansion. -/
 theorem defeq_string_row {route : Route} {a : Air} {trace : Trace} {pv : Array F} {j : Nat}
     {out : List Event} {x y rank : F} {mode : Bool}
     (inventory : checkInventory key = true) (routing : Routing key params pvs traces events)
-    (reads : Reads key params pvs heights traces events d Γ)
+    (reads : RankedReads key params pvs heights traces events d Γ rank.val)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ rank.val)
     (provider : ProviderRow key route a params pvs traces trace pv j out events 21
       [x, y, if mode then 1 else 0, rank])
@@ -98,7 +101,7 @@ theorem defeq_string_row {route : Route} {a : Air} {trace : Trace} {pv : Array F
       reads.arrays
   have headDecl : stringConstant Γ.1 (d.slot (v 55)) .ofList 0 (v 90).val :=
     defeqHead.declared h (parent := 45) (by decide) reads.store reads.ranks decl
-      reads.strings.types ih reads.strings.pins.ofList
+      reads.types ih (ofList_of_request reads expSent expLt.le)
   have step : readExpr d traces (v 24) = readExpr d traces (v 33) ∨
       Red Γ.1 Γ.2 (readExpr d traces (v 24)) (readExpr d traces (v 33)) :=
     Stuck.optionalRed h routing (site := defeqRed) (parent := 45) (by decide) (by decide)

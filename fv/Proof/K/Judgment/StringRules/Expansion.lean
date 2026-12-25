@@ -37,7 +37,8 @@ theorem expansionRank (batch : Batch key params pvs heights traces events)
 the list of the characters of the literal, and the literal is typed. -/
 theorem expand_row (h : Active params events expand r)
     (inventory : checkInventory key = true) (routing : Routing key params pvs traces events)
-    (reads : Reads key params pvs heights traces events d Γ)
+    (reads : RankedReads key params pvs heights traces events d Γ (cell r.cur 42).val)
+    (pins : Pins params d Γ.1 events expand)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur 42).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 42).val) :
     readExpr d traces (cell r.cur 33) = .strLit (stringAt d traces (cell r.cur 33)) ∧
@@ -68,7 +69,7 @@ theorem expand_row (h : Active params events expand r)
       reads.arrays
   have headDecl : stringConstant Γ.1 (d.slot (cell r.cur 51)) .ofList 0 (cell r.cur 96).val :=
     expandHead.declared h (parent := 42) (by decide) reads.store reads.ranks decl
-      reads.strings.types ih reads.strings.pins.ofList
+      reads.types ih (pins (expandHead, .ofList) (.head _))
   refine ⟨str, ?_⟩
   rw [app, head]
   exact Recursive.baseFull (.string_expand _ _ _ _ _ characters headDecl literal)
@@ -77,7 +78,7 @@ theorem expand_row (h : Active params events expand r)
 judgments and declarations are used only below the rank of the request. -/
 theorem expansion_of_request (inventory : checkInventory key = true)
     (routing : Routing key params pvs traces events)
-    (reads : Reads key params pvs heights traces events d Γ) {limit : Nat}
+    {limit : Nat} (reads : RankedReads key params pvs heights traces events d Γ limit)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ limit)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ limit)
     {s expanded rank : F} (sent : ((117, [s, expanded, rank]), (1 : F)) ∈ events)
@@ -85,11 +86,23 @@ theorem expansion_of_request (inventory : checkInventory key = true)
     readExpr d traces s = .strLit (stringAt d traces s) ∧
       Recursive.StringExpansion (Recursive.Full Γ.1 Γ.2) (stringAt d traces s)
         (readExpr d traces expanded) := by
-  obtain ⟨m, hm, r, h, payload⟩ :=
-    Normal.provider_of_request reads.store.batch (expandBus inventory) (by decide) sent
+  obtain ⟨m, hm, r, h, payload, pins⟩ := reads.expansions (prior := [s, expanded]) sent le
   obtain rfl := List.mem_singleton.mp hm
-  simp only [expand, List.map_cons, List.map_nil, total, List.cons.injEq, and_true] at payload
+  simp only [expand, List.map_cons, List.map_nil, total, List.cons_append, List.nil_append,
+    List.cons.injEq, and_true] at payload
   obtain ⟨rfl, rfl, rfl⟩ := payload
-  exact expand_row h inventory routing reads (decl.mono le) (below_mono ih le)
+  exact expand_row h inventory routing (reads.mono le) pins (decl.mono le) (below_mono ih le)
+
+/-- An expansion within the limit makes the address of `String.ofList`
+available to every row, since its provider introduces that constant. -/
+theorem ofList_of_request {limit : Nat}
+    (reads : RankedReads key params pvs heights traces events d Γ limit)
+    {s expanded rank : F} (sent : ((117, [s, expanded, rank]), (1 : F)) ∈ events)
+    (le : rank.val ≤ limit) :
+    LiteralTyping.ReadsPin params d events Γ.1 expandHead.pin fun slot =>
+      Γ.1.stringAddress slot = some .ofList := by
+  obtain ⟨m, hm, _, _, _, pins⟩ := reads.expansions (prior := [s, expanded]) sent le
+  obtain rfl := List.mem_singleton.mp hm
+  exact pins (expandHead, .ofList) (.head _)
 
 end VLean.K.Judgment.StringRules

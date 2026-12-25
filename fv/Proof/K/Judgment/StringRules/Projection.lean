@@ -24,8 +24,8 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {d : Decoders} {Γ : Context} {r : Frame}
 
 /-- The saturated constructor application and its selected field. -/
-private theorem field_row (h : Active params events projString r)
-    (reads : Reads key params pvs heights traces events d Γ)
+private theorem field_row (h : Active params events projString r) {limit : Nat}
+    (reads : RankedReads key params pvs heights traces events d Γ limit)
     (spines : Spine.ReadsSpine d traces events) (gets : Arrays.checkGet key = true)
     (declarations : Stuck.RankedDeclarations Γ d events (cell r.cur 139).val)
     (universes : RedProj.ReadsUniverseCount Γ.2.toDeclarations d events) :
@@ -92,7 +92,7 @@ Stuck request. -/
 theorem red_proj_string_row {route : Route} {a : Air} {trace : Trace} {pv : Array F}
     {j : Nat} {out : List Event} {x y rank : F}
     (inventory : checkInventory key = true) (routing : Routing key params pvs traces events)
-    (reads : Reads key params pvs heights traces events d Γ)
+    (reads : RankedReads key params pvs heights traces events d Γ rank.val)
     (spines : Spine.checkInventory key = true) (gets : Arrays.checkGet key = true)
     (declarations : Stuck.RankedDeclarations Γ d events rank.val)
     (universes : RedProj.ReadsUniverseCount Γ.2.toDeclarations d events)

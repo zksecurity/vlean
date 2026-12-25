@@ -1,5 +1,6 @@
 import Proof.K.Judgment.StringRules.Constants
 import Proof.K.Judgment.StringRules.Literal
+import Proof.K.Judgment.StringRules.Implicit
 
 /-! Interpretation of the StringList requests on bus 116. Their providers
 are `string-list-nil` and `string-list-cons` of AIR 233. A cons row requests
@@ -33,6 +34,36 @@ structure Reads (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
   literals : ReadsLiterals d traces events
   strings : ReadsStrings params d Γ.1 traces events
 
+/-- The pins that a row of a member reads mean their constants in `env`. -/
+def Pins (params : Array F) (d : Decoders) (env : Environment) (events : List Event)
+    (m : Member) : Prop :=
+  ∀ p ∈ implicit m.selector, LiteralTyping.ReadsPin params d events env p.1.pin fun slot =>
+    env.stringAddress slot = some p.2
+
+/-- A request on a helper bus at a rank within the limit has a provider row
+whose pins mean their constants. The limit matters once `env` hides the
+address of a constant until its axiom set is known to be empty. -/
+def ReadsProvider (params : Array F) (d : Decoders) (env : Environment) (events : List Event)
+    (bus : Nat) (rules : List Member) (limit : Nat) : Prop :=
+  ∀ {prior : List F} {rank : F}, ((bus, prior ++ [rank]), (1 : F)) ∈ events → rank.val ≤ limit →
+    ∃ m ∈ rules, ∃ r, Active params events m r ∧
+      m.message.map (total params r) = prior ++ [rank] ∧ Pins params d env events m
+
+/-- `Reads` with its pins known only for the provider rows whose rank is
+within a limit. The rows of the group use this form. -/
+structure RankedReads (key : OracleCircuit) (params : Array F) (pvs : List (Array F))
+    (heights : List (Option Nat)) (traces : List (Option Trace)) (events : List Event)
+    (d : Decoders) (Γ : Context) (limit : Nat) : Prop where
+  store : Store key params pvs heights traces events d
+  levels : Levels.checkAir key = true
+  reader : d.readLevel = Levels.read traces
+  arrays : ∀ i, d.readLevels i = (Arrays.Kind.level.read traces i).map d.readLevel
+  ranks : Constants.checkDeclarationRanks key = true
+  literals : ReadsLiterals d traces events
+  types : LiteralTyping.ReadsSlotType Γ.1 d traces events
+  lists : ReadsProvider params d Γ.1 events 116 [listNil, listCons] limit
+  expansions : ReadsProvider params d Γ.1 events 117 [expand] limit
+
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {heights : List (Option Nat)} {traces : List (Option Trace)} {events : List Event}
   {d : Decoders} {Γ : Context} {r : Frame}
@@ -40,6 +71,45 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
 theorem listBus (inventory : checkInventory key = true) :
     Normal.checkBus key 116 [listNil, listCons] = true :=
   (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp inventory).1).1
+
+/-- Pins that hold in the whole environment hold for the rows of each member. -/
+theorem ReadsStrings.row (strings : ReadsStrings params d Γ.1 traces events) (m : Member) :
+    Pins params d Γ.1 events m := by
+  intro p mem
+  unfold implicit at mem
+  split at mem <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
+  · rcases mem with rfl | rfl
+    · exact strings.pins.listNil
+    · exact strings.char
+  · rcases mem with rfl | rfl | rfl
+    · exact strings.pins.listCons
+    · exact strings.char
+    · exact strings.pins.charOfNat
+  · obtain rfl := mem
+    exact strings.pins.ofList
+
+/-- Reads with unranked pins hold at every limit, without an axiom set check. -/
+theorem Reads.ranked (reads : Reads key params pvs heights traces events d Γ)
+    (inventory : checkInventory key = true) (limit : Nat) :
+    RankedReads key params pvs heights traces events d Γ limit := by
+  obtain ⟨store, levels, reader, arrays, ranks, literals, strings⟩ := reads
+  have buses := (Bool.and_eq_true_iff.mp inventory).1
+  refine ⟨store, levels, reader, arrays, ranks, literals, strings.types, ?_, ?_⟩
+  · intro _ _ sent _
+    obtain ⟨m, hm, r, h, payload⟩ := Normal.provider_of_request store.batch
+      (Bool.and_eq_true_iff.mp buses).1 (by decide) sent
+    exact ⟨m, hm, r, h, payload, strings.row m⟩
+  · intro _ _ sent _
+    obtain ⟨m, hm, r, h, payload⟩ := Normal.provider_of_request store.batch
+      (Bool.and_eq_true_iff.mp buses).2 (by decide) sent
+    exact ⟨m, hm, r, h, payload, strings.row m⟩
+
+theorem RankedReads.mono {large small : Nat}
+    (reads : RankedReads key params pvs heights traces events d Γ large) (le : small ≤ large) :
+    RankedReads key params pvs heights traces events d Γ small :=
+  { reads with
+    lists := fun sent within => reads.lists sent (within.trans le)
+    expansions := fun sent within => reads.expansions sent (within.trans le) }
 
 /-- The rank of a StringList request is a 28-bit natural. -/
 theorem listRank (batch : Batch key params pvs heights traces events)
@@ -65,8 +135,9 @@ private theorem literal_at {m : Member} (h : Active params events m r)
 
 /-- `string-list-nil`: the index is the scalar count of the literal, and
 the list is `List.nil` at the zero level applied to `Char`. -/
-theorem nil_row (h : Active params events listNil r)
-    (reads : Reads key params pvs heights traces events d Γ)
+theorem nil_row (h : Active params events listNil r) {limit : Nat}
+    (reads : RankedReads key params pvs heights traces events d Γ limit)
+    (pins : Pins params d Γ.1 events listNil)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur 27).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 27).val) :
     readExpr d traces (cell r.cur 9) = .strLit (stringAt d traces (cell r.cur 9)) ∧
@@ -83,18 +154,18 @@ theorem nil_row (h : Active params events listNil r)
     nilChar.shape h (parent := 27) (by decide) reads.store reads.levels reads.reader reads.arrays
   have nilDecl : stringConstant Γ.1 (d.slot (cell r.cur 33)) .listNil 1 (cell r.cur 84).val :=
     nilHead.declared h (parent := 27) (by decide) reads.store reads.ranks decl
-      reads.strings.types ih reads.strings.pins.listNil
+      reads.types ih (pins (nilHead, .listNil) (.head _))
   have charDecl : stringConstant Γ.1 (d.slot (cell r.cur 88)) .charType 0 (cell r.cur 133).val :=
     nilChar.declared h (parent := 27) (by decide) reads.store reads.ranks decl
-      reads.strings.types ih reads.strings.char
+      reads.types ih (pins (nilChar, .charType) (.tail _ (.head _)))
   refine ⟨str, ?_⟩
   rw [app, head, char]
   exact .string_list_nil _ _ _ _ _ (by rw [index, length]) nilDecl charDecl
 
 /-- The natural literal of a cons row is the code of the scalar: it has no
 limb when the scalar is zero and the scalar as its only limb otherwise. -/
-private theorem scalar_literal (h : Active params events listCons r)
-    (reads : Reads key params pvs heights traces events d Γ) :
+private theorem scalar_literal (h : Active params events listCons r) {limit : Nat}
+    (reads : RankedReads key params pvs heights traces events d Γ limit) :
     readExpr d traces (cell r.cur 169) = .natLit (cell r.cur 18).val := by
   have live : cell r.cur 1 = 1 := h.live
   have record : ((3, [cell r.cur 169, 9, cell r.cur 227, cell r.cur 228, cell r.cur 229,
@@ -127,8 +198,9 @@ private theorem scalar_literal (h : Active params events listCons r)
 /-- `string-list-cons`: the list applies `List.cons` at the zero level to
 `Char`, to `Char.ofNat` of the code of the scalar at the index, and to the
 tail read at the next index. -/
-theorem cons_row (h : Active params events listCons r)
-    (reads : Reads key params pvs heights traces events d Γ)
+theorem cons_row (h : Active params events listCons r) {limit : Nat}
+    (reads : RankedReads key params pvs heights traces events d Γ limit)
+    (pins : Pins params d Γ.1 events listCons)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ (cell r.cur 39).val)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ (cell r.cur 39).val)
     (rest : StringList Γ.1 (stringAt d traces (cell r.cur 9)) ((cell r.cur 6).val + 1)
@@ -162,14 +234,14 @@ theorem cons_row (h : Active params events listCons r)
     consOfNat.shape h (parent := 39) (by decide) reads.store reads.levels reads.reader reads.arrays
   have consDecl : stringConstant Γ.1 (d.slot (cell r.cur 64)) .listCons 1 (cell r.cur 115).val :=
     consHead.declared h (parent := 39) (by decide) reads.store reads.ranks decl
-      reads.strings.types ih reads.strings.pins.listCons
+      reads.types ih (pins (consHead, .listCons) (.head _))
   have charDecl : stringConstant Γ.1 (d.slot (cell r.cur 119)) .charType 0 (cell r.cur 164).val :=
     consChar.declared h (parent := 39) (by decide) reads.store reads.ranks decl
-      reads.strings.types ih reads.strings.char
+      reads.types ih (pins (consChar, .charType) (.tail _ (.head _)))
   have ofNatDecl : stringConstant Γ.1 (d.slot (cell r.cur 176)) .charOfNat 0
       (cell r.cur 221).val :=
     consOfNat.declared h (parent := 39) (by decide) reads.store reads.ranks decl
-      reads.strings.types ih reads.strings.pins.charOfNat
+      reads.types ih (pins (consOfNat, .charOfNat) (.tail _ (.tail _ (.head _))))
   refine ⟨str, ?_⟩
   rw [xs, fn, partialCons, cons, char, character, ofNat, scalar_literal h reads, ← valid]
   exact .string_list_cons _ _ _ _ _ _ _ _ _ rest consDecl charDecl ofNatDecl scalar
@@ -178,7 +250,7 @@ theorem cons_row (h : Active params events listCons r)
 from the requested index. The judgments and declarations are used only
 below the rank of the request. -/
 theorem list_of_request (inventory : checkInventory key = true)
-    (reads : Reads key params pvs heights traces events d Γ) {limit : Nat}
+    {limit : Nat} (reads : RankedReads key params pvs heights traces events d Γ limit)
     (decl : Constants.ReadsConstType key params pvs traces events d Γ limit)
     (ih : Point.Below key params pvs traces events (d.reading traces) Γ limit)
     {s i xs rank : F} (sent : ((116, [s, i, xs, rank]), (1 : F)) ∈ events)
@@ -187,16 +259,15 @@ theorem list_of_request (inventory : checkInventory key = true)
       StringList Γ.1 (stringAt d traces s) i.val (readExpr d traces xs) := by
   induction n : rank.val using Nat.strong_induction_on generalizing s i xs rank with
   | ind _ step =>
-    obtain ⟨m, hm, r, h, payload⟩ :=
-      Normal.provider_of_request reads.store.batch (listBus inventory) (by decide) sent
+    obtain ⟨m, hm, r, h, payload, pins⟩ := reads.lists (prior := [s, i, xs]) sent le
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
     rcases hm with rfl | rfl
-    · simp only [listNil, List.map_cons, List.map_nil, total, List.cons.injEq,
-        and_true] at payload
+    · simp only [listNil, List.map_cons, List.map_nil, total, List.cons_append,
+        List.nil_append, List.cons.injEq, and_true] at payload
       obtain ⟨rfl, rfl, rfl, rfl⟩ := payload
-      exact nil_row h reads (decl.mono le) (below_mono ih le)
-    · simp only [listCons, List.map_cons, List.map_nil, total, List.cons.injEq,
-        and_true] at payload
+      exact nil_row h reads pins (decl.mono le) (below_mono ih le)
+    · simp only [listCons, List.map_cons, List.map_nil, total, List.cons_append,
+        List.nil_append, List.cons.injEq, and_true] at payload
       obtain ⟨rfl, rfl, rfl, rfl⟩ := payload
       have tail : ((116, [cell r.cur 9, 1 + cell r.cur 6, cell r.cur 33, cell r.cur 44]),
           (1 : F)) ∈ events := by
@@ -207,6 +278,6 @@ theorem list_of_request (inventory : checkInventory key = true)
           (listRank reads.store.batch inventory tail)
       have rest := (step _ (n ▸ lt) tail (lt.le.trans le) rfl).2
       rw [succ_val (h.natBound (col := 6) (by decide))] at rest
-      exact cons_row h reads (decl.mono le) (below_mono ih le) rest
+      exact cons_row h reads pins (decl.mono le) (below_mono ih le) rest
 
 end VLean.K.Judgment.StringRules

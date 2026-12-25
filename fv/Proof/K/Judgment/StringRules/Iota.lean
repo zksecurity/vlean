@@ -144,7 +144,7 @@ private theorem arguments (h : Active params events iotaString r)
 /-- The universe arguments are as many as the second field of the
 recursor's slot record. -/
 private theorem levels_length (h : Active params events iotaString r)
-    (reads : Reads key params pvs heights traces events d Γ) :
+    (reads : RankedReads key params pvs heights traces events d Γ (v 273).val) :
     (d.readLevels (v 267)).length = (v 195).val := by
   have sent : ((6, [v 267, v 268, v 269, v 270, v 271, v 272]), (1 : F)) ∈ events :=
     fields h (start := 268) (width := 5) (by decide)
@@ -179,7 +179,7 @@ private theorem constructor_data (h : Active params events iotaString r)
     (by decide) h.live (declarations.ctorData sent).1⟩
 
 private theorem prefix_row (h : Active params events iotaString r)
-    (reads : Reads key params pvs heights traces events d Γ)
+    (reads : RankedReads key params pvs heights traces events d Γ (v 273).val)
     (spines : Spine.ReadsSpine d traces events) (concat : Stuck.ReadsConcat d traces events)
     (declarations : Stuck.RankedDeclarations Γ d events (v 273).val)
     (rules : Iota.RankedRules Γ d traces events (v 273).val) :
@@ -255,7 +255,7 @@ private theorem absorbs (h : Active params events iotaString r) {state next : Na
   exact sent
 
 private theorem fire_row (h : Active params events iotaString r)
-    (reads : Reads key params pvs heights traces events d Γ)
+    (reads : RankedReads key params pvs heights traces events d Γ (v 273).val)
     (applications : ReadsApps d traces events)
     (levelInst : Constants.ReadsLInstS d traces events)
     (declarations : Stuck.RankedDeclarations Γ d events (v 273).val)
@@ -320,7 +320,7 @@ private theorem fire_row (h : Active params events iotaString r)
 /-- The firing case: a positive family when the certificate flag is zero,
 and a certificate when it is one. Both requests are ranked below the row. -/
 private theorem firing_row (h : Active params events iotaString r)
-    (reads : Reads key params pvs heights traces events d Γ)
+    (reads : RankedReads key params pvs heights traces events d Γ (v 273).val)
     (concat : Stuck.ReadsConcat d traces events) (tails : Projection.ReadsPiTail d traces events)
     (former : checkFormer key = true)
     (predicates : Levels.Predicates.checkInventory key = true)
@@ -412,7 +412,7 @@ Stuck request. -/
 theorem red_iota_string_row {route : Route} {a : Air} {trace : Trace} {pv : Array F}
     {j : Nat} {out : List Event} {x y rank : F}
     (inventory : checkInventory key = true) (routing : Routing key params pvs traces events)
-    (reads : Reads key params pvs heights traces events d Γ)
+    (reads : RankedReads key params pvs heights traces events d Γ rank.val)
     (spines : Spine.checkInventory key = true) (concat : Stuck.checkConcat key = true)
     (apps : checkApps key = true) (former : checkFormer key = true)
     (tails : Projection.ReadsPiTail d traces events)
