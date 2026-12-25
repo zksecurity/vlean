@@ -1,9 +1,11 @@
-# A shared registry of Lean derivations
+# The derivation graph of a Lean library
 
 `vlean-record` imports a Lean NDJSON export once and writes **one file for the
-library**. Each declaration or complete inductive block has a root. Roots refer
-to a common pool of normalized nodes and rule rows. The order and identity of
-the roots are independent of the worker count. There is no partition to choose.
+library**. Each declaration or complete inductive block is a unit. Units refer
+to common derivation steps, and each step names the steps that provided its
+premises. The file is the same for every worker count and there is no partition
+to choose. The [`vlean-dag` README](../vlean-dag/README.md) specifies the format
+and shows how to read it without this crate.
 
 ## Record, query and replay
 
@@ -17,7 +19,8 @@ target/release/examples/replay /tmp/init.vreg 1048576
 ```
 
 The writer takes an NDJSON path or `-` for stdin, a **new** file path, and a
-positive number of recording workers. Recording has no row limit. A refusal stops export. A partial file has no valid footer.
+positive number of recording workers. Recording has no row limit. A refusal
+stops export. A partial file has no valid checksum.
 The CLI rejects importer skips and unresolved dependencies. The lower-level
 `Recorder::load` API also serves the planner, which handles skips separately.
 
@@ -42,18 +45,22 @@ A worker can run ahead by up to 64 queued results and
 waits after reaching 32,768 queued rule occurrences, so it can have at most
 one oversized term in flight. One writer interns the results in export order.
 Large terms can still exhaust memory. Reduce the worker count if several large terms
-would otherwise compete for memory.
+would otherwise compete for memory. Workers also replay each certificate to find
+out which earlier row provided each premise.
 
-The temporary lookup index is a set of 256 hash tables. They start in RAM and
-take at most 256 MiB there. Each moves to a memory-mapped file as it grows,
-after about 12.6 million nodes in total. The kernel can reclaim the mapped
-pages, but lookups are random, so recording slows down once the index no
-longer fits in free memory. The files are unnamed, live in the directory of
-the output, and disappear when the writer exits. They take 21 to 43 bytes per
-node, plus one table during growth. Space is reserved in advance, so a full
-disk stops the export with an error. A copy-on-write filesystem may not honor
-that reservation. Allow room for both the output and the scratch index. Only
-the output is needed for reading.
+New records first go to a scratch file, since the field widths are only known at
+the end. A last pass moves them to their tables and frees the scratch file as it
+goes. A lookup index of 256 hash tables finds repeated records. The tables start
+in RAM and take at most 256 MiB there. Each moves to a memory-mapped file as it
+grows, after about 12.6 million records in total. The kernel can reclaim the
+mapped pages, but lookups are random, so recording slows down once the index no
+longer fits in free memory. The index takes 21 to 43 bytes per record, plus one
+table during growth. Its space is reserved in advance, so a full disk stops the
+export with an error. A copy-on-write filesystem may not honor that reservation.
+
+Both are unnamed files in the directory of the output and disappear when the
+writer exits. Allow room there for the output, the index and a scratch file of
+about the size of the output. Only the output is needed for reading.
 
 ## Theorem witnesses
 
@@ -73,32 +80,31 @@ always recorded as supplied.
 ## What is shared
 
 The writer replaces local references with file-wide IDs. It compares all
-encoded bytes before reusing a node, including on hash collisions. Expression
-and level nodes, arrays, axiom sets, slot symbols and openings, imports,
-digests, rule shapes and rule instances can all be shared. Public symbols
-use name digests within one export. Private symbols stay local to their
-admission unit. Separate slot openings preserve the information available
-to each term. Aliases preserve distinct local identities when two equal
-objects appear twice in the same store.
+encoded bytes before reusing a record, including on hash collisions. Public
+symbols use name digests within one export. Private symbols stay local to their
+unit. Slot openings are separate from symbols and preserve the information
+available to each unit.
 
-Rule equality includes all typed operands, natural fields, ranks and premise
-ranks. A shared row saves storage and identifies potential reuse across terms.
-It does not establish that the terms had the same premises available. The
-recorder still derives each term independently. A rank is a height, and many
-providers can have that height. To resolve actual premise lookups use
-`Derivation::dependencies`, which runs the reference checker.
+Rows and steps have separate IDs. Two rows are equal if all operands and ranks
+are. Two nodes are equal if their rows are and the same nodes or imports provide
+the same premises. A rank alone does not identify a provider, because several
+rows can have it.
 
-The `overlap` example scans roots for exact shared rule IDs and reports the ten
-other roots with the most overlap. Its last argument is a byte limit. The
-`replay` example reconstructs and checks every root. In Rust, use
-`Registry::open(path, directory_limit)`, inspect `roots()` and `input_sha256()`,
-then call `rule_ids(index, limit)` or `read(index, limit)`. To scan very large
-terms, `visit_rule_ids(index, limit, visit)` streams the IDs in order, including
-repeats, without decoding the local store layout. This scan still charges
-the whole term frame against the byte limit. The registry and all its metadata are untrusted.
-Check the input identity and the requested statement, including how imports
-are discharged, before accepting any result. Local replay alone does not
-prove the library.
+In Rust, use `Registry::open(path, directory_limit)`, inspect `roots()` and
+`input_sha256()`, then call `read(index, limit)`. It returns the exact
+certificate, the row and node ID of each rule, its premises by position, and the
+global IDs of the local objects. `visit_node_ids` and `visit_rule_ids` stream the
+IDs of a unit in recorded order without decoding it. Limits are in bytes read.
+`dag()` gives access to the tables.
+
+The `overlap` example reports the ten other units that share the most rows with
+one unit. Its last argument is a byte limit. The `replay` example checks the
+whole file, replays every certificate and compares the recorded premises with
+those that the replay used.
+
+The file and all its metadata are untrusted. Check the input identity and the
+requested statement, including how imports are discharged, before accepting any
+result. Local replay alone does not prove the library.
 
 ## Plan with a registry
 
@@ -111,24 +117,22 @@ target/release/vlean plan library.ndjson --registry library.vreg --work-dir libr
 target/release/vlean prove library.ndjson --registry library.vreg --work-dir library.work -o library.vlean
 ```
 
-The planner checks the export's SHA-256 and the ordered members of each
-root. It compares its usual ranges with resized ranges in export order
-and two greedy layouts. One starts with providers. The other starts at the
-end with consumers, then moves units to groups where they share more rows.
-Moves respect the dependency order. For large registries, the planner
-samples the same IDs across all roots.
+The planner checks the export's SHA-256 and the ordered members of each unit. It
+builds the certificate of a group from the saved nodes and replays it, so no
+derivation is recorded again. A node that several members use costs one row in
+the proof. The same node in two K proofs costs a row in each.
 
-Several declarations in one K proof can use the same recorded derivation.
-An identical registry row in two K proofs still costs a row in each proof.
-The registry estimates potential savings. It does not authorize a premise.
-Each group still goes through recording, reference replay and
-the proof budget checks. Fewer rows do not always mean fewer padded cells.
-The planner changes proposals only when it estimates at least 2% fewer rows
-and no increase in the number of groups.
+The planner also uses the nodes to choose groups. It compares its usual ranges
+with resized ranges in export order and two greedy layouts. One starts with
+providers. The other starts at the end with consumers, then moves units to groups
+where they share more nodes. Moves respect the dependency order. For large graphs
+the planner samples the same IDs across all units. It changes proposals only when
+it estimates at least 2% fewer rows and no increase in the number of groups.
+Fewer rows do not always mean fewer padded cells.
 
-Without `--registry`, the planner keeps its usual export-order proposals.
-An explicit `--record-rows` or a library selection by name or prefix also
-keeps export order.
+An explicit `--record-rows` or a library selection by name or prefix keeps export
+order and still builds certificates from the graph. Without `--registry` the
+planner keeps export order and records each group.
 
 Different groupings can change the order of the leaves and the final root.
 Use a separate work directory to compare layouts. The plan pins the registry
@@ -143,21 +147,6 @@ cargo build --release --locked -p vlean-plan --example overlap_packing
 target/release/examples/overlap_packing library.ndjson plain.work 250000 10240
 target/release/examples/overlap_packing library.ndjson packed.work 250000 10240 library.vreg
 ```
-
-## File format, version 1
-
-- The eight-byte magic is `VLEANRG1`.
-- Frames consist of a little-endian u32 payload length and a Postcard payload.
-  A global ID is the u64 file offset of the frame's length. The writer emits
-  interned `Node` frames followed by a `Term` frame for each root. The latter
-  lists rule occurrences and the local store layout needed for exact
-  reconstruction. Node and term schemas are in `src/registry/normalize.rs`.
-- The last frame holds the `Directory` from `src/registry/mod.rs`. It includes
-  the SHA-256 of the exact NDJSON input, ordered root names and offsets, and
-  occurrence and unique node counts.
-- The footer contains the little-endian u64 directory offset followed by the
-  SHA-256 of all preceding bytes including the offset. Opening scans the file
-  once to detect corruption. No sidecar or temporary database is needed.
 
 ## Measure a full input without storing the output
 

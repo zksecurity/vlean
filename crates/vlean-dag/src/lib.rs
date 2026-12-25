@@ -28,3 +28,7 @@ pub use write::{TableSpec, Writer};
 
 /// Eight bytes, including the format version.
 pub const MAGIC: &[u8; 8] = b"VLEANDG1";
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;

@@ -1,0 +1,151 @@
+# The derivation graph format
+
+A file holds the derivations of one library as a single graph. The recorder
+writes it once. Planners and witness generators read it, on any device, without
+the recorder or its certificate types.
+
+A **node** is one derivation step: an exact rule row and the ordered providers
+of its premises. A row that is derived in two ways is stored once and has two
+nodes. Nodes, rows and the objects they mention are shared by the whole library.
+The file knows nothing about proof boundaries, row budgets or where a planner
+will repeat a step.
+
+## Read a graph
+
+```rust
+use vlean_dag::{Dag, Source, Table};
+
+/// How often each node is a premise, and which units the last unit imports.
+fn uses(path: &std::path::Path) -> eyre::Result<(Vec<u32>, Vec<u64>)> {
+    // The limit is for the directory and the rule shapes.
+    let dag = Dag::open(path, 1 << 24)?;
+    let mut uses = vec![0; dag.nodes() as usize];
+
+    // Whole columns, still packed: `bytes()` and `widths()` can go to a device.
+    let total = dag.table(Table::Premises).count;
+    for start in (0..total).step_by(1 << 16) {
+        let premises = dag.load(Table::Premises, start..total.min(start + (1 << 16)))?;
+        for i in 0..premises.len() {
+            let [origin, source] = [premises.get(i, 1), premises.get(i, 2)];
+            if origin != vlean_dag::Origin::Import.code() {
+                uses[source as usize] += 1;
+            }
+        }
+    }
+
+    // Checked random access. Each thread takes its own reader.
+    let mut reader = dag.reader();
+    let mut units = Vec::new();
+    for node in reader.unit_nodes(dag.units() - 1)? {
+        for premise in reader.premises(node)? {
+            if let Source::Import(symbol) = premise.source {
+                units.extend(reader.symbol_unit(symbol)?);
+            }
+        }
+    }
+    Ok((uses, units))
+}
+```
+
+`Reader::row` gives the operands of a row, and `Dag::shapes` their names and
+kinds. `Reader::set_budget` limits how much an untrusted file can make a reader
+load. A `Dag` can be shared between threads. It does not map the file, so a file
+that changes gives errors or wrong values and never a fault.
+
+## Layout
+
+All integers are little-endian and unsigned.
+
+| Bytes | Content |
+|---|---|
+| 8 | Magic `VLEANDG1` |
+| 8 | Length of the header, up to the end of the directory |
+| 32 | SHA-256 of the NDJSON export |
+| 8 | Number of tables |
+| | Directory, for each table: offset (8), record count (8), field count `f` (1), field widths (`f`) |
+| | Tables in directory order. Each starts at the next multiple of 64, after zeros |
+| 32 | SHA-256 of all bytes before it, also at a multiple of 64 |
+
+A table is an array of records with a fixed stride. Field `j` takes `widths[j]`
+bytes, from 0 to 8, right after field `j - 1`. Width 0 means that the field is
+zero in all records. The writer uses the smallest width for the largest value.
+Take the widths from the directory, since they differ between files. IDs are
+record positions, and 64 bits wide in the interface.
+
+The first tables are fixed. Their order, fields and codes are in
+[`schema.rs`](src/schema.rs). Codes count from zero in the order listed there.
+One table for each rule shape follows.
+
+- **Starts.** In `Texts`, `Lists`, `Nodes` and `Units`, entry `i` owns the
+  records from its start up to the start of entry `i + 1`. These tables have a
+  last record that only marks the end. `UnitStores` works the same way, with six
+  records for each unit.
+- **Optional values** are stored as one plus the value, or zero.
+- **Copies.** `copy` tells apart equal objects that one unit holds under
+  several local IDs. It is zero for the first one.
+- Objects only refer to earlier objects of their own table.
+
+### Rows
+
+A *shape* is a rule with a list of fields. Row IDs are contiguous by shape: row
+`first_row + i` is record `i` of table `FIXED_TABLES + shape`. A record is one
+plus the rank of the row, or zero, and then the operands. `ShapeFields` gives
+the name and kind of each operand. Shapes of one rule differ if a field is
+absent or if a flag changes what a field means, so a kind always holds for the
+whole column.
+
+Ranks are heights in the unit where the row was recorded. A reader that combines
+units has to assign new ones. The kinds say which numbers are concerned:
+
+- `PremiseRank` is the rank of the premise with the given index, or zero if it
+  is imported.
+- `AdmissionRank` is a rank of an admission that a row mentions as an operand.
+- `Natural` is any other number and never changes.
+
+### Premises
+
+The premises of a node are sorted: ranked ones by index, then structural ones
+in the order in which the checker reads them. A premise that a rule skips is
+absent. The origin says what the source is.
+
+- `Node`: a node with a smaller ID.
+- `Import`: a symbol whose interface the unit assumes. `SymbolUnits` gives the
+  unit that admits it, unless that is outside the library.
+- `Group`: a node of the same group, in any order.
+
+A **group** is a run of consecutive nodes that need each other. The rows that
+publish a nested inductive block are the main case. A proof has to take a group
+as a whole. All other edges go to smaller IDs, so a scan in ID order visits
+providers first.
+
+### Units
+
+A unit is one admission: a declaration or a complete inductive block. Units are
+in export order. `UnitNodes` lists the steps as recorded, repetitions included.
+It is closed under premises. `UnitRoots` lists the nodes that no other node of
+the unit uses, and everything in the unit is reachable from them.
+
+Keep all roots, not only the admission. Some rows, such as the entries of
+structural and digest tables, are read by rules without being named as a
+premise, and roots are what keeps them.
+
+The stores and runs give the local ID of each object. They are needed only to
+rebuild the certificate exactly as recorded.
+
+## What a file guarantees
+
+A file is untrusted. Opening one checks the layout and the checksum, which
+detects damage and not forgery. Access by ID then checks that references are in
+range and that there are no cycles outside groups. `Reader::check` does this for
+the whole file and also checks that units are closed and reachable. `Dag::load`
+returns unchecked records.
+
+None of this says that a step is valid. Compare the input digest with the
+export, and replay every certificate built from the graph.
+
+## Older files
+
+`VLEANRG1` files have no premises and cannot be converted. Record the export
+again. Plans pin the checksum of the graph, so they have to be made again too.
+
+A new fixed table, field or code changes the magic.

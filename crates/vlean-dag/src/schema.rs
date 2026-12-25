@@ -1,8 +1,7 @@
 //! Names for the tables, their fields and the small codes stored in them.
 use eyre::{bail, Result};
 
-/// Declares the tables with a fixed set of fields. Append new tables and bump
-/// the magic for any other change.
+/// Declares the tables with a fixed set of fields. Any change needs a new magic.
 macro_rules! tables {
     ($($(#[$doc:meta])* $name:ident [$($field:literal),+],)*) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
