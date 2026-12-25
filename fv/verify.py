@@ -4430,6 +4430,12 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.K.Nested.Formation.SourceGroup.blockType_opens",
             "VLean.K.Nested.Formation.SourceGroup.blockType_opens_of_replay",
         ],
+        "Proof.K.Nested.Formation.SourceGroup.Join": [
+            "VLean.K.Nested.Formation.SourceGroup.MemberAddress.slot_iff",
+            "VLean.K.Nested.Formation.SourceGroup.Join.member_iff",
+            "VLean.K.Nested.Formation.SourceGroup.Join.answers_iff",
+            "VLean.K.Nested.Formation.SourceGroup.Join.compatible_of_bound",
+        ],
         "Proof.K.Nested.Formation.SourceGroup.Witness": [
             "VLean.K.Nested.Formation.SourceGroup.Witness.model_good",
             "VLean.K.Nested.Formation.SourceGroup.Witness.model_functional",
@@ -5874,6 +5880,10 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.Match.reads_relative",
             "VLean.EndToEnd.Match.bound_root",
         ],
+        "Proof.EndToEnd.Readback.Match.Structural": [
+            "VLean.EndToEnd.ContextAddress.interface_eq",
+            "VLean.EndToEnd.compatible_of_context",
+        ],
         "Proof.EndToEnd.Readback.Match.Table": [
             "VLean.EndToEnd.Encoder.Resolved.constant_names",
             "VLean.EndToEnd.Encoder.Resolved.context_names",
@@ -6785,6 +6795,10 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.Selection.Nested.nat_funded",
             "VLean.EndToEnd.Selection.Nested.string_funded",
         ],
+        "Proof.EndToEnd.Selection.Nested.LiteralRows": [
+            "VLean.EndToEnd.Selection.Nested.literal_rows",
+            "VLean.EndToEnd.Selection.Nested.replay_of_literal_rows",
+        ],
         "Proof.EndToEnd.Selection.Nested.Paid": [
             "VLean.EndToEnd.Selection.Nested.safe_of_requests",
         ],
@@ -6804,6 +6818,12 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.EndToEnd.Selection.Nested.selected_pins",
             "VLean.EndToEnd.Selection.Nested.nat_paid",
             "VLean.EndToEnd.Selection.Nested.string_paid",
+        ],
+        "Proof.EndToEnd.Selection.Nested.Retention": [
+            "VLean.EndToEnd.Selection.Nested.ofList_dependencies",
+            "VLean.EndToEnd.Selection.Nested.nat_paid_iff_present",
+            "VLean.EndToEnd.Selection.Nested.string_paid_iff_present",
+            "VLean.EndToEnd.Selection.Nested.replay_of_conversions",
         ],
         "Proof.EndToEnd.Selection.Nested.Replay": [
             "VLean.EndToEnd.Selection.Nested.nested_cut",
