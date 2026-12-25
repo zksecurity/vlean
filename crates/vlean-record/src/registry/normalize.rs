@@ -306,13 +306,15 @@ stored!(Expression, |expression, ids| {
 
 type Shape = (u64, Vec<(String, Kind)>);
 
+/// Shape IDs belong to one registry. Member names and types come from the
+/// schema, so its entries can outlive a unit's local object bindings.
+pub(super) type Shapes = FxHashMap<String, Vec<Shape>>;
+
 struct Encoder<F> {
     ids: Ids,
     intern: F,
     /// Local occurrences of each global node so far.
     copies: FxHashMap<u64, u64>,
-    /// Shapes met so far, by rule.
-    shapes: FxHashMap<String, Vec<Shape>>,
 }
 
 impl<F: FnMut(&Node) -> Result<u64>> Encoder<F> {
@@ -341,11 +343,7 @@ impl<F: FnMut(&Node) -> Result<u64>> Encoder<F> {
         Ok(table)
     }
 
-    fn shape<'a>(
-        shapes: &'a mut FxHashMap<String, Vec<Shape>>,
-        intern: &mut F,
-        row: &RuleInstance,
-    ) -> Result<&'a Shape> {
+    fn shape<'a>(shapes: &'a mut Shapes, intern: &mut F, row: &RuleInstance) -> Result<&'a Shape> {
         if !shapes.contains_key(&row.rule) {
             shapes.insert(row.rule.clone(), Vec::new());
         }
@@ -374,8 +372,13 @@ impl<F: FnMut(&Node) -> Result<u64>> Encoder<F> {
         Ok(&known[at])
     }
 
-    fn rule(&mut self, mut row: RuleInstance, scratch: &mut Vec<u64>) -> Result<u64> {
-        let (shape, fields) = Self::shape(&mut self.shapes, &mut self.intern, &row)?;
+    fn rule(
+        &mut self,
+        shapes: &mut Shapes,
+        mut row: RuleInstance,
+        scratch: &mut Vec<u64>,
+    ) -> Result<u64> {
+        let (shape, fields) = Self::shape(shapes, &mut self.intern, &row)?;
         // Consuming Fields would copy the interned key of every operand.
         // Borrow them instead and move out only the variable-size payloads.
         scratch.clear();
@@ -407,13 +410,13 @@ impl<F: FnMut(&Node) -> Result<u64>> Encoder<F> {
 pub(crate) fn encode(
     unit: usize,
     cert: Certificate,
+    shapes: &mut Shapes,
     intern: impl FnMut(&Node) -> Result<u64>,
 ) -> Result<Term> {
     let mut encoder = Encoder {
         ids: Ids::default(),
         intern,
         copies: FxHashMap::default(),
-        shapes: FxHashMap::default(),
     };
     let mut axiom_sets = Vec::with_capacity(cert.stores.axiom_sets.len());
     for set in cert.stores.axiom_sets {
@@ -463,7 +466,7 @@ pub(crate) fn encode(
     let mut scratch = Vec::new();
     let mut rules = Vec::with_capacity(cert.rules.len());
     for row in cert.rules {
-        rules.push(encoder.rule(row, &mut scratch)?);
+        rules.push(encoder.rule(shapes, row, &mut scratch)?);
     }
     Ok(Term {
         rules,
@@ -649,11 +652,12 @@ mod tests {
     struct Registry {
         rows: Vec<Vec<u8>>,
         index: HashMap<Vec<u8>, u64>,
+        shapes: Shapes,
     }
 
     impl Registry {
         fn encode(&mut self, unit: usize, cert: &Certificate) -> Result<Term> {
-            encode(unit, cert.clone(), |node| {
+            encode(unit, cert.clone(), &mut self.shapes, |node| {
                 let bytes = postcard::to_stdvec(node)?;
                 Ok(*self.index.entry(bytes).or_insert_with_key(|bytes| {
                     self.rows.push(bytes.clone());

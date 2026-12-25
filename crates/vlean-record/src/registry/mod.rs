@@ -82,6 +82,7 @@ impl Recorder {
                     })?;
             }
             let mut encoded = Vec::new();
+            let mut shapes = normalize::Shapes::default();
             for i in 0..count {
                 let names: Vec<_> = members(&self.declarations()[i])
                     .into_iter()
@@ -92,7 +93,7 @@ impl Recorder {
                 let cert =
                     outcome.wrap_err_with(|| format!("recording unit {i} ({})", names[0]))?;
                 let rows = cert.rules.len() as u64;
-                let term = normalize::encode(i, cert, |node| {
+                let term = normalize::encode(i, cert, &mut shapes, |node| {
                     encoded.clear();
                     encoded = postcard::to_extend(node, std::mem::take(&mut encoded))?;
                     let (id, fresh) = writer.intern(&encoded)?;
@@ -225,7 +226,7 @@ pub fn sample_rules(unit: usize, cert: Certificate) -> Result<Vec<u64>> {
     use std::hash::{DefaultHasher, Hasher};
     let mut samples = Vec::new();
     let mut encoded = Vec::new();
-    normalize::encode(unit, cert, |node| {
+    normalize::encode(unit, cert, &mut normalize::Shapes::default(), |node| {
         let mut h = DefaultHasher::new();
         encoded.clear();
         encoded = postcard::to_extend(node, std::mem::take(&mut encoded))?;
