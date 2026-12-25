@@ -176,6 +176,8 @@ pub struct Recording {
     pub(crate) prefer_literal_iota_certificates: bool,
     providers: providers::Providers,
     judgments: Option<Judgments>,
+    /// Complete reductions of earlier simple admissions, while the environment only grows.
+    reductions: Option<Judgments>,
     memo: indexmap::IndexMap<MemoKey, u64, rustc_hash::FxBuildHasher>,
     memo_arrays: indexmap::IndexMap<MemoKey, Vec<L>, rustc_hash::FxBuildHasher>,
     expression_array_index: FxHashMap<(u64, E), u64>,
@@ -477,6 +479,7 @@ impl Default for Recording {
             prefer_literal_iota_certificates: false,
             providers: Default::default(),
             judgments: None,
+            reductions: None,
             memo: Default::default(),
             memo_arrays: Default::default(),
             expression_array_index: FxHashMap::default(),

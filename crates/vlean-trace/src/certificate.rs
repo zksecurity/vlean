@@ -237,6 +237,9 @@ impl Batch {
         if self.boundary.get(c.name)?.interface != c {
             return error("declaration differs from frozen interface");
         }
+        // The last quotient constant enables a reduction of the earlier ones.
+        let quotient = matches!(c.kind, ConstKind::Quot(_));
+        self.recording.keep_reductions(self.exclusive && !quotient);
         // Raw axiom-set handles are translated per slot at materialization.
         let rank = self.recording.admit_declaration(
             env,
@@ -257,6 +260,7 @@ impl Batch {
         recs: &[ConstInfo],
     ) -> R<()> {
         self.check_frozen(env)?;
+        self.recording.keep_reductions(false);
         let nested = record_inductive(
             &mut self.recording,
             env,
