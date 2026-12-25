@@ -128,15 +128,48 @@ fn fnv1a(bytes: &[u8]) -> u64 {
     })
 }
 
+/// Restore the old structural key in every source lookup, including the whole list chain.
+fn use_structural_roots(cert: &mut Certificate) -> usize {
+    use vlean_hash as hash;
+    let mut keys = std::collections::BTreeMap::new();
+    for row in &cert.rules {
+        if row.rule == "np-view-blocktype" {
+            let Field::Digest(root) = row.fields["root"] else {
+                panic!("root")
+            };
+            let Field::Digest(interfaces) = row.fields["interfaces"] else {
+                panic!("interfaces")
+            };
+            let bound =
+                hash::inductive::bind_block(hash::from_u32s(root), hash::from_u32s(interfaces));
+            keys.insert(hash::to_u32s(&bound), root);
+        }
+    }
+    let mut changed = 0;
+    for row in &mut cert.rules {
+        if matches!(
+            row.rule.as_str(),
+            "np-view-src-ind" | "np-view-src-ctor" | "np-view-all-nil" | "np-view-all-step"
+        ) {
+            let Field::Digest(bound) = row.fields.get_mut("root").unwrap() else {
+                panic!("root")
+            };
+            *bound = keys[bound];
+            changed += 1;
+        }
+    }
+    changed
+}
+
 /// The recorder's output for three blocks is pinned: the row count and a digest of the whole
 /// certificate (rows, stores and slots, as JSON). A recorder change that alters a row, a stored
 /// term or their order changes it; re-pin only after checking that the change is intended.
 #[test]
 fn recorded_certificates_are_pinned() {
     for (file, first, rows, digest) in [
-        ("KernelNames", "Lean.Syntax", 7112, 0x2193_ecd2_c318_212a),
-        ("NestedAdmission", "Rose", 3620, 0xed79_1f7e_98ca_9e48),
-        ("NestedApart", "ApLevels", 3712, 0xe82a_ede9_91ba_e430),
+        ("KernelNames", "Lean.Syntax", 7112, 0x047d_9c9e_ebe9_15ae),
+        ("NestedAdmission", "Rose", 3620, 0x6190_bffe_f18c_fc4b),
+        ("NestedApart", "ApLevels", 3712, 0x14a2_ec16_9dd4_a8fd),
     ] {
         let input = INPUTS.iter().find(|(f, _)| *f == file).unwrap().1;
         let names = nested_blocks(input)
@@ -147,6 +180,10 @@ fn recorded_certificates_are_pinned() {
         let mut json = vec![];
         cert.write(&mut json, vlean_cert::Format::Json).unwrap();
         assert_eq!((cert.rules.len(), fnv1a(&json)), (rows, digest), "{first}");
+        check(&cert).unwrap();
+        let mut legacy = cert;
+        assert!(use_structural_roots(&mut legacy) > 0, "{first}");
+        assert!(check(&legacy).is_err(), "{first} accepted structural keys");
     }
 }
 
