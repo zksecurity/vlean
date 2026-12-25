@@ -1,5 +1,9 @@
 import Proof.K.Family.Parent.Check
 import Proof.K.Family.RecData.Check
+import Proof.K.Family.DataFields.Check
+import Proof.K.Family.RecFields.Check
+import Proof.K.Family.RuleFields.Check
+import Proof.K.Family.Relative.Check
 import Proof.K.Nested.Formation.SourceGroup.Check
 import Proof.EndToEnd.Readback.Recursors.Direct.Check
 import Proof.EndToEnd.Readback.Recursors.Staged.Check
@@ -327,6 +331,10 @@ def checkConcrete : IO Unit := do
   Family.DataRank.checkConcrete candidate
   Family.Parent.checkConcrete candidate
   Family.RecData.checkConcrete candidate
+  Family.DataFields.checkConcrete candidate
+  Family.RecFields.checkConcrete candidate
+  Family.RuleFields.checkConcrete candidate
+  Family.Relative.checkConcrete candidate
   Nested.Formation.SourceGroup.checkConcrete candidate
   EndToEnd.Recursors.Direct.checkConcrete candidate Generated.concreteParams
   EndToEnd.Recursors.checkConcrete candidate
