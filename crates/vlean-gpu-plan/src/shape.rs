@@ -1,0 +1,219 @@
+//! What a kernel proof costs, and whether the device and the host can take it.
+use crate::Shape;
+use eyre::{ensure, Result};
+use openvm_stark_backend::{
+    keygen::types::MultiStarkVerifyingKey,
+    memory_metering::{ProvingMemoryConfig, ProvingMemoryCounts},
+    StarkEngine,
+};
+use openvm_stark_sdk::config::app_params_with_100_bits_security;
+use serde::{Deserialize, Serialize};
+use std::fmt;
+use vlean_cert::Certificate;
+use vlean_circuit::{Engine, KernelCircuit, SC};
+use vlean_gpu_witness::KernelTraces;
+
+/// Reserve for the resident proving key, the driver and pool fragmentation.
+const DEVICE_RESERVE_MIB: u64 = 2048;
+/// Reserve for keys, lookup maps and the process itself.
+const HOST_RESERVE_MIB: u64 = 2048;
+/// Host bytes for each padded trace cell, with the certificate and the lookup counts.
+const HOST_CELL_BYTES: u64 = 28;
+/// Permutations left for the boundary in the link circuit, whose tables have 2^21 rows.
+const LINK_HASHES: u64 = 1 << 20;
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Budget {
+    pub device_mib: u64,
+    pub host_mib: u64,
+}
+
+impl Budget {
+    pub fn validate(self) -> Result<()> {
+        ensure!(
+            self.device_mib > DEVICE_RESERVE_MIB && self.host_mib > HOST_RESERVE_MIB,
+            "expected more than {DEVICE_RESERVE_MIB} MiB of device memory and \
+             {HOST_RESERVE_MIB} MiB of host memory"
+        );
+        Ok(())
+    }
+}
+
+/// How much of each limit one batch uses. A batch fits when no value is above 1. The memory
+/// values leave the fixed reserves out, so that they grow with the traces.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Load {
+    pub device_mib: u64,
+    pub host_mib: u64,
+    pub device: f64,
+    pub host: f64,
+    pub interactions: f64,
+    pub height: f64,
+    pub link: f64,
+}
+
+impl Load {
+    /// The load of a batch that no certificate can hold.
+    pub fn oversize() -> Self {
+        Self {
+            device_mib: 0,
+            host_mib: 0,
+            device: 0.0,
+            host: 0.0,
+            interactions: 0.0,
+            height: 2.0,
+            link: 0.0,
+        }
+    }
+    pub fn max(&self) -> f64 {
+        [
+            self.device,
+            self.host,
+            self.interactions,
+            self.height,
+            self.link,
+        ]
+        .into_iter()
+        .fold(0.0, f64::max)
+    }
+    pub fn fits(&self) -> bool {
+        self.max() <= 1.0
+    }
+}
+
+impl fmt::Display for Load {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} MiB of device memory ({:.0}% of its budget), {} MiB of host memory ({:.0}%), \
+             {:.0}% of the interaction bound, {:.0}% of the trace height, {:.0}% of the link hashes",
+            self.device_mib,
+            100.0 * self.device,
+            self.host_mib,
+            100.0 * self.host,
+            100.0 * self.interactions,
+            100.0 * self.height,
+            100.0 * self.link
+        )
+    }
+}
+
+/// Measures certificates against the production kernel key.
+pub struct Kernel {
+    circuit: KernelCircuit,
+    vk: MultiStarkVerifyingKey<SC>,
+    memory: ProvingMemoryConfig,
+}
+
+impl Kernel {
+    pub fn new() -> Self {
+        let params = app_params_with_100_bits_security(24);
+        let save_memory = params.log_blowup == 1;
+        let circuit = KernelCircuit::new();
+        let engine = Engine::new(params);
+        let (_, vk) = circuit.keygen(&engine);
+        // The CUDA backend's default caching.
+        let memory =
+            ProvingMemoryConfig::from_protocol_config(engine.config(), false, false, save_memory);
+        Self {
+            circuit,
+            vk,
+            memory,
+        }
+    }
+
+    pub fn vk(&self) -> &MultiStarkVerifyingKey<SC> {
+        &self.vk
+    }
+
+    /// The device estimate charges every column for its rotation, because the shape does not
+    /// say which AIRs read the next row.
+    fn device_mib(&self, shape: Shape) -> u64 {
+        let counts = ProvingMemoryCounts::new(
+            shape.padded_cells as usize,
+            0,
+            shape.interaction_slots as usize,
+            0,
+        );
+        DEVICE_RESERVE_MIB + (self.memory.estimate(counts).total as u64).div_ceil(1 << 20)
+    }
+
+    fn host_mib(shape: Shape) -> u64 {
+        HOST_RESERVE_MIB + (shape.padded_cells * HOST_CELL_BYTES).div_ceil(1 << 20)
+    }
+
+    /// Rows that fill the memory budgets if a row costs no more than `cells` padded cells.
+    pub fn rows(&self, budget: Budget, cells: u64) -> u64 {
+        let (mut low, mut high) = (0, u64::MAX >> 16);
+        while low < high {
+            let middle = low + (high - low).div_ceil(2);
+            let shape = Shape {
+                padded_cells: middle,
+                gkr_leaves: 0,
+                interaction_slots: 0,
+            };
+            if self.device_mib(shape) <= budget.device_mib
+                && Self::host_mib(shape) <= budget.host_mib
+            {
+                low = middle;
+            } else {
+                high = middle - 1;
+            }
+        }
+        (low / cells).max(1)
+    }
+
+    /// The exact padded shape of the traces, and what they use of every limit. `published` is
+    /// the number of declarations below which the imports are opened.
+    pub fn measure(
+        &self,
+        certificate: Certificate,
+        budget: Budget,
+        published: usize,
+    ) -> Result<(Shape, Load)> {
+        // A level of an import path is hashed in two halves. An export is hashed as a core, a
+        // leaf and two tree nodes.
+        let depth = 2 + u64::from(usize::BITS - published.leading_zeros());
+        let hashes =
+            8 * certificate.exports.len() as u64 + 2 * depth * certificate.imports.len() as u64;
+        let dims = self
+            .circuit
+            .measure_dimensions_owned(certificate, &self.vk)?;
+        let params = &self.vk.inner.params;
+        let height_limit = 1usize << (params.l_skip + params.n_stack);
+        let height = dims.iter().map(|&(_, height, _)| height).max().unwrap_or(0);
+        let shape = Shape::from_dimensions(&self.vk, dims.iter().copied());
+        let (device_mib, host_mib) = (self.device_mib(shape), Self::host_mib(shape));
+        // The verifier requires each sum to stay strictly below its threshold.
+        let interactions = self
+            .vk
+            .inner
+            .trace_height_constraints
+            .iter()
+            .map(|constraint| {
+                let sum: u64 = dims
+                    .iter()
+                    .map(|&(air, height, _)| {
+                        height.max(1 << params.l_skip) as u64
+                            * u64::from(constraint.coefficients[air])
+                    })
+                    .sum();
+                (sum + 1) as f64 / f64::from(constraint.threshold)
+            })
+            .fold(0.0, f64::max);
+        let used = |need: u64, budget: u64, reserve: u64| {
+            (need - reserve) as f64 / (budget - reserve) as f64
+        };
+        let load = Load {
+            device_mib,
+            host_mib,
+            device: used(device_mib, budget.device_mib, DEVICE_RESERVE_MIB),
+            host: used(host_mib, budget.host_mib, HOST_RESERVE_MIB),
+            interactions,
+            height: height as f64 / height_limit as f64,
+            link: hashes as f64 / LINK_HASHES as f64,
+        };
+        Ok((shape, load))
+    }
+}
