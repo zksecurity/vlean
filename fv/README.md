@@ -268,9 +268,9 @@ To check just this challenge with the shared link checks, run
 python3 fv/verify.py --challenge j0
 ```
 
-## Standalone end-to-end goal
+## Standalone end-to-end theorem
 
-[Soundness](Spec/EndToEnd.lean) is a proposed probability bound for a fixed
+[Soundness](Spec/EndToEnd.lean) states a probability bound for a fixed
 implementation after recursive knowledge extraction. The prover sees public
 setup, can query the sampled permutation in both directions, and then outputs
 a claim, witness tree and opening together. The claim includes the theorem,
@@ -351,6 +351,8 @@ accepted false claim.
 
 The [selection proof](Proof/EndToEnd/Selection/Soundness.lean) gives this
 bound for acceptance without a joint model under the static key checks.
+[Validation](Proof/EndToEnd/Static/Validated.lean) proves the checks for
+the exported production key.
 The per-key soundness estimates and the composition of extraction errors
 across the tree are separate from $\varepsilon(q)$.
 
@@ -432,16 +434,28 @@ uses the fields of the two check records to build the executable test
 and its correctness proof. It runs before sampling and takes no claim,
 witness or oracle as input. The system uses the original setup and verifier.
 
-The theorem `VLean.EndToEnd.production_of_validated` has one premise,
-the result of a fixed computation on the exported key. In the
-`VLean.EndToEnd` namespace its type is
+The theorem [`VLean.EndToEnd.production_sound`](Proof/EndToEnd/Static/Validated.lean)
+has the following type in the `VLean.EndToEnd` namespace.
 
 ```lean
-StaticChecks.load.isSome = true → ∃ sys, production = some sys ∧ Soundness.{u} sys
+∃ sys, production = some sys ∧ Soundness.{u} sys
 ```
 
-For a system already returned by `production`, use `production_soundness`
-with the decoding equation and the same validation result.
+The proof discharges the premise of `production_of_validated` in three steps.
+
+1. [Decoding](Proof/K/Load/Key.lean) proves that the 255 encoded AIRs
+   decode to one explicit key. The proof splits the text at complete
+   nodes and interactions, then composes the segment proofs.
+2. [Indexing](Proof/K/Load/Index.lean) accounts for every interaction by
+   bus. [Certification](Proof/EndToEnd/Static/Certify.lean) uses that
+   index to check relevant interactions in small groups. It proves
+   equivalence for the faster comparisons it uses. Equal hashes still
+   require the full equality test.
+3. [Validation](Proof/EndToEnd/Static/Validated.lean) combines the height
+   and compression proofs with the 254 distinct Boolean checks in the
+   admission and support records. This proves `StaticChecks.load.isSome = true`
+   in the kernel. The proof uses the exported data directly and takes no
+   validation result as an input.
 
 ### Export checks and assumptions
 
@@ -451,11 +465,9 @@ checks the root profile, setup replay, reviewed K inputs and static circuit
 inventories. Run `python3 fv/check_k_provenance.py` separately to repeat the
 three tagged K rebuilds. These comparisons cover the current pinned sources.
 They do not establish correspondence for arbitrary oracle outputs. The
-proof audit checks the result type of `certifiedProduction`, requires the
-loader to return a system and checks the axioms of the loader and the
-soundness proof. The Lean kernel checks the implication from successful
-loading to soundness. Success on the fixed bytes is checked by execution
-with `#guard`. A kernel proof of that closed computation remains open.
+proof audit checks the types of `certifiedProduction`, `StaticChecks.validated`
+and `production_sound` and checks their axioms. The executable loader also
+runs under `#guard` as a separate regression test.
 
 The exporter checks the omitted verifier registers and child public-value
 reads. The meaning of the omitted messages and their multiplicities still
@@ -472,32 +484,33 @@ here establishes equivalence for all wire encodings.
 
 An implementation rejecting every input satisfies soundness trivially.
 `Nonvacuous` separately asks for a satisfiable request that can pass with
-a nontrivial budget. This is open even for the candidate production system.
+a nontrivial budget. This remains open for the production system.
 The end-to-end goal has no comparator challenge. To build the result from
-`fv/`, run `lake build Proof.EndToEnd.Solution`. Use the quick check above
+`fv/`, run `lake build Proof.EndToEnd.Static.Validated`. Use the quick check above
 to run the loader and audit the proof against the production exports.
 
 ### Replaying the end-to-end proof
 
 The bundled Lean checker can replay the proof and its dependencies in
 an empty kernel environment. Run these commands from `fv/` after the build.
-The export is about 2 GB. Allow over an hour for the replay.
+Allow several gigabytes of temporary space and substantial time for the replay.
 
 ```sh
 (
   set -eu
   proof=$(mktemp)
   trap 'rm -f "$proof"' EXIT
-  lake env leanexport Proof.EndToEnd.Solution -- \
+  lake env leanexport Proof.EndToEnd.Static.Validated -- \
     Quot Quot.mk Quot.lift Quot.ind \
-    VLean.EndToEnd.production_of_validated \
+    VLean.EndToEnd.production_sound \
+    VLean.EndToEnd.StaticChecks.validated \
     VLean.EndToEnd.production_soundness \
     VLean.EndToEnd.certifiedProduction > "$proof"
   lake env leanchecker --from-export "$proof"
 )
 ```
 
-Replay checks the implications with the fixed validation premise intact.
+Replay includes the proof of the fixed validation computation.
 Use `python3 fv/verify.py --quick` from the repository root to exercise the
 loader, check the permitted axioms and compare the pinned exports.
 
