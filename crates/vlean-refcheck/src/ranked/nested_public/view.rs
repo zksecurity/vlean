@@ -155,6 +155,7 @@ pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Option<Fact>> {
                     address(n(name))? == pin,
                     &format!("{rule} {name} is not the pinned literal package member"),
                 )?;
+                r.implicit_pin(n(name))?;
             }
             r.premise(0, Fact::ConstType(n("c"), 0, n("t")))?;
             r.premise(1, Fact::ConstType(n("nat_zero"), 0, n("t_zero")))?;

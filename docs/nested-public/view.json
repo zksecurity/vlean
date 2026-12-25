@@ -37,7 +37,7 @@
         "interfaces": "digest"
       },
       "ranked": false,
-      "conclusion": "BlockType(root,u,params,count,i,c)",
+      "conclusion": "BlockType(bound_root(root,interfaces),u,params,count,i,c)",
       "premises": []
     },
     {

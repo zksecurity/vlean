@@ -408,6 +408,22 @@ fn each_implicit_literal_read_checks_the_selected_slots_axiom_set() {
         .unwrap();
     assert_eq!(singleton.addresses.as_ref().unwrap().len(), 1);
 
+    let nested = Control::new(&m, nested_public::with_literal_rows());
+    for slot in ["Nat", "Nat.zero", "Nat.succ"] {
+        nested.pin("np-view-lit-nat", slot, singleton);
+    }
+    for slot in [
+        "String",
+        "Nat.zero",
+        "Nat.succ",
+        "String.ofList",
+        "List.nil",
+        "List.cons",
+        "Char.ofNat",
+    ] {
+        nested.pin("np-view-lit-str", slot, singleton);
+    }
+
     let nat = Control::new(
         &m,
         corpus::with_literal_inference(literal_successor_certificate(), "nat"),

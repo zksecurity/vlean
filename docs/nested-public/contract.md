@@ -616,8 +616,8 @@ Rules (19):
 | `NpFCtor` | `K, k:C, arity:N, type:E, np:N, nf:N` | `F k = ctorInfo …` (pushDelta view: block or source constructor) |
 | `NpStage` | `K, s:N, c:C, fam:N` | family (`constType` ∧ `isInd`) or stuck head at stage `s` |
 | `NpAnnRole` | `K, c:C, arity:N` | `annotations c = some arity`: `rank(c) < first` and `Address(c)` is the pinned `outParam`/`semiOutParam` (1) or `optParam`/`autoParam` (2) address |
-| `NpLit` | `K, str:N, slot:C` | `str` 0 nat, 1 string: `slot`'s address column is that type's address, ranked `ConstType(slot, 0, ·)` at `< first`, and `NatSlots`/`StringSlots` |
-| `BlockType` (restored) | `root:D, u:N, np:N, count:N, i:N, c:C` | `Address(c) = ADDR_MEMBER [0,i,0]; bound_root(root,·)`, `BlockSpecPrefix(u,np,count,count,root)`, `i < count`, `kind(c) = IND` |
+| `NpLit` | `K, str:N, slot:C` | `str` 0 nat, 1 string: `slot`'s address column is that type's address, ranked `ConstType(slot, 0, ·)` at `< first`, and `NatSlots`/`StringSlots` with empty axiom sets on all implicit slots |
+| `BlockType` (restored) | `root:D, u:N, np:N, count:N, i:N, c:C` | `root = bound_root(structure,interfaces)`, `Address(c) = ADDR_MEMBER [0,i,0]; root`, `BlockSpecPrefix(u,np,count,count,structure)`, `i < count`, `kind(c) = IND` |
 | `NpAll` | `root:D, count:N, first:N, j:N, all:EA` | `all` = the first `j` member consts of that block, each with `rank < first` |
 | `NpCtorList` | `c:C, j:N, cs:EA` | `cs` = the first `j` constructors of `c` (`CtorOf`) |
 
@@ -655,10 +655,15 @@ Rules, **R@first** unless marked unranked:
 * annrole (2), one per `some` branch of `annotations` (`fv/Spec/TermAdmission/Reserved.lean:38–43`): `annrole-two`
   (optParam ∨ autoParam), `annrole-one` (outParam ∨ semiOutParam); each disjunction is a sum of
   two pinned-address equalities equal to 1.
-* `blocktype` (unranked, restored `1c75dc83:rule/nested.rs:12–38`).
+* `blocktype` (unranked) reads the structural digest in its `root` field and the
+  interface digest in `interfaces`. It publishes their tag-58 bound root. The
+  `root` field of `all-*`, `src-ind`, and `src-ctor` carries this bound root, so
+  the prefix and every source lookup agree on the same interface.
 * `all-nil`, `all-step` (unranked; `all-step` checks `rank(c_j) < first` from the slot record).
 * `ctorlist-nil`, `ctorlist-step` (unranked).
-* `lit-nat`, `lit-str`.
+* `lit-nat` and `lit-str` check the empty axiom-set digest at the type slot and
+  both Nat constructor slots. Strings also check `String.ofList`, `List.nil`,
+  `List.cons` and `Char.ofNat`.
 
 ### 1.8 `infer`
 

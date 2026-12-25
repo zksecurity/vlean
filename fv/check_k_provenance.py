@@ -107,8 +107,8 @@ def read_setup() -> tuple[list[tuple[str, tuple[int, ...], int]], list[tuple[int
             index, word, pid = int(node), int(concrete), int(param)
             require(pid < len(signed) and signed[pid] == word, f"invalid signed slot AIR {air} node {index}")
             slots.append((int(air), index, word, pid))
-    require(len(slots) == len({(air, node) for air, node, _, _ in slots}) == 3008,
-            "expected 3008 distinct setup slots")
+    require(len(slots) == len({(air, node) for air, node, _, _ in slots}) == 3016,
+            "expected 3016 distinct setup slots")
     return entries, slots
 
 

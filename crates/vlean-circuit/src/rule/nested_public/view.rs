@@ -63,9 +63,8 @@ fn ctorlist_step(r: &mut Rule<'_>) {
     r.give_fact(np_ctor_list(ind, j + c(1), cs));
 }
 
-/// The restored `block-type` rule (`1c75dc83:crates/vlean-circuit/src/rule/nested.rs:12–38`):
-/// `c` is member `i` of the block whose structural root `root` closes the `block-spec-prefix`
-/// chain over `count` member specs (the authenticated source group of `NestedSources.lean:71`).
+/// The structural root closes the prefix of `count` member specs. Publish the bound root used
+/// by the address so every lookup in a source group also agrees on the interface.
 /// A private member would have its address under the structural root, not the bound one, and
 /// have no `BlockType`; no accepted certificate holds one: the only producer of a private
 /// inductive slot is a private family seal, whose `PrivateFamilyUse` (`rule/family.rs:351–356`)
@@ -86,11 +85,15 @@ fn block_type_rule(r: &mut Rule<'_>) {
     r.eq(member.kind, c(IND));
     r.eq(member.u, u.clone());
     let interfaces = r.s.digest("interfaces");
-    let bound = crate::interface::bound_root(&mut r.s, &r.g, root.clone(), interfaces);
-    let address =
-        r.s.tagged(&r.g, tag::ADDR_MEMBER, &[c(0), i.clone(), c(0)], &[bound]);
+    let bound = crate::interface::bound_root(&mut r.s, &r.g, root, interfaces);
+    let address = r.s.tagged(
+        &r.g,
+        tag::ADDR_MEMBER,
+        &[c(0), i.clone(), c(0)],
+        std::slice::from_ref(&bound),
+    );
     r.need(Bus::Address, std::iter::once(ind.clone()).chain(address));
-    r.give_fact(block_type(root, u, params, count, i, ind));
+    r.give_fact(block_type(bound, u, params, count, i, ind));
 }
 
 /// `NestedSources.lean:60` `all := g.members.map (fun x => indexNames.constant x.former.index)`:
@@ -387,6 +390,9 @@ fn lit(r: &mut Rule<'_>, string: bool) {
     } else {
         hash::nat_address()
     };
+    // Keep the existing ranked premises together. Check the sets of all implicit slots,
+    // including the two constructors, just as ordinary literal typing does.
+    let mut implicit = vec![id.clone(), zero.clone(), succ.clone()];
     pinned(r, id.clone(), address);
     r.premise(0, Bus::ConstType, [id.clone(), c(0), t]);
     // `NatCtorSlot s succ := ∃ c p t, s.natCtorAddress c = some succ ∧ s.constType c 0 t p`.
@@ -408,10 +414,14 @@ fn lit(r: &mut Rule<'_>, string: bool) {
         .enumerate()
         {
             let member = r.n(name);
+            implicit.push(member.clone());
             pinned(r, member.clone(), address);
             let ty = slot(&mut r.s, &r.g, member.clone()).ty;
             r.premise(3 + index, Bus::ConstType, [member, c(arity), ty]);
         }
+    }
+    for member in implicit {
+        r.implicit_pin(member);
     }
     r.give_fact(np_lit(&key, c(u32::from(string)), id));
 }
