@@ -83,3 +83,79 @@ impl Digests {
         self.entries[i] = (e, scope, digest);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn digest(n: u64) -> Digest {
+        vlean_hash::expr_bvar(n).unwrap()
+    }
+
+    fn fixture() -> (Env, Boundary) {
+        let mut env = Env::default();
+        for i in 0..3 {
+            env.store.bvar(i);
+        }
+        env.store.separate_input_index();
+        (env, Boundary::default())
+    }
+
+    #[test]
+    fn a_context_is_an_ordered_list_and_scratch_expressions_are_never_kept() {
+        let (mut env, boundary) = fixture();
+        let scratch = env.store.bvar(9);
+        let mut cache = Digests::default();
+        cache.prepare(&env, &boundary);
+        let (uv, vu) = (cache.scope(&[1, 2]), cache.scope(&[2, 1]));
+        assert_ne!(uv, vu);
+        assert_eq!(cache.scope(&[1, 2]), uv);
+        cache.insert(1, uv, digest(1));
+        assert_eq!(cache.get(1, uv), Some(digest(1)));
+        assert_eq!(cache.get(1, vu), None);
+        cache.insert(scratch, uv, digest(9));
+        assert_eq!(cache.get(scratch, uv), None);
+        // Four slots hold more keys than that. A lost entry is a miss.
+        for scope in 0..64 {
+            cache.insert(2, scope, digest(scope.into()));
+            assert_eq!(cache.get(2, scope), Some(digest(scope.into())));
+        }
+        let kept = (0..64).filter(|&s| cache.get(2, s).is_some());
+        assert!(kept.count() <= 4);
+    }
+
+    #[test]
+    fn another_export_worker_input_or_rollback_empties_the_cache() {
+        let (mut env, boundary) = fixture();
+        let mut cache = Digests::default();
+        let mut fill = |env: &Env, boundary: &Boundary, reused: bool| {
+            cache.prepare(env, boundary);
+            assert_eq!(cache.get(1, 0).is_some(), reused);
+            cache.scope(&[]);
+            cache.insert(1, 0, digest(1));
+        };
+        fill(&env, &boundary, false);
+        let cp = env.store.checkpoint();
+        env.store.bvar(9);
+        env.store.rollback(cp);
+        fill(&env, &boundary.clone(), true);
+        // The addresses may differ although every handle is the same.
+        let other = Boundary::default();
+        fill(&env, &other, false);
+        let (replacement, _) = fixture();
+        fill(&replacement, &other, false);
+        fill(&env, &other, false);
+        // Roll back into the input and give the same handle to another expression.
+        let mut empty = Env::default();
+        let cp = empty.store.checkpoint();
+        for i in 0..3 {
+            empty.store.bvar(i);
+        }
+        empty.store.separate_input_index();
+        fill(&empty, &other, false);
+        empty.store.rollback(cp);
+        empty.store.bvar(5);
+        empty.store.bvar(6);
+        fill(&empty, &other, false);
+    }
+}
