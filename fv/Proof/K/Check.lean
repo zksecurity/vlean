@@ -1,3 +1,5 @@
+import Proof.K.History.Quotient.Check
+import Proof.K.Slot.CtorPositions.Check
 import Proof.K.Family.LevelExports.Layout
 import Proof.K.Family.Seal.Check
 import Proof.K.Family.Member.Check
@@ -317,6 +319,8 @@ def checkConcrete : IO Unit := do
   Family.Decoded.checkConcrete candidate
   Family.Assembly.checkConcrete candidate
   Family.DataRank.checkConcrete candidate
+  History.Quotient.checkConcrete candidate
+  Slot.CtorPositions.checkConcrete candidate
   Family.Location.checkConcrete candidate
   Family.Constructor.checkConcrete candidate Generated.concreteParams
   unless Family.LevelExports.checkAll candidate do

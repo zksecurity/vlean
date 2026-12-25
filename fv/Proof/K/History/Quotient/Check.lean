@@ -1,5 +1,4 @@
 import Proof.K.History.Quotient
-import Proof.K.CandidateSlots
 
 open VLean.K
 
@@ -12,12 +11,8 @@ open VLean.K
 #print axioms History.Batch.quotient_step
 #print axioms History.Batch.stepAt_of_grouped
 
-/-- Run with `lake env lean --run Proof/K/History/Quotient/Check.lean`. The
-static premises hold on the candidate key, and each of the four span
-requests is needed. -/
-def main : IO Unit := do
-  let some key := Generated.decodeCheckedKernel Generated.candidateSlots
-    | throw (IO.userError "Checked K candidate circuit did not decode")
+/-- Test the production spans and require each selector's request. -/
+def VLean.K.History.Quotient.checkConcrete (key : VLean.Swirl.OracleCircuit) : IO Unit := do
   unless History.Quotient.checkSpans key do
     throw (IO.userError "Quotient admission spans did not match the candidate circuit")
   for i in ([0, 1, 2, 3] : List (Fin 4)) do
