@@ -2194,7 +2194,15 @@ impl<'a> Consumer<'a> {
             let mut combined: Vec<_> = held.indices.iter().chain(&next.indices).copied().collect();
             // Groups chosen by overlap can interleave. Admit in export order.
             combined.sort_unstable();
-            if may_hold && held.can_refill(&next, budget) && !self.unfit.contains(&combined) {
+            if may_hold
+                && held.can_refill(&next, budget)
+                && recorder
+                    .src
+                    .registry
+                    .as_ref()
+                    .is_none_or(|r| r.same_partition(&combined))
+                && !self.unfit.contains(&combined)
+            {
                 let job = recorder.schedule(combined.clone());
                 recorder.reserve_hint.insert(
                     job,
@@ -2705,8 +2713,20 @@ pub(super) fn plan(
     );
     let mut groups = ranges(&units, budget, selection);
     let mut packed = false;
+    let mut partition_size = usize::MAX;
     if let Some(path) = &selection.registry {
         let mut registry = super::packing::open(path, selection.registry_checksum, &src)?;
+        partition_size = registry.partition_size();
+        if partition_size < units.len() {
+            groups = groups
+                .iter()
+                .flat_map(|group| {
+                    group
+                        .chunk_by(|a, b| a / partition_size == b / partition_size)
+                        .map(<[_]>::to_vec)
+                })
+                .collect();
+        }
         if selection.first.is_none()
             && selection.names.is_empty()
             && selection.record_rows.is_none()
@@ -2762,6 +2782,12 @@ pub(super) fn plan(
             published.iter().all(|&i| i < units.len()),
             "replay outside export"
         );
+        if let Some(registry) = &src.registry {
+            ensure!(
+                prefix.iter().all(|(g, _)| registry.same_partition(g)),
+                "replay crosses a recording partition"
+            );
+        }
         for group in &mut groups {
             group.retain(|i| !published.contains(i));
         }
@@ -2933,14 +2959,22 @@ pub(super) fn plan(
         );
         consumer.may_postpone = false;
         recorder.resolved_through = None;
-        let reply = Reply {
-            index: 0,
-            indices: Vec::new(),
-            cached: true,
-            outcome: Outcome::Escalate,
-            timings: RecordingTimings::default(),
-        };
-        consumer.resolve(&mut recorder, groups.len() - 1, units, reply, &mut timings)?;
+        for part in units.chunk_by(|a, b| a / partition_size == b / partition_size) {
+            let reply = Reply {
+                index: 0,
+                indices: Vec::new(),
+                cached: true,
+                outcome: Outcome::Escalate,
+                timings: RecordingTimings::default(),
+            };
+            consumer.resolve(
+                &mut recorder,
+                groups.len() - 1,
+                part.to_vec(),
+                reply,
+                &mut timings,
+            )?;
+        }
     }
     consumer.flush(&recorder, &mut timings)?;
     drop(recorder.pool.take());

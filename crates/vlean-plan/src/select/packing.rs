@@ -14,7 +14,7 @@ use std::{
 };
 use vlean_record::{members, Registry};
 
-/// The sampled IDs of the whole registry fit in the planning coordinator.
+/// The sampled IDs of one partition fit in the planning coordinator.
 const SAMPLE_LIMIT: u64 = 1 << 23;
 /// Encoded bytes of the root directory and of one unit's row list.
 const DIRECTORY_LIMIT: u64 = 1 << 30;
@@ -60,11 +60,10 @@ fn sampled(id: u64, bits: u32) -> bool {
 
 impl Overlap {
     /// Keep the same IDs in every unit, so that unions can be compared.
-    fn read(registry: &mut Registry) -> Result<Self> {
+    fn read(registry: &mut Registry, range: std::ops::Range<usize>) -> Result<Self> {
         // The IDs are untrusted and need not be spread evenly.
         let mut room = 2 * SAMPLE_LIMIT;
-        let total = registry
-            .roots()
+        let total = registry.roots()[range.clone()]
             .iter()
             .fold(0u64, |sum, root| sum.saturating_add(root.rows));
         let bits = total
@@ -72,7 +71,7 @@ impl Overlap {
             .max(1)
             .next_power_of_two()
             .trailing_zeros();
-        let units = (0..registry.roots().len())
+        let units = range
             .map(|i| {
                 let mut ids = Vec::new();
                 registry
@@ -581,23 +580,25 @@ fn providers(units: &[Unit]) -> Vec<Vec<usize>> {
         .collect();
     let by_core: HashMap<_, _> = units
         .iter()
-        .flat_map(|u| u.cores.iter().map(move |core| (*core, u.index)))
+        .enumerate()
+        .flat_map(|(i, u)| u.cores.iter().map(move |core| (*core, i)))
         .collect();
     let mut last_reserved = None;
     units
         .iter()
-        .map(|unit| {
+        .enumerate()
+        .map(|(i, unit)| {
             let mut providers: Vec<_> = unit
                 .deps
                 .iter()
                 .filter_map(|core| by_core.get(core).copied())
-                .filter(|&provider| provider < unit.index)
+                .filter(|&provider| provider < i)
                 .chain(last_reserved)
                 .collect();
             providers.sort_unstable();
             providers.dedup();
             if unit.entries.iter().any(|e| reserved.contains(&e.address)) {
-                last_reserved = Some(unit.index);
+                last_reserved = Some(i);
             }
             providers
         })
@@ -615,7 +616,41 @@ pub(super) fn groups(
     budget: Budget,
     ranges: &[Vec<usize>],
 ) -> Result<Option<Vec<Vec<usize>>>> {
-    let overlap = Overlap::read(registry)?;
+    // Graph IDs and the overlap sample live in one partition at a time.
+    // Earlier admissions remain available as imports through the usual
+    // dependency checks when the coordinator accepts each group.
+    let mut changed = false;
+    let mut result = Vec::new();
+    let mut rest = ranges;
+    let size = registry.partition_size();
+    for (number, units) in units.chunks(size).enumerate() {
+        let start = number * size;
+        let end = start + units.len();
+        let (ranges, tail) = rest.split_at(rest.partition_point(|g| g[0] < end));
+        rest = tail;
+        let overlap = Overlap::read(registry, start..end)?;
+        if let Some(groups) = regroup_partition(overlap, units, base, budget, ranges, start) {
+            changed = true;
+            for group in groups {
+                let global = group.into_iter().map(|i| start + i).collect();
+                result.extend(separate(global, &selection.isolated));
+            }
+        } else {
+            result.extend_from_slice(ranges);
+        }
+    }
+    crate::cut::trim_heap();
+    Ok(changed.then_some(result))
+}
+
+fn regroup_partition(
+    overlap: Overlap,
+    units: &[Unit],
+    base: &HashSet<Words>,
+    budget: Budget,
+    ranges: &[Vec<usize>],
+    start: usize,
+) -> Option<Vec<Vec<usize>>> {
     let present: Vec<_> = units
         .iter()
         .map(|unit| unit.cores.iter().all(|core| base.contains(core)))
@@ -623,7 +658,7 @@ pub(super) fn groups(
     let capacity = capacity(budget);
     let limit = capacity * FILL / 100;
     let proposed = ranges.iter().map(|range| {
-        let units = range.iter().copied();
+        let units = range.iter().map(|i| i - start);
         units.filter(|&unit| !present[unit]).collect()
     });
     let mut best = ("ranges", estimate(&overlap, proposed, capacity), None);
@@ -659,22 +694,17 @@ pub(super) fn groups(
         "{}",
         serde_json::json!({
             "event": "plan_packing",
+            "first_unit": start,
             "units": units.len(),
             "sampled_one_in": overlap.stride,
             "estimates": estimates.into_iter().collect::<BTreeMap<_, _>>(),
             "used": best.0,
         })
     );
-    // The coordinator forks its recorders next.
-    drop(overlap);
-    crate::cut::trim_heap();
-    Ok(best.2.map(|groups| {
+    best.2.map(|groups| {
         let present = (0..units.len()).filter(|&unit| present[unit]).collect();
-        std::iter::once(present)
-            .chain(groups)
-            .flat_map(|group| separate(group, &selection.isolated))
-            .collect()
-    }))
+        std::iter::once(present).chain(groups).collect()
+    })
 }
 
 /// Split a group around its isolated units, which keeps its export order.

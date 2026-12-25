@@ -484,3 +484,44 @@ fn export_order_selections_still_use_the_pinned_graph() -> Result<()> {
     assert!(!limited.inventory.excluded.is_empty());
     Ok(())
 }
+
+#[test]
+fn proposals_and_refills_stay_in_one_partition() -> Result<()> {
+    let tmp = Scratch::new("partition")?;
+    let input = fixture("PhaseA.ndjson");
+    let path = tmp.0.join("partition.vreg");
+    let (recorder, _) = Recorder::load(fs::File::open(&input)?)?;
+    let stats = recorder.export_partitioned(&path, 2, 2, u64::MAX)?;
+    assert!(stats.units > 2);
+    let mut graph = Registry::open(&path, DIRECTORY_LIMIT)?;
+    let budget = Budget {
+        rows: 100_000,
+        memory_mib: 4096,
+    };
+    for mut selection in [
+        Selection::default(),
+        Selection {
+            first: Some(3),
+            ..Default::default()
+        },
+        Selection {
+            record_rows: Some(100),
+            ..Default::default()
+        },
+    ] {
+        let plain = planned(&input, budget, &selection)?;
+        selection.registry = Some(path.clone());
+        let plan = planned(&input, budget, &selection)?;
+        assert_eq!(plan.inventory.covered, plain.inventory.covered);
+        assert!(plan.inventory.excluded.is_empty());
+        assert!(plan.batches.len() >= 2);
+        for batch in &plan.batches {
+            assert!(graph.same_partition(&batch.indices));
+            let cert = super::super::lower::assemble(&mut graph, &batch.indices, None, None)?;
+            vlean_refcheck::check(&cert)?;
+        }
+    }
+    let err = super::super::lower::assemble(&mut graph, &[0, 2], None, None).unwrap_err();
+    assert!(err.to_string().contains("across recording partitions"));
+    Ok(())
+}

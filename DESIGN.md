@@ -766,12 +766,16 @@ member sequence against the input after omitting cores already in the base so th
 indivisible unit. A nested block's public members are its original types and constructors
 and all of its recursors, the auxiliary ones included.
 
-**Library recording.** The recorder can export one [derivation graph](crates/vlean-dag/README.md)
-before any proof sizes are chosen. During replay it observes which earlier fact
+**Library recording.** A [registry](crates/vlean-dag/README.md) holds a sequence of
+independent derivation graphs before any proof sizes are chosen. Each partition covers
+consecutive admission units, with 4,096 by default. The exporter finishes the current
+graph and releases the deduplication index before recording the next one.
+Only units within a partition share nodes. Imports can cross partitions by public
+symbol and interface. During replay it observes which earlier fact
 supplied each premise. A node identifies a rule row and its ordered providers.
 Equal rows with different providers share the row payload and retain distinct
 nodes. A rank-zero premise refers to a declaration symbol. The graph identifies
-the unit admitting that symbol separately. Units retain their full membership,
+the unit admitting that symbol when it belongs to the same partition. Units retain their full membership,
 including structural rows and mutual families. When several rows in a nested
 block publish facts for one another, they form a single group. Between groups,
 providers precede consumers. Membership and ordered roots
@@ -795,8 +799,8 @@ rows and no more estimated batches. The order of the leaves and the final root c
 change. A unit that needs a provider from a later group is retried in export order.
 
 With a registry, the planner checks the input digest and ordered unit names.
-It assembles each proposed certificate from the graph, coalescing objects by
-global ID and slots by symbol. It assigns disjoint admission rank intervals
+It packs and assembles each proposed certificate within one partition, coalescing objects by
+partition-local ID and slots by symbol. It assigns disjoint admission rank intervals
 and redirects ranked premises to their retained providers. An import supplied
 within the group uses its admission rank. External imports keep rank zero.
 A shared step occurs once per certificate except where a structural row must

@@ -409,6 +409,10 @@ pub(super) fn assemble(
     progress: Option<&AtomicUsize>,
 ) -> Result<Certificate> {
     ensure!(!indices.is_empty(), "empty registry selection");
+    ensure!(
+        registry.same_partition(indices),
+        "cannot assemble across recording partitions"
+    );
     let mut index = Index::default();
     let mut out = Certificate {
         stores: Stores {
