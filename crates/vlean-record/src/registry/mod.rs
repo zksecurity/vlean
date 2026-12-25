@@ -160,6 +160,12 @@ impl Registry {
         );
         Ok(Self { reader, directory })
     }
+    /// The verified footer digest, covering everything before the digest itself.
+    pub fn checksum(&self) -> [u8; 32] {
+        self.reader.checksum
+    }
+
+    /// The registry's claim about the original NDJSON bytes.
     pub fn input_sha256(&self) -> [u8; 32] {
         self.directory.input_sha256
     }

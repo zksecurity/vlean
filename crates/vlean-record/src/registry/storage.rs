@@ -142,6 +142,7 @@ impl Writer {
 }
 
 pub(super) struct Reader {
+    pub(super) checksum: [u8; 32],
     input: BufReader<File>,
     pos: u64,
     end: u64,
@@ -172,6 +173,7 @@ impl Reader {
         // Shared rows are scattered throughout the file. Keep short reads
         // small and avoid a stream_position syscall on every reference.
         let mut reader = Reader {
+            checksum: expected,
             input: BufReader::with_capacity(1024, input.into_inner()),
             pos: len,
             end,

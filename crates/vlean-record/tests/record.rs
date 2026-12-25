@@ -146,6 +146,9 @@ fn registry_round_trip_and_corruption() -> Result<()> {
     assert!(reg.read(n, u64::MAX).is_err());
     assert!(Registry::open(&path, 1).is_err());
     let mut bytes = fs::read(&path)?;
+    let (body, footer) = bytes.split_at(bytes.len() - 32);
+    assert_eq!(reg.checksum(), <[u8; 32]>::from(Sha256::digest(body)));
+    assert_eq!(reg.checksum(), footer);
     for i in [7, 9, bytes.len() - 1] {
         bytes[i] ^= 1;
         fs::write(&path, &bytes)?;
