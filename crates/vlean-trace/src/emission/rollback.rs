@@ -119,9 +119,17 @@ impl Recording {
         }
         self.providers.rollback(cp.providers);
         self.opening_witnesses.truncate(cp.openings);
-        self.rules.truncate(cp.rules);
-        if let Some(mark) = cp.counted {
-            self.counts.as_mut().unwrap().rollback(mark);
+        let discarded = if let Some(mark) = cp.counted {
+            self.counts.as_mut().unwrap().rollback(mark)
+        } else {
+            let removed = self.rules.len() - cp.rules;
+            self.rules.truncate(cp.rules);
+            removed
+        };
+        // Nested rollbacks remove disjoint suffixes. Charge each row once,
+        // in both full recording and count-only mode.
+        if let Some(total) = &mut self.discarded_in_congruence {
+            *total = total.saturating_add(discarded);
         }
         self.scope = cp.scope;
         self.last_admission_rank = cp.last_admission_rank;

@@ -107,7 +107,6 @@ impl Recording {
                 }
             }
         }
-        let before = self.congruence_failures;
         let result = self.attempt(|s| match s.prior_equality(tc, a, b, eager)? {
             Some(provider) => Ok(provider),
             None => {
@@ -116,16 +115,15 @@ impl Recording {
             }
         });
         let (rank, strict) = result.map_err(|error| {
-            // Count a refusal once, even when many callers propagate it.
-            // No limit applies to successful comparisons or ordinary reduction.
-            if let Some(n) = before {
-                if self.congruence_failures == before && error.is_not_applicable() {
-                    const MAX_FAILED_LEAVES: u8 = 16;
-                    if n + 1 == MAX_FAILED_LEAVES {
-                        return error.stop_congruence();
-                    }
-                    self.congruence_failures = Some(n + 1);
-                }
+            // Tiny mismatches are common in successful searches. Back off
+            // only after substantial work has actually been thrown away.
+            const DISCARDED_ROWS: usize = 8192;
+            if error.is_not_applicable()
+                && self
+                    .discarded_in_congruence
+                    .is_some_and(|n| n >= DISCARDED_ROWS)
+            {
+                return error.stop_congruence();
             }
             error
         })?;
@@ -868,17 +866,17 @@ impl Recording {
     }
 
     /// Comparing matching projections can repeatedly reconstruct a large
-    /// instance that delta would discard. Share a small allowance for failed
-    /// leaves across the entire speculative tree. On exhaustion roll it all
+    /// instance that delta would discard. Track discarded work across the
+    /// entire speculative tree. After repeated expensive failures roll it
     /// back and resume the original goal with ordinary reduction. This is
     /// neither a cached inequality nor a refusal of the original goal.
     fn try_early_congruence(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<Option<u64>> {
-        if self.congruence_failures.is_some() {
+        if self.discarded_in_congruence.is_some() {
             return self.alternative(|r| r.application_congruence(tc, a, b));
         }
-        self.congruence_failures = Some(0);
+        self.discarded_in_congruence = Some(0);
         let result = self.alternative(|r| r.application_congruence(tc, a, b));
-        self.congruence_failures = None;
+        self.discarded_in_congruence = None;
         match result {
             Err(error) if error.stops_congruence() => Ok(None),
             other => other,
