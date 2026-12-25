@@ -91,8 +91,9 @@ theorem place_public (listed : p ∈ places) (batch : Batch key params pvs heigh
           (airId.trans air) (by rwa [gate] at live))
     rwa [zero] at asked
 
-/-- A declared member is public, and its address names its slot. -/
-theorem route_names (batch : Batch key params pvs heights traces events)
+/-- A declared member is public, and its address opens to an interface with
+the universe count and the name of its slot. -/
+theorem route_signed (batch : Batch key params pvs heights traces events)
     (checked : checkInventory key = true) (get : Arrays.checkGet key = true)
     (sealed : Family.Seal.checkInventory key = true)
     (privacy : Privacy.checkInventory key = true) (replay : SetupReplay arena params log)
@@ -101,8 +102,8 @@ theorem route_names (batch : Batch key params pvs heights traces events)
     (accepted : row a params r = some out) (included : ∀ e ∈ out, e ∈ events)
     (live : cell r.cur route.gateCol = 1) :
     ((127, [cell r.cur route.occurrence, 0]), (1 : F)) ∈ events ∧
-      ∀ {name}, HasName events (cell r.cur route.occurrence) name →
-        Names log (route.entry params r).address name := by
+      ∀ {u name}, HasRecord events (cell r.cur route.occurrence) u name →
+        ∃ info, Exposes log (route.entry params r).address info ∧ Signed log info u name := by
   have table : checkRoutes = true := by decide
   obtain ⟨p, among, fits⟩ := List.any_eq_true.mp (List.all_eq_true.mp table route
     (List.mem_filter.mpr ⟨listed, List.contains_iff_mem.mpr grouped⟩))
@@ -123,7 +124,26 @@ theorem route_names (batch : Batch key params pvs heights traces events)
       simp only [computation, read_row, address]
     · contradiction
   rw [entry, ← slot]
-  exact ⟨isPublic, fun named => place_names among batch checked get (Family.Seal.header_check sealed) privacy
-    replay compress h isPublic named⟩
+  exact ⟨isPublic, fun record => place_signed among batch checked get (Family.Seal.header_check sealed) privacy
+    replay compress h isPublic record⟩
+
+/-- A declared member is public, and its address names its slot. -/
+theorem route_names (batch : Batch key params pvs heights traces events)
+    (checked : checkInventory key = true) (get : Arrays.checkGet key = true)
+    (sealed : Family.Seal.checkInventory key = true)
+    (privacy : Privacy.checkInventory key = true) (replay : SetupReplay arena params log)
+    (compress : UnitCompressLogged log events) (listed : route ∈ routes)
+    (grouped : route.air ∈ [212, 213, 214, 242]) (mem : a ∈ key.circuit.airs) (airId : a.id = route.air)
+    (accepted : row a params r = some out) (included : ∀ e ∈ out, e ∈ events)
+    (live : cell r.cur route.gateCol = 1) :
+    ((127, [cell r.cur route.occurrence, 0]), (1 : F)) ∈ events ∧
+      ∀ {name}, HasName events (cell r.cur route.occurrence) name →
+        Names log (route.entry params r).address name := by
+  obtain ⟨isPublic, opens⟩ := route_signed batch checked get sealed privacy replay compress listed grouped
+    mem airId accepted included live
+  refine ⟨isPublic, fun named => ?_⟩
+  obtain ⟨_, record⟩ := named.record batch
+  obtain ⟨info, opened, signed⟩ := opens record
+  exact names_iff.mpr ⟨info, opened, signed.named⟩
 
 end VLean.K.Slot.FamilyIds

@@ -7,7 +7,7 @@ import Proof.K.Family.Direct.Commitment
 The address commits to the role and the indices of the member and to the
 interface root of its rank. The member is in this root under its own
 coordinates, and no other member has them. So an address opens to at most
-one name. -/
+one interface, and this interface has one name and one universe count. -/
 
 set_option autoImplicit false
 namespace VLean.K.Slot.FamilyIds
@@ -32,6 +32,23 @@ def Names (log : Log) (address name : Digest) : Prop :=
     Absorb log zero [[58, 0, 0, 0, 0, 0, 0, 0], block, interfaces] bound ∧
     Fold log total total last interfaces items ∧
     ∃ x ∈ items, x.coords = at_ ∧ Named log x.info name
+
+/-- The address opens to coordinates and to an interface root, with this
+interface at these coordinates. -/
+def Exposes (log : Log) (address info : Digest) : Prop :=
+  ∃ (at_ : Coords) (block interfaces bound : Digest) (total : F) (last : Coords) (items : List Item),
+    Absorb log zero [[54, at_.1, at_.2.1, at_.2.2, 0, 0, 0, 0], bound] address ∧
+    Absorb log zero [[58, 0, 0, 0, 0, 0, 0, 0], block, interfaces] bound ∧
+    Fold log total total last interfaces items ∧
+    ∃ x ∈ items, x.coords = at_ ∧ x.info = info
+
+theorem names_iff {log : Log} {address name : Digest} :
+    Names log address name ↔ ∃ info, Exposes log address info ∧ Named log info name := by
+  constructor
+  · rintro ⟨at_, block, interfaces, bound, total, last, items, addr, root, fold, x, mem, eq, named⟩
+    exact ⟨x.info, ⟨at_, block, interfaces, bound, total, last, items, addr, root, fold, x, mem, eq, rfl⟩, named⟩
+  · rintro ⟨_, ⟨at_, block, interfaces, bound, total, last, items, addr, root, fold, x, mem, eq, rfl⟩, named⟩
+    exact ⟨at_, block, interfaces, bound, total, last, items, addr, root, fold, x, mem, eq, named⟩
 
 theorem Item.Opens.eq {log : Log} (good : ¬Bad log) {x y : Item} (h : x.Opens log)
     (h' : y.Opens log) (same : x.digest = y.digest) : x = y := by
@@ -70,10 +87,11 @@ theorem Fold.unique {log : Log} {t n : F} {last : Coords} {state : Digest} {item
   have apart : (items.map Item.coords).Nodup := List.pairwise_map.mpr (h.sorted.imp Before.ne)
   exact List.inj_on_of_nodup_map apart hx hy same
 
-theorem Names.eq {log : Log} (good : ¬Bad log) {address name name' : Digest}
-    (h : Names log address name) (h' : Names log address name') : name = name' := by
-  obtain ⟨⟨a, b, e⟩, block, interfaces, bound, _, _, _, addr, root, fold, x, hx, atx, named⟩ := h
-  obtain ⟨⟨a', b', e'⟩, block', interfaces', bound', _, _, _, addr', root', fold', y, hy, aty, named'⟩ := h'
+/-- An address opens to one interface. -/
+theorem Exposes.eq {log : Log} (good : ¬Bad log) {address info info' : Digest}
+    (h : Exposes log address info) (h' : Exposes log address info') : info = info' := by
+  obtain ⟨⟨a, b, e⟩, block, interfaces, bound, _, _, _, addr, root, fold, x, hx, atx, rfl⟩ := h
+  obtain ⟨⟨a', b', e'⟩, block', interfaces', bound', _, _, _, addr', root', fold', y, hy, aty, rfl⟩ := h'
   have eq := (blocks_of_absorb good addr).symm.trans (blocks_of_absorb good addr')
   simp only [List.cons.injEq, and_true, true_and] at eq
   obtain ⟨⟨rfl, rfl, rfl⟩, rfl⟩ := eq
@@ -81,7 +99,13 @@ theorem Names.eq {log : Log} (good : ¬Bad log) {address name name' : Digest}
   simp only [List.cons.injEq, and_true, true_and] at eq
   obtain ⟨rfl, rfl⟩ := eq
   cases fold.eq good fold'
-  cases fold.unique hx hy (atx.trans aty.symm)
+  rw [fold.unique hx hy (atx.trans aty.symm)]
+
+theorem Names.eq {log : Log} (good : ¬Bad log) {address name name' : Digest}
+    (h : Names log address name) (h' : Names log address name') : name = name' := by
+  obtain ⟨_, opened, named⟩ := names_iff.mp h
+  obtain ⟨_, opened', named'⟩ := names_iff.mp h'
+  cases opened.eq good opened'
   exact named.eq good named'
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
@@ -195,21 +219,23 @@ theorem place_address (listed : p ∈ places) (batch : Batch key params pvs heig
             Limbs.exprs, rowDigest, live] using sent)
       exact .step first (.step second .done)
 
-/-- A public address names its slot. -/
-theorem place_names (listed : p ∈ places) (batch : Batch key params pvs heights traces events)
+/-- A public address opens to an interface with the universe count and the
+name of its slot. -/
+theorem place_signed (listed : p ∈ places) (batch : Batch key params pvs heights traces events)
     (checked : checkInventory key = true) (get : Arrays.checkGet key = true)
     (header : Nested.Header.checkInventory key = true)
     (privacy : Privacy.checkInventory key = true) (replay : SetupReplay arena params log)
     (compress : UnitCompressLogged log events) (h : Active params events p.rule r)
-    (isPublic : ((127, [cell r.cur p.slot, 0]), (1 : F)) ∈ events) {name : Digest}
-    (named : HasName events (cell r.cur p.slot) name) : Names log (rowDigest r p.address) name := by
+    (isPublic : ((127, [cell r.cur p.slot, 0]), (1 : F)) ∈ events) {u : F} {name : Digest}
+    (record : HasRecord events (cell r.cur p.slot) u name) :
+    ∃ info, Exposes log (rowDigest r p.address) info ∧ Signed log info u name := by
   have live : cell r.cur p.gate = 1 := h.live
   obtain ⟨sent, _, _⟩ := place_open batch privacy h isPublic
   obtain ⟨request, bound, root_, address⟩ := place_address listed batch privacy replay compress h isPublic
   have give := place_send h (it := p.fieldsGive) (by simp [Place.reads])
   obtain ⟨j, s, row, rank, last, items, fold, x, mem, at_, info⟩ :=
-    member_in_root batch checked get compress (q := cell r.cur p.rank) (at_ := p.at params r)
-      (fields := p.fields.map (total params r)) named (by
+    member_signed batch checked get compress (q := cell r.cur p.rank) (at_ := p.at params r)
+      (fields := p.fields.map (total params r)) record (by
         simpa only [emit, Place.fieldsGive, Place.coordinates, List.map_append, List.map_cons,
           List.map_nil, total, live, sent, Fin.one_mul, Place.at] using give)
   have ports := bus_checked checked (bus := 139) (ports := roots) (by simp [buses])
@@ -236,6 +262,19 @@ theorem place_names (listed : p ∈ places) (batch : Batch key params pvs height
   have eq := root_unique batch header row row' (rank.trans text.1.symm) content
   subst eq
   rw [text.2] at fold
-  exact ⟨_, _, _, bound, _, _, items, address, root_, fold, x, mem, at_, info⟩
+  exact ⟨x.info, ⟨_, _, _, bound, _, _, items, address, root_, fold, x, mem, at_, rfl⟩, info⟩
+
+/-- A public address names its slot. -/
+theorem place_names (listed : p ∈ places) (batch : Batch key params pvs heights traces events)
+    (checked : checkInventory key = true) (get : Arrays.checkGet key = true)
+    (header : Nested.Header.checkInventory key = true)
+    (privacy : Privacy.checkInventory key = true) (replay : SetupReplay arena params log)
+    (compress : UnitCompressLogged log events) (h : Active params events p.rule r)
+    (isPublic : ((127, [cell r.cur p.slot, 0]), (1 : F)) ∈ events) {name : Digest}
+    (named : HasName events (cell r.cur p.slot) name) : Names log (rowDigest r p.address) name := by
+  obtain ⟨_, record⟩ := named.record batch
+  obtain ⟨info, opened, signed⟩ :=
+    place_signed listed batch checked get header privacy replay compress h isPublic record
+  exact names_iff.mpr ⟨info, opened, signed.named⟩
 
 end VLean.K.Slot.FamilyIds

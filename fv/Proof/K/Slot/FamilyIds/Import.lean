@@ -80,6 +80,29 @@ theorem grouped_of_code (layout : History.Layout key) (replay : SetupReplay aren
     fin_cases i <;> decide
   · exact grouped
 
+/-- The address of an exported member opens to an interface with the universe
+count and the name that the exported interface has. -/
+theorem export_signed (layout : History.Layout key) (checked : checkInventory key = true)
+    (heads : checkHeads key = true) (sealed : Family.Seal.checkInventory key = true)
+    (replay : SetupReplay arena params log) (good : ¬Bad log) (functional : Functional log)
+    (producer : Produced key params log e) (code : codeAt log e.address ∈ ([4, 5, 6] : List F))
+    (declares : Slot.Kind.tag log e.info ≠ 73) :
+    ∃ info u name type, Exposes log e.address info ∧ Signed log info u name ∧
+      Named log e.info name ∧ TypeOpening log e.info u type := by
+  obtain ⟨_, _, route, _, r, _, _, _, _, batch, compress, mem, provider, rfl⟩ := producer
+  have grouped := grouped_of_code layout replay good provider.active mem compress
+    (fun fact => declares (Slot.Kind.fact_interface replay good provider fact)) code
+  have cols := GroupedExport.columns_of_grouped provider.listed grouped
+  obtain ⟨kind, rest, sent, _⟩ := GroupedExport.slot_of_grouped layout.groupedExports mem provider cols
+  have own : HasRecord _ (cell r.cur route.occurrence) _ _ := ⟨_, _, sent, rfl⟩
+  obtain ⟨type, typed, _⟩ := (GroupedExport.member_of_grouped batch layout.groupedExports layout.points.arrays
+    layout.judgments.get mem provider cols compress functional).typeOpening
+  obtain ⟨info, opened, signed⟩ := (route_signed batch checked layout.judgments.get sealed layout.privacy
+    replay compress provider.listed grouped mem provider.airId provider.accepted provider.included
+    provider.live).2 own
+  exact ⟨info, _, _, type, opened, signed, export_named batch heads layout.groupedExports
+    layout.points.arrays layout.judgments.get mem provider grouped compress functional own.hasName, typed⟩
+
 /-- The address of an exported member names the slot that its interface names. -/
 theorem export_names (layout : History.Layout key) (checked : checkInventory key = true)
     (heads : checkHeads key = true) (sealed : Family.Seal.checkInventory key = true)
@@ -87,17 +110,10 @@ theorem export_names (layout : History.Layout key) (checked : checkInventory key
     (producer : Produced key params log e) (code : codeAt log e.address ∈ ([4, 5, 6] : List F))
     (declares : Slot.Kind.tag log e.info ≠ 73) {name : Digest} (named : Named log e.info name) :
     Names log e.address name := by
-  obtain ⟨_, _, route, _, r, _, _, _, _, batch, compress, mem, provider, rfl⟩ := producer
-  have grouped := grouped_of_code layout replay good provider.active mem compress
-    (fun fact => declares (Slot.Kind.fact_interface replay good provider fact)) code
-  obtain ⟨kind, rest, sent, _⟩ := GroupedExport.slot_of_grouped layout.groupedExports mem provider
-    (GroupedExport.columns_of_grouped provider.listed grouped)
-  have own : HasName _ (cell r.cur route.occurrence) _ := ⟨_, sent, rfl⟩
-  have inner := export_named batch heads layout.groupedExports layout.points.arrays layout.judgments.get
-    mem provider grouped compress functional own
+  obtain ⟨info, _, _, _, opened, signed, inner, _⟩ :=
+    export_signed layout checked heads sealed replay good functional producer code declares
   rw [named.eq good inner]
-  exact (route_names batch checked layout.judgments.get sealed layout.privacy replay compress provider.listed
-    grouped mem provider.airId provider.accepted provider.included provider.live).2 own
+  exact names_iff.mpr ⟨info, opened, signed.named⟩
 
 /-- An import of a member opens its interface with a name. -/
 theorem plan_named {p : Interface.Plan} (checked : p.check a = true)
