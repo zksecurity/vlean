@@ -5,9 +5,10 @@ use vlean_circuit::Engine;
 use vlean_prove::{prove, KernelTraces};
 
 fn index(src: &Source, name: &str) -> usize {
-    src.decls
+    src.recorder
+        .declarations()
         .iter()
-        .position(|d| src.env.name_string(members(d)[0].name) == name)
+        .position(|d| src.recorder.name(members(d)[0]) == name)
         .expect("fixture unit")
 }
 
@@ -220,11 +221,8 @@ fn partial_public_block_is_rejected_at_the_plan_boundary() -> Result<()> {
     let src = Source::new(&fixture)?;
     let mut records = Coverage::default();
     // Selection uses the full inventory, even when replaying only List.
-    for (index, decl) in src.decls.iter().enumerate() {
-        let names: Vec<_> = members(decl)
-            .iter()
-            .map(|c| src.env.name_string(c.name))
-            .collect();
+    for (index, decl) in src.recorder.declarations().iter().enumerate() {
+        let names: Vec<_> = members(decl).iter().map(|c| src.recorder.name(c)).collect();
         records.insert(Record {
             index: Some(index),
             name: names[0].clone(),

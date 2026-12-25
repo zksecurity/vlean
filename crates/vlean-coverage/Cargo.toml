@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+vlean-record = { path = "../vlean-record" }
 vlean-trace = { path = "../vlean-trace" }
 vlean-import = { path = "../vlean-import" }
 vlean-refcheck = { path = "../vlean-refcheck" }

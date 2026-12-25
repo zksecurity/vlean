@@ -2526,6 +2526,7 @@ dependencies = [
  "vlean-hash",
  "vlean-import",
  "vlean-prove",
+ "vlean-record",
  "vlean-refcheck",
  "vlean-trace",
 ]
@@ -2639,6 +2640,7 @@ dependencies = [
  "vlean-join",
  "vlean-link",
  "vlean-prove",
+ "vlean-record",
  "vlean-refcheck",
  "vlean-trace",
  "vlean-verify",
@@ -2663,6 +2665,21 @@ dependencies = [
  "vlean-hash",
  "vlean-join",
  "vlean-link",
+]
+
+[[package]]
+name = "vlean-record"
+version = "0.0.0"
+dependencies = [
+ "eyre",
+ "serde",
+ "serde_json",
+ "sha2",
+ "vlean-cert",
+ "vlean-hash",
+ "vlean-import",
+ "vlean-refcheck",
+ "vlean-trace",
 ]
 
 [[package]]

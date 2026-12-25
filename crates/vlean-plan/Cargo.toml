@@ -22,6 +22,7 @@ vlean-hash = { path = "../vlean-hash" }
 vlean-join = { path = "../vlean-join" }
 vlean-verify = { path = "../vlean-verify" }
 vlean-import = { path = "../vlean-import" }
+vlean-record = { path = "../vlean-record" }
 vlean-trace = { path = "../vlean-trace" }
 vlean-cert = { path = "../vlean-cert" }
 vlean-refcheck = { path = "../vlean-refcheck" }

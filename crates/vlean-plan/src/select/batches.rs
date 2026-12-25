@@ -644,7 +644,7 @@ fn record_with_replay(
         }
         timings.recorded_rows += cert.rules.len() as u64;
         if attempt.extended {
-            src.env.store.release_empty_scratch_indices();
+            src.recorder.release_scratch();
             cut::trim_heap();
         }
         attempt.phase(1);
