@@ -79,14 +79,46 @@ impl RegistryBinding {
         read().wrap_err_with(|| format!("read registry {}", path.display()))
     }
 }
+/// Standalone planning has no workflow binding. Keep just the graph
+/// reference for subsequent certificate workers, without enabling reuse
+/// of recording checkpoints across otherwise unbound runs.
+pub(crate) fn pin_graph(run: &Path, graph: Option<(&Path, [u8; 32])>) -> Result<()> {
+    let source = run.join("registry-source.json");
+    if source.try_exists()? {
+        // Only replace an existing pin. Never overwrite a graph at this path.
+        read::<RegistryBinding>(&source)?;
+    } else if graph.is_none() {
+        return Ok(());
+    }
+    if let Some((path, sha256)) = graph {
+        write(
+            &source,
+            &RegistryBinding {
+                path: path.canonicalize()?,
+                sha256,
+            },
+        )
+    } else {
+        Ok(fs::remove_file(source)?)
+    }
+}
+
 /// The same graph and lowering must be used after a lost certificate.
 pub(crate) fn recorded_graph(run: &Path) -> Result<Option<(PathBuf, [u8; 32])>> {
     let path = run.join("binding.json");
-    if !path.try_exists()? {
-        return Ok(None);
-    }
-    let binding: Binding = read(&path)?;
-    Ok(binding.registry.map(|r| (r.path, r.sha256)))
+    let standalone = run.join("registry-source.json");
+    let registry = if path.try_exists()? {
+        #[derive(Deserialize)]
+        struct Graph {
+            registry: Option<RegistryBinding>,
+        }
+        read::<Graph>(&path)?.registry
+    } else if standalone.try_exists()? {
+        Some(read::<RegistryBinding>(&standalone)?)
+    } else {
+        None
+    };
+    Ok(registry.map(|r| (r.path, r.sha256)))
 }
 
 struct ExportInput {

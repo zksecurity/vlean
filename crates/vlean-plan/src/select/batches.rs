@@ -2727,6 +2727,15 @@ pub(super) fn plan(
         // in export order. Reads use positional I/O after fork.
         src.registry = Some(registry);
     }
+    if let Some((run, _)) = storage {
+        if !run.join("binding.json").try_exists()? {
+            let pin = selection
+                .registry
+                .as_deref()
+                .zip(src.registry.as_ref().map(|r| r.checksum()));
+            crate::workflow::pin_graph(run, pin)?;
+        }
+    }
     #[cfg(test)]
     if let Some(proposal) = &selection.proposal {
         groups = proposal.clone();

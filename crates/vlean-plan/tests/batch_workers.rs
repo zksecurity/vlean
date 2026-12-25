@@ -1508,6 +1508,13 @@ fn registry_batches_do_not_depend_on_scheduling() -> Result<()> {
     assert_eq!(expected.inventory.covered, plain_plan.inventory.covered);
     check_dependencies(&expected, None)?;
     let certificates = certificate_bytes(&serial, &expected)?;
+    let ordinary = common::ordinary_certificates(&serial, &expected)?;
+    let ((index, path), bytes) = ordinary
+        .iter()
+        .zip(&certificates)
+        .find(|((index, _), _)| expected.batches[*index].indices.len() > 1)
+        .expect("an ordinary graph batch with shared derivations");
+    check_fresh_certificate(&input, &serial, *index, path, bytes)?;
     let parallel = tmp.0.join("parallel");
     assert_eq!(run(&mut packed(&parallel, 4))?.stdout, output.stdout);
     for file in ["plan.json", "manifest.json"] {
