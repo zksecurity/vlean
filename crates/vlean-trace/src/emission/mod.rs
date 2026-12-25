@@ -310,7 +310,8 @@ impl Recording {
             None
         };
         for &(i, r) in premises {
-            fields.insert(format!("premise_{i}_rank"), Field::Integer(r));
+            let key = vlean_cert::schema::premise_rank_key(i);
+            fields.insert(key.into_owned(), Field::Integer(r));
         }
         let instance = RuleInstance {
             rule: name.into(),
