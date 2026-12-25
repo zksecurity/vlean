@@ -1,11 +1,15 @@
 //! Kernel tables as packed input columns and records, for a device that expands them.
 //!
 //! The circuit describes every other column as a function of its row, the next row's inputs and
-//! the records. [`Programs`] lowers these descriptions to flat arrays once per circuit, and
-//! [`build`] packs one certificate. [`KernelInputs::expand`] runs the programs on the host.
+//! the records. The verifying key describes the lookups of a row. [`Programs`] lowers both to flat
+//! arrays once per circuit, and [`build`] packs one certificate. [`KernelInputs::expand`] and
+//! [`KernelInputs::assign`] do the device computation on the host.
+mod lookups;
+
 use std::{cell::RefCell, ops::Range};
 
 use super::*;
+pub use lookups::{Lookup, Provider};
 use p3_field::Field as _;
 use vlean_circuit::air::{Cell, Column, E};
 
@@ -19,7 +23,8 @@ pub struct Term {
 }
 
 impl Term {
-    /// The cell is an input position of the next row.
+    /// The cell belongs to the next row. It is an input position in a [`Step`] and a column in a
+    /// [`Lookup`] or [`Provider`].
     pub const NEXT: u32 = 1 << 31;
     /// The cell is a public value of the table.
     pub const PUBLIC: u32 = 1 << 30;
@@ -89,6 +94,8 @@ pub struct Span {
     pub first_input: u64,
     /// The first public value of the table in [`KernelInputs::public`].
     pub public: u32,
+    /// In [`Programs::members`].
+    pub member: u32,
 }
 
 /// Where the records of one bus are in [`KernelInputs::index`].
@@ -102,24 +109,33 @@ pub struct BusIndex {
     pub sparse: u32,
 }
 
-struct Member {
+/// One rule, alone in its table or a member of a group.
+pub struct Member {
     name: Key,
     inputs: FxHashMap<Key, u32>,
     steps: Range<usize>,
+    /// Its part of [`Programs::lookups`]. The other lookups of a group count zero on its rows.
+    pub lookups: Range<usize>,
+    /// Its part of [`Programs::providers`].
+    pub providers: Range<usize>,
 }
 
 struct TableProgram {
     width: usize,
     group: bool,
-    members: Vec<Member>,
+    members: Range<usize>,
 }
 
-/// The witness columns of every table of the circuit.
+/// The witness columns and lookups of every table of the circuit.
 #[derive(Default)]
 pub struct Programs {
     pub steps: Vec<Step>,
     pub linears: Vec<Linear>,
     pub terms: Vec<Term>,
+    pub lookups: Vec<Lookup>,
+    /// In interaction order within a member.
+    pub providers: Vec<Provider>,
+    pub members: Vec<Member>,
     /// Bus and least record width of every `Record` step.
     records: BTreeMap<usize, usize>,
     /// In circuit order. The AIR index is two larger.
@@ -127,36 +143,41 @@ pub struct Programs {
 }
 
 impl Programs {
-    pub fn new(circuit: &KernelCircuit) -> Self {
+    pub fn new(circuit: &KernelCircuit, vk: &MultiStarkVerifyingKey<SC>) -> Result<Self> {
         let mut programs = Self::default();
-        for table in circuit.tables() {
-            let table = match table {
+        for (i, table) in circuit.tables().iter().enumerate() {
+            let first = programs.members.len();
+            let (width, group) = match table {
                 Table::Single(spec) => {
                     let columns: Vec<_> = (0..spec.width()).collect();
-                    TableProgram {
-                        width: spec.width(),
-                        group: false,
-                        members: vec![programs.member(spec, &columns, &[], spec.width())],
-                    }
+                    let member = programs.member(spec, &columns, &[], spec.width());
+                    programs.members.push(member);
+                    (spec.width(), false)
                 }
-                Table::Group(group) => TableProgram {
-                    width: group.width(),
-                    group: true,
-                    members: (0..group.members().len())
-                        .map(|i| {
-                            programs.member(
-                                &group.members()[i],
-                                group.member_columns(i),
-                                group.member_products(i),
-                                group.aux_base(),
-                            )
-                        })
-                        .collect(),
-                },
+                Table::Group(group) => {
+                    for (i, spec) in group.members().iter().enumerate() {
+                        let member = programs.member(
+                            spec,
+                            group.member_columns(i),
+                            group.member_products(i),
+                            group.aux_base(),
+                        );
+                        programs.members.push(member);
+                    }
+                    (group.width(), true)
+                }
             };
-            programs.tables.push(table);
+            programs
+                .interactions(table, first, &vk.inner.per_air[i + 2].symbolic_constraints)
+                .wrap_err_with(|| format!("lookups of table {}", table.name()))?;
+            programs.tables.push(TableProgram {
+                width,
+                group,
+                members: first..programs.members.len(),
+            });
         }
-        programs
+        programs.balance()?;
+        Ok(programs)
     }
 
     fn member(
@@ -168,7 +189,12 @@ impl Programs {
     ) -> Member {
         assert_eq!(columns.len(), spec.width());
         let distinct: BTreeSet<_> = columns.iter().collect();
-        assert_eq!(distinct.len(), columns.len(), "{} shares a column", spec.name);
+        assert_eq!(
+            distinct.len(),
+            columns.len(),
+            "{} shares a column",
+            spec.name
+        );
         let mut inputs = FxHashMap::default();
         // The input position of each column that has one.
         let positions: Vec<_> = spec
@@ -209,8 +235,8 @@ impl Programs {
                     let width = self.records.entry(bus).or_default();
                     *width = (*width).max(field + 1);
                     let expression = self.expression(id);
-                    let same = last_record.replace((bus, expression.clone()))
-                        == Some((bus, expression));
+                    let same =
+                        last_record.replace((bus, expression.clone())) == Some((bus, expression));
                     let code = if same { Code::SameRecord } else { Code::Record };
                     (code, id, bus as u32, *field as u32)
                 }
@@ -248,6 +274,8 @@ impl Programs {
             name: Key::from(&spec.name),
             inputs,
             steps: start..self.steps.len(),
+            lookups: 0..0,
+            providers: 0..0,
         }
     }
 
@@ -361,7 +389,8 @@ fn pack(circuit: &KernelCircuit, programs: &Programs, witness: Witness) -> Resul
         };
         let first_span = packed.spans.len();
         let mut first_row = 0;
-        for member in &program.members {
+        for index in program.members.clone() {
+            let member = &programs.members[index];
             let Some(rows) = witness.rows.get(&member.name) else {
                 continue;
             };
@@ -378,6 +407,7 @@ fn pack(circuit: &KernelCircuit, programs: &Programs, witness: Witness) -> Resul
                 inputs: member.inputs.len() as u32,
                 first_input: cells as u64,
                 public: packed.public.len() as u32,
+                member: index as u32,
             });
             cells += rows.len() * member.inputs.len();
             first_row += live;
@@ -404,18 +434,21 @@ fn pack(circuit: &KernelCircuit, programs: &Programs, witness: Witness) -> Resul
         span.par_chunks_exact_mut(width)
             .enumerate()
             .with_min_len(256)
-            .for_each_init(Vec::new, |positions: &mut Vec<(Key, Option<u32>)>, (i, out)| {
-                // Rows of one table usually name the same columns in the same order.
-                for (j, &(key, value)) in rows.get(i).iter().enumerate() {
-                    if positions.get(j).is_none_or(|(known, _)| *known != key) {
-                        positions.truncate(j);
-                        positions.push((key, member.inputs.get(&key).copied()));
+            .for_each_init(
+                Vec::new,
+                |positions: &mut Vec<(Key, Option<u32>)>, (i, out)| {
+                    // Rows of one table usually name the same columns in the same order.
+                    for (j, &(key, value)) in rows.get(i).iter().enumerate() {
+                        if positions.get(j).is_none_or(|(known, _)| *known != key) {
+                            positions.truncate(j);
+                            positions.push((key, member.inputs.get(&key).copied()));
+                        }
+                        if let Some(position) = positions[j].1 {
+                            out[position as usize] = value;
+                        }
                     }
-                    if let Some(position) = positions[j].1 {
-                        out[position as usize] = value;
-                    }
-                }
-            });
+                },
+            );
     }
     pack_records(programs, witness.records, &mut packed)?;
     Ok(packed)
@@ -568,42 +601,51 @@ impl KernelInputs {
     }
 }
 
-/// Compare the packed form of a certificate with the CPU witness before multiplicities are
-/// assigned. For tests.
+/// Compare the packed form of a certificate with the CPU witness, multiplicities and Poseidon2
+/// requests included. For tests.
 pub fn check(
     circuit: &KernelCircuit,
     programs: &Programs,
     certificate: Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
 ) -> Result<()> {
-    let (expected, _) = build_tables(
+    let (expected, _) = build_compact(
         circuit,
         certificate.clone(),
         vk,
-        |_, _, _| (),
         RangeTables::Device,
         &mut |_| (),
     )?;
-    let actual = build(circuit, programs, certificate, vk, |_| ())?.expand(programs);
-    let active = expected.iter().enumerate().filter(|(_, t)| t.is_some());
+    let inputs = build(circuit, programs, certificate, vk, |_| ())?;
+    let mut actual = inputs.expand(programs);
+    let (mut requests, missing) = inputs.assign(programs, &mut actual);
+    ensure!(missing == 0, "{missing} messages have no provider");
+    requests.sort_unstable_by_key(|r| r.input.map(|limb| limb.as_canonical_u32()));
     ensure!(
-        active.map(|(air, _)| air).eq(actual.iter().map(|(air, _)| *air)),
-        "the packed form has other active tables"
+        expected.poseidon.as_ref().map_or(&[][..], |p| p.rows()) == requests,
+        "Poseidon2 requests differ"
+    );
+    ensure!(
+        inputs.dimensions(vk, requests.len()) == expected.dimensions().collect::<Vec<_>>(),
+        "dimensions differ"
     );
     for (air, trace) in actual {
-        let expected = expected[air].as_ref().unwrap();
+        let expected = expected.traces[air].as_ref().unwrap();
         ensure!(
             trace.public_values == expected.public_values,
             "public values of AIR {air} differ"
         );
-        let width = expected.matrix.width;
-        ensure!(
-            trace.matrix.values.len() == expected.matrix.values.len(),
-            "AIR {air} differs in height"
-        );
         let cells = trace.matrix.values.iter().zip(&expected.matrix.values);
-        if let Some(i) = cells.enumerate().find_map(|(i, (a, b))| (a != b).then_some(i)) {
-            eyre::bail!("AIR {air} differs in row {}, column {}", i / width, i % width);
+        if let Some(i) = cells
+            .enumerate()
+            .find_map(|(i, (a, b))| (a != b).then_some(i))
+        {
+            let width = expected.matrix.width;
+            eyre::bail!(
+                "AIR {air} differs in row {}, column {}",
+                i / width,
+                i % width
+            );
         }
     }
     Ok(())

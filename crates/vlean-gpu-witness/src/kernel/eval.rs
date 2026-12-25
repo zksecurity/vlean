@@ -135,7 +135,11 @@ impl Records {
         }
         let records = &mut self.buses[bus];
         let empty = records.dense.is_empty() && records.sparse.is_empty();
-        records.width = if empty { width } else { records.width.min(width) };
+        records.width = if empty {
+            width
+        } else {
+            records.width.min(width)
+        };
         let id = id.as_canonical_u32();
         if id as usize >= MAX_DENSE {
             records.sparse.insert(id, start);
