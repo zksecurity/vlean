@@ -15,6 +15,7 @@ mod batches;
 pub(crate) use batches::{streaming_planner_floor, typical_recording_mib};
 mod cut_jobs;
 mod fork_workers;
+mod packing;
 
 #[derive(Debug)]
 pub(crate) struct BudgetLimit(pub(crate) String);
@@ -590,6 +591,14 @@ pub struct Selection {
     pub record_rows: Option<u64>,
     pub names: HashSet<String>,
     pub first: Option<usize>,
+    /// A derivation registry of the same export. Its shared rule IDs suggest
+    /// which units to batch together. They never replace recording and replay.
+    pub registry: Option<PathBuf>,
+    /// The expected checksum of the registry, if it was chosen earlier.
+    pub registry_checksum: Option<[u8; 32]>,
+    /// Groups to propose in place of the packed ones, in any order.
+    #[cfg(test)]
+    pub(crate) proposal: Option<Vec<Vec<usize>>>,
 }
 
 pub fn plan_selected(

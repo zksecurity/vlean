@@ -1422,6 +1422,128 @@ fn streaming_bypasses_a_slow_provider_without_losing_dependencies() -> Result<()
     Ok(())
 }
 
+fn check_dependencies(plan: &vlean_plan::Plan, base: Option<&vlean_plan::Manifest>) -> Result<()> {
+    let mut available = std::collections::HashSet::new();
+    let batches = base.into_iter().chain([&plan.manifest]);
+    let mut batches = batches.flat_map(|manifest| &manifest.batches);
+    for entry in batches
+        .by_ref()
+        .take(base.map_or(0, |b| b.batches.len()))
+        .flatten()
+    {
+        available.insert(entry.core()?);
+    }
+    // Pieces of one unit share a logical batch and publish it at the end.
+    for (i, batch) in plan.batches.iter().enumerate() {
+        for import in &batch.imports {
+            let core = vlean_hash::from_u32s(import.core);
+            ensure!(
+                available.contains(&core) || plan.pieces.contains_key(&i),
+                "batch {i} imports a later declaration"
+            );
+        }
+        let last = plan
+            .batches
+            .get(i + 1)
+            .is_none_or(|next| next.indices != batch.indices);
+        for entry in batches.by_ref().take(usize::from(last)).flatten() {
+            available.insert(entry.core()?);
+        }
+    }
+    assert!(batches.next().is_none());
+    Ok(())
+}
+
+fn registry_batches_do_not_depend_on_scheduling() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/VectorAttach.ndjson");
+    let registry = tmp.0.join("export.vreg");
+    let recorder = vlean_record::Recorder::load(fs::File::open(&input)?)?.0;
+    recorder.export(&registry, 2)?;
+    drop(recorder);
+    let planner = |run: &Path, workers: usize| {
+        let mut command = Command::new(std::env::current_exe().expect("planner test executable"));
+        command
+            .env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000")
+            .env("VLEAN_PLAN_WORKERS", workers.to_string())
+            .arg("plan-fixture")
+            .arg(&input)
+            .arg(run)
+            // Two units need a cut.
+            .args(["--strict", "--rows", "5000"]);
+        command
+    };
+    let packed = |run: &Path, workers| {
+        let mut command = planner(run, workers);
+        command.arg("--registry").arg(&registry);
+        command
+    };
+    let run = |command: &mut Command| -> Result<Output> {
+        let output = planner_output(command)?;
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        ensure!(output.status.success(), "{stderr}");
+        Ok(output)
+    };
+    let read = vlean_plan::pipeline::read_plan;
+    let units = |plan: &vlean_plan::Plan| {
+        let mut units: Vec<_> = plan
+            .batches
+            .iter()
+            .flat_map(|b| &b.indices)
+            .copied()
+            .collect();
+        units.sort_unstable();
+        units.dedup();
+        units
+    };
+
+    let plain = tmp.0.join("plain");
+    run(&mut planner(&plain, 4))?;
+    let plain_plan = read(&plain)?;
+    let serial = tmp.0.join("serial");
+    let output = run(&mut packed(&serial, 1))?;
+    let expected = read(&serial)?;
+    assert!(!expected.pieces.is_empty());
+    assert!(!expected.batches.iter().flat_map(|b| &b.indices).is_sorted());
+    assert_eq!(expected.inventory.covered, plain_plan.inventory.covered);
+    check_dependencies(&expected, None)?;
+    let certificates = certificate_bytes(&serial, &expected)?;
+    let parallel = tmp.0.join("parallel");
+    assert_eq!(run(&mut packed(&parallel, 4))?.stdout, output.stdout);
+    for file in ["plan.json", "manifest.json"] {
+        assert_eq!(fs::read(parallel.join(file))?, fs::read(serial.join(file))?);
+    }
+    assert_eq!(
+        certificate_bytes(&parallel, &read(&parallel)?)?,
+        certificates
+    );
+
+    // Publish batches as they complete.
+    let stream = tmp.0.join("stream");
+    run(packed(&stream, 4).env("VLEAN_STREAM_PLAN", "1"))?;
+    let streamed = read(&stream)?;
+    assert_eq!(units(&streamed), units(&expected));
+    assert_eq!(streamed.inventory.covered, expected.inventory.covered);
+    check_dependencies(&streamed, None)?;
+    // Units of a base take no part in packing.
+    let prefix = tmp.0.join("prefix");
+    run(planner(&prefix, 4).args(["--first", "60"]))?;
+    let base: vlean_plan::Manifest =
+        serde_json::from_slice(&fs::read(prefix.join("manifest.json"))?)?;
+    let rest = tmp.0.join("rest");
+    run(packed(&rest, 4)
+        .arg("--base")
+        .arg(prefix.join("manifest.json")))?;
+    let rest = read(&rest)?;
+    assert_eq!(rest.inventory.skipped.len(), 60);
+    assert_eq!(
+        units(&rest),
+        (60..units(&expected).len()).collect::<Vec<_>>()
+    );
+    check_dependencies(&rest, Some(&base))?;
+    Ok(())
+}
+
 fn accepted_recordings_survive_interrupted_publication() -> Result<()> {
     let tmp = TempDir::new()?;
     let Some(shim) = certificate_io_fixture(&tmp.0)? else {
@@ -1530,6 +1652,11 @@ fn main() -> std::process::ExitCode {
         (
             stringify!(streaming_bypasses_a_slow_provider_without_losing_dependencies),
             streaming_bypasses_a_slow_provider_without_losing_dependencies,
+            false,
+        ),
+        (
+            stringify!(registry_batches_do_not_depend_on_scheduling),
+            registry_batches_do_not_depend_on_scheduling,
             false,
         ),
         (

@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use std::time::Instant;
 use std::{
     fs,
-    io::{self, BufReader, Write},
+    io::{self, BufReader, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
 };
 use vlean_hash as h;
@@ -30,6 +30,54 @@ struct Binding {
     memory_mib: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     record_rows: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    registry: Option<RegistryBinding>,
+}
+/// The plan depends on the contents of a registry and not on where it is.
+#[derive(Clone, Serialize, Deserialize)]
+struct RegistryBinding {
+    path: PathBuf,
+    /// The checksum in the file's footer. Opening the registry verifies it.
+    #[serde(with = "footer")]
+    sha256: [u8; 32],
+}
+/// A checksum in hexadecimal.
+mod footer {
+    use serde::{de::Error, Deserialize, Deserializer, Serializer};
+    pub fn serialize<S: Serializer>(bytes: &[u8; 32], s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(&format_args!(
+            "{:x}",
+            sha2::digest::Output::<sha2::Sha256>::from(*bytes)
+        ))
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<[u8; 32], D::Error> {
+        let text = String::deserialize(d)?;
+        let digits = (text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit()))
+            .then(|| std::array::from_fn(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16)));
+        let digits: [_; 32] = digits.ok_or_else(|| D::Error::custom("invalid checksum"))?;
+        Ok(digits.map(Result::unwrap))
+    }
+}
+impl PartialEq for RegistryBinding {
+    fn eq(&self, other: &Self) -> bool {
+        self.sha256 == other.sha256
+    }
+}
+impl RegistryBinding {
+    fn new(path: &Path) -> Result<Self> {
+        let read = || -> Result<_> {
+            let path = path.canonicalize()?;
+            let mut file = wire::open_input(&path)?;
+            let mut footer = [0; 32];
+            file.seek(SeekFrom::End(-32))?;
+            file.read_exact(&mut footer)?;
+            Ok(Self {
+                path,
+                sha256: footer,
+            })
+        };
+        read().wrap_err_with(|| format!("read registry {}", path.display()))
+    }
 }
 struct ExportInput {
     file: fs::File,
@@ -155,6 +203,8 @@ pub unsafe fn prepare_worker(
             isolated: recovery.isolated,
             failed: recovery.failed,
             record_rows: config.record_rows,
+            registry: config.registry.as_ref().map(|r| r.path.clone()),
+            registry_checksum: config.registry.as_ref().map(|r| r.sha256),
             ..Default::default()
         };
         // The workflow supervisor holds the run lock through the scoped worker.
@@ -234,6 +284,8 @@ pub struct Request<'a> {
     pub bases: &'a [PathBuf],
     pub budget: Budget,
     pub record_rows: Option<u64>,
+    /// A derivation registry of the same export, to batch units that share rows.
+    pub registry: Option<&'a Path>,
     pub work: &'a Path,
     pub output: Option<&'a Path>,
     pub partial: bool,
@@ -313,6 +365,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         bases,
         budget,
         record_rows,
+        registry,
         work,
         output,
         partial,
@@ -345,6 +398,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         rows: budget.rows,
         memory_mib: budget.memory_mib,
         record_rows,
+        registry: registry.map(RegistryBinding::new).transpose()?,
     };
     let after = work.join("after.vlist");
     let pinned = output.is_some() && after.try_exists()?;
@@ -365,6 +419,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 binding.record_rows != previous.record_rows,
                 "--record-rows limit",
             ),
+            (binding.registry != previous.registry, "registry"),
         ]
         .into_iter()
         .filter_map(|(diff, name)| diff.then_some(name))
@@ -381,6 +436,9 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         if stamp.try_exists()? {
             fs::rename(&stamp, stamp.with_extension("previous"))?;
         }
+    }
+    // The same registry can have moved.
+    if !same || registry.is_some() {
         write(&binding_path, &binding)?;
     }
     if !same
@@ -630,6 +688,20 @@ mod tests {
         binding.record_rows = Some(34);
         let with_limit = serde_json::to_string(&binding)?;
         assert!(with_limit.ends_with(r#","record_rows":34}"#));
+        let registry = |path: &str, byte| {
+            Some(RegistryBinding {
+                path: path.into(),
+                sha256: [byte; 32],
+            })
+        };
+        binding.registry = registry("a", 1);
+        let mut other: Binding = serde_json::from_str(&serde_json::to_string(&binding)?)?;
+        other.registry = registry("b", 1);
+        assert!(other == binding);
+        other.registry = registry("a", 2);
+        assert!(other != binding);
+        other.registry = None;
+        assert!(other != binding);
         Ok(())
     }
 }

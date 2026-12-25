@@ -757,19 +757,30 @@ use discovery::Discovery;
 // A reply can arrive while all speculative slots are in use. Keep the
 // parent in the normal reply buffer and index it by its first unit, so
 // newly available slots go to the earliest unresolved ranges. The index
-// stores just the first unit and job ID for each deferred parent.
+// stores just the first unit's rank and job ID for each deferred parent.
 #[derive(Default)]
 struct SplitQueue {
+    /// The place of each unit among the proposed groups. Empty for export order.
+    order: Vec<usize>,
     deferred: BTreeSet<(usize, usize)>,
     scheduled: BTreeMap<Vec<usize>, usize>,
 }
 
 impl SplitQueue {
+    fn rank(&self, unit: usize) -> usize {
+        self.order.get(unit).copied().unwrap_or(unit)
+    }
+
+    fn last_rank(&self, units: &[usize]) -> Option<usize> {
+        units.iter().map(|&unit| self.rank(unit)).max()
+    }
+
     fn offer(&mut self, reply: &Reply) {
         if matches!(reply.outcome, Outcome::Budget(_) | Outcome::Outlier { .. })
             && reply.indices.len() >= 2
         {
-            self.deferred.insert((reply.indices[0], reply.index));
+            self.deferred
+                .insert((self.rank(reply.indices[0]), reply.index));
         }
     }
 
@@ -981,7 +992,8 @@ impl Recorder<'_> {
 
     fn retired(&self, reply: &Reply) -> bool {
         self.resolved_through
-            .is_some_and(|through| reply.indices.last().is_some_and(|&last| last <= through))
+            .zip(self.splits.last_rank(&reply.indices))
+            .is_some_and(|(through, last)| last <= through)
     }
 
     fn finish_group(&mut self, through: usize) {
@@ -995,14 +1007,15 @@ impl Recorder<'_> {
         {
             self.splits.deferred.pop_first();
         }
-        self.splits.scheduled.retain(|units, index| {
-            if units.last().is_some_and(|&last| last <= through) {
+        let mut scheduled = std::mem::take(&mut self.splits.scheduled);
+        scheduled.retain(|units, index| {
+            let live = self.splits.last_rank(units) > Some(through);
+            if !live {
                 unused.insert(*index);
-                false
-            } else {
-                true
             }
+            live
         });
+        self.splits.scheduled = scheduled;
         self.pending
             .retain(|request| !unused.contains(&request.index));
         for index in unused {
@@ -1112,7 +1125,10 @@ impl Recorder<'_> {
             }
             // Pop the ordered retry first, then the earliest export unit.
             probes.sort_unstable_by_key(|&job| {
-                std::cmp::Reverse((job != index, self.buffered[&job].indices[0]))
+                std::cmp::Reverse((
+                    job != index,
+                    self.splits.rank(self.buffered[&job].indices[0]),
+                ))
             });
         }
         probes
@@ -1261,7 +1277,7 @@ impl Recorder<'_> {
                 &mut self.pending,
                 &mut self.next_retry,
                 lookahead,
-                *self.groups[group].last().unwrap(),
+                self.splits.last_rank(&self.groups[group]).unwrap(),
                 self.discovery.is_some(),
             );
             let pool = self.pool.as_mut().unwrap();
@@ -1879,7 +1895,11 @@ impl Recorded {
 
 struct Consumer<'a> {
     units: &'a [Unit],
-    provider_names: HashMap<Words, &'a str>,
+    provider_units: HashMap<Words, usize>,
+    /// Units put back because a provider is still to come. Only groups that
+    /// leave export order can need this.
+    postponed: BTreeSet<usize>,
+    may_postpone: bool,
     base: HashSet<Words>,
     available: HashSet<Words>,
     selection: &'a Selection,
@@ -1901,11 +1921,25 @@ struct Consumer<'a> {
 
 impl<'a> Consumer<'a> {
     fn missing(&self, core: &Words) -> String {
-        if let Some(name) = self.provider_names.get(core) {
+        let provider = self.provider_units.get(core).and_then(|&unit| {
+            let unit = &self.units[unit];
+            let member = unit.cores.iter().position(|c| c == core)?;
+            Some(&unit.entries[member].name)
+        });
+        if let Some(name) = provider {
             format!("dependency: {name}")
         } else {
             format!("dependency: {core:?}")
         }
+    }
+
+    /// Whether a later group can still provide `core`.
+    fn outstanding(&self, core: &Words) -> bool {
+        self.may_postpone
+            && self
+                .provider_units
+                .get(core)
+                .is_some_and(|&unit| self.statuses[unit].is_none())
     }
 
     fn missing_import(&self, imports: &[Words]) -> Result<Option<String>> {
@@ -1914,7 +1948,7 @@ impl<'a> Consumer<'a> {
             .find(|core| !self.available.contains(*core))
             .map(|core| {
                 ensure!(
-                    self.mode == Mode::Assume || self.provider_names.contains_key(core),
+                    self.mode == Mode::Assume || self.provider_units.contains_key(core),
                     "recorded import differs from importer"
                 );
                 Ok(self.missing(core))
@@ -1983,6 +2017,10 @@ impl<'a> Consumer<'a> {
                             .entries
                             .iter()
                             .any(|e| self.selection.names.contains(&e.name)));
+                let missing = unit
+                    .deps
+                    .iter()
+                    .find(|c| !local.contains(*c) && !self.available.contains(*c));
                 let reason = self
                     .coverage_refusal(unit)
                     .or_else(|| {
@@ -1992,17 +2030,15 @@ impl<'a> Consumer<'a> {
                     })
                     .or_else(|| outside.then(|| "outside selection".into()))
                     .or_else(|| {
-                        if self.mode == Mode::Strict {
-                            unit.deps
-                                .iter()
-                                .find(|c| !local.contains(*c) && !self.available.contains(*c))
-                                .map(|c| self.missing(c))
-                        } else {
-                            None
-                        }
+                        missing
+                            .filter(|c| self.mode == Mode::Strict && !self.outstanding(c))
+                            .map(|c| self.missing(c))
                     });
                 if let Some(reason) = reason {
                     self.reject(index, reason);
+                    false
+                } else if self.mode == Mode::Strict && missing.is_some() {
+                    self.postponed.insert(index);
                     false
                 } else {
                     local.extend(unit.cores.iter().copied());
@@ -2152,7 +2188,9 @@ impl<'a> Consumer<'a> {
                 .any(|i| self.selection.isolated.contains(i));
         let mut committed = false;
         if let Some(held) = self.held.take() {
-            let combined: Vec<_> = held.indices.iter().chain(&next.indices).copied().collect();
+            let mut combined: Vec<_> = held.indices.iter().chain(&next.indices).copied().collect();
+            // Groups chosen by overlap can interleave. Admit in export order.
+            combined.sort_unstable();
             if may_hold && held.can_refill(&next, budget) && !self.unfit.contains(&combined) {
                 let job = recorder.schedule(combined.clone());
                 recorder.reserve_hint.insert(
@@ -2341,6 +2379,7 @@ impl<'a> Consumer<'a> {
                 reply.outcome
             };
             let mut budget_error = false;
+            let mut postpone = false;
             let refusal = match outcome {
                 Outcome::Empty | Outcome::Escalate => eyre::bail!("missing recording result"),
                 Outcome::Fatal(reason) => {
@@ -2383,6 +2422,7 @@ impl<'a> Consumer<'a> {
                                 recording_cap(&group, recorder.budget, recorder.selection),
                             );
                         }
+                        postpone = imports.iter().any(|core| self.outstanding(core));
                         reason
                     } else {
                         timings.consume += start.elapsed();
@@ -2434,6 +2474,7 @@ impl<'a> Consumer<'a> {
                         "cut reply changed the unit exports"
                     );
                     if let Some(reason) = self.missing_import(&imports)? {
+                        postpone = imports.iter().any(|core| self.outstanding(core));
                         reason
                     } else {
                         self.accept(
@@ -2489,6 +2530,10 @@ impl<'a> Consumer<'a> {
                 continue;
             }
             let index = group[0];
+            if postpone {
+                self.postponed.insert(index);
+                continue;
+            }
             let unit = &self.units[index];
             let refusal = if budget_error && cut_jobs::may_split(unit, &recorder.src) {
                 ensure!(
@@ -2656,6 +2701,25 @@ pub(super) fn plan(
         "select names or first units"
     );
     let mut groups = ranges(&units, budget, selection);
+    let mut packed = false;
+    if let Some(path) = &selection.registry {
+        if selection.first.is_some()
+            || !selection.names.is_empty()
+            || selection.record_rows.is_some()
+        {
+            eprintln!("the registry is unused: this selection keeps export order");
+        } else if let Some(regrouped) =
+            super::packing::groups(path, selection, &src, &units, &base_cores, budget, &groups)?
+        {
+            groups = regrouped;
+            packed = true;
+        }
+    }
+    #[cfg(test)]
+    if let Some(proposal) = &selection.proposal {
+        groups = proposal.clone();
+        packed = true;
+    }
     let stream = storage.filter(|_| {
         mode == Mode::Strict
             && workers.is_some()
@@ -2685,15 +2749,13 @@ pub(super) fn plan(
     }
     timings.partition = start.elapsed();
     timings.proposed = groups.len();
-    let provider_names = units
-        .iter()
-        .flat_map(|u| {
-            u.cores
-                .iter()
-                .copied()
-                .zip(u.entries.iter().map(|e| e.name.as_str()))
-        })
-        .collect();
+    let mut order = Vec::new();
+    if packed {
+        order = vec![0; units.len()];
+        for (rank, &unit) in groups.iter().flatten().enumerate() {
+            order[unit] = rank;
+        }
+    }
     let prune_rows = selection.prune_rows.unwrap_or(1 << 19);
     let strict = if mode == Mode::Strict {
         let assembly = Assembly::new(budget, base, Vec::new())?;
@@ -2741,7 +2803,9 @@ pub(super) fn plan(
         .collect();
     let mut consumer = Consumer {
         units: &units,
-        provider_names,
+        provider_units,
+        postponed: BTreeSet::new(),
+        may_postpone: packed,
         available: base_cores.clone(),
         base: base_cores,
         selection,
@@ -2780,7 +2844,10 @@ pub(super) fn plan(
         next_retry: groups.len(),
         pending: VecDeque::new(),
         reserve_hint: BTreeMap::new(),
-        splits: SplitQueue::default(),
+        splits: SplitQueue {
+            order,
+            ..Default::default()
+        },
         resolved_through: None,
         discovery: stream.map(|_| Discovery::new(&groups, &units, prefix.len(), budget.rows)),
         replay: prefix.len(),
@@ -2822,7 +2889,7 @@ pub(super) fn plan(
         }
         let reply = recorder.get(index, &mut consumer, &mut timings)?;
         consumer.resolve(&mut recorder, index, group.clone(), reply, &mut timings)?;
-        let through = *group.last().unwrap();
+        let through = recorder.splits.last_rank(group).unwrap();
         if !consumer.replaying {
             recorder.finish_group(through);
         }
@@ -2833,6 +2900,26 @@ pub(super) fn plan(
             units.len(),
             consumer.singleton_estimate,
         );
+    }
+    if !consumer.postponed.is_empty() {
+        // Every other unit is resolved. Export order needs no further delay.
+        let units: Vec<_> = std::mem::take(&mut consumer.postponed)
+            .into_iter()
+            .collect();
+        eprintln!(
+            "{}",
+            serde_json::json!({"event": "plan_postponed", "units": units.len()})
+        );
+        consumer.may_postpone = false;
+        recorder.resolved_through = None;
+        let reply = Reply {
+            index: 0,
+            indices: Vec::new(),
+            cached: true,
+            outcome: Outcome::Escalate,
+            timings: RecordingTimings::default(),
+        };
+        consumer.resolve(&mut recorder, groups.len() - 1, units, reply, &mut timings)?;
     }
     consumer.flush(&recorder, &mut timings)?;
     drop(recorder.pool.take());
