@@ -16,10 +16,10 @@ open Nested.Formation.SourceGroup (Rooted)
 variable {ids : Assignment} {log : Log} {p p' : PublicBlock} {bound bound' d f : Digest}
 
 /-- The address opens to some coordinates under this bound root. -/
-def Under (log : Log) (bound d : Digest) : Prop :=
+def UnderRoot (log : Log) (bound d : Digest) : Prop :=
   ∃ role i j : F, Absorb log zero [[54, role, i, j, 0, 0, 0, 0], bound] d
 
-theorem Under.eq (good : ¬Bad log) (a : Under log bound d) (b : Under log bound' d) :
+theorem UnderRoot.eq (good : ¬Bad log) (a : UnderRoot log bound d) (b : UnderRoot log bound' d) :
     bound = bound' := by
   obtain ⟨_, _, _, a⟩ := a
   obtain ⟨_, _, _, b⟩ := b
@@ -28,8 +28,8 @@ theorem Under.eq (good : ¬Bad log) (a : Under log bound d) (b : Under log bound
   exact eq.2
 
 /-- A former and its children have one bound root. -/
-theorem Owns.under (good : ¬Bad log) (own : Owns log f d) (former : Under log bound f) :
-    Under log bound d := by
+theorem Owns.under (good : ¬Bad log) (own : Owns log f d) (former : UnderRoot log bound f) :
+    UnderRoot log bound d := by
   cases own with
   | former => exact former
   | ctor pair =>
@@ -43,7 +43,7 @@ theorem Owns.under (good : ¬Bad log) (own : Owns log f d) (former : Under log b
 
 /-- The bound root of a constant is that of the block, and the block has a former. -/
 private theorem Shape.rooted_under (good : ¬Bad log) (h : Shape ids log p) {x : Constant}
-    (mem : x ∈ p.constants) (under : Under log bound (ids.address x.index)) :
+    (mem : x ∈ p.constants) (under : UnderRoot log bound (ids.address x.index)) :
     ∃ root interfaces, Rooted log ids.slot (SourceGroup.ofBlock p.original) root interfaces ∧
       Absorb log zero [[58, 0, 0, 0, 0, 0, 0, 0], root, interfaces] bound ∧
       ∃ (j : Nat) (m : Member), p.original.members[j]? = some m := by
@@ -62,7 +62,7 @@ private theorem Shape.rooted_under (good : ¬Bad log) (h : Shape ids log p) {x :
 theorem Shape.shared_of_under (good : ¬Bad log) (functional : Functional log)
     (left : Shape ids log p) (right : Shape ids log p') {x y : Constant}
     (hx : x ∈ p.constants) (hy : y ∈ p'.constants)
-    (here : Under log bound (ids.address x.index)) (there : Under log bound (ids.address y.index)) :
+    (here : UnderRoot log bound (ids.address x.index)) (there : UnderRoot log bound (ids.address y.index)) :
     ∃ c ∈ p.constants, ∃ d ∈ p'.constants, c.index = d.index := by
   obtain ⟨root, interfaces, rooted, hashed, j, m, at_⟩ := left.rooted_under good hx here
   obtain ⟨root', interfaces', rooted', hashed', _⟩ := right.rooted_under good hy there
