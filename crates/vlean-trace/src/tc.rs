@@ -55,8 +55,21 @@ impl Refusal {
 enum ErrorKind {
     Operational,
     NotApplicable,
+    /// Unwind to the outermost speculative application comparison. Nested
+    /// alternatives must propagate this just as they do operational errors.
+    StopCongruence,
 }
 impl KernelError {
+    pub(crate) fn stop_congruence(mut self) -> Self {
+        debug_assert!(self.is_not_applicable());
+        self.1 = ErrorKind::StopCongruence;
+        self
+    }
+
+    pub(crate) fn stops_congruence(&self) -> bool {
+        self.1 == ErrorKind::StopCongruence
+    }
+
     pub fn operational(message: String) -> Self {
         Self(message, ErrorKind::Operational, Refusal::Other)
     }

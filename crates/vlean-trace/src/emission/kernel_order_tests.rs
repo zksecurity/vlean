@@ -413,6 +413,54 @@ fn matching_argument_heads_do_not_imply_equal_arguments() {
 }
 
 #[test]
+fn repeated_failed_arguments_return_to_the_outer_comparison() {
+    let mut f = Fixture::new();
+    let ty = f.env.store.pi(f.ty, f.ty);
+    let value = f.env.store.lam(f.ty, f.x);
+    let ignore = declare(&mut f.env, "ignore", ty, regular(value));
+    let mut ty = f.ty;
+    let mut value = f.x;
+    let mut left = vec![];
+    let mut right = vec![];
+    // Each argument pair can be proved equal by unfolding 'ignore', but
+    // trying congruence first entails a fresh failed leaf for every pair.
+    for i in 0..24 {
+        let other = declare(&mut f.env, &format!("other{i}"), f.ty, ConstKind::Axiom);
+        let x = f.env.store.app(f.id, f.x);
+        let y = f.env.store.app(f.id, other);
+        left.push(f.env.store.app(ignore, x));
+        right.push(f.env.store.app(ignore, y));
+        ty = f.env.store.pi(f.ty, ty);
+        value = f.env.store.lam(f.ty, value);
+    }
+    // Give the abbreviation a common first argument so the shortcut can
+    // run. Ordinary reduction of the abbreviation drops all arguments.
+    ty = f.env.store.pi(f.ty, ty);
+    value = f.env.store.lam(f.ty, value);
+    let outer = declare(
+        &mut f.env,
+        "outer",
+        ty,
+        ConstKind::Def {
+            value,
+            hints: Hints::Abbrev,
+        },
+    );
+    let outer = f.env.store.app(outer, f.x);
+    let a = f.env.store.apps(outer, &left);
+    let b = f.env.store.apps(outer, &right);
+    let mut r = f.equality(a, b);
+    assert!(r.congruence_failures.is_none());
+    assert!(f.unfolded(&r, "outer"));
+    assert!(!f.unfolded(&r, "ignore"));
+
+    // A discarded comparison is still available for an independent goal.
+    let mut tc = TypeChecker::new(&mut f.env, Default::default());
+    r.defeq(&mut tc, left[0], right[0]).unwrap();
+    assert!(f.unfolded(&r, "ignore"));
+}
+
+#[test]
 fn failed_congruence_survives_rollback_without_caching_a_verdict() {
     let mut f = Fixture::new();
     let ty = f.env.store.pi(f.ty, f.ty);

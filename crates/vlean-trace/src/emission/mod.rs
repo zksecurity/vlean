@@ -182,6 +182,9 @@ pub struct Recording {
     level_array_index: FxHashMap<(u64, L), u64>,
     undo: Vec<rollback::Undo>,
     transaction_depth: usize,
+    /// Failed leaves of the current speculative application comparison.
+    /// Counts work even when its witness rows have been rolled back.
+    congruence_failures: Option<u8>,
 }
 impl Recording {
     pub fn new() -> Self {
@@ -481,6 +484,7 @@ impl Default for Recording {
             level_array_index: FxHashMap::default(),
             undo: Vec::new(),
             transaction_depth: 0,
+            congruence_failures: None,
         }
     }
 }

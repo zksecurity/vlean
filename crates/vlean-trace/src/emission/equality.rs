@@ -107,12 +107,27 @@ impl Recording {
                 }
             }
         }
-        let (rank, strict) = self.attempt(|s| match s.prior_equality(tc, a, b, eager)? {
+        let before = self.congruence_failures;
+        let result = self.attempt(|s| match s.prior_equality(tc, a, b, eager)? {
             Some(provider) => Ok(provider),
             None => {
                 let rank = s.defeq_core(tc, a, b)?;
                 Ok((rank, s.strict_fact(a, b, rank)))
             }
+        });
+        let (rank, strict) = result.map_err(|error| {
+            // Count a refusal once, even when many callers propagate it.
+            // No limit applies to successful comparisons or ordinary reduction.
+            if let Some(n) = before {
+                if self.congruence_failures == before && error.is_not_applicable() {
+                    const MAX_FAILED_LEAVES: u8 = 16;
+                    if n + 1 == MAX_FAILED_LEAVES {
+                        return error.stop_congruence();
+                    }
+                    self.congruence_failures = Some(n + 1);
+                }
+            }
+            error
         })?;
         if eager && !strict {
             return Err(KernelError::operational(
@@ -350,7 +365,7 @@ impl Recording {
             && Self::primitive_application(tc, a).is_none()
             && Self::primitive_application(tc, b).is_none()
         {
-            if let Some(rank) = self.alternative(|r| r.application_congruence(tc, a, b))? {
+            if let Some(rank) = self.try_early_congruence(tc, a, b)? {
                 return Ok(rank);
             }
         }
@@ -849,6 +864,24 @@ impl Recording {
             _ => Err(KernelError::not_applicable(
                 "not literal universe congruence",
             )),
+        }
+    }
+
+    /// Comparing matching projections can repeatedly reconstruct a large
+    /// instance that delta would discard. Share a small allowance for failed
+    /// leaves across the entire speculative tree. On exhaustion roll it all
+    /// back and resume the original goal with ordinary reduction. This is
+    /// neither a cached inequality nor a refusal of the original goal.
+    fn try_early_congruence(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<Option<u64>> {
+        if self.congruence_failures.is_some() {
+            return self.alternative(|r| r.application_congruence(tc, a, b));
+        }
+        self.congruence_failures = Some(0);
+        let result = self.alternative(|r| r.application_congruence(tc, a, b));
+        self.congruence_failures = None;
+        match result {
+            Err(error) if error.stops_congruence() => Ok(None),
+            other => other,
         }
     }
 
