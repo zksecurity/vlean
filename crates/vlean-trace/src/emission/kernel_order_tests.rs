@@ -376,6 +376,26 @@ fn nested_applications_can_keep_an_abbreviation_folded() {
 }
 
 #[test]
+fn an_ignored_argument_needs_no_equality_even_when_its_heads_agree() {
+    for hints in [Hints::Abbrev, Hints::Opaque] {
+        let mut f = Fixture::new();
+        let ty = f.env.store.pi(f.ty, f.ty);
+        let value = f.env.store.lam(f.ty, f.x);
+        let ignore = declare(&mut f.env, "ignore", ty, ConstKind::Def { value, hints });
+        let x = f.env.store.app(f.id, f.x);
+        let y = f.env.store.app(f.id, f.alias);
+        let lhs = f.env.store.app(ignore, x);
+        for arg in [y, f.alias] {
+            let rhs = f.env.store.app(ignore, arg);
+            let r = f.equality(lhs, rhs);
+            assert!(f.unfolded(&r, "ignore"));
+            assert!(!f.unfolded(&r, "alias"));
+            assert_eq!(rows(&r, "defeq-app"), 0);
+        }
+    }
+}
+
+#[test]
 fn matching_argument_heads_do_not_imply_equal_arguments() {
     let mut f = Fixture::new();
     let ty = f.env.store.pi(f.ty, f.ty);

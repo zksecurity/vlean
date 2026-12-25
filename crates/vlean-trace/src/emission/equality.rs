@@ -861,8 +861,10 @@ impl Recording {
     fn matching_argument_heads(tc: &TypeChecker<'_>, mut a: E, mut b: E) -> bool {
         let store = &tc.env.store;
         let mut different = false;
+        let mut first_differs = false;
         while let (ExprNode::App(f, x), ExprNode::App(g, y)) = (store.node(a), store.node(b)) {
-            if x != y {
+            first_differs = x != y;
+            if first_differs {
                 if store.app_fn(x) != store.app_fn(y)
                     || tc
                         .refused_arguments
@@ -875,7 +877,24 @@ impl Recording {
             }
             (a, b) = (f, g);
         }
-        different && a == b && matches!(store.node(a), ExprNode::Const(..) | ExprNode::FVar(..))
+        if !different || a != b {
+            return false;
+        }
+        let name = match store.node(a) {
+            ExprNode::Const(name, _) if first_differs => name,
+            ExprNode::Const(..) | ExprNode::FVar(..) => return true,
+            _ => return false,
+        };
+        // For non-regular hints, lazy delta can drop the argument of a
+        // constant function without forcing a guarded computation in it.
+        let Some(crate::env::ConstKind::Def {
+            value,
+            hints: crate::env::Hints::Abbrev | crate::env::Hints::Opaque,
+        }) = tc.env.get(name).map(|info| &info.kind)
+        else {
+            return true;
+        };
+        !matches!(store.node(*value), ExprNode::Lam(_, body) if !store.has_loose_bvars(body))
     }
 
     /// The lazy equal-head optimization checks universe arguments first,
