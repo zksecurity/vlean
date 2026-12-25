@@ -7,6 +7,7 @@ use std::{
     fs::{self, File},
     io::{self, BufWriter, Read, Write},
     path::{Path, PathBuf},
+    thread::{self, JoinHandle},
 };
 use vlean_cert::{Certificate, Format};
 use vlean_verify::wire::open_input;
@@ -63,22 +64,56 @@ impl<T: Write> Write for Hashing<T> {
     }
 }
 
-/// Write `dir/<checksum>` and return the checksum.
-fn store(dir: &Path, write: impl FnOnce(&mut dyn Write) -> Result<()>) -> Result<String> {
-    let staged = dir.join("staged");
-    let mut out = BufWriter::with_capacity(1 << 20, Hashing::new(File::create(&staged)?));
+/// Files that are written but may not be durable yet. They are flushed in the background, so
+/// that a reader in this process does not wait for the disk.
+#[derive(Default)]
+pub struct Unsynced(Vec<JoinHandle<io::Result<()>>>);
+
+impl Unsynced {
+    fn push(&mut self, file: File) -> Result<()> {
+        self.0
+            .push(thread::Builder::new().spawn(move || file.sync_all())?);
+        Ok(())
+    }
+
+    /// Wait until every file is durable.
+    pub fn finish(self) -> Result<()> {
+        for sync in self.0 {
+            sync.join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+                .wrap_err("sync a plan file")?;
+        }
+        Ok(())
+    }
+}
+
+fn write_hashed<W: Write>(
+    inner: W,
+    write: impl FnOnce(&mut dyn Write) -> Result<()>,
+) -> Result<(W, String)> {
+    let mut out = BufWriter::with_capacity(1 << 20, Hashing::new(inner));
     write(&mut out)?;
     let out = out.into_inner().map_err(|e| e.into_error())?;
-    out.inner.sync_all()?;
-    let name = hex(out.hash.finalize());
+    Ok((out.inner, hex(out.hash.finalize())))
+}
+
+/// Write `dir/<checksum>` and return the checksum.
+fn store(
+    dir: &Path,
+    unsynced: &mut Unsynced,
+    write: impl FnOnce(&mut dyn Write) -> Result<()>,
+) -> Result<String> {
+    let staged = dir.join("staged");
+    let (file, name) = write_hashed(File::create(&staged)?, write)?;
     fs::rename(staged, dir.join(&name))?;
+    unsynced.push(file)?;
     Ok(name)
 }
 
 fn load<T>(path: PathBuf, name: &str, read: impl FnOnce(&mut dyn Read) -> Result<T>) -> Result<T> {
     check_name(name)?;
     let context = || format!("read {}", path.display());
-    let mut input = Hashing::new(open_input(&path)?);
+    let mut input = Hashing::new(open_input(&path).wrap_err_with(context)?);
     let value = read(&mut input).wrap_err_with(context)?;
     io::copy(&mut input, &mut io::sink())?;
     ensure!(
@@ -89,10 +124,20 @@ fn load<T>(path: PathBuf, name: &str, read: impl FnOnce(&mut dyn Read) -> Result
     Ok(value)
 }
 
-pub fn store_certificate(dir: &Path, certificate: &Certificate) -> Result<String> {
-    store(&dir.join("certificates"), |w| {
+pub fn store_certificate(
+    dir: &Path,
+    certificate: &Certificate,
+    unsynced: &mut Unsynced,
+) -> Result<String> {
+    store(&dir.join("certificates"), unsynced, |w| {
         Ok(certificate.write(w, Format::Bincode)?)
     })
+}
+
+/// The name that [`store_certificate`] would give, without a file.
+pub fn certificate_name(certificate: &Certificate) -> Result<String> {
+    let write = |w: &mut dyn Write| Ok(certificate.write(w, Format::Bincode)?);
+    Ok(write_hashed(io::sink(), write)?.1)
 }
 
 pub fn load_certificate(dir: &Path, name: &str) -> Result<Certificate> {
@@ -107,8 +152,12 @@ fn options() -> impl Options {
         .with_limit(LIMIT)
 }
 
-pub fn store_boundary(dir: &Path, value: &impl Serialize) -> Result<String> {
-    store(&dir.join("boundaries"), |w| {
+pub fn store_boundary(
+    dir: &Path,
+    value: &impl Serialize,
+    unsynced: &mut Unsynced,
+) -> Result<String> {
+    store(&dir.join("boundaries"), unsynced, |w| {
         Ok(options().serialize_into(w, value)?)
     })
 }
