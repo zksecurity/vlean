@@ -1,14 +1,41 @@
 # GPU proving from the derivation graph
 
-At VLean revision `1ef2ba1b2`, the pinned OpenVM SWIRL backend produced 30 registry-backed kernel proofs on an RTX 5090. All 30 passed a separate CPU-only verification run with matching public values. A standalone experiment exercised the path from selected registry roots to a K proof. The next deliverable is a strictly verified publication through the normal planner, with CUDA proving K and CPU proving Link and Join.
+The [offline worker](../crates/vlean-cuda-worker/README.md) proves the K batches of a finished plan on one CUDA device. It keeps the K key resident and verifies each proof before writing it. The original CPU CLI at `57d906b56` resumed these proofs, built Link and Join and verified the resulting publications against the export. The worker takes certificates produced by the registry planner. It does not read raw graph rows.
 
-| Stage | First production milestone | Target after profiling |
+| Stage | Implemented | Target after profiling |
 | --- | --- | --- |
 | Graph selection, packing and certificate replay | CPU | CPU |
 | K (kernel) trace | CPU matrices uploaded per AIR | GPU expansion from compact inputs |
 | Link and Join trace | CPU | GPU recursive verifier with CPU boundary rows |
 | SWIRL proving | GPU for K, CPU for recursion | GPU for K, Link, J0 and J |
 | Claim verification | CPU | CPU |
+
+## Measured batch sizes and publication
+
+Prefer the largest whole-unit batches that fit. On 3,450 Init units we kept the export and registry fixed and changed both planning ceilings. The larger plan reached one K per registry partition, six batches of 512 units and one of 378. Going further requires recording larger partitions. All K jobs ran serially on one RTX 5090 (32,607 MiB, 500 W) with a Ryzen 9 7900 and 16 Rayon threads. The worker used CUDA 13.3 and `CUDA_ARCH=120`.
+
+| Same Init input | Default | Larger batches |
+| --- | ---: | ---: |
+| Row ceiling | 250,000 | 2,000,000 |
+| Host budget per K | 10,240 MiB | 28,672 MiB |
+| K / Link / Join jobs | 24 / 24 / 23 | 7 / 7 / 7 |
+| Import entries | 9,204 | 3,899 |
+| Rule rows | 3,793,762 | 3,418,070 |
+| Padded cells | 1,146,624,966 | 954,479,666 |
+| CPU trace | 13.67 s | 13.85 s |
+| Upload | 0.65 s | 0.55 s |
+| GPU prove | 4.59 s | 1.90 s |
+| Total K worker | 21.90 s | 18.89 s |
+| Peak VRAM sampled every 100 ms | 2,293 MiB | 3,683 MiB |
+| CPU resume through publication | 419.75 s | 123.04 s |
+
+The K timings are single isolated runs with fresh outputs, including key setup, certificate reads and self-verification. They exclude CUDA process startup, recording, planning, network transfer and CPU publication. Publication used one CPU job at a time on a separate host, with nine threads for the default plan and seven for the larger plan. Host load varied. Treat the publication times as observations. The change in proof count is reproducible without a GPU.
+
+Both plans covered the same ordered units without exclusions or skips. Each had its own root. The CPU CLI reused every staged K proof with unchanged hashes, accepted the `Subtype` claim under strict publication and no axioms, and rejected the wrong address. PhaseA, NestedAdmission and two layouts of 700 Init units passed the same checks. For the 700 units, one K eliminated 180 imports and used 64.56M padded cells versus 77.96M in two K proofs. Median worker times across three fresh runs were 1.97 s and 2.17 s respectively.
+
+For a 10,000-unit Mathlib prefix the default plan produced 77 K proofs. All passed separate CPU verification including both planned public roots. The K worker took 74.84 s, including 47.65 s building CPU traces, 2.34 s uploading and 14.51 s proving on device. This run stopped before Link and Join.
+
+The CPU trace path now counts frequent single-value range lookups in arrays, with a hash-map fallback. Trace construction still dominates K time. The larger gain in the publication run came from avoiding recursive jobs. Prioritize GPU Link and Join and profile CPU trace preparation alongside that work. Keep the existing planner checks while measuring a GPU-specific memory budget.
 
 ## What the first experiment changed
 
@@ -83,7 +110,7 @@ The first production interface is a separate offline batch worker. A local test 
 1. Record each registry afresh and use the exact same CPU executable, export, registry, work directory and budget for both `vlean plan` and `vlean prove`. The binding includes the executable digest. Keep the CPU planner and publication on a systemd host with the existing cgroup limits. A CUDA container can run the middle step with a bounded copy of the checked plan, jobs and certificates.
 2. Lock the run, validate the stored plan and job identifiers, and preflight certificate availability. Reuse the kernel checks and atomic output path. Initialize one device per process and transport the host K key once. Require the K pre-hash to match the [production pins](../crates/vlean-join/tests/join/tests/production_key_pins.json). Skip valid outputs. Fail on missing or invalid required input, a CUDA error or a proof that fails CPU verification. Keep the planning and coverage policy unchanged.
 3. For an external host, bring back only the expected regular proof files with bounded sizes. Never replace local descriptors or certificates from the remote host. Record hashes before resuming on CPU. Require every expected GPU proof to be reused, reject any rebuild and compare hashes after publication. Verify the claim with the base CPU binary using the original export and strict publication checks. Compare inventory and root against the plan.
-4. For multiple GPUs let one coordinator hold the run lock and dispatch disjoint batch indices to one child per visible device. Do not have separate workers contend for the same exclusive run lock. Bound preparation by host memory. Measure one GPU first.
+4. Assign existing proof keys to workers with `--shard I/N` and give each device a private staging directory. Four logical shards covered the 24 Init keys exactly once in sequential tests on one GPU. Physical multi-GPU scheduling and automatic collection remain untested. Bound preparation by host memory.
 
 ### Later scheduler integration
 
