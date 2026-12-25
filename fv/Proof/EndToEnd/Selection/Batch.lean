@@ -40,23 +40,23 @@ theorem rules (env : SelectionSetup key params log ids) (backing : Batch.Backing
   exact ⟨conditions, install, b.exports_of_install env.layout env.setup env.rules.packages.nested.members
     env.setup.functional conditions install⟩
 
-/-- At each rank, only local rows whose own sets fit the bound need
-replaying. The ordinary point lemma supplies the first conjunct once
-implicit pin availability is established. -/
+/-- The non-point packages to replay at each rank. -/
 def Rows (b : Batch key params log) (ids : Assignment) (bound : List J0.Digest) : Prop :=
-  ∀ {ds Γ}, Admitted ids log ds Γ → Supplies ids log ds b.events →
+  ∀ {ds Γ start}, Admitted ids log ds Γ → Supplies ids log ds b.events → Inputs ids log ds start b.events →
     b.Earlier ids ds (2^28) → b.Members ids ds (2^28) →
     (∃ arity, b.Pending ids Γ arity) →
-    ∀ n < 2 ^ 28, LocalStep b ids bound ds n (· ∈ [201,202,203,204]) ∧
-                  LocalStep b ids bound ds n (· ∈ [211,212,213,214,242])
+    ∀ n < 2 ^ 28, LocalStep b ids bound ds start n (· ∈ [211,212,213,214,242])
 
 theorem select (env : SelectionSetup key params log ids) (checks : Checks key)
     (backing : Batch.Backing key params log b.events) (rows : Rows b ids bound)
     (full : Admitted ids log ds Γ) (imports : Supplies ids log ds b.events)
-    (selected : Selection ds kept Δ)
+    (logged : K.AxiomSets.SetupLogged params log) (signed : Union.EmptySigned params)
+    (allowed : ∀ a ∈ bound, K.AxiomSets.Permitted log claim a)
+    (selected : Selection ds kept Δ) (inputs : Inputs ids log ds kept b.events)
     (prior : K.ImportsBacked log (Selected ids log bound Δ) b.events) :
     ∃ later Ξ more Θ, List.IsSuffix ds later ∧ Admitted ids log later Ξ ∧
-      List.IsSuffix kept more ∧ Selection later more Θ ∧ Available b ids bound Θ (2 ^ 28) := by
+      List.IsSuffix kept more ∧ Selection later more Θ ∧ Available b ids bound Θ (2 ^ 28) ∧
+      b.Earlier ids later (2 ^ 28) ∧ b.Members ids later (2 ^ 28) := by
   obtain ⟨conditions, install, _⟩ := rules (b := b) env backing
   obtain ⟨past, ctx, grows, current, before⟩ :=
     b.earlier ids (limit := 2 ^ 28) env.layout env.setup conditions
@@ -65,10 +65,15 @@ theorem select (env : SelectionSetup key params log ids) (checks : Checks key)
     install .full current (imports.extend grows) before
   have supply : Supplies ids log later b.events := imports.extend (grows.trans inc)
   have first := selected.extend (grows.trans inc)
-  have localRows := rows valid supply (before.weaken inc) members (conditions.pending valid supply)
+  have shifted : Inputs ids log later kept b.events := inputs.extend (grows.trans inc) (List.suffix_refl _)
+  have earlier : b.Earlier ids later (2 ^ 28) := before.weaken inc
+  have pending := conditions.pending valid supply
+  have localRows := rows valid supply shifted earlier members pending
   obtain ⟨more, Θ, extend, next, all⟩ := available
     (n := 2 ^ 28) (b := b) (bound := bound)
-    (fun n lt => step_of_rows env checks first prior (localRows n lt).1 (localRows n lt).2) first
-  exact ⟨later, Ξ, more, Θ, grows.trans inc, valid, extend, next, all⟩
+    (fun n lt => step_of_rows env checks first prior
+      (point_step env checks valid supply earlier members pending logged signed allowed shifted)
+      (localRows n lt)) first
+  exact ⟨later, Ξ, more, Θ, grows.trans inc, valid, extend, next, all, earlier, members⟩
 
 end VLean.EndToEnd.Selection

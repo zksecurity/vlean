@@ -47,8 +47,8 @@ theorem within_at (env : SelectionSetup key params log ids) {id k u ty v hv ax l
   rwa [same.2.2.2.2.2.1]
 
 def LocalStep (b : Batch key params log) (ids : Assignment) (bound : List J0.Digest)
-    (ds : List Declaration) (n : Nat) (accept : Nat → Prop) : Prop :=
-  ∀ {kept Δ}, Selection ds kept Δ → Available b ids bound Δ n →
+    (ds start : List Declaration) (n : Nat) (accept : Nat → Prop) : Prop :=
+  ∀ {kept Δ}, List.IsSuffix start kept → Selection ds kept Δ → Available b ids bound Δ n →
     ∀ {id k u ty v hv ax last : F} {tail : List F} {route : Route} {a : Air} {r : Frame}
       {out : List Event}, last.val = n →
       ((7, id :: k :: u :: ty :: v :: hv :: ax :: last :: tail), (1 : F)) ∈ b.events →
@@ -58,8 +58,8 @@ def LocalStep (b : Batch key params log) (ids : Assignment) (bound : List J0.Dig
 
 theorem step_of_rows (env : SelectionSetup key params log ids) (checks : Checks key)
     (first : Selection ds start Θ) (imports : K.ImportsBacked log (Selected ids log bound Θ) b.events)
-    (points : LocalStep b ids bound ds n (· ∈ [201,202,203,204]))
-    (packages : LocalStep b ids bound ds n (· ∈ [211,212,213,214,242])) :
+    (points : LocalStep b ids bound ds start n (· ∈ [201,202,203,204]))
+    (packages : LocalStep b ids bound ds start n (· ∈ [211,212,213,214,242])) :
     Step b ids bound ds start n := by
   rintro kept Δ inc selected past id ⟨within,k,u,ty,v,hv,ax,last,tail,eq,sent⟩
   have inv := env.layout.judgments.declarations
@@ -83,7 +83,7 @@ theorem step_of_rows (env : SelectionSetup key params log ids) (checks : Checks 
   · have all : (K.Slot.sources 26).all (fun s => decide
         (s.air ∈ [201,202,203,204] ∨ s.air ∈ [211,212,213,214,242])) = true := by decide
     rcases of_decide_eq_true (List.all_eq_true.mp all route src.listed) with single | group
-    · exact points selected past eq sent src single (under src)
-    · exact packages selected past eq sent src group (under src)
+    · exact points inc selected past eq sent src single (under src)
+    · exact packages inc selected past eq sent src group (under src)
 
 end VLean.EndToEnd.Selection
