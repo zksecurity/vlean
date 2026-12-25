@@ -107,6 +107,17 @@ theorem Rooted.former_eq (good : ¬Bad log) (functional : Functional log) {g g' 
   cases address.unique functional address'
   exact ⟨_, List.getElem?_eq_getElem inside, index'.trans index.symm⟩
 
+/-- A family with a member has one structural root and one interface root. -/
+theorem Rooted.root_eq (good : ¬Bad log) (injective : Function.Injective slot) {g : SourceGroup}
+    {root root' x x' : Digest} (h : Rooted log slot g root x) (h' : Rooted log slot g root' x')
+    (nonempty : g.members ≠ []) : root = root' ∧ x = x' := by
+  obtain ⟨m, rest, shape⟩ := List.exists_cons_of_ne_nil nonempty
+  have at_ : g.members[0]? = some m := by rw [shape]; rfl
+  obtain ⟨i, a, _, address, index⟩ := h.members at_
+  obtain ⟨i', a', _, address', index'⟩ := h'.members at_
+  cases injective (index.symm.trans index')
+  exact ⟨(address.eq good address').1, (address.eq good address').2.1⟩
+
 /-- The families that a batch may refer to. Each has logged evidence, and no
 structural root is bound to two interface roots. -/
 structure Families (log : Log) (slot : Digest → Nat) (Group : SourceGroup → Prop) : Prop where
