@@ -6760,6 +6760,7 @@ def check_proof_theorems(extra, sandboxed):
         ],
         "Proof.EndToEnd.Solution": [
             "VLean.EndToEnd.StaticChecks.production_eq",
+            "VLean.EndToEnd.production_of_validated",
             "VLean.EndToEnd.production_soundness",
         ],
         "Proof.EndToEnd.Selection.Nested": [
@@ -7112,6 +7113,9 @@ open Lean Elab Command
 open VLean.EndToEnd in
 example : Option { sys : System // production = some sys ∧ Soundness.{0} sys } :=
   certifiedProduction
+open VLean.EndToEnd in
+example : StaticChecks.load.isSome = true → ∃ sys, production = some sys ∧ Soundness.{0} sys :=
+  production_of_validated
 #guard VLean.EndToEnd.certifiedProduction.{0}.isSome
 
 run_cmd do
