@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 
-use vlean_import::{parse_line, NameNode};
+use vlean_import::{parse_line, NameNode, Record};
 
 use super::{generated, with, Check};
 use crate::{
@@ -326,26 +326,24 @@ impl Export {
         let (mut next_name, mut next_level, mut next_expr) = (1, 1, 0);
         let lines: Vec<String> = base.lines().map(str::to_owned).collect();
         for line in &lines {
-            let l = parse_line(line).unwrap();
-            if let Some(i) = l.in_ {
-                let (pre, part) = match (&l.str, &l.num) {
-                    (Some(s), _) => (s.pre, s.str.clone()),
-                    (_, Some(n)) => (n.pre, n.i.to_string()),
-                    _ => unreachable!(),
-                };
-                let prefix = &strings[&pre];
-                let full = if prefix.is_empty() {
-                    part
-                } else {
-                    format!("{prefix}.{part}")
-                };
-                names.entry(full.clone()).or_insert(i);
-                strings.insert(i, full);
-                next_name = next_name.max(i + 1);
-            } else if let Some(i) = l.il {
-                next_level = next_level.max(i + 1);
-            } else if let Some(i) = l.ie {
-                next_expr = next_expr.max(i + 1);
+            match parse_line(line).unwrap() {
+                Record::Name(i, node) => {
+                    let (NameNode::Str(pre, part) | NameNode::Num(pre, part)) = node else {
+                        unreachable!()
+                    };
+                    let prefix = &strings[&pre];
+                    let full = if prefix.is_empty() {
+                        part
+                    } else {
+                        format!("{prefix}.{part}")
+                    };
+                    names.entry(full.clone()).or_insert(i);
+                    strings.insert(i, full);
+                    next_name = next_name.max(i + 1);
+                }
+                Record::Level(i, _) => next_level = next_level.max(i + 1),
+                Record::Expr(i, _) => next_expr = next_expr.max(i + 1),
+                Record::Meta(_) | Record::Decl(_) => {}
             }
         }
         Self {

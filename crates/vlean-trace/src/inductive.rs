@@ -799,7 +799,7 @@ fn compare_member(names: &[NameNode], expected: &ConstInfo, actual: &ConstInfo) 
     if expected != actual && !lenient::skip(Check::ExportedMembers) {
         return err(format!(
             "exported member '{}' differs from the generated one",
-            crate::env::name_string(names, actual.name)
+            vlean_import::name_string(names, actual.name)
         ));
     }
     Ok(())

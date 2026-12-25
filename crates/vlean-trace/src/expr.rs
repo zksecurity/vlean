@@ -8,6 +8,7 @@ use num_bigint::BigUint;
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
+use crate::index::NodeIndex;
 use crate::level::{Levels, L};
 
 /// Hash-consing index with an optional immutable input prefix. After fork,
@@ -136,7 +137,10 @@ pub struct Store {
     lbr: Arena<u32>,
     has_fvar: Arena<bool>,
     has_lparam: Arena<bool>,
-    map: InternIndex<ExprNode, E>,
+    /// Nodes outside `input_index`.
+    map: FxHashMap<ExprNode, E>,
+    /// The nodes of `nodes.input`.
+    input_index: Arc<NodeIndex>,
     llists: Arena<Box<[L]>>,
     llist_map: InternIndex<Box<[L]>, LL>,
     pub nats: Vec<BigUint>,
@@ -190,6 +194,7 @@ impl Store {
             has_fvar: self.has_fvar.clone(),
             has_lparam: self.has_lparam.clone(),
             map: self.map.clone(),
+            input_index: self.input_index.clone(),
             llists: self.llists.clone(),
             llist_map: self.llist_map.clone(),
             nats: self.nats.clone(),
@@ -253,7 +258,11 @@ impl Store {
         for i in cp.nodes..self.nodes.len() {
             self.map.remove(&self.nodes[i]);
         }
+        let keeps_input = cp.nodes >= self.nodes.input.len();
         self.nodes.truncate(cp.nodes);
+        if !keeps_input {
+            self.input_index = Arc::new(NodeIndex::new(&self.nodes.input));
+        }
         self.lbr.truncate(cp.nodes);
         self.has_fvar.truncate(cp.nodes);
         self.has_lparam.truncate(cp.nodes);
@@ -278,6 +287,17 @@ impl Store {
             levels: Levels::new(),
             ..Default::default()
         }
+    }
+
+    /// Install the nodes of an export as the input of an empty store. They are distinct and refer
+    /// only to earlier ones. `lbr` and `has_lparam` hold their properties.
+    pub(crate) fn set_input(&mut self, nodes: Vec<ExprNode>, lbr: Vec<u32>, has_lparam: Vec<bool>) {
+        assert!(self.is_empty());
+        self.input_index = Arc::new(NodeIndex::new(&nodes));
+        self.has_fvar.input = Arc::new(vec![false; nodes.len()]);
+        self.nodes.input = Arc::new(nodes);
+        self.lbr.input = Arc::new(lbr);
+        self.has_lparam.input = Arc::new(has_lparam);
     }
 
     pub fn node(&self, e: E) -> ExprNode {
@@ -321,12 +341,15 @@ impl Store {
     /// coverage workers fork. Per-declaration hash insertions then touch a small
     /// scratch table, even when the input index has millions of buckets.
     pub fn separate_input_index(&mut self) {
-        self.nodes.freeze();
+        if self.nodes.input.is_empty() {
+            self.nodes.freeze();
+            self.input_index = Arc::new(NodeIndex::new(&self.nodes.input));
+            self.map = FxHashMap::default();
+        }
         self.lbr.freeze();
         self.has_fvar.freeze();
         self.has_lparam.freeze();
         self.llists.freeze();
-        self.map.freeze();
         self.llist_map.freeze();
         self.nat_map.freeze();
         self.str_map.freeze();
@@ -336,7 +359,9 @@ impl Store {
     /// Reclaim empty hash tables after a one-shot recorder has rolled back.
     /// The frozen input index and all live identifiers are unchanged.
     pub fn release_empty_scratch_indices(&mut self) {
-        self.map.release_empty_scratch();
+        if self.map.is_empty() {
+            self.map = FxHashMap::default();
+        }
         self.llist_map.release_empty_scratch();
         self.nat_map.release_empty_scratch();
         self.str_map.release_empty_scratch();
@@ -344,7 +369,7 @@ impl Store {
     }
 
     pub fn mk(&mut self, n: ExprNode) -> E {
-        if let Some(&e) = self.map.scratch.get(&n) {
+        if let Some(&e) = self.map.get(&n) {
             return e;
         }
         // Every imported expression refers only to earlier nodes. In particular
@@ -361,7 +386,7 @@ impl Store {
                 _ => true,
             };
             if imported {
-                if let Some(&e) = self.map.input.get(&n) {
+                if let Some(e) = self.input_index.get(&n, &self.nodes.input) {
                     return e;
                 }
             }
@@ -424,7 +449,11 @@ impl Store {
         self.mk(ExprNode::Pi(t, b))
     }
     pub fn nat_lit(&mut self, n: BigUint) -> E {
-        let i = match self.nat_map.get(&n) {
+        let i = self.nat_index(n);
+        self.mk(ExprNode::NatLit(i))
+    }
+    pub(crate) fn nat_index(&mut self, n: BigUint) -> u32 {
+        match self.nat_map.get(&n) {
             Some(&i) => i,
             None => {
                 let i = u32::try_from(self.nats.len())
@@ -433,8 +462,7 @@ impl Store {
                 self.nat_map.insert(n, i);
                 i
             }
-        };
-        self.mk(ExprNode::NatLit(i))
+        }
     }
     pub(crate) fn nat_digits(&self, i: u32) -> Vec<u32> {
         let mut digits: Vec<_> = self.nats[i as usize]
@@ -452,7 +480,11 @@ impl Store {
         digits
     }
     pub fn str_lit(&mut self, s: String) -> E {
-        let i = match self.str_map.get(&s) {
+        let i = self.str_index(s);
+        self.mk(ExprNode::StrLit(i))
+    }
+    pub(crate) fn str_index(&mut self, s: String) -> u32 {
+        match self.str_map.get(&s) {
             Some(&i) => i,
             None => {
                 let i = u32::try_from(self.strs.len())
@@ -461,8 +493,7 @@ impl Store {
                 self.str_map.insert(s, i);
                 i
             }
-        };
-        self.mk(ExprNode::StrLit(i))
+        }
     }
     /// `mk_app(f, args)`
     pub fn apps(&mut self, mut f: E, args: &[E]) -> E {

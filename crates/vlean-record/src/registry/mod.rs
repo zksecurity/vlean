@@ -9,24 +9,9 @@ use super::{members, Recorder};
 use eyre::{ensure, OptionExt, Result, WrapErr};
 use normalize::Term;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
-use std::io::Read;
 use std::path::Path;
 use std::sync::mpsc::sync_channel;
 use vlean_cert::Certificate;
-
-pub(super) struct Hashed<T> {
-    pub inner: T,
-    pub hash: Sha256,
-}
-
-impl<R: Read> Read for Hashed<R> {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let n = self.inner.read(buf)?;
-        self.hash.update(&buf[..n]);
-        Ok(n)
-    }
-}
 
 /// One root per admission unit, including all members of an inductive block.
 #[derive(Debug, Serialize, Deserialize)]

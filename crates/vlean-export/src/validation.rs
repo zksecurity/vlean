@@ -1,33 +1,90 @@
 //! Validate stream references and declaration records before readers erase export fields.
-use crate::NameNode;
+use crate::{DeclRecord, ExprRecord, LevelRecord, NameNode, Record};
 use std::collections::{HashMap, HashSet};
 
-use crate::Line;
-
+/// Identifiers seen so far. Exports number their rows consecutively, so nearly every one is in
+/// the prefix. Sparse identifiers cost memory only for themselves.
 #[derive(Default)]
+struct Known {
+    prefix: u64,
+    sparse: HashSet<u32>,
+}
+
+impl Known {
+    fn contains(&self, id: u32) -> bool {
+        u64::from(id) < self.prefix || self.sparse.contains(&id)
+    }
+
+    fn insert(&mut self, id: u32) {
+        if u64::from(id) != self.prefix {
+            self.sparse.insert(id);
+            return;
+        }
+        self.prefix += 1;
+        while u32::try_from(self.prefix).is_ok_and(|next| self.sparse.remove(&next)) {
+            self.prefix += 1;
+        }
+    }
+}
+
 pub struct Validation {
     header: bool,
     declared: HashSet<u32>,
-    names: HashSet<u32>,
+    names: Known,
     components: HashMap<NameNode, u32>,
-    levels: HashSet<u32>,
-    prefix: u64,
-    sparse: HashSet<u32>,
+    levels: Known,
+    expressions: Known,
     wrapped: HashSet<u32>,
     nested: HashSet<u32>,
 }
 
+impl Default for Validation {
+    fn default() -> Self {
+        // The anonymous name and level zero have no row.
+        let zero = || Known {
+            prefix: 1,
+            ..Default::default()
+        };
+        Self {
+            header: false,
+            declared: HashSet::new(),
+            names: zero(),
+            components: HashMap::new(),
+            levels: zero(),
+            expressions: Known::default(),
+            wrapped: HashSet::new(),
+            nested: HashSet::new(),
+        }
+    }
+}
+
 impl Validation {
-    fn known(&self, id: u32) -> bool {
-        u64::from(id) < self.prefix || self.sparse.contains(&id)
+    /// Validate a record and return the canonical position of each exported recursor.
+    pub fn observe(&mut self, record: &Record) -> Result<Vec<usize>, &'static str> {
+        if let Record::Meta(header) = record {
+            if self.header || header["format"]["version"] != "3.1.0" {
+                return Err("export format");
+            }
+            self.header = true;
+            return Ok(Vec::new());
+        }
+        self.finish()?;
+        match record {
+            Record::Meta(_) => unreachable!(),
+            Record::Name(id, node) => self.add_name(*id, node)?,
+            Record::Level(id, node) => self.add_level(*id, *node)?,
+            Record::Expr(id, node) => self.add_expression(*id, node)?,
+            Record::Decl(decl) => {
+                self.declaration(decl)?;
+                if let DeclRecord::Inductive(block) = &**decl {
+                    return self.recursor_positions(block);
+                }
+            }
+        }
+        Ok(Vec::new())
     }
 
-    /// Validate a record and return the canonical position of each exported recursor.
-    pub fn observe(&mut self, line: &Line) -> Result<Vec<usize>, &'static str> {
-        self.validate(line)?;
-        let Some(block) = &line.inductive else {
-            return Ok(Vec::new());
-        };
+    fn recursor_positions(&self, block: &crate::InductiveDecl) -> Result<Vec<usize>, &'static str> {
         let mut expected = HashMap::new();
         for (i, t) in block.types.iter().enumerate() {
             let component = NameNode::Str(self.name(t.name)?, "rec".into());
@@ -65,171 +122,148 @@ impl Validation {
         Ok(indices)
     }
 
-    fn validate(&mut self, line: &Line) -> Result<(), &'static str> {
-        if let Some(header) = &line.meta {
-            if self.header || header["format"]["version"] != "3.1.0" {
-                return Err("export format");
-            }
-            self.header = true;
-            return Ok(());
+    fn add_name(&mut self, id: u32, node: &NameNode) -> Result<(), &'static str> {
+        if self.names.contains(id) {
+            return Err("duplicate name index");
         }
-        self.finish()?;
-        let contains = |id| self.wrapped.contains(&id) || self.nested.contains(&id);
-        if let Some(id) = line.in_ {
-            if id == 0 || self.names.contains(&id) {
-                return Err("duplicate name index");
-            }
-            let parent = |p| {
-                if p >= id {
-                    return Err("name prefix order");
-                }
-                self.name(p)
-            };
-            let node = if let Some(s) = &line.str {
-                NameNode::Str(parent(s.pre)?, s.str.clone())
-            } else {
-                let n = line.num.as_ref().ok_or("bad name")?;
-                let part = n.i.to_string();
-                if !part.bytes().all(|b| b.is_ascii_digit()) {
-                    return Err("invalid numeric name");
-                }
-                NameNode::Num(parent(n.pre)?, part)
-            };
-            if self.components.contains_key(&node) {
-                return Err("duplicate structural name");
-            }
-            self.components.insert(node, id);
-            self.names.insert(id);
-            return Ok(());
+        let (NameNode::Str(prefix, part) | NameNode::Num(prefix, part)) = node else {
+            return Err("bad name");
+        };
+        if matches!(node, NameNode::Num(..)) && !part.bytes().all(|b| b.is_ascii_digit()) {
+            return Err("invalid numeric name");
         }
-        let known_level = |l| l == 0 || self.levels.contains(&l);
-        if let Some(id) = line.il {
-            if id == 0 || self.levels.contains(&id) {
-                return Err("duplicate level index");
-            }
-            if line
-                .succ
-                .into_iter()
-                .chain(line.max.into_iter().flatten())
-                .chain(line.imax.into_iter().flatten())
-                .any(|l| l >= id || !known_level(l))
-            {
-                return Err("level order");
-            }
-            if let Some(p) = line.param {
+        if *prefix >= id {
+            return Err("name prefix order");
+        }
+        self.name(*prefix)?;
+        if self.components.contains_key(node) {
+            return Err("duplicate structural name");
+        }
+        self.components.insert(node.clone(), id);
+        self.names.insert(id);
+        Ok(())
+    }
+
+    fn add_level(&mut self, id: u32, node: LevelRecord) -> Result<(), &'static str> {
+        if self.levels.contains(id) {
+            return Err("duplicate level index");
+        }
+        let earlier = |l| l < id && self.levels.contains(l);
+        let ordered = match node {
+            LevelRecord::Succ(a) => earlier(a),
+            LevelRecord::Max(a, b) | LevelRecord::IMax(a, b) => earlier(a) && earlier(b),
+            LevelRecord::Param(p) => {
                 self.name(p)?;
+                true
             }
-            self.levels.insert(id);
-            return Ok(());
+        };
+        if !ordered {
+            return Err("level order");
         }
-        if line
-            .sort
-            .into_iter()
-            .chain(line.const_.iter().flat_map(|c| c.us.iter().copied()))
-            .any(|l| !known_level(l))
-        {
-            return Err("unknown expression level");
-        }
-        if line
-            .nat_val
-            .as_ref()
-            .is_some_and(|n| !crate::canonical_nat(n))
-        {
-            return Err("invalid Nat literal");
-        }
-        if line
-            .bvar
-            .or_else(|| line.proj.as_ref().map(|p| p.idx))
-            .is_some_and(|n| n >= u64::from(vlean_hash::SMALL_LIMIT))
-        {
-            return Err("expression index exceeds hash field");
-        }
-        if let Some(c) = &line.const_ {
-            self.name(c.name)?;
-        }
-        if let Some(p) = &line.proj {
-            self.name(p.type_name)?;
-        }
-        if let Some(id) = line.ie {
-            if line.let_e.as_ref().is_some_and(|l| l.nondep) {
-                return Err("noncanonical let nondep flag");
-            }
-            let children = if let Some(a) = &line.app {
-                [Some(a.f), Some(a.arg), None]
-            } else if let Some(b) = line.lam.as_ref().or(line.forall_e.as_ref()) {
-                [Some(b.ty), Some(b.body), None]
-            } else if let Some(l) = &line.let_e {
-                [Some(l.ty), Some(l.value), Some(l.body)]
-            } else {
-                [
-                    line.proj
-                        .as_ref()
-                        .map(|p| p.e)
-                        .or_else(|| line.mdata.as_ref().map(|m| m.expr)),
-                    None,
-                    None,
-                ]
-            };
-            if self.known(id) {
-                return Err("duplicate expression index");
-            }
-            if children
-                .into_iter()
-                .flatten()
-                .any(|child| child >= id || !self.known(child))
-            {
-                return Err("expression order");
-            }
-            if let Some(m) = &line.mdata {
-                if self.nested.contains(&m.expr) {
-                    self.nested.insert(id);
-                } else {
-                    self.wrapped.insert(id);
-                }
-            } else if children.into_iter().flatten().any(contains) {
-                self.nested.insert(id);
-            }
-            if u64::from(id) == self.prefix {
-                self.prefix += 1;
-                while u32::try_from(self.prefix).is_ok_and(|next| self.sparse.remove(&next)) {
-                    self.prefix += 1;
-                }
-            } else {
-                self.sparse.insert(id);
-            }
-            return Ok(());
-        }
-        let mut declare = |n| {
-            let canonical = self.name(n)?;
-            if !self.declared.insert(canonical) {
-                return Err("duplicate declaration name");
+        self.levels.insert(id);
+        Ok(())
+    }
+
+    fn add_expression(&mut self, id: u32, node: &ExprRecord) -> Result<(), &'static str> {
+        let field = |n: u64| {
+            if n >= u64::from(vlean_hash::SMALL_LIMIT) {
+                return Err("expression index exceeds hash field");
             }
             Ok(())
         };
-        if let Some(b) = &line.inductive {
-            for n in b
-                .types
-                .iter()
-                .map(|t| t.name)
-                .chain(b.ctors.iter().map(|c| c.name))
-                .chain(b.recs.iter().map(|r| r.name))
-            {
-                declare(n)?;
+        let mut children = [None; 3];
+        match node {
+            ExprRecord::BVar(n) => field(*n)?,
+            ExprRecord::Sort(l) => {
+                if !self.levels.contains(*l) {
+                    return Err("unknown expression level");
+                }
             }
-        } else if let Some(n) = line
-            .axiom
-            .as_ref()
-            .map(|d| d.name)
-            .or_else(|| line.def.as_ref().map(|d| d.name))
-            .or_else(|| line.thm.as_ref().map(|d| d.name))
-            .or_else(|| line.opaque.as_ref().map(|d| d.name))
-            .or_else(|| line.quot.as_ref().map(|d| d.name))
-        {
-            declare(n)?;
+            ExprRecord::Const(name, us) => {
+                if !us.iter().all(|&l| self.levels.contains(l)) {
+                    return Err("unknown expression level");
+                }
+                self.name(*name)?;
+            }
+            ExprRecord::App(a, b) | ExprRecord::Lam(a, b) | ExprRecord::Pi(a, b) => {
+                children = [Some(*a), Some(*b), None];
+            }
+            ExprRecord::Let {
+                ty,
+                value,
+                body,
+                nondep,
+            } => {
+                if *nondep {
+                    return Err("noncanonical let nondep flag");
+                }
+                children = [Some(*ty), Some(*value), Some(*body)];
+            }
+            ExprRecord::Proj(name, index, e) => {
+                field(*index)?;
+                self.name(*name)?;
+                children[0] = Some(*e);
+            }
+            ExprRecord::Nat(n) => {
+                if !crate::canonical_nat(n) {
+                    return Err("invalid Nat literal");
+                }
+            }
+            ExprRecord::Str(_) => {}
+            ExprRecord::MData(e) => children[0] = Some(*e),
         }
-        self.check_parameters(line)?;
+        if self.expressions.contains(id) {
+            return Err("duplicate expression index");
+        }
+        let children = children.into_iter().flatten();
+        if children
+            .clone()
+            .any(|child| child >= id || !self.expressions.contains(child))
+        {
+            return Err("expression order");
+        }
+        if let ExprRecord::MData(e) = node {
+            if self.nested.contains(e) {
+                self.nested.insert(id);
+            } else {
+                self.wrapped.insert(id);
+            }
+        } else if !self.wrapped.is_empty()
+            && children
+                .into_iter()
+                .any(|child| self.wrapped.contains(&child) || self.nested.contains(&child))
+        {
+            // Nested metadata starts at a wrapped expression.
+            self.nested.insert(id);
+        }
+        self.expressions.insert(id);
+        Ok(())
+    }
+
+    fn declare(&mut self, name: u32) -> Result<(), &'static str> {
+        let canonical = self.name(name)?;
+        if !self.declared.insert(canonical) {
+            return Err("duplicate declaration name");
+        }
+        Ok(())
+    }
+
+    fn declaration(&mut self, decl: &DeclRecord) -> Result<(), &'static str> {
+        match decl {
+            DeclRecord::Axiom(d) => self.declare(d.name)?,
+            DeclRecord::Def(d) => self.declare(d.name)?,
+            DeclRecord::Thm(d) => self.declare(d.name)?,
+            DeclRecord::Opaque(d) => self.declare(d.name)?,
+            DeclRecord::Quot(d) => self.declare(d.name)?,
+            DeclRecord::Inductive(b) => {
+                for name in b.member_names() {
+                    self.declare(name)?;
+                }
+            }
+        }
+        self.check_parameters(decl)?;
         let root = |id, allow_outer: bool| {
-            if !self.known(id) {
+            if !self.expressions.contains(id) {
                 Err("unknown declaration expression")
             } else if self.nested.contains(&id) || (!allow_outer && self.wrapped.contains(&id)) {
                 Err("mdata in a syntax-sensitive declaration position")
@@ -237,40 +271,45 @@ impl Validation {
                 Ok(())
             }
         };
-        if let Some(block) = &line.inductive {
-            if block.types.iter().any(|t| t.is_unsafe) {
-                return Ok(());
-            }
-            for t in &block.types {
-                root(t.ty, false)?;
-            }
-            for c in &block.ctors {
-                root(c.ty, false)?;
-            }
-            for r in &block.recs {
-                root(r.ty, false)?;
-                for rule in &r.rules {
-                    root(rule.rhs, false)?;
+        match decl {
+            DeclRecord::Inductive(block) => {
+                if block.types.iter().any(|t| t.is_unsafe) {
+                    return Ok(());
+                }
+                for t in &block.types {
+                    root(t.ty, false)?;
+                }
+                for c in &block.ctors {
+                    root(c.ty, false)?;
+                }
+                for r in &block.recs {
+                    root(r.ty, false)?;
+                    for rule in &r.rules {
+                        root(rule.rhs, false)?;
+                    }
                 }
             }
-        } else if let Some(d) = &line.quot {
-            root(d.ty, false)?;
-        } else if let Some(d) = &line.axiom {
-            if !d.is_unsafe {
-                root(d.ty, false)?;
+            DeclRecord::Quot(d) => root(d.ty, false)?,
+            DeclRecord::Axiom(d) => {
+                if !d.is_unsafe {
+                    root(d.ty, false)?;
+                }
             }
-        } else if let Some(d) = &line.def {
-            if d.safety == "safe" {
-                root(d.ty, false)?;
-                root(d.value, false)?;
+            DeclRecord::Def(d) => {
+                if d.safety == "safe" {
+                    root(d.ty, false)?;
+                    root(d.value, false)?;
+                }
             }
-        } else if let Some(d) = &line.thm {
-            root(d.ty, false)?;
-            root(d.value, true)?;
-        } else if let Some(d) = &line.opaque {
-            if !d.is_unsafe {
+            DeclRecord::Thm(d) => {
                 root(d.ty, false)?;
                 root(d.value, true)?;
+            }
+            DeclRecord::Opaque(d) => {
+                if !d.is_unsafe {
+                    root(d.ty, false)?;
+                    root(d.value, true)?;
+                }
             }
         }
         Ok(())
@@ -285,14 +324,14 @@ impl Validation {
     }
 
     fn name(&self, id: u32) -> Result<u32, &'static str> {
-        if id == 0 || self.names.contains(&id) {
+        if self.names.contains(id) {
             Ok(id)
         } else {
             Err("unknown name")
         }
     }
 
-    fn check_parameters(&self, line: &Line) -> Result<(), &'static str> {
+    fn check_parameters(&self, decl: &DeclRecord) -> Result<(), &'static str> {
         let check = |params: &[u32]| {
             let mut seen = HashSet::new();
             for &p in params {
@@ -302,70 +341,76 @@ impl Validation {
             }
             Ok(())
         };
-        if let Some(block) = &line.inductive {
-            block.check_layout()?;
-            let mut membership = HashMap::new();
-            for t in &block.types {
-                for (i, &n) in t.ctors.iter().enumerate() {
-                    if membership
-                        .insert(self.name(n)?, (n, t.name, i as u64))
-                        .is_some()
-                    {
-                        return Err("duplicate constructor membership");
+        match decl {
+            DeclRecord::Inductive(block) => {
+                block.check_layout()?;
+                let mut membership = HashMap::new();
+                for t in &block.types {
+                    for (i, &n) in t.ctors.iter().enumerate() {
+                        if membership
+                            .insert(self.name(n)?, (n, t.name, i as u64))
+                            .is_some()
+                        {
+                            return Err("duplicate constructor membership");
+                        }
                     }
                 }
-            }
-            let mut counts = HashMap::new();
-            for c in &block.ctors {
-                // Import uses table indices to retrieve the owner's constructor record.
-                if membership.remove(&self.name(c.name)?) != Some((c.name, c.induct, c.cidx)) {
-                    return Err("constructor owner or index");
+                let mut counts = HashMap::new();
+                for c in &block.ctors {
+                    // Import uses table indices to retrieve the owner's constructor record.
+                    if membership.remove(&self.name(c.name)?) != Some((c.name, c.induct, c.cidx)) {
+                        return Err("constructor owner or index");
+                    }
+                    counts.insert(self.name(c.name)?, c.num_fields);
                 }
-                counts.insert(self.name(c.name)?, c.num_fields);
+                if !membership.is_empty() {
+                    return Err("missing constructor record");
+                }
+                for rule in block.recs.iter().flat_map(|r| &r.rules) {
+                    if counts
+                        .get(&self.name(rule.ctor)?)
+                        .is_some_and(|count| *count != rule.nfields)
+                    {
+                        return Err("constructor rule field count");
+                    }
+                }
+                check(&block.types[0].level_params)?;
+                for r in &block.recs {
+                    check(&r.level_params)?;
+                }
             }
-            if !membership.is_empty() {
-                return Err("missing constructor record");
-            }
-            for rule in block.recs.iter().flat_map(|r| &r.rules) {
-                if counts
-                    .get(&self.name(rule.ctor)?)
-                    .is_some_and(|count| *count != rule.nfields)
+            DeclRecord::Quot(d) => {
+                let expected: &[&str] = match d.kind.as_str() {
+                    "lift" => &["u", "v"],
+                    "type" | "ctor" | "ind" => &["u"],
+                    _ => return Err("unknown quotient kind"),
+                };
+                if d.level_params.len() != expected.len()
+                    || !d.level_params.iter().zip(expected).all(|(&p, &s)| {
+                        self.name(p).is_ok_and(|n| {
+                            self.components.get(&NameNode::Str(0, s.into())) == Some(&n)
+                        })
+                    })
                 {
-                    return Err("constructor rule field count");
+                    return Err("quotient universe parameters");
                 }
             }
-            check(&block.types[0].level_params)?;
-            for r in &block.recs {
-                check(&r.level_params)?;
-            }
-        } else if let Some(d) = &line.quot {
-            let expected: &[&str] = match d.kind.as_str() {
-                "lift" => &["u", "v"],
-                "type" | "ctor" | "ind" => &["u"],
-                _ => return Err("unknown quotient kind"),
-            };
-            if d.level_params.len() != expected.len()
-                || !d.level_params.iter().zip(expected).all(|(&p, &s)| {
-                    self.name(p)
-                        .is_ok_and(|n| self.components.get(&NameNode::Str(0, s.into())) == Some(&n))
-                })
-            {
-                return Err("quotient universe parameters");
-            }
-        } else if let Some(d) = &line.axiom {
-            check(&d.level_params)?;
-        } else if let Some(d) = &line.def {
-            check(&d.level_params)?;
-        } else if let Some(d) = &line.thm {
-            check(&d.level_params)?;
-        } else if let Some(d) = &line.opaque {
-            check(&d.level_params)?;
+            DeclRecord::Axiom(d) => check(&d.level_params)?,
+            DeclRecord::Def(d) => check(&d.level_params)?,
+            DeclRecord::Thm(d) => check(&d.level_params)?,
+            DeclRecord::Opaque(d) => check(&d.level_params)?,
         }
         Ok(())
     }
 }
 
 impl crate::InductiveDecl {
+    pub fn member_names(&self) -> impl Iterator<Item = u32> + '_ {
+        let types = self.types.iter().map(|t| t.name);
+        let ctors = self.ctors.iter().map(|c| c.name);
+        types.chain(ctors).chain(self.recs.iter().map(|r| r.name))
+    }
+
     pub fn check_layout(&self) -> Result<(), &'static str> {
         let limit = u64::from(vlean_hash::SMALL_LIMIT);
         if self.types.iter().any(|t| {

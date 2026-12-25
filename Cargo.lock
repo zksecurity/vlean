@@ -2556,8 +2556,8 @@ name = "vlean-import"
 version = "0.0.0"
 dependencies = [
  "p3-field",
- "serde",
- "serde_json",
+ "p3-symmetric",
+ "rustc-hash",
  "vlean-export",
  "vlean-hash",
 ]

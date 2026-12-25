@@ -7,9 +7,11 @@ pub mod emission;
 pub mod env;
 pub mod expr;
 pub mod fragment;
+mod index;
 pub mod inductive;
 pub mod lenient;
 pub mod level;
+mod load;
 pub mod nested_public;
 pub mod tc;
 

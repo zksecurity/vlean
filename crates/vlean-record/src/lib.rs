@@ -3,7 +3,7 @@
 use eyre::{ensure, Result};
 use std::{
     collections::HashSet,
-    io::{BufReader, Read},
+    io::Read,
     sync::{atomic::AtomicUsize, Arc},
 };
 pub mod registry;
@@ -50,7 +50,7 @@ pub fn check_native(
     result
 }
 
-/// Planner metadata stripped of the importer's expression tables.
+/// Planner metadata.
 pub struct Metadata {
     pub import: Import,
     pub cores: Vec<[u32; 8]>,
@@ -66,29 +66,16 @@ pub struct Recorder {
 
 impl Recorder {
     pub fn load(reader: impl Read) -> Result<(Self, Metadata)> {
-        let mut input = registry::Hashed {
-            inner: reader,
-            hash: Default::default(),
-        };
-        let (mut env, mut decls, mut s) =
-            env::load_with_import(BufReader::new(&mut input)).map_err(eyre::Report::msg)?;
-        let cores = (0..s.decls.len())
-            .map(|i| vlean_hash::to_u32s(&s.core(i as u32)))
-            .collect();
-        let mut meta = Import::new();
-        meta.skipped = std::mem::take(&mut s.skipped);
-        meta.decls = std::mem::take(&mut s.decls);
-        meta.names = std::mem::take(&mut s.names);
-        meta.by_name = std::mem::take(&mut s.by_name);
-        meta.axiom_sets = std::mem::take(&mut s.axiom_sets);
-        meta.blocks = std::mem::take(&mut s.blocks);
-        drop(s);
+        let mut input = sha2::Sha256::new();
+        let (mut env, mut decls, mut import) =
+            env::load_observed(reader, |bytes| input.update(bytes)).map_err(eyre::Report::msg)?;
+        let cores = import.cores().iter().map(vlean_hash::to_u32s).collect();
         decls.retain(|d| {
             members(d)
                 .iter()
-                .all(|c| meta.by_name.contains_key(&c.name))
+                .all(|c| import.by_name.contains_key(&c.name))
         });
-        let boundary = Boundary::from_export(&env, &decls, &mut meta)?;
+        let boundary = Boundary::from_export(&env, &decls, &mut import)?;
         env.store.separate_input_index();
         ensure!(
             env.consts.is_empty(),
@@ -96,16 +83,13 @@ impl Recorder {
         );
         Ok((
             Self {
-                input_sha256: input.hash.finalize().into(),
+                input_sha256: input.finalize().into(),
                 env,
                 next: 0,
                 decls: decls.into(),
                 boundary,
             },
-            Metadata {
-                import: meta,
-                cores,
-            },
+            Metadata { import, cores },
         ))
     }
 
