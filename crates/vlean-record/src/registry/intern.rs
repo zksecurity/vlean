@@ -1,43 +1,57 @@
-//! Interned records on their way to the final file. Table widths and the first
-//! row of each shape are only known at the end, so records first go to an
-//! unnamed scratch file, once each. The final pass reads that file in order.
+//! Gives equal records of all units one number.
 //!
-//! A frame holds a tag, the payload length and the payload, which identify it,
-//! and then its ID. Integers are LEB128. An ID counts the records of its tag.
+//! Recording threads intern their units at the same time and in any order. A
+//! record first gets a temporary handle. Its exact bytes contain the handles of
+//! the records it refers to, and equal records have equal handles, so comparing
+//! bytes compares whole terms. Final IDs follow the first use of each record in
+//! export order. That is only known after all units, so each handle keeps the
+//! earliest position that used it, and `finish` turns positions into IDs.
+//! The file does not depend on the number of threads or on their timing.
+mod finish;
+mod handles;
+mod stage;
+
 use super::{
     encode::{Shape, Unit, Word},
-    index::Index,
+    index::{Exact, ExactWorker},
     Provider, Stats,
 };
-use eyre::{ensure, OptionExt, Result, WrapErr};
-use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
+use eyre::{ensure, eyre, Result};
+use handles::Handles;
+use rustc_hash::{FxHashMap, FxHashSet};
+use stage::{delta, varint, Buffer, Part, Stage};
 use std::{
     fs::File,
     hash::Hasher,
-    io::{BufRead, BufReader},
-    os::unix::fs::FileExt,
+    ops::Range,
     path::Path,
+    sync::{Arc, Mutex},
 };
-use vlean_dag::{Origin, StoreKind, Table, TableId, TableSpec, Writer, FIXED_TABLES};
+use vlean_dag::{Origin, StoreKind, Table, FIXED_TABLES};
 
-/// Bytes kept in memory before writing. Repeats are usually recent.
-const TAIL: usize = 1 << 26;
-/// Rows are named by shape and index until the first row of a shape is known.
-const SHAPE_BITS: u32 = 16;
-const INDEX_BITS: u32 = 64 - SHAPE_BITS;
-const MAX_VARINT: usize = 10;
+/// Bits of a position that count within the unit.
+const UNIT_SHIFT: u32 = 36;
+const MAX_UNITS: usize = 1 << 26;
+/// The kinds of records are the fixed tables, and then the rows of all shapes.
+const ROWS: usize = FIXED_TABLES;
+/// Encoded bytes that the passes after recording handle as one piece.
+const PIECE: usize = 1 << 22;
 
-/// Assigns global IDs to exact records.
+/// Assigns global numbers to exact records.
 pub(super) trait Sink {
     fn text(&mut self, bytes: &[u8]) -> Result<u64>;
     /// A record of a fixed table. `Table::Lists` stands for the list itself.
-    fn record(&mut self, table: Table, record: &[u64]) -> Result<u64>;
+    fn record(&mut self, table: Table, record: &[Word]) -> Result<u64>;
     fn shape(&mut self, shape: &Shape) -> Result<u64>;
+    /// Called for the shape of each row before the first row.
+    fn uses(&mut self, _shape: u64) -> Result<()> {
+        Ok(())
+    }
     /// The rank and operands of a row.
     fn row(&mut self, shape: u64, record: &[u64]) -> Result<u64>;
 }
 
-/// The global IDs of a unit's records.
+/// The global numbers of a unit's records.
 pub(super) struct Global {
     /// By table and position in the unit.
     ids: Vec<Vec<u64>>,
@@ -48,17 +62,13 @@ impl Global {
     fn get(&self, table: Table, at: u64) -> u64 {
         self.ids[table as usize][at as usize]
     }
-
-    fn list(&self, table: Table, positions: &[u64]) -> Vec<u64> {
-        positions.iter().map(|&at| self.get(table, at)).collect()
-    }
 }
 
-/// What the writer knows about the shapes of one worker.
+/// The shapes of one worker, with the table of each operand.
 #[derive(Default)]
 pub(super) struct WorkerShapes(Vec<(u64, Vec<Option<Table>>)>);
 
-/// Fill in the global IDs of a unit's records, in the unit's own order.
+/// Number a unit's records, in the unit's own order.
 pub(super) fn resolve(
     unit: &Unit,
     shapes: &mut WorkerShapes,
@@ -76,10 +86,9 @@ pub(super) fn resolve(
     for (table, words) in unit.records() {
         record.clear();
         record.extend(words.iter().map(|word| match *word {
-            Word::Plain(value) => value,
-            Word::Ref(table, at) => global.get(table, at),
-            // The addition only wraps for fingerprints.
-            Word::Optional(table, at) => at.map_or(0, |at| global.get(table, at).wrapping_add(1)),
+            Word::Plain(value) => Word::Plain(value),
+            Word::Ref(table, at) => Word::Ref(table, global.get(table, at)),
+            Word::Optional(table, at) => Word::Optional(table, at.map(|at| global.get(table, at))),
         }));
         let id = sink.record(table, &record)?;
         global.ids[table as usize].push(id);
@@ -88,7 +97,11 @@ pub(super) fn resolve(
         let tables = shape.fields.iter().map(|(_, kind, _)| kind.table());
         shapes.0.push((sink.shape(shape)?, tables.collect()));
     }
+    for &shape in &unit.row_shapes {
+        sink.uses(shapes.0[shape].0)?;
+    }
     let mut operands = &unit.operands[..];
+    let mut record = Vec::new();
     for &shape in &unit.row_shapes {
         let (id, tables) = &shapes.0[shape];
         let (row, rest) = operands.split_at(1 + tables.len());
@@ -106,210 +119,208 @@ pub(super) fn resolve(
     Ok(global)
 }
 
-pub(super) fn varint(out: &mut Vec<u8>, mut value: u64) {
-    while value >= 0x80 {
-        out.push(value as u8 | 0x80);
-        value >>= 7;
-    }
-    out.push(value as u8);
+/// The codes of a word: zero for a number, and otherwise the table that the
+/// word refers to. An empty optional reference is the number zero.
+const REF: u8 = 1;
+const OPTIONAL: u8 = 1 + FIXED_TABLES as u8;
+const _: () = assert!(FIXED_TABLES < 128);
+
+/// Lists are the only records in which the same field can be a number or a
+/// reference. The codes keep such lists apart until all IDs are known.
+fn put_word(out: &mut Vec<u8>, word: Word) {
+    let (code, value) = match word {
+        Word::Plain(value) => (0, value),
+        Word::Ref(table, id) => (REF + table as u8, id),
+        Word::Optional(_, None) => (0, 0),
+        Word::Optional(table, Some(id)) => (OPTIONAL + table as u8, id),
+    };
+    out.push(code);
+    varint(out, value);
 }
 
-fn parse(bytes: &mut &[u8]) -> Result<u64> {
-    let mut value = 0;
-    for shift in (0..64).step_by(7) {
-        let (&byte, rest) = bytes.split_first().ok_or_eyre("truncated scratch file")?;
-        *bytes = rest;
-        value |= u64::from(byte & 0x7f) << shift;
-        if byte < 0x80 {
-            return Ok(value);
-        }
-    }
-    eyre::bail!("invalid integer in scratch file")
+/// Shapes by first sight. There are few, so one lock is enough.
+#[derive(Default)]
+struct KnownShapes {
+    handles: FxHashMap<Shape, u64>,
+    entries: Vec<Arc<KnownShape>>,
 }
 
-/// Exact copies of frequently reused short frames avoid random disk reads into
-/// the older part of a library. A miss always uses the full index.
-#[derive(Clone)]
-struct Cached {
-    id: u64,
-    len: u8,
-    key: [u8; 55],
+struct KnownShape {
+    shape: Shape,
+    /// The earliest use, as a position.
+    first: Mutex<u64>,
+    /// Handles of the rule name and the field names.
+    rule: u64,
+    names: Vec<u64>,
 }
 
-struct Spool {
-    file: File,
-    tail: Vec<u8>,
-    /// File offset of the tail.
-    flushed: u64,
-    index: Index,
-    cache: Vec<Cached>,
-    scratch: Vec<u8>,
-}
-
-impl Spool {
-    fn new(dir: &Path) -> Result<Self> {
-        Ok(Self {
-            file: super::index::unnamed_file(dir)?,
-            // The index reserves position zero.
-            tail: vec![0],
-            flushed: 0,
-            index: Index::new(dir)?,
-            cache: Vec::new(),
-            scratch: Vec::new(),
-        })
-    }
-
-    fn append(&mut self, key: &[u8], id: u64) -> Result<u64> {
-        let at = self.flushed + self.tail.len() as u64;
-        self.tail.extend_from_slice(key);
-        varint(&mut self.tail, id);
-        if self.tail.len() >= TAIL {
-            self.flush()?;
-        }
-        Ok(at)
-    }
-
-    fn flush(&mut self) -> Result<()> {
-        self.file
-            .write_all_at(&self.tail, self.flushed)
-            .wrap_err("cannot write the scratch file")?;
-        self.flushed += self.tail.len() as u64;
-        self.tail.clear();
-        Ok(())
-    }
-
-    /// The ID of the frame at `at` if it has exactly this key. Frames never
-    /// straddle the start of the tail.
-    fn matches(&mut self, at: u64, key: &[u8]) -> Result<Option<u64>> {
-        let mut rest = if at >= self.flushed {
-            &self.tail[(at - self.flushed) as usize..]
-        } else {
-            let n = (self.flushed - at).min((key.len() + MAX_VARINT) as u64) as usize;
-            self.scratch.resize(n, 0);
-            self.file.read_exact_at(&mut self.scratch, at)?;
-            &self.scratch[..]
-        };
-        // The key includes its length, so no key is a prefix of another.
-        match rest.split_off(..key.len()) {
-            Some(found) if found == key => Ok(Some(parse(&mut rest)?)),
-            _ => Ok(None),
-        }
-    }
-
-    /// The ID of an exact frame, which is `next` if it is new.
-    fn intern(&mut self, key: &[u8], next: u64) -> Result<(u64, bool)> {
-        let mut h = FxHasher::default();
-        h.write(key);
-        self.probe(h.finish(), key, next)
-    }
-
-    fn probe(&mut self, mut hash: u64, key: &[u8], next: u64) -> Result<(u64, bool)> {
-        const SLOTS: usize = 1 << 18;
-        let slot = hash as usize & (SLOTS - 1);
-        if let Some(hit) = self.cache.get(slot) {
-            if hit.key[..hit.len as usize] == *key {
-                return Ok((hit.id, false));
-            }
-        }
-        while let Some(at) = self.index.get(hash) {
-            if let Some(id) = self.matches(at, key)? {
-                // Recent frames are already in memory.
-                if at < self.flushed && key.len() <= 55 {
-                    if self.cache.is_empty() {
-                        let empty = Cached {
-                            id: 0,
-                            len: 0,
-                            key: [0; 55],
-                        };
-                        self.cache.resize(SLOTS, empty);
-                    }
-                    let hit = &mut self.cache[slot];
-                    hit.id = id;
-                    hit.len = key.len() as u8;
-                    hit.key[..key.len()].copy_from_slice(key);
-                }
-                return Ok((id, false));
-            }
-            hash = hash.wrapping_add(1);
-        }
-        let at = self.append(key, next)?;
-        self.index.insert(hash, at)?;
-        Ok((next, true))
-    }
-}
-
+/// The records of all units. Each recording thread adds units through its own
+/// [`Worker`].
 pub(super) struct Interner {
-    spool: Spool,
-    /// By `TableId`. Sizes and largest values so far.
-    tables: Vec<TableSpec>,
-    /// Position of each shape, by first use.
-    known: FxHashMap<Shape, u64>,
-    /// Rule name and first field.
-    shapes: Vec<[u64; 2]>,
-    shape_fields: Vec<[u64; 3]>,
-    /// One plus the admitting unit of each symbol.
-    symbol_units: Vec<u64>,
-    /// First node and size of each group of mutually dependent nodes.
-    groups: Vec<[u64; 2]>,
-    units: u64,
-    key: Vec<u8>,
-    payload: Vec<u8>,
-}
-
-fn grow(max: &mut u64, value: u64) {
-    *max = (*max).max(value);
+    exact: Exact,
+    handles: Handles,
+    shapes: Mutex<KnownShapes>,
+    stage: Stage,
+    /// Usually `PIECE`.
+    piece: usize,
 }
 
 impl Interner {
-    /// Scratch files are unnamed files in `dir`.
-    pub fn new(dir: &Path) -> Result<Self> {
+    /// Scratch files are unnamed files in `dir`. The index keeps up to `memory`
+    /// bytes in RAM before it uses them too.
+    pub fn new(dir: &Path, memory: u64) -> Result<Self> {
+        Self::with_piece(dir, memory, PIECE)
+    }
+
+    /// The file does not depend on `piece`.
+    fn with_piece(dir: &Path, memory: u64, piece: usize) -> Result<Self> {
         Ok(Self {
-            spool: Spool::new(dir)?,
-            tables: Table::ALL
-                .iter()
-                .map(|table| TableSpec {
-                    count: 0,
-                    max: vec![0; table.fields().len()],
-                })
-                .collect(),
-            known: FxHashMap::default(),
-            shapes: Vec::new(),
-            shape_fields: Vec::new(),
-            symbol_units: Vec::new(),
-            groups: Vec::new(),
-            units: 0,
-            key: Vec::new(),
-            payload: Vec::new(),
+            exact: Exact::new(dir, memory)?,
+            handles: Handles::new(dir),
+            shapes: Mutex::default(),
+            stage: Stage::new(dir)?,
+            piece,
         })
     }
 
-    fn frame(&mut self, tag: usize) {
+    /// Access for one thread. A worker takes the units of one `encode::Shapes`,
+    /// in the order in which they were encoded.
+    pub fn worker(&self) -> Worker<'_> {
+        Worker {
+            interner: self,
+            exact: self.exact.worker(),
+            reserves: vec![0..0; ROWS + 1],
+            known: WorkerShapes::default(),
+            shapes: Vec::new(),
+            unit: 0,
+            next: 0,
+            records: Pending::new(Part::Records),
+            lists: Pending::new(Part::Lists),
+            buffer: Buffer::default(),
+            payload: Vec::new(),
+            key: Vec::new(),
+        }
+    }
+
+    /// Lay out the file and move every record to its table. The units must be
+    /// `0..n` and their workers finished.
+    pub fn finish(self, file: File, input_sha256: [u8; 32], threads: usize) -> Result<Stats> {
+        finish::finish(self, file, input_sha256, threads)
+    }
+}
+
+/// Records of the current unit that were the first of their kind so far. The
+/// head has a few integers for each one and the body its content.
+struct Pending {
+    part: Part,
+    head: Vec<u8>,
+    body: Vec<u8>,
+    /// Position of the first record and of the last one.
+    first: u64,
+    last: u64,
+    /// The last handle of each kind.
+    handles: [u64; ROWS + 1],
+}
+
+impl Pending {
+    fn new(part: Part) -> Self {
+        Self {
+            part,
+            head: Vec::new(),
+            body: Vec::new(),
+            first: 0,
+            last: 0,
+            handles: [0; ROWS + 1],
+        }
+    }
+
+    fn cut(&mut self, unit: u64, buffer: &mut Buffer, stage: &Stage) -> Result<()> {
+        if self.head.is_empty() {
+            return Ok(());
+        }
+        self.handles = [0; ROWS + 1];
+        let place = (unit, self.part, self.first);
+        buffer.add(stage, place, &mut self.head, &mut self.body)
+    }
+}
+
+/// How many nodes a record adds, and how many premises in total.
+#[derive(Clone, Copy)]
+struct Size {
+    nodes: u64,
+    premises: u64,
+}
+
+pub(super) struct Worker<'a> {
+    interner: &'a Interner,
+    exact: ExactWorker<'a>,
+    /// Unused handles of each kind.
+    reserves: Vec<Range<u64>>,
+    known: WorkerShapes,
+    /// By handle. The last unit that used the shape is one plus the unit.
+    shapes: Vec<Option<(Arc<KnownShape>, u64)>>,
+    unit: u64,
+    /// Position of the next record in the unit.
+    next: u64,
+    records: Pending,
+    lists: Pending,
+    buffer: Buffer,
+    payload: Vec<u8>,
+    key: Vec<u8>,
+}
+
+impl Worker<'_> {
+    fn position(&self) -> u64 {
+        self.unit << UNIT_SHIFT | self.next
+    }
+
+    /// The handle of the payload as a record with this tag, which is a table
+    /// or `FIXED_TABLES` and a shape.
+    fn handle(&mut self, tag: usize, count: u64) -> Result<u64> {
         self.key.clear();
         varint(&mut self.key, tag as u64);
         varint(&mut self.key, self.payload.len() as u64);
         self.key.extend_from_slice(&self.payload);
+        let handles = &self.interner.handles;
+        let reserve = &mut self.reserves[kind(tag)];
+        let new = || handles.allocate(reserve, count);
+        Ok(self.exact.intern(&self.key, new)?.0)
     }
 
-    /// Frame the payload and intern it in the table with index `tag`.
-    fn payload(&mut self, tag: usize) -> Result<(u64, bool)> {
-        self.frame(tag);
-        let found = self.spool.intern(&self.key, self.tables[tag].count)?;
-        self.tables[tag].count += u64::from(found.1);
-        Ok(found)
-    }
-
-    fn tagged(&mut self, tag: usize, record: &[u64]) -> Result<u64> {
-        self.payload.clear();
-        for &value in record {
-            varint(&mut self.payload, value);
+    /// The same, and use the record at the next position.
+    fn intern(&mut self, tag: usize, size: Option<Size>) -> Result<u64> {
+        let handle = self.handle(tag, size.map_or(1, |size| size.nodes))?;
+        let position = self.position();
+        self.next += 1;
+        let kind = kind(tag);
+        if !self.interner.handles.claim(handle, position)? {
+            return Ok(handle);
         }
-        let found = self.payload(tag)?;
-        if found.1 {
-            for (max, &value) in self.tables[tag].max.iter_mut().zip(record) {
-                grow(max, value);
+        let pending = match tag == Table::Lists as usize {
+            true => &mut self.lists,
+            false => &mut self.records,
+        };
+        let at = self.next - 1;
+        if pending.head.is_empty() {
+            pending.first = at;
+            pending.last = at;
+        }
+        varint(&mut pending.head, tag as u64);
+        varint(&mut pending.head, at - pending.last);
+        pending.last = at;
+        delta(&mut pending.head, &mut pending.handles[kind], handle);
+        varint(&mut pending.head, self.payload.len() as u64);
+        if let Some(size) = size {
+            varint(&mut pending.head, size.premises);
+            if tag == Table::Groups as usize {
+                varint(&mut pending.head, size.nodes);
             }
         }
-        Ok(found.0)
+        pending.body.extend_from_slice(&self.payload);
+        if pending.head.len() + pending.body.len() >= self.interner.piece {
+            pending.cut(self.unit, &mut self.buffer, &self.interner.stage)?;
+        }
+        Ok(handle)
     }
 
     /// Intern rows that depend on each other, or a single row. A group is
@@ -322,18 +333,19 @@ impl Interner {
         nodes: &mut [u64],
         named: &mut FxHashSet<u64>,
     ) -> Result<()> {
-        let mut premises = Vec::new();
         let uses_itself = |row| {
             let own = Provider::Row(row);
             unit.premises.row(row).iter().any(|p| p.provider == own)
         };
         let mutual = group.len() > 1 || uses_itself(group[0]);
+        let mut size = Size {
+            nodes: group.len() as u64,
+            premises: 0,
+        };
         self.payload.clear();
-        if mutual {
-            varint(&mut self.payload, group.len() as u64);
-        }
         for &row in group {
             let edges = unit.premises.row(row);
+            size.premises += edges.len() as u64;
             varint(&mut self.payload, global.rows[row]);
             if mutual {
                 varint(&mut self.payload, edges.len() as u64);
@@ -351,62 +363,47 @@ impl Interner {
                         }
                     },
                 };
-                let premise = [premise.slot.code(), origin.code(), source];
-                for value in premise {
+                for value in [premise.slot.code(), origin.code(), source] {
                     varint(&mut self.payload, value);
                 }
-                premises.push(premise);
             }
         }
         let table = match mutual {
             true => Table::Groups,
             false => Table::Nodes,
         };
-        self.frame(table as usize);
-        let next = self.tables[Table::Nodes as usize].count;
-        let (first, fresh) = self.spool.intern(&self.key, next)?;
-        for (id, &row) in (first..).zip(group) {
-            nodes[row] = id;
-        }
-        if fresh {
-            let count = group.len() as u64;
-            self.tables[Table::Nodes as usize].count += count;
-            let table = &mut self.tables[Table::Premises as usize];
-            table.count += premises.len() as u64;
-            for premise in &mut premises {
-                if premise[1] == Origin::Group.code() {
-                    premise[2] += first;
-                }
-                for (max, &value) in table.max.iter_mut().zip(&*premise) {
-                    grow(max, value);
-                }
-            }
-            if mutual {
-                self.groups.push([first, count]);
-            }
+        let first = self.intern(table as usize, Some(size))?;
+        for (handle, &row) in (first..).zip(group) {
+            nodes[row] = handle;
         }
         Ok(())
     }
 
-    /// Add the next unit. Its nodes are interned providers first.
-    pub fn unit(&mut self, names: &[String], unit: &Unit, shapes: &mut WorkerShapes) -> Result<()> {
+    /// Add a unit. Each one is added once, by any worker at any time. After an
+    /// error the graph cannot be finished.
+    pub fn unit(&mut self, i: usize, names: &[String], unit: &Unit) -> Result<()> {
+        ensure!(i < MAX_UNITS, "too many units");
+        self.unit = i as u64;
+        self.next = 0;
         let names = names
             .iter()
             .map(|name| self.text(name.as_bytes()))
             .collect::<Result<Vec<_>>>()?;
-        let global = resolve(unit, shapes, self)?;
+        let mut known = std::mem::take(&mut self.known);
+        let global = resolve(unit, &mut known, self);
+        self.known = known;
+        let global = global?;
         let mut nodes = vec![0; global.rows.len()];
         let mut named = FxHashSet::default();
         for group in unit.groups.iter() {
             self.group(group, unit, &global, &mut nodes, &mut named)?;
         }
+        ensure!(self.next >> UNIT_SHIFT == 0, "too many records in one unit");
         // One node of a group leads to all of them.
-        for group in unit.groups.iter() {
-            if group.iter().any(|&row| named.contains(&nodes[row])) {
-                named.extend(group.iter().map(|&row| nodes[row]));
-            } else {
-                named.extend(group[1..].iter().map(|&row| nodes[row]));
-            }
+        for group in unit.groups.iter().filter(|group| group.len() > 1) {
+            let used = group.iter().any(|&row| named.contains(&nodes[row]));
+            let rest = &group[usize::from(!used)..];
+            named.extend(rest.iter().map(|&row| nodes[row]));
         }
         let mut seen = FxHashSet::default();
         let roots: Vec<_> = nodes
@@ -414,416 +411,162 @@ impl Interner {
             .copied()
             .filter(|node| !named.contains(node) && seen.insert(*node))
             .collect();
-        self.units += 1;
-        for &symbol in &unit.admitted {
-            let symbol = global.get(Table::Symbols, symbol) as usize;
-            if self.symbol_units.len() <= symbol {
-                self.symbol_units.resize(symbol + 1, 0);
-            }
-            let owner = &mut self.symbol_units[symbol];
-            ensure!(*owner == 0, "two units admit the same symbol");
-            *owner = self.units;
+        drop((named, seen));
+
+        let stage = &self.interner.stage;
+        self.records.cut(self.unit, &mut self.buffer, stage)?;
+        self.lists.cut(self.unit, &mut self.buffer, stage)?;
+        let (mut head, mut body) = (Vec::new(), Vec::new());
+        // Most nodes take one to five bytes.
+        let size = self.interner.piece.div_ceil(4);
+        for (i, part) in nodes.chunks(size).enumerate() {
+            varint(&mut head, part.len() as u64);
+            put_handles(&mut body, part.iter().copied());
+            let place = (self.unit, Part::Nodes, (i * size) as u64);
+            self.buffer.add(stage, place, &mut head, &mut body)?;
         }
-        self.payload.clear();
-        for (table, values) in [
-            (Table::UnitNames, names),
-            (Table::UnitNodes, nodes),
-            (Table::UnitRoots, roots),
-            (
-                Table::UnitImports,
-                global.list(Table::Imports, &unit.imports),
-            ),
-            (
-                Table::UnitExports,
-                global.list(Table::Symbols, &unit.exports),
-            ),
-        ] {
-            self.unit_list(table, &values);
+        let symbols =
+            |positions: &[u64]| -> Vec<u64> { global.list(Table::Symbols, positions).collect() };
+        let imports: Vec<_> = global.list(Table::Imports, &unit.imports).collect();
+        for list in [&names, &roots, &imports, &symbols(&unit.exports)] {
+            varint(&mut head, list.len() as u64);
+            varint(&mut body, list.len() as u64);
+            put_handles(&mut body, list.iter().copied());
         }
+        let runs: usize = unit.stores.iter().map(|store| store.runs.len()).sum();
+        let objects: usize = unit.stores.iter().map(|store| store.objects.len()).sum();
+        varint(&mut head, runs as u64);
+        varint(&mut head, objects as u64);
         for (store, kind) in unit.stores.iter().zip(StoreKind::ALL) {
-            varint(&mut self.payload, store.providers);
-            grow(
-                &mut self.tables[Table::UnitStores as usize].max[0],
-                store.providers,
-            );
-            varint(&mut self.payload, store.runs.len() as u64);
-            let runs = &mut self.tables[Table::UnitRuns as usize];
-            runs.count += store.runs.len() as u64;
-            for run in &store.runs {
-                for (max, &value) in runs.max.iter_mut().zip(run) {
-                    varint(&mut self.payload, value);
-                    grow(max, value);
-                }
+            varint(&mut body, store.providers);
+            varint(&mut body, store.runs.len() as u64);
+            for &value in store.runs.iter().flatten() {
+                varint(&mut body, value);
             }
-            let objects = global.list(kind.table(), &store.objects);
-            self.unit_list(Table::UnitObjects, &objects);
+            varint(&mut body, store.objects.len() as u64);
+            put_handles(&mut body, global.list(kind.table(), &store.objects));
         }
-        self.frame(Table::Units as usize);
-        self.spool.append(&self.key, self.units - 1)?;
-        Ok(())
+        varint(&mut body, unit.admitted.len() as u64);
+        put_handles(&mut body, symbols(&unit.admitted).into_iter());
+        let place = (self.unit, Part::Unit, 0);
+        self.buffer.add(stage, place, &mut head, &mut body)
     }
 
-    fn unit_list(&mut self, table: Table, values: &[u64]) {
-        varint(&mut self.payload, values.len() as u64);
-        let table = &mut self.tables[table as usize];
-        table.count += values.len() as u64;
-        for &value in values {
-            varint(&mut self.payload, value);
-            grow(&mut table.max[0], value);
-        }
-    }
-
-    /// Lay out the file and move every record to its table.
-    pub fn finish(mut self, file: File, input_sha256: [u8; 32]) -> Result<Stats> {
-        let total = |tables: &[TableSpec], table: Table| tables[table as usize].count;
-        let mut first_row = Vec::with_capacity(self.shapes.len());
-        let mut rows = 0;
-        for table in &self.tables[FIXED_TABLES..] {
-            first_row.push(rows);
-            rows += table.count;
-        }
-        let shapes: Vec<_> = self
-            .shapes
-            .iter()
-            .zip(&first_row)
-            .map(|(&[rule, field], &row)| [rule, row, field])
-            .collect();
-        self.symbol_units
-            .resize(total(&self.tables, Table::Symbols) as usize, 0);
-        let nodes = total(&self.tables, Table::Nodes);
-        let stats = Stats {
-            units: self.units,
-            occurrences: total(&self.tables, Table::UnitNodes),
-            unique_rules: rows,
-            unique_nodes: nodes,
-            premises: total(&self.tables, Table::Premises),
-        };
-
-        // Sizes that follow from the others.
-        let end = |table| total(&self.tables, table);
-        let ends = [
-            Table::UnitNames,
-            Table::UnitNodes,
-            Table::UnitRoots,
-            Table::UnitImports,
-            Table::UnitExports,
-        ]
-        .map(end);
-        let derived = [
-            (Table::Texts, vec![end(Table::TextBytes)]),
-            (Table::Lists, vec![end(Table::ListItems)]),
-            (
-                Table::Nodes,
-                vec![rows.saturating_sub(1), end(Table::Premises)],
-            ),
-            (Table::Units, ends.to_vec()),
-        ];
-        let stores = [end(Table::UnitRuns), end(Table::UnitObjects)];
-        for (table, max) in derived {
-            let table = &mut self.tables[table as usize];
-            *table = TableSpec {
-                count: table.count + 1,
-                max,
-            };
-        }
-        self.tables[Table::Units as usize].count = self.units + 1;
-        let table = &mut self.tables[Table::UnitStores as usize];
-        table.count = self.units * 6 + 1;
-        table.max[1..].copy_from_slice(&stores);
-        self.columns(Table::Shapes, &shapes);
-        let fields = std::mem::take(&mut self.shape_fields);
-        self.columns(Table::ShapeFields, &fields);
-        let units: Vec<_> = self.symbol_units.iter().map(|&unit| [unit]).collect();
-        self.columns(Table::SymbolUnits, &units);
-        let groups = std::mem::take(&mut self.groups);
-        self.columns(Table::Groups, &groups);
-
-        self.spool.flush()?;
-        let Spool { file: input, .. } = self.spool;
-        let mut out = Writer::new(file, input_sha256, &self.tables)?;
-        for shape in &shapes {
-            out.push(Table::Shapes, shape)?;
-        }
-        for field in &fields {
-            out.push(Table::ShapeFields, field)?;
-        }
-        for unit in &units {
-            out.push(Table::SymbolUnits, unit)?;
-        }
-        for group in &groups {
-            out.push(Table::Groups, group)?;
-        }
-        Distribute {
-            out,
-            first_row,
-            text: 0,
-            item: 0,
-            node: 0,
-            premise: 0,
-            unit: [0; 5],
-            store: [0; 2],
-            record: Vec::new(),
-        }
-        .run(input)?;
-        Ok(stats)
-    }
-
-    fn columns<const N: usize>(&mut self, table: Table, records: &[[u64; N]]) {
-        let table = &mut self.tables[table as usize];
-        table.count = records.len() as u64;
-        for record in records {
-            for (max, &value) in table.max.iter_mut().zip(record) {
-                grow(max, value);
-            }
-        }
+    /// Write what is still buffered. A worker that is dropped without this
+    /// loses units, which `Interner::finish` reports.
+    pub fn finish(mut self) -> Result<()> {
+        self.buffer.flush(&self.interner.stage)
     }
 }
 
-impl Sink for Interner {
-    fn record(&mut self, table: Table, record: &[u64]) -> Result<u64> {
-        if table != Table::Lists {
-            debug_assert_eq!(record.len(), table.fields().len());
-            return self.tagged(table as usize, record);
+impl Global {
+    fn list<'a>(&'a self, table: Table, positions: &'a [u64]) -> impl Iterator<Item = u64> + 'a {
+        positions.iter().map(move |&at| self.get(table, at))
+    }
+}
+
+/// Neighbours in these lists often have neighbouring handles.
+fn put_handles(out: &mut Vec<u8>, handles: impl Iterator<Item = u64>) {
+    let mut last = 0;
+    for handle in handles {
+        delta(out, &mut last, handle);
+    }
+}
+
+/// The kind of records with this tag. Groups are nodes.
+fn kind(tag: usize) -> usize {
+    match tag == Table::Groups as usize {
+        true => Table::Nodes as usize,
+        false => tag.min(ROWS),
+    }
+}
+
+impl Sink for Worker<'_> {
+    fn text(&mut self, bytes: &[u8]) -> Result<u64> {
+        self.payload.clear();
+        self.payload.extend_from_slice(bytes);
+        self.intern(Table::Texts as usize, None)
+    }
+
+    fn record(&mut self, table: Table, record: &[Word]) -> Result<u64> {
+        debug_assert!(table == Table::Lists || record.len() == table.fields().len());
+        self.payload.clear();
+        for &word in record {
+            put_word(&mut self.payload, word);
         }
+        self.intern(table as usize, None)
+    }
+
+    fn shape(&mut self, shape: &Shape) -> Result<u64> {
+        // Only a use can claim the names, so this looks up their handles.
+        let mut names = Vec::with_capacity(shape.fields.len());
+        for name in std::iter::once(&shape.rule).chain(shape.fields.iter().map(|f| &f.0)) {
+            self.payload.clear();
+            self.payload.extend_from_slice(name.as_bytes());
+            names.push(self.handle(Table::Texts as usize, 1)?);
+        }
+        let mut known = lock(&self.interner.shapes)?;
+        let next = known.entries.len() as u64;
+        let id = *known.handles.entry(shape.clone()).or_insert(next);
+        if id == next {
+            known.entries.push(Arc::new(KnownShape {
+                shape: shape.clone(),
+                first: Mutex::new(u64::MAX),
+                rule: names.remove(0),
+                names,
+            }));
+        }
+        let entry = known.entries[id as usize].clone();
+        drop(known);
+        let at = id as usize;
+        if self.shapes.len() <= at {
+            self.shapes.resize(at + 1, None);
+        }
+        self.shapes[at] = Some((entry, 0));
+        Ok(id)
+    }
+
+    /// The first unit that uses a shape is also the first to use its names, if
+    /// no earlier record does. A unit that only looks like the first claims
+    /// them at a later position than the real one.
+    fn uses(&mut self, shape: u64) -> Result<()> {
+        let unit = self.unit + 1;
+        let Some(Some((known, last))) = self.shapes.get_mut(shape as usize) else {
+            return Err(eyre!("unknown shape"));
+        };
+        if std::mem::replace(last, unit) == unit {
+            return Ok(());
+        }
+        let known = known.clone();
+        let position = self.position();
+        self.next += 1;
+        {
+            let mut first = lock(&known.first)?;
+            if *first <= position {
+                return Ok(());
+            }
+            *first = position;
+        }
+        self.text(known.shape.rule.as_bytes())?;
+        for (name, ..) in &known.shape.fields {
+            self.text(name.as_bytes())?;
+        }
+        Ok(())
+    }
+
+    fn row(&mut self, shape: u64, record: &[u64]) -> Result<u64> {
         self.payload.clear();
         for &value in record {
             varint(&mut self.payload, value);
         }
-        let (id, fresh) = self.payload(table as usize)?;
-        if fresh {
-            let items = &mut self.tables[Table::ListItems as usize];
-            items.count += record.len() as u64;
-            for &value in record {
-                grow(&mut items.max[0], value);
-            }
-        }
-        Ok(id)
-    }
-
-    fn text(&mut self, bytes: &[u8]) -> Result<u64> {
-        self.payload.clear();
-        self.payload.extend_from_slice(bytes);
-        let (id, fresh) = self.payload(Table::Texts as usize)?;
-        if fresh {
-            let table = &mut self.tables[Table::TextBytes as usize];
-            table.count += bytes.len() as u64;
-            table.max[0] = 255;
-        }
-        Ok(id)
-    }
-
-    fn shape(&mut self, shape: &Shape) -> Result<u64> {
-        if let Some(&id) = self.known.get(shape) {
-            return Ok(id);
-        }
-        let id = self.shapes.len() as u64;
-        ensure!(id >> SHAPE_BITS == 0, "too many rule shapes");
-        let rule = self.text(shape.rule.as_bytes())?;
-        self.shapes.push([rule, self.shape_fields.len() as u64]);
-        for (name, kind, premise) in &shape.fields {
-            let name = self.text(name.as_bytes())?;
-            self.shape_fields
-                .push([name, kind.code(), u64::from(*premise)]);
-        }
-        self.tables.push(TableSpec {
-            count: 0,
-            max: vec![0; 1 + shape.fields.len()],
-        });
-        self.known.insert(shape.clone(), id);
-        Ok(id)
-    }
-
-    fn row(&mut self, shape: u64, record: &[u64]) -> Result<u64> {
-        let index = self.tagged(FIXED_TABLES + shape as usize, record)?;
-        ensure!(index >> INDEX_BITS == 0, "too many rows of one shape");
-        Ok(shape << INDEX_BITS | index)
+        self.intern(FIXED_TABLES + shape as usize, None)
     }
 }
 
-/// The final pass, with the number of variable-size items written so far.
-struct Distribute {
-    out: Writer,
-    first_row: Vec<u64>,
-    text: u64,
-    item: u64,
-    node: u64,
-    premise: u64,
-    unit: [u64; 5],
-    store: [u64; 2],
-    record: Vec<u64>,
-}
-
-impl Distribute {
-    fn run(mut self, input: File) -> Result<()> {
-        let mut input = Frames::new(input)?;
-        while let Some(tag) = input.next()? {
-            self.frame(tag, &input.payload)?;
-        }
-        self.out.push(Table::Texts, &[self.text])?;
-        self.out.push(Table::Lists, &[self.item])?;
-        self.out.push(Table::Nodes, &[0, self.premise])?;
-        self.out.push(Table::Units, &self.unit)?;
-        let [run, object] = self.store;
-        self.out.push(Table::UnitStores, &[0, run, object])?;
-        self.out.finish()?;
-        Ok(())
-    }
-
-    fn frame(&mut self, tag: usize, mut payload: &[u8]) -> Result<()> {
-        if tag == Table::Texts as usize {
-            self.out.push(Table::Texts, &[self.text])?;
-            self.out.push_bytes(payload)?;
-            self.text += payload.len() as u64;
-            return Ok(());
-        }
-        if tag == Table::Units as usize {
-            return self.unit(payload);
-        }
-        self.record.clear();
-        while !payload.is_empty() {
-            self.record.push(parse(&mut payload)?);
-        }
-        if tag == Table::Lists as usize {
-            self.out.push(Table::Lists, &[self.item])?;
-            for &value in &self.record {
-                self.out.push(Table::ListItems, &[value])?;
-            }
-            self.item += self.record.len() as u64;
-        } else if tag == Table::Nodes as usize {
-            let record = std::mem::take(&mut self.record);
-            let (&row, premises) = record.split_first().ok_or_eyre("missing row")?;
-            self.node(row, premises, self.node)?;
-            self.record = record;
-        } else if tag == Table::Groups as usize {
-            let record = std::mem::take(&mut self.record);
-            let first = self.node;
-            let mut rest = &record[1..];
-            while let [row, count, tail @ ..] = rest {
-                let (premises, tail) = tail.split_at(*count as usize * 3);
-                self.node(*row, premises, first)?;
-                rest = tail;
-            }
-            self.record = record;
-        } else {
-            let table = match tag.checked_sub(FIXED_TABLES) {
-                Some(shape) => TableId::Rows(shape),
-                None => Table::ALL[tag].into(),
-            };
-            self.out.push(table, &self.record)?;
-        }
-        Ok(())
-    }
-
-    /// Write one node of the group that starts at `first`.
-    fn node(&mut self, row: u64, premises: &[u64], first: u64) -> Result<()> {
-        let row = self.first_row[(row >> INDEX_BITS) as usize] + (row & ((1 << INDEX_BITS) - 1));
-        self.out.push(Table::Nodes, &[row, self.premise])?;
-        self.node += 1;
-        for premise in premises.as_chunks::<3>().0 {
-            let mut premise = *premise;
-            if premise[1] == Origin::Group.code() {
-                premise[2] += first;
-            }
-            self.out.push(Table::Premises, &premise)?;
-            self.premise += 1;
-        }
-        Ok(())
-    }
-
-    fn unit(&mut self, mut payload: &[u8]) -> Result<()> {
-        let payload = &mut payload;
-        self.out.push(Table::Units, &self.unit)?;
-        for (at, table) in self.unit.iter_mut().zip([
-            Table::UnitNames,
-            Table::UnitNodes,
-            Table::UnitRoots,
-            Table::UnitImports,
-            Table::UnitExports,
-        ]) {
-            let count = parse(payload)?;
-            for _ in 0..count {
-                self.out.push(table, &[parse(payload)?])?;
-            }
-            *at += count;
-        }
-        for _ in StoreKind::ALL {
-            let [run, object] = &mut self.store;
-            let providers = parse(payload)?;
-            self.out
-                .push(Table::UnitStores, &[providers, *run, *object])?;
-            let count = parse(payload)?;
-            for _ in 0..count {
-                let run = [parse(payload)?, parse(payload)?, parse(payload)?];
-                self.out.push(Table::UnitRuns, &run)?;
-            }
-            *run += count;
-            let count = parse(payload)?;
-            for _ in 0..count {
-                self.out.push(Table::UnitObjects, &[parse(payload)?])?;
-            }
-            *object += count;
-        }
-        ensure!(payload.is_empty(), "extra unit data in scratch file");
-        Ok(())
-    }
-}
-
-/// Reads the scratch file once and gives its space back on the way, so that
-/// scratch and output together stay close to the size of the larger one.
-struct Frames {
-    input: BufReader<File>,
-    at: u64,
-    released: u64,
-    payload: Vec<u8>,
-}
-
-impl Frames {
-    fn new(input: File) -> Result<Self> {
-        let mut input = BufReader::with_capacity(1 << 20, input);
-        std::io::Seek::rewind(&mut input)?;
-        std::io::Read::read_exact(&mut input, &mut [0])?;
-        Ok(Self {
-            input,
-            at: 1,
-            released: 0,
-            payload: Vec::new(),
-        })
-    }
-
-    fn integer(&mut self) -> Result<u64> {
-        let mut bytes = Vec::with_capacity(MAX_VARINT);
-        loop {
-            let byte = *self
-                .input
-                .fill_buf()?
-                .first()
-                .ok_or_eyre("truncated scratch file")?;
-            self.input.consume(1);
-            self.at += 1;
-            bytes.push(byte);
-            if byte < 0x80 {
-                return parse(&mut &bytes[..]);
-            }
-        }
-    }
-
-    /// The tag of the next frame, with its content in `payload`.
-    fn next(&mut self) -> Result<Option<usize>> {
-        if self.input.fill_buf()?.is_empty() {
-            return Ok(None);
-        }
-        let tag = self.integer()?;
-        let len = self.integer()?;
-        self.payload.resize(len as usize, 0);
-        std::io::Read::read_exact(&mut self.input, &mut self.payload)?;
-        self.at += len;
-        self.integer()?;
-        if self.at - self.released >= 1 << 28 {
-            super::index::release(self.input.get_ref(), self.released, self.at);
-            self.released = self.at;
-        }
-        Ok(Some(tag as usize))
-    }
+fn lock<T>(mutex: &Mutex<T>) -> Result<std::sync::MutexGuard<'_, T>> {
+    mutex
+        .lock()
+        .map_err(|_| eyre!("another registry worker panicked"))
 }
 
 /// Fingerprints in place of IDs, for estimates without an index.
@@ -845,8 +588,9 @@ impl Sink for Fingerprints {
     fn text(&mut self, bytes: &[u8]) -> Result<u64> {
         Ok(Self::hash(Table::Texts, bytes))
     }
-    fn record(&mut self, table: Table, record: &[u64]) -> Result<u64> {
-        Ok(Self::hash(table, record))
+    fn record(&mut self, table: Table, record: &[Word]) -> Result<u64> {
+        let values: Vec<_> = record.iter().map(|word| word.value()).collect();
+        Ok(Self::hash(table, &values[..]))
     }
     fn shape(&mut self, shape: &Shape) -> Result<u64> {
         Ok(Self::hash(Table::Shapes, shape))
@@ -859,65 +603,4 @@ impl Sink for Fingerprints {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn collisions_compare_bytes_before_and_after_spill() -> Result<()> {
-        let dir = std::env::temp_dir();
-        let mut s = Spool::new(&dir)?;
-        s.index = Index::with_file_bits(&dir, 9)?;
-        let mut next = 0;
-        let mut probe = |s: &mut Spool, hash: Option<u64>, key: &[u8]| -> Result<(u64, bool)> {
-            let found = match hash {
-                Some(hash) => s.probe(hash, key, next)?,
-                None => s.intern(key, next)?,
-            };
-            next += u64::from(found.1);
-            Ok(found)
-        };
-        let key = |text: &[u8]| {
-            let mut key = Vec::new();
-            varint(&mut key, text.len() as u64);
-            key.extend(text);
-            key
-        };
-        let [a, b] = [key(b"hello"), key(b"world")];
-        assert_eq!(probe(&mut s, Some(5), &a)?, (0, true));
-        assert_eq!(probe(&mut s, Some(5), &b)?, (1, true));
-        assert_eq!(probe(&mut s, Some(5), &a)?, (0, false));
-        for i in 0..100_000u32 {
-            let found = probe(&mut s, None, &key(&i.to_le_bytes()))?;
-            assert_eq!(found, (u64::from(i) + 2, true));
-        }
-        assert_eq!(s.index.file_backed(), 256);
-        s.flush()?;
-        // The second read of each comes from the cache.
-        for _ in 0..2 {
-            assert_eq!(probe(&mut s, Some(5), &b)?, (1, false));
-            assert_eq!(probe(&mut s, Some(5), &a)?, (0, false));
-        }
-        for text in [&b"another"[..], b"hel", &[0; 300]] {
-            assert!(probe(&mut s, Some(5), &key(text))?.1);
-        }
-        for i in 0..100_000u32 {
-            assert!(!probe(&mut s, None, &key(&i.to_le_bytes()))?.1);
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn integers_round_trip() -> Result<()> {
-        let mut bytes = Vec::new();
-        let values = [0, 1, 127, 128, 1 << 35, u64::MAX];
-        for value in values {
-            varint(&mut bytes, value);
-        }
-        let mut rest = &bytes[..];
-        for value in values {
-            assert_eq!(parse(&mut rest)?, value);
-        }
-        assert!(rest.is_empty() && parse(&mut rest).is_err());
-        Ok(())
-    }
-}
+mod tests;

@@ -1,7 +1,7 @@
 //! From a certificate to records that only need global IDs filled in.
 //!
 //! This part runs on the recording workers. References are positions among the
-//! unit's own records of a table, so the writer only has to look them up. A
+//! unit's own records of a table, so the interner only has to look them up. A
 //! symbol names a slot in expressions and rows, apart from the slot's opening,
 //! so equal public names agree across units whichever parts of the slot each
 //! one opens. Equal rows are equal rule instances, ranks included.
@@ -63,6 +63,17 @@ pub(super) enum Word {
     Optional(Table, Option<u64>),
 }
 use Word::{Optional, Plain, Ref};
+
+impl Word {
+    /// The integer that stands for it in a record.
+    pub fn value(self) -> u64 {
+        match self {
+            Plain(value) | Ref(_, value) => value,
+            // The addition only wraps for fingerprints.
+            Optional(_, value) => value.map_or(0, |value| value.wrapping_add(1)),
+        }
+    }
+}
 
 /// The fields that some rows of a rule have in common.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -236,10 +247,7 @@ impl Encoder {
         let mut h = FxHasher::default();
         h.write_usize(table as usize);
         for word in words {
-            h.write_u64(match *word {
-                Plain(n) | Ref(_, n) => n,
-                Optional(_, n) => n.map_or(0, |n| n + 1),
-            });
+            h.write_u64(word.value());
         }
         let mut hash = h.finish();
         loop {
