@@ -76,6 +76,6 @@ RAYON_NUM_THREADS=16 python3 scripts/prove-cuda-shards.py "$out/work" \
     --devices 0,1,2,3 --host-mib 184320 --recursive
 ```
 
-The launcher holds the parent lock, hard-links inputs into separate shard directories and collects verified K proofs. A hash of the proof key assigns each batch. Duplicate keys stay on one device. The layout can be uneven. Recursion runs on the first device after collection. The `cuda` feature alone supports K proofs. Use `cuda-recursion` for `--recursive`.
+The launcher holds the parent lock, hard-links inputs into separate shard directories and collects verified K proofs. Each distinct proof key is assigned in descending order of padded cell count to the least loaded shard. Duplicate keys stay together. The launcher reports estimated cells per shard. Rebuild the worker and update the launcher together so they agree on assignments. Recursion runs on the first device after collection. The `cuda` feature alone supports K proofs. Use `cuda-recursion` for `--recursive`.
 
 To exercise the same workflow on one card, pass `--devices 0 --shards 4`. This was tested on a single 5090, including a second run with identical proof hashes. Concurrent physical devices have not been benchmarked.

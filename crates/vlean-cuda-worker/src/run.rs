@@ -426,33 +426,31 @@ impl KernelRun {
     ) -> Result<Prepared> {
         let vk = &keys.vk;
         let t = JobTimings::default();
+        let (cert, measured) = match streamed {
+            Some(batch) => (batch.certificate, Some(batch.measured)),
+            None => (t.measure("input_read", || b.certificate(root))?, None),
+        };
+        let reference = (check && keys.programs.is_some())
+            .then(|| {
+                t.measure("reference", || {
+                    keys.circuit.compact_traces_owned(cert.clone(), vk)
+                })
+            })
+            .transpose()?;
+        // Keep both disk reads and the optional differential witness out of
+        // the first phase of the trace breakdown.
         let mut details = BTreeMap::new();
         let mut start = Instant::now();
-        let ranges = if check {
-            RangeTables::Host
-        } else {
-            RangeTables::Device
-        };
-        let mark = |phase| {
+        let mut mark = |phase| {
             let now = Instant::now();
             details.insert(phase, now.duration_since(start).as_secs_f64());
             start = now;
         };
         let traces = if let Some(programs) = keys.programs {
-            let (cert, measured) = match streamed {
-                Some(batch) => (batch.certificate, Some(batch.measured)),
-                None => (t.measure("input_read", || b.certificate(root))?, None),
-            };
-            let reference = check
-                .then(|| {
-                    t.measure("reference", || {
-                        keys.circuit.compact_traces_owned(cert.clone(), vk)
-                    })
-                })
-                .transpose()?;
             let inputs = t.measure("trace", || match measured {
                 Some(rows) => {
                     drop(cert);
+                    mark("release_certificate");
                     Ok(rows)
                 }
                 None => compact::build(&keys.circuit, programs, cert, vk, mark),
@@ -463,21 +461,18 @@ impl KernelRun {
                 shape: b.shape,
             }
         } else {
-            let traces = match streamed {
-                Some(accepted) => t.measure("trace", || {
-                    drop(accepted.measured);
-                    keys.circuit
-                        .compact_traces_profiled(accepted.certificate, vk, ranges, mark)
-                })?,
-                None => {
-                    let cert = t.measure("input_read", || b.certificate(root))?;
-                    let mut mark = mark;
-                    mark("input_read");
-                    t.measure("trace", || {
-                        keys.circuit.compact_traces_profiled(cert, vk, ranges, mark)
-                    })?
-                }
+            let ranges = if check {
+                RangeTables::Host
+            } else {
+                RangeTables::Device
             };
+            let traces = t.measure("trace", || {
+                if let Some(rows) = measured {
+                    drop(rows);
+                    mark("release_packed");
+                }
+                keys.circuit.compact_traces_profiled(cert, vk, ranges, mark)
+            })?;
             ensure!(
                 Shape::from_dimensions(vk, traces.dimensions()) == b.shape,
                 "trace shape differs from GPU plan"
