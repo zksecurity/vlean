@@ -121,9 +121,34 @@ We checked claims for the actual target declarations against their dependency-cl
 
 The coalgebra run covered 2,646 declarations, 4.99 billion padded cells and three K proofs. Its largest K contained 1,966,908,094 cells. Peak sampled device memory was 24,988 MiB. The planner and GPU worker together took 106.27 s and publication took 3.11 s. Other small acceptance checks ran on the machine during this test. Assembly and shape measurement across candidate batches consumed 43.28 s and 36.26 s respectively.
 
+### Mathlib with large terms
+
+We combined the first 10,000 units of the Lean 4.36 Mathlib export with six dependency closures, retaining each declaration once. The result had 16,476 declarations in 15,158 units. The registry contained 130,062,883 rule occurrences and 81,892,683 distinct rules across 15 partitions of up to 1,024 units. The two partitions starting at units 10,240 and 11,264 accounted for 16.49 billion of the 23.22 billion padded K cells.
+
+Both runs used the same RTX 5090, binary at `6edfee2e1`, prebuilt registry, 29,696 MiB device budget, 57,344 MiB host budget, 16 Rayon threads, lookahead and concurrent publication. Each produced 23 K, 23 Link and 23 Join proofs from an empty cache. The plans matched byte for byte and the publication root was `0c7f9fe62578306f1789ff4552397c1070acbc3d6bc3a7413b25342843a49c75`. The unmodified CPU verifier accepted eight named targets including `Coalgebra.TensorProduct.assoc._proof_2`, `Algebra.TensorProduct.map_ker` and `AlgebraicGeometry.Spec.sheafedSpaceMap_comp`. The allowlist contained `propext`, `Quot.sound` and `Classical.choice`. An additional incorrect address was rejected.
+
+| Planners | DAG through publication (s) | Planning (s) | Between batches (s) | Peak RSS (MiB) | Sampled GPU activity |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 239.25 | 221.88 | 190.36 | 20,825 | 8.8% |
+| 2 | 243.73 | 226.54 | 191.62 | 22,707 | 8.7% |
+
+These are single observations. Both peaked at 25,264 MiB sampled VRAM. The second planner supplied 12 of 14 later partitions. The two it missed were the two largest, which each needed five batches. Keep one planner by default.
+
+#### Why row count alone misses the limit
+
+The planner counts distinct DAG nodes with a bitset and estimates padded cells per node from the last fitting candidate. In the one-planner run, counting took 0.48 s. Preparing compact inputs and measuring table sizes took 118.42 s and replay took 144.90 s. These phases overlap. Five oversized candidates cost 56.77 s of sizing work, including assembly and copying. The final K proving calls summed to 17.09 s.
+
+For example, batches 17 and 12 had 5.45 and 6.27 million distinct nodes respectively. They expanded to 1.22 and 1.91 billion padded cells. Rules have different widths, some rules create multiple rows and admission rows can repeat. Grouped tables sum their member rows before rounding up to a power of two. Scope and axiom tables depend on generated requests, and the Poseidon2 height depends on distinct compression inputs. Lookup scratch space and interaction limits also affect admission.
+
+The subsequent planner change avoids retrying a nearly identical large candidate when the shortest extension of an accepted prefix already exceeds the revised row target. Host regression tests use the observed Init and Mathlib cut sequences. The timings above precede this change.
+
+#### Full Mathlib projection
+
+The independent recording census at `c18aace18` counted 8,725,622,822 occurrences across 722,128 units and 739,452 declarations. Scaling these two runs by occurrences gives 4.46 and 4.54 hours from a recorded DAG on the same host. This assumes comparable sharing, table mix, planning retries and throughput. It is a projection from one selected workload. Sixteen units in that census exceed eight million occurrences and the largest has 24,772,799. Their individual padded shapes have not been checked here. An oversized unit would stop the run.
+
 ## Remaining work
 
 - Reduce repeated decoding and assembly when testing neighboring cuts. Profile planner memory on whole libraries.
-- Measure parallel planning of independent partitions while retaining ordered placement and bounded host reservations.
+- Estimate grouped table heights from per-rule and per-store counts while scanning the DAG. Compare predicted and measured dimensions for large units before using the predictions to choose batch boundaries. Keep exact checks on the selected batch.
 - Measure simultaneous devices. On a five-batch Mathlib plan, largest-first scheduling assigned 722, 708, 705 and 1,073 million padded cells to four logical shards. The run on one GPU verified and preserved all 16 proof files on restart. Recursion still runs on one device.
 - A single oversized unit still aborts planning. Full Mathlib and RH throughput remain unmeasured.
