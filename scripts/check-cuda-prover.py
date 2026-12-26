@@ -35,6 +35,8 @@ def check(args, directory):
     subprocess.run([args.recorder, args.export, registry, "4",
                     "--partition-size", args.partition_size], check=True)
     env = os.environ.copy()
+    if args.early_publication:
+        env["VLEAN_GPU_EARLY_PUBLICATION"] = "1"
     if args.check_traces:
         env["VLEAN_GPU_EXPAND"] = "1"
         env["VLEAN_CHECK_DEVICE_TRACE"] = "1"
@@ -64,6 +66,7 @@ def check(args, directory):
         require(expected and not any(p.exists() for p in expected.values()),
                 "Expected an unproved GPU plan")
 
+    openings = []
     for fresh, name in [(True, "prove"), (False, "resume")]:
         log = directory / f"{name}.log"
         if not (args.stream and fresh):
@@ -80,6 +83,8 @@ def check(args, directory):
             event = json.loads(line)
             if event.get("event") == "stream_proofs":
                 waits.append(event)
+            if event.get("event") == "early_publication":
+                openings.append(event["declarations"])
             if event.get("event") == "device_witness" and event["checked"]:
                 checked.append(event["index"])
             if event.get("event") != "job":
@@ -131,6 +136,9 @@ def check(args, directory):
                                       args.export, "--output", publication], text=True)
     published = json.loads(output.splitlines()[-1])
     if args.stream:
+        if env.get("VLEAN_GPU_EARLY_PUBLICATION") == "1":
+            require(openings == [published["declarations"]],
+                    "Expected one early publication covering every declaration")
         require(streamed.read_bytes() == publication.read_bytes(),
                 "The streamed and standalone publications differ")
     address = subprocess.check_output(
@@ -164,6 +172,8 @@ def main():
     parser.add_argument("--host-mib", type=int, default=46080)
     parser.add_argument("--stream", action="store_true",
                         help="Pass certificates to the prover while planning, then resume offline")
+    parser.add_argument("--early-publication", action="store_true",
+                        help="Resolve openings during kernel proving and compare to offline publication")
     parser.add_argument("--no-certificates", action="store_true",
                         help="Stream without storing certificates and test proof-only resume")
     parser.add_argument("--check-traces", action="store_true",
@@ -172,6 +182,8 @@ def main():
                         help="Damage one proof in the fresh test directory and check recovery")
     parser.add_argument("--output", type=Path, help="Keep results in this new directory")
     args = parser.parse_args()
+    if args.early_publication and not args.stream:
+        parser.error("--early-publication requires --stream")
     if args.no_certificates and (not args.stream or args.check_repair):
         parser.error("--no-certificates requires --stream and is incompatible with --check-repair")
     if args.output:

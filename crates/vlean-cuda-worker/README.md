@@ -102,7 +102,7 @@ The worker holds the plan lock, verifies each proof on the host and uses atomic 
 
 ```sh
 CUDA_VISIBLE_DEVICES=0 python3 scripts/check-cuda-prover.py --check-traces --check-repair
-CUDA_VISIBLE_DEVICES=0 python3 scripts/check-cuda-prover.py --stream --check-traces --check-repair
+CUDA_VISIBLE_DEVICES=0 python3 scripts/check-cuda-prover.py --stream --early-publication --check-traces --check-repair
 CUDA_VISIBLE_DEVICES=0 python3 scripts/check-cuda-prover.py --stream --no-certificates --check-traces
 CUDA_ARCH=120 cargo test --release --locked -p vlean-cuda-worker --features cuda-recursion
 CUDA_ARCH=120 cargo clippy --release --locked -p vlean-cuda-worker \
@@ -110,7 +110,7 @@ CUDA_ARCH=120 cargo clippy --release --locked -p vlean-cuda-worker \
 cargo test --release --locked -p vlean-gpu-witness -p vlean-gpu-plan
 ```
 
-The script uses four PhaseA batches, checks every proof's reuse and hash, optionally damages one cache entry, then verifies a claim and tests a wrong address. Use `--cli` to point at a previously built verifier. The default worker expands every active K matrix on CUDA. `VLEAN_CHECK_DEVICE_TRACE=1` compares the cells, public values and Poseidon2 requests with an additional host witness. Leave it unset for timing. To diagnose a device mismatch, `VLEAN_GPU_EXPAND=0` builds ordinary tables on the host while keeping Poseidon2, range tables and proving on the GPU. There is no automatic fallback.
+With `--stream`, the script compares the streamed and standalone publications byte for byte. Add `--early-publication` to check that the worker resolved all openings during proving. The script uses four PhaseA batches, checks every proof's reuse and hash, optionally damages one cache entry, then verifies a claim and tests a wrong address. Use `--cli` to point at a previously built verifier. The default worker expands every active K matrix on CUDA. `VLEAN_CHECK_DEVICE_TRACE=1` compares the cells, public values and Poseidon2 requests with an additional host witness. Leave it unset for timing. To diagnose a device mismatch, `VLEAN_GPU_EXPAND=0` builds ordinary tables on the host while keeping Poseidon2, range tables and proving on the GPU. There is no automatic fallback.
 
 The worker emits JSON lines. `kernel_witness` measures host stages. `lookup_slots` reports the number of slots and bytes requested for each device lookup table, with a seed for each attempt. `device_witness` measures expansion and lookup assignment within upload. `poseidon_trace` and `range_trace` are part of upload. `cuda_kernel` and `cuda_recursion` report device allocations. Driver and pool reservations can raise the sampled VRAM peak. `cuda_run` covers the offline kernel stage, `cuda_stream` covers the combined planner and kernel stage and `cuda_recursion_run` covers recursion. Time the entire process to include CUDA startup.
 
