@@ -1,14 +1,15 @@
 //! The AIRs check all Poseidon2 computations and bindings independently of these witnesses.
 
 use eyre::{ensure, eyre, Result};
+use openvm_stark_backend::p3_maybe_rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use vlean_cert::{
-    inductive::interfaces, ArrayNode, Certificate, ExprNode, Field, Id, LevelNode, SlotKind,
-    SlotRole,
+    inductive::{interfaces, Families},
+    ArrayNode, Certificate, ExprNode, Field, Id, LevelNode, RuleInstance, SlotKind, SlotRole,
 };
 use vlean_hash::{self as hash, AddrInfo, Digest};
 
-use super::normalize::digest;
+use super::{normalize::digest, RULE_CHUNK};
 
 mod direct;
 pub use direct::DirectBlock;
@@ -32,6 +33,50 @@ pub struct Hashes<'a> {
     pub families: FxHashMap<(Id, u64), FamilyBlock>,
     pub interfaces: std::collections::BTreeMap<u64, interfaces::Group>,
     pub block_indices: FxHashMap<(Id, Id), Option<u64>>,
+    /// The rules that [`is_read`] selects, with their positions, in certificate order.
+    rules: Vec<(usize, &'a RuleInstance)>,
+}
+
+/// Fewest nodes hashed by one task.
+const PARALLEL_NODES: usize = 64;
+
+/// The digest of a node, and what else its computation determines.
+struct Combined {
+    digest: Digest,
+    /// Of an address.
+    declaration: Option<AddrInfo>,
+    /// Of a level list.
+    chains: Vec<LevelChain>,
+}
+
+/// An entry of [`Hashes::chains`].
+type LevelChain = ((Id, u64), (Digest, Digest));
+
+impl From<Digest> for Combined {
+    fn from(digest: Digest) -> Self {
+        Self {
+            digest,
+            declaration: None,
+            chains: vec![],
+        }
+    }
+}
+
+/// Whether [`Hashes`] reads the rows of a rule, apart from the family members.
+fn is_read(rule: &str) -> bool {
+    matches!(
+        rule,
+        "digest"
+            | "ldigest"
+            | "ladigest"
+            | "bldigest"
+            | "adm-empty"
+            | "adm-direct"
+            | "adm-direct-prop"
+            | "adm-family-block"
+            | "ctor-field"
+    ) || rule.starts_with("np-seal-")
+        || rule.starts_with("red-iota")
 }
 
 pub struct FamilyBlock {
@@ -54,7 +99,7 @@ pub struct FamilyState {
     pub flags: [bool; 3],
 }
 
-fn rule_id(row: &vlean_cert::RuleInstance, key: &str) -> Id {
+fn rule_id(row: &RuleInstance, key: &str) -> Id {
     match row.fields[key] {
         Field::Integer(id) => id,
         _ => unreachable!("normalized family field"),
@@ -62,10 +107,18 @@ fn rule_id(row: &vlean_cert::RuleInstance, key: &str) -> Id {
 }
 
 /// A published nested member: slot, block root, role, `i`, `j`, and its publication row.
-type NestedMember<'a> = (Id, Digest, u64, u64, u64, &'a vlean_cert::RuleInstance);
+type NestedMember<'a> = (Id, Digest, u64, u64, u64, &'a RuleInstance);
 
 impl<'a> Hashes<'a> {
     pub fn build(cert: &'a Certificate) -> Result<Self> {
+        let select = || -> Vec<_> {
+            let rules = cert.rules.par_iter().with_min_len(RULE_CHUNK).enumerate();
+            rules.filter(|(_, row)| is_read(&row.rule)).collect()
+        };
+        let (interfaces, (rules, families)) = join(
+            || interfaces::groups(cert, &interfaces::Stores::new(cert)?),
+            || join(select, || Families::new(&cert.rules)),
+        );
         let mut roots = Vec::new();
         roots.extend(
             cert.stores
@@ -99,7 +152,7 @@ impl<'a> Hashes<'a> {
             }
         }
         let mut empty_blocks = Vec::new();
-        for rule in &cert.rules {
+        for &(_, rule) in &rules {
             let (key, node): (_, fn(Id) -> Node) = match rule.rule.as_str() {
                 "digest" => ("e", Node::Expr),
                 "ldigest" => ("l", Node::Level),
@@ -141,7 +194,8 @@ impl<'a> Hashes<'a> {
             direct: Vec::new(),
             families: FxHashMap::default(),
             block_indices: FxHashMap::default(),
-            interfaces: interfaces::groups(cert, &interfaces::Stores::new(cert)?)?,
+            interfaces: interfaces?,
+            rules,
         };
         for &(c, r, rank) in &empty_blocks {
             let slot = &cert.slots.rows[c as usize].node;
@@ -205,7 +259,7 @@ impl<'a> Hashes<'a> {
         // A nested member's address is a claim of its publication row, checked by the AIR against
         // the root that the seal authenticates. Seed them before any digest that may mention them.
         hashes.seed_nested()?;
-        for row in &cert.rules {
+        for &(_, row) in &hashes.rules {
             match row.rule.as_str() {
                 // The nested specification fold reads each member type's block-relative digest
                 // and axiom set (`np-seal-spec-ctor-*`, `docs/nested-public/seal.md`).
@@ -222,10 +276,10 @@ impl<'a> Hashes<'a> {
                 _ => (),
             }
         }
-        let mut direct_rows: Vec<_> = cert
+        let mut direct_rows: Vec<_> = hashes
             .rules
             .iter()
-            .enumerate()
+            .copied()
             .filter(|(_, row)| {
                 matches!(
                     row.rule.as_str(),
@@ -236,7 +290,8 @@ impl<'a> Hashes<'a> {
         direct_rows.sort_unstable_by_key(|(index, row)| (row.rank, *index));
         let mut blocks = Vec::with_capacity(direct_rows.len());
         let mut field_ranks = FxHashMap::default();
-        for row in cert.rules.iter().filter(|row| row.rule == "ctor-field") {
+        let rows = hashes.rules.iter().map(|(_, row)| row);
+        for row in rows.filter(|row| row.rule == "ctor-field") {
             let id = |key| match row.fields[key] {
                 Field::Integer(id) => id,
                 _ => unreachable!("normalized field evidence"),
@@ -247,7 +302,7 @@ impl<'a> Hashes<'a> {
                 .and_modify(|previous: &mut u64| *previous = (*previous).min(rank))
                 .or_insert(rank);
         }
-        let families = vlean_cert::inductive::Families::new(&cert.rules)?;
+        let families = families?;
         for (index, row) in direct_rows {
             if row.rule == "adm-family-block" {
                 hashes.family_block(row, &families)?;
@@ -286,9 +341,7 @@ impl<'a> Hashes<'a> {
                 roots.extend([node(j.left), node(j.right)]);
             }
         }
-        for root in roots {
-            hashes.compute(root)?;
-        }
+        hashes.compute_all(roots)?;
         hashes.nested_infos()?;
         Ok(hashes)
     }
@@ -298,7 +351,7 @@ impl<'a> Hashes<'a> {
     /// each under the row's block `root`.
     fn nested_members(&self) -> Result<Vec<NestedMember<'a>>> {
         let mut members = Vec::new();
-        for row in &self.cert.rules {
+        for &(_, row) in &self.rules {
             let slots: &[(&str, u64)] = match row.rule.as_str() {
                 "np-seal-publish-type" => &[
                     ("c", hash::role::INDUCTIVE),
@@ -338,21 +391,19 @@ impl<'a> Hashes<'a> {
 
     /// Member infos for the export rows; the publication AIRs recompute them.
     fn nested_infos(&mut self) -> Result<()> {
-        let rules: Vec<Id> = self
-            .cert
+        let rules: Vec<_> = self
             .rules
             .iter()
+            .map(|(_, row)| row)
             .filter(|row| {
                 matches!(
                     row.rule.as_str(),
                     "np-seal-publish-ctor" | "np-seal-publish-rule"
                 )
             })
-            .map(|row| rule_id(row, "rhs"))
+            .map(|row| Node::Expr(rule_id(row, "rhs")))
             .collect();
-        for rhs in rules {
-            self.compute(Node::Expr(rhs))?;
-        }
+        self.compute_all(rules)?;
         for (id, _, role, _, _, row) in self.nested_members()? {
             let n = |key| rule_id(row, key);
             let slot = self.cert.slots.rows[id as usize].node.clone();
@@ -397,11 +448,7 @@ impl<'a> Hashes<'a> {
             })
     }
 
-    fn family_block(
-        &mut self,
-        header: &vlean_cert::RuleInstance,
-        families: &vlean_cert::inductive::Families<'_>,
-    ) -> Result<()> {
+    fn family_block(&mut self, header: &RuleInstance, families: &Families<'_>) -> Result<()> {
         let n = |key| rule_id(header, key);
         let block = n("block");
         let rank = header.rank.expect("normalized block rank");
@@ -622,23 +669,98 @@ impl<'a> Hashes<'a> {
     }
 
     fn compute(&mut self, root: Node) -> Result<()> {
-        let mut stack = vec![(root, false)];
+        self.compute_all(vec![root])
+    }
+
+    /// Hash everything that `roots` depend on. The rows of the witness follow the order in which
+    /// `values` and `chains` are filled, so that order is the one of a depth-first traversal.
+    fn compute_all(&mut self, roots: Vec<Node>) -> Result<()> {
+        // First give every new node its place in `values`, after its children.
+        let mut heights = FxHashMap::default();
+        // By height above the known nodes, with positions in the traversal.
+        let mut levels: Vec<Vec<(usize, Node)>> = Vec::new();
+        let mut stack = Vec::new();
+        // The nodes on the path from the root, with the height known so far.
+        let mut path: Vec<(Node, usize)> = Vec::new();
         let mut active = FxHashSet::default();
-        while let Some((node, expanded)) = stack.pop() {
-            if expanded {
-                let value = self.combine(node)?;
-                self.values.insert(node, value);
-                active.remove(&node);
-            } else if !self.values.contains_key(&node) {
-                ensure!(
-                    active.insert(node),
-                    "cyclic digest dependencies at {node:?}"
-                );
-                stack.push((node, true));
-                stack.extend(self.children(node)?.into_iter().map(|child| (child, false)));
+        for root in roots {
+            stack.push((root, false));
+            while let Some((node, expanded)) = stack.pop() {
+                let height = if expanded {
+                    let (_, height) = path.pop().expect("an expanded node is on the path");
+                    active.remove(&node);
+                    self.values.insert(node, hash::ZERO);
+                    if levels.len() == height {
+                        levels.push(vec![]);
+                    }
+                    levels[height].push((heights.len(), node));
+                    heights.insert(node, height + 1);
+                    if let Node::Open(id) = node {
+                        let bound = self.slot_bound(node)?;
+                        self.slot_bounds.insert(id, bound);
+                    }
+                    height + 1
+                } else if self.values.contains_key(&node) {
+                    heights.get(&node).copied().unwrap_or(0)
+                } else {
+                    ensure!(
+                        active.insert(node),
+                        "cyclic digest dependencies at {node:?}"
+                    );
+                    stack.push((node, true));
+                    path.push((node, 0));
+                    stack.extend(self.children(node)?.into_iter().map(|child| (child, false)));
+                    continue;
+                };
+                if let Some((_, parent)) = path.last_mut() {
+                    *parent = height.max(*parent);
+                }
+            }
+        }
+        // A node only reads digests of lower levels.
+        let mut others = Vec::new();
+        for level in levels {
+            let combine = |&(_, node): &(usize, Node)| self.combine(node);
+            // Most calls add a few nodes, which cost less than waking the pool.
+            let combined: Vec<_> = if level.len() < 2 * PARALLEL_NODES {
+                level.iter().map(combine).collect()
+            } else {
+                let level = level.par_iter().with_min_len(PARALLEL_NODES);
+                level.map(combine).collect()
+            };
+            for ((position, node), combined) in level.into_iter().zip(combined) {
+                let combined = combined?;
+                self.values.insert(node, combined.digest);
+                if matches!(node, Node::Address(_) | Node::Levels(_)) {
+                    others.push((position, node, combined));
+                }
+            }
+        }
+        others.sort_unstable_by_key(|(position, ..)| *position);
+        for (_, node, combined) in others {
+            if let (Node::Address(id), Some(info)) = (node, combined.declaration) {
+                self.declarations.insert(id, info);
+            }
+            // Not `extend`, whose reservation can change the order of the map.
+            for (key, chain) in combined.chains {
+                self.chains.insert(key, chain);
             }
         }
         Ok(())
+    }
+
+    /// The largest admission rank of a slot that an open expression mentions.
+    fn slot_bound(&mut self, node: Node) -> Result<u64> {
+        let children = self.children(node)?;
+        let bounds = children.iter().filter_map(|child| match *child {
+            Node::Open(child) => Some(self.slot_bounds[&child]),
+            Node::Address(slot) => {
+                let role = &self.cert.slots.rows[slot as usize].node.role;
+                Some(role.admission_rank().unwrap_or(0))
+            }
+            _ => None,
+        });
+        Ok(bounds.max().unwrap_or(0))
     }
 
     fn children(&mut self, node: Node) -> Result<Vec<Node>> {
@@ -764,10 +886,10 @@ impl<'a> Hashes<'a> {
         Ok(index)
     }
 
-    fn combine(&mut self, node: Node) -> Result<Digest> {
+    fn combine(&self, node: Node) -> Result<Combined> {
         let e = |id| &self.values[&Node::Expr(id)];
         let l = |id| &self.values[&Node::Level(id)];
-        Ok(match node {
+        let digest = match node {
             Node::Address(id) => {
                 let slot = &self.cert.slots.rows[id as usize].node;
                 let name = digest(slot.name)?;
@@ -783,8 +905,10 @@ impl<'a> Hashes<'a> {
                     SlotKind::Opaque => hash::opaque(slot.u, &name, ty, val())?,
                     _ => return Err(eyre!("missing inductive admission for slot {id}")),
                 };
-                self.declarations.insert(id, addr);
-                addr.address
+                return Ok(Combined {
+                    declaration: Some(addr),
+                    ..addr.address.into()
+                });
             }
             Node::BlockExpr(block, id) => {
                 let digest = |e| &self.values[&Node::BlockExpr(block, e)];
@@ -818,25 +942,6 @@ impl<'a> Hashes<'a> {
             }
             Node::Expr(id) | Node::Open(id) => {
                 let open = matches!(node, Node::Open(_));
-                if open {
-                    let deps = self.children(node)?;
-                    let bound = deps
-                        .iter()
-                        .filter_map(|n| match *n {
-                            Node::Open(child) => Some(self.slot_bounds[&child]),
-                            Node::Address(slot) => Some(
-                                self.cert.slots.rows[slot as usize]
-                                    .node
-                                    .role
-                                    .admission_rank()
-                                    .unwrap_or(0),
-                            ),
-                            _ => None,
-                        })
-                        .max()
-                        .unwrap_or(0);
-                    self.slot_bounds.insert(id, bound);
-                }
                 let e = |id| &self.values[&if open { Node::Open(id) } else { Node::Expr(id) }];
                 let l = |id| &self.values[&Node::Level(id)];
                 match *self.expr(id) {
@@ -883,14 +988,18 @@ impl<'a> Hashes<'a> {
                 let (nil, path) = self.level_path(id)?;
                 let total = self.levels(id).len;
                 let mut state = hash::hash_tagged(hash::tag::LEVEL_LIST, &[total], &[])?;
-                self.chains.insert((nil, total), (hash::ZERO, state));
+                let mut chains = vec![((nil, total), (hash::ZERO, state))];
                 for (prefix, item) in path {
                     let next = hash::compress(&state, &self.values[&Node::Level(item)]);
-                    self.chains.insert((prefix, total), (state, next));
+                    chains.push(((prefix, total), (state, next)));
                     state = next;
                 }
-                state
+                return Ok(Combined {
+                    chains,
+                    ..state.into()
+                });
             }
-        })
+        };
+        Ok(digest.into())
     }
 }
