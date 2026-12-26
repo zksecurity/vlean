@@ -139,6 +139,39 @@ impl Recorder {
         self.export_with(path, workers, partition_size, index_bytes, jobs)
     }
 
+    /// Like [`Self::export_partitioned`] for some units of the export only.
+    /// `units` are strictly increasing indices of [`Self::declarations`]. The
+    /// library numbers them from zero and partitions them by that number. All
+    /// earlier declarations remain available as imports, selected or not.
+    pub fn export_selected(
+        &self,
+        path: &Path,
+        units: &[usize],
+        workers: usize,
+        partition_size: usize,
+        index_bytes: u64,
+    ) -> Result<Stats> {
+        ensure!(!units.is_empty(), "expected at least one selected unit");
+        ensure!(
+            units.is_sorted_by(|a, b| a < b),
+            "selected units must be strictly increasing"
+        );
+        let (last, count) = (units[units.len() - 1], self.declarations().len());
+        ensure!(
+            last < count,
+            "selected unit {last} is outside the export of {count} units"
+        );
+        let jobs = parallel::jobs()?;
+        self.export_units(
+            path,
+            Some(units),
+            workers,
+            partition_size,
+            index_bytes,
+            jobs,
+        )
+    }
+
     /// `jobs` is an upper limit on the partitions that are recorded at a time.
     /// The file does not depend on it.
     fn export_with(
@@ -149,7 +182,20 @@ impl Recorder {
         index_bytes: u64,
         jobs: usize,
     ) -> Result<Stats> {
-        let count = self.declarations().len();
+        self.export_units(path, None, workers, partition_size, index_bytes, jobs)
+    }
+
+    /// Record the selected units, or all of them.
+    fn export_units(
+        &self,
+        path: &Path,
+        selected: Option<&[usize]>,
+        workers: usize,
+        partition_size: usize,
+        index_bytes: u64,
+        jobs: usize,
+    ) -> Result<Stats> {
+        let count = selected.map_or(self.declarations().len(), <[_]>::len);
         ensure!(
             count > 0 && workers > 0,
             "expected declarations and a positive worker count"
@@ -180,6 +226,7 @@ impl Recorder {
         let shares = pools.len() as u64;
         let setup = Setup {
             dir,
+            selected,
             index_bytes: index_bytes / shares,
             shares,
             // A partition starting while another pool holds a large certificate
@@ -309,7 +356,8 @@ impl Recorder {
                 if stop.load(Relaxed) {
                     break; // Dropping the job stops the other workers.
                 }
-                let ready = recorder.prepare(units.start, job, &mut shapes)?;
+                let ready =
+                    recorder.prepare(setup.index(units.start + job.unit), job, &mut shapes)?;
                 if let Some(send) = &send {
                     if send.send(ready).is_err() {
                         break; // The calling thread has the write error.
@@ -353,13 +401,13 @@ impl Recorder {
         interner.finish(file, input, workers).map(Some)
     }
 
+    /// Record unit `i` of the export.
     fn prepare<'a>(
         &mut self,
-        first: usize,
+        i: usize,
         job: schedule::Job<'a>,
         shapes: &mut encode::Shapes,
     ) -> Result<Prepared<'a>> {
-        let i = first + job.unit;
         let names: Vec<_> = members(&self.declarations()[i])
             .into_iter()
             .map(|c| self.name(c))
@@ -408,12 +456,21 @@ struct Pool {
 struct Setup<'a> {
     /// The directory for scratch files.
     dir: &'a Path,
+    /// The units of the library by their indices in the export, if not all.
+    selected: Option<&'a [usize]>,
     /// The limit for the lookup slots of one partition.
     index_bytes: u64,
     /// The number of partitions that are recorded at a time.
     shares: u64,
     shared_pressure: Option<usize>,
     verbose: bool,
+}
+
+impl Setup<'_> {
+    /// The index in the export of a unit of the library.
+    fn index(&self, unit: usize) -> usize {
+        self.selected.map_or(unit, |units| units[unit])
+    }
 }
 
 struct Prepared<'a> {

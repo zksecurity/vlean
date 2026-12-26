@@ -548,3 +548,129 @@ fn partition_size_is_independent_of_index_storage() -> Result<()> {
     vlean_dag::Dag::open(&dir.0.join("one"), 1 << 24)?;
     Ok(())
 }
+
+#[test]
+fn selected_units_keep_their_imports_and_get_dense_indices() -> Result<()> {
+    let tmp = output("selected")?;
+    let (mut recorder, _) = Recorder::load(INPUT)?;
+    let n = recorder.declarations().len();
+    // Leave gaps, also at the start, and end with the last unit.
+    let units: Vec<_> = (0..n).rev().step_by(2).filter(|&i| i > 0).collect();
+    let units: Vec<_> = units.into_iter().rev().collect();
+    assert!(units.len() > 2 && units.len() < n - 1);
+    let list = tmp.0.join("units");
+    let lines: Vec<_> = units.iter().map(usize::to_string).collect();
+    fs::write(&list, lines.join("\n") + "\n")?;
+    for size in [2, usize::MAX] {
+        let serial = tmp.0.join("serial.vreg");
+        let stats = recorder.export_selected(&serial, &units, 1, size, u64::MAX)?;
+        let expected = fs::read(&serial)?;
+        let partition_size = if size == 2 { "2" } else { "all" };
+        for (workers, pools) in [("1", "1"), ("3", "1"), ("4", "2")] {
+            let path = tmp.0.join("cli.vreg");
+            let result = std::process::Command::new(env!("CARGO_BIN_EXE_vlean-record"))
+                .arg(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../tests/lean/InitSelected.ndjson"
+                ))
+                .arg(&path)
+                .args([workers, "--partition-size", partition_size, "--units"])
+                .arg(&list)
+                .env("VLEAN_RECORD_PARTITION_JOBS", pools)
+                .output()?;
+            let log = String::from_utf8_lossy(&result.stderr);
+            assert!(result.status.success(), "{log}");
+            assert!(fs::read(&path)? == expected, "{size} {workers} {pools}");
+            fs::remove_file(&path)?;
+        }
+        let mut reg = Registry::open(&serial, 1 << 24)?;
+        assert_eq!(reg.input_sha256(), recorder.input_sha256());
+        assert_eq!(reg.stats(), &stats);
+        assert_eq!(reg.partitions().len(), units.len().div_ceil(size));
+        assert_eq!(reg.roots().len(), units.len());
+        for graph in reg.partitions() {
+            graph.reader().check()?;
+        }
+        let mut outside = false;
+        for (k, &i) in units.iter().enumerate() {
+            let names: Vec<_> = vlean_record::members(&recorder.declarations()[i])
+                .into_iter()
+                .map(|c| recorder.name(c))
+                .collect();
+            assert_eq!(reg.roots()[k].names, names);
+            let term = reg.read(k, 1 << 24)?;
+            assert_eq!(term.certificate, recorder.emit(&[i])?);
+            compare_with_replay(&term)?;
+            let mut reader = reg.partitions()[term.partition].reader();
+            for premise in (0..term.premises.len()).flat_map(|row| term.premises.row(row)) {
+                if let Provider::Import { symbol, .. } = premise.provider {
+                    outside |= reader.symbol_unit(symbol)?.is_none();
+                }
+            }
+        }
+        assert!(outside, "no unit imports an unselected declaration");
+        fs::remove_file(&serial)?;
+    }
+    // Selecting everything is the ordinary export.
+    let (all, plain) = (tmp.0.join("all.vreg"), tmp.0.join("plain.vreg"));
+    let every: Vec<_> = (0..n).collect();
+    let stats = recorder.export_selected(&all, &every, 3, 3, u64::MAX)?;
+    assert_eq!(recorder.export_partitioned(&plain, 3, 3, u64::MAX)?, stats);
+    assert_eq!(fs::read(&all)?, fs::read(&plain)?);
+    Ok(())
+}
+
+#[test]
+fn invalid_selections_are_refused_before_any_output() -> Result<()> {
+    let tmp = output("bad-selection")?;
+    let (recorder, _) = Recorder::load(INPUT)?;
+    let n = recorder.declarations().len();
+    let path = tmp.0.join("graph.vreg");
+    for units in [&[][..], &[1, 1], &[2, 1], &[0, n]] {
+        assert!(recorder
+            .export_selected(&path, units, 2, 2, u64::MAX)
+            .is_err());
+        assert!(!path.exists());
+    }
+    let list = tmp.0.join("units");
+    let run = |flags: &[&std::ffi::OsStr]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_vlean-record"))
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/lean/InitSelected.ndjson"
+            ))
+            .arg(&path)
+            .arg("2")
+            .args(flags)
+            .output()
+    };
+    let flag = std::ffi::OsStr::new("--units");
+    let outside = format!("0\n{n}\n");
+    for (text, message) in [
+        ("", "at least one index"),
+        ("1\n1\n", "strictly increasing"),
+        ("2\n1\n", "strictly increasing"),
+        ("1\n\n2\n", "expected a unit index"),
+        ("-1\n", "expected a unit index"),
+        ("1 2\n", "expected a unit index"),
+        (&outside, "outside the export"),
+    ] {
+        fs::write(&list, text)?;
+        let result = run(&[flag, list.as_os_str()])?;
+        let log = String::from_utf8_lossy(&result.stderr);
+        assert!(!result.status.success(), "{text:?}");
+        assert!(log.contains(message), "{text:?}: {log}");
+        assert!(!path.exists());
+    }
+    fs::write(&list, "1\n")?;
+    let missing = tmp.0.join("missing");
+    for flags in [
+        &[flag][..],
+        &[flag, missing.as_os_str()],
+        &[flag, list.as_os_str(), flag, list.as_os_str()],
+    ] {
+        assert!(!run(flags)?.status.success());
+        assert!(!path.exists());
+    }
+    Ok(())
+}

@@ -65,6 +65,23 @@ derivation in two partitions occupies one copy in each. Smaller partitions
 reduce peak scratch space and can increase total output and work. A partition
 can feed many K proofs, each sized independently by the planner.
 
+### Record selected units
+
+`--units FILE` records only the listed units. The file has one zero-based
+unit index in export order on each line, strictly increasing and without
+blank lines.
+
+```sh
+printf '3\n17\n42\n' > units.txt
+target/release/vlean-record library.ndjson selected.vreg 8 --units units.txt
+```
+
+The whole export is still imported, and a selected unit can use every earlier
+declaration. Unselected ones appear as imports without a unit. The output
+numbers the selected units from zero and partitions them by that number, so
+keep the list to map them back. It carries the SHA-256 of the full export but
+does not cover it, so it cannot replace a full registry when planning.
+
 ### Record several partitions at once
 
 A long declaration can keep one worker busy after all other workers have

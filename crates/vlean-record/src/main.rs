@@ -4,7 +4,7 @@ use vlean_record::{registry::DEFAULT_PARTITION_SIZE, Recorder};
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    const USAGE: &str = "usage: vlean-record INPUT.ndjson|- OUTPUT.vreg WORKERS [--partition-size N|all] [--index-mib N]";
+    const USAGE: &str = "usage: vlean-record INPUT.ndjson|- OUTPUT.vreg WORKERS [--partition-size N|all] [--index-mib N] [--units FILE]";
     let [_, _, workers, flags @ ..] = args.as_slice() else {
         eyre::bail!(USAGE)
     };
@@ -12,10 +12,15 @@ fn main() -> Result<()> {
     ensure!(workers > 0, "expected a positive worker count");
     let mut index_bytes = None;
     let mut partition_size = None;
+    let mut units = None;
     for pair in flags.chunks(2) {
         let [flag, value] = pair else {
             eyre::bail!(USAGE)
         };
+        if flag == "--units" && units.is_none() {
+            units = Some(read_units(Path::new(value))?);
+            continue;
+        }
         let value = value.to_string_lossy();
         if flag == "--index-mib" && index_bytes.is_none() {
             index_bytes = Some(
@@ -53,12 +58,14 @@ fn main() -> Result<()> {
     drop(metadata);
     eprintln!("Loaded input in {:.3}s", start.elapsed().as_secs_f64());
     let start = Instant::now();
-    let stats = recorder.export_partitioned(
-        Path::new(&args[1]),
-        workers,
-        partition_size,
-        index_bytes.unwrap_or(u64::MAX),
-    )?;
+    let path = Path::new(&args[1]);
+    let index_bytes = index_bytes.unwrap_or(u64::MAX);
+    let stats = match units {
+        Some(units) => {
+            recorder.export_selected(path, &units, workers, partition_size, index_bytes)?
+        }
+        None => recorder.export_partitioned(path, workers, partition_size, index_bytes)?,
+    };
     eprintln!(
         "Exported {} units in {} partitions, {} unique rules in {} occurrences, {} unique derivations with {} premises in {:.3}s",
         stats.units,
@@ -70,4 +77,25 @@ fn main() -> Result<()> {
         start.elapsed().as_secs_f64()
     );
     Ok(())
+}
+
+/// Strictly increasing unit indices, one on each line. Checked before the
+/// import, which can take minutes.
+fn read_units(path: &Path) -> Result<Vec<usize>> {
+    let text = std::fs::read_to_string(path)
+        .wrap_err_with(|| format!("cannot read the units in {}", path.display()))?;
+    let mut units: Vec<usize> = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        let unit = line
+            .parse()
+            .wrap_err_with(|| format!("line {} of --units: expected a unit index", i + 1))?;
+        ensure!(
+            units.last().is_none_or(|&last| last < unit),
+            "line {} of --units: indices must be strictly increasing",
+            i + 1
+        );
+        units.push(unit);
+    }
+    ensure!(!units.is_empty(), "expected at least one index in --units");
+    Ok(units)
 }
