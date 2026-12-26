@@ -58,6 +58,41 @@ With `VLEAN_GPU_DAG_SIZING=1`, the first candidate in a large partition comes fr
 
 With `VLEAN_GPU_PREFETCH=1`, the planner can start assembling and replaying the next candidate during acceptance. With `VLEAN_GPU_PLAN_JOBS=2` and sufficient host memory it can also size the first candidate of a later partition. It uses that result only if the serial search would try the same range with the same preceding declaration count. All placement, handoff and publication remain ordered. With `--publish` the host resolves declarations during device recursion. Setting `VLEAN_GPU_EARLY_PUBLICATION=1` starts this work alongside kernel proofs, at the cost of holding the export and openings alongside planning. It still authenticates the final proof before writing a publication.
 
+### Direct planning from a partition
+
+With `VLEAN_GPU_DIRECT=1 VLEAN_GPU_FAST_PLAN=1` and `--no-certificates`, the
+streaming worker builds compact inputs from the checked partition. It numbers
+shared objects and rule rows, decodes stores, and writes ordinary rule inputs
+directly. It keeps the rules needed for contextual operations, such as
+inductive interfaces. Direct mode keys proofs by the partition checksum and
+unit interval. A cache hit still requires both planned roots and successful
+proof verification.
+
+With three or four planning jobs the planner predicts consecutive cuts within
+and across checked partitions. A worker can start the next candidate as soon
+as it knows the predicted end of the current one. The planner checks the exact
+dimensions and the cost of the boundary against the preceding declarations
+in order. If a cut changes, it discards later candidates that depended on it.
+Only accepted batches reach the GPU.
+
+### Mathlib preparation measurements
+
+On one RTX PRO 6000 host, the first 14 batches of the full registry covered
+164,344,322 rows. Two planning jobs took 210.53 s through the last kernel
+verification and four took 100.98 s. Both runs started with empty proof caches
+and used the same batch ranges, keys and shapes. The four-job build added the
+planning window and raised the host budget from 229,376 to 302,080 MiB.
+Recording was running during both measurements. Neither interval includes
+recursive proofs or publication.
+
+A separate host test at `94d4ee017` used 20 Rayon threads and the first 2,090
+units of partition 10 (zero-based), global units 40,960 through 43,049. It
+measured 27,340,519 rule rows. Assembling the certificate took 11.67 s and
+measuring it took 16.82 s. Three direct runs took 6.84, 5.91 and 5.85 s.
+Each produced the same dimensions and packed inputs as the certificate path.
+The reference ran first, so later runs could benefit from cached data. This
+test includes changes made after the full proof worker was built.
+
 ## Single-device measurements
 
 The host had a Ryzen 9 7900, 16 Rayon threads and one RTX 5090 reporting 32,607 MiB of VRAM. Release builds used opt-level 2, x86-64-v3 and CUDA architecture 120. The host and device planning budgets were 46,080 and 29,696 MiB. Times below are individual wall-clock observations. The matched Init prefix comparison used the same host without concurrent proving jobs. Strict claim verification ran separately on a CPU-only binary built from `57d906b56`.
