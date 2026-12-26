@@ -11,7 +11,7 @@ use std::{
     os::unix::fs::FileExt,
     path::Path,
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
         Mutex,
     },
 };
@@ -82,6 +82,9 @@ struct Written {
 pub struct Stage {
     file: File,
     written: Mutex<Written>,
+    /// Workers that wrote everything. Large units can use as many threads in
+    /// their place, so there are never more running than workers.
+    pub idle: AtomicUsize,
 }
 
 impl Stage {
@@ -89,6 +92,7 @@ impl Stage {
         Ok(Self {
             file: unnamed_file(dir)?,
             written: Mutex::default(),
+            idle: AtomicUsize::new(0),
         })
     }
 

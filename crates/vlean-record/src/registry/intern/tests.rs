@@ -46,6 +46,8 @@ fn graph(certs: &[Observed], order: &[Vec<usize>], piece: usize) -> Result<(Outp
     let name = format!("vlean-intern-{}-{id}", std::process::id());
     let output = Output(std::env::temp_dir().join(name));
     let interner = Interner::with_piece(&std::env::temp_dir(), 1 << 20, piece)?;
+    // Small pieces also divide units between threads.
+    interner.stage.idle.store(3, Relaxed);
     std::thread::scope(|scope| {
         let work = |units| -> Result<()> {
             let mut shapes = Shapes::default();
@@ -138,6 +140,26 @@ fn lists_with_equal_numbers_are_one_list() -> Result<()> {
     reader.check()
 }
 
+/// The threads of a divided unit replace its own and those of idle workers.
+#[test]
+fn helpers_only_replace_idle_workers() -> Result<()> {
+    let interner = Interner::with_piece(&std::env::temp_dir(), 1 << 20, 1)?;
+    let idle = || interner.stage.idle.load(Relaxed);
+    let worker = interner.worker();
+    assert!(worker.helpers(100).is_empty());
+    for _ in 0..HELPERS + 2 {
+        interner.worker().finish()?;
+    }
+    assert!(worker.helpers(1).is_empty());
+    let (first, second) = (worker.helpers(100), worker.helpers(100));
+    assert_eq!((first.len(), second.len(), idle()), (HELPERS, 4, 0));
+    assert!(worker.helpers(100).is_empty());
+    worker.release(first)?;
+    worker.release(second)?;
+    assert_eq!(idle(), HELPERS + 2);
+    Ok(())
+}
+
 #[test]
 fn incomplete_input_is_an_error() -> Result<()> {
     let certs = certificates(include_bytes!(
@@ -161,7 +183,8 @@ fn incomplete_input_is_an_error() -> Result<()> {
     Ok(())
 }
 
-/// `INPUT` is an export and `UNIT` a substring of a declaration name.
+/// `INPUT` is an export, `UNIT` a substring of a declaration name and `IDLE`
+/// the number of other workers that have finished.
 #[test]
 #[ignore = "a measurement, run it alone with --nocapture"]
 fn large_unit() -> Result<()> {
@@ -184,6 +207,10 @@ fn large_unit() -> Result<()> {
         let unit = encoded(0, &certs[0], &mut Shapes::default())?;
         let encoded = start.elapsed();
         let interner = Interner::new(&std::env::temp_dir(), u64::MAX)?;
+        interner
+            .stage
+            .idle
+            .store(env("IDLE").parse().unwrap(), Relaxed);
         let start = std::time::Instant::now();
         let mut worker = interner.worker();
         worker.unit(0, &["unit".into()], &unit)?;

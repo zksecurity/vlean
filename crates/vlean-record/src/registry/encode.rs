@@ -511,13 +511,7 @@ impl Encoder {
         Ok(self.record(Table::Imports, record))
     }
 
-    fn row(
-        &mut self,
-        ids: &Ids,
-        shape: &Shape,
-        row: &RuleInstance,
-        out: &mut Vec<u64>,
-    ) -> Result<()> {
+    fn row(&mut self, shape: &Shape, row: &RuleInstance, out: &mut Vec<u64>) -> Result<()> {
         out.push(match row.rank {
             Some(rank) => rank.checked_add(1).context("invalid rank")?,
             None => 0,
@@ -527,7 +521,7 @@ impl Encoder {
                 (Kind::Digest, Field::Digest(d)) => self.digest(d),
                 (Kind::Digests, Field::Digests(ds)) => self.digests(ds),
                 (Kind::Natural | Kind::PremiseRank | Kind::AdmissionRank, Field::Integer(n)) => *n,
-                (_, Field::Integer(id)) => ids.get(*kind, *id)?,
+                (_, Field::Integer(id)) => self.ids.get(*kind, *id)?,
                 _ => bail!("wrong type for field {name} of {}", row.rule),
             });
         }
@@ -557,9 +551,6 @@ fn push_run(store: &mut dag::Store, seq: u64, tag: u64) {
         _ => store.runs.push([seq, tag, 1]),
     }
 }
-
-/// Rows from which a second thread helps with a unit.
-const LARGE: usize = 1 << 17;
 
 /// Encode the certificate of one complete admission unit, with the premises
 /// that its replay used. The unit's position only names its private slots.
@@ -630,37 +621,15 @@ pub(super) fn encode(
         .iter()
         .map(|&slot| e.ids.get(Kind::Slot, slot))
         .collect::<Result<_>>()?;
-    // All IDs are bound, so the rows and their premises are independent.
-    let ids = std::mem::take(&mut e.ids);
-    let connect = || {
-        let premises = premises(&ids, observed)?;
-        Ok((order::groups(&premises)?, premises))
-    };
     let mut new = Vec::new();
     let mut operands = Vec::new();
     let mut row_shapes = Vec::with_capacity(cert.rules.len());
-    let mut rows = || -> Result<()> {
-        for row in &cert.rules {
-            let (id, shape) = shapes.get(row, &mut new)?;
-            row_shapes.push(id);
-            e.row(&ids, shape, row, &mut operands)?;
-        }
-        Ok(())
-    };
-    let (rows, connected): (_, Result<_>) = if cert.rules.len() < LARGE {
-        (rows(), connect())
-    } else {
-        std::thread::scope(|scope| -> Result<_> {
-            let other = std::thread::Builder::new().spawn_scoped(scope, connect)?;
-            let rows = rows();
-            let connected = other
-                .join()
-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-            Ok((rows, connected))
-        })?
-    };
-    rows?;
-    let (groups, premises) = connected?;
+    for row in &cert.rules {
+        let (id, shape) = shapes.get(row, &mut new)?;
+        row_shapes.push(id);
+        e.row(shape, row, &mut operands)?;
+    }
+    let premises = premises(&e.ids, observed)?;
     // In the order of `StoreKind`.
     let stores: [dag::Store; StoreKind::ALL.len()] = [
         axiom_sets,
@@ -678,7 +647,7 @@ pub(super) fn encode(
         shapes: new,
         row_shapes,
         operands,
-        groups,
+        groups: order::groups(&premises)?,
         premises,
         stores,
         imports,

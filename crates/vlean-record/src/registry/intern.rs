@@ -388,14 +388,35 @@ impl<'a> Worker<'a> {
         self.interner.piece.div_ceil(64)
     }
 
-    /// Workers for parts of the current unit, or none if it is small.
-    fn helpers(&self) -> Vec<Worker<'a>> {
-        let count = std::thread::available_parallelism().map_or(1, usize::from);
+    /// Workers for parts of the current unit, or none if it is small or no
+    /// other worker is idle. This thread has to wait while they run, so one of
+    /// them takes its place.
+    fn helpers(&self, rows: usize) -> Vec<Worker<'a>> {
+        if rows < 2 * self.job_size() {
+            return Vec::new();
+        }
+        let take = |idle: usize| idle.min(HELPERS - 1);
+        let idle = &self.interner.stage.idle;
+        let idle = idle.try_update(Relaxed, Relaxed, |idle| Some(idle - take(idle)));
         let helper = |_| Worker {
             unit: self.unit,
             ..self.interner.worker()
         };
-        (0..count.min(HELPERS)).map(helper).collect()
+        match take(idle.unwrap_or(0)) {
+            0 => Vec::new(),
+            taken => (0..=taken).map(helper).collect(),
+        }
+    }
+
+    /// Write what the helpers still have, and leave their threads to others.
+    fn release(&self, helpers: Vec<Worker<'a>>) -> Result<()> {
+        self.interner
+            .stage
+            .idle
+            .fetch_add(helpers.len() - 1, Relaxed);
+        helpers
+            .into_iter()
+            .try_for_each(|mut helper| helper.buffer.flush(&self.interner.stage))
     }
 
     /// End the current segments, so that later records can come from others.
@@ -523,8 +544,8 @@ impl<'a> Worker<'a> {
                 nodes[row].store(handle, Relaxed);
             }
         };
-        let size = self.job_size();
-        if nodes.len() < 2 * size {
+        let mut helpers = self.helpers(nodes.len());
+        if helpers.is_empty() {
             for group in unit.groups.iter() {
                 let (tag, size) = self.group(group, unit, global, &nodes);
                 put(group, self.intern(tag, Some(size))?);
@@ -539,7 +560,7 @@ impl<'a> Worker<'a> {
             }
             Ok(())
         };
-        let mut helpers = self.helpers();
+        let size = self.job_size();
         let (order, sizes) = waves(unit);
         let mut rest = &order[..];
         let part = size.div_ceil(16);
@@ -572,7 +593,7 @@ impl<'a> Worker<'a> {
             }
             worker.cut()
         })?;
-        helpers.into_iter().try_for_each(Worker::finish)?;
+        self.release(helpers)?;
         Ok(nodes.into_iter().map(AtomicU64::into_inner).collect())
     }
 
@@ -635,7 +656,9 @@ impl<'a> Worker<'a> {
     /// Write what is still buffered. A worker that is dropped without this
     /// loses units, which `Interner::finish` reports.
     pub fn finish(mut self) -> Result<()> {
-        self.buffer.flush(&self.interner.stage)
+        self.buffer.flush(&self.interner.stage)?;
+        self.interner.stage.idle.fetch_add(1, Relaxed);
+        Ok(())
     }
 }
 
@@ -775,21 +798,21 @@ impl Sink for Worker<'_> {
     }
 
     fn rows(&mut self, rows: Rows<'_>, out: &mut [u64]) -> Result<()> {
-        let size = self.job_size();
-        if out.len() < 2 * size {
+        let mut helpers = self.helpers(out.len());
+        if helpers.is_empty() {
             return rows.resolve(self, out);
         }
+        let size = self.job_size();
         self.cut()?;
         let start = self.next;
         self.next += out.len() as u64;
-        let mut helpers = self.helpers();
         let parts = rows.chunks(size).zip(out.chunks_mut(size)).enumerate();
         share(&mut helpers, parts, |worker, (i, (rows, out))| {
             worker.next = start + (i * size) as u64;
             rows.resolve(worker, out)?;
             worker.cut()
         })?;
-        helpers.into_iter().try_for_each(Worker::finish)
+        self.release(helpers)
     }
 }
 
