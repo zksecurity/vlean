@@ -518,7 +518,7 @@ impl Inputs<'_> {
         published: usize,
         phases: &mut Phases,
     ) -> Result<std::result::Result<Cut, Load>> {
-        let copy = phases.measure("copy", || Certificate::clone(certificate));
+        let copy = phases.measure("copy", || crate::assemble::copy::certificate(certificate));
         let (shape, load, measured) = phases.measure("measure", || {
             self.kernel
                 .measure(self.programs, copy, self.budget, published)

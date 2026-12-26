@@ -1,32 +1,23 @@
-//! Copy large certificates on several threads.
-use std::{
-    mem::MaybeUninit,
-    num::NonZero,
-    sync::{Mutex, PoisonError},
-    thread,
-};
+//! Use the same thread pool as the packed witness. Indexed collection keeps
+//! certificate order and writes the rows directly into their final allocation.
+use openvm_stark_backend::p3_maybe_rayon::prelude::*;
 use vlean_cert::{Certificate, Store, Stores};
 
-/// More threads than this wait for memory instead of copying.
-const WORKERS: usize = 8;
-/// Rows copied at a time, about 10 MiB of rules.
 const CHUNK: usize = 1 << 14;
-/// Below this many rows, starting threads costs more than it saves.
-const SMALL: usize = 4 * CHUNK;
 
-type Job<'a> = Box<dyn FnOnce() + Send + 'a>;
-
-/// The same value as `cert.clone()`.
-pub(super) fn certificate(cert: &Certificate) -> Certificate {
-    let rows = cert.rules.len() + cert.stores.expressions.rows.len();
-    let workers = thread::available_parallelism().map_or(1, NonZero::get);
-    if rows < SMALL || workers == 1 {
-        return cert.clone();
+pub(crate) fn certificate(cert: &Certificate) -> Certificate {
+    if cert.rules.len() + cert.stores.expressions.rows.len() < 4 * CHUNK {
+        cert.clone()
+    } else {
+        copy(cert)
     }
-    copy(cert, workers.min(WORKERS))
 }
 
-fn copy(cert: &Certificate, workers: usize) -> Certificate {
+fn rows<T: Clone + Send + Sync>(from: &[T]) -> Vec<T> {
+    from.par_iter().with_min_len(CHUNK).cloned().collect()
+}
+
+fn copy(cert: &Certificate) -> Certificate {
     // Named in full, so that a new field does not compile until it is copied here.
     let Certificate {
         stores,
@@ -44,82 +35,25 @@ fn copy(cert: &Certificate, workers: usize) -> Certificate {
         axiom_sets,
     } = stores;
 
-    let mut new_rules = Vec::with_capacity(rules.len());
-    let mut new_expressions = Vec::with_capacity(expressions.rows.len());
-    let mut new_arrays = Vec::with_capacity(expression_arrays.rows.len());
-    let mut jobs = Vec::new();
-    split(rules, &mut new_rules, &mut jobs);
-    split(&expressions.rows, &mut new_expressions, &mut jobs);
-    split(&expression_arrays.rows, &mut new_arrays, &mut jobs);
-
-    let jobs = Mutex::new(jobs.into_iter());
-    let work = || loop {
-        // Release the lock before the job runs.
-        let job = jobs.lock().unwrap_or_else(PoisonError::into_inner).next();
-        let Some(job) = job else { break };
-        job();
-    };
-    let rest = thread::scope(|scope| {
-        for _ in 1..workers {
-            // Without another thread, this one does its share. A row clones without recursion,
-            // so the default stack is enough.
-            let _ = thread::Builder::new().spawn_scoped(scope, work);
-        }
-        let rest = (
-            levels.clone(),
-            level_arrays.clone(),
-            axiom_sets.clone(),
-            slots.clone(),
-            imports.clone(),
-            exports.clone(),
-            boundary.clone(),
-        );
-        work();
-        rest
-    });
-    drop(jobs);
-    // SAFETY: the scope panics if a worker does, so every job has finished, and the jobs of a
-    // vector write each of its first `len` elements.
-    unsafe {
-        new_rules.set_len(rules.len());
-        new_expressions.set_len(expressions.rows.len());
-        new_arrays.set_len(expression_arrays.rows.len());
-    }
-
-    let (levels, level_arrays, axiom_sets, slots, imports, exports, boundary) = rest;
     Certificate {
         stores: Stores {
             expressions: Store {
                 providers: expressions.providers,
-                rows: new_expressions,
+                rows: rows(&expressions.rows),
             },
-            levels,
+            levels: levels.clone(),
             expression_arrays: Store {
                 providers: expression_arrays.providers,
-                rows: new_arrays,
+                rows: rows(&expression_arrays.rows),
             },
-            level_arrays,
-            axiom_sets,
+            level_arrays: level_arrays.clone(),
+            axiom_sets: axiom_sets.clone(),
         },
-        slots,
-        imports,
-        exports,
-        rules: new_rules,
-        boundary,
-    }
-}
-
-/// Add jobs that together write a clone of `from` to the spare capacity of the empty `to`.
-fn split<'a, T: Clone + Send + Sync>(from: &'a [T], to: &'a mut Vec<T>, jobs: &mut Vec<Job<'a>>) {
-    let to = &mut to.spare_capacity_mut()[..from.len()];
-    for (from, to) in from.chunks(CHUNK).zip(to.chunks_mut(CHUNK)) {
-        jobs.push(Box::new(move || fill(from, to)));
-    }
-}
-
-fn fill<T: Clone>(from: &[T], to: &mut [MaybeUninit<T>]) {
-    for (from, to) in from.iter().zip(to) {
-        to.write(from.clone());
+        slots: slots.clone(),
+        imports: imports.clone(),
+        exports: exports.clone(),
+        rules: rows(rules),
+        boundary: boundary.clone(),
     }
 }
 
@@ -149,7 +83,7 @@ mod tests {
         for (rules, expressions, arrays) in [
             (0, 0, 0),
             (1, CHUNK, CHUNK + 1),
-            (2 * CHUNK + 7, CHUNK - 1, 0),
+            (4 * CHUNK + 7, CHUNK - 1, 0),
         ] {
             let cert = Certificate {
                 stores: Stores {
@@ -190,9 +124,7 @@ mod tests {
                     exports: vec![vlean_cert::ExportEntry::Declaration(4)],
                 }),
             };
-            for workers in [1, 3] {
-                assert!(copy(&cert, workers) == cert);
-            }
+            assert!(copy(&cert) == cert);
             assert!(certificate(&cert) == cert);
         }
     }

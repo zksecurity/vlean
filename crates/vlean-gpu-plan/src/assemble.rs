@@ -6,6 +6,7 @@
 //!
 //! Units are first checked in parallel. They are then numbered in order, which gives every
 //! distinct object and row its place, and only those are decoded, again in parallel.
+pub(crate) mod copy;
 mod decode;
 mod pool;
 mod scan;
