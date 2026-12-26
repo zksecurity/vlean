@@ -75,16 +75,20 @@ Check `second_lane` in the `input` event. With replay, the current key and 29,69
 
 ### One RTX PRO 6000 Blackwell
 
-For a registry with 4,096 units per partition, the following settings let two planners feed a single 96 GB GPU. The host needs enough memory for the 107 GiB budget plus the export, allocator and operating system. For one planner and larger batches, change the device budget to 86,016 MiB and set `VLEAN_GPU_PLAN_JOBS=1`. Measure both options on the same recorded input. The [measurements](../../docs/gpu-proving.md) include all proof stages and publication.
+For very large declarations, start with one planner and enough room for wide batches. The following settings fit the entire dependency closure of the largest unit in our Mathlib recording census. Set `input` to the Lean export. Use a fresh directory and leave host memory for the export, allocator and operating system beyond the 107 GiB budget. The [measurements](../../docs/gpu-proving.md) include all proof stages and publication.
 
 ```sh
+out=$(mktemp -d)
+target/release/vlean-record "$input" "$out/input.vreg" 20 --partition-size 4096
 RAYON_NUM_THREADS=16 MALLOC_ARENA_MAX=16 CUDA_VISIBLE_DEVICES=0 \
   VLEAN_GPU_FAST_PLAN=1 VLEAN_GPU_DAG_SIZING=1 VLEAN_GPU_PREFETCH=1 \
-  VLEAN_GPU_PLAN_JOBS=2 VLEAN_GPU_EARLY_PUBLICATION=1 \
+  VLEAN_GPU_PLAN_JOBS=1 VLEAN_GPU_EARLY_PUBLICATION=1 \
   target/release/vlean-cuda-worker "$out/pro" \
-    --stream "$out/input.vreg" "$input" 61440 109568 \
+    --stream "$out/input.vreg" "$input" 90000 109568 \
     --no-certificates --publish "$out/pro.vlean"
 ```
+
+For a registry with many partitions and additional host RAM, try `VLEAN_GPU_PLAN_JOBS=2` and replace the two budgets with `76800 122880`. This combination admitted two planners on the eight-target sample and also proved the largest recorded unit after its dependencies. The measured runs used jemalloc 5.3.0 via `LD_PRELOAD`. The worker does not require it. A 61,440 MiB device budget handled the 39,326-declaration sample but refused the largest unit even on its own. If a single unit cannot fit, planning stops. Keep headroom beyond the largest observed requirement when choosing budgets for new inputs.
 
 Large matrices require a linker supporting GNU `--wrap`. This worker splits the pinned backend's interpolation launches into column ranges so that the offset in each launch fits in 32 bits. The proof still commits to the entire matrix. The worker does not split a declaration across kernel proofs.
 

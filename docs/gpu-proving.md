@@ -183,6 +183,28 @@ The second sample uses eight separate targets chosen from eight bands of the las
 
 At 84 GiB and one planner, the nine-batch run took 117.64 s at `9cbb194cd` and 107.53 s at `d65c8a33d`. The latter included parallel witness preparation and early publication. Time through the K stage was nearly identical at 95.84 and 95.75 s. Starting the export work early removed most of the wait after recursion. Peak process RSS went from 27,284 to 26,392 MiB. Budget for the extra export memory even though these peaks were similar. Both runs used identical plans and produced the same root. The fixed CPU verifier accepted all eight claims and rejected the additional wrong address.
 
+#### Later worker and allocator comparison
+
+At `8ab49d4a4` the 39,326-declaration sample took 121.65 s with two planners, early publication, 60 GiB of device budget and 109,568 MiB of host budget. With jemalloc 5.3.0 preloaded into the same worker it took 116.48 s. The plans and roots matched. The time waiting for certificate destruction fell from 16.9 to 4.7 s, while the time waiting between batches rose from 51.7 to 62.1 s. The 4% net difference warrants more trials before changing the default allocator.
+
+With two planners, early publication, jemalloc and budgets of 76,800 MiB device and 122,880 MiB host, the 37,738-declaration sample took 80.74 s. Time between batches fell to 38.15 s. Its nine batches and root matched the earlier runs, with only the budgets changing in the plan. This comparison combines several changes. It measures the configuration as a whole.
+
+#### Largest unit from the recording census
+
+The largest unit in the earlier census was the private proof ending in `sym2x_add_sub_eq_addSubMap_sym2x._proof_1_8` in Mathlib's elliptic curve development. We isolated its dependency closure, including all literal dependencies. The resulting 10.7 MB export contained 3,135 declarations in 2,753 units. Recording it took 143.8 s separately. The entire closure contained 29,218,671 rule occurrences and 26,872,501 distinct rules.
+
+The run at `d65c8a33d` used one partition, one planner, early publication, 90,000 MiB of device budget and 109,568 MiB of host budget. The whole closure fit in one K proof. Its 4,909,400,348 padded cells reached the key's maximum trace height and used 63.7% of the interaction bound. The planner reserved 76,550 MiB of device memory. The sampled peak was 63,081 MiB. The run took 39.22 s from the registry including 29.26 s of planning, 4.16 s in the K proving call and 2.21 s for recursion. The strict CPU verifier accepted the requested theorem and rejected a wrong address. We repeated the run with a 60 GiB budget. After proving all dependencies in one batch, the planner measured the single target at 24,772,799 rows and 74,455 MiB of estimated device memory. It correctly stopped without publication. The planner refused the unit before uploading it.
+
+At 75 GiB of device budget and 120 GiB of host budget, the later worker at `8ab49d4a4` with jemalloc proved the dependencies and then the entire target in two K proofs. The target alone took 4,661,554,366 padded cells and reached the trace height limit. The complete run took 34.37 s with 60,863 MiB of sampled peak VRAM. This was a single partition, so there was no second partition to plan concurrently. The new layout changed the publication root. The fixed CPU verifier accepted the same theorem and rejected the wrong address. The largest rule count need not produce the widest padded trace.
+
+#### Extrapolating to Mathlib on the PRO host
+
+A size estimate based on rule occurrences alone overweights repeated foundation code. The two samples above have 124.5 and 89.5 million distinct registry rules in 239.9 and 193.4 million occurrences. Sharing also changes when batches end inside a partition.
+
+We estimated distinct rules in each of 177 partitions of 4,096 units using archived rule fingerprints sampled at 1 in 4,096. The fingerprints come from an older recorder with higher rule counts and two missing units. For each fingerprint in a partition, average the ratios of new to old counts for its contributing units, capping each ratio at 1.2. Sum those weights and multiply by 4,096. This gives about 5.67 billion distinct rows summed across partitions. The weighting was calibrated on the same samples. It does not account for duplication when a partition needs several proofs.
+
+Multiplying measured wall time by 5.67 billion divided by the summed batch row counts gives 1.76 hours from the 39,326-declaration sample, 1.89 hours from the 37,738-declaration sample and 1.81 hours from the 16,476-declaration sample with tiled launches. These runs used one planner with an 84 GiB device budget. They assume comparable table mix, input throughput and cut retries, and that every unit fits. The original 39,326-declaration run at that budget took 145.11 s. With parallel witness preparation and early publication it took 141.56 s, of which 23.71 s were K proving calls. Time through the K stage increased from 122.05 to 129.00 s, partly offsetting the publication gain. These are single runs before the smaller parallel row buffers in `f91297531`. The two larger samples share many dependencies. This extrapolation does not establish a completion time or feasibility for the whole library.
+
 ## Remaining work
 
 - Reduce repeated decoding and assembly when testing neighboring cuts. Profile planner memory on whole libraries.
