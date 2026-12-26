@@ -106,6 +106,14 @@ impl Set {
     }
 }
 
+/// The declarations that a certificate imports and exports, in the order of its commitments.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Declarations {
+    /// Address, info and axiom set.
+    pub imports: Vec<[Digest; 3]>,
+    pub exports: Vec<[Digest; 3]>,
+}
+
 #[derive(Default)]
 struct Witness {
     name_parts: FxHashMap<(Digest, u64, vlean_cert::NameComponent), Digest>,
@@ -116,6 +124,8 @@ struct Witness {
     block_axioms: FxHashMap<(Id, Id), Id>,
     family_axioms: FxHashMap<(Id, u64), family_axioms::FamilyAxioms>,
     nested_axioms: FxHashMap<Id, family_axioms::NestedAxioms>,
+    /// `None` if the boundary has a judgment.
+    declarations: Option<Declarations>,
 }
 
 impl Witness {
@@ -944,6 +954,7 @@ impl Witness {
         let boundary = cert.boundary.as_ref();
         let count = boundary.map_or(cert.imports.len(), |b| b.imports.len());
         let mut mode = false;
+        let mut declarations = Declarations::default();
         let mut acc = hash::hash_tagged(hash::tag::IMPORTS, &[count as u64], &[])?;
         for index in 0..count {
             let import = match boundary.map(|b| &b.imports[index]) {
@@ -971,6 +982,7 @@ impl Witness {
             let info = digest(import.info)?;
             let ax = digest(import.axioms)?;
             let core = hash::core(&addr, &info, &ax);
+            declarations.imports.push([addr, info, ax]);
             let mut chain = valid();
             field(&mut chain, "first", u64::from(index == 0))?;
             field(&mut chain, "remaining", (count - index) as u64)?;
@@ -1084,6 +1096,9 @@ impl Witness {
                 .ok_or_else(|| eyre!("export slot is not admitted"))?;
             let ax = digest(cert.stores.axiom_sets[(slot.ax - 1) as usize].digest)?;
             let core = hash::core(&declared.address, &declared.info, &ax);
+            declarations
+                .exports
+                .push([declared.address, declared.info, ax]);
             self.records.insert((Bus::ExportCore, integer(id)?), core);
             cores.push(core);
             let mut row = valid();
@@ -1104,6 +1119,7 @@ impl Witness {
         field(&mut exports, "count", cores.len() as u64)?;
         self.row("exports", exports);
         self.public.insert("exports".into(), root.to_vec());
+        self.declarations = (!mode).then_some(declarations);
         Ok(())
     }
 

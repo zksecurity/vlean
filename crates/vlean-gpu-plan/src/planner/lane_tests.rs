@@ -69,7 +69,7 @@ fn a_stream_with_two_lanes_hands_over_the_same_batches_in_order() -> Result<()> 
                     BUDGET,
                     mode,
                     Some(&mut consumer),
-                    jobs,
+                    Mode { jobs, fast: false },
                 )?;
                 assert_eq!(phases.0.contains_key("lane_wait"), jobs == 2);
                 Ok((plan, seen))
@@ -108,7 +108,10 @@ fn an_error_ends_both_lanes() -> Result<()> {
                 BUDGET,
                 Certificates::Persist,
                 Some(&mut consumer),
-                2,
+                Mode {
+                    jobs: 2,
+                    fast: false,
+                },
             );
             let error = format!("{:#}", result.err().unwrap());
             assert!(error.contains("consumer stopped"), "{error}");
@@ -136,6 +139,7 @@ fn a_lane_is_used_only_for_the_candidate_of_serial_planning() -> Result<()> {
             keep_rows: true,
             hash_ahead: true,
             second_lane: true,
+            fast: false,
         };
         let published = registry.roots()[..3].iter().map(|r| r.names.len()).sum();
         let mut rows = Rows::new(registry, 3);

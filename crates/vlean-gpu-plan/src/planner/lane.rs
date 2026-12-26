@@ -99,31 +99,19 @@ fn whole_partition(
         return Ok(None);
     }
     let certificate = Arc::new(certificate);
-    let replay = Replay::start(&certificate, &Arc::new(()))?;
-    let (result, key) = thread::scope(|scope| {
-        let key = inputs
-            .hash_ahead
-            .then(|| scope.spawn(|| timed(|| files::certificate_name(&certificate))));
-        let result = inputs.measure(
-            &certificate,
-            selection.end,
-            published,
-            &mut selection.phases,
-        );
-        let key = key.map(|key| {
-            key.join()
-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-        });
-        (result, key)
-    });
-    let replay = replay.finish();
+    let replay = (!inputs.fast)
+        .then(|| Replay::start(&certificate, &Arc::new(())))
+        .transpose()?;
+    let result = inputs.measure_and_name(
+        &certificate,
+        selection.end,
+        published,
+        &mut selection.phases,
+    );
+    let replay = replay.map(Replay::finish);
     let mut result = result?;
     if let Ok(cut) = &mut result {
-        cut.replay = Some(replay);
-        if let Some((key, seconds)) = key {
-            selection.phases.add("certificate", seconds);
-            cut.key = Some(key?);
-        }
+        cut.replay = replay;
     }
     Ok(Some(First {
         selection,

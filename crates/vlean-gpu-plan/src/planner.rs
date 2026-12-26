@@ -1,4 +1,5 @@
 //! Cut a registry into the largest batches that fit, and write the plan.
+mod commitments;
 mod lane;
 
 use crate::{
@@ -8,6 +9,7 @@ use crate::{
     tree::{proof_tree, Accumulator},
     Batch, Entry, Layout, Plan, Shape, StoredBoundary, Words, VERSION,
 };
+use commitments::Commitments;
 use eyre::{bail, ensure, eyre, OptionExt, Result, WrapErr};
 use lane::Lane;
 use rustc_hash::FxHashMap;
@@ -93,12 +95,13 @@ pub enum Certificates {
     Memory,
 }
 
-/// A replayed batch of a plan that may still fail.
+/// A batch of a plan that may still fail. Its certificate was replayed, unless
+/// `VLEAN_GPU_FAST_PLAN=1`: then only the kernel proof shows that it is valid.
 pub struct AcceptedBatch {
     /// The index in [`Plan::batches`].
     pub index: usize,
     pub batch: Batch,
-    /// The replayed certificate that `batch.key` names.
+    /// The certificate that `batch.key` names.
     pub certificate: Certificate,
     /// [`Plan::kernel_key`] of the plan.
     pub kernel_key: Words,
@@ -483,6 +486,8 @@ struct Cut {
     replay: Option<Replay>,
     /// The name of the certificate, if it is already known.
     key: Option<String>,
+    /// What the witness commits to. Only set if nothing is replayed.
+    commitments: Option<Commitments>,
 }
 
 /// What planning a candidate reads. Both lanes share it.
@@ -498,6 +503,9 @@ struct Inputs<'i> {
     hash_ahead: bool,
     /// Plan the next partition in a second lane.
     second_lane: bool,
+    /// Do not replay certificates. The boundary comes from the witness, and an invalid certificate
+    /// is only found when its kernel proof does not verify.
+    fast: bool,
 }
 
 impl Inputs<'_> {
@@ -518,6 +526,10 @@ impl Inputs<'_> {
         if !load.fits() {
             return Ok(Err(load));
         }
+        let commitments = self
+            .fast
+            .then(|| Commitments::of_witness(&measured))
+            .transpose()?;
         Ok(Ok(Cut {
             end,
             certificate: certificate.clone(),
@@ -526,7 +538,35 @@ impl Inputs<'_> {
             load,
             replay: None,
             key: None,
+            commitments,
         }))
+    }
+
+    /// As [`Self::measure`], and hash the certificate at the same time if it is not stored.
+    fn measure_and_name(
+        self,
+        certificate: &Arc<Certificate>,
+        end: usize,
+        published: usize,
+        phases: &mut Phases,
+    ) -> Result<std::result::Result<Cut, Load>> {
+        let (result, key) = thread::scope(|scope| {
+            let key = self
+                .hash_ahead
+                .then(|| scope.spawn(|| timed(|| files::certificate_name(certificate))));
+            let result = self.measure(certificate, end, published, phases);
+            let key = key.map(|key| {
+                key.join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            });
+            (result, key)
+        });
+        let mut result = result?;
+        if let (Ok(cut), Some((key, seconds))) = (&mut result, key) {
+            phases.add("certificate", seconds);
+            cut.key = Some(key?);
+        }
+        Ok(result)
     }
 
     /// Host memory for planning in all lanes.
@@ -644,6 +684,15 @@ impl<'i> Planner<'_, 'i> {
             Err(error) if error.is::<Oversize>() => return Ok(Err(Load::oversize())),
             Err(error) => return Err(error),
         };
+        if self.inputs.fast {
+            let published = self.published();
+            return if likely {
+                self.inputs
+                    .measure_and_name(&certificate, end, published, phases)
+            } else {
+                self.inputs.measure(&certificate, end, published, phases)
+            };
+        }
         let replay = match replay {
             None if likely && Arc::strong_count(&self.running) == 1 => {
                 Some(Replay::start(&certificate, &self.running)?)
@@ -661,16 +710,18 @@ impl<'i> Planner<'_, 'i> {
         self.layout.iter().map(Vec::len).sum()
     }
 
-    /// Replay a chosen batch, place it in the accumulator, write its files and hand it over.
+    /// Replay a chosen batch unless planning is fast, place it in the accumulator, write its files
+    /// and hand it over.
     fn accept(&mut self, start: usize, cut: Cut) -> Result<()> {
         let index = self.batches.len();
         let clock = Instant::now();
         let mut phases = Phases::default();
         let replay = match cut.replay {
-            Some(replay) => replay,
-            None => Replay::start(&cut.certificate, &self.running)?,
+            _ if self.inputs.fast => None,
+            Some(replay) => Some(replay),
+            None => Some(Replay::start(&cut.certificate, &self.running)?),
         };
-        let (checked, key) = thread::scope(|scope| -> Result<(CheckedBatch, String)> {
+        let (commitments, key) = thread::scope(|scope| -> Result<(Commitments, String)> {
             let (dir, unsynced) = (self.dir, &mut self.unsynced);
             let (certificates, certificate) = (self.certificates, &cut.certificate);
             let key = cut.key;
@@ -683,29 +734,31 @@ impl<'i> Planner<'_, 'i> {
                     (None, Certificates::Memory) => files::certificate_name(certificate),
                 })
             });
-            let (checked, seconds) = phases.measure("replay_wait", || replay.join());
-            phases.add("replay", seconds);
-            let checked = checked.wrap_err_with(|| format!("replay batch {index}"))?;
+            let commitments = match replay {
+                Some(replay) => {
+                    let (checked, seconds) = phases.measure("replay_wait", || replay.join());
+                    phases.add("replay", seconds);
+                    checked
+                        .wrap_err_with(|| format!("replay batch {index}"))?
+                        .into()
+                }
+                None => cut
+                    .commitments
+                    .ok_or_eyre("a fast cut has no commitments")?,
+            };
             let (key, seconds) = writer
                 .join()
                 .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
             phases.add("certificate", seconds);
-            Ok((checked, key?))
+            Ok((commitments, key?))
         })?;
-        let core = |core: &vlean_refcheck::Core| -> Result<h::Digest> {
-            Ok(h::core(
-                &crate::digest(core.address)?,
-                &crate::digest(core.info)?,
-                &crate::digest(core.axioms)?,
-            ))
-        };
         let place = Instant::now();
         // The imports are opened under the root before this batch.
-        let imports = checked
+        let imports = commitments
             .imports
             .iter()
-            .map(|import| {
-                let core = h::to_u32s(&core(import)?);
+            .map(|&import| {
+                let core = h::to_u32s(&commitments::core(import)?);
                 Ok((core, self.tree.open(core)?))
             })
             .collect::<Result<Vec<_>>>()?;
@@ -717,10 +770,11 @@ impl<'i> Planner<'_, 'i> {
                 <= PATH_ROWS,
             "the import paths of batch {index} exceed the link circuit"
         );
-        let cores = checked
+        let cores = commitments
             .exports
             .iter()
-            .map(core)
+            .copied()
+            .map(commitments::core)
             .collect::<Result<Vec<_>>>()?;
         let entries = cores
             .iter()
@@ -734,11 +788,7 @@ impl<'i> Planner<'_, 'i> {
             anchor_path: placement.anchor_path,
             append: placement.append,
             imports,
-            export_payloads: checked
-                .exports
-                .iter()
-                .map(|core| [core.address, core.info, core.axioms])
-                .collect(),
+            export_payloads: commitments.exports,
         };
         phases.add("place", place.elapsed().as_secs_f64());
         let boundary = phases.measure("boundary", || {
@@ -749,8 +799,8 @@ impl<'i> Planner<'_, 'i> {
             units: start..cut.end,
             rows: cut.certificate.rules.len() as u64,
             shape: cut.shape,
-            import_root: checked.import_chain,
-            export_root: checked.export_root,
+            import_root: commitments.import_root,
+            export_root: commitments.export_root,
             before,
             after: h::to_u32s(&placement.after),
             boundary,
@@ -758,7 +808,7 @@ impl<'i> Planner<'_, 'i> {
         println!(
             "{}",
             json!({"event": "batch", "index": index, "units": [start, cut.end],
-                "declarations": entries.len(), "imports": checked.imports.len(),
+                "declarations": entries.len(), "imports": commitments.imports.len(),
                 "rows": batch.rows, "shape": batch.shape, "load": cut.load, "key": batch.key,
                 "seconds": clock.elapsed().as_secs_f64(), "phase_seconds": phases})
         );
@@ -804,6 +854,9 @@ impl<'i> Planner<'_, 'i> {
     /// `planning_mib` must fit beside the batch, and beside the one before it, which the consumer
     /// may still be proving.
     fn can_replay_ahead(&self, cut: &Cut, lane: u64) -> bool {
+        if self.inputs.fast {
+            return false;
+        }
         let budget = self.inputs.budget;
         let planning = lane + self.inputs.kernel.planning_mib(budget);
         let previous = self.batches.last().filter(|_| self.consumer.is_some());
@@ -1046,7 +1099,11 @@ fn report(output: &Path, plan: &Plan, phases: &Phases, clock: Instant) {
 pub fn plan(registry: &Path, export: &Path, output: &Path, budget: Budget) -> Result<Plan> {
     let clock = Instant::now();
     budget.validate()?;
-    let jobs = jobs()?;
+    // Nothing proves these batches yet, so they are always replayed.
+    let mode = Mode {
+        jobs: jobs()?,
+        fast: false,
+    };
     check_absent(output)?;
     let name = output.file_name().ok_or_eyre("invalid output directory")?;
     let mut staged = name.to_owned();
@@ -1059,7 +1116,7 @@ pub fn plan(registry: &Path, export: &Path, output: &Path, budget: Budget) -> Re
         budget,
         Certificates::Persist,
         None,
-        jobs,
+        mode,
     )?;
     check_absent(output)?;
     fs::rename(&staged.dir, output).wrap_err_with(|| format!("create {}", output.display()))?;
@@ -1075,6 +1132,10 @@ pub fn plan(registry: &Path, export: &Path, output: &Path, budget: Budget) -> Re
 /// the next partition, if the host budget is enough for two planners. The plan is the same. An
 /// error from `accept` ends the plan.
 ///
+/// With `VLEAN_GPU_FAST_PLAN=1` no certificate is replayed. The plan of valid certificates is the
+/// same. An invalid one can be handed over and even sealed, so the consumer must verify a kernel
+/// proof of every batch against its roots, as it must before it uses any plan.
+///
 /// `output` is created at its final path, and the files of a batch exist and stay there when the
 /// batch is handed over. The plan is sealed last: until then [`Plan::load`] refuses `output`, and
 /// the batches say nothing about the whole export. If planning fails after the first call of
@@ -1089,7 +1150,10 @@ pub fn plan_stream(
 ) -> Result<Plan> {
     let clock = Instant::now();
     budget.validate()?;
-    let jobs = jobs()?;
+    let mode = Mode {
+        jobs: jobs()?,
+        fast: fast(std::env::var_os("VLEAN_GPU_FAST_PLAN"))?,
+    };
     check_absent(output)?;
     let mut unfinished = Unfinished::create(output.to_owned())?;
     let keep = &mut unfinished.keep;
@@ -1103,11 +1167,29 @@ pub fn plan_stream(
             *keep = true;
             accept(batch)
         }),
-        jobs,
+        mode,
     )?;
     sync_parent(output)?;
     report(output, &plan, &phases, clock);
     Ok(plan)
+}
+
+/// How to plan. Neither changes the plan.
+#[derive(Clone, Copy)]
+struct Mode {
+    /// Partitions to plan at the same time.
+    jobs: usize,
+    /// See [`Inputs::fast`].
+    fast: bool,
+}
+
+fn fast(value: Option<std::ffi::OsString>) -> Result<bool> {
+    match value {
+        None => Ok(false),
+        Some(value) if value == "0" => Ok(false),
+        Some(value) if value == "1" => Ok(true),
+        Some(value) => bail!("VLEAN_GPU_FAST_PLAN is {value:?}, expected 0 or 1"),
+    }
 }
 
 /// Partitions to plan at the same time.
@@ -1128,7 +1210,7 @@ fn fill<'a>(
     budget: Budget,
     certificates: Certificates,
     consumer: Option<Accept<'a>>,
-    jobs: usize,
+    Mode { jobs, fast }: Mode,
 ) -> Result<(Plan, Phases)> {
     let clock = Instant::now();
     let mut phases = Phases::default();
@@ -1160,12 +1242,13 @@ fn fill<'a>(
         keep_rows: consumer.is_some(),
         hash_ahead: certificates == Certificates::Memory,
         second_lane: jobs > 1 && kernel.two_lanes_mib(budget) <= budget.host_mib,
+        fast,
     };
     println!(
         "{}",
         json!({"event": "input", "units": registry.roots().len(),
             "partitions": registry.partitions().len(), "declarations": inventory.entries.len(),
-            "budget": budget,
+            "budget": budget, "mode": if fast { "fast" } else { "replay" },
             "planning_mib": consumer.is_some().then(|| inputs.planning_mib()),
             "second_lane": inputs.second_lane,
             "second_lane_host_mib": (jobs > 1).then(|| kernel.two_lanes_mib(budget)),
@@ -1189,6 +1272,8 @@ fn fill<'a>(
     .run()
 }
 
+#[cfg(test)]
+mod fast_tests;
 #[cfg(test)]
 mod lane_tests;
 

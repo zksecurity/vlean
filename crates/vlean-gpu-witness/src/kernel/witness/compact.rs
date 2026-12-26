@@ -351,6 +351,9 @@ pub struct KernelInputs {
     /// Record positions within the values of the bus, plus one. Zero for no record.
     pub index: Vec<u32>,
     pub records: Vec<F>,
+    /// What the import and export commitments open to, for the host. `None` if one of them commits
+    /// to a judgment.
+    pub declarations: Option<Declarations>,
 }
 
 /// Upper bounds on the messages of each kind.
@@ -454,6 +457,7 @@ fn prepare_inputs(
     mark("pack");
     let hashed = packed.generate(circuit, programs, &cert, &mut witness, hashes)?;
     mark("generated_tables");
+    packed.declarations = witness.declarations.take();
     Ok((packed, hashed))
 }
 
