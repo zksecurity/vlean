@@ -391,7 +391,11 @@ pub(crate) fn block_members(
 
 impl Import {
     /// Address the declarations of `tables`. References resolve to earlier declarations only.
-    pub(crate) fn resolve(&mut self, tables: Tables) {
+    pub(crate) fn resolve(
+        &mut self,
+        tables: Tables,
+        mut openings: Option<&mut Vec<(u32, openings::Opening)>>,
+    ) {
         let hashed: Vec<_> = (0..tables.exprs.len().div_ceil(64))
             .map(|_| AtomicU64::new(0))
             .collect();
@@ -557,6 +561,7 @@ impl Import {
             .map(|(i, d)| (d.name, i as u32))
             .collect();
         let digests = Digests {
+            capture: openings.is_some(),
             tables: &tables,
             names: &self.names,
             decl_of: &decl_of,
@@ -564,6 +569,9 @@ impl Import {
             eq,
         };
         for computed in digests.compute(&jobs, &dependencies, hashed, self.decls.len()) {
+            if let Some(out) = &mut openings {
+                out.extend(computed.openings);
+            }
             self.name_digests.extend(computed.names);
             for (job, output) in computed.outputs {
                 let first = jobs[job as usize].first as usize;

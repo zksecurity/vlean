@@ -140,6 +140,13 @@ pub(crate) struct Inventory {
 
 impl Inventory {
     pub(crate) fn read(path: &Path) -> Result<Self> {
+        Self::read_inner(path, None)
+    }
+
+    pub(crate) fn read_inner(
+        path: &Path,
+        openings: Option<&mut Vec<vlean_import::openings::Opening>>,
+    ) -> Result<Self> {
         let mut hash = Sha256::new();
         let mut import = Import::new();
         vlean_import::stream(
@@ -149,7 +156,11 @@ impl Inventory {
                 for batch in batches {
                     import.add(&batch?);
                 }
-                import.finish();
+                if let Some(out) = openings {
+                    *out = import.finish_with_openings();
+                } else {
+                    import.finish();
+                }
                 Ok(())
             },
         )
@@ -239,11 +250,12 @@ impl Inventory {
         Ok(())
     }
 
-    pub(crate) fn remaining(self) -> impl Iterator<Item = Entry> {
+    pub(crate) fn remaining(self) -> impl Iterator<Item = (usize, Entry)> {
         self.entries
             .into_iter()
+            .enumerate()
             .zip(self.published)
-            .filter_map(|(entry, known)| (!known).then_some(entry))
+            .filter_map(|(indexed, known)| (!known).then_some(indexed))
     }
 
     /// Take the entry of an exported core. Each can be taken once.

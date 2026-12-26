@@ -41,6 +41,17 @@ The optional final argument `--publish OUTPUT` resolves declaration openings on 
 
 Set `VLEAN_GPU_EARLY_PUBLICATION=1` with `--stream ... --publish` to read the export and resolve openings while the planner and kernel prover run. This option defaults to zero and has no effect without a streamed publication. The parsed export and openings need additional host memory outside the planning budget. The worker matches them to the sealed layout and checks the export digest before publishing. The `early_publication` event separates export work, time waiting for the seal and final assembly. An `early_publication_failed` event reports a preparation failure immediately. Proving can still finish and leave reusable proofs, but the worker exits unsuccessfully.
 
+Set `VLEAN_GPU_IMPORT_OPENINGS=1` alongside early publication to retain
+the address and interface hash inputs during the publication inventory
+pass. The publisher rehashes each pair and matches both digests before
+using it. This skips a second export parse and declaration traversal on
+that thread. The planner still reads the inventory independently.
+The extra inputs use host memory outside the planning budget. The
+`early_publication` event reports `import_openings: true`, with collection
+included in `inventory_seconds` and rehashing in `opening_seconds`.
+The default and offline publication paths still resolve openings with
+the verifier's export reader.
+
 The planner hands over the certificate and the packed inputs it built for sizing. When the current witness and the next planning reservation fit the host budget together, planning and proving overlap. Otherwise planning resumes when the worker releases the host inputs after upload, or when it reuses a saved proof. The `stream_admission` events show both estimates in MiB. This mode has one witness in flight regardless of `VLEAN_GPU_PREPARE_JOBS`. The output directory must be new. After the planner seals it with `plan.sha256`, the ordinary `--recursive` command can resume from disk. If the run failed before sealing, start in a new directory and insert `--reuse "$out/streamed"` before `--publish` in the new stream command to import matching K proofs. Even an unsealed directory can supply proofs. The worker checks their public roots and verifies each proof before reuse. No publication can be produced from an unsealed plan.
 
 For runs limited by scratch space, place `--no-certificates` before `--reuse` and `--publish`. The planner hashes the certificates and saves only boundaries, proofs and plan metadata. Publication and reuse of complete proofs work as usual. Recover a missing or damaged kernel proof by streaming the original registry again into a new directory with `--reuse OLD_DIR`. Offline repair needs saved certificates.

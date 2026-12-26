@@ -14,6 +14,7 @@ use vlean_hash::{self as vh, Digest, NamePart};
 
 mod batch;
 mod digest;
+pub mod openings;
 pub mod parallel;
 mod resolve;
 
@@ -212,7 +213,25 @@ impl Import {
     /// Compute the address, info and axioms of every declaration, after the last row.
     pub fn finish(&mut self) {
         let tables = std::mem::take(&mut self.tables);
-        self.resolve(tables);
+        self.resolve(tables, None);
+    }
+
+    /// Like `finish`, also return the final address and info hash inputs in
+    /// declaration order. The ordinary recorder never retains these inputs.
+    pub fn finish_with_openings(&mut self) -> Vec<openings::Opening> {
+        let tables = std::mem::take(&mut self.tables);
+        let mut found = Vec::new();
+        self.resolve(tables, Some(&mut found));
+        found.sort_unstable_by_key(|x| x.0);
+        assert_eq!(found.len(), self.decls.len());
+        found
+            .into_iter()
+            .enumerate()
+            .map(|(i, (key, pair))| {
+                assert_eq!(key as usize, i);
+                pair
+            })
+            .collect()
     }
 
     fn record<'a>(

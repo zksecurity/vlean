@@ -143,12 +143,17 @@ pub fn publish_during_proving<T>(
     prove: impl FnOnce(Sender<()>) -> Result<T>,
 ) -> Result<()> {
     check_absent(output)?;
+    let capture = match std::env::var("VLEAN_GPU_IMPORT_OPENINGS").as_deref() {
+        Ok("1") => true,
+        Ok("0") | Err(std::env::VarError::NotPresent) => false,
+        _ => eyre::bail!("VLEAN_GPU_IMPORT_OPENINGS must be 0 or 1"),
+    };
     let (_guard, (path, records)) = std::thread::scope(|scope| {
         let (sealed, wait) = channel();
         let prepare = std::thread::Builder::new()
             .stack_size(crate::STACK)
             .spawn_scoped(scope, move || {
-                prepare_early(dir, export, output, &wait).inspect_err(|error| {
+                prepare_early(dir, export, output, &wait, capture).inspect_err(|error| {
                     eprintln!(
                         "{}",
                         json!({"event": "early_publication_failed", "error": format!("{error:#}")})
@@ -211,6 +216,25 @@ fn prepare(dir: &Path, export: &Path, output: &Path) -> Result<(PathBuf, Vec<Rec
     Ok((path, records))
 }
 
+/// Check the retained fields and digest payloads against the declaration they open.
+fn checked_opening(entry: &Entry, pair: vlean_import::openings::Opening) -> Result<Declaration> {
+    use vlean_import::openings::Preimage;
+    let [address, info] = pair;
+    let check = |Preimage(tag, fields, payload): Preimage, expected| -> Result<_> {
+        ensure!(
+            h::to_u32s(&h::hash_tagged(tag, &fields, &payload)?) == expected,
+            "imported declaration preimage mismatch for {:?}",
+            entry.name
+        );
+        Ok(vlean_verify::wire::Preimage(
+            tag,
+            fields,
+            payload.into_iter().map(Hex::from).collect(),
+        ))
+    };
+    Ok([check(address, entry.address)?, check(info, entry.info)?])
+}
+
 /// [`prepare`] for a plan that does not exist yet. The openings come from the inventory of the
 /// export, and nothing is matched with the plan before the message on `sealed`.
 fn prepare_early(
@@ -218,6 +242,7 @@ fn prepare_early(
     export: &Path,
     output: &Path,
     sealed: &Receiver<()>,
+    capture: bool,
 ) -> Result<(PathBuf, Vec<Record>)> {
     check_absent(output)?;
     let mut clock = Instant::now();
@@ -226,24 +251,41 @@ fn prepare_early(
             .elapsed()
             .as_secs_f64()
     };
-    let mut inventory = Inventory::read(export)?;
+    let mut retained = Vec::new();
+    let mut inventory = Inventory::read_inner(export, capture.then_some(&mut retained))?;
     let (tree, _) = inventory.initial()?;
     let initial_root = h::to_u32s(&tree.root());
     drop(tree);
     let inventory_seconds = lap();
     let sha256 = inventory.sha256;
-    let entries = inventory.remaining();
-    let export = read_export(export)?;
-    let export_seconds = lap();
-    let mut declarations = DeclarationIndex::new(&export);
     let mut openings = FxHashMap::default();
-    for entry in entries {
-        let declaration = open(&mut declarations, &entry)?;
-        openings.insert((entry.name, entry.address, entry.info), declaration);
+    let export_seconds;
+    if capture {
+        // Match by ordinal before filtering entries covered by an initial proof.
+        // Rehash the exact pair we will publish, and still authenticate the final document.
+        ensure!(
+            retained.len() == inventory.entries.len(),
+            "wrong opening count"
+        );
+        export_seconds = 0.;
+        let mut pairs = retained.into_iter().enumerate();
+        for (index, entry) in inventory.remaining() {
+            let (_, pair) = pairs
+                .find(|(i, _)| *i == index)
+                .ok_or_eyre("missing imported opening")?;
+            let declaration = checked_opening(&entry, pair)?;
+            openings.insert((entry.name, entry.address, entry.info), declaration);
+        }
+    } else {
+        let export = read_export(export)?;
+        export_seconds = lap();
+        let mut declarations = DeclarationIndex::new(&export);
+        for (_, entry) in inventory.remaining() {
+            let declaration = open(&mut declarations, &entry)?;
+            openings.insert((entry.name, entry.address, entry.info), declaration);
+        }
     }
     let count = openings.len();
-    drop(declarations);
-    drop(export);
     let opening_seconds = lap();
     sealed
         .recv()
@@ -266,7 +308,7 @@ fn prepare_early(
     );
     println!(
         "{}",
-        json!({"event": "early_publication", "declarations": count,
+        json!({"event": "early_publication", "declarations": count, "import_openings":capture,
             "inventory_seconds": inventory_seconds, "export_seconds": export_seconds,
             "opening_seconds": opening_seconds, "wait_seconds": wait_seconds,
             "assembly_seconds": lap()})
@@ -301,6 +343,19 @@ mod tests {
     use vlean_record::Recorder;
 
     #[test]
+    fn both_retained_hash_inputs_are_checked() -> Result<()> {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        for side in 0..2 {
+            let mut retained = Vec::new();
+            let inventory = Inventory::read_inner(&fixture, Some(&mut retained))?;
+            let mut pair = retained.remove(0);
+            pair[side].2.push(h::ZERO);
+            assert!(checked_opening(&inventory.entries[0], pair).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn early_openings_give_the_same_records() -> Result<()> {
         let run = || -> Result<()> {
             let temp =
@@ -308,7 +363,13 @@ mod tests {
             let _ = fs::remove_dir_all(&temp);
             fs::create_dir(&temp)?;
             let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
-            for name in ["PhaseA", "InductiveAdmission", "NestedAdmission"] {
+            for name in [
+                "PhaseA",
+                "InductiveAdmission",
+                "NestedAdmission",
+                "QuotientCases",
+                "LiteralAdmission",
+            ] {
                 let export = fixtures.join(format!("{name}.ndjson"));
                 let registry = temp.join(format!("{name}.vreg"));
                 let (recorder, _) = Recorder::load(File::open(&export)?)?;
@@ -322,7 +383,11 @@ mod tests {
                 let output = temp.join("out.vlean");
                 let (sealed, wait) = channel();
                 sealed.send(())?;
-                let (path, early) = prepare_early(&dir, &export, &output, &wait)?;
+                let (path, early) = prepare_early(&dir, &export, &output, &wait, false)?;
+                sealed.send(())?;
+                let (direct_path, direct) = prepare_early(&dir, &export, &output, &wait, true)?;
+                assert_eq!(direct_path, path);
+                assert_eq!(serde_json::to_vec(&direct)?, serde_json::to_vec(&early)?);
                 let (expected_path, expected) = prepare(&dir, &export, &output)?;
                 assert_eq!(path, expected_path);
                 assert!(early.iter().any(|r| matches!(r, Record::Leaf { .. })));

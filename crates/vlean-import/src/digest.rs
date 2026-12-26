@@ -8,6 +8,7 @@ use super::*;
 use crate::batch::{hash_nodes, Node};
 use crate::parallel::{run_ordered, Dependencies};
 use crate::resolve::{block_members, Job};
+use openings::Preimage;
 use p3_field::PrimeCharacteristicRing;
 use std::sync::{
     atomic::{AtomicU32, AtomicU64, Ordering},
@@ -133,6 +134,7 @@ struct Terms<'s> {
 /// What hashing reads. Contexts are interned parameter lists, numbered from 1. Context 0 stands
 /// for expressions without universe parameters.
 pub(crate) struct Digests<'a> {
+    pub capture: bool,
     pub tables: &'a Tables,
     pub names: &'a [NameNode],
     pub decl_of: &'a [u32],
@@ -156,6 +158,7 @@ pub(crate) enum Output {
 /// The results of one thread, with the name digests it computed.
 #[derive(Default)]
 pub(crate) struct Computed {
+    pub openings: Vec<(u32, openings::Opening)>,
     pub outputs: Vec<(u32, Output)>,
     pub names: FxHashMap<u32, Digest>,
 }
@@ -576,12 +579,19 @@ impl<'a> Hasher<'a> {
                 } => {
                     let u = params.len() as u64;
                     let name = self.name(*name);
-                    let mut next = || digests.next().unwrap();
+                    let ty = digests.next().unwrap();
+                    let value = matches!(kind, Kind::Definition | Kind::Opaque)
+                        .then(|| digests.next().unwrap());
+                    if self.input.capture {
+                        self.computed
+                            .openings
+                            .push((first, openings::simple(*kind, u, name, ty, value)));
+                    }
                     match kind {
-                        Kind::Axiom => vh::axiom(u, &name, &next()),
-                        Kind::Theorem => vh::theorem(u, &name, &next()),
-                        Kind::Definition => vh::definition(u, &name, &next(), &next()),
-                        Kind::Opaque => vh::opaque(u, &name, &next(), &next()),
+                        Kind::Axiom => vh::axiom(u, &name, &ty),
+                        Kind::Theorem => vh::theorem(u, &name, &ty),
+                        Kind::Definition => vh::definition(u, &name, &ty, &value.unwrap()),
+                        Kind::Opaque => vh::opaque(u, &name, &ty, &value.unwrap()),
                         _ => unreachable!(),
                     }
                 }
@@ -596,7 +606,18 @@ impl<'a> Hasher<'a> {
                     };
                     let eq = self.address(self.input.eq.expect("a quotient needs Eq"));
                     let u = d.level_params.len() as u64;
-                    vh::quot_member(&vh::quot_package(&eq), kind, u, &digests.next().unwrap())
+                    let package = vh::quot_package(&eq);
+                    let ty = digests.next().unwrap();
+                    if self.input.capture {
+                        self.computed.openings.push((
+                            first,
+                            [
+                                Preimage(vh::tag::ADDR_QUOT, vec![kind], vec![package]),
+                                Preimage(vh::tag::INFO_QUOT, vec![u], vec![ty]),
+                            ],
+                        ));
+                    }
+                    vh::quot_member(&package, kind, u, &ty)
                 }
                 Unit::Block(_) | Unit::Dropped(..) => continue,
             }
@@ -617,7 +638,12 @@ impl<'a> Hasher<'a> {
         let mut digests = self.hash(&terms).into_iter();
         drop(terms);
         for block in &mut blocks {
-            let infos = block.infos(self, &mut digests, Some(Own::Interface(&block.references)));
+            let infos = block.infos(
+                self,
+                &mut digests,
+                Some(Own::Interface(&block.references)),
+                None,
+            );
             let items: Vec<_> = block_members(block.d)
                 .zip(infos)
                 .map(|((.., member), info)| member.interface(info).unwrap())
@@ -636,7 +662,19 @@ impl<'a> Hasher<'a> {
         let mut digests = self.hash(&terms).into_iter();
         drop(terms);
         for block in blocks {
-            let infos = block.infos(self, &mut digests, None);
+            let mut captured = self.input.capture.then(Vec::new);
+            let infos = block.infos(self, &mut digests, None, captured.as_mut());
+            if let Some(captured) = captured {
+                let first = jobs[block.job as usize].first;
+                let bound = inductive::bind_block(block.address, block.interfaces);
+                for (offset, ((_, _, m), info)) in block_members(block.d).zip(captured).enumerate()
+                {
+                    let addr = Preimage(vh::tag::ADDR_MEMBER, vec![m.role, m.i, m.j], vec![bound]);
+                    self.computed
+                        .openings
+                        .push((first + offset as u32, [addr, info]));
+                }
+            }
             let members = block.members.iter().zip(infos);
             let output = Output::Block {
                 address: block.address,
@@ -779,6 +817,7 @@ impl<'a> Block<'a> {
         hasher: &mut Hasher,
         digests: &mut impl Iterator<Item = Digest>,
         own: Option<Own<'_>>,
+        mut captured: Option<&mut Vec<Preimage>>,
     ) -> Vec<Digest> {
         let u = self.params().len() as u64;
         let mut next = || digests.next().unwrap();
@@ -786,24 +825,33 @@ impl<'a> Block<'a> {
         for t in &self.d.types {
             let name = hasher.name(t.name);
             let ctors = t.ctors.len() as u64;
-            let info = vh::inductive_info(
-                &name,
-                u,
-                t.num_params,
-                t.num_indices,
-                ctors,
-                t.is_rec,
-                &next(),
-            );
+            let ty = next();
+            if let Some(list) = &mut captured {
+                list.push(Preimage(
+                    vh::tag::INFO_IND,
+                    vec![u, t.num_params, t.num_indices, ctors, t.is_rec as u64],
+                    vec![name, ty],
+                ));
+            }
+            let info =
+                vh::inductive_info(&name, u, t.num_params, t.num_indices, ctors, t.is_rec, &ty);
             infos.push(info.unwrap());
         }
         for c in &self.ctors {
             let name = hasher.name(c.name);
-            let info = vh::constructor_info(&name, u, c.num_params, c.num_fields, &next());
+            let ty = next();
+            if let Some(list) = &mut captured {
+                list.push(Preimage(
+                    vh::tag::INFO_CTOR,
+                    vec![u, c.num_params, c.num_fields],
+                    vec![name, ty],
+                ));
+            }
+            let info = vh::constructor_info(&name, u, c.num_params, c.num_fields, &ty);
             infos.push(info.unwrap());
         }
         for r in &self.d.recs {
-            let info = vh::recursor_info(&vh::RecursorInfo {
+            let rec = vh::RecursorInfo {
                 name: hasher.name(r.name),
                 u: r.level_params.len() as u64,
                 num_params: r.num_params,
@@ -821,7 +869,11 @@ impl<'a> Block<'a> {
                         rhs: next(),
                     })
                     .collect(),
-            });
+            };
+            let info = vh::recursor_info(&rec);
+            if let Some(list) = &mut captured {
+                list.push(openings::recursor(&rec));
+            }
             infos.push(info.unwrap());
         }
         infos
