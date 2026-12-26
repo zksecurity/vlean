@@ -316,6 +316,21 @@ impl Search {
         end.clamp(low + 1, high)
     }
 
+    /// Clamping can force the same giant unit into the next attempt even when it
+    /// exceeds the revised target. Stop if that shortest possible extension doubles
+    /// the size and still has almost all the rows of a clear miss. Only a previously
+    /// measured, fitting batch can be taken. The next batch still starts at fit.end.
+    fn repeat_miss(&self, end: usize, rows: u64) -> bool {
+        let (Some(fit), Some(miss)) = (&self.fit, &self.miss) else {
+            return false;
+        };
+        end == fit.end + 1
+            && rows > self.target
+            && rows >= fit.rows.saturating_mul(2)
+            && rows as f64 >= 0.9 * miss.rows as f64
+            && rows as f64 * miss.load > 1.1 * miss.rows as f64
+    }
+
     /// Whether the longest prefix that fits should be taken after this attempt.
     fn record(&mut self, attempt: Attempt, fits: bool) -> bool {
         let predicted = attempt.rows as f64 / attempt.load;
@@ -601,6 +616,10 @@ impl<'i> Planner<'_, 'i> {
             }
             let last = phases.measure("rows", || rows.last_within(search.target))?;
             end = search.clamp(last);
+            if search.repeat_miss(end, rows.get(end)) {
+                self.phases.merge(&phases);
+                break;
+            }
             candidate = Candidate::assemble(registry, start..end, &mut phases);
         }
         best.ok_or_eyre("no batch found")
@@ -1209,6 +1228,36 @@ mod tests {
         // It fails first.
         let (tried, taken) = search(2000, 1500, padded(1200, 0.67));
         assert_eq!((tried.len(), taken), (2, tried[1]));
+    }
+
+    #[test]
+    fn avoid_remeasuring_a_clear_miss_when_one_unit_doubles_the_rows() {
+        // Full Init. The extension from 48,690 to 48,691 alone adds 4.9M rows.
+        let mut search = Search::new(47_104, 49_152, 3_059_111);
+        assert!(!search.record(
+            Attempt {
+                end: 48_690,
+                rows: 3_059_111,
+                load: 0.359
+            },
+            true
+        ));
+        assert!(!search.repeat_miss(48_691, 7_959_674));
+        assert!(!search.record(
+            Attempt {
+                end: 48_934,
+                rows: 8_526_529,
+                load: 1.236
+            },
+            false
+        ));
+        assert_eq!(search.clamp(48_690), 48_691);
+        assert!(search.repeat_miss(48_691, 7_959_674));
+        // A shorter extension, a divisible prefix or a near miss merits measurement.
+        assert!(!search.repeat_miss(48_691, 6_500_000));
+        assert!(!search.repeat_miss(48_692, 7_959_674));
+        search.miss.as_mut().unwrap().load = 1.02;
+        assert!(!search.repeat_miss(48_691, 7_959_674));
     }
 
     #[test]
