@@ -16,7 +16,10 @@ use std::{
     fs,
     io::Write,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     thread::{self, JoinHandle},
     time::Instant,
 };
@@ -359,7 +362,9 @@ struct First {
     rows: Rows,
     search: Search,
     end: usize,
-    certificate: Result<Certificate>,
+    certificate: Result<Arc<Certificate>>,
+    /// The replay of the certificate, if it already started.
+    replay: Option<Replay>,
     phases: Phases,
 }
 
@@ -375,7 +380,8 @@ impl First {
             rows,
             search,
             end,
-            certificate,
+            certificate: certificate.map(Arc::new),
+            replay: None,
             phases,
         })
     }
@@ -409,7 +415,8 @@ struct Planner<'a> {
     phases: Phases,
     /// Shared with every running replay.
     running: Arc<()>,
-    /// Assemble the next first candidate while a batch is accepted, if the memory allows it.
+    /// Assemble the next first candidate, and start its replay, while a batch is accepted, if the
+    /// memory allows it.
     /// `VLEAN_GPU_PREFETCH=1` turns it on. The plan is the same.
     prefetch: bool,
 }
@@ -422,6 +429,7 @@ impl Planner<'_> {
             mut search,
             mut end,
             mut certificate,
+            mut replay,
             mut phases,
         } = first;
         let mut best: Option<Cut> = None;
@@ -430,7 +438,7 @@ impl Planner<'_> {
             // Only the first attempt of a plan is meant to be too large.
             let likely =
                 end == rows.end || !self.batches.is_empty() || best.is_some() || search.misses > 0;
-            let result = self.attempt(certificate, end, likely, &mut phases)?;
+            let result = self.attempt(certificate, replay.take(), end, likely, &mut phases)?;
             println!(
                 "{}",
                 json!({"event": "cut", "batch": self.batches.len(), "units": [start, end],
@@ -466,17 +474,21 @@ impl Planner<'_> {
             }
             let last = phases.measure("rows", || rows.last_within(registry, search.target))?;
             end = search.clamp(last);
-            certificate = phases.measure("assemble", || assemble(registry, start..end));
+            certificate = phases
+                .measure("assemble", || assemble(registry, start..end))
+                .map(Arc::new);
         }
         best.ok_or_eyre("no batch found")
     }
 
     /// Measure one assembled candidate. `Err` holds the load of a batch that does not fit.
     /// The replay starts at the same time if the candidate is `likely` to be taken, unless one of
-    /// an earlier candidate still runs. Nobody waits for the replay of a candidate that is not.
+    /// an earlier candidate still runs or its own `replay` already started. Nobody waits for the
+    /// replay of a candidate that is not taken.
     fn attempt(
         &mut self,
-        certificate: Result<Certificate>,
+        certificate: Result<Arc<Certificate>>,
+        replay: Option<Replay>,
         end: usize,
         likely: bool,
         phases: &mut Phases,
@@ -487,10 +499,12 @@ impl Planner<'_> {
             Err(error) => return Err(error),
         };
         let published = self.layout.iter().map(Vec::len).sum();
-        let certificate = Arc::new(certificate);
-        let replay = (likely && Arc::strong_count(&self.running) == 1)
-            .then(|| Replay::start(&certificate, &self.running))
-            .transpose()?;
+        let replay = match replay {
+            None if likely && Arc::strong_count(&self.running) == 1 => {
+                Some(Replay::start(&certificate, &self.running)?)
+            }
+            replay => replay,
+        };
         let copy = phases.measure("copy", || Certificate::clone(&certificate));
         let (shape, load, measured) = phases.measure("measure", || {
             self.kernel
@@ -633,13 +647,32 @@ impl Planner<'_> {
     /// that point it replaces the candidate that `planning_mib` covers, next to the best cut. A
     /// consumer that does not admit planning still prepares the batch, so it needs memory beside
     /// the batch. `planning_mib` covers several certificates and a replay, and half of it is enough.
+    /// The replay of a candidate that was not taken holds another certificate, so none may run.
     fn can_prefetch(&self, cut: &Cut) -> bool {
+        // At most one replay runs here. Look at the replay of the cut first, because it may end
+        // between the two checks.
+        let own = cut.replay.as_ref().is_some_and(|r| !r.0.is_finished());
         self.prefetch
+            && (own || Arc::strong_count(&self.running) == 1)
             && cut.shape.host_mib() + self.kernel.planning_mib(self.budget) / 2
                 <= self.budget.host_mib
     }
 
-    /// Accept a cut and assemble the first candidate after it at the same time.
+    /// Whether the prefetched candidate can also be replayed beside the replay of the cut. All of
+    /// `planning_mib` must fit beside the batch, and beside the one before it, which the consumer
+    /// may still be proving.
+    fn can_replay_ahead(&self, cut: &Cut) -> bool {
+        let planning = self.kernel.planning_mib(self.budget);
+        let previous = self.batches.last().filter(|_| self.consumer.is_some());
+        previous
+            .map(|batch| batch.shape)
+            .into_iter()
+            .chain([cut.shape])
+            .all(|shape| shape.host_mib() + planning <= self.budget.host_mib)
+    }
+
+    /// Accept a cut and assemble the first candidate after it at the same time. If the memory
+    /// allows it, also start the replay that [`Self::attempt`] would start for that candidate.
     fn accept_and_prefetch(
         &mut self,
         registry: &mut Registry,
@@ -648,15 +681,39 @@ impl Planner<'_> {
     ) -> Result<First> {
         let next = cut.end;
         let target = self.kernel.rows(self.budget, self.cells);
+        let replay_ahead = AtomicBool::new(self.can_replay_ahead(&cut));
+        let running = self.running.clone();
+        let prefetch = || {
+            let mut first = First::new(registry, next, target)?;
+            if let Ok(certificate) = &first.certificate {
+                if replay_ahead.load(Ordering::Relaxed) {
+                    first.replay = Some(Replay::start(certificate, &running)?);
+                }
+            }
+            // Only running replays may hold it once this thread ends.
+            drop(running);
+            Ok(first)
+        };
         thread::scope(|scope| {
             let first = thread::Builder::new()
                 .stack_size(crate::STACK)
-                .spawn_scoped(scope, || First::new(registry, next, target))?;
-            // The scope joins the thread if this fails.
-            self.accept(start, cut)?;
-            self.phases
+                .spawn_scoped(scope, prefetch)?;
+            let accepted = self.accept(start, cut);
+            if accepted.is_err() {
+                replay_ahead.store(false, Ordering::Relaxed);
+            }
+            let first = self
+                .phases
                 .measure("prefetch_wait", || first.join())
-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+            if let Err(error) = accepted {
+                // No replay outlives a failed batch.
+                if let Some(replay) = first.ok().and_then(|first| first.replay) {
+                    let _ = replay.0.join();
+                }
+                return Err(error);
+            }
+            first
         })
     }
 
@@ -788,8 +845,10 @@ pub fn plan(registry: &Path, export: &Path, output: &Path, budget: Budget) -> Re
     Ok(plan)
 }
 
-/// Plan like [`plan`], and hand every batch to `accept` before the next one is planned. `accept`
-/// runs on the calling thread, so planning waits while it blocks. An error from it ends the plan.
+/// Plan like [`plan`], and hand every batch to `accept` before the next one is cut. `accept` runs
+/// on the calling thread, so no other batch is cut or handed over while it blocks. With
+/// `VLEAN_GPU_PREFETCH=1` the first candidate of the next batch can still be assembled and
+/// replayed in the background during that time. An error from `accept` ends the plan.
 ///
 /// `output` is created at its final path, and the files of a batch exist and stay there when the
 /// batch is handed over. The plan is sealed last: until then [`Plan::load`] refuses `output`, and
