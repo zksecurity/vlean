@@ -3674,7 +3674,7 @@ mod record_tests {
         let cache = pipeline::Candidates::new(&run)?;
         let ceiling = Budget {
             rows: 256,
-            memory_mib: 10_240,
+            memory_mib: 4096,
         };
         let selection = Selection {
             layout: LayoutPolicy::new(ceiling, Some(12), None)?,

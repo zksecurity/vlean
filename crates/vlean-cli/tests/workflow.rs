@@ -175,12 +175,14 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
         let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/IdProof.ndjson");
         for (flag, value, reason) in [
             ("--ordinary-rows", "250001", "ordinary budget"),
-            ("--ordinary-memory-mib", "10241", "ordinary budget"),
+            ("--ordinary-memory-mib", "4097", "ordinary budget"),
             ("--ordinary-memory-mib", "1806", "minimum K memory"),
         ] {
             let mut args = vec![
                 action,
                 export.to_str().unwrap(),
+                "--memory-mib",
+                "4096",
                 flag,
                 value,
                 "--work-dir",
