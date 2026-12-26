@@ -25,7 +25,7 @@ pub(super) fn is_key(key: &str) -> bool {
     key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-pub(super) const CERTIFICATE_LIMIT: u64 = 1 << 30;
+pub(super) const CERTIFICATE_LIMIT: u64 = 4 << 30;
 
 // Limit the JSON payload independently of the 32-byte checksum prefix.
 pub(super) const CHECK_LIMIT: u64 = 1024;

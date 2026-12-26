@@ -689,6 +689,16 @@ fn record_with_replay(
                     shape,
                     ..
                 } if selection.layout.is_some() && decide(*rows, *shape).is_err() => {
+                    if attempt.whole_only && cut_job.is_some() {
+                        // Keep the checkpoint for the required cut attempt.
+                        return Ok(Reply {
+                            index,
+                            indices: indices.to_vec(),
+                            cached: true,
+                            outcome,
+                            timings,
+                        });
+                    }
                     if let Some((unit, run)) = cut_job {
                         let key = pipeline::certificate_key(
                             imports.iter().copied(),
@@ -2066,6 +2076,7 @@ impl Recorded {
             padded_cells: padded,
             gkr_leaves: slots.saturating_add(1).next_power_of_two(),
             interaction_slots: slots,
+            max_air_height: 0,
         };
         rows <= budget.rows
             && budget.check_shape(merged).is_ok()
@@ -2780,7 +2791,7 @@ impl<'a> Consumer<'a> {
 
 /// The refusal of `unit`, which cannot be cut (a nested block is one admission), when its
 /// `rows` and K `shape` exceed `budget`: what it needs and the plan options that would admit it,
-/// or that no budget can, when its K is over the proof system's interaction bound.
+/// or that no budget can, when its K exceeds a verifier shape limit.
 fn whole_unit_refusal(unit: &Unit, rows: u64, shape: cut::KernelShape, budget: Budget) -> String {
     let name = &unit.entries[0].name;
     let slots = Budget::interaction_slots(shape);
@@ -2789,6 +2800,13 @@ fn whole_unit_refusal(unit: &Unit, rows: u64, shape: cut::KernelShape, budget: B
             "{name} cannot be cut, and its K trace has {slots} LogUp interaction slots, at or \
              above the proof system's bound of {}: no --rows or --memory-mib can prove it",
             Budget::INTERACTION_BOUND
+        );
+    }
+    if shape.max_air_height > Budget::MAX_AIR_HEIGHT {
+        return format!(
+            "{name} cannot be cut, and its K AIR height {} exceeds the verifier limit of {}",
+            shape.max_air_height,
+            Budget::MAX_AIR_HEIGHT
         );
     }
     let mib = Budget::shape_mib(shape);
@@ -3355,11 +3373,13 @@ mod record_tests {
         padded_cells: 119_906_808,
         gkr_leaves: 1 << 29,
         interaction_slots: 317_523_440,
+        max_air_height: 0,
     };
     const EQ_CNSTR: cut::KernelShape = cut::KernelShape {
         padded_cells: 1_643_206_314,
         gkr_leaves: 1 << 33,
         interaction_slots: 4_605_211_952,
+        max_air_height: 0,
     };
 
     #[test]
@@ -3403,6 +3423,7 @@ mod record_tests {
             padded_cells: 1,
             gkr_leaves: 1 << 27,
             interaction_slots: (1 << 27) - 1,
+            max_air_height: 0,
         };
         let ordinary = Budget {
             rows: 1_000_000,
@@ -3465,6 +3486,69 @@ mod record_tests {
             choose_layout(1, false, ordinary.rows + 1, shape, local, policy(ordinary)).unwrap(),
             LayoutTier::Ceiling
         );
+    }
+
+    #[test]
+    fn large_whole_admission_respects_the_verifiers_air_height_limit() {
+        let ceiling = Budget {
+            rows: 40_000_000,
+            memory_mib: 196_608,
+        };
+        let policy = Some(LayoutPolicy {
+            version: LayoutPolicy::VERSION,
+            ordinary: Budget {
+                rows: 1_000_000,
+                memory_mib: 32_768,
+            },
+        });
+        let mut shape = cut::KernelShape {
+            padded_cells: Budget::MAX_AIR_HEIGHT,
+            gkr_leaves: 1 << 25,
+            interaction_slots: Budget::MAX_AIR_HEIGHT,
+            max_air_height: Budget::MAX_AIR_HEIGHT,
+        };
+        assert_eq!(
+            choose_layout(1, false, 20_000_000, shape, ceiling, policy).unwrap(),
+            LayoutTier::Ceiling,
+        );
+        shape.max_air_height *= 2;
+        shape.padded_cells *= 2;
+        assert!(choose_layout(1, false, 20_000_000, shape, ceiling, policy)
+            .unwrap_err()
+            .is::<super::super::ProofLimit>());
+    }
+
+    #[test]
+    fn large_whole_admission_uses_the_explicit_ceiling() {
+        let ordinary = Budget {
+            rows: 1_000_000,
+            memory_mib: 32_768,
+        };
+        // Shape measured on the Mathlib whole-declaration retry.
+        let shape = cut::KernelShape {
+            padded_cells: 1_158_229_378,
+            interaction_slots: 367_635_488,
+            gkr_leaves: 1 << 29,
+            ..Default::default()
+        };
+        for rows in [10_000_000, 20_000_000, 40_000_000] {
+            let ceiling = Budget {
+                rows,
+                memory_mib: 196_608,
+            };
+            let policy = Some(LayoutPolicy {
+                version: LayoutPolicy::VERSION,
+                ordinary,
+            });
+            assert_eq!(
+                recording_layout(1, rows, shape, ceiling, policy, Some(196_608)).unwrap(),
+                LayoutTier::Ceiling,
+            );
+            assert!(recording_layout(1, rows + 1, shape, ceiling, policy, None).is_err());
+            assert!(recording_layout(1, rows, shape, ceiling, policy, Some(65_536)).is_err());
+            assert!(choose_layout(2, false, rows, shape, ceiling, policy).is_err());
+            assert!(choose_layout(1, true, rows, shape, ceiling, policy).is_err());
+        }
     }
 
     #[test]
