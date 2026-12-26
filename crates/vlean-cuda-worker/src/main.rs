@@ -1,6 +1,7 @@
 //! Execute a GPU plan on one device. The CUDA allocator initializes before
 //! main, so set CUDA_VISIBLE_DEVICES before launching the worker.
 mod expansion;
+mod interpolation;
 mod kernel_trace;
 mod range_trace;
 #[cfg(feature = "cuda-recursion")]
