@@ -4,6 +4,7 @@ use eyre::{ensure, Result, WrapErr};
 use serde::{de::DeserializeOwned, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::VecDeque,
     fs::{self, File},
     io::{self, BufWriter, Read, Write},
     path::{Path, PathBuf},
@@ -64,26 +65,48 @@ impl<T: Write> Write for Hashing<T> {
     }
 }
 
-/// Files that are written but may not be durable yet. They are flushed in the background, so
-/// that a reader in this process does not wait for the disk.
+/// One batch can produce a certificate and a boundary. If the disk falls behind, wait for
+/// the oldest flush instead of accumulating open files and threads across the whole export.
+const MAX_FLUSHES: usize = 2;
+
 #[derive(Default)]
-pub struct Unsynced(Vec<JoinHandle<io::Result<()>>>);
+pub struct Unsynced(VecDeque<JoinHandle<io::Result<()>>>);
 
 impl Unsynced {
     fn push(&mut self, file: File) -> Result<()> {
+        if self.0.len() == MAX_FLUSHES {
+            self.wait_oldest()?;
+        }
         self.0
-            .push(thread::Builder::new().spawn(move || file.sync_all())?);
+            .push_back(thread::Builder::new().spawn(move || file.sync_all())?);
         Ok(())
     }
 
+    fn wait_oldest(&mut self) -> Result<()> {
+        self.0
+            .pop_front()
+            .expect("pending flush")
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            .wrap_err("sync a plan file")
+    }
+
     /// Wait until every file is durable.
-    pub fn finish(self) -> Result<()> {
-        for sync in self.0 {
-            sync.join()
-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-                .wrap_err("sync a plan file")?;
+    pub fn finish(mut self) -> Result<()> {
+        while !self.0.is_empty() {
+            self.wait_oldest()?;
         }
         Ok(())
+    }
+}
+
+impl Drop for Unsynced {
+    fn drop(&mut self) {
+        // On a planning or sync error, finish outstanding I/O before the directory is
+        // handed back for recovery. Keep the original error.
+        for sync in self.0.drain(..) {
+            let _ = sync.join();
+        }
     }
 }
 
@@ -183,4 +206,27 @@ pub fn load_json<T: DeserializeOwned>(path: &Path, checksum: &str) -> Result<T> 
         r.read_to_end(&mut bytes)?;
         Ok(serde_json::from_slice(&bytes)?)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_flush_error_stops_the_writer_and_drains_pending_work() {
+        let (sent, received) = std::sync::mpsc::channel();
+        let mut pending = Unsynced::default();
+        pending
+            .0
+            .push_back(thread::spawn(|| Err(io::Error::other("disk error"))));
+        pending.0.push_back(thread::spawn(move || {
+            sent.send(()).unwrap();
+            Ok(())
+        }));
+        let error = pending.push(File::open(".").unwrap()).unwrap_err();
+        assert_eq!(error.root_cause().to_string(), "disk error");
+        assert_eq!(pending.0.len(), 1);
+        drop(pending);
+        received.try_recv().unwrap();
+    }
 }
