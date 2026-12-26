@@ -270,12 +270,25 @@ python3 fv/verify.py --challenge j0
 
 ## Adaptive end-to-end soundness
 
-[Soundness](Spec/EndToEnd.lean) states a probability bound for a fixed
-implementation after recursive knowledge extraction. The prover sees public
-setup, can query the sampled permutation in both directions, and then outputs
-a claim, witness tree and opening together. The claim includes the theorem,
-its statement dependencies and a subset of the three canonical permissions.
-The consumer encodes that exact claim after submission.
+[Production soundness](Proof/EndToEnd/Reference/Challenge.lean) gives a
+**124-bit linear bound in the ideal permutation game after extraction**.
+For every budget of $q$ distinct permutation pairs and every adaptive prover,
+
+$$
+\Pr[\text{accept a claim with no joint model}] \le \frac{q}{2^{124}}.
+$$
+
+The [proof](Proof/EndToEnd/Static/Validated.lean) also establishes that
+the production system loads. The 124 bits describe the denominator of a
+bound that scales with the query budget. For example, at $q=2^{60}$ the
+linear bound gives $2^{-64}$, while the tighter sum below gives less than
+$2^{-128}$. Neither bound includes concrete protocol errors.
+
+The prover sees public setup, can query the sampled permutation in both
+directions, and then outputs a claim, finite witness tree and opening
+together. The claim includes the theorem, its statement dependencies and
+a subset of the three canonical permissions. The consumer encodes that
+exact claim after submission.
 
 The game returns the accepted claim or `none` on any failure, including a
 budget overrun. For each fixed set-theoretic universe `V`, the bound covers
@@ -321,21 +334,25 @@ PV send per limb even for an unknown key. A reduction using the actual
 evaluator's read counts must authenticate caches from the root down before
 relying on a pinned DAG. No binding or extraction error is included here.
 
-**What is charged?** One budget caps tree occurrences. A separate cap counts
-distinct permutation pairs across setup, prover, claim encoding, all
-provider rows and the final opening. A repeated subtree counts again toward
-tree size but exposes no new pairs. An inverse query and its corresponding
-forward query cost one pair together. The probability bound uses this pair
-cap alone. The node limit restricts the submitted tree for a given run.
-The ideal game has no per-node error term. A reduction from real proofs
-must preserve the adaptive claim and account for extraction cost and error.
-A coarse upper bound adds the number of provider rows across the tree
-and at most `10 + 2 * path.length` opening calls to setup, prover and
-claim encoding costs. The game makes no efficiency claim about expanding a shared DAG.
+**What is charged?** The [game](Spec/EndToEnd.lean) fixes $q$ before
+sampling. It counts distinct permutation pairs across setup, prover, claim
+encoding, all provider rows and the final opening. A query and its inverse
+expose one pair together. A coarse upper bound adds the number of provider
+rows across the tree and at most `10 + 2 * path.length` opening calls to
+setup, prover and claim encoding costs.
 
-**How large is the error?** Let $q$ be the budget for distinct permutation
-pairs and $N = 2013265921^8$ the number of digests. The [game](Spec/EndToEnd.lean)
-uses the following bound.
+**Why is there no tree budget?** The prover can submit any finite tree
+without first querying the oracle. The verifier still checks every node.
+If a join uses the same child twice, [`checkTree_replay`](Proof/EndToEnd/QueryBound.lean)
+proves that checking the child again exposes no new pairs. Repeating this
+pattern can double the number of leaf occurrences at each level, even
+though only the new parents can add pairs. Acceptance still requires
+every join to pass. The probability proof needs only the distinct pairs.
+An efficient extractor for real proofs would still have to account for
+shared subproofs, its own work and queries, and its total knowledge error.
+
+**How does the linear bound follow?** With $N = 2013265921^8$ possible
+digests, `production_sound_sum` gives the stronger bound
 
 $$
 \varepsilon(q) = \min\!\left(1,\sum_{i=0}^{\min(q,N^2)-1}
@@ -345,9 +362,11 @@ $$
 After $i$ distinct pairs, a fresh query in either direction has $N^2-i$
 possible answers. At most $(i+1)N$ give zero or a previous digest.
 For $q \le N^2$, [QueryBound](Proof/EndToEnd/QueryBound.lean) bounds the
-sum by $q(q+1)N / (2(N^2+1-q))$. The quadratic dependence comes from
-counting every repeated digest. Such a repetition need not lead to an
-accepted false claim.
+sum by $q(q+1)N / (2(N^2+1-q))$. For $q \le 2^{124}$ this is at most
+$q / 2^{124}$. For larger budgets the linear bound follows from the cap
+of one on probabilities. The sum counts every digest collision between
+distinct pairs, even when it would never lead to acceptance of an invalid
+claim.
 
 The [selection proof](Proof/EndToEnd/Selection/Soundness.lean) gives this
 bound for acceptance without a joint model under the static key checks.
@@ -427,9 +446,9 @@ supply the primitive declarations needed when replaying the certificate.
 reachable context declaration, including those required by literals.
 
 [Solution](Proof/EndToEnd/Solution.lean) returns an optional pair. Its first
-component is a system. The second proves that the original production
-decoder returns exactly this system and that it satisfies the frozen
-`Soundness` statement. The [static loader](Proof/EndToEnd/Static.lean)
+component is a system. The second proves that the production decoder
+returns exactly this system and that it satisfies the sum bound
+`Soundness`. The [static loader](Proof/EndToEnd/Static.lean)
 uses the fields of the two check records to build the executable test
 and its correctness proof. It runs before sampling and takes no claim,
 witness or oracle as input. The system uses the original setup and verifier.
@@ -438,10 +457,14 @@ The theorem [`VLean.EndToEnd.production_sound`](Proof/EndToEnd/Static/Validated.
 has the following type in the `VLean.EndToEnd` namespace.
 
 ```lean
-∃ sys, production = some sys ∧ Soundness.{u} sys
+∃ sys, production = some sys ∧
+  ∀ (V : Type u) [ConLeche.SetTheory V] (a : Prover) (q : Nat),
+    letI : MeasurableSpace (Option Claim) := ⊤
+    𝒟[game sys a q] {result | ∃ c, result = some c ∧ ¬ HasModel V c} ≤ (q : ℝ≥0∞) / 2 ^ 124
 ```
 
-The proof discharges the premise of `production_of_validated` in three steps.
+It applies `errorBound_linear` to `production_sound_sum`. The latter
+discharges the premise of `production_of_validated` in three steps.
 
 1. [Decoding](Proof/K/Load/Key.lean) proves that the 255 encoded AIRs
    decode to one explicit key. The proof splits the text at complete
@@ -505,9 +528,9 @@ checks the root profile, setup replay, reviewed K inputs and static circuit
 inventories. Run `python3 fv/check_k_provenance.py` separately to repeat the
 three tagged K rebuilds. These comparisons cover the current pinned sources.
 They do not establish correspondence for arbitrary oracle outputs. The
-proof audit checks the types of `certifiedProduction`, `StaticChecks.validated`
-and `production_sound` and checks their axioms. The executable loader also
-runs under `#guard` as a separate regression test.
+proof audit checks the types and axioms of `certifiedProduction`,
+`StaticChecks.validated`, `production_sound` and `production_sound_sum`.
+The executable loader also runs under `#guard` as a separate regression test.
 
 The exporter checks the omitted verifier registers and child public-value
 reads. The meaning of the omitted messages and their multiplicities still
@@ -533,12 +556,13 @@ a nontrivial budget. This remains open for the production system.
 
 ### Checking the end-to-end challenge
 
-The [challenge](Proof/EndToEnd/Reference/Challenge.lean) states the closed
-`production_sound` theorem. It fixes the production decoder, circuits, setup
-and encoder independently of the [solution](Proof/EndToEnd/Static/Validated.lean).
+The [challenge](Proof/EndToEnd/Reference/Challenge.lean) checks both
+`production_sound` and `production_sound_sum`. It fixes the production
+decoder, circuits, setup and encoder independently of the
+[solution](Proof/EndToEnd/Static/Validated.lean).
 The [comparator configuration](challenges/end-to-end.json) leaves no definition
 holes. The solution must prove that the decoder succeeds and that the resulting
-system satisfies the adaptive bound, including the static validation proof.
+system satisfies both adaptive bounds, including the static validation proof.
 
 From the repository root, run the shared link checks and this comparator with
 
