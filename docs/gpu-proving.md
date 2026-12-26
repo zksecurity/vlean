@@ -5,7 +5,7 @@ See the [build and run instructions](../crates/vlean-cuda-worker/README.md) and 
 ## Pipeline
 
 1. **Record.** The shared `vlean-record` producer writes the registry of derivations, roots and partitions. The GPU planner checks the digest of the original NDJSON export.
-2. **Plan.** `vlean-gpu-plan` chooses contiguous ranges of whole admission units, lowers them into certificates, replays the chosen certificates and writes boundary openings. It builds a tree of Link and Join jobs. A plan starts at the empty root and covers the export. An oversized unit, unsupported input or missing dependency stops the plan.
+2. **Plan.** `vlean-gpu-plan` chooses contiguous ranges of whole admission units, numbers each distinct registry row in order, decodes those rows in parallel, replays the chosen certificates and writes boundary openings. It builds a tree of Link and Join jobs. A plan starts at the empty root and covers the export. An oversized unit, unsupported input or missing dependency stops the plan.
 3. **Generate witnesses.** `vlean-gpu-witness` normalizes IDs, computes digests and creates compact rows and records on the host. For a streamed run it retains the compact rows of accepted candidates and packs those directly. A batch produces a matrix of field elements for each active AIR and its public values. Matrix dimensions, AIR indices, lookup multiplicities, rotations and padding are fixed by the circuit.
 4. **Prove.** `vlean-cuda-worker` uploads packed row inputs, record indices and values, then generates all active kernel matrices on CUDA. It runs the OpenVM CUDA prover for K, Link, J0 and J, keeping the key and child commitments resident for each active stage. It checks the kernel pin, planned shapes and public values. Every proof must verify on the host before the worker publishes it to the cache.
 5. **Publish.** The GPU planner checks the original export, reconstructs the publication and authenticates the final proof with the local verifier. The CPU CLI can independently check claims against the strict publication.
@@ -36,7 +36,7 @@ On the one-batch Init prefix the device generated 207 ordinary matrices plus Pos
 
 The planner uses actual padded heights and interaction counts for candidate batches. It checks the key's height and interaction constraints, host and device memory estimates and Link capacity. A search can stop near a limit, so the accepted prefix need not be the absolute largest one. Registry partitions are hard boundaries. The host model reserves 2 GiB plus 18 bytes per padded cell. Streaming separately reserves 14 bytes per estimated capacity cell for concurrent planning. The device model adds a 2 GiB reserve to OpenVM's estimate. Both are heuristics. The planner's transient memory and GPU driver allocations require separate headroom.
 
-In a streamed run the planner hands over one replayed batch at a time and seals the plan only after checking coverage. A rendezvous limits the number of active witnesses to one. If both estimates do not fit, the planner waits for the worker.
+In a streamed run the planner hands over one replayed batch at a time and seals the plan only after checking coverage. A rendezvous limits the number of active witnesses to one. If both estimates do not fit, the planner resumes once the host witness has been uploaded or discarded on a cache hit.
 
 A single process owns a device. Host preparation may run ahead only while its estimated reservations fit the host budget. Device work is sequential. A valid cached proof skips preparation. Requests for the same provider are resolved in AIR, row and interaction order. A failure prevents publication of a new proof for that job. Earlier complete proofs remain reusable.
 
@@ -50,11 +50,11 @@ The matched plan had 3,450 units and 3,917 declarations. Each worker read the sa
 
 | Measured stage | CPU (s) | CUDA with ordinary host matrices (s) | CUDA with all K matrices on device (s) |
 | --- | ---: | ---: | ---: |
-| Kernel preparation on the host | 15.57 | 6.71 | 2.94 |
-| Kernel proving call | 20.94 | 0.70 | 0.79 |
-| Complete worker including startup, upload, recursion, checks and I/O | 46.66 | 13.63 | 9.76 |
+| Kernel preparation on the host | 15.57 | 6.71 | 2.20 |
+| Kernel proving call | 20.94 | 0.70 | 0.80 |
+| Complete worker including startup, upload, recursion, checks and I/O | 46.66 | 13.63 | 9.27 |
 
-The matched worker speedup was 4.78×. Device expansion and lookup assignment took 0.09 and 0.14 s within upload. A separate streamed run took 16.10 s for planning and proving together and 2.54 s for publication, or 18.64 s from the registry. Recording the original prefix took 3.96 s separately. These runs do not establish a speedup for the entire CPU CLI.
+The matched worker speedup was 5.03× after parallelizing preparation of stores, hashes and rule rows. Device expansion and lookup assignment took 0.09 and 0.14 s within upload. A separate streamed run took 16.10 s for planning and proving together and 2.54 s for publication, or 18.64 s from the registry. Recording the original prefix took 3.96 s separately. These runs do not establish a speedup for the entire CPU CLI.
 
 ### Mathlib export prefix
 
@@ -70,7 +70,7 @@ Larger batches reduced duplicate work and recursion. The smallest proof count di
 
 After compacting the host rows and moving range evaluation to CUDA, the five-batch plan took 44.94 s with one preparation job and 33.44 s with two. The latter run used 12,040 MiB peak host RSS and 9,728 MiB sampled VRAM. Planning took 48.96 s and publication 5.56 s, giving 87.96 s from the registry. A separate two-batch run with cell-by-cell differential checks enabled passed at 18,400 MiB sampled VRAM. Two logical shards were also exercised sequentially on the same physical GPU, followed by recursion and independent verification.
 
-With all K matrices generated on CUDA, the five-batch worker took 19.51 s with two host preparation jobs. The two-batch worker took 26.05 s with one. Both the layout and concurrency changed, so the difference cannot be attributed to batch size alone. The streamed five-batch run took 46.33 s for planning and proving together plus 5.56 s for publication, or 51.89 s from the registry. It produced the same root as offline proving of the five-batch plan.
+With all K matrices generated on CUDA, the five-batch worker took 19.51 s with two host preparation jobs. The two-batch worker took 26.05 s with one. Both the layout and concurrency changed, so the difference cannot be attributed to batch size alone. A streamed five-batch run took 44.25 s for planning and proving together plus 5.54 s for publication, or 49.79 s from the registry. A separate run compared every device witness with the host witness on all five batches. It produced the same root as offline proving of the five-batch plan.
 
 ### Large declarations
 

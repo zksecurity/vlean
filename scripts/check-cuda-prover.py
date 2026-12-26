@@ -35,6 +35,7 @@ def check(args, directory):
                     "--partition-size", args.partition_size], check=True)
     env = os.environ.copy()
     if args.check_traces:
+        env["VLEAN_GPU_EXPAND"] = "1"
         env["VLEAN_CHECK_DEVICE_TRACE"] = "1"
     if args.stream:
         with (directory / "prove.log").open("w") as log:
@@ -68,10 +69,14 @@ def check(args, directory):
                 subprocess.run([args.worker, work, "--recursive"], check=True, stdout=stream, env=env)
         seen = set()
         created = set()
+        checked = []
+        proved = []
         for line in log.read_text().splitlines():
             if not line.startswith("{"):
                 continue
             event = json.loads(line)
+            if event.get("event") == "device_witness" and event["checked"]:
+                checked.append(event["index"])
             if event.get("event") != "job":
                 continue
             key = event["stage"], event["index"]
@@ -80,8 +85,13 @@ def check(args, directory):
             path = expected[key]
             require(event["created"] == (fresh and path not in created),
                     f"Unexpected proof reuse or replacement {event}")
+            if key[0] == "kernel" and event["created"]:
+                proved.append(key[1])
             seen.add(key)
             created.add(path)
+        if args.check_traces:
+            require(sorted(checked) == sorted(proved),
+                    f"Checked device witnesses {checked} differ from new kernel proofs {proved}")
         require(seen == expected.keys(), f"Missing jobs in {log}")
         if fresh:
             before = proof_hashes(work, expected)
