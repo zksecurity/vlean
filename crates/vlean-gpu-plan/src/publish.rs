@@ -133,11 +133,19 @@ pub fn publish_during_proving<T>(
     output: &Path,
     prove: impl FnOnce(Sender<()>) -> Result<T>,
 ) -> Result<()> {
+    check_absent(output)?;
     let (_guard, (path, records)) = std::thread::scope(|scope| {
         let (sealed, wait) = channel();
         let prepare = std::thread::Builder::new()
             .stack_size(crate::STACK)
-            .spawn_scoped(scope, move || prepare_early(dir, export, output, &wait))?;
+            .spawn_scoped(scope, move || {
+                prepare_early(dir, export, output, &wait).inspect_err(|error| {
+                    eprintln!(
+                        "{}",
+                        json!({"event": "early_publication_failed", "error": format!("{error:#}")})
+                    );
+                })
+            })?;
         let result = prove(sealed);
         let prepared = prepare
             .join()
@@ -149,12 +157,11 @@ pub fn publish_during_proving<T>(
 }
 
 fn check_absent(output: &Path) -> Result<()> {
-    ensure!(
-        output.symlink_metadata().is_err(),
-        "output {} already exists",
-        output.display()
-    );
-    Ok(())
+    match output.symlink_metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e).wrap_err_with(|| format!("inspect output {}", output.display())),
+        Ok(_) => eyre::bail!("output {} already exists", output.display()),
+    }
 }
 
 fn check_export(plan: &Plan, sha256: impl AsRef<[u8]>) -> Result<()> {

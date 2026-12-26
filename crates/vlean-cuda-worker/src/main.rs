@@ -394,7 +394,9 @@ fn prove(
         )?;
         if let Some(sealed) = &sealed {
             // A publication thread that failed reports its error when it is joined.
-            let _ = sealed.send(());
+            if sealed.send(()).is_err() {
+                eprintln!("{}", json!({"event": "publication_thread_stopped"}));
+            }
         }
         println!(
             "{}",

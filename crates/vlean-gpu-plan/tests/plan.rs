@@ -221,6 +221,15 @@ fn changed_files_are_rejected() -> Result<()> {
         refuse("verify the final proof");
 
         // The same rules hold when the export is read before the plan is sealed.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(temp.0.join("missing"), &out)?;
+            let result = publish_during_proving(&dir, &export, &out, |_| -> Result<()> {
+                panic!("proving started with an occupied output path")
+            });
+            assert!(error(result).unwrap().contains("already exists"));
+            fs::remove_file(&out)?;
+        }
         let early = |export: &Path, seal: bool, result: Result<()>| {
             let result = publish_during_proving(&dir, export, &out, |sealed| {
                 if seal {
