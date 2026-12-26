@@ -71,6 +71,8 @@ The script uses four PhaseA batches, checks every proof's reuse and hash, option
 
 The worker emits JSON lines. `kernel_witness` measures host stages. `lookup_slots` reports the number of slots and bytes requested for each device lookup table, with a seed for each attempt. `device_witness` measures expansion and lookup assignment within upload. `poseidon_trace` and `range_trace` are part of upload. `cuda_kernel` and `cuda_recursion` report device allocations. Driver and pool reservations can raise the sampled VRAM peak. `cuda_run` covers the offline kernel stage, `cuda_stream` covers the combined planner and kernel stage and `cuda_recursion_run` covers recursion. Time the entire process to include CUDA startup.
 
+Use `stream_proofs` to see whether the GPU worker is waiting on the planner. It reports the time to the first batch, the sum of waits between batches, the longest such gap and the final wait for the seal. These are elapsed times on the receiving thread. Sample GPU activity separately to distinguish device work from host preparation and verification. For a streamed run with `--publish`, time the whole command from a prebuilt registry to include publication.
+
 ## Multiple devices
 
 Use the shard launcher on a sealed plan. Each worker sees one device from process startup. This example allows four concurrent 46,080 MiB worker reservations. Set the total to fit the host, including any container limits. Budget Rayon threads per worker.

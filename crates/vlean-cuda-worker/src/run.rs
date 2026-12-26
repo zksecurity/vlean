@@ -331,8 +331,21 @@ impl KernelRun {
             let mut lock = None;
             let mut done = Vec::new();
             let mut reused = 0usize;
+            // Time the consumer directly. Planner phases overlap each other and
+            // proving, so summing them cannot tell us how often the device waits.
+            let mut first_batch = 0.0;
+            let mut between_batches = 0.0;
+            let mut longest_gap = 0.0_f64;
+            let mut waiting = Instant::now();
             let result = (|| -> Result<()> {
                 for (accepted, guard, mut release) in recv {
+                    let gap = waiting.elapsed().as_secs_f64();
+                    if done.is_empty() {
+                        first_batch = gap;
+                    } else {
+                        between_batches += gap;
+                        longest_gap = longest_gap.max(gap);
+                    }
                     if lock.is_none() {
                         lock = Some(guard.ok_or_else(|| eyre!("missing GPU run lock"))?);
                         fs::create_dir(root.join("kernel"))?;
@@ -373,6 +386,7 @@ impl KernelRun {
                     reused += usize::from(!summary.created);
                     done.push(batch);
                     uploaded()?;
+                    waiting = Instant::now();
                 }
                 Ok(())
             })();
@@ -384,7 +398,9 @@ impl KernelRun {
             let plan = plan?;
             println!(
                 "{}",
-                json!({"event":"stream_proofs","proved":done.len()-reused,"reused":reused})
+                json!({"event":"stream_proofs","proved":done.len()-reused,"reused":reused,
+                    "first_batch_seconds":first_batch, "between_batches_seconds":between_batches,
+                    "longest_gap_seconds":longest_gap, "seal_wait_seconds":waiting.elapsed().as_secs_f64()})
             );
             ensure!(done == plan.batches, "incomplete streamed plan");
             let run = Self::load(root, lock.ok_or_else(|| eyre!("empty stream"))?, (0, 1))?;

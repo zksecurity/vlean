@@ -73,10 +73,13 @@ def check(args, directory):
         created = set()
         checked = []
         proved = []
+        waits = []
         for line in log.read_text().splitlines():
             if not line.startswith("{"):
                 continue
             event = json.loads(line)
+            if event.get("event") == "stream_proofs":
+                waits.append(event)
             if event.get("event") == "device_witness" and event["checked"]:
                 checked.append(event["index"])
             if event.get("event") != "job":
@@ -91,6 +94,15 @@ def check(args, directory):
                 proved.append(key[1])
             seen.add(key)
             created.add(path)
+        if fresh and args.stream:
+            require(len(waits) == 1, "Missing or duplicate stream timing")
+            timings = waits[0]
+            require(timings["proved"] == len(proved)
+                    and timings["proved"] + timings["reused"] == len(plan["batches"])
+                    and timings["first_batch_seconds"] >= 0
+                    and timings["seal_wait_seconds"] >= 0
+                    and 0 <= timings["longest_gap_seconds"] <= timings["between_batches_seconds"],
+                    f"Inconsistent stream timing {timings}")
         if args.check_traces:
             require(sorted(checked) == sorted(proved),
                     f"Checked device witnesses {checked} differ from new kernel proofs {proved}")
