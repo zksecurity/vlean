@@ -172,3 +172,114 @@ fn a_lane_is_used_only_for_the_candidate_of_serial_planning() -> Result<()> {
         })
     })
 }
+
+/// Plan with a forecast. Returns the end of each first candidate, whether it was predicted, and the
+/// batches. With `ahead`, each first candidate is prepared while the batch before it is accepted.
+fn plan_forecast(
+    inputs: Inputs<'_>,
+    export: &Path,
+    dir: PathBuf,
+    ahead: bool,
+) -> Result<(Vec<(usize, bool)>, Vec<Batch>)> {
+    let staged = Unfinished::create(dir)?;
+    let mut planner = Planner {
+        dir: &staged.dir,
+        inputs,
+        inventory: Inventory::read(export)?,
+        tree: Accumulator::default(),
+        batches: Vec::new(),
+        layout: Vec::new(),
+        cells: FIRST_CELLS,
+        certificates: Certificates::Memory,
+        consumer: None,
+        unsynced: files::Unsynced::default(),
+        phases: Phases::default(),
+        running: Arc::new(()),
+        prefetch: ahead,
+    };
+    let units = inputs.registry.roots().len();
+    let (mut start, mut selected, mut prefetched) = (0, Vec::new(), None);
+    while start < units {
+        let first = match prefetched.take() {
+            Some(first) => first,
+            None => First::new(inputs, start, planner.target())?,
+        };
+        let Selection { end, predicted, .. } = &first.selection;
+        selected.push((*end, predicted.is_some()));
+        let cut = planner.cut(start, first)?;
+        assert!(cut.load.fits());
+        let end = cut.end;
+        if ahead && end < units {
+            prefetched = Some(planner.accept_and_prefetch(start, cut, 0)?);
+        } else {
+            planner.accept(start, cut)?;
+        }
+        start = end;
+    }
+    planner.inventory.check_complete()?;
+    Ok((selected, planner.batches))
+}
+
+#[test]
+fn a_forecast_is_taken_only_if_its_exact_measurement_fits() -> Result<()> {
+    with_registry("forecast", |temp, registry, export| {
+        let registry = &Registry::open(registry, DIRECTORY_LIMIT)?;
+        let kernel = &Kernel::new();
+        let programs = &kernel.programs()?;
+        let inputs = |forecast, budget| Inputs {
+            registry,
+            kernel,
+            programs,
+            budget,
+            forecast: Some(forecast),
+            keep_rows: false,
+            hash_ahead: false,
+            second_lane: false,
+            fast: false,
+        };
+        let measure = |end, budget| -> Result<(Shape, Load)> {
+            let certificate = assemble(registry, 0..end)?;
+            let (shape, load, _) = kernel.measure(programs, certificate, budget, 0)?;
+            Ok((shape, load))
+        };
+        let plans = |name: &str, inputs: Inputs<'_>| -> Result<_> {
+            let serial = plan_forecast(inputs, export, temp.join(name), false)?;
+            let ahead = plan_forecast(inputs, export, temp.join(format!("{name}-ahead")), true)?;
+            assert_eq!(serial, ahead, "{name}");
+            Ok(serial)
+        };
+        // The largest capacity for which a partition is still scanned.
+        let capacity = |partition: &vlean_dag::Dag| partition.nodes() * 400;
+        let partitions = registry.partitions();
+        let whole = registry.partition_size();
+
+        // Every forecast fits, and is taken although the whole partition would fit as well.
+        let smallest = partitions.iter().map(capacity).min().unwrap();
+        assert!(measure(whole, BUDGET)?.1.fits());
+        let (selected, batches) = plans("fits", inputs(smallest, BUDGET))?;
+        assert!(selected[0].0 < whole);
+        assert_eq!(selected.len(), batches.len());
+        for (&(end, predicted), batch) in selected.iter().zip(&batches) {
+            assert!(predicted);
+            assert_eq!(end, batch.units.end);
+        }
+
+        // The forecast selects the whole first partition, one MiB more than the host can hold.
+        let budget = Budget {
+            host_mib: measure(whole, BUDGET)?.0.host_mib() - 1,
+            ..BUDGET
+        };
+        assert!(!measure(whole, budget)?.1.fits());
+        let (selected, batches) = plans("misses", inputs(capacity(&partitions[0]), budget))?;
+        assert_eq!(selected[0], (whole, true));
+        let end = batches[0].units.end;
+        assert!(end < whole);
+        let (shape, load) = measure(end, budget)?;
+        assert!(load.fits());
+        assert_eq!(batches[0].shape, shape);
+        for batch in &batches {
+            assert!(batch.shape.host_mib() <= budget.host_mib);
+        }
+        Ok(())
+    })
+}
