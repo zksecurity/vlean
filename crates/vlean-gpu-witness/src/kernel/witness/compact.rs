@@ -12,6 +12,7 @@ mod requests;
 use std::{cell::RefCell, mem::size_of_val, ops::Range};
 
 use super::*;
+use crate::kernel::eval::concatenate;
 pub(super) use direct::Placed;
 pub use direct::{check_same, measure_direct, DirectRows, DirectRule};
 pub use expressions::split_rows;
@@ -519,8 +520,8 @@ fn pack_records(programs: &Programs, records: Records, packed: &mut KernelInputs
         .iter()
         .flat_map(|(bus, ids, at)| [&bus.dense[..], ids, at])
         .collect();
-    packed.records = expressions::concatenate(&values);
-    packed.index = expressions::concatenate(&index);
+    packed.records = concatenate(&values);
+    packed.index = concatenate(&index);
     // The loop checks where each bus starts, not where the last one ends.
     ensure!(
         packed.records.len() <= u32::MAX as usize,

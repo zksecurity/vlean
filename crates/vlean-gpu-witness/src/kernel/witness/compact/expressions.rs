@@ -254,7 +254,7 @@ impl Programs {
         let sparse = || sparse.iter().flatten();
         let all_literals = literals.iter().sum::<usize>() == rows.len();
         witness.records.set(
-            Bus::Expr,
+            Bus::Expr.index(),
             BusRecords {
                 values,
                 dense,
@@ -263,7 +263,7 @@ impl Programs {
             },
         );
         witness.records.set(
-            Bus::ExprPrivate,
+            Bus::ExprPrivate.index(),
             BusRecords {
                 values: flags,
                 dense: private_dense,
@@ -301,20 +301,4 @@ fn scalars(node: &ExprNode, own: impl Fn(Id) -> Result<u64>) -> Result<[u64; 3]>
         Nat { ref digits } => [digits.len() as u64, 0, 0],
         Str { ref value } => [value.chars().count() as u64, 0, 0],
     })
-}
-
-/// Copy slices one after the other into new memory.
-pub(super) fn concatenate<T: Copy + Default + Send + Sync>(parts: &[&[T]]) -> Vec<T> {
-    let mut out = Vec::new();
-    out.resize(parts.iter().map(|part| part.len()).sum(), T::default());
-    let mut rest = &mut out[..];
-    let mut jobs = Vec::new();
-    for part in parts {
-        let (own, tail) = rest.split_at_mut(part.len());
-        rest = tail;
-        jobs.extend(own.chunks_mut(1 << 18).zip(part.chunks(1 << 18)));
-    }
-    jobs.into_par_iter()
-        .for_each(|(to, from)| to.copy_from_slice(from));
-    out
 }

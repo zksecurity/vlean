@@ -1,4 +1,5 @@
 //! Row values of a `Spec` and of a selector group, from the column descriptions of the circuit.
+use openvm_stark_backend::p3_maybe_rayon::prelude::*;
 use p3_field::{Field, PrimeCharacteristicRing, PrimeField32};
 use rustc_hash::FxHashMap;
 use vlean_circuit::air::{Bus, Cell, Column, Group, Spec, E};
@@ -131,6 +132,55 @@ pub(super) struct BusRecords {
 
 pub(super) const MAX_DENSE: usize = 1 << 26;
 
+impl BusRecords {
+    /// Records of the same width, given as identifiers and all their values.
+    pub fn from_parts(parts: &[(Vec<u32>, Vec<F>)]) -> Self {
+        let count: usize = parts.iter().map(|(ids, _)| ids.len()).sum();
+        let values: Vec<_> = parts.iter().map(|(_, values)| &values[..]).collect();
+        let values = concatenate(&values);
+        assert!(
+            values.len() < u32::MAX as usize,
+            "record values exceed 32 bits"
+        );
+        let width = values.len() / count.max(1);
+        let ids = || parts.iter().flat_map(|(ids, _)| ids).copied();
+        let dense = ids().filter(|&id| (id as usize) < MAX_DENSE).max();
+        let mut dense = vec![0; dense.map_or(0, |last| last as usize + 1)];
+        let mut sparse = FxHashMap::default();
+        for (i, id) in ids().enumerate() {
+            let at = (i * width + 1) as u32;
+            match dense.get_mut(id as usize) {
+                Some(place) => *place = at,
+                None => {
+                    sparse.insert(id, at);
+                }
+            }
+        }
+        Self {
+            values,
+            dense,
+            sparse,
+            width,
+        }
+    }
+}
+
+/// Copy slices one after the other into new memory.
+pub(super) fn concatenate<T: Copy + Default + Send + Sync>(parts: &[&[T]]) -> Vec<T> {
+    const PIECE: usize = 1 << 18;
+    let mut out = vec![T::default(); parts.iter().map(|part| part.len()).sum()];
+    let mut rest = &mut out[..];
+    let mut jobs = Vec::new();
+    for part in parts {
+        let (own, tail) = rest.split_at_mut(part.len());
+        rest = tail;
+        jobs.extend(own.chunks_mut(PIECE).zip(part.chunks(PIECE)));
+    }
+    jobs.into_par_iter()
+        .for_each(|(to, from)| to.copy_from_slice(from));
+    out
+}
+
 impl Records {
     pub fn insert(&mut self, (bus, id): (Bus, F), fields: impl IntoIterator<Item = F>) {
         let bus = usize::from(bus.index());
@@ -172,8 +222,8 @@ impl Records {
     }
 
     /// All records of a bus.
-    pub(super) fn set(&mut self, bus: Bus, records: BusRecords) {
-        let bus = usize::from(bus.index());
+    pub(super) fn set(&mut self, bus: u16, records: BusRecords) {
+        let bus = usize::from(bus);
         if self.buses.len() <= bus {
             self.buses.resize_with(bus + 1, BusRecords::default);
         }

@@ -21,7 +21,7 @@ use vlean_circuit::{
 };
 
 use super::{
-    eval::{input, Entry, GroupWitness, Inputs, Key, Records, Rows, SpecWitness},
+    eval::{input, BusRecords, Entry, GroupWitness, Inputs, Key, Records, Rows, SpecWitness},
     hash_witness::{DirectBlock, Hashes, Node},
     normalize::{self, digest, expr_kind, level_kind, slot_kind},
     poseidon::{CompactTraces, PoseidonRequests},
@@ -162,6 +162,93 @@ struct Witness {
     nested_axioms: FxHashMap<Id, family_axioms::NestedAxioms>,
     /// `None` if the boundary has a judgment.
     declarations: Option<Declarations>,
+}
+
+/// Rows and records of some computed hashes.
+#[derive(Default)]
+struct HashPart {
+    rows: Vec<(Key, Rows)>,
+    /// The identifiers of each bus and the values of all their records.
+    records: Vec<(Bus, Vec<u32>, Vec<F>)>,
+}
+
+impl HashPart {
+    fn row(&mut self, name: Key, row: &[Entry]) {
+        let at = self.rows.iter().position(|(other, _)| *other == name);
+        let at = at.unwrap_or_else(|| {
+            self.rows.push((name, Rows::default()));
+            self.rows.len() - 1
+        });
+        self.rows[at].1.push(row);
+    }
+
+    fn record(&mut self, bus: Bus, id: Id, fields: &[F]) -> Result<()> {
+        let at = self.records.iter().position(|(other, ..)| *other == bus);
+        let at = at.unwrap_or_else(|| {
+            self.records.push((bus, vec![], vec![]));
+            self.records.len() - 1
+        });
+        let (_, ids, values) = &mut self.records[at];
+        ids.push(integer(id)?.as_canonical_u32());
+        values.extend(fields);
+        Ok(())
+    }
+
+    /// Block expressions are left out. Their rows depend on each other.
+    fn add(
+        &mut self,
+        cert: &Certificate,
+        hashes: &Hashes<'_>,
+        node: Node,
+        hash: Digest,
+    ) -> Result<()> {
+        use vlean_circuit::store::{NAT, STR};
+        let expression = |id: Id| {
+            let row = &cert.stores.expressions.rows[(id / 4) as usize];
+            expr_kind(&row.node.node)
+        };
+        let valid = (Key::from("valid"), F::ONE);
+        let (bus, id, name) = match node {
+            Node::Open(id) => {
+                let bound = integer(hashes.slot_bounds[&id])?;
+                let mut record = [bound; 9];
+                record[1..].copy_from_slice(&hash);
+                self.record(Bus::OpenExprHash, id, &record)?;
+                let name = Key::from("open-expression-").index(expression(id) as usize);
+                let id = (Key::from("id"), integer(id)?);
+                self.row(name, &[valid, id, (Key::from("bound"), bound)]);
+                return Ok(());
+            }
+            Node::Expr(id) => {
+                let kind = expression(id);
+                let row = !matches!(kind, NAT | STR);
+                let name = Key::from("digest-expression-").index(kind as usize);
+                (Bus::ExprHash, id, row.then_some(name))
+            }
+            Node::Level(id) => {
+                let kind = level_kind(&cert.stores.levels.rows[id as usize].node.node);
+                let name = Key::from("digest-level-").index(kind as usize);
+                (Bus::LevelHash, id, Some(name))
+            }
+            Node::Levels(id) => (Bus::LevelsHash, id, None),
+            Node::Address(id) => {
+                let class = vlean_hash::reserved::nat_primitive_class(&hash);
+                let elim = matches!(
+                    cert.slots.rows[id as usize].node.kind,
+                    SlotKind::Recursor | SlotKind::QuotLift | SlotKind::QuotInd
+                );
+                let fields = [F::from_u32(class), F::from_bool(elim)];
+                self.record(Bus::NatOp, id, &fields)?;
+                (Bus::Address, id, None)
+            }
+            Node::BlockExpr(..) => return Ok(()),
+        };
+        self.record(bus, id, &hash)?;
+        if let Some(name) = name {
+            self.row(name, &[valid, (Key::from("id"), integer(id)?)]);
+        }
+        Ok(())
+    }
 }
 
 impl Witness {
@@ -396,69 +483,48 @@ impl Witness {
 
     /// The rows and records of every computed hash. Reads the axiom sets of block expressions.
     fn hash_rows(&mut self, cert: &Certificate, hashes: &Hashes<'_>) -> Result<()> {
-        for (&node, &hash) in &hashes.values {
-            let (bus, id, name) = match node {
-                Node::Open(id) => {
-                    let kind =
-                        expr_kind(&cert.stores.expressions.rows[(id / 4) as usize].node.node);
-                    let bound = hashes.slot_bounds[&id];
-                    let mut row = valid();
-                    field(&mut row, "id", id)?;
-                    field(&mut row, "bound", bound)?;
-                    self.records.insert(
-                        (Bus::OpenExprHash, integer(id)?),
-                        [integer(bound)?].into_iter().chain(hash),
-                    );
-                    self.row(Key::from("open-expression-").index(kind as usize), row);
-                    continue;
+        let nodes: Vec<_> = hashes
+            .values
+            .iter()
+            .map(|(&node, &hash)| (node, hash))
+            .collect();
+        let parts = nodes
+            .par_chunks(super::RULE_CHUNK)
+            .map(|nodes| {
+                let mut part = HashPart::default();
+                for &(node, hash) in nodes {
+                    part.add(cert, hashes, node, hash)?;
                 }
-                Node::Expr(id) => {
-                    let kind =
-                        expr_kind(&cert.stores.expressions.rows[(id / 4) as usize].node.node);
-                    if matches!(kind, vlean_circuit::store::NAT | vlean_circuit::store::STR) {
-                        self.records.insert((Bus::ExprHash, integer(id)?), hash);
-                        continue;
-                    }
-                    (
-                        Bus::ExprHash,
-                        id,
-                        Key::from("digest-expression-").index(kind as usize),
-                    )
+                Ok(part)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut rows = Vec::with_capacity(parts.len());
+        let mut buses = BTreeMap::<u16, Vec<_>>::new();
+        for part in parts {
+            rows.push(part.rows);
+            for (bus, ids, values) in part.records {
+                buses.entry(bus.index()).or_default().push((ids, values));
+            }
+        }
+        let (records, ()) = join(
+            || {
+                let buses: Vec<_> = buses.into_iter().collect();
+                let build = |(bus, parts): (u16, Vec<_>)| (bus, BusRecords::from_parts(&parts));
+                buses.into_par_iter().map(build).collect::<Vec<_>>()
+            },
+            || {
+                for (name, rows) in rows.into_iter().flatten() {
+                    self.rows.entry(name).or_default().append(rows);
                 }
-                Node::Level(id) => {
-                    let kind = level_kind(&cert.stores.levels.rows[id as usize].node.node);
-                    (
-                        Bus::LevelHash,
-                        id,
-                        Key::from("digest-level-").index(kind as usize),
-                    )
-                }
-                Node::Levels(id) => {
-                    self.records.insert((Bus::LevelsHash, integer(id)?), hash);
-                    continue;
-                }
-                Node::Address(id) => {
-                    self.records.insert((Bus::Address, integer(id)?), hash);
-                    let class = vlean_hash::reserved::nat_primitive_class(&hash);
-                    let elim = matches!(
-                        cert.slots.rows[id as usize].node.kind,
-                        SlotKind::Recursor | SlotKind::QuotLift | SlotKind::QuotInd
-                    );
-                    self.records.insert(
-                        (Bus::NatOp, integer(id)?),
-                        [F::from_u32(class), F::from_bool(elim)],
-                    );
-                    continue;
-                }
-                Node::BlockExpr(block, id) => {
-                    self.block_expression(hashes, block, id)?;
-                    continue;
-                }
-            };
-            self.records.insert((bus, integer(id)?), hash);
-            let mut row = valid();
-            field(&mut row, "id", id)?;
-            self.row(name, row);
+            },
+        );
+        for (bus, records) in records {
+            self.records.set(bus, records);
+        }
+        for (node, _) in nodes {
+            if let Node::BlockExpr(block, id) = node {
+                self.block_expression(hashes, block, id)?;
+            }
         }
         self.interface_rows(hashes)?;
         for (&(id, total), &(prev, state)) in &hashes.chains {
