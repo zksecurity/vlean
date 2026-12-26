@@ -316,7 +316,7 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool, stream: Option<Strea
         }) if early => vlean_gpu_plan::publish_during_proving(work, export, output, |sealed| {
             prove(work, shard, recursive, stream, Some(sealed))
         }),
-        _ => prove(work, shard, recursive, stream, None),
+        _ => prove(work, shard, recursive, stream, None).map(drop),
     }
 }
 
@@ -327,7 +327,7 @@ fn prove(
     recursive: bool,
     stream: Option<&Stream>,
     sealed: Option<Sender<()>>,
-) -> Result<()> {
+) -> Result<KernelRun> {
     let start = Instant::now();
     let recorder = PeakRecorder::default();
     let peak = recorder.0.clone();
@@ -452,7 +452,7 @@ fn prove(
             prove_recursion(&run, peak)?;
         }
     }
-    Ok(())
+    Ok(run)
 }
 
 #[cfg(feature = "cuda-recursion")]

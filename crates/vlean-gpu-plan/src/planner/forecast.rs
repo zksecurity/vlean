@@ -29,7 +29,7 @@ pub(super) fn useful(dag: &Dag, capacity: u64) -> bool {
 fn scratch_limit(capacity: u64) -> u64 {
     // A partition containing thousands of large terms can exceed 768 MiB.
     // These buffers are released before assembly. Stay inside the half
-    // planning reservation used by prefetch. Budget two of its seven bytes
+    // planning reservation used by prefetch. Budget two bytes
     // per cell for the scan to leave room for the reader and row counters.
     capacity.saturating_mul(2).clamp(1 << 20, 2 << 30)
 }

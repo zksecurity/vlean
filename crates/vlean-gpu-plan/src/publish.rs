@@ -122,17 +122,18 @@ pub fn publish_during_recursion(
 /// Read the export and resolve its declarations while `prove` makes the plan and proves it, from
 /// the kernel batches to the final proof. `prove` runs on the calling thread and sends one message
 /// when the plan is sealed. The openings are then matched with the sealed layout, under the checks
-/// of [`publish`]. Only a successful `prove` can publish.
+/// of [`publish`]. Only a successful `prove` can publish. Its return value (the worker’s run lock)
+/// is kept alive through the final proof read, authentication and save.
 ///
 /// The parsed export is in memory next to the planner and the kernel witnesses, and the host
 /// budget does not count it. If `prove` fails, its error is returned once the export is read.
-pub fn publish_during_proving(
+pub fn publish_during_proving<T>(
     dir: &Path,
     export: &Path,
     output: &Path,
-    prove: impl FnOnce(Sender<()>) -> Result<()>,
+    prove: impl FnOnce(Sender<()>) -> Result<T>,
 ) -> Result<()> {
-    let (path, records) = std::thread::scope(|scope| {
+    let (_guard, (path, records)) = std::thread::scope(|scope| {
         let (sealed, wait) = channel();
         let prepare = std::thread::Builder::new()
             .stack_size(crate::STACK)
@@ -141,8 +142,8 @@ pub fn publish_during_proving(
         let prepared = prepare
             .join()
             .map_err(|_| eyre::eyre!("publication thread panicked"))?;
-        result?;
-        prepared
+        let guard = result?;
+        prepared.map(|pair| (guard, pair))
     })?;
     finish(&path, records, output)
 }
@@ -236,6 +237,10 @@ fn prepare_early(
             .remove(&(entry.name.clone(), entry.address, entry.info))
             .ok_or_eyre("the layout has a declaration that is not in the export")
     })?;
+    ensure!(
+        openings.is_empty(),
+        "the layout omits exported declarations"
+    );
     println!(
         "{}",
         json!({"event": "early_publication", "declarations": count,
