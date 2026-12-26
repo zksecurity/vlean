@@ -150,7 +150,7 @@ fn helpers_only_replace_idle_workers() -> Result<()> {
     for _ in 0..HELPERS + 2 {
         interner.worker().finish()?;
     }
-    assert!(worker.helpers(1).is_empty());
+    assert!(worker.helpers(15).is_empty());
     let (first, second) = (worker.helpers(100), worker.helpers(100));
     assert_eq!((first.len(), second.len(), idle()), (HELPERS, 4, 0));
     assert!(worker.helpers(100).is_empty());

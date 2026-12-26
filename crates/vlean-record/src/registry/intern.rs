@@ -388,14 +388,18 @@ impl<'a> Worker<'a> {
         self.interner.piece.div_ceil(64)
     }
 
-    /// Workers for parts of the current unit, or none if it is small or no
-    /// other worker is idle. This thread has to wait while they run, so one of
+    /// Workers for parts of the current unit, or none if it has less than about
+    /// a million rows or few workers are idle, since the additional passes then
+    /// cost more than the threads save. This thread has to wait while they run, so one of
     /// them takes its place.
     fn helpers(&self, rows: usize) -> Vec<Worker<'a>> {
-        if rows < 2 * self.job_size() {
+        if rows < 16 * self.job_size() {
             return Vec::new();
         }
-        let take = |idle: usize| idle.min(HELPERS - 1);
+        let take = |idle: usize| match idle {
+            0..3 => 0,
+            _ => idle.min(HELPERS - 1),
+        };
         let idle = &self.interner.stage.idle;
         let idle = idle.try_update(Relaxed, Relaxed, |idle| Some(idle - take(idle)));
         let helper = |_| Worker {
