@@ -3,7 +3,7 @@ use std::{
     fs::{self, File},
     path::Path,
 };
-use vlean_record::Recorder;
+use vlean_record::{Recorder, Registry};
 
 /// Run on a planner stack with a registry of a fixture.
 fn with_registry(name: &'static str, partition: usize, run: fn(&mut Registry) -> Result<()>) {

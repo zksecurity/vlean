@@ -69,7 +69,12 @@ fn a_stream_with_two_lanes_hands_over_the_same_batches_in_order() -> Result<()> 
                     BUDGET,
                     mode,
                     Some(&mut consumer),
-                    Mode { jobs, fast: false },
+                    Mode {
+                        jobs,
+                        fast: false,
+                        prefetch: false,
+                        follow: None,
+                    },
                 )?;
                 assert_eq!(phases.0.contains_key("lane_wait"), jobs == 2);
                 Ok((plan, seen))
@@ -111,6 +116,8 @@ fn an_error_ends_both_lanes() -> Result<()> {
                 Mode {
                     jobs: 2,
                     fast: false,
+                    prefetch: false,
+                    follow: None,
                 },
             );
             let error = format!("{:#}", result.err().unwrap());
@@ -143,7 +150,7 @@ fn a_lane_is_used_only_for_the_candidate_of_serial_planning() -> Result<()> {
             fast: false,
         };
         let published = registry.roots()[..3].iter().map(|r| r.names.len()).sum();
-        let mut rows = Rows::new(registry, 3);
+        let mut rows = Rows::new(registry, 3)?;
         assert_eq!(rows.last_within(u64::MAX)?, 6);
         let full = rows.get(6);
         assert!(rows.get(5) < full);
@@ -230,7 +237,7 @@ fn plan_forecast(
         planner.inventory.check_complete()?;
         return Ok((Vec::new(), planner.batches));
     }
-    let units = inputs.registry.roots().len();
+    let units = inputs.registry.units();
     let (mut start, mut selected, mut prefetched) = (0, Vec::new(), None);
     while start < units {
         let first = match prefetched.take() {

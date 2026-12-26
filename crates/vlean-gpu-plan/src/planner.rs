@@ -7,6 +7,7 @@ use crate::{
     assemble::{assemble, Oversize},
     files,
     shape::{Budget, Kernel, Load},
+    source::{Following, Source},
     tree::{proof_tree, Accumulator},
     Batch, Entry, Layout, Plan, Shape, StoredBoundary, Words, VERSION,
 };
@@ -28,7 +29,7 @@ use std::{
         Arc,
     },
     thread::{self, JoinHandle, Scope},
-    time::Instant,
+    time::{Duration, Instant},
 };
 use vlean_cert::Certificate;
 use vlean_dag::{Reader, Table};
@@ -40,6 +41,8 @@ use vlean_verify::wire::open_input;
 
 /// Encoded bytes of the registry directory.
 const DIRECTORY_LIMIT: u64 = 4 << 30;
+/// How long to wait for the recorder to finish one partition.
+const FOLLOW_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// Encoded bytes read to list the rows of one unit.
 const UNIT_LIMIT: u64 = 4 << 30;
 /// Rows listed at a time.
@@ -230,19 +233,19 @@ struct Rows {
 }
 
 impl Rows {
-    fn new(registry: &Registry, start: usize) -> Self {
+    fn new(registry: &dyn Source, start: usize) -> Result<Self> {
         let size = registry.partition_size();
         let partition = start / size;
-        let dag = &registry.partitions()[partition];
-        Self {
+        let dag = registry.dag(partition)?;
+        Ok(Self {
             reader: dag.reader(),
             start,
-            end: registry.roots().len().min((partition + 1) * size),
+            end: registry.units().min((partition + 1) * size),
             base: partition * size,
             seen: vec![0; dag.nodes().div_ceil(64) as usize],
             distinct: 0,
             totals: vec![0],
-        }
+        })
     }
 
     fn extend(&mut self, mut visit: impl FnMut(usize) -> Result<()>) -> Result<()> {
@@ -428,7 +431,7 @@ enum Candidate {
 }
 
 impl Candidate {
-    fn assemble(registry: &Registry, units: Range<usize>, phases: &mut Phases) -> Self {
+    fn assemble(registry: &dyn Source, units: Range<usize>, phases: &mut Phases) -> Self {
         Self::Assembled {
             certificate: phases
                 .measure("assemble", || assemble(registry, units))
@@ -450,8 +453,8 @@ struct Selection {
 impl Selection {
     fn initial(inputs: Inputs<'_>, start: usize, target: u64) -> Result<Self> {
         let registry = inputs.registry;
-        if let Some(capacity) = inputs.forecast_capacity(start) {
-            let mut rows = Rows::new(registry, start);
+        if let Some(capacity) = inputs.forecast_capacity(start)? {
+            let mut rows = Rows::new(registry, start)?;
             let mut phases = Phases::default();
             let (end, cells) = phases.measure("forecast", || {
                 forecast::select(&mut rows, inputs.kernel, capacity)
@@ -468,9 +471,9 @@ impl Selection {
         }
     }
 
-    fn new(registry: &Registry, start: usize, target: u64) -> Result<Self> {
+    fn new(registry: &dyn Source, start: usize, target: u64) -> Result<Self> {
         let mut phases = Phases::default();
-        let mut rows = Rows::new(registry, start);
+        let mut rows = Rows::new(registry, start)?;
         let search = Search::new(start, rows.end, target);
         let last = phases.measure("rows", || rows.last_within(target))?;
         Ok(Self {
@@ -520,7 +523,7 @@ struct Cut {
 /// What planning a candidate reads. Both lanes share it.
 #[derive(Clone, Copy)]
 struct Inputs<'i> {
-    registry: &'i Registry,
+    registry: &'i dyn Source,
     kernel: &'i Kernel,
     programs: &'i vlean_gpu_witness::kernel::witness::compact::Programs,
     budget: Budget,
@@ -538,10 +541,12 @@ struct Inputs<'i> {
 }
 
 impl Inputs<'_> {
-    fn forecast_capacity(self, start: usize) -> Option<u64> {
-        let capacity = self.forecast?;
-        let partition = &self.registry.partitions()[start / self.registry.partition_size()];
-        forecast::useful(partition, capacity).then_some(capacity)
+    fn forecast_capacity(self, start: usize) -> Result<Option<u64>> {
+        let Some(capacity) = self.forecast else {
+            return Ok(None);
+        };
+        let partition = self.registry.dag(start / self.registry.partition_size())?;
+        Ok(forecast::useful(partition, capacity).then_some(capacity))
     }
 
     /// Measure a certificate for the units before `end`. `Err` holds the load of a batch that does
@@ -630,8 +635,7 @@ struct Planner<'a, 'i> {
     /// Shared with every running replay.
     running: Arc<()>,
     /// Assemble the next first candidate, and start its replay, while a batch is accepted, if the
-    /// memory allows it.
-    /// `VLEAN_GPU_PREFETCH=1` turns it on. The plan is the same.
+    /// memory allows it. The plan is the same.
     prefetch: bool,
 }
 
@@ -680,11 +684,13 @@ impl<'i> Planner<'_, 'i> {
                     (load, true)
                 }
                 Err(load) => {
-                    ensure!(
-                        end > start + 1,
-                        "unit {start} ({}) does not fit in one kernel proof: {load}",
-                        registry.roots()[start].names.join(", ")
-                    );
+                    if end == start + 1 {
+                        let size = registry.partition_size();
+                        bail!(
+                            "unit {start} ({}) does not fit in one kernel proof: {load}",
+                            registry.roots(start / size)?[start % size].names.join(", ")
+                        );
+                    }
                     (load.max(), false)
                 }
             };
@@ -978,7 +984,7 @@ impl<'i> Planner<'_, 'i> {
         let own = replay.is_some_and(Replay::is_running);
         let open = self.inputs.second_lane
             && self.cells != FIRST_CELLS
-            && next < self.inputs.registry.roots().len()
+            && next < self.inputs.registry.units()
             && (own || Arc::strong_count(&self.running) == 1);
         open.then(|| Lane::start(scope, self.inputs, next, self.target()))
             .transpose()
@@ -1003,7 +1009,7 @@ impl<'i> Planner<'_, 'i> {
 
     fn cut_all<'s>(&mut self, scope: &'s Scope<'s, 'i>) -> Result<()> {
         let registry = self.inputs.registry;
-        let units = registry.roots().len();
+        let (units, size) = (registry.units(), registry.partition_size());
         let mut start = 0;
         let mut prefetched = None;
         // An error drops the lane, which cancels it, and the scope joins it.
@@ -1038,7 +1044,9 @@ impl<'i> Planner<'_, 'i> {
             let planned = lane.as_ref().is_some_and(|lane| lane.starts_at(end));
             let planning = self.inputs.lane_mib();
             let planning = lane.as_mut().map_or(0, |lane| lane.reservation(planning));
-            if end < units && !planned && self.can_prefetch(&cut, planning) {
+            // A partition that is still recorded must not delay the batches before it.
+            let ready = registry.complete() || end / size == start / size;
+            if end < units && ready && !planned && self.can_prefetch(&cut, planning) {
                 prefetched = Some(self.accept_and_prefetch(start, cut, planning)?);
             } else {
                 self.accept(start, cut)?;
@@ -1052,13 +1060,15 @@ impl<'i> Planner<'_, 'i> {
         thread::scope(|scope| self.cut_all(scope))?;
         let registry = self.inputs.registry;
         self.inventory.check_complete()?;
+        let checksum = self.phases.measure("registry_seal", || registry.finish());
+        let registry_sha256 = files::hex(checksum.wrap_err("finish the registry")?);
         let clock = Instant::now();
         self.unsynced.finish()?;
         let layout = files::store_json(&self.dir.join("layout.json"), &self.layout)?;
         let mut plan = Plan {
             version: VERSION,
             export_sha256: files::hex(self.inventory.sha256),
-            registry_sha256: files::hex(registry.checksum()),
+            registry_sha256,
             kernel_key: h::to_u32s(&self.inputs.kernel.vk().pre_hash),
             budget: self.inputs.budget,
             batches: self.batches,
@@ -1142,6 +1152,8 @@ pub fn plan(registry: &Path, export: &Path, output: &Path, budget: Budget) -> Re
     let mode = Mode {
         jobs: jobs()?,
         fast: false,
+        prefetch: prefetch(),
+        follow: None,
     };
     check_absent(output)?;
     let name = output.file_name().ok_or_eyre("invalid output directory")?;
@@ -1175,6 +1187,10 @@ pub fn plan(registry: &Path, export: &Path, output: &Path, budget: Budget) -> Re
 /// same. An invalid one can be handed over and even sealed, so the consumer must verify a kernel
 /// proof of every batch against its roots, as it must before it uses any plan.
 ///
+/// With `VLEAN_GPU_FOLLOW=1` the registry can still be recorded. It must have several partitions.
+/// Each one is used as soon as it is complete and verified, by one lane, and the checksum of the
+/// whole registry is verified before the plan is sealed. The plan is the same.
+///
 /// `output` is created at its final path, and the files of a batch exist and stay there when the
 /// batch is handed over. The plan is sealed last: until then [`Plan::load`] refuses `output`, and
 /// the batches say nothing about the whole export. If planning fails after the first call of
@@ -1192,6 +1208,8 @@ pub fn plan_stream(
     let mode = Mode {
         jobs: jobs()?,
         fast: fast(std::env::var_os("VLEAN_GPU_FAST_PLAN"))?,
+        prefetch: prefetch(),
+        follow: switch("VLEAN_GPU_FOLLOW")?.then_some(FOLLOW_TIMEOUT),
     };
     check_absent(output)?;
     let mut unfinished = Unfinished::create(output.to_owned())?;
@@ -1231,21 +1249,33 @@ pub fn plan_stream(
     Ok(plan)
 }
 
-/// How to plan. Neither changes the plan.
+/// How to plan. Nothing here changes the plan.
 #[derive(Clone, Copy)]
 struct Mode {
     /// Partitions to plan at the same time.
     jobs: usize,
     /// See [`Inputs::fast`].
     fast: bool,
+    /// See [`Planner::prefetch`].
+    prefetch: bool,
+    /// Read a registry that is still recorded, and wait at most this long for each partition.
+    follow: Option<Duration>,
+}
+
+fn prefetch() -> bool {
+    std::env::var_os("VLEAN_GPU_PREFETCH").is_some_and(|value| value == "1")
 }
 
 fn dag_sizing() -> Result<bool> {
-    match std::env::var_os("VLEAN_GPU_DAG_SIZING") {
+    switch("VLEAN_GPU_DAG_SIZING")
+}
+
+fn switch(name: &str) -> Result<bool> {
+    match std::env::var_os(name) {
         None => Ok(false),
         Some(value) if value == "0" => Ok(false),
         Some(value) if value == "1" => Ok(true),
-        Some(value) => bail!("VLEAN_GPU_DAG_SIZING is {value:?}, expected 0 or 1"),
+        Some(value) => bail!("{name} is {value:?}, expected 0 or 1"),
     }
 }
 
@@ -1276,9 +1306,10 @@ fn fill<'a>(
     budget: Budget,
     certificates: Certificates,
     consumer: Option<Accept<'a>>,
-    Mode { jobs, fast }: Mode,
+    mode: Mode,
 ) -> Result<(Plan, Phases)> {
     let clock = Instant::now();
+    let Mode { jobs, fast, .. } = mode;
     let mut phases = Phases::default();
     let (registry, inventory, kernel) = thread::scope(|scope| {
         let inventory = thread::Builder::new()
@@ -1286,7 +1317,12 @@ fn fill<'a>(
             .spawn_scoped(scope, || timed(|| Inventory::read(export)))?;
         let kernel = scope.spawn(|| timed(Kernel::new));
         let registry = phases
-            .measure("registry", || Registry::open(registry, DIRECTORY_LIMIT))
+            .measure("registry", || -> Result<Box<dyn Source>> {
+                Ok(match mode.follow {
+                    None => Box::new(Registry::open(registry, DIRECTORY_LIMIT)?),
+                    Some(timeout) => Box::new(Following::open(registry, DIRECTORY_LIMIT, timeout)?),
+                })
+            })
             .wrap_err_with(|| format!("open registry {}", registry.display()));
         let join = |_| eyre!("an input thread panicked");
         let (inventory, seconds) = inventory.join().map_err(join)?;
@@ -1301,20 +1337,24 @@ fn fill<'a>(
     );
     let programs = kernel.programs()?;
     let inputs = Inputs {
-        registry: &registry,
+        registry: &*registry,
         kernel: &kernel,
         programs: &programs,
         budget,
         forecast: dag_sizing()?.then(|| kernel.capacity(budget)),
         keep_rows: consumer.is_some(),
         hash_ahead: certificates == Certificates::Memory,
-        second_lane: jobs > 1 && kernel.two_lanes_mib(budget, fast) <= budget.host_mib,
+        // A lane would wait for a partition that is still recorded and hold up the current one.
+        second_lane: jobs > 1
+            && registry.complete()
+            && kernel.two_lanes_mib(budget, fast) <= budget.host_mib,
         fast,
     };
     println!(
         "{}",
-        json!({"event": "input", "units": registry.roots().len(),
-            "partitions": registry.partitions().len(), "declarations": inventory.entries.len(),
+        json!({"event": "input", "units": registry.units(),
+            "partitions": registry.partitions(), "following": !registry.complete(),
+            "declarations": inventory.entries.len(),
             "budget": budget, "dag_sizing":inputs.forecast.is_some(), "mode": if fast { "fast" } else { "replay" },
             "planning_mib": consumer.is_some().then(|| inputs.planning_mib()),
             "second_lane": inputs.second_lane,
@@ -1334,13 +1374,15 @@ fn fill<'a>(
         unsynced: files::Unsynced::default(),
         phases,
         running: Arc::new(()),
-        prefetch: std::env::var_os("VLEAN_GPU_PREFETCH").is_some_and(|value| value == "1"),
+        prefetch: mode.prefetch,
     }
     .run()
 }
 
 #[cfg(test)]
 mod fast_tests;
+#[cfg(test)]
+mod follow_tests;
 #[cfg(test)]
 mod lane_tests;
 

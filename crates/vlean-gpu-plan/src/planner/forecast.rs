@@ -140,15 +140,15 @@ mod tests {
         assert!(useful(dag, 1));
         assert!(!useful(dag, u64::MAX));
         for start in [0, 1, 4, 5, 8, 9] {
-            let mut rows = Rows::new(&registry, start);
-            let mut plain = Rows::new(&registry, start);
+            let mut rows = Rows::new(&registry, start)?;
+            let mut plain = Rows::new(&registry, start)?;
             let (end, cells) = select(&mut rows, &kernel, 1)?;
             assert_eq!(end, start + 1);
             assert!(cells > 0);
             let last = plain.last_within(u64::MAX)?;
             assert_eq!(rows.last_within(u64::MAX)?, last);
             assert_eq!(rows.totals, plain.totals);
-            let mut rows = Rows::new(&registry, start);
+            let mut rows = Rows::new(&registry, start)?;
             let (end, whole) = select(&mut rows, &kernel, 1 << 48)?;
             assert_eq!(end, last);
             assert!(whole >= cells);

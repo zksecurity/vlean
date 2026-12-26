@@ -9,6 +9,7 @@ mod files;
 mod planner;
 mod publish;
 mod shape;
+mod source;
 mod tree;
 
 pub use planner::{plan, plan_stream, AcceptedBatch, Certificates};

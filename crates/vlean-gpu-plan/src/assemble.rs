@@ -11,6 +11,7 @@ mod decode;
 mod pool;
 mod scan;
 
+use crate::source::Source;
 use decode::{Decoder, Templates};
 use eyre::{ensure, eyre, OptionExt, Result, WrapErr};
 use pool::ordered;
@@ -21,7 +22,6 @@ use vlean_cert::{
     width::INTEGER_LIMIT, Certificate, Id, Import, Row, Slot, SlotRole, Store, Stores,
 };
 use vlean_dag::{Dag, Kind, Reader};
-use vlean_record::Registry;
 
 /// Encoded bytes that one unit may read.
 const UNIT_LIMIT: u64 = 4 << 30;
@@ -351,15 +351,15 @@ fn context(unit: usize) -> String {
 }
 
 /// One certificate for `units`, which must lie in one partition of the registry.
-pub fn assemble(registry: &Registry, units: Range<usize>) -> Result<Certificate> {
+pub(crate) fn assemble(registry: &dyn Source, units: Range<usize>) -> Result<Certificate> {
     ensure!(!units.is_empty(), "empty unit range");
+    let size = registry.partition_size();
     ensure!(
-        registry.same_partition(&[units.start, units.end - 1]),
+        units.start / size == (units.end - 1) / size,
         "units from different registry partitions"
     );
-    ensure!(units.end <= registry.roots().len(), "unit outside registry");
-    let size = registry.partition_size();
-    let dag = &registry.partitions()[units.start / size];
+    ensure!(units.end <= registry.units(), "unit outside registry");
+    let dag = registry.dag(units.start / size)?;
     let local = (units.start % size) as u64;
 
     let mut numbering = Numbering::new(dag)?;

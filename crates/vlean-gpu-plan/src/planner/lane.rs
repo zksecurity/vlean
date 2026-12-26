@@ -24,8 +24,7 @@ impl<'s> Lane<'s> {
         start: usize,
         target: u64,
     ) -> Result<Self> {
-        let roots = &inputs.registry.roots()[..start];
-        let published = roots.iter().map(|root| root.names.len()).sum();
+        let published = inputs.registry.published_before(start)?;
         let cancelled = Arc::new(AtomicBool::new(false));
         let stop = cancelled.clone();
         // Serial planning repeats a failed attempt and reports the error in its place.

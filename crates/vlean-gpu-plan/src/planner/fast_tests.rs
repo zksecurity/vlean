@@ -92,7 +92,12 @@ fn matches(name: &'static str, size: usize) -> Result<()> {
     with_registry(name, size, move |temp, registry, export| {
         let inputs = [registry, export, &temp.join("plan")];
         for certificates in [Certificates::Persist, Certificates::Memory] {
-            let mode = |jobs, fast| Mode { jobs, fast };
+            let mode = |jobs, fast| Mode {
+                jobs,
+                fast,
+                prefetch: false,
+                follow: None,
+            };
             let (files, batches) = stream(inputs, 16384, certificates, mode(1, false))?;
             let imports: usize = batches.iter().map(|b| b.certificate.imports.len()).sum();
             assert!(batches.len() > 1 && imports > 0, "{name} has no imports");
@@ -211,6 +216,8 @@ fn an_invalid_certificate_never_gets_an_accepted_proof() -> Result<()> {
         let mode = Mode {
             jobs: 1,
             fast: true,
+            prefetch: false,
+            follow: None,
         };
         let (_, batches) = stream(inputs, 16384, Certificates::Memory, mode)?;
         let batch = batches
@@ -262,6 +269,8 @@ fn declarations_that_do_not_open_the_commitments_are_refused() -> Result<()> {
         let mode = Mode {
             jobs: 1,
             fast: true,
+            prefetch: false,
+            follow: None,
         };
         let (_, batches) = stream(inputs, 16384, Certificates::Memory, mode)?;
         let rows = &batches
