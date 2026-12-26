@@ -9,6 +9,7 @@ mod order;
 mod parallel;
 mod schedule;
 mod scratch;
+mod shared;
 
 use super::{members, Recorder};
 use eyre::{ensure, OptionExt, Result, WrapErr};
@@ -206,6 +207,11 @@ impl Recorder {
         for size in &mut pools {
             *size = (*size).min(partition_size);
         }
+        let share_workers = match std::env::var("VLEAN_RECORD_SHARED_WORKERS").as_deref() {
+            Ok("0") | Err(std::env::VarError::NotPresent) => false,
+            Ok("1") => pools.len() > 1,
+            _ => eyre::bail!("VLEAN_RECORD_SHARED_WORKERS must be 0 or 1"),
+        };
         let file = Writer::create(path)?;
         let dir = path
             .parent()
@@ -225,6 +231,8 @@ impl Recorder {
             .collect();
         let shares = pools.len() as u64;
         let setup = Setup {
+            input: self.input_sha256,
+            shared: share_workers.then(|| shared::Workers::from_pools(&mut pools)),
             dir,
             selected,
             index_bytes: index_bytes / shares,
@@ -311,10 +319,10 @@ impl Recorder {
         stop: &AtomicBool,
     ) -> Result<Option<Stats>> {
         let count = units.len();
-        let workers = pool.workers.len().min(count);
+        let workers = pool.counters.len().min(count);
         let counters = pool.counters.clone();
-        let pool = &mut pool.workers[..workers];
-        let input = pool[0].input_sha256;
+        let pool = &mut pool.workers;
+        let input = setup.input;
         // Size the resident index for 40% of available memory. Use one fifth
         // for active certificates at an estimated 2 KiB per live row. This is
         // backpressure between admissions, never a limit on an individual term.
@@ -339,6 +347,8 @@ impl Recorder {
             count,
             if overlap {
                 schedule::Counters::split(&[QUEUED + 2]).remove(0)
+            } else if let Some(shared) = &setup.shared {
+                shared.counters()
             } else {
                 counters
             },
@@ -367,8 +377,25 @@ impl Recorder {
                     ready.intern(&mut writer)?;
                 }
             }
-            writer.finish()
+            if setup.shared.is_some() {
+                writer.flush()
+            } else {
+                writer.finish()
+            }
         };
+        if let Some(shared) = &setup.shared {
+            let slot = shared.record(units.start, units.end, stop, |recorder, worker| {
+                run(recorder, worker, None)
+            })?;
+            if stop.load(Relaxed) {
+                return Ok(None);
+            }
+            return slot
+                .ok_or_eyre("no recorder for partition layout")?
+                .layout(workers, |n| interner.finish(file, input, n))
+                .map(Some);
+        }
+        let pool = &mut pool[..workers];
         std::thread::scope(|scope| -> Result<()> {
             let thread = || std::thread::Builder::new().stack_size(128 << 20);
             if overlap {
@@ -454,6 +481,8 @@ struct Pool {
 
 /// What all partitions of an export have in common.
 struct Setup<'a> {
+    input: [u8; 32],
+    shared: Option<shared::Workers<Recorder>>,
     /// The directory for scratch files.
     dir: &'a Path,
     /// The units of the library by their indices in the export, if not all.

@@ -1,9 +1,10 @@
 //! Record several partitions at a time, so that a long unit at the end of one
 //! does not leave the other workers idle.
 //!
-//! `VLEAN_RECORD_PARTITION_JOBS` divides the workers into that many pools. A
-//! pool takes the next partition when it finishes one, and keeps its installed
-//! declarations. Graphs wait in unnamed files next to the output, which only
+//! `VLEAN_RECORD_PARTITION_JOBS` limits the number of pools. A pool takes
+//! the next partition when it finishes one. Each recorder retains its installed
+//! declarations even when workers are shared between pools.
+//! Graphs wait in unnamed files next to the output, which only
 //! ever receives the next partition in export order. A pool stops ahead of
 //! the output once `window` partitions are recorded or in progress.
 use super::Stats;

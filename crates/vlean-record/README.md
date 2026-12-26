@@ -102,6 +102,15 @@ every 4,096 rows. A pool processing a large unit can use spare capacity from
 other pools. At the shared threshold all pools delay new admissions until
 enough active work finishes. The allowance does not limit an individual unit.
 
+With more than one pool, set `VLEAN_RECORD_SHARED_WORKERS=1` to let workers
+move between partitions. The oldest partition with unclaimed units gets
+the available workers. When its queue drains, workers can start the next
+partition while long units finish. The last worker starts graph layout
+with any free helpers, within the worker limit. The index budget, admission checks and output order stay
+the same. This can help when the amount of work varies by partition.
+It can also leave fewer threads for layout or interning one very large
+unit. The default (`0`) keeps workers in their own pools.
+
 Each pool stages its graph in an unnamed file alongside the output. At most
 twice the pool count of partitions can be in progress or awaiting append.
 Budget disk space for these graphs and each active index in addition to the

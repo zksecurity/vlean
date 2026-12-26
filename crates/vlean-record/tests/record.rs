@@ -194,13 +194,14 @@ fn partition_jobs_share_the_slot_budget_and_preserve_the_library() -> Result<()>
     let input = tmp.0.join("input.ndjson");
     fs::write(&input, INPUT)?;
     let path = tmp.0.join("graph.vreg");
-    let run = |jobs: Option<&str>| {
+    let run = |jobs: Option<&str>, shared: &str| {
         let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_vlean-record"));
         command
             .arg(&input)
             .arg(&path)
             .args(["4", "--index-mib", "9", "--partition-size", "2"])
             .env("VLEAN_RECORD_PROGRESS", "1")
+            .env("VLEAN_RECORD_SHARED_WORKERS", shared)
             .env_remove("VLEAN_RECORD_PARTITION_JOBS");
         if let Some(jobs) = jobs {
             command.env("VLEAN_RECORD_PARTITION_JOBS", jobs);
@@ -208,15 +209,23 @@ fn partition_jobs_share_the_slot_budget_and_preserve_the_library() -> Result<()>
         command.output()
     };
     for bad in ["0", "-1", "", "two"] {
-        let result = run(Some(bad))?;
+        let result = run(Some(bad), "0")?;
         assert!(!result.status.success());
         let log = String::from_utf8_lossy(&result.stderr);
         assert!(log.contains("VLEAN_RECORD_PARTITION_JOBS"), "{log}");
         assert!(!path.exists());
     }
+    let bad = run(Some("3"), "auto")?;
+    assert!(!bad.status.success() && !path.exists());
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("VLEAN_RECORD_SHARED_WORKERS"));
     let mut expected = None;
-    for (jobs, share) in [(None, 9 << 20), (Some("1"), 9 << 20), (Some("3"), 3 << 20)] {
-        let result = run(jobs)?;
+    for (jobs, share, shared) in [
+        (None, 9 << 20, "0"),
+        (Some("1"), 9 << 20, "0"),
+        (Some("3"), 3 << 20, "0"),
+        (Some("3"), 3 << 20, "1"),
+    ] {
+        let result = run(jobs, shared)?;
         let log = String::from_utf8_lossy(&result.stderr);
         assert!(result.status.success(), "{log}");
         let slots: Vec<u64> = log

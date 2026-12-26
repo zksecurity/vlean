@@ -657,6 +657,11 @@ impl<'a> Worker<'a> {
         self.buffer.add(stage, place, &mut head, &mut body)
     }
 
+    // A worker moving to another partition is unavailable to helpers here.
+    pub fn flush(mut self) -> Result<()> {
+        self.buffer.flush(&self.interner.stage)
+    }
+
     /// Write what is still buffered. A worker that is dropped without this
     /// loses units, which `Interner::finish` reports.
     pub fn finish(mut self) -> Result<()> {

@@ -14,13 +14,14 @@ use std::{
 #[derive(Default)]
 struct Live(AtomicUsize);
 
-/// Each pool owns a disjoint range of counters. Admission looks at all of
-/// them so a large declaration can use memory that other pools have left free.
+/// Fixed pools have disjoint ranges. Shared workers carry their own counter
+/// between partitions. In both cases admission looks at all live rows.
 #[derive(Clone)]
 pub(super) struct Counters {
     live: Arc<[Live]>,
     first: usize,
     len: usize,
+    shared: bool,
 }
 
 impl Counters {
@@ -35,12 +36,24 @@ impl Counters {
                     live: live.clone(),
                     first,
                     len,
+                    shared: false,
                 };
                 first += len;
                 group
             })
             .collect()
     }
+
+    pub fn shared(workers: usize) -> Self {
+        let mut counters = Self::split(&[workers]).remove(0);
+        counters.shared = true;
+        counters
+    }
+
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
     fn busy(&self) -> usize {
         self.live.iter().map(|n| n.0.load(Relaxed)).sum()
     }
@@ -112,7 +125,7 @@ impl Schedule {
             }
             // Only local completions notify this queue. When several pools
             // share the budget, also recheck after progress in another pool.
-            p = if self.counters.len == self.counters.live.len() {
+            p = if !self.counters.shared && self.counters.len == self.counters.live.len() {
                 self.changed.wait(p).unwrap()
             } else {
                 self.changed
