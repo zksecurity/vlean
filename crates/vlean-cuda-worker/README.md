@@ -45,6 +45,17 @@ For runs limited by scratch space, place `--no-certificates` before `--reuse` an
 
 Set `VLEAN_GPU_PREFETCH=1` on the planner or streaming worker to start assembling one candidate while the preceding batch is being accepted. With enough host memory the planner also starts the candidate's replay early. This requires the full planning reservation to fit alongside each of the current and previous batches. The planner skips lookahead if memory is tight or an abandoned replay is still running. Lookahead preserves the batch order and the plan checksum. The `prefetch_wait` entry in the plan's `phase_seconds` records time waiting for this work. Assembly can overlap the previous batch, so summing the batch and cut timings overstates elapsed time.
 
+To try planning two independent partitions at once, set `VLEAN_GPU_PLAN_JOBS=2`. The default is one. For example, on a host with sufficient RAM, use
+
+```sh
+VLEAN_GPU_PLAN_JOBS=2 VLEAN_GPU_PREFETCH=1 CUDA_VISIBLE_DEVICES=0 \
+  target/release/vlean-cuda-worker "$out/parallel" \
+  --stream "$out/input.vreg" "$input" 29696 57344 --no-certificates \
+  --publish "$out/parallel.vlean"
+```
+
+Check `second_lane` in the `input` event. With the current key and 29,696 MiB of device budget, the second planner needs at least 56,406 MiB of total host budget. Smaller budgets use one planner. The second planner can only help when the registry has multiple partitions. It speculates on a whole partition and checks that the ordinary planner would try exactly that candidate before using it. The `lane` events report which guesses were used. A partition requiring many batches may see little overlap. The planner still admits and commits batches in order. Use the same host and device budgets when comparing one and two planners.
+
 ## Size and schedule batches
 
 Choose a registry partition size large enough for sharing. A batch stays within one partition and contains whole units. For a small export use `all`. For larger ones, start with 2,048 or 4,096 units per partition and measure. The planner tries large contiguous prefixes and shrinks them as needed. Its fit tests cover padded trace sizes, interaction bounds, the Link boundary and separate host and device estimates. Budget values are MiB. They include reserves for fixed costs. They are estimates and do not enforce an operating system memory limit. Planning can transiently hold several certificates. Leave additional headroom.

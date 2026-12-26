@@ -36,9 +36,11 @@ On the one-batch Init prefix the device generated 207 ordinary matrices plus Pos
 
 The planner uses actual padded heights and interaction counts for candidate batches. It checks the key's height and interaction constraints, host and device memory estimates and Link capacity. A search can stop near a limit, so the accepted prefix need not be the absolute largest one. Registry partitions are hard boundaries. The host model reserves 2 GiB plus 18 bytes per padded cell. Streaming separately reserves 14 bytes per estimated capacity cell for concurrent planning. The device model uses the larger of OpenVM’s proving estimate and the padded matrices plus temporary witness buffers, with a 2 GiB reserve. The packed row and record buffers are released before the device lookup tables are allocated. The planner and worker share the same rounding rule for lookup slots. Both are heuristics. The planner's transient memory and GPU driver allocations require separate headroom.
 
-In a streamed run the planner hands over one replayed batch at a time and seals the plan only after checking coverage. A rendezvous limits the number of active witnesses to one. If both estimates do not fit, the planner resumes once the host witness has been uploaded or discarded on a cache hit.
+In a streamed run the planner hands over one replayed batch at a time and seals the plan only after checking coverage. At most two file flushes are outstanding at a time. A rendezvous limits the number of active witnesses to one. If both estimates do not fit, the planner resumes once the host witness has been uploaded or discarded on a cache hit.
 
 A single process owns a device. Host preparation may run ahead only while its estimated reservations fit the host budget. Device work is sequential. A valid cached proof skips preparation. Requests for the same provider are resolved in AIR, row and interaction order. A failure prevents publication of a new proof for that job. Earlier complete proofs remain reusable.
+
+With `VLEAN_GPU_PREFETCH=1`, the planner can start assembling and replaying the next candidate during acceptance. With `VLEAN_GPU_PLAN_JOBS=2` and sufficient host memory it can also size and replay a whole later partition. It uses that result only if the serial search would try the same range with the same preceding declaration count. All placement, handoff and publication remain ordered. With `--publish` the host resolves declarations during device recursion. It still authenticates the final proof before writing a publication.
 
 ## Single-device measurements
 
@@ -72,6 +74,18 @@ The publication roots were `07a2f6cf3dec3dde313f0aef73bae02f4be4a57f0873895f076b
 In the isolated run, planning took 312.27 s and overlapped K proving. Candidate replay took 210.88 s, including 72.03 s that the planner waited for replay. Measurement took 140.49 s and assembly took 45.61 s. The K proving calls summed to 25.39 s. Recursion took 17.82 s. These overlapping times do not add up to elapsed time. Host planning and replay limit throughput on this workload.
 
 The best archived CPU run for this export took 1,311.88 s through publication on a 64-core AWS m7a.16xlarge at `58fd7e040`. The isolated single-5090 system finished 2.34× faster. This comparison includes differences in host hardware, recording, batching, scheduling and proving. The matched worker comparison below controls for the host and the plan.
+
+### Full Init from a prebuilt DAG
+
+The 2,048-unit layout above was repeated on the same host with 57,344 MiB of host budget. The device budget stayed at 29,696 MiB. All 30 batch boundaries, certificate hashes, shapes, boundary commitments and the final root matched. Only the budget changed in the serialized plan. Every run started with an empty proof cache.
+
+| Configuration | Planning (s) | DAG through publication (s) | Mean sampled GPU activity |
+| --- | ---: | ---: | ---: |
+| Original 46,080 MiB host budget | 304.39 | 348.39 | 9.9% |
+| Lookahead with 57,344 MiB, `0ad7990a4` | 244.58 | 288.69 | 12.0% |
+| Also prepare the publication during recursion, `92913fa3a` | 244.30 | 270.63 | 10.7% |
+
+The two lookahead runs used `VLEAN_GPU_PREFETCH=1` and one planner. The higher host budget allowed planning to overlap every batch. Starting publication during recursion saved another 18.06 s in these runs. The first two measurements sample the GPU during the worker only. The last measurement includes publication in that interval. Both new publications passed the same strict CPU checks, including negative tests. The DAG times exclude recording and independent verification.
 
 ### Init prefix
 
