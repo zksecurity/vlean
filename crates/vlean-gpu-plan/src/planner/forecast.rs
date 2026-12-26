@@ -2,6 +2,9 @@
 //! Scan the two dominant costs, rule tables and expression stores, then leave
 //! headroom for generated tables such as Poseidon2. If a candidate misses,
 //! ordinary sizing still finds a prefix that fits.
+//! The link hashes depend only on the boundary, so they are counted exactly and
+//! need no headroom: only a cut that would miss changes, and with it the layout
+//! from there on.
 use super::*;
 use vlean_dag::{Dag, ExpressionTag, StoreKind};
 
@@ -52,7 +55,62 @@ fn expression_table(tag: u64) -> Result<usize> {
     })
 }
 
-pub(super) fn select(rows: &mut Rows, kernel: &Kernel, capacity: u64) -> Result<(usize, u64)> {
+/// The declarations that a prefix imports and exports, as assembly counts them.
+struct Boundary {
+    /// Rows of `Imports` that were read.
+    seen: Vec<u64>,
+    /// Symbols that the prefix imports or exports.
+    symbols: Vec<u64>,
+    imports: usize,
+    exports: usize,
+}
+
+impl Boundary {
+    fn new(dag: &Dag) -> Self {
+        let set = |table| vec![0; dag.table(table).count.div_ceil(64) as usize];
+        Self {
+            seen: set(Table::Imports),
+            symbols: set(Table::Symbols),
+            imports: 0,
+            exports: 0,
+        }
+    }
+
+    fn insert(set: &mut [u64], id: u64) -> Result<bool> {
+        let word = set
+            .get_mut((id / 64) as usize)
+            .ok_or_eyre("invalid boundary id")?;
+        let new = *word >> (id % 64) & 1 == 0;
+        *word |= 1 << (id % 64);
+        Ok(new)
+    }
+
+    /// Add the next unit, given by its position in the partition. A declaration that an
+    /// earlier unit of the prefix exports is not imported.
+    fn add(&mut self, reader: &mut Reader, unit: u64) -> Result<()> {
+        let parts = reader.unit(unit)?;
+        for import in reader.values(Table::UnitImports, parts.imports)? {
+            if Self::insert(&mut self.seen, import)? {
+                let symbol = reader.object(Table::Imports, import)?[0];
+                self.imports += usize::from(Self::insert(&mut self.symbols, symbol)?);
+            }
+        }
+        for symbol in reader.values(Table::UnitExports, parts.exports)? {
+            Self::insert(&mut self.symbols, symbol)?;
+            self.exports += 1;
+        }
+        Ok(())
+    }
+}
+
+/// The end of the first candidate and its predicted cells. `published` is the number of
+/// declarations before the first unit.
+pub(super) fn select(
+    rows: &mut Rows,
+    kernel: &Kernel,
+    capacity: u64,
+    published: usize,
+) -> Result<(usize, u64)> {
     let dag = rows.reader.dag().clone();
     let nodes = dag.load(Table::Nodes, 0..dag.nodes())?;
     let expressions = dag.load(Table::Expressions, 0..dag.table(Table::Expressions).count)?;
@@ -70,6 +128,7 @@ pub(super) fn select(rows: &mut Rows, kernel: &Kernel, capacity: u64) -> Result<
     ]
     .map(|name| kernel.rule_air(name).expect("expression table"));
     let mut counts = vec![0u64; kernel.vk().inner.per_air.len()];
+    let mut boundary = Boundary::new(&dag);
     let mut last = 0;
     for unit in rows.start..rows.end {
         rows.extend(|id| {
@@ -103,10 +162,12 @@ pub(super) fn select(rows: &mut Rows, kernel: &Kernel, capacity: u64) -> Result<
                 }
             }
         }
+        boundary.add(&mut rows.reader, (unit - rows.base) as u64)?;
+        let hashes = Kernel::link_hashes(published, boundary.imports, boundary.exports);
         let cells = padded_cells(&counts, kernel);
         // Power-of-two jumps can put the next whole unit well beyond the
         // target. Always let exact measurement try at least one unit.
-        if unit > rows.start && cells > capacity * 9 / 10 {
+        if unit > rows.start && (cells > capacity * 9 / 10 || hashes > kernel.link_limit) {
             return Ok((unit, last));
         }
         last = cells;
@@ -135,24 +196,44 @@ mod tests {
         recorder.export_partitioned(&path, 2, 4, u64::MAX)?;
         let registry = Registry::open(&path, DIRECTORY_LIMIT)?;
         fs::remove_file(path)?;
-        let kernel = Kernel::new();
+        let mut kernel = Kernel::new();
         let dag = &registry.partitions()[1];
         assert!(useful(dag, 1));
         assert!(!useful(dag, u64::MAX));
         for start in [0, 1, 4, 5, 8, 9] {
             let mut rows = Rows::new(&registry, start)?;
             let mut plain = Rows::new(&registry, start)?;
-            let (end, cells) = select(&mut rows, &kernel, 1)?;
+            let (end, cells) = select(&mut rows, &kernel, 1, start)?;
             assert_eq!(end, start + 1);
             assert!(cells > 0);
             let last = plain.last_within(u64::MAX)?;
             assert_eq!(rows.last_within(u64::MAX)?, last);
             assert_eq!(rows.totals, plain.totals);
             let mut rows = Rows::new(&registry, start)?;
-            let (end, whole) = select(&mut rows, &kernel, 1 << 48)?;
+            let (end, whole) = select(&mut rows, &kernel, 1 << 48, start)?;
             assert_eq!(end, last);
             assert!(whole >= cells);
             assert_eq!(rows.totals, plain.totals);
+
+            // The boundary is the one of the assembled batch, for every prefix.
+            let mut boundary = Boundary::new(rows.reader.dag());
+            let mut hashes = vec![];
+            for end in start + 1..=last {
+                boundary.add(&mut plain.reader, (end - 1 - rows.base) as u64)?;
+                let batch = assemble(&registry, start..end)?;
+                let counts = (batch.imports.len(), batch.exports.len());
+                assert_eq!((boundary.imports, boundary.exports), counts);
+                hashes.push(Kernel::link_hashes(start, counts.0, counts.1));
+            }
+            // Cut at the last prefix within the limit, or after one unit.
+            for limit in hashes.iter().flat_map(|&hashes| [hashes - 1, hashes]) {
+                kernel.link_limit = limit;
+                let mut rows = Rows::new(&registry, start)?;
+                let (end, _) = select(&mut rows, &kernel, 1 << 48, start)?;
+                let fitting = hashes.iter().take_while(|&&hashes| hashes <= limit).count();
+                assert_eq!(end, start + fitting.max(1));
+            }
+            kernel.link_limit = u64::MAX;
         }
         Ok(())
     }

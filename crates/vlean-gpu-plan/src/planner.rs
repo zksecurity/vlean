@@ -488,9 +488,10 @@ impl Selection {
         let registry = inputs.registry;
         if let Some(capacity) = inputs.forecast_capacity(start)? {
             let mut rows = Rows::new(registry, start)?;
+            let published = inputs.published(start)?;
             let mut phases = Phases::default();
             let (end, cells) = phases.measure("forecast", || {
-                forecast::select(&mut rows, inputs.kernel, capacity)
+                forecast::select(&mut rows, inputs.kernel, capacity, published)
             })?;
             Ok(Self {
                 predicted: Some(cells),
@@ -580,6 +581,18 @@ impl Inputs<'_> {
         };
         let partition = self.registry.dag(start / self.registry.partition_size())?;
         Ok(forecast::useful(partition, capacity).then_some(capacity))
+    }
+
+    /// Declarations before unit `start`, from the registry alone. It equals
+    /// [`Planner::published`] once all batches before `start` are accepted.
+    fn published(self, start: usize) -> Result<usize> {
+        let unit = start % self.registry.partition_size();
+        let first = start - unit;
+        let roots = self
+            .registry
+            .roots(first / self.registry.partition_size())?;
+        let within: usize = roots[..unit].iter().map(|root| root.names.len()).sum();
+        Ok(self.registry.published_before(first)? + within)
     }
 
     /// Measure a certificate for the units before `end`. `Err` holds the load of a batch that does

@@ -130,6 +130,8 @@ pub struct Kernel {
     pub(crate) circuit: KernelCircuit,
     vk: MultiStarkVerifyingKey<SC>,
     memory: ProvingMemoryConfig,
+    /// The most [`Self::link_hashes`] of a batch.
+    pub(crate) link_limit: u64,
 }
 
 impl Kernel {
@@ -146,6 +148,7 @@ impl Kernel {
             circuit,
             vk,
             memory,
+            link_limit: LINK_HASHES,
         }
     }
 
@@ -290,7 +293,7 @@ impl Kernel {
             host: used(host_mib, budget.host_mib, HOST_RESERVE_MIB),
             interactions,
             height: height as f64 / height_limit as f64,
-            link: hashes as f64 / LINK_HASHES as f64,
+            link: hashes as f64 / self.link_limit as f64,
         };
         Ok((shape, load))
     }

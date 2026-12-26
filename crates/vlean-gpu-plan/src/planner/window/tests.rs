@@ -163,6 +163,71 @@ fn a_window_hands_over_the_batches_of_serial_planning() -> Result<()> {
 }
 
 #[test]
+fn a_forecast_within_the_link_circuit_never_misses() -> Result<()> {
+    with_registry("links", |temp, registry, export| {
+        let mut kernel = Kernel::new();
+        let programs = &kernel.programs()?;
+        let capacity = |dag: &vlean_dag::Dag| dag.nodes() * 400;
+        let forecast = registry.partitions().iter().map(capacity).min();
+        let ends = |batches: &[AcceptedBatch]| -> Vec<usize> {
+            batches.iter().map(|batch| batch.batch.units.end).collect()
+        };
+        let free = inputs(registry, &kernel, programs, BUDGET, forecast);
+        let (free, _) = plan(free, export, temp.join("free"), None, None)?;
+
+        // Every unit fits, and most pairs do not.
+        let mut limit = 0;
+        let mut published = 0;
+        for unit in 0..registry.roots().len() {
+            let batch = assemble(registry, unit..unit + 1)?;
+            let counts = (batch.imports.len(), batch.exports.len());
+            limit = limit.max(Kernel::link_hashes(published, counts.0, counts.1));
+            published += counts.1;
+        }
+        kernel.link_limit = limit;
+        let slow = &Slow(registry);
+        let one = inputs(registry, &kernel, programs, BUDGET, forecast);
+        let (serial, phases) = plan(one, export, temp.join("serial"), None, None)?;
+        assert_ne!(ends(&free), ends(&serial));
+        // Only the search after a miss counts rows.
+        assert!(!phases.0.contains_key("rows"));
+        let mut published = 0;
+        for batch in &serial {
+            assert_eq!(one.published(batch.batch.units.start)?, published);
+            let declarations = batch.measured.declarations.as_ref().unwrap();
+            published += declarations.exports.len();
+        }
+
+        let two = Inputs { lanes: 2, ..one };
+        let slow = Inputs {
+            registry: slow,
+            ..one
+        };
+        for (i, (inputs, jobs)) in [
+            (two, None),
+            (one, Some(3)),
+            (slow, Some(3)),
+            (slow, Some(4)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let dir = temp.join(format!("links-{i}"));
+            let (batches, phases) = plan(inputs, export, dir, jobs, None)?;
+            assert_eq!(serial.len(), batches.len());
+            for (a, b) in serial.iter().zip(&batches) {
+                assert_eq!(a.batch, b.batch);
+                assert_eq!(format!("{:?}", a.measured), format!("{:?}", b.measured));
+            }
+            for phase in ["rows", "window_discard"] {
+                assert!(!phases.0.contains_key(phase), "{phase}");
+            }
+        }
+        Ok(())
+    })
+}
+
+#[test]
 fn an_error_of_the_consumer_ends_the_window() -> Result<()> {
     with_registry("error", |temp, registry, export| {
         let kernel = &Kernel::new();
