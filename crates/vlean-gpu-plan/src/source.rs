@@ -1,9 +1,10 @@
 //! The graphs that planning reads, from a finished registry or from one that is still recorded.
 use eyre::{ensure, eyre, OptionExt, Result, WrapErr};
+use serde_json::json;
 use std::{
     path::Path,
-    sync::{Mutex, OnceLock},
-    time::Duration,
+    sync::{atomic::AtomicBool, Mutex, OnceLock},
+    time::{Duration, Instant},
 };
 use vlean_dag::{Dag, FollowingLibrary, Table};
 use vlean_record::{registry::Root, Registry};
@@ -18,8 +19,11 @@ pub(crate) trait Source: Sync {
     fn dag(&self, partition: usize) -> Result<&Dag>;
     /// The units of a partition.
     fn roots(&self, partition: usize) -> Result<&[Root]>;
-    /// Whether every partition can be read without waiting for the recorder.
-    fn complete(&self) -> bool;
+    /// Whether a partition is verified, so that its accessors do not block.
+    fn ready(&self, partition: usize) -> bool;
+    /// Verify all partitions up to this one before they are needed. `stop` ends a wait for the
+    /// recorder. After an error the accessors read the partition again.
+    fn read_ahead(&self, partition: usize, stop: &AtomicBool) -> Result<()>;
     /// The checksum of the whole registry. A plan must not be sealed before this succeeds.
     fn finish(&self) -> Result<[u8; 32]>;
 
@@ -63,8 +67,11 @@ impl Source for Registry {
             .nth(partition)
             .ok_or_eyre("partition outside registry")
     }
-    fn complete(&self) -> bool {
+    fn ready(&self, _: usize) -> bool {
         true
+    }
+    fn read_ahead(&self, _: usize, _: &AtomicBool) -> Result<()> {
+        Ok(())
     }
     fn finish(&self) -> Result<[u8; 32]> {
         Ok(self.checksum())
@@ -72,6 +79,7 @@ impl Source for Registry {
 }
 
 /// What [`Registry::open`] accumulates over all partitions.
+#[derive(Clone)]
 struct Totals {
     /// Partitions counted so far.
     partitions: usize,
@@ -84,16 +92,23 @@ struct Totals {
 /// A registry that is still recorded. Each partition passes the checks of [`Registry::open`] before
 /// it is used, in order and with the same limits. Only the checksum over all partitions is left for
 /// [`Source::finish`].
-pub(crate) struct Following {
+pub(crate) struct Following<'c> {
+    /// Ends every wait of the accessors.
+    cancel: &'c AtomicBool,
     library: FollowingLibrary,
     roots: Vec<OnceLock<Vec<Root>>>,
     totals: Mutex<Totals>,
 }
 
-impl Following {
+impl<'c> Following<'c> {
     /// Wait at most `timeout` for the header, and later for each partition.
-    pub fn open(path: &Path, directory_limit: u64, timeout: Duration) -> Result<Self> {
-        let library = FollowingLibrary::open(path, directory_limit, timeout)?;
+    pub fn open(
+        path: &Path,
+        directory_limit: u64,
+        timeout: Duration,
+        cancel: &'c AtomicBool,
+    ) -> Result<Self> {
+        let library = FollowingLibrary::open_interruptible(path, directory_limit, timeout, cancel)?;
         ensure!(
             library.units() > 0 && library.partition_size() > 0,
             "empty library or partition"
@@ -104,6 +119,7 @@ impl Following {
         );
         let partitions = library.units().div_ceil(library.partition_size());
         Ok(Self {
+            cancel,
             library,
             roots: (0..partitions).map(|_| OnceLock::new()).collect(),
             totals: Mutex::new(Totals {
@@ -114,8 +130,14 @@ impl Following {
         })
     }
 
-    /// Check all partitions up to this one.
-    fn admit(&self, partition: usize) -> Result<&[Root]> {
+    #[cfg(test)]
+    pub fn counted(&self) -> (usize, u64, [u64; 4]) {
+        let totals = self.totals.lock().unwrap();
+        (totals.partitions, totals.remaining, totals.counts)
+    }
+
+    /// Check all partitions up to this one. `cancel` ends a wait for the recorder.
+    fn admit(&self, partition: usize, cancel: &AtomicBool) -> Result<&[Root]> {
         let slot = self
             .roots
             .get(partition)
@@ -129,20 +151,35 @@ impl Following {
             .map_err(|_| eyre!("reading an earlier partition panicked"))?;
         while totals.partitions <= partition {
             let next = totals.partitions;
+            let clock = Instant::now();
+            // A partition that failed is not counted, because it can be read again.
+            let mut counted = totals.clone();
             let roots = self
-                .read(next, &mut totals)
+                .read(next, &mut counted, cancel)
                 .wrap_err_with(|| format!("follow registry partition {next}"))?;
             ensure!(
                 self.roots[next].set(roots).is_ok(),
                 "partition {next} was read twice"
             );
-            totals.partitions += 1;
+            counted.partitions += 1;
+            *totals = counted;
+            // Includes the wait for the recorder.
+            println!(
+                "{}",
+                json!({"event": "partition", "index": next,
+                    "seconds": clock.elapsed().as_secs_f64()})
+            );
         }
         Ok(slot.get().ok_or_eyre("partition was not read")?)
     }
 
-    fn read(&self, partition: usize, totals: &mut Totals) -> Result<Vec<Root>> {
-        let dag = self.library.partition(partition)?;
+    fn read(
+        &self,
+        partition: usize,
+        totals: &mut Totals,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<Root>> {
+        let dag = self.library.partition_interruptible(partition, cancel)?;
         let size = self.library.partition_size();
         let units = size.min(self.library.units() - partition * size) as u64;
         ensure!(dag.units() == units, "incorrect partition length");
@@ -177,7 +214,7 @@ impl Following {
     }
 }
 
-impl Source for Following {
+impl Source for Following<'_> {
     fn units(&self) -> usize {
         self.library.units()
     }
@@ -188,17 +225,22 @@ impl Source for Following {
         self.library.input_sha256()
     }
     fn dag(&self, partition: usize) -> Result<&Dag> {
-        self.admit(partition)?;
-        self.library.partition(partition)
+        self.admit(partition, self.cancel)?;
+        self.library.partition_interruptible(partition, self.cancel)
     }
     fn roots(&self, partition: usize) -> Result<&[Root]> {
-        self.admit(partition)
+        self.admit(partition, self.cancel)
     }
-    fn complete(&self) -> bool {
-        false
+    fn ready(&self, partition: usize) -> bool {
+        self.roots
+            .get(partition)
+            .is_some_and(|roots| roots.get().is_some())
+    }
+    fn read_ahead(&self, partition: usize, stop: &AtomicBool) -> Result<()> {
+        self.admit(partition, stop).map(|_| ())
     }
     fn finish(&self) -> Result<[u8; 32]> {
-        self.admit(self.roots.len() - 1)?;
-        self.library.finish()
+        self.admit(self.roots.len() - 1, self.cancel)?;
+        self.library.finish_interruptible(self.cancel)
     }
 }

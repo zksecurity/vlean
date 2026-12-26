@@ -74,6 +74,7 @@ fn a_stream_with_two_lanes_hands_over_the_same_batches_in_order() -> Result<()> 
                         fast: false,
                         prefetch: false,
                         follow: None,
+                        cancel: &NEVER,
                     },
                 )?;
                 assert_eq!(phases.0.contains_key("lane_wait"), jobs == 2);
@@ -118,6 +119,7 @@ fn an_error_ends_both_lanes() -> Result<()> {
                     fast: false,
                     prefetch: false,
                     follow: None,
+                    cancel: &NEVER,
                 },
             );
             let error = format!("{:#}", result.err().unwrap());
@@ -231,6 +233,7 @@ fn plan_forecast(
         phases: Phases::default(),
         running: Arc::new(()),
         prefetch: ahead,
+        cancel: &NEVER,
     };
     if inputs.second_lane {
         thread::scope(|scope| planner.cut_all(scope))?;

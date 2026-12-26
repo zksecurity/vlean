@@ -12,7 +12,7 @@ mod shape;
 mod source;
 mod tree;
 
-pub use planner::{plan, plan_stream, AcceptedBatch, Certificates};
+pub use planner::{plan, plan_stream, plan_stream_interruptible, AcceptedBatch, Certificates};
 pub use publish::{publish, publish_during_proving, publish_during_recursion};
 pub use shape::Budget;
 pub use vlean_verify::{Step, Words};

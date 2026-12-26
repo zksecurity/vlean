@@ -2,6 +2,7 @@
 mod commitments;
 mod forecast;
 mod lane;
+mod read_ahead;
 
 use crate::{
     assemble::{assemble, Oversize},
@@ -14,6 +15,7 @@ use crate::{
 use commitments::Commitments;
 use eyre::{bail, ensure, eyre, OptionExt, Result, WrapErr};
 use lane::Lane;
+use read_ahead::ReadAhead;
 use rustc_hash::FxHashMap;
 use serde::Serialize;
 use serde_json::json;
@@ -637,6 +639,8 @@ struct Planner<'a, 'i> {
     /// Assemble the next first candidate, and start its replay, while a batch is accepted, if the
     /// memory allows it. The plan is the same.
     prefetch: bool,
+    /// Ends the plan before the next batch.
+    cancel: &'a AtomicBool,
 }
 
 impl<'i> Planner<'_, 'i> {
@@ -972,7 +976,7 @@ impl<'i> Planner<'_, 'i> {
 
     /// Start planning the partition after the one of unit `start`. The first batch has to be
     /// measured before that, because its target is no estimate. An abandoned replay holds memory
-    /// that the lane needs, so none may run.
+    /// that the lane needs, so none may run. A lane never waits for the recorder.
     fn open_lane<'s>(
         &self,
         scope: &'s Scope<'s, 'i>,
@@ -985,6 +989,7 @@ impl<'i> Planner<'_, 'i> {
         let open = self.inputs.second_lane
             && self.cells != FIRST_CELLS
             && next < self.inputs.registry.units()
+            && self.inputs.registry.ready(next / size)
             && (own || Arc::strong_count(&self.running) == 1);
         open.then(|| Lane::start(scope, self.inputs, next, self.target()))
             .transpose()
@@ -1014,7 +1019,23 @@ impl<'i> Planner<'_, 'i> {
         let mut prefetched = None;
         // An error drops the lane, which cancels it, and the scope joins it.
         let mut lane: Option<Lane<'s>> = None;
+        // The same holds for the partitions that are read ahead.
+        let mut ahead = ReadAhead::new();
+        // One partition after those that can be planned at the same time.
+        let distance = if self.inputs.second_lane { 2 } else { 1 };
         while start < units {
+            ensure!(
+                !self.cancel.load(Ordering::Relaxed),
+                "planning was cancelled"
+            );
+            let partition = start / size;
+            if !registry.ready(partition) {
+                self.phases.measure("follow_wait", || {
+                    ahead.stop();
+                    registry.dag(partition).map(|_| ())
+                })?;
+            }
+            ahead.advance(scope, registry, partition + distance)?;
             let current = lane.take_if(|lane| lane.starts_at(start));
             if lane.is_none() {
                 lane = self.open_lane(scope, start, None)?;
@@ -1037,6 +1058,7 @@ impl<'i> Planner<'_, 'i> {
             };
             let cut = self.cut(start, first)?;
             let end = cut.end;
+            ahead.advance(scope, registry, partition + distance)?;
             if lane.is_none() {
                 lane = self.open_lane(scope, start, cut.replay.as_ref())?;
             }
@@ -1045,8 +1067,8 @@ impl<'i> Planner<'_, 'i> {
             let planning = self.inputs.lane_mib();
             let planning = lane.as_mut().map_or(0, |lane| lane.reservation(planning));
             // A partition that is still recorded must not delay the batches before it.
-            let ready = registry.complete() || end / size == start / size;
-            if end < units && ready && !planned && self.can_prefetch(&cut, planning) {
+            let ready = end < units && registry.ready(end / size);
+            if ready && !planned && self.can_prefetch(&cut, planning) {
                 prefetched = Some(self.accept_and_prefetch(start, cut, planning)?);
             } else {
                 self.accept(start, cut)?;
@@ -1154,6 +1176,7 @@ pub fn plan(registry: &Path, export: &Path, output: &Path, budget: Budget) -> Re
         fast: false,
         prefetch: prefetch(),
         follow: None,
+        cancel: &AtomicBool::new(false),
     };
     check_absent(output)?;
     let name = output.file_name().ok_or_eyre("invalid output directory")?;
@@ -1188,8 +1211,10 @@ pub fn plan(registry: &Path, export: &Path, output: &Path, budget: Budget) -> Re
 /// proof of every batch against its roots, as it must before it uses any plan.
 ///
 /// With `VLEAN_GPU_FOLLOW=1` the registry can still be recorded. It must have several partitions.
-/// Each one is used as soon as it is complete and verified, by one lane, and the checksum of the
-/// whole registry is verified before the plan is sealed. The plan is the same.
+/// The next partitions are verified in the background. Each one is used, also by the prefetch and
+/// the second lane, only once it is complete and verified, and an invalid one is an error only
+/// after all batches before it. The checksum of the whole registry is verified before the plan is
+/// sealed. The plan is the same.
 ///
 /// `output` is created at its final path, and the files of a batch exist and stay there when the
 /// batch is handed over. The plan is sealed last: until then [`Plan::load`] refuses `output`, and
@@ -1201,7 +1226,30 @@ pub fn plan_stream(
     output: &Path,
     budget: Budget,
     certificates: Certificates,
+    accept: impl FnMut(AcceptedBatch) -> Result<()>,
+) -> Result<Plan> {
+    let cancel = AtomicBool::new(false);
+    plan_stream_interruptible(
+        registry,
+        export,
+        output,
+        budget,
+        certificates,
+        accept,
+        &cancel,
+    )
+}
+
+/// As [`plan_stream`], but fail soon after `cancel` is set. It ends a wait for the recorder, and
+/// otherwise planning stops before the next batch. It does not interrupt `accept`.
+pub fn plan_stream_interruptible(
+    registry: &Path,
+    export: &Path,
+    output: &Path,
+    budget: Budget,
+    certificates: Certificates,
     mut accept: impl FnMut(AcceptedBatch) -> Result<()>,
+    cancel: &AtomicBool,
 ) -> Result<Plan> {
     let clock = Instant::now();
     budget.validate()?;
@@ -1210,6 +1258,7 @@ pub fn plan_stream(
         fast: fast(std::env::var_os("VLEAN_GPU_FAST_PLAN"))?,
         prefetch: prefetch(),
         follow: switch("VLEAN_GPU_FOLLOW")?.then_some(FOLLOW_TIMEOUT),
+        cancel,
     };
     check_absent(output)?;
     let mut unfinished = Unfinished::create(output.to_owned())?;
@@ -1251,7 +1300,7 @@ pub fn plan_stream(
 
 /// How to plan. Nothing here changes the plan.
 #[derive(Clone, Copy)]
-struct Mode {
+struct Mode<'c> {
     /// Partitions to plan at the same time.
     jobs: usize,
     /// See [`Inputs::fast`].
@@ -1260,6 +1309,8 @@ struct Mode {
     prefetch: bool,
     /// Read a registry that is still recorded, and wait at most this long for each partition.
     follow: Option<Duration>,
+    /// See [`Planner::cancel`]. It also ends every wait for the recorder.
+    cancel: &'c AtomicBool,
 }
 
 fn prefetch() -> bool {
@@ -1306,7 +1357,7 @@ fn fill<'a>(
     budget: Budget,
     certificates: Certificates,
     consumer: Option<Accept<'a>>,
-    mode: Mode,
+    mode: Mode<'a>,
 ) -> Result<(Plan, Phases)> {
     let clock = Instant::now();
     let Mode { jobs, fast, .. } = mode;
@@ -1317,10 +1368,15 @@ fn fill<'a>(
             .spawn_scoped(scope, || timed(|| Inventory::read(export)))?;
         let kernel = scope.spawn(|| timed(Kernel::new));
         let registry = phases
-            .measure("registry", || -> Result<Box<dyn Source>> {
+            .measure("registry", || -> Result<Box<dyn Source + 'a>> {
                 Ok(match mode.follow {
                     None => Box::new(Registry::open(registry, DIRECTORY_LIMIT)?),
-                    Some(timeout) => Box::new(Following::open(registry, DIRECTORY_LIMIT, timeout)?),
+                    Some(timeout) => Box::new(Following::open(
+                        registry,
+                        DIRECTORY_LIMIT,
+                        timeout,
+                        mode.cancel,
+                    )?),
                 })
             })
             .wrap_err_with(|| format!("open registry {}", registry.display()));
@@ -1344,16 +1400,13 @@ fn fill<'a>(
         forecast: dag_sizing()?.then(|| kernel.capacity(budget)),
         keep_rows: consumer.is_some(),
         hash_ahead: certificates == Certificates::Memory,
-        // A lane would wait for a partition that is still recorded and hold up the current one.
-        second_lane: jobs > 1
-            && registry.complete()
-            && kernel.two_lanes_mib(budget, fast) <= budget.host_mib,
+        second_lane: jobs > 1 && kernel.two_lanes_mib(budget, fast) <= budget.host_mib,
         fast,
     };
     println!(
         "{}",
         json!({"event": "input", "units": registry.units(),
-            "partitions": registry.partitions(), "following": !registry.complete(),
+            "partitions": registry.partitions(), "following": mode.follow.is_some(),
             "declarations": inventory.entries.len(),
             "budget": budget, "dag_sizing":inputs.forecast.is_some(), "mode": if fast { "fast" } else { "replay" },
             "planning_mib": consumer.is_some().then(|| inputs.planning_mib()),
@@ -1375,9 +1428,13 @@ fn fill<'a>(
         phases,
         running: Arc::new(()),
         prefetch: mode.prefetch,
+        cancel: mode.cancel,
     }
     .run()
 }
+
+#[cfg(test)]
+static NEVER: AtomicBool = AtomicBool::new(false);
 
 #[cfg(test)]
 mod fast_tests;

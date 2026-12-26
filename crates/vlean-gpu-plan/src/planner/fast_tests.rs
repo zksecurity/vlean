@@ -97,6 +97,7 @@ fn matches(name: &'static str, size: usize) -> Result<()> {
                 fast,
                 prefetch: false,
                 follow: None,
+                cancel: &NEVER,
             };
             let (files, batches) = stream(inputs, 16384, certificates, mode(1, false))?;
             let imports: usize = batches.iter().map(|b| b.certificate.imports.len()).sum();
@@ -218,6 +219,7 @@ fn an_invalid_certificate_never_gets_an_accepted_proof() -> Result<()> {
             fast: true,
             prefetch: false,
             follow: None,
+            cancel: &NEVER,
         };
         let (_, batches) = stream(inputs, 16384, Certificates::Memory, mode)?;
         let batch = batches
@@ -271,6 +273,7 @@ fn declarations_that_do_not_open_the_commitments_are_refused() -> Result<()> {
             fast: true,
             prefetch: false,
             follow: None,
+            cancel: &NEVER,
         };
         let (_, batches) = stream(inputs, 16384, Certificates::Memory, mode)?;
         let rows = &batches

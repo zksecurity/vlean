@@ -4,7 +4,9 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-use vlean_gpu_plan::{plan, plan_stream, AcceptedBatch, Budget, Certificates, Plan, STACK};
+use vlean_gpu_plan::{
+    plan, plan_stream, plan_stream_interruptible, AcceptedBatch, Budget, Certificates, Plan, STACK,
+};
 use vlean_record::Recorder;
 
 const BUDGET: Budget = Budget {
@@ -171,6 +173,33 @@ fn a_failed_stream_is_never_sealed() -> Result<()> {
         let error = run(export, &mut |_| panic!("no batch expected"));
         assert!(error.contains("already exists"), "{error}");
         assert_eq!(fs::read_dir(dir.join("certificates"))?.count(), 2);
+        Ok(())
+    })
+}
+
+#[test]
+fn a_cancelled_stream_stops_before_the_next_batch() -> Result<()> {
+    with_registry("cancel", |temp, registry, export| {
+        let dir = temp.join("out");
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let mut calls = 0;
+        let result = plan_stream_interruptible(
+            registry,
+            export,
+            &dir,
+            BUDGET,
+            Certificates::Memory,
+            |_| {
+                calls += 1;
+                cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                Ok(())
+            },
+            &cancel,
+        );
+        let error = format!("{:#}", result.unwrap_err());
+        assert!(error.contains("planning was cancelled"), "{error}");
+        assert_eq!(calls, 1);
+        assert!(!dir.join("plan.sha256").exists());
         Ok(())
     })
 }
