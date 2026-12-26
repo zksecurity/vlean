@@ -57,7 +57,7 @@ Use `--partition-size all` for one graph over the full input.
 target/release/vlean-record library.ndjson library.vreg 16 --partition-size 2048
 ```
 
-All workers share one exact index for the current partition. The writer finishes
+By default all workers share one exact index for the current partition. The writer finishes
 its tables and releases its index and staging files before starting the next.
 Only the imported environment and its declaration prefix carry over. A later
 unit may import an earlier declaration across the boundary. An identical
@@ -65,9 +65,36 @@ derivation in two partitions occupies one copy in each. Smaller partitions
 reduce peak scratch space and can increase total output and work. A partition
 can feed many K proofs, each sized independently by the planner.
 
+### Record several partitions at once
+
+A long declaration can keep one worker busy after all other workers have
+finished a partition. Set `VLEAN_RECORD_PARTITION_JOBS` to let other pools
+record later partitions during that time. The following example divides
+48 recording workers into four pools of 12.
+
+```sh
+VLEAN_RECORD_PARTITION_JOBS=4 VLEAN_RECORD_PROGRESS=1 \
+  target/release/vlean-record library.ndjson library.vreg 48 --partition-size 4096
+```
+
+The default is one pool. The number of pools cannot exceed the number of
+workers or partitions. Each pool keeps its installed declaration prefix and
+takes the next available partition. The index budget and the allowance for
+active certificates are divided across the pools. These allowances do not
+limit the size of an individual declaration.
+
+Each pool stages its graph in an unnamed file alongside the output. At most
+twice the pool count of partitions can be in progress or awaiting append.
+Budget disk space for these graphs and each active index in addition to the
+output. The writer appends graphs in export order, with each checksum last.
+A following prover can consume each completed partition. The partition
+boundaries, IDs and checksums are independent of the number of pools.
+Use the `Staged units` and `Appended units` progress lines to distinguish
+completed work from the prefix available to the reader.
+
 ## Parallel export
 
-Each worker takes the next unclaimed unit, records it and replays its
+Within a pool each worker takes the next unclaimed unit, records it and replays its
 certificate to find the providers of its premises. It interns records directly
 in the shared index. With one recording worker on a multicore machine, the
 calling thread indexes completed units while that worker prepares the next one.
