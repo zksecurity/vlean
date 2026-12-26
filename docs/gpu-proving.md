@@ -34,7 +34,7 @@ On the one-batch Init prefix the device generated 207 ordinary matrices plus Pos
 
 ## Scheduling
 
-The planner uses actual padded heights and interaction counts for candidate batches. It checks the key's height and interaction constraints, host and device memory estimates and Link capacity. A search can stop near a limit, so the accepted prefix need not be the absolute largest one. Registry partitions are hard boundaries. The host model reserves 2 GiB plus 18 bytes per padded cell. Streaming separately reserves 14 bytes per estimated capacity cell for concurrent planning. The device model uses the larger of OpenVM’s proving estimate and the padded matrices plus temporary witness buffers, with a 2 GiB reserve. The packed row and record buffers are released before the device lookup tables are allocated. The planner and worker share the same rounding rule for lookup slots. Both are heuristics. The planner's transient memory and GPU driver allocations require separate headroom.
+The planner uses actual padded heights and interaction counts for candidate batches. It checks the key's height and interaction constraints, host and device memory estimates and Link capacity. A search can stop near a limit, so the accepted prefix need not be the absolute largest one. Registry partitions are hard boundaries. The host model reserves 2 GiB plus 18 bytes per padded cell. Each streaming planner reserves 14 bytes per estimated capacity cell with replay or 12 bytes without replay. The device model uses the larger of OpenVM’s proving estimate and the padded matrices plus temporary witness buffers, with a 2 GiB reserve. The packed row and record buffers are released before the device lookup tables are allocated. The planner and worker share the same rounding rule for lookup slots. Both are heuristics. The planner's transient memory and GPU driver allocations require separate headroom.
 
 In a streamed run the planner hands over one batch at a time and seals the plan only after checking coverage. At most two file flushes are outstanding at a time. A rendezvous limits the number of active witnesses to one. If both estimates do not fit, the planner resumes once the host witness has been uploaded or discarded on a cache hit.
 
@@ -44,7 +44,7 @@ In a stream, `VLEAN_GPU_FAST_PLAN=1` uses declaration openings from witness prep
 
 With `VLEAN_GPU_DAG_SIZING=1`, the first candidate in a large partition comes from distinct derivations and expressions grouped by AIR. The estimate rounds each group's height up before multiplying by its width. It leaves 10% of capacity for derived tables. Exact measurement still determines whether the candidate fits. A miss falls back to the ordinary cut search. Changing this option can change the layout and root.
 
-With `VLEAN_GPU_PREFETCH=1`, the planner can start assembling and replaying the next candidate during acceptance. With `VLEAN_GPU_PLAN_JOBS=2` and sufficient host memory it can also size the first candidate of a later partition. It uses that result only if the serial search would try the same range with the same preceding declaration count. All placement, handoff and publication remain ordered. With `--publish` the host resolves declarations during device recursion. It still authenticates the final proof before writing a publication.
+With `VLEAN_GPU_PREFETCH=1`, the planner can start assembling and replaying the next candidate during acceptance. With `VLEAN_GPU_PLAN_JOBS=2` and sufficient host memory it can also size the first candidate of a later partition. It uses that result only if the serial search would try the same range with the same preceding declaration count. All placement, handoff and publication remain ordered. With `--publish` the host resolves declarations during device recursion. Setting `VLEAN_GPU_EARLY_PUBLICATION=1` starts this work alongside kernel proofs, at the cost of holding the export and openings alongside planning. It still authenticates the final proof before writing a publication.
 
 ## Single-device measurements
 
@@ -148,11 +148,44 @@ The subsequent planner change avoids retrying a nearly identical large candidate
 
 #### Full Mathlib projection
 
-The independent recording census at `c18aace18` counted 8,725,622,822 occurrences across 722,128 units and 739,452 declarations. Scaling these two runs by occurrences gives 4.46 and 4.54 hours from a recorded DAG on the same host. This assumes comparable sharing, table mix, planning retries and throughput. It is a projection from one selected workload. Sixteen units in that census exceed eight million occurrences and the largest has 24,772,799. Their individual padded shapes have not been checked here. An oversized unit would stop the run.
+The independent recording census at `c18aace18` counted 8,725,622,822 occurrences across 722,128 units and 739,452 declarations. Scaling these two runs by occurrences gives 4.46 and 4.54 hours from a recorded DAG on the same host. This assumes comparable sharing, table mix, planning retries and throughput. It is a projection from one selected workload. Sixteen units in that census exceed eight million occurrences and the largest has 24,772,799. An oversized unit would stop the run.
+
+### One RTX PRO 6000 Blackwell
+
+The measurement starts with an existing registry and the original export. It ends when the worker exits after authentication and saving the publication. It includes process startup, kernel and recursive proofs and host preparation. Recording, transfer and independent CLI verification are outside the interval. Each row is a cold process with an empty proof directory. The PRO host used a 600 W Server Edition card with 97,887 MiB reported by the driver, a Threadripper PRO 9985WX with a quota of 30.7 logical CPUs and 16 Rayon threads.
+
+On the 16,476-declaration sample, the 5090 and PRO hosts ran the same worker with byte-identical plans at the same memory budgets. Total time went from 239.25 to 219.50 s (1.09×), while the kernel proving calls took 17.09 and 18.19 s respectively. The machines have different CPUs. The time difference cannot be attributed to the card alone.
+
+On the PRO host, skipping redundant replay and accelerating normalization brought the same plan to 146.90 s. After adding parallel certificate copying and sizing from per-table counts, the worker took 97.19 s with 23 batches. The number of failed candidates fell from four to zero. This last change altered the cuts. At 84 GiB of device budget with the ordinary row target and tiled launches the run took 95.50 s with 17 batches.
+
+#### Why large batches needed a worker change
+
+The first wide run failed proof verification at 4.04 billion padded cells and produced no publication. The pinned OpenVM backend (`a6b4761`) computes a 32-bit element offset in its 2D interpolation launches. A codeword column with 2^25 entries leaves room for 128 columns in one launch. The worker now dispatches consecutive column slices on the same stream and propagates launch failures. Only the addressing changes. The worker still uses a single proof for the batch, with the original keys, transcript and verifier. Tests check all three launchers against host results with an artificially small slice size. The larger real workload verified a 4,985,590,916-cell batch.
+
+#### More memory versus more planning in parallel
+
+For this test the prefix grew to 32,768 units, retaining the six dependency closures. The export had 39,326 declarations, 36,619 units and 239,949,606 rule occurrences. The registry contained 124,467,415 distinct rules across nine partitions of up to 4,096 units. All runs used a host budget of 109,568 MiB. Compare within each pair to isolate a setting.
+
+| Worker | Device budget | Planners | K proofs | Padded cells (billions) | Peak VRAM (MiB) | DAG through publication (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `9cbb194cd` | 29 GiB | 1 | 25 | 35.25 | 24,873 | 163.76 |
+| `9cbb194cd` | 84 GiB | 1 | 11 | 29.68 | 59,971 | 145.11 |
+| `93cb0a619` | 60 GiB | 1 | 13 | 33.04 | 51,445 | 148.45 |
+| `93cb0a619` | 60 GiB | 2 | 13 | 33.04 | 51,445 | 132.73 |
+
+Increasing the memory budget saved 11.4% of wall time. The number of K, Link and Join proofs combined fell from 76 to 33. In the second pair, two planners reduced the time the worker waited between batches from 83.1 to 59.8 s, with identical plan bytes. The two-planner reservation at 60 GiB was 100,352 MiB including fixed overhead. At 84 GiB this host budget admitted only one planner.
+
+Small runs exaggerate fixed costs. With one K, one Link and one Join, a 500-unit prefix took 5.16 s and a 10,000-unit prefix took 22.36 s. Recursion including its key setup took 2.05 and 2.19 s respectively. The kernel trace grew from 64 million to 2.88 billion cells.
+
+#### Eight new targets
+
+The second sample uses eight separate targets chosen from eight bands of the last 70% of the export. Their dependency closures include 37,738 declarations and 193,420,555 rule occurrences, including the million-rule `Algebra.Generators.CotangentSpace.compEquiv.eq_1`. About 62% of occurrences in the selection census also occur in the first sample. The samples share foundations and neither is a random sample of Mathlib.
+
+At 84 GiB and one planner, the nine-batch run took 117.64 s at `9cbb194cd` and 107.53 s at `d65c8a33d`. The latter included parallel witness preparation and early publication. Time through the K stage was nearly identical at 95.84 and 95.75 s. Starting the export work early removed most of the wait after recursion. Peak process RSS went from 27,284 to 26,392 MiB. Budget for the extra export memory even though these peaks were similar. Both runs used identical plans and produced the same root. The fixed CPU verifier accepted all eight claims and rejected the additional wrong address.
 
 ## Remaining work
 
 - Reduce repeated decoding and assembly when testing neighboring cuts. Profile planner memory on whole libraries.
-- Estimate grouped table heights from per-rule and per-store counts while scanning the DAG. Compare predicted and measured dimensions for large units before using the predictions to choose batch boundaries. Keep exact checks on the selected batch.
+- Improve the forecast for generated tables, especially jumps in the padded Poseidon2 height. Keep exact checks on the selected batch.
 - Measure simultaneous devices. On a five-batch Mathlib plan, largest-first scheduling assigned 722, 708, 705 and 1,073 million padded cells to four logical shards. The run on one GPU verified and preserved all 16 proof files on restart. Recursion still runs on one device.
 - A single oversized unit still aborts planning. Full Mathlib and RH throughput remain unmeasured.

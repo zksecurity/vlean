@@ -39,6 +39,8 @@ CUDA_VISIBLE_DEVICES=0 target/release/vlean-cuda-worker "$out/streamed" \
 
 The optional final argument `--publish OUTPUT` resolves declaration openings on a host thread while the device proves the recursive tree. The final proof must pass authentication before the file is written. Allow enough host memory to read the export alongside recursion. Omit this option to run `vlean-gpu-plan publish` separately.
 
+Set `VLEAN_GPU_EARLY_PUBLICATION=1` with `--stream ... --publish` to read the export and resolve openings while the planner and kernel prover run. This option defaults to zero and has no effect without a streamed publication. The parsed export and openings need additional host memory outside the planning budget. The worker matches them to the sealed layout and checks the export digest before publishing. The `early_publication` event separates export work, time waiting for the seal and final assembly. An `early_publication_failed` event reports a preparation failure immediately. Proving can still finish and leave reusable proofs, but the worker exits unsuccessfully.
+
 The planner hands over the certificate and the packed inputs it built for sizing. When the current witness and the next planning reservation fit the host budget together, planning and proving overlap. Otherwise planning resumes when the worker releases the host inputs after upload, or when it reuses a saved proof. The `stream_admission` events show both estimates in MiB. This mode has one witness in flight regardless of `VLEAN_GPU_PREPARE_JOBS`. The output directory must be new. After the planner seals it with `plan.sha256`, the ordinary `--recursive` command can resume from disk. If the run failed before sealing, start in a new directory and insert `--reuse "$out/streamed"` before `--publish` in the new stream command to import matching K proofs. Even an unsealed directory can supply proofs. The worker checks their public roots and verifies each proof before reuse. No publication can be produced from an unsealed plan.
 
 For runs limited by scratch space, place `--no-certificates` before `--reuse` and `--publish`. The planner hashes the certificates and saves only boundaries, proofs and plan metadata. Publication and reuse of complete proofs work as usual. Recover a missing or damaged kernel proof by streaming the original registry again into a new directory with `--reuse OLD_DIR`. Offline repair needs saved certificates.
@@ -69,7 +71,22 @@ VLEAN_GPU_PLAN_JOBS=2 VLEAN_GPU_PREFETCH=1 CUDA_VISIBLE_DEVICES=0 \
   --publish "$out/parallel.vlean"
 ```
 
-Check `second_lane` in the `input` event. With the current key and 29,696 MiB of device budget, the second planner needs at least 56,406 MiB of total host budget. Smaller budgets use one planner. The second planner can only help when the registry has multiple partitions. It can measure the next partition’s first DAG forecast in advance. Without a forecast, it tries the whole partition and checks that serial planning would choose that range. The `lane` events report which guesses were used. A partition requiring many batches may see little overlap. The planner still admits and commits batches in order. Use the same host and device budgets when comparing one and two planners.
+Check `second_lane` in the `input` event. With replay, the current key and 29,696 MiB of device budget, the second planner needs at least 56,406 MiB of total host budget. The minimum changes with the device budget and replay mode. Read `second_lane_host_mib` from the same event when two planners are requested. Smaller budgets use one planner. The second planner can only help when the registry has multiple partitions. It can measure the next partition’s first DAG forecast in advance. Without a forecast, it tries the whole partition and checks that serial planning would choose that range. The `lane` events report which guesses were used. A partition requiring many batches may see little overlap. The planner still admits and commits batches in order. Use the same host and device budgets when comparing one and two planners.
+
+### One RTX PRO 6000 Blackwell
+
+For a registry with 4,096 units per partition, the following settings let two planners feed a single 96 GB GPU. The host needs enough memory for the 107 GiB budget plus the export, allocator and operating system. For one planner and larger batches, change the device budget to 86,016 MiB and set `VLEAN_GPU_PLAN_JOBS=1`. Measure both options on the same recorded input. The [measurements](../../docs/gpu-proving.md) include all proof stages and publication.
+
+```sh
+RAYON_NUM_THREADS=16 MALLOC_ARENA_MAX=16 CUDA_VISIBLE_DEVICES=0 \
+  VLEAN_GPU_FAST_PLAN=1 VLEAN_GPU_DAG_SIZING=1 VLEAN_GPU_PREFETCH=1 \
+  VLEAN_GPU_PLAN_JOBS=2 VLEAN_GPU_EARLY_PUBLICATION=1 \
+  target/release/vlean-cuda-worker "$out/pro" \
+    --stream "$out/input.vreg" "$input" 61440 109568 \
+    --no-certificates --publish "$out/pro.vlean"
+```
+
+Large matrices require a linker supporting GNU `--wrap`. This worker splits the pinned backend's interpolation launches into column ranges so that the offset in each launch fits in 32 bits. The proof still commits to the entire matrix. The worker does not split a declaration across kernel proofs.
 
 ## Size and schedule batches
 
