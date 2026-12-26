@@ -401,6 +401,7 @@ mod tests {
             padded_cells: 1024,
             gkr_leaves: 16,
             interaction_slots: 10,
+            max_air_height: 0,
         });
         job.tier = Some(crate::select::LayoutTier::Ceiling);
         let id = run.job(&serde_json::to_vec(&job)?)?;

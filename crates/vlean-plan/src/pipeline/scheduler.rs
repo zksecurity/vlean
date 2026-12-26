@@ -3,6 +3,7 @@ use super::conditional;
 use super::jobs::JoinReady;
 use super::planning_memory::{group_memory, Lease, LeaseState, LEASE_ENV, MAX_ENV};
 use super::replay::{ReplayMismatch, StreamReplay, REPLAY_ENV};
+use super::speculation::Disk;
 use super::{
     certificates, check_worker_status, load, prune_certificates, stop_worker_units, Id,
     KernelFailure, ScopedChild, Scopes, StoredPlan, CERTIFICATE_FAILURE_EXIT, SCOPE_OOM_EXIT,
@@ -1084,16 +1085,25 @@ impl<'a> Queue<'a> {
             || q.staged
                 .values()
                 .any(|entry| entry.job.key == offer.job.key)
-            || !conditional::has_disk(self.scopes.run)
             || !conditional::scratch_matches(self.scopes.run, q.staged.len())
         {
             return Ok(());
         }
-        let bytes: u64 = q.staged.values().map(|entry| entry.job.reservation()).sum();
-        if q.staged.len() >= conditional::SLOTS
-            || bytes.saturating_add(offer.job.reservation()) > conditional::STAGED_BYTES
-        {
+        if q.staged.len() >= conditional::SLOTS {
             return Ok(());
+        }
+        if self.layout.is_none() {
+            let bytes: u64 = q
+                .staged
+                .values()
+                .map(|entry| entry.job.legacy_reservation())
+                .sum();
+            if !conditional::legacy_headroom(self.scopes.run)
+                || bytes.saturating_add(offer.job.legacy_reservation())
+                    > conditional::LEGACY_STAGED_BYTES
+            {
+                return Ok(());
+            }
         }
         let fit = Budget::padded_mib(offer.job.shape.padded_cells);
         let budget = offer.job.effective_budget()?;
@@ -1104,8 +1114,10 @@ impl<'a> Queue<'a> {
             return Ok(());
         }
         let ticket = q.next_ticket;
+        let Some(staged) = offer.stage(self.scopes.run, ticket)? else {
+            return Ok(());
+        };
         q.next_ticket += 1;
-        let staged = offer.stage(self.scopes.run, ticket)?;
         let mut work = Work::new(
             (conditional::STAGE, ticket),
             grant,
@@ -1678,7 +1690,8 @@ impl<'a> Queue<'a> {
             }
             Event::PlannerNeed(mib) => {
                 if let Some(control) = &mut self.planner_scope {
-                    control.need = control.need.max(mib);
+                    // The single planner stream reports current demand in order.
+                    control.need = mib;
                 }
             }
             Event::PlannerRelease(mib) => {
@@ -2486,7 +2499,6 @@ impl<'a> Queue<'a> {
             || self.planner_scope.as_ref().is_some_and(|control| {
                 control.need > control.lease.mib || control.lease.state == LeaseState::Shrinking
             })
-            || !conditional::has_disk(self.scopes.run)
         {
             return Ok(false);
         }
@@ -2505,6 +2517,15 @@ impl<'a> Queue<'a> {
         }) else {
             return Ok(false);
         };
+        if self.layout.is_none() && !conditional::legacy_headroom(self.scopes.run) {
+            return Ok(false);
+        }
+        if !Disk::try_lock(self.scopes.run)
+            .and_then(|disk| disk.can_launch())
+            .unwrap_or(false)
+        {
+            return Ok(false);
+        }
         let work = self.pending.swap_remove(i);
         let ticket = work.key.1;
         let threads = self
@@ -2546,12 +2567,16 @@ impl<'a> Queue<'a> {
                 (cpu - before).max(0.0) / now.duration_since(then).as_secs_f64().max(0.001)
             });
             let count = |stage| self.done.iter().filter(|(kind, _)| *kind == stage).count();
+            let storage = Disk::try_lock(self.scopes.run)
+                .and_then(|disk| disk.totals())
+                .ok();
             eprintln!(
                 "{}",
                 serde_json::json!({"event": "prove_progress",
                     "planned": self.batches.len(), "proved": count("kernel"), "links": count("link"), "joins": count("join"),
                     "conditional_kernels": self.conditional.staged.len(),
-                    "conditional_reserved_bytes": self.conditional.staged.values().map(|entry| entry.job.reservation()).sum::<u64>(),
+                    "conditional_reserved_bytes": storage.map(|(_, conditional)| conditional),
+                    "speculative_reserved_bytes": storage.map(|(total, _)| total),
                     "proof_jobs": used.jobs, "running": self.active.len(), "committed_mib": used.mib, "machine_mib": self.machine.mib,
                     "committed_threads": used.threads, "admitted_cpu_millis": used.cpu,
                     "sampled_scope_mib": scope_bytes / (1 << 20), "sampled_busy_cores": busy,
@@ -2916,6 +2941,7 @@ mod tests {
             padded_cells: 1024,
             gkr_leaves: 1024,
             interaction_slots: 10,
+            max_air_height: 0,
         };
         let offer = serde_json::from_value(serde_json::json!({
             "recording": checkpoint.file_name().unwrap().to_str().unwrap(),
@@ -2988,7 +3014,9 @@ mod tests {
             ticket,
             Conditional {
                 job: offer.job.clone(),
-                staged: offer.stage(q.scopes.run, ticket)?,
+                staged: offer
+                    .stage(q.scopes.run, ticket)?
+                    .expect("space for test proof"),
                 state,
             },
         );
@@ -3168,6 +3196,31 @@ mod tests {
     }
 
     #[test]
+    fn released_oom_growth_can_fund_a_ready_kernel() -> Result<()> {
+        with_conditional_queue(|q, _, _| {
+            q.machine.mib = 58_000;
+            q.machine.recording_mib = 50_000;
+            q.budget.memory_mib = 32_768;
+            q.active.push(fake_worker(("plan", 0), 46_000)?);
+            let mut planner = PlannerScope::new(q.scopes.run, "plan", 46_000, 4_096)?;
+            planner.directory = Some(q.scopes.run.to_owned());
+            planner.changed = Instant::now() - Duration::from_secs(3);
+            q.planner_scope = Some(planner);
+            q.pending
+                .push(Work::new(("kernel", 0), 28_000, 32_768, vec![], vec![]));
+            q.receive(Event::PlannerNeed(46_000))?;
+            q.receive(Event::PlannerNeed(25_600))?;
+            assert_eq!(q.planner_scope.as_ref().unwrap().need, 25_600);
+            q.receive(Event::PlannerRelease(25_600))?;
+            assert!(!q.adjust_planner_memory()?);
+            let planner = q.planner_scope.as_ref().unwrap();
+            assert!(planner.lease.state == LeaseState::Shrinking);
+            assert_eq!(planner.lease.mib, 30_000);
+            Ok(())
+        })
+    }
+
+    #[test]
     fn full_retry_can_shrink_the_planner_and_reclaim_conditional_memory() -> Result<()> {
         with_conditional_queue(|q, offer, _| {
             q.active.push(fake_worker(("plan", 0), 8192)?);
@@ -3219,6 +3272,7 @@ mod tests {
                 assert_eq!(kernel.mib, kernel.full_mib);
                 assert!(kernel.depends.is_empty());
                 assert!(q.conditional.staged.is_empty());
+                assert_eq!(Disk::lock(q.scopes.run)?.bytes()?, 0);
             }
             Ok(())
         })
@@ -3358,6 +3412,23 @@ mod tests {
                 .find(|work| work.key == ("kernel", 0))
                 .unwrap();
             assert_eq!(kernel.depends, [("certificate", 0)]);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn duplicate_conditional_offers_share_a_single_reservation() -> Result<()> {
+        with_conditional_queue(|q, offer, _| {
+            q.offer_kernel(offer.clone())?;
+            let run = q.scopes.run;
+            let bytes = || Disk::lock(run)?.bytes();
+            let reserved = bytes()?;
+            assert!(reserved > conditional::PROOF_BYTES);
+            q.offer_kernel(offer.clone())?;
+            assert_eq!(q.conditional.next_ticket, 1);
+            assert_eq!(bytes()?, reserved);
+            q.retire_unplaced();
+            assert_eq!(bytes()?, 0);
             Ok(())
         })
     }

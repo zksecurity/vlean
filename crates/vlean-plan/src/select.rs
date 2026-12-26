@@ -115,6 +115,10 @@ impl Budget {
     pub(crate) fn shape_mib(shape: crate::cut::KernelShape) -> u64 {
         Self::padded_mib(shape.padded_cells).max(Self::gkr_mib(shape.gkr_leaves))
     }
+    // The production verifier checks log_height <= l_skip + n_stack for each AIR.
+    pub(crate) const MAX_AIR_LOG_HEIGHT: usize = 24;
+    pub(crate) const MAX_AIR_HEIGHT: u64 = 1 << Self::MAX_AIR_LOG_HEIGHT;
+
     /// Check a measured K shape: first the interaction bound, which no budget lifts
     /// (`ProofLimit`), then its estimated memory, padded cells and GKR floor (`BudgetLimit`).
     pub(crate) fn check_shape(self, shape: crate::cut::KernelShape) -> Result<()> {
@@ -124,6 +128,14 @@ impl Budget {
                 "K trace has {slots} LogUp interaction slots, at or above the proof system's bound \
                  of {}: it cannot be proved as one K at any --memory-mib",
                 Self::INTERACTION_BOUND
+            ))
+            .into());
+        }
+        if shape.max_air_height > Self::MAX_AIR_HEIGHT {
+            return Err(ProofLimit(format!(
+                "K AIR height {} exceeds the verifier limit of {}",
+                shape.max_air_height,
+                Self::MAX_AIR_HEIGHT
             ))
             .into());
         }

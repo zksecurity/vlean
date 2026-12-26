@@ -2701,6 +2701,32 @@ of singleton proposals. One dispatch in three prefers that queue when
 memory permits. A unit that exceeds the physical proof limits still goes
 through the cut machinery.
 
+With adaptive limits the streaming planner can also start up to two
+expensive singletons before their providers finish. Required extensions
+have priority. The recording window leaves room for an ordinary worker.
+After ordinary work drains, the final slot can take a ready singleton.
+Early work uses spare memory in the existing lease and reserves space for
+one witness. A cut waits until its static
+providers are placed. A staged witness can be reopened for the cut. If
+the witness exceeded the row or file ceiling, the required retry records
+it again without that speculative restriction.
+
+Large proposals qualify automatically. To prioritize previous slow
+recordings, set `VLEAN_RECORDING_HINTS` to a JSON file of this form.
+
+```json
+{
+  "export_sha256": "<export digest from binding.json>",
+  "admissions": [{"index": 42, "name": "Example.expensive", "seconds": 120.5}]
+}
+```
+
+The digest, zero-based admission index and member name must match the
+input. The longest positive, finite duration wins for duplicate entries.
+The planner orders candidates by decreasing duration, then by the number
+of unresolved direct dependents, then by increasing index. Hints affect
+dispatch only. They are outside the binding and cannot authorize placement.
+
 When ready work fills less than half the proposal target, an idle
 recorder may take a larger group near an active recording. The group
 must fill at least a quarter of the target and can depend on earlier
@@ -2733,8 +2759,16 @@ The coordinator checks the exact replayed imports before placement.
 A recording may need a provider absent from the static dependency list,
 for example when a literal opens other primitive definitions. The
 coordinator parks that job until the provider is resolved and continues
-dispatching independent work. Storage headroom limits the retained
-witnesses. If a provider fails, splitting a mixed job lets independent
+dispatching independent work. Single-budget runs retain their row-based
+parking limit and separate 1 GiB conditional staging cap. With adaptive
+limits the planner and supervisor share an allowance for four full private
+certificates (two early singletons and two groups) and their checkpoint
+metadata, plus 2 GiB for other
+speculative artifacts in the run directory. They reserve
+space before optional work starts. A completed recording is charged at
+its checked file length plus checkpoint metadata, and the planner
+validates retained checkpoints on restart before admitting new optional
+work. If a provider fails, splitting a mixed job lets independent
 members proceed. If all remaining jobs are waiting on each other, the
 coordinator splits the group containing the earliest unresolved unit
 before the later dependency that keeps the group waiting.
@@ -2775,9 +2809,12 @@ A capped census result is advisory, including for a declaration block.
 Classification of an emitted failure uses the native checker on that singleton.
 A recorder defect, importer commitment mismatch or internal panic fails planning.
 
-The coordinator can offer a checked ordinary certificate waiting for
-imports to the conditional kernel queue. Its eight slots share a 1 GiB
-staging limit. These jobs yield to planner and placed work. The worker
+The coordinator can offer a checked whole certificate waiting for
+imports to the conditional kernel queue, which has eight slots. Its hard
+links share the recording's charge, and its descriptors and proof reserve
+use the same allowance. A verified proof reconciles to its file length.
+The 4 GiB private certificate file cap and the free-space guard apply independently.
+These jobs yield to planner and placed work. The worker
 checks the run binding, verifier key, certificate checksum and ordered
 commitments. Adoption also checks the placed statement, row count,
 shape, budget and witness identity. A failed or incompatible attempt
@@ -2821,7 +2858,7 @@ Planning syncs the job files before publishing the index by rename. It retains
 the active index's referenced job files through replacement and storage retries.
 `manifest.json` copies the authoritative manifest from the index. A pinned proof
 requires the index and its referenced files to match their checksums.
-A whole certificate must fit the private 1 GiB file limit. If encoding
+A whole certificate must fit the private 4 GiB file limit. If encoding
 exceeds the limit, the recorder still owns the checked input and can
 split a supported declaration. With adaptive limits, an I/O error staging a
 checked witness stops planning. With a single budget, a failed optional
@@ -2830,6 +2867,13 @@ cache directory.
 If the streamed planner runs out of storage while committing the index, it fails
 without pruning files workers may still be using. After freeing storage, rerun in
 the same work directory to resume.
+
+Set `VLEAN_TRACE_VALIDATION_CACHE=1` to reuse successful free-variable
+bounds and scope visits within one immutable validation pass. Only the
+exact declared parameter list, including its order, can share scope
+visits. The first failure ends the pass. No entry survives a new pass,
+a rollback or a change to the recording. Both counting and witness
+emission use this setting. All other values leave the cache disabled.
 
 The `plan_timing` event includes export import, recording, native replay, trace
 measurement, certificate writes, consumption and cuts. It reports process CPU
@@ -2998,20 +3042,30 @@ The physical ceilings are `--rows N` (default 250000 rule rows) and
 `--ordinary-rows N` and `--ordinary-memory-mib N` default independently to
 those ceilings. Neither can exceed its ceiling. Equal limits keep the
 single-budget planner. For example, on a host with enough memory, use
-`--ordinary-rows 1000000 --ordinary-memory-mib 32768 --rows 5000000 --memory-mib 131072`
-to pack ordinary batches at 1M rows and allow a single admission up to 5M.
+`--ordinary-rows 1000000 --ordinary-memory-mib 32768 --rows 40000000 --memory-mib 196608`
+to pack ordinary batches at 1M rows and set a 40M row ceiling for singletons.
+The measured memory requirement, including GKR, or the 4 GiB certificate
+cap can force splitting well before that row count.
+Use `--rows 10000000` or `--rows 20000000` for lower whole-proof ceilings.
 
 Proposal sizes, ordinary recorder reservations, refill and split pieces
 use the ordinary limits. For a checked recording that exceeds either
 ordinary limit, the planner subdivides a group. A single admission unit
 can export multiple names. For that unit the planner tries 2M rows and
 65536 MiB, clamped to the ordinary limits and ceilings on each axis,
-then the ceilings. Each test uses the same measured rows, padded cells,
-GKR leaves and interaction count. No tier lifts the proof system's
-interaction bound. A promoted unit stays alone. A unit that cannot fit
-whole goes through the checked splitter when supported. A cut piece
-cannot be promoted. The selected tier limits a kernel's memory retry.
-An extended recording can still produce an ordinary kernel.
+then the full ceilings before the splitter can run. Each test uses the same
+measured rows, padded cells, GKR leaves, interaction count and maximum padded
+AIR height. Every tier respects the proof system's interaction bound and the
+production verifier's per-AIR height limit of 2^24. A promoted unit stays
+alone and its K grant must fit the machine's worker capacity. A unit that
+cannot fit whole goes through the checked splitter when supported. A cut
+piece uses the ordinary budget. The selected tier limits a kernel's memory
+retry.
+An extended recording can still produce an ordinary kernel. The ordinary
+live row probe does not limit extended singleton recordings or singleton
+certificate repair. They run under a worker memory scope and respect an
+explicit `--record-rows` cap. This lets a checked witness reach the splitter
+even when its final row count exceeds the whole-proof ceiling.
 
 The optional `--record-rows N` limits live recording per unit. It first
 records each unit separately and excludes units exceeding the limit.

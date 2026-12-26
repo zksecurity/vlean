@@ -14,6 +14,16 @@ impl Recording {
     /// Resolve free-variable bounds through explicit mappings and carried types.
     /// Unknown variables are errors, never interpreted as local-context indices.
     pub fn fvb(&self, tc: &TypeChecker<'_>, e: E) -> R<u64> {
+        self.fvb_with_memo(tc, e, &mut HashMap::new())
+    }
+
+    /// The caller can share the memo while the arena and mappings are borrowed.
+    pub(super) fn fvb_with_memo(
+        &self,
+        tc: &TypeChecker<'_>,
+        e: E,
+        memo: &mut HashMap<E, u64>,
+    ) -> R<u64> {
         #[cfg(feature = "recorder-metrics")]
         super::metrics::update(|m| m.fvb_calls += 1);
         fn visit(
@@ -74,7 +84,7 @@ impl Recording {
         }
         #[cfg(feature = "recorder-metrics")]
         let start = std::time::Instant::now();
-        let result = visit(self, tc, e, &mut HashMap::new(), &mut HashSet::new());
+        let result = visit(self, tc, e, memo, &mut HashSet::new());
         #[cfg(feature = "recorder-metrics")]
         crate::emission::metrics::update(|m| m.fvb_ns += start.elapsed().as_nanos() as u64);
         result

@@ -21,6 +21,7 @@ pub fn run() -> Result<()> {
         memory_mib: 10_240,
     };
     let mut selection = Selection::default();
+    let mut ordinary_rows = None;
     while let Some(flag) = args.next() {
         let flag = flag
             .to_str()
@@ -51,6 +52,7 @@ pub fn run() -> Result<()> {
                         selection.names.insert(text()?.to_owned());
                     }
                     "--rows" => budget.rows = text()?.parse()?,
+                    "--ordinary-rows" => ordinary_rows = Some(text()?.parse()?),
                     "--first" => selection.first = Some(text()?.parse()?),
                     "--record-rows" => selection.record_rows = Some(text()?.parse()?),
                     "--prune-rows" => selection.prune_rows = Some(text()?.parse()?),
@@ -58,6 +60,9 @@ pub fn run() -> Result<()> {
                 }
             }
         }
+    }
+    if ordinary_rows.is_some() {
+        selection.layout = vlean_plan::LayoutPolicy::new(budget, ordinary_rows, None)?;
     }
     let mut coverage = vlean_plan::records(&paths)?;
     for name in failed {

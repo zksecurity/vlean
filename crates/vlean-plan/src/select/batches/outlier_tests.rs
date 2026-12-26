@@ -206,6 +206,7 @@ fn measured_mathlib_layouts() {
             padded_cells,
             gkr_leaves,
             interaction_slots,
+            ..Default::default()
         };
         let result = choose_layout(units, false, rows, shape, ceiling, Some(policy));
         if let Some(tier) = expected {
@@ -273,6 +274,65 @@ fn restart_reuses_a_singleton_above_the_ordinary_row_limit() -> Result<()> {
     let original = attempt(false)?;
     assert_eq!(attempt(true)?, original);
     std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}
+
+#[test]
+fn speculative_singletons_wait_to_write_cut_archives() -> Result<()> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/IdProof.ndjson");
+    let mut src = Source::new(&path)?;
+    let units = units(&src, &Coverage::default())?;
+    for rows in [13, 250] {
+        let dir =
+            std::env::temp_dir().join(format!("vlean-deferred-cut-{}-{rows}", std::process::id()));
+        std::fs::create_dir(&dir)?;
+        let cache = pipeline::Candidates::new(&dir)?;
+        let ceiling = Budget {
+            rows,
+            memory_mib: 4096,
+        };
+        let selection = Selection {
+            layout: LayoutPolicy::new(ceiling, Some(12), None)?,
+            ..Selection::default()
+        };
+        let mut run = |whole_only| {
+            record_with_replay(
+                &mut src,
+                0,
+                &[0],
+                ceiling,
+                &selection,
+                Some(&cache),
+                Some(&dir),
+                &units,
+                Attempt {
+                    extended: true,
+                    whole_only,
+                    machine_mib: Some(1),
+                    ..Attempt::default()
+                },
+                |cert| {
+                    assert!(whole_only || rows == 13, "staged recording was repeated");
+                    Ok(vlean_refcheck::check(cert)?)
+                },
+            )
+        };
+        let early = run(true)?;
+        assert!(!dir.join("jobs").exists());
+        if rows == 13 {
+            assert!(matches!(early.outcome, Outcome::Escalate));
+        } else {
+            assert!(matches!(early.outcome, Outcome::Recorded { .. }));
+            let retry = run(true)?;
+            assert!(retry.cached);
+            assert!(matches!(retry.outcome, Outcome::Recorded { .. }));
+            assert!(!dir.join("jobs").exists());
+        }
+        let placed = run(false)?;
+        assert_eq!(placed.cached, rows == 250);
+        assert!(matches!(placed.outcome, Outcome::Cut { .. }));
+        std::fs::remove_dir_all(&dir)?;
+    }
     Ok(())
 }
 
