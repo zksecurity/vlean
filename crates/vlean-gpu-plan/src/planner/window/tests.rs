@@ -60,14 +60,14 @@ fn inputs<'i>(
 }
 
 /// The batches in the order of the consumer, which refuses the one with the index `failing`.
-/// Without `jobs` they are planned one after the other.
+/// Without `jobs` they are planned one after the other. Also returns the time of each phase.
 fn plan(
     inputs: Inputs<'_>,
     export: &Path,
     dir: PathBuf,
     jobs: Option<usize>,
     failing: Option<usize>,
-) -> Result<Vec<AcceptedBatch>> {
+) -> Result<(Vec<AcceptedBatch>, Phases)> {
     let staged = Unfinished::create(dir)?;
     let mut seen = Vec::new();
     let mut consumer = |batch: AcceptedBatch| {
@@ -102,8 +102,8 @@ fn plan(
         Some(jobs) => planner.cut_window(scope, jobs),
     })?;
     planner.inventory.check_complete()?;
-    drop(planner);
-    Ok(seen)
+    let phases = planner.phases;
+    Ok((seen, phases))
 }
 
 #[test]
@@ -129,16 +129,28 @@ fn a_window_hands_over_the_batches_of_serial_planning() -> Result<()> {
             ("miss-rows", tight, None),
         ] {
             let inputs = inputs(registry, kernel, programs, budget, forecast);
-            let serial = plan(inputs, export, temp.join(name), None, None)?;
+            let (serial, _) = plan(inputs, export, temp.join(name), None, None)?;
             if name == "units" {
                 assert!(serial.iter().all(|batch| batch.batch.units.len() == 1));
             }
             if name.starts_with("miss") {
                 assert!(serial[0].batch.units.end < SIZE);
             }
-            for jobs in [3, 4] {
-                let dir = temp.join(format!("{name}-{jobs}"));
-                let window = plan(inputs, export, dir, Some(jobs), None)?;
+            // Slots only open during the wait for a candidate if that takes long enough.
+            let slow = Inputs {
+                registry: &Slow(registry),
+                ..inputs
+            };
+            for (i, (inputs, jobs)) in [(inputs, 3), (inputs, 4), (slow, 3), (slow, 4)]
+                .into_iter()
+                .enumerate()
+            {
+                let dir = temp.join(format!("{name}-{i}"));
+                let (window, phases) = plan(inputs, export, dir, Some(jobs), None)?;
+                if name == "miss" && i >= 2 {
+                    // The batches after a forecast that missed were planned in vain.
+                    assert!(phases.0.contains_key("window_discard"));
+                }
                 assert_eq!(serial.len(), window.len(), "{name} with {jobs} jobs");
                 for (a, b) in serial.iter().zip(&window) {
                     assert_eq!(a.batch, b.batch, "{name} with {jobs} jobs");
@@ -164,6 +176,37 @@ fn an_error_of_the_consumer_ends_the_window() -> Result<()> {
         }
         Ok(())
     })
+}
+
+/// A registry whose partitions take longer to open than the window waits between two looks.
+struct Slow<'r>(&'r dyn Source);
+
+impl Source for Slow<'_> {
+    fn units(&self) -> usize {
+        self.0.units()
+    }
+    fn partition_size(&self) -> usize {
+        self.0.partition_size()
+    }
+    fn input_sha256(&self) -> [u8; 32] {
+        self.0.input_sha256()
+    }
+    fn dag(&self, partition: usize) -> Result<&vlean_dag::Dag> {
+        thread::sleep(3 * POLL);
+        self.0.dag(partition)
+    }
+    fn roots(&self, partition: usize) -> Result<&[Root]> {
+        self.0.roots(partition)
+    }
+    fn ready(&self, partition: usize) -> bool {
+        self.0.ready(partition)
+    }
+    fn read_ahead(&self, partition: usize, stop: &AtomicBool) -> Result<()> {
+        self.0.read_ahead(partition, stop)
+    }
+    fn finish(&self) -> Result<[u8; 32]> {
+        self.0.finish()
+    }
 }
 
 /// A registry whose partitions from `ready` on are not recorded yet.
