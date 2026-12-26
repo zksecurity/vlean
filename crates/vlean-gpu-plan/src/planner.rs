@@ -604,9 +604,13 @@ impl Inputs<'_> {
         Ok(result)
     }
 
+    fn lane_mib(self) -> u64 {
+        self.kernel.lane_mib(self.budget, self.fast)
+    }
+
     /// Host memory for planning in all lanes.
     fn planning_mib(self) -> u64 {
-        self.kernel.planning_mib(self.budget) * if self.second_lane { 2 } else { 1 }
+        self.lane_mib() * if self.second_lane { 2 } else { 1 }
     }
 }
 
@@ -882,8 +886,7 @@ impl<'i> Planner<'_, 'i> {
         let budget = self.inputs.budget;
         self.prefetch
             && (own || Arc::strong_count(&self.running) == 1)
-            && cut.shape.host_mib() + lane + self.inputs.kernel.planning_mib(budget) / 2
-                <= budget.host_mib
+            && cut.shape.host_mib() + lane + self.inputs.lane_mib() / 2 <= budget.host_mib
     }
 
     /// Whether the prefetched candidate can also be replayed beside the replay of the cut. All of
@@ -894,7 +897,7 @@ impl<'i> Planner<'_, 'i> {
             return false;
         }
         let budget = self.inputs.budget;
-        let planning = lane + self.inputs.kernel.planning_mib(budget);
+        let planning = lane + self.inputs.lane_mib();
         let previous = self.batches.last().filter(|_| self.consumer.is_some());
         previous
             .map(|batch| batch.shape)
@@ -985,7 +988,7 @@ impl<'i> Planner<'_, 'i> {
     /// with the next batch until it has released this one, or both planners fit beside it.
     fn make_room(&mut self, shape: Shape, lane: &mut Option<Lane<'_>>) {
         let budget = self.inputs.budget;
-        let planning = self.inputs.kernel.planning_mib(budget);
+        let planning = self.inputs.lane_mib();
         let fits = |planning| shape.host_mib() + planning <= budget.host_mib;
         if self.consumer.is_none() || fits(planning) {
             return;
@@ -1033,7 +1036,7 @@ impl<'i> Planner<'_, 'i> {
             }
             self.make_room(cut.shape, &mut lane);
             let planned = lane.as_ref().is_some_and(|lane| lane.starts_at(end));
-            let planning = self.inputs.kernel.planning_mib(self.inputs.budget);
+            let planning = self.inputs.lane_mib();
             let planning = lane.as_mut().map_or(0, |lane| lane.reservation(planning));
             if end < units && !planned && self.can_prefetch(&cut, planning) {
                 prefetched = Some(self.accept_and_prefetch(start, cut, planning)?);
@@ -1305,7 +1308,7 @@ fn fill<'a>(
         forecast: dag_sizing()?.then(|| kernel.capacity(budget)),
         keep_rows: consumer.is_some(),
         hash_ahead: certificates == Certificates::Memory,
-        second_lane: jobs > 1 && kernel.two_lanes_mib(budget) <= budget.host_mib,
+        second_lane: jobs > 1 && kernel.two_lanes_mib(budget, fast) <= budget.host_mib,
         fast,
     };
     println!(
@@ -1315,7 +1318,7 @@ fn fill<'a>(
             "budget": budget, "dag_sizing":inputs.forecast.is_some(), "mode": if fast { "fast" } else { "replay" },
             "planning_mib": consumer.is_some().then(|| inputs.planning_mib()),
             "second_lane": inputs.second_lane,
-            "second_lane_host_mib": (jobs > 1).then(|| kernel.two_lanes_mib(budget)),
+            "second_lane_host_mib": (jobs > 1).then(|| kernel.two_lanes_mib(budget, fast)),
             "seconds": clock.elapsed().as_secs_f64(), "phase_seconds": phases})
     );
     Planner {

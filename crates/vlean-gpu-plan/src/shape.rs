@@ -25,6 +25,10 @@ const HOST_CELL_BYTES: u64 = 18;
 /// may not fit, its copies and the replay. Offline planning peaks at 9 to 12 bytes for each cell of
 /// the largest accepted batch.
 const PLANNING_CELL_BYTES: u64 = 14;
+/// Without a replay thread holding a second certificate, the 39,326-declaration
+/// stream peaked at 38,453 MiB for a largest batch of 4.99 billion cells.
+/// Budget twelve bytes per cell even when the measured peak was about eight.
+const FAST_PLANNING_CELL_BYTES: u64 = 12;
 /// Padded cells for each interaction slot, to predict the device memory of unmeasured batches.
 /// Large batches have 4.1 to 4.7.
 const CELLS_PER_SLOT: u64 = 4;
@@ -194,16 +198,21 @@ impl Kernel {
     }
 
     /// Host memory for planning the next batch while a worker holds the last one.
-    pub fn planning_mib(&self, budget: Budget) -> u64 {
-        mib(self.capacity(budget), PLANNING_CELL_BYTES)
+    pub(crate) fn lane_mib(&self, budget: Budget, fast: bool) -> u64 {
+        let bytes = if fast {
+            FAST_PLANNING_CELL_BYTES
+        } else {
+            PLANNING_CELL_BYTES
+        };
+        mib(self.capacity(budget), bytes)
     }
 
     /// The least host budget for planning two partitions at the same time while the consumer holds
     /// no batch. With that much the device limits the batches, so a tighter host budget does not
     /// lower it.
-    pub fn two_lanes_mib(&self, budget: Budget) -> u64 {
+    pub(crate) fn two_lanes_mib(&self, budget: Budget, fast: bool) -> u64 {
         let host_mib = u64::MAX;
-        HOST_RESERVE_MIB + 2 * self.planning_mib(Budget { host_mib, ..budget })
+        HOST_RESERVE_MIB + 2 * self.lane_mib(Budget { host_mib, ..budget }, fast)
     }
 
     /// The exact padded shape of the traces, and what they use of every limit. `published` is
@@ -307,15 +316,21 @@ mod tests {
         };
         // The recorded stream, whose peak includes planning.
         let large = budget(29_696, 46_080);
-        let planning = kernel.planning_mib(large);
+        let planning = kernel.lane_mib(large, false);
         assert!(shape(1_305_686_030).host_mib() + planning > (20_690_556 >> 10) * 3 / 2);
         // The device limit binds, so more host memory changes nothing.
-        assert_eq!(planning, kernel.planning_mib(budget(29_696, 92_160)));
-        assert!(planning > kernel.planning_mib(budget(29_696, 16_384)));
+        assert_eq!(planning, kernel.lane_mib(budget(29_696, 92_160), false));
+        assert!(planning > kernel.lane_mib(budget(29_696, 16_384), false));
         // The least host budget for two lanes is the same whatever the host budget was.
-        let two = kernel.two_lanes_mib(large);
-        assert_eq!(two, kernel.two_lanes_mib(budget(29_696, 16_384)));
-        assert_eq!(kernel.planning_mib(budget(29_696, two)), planning);
+        let two = kernel.two_lanes_mib(large, false);
+        assert_eq!(two, kernel.two_lanes_mib(budget(29_696, 16_384), false));
+        assert_eq!(kernel.lane_mib(budget(29_696, two), false), planning);
+        let wide = budget(86_016, 109_568);
+        assert!(kernel.lane_mib(wide, true) > 38_453 * 3 / 2);
+        assert!(kernel.lane_mib(wide, true) < kernel.lane_mib(wide, false));
+        let pair = budget(61_440, 109_568);
+        assert!(kernel.two_lanes_mib(pair, true) <= pair.host_mib);
+        assert!(kernel.two_lanes_mib(pair, true) < kernel.two_lanes_mib(pair, false));
         // The prediction stays within both budgets.
         let cells = kernel.capacity(large);
         assert!(shape(cells).host_mib() <= large.host_mib);
