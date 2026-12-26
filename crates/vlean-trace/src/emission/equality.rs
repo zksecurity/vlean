@@ -448,7 +448,7 @@ impl Recording {
                 && matches!(x.hints(), crate::env::Hints::Regular(_))
                 && matches!(tc.env.store.node(a), ExprNode::App(..))
                 && matches!(tc.env.store.node(b), ExprNode::App(..))
-                && tc.regular_args_equal(a, b)?
+                && tc.witness_args_equal(a, b)?
             {
                 if let Some(r) = self.alternative(|r| r.equal_head_arguments(tc, a, b))? {
                     return Ok(r);

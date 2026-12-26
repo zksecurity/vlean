@@ -59,6 +59,11 @@ allocation limit.
   `docs/hashing.md` section 4.
 - The type checker's caches live for one declaration, as in C++, and every term built while checking
   a declaration is discarded afterwards (`Store::rollback`).
+- When the recorder looks for a congruence derivation at a regular definition, its separate
+  oracle remembers failed subcomparisons for that argument query only. The key preserves
+  operand order and eager mode. A later success for the pair takes precedence. A missed
+  shortcut can cause extra unfolding or a recording failure. Both paths still have to emit a
+  derivation. The native admission checker never enables this cache.
 - `Options::unfold_theorems = false` makes theorems opaque (vlean's decision 6); the official kernel
   unfolds them. With it, a declaration that fails is retried with theorems unfoldable and, if it
   then passes, recorded as needing theorem unfolding.

@@ -151,6 +151,8 @@ pub struct TypeChecker<'a> {
     unfold_cache: FxHashMap<E, E>,
     success: FxHashSet<(E, E)>,
     failure: FxHashSet<(E, E)>,
+    // Only active inside a single reconstruction query, never for native admission.
+    failed_subcomparisons: Option<FxHashSet<(E, E, bool)>>,
     /// Variables opened by `is_def_eq_binding`, by type, in creation order.
     binder_fvars: FxHashMap<E, Vec<E>>,
     /// Memo of `fvar_support`.
@@ -213,6 +215,7 @@ impl<'a> TypeChecker<'a> {
             unfold_cache: FxHashMap::default(),
             success: FxHashSet::default(),
             failure: FxHashSet::default(),
+            failed_subcomparisons: None,
             binder_fvars: FxHashMap::default(),
             fvar_supports: FxHashMap::default(),
             eager_reduce: false,
@@ -2029,6 +2032,34 @@ impl<'a> TypeChecker<'a> {
                 Ok(true)
             });
         }
+        let Some(failed) = &self.failed_subcomparisons else {
+            return self.compare_core(t, s);
+        };
+        let key = (t, s, self.eager_reduce);
+        if failed.contains(&key) && !self.success.contains(&Self::key(t, s)) {
+            return Ok(false);
+        }
+        let result = self.compare_core(t, s)?;
+        if !result {
+            self.failed_subcomparisons.as_mut().unwrap().insert(key);
+        }
+        Ok(result)
+    }
+
+    /// The recorder can ask whether to search for a congruence witness before
+    /// unfolding a regular definition. A failed argument comparison can revisit
+    /// the same mismatches exponentially often through projections and binders.
+    /// Keep only completed negative answers within this one oracle call. The
+    /// fallback still needs a derivation and the deciding checker is unchanged.
+    pub(crate) fn witness_args_equal(&mut self, t: E, s: E) -> R<bool> {
+        debug_assert!(self.failed_subcomparisons.is_none() && self.recording.is_none());
+        self.failed_subcomparisons = Some(FxHashSet::default());
+        let result = self.regular_args_equal(t, s);
+        self.failed_subcomparisons = None;
+        result
+    }
+
+    fn compare_core(&mut self, t: E, s: E) -> R<bool> {
         let r = self.quick_is_def_eq(t, s)?;
         if r != LBool::Undef {
             return Ok(r == LBool::True);
@@ -2539,6 +2570,45 @@ mod binder_tests {
         let id = tc.st().lam(prop, b0);
         let redex = tc.st().app(id, b0);
         (tc.st().lam(prop, redex), id)
+    }
+
+    #[test]
+    fn failed_argument_comparisons_are_local_to_the_witness_search() {
+        let mut env = Env::default();
+        env.names
+            .push(vlean_import::NameNode::Str(0, "missing".into()));
+        let mut tc = TypeChecker::new(&mut env, Options::default());
+        let levels = tc.st().mk_llist(&[]);
+        let head = tc.st().mk(ExprNode::Const(1, levels));
+        let one = tc.st().nat_lit(1u32.into());
+        let two = tc.st().nat_lit(2u32.into());
+        let x = tc.st().app(head, one);
+        let y = tc.st().app(head, two);
+        assert!(!tc.witness_args_equal(x, y).unwrap());
+        assert!(tc.failed_subcomparisons.is_none());
+        assert!(tc.witness_args_equal(x, x).unwrap());
+        assert!(tc.failed_subcomparisons.is_none());
+        let invalid = tc.st().app(head, head);
+        assert!(tc.witness_args_equal(invalid, x).is_err());
+        assert!(tc.failed_subcomparisons.is_none());
+        assert!(!tc.is_def_eq_core(one, two).unwrap());
+        assert!(tc.failed_subcomparisons.is_none());
+
+        // Ordered operands and eager mode distinguish different questions.
+        tc.failed_subcomparisons = Some(FxHashSet::default());
+        for (u, v, eager) in [(one, two, false), (two, one, false), (one, two, true)] {
+            tc.eager_reduce = eager;
+            assert!(!tc.is_def_eq_core(u, v).unwrap());
+            assert!(tc
+                .failed_subcomparisons
+                .as_ref()
+                .unwrap()
+                .contains(&(u, v, eager)));
+        }
+        assert_eq!(tc.failed_subcomparisons.as_ref().unwrap().len(), 3);
+        // A later success in the opposite direction supersedes the miss.
+        tc.success.insert(TypeChecker::key(two, one));
+        assert!(tc.is_def_eq_core(one, two).unwrap());
     }
 
     #[test]
