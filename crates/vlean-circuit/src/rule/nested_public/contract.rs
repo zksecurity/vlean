@@ -731,12 +731,12 @@ pub(crate) fn np_ann_role(cert: &Key, c: E, arity: E) -> Fact<4> {
     Fact(Bus::NpAnnRole, [cert[0].clone(), cert[1].clone(), c, arity])
 }
 
-/// `NpLit(block:EA, first:N, str_:N, slot:C)`: literal support (`NatSlots`/`StringSlots`)
+/// `NpLit(block:EA, first:N, str_:N, slot:C)`: literal support (`NatSlots`/`StringSlots`) with empty axiom sets
 pub(crate) fn np_lit(cert: &Key, str_: E, slot: E) -> Fact<4> {
     Fact(Bus::NpLit, [cert[0].clone(), cert[1].clone(), str_, slot])
 }
 
-/// `BlockType(root:D, u:N, np:N, count:N, i:N, c:C)`: `Address(c) = ADDR_MEMBER [0,i,0]; bound_root(root,·)`, `BlockSpecPrefix(u,np,count,count,root)`, `i < count`, `kind(c) = IND` (restored from 1c75dc83)
+/// `BlockType(root:D, u:N, np:N, count:N, i:N, c:C)`: `root = bound_root(structure,interfaces)`, `Address(c) = ADDR_MEMBER [0,i,0]; root`, `BlockSpecPrefix(u,np,count,count,structure)`, `i < count`, `kind(c) = IND`
 pub(crate) fn block_type(root: D, u: E, np: E, count: E, i: E, c: E) -> Fact<13> {
     let fields: Vec<E> = root.into_iter().chain([u, np, count, i, c]).collect();
     Fact(

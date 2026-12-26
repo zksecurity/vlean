@@ -24,22 +24,22 @@ pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Option<Fact>> {
                 "c", "u", "t", "np", "nidx", "nctors", "rec", "count", "i", "all", "ctors",
             ]
             .map(n);
-            let root = root(r)?;
+            let bound = bound_root(r)?;
             source_type(r, c, u, t)?;
             r.premise(1, Fact::IndData(c, [np, nidx, nctors, rec]))?;
             r.structural
-                .np(NpFact::BlockType(root, u, np, count, i, c))?;
+                .np(NpFact::BlockType(bound, u, np, count, i, c))?;
             r.structural
-                .np(NpFact::NpAll(root, count, n("first"), count, all))?;
+                .np(NpFact::NpAll(bound, count, n("first"), count, all))?;
             r.structural.np(NpFact::NpCtorList(c, nctors, ctors))?;
         }
         "np-view-src-ctor" => {
             let [k, u, t, ind, j, np, nf, count, i] =
                 ["k", "u", "t", "ind", "j", "np", "nf", "count", "i"].map(n);
-            let root = root(r)?;
+            let bound = bound_root(r)?;
             source_type(r, k, u, t)?;
             r.structural
-                .np(NpFact::BlockType(root, u, np, count, i, ind))?;
+                .np(NpFact::BlockType(bound, u, np, count, i, ind))?;
             require(
                 r.stores.slots.get(ind)?.role.admission_rank().unwrap_or(0) < n("first"),
                 "np-view-src-ctor parent is not before first",
@@ -155,6 +155,7 @@ pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Option<Fact>> {
                     address(n(name))? == pin,
                     &format!("{rule} {name} is not the pinned literal package member"),
                 )?;
+                r.implicit_pin(n(name))?;
             }
             r.premise(0, Fact::ConstType(n("c"), 0, n("t")))?;
             r.premise(1, Fact::ConstType(n("nat_zero"), 0, n("t_zero")))?;
@@ -198,8 +199,8 @@ pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Option<Fact>> {
     Ok(None)
 }
 
-/// The block's structural root, the digest field `root`.
-fn root(r: &Replay<'_, '_>) -> Result<[u32; 8]> {
+/// Source rows carry the bound digest of the structure and interface in `root`.
+fn bound_root(r: &Replay<'_, '_>) -> Result<[u32; 8]> {
     match r.row.fields.get("root") {
         Some(Field::Digest(d)) => Ok(*d),
         _ => Err(Error("missing root".into())),

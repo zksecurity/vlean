@@ -60,7 +60,18 @@ fn single(row: &RuleInstance) -> Option<NpFact> {
     let root = || words(row, "root");
     Some(match row.rule.as_str() {
         "np-view-blocktype" => {
-            NpFact::BlockType(root()?, n("u"), n("params"), n("count"), n("i"), n("c"))
+            let bound = hash::inductive::bind_block(
+                digest_field(&row.fields, "root").ok()?,
+                digest_field(&row.fields, "interfaces").ok()?,
+            );
+            NpFact::BlockType(
+                hash::to_u32s(&bound),
+                n("u"),
+                n("params"),
+                n("count"),
+                n("i"),
+                n("c"),
+            )
         }
         "np-view-all-nil" => NpFact::NpAll(root()?, n("count"), n("first"), 0, n("all")),
         "np-view-all-step" => NpFact::NpAll(

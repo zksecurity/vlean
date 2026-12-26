@@ -24,6 +24,7 @@ mod np_shift;
 mod np_tables;
 mod np_tele;
 mod np_view;
+pub(super) use np_view::with_literal_rows;
 mod np_walk;
 mod producer;
 

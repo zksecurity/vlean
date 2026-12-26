@@ -117,6 +117,13 @@ pub(super) fn tree() -> Tree {
 }
 
 impl Tree {
+    fn bound(&self) -> [u32; 8] {
+        hash::to_u32s(&hash::inductive::bind_block(
+            hash::from_u32s(self.root),
+            hash::from_u32s(self.interfaces),
+        ))
+    }
+
     /// The `block-spec-prefix` row of the block: `BlockSpecPrefix(u, np, 2, i, ·)` for `i ≤ 2`,
     /// ending at `root`.
     pub(super) fn spec_prefix(&mut self) {
@@ -154,7 +161,7 @@ impl Tree {
     /// Add the rows deriving `NpAll(root, 2, first, n, all)` over the member slots `order`;
     /// return `all`.
     pub(super) fn all(&mut self, first: u64, order: &[u64]) -> u64 {
-        let root = Field::Digest(self.root);
+        let root = Field::Digest(self.bound());
         let rows = &mut self.rows;
         let lnil = rows.levels(&[]);
         let mut all = rows.exprs(&[]);
@@ -274,7 +281,7 @@ impl Tree {
             ("ctors", ctors),
             ("premise_1_rank", q),
         ]);
-        let (first, root) = (self.first, self.root);
+        let (first, root) = (self.first, self.bound());
         let row = at_first(&mut self.rows, "np-view-src-ind", first, &fields);
         row.fields.insert("root".into(), Field::Digest(root));
     }
@@ -295,7 +302,7 @@ impl Tree {
             ("i", i as u64),
             ("premise_1_rank", q),
         ]);
-        let (first, root) = (self.first, self.root);
+        let (first, root) = (self.first, self.bound());
         let row = at_first(&mut self.rows, "np-view-src-ctor", first, &fields);
         row.fields.insert("root".into(), Field::Digest(root));
     }
@@ -469,14 +476,50 @@ fn all_nil() {
     let x = t.rows.cnst(t.members[0], lnil);
     let all = t.rows.exprs(&[x]);
     let fields = [("count", 2), ("first", t.first), ("all", all)];
+    let bound = t.bound();
     let row = t.rows.row("np-view-all-nil", &fields);
-    row.fields.insert("root".into(), Field::Digest(t.root));
+    row.fields.insert("root".into(), Field::Digest(bound));
     t.rows.reject(
         &m,
         "shape mismatch",
         Expect::Air(air_of(&m, "np-view-all-nil")),
         "nil with an entry",
     );
+}
+
+#[test]
+fn all_step_requires_the_authenticated_interface() {
+    let m = Mutations::new();
+    for legacy in [false, true] {
+        let mut t = tree();
+        t.spec_prefix();
+        let members = t.members;
+        for (i, c) in members.into_iter().enumerate() {
+            t.block_type(c, i as u64, 2);
+        }
+        // Keep both authenticated member openings intact. Change only the key
+        // of the entire prefix, so its internal NpAll requests still balance.
+        let start = t.rows.certificate().rules.len();
+        t.interfaces[0] ^= 1;
+        t.all(t.first, &members);
+        if legacy {
+            for row in &mut t.rows.certificate_mut().rules[start..] {
+                if row.rule.starts_with("np-view-all-") {
+                    row.fields.insert("root".into(), Field::Digest(t.root));
+                }
+            }
+        }
+        t.rows.reject(
+            &m,
+            "missing structural premise NestedPublic(BlockType",
+            Expect::Bus(Bus::BlockType),
+            if legacy {
+                "structural root alone"
+            } else {
+                "another interface over the same structure"
+            },
+        );
+    }
 }
 
 #[test]
@@ -907,6 +950,15 @@ fn nat_fields(rows: &Rows, string: &[(&'static str, u64)]) -> Vec<(&'static str,
         ("premise_0_rank", rank_of(rows, nat)),
     ]);
     fields
+}
+
+/// Honest rows for the per-slot axiom-set mutation controls.
+pub(in super::super) fn with_literal_rows() -> Certificate {
+    let (mut rows, first, string) = literals();
+    let nat = nat_fields(&rows, &string);
+    at_first(&mut rows, "np-view-lit-nat", first, &nat);
+    at_first(&mut rows, "np-view-lit-str", first, &string);
+    rows.certificate().clone()
 }
 
 #[test]

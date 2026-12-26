@@ -128,15 +128,48 @@ fn fnv1a(bytes: &[u8]) -> u64 {
     })
 }
 
+/// Restore the old structural key in every source lookup, including the whole list chain.
+fn use_structural_roots(cert: &mut Certificate) -> usize {
+    use vlean_hash as hash;
+    let mut keys = std::collections::BTreeMap::new();
+    for row in &cert.rules {
+        if row.rule == "np-view-blocktype" {
+            let Field::Digest(root) = row.fields["root"] else {
+                panic!("root")
+            };
+            let Field::Digest(interfaces) = row.fields["interfaces"] else {
+                panic!("interfaces")
+            };
+            let bound =
+                hash::inductive::bind_block(hash::from_u32s(root), hash::from_u32s(interfaces));
+            keys.insert(hash::to_u32s(&bound), root);
+        }
+    }
+    let mut changed = 0;
+    for row in &mut cert.rules {
+        if matches!(
+            row.rule.as_str(),
+            "np-view-src-ind" | "np-view-src-ctor" | "np-view-all-nil" | "np-view-all-step"
+        ) {
+            let Field::Digest(bound) = row.fields.get_mut("root").unwrap() else {
+                panic!("root")
+            };
+            *bound = keys[bound];
+            changed += 1;
+        }
+    }
+    changed
+}
+
 /// The recorder's output for three blocks is pinned: the row count and a digest of the whole
 /// certificate (rows, stores and slots, as JSON). A recorder change that alters a row, a stored
 /// term or their order changes it; re-pin only after checking that the change is intended.
 #[test]
 fn recorded_certificates_are_pinned() {
     for (file, first, rows, digest) in [
-        ("KernelNames", "Lean.Syntax", 7112, 0x2193_ecd2_c318_212a),
-        ("NestedAdmission", "Rose", 3620, 0xed79_1f7e_98ca_9e48),
-        ("NestedApart", "ApLevels", 3712, 0xe82a_ede9_91ba_e430),
+        ("KernelNames", "Lean.Syntax", 7112, 0x047d_9c9e_ebe9_15ae),
+        ("NestedAdmission", "Rose", 3620, 0x6190_bffe_f18c_fc4b),
+        ("NestedApart", "ApLevels", 3712, 0x14a2_ec16_9dd4_a8fd),
     ] {
         let input = INPUTS.iter().find(|(f, _)| *f == file).unwrap().1;
         let names = nested_blocks(input)
@@ -147,6 +180,10 @@ fn recorded_certificates_are_pinned() {
         let mut json = vec![];
         cert.write(&mut json, vlean_cert::Format::Json).unwrap();
         assert_eq!((cert.rules.len(), fnv1a(&json)), (rows, digest), "{first}");
+        check(&cert).unwrap();
+        let mut legacy = cert;
+        assert!(use_structural_roots(&mut legacy) > 0, "{first}");
+        assert!(check(&legacy).is_err(), "{first} accepted structural keys");
     }
 }
 
@@ -247,6 +284,107 @@ fn later_declarations_reduce_with_the_nested_recursors() {
                 cert.rules.iter().any(|r| r.rule.starts_with("red-iota")
                     && r.fields.values().any(|f| *f == Field::Integer(slot))),
                 "{names:?}: no iota on {recursor}"
+            );
+        }
+    }
+}
+
+/// Propagate the new singleton axiom set through all explicit uses of the
+/// imported slot. Implicit dependencies of literal syntax do not appear here.
+fn propagate_set(cert: &mut Certificate, pin: u64, ax: u64) {
+    let mut reaches = std::collections::BTreeSet::new();
+    let exprs = &mut cert.stores.expressions;
+    assert!(exprs.rows.is_sorted_by_key(|row| row.id(exprs.providers)));
+    for row in &mut exprs.rows {
+        // A projection contributes its target, but not its owner, to the set.
+        let mentions = match row.node.node {
+            vlean_cert::ExprNode::Proj { target, .. } => reaches.contains(&target),
+            _ => row
+                .node
+                .node
+                .mentions_private::<()>(
+                    |slot| Ok(slot == pin),
+                    |child| Ok(reaches.contains(&child)),
+                )
+                .unwrap(),
+        };
+        if mentions {
+            reaches.insert(row.id(exprs.providers).unwrap());
+            row.node.ax = ax;
+        }
+    }
+}
+
+/// Change just the axiom set of one imported pin, including its import commitment.
+/// The nested literal rule must reject it even when the import and slot agree.
+#[test]
+fn nested_literal_pins_need_empty_axiom_sets() {
+    use vlean_hash as hash;
+    let input = INPUTS
+        .iter()
+        .find(|(f, _)| *f == "NestedCoverage")
+        .unwrap()
+        .1;
+    for (first, rule, fields) in [
+        // NatRose also uses Nat explicitly in its block specification. Changing
+        // Nat itself fails at the seal before the literal rule gets to run.
+        ("NatRose", "np-view-lit-nat", &["nat_zero", "nat_succ"][..]),
+        (
+            "StrRose",
+            "np-view-lit-str",
+            &[
+                "c",
+                "nat_zero",
+                "nat_succ",
+                "string_of_list",
+                "list_nil",
+                "list_cons",
+                "char_of_nat",
+            ][..],
+        ),
+    ] {
+        let names = nested_blocks(input)
+            .into_iter()
+            .find(|block| block[0] == first)
+            .unwrap();
+        let cert = emit_from(input, &names).unwrap();
+        check(&cert).unwrap();
+        let row = cert.rules.iter().find(|r| r.rule == rule).expect(rule);
+        for &field in fields {
+            let Field::Integer(slot) = row.fields[field] else {
+                panic!("{field}")
+            };
+            let mut changed = cert.clone();
+            let import = changed
+                .imports
+                .iter_mut()
+                .find(|i| i.slot == slot)
+                .expect(field);
+            let address = import.address;
+            let digest = hash::to_u32s(&hash::axiom_set(&[hash::from_u32s(address)]).unwrap());
+            assert_ne!(import.axioms, digest);
+            import.axioms = digest;
+            let id = changed.stores.axiom_sets.len() as u64;
+            changed.stores.axiom_sets.push(vlean_cert::AxiomSet {
+                id,
+                digest,
+                addresses: Some(vec![address]),
+            });
+            let providers = changed.slots.providers;
+            changed
+                .slots
+                .rows
+                .iter_mut()
+                .find(|r| r.id(providers) == Some(slot))
+                .unwrap()
+                .node
+                .ax = id;
+            propagate_set(&mut changed, slot, id);
+            let error = check(&changed).unwrap_err().to_string();
+            assert!(
+                error.contains(rule)
+                    && error.contains("implicit literal pin has a nonempty axiom set"),
+                "{rule} {field}: {error}"
             );
         }
     }
