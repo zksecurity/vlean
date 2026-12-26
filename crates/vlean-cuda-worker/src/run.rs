@@ -368,21 +368,64 @@ impl KernelRun {
                     // Once the last host inputs are consumed the planner can use
                     // that memory while the device proves. A cache hit skips the
                     // upload, so release after dropping the unused inputs instead.
+                    //
+                    // An unused certificate is dropped on its own thread, since that
+                    // can take longer than the upload. Its memory is part of this
+                    // batch's reservation, so join before releasing the planner.
+                    let disposal = Cell::new(None::<std::thread::ScopedJoinHandle<f64>>);
+                    let settle = || -> Result<()> {
+                        let Some(task) = disposal.take() else {
+                            return Ok(());
+                        };
+                        let start = Instant::now();
+                        let seconds = task
+                            .join()
+                            .map_err(|_| eyre!("certificate release {index} panicked"))?;
+                        println!(
+                            "{}",
+                            json!({"event":"certificate_release","index":index,"seconds":seconds,
+                                "wait_seconds":start.elapsed().as_secs_f64()})
+                        );
+                        Ok(())
+                    };
+                    let dispose = |certificate: Box<dyn Send>| -> Result<()> {
+                        if check {
+                            drop(certificate);
+                            return Ok(());
+                        }
+                        let task = std::thread::Builder::new()
+                            .stack_size(vlean_gpu_plan::STACK)
+                            .spawn_scoped(scope, move || {
+                                let start = Instant::now();
+                                drop(certificate);
+                                start.elapsed().as_secs_f64()
+                            })?;
+                        disposal.set(Some(task));
+                        Ok(())
+                    };
                     let mut uploaded = || -> Result<()> {
                         if let Some(send) = release.take() {
+                            settle()?;
                             send.send(()).map_err(|_| eyre!("GPU planner stopped"))?;
                         }
                         Ok(())
                     };
-                    let summary = Self::prove_batch(
+                    let proved = Self::prove_batch(
                         root,
                         index,
                         &batch,
                         keys,
                         None,
-                        || Self::prepare_batch(root, index, &batch, keys, check, Some(accepted)),
+                        || {
+                            let streamed = Some(accepted);
+                            Self::prepare_batch(root, index, &batch, keys, check, streamed, dispose)
+                        },
                         |traces, t| prove(index, traces, t, &mut uploaded),
-                    )?;
+                    );
+                    // Join even if proving failed, and report the proving error first.
+                    let settled = settle();
+                    let summary = proved?;
+                    settled?;
                     reused += usize::from(!summary.created);
                     done.push(batch);
                     uploaded()?;
@@ -429,9 +472,15 @@ impl KernelRun {
             keys,
             self.check_device_trace,
             None,
+            |certificate| {
+                drop(certificate);
+                Ok(())
+            },
         )
     }
 
+    /// `dispose` receives the certificate of a streamed batch once its measured
+    /// rows make it redundant.
     fn prepare_batch(
         root: &Path,
         index: usize,
@@ -439,6 +488,7 @@ impl KernelRun {
         keys: &KernelKeys,
         check: bool,
         streamed: Option<AcceptedBatch>,
+        dispose: impl FnOnce(Box<dyn Send>) -> Result<()>,
     ) -> Result<Prepared> {
         let vk = &keys.vk;
         let t = JobTimings::default();
@@ -465,7 +515,7 @@ impl KernelRun {
         let traces = if let Some(programs) = keys.programs {
             let inputs = t.measure("trace", || match measured {
                 Some(rows) => {
-                    drop(cert);
+                    dispose(Box::new(cert))?;
                     mark("release_certificate");
                     Ok(rows)
                 }
