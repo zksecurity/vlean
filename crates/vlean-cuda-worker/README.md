@@ -260,8 +260,17 @@ of `CUDA_VISIBLE_DEVICES`, or ordinals starting at zero if it is unset.
 The device budget applies to each GPU. Use a value that the smallest
 device can sustain. The host budget is shared.
 
+For a machine with ample memory, benchmark the pinned backend's
+`VPMM_PAGE_SIZE=33554432` against its default. This is a byte count and
+must be a multiple of the device's allocation granularity. Larger pages
+can increase peak VRAM and move more allocations to `cudaMallocAsync`.
+The planner does not model this change. Leave headroom and measure each
+card. On the [four-card Mathlib test](../../docs/gpu-proving.md), larger
+pages and retaining the publication openings both reduced elapsed time.
+
 ```sh
 CUDA_VISIBLE_DEVICES=0,1,2,3 VLEAN_GPU_DEVICES=4 \
+  VPMM_PAGE_SIZE=33554432 VLEAN_GPU_EARLY_PUBLICATION=1 VLEAN_GPU_IMPORT_OPENINGS=1 \
   VLEAN_GPU_FAST_PLAN=1 VLEAN_GPU_DIRECT=1 VLEAN_GPU_DAG_SIZING=1 \
   VLEAN_GPU_PLAN_JOBS=4 VLEAN_GPU_STREAM_LINKS=1 \
   RAYON_NUM_THREADS=32 VLEAN_GPU_DEVICE_THREADS=8 \

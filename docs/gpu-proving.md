@@ -397,9 +397,8 @@ sub-hour completion.
 Scaling the separate saved-DAG measurement by K rows gives about 31
 minutes from an existing registry. It assumes the same data supply rate
 and comparable work per row. With recording included, multiplying the
-GPU count alone leaves a substantial host bottleneck. The live stream
-uses one device. The multi-device launcher distributes K proofs from a
-sealed plan and collects them before single-device aggregation.
+GPU count alone leaves a substantial host bottleneck. This measurement used one device. The later streaming coordinator can
+distribute K and Link proofs while the same plan is being built.
 
 ## Original compact RH extension
 
@@ -477,9 +476,145 @@ bytes matched. CPU time rose from 1,034 to 1,195 seconds. This test covered
 recording alone. Sharing is useful when workers would otherwise wait on a
 slow partition, and can cost throughput when other processes need the CPU.
 
+## Scaling the Mathlib excerpt across physical GPUs
+
+We repeated the 143,024-declaration excerpt above on a single dual-socket
+EPYC 9554 host with four 96 GB RTX PRO 6000 Blackwell Server Edition GPUs
+and driver 610.57.04. The container had a quota of 122.88 CPUs and
+1,026 GiB of RAM. GPUs 0 and 1 were on one NUMA node, GPUs 2 and 3 on
+the other. We used the first N cards. We did not isolate NUMA effects.
+
+Every timed publication used fresh proof directories. The runs used
+the same checked registry, except that the two recording runs each built
+it from scratch. The plans and layouts compared byte for byte. All 44
+first cuts fit. We used four planning jobs, direct lowering, DAG sizing,
+prefetch, fast planning, follow mode, early publication, streamed Links
+and jemalloc. The budgets were 90,000 MiB per device and 471,040 MiB
+for the host. Rayon had 36 threads in the planner and 8 in each device
+process. Times include authentication and writing the publication.
+Independent strict CLI verification is separate.
+
+All 14 publications shared the same root. Their 286,056 records before
+the proof matched byte for byte. The proof bytes can differ. The fixed
+CPU verifier checked each publication against the export and accepted
+all four pinned addresses from the empty root under the three allowed
+Lean axioms. It rejected the all-zero address for every compact claim.
+
+### From the saved DAG
+
+The ordinary worker sends its own inputs to one GPU. With
+`VLEAN_GPU_DEVICES=N`, a coordinator assigns work dynamically. Its child
+processes each handle a K proof and its Link, then request the next
+batch. The coordinator verifies the cached Links against the sealed
+plan and proves Joins on the first card. Using one child measures the
+cost of this arrangement. The ordinary worker is the faster one-GPU
+baseline. It proves Links during gaps or at the end.
+
+| Path | K stream including any early Links | Remaining recursion | Through publication |
+| --- | ---: | ---: | ---: |
+| Ordinary, one GPU | 209.2 s | 41.4 s | 258.1 s |
+| One child | 316.0 s | 15.6 s | 336.8 s |
+| Two children | 209.6 s | 16.0 s | 230.8 s |
+| Four children | 242.4 s | 15.7 s | 263.6 s |
+
+The coordinator sent 83.12 GiB of packed data per run. Sending took a
+summed 74–78 seconds across dispatch threads. With the default CUDA
+allocator settings, the median K proving time per billion cells for
+batches of at least four billion cells grew from 0.58 s on the ordinary
+worker to 3.41 s with four children. The planner spent 185.6 s in the
+handoff to the four workers, including waiting for a worker or memory.
+
+### Where GPU time went
+
+A separate instrumented build retained all 44 sets of packed inputs
+in RAM. It scheduled the largest batches first and used fresh K and Link
+directories for each device count. Preparing the inputs took 74.3 s.
+The times below start once the device workers are ready and include
+transfers, verification, writing K and Link proofs and worker shutdown.
+They exclude preparation, Joins and publication. Only the last set of
+proofs went through aggregation. Five single-threaded CPU verification
+jobs ran during preparation and part of the two-device test.
+
+| Workers | K and Link wall time | Speedup | Sum of cuMemSetAccess and cuMemUnmap times |
+| ---: | ---: | ---: | ---: |
+| 1 | 264.6 s | 1.00× | 39.4 s |
+| 2 | 151.2 s | 1.75× | 53.4 s |
+| 4 | 128.1 s | 2.07× | 220.9 s |
+
+The last column measures host time in the two driver calls, summed
+over workers. These calls can include waits. They do not measure
+exclusive device execution time. Input order and allocator reuse also
+differ from streaming in export order.
+
+### Larger allocator pages and retained openings
+
+Setting the backend's `VPMM_PAGE_SIZE=33554432` before startup changes
+the virtual memory pool to 32 MiB pages. This also moves allocations
+smaller than 32 MiB to the CUDA stream allocator. With four children,
+the median K proving time per billion cells for large batches fell from
+3.41 s to 0.59 s. The sum of K proving times fell from 718 s to 107 s.
+The entire stream took 88.8 s, but the publication thread took 152.0 s
+to read its inventory, parse the export and resolve openings. Much of
+its work ran concurrently with the stream and Joins.
+
+Repeating the prepared-input test with four workers and larger pages
+reduced K and Link time after worker setup from 128.1 s to 58.4 s
+(130.5 s to 60.6 s including setup). Summed host time in
+`cuMemSetAccess` and `cuMemUnmap` fell from 220.9 s to 3.0 s.
+Summed time in `cudaMemcpyAsync` stayed close to 111 s. The second
+test also retained openings, but had finished that work before the
+timed phase. An independent CPU verification overlapped part of it.
+
+With `VLEAN_GPU_EARLY_PUBLICATION=1 VLEAN_GPU_IMPORT_OPENINGS=1`, the
+publisher keeps the two hash inputs computed for each declaration
+during its inventory pass. It checks them against both expected digests
+and matches the openings to the sealed layout. It can skip the second
+export parse. The ordinary offline publisher and the strict verifier
+remain independent checks.
+
+| Saved DAG to publication | Ordinary, one GPU | Two GPUs | Four GPUs |
+| --- | ---: | ---: | ---: |
+| 32 MiB pages | 222.6 s | 155.6 s | 159.2 s |
+| Plus retained openings | 214.9 s | 159.5 s | 111.5 s |
+| Speedup within that row | 1.00× | 1.35× | 1.93× |
+
+On four cards the publication inventory and rehashing together took
+8.0 s. The K and Link stream finished in 90.6 s, followed by 15.4 s
+of recursion and 5.4 s of final publication work. The one- and two-card
+paths could already hide most of the opening work. These single runs
+cannot establish the significance of a few seconds of difference.
+
+The planner spent 50.8 s waiting on speculative preparation in the
+four-device stream and 19.6 s on handoffs, compared with 4.2 s and
+112.8 s on two devices. The first figure is time in the planner's
+window wait, not GPU idle time. These measurements point to faster
+host preparation, transfers and the single-device Join tail as the
+next scaling targets.
+
+Larger pages affect allocation rounding and the balance between
+allocators. For example, sampled device memory peaked at 74,368 MiB
+on two GPUs with larger pages versus 71,997 MiB at the default. The
+setting is a benchmark option with a memory trade-off. Check the
+backend's required allocation granularity and leave headroom on each GPU.
+
+### Recording included
+
+The original allocator settings with 80 shared recording workers and
+12 partition pools took 349.6 s on the ordinary single GPU path and
+347.8 s on four GPUs. The recorders finished in 301.4 s and 287.2 s
+respectively, plus about 11 s each for input loading. The last partition
+contains all three giant terms. The single GPU used gaps for 41 of the
+44 Links. The number of cards made little difference to total time.
+
+These are individual measurements on one machine. CPU quota, placement,
+allocator behavior, available GPU memory and the mix of large terms
+can all change the results. Some trials overlapped independent
+verification jobs using at most five CPU cores. The tuned runs used an
+existing DAG. They do not measure an optimized full-library run or
+establish a sub-hour time including recording.
+
 ## Remaining work
 
 - Reduce repeated decoding and assembly when testing neighboring cuts. Profile planner memory on whole libraries.
 - Improve the forecast for generated tables, especially jumps in the padded Poseidon2 height. Keep exact checks on the selected batch.
-- Measure simultaneous devices. On a five-batch Mathlib plan, largest-first scheduling assigned 722, 708, 705 and 1,073 million padded cells to four logical shards. The run on one GPU verified and preserved all 16 proof files on restart. Recursion still runs on one device.
 - A single oversized unit still aborts planning. All units fit in this Mathlib export. The compact RH extension also fit at the budgets used for its successful run.
