@@ -111,6 +111,7 @@ pub(super) fn select(
 ) -> Result<(usize, u64)> {
     let dag = rows.reader.dag().clone();
     let nodes = dag.load(Table::Nodes, 0..dag.nodes())?;
+    let index = crate::assemble::ShapeIndex::new(dag.shapes());
     let expressions = dag.load(Table::Expressions, 0..dag.table(Table::Expressions).count)?;
     let mut seen = vec![0u64; expressions.len().div_ceil(64)];
     let rules = dag
@@ -132,7 +133,7 @@ pub(super) fn select(
         rows.extend(|id| {
             ensure!(id < nodes.len(), "invalid derivation id");
             let row = nodes.get(id, 0);
-            let shape = dag.shapes().partition_point(|s| s.rows.end <= row);
+            let shape = index.lookup(dag.shapes(), row);
             if let Some(air) = rules.get(shape).ok_or_eyre("invalid rule row")? {
                 counts[*air] += 1;
             }

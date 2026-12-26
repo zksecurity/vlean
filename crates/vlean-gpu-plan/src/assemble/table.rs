@@ -51,8 +51,52 @@ fn outside(record: u64) -> eyre::Report {
     eyre!("ID {record} outside its table")
 }
 
+/// Shape ranges partition the row IDs. Forecasting, checking and packing each
+/// look up the shape of every visited node. Most rows belong to a few large
+/// shapes, so first narrow the search to one bucket of consecutive row IDs.
+pub(crate) struct ShapeIndex {
+    shift: u32,
+    /// First shape in each bucket, followed by a sentinel for the last search.
+    first: Vec<usize>,
+}
+
+impl ShapeIndex {
+    pub(crate) fn new(shapes: &[vlean_dag::Shape]) -> Self {
+        let rows = shapes.last().map_or(0, |shape| shape.rows.end);
+        // At most 2048 buckets regardless of the size of the partition.
+        let bits = u64::BITS - rows.saturating_sub(1).leading_zeros();
+        let shift = bits.saturating_sub(11);
+        let buckets = rows.div_ceil(1 << shift);
+        let mut first = Vec::with_capacity(buckets as usize + 1);
+        let mut i = 0;
+        for bucket in 0..buckets {
+            while shapes[i].rows.end <= bucket << shift {
+                i += 1;
+            }
+            first.push(i);
+        }
+        first.push(shapes.len());
+        Self { shift, first }
+    }
+
+    #[inline]
+    pub(crate) fn lookup(&self, shapes: &[vlean_dag::Shape], row: u64) -> usize {
+        let bucket = row >> self.shift;
+        if bucket >= (self.first.len() - 1) as u64 {
+            return shapes.len();
+        }
+        let bucket = bucket as usize;
+        let lo = self.first[bucket];
+        let hi = self.first[bucket + 1];
+        // If lo == hi the whole bucket is covered by one shape. Otherwise
+        // hi is itself a possible answer, or the end sentinel for invalid IDs.
+        lo + shapes[lo..hi].partition_point(|shape| shape.rows.end <= row)
+    }
+}
+
 /// The large tables of a partition.
 pub struct Tables {
+    shapes: ShapeIndex,
     pub nodes: Records,
     pub premises: Records,
     pub groups: Records,
@@ -100,6 +144,7 @@ impl Tables {
             .map(|shape| Records::load(dag, TableId::Rows(shape)))
             .collect::<Result<_>>()?;
         Ok(Self {
+            shapes: ShapeIndex::new(dag.shapes()),
             nodes: fixed(Table::Nodes)?,
             premises: fixed(Table::Premises)?,
             groups: fixed(Table::Groups)?,
@@ -114,7 +159,7 @@ impl Tables {
     pub fn row_of(&self, dag: &Dag, node: u64) -> Result<(usize, u64)> {
         let row = self.nodes.get(node, 0)?;
         let shapes = dag.shapes();
-        let shape = shapes.partition_point(|shape| shape.rows.end <= row);
+        let shape = self.shapes.lookup(shapes, row);
         let first = shapes.get(shape).ok_or_eyre("node without a row")?;
         Ok((shape, row - first.rows.start))
     }
@@ -175,4 +220,39 @@ impl Tables {
         );
         Ok(r)
     }
+}
+
+#[test]
+fn bucketed_shape_lookup_matches_the_full_search() {
+    fn check(ends: &[u64]) {
+        let mut start = 0;
+        let shapes: Vec<_> = ends
+            .iter()
+            .map(|&end| {
+                let rows = start..end;
+                start = end;
+                vlean_dag::Shape {
+                    rule: String::new(),
+                    fields: Vec::new(),
+                    rows,
+                }
+            })
+            .collect();
+        let index = ShapeIndex::new(&shapes);
+        assert!(index.first.len() <= 2049);
+        let boundary = ends.iter().flat_map(|&end| [end.saturating_sub(1), end]);
+        for row in (0..10000).chain(boundary).chain([u64::MAX]) {
+            assert_eq!(
+                index.lookup(&shapes, row),
+                shapes.partition_point(|shape| shape.rows.end <= row),
+                "row {row}"
+            );
+        }
+    }
+    check(&[]);
+    check(&[0, 0]);
+    check(&[1, 2, 2, 4]);
+    // Several shapes share a bucket, others cover hundreds of buckets.
+    check(&[0, 1, 2, 3, 8, 8, 9, 8000, 8003, 8192, 8201, 8201]);
+    check(&[1, 1 << 60, u64::MAX]);
 }

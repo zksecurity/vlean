@@ -26,6 +26,7 @@ use std::{
     sync::{Mutex, PoisonError},
     thread,
 };
+pub(crate) use table::ShapeIndex;
 use table::Tables;
 use vlean_cert::{
     width::INTEGER_LIMIT, ArrayNode, AxiomSet, Certificate, ExprNode, Expression, ExpressionArray,
