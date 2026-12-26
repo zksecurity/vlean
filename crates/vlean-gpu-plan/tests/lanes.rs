@@ -96,6 +96,18 @@ fn whole_partitions_are_planned_ahead() -> Result<()> {
     // The host budget is enough for one planner.
     assert_eq!(fixture.compare([8192, 8192])?, (vec![], 4));
 
+    // The report says what the second lane needs, and that is enough.
+    let input = |name: &str, host| -> Result<Value> {
+        let output = fixture.run(name, "2", "0", [8192, host])?;
+        let log = String::from_utf8(output.stdout)?;
+        Ok(serde_json::from_str(log.lines().next().unwrap())?)
+    };
+    let refused = input("refused", 8192)?;
+    assert_eq!(refused["second_lane"], false);
+    let needed = refused["second_lane_host_mib"].as_u64().unwrap();
+    assert_eq!(input("less", needed - 1)?["second_lane"], false);
+    assert_eq!(input("enough", needed)?["second_lane"], true);
+
     let output = fixture.run("bad", "3", "0", [8192, 16384])?;
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("expected 1 or 2"));

@@ -873,7 +873,7 @@ impl<'i> Planner<'_, 'i> {
 
     /// Make space for the consumer, which prepares this batch while a lane runs. The consumer waits
     /// with the next batch until it has released this one, or both planners fit beside it.
-    fn make_room(&self, shape: Shape, lane: &mut Option<Lane<'_>>) {
+    fn make_room(&mut self, shape: Shape, lane: &mut Option<Lane<'_>>) {
         let budget = self.inputs.budget;
         let planning = self.inputs.kernel.planning_mib(budget);
         let fits = |planning| shape.host_mib() + planning <= budget.host_mib;
@@ -881,7 +881,7 @@ impl<'i> Planner<'_, 'i> {
             return;
         }
         if let Some(running) = lane {
-            running.wait();
+            self.phases.measure("room_wait", || running.wait());
             if !fits(planning / 2) {
                 *lane = None;
             }
@@ -1138,7 +1138,7 @@ fn fill<'a>(
         budget,
         keep_rows: consumer.is_some(),
         hash_ahead: certificates == Certificates::Memory,
-        second_lane: jobs > 1 && kernel.can_plan_twice(budget),
+        second_lane: jobs > 1 && kernel.two_lanes_mib(budget) <= budget.host_mib,
     };
     println!(
         "{}",
@@ -1147,6 +1147,7 @@ fn fill<'a>(
             "budget": budget,
             "planning_mib": consumer.is_some().then(|| inputs.planning_mib()),
             "second_lane": inputs.second_lane,
+            "second_lane_host_mib": (jobs > 1).then(|| kernel.two_lanes_mib(budget)),
             "seconds": clock.elapsed().as_secs_f64(), "phase_seconds": phases})
     );
     Planner {

@@ -194,9 +194,12 @@ impl Kernel {
         mib(self.capacity(budget), PLANNING_CELL_BYTES)
     }
 
-    /// Whether two partitions can be planned at the same time while the consumer holds no batch.
-    pub fn can_plan_twice(&self, budget: Budget) -> bool {
-        HOST_RESERVE_MIB + 2 * self.planning_mib(budget) <= budget.host_mib
+    /// The least host budget for planning two partitions at the same time while the consumer holds
+    /// no batch. With that much the device limits the batches, so a tighter host budget does not
+    /// lower it.
+    pub fn two_lanes_mib(&self, budget: Budget) -> u64 {
+        let host_mib = u64::MAX;
+        HOST_RESERVE_MIB + 2 * self.planning_mib(Budget { host_mib, ..budget })
     }
 
     /// The exact padded shape of the traces, and what they use of every limit. `published` is
@@ -305,6 +308,10 @@ mod tests {
         // The device limit binds, so more host memory changes nothing.
         assert_eq!(planning, kernel.planning_mib(budget(29_696, 92_160)));
         assert!(planning > kernel.planning_mib(budget(29_696, 16_384)));
+        // The least host budget for two lanes is the same whatever the host budget was.
+        let two = kernel.two_lanes_mib(large);
+        assert_eq!(two, kernel.two_lanes_mib(budget(29_696, 16_384)));
+        assert_eq!(kernel.planning_mib(budget(29_696, two)), planning);
         // The prediction stays within both budgets.
         let cells = kernel.capacity(large);
         assert!(shape(cells).host_mib() <= large.host_mib);
