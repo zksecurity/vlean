@@ -9,7 +9,7 @@ use super::*;
 use vlean_dag::{Dag, ExpressionTag, StoreKind};
 
 /// Skip the extra scan on small partitions. Bound the scratch space of a scan,
-/// including its expression bitset. Fall back to the row target on larger files.
+/// including the expression and boundary bitsets. Fall back to the row target on larger files.
 pub(super) fn useful(dag: &Dag, capacity: u64) -> bool {
     if dag.nodes() < capacity / 400 {
         return false;
@@ -18,14 +18,12 @@ pub(super) fn useful(dag: &Dag, capacity: u64) -> bool {
         let table = dag.table(t);
         table.count.saturating_mul(table.stride() as u64)
     };
+    let bits = |t| dag.table(t).count.div_ceil(64).saturating_mul(8);
     let scratch = bytes(Table::Nodes)
         .saturating_add(bytes(Table::Expressions))
-        .saturating_add(
-            dag.table(Table::Expressions)
-                .count
-                .div_ceil(64)
-                .saturating_mul(8),
-        );
+        .saturating_add(bits(Table::Expressions))
+        .saturating_add(bits(Table::Imports))
+        .saturating_add(bits(Table::Symbols));
     scratch <= scratch_limit(capacity)
 }
 
