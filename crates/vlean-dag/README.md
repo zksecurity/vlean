@@ -18,6 +18,14 @@ export order. All IDs, including unit and shape IDs, start over in each graph.
 For a stable key within one file use the pair (partition number, local ID).
 Keep the whole file checksum with any plan. A new recording can assign new IDs.
 
+For an append-only partitioned file, `FollowingLibrary::open` reads the header
+while the recorder is still running. Request `partition(i)` to wait for its
+trailing checksum and verify the graph. The recorder can reserve the table
+bytes before filling them, so the presence of those bytes alone says nothing
+about readiness. Keep completed partitions immutable. Call `finish()` to
+check the final length and ordered digest before committing a result for the
+whole file. A missing checksum times out and an incorrect one fails immediately.
+
 ```rust
 use vlean_dag::{Library, Table};
 

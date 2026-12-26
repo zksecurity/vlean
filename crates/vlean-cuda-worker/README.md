@@ -45,6 +45,36 @@ The planner hands over the certificate and the packed inputs it built for sizing
 
 For runs limited by scratch space, place `--no-certificates` before `--reuse` and `--publish`. The planner hashes the certificates and saves only boundaries, proofs and plan metadata. Publication and reuse of complete proofs work as usual. Recover a missing or damaged kernel proof by streaming the original registry again into a new directory with `--reuse OLD_DIR`. Offline repair needs saved certificates.
 
+### Prove while recording
+
+For an export with several partitions, the first kernel proof can start while
+the recorder is writing later partitions. The following example uses a fresh
+directory, a 96 GB RTX PRO 6000 and a host with over 400 GiB of RAM.
+
+```sh
+out=$(mktemp -d)
+CUDA_VISIBLE_DEVICES=0 RAYON_NUM_THREADS=28 VLEAN_RECORD_PROGRESS=1 \
+  VLEAN_GPU_FAST_PLAN=1 VLEAN_GPU_DAG_SIZING=1 VLEAN_GPU_PREFETCH=1 \
+  VLEAN_GPU_EARLY_PUBLICATION=1 \
+  python3 scripts/record-and-prove-cuda.py Mathlib.ndjson "$out/mathlib.vreg" \
+    "$out/work" "$out/Mathlib.vlean" --workers 48 --partition-size 4096 \
+    --device-mib 90000 --host-mib 229376 --no-certificates
+```
+
+Budget separately for the recorder, the export and the worker. Use local disk
+for the entire registry, scratch files and proof cache. The launcher waits for
+the file header, then sets `VLEAN_GPU_FOLLOW=1` for the streaming worker. For a
+single graph it waits for recording to finish and runs the ordinary worker.
+
+To attach to an existing recording, set `VLEAN_GPU_FOLLOW=1` on a
+`--stream` command once the recorder has created its partitioned file. Keep the
+export and completed partitions unchanged. Each graph must pass its checksum
+before the planner uses it. The final library digest and complete coverage are
+required before sealing the plan. A recorder that stops writing can leave a
+standalone worker waiting up to 30 minutes for the next partition. The launcher
+detects recorder failure and stops the worker. Use `--reuse` to recover matching
+proofs after a failed stream.
+
 ### Faster planning for a recorded DAG
 
 To try the streaming optimizations on a 32 GB card, start with a fresh directory and enough host memory for the following budgets.

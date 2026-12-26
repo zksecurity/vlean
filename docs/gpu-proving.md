@@ -12,6 +12,18 @@ See the [build and run instructions](../crates/vlean-cuda-worker/README.md) and 
 
 The CPU CLI, planner, witness generator, circuit definitions, keys and verifier are unchanged from the base branch. Neither GPU binary depends on `vlean-plan` or `vlean-prove` at runtime. The GPU planner's test suite uses `vlean-prove` as an independent witness oracle. The CPU CLI has no CUDA dependency.
 
+### Overlap recording and proving
+
+The [concurrent launcher](../scripts/record-and-prove-cuda.py) starts the GPU
+worker when it sees the partitioned registry header. With `VLEAN_GPU_FOLLOW=1`,
+the streaming planner validates each completed graph and can send its batches
+to the device before later graphs exist. The unit count, partition size and
+export hash come from the header. Each graph must match that hash and its
+expected unit count. The planner checks the outer checksum over the header
+and ordered graph digests before writing the seal. A late error can leave
+verified kernel proofs for reuse. It cannot authorize publication. Offline
+planning continues to require a complete registry.
+
 ## Where the traces come from
 
 | Work | Execution |
