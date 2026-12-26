@@ -66,6 +66,14 @@ for the entire registry, scratch files and proof cache. The launcher waits for
 the file header, then sets `VLEAN_GPU_FOLLOW=1` for the streaming worker. For a
 single graph it waits for recording to finish and runs the ordinary worker.
 
+On the 92-core, 427 GiB test host, the faster Mathlib excerpt run used
+`VLEAN_RECORD_PARTITION_JOBS=12`, `--workers 72` and `--host-mib 332800`
+with the other settings above. That divides the recorder into 12 pools of
+six workers. The pools share a limit on live certificate rows and can stage
+up to 24 partitions before the writer catches up. Budget for those temporary
+files in addition to the registry. See the [measurements](../../docs/gpu-proving.md#measuring-the-changes-on-a-dependency-closed-excerpt)
+for the workload and the limits of extrapolating from it.
+
 To attach to an existing recording, set `VLEAN_GPU_FOLLOW=1` on a
 `--stream` command once the recorder has created its partitioned file. Keep the
 export and completed partitions unchanged. Each graph must pass its checksum

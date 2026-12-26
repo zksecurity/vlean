@@ -93,7 +93,7 @@ Each produced the same dimensions and packed inputs as the certificate path.
 The reference ran first, so later runs could benefit from cached data. This
 test includes changes made after the full proof worker was built.
 
-## Single-device measurements
+## Single-device samples
 
 The host had a Ryzen 9 7900, 16 Rayon threads and one RTX 5090 reporting 32,607 MiB of VRAM. Release builds used opt-level 2, x86-64-v3 and CUDA architecture 120. The host and device planning budgets were 46,080 and 29,696 MiB. Times below are individual wall-clock observations. The matched Init prefix comparison used the same host without concurrent proving jobs. Strict claim verification ran separately on a CPU-only binary built from `57d906b56`.
 
@@ -193,7 +193,7 @@ For example, batches 17 and 12 had 5.45 and 6.27 million distinct nodes respecti
 
 The subsequent planner change avoids retrying a nearly identical large candidate when the shortest extension of an accepted prefix already exceeds the revised row target. Host regression tests use the observed Init and Mathlib cut sequences. The timings above precede this change.
 
-#### Full Mathlib projection
+#### Earlier RTX 5090 projection
 
 The independent recording census at `c18aace18` counted 8,725,622,822 occurrences across 722,128 units and 739,452 declarations. Scaling these two runs by occurrences gives 4.46 and 4.54 hours from a recorded DAG on the same host. This assumes comparable sharing, table mix, planning retries and throughput. It is a projection from one selected workload. Sixteen units in that census exceed eight million occurrences and the largest has 24,772,799. An oversized unit would stop the run.
 
@@ -244,7 +244,7 @@ The run at `d65c8a33d` used one partition, one planner, early publication, 90,00
 
 At 75 GiB of device budget and 120 GiB of host budget, the later worker at `8ab49d4a4` with jemalloc proved the dependencies and then the entire target in two K proofs. The target alone took 4,661,554,366 padded cells and reached the trace height limit. The complete run took 34.37 s with 60,863 MiB of sampled peak VRAM. This was a single partition, so there was no second partition to plan concurrently. The new layout changed the publication root. The fixed CPU verifier accepted the same theorem and rejected the wrong address. The largest rule count need not produce the widest padded trace.
 
-#### Extrapolating to Mathlib on the PRO host
+#### Earlier projections from small PRO samples
 
 A size estimate based on rule occurrences alone overweights repeated foundation code. The two samples above have 124.5 and 89.5 million distinct registry rules in 239.9 and 193.4 million occurrences. Sharing also changes when batches end inside a partition.
 
@@ -252,9 +252,158 @@ We estimated distinct rules in each of 177 partitions of 4,096 units using archi
 
 Multiplying measured wall time by 5.67 billion divided by the summed batch row counts gives 1.76 hours from the 39,326-declaration sample, 1.89 hours from the 37,738-declaration sample and 1.81 hours from the 16,476-declaration sample with tiled launches. These runs used one planner with an 84 GiB device budget. They assume comparable table mix, input throughput and cut retries, and that every unit fits. The original 39,326-declaration run at that budget took 145.11 s. With parallel witness preparation and early publication it took 141.56 s, of which 23.71 s were K proving calls. Time through the K stage increased from 122.05 to 129.00 s, partly offsetting the publication gain. These are single runs before the smaller parallel row buffers in `f91297531`. The two larger samples share many dependencies. This extrapolation does not establish a completion time or feasibility for the whole library.
 
+## Full Mathlib on one RTX PRO 6000
+
+The complete Lean 4.36 export included dependencies such as Init and Std.
+It contained 739,452 declarations in 722,128 admission units. We started at
+the canonical empty declaration tree, with no trusted initial declarations.
+The axiom policy allowed `propext`, `Quot.sound` and `Classical.choice`.
+
+| Identifier | SHA-256 or tree digest |
+| --- | --- |
+| Uncompressed export | `e1b400ff20d16bd0146455dc09a1c984e4c6de7b9507e2a500fcca5f80e4fdfd` |
+| Initial tree | `4eb417df5e6350e323b8fc7a1cdbe1f76c4be3d866b5e0a153ca947f2382ad07` |
+| Final tree | `0bd7433e2d96cba60262734d711fb71312728c18306291562092b67235f6ceea` |
+| Full publication | `a6469db72f64fc917ca4379a7926707142945a53e0c24ba14901a7e10026149d` |
+
+### Baseline on 26 December 2026
+
+One RTX PRO 6000 Blackwell Workstation GPU ran alongside an EPYC 9B14 host
+with a CPU quota of 92.16 cores and a 427 GiB memory limit. We used jemalloc,
+28 Rayon threads and release builds targeting x86-64-v3. The recorder used
+one pool of 48 workers and 4,096 units per partition. The successful worker
+used the direct planning window at `eae28386e`, four planning jobs,
+90,000 MiB device and 302,080 MiB host budgets, DAG sizing, fast planning,
+early publication and follow mode without persisted certificates.
+
+| Wall interval | Elapsed |
+| --- | ---: |
+| Recording start to publication | 3 h 05 min 55 s |
+| Recording alone, including input loading | 8,344.4 s |
+| Successful worker start to publication | 9,307.7 s |
+| Stream through the last K proof, including planning and waits | 8,417.0 s |
+| Recursive aggregation after the K proofs | 871.0 s |
+
+These intervals overlap. Recording began at 09:32:06 UTC. After two stopped
+worker attempts and preparation tests, the successful worker started at
+10:02:53 with an empty proof cache. Recording ended at 11:51:10 and publication
+finished at 12:38:01. The first interval therefore includes 30 min 47 s before
+the successful worker started. The recording continued uninterrupted. Export
+creation, decompression and independent CPU verification are outside that interval.
+
+The 177 partitions occupied 353,870,679,160 bytes. They contained
+8,723,512,270 rule occurrences and 5,667,688,726 distinct derivations summed
+over partitions. The 374 K proofs covered 5,834,766,238 rows and
+1,564,314,145,338 padded cells. There were 374 Links and 374 Joins, including
+lifts. All 1,122 proofs were newly generated and passed their host checks.
+
+The K proving calls took 873.5 s. The consumer waited 7,138.6 s between
+batches, including delays for recording and host preparation. Exact sizing
+rejected 232 of 606 candidate cuts. This build preceded the Link cost
+forecast. Link jobs took 760.7 s, including 576.9 s in the combined trace
+phase and 71.6 s proving. Join jobs took 108.4 s.
+
+The independent CPU verifier built from `57d906b56` accepted the publication
+against the original export with 17 pinned declaration addresses. The strict
+verification command took another 1,074 s. A separate local check accepted
+the downloaded claim from the empty tree and rejected a changed address.
+
+### Measuring the changes on a dependency-closed excerpt
+
+The reruns used the same host and GPU. We selected four runs of consecutive
+units starting 72%, 80%, 88% and 96% through the export, plus three large
+units with 8.5 to 11.3 million rule occurrences each. We included their
+dependencies in export order. The largest unit from the full run (24.8
+million occurrences) was excluded. The excerpt's uncompressed SHA-256 was
+`09f9a166e0a634bbd1b229f5fde1500366909a519031ef83f269d8d2ae52da4e`.
+
+The resulting 33 partitions contained 135,128 units, 143,024 declarations
+and 1,299,812,351 rule occurrences. The 44 K batches had 749,284,786 rows,
+176,530,336,292 padded cells and 401,238 imports. That covers 14.9% of
+the full recording work by occurrences, 12.8% of its K rows and only 6.6%
+of its imports. Shared foundations account for most of the excerpt.
+
+Both runs used four planners, a 332,800 MiB worker host budget, 90,000 MiB
+on the device and 4,096 units per partition. They included the new Link
+limit forecast and parallel Link boundary preparation. Run A used recorder
+`b67601593` and worker `dc5ec2b5e`. Run B added parallel import opening
+(`b3773e484`) and a shared allowance for live certificates across recorder
+pools (`c16eaf4fe`). We also changed the worker and pool counts, so the
+difference measures the combined effect. Each configuration ran once.
+
+| Excerpt measurement | A, 8 pools × 8 workers | B, 12 pools × 6 workers |
+| --- | ---: | ---: |
+| Input loading and recording | 597.1 s | 506.5 s |
+| Sum of recorder workers' memory waits | 4,928 worker-s | 296 worker-s |
+| Placement, summed over accepted batches | 30.6 s | 3.4 s |
+| Start to last K proof | 619.7 s | 527.9 s |
+| K proving calls | 117.6 s | 117.3 s |
+| Aggregation after the K proofs | 48.8 s | 48.7 s |
+| **Start to publication** | **675.5 s** | **583.6 s** |
+
+Recording and proving overlapped. Worker waits are summed across threads
+and cannot be subtracted from elapsed time. The end-to-end improvement was
+13.6%. Both runs made 44 K, 44 Link and 43 Join proofs from an empty cache,
+with zero rejected cuts. The registry SHA-256 matched across runs
+(`417771051aec2ef0caa18be6826e00530021ac115f5b8c9bbf1902d42d749711`).
+The plans and layouts were byte-identical.
+All 286,056 records preceding the final proof matched. The proof bytes
+differed. Both publications had final tree
+`2a8ff778053431a75e4e344f464b2a366dbac6eb0a64057a6e3412ac283eef7d`.
+The fixed CLI strictly verified all four pinned claims against the excerpt
+in both runs, taking another 208.0 and 204.3 s respectively.
+
+### Isolating planning and proving
+
+We ran the same B worker with an empty proof directory on the finished
+excerpt registry. From DAG to publication took **237.9 s**. The kernel
+stream took 181.6 s and aggregation took 48.8 s. The sum of waits between
+kernel batches fell from 310.3 s with concurrent recording to 1.3 s with
+the registry ready. K proving calls took 117.8 s. Both runs still prepared
+the publication on the host. The independent strict check of B was using
+one CPU core during most of this test.
+
+The saved-DAG harness required a byte-identical publication after proving.
+That comparison failed at byte 71,720,208, in the proof record. The worker
+had already authenticated and written the result. Across the two runs of
+the B worker, 40 of 44 kernel proof files matched byte for byte and the
+remaining four differed. We did not isolate the source of the variation.
+The plan, layout and all pre-proof records matched B. The fixed CPU
+verifier accepted the new publication against the excerpt and all four
+pinned addresses in 202.6 s.
+
+To check the forecast where imports are expensive, we also read partitions
+172 through 175 (zero-based) of the original full registry. We used the
+actual number of preceding declarations for each partition. On the baseline
+these four partitions had 12 accepted batches and 16 rejected cuts. With
+the new forecast, all 12 first choices passed exact sizing, covering
+129,561,688 rows and 231,816 imports. Eight used over 99% of the Link
+limit. Opening and forecasting the four extracted graphs sequentially
+took 19.0 s. Four concurrent jobs then built the compact witnesses and
+checked their sizes in 20.1 s. This CPU test excludes extracting the
+graphs, tree placement and proving.
+
+### What the excerpt predicts
+
+Scaling B's 583.6 s by the full-to-excerpt ratio of rule occurrences (6.71)
+gives 65.3 minutes. Using K rows instead (7.79) gives 75.7 minutes.
+These are two extrapolations through publication on one GPU. They exclude
+the independent strict verification pass. The last partition contains all
+three giant terms, so simple scaling repeats a long final wait. In the other
+direction, only one of 44 excerpt batches was limited by Link cost, compared
+with 99 of 374 in the original full run. Neither calculation demonstrates
+sub-hour completion.
+
+Scaling the separate saved-DAG measurement by K rows gives about 31
+minutes from an existing registry. It assumes the same data supply rate
+and comparable work per row. With recording included, multiplying the
+GPU count alone leaves a substantial host bottleneck. The live stream
+uses one device. The multi-device launcher distributes K proofs from a
+sealed plan and collects them before single-device aggregation.
+
 ## Remaining work
 
 - Reduce repeated decoding and assembly when testing neighboring cuts. Profile planner memory on whole libraries.
 - Improve the forecast for generated tables, especially jumps in the padded Poseidon2 height. Keep exact checks on the selected batch.
 - Measure simultaneous devices. On a five-batch Mathlib plan, largest-first scheduling assigned 722, 708, 705 and 1,073 million padded cells to four logical shards. The run on one GPU verified and preserved all 16 proof files on restart. Recursion still runs on one device.
-- A single oversized unit still aborts planning. Full Mathlib and RH throughput remain unmeasured.
+- A single oversized unit still aborts planning. All units fit in this Mathlib export. Full RH throughput remains unmeasured.
