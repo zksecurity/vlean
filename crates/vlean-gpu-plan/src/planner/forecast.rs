@@ -23,7 +23,10 @@ pub(super) fn useful(dag: &Dag, capacity: u64) -> bool {
                 .div_ceil(64)
                 .saturating_mul(8),
         );
-    scratch <= 768 << 20
+    // A partition containing thousands of large terms can exceed 768 MiB.
+    // These buffers are released before assembly. Stay inside the half
+    // planning reservation used by prefetch, with a 2 GiB ceiling.
+    scratch <= capacity.saturating_mul(2).clamp(1 << 20, 2 << 30)
 }
 
 fn padded_cells(rows: &[u64], kernel: &Kernel) -> u64 {
