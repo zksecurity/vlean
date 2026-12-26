@@ -189,6 +189,55 @@ fn disk_backed_slots_preserve_the_graph() -> Result<()> {
 }
 
 #[test]
+fn partition_jobs_share_the_slot_budget_and_preserve_the_library() -> Result<()> {
+    let tmp = output("partition-jobs")?;
+    let input = tmp.0.join("input.ndjson");
+    fs::write(&input, INPUT)?;
+    let path = tmp.0.join("graph.vreg");
+    let run = |jobs: Option<&str>| {
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_vlean-record"));
+        command
+            .arg(&input)
+            .arg(&path)
+            .args(["4", "--index-mib", "9", "--partition-size", "2"])
+            .env("VLEAN_RECORD_PROGRESS", "1")
+            .env_remove("VLEAN_RECORD_PARTITION_JOBS");
+        if let Some(jobs) = jobs {
+            command.env("VLEAN_RECORD_PARTITION_JOBS", jobs);
+        }
+        command.output()
+    };
+    for bad in ["0", "-1", "", "two"] {
+        let result = run(Some(bad))?;
+        assert!(!result.status.success());
+        let log = String::from_utf8_lossy(&result.stderr);
+        assert!(log.contains("VLEAN_RECORD_PARTITION_JOBS"), "{log}");
+        assert!(!path.exists());
+    }
+    let mut expected = None;
+    for (jobs, share) in [(None, 9 << 20), (Some("1"), 9 << 20), (Some("3"), 3 << 20)] {
+        let result = run(jobs)?;
+        let log = String::from_utf8_lossy(&result.stderr);
+        assert!(result.status.success(), "{log}");
+        let slots: Vec<u64> = log
+            .lines()
+            .filter_map(|line| line.split_once("slots_in_ram: ")?.1.split_once(','))
+            .map(|(slots, _)| slots.parse())
+            .collect::<Result<_, _>>()?;
+        assert!(slots.len() >= 3);
+        assert!(slots.iter().all(|&slots| slots <= share), "{slots:?}");
+        // Each graph takes one turn in the output.
+        let appended = if jobs == Some("3") { slots.len() } else { 0 };
+        assert_eq!(log.matches("Appended units").count(), appended);
+        let graph = fs::read(&path)?;
+        assert_eq!(fs::read_dir(&tmp.0)?.count(), 2);
+        fs::remove_file(&path)?;
+        assert!(expected.get_or_insert_with(|| graph.clone()) == &graph);
+    }
+    Ok(())
+}
+
+#[test]
 fn graphs_are_exact_connected_and_independent_of_workers() -> Result<()> {
     use sha2::{Digest, Sha256};
     for (name, input) in [

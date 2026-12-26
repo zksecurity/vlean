@@ -6,13 +6,16 @@ mod encode;
 mod index;
 mod intern;
 mod order;
+mod parallel;
 mod schedule;
 mod scratch;
 
 use super::{members, Recorder};
 use eyre::{ensure, OptionExt, Result, WrapErr};
 use std::{
+    ops::Range,
     path::Path,
+    sync::atomic::{AtomicBool, Ordering::Relaxed},
     time::{Duration, Instant},
 };
 use vlean_cert::{Certificate, Id};
@@ -132,13 +135,31 @@ impl Recorder {
         partition_size: usize,
         index_bytes: u64,
     ) -> Result<Stats> {
+        let jobs = parallel::jobs()?;
+        self.export_with(path, workers, partition_size, index_bytes, jobs)
+    }
+
+    /// `jobs` is an upper limit on the partitions that are recorded at a time.
+    /// The file does not depend on it.
+    fn export_with(
+        &self,
+        path: &Path,
+        workers: usize,
+        partition_size: usize,
+        index_bytes: u64,
+        jobs: usize,
+    ) -> Result<Stats> {
         let count = self.declarations().len();
         ensure!(
             count > 0 && workers > 0,
             "expected declarations and a positive worker count"
         );
         ensure!(partition_size > 0, "expected a positive partition size");
-        let workers = workers.min(count).min(partition_size);
+        let workers = workers.min(count);
+        let mut pools = parallel::split(workers, jobs.min(count.div_ceil(partition_size)));
+        for size in &mut pools {
+            *size = (*size).min(partition_size);
+        }
         let file = Writer::create(path)?;
         let dir = path
             .parent()
@@ -147,64 +168,122 @@ impl Recorder {
         let mut totals = Stats::default();
         // Keep the installed declaration prefix. Rebuilding it from the start
         // of the export for every partition would be quadratic.
-        let mut pool: Vec<_> = (0..workers).map(|_| self.worker()).collect();
-        let verbose = std::env::var_os("VLEAN_RECORD_PROGRESS").is_some();
-        write_library(
-            file,
-            self.input_sha256,
-            count,
-            partition_size,
-            |file, range| {
-                let active = pool.len().min(range.len());
-                if verbose {
-                    eprintln!("Recording units {}..{} of {count}", range.start, range.end);
+        let mut pools: Vec<Vec<_>> = pools
+            .into_iter()
+            .map(|size| (0..size).map(|_| self.worker()).collect())
+            .collect();
+        let shares = pools.len() as u64;
+        let setup = Setup {
+            dir,
+            index_bytes: index_bytes / shares,
+            shares,
+            verbose: std::env::var_os("VLEAN_RECORD_PROGRESS").is_some(),
+        };
+        let record = |pool: &mut [Recorder], file, range: Range<usize>, stop: &AtomicBool| {
+            let active = pool.len().min(range.len());
+            if setup.verbose {
+                eprintln!("Recording units {}..{} of {count}", range.start, range.end);
+            }
+            Self::record_partition(&mut pool[..active], file, range, &setup, stop)
+        };
+        if let [pool] = &mut pools[..] {
+            let stop = AtomicBool::new(false);
+            write_library(
+                file,
+                self.input_sha256,
+                count,
+                partition_size,
+                |file, range| {
+                    let stats = record(pool, file, range, &stop)?;
+                    totals.add(stats.ok_or_eyre("recording stopped")?)
+                },
+            )?;
+            return Ok(totals);
+        }
+        let window = parallel::window(pools.len());
+        parallel::run(
+            &mut pools,
+            count.div_ceil(partition_size),
+            window,
+            |pool, partition, stop| {
+                let first = partition * partition_size;
+                let range = first..count.min(first.saturating_add(partition_size));
+                let start = Instant::now();
+                let file = scratch::unnamed_file(dir)?;
+                let stats = record(pool, file.try_clone()?, range.clone(), stop)?;
+                if setup.verbose && stats.is_some() {
+                    eprintln!(
+                        "Staged units {}..{} in {:.3}s",
+                        range.start,
+                        range.end,
+                        start.elapsed().as_secs_f64()
+                    );
                 }
-                let stats = Self::record_partition(
-                    &mut pool[..active],
+                Ok(stats.map(|stats| parallel::Staged { file, stats }))
+            },
+            |finished| {
+                write_library(
                     file,
-                    dir,
-                    range,
-                    index_bytes,
-                    verbose,
-                )?;
-                totals.add(stats)
+                    self.input_sha256,
+                    count,
+                    partition_size,
+                    |mut file, range| {
+                        finished.commit(|staged| {
+                            let start = Instant::now();
+                            let (stats, bytes) = staged.append(&mut file)?;
+                            if setup.verbose {
+                                eprintln!(
+                                    "Appended units {}..{}, {bytes} bytes in {:.3}s",
+                                    range.start,
+                                    range.end,
+                                    start.elapsed().as_secs_f64()
+                                );
+                            }
+                            totals.add(stats)
+                        })
+                    },
+                )
             },
         )?;
         Ok(totals)
     }
 
+    /// Returns nothing if `stop` was set before all units were recorded.
     fn record_partition(
         pool: &mut [Recorder],
         file: std::fs::File,
-        dir: &Path,
-        units: std::ops::Range<usize>,
-        index_bytes: u64,
-        verbose: bool,
-    ) -> Result<Stats> {
+        units: Range<usize>,
+        setup: &Setup<'_>,
+        stop: &AtomicBool,
+    ) -> Result<Option<Stats>> {
         let workers = pool.len();
         let count = units.len();
         let input = pool[0].input_sha256;
         // Size the resident index for 40% of available memory. Use one fifth
         // for active certificates at an estimated 2 KiB per live row. This is
         // backpressure between admissions, never a limit on an individual term.
+        // Partitions recorded at the same time divide what is available.
         let bytes = crate::memory_headroom_mib()
             .unwrap_or(1024)
-            .saturating_mul(1 << 20);
-        let interner = intern::Interner::new(dir, index_bytes.min(bytes / 5 * 2))?;
+            .saturating_mul(1 << 20)
+            / setup.shares;
+        let interner = intern::Interner::new(setup.dir, setup.index_bytes.min(bytes / 5 * 2))?;
         // With a single recording worker the calling thread would otherwise
         // sit idle until layout. Let it index the preceding unit, as in the
         // original streaming exporter. Keep a live counter for each queued
         // unit and one each for the producer and consumer. FIFO order makes
         // it safe to reuse the oldest counter once the send completes.
+        // Pools must not add a thread each to the requested workers.
         const QUEUED: usize = 8;
         let overlap = workers == 1
+            && setup.shares == 1
             && count > 1
             && std::thread::available_parallelism().is_ok_and(|n| n.get() > 1);
         let queue = schedule::Schedule::new(
             count,
             if overlap { QUEUED + 2 } else { workers },
             (bytes / 5 / 2048) as usize,
-            verbose,
+            setup.verbose,
         );
         let run = |recorder: &mut Recorder,
                    mut worker,
@@ -214,6 +293,9 @@ impl Recorder {
             let mut writer = interner.worker();
             let mut shapes = encode::Shapes::default();
             while let Some(job) = queue.take(worker) {
+                if stop.load(Relaxed) {
+                    break; // Dropping the job stops the other workers.
+                }
                 let ready = recorder.prepare(units.start, job, &mut shapes)?;
                 if let Some(send) = &send {
                     if send.send(ready).is_err() {
@@ -252,7 +334,10 @@ impl Recorder {
             }
             Ok(())
         })?;
-        interner.finish(file, input, workers)
+        if stop.load(Relaxed) {
+            return Ok(None);
+        }
+        interner.finish(file, input, workers).map(Some)
     }
 
     fn prepare<'a>(
@@ -289,6 +374,17 @@ impl Recorder {
             ],
         })
     }
+}
+
+/// What all partitions of an export have in common.
+struct Setup<'a> {
+    /// The directory for scratch files.
+    dir: &'a Path,
+    /// The limit for the lookup slots of one partition.
+    index_bytes: u64,
+    /// The number of partitions that are recorded at a time.
+    shares: u64,
+    verbose: bool,
 }
 
 struct Prepared<'a> {
