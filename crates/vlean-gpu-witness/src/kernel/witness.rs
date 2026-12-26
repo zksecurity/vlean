@@ -5,7 +5,7 @@ use super::{
     lookup_eval::{self, LookupPlan},
     RangeTables,
 };
-use eyre::{ensure, eyre, Result, WrapErr};
+use eyre::{bail, ensure, eyre, Result, WrapErr};
 use openvm_stark_backend::{keygen::types::MultiStarkVerifyingKey, p3_maybe_rayon::prelude::*};
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use p3_matrix::dense::RowMajorMatrix;
@@ -152,6 +152,8 @@ pub struct Declarations {
 struct Witness {
     name_parts: FxHashMap<(Digest, u64, vlean_cert::NameComponent), Digest>,
     rows: FxHashMap<Key, Rows>,
+    /// Rows that are packed already, of rules that are not in `rows`.
+    direct: FxHashMap<Key, compact::Placed>,
     records: Records,
     public: BTreeMap<String, Vec<F>>,
     sets: FxHashMap<Id, Set>,
@@ -1356,17 +1358,24 @@ impl Witness {
         Ok(counts)
     }
 
+    /// Rows before padding, if the table is in use.
+    fn live(&self, name: &str) -> Option<usize> {
+        let name = Key::from(name);
+        let direct = || self.direct.get(&name).map(|direct| direct.rows);
+        self.rows.get(&name).map(Rows::len).or_else(direct)
+    }
+
     fn group_rows(&self, group: &Group) -> usize {
         group
             .members()
             .iter()
-            .map(|member| self.rows.get(&Key::from(&member.name)).map_or(0, Rows::len))
+            .map(|member| self.live(&member.name).unwrap_or(0))
             .sum()
     }
 
     fn padded_height(&self, table: &Table) -> Option<usize> {
         match table {
-            Table::Single(spec) => Some(height(self.rows.get(&Key::from(&spec.name))?.len())),
+            Table::Single(spec) => Some(height(self.live(&spec.name)?)),
             Table::Group(group) => {
                 let rows = self.group_rows(group);
                 (rows != 0).then(|| height(rows))

@@ -4,12 +4,15 @@
 //! the records. The verifying key describes the lookups of a row. [`Programs`] lowers both to flat
 //! arrays once per circuit, and [`build`] packs one certificate. [`KernelInputs::expand`] and
 //! [`KernelInputs::assign`] do the device computation on the host.
+mod direct;
 mod lookups;
 mod requests;
 
 use std::{cell::RefCell, mem::size_of_val, ops::Range};
 
 use super::*;
+pub(super) use direct::Placed;
+pub use direct::{check_same, measure_direct, DirectRows, DirectRule};
 pub use lookups::{Lookup, Provider};
 use p3_field::Field as _;
 use vlean_circuit::air::{Cell, Column, E};
@@ -419,7 +422,8 @@ pub fn build(
     vk: &MultiStarkVerifyingKey<SC>,
     mark: impl FnMut(&'static str),
 ) -> Result<KernelInputs> {
-    Ok(prepare_inputs(circuit, programs, certificate, vk, false, mark)?.0)
+    let direct = DirectRows::default();
+    Ok(prepare_inputs(circuit, programs, certificate, direct, vk, false, mark)?.0)
 }
 
 /// AIR index, height and width of each table.
@@ -432,8 +436,8 @@ pub fn measure(
     certificate: Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
 ) -> Result<(Dimensions, KernelInputs)> {
-    let (inputs, hashed) = prepare_inputs(circuit, programs, certificate, vk, true, |_| ())?;
-    Ok((inputs.dimensions(vk, hashed.len()), inputs))
+    let direct = DirectRows::default();
+    measure_direct(circuit, programs, certificate, direct, vk, |_| ())
 }
 
 /// The packed tables and the distinct inputs of all compressions if `hashes` is set.
@@ -441,6 +445,7 @@ fn prepare_inputs(
     circuit: &KernelCircuit,
     programs: &Programs,
     certificate: Certificate,
+    direct: DirectRows,
     vk: &MultiStarkVerifyingKey<SC>,
     hashes: bool,
     mut mark: impl FnMut(&'static str),
@@ -459,24 +464,18 @@ fn prepare_inputs(
         let rules = std::mem::take(&mut cert.rules).into_par_iter();
         rules.with_min_len(super::super::RULE_CHUNK).for_each(drop);
     }
-    let mut packed = pack(circuit, programs, &mut witness)?;
+    witness.direct = programs.place(&direct)?;
+    let mut packed = KernelInputs {
+        inputs: direct.inputs,
+        ..KernelInputs::default()
+    };
+    packed.append(circuit, programs, &witness, |_| true)?;
+    pack_records(programs, std::mem::take(&mut witness.records), &mut packed)?;
     mark("pack");
     let hashed = packed.generate(circuit, programs, &cert, &mut witness, hashes)?;
     mark("generated_tables");
     packed.declarations = witness.declarations.take();
     Ok((packed, hashed))
-}
-
-/// Pack every table that has rows, and take the records.
-fn pack(
-    circuit: &KernelCircuit,
-    programs: &Programs,
-    witness: &mut Witness,
-) -> Result<KernelInputs> {
-    let mut packed = KernelInputs::default();
-    packed.append(circuit, programs, witness, |_| true)?;
-    pack_records(programs, std::mem::take(&mut witness.records), &mut packed)?;
-    Ok(packed)
 }
 
 fn pack_records(programs: &Programs, records: Records, packed: &mut KernelInputs) -> Result<()> {
@@ -542,13 +541,18 @@ impl KernelInputs {
             let mut first_row = 0;
             for index in program.members.clone() {
                 let member = &programs.members[index];
-                let Some(rows) = witness.rows.get(&member.name) else {
-                    continue;
+                let rows = witness.rows.get(&member.name);
+                let direct = witness.direct.get(&member.name);
+                let (live, first_input) = match (rows, direct) {
+                    (Some(rows), None) => (rows.len(), cells),
+                    (None, Some(direct)) => (direct.rows, direct.first_input),
+                    (None, None) => continue,
+                    (Some(_), Some(_)) => bail!("a rule has direct and indirect rows"),
                 };
-                if program.group && rows.is_empty() {
+                if program.group && live == 0 {
                     continue;
                 }
-                let live = rows.len() as u32;
+                let live = live as u32;
                 self.spans.push(Span {
                     first_step: member.steps.start as u32,
                     steps: member.steps.len() as u32,
@@ -556,13 +560,15 @@ impl KernelInputs {
                     rows: if program.group { live } else { height32 },
                     live,
                     inputs: member.inputs.len() as u32,
-                    first_input: cells as u64,
+                    first_input: first_input as u64,
                     public: self.public.len() as u32,
                     member: index as u32,
                 });
-                cells += rows.len() * member.inputs.len();
                 first_row += live;
-                members.push((member, rows));
+                if let Some(rows) = rows {
+                    cells += rows.len() * member.inputs.len();
+                    members.push((member, rows));
+                }
             }
             self.public.extend(&public_values);
             self.tables.push(TableInputs {
@@ -793,7 +799,7 @@ fn check_inputs(
             .find_map(|(i, (a, b))| (a != b).then_some(i))
         {
             let width = expected.matrix.width;
-            eyre::bail!(
+            bail!(
                 "AIR {air} differs in row {}, column {}",
                 i / width,
                 i % width

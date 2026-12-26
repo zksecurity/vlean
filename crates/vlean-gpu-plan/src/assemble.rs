@@ -8,20 +8,25 @@
 //! distinct object and row its place, and only those are decoded, again in parallel.
 pub(crate) mod copy;
 mod decode;
+mod direct;
 mod pool;
 mod scan;
+mod table;
 
 use crate::source::Source;
 use decode::{Decoder, Templates};
 use eyre::{ensure, eyre, OptionExt, Result, WrapErr};
+use openvm_stark_backend::keygen::types::MultiStarkVerifyingKey;
 use pool::ordered;
 use rustc_hash::{FxHashMap, FxHashSet};
 use scan::{Scan, Scanner};
 use std::{fmt, ops::Range, thread};
 use vlean_cert::{
-    width::INTEGER_LIMIT, Certificate, Id, Import, Row, Slot, SlotRole, Store, Stores,
+    width::INTEGER_LIMIT, Certificate, Id, Import, Row, RuleInstance, Slot, SlotRole, Store, Stores,
 };
+use vlean_circuit::{KernelCircuit, SC};
 use vlean_dag::{Dag, Kind, Reader};
+use vlean_gpu_witness::kernel::witness::compact::{self, Dimensions, KernelInputs, Programs};
 
 /// Encoded bytes that one unit may read.
 const UNIT_LIMIT: u64 = 4 << 30;
@@ -308,6 +313,18 @@ impl Batch<'_> {
         start: impl Fn(&Unit) -> usize + Sync,
         decode: impl Fn(&mut Decoder<'_>, usize) -> Result<T> + Sync,
     ) -> Result<Vec<T>> {
+        let unit = |i| self.numbering.unit_of(i, &start);
+        self.decode_in(readers, count, unit, decode)
+    }
+
+    /// `unit` is the position of an item's unit, for errors.
+    fn decode_in<T: Send>(
+        &self,
+        readers: &mut [Reader],
+        count: usize,
+        unit: impl Fn(usize) -> usize + Sync,
+        decode: impl Fn(&mut Decoder<'_>, usize) -> Result<T> + Sync,
+    ) -> Result<Vec<T>> {
         let numbering = self.numbering;
         let mut out = Vec::with_capacity(count);
         let chunk = |reader: &mut Reader, chunk: usize| -> Result<Vec<T>> {
@@ -315,8 +332,7 @@ impl Batch<'_> {
             let mut decoder = Decoder { reader, numbering };
             (chunk * CHUNK..count.min((chunk + 1) * CHUNK))
                 .map(|i| {
-                    decode(&mut decoder, i)
-                        .wrap_err_with(|| context(self.units.start + numbering.unit_of(i, &start)))
+                    decode(&mut decoder, i).wrap_err_with(|| context(self.units.start + unit(i)))
                 })
                 .collect()
         };
@@ -350,8 +366,9 @@ fn context(unit: usize) -> String {
     format!("lower registry unit {unit}")
 }
 
-/// One certificate for `units`, which must lie in one partition of the registry.
-pub(crate) fn assemble(registry: &dyn Source, units: Range<usize>) -> Result<Certificate> {
+/// The distinct objects and rows of `units`, which must lie in one partition of the registry, and
+/// their declarations.
+fn number(registry: &dyn Source, units: Range<usize>) -> Result<(&Dag, Numbering, Boundary)> {
     ensure!(!units.is_empty(), "empty unit range");
     let size = registry.partition_size();
     ensure!(
@@ -391,57 +408,129 @@ pub(crate) fn assemble(registry: &dyn Source, units: Range<usize>) -> Result<Cer
                 .wrap_err_with(|| context(i))
         },
     )?;
+    Ok((dag, numbering, boundary))
+}
 
-    // The scanners hold pages of rows that were already decoded for an earlier unit.
-    drop(scanners);
+impl Batch<'_> {
+    fn stores(&self, readers: &mut [Reader]) -> Result<Stores> {
+        let sets = self.numbering.objects(Kind::AxiomSet).len();
+        Ok(Stores {
+            axiom_sets: self.decode(
+                readers,
+                sets,
+                |unit| unit.objects[Kind::AxiomSet as usize],
+                |decoder, i| decoder.axiom_set(i as Id),
+            )?,
+            levels: self.objects(readers, Kind::Level, |decoder, id| decoder.level(id))?,
+            level_arrays: self.objects(readers, Kind::LevelArray, |decoder, id| {
+                decoder.level_array(id)
+            })?,
+            expressions: self.objects(readers, Kind::Expression, |decoder, id| {
+                decoder.expression(id)
+            })?,
+            expression_arrays: self.objects(readers, Kind::ExpressionArray, |decoder, id| {
+                decoder.expression_array(id)
+            })?,
+        })
+    }
+
+    /// The rules at the given places of the certificate.
+    fn rules(
+        &self,
+        readers: &mut [Reader],
+        count: usize,
+        place: impl Fn(usize) -> usize + Sync,
+        templates: &Templates,
+        slots: &[Row<Slot>],
+    ) -> Result<Vec<RuleInstance>> {
+        let unit = |i| self.numbering.unit_of(place(i), |unit| unit.rules);
+        self.decode_in(readers, count, unit, |decoder, i| {
+            let base = self.numbering.units[unit(i)].base;
+            decoder.rule(self.numbering.rules[place(i)], base, templates, slots)
+        })
+    }
+}
+
+impl Boundary {
+    fn certificate(self, stores: Stores, rules: Vec<RuleInstance>) -> Certificate {
+        let mut imports: Vec<_> = self.imports.into_values().collect();
+        imports.sort_unstable_by_key(|import| import.slot);
+        Certificate {
+            stores,
+            slots: Store {
+                providers: 1,
+                rows: self.slots,
+            },
+            imports,
+            exports: self.exports,
+            rules,
+            boundary: None,
+        }
+    }
+}
+
+/// One certificate for `units`, which must lie in one partition of the registry.
+pub(crate) fn assemble(registry: &dyn Source, units: Range<usize>) -> Result<Certificate> {
+    let (dag, numbering, boundary) = number(registry, units.clone())?;
     let mut readers: Vec<_> = (0..workers()).map(|_| dag.reader()).collect();
-    let readers = &mut readers[..];
-    let templates = &Templates::new(dag);
     let batch = Batch {
         units,
         numbering: &numbering,
     };
-    let sets = numbering.objects(Kind::AxiomSet).len();
-    let stores = Stores {
-        axiom_sets: batch.decode(
-            readers,
-            sets,
-            |unit| unit.objects[Kind::AxiomSet as usize],
-            |decoder, i| decoder.axiom_set(i as Id),
-        )?,
-        levels: batch.objects(readers, Kind::Level, |decoder, id| decoder.level(id))?,
-        level_arrays: batch.objects(readers, Kind::LevelArray, |decoder, id| {
-            decoder.level_array(id)
-        })?,
-        expressions: batch.objects(readers, Kind::Expression, |decoder, id| {
-            decoder.expression(id)
-        })?,
-        expression_arrays: batch.objects(readers, Kind::ExpressionArray, |decoder, id| {
-            decoder.expression_array(id)
-        })?,
-    };
-    let rules = batch.decode(
-        readers,
+    let stores = batch.stores(&mut readers)?;
+    let rules = batch.rules(
+        &mut readers,
         numbering.rules.len(),
-        |unit| unit.rules,
-        |decoder, i| {
-            let unit = &numbering.units[numbering.unit_of(i, |unit| unit.rules)];
-            decoder.rule(numbering.rules[i], unit.base, templates, &boundary.slots)
-        },
+        |i| i,
+        &Templates::new(dag),
+        &boundary.slots,
     )?;
-    let mut imports: Vec<_> = boundary.imports.into_values().collect();
-    imports.sort_unstable_by_key(|import| import.slot);
-    Ok(Certificate {
-        stores,
-        slots: Store {
-            providers: 1,
-            rows: boundary.slots,
-        },
-        imports,
-        exports: boundary.exports,
-        rules,
-        boundary: None,
-    })
+    Ok(boundary.certificate(stores, rules))
+}
+
+/// The packed witness of the certificate for `units`, the dimensions of its tables and its number
+/// of rules. Only the few rules that the witness reads become certificate rows. `mark` is called with
+/// a distinct name after each phase.
+pub(crate) fn direct_marked(
+    registry: &dyn Source,
+    units: Range<usize>,
+    circuit: &KernelCircuit,
+    programs: &Programs,
+    vk: &MultiStarkVerifyingKey<SC>,
+    mut mark: impl FnMut(&'static str),
+) -> Result<(Dimensions, KernelInputs, u64)> {
+    let (dag, numbering, boundary) = number(registry, units.clone())?;
+    mark("number");
+    let count = numbering.rules.len() as u64;
+    let (packed, certificate) = {
+        let plans = direct::Plans::new(dag, programs);
+        let tables = table::Tables::load(dag, |shape| plans.is_direct(shape))?;
+        mark("load");
+        let context = direct::Context::new(dag, &tables, &numbering, &boundary.slots)?;
+        let (packed, kept) = direct::rules(&context, &plans, &units)?;
+        mark("direct_rules");
+        let mut readers: Vec<_> = (0..workers()).map(|_| dag.reader()).collect();
+        let batch = Batch {
+            units,
+            numbering: &numbering,
+        };
+        let stores = batch.stores(&mut readers)?;
+        mark("stores");
+        let rules = batch.rules(
+            &mut readers,
+            kept.len(),
+            |i| kept[i],
+            &Templates::new(dag),
+            &boundary.slots,
+        )?;
+        mark("other_rules");
+        (packed, boundary.certificate(stores, rules))
+    };
+    drop(numbering);
+    mark("release");
+    let (dimensions, inputs) =
+        compact::measure_direct(circuit, programs, certificate, packed, vk, mark)?;
+    Ok((dimensions, inputs, count))
 }
 
 #[cfg(test)]
