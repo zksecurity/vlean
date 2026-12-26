@@ -40,3 +40,49 @@ fn read_partitioned_phase_a() -> eyre::Result<()> {
     assert_eq!(second.symbol_unit(1)?, None);
     Ok(())
 }
+
+#[test]
+fn follow_while_recording() -> eyre::Result<()> {
+    use std::{fs, io::Write, time::Duration};
+    use vlean_dag::FollowingLibrary;
+    let bytes = include_bytes!("data/PhaseA-3.vreg");
+    let path = std::env::temp_dir().join(format!("vlean-follow-{}.vreg", std::process::id()));
+    let mut output = fs::File::create_new(&path)?;
+    // The writer initially reserves all table bytes, but not the checksum.
+    output.write_all(&bytes[..5720 - 32])?;
+    let reader = FollowingLibrary::open(&path, 1 << 20, Duration::ZERO)?;
+    assert_eq!((reader.units(), reader.partition_size()), (10, 3));
+    assert!(reader.partition(0).is_err());
+    output.write_all(&bytes[5720 - 32..5720])?;
+    assert_eq!(reader.partition(0)?.reader().unit_names(0)?, ["baseP"]);
+    assert!(reader.partition(1).is_err());
+    assert!(Library::open(&path, 1 << 20).is_err());
+    let last = bytes.len() - 32;
+    output.write_all(&bytes[5720..last])?;
+    assert_eq!(reader.partition(3)?.reader().unit_names(0)?, ["throughLet"]);
+    assert!(reader.partition(4).is_err());
+    assert!(reader.finish().is_err());
+    output.write_all(&bytes[last..])?;
+    let complete = Library::open(&path, 1 << 20)?;
+    assert_eq!(reader.finish()?, complete.checksum());
+    assert_eq!(reader.input_sha256(), complete.input_sha256());
+    for (i, dag) in complete.partitions().iter().enumerate() {
+        assert_eq!(reader.partition(i)?.checksum(), dag.checksum());
+    }
+    output.write_all(&[0])?;
+    assert!(reader.finish().is_err());
+    for position in [24, 5720 - 1, last] {
+        let mut bad = bytes.to_vec();
+        bad[position] ^= 1;
+        fs::write(&path, bad)?;
+        let reader = FollowingLibrary::open(&path, 1 << 20, Duration::ZERO)?;
+        if position == last {
+            assert!(reader.partition(3).is_ok());
+        } else {
+            assert!(reader.partition(0).is_err());
+        }
+        assert!(reader.finish().is_err());
+    }
+    fs::remove_file(path)?;
+    Ok(())
+}

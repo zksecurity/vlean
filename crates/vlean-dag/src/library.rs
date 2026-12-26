@@ -1,5 +1,8 @@
 //! A library is either one graph or a sequence of independent graphs.
 //! Only the directories need to stay resident while switching partitions.
+mod follow;
+pub use follow::FollowingLibrary;
+
 use crate::{directory::CHECKSUM, Dag, MAGIC};
 use eyre::{ensure, Result};
 use sha2::{Digest, Sha256};
