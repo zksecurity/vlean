@@ -1875,6 +1875,52 @@ mod tests {
     use super::*;
 
     #[test]
+    fn plain_rows_keep_their_order_across_parallel_chunks() -> Result<()> {
+        fn empty<T>() -> vlean_cert::Store<T> {
+            vlean_cert::Store {
+                providers: 1,
+                rows: vec![],
+            }
+        }
+        let cert = Certificate {
+            stores: vlean_cert::Stores {
+                expressions: empty(),
+                levels: empty(),
+                expression_arrays: empty(),
+                level_arrays: empty(),
+                axiom_sets: vec![],
+            },
+            slots: empty(),
+            imports: vec![],
+            exports: vec![],
+            rules: vec![],
+            boundary: None,
+        };
+        let hashes = Hashes::build(&cert)?;
+        let names = ["left", "right", "admission-span"];
+        let count = 3 * super::super::RULE_CHUNK + 5;
+        let rules: Vec<_> = (0..count)
+            .map(|i| vlean_cert::RuleInstance {
+                rule: names[i % names.len()].into(),
+                fields: vlean_cert::Fields::from_integers(&[("e", i as u64)], &[]),
+                rank: None,
+            })
+            .collect();
+        let mut witness = Witness::default();
+        witness.plain_rules(&rules, &hashes)?;
+        assert_eq!(witness.rows.len(), 2);
+        for (start, name) in names[..2].iter().enumerate() {
+            let rows = &witness.rows[&Key::from(*name)];
+            let indices = (start..count).step_by(names.len());
+            assert_eq!(rows.len(), indices.len());
+            for (i, source) in indices.enumerate() {
+                assert_eq!(input(rows.get(i), "e"), Some(F::from_usize(source)));
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn poseidon_rows_follow_distinct_canonical_input_prefixes() {
         let mut counts = interactions::LookupCounts::default();
         for (bus, input, output) in [
