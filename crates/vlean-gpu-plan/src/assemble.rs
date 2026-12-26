@@ -143,26 +143,81 @@ struct Numbering {
     /// The node of each certificate row.
     rules: Vec<u64>,
     units: Vec<Unit>,
-    /// The highest rank so far. The next unit is admitted above it.
-    base: u64,
+}
+
+/// The distinct rows of a batch, as in [`Numbering`].
+struct Rules {
+    ranks: Vec<u32>,
+    nodes: Vec<u64>,
+    /// The first row of each unit.
+    starts: Vec<usize>,
+}
+
+impl Rules {
+    /// Every unit gets its own rank interval. A repeated derivation keeps the rank of its first
+    /// occurrence, which is lower.
+    fn new(dag: &Dag, scans: &[Scan], bases: &[u64]) -> Result<Self> {
+        let mut rules = Self {
+            ranks: dense(dag.nodes())?,
+            nodes: Vec::new(),
+            starts: Vec::with_capacity(scans.len()),
+        };
+        for (unit, base) in scans.iter().zip(bases) {
+            rules.starts.push(rules.nodes.len());
+            for (&node, &rank) in unit.nodes.iter().zip(&unit.ranks) {
+                let known = &mut rules.ranks[node as usize];
+                if rank.relative() {
+                    *known = rank.0;
+                } else if *known == 0 {
+                    *known = Rank::new(rank.stored().map(|rank| rank + base), false).0;
+                } else {
+                    continue;
+                }
+                rules.nodes.push(node);
+            }
+        }
+        Ok(rules)
+    }
 }
 
 impl Numbering {
-    fn new(dag: &Dag) -> Result<Self> {
-        let ids = |kind| Ids::new(dag, kind);
+    /// `bases` has the rank above which each unit is admitted.
+    fn new(dag: &Dag, scans: &[Scan], bases: &[u64]) -> Result<Self> {
+        let kinds = [
+            Kind::Expression,
+            Kind::Level,
+            Kind::ExpressionArray,
+            Kind::LevelArray,
+            Kind::Slot,
+            Kind::AxiomSet,
+        ];
+        let objects = || {
+            let ids = kinds.into_par_iter().map(|kind| {
+                let mut ids = Ids::new(dag, kind)?;
+                let mut starts = Vec::with_capacity(scans.len());
+                for unit in scans {
+                    starts.push(ids.objects.len());
+                    let objects = &unit.objects[kind as usize];
+                    objects.iter().for_each(|&object| ids.assign(object));
+                }
+                Ok((ids, starts))
+            });
+            ids.collect::<Result<Vec<_>>>()
+        };
+        let (objects, rules) = join(objects, || Rules::new(dag, scans, bases));
+        let (ids, objects): (Vec<_>, Vec<_>) = objects?.into_iter().unzip();
+        let rules = rules?;
+        let units = bases.iter().zip(rules.starts).enumerate();
+        let units = units.map(|(i, (&base, rules))| Unit {
+            objects: std::array::from_fn(|kind| objects[kind][i]),
+            rules,
+            base,
+        });
         Ok(Self {
-            ids: [
-                ids(Kind::Expression)?,
-                ids(Kind::Level)?,
-                ids(Kind::ExpressionArray)?,
-                ids(Kind::LevelArray)?,
-                ids(Kind::Slot)?,
-                ids(Kind::AxiomSet)?,
-            ],
-            ranks: dense(dag.nodes())?,
-            rules: Vec::new(),
-            units: Vec::new(),
-            base: 0,
+            units: units.collect(),
+            ids: ids.try_into().ok().expect("one entry for each kind"),
+            ranks: rules.ranks,
+            rules: rules.nodes,
         })
     }
 
@@ -180,33 +235,6 @@ impl Numbering {
     /// The rank of a node of the batch.
     fn rank(&self, node: u64) -> Option<Rank> {
         self.ranks.get(node as usize).copied().map(Rank)
-    }
-
-    fn add(&mut self, unit: &Scan) -> Result<()> {
-        let base = self.base;
-        self.units.push(Unit {
-            objects: std::array::from_fn(|kind| self.ids[kind].objects.len()),
-            rules: self.rules.len(),
-            base,
-        });
-        for (ids, objects) in self.ids.iter_mut().zip(&unit.objects) {
-            objects.iter().for_each(|&object| ids.assign(object));
-        }
-        // Every unit gets its own rank interval. A repeated derivation keeps the rank of its
-        // first occurrence, which is lower.
-        self.base = shift(unit.last, base)?;
-        for (&node, &rank) in unit.nodes.iter().zip(&unit.ranks) {
-            let known = &mut self.ranks[node as usize];
-            if rank.relative() {
-                *known = rank.0;
-            } else if *known == 0 {
-                *known = Rank::new(rank.stored().map(|rank| rank + base), false).0;
-            } else {
-                continue;
-            }
-            self.rules.push(node);
-        }
-        Ok(())
     }
 
     /// The position in `units` of the one that first used an item.
@@ -480,12 +508,13 @@ fn number(
     units: Range<usize>,
     tables: &Tables,
 ) -> Result<(Numbering, Boundary)> {
-    let mut numbering = Numbering::new(dag)?;
-    let mut boundary = Boundary::default();
     let mut scanners = (0..workers().min(units.len()))
         .map(|_| Scanner::new(dag, tables))
         .collect::<Result<Vec<_>>>()?;
-    let mut reader = dag.reader();
+    let mut scans = Vec::with_capacity(units.len());
+    let mut bases = Vec::with_capacity(units.len());
+    // The highest rank so far. The next unit is admitted above it.
+    let mut last = 0;
     ordered(
         &mut scanners,
         units.len(),
@@ -495,21 +524,27 @@ fn number(
                 .wrap_err_with(|| context(units.start + i))
         },
         |unit| {
-            let base = numbering.base;
-            let i = units.start + numbering.units.len();
-            numbering
-                .add(&unit)
-                .and_then(|()| {
-                    let mut decoder = Decoder {
-                        reader: &mut reader,
-                        tables,
-                        numbering: &numbering,
-                    };
-                    boundary.add(&mut decoder, &unit, base)
-                })
-                .wrap_err_with(|| context(i))
+            bases.push(last);
+            last = shift(unit.last, last).wrap_err_with(|| context(units.start + scans.len()))?;
+            scans.push(unit);
+            Ok(())
         },
     )?;
+    drop(scanners);
+    let numbering = Numbering::new(dag, &scans, &bases)?;
+    let mut boundary = Boundary::default();
+    let mut decoder = Decoder {
+        reader: &mut dag.reader(),
+        tables,
+        numbering: &numbering,
+    };
+    for (i, (unit, &base)) in scans.iter().zip(&bases).enumerate() {
+        boundary
+            .add(&mut decoder, unit, base)
+            .wrap_err_with(|| context(units.start + i))?;
+    }
+    // Each one is several large allocations.
+    scans.into_par_iter().for_each(drop);
     Ok((numbering, boundary))
 }
 

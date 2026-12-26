@@ -6,7 +6,7 @@ use p3_field::PrimeField32;
 use rustc_hash::FxHashMap;
 use vlean_cert::{
     schema::{catalog, FieldType},
-    ArrayNode, AxiomSet, Certificate, ExprNode, Field, Id, LevelNode, Row, Store,
+    ArrayNode, AxiomSet, Certificate, ExprNode, Expression, Field, Id, LevelNode, Row, Store,
 };
 use vlean_hash::F;
 
@@ -232,7 +232,7 @@ pub fn certificate(mut cert: Certificate) -> Result<Certificate> {
     let la = pack(&mut cert.stores.level_arrays, 1, |_| 0)?;
     let sl = pack(&mut cert.slots, 1, |_| 0)?;
     let ax = pack_axiom_sets(&mut cert.stores.axiom_sets)?;
-    for row in &mut cert.stores.expressions.rows {
+    let remap_expression = |row: &mut Row<Expression>| -> Result<()> {
         use ExprNode::*;
         match &mut row.node.node {
             Bvar { .. } | Nat { .. } | Str { .. } => (),
@@ -262,7 +262,13 @@ pub fn certificate(mut cert: Certificate) -> Result<Certificate> {
                 remap(&ex, target)?;
             }
         }
-        remap(&ax, &mut row.node.ax)?;
+        remap(&ax, &mut row.node.ax)
+    };
+    // Report the first error in certificate order.
+    let expressions = cert.stores.expressions.rows.par_iter_mut();
+    let expressions = expressions.with_min_len(super::RULE_CHUNK);
+    if let Some(err) = expressions.find_map_first(|row| remap_expression(row).err()) {
+        return Err(err);
     }
     for row in &mut cert.stores.levels.rows {
         use LevelNode::*;
@@ -353,7 +359,6 @@ pub fn certificate(mut cert: Certificate) -> Result<Certificate> {
         }
         Ok(())
     };
-    // Report the first error in certificate order.
     let rules = cert.rules.par_iter_mut().with_min_len(super::RULE_CHUNK);
     if let Some(err) = rules.find_map_first(|rule| remap_rule(rule).err()) {
         return Err(err);
@@ -365,8 +370,8 @@ pub fn certificate(mut cert: Certificate) -> Result<Certificate> {
 mod tests {
     use super::*;
     use vlean_cert::{
-        schema::premise_rank_key, AxiomSet, Expression, ExpressionArray, Fields, Import, Level,
-        LevelArray, RuleInstance, Slot, SlotKind, SlotRole, Stores,
+        schema::premise_rank_key, AxiomSet, ExpressionArray, Fields, Import, Level, LevelArray,
+        RuleInstance, Slot, SlotKind, SlotRole, Stores,
     };
 
     const KINDS: u64 = 11;
