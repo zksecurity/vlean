@@ -169,11 +169,12 @@ impl Recursion {
         boundary: &Boundary<'_>,
         timings: &JobTimings,
     ) -> Result<Proof<SC>> {
+        let tables = timings.measure("boundary_trace", || link::traces(boundary))?;
         self.prove(0, index, key.proving_key(), timings, |device, caches| {
             let cache = Layer::cache(device, &mut caches[0], key.sub(), key.kernel(), || {
                 Ok(key.kernel_pin().cached_commit)
             })?;
-            link::proving_ctx_on(key, device, &cache, child, boundary)
+            link::proving_ctx_from_traces(key, device, &cache, child, tables)
         })
     }
 

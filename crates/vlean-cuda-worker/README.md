@@ -170,6 +170,13 @@ With `--stream`, the script compares the streamed and standalone publications by
 
 The worker emits JSON lines. `kernel_witness` measures host stages. `lookup_slots` reports the number of slots and bytes requested for each device lookup table, with a seed for each attempt. `device_witness` measures expansion and lookup assignment within upload. `poseidon_trace` and `range_trace` are part of upload. `cuda_kernel` and `cuda_recursion` report device allocations. Driver and pool reservations can raise the sampled VRAM peak. `cuda_run` covers the offline kernel stage, `cuda_stream` covers the combined planner and kernel stage and `cuda_recursion_run` covers recursion. Time the entire process to include CUDA startup.
 
+For Link jobs, `phase_seconds.boundary_trace` times the host construction of
+the statement, declaration paths and lookup requests. Independent paths are
+hashed in parallel and merged in import order. The `trace` phase includes
+recursive verifier trace generation, host preflight, uploads and device
+synchronization. Add both fields when comparing with earlier workers that
+included the boundary in `trace`. The `prove` phase starts after synchronization.
+
 Use `stream_proofs` to see whether the GPU worker is waiting on the planner. It reports the time to the first batch, the sum of waits between batches, the longest such gap and the final wait for the seal. These are elapsed times on the receiving thread. Sample GPU activity separately to distinguish device work from host preparation and verification. For a streamed run with `--publish`, time the whole command from a prebuilt registry to include publication.
 
 ## Multiple devices

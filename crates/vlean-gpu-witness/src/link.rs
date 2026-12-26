@@ -31,8 +31,28 @@ where
     SubCircuit: VerifierTraceGen<D::Backend, SC, D::Ctx>,
     <D::Backend as ProverBackend>::Matrix: Clone,
 {
+    proving_ctx_from_traces(key, device, cache, proof, trace::traces(boundary)?)
+}
+
+type HostTrace =
+    openvm_stark_backend::prover::AirProvingContext<openvm_cpu_backend::CpuBackend<SC>>;
+pub type BoundaryTraces = (HostTrace, [HostTrace; 5], Requests);
+
+/// As in [`proving_ctx_on`], the child proof must have been verified first.
+/// Separate host preparation so that the worker can time it independently.
+pub fn proving_ctx_from_traces<D: crate::RecursionDevice>(
+    key: &LinkKey,
+    device: &D,
+    cache: &CommittedTraceData<D::Backend>,
+    proof: &Proof<SC>,
+    tables: BoundaryTraces,
+) -> Result<ProvingContext<D::Backend>>
+where
+    SubCircuit: VerifierTraceGen<D::Backend, SC, D::Ctx>,
+    <D::Backend as ProverBackend>::Matrix: Clone,
+{
     use std::borrow::Borrow;
-    let (stmt, tables, mut req) = trace::traces(boundary)?;
+    let (stmt, tables, mut req) = tables;
     let row: &Statement<F> = stmt.common_main.values.as_slice().borrow();
     for (id, expected) in [
         (vlean_circuit::IMPORTS_AIR, row.imports),

@@ -1,14 +1,23 @@
 //! Ordered boundary witnesses and the corresponding verifier table requests.
-use eyre::{ensure, Result};
+use eyre::{ensure, eyre, Result};
 use openvm_cpu_backend::CpuBackend;
+use openvm_stark_backend::p3_maybe_rayon::prelude::*;
 use openvm_stark_backend::prover::AirProvingContext;
 use p3_field::{Field, PrimeCharacteristicRing};
 use p3_matrix::dense::RowMajorMatrix;
+use std::sync::LazyLock;
 use std::{array::from_fn, borrow::BorrowMut};
 use vlean_circuit::SC;
 use vlean_hash::F;
 use vlean_hash::{tag, Digest, ZERO};
 use vlean_link::{air::*, Level};
+
+// These are constants in the AIR. Computing them for every path level would
+// add a third permutation to each two-compression tree node.
+static CORE_START: LazyLock<Digest> = LazyLock::new(|| hash_start(tag::CORE));
+static NODE_START: LazyLock<Digest> = LazyLock::new(|| hash_start(tag::NODE));
+static LEAF_START: LazyLock<Digest> = LazyLock::new(|| hash_start(tag::LEAF));
+static EXPORT_NODE_START: LazyLock<Digest> = LazyLock::new(|| hash_start(tag::EXPORT_NODE));
 
 #[derive(Clone, Debug)]
 /// One occurrence in the kernel import fold. Duplicate cores keep their own paths.
@@ -84,10 +93,10 @@ struct ExportTree {
 impl ExportTree {
     fn build(&mut self, req: &mut Requests, i: usize, qs: &[[Digest; 3]]) -> (Digest, Digest) {
         if let &[[address, info, axioms]] = qs {
-            let first = req.hash(hash_start(tag::CORE), address);
+            let first = req.hash(*CORE_START, address);
             let second = req.hash(first, info);
             let k = req.hash(second, axioms);
-            let subject = req.hash(hash_start(tag::LEAF), k);
+            let subject = req.hash(*LEAF_START, k);
             *self.leaves.push() = LeafRow {
                 v: F::ONE,
                 i: F::from_usize(i),
@@ -105,9 +114,9 @@ impl ExportTree {
         let m = vlean_hash::largest_power_of_two_below(n);
         let (kl, sl) = self.build(req, i, &qs[..m]);
         let (kr, sr) = self.build(req, i + m, &qs[m..]);
-        let ki = req.hash(hash_start(tag::EXPORT_NODE), kl);
+        let ki = req.hash(*EXPORT_NODE_START, kl);
         let k = req.hash(ki, kr);
-        let si = req.hash(hash_start(tag::NODE), sl);
+        let si = req.hash(*NODE_START, sl);
         let subject = req.hash(si, sr);
         let e = m.ilog2() as usize;
         req.powers.push(e);
@@ -150,38 +159,82 @@ pub fn traces(boundary: &Boundary<'_>) -> Result<(Ctx, [Ctx; 5], Requests)> {
     );
     let path_rows = openings
         .iter()
-        .try_fold(0usize, |sum, o| sum.checked_add(o.path.len() + 1));
-    ensure!(
-        path_rows.is_some_and(|n| n <= 1 << 21),
-        "path table exceeds leaf preset"
-    );
+        .try_fold(0usize, |sum, o| sum.checked_add(o.path.len() + 1))
+        .filter(|&n| n <= 1 << 21)
+        .ok_or_else(|| eyre!("path table exceeds leaf preset"))?;
     let mut req = Requests::default();
     let mut items = Rows::new(ImportRow::<u8>::width());
     let mut paths = Rows::new(PathRow::<u8>::width());
     ensure!(anchor_path.len() <= 256, "anchor exceeds 256 levels");
     let total = F::from_usize(openings.len());
     let mut acc = req.hash(ZERO, header(tag::IMPORTS, total));
-    for (i, opening) in openings.iter().enumerate() {
-        let i = F::from_usize(i);
-        let d = opening.path.len();
-        ensure!(d <= 256, "path exceeds 256 levels");
-        let next_acc = req.hash(acc, opening.core);
-        let leaf = req.hash(hash_start(tag::LEAF), opening.core);
-        *items.push() = ImportRow {
-            item: F::ONE,
-            total,
-            end: F::ZERO,
-            i,
-            d: F::from_usize(d),
-            context,
-            acc,
-            core: opening.core,
-            next_acc,
-            leaf,
-            first: F::from_bool(i == F::ZERO),
-        };
-        acc = next_acc;
-        append_path(&mut paths, &mut req, i, leaf, context, &opening.path)?;
+    // The accumulator is sequential. Each opening path is independent. Keep
+    // the original order of rows and requests by collecting indexed chunks,
+    // then merging in order. Bound temporary storage even for very deep paths.
+    const CHUNK: usize = 64;
+    const WAVE: usize = 4096;
+    paths
+        .data
+        .reserve_exact(path_rows.next_power_of_two() * paths.width);
+    req.compress
+        .reserve_exact(2 * path_rows + export_payloads.len() * 8 + 4 * anchor_path.len() + 2);
+    req.bytes.reserve_exact(
+        path_rows - openings.len() + export_payloads.len() * 10 + anchor_path.len() + 3,
+    );
+    for (wave_index, wave) in openings.chunks(WAVE).enumerate() {
+        let chunks: Vec<_> = wave
+            .par_chunks(CHUNK)
+            .enumerate()
+            .map(|(chunk_index, chunk)| -> Result<_> {
+                let base = wave_index * WAVE + chunk_index * CHUNK;
+                let mut rows = Rows::new(PathRow::<u8>::width());
+                let mut requests = Requests::default();
+                let mut leaves = Vec::with_capacity(chunk.len());
+                for (offset, opening) in chunk.iter().enumerate() {
+                    ensure!(opening.path.len() <= 256, "path exceeds 256 levels");
+                    let leaf = requests.hash(*LEAF_START, opening.core);
+                    leaves.push(leaf);
+                    append_path(
+                        &mut rows,
+                        &mut requests,
+                        F::from_usize(base + offset),
+                        leaf,
+                        context,
+                        &opening.path,
+                    )?;
+                }
+                Ok((base, rows, requests, leaves))
+            })
+            .collect();
+        for chunk in chunks {
+            let (base, rows, requests, leaves) = chunk?;
+            paths.data.extend(rows.data);
+            req.bytes.extend(requests.bytes);
+            let mut hashes = requests.compress.into_iter();
+            for (offset, leaf) in leaves.into_iter().enumerate() {
+                let index = base + offset;
+                let opening = &openings[index];
+                let d = opening.path.len();
+                let next_acc = req.hash(acc, opening.core);
+                // One leaf and two compression inputs per level follow the fold.
+                req.compress.extend(hashes.by_ref().take(1 + 2 * d));
+                *items.push() = ImportRow {
+                    item: F::ONE,
+                    total,
+                    end: F::ZERO,
+                    i: F::from_usize(index),
+                    d: F::from_usize(d),
+                    context,
+                    acc,
+                    core: opening.core,
+                    next_acc,
+                    leaf,
+                    first: F::from_bool(index == 0),
+                };
+                acc = next_acc;
+            }
+            debug_assert_eq!(hashes.len(), 0);
+        }
     }
     let end: &mut ImportRow<F> = items.push();
     end.end = F::ONE;
@@ -202,7 +255,7 @@ pub fn traces(boundary: &Boundary<'_>) -> Result<(Ctx, [Ctx; 5], Requests)> {
     };
     let mut stmt = Rows::new(Statement::<u8>::width());
     let (inner, replacement) = if append {
-        let inner = req.hash(hash_start(tag::NODE), anchor);
+        let inner = req.hash(*NODE_START, anchor);
         (inner, req.hash(inner, subject))
     } else {
         (ZERO, subject)
@@ -246,7 +299,7 @@ fn order(level: &Level, current: Digest) -> (Digest, Digest) {
 }
 fn absorb(level: &Level, req: &mut Requests, current: Digest) -> (Digest, Digest) {
     let (left, right) = order(level, current);
-    let inner = req.hash(hash_start(tag::NODE), left);
+    let inner = req.hash(*NODE_START, left);
     (inner, req.hash(inner, right))
 }
 
