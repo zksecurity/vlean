@@ -2,13 +2,14 @@ use eyre::{bail, Result};
 use std::{
     fs::{self, File},
     path::{Path, PathBuf},
+    process::Command,
 };
 use vlean_gpu_plan::{plan, plan_stream, AcceptedBatch, Budget, Certificates, Plan, STACK};
 use vlean_record::Recorder;
 
 const BUDGET: Budget = Budget {
     device_mib: 8192,
-    host_mib: 8192,
+    host_mib: 16384,
 };
 
 struct Scratch(PathBuf);
@@ -57,7 +58,7 @@ fn batches_arrive_before_the_seal_and_match_the_finished_plan() -> Result<()> {
                 assert_eq!(accepted.index, seen.len());
                 assert_eq!(accepted.budget, BUDGET);
                 assert!(Plan::load(&dir).is_err(), "loaded an unsealed plan");
-                // The next batch is not planned yet.
+                // Lookahead must not publish the next boundary.
                 let boundaries = fs::read_dir(dir.join("boundaries"))?.count();
                 assert_eq!(boundaries, seen.len() + 1);
                 accepted.batch.with_boundary(&dir, |_| Ok(()))?;
@@ -80,6 +81,50 @@ fn batches_arrive_before_the_seal_and_match_the_finished_plan() -> Result<()> {
             for file in ["plan.json", "plan.sha256", "layout.json"] {
                 assert_eq!(fs::read(dir.join(file))?, fs::read(whole.join(file))?);
             }
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn prefetch_preserves_the_sealed_plan() -> Result<()> {
+    with_registry("prefetch", |temp, registry, export| {
+        // Use separate processes so the switch cannot leak into concurrent tests.
+        for enabled in ["0", "1"] {
+            let dir = temp.join(enabled);
+            let output = Command::new(env!("CARGO_BIN_EXE_vlean-gpu-plan"))
+                .env("VLEAN_GPU_PREFETCH", enabled)
+                .args(["plan", "--registry"])
+                .arg(registry)
+                .arg("--export")
+                .arg(export)
+                .arg("--output")
+                .arg(&dir)
+                .arg("--device-mib")
+                .arg(BUDGET.device_mib.to_string())
+                .arg("--host-mib")
+                .arg(BUDGET.host_mib.to_string())
+                .output()?;
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let log = String::from_utf8(output.stdout)?;
+            let report: serde_json::Value = serde_json::from_str(log.lines().last().unwrap())?;
+            assert_eq!(report["event"], "plan");
+            assert_eq!(report["batches"], 4);
+            assert_eq!(
+                report["phase_seconds"]["prefetch_wait"].is_number(),
+                enabled == "1"
+            );
+            Plan::load(&dir)?;
+        }
+        for file in ["plan.json", "layout.json", "plan.sha256"] {
+            assert_eq!(
+                fs::read(temp.join("0").join(file))?,
+                fs::read(temp.join("1").join(file))?
+            );
         }
         Ok(())
     })

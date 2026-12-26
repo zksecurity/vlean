@@ -82,6 +82,7 @@ jobs:
           --skip honest_full_debug_prove_verify
           --skip tests::proving::
           --skip link_pin_must_match_the_kernel_recorded_at_key_generation
+      - run: VLEAN_GPU_PREFETCH=1 cargo test -p vlean-gpu-plan --locked --test stream -- --skip prefetch_preserves_the_sealed_plan
       - run: >
           cargo test -p vlean-plan --lib --locked --
           --skip check_piece_prefixes_and_prunes_among_neighbouring_batches
