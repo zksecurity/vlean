@@ -166,6 +166,13 @@ fn a_lane_is_used_only_for_the_candidate_of_serial_planning() -> Result<()> {
             assert!(lane(full)?.take(full, published + 1).is_none());
             // Only a part of the partition would fit.
             assert!(lane(full - 1)?.take(full, published).is_none());
+            let mut skipped = lane(full - 1)?;
+            skipped.wait();
+            assert_eq!(skipped.reservation(100), 0);
+            let mut ready = lane(full)?;
+            ready.wait();
+            assert_eq!(ready.reservation(100), 50);
+            assert!(ready.take(full, published).is_some());
             // A cancelled lane ends with the scope.
             drop(lane(full)?);
 

@@ -23,10 +23,15 @@ pub(super) fn useful(dag: &Dag, capacity: u64) -> bool {
                 .div_ceil(64)
                 .saturating_mul(8),
         );
+    scratch <= scratch_limit(capacity)
+}
+
+fn scratch_limit(capacity: u64) -> u64 {
     // A partition containing thousands of large terms can exceed 768 MiB.
     // These buffers are released before assembly. Stay inside the half
-    // planning reservation used by prefetch, with a 2 GiB ceiling.
-    scratch <= capacity.saturating_mul(2).clamp(1 << 20, 2 << 30)
+    // planning reservation used by prefetch. Budget two of its seven bytes
+    // per cell for the scan to leave room for the reader and row counters.
+    capacity.saturating_mul(2).clamp(1 << 20, 2 << 30)
 }
 
 fn padded_cells(rows: &[u64], kernel: &Kernel) -> u64 {
@@ -113,6 +118,13 @@ pub(super) fn select(rows: &mut Rows, kernel: &Kernel, capacity: u64) -> Result<
 mod tests {
     use super::*;
     use vlean_record::Recorder;
+
+    #[test]
+    fn scratch_budget_is_bounded_even_for_unusual_device_sizes() {
+        assert_eq!(scratch_limit(1), 1 << 20);
+        assert_eq!(scratch_limit(100_000_000), 200_000_000);
+        assert_eq!(scratch_limit(u64::MAX), 2 << 30);
+    }
 
     #[test]
     fn forecast_keeps_whole_units_and_the_exact_row_counts() -> Result<()> {

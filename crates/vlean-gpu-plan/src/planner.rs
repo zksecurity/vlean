@@ -1034,7 +1034,7 @@ impl<'i> Planner<'_, 'i> {
             self.make_room(cut.shape, &mut lane);
             let planned = lane.as_ref().is_some_and(|lane| lane.starts_at(end));
             let planning = self.inputs.kernel.planning_mib(self.inputs.budget);
-            let planning = lane.as_ref().map_or(0, |_| planning);
+            let planning = lane.as_mut().map_or(0, |lane| lane.reservation(planning));
             if end < units && !planned && self.can_prefetch(&cut, planning) {
                 prefetched = Some(self.accept_and_prefetch(start, cut, planning)?);
             } else {

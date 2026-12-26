@@ -50,6 +50,23 @@ impl<'s> Lane<'s> {
         self.start == start
     }
 
+    /// Before prefetching, collect a finished lane. Its scan, assembly
+    /// buffers and replay have gone away. The next handoff still reserves
+    /// both full lanes since it may open a new one.
+    pub fn reservation(&mut self, planning: u64) -> u64 {
+        if let Some(thread) = &self.thread {
+            if !thread.is_finished() {
+                return planning;
+            }
+            self.wait();
+        }
+        if self.first.is_some() {
+            planning / 2
+        } else {
+            0
+        }
+    }
+
     /// Nothing runs after this. Only the certificate and the packed rows are left.
     pub fn wait(&mut self) {
         if let Some(thread) = self.thread.take() {
