@@ -168,23 +168,30 @@ impl Recorder {
         let mut totals = Stats::default();
         // Keep the installed declaration prefix. Rebuilding it from the start
         // of the export for every partition would be quadratic.
-        let mut pools: Vec<Vec<_>> = pools
+        let counters = schedule::Counters::split(&pools);
+        let mut pools: Vec<_> = pools
             .into_iter()
-            .map(|size| (0..size).map(|_| self.worker()).collect())
+            .zip(counters)
+            .map(|(size, counters)| Pool {
+                workers: (0..size).map(|_| self.worker()).collect(),
+                counters,
+            })
             .collect();
         let shares = pools.len() as u64;
         let setup = Setup {
             dir,
             index_bytes: index_bytes / shares,
             shares,
+            // A partition starting while another pool holds a large certificate
+            // must not subtract those live rows from its allowance twice.
+            shared_pressure: (shares > 1).then(|| pressure(headroom_bytes())),
             verbose: std::env::var_os("VLEAN_RECORD_PROGRESS").is_some(),
         };
-        let record = |pool: &mut [Recorder], file, range: Range<usize>, stop: &AtomicBool| {
-            let active = pool.len().min(range.len());
+        let record = |pool: &mut Pool, file, range: Range<usize>, stop: &AtomicBool| {
             if setup.verbose {
                 eprintln!("Recording units {}..{} of {count}", range.start, range.end);
             }
-            Self::record_partition(&mut pool[..active], file, range, &setup, stop)
+            Self::record_partition(pool, file, range, &setup, stop)
         };
         if let [pool] = &mut pools[..] {
             let stop = AtomicBool::new(false);
@@ -250,24 +257,26 @@ impl Recorder {
 
     /// Returns nothing if `stop` was set before all units were recorded.
     fn record_partition(
-        pool: &mut [Recorder],
+        pool: &mut Pool,
         file: std::fs::File,
         units: Range<usize>,
         setup: &Setup<'_>,
         stop: &AtomicBool,
     ) -> Result<Option<Stats>> {
-        let workers = pool.len();
         let count = units.len();
+        let workers = pool.workers.len().min(count);
+        let counters = pool.counters.clone();
+        let pool = &mut pool.workers[..workers];
         let input = pool[0].input_sha256;
         // Size the resident index for 40% of available memory. Use one fifth
         // for active certificates at an estimated 2 KiB per live row. This is
         // backpressure between admissions, never a limit on an individual term.
-        // Partitions recorded at the same time divide what is available.
-        let bytes = crate::memory_headroom_mib()
-            .unwrap_or(1024)
-            .saturating_mul(1 << 20)
-            / setup.shares;
-        let interner = intern::Interner::new(setup.dir, setup.index_bytes.min(bytes / 5 * 2))?;
+        // Split index space between pools, but count live rows across all pools.
+        let bytes = headroom_bytes();
+        let interner = intern::Interner::new(
+            setup.dir,
+            setup.index_bytes.min(bytes / setup.shares / 5 * 2),
+        )?;
         // With a single recording worker the calling thread would otherwise
         // sit idle until layout. Let it index the preceding unit, as in the
         // original streaming exporter. Keep a live counter for each queued
@@ -281,8 +290,12 @@ impl Recorder {
             && std::thread::available_parallelism().is_ok_and(|n| n.get() > 1);
         let queue = schedule::Schedule::new(
             count,
-            if overlap { QUEUED + 2 } else { workers },
-            (bytes / 5 / 2048) as usize,
+            if overlap {
+                schedule::Counters::split(&[QUEUED + 2]).remove(0)
+            } else {
+                counters
+            },
+            setup.shared_pressure.unwrap_or_else(|| pressure(bytes)),
             setup.verbose,
         );
         let run = |recorder: &mut Recorder,
@@ -376,6 +389,21 @@ impl Recorder {
     }
 }
 
+fn headroom_bytes() -> u64 {
+    crate::memory_headroom_mib()
+        .unwrap_or(1024)
+        .saturating_mul(1 << 20)
+}
+
+fn pressure(bytes: u64) -> usize {
+    (bytes / 5 / 2048) as usize
+}
+
+struct Pool {
+    workers: Vec<Recorder>,
+    counters: schedule::Counters,
+}
+
 /// What all partitions of an export have in common.
 struct Setup<'a> {
     /// The directory for scratch files.
@@ -384,6 +412,7 @@ struct Setup<'a> {
     index_bytes: u64,
     /// The number of partitions that are recorded at a time.
     shares: u64,
+    shared_pressure: Option<usize>,
     verbose: bool,
 }
 

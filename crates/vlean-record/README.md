@@ -79,9 +79,11 @@ VLEAN_RECORD_PARTITION_JOBS=4 VLEAN_RECORD_PROGRESS=1 \
 
 The default is one pool. The number of pools cannot exceed the number of
 workers or partitions. Each pool keeps its installed declaration prefix and
-takes the next available partition. The index budget and the allowance for
-active certificates are divided across the pools. These allowances do not
-limit the size of an individual declaration.
+takes the next available partition. Pools split the index budget and share the
+allowance for active certificates. Each worker reports its live row count
+every 4,096 rows. A pool processing a large unit can use spare capacity from
+other pools. At the shared threshold all pools delay new admissions until
+enough active work finishes. The allowance does not limit an individual unit.
 
 Each pool stages its graph in an unnamed file alongside the output. At most
 twice the pool count of partitions can be in progress or awaiting append.
@@ -152,6 +154,8 @@ reports total slot bytes (`slots`) and anonymous slot bytes (`slots_in_ram`).
 
 The scheduler delays new admissions when the estimated memory of active
 certificates reaches 20% of the starting headroom, using 2 KiB per live row.
+Multiple pools sample this headroom once before recording. A single pool
+resamples it at the start of each partition.
 This estimate does not cap total memory. Units already running may grow, and
 a single large declaration must still fit. Reduce the worker count if several
 large declarations compete for memory. Leave room on disk for concurrent

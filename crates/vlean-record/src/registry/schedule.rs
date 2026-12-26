@@ -4,7 +4,7 @@ use std::{
     collections::BTreeSet,
     sync::{
         atomic::{AtomicUsize, Ordering::Relaxed},
-        Condvar, Mutex,
+        Arc, Condvar, Mutex,
     },
     time::{Duration, Instant},
 };
@@ -14,9 +14,41 @@ use std::{
 #[derive(Default)]
 struct Live(AtomicUsize);
 
+/// Each pool owns a disjoint range of counters. Admission looks at all of
+/// them so a large declaration can use memory that other pools have left free.
+#[derive(Clone)]
+pub(super) struct Counters {
+    live: Arc<[Live]>,
+    first: usize,
+    len: usize,
+}
+
+impl Counters {
+    pub fn split(sizes: &[usize]) -> Vec<Self> {
+        let n: usize = sizes.iter().sum();
+        let live: Arc<[Live]> = (0..n).map(|_| Live::default()).collect();
+        let mut first = 0;
+        sizes
+            .iter()
+            .map(|&len| {
+                let group = Self {
+                    live: live.clone(),
+                    first,
+                    len,
+                };
+                first += len;
+                group
+            })
+            .collect()
+    }
+    fn busy(&self) -> usize {
+        self.live.iter().map(|n| n.0.load(Relaxed)).sum()
+    }
+}
+
 pub(super) struct Schedule {
     count: usize,
-    live: Vec<Live>,
+    counters: Counters,
     pressure: usize,
     progress: Mutex<Progress>,
     changed: Condvar,
@@ -31,6 +63,8 @@ struct Progress {
     occurrences: u64,
     elapsed: [Duration; 4],
     paused: Duration,
+    #[cfg(test)]
+    waited: bool,
 }
 
 /// In-flight declaration. Dropping an unfinished job cancels dispatch, even
@@ -43,10 +77,10 @@ pub(super) struct Job<'a> {
 }
 
 impl Schedule {
-    pub fn new(count: usize, workers: usize, pressure: usize, verbose: bool) -> Self {
+    pub fn new(count: usize, counters: Counters, pressure: usize, verbose: bool) -> Self {
         Self {
             count,
-            live: (0..workers).map(|_| Live::default()).collect(),
+            counters,
             pressure: pressure.max(1),
             progress: Mutex::default(),
             changed: Condvar::new(),
@@ -55,10 +89,10 @@ impl Schedule {
     }
 
     pub fn take(&self, worker: usize) -> Option<Job<'_>> {
+        assert!(worker < self.counters.len);
         let mut p = self.progress.lock().unwrap();
         while p.next < self.count {
-            let busy = self.live.iter().map(|n| n.0.load(Relaxed)).sum::<usize>();
-            if busy < self.pressure {
+            if self.counters.busy() < self.pressure {
                 let unit = p.next;
                 p.next += 1;
                 if self.start.is_some() {
@@ -67,12 +101,25 @@ impl Schedule {
                 return Some(Job {
                     queue: self,
                     unit,
-                    live: &self.live[worker].0,
+                    live: &self.counters.live[self.counters.first + worker].0,
                     finished: false,
                 });
             }
             let start = Instant::now();
-            p = self.changed.wait(p).unwrap();
+            #[cfg(test)]
+            {
+                p.waited = true;
+            }
+            // Only local completions notify this queue. When several pools
+            // share the budget, also recheck after progress in another pool.
+            p = if self.counters.len == self.counters.live.len() {
+                self.changed.wait(p).unwrap()
+            } else {
+                self.changed
+                    .wait_timeout(p, Duration::from_millis(25))
+                    .unwrap()
+                    .0
+            };
             p.paused += start.elapsed();
         }
         None
@@ -107,6 +154,7 @@ impl Job<'_> {
 impl Drop for Job<'_> {
     fn drop(&mut self) {
         if !self.finished {
+            self.live.store(0, Relaxed);
             let mut p = self.queue.progress.lock().unwrap();
             p.next = self.queue.count;
             self.queue.changed.notify_all();
@@ -119,8 +167,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn pools_borrow_unused_capacity_and_release_it_on_cancellation() {
+        let mut counters = Counters::split(&[2, 1]);
+        let b = Schedule::new(2, counters.pop().unwrap(), 10, false);
+        let a = Schedule::new(3, counters.pop().unwrap(), 10, false);
+        let first = a.take(0).unwrap();
+        first.live.store(7, Relaxed); // Larger than half, below the shared limit.
+        let second = a.take(1).unwrap();
+        second.live.store(2, Relaxed);
+        let other = b.take(0).unwrap();
+        other.live.store(4, Relaxed);
+        second.complete(2, Default::default());
+        assert_eq!(a.counters.busy(), 11);
+        std::thread::scope(|scope| {
+            let next = scope.spawn(|| {
+                let job = a.take(1).unwrap();
+                assert_eq!(a.counters.busy(), 7);
+                job.complete(1, Default::default());
+            });
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !a.progress.lock().unwrap().waited {
+                assert!(Instant::now() < deadline);
+                std::thread::yield_now();
+            }
+            drop(other);
+            next.join().unwrap();
+        });
+        first.complete(7, Default::default());
+        assert_eq!(b.counters.busy(), 0);
+        assert!(b.take(0).is_none());
+    }
+
+    #[test]
     fn dropping_a_job_cancels_waiters() {
-        let queue = Schedule::new(4, 2, 1, false);
+        let queue = Schedule::new(4, Counters::split(&[2]).remove(0), 1, false);
         let job = queue.take(0).unwrap();
         job.live.store(5, Relaxed);
         std::thread::scope(|s| {
@@ -133,14 +213,14 @@ mod tests {
 
     #[test]
     fn pressure_only_delays_dispatch() {
-        let queue = Schedule::new(3, 2, 1, false);
+        let queue = Schedule::new(3, Counters::split(&[2]).remove(0), 1, false);
         let job = queue.take(0).unwrap();
         job.live.store(10, Relaxed);
         std::thread::scope(|s| {
             let other = s.spawn(|| {
                 let next = queue.take(1).unwrap();
                 assert_eq!(next.unit, 1);
-                assert_eq!(queue.live[0].0.load(Relaxed), 0);
+                assert_eq!(queue.counters.live[0].0.load(Relaxed), 0);
                 next.complete(5, Default::default());
             });
             job.complete(10, Default::default());
