@@ -5,12 +5,12 @@ See the [build and run instructions](../crates/vlean-cuda-worker/README.md) and 
 ## Pipeline
 
 1. **Record.** The shared `vlean-record` producer writes the registry of derivations, roots and partitions. The GPU planner checks the digest of the original NDJSON export.
-2. **Plan.** `vlean-gpu-plan` chooses contiguous ranges of whole admission units, numbers each distinct registry row in order, decodes those rows in parallel, writes boundary openings and by default replays the chosen certificates. It builds a tree of Link and Join jobs. A plan starts at the empty root and covers the export. An oversized unit, unsupported input or missing dependency stops the plan.
+2. **Plan.** `vlean-gpu-plan` chooses contiguous ranges of whole admission units, numbers each distinct registry row in order, decodes those rows in parallel, writes boundary openings and by default replays the chosen certificates. It builds a tree of Link and Join jobs. A plan starts at the empty root or an authenticated base publication and accounts for every declaration in the export. An oversized unit, unsupported input or missing dependency stops the plan.
 3. **Generate witnesses.** `vlean-gpu-witness` normalizes IDs, computes digests and creates compact rows and records on the host. For a streamed run it retains the compact rows of accepted candidates and packs those directly. A batch produces a matrix of field elements for each active AIR and its public values. Matrix dimensions, AIR indices, lookup multiplicities, rotations and padding are fixed by the circuit.
 4. **Prove.** `vlean-cuda-worker` uploads packed row inputs, record indices and values, then generates all active kernel matrices on CUDA. It runs the OpenVM CUDA prover for K, Link, J0 and J, keeping the key and child commitments resident for each active stage. It checks the kernel pin, planned shapes and public values. Every proof must verify on the host before the worker publishes it to the cache.
 5. **Publish.** The GPU planner checks the original export, reconstructs the publication and authenticates the final proof with the local verifier. The CPU CLI can independently check claims against the strict publication.
 
-The CPU CLI, planner, witness generator, circuit definitions, keys and verifier are unchanged from the base branch. Neither GPU binary depends on `vlean-plan` or `vlean-prove` at runtime. The GPU planner's test suite uses `vlean-prove` as an independent witness oracle. The CPU CLI has no CUDA dependency.
+The GPU worker targets the same circuit definitions and verification keys as the CPU prover. Neither GPU binary depends on `vlean-plan` or `vlean-prove` at runtime. The GPU planner's test suite uses `vlean-prove` as an independent witness oracle. The CPU CLI has no CUDA dependency.
 
 ### Overlap recording and proving
 
@@ -252,7 +252,48 @@ We estimated distinct rules in each of 177 partitions of 4,096 units using archi
 
 Multiplying measured wall time by 5.67 billion divided by the summed batch row counts gives 1.76 hours from the 39,326-declaration sample, 1.89 hours from the 37,738-declaration sample and 1.81 hours from the 16,476-declaration sample with tiled launches. These runs used one planner with an 84 GiB device budget. They assume comparable table mix, input throughput and cut retries, and that every unit fits. The original 39,326-declaration run at that budget took 145.11 s. With parallel witness preparation and early publication it took 141.56 s, of which 23.71 s were K proving calls. Time through the K stage increased from 122.05 to 129.00 s, partly offsetting the publication gain. These are single runs before the smaller parallel row buffers in `f91297531`. The two larger samples share many dependencies. This extrapolation does not establish a completion time or feasibility for the whole library.
 
+## Published examples
+
+The [Mathlib publication](../examples/mathlib/) and [original compact RH claim](../examples/riemann-hypothesis/)
+come from two consecutive runs on 26 December 2026. These are single measurements with fresh
+kernel proofs. The previous runs below used different batch layouts and have different roots.
+
+| Run | New declarations | Partitions | K proofs | Links proved during K | Recording through publication |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Empty tree to full Mathlib, including Init and Std | 739,452 | 177 | 368 | 264 | 2,546.34 s |
+| Mathlib to original compact RH | 38,906 | 200 | 217 | 214 | 1,507.31 s |
+
+The two clocks total **1 h 07 min 34 s** before rounding the individual measurements.
+Each starts with the uncompressed export and includes import, recording, overlapping
+planning and proving, recursive aggregation, self-checks and publication. Provisioning,
+transfer, decompression, opening claims and independent verification are separate.
+After transfer, a local CPU aggregation joined the two publications in about 34 s so
+the compact RH claim can be checked from the empty root.
+
+The host had one RTX PRO 6000 Blackwell Workstation Edition (97,887 MiB, 600 W,
+driver 615.71.09), an EPYC 9654 with a quota of 92.16 logical CPUs, and 550 GiB
+of NVMe space. The instance rate including storage was $2.058/hour. The two
+production clocks cost about $2.32 at that rate, excluding network charges.
+
+Both runs used 72 shared recording workers, four planning jobs, 28 Rayon threads,
+jemalloc and 32 MiB CUDA allocation pages.
+The Mathlib run used 12 recording pools, 4,096 units per partition and device/host
+budgets of 90,000/332,800 MiB. The RH run used 16 pools, 192 selected units per
+partition and 97,700/345,088 MiB. Both used the streaming launcher with
+`--no-certificates`, direct DAG lowering, DAG sizing, fast planning, prefetch,
+early Link proving, retained import openings and early publication preparation.
+
+The fixed CPU CLI at `57d906b56` accepted 17 Mathlib addresses from the empty root
+with strict publication checking against the export. This took 951.12 s and ran
+alongside RH recording. Of the original compact export's 209,316 declarations,
+170,410 matched the new Mathlib tree. The remaining 38,906 were checked against
+the extension. The aggregated claim passed the archived RH challenge comparator
+from the empty root. Both checks allowed only `propext`, `Quot.sound` and
+`Classical.choice`. Wrong-address controls failed as expected.
+
 ## Full Mathlib on one RTX PRO 6000
+
+This earlier baseline predates the shared recording workers and early Links.
 
 The complete Lean 4.36 export included dependencies such as Init and Std.
 It contained 739,452 declarations in 722,128 admission units. We started at
@@ -401,6 +442,8 @@ GPU count alone leaves a substantial host bottleneck. This measurement used one 
 distribute K and Link proofs while the same plan is being built.
 
 ## Original compact RH extension
+
+This earlier run used the baseline Mathlib publication.
 
 The Lean 4.36 export of the original compact proof (archived as
 `grh-lean` revision `13a36bd`) has uncompressed SHA-256

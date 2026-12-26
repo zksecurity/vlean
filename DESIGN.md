@@ -91,15 +91,12 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
   Lean 3, has no delta rule (definitions are inlined), no universe polymorphism, no quotients, and
   no reuse across proofs. Reported coverage: 14.1% of sampled Mathlib theorems. It validates the
   derivation-checking idea and shows what a non-compositional design costs.
-- **Ix** (Argument Computer). A Lean 4 kernel in-circuit with content-addressed constants, on
-  Plonky3 with FRI. It re-runs the kernel's `infer`/`whnf`/`defeq` as memoised functions in a DSL
-  (Aiur). Reported: all of Mathlib proven in 78 shards. It is the closest existing system.
 - **Independent kernels**: `lean4lean` (Lean, with a formal typing judgment), `nanoda_lib` (Rust),
   and the `lean-kernel-arena` test suite. These are the references for rules and for testing.
 
-How vlean differs: it checks a certificate instead of re-running the algorithm, so only the
-successful derivation is proven and none of the kernel's failed heuristics; it runs on the audited
-OpenVM stack with its recursion circuit; and its accumulator makes proven sets composable.
+VLean checks a certificate of the successful derivation. The proof omits failed kernel
+heuristics. VLean uses the OpenVM recursion circuit and an accumulator so that proofs
+of different sets of declarations can be composed.
 
 ### 3.3 Lean kernel facts that shape the design
 
@@ -4316,7 +4313,6 @@ others are drafting choices and can be revisited without that care.
 - openvm v2.1.0, commit `df4e8c5`: https://github.com/openvm-org/openvm
   (`crates/recursion`, `crates/continuations`, `docs/vocs/docs/pages/specs/architecture/continuations.mdx`)
 - zkPi: https://eprint.iacr.org/2024/267
-- Ix: https://github.com/argumentcomputer/ix
 - lean4lean: https://github.com/digama0/lean4lean
 - nanoda_lib: https://github.com/ammkrn/nanoda_lib
 - lean4export: https://github.com/leanprover/lean4export
@@ -4342,7 +4338,6 @@ Revisions the facts about other projects in this document were read from (not pi
 | ammkrn/nanoda_lib | `0da9f98` |
 | leanprover/lean-kernel-arena | `ee0dec2` |
 | leanprover/lean4checker | `91a7f0e` |
-| argumentcomputer/ix | `bdd4304` |
 
 ## Appendix C. Glossary
 
