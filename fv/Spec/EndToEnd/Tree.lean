@@ -103,11 +103,6 @@ inductive Tree where
   | unary (key : Kind) (cache : Digest) (w : Witness) (child : Tree)
   | binary (key : Kind) (cache : Digest) (w : Witness) (left right : Tree)
 
-def Tree.nodes : Tree → Nat
-  | .other .. | .kernel _ => 1
-  | .unary _ _ _ a => 1 + a.nodes
-  | .binary _ _ _ a b => 1 + a.nodes + b.nodes
-
 noncomputable def checkParent (cs : Circuits) (pub : Public) (key : Kind)
     (cache : Digest) (w : Witness) (children : List Export) :
     OracleComp forwardSpec (Option Export) := do

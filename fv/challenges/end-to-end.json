@@ -2,7 +2,8 @@
   "challenge_module": "Proof.EndToEnd.Reference.Challenge",
   "solution_module": "Proof.EndToEnd.Static.Validated",
   "theorem_names": [
-    "VLean.EndToEnd.production_sound"
+    "VLean.EndToEnd.production_sound",
+    "VLean.EndToEnd.production_sound_sum"
   ],
   "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
 }

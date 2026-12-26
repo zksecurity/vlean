@@ -3,7 +3,8 @@ Soundness from the empty accumulator, after recursive knowledge extraction.
 After seeing public setup and querying the sampled permutation in either
 direction, the prover outputs a claim, a finite witness tree and an opening.
 It wins if verification accepts within budget and the chosen theorem and
-its statement dependencies have no joint model. This is an unproved goal.
+its statement dependencies have no joint model. The only budget counts
+distinct permutation pairs across the entire run.
 
 Read checkTree in EndToEnd/Tree for the extraction assumptions and SWIRL
 checks, and EndToEnd/Oracle for the shared random permutation. The remaining
@@ -132,56 +133,49 @@ noncomputable def verify (sys : System) (pub : Public) (a : Answer) :
   let some root ← openRoot pub ⟨address, info, allowed⟩ a.opening | return false
   return values == (Roots.mk pub.empty root).values
 
-/-- Fix the limits before sampling. Rechecking a subtree charges another
-tree occurrence but exposes no new permutation pairs. -/
-structure Budget where
-  nodes : Nat
-  pairs : Nat
-
 /-- All phases share the same permutation and private query log. Only the
 prover sees inverse answers. Every failure gives none without resampling. -/
-noncomputable def experiment (sys : System) (a : Prover) (b : Budget)
+noncomputable def experiment (sys : System) (a : Prover)
     (p : Equiv.Perm Block) : Run (Option Claim) := do
   let some pub ← simulateQ (forward p) (prepare sys) | return none
   let answer ← simulateQ (proverOracle p) (a pub)
-  unless answer.tree.nodes ≤ b.nodes do return none
   unless ← simulateQ (forward p) (verify sys pub answer) do return none
   return some answer.claim
 
-/-- Return exactly the accepted claim, or none. The final budget check
-includes setup, prover, claim encoding, circuit providers and opening. -/
-noncomputable def game (sys : System) (a : Prover) (b : Budget) : ProbComp (Option Claim) :=
+/-- Fix the distinct pair budget before sampling. All finite witness trees are
+eligible. Rechecking a subtree exposes no new pairs. The final count includes
+setup, prover, claim encoding, circuit providers and opening. -/
+noncomputable def game (sys : System) (a : Prover) (q : Nat) : ProbComp (Option Claim) :=
   letI := SampleableType.ofFintype (Equiv.Perm Block)
   do
     let p ← uniformSample (Equiv.Perm Block)
-    let (result, seen) ← (experiment sys a b p).run ∅
-    return if seen.card ≤ b.pairs then result else none
+    let (result, seen) ← (experiment sys a p).run ∅
+    return if seen.card ≤ q then result else none
 
 def N : Nat := 2013265921 ^ 8
 
-/-- Provisional target for a zero or repeated feed-forward digest. At i prior
-pairs there are at most i + 1 targets and at most N hits per target in either
-direction. It remains to show these events suffice for all layers, including
-well-founded decoding in K, and to prove the probability bound. -/
+/-- Bound the probability of a zero or repeated feed-forward digest.
+After i distinct pairs, at most i + 1 digests are forbidden. Each accounts
+for at most N of the remaining N² - i answers in either direction. -/
 noncomputable def errorBound (q : Nat) : ℝ≥0∞ :=
   min 1 (∑ i ∈ Finset.range (min q (N * N)), ((i + 1) * N : ℝ≥0∞) / ↑(N * N - i))
 
 /-- Adaptive soundness. Measure one event across all possible claims the
 prover may choose. Model existence is a property of the accepted output,
-never a computation by the verifier. The ideal permutation bound depends
-only on distinct pairs. The node cap limits the extracted tree, with no
-per-node extraction error here. Always rejecting satisfies this goal. -/
+never a computation by the verifier. This sum bound implies the linear
+guarantee q / 2^124 for every q. The game begins after extraction and
+charges no extraction error. Always rejecting satisfies this goal. -/
 def Soundness (sys : System) : Prop :=
   letI : MeasurableSpace (Option Claim) := ⊤
-  ∀ (V : Type u) [ConLeche.SetTheory V] (a : Prover) (b : Budget),
-    𝒟[game sys a b] {result | ∃ c, result = some c ∧ ¬ HasModel V c} ≤ errorBound b.pairs
+  ∀ (V : Type u) [ConLeche.SetTheory V] (a : Prover) (q : Nat),
+    𝒟[game sys a q] {result | ∃ c, result = some c ∧ ¬ HasModel V c} ≤ errorBound q
 
 /-- Separate sanity check for the eventual instantiation, never a premise of
 soundness. Some satisfiable request can pass with a nontrivial budget. -/
 def Nonvacuous (sys : System) : Prop :=
   letI : MeasurableSpace (Option Claim) := ⊤
-  ∃ (c : Claim) (a : Prover) (b : Budget),
+  ∃ (c : Claim) (a : Prover) (q : Nat),
     (∀ (V : Type u) [ConLeche.SetTheory V], HasModel V c) ∧
-    errorBound b.pairs < 1 ∧ 0 < 𝒟[game sys a b] {some c}
+    errorBound q < 1 ∧ 0 < 𝒟[game sys a q] {some c}
 
 end VLean.EndToEnd

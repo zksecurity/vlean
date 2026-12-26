@@ -231,7 +231,7 @@ j0_reference = Path("Proof/J0/Reference")
 j0_challenge = "Proof.J0.Reference.Challenge"
 e2e_challenge = "Proof.EndToEnd.Reference.Challenge"
 e2e_solution = "Proof.EndToEnd.Static.Validated"
-e2e_theorems = ["VLean.EndToEnd.production_sound"]
+e2e_theorems = ["VLean.EndToEnd.production_sound", "VLean.EndToEnd.production_sound_sum"]
 for path, cfg in configs.items():
     require(set(cfg) == {"challenge_module", "solution_module", "theorem_names", "permitted_axioms"},
             f"{path}: unexpected challenge configuration keys")
@@ -242,7 +242,7 @@ for path, cfg in configs.items():
     elif path.stem == "end-to-end":
         require(module == e2e_challenge and cfg["solution_module"] == e2e_solution
                 and cfg["theorem_names"] == e2e_theorems,
-                "Expected the closed production soundness theorem")
+                "Expected the linear and sum bounds for production soundness")
     else:
         require(module in modules, f"{path}: expected a module under Spec.")
     require(cfg["solution_module"].startswith("Proof."), f"{path}: solution_module must start with Proof.")
@@ -1728,6 +1728,7 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.FamilySoundness.NestedPublicContextFold.admits_slotType",
         ],
         "Proof.EndToEnd.QueryBound": [
+            "VLean.EndToEnd.checkTree_replay",
             "VLean.EndToEnd.errorBound_le_closed",
             "VLean.EndToEnd.errorBound_ge_triangular",
             "VLean.EndToEnd.errorBound_le_linear_of_cap",
@@ -7195,8 +7196,16 @@ example : StaticChecks.load.isSome = true → ∃ sys, production = some sys ∧
 universe u
 open VLean.EndToEnd in
 example : StaticChecks.load.isSome = true := StaticChecks.validated
+open scoped ENNReal in
 open VLean.EndToEnd in
-example : ∃ sys, production = some sys ∧ Soundness.{u} sys := production_sound.{u}
+example :
+    ∃ sys, production = some sys ∧
+      ∀ (V : Type u) [ConLeche.SetTheory V] (a : Prover) (q : Nat),
+        letI : MeasurableSpace (Option Claim) := ⊤
+        𝒟[game sys a q] {result | ∃ c, result = some c ∧ ¬ HasModel V c} ≤ (q : ℝ≥0∞) / 2 ^ 124 :=
+  production_sound.{u}
+open VLean.EndToEnd in
+example : ∃ sys, production = some sys ∧ Soundness.{u} sys := production_sound_sum.{u}
 #guard VLean.EndToEnd.certifiedProduction.{0}.isSome
 
 run_cmd do
