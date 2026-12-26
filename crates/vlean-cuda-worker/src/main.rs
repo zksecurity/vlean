@@ -291,6 +291,7 @@ impl Device {
 }
 
 struct Stream {
+    stream_links: bool,
     certificates: vlean_gpu_plan::Certificates,
     previous: Option<PathBuf>,
     publication: Option<PathBuf>,
@@ -395,6 +396,8 @@ fn prove(
             inputs,
             &keys,
             check,
+            #[cfg(feature = "cuda-recursion")]
+            peak.clone(),
             |index, traces, timings, uploaded| {
                 device.prove(index, traces, timings, &generators, uploaded)
             },
@@ -507,6 +510,11 @@ fn parse(args: &[std::ffi::OsString]) -> Result<Command> {
                 Ok("0") | Err(std::env::VarError::NotPresent) => certificates,
                 _ => return Err(eyre!("VLEAN_GPU_DIRECT must be 0 or 1")),
             };
+            let stream_links = match std::env::var("VLEAN_GPU_STREAM_LINKS").as_deref() {
+                Ok("0") | Err(std::env::VarError::NotPresent) => false,
+                Ok("1") => true,
+                _ => return Err(eyre!("VLEAN_GPU_STREAM_LINKS must be 0 or 1")),
+            };
             let (publication, rest) = match rest {
                 [head @ .., flag, path] if flag == "--publish" => {
                     let output = PathBuf::from(path);
@@ -540,6 +548,7 @@ fn parse(args: &[std::ffi::OsString]) -> Result<Command> {
                 (0, 1),
                 true,
                 Some(Stream {
+                    stream_links,
                     certificates,
                     previous,
                     publication,

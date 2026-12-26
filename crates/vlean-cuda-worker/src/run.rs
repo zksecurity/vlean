@@ -1,5 +1,7 @@
 //! GPU plan execution. Keep one device context for the run, but keep the
 //! plan, proof checks and atomic cache writes on the host.
+mod idle;
+
 use eyre::{ensure, eyre, Result, WrapErr};
 use openvm_stark_backend::{
     codec::Encode, keygen::types::MultiStarkProvingKey, proof::Proof, StarkEngine,
@@ -185,7 +187,7 @@ fn job(
     let seconds = start.elapsed().as_secs_f64() + t.prepared_seconds.get();
     println!(
         "{}",
-        json!({"event":"job","stage":stage,"index":index,"created":created,
+        json!({"event":if stage == "stream_link" { "stream_link" } else { "job" },"stage":stage,"index":index,"created":created,
         "success":true,"phase_seconds":phase_seconds,"seconds":seconds})
     );
     Ok(Summary {
@@ -288,6 +290,7 @@ impl KernelRun {
         inputs: &crate::Stream,
         keys: &KernelKeys,
         check: bool,
+        #[cfg(feature = "cuda-recursion")] peak: std::sync::Arc<crate::PhasePeaks>,
         mut prove: impl FnMut(
             usize,
             Witness,
@@ -350,8 +353,37 @@ impl KernelRun {
             let mut between_batches = 0.0;
             let mut longest_gap = 0.0_f64;
             let mut waiting = Instant::now();
+            let mut idle = idle::Idle::default();
+            #[cfg(feature = "cuda-recursion")]
+            let mut early = None;
             let result = (|| -> Result<()> {
-                for (accepted, guard, mut release) in recv {
+                // Drop the receiver on every error before joining a blocked sender.
+                let recv = recv;
+                loop {
+                    let busy = idle.busy;
+                    let available = if inputs.stream_links { done.len() } else { 0 };
+                    let next = idle.receive(&recv, available, |index| -> Result<()> {
+                        #[cfg(feature = "cuda-recursion")]
+                        {
+                            if early.is_none() {
+                                fs::create_dir(root.join("links"))?;
+                                let key = vlean_link::LinkKey::new(std::sync::Arc::new(
+                                    keys.pk.get_vk(),
+                                ))?;
+                                let vk = key.proving_key().get_vk();
+                                early =
+                                    Some((key, vk, crate::recursion::Recursion::new(peak.clone())));
+                            }
+                            let (link, vk, prover) = early.as_mut().unwrap();
+                            prove_link(root, index, &done[index], link, vk, prover, "stream_link")
+                        }
+                        #[cfg(not(feature = "cuda-recursion"))]
+                        unreachable!("streaming needs cuda-recursion (link {index})")
+                    })?;
+                    waiting += idle.busy - busy;
+                    let Some((accepted, guard, mut release)) = next else {
+                        break;
+                    };
                     let gap = waiting.elapsed().as_secs_f64();
                     if done.is_empty() {
                         first_batch = gap;
@@ -463,6 +495,7 @@ impl KernelRun {
             println!(
                 "{}",
                 json!({"event":"stream_proofs","proved":done.len()-reused,"reused":reused,
+                    "early_links":idle.completed,"early_link_seconds":idle.busy.as_secs_f64(),
                     "first_batch_seconds":first_batch, "between_batches_seconds":between_batches,
                     "longest_gap_seconds":longest_gap, "seal_wait_seconds":waiting.elapsed().as_secs_f64()})
             );
@@ -724,10 +757,64 @@ impl KernelRun {
     }
 }
 
+// Before sealing and after sealing use exactly the same proof checks.
+// A speculative link is just a cache entry, verified again under the sealed plan.
+#[cfg(feature = "cuda-recursion")]
+fn prove_link(
+    dir: &Path,
+    index: usize,
+    b: &Batch,
+    link: &vlean_link::LinkKey,
+    vk: &Vk,
+    prover: &mut crate::recursion::Recursion,
+    stage: &str,
+) -> Result<()> {
+    use p3_field::PrimeCharacteristicRing;
+    let dest = Plan::link_proof(dir, index);
+    let before = vlean_hash::from_u32s(b.before);
+    let after = vlean_hash::from_u32s(b.after);
+    let pin = link.kernel_pin();
+    let mut meta = [vlean_hash::F::ZERO; 66];
+    meta[1..9].copy_from_slice(&pin.cached_commit);
+    meta[9..17].copy_from_slice(&pin.vk_pre_hash);
+    let roots = [before, after].concat();
+    job(
+        stage,
+        index,
+        &dest,
+        vk,
+        |p| {
+            ensure!(
+                p.public_values.first().is_some_and(|v| v == &meta)
+                    && p.public_values.get(1) == Some(&roots),
+                "link statement"
+            );
+            ensure!(
+                p.trace_vdata
+                    .get(3)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|t| t.cached_commitments.as_slice() == [pin.cached_commit]),
+                "link cache"
+            );
+            verify(vk, p)
+        },
+        |t| {
+            let child = t.measure("input_read", || {
+                read(link.kernel(), &Plan::kernel_proof(dir, b))
+            })?;
+            t.measure("native_check", || verify(link.kernel(), &child))?;
+            b.with_boundary(dir, |boundary| {
+                prover.link(index, link, &child, boundary, t)
+            })
+        },
+    )
+    .wrap_err_with(|| format!("link {index}"))?;
+    Ok(())
+}
+
 #[cfg(feature = "cuda-recursion")]
 impl KernelRun {
     pub fn prove_recursion(&self, prover: &mut crate::recursion::Recursion) -> Result<()> {
-        use p3_field::PrimeCharacteristicRing;
         use std::sync::Arc;
         use vlean_gpu_witness::Mode;
         use vlean_link::LinkKey;
@@ -757,51 +844,13 @@ impl KernelRun {
         let plan = &self.plan;
         let dir = &self.root;
         for (i, node) in plan.nodes.iter().enumerate() {
-            let dest = plan.node_proof(dir, i);
             let vk = keys[node.layer as usize];
-            let before = vlean_hash::from_u32s(node.before);
-            let after = vlean_hash::from_u32s(node.after);
             if let Some(index) = node.batch {
-                let b = &plan.batches[index];
-                let pin = link.kernel_pin();
-                let mut meta = [vlean_hash::F::ZERO; 66];
-                meta[1..9].copy_from_slice(&pin.cached_commit);
-                meta[9..17].copy_from_slice(&pin.vk_pre_hash);
-                let roots = [before, after].concat();
-                job(
-                    "link",
-                    index,
-                    &dest,
-                    vk,
-                    |p| {
-                        ensure!(
-                            p.public_values.first().is_some_and(|v| v == &meta)
-                                && p.public_values.get(1) == Some(&roots),
-                            "link statement"
-                        );
-                        ensure!(
-                            p.trace_vdata
-                                .get(3)
-                                .and_then(Option::as_ref)
-                                .is_some_and(
-                                    |t| t.cached_commitments.as_slice() == [pin.cached_commit]
-                                ),
-                            "link cache"
-                        );
-                        verify(vk, p)
-                    },
-                    |t| {
-                        let child = t.measure("input_read", || {
-                            read(link.kernel(), &Plan::kernel_proof(dir, b))
-                        })?;
-                        t.measure("native_check", || verify(link.kernel(), &child))?;
-                        b.with_boundary(dir, |boundary| {
-                            prover.link(index, &link, &child, boundary, t)
-                        })
-                    },
-                )
-                .wrap_err_with(|| format!("link {index}"))?;
+                prove_link(dir, index, &plan.batches[index], &link, vk, prover, "link")?;
             } else {
+                let dest = plan.node_proof(dir, i);
+                let before = vlean_hash::from_u32s(node.before);
+                let after = vlean_hash::from_u32s(node.after);
                 let key = if node.layer == 1 { &first } else { &recursive };
                 job(
                     "join",

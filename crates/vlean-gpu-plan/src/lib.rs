@@ -248,10 +248,15 @@ impl Plan {
         dir.join("kernel").join(format!("{}.proof", batch.key))
     }
 
+    /// A link can be cached as soon as its batch has been proved.
+    pub fn link_proof(dir: &Path, batch: usize) -> PathBuf {
+        dir.join("links").join(format!("{batch}.proof"))
+    }
+
     /// The proof file of a link or a join.
     pub fn node_proof(&self, dir: &Path, node: usize) -> PathBuf {
         match self.nodes[node].batch {
-            Some(batch) => dir.join("links").join(format!("{batch}.proof")),
+            Some(batch) => Self::link_proof(dir, batch),
             None => dir.join("joins").join(format!("{node}.proof")),
         }
     }

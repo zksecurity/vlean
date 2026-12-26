@@ -37,6 +37,8 @@ def check(args, directory):
     env = os.environ.copy()
     if args.early_publication:
         env["VLEAN_GPU_EARLY_PUBLICATION"] = "1"
+    if args.stream_links:
+        env["VLEAN_GPU_STREAM_LINKS"] = "1"
     if args.check_traces:
         env["VLEAN_GPU_EXPAND"] = "1"
         env["VLEAN_CHECK_DEVICE_TRACE"] = "1"
@@ -77,6 +79,7 @@ def check(args, directory):
         checked = []
         proved = []
         waits = []
+        early_links = []
         for line in log.read_text().splitlines():
             if not line.startswith("{"):
                 continue
@@ -87,6 +90,14 @@ def check(args, directory):
                 openings.append(event["declarations"])
             if event.get("event") == "device_witness" and event["checked"]:
                 checked.append(event["index"])
+            if event.get("event") == "stream_link":
+                index = event["index"]
+                require(args.stream and fresh and env.get("VLEAN_GPU_STREAM_LINKS") == "1"
+                        and event["success"] and event["created"] and ("kernel", index) in seen
+                        and index == len(early_links) and ("link", index) not in seen,
+                        f"Unexpected early Link {event}")
+                early_links.append(index)
+                created.add(expected["link", index])
             if event.get("event") != "job":
                 continue
             key = event["stage"], event["index"]
@@ -103,6 +114,8 @@ def check(args, directory):
             require(len(waits) == 1, "Missing or duplicate stream timing")
             timings = waits[0]
             require(timings["proved"] == len(proved)
+                    and timings.get("early_links", 0) == len(early_links)
+                    and timings.get("early_link_seconds", 0) >= 0
                     and timings["proved"] + timings["reused"] == len(plan["batches"])
                     and timings["first_batch_seconds"] >= 0
                     and timings["seal_wait_seconds"] >= 0
@@ -174,6 +187,8 @@ def main():
                         help="Pass certificates to the prover while planning, then resume offline")
     parser.add_argument("--early-publication", action="store_true",
                         help="Resolve openings during kernel proving and compare to offline publication")
+    parser.add_argument("--stream-links", action="store_true",
+                        help="Use idle kernel time for Links and check their reuse after sealing")
     parser.add_argument("--no-certificates", action="store_true",
                         help="Stream without storing certificates and test proof-only resume")
     parser.add_argument("--check-traces", action="store_true",
@@ -184,6 +199,8 @@ def main():
     args = parser.parse_args()
     if args.early_publication and not args.stream:
         parser.error("--early-publication requires --stream")
+    if args.stream_links and not args.stream:
+        parser.error("--stream-links requires --stream")
     if args.no_certificates and (not args.stream or args.check_repair):
         parser.error("--no-certificates requires --stream and is incompatible with --check-repair")
     if args.output:

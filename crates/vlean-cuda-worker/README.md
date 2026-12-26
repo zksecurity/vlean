@@ -222,7 +222,22 @@ recursive verifier trace generation, host preflight, uploads and device
 synchronization. Add both fields when comparing with earlier workers that
 included the boundary in `trace`. The `prove` phase starts after synchronization.
 
-Use `stream_proofs` to see whether the GPU worker is waiting on the planner. It reports the time to the first batch, the sum of waits between batches, the longest such gap and the final wait for the seal. These are elapsed times on the receiving thread. Sample GPU activity separately to distinguish device work from host preparation and verification. For a streamed run with `--publish`, time the whole command from a prebuilt registry to include publication.
+Use `stream_proofs` to see whether the GPU worker is waiting on the planner. It reports the time to the first batch, the sum of waits between batches, the longest such gap and the final wait for the seal. These are elapsed times on the receiving thread, excluding time spent on early Links. Sample GPU activity separately to distinguish device work from host preparation and verification. For a streamed run with `--publish`, time the whole command from a prebuilt registry to include publication.
+
+With `--stream`, set `VLEAN_GPU_STREAM_LINKS=1` to use gaps between kernel
+batches for Link proofs. The worker checks for a ready kernel before each
+Link. A kernel that arrives during a Link waits until it finishes. The
+worker verifies and caches each early proof, then checks it again against
+the sealed plan before using it. Joins and publication still require the
+seal. Leave the option off (the default) if there is little idle time or
+memory is tight. The extra Link key and device allocations can coexist
+with the kernel prover and are outside the planner's memory estimates.
+
+Each early proof emits a `stream_link` event. The `stream_proofs` event
+reports their count as `early_links` and total time, including key setup,
+as `early_link_seconds`. The usual post-seal `job` event for a reused Link
+has `created: false`. Use `--stream --stream-links` with the smoke test
+to check this path.
 
 ## Multiple devices
 
