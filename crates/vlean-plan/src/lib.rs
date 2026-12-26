@@ -11,7 +11,7 @@ pub mod workflow;
 use eyre::{ensure, OptionExt, Result};
 pub use select::{
     estimate_plan, plan, plan_selected, plan_selected_in, plan_selected_timed, records, Budget,
-    Coverage, Mode, PlanTimings, Record, Selection, StoreRows, WorkerLimit,
+    Coverage, LayoutPolicy, Mode, PlanTimings, Record, Selection, StoreRows, WorkerLimit,
 };
 use serde::{Deserialize, Serialize};
 use tree::{Arena, Subtree};
@@ -60,6 +60,8 @@ pub struct ProofNode {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Plan {
     pub budget: Budget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) layout: Option<LayoutPolicy>,
     #[serde(default)]
     pub estimated_singleton_rows: u64,
     pub manifest: Manifest,
@@ -210,6 +212,7 @@ impl Assembly {
             root: initial,
             plan: Plan {
                 budget,
+                layout: None,
                 estimated_singleton_rows: 0,
                 manifest,
                 batches: Vec::new(),

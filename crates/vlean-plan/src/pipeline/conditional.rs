@@ -1,6 +1,10 @@
-//! Run-local speculation for ordinary kernels. Only placement can adopt a proof.
-use super::{certificates, commitments, jobs, BatchJob, Id, Job, KernelProof};
-use crate::{cut::KernelShape, Budget, Words};
+//! Run-local speculation for whole kernels. Only placement can adopt a proof.
+use super::{certificates, commitments, jobs, speculation::Disk, BatchJob, Id, Job, KernelProof};
+use crate::{
+    cut::KernelShape,
+    select::{choose_layout, LayoutTier},
+    Budget, LayoutPolicy, Words,
+};
 use eyre::{ensure, Result};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -13,9 +17,12 @@ use vlean_hash as h;
 pub(crate) const CONDITIONAL_DIRECTORY: &str = "conditional-kernels";
 pub(super) const STAGE: &str = "conditional-kernel";
 pub(super) const SLOTS: usize = 8;
-pub(super) const STAGED_BYTES: u64 = 1 << 30;
-const PROOF_BYTES: u64 = 64 << 20;
-const DISK_HEADROOM: u64 = 1 << 30;
+pub(super) const PROOF_BYTES: u64 = 64 << 20;
+pub(super) const LEGACY_STAGED_BYTES: u64 = 1 << 30;
+
+pub(super) fn legacy_headroom(run: &Path) -> bool {
+    crate::select::storage_headroom(run).is_some_and(|b| b >= (1 << 30) + LEGACY_STAGED_BYTES)
+}
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) struct Offer {
@@ -23,7 +30,7 @@ pub(super) struct Offer {
     pub(super) job: Descriptor,
 }
 
-/// Whole ordinary certificates only. Cut pieces keep their archive and
+/// Whole certificates only. Cut pieces keep their archive and
 /// occurrence validation on the placed path.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) struct Descriptor {
@@ -31,6 +38,12 @@ pub(super) struct Descriptor {
     pub(super) rows: u64,
     pub(super) shape: KernelShape,
     budget: Budget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    layout: Option<LayoutPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) tier: Option<LayoutTier>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    indices: Vec<usize>,
     roots: [Words; 2],
     binding: [u8; 32],
     verifier: Words,
@@ -61,14 +74,42 @@ impl Descriptor {
             self.shape.interaction_slots > 0 && self.shape.gkr_leaves.is_power_of_two(),
             "conditional trace shape"
         );
-        self.budget.check_shape(self.shape)
+        self.effective_budget()?.check_shape(self.shape)
     }
 
-    pub(super) fn uses_budget(&self, budget: Budget) -> bool {
-        self.budget.rows == budget.rows && self.budget.memory_mib == budget.memory_mib
+    pub(super) fn uses_layout(&self, budget: Budget, layout: Option<LayoutPolicy>) -> bool {
+        self.budget == budget && self.layout == layout
     }
 
-    pub(super) fn reservation(&self) -> u64 {
+    pub(super) fn effective_budget(&self) -> Result<Budget> {
+        let Some(policy) = self.layout else {
+            ensure!(
+                self.tier.is_none() && self.indices.is_empty(),
+                "unexpected legacy conditional layout"
+            );
+            return Ok(self.budget);
+        };
+        policy.validate(self.budget)?;
+        ensure!(
+            !self.indices.is_empty(),
+            "missing conditional admission units"
+        );
+        let tier = choose_layout(
+            self.indices.len(),
+            false,
+            self.rows,
+            self.shape,
+            self.budget,
+            self.layout,
+        )?;
+        ensure!(
+            self.tier == Some(tier),
+            "conditional tier differs from the measured layout"
+        );
+        Ok(tier.budget(self.budget, self.layout))
+    }
+
+    pub(super) fn legacy_reservation(&self) -> u64 {
         self.bytes.saturating_add(PROOF_BYTES + 4096)
     }
 
@@ -84,7 +125,9 @@ impl Descriptor {
         job.piece.is_none()
             && self.key == job.key
             && self.roots == [job.import_root, job.export_root]
-            && self.uses_budget(job.budget)
+            && self.uses_layout(job.budget, job.layout)
+            && self.tier == job.tier
+            && (self.layout.is_none() || self.indices == job.indices)
             && self.rows == job.rows
             && Some(self.shape) == job.kernel_shape
             && certificates::open_check(&job.certificate_path(run))
@@ -112,10 +155,6 @@ pub(super) fn scratch_matches(run: &Path, tracked: usize) -> bool {
     }
 }
 
-pub(super) fn has_disk(run: &Path) -> bool {
-    crate::select::storage_headroom(run).is_some_and(|b| b >= DISK_HEADROOM + STAGED_BYTES)
-}
-
 pub(super) struct Staged {
     dir: PathBuf,
     pub(super) id: Id,
@@ -135,6 +174,7 @@ impl Staged {
     }
 
     pub(super) fn adopt(&self, run: &Path, placed: &BatchJob) -> Result<()> {
+        let _disk = Disk::lock(run)?;
         let dest = placed.kernel_path(run);
         fs::create_dir_all(dest.parent().unwrap())?;
         // The worker completed, checked both public commitments and verified
@@ -147,6 +187,8 @@ impl Staged {
 
 impl Drop for Staged {
     fn drop(&mut self) {
+        let run = self.dir.parent().unwrap().parent().unwrap();
+        let _disk = Disk::lock(run);
         if let Err(error) = certificates::Candidates::discard(&self.dir) {
             eprintln!("cannot discard conditional kernel scratch: {error:#}");
         }
@@ -154,10 +196,19 @@ impl Drop for Staged {
 }
 
 impl Offer {
-    pub(super) fn stage(&self, run: &Path, ticket: usize) -> Result<Staged> {
+    pub(super) fn stage(&self, run: &Path, ticket: usize) -> Result<Option<Staged>> {
+        self.stage_with_link(run, ticket, |source, dest| fs::hard_link(source, dest))
+    }
+
+    fn stage_with_link(
+        &self,
+        run: &Path,
+        ticket: usize,
+        link: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+    ) -> Result<Option<Staged>> {
         self.job.validate(run)?;
         ensure!(
-            self.recording.len() == 64 && self.recording.bytes().all(|b| b.is_ascii_hexdigit()),
+            certificates::is_key(&self.recording),
             "invalid recording checkpoint key"
         );
         let version: String = self
@@ -171,10 +222,20 @@ impl Offer {
             .join(version)
             .join(&self.recording)
             .join(format!("{}.bin", self.job.key));
+        let disk = Disk::lock(run)?;
         ensure!(
             self.job.matches_check(&certificates::open_check(&source)?),
             "conditional certificate sidecar changed"
         );
+        let witness = fs::symlink_metadata(&source)?;
+        ensure!(
+            witness.is_file() && witness.len() == self.job.bytes,
+            "invalid conditional witness"
+        );
+        let descriptor = serde_json::to_vec(&self.job)?;
+        if !disk.can_stage(&witness, descriptor.len() as u64)? {
+            return Ok(None);
+        }
         let dir = slot(run, ticket);
         fs::create_dir_all(root(run))?;
         fs::create_dir(&dir)?;
@@ -182,16 +243,19 @@ impl Offer {
             let dest = dir.join("certificate.bin");
             // Keep the witness alive while the planner moves on, refills or
             // prunes its checkpoints. A hard-link failure drops this offer.
-            fs::hard_link(source, &dest)?;
+            link(&source, &dest)?;
             let meta = fs::symlink_metadata(&dest)?;
             ensure!(
-                meta.is_file() && meta.len() == self.job.bytes,
+                meta.is_file()
+                    && meta.dev() == witness.dev()
+                    && meta.ino() == witness.ino()
+                    && meta.len() == witness.len(),
                 "invalid staged witness"
             );
             Ok((jobs::json(&dir, &self.job)?, meta))
         })();
         match result {
-            Ok((id, witness)) => Ok(Staged { dir, id, witness }),
+            Ok((id, witness)) => Ok(Some(Staged { dir, id, witness })),
             Err(error) => {
                 certificates::Candidates::discard(&dir)?;
                 Err(error)
@@ -201,7 +265,7 @@ impl Offer {
 }
 
 impl certificates::Candidates {
-    /// Offer a checked ordinary recording while its eventual placement is
+    /// Offer a checked whole recording while its eventual placement is
     /// unknown. Invoke at recorder completion, before readiness or refill.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn offer_kernel(
@@ -209,6 +273,7 @@ impl certificates::Candidates {
         indices: &[usize],
         cap: u64,
         budget: Budget,
+        layout: Option<LayoutPolicy>,
         imports: &[Words],
         exports: &[Words],
         rows: u64,
@@ -240,6 +305,9 @@ impl certificates::Candidates {
             if check.key != key || check.rows != rows {
                 return Ok(None);
             }
+            let tier = layout
+                .map(|_| choose_layout(indices.len(), false, rows, shape, budget, layout))
+                .transpose()?;
             Ok(Some(Offer {
                 recording: dir.file_name().unwrap().to_string_lossy().into_owned(),
                 job: Descriptor {
@@ -247,6 +315,9 @@ impl certificates::Candidates {
                     rows,
                     shape,
                     budget,
+                    layout,
+                    tier,
+                    indices: layout.map_or_else(Vec::new, |_| indices.to_vec()),
                     roots: [h::to_u32s(&a), h::to_u32s(&b)],
                     binding,
                     verifier,
@@ -268,8 +339,15 @@ pub(super) fn worker(run: &Path, ticket: usize, mib: u64, id: &Id, timings: &Job
     let dir = slot(run, ticket);
     let job: Descriptor = timings.measure("descriptor_read", || id.read(&dir))?;
     job.validate(run)?;
+    let binding = crate::workflow::read_binding(run)?
+        .ok_or_else(|| eyre::eyre!("missing conditional run policy"))?;
     ensure!(
-        mib > 0 && mib <= job.budget.memory_mib,
+        job.uses_layout(binding.ceiling(), binding.layout),
+        "conditional job policy differs from the run"
+    );
+    let budget = job.effective_budget()?;
+    ensure!(
+        mib > 0 && mib <= budget.memory_mib,
         "conditional scope outside plan budget"
     );
     ensure!(
@@ -278,7 +356,7 @@ pub(super) fn worker(run: &Path, ticket: usize, mib: u64, id: &Id, timings: &Job
     );
     let proof = KernelProof {
         roots: job.roots,
-        budget: job.budget,
+        budget,
         shape: Some(job.shape),
         verifier: Some(job.verifier),
         max_bytes: PROOF_BYTES,
@@ -314,8 +392,18 @@ mod tests {
         }
         let _cleanup = Cleanup(run.clone());
 
-        let binding = [33; 32];
-        fs::write(run.join("binding.json"), binding)?;
+        let budget = Budget {
+            rows: 256,
+            memory_mib: 4096,
+        };
+        let binding = serde_json::to_vec(&serde_json::json!({
+            "software": "fixture",
+            "export": "fixture",
+            "initial": vlean_verify::wire::Hex::empty(),
+            "rows": budget.rows,
+            "memory_mib": budget.memory_mib,
+        }))?;
+        fs::write(run.join("binding.json"), &binding)?;
         let binding = Sha256::digest(binding).into();
         let cache = certificates::Candidates::new(&run)?;
         let export =
@@ -324,17 +412,21 @@ mod tests {
         let checked = vlean_refcheck::check(&cert)?;
         let roots = [checked.import_chain, checked.export_root];
         let key = certificates::key(&h::from_u32s(roots[0]), &h::from_u32s(roots[1]));
-        let budget = Budget {
-            rows: 256,
-            memory_mib: 4096,
-        };
         let costs = crate::cut::KernelCosts::new();
         let shape = costs.measure(&cert)?.shape().unwrap();
         let rows = cert.rules.len() as u64;
         let checkpoint = cache.recording(&[0], budget.rows);
-        cache.write_at(&checkpoint, &key, &cert);
+        cache.write_at(&checkpoint, &key, &cert)?;
+        cache.remember_recording(&[0], budget.rows, Some(&key), &"checked fixture");
         let path = checkpoint.join(format!("{key}.bin"));
         let check = certificates::open_check(&path)?;
+        let recording_bytes = check.bytes
+            + fs::metadata(path.with_extension("check"))?.len()
+            + fs::metadata(checkpoint.join("result"))?.len();
+        assert_eq!(
+            cache.retain_recording(&[0], budget.rows, key.clone(), rows)?,
+            Some(recording_bytes)
+        );
         let offer = Offer {
             recording: checkpoint
                 .file_name()
@@ -346,6 +438,9 @@ mod tests {
                 rows,
                 shape,
                 budget,
+                layout: None,
+                tier: None,
+                indices: vec![],
                 roots,
                 binding,
                 verifier: costs.verifier_pin(),
@@ -356,6 +451,8 @@ mod tests {
         let mut batch = BatchJob {
             index: 0,
             budget,
+            layout: None,
+            tier: None,
             rows,
             estimate_mib: Budget::padded_mib(shape.padded_cells),
             kernel_shape: Some(shape),
@@ -374,8 +471,47 @@ mod tests {
             piece: None,
         };
         assert!(!offer.job.matches_batch(&run, &batch));
-        let staged = offer.stage(&run, 0)?;
-        assert!(cache.accept_recording(&[0], budget.rows, &key));
+        let bytes = || Disk::lock(&run)?.bytes();
+        for error in [libc::EXDEV, libc::ENOSPC] {
+            let refused = offer.stage_with_link(&run, 0, |_, _| {
+                Err(std::io::Error::from_raw_os_error(error))
+            });
+            assert!(refused.is_err());
+            assert!(!slot(&run, 0).exists());
+            assert_eq!(bytes()?, recording_bytes);
+            assert!(path.exists());
+        }
+
+        // Fill the allowance with parked archives while leaving physical
+        // space free. The recording still becomes an ordinary batch input.
+        let archives: Vec<_> = (0..20).map(|i| format!("{i:064x}")).collect();
+        fs::create_dir(run.join("jobs"))?;
+        let archive_bytes =
+            super::super::speculation::ALLOWANCE - recording_bytes - PROOF_BYTES / 2;
+        for archive in &archives {
+            let file = fs::File::create(run.join("jobs").join(archive))?;
+            file.set_len(archive_bytes / archives.len() as u64)?;
+        }
+        cache.remember_recording(&[1], budget.rows, None, &"cut fixture");
+        assert!(cache.retain_cut(&[1], budget.rows, archives)?.is_some());
+        assert!(offer.stage(&run, 0)?.is_none());
+        assert!(!slot(&run, 0).exists());
+        assert_eq!(certificates::open_check(&path)?.digest, check.digest);
+        assert!(cache
+            .read_recording::<String>(&[0], budget.rows, budget.rows)?
+            .is_some());
+        cache.discard_recording(&[1], budget.rows);
+
+        let staged = offer.stage(&run, 0)?.expect("space for the test proof");
+        let descriptor_bytes = serde_json::to_vec(&offer.job)?.len() as u64;
+        assert_eq!(bytes()?, recording_bytes + descriptor_bytes + PROOF_BYTES);
+        // A successful worker's reserved cap reconciles to the proof it writes.
+        let proof = staged.dir.join("proof");
+        fs::write(&proof, b"artifact")?;
+        assert_eq!(bytes()?, recording_bytes + descriptor_bytes + 8);
+        fs::remove_file(proof)?;
+        assert!(cache.accept_recording(&[0], budget.rows, &key)?);
+        assert_eq!(bytes()?, check.bytes + descriptor_bytes + PROOF_BYTES);
         cache.discard_recording(&[0], budget.rows);
         assert!(staged.dir.join("certificate.bin").is_file());
         assert!(offer.job.matches_batch(&run, &batch));
@@ -416,6 +552,7 @@ mod tests {
         assert!(!staged.dir.join("proof").exists());
         drop(staged);
         assert!(!slot(&run, 0).exists());
+        assert_eq!(bytes()?, 0);
 
         fs::create_dir_all(slot(&run, 1))?;
         fs::write(slot(&run, 1).join("proof"), b"abandoned")?;

@@ -363,6 +363,66 @@ fn schedules_prove_the_same_statement() -> Result<()> {
 }
 
 #[test]
+#[ignore = "generates a real kernel and Link proof in systemd scopes"]
+fn a_promoted_unit_proves_whole_and_preserves_its_pin() -> Result<()> {
+    support::in_scratch(|scratch| {
+        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/IdProof.ndjson");
+        let bin = Path::new(env!("CARGO_BIN_EXE_vlean"));
+        let publication = scratch.join("whole.vlean");
+        let run = scratch.join("work");
+        let budget = [
+            Path::new("--ordinary-rows"),
+            Path::new("12"),
+            Path::new("--rows"),
+            Path::new("250"),
+            Path::new("--work-dir"),
+            &run,
+        ];
+        let prove = || {
+            let mut args = vec![Path::new("prove"), &export];
+            args.extend(budget);
+            args.extend([Path::new("-o"), &publication]);
+            cli(bin, &args)
+        };
+        prove()?;
+        let plan = vlean_plan::pipeline::read_plan(&run)?;
+        assert_eq!(plan.batches.len(), 1);
+        assert!(plan.pieces.is_empty());
+        let batch = &plan.batches[0];
+        assert_eq!(batch.units, ["idProof"]);
+        assert!(batch.rows > 12 && batch.rows <= 250);
+        let verifier = Verifier::local()?;
+        let check = || -> Result<()> {
+            let doc = vlean_verify::wire::Document::load(&publication)?;
+            verifier.authenticate(&doc)?;
+            Ok(())
+        };
+        check()?;
+        let pin = fs::read(run.join("after.vlist"))?;
+        fs::remove_file(&publication)?;
+        prove()?;
+        check()?;
+        assert_eq!(fs::read(run.join("after.vlist"))?, pin);
+
+        let attempt = Command::new(bin)
+            .arg("prove")
+            .arg(&export)
+            .args(["--ordinary-rows", "13", "--rows", "250", "--work-dir"])
+            .arg(&run)
+            .arg("-o")
+            .arg(scratch.join("other.vlean"))
+            .output()?;
+        let diagnostic = String::from_utf8(attempt.stderr)?;
+        ensure!(
+            !attempt.status.success() && diagnostic.contains("pinned"),
+            "{diagnostic}"
+        );
+        assert_eq!(fs::read(run.join("after.vlist"))?, pin);
+        Ok(())
+    })
+}
+
+#[test]
 fn streamed_cut_proves_a_rearrange() -> Result<()> {
     support::in_scratch(|run| {
         let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/IdProof.ndjson");

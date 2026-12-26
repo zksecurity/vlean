@@ -4,7 +4,7 @@ use crate::{
     pipeline::{self, StoredPlan},
     publication,
     timing::Job,
-    Budget, Entry, Manifest, Token, WorkerLimit,
+    Budget, Entry, LayoutPolicy, Manifest, Token, WorkerLimit,
 };
 use eyre::{ensure, Result, WrapErr};
 use serde::{Deserialize, Serialize};
@@ -22,14 +22,37 @@ use vlean_verify::{
 };
 
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
-struct Binding {
+pub(crate) struct Binding {
     software: String,
     export: String,
     initial: Hex,
     rows: u64,
     memory_mib: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    record_rows: Option<u64>,
+    pub(crate) record_rows: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) layout: Option<LayoutPolicy>,
+}
+
+impl Binding {
+    pub(crate) fn ceiling(&self) -> Budget {
+        Budget {
+            rows: self.rows,
+            memory_mib: self.memory_mib,
+        }
+    }
+}
+
+pub(crate) fn read_binding(run: &Path) -> Result<Option<Binding>> {
+    let path = run.join("binding.json");
+    if !path.try_exists()? {
+        return Ok(None);
+    }
+    let binding: Binding = read(&path)?;
+    if let Some(policy) = binding.layout {
+        policy.validate(binding.ceiling())?;
+    }
+    Ok(Some(binding))
 }
 struct ExportInput {
     file: fs::File,
@@ -133,10 +156,7 @@ pub unsafe fn prepare_worker(
         let config: Binding = timings.measure("input_read", || read(&run.join("binding.json")))?;
         ensure!(scope_mib > 0, "invalid planning scope budget");
         pipeline::check_scope(&scope, scope_mib)?;
-        let budget = Budget {
-            rows: config.rows,
-            memory_mib: config.memory_mib,
-        };
+        let budget = config.ceiling();
         let doc = timings.measure("input_read", || Document::load(&run.join("initial.vlist")))?;
         let base = base_manifest(&doc)?;
         let recovery: Recovery = match stage {
@@ -152,11 +172,16 @@ pub unsafe fn prepare_worker(
             _ => eyre::bail!("unknown preparation worker"),
         };
         let selection = crate::Selection {
+            layout: config.layout,
             isolated: recovery.isolated,
             failed: recovery.failed,
             record_rows: config.record_rows,
             ..Default::default()
         };
+        let machine_mib = std::env::var(pipeline::KERNEL_MACHINE_MIB_ENV)
+            .ok()
+            .map(|value| value.parse::<u64>())
+            .transpose()?;
         // The workflow supervisor holds the run lock through the scoped worker.
         let (_, measured) = timings.measure("planning", || unsafe {
             crate::select::plan_selected_locked(
@@ -168,6 +193,7 @@ pub unsafe fn prepare_worker(
                 Some(&base),
                 &selection,
                 workers,
+                machine_mib,
             )
         })?;
         measured.report_to_stderr();
@@ -233,6 +259,7 @@ pub struct Request<'a> {
     pub initial: Option<&'a Path>,
     pub bases: &'a [PathBuf],
     pub budget: Budget,
+    pub layout: Option<LayoutPolicy>,
     pub record_rows: Option<u64>,
     pub work: &'a Path,
     pub output: Option<&'a Path>,
@@ -314,12 +341,16 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         initial,
         bases,
         budget,
+        layout,
         record_rows,
         work,
         output,
         partial,
     } = req;
     budget.validate()?;
+    if let Some(policy) = layout {
+        policy.validate(budget)?;
+    }
     let base = match initial {
         Some(p) => wire::expanded_list_for_output(p, bases, output)?,
         None => Document::from_records(vec![
@@ -347,6 +378,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         rows: budget.rows,
         memory_mib: budget.memory_mib,
         record_rows,
+        layout,
     };
     let after = work.join("after.vlist");
     let pinned = output.is_some() && after.try_exists()?;
@@ -367,6 +399,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 binding.record_rows != previous.record_rows,
                 "--record-rows limit",
             ),
+            (binding.layout != previous.layout, "ordinary layout policy"),
         ]
         .into_iter()
         .filter_map(|(diff, name)| diff.then_some(name))
@@ -417,7 +450,12 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             checksum(&plan_file)? == stamp.plan,
             "plan index checksum differs"
         );
-        pipeline::load(work)?.check_job_files(work)?;
+        let plan = pipeline::load(work)?;
+        ensure!(
+            plan.budget == budget && plan.layout == layout,
+            "plan policy differs from the run binding"
+        );
+        plan.check_job_files(work)?;
         Ok(stamp)
     });
     let save_state = |recovery: &Recovery| -> Result<()> {
@@ -459,13 +497,14 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                     && record_rows.is_none()
                     && std::env::var_os("VLEAN_PLAN_IN_ORDER").is_none();
                 let checkpoint = checkpoint_enabled
-                    .then(|| pipeline::StreamReplay::start(work, budget, same))
+                    .then(|| pipeline::StreamReplay::start(work, budget, layout, same))
                     .flatten();
                 let replaying = checkpoint.as_ref().is_some_and(|c| c.has_prefix());
                 let result = scopes.schedule(
                     None,
                     Some((stage, &mut publication_keys)),
                     budget,
+                    layout,
                     partial,
                     checkpoint,
                     timings,
@@ -479,8 +518,9 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                             None,
                             Some((stage, &mut publication_keys)),
                             budget,
+                            layout,
                             partial,
-                            pipeline::StreamReplay::start(work, budget, false),
+                            pipeline::StreamReplay::start(work, budget, layout, false),
                             timings,
                             || save_state(&recovery),
                         )?
@@ -539,7 +579,16 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 Some(result) => result,
                 None => {
                     scopes
-                        .schedule(Some(&p), None, budget, partial, None, timings, || Ok(()))?
+                        .schedule(
+                            Some(&p),
+                            None,
+                            budget,
+                            layout,
+                            partial,
+                            None,
+                            timings,
+                            || Ok(()),
+                        )?
                         .1
                 }
             };
@@ -602,6 +651,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                     None,
                     Some(("recover-plan", &mut publication_keys)),
                     budget,
+                    layout,
                     partial,
                     None,
                     timings,

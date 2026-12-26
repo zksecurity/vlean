@@ -1,6 +1,6 @@
 use super::planning_memory::LEASE_ENV;
 use super::{certificates, is_worker_control_file, BatchJob, Id};
-use crate::Budget;
+use crate::{Budget, LayoutPolicy};
 use eyre::{ensure, Result, WrapErr};
 use std::{
     collections::HashSet,
@@ -36,13 +36,18 @@ impl StreamReplay {
         !self.expected.is_empty()
     }
 
-    pub(crate) fn start(run: &Path, budget: Budget, reuse: bool) -> Option<Self> {
-        Self::open(run, budget, reuse)
+    pub(crate) fn start(
+        run: &Path,
+        budget: Budget,
+        layout: Option<LayoutPolicy>,
+        reuse: bool,
+    ) -> Option<Self> {
+        Self::open(run, budget, layout, reuse)
             .inspect_err(|error| eprintln!("cannot checkpoint streaming prefix: {error:#}"))
             .ok()
     }
 
-    fn open(run: &Path, budget: Budget, reuse: bool) -> Result<Self> {
+    fn open(run: &Path, budget: Budget, layout: Option<LayoutPolicy>, reuse: bool) -> Result<Self> {
         let binding = certificates::binding(run)?
             .ok_or_else(|| eyre::eyre!("missing binding for streaming prefix"))?;
         let directory = run.join(REPLAY_DIRECTORY);
@@ -78,7 +83,7 @@ impl StreamReplay {
             }
         }
         let expected = if let Some((_, path)) = latest.filter(|_| reuse) {
-            Self::read(run, &path, binding, budget).unwrap_or_else(|error| {
+            Self::read(run, &path, binding, budget, layout).unwrap_or_else(|error| {
                 eprintln!("ignoring saved streaming prefix: {error:#}");
                 Vec::new()
             })
@@ -109,7 +114,13 @@ impl StreamReplay {
         })
     }
 
-    fn read(run: &Path, path: &Path, binding: [u8; 32], budget: Budget) -> Result<Vec<Id>> {
+    fn read(
+        run: &Path,
+        path: &Path,
+        binding: [u8; 32],
+        budget: Budget,
+        layout: Option<LayoutPolicy>,
+    ) -> Result<Vec<Id>> {
         ensure!(
             path.symlink_metadata()?.is_file(),
             "expected regular replay file"
@@ -135,7 +146,7 @@ impl StreamReplay {
             let result = (|| {
                 ensure!(line[64] == b'\n', "malformed streaming replay entry");
                 let id = Id(std::str::from_utf8(&line[..64])?.to_owned());
-                let job = checked_job(run, budget, &id)?;
+                let job = checked_job(run, budget, layout, &id)?;
                 groups.push(ids.len(), job)?;
                 Ok::<_, eyre::Report>(id)
             })();
@@ -173,7 +184,12 @@ impl StreamReplay {
     }
 }
 
-fn checked_job(run: &Path, budget: Budget, id: &Id) -> Result<BatchJob> {
+fn checked_job(
+    run: &Path,
+    budget: Budget,
+    layout: Option<LayoutPolicy>,
+    id: &Id,
+) -> Result<BatchJob> {
     ensure!(
         run.join("jobs").symlink_metadata()?.is_dir(),
         "expected replay job directory"
@@ -183,10 +199,8 @@ fn checked_job(run: &Path, budget: Budget, id: &Id) -> Result<BatchJob> {
         "expected regular replay job"
     );
     let job: BatchJob = id.read(run)?;
-    ensure!(
-        job.budget.rows == budget.rows && job.budget.memory_mib == budget.memory_mib,
-        "streaming replay job budget differs"
-    );
+    ensure!(job.budget == budget, "streaming replay job budget differs");
+    job.check_layout(budget, layout)?;
     // Only the descriptor supplies the grouping hint. The planner
     // regenerates link inputs and validates any reused cut archives.
     Ok(job)
@@ -196,7 +210,12 @@ fn hex_binding(binding: [u8; 32]) -> String {
     binding.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-pub(crate) fn replay_prefix(run: &Path, units: usize) -> Result<Vec<(Vec<usize>, bool)>> {
+pub(crate) fn replay_prefix(
+    run: &Path,
+    units: usize,
+    budget: Budget,
+    layout: Option<LayoutPolicy>,
+) -> Result<Vec<(Vec<usize>, bool)>> {
     let Some(file) = std::env::var_os(REPLAY_ENV).map(PathBuf::from) else {
         return Ok(Vec::new());
     };
@@ -211,7 +230,7 @@ pub(crate) fn replay_prefix(run: &Path, units: usize) -> Result<Vec<(Vec<usize>,
                 .is_some_and(|lease| Path::new(&lease) == file.with_extension("lease")),
         "invalid planner replay path"
     );
-    let groups = read_prefix(run, &file).wrap_err(ReplayMismatch)?;
+    let groups = read_prefix(run, &file, budget, layout).wrap_err(ReplayMismatch)?;
     if groups
         .iter()
         .any(|(indices, _)| indices.iter().any(|&i| i >= units))
@@ -221,12 +240,17 @@ pub(crate) fn replay_prefix(run: &Path, units: usize) -> Result<Vec<(Vec<usize>,
     Ok(groups)
 }
 
-fn read_prefix(run: &Path, file: &Path) -> Result<Vec<(Vec<usize>, bool)>> {
+fn read_prefix(
+    run: &Path,
+    file: &Path,
+    budget: Budget,
+    layout: Option<LayoutPolicy>,
+) -> Result<Vec<(Vec<usize>, bool)>> {
     let ids: Vec<Id> = serde_json::from_reader(BufReader::new(open_input(file)?))?;
     ensure!(!ids.is_empty(), "empty planner replay file");
     let mut groups = ReplayGroups::default();
     for (index, id) in ids.iter().enumerate() {
-        groups.push(index, id.read(run)?)?;
+        groups.push(index, checked_job(run, budget, layout, id)?)?;
     }
     Ok(groups.groups)
 }
@@ -329,7 +353,7 @@ mod tests {
         fn read(&self, ids: &[Id]) -> Result<Vec<(Vec<usize>, bool)>> {
             let file = self.0.join("preview.replay");
             fs::write(&file, serde_json::to_vec(ids)?)?;
-            read_prefix(&self.0, &file)
+            read_prefix(&self.0, &file, BUDGET, None)
         }
     }
 
@@ -359,11 +383,46 @@ mod tests {
     }
 
     #[test]
+    fn replay_recomputes_the_layout_tier_against_the_run_binding() -> Result<()> {
+        let run = Scratch::new()?;
+        let id = run.batch(0, &[3], false, false)?;
+        let mut job: BatchJob = id.read(&run.0)?;
+        let budget = Budget {
+            memory_mib: 4096,
+            ..BUDGET
+        };
+        let layout = LayoutPolicy::new(budget, Some(1), None)?;
+        assert!(checked_job(&run.0, BUDGET, layout, &id).is_err());
+        job.budget = budget;
+        job.layout = layout;
+        job.rows = 2;
+        job.estimate_mib = Budget::padded_mib(1024);
+        job.kernel_shape = Some(crate::cut::KernelShape {
+            padded_cells: 1024,
+            gkr_leaves: 16,
+            interaction_slots: 10,
+            max_air_height: 0,
+        });
+        job.tier = Some(crate::select::LayoutTier::Ceiling);
+        let id = run.job(&serde_json::to_vec(&job)?)?;
+        assert!(checked_job(&run.0, budget, layout, &id).is_ok());
+        assert!(checked_job(&run.0, budget, None, &id).is_err());
+        job.tier = Some(crate::select::LayoutTier::Intermediate);
+        let wrong_tier = run.job(&serde_json::to_vec(&job)?)?;
+        assert!(checked_job(&run.0, budget, layout, &wrong_tier).is_err());
+        job.tier = Some(crate::select::LayoutTier::Ceiling);
+        job.indices.push(4);
+        let group = run.job(&serde_json::to_vec(&job)?)?;
+        assert!(checked_job(&run.0, budget, layout, &group).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn fresh_checkpoint_retains_complete_entries_and_ignores_missing_jobs() -> Result<()> {
         let run = Scratch::new()?;
         let first = run.batch(0, &[3], false, false)?;
         let cut = run.batch(1, &[1], true, false)?;
-        let mut checkpoint = StreamReplay::open(&run.0, BUDGET, true)?;
+        let mut checkpoint = StreamReplay::open(&run.0, BUDGET, None, true)?;
         checkpoint.record(&run.0, 0, &first);
         checkpoint.record(&run.0, 1, &cut);
         drop(checkpoint);
@@ -372,7 +431,7 @@ mod tests {
         let mut journal = File::options().append(true).open(&path)?;
         write!(journal, "torn entry")?;
         drop(journal);
-        let mut resumed = StreamReplay::open(&run.0, BUDGET, true)?;
+        let mut resumed = StreamReplay::open(&run.0, BUDGET, None, true)?;
         assert_eq!(resumed.expected, [first.clone(), cut.clone()]);
         // Confirming replay does not duplicate rows. New pieces can append.
         resumed.record(&run.0, 0, &first);
@@ -381,13 +440,21 @@ mod tests {
         resumed.record(&run.0, 2, &next_piece);
         drop(resumed);
         assert_eq!(
-            StreamReplay::open(&run.0, BUDGET, true)?.expected,
+            StreamReplay::open(&run.0, BUDGET, None, true)?.expected,
             [first.clone(), cut.clone(), next_piece]
         );
         fs::remove_file(run.job(b"cut witness")?.path(&run.0)?)?;
-        assert_eq!(StreamReplay::open(&run.0, BUDGET, true)?.expected.len(), 3);
+        assert_eq!(
+            StreamReplay::open(&run.0, BUDGET, None, true)?
+                .expected
+                .len(),
+            3
+        );
         fs::remove_file(cut.path(&run.0)?)?;
-        assert_eq!(StreamReplay::open(&run.0, BUDGET, true)?.expected, [first]);
+        assert_eq!(
+            StreamReplay::open(&run.0, BUDGET, None, true)?.expected,
+            [first]
+        );
         assert!(fs::read(path)?.ends_with(b"torn entry"));
         Ok(())
     }
@@ -402,22 +469,22 @@ mod tests {
         let foreign = run.0.join("foreign");
         fs::write(&foreign, b"user file")?;
         symlink(&foreign, &path)?;
-        assert!(StreamReplay::open(&run.0, BUDGET, true).is_err());
+        assert!(StreamReplay::open(&run.0, BUDGET, None, true).is_err());
         fs::remove_file(&path)?;
         fs::create_dir(&path)?;
         fs::write(path.join("0"), b"user file")?;
-        let mut checkpoint = StreamReplay::open(&run.0, BUDGET, true)?;
+        let mut checkpoint = StreamReplay::open(&run.0, BUDGET, None, true)?;
         checkpoint.record(&run.0, 0, &first);
         drop(checkpoint);
         assert_eq!(fs::read(path.join("0"))?, b"user file");
         assert_eq!(fs::read(&foreign)?, b"user file");
 
         fs::write(run.0.join("binding.json"), b"new binding")?;
-        assert!(!StreamReplay::open(&run.0, BUDGET, true)?.has_prefix());
+        assert!(!StreamReplay::open(&run.0, BUDGET, None, true)?.has_prefix());
         fs::write(run.0.join("binding.json"), b"fixture binding")?;
         fs::create_dir(path.join("3"))?;
         symlink(&foreign, path.join("3/prefix"))?;
-        assert!(!StreamReplay::open(&run.0, BUDGET, true)?.has_prefix());
+        assert!(!StreamReplay::open(&run.0, BUDGET, None, true)?.has_prefix());
         assert_eq!(fs::read(&foreign)?, b"user file");
         Ok(())
     }

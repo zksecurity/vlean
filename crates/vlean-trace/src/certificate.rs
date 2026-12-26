@@ -1945,6 +1945,83 @@ mod recording_failure_tests {
     }
 }
 
+#[cfg(test)]
+mod validation_cache_tests {
+    use super::*;
+    use std::io::Cursor;
+
+    fn witness(input: &str, names: &[&str], cached: bool) -> c::Certificate {
+        let (mut env, declarations, mut source) =
+            crate::env::load_with_import(Cursor::new(input)).unwrap();
+        let boundary = Boundary::from_export(&env, &declarations, &mut source).unwrap();
+        let mut batch = Batch::new(boundary);
+        batch.recording.cache_validation = cached;
+        for declaration in declarations {
+            let name = match &declaration {
+                Declaration::Simple(c) => c.name,
+                Declaration::Inductive { types, .. } => types[0].name,
+            };
+            if names.contains(&env.name_string(name).as_str()) {
+                batch.admit_unit(&mut env, &declaration).unwrap();
+                continue;
+            }
+            match declaration {
+                Declaration::Simple(c) => env.add(c),
+                Declaration::Inductive { types, ctors, recs } => {
+                    for c in types.into_iter().chain(ctors).chain(recs) {
+                        env.add(c);
+                    }
+                }
+            }
+        }
+        let cert = batch.materialize(&env).unwrap();
+        assert_eq!(cert.exports.len(), names.len());
+        vlean_refcheck::check(&cert).unwrap();
+        cert
+    }
+
+    #[test]
+    fn validation_cache_preserves_witness_bytes() {
+        for (input, names) in [
+            (
+                include_str!("../../../tests/lean/InductiveAdmission.ndjson"),
+                &["Nat", "Nat.zero", "Nat.succ", "Nat.rec"][..],
+            ),
+            (
+                include_str!("../../../tests/lean/PhaseA.ndjson"),
+                &["polyId", "deltaId", "letId", "throughDelta", "throughLet"][..],
+            ),
+            (
+                include_str!("../../../tests/lean/InitSelected.ndjson"),
+                &[
+                    "id",
+                    "Function.comp",
+                    "Function.const",
+                    "Eq.symm",
+                    "Eq.trans",
+                ],
+            ),
+            (
+                include_str!("../tests/inputs/conversions.ndjson"),
+                &["lambdaConversion", "etaConversion", "quotientConversion"],
+            ),
+        ] {
+            let uncached = witness(input, names, false);
+            let cached = witness(input, names, true);
+            for format in [c::Format::Bincode, c::Format::Json] {
+                let mut expected = Vec::new();
+                uncached.write(&mut expected, format).unwrap();
+                let mut actual = Vec::new();
+                cached.write(&mut actual, format).unwrap();
+                assert!(
+                    expected == actual,
+                    "different {format:?} bytes for {names:?}"
+                );
+            }
+        }
+    }
+}
+
 // Only the explicitly invoked certificate test entry point can fabricate absence rows.
 #[cfg(feature = "certificate-test-support")]
 thread_local! {

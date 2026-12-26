@@ -153,6 +153,8 @@ pub(crate) fn observe_live_rows(
     }
 }
 
+/// A scoped witness buffer. Set `VLEAN_TRACE_VALIDATION_CACHE=1` before
+/// creating a recording to share successful checks within each validation pass.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recording {
     rules: Vec<RecordedRule>,
@@ -171,6 +173,8 @@ pub struct Recording {
     last_admission_rank: u64,
     arena_retention: Option<crate::expr::ArenaRetention>,
     certificate: bool,
+    // Sample the opt-in once per recording, outside the validation hot path.
+    pub(crate) cache_validation: bool,
     #[cfg(feature = "certificate-test-support")]
     pub(crate) prefer_literal_iota_certificates: bool,
     providers: providers::Providers,
@@ -495,6 +499,8 @@ impl Default for Recording {
             last_admission_rank: 0,
             arena_retention: None,
             certificate: false,
+            cache_validation: std::env::var_os("VLEAN_TRACE_VALIDATION_CACHE").as_deref()
+                == Some(std::ffi::OsStr::new("1")),
             #[cfg(feature = "certificate-test-support")]
             prefer_literal_iota_certificates: false,
             providers: Default::default(),

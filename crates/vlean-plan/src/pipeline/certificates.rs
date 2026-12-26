@@ -1,3 +1,4 @@
+use super::speculation::{self, Disk, Lease, Recording};
 use super::{certificate_path, note_certificate_check, publish, publish_file, StoredPlan};
 use eyre::{ensure, Result, WrapErr};
 use serde::{Deserialize, Serialize};
@@ -20,10 +21,15 @@ pub(super) fn key(imports: &h::Digest, exports: &h::Digest) -> String {
         .concat()
 }
 
-pub(super) const CERTIFICATE_LIMIT: u64 = 1 << 30;
+pub(super) fn is_key(key: &str) -> bool {
+    key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+pub(super) const CERTIFICATE_LIMIT: u64 = 4 << 30;
 
 // Limit the JSON payload independently of the 32-byte checksum prefix.
-const RECORDING_RESULT_LIMIT: usize = 64 << 20;
+pub(super) const CHECK_LIMIT: u64 = 1024;
+pub(super) const RECORDING_RESULT_LIMIT: usize = 64 << 20;
 const RECORDING_RESULT_TOO_LARGE: &str = "recording checkpoint exceeds payload size limit";
 
 #[derive(Default)]
@@ -50,13 +56,13 @@ impl Write for RecordingPayload {
 }
 
 #[derive(Serialize, Deserialize)]
-pub(super) struct Check {
-    pub(super) key: String,
+pub(crate) struct Check {
+    pub(crate) key: String,
     #[serde(default)]
     pub(super) binding: Option<[u8; 32]>,
-    pub(super) digest: [u8; 32],
+    pub(crate) digest: [u8; 32],
     pub(super) rows: u64,
-    pub(super) bytes: u64,
+    pub(crate) bytes: u64,
     writing: Duration,
 }
 
@@ -73,7 +79,7 @@ fn fingerprint(dest: &Path) -> Result<([u8; 32], u64)> {
 
 pub(super) fn open_check(dest: &Path) -> Result<Check> {
     Ok(serde_json::from_reader(
-        wire::open_input(&dest.with_extension("check"))?.take(1024),
+        wire::open_input(&dest.with_extension("check"))?.take(CHECK_LIMIT),
     )?)
 }
 
@@ -135,13 +141,15 @@ pub(super) fn read_ordinary(
     dest: &Path,
     max_rows: u64,
     binding: Option<[u8; 32]>,
+    expected_rows: Option<u64>,
 ) -> Result<Certificate> {
     let check = open_check(dest)?;
     ensure!(
         dest.file_stem()
             .is_some_and(|key| key == check.key.as_str())
             && check.binding == binding
-            && check.rows <= max_rows,
+            && check.rows <= max_rows
+            && expected_rows.is_none_or(|rows| rows == check.rows),
         "certificate sidecar does not match the job"
     );
     let cert = read_checked(dest, |digest, bytes| {
@@ -164,12 +172,18 @@ pub(super) fn binding(run: &Path) -> Result<Option<[u8; 32]>> {
     Ok(Some(sha.finalize().into()))
 }
 
-pub(super) fn matches_check(dest: &Path, max_rows: u64, binding: Option<[u8; 32]>) -> bool {
+pub(super) fn matches_check(
+    dest: &Path,
+    max_rows: u64,
+    binding: Option<[u8; 32]>,
+    expected_rows: Option<u64>,
+) -> bool {
     open_check(dest).is_ok_and(|check| {
         dest.file_stem()
             .is_some_and(|key| key == check.key.as_str())
             && check.binding == binding
             && check.rows <= max_rows
+            && expected_rows.is_none_or(|rows| rows == check.rows)
             && fingerprint(dest).is_ok_and(|pair| pair == (check.digest, check.bytes))
     })
 }
@@ -178,6 +192,7 @@ pub(crate) struct Candidates {
     dir: PathBuf,
     binding: Option<[u8; 32]>,
     accepted: std::sync::Mutex<HashSet<PathBuf>>,
+    restored: std::sync::Mutex<Vec<(Vec<usize>, u64)>>,
     failure: UnixDatagram,
     report: UnixDatagram,
 }
@@ -191,6 +206,7 @@ impl Candidates {
             dir: run.join("certificates"),
             binding: binding(run)?,
             accepted: Default::default(),
+            restored: Default::default(),
             failure,
             report,
         })
@@ -263,7 +279,210 @@ impl Candidates {
                 }
             }
         }
-        Ok(())
+        self.restore_speculation()
+    }
+
+    fn run(&self) -> &Path {
+        self.dir.parent().unwrap()
+    }
+
+    fn restore_speculation(&self) -> Result<()> {
+        let current = self.checkpoint_dir();
+        let version = Path::new(current.file_name().unwrap());
+        let markers = Disk::markers(self.run(), version);
+        speculation::visit_dir(markers.parent().unwrap(), |entry| {
+            if entry.path() != markers {
+                remove_staging(&entry.path())?;
+            }
+            Ok(())
+        })?;
+        speculation::visit_dir(&markers, |entry| {
+            if entry.path().extension().is_some() {
+                return remove_staging(&entry.path());
+            }
+            let checkpoint = current.join(entry.file_name());
+            if let Some(lease) = self.restore_recording(&checkpoint, &entry.path())? {
+                self.restored.lock().unwrap().push((lease.units, lease.cap));
+            }
+            Ok(())
+        })
+    }
+
+    fn restore_recording(&self, checkpoint: &Path, marker: &Path) -> Result<Option<Lease>> {
+        let parsed = (|| -> Result<Lease> {
+            let lease: Lease = serde_json::from_reader(File::open(marker)?)?;
+            ensure!(
+                checkpoint == self.recording(&lease.units, lease.cap),
+                "speculative recording key differs"
+            );
+            Ok(lease)
+        })();
+        let mut lease = match parsed {
+            Ok(lease) => lease,
+            Err(error) => {
+                eprintln!("ignoring a damaged speculative lease: {error:#}");
+                Disk::lock(self.run())?.release(checkpoint)?;
+                return Ok(None);
+            }
+        };
+        let restored = (|| -> Result<Option<Recording>> {
+            let Some((key, _)) = Self::recording_result::<serde::de::IgnoredAny>(checkpoint)?
+            else {
+                return Ok(None);
+            };
+            if let Some(key) = key {
+                let path = checkpoint.join(format!("{key}.bin"));
+                return Ok(
+                    (is_key(&key) && matches_check(&path, u64::MAX, self.binding, None))
+                        .then_some(Recording::Certificate(key)),
+                );
+            }
+            if let Recording::Cut(archives) = &lease.recording {
+                for archive in archives {
+                    super::jobs::check_cut_archive(self.run(), archive)?;
+                }
+                return Ok(Some(Recording::Cut(archives.clone())));
+            }
+            // Probes and refusals can have a durable result with no
+            // certificate. Drop their reservation and keep their checkpoint.
+            Ok(Some(Recording::Pending))
+        })();
+        let disk = Disk::lock(self.run())?;
+        match restored {
+            Ok(Some(Recording::Pending)) => {
+                disk.release(checkpoint)?;
+                Ok(None)
+            }
+            Ok(Some(recording)) => {
+                speculation::visit_dir(checkpoint, |entry| {
+                    if entry
+                        .path()
+                        .extension()
+                        .is_some_and(|ext| ext.as_encoded_bytes().starts_with(b"partial-"))
+                    {
+                        remove_staging(&entry.path())?;
+                    }
+                    Ok(())
+                })?;
+                // Crash recovery counts every surviving checked file, even
+                // if prior runs left more bytes than new work could reserve.
+                lease.recording = recording;
+                disk.mark(checkpoint, &lease)?;
+                Ok(Some(lease))
+            }
+            result => {
+                if let Err(error) = result {
+                    eprintln!("discarding a damaged speculative checkpoint: {error:#}");
+                }
+                Self::discard(checkpoint)?;
+                disk.release(checkpoint)?;
+                Ok(None)
+            }
+        }
+    }
+
+    pub(crate) fn take_restored_recordings(&self) -> Vec<(Vec<usize>, u64)> {
+        let mut restored = std::mem::take(&mut *self.restored.lock().unwrap());
+        restored.sort_unstable();
+        restored
+    }
+
+    pub(crate) fn reserve_speculation(&self, indices: &[usize], cap: u64) -> bool {
+        let result = if self.writes_enabled() {
+            Disk::lock(self.run()).and_then(|disk| {
+                disk.reserve(
+                    &self.recording(indices, cap),
+                    &Lease {
+                        units: indices.to_vec(),
+                        cap,
+                        recording: Recording::Pending,
+                    },
+                )
+            })
+        } else {
+            Ok(false)
+        };
+        match result {
+            Ok(reserved) => reserved,
+            Err(error) => {
+                eprintln!("cannot reserve speculative recording: {error:#}");
+                false
+            }
+        }
+    }
+
+    pub(crate) fn recover_speculation(&self, indices: &[usize], cap: u64) {
+        let checkpoint = self.recording(indices, cap);
+        let result = (|| {
+            let marker = Disk::marker_path(self.run(), &checkpoint);
+            if marker.try_exists()? {
+                self.restore_recording(&checkpoint, &marker)?;
+            }
+            Ok(())
+        })();
+        self.note_failure(result);
+    }
+
+    pub(crate) fn retain_recording(
+        &self,
+        indices: &[usize],
+        cap: u64,
+        key: String,
+        rows: u64,
+    ) -> Result<Option<u64>> {
+        let dir = self.recording(indices, cap);
+        let bin = dir.join(format!("{key}.bin"));
+        let disk = Disk::lock(self.run())?;
+        let Ok(check) = open_check(&bin) else {
+            return Ok(None);
+        };
+        if check.key != key
+            || check.binding != self.binding
+            || check.rows != rows
+            || check.bytes == 0
+            || check.bytes > CERTIFICATE_LIMIT
+            || bin.symlink_metadata()?.len() != check.bytes
+            || !dir.join("result").try_exists()?
+        {
+            return Ok(None);
+        }
+        disk.retain(
+            &dir,
+            &Lease {
+                units: indices.to_vec(),
+                cap,
+                recording: Recording::Certificate(key),
+            },
+        )
+    }
+
+    pub(crate) fn retain_cut(
+        &self,
+        indices: &[usize],
+        cap: u64,
+        archives: Vec<String>,
+    ) -> Result<Option<u64>> {
+        Disk::lock(self.run())?.retain(
+            &self.recording(indices, cap),
+            &Lease {
+                units: indices.to_vec(),
+                cap,
+                recording: Recording::Cut(archives),
+            },
+        )
+    }
+
+    pub(crate) fn release_speculation(&self, indices: &[usize], cap: u64) {
+        let checkpoint = self.recording(indices, cap);
+        let result = (|| -> Result<()> {
+            if Disk::marker_path(self.run(), &checkpoint).try_exists()? {
+                Disk::lock(self.run())?.release(&checkpoint)?;
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            eprintln!("cannot release speculative recording: {error:#}");
+        }
     }
 
     pub(crate) fn recording(&self, indices: &[usize], cap: u64) -> PathBuf {
@@ -288,13 +507,19 @@ impl Candidates {
         for candidate in fs::read_dir(root)? {
             let candidate = candidate?;
             let path = candidate.path();
-            if !accepted.contains(&path)
+            let discard = !accepted.contains(&path)
                 && candidate.file_type()?.is_dir()
                 && (!path.join("result").try_exists()?
                     || fs::read_dir(&path)?.any(|file| {
                         file.is_ok_and(|f| f.path().extension().is_some_and(|ext| ext == "bin"))
-                    }))
-            {
+                    }));
+            if Disk::marker_path(self.run(), &path).try_exists()? {
+                let disk = Disk::lock(self.run())?;
+                if discard {
+                    Self::discard(&path)?;
+                }
+                disk.release(&path)?;
+            } else if discard {
                 Self::discard(&path)?;
             }
         }
@@ -323,7 +548,12 @@ impl Candidates {
                     key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
                     "invalid candidate certificate key"
                 );
-                if !matches_check(&dir.join(format!("{key}.bin")), budget_rows, self.binding) {
+                if !matches_check(
+                    &dir.join(format!("{key}.bin")),
+                    budget_rows,
+                    self.binding,
+                    None,
+                ) {
                     return Ok(None);
                 }
             }
@@ -436,56 +666,85 @@ impl Candidates {
         }
     }
 
-    pub(crate) fn accept_recording(&self, indices: &[usize], cap: u64, key: &str) -> bool {
+    pub(crate) fn accept_recording(&self, indices: &[usize], cap: u64, key: &str) -> Result<bool> {
         let dir = self.recording(indices, cap);
-        self.accepted.lock().unwrap().insert(dir.clone());
-        let result = (|| -> Result<bool> {
-            if !cache_directory_exists(&self.dir)? || !cache_directory_exists(&dir)? {
-                return Ok(false);
-            }
-            let mut ready = true;
-            for ext in ["bin", "check"] {
-                let name = format!("{key}.{ext}");
-                let source = dir.join(&name);
-                if !source.try_exists()? {
-                    ready = false;
-                    continue;
+        if !cache_directory_exists(&self.dir)?
+            || !cache_directory_exists(&dir)?
+            || !dir.join(format!("{key}.bin")).try_exists()?
+            || !dir.join(format!("{key}.check")).try_exists()?
+        {
+            return Ok(false);
+        }
+        for ext in ["bin", "check"] {
+            let name = format!("{key}.{ext}");
+            let source = dir.join(&name);
+            let dest = self.dir.join(name);
+            let stage = dest.with_extension(format!("{ext}.recording"));
+            remove_file(&stage)?;
+            if fs::hard_link(&source, &stage).is_ok() {
+                if let Err(error) = fs::rename(&stage, &dest) {
+                    let _ = remove_file(&stage);
+                    return Err(error).wrap_err_with(|| format!("install {}", dest.display()));
                 }
-                let dest = self.dir.join(name);
-                let stage = dest.with_extension(format!("{ext}.recording"));
-                remove_file(&stage)?;
-                if fs::hard_link(&source, &stage).is_ok() {
-                    fs::rename(&stage, &dest)?;
-                } else {
-                    publish(&dest, |w| {
-                        io::copy(&mut wire::open_input(&source)?, w)?;
-                        Ok(())
-                    })?;
-                }
+            } else {
+                publish(&dest, |w| {
+                    io::copy(&mut wire::open_input(&source)?, w)?;
+                    Ok(())
+                })?;
             }
-            Ok(ready)
-        })();
-        let ready = matches!(result, Ok(true));
-        self.note_failure(result.map(drop));
-        ready
+        }
+        self.accepted.lock().unwrap().insert(dir);
+        self.release_speculation(indices, cap);
+        Ok(true)
     }
 
     pub(crate) fn discard_recording(&self, indices: &[usize], cap: u64) {
-        if self.writes_enabled() {
-            self.note_failure(Self::discard(&self.recording(indices, cap)));
+        // A disabled, optional cache can point outside the run directory.
+        if !self.writes_enabled() {
+            return;
         }
+        self.note_failure((|| {
+            let dir = self.recording(indices, cap);
+            if Disk::marker_path(self.run(), &dir).try_exists()? {
+                let disk = Disk::lock(self.run())?;
+                Self::discard(&dir)?;
+                disk.release(&dir)
+            } else {
+                Self::discard(&dir)
+            }
+        })());
     }
 
-    pub(crate) fn write_at(&self, dir: &Path, key: &str, cert: &Certificate) {
-        if self.writes_enabled() {
-            let dest = dir.join(format!("{key}.bin"));
-            let result = (|| {
-                cache_directory_exists(dir)?;
-                let (writing, digest, bytes) = encode(&dest, cert)?;
-                save_check(&dest, cert, self.binding, writing, digest, bytes)
-            })();
-            self.note_failure(result.wrap_err_with(|| format!("save {}", dest.display())));
-        }
+    pub(crate) fn write_at(&self, dir: &Path, key: &str, cert: &Certificate) -> Result<Check> {
+        let dest = dir.join(format!("{key}.bin"));
+        cache_directory_exists(dir)?;
+        write_checked(&dest, cert, self.binding)
+    }
+
+    pub(crate) fn reopen(&self, dir: &Path, staged: &Check) -> Result<Certificate> {
+        let cert = read_checked(&dir.join(format!("{}.bin", staged.key)), |digest, bytes| {
+            digest == staged.digest && bytes == staged.bytes
+        })?;
+        ensure!(
+            cert.rules.len() as u64 == staged.rows,
+            "staged certificate rows differ"
+        );
+        Ok(cert)
+    }
+
+    pub(crate) fn reopen_recording(
+        &self,
+        indices: &[usize],
+        cap: u64,
+        key: &str,
+        max_rows: u64,
+    ) -> Result<Certificate> {
+        read_ordinary(
+            &self.recording(indices, cap).join(format!("{key}.bin")),
+            max_rows,
+            self.binding,
+            None,
+        )
     }
 
     pub(crate) fn discard(dir: &Path) -> Result<()> {
@@ -542,10 +801,19 @@ struct HashWriter {
     file: File,
     sha: Sha256,
     bytes: u64,
+    limit: u64,
+    too_large: bool,
 }
 
 impl Write for HashWriter {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if buf.len() as u64 > self.limit - self.bytes {
+            self.too_large = true;
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "certificate exceeds file size limit",
+            ));
+        }
         let n = self.file.write(buf)?;
         self.sha.update(&buf[..n]);
         self.bytes += n as u64;
@@ -557,16 +825,25 @@ impl Write for HashWriter {
     }
 }
 
-fn encode(dest: &Path, cert: &Certificate) -> Result<(Duration, [u8; 32], u64)> {
+fn encode(dest: &Path, cert: &Certificate, limit: u64) -> Result<(Duration, [u8; 32], u64)> {
     let start = Instant::now();
     let (digest, bytes) = publish_file(dest, |file| {
         let mut w = BufWriter::new(HashWriter {
             file,
             sha: Sha256::new(),
             bytes: 0,
+            limit,
+            too_large: false,
         });
-        cert.write(&mut w, Format::Bincode)?;
-        w.flush()?;
+        let result = (|| -> Result<()> {
+            cert.write(&mut w, Format::Bincode)?;
+            w.flush()?;
+            Ok(())
+        })();
+        if w.get_ref().too_large {
+            return Err(vlean_cert::Error::TooLarge { limit }.into());
+        }
+        result?;
         let hash = w.get_mut();
         hash.file.sync_all()?;
         Ok((std::mem::take(&mut hash.sha).finalize().into(), hash.bytes))
@@ -575,9 +852,18 @@ fn encode(dest: &Path, cert: &Certificate) -> Result<(Duration, [u8; 32], u64)> 
 }
 
 pub(super) fn write(dest: &Path, cert: &Certificate, binding: Option<[u8; 32]>) -> Result<()> {
-    let (writing, digest, bytes) = encode(dest, cert)?;
-    note_certificate_check(save_check(dest, cert, binding, writing, digest, bytes));
+    let (writing, digest, bytes) = encode(dest, cert, CERTIFICATE_LIMIT)?;
+    note_certificate_check(save_check(dest, cert, binding, writing, digest, bytes).map(drop));
     Ok(())
+}
+
+pub(super) fn write_checked(
+    dest: &Path,
+    cert: &Certificate,
+    binding: Option<[u8; 32]>,
+) -> Result<Check> {
+    let (writing, digest, bytes) = encode(dest, cert, CERTIFICATE_LIMIT)?;
+    save_check(dest, cert, binding, writing, digest, bytes)
 }
 
 fn save_check(
@@ -587,7 +873,7 @@ fn save_check(
     writing: Duration,
     digest: [u8; 32],
     bytes: u64,
-) -> Result<()> {
+) -> Result<Check> {
     let check = Check {
         key: dest.file_stem().unwrap().to_string_lossy().into_owned(),
         binding,
@@ -599,7 +885,8 @@ fn save_check(
     publish(&dest.with_extension("check"), |w| {
         Ok(serde_json::to_writer(w, &check)?)
     })
-    .wrap_err_with(|| format!("write certificate checksum for {}", dest.display()))
+    .wrap_err_with(|| format!("write certificate checksum for {}", dest.display()))?;
+    Ok(check)
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -706,6 +993,125 @@ fn prune_directory(dir: &Path, keep: &HashSet<PathBuf>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restart_recounts_complete_speculation_and_discards_damaged_checkpoints() -> Result<()> {
+        let run = std::env::temp_dir().join(format!("vlean-spec-restart-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&run);
+        fs::create_dir(&run)?;
+        fs::write(run.join("binding.json"), b"restart fixture")?;
+        let cache = Candidates::new(&run)?;
+        let export =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
+        let cap = 256;
+        let cert = crate::select::Source::new(&export)?.emit(&[0], cap)?;
+        let key = "a".repeat(64);
+        let pending = |i| -> Result<()> {
+            Disk::lock(&run)?.mark(
+                &cache.recording(&[i], cap),
+                &Lease {
+                    units: vec![i],
+                    cap,
+                    recording: Recording::Pending,
+                },
+            )
+        };
+        for i in [0, 1] {
+            let dir = cache.recording(&[i], cap);
+            pending(i)?;
+            cache.write_at(&dir, &key, &cert)?;
+            cache.remember_recording(&[i], cap, Some(&key), &"checked fixture");
+        }
+        let valid = cache.recording(&[0], cap);
+        let corrupt = cache.recording(&[1], cap);
+        fs::write(corrupt.join(format!("{key}.check")), b"corrupt")?;
+        let incomplete = cache.recording(&[2], cap);
+        pending(2)?;
+        fs::create_dir_all(&incomplete)?;
+        fs::write(incomplete.join("cert.partial-1-2"), b"interrupted")?;
+        pending(3)?;
+        cache.remember_recording(&[3], cap, None, &"completed probe");
+        drop(cache);
+
+        let cache = Candidates::new(&run)?;
+        cache.begin_recording()?;
+        let bytes = fs::metadata(valid.join(format!("{key}.bin")))?.len()
+            + fs::metadata(valid.join(format!("{key}.check")))?.len()
+            + fs::metadata(valid.join("result"))?.len();
+        assert_eq!(Disk::lock(&run)?.bytes()?, bytes);
+        assert_eq!(cache.take_restored_recordings(), [(vec![0], cap)]);
+        assert_eq!(
+            cache.read_recording::<String>(&[3], cap, cap)?.as_deref(),
+            Some("completed probe")
+        );
+        assert_eq!(
+            cache.read_recording::<String>(&[0], cap, cap)?.as_deref(),
+            Some("checked fixture")
+        );
+        assert!(!corrupt.exists());
+        assert!(!incomplete.exists());
+        cache.discard_recording(&[0], cap);
+        assert_eq!(Disk::lock(&run)?.bytes()?, 0);
+        fs::remove_dir_all(run)?;
+        Ok(())
+    }
+
+    #[test]
+    fn stage_enforces_the_reader_cap_and_checks_the_same_bytes_on_reopen() -> Result<()> {
+        let run = std::env::temp_dir().join(format!("vlean-stage-limit-{}", std::process::id()));
+        fs::create_dir(&run)?;
+        let export =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
+        let cert = crate::select::Source::new(&export)?.emit(&[0], 256)?;
+        let mut bytes = Vec::new();
+        cert.write(&mut bytes, Format::Bincode)?;
+        let length = bytes.len() as u64;
+        let dest = run.join("boundary.bin");
+        let (_, digest, size) = encode(&dest, &cert, length)?;
+        assert_eq!(size, length);
+        assert_eq!(digest, <[u8; 32]>::from(Sha256::digest(&bytes)));
+        let error = encode(&dest, &cert, length - 1).unwrap_err();
+        assert!(
+            matches!(error.downcast_ref::<vlean_cert::Error>(), Some(vlean_cert::Error::TooLarge { limit }) if *limit == length - 1)
+        );
+        assert_eq!(fs::read(&dest)?, bytes);
+        assert_eq!(fs::read_dir(&run)?.count(), 1);
+
+        let cache = Candidates::new(&run)?;
+        let staged = cache.write_at(&run, "boundary", &cert)?;
+        assert_eq!((staged.digest, staged.bytes), (digest, length));
+        assert_eq!(cache.reopen(&run, &staged)?.rules.len(), cert.rules.len());
+        assert!(matches_check(&dest, 256, None, Some(staged.rows)));
+        assert!(!matches_check(&dest, 256, None, Some(staged.rows + 1)));
+        fs::write(&dest, b"wrong certificate")?;
+        assert!(cache.reopen(&run, &staged).is_err());
+        assert!(!matches_check(&dest, 256, None, Some(staged.rows)));
+        fs::remove_dir_all(&run)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_full_disk_is_distinct_from_the_certificate_limit() -> Result<()> {
+        let mut w = HashWriter {
+            file: File::options().write(true).open("/dev/full")?,
+            sha: Sha256::new(),
+            bytes: 0,
+            limit: 1,
+            too_large: false,
+        };
+        assert_eq!(
+            w.write(&[0]).unwrap_err().kind(),
+            io::ErrorKind::StorageFull
+        );
+        assert!(!w.too_large);
+        assert_eq!(w.bytes, 0);
+        assert_eq!(
+            w.write(&[0, 0]).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+        assert!(w.too_large);
+        Ok(())
+    }
 
     #[test]
     fn large_recording_result_replays_and_detects_corruption() -> Result<()> {
