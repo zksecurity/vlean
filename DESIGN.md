@@ -2761,8 +2761,10 @@ for example when a literal opens other primitive definitions. The
 coordinator parks that job until the provider is resolved and continues
 dispatching independent work. Single-budget runs retain their row-based
 parking limit and separate 1 GiB conditional staging cap. With adaptive
-limits the planner and supervisor share a 4 GiB
-allowance for speculative artifacts in the run directory and reserve
+limits the planner and supervisor share an allowance for four full private
+certificates (two early singletons and two groups) and their checkpoint
+metadata, plus 2 GiB for other
+speculative artifacts in the run directory. They reserve
 space before optional work starts. A completed recording is charged at
 its checked file length plus checkpoint metadata, and the planner
 validates retained checkpoints on restart before admitting new optional
@@ -2811,7 +2813,7 @@ The coordinator can offer a checked whole certificate waiting for
 imports to the conditional kernel queue, which has eight slots. Its hard
 links share the recording's charge, and its descriptors and proof reserve
 use the same allowance. A verified proof reconciles to its file length.
-The 1 GiB certificate file cap and the free-space guard apply independently.
+The 4 GiB private certificate file cap and the free-space guard apply independently.
 These jobs yield to planner and placed work. The worker
 checks the run binding, verifier key, certificate checksum and ordered
 commitments. Adoption also checks the placed statement, row count,
@@ -2856,7 +2858,7 @@ Planning syncs the job files before publishing the index by rename. It retains
 the active index's referenced job files through replacement and storage retries.
 `manifest.json` copies the authoritative manifest from the index. A pinned proof
 requires the index and its referenced files to match their checksums.
-A whole certificate must fit the private 1 GiB file limit. If encoding
+A whole certificate must fit the private 4 GiB file limit. If encoding
 exceeds the limit, the recorder still owns the checked input and can
 split a supported declaration. With adaptive limits, an I/O error staging a
 checked witness stops planning. With a single budget, a failed optional
@@ -3040,20 +3042,30 @@ The physical ceilings are `--rows N` (default 250000 rule rows) and
 `--ordinary-rows N` and `--ordinary-memory-mib N` default independently to
 those ceilings. Neither can exceed its ceiling. Equal limits keep the
 single-budget planner. For example, on a host with enough memory, use
-`--ordinary-rows 1000000 --ordinary-memory-mib 32768 --rows 5000000 --memory-mib 131072`
-to pack ordinary batches at 1M rows and allow a single admission up to 5M.
+`--ordinary-rows 1000000 --ordinary-memory-mib 32768 --rows 40000000 --memory-mib 196608`
+to pack ordinary batches at 1M rows and set a 40M row ceiling for singletons.
+The measured memory requirement, including GKR, or the 4 GiB certificate
+cap can force splitting well before that row count.
+Use `--rows 10000000` or `--rows 20000000` for lower whole-proof ceilings.
 
 Proposal sizes, ordinary recorder reservations, refill and split pieces
 use the ordinary limits. For a checked recording that exceeds either
 ordinary limit, the planner subdivides a group. A single admission unit
 can export multiple names. For that unit the planner tries 2M rows and
 65536 MiB, clamped to the ordinary limits and ceilings on each axis,
-then the ceilings. Each test uses the same measured rows, padded cells,
-GKR leaves and interaction count. No tier lifts the proof system's
-interaction bound. A promoted unit stays alone. A unit that cannot fit
-whole goes through the checked splitter when supported. A cut piece
-cannot be promoted. The selected tier limits a kernel's memory retry.
-An extended recording can still produce an ordinary kernel.
+then the full ceilings before the splitter can run. Each test uses the same
+measured rows, padded cells, GKR leaves, interaction count and maximum padded
+AIR height. Every tier respects the proof system's interaction bound and the
+production verifier's per-AIR height limit of 2^24. A promoted unit stays
+alone and its K grant must fit the machine's worker capacity. A unit that
+cannot fit whole goes through the checked splitter when supported. A cut
+piece uses the ordinary budget. The selected tier limits a kernel's memory
+retry.
+An extended recording can still produce an ordinary kernel. The ordinary
+live row probe does not limit extended singleton recordings or singleton
+certificate repair. They run under a worker memory scope and respect an
+explicit `--record-rows` cap. This lets a checked witness reach the splitter
+even when its final row count exceeds the whole-proof ceiling.
 
 The optional `--record-rows N` limits live recording per unit. It first
 records each unit separately and excludes units exceeding the limit.

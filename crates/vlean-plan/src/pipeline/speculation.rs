@@ -10,12 +10,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const ALLOWANCE: u64 = 4 << 30;
 const HEADROOM: u64 = 1 << 30;
 const RECORDING_RESERVE: u64 = certificates::CERTIFICATE_LIMIT
     + certificates::CHECK_LIMIT
     + certificates::RECORDING_RESULT_LIMIT as u64
     + 32;
+// Cover two proactive singletons and two speculative groups even when each
+// reaches the file cap. Free space is checked separately before dispatch.
+pub(super) const ALLOWANCE: u64 = 4 * RECORDING_RESERVE + (2 << 30);
 const DIRECTORY: &str = "certificates/speculation";
 const RECORDINGS: &str = "recordings";
 
@@ -296,6 +298,19 @@ mod tests {
         assert!(!usage.fits(free - 1, proof, proof));
         assert!(usage.fits(u64::MAX, ALLOWANCE - RECORDING_RESERVE, 0));
         assert!(!usage.fits(u64::MAX, ALLOWANCE - RECORDING_RESERVE + 1, 0));
+    }
+
+    #[test]
+    fn allowance_holds_four_full_recordings_and_a_conditional_proof() {
+        let mut usage = Usage::default();
+        for _ in 0..4 {
+            usage.reserve(RECORDING_RESERVE);
+        }
+        let proof = conditional::PROOF_BYTES;
+        let free = HEADROOM + 4 * RECORDING_RESERVE + proof;
+        assert!(usage.fits(free, proof, proof));
+        assert!(!usage.fits(free - 1, proof, proof));
+        assert!(!usage.fits(u64::MAX, RECORDING_RESERVE, RECORDING_RESERVE));
     }
 
     #[test]

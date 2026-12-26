@@ -484,13 +484,13 @@ mod tests {
 
         // Fill the allowance with parked archives while leaving physical
         // space free. The recording still becomes an ordinary batch input.
-        let archives: Vec<_> = (0..4).map(|i| format!("{i:064x}")).collect();
+        let archives: Vec<_> = (0..20).map(|i| format!("{i:064x}")).collect();
         fs::create_dir(run.join("jobs"))?;
-        for (i, archive) in archives.iter().enumerate() {
+        let archive_bytes =
+            super::super::speculation::ALLOWANCE - recording_bytes - PROOF_BYTES / 2;
+        for archive in &archives {
             let file = fs::File::create(run.join("jobs").join(archive))?;
-            file.set_len(
-                certificates::CERTIFICATE_LIMIT - if i == 0 { PROOF_BYTES / 2 } else { 0 },
-            )?;
+            file.set_len(archive_bytes / archives.len() as u64)?;
         }
         cache.remember_recording(&[1], budget.rows, None, &"cut fixture");
         assert!(cache.retain_cut(&[1], budget.rows, archives)?.is_some());
