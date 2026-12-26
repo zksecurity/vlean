@@ -149,6 +149,10 @@ impl Kernel {
         Programs::new(&self.circuit, &self.vk)
     }
 
+    pub(crate) fn rule_air(&self, name: &str) -> Option<usize> {
+        self.circuit.locate(name).map(|(air, _)| air)
+    }
+
     pub fn vk(&self) -> &MultiStarkVerifyingKey<SC> {
         &self.vk
     }
@@ -166,7 +170,7 @@ impl Kernel {
     }
 
     /// The padded cells that fill the memory budgets.
-    fn capacity(&self, budget: Budget) -> u64 {
+    pub(crate) fn capacity(&self, budget: Budget) -> u64 {
         let (mut low, mut high) = (0, u64::MAX >> 16);
         while low < high {
             let middle = low + (high - low).div_ceil(2);

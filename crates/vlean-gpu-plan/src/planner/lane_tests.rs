@@ -136,6 +136,7 @@ fn a_lane_is_used_only_for_the_candidate_of_serial_planning() -> Result<()> {
             kernel,
             programs: &kernel.programs()?,
             budget: BUDGET,
+            forecast: None,
             keep_rows: true,
             hash_ahead: true,
             second_lane: true,

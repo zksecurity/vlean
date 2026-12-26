@@ -1,5 +1,6 @@
 //! Cut a registry into the largest batches that fit, and write the plan.
 mod commitments;
+mod forecast;
 mod lane;
 
 use crate::{
@@ -244,7 +245,7 @@ impl Rows {
         }
     }
 
-    fn extend(&mut self) -> Result<()> {
+    fn extend(&mut self, mut visit: impl FnMut(usize) -> Result<()>) -> Result<()> {
         let unit = self.start + self.totals.len() - 1 - self.base;
         self.reader.set_budget(UNIT_LIMIT);
         let nodes = self.reader.unit(unit as u64)?.nodes;
@@ -253,7 +254,10 @@ impl Rows {
             for id in self.reader.values(Table::UnitNodes, chunk)? {
                 let (word, bit) = ((id / 64) as usize, 1 << (id % 64));
                 let word = self.seen.get_mut(word).ok_or_eyre("invalid unit node")?;
-                self.distinct += u64::from(*word & bit == 0);
+                if *word & bit == 0 {
+                    visit(id as usize)?;
+                    self.distinct += 1;
+                }
                 *word |= bit;
             }
         }
@@ -268,7 +272,7 @@ impl Rows {
     /// The last end whose units have at most `rows` distinct rows, but at least one unit.
     fn last_within(&mut self, rows: u64) -> Result<usize> {
         while self.start + self.totals.len() <= self.end && self.distinct <= rows {
-            self.extend()?;
+            self.extend(|_| Ok(()))?;
         }
         let count = self.totals.partition_point(|&total| total <= rows) - 1;
         Ok((self.start + count).max(self.start + 1))
@@ -436,6 +440,7 @@ impl Candidate {
 
 /// Where the first candidate of a batch ends. It depends only on the batches before it.
 struct Selection {
+    predicted: Option<u64>,
     rows: Rows,
     search: Search,
     end: usize,
@@ -449,6 +454,7 @@ impl Selection {
         let search = Search::new(start, rows.end, target);
         let last = phases.measure("rows", || rows.last_within(target))?;
         Ok(Self {
+            predicted: None,
             end: search.clamp(last),
             rows,
             search,
@@ -464,8 +470,24 @@ struct First {
 }
 
 impl First {
-    fn new(registry: &Registry, start: usize, target: u64) -> Result<Self> {
-        let mut selection = Selection::new(registry, start, target)?;
+    fn new(inputs: Inputs<'_>, start: usize, target: u64) -> Result<Self> {
+        let registry = inputs.registry;
+        let mut selection = if let Some(capacity) = inputs.forecast_capacity(start) {
+            let mut rows = Rows::new(registry, start);
+            let mut phases = Phases::default();
+            let (end, cells) = phases.measure("forecast", || {
+                forecast::select(&mut rows, inputs.kernel, capacity)
+            })?;
+            Selection {
+                predicted: Some(cells),
+                end,
+                search: Search::new(start, rows.end, target),
+                rows,
+                phases,
+            }
+        } else {
+            Selection::new(registry, start, target)?
+        };
         let units = start..selection.end;
         let candidate = Candidate::assemble(registry, units, &mut selection.phases);
         Ok(Self {
@@ -497,6 +519,8 @@ struct Inputs<'i> {
     kernel: &'i Kernel,
     programs: &'i vlean_gpu_witness::kernel::witness::compact::Programs,
     budget: Budget,
+    /// Capacity for the optional direct DAG estimate.
+    forecast: Option<u64>,
     /// Keep the measured rows for the consumer.
     keep_rows: bool,
     /// Certificates are only hashed and not stored, so a lane can do it.
@@ -509,6 +533,12 @@ struct Inputs<'i> {
 }
 
 impl Inputs<'_> {
+    fn forecast_capacity(self, start: usize) -> Option<u64> {
+        let capacity = self.forecast?;
+        let partition = &self.registry.partitions()[start / self.registry.partition_size()];
+        forecast::useful(partition, capacity).then_some(capacity)
+    }
+
     /// Measure a certificate for the units before `end`. `Err` holds the load of a batch that does
     /// not fit.
     fn measure(
@@ -605,6 +635,7 @@ impl<'i> Planner<'_, 'i> {
             mut candidate,
         } = first;
         let Selection {
+            mut predicted,
             mut rows,
             mut search,
             mut end,
@@ -626,7 +657,7 @@ impl<'i> Planner<'_, 'i> {
             println!(
                 "{}",
                 json!({"event": "cut", "batch": self.batches.len(), "units": [start, end],
-                    "rows": count, "fits": result.is_ok(),
+                    "rows": count, "fits": result.is_ok(), "predicted_cells":predicted,
                     "load": result.as_ref().map_or_else(Load::max, |cut| cut.load.max()),
                     "seconds": phases.0.values().sum::<f64>(), "phase_seconds": phases})
             );
@@ -653,7 +684,7 @@ impl<'i> Planner<'_, 'i> {
                 rows: count,
                 load,
             };
-            if search.record(attempt, fits) {
+            if (predicted.take().is_some() && fits) || search.record(attempt, fits) {
                 break;
             }
             let last = phases.measure("rows", || rows.last_within(search.target))?;
@@ -870,12 +901,12 @@ impl<'i> Planner<'_, 'i> {
     /// Accept a cut and assemble the first candidate after it at the same time. If the memory
     /// allows it, also start the replay that [`Self::attempt`] would start for that candidate.
     fn accept_and_prefetch(&mut self, start: usize, cut: Cut, lane: u64) -> Result<First> {
-        let (registry, next) = (self.inputs.registry, cut.end);
+        let (inputs, next) = (self.inputs, cut.end);
         let target = self.target();
         let replay_ahead = AtomicBool::new(self.can_replay_ahead(&cut, lane));
         let running = self.running.clone();
         let prefetch = || {
-            let mut first = First::new(registry, next, target)?;
+            let mut first = First::new(inputs, next, target)?;
             if let Candidate::Assembled {
                 certificate: Ok(certificate),
                 replay,
@@ -940,6 +971,7 @@ impl<'i> Planner<'_, 'i> {
         let open = self.inputs.second_lane
             && self.cells != FIRST_CELLS
             && next < self.inputs.registry.roots().len()
+            && self.inputs.forecast_capacity(next).is_none()
             && (own || Arc::strong_count(&self.running) == 1);
         open.then(|| Lane::start(scope, self.inputs, next, self.target()))
             .transpose()
@@ -988,7 +1020,7 @@ impl<'i> Planner<'_, 'i> {
             }
             let first = match prefetched.take() {
                 Some(first) => first,
-                None => First::new(registry, start, target)?,
+                None => First::new(self.inputs, start, target)?,
             };
             let cut = self.cut(start, first)?;
             let end = cut.end;
@@ -1252,6 +1284,12 @@ fn fill<'a>(
         kernel: &kernel,
         programs: &programs,
         budget,
+        forecast: match std::env::var_os("VLEAN_GPU_DAG_SIZING") {
+            None => None,
+            Some(v) if v == "0" => None,
+            Some(v) if v == "1" => Some(kernel.capacity(budget)),
+            Some(v) => bail!("VLEAN_GPU_DAG_SIZING is {v:?}, expected 0 or 1"),
+        },
         keep_rows: consumer.is_some(),
         hash_ahead: certificates == Certificates::Memory,
         second_lane: jobs > 1 && kernel.two_lanes_mib(budget) <= budget.host_mib,
@@ -1261,7 +1299,7 @@ fn fill<'a>(
         "{}",
         json!({"event": "input", "units": registry.roots().len(),
             "partitions": registry.partitions().len(), "declarations": inventory.entries.len(),
-            "budget": budget, "mode": if fast { "fast" } else { "replay" },
+            "budget": budget, "dag_sizing":inputs.forecast.is_some(), "mode": if fast { "fast" } else { "replay" },
             "planning_mib": consumer.is_some().then(|| inputs.planning_mib()),
             "second_lane": inputs.second_lane,
             "second_lane_host_mib": (jobs > 1).then(|| kernel.two_lanes_mib(budget)),
