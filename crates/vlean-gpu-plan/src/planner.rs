@@ -317,18 +317,20 @@ impl Search {
     }
 
     /// Clamping can force the same giant unit into the next attempt even when it
-    /// exceeds the revised target. Stop if that shortest possible extension doubles
-    /// the size and still has almost all the rows of a clear miss. Only a previously
-    /// measured, fitting batch can be taken. The next batch still starts at fit.end.
+    /// exceeds the revised target. If that shortest possible extension still has
+    /// almost all the rows of a miss, use the same threshold as one more refinement.
+    /// For a small fit, stop only if adding one unit doubles the rows and still
+    /// predicts a clear miss. The next batch starts with the untried unit.
     fn repeat_miss(&self, end: usize, rows: u64) -> bool {
         let (Some(fit), Some(miss)) = (&self.fit, &self.miss) else {
             return false;
         };
-        end == fit.end + 1
-            && rows > self.target
-            && rows >= fit.rows.saturating_mul(2)
-            && rows as f64 >= 0.9 * miss.rows as f64
-            && rows as f64 * miss.load > 1.1 * miss.rows as f64
+        if end != fit.end + 1 || rows <= self.target || (rows as f64) < 0.9 * miss.rows as f64 {
+            return false;
+        }
+        fit.load >= ENOUGH - RELAX * f64::from(self.refined)
+            || (rows >= fit.rows.saturating_mul(2)
+                && rows as f64 * miss.load > 1.1 * miss.rows as f64)
     }
 
     /// Whether the longest prefix that fits should be taken after this attempt.
@@ -1258,6 +1260,32 @@ mod tests {
         assert!(!search.repeat_miss(48_692, 7_959_674));
         search.miss.as_mut().unwrap().load = 1.02;
         assert!(!search.repeat_miss(48_691, 7_959_674));
+    }
+
+    #[test]
+    fn a_large_mathlib_unit_bridges_almost_the_entire_gap_to_a_miss() {
+        let mut search = Search::new(11_720, 12_288, 5_446_056);
+        assert!(!search.record(
+            Attempt {
+                end: 11_821,
+                rows: 5_446_056,
+                load: 0.638
+            },
+            true
+        ));
+        assert!(!search.record(
+            Attempt {
+                end: 11_823,
+                rows: 8_442_760,
+                load: 1.025
+            },
+            false
+        ));
+        assert_eq!(search.clamp(11_821), 11_822);
+        assert!(search.repeat_miss(11_822, 8_187_529));
+        assert!(!search.repeat_miss(11_822, 7_500_000));
+        search.fit.as_mut().unwrap().load = 0.4;
+        assert!(!search.repeat_miss(11_822, 8_187_529));
     }
 
     #[test]
