@@ -39,9 +39,24 @@ CUDA_VISIBLE_DEVICES=0 target/release/vlean-cuda-worker "$out/streamed" \
 
 The optional final argument `--publish OUTPUT` resolves declaration openings on a host thread while the device proves the recursive tree. The final proof must pass authentication before the file is written. Allow enough host memory to read the export alongside recursion. Omit this option to run `vlean-gpu-plan publish` separately.
 
-The planner hands over the replayed certificate and the packed inputs it built for sizing. When the current witness and the next planning reservation fit the host budget together, planning and proving overlap. Otherwise planning resumes when the worker releases the host inputs after upload, or when it reuses a saved proof. The `stream_admission` events show both estimates in MiB. This mode has one witness in flight regardless of `VLEAN_GPU_PREPARE_JOBS`. The output directory must be new. After the planner seals it with `plan.sha256`, the ordinary `--recursive` command can resume from disk. If the run failed before sealing, start in a new directory and insert `--reuse "$out/streamed"` before `--publish` in the new stream command to import matching K proofs. Even an unsealed directory can supply proofs. The worker checks their public roots and verifies each proof before reuse. No publication can be produced from an unsealed plan.
+The planner hands over the certificate and the packed inputs it built for sizing. When the current witness and the next planning reservation fit the host budget together, planning and proving overlap. Otherwise planning resumes when the worker releases the host inputs after upload, or when it reuses a saved proof. The `stream_admission` events show both estimates in MiB. This mode has one witness in flight regardless of `VLEAN_GPU_PREPARE_JOBS`. The output directory must be new. After the planner seals it with `plan.sha256`, the ordinary `--recursive` command can resume from disk. If the run failed before sealing, start in a new directory and insert `--reuse "$out/streamed"` before `--publish` in the new stream command to import matching K proofs. Even an unsealed directory can supply proofs. The worker checks their public roots and verifies each proof before reuse. No publication can be produced from an unsealed plan.
 
-For runs limited by scratch space, place `--no-certificates` before `--reuse` and `--publish`. The planner still replays and hashes every certificate, but saves only boundaries, proofs and plan metadata. Publication and reuse of complete proofs work as usual. Recover a missing or damaged kernel proof by streaming the original registry again into a new directory with `--reuse OLD_DIR`. Offline repair needs saved certificates.
+For runs limited by scratch space, place `--no-certificates` before `--reuse` and `--publish`. The planner hashes the certificates and saves only boundaries, proofs and plan metadata. Publication and reuse of complete proofs work as usual. Recover a missing or damaged kernel proof by streaming the original registry again into a new directory with `--reuse OLD_DIR`. Offline repair needs saved certificates.
+
+### Faster planning for a recorded DAG
+
+To try the streaming optimizations on a 32 GB card, start with a fresh directory and enough host memory for the following budgets.
+
+```sh
+VLEAN_GPU_FAST_PLAN=1 VLEAN_GPU_DAG_SIZING=1 VLEAN_GPU_PREFETCH=1 \
+  CUDA_VISIBLE_DEVICES=0 target/release/vlean-cuda-worker "$out/fast" \
+    --stream "$out/input.vreg" "$input" 29696 57344 \
+    --no-certificates --publish "$out/fast.vlean"
+```
+
+- `VLEAN_GPU_FAST_PLAN=1` derives the import and export openings from the packed witness and checks their commitments against the public values. It skips host certificate replay only in a stream. The worker verifies every new or reused kernel proof against both planned roots. Publication still requires authentication. The planner records this choice in `no-replay.txt`. A seal means planning finished, even if a proof later fails. To get row-level diagnostics, repeat in a new directory with `VLEAN_GPU_FAST_PLAN=0`, the same registry, budgets and sizing option. Offline planning always replays.
+- `VLEAN_GPU_DAG_SIZING=1` counts distinct rule nodes and expressions by table, including expression arity and power-of-two padding. It uses those counts for the first candidate in large partitions. The `cut` event gives `predicted_cells` for these candidates. Every candidate still goes through exact measurement. Generated tables and interaction bounds can force a smaller cut. The default row target applies on small partitions and when the scan exceeds its scratch budget. This setting can change cuts, cache keys and the publication root.
+- Both switches default to zero. Set them independently. The `input` event records the effective planning mode and whether DAG sizing was requested.
 
 Set `VLEAN_GPU_PREFETCH=1` on the planner or streaming worker to start assembling one candidate while the preceding batch is being accepted. With enough host memory the planner also starts the candidate's replay early. This requires the full planning reservation to fit alongside each of the current and previous batches. The planner skips lookahead if memory is tight or an abandoned replay is still running. Lookahead preserves the batch order and the plan checksum. The `prefetch_wait` entry in the plan's `phase_seconds` records time waiting for this work. Assembly can overlap the previous batch, so summing the batch and cut timings overstates elapsed time.
 
@@ -54,7 +69,7 @@ VLEAN_GPU_PLAN_JOBS=2 VLEAN_GPU_PREFETCH=1 CUDA_VISIBLE_DEVICES=0 \
   --publish "$out/parallel.vlean"
 ```
 
-Check `second_lane` in the `input` event. With the current key and 29,696 MiB of device budget, the second planner needs at least 56,406 MiB of total host budget. Smaller budgets use one planner. The second planner can only help when the registry has multiple partitions. It speculates on a whole partition and checks that the ordinary planner would try exactly that candidate before using it. The `lane` events report which guesses were used. A partition requiring many batches may see little overlap. The planner still admits and commits batches in order. Use the same host and device budgets when comparing one and two planners.
+Check `second_lane` in the `input` event. With the current key and 29,696 MiB of device budget, the second planner needs at least 56,406 MiB of total host budget. Smaller budgets use one planner. The second planner can only help when the registry has multiple partitions. It can measure the next partition’s first DAG forecast in advance. Without a forecast, it tries the whole partition and checks that serial planning would choose that range. The `lane` events report which guesses were used. A partition requiring many batches may see little overlap. The planner still admits and commits batches in order. Use the same host and device budgets when comparing one and two planners.
 
 ## Size and schedule batches
 

@@ -5,7 +5,7 @@ See the [build and run instructions](../crates/vlean-cuda-worker/README.md) and 
 ## Pipeline
 
 1. **Record.** The shared `vlean-record` producer writes the registry of derivations, roots and partitions. The GPU planner checks the digest of the original NDJSON export.
-2. **Plan.** `vlean-gpu-plan` chooses contiguous ranges of whole admission units, numbers each distinct registry row in order, decodes those rows in parallel, replays the chosen certificates and writes boundary openings. It builds a tree of Link and Join jobs. A plan starts at the empty root and covers the export. An oversized unit, unsupported input or missing dependency stops the plan.
+2. **Plan.** `vlean-gpu-plan` chooses contiguous ranges of whole admission units, numbers each distinct registry row in order, decodes those rows in parallel, writes boundary openings and by default replays the chosen certificates. It builds a tree of Link and Join jobs. A plan starts at the empty root and covers the export. An oversized unit, unsupported input or missing dependency stops the plan.
 3. **Generate witnesses.** `vlean-gpu-witness` normalizes IDs, computes digests and creates compact rows and records on the host. For a streamed run it retains the compact rows of accepted candidates and packs those directly. A batch produces a matrix of field elements for each active AIR and its public values. Matrix dimensions, AIR indices, lookup multiplicities, rotations and padding are fixed by the circuit.
 4. **Prove.** `vlean-cuda-worker` uploads packed row inputs, record indices and values, then generates all active kernel matrices on CUDA. It runs the OpenVM CUDA prover for K, Link, J0 and J, keeping the key and child commitments resident for each active stage. It checks the kernel pin, planned shapes and public values. Every proof must verify on the host before the worker publishes it to the cache.
 5. **Publish.** The GPU planner checks the original export, reconstructs the publication and authenticates the final proof with the local verifier. The CPU CLI can independently check claims against the strict publication.
@@ -16,7 +16,7 @@ The CPU CLI, planner, witness generator, circuit definitions, keys and verifier 
 
 | Work | Execution |
 | --- | --- |
-| Certificate replay, normalization, stores and rules | Host |
+| Optional certificate replay, normalization, stores and rules | Host |
 | Scope, union and subset messages that determine row counts | Host |
 | Ordinary K matrices including the scope and axiom tables | Device |
 | Non-range lookup counting and assignment | Device, with deterministic provider selection |
@@ -36,11 +36,15 @@ On the one-batch Init prefix the device generated 207 ordinary matrices plus Pos
 
 The planner uses actual padded heights and interaction counts for candidate batches. It checks the key's height and interaction constraints, host and device memory estimates and Link capacity. A search can stop near a limit, so the accepted prefix need not be the absolute largest one. Registry partitions are hard boundaries. The host model reserves 2 GiB plus 18 bytes per padded cell. Streaming separately reserves 14 bytes per estimated capacity cell for concurrent planning. The device model uses the larger of OpenVM’s proving estimate and the padded matrices plus temporary witness buffers, with a 2 GiB reserve. The packed row and record buffers are released before the device lookup tables are allocated. The planner and worker share the same rounding rule for lookup slots. Both are heuristics. The planner's transient memory and GPU driver allocations require separate headroom.
 
-In a streamed run the planner hands over one replayed batch at a time and seals the plan only after checking coverage. At most two file flushes are outstanding at a time. A rendezvous limits the number of active witnesses to one. If both estimates do not fit, the planner resumes once the host witness has been uploaded or discarded on a cache hit.
+In a streamed run the planner hands over one batch at a time and seals the plan only after checking coverage. At most two file flushes are outstanding at a time. A rendezvous limits the number of active witnesses to one. If both estimates do not fit, the planner resumes once the host witness has been uploaded or discarded on a cache hit.
 
 A single process owns a device. Host preparation may run ahead only while its estimated reservations fit the host budget. Device work is sequential. A valid cached proof skips preparation. Requests for the same provider are resolved in AIR, row and interaction order. A failure prevents publication of a new proof for that job. Earlier complete proofs remain reusable.
 
-With `VLEAN_GPU_PREFETCH=1`, the planner can start assembling and replaying the next candidate during acceptance. With `VLEAN_GPU_PLAN_JOBS=2` and sufficient host memory it can also size and replay a whole later partition. It uses that result only if the serial search would try the same range with the same preceding declaration count. All placement, handoff and publication remain ordered. With `--publish` the host resolves declarations during device recursion. It still authenticates the final proof before writing a publication.
+In a stream, `VLEAN_GPU_FAST_PLAN=1` uses declaration openings from witness preparation in place of certificate replay. It checks the folded commitments against the witness public values. Only the verified proofs authorize publication. The seal covers the plan and can precede completion of the last proof. Offline planning always replays.
+
+With `VLEAN_GPU_DAG_SIZING=1`, the first candidate in a large partition comes from distinct derivations and expressions grouped by AIR. The estimate rounds each group's height up before multiplying by its width. It leaves 10% of capacity for derived tables. Exact measurement still determines whether the candidate fits. A miss falls back to the ordinary cut search. Changing this option can change the layout and root.
+
+With `VLEAN_GPU_PREFETCH=1`, the planner can start assembling and replaying the next candidate during acceptance. With `VLEAN_GPU_PLAN_JOBS=2` and sufficient host memory it can also size the first candidate of a later partition. It uses that result only if the serial search would try the same range with the same preceding declaration count. All placement, handoff and publication remain ordered. With `--publish` the host resolves declarations during device recursion. It still authenticates the final proof before writing a publication.
 
 ## Single-device measurements
 
