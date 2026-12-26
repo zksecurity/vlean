@@ -6,10 +6,10 @@ use openvm_stark_backend::{
 };
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use serde_json::json;
-use sha2::{Digest, Sha256};
 use std::{
     cell::{Cell, RefCell},
-    collections::{BTreeMap, VecDeque},
+    cmp::Reverse,
+    collections::{BTreeMap, BinaryHeap, VecDeque},
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     os::unix::fs::OpenOptionsExt,
@@ -194,9 +194,35 @@ fn job(
     })
 }
 
-fn shard_of(key: &str, count: usize) -> usize {
-    let hash = Sha256::digest(key);
-    (u64::from_le_bytes(hash[..8].try_into().unwrap()) % count as u64) as usize
+/// The shard of each key, given the key and padded cells of every batch. Keys go in order of
+/// decreasing cells, then increasing key, to the shard with the fewest cells so far, then the
+/// smallest index. Batches with equal keys share a proof, so their cells count once.
+/// `assign_shards` in scripts/prove-cuda-shards.py must agree.
+fn assign_shards<'a>(
+    batches: impl IntoIterator<Item = (&'a str, u64)>,
+    count: usize,
+) -> BTreeMap<&'a str, usize> {
+    let mut cells = BTreeMap::<_, u64>::new();
+    for (key, n) in batches {
+        let largest = cells.entry(key).or_default();
+        *largest = n.max(*largest);
+    }
+    let mut order: Vec<_> = cells.into_iter().collect();
+    // Stable, so equal sizes stay in key order.
+    order.sort_by_key(|&(_, n)| Reverse(n));
+    // A key never goes past the first empty shard, so shards beyond the number of keys stay
+    // empty. Leave them out, since `count` can be any number from the command line.
+    let mut loads: BinaryHeap<_> = (0..count.min(order.len()))
+        .map(|shard| Reverse((0u128, shard)))
+        .collect();
+    order
+        .into_iter()
+        .map(|(key, n)| {
+            let Reverse((load, shard)) = loads.pop().expect("at least one shard");
+            loads.push(Reverse((load + u128::from(n), shard)));
+            (key, shard)
+        })
+        .collect()
 }
 
 impl KernelRun {
@@ -234,11 +260,17 @@ impl KernelRun {
                 other => other?,
             }
         }
+        let shards = assign_shards(
+            plan.batches
+                .iter()
+                .map(|b| (b.key.as_str(), b.shape.padded_cells)),
+            n,
+        );
         let assigned = plan
             .batches
             .iter()
             .enumerate()
-            .filter_map(|(j, b)| (shard_of(&b.key, n) == i).then_some(j))
+            .filter_map(|(j, b)| (shards[b.key.as_str()] == i).then_some(j))
             .collect();
         Ok(Self {
             root: root.to_owned(),
@@ -687,5 +719,59 @@ impl KernelRun {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sha2::{Digest, Sha256};
+
+    // The same cases are in scripts/test-prove-cuda-shards.py.
+    #[test]
+    fn shard_assignment() {
+        type Case = (&'static [(&'static str, u64)], usize, &'static [usize]);
+        let cases: [Case; 7] = [
+            (&[("a", 5), ("b", 9), ("c", 4), ("d", 3)], 2, &[1, 0, 1, 0]),
+            (&[("d", 7), ("b", 7), ("c", 7), ("a", 7)], 2, &[1, 1, 0, 0]),
+            (&[("a", 6), ("b", 5), ("a", 6), ("c", 4)], 2, &[0, 1, 0, 1]),
+            (&[("a", 1), ("b", 5), ("a", 6)], 2, &[0, 1, 0]),
+            (&[("b", 0), ("a", 0), ("c", 1)], 3, &[1, 1, 0]),
+            (
+                &[("a", u64::MAX), ("b", u64::MAX), ("c", u64::MAX), ("d", 1)],
+                2,
+                &[0, 1, 0, 1],
+            ),
+            (&[("a", 1), ("b", 2)], usize::MAX, &[1, 0]),
+        ];
+        for (batches, count, expected) in cases {
+            let shards = assign_shards(batches.iter().copied(), count);
+            let found: Vec<_> = batches.iter().map(|(key, _)| shards[key]).collect();
+            assert_eq!(found, expected, "{batches:?} on {count}");
+        }
+    }
+
+    #[test]
+    fn shard_assignment_digest() {
+        let batches: Vec<_> = (0..1000)
+            .map(|i| {
+                let hash = Sha256::digest(format!("batch {}", i % 900));
+                let key: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
+                (key, u64::from(hash[0]) << (hash[1] % 24))
+            })
+            .collect();
+        let mut all = Sha256::new();
+        for count in [1, 2, 3, 8, 64, 899, 900, 901, usize::MAX] {
+            let shards = assign_shards(batches.iter().map(|(key, n)| (key.as_str(), *n)), count);
+            for (key, _) in &batches {
+                assert!(shards[key.as_str()] < count);
+                all.update(format!("{}\n", shards[key.as_str()]));
+            }
+        }
+        let digest: String = all.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(
+            digest,
+            "ed4cf6de08093cda081fe47811aec9a4d0bee2b189d2b2509a3606d66296eb02"
+        );
     }
 }

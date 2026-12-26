@@ -15,6 +15,7 @@ import argparse
 from contextlib import contextmanager
 import fcntl
 import hashlib
+import heapq
 import json
 import os
 from pathlib import Path
@@ -135,12 +136,28 @@ def load_plan(root):
     require(plan["batches"], "The plan has no batches")
     for batch in plan["batches"]:
         require(CHECKSUM.fullmatch(batch["key"]), f"Invalid batch key {batch['key']!r}")
+        cells = batch["shape"]["padded_cells"]
+        require(type(cells) is int and 0 <= cells < 1 << 64, f"Invalid padded cells {cells!r}")
     return plan
 
 
-def shard_of(key, count):
-    """`shard_of` in the worker. Batches with equal keys share a shard and a proof."""
-    return int.from_bytes(hashlib.sha256(key.encode()).digest()[:8], "little") % count
+def assign_shards(batches, count):
+    """`assign_shards` in the worker, which must agree. Return the shard of each key and the
+    padded cells of each shard that can have a batch.
+
+    The largest key goes first, to the shard with the fewest cells so far. Batches with equal
+    keys share a shard and a proof, so their cells count once."""
+    cells = {}
+    for key, n in batches:
+        cells[key] = max(n, cells.get(key, 0))
+    # Shards beyond the number of keys stay empty.
+    loads = [(0, shard) for shard in range(min(count, len(cells)))]
+    shards = {}
+    for key in sorted(cells, key=lambda key: (-cells[key], key)):
+        load, shard = loads[0]
+        heapq.heapreplace(loads, (load + cells[key], shard))
+        shards[key] = shard
+    return shards, [load for load, _ in sorted(loads, key=lambda entry: entry[1])]
 
 
 def available_mib():
@@ -202,12 +219,12 @@ def stop(workers):
 
 
 class Shard:
-    def __init__(self, root, plan, index, count):
+    def __init__(self, root, index, count, keys, cells):
         self.root = root
         self.name = f"{index}/{count}"
         self.directory = root / "shards" / f"{index}-of-{count}"
-        self.keys = {i: batch["key"] for i, batch in enumerate(plan["batches"])
-                     if shard_of(batch["key"], count) == index}
+        self.keys = keys
+        self.cells = cells
 
     def proofs(self, key):
         return self.root / "kernel" / f"{key}.proof", self.directory / "kernel" / f"{key}.proof"
@@ -349,8 +366,13 @@ def run(args):
     # The recursive worker takes this lock itself.
     with run_lock(root):
         plan = load_plan(root)
-        shards = [Shard(root, plan, index, count) for index in range(count)]
-        shards = [shard for shard in shards if shard.keys]
+        assignment, loads = assign_shards(
+            ((batch["key"], batch["shape"]["padded_cells"]) for batch in plan["batches"]), count)
+        keys = [{} for _ in loads]
+        for i, batch in enumerate(plan["batches"]):
+            keys[assignment[batch["key"]]][i] = batch["key"]
+        shards = [Shard(root, index, count, keys[index], cells)
+                  for index, cells in enumerate(loads) if keys[index]]
         total = available_mib() if args.host_mib is None else args.host_mib
         reserve = plan["budget"]["host_mib"]
         slots = min(total // reserve, len(args.devices), len(shards))
@@ -368,6 +390,7 @@ def run(args):
             shard.prepare()
         emit("shards", plan=str(root), devices=args.devices, shards=count,
              batches=len(plan["batches"]), assigned=[len(shard.keys) for shard in shards],
+             padded_cells=[shard.cells for shard in shards],
              concurrent=slots, host_mib=total, worker_host_mib=reserve,
              threads=shard_env["RAYON_NUM_THREADS"])
         prove_shards(args, shards, slots, shard_env)
