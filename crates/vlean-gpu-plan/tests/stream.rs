@@ -93,6 +93,8 @@ fn prefetch_preserves_the_sealed_plan() -> Result<()> {
         for enabled in ["0", "1"] {
             let dir = temp.join(enabled);
             let output = Command::new(env!("CARGO_BIN_EXE_vlean-gpu-plan"))
+                // A second lane can take every remaining partition before prefetch runs.
+                .env("VLEAN_GPU_PLAN_JOBS", "1")
                 .env("VLEAN_GPU_PREFETCH", enabled)
                 .args(["plan", "--registry"])
                 .arg(registry)
