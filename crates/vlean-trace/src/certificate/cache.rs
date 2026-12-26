@@ -8,9 +8,9 @@ use indexmap::IndexSet;
 use rustc_hash::{FxBuildHasher, FxHashSet, FxHasher};
 use std::{
     hash::{Hash, Hasher},
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
-use vlean_hash::Digest;
+use vlean_hash::{self as h, Digest};
 
 /// Results kept between calls of `emit_batch_cached` with the same environment and boundary.
 /// It empties itself when either was replaced or the imported expressions were rolled back.
@@ -22,7 +22,23 @@ pub struct DerivationCache {
 }
 
 impl Binary {
+    /// Every binary expression of one kind has the same initial hash state.
+    /// Keep the three states once across all workers.
+    fn start(self) -> &'static Digest {
+        static STATES: OnceLock<[Digest; 3]> = OnceLock::new();
+        let states = STATES.get_or_init(|| {
+            [h::tag::EXPR_APP, h::tag::EXPR_LAM, h::tag::EXPR_PI]
+                .map(|tag| h::hash(&h::header(tag, &[]).unwrap(), &[]))
+        });
+        &states[self as usize]
+    }
+
     pub(super) fn digest(self, a: &Digest, b: &Digest) -> Digest {
+        h::compress(&h::compress(self.start(), a), b)
+    }
+
+    #[cfg(test)]
+    fn reference(self, a: &Digest, b: &Digest) -> Digest {
         match self {
             Self::App => vlean_hash::expr_app(a, b),
             Self::Lam => vlean_hash::expr_lam(a, b),
@@ -35,6 +51,7 @@ impl Binary {
 const SCOPES: usize = 1 << 12;
 const MAX_ENTRIES: usize = 1 << 18;
 const NODES: usize = 1 << 14;
+const PREFIXES: usize = NODES / 4;
 const VACANT: E = E::MAX;
 
 /// Digests of imported expressions. Their nodes never change while the input arena is alive,
@@ -51,6 +68,9 @@ pub(super) struct Digests {
     /// on the key. Expressions outside the input often have the same digests in many
     /// certificates.
     nodes: Vec<(Option<Binary>, [Digest; 3])>,
+    /// Partial applications can share a function, and binders can share a domain.
+    /// The kind and the complete first digest are the only inputs at this point.
+    prefixes: Vec<(Option<Binary>, [Digest; 2])>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,12 +120,19 @@ impl Digests {
     pub(super) fn node(&mut self, kind: Binary, a: Digest, b: Digest) -> Digest {
         if self.nodes.is_empty() {
             self.nodes = vec![Default::default(); NODES];
+            self.prefixes = vec![Default::default(); PREFIXES];
         }
         let mut hasher = FxHasher::default();
-        (kind as u8, a, b).hash(&mut hasher);
+        (kind as u8, a).hash(&mut hasher);
+        let prefix_index = hasher.finish() as usize & (PREFIXES - 1);
+        b.hash(&mut hasher);
         let entry = &mut self.nodes[hasher.finish() as usize & (NODES - 1)];
         if entry.0 != Some(kind) || entry.1[..2] != [a, b] {
-            *entry = (Some(kind), [a, b, kind.digest(&a, &b)]);
+            let prefix = &mut self.prefixes[prefix_index];
+            if prefix.0 != Some(kind) || prefix.1[0] != a {
+                *prefix = (Some(kind), [a, h::compress(kind.start(), &a)]);
+            }
+            *entry = (Some(kind), [a, b, h::compress(&prefix.1[1], &b)]);
         }
         entry.1[2]
     }
@@ -205,8 +232,11 @@ mod tests {
                 let (a, b) = (digest(i), digest(i + 1));
                 for kind in [Binary::App, Binary::Lam, Binary::Pi] {
                     for (a, b) in [(a, b), (b, a)] {
-                        assert_eq!(cache.node(kind, a, b), kind.digest(&a, &b));
-                        assert_eq!(cache.node(kind, a, b), kind.digest(&a, &b));
+                        let expected = kind.reference(&a, &b);
+                        assert_eq!(kind.digest(&a, &b), expected);
+                        assert_eq!(cache.node(kind, a, b), expected);
+                        assert_eq!(cache.node(kind, a, b), expected);
+                        assert_eq!(cache.node(kind, a, a), kind.reference(&a, &a));
                     }
                 }
             }
