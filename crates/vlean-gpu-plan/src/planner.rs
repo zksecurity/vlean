@@ -448,6 +448,26 @@ struct Selection {
 }
 
 impl Selection {
+    fn initial(inputs: Inputs<'_>, start: usize, target: u64) -> Result<Self> {
+        let registry = inputs.registry;
+        if let Some(capacity) = inputs.forecast_capacity(start) {
+            let mut rows = Rows::new(registry, start);
+            let mut phases = Phases::default();
+            let (end, cells) = phases.measure("forecast", || {
+                forecast::select(&mut rows, inputs.kernel, capacity)
+            })?;
+            Ok(Self {
+                predicted: Some(cells),
+                end,
+                search: Search::new(start, rows.end, target),
+                rows,
+                phases,
+            })
+        } else {
+            Self::new(registry, start, target)
+        }
+    }
+
     fn new(registry: &Registry, start: usize, target: u64) -> Result<Self> {
         let mut phases = Phases::default();
         let mut rows = Rows::new(registry, start);
@@ -472,22 +492,7 @@ struct First {
 impl First {
     fn new(inputs: Inputs<'_>, start: usize, target: u64) -> Result<Self> {
         let registry = inputs.registry;
-        let mut selection = if let Some(capacity) = inputs.forecast_capacity(start) {
-            let mut rows = Rows::new(registry, start);
-            let mut phases = Phases::default();
-            let (end, cells) = phases.measure("forecast", || {
-                forecast::select(&mut rows, inputs.kernel, capacity)
-            })?;
-            Selection {
-                predicted: Some(cells),
-                end,
-                search: Search::new(start, rows.end, target),
-                rows,
-                phases,
-            }
-        } else {
-            Selection::new(registry, start, target)?
-        };
+        let mut selection = Selection::initial(inputs, start, target)?;
         let units = start..selection.end;
         let candidate = Candidate::assemble(registry, units, &mut selection.phases);
         Ok(Self {
@@ -971,7 +976,6 @@ impl<'i> Planner<'_, 'i> {
         let open = self.inputs.second_lane
             && self.cells != FIRST_CELLS
             && next < self.inputs.registry.roots().len()
-            && self.inputs.forecast_capacity(next).is_none()
             && (own || Arc::strong_count(&self.running) == 1);
         open.then(|| Lane::start(scope, self.inputs, next, self.target()))
             .transpose()
@@ -1199,6 +1203,11 @@ pub fn plan_stream(
             note,
             "For diagnostics, repeat the stream in a fresh directory with VLEAN_GPU_FAST_PLAN=0."
         )?;
+        writeln!(
+            note,
+            "Keep the original registry, budgets and VLEAN_GPU_DAG_SIZING={} to reproduce the cuts.",
+            u8::from(dag_sizing()?)
+        )?;
         note.sync_all()?;
     }
     let keep = &mut unfinished.keep;
@@ -1226,6 +1235,15 @@ struct Mode {
     jobs: usize,
     /// See [`Inputs::fast`].
     fast: bool,
+}
+
+fn dag_sizing() -> Result<bool> {
+    match std::env::var_os("VLEAN_GPU_DAG_SIZING") {
+        None => Ok(false),
+        Some(value) if value == "0" => Ok(false),
+        Some(value) if value == "1" => Ok(true),
+        Some(value) => bail!("VLEAN_GPU_DAG_SIZING is {value:?}, expected 0 or 1"),
+    }
 }
 
 fn fast(value: Option<std::ffi::OsString>) -> Result<bool> {
@@ -1284,12 +1302,7 @@ fn fill<'a>(
         kernel: &kernel,
         programs: &programs,
         budget,
-        forecast: match std::env::var_os("VLEAN_GPU_DAG_SIZING") {
-            None => None,
-            Some(v) if v == "0" => None,
-            Some(v) if v == "1" => Some(kernel.capacity(budget)),
-            Some(v) => bail!("VLEAN_GPU_DAG_SIZING is {v:?}, expected 0 or 1"),
-        },
+        forecast: dag_sizing()?.then(|| kernel.capacity(budget)),
         keep_rows: consumer.is_some(),
         hash_ahead: certificates == Certificates::Memory,
         second_lane: jobs > 1 && kernel.two_lanes_mib(budget) <= budget.host_mib,

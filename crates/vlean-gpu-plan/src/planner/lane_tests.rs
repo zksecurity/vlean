@@ -168,10 +168,31 @@ fn a_lane_is_used_only_for_the_candidate_of_serial_planning() -> Result<()> {
             assert!(lane(full - 1)?.take(full, published).is_none());
             // A cancelled lane ends with the scope.
             drop(lane(full)?);
+
+            // The DAG determines this partial partition even if the row
+            // estimate has changed by the time the result is consumed.
+            let inputs = Inputs {
+                forecast: Some(1),
+                ..inputs
+            };
+            let serial = First::new(inputs, 3, full)?;
+            let ahead = Lane::start(scope, inputs, 3, 10 * full)?
+                .take(full, published)
+                .unwrap();
+            assert_eq!(ahead.selection.end, 4);
+            assert_eq!(ahead.selection.search.target, full);
+            assert_eq!(ahead.selection.end, serial.selection.end);
+            assert_eq!(ahead.selection.predicted, serial.selection.predicted);
+            assert!(ahead.selection.predicted.is_some());
+            assert!(Lane::start(scope, inputs, 3, full)?
+                .take(full, published + 1)
+                .is_none());
             Ok(())
         })
     })
 }
+
+type ForecastPlan = (Vec<(usize, bool)>, Vec<Batch>);
 
 /// Plan with a forecast. Returns the end of each first candidate, whether it was predicted, and the
 /// batches. With `ahead`, each first candidate is prepared while the batch before it is accepted.
@@ -180,7 +201,7 @@ fn plan_forecast(
     export: &Path,
     dir: PathBuf,
     ahead: bool,
-) -> Result<(Vec<(usize, bool)>, Vec<Batch>)> {
+) -> Result<ForecastPlan> {
     let staged = Unfinished::create(dir)?;
     let mut planner = Planner {
         dir: &staged.dir,
@@ -197,6 +218,11 @@ fn plan_forecast(
         running: Arc::new(()),
         prefetch: ahead,
     };
+    if inputs.second_lane {
+        thread::scope(|scope| planner.cut_all(scope))?;
+        planner.inventory.check_complete()?;
+        return Ok((Vec::new(), planner.batches));
+    }
     let units = inputs.registry.roots().len();
     let (mut start, mut selected, mut prefetched) = (0, Vec::new(), None);
     while start < units {
@@ -246,6 +272,16 @@ fn a_forecast_is_taken_only_if_its_exact_measurement_fits() -> Result<()> {
             let serial = plan_forecast(inputs, export, temp.join(name), false)?;
             let ahead = plan_forecast(inputs, export, temp.join(format!("{name}-ahead")), true)?;
             assert_eq!(serial, ahead, "{name}");
+            let lanes = plan_forecast(
+                Inputs {
+                    second_lane: true,
+                    ..inputs
+                },
+                export,
+                temp.join(format!("{name}-lanes")),
+                true,
+            )?;
+            assert_eq!(serial.1, lanes.1, "{name}");
             Ok(serial)
         };
         // The largest capacity for which a partition is still scanned.

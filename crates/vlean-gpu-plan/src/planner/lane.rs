@@ -1,12 +1,12 @@
 //! Plan the next partition while the current one is planned.
 //!
-//! A lane guesses that the first candidate of a partition is the whole partition, and does all the
-//! work on it that needs no earlier batch. The guess is only used if serial planning would try the
-//! same candidate, so the plan does not depend on it.
+//! A lane uses the DAG forecast when available. Otherwise it guesses that the
+//! first candidate fills the partition. Only the candidate that serial planning
+//! would try can be handed to the committer.
 use super::*;
 use std::thread::{Scope, ScopedJoinHandle};
 
-/// The whole partition from `start` on, planned before its turn.
+/// The first candidate from `start`, planned before its turn.
 pub(super) struct Lane<'s> {
     start: usize,
     /// Declarations before `start`, which the measurement depends on.
@@ -30,7 +30,7 @@ impl<'s> Lane<'s> {
         let stop = cancelled.clone();
         // Serial planning repeats a failed attempt and reports the error in its place.
         let run = move || {
-            whole_partition(inputs, start, target, published, &stop)
+            first_candidate(inputs, start, target, published, &stop)
                 .ok()
                 .flatten()
         };
@@ -65,9 +65,14 @@ impl<'s> Lane<'s> {
         self.wait();
         let mut first = self.first.take()?;
         let selection = &mut first.selection;
-        let last = selection.rows.last_within(target).ok()?;
         selection.search = Search::new(self.start, selection.rows.end, target);
-        let same = selection.search.clamp(last) == selection.end;
+        // A forecast depends only on the DAG and capacity. The current row
+        // target matters only for the fallback search after a miss.
+        let same = selection.predicted.is_some()
+            || selection
+                .search
+                .clamp(selection.rows.last_within(target).ok()?)
+                == selection.end;
         (same && published == self.published).then_some(first)
     }
 }
@@ -79,16 +84,18 @@ impl Drop for Lane<'_> {
     }
 }
 
-/// `None` if the partition has more than `target` rows. No thread outlives the call.
-fn whole_partition(
+/// Only speculate on a partial partition if the DAG determines its end.
+fn first_candidate(
     inputs: Inputs<'_>,
     start: usize,
     target: u64,
     published: usize,
     cancelled: &AtomicBool,
 ) -> Result<Option<First>> {
-    let mut selection = Selection::new(inputs.registry, start, target)?;
-    if selection.end != selection.rows.end || cancelled.load(Ordering::Relaxed) {
+    let mut selection = Selection::initial(inputs, start, target)?;
+    if (selection.predicted.is_none() && selection.end != selection.rows.end)
+        || cancelled.load(Ordering::Relaxed)
+    {
         return Ok(None);
     }
     let units = start..selection.end;
