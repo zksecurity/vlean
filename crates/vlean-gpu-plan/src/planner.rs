@@ -11,11 +11,12 @@ use crate::{
     shape::{Budget, Kernel, Load},
     source::{Following, Source},
     tree::{proof_tree, Accumulator},
-    Batch, Entry, Layout, Plan, Shape, StoredBoundary, Words, VERSION,
+    Batch, Entry, Layout, Plan, Shape, Step, StoredBoundary, Words, VERSION,
 };
 use commitments::Commitments;
 use eyre::{bail, ensure, eyre, OptionExt, Result, WrapErr};
 use lane::Lane;
+use openvm_stark_backend::p3_maybe_rayon::prelude::*;
 use read_ahead::ReadAhead;
 use rustc_hash::FxHashMap;
 use serde::Serialize;
@@ -65,6 +66,8 @@ const RELAX: f64 = 0.1;
 const CLOSE: f64 = 1.15;
 /// Rows of the item path table in the link circuit.
 const PATH_ROWS: usize = 1 << 21;
+/// Imports that one task opens. A list that fits in one chunk is opened on the calling thread.
+const OPEN_CHUNK: usize = 64;
 
 /// Seconds by planning stage. Stages that run at the same time overlap.
 #[derive(Clone, Default, Serialize)]
@@ -905,14 +908,7 @@ impl<'i> Planner<'_, 'i> {
         })?;
         let place = Instant::now();
         // The imports are opened under the root before this batch.
-        let imports = commitments
-            .imports
-            .iter()
-            .map(|&import| {
-                let core = h::to_u32s(&commitments::core(import)?);
-                Ok((core, self.tree.open(core)?))
-            })
-            .collect::<Result<Vec<_>>>()?;
+        let imports = open_imports(&self.tree, &commitments.imports)?;
         ensure!(
             imports
                 .iter()
@@ -1433,6 +1429,30 @@ struct Mode<'c> {
     cancel: &'c AtomicBool,
 }
 
+/// Open the declaration of each import under the current root, in order. The error is that of the
+/// first import that fails.
+fn open_imports(tree: &Accumulator, imports: &[[Words; 3]]) -> Result<Vec<(Words, Vec<Step>)>> {
+    let open = |chunk: &[[Words; 3]]| -> Result<Vec<_>> {
+        chunk
+            .iter()
+            .map(|&import| {
+                let core = h::to_u32s(&commitments::core(import)?);
+                Ok((core, tree.open(core)?))
+            })
+            .collect()
+    };
+    if imports.len() <= OPEN_CHUNK {
+        return open(imports);
+    }
+    // A parallel collect into a `Result` could return the error of a later chunk.
+    let chunks: Vec<Result<Vec<_>>> = imports.par_chunks(OPEN_CHUNK).map(open).collect();
+    let mut opened = Vec::with_capacity(imports.len());
+    for chunk in chunks {
+        opened.extend(chunk?);
+    }
+    Ok(opened)
+}
+
 fn prefetch() -> bool {
     std::env::var_os("VLEAN_GPU_PREFETCH").is_some_and(|value| value == "1")
 }
@@ -1603,6 +1623,57 @@ mod tests {
     /// Padding doubles the cost at `step`.
     fn padded(step: usize, low: f64) -> impl Fn(usize) -> f64 {
         move |end| if end < step { low } else { 2.0 * low }
+    }
+
+    #[test]
+    fn parallel_openings_keep_the_order_and_the_first_error() -> Result<()> {
+        let import = |i: u32| [[i, 1, 0, 0, 0, 0, 0, 0], [2; 8], [3; 8]];
+        let count = 5 * OPEN_CHUNK + 7;
+        let published: Vec<_> = (0..count as u32).map(import).collect();
+        let cores = published
+            .iter()
+            .map(|&import| commitments::core(import))
+            .collect::<Result<Vec<_>>>()?;
+        let mut tree = Accumulator::default();
+        for batch in cores.chunks(100) {
+            tree.append(batch)?;
+        }
+        // Another order than that of the leaves, with one import twice.
+        let mut imports: Vec<_> = published.into_iter().rev().collect();
+        imports.push(imports[3]);
+        let serial = |imports: &[[Words; 3]]| {
+            imports
+                .iter()
+                .map(|&import| {
+                    let core = h::to_u32s(&commitments::core(import)?);
+                    Ok((core, tree.open(core)?))
+                })
+                .collect::<Result<Vec<_>>>()
+        };
+        let pairs = |opened: Vec<(Words, Vec<Step>)>| -> Vec<_> {
+            let step = |step: Step| (step.sibling, step.current_on_right);
+            opened
+                .into_iter()
+                .map(|(core, path)| (core, path.into_iter().map(step).collect::<Vec<_>>()))
+                .collect()
+        };
+        for len in [0, OPEN_CHUNK, OPEN_CHUNK + 1, imports.len()] {
+            let opened = open_imports(&tree, &imports[..len])?;
+            assert_eq!(pairs(opened), pairs(serial(&imports[..len])?));
+        }
+
+        // One import is not published and the other is not canonical, in both orders.
+        let mut messages = Vec::new();
+        for (missing, malformed) in [(1, 4), (4, 1)] {
+            let mut imports = imports.clone();
+            imports[missing * OPEN_CHUNK + 5] = import(u32::from(u16::MAX));
+            imports[malformed * OPEN_CHUNK + 5] = [[u32::MAX; 8]; 3];
+            let error = open_imports(&tree, &imports).unwrap_err().to_string();
+            assert_eq!(error, serial(&imports).unwrap_err().to_string());
+            messages.push(error);
+        }
+        assert_ne!(messages[0], messages[1]);
+        Ok(())
     }
 
     #[test]
