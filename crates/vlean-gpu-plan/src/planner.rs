@@ -1156,6 +1156,19 @@ pub fn plan_stream(
     };
     check_absent(output)?;
     let mut unfinished = Unfinished::create(output.to_owned())?;
+    // Informational only. This file must never control proof acceptance or cache reuse.
+    if mode.fast {
+        let mut note = fs::File::create_new(output.join("no-replay.txt"))?;
+        writeln!(
+            note,
+            "The planner derived commitments from the witness without certificate replay."
+        )?;
+        writeln!(
+            note,
+            "For diagnostics, repeat the stream in a fresh directory with VLEAN_GPU_FAST_PLAN=0."
+        )?;
+        note.sync_all()?;
+    }
     let keep = &mut unfinished.keep;
     let (plan, phases) = fill(
         registry,

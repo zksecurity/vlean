@@ -36,6 +36,8 @@ fn run(temp: &Path) -> Result<()> {
     plan(&registry, &export, &temp.join("offline"), BUDGET)?;
     let fast = stream("fast", None)?;
     assert!(fast.batches.len() > 1);
+    assert!(fs::read_to_string(temp.join("fast/no-replay.txt"))?.contains("VLEAN_GPU_FAST_PLAN=0"));
+    assert!(!temp.join("offline/no-replay.txt").exists());
     // A rejected proof ends the plan, and the seal is missing.
     let error = stream("rejected", Some(1)).unwrap_err();
     assert!(format!("{error:#}").contains("proof rejected"));
@@ -46,6 +48,7 @@ fn run(temp: &Path) -> Result<()> {
     assert!(!temp.join("invalid").exists());
     std::env::remove_var("VLEAN_GPU_FAST_PLAN");
     stream("replayed", None)?;
+    assert!(!temp.join("replayed/no-replay.txt").exists());
 
     for file in ["plan.json", "layout.json", "plan.sha256"] {
         let read = |name: &str| fs::read(temp.join(name).join(file));

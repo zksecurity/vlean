@@ -280,7 +280,7 @@ impl KernelRun {
             _lock: lock,
         })
     }
-    /// Hand off each replayed certificate directly to the proving thread. A
+    /// Hand off each measured certificate directly to the proving thread. A
     /// rendezvous bounds the pipeline to one active witness plus the planner's
     /// current batch. CUDA never moves to the planning thread.
     pub fn stream(
@@ -624,7 +624,14 @@ impl KernelRun {
                 prove(traces, t)
             },
         )
-        .wrap_err_with(|| format!("K batch {index}"))
+        .wrap_err_with(|| {
+            let hint = if root.join("no-replay.txt").is_file() {
+                ". For certificate diagnostics retry in a fresh directory with VLEAN_GPU_FAST_PLAN=0"
+            } else {
+                ""
+            };
+            format!("K batch {index}, units {}..{}{hint}", b.units.start, b.units.end)
+        })
     }
 }
 

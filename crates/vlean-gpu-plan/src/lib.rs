@@ -1,5 +1,5 @@
 //! Plans for the GPU prover. A plan covers a whole export from the empty base: contiguous
-//! batches of registry units, each with a replayed kernel certificate and its boundary openings,
+//! batches of registry units, each with a kernel certificate and its boundary openings,
 //! and the tree of link and join proofs above them.
 //!
 //! Nothing here is trusted. A wrong plan gives proofs that do not verify, and [`publish()`]

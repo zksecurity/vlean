@@ -2,7 +2,7 @@
 //!
 //! The registry stores one derivation per unit and names every row and object by an ID that is
 //! shared across its partition. A row that an earlier unit already proved is kept once. The
-//! result is untrusted: the planner replays it before use.
+//! result is untrusted. Fast streaming relies on the verified kernel proof for each batch.
 //!
 //! Units are first checked in parallel. They are then numbered in order, which gives every
 //! distinct object and row its place, and only those are decoded, again in parallel.
