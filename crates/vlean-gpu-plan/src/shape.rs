@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use vlean_cert::Certificate;
 use vlean_circuit::{Engine, KernelCircuit, SC};
-use vlean_gpu_witness::kernel::witness::compact::{self, KernelInputs, Programs};
+use vlean_gpu_witness::kernel::witness::compact::{self, KernelInputs, LookupBounds, Programs};
 
 /// Reserve for the resident proving key, the driver and pool fragmentation.
 const DEVICE_RESERVE_MIB: u64 = 2048;
@@ -213,7 +213,12 @@ impl Kernel {
         let height_limit = 1usize << (params.l_skip + params.n_stack);
         let height = dims.iter().map(|&(_, height, _)| height).max().unwrap_or(0);
         let shape = Shape::from_dimensions(&self.vk, dims.iter().copied());
-        let (device_mib, host_mib) = (self.device_mib(shape), shape.host_mib());
+        // Expansion scratch is released before proving. Charge the larger peak.
+        let bounds = LookupBounds::new(programs, &measured.spans)?;
+        let witness_mib = DEVICE_RESERVE_MIB
+            + (shape.padded_cells * 4 + measured.scratch_bytes(&bounds)?).div_ceil(1 << 20);
+        let device_mib = self.device_mib(shape).max(witness_mib);
+        let host_mib = shape.host_mib();
         // The verifier requires each sum to stay strictly below its threshold.
         let interactions = self
             .vk
@@ -230,7 +235,10 @@ impl Kernel {
                     .sum();
                 (sum + 1) as f64 / f64::from(constraint.threshold)
             })
-            .fold(0.0, f64::max);
+            .fold(
+                (bounds.lookups + 1) as f64 / LookupBounds::LIMIT as f64,
+                f64::max,
+            );
         let used = |need: u64, budget: u64, reserve: u64| {
             (need - reserve) as f64 / (budget - reserve) as f64
         };

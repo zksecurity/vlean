@@ -14,7 +14,7 @@ use vlean_circuit::{air::Bus, SC};
 use vlean_gpu_witness::kernel::{
     poseidon::{PoseidonRequest, PoseidonRequests},
     witness::compact::{
-        BusIndex, KernelInputs, Linear, Lookup, Programs, Provider, Span, Step, Term,
+        BusIndex, KernelInputs, Linear, Lookup, LookupBounds, Programs, Provider, Span, Step, Term,
     },
 };
 
@@ -115,9 +115,6 @@ extern "C" {
 /// Seeds to try before giving up on two messages with equal 64-bit keys.
 const SEEDS: u64 = 4;
 
-/// Sums of 64 bits hold this many words below 2^31.
-const MAX_LOOKUPS: u64 = 1 << 33;
-
 /// Expands kernel batches with the programs of one circuit.
 pub struct Expander {
     programs: Programs,
@@ -148,7 +145,7 @@ struct Slots {
 
 impl Slots {
     fn new(entries: u64, ctx: &GpuDeviceCtx) -> Result<Self> {
-        let size = usize::try_from(2 * entries.max(1))?.next_power_of_two();
+        let size = LookupBounds::slots(entries)?;
         let words = DeviceBuffer::with_capacity_on(4 * size, ctx);
         Ok(Self { words, size })
     }
@@ -163,32 +160,6 @@ impl Slots {
             checks: array(3),
             mask: self.size as u64 - 1,
         }
-    }
-}
-
-/// Upper bounds on the messages of each kind.
-#[derive(Default)]
-struct Bounds {
-    provided: u64,
-    balanced: u64,
-    lookups: u64,
-}
-
-impl Bounds {
-    fn new<'a>(programs: &Programs, spans: impl IntoIterator<Item = &'a Span>) -> Result<Self> {
-        let mut bounds = Self::default();
-        for span in spans {
-            ensure!(span.live <= span.rows, "a span has more inputs than rows");
-            let member = &programs.members[span.member as usize];
-            let requests = &programs.lookups[member.lookups.clone()];
-            let rows = u64::from(span.rows);
-            // The selector of a provider is the input column `valid`, which is zero on padding.
-            // Padding can still have lookups.
-            bounds.provided += u64::from(span.live) * member.providers.len() as u64;
-            bounds.balanced += rows * requests.iter().filter(|l| l.balanced != 0).count() as u64;
-            bounds.lookups += rows * requests.len() as u64;
-        }
-        Ok(bounds)
     }
 }
 
@@ -325,9 +296,10 @@ impl Expander {
         seed: u64,
         ctx: &GpuDeviceCtx,
     ) -> Result<Option<Vec<PoseidonRequest>>> {
-        let bounds = Bounds::new(&self.programs, expanded.spans.iter().map(|(_, span)| span))?;
+        let bounds =
+            LookupBounds::new(&self.programs, expanded.spans.iter().map(|(_, span)| span))?;
         ensure!(
-            bounds.lookups < MAX_LOOKUPS,
+            bounds.lookups < LookupBounds::LIMIT,
             "the batch has too many lookups"
         );
         let slots = [
@@ -466,7 +438,7 @@ mod tests {
     /// `VLEAN_CHECK_DEVICE_TRACE` on a run of the worker to compare the tables of a real plan.
     const EMPTY: &str = r#"{"stores":{"expressions":{"providers":1,"rows":[]},"levels":{"providers":1,"rows":[]},"expression_arrays":{"providers":1,"rows":[]},"level_arrays":{"providers":1,"rows":[]},"axiom_sets":[]},"slots":{"providers":1,"rows":[]},"imports":[],"exports":[],"rules":[],"boundary":null}"#;
 
-    /// [`Bounds`] and the device leave the providers of padding out.
+    /// [`LookupBounds`] and the device leave the providers of padding out.
     #[test]
     fn padding_has_no_providers() -> Result<()> {
         let circuit = KernelCircuit::new();

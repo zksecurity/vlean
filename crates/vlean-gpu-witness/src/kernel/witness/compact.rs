@@ -7,7 +7,7 @@
 mod lookups;
 mod requests;
 
-use std::{cell::RefCell, ops::Range};
+use std::{cell::RefCell, mem::size_of_val, ops::Range};
 
 use super::*;
 pub use lookups::{Lookup, Provider};
@@ -351,6 +351,61 @@ pub struct KernelInputs {
     /// Record positions within the values of the bus, plus one. Zero for no record.
     pub index: Vec<u32>,
     pub records: Vec<F>,
+}
+
+/// Upper bounds on the messages of each kind.
+#[derive(Default)]
+pub struct LookupBounds {
+    pub provided: u64,
+    pub balanced: u64,
+    pub lookups: u64,
+}
+
+impl LookupBounds {
+    /// Each request adds a value below 2^31 to a 64-bit accumulator.
+    pub const LIMIT: u64 = 1 << 33;
+
+    /// A table is at most half full and uses a mask for indexing.
+    pub fn slots(entries: u64) -> Result<usize> {
+        usize::try_from(entries.max(1))?
+            .checked_mul(2)
+            .and_then(usize::checked_next_power_of_two)
+            .ok_or_else(|| eyre!("lookup table exceeds addressable memory"))
+    }
+
+    pub fn new<'a>(programs: &Programs, spans: impl IntoIterator<Item = &'a Span>) -> Result<Self> {
+        let mut bounds = Self::default();
+        for span in spans {
+            ensure!(span.live <= span.rows, "a span has more inputs than rows");
+            let member = &programs.members[span.member as usize];
+            let requests = &programs.lookups[member.lookups.clone()];
+            let rows = u64::from(span.rows);
+            // The selector of a provider is the input column `valid`, which is zero on padding.
+            // Padding can still have lookups.
+            bounds.provided += u64::from(span.live) * member.providers.len() as u64;
+            bounds.balanced += rows * requests.iter().filter(|l| l.balanced != 0).count() as u64;
+            bounds.lookups += rows * requests.len() as u64;
+        }
+        Ok(bounds)
+    }
+}
+
+impl KernelInputs {
+    /// Temporary bytes in addition to the padded matrices. Expansion holds
+    /// the records and packed columns. The later assignment pass replaces
+    /// those buffers with four u64 arrays for each lookup table. The public
+    /// values live across both passes. The planner already charges the full
+    /// Poseidon matrix, which covers its smaller request buffer during assignment.
+    pub fn scratch_bytes(&self, bounds: &LookupBounds) -> Result<u64> {
+        let packed = size_of_val(self.inputs.as_slice())
+            + size_of_val(self.buses.as_slice())
+            + size_of_val(self.index.as_slice())
+            + size_of_val(self.records.as_slice());
+        let slots = LookupBounds::slots(bounds.provided)? as u64
+            + LookupBounds::slots(bounds.balanced)? as u64;
+        let temporary = (packed as u64).max(slots * 4 * size_of::<u64>() as u64);
+        Ok(size_of_val(self.public.as_slice()) as u64 + temporary)
+    }
 }
 
 /// Prepare and pack a certificate. No table is expanded on the host.
@@ -736,4 +791,31 @@ fn check_inputs(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scratch_charges_the_larger_phase_and_rounded_slot_capacity() -> Result<()> {
+        let bounds = LookupBounds {
+            provided: 5,
+            balanced: 2,
+            lookups: 10,
+        };
+        assert_eq!(LookupBounds::slots(0)?, 2);
+        assert_eq!(LookupBounds::slots(4)?, 8);
+        assert_eq!(LookupBounds::slots(5)?, 16);
+        assert!(LookupBounds::slots(u64::MAX).is_err());
+        let mut inputs = KernelInputs {
+            public: vec![F::ZERO; 2],
+            ..Default::default()
+        };
+        assert_eq!(inputs.scratch_bytes(&bounds)?, 8 + (16 + 4) * 32);
+        inputs.records = vec![F::ZERO; 250];
+        inputs.index = vec![0; 10];
+        assert_eq!(inputs.scratch_bytes(&bounds)?, 8 + (250 + 10) * 4);
+        Ok(())
+    }
 }
