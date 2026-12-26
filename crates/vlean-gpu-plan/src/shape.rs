@@ -194,6 +194,11 @@ impl Kernel {
         mib(self.capacity(budget), PLANNING_CELL_BYTES)
     }
 
+    /// Whether two partitions can be planned at the same time while the consumer holds no batch.
+    pub fn can_plan_twice(&self, budget: Budget) -> bool {
+        HOST_RESERVE_MIB + 2 * self.planning_mib(budget) <= budget.host_mib
+    }
+
     /// The exact padded shape of the traces, and what they use of every limit. `published` is
     /// the number of declarations below which the imports are opened.
     pub fn measure(

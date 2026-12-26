@@ -1,4 +1,6 @@
 //! Cut a registry into the largest batches that fit, and write the plan.
+mod lane;
+
 use crate::{
     assemble::{assemble, Oversize},
     files,
@@ -7,6 +9,7 @@ use crate::{
     Batch, Entry, Layout, Plan, Shape, StoredBoundary, Words, VERSION,
 };
 use eyre::{bail, ensure, eyre, OptionExt, Result, WrapErr};
+use lane::Lane;
 use rustc_hash::FxHashMap;
 use serde::Serialize;
 use serde_json::json;
@@ -15,15 +18,17 @@ use std::{
     collections::BTreeMap,
     fs,
     io::Write,
+    ops::Range,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
     },
-    thread::{self, JoinHandle},
+    thread::{self, JoinHandle, Scope},
     time::Instant,
 };
 use vlean_cert::Certificate;
+use vlean_dag::{Reader, Table};
 use vlean_hash as h;
 use vlean_import::Import;
 use vlean_record::Registry;
@@ -34,6 +39,8 @@ use vlean_verify::wire::open_input;
 const DIRECTORY_LIMIT: u64 = 4 << 30;
 /// Encoded bytes read to list the rows of one unit.
 const UNIT_LIMIT: u64 = 4 << 30;
+/// Rows listed at a time.
+const NODES: usize = 1 << 12;
 /// Padded cells for each row before anything is measured. A lower value than usual, so that the
 /// first attempt is too large instead of too small.
 const FIRST_CELLS: u64 = 200;
@@ -97,9 +104,9 @@ pub struct AcceptedBatch {
     pub kernel_key: Words,
     pub budget: Budget,
     /// Estimated host memory for planning the next batch, on top of [`Shape::host_mib`] of the
-    /// batches that the consumer holds. It is the same for the whole plan and is not taken from
-    /// `budget.host_mib`, so that a streamed plan equals an offline one. The consumer has to admit
-    /// it.
+    /// batches that the consumer holds. With a second lane it covers both. It is the same for the
+    /// whole plan and is not taken from `budget.host_mib`, so that a streamed plan equals an offline
+    /// one. The consumer has to admit it.
     pub planning_mib: u64,
     /// Rows from the exact shape measurement of the accepted certificate.
     pub measured: vlean_gpu_witness::kernel::witness::compact::KernelInputs,
@@ -207,10 +214,11 @@ impl Inventory {
 
 /// Distinct derivations in the units from `start` on, counted as far as needed.
 struct Rows {
+    reader: Reader,
     start: usize,
     end: usize,
-    /// First node ID of the partition.
-    base: u64,
+    /// First unit of the partition.
+    base: usize,
     seen: Vec<u64>,
     distinct: u64,
     /// `totals[i]` counts units `start..start + i`.
@@ -221,25 +229,31 @@ impl Rows {
     fn new(registry: &Registry, start: usize) -> Self {
         let size = registry.partition_size();
         let partition = start / size;
-        let nodes = |i: usize| registry.partitions()[i].nodes();
+        let dag = &registry.partitions()[partition];
         Self {
+            reader: dag.reader(),
             start,
             end: registry.roots().len().min((partition + 1) * size),
-            base: (0..partition).map(nodes).sum(),
-            seen: vec![0; nodes(partition).div_ceil(64) as usize],
+            base: partition * size,
+            seen: vec![0; dag.nodes().div_ceil(64) as usize],
             distinct: 0,
             totals: vec![0],
         }
     }
 
-    fn extend(&mut self, registry: &mut Registry) -> Result<()> {
-        let unit = self.start + self.totals.len() - 1;
-        registry.visit_node_ids(unit, UNIT_LIMIT, |id| {
-            let id = id - self.base;
-            let (word, bit) = ((id / 64) as usize, 1 << (id % 64));
-            self.distinct += u64::from(self.seen[word] & bit == 0);
-            self.seen[word] |= bit;
-        })?;
+    fn extend(&mut self) -> Result<()> {
+        let unit = self.start + self.totals.len() - 1 - self.base;
+        self.reader.set_budget(UNIT_LIMIT);
+        let nodes = self.reader.unit(unit as u64)?.nodes;
+        for at in nodes.clone().step_by(NODES) {
+            let chunk = at..nodes.end.min(at + NODES as u64);
+            for id in self.reader.values(Table::UnitNodes, chunk)? {
+                let (word, bit) = ((id / 64) as usize, 1 << (id % 64));
+                let word = self.seen.get_mut(word).ok_or_eyre("invalid unit node")?;
+                self.distinct += u64::from(*word & bit == 0);
+                *word |= bit;
+            }
+        }
         self.totals.push(self.distinct);
         Ok(())
     }
@@ -249,9 +263,9 @@ impl Rows {
     }
 
     /// The last end whose units have at most `rows` distinct rows, but at least one unit.
-    fn last_within(&mut self, registry: &mut Registry, rows: u64) -> Result<usize> {
+    fn last_within(&mut self, rows: u64) -> Result<usize> {
         while self.start + self.totals.len() <= self.end && self.distinct <= rows {
-            self.extend(registry)?;
+            self.extend()?;
         }
         let count = self.totals.partition_point(|&total| total <= rows) - 1;
         Ok((self.start + count).max(self.start + 1))
@@ -333,13 +347,17 @@ impl Search {
     }
 }
 
-/// A replay in the background and its seconds.
-struct Replay(
-    JoinHandle<(
-        std::result::Result<CheckedBatch, vlean_refcheck::Error>,
-        f64,
-    )>,
+/// The result of a replay and its seconds.
+type Replayed = (
+    std::result::Result<CheckedBatch, vlean_refcheck::Error>,
+    f64,
 );
+
+enum Replay {
+    /// In the background.
+    Running(JoinHandle<Replayed>),
+    Done(Replayed),
+}
 
 impl Replay {
     /// `running` is held until the replay ends, also when nobody waits for it.
@@ -349,40 +367,90 @@ impl Replay {
             let _running = running;
             timed(|| vlean_refcheck::check(&certificate))
         };
-        Ok(Self(
+        Ok(Self::Running(
             thread::Builder::new()
                 .stack_size(crate::STACK)
                 .spawn(replay)?,
         ))
     }
+
+    fn is_running(&self) -> bool {
+        matches!(self, Self::Running(thread) if !thread.is_finished())
+    }
+
+    fn join(self) -> Replayed {
+        match self {
+            Self::Running(thread) => thread
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+            Self::Done(replayed) => replayed,
+        }
+    }
+
+    fn finish(self) -> Self {
+        Self::Done(self.join())
+    }
 }
 
-/// The first candidate of a batch. It depends only on the batches before it.
-struct First {
+/// How far the work on a candidate went.
+enum Candidate {
+    Assembled {
+        certificate: Result<Arc<Certificate>>,
+        /// The replay of the certificate, if it already started.
+        replay: Option<Replay>,
+    },
+    /// `Err` holds the load of a batch that does not fit.
+    Measured(Box<std::result::Result<Cut, Load>>),
+}
+
+impl Candidate {
+    fn assemble(registry: &Registry, units: Range<usize>, phases: &mut Phases) -> Self {
+        Self::Assembled {
+            certificate: phases
+                .measure("assemble", || assemble(registry, units))
+                .map(Arc::new),
+            replay: None,
+        }
+    }
+}
+
+/// Where the first candidate of a batch ends. It depends only on the batches before it.
+struct Selection {
     rows: Rows,
     search: Search,
     end: usize,
-    certificate: Result<Arc<Certificate>>,
-    /// The replay of the certificate, if it already started.
-    replay: Option<Replay>,
     phases: Phases,
 }
 
-impl First {
-    fn new(registry: &mut Registry, start: usize, target: u64) -> Result<Self> {
+impl Selection {
+    fn new(registry: &Registry, start: usize, target: u64) -> Result<Self> {
         let mut phases = Phases::default();
         let mut rows = Rows::new(registry, start);
         let search = Search::new(start, rows.end, target);
-        let end = phases.measure("rows", || rows.last_within(registry, search.target))?;
-        let end = search.clamp(end);
-        let certificate = phases.measure("assemble", || assemble(registry, start..end));
+        let last = phases.measure("rows", || rows.last_within(target))?;
         Ok(Self {
+            end: search.clamp(last),
             rows,
             search,
-            end,
-            certificate: certificate.map(Arc::new),
-            replay: None,
             phases,
+        })
+    }
+}
+
+/// The first candidate of a batch.
+struct First {
+    selection: Selection,
+    candidate: Candidate,
+}
+
+impl First {
+    fn new(registry: &Registry, start: usize, target: u64) -> Result<Self> {
+        let mut selection = Selection::new(registry, start, target)?;
+        let units = start..selection.end;
+        let candidate = Candidate::assemble(registry, units, &mut selection.phases);
+        Ok(Self {
+            selection,
+            candidate,
         })
     }
 }
@@ -396,13 +464,63 @@ struct Cut {
     load: Load,
     /// The replay of the certificate, if it already started.
     replay: Option<Replay>,
+    /// The name of the certificate, if it is already known.
+    key: Option<String>,
 }
 
-struct Planner<'a> {
-    dir: &'a Path,
-    kernel: Kernel,
-    programs: vlean_gpu_witness::kernel::witness::compact::Programs,
+/// What planning a candidate reads. Both lanes share it.
+#[derive(Clone, Copy)]
+struct Inputs<'i> {
+    registry: &'i Registry,
+    kernel: &'i Kernel,
+    programs: &'i vlean_gpu_witness::kernel::witness::compact::Programs,
     budget: Budget,
+    /// Keep the measured rows for the consumer.
+    keep_rows: bool,
+    /// Certificates are only hashed and not stored, so a lane can do it.
+    hash_ahead: bool,
+    /// Plan the next partition in a second lane.
+    second_lane: bool,
+}
+
+impl Inputs<'_> {
+    /// Measure a certificate for the units before `end`. `Err` holds the load of a batch that does
+    /// not fit.
+    fn measure(
+        self,
+        certificate: &Arc<Certificate>,
+        end: usize,
+        published: usize,
+        phases: &mut Phases,
+    ) -> Result<std::result::Result<Cut, Load>> {
+        let copy = phases.measure("copy", || Certificate::clone(certificate));
+        let (shape, load, measured) = phases.measure("measure", || {
+            self.kernel
+                .measure(self.programs, copy, self.budget, published)
+        })?;
+        if !load.fits() {
+            return Ok(Err(load));
+        }
+        Ok(Ok(Cut {
+            end,
+            certificate: certificate.clone(),
+            shape,
+            measured: self.keep_rows.then_some(measured),
+            load,
+            replay: None,
+            key: None,
+        }))
+    }
+
+    /// Host memory for planning in all lanes.
+    fn planning_mib(self) -> u64 {
+        self.kernel.planning_mib(self.budget) * if self.second_lane { 2 } else { 1 }
+    }
+}
+
+struct Planner<'a, 'i> {
+    dir: &'a Path,
+    inputs: Inputs<'i>,
     inventory: Inventory,
     tree: Accumulator,
     batches: Vec<Batch>,
@@ -421,24 +539,33 @@ struct Planner<'a> {
     prefetch: bool,
 }
 
-impl Planner<'_> {
+impl<'i> Planner<'_, 'i> {
     /// A batch from `start` that is close to the largest one, starting from its `first` candidate.
-    fn cut(&mut self, registry: &mut Registry, start: usize, first: First) -> Result<Cut> {
+    fn cut(&mut self, start: usize, first: First) -> Result<Cut> {
+        let registry = self.inputs.registry;
         let First {
+            selection,
+            mut candidate,
+        } = first;
+        let Selection {
             mut rows,
             mut search,
             mut end,
-            mut certificate,
-            mut replay,
             mut phases,
-        } = first;
+        } = selection;
         let mut best: Option<Cut> = None;
         loop {
             let count = rows.get(end);
             // Only the first attempt of a plan is meant to be too large.
             let likely =
                 end == rows.end || !self.batches.is_empty() || best.is_some() || search.misses > 0;
-            let result = self.attempt(certificate, replay.take(), end, likely, &mut phases)?;
+            let result = match candidate {
+                Candidate::Assembled {
+                    certificate,
+                    replay,
+                } => self.attempt(certificate, replay, end, likely, &mut phases)?,
+                Candidate::Measured(result) => *result,
+            };
             println!(
                 "{}",
                 json!({"event": "cut", "batch": self.batches.len(), "units": [start, end],
@@ -472,11 +599,9 @@ impl Planner<'_> {
             if search.record(attempt, fits) {
                 break;
             }
-            let last = phases.measure("rows", || rows.last_within(registry, search.target))?;
+            let last = phases.measure("rows", || rows.last_within(search.target))?;
             end = search.clamp(last);
-            certificate = phases
-                .measure("assemble", || assemble(registry, start..end))
-                .map(Arc::new);
+            candidate = Candidate::assemble(registry, start..end, &mut phases);
         }
         best.ok_or_eyre("no batch found")
     }
@@ -498,29 +623,21 @@ impl Planner<'_> {
             Err(error) if error.is::<Oversize>() => return Ok(Err(Load::oversize())),
             Err(error) => return Err(error),
         };
-        let published = self.layout.iter().map(Vec::len).sum();
         let replay = match replay {
             None if likely && Arc::strong_count(&self.running) == 1 => {
                 Some(Replay::start(&certificate, &self.running)?)
             }
             replay => replay,
         };
-        let copy = phases.measure("copy", || Certificate::clone(&certificate));
-        let (shape, load, measured) = phases.measure("measure", || {
-            self.kernel
-                .measure(&self.programs, copy, self.budget, published)
-        })?;
-        if !load.fits() {
-            return Ok(Err(load));
-        }
-        Ok(Ok(Cut {
-            end,
-            certificate,
-            shape,
-            measured: self.consumer.is_some().then_some(measured),
-            load,
-            replay,
-        }))
+        let result = self
+            .inputs
+            .measure(&certificate, end, self.published(), phases)?;
+        Ok(result.map(|cut| Cut { replay, ..cut }))
+    }
+
+    /// Declarations in the accepted batches.
+    fn published(&self) -> usize {
+        self.layout.iter().map(Vec::len).sum()
     }
 
     /// Replay a chosen batch, place it in the accumulator, write its files and hand it over.
@@ -535,15 +652,17 @@ impl Planner<'_> {
         let (checked, key) = thread::scope(|scope| -> Result<(CheckedBatch, String)> {
             let (dir, unsynced) = (self.dir, &mut self.unsynced);
             let (certificates, certificate) = (self.certificates, &cut.certificate);
+            let key = cut.key;
             let writer = scope.spawn(move || {
-                timed(|| match certificates {
-                    Certificates::Persist => files::store_certificate(dir, certificate, unsynced),
-                    Certificates::Memory => files::certificate_name(certificate),
+                timed(|| match (key, certificates) {
+                    (Some(key), _) => Ok(key),
+                    (None, Certificates::Persist) => {
+                        files::store_certificate(dir, certificate, unsynced)
+                    }
+                    (None, Certificates::Memory) => files::certificate_name(certificate),
                 })
             });
-            let (checked, seconds) = phases
-                .measure("replay_wait", || replay.0.join())
-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+            let (checked, seconds) = phases.measure("replay_wait", || replay.join());
             phases.add("replay", seconds);
             let checked = checked.wrap_err_with(|| format!("replay batch {index}"))?;
             let (key, seconds) = writer
@@ -631,9 +750,9 @@ impl Planner<'_> {
                 batch,
                 // The replay has ended, so this is the only reference.
                 certificate: Arc::unwrap_or_clone(cut.certificate),
-                kernel_key: h::to_u32s(&self.kernel.vk().pre_hash),
-                budget: self.budget,
-                planning_mib: self.kernel.planning_mib(self.budget),
+                kernel_key: h::to_u32s(&self.inputs.kernel.vk().pre_hash),
+                budget: self.inputs.budget,
+                planning_mib: self.inputs.planning_mib(),
             };
             phases
                 .measure("consumer", || consumer(accepted))
@@ -648,46 +767,48 @@ impl Planner<'_> {
     /// consumer that does not admit planning still prepares the batch, so it needs memory beside
     /// the batch. `planning_mib` covers several certificates and a replay, and half of it is enough.
     /// The replay of a candidate that was not taken holds another certificate, so none may run.
-    fn can_prefetch(&self, cut: &Cut) -> bool {
+    /// `lane` is the memory of the second lane.
+    fn can_prefetch(&self, cut: &Cut, lane: u64) -> bool {
         // At most one replay runs here. Look at the replay of the cut first, because it may end
         // between the two checks.
-        let own = cut.replay.as_ref().is_some_and(|r| !r.0.is_finished());
+        let own = cut.replay.as_ref().is_some_and(Replay::is_running);
+        let budget = self.inputs.budget;
         self.prefetch
             && (own || Arc::strong_count(&self.running) == 1)
-            && cut.shape.host_mib() + self.kernel.planning_mib(self.budget) / 2
-                <= self.budget.host_mib
+            && cut.shape.host_mib() + lane + self.inputs.kernel.planning_mib(budget) / 2
+                <= budget.host_mib
     }
 
     /// Whether the prefetched candidate can also be replayed beside the replay of the cut. All of
     /// `planning_mib` must fit beside the batch, and beside the one before it, which the consumer
     /// may still be proving.
-    fn can_replay_ahead(&self, cut: &Cut) -> bool {
-        let planning = self.kernel.planning_mib(self.budget);
+    fn can_replay_ahead(&self, cut: &Cut, lane: u64) -> bool {
+        let budget = self.inputs.budget;
+        let planning = lane + self.inputs.kernel.planning_mib(budget);
         let previous = self.batches.last().filter(|_| self.consumer.is_some());
         previous
             .map(|batch| batch.shape)
             .into_iter()
             .chain([cut.shape])
-            .all(|shape| shape.host_mib() + planning <= self.budget.host_mib)
+            .all(|shape| shape.host_mib() + planning <= budget.host_mib)
     }
 
     /// Accept a cut and assemble the first candidate after it at the same time. If the memory
     /// allows it, also start the replay that [`Self::attempt`] would start for that candidate.
-    fn accept_and_prefetch(
-        &mut self,
-        registry: &mut Registry,
-        start: usize,
-        cut: Cut,
-    ) -> Result<First> {
-        let next = cut.end;
-        let target = self.kernel.rows(self.budget, self.cells);
-        let replay_ahead = AtomicBool::new(self.can_replay_ahead(&cut));
+    fn accept_and_prefetch(&mut self, start: usize, cut: Cut, lane: u64) -> Result<First> {
+        let (registry, next) = (self.inputs.registry, cut.end);
+        let target = self.target();
+        let replay_ahead = AtomicBool::new(self.can_replay_ahead(&cut, lane));
         let running = self.running.clone();
         let prefetch = || {
             let mut first = First::new(registry, next, target)?;
-            if let Ok(certificate) = &first.certificate {
+            if let Candidate::Assembled {
+                certificate: Ok(certificate),
+                replay,
+            } = &mut first.candidate
+            {
                 if replay_ahead.load(Ordering::Relaxed) {
-                    first.replay = Some(Replay::start(certificate, &running)?);
+                    *replay = Some(Replay::start(certificate, &running)?);
                 }
             }
             // Only running replays may hold it once this thread ends.
@@ -708,8 +829,16 @@ impl Planner<'_> {
                 .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
             if let Err(error) = accepted {
                 // No replay outlives a failed batch.
-                if let Some(replay) = first.ok().and_then(|first| first.replay) {
-                    let _ = replay.0.join();
+                if let Ok(First {
+                    candidate:
+                        Candidate::Assembled {
+                            replay: Some(replay),
+                            ..
+                        },
+                    ..
+                }) = first
+                {
+                    let _ = replay.join();
                 }
                 return Err(error);
             }
@@ -717,27 +846,98 @@ impl Planner<'_> {
         })
     }
 
-    fn run(mut self, mut registry: Registry) -> Result<(Plan, Phases)> {
+    /// Rows that should fit in the next batch.
+    fn target(&self) -> u64 {
+        self.inputs.kernel.rows(self.inputs.budget, self.cells)
+    }
+
+    /// Start planning the partition after the one of unit `start`. The first batch has to be
+    /// measured before that, because its target is no estimate. An abandoned replay holds memory
+    /// that the lane needs, so none may run.
+    fn open_lane<'s>(
+        &self,
+        scope: &'s Scope<'s, 'i>,
+        start: usize,
+        replay: Option<&Replay>,
+    ) -> Result<Option<Lane<'s>>> {
+        let size = self.inputs.registry.partition_size();
+        let next = (start / size + 1).saturating_mul(size);
+        let own = replay.is_some_and(Replay::is_running);
+        let open = self.inputs.second_lane
+            && self.cells != FIRST_CELLS
+            && next < self.inputs.registry.roots().len()
+            && (own || Arc::strong_count(&self.running) == 1);
+        open.then(|| Lane::start(scope, self.inputs, next, self.target()))
+            .transpose()
+    }
+
+    /// Make space for the consumer, which prepares this batch while a lane runs. The consumer waits
+    /// with the next batch until it has released this one, or both planners fit beside it.
+    fn make_room(&self, shape: Shape, lane: &mut Option<Lane<'_>>) {
+        let budget = self.inputs.budget;
+        let planning = self.inputs.kernel.planning_mib(budget);
+        let fits = |planning| shape.host_mib() + planning <= budget.host_mib;
+        if self.consumer.is_none() || fits(planning) {
+            return;
+        }
+        if let Some(running) = lane {
+            running.wait();
+            if !fits(planning / 2) {
+                *lane = None;
+            }
+        }
+    }
+
+    fn cut_all<'s>(&mut self, scope: &'s Scope<'s, 'i>) -> Result<()> {
+        let registry = self.inputs.registry;
         let units = registry.roots().len();
         let mut start = 0;
         let mut prefetched = None;
+        // An error drops the lane, which cancels it, and the scope joins it.
+        let mut lane: Option<Lane<'s>> = None;
         while start < units {
+            let current = lane.take_if(|lane| lane.starts_at(start));
+            if lane.is_none() {
+                lane = self.open_lane(scope, start, None)?;
+            }
+            let target = self.target();
+            if let Some(current) = current {
+                let published = self.published();
+                prefetched = self
+                    .phases
+                    .measure("lane_wait", || current.take(target, published));
+                println!(
+                    "{}",
+                    json!({"event": "lane", "batch": self.batches.len(), "unit": start,
+                        "used": prefetched.is_some()})
+                );
+            }
             let first = match prefetched.take() {
                 Some(first) => first,
-                None => {
-                    let target = self.kernel.rows(self.budget, self.cells);
-                    First::new(&mut registry, start, target)?
-                }
+                None => First::new(registry, start, target)?,
             };
-            let cut = self.cut(&mut registry, start, first)?;
+            let cut = self.cut(start, first)?;
             let end = cut.end;
-            if end < units && self.can_prefetch(&cut) {
-                prefetched = Some(self.accept_and_prefetch(&mut registry, start, cut)?);
+            if lane.is_none() {
+                lane = self.open_lane(scope, start, cut.replay.as_ref())?;
+            }
+            self.make_room(cut.shape, &mut lane);
+            let planned = lane.as_ref().is_some_and(|lane| lane.starts_at(end));
+            let planning = self.inputs.kernel.planning_mib(self.inputs.budget);
+            let planning = lane.as_ref().map_or(0, |_| planning);
+            if end < units && !planned && self.can_prefetch(&cut, planning) {
+                prefetched = Some(self.accept_and_prefetch(start, cut, planning)?);
             } else {
                 self.accept(start, cut)?;
             }
             start = end;
         }
+        Ok(())
+    }
+
+    fn run(mut self) -> Result<(Plan, Phases)> {
+        thread::scope(|scope| self.cut_all(scope))?;
+        let registry = self.inputs.registry;
         self.inventory.check_complete()?;
         let clock = Instant::now();
         self.unsynced.finish()?;
@@ -746,8 +946,8 @@ impl Planner<'_> {
             version: VERSION,
             export_sha256: files::hex(self.inventory.sha256),
             registry_sha256: files::hex(registry.checksum()),
-            kernel_key: h::to_u32s(&self.kernel.vk().pre_hash),
-            budget: self.budget,
+            kernel_key: h::to_u32s(&self.inputs.kernel.vk().pre_hash),
+            budget: self.inputs.budget,
             batches: self.batches,
             nodes: Vec::new(),
             layout,
@@ -825,6 +1025,7 @@ fn report(output: &Path, plan: &Plan, phases: &Phases, clock: Instant) {
 pub fn plan(registry: &Path, export: &Path, output: &Path, budget: Budget) -> Result<Plan> {
     let clock = Instant::now();
     budget.validate()?;
+    let jobs = jobs()?;
     check_absent(output)?;
     let name = output.file_name().ok_or_eyre("invalid output directory")?;
     let mut staged = name.to_owned();
@@ -837,6 +1038,7 @@ pub fn plan(registry: &Path, export: &Path, output: &Path, budget: Budget) -> Re
         budget,
         Certificates::Persist,
         None,
+        jobs,
     )?;
     check_absent(output)?;
     fs::rename(&staged.dir, output).wrap_err_with(|| format!("create {}", output.display()))?;
@@ -848,7 +1050,9 @@ pub fn plan(registry: &Path, export: &Path, output: &Path, budget: Budget) -> Re
 /// Plan like [`plan`], and hand every batch to `accept` before the next one is cut. `accept` runs
 /// on the calling thread, so no other batch is cut or handed over while it blocks. With
 /// `VLEAN_GPU_PREFETCH=1` the first candidate of the next batch can still be assembled and
-/// replayed in the background during that time. An error from `accept` ends the plan.
+/// replayed in the background during that time. With `VLEAN_GPU_PLAN_JOBS=2` a second lane plans
+/// the next partition, if the host budget is enough for two planners. The plan is the same. An
+/// error from `accept` ends the plan.
 ///
 /// `output` is created at its final path, and the files of a batch exist and stay there when the
 /// batch is handed over. The plan is sealed last: until then [`Plan::load`] refuses `output`, and
@@ -864,6 +1068,7 @@ pub fn plan_stream(
 ) -> Result<Plan> {
     let clock = Instant::now();
     budget.validate()?;
+    let jobs = jobs()?;
     check_absent(output)?;
     let mut unfinished = Unfinished::create(output.to_owned())?;
     let keep = &mut unfinished.keep;
@@ -877,10 +1082,21 @@ pub fn plan_stream(
             *keep = true;
             accept(batch)
         }),
+        jobs,
     )?;
     sync_parent(output)?;
     report(output, &plan, &phases, clock);
     Ok(plan)
+}
+
+/// Partitions to plan at the same time.
+fn jobs() -> Result<usize> {
+    match std::env::var_os("VLEAN_GPU_PLAN_JOBS") {
+        None => Ok(1),
+        Some(value) if value == "1" => Ok(1),
+        Some(value) if value == "2" => Ok(2),
+        Some(value) => bail!("VLEAN_GPU_PLAN_JOBS is {value:?}, expected 1 or 2"),
+    }
 }
 
 /// Write a sealed plan to the directory `dir`.
@@ -891,6 +1107,7 @@ fn fill<'a>(
     budget: Budget,
     certificates: Certificates,
     consumer: Option<Accept<'a>>,
+    jobs: usize,
 ) -> Result<(Plan, Phases)> {
     let clock = Instant::now();
     let mut phases = Phases::default();
@@ -913,19 +1130,28 @@ fn fill<'a>(
         registry.input_sha256() == inventory.sha256,
         "the registry was recorded from another export"
     );
+    let programs = kernel.programs()?;
+    let inputs = Inputs {
+        registry: &registry,
+        kernel: &kernel,
+        programs: &programs,
+        budget,
+        keep_rows: consumer.is_some(),
+        hash_ahead: certificates == Certificates::Memory,
+        second_lane: jobs > 1 && kernel.can_plan_twice(budget),
+    };
     println!(
         "{}",
         json!({"event": "input", "units": registry.roots().len(),
             "partitions": registry.partitions().len(), "declarations": inventory.entries.len(),
             "budget": budget,
-            "planning_mib": consumer.is_some().then(|| kernel.planning_mib(budget)),
+            "planning_mib": consumer.is_some().then(|| inputs.planning_mib()),
+            "second_lane": inputs.second_lane,
             "seconds": clock.elapsed().as_secs_f64(), "phase_seconds": phases})
     );
     Planner {
         dir,
-        programs: kernel.programs()?,
-        kernel,
-        budget,
+        inputs,
         inventory,
         tree: Accumulator::default(),
         batches: Vec::new(),
@@ -938,8 +1164,11 @@ fn fill<'a>(
         running: Arc::new(()),
         prefetch: std::env::var_os("VLEAN_GPU_PREFETCH").is_some_and(|value| value == "1"),
     }
-    .run(registry)
+    .run()
 }
+
+#[cfg(test)]
+mod lane_tests;
 
 #[cfg(test)]
 mod tests {
