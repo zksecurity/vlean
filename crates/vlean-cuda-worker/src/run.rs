@@ -295,13 +295,24 @@ impl KernelRun {
             &mut dyn FnMut() -> Result<()>,
         ) -> Result<Proof<SC>>,
     ) -> Result<Self> {
-        use vlean_gpu_plan::plan_stream;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use vlean_gpu_plan::plan_stream_interruptible;
+
+        // Also interrupt file waits during unwinding. The scope joins the
+        // planner after dropping the consumer and this guard.
+        struct Stop<'a>(&'a AtomicBool);
+        impl Drop for Stop<'_> {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::Relaxed);
+            }
+        }
+        let cancel = &AtomicBool::new(false);
         std::thread::scope(|scope| {
             let (send, recv) = std::sync::mpsc::sync_channel(0);
             let planning = std::thread::Builder::new()
                 .stack_size(vlean_gpu_plan::STACK)
                 .spawn_scoped(scope, move || {
-                    plan_stream(
+                    plan_stream_interruptible(
                         &inputs.registry,
                         &inputs.export,
                         root,
@@ -326,8 +337,10 @@ impl KernelRun {
                             }
                             Ok(())
                         },
+                        cancel,
                     )
                 })?;
+            let stop = Stop(cancel);
             let mut lock = None;
             let mut done = Vec::new();
             let mut reused = 0usize;
@@ -433,7 +446,15 @@ impl KernelRun {
                 }
                 Ok(())
             })();
-            // The receiver is gone on any error, unblocking a pending send.
+            // Closing the receiver unblocks a pending send. The planner
+            // could instead be waiting for an unfinished DAG partition.
+            if let Err(error) = &result {
+                eprintln!(
+                    "{}",
+                    json!({"event":"stream_consumer_failed", "error":format!("{error:#}")})
+                );
+                drop(stop);
+            }
             let plan = planning
                 .join()
                 .map_err(|_| eyre!("planning thread panicked"))?;
