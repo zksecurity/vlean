@@ -7,7 +7,10 @@ use std::{
     fs::File,
     os::unix::fs::FileExt,
     path::Path,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, OnceLock,
+    },
     time::{Duration, Instant},
 };
 
@@ -32,8 +35,15 @@ struct Cursor {
     digest: Sha256,
 }
 
-fn wait(file: &File, end: u64, start: Instant, timeout: Duration) -> Result<u64> {
+fn wait(
+    file: &File,
+    end: u64,
+    start: Instant,
+    timeout: Duration,
+    cancel: &AtomicBool,
+) -> Result<u64> {
     loop {
+        ensure!(!cancel.load(Ordering::Relaxed), "library read cancelled");
         let len = file.metadata()?.len();
         if len >= end {
             return Ok(len);
@@ -51,8 +61,18 @@ impl FollowingLibrary {
     /// Open an existing file. Timeout applies to the header, each partition,
     /// and the final seal separately. Zero requires the requested bytes now.
     pub fn open(path: &Path, limit: u64, timeout: Duration) -> Result<Self> {
+        Self::open_interruptible(path, limit, timeout, &AtomicBool::new(false))
+    }
+
+    /// Like [Self::open], with cancellation while waiting for the header.
+    pub fn open_interruptible(
+        path: &Path,
+        limit: u64,
+        timeout: Duration,
+        cancel: &AtomicBool,
+    ) -> Result<Self> {
         let file = Arc::new(File::open(path)?);
-        wait(&file, HEADER as u64, Instant::now(), timeout)?;
+        wait(&file, HEADER as u64, Instant::now(), timeout, cancel)?;
         let mut header = [0; HEADER];
         file.read_exact_at(&mut header, 0)?;
         ensure!(
@@ -104,6 +124,12 @@ impl FollowingLibrary {
     /// Wait for and verify all partitions through index. Earlier graphs remain
     /// available to other threads while the next checksum is outstanding.
     pub fn partition(&self, index: usize) -> Result<&Dag> {
+        self.partition_interruptible(index, &AtomicBool::new(false))
+    }
+
+    /// Like [Self::partition], but stop waiting for file growth on cancellation.
+    /// A checksum already in progress runs to completion.
+    pub fn partition_interruptible(&self, index: usize, cancel: &AtomicBool) -> Result<&Dag> {
         let slot = self
             .partitions
             .get(index)
@@ -119,7 +145,7 @@ impl FollowingLibrary {
                 let end = at
                     .checked_add(size)
                     .ok_or_else(|| eyre!("library too large"))?;
-                Ok::<_, eyre::Report>(wait(&self.file, end, start, self.timeout)? - at)
+                Ok::<_, eyre::Report>(wait(&self.file, end, start, self.timeout, cancel)? - at)
             };
             // Writer::new extends the file to the end of the tables before
             // filling them. Only Writer::finish appends the checksum.
@@ -162,14 +188,19 @@ impl FollowingLibrary {
 
     /// Require exact framing and the digest of all ordered graph checksums.
     pub fn finish(&self) -> Result<[u8; 32]> {
-        self.partition(self.partitions.len() - 1)?;
+        self.finish_interruptible(&AtomicBool::new(false))
+    }
+
+    /// Like [Self::finish], with cancellation while waiting for the final bytes.
+    pub fn finish_interruptible(&self, cancel: &AtomicBool) -> Result<[u8; 32]> {
+        self.partition_interruptible(self.partitions.len() - 1, cancel)?;
         let cursor = self.cursor()?;
         let end = cursor
             .at
             .checked_add(CHECKSUM)
             .ok_or_else(|| eyre!("library too large"))?;
         ensure!(
-            wait(&self.file, end, Instant::now(), self.timeout)? == end,
+            wait(&self.file, end, Instant::now(), self.timeout, cancel)? == end,
             "incorrect library length"
         );
         let mut checksum = [0; 32];

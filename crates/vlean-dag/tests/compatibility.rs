@@ -86,3 +86,43 @@ fn follow_while_recording() -> eyre::Result<()> {
     fs::remove_file(path)?;
     Ok(())
 }
+
+#[test]
+fn cancel_a_pending_partition_and_resume() -> eyre::Result<()> {
+    use std::{
+        fs,
+        io::Write,
+        sync::atomic::{AtomicBool, Ordering},
+        time::Duration,
+    };
+    use vlean_dag::FollowingLibrary;
+    let bytes = include_bytes!("data/PhaseA-3.vreg");
+    let path = std::env::temp_dir().join(format!("vlean-cancel-{}.vreg", std::process::id()));
+    let mut file = fs::File::create_new(&path)?;
+    let cancel = AtomicBool::new(true);
+    let timeout = Duration::from_secs(5);
+    assert!(FollowingLibrary::open_interruptible(&path, 1 << 20, timeout, &cancel).is_err());
+    file.write_all(&bytes[..5720])?;
+    let reader = FollowingLibrary::open(&path, 1 << 20, timeout)?;
+    cancel.store(false, Ordering::Relaxed);
+    std::thread::scope(|scope| {
+        let second = scope.spawn(|| reader.partition_interruptible(1, &cancel));
+        std::thread::sleep(Duration::from_millis(50));
+        cancel.store(true, Ordering::Relaxed);
+        let err = second.join().unwrap().err().unwrap();
+        assert!(err.to_string().contains("cancelled"));
+    });
+    let last = bytes.len() - 32;
+    std::thread::scope(|scope| -> eyre::Result<()> {
+        let later = scope.spawn(|| reader.partition(3));
+        std::thread::sleep(Duration::from_millis(50));
+        file.write_all(&bytes[5720..last])?;
+        assert_eq!(later.join().unwrap()?.file_offset(), 16920);
+        Ok(())
+    })?;
+    assert!(reader.finish_interruptible(&cancel).is_err());
+    file.write_all(&bytes[last..])?;
+    assert_eq!(reader.finish()?, Library::open(&path, 1 << 20)?.checksum());
+    fs::remove_file(path)?;
+    Ok(())
+}
