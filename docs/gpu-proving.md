@@ -34,7 +34,7 @@ On the one-batch Init prefix the device generated 207 ordinary matrices plus Pos
 
 ## Scheduling
 
-The planner uses actual padded heights and interaction counts for candidate batches. It checks the key's height and interaction constraints, host and device memory estimates and Link capacity. A search can stop near a limit, so the accepted prefix need not be the absolute largest one. Registry partitions are hard boundaries. The host model reserves 2 GiB plus 18 bytes per padded cell. Streaming separately reserves 14 bytes per estimated capacity cell for concurrent planning. The device model adds a 2 GiB reserve to OpenVM's estimate. Both are heuristics. The planner's transient memory and GPU driver allocations require separate headroom.
+The planner uses actual padded heights and interaction counts for candidate batches. It checks the key's height and interaction constraints, host and device memory estimates and Link capacity. A search can stop near a limit, so the accepted prefix need not be the absolute largest one. Registry partitions are hard boundaries. The host model reserves 2 GiB plus 18 bytes per padded cell. Streaming separately reserves 14 bytes per estimated capacity cell for concurrent planning. The device model uses the larger of OpenVM’s proving estimate and the padded matrices plus temporary witness buffers, with a 2 GiB reserve. The packed row and record buffers are released before the device lookup tables are allocated. The planner and worker share the same rounding rule for lookup slots. Both are heuristics. The planner's transient memory and GPU driver allocations require separate headroom.
 
 In a streamed run the planner hands over one replayed batch at a time and seals the plan only after checking coverage. A rendezvous limits the number of active witnesses to one. If both estimates do not fit, the planner resumes once the host witness has been uploaded or discarded on a cache hit.
 
@@ -43,6 +43,23 @@ A single process owns a device. Host preparation may run ahead only while its es
 ## Single-device measurements
 
 The host had a Ryzen 9 7900, 16 Rayon threads and one RTX 5090 reporting 32,607 MiB of VRAM. Release builds used opt-level 2, x86-64-v3 and CUDA architecture 120. The host and device planning budgets were 46,080 and 29,696 MiB. Times below are individual wall-clock observations. CPU and CUDA comparisons used the same host without concurrent proving jobs. Strict claim verification ran separately on a CPU-only binary built from `57d906b56`.
+
+### Full Init
+
+The Lean 4.36 export had SHA-256 `93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba`. At `482db442c` the planner covered **58,547 admission units and 59,979 declarations** from an empty accumulator, without exclusions or splitting any unit. The recording partition size was 2,048 and streaming used `--no-certificates` and `MALLOC_ARENA_MAX=16`.
+
+| Stage | Seconds |
+| --- | ---: |
+| Record the DAG | 233.83 |
+| Plan and prove, including recursion | 325.64 |
+| Publish | 22.76 |
+| Sum of timed stages | 582.22 |
+
+The registry-to-publication time was 348.39 s. Recording overlapped a separate Init prefix job. A differential test finished during the first seconds of startup. The sum excludes builds, transfers, opening and independent verification. The worker used 17,030 MiB peak host RSS and 18,948 MiB peak sampled VRAM.
+
+The run generated 30 K proofs, 30 Links, 15 J0 and 15 J proofs. The K matrices contained 38,222,799,326 padded cells. The largest single K had 1,541,317,452 cells. The publication root was `07a2f6cf3dec3dde313f0aef73bae02f4be4a57f0873895f076b0a8704a2e8ca`. The unmodified CPU verifier accepted `Subtype` with no axioms and the string-decoding proof for unit 48,690 with only `propext` and `Quot.sound`. It rejected a wrong address for each. The axiom-free result applies to the selected claim.
+
+Planning took 304.39 s and overlapped K proving. Replay took 213.25 s across the candidates, including 78.40 s that the planner waited for replay. Measurement took 133.46 s and assembly took 42.81 s. The K proving calls summed to 25.85 s. Recursion took 18.89 s. These overlapping times do not add up to elapsed time. The mean of 100 ms GPU utilization samples was 9.9%. Host planning and replay limit throughput on this workload.
 
 ### Init prefix
 
@@ -82,5 +99,5 @@ The coalgebra run covered 2,646 declarations, 4.99 billion padded cells and thre
 
 - Reduce repeated decoding and assembly when testing neighboring cuts. Profile planner memory on whole libraries.
 - Measure parallel planning of independent partitions while retaining ordered placement and bounded host reservations.
-- Measure simultaneous devices and uneven shard workloads. The current launcher runs recursion on one GPU.
-- A single oversized unit still aborts planning. These tests cover prefixes and dependency closures. They do not establish full Init, Mathlib or RH throughput.
+- Measure simultaneous devices. On a five-batch Mathlib plan, largest-first scheduling assigned 722, 708, 705 and 1,073 million padded cells to four logical shards. The run on one GPU verified and preserved all 16 proof files on restart. Recursion still runs on one device.
+- A single oversized unit still aborts planning. Full Mathlib and RH throughput remain unmeasured.
