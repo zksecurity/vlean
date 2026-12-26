@@ -16,6 +16,33 @@ const INITIAL: usize = 512;
 /// costs more than the space that this can waste.
 const LARGE: usize = 1 << 19;
 
+/// A small resident table uses the allocator so that concurrent partitions
+/// do not each create, resize and tear down thousands of separate mappings.
+enum Storage {
+    Small(Vec<u8>),
+    Mapped(MmapMut),
+}
+
+impl std::ops::Deref for Storage {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        match self {
+            Self::Small(bytes) => bytes,
+            Self::Mapped(map) => map,
+        }
+    }
+}
+
+impl std::ops::DerefMut for Storage {
+    fn deref_mut(&mut self) -> &mut [u8] {
+        match self {
+            Self::Small(bytes) => bytes,
+            Self::Mapped(map) => map,
+        }
+    }
+}
+
 /// Where tables live. Those that do not fit in `ram` bytes together are mapped
 /// from unnamed files in `dir`, so the kernel can write them back.
 pub struct Memory {
@@ -37,10 +64,19 @@ impl Memory {
         self.used.load(Ordering::Relaxed)
     }
 
-    /// A zeroed mapping, and whether it counts as used.
-    fn map(&self, bytes: usize) -> Result<(MmapMut, bool)> {
+    /// A zeroed table, and whether it counts as used.
+    fn map(&self, bytes: usize) -> Result<(Storage, bool)> {
         let size = bytes as u64;
         if self.used.fetch_add(size, Ordering::Relaxed) + size <= self.ram {
+            if bytes < LARGE * SLOT {
+                // Keep allocation fallible. If the allocator cannot serve
+                // this size, try the same anonymous mapping as a large table.
+                let mut table = Vec::new();
+                if table.try_reserve_exact(bytes).is_ok() {
+                    table.extend(std::iter::repeat_n(0, bytes));
+                    return Ok((Storage::Small(table), true));
+                }
+            }
             let mut options = MmapOptions::new();
             options.len(bytes);
             if bytes < LARGE * SLOT {
@@ -54,7 +90,7 @@ impl Memory {
                     if bytes >= LARGE * SLOT {
                         let _ = map.advise(memmap2::Advice::HugePage);
                     }
-                    return Ok((map, true));
+                    return Ok((Storage::Mapped(map), true));
                 }
                 Err(e) => {
                     self.free(bytes);
@@ -69,7 +105,7 @@ impl Memory {
                 self.dir.display()
             )
         })?;
-        Ok((map, false))
+        Ok((Storage::Mapped(map), false))
     }
 
     fn free(&self, bytes: usize) {
@@ -80,7 +116,7 @@ impl Memory {
 /// Linear probing at a load of at most 4/5. An empty table has no mapping.
 pub struct Slots {
     first: usize,
-    map: Option<MmapMut>,
+    map: Option<Storage>,
     in_ram: bool,
     len: usize,
 }
@@ -202,6 +238,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn resident_tables_and_spills_start_empty_and_share_the_budget() -> Result<()> {
+        let bytes = INITIAL * SLOT;
+        let memory = Memory::new(&std::env::temp_dir(), bytes as u64);
+        let mut a = Slots::new(0, 1);
+        let mut b = Slots::new(0, 1);
+        a.reserve(&memory)?;
+        assert!(matches!(a.map, Some(Storage::Small(_))));
+        assert_eq!(memory.used(), bytes as u64);
+        a.insert(77, 123);
+
+        // A live table holds the entire budget. Another must use the file.
+        b.reserve(&memory)?;
+        assert!(matches!(b.map, Some(Storage::Mapped(_))));
+        assert!(!b.in_ram);
+        assert!(b.map.as_ref().unwrap().iter().all(|&byte| byte == 0));
+        b.release(&memory);
+        assert_eq!(memory.used(), bytes as u64);
+
+        // A replacement may reuse a dirty buffer after a table is freed.
+        a.release(&memory);
+        assert_eq!(memory.used(), 0);
+        b.reserve(&memory)?;
+        assert!(matches!(b.map, Some(Storage::Small(_))));
+        assert!(b.map.as_ref().unwrap().iter().all(|&byte| byte == 0));
+        Ok(())
+    }
+
+    #[test]
     fn equal_and_wrapping_hashes_survive_growth_and_spill() -> Result<()> {
         // The budget holds the first tables only.
         let memory = Memory::new(&std::env::temp_dir(), 20 << 10);
@@ -242,6 +306,8 @@ mod tests {
             assert!(i < 450_000 || slots.len() * 100 >= slots.capacity() * 63);
         }
         assert_eq!(memory.used(), slots.bytes());
+        assert!(matches!(slots.map, Some(Storage::Mapped(_))));
+        assert!(slots.in_ram);
         for i in 0..1_000_000 {
             assert_eq!(slots.find(hash(i), |v| v == i), Some(i));
         }

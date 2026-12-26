@@ -145,7 +145,11 @@ for final output starts after the recording workers finish.
 
 The exporter uses the memory available after import, including Linux cgroup v2
 limits when visible. It budgets 40% for resident index slots. The index uses
-eight bytes per slot, with spare capacity for growth. Beyond the budget, tables
+eight bytes per slot, with spare capacity for growth. Resident tables below
+4 MiB use the process allocator so it can reuse buffers across partitions.
+Larger tables use anonymous mappings and request huge pages on Linux.
+The budget counts live slot bytes. The allocator can retain freed buffers,
+so RSS may be higher. Beyond the budget, tables
 can use files backed by the OS page cache. Key bytes spill to an append-only
 file. The remaining scratch files hold temporary handle mappings and staged
 records. They live in the output directory and are unlinked immediately. Only
