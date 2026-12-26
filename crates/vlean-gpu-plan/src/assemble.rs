@@ -16,22 +16,30 @@ mod table;
 use crate::source::Source;
 use decode::{Decoder, Templates};
 use eyre::{ensure, eyre, OptionExt, Result, WrapErr};
-use openvm_stark_backend::keygen::types::MultiStarkVerifyingKey;
+use openvm_stark_backend::{keygen::types::MultiStarkVerifyingKey, p3_maybe_rayon::prelude::*};
 use pool::ordered;
 use rustc_hash::{FxHashMap, FxHashSet};
 use scan::{Scan, Scanner};
-use std::{fmt, ops::Range, thread};
+use std::{
+    fmt,
+    ops::Range,
+    sync::{Mutex, PoisonError},
+    thread,
+};
+use table::Tables;
 use vlean_cert::{
-    width::INTEGER_LIMIT, Certificate, Id, Import, Row, RuleInstance, Slot, SlotRole, Store, Stores,
+    width::INTEGER_LIMIT, ArrayNode, AxiomSet, Certificate, ExprNode, Expression, ExpressionArray,
+    Fields, Id, Import, Level, LevelArray, LevelNode, Row, RuleInstance, Slot, SlotRole, Store,
+    Stores,
 };
 use vlean_circuit::{KernelCircuit, SC};
-use vlean_dag::{Dag, Kind, Reader};
+use vlean_dag::{Dag, Kind};
 use vlean_gpu_witness::kernel::witness::compact::{self, Dimensions, KernelInputs, Programs};
 
 /// Encoded bytes that one unit may read.
 const UNIT_LIMIT: u64 = 4 << 30;
-/// Each worker has a page cache, and more of them add little.
-const WORKERS: usize = 16;
+/// Units scanned at a time. Each worker has a page cache and sets of the size of the partition.
+const WORKERS: usize = 64;
 /// Rows decoded at a time.
 const CHUNK: usize = 1 << 13;
 
@@ -300,65 +308,151 @@ impl Boundary {
 
 /// The items of a batch, ready to be decoded in any order.
 struct Batch<'a> {
+    dag: &'a Dag,
+    tables: &'a Tables,
     units: Range<usize>,
     numbering: &'a Numbering,
 }
 
 impl Batch<'_> {
-    /// Decode the items that `start` counts, in chunks.
+    /// Decode `count` items in parallel. `unit` is the position of an item's unit, for errors, of
+    /// which the first is returned. `empty` fills the place of an item with an error.
     fn decode<T: Send>(
         &self,
-        readers: &mut [Reader],
-        count: usize,
-        start: impl Fn(&Unit) -> usize + Sync,
-        decode: impl Fn(&mut Decoder<'_>, usize) -> Result<T> + Sync,
-    ) -> Result<Vec<T>> {
-        let unit = |i| self.numbering.unit_of(i, &start);
-        self.decode_in(readers, count, unit, decode)
-    }
-
-    /// `unit` is the position of an item's unit, for errors.
-    fn decode_in<T: Send>(
-        &self,
-        readers: &mut [Reader],
         count: usize,
         unit: impl Fn(usize) -> usize + Sync,
+        empty: impl Fn() -> T + Sync,
         decode: impl Fn(&mut Decoder<'_>, usize) -> Result<T> + Sync,
     ) -> Result<Vec<T>> {
-        let numbering = self.numbering;
-        let mut out = Vec::with_capacity(count);
-        let chunk = |reader: &mut Reader, chunk: usize| -> Result<Vec<T>> {
-            reader.set_budget(UNIT_LIMIT);
-            let mut decoder = Decoder { reader, numbering };
-            (chunk * CHUNK..count.min((chunk + 1) * CHUNK))
-                .map(|i| {
-                    decode(&mut decoder, i).wrap_err_with(|| context(self.units.start + unit(i)))
-                })
-                .collect()
-        };
-        ordered(readers, count.div_ceil(CHUNK), chunk, |rows| {
-            out.extend(rows);
-            Ok(())
-        })?;
-        Ok(out)
+        let failed: Mutex<Option<(usize, eyre::Report)>> = Mutex::new(None);
+        let mut out = Vec::new();
+        (0..count)
+            .into_par_iter()
+            .with_min_len(CHUNK)
+            .map_init(
+                || self.dag.reader(),
+                |reader, i| {
+                    let mut decoder = Decoder {
+                        reader,
+                        tables: self.tables,
+                        numbering: self.numbering,
+                    };
+                    decoder.reader.set_budget(UNIT_LIMIT);
+                    decode(&mut decoder, i).unwrap_or_else(|error| {
+                        let mut failed = failed.lock().unwrap_or_else(PoisonError::into_inner);
+                        if failed.as_ref().is_none_or(|(first, _)| i < *first) {
+                            *failed = Some((i, error));
+                        }
+                        empty()
+                    })
+                },
+            )
+            // In place, unlike a collection of results.
+            .collect_into_vec(&mut out);
+        match failed.into_inner().unwrap_or_else(PoisonError::into_inner) {
+            Some((i, error)) => Err(error.wrap_err(context(self.units.start + unit(i)))),
+            None => Ok(out),
+        }
     }
 
-    fn objects<T: Send>(
+    fn objects<T: Send + Clone + Sync>(
         &self,
-        readers: &mut [Reader],
         kind: Kind,
+        empty: T,
         decode: impl Fn(&mut Decoder<'_>, u64) -> Result<T> + Sync,
     ) -> Result<Store<T>> {
         let objects = self.numbering.objects(kind);
-        let start = |unit: &Unit| unit.objects[kind as usize];
-        let rows = self.decode(readers, objects.len(), start, |decoder, i| {
-            Ok(Row {
-                seq: i as Id,
-                tag: 0,
-                node: decode(decoder, objects[i])?,
-            })
-        })?;
+        let unit = |i| {
+            self.numbering
+                .unit_of(i, |unit| unit.objects[kind as usize])
+        };
+        let row = |i: usize, node| Row {
+            seq: i as Id,
+            tag: 0,
+            node,
+        };
+        let rows = self.decode(
+            objects.len(),
+            unit,
+            || row(0, empty.clone()),
+            |decoder, i| Ok(row(i, decode(decoder, objects[i])?)),
+        )?;
         Ok(Store { providers: 1, rows })
+    }
+
+    fn stores(&self) -> Result<Stores> {
+        let sets = Kind::AxiomSet as usize;
+        let array = || ArrayNode::Nil;
+        Ok(Stores {
+            axiom_sets: self.decode(
+                self.numbering.ids[sets].objects.len(),
+                |i| self.numbering.unit_of(i, |unit| unit.objects[sets]),
+                || AxiomSet {
+                    id: 0,
+                    digest: [0; 8],
+                    addresses: None,
+                },
+                |decoder, i| decoder.axiom_set(i as Id),
+            )?,
+            levels: self.objects(
+                Kind::Level,
+                Level {
+                    node: LevelNode::Zero,
+                    lpb: 0,
+                },
+                |decoder, id| decoder.level(id),
+            )?,
+            level_arrays: self.objects(
+                Kind::LevelArray,
+                LevelArray {
+                    node: array(),
+                    len: 0,
+                    lpb: 0,
+                },
+                |decoder, id| decoder.level_array(id),
+            )?,
+            expressions: self.objects(
+                Kind::Expression,
+                Expression {
+                    node: ExprNode::Bvar { index: 0 },
+                    lbr: 0,
+                    fvb: 0,
+                    lpb: 0,
+                    ax: 0,
+                },
+                |decoder, id| decoder.expression(id),
+            )?,
+            expression_arrays: self.objects(
+                Kind::ExpressionArray,
+                ExpressionArray {
+                    node: array(),
+                    len: 0,
+                    lbr: 0,
+                    fvb: 0,
+                },
+                |decoder, id| decoder.expression_array(id),
+            )?,
+        })
+    }
+
+    /// The rules at the given places of the certificate.
+    fn rules(
+        &self,
+        count: usize,
+        place: impl Fn(usize) -> usize + Sync,
+        slots: &[Row<Slot>],
+    ) -> Result<Vec<RuleInstance>> {
+        let templates = &Templates::new(self.dag);
+        let unit = |i| self.numbering.unit_of(place(i), |unit| unit.rules);
+        let empty = || RuleInstance {
+            rule: String::new(),
+            fields: Fields::default(),
+            rank: None,
+        };
+        self.decode(count, unit, empty, |decoder, i| {
+            let base = self.numbering.units[unit(i)].base;
+            decoder.rule(self.numbering.rules[place(i)], base, templates, slots)
+        })
     }
 }
 
@@ -366,9 +460,8 @@ fn context(unit: usize) -> String {
     format!("lower registry unit {unit}")
 }
 
-/// The distinct objects and rows of `units`, which must lie in one partition of the registry, and
-/// their declarations.
-fn number(registry: &dyn Source, units: Range<usize>) -> Result<(&Dag, Numbering, Boundary)> {
+/// The partition that has all of `units`.
+fn partition<'r>(registry: &'r dyn Source, units: &Range<usize>) -> Result<&'r Dag> {
     ensure!(!units.is_empty(), "empty unit range");
     let size = registry.partition_size();
     ensure!(
@@ -376,13 +469,21 @@ fn number(registry: &dyn Source, units: Range<usize>) -> Result<(&Dag, Numbering
         "units from different registry partitions"
     );
     ensure!(units.end <= registry.units(), "unit outside registry");
-    let dag = registry.dag(units.start / size)?;
-    let local = (units.start % size) as u64;
+    registry.dag(units.start / size)
+}
 
+/// The distinct objects and rows of `units`, and their declarations. `first` is the position of
+/// the first unit in the partition.
+fn number(
+    dag: &Dag,
+    first: u64,
+    units: Range<usize>,
+    tables: &Tables,
+) -> Result<(Numbering, Boundary)> {
     let mut numbering = Numbering::new(dag)?;
     let mut boundary = Boundary::default();
     let mut scanners = (0..workers().min(units.len()))
-        .map(|_| Scanner::new(dag))
+        .map(|_| Scanner::new(dag, tables))
         .collect::<Result<Vec<_>>>()?;
     let mut reader = dag.reader();
     ordered(
@@ -390,7 +491,7 @@ fn number(registry: &dyn Source, units: Range<usize>) -> Result<(&Dag, Numbering
         units.len(),
         |scanner, i| {
             scanner
-                .scan(local + i as u64)
+                .scan(first + i as u64)
                 .wrap_err_with(|| context(units.start + i))
         },
         |unit| {
@@ -401,6 +502,7 @@ fn number(registry: &dyn Source, units: Range<usize>) -> Result<(&Dag, Numbering
                 .and_then(|()| {
                     let mut decoder = Decoder {
                         reader: &mut reader,
+                        tables,
                         numbering: &numbering,
                     };
                     boundary.add(&mut decoder, &unit, base)
@@ -408,47 +510,7 @@ fn number(registry: &dyn Source, units: Range<usize>) -> Result<(&Dag, Numbering
                 .wrap_err_with(|| context(i))
         },
     )?;
-    Ok((dag, numbering, boundary))
-}
-
-impl Batch<'_> {
-    fn stores(&self, readers: &mut [Reader]) -> Result<Stores> {
-        let sets = self.numbering.objects(Kind::AxiomSet).len();
-        Ok(Stores {
-            axiom_sets: self.decode(
-                readers,
-                sets,
-                |unit| unit.objects[Kind::AxiomSet as usize],
-                |decoder, i| decoder.axiom_set(i as Id),
-            )?,
-            levels: self.objects(readers, Kind::Level, |decoder, id| decoder.level(id))?,
-            level_arrays: self.objects(readers, Kind::LevelArray, |decoder, id| {
-                decoder.level_array(id)
-            })?,
-            expressions: self.objects(readers, Kind::Expression, |decoder, id| {
-                decoder.expression(id)
-            })?,
-            expression_arrays: self.objects(readers, Kind::ExpressionArray, |decoder, id| {
-                decoder.expression_array(id)
-            })?,
-        })
-    }
-
-    /// The rules at the given places of the certificate.
-    fn rules(
-        &self,
-        readers: &mut [Reader],
-        count: usize,
-        place: impl Fn(usize) -> usize + Sync,
-        templates: &Templates,
-        slots: &[Row<Slot>],
-    ) -> Result<Vec<RuleInstance>> {
-        let unit = |i| self.numbering.unit_of(place(i), |unit| unit.rules);
-        self.decode_in(readers, count, unit, |decoder, i| {
-            let base = self.numbering.units[unit(i)].base;
-            decoder.rule(self.numbering.rules[place(i)], base, templates, slots)
-        })
-    }
+    Ok((numbering, boundary))
 }
 
 impl Boundary {
@@ -471,20 +533,19 @@ impl Boundary {
 
 /// One certificate for `units`, which must lie in one partition of the registry.
 pub(crate) fn assemble(registry: &dyn Source, units: Range<usize>) -> Result<Certificate> {
-    let (dag, numbering, boundary) = number(registry, units.clone())?;
-    let mut readers: Vec<_> = (0..workers()).map(|_| dag.reader()).collect();
+    let dag = partition(registry, &units)?;
+    let first = (units.start % registry.partition_size()) as u64;
+    let shared = Tables::of(dag)?;
+    let tables = shared.get().ok_or_eyre("the tables were not read")?;
+    let (numbering, boundary) = number(dag, first, units.clone(), tables)?;
     let batch = Batch {
+        dag,
+        tables,
         units,
         numbering: &numbering,
     };
-    let stores = batch.stores(&mut readers)?;
-    let rules = batch.rules(
-        &mut readers,
-        numbering.rules.len(),
-        |i| i,
-        &Templates::new(dag),
-        &boundary.slots,
-    )?;
+    let stores = batch.stores()?;
+    let rules = batch.rules(numbering.rules.len(), |i| i, &boundary.slots)?;
     Ok(boundary.certificate(stores, rules))
 }
 
@@ -499,34 +560,32 @@ pub(crate) fn direct_marked(
     vk: &MultiStarkVerifyingKey<SC>,
     mut mark: impl FnMut(&'static str),
 ) -> Result<(Dimensions, KernelInputs, u64)> {
-    let (dag, numbering, boundary) = number(registry, units.clone())?;
+    let dag = partition(registry, &units)?;
+    let first = (units.start % registry.partition_size()) as u64;
+    let shared = Tables::of(dag)?;
+    let tables = shared.get().ok_or_eyre("the tables were not read")?;
+    mark("load");
+    let (numbering, boundary) = number(dag, first, units.clone(), tables)?;
     mark("number");
     let count = numbering.rules.len() as u64;
-    let (packed, certificate) = {
-        let plans = direct::Plans::new(dag, programs);
-        let tables = table::Tables::load(dag, |shape| plans.is_direct(shape))?;
-        mark("load");
-        let context = direct::Context::new(dag, &tables, &numbering, &boundary.slots)?;
-        let (packed, kept) = direct::rules(&context, &plans, &units)?;
-        mark("direct_rules");
-        let mut readers: Vec<_> = (0..workers()).map(|_| dag.reader()).collect();
-        let batch = Batch {
-            units,
-            numbering: &numbering,
-        };
-        let stores = batch.stores(&mut readers)?;
-        mark("stores");
-        let rules = batch.rules(
-            &mut readers,
-            kept.len(),
-            |i| kept[i],
-            &Templates::new(dag),
-            &boundary.slots,
-        )?;
-        mark("other_rules");
-        (packed, boundary.certificate(stores, rules))
+    let plans = direct::Plans::new(dag, programs);
+    let context = direct::Context::new(dag, tables, &numbering, &boundary.slots)?;
+    let (packed, kept) = direct::rules(&context, &plans, &units)?;
+    drop(context);
+    mark("direct_rules");
+    let batch = Batch {
+        dag,
+        tables,
+        units,
+        numbering: &numbering,
     };
+    let stores = batch.stores()?;
+    mark("stores");
+    let rules = batch.rules(kept.len(), |i| kept[i], &boundary.slots)?;
+    let certificate = boundary.certificate(stores, rules);
+    mark("other_rules");
     drop(numbering);
+    drop(shared);
     mark("release");
     let (dimensions, inputs) =
         compact::measure_direct(circuit, programs, certificate, packed, vk, mark)?;

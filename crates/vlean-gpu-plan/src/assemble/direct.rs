@@ -110,10 +110,6 @@ impl Plans {
         Self { shapes, rules }
     }
 
-    pub fn is_direct(&self, shape: usize) -> bool {
-        matches!(self.shapes[shape], Plan::Direct(_))
-    }
-
     fn plan(shape: &Shape, programs: &Programs, rules: &mut Vec<(usize, usize)>) -> Result<Plan> {
         let schema = catalog()
             .rule(&shape.rule)
@@ -292,8 +288,17 @@ impl<'a> Context<'a> {
             let Some(position) = slot.checked_sub(1) else {
                 continue;
             };
-            let source = self.tables.premises.get(i, 2)?;
-            let rank = match Origin::from_code(self.tables.premises.get(i, 1)?)? {
+            let [_, origin, source] = self.tables.premises.record(i)?;
+            let origin = Origin::from_code(origin)?;
+            ensure!(
+                match origin {
+                    Origin::Node => source < node,
+                    Origin::Group => self.tables.same_group(node, source)?,
+                    Origin::Import => true,
+                },
+                "a premise of node {node} is neither earlier nor in its group"
+            );
+            let rank = match origin {
                 Origin::Node | Origin::Group => self
                     .numbering
                     .rank(source)
@@ -378,12 +383,7 @@ pub fn rules(
         ..
     } = context_;
     let nodes = &numbering.rules;
-    let place = |node: u64| -> Result<(usize, u64)> {
-        let row = tables.nodes.get(node, 0)?;
-        let shape = dag.shapes().partition_point(|s| s.rows.end <= row);
-        let start = dag.shapes().get(shape).ok_or_eyre("node without a row")?;
-        Ok((shape, row - start.rows.start))
-    };
+    let place = |node| tables.row_of(dag, node);
     let counts = nodes
         .par_chunks(CHUNK)
         .enumerate()
@@ -437,7 +437,7 @@ pub fn rules(
                 context_
                     .row(
                         layout,
-                        tables.rows(shape)?,
+                        &tables.rows[shape],
                         (node, record),
                         base,
                         &mut operands,

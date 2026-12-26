@@ -1,12 +1,12 @@
 //! Check that a unit is dense, closed and ordered, without decoding it.
-use super::{pool::ordered, Rank, CHUNK, UNIT_LIMIT};
+use super::{table::Tables, Rank, CHUNK, UNIT_LIMIT};
 use eyre::{ensure, OptionExt, Result};
+use openvm_stark_backend::p3_maybe_rayon::prelude::*;
 use vlean_cert::{Id, Row};
-use vlean_dag::{Dag, ExpressionTag, Kind, LevelTag, Reader, Source, StoreKind, Table};
+use vlean_dag::{Dag, ExpressionTag, Kind, LevelTag, Origin, Reader, StoreKind, Table};
 
 /// More rows than this are checked by several threads.
-const LARGE: usize = 8 * CHUNK;
-const HELPERS: usize = 8;
+const LARGE: usize = 2 * CHUNK;
 
 /// One unit by partition IDs.
 pub struct Scan {
@@ -120,40 +120,41 @@ impl Members {
     }
 
     /// The operands and providers of a node, and its rank.
-    fn check_node(&self, reader: &mut Reader, relative: &[bool], node: u64) -> Result<(Rank, u64)> {
-        let id = reader.node(node)?.row;
-        let row = reader.row(id)?;
-        let fields = &reader.dag().shapes()[row.shape].fields;
-        for (field, &value) in fields.iter().zip(&row.operands) {
+    fn check_node(&self, dag: &Dag, tables: &Tables, relative: &[bool], node: u64) -> Result<Rank> {
+        let (shape, record) = tables.row_of(dag, node)?;
+        let rows = &tables.rows[shape];
+        for (i, field) in dag.shapes()[shape].fields.iter().enumerate() {
             if (field.kind as usize) < self.objects.len() {
-                self.check(field.kind, value)?;
+                self.check(field.kind, rows.get(record, i + 1)?)?;
             }
         }
-        for premise in reader.premises(node)? {
-            match premise.source {
-                Source::Node(id) | Source::Group(id) => {
-                    ensure!(self.nodes.contains(id), "premise outside its unit")
+        for i in tables.premises_of(node)? {
+            let [_, origin, source] = tables.premises.record(i)?;
+            match Origin::from_code(origin)? {
+                Origin::Node | Origin::Group => {
+                    ensure!(self.nodes.contains(source), "premise outside its unit")
                 }
-                Source::Import(symbol) => self.check(Kind::Slot, symbol)?,
+                Origin::Import => self.check(Kind::Slot, source)?,
             }
         }
-        Ok((
-            Rank::new(row.rank, relative[row.shape]),
-            row.rank.unwrap_or(0),
+        Ok(Rank::new(
+            rows.get(record, 0)?.checked_sub(1),
+            relative[shape],
         ))
     }
 }
 
 /// Scans one unit at a time.
-pub struct Scanner {
+pub struct Scanner<'a> {
     reader: Reader,
+    tables: &'a Tables,
     members: Members,
     /// By shape, whether a row names the admission interval of its unit.
     relative: Vec<bool>,
 }
 
-impl Scanner {
-    pub fn new(dag: &Dag) -> Result<Self> {
+impl<'a> Scanner<'a> {
+    pub fn new(dag: &Dag, tables: &'a Tables) -> Result<Self> {
         let set = |kind: Kind| -> Result<Set> {
             let table = kind.table().ok_or_eyre("not an object kind")?;
             Ok(Set::new(dag.table(table).count))
@@ -162,6 +163,7 @@ impl Scanner {
             |shape: &vlean_dag::Shape| shape.fields.iter().any(|field| field.name == "first");
         Ok(Self {
             reader: dag.reader(),
+            tables,
             members: Members {
                 objects: [
                     set(Kind::Expression)?,
@@ -199,53 +201,42 @@ impl Scanner {
     fn objects(&mut self, unit: u64, store: StoreKind, kind: Kind) -> Result<Vec<u64>> {
         let objects = self.layout(unit, store)?;
         for &object in &objects {
-            let record = self.reader.object(store.table(), object)?;
-            self.members.check_object(kind, &record)?;
+            match kind {
+                Kind::Expression => {
+                    let record = self.tables.expression(object)?;
+                    self.members.check_object(kind, &record)?;
+                }
+                Kind::ExpressionArray => {
+                    let record = self.tables.expression_array(object)?;
+                    self.members.check_object(kind, &record)?;
+                }
+                _ => {
+                    let record = self.reader.object(store.table(), object)?;
+                    self.members.check_object(kind, &record)?;
+                }
+            }
             self.members.insert(kind, object)?;
         }
         Ok(objects)
     }
 
     fn nodes(&mut self, nodes: &[u64]) -> Result<(Vec<Rank>, u64)> {
-        let dag = self.reader.dag().clone();
+        let dag = self.reader.dag();
         let count = dag.nodes();
         for &node in nodes {
             ensure!(node < count, "invalid unit node");
             self.members.nodes.insert(node);
         }
-        let (members, relative) = (&self.members, &self.relative);
-        let mut ranks = Vec::with_capacity(nodes.len());
-        let mut last = 0;
-        if nodes.len() <= LARGE {
-            for &node in nodes {
-                let (rank, value) = members.check_node(&mut self.reader, relative, node)?;
-                ranks.push(rank);
-                last = last.max(value);
-            }
-            return Ok((ranks, last));
-        }
-        let budget = self.reader.remaining_budget();
-        let mut helpers: Vec<_> = (0..HELPERS).map(|_| dag.reader()).collect();
-        let chunks: Vec<_> = nodes.chunks(CHUNK).collect();
-        ordered(
-            &mut helpers,
-            chunks.len(),
-            |reader, i| {
-                reader.set_budget(budget);
-                chunks[i]
-                    .iter()
-                    .map(|&node| members.check_node(reader, relative, node))
-                    .collect::<Result<Vec<_>>>()
-            },
-            |rows| {
-                for (rank, value) in rows {
-                    ranks.push(rank);
-                    last = last.max(value);
-                }
-                Ok(())
-            },
-        )?;
-        Ok((ranks, last))
+        let (members, tables, relative) = (&self.members, self.tables, &self.relative);
+        let check = |&node: &u64| members.check_node(dag, tables, relative, node);
+        let ranks: Vec<_> = if nodes.len() <= LARGE {
+            nodes.iter().map(check).collect::<Result<_>>()?
+        } else {
+            let ranks = nodes.par_iter().with_min_len(CHUNK).map(check);
+            ranks.collect::<Result<_>>()?
+        };
+        let last = ranks.iter().filter_map(|rank| rank.stored()).max();
+        Ok((ranks, last.unwrap_or(0)))
     }
 
     /// The unit is given by its position in the partition. After an error the scanner must not be

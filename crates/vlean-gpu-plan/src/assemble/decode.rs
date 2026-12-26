@@ -1,5 +1,5 @@
 //! From partition records to certificate rows.
-use super::{shift, Numbering, Rank};
+use super::{shift, table::Tables, Numbering, Rank};
 use eyre::{bail, ensure, eyre, OptionExt, Result};
 use vlean_cert::{
     schema::{catalog, premise_rank_key, FieldType, RuleSchema},
@@ -117,6 +117,7 @@ fn flag(value: u64) -> Result<bool> {
 
 pub struct Decoder<'a> {
     pub reader: &'a mut Reader,
+    pub tables: &'a Tables,
     pub numbering: &'a Numbering,
 }
 
@@ -182,7 +183,7 @@ impl Decoder<'_> {
     }
 
     pub fn expression_array(&mut self, object: u64) -> Result<ExpressionArray> {
-        let r = self.reader.object(Table::ExpressionArrays, object)?;
+        let r = self.tables.expression_array(object)?;
         Ok(ExpressionArray {
             node: self.array(&r, Kind::ExpressionArray, Kind::Expression)?,
             len: r[2],
@@ -193,7 +194,7 @@ impl Decoder<'_> {
 
     pub fn expression(&mut self, object: u64) -> Result<Expression> {
         use ExpressionTag as T;
-        let r = self.reader.object(Table::Expressions, object)?;
+        let r = self.tables.expression(object)?;
         let get = |id| self.get(Kind::Expression, id);
         let slot = |id| self.get(Kind::Slot, id);
         let [a, b, c] = [r[1], r[2], r[3]];
