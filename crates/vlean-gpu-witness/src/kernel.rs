@@ -1,6 +1,7 @@
 //! Traces of the kernel circuit for a certificate.
 mod eval;
 pub mod hash_witness;
+mod interface_stores;
 pub mod interactions;
 pub mod lookup_eval;
 pub mod normalize;

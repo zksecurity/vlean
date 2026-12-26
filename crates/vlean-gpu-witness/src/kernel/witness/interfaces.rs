@@ -1,4 +1,5 @@
 use super::*;
+use crate::kernel::interface_stores;
 use vlean_cert::inductive::interfaces::{Group, Input, Opening, Stores};
 use vlean_hash::inductive::Member;
 
@@ -22,7 +23,8 @@ impl Witness {
             return Ok(());
         }
         let cert = hashes.cert;
-        let stores = Stores::new(cert)?;
+        let read = interface_stores::for_openings(cert, hashes.interfaces.values());
+        let stores = Stores::new(&read)?;
         let mut absolute = |input| {
             let node = match input {
                 Input::Address(id) => Node::Address(id),

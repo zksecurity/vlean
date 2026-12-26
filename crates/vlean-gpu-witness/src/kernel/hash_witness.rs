@@ -9,7 +9,7 @@ use vlean_cert::{
 };
 use vlean_hash::{self as hash, AddrInfo, Digest};
 
-use super::{normalize::digest, RULE_CHUNK};
+use super::{interface_stores, normalize::digest, RULE_CHUNK};
 
 mod direct;
 pub use direct::DirectBlock;
@@ -116,7 +116,10 @@ impl<'a> Hashes<'a> {
             rules.filter(|(_, row)| is_read(&row.rule)).collect()
         };
         let (interfaces, (rules, families)) = join(
-            || interfaces::groups(cert, &interfaces::Stores::new(cert)?),
+            || {
+                let read = interface_stores::for_groups(cert);
+                interfaces::groups(cert, &interfaces::Stores::new(&read)?)
+            },
             || join(select, || Families::new(&cert.rules)),
         );
         let mut roots = Vec::new();
