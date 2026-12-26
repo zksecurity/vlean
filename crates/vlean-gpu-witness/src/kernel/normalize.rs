@@ -1,6 +1,7 @@
 //! Repack certificate stores into the fixed provider counts used by K.
 
 use eyre::{ensure, eyre, Result};
+use openvm_stark_backend::p3_maybe_rayon::prelude::*;
 use p3_field::PrimeField32;
 use rustc_hash::FxHashMap;
 use vlean_cert::{
@@ -327,7 +328,7 @@ pub fn certificate(mut cert: Certificate) -> Result<Certificate> {
             }
         }
     }
-    for rule in &mut cert.rules {
+    let remap_rule = |rule: &mut vlean_cert::RuleInstance| -> Result<()> {
         catalog().validate_rule_shape(rule)?;
         let schema = catalog().rule(&rule.rule).expect("validated schema");
         // Both lists are in name order, and the rule has every field of the schema.
@@ -350,6 +351,12 @@ pub fn certificate(mut cert: Certificate) -> Result<Certificate> {
             };
             remap(map, value)?;
         }
+        Ok(())
+    };
+    // Report the first error in certificate order.
+    let rules = cert.rules.par_iter_mut().with_min_len(super::RULE_CHUNK);
+    if let Some(err) = rules.find_map_first(|rule| remap_rule(rule).err()) {
+        return Err(err);
     }
     Ok(cert)
 }

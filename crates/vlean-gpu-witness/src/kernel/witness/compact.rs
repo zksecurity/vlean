@@ -451,8 +451,14 @@ fn prepare_inputs(
         "the programs belong to another circuit"
     );
     mark("validate");
-    let (cert, mut witness) = prepare(certificate, &mut mark)?;
+    let (mut cert, mut witness) = prepare(certificate, &mut mark)?;
     mark("release_hashes");
+    if hashes {
+        // No later step reads the rules. The planner copies them on all threads. A decoded
+        // certificate comes from one thread, and parallel frees would contend for its heap.
+        let rules = std::mem::take(&mut cert.rules).into_par_iter();
+        rules.with_min_len(super::super::RULE_CHUNK).for_each(drop);
+    }
     let mut packed = pack(circuit, programs, &mut witness)?;
     mark("pack");
     let hashed = packed.generate(circuit, programs, &cert, &mut witness, hashes)?;

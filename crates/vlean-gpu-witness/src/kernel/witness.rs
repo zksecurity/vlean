@@ -70,6 +70,40 @@ fn read_id(row: &vlean_cert::RuleInstance, key: &str) -> Id {
     id
 }
 
+/// Whether the row of a rule needs more than the rule itself and the interfaces of its rank, or
+/// goes to several tables. [`Witness::rules`] handles these rules in certificate order.
+fn needs_context(rule: &str) -> bool {
+    matches!(
+        rule,
+        vlean_cert::inductive::interfaces::CLAIM
+            | "block-spec-prefix"
+            | "admission-span"
+            | "digest"
+            | "ldigest"
+            | "ladigest"
+            | "family-ctor"
+    ) || rule.starts_with("adm-")
+        || rule.starts_with("np-seal-")
+        || vlean_cert::schema::is_point_admission(rule)
+}
+
+/// The columns that a rule gives directly.
+fn rule_row(rule: &vlean_cert::RuleInstance, hashes: &Hashes<'_>) -> Result<Inputs> {
+    let mut row = valid_with_capacity(rule.fields.len() + usize::from(rule.rank.is_some()));
+    input_fields(&mut row, &rule.fields).wrap_err_with(|| format!("rule {}", rule.rule))?;
+    if let Some(rank) = rule.rank {
+        if let Some(group) = hashes.interfaces.get(&rank) {
+            limbs(
+                &mut row,
+                "interfaces",
+                group.opened_commitment().unwrap_or(hash::ZERO),
+            );
+        }
+        field(&mut row, "rank", rank)?;
+    }
+    Ok(row)
+}
+
 fn input_fields(row: &mut Inputs, fields: &vlean_cert::Fields) -> Result<()> {
     for (key, field) in fields {
         match *field {
@@ -629,6 +663,35 @@ impl Witness {
         Ok(state)
     }
 
+    /// The rows of the rules without [`needs_context`], in certificate order.
+    fn plain_rules(
+        &mut self,
+        rules: &[vlean_cert::RuleInstance],
+        hashes: &Hashes<'_>,
+    ) -> Result<()> {
+        // Bounds the rows that exist twice while they are appended.
+        const WAVE: usize = 128 * super::RULE_CHUNK;
+        for wave in rules.chunks(WAVE) {
+            let parts: Vec<Result<FxHashMap<Key, Rows>>> = wave
+                .par_chunks(super::RULE_CHUNK)
+                .map(|rules| {
+                    let mut part = FxHashMap::<Key, Rows>::default();
+                    for rule in rules.iter().filter(|rule| !needs_context(&rule.rule)) {
+                        let row = rule_row(rule, hashes)?;
+                        part.entry((&rule.rule).into()).or_default().push(&row);
+                    }
+                    Ok(part)
+                })
+                .collect();
+            for part in parts {
+                for (name, rows) in part? {
+                    self.rows.entry(name).or_default().append(rows);
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn rules(
         &mut self,
         cert: &Certificate,
@@ -639,7 +702,14 @@ impl Witness {
         let mut names = Vec::new();
         let mut family_names = Vec::new();
         let mut spans = BTreeSet::new();
-        for rule in &cert.rules {
+        self.plain_rules(&cert.rules, hashes)?;
+        let context: Vec<_> = cert
+            .rules
+            .par_iter()
+            .with_min_len(super::RULE_CHUNK)
+            .filter(|rule| needs_context(&rule.rule))
+            .collect();
+        for rule in context {
             if rule.rule == vlean_cert::inductive::interfaces::CLAIM {
                 continue;
             }
@@ -660,17 +730,8 @@ impl Witness {
                 ));
                 continue;
             }
-            let mut row = valid_with_capacity(rule.fields.len() + usize::from(rule.rank.is_some()));
-            input_fields(&mut row, &rule.fields).wrap_err_with(|| format!("rule {}", rule.rule))?;
+            let mut row = rule_row(rule, hashes)?;
             if let Some(rank) = rule.rank {
-                if let Some(group) = hashes.interfaces.get(&rank) {
-                    limbs(
-                        &mut row,
-                        "interfaces",
-                        group.opened_commitment().unwrap_or(hash::ZERO),
-                    );
-                }
-                field(&mut row, "rank", rank)?;
                 if vlean_cert::schema::is_point_admission(&rule.rule) {
                     spans.insert((rank, rank, None));
                 }

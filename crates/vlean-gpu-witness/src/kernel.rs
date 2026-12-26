@@ -10,12 +10,15 @@ pub mod witness;
 
 use std::borrow::Cow;
 
-use openvm_stark_backend::keygen::types::MultiStarkVerifyingKey;
+use openvm_stark_backend::{keygen::types::MultiStarkVerifyingKey, p3_maybe_rayon::prelude::*};
 use vlean_circuit::{KernelCircuit, SC};
 
 pub use eval::{GroupWitness, Inputs, Records, SpecWitness};
 use interactions::{LookupCounts, Traces};
 use poseidon::CompactTraces;
+
+/// Rules in one task of a parallel pass over a certificate.
+const RULE_CHUNK: usize = 1 << 13;
 
 /// In device mode the host skips both the range requests and their provider tables.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -106,13 +109,18 @@ impl KernelTraces for KernelCircuit {
 }
 
 fn check_certificate(certificate: &vlean_cert::Certificate) -> eyre::Result<()> {
-    certificate.validate_widths()?;
     // A rule the schema marks `reference_only` has no AIR.
-    if let Some(row) = certificate.rules.iter().find(|row| {
-        vlean_cert::schema::catalog()
-            .rule(&row.rule)
-            .is_some_and(|schema| schema.reference_only)
-    }) {
+    let reference_only = || {
+        let rules = certificate.rules.par_iter().with_min_len(RULE_CHUNK);
+        rules.find_first(|row| {
+            vlean_cert::schema::catalog()
+                .rule(&row.rule)
+                .is_some_and(|schema| schema.reference_only)
+        })
+    };
+    let (widths, reference_only) = join(|| certificate.validate_widths(), reference_only);
+    widths?;
+    if let Some(row) = reference_only {
         eyre::bail!(
             "certificate rule {} requires the reference checker",
             row.rule
