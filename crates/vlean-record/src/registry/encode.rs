@@ -25,17 +25,56 @@ use vlean_refcheck::dependencies::RowDependencies;
 
 /// A translation of the IDs of each `Kind` that has local IDs.
 #[derive(Default)]
-pub(super) struct Ids([FxHashMap<u64, u64>; 6]);
+pub(super) struct Ids([IdMap; 6]);
+
+/// The recorder numbers objects without large gaps, so most IDs are indices.
+#[derive(Default)]
+struct IdMap {
+    /// `NONE` where there is no ID.
+    dense: Vec<u64>,
+    /// All IDs that `dense` was too short for when they were added.
+    sparse: FxHashMap<u64, u64>,
+}
+
+impl IdMap {
+    const NONE: u64 = u64::MAX;
+
+    fn get(&self, id: u64) -> Option<u64> {
+        match self.dense.get(id as usize) {
+            Some(&to) if to != Self::NONE => Some(to),
+            _ if self.sparse.is_empty() => None,
+            _ => self.sparse.get(&id).copied(),
+        }
+    }
+
+    /// Whether the ID is new. It keeps its value otherwise.
+    fn insert(&mut self, id: u64, to: u64) -> bool {
+        if self.get(id).is_some() {
+            return false;
+        }
+        let limit = 2 * self.dense.len() as u64 + 64;
+        if id >= limit || to == Self::NONE {
+            self.sparse.insert(id, to);
+            return true;
+        }
+        let at = id as usize;
+        if at >= self.dense.len() {
+            self.dense.resize(at + 1, Self::NONE);
+        }
+        self.dense[at] = to;
+        true
+    }
+}
 
 impl Ids {
     pub fn insert(&mut self, kind: Kind, from: u64, to: u64) -> Result<()> {
-        let old = self.0[kind as usize].insert(from, to);
-        ensure!(old.is_none(), "duplicate {kind:?} id {from}");
+        let new = self.0[kind as usize].insert(from, to);
+        ensure!(new, "duplicate {kind:?} id {from}");
         Ok(())
     }
     pub fn get(&self, kind: Kind, id: u64) -> Result<u64> {
         let map = self.0.get(kind as usize);
-        map.and_then(|map| map.get(&id).copied())
+        map.and_then(|map| map.get(id))
             .with_context(|| format!("unresolved {kind:?} id {id}"))
     }
 }
@@ -472,7 +511,13 @@ impl Encoder {
         Ok(self.record(Table::Imports, record))
     }
 
-    fn row(&mut self, shape: &Shape, row: &RuleInstance, out: &mut Vec<u64>) -> Result<()> {
+    fn row(
+        &mut self,
+        ids: &Ids,
+        shape: &Shape,
+        row: &RuleInstance,
+        out: &mut Vec<u64>,
+    ) -> Result<()> {
         out.push(match row.rank {
             Some(rank) => rank.checked_add(1).context("invalid rank")?,
             None => 0,
@@ -482,7 +527,7 @@ impl Encoder {
                 (Kind::Digest, Field::Digest(d)) => self.digest(d),
                 (Kind::Digests, Field::Digests(ds)) => self.digests(ds),
                 (Kind::Natural | Kind::PremiseRank | Kind::AdmissionRank, Field::Integer(n)) => *n,
-                (_, Field::Integer(id)) => self.ids.get(*kind, *id)?,
+                (_, Field::Integer(id)) => ids.get(*kind, *id)?,
                 _ => bail!("wrong type for field {name} of {}", row.rule),
             });
         }
@@ -512,6 +557,9 @@ fn push_run(store: &mut dag::Store, seq: u64, tag: u64) {
         _ => store.runs.push([seq, tag, 1]),
     }
 }
+
+/// Rows from which a second thread helps with a unit.
+const LARGE: usize = 1 << 17;
 
 /// Encode the certificate of one complete admission unit, with the premises
 /// that its replay used. The unit's position only names its private slots.
@@ -582,19 +630,37 @@ pub(super) fn encode(
         .iter()
         .map(|&slot| e.ids.get(Kind::Slot, slot))
         .collect::<Result<_>>()?;
+    // All IDs are bound, so the rows and their premises are independent.
+    let ids = std::mem::take(&mut e.ids);
+    let connect = || {
+        let premises = premises(&ids, observed)?;
+        Ok((order::groups(&premises)?, premises))
+    };
     let mut new = Vec::new();
     let mut operands = Vec::new();
     let mut row_shapes = Vec::with_capacity(cert.rules.len());
-    for row in &cert.rules {
-        let (id, shape) = shapes.get(row, &mut new)?;
-        row_shapes.push(id);
-        e.row(shape, row, &mut operands)?;
-    }
-    let premises = observed
-        .into_iter()
-        .map(|row| premises(&e.ids, row))
-        .collect::<Result<Vec<_>>>()?;
-    let premises = Premises::new(premises);
+    let mut rows = || -> Result<()> {
+        for row in &cert.rules {
+            let (id, shape) = shapes.get(row, &mut new)?;
+            row_shapes.push(id);
+            e.row(&ids, shape, row, &mut operands)?;
+        }
+        Ok(())
+    };
+    let (rows, connected): (_, Result<_>) = if cert.rules.len() < LARGE {
+        (rows(), connect())
+    } else {
+        std::thread::scope(|scope| -> Result<_> {
+            let other = std::thread::Builder::new().spawn_scoped(scope, connect)?;
+            let rows = rows();
+            let connected = other
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+            Ok((rows, connected))
+        })?
+    };
+    rows?;
+    let (groups, premises) = connected?;
     // In the order of `StoreKind`.
     let stores: [dag::Store; StoreKind::ALL.len()] = [
         axiom_sets,
@@ -612,7 +678,7 @@ pub(super) fn encode(
         shapes: new,
         row_shapes,
         operands,
-        groups: order::groups(&premises)?,
+        groups,
         premises,
         stores,
         imports,
@@ -621,29 +687,65 @@ pub(super) fn encode(
     })
 }
 
-fn premises(ids: &Ids, row: RowDependencies) -> Result<Vec<Premise>> {
-    ensure!(
-        row.assumptions.is_empty(),
-        "a unit cannot assume a judgment"
-    );
+fn premises(ids: &Ids, rows: Vec<RowDependencies>) -> Result<Premises> {
     let ranked = |premise: usize| -> Result<_> { Ok(dag::Slot::Ranked(premise.try_into()?)) };
-    let mut out = Vec::with_capacity(row.premises.len() + row.imports.len());
-    for (premise, slot) in row.imports {
-        out.push(Premise {
-            slot: ranked(premise)?,
-            provider: Provider::Import {
-                slot,
-                symbol: ids.get(Kind::Slot, slot)?,
-            },
-        });
+    let count = rows
+        .iter()
+        .map(|row| row.premises.len() + row.imports.len())
+        .sum();
+    let mut out = Premises {
+        ends: Vec::with_capacity(rows.len()),
+        items: Vec::with_capacity(count),
+    };
+    for row in rows {
+        ensure!(
+            row.assumptions.is_empty(),
+            "a unit cannot assume a judgment"
+        );
+        let start = out.items.len();
+        for (premise, slot) in row.imports {
+            out.items.push(Premise {
+                slot: ranked(premise)?,
+                provider: Provider::Import {
+                    slot,
+                    symbol: ids.get(Kind::Slot, slot)?,
+                },
+            });
+        }
+        for edge in row.premises {
+            out.items.push(Premise {
+                slot: edge.premise.map_or(Ok(dag::Slot::Structural), ranked)?,
+                provider: Provider::Row(edge.provider),
+            });
+        }
+        // Stable, so structural premises keep their order.
+        out.items[start..].sort_by_key(|premise| premise.slot);
+        out.ends.push(out.items.len());
     }
-    for edge in row.premises {
-        out.push(Premise {
-            slot: edge.premise.map_or(Ok(dag::Slot::Structural), ranked)?,
-            provider: Provider::Row(edge.provider),
-        });
-    }
-    // Stable, so structural premises keep their order.
-    out.sort_by_key(|premise| premise.slot);
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_can_have_gaps_but_no_second_value() -> Result<()> {
+        let mut ids = Ids::default();
+        let far = [1 << 40, u64::MAX, 300, 100];
+        for (i, id) in far.into_iter().chain(0..400).chain([1000]).enumerate() {
+            let again = i >= far.len() && far.contains(&id);
+            assert_eq!(ids.insert(Kind::Level, id, id ^ 1).is_err(), again);
+        }
+        for id in far.into_iter().chain(0..400).chain([1000]) {
+            assert_eq!(ids.get(Kind::Level, id)?, id ^ 1);
+            assert!(ids.insert(Kind::Level, id, 7).is_err());
+            assert!(ids.get(Kind::Expression, id).is_err());
+        }
+        assert!(ids.get(Kind::Level, 999).is_err());
+        assert!(ids.get(Kind::Level, u64::MAX - 1).is_err());
+        ids.insert(Kind::Level, 999, u64::MAX)?;
+        assert_eq!(ids.get(Kind::Level, 999)?, u64::MAX);
+        Ok(())
+    }
 }
