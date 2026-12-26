@@ -401,9 +401,85 @@ GPU count alone leaves a substantial host bottleneck. The live stream
 uses one device. The multi-device launcher distributes K proofs from a
 sealed plan and collects them before single-device aggregation.
 
+## Original compact RH extension
+
+The Lean 4.36 export of the original compact proof (archived as
+`grh-lean` revision `13a36bd`) has uncompressed SHA-256
+`996e46b55258783d3691610b4c8443ece55dcd38d71be3cad7a7cc701946d7dc`.
+The digest matched the sealed plan. This run used the original Lean bodies
+and optimized recording and proving software. Of the 209,316 declaration
+identities in the export, 170,410 matched the authenticated Mathlib base.
+The extension added 38,906 declarations in 38,397 units.
+
+On one RTX PRO 6000, recording started at 13:40:26 UTC on 26 December.
+Publication of the extension took about 4,087 seconds from that start,
+including recovery from a recorder stall. The run reused 22 checked K
+proofs from an earlier attempt with the same input. It covered 217 K proofs,
+217 Links and 218 Joins. Links took 131.3 seconds after the kernel stream.
+The comparison with the archived challenge finished at 14:49:52, **1 h
+09 min 26 s** from recording start, excluding the existing Mathlib proof,
+machine setup and an earlier sizing probe.
+
+The aggregated claim passed the fixed CPU verifier from the canonical empty
+root with no trusted publications. The allowed axioms were `propext`,
+`Classical.choice` and `Quot.sound`. The coverage audit matched every
+declaration in the compact export. A strict comparison of the entire
+Mathlib layout with that smaller export would also require declarations
+absent from the export. We checked the standalone claim and the archived
+challenge, and rejected a wrong address.
+
+## Sharing CPU workers and running Links between K proofs
+
+These later tests used one RTX 5090 on an EPYC 9655 host with a 46.08 CPU
+quota and 103.7 GiB of RAM. We returned to the 15,158-unit large-term
+Mathlib excerpt above. Its SHA-256 was
+`d5f69415ab72ada40033246dff01fe156b7ff04972d31edec3bbdb27de12874e`.
+At 2,048 units per partition, it had eight partitions, 79,743,054 distinct
+rules summed across partitions and 17 K batches. One partition accounted
+for 78.9 million of 130.1 million rule occurrences.
+
+Both runs used 24 recording workers, four pools, jemalloc, 20 Rayon threads,
+two planning jobs, 29,696 MiB device and 65,536 MiB host budgets. We used
+the direct GPU path with follow mode, DAG sizing, fast planning, early
+publication and no saved certificates. We started with empty proof caches.
+The reference used the earlier RH worker and the recorder with the
+stuck-projection change. The updated binaries included the recorder's
+allocator and expression cache changes, indexed shape lookup, shared workers
+and early Links. The scheduling options are off by default.
+
+| Measured interval | Reference | Updated |
+| --- | ---: | ---: |
+| Recording start through publication | 131.86 s | 96.02 s |
+| Time waiting between K proofs in that run | 93.74 s | 56.64 s |
+| Separate run from a saved DAG through publication | 38.30 s | 34.85 s |
+
+The updated worker with early Links disabled took 36.50 s from the same
+saved DAG. With early Links enabled, 13 of 17 Links ran between K proofs.
+All 13 were checked again at the normal aggregation step. Each configuration
+ran once. The registries and plans matched byte for byte. The independent
+CPU verifier accepted eight addresses from the empty root with strict
+publication checks and rejected a wrong address. Verification ran outside
+the timed intervals.
+
+The combined run used 1,029 CPU seconds, up from 964. The largest individual
+process peaked at 26.4 GiB RSS, up from 20.4 GiB. These are per-process
+peaks and exclude simultaneous use by the other process. Leave host memory
+for the recorder, and measure on the intended partition distribution.
+The 27% wall-time reduction on this uneven input does not establish a
+full-library or multi-GPU speedup.
+
+We also isolated worker sharing on a different set of eight dependency
+closures (35,645 units, 193,420,555 occurrences). We used the same updated
+recorder binary for both runs with 24 workers, six pools and the 192-unit
+partition size of the RH extension. Across 186 partitions, fixed pools took
+84.82 s and shared workers took 77.74 s, including input loading. Registry
+bytes matched. CPU time rose from 1,034 to 1,195 seconds. This test covered
+recording alone. Sharing is useful when workers would otherwise wait on a
+slow partition, and can cost throughput when other processes need the CPU.
+
 ## Remaining work
 
 - Reduce repeated decoding and assembly when testing neighboring cuts. Profile planner memory on whole libraries.
 - Improve the forecast for generated tables, especially jumps in the padded Poseidon2 height. Keep exact checks on the selected batch.
 - Measure simultaneous devices. On a five-batch Mathlib plan, largest-first scheduling assigned 722, 708, 705 and 1,073 million padded cells to four logical shards. The run on one GPU verified and preserved all 16 proof files on restart. Recursion still runs on one device.
-- A single oversized unit still aborts planning. All units fit in this Mathlib export. Full RH throughput remains unmeasured.
+- A single oversized unit still aborts planning. All units fit in this Mathlib export. The compact RH extension also fit at the budgets used for its successful run.
