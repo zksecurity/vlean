@@ -1,4 +1,4 @@
-//! The accumulator that starts empty and receives one canonical subtree per batch.
+//! The accumulator that starts empty or at an authenticated root and receives one canonical subtree per batch.
 //!
 //! After `n` batches the root is the canonical tree over the `n` subtrees. That tree is a list
 //! of perfect trees of decreasing size, the peaks, joined from the right.
@@ -12,6 +12,8 @@ const PATH_LIMIT: usize = 256;
 
 struct Peak {
     node: usize,
+    // Zero denotes the immutable initial tree. It never merges with a
+    // positive-size peak, so it remains the left child of the root.
     batches: usize,
 }
 
@@ -46,6 +48,66 @@ fn fold(leaf: Digest, path: &[Step]) -> Digest {
 }
 
 impl Accumulator {
+    /// Treat a previously published tree as one immutable subtree. The
+    /// extension only needs its root when reconstructing the new layout.
+    pub fn from_root(root: Digest) -> Self {
+        let mut tree = Self::default();
+        let node = tree.push(root, None);
+        tree.peaks.push(Peak { node, batches: 0 });
+        tree
+    }
+
+    /// Retain the exact (possibly noncanonical) shape of a complete publication
+    /// so that its leaves have openings against the original root.
+    pub fn initial(path: &std::path::Path) -> Result<(Self, u64)> {
+        use vlean_verify::wire::{Document, Hex, Kind, Record};
+        let doc = Document::load(path)?;
+        ensure!(
+            doc.kind == Kind::Publication
+                && doc.before == Hex::empty()
+                && doc.after != Hex::empty(),
+            "expected a nonempty publication proved from the empty tree"
+        );
+        vlean_verify::Verifier::local()?.authenticate(&doc)?;
+        let mut tree = Self::default();
+        let mut stack = Vec::new();
+        let mut sets = Vec::new();
+        for record in doc.records() {
+            match record {
+                Record::Header { .. } | Record::Proof { .. } => (),
+                Record::Set { axioms, .. } => sets.push(h::axiom_set(
+                    &axioms.iter().map(|x| x.digest()).collect::<Vec<_>>(),
+                )?),
+                Record::Leaf {
+                    address, info, set, ..
+                } => {
+                    let core = h::core(&address.digest(), &info.digest(), &sets[*set]);
+                    let id = tree.push(h::leaf(&core), None);
+                    tree.leaves.entry(h::to_u32s(&core)).or_insert(id);
+                    stack.push((id, 0u64));
+                }
+                Record::Empty {} => stack.push((tree.push(h::empty(), None), 0)),
+                Record::Node {} => {
+                    let (right, r) = stack.pop().ok_or_eyre("missing right subtree")?;
+                    let (left, l) = stack.pop().ok_or_eyre("missing left subtree")?;
+                    stack.push((tree.branch(left, right), l.max(r) + 1));
+                }
+                _ => eyre::bail!("initial publication must contain the entire tree"),
+            }
+        }
+        let (node, depth) = stack.pop().ok_or_eyre("empty initial publication")?;
+        ensure!(
+            stack.is_empty() && tree.digests[node] == doc.after.digest(),
+            "wrong initial root"
+        );
+        tree.peaks.push(Peak { node, batches: 0 });
+        Ok((tree, depth))
+    }
+
+    pub fn contains(&self, core: &Words) -> bool {
+        self.leaves.contains_key(core)
+    }
+
     fn push(&mut self, digest: Digest, children: Option<[usize; 2]>) -> usize {
         let id = self.digests.len();
         self.digests.push(digest);
@@ -254,6 +316,25 @@ mod tests {
         (0..count)
             .map(|i| h::from_u32s([batch + 1, i, 0, 0, 0, 0, 0, 7]))
             .collect()
+    }
+
+    #[test]
+    fn base_stays_left_of_the_canonical_extension() -> Result<()> {
+        let base = h::leaf(&cores(42, 1)[0]);
+        let mut tree = Accumulator::from_root(base);
+        let mut subtrees = vec![];
+        for i in 0..15 {
+            let entries = cores(i, 2);
+            let placement = tree.append(&entries)?;
+            assert!(placement.append);
+            subtrees.push(h::leaf_tree(
+                &entries.iter().map(h::leaf).collect::<Vec<_>>(),
+            ));
+            let right = h::canonical_tree(&subtrees, &h::node, h::empty());
+            assert_eq!(tree.root(), h::node(&base, &right));
+            tree.open(h::to_u32s(&entries[0]))?;
+        }
+        Ok(())
     }
 
     #[test]

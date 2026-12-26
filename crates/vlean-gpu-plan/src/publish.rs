@@ -46,7 +46,10 @@ fn records(
         layout.len() == plan.batches.len() && layout.iter().all(|batch| !batch.is_empty()),
         "layout differs from the plan"
     );
-    let mut tree = Accumulator::default();
+    let initial = plan.initial.map(hex).transpose()?;
+    let mut tree = initial.map_or_else(Accumulator::default, |root| {
+        Accumulator::from_root(root.digest())
+    });
     for (batch, entries) in plan.batches.iter().zip(layout) {
         let cores = entries
             .iter()
@@ -59,7 +62,7 @@ fn records(
     }
     let mut out = vec![Record::header(
         Kind::Publication,
-        Hex::empty(),
+        initial.unwrap_or_else(Hex::empty),
         tree.root().into(),
     )];
     let mut sets = Sets::default();
@@ -82,11 +85,17 @@ fn records(
         });
         Ok(())
     };
+    if let Some(root) = initial {
+        out.push(Record::Base { root });
+    }
     subtree(
         layout,
-        &mut |entries: &Vec<Entry>, out: &mut Vec<Record>| subtree(entries, &mut leaf, out),
+        &mut |entries: &Vec<Entry>, out| subtree(entries, &mut leaf, out),
         &mut out,
     )?;
+    if initial.is_some() {
+        out.push(Record::Node {});
+    }
     Ok(out)
 }
 
@@ -217,10 +226,13 @@ fn prepare_early(
             .elapsed()
             .as_secs_f64()
     };
-    let inventory = Inventory::read(export)?;
+    let mut inventory = Inventory::read(export)?;
+    let (tree, _) = inventory.initial()?;
+    let initial_root = h::to_u32s(&tree.root());
+    drop(tree);
     let inventory_seconds = lap();
     let sha256 = inventory.sha256;
-    let entries = inventory.entries;
+    let entries = inventory.remaining();
     let export = read_export(export)?;
     let export_seconds = lap();
     let mut declarations = DeclarationIndex::new(&export);
@@ -239,6 +251,10 @@ fn prepare_early(
     let wait_seconds = lap();
     let (plan, layout, path) = load(dir)?;
     check_export(&plan, sha256)?;
+    ensure!(
+        plan.batches[0].before == initial_root,
+        "initial publication changed"
+    );
     let records = records(&plan, &layout, |entry| {
         openings
             .remove(&(entry.name.clone(), entry.address, entry.info))

@@ -197,6 +197,55 @@ impl Inventory {
         })
     }
 
+    /// Initial declarations count towards coverage only on an exact core
+    /// match. A matching display name alone cannot satisfy an import.
+    pub(crate) fn initial(&mut self) -> Result<(Accumulator, u64)> {
+        let Some(path) = std::env::var_os("VLEAN_GPU_INITIAL") else {
+            return Ok((Accumulator::default(), 0));
+        };
+        let (tree, depth) = Accumulator::initial(Path::new(&path))?;
+        for (core, &i) in &self.by_core {
+            self.published[i] = tree.contains(core);
+        }
+        Ok((tree, depth))
+    }
+
+    /// Catch wrong selections before proving when all roots are available.
+    /// Names can repeat. The core checks in publish and open remain authoritative.
+    fn check_selection(&self, registry: &dyn Source) -> Result<()> {
+        let mut missing = FxHashMap::<&str, usize>::default();
+        for (entry, &known) in self.entries.iter().zip(&self.published) {
+            if !known {
+                *missing.entry(&entry.name).or_default() += 1;
+            }
+        }
+        for partition in 0..registry.partitions() {
+            for root in registry.roots(partition)? {
+                for name in &root.names {
+                    let Some(count) = missing.get_mut(name.as_str()).filter(|n| **n > 0) else {
+                        bail!("unexpected declaration {name} in selected registry");
+                    };
+                    *count -= 1;
+                }
+            }
+        }
+        if let Some(name) = missing
+            .into_iter()
+            .filter_map(|(name, n)| (n > 0).then_some(name))
+            .min()
+        {
+            bail!("selected registry is missing {name}");
+        }
+        Ok(())
+    }
+
+    pub(crate) fn remaining(self) -> impl Iterator<Item = Entry> {
+        self.entries
+            .into_iter()
+            .zip(self.published)
+            .filter_map(|(entry, known)| (!known).then_some(entry))
+    }
+
     /// Take the entry of an exported core. Each can be taken once.
     fn publish(&mut self, core: Words) -> Result<Entry> {
         let &i = self
@@ -642,7 +691,7 @@ impl Inputs<'_> {
         (dims, measured, rules): (Dimensions, KernelInputs, u64),
     ) -> Result<std::result::Result<Cut, Load>> {
         let commitments = Commitments::of_witness(&measured)?;
-        let hashes = Kernel::link_hashes(
+        let hashes = self.kernel.link_hashes(
             published,
             commitments.imports.len(),
             commitments.exports.len(),
@@ -1200,6 +1249,11 @@ impl<'i> Planner<'_, 'i> {
         let layout = files::store_json(&self.dir.join("layout.json"), &self.layout)?;
         let mut plan = Plan {
             version: VERSION,
+            initial: self
+                .batches
+                .first()
+                .map(|b| b.before)
+                .filter(|r| *r != h::to_u32s(&h::empty())),
             export_sha256: files::hex(self.inventory.sha256),
             registry_sha256,
             kernel_key: h::to_u32s(&self.inputs.kernel.vk().pre_hash),
@@ -1504,7 +1558,7 @@ fn fill<'a>(
     let clock = Instant::now();
     let Mode { jobs, fast, .. } = mode;
     let mut phases = Phases::default();
-    let (registry, inventory, kernel) = thread::scope(|scope| {
+    let (registry, mut inventory, mut kernel) = thread::scope(|scope| {
         let inventory = thread::Builder::new()
             .stack_size(crate::STACK)
             .spawn_scoped(scope, || timed(|| Inventory::read(export)))?;
@@ -1533,6 +1587,12 @@ fn fill<'a>(
         registry.input_sha256() == inventory.sha256,
         "the registry was recorded from another export"
     );
+    let (tree, depth) = phases.measure("initial", || inventory.initial())?;
+    kernel.initial_depth = depth;
+    if tree.root() != h::empty() && mode.follow.is_none() {
+        inventory.check_selection(&*registry)?;
+    }
+    let covered = inventory.published.iter().filter(|&&b| b).count();
     let programs = kernel.programs()?;
     ensure!(
         certificates != Certificates::Direct || (fast && consumer.is_some()),
@@ -1561,7 +1621,7 @@ fn fill<'a>(
         "{}",
         json!({"event": "input", "units": registry.units(),
             "partitions": registry.partitions(), "following": mode.follow.is_some(), "direct": certificates == Certificates::Direct,
-            "declarations": inventory.entries.len(),
+            "declarations": inventory.entries.len(), "covered_by_initial": covered,
             "budget": budget, "dag_sizing":inputs.forecast.is_some(), "mode": if fast { "fast" } else { "replay" },
             "planning_mib": consumer.is_some().then(|| inputs.planning_mib()),
             "second_lane": inputs.lanes > 1, "planning_jobs":inputs.lanes,
@@ -1572,7 +1632,7 @@ fn fill<'a>(
         dir,
         inputs,
         inventory,
-        tree: Accumulator::default(),
+        tree,
         batches: Vec::new(),
         layout: Vec::new(),
         cells: FIRST_CELLS,

@@ -45,6 +45,43 @@ The planner hands over the certificate and the packed inputs it built for sizing
 
 For runs limited by scratch space, place `--no-certificates` before `--reuse` and `--publish`. The planner hashes the certificates and saves only boundaries, proofs and plan metadata. Publication and reuse of complete proofs work as usual. Recover a missing or damaged kernel proof by streaming the original registry again into a new directory with `--reuse OLD_DIR`. Offline repair needs saved certificates.
 
+### Extend an existing publication
+
+Set `VLEAN_GPU_INITIAL` to a complete publication proved from the empty root.
+The planner authenticates it, reconstructs the tree and checks each import
+against the current root. The base must contain its leaves directly, without
+references to other bases. A declaration counts as covered only if its address,
+information digest and axiom set match. Extra declarations in the base are allowed.
+
+Record the original export with `--units FILE`, giving the increasing zero-based
+indices of all units still to prove. Each unit must be wholly covered or wholly
+new. A completed registry gets a name and count check before proving. When
+following a growing registry, a missing declaration may surface only at sealing.
+
+This example extends a one-axiom base with the rest of the PhaseA fixture.
+It uses the binaries and fresh output directory from the build example.
+
+```sh
+head -n 4 "$input" > "$out/base.ndjson"
+seq 1 9 > "$out/units"
+target/release/vlean-record "$out/base.ndjson" "$out/base.vreg" 1
+target/release/vlean-cuda-worker "$out/base" --stream "$out/base.vreg" \
+    "$out/base.ndjson" 29696 46080 --publish "$out/base.vlean"
+target/release/vlean-record "$input" "$out/rest.vreg" 3 --partition-size 2 --units "$out/units"
+VLEAN_GPU_INITIAL="$out/base.vlean" target/release/vlean-cuda-worker "$out/rest" \
+    --stream "$out/rest.vreg" "$input" 29696 46080 --publish "$out/rest.vlean"
+"$v" aggregate "$out/base.vlean" "$out/rest.vlean" -o "$out/combined.vlean"
+"$v" open "$out/combined.vlean" throughLet --base "$out/base.vlean" -o "$out/combined.vclaim"
+"$v" verify "$out/combined.vclaim" --address "$("$v" hash throughLet --export "$input")" \
+    --allow-axiom "$("$v" hash baseP --export "$input")" \
+    --strict-publication "$out/combined.vlean" --base "$out/base.vlean" --export "$input"
+```
+
+The extension alone is conditional on the base root. Aggregation proves the
+combined root from the empty tree. Keep the base file for resolving its layout.
+A strict audit of the combined publication needs an export covering every
+base leaf as well as the new declarations.
+
 ### Prove while recording
 
 For an export with several partitions, the first kernel proof can start while

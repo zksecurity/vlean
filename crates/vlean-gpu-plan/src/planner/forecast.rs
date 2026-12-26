@@ -161,7 +161,7 @@ pub(super) fn select(
             }
         }
         boundary.add(&mut rows.reader, (unit - rows.base) as u64)?;
-        let hashes = Kernel::link_hashes(published, boundary.imports, boundary.exports);
+        let hashes = kernel.link_hashes(published, boundary.imports, boundary.exports);
         let cells = padded_cells(&counts, kernel);
         // Power-of-two jumps can put the next whole unit well beyond the
         // target. Always let exact measurement try at least one unit.
@@ -221,7 +221,7 @@ mod tests {
                 let batch = assemble(&registry, start..end)?;
                 let counts = (batch.imports.len(), batch.exports.len());
                 assert_eq!((boundary.imports, boundary.exports), counts);
-                hashes.push(Kernel::link_hashes(start, counts.0, counts.1));
+                hashes.push(kernel.link_hashes(start, counts.0, counts.1));
             }
             // Cut at the last prefix within the limit, or after one unit.
             for limit in hashes.iter().flat_map(|&hashes| [hashes - 1, hashes]) {

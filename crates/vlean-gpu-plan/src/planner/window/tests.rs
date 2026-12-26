@@ -181,7 +181,7 @@ fn a_forecast_within_the_link_circuit_never_misses() -> Result<()> {
         for unit in 0..registry.roots().len() {
             let batch = assemble(registry, unit..unit + 1)?;
             let counts = (batch.imports.len(), batch.exports.len());
-            limit = limit.max(Kernel::link_hashes(published, counts.0, counts.1));
+            limit = limit.max(kernel.link_hashes(published, counts.0, counts.1));
             published += counts.1;
         }
         kernel.link_limit = limit;

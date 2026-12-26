@@ -132,6 +132,8 @@ pub struct Kernel {
     memory: ProvingMemoryConfig,
     /// The most [`Self::link_hashes`] of a batch.
     pub(crate) link_limit: u64,
+    /// Extra levels inside the initial subtree, if any.
+    pub(crate) initial_depth: u64,
 }
 
 impl Kernel {
@@ -149,6 +151,7 @@ impl Kernel {
             vk,
             memory,
             link_limit: LINK_HASHES,
+            initial_depth: 0,
         }
     }
 
@@ -233,15 +236,15 @@ impl Kernel {
     ) -> Result<(Shape, Load, KernelInputs)> {
         let counts = (certificate.imports.len(), certificate.exports.len());
         let (dims, measured) = compact::measure(&self.circuit, programs, certificate, &self.vk)?;
-        let hashes = Self::link_hashes(published, counts.0, counts.1);
+        let hashes = self.link_hashes(published, counts.0, counts.1);
         let (shape, load) = self.assess(programs, &dims, &measured, budget, hashes)?;
         Ok((shape, load, measured))
     }
 
-    pub(crate) fn link_hashes(published: usize, imports: usize, exports: usize) -> u64 {
+    pub(crate) fn link_hashes(&self, published: usize, imports: usize, exports: usize) -> u64 {
         // A level of an import path is hashed in two halves. An export is hashed as a core,
         // a leaf and two tree nodes.
-        let depth = 2 + u64::from(usize::BITS - published.leading_zeros());
+        let depth = self.initial_depth + 2 + u64::from(usize::BITS - published.leading_zeros());
         8 * exports as u64 + 2 * depth * imports as u64
     }
 

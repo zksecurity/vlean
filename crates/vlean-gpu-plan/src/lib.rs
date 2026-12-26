@@ -1,4 +1,4 @@
-//! Plans for the GPU prover. A plan covers a whole export from the empty base: contiguous
+//! Plans for the GPU prover. A plan covers a whole export from an empty or authenticated base: contiguous
 //! batches of registry units, each with a kernel certificate and its boundary openings,
 //! and the tree of link and join proofs above them.
 //!
@@ -185,7 +185,10 @@ pub struct Plan {
     /// Pre-hash of the kernel verifying key that the shapes were measured with.
     pub kernel_key: Words,
     pub budget: Budget,
-    /// In export order, starting from the empty base.
+    /// An extension must start at this root. Omission retains the original empty-base format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    initial: Option<Words>,
+    /// In export order, starting from the initial root.
     pub batches: Vec<Batch>,
     /// The links in batch order, then the joins with children first. The last is the final proof.
     pub nodes: Vec<Node>,
@@ -215,7 +218,8 @@ impl Plan {
         let _ = digest(self.kernel_key)?;
         files::check_name(&self.layout)?;
         let mut unit = 0;
-        let mut root = h::to_u32s(&h::empty());
+        let mut root = self.initial.unwrap_or_else(|| h::to_u32s(&h::empty()));
+        let _ = digest(root)?;
         for (i, batch) in self.batches.iter().enumerate() {
             files::check_name(&batch.key)?;
             files::check_name(&batch.boundary)?;
