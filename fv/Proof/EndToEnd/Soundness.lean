@@ -56,11 +56,11 @@ theorem soundness_of_admission {sys : System} (loaded : production = some sys)
     (admission : ∀ q c, KernelEvidence sys q c → AdmittedClaim c) :
     Soundness.{u} sys := by
   obtain ⟨key, decoded, rfl⟩ := Option.map_eq_some_iff.mp loaded
-  intro V _ a b
-  apply game_bound a b
+  intro V _ a q
+  apply game_bound a q
   intro p c seen accepted budget good
   have evidence := kernelEvidence_of_experiment (kernel_shapes_of_decode decoded) accepted budget good
-  exact (admission b.pairs c evidence).hasModel V
+  exact (admission q c evidence).hasModel V
 
 open ConLeche Core.Admission TermAdmission TermAdmission.PublicRename
 
@@ -85,8 +85,8 @@ theorem soundness_of_matched_admission {key : Swirl.OracleCircuit}
       MatchedAdmittedClaim names c ∧ names eqName = eqName ∧ LitFixed names ∧
         Function.Injective names) :
     Soundness.{u} (systemFor key) := by
-  intro V _ a b
-  apply game_bound a b
+  intro V _ a q
+  apply game_bound a q
   intro p c seen accepted budget good
   have evidence := kernelEvidence_of_experiment (kernel_shapes_of_decode check.candidate)
     accepted budget good

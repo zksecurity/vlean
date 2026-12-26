@@ -7,6 +7,26 @@ set_option autoImplicit false
 open scoped ENNReal
 namespace VLean.EndToEnd
 
+/-- A repeated subtree can occur at a different position in the tree. With
+the same permutation and public setup, checking it again returns the same
+result and leaves any extension of the first check's log unchanged. -/
+theorem checkTree_replay {cs : Circuits} {pub : Public} {tree : Tree} {p : Equiv.Perm Block}
+    {before seen later : Finset Block} {out : Option Export}
+    (run : (out, seen) ∈ support ((simulateQ (forward p) (checkTree cs pub tree)).run before))
+    (le : seen ⊆ later) :
+    (simulateQ (forward p) (checkTree cs pub tree)).run later = pure (out, later) := by
+  generalize checkTree cs pub tree = program at run ⊢
+  induction program using OracleComp.inductionOn generalizing before with
+  | pure result =>
+    obtain ⟨rfl, _⟩ := mem_support_forward_pure_iff.mp run
+    rfl
+  | query_bind x next ih =>
+    simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, forward_run, pure_bind]
+      at run ⊢
+    have mem : x ∈ later := le (simulateQ_forward_subset run (Finset.mem_insert_self x before))
+    rw [Finset.insert_eq_of_mem mem]
+    exact ih (p x) run
+
 private theorem target_sum (q : Nat) :
     (∑ i ∈ Finset.range q, (i + 1)) = q * (q + 1) / 2 := by
   have h := Finset.sum_range_id (q + 1)
@@ -109,10 +129,10 @@ theorem errorBound_lt_two_to_neg_128 {q : Nat} (cap : q ≤ 2 ^ 60) :
 
 /-- A concrete specialization of the checked-row result. -/
 theorem theoremRow_bound_128 {key : Swirl.OracleCircuit} (check : AdmissionKey key)
-    (a : Prover) (b : Budget) (cap : b.pairs ≤ 2 ^ 60) :
+    (a : Prover) (q : Nat) (cap : q ≤ 2 ^ 60) :
     letI : MeasurableSpace (Option Claim) := ⊤
-    𝒟[game (systemFor key) a b] {result | ∃ c, result = some c ∧ ¬TheoremRow key b.pairs c} <
+    𝒟[game (systemFor key) a q] {result | ∃ c, result = some c ∧ ¬TheoremRow key q c} <
       1 / 2 ^ 128 :=
-  lt_of_le_of_lt (theoremRow_bound check a b) (errorBound_lt_two_to_neg_128 cap)
+  lt_of_le_of_lt (theoremRow_bound check a q) (errorBound_lt_two_to_neg_128 cap)
 
 end VLean.EndToEnd

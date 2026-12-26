@@ -32,12 +32,12 @@ def KernelEvidence (sys : System) (q : Nat) (c : Claim) : Prop :=
     seen.card ≤ q ∧ Prepared K.setupParams pub p seen ∧ ¬J0.Bad (logOf p seen) ∧
     EncodedCore sys p seen c core ∧ Derived sys.circuits.kernel (pub.setup.params .K) p seen core
 
-theorem kernelEvidence_of_experiment {key : Swirl.OracleCircuit} {a : Prover} {b : Budget}
+theorem kernelEvidence_of_experiment {key : Swirl.OracleCircuit} {a : Prover} {q : Nat}
     {p : Equiv.Perm Block} {seen : Finset Block} {c : Claim}
     (shape : key.circuit.shapes = K.Generated.shapes)
-    (accepted : (some c, seen) ∈ support ((experiment (systemFor key) a b p).run ∅))
-    (budget : seen.card ≤ b.pairs) (good : ¬Exposure.Bad p seen) :
-    KernelEvidence (systemFor key) b.pairs c := by
+    (accepted : (some c, seen) ∈ support ((experiment (systemFor key) a p).run ∅))
+    (budget : seen.card ≤ q) (good : ¬Exposure.Bad p seen) :
+    KernelEvidence (systemFor key) q c := by
   obtain ⟨pub, answer, initial, start, rfl, init, grow, run⟩ := experiment_checked accepted
   have prepared := prepared_of_mem_support (sys := systemFor key) (kernel := K.setupParams) rfl init
     (grow.trans (simulateQ_forward_subset run))
@@ -52,12 +52,12 @@ theorem kernelEvidence_of_experiment {key : Swirl.OracleCircuit} {a : Prover} {b
 /-- The adaptive probability estimate up to the kernel boundary. No
 assumption about the meaning of the kernel's rules is needed here. -/
 theorem kernelEvidence_bound {sys : System} (loaded : production = some sys)
-    (a : Prover) (b : Budget) :
+    (a : Prover) (q : Nat) :
     letI : MeasurableSpace (Option Claim) := ⊤
-    𝒟[game sys a b] {result | ∃ c, result = some c ∧ ¬KernelEvidence sys b.pairs c} ≤
-      errorBound b.pairs := by
+    𝒟[game sys a q] {result | ∃ c, result = some c ∧ ¬KernelEvidence sys q c} ≤
+      errorBound q := by
   obtain ⟨key, decoded, rfl⟩ := Option.map_eq_some_iff.mp loaded
-  exact game_bound a b fun _ _ _ =>
+  exact game_bound a q fun _ _ _ =>
     kernelEvidence_of_experiment (kernel_shapes_of_decode decoded)
 
 end VLean.EndToEnd

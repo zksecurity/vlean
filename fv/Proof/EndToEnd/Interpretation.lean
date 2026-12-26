@@ -32,14 +32,14 @@ theorem KernelEvidence.hasModel {key : OracleCircuit} {V : Type u} [ConLeche.Set
   obtain ⟨e, opening, statement⟩ := statementOpening_of_encoded encoded
   exact read c e (backed.read good opening) statement
 
-/-- Sufficient local obligations for the frozen adaptive goal. The
+/-- Sufficient local obligations for the adaptive goal. The
 interpretation of K's rule rows is still required. -/
 theorem soundness_of_interpretation {key : OracleCircuit}
     (check : K.KeyChecks key) (inventory : K.ExportCore.checkInventory key = true)
     (interpret : ∀ (V : Type u) [ConLeche.SetTheory V], KernelInterpretation key V) :
     Soundness.{u} (systemFor key) := by
-  intro V _ a b
-  apply game_bound a b
+  intro V _ a q
+  apply game_bound a q
   intro p c seen accepted budget good
   have evidence := kernelEvidence_of_experiment (kernel_shapes_of_decode check.candidate)
     accepted budget good

@@ -118,8 +118,8 @@ theorem soundness_of_history (layout : Layout key)
           (∀ d ∈ core :: earlier, K.History.Serves ids (logOf p seen) ds d) →
           Nonempty (Slice ids (logOf p seen) ds c e)) :
     Soundness.{u} (systemFor key) := by
-  intro V _ a b
-  apply game_bound a b
+  intro V _ a q
+  apply game_bound a q
   intro p c seen accepted budget good
   obtain ⟨pub, perm, seen', core, _, prepared, clean, encoded, derived⟩ :=
     kernelEvidence_of_experiment (kernel_shapes_of_decode layout.keys.candidate) accepted budget good

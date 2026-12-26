@@ -19,8 +19,8 @@ variable {key : OracleCircuit}
 
 theorem soundness_of_selection (admission : AdmissionChecks key) (checks : SupportChecks key) :
     Soundness.{u} (systemFor key) := by
-  intro V _ a b
-  apply game_bound a b
+  intro V _ a q
+  apply game_bound a q
   intro p c seen accepted budget good
   have layout := admission.layout
   obtain ⟨pub, perm, seen', core, _, prepared, clean, encoded, derived⟩ :=

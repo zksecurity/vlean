@@ -90,11 +90,11 @@ theorem targetRow_of_kernelEvidence {key : OracleCircuit} {q : Nat} {c : Claim}
 
 theorem targetRow_bound {key : OracleCircuit}
     (check : K.KeyChecks key) (inventory : K.ExportCore.checkInventory key = true)
-    (a : Prover) (b : Budget) :
+    (a : Prover) (q : Nat) :
     letI : MeasurableSpace (Option Claim) := ⊤
-    𝒟[game (systemFor key) a b] {result | ∃ c, result = some c ∧ ¬TargetRow key b.pairs c} ≤
-      errorBound b.pairs := by
-  exact game_bound a b fun _ _ _ run cap good => targetRow_of_kernelEvidence check inventory
+    𝒟[game (systemFor key) a q] {result | ∃ c, result = some c ∧ ¬TargetRow key q c} ≤
+      errorBound q := by
+  exact game_bound a q fun _ _ _ run cap good => targetRow_of_kernelEvidence check inventory
     (kernelEvidence_of_experiment (kernel_shapes_of_decode check.candidate) run cap good)
 
 end VLean.EndToEnd

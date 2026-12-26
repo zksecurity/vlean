@@ -1,4 +1,5 @@
 import Proof.EndToEnd.Solution
+import Proof.EndToEnd.QueryBound
 import Proof.EndToEnd.Static.Decoded
 import Proof.EndToEnd.Static.Checks.Part12
 import Proof.EndToEnd.Static.Checks.Part13
@@ -58,11 +59,23 @@ end StaticChecks
 
 universe u
 
-/-- The production system exists and is sound. -/
-theorem production_sound : ∃ sys, production = some sys ∧ Soundness.{u} sys :=
+/-- The tighter sum bound for the exported system, at every distinct pair budget. -/
+theorem production_sound_sum : ∃ sys, production = some sys ∧ Soundness.{u} sys :=
   production_of_validated.{u} StaticChecks.validated
+
+open scoped ENNReal
+
+/-- 124-bit linear soundness after extraction, for every finite witness tree. -/
+theorem production_sound :
+    ∃ sys, production = some sys ∧
+      ∀ (V : Type u) [ConLeche.SetTheory V] (a : Prover) (q : Nat),
+        letI : MeasurableSpace (Option Claim) := ⊤
+        𝒟[game sys a q] {result | ∃ c, result = some c ∧ ¬ HasModel V c} ≤ (q : ℝ≥0∞) / 2 ^ 124 := by
+  obtain ⟨sys, loaded, sound⟩ := production_sound_sum.{u}
+  exact ⟨sys, loaded, fun V _ a q => (sound V a q).trans (errorBound_linear q)⟩
 
 end VLean.EndToEnd
 
 #print axioms VLean.EndToEnd.StaticChecks.validated
 #print axioms VLean.EndToEnd.production_sound
+#print axioms VLean.EndToEnd.production_sound_sum
