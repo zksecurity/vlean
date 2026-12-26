@@ -129,7 +129,7 @@ pub(super) struct BusRecords {
     pub width: usize,
 }
 
-const MAX_DENSE: usize = 1 << 26;
+pub(super) const MAX_DENSE: usize = 1 << 26;
 
 impl Records {
     pub fn insert(&mut self, (bus, id): (Bus, F), fields: impl IntoIterator<Item = F>) {
@@ -169,6 +169,15 @@ impl Records {
         };
         let start = *start as usize - 1;
         Some(&records.values[start..start + records.width])
+    }
+
+    /// All records of a bus.
+    pub(super) fn set(&mut self, bus: Bus, records: BusRecords) {
+        let bus = usize::from(bus.index());
+        if self.buses.len() <= bus {
+            self.buses.resize_with(bus + 1, BusRecords::default);
+        }
+        self.buses[bus] = records;
     }
 
     /// Add the records of `other`, which has no bus in common.

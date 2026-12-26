@@ -5,6 +5,7 @@
 //! arrays once per circuit, and [`build`] packs one certificate. [`KernelInputs::expand`] and
 //! [`KernelInputs::assign`] do the device computation on the host.
 mod direct;
+mod expressions;
 mod lookups;
 mod requests;
 
@@ -13,6 +14,7 @@ use std::{cell::RefCell, mem::size_of_val, ops::Range};
 use super::*;
 pub(super) use direct::Placed;
 pub use direct::{check_same, measure_direct, DirectRows, DirectRule};
+pub use expressions::split_rows;
 pub use lookups::{Lookup, Provider};
 use p3_field::Field as _;
 use vlean_circuit::air::{Cell, Column, E};
@@ -456,7 +458,11 @@ fn prepare_inputs(
         "the programs belong to another circuit"
     );
     mark("validate");
-    let (mut cert, mut witness) = prepare(certificate, &mut mark)?;
+    let placed = programs.place(&direct)?;
+    let mut inputs = direct.inputs;
+    let expressions =
+        |cert: &Certificate, hashes: &Hashes<'_>| programs.expressions(cert, hashes, &mut inputs);
+    let (mut cert, mut witness) = prepare(certificate, expressions, &mut mark)?;
     mark("release_hashes");
     if hashes {
         // No later step reads the rules. The planner copies them on all threads. A decoded
@@ -464,9 +470,9 @@ fn prepare_inputs(
         let rules = std::mem::take(&mut cert.rules).into_par_iter();
         rules.with_min_len(super::super::RULE_CHUNK).for_each(drop);
     }
-    witness.direct = programs.place(&direct)?;
+    witness.direct.extend(placed);
     let mut packed = KernelInputs {
-        inputs: direct.inputs,
+        inputs,
         ..KernelInputs::default()
     };
     packed.append(circuit, programs, &witness, |_| true)?;
@@ -481,6 +487,8 @@ fn prepare_inputs(
 fn pack_records(programs: &Programs, records: Records, packed: &mut KernelInputs) -> Result<()> {
     let size = programs.records.keys().last().map_or(0, |bus| bus + 1);
     packed.buses = vec![BusIndex::default(); size];
+    let mut parts = Vec::new();
+    let (mut index_len, mut values_len) = (0, 0);
     for (&bus, &width) in &programs.records {
         let Some(from) = records.buses.get(bus) else {
             continue;
@@ -496,16 +504,23 @@ fn pack_records(programs: &Programs, records: Records, packed: &mut KernelInputs
         let mut sparse: Vec<_> = from.sparse.iter().map(|(&id, &at)| (id, at)).collect();
         sparse.sort_unstable();
         packed.buses[bus] = BusIndex {
-            start: u32::try_from(packed.index.len())?,
+            start: u32::try_from(index_len)?,
             dense: from.dense.len() as u32,
             sparse: sparse.len() as u32,
-            first_value: u32::try_from(packed.records.len())?,
+            first_value: u32::try_from(values_len)?,
         };
-        packed.records.extend(&from.values);
-        packed.index.extend(&from.dense);
-        packed.index.extend(sparse.iter().map(|(id, _)| id));
-        packed.index.extend(sparse.iter().map(|(_, at)| at));
+        index_len += from.dense.len() + 2 * sparse.len();
+        values_len += from.values.len();
+        let (ids, at): (Vec<_>, Vec<_>) = sparse.into_iter().unzip();
+        parts.push((from, ids, at));
     }
+    let values: Vec<&[F]> = parts.iter().map(|(bus, ..)| &bus.values[..]).collect();
+    let index: Vec<&[u32]> = parts
+        .iter()
+        .flat_map(|(bus, ids, at)| [&bus.dense[..], ids, at])
+        .collect();
+    packed.records = expressions::concatenate(&values);
+    packed.index = expressions::concatenate(&index);
     // The loop checks where each bus starts, not where the last one ends.
     ensure!(
         packed.records.len() <= u32::MAX as usize,

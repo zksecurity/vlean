@@ -13,8 +13,11 @@ use vlean_cert::{
     Row, Slot,
 };
 use vlean_dag::{Dag, ExpressionTag, Kind, Origin, Shape};
-use vlean_gpu_witness::kernel::witness::compact::{DirectRows, Programs};
+use vlean_gpu_witness::kernel::witness::compact::{split_rows, DirectRows, Programs};
 use vlean_hash::F;
+
+/// More than an expression takes, so that the packed columns stay in one allocation.
+const EXPRESSION_CELLS: usize = 32;
 
 /// When a rule reads a ranked premise.
 enum Guard {
@@ -349,6 +352,19 @@ impl Units<'_> {
     }
 }
 
+/// What a chunk of the certificate has.
+struct Count {
+    /// Rows of each direct rule.
+    rows: Vec<usize>,
+    kept: Vec<usize>,
+}
+
+impl AsRef<[usize]> for Count {
+    fn as_ref(&self) -> &[usize] {
+        &self.rows
+    }
+}
+
 /// The packed rows of the direct rules, and the positions of the others in the certificate.
 pub fn rules(
     context_: &Context<'_>,
@@ -368,11 +384,6 @@ pub fn rules(
         let start = dag.shapes().get(shape).ok_or_eyre("node without a row")?;
         Ok((shape, row - start.rows.start))
     };
-    struct Count {
-        /// Rows of each direct rule.
-        rows: Vec<usize>,
-        kept: Vec<usize>,
-    }
     let counts = nodes
         .par_chunks(CHUNK)
         .enumerate()
@@ -396,19 +407,13 @@ pub fn rules(
         .map(|rule| counts.iter().map(|count| count.rows[rule]).sum())
         .collect();
     let cells = rows.iter().zip(&plans.rules).map(|(n, rule)| n * rule.1);
-    let mut inputs = F::zero_vec(cells.sum());
-    let mut parts: Vec<Vec<&mut [F]>> = counts
-        .iter()
-        .map(|_| Vec::with_capacity(plans.rules.len()))
-        .collect();
-    let mut rest = &mut inputs[..];
-    for (rule, &(_, width)) in plans.rules.iter().enumerate() {
-        for (part, count) in parts.iter_mut().zip(&counts) {
-            let (rows, tail) = rest.split_at_mut(count.rows[rule] * width);
-            part.push(rows);
-            rest = tail;
-        }
-    }
+    // The witness appends the other tables. Untouched memory costs nothing.
+    let cells: usize = cells.sum();
+    let mut inputs =
+        F::zero_vec(cells + EXPRESSION_CELLS * numbering.objects(Kind::Expression).len());
+    inputs.truncate(cells);
+    let widths: Vec<_> = plans.rules.iter().map(|&(_, width)| width).collect();
+    let parts = split_rows(&mut inputs, &counts, &widths);
     parts
         .into_par_iter()
         .zip(nodes.par_chunks(CHUNK))

@@ -194,6 +194,12 @@ impl Witness {
         Ok(row)
     }
 
+    fn expressions(cert: &Certificate, hashes: &Hashes<'_>) -> Result<Self> {
+        let mut witness = Self::default();
+        witness.expression_store(cert, hashes)?;
+        Ok(witness)
+    }
+
     fn expression_store(&mut self, cert: &Certificate, hashes: &Hashes<'_>) -> Result<()> {
         let mut private_exprs = FxHashMap::default();
         for row in &cert.stores.expressions.rows {
@@ -216,16 +222,14 @@ impl Witness {
                 } => [structure, index, target],
                 Nat { ref digits } => {
                     digests.push(("literal-hash", hashes.values[&Node::Expr(id)]));
-                    self.packed_literal(id, hash::tag::EXPR_NAT, digits)?;
                     [digits.len() as u64, 0, 0]
                 }
                 Str { ref value } => {
-                    let scalars: Vec<_> = value.chars().map(u32::from).collect();
                     digests.push(("literal-hash", hashes.values[&Node::Expr(id)]));
-                    self.packed_literal(id, hash::tag::EXPR_STR, &scalars)?;
-                    [scalars.len() as u64, 0, 0]
+                    [value.chars().count() as u64, 0, 0]
                 }
             };
+            self.literal(id, &e.node)?;
             let mut stored = self.store(
                 Bus::Expr,
                 id,
@@ -480,6 +484,18 @@ impl Witness {
             }
         }
         Ok(())
+    }
+
+    /// The rows that hash a literal. Any other expression has none.
+    fn literal(&mut self, id: Id, node: &ExprNode) -> Result<()> {
+        match node {
+            ExprNode::Nat { digits } => self.packed_literal(id, hash::tag::EXPR_NAT, digits),
+            ExprNode::Str { value } => {
+                let scalars: Vec<_> = value.chars().map(u32::from).collect();
+                self.packed_literal(id, hash::tag::EXPR_STR, &scalars)
+            }
+            _ => Ok(()),
+        }
     }
 
     fn packed_literal(&mut self, id: Id, tag: u32, digits: &[u32]) -> Result<()> {
@@ -1590,7 +1606,7 @@ pub fn check_streamed_lookups(
     certificate: Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
 ) -> Result<()> {
-    let (cert, mut witness) = prepare(certificate, &mut |_| ())?;
+    let (cert, mut witness) = prepare(certificate, Witness::expressions, &mut |_| ())?;
     let check = |witness: &Witness, i: usize, table: &Table, counts: &mut _| {
         let Some(plan) = LookupPlan::new(&vk.inner.per_air[i + 2].symbolic_constraints, |_| true)
         else {
@@ -1672,11 +1688,18 @@ pub(super) fn poseidon_trace(
     })
 }
 
+fn joined<T>(part: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    part.join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
 /// Reserved, not used, by each thread of `prepare`.
 const PART_STACK: usize = 64 << 20;
 
+/// `expressions` gives the part of the expression store, like [`Witness::expressions`].
 fn prepare(
     certificate: Certificate,
+    expressions: impl FnOnce(&Certificate, &Hashes<'_>) -> Result<Witness> + Send,
     log: &mut impl FnMut(&'static str),
 ) -> Result<(Certificate, Witness)> {
     let cert = normalize::certificate(certificate)?;
@@ -1691,30 +1714,27 @@ fn prepare(
         block_axioms: witness.block_axioms.clone(),
         ..Witness::default()
     };
-    let (mut expressions, mut others) = (Witness::default(), Witness::default());
-    std::thread::scope(|scope| {
+    let mut others = Witness::default();
+    let expressions = std::thread::scope(|scope| {
         let part = || std::thread::Builder::new().stack_size(PART_STACK);
-        let expressions =
-            part().spawn_scoped(scope, || expressions.expression_store(&cert, &hashes))?;
+        let expressions = part().spawn_scoped(scope, || expressions(&cert, &hashes))?;
         let others = part().spawn_scoped(scope, || others.other_stores(&cert, &hashes))?;
         let rules = part().spawn_scoped(scope, || {
             witness.rules(&cert, &singletons, &hashes)?;
             witness.boundaries(&cert, &hashes)
         })?;
         let hashed = hashed.hash_rows(&cert, &hashes);
-        let join = |part: std::thread::ScopedJoinHandle<'_, Result<()>>| {
-            part.join()
-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-        };
-        join(expressions)?;
-        join(others)?;
+        let expressions = joined(expressions)?;
+        joined(others)?;
         hashed?;
-        join(rules)
+        joined(rules)?;
+        Ok::<_, eyre::Report>(expressions)
     })?;
     for part in [expressions, others, hashed] {
         for (name, rows) in part.rows {
             witness.rows.entry(name).or_default().append(rows);
         }
+        witness.direct.extend(part.direct);
         witness.records.merge(part.records);
     }
     log("rows");
@@ -1727,7 +1747,7 @@ pub fn measure_dimensions(
     vk: &MultiStarkVerifyingKey<SC>,
 ) -> Result<Vec<(usize, usize, usize)>> {
     super::check_certificate(&certificate)?;
-    let (cert, mut witness) = prepare(certificate, &mut |_| ())?;
+    let (cert, mut witness) = prepare(certificate, Witness::expressions, &mut |_| ())?;
     let counts = witness.generate_streamed(circuit, &cert, vk, &[Bus::Compress])?;
     let mut dimensions = Vec::new();
     let mut account = |i: usize, h: usize| {
@@ -1824,7 +1844,7 @@ fn build_tables(
     ranges: RangeTables,
     log: &mut impl FnMut(&'static str),
 ) -> Result<(Traces, interactions::LookupCounts)> {
-    let (mut cert, mut witness) = prepare(certificate, log)?;
+    let (mut cert, mut witness) = prepare(certificate, Witness::expressions, log)?;
     log("release_hashes");
     edit(&mut witness.rows, &mut witness.records, &mut witness.public);
 
