@@ -3,7 +3,9 @@ use std::{
     fs::{self, File},
     path::{Path, PathBuf},
 };
-use vlean_gpu_plan::{digest, plan, publish, publish_during_recursion, Budget, Plan, STACK};
+use vlean_gpu_plan::{
+    digest, plan, publish, publish_during_proving, publish_during_recursion, Budget, Plan, STACK,
+};
 use vlean_hash as h;
 use vlean_record::Recorder;
 
@@ -217,6 +219,31 @@ fn changed_files_are_rejected() -> Result<()> {
         assert!(error(invalid).unwrap().contains("verify the final proof"));
         assert!(!out.exists());
         refuse("verify the final proof");
+
+        // The same rules hold when the export is read before the plan is sealed.
+        let early = |export: &Path, seal: bool, result: Result<()>| {
+            let result = publish_during_proving(&dir, export, &out, |sealed| {
+                if seal {
+                    sealed.send(())?;
+                }
+                result
+            });
+            assert!(!out.exists());
+            error(result).unwrap()
+        };
+        let failure = || Err(eyre::eyre!("recursion failed"));
+        assert_eq!(early(&export, true, failure()), "recursion failed");
+        assert_eq!(early(&export, false, failure()), "recursion failed");
+        assert!(early(&export, false, Ok(())).contains("before the plan was sealed"));
+        assert!(early(&export, true, Ok(())).contains("verify the final proof"));
+        let other = fixture("InitSelected.ndjson");
+        assert!(early(&other, true, Ok(())).contains("made from another export"));
+        // The same declarations in other bytes are another export too.
+        let padded = temp.0.join("padded.ndjson");
+        let mut bytes = fs::read(&export)?;
+        bytes.push(b'\n');
+        fs::write(&padded, bytes)?;
+        assert!(early(&padded, true, Ok(())).contains("made from another export"));
         Ok(())
     })
 }

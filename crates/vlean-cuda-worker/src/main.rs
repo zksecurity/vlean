@@ -41,6 +41,7 @@ use std::{
     process::ExitCode,
     sync::{
         atomic::{AtomicU64, Ordering},
+        mpsc::Sender,
         Arc,
     },
     time::Instant,
@@ -298,7 +299,35 @@ struct Stream {
     budget: vlean_gpu_plan::Budget,
 }
 
+/// With `VLEAN_GPU_EARLY_PUBLICATION=1`, a stream that publishes reads the export while K runs.
+/// This takes host memory outside the planner's budget.
 fn run(work: &Path, shard: (usize, usize), recursive: bool, stream: Option<Stream>) -> Result<()> {
+    let early = match std::env::var("VLEAN_GPU_EARLY_PUBLICATION").as_deref() {
+        Ok("0") | Err(std::env::VarError::NotPresent) => false,
+        Ok("1") => true,
+        _ => return Err(eyre!("VLEAN_GPU_EARLY_PUBLICATION must be 0 or 1")),
+    };
+    let stream = stream.as_ref();
+    match stream {
+        Some(Stream {
+            publication: Some(output),
+            export,
+            ..
+        }) if early => vlean_gpu_plan::publish_during_proving(work, export, output, |sealed| {
+            prove(work, shard, recursive, stream, Some(sealed))
+        }),
+        _ => prove(work, shard, recursive, stream, None),
+    }
+}
+
+/// `sealed` is told when the plan of a stream is complete. Its owner then publishes.
+fn prove(
+    work: &Path,
+    shard: (usize, usize),
+    recursive: bool,
+    stream: Option<&Stream>,
+    sealed: Option<Sender<()>>,
+) -> Result<()> {
     let start = Instant::now();
     let recorder = PeakRecorder::default();
     let peak = recorder.0.clone();
@@ -353,7 +382,7 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool, stream: Option<Strea
         expander: expander.as_ref(),
     };
     let setup_seconds = start.elapsed().as_secs_f64();
-    let run = if let Some(inputs) = &stream {
+    let run = if let Some(inputs) = stream {
         let run = KernelRun::stream(
             work,
             inputs,
@@ -363,6 +392,10 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool, stream: Option<Strea
                 device.prove(index, traces, timings, &generators, uploaded)
             },
         )?;
+        if let Some(sealed) = &sealed {
+            // A publication thread that failed reports its error when it is joined.
+            let _ = sealed.send(());
+        }
         println!(
             "{}",
             json!({"event":"cuda_stream","success":true,"batches":run.batches(),"seconds":start.elapsed().as_secs_f64()})
@@ -403,11 +436,14 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool, stream: Option<Strea
         drop(generators);
         drop(keys);
         drop((expander, device));
-        if let Some(Stream {
-            publication: Some(output),
-            export,
-            ..
-        }) = &stream
+        if let (
+            None,
+            Some(Stream {
+                publication: Some(output),
+                export,
+                ..
+            }),
+        ) = (&sealed, stream)
         {
             vlean_gpu_plan::publish_during_recursion(work, export, output, || {
                 prove_recursion(&run, peak)

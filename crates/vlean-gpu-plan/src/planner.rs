@@ -119,15 +119,15 @@ pub struct AcceptedBatch {
 type Accept<'a> = &'a mut dyn FnMut(AcceptedBatch) -> Result<()>;
 
 /// The declarations of an export and which of them are published.
-struct Inventory {
-    sha256: [u8; 32],
-    entries: Vec<Entry>,
+pub(crate) struct Inventory {
+    pub(crate) sha256: [u8; 32],
+    pub(crate) entries: Vec<Entry>,
     by_core: FxHashMap<Words, usize>,
     published: Vec<bool>,
 }
 
 impl Inventory {
-    fn read(path: &Path) -> Result<Self> {
+    pub(crate) fn read(path: &Path) -> Result<Self> {
         let mut hash = Sha256::new();
         let mut import = Import::new();
         vlean_import::stream(

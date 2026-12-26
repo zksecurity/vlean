@@ -1,16 +1,19 @@
 //! Assemble a publication from the planned entries and the final proof.
-use crate::{files, tree::Accumulator, Entry, Layout, Plan};
-use eyre::{ensure, Result, WrapErr};
+use crate::{files, planner::Inventory, tree::Accumulator, Entry, Layout, Plan};
+use eyre::{ensure, OptionExt, Result, WrapErr};
+use rustc_hash::FxHashMap;
 use serde_json::json;
 use sha2::{Digest as _, Sha256};
 use std::{
     fs::{self, File},
     io::BufReader,
-    path::Path,
+    path::{Path, PathBuf},
+    sync::mpsc::{channel, Receiver, Sender},
+    time::Instant,
 };
 use vlean_hash as h;
 use vlean_verify::{
-    wire::{Document, Hex, Kind, Record, Sets},
+    wire::{Declaration, Document, Hex, Kind, Record, Sets},
     DeclarationIndex, Export, Verifier,
 };
 
@@ -34,7 +37,11 @@ fn subtree<T>(
     Ok(())
 }
 
-fn records(plan: &Plan, layout: &Layout, export: &Export) -> Result<Vec<Record>> {
+fn records(
+    plan: &Plan,
+    layout: &Layout,
+    mut opening: impl FnMut(&Entry) -> Result<Declaration>,
+) -> Result<Vec<Record>> {
     ensure!(
         layout.len() == plan.batches.len() && layout.iter().all(|batch| !batch.is_empty()),
         "layout differs from the plan"
@@ -56,7 +63,6 @@ fn records(plan: &Plan, layout: &Layout, export: &Export) -> Result<Vec<Record>>
         tree.root().into(),
     )];
     let mut sets = Sets::default();
-    let mut declarations = DeclarationIndex::new(export);
     let mut leaf = |entry: &Entry, out: &mut Vec<Record>| {
         let (address, info) = (hex(entry.address)?, hex(entry.info)?);
         let axioms = entry
@@ -65,7 +71,7 @@ fn records(plan: &Plan, layout: &Layout, export: &Export) -> Result<Vec<Record>>
             .copied()
             .map(hex)
             .collect::<Result<Vec<_>>>()?;
-        let decl = declarations.opening(&entry.name, address, info)?;
+        let decl = opening(entry)?;
         let set = sets.intern(&axioms, out);
         out.push(Record::Leaf {
             name: entry.name.clone(),
@@ -113,24 +119,131 @@ pub fn publish_during_recursion(
     finish(&path, records, output)
 }
 
-fn prepare(dir: &Path, export: &Path, output: &Path) -> Result<(std::path::PathBuf, Vec<Record>)> {
+/// Read the export and resolve its declarations while `prove` makes the plan and proves it, from
+/// the kernel batches to the final proof. `prove` runs on the calling thread and sends one message
+/// when the plan is sealed. The openings are then matched with the sealed layout, under the checks
+/// of [`publish`]. Only a successful `prove` can publish.
+///
+/// The parsed export is in memory next to the planner and the kernel witnesses, and the host
+/// budget does not count it. If `prove` fails, its error is returned once the export is read.
+pub fn publish_during_proving(
+    dir: &Path,
+    export: &Path,
+    output: &Path,
+    prove: impl FnOnce(Sender<()>) -> Result<()>,
+) -> Result<()> {
+    let (path, records) = std::thread::scope(|scope| {
+        let (sealed, wait) = channel();
+        let prepare = std::thread::Builder::new()
+            .stack_size(crate::STACK)
+            .spawn_scoped(scope, move || prepare_early(dir, export, output, &wait))?;
+        let result = prove(sealed);
+        let prepared = prepare
+            .join()
+            .map_err(|_| eyre::eyre!("publication thread panicked"))?;
+        result?;
+        prepared
+    })?;
+    finish(&path, records, output)
+}
+
+fn check_absent(output: &Path) -> Result<()> {
     ensure!(
         output.symlink_metadata().is_err(),
         "output {} already exists",
         output.display()
     );
+    Ok(())
+}
+
+fn check_export(plan: &Plan, sha256: impl AsRef<[u8]>) -> Result<()> {
+    ensure!(
+        files::hex(sha256) == plan.export_sha256,
+        "the plan was made from another export"
+    );
+    Ok(())
+}
+
+/// The sealed plan, its layout and the path of the final proof.
+fn load(dir: &Path) -> Result<(Plan, Layout, PathBuf)> {
     let plan = Plan::load(dir)?;
-    let layout: Layout = files::load_json(&dir.join("layout.json"), &plan.layout)?;
+    let layout = files::load_json(&dir.join("layout.json"), &plan.layout)?;
     let path = plan.node_proof(dir, plan.nodes.len() - 1);
+    Ok((plan, layout, path))
+}
+
+fn read_export(export: &Path) -> Result<Export> {
+    let context = || format!("read export {}", export.display());
+    Export::read(BufReader::new(File::open(export).wrap_err_with(context)?)).wrap_err_with(context)
+}
+
+fn open(declarations: &mut DeclarationIndex<'_>, entry: &Entry) -> Result<Declaration> {
+    declarations.opening(&entry.name, hex(entry.address)?, hex(entry.info)?)
+}
+
+fn prepare(dir: &Path, export: &Path, output: &Path) -> Result<(PathBuf, Vec<Record>)> {
+    check_absent(output)?;
+    let (plan, layout, path) = load(dir)?;
     let context = || format!("read export {}", export.display());
     let mut hash = Sha256::new();
     std::io::copy(&mut File::open(export).wrap_err_with(context)?, &mut hash)?;
-    ensure!(
-        files::hex(hash.finalize()) == plan.export_sha256,
-        "the plan was made from another export"
+    check_export(&plan, hash.finalize())?;
+    let export = read_export(export)?;
+    let mut declarations = DeclarationIndex::new(&export);
+    let records = records(&plan, &layout, |entry| open(&mut declarations, entry))?;
+    Ok((path, records))
+}
+
+/// [`prepare`] for a plan that does not exist yet. The openings come from the inventory of the
+/// export, and nothing is matched with the plan before the message on `sealed`.
+fn prepare_early(
+    dir: &Path,
+    export: &Path,
+    output: &Path,
+    sealed: &Receiver<()>,
+) -> Result<(PathBuf, Vec<Record>)> {
+    check_absent(output)?;
+    let mut clock = Instant::now();
+    let mut lap = || {
+        std::mem::replace(&mut clock, Instant::now())
+            .elapsed()
+            .as_secs_f64()
+    };
+    let inventory = Inventory::read(export)?;
+    let inventory_seconds = lap();
+    let sha256 = inventory.sha256;
+    let entries = inventory.entries;
+    let export = read_export(export)?;
+    let export_seconds = lap();
+    let mut declarations = DeclarationIndex::new(&export);
+    let mut openings = FxHashMap::default();
+    for entry in entries {
+        let declaration = open(&mut declarations, &entry)?;
+        openings.insert((entry.name, entry.address, entry.info), declaration);
+    }
+    let count = openings.len();
+    drop(declarations);
+    drop(export);
+    let opening_seconds = lap();
+    sealed
+        .recv()
+        .wrap_err("proving stopped before the plan was sealed")?;
+    let wait_seconds = lap();
+    let (plan, layout, path) = load(dir)?;
+    check_export(&plan, sha256)?;
+    let records = records(&plan, &layout, |entry| {
+        openings
+            .remove(&(entry.name.clone(), entry.address, entry.info))
+            .ok_or_eyre("the layout has a declaration that is not in the export")
+    })?;
+    println!(
+        "{}",
+        json!({"event": "early_publication", "declarations": count,
+            "inventory_seconds": inventory_seconds, "export_seconds": export_seconds,
+            "opening_seconds": opening_seconds, "wait_seconds": wait_seconds,
+            "assembly_seconds": lap()})
     );
-    let export = Export::read(BufReader::new(File::open(export)?)).wrap_err_with(context)?;
-    Ok((path, records(&plan, &layout, &export)?))
+    Ok((path, records))
 }
 
 fn finish(path: &Path, mut records: Vec<Record>, output: &Path) -> Result<()> {
@@ -151,4 +264,49 @@ fn finish(path: &Path, mut records: Vec<Record>, output: &Path) -> Result<()> {
             "declarations": declarations})
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{plan, Budget};
+    use vlean_record::Recorder;
+
+    #[test]
+    fn early_openings_give_the_same_records() -> Result<()> {
+        let run = || -> Result<()> {
+            let temp =
+                std::env::temp_dir().join(format!("vlean-gpu-publish-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&temp);
+            fs::create_dir(&temp)?;
+            let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
+            for name in ["PhaseA", "InductiveAdmission", "NestedAdmission"] {
+                let export = fixtures.join(format!("{name}.ndjson"));
+                let registry = temp.join(format!("{name}.vreg"));
+                let (recorder, _) = Recorder::load(File::open(&export)?)?;
+                recorder.export_partitioned(&registry, 2, 3, u64::MAX)?;
+                let dir = temp.join(name);
+                let budget = Budget {
+                    device_mib: 8192,
+                    host_mib: 16384,
+                };
+                plan(&registry, &export, &dir, budget)?;
+                let output = temp.join("out.vlean");
+                let (sealed, wait) = channel();
+                sealed.send(())?;
+                let (path, early) = prepare_early(&dir, &export, &output, &wait)?;
+                let (expected_path, expected) = prepare(&dir, &export, &output)?;
+                assert_eq!(path, expected_path);
+                assert!(early.iter().any(|r| matches!(r, Record::Leaf { .. })));
+                assert_eq!(serde_json::to_vec(&early)?, serde_json::to_vec(&expected)?);
+            }
+            fs::remove_dir_all(&temp)?;
+            Ok(())
+        };
+        std::thread::Builder::new()
+            .stack_size(crate::STACK)
+            .spawn(run)?
+            .join()
+            .unwrap()
+    }
 }
