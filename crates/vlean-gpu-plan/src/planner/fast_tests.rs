@@ -20,7 +20,12 @@ fn with_registry(
     size: usize,
     run: impl FnOnce(&Path, &Path, &Path) -> Result<()> + Send + 'static,
 ) -> Result<()> {
-    let id = format!("vlean-gpu-fast-{name}-{size}-{}", std::process::id());
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let run_id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let id = format!(
+        "vlean-gpu-fast-{name}-{size}-{run_id}-{}",
+        std::process::id()
+    );
     let dir = std::env::temp_dir().join(id);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir(&dir)?;
@@ -100,7 +105,10 @@ fn matches(name: &'static str, size: usize) -> Result<()> {
                 cancel: &NEVER,
             };
             let (files, batches) = stream(inputs, 16384, certificates, mode(1, false))?;
-            let imports: usize = batches.iter().map(|b| b.certificate.imports.len()).sum();
+            let imports: usize = batches
+                .iter()
+                .map(|b| b.certificate.as_ref().unwrap().imports.len())
+                .sum();
             assert!(batches.len() > 1 && imports > 0, "{name} has no imports");
             for jobs in [1, 2] {
                 let (fast_files, fast) = stream(inputs, 16384, certificates, mode(jobs, true))?;
@@ -110,7 +118,7 @@ fn matches(name: &'static str, size: usize) -> Result<()> {
                     assert_eq!(a.batch, b.batch);
                     assert!(a.certificate == b.certificate);
                     assert_eq!(format!("{:?}", a.measured), format!("{:?}", b.measured));
-                    let checked = vlean_refcheck::check(&a.certificate)?;
+                    let checked = vlean_refcheck::check(a.certificate.as_ref().unwrap())?;
                     assert_eq!(
                         Commitments::of_witness(&b.measured)?,
                         Commitments::from(checked)
@@ -224,16 +232,16 @@ fn an_invalid_certificate_never_gets_an_accepted_proof() -> Result<()> {
         let (_, batches) = stream(inputs, 16384, Certificates::Memory, mode)?;
         let batch = batches
             .iter()
-            .find(|batch| !batch.certificate.imports.is_empty())
+            .find(|batch| !batch.certificate.as_ref().unwrap().imports.is_empty())
             .unwrap();
         let prover = Prover::new()?;
-        let honest = prover.commitments(&batch.certificate)?;
-        assert!(prover.accepts(&batch.certificate, &honest));
+        let honest = prover.commitments(batch.certificate.as_ref().unwrap())?;
+        assert!(prover.accepts(batch.certificate.as_ref().unwrap(), &honest));
 
         // Without one of its rules the certificate still has the same boundary, so a fast plan
         // does not notice. The replay does, and so does the proof.
-        let missing_rule = (0..batch.certificate.rules.len()).find_map(|i| {
-            let mut certificate = batch.certificate.clone();
+        let missing_rule = (0..batch.certificate.as_ref().unwrap().rules.len()).find_map(|i| {
+            let mut certificate = batch.certificate.clone().unwrap();
             certificate.rules.remove(i);
             let same = prover.commitments(&certificate).ok()? == honest;
             (same && vlean_refcheck::check(&certificate).is_err()).then_some(certificate)
@@ -242,7 +250,7 @@ fn an_invalid_certificate_never_gets_an_accepted_proof() -> Result<()> {
         assert!(!prover.accepts(&missing_rule, &honest));
 
         // Another import is not in the accumulator, and the honest roots do not match it.
-        let mut other_import = batch.certificate.clone();
+        let mut other_import = batch.certificate.clone().unwrap();
         other_import.imports[0].address[0] ^= 1;
         assert!(vlean_refcheck::check(&other_import).is_err());
         let commitments = prover.commitments(&other_import)?;
@@ -278,7 +286,7 @@ fn declarations_that_do_not_open_the_commitments_are_refused() -> Result<()> {
         let (_, batches) = stream(inputs, 16384, Certificates::Memory, mode)?;
         let rows = &batches
             .iter()
-            .find(|batch| !batch.certificate.imports.is_empty())
+            .find(|batch| !batch.certificate.as_ref().unwrap().imports.is_empty())
             .unwrap()
             .measured;
         let refused = |change: &dyn Fn(&mut witness::Declarations)| {
@@ -296,4 +304,72 @@ fn declarations_that_do_not_open_the_commitments_are_refused() -> Result<()> {
         assert!(Commitments::of_witness(&judgment).is_err());
         Ok(())
     })
+}
+
+#[test]
+fn direct_rows_match_replayed_certificates_and_are_independent_of_scheduling() -> Result<()> {
+    for (name, size) in [
+        ("PhaseA", 2),
+        ("NestedAdmission", 17),
+        ("LiteralAdmission", 97),
+        ("InductiveAdmission", 19),
+        ("QuotientCases", 4),
+    ] {
+        with_registry(name, size, move |temp, registry, export| {
+            let inputs = [registry, export, &temp.join("plan")];
+            let mode = Mode {
+                jobs: 1,
+                fast: false,
+                prefetch: false,
+                follow: None,
+                cancel: &NEVER,
+            };
+            let (_, expected) = stream(inputs, 65536, Certificates::Memory, mode)?;
+            let kernel = Kernel::new();
+            let programs = kernel.programs()?;
+            let mut first = None;
+            for jobs in [1, 2, 3, 4] {
+                let mode = Mode {
+                    jobs,
+                    fast: true,
+                    prefetch: jobs > 1,
+                    follow: (jobs > 1).then_some(Duration::from_secs(2)),
+                    ..mode
+                };
+                let (files, batches) = stream(inputs, 65536, Certificates::Direct, mode)?;
+                assert_eq!(batches.len(), expected.len());
+                if let Some(serial) = &first {
+                    assert!(serial == &files);
+                } else {
+                    first = Some(files);
+                }
+                for (a, b) in batches.iter().zip(&expected) {
+                    assert!(a.certificate.is_none());
+                    assert_ne!(a.batch.key, b.batch.key);
+                    let mut batch = b.batch.clone();
+                    batch.key.clone_from(&a.batch.key);
+                    assert_eq!(a.batch, batch);
+                    if jobs != 1 {
+                        continue;
+                    }
+                    assert_eq!(a.measured.declarations, b.measured.declarations);
+                    let actual = a.measured.expand(&programs);
+                    let reference = b.measured.expand(&programs);
+                    assert_eq!(actual.len(), reference.len());
+                    for ((i, x), (j, y)) in actual.into_iter().zip(reference) {
+                        assert_eq!(i, j);
+                        assert_eq!(x.public_values, y.public_values);
+                        assert_eq!(x.matrix.width, y.matrix.width);
+                        assert!(
+                            x.matrix.values == y.matrix.values,
+                            "{name} batch {} AIR {i}",
+                            a.index
+                        );
+                    }
+                }
+            }
+            Ok(())
+        })?;
+    }
+    Ok(())
 }

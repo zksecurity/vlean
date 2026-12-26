@@ -115,6 +115,13 @@ fn first_candidate(
         return Ok(None);
     }
     let units = start..selection.end;
+    if inputs.certificates == Certificates::Direct {
+        let candidate = Candidate::assemble(inputs, units, &mut selection.phases);
+        return Ok(Some(First {
+            selection,
+            candidate,
+        }));
+    }
     let certificate = selection
         .phases
         .measure("assemble", || assemble(inputs.registry, units))?;

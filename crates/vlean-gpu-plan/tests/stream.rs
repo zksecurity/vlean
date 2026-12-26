@@ -66,8 +66,9 @@ fn batches_arrive_before_the_seal_and_match_the_finished_plan() -> Result<()> {
                 accepted.batch.with_boundary(&dir, |_| Ok(()))?;
                 match mode {
                     Certificates::Persist => {
-                        assert!(accepted.batch.certificate(&dir)? == accepted.certificate)
+                        assert!(Some(accepted.batch.certificate(&dir)?) == accepted.certificate)
                     }
+                    Certificates::Direct => unreachable!(),
                     Certificates::Memory => assert!(accepted.batch.certificate(&dir).is_err()),
                 }
                 seen.push(accepted);
@@ -77,7 +78,7 @@ fn batches_arrive_before_the_seal_and_match_the_finished_plan() -> Result<()> {
             for (accepted, batch) in seen.iter().zip(&plan.batches) {
                 assert_eq!(&accepted.batch, batch);
                 assert_eq!(accepted.kernel_key, plan.kernel_key);
-                assert!(accepted.certificate == batch.certificate(&whole)?);
+                assert!(accepted.certificate == Some(batch.certificate(&whole)?));
             }
             let _ = Plan::load(&dir)?;
             for file in ["plan.json", "plan.sha256", "layout.json"] {

@@ -368,6 +368,13 @@ fn prove(
         Ok("1") | Err(std::env::VarError::NotPresent) => true,
         _ => return Err(eyre!("VLEAN_GPU_EXPAND must be 0 or 1")),
     };
+    ensure!(
+        expand
+            || !stream
+                .as_ref()
+                .is_some_and(|s| s.certificates == vlean_gpu_plan::Certificates::Direct),
+        "direct lowering requires device trace expansion"
+    );
     let expander = expand
         .then(|| {
             let programs = Programs::new(&vlean_circuit::KernelCircuit::new(), &keys.vk)?;
@@ -488,6 +495,17 @@ fn parse(args: &[std::ffi::OsString]) -> Result<Command> {
                     (vlean_gpu_plan::Certificates::Memory, tail)
                 }
                 _ => (vlean_gpu_plan::Certificates::Persist, rest),
+            };
+            let certificates = match std::env::var("VLEAN_GPU_DIRECT").as_deref() {
+                Ok("1") => {
+                    ensure!(
+                        certificates == vlean_gpu_plan::Certificates::Memory,
+                        "direct lowering requires --no-certificates"
+                    );
+                    vlean_gpu_plan::Certificates::Direct
+                }
+                Ok("0") | Err(std::env::VarError::NotPresent) => certificates,
+                _ => return Err(eyre!("VLEAN_GPU_DIRECT must be 0 or 1")),
             };
             let (publication, rest) = match rest {
                 [head @ .., flag, path] if flag == "--publish" => {

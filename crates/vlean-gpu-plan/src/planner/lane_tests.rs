@@ -147,8 +147,8 @@ fn a_lane_is_used_only_for_the_candidate_of_serial_planning() -> Result<()> {
             budget: BUDGET,
             forecast: None,
             keep_rows: true,
-            hash_ahead: true,
-            second_lane: true,
+            certificates: Certificates::Memory,
+            lanes: 2,
             fast: false,
         };
         let published = registry.roots()[..3].iter().map(|r| r.names.len()).sum();
@@ -168,7 +168,12 @@ fn a_lane_is_used_only_for_the_candidate_of_serial_planning() -> Result<()> {
                 panic!("not measured")
             };
             let cut = result.ok().unwrap();
-            assert_eq!(cut.key, Some(files::certificate_name(&cut.certificate)?));
+            assert_eq!(
+                cut.key,
+                Some(files::certificate_name(
+                    cut.certificate.as_deref().unwrap()
+                )?)
+            );
             assert!(matches!(cut.replay, Some(Replay::Done((Ok(_), _)))));
 
             assert!(lane(full)?.take(full - 1, published).is_none());
@@ -235,7 +240,7 @@ fn plan_forecast(
         prefetch: ahead,
         cancel: &NEVER,
     };
-    if inputs.second_lane {
+    if inputs.lanes > 1 {
         thread::scope(|scope| planner.cut_all(scope))?;
         planner.inventory.check_complete()?;
         return Ok((Vec::new(), planner.batches));
@@ -276,8 +281,8 @@ fn a_forecast_is_taken_only_if_its_exact_measurement_fits() -> Result<()> {
             budget,
             forecast: Some(forecast),
             keep_rows: false,
-            hash_ahead: false,
-            second_lane: false,
+            certificates: Certificates::Persist,
+            lanes: 1,
             fast: false,
         };
         let measure = |end, budget| -> Result<(Shape, Load)> {
@@ -290,10 +295,7 @@ fn a_forecast_is_taken_only_if_its_exact_measurement_fits() -> Result<()> {
             let ahead = plan_forecast(inputs, export, temp.join(format!("{name}-ahead")), true)?;
             assert_eq!(serial, ahead, "{name}");
             let lanes = plan_forecast(
-                Inputs {
-                    second_lane: true,
-                    ..inputs
-                },
+                Inputs { lanes: 2, ..inputs },
                 export,
                 temp.join(format!("{name}-lanes")),
                 true,

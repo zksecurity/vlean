@@ -110,7 +110,7 @@ fn whole_partitions_are_planned_ahead() -> Result<()> {
 
     let output = fixture.run("bad", "3", "0", [8192, 16384])?;
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("expected 1 or 2"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("require direct lowering"));
     assert!(!fixture.temp.0.join("bad").exists());
     Ok(())
 }

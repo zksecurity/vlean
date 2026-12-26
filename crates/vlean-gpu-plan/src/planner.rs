@@ -3,6 +3,7 @@ mod commitments;
 mod forecast;
 mod lane;
 mod read_ahead;
+mod window;
 
 use crate::{
     assemble::{assemble, Oversize},
@@ -35,6 +36,7 @@ use std::{
 };
 use vlean_cert::Certificate;
 use vlean_dag::{Reader, Table};
+use vlean_gpu_witness::kernel::witness::compact::{Dimensions, KernelInputs};
 use vlean_hash as h;
 use vlean_import::Import;
 use vlean_record::Registry;
@@ -99,6 +101,8 @@ pub enum Certificates {
     /// Only hand them to the consumer. [`Batch::certificate`] fails on the finished plan, so a
     /// lost kernel proof cannot be rebuilt from it.
     Memory,
+    /// Lower the graph directly into compact rows. No certificate is built or retained.
+    Direct,
 }
 
 /// A batch of a plan that may still fail. Its certificate was replayed, unless
@@ -107,8 +111,8 @@ pub struct AcceptedBatch {
     /// The index in [`Plan::batches`].
     pub index: usize,
     pub batch: Batch,
-    /// The certificate that `batch.key` names.
-    pub certificate: Certificate,
+    /// Absent when direct lowering supplies the witness.
+    pub certificate: Option<Certificate>,
     /// [`Plan::kernel_key`] of the plan.
     pub kernel_key: Words,
     pub budget: Budget,
@@ -423,6 +427,9 @@ impl Replay {
 
 /// How far the work on a candidate went.
 enum Candidate {
+    /// Already lowered by the current planner, a lane or prefetch. Admission still
+    /// uses the actual number of earlier declarations when this reaches the queue.
+    Direct(Box<Result<(Dimensions, KernelInputs, u64)>>),
     Assembled {
         certificate: Result<Arc<Certificate>>,
         /// The replay of the certificate, if it already started.
@@ -433,7 +440,31 @@ enum Candidate {
 }
 
 impl Candidate {
-    fn assemble(registry: &dyn Source, units: Range<usize>, phases: &mut Phases) -> Self {
+    fn assemble(inputs: Inputs<'_>, units: Range<usize>, phases: &mut Phases) -> Self {
+        let registry = inputs.registry;
+        if inputs.certificates == Certificates::Direct {
+            let mut last = Instant::now();
+            let mut mark = |stage| {
+                let now = Instant::now();
+                let stage = if stage == "rows" {
+                    "witness_rows"
+                } else {
+                    stage
+                };
+                phases.add(stage, now.duration_since(last).as_secs_f64());
+                last = now;
+            };
+            let result = crate::assemble::direct_marked(
+                registry,
+                units,
+                &inputs.kernel.circuit,
+                inputs.programs,
+                inputs.kernel.vk(),
+                &mut mark,
+            );
+            mark("direct_finish");
+            return Self::Direct(Box::new(result));
+        }
         Self::Assembled {
             certificate: phases
                 .measure("assemble", || assemble(registry, units))
@@ -496,10 +527,9 @@ struct First {
 
 impl First {
     fn new(inputs: Inputs<'_>, start: usize, target: u64) -> Result<Self> {
-        let registry = inputs.registry;
         let mut selection = Selection::initial(inputs, start, target)?;
         let units = start..selection.end;
-        let candidate = Candidate::assemble(registry, units, &mut selection.phases);
+        let candidate = Candidate::assemble(inputs, units, &mut selection.phases);
         Ok(Self {
             selection,
             candidate,
@@ -510,7 +540,8 @@ impl First {
 /// A prefix of the remaining units that fits.
 struct Cut {
     end: usize,
-    certificate: Arc<Certificate>,
+    certificate: Option<Arc<Certificate>>,
+    rules: u64,
     shape: Shape,
     measured: Option<vlean_gpu_witness::kernel::witness::compact::KernelInputs>,
     load: Load,
@@ -533,10 +564,10 @@ struct Inputs<'i> {
     forecast: Option<u64>,
     /// Keep the measured rows for the consumer.
     keep_rows: bool,
-    /// Certificates are only hashed and not stored, so a lane can do it.
-    hash_ahead: bool,
-    /// Plan the next partition in a second lane.
-    second_lane: bool,
+    /// Intermediate representation and persistence policy.
+    certificates: Certificates,
+    /// Maximum number of concurrently prepared candidates.
+    lanes: usize,
     /// Do not replay certificates. The boundary comes from the witness, and an invalid certificate
     /// is only found when its kernel proof does not verify.
     fast: bool,
@@ -574,13 +605,56 @@ impl Inputs<'_> {
             .transpose()?;
         Ok(Ok(Cut {
             end,
-            certificate: certificate.clone(),
+            certificate: Some(certificate.clone()),
+            rules: certificate.rules.len() as u64,
             shape,
             measured: self.keep_rows.then_some(measured),
             load,
             replay: None,
             key: None,
             commitments,
+        }))
+    }
+
+    /// Apply exactly the same shape limits after direct lowering. The cache
+    /// identity uses the graph digest and interval instead of serializing all
+    /// the intermediate rules. The worker verifies roots and proofs on any hit.
+    fn admit_direct(
+        self,
+        units: Range<usize>,
+        published: usize,
+        (dims, measured, rules): (Dimensions, KernelInputs, u64),
+    ) -> Result<std::result::Result<Cut, Load>> {
+        let commitments = Commitments::of_witness(&measured)?;
+        let hashes = Kernel::link_hashes(
+            published,
+            commitments.imports.len(),
+            commitments.exports.len(),
+        );
+        let (shape, load) =
+            self.kernel
+                .assess(self.programs, &dims, &measured, self.budget, hashes)?;
+        if !load.fits() {
+            return Ok(Err(load));
+        }
+        let dag = self
+            .registry
+            .dag(units.start / self.registry.partition_size())?;
+        let key = Sha256::new_with_prefix(b"vlean-gpu-direct-v1")
+            .chain_update(dag.checksum())
+            .chain_update((units.start as u64).to_le_bytes())
+            .chain_update((units.end as u64).to_le_bytes())
+            .finalize();
+        Ok(Ok(Cut {
+            end: units.end,
+            certificate: None,
+            rules,
+            shape,
+            measured: Some(measured),
+            load,
+            replay: None,
+            key: Some(files::hex(key)),
+            commitments: Some(commitments),
         }))
     }
 
@@ -593,8 +667,7 @@ impl Inputs<'_> {
         phases: &mut Phases,
     ) -> Result<std::result::Result<Cut, Load>> {
         let (result, key) = thread::scope(|scope| {
-            let key = self
-                .hash_ahead
+            let key = (self.certificates == Certificates::Memory)
                 .then(|| scope.spawn(|| timed(|| files::certificate_name(certificate))));
             let result = self.measure(certificate, end, published, phases);
             let key = key.map(|key| {
@@ -617,7 +690,7 @@ impl Inputs<'_> {
 
     /// Host memory for planning in all lanes.
     fn planning_mib(self) -> u64 {
-        self.lane_mib() * if self.second_lane { 2 } else { 1 }
+        self.lane_mib() * self.lanes as u64
     }
 }
 
@@ -670,6 +743,13 @@ impl<'i> Planner<'_, 'i> {
                     replay,
                 } => self.attempt(certificate, replay, end, likely, &mut phases)?,
                 Candidate::Measured(result) => *result,
+                Candidate::Direct(result) => match *result {
+                    Ok(packed) => self
+                        .inputs
+                        .admit_direct(start..end, self.published(), packed)?,
+                    Err(error) if error.is::<Oversize>() => Err(Load::oversize()),
+                    Err(error) => return Err(error),
+                },
             };
             println!(
                 "{}",
@@ -712,7 +792,7 @@ impl<'i> Planner<'_, 'i> {
                 self.phases.merge(&phases);
                 break;
             }
-            candidate = Candidate::assemble(registry, start..end, &mut phases);
+            candidate = Candidate::assemble(self.inputs, start..end, &mut phases);
         }
         best.ok_or_eyre("no batch found")
     }
@@ -769,19 +849,27 @@ impl<'i> Planner<'_, 'i> {
         let replay = match cut.replay {
             _ if self.inputs.fast => None,
             Some(replay) => Some(replay),
-            None => Some(Replay::start(&cut.certificate, &self.running)?),
+            None => Some(Replay::start(
+                cut.certificate
+                    .as_ref()
+                    .ok_or_eyre("no replay certificate")?,
+                &self.running,
+            )?),
         };
         let (commitments, key) = thread::scope(|scope| -> Result<(Commitments, String)> {
             let (dir, unsynced) = (self.dir, &mut self.unsynced);
-            let (certificates, certificate) = (self.certificates, &cut.certificate);
+            let (certificates, certificate) = (self.certificates, cut.certificate.as_deref());
             let key = cut.key;
             let writer = scope.spawn(move || {
-                timed(|| match (key, certificates) {
-                    (Some(key), _) => Ok(key),
-                    (None, Certificates::Persist) => {
+                timed(|| match (key, certificates, certificate) {
+                    (Some(key), _, _) => Ok(key),
+                    (None, Certificates::Persist, Some(certificate)) => {
                         files::store_certificate(dir, certificate, unsynced)
                     }
-                    (None, Certificates::Memory) => files::certificate_name(certificate),
+                    (None, Certificates::Memory, Some(certificate)) => {
+                        files::certificate_name(certificate)
+                    }
+                    _ => bail!("missing batch key or certificate"),
                 })
             });
             let commitments = match replay {
@@ -847,7 +935,7 @@ impl<'i> Planner<'_, 'i> {
         let batch = Batch {
             key,
             units: start..cut.end,
-            rows: cut.certificate.rules.len() as u64,
+            rows: cut.rules,
             shape: cut.shape,
             import_root: commitments.import_root,
             export_root: commitments.export_root,
@@ -865,12 +953,19 @@ impl<'i> Planner<'_, 'i> {
         self.batches.push(batch.clone());
         self.layout.push(entries);
         if let Some(consumer) = self.consumer.as_mut() {
+            // Only a differential run needs an independent host reference for direct rows.
+            let certificate = if self.certificates == Certificates::Direct
+                && std::env::var_os("VLEAN_CHECK_DEVICE_TRACE").is_some()
+            {
+                Some(assemble(self.inputs.registry, start..cut.end)?)
+            } else {
+                cut.certificate.map(Arc::unwrap_or_clone)
+            };
             let accepted = AcceptedBatch {
                 measured: cut.measured.expect("streamed rows"),
                 index,
                 batch,
-                // The replay has ended, so this is the only reference.
-                certificate: Arc::unwrap_or_clone(cut.certificate),
+                certificate,
                 kernel_key: h::to_u32s(&self.inputs.kernel.vk().pre_hash),
                 budget: self.inputs.budget,
                 planning_mib: self.inputs.planning_mib(),
@@ -986,7 +1081,7 @@ impl<'i> Planner<'_, 'i> {
         let size = self.inputs.registry.partition_size();
         let next = (start / size + 1).saturating_mul(size);
         let own = replay.is_some_and(Replay::is_running);
-        let open = self.inputs.second_lane
+        let open = self.inputs.lanes > 1
             && self.cells != FIRST_CELLS
             && next < self.inputs.registry.units()
             && self.inputs.registry.ready(next / size)
@@ -1022,7 +1117,7 @@ impl<'i> Planner<'_, 'i> {
         // The same holds for the partitions that are read ahead.
         let mut ahead = ReadAhead::new();
         // One partition after those that can be planned at the same time.
-        let distance = if self.inputs.second_lane { 2 } else { 1 };
+        let distance = if self.inputs.lanes > 1 { 2 } else { 1 };
         while start < units {
             ensure!(
                 !self.cancel.load(Ordering::Relaxed),
@@ -1079,7 +1174,14 @@ impl<'i> Planner<'_, 'i> {
     }
 
     fn run(mut self) -> Result<(Plan, Phases)> {
-        thread::scope(|scope| self.cut_all(scope))?;
+        let lanes = self.inputs.lanes;
+        thread::scope(|scope| {
+            if lanes > 2 {
+                self.cut_window(scope, lanes)
+            } else {
+                self.cut_all(scope)
+            }
+        })?;
         let registry = self.inputs.registry;
         self.inventory.check_complete()?;
         let checksum = self.phases.measure("registry_seal", || registry.finish());
@@ -1260,6 +1362,10 @@ pub fn plan_stream_interruptible(
         follow: switch("VLEAN_GPU_FOLLOW")?.then_some(FOLLOW_TIMEOUT),
         cancel,
     };
+    ensure!(
+        certificates != Certificates::Direct || mode.fast,
+        "direct lowering requires VLEAN_GPU_FAST_PLAN=1"
+    );
     check_absent(output)?;
     let mut unfinished = Unfinished::create(output.to_owned())?;
     // Informational only. This file must never control proof acceptance or cache reuse.
@@ -1271,7 +1377,7 @@ pub fn plan_stream_interruptible(
         )?;
         writeln!(
             note,
-            "For diagnostics, repeat the stream in a fresh directory with VLEAN_GPU_FAST_PLAN=0."
+            "For diagnostics, repeat the stream in a fresh directory with VLEAN_GPU_FAST_PLAN=0 and VLEAN_GPU_DIRECT=0."
         )?;
         writeln!(
             note,
@@ -1345,7 +1451,9 @@ fn jobs() -> Result<usize> {
         None => Ok(1),
         Some(value) if value == "1" => Ok(1),
         Some(value) if value == "2" => Ok(2),
-        Some(value) => bail!("VLEAN_GPU_PLAN_JOBS is {value:?}, expected 1 or 2"),
+        Some(value) if value == "3" => Ok(3),
+        Some(value) if value == "4" => Ok(4),
+        Some(value) => bail!("VLEAN_GPU_PLAN_JOBS is {value:?}, expected 1 to 4"),
     }
 }
 
@@ -1392,6 +1500,18 @@ fn fill<'a>(
         "the registry was recorded from another export"
     );
     let programs = kernel.programs()?;
+    ensure!(
+        certificates != Certificates::Direct || (fast && consumer.is_some()),
+        "direct lowering requires a fast stream"
+    );
+    ensure!(
+        jobs <= 2 || certificates == Certificates::Direct,
+        "three or four planning jobs require direct lowering"
+    );
+    let lanes = (2..=jobs)
+        .rev()
+        .find(|&n| kernel.lanes_mib(budget, fast, n) <= budget.host_mib)
+        .unwrap_or(1);
     let inputs = Inputs {
         registry: &*registry,
         kernel: &kernel,
@@ -1399,18 +1519,18 @@ fn fill<'a>(
         budget,
         forecast: dag_sizing()?.then(|| kernel.capacity(budget)),
         keep_rows: consumer.is_some(),
-        hash_ahead: certificates == Certificates::Memory,
-        second_lane: jobs > 1 && kernel.two_lanes_mib(budget, fast) <= budget.host_mib,
+        certificates,
+        lanes,
         fast,
     };
     println!(
         "{}",
         json!({"event": "input", "units": registry.units(),
-            "partitions": registry.partitions(), "following": mode.follow.is_some(),
+            "partitions": registry.partitions(), "following": mode.follow.is_some(), "direct": certificates == Certificates::Direct,
             "declarations": inventory.entries.len(),
             "budget": budget, "dag_sizing":inputs.forecast.is_some(), "mode": if fast { "fast" } else { "replay" },
             "planning_mib": consumer.is_some().then(|| inputs.planning_mib()),
-            "second_lane": inputs.second_lane,
+            "second_lane": inputs.lanes > 1, "planning_jobs":inputs.lanes,
             "second_lane_host_mib": (jobs > 1).then(|| kernel.two_lanes_mib(budget, fast)),
             "seconds": clock.elapsed().as_secs_f64(), "phase_seconds": phases})
     );

@@ -127,7 +127,7 @@ impl fmt::Display for Load {
 
 /// Measures certificates against the production kernel key.
 pub struct Kernel {
-    circuit: KernelCircuit,
+    pub(crate) circuit: KernelCircuit,
     vk: MultiStarkVerifyingKey<SC>,
     memory: ProvingMemoryConfig,
 }
@@ -211,8 +211,12 @@ impl Kernel {
     /// no batch. With that much the device limits the batches, so a tighter host budget does not
     /// lower it.
     pub(crate) fn two_lanes_mib(&self, budget: Budget, fast: bool) -> u64 {
+        self.lanes_mib(budget, fast, 2)
+    }
+
+    pub(crate) fn lanes_mib(&self, budget: Budget, fast: bool, jobs: usize) -> u64 {
         let host_mib = u64::MAX;
-        HOST_RESERVE_MIB + 2 * self.lane_mib(Budget { host_mib, ..budget }, fast)
+        HOST_RESERVE_MIB + jobs as u64 * self.lane_mib(Budget { host_mib, ..budget }, fast)
     }
 
     /// The exact padded shape of the traces, and what they use of every limit. `published` is
@@ -224,12 +228,28 @@ impl Kernel {
         budget: Budget,
         published: usize,
     ) -> Result<(Shape, Load, KernelInputs)> {
-        // A level of an import path is hashed in two halves. An export is hashed as a core, a
-        // leaf and two tree nodes.
-        let depth = 2 + u64::from(usize::BITS - published.leading_zeros());
-        let hashes =
-            8 * certificate.exports.len() as u64 + 2 * depth * certificate.imports.len() as u64;
+        let counts = (certificate.imports.len(), certificate.exports.len());
         let (dims, measured) = compact::measure(&self.circuit, programs, certificate, &self.vk)?;
+        let hashes = Self::link_hashes(published, counts.0, counts.1);
+        let (shape, load) = self.assess(programs, &dims, &measured, budget, hashes)?;
+        Ok((shape, load, measured))
+    }
+
+    pub(crate) fn link_hashes(published: usize, imports: usize, exports: usize) -> u64 {
+        // A level of an import path is hashed in two halves. An export is hashed as a core,
+        // a leaf and two tree nodes.
+        let depth = 2 + u64::from(usize::BITS - published.leading_zeros());
+        8 * exports as u64 + 2 * depth * imports as u64
+    }
+
+    pub(crate) fn assess(
+        &self,
+        programs: &Programs,
+        dims: &[(usize, usize, usize)],
+        measured: &KernelInputs,
+        budget: Budget,
+        hashes: u64,
+    ) -> Result<(Shape, Load)> {
         let params = &self.vk.inner.params;
         let height_limit = 1usize << (params.l_skip + params.n_stack);
         let height = dims.iter().map(|&(_, height, _)| height).max().unwrap_or(0);
@@ -272,7 +292,7 @@ impl Kernel {
             height: height as f64 / height_limit as f64,
             link: hashes as f64 / LINK_HASHES as f64,
         };
-        Ok((shape, load, measured))
+        Ok((shape, load))
     }
 }
 

@@ -515,12 +515,17 @@ impl KernelRun {
         let t = JobTimings::default();
         let (cert, measured) = match streamed {
             Some(batch) => (batch.certificate, Some(batch.measured)),
-            None => (t.measure("input_read", || b.certificate(root))?, None),
+            None => (Some(t.measure("input_read", || b.certificate(root))?), None),
         };
         let reference = (check && keys.programs.is_some())
             .then(|| {
                 t.measure("reference", || {
-                    keys.circuit.compact_traces_owned(cert.clone(), vk)
+                    keys.circuit.compact_traces_owned(
+                        cert.as_ref()
+                            .ok_or_else(|| eyre!("missing differential certificate"))?
+                            .clone(),
+                        vk,
+                    )
                 })
             })
             .transpose()?;
@@ -536,11 +541,19 @@ impl KernelRun {
         let traces = if let Some(programs) = keys.programs {
             let inputs = t.measure("trace", || match measured {
                 Some(rows) => {
-                    dispose(Box::new(cert))?;
-                    mark("release_certificate");
+                    if let Some(cert) = cert {
+                        dispose(Box::new(cert))?;
+                        mark("release_certificate");
+                    }
                     Ok(rows)
                 }
-                None => compact::build(&keys.circuit, programs, cert, vk, mark),
+                None => compact::build(
+                    &keys.circuit,
+                    programs,
+                    cert.ok_or_else(|| eyre!("missing certificate"))?,
+                    vk,
+                    mark,
+                ),
             })?;
             Witness::Device {
                 inputs: Box::new(inputs),
@@ -558,7 +571,12 @@ impl KernelRun {
                     drop(rows);
                     mark("release_packed");
                 }
-                keys.circuit.compact_traces_profiled(cert, vk, ranges, mark)
+                keys.circuit.compact_traces_profiled(
+                    cert.ok_or_else(|| eyre!("missing certificate for host witness"))?,
+                    vk,
+                    ranges,
+                    mark,
+                )
             })?;
             ensure!(
                 Shape::from_dimensions(vk, traces.dimensions()) == b.shape,

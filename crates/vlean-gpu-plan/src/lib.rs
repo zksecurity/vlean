@@ -81,7 +81,8 @@ impl Shape {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Batch {
-    /// SHA-256 of the certificate file, and the name of the kernel proof.
+    /// Name of the kernel proof. SHA-256 of the certificate file, or a digest of the
+    /// partition and unit range when the worker uses direct lowering.
     pub key: String,
     /// Consecutive registry units.
     pub units: Range<usize>,
