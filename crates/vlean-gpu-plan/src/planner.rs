@@ -15,7 +15,6 @@ use std::{
     collections::BTreeMap,
     fs,
     io::Write,
-    ops::Range,
     path::{Path, PathBuf},
     sync::Arc,
     thread::{self, JoinHandle},
@@ -355,6 +354,33 @@ impl Replay {
     }
 }
 
+/// The first candidate of a batch. It depends only on the batches before it.
+struct First {
+    rows: Rows,
+    search: Search,
+    end: usize,
+    certificate: Result<Certificate>,
+    phases: Phases,
+}
+
+impl First {
+    fn new(registry: &mut Registry, start: usize, target: u64) -> Result<Self> {
+        let mut phases = Phases::default();
+        let mut rows = Rows::new(registry, start);
+        let search = Search::new(start, rows.end, target);
+        let end = phases.measure("rows", || rows.last_within(registry, search.target))?;
+        let end = search.clamp(end);
+        let certificate = phases.measure("assemble", || assemble(registry, start..end));
+        Ok(Self {
+            rows,
+            search,
+            end,
+            certificate,
+            phases,
+        })
+    }
+}
+
 /// A prefix of the remaining units that fits.
 struct Cut {
     end: usize,
@@ -368,7 +394,6 @@ struct Cut {
 
 struct Planner<'a> {
     dir: &'a Path,
-    registry: Registry,
     kernel: Kernel,
     programs: vlean_gpu_witness::kernel::witness::compact::Programs,
     budget: Budget,
@@ -384,35 +409,37 @@ struct Planner<'a> {
     phases: Phases,
     /// Shared with every running replay.
     running: Arc<()>,
+    /// Assemble the next first candidate while a batch is accepted, if the memory allows it.
+    /// `VLEAN_GPU_PREFETCH=1` turns it on. The plan is the same.
+    prefetch: bool,
 }
 
 impl Planner<'_> {
-    /// A batch from `start` that is close to the largest one.
-    fn cut(&mut self, start: usize) -> Result<Cut> {
-        let mut rows = Rows::new(&self.registry, start);
+    /// A batch from `start` that is close to the largest one, starting from its `first` candidate.
+    fn cut(&mut self, registry: &mut Registry, start: usize, first: First) -> Result<Cut> {
+        let First {
+            mut rows,
+            mut search,
+            mut end,
+            mut certificate,
+            mut phases,
+        } = first;
         let mut best: Option<Cut> = None;
-        let target = self.kernel.rows(self.budget, self.cells);
-        let mut search = Search::new(start, rows.end, target);
         loop {
-            let mut phases = Phases::default();
-            let end = phases.measure("rows", || {
-                rows.last_within(&mut self.registry, search.target)
-            })?;
-            let end = search.clamp(end);
             let count = rows.get(end);
             // Only the first attempt of a plan is meant to be too large.
             let likely =
                 end == rows.end || !self.batches.is_empty() || best.is_some() || search.misses > 0;
-            let clock = Instant::now();
-            let result = self.attempt(start..end, likely, &mut phases)?;
+            let result = self.attempt(certificate, end, likely, &mut phases)?;
             println!(
                 "{}",
                 json!({"event": "cut", "batch": self.batches.len(), "units": [start, end],
                     "rows": count, "fits": result.is_ok(),
                     "load": result.as_ref().map_or_else(Load::max, |cut| cut.load.max()),
-                    "seconds": clock.elapsed().as_secs_f64(), "phase_seconds": phases})
+                    "seconds": phases.0.values().sum::<f64>(), "phase_seconds": phases})
             );
             self.phases.merge(&phases);
+            phases = Phases::default();
             let (load, fits) = match result {
                 Ok(cut) => {
                     self.cells = (cut.shape.padded_cells / count.max(1)).max(1);
@@ -424,7 +451,7 @@ impl Planner<'_> {
                     ensure!(
                         end > start + 1,
                         "unit {start} ({}) does not fit in one kernel proof: {load}",
-                        self.registry.roots()[start].names.join(", ")
+                        registry.roots()[start].names.join(", ")
                     );
                     (load.max(), false)
                 }
@@ -437,21 +464,24 @@ impl Planner<'_> {
             if search.record(attempt, fits) {
                 break;
             }
+            let last = phases.measure("rows", || rows.last_within(registry, search.target))?;
+            end = search.clamp(last);
+            certificate = phases.measure("assemble", || assemble(registry, start..end));
         }
         best.ok_or_eyre("no batch found")
     }
 
-    /// Assemble and measure one candidate. `Err` holds the load of a batch that does not fit.
+    /// Measure one assembled candidate. `Err` holds the load of a batch that does not fit.
     /// The replay starts at the same time if the candidate is `likely` to be taken, unless one of
     /// an earlier candidate still runs. Nobody waits for the replay of a candidate that is not.
     fn attempt(
         &mut self,
-        units: Range<usize>,
+        certificate: Result<Certificate>,
+        end: usize,
         likely: bool,
         phases: &mut Phases,
     ) -> Result<std::result::Result<Cut, Load>> {
-        let end = units.end;
-        let certificate = match phases.measure("assemble", || assemble(&self.registry, units)) {
+        let certificate = match certificate {
             Ok(certificate) => certificate,
             Err(error) if error.is::<Oversize>() => return Ok(Err(Load::oversize())),
             Err(error) => return Err(error),
@@ -599,13 +629,56 @@ impl Planner<'_> {
         Ok(())
     }
 
-    fn run(mut self) -> Result<(Plan, Phases)> {
-        let units = self.registry.roots().len();
-        let mut start = 0;
-        while start < units {
-            let cut = self.cut(start)?;
-            let end = cut.end;
+    /// Whether one more certificate can be held until the consumer lets the planner continue. Up to
+    /// that point it replaces the candidate that `planning_mib` covers, next to the best cut. A
+    /// consumer that does not admit planning still prepares the batch, so it needs memory beside
+    /// the batch. `planning_mib` covers several certificates and a replay, and half of it is enough.
+    fn can_prefetch(&self, cut: &Cut) -> bool {
+        self.prefetch
+            && cut.shape.host_mib() + self.kernel.planning_mib(self.budget) / 2
+                <= self.budget.host_mib
+    }
+
+    /// Accept a cut and assemble the first candidate after it at the same time.
+    fn accept_and_prefetch(
+        &mut self,
+        registry: &mut Registry,
+        start: usize,
+        cut: Cut,
+    ) -> Result<First> {
+        let next = cut.end;
+        let target = self.kernel.rows(self.budget, self.cells);
+        thread::scope(|scope| {
+            let first = thread::Builder::new()
+                .stack_size(crate::STACK)
+                .spawn_scoped(scope, || First::new(registry, next, target))?;
+            // The scope joins the thread if this fails.
             self.accept(start, cut)?;
+            self.phases
+                .measure("prefetch_wait", || first.join())
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+        })
+    }
+
+    fn run(mut self, mut registry: Registry) -> Result<(Plan, Phases)> {
+        let units = registry.roots().len();
+        let mut start = 0;
+        let mut prefetched = None;
+        while start < units {
+            let first = match prefetched.take() {
+                Some(first) => first,
+                None => {
+                    let target = self.kernel.rows(self.budget, self.cells);
+                    First::new(&mut registry, start, target)?
+                }
+            };
+            let cut = self.cut(&mut registry, start, first)?;
+            let end = cut.end;
+            if end < units && self.can_prefetch(&cut) {
+                prefetched = Some(self.accept_and_prefetch(&mut registry, start, cut)?);
+            } else {
+                self.accept(start, cut)?;
+            }
             start = end;
         }
         self.inventory.check_complete()?;
@@ -615,7 +688,7 @@ impl Planner<'_> {
         let mut plan = Plan {
             version: VERSION,
             export_sha256: files::hex(self.inventory.sha256),
-            registry_sha256: files::hex(self.registry.checksum()),
+            registry_sha256: files::hex(registry.checksum()),
             kernel_key: h::to_u32s(&self.kernel.vk().pre_hash),
             budget: self.budget,
             batches: self.batches,
@@ -791,7 +864,6 @@ fn fill<'a>(
     );
     Planner {
         dir,
-        registry,
         programs: kernel.programs()?,
         kernel,
         budget,
@@ -805,8 +877,9 @@ fn fill<'a>(
         unsynced: files::Unsynced::default(),
         phases,
         running: Arc::new(()),
+        prefetch: std::env::var_os("VLEAN_GPU_PREFETCH").is_some_and(|value| value == "1"),
     }
-    .run()
+    .run(registry)
 }
 
 #[cfg(test)]
