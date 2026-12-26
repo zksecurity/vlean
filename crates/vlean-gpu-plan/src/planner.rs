@@ -101,7 +101,7 @@ pub enum Certificates {
     /// Only hand them to the consumer. [`Batch::certificate`] fails on the finished plan, so a
     /// lost kernel proof cannot be rebuilt from it.
     Memory,
-    /// Lower the graph directly into compact rows. No certificate is built or retained.
+    /// Lower the graph directly into compact rows. Only differential checks need a reference certificate.
     Direct,
 }
 
@@ -1305,8 +1305,9 @@ pub fn plan(registry: &Path, export: &Path, output: &Path, budget: Budget) -> Re
 /// on the calling thread, so no other batch is cut or handed over while it blocks. With
 /// `VLEAN_GPU_PREFETCH=1` the first candidate of the next batch can still be assembled and
 /// replayed in the background during that time. With `VLEAN_GPU_PLAN_JOBS=2` a second lane plans
-/// the next partition, if the host budget is enough for two planners. The plan is the same. An
-/// error from `accept` ends the plan.
+/// the next partition, if the host budget is enough for two planners. With [`Certificates::Direct`]
+/// and three or four jobs, a window of candidates can span or share partitions. Speculation
+/// preserves acceptance order and cuts. An error from `accept` ends the plan.
 ///
 /// With `VLEAN_GPU_FAST_PLAN=1` no certificate is replayed. The plan of valid certificates is the
 /// same. An invalid one can be handed over and even sealed, so the consumer must verify a kernel
@@ -1377,7 +1378,7 @@ pub fn plan_stream_interruptible(
         )?;
         writeln!(
             note,
-            "For diagnostics, repeat the stream in a fresh directory with VLEAN_GPU_FAST_PLAN=0 and VLEAN_GPU_DIRECT=0."
+            "For diagnostics, repeat the stream in a fresh directory with VLEAN_GPU_FAST_PLAN=0 VLEAN_GPU_DIRECT=0 VLEAN_GPU_PLAN_JOBS=1."
         )?;
         writeln!(
             note,
@@ -1407,7 +1408,7 @@ pub fn plan_stream_interruptible(
 /// How to plan. Nothing here changes the plan.
 #[derive(Clone, Copy)]
 struct Mode<'c> {
-    /// Partitions to plan at the same time.
+    /// Maximum number of batches to prepare concurrently.
     jobs: usize,
     /// See [`Inputs::fast`].
     fast: bool,
@@ -1445,7 +1446,7 @@ fn fast(value: Option<std::ffi::OsString>) -> Result<bool> {
     }
 }
 
-/// Partitions to plan at the same time.
+/// Maximum number of batches to prepare concurrently.
 fn jobs() -> Result<usize> {
     match std::env::var_os("VLEAN_GPU_PLAN_JOBS") {
         None => Ok(1),

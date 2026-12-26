@@ -55,10 +55,10 @@ directory, a 96 GB RTX PRO 6000 and a host with over 400 GiB of RAM.
 out=$(mktemp -d)
 CUDA_VISIBLE_DEVICES=0 RAYON_NUM_THREADS=28 VLEAN_RECORD_PROGRESS=1 \
   VLEAN_GPU_FAST_PLAN=1 VLEAN_GPU_DAG_SIZING=1 VLEAN_GPU_PREFETCH=1 \
-  VLEAN_GPU_EARLY_PUBLICATION=1 \
+  VLEAN_GPU_DIRECT=1 VLEAN_GPU_PLAN_JOBS=4 VLEAN_GPU_EARLY_PUBLICATION=1 \
   python3 scripts/record-and-prove-cuda.py Mathlib.ndjson "$out/mathlib.vreg" \
     "$out/work" "$out/Mathlib.vlean" --workers 48 --partition-size 4096 \
-    --device-mib 90000 --host-mib 229376 --no-certificates
+    --device-mib 90000 --host-mib 302080 --no-certificates
 ```
 
 Budget separately for the recorder, the export and the worker. Use local disk
@@ -75,6 +75,28 @@ standalone worker waiting up to 30 minutes for the next partition. The launcher
 detects recorder failure and stops the worker. Use `--reuse` to recover matching
 proofs after a failed stream.
 
+### Direct witnesses for large libraries
+
+Use `VLEAN_GPU_DIRECT=1` with `VLEAN_GPU_FAST_PLAN=1`, `--stream` and
+`--no-certificates` to build compact inputs straight from the checked DAG.
+The host still prepares stores, digests and contextual rules. The device
+expands the tables and assigns multiplicities. For a small differential test,
+set `VLEAN_CHECK_DEVICE_TRACE=1` to build a separate host reference as well.
+Leave that variable unset for performance runs.
+
+Direct mode supports `VLEAN_GPU_PLAN_JOBS=3` or `4` in addition to the usual
+one or two. With three or four planners, work can proceed on several batches
+within one partition. The planner accepts them in order and discards guesses
+after a changed cut. The device still proves one kernel at a time. Check
+`planning_jobs` in the `input` event for the number the host budget admits.
+The `window` events report which candidates were available ahead of time
+and which were used.
+
+Each direct cache key binds the partition digest and the unit interval.
+To reuse these proofs, keep the same registry, direct mode, budgets and
+sizing settings. A stream that hashes serialized certificates uses different
+keys. Both modes check the proof and its public roots on every cache hit.
+
 ### Faster planning for a recorded DAG
 
 To try the streaming optimizations on a 32 GB card, start with a fresh directory and enough host memory for the following budgets.
@@ -86,7 +108,7 @@ VLEAN_GPU_FAST_PLAN=1 VLEAN_GPU_DAG_SIZING=1 VLEAN_GPU_PREFETCH=1 \
     --no-certificates --publish "$out/fast.vlean"
 ```
 
-- `VLEAN_GPU_FAST_PLAN=1` derives the import and export openings from the packed witness and checks their commitments against the public values. It skips host certificate replay only in a stream. The worker verifies every new or reused kernel proof against both planned roots. Publication still requires authentication. The planner records this choice in `no-replay.txt`. A seal means planning finished, even if a proof later fails. To get row-level diagnostics, repeat in a new directory with `VLEAN_GPU_FAST_PLAN=0`, the same registry, budgets and sizing option. Offline planning always replays.
+- `VLEAN_GPU_FAST_PLAN=1` derives the import and export openings from the packed witness and checks their commitments against the public values. It skips host certificate replay only in a stream. The worker verifies every new or reused kernel proof against both planned roots. Publication still requires authentication. The planner records this choice in `no-replay.txt`. A seal means planning finished, even if a proof later fails. To get row-level diagnostics, repeat in a new directory with `VLEAN_GPU_FAST_PLAN=0 VLEAN_GPU_DIRECT=0 VLEAN_GPU_PLAN_JOBS=1`, the same registry, budgets and sizing option. Offline planning always replays.
 - `VLEAN_GPU_DAG_SIZING=1` counts distinct rule nodes and expressions by table, including expression arity and power-of-two padding. It uses those counts for the first candidate in large partitions. The `cut` event gives `predicted_cells` for these candidates. Every candidate still goes through exact measurement. Generated tables and interaction bounds can force a smaller cut. The default row target applies on small partitions and when the scan exceeds its scratch budget. This setting can change cuts, cache keys and the publication root.
 - Both switches default to zero. Set them independently. The `input` event records the effective planning mode and whether DAG sizing was requested.
 

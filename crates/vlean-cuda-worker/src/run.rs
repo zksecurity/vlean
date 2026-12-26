@@ -715,7 +715,7 @@ impl KernelRun {
         )
         .wrap_err_with(|| {
             let hint = if root.join("no-replay.txt").is_file() {
-                ". For certificate diagnostics retry in a fresh directory with VLEAN_GPU_FAST_PLAN=0"
+                ". For certificate diagnostics retry in a fresh directory with VLEAN_GPU_FAST_PLAN=0 VLEAN_GPU_DIRECT=0 VLEAN_GPU_PLAN_JOBS=1"
             } else {
                 ""
             };
