@@ -3,6 +3,7 @@ use crate::{
     registry::encode::{encode, Shapes},
     Recorder,
 };
+use rustc_hash::FxHasher;
 use std::{collections::HashSet, path::PathBuf};
 use vlean_cert::{AxiomSet, Certificate, NameComponent};
 use vlean_dag::{Dag, Writer};
@@ -157,5 +158,45 @@ fn incomplete_input_is_an_error() -> Result<()> {
     let output = Output(dir.join(format!("vlean-intern-lost-{}", std::process::id())));
     let file = Writer::create(&output.0)?;
     assert!(interner.finish(file, [0; 32], 1).is_err());
+    Ok(())
+}
+
+/// `INPUT` is an export and `UNIT` a substring of a declaration name.
+#[test]
+#[ignore = "a measurement, run it alone with --nocapture"]
+fn large_unit() -> Result<()> {
+    let env = |name| std::env::var(name).unwrap();
+    let (mut recorder, _) = Recorder::load(std::fs::File::open(env("INPUT"))?)?;
+    let find = env("UNIT");
+    let i = (0..recorder.declarations().len())
+        .rfind(|&i| {
+            let members = crate::members(&recorder.declarations()[i]);
+            members.iter().any(|c| recorder.name(c).contains(&find))
+        })
+        .unwrap();
+    let cert = recorder.emit(&[i])?;
+    let premises = observe_piece(&cert)?;
+    drop(recorder);
+    println!("{} rows", cert.rules.len());
+    let certs = [(cert, premises)];
+    for _ in 0..3 {
+        let start = std::time::Instant::now();
+        let unit = encoded(0, &certs[0], &mut Shapes::default())?;
+        let encoded = start.elapsed();
+        let interner = Interner::new(&std::env::temp_dir(), u64::MAX)?;
+        let start = std::time::Instant::now();
+        let mut worker = interner.worker();
+        worker.unit(0, &["unit".into()], &unit)?;
+        worker.finish()?;
+        let intern = start.elapsed();
+        let output = Output(std::env::temp_dir().join("vlean-intern-large"));
+        interner.finish(Writer::create(&output.0)?, [3; 32], 4)?;
+        let mut h = FxHasher::default();
+        h.write(&std::fs::read(&output.0)?);
+        println!(
+            "encode {encoded:?}, intern {intern:?}, file {:x}",
+            h.finish()
+        );
+    }
     Ok(())
 }

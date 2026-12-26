@@ -26,7 +26,10 @@ use std::{
     hash::Hasher,
     ops::Range,
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicU64, Ordering::Relaxed},
+        Arc, Mutex,
+    },
 };
 use vlean_dag::{Origin, StoreKind, Table, FIXED_TABLES};
 
@@ -37,6 +40,9 @@ const MAX_UNITS: usize = 1 << 26;
 const ROWS: usize = FIXED_TABLES;
 /// Encoded bytes that the passes after recording handle as one piece.
 const PIECE: usize = 1 << 22;
+
+/// The most threads that share the rows of one unit.
+const HELPERS: usize = 8;
 
 /// Assigns global numbers to exact records.
 pub(super) trait Sink {
@@ -50,6 +56,13 @@ pub(super) trait Sink {
     }
     /// The rank and operands of a row.
     fn row(&mut self, shape: u64, record: &[u64]) -> Result<u64>;
+    /// All rows of a unit.
+    fn rows(&mut self, rows: Rows<'_>, out: &mut [u64]) -> Result<()>
+    where
+        Self: Sized,
+    {
+        rows.resolve(self, out)
+    }
 }
 
 /// The global numbers of a unit's records.
@@ -69,6 +82,49 @@ impl Global {
 #[derive(Default)]
 pub(super) struct WorkerShapes(Vec<(u64, Vec<Option<Table>>)>);
 
+/// Consecutive rows of a unit whose other records have numbers.
+#[derive(Clone, Copy)]
+pub(super) struct Rows<'a> {
+    shapes: &'a [usize],
+    operands: &'a [u64],
+    known: &'a WorkerShapes,
+    global: &'a Global,
+}
+
+impl<'a> Rows<'a> {
+    fn resolve(self, sink: &mut impl Sink, out: &mut [u64]) -> Result<()> {
+        let mut operands = self.operands;
+        let mut record = Vec::new();
+        for (&shape, out) in self.shapes.iter().zip(out) {
+            let (id, tables) = &self.known.0[shape];
+            let (row, rest) = operands.split_at(1 + tables.len());
+            operands = rest;
+            record.clear();
+            record.push(row[0]);
+            record.extend(
+                row[1..].iter().zip(tables).map(|(&value, table)| {
+                    table.map_or(value, |table| self.global.get(table, value))
+                }),
+            );
+            *out = sink.row(*id, &record)?;
+        }
+        Ok(())
+    }
+
+    fn chunks(mut self, size: usize) -> impl Iterator<Item = Rows<'a>> {
+        self.shapes.chunks(size).map(move |shapes| {
+            let len = shapes.iter().map(|&s| 1 + self.known.0[s].1.len()).sum();
+            let (operands, rest) = self.operands.split_at(len);
+            self.operands = rest;
+            Rows {
+                shapes,
+                operands,
+                ..self
+            }
+        })
+    }
+}
+
 /// Number a unit's records, in the unit's own order.
 pub(super) fn resolve(
     unit: &Unit,
@@ -77,7 +133,7 @@ pub(super) fn resolve(
 ) -> Result<Global> {
     let mut global = Global {
         ids: vec![Vec::new(); FIXED_TABLES],
-        rows: Vec::with_capacity(unit.row_shapes.len()),
+        rows: Vec::new(),
     };
     for text in &unit.texts {
         let id = sink.text(text)?;
@@ -101,22 +157,15 @@ pub(super) fn resolve(
     for &shape in &unit.row_shapes {
         sink.uses(shapes.0[shape].0)?;
     }
-    let mut operands = &unit.operands[..];
-    let mut record = Vec::new();
-    for &shape in &unit.row_shapes {
-        let (id, tables) = &shapes.0[shape];
-        let (row, rest) = operands.split_at(1 + tables.len());
-        operands = rest;
-        record.clear();
-        record.push(row[0]);
-        record.extend(
-            row[1..]
-                .iter()
-                .zip(tables)
-                .map(|(&value, table)| table.map_or(value, |table| global.get(table, value))),
-        );
-        global.rows.push(sink.row(*id, &record)?);
-    }
+    let mut out = vec![0; unit.row_shapes.len()];
+    let rows = Rows {
+        shapes: &unit.row_shapes,
+        operands: &unit.operands,
+        known: shapes,
+        global: &global,
+    };
+    sink.rows(rows, &mut out)?;
+    global.rows = out;
     Ok(global)
 }
 
@@ -270,7 +319,92 @@ pub(super) struct Worker<'a> {
     key: Vec<u8>,
 }
 
-impl Worker<'_> {
+/// Let every helper take the next job until none are left.
+fn share<'a, J: Send>(
+    helpers: &mut [Worker<'a>],
+    jobs: impl Iterator<Item = J> + Send,
+    work: impl Fn(&mut Worker<'a>, J) -> Result<()> + Sync,
+) -> Result<()> {
+    let jobs = Mutex::new(jobs);
+    let run = |helper: &mut Worker<'a>| loop {
+        let Some(job) = lock(&jobs)?.next() else {
+            return Ok(());
+        };
+        work(helper, job)?;
+    };
+    std::thread::scope(|scope| {
+        let run = &run;
+        let threads = helpers
+            .iter_mut()
+            .map(|helper| std::thread::Builder::new().spawn_scoped(scope, move || run(helper)))
+            .collect::<std::io::Result<Vec<_>>>()?;
+        threads.into_iter().try_for_each(|thread| {
+            thread
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+        })
+    })
+}
+
+/// Groups by the longest chain of providers below them, so that those of one
+/// wave do not depend on each other. Also the size of each wave.
+fn waves(unit: &Unit) -> (Vec<&[usize]>, Vec<usize>) {
+    let mut depths = vec![0u32; unit.premises.len()];
+    let mut sizes = Vec::new();
+    for group in unit.groups.iter() {
+        let providers = group.iter().flat_map(|&row| unit.premises.row(row));
+        // The rows of this group still have depth zero.
+        let depth = providers
+            .filter_map(|premise| match premise.provider {
+                Provider::Row(row) if group.binary_search(&row).is_err() => Some(depths[row] + 1),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0);
+        for &row in group {
+            depths[row] = depth;
+        }
+        if sizes.len() <= depth as usize {
+            sizes.push(0);
+        }
+        sizes[depth as usize] += 1;
+    }
+    let mut next: Vec<_> = sizes
+        .iter()
+        .scan(0, |end, size| Some(std::mem::replace(end, *end + size)))
+        .collect();
+    let mut order = vec![&[][..]; sizes.iter().sum()];
+    for group in unit.groups.iter() {
+        let at = &mut next[depths[group[0]] as usize];
+        order[*at] = group;
+        *at += 1;
+    }
+    (order, sizes)
+}
+
+impl<'a> Worker<'a> {
+    /// Rows that make up one job when several threads share a unit.
+    fn job_size(&self) -> usize {
+        self.interner.piece.div_ceil(64)
+    }
+
+    /// Workers for parts of the current unit, or none if it is small.
+    fn helpers(&self) -> Vec<Worker<'a>> {
+        let count = std::thread::available_parallelism().map_or(1, usize::from);
+        let helper = |_| Worker {
+            unit: self.unit,
+            ..self.interner.worker()
+        };
+        (0..count.min(HELPERS)).map(helper).collect()
+    }
+
+    /// End the current segments, so that later records can come from others.
+    fn cut(&mut self) -> Result<()> {
+        let stage = &self.interner.stage;
+        self.records.cut(self.unit, &mut self.buffer, stage)?;
+        self.lists.cut(self.unit, &mut self.buffer, stage)
+    }
+
     fn position(&self) -> u64 {
         self.unit << UNIT_SHIFT | self.next
     }
@@ -291,12 +425,21 @@ impl Worker<'_> {
     /// The same, and use the record at the next position.
     fn intern(&mut self, tag: usize, size: Option<Size>) -> Result<u64> {
         let handle = self.handle(tag, size.map_or(1, |size| size.nodes))?;
+        if self.claim(handle)? {
+            self.stage(tag, handle, size)?;
+        }
+        Ok(handle)
+    }
+
+    /// Use a record at the next position. Whether that is the first use so far.
+    fn claim(&mut self, handle: u64) -> Result<bool> {
         let position = self.position();
         self.next += 1;
-        let kind = kind(tag);
-        if !self.interner.handles.claim(handle, position)? {
-            return Ok(handle);
-        }
+        self.interner.handles.claim(handle, position)
+    }
+
+    /// Keep the payload as the record that was just claimed.
+    fn stage(&mut self, tag: usize, handle: u64, size: Option<Size>) -> Result<()> {
         let pending = match tag == Table::Lists as usize {
             true => &mut self.lists,
             false => &mut self.records,
@@ -309,7 +452,7 @@ impl Worker<'_> {
         varint(&mut pending.head, tag as u64);
         varint(&mut pending.head, at - pending.last);
         pending.last = at;
-        delta(&mut pending.head, &mut pending.handles[kind], handle);
+        delta(&mut pending.head, &mut pending.handles[kind(tag)], handle);
         varint(&mut pending.head, self.payload.len() as u64);
         if let Some(size) = size {
             varint(&mut pending.head, size.premises);
@@ -321,19 +464,18 @@ impl Worker<'_> {
         if pending.head.len() + pending.body.len() >= self.interner.piece {
             pending.cut(self.unit, &mut self.buffer, &self.interner.stage)?;
         }
-        Ok(handle)
+        Ok(())
     }
 
-    /// Intern rows that depend on each other, or a single row. A group is
-    /// identified by its content, with positions for the edges inside it.
+    /// The payload for rows that depend on each other, or a single row. A group
+    /// is identified by its content, with positions for the edges inside it.
     fn group(
         &mut self,
         group: &[usize],
         unit: &Unit,
         global: &Global,
-        nodes: &mut [u64],
-        named: &mut FxHashSet<u64>,
-    ) -> Result<()> {
+        nodes: &[AtomicU64],
+    ) -> (usize, Size) {
         let uses_itself = |row| {
             let own = Provider::Row(row);
             unit.premises.row(row).iter().any(|p| p.provider == own)
@@ -358,10 +500,7 @@ impl Worker<'_> {
                     }
                     Provider::Row(provider) => match group.binary_search(&provider) {
                         Ok(at) => (Origin::Group, at as u64),
-                        Err(_) => {
-                            named.insert(nodes[provider]);
-                            (Origin::Node, nodes[provider])
-                        }
+                        Err(_) => (Origin::Node, nodes[provider].load(Relaxed)),
                     },
                 };
                 for value in [premise.slot.code(), origin.code(), source] {
@@ -373,11 +512,68 @@ impl Worker<'_> {
             true => Table::Groups,
             false => Table::Nodes,
         };
-        let first = self.intern(table as usize, Some(size))?;
-        for (handle, &row) in (first..).zip(group) {
-            nodes[row] = handle;
+        (table as usize, size)
+    }
+
+    /// The nodes of all rows.
+    fn nodes(&mut self, unit: &Unit, global: &Global) -> Result<Vec<u64>> {
+        let nodes: Vec<_> = global.rows.iter().map(|_| AtomicU64::new(0)).collect();
+        let put = |group: &[usize], first| {
+            for (handle, &row) in (first..).zip(group) {
+                nodes[row].store(handle, Relaxed);
+            }
+        };
+        let size = self.job_size();
+        if nodes.len() < 2 * size {
+            for group in unit.groups.iter() {
+                let (tag, size) = self.group(group, unit, global, &nodes);
+                put(group, self.intern(tag, Some(size))?);
+            }
+            return Ok(nodes.into_iter().map(AtomicU64::into_inner).collect());
         }
-        Ok(())
+        // The handles need those of all providers, but no order beyond that.
+        let handle = |worker: &mut Worker<'_>, groups: &[&[usize]]| -> Result<()> {
+            for group in groups {
+                let (tag, size) = worker.group(group, unit, global, &nodes);
+                put(group, worker.handle(tag, size.nodes)?);
+            }
+            Ok(())
+        };
+        let mut helpers = self.helpers();
+        let (order, sizes) = waves(unit);
+        let mut rest = &order[..];
+        let part = size.div_ceil(16);
+        for wave in sizes {
+            let (groups, later) = rest.split_at(wave);
+            rest = later;
+            match wave < 2 * part {
+                true => handle(self, groups)?,
+                false => share(&mut helpers, groups.chunks(part), handle)?,
+            }
+        }
+        // Then the records, in the order of their positions.
+        self.cut()?;
+        let start = self.next;
+        self.next += order.len() as u64;
+        drop(order);
+        let mut groups = unit.groups.iter().peekable();
+        let parts = std::iter::from_fn(|| {
+            groups.peek()?;
+            Some(groups.by_ref().take(size).collect::<Vec<_>>())
+        });
+        share(&mut helpers, parts.enumerate(), |worker, (i, groups)| {
+            worker.next = start + (i * size) as u64;
+            for group in groups {
+                let handle = nodes[group[0]].load(Relaxed);
+                if worker.claim(handle)? {
+                    let (tag, size) = worker.group(group, unit, global, &nodes);
+                    worker.stage(tag, handle, Some(size))?;
+                }
+            }
+            worker.cut()
+        })?;
+        helpers.into_iter().try_for_each(Worker::finish)?;
+        Ok(nodes.into_iter().map(AtomicU64::into_inner).collect())
     }
 
     /// Add a unit. Each one is added once, by any worker at any time. After an
@@ -394,29 +590,12 @@ impl Worker<'_> {
         let global = resolve(unit, &mut known, self);
         self.known = known;
         let global = global?;
-        let mut nodes = vec![0; global.rows.len()];
-        let mut named = FxHashSet::default();
-        for group in unit.groups.iter() {
-            self.group(group, unit, &global, &mut nodes, &mut named)?;
-        }
+        let nodes = self.nodes(unit, &global)?;
         ensure!(self.next >> UNIT_SHIFT == 0, "too many records in one unit");
-        // One node of a group leads to all of them.
-        for group in unit.groups.iter().filter(|group| group.len() > 1) {
-            let used = group.iter().any(|&row| named.contains(&nodes[row]));
-            let rest = &group[usize::from(!used)..];
-            named.extend(rest.iter().map(|&row| nodes[row]));
-        }
-        let mut seen = FxHashSet::default();
-        let roots: Vec<_> = nodes
-            .iter()
-            .copied()
-            .filter(|node| !named.contains(node) && seen.insert(*node))
-            .collect();
-        drop((named, seen));
+        let roots = roots(unit, &nodes);
 
+        self.cut()?;
         let stage = &self.interner.stage;
-        self.records.cut(self.unit, &mut self.buffer, stage)?;
-        self.lists.cut(self.unit, &mut self.buffer, stage)?;
         let (mut head, mut body) = (Vec::new(), Vec::new());
         // Most nodes take one to five bytes.
         let size = self.interner.piece.div_ceil(4);
@@ -458,6 +637,38 @@ impl Worker<'_> {
     pub fn finish(mut self) -> Result<()> {
         self.buffer.flush(&self.interner.stage)
     }
+}
+
+/// The distinct nodes that no other node uses, in order.
+fn roots(unit: &Unit, nodes: &[u64]) -> Vec<u64> {
+    let mut used = vec![false; nodes.len()];
+    for group in unit.groups.iter() {
+        for premise in group.iter().flat_map(|&row| unit.premises.row(row)) {
+            if let Provider::Row(row) = premise.provider {
+                used[row] |= group.binary_search(&row).is_err();
+            }
+        }
+    }
+    let rows = || nodes.iter().copied().zip(&used);
+    // Few rows are left, but some can have the node of a used one.
+    let left: FxHashSet<_> = rows().filter(|(_, &used)| !used).map(|(n, _)| n).collect();
+    let mut named: FxHashSet<_> = rows()
+        .filter(|(node, &used)| used && left.contains(node))
+        .map(|(node, _)| node)
+        .collect();
+    // One node of a group leads to all of them.
+    for group in unit.groups.iter().filter(|group| group.len() > 1) {
+        let used = group
+            .iter()
+            .any(|&row| used[row] || named.contains(&nodes[row]));
+        let rest = &group[usize::from(!used)..];
+        named.extend(rest.iter().map(|&row| nodes[row]));
+    }
+    let mut seen = FxHashSet::default();
+    rows()
+        .filter(|(node, &used)| !used && !named.contains(node) && seen.insert(*node))
+        .map(|(node, _)| node)
+        .collect()
 }
 
 impl Global {
@@ -561,6 +772,24 @@ impl Sink for Worker<'_> {
             varint(&mut self.payload, value);
         }
         self.intern(FIXED_TABLES + shape as usize, None)
+    }
+
+    fn rows(&mut self, rows: Rows<'_>, out: &mut [u64]) -> Result<()> {
+        let size = self.job_size();
+        if out.len() < 2 * size {
+            return rows.resolve(self, out);
+        }
+        self.cut()?;
+        let start = self.next;
+        self.next += out.len() as u64;
+        let mut helpers = self.helpers();
+        let parts = rows.chunks(size).zip(out.chunks_mut(size)).enumerate();
+        share(&mut helpers, parts, |worker, (i, (rows, out))| {
+            worker.next = start + (i * size) as u64;
+            rows.resolve(worker, out)?;
+            worker.cut()
+        })?;
+        helpers.into_iter().try_for_each(Worker::finish)
     }
 }
 
