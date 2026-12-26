@@ -213,6 +213,31 @@ fn constructors_compare_arguments_before_structure_eta() {
 }
 
 #[test]
+fn stuck_provider_follows_the_projection_scope_and_rollback() {
+    let mut f = Fixture::new();
+    let opaque = declare(&mut f.env, "opaque_pair", f.pair, ConstKind::Axiom);
+    let projected = f.field(opaque);
+    let mut tc = TypeChecker::new(&mut f.env, Default::default());
+    let mut r = Recording::for_certificate();
+    let mark = r.checkpoint();
+    let provider = r.stuck(&mut tc, projected).unwrap();
+    assert_eq!(provider.1, 1);
+    let rows = r.rules().to_vec();
+    assert!(!rows.is_empty());
+    assert_eq!(r.stuck(&mut tc, projected).unwrap(), provider);
+    assert_eq!(r.rules(), rows);
+    let key = r.key("stuck", &[], [projected as u64]);
+    assert!(r.memo.contains_key(&key));
+    r.set_scope(vec![f.pair_name]);
+    let other = r.key("stuck", &[], [projected as u64]);
+    assert!(!r.memo.contains_key(&other));
+    r.rollback(mark);
+    assert!(!r.memo.contains_key(&key));
+    assert_eq!(r.stuck(&mut tc, projected).unwrap(), provider);
+    assert_eq!(r.rules(), rows);
+}
+
+#[test]
 fn a_stuck_full_projection_preserves_the_subject_refusal() {
     let mut f = Fixture::new();
     let hidden = declare(

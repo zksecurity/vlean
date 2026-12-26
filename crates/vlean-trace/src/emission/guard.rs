@@ -132,6 +132,22 @@ impl Recording {
     /// `Stuck(w, n)`: the kernel's `whnf(w)` is `w`, not a literal or `Nat.zero`. Returns the
     /// rank and `n` (1 when `w` is not a constructor application).
     pub(super) fn stuck(&mut self, tc: &mut TypeChecker<'_>, w: E) -> R<(u64, u64)> {
+        // Different projections can revisit the same long chain of neutral
+        // subjects. Reuse its completed provider in this scope. The operation
+        // memo rolls back with the rows of a failed alternative.
+        let key = self.key("stuck", &[], [w as u64]);
+        if let Some(&packed) = self.memo.get(&key) {
+            return Ok((packed >> 1, packed & 1));
+        }
+        let (rank, neutral) = self.stuck_uncached(tc, w)?;
+        debug_assert!(neutral <= 1);
+        if let Some(bits) = rank.checked_mul(2) {
+            self.memo_insert(key, bits | neutral);
+        }
+        Ok((rank, neutral))
+    }
+
+    fn stuck_uncached(&mut self, tc: &mut TypeChecker<'_>, w: E) -> R<(u64, u64)> {
         let head = tc.env.store.app_fn(w);
         match tc.env.store.node(head) {
             ExprNode::FVar(_) if !tc.is_let_fvar(head) => {
