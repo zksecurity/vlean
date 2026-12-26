@@ -12,9 +12,13 @@ fn chunks(width: u16, padded_height: u32, mut launch: impl FnMut(usize, u16) -> 
     }
     let stride = padded_height as usize;
     let limit = ((1u64 << 32) / u64::from(padded_height)).min(u16::MAX as u64) as u16;
+    #[cfg(test)]
+    let limit = limit.min(tests::COLUMN_LIMIT.get());
     let mut col = 0;
     while col < width {
         let count = (width - col).min(limit);
+        #[cfg(test)]
+        tests::LAUNCHES.set(tests::LAUNCHES.get() + 1);
         let status = launch(usize::from(col) * stride, count);
         if status != 0 {
             return status;
@@ -56,6 +60,50 @@ wrap!(__wrap__mle_interpolate_stage_2d, __real__mle_interpolate_stage_2d, padded
 #[cfg(test)]
 mod tests {
     use super::*;
+    use openvm_cuda_common::{
+        copy::{MemCopyD2H, MemCopyH2D},
+        stream::GpuDeviceCtx,
+    };
+    use p3_field::PrimeCharacteristicRing;
+
+    thread_local! {
+        pub(super) static COLUMN_LIMIT: std::cell::Cell<u16> = const { std::cell::Cell::new(u16::MAX) };
+        pub(super) static LAUNCHES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    #[test]
+    fn backend_tiles_all_three_launchers() -> eyre::Result<()> {
+        // At this height the backend calls each launcher once. Exercise a
+        // partial final tile without allocating a 16 GiB test matrix.
+        const N: usize = 13;
+        const HEIGHT: usize = 1 << N;
+        let ctx = GpuDeviceCtx::for_current_device()?;
+        let mut expected = (0..5 * HEIGHT)
+            .map(|i| F::from_usize(i * i + 7))
+            .collect::<Vec<_>>();
+        let mut buffer = expected.to_device_on(&ctx)?;
+        COLUMN_LIMIT.set(2);
+        LAUNCHES.set(0);
+        let result = openvm_cuda_backend::poly::mle_evals_to_coeffs_inplace(&mut buffer, N, &ctx);
+        COLUMN_LIMIT.set(u16::MAX);
+        result?;
+        assert_eq!(LAUNCHES.get(), 9);
+        for col in expected.as_chunks_mut::<HEIGHT>().0 {
+            for bit in 0..N {
+                let step = 1 << bit;
+                for pair in col.chunks_exact_mut(2 * step) {
+                    let (lo, hi) = pair.split_at_mut(step);
+                    for (dst, src) in hi.iter_mut().zip(lo) {
+                        *dst -= *src;
+                    }
+                }
+            }
+        }
+        let actual = buffer.to_host_on(&ctx)?;
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
     #[test]
     fn covers_wide_matrices_and_stops_on_launch_error() {
         for width in [1, 127, 128, 129, 241, 256, 257, u16::MAX] {
