@@ -42,24 +42,36 @@ A single process owns a device. Host preparation may run ahead only while its es
 
 ## Single-device measurements
 
-The host had a Ryzen 9 7900, 16 Rayon threads and one RTX 5090 reporting 32,607 MiB of VRAM. Release builds used opt-level 2, x86-64-v3 and CUDA architecture 120. The host and device planning budgets were 46,080 and 29,696 MiB. Times below are individual wall-clock observations. CPU and CUDA comparisons used the same host without concurrent proving jobs. Strict claim verification ran separately on a CPU-only binary built from `57d906b56`.
+The host had a Ryzen 9 7900, 16 Rayon threads and one RTX 5090 reporting 32,607 MiB of VRAM. Release builds used opt-level 2, x86-64-v3 and CUDA architecture 120. The host and device planning budgets were 46,080 and 29,696 MiB. Times below are individual wall-clock observations. The matched Init prefix comparison used the same host without concurrent proving jobs. Strict claim verification ran separately on a CPU-only binary built from `57d906b56`.
 
 ### Full Init
 
-The Lean 4.36 export had SHA-256 `93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba`. At `482db442c` the planner covered **58,547 admission units and 59,979 declarations** from an empty accumulator, without exclusions or splitting any unit. The recording partition size was 2,048 and streaming used `--no-certificates` and `MALLOC_ARENA_MAX=16`.
+The Lean 4.36 export had SHA-256 `93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba`. At `482db442c` the planner covered **58,547 admission units and 59,979 declarations** from an empty accumulator, without exclusions or splitting any unit. Both runs used `--no-certificates` and `MALLOC_ARENA_MAX=16`. The table gives seconds for separately timed commands, excluding compilation, transfers, claim opening and independent verification.
 
-| Stage | Seconds |
-| --- | ---: |
-| Record the DAG | 233.83 |
-| Plan and prove, including recursion | 325.64 |
-| Publish | 22.76 |
-| Sum of timed stages | 582.22 |
+| Stage | 2,048 units per partition | 2,560 units per partition |
+| --- | ---: | ---: |
+| Record the DAG | 233.83 | 205.38 |
+| Plan and prove, including recursion | 325.64 | 332.40 |
+| Publish | 22.76 | 22.76 |
+| Registry to publication | 348.39 | 355.15 |
+| Export to publication | 582.22 | 560.53 |
 
-The registry-to-publication time was 348.39 s. Recording overlapped a separate Init prefix job. A differential test finished during the first seconds of startup. The sum excludes builds, transfers, opening and independent verification. The worker used 17,030 MiB peak host RSS and 18,948 MiB peak sampled VRAM.
+Recording the first run overlapped a separate Init prefix job. A differential test finished during the first seconds of startup. The second run was isolated. Totals use unrounded timings. The larger partitions reduced padded cells by 9.9% but increased the time from registry to publication by 6.76 s. The recording conditions differed, so the total times do not establish which partition size is faster.
 
-The run generated 30 K proofs, 30 Links, 15 J0 and 15 J proofs. The K matrices contained 38,222,799,326 padded cells. The largest single K had 1,541,317,452 cells. The publication root was `07a2f6cf3dec3dde313f0aef73bae02f4be4a57f0873895f076b0a8704a2e8ca`. The unmodified CPU verifier accepted `Subtype` with no axioms and the string-decoding proof for unit 48,690 with only `propext` and `Quot.sound`. It rejected a wrong address for each. The axiom-free result applies to the selected claim.
+| Measurement | 2,048 | 2,560 |
+| --- | ---: | ---: |
+| Kernel / Link / J0 / J proofs | 30 / 30 / 15 / 15 | 26 / 26 / 13 / 13 |
+| Padded K cells | 38,222,799,326 | 34,432,156,502 |
+| Largest K in cells | 1,541,317,452 | 1,535,931,798 |
+| Peak host RSS in MiB | 17,030 | 20,543 |
+| Peak sampled VRAM in MiB | 18,948 | 18,944 |
+| Mean sampled GPU utilization | 9.9% | 9.1% |
 
-Planning took 304.39 s and overlapped K proving. Replay took 213.25 s across the candidates, including 78.40 s that the planner waited for replay. Measurement took 133.46 s and assembly took 42.81 s. The K proving calls summed to 25.85 s. Recursion took 18.89 s. These overlapping times do not add up to elapsed time. The mean of 100 ms GPU utilization samples was 9.9%. Host planning and replay limit throughput on this workload.
+The publication roots were `07a2f6cf3dec3dde313f0aef73bae02f4be4a57f0873895f076b0a8704a2e8ca` and `1d37c33d77a84dfa10f77cf340bfdc9f45f220bd5e2dda7e16bd762a1a8941a5`, respectively. For both publications the unmodified CPU verifier accepted `Subtype` with no axioms and the string-decoding proof for unit 48,690 with only `propext` and `Quot.sound`. It rejected a wrong address for each. The axiom-free result applies to the selected claim.
+
+In the isolated run, planning took 312.27 s and overlapped K proving. Candidate replay took 210.88 s, including 72.03 s that the planner waited for replay. Measurement took 140.49 s and assembly took 45.61 s. The K proving calls summed to 25.39 s. Recursion took 17.82 s. These overlapping times do not add up to elapsed time. Host planning and replay limit throughput on this workload.
+
+The best archived CPU run for this export took 1,311.88 s through publication on a 64-core AWS m7a.16xlarge at `58fd7e040`. The isolated single-5090 system finished 2.34× faster. This comparison includes differences in host hardware, recording, batching, scheduling and proving. The matched worker comparison below controls for the host and the plan.
 
 ### Init prefix
 
