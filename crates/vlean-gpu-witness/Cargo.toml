@@ -21,3 +21,4 @@ p3-field.workspace = true
 p3-matrix.workspace = true
 eyre.workspace = true
 rustc-hash.workspace = true
+serde.workspace = true

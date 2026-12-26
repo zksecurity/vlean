@@ -1,5 +1,5 @@
-//! Execute a GPU plan on one device. The CUDA allocator initializes before
-//! main, so set CUDA_VISIBLE_DEVICES before launching the worker.
+//! Each CUDA process owns one device. The allocator initializes before main,
+//! so the coordinator sets CUDA_VISIBLE_DEVICES before spawning each worker.
 mod expansion;
 mod interpolation;
 mod kernel_trace;
@@ -356,6 +356,17 @@ fn prove(
             "open_seconds": open_seconds, "keygen_seconds": keygen.elapsed().as_secs_f64(),
         })
     );
+    #[cfg(feature = "cuda-recursion")]
+    if let Some(inputs) = stream {
+        if let Some(devices) = run::team::devices()? {
+            ensure!(
+                !check && std::env::var("VLEAN_GPU_EXPAND").map_or(true, |s| s == "1"),
+                "device teams require expansion without a reference trace"
+            );
+            let run = run::team::stream(work, inputs, &keys, devices)?;
+            return finish_stream(run, inputs, sealed, start, peak);
+        }
+    }
     let device = Device::new("kernel", keys.proving_key(), peak.clone())?;
     let ranges = RangeTracer::new(&keys.proving_key().get_vk())?;
     let tracer = PoseidonTracer::new(check.then(|| {
@@ -402,17 +413,10 @@ fn prove(
                 device.prove(index, traces, timings, &generators, uploaded)
             },
         )?;
-        if let Some(sealed) = &sealed {
-            // A publication thread that failed reports its error when it is joined.
-            if sealed.send(()).is_err() {
-                eprintln!("{}", json!({"event": "publication_thread_stopped"}));
-            }
-        }
-        println!(
-            "{}",
-            json!({"event":"cuda_stream","success":true,"batches":run.batches(),"seconds":start.elapsed().as_secs_f64()})
-        );
-        run
+        drop(generators);
+        drop(keys);
+        drop((expander, device));
+        return finish_stream(run, inputs, sealed, start, peak);
     } else {
         let run = run.expect("offline plan");
         let assigned = run.assigned();
@@ -448,21 +452,34 @@ fn prove(
         drop(generators);
         drop(keys);
         drop((expander, device));
-        if let (
-            None,
-            Some(Stream {
-                publication: Some(output),
-                export,
-                ..
-            }),
-        ) = (&sealed, stream)
-        {
-            vlean_gpu_plan::publish_during_recursion(work, export, output, || {
-                prove_recursion(&run, peak)
-            })?;
-        } else {
-            prove_recursion(&run, peak)?;
+        prove_recursion(&run, peak)?;
+    }
+    Ok(run)
+}
+
+fn finish_stream(
+    run: KernelRun,
+    inputs: &Stream,
+    sealed: Option<Sender<()>>,
+    start: Instant,
+    peak: Arc<PhasePeaks>,
+) -> Result<KernelRun> {
+    if let Some(sealed) = &sealed {
+        // A publication thread that failed reports its error when it is joined.
+        if sealed.send(()).is_err() {
+            eprintln!("{}", json!({"event": "publication_thread_stopped"}));
         }
+    }
+    println!(
+        "{}",
+        json!({"event":"cuda_stream","success":true,"batches":run.batches(),"seconds":start.elapsed().as_secs_f64()})
+    );
+    if let (None, Some(output)) = (&sealed, &inputs.publication) {
+        vlean_gpu_plan::publish_during_recursion(&run.root, &inputs.export, output, || {
+            prove_recursion(&run, peak)
+        })?;
+    } else {
+        prove_recursion(&run, peak)?;
     }
     Ok(run)
 }
@@ -577,6 +594,12 @@ fn parse(args: &[std::ffi::OsString]) -> Result<Command> {
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    #[cfg(feature = "cuda-recursion")]
+    if let [work, flag] = &args[..] {
+        if flag == "--device-pipe" {
+            return run::team::child_main(work.into());
+        }
+    }
     let parsed = parse(&args);
     let (work, shard, recursive, stream) = match parsed {
         Ok(parsed) => parsed,

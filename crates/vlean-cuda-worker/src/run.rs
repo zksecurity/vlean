@@ -1,6 +1,8 @@
 //! GPU plan execution. Keep one device context for the run, but keep the
 //! plan, proof checks and atomic cache writes on the host.
 mod idle;
+#[cfg(feature = "cuda-recursion")]
+pub(crate) mod team;
 
 use eyre::{ensure, eyre, Result, WrapErr};
 use openvm_stark_backend::{
@@ -75,7 +77,7 @@ impl KernelKeys<'_> {
 }
 
 pub struct KernelRun {
-    root: PathBuf,
+    pub(crate) root: PathBuf,
     plan: Plan,
     assigned: Vec<usize>,
     pub check_device_trace: bool,

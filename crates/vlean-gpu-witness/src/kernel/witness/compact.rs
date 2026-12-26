@@ -87,7 +87,7 @@ pub struct Step {
 
 /// The rows of one table that run the same program.
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Span {
     pub first_step: u32,
     pub steps: u32,
@@ -107,7 +107,7 @@ pub struct Span {
 
 /// Where the records of one bus are in [`KernelInputs::index`].
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct BusIndex {
     /// One position per identifier below `dense`.
     pub start: u32,
@@ -334,7 +334,7 @@ impl Programs {
 }
 
 /// One active table.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct TableInputs {
     pub air: usize,
     pub height: usize,

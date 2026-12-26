@@ -1,4 +1,4 @@
-"""Prove a DAG on one GPU, check reuse and verify the publication with a CPU-only CLI."""
+"""Prove a DAG on CUDA, check reuse and verify the publication with a CPU-only CLI."""
 
 import argparse
 import hashlib
@@ -39,6 +39,9 @@ def check(args, directory):
         env["VLEAN_GPU_EARLY_PUBLICATION"] = "1"
     if args.stream_links:
         env["VLEAN_GPU_STREAM_LINKS"] = "1"
+    if args.devices:
+        env.update(VLEAN_GPU_DIRECT="1", VLEAN_GPU_FAST_PLAN="1", VLEAN_GPU_DEVICES=str(args.devices))
+    team = "VLEAN_GPU_DEVICES" in env
     if args.check_traces:
         env["VLEAN_GPU_EXPAND"] = "1"
         env["VLEAN_CHECK_DEVICE_TRACE"] = "1"
@@ -80,6 +83,8 @@ def check(args, directory):
         proved = []
         waits = []
         early_links = []
+        dispatched = {}
+        teams = []
         for line in log.read_text().splitlines():
             if not line.startswith("{"):
                 continue
@@ -90,11 +95,19 @@ def check(args, directory):
                 openings.append(event["declarations"])
             if event.get("event") == "device_witness" and event["checked"]:
                 checked.append(event["index"])
+            if event.get("event") == "device_team":
+                teams.append(event)
+            if event.get("event") == "device_job":
+                index = event["index"]
+                require(team and fresh and index not in dispatched and ("kernel", index) in seen,
+                        f"Unexpected device job {event}")
+                dispatched[index] = event["device"]
             if event.get("event") == "stream_link":
                 index = event["index"]
                 require(args.stream and fresh and env.get("VLEAN_GPU_STREAM_LINKS") == "1"
                         and event["success"] and event["created"] and ("kernel", index) in seen
-                        and index == len(early_links) and ("link", index) not in seen,
+                        and (team or index == len(early_links)) and index not in early_links
+                        and ("link", index) not in seen,
                         f"Unexpected early Link {event}")
                 early_links.append(index)
                 created.add(expected["link", index])
@@ -110,7 +123,15 @@ def check(args, directory):
                 proved.append(key[1])
             seen.add(key)
             created.add(path)
-        if fresh and args.stream:
+        if fresh and args.stream and team:
+            require(len(teams) == 1 and len(teams[0]["devices"]) == int(env["VLEAN_GPU_DEVICES"])
+                    and teams[0]["batches"] == len(plan["batches"])
+                    and set(dispatched) == set(range(len(plan["batches"])))
+                    and set(dispatched.values()) <= set(teams[0]["devices"]),
+                    "Expected one device assignment per batch")
+            if env.get("VLEAN_GPU_STREAM_LINKS") == "1":
+                require(set(early_links) == set(dispatched), "Missing device Links")
+        elif fresh and args.stream:
             require(len(waits) == 1, "Missing or duplicate stream timing")
             timings = waits[0]
             require(timings["proved"] == len(proved)
@@ -187,6 +208,8 @@ def main():
                         help="Pass certificates to the prover while planning, then resume offline")
     parser.add_argument("--early-publication", action="store_true",
                         help="Resolve openings during kernel proving and compare to offline publication")
+    parser.add_argument("--devices", type=int,
+                        help="Dispatch direct witnesses to this many GPUs (requires --stream)")
     parser.add_argument("--stream-links", action="store_true",
                         help="Use idle kernel time for Links and check their reuse after sealing")
     parser.add_argument("--no-certificates", action="store_true",
@@ -197,6 +220,10 @@ def main():
                         help="Damage one proof in the fresh test directory and check recovery")
     parser.add_argument("--output", type=Path, help="Keep results in this new directory")
     args = parser.parse_args()
+    if args.devices is not None:
+        if not args.stream or args.devices < 1 or args.check_traces:
+            parser.error("--devices needs a positive count and --stream without --check-traces")
+        args.no_certificates = True
     if args.early_publication and not args.stream:
         parser.error("--early-publication requires --stream")
     if args.stream_links and not args.stream:

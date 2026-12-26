@@ -224,7 +224,7 @@ included the boundary in `trace`. The `prove` phase starts after synchronization
 
 Use `stream_proofs` to see whether the GPU worker is waiting on the planner. It reports the time to the first batch, the sum of waits between batches, the longest such gap and the final wait for the seal. These are elapsed times on the receiving thread, excluding time spent on early Links. Sample GPU activity separately to distinguish device work from host preparation and verification. For a streamed run with `--publish`, time the whole command from a prebuilt registry to include publication.
 
-With `--stream`, set `VLEAN_GPU_STREAM_LINKS=1` to use gaps between kernel
+In a single-device stream, set `VLEAN_GPU_STREAM_LINKS=1` to use gaps between kernel
 batches for Link proofs. The worker checks for a ready kernel before each
 Link. A kernel that arrives during a Link waits until it finishes. The
 worker verifies and caches each early proof, then checks it again against
@@ -241,6 +241,51 @@ to check this path.
 
 ## Multiple devices
 
+### Stream a direct plan to several GPUs
+
+On Linux, build with `cuda-recursion` and set `VLEAN_GPU_DEVICES` to the
+number of GPUs to use. The coordinator uses the first N numeric entries
+of `CUDA_VISIBLE_DEVICES`, or ordinals starting at zero if it is unset.
+The device budget applies to each GPU. Use a value that the smallest
+device can sustain. The host budget is shared.
+
+```sh
+CUDA_VISIBLE_DEVICES=0,1,2,3 VLEAN_GPU_DEVICES=4 \
+  VLEAN_GPU_FAST_PLAN=1 VLEAN_GPU_DIRECT=1 VLEAN_GPU_DAG_SIZING=1 \
+  VLEAN_GPU_PLAN_JOBS=4 VLEAN_GPU_STREAM_LINKS=1 \
+  RAYON_NUM_THREADS=32 VLEAN_GPU_DEVICE_THREADS=8 \
+  target/release/vlean-cuda-worker "$out/work" \
+    --stream "$out/input.vreg" "$export" "$device_mib" "$host_mib" \
+    --no-certificates --publish "$out/result.vlean"
+```
+
+One planner admits batches in export order. Each GPU has a separate process
+and takes the next batch when it is free. The coordinator sends the packed
+witness over a private Unix socket. It charges the worker estimate plus
+the bulk transfer until the child releases its inputs. Leave additional
+memory for the keys, CUDA contexts, export, recorder and early publication.
+Set `VLEAN_GPU_DEVICE_THREADS` to budget Rayon threads per child. It
+defaults to the coordinator's pool size.
+
+With `VLEAN_GPU_STREAM_LINKS=1`, each child also proves the corresponding
+Link after each K job. Otherwise the first GPU does all Links after the
+stream. The coordinator checks the sealed plan and all cached Links,
+runs the Joins on the first GPU and authenticates the publication.
+Job logs may interleave. Match them by stage and batch index. The
+`device_job` event identifies the GPU, transfer time and elapsed time
+through optional Link completion. The `device_team` event reports the
+total handoff time including waits for a free worker or host memory.
+
+This mode requires direct lowering and device expansion. For differential
+trace checks use the ordinary single-device path. Leave `VLEAN_GPU_DEVICES`
+unset for that path. Setting it to 1 measures the cost of the same
+interprocess transfer used with multiple devices.
+
+Run `python3 scripts/check-cuda-prover.py --stream --stream-links --devices 4`
+to check dispatch, offline reuse and strict verification on four GPUs.
+
+### Shard a sealed plan
+
 Use the shard launcher on a sealed plan. Each worker sees one device from process startup. This example allows four concurrent 46,080 MiB worker reservations. Set the total to fit the host, including any container limits. Budget Rayon threads per worker.
 
 ```sh
@@ -250,4 +295,4 @@ RAYON_NUM_THREADS=16 python3 scripts/prove-cuda-shards.py "$out/work" \
 
 The launcher holds the parent lock, hard-links inputs into separate shard directories and collects verified K proofs. Each distinct proof key is assigned in descending order of padded cell count to the least loaded shard. Duplicate keys stay together. The launcher reports estimated cells per shard. Rebuild the worker and update the launcher together so they agree on assignments. Recursion runs on the first device after collection. The `cuda` feature alone supports K proofs. Use `cuda-recursion` for `--recursive`.
 
-To exercise the same workflow on one card, pass `--devices 0 --shards 4`. This was tested on a single 5090, including a second run with identical proof hashes. Concurrent physical devices have not been benchmarked.
+To exercise the same workflow on one card, pass `--devices 0 --shards 4`. This was tested on a single 5090, including a second run with identical proof hashes. The [physical GPU measurements](../../docs/gpu-proving.md) use the streaming coordinator above.
