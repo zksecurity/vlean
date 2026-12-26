@@ -663,15 +663,15 @@ impl Witness {
         Ok(state)
     }
 
-    /// The rows of the rules without [`needs_context`], in certificate order.
+    /// The rows of the rules without [`needs_context`], in certificate order. The rows of
+    /// `wave` rules at a time exist twice while they are appended.
     fn plain_rules(
         &mut self,
         rules: &[vlean_cert::RuleInstance],
         hashes: &Hashes<'_>,
+        wave: usize,
     ) -> Result<()> {
-        // Bounds the rows that exist twice while they are appended.
-        const WAVE: usize = 128 * super::RULE_CHUNK;
-        for wave in rules.chunks(WAVE) {
+        for wave in rules.chunks(wave) {
             let parts: Vec<Result<FxHashMap<Key, Rows>>> = wave
                 .par_chunks(super::RULE_CHUNK)
                 .map(|rules| {
@@ -702,7 +702,9 @@ impl Witness {
         let mut names = Vec::new();
         let mut family_names = Vec::new();
         let mut spans = BTreeSet::new();
-        self.plain_rules(&cert.rules, hashes)?;
+        // A few chunks per thread keep the threads busy without holding many rows twice.
+        let wave = (3 * current_num_threads()).min(64) * super::RULE_CHUNK;
+        self.plain_rules(&cert.rules, hashes, wave)?;
         let context: Vec<_> = cert
             .rules
             .par_iter()
@@ -1898,7 +1900,9 @@ mod tests {
         };
         let hashes = Hashes::build(&cert)?;
         let names = ["left", "right", "admission-span"];
-        let count = 3 * super::super::RULE_CHUNK + 5;
+        // One full wave of two chunks, then a wave of a full and a partial chunk.
+        let wave = 2 * super::super::RULE_CHUNK;
+        let count = wave + super::super::RULE_CHUNK + 5;
         let rules: Vec<_> = (0..count)
             .map(|i| vlean_cert::RuleInstance {
                 rule: names[i % names.len()].into(),
@@ -1907,7 +1911,7 @@ mod tests {
             })
             .collect();
         let mut witness = Witness::default();
-        witness.plain_rules(&rules, &hashes)?;
+        witness.plain_rules(&rules, &hashes, wave)?;
         assert_eq!(witness.rows.len(), 2);
         for (start, name) in names[..2].iter().enumerate() {
             let rows = &witness.rows[&Key::from(*name)];
