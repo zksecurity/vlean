@@ -34,7 +34,7 @@ fn subtree<T>(
     Ok(())
 }
 
-fn records(plan: &Plan, layout: &Layout, export: &Export, proof: &[u8]) -> Result<Vec<Record>> {
+fn records(plan: &Plan, layout: &Layout, export: &Export) -> Result<Vec<Record>> {
     ensure!(
         layout.len() == plan.batches.len() && layout.iter().all(|batch| !batch.is_empty()),
         "layout differs from the plan"
@@ -81,13 +81,39 @@ fn records(plan: &Plan, layout: &Layout, export: &Export, proof: &[u8]) -> Resul
         &mut |entries: &Vec<Entry>, out: &mut Vec<Record>| subtree(entries, &mut leaf, out),
         &mut out,
     )?;
-    out.push(Record::proof(proof));
     Ok(out)
 }
 
 /// Write the publication of a proved plan. The final proof is verified under locally generated
 /// keys before the file is created.
 pub fn publish(dir: &Path, export: &Path, output: &Path) -> Result<()> {
+    let (path, records) = prepare(dir, export, output)?;
+    finish(&path, records, output)
+}
+
+/// Resolve the declarations on a host thread while the caller proves the recursive tree.
+/// Only a successful callback can publish. The final proof is authenticated as in [`publish`].
+pub fn publish_during_recursion(
+    dir: &Path,
+    export: &Path,
+    output: &Path,
+    recurse: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    let (path, records) = std::thread::scope(|scope| {
+        let prepare = std::thread::Builder::new()
+            .stack_size(crate::STACK)
+            .spawn_scoped(scope, || prepare(dir, export, output))?;
+        let result = recurse();
+        let prepared = prepare
+            .join()
+            .map_err(|_| eyre::eyre!("publication thread panicked"))?;
+        result?;
+        prepared
+    })?;
+    finish(&path, records, output)
+}
+
+fn prepare(dir: &Path, export: &Path, output: &Path) -> Result<(std::path::PathBuf, Vec<Record>)> {
     ensure!(
         output.symlink_metadata().is_err(),
         "output {} already exists",
@@ -96,7 +122,6 @@ pub fn publish(dir: &Path, export: &Path, output: &Path) -> Result<()> {
     let plan = Plan::load(dir)?;
     let layout: Layout = files::load_json(&dir.join("layout.json"), &plan.layout)?;
     let path = plan.node_proof(dir, plan.nodes.len() - 1);
-    let proof = fs::read(&path).wrap_err_with(|| format!("read final proof {}", path.display()))?;
     let context = || format!("read export {}", export.display());
     let mut hash = Sha256::new();
     std::io::copy(&mut File::open(export).wrap_err_with(context)?, &mut hash)?;
@@ -105,7 +130,17 @@ pub fn publish(dir: &Path, export: &Path, output: &Path) -> Result<()> {
         "the plan was made from another export"
     );
     let export = Export::read(BufReader::new(File::open(export)?)).wrap_err_with(context)?;
-    let document = Document::from_records(records(&plan, &layout, &export, &proof)?)?;
+    Ok((path, records(&plan, &layout, &export)?))
+}
+
+fn finish(path: &Path, mut records: Vec<Record>, output: &Path) -> Result<()> {
+    let proof = fs::read(path).wrap_err_with(|| format!("read final proof {}", path.display()))?;
+    records.push(Record::proof(&proof));
+    let declarations = records
+        .iter()
+        .filter(|r| matches!(r, Record::Leaf { .. }))
+        .count();
+    let document = Document::from_records(records)?;
     Verifier::local()?
         .authenticate(&document)
         .wrap_err("verify the final proof")?;
@@ -113,7 +148,7 @@ pub fn publish(dir: &Path, export: &Path, output: &Path) -> Result<()> {
     println!(
         "{}",
         json!({"event": "publication", "output": output, "root": document.after,
-            "declarations": layout.iter().map(Vec::len).sum::<usize>()})
+            "declarations": declarations})
     );
     Ok(())
 }

@@ -30,6 +30,7 @@ def check(args, directory):
     work = directory / "work"
     registry = directory / "input.vreg"
     publication = directory / "result.vlean"
+    streamed = directory / "streamed.vlean"
     claim = directory / "result.vclaim"
     subprocess.run([args.recorder, args.export, registry, "4",
                     "--partition-size", args.partition_size], check=True)
@@ -41,7 +42,8 @@ def check(args, directory):
         with (directory / "prove.log").open("w") as log:
             subprocess.run([args.worker, work, "--stream", registry, args.export,
                             str(args.device_mib), str(args.host_mib),
-                            *(["--no-certificates"] if args.no_certificates else [])],
+                            *(["--no-certificates"] if args.no_certificates else []),
+                            "--publish", streamed],
                            check=True, stdout=log, env=env)
     else:
         subprocess.run([args.planner, "plan", "--registry", registry, "--export", args.export,
@@ -116,6 +118,9 @@ def check(args, directory):
     output = subprocess.check_output([args.planner, "publish", "--plan", work, "--export",
                                       args.export, "--output", publication], text=True)
     published = json.loads(output.splitlines()[-1])
+    if args.stream:
+        require(streamed.read_bytes() == publication.read_bytes(),
+                "The streamed and standalone publications differ")
     address = subprocess.check_output(
         [args.cli, "hash", args.name, "--export", args.export], text=True,
     ).strip()

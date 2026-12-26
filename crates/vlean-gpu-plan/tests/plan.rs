@@ -3,7 +3,7 @@ use std::{
     fs::{self, File},
     path::{Path, PathBuf},
 };
-use vlean_gpu_plan::{digest, plan, publish, Budget, Plan, STACK};
+use vlean_gpu_plan::{digest, plan, publish, publish_during_recursion, Budget, Plan, STACK};
 use vlean_hash as h;
 use vlean_record::Recorder;
 
@@ -206,7 +206,16 @@ fn changed_files_are_rejected() -> Result<()> {
         };
         refuse("final proof");
         fs::create_dir(dir.join("joins"))?;
-        fs::write(plan.node_proof(&dir, 1), b"not a proof")?;
+        // The combined path must wait for successful recursion before reading the proof.
+        let failed = publish_during_recursion(&dir, &export, &out, || {
+            fs::write(plan.node_proof(&dir, 1), b"not a proof")?;
+            eyre::bail!("recursion failed")
+        });
+        assert_eq!(error(failed).as_deref(), Some("recursion failed"));
+        assert!(!out.exists());
+        let invalid = publish_during_recursion(&dir, &export, &out, || Ok(()));
+        assert!(error(invalid).unwrap().contains("verify the final proof"));
+        assert!(!out.exists());
         refuse("verify the final proof");
         Ok(())
     })

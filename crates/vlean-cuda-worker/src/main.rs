@@ -291,6 +291,7 @@ impl Device {
 struct Stream {
     certificates: vlean_gpu_plan::Certificates,
     previous: Option<PathBuf>,
+    publication: Option<PathBuf>,
     registry: PathBuf,
     export: PathBuf,
     budget: vlean_gpu_plan::Budget,
@@ -351,10 +352,10 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool, stream: Option<Strea
         expander: expander.as_ref(),
     };
     let setup_seconds = start.elapsed().as_secs_f64();
-    let run = if let Some(inputs) = stream {
+    let run = if let Some(inputs) = &stream {
         let run = KernelRun::stream(
             work,
-            &inputs,
+            inputs,
             &keys,
             check,
             |index, traces, timings, uploaded| {
@@ -401,7 +402,18 @@ fn run(work: &Path, shard: (usize, usize), recursive: bool, stream: Option<Strea
         drop(generators);
         drop(keys);
         drop((expander, device));
-        prove_recursion(&run, peak)?;
+        if let Some(Stream {
+            publication: Some(output),
+            export,
+            ..
+        }) = &stream
+        {
+            vlean_gpu_plan::publish_during_recursion(work, export, output, || {
+                prove_recursion(&run, peak)
+            })?;
+        } else {
+            prove_recursion(&run, peak)?;
+        }
     }
     Ok(())
 }
@@ -428,7 +440,7 @@ type Command = (PathBuf, (usize, usize), bool, Option<Stream>);
 fn parse(args: &[std::ffi::OsString]) -> Result<Command> {
     let usage = concat!(
         "usage: vlean-cuda-worker WORK_DIR [--shard I/N | --recursive | ",
-        "--stream REGISTRY EXPORT DEVICE_MIB HOST_MIB [--no-certificates] [--reuse OLD_DIR]]"
+        "--stream REGISTRY EXPORT DEVICE_MIB HOST_MIB [--no-certificates] [--reuse OLD_DIR] [--publish OUTPUT]]"
     );
     let command = match args {
         [work, flag, registry, export, device, host, rest @ ..] if flag == "--stream" => {
@@ -437,6 +449,14 @@ fn parse(args: &[std::ffi::OsString]) -> Result<Command> {
                     (vlean_gpu_plan::Certificates::Memory, tail)
                 }
                 _ => (vlean_gpu_plan::Certificates::Persist, rest),
+            };
+            let (publication, rest) = match rest {
+                [head @ .., flag, path] if flag == "--publish" => {
+                    let output = PathBuf::from(path);
+                    ensure!(!output.try_exists()?, "publication already exists");
+                    (Some(output), head)
+                }
+                _ => (None, rest),
             };
             let previous = match rest {
                 [] => None,
@@ -465,6 +485,7 @@ fn parse(args: &[std::ffi::OsString]) -> Result<Command> {
                 Some(Stream {
                     certificates,
                     previous,
+                    publication,
                     registry: registry.into(),
                     export: export.into(),
                     budget,
