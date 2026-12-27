@@ -620,8 +620,9 @@ On GitHub Actions, `--quick` downloads the upstream Mathlib dependencies of
 `Mathlib.MeasureTheory.Measure.ProbabilityMeasure` into a fresh directory.
 The verifier checks a SHA-256 pin over the sorted archive names and contents
 before unpacking. Missing or changed archives fail the job. No vLean builds
-are restored. CI builds the proofs in parallel, then runs the final key
-checks one at a time to limit peak memory. Local runs use Lake's usual build.
+are restored. CI builds the dependencies in parallel, then runs the final
+key checks, recursive join examples and Rose literal witness one at a time
+to limit peak memory. Local runs use Lake's usual build.
 
 To review a new archive pin, use two clean checkouts of the pinned dependencies.
 In `fv/` of the first, run

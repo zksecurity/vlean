@@ -7327,11 +7327,12 @@ def main (args : List String) : IO Unit := do
 
 if args.quick:
     if hosted_quick:
-        # Keep the ordinary proofs parallel. Only the final key reductions
-        # need to run one at a time to fit in the hosted runner's memory.
-        subprocess.run(["lake", "build", "Proof.EndToEnd.Solution", "Proof.EndToEnd.Static.Decoded"],
-                       check=True)
-        subprocess.run(["lake", "build", e2e_solution], check=True,
+        # Build dependencies in parallel. Each of the two witness proofs and
+        # the final key reductions can use several GiB on its own.
+        subprocess.run(["lake", "build", "Proof.EndToEnd.Solution", "Proof.EndToEnd.Static.Decoded",
+                        "Proof.Families.NestedRoseLiteralTyping"], check=True)
+        subprocess.run(["lake", "build", e2e_solution, "Proof.J.Examples",
+                        "Proof.Families.NestedRoseLiteralPass"], check=True,
                        env={**os.environ, "LEAN_NUM_THREADS": "1"})
     # A build also passes with `sorry`: the axiom check covers every solution theorem as well.
     subprocess.run(["lake", "build"], check=True)
