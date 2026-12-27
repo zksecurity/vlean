@@ -353,6 +353,30 @@ while pending:
         if path not in e2e_inputs:
             pending.append(path)
 require(reviewed == e2e_files, f"Unused end-to-end reference files: {e2e_files - reviewed}")
+
+# GitHub's six-hour job limit includes the cold build of VCVio's dependencies.
+# Fetch only the upstream Mathlib closure used by its probability theory.
+# "get-" downloads without unpacking. Pin the complete archive set before any
+# of its code enters Lake's build tree. See README.md for the source rebuild.
+hosted_quick = args.quick and os.environ.get("GITHUB_ACTIONS") == "true"
+if hosted_quick:
+    with tempfile.TemporaryDirectory() as cache:
+        env = {**os.environ, "MATHLIB_CACHE_DIR": cache}
+        subprocess.run(["lake", "exe", "cache", "get-", "--cache-from=master",
+                        "Mathlib.MeasureTheory.Measure.ProbabilityMeasure"], env=env, check=True)
+        digest = hashlib.sha256()
+        archives = sorted(Path(cache).iterdir())
+        for archive in archives:
+            require(archive.is_file() and re.fullmatch(r"[0-9a-f]{16}\.ltar", archive.name),
+                    f"Unexpected Mathlib cache entry: {archive.name}")
+            digest.update(archive.name.encode("ascii") + b"\0")
+            digest.update(hashlib.sha256(archive.read_bytes()).digest())
+        require(digest.hexdigest() == "2a76512a7026dabd9982dcebd5b4c7245361ff8e13a9a20e3cd117bf922dc589",
+                "Incomplete or changed Mathlib archives. Check the release against a source build.")
+        print(f"Verified {len(archives)} pinned Mathlib archives", flush=True)
+        subprocess.run(["lake", "exe", "cache", "unpack"], env=env, check=True)
+    check_checkout()
+
 subprocess.run(["lake", "build", "Spec", "Proof.J.Generated", "Proof.L.Generated"], check=True)
 for flag, mode in [("--samples", []), ("--recursive-samples", ["--recursive"]),
                    ("--link-samples", ["--link"])]:
@@ -7302,6 +7326,13 @@ def main (args : List String) : IO Unit := do
 
 
 if args.quick:
+    if hosted_quick:
+        # Keep the ordinary proofs parallel. Only the final key reductions
+        # need to run one at a time to fit in the hosted runner's memory.
+        subprocess.run(["lake", "build", "Proof.EndToEnd.Solution", "Proof.EndToEnd.Static.Decoded"],
+                       check=True)
+        subprocess.run(["lake", "build", e2e_solution], check=True,
+                       env={**os.environ, "LEAN_NUM_THREADS": "1"})
     # A build also passes with `sorry`: the axiom check covers every solution theorem as well.
     subprocess.run(["lake", "build"], check=True)
     check_checkout()

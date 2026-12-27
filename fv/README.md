@@ -616,6 +616,23 @@ once on every change to the trusted text. The
 Rust test `cli_hash_matches_all_reserved_pins` hashes the same exports against
 the circuit's pin table.
 
+On GitHub Actions, `--quick` downloads the upstream Mathlib dependencies of
+`Mathlib.MeasureTheory.Measure.ProbabilityMeasure` into a fresh directory.
+The verifier checks a SHA-256 pin over the sorted archive names and contents
+before unpacking. Missing or changed archives fail the job. No vLean builds
+are restored. CI builds the proofs in parallel, then runs the final key
+checks one at a time to limit peak memory. Local runs use Lake's usual build.
+
+To review a new archive pin, use two clean checkouts of the pinned dependencies.
+In `fv/` of the first, run
+`CI=true lake build Mathlib.MeasureTheory.Measure.ProbabilityMeasure`.
+Mathlib uses `CI` when checking tactic suggestions, which can affect `.ilean` files.
+In the second, run the download and unpack steps from [verify.py](verify.py)
+and confirm that `lake build --no-build Mathlib.MeasureTheory.Measure.ProbabilityMeasure`
+succeeds. Compare each module's Lean, IR and C outputs byte for byte and
+compare the `depHash` and `outputs` fields of the Lake traces. The archive
+traces omit build logs.
+
 Read the trusted text in this order: `Spec/Rules/Term.lean`,
 `Environment.lean`, `JudgmentRules.lean`, `Judgments.lean`; then
 `Spec/Rules/Families.lean` and `Spec/TermAdmission/PointDeclarations.lean`;
