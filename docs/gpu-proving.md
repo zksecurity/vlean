@@ -255,25 +255,39 @@ Multiplying measured wall time by 5.67 billion divided by the summed batch row c
 ## Published examples
 
 The [Mathlib publication](../examples/mathlib/) and [original compact RH claim](../examples/riemann-hypothesis/)
-come from two consecutive runs on 26 December 2026. These are single measurements with fresh
-kernel proofs. The previous runs below used different batch layouts and have different roots.
+come from two consecutive runs on 26–27 December 2026 UTC at `f8deaed74`.
+Each started from the uncompressed export with an empty proof cache and a fresh
+registry. RH used the Mathlib publication from the first run.
+
+The circuit sources and production key pins match
+[#75 at `ac2aed39a`](https://github.com/zksecurity/vlean/pull/75).
+The nested block rule now exposes the root that commits to both the block
+structure and its interfaces. Literal slots must have empty axiom sets.
+These changes replace the kernel and Link keys. Both Join keys are unchanged.
+Use a verifier built with the new pins for these examples.
 
 | Run | New declarations | Partitions | K proofs | Links proved during K | Recording through publication |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Empty tree to full Mathlib, including Init and Std | 739,452 | 177 | 368 | 264 | 2,546.34 s |
-| Mathlib to original compact RH | 38,906 | 200 | 217 | 214 | 1,507.31 s |
+| Empty tree to full Mathlib, including Init and Std | 739,452 | 177 | 368 | 256 | 2,529.04 s |
+| Mathlib to original compact RH | 38,906 | 200 | 217 | 214 | 1,492.11 s |
 
-The two clocks total **1 h 07 min 34 s** before rounding the individual measurements.
+The two clocks total **1 h 07 min 01 s**.
 Each starts with the uncompressed export and includes import, recording, overlapping
 planning and proving, recursive aggregation, self-checks and publication. Provisioning,
 transfer, decompression, opening claims and independent verification are separate.
-After transfer, a local CPU aggregation joined the two publications in about 34 s so
+After transfer, a local CPU aggregation joined the two publications in 37.11 s so
 the compact RH claim can be checked from the empty root.
 
 The host had one RTX PRO 6000 Blackwell Workstation Edition (97,887 MiB, 600 W,
 driver 615.71.09), an EPYC 9654 with a quota of 92.16 logical CPUs, and 550 GiB
 of NVMe space. The instance rate including storage was $2.058/hour. The two
-production clocks cost about $2.32 at that rate, excluding network charges.
+production clocks cost about $2.30 at that rate, excluding network charges.
+
+The previous key took 2,546.34 s for Mathlib and 1,507.31 s for RH on the
+same machine with the same exports and settings. The new total was 0.8%
+lower. One measurement per key does not establish a performance change.
+Both publication roots stayed the same because the declarations and batch
+boundaries were unchanged.
 
 Both runs used 72 shared recording workers, four planning jobs, 28 Rayon threads,
 jemalloc and 32 MiB CUDA allocation pages.
@@ -283,9 +297,11 @@ partition and 97,700/345,088 MiB. Both used the streaming launcher with
 `--no-certificates`, direct DAG lowering, DAG sizing, fast planning, prefetch,
 early Link proving, retained import openings and early publication preparation.
 
-The fixed CPU CLI at `57d906b56` accepted 17 Mathlib addresses from the empty root
-with strict publication checking against the export. This took 951.12 s and ran
-alongside RH recording. Of the original compact export's 209,316 declarations,
+The CPU CLI at `f8deaed74` accepted 17 Mathlib addresses from the empty root
+with strict publication checking against the export. This took 943.63 s and ran
+alongside RH recording. An independent build of the CLI from `ac2aed39a`
+accepted the same 17 addresses and the standalone RH claim.
+Of the original compact export's 209,316 declarations,
 170,410 matched the new Mathlib tree. The remaining 38,906 were checked against
 the extension. The aggregated claim passed the archived RH challenge comparator
 from the empty root. Both checks allowed only `propext`, `Quot.sound` and

@@ -10,7 +10,7 @@ checkout already contains the full file, skip the first command.
 ```sh
 git lfs pull --include="examples/mathlib/Mathlib.vlean.gz"
 gzip -dc Mathlib.vlean.gz > Mathlib.vlean
-echo 'ea4364bb46c616b7fbb26a2caa37384071e9a76fe695b29dbf96529e3adfe925  Mathlib.vlean' | sha256sum -c -
+echo '824c86f34648309ad05ba443fb106603aa1e1b51bc412aecf544efe8258cec60  Mathlib.vlean' | sha256sum -c -
 ```
 
 Open one theorem and verify its address with the three permitted Lean axioms.
