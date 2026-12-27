@@ -1,7 +1,7 @@
 /-
 What a statement of the join layer means, and when a join may output one
 from its verified children (DESIGN §§7.1–7.3 and 10.7, docs/hashing.md
-§§1–3 and 7). The J0 challenge checks this relation over link children.
+§§1–3 and 7). The J0 proof checks this relation over link children.
 
 A digest is the list of its BabyBear limbs. The circuit interface fixes
 the length at eight limbs. The semantics here work at any length.
@@ -15,7 +15,7 @@ that transcript gives binding without assuming global injectivity.
 
 The layer's AIRs start their hashes from precomputed constants. `Setup.Logged`
 lists the setup hash facts that tie those constants to the transcript.
-`circuit_sound` in Proof.J0.Reference.Challenge states the connection between the
+`circuit_sound` in Proof.J0.Solution proves the connection between the
 exported circuit and `ValidJoin`.
 -/
 import Init

@@ -182,7 +182,7 @@ not circuit execution, hashing or batch verification.
 
 ## J0 circuit soundness
 
-The [J0 challenge](Proof/J0/Reference/Challenge.lean) starts with an extracted witness for
+The [J0 proof](Proof/J0/Solution.lean) starts with an extracted witness for
 the first join layer over link proofs. Its main results separate circuit
 execution from the cryptographic argument.
 
@@ -214,12 +214,12 @@ make no claim that the omitted verifier generated those inputs.
 
 Read [Join](Proof/J0/Reference/Join.lean) for the claim, [Boundary](Proof/J0/Reference/Boundary.lean)
 for the extraction assumptions and [Expr](Spec/Swirl/Expr.lean) for the
-interpreter. The [generated key export](Proof/J0/Reference/Generated.lean) and
-the J0 comparator reference live with the local proof. Neither the end-to-end
-game nor the admission rule imports them. The readable row layouts,
-message matching rules and inductions are in [Proof/J0](Proof/J0) and
-[Proof/Swirl](Proof/Swirl). The [solution](Proof/J0/Solution.lean) assembles
-the local results.
+interpreter. The [generated key export](Proof/J0/Reference/Generated.lean)
+and the two local definitions above are inputs to the production challenge.
+The readable row layouts, message matching rules and inductions are in
+[Proof/J0](Proof/J0) and [Proof/Swirl](Proof/Swirl). The theorem and axiom
+audit includes the four results above and the four witnesses. J0 has no
+separate comparator challenge.
 
 The interpreter checks shapes and height limits for all 45 AIRs. It evaluates
 each constraint and signed interaction on the eight local traces.
@@ -261,12 +261,8 @@ All verification modes regenerate the file byte for byte and
 layouts and all constraint values, bus messages and signed counts on 91
 frames with Rust. The accepting rows exercise all 136 interaction slots
 that can be enabled. AIR 2 forces the remaining slot's count to zero.
-Use the repository's pinned Rust and Lean toolchains.
-To check just this challenge with the shared link checks, run
-
-```sh
-python3 fv/verify.py --challenge j0
-```
+Run `python3 fv/verify.py --proof-side` for the shared link checks and
+the sandboxed theorem audit, including J0.
 
 ## Adaptive end-to-end soundness
 
@@ -556,13 +552,14 @@ a nontrivial budget. This remains open for the production system.
 
 ### Checking the end-to-end challenge
 
-The [challenge](Proof/EndToEnd/Reference/Challenge.lean) checks both
-`production_sound` and `production_sound_sum`. It fixes the production
-decoder, circuits, setup and encoder independently of the
+The [challenge](Proof/EndToEnd/Reference/Challenge.lean) asks for one
+theorem, `production_sound`. It fixes the production decoder, circuits,
+setup and encoder independently of the
 [solution](Proof/EndToEnd/Static/Validated.lean).
 The [comparator configuration](challenges/end-to-end.json) leaves no definition
 holes. The solution must prove that the decoder succeeds and that the resulting
-system satisfies both adaptive bounds, including the static validation proof.
+system satisfies the linear bound. The proof uses the sharper sum bound
+internally. The theorem audit checks `production_sound_sum` separately.
 
 From the repository root, run the shared link checks and this comparator with
 
@@ -579,11 +576,12 @@ builds the proof alone.
 ## Trusted and untrusted
 
 `fv/Spec` contains trusted definitions, including the admission rules,
-translation, reserved records and general adaptive game. Two challenges
-also use trusted sources under `fv/Proof`. The J0 comparator uses the four
-[J0 reference files](Proof/J0/Reference). The end-to-end comparator uses
+translation, reserved records and general adaptive game. There are two
+comparator challenges. [Term admission](challenges/term-admission.json)
+has nine theorems under `Spec`. [End-to-end soundness](challenges/end-to-end.json)
+has one theorem and also uses trusted sources under `fv/Proof`, including
 the [production reference](Proof/EndToEnd/Reference), the structured encoder,
-the J0 circuit definitions and reference data, the J and L exports, and
+the J0 circuit definitions and [reference data](Proof/J0/Reference), the J and L exports, and
 the K decoder, export, parameter slots and setup replay data. The import
 checks in [verify.py](verify.py) enumerate these inputs and reject unexpected
 dependencies, including imports of the solutions.

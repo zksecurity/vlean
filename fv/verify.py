@@ -228,21 +228,17 @@ require(all(p and Path(p).resolve() in allowed for p in src_path.split(os.pathse
 configs = {p: read_json(p) for p in challenge_paths}
 modules = {".".join(p.with_suffix("").parts): p for p in Path("Spec").rglob("*.lean")}
 j0_reference = Path("Proof/J0/Reference")
-j0_challenge = "Proof.J0.Reference.Challenge"
 e2e_challenge = "Proof.EndToEnd.Reference.Challenge"
 e2e_solution = "Proof.EndToEnd.Static.Validated"
-e2e_theorems = ["VLean.EndToEnd.production_sound", "VLean.EndToEnd.production_sound_sum"]
+e2e_theorems = ["VLean.EndToEnd.production_sound"]
 for path, cfg in configs.items():
     require(set(cfg) == {"challenge_module", "solution_module", "theorem_names", "permitted_axioms"},
             f"{path}: unexpected challenge configuration keys")
     module = cfg["challenge_module"]
-    if path.stem == "j0":
-        require(module == j0_challenge and cfg["solution_module"] == "Proof.J0.Solution",
-                "Unexpected J0 reference or solution")
-    elif path.stem == "end-to-end":
+    if path.stem == "end-to-end":
         require(module == e2e_challenge and cfg["solution_module"] == e2e_solution
                 and cfg["theorem_names"] == e2e_theorems,
-                "Expected the linear and sum bounds for production soundness")
+                "Expected the 124-bit linear bound for production soundness")
     else:
         require(module in modules, f"{path}: expected a module under Spec.")
     require(cfg["solution_module"].startswith("Proof."), f"{path}: solution_module must start with Proof.")
@@ -250,7 +246,6 @@ for path, cfg in configs.items():
             set(cfg["permitted_axioms"]) == {"propext", "Quot.sound", "Classical.choice"},
             f"{path}: unexpected permitted_axioms")
 covered = {cfg["challenge_module"] for cfg in configs.values()}
-require(j0_challenge in covered, "Missing J0 comparator check")
 require(e2e_challenge in covered, "Missing end-to-end comparator check")
 for module, source in modules.items():
     if source.name == "Challenge.lean":
@@ -258,7 +253,7 @@ for module, source in modules.items():
 
 require(all(p.resolve().is_relative_to(root / "Spec") for p in modules.values()),
         "Expected trusted sources under Spec/")
-pending = [modules[module] for module in sorted(covered - {j0_challenge, e2e_challenge})]
+pending = [modules[module] for module in sorted(covered - {e2e_challenge})]
 seen = set()
 
 def source_imports(source):
@@ -281,9 +276,9 @@ with ThreadPoolExecutor(max_workers=6) as executor:
         pending = [Path(line) for imports in executor.map(source_imports, frontier)
                    for line in imports]
 
-# Check the local J0 comparator independently. Its reference can see the same
-# four files, the SWIRL interpreter and Init. No Spec module can see J0.
-reference_files = {j0_reference / f"{name}.lean" for name in ("Challenge", "Boundary", "Join", "Generated")}
+# The production challenge uses these three J0 inputs. Keep their imports
+# restricted to each other, the SWIRL interpreter and Init.
+reference_files = {j0_reference / f"{name}.lean" for name in ("Boundary", "Join", "Generated")}
 require(set(j0_reference.rglob("*.lean")) == reference_files, "Unexpected J0 reference files")
 reference_imports = {root / path for path in reference_files} | {
     root / "Spec/Swirl/Expr.lean", toolchain / "src/lean/Init.lean"}
@@ -358,8 +353,7 @@ while pending:
         if path not in e2e_inputs:
             pending.append(path)
 require(reviewed == e2e_files, f"Unused end-to-end reference files: {e2e_files - reviewed}")
-subprocess.run(["lake", "build", "Spec", "+" + j0_challenge + ":olean",
-                "Proof.J.Generated", "Proof.L.Generated"], check=True)
+subprocess.run(["lake", "build", "Spec", "Proof.J.Generated", "Proof.L.Generated"], check=True)
 for flag, mode in [("--samples", []), ("--recursive-samples", ["--recursive"]),
                    ("--link-samples", ["--link"])]:
     samples = subprocess.check_output([*j0_export, "--", flag], cwd=root.parent)
@@ -6829,6 +6823,7 @@ def check_proof_theorems(extra, sandboxed):
         ],
         e2e_solution: [
             "VLean.EndToEnd.StaticChecks.validated",
+            "VLean.EndToEnd.production_sound_sum",
         ],
         "Proof.EndToEnd.Selection.Nested": [
             "VLean.EndToEnd.Selection.nested_replay",
@@ -6972,6 +6967,16 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.J.Examples": [
             "VLean.J.Examples.accepted_unary",
             "VLean.J.Examples.accepted_binary",
+        ],
+        "Proof.J0.Solution": [
+            "VLean.J0.verifier_lookups",
+            "VLean.J0.public_values",
+            "VLean.J0.circuit_sound",
+            "VLean.J0.soundness",
+            "VLean.J0.accepted_replace",
+            "VLean.J0.accepted_replace2",
+            "VLean.J0.accepted_rearrange",
+            "VLean.J0.accepted_opening",
         ],
         "Proof.J0.Game": [
             "VLean.J0.Encoding.mem_logOf",
