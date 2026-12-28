@@ -108,6 +108,8 @@ pub(super) struct Request {
     pub(super) index: usize,
     pub(super) units: Vec<usize>,
     pub(super) extended: bool,
+    pub(super) isolate_outliers: bool,
+    pub(super) whole_only: bool,
     #[cfg(debug_assertions)]
     pub(super) refill: bool,
 }
@@ -118,6 +120,8 @@ impl Request {
             index,
             units,
             extended: false,
+            isolate_outliers: false,
+            whole_only: false,
             #[cfg(debug_assertions)]
             refill: false,
         }
@@ -228,6 +232,19 @@ fn serve<R: IndexedReply>(
                                 unsafe { std::ptr::write_volatile(page.as_mut_ptr(), 1) };
                             }
                             eyre::bail!("recorder exceeded the expected OOM fixture limit");
+                        }
+                        0
+                    }
+                    "gate" => {
+                        let path = std::env::var_os("VLEAN_PLAN_TEST_WORKER_GATE")
+                            .ok_or_else(|| eyre::eyre!("missing recorder test gate"))?;
+                        let deadline = std::time::Instant::now() + Duration::from_secs(90);
+                        while !std::path::Path::new(&path).try_exists()? {
+                            eyre::ensure!(
+                                std::time::Instant::now() < deadline,
+                                "recorder test gate timed out"
+                            );
+                            std::thread::sleep(Duration::from_millis(25));
                         }
                         0
                     }
@@ -599,7 +616,7 @@ pub(super) fn memory_headroom_mib() -> Result<u64> {
     Ok(available_mib)
 }
 
-pub(super) fn storage_headroom(path: &Path) -> Option<u64> {
+pub(crate) fn storage_headroom(path: &Path) -> Option<u64> {
     use std::{ffi::CString, os::unix::ffi::OsStrExt};
     let path = CString::new(path.as_os_str().as_bytes()).ok()?;
     let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };

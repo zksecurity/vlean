@@ -3,8 +3,8 @@ use super::{
     load,
 };
 use crate::{
-    pieces, tree::Arena, Batch, Budget, ImportPath, Inventory, Manifest, Plan, ProofNode, Refusal,
-    Step,
+    pieces, tree::Arena, Batch, Budget, ImportPath, Inventory, LayoutPolicy, Manifest, Plan,
+    ProofNode, Refusal, Step,
 };
 use eyre::{ensure, OptionExt, Result};
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,8 @@ use vlean_hash as h;
 #[serde(deny_unknown_fields)]
 pub struct StoredPlan {
     pub(crate) budget: Budget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) layout: Option<LayoutPolicy>,
     #[serde(default)]
     pub(crate) estimated_singleton_rows: u64,
     pub manifest: Manifest,
@@ -77,6 +79,7 @@ impl StoredPlan {
             .collect();
         Self {
             budget: plan.budget,
+            layout: plan.layout,
             estimated_singleton_rows: plan.estimated_singleton_rows,
             manifest: plan.manifest.clone(),
             batches,
@@ -91,6 +94,9 @@ impl StoredPlan {
 
     pub(super) fn validate(&self) -> Result<()> {
         self.budget.validate()?;
+        if let Some(policy) = self.layout {
+            policy.validate(self.budget)?;
+        }
         let final_node = self
             .nodes
             .last()
@@ -128,6 +134,7 @@ impl StoredPlan {
 pub fn read_plan(run: &Path) -> Result<Plan> {
     let StoredPlan {
         budget,
+        layout,
         estimated_singleton_rows,
         manifest,
         batches,
@@ -153,6 +160,7 @@ pub fn read_plan(run: &Path) -> Result<Plan> {
         .enumerate()
         .map(|(i, (batch, id))| {
             let job: BatchJob = id.read(run)?;
+            job.check_layout(budget, layout)?;
             let link: LinkData<Vec<ImportPath>, Vec<Step>> = job.link.openings(run)?;
             ensure!(
                 batch.piece.is_some() == job.piece.is_some()
@@ -205,6 +213,7 @@ pub fn read_plan(run: &Path) -> Result<Plan> {
         .collect::<Result<_>>()?;
     Ok(Plan {
         budget,
+        layout,
         estimated_singleton_rows,
         manifest,
         batches,

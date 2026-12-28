@@ -20,7 +20,7 @@ use std::{
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use vlean_cert::{Certificate, Format};
+use vlean_cert::Certificate;
 use vlean_circuit::{Engine, SC};
 use vlean_hash as h;
 use vlean_hash::F;
@@ -28,18 +28,22 @@ use vlean_join::Vk;
 use vlean_prove::{JoinProver, KernelTraces, Mode};
 
 mod certificates;
+mod conditional;
 mod jobs;
 mod planning_memory;
 mod replay;
 mod scheduler;
+mod speculation;
 mod stored;
 pub use certificates::CertificateTimings;
 pub(crate) use certificates::{prune as prune_certificates, Candidates};
+pub(crate) use conditional::CONDITIONAL_DIRECTORY;
 pub(crate) use jobs::{archive_cut, check_cut_archive, BatchWriter, JoinFrontier};
 use jobs::{BatchJob, Id, JoinJob, LinkData};
 pub(crate) use planning_memory::{LeaseState, RecorderMemory, COORDINATOR_MIB};
-pub(crate) use replay::replay_prefix;
-pub(crate) use scheduler::link_mib;
+pub use replay::ReplayMismatch;
+pub(crate) use replay::{replay_prefix, StreamReplay, REPLAY_DIRECTORY};
+pub(crate) use scheduler::{kernel_mib, link_mib, KERNEL_MACHINE_MIB_ENV};
 pub use stored::{read_plan, StoredPlan};
 
 pub(crate) fn load(run: &Path) -> Result<StoredPlan> {
@@ -158,13 +162,6 @@ fn publish_file_to<T>(hint: &Path, write: impl FnOnce(File) -> Result<(PathBuf, 
     }
     result
 }
-pub(crate) fn read_cert(path: &Path) -> Result<Certificate> {
-    Ok(Certificate::read(
-        BufReader::new(vlean_verify::wire::open_input(path)?),
-        Format::Bincode,
-        certificates::CERTIFICATE_LIMIT,
-    )?)
-}
 fn check_cert(job: &BatchJob, c: &Certificate) -> Result<()> {
     let b = vlean_refcheck::check(c)?;
     if let Some(piece) = &job.piece {
@@ -190,28 +187,41 @@ fn check_cert(job: &BatchJob, c: &Certificate) -> Result<()> {
         "certificate import sequence"
     );
     ensure!(
-        c.rules.len() as u64 <= job.budget.rows,
+        c.rules.len() as u64 <= job.effective_budget()?.rows,
         "certificate exceeds row budget"
+    );
+    ensure!(
+        job.layout.is_none() || c.rules.len() as u64 == job.rows,
+        "certificate rows differ from the planned measurement"
     );
     Ok(())
 }
 fn measured_certificate(job: &BatchJob, run: &Path, path: &Path) -> Result<Certificate> {
     certificates::cache_directory_exists(&run.join("certificates"))?;
+    let budget = job.effective_budget()?;
     let cert = if let Some(piece) = &job.piece {
         piece.source.cached_certificate(path)
     } else {
-        certificates::read_ordinary(path, job.budget.rows, certificates::binding(run)?).inspect_err(
-            |_| {
-                // Force re-recording even if the damaged data has a matching
-                // byte checksum but cannot decode as the expected certificate.
-                let _ = certificates::remove_file(&path.with_extension("check"));
-            },
+        certificates::read_ordinary(
+            path,
+            budget.rows,
+            certificates::binding(run)?,
+            job.expected_rows(),
         )
+        .inspect_err(|_| {
+            // Force re-recording even if the damaged data has a matching
+            // byte checksum but cannot decode as the expected certificate.
+            let _ = certificates::remove_file(&path.with_extension("check"));
+        })
     }
     .wrap_err(CertificateFailure)?;
     ensure!(
-        cert.rules.len() as u64 <= job.budget.rows,
+        cert.rules.len() as u64 <= budget.rows,
         "certificate exceeds row budget"
+    );
+    ensure!(
+        job.layout.is_none() || cert.rules.len() as u64 == job.rows,
+        "certificate rows differ from the planned measurement"
     );
     Ok(cert)
 }
@@ -235,6 +245,17 @@ fn ensure_proof(
     timings: &Job,
     make: impl FnOnce() -> Result<Proof<SC>>,
 ) -> Result<bool> {
+    ensure_proof_bounded(dest, vk, check, timings, make, u64::MAX)
+}
+
+fn ensure_proof_bounded(
+    dest: &Path,
+    vk: &Vk,
+    check: impl Fn(&Proof<SC>) -> Result<()>,
+    timings: &Job,
+    make: impl FnOnce() -> Result<Proof<SC>>,
+    max_bytes: u64,
+) -> Result<bool> {
     if dest.exists() {
         let old = timings
             .measure("input_read", || proof(vk, dest))
@@ -247,8 +268,13 @@ fn ensure_proof(
     let p = make()?;
     timings.measure("self_verify", || check(&p))?;
     timings.measure("output_write", || {
+        let bytes = p.encode_to_vec()?;
+        ensure!(
+            bytes.len() as u64 <= max_bytes,
+            "proof exceeds staging allowance"
+        );
         publish(dest, |w| {
-            w.write_all(&p.encode_to_vec()?)?;
+            w.write_all(&bytes)?;
             Ok(())
         })
     })?;
@@ -363,7 +389,7 @@ fn kernel_traces(
         return Err(if error.is::<crate::select::ProofLimit>() {
             error.wrap_err(format!(
                 "K preflight failed for batch {batch}: run plan with a smaller --rows (a single \
-                 unit over the interaction bound cannot be proved)"
+                 unit over a verifier shape limit needs a split)"
             ))
         } else {
             error.wrap_err(format!(
@@ -380,14 +406,24 @@ fn kernel_traces(
 }
 
 impl BatchJob {
+    fn expected_rows(&self) -> Option<u64> {
+        self.layout.map(|_| self.rows)
+    }
+
     fn needs_extended_repair(&self) -> bool {
         self.extended_recording && self.indices.len() == 1 && self.piece.is_none()
     }
 
-    fn allows_scope(&self, stage: &str, descriptor_count: usize, mib: u64) -> bool {
+    fn allows_scope(
+        &self,
+        stage: &str,
+        descriptor_count: usize,
+        mib: u64,
+        budget: crate::Budget,
+    ) -> bool {
         !uses_plan_memory(stage)
             || mib > 0
-                && (mib <= self.budget.memory_mib
+                && (mib <= budget.memory_mib
                     || stage == "certificate"
                         && descriptor_count == 1
                         && self.needs_extended_repair())
@@ -401,10 +437,17 @@ impl BatchJob {
     }
 }
 
-fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job) -> Result<bool> {
+fn make_certificate(
+    src: &mut Source,
+    job: &BatchJob,
+    run: &Path,
+    record_rows: Option<u64>,
+    timings: &Job,
+) -> Result<bool> {
     let dest = job.certificate_path(run);
     certificates::cache_directory_exists(&run.join("certificates"))?;
     let binding = certificates::binding(run)?;
+    let budget = job.effective_budget()?;
     timings.measure("native_check", || {
         src.check_exports(&job.indices, job.source_exports.iter().copied())
     })?;
@@ -412,7 +455,7 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
         if let Some(piece) = &job.piece {
             piece.source.check_file(&dest).is_ok()
         } else {
-            certificates::matches_check(&dest, job.budget.rows, binding)
+            certificates::matches_check(&dest, budget.rows, binding, job.expected_rows())
         }
     });
     if cached {
@@ -422,18 +465,22 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
         timings.measure("input_read", || piece.source.certificate(run))?
     } else {
         timings.measure("native_check", || {
-            src.emit_recording(
-                &job.indices,
-                (job.indices.len() != 1)
-                    .then(|| job.budget.batch_recording_limit(job.indices.len())),
-                None,
-            )
+            let ordinary = crate::LayoutPolicy::ordinary(job.layout, job.budget);
+            let limit = ordinary.batch_recording_limit(job.indices.len());
+            let limit = if job.indices.len() > 1 {
+                Some(record_rows.map_or(limit, |rows| rows.min(limit)))
+            } else {
+                record_rows
+            };
+            src.emit_recording(&job.indices, limit, None)
         })?
     };
     timings.measure("native_check", || check_cert(job, &cert))?;
     timings.measure("output_write", || {
         if let Some(piece) = &job.piece {
             piece.source.install_certificate(run)
+        } else if job.layout.is_some() {
+            certificates::write_checked(&dest, &cert, binding).map(drop)
         } else {
             certificates::write(&dest, &cert, binding)
         }
@@ -442,79 +489,111 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
 }
 
 fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
-    let i = job.index;
     let (dest, certificate_path) = (job.kernel_path(run), job.certificate_path(run));
-    let k = vlean_circuit::KernelCircuit::new();
-    let e = Engine::new(app_params_with_100_bits_security(24));
-    let (pk, vk) = timings.measure("keygen", || k.keygen(&e));
-    let (a, b) = (digest(job.import_root)?, digest(job.export_root)?);
-    // The padded-cell check is part of the plan's admission policy. The
-    // execution scope independently caps the worker's actual memory use.
-    let budget = job.budget;
-    let shape = job.kernel_shape;
-    ensure_proof(
-        &dest,
-        &vk,
-        |x| {
-            ensure!(
-                x.public_values
-                    .get(vlean_circuit::IMPORTS_AIR)
-                    .is_some_and(|v| v == &a)
-                    && x.public_values
-                        .get(vlean_circuit::EXPORTS_AIR)
-                        .is_some_and(|v| v == &b),
-                "K public commitments"
-            );
-            stark(&vk, x).wrap_err(KernelFailure(i))
-        },
-        timings,
-        || {
-            let cert = timings.measure("input_read", || {
-                measured_certificate(&job, run, &certificate_path)
-            })?;
-            drop(job);
-            let ts = timings.measure("trace", || kernel_traces(&k, &vk, cert, budget, shape, i))?;
-            let directory = scope_directory().ok();
-            let memory = |file| {
-                directory
-                    .as_ref()
-                    .and_then(|path| fs::read_to_string(path.join(file)).ok())
-                    .and_then(|value| value.trim().parse::<u64>().ok())
-            };
-            println!(
-                "{}",
-                serde_json::json!({"event": "kernel_proving", "index": i,
-                    "trace_peak_bytes": memory("memory.peak"),
-                    "trace_current_bytes": memory("memory.current"),
-                })
-            );
-            if let Some(target) = std::env::var_os("VLEAN_KERNEL_PROVE_MIB") {
-                let target = target
-                    .to_str()
-                    .and_then(|n| n.parse::<u64>().ok())
-                    .filter(|&n| n > 0 && n <= budget.memory_mib)
-                    .ok_or_eyre("invalid kernel proving reservation")?;
-                // The verified hard limit is the grant. The existing
-                // parent-death signal also covers this waiting phase.
-                let directory = directory.as_ref().ok_or_eyre("missing kernel scope")?;
-                let max = directory.join("memory.max");
-                loop {
-                    let bytes: u64 = fs::read_to_string(&max)?.trim().parse()?;
-                    ensure!(
-                        bytes <= target << 20,
-                        "kernel scope exceeds proving reservation"
-                    );
-                    if bytes == target << 20 {
-                        break;
+    let proof = KernelProof {
+        roots: [job.import_root, job.export_root],
+        budget: job.effective_budget()?,
+        shape: job.kernel_shape,
+        verifier: None,
+        max_bytes: u64::MAX,
+    };
+    proof.prove(&dest, job.index, timings, move || {
+        measured_certificate(&job, run, &certificate_path)
+    })
+}
+
+struct KernelProof {
+    roots: [crate::Words; 2],
+    budget: crate::Budget,
+    shape: Option<crate::cut::KernelShape>,
+    verifier: Option<crate::Words>,
+    max_bytes: u64,
+}
+
+impl KernelProof {
+    fn prove(
+        self,
+        dest: &Path,
+        i: usize,
+        timings: &Job,
+        certificate: impl FnOnce() -> Result<Certificate>,
+    ) -> Result<bool> {
+        let k = vlean_circuit::KernelCircuit::new();
+        let e = Engine::new(app_params_with_100_bits_security(24));
+        let (pk, vk) = timings.measure("keygen", || k.keygen(&e));
+        ensure!(
+            self.verifier
+                .is_none_or(|pin| pin == h::to_u32s(&vk.pre_hash)),
+            "different kernel verifying key"
+        );
+        let [a, b] = [digest(self.roots[0])?, digest(self.roots[1])?];
+        // The padded-cell check is part of the plan's admission policy. The
+        // execution scope independently caps the worker's actual memory use.
+        let budget = self.budget;
+        let shape = self.shape;
+        ensure_proof_bounded(
+            dest,
+            &vk,
+            |x| {
+                ensure!(
+                    x.public_values
+                        .get(vlean_circuit::IMPORTS_AIR)
+                        .is_some_and(|v| v == &a)
+                        && x.public_values
+                            .get(vlean_circuit::EXPORTS_AIR)
+                            .is_some_and(|v| v == &b),
+                    "K public commitments"
+                );
+                stark(&vk, x).wrap_err(KernelFailure(i))
+            },
+            timings,
+            || {
+                let cert = timings.measure("input_read", certificate)?;
+                let ts =
+                    timings.measure("trace", || kernel_traces(&k, &vk, cert, budget, shape, i))?;
+                let directory = scope_directory().ok();
+                let memory = |file| {
+                    directory
+                        .as_ref()
+                        .and_then(|path| fs::read_to_string(path.join(file)).ok())
+                        .and_then(|value| value.trim().parse::<u64>().ok())
+                };
+                println!(
+                    "{}",
+                    serde_json::json!({"event": "kernel_proving", "index": i,
+                        "trace_peak_bytes": memory("memory.peak"),
+                        "trace_current_bytes": memory("memory.current"),
+                    })
+                );
+                if let Some(target) = std::env::var_os("VLEAN_KERNEL_PROVE_MIB") {
+                    let target = target
+                        .to_str()
+                        .and_then(|n| n.parse::<u64>().ok())
+                        .filter(|&n| n > 0 && n <= budget.memory_mib)
+                        .ok_or_eyre("invalid kernel proving reservation")?;
+                    // The verified hard limit is the grant. The existing
+                    // parent-death signal also covers this waiting phase.
+                    let directory = directory.as_ref().ok_or_eyre("missing kernel scope")?;
+                    let max = directory.join("memory.max");
+                    loop {
+                        let bytes: u64 = fs::read_to_string(&max)?.trim().parse()?;
+                        ensure!(
+                            bytes <= target << 20,
+                            "kernel scope exceeds proving reservation"
+                        );
+                        if bytes == target << 20 {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(25));
                     }
-                    std::thread::sleep(Duration::from_millis(25));
                 }
-            }
-            timings.measure("prove", || {
-                vlean_prove::prove_owned(&e, &pk, ts).wrap_err(KernelFailure(i))
-            })
-        },
-    )
+                timings.measure("prove", || {
+                    vlean_prove::prove_owned(&e, &pk, ts).wrap_err(KernelFailure(i))
+                })
+            },
+            self.max_bytes,
+        )
+    }
 }
 
 fn preview_path(run: &Path, layer: u8, before: crate::Words, after: crate::Words) -> PathBuf {
@@ -662,10 +741,19 @@ fn worker(
     if stage == "rearrange" {
         return crate::rearrange::worker(run, timings);
     }
+    let binding = if uses_plan_memory(stage) || stage == "link" {
+        crate::workflow::read_binding(run)?
+    } else {
+        None
+    };
     let load_batch = |id: &String| -> Result<BatchJob> {
         let job: BatchJob = timings.measure("descriptor_read", || Id(id.clone()).read(run))?;
+        let (ceiling, layout) = binding.as_ref().map_or((job.budget, job.layout), |config| {
+            (config.ceiling(), config.layout)
+        });
+        let budget = job.check_layout(ceiling, layout)?;
         ensure!(
-            job.allows_scope(stage, ids.len(), mib),
+            job.allows_scope(stage, ids.len(), mib, budget),
             "scope memory limit exceeds the plan budget or is zero"
         );
         ensure!(
@@ -691,13 +779,20 @@ fn worker(
                 stage == "certificates" || job.index == i,
                 "certificate job index"
             );
-            created |= make_certificate(&mut source, &job, run, timings)
-                .wrap_err_with(|| format!("certificate batch {}", job.index))?;
+            created |= make_certificate(
+                &mut source,
+                &job,
+                run,
+                binding.as_ref().and_then(|config| config.record_rows),
+                timings,
+            )
+            .wrap_err_with(|| format!("certificate batch {}", job.index))?;
         }
         return Ok(created);
     }
     ensure!(ids.len() == 1, "expected one job descriptor");
     match stage {
+        conditional::STAGE => conditional::worker(run, i, mib, &Id(ids[0].clone()), timings),
         "kernel" | "link" => {
             let job = load_batch(&ids[0])?;
             ensure!(job.index == i, "batch job index");
@@ -746,6 +841,9 @@ pub(crate) fn lock_run(run: &Path) -> Result<File> {
             fs::remove_file(entry.path())?;
         }
     }
+    if let Err(error) = conditional::clear(run) {
+        eprintln!("cannot clear conditional kernel scratch: {error:#}");
+    }
     Ok(lock)
 }
 
@@ -779,10 +877,14 @@ impl StoredPlan {
         );
         for (index, (id, info)) in self.jobs.batches.iter().zip(&self.batches).enumerate() {
             let descriptor: BatchJob = id.read(run)?;
+            descriptor.check_layout(self.budget, self.layout)?;
             ensure!(
                 descriptor.index == index
                     && descriptor.rows == info.rows
-                    && descriptor.estimate_mib == info.estimate_mib,
+                    && descriptor.estimate_mib == info.estimate_mib
+                    && descriptor.indices == info.indices
+                    && descriptor.kernel_shape == info.kernel_shape
+                    && descriptor.piece.is_some() == info.piece.is_some(),
                 "batch descriptor cost differs at {index}"
             );
         }
@@ -956,6 +1058,7 @@ impl std::error::Error for KernelFailure {}
 pub const KERNEL_FAILURE_EXIT: u8 = 71;
 const SCOPE_OOM_EXIT: u8 = 72;
 pub const CERTIFICATE_FAILURE_EXIT: u8 = 73;
+pub const REPLAY_MISMATCH_EXIT: u8 = 74;
 
 #[derive(Debug)]
 pub struct CertificateFailure;
@@ -1252,6 +1355,12 @@ impl<'a> Scopes<'a> {
         jobs: &[Id],
     ) -> Result<()> {
         let (mut cmd, unit) = self.command(kind, i, mib, batch_mib, threads, jobs)?;
+        if matches!(kind, "plan" | "recover-plan") {
+            cmd.env(
+                KERNEL_MACHINE_MIB_ENV,
+                self.layout_capacity_mib()?.to_string(),
+            );
+        }
         cmd.stdout(std::process::Stdio::from(std::io::stderr()));
         if kind == "kernel" {
             cmd.stderr(std::process::Stdio::piped());
@@ -1336,6 +1445,7 @@ impl<'a> Scopes<'a> {
             cmd.env("RAYON_NUM_THREADS", threads.to_string());
         }
         cmd.env_remove("VLEAN_KERNEL_PROVE_MIB")
+            .env_remove(KERNEL_MACHINE_MIB_ENV)
             .env_remove(replay::REPLAY_ENV)
             .env("VLEAN_WORKER_PARENT", parent.to_string())
             .args([
@@ -1368,16 +1478,17 @@ impl<'a> Scopes<'a> {
     pub(crate) fn retry_kernel(&self, plan: &StoredPlan, i: usize) -> Result<()> {
         self.check_interrupted()?;
         let batch = &plan.batches[i];
+        let descriptor: BatchJob = plan.jobs.batches[i].read(self.run)?;
+        let budget = descriptor.check_layout(plan.budget, plan.layout)?;
         if batch.piece.is_none() {
             certificates::cache_directory_exists(&self.run.join("certificates"))?;
             let dest = certificate_path(self.run, &batch.key);
             certificates::remove_file(&dest)?;
             certificates::remove_file(&dest.with_extension("check"))?;
-            let descriptor: BatchJob = plan.jobs.batches[i].read(self.run)?;
             self.launch_jobs(
                 "certificate",
                 i,
-                self.certificate_repair_mib(&descriptor, plan.budget)?,
+                self.certificate_repair_mib(&descriptor)?,
                 None,
                 None,
                 plan.batch_job(i),
@@ -1386,7 +1497,7 @@ impl<'a> Scopes<'a> {
         self.launch_jobs(
             "kernel",
             i,
-            plan.budget.memory_mib,
+            budget.memory_mib.min(self.kernel_capacity_mib()?),
             Some(plan.batches[i].estimate_mib),
             None,
             plan.batch_job(i),
@@ -1400,6 +1511,9 @@ fn check_worker_status(
     status: std::process::ExitStatus,
     diagnostic: &str,
 ) -> Result<()> {
+    if kind == "plan" && status.code() == Some(i32::from(REPLAY_MISMATCH_EXIT)) {
+        return Err(eyre!("{kind} worker {i}: {status} {diagnostic}")).wrap_err(ReplayMismatch);
+    }
     if kind == "kernel" && status.code() == Some(i32::from(KERNEL_FAILURE_EXIT)) {
         return Err(eyre!("{kind} worker {i}: {status} {diagnostic}")).wrap_err(KernelFailure(i));
     }
@@ -1538,6 +1652,83 @@ mod cut_plan {
         assert_eq!(err.downcast_ref::<KernelFailure>().unwrap().0, 7);
         let err = kernel_traces(&k, &vk, cert, budget, None, 7).expect_err("memory preflight");
         assert!(!err.is::<KernelFailure>() && err.to_string().contains("--memory-mib"));
+        Ok(())
+    }
+
+    #[test]
+    fn promoted_certificate_repairs_with_the_bound_recording_limit() -> Result<()> {
+        let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/IdProof.ndjson");
+        let run = std::env::temp_dir().join(format!("vlean-whole-repair-{}", std::process::id()));
+        fs::create_dir(&run)?;
+        let ceiling = Budget {
+            rows: 250,
+            memory_mib: 4096,
+        };
+        let layout = crate::LayoutPolicy::new(ceiling, Some(12), Some(2048))?;
+        let binding = |record_rows| {
+            publish(&run.join("binding.json"), |w| {
+                Ok(serde_json::to_writer(
+                    w,
+                    &serde_json::json!({
+                        "software": "fixture",
+                        "export": "fixture",
+                        "initial": vlean_verify::wire::Hex::empty(),
+                        "rows": ceiling.rows,
+                        "memory_mib": ceiling.memory_mib,
+                        "record_rows": record_rows,
+                        "layout": layout,
+                    }),
+                )?)
+            })
+        };
+        binding(250)?;
+        let selection = Selection {
+            layout,
+            record_rows: Some(250),
+            ..Selection::default()
+        };
+        unsafe {
+            crate::plan_selected_in(
+                &input,
+                &run,
+                &crate::Coverage::default(),
+                ceiling,
+                crate::Mode::Strict,
+                None,
+                &selection,
+                None,
+            )?;
+        }
+        let plan = load(&run)?;
+        let id = plan.jobs.batches[0].clone();
+        let job: BatchJob = id.read(&run)?;
+        assert_eq!(job.tier, Some(crate::select::LayoutTier::Ceiling));
+        let path = job.certificate_path(&run);
+        fs::write(&path, b"damaged")?;
+        assert!(measured_certificate(&job, &run, &path)
+            .err()
+            .unwrap()
+            .is::<CertificateFailure>());
+        let repair = || {
+            worker(
+                &input,
+                &run,
+                "certificate",
+                0,
+                ceiling.memory_mib,
+                std::slice::from_ref(&id.0),
+                &Job::start(),
+            )
+        };
+        binding(1)?;
+        assert!(repair().unwrap_err().is::<crate::select::BudgetLimit>());
+        binding(250)?;
+        assert!(repair()?);
+        assert!(!repair()?);
+        let cert = measured_certificate(&job, &run, &path)?;
+        assert_eq!(cert.rules.len() as u64, job.rows);
+        check_cert(&job, &cert)?;
+        fs::remove_dir_all(run)?;
         Ok(())
     }
     #[test]

@@ -1291,6 +1291,204 @@ fn kill_worker(dir: &Path, args: &[&str], stage: &[u8]) -> Result<()> {
 }
 
 #[test]
+fn fresh_prove_replays_the_interrupted_stream() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    use std::{
+        process::Stdio,
+        thread,
+        time::{Duration, Instant},
+    };
+
+    support::in_scratch(|dir| {
+        let shim = dir.join("certificate_io.so");
+        let source =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../vlean-plan/tests/data/certificate_io.c");
+        // Pause the real planner after publication of the batch events and
+        // before publication of plan.json.
+        let compiled = Command::new("cc")
+            .args(["-shared", "-fPIC", "-o"])
+            .arg(&shim)
+            .arg(source)
+            .arg("-ldl")
+            .output()?;
+        ensure!(
+            compiled.status.success(),
+            "build fault shim: {}",
+            String::from_utf8_lossy(&compiled.stderr)
+        );
+        let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        let binary = dir.join("vlean");
+        fs::copy(env!("CARGO_BIN_EXE_vlean"), &binary)?;
+        let prove = || {
+            let mut cmd = Command::new(&binary);
+            cmd.current_dir(&dir)
+                .env("RAYON_NUM_THREADS", "4")
+                .env("VLEAN_CPU_SLOTS", "4")
+                .env("VLEAN_JOBS", "2")
+                .env("VLEAN_MACHINE_MEMORY_MIB", "12288")
+                .env_remove("VLEAN_PLAN_IN_ORDER")
+                .arg("prove")
+                .arg(&input)
+                .args([
+                    "--work-dir",
+                    "work",
+                    "--rows",
+                    "380",
+                    "--memory-mib",
+                    "4096",
+                    "-o",
+                    "proof.vlean",
+                    "--json",
+                ]);
+            cmd
+        };
+        let work = dir.join("work");
+        let prefix_file = work.join("stream-replay/0/prefix");
+        let ready = dir.join("publication-held");
+        let diagnostics = dir.join("interrupted.stderr");
+        let mut parent = prove()
+            .env("LD_PRELOAD", &shim)
+            .env("VLEAN_CERTIFICATE_IO_FAULT", "publication-hold")
+            .env("VLEAN_CERTIFICATE_IO_MARKERS", &dir)
+            .stdout(Stdio::null())
+            .stderr(fs::File::create(&diagnostics)?)
+            .spawn()?;
+        let interrupted = (|| {
+            let deadline = Instant::now() + Duration::from_secs(120);
+            while !ready.exists()
+                || !fs::read_to_string(&prefix_file)
+                    .is_ok_and(|s| s.ends_with('\n') && s.lines().count() > 1)
+                || !fs::read_dir(work.join("kernel")).is_ok_and(|mut entries| {
+                    entries.any(|entry| {
+                        entry.is_ok_and(|entry| {
+                            entry.path().extension().is_some_and(|ext| ext == "proof")
+                        })
+                    })
+                })
+            {
+                ensure!(
+                    parent.try_wait()?.is_none() && Instant::now() < deadline,
+                    "no checkpoint and kernel before interruption: {}",
+                    fs::read_to_string(&diagnostics)?
+                );
+                thread::sleep(Duration::from_millis(20));
+            }
+            ensure!(
+                !work.join("plan.sha256").exists(),
+                "plan was committed early"
+            );
+            let prefix = fs::read_to_string(&prefix_file)?;
+            let saved = prefix
+                .lines()
+                .skip(1)
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            ensure!(
+                Command::new("kill")
+                    .args(["-TERM", &parent.id().to_string()])
+                    .status()?
+                    .success(),
+                "signal first prove"
+            );
+            assert!(!parent.wait()?.success());
+            Ok::<_, eyre::Report>(saved)
+        })();
+        if interrupted.is_err() {
+            let _ = parent.kill();
+            let _ = parent.wait();
+        }
+        let mut saved = interrupted?;
+        assert!(saved.len() >= 3);
+        // Keep only a prefix, as if the last descriptor had not yet
+        // reached durable storage. The next planner must finish the rest.
+        saved.pop();
+        let header = fs::read_to_string(&prefix_file)?;
+        fs::write(
+            &prefix_file,
+            format!("{}\n{}\n", header.lines().next().unwrap(), saved.join("\n")),
+        )?;
+        assert!(!work.join("plan.sha256").exists());
+        assert!(!dir.join("proof.vlean").exists());
+        // Prove can recover from job files alone and ignores a torn record.
+        assert!(!work.join("plan.json").exists());
+        use std::io::Write;
+        fs::File::options()
+            .append(true)
+            .open(&prefix_file)?
+            .write_all(b"partial descriptor ID")?;
+        let resumed = prove().output()?;
+        let stderr = String::from_utf8(resumed.stderr)?;
+        ensure!(resumed.status.success(), "fresh prove failed: {stderr}");
+        assert!(stderr.contains(&format!(
+            "Replaying {} published batch descriptors",
+            saved.len()
+        )));
+        assert!(!stderr.contains("Replanning without the saved streaming prefix"));
+        let plan: Value = serde_json::from_slice(&fs::read(work.join("plan.json"))?)?;
+        assert!(plan["jobs"]["batches"].as_array().unwrap().len() > saved.len());
+        assert!(plan["jobs"]["batches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|id| id.as_str().unwrap())
+            .take(saved.len())
+            .eq(saved.iter().map(String::as_str)));
+        assert!(
+            stderr
+                .lines()
+                .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                .any(|event| {
+                    event["event"] == "job"
+                        && event["stage"] == "kernel"
+                        && event["created"] == false
+                }),
+            "{stderr}"
+        );
+        assert!(dir.join("proof.vlean").is_file());
+
+        // A self-consistent descriptor can still disagree with the planner.
+        // Re-hash a modified descriptor and put it in a fresh replay candidate.
+        let original = fs::read(work.join("jobs").join(&saved[0]))?;
+        for generation in [2, 5] {
+            let mut job: Value = serde_json::from_slice(&original)?;
+            if generation == 2 {
+                job["rows"] = json!(job["rows"].as_u64().unwrap() + 1);
+            } else {
+                // Unit 1 needs unit 0. Only the planner can detect that
+                // this descriptor is impossible to re-admit.
+                job["indices"] = json!([1]);
+            }
+            let data = serde_json::to_vec(&job)?;
+            let id = format!("{:x}", Sha256::digest(&data));
+            fs::write(work.join("jobs").join(&id), data)?;
+            let candidate = work.join(format!("stream-replay/{generation}"));
+            fs::create_dir(&candidate)?;
+            fs::write(
+                candidate.join("prefix"),
+                format!("{}\n{id}\n", header.lines().next().unwrap()),
+            )?;
+            fs::remove_file(work.join("plan.sha256"))?;
+            fs::remove_file(work.join("after.vlist"))?;
+            let recovered = prove().output()?;
+            let stderr = String::from_utf8(recovered.stderr)?;
+            ensure!(
+                recovered.status.success(),
+                "fallback prove failed: {stderr}"
+            );
+            assert_eq!(
+                stderr
+                    .matches("Replanning without the saved streaming prefix")
+                    .count(),
+                1
+            );
+            let plan: Value = serde_json::from_slice(&fs::read(work.join("plan.json"))?)?;
+            assert_ne!(plan["jobs"]["batches"][0], id);
+        }
+        Ok(())
+    })
+}
+
+#[test]
 fn interrupt_stops_the_named_scope_after_reaping() -> Result<()> {
     use std::{
         os::unix::fs::PermissionsExt,

@@ -1,7 +1,9 @@
 use std::{collections::HashSet, io::Cursor};
 use vlean_cert::{ArrayNode, Certificate, ExprNode, Field, Format, SlotKind};
 use vlean_trace::{
-    certificate::{emit_batch_with_usage, emit_selected, Batch, Boundary},
+    certificate::{
+        emit_batch_with_unit_limit, emit_batch_with_usage, emit_selected, Batch, Boundary,
+    },
     env::{self, Declaration},
 };
 fn load(text: &str) -> (env::Env, Vec<Declaration>, Boundary) {
@@ -438,7 +440,41 @@ fn capped_batch_reports_peak_rows_even_after_rollback() {
     let failure =
         emit_batch_with_usage(&mut env, &mut boundary, [&units[2]], Some(1), None).unwrap_err();
     assert!(failure.row_limit_hit);
+    assert!(!failure.unit_limit_hit);
     assert_eq!(failure.unit_usage, Some((0, 1)));
+}
+
+#[test]
+fn admission_cap_reports_the_effective_limit_and_leaves_the_environment_reusable() {
+    let (mut env, units, mut boundary) = load(PHASE);
+    for (batch_limit, unit_limit, unit_limit_hit) in
+        [(100, 1, true), (1, 1, false), (1, 100, false)]
+    {
+        let failure = emit_batch_with_unit_limit(
+            &mut env,
+            &mut boundary,
+            [&units[2]],
+            Some(batch_limit),
+            Some(unit_limit),
+            None,
+        )
+        .unwrap_err();
+        assert!(failure.row_limit_hit);
+        assert_eq!(failure.unit_limit_hit, unit_limit_hit);
+        assert_eq!(failure.unit_usage, Some((0, 1)));
+    }
+
+    let retried = emit_batch_with_usage(&mut env, &mut boundary, [&units[2]], None, None).unwrap();
+    let (mut fresh, fresh_units, mut fresh_boundary) = load(PHASE);
+    let expected = emit_batch_with_usage(
+        &mut fresh,
+        &mut fresh_boundary,
+        [&fresh_units[2]],
+        None,
+        None,
+    )
+    .unwrap();
+    assert_eq!(retried, expected);
 }
 
 #[test]

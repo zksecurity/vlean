@@ -1,6 +1,7 @@
 use super::{
-    core, cut_jobs, on_planner_stack, pipeline, units, unresolved_cycles, Budget, BudgetLimit,
-    Coverage, Mode, Selection, Source, Unit, Work, WorkerLimit,
+    choose_layout, core, cut_jobs, on_planner_stack, pipeline, units, unresolved_cycles,
+    AdmissionRowLimit, Budget, BudgetLimit, Coverage, LayoutPolicy, LayoutTier, Mode, Selection,
+    Source, Unit, Work, WorkerLimit,
 };
 use crate::{
     assemble, cut, h, pieces, Arena, Assembly, Entry, Exclusion, Inventory, Manifest, Plan,
@@ -10,6 +11,7 @@ use eyre::{ensure, eyre, Result, WrapErr};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
+    io,
     path::Path,
     time::{Duration, Instant},
 };
@@ -46,6 +48,9 @@ pub struct PlanTimings {
     speculative_extensions: usize,
     outliers: usize,
     ready_batches: usize,
+    parked_recordings: usize,
+    speculative_groups: usize,
+    cycle_splits: usize,
     completions_during_extension: usize,
     refill_attempts: usize,
     refills: usize,
@@ -130,6 +135,8 @@ enum Outcome {
         exports: Vec<Words>,
         rows: u64,
         shape: cut::KernelShape,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        verifier: Option<Words>,
         #[serde(default)]
         extended_recording: bool,
     },
@@ -142,6 +149,8 @@ enum Outcome {
     Outlier {
         unit: usize,
         rows: u64,
+        #[serde(default)]
+        soft: bool,
     },
     Refused(String),
     Retry(String),
@@ -229,14 +238,20 @@ fn proposal_price(work: Work, rows: u64) -> Work {
     )
 }
 
-fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usize>> {
-    // Long ranges of small declarations share much more of the certificate
-    // than a few large declarations do. Only discount proposals. Recording,
-    // shape checks and bisection still decide what can actually be proved.
-    let target = Budget {
+fn large_proposal(unit: &Unit, budget: Budget) -> bool {
+    unit.work.rows >= budget.rows.div_ceil(2)
+}
+
+fn proposal_budget(budget: Budget) -> Budget {
+    // Discount proposals only. Recording and shape checks decide what fits.
+    Budget {
         rows: budget.rows.saturating_mul(88) / 100,
         memory_mib: 1700 + budget.memory_mib.saturating_sub(1700).saturating_mul(88) / 100,
-    };
+    }
+}
+
+fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usize>> {
+    let target = proposal_budget(budget);
     let mut groups = Vec::new();
     let mut group = Vec::new();
     let mut work = Work::default();
@@ -300,6 +315,32 @@ fn extended_grant_mib(current: u64, max: u64) -> u64 {
     current.max(initial).min(max)
 }
 
+// A probe has already consumed its original queue entry. A direct
+// extension still owns the range or pending retry it was drawn from.
+#[derive(Clone, Copy)]
+enum OrderedSource {
+    Probe,
+    Pending,
+    Range,
+}
+
+impl OrderedSource {
+    fn consume(self, request: &Request, next: &mut usize, pending: &mut VecDeque<Request>) {
+        let index = request.index;
+        match self {
+            Self::Probe => debug_assert!(request.extended),
+            Self::Pending => {
+                let retry = pending.pop_front().expect("pending recorder request");
+                debug_assert_eq!(retry.index, index);
+            }
+            Self::Range => {
+                debug_assert_eq!(*next, index);
+                *next += 1;
+            }
+        }
+    }
+}
+
 // Keep at least one slot and its memory for ordinary work. An extended
 // recorder can still exceed this estimate. The hard planning scope remains
 // in force, with the isolated retry path for a killed recorder.
@@ -357,22 +398,72 @@ fn recording_cap(indices: &[usize], budget: Budget, selection: &Selection) -> u6
     }
 }
 
+fn recording_layout(
+    units: usize,
+    rows: u64,
+    shape: cut::KernelShape,
+    ceiling: Budget,
+    policy: Option<LayoutPolicy>,
+    machine_mib: Option<u64>,
+) -> Result<LayoutTier> {
+    let tier = choose_layout(units, false, rows, shape, ceiling, policy)?;
+    if tier != LayoutTier::Ordinary {
+        let grant = pipeline::kernel_mib(
+            rows,
+            Budget::padded_mib(shape.padded_cells),
+            shape.gkr_leaves,
+        )
+        .min(tier.budget(ceiling, policy).memory_mib);
+        if let Some(machine) = machine_mib.filter(|&machine| grant > machine) {
+            return Err(BudgetLimit(format!(
+                "whole K needs a {grant} MiB grant within the machine's {machine} MiB worker capacity"
+            ))
+            .into());
+        }
+    }
+    Ok(tier)
+}
+
+fn error_is_not_found(error: &eyre::Report) -> bool {
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<io::Error>()
+            .is_some_and(|error| error.kind() == io::ErrorKind::NotFound)
+    })
+}
+
 #[derive(Clone, Copy, Default)]
 struct Attempt<'a> {
+    whole_only: bool,
     extended: bool,
+    machine_mib: Option<u64>,
+    isolate_outliers: bool,
     progress: Option<&'a super::fork_workers::Progress>,
     #[cfg(any(test, debug_assertions))]
     probe_rows: Option<u64>,
+    #[cfg(any(test, debug_assertions))]
+    soft_rows: Option<u64>,
 }
 
 impl<'a> Attempt<'a> {
     fn new(extended: bool, progress: Option<&'a super::fork_workers::Progress>) -> Self {
         Self {
             extended,
+            machine_mib: None,
+            whole_only: false,
+            isolate_outliers: false,
             progress,
             #[cfg(any(test, debug_assertions))]
             probe_rows: if cfg!(debug_assertions) {
                 std::env::var("VLEAN_PLAN_TEST_PROBE_ROWS")
+                    .ok()
+                    .and_then(|rows| rows.parse::<u64>().ok())
+            } else {
+                None
+            },
+            #[cfg(any(test, debug_assertions))]
+            soft_rows: if cfg!(debug_assertions) {
+                std::env::var("VLEAN_PLAN_TEST_SOFT_ROWS")
                     .ok()
                     .and_then(|rows| rows.parse::<u64>().ok())
             } else {
@@ -411,6 +502,19 @@ impl<'a> Attempt<'a> {
         let cap = self.probe_rows.unwrap_or(cap);
         (!self.extended).then_some(cap)
     }
+
+    fn admission_row_limit(self, cap: u64, units: usize, selection: &Selection) -> Option<u64> {
+        if !self.isolate_outliers || self.extended || units < 2 || selection.record_rows.is_some() {
+            return None;
+        }
+        // Match the dense-unit threshold used for proposals and hard
+        // stops. An equal share would interrupt otherwise packable lemmas
+        // more often just because they share a batch with many small units.
+        let rows = cap.div_ceil(2).max(65_536);
+        #[cfg(any(test, debug_assertions))]
+        let rows = self.soft_rows.unwrap_or(rows);
+        (rows < cap).then_some(rows)
+    }
 }
 
 fn archive_cut(
@@ -422,6 +526,11 @@ fn archive_cut(
     timings: &mut RecordingTimings,
     attempt: Attempt<'_>,
 ) -> Result<Outcome> {
+    // A speculative singleton has space for one checked witness. Cutting
+    // can create many archives, so wait for the required recording path.
+    if attempt.whole_only {
+        return Ok(Outcome::Escalate);
+    }
     let prepared = match prepared {
         Ok(prepared) => prepared,
         Err(error) if error.is::<BudgetLimit>() => {
@@ -521,7 +630,7 @@ fn record_with_replay(
     src: &mut Source,
     index: usize,
     indices: &[usize],
-    budget: Budget,
+    ceiling: Budget,
     selection: &Selection,
     cache: Option<&pipeline::Candidates>,
     run_dir: Option<&Path>,
@@ -538,13 +647,30 @@ fn record_with_replay(
             timings: RecordingTimings::default(),
         });
     }
+    let budget = LayoutPolicy::ordinary(selection.layout, ceiling);
     let cap = recording_cap(indices, budget, selection);
+    let cut_job = match (indices, run_dir) {
+        ([i], Some(run)) if cut_jobs::may_split(&units[*i], src) => Some((&units[*i], run)),
+        _ => None,
+    };
+    let decide = |rows, shape| {
+        recording_layout(
+            indices.len(),
+            rows,
+            shape,
+            ceiling,
+            selection.layout,
+            attempt.machine_mib,
+        )
+    };
+    let mut timings = RecordingTimings::default();
     if let Some(cache) = cache {
-        if let Some(outcome) = cache.read_recording(indices, cap, budget.rows)? {
+        if let Some(mut outcome) = cache.read_recording(indices, cap, ceiling.rows)? {
             let valid = match &outcome {
                 Outcome::Escalate => false,
-                Outcome::Outlier { unit, rows } => {
-                    selection.record_rows.is_none()
+                Outcome::Outlier { unit, rows, soft } => {
+                    !soft
+                        && selection.record_rows.is_none()
                         && indices.len() > 1
                         && indices.contains(unit)
                         && *rows > 0
@@ -556,6 +682,56 @@ fn record_with_replay(
                         .iter()
                         .all(|piece| pipeline::check_cut_archive(run, &piece.source).is_ok())
                 }),
+                Outcome::Recorded {
+                    imports,
+                    exports,
+                    rows,
+                    shape,
+                    ..
+                } if selection.layout.is_some() && decide(*rows, *shape).is_err() => {
+                    if attempt.whole_only && cut_job.is_some() {
+                        // Keep the checkpoint for the required cut attempt.
+                        return Ok(Reply {
+                            index,
+                            indices: indices.to_vec(),
+                            cached: true,
+                            outcome,
+                            timings,
+                        });
+                    }
+                    if let Some((unit, run)) = cut_job {
+                        let key = pipeline::certificate_key(
+                            imports.iter().copied(),
+                            exports.iter().copied(),
+                        )?;
+                        match cache.reopen_recording(indices, cap, &key, ceiling.rows) {
+                            Ok(cert) => {
+                                let prepared =
+                                    cut_jobs::PreparedCut::from_certificate(src, unit, cert)?;
+                                outcome = archive_cut(
+                                    src,
+                                    unit,
+                                    Ok(prepared),
+                                    budget,
+                                    run,
+                                    &mut timings,
+                                    attempt,
+                                )?;
+                                cache.remember_recording(indices, cap, None, &outcome);
+                                true
+                            }
+                            // A refill may retire the witness while keeping its measurement.
+                            Err(error) if error_is_not_found(&error) => false,
+                            Err(error) => {
+                                return Err(error).wrap_err("reopen checked recording for cutting")
+                            }
+                        }
+                    } else {
+                        outcome =
+                            Outcome::Budget(format!("{:#}", decide(*rows, *shape).unwrap_err()));
+                        true
+                    }
+                }
                 _ => true,
             };
             if valid {
@@ -564,16 +740,11 @@ fn record_with_replay(
                     indices: indices.to_vec(),
                     cached: true,
                     outcome,
-                    timings: RecordingTimings::default(),
+                    timings,
                 });
             }
         }
     }
-    let cut_job = match (indices, run_dir) {
-        ([i], Some(run)) if cut_jobs::may_split(&units[*i], src) => Some((&units[*i], run)),
-        _ => None,
-    };
-    let mut timings = RecordingTimings::default();
     let mut certificate_key = None;
     let run = || -> Result<Outcome> {
         let mut unit_usage = None;
@@ -585,12 +756,21 @@ fn record_with_replay(
                 } else {
                     attempt.emission_limit(cap)
                 },
+                attempt.admission_row_limit(cap, indices.len(), selection),
                 attempt.progress.map(|progress| &progress.rows),
                 &mut unit_usage,
             )
         });
         let cert = match emitted {
             Ok(cert) => cert,
+            Err(error) if error.is::<AdmissionRowLimit>() => {
+                let &AdmissionRowLimit { unit, rows } = error.downcast_ref().unwrap();
+                return Ok(Outcome::Outlier {
+                    unit,
+                    rows,
+                    soft: true,
+                });
+            }
             Err(error) if error.is::<BudgetLimit>() => {
                 if let [i] = indices {
                     if selection.record_rows.is_some() {
@@ -604,7 +784,11 @@ fn record_with_replay(
                 if let Some((unit, rows)) = unit_usage.filter(|&(_, rows)| {
                     selection.record_rows.is_none() && rows > 0 && rows >= cap.div_ceil(2)
                 }) {
-                    return Ok(Outcome::Outlier { unit, rows });
+                    return Ok(Outcome::Outlier {
+                        unit,
+                        rows,
+                        soft: false,
+                    });
                 }
                 return Ok(Outcome::Budget(format!("{error:#}")));
             }
@@ -665,7 +849,8 @@ fn record_with_replay(
         let exports: Vec<_> = checked.exports.iter().map(core).collect();
         src.check_exports(indices, exports.iter().copied())?;
         let rows = cert.rules.len() as u64;
-        if rows > budget.rows {
+        let row_ceiling = if indices.len() == 1 { ceiling } else { budget };
+        if rows > row_ceiling.rows {
             if let Some((unit, run)) = cut_job {
                 let prepared = Ok(cut_jobs::PreparedCut::from_checked(cert, checked));
                 return archive_cut(src, unit, prepared, budget, run, &mut timings, attempt);
@@ -679,47 +864,89 @@ fn record_with_replay(
                         src.costs().shape_owned(cert)
                     })?;
                     return Ok(Outcome::Budget(whole_unit_refusal(
-                        &units[*i], rows, shape, budget,
+                        &units[*i],
+                        rows,
+                        shape,
+                        row_ceiling,
                     )));
                 }
             }
             return Ok(Outcome::Budget(format!(
                 "certificate needs {rows} rows within a {}-row budget",
-                budget.rows
+                row_ceiling.rows
             )));
         }
-        drop(checked);
-
         // Write before measuring so the trace builder can take the certificate
         // by value and avoid a full witness clone.
         let key = pipeline::certificate_key(imports.iter().copied(), exports.iter().copied())?;
-        measure(&mut timings.write, &mut timings.write_cpu, || {
-            if let Some(cache) = cache {
-                cache.write_at(&cache.recording(indices, cap), &key, &cert);
+        let staged = if let Some(cache) =
+            cache.filter(|cache| selection.layout.is_some() || cache.writes_enabled())
+        {
+            let dir = cache.recording(indices, cap);
+            match measure(&mut timings.write, &mut timings.write_cpu, || {
+                cache.write_at(&dir, &key, &cert)
+            }) {
+                Ok(staged) => Some((cache, dir, staged)),
+                Err(error)
+                    if matches!(
+                        error.downcast_ref::<vlean_cert::Error>(),
+                        Some(vlean_cert::Error::TooLarge { .. })
+                    ) =>
+                {
+                    if let Some((unit, run)) = cut_job {
+                        let prepared = cut_jobs::PreparedCut::from_checked(cert, checked);
+                        return archive_cut(
+                            src,
+                            unit,
+                            Ok(prepared),
+                            budget,
+                            run,
+                            &mut timings,
+                            attempt,
+                        );
+                    }
+                    return Ok(if indices.len() == 1 {
+                        Outcome::Refused(format!(
+                            "certificate for {} cannot be staged: {error:#}",
+                            units[indices[0]].entries[0].name
+                        ))
+                    } else {
+                        Outcome::Budget(format!("certificate cannot be staged: {error:#}"))
+                    });
+                }
+                Err(error) if selection.layout.is_none() => {
+                    cache.note_failure(Err(error).wrap_err("stage checked recording"));
+                    None
+                }
+                Err(error) => return Err(error).wrap_err("stage checked recording"),
             }
-        });
+        } else {
+            None
+        };
         attempt.phase(2);
         let shape = measure(&mut timings.measure, &mut timings.measure_cpu, || {
             src.costs().shape_owned(cert)
         })?;
-        if let Err(error) = budget.check_shape(shape) {
+        // Preserve a staged recording that needs a cut. The gated retry
+        // reopens it through the checked checkpoint path above.
+        let defer_cut = attempt.whole_only && cut_job.is_some() && staged.is_some();
+        if let (false, Err(error)) = (defer_cut, decide(rows, shape)) {
             if let Some((unit, run)) = cut_job {
-                let staged =
-                    cache.map(|cache| cache.recording(indices, cap).join(format!("{key}.bin")));
-                let prepared = if let Some(cert) = staged
-                    .as_deref()
-                    .and_then(|path| pipeline::read_cert(path).ok())
-                {
-                    cut_jobs::PreparedCut::from_certificate(src, unit, cert)
+                let prepared = if let Some((cache, dir, staged)) = staged {
+                    let cert = cache
+                        .reopen(&dir, &staged)
+                        .wrap_err("reopen checked recording for cutting")?;
+                    Ok(cut_jobs::PreparedCut::from_checked(cert, checked))
                 } else {
+                    // Legacy runs can continue without a writable certificate cache.
                     cut_jobs::PreparedCut::record(src, unit, attempt.emission_limit(cap))
                 };
                 return archive_cut(src, unit, prepared, budget, run, &mut timings, attempt);
             }
             if let [i] = indices {
-                if !cut_jobs::may_split(&units[*i], src) {
+                if !cut_jobs::may_split(&units[*i], src) && ceiling.check_shape(shape).is_err() {
                     return Ok(Outcome::Budget(whole_unit_refusal(
-                        &units[*i], rows, shape, budget,
+                        &units[*i], rows, shape, ceiling,
                     )));
                 }
             }
@@ -731,11 +958,17 @@ fn record_with_replay(
             exports,
             rows,
             shape,
+            verifier: Some(src.costs().verifier_pin()),
             extended_recording: attempt.needs_extended_repair(),
         })
     };
     let outcome = run()?;
-    if let Some(cache) = cache.filter(|_| !matches!(outcome, Outcome::Escalate)) {
+    if let Some(cache) = cache.filter(|_| {
+        !matches!(
+            outcome,
+            Outcome::Escalate | Outcome::Outlier { soft: true, .. }
+        )
+    }) {
         cache.remember_recording(indices, cap, certificate_key.as_deref(), &outcome);
     }
     timings.peak_rss_mib = super::fork_workers::peak_rss_mib();
@@ -748,11 +981,10 @@ fn record_with_replay(
     })
 }
 
+mod dependency_ready;
 mod discovery;
 #[cfg(test)]
 mod outlier_tests;
-mod ready;
-use discovery::Discovery;
 
 // A reply can arrive while all speculative slots are in use. Keep the
 // parent in the normal reply buffer and index it by its first unit, so
@@ -780,7 +1012,6 @@ impl SplitQueue {
         next_retry: &mut usize,
         lookahead: usize,
         through: usize,
-        isolate_outliers: bool,
     ) -> usize {
         let before = pending.len();
         while self.scheduled.len() + 2 <= lookahead {
@@ -799,15 +1030,7 @@ impl SplitQueue {
             let Some(reply) = buffered.get(&job) else {
                 continue;
             };
-            let (left, right) = match reply.outcome {
-                // Only the streaming consumer isolates a dense unit.
-                // Match the midpoint split used by ordered plans otherwise.
-                Outcome::Outlier { unit, .. } if isolate_outliers => {
-                    let at = reply.indices.binary_search(&unit).unwrap();
-                    (&reply.indices[..at], &reply.indices[at + 1..])
-                }
-                _ => reply.indices.split_at(reply.indices.len() / 2),
-            };
+            let (left, right) = reply.indices.split_at(reply.indices.len() / 2);
             for half in [left, right] {
                 if half.is_empty() || self.scheduled.contains_key(half) {
                     continue;
@@ -839,6 +1062,8 @@ struct Recorder<'a> {
     run_dir: Option<&'a Path>,
     units: &'a [Unit],
     budget: Budget,
+    ceiling: Budget,
+    machine_mib: Option<u64>,
     selection: &'a Selection,
     groups: &'a [Vec<usize>],
     pool: Option<ProcessPool<Reply>>,
@@ -855,17 +1080,19 @@ struct Recorder<'a> {
     reserve_hint: BTreeMap<usize, u64>,
     splits: SplitQueue,
     resolved_through: Option<usize>,
-    discovery: Option<Discovery>,
     replay: usize,
 }
 
 impl Recorder<'_> {
-    fn extending(&self) -> Vec<usize> {
-        self.pool
-            .iter()
-            .flat_map(|pool| &pool.workers)
-            .filter_map(|worker| worker.job.as_ref()?.extended_unit)
-            .collect()
+    fn layout(&self, units: &[usize], rows: u64, shape: cut::KernelShape) -> Result<LayoutTier> {
+        recording_layout(
+            units.len(),
+            rows,
+            shape,
+            self.ceiling,
+            self.selection.layout,
+            self.machine_mib,
+        )
     }
 
     fn refresh_memory(&mut self, reserved_mib: u64) -> Result<bool> {
@@ -879,9 +1106,6 @@ impl Recorder<'_> {
 
     fn start(&mut self, count: usize, label: &'static str) -> Result<()> {
         self.start_attempt(count, label, Attempt::new(false, None))?;
-        if let Some(discovery) = &mut self.discovery {
-            discovery.restart();
-        }
         debug_assert!(self.pending.is_empty());
         self.splits.restore(&self.buffered, &mut self.pending);
         Ok(())
@@ -893,7 +1117,8 @@ impl Recorder<'_> {
         label: &'static str,
         attempt: Attempt<'_>,
     ) -> Result<()> {
-        let budget = self.budget;
+        let ceiling = self.ceiling;
+        let machine_mib = self.machine_mib;
         let selection = self.selection;
         let cache = self.cache;
         let src = &mut self.src;
@@ -908,6 +1133,9 @@ impl Recorder<'_> {
         self.pool = Some(ProcessPool::start(label, count, threads, move |request| {
             let attempt = Attempt {
                 extended: attempt.extended || request.extended,
+                machine_mib,
+                isolate_outliers: request.isolate_outliers,
+                whole_only: request.whole_only,
                 ..attempt
             };
             let reply = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -915,7 +1143,7 @@ impl Recorder<'_> {
                     src,
                     request.index,
                     &request.units,
-                    budget,
+                    ceiling,
                     selection,
                     cache,
                     run,
@@ -1036,7 +1264,7 @@ impl Recorder<'_> {
             timings.worker.add(reply.timings);
             timings.rerecordings += 1;
             if self.require_fork {
-                self.exclusive_attempt(index, units, true)
+                self.exclusive_attempt(index, units, true, false, timings)
             } else {
                 self.local_attempt(index, &units, true)
             }
@@ -1090,12 +1318,7 @@ impl Recorder<'_> {
             for (&job, probe) in &self.buffered {
                 if !matches!(probe.outcome, Outcome::Escalate)
                     || probe.indices.len() != 1
-                    || (job >= self.next
-                        && job < self.groups.len()
-                        && !self
-                            .discovery
-                            .as_ref()
-                            .is_some_and(|d| d.dispatched_early(job)))
+                    || (job >= self.next && job < self.groups.len())
                 {
                     continue;
                 }
@@ -1139,7 +1362,9 @@ impl Recorder<'_> {
         let Some(pool) = &mut self.pool else {
             return match self.buffered.remove(&index) {
                 Some(reply) => Ok(reply),
-                None if self.require_fork => self.exclusive(index, units),
+                None if self.require_fork => {
+                    self.exclusive_attempt(index, units, false, false, timings)
+                }
                 None => self.local(index, &units),
             };
         };
@@ -1182,11 +1407,6 @@ impl Recorder<'_> {
                 ((bytes / per_job) as usize).clamp(workers, workers * 4)
             })
             .unwrap_or(workers * 2);
-        let limit = if group < self.replay {
-            group + 1
-        } else {
-            group.saturating_add(lookahead).min(self.groups.len())
-        };
         let extended_mib = FIRST_EXTENDED_GRANT_MIB.max(recording_reservation(
             self.ordinary_mib,
             self.budget,
@@ -1195,16 +1415,11 @@ impl Recorder<'_> {
         ));
         let start = Instant::now();
         let reply = loop {
-            if self.discovery.is_some()
-                && group >= self.replay
-                && !self.buffered.contains_key(&index)
-                && self.reserve_hint.is_empty()
-                && !consumer.publishing_ready
-            {
-                consumer.publishing_ready = true;
-                consumer.consume_ready(self, index, &units, group, timings, lookahead)?;
-                consumer.publishing_ready = false;
-            }
+            let limit = if group < self.replay {
+                group + 1
+            } else {
+                (group + lookahead).min(self.groups.len())
+            };
             let active = self
                 .pool
                 .as_ref()
@@ -1217,18 +1432,18 @@ impl Recorder<'_> {
                 .clone()
                 .filter(|job| job.extended_unit.is_some())
                 .count();
+            let running = active.clone().any(|job| job.index == index);
             let reservations = active.map(|job| job.reserved_mib).sum();
             let may_dispatch = self.refresh_memory(reservations)?;
-            while self.next < limit
-                && (self
-                    .discovery
-                    .as_mut()
-                    .is_some_and(|d| d.advance(self.next))
-                    || self.buffered.contains_key(&self.next))
-            {
+            while self.next < limit && self.buffered.contains_key(&self.next) {
                 self.next += 1;
             }
             let mut probes = self.extension_probes(index, &units, consumer);
+            let direct = !running
+                && self.selection.layout.is_some()
+                && self.selection.record_rows.is_none()
+                && matches!(units.as_slice(), [i] if self.units[*i].work.rows > self.budget.batch_recording_limit(1))
+                && !self.buffered.contains_key(&index);
             // The scheduler can lend more than the ordinary planning cap.
             // Leave half the machine for proving unless a larger grant is
             // already available. Fixed and standalone plans cannot grow.
@@ -1240,7 +1455,7 @@ impl Recorder<'_> {
             };
             let (slots, grant) = extension_window(
                 workers,
-                extending + probes.len(),
+                extending + probes.len() + usize::from(direct),
                 self.ordinary_mib,
                 extended_mib,
                 ceiling,
@@ -1262,7 +1477,6 @@ impl Recorder<'_> {
                 &mut self.next_retry,
                 lookahead,
                 *self.groups[group].last().unwrap(),
-                self.discovery.is_some(),
             );
             let pool = self.pool.as_mut().unwrap();
             let mut failed = None;
@@ -1278,13 +1492,7 @@ impl Recorder<'_> {
                 if worker.job.is_some() || worker.pid.is_none() {
                     continue;
                 }
-                while self.next < limit
-                    && (self
-                        .discovery
-                        .as_mut()
-                        .is_some_and(|d| d.advance(self.next))
-                        || self.buffered.contains_key(&self.next))
-                {
+                while self.next < limit && self.buffered.contains_key(&self.next) {
                     self.next += 1;
                 }
                 // A restarted pool may have a full queue of recovered
@@ -1292,55 +1500,47 @@ impl Recorder<'_> {
                 let ordered_range = self.next < limit && self.next == index;
                 let retry = self.pending.front().filter(|_| !ordered_range);
                 let required = ordered_range || retry.is_some_and(|request| request.index == index);
-                let can_extend = !required
-                    && extending < slots
+                let can_extend = extending < slots
                     && reserved.saturating_add(extended_mib) <= self.available_mib
                     && (extending as u64 + 1) * extended_mib + self.ordinary_mib
                         <= self.available_mib;
-                let request = if let Some(job) = probes.pop_if(|_| can_extend) {
-                    let probe = self.buffered.remove(&job).unwrap();
-                    timings.worker.add(probe.timings);
-                    timings.rerecordings += 1;
-                    timings.pooled_extensions += 1;
-                    timings.speculative_extensions += usize::from(job != index);
-                    Request {
-                        extended: true,
-                        ..Request::new(job, probe.indices)
-                    }
-                } else if (ordered_probe && self.buffered.contains_key(&index))
-                    || (self.discovery.is_some()
-                        && !required
-                        && extending == 0
-                        && !probes.is_empty()
-                        && slots > 0
-                        && reserved > 0
-                        && extended_mib + self.ordinary_mib <= self.available_mib)
-                {
-                    // Let enough existing reservations finish to start the
-                    // required retry before admitting further speculation.
-                    memory_gated = true;
-                    break;
-                } else if let Some(retry) = retry {
-                    Request::new(retry.index, retry.units.clone())
-                } else if self.next < limit
-                    && (ordered_range
-                        || self
-                            .discovery
-                            .as_ref()
-                            .is_none_or(|d| self.next + d.ahead() < group + lookahead))
-                {
-                    let top = self.discovery.as_mut().map_or(self.next, |d| {
-                        d.choose(
-                            self.next,
-                            ordered_range || group < self.replay,
-                            &self.buffered,
+                let (mut request, source) =
+                    if let Some(job) = probes.pop_if(|_| can_extend && !required) {
+                        let probe = self.buffered.remove(&job).unwrap();
+                        timings.worker.add(probe.timings);
+                        timings.rerecordings += 1;
+                        timings.pooled_extensions += 1;
+                        timings.speculative_extensions += usize::from(job != index);
+                        (
+                            Request {
+                                extended: true,
+                                ..Request::new(job, probe.indices)
+                            },
+                            OrderedSource::Probe,
                         )
-                    });
-                    Request::new(top, consumer.speculate(&self.groups[top]))
-                } else {
-                    lookahead_gated = limit < self.groups.len();
-                    break;
-                };
+                    } else if ordered_probe && self.buffered.contains_key(&index) {
+                        // Let enough existing reservations finish to start the
+                        // required retry before admitting further speculation.
+                        memory_gated = true;
+                        break;
+                    } else if let Some(retry) = retry {
+                        (
+                            Request::new(retry.index, retry.units.clone()),
+                            OrderedSource::Pending,
+                        )
+                    } else if self.next < limit {
+                        (
+                            Request::new(self.next, consumer.speculate(&self.groups[self.next])),
+                            OrderedSource::Range,
+                        )
+                    } else {
+                        lookahead_gated = limit < self.groups.len();
+                        break;
+                    };
+                if direct && can_extend && request.index == index && request.units == units {
+                    request.extended = true;
+                    timings.pooled_extensions += 1;
+                }
                 #[cfg(debug_assertions)]
                 let request = Request {
                     refill: self.reserve_hint.contains_key(&request.index),
@@ -1374,16 +1574,8 @@ impl Recorder<'_> {
                             "speculative": request.index != index, "active": active_width + 1,
                             "reserved_mib": reserved, "available_mib": self.available_mib})
                     );
-                } else if retry.is_some() {
-                    self.pending.pop_front();
-                } else {
-                    if let Some(discovery) = &mut self.discovery {
-                        discovery.dispatched(request.index, self.next);
-                    }
-                    if request.index == self.next {
-                        self.next += 1;
-                    }
                 }
+                source.consume(&request, &mut self.next, &mut self.pending);
                 worker.job = Some(Job {
                     index: request.index,
                     reserved_mib: reserve,
@@ -1450,12 +1642,6 @@ impl Recorder<'_> {
                         self.discard_result(&reply);
                         continue;
                     }
-                    if let Outcome::Outlier { unit, .. } = reply.outcome {
-                        if self.discovery.is_some() && !self.reserve_hint.contains_key(&reply.index)
-                        {
-                            self.isolate(unit, &reply.indices, timings);
-                        }
-                    }
                     if reply.index != index {
                         self.splits.offer(&reply);
                     }
@@ -1494,17 +1680,13 @@ impl Recorder<'_> {
                             before,
                             scope_oom_counters(scope.as_deref()),
                         ) {
-                            self.grow_after_recorder_kill(false)?;
+                            self.grow_after_recorder_kill(false, timings)?;
                         }
-                        self.exclusive(index, units)
+                        self.exclusive_attempt(index, units, false, false, timings)
                     }
                 }
             }
         }
-    }
-
-    fn exclusive(&mut self, index: usize, units: Vec<usize>) -> Result<Reply> {
-        self.exclusive_attempt(index, units, false)
     }
 
     fn exclusive_attempt(
@@ -1512,6 +1694,8 @@ impl Recorder<'_> {
         index: usize,
         units: Vec<usize>,
         extended: bool,
+        isolate_outliers: bool,
+        timings: &mut PlanTimings,
     ) -> Result<Reply> {
         use std::sync::atomic::Ordering::Relaxed;
         let scope = pipeline::scope_directory().ok();
@@ -1524,11 +1708,15 @@ impl Recorder<'_> {
                 memory.lease.mib
             };
             // Request before starting the process. A fixed scope may not grow.
+            let start = Instant::now();
             memory.wait_for_grant(target, 0)?;
+            timings.memory_wait += start.elapsed();
         }
         loop {
             while !self.refresh_memory(0)? {
+                let start = Instant::now();
                 std::thread::sleep(Duration::from_millis(100));
+                timings.memory_wait += start.elapsed();
             }
             let cap = scope.and_then(scope_limit_mib);
             let progress = super::fork_workers::SharedProgress::new()?;
@@ -1538,7 +1726,10 @@ impl Recorder<'_> {
                 index,
                 units.clone(),
                 cap,
-                Attempt::new(extended, Some(progress.get())),
+                Attempt {
+                    isolate_outliers,
+                    ..Attempt::new(extended, Some(progress.get()))
+                },
                 &mut status,
             );
             let phase = progress.get().phase.load(Relaxed);
@@ -1564,7 +1755,7 @@ impl Recorder<'_> {
             if result.is_ok() || !recorder_was_killed(status) {
                 return result;
             }
-            if oom && self.grow_after_recorder_kill(extended)? {
+            if oom && self.grow_after_recorder_kill(extended, timings)? {
                 continue;
             }
             let phase = EXCLUSIVE_PHASES[phase];
@@ -1586,7 +1777,9 @@ impl Recorder<'_> {
             let detail = if oom {
                 format!("exhausted planning scope memory ({scope})")
             } else {
-                format!("recorder was killed by SIGKILL ({scope}). Memory exhaustion is likely but was not confirmed by the scope")
+                format!(
+                    "recorder was killed by SIGKILL ({scope}). Memory exhaustion is likely but was not confirmed by the scope"
+                )
             };
             eyre::bail!(
                 "recording-memory: {unit}, {phase} phase, at least {rows} live rule rows observed; {detail}. If VLEAN_RECORD_MEMORY_MIB lowers the scope cap, raise or remove that override. Otherwise free host or slice memory. Use --record-rows with --partial for a deterministic partial publication"
@@ -1594,7 +1787,11 @@ impl Recorder<'_> {
         }
     }
 
-    fn grow_after_recorder_kill(&mut self, extended: bool) -> Result<bool> {
+    fn grow_after_recorder_kill(
+        &mut self,
+        extended: bool,
+        timings: &mut PlanTimings,
+    ) -> Result<bool> {
         let Some(memory) = &mut self.memory else {
             return Ok(false);
         };
@@ -1609,7 +1806,10 @@ impl Recorder<'_> {
             return Ok(false);
         }
         let target = current.saturating_add((current / 2).max(4096)).min(max_mib);
-        memory.wait_for_grant(target, 0)
+        let start = Instant::now();
+        let granted = memory.wait_for_grant(target, 0);
+        timings.memory_wait += start.elapsed();
+        granted
     }
 
     fn record_exclusive(
@@ -1639,7 +1839,10 @@ impl Recorder<'_> {
             .dispatch
             .as_ref()
             .unwrap()
-            .send(Request::new(index, units))
+            .send(Request {
+                isolate_outliers: attempt.isolate_outliers,
+                ..Request::new(index, units)
+            })
             .wrap_err_with(context)?;
         worker.job = Some(Job {
             index,
@@ -1671,6 +1874,11 @@ impl Recorder<'_> {
             PoolEvent::Idle => return Ok(None),
         };
         let worker = &mut pool.workers[event.slot];
+        // Handling a stopped worker terminates its bridge, which can deliver
+        // one final completion after the coordinator has retired the job.
+        if worker.pid.is_none() && worker.job.is_none() {
+            return Ok(None);
+        }
         ensure!(
             worker
                 .job
@@ -1747,12 +1955,15 @@ impl Recorder<'_> {
                                 &mut self.src,
                                 index,
                                 indices,
-                                self.budget,
+                                self.ceiling,
                                 self.selection,
                                 self.cache,
                                 self.run_dir,
                                 self.units,
-                                Attempt::new(extended, None),
+                                Attempt {
+                                    machine_mib: self.machine_mib,
+                                    ..Attempt::new(extended, None)
+                                },
                             )
                         })
                     },
@@ -1795,7 +2006,6 @@ impl StrictOutput<'_> {
             for i in physical..plan.batches.len() {
                 let (id, cut_ready) = writer.push(
                     run,
-                    plan.budget,
                     i,
                     &plan.batches[i],
                     &plan.manifest.batches[logical],
@@ -1842,6 +2052,7 @@ struct Recorded {
     rows: u64,
     shape: cut::KernelShape,
     extended_recording: bool,
+    tier: LayoutTier,
 }
 
 impl Recorded {
@@ -1850,6 +2061,9 @@ impl Recorded {
     }
 
     fn can_refill(&self, next: &Self, budget: Budget) -> bool {
+        if self.tier != LayoutTier::Ordinary || next.tier != LayoutTier::Ordinary {
+            return false;
+        }
         let rows = self.rows.saturating_add(next.rows);
         let padded = self
             .shape
@@ -1862,6 +2076,7 @@ impl Recorded {
             padded_cells: padded,
             gkr_leaves: slots.saturating_add(1).next_power_of_two(),
             interaction_slots: slots,
+            max_air_height: 0,
         };
         rows <= budget.rows
             && budget.check_shape(merged).is_ok()
@@ -1886,9 +2101,13 @@ struct Consumer<'a> {
     mode: Mode,
     statuses: Vec<Option<UnitStatus>>,
     blocked: Vec<bool>,
+    newly_blocked: Option<Vec<usize>>,
     missing_provider: Vec<bool>,
     dependents: Vec<Vec<usize>>,
     accepted: usize,
+    // Progress is independent of export position. Count skips and refusals
+    // without charging them against the user's requested admission count.
+    resolved: usize,
     singleton_estimate: u64,
     chosen: Vec<Selected>,
     cuts: BTreeMap<usize, Vec<pieces::CheckedPiece>>,
@@ -1929,11 +2148,16 @@ impl<'a> Consumer<'a> {
             let mut pending = vec![index];
             while let Some(i) = pending.pop() {
                 if !std::mem::replace(&mut self.blocked[i], true) {
+                    if let Some(newly_blocked) = &mut self.newly_blocked {
+                        newly_blocked.push(i);
+                    }
                     pending.extend(&self.dependents[i]);
                 }
             }
         }
+        debug_assert!(self.statuses[index].is_none());
         self.statuses[index] = Some(UnitStatus::Refused(reason));
+        self.resolved += 1;
     }
 
     fn speculate(&self, group: &[usize]) -> Vec<usize> {
@@ -1975,6 +2199,7 @@ impl<'a> Consumer<'a> {
                 let unit = &self.units[index];
                 if unit.cores.iter().all(|c| self.base.contains(c)) {
                     self.statuses[index] = Some(UnitStatus::Skipped);
+                    self.resolved += 1;
                     return false;
                 }
                 let outside = self.selection.first.is_some_and(|n| self.accepted >= n)
@@ -2050,6 +2275,7 @@ impl<'a> Consumer<'a> {
             self.available.extend(&self.units[index].cores);
         }
         self.accepted += indices.len();
+        self.resolved += indices.len();
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2084,7 +2310,7 @@ impl<'a> Consumer<'a> {
             extended_recording,
         };
         if let Some(strict) = &mut self.strict {
-            let last_input = self.accepted == self.units.len();
+            let last_input = self.resolved == self.units.len();
             strict.push(selected, pieces, ordinary_ready, singleton_rows, last_input)?;
         } else {
             if let Some(pieces) = pieces {
@@ -2103,13 +2329,22 @@ impl<'a> Consumer<'a> {
     ) -> Result<()> {
         let key =
             pipeline::certificate_key(batch.imports.iter().copied(), self.outputs(&batch.indices))?;
-        let ready = recorder.cache.is_some_and(|cache| {
-            cache.accept_recording(
+        let ready = if let Some(cache) = recorder.cache {
+            match cache.accept_recording(
                 &batch.indices,
                 recording_cap(&batch.indices, recorder.budget, recorder.selection),
                 &key,
-            )
-        });
+            ) {
+                Ok(ready) => ready,
+                Err(error) if recorder.selection.layout.is_none() => {
+                    cache.note_failure(Err(error));
+                    false
+                }
+                Err(error) => return Err(error),
+            }
+        } else {
+            false
+        };
         self.append(
             batch.indices,
             batch.imports,
@@ -2146,6 +2381,7 @@ impl<'a> Consumer<'a> {
             && timings.accepted != 0
             && self.selection.first.is_none()
             && self.selection.names.is_empty()
+            && next.tier == LayoutTier::Ordinary
             && !next
                 .indices
                 .iter()
@@ -2190,6 +2426,7 @@ impl<'a> Consumer<'a> {
                         rows,
                         shape,
                         extended_recording: false,
+                        ..
                     } => {
                         let padded = shape.padded_cells;
                         ensure!(
@@ -2223,6 +2460,7 @@ impl<'a> Consumer<'a> {
                                 rows,
                                 shape,
                                 extended_recording: false,
+                                tier: LayoutTier::Ordinary,
                             };
                             timings.refills += 1;
                         }
@@ -2291,17 +2529,7 @@ impl<'a> Consumer<'a> {
             let mut group = measure(&mut timings.consume, &mut timings.consume_cpu, || {
                 self.eligible(&original)
             });
-            // An earlier independent commit can shrink the group. Retain the
-            // cap attribution if the offending unit is still outstanding.
-            let outlier = reply.as_ref().and_then(|reply| match reply.outcome {
-                Outcome::Outlier { unit, .. }
-                    if recorder.discovery.is_some() && group.contains(&unit) =>
-                {
-                    Some(unit)
-                }
-                _ => None,
-            });
-            if outlier.is_none() && reply.as_ref().is_some_and(|reply| reply.indices != group) {
+            if reply.as_ref().is_some_and(|reply| reply.indices != group) {
                 let obsolete = reply.take().unwrap();
                 timings.filtered += 1;
                 recorder.discard_result(&obsolete);
@@ -2352,26 +2580,25 @@ impl<'a> Consumer<'a> {
                     rows,
                     shape,
                     extended_recording,
+                    ..
                 } => {
                     let start = Instant::now();
                     let cpu = WorkerUsage::read();
                     let expected = self.outputs(&group);
                     ensure!(exports == expected, "batch recorder returned wrong exports");
-                    ensure!(
-                        rows <= recorder.budget.rows,
-                        "batch recorder exceeded row budget"
-                    );
-                    // A recording from before the shape check (or the interaction bound) was
-                    // introduced may not meet it: refuse it, or cut it, like a recorder refusal.
-                    if let Err(error) = recorder.budget.check_shape(shape) {
+                    let tier = recorder.layout(&group, rows, shape);
+                    if let Err(error) = tier {
                         self.flush(recorder, timings)?;
                         if group.len() > 1 {
                             self.unfit.insert(group.clone());
                         }
                         budget_error = true;
                         match group.as_slice() {
-                            [i] if !cut_jobs::may_split(&self.units[*i], &recorder.src) => {
-                                whole_unit_refusal(&self.units[*i], rows, shape, recorder.budget)
+                            [i] if !cut_jobs::may_split(&self.units[*i], &recorder.src)
+                                && (rows > recorder.ceiling.rows
+                                    || recorder.ceiling.check_shape(shape).is_err()) =>
+                            {
+                                whole_unit_refusal(&self.units[*i], rows, shape, recorder.ceiling)
                             }
                             _ => format!("{error:#}"),
                         }
@@ -2396,6 +2623,7 @@ impl<'a> Consumer<'a> {
                                 rows,
                                 shape,
                                 extended_recording,
+                                tier: tier.unwrap(),
                             },
                             timings,
                         )?;
@@ -2409,14 +2637,13 @@ impl<'a> Consumer<'a> {
                 } => {
                     self.flush(recorder, timings)?;
                     ensure!(group.len() == 1 && !pieces.is_empty(), "invalid cut reply");
-                    ensure!(
-                        pieces.iter().all(|piece| {
-                            piece.cost.rows <= recorder.budget.rows
-                                && Budget::padded_mib(piece.cost.padded_cells)
-                                    <= recorder.budget.memory_mib
-                        }),
-                        "cut piece exceeds budget"
-                    );
+                    for piece in &pieces {
+                        ensure!(
+                            piece.cost.rows <= recorder.budget.rows,
+                            "cut piece exceeds row budget"
+                        );
+                        piece.cost.check_memory_and_interactions(recorder.budget)?;
+                    }
                     let last = &pieces.last().unwrap().checked;
                     let declarations = last
                         .exports
@@ -2448,17 +2675,7 @@ impl<'a> Consumer<'a> {
                         continue;
                     }
                 }
-                Outcome::Outlier { unit, .. } if recorder.discovery.is_some() => {
-                    // Recording the filtered remainder can itself hit the cap.
-                    self.flush(recorder, timings)?;
-                    recorder.isolate(unit, &group, timings);
-                    for part in discovery::partition(&group, unit).rev() {
-                        let job = recorder.schedule(part.to_vec());
-                        pending.push_front((part.to_vec(), None, Some(job)));
-                    }
-                    continue;
-                }
-                Outcome::Outlier { unit, rows } => {
+                Outcome::Outlier { unit, rows, .. } => {
                     self.flush(recorder, timings)?;
                     self.unfit.insert(group.clone());
                     format!("unit {unit} consumed {rows} rows before the recording limit")
@@ -2559,7 +2776,8 @@ impl<'a> Consumer<'a> {
                         format!("certificate: {error:#}")
                     }
                     Err(error) => {
-                        return Err(error).wrap_err_with(|| format!("cut {}", unit.entries[0].name))
+                        return Err(error)
+                            .wrap_err_with(|| format!("cut {}", unit.entries[0].name));
                     }
                 }
             } else {
@@ -2573,7 +2791,7 @@ impl<'a> Consumer<'a> {
 
 /// The refusal of `unit`, which cannot be cut (a nested block is one admission), when its
 /// `rows` and K `shape` exceed `budget`: what it needs and the plan options that would admit it,
-/// or that no budget can, when its K is over the proof system's interaction bound.
+/// or that no budget can, when its K exceeds a verifier shape limit.
 fn whole_unit_refusal(unit: &Unit, rows: u64, shape: cut::KernelShape, budget: Budget) -> String {
     let name = &unit.entries[0].name;
     let slots = Budget::interaction_slots(shape);
@@ -2582,6 +2800,13 @@ fn whole_unit_refusal(unit: &Unit, rows: u64, shape: cut::KernelShape, budget: B
             "{name} cannot be cut, and its K trace has {slots} LogUp interaction slots, at or \
              above the proof system's bound of {}: no --rows or --memory-mib can prove it",
             Budget::INTERACTION_BOUND
+        );
+    }
+    if shape.max_air_height > Budget::MAX_AIR_HEIGHT {
+        return format!(
+            "{name} cannot be cut, and its K AIR height {} exceeds the verifier limit of {}",
+            shape.max_air_height,
+            Budget::MAX_AIR_HEIGHT
         );
     }
     let mib = Budget::shape_mib(shape);
@@ -2603,14 +2828,19 @@ fn whole_unit_refusal(unit: &Unit, rows: u64, shape: cut::KernelShape, budget: B
 pub(super) fn plan(
     input: &Path,
     coverage: &Coverage,
-    budget: Budget,
+    ceiling: Budget,
     mode: Mode,
     base: Option<&Manifest>,
     selection: &Selection,
     workers: Option<WorkerLimit>,
     storage: Option<(&Path, &pipeline::Candidates)>,
+    machine_mib: Option<u64>,
 ) -> Result<(Plan, PlanTimings, Option<pipeline::BatchWriter>)> {
-    budget.validate()?;
+    ceiling.validate()?;
+    if let Some(policy) = selection.layout {
+        policy.validate(ceiling)?;
+    }
+    let budget = LayoutPolicy::ordinary(selection.layout, ceiling);
     let cache = storage.map(|(_, cache)| cache);
     let mut timings = PlanTimings::default();
     let mut src = measure(&mut timings.export_load, &mut timings.export_cpu, || {
@@ -2655,7 +2885,6 @@ pub(super) fn plan(
         selection.first.is_none() || selection.names.is_empty(),
         "select names or first units"
     );
-    let mut groups = ranges(&units, budget, selection);
     let stream = storage.filter(|_| {
         mode == Mode::Strict
             && workers.is_some()
@@ -2667,22 +2896,16 @@ pub(super) fn plan(
             && selection.isolated.is_empty()
             && selection.record_rows.is_none()
     });
+    let groups = if stream.is_some() {
+        Vec::new()
+    } else {
+        ranges(&units, budget, selection)
+    };
     let prefix = stream
-        .map(|(run, _)| pipeline::replay_prefix(run))
+        .map(|(run, _)| pipeline::replay_prefix(run, units.len(), ceiling, selection.layout))
         .transpose()?
         .unwrap_or_default();
-    if !prefix.is_empty() {
-        let published: HashSet<_> = prefix.iter().flat_map(|(g, _)| g.iter().copied()).collect();
-        ensure!(
-            published.iter().all(|&i| i < units.len()),
-            "replay outside export"
-        );
-        for group in &mut groups {
-            group.retain(|i| !published.contains(i));
-        }
-        groups.retain(|group| !group.is_empty());
-        groups.splice(..0, prefix.iter().map(|(group, _)| group.clone()));
-    }
+    let replay_groups: Vec<_> = prefix.iter().map(|(group, _)| group.clone()).collect();
     timings.partition = start.elapsed();
     timings.proposed = groups.len();
     let provider_names = units
@@ -2696,14 +2919,12 @@ pub(super) fn plan(
         .collect();
     let prune_rows = selection.prune_rows.unwrap_or(1 << 19);
     let strict = if mode == Mode::Strict {
-        let assembly = Assembly::new(budget, base, Vec::new())?;
+        let mut assembly = Assembly::new(ceiling, base, Vec::new())?;
+        assembly.plan.layout = selection.layout;
         let refinement = pieces::Refinement::new(&assembly.plan.manifest, prune_rows)?;
         let writer = storage
             .map(|(run, _)| {
-                Ok::<_, eyre::Report>((
-                    run,
-                    pipeline::BatchWriter::new(run, &assembly.plan.manifest)?,
-                ))
+                Ok::<_, eyre::Report>((run, pipeline::BatchWriter::new(run, &assembly.plan)?))
             })
             .transpose()?;
         Some(StrictOutput {
@@ -2748,9 +2969,11 @@ pub(super) fn plan(
         mode,
         statuses: std::iter::repeat_with(|| None).take(units.len()).collect(),
         blocked: vec![false; units.len()],
+        newly_blocked: stream.map(|_| Vec::new()),
         missing_provider,
         dependents,
         accepted: 0,
+        resolved: 0,
         singleton_estimate: 0,
         chosen: Vec::new(),
         cuts: BTreeMap::new(),
@@ -2766,8 +2989,14 @@ pub(super) fn plan(
         run_dir: storage.filter(|_| mode == Mode::Strict).map(|(run, _)| run),
         units: &units,
         budget,
+        ceiling,
+        machine_mib,
         selection,
-        groups: &groups,
+        groups: if stream.is_some() {
+            &replay_groups
+        } else {
+            &groups
+        },
         pool: None,
         count: 0,
         require_fork: workers.is_some(),
@@ -2777,15 +3006,28 @@ pub(super) fn plan(
         ordinary_mib: 0,
         buffered: BTreeMap::new(),
         next: 0,
-        next_retry: groups.len(),
+        next_retry: groups.len() + prefix.len(),
         pending: VecDeque::new(),
         reserve_hint: BTreeMap::new(),
         splits: SplitQueue::default(),
         resolved_through: None,
-        discovery: stream.map(|_| Discovery::new(&groups, &units, prefix.len(), budget.rows)),
         replay: prefix.len(),
     };
-    if let Some(workers) = workers.filter(|_| !groups.is_empty()) {
+    let demand = if stream.is_some() && !consumer.base.is_empty() {
+        // Count base coverage before replay so the last batch preserves
+        // its last_input marker across a planner restart.
+        for unit in &units {
+            if unit.cores.iter().all(|core| consumer.base.contains(core)) {
+                consumer.eligible(&[unit.index]);
+            }
+        }
+        units.len() - consumer.resolved
+    } else if stream.is_some() {
+        units.len()
+    } else {
+        groups.len()
+    };
+    if let Some(workers) = workers.filter(|_| demand > 0) {
         // The median full-library batch uses about 61% of the row budget.
         // Scope pressure can retire a worker and retry its job.
         let reserve = typical_recording_mib(budget);
@@ -2794,11 +3036,11 @@ pub(super) fn plan(
         let (count, reason) = if recorder.memory.is_some() {
             recorder.refresh_memory(0)?;
             (
-                workers.requested.min(groups.len()),
+                workers.requested.min(demand),
                 "elastic planning scope".into(),
             )
         } else {
-            workers.bounded_count(groups.len(), Some(reserve), "batch ranges")
+            workers.bounded_count(demand, Some(reserve), "batch ranges")
         };
         let count = count.max(1);
         ensure!(
@@ -2813,26 +3055,83 @@ pub(super) fn plan(
         workers.report_for("batch recording", count, &reason);
     }
     let mut progress = crate::timing::Progress::new("batch_recording");
-    for (index, group) in groups.iter().enumerate() {
+    for (index, group) in recorder.groups.iter().enumerate() {
         consumer.replaying = index < prefix.len();
         if consumer.replaying && prefix[index].1 {
-            recorder
-                .buffered
-                .insert(index, discovery::probe(index, group[0]));
+            // An extended witness can be reused without acquiring the
+            // memory needed to recreate it.
+            let cached = match cache {
+                Some(cache) => cache.read_recording::<Outcome>(
+                    group,
+                    recording_cap(group, budget, selection),
+                    ceiling.rows,
+                )?,
+                None => None,
+            };
+            let reply = match cached {
+                Some(
+                    outcome @ Outcome::Recorded {
+                        extended_recording: true,
+                        rows,
+                        shape,
+                        ..
+                    },
+                ) if recorder.layout(group, rows, shape).is_ok() => Reply {
+                    index,
+                    indices: group.clone(),
+                    cached: true,
+                    outcome,
+                    timings: RecordingTimings::default(),
+                },
+                _ => discovery::probe(index, group[0]),
+            };
+            recorder.buffered.insert(index, reply);
         }
         let reply = recorder.get(index, &mut consumer, &mut timings)?;
         consumer.resolve(&mut recorder, index, group.clone(), reply, &mut timings)?;
         let through = *group.last().unwrap();
-        if !consumer.replaying {
+        if consumer.replaying {
+            if !group
+                .iter()
+                .all(|&i| matches!(consumer.statuses[i], Some(UnitStatus::Covered)))
+            {
+                return Err(eyre!(
+                    "could not reestablish replayed admission starting at {}",
+                    group[0]
+                ))
+                .wrap_err(pipeline::ReplayMismatch);
+            }
+        } else {
             recorder.finish_group(through);
         }
         progress.update(
             consumer
-                .accepted
+                .resolved
                 .max(if consumer.replaying { 0 } else { through + 1 }),
             units.len(),
             consumer.singleton_estimate,
         );
+    }
+    if stream.is_some() {
+        if !prefix.is_empty() {
+            // Ordered replay can prefetch split children. None of its jobs
+            // belong to the ready queue, even if a cached reply arrived late.
+            recorder.drain();
+            for (_, reply) in std::mem::take(&mut recorder.buffered) {
+                recorder.discard_result(&reply);
+            }
+            recorder.pending.clear();
+            recorder.splits = SplitQueue::default();
+        }
+        consumer.replaying = false;
+        consumer.publishing_ready = true;
+        dependency_ready::run(
+            &mut consumer,
+            &mut recorder,
+            &provider_units,
+            &mut progress,
+            &mut timings,
+        )?;
     }
     consumer.flush(&recorder, &mut timings)?;
     drop(recorder.pool.take());
@@ -2874,13 +3173,21 @@ pub(super) fn plan(
     let (mut plan, writer) = if let Some(strict) = consumer.strict {
         strict.finish(excluded)
     } else {
-        let logical = assemble(budget, base, assumptions, excluded, consumer.chosen, vec![])?;
+        let logical = assemble(
+            ceiling,
+            base,
+            assumptions,
+            excluded,
+            consumer.chosen,
+            vec![],
+        )?;
         (
             pieces::refine_checked(logical, consumer.cuts, prune_rows)?,
             None,
         )
     };
     plan.inventory = inventory;
+    plan.layout = selection.layout;
     plan.estimated_singleton_rows = consumer.singleton_estimate;
     timings.assembly = start.elapsed();
     Ok((plan, timings, writer))
@@ -2907,7 +3214,7 @@ mod record_tests {
         let mut pending = VecDeque::new();
         let mut next = 10;
         let mut refill = |splits: &mut SplitQueue, buffered: &_, pending: &mut _| {
-            splits.replenish(buffered, pending, &mut next, 2, 3, false)
+            splits.replenish(buffered, pending, &mut next, 2, 3)
         };
         let parent = over_budget(0, 0..4);
         splits.offer(&parent);
@@ -2949,14 +3256,14 @@ mod record_tests {
             buffered.insert(reply.index, reply);
         }
         assert_eq!(
-            splits.replenish(&buffered, &mut pending, &mut next, 4, 3, false),
+            splits.replenish(&buffered, &mut pending, &mut next, 4, 3),
             2
         );
         let earlier = over_budget(0, 0..4);
         splits.offer(&earlier);
         buffered.insert(0, earlier);
         assert_eq!(
-            splits.replenish(&buffered, &mut pending, &mut next, 4, 3, false),
+            splits.replenish(&buffered, &mut pending, &mut next, 4, 3),
             2
         );
         assert_eq!(pending[2].units, [0, 1]);
@@ -2975,7 +3282,7 @@ mod record_tests {
             buffered.insert(reply.index, reply);
         }
         assert_eq!(
-            splits.replenish(&buffered, &mut pending, &mut next, 4, 7, false),
+            splits.replenish(&buffered, &mut pending, &mut next, 4, 7),
             4
         );
         // One worker dies, one reply survives the drain and two jobs
@@ -3066,11 +3373,13 @@ mod record_tests {
         padded_cells: 119_906_808,
         gkr_leaves: 1 << 29,
         interaction_slots: 317_523_440,
+        max_air_height: 0,
     };
     const EQ_CNSTR: cut::KernelShape = cut::KernelShape {
         padded_cells: 1_643_206_314,
         gkr_leaves: 1 << 33,
         interaction_slots: 4_605_211_952,
+        max_air_height: 0,
     };
 
     #[test]
@@ -3106,6 +3415,140 @@ mod record_tests {
             .check_shape(at_bound)
             .unwrap_err()
             .is::<super::super::ProofLimit>());
+    }
+
+    #[test]
+    fn whole_layout_requires_a_complete_shape_at_the_first_fitting_tier() {
+        let shape = cut::KernelShape {
+            padded_cells: 1,
+            gkr_leaves: 1 << 27,
+            interaction_slots: (1 << 27) - 1,
+            max_air_height: 0,
+        };
+        let ordinary = Budget {
+            rows: 1_000_000,
+            memory_mib: Budget::shape_mib(shape),
+        };
+        assert_eq!(ordinary.memory_mib, Budget::gkr_mib(shape.gkr_leaves));
+        let ceiling = Budget {
+            rows: 5_000_000,
+            memory_mib: 131_072,
+        };
+        let policy = |ordinary| {
+            Some(LayoutPolicy {
+                version: LayoutPolicy::VERSION,
+                ordinary,
+            })
+        };
+        let select =
+            |rows, shape, ordinary| choose_layout(1, false, rows, shape, ceiling, policy(ordinary));
+        assert_eq!(
+            select(ordinary.rows, shape, ordinary).unwrap(),
+            LayoutTier::Ordinary
+        );
+        assert_eq!(
+            select(ordinary.rows + 1, shape, ordinary).unwrap(),
+            LayoutTier::Intermediate
+        );
+        assert_eq!(
+            select(
+                ordinary.rows,
+                shape,
+                Budget {
+                    memory_mib: ordinary.memory_mib - 1,
+                    ..ordinary
+                }
+            )
+            .unwrap(),
+            LayoutTier::Intermediate
+        );
+        assert!(select(ceiling.rows + 1, shape, ordinary)
+            .unwrap_err()
+            .is::<BudgetLimit>());
+        let incomplete = cut::KernelShape {
+            interaction_slots: 0,
+            ..shape
+        };
+        assert!(select(ordinary.rows + 1, incomplete, ordinary).is_err());
+        let unprovable = cut::KernelShape {
+            interaction_slots: Budget::INTERACTION_BOUND,
+            ..shape
+        };
+        assert!(select(ordinary.rows + 1, unprovable, ordinary)
+            .unwrap_err()
+            .is::<super::super::ProofLimit>());
+
+        let local = Budget {
+            rows: 2_000_000,
+            memory_mib: 65_536,
+        };
+        assert_eq!(
+            choose_layout(1, false, ordinary.rows + 1, shape, local, policy(ordinary)).unwrap(),
+            LayoutTier::Ceiling
+        );
+    }
+
+    #[test]
+    fn large_whole_admission_respects_the_verifiers_air_height_limit() {
+        let ceiling = Budget {
+            rows: 40_000_000,
+            memory_mib: 196_608,
+        };
+        let policy = Some(LayoutPolicy {
+            version: LayoutPolicy::VERSION,
+            ordinary: Budget {
+                rows: 1_000_000,
+                memory_mib: 32_768,
+            },
+        });
+        let mut shape = cut::KernelShape {
+            padded_cells: Budget::MAX_AIR_HEIGHT,
+            gkr_leaves: 1 << 25,
+            interaction_slots: Budget::MAX_AIR_HEIGHT,
+            max_air_height: Budget::MAX_AIR_HEIGHT,
+        };
+        assert_eq!(
+            choose_layout(1, false, 20_000_000, shape, ceiling, policy).unwrap(),
+            LayoutTier::Ceiling,
+        );
+        shape.max_air_height *= 2;
+        shape.padded_cells *= 2;
+        assert!(choose_layout(1, false, 20_000_000, shape, ceiling, policy)
+            .unwrap_err()
+            .is::<super::super::ProofLimit>());
+    }
+
+    #[test]
+    fn large_whole_admission_uses_the_explicit_ceiling() {
+        let ordinary = Budget {
+            rows: 1_000_000,
+            memory_mib: 32_768,
+        };
+        // Shape measured on the Mathlib whole-declaration retry.
+        let shape = cut::KernelShape {
+            padded_cells: 1_158_229_378,
+            interaction_slots: 367_635_488,
+            gkr_leaves: 1 << 29,
+            ..Default::default()
+        };
+        for rows in [10_000_000, 20_000_000, 40_000_000] {
+            let ceiling = Budget {
+                rows,
+                memory_mib: 196_608,
+            };
+            let policy = Some(LayoutPolicy {
+                version: LayoutPolicy::VERSION,
+                ordinary,
+            });
+            assert_eq!(
+                recording_layout(1, rows, shape, ceiling, policy, Some(196_608)).unwrap(),
+                LayoutTier::Ceiling,
+            );
+            assert!(recording_layout(1, rows + 1, shape, ceiling, policy, None).is_err());
+            assert!(recording_layout(1, rows, shape, ceiling, policy, Some(65_536)).is_err());
+            assert!(choose_layout(2, false, rows, shape, ceiling, policy).is_err());
+            assert!(choose_layout(1, true, rows, shape, ceiling, policy).is_err());
+        }
     }
 
     #[test]
@@ -3219,6 +3662,86 @@ mod record_tests {
         assert!(resumed.cached && matches!(resumed.outcome, Outcome::Cut { .. }));
         std::fs::remove_dir_all(&dir)?;
         Ok(())
+    }
+
+    #[test]
+    fn impossible_whole_grant_cuts_the_checked_recording() -> Result<()> {
+        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        let mut src = Source::new(&export)?;
+        let units = units(&src, &Coverage::default())?;
+        let run = std::env::temp_dir().join(format!("vlean-cut-grant-{}", std::process::id()));
+        std::fs::create_dir(&run)?;
+        let cache = pipeline::Candidates::new(&run)?;
+        let ceiling = Budget {
+            rows: 256,
+            memory_mib: 4096,
+        };
+        let selection = Selection {
+            layout: LayoutPolicy::new(ceiling, Some(12), None)?,
+            ..Selection::default()
+        };
+        for use_checkpoint in [false, true] {
+            if use_checkpoint {
+                let before = record(
+                    &mut src,
+                    0,
+                    &[2],
+                    ceiling,
+                    &selection,
+                    Some(&cache),
+                    Some(&run),
+                    &units,
+                    Attempt::default(),
+                )?;
+                assert!(matches!(before.outcome, Outcome::Recorded { rows, .. } if rows > 12));
+            }
+            let reply = record_with_replay(
+                &mut src,
+                0,
+                &[2],
+                ceiling,
+                &selection,
+                Some(&cache),
+                Some(&run),
+                &units,
+                Attempt {
+                    machine_mib: Some(1),
+                    ..Attempt::default()
+                },
+                |cert| {
+                    assert!(!use_checkpoint, "the completed witness must be reused");
+                    Ok(vlean_refcheck::check(cert)?)
+                },
+            )?;
+            assert_eq!(reply.cached, use_checkpoint);
+            assert!(
+                matches!(reply.outcome, Outcome::Cut { pieces, .. } if pieces.len() > 1 && pieces.iter().all(|p| p.cost.rows <= 12))
+            );
+            cache.discard_recording(
+                &[2],
+                recording_cap(&[2], selection.layout.unwrap().ordinary, &selection),
+            );
+        }
+        std::fs::remove_dir_all(run)?;
+        Ok(())
+    }
+
+    #[test]
+    fn direct_extensions_consume_each_ordered_request_once() {
+        let mut next = 0;
+        let mut pending = VecDeque::from([Request::new(8, vec![2]), Request::new(9, vec![3])]);
+        let mut extended = Request::new(next, vec![0]);
+        extended.extended = true;
+        OrderedSource::Range.consume(&extended, &mut next, &mut pending);
+        assert_eq!(next, 1);
+        assert_eq!(pending.front().unwrap().index, 8);
+        extended.index = 8;
+        OrderedSource::Pending.consume(&extended, &mut next, &mut pending);
+        assert_eq!(pending.front().unwrap().index, 9);
+        extended.index = 0;
+        OrderedSource::Probe.consume(&extended, &mut next, &mut pending);
+        assert_eq!(next, 1);
+        assert_eq!(pending.front().unwrap().index, 9);
     }
 
     #[test]

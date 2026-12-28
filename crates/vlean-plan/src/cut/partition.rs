@@ -181,7 +181,11 @@ pub fn partition(
         // A preferred target can expose a cheaper complete plan even if one
         // indivisible group misses that target. Every leaf still has to meet
         // the original hard budget before it is accepted.
-        if Budget::padded_mib(cost.padded_cells) > target_mib && g.roots.len() > 1 {
+        let target = Budget {
+            memory_mib: target_mib,
+            ..budget
+        };
+        if g.roots.len() > 1 && cost.check_memory_and_interactions(target).is_err() {
             drop(certificate);
             drop(checked);
             let limit = g.rows.len().div_ceil(2);
@@ -192,7 +196,7 @@ pub fn partition(
             }
             continue;
         }
-        budget.check_padded(cost.padded_cells)?;
+        cost.check_memory_and_interactions(budget)?;
         i += 1;
         for (&id, core) in exports.iter().zip(&checked.exports) {
             if id == admitted {

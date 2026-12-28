@@ -1845,6 +1845,8 @@ pub fn emit_batch<'a>(
 pub struct BatchEmissionFailure {
     pub error: KernelError,
     pub row_limit_hit: bool,
+    /// The per-admission limit was tighter than the batch limit.
+    pub unit_limit_hit: bool,
     /// Admission position and peak live rows above its starting row count.
     /// Available when the failing admission itself reached the row limit.
     pub unit_usage: Option<(usize, usize)>,
@@ -1858,24 +1860,47 @@ pub fn emit_batch_with_usage<'a>(
     max_rows: Option<usize>,
     progress: Option<&std::sync::atomic::AtomicUsize>,
 ) -> Result<c::Certificate, BatchEmissionFailure> {
+    emit_batch_with_unit_limit(env, boundary, units, max_rows, None, progress)
+}
+
+/// Bound the additional live rows retained during any one admission.
+/// The batch limit still applies, including when both limits coincide.
+pub fn emit_batch_with_unit_limit<'a>(
+    env: &mut Env,
+    boundary: &mut Boundary,
+    units: impl IntoIterator<Item = &'a Declaration>,
+    max_rows: Option<usize>,
+    unit_rows: Option<usize>,
+    progress: Option<&std::sync::atomic::AtomicUsize>,
+) -> Result<c::Certificate, BatchEmissionFailure> {
     let _progress = crate::emission::observe_live_rows(progress);
     let cp = env.store.checkpoint();
     let names = env.names.len();
     let mut batch = Batch::new(std::mem::take(boundary));
     let mut row_limit_hit = false;
+    let mut unit_limit_hit = false;
     let mut unit_usage = None;
     let result = (|| {
         for (position, d) in units.into_iter().enumerate() {
             let start = batch.recording.rules().len();
-            batch.recording.set_row_limit(max_rows);
+            let unit_limit = unit_rows
+                .map(|rows| start.saturating_add(rows))
+                .filter(|&limit| max_rows.is_none_or(|max| limit < max));
+            let limit = unit_limit.or(max_rows);
+            batch.recording.set_row_limit(limit);
             let result = batch.admit_unit(env, d);
             if batch.recording.row_limit_hit() {
                 row_limit_hit = true;
-                if result.is_err() {
+                unit_limit_hit = unit_limit.is_some();
+                if result.is_err() || unit_limit_hit {
                     // A rejected push observes exactly the cap. A later rollback
                     // can shrink the live rule buffer before admission returns.
-                    let peak = max_rows.expect("row limit was hit");
+                    let peak = limit.expect("row limit was hit");
                     unit_usage = Some((position, peak - start));
+                }
+                if unit_limit_hit {
+                    result?;
+                    return error("admission live row limit exceeded");
                 }
             }
             result?;
@@ -1901,6 +1926,7 @@ pub fn emit_batch_with_usage<'a>(
     result.map_err(|error| BatchEmissionFailure {
         error,
         row_limit_hit,
+        unit_limit_hit,
         unit_usage,
     })
 }
@@ -1916,6 +1942,83 @@ mod recording_failure_tests {
         let (class, reason) = recording_failure(&r, &error);
         assert_eq!(class, "recorder_defect");
         assert_eq!(reason, error.0);
+    }
+}
+
+#[cfg(test)]
+mod validation_cache_tests {
+    use super::*;
+    use std::io::Cursor;
+
+    fn witness(input: &str, names: &[&str], cached: bool) -> c::Certificate {
+        let (mut env, declarations, mut source) =
+            crate::env::load_with_import(Cursor::new(input)).unwrap();
+        let boundary = Boundary::from_export(&env, &declarations, &mut source).unwrap();
+        let mut batch = Batch::new(boundary);
+        batch.recording.cache_validation = cached;
+        for declaration in declarations {
+            let name = match &declaration {
+                Declaration::Simple(c) => c.name,
+                Declaration::Inductive { types, .. } => types[0].name,
+            };
+            if names.contains(&env.name_string(name).as_str()) {
+                batch.admit_unit(&mut env, &declaration).unwrap();
+                continue;
+            }
+            match declaration {
+                Declaration::Simple(c) => env.add(c),
+                Declaration::Inductive { types, ctors, recs } => {
+                    for c in types.into_iter().chain(ctors).chain(recs) {
+                        env.add(c);
+                    }
+                }
+            }
+        }
+        let cert = batch.materialize(&env).unwrap();
+        assert_eq!(cert.exports.len(), names.len());
+        vlean_refcheck::check(&cert).unwrap();
+        cert
+    }
+
+    #[test]
+    fn validation_cache_preserves_witness_bytes() {
+        for (input, names) in [
+            (
+                include_str!("../../../tests/lean/InductiveAdmission.ndjson"),
+                &["Nat", "Nat.zero", "Nat.succ", "Nat.rec"][..],
+            ),
+            (
+                include_str!("../../../tests/lean/PhaseA.ndjson"),
+                &["polyId", "deltaId", "letId", "throughDelta", "throughLet"][..],
+            ),
+            (
+                include_str!("../../../tests/lean/InitSelected.ndjson"),
+                &[
+                    "id",
+                    "Function.comp",
+                    "Function.const",
+                    "Eq.symm",
+                    "Eq.trans",
+                ],
+            ),
+            (
+                include_str!("../tests/inputs/conversions.ndjson"),
+                &["lambdaConversion", "etaConversion", "quotientConversion"],
+            ),
+        ] {
+            let uncached = witness(input, names, false);
+            let cached = witness(input, names, true);
+            for format in [c::Format::Bincode, c::Format::Json] {
+                let mut expected = Vec::new();
+                uncached.write(&mut expected, format).unwrap();
+                let mut actual = Vec::new();
+                cached.write(&mut actual, format).unwrap();
+                assert!(
+                    expected == actual,
+                    "different {format:?} bytes for {names:?}"
+                );
+            }
+        }
     }
 }
 

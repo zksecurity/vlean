@@ -620,8 +620,9 @@ therefore discharge the corresponding import.
 row and memory budget (decision 57), such that every import of a batch is exported by an
 earlier batch or is under the base root. A dependency cycle between batches is removed by
 splitting or merging batches. Addresses, info digests and axiom sets come from the export
-without type checking (section 11.1). The planner computes each batch's roots before
-dispatching its proof.
+without type checking (section 11.1). Placement fixes the before and after roots
+for a Link. The kernel proof can start earlier because it commits to the ordered
+imports and exports independently of their paths in the library tree.
 
 **Shape of a library.** The subtree of a library is the canonical tree over
 its batch export trees X_0, X_1, … in batch order. Appending batch i keeps that shape with
@@ -764,8 +765,10 @@ member sequence against the input after omitting cores already in the base so th
 indivisible unit. A nested block's public members are its original types and constructors
 and all of its recursors, the auxiliary ones included.
 
-**Batch selection.** The planner proposes contiguous ranges in export order using the
-expression-node counts of admission units. It records each proposed batch in export
+**Batch selection.** Full strict streaming runs choose whole admission units
+across the library by dependency availability. Ordered runs propose contiguous
+ranges in export order. Both use expression-node counts to estimate a batch's
+cost. The planner records each proposed batch in export
 context and replays its certificate to obtain the exact ordered imports and public
 exports. It accepts a batch only if all external import cores occur in the initial tree
 or in earlier accepted batches. An over-budget batch is bisected unless the recorder
@@ -775,7 +778,7 @@ with dependents that require its missing cores. Assume mode collects the missing
 externally imported cores in a tree A of new assumptions. Its initial root is A on
 an empty base or node(M, A) on a nonempty supplied base M. The CLI uses strict mode.
 
-A strict plan publishes the first recorded batch immediately. After that it can hold
+An ordered strict plan publishes the first recorded batch immediately. After that it can hold
 one accepted ordinary batch at or below 65% of the rule-row budget for a refill.
 Refill is disabled with `--first`, `--name` or a row budget below 4,096.
 It makes the exports available immediately but does not publish the descriptor.
@@ -2593,7 +2596,15 @@ checking the planner's working set and reading back
 the lower hard scope limit. It can return idle memory to the planner between
 proofs, but never offers it to recorders before raising the hard limit.
 On a finite `VLEAN_WORKER_SLICE`, all scopes share the slice's aggregate limit.
-Machine memory and available cores determine admission, not plan boundaries.
+Available memory and cores determine how many jobs can run. When adaptive
+limits are enabled, a proposed whole admission whose initial kernel grant
+exceeds the host or slice capacity (including headroom and the explicit
+machine limit) goes to the checked splitter before placement. This test
+uses total capacity. Free memory at launch still bounds the queue's grants.
+The host limit is checked when placing a recording and is outside the run
+binding. A smaller host can require a cut for an unplaced cached witness.
+A completed cut retains its layout on a larger host. A pinned kernel that
+no longer fits fails without changing its layout.
 `VLEAN_MACHINE_MEMORY_MIB` can lower the aggregate admission budget. `VLEAN_JOBS`
 caps proof concurrency. `RAYON_NUM_THREADS` can lower the effective core count,
 and `VLEAN_KERNEL_THREADS` and `VLEAN_RECURSION_THREADS` set the per-job preferences.
@@ -2616,7 +2627,9 @@ when they fit, without a larger minimum grant. The launcher can
 suggest `--rows` but does not choose it for the caller.
 
 A confirmed scope OOM can retry once at the job's original cap within the
-machine budget. A retry reserves enough capacity to start after the proofs
+machine budget. Only one ceiling-tier kernel can run at a time, including
+conditional attempts. Promoted kernels receive the same protection from
+starvation as kernels requiring more than half the machine. A retry reserves enough capacity to start after the proofs
 already running finish. An aged large K uses the same backfill rule for
 both threads and memory. Other jobs can use the remaining capacity. A retry
 that cannot fit beside the planner waits without reserving the proof queue.
@@ -2651,7 +2664,7 @@ retry up to the same maximum after a confirmed scope OOM.
 `VLEAN_RECORD_MEMORY_MIB` can lower the swap-free planning scope allowance
 from the host/slice default, independently of `--memory-mib`. It cannot raise
 the allowance above the host/slice headroom policy. Neither setting
-is part of the plan binding. The planner uses free storage to set its lookahead
+is part of the plan binding. The ordered planner uses free storage to set its lookahead
 above one range per worker. Recorders can start the
 halves of a measured over-budget range before that range reaches the consumer.
 If the split window fills, the planner keeps a reference to each deferred
@@ -2673,27 +2686,102 @@ or needs a cut. A `plan_extension` event reports each pooled retry. The
 planning timings count pooled retries, speculative starts, and other
 recordings completed while a retry was running.
 
-For full strict streaming runs the planner spends one in three proposal
-dispatches on ranges containing large estimated units, then on ranges from
-the far end of the export. These requests count against the same lookahead.
-If an admission added at least half the live-row cap before its range failed,
-a `plan_outlier` event identifies it. The planner queues a single extended
-retry and records the ranges on either side separately. If attribution is
-ambiguous it keeps bisecting. A waiting extension can reserve the next
-available memory ahead of speculative work.
+Full strict streaming runs maintain a ready set over one library. Each
+admission unit counts its distinct dependency cores outside the base and
+the replayed prefix. Placing an inductive block can satisfy several edges
+of the same consumer. When building a batch, earlier members can satisfy
+later members' dependencies locally. This keeps related declarations together
+while skipping over units waiting for other providers. A job owns its
+members until placement, refusal or subdivision. The job ID stays separate
+from the publication index.
 
-While waiting for a recording, the planner can publish a completed batch
-whose dependencies are available from the base, earlier batches or earlier
-members of that batch. The replayed external imports must also be available.
-When a batch depends on an active extended recording, the planner may set
-aside the affected units and their dependents and record the independent
-remainder again, preserving relative order and whole admission units.
-These batches pass the same export, row and shape checks. Each receives
-the next publication index and bypasses refill. The timing report counts
-these logical batches in `ready_batches`. Completion order can change
-packing and the resulting accumulator root. Standalone planning, partial
-runs, restricted selections, recovery selections and explicit recording
-limits retain ordered acceptance.
+The planner normally takes the earliest ready unit in export order.
+Units estimated to use at least half the row budget form a separate queue
+of singleton proposals. One dispatch in three prefers that queue when
+memory permits. A unit that exceeds the physical proof limits still goes
+through the cut machinery.
+
+With adaptive limits the streaming planner can also start up to two
+expensive singletons before their providers finish. Required extensions
+have priority. The recording window leaves room for an ordinary worker.
+After ordinary work drains, the final slot can take a ready singleton.
+Early work uses spare memory in the existing lease and reserves space for
+one witness. A cut waits until its static
+providers are placed. A staged witness can be reopened for the cut. If
+the witness exceeded the row or file ceiling, the required retry records
+it again without that speculative restriction.
+
+Large proposals qualify automatically. To prioritize previous slow
+recordings, set `VLEAN_RECORDING_HINTS` to a JSON file of this form.
+
+```json
+{
+  "export_sha256": "<export digest from binding.json>",
+  "admissions": [{"index": 42, "name": "Example.expensive", "seconds": 120.5}]
+}
+```
+
+The digest, zero-based admission index and member name must match the
+input. The longest positive, finite duration wins for duplicate entries.
+The planner orders candidates by decreasing duration, then by the number
+of unresolved direct dependents, then by increasing index. Hints affect
+dispatch only. They are outside the binding and cannot authorize placement.
+
+When ready work fills less than half the proposal target, an idle
+recorder may take a larger group near an active recording. The group
+must fill at least a quarter of the target and can depend on earlier
+units in active multi-unit jobs. The planner limits the number of such
+groups to two, including their split children. It leaves ready roots
+and their local children available for ordinary recording. A speculative result waits for
+its dependencies before placement or refusal. A failed multi-unit
+probe can split immediately, and each child goes through dependency
+checks again. A split releases runnable members and groups the rest by
+their first missing provider, preserving local dependency chains.
+
+During ordinary multi-unit recording the planner gives each admission a
+soft limit on additional live rows. It uses the larger of 65,536 and
+half the batch cap, rounded up. The batch cap takes precedence whenever
+it leaves less room. On a soft stop the planner
+discards the partial witness, queues the admission alone with the normal
+singleton limit and lets the other units proceed separately. A soft stop
+cannot exclude an admission or replace a recording checkpoint. Refill,
+prefix replay and singleton retries do not apply the soft limit.
+
+If one admission added at least half the live-row cap before the batch
+hit that cap, the planner queues an extended retry for that admission.
+It keeps bisecting when attribution is ambiguous. A `plan_outlier` event
+reports the unit, its additional rows and whether the stop was soft.
+A waiting extension can reserve the next available memory ahead of
+speculative work. While a larger grant is pending or another extension
+holds the needed memory, ordinary jobs can keep filling idle slots.
+
+The coordinator checks the exact replayed imports before placement.
+A recording may need a provider absent from the static dependency list,
+for example when a literal opens other primitive definitions. The
+coordinator parks that job until the provider is resolved and continues
+dispatching independent work. Single-budget runs retain their row-based
+parking limit and separate 1 GiB conditional staging cap. With adaptive
+limits the planner and supervisor share an allowance for four full private
+certificates (two early singletons and two groups) and their checkpoint
+metadata, plus 2 GiB for other
+speculative artifacts in the run directory. They reserve
+space before optional work starts. A completed recording is charged at
+its checked file length plus checkpoint metadata, and the planner
+validates retained checkpoints on restart before admitting new optional
+work. If a provider fails, splitting a mixed job lets independent
+members proceed. If all remaining jobs are waiting on each other, the
+coordinator splits the group containing the earliest unresolved unit
+before the later dependency that keeps the group waiting.
+
+Ready batches receive their publication index upon acceptance and bypass
+ordered refill. The timing report counts these logical batches in
+`ready_batches`, speculative dispatches in `speculative_groups` and cycle
+repairs in `cycle_splits`. The `parked_recordings` count includes completed
+recordings waiting on static dependencies or additional imports. Recorder
+events distinguish parked jobs from the number of providers they await.
+Completion order can change packing and the resulting accumulator root.
+Standalone planning, partial runs, restricted selections, recovery
+selections and explicit recording limits retain ordered acceptance.
 
 A signal, cgroup kill or transport error
 permits a retry alone in the scope. If an isolated recorder is killed by the
@@ -2706,9 +2794,32 @@ passes the published descriptor IDs alongside the new planning lease. The
 planner replays that prefix in publication order before scheduling remaining
 units. A prefix ending inside a cut replays the whole logical admission.
 The supervisor checks each replayed ID against the original stream.
+
+A fresh full strict proof can replay the same prefix after interruption.
+The work directory's `stream-replay` journal records the binding digest
+and the published descriptor IDs in order. Reading stops at the last
+complete entry with a valid descriptor. Each new generation starts with
+the prefix selected for replay. A descriptor mismatch or an admission
+that cannot be replayed allows one new attempt without that prefix. An unavailable journal
+disables this optimization. Only newly emitted, checked descriptors
+can schedule placed work. Unpublished requests can be regrouped and may
+miss their recording checkpoints on restart.
+
 A capped census result is advisory, including for a declaration block.
 Classification of an emitted failure uses the native checker on that singleton.
 A recorder defect, importer commitment mismatch or internal panic fails planning.
+
+The coordinator can offer a checked whole certificate waiting for
+imports to the conditional kernel queue, which has eight slots. Its hard
+links share the recording's charge, and its descriptors and proof reserve
+use the same allowance. A verified proof reconciles to its file length.
+The 4 GiB private certificate file cap and the free-space guard apply independently.
+These jobs yield to planner and placed work. The worker
+checks the run binding, verifier key, certificate checksum and ordered
+commitments. Adoption also checks the placed statement, row count,
+shape, budget and witness identity. A failed or incompatible attempt
+leaves the placed batch on the ordinary kernel path. An offer can
+neither place an import nor publish a proof on its own.
 
 The coordinator compares each reply's whole-unit exports with the importer and
 uses the replayed import order to construct authenticated prefix paths. Each
@@ -2746,12 +2857,23 @@ manifest independently.
 Planning syncs the job files before publishing the index by rename. It retains
 the active index's referenced job files through replacement and storage retries.
 `manifest.json` copies the authoritative manifest from the index. A pinned proof
-requires the index and its referenced files to match their checksums. Cache
-write failures can leave ordinary certificates for repair. The planner refuses
-a symlinked cache directory.
+requires the index and its referenced files to match their checksums.
+A whole certificate must fit the private 4 GiB file limit. If encoding
+exceeds the limit, the recorder still owns the checked input and can
+split a supported declaration. With adaptive limits, an I/O error staging a
+checked witness stops planning. With a single budget, a failed optional
+cache write still allows later repair. The planner refuses a symlinked
+cache directory.
 If the streamed planner runs out of storage while committing the index, it fails
 without pruning files workers may still be using. After freeing storage, rerun in
 the same work directory to resume.
+
+Set `VLEAN_TRACE_VALIDATION_CACHE=1` to reuse successful free-variable
+bounds and scope visits within one immutable validation pass. Only the
+exact declared parameter list, including its order, can share scope
+visits. The first failure ends the pass. No entry survives a new pass,
+a rollback or a change to the recording. Both counting and witness
+emission use this setting. All other values leave the cache disabled.
 
 The `plan_timing` event includes export import, recording, native replay, trace
 measurement, certificate writes, consumption and cuts. It reports process CPU
@@ -2915,12 +3037,43 @@ given. In partial mode, isolate reproducible unit failures, exclude them and the
 original base and prove the remainder. Successful partial publication exits 0 and reports all exclusions. Exclusions name unsupported or unaddressable inputs, kernel or declaration replay rejections, per-unit row or memory limits, reproducible singleton K failures, or missing prerequisites. A reference-check rejection of an emitted singleton is a `replay-reject: reference-check` exclusion. A reference-check failure on a batch of two or more declarations aborts planning without bisection, as do other internal errors. Without `--partial` the first failed K batch stops proving. An unavailable worker, an operating-system resource failure or a failed memory preflight fails the operation. With zero new batches there is no proof to publish
 (section 7.8); `prove` exits 1, including with `--partial`.
 
-Planning options are `--rows N` (rule rows per physical K batch, default 250000), `--memory-mib N` (K worker
-limit, default 10240), `--record-rows N` (optional per-unit live recording row
-limit), and `--work-dir DIR` (default `EXPORT.work`, appending the suffix to the
-input path). The explicit row limit first records each unit separately and
-excludes units exceeding it. Units that pass can still pack together. When
-present the limit is part of the plan binding.
+The physical ceilings are `--rows N` (default 250000 rule rows) and
+`--memory-mib N` (default 10240 MiB per kernel). The ordinary limits
+`--ordinary-rows N` and `--ordinary-memory-mib N` default independently to
+those ceilings. Neither can exceed its ceiling. Equal limits keep the
+single-budget planner. For example, on a host with enough memory, use
+`--ordinary-rows 1000000 --ordinary-memory-mib 32768 --rows 40000000 --memory-mib 196608`
+to pack ordinary batches at 1M rows and set a 40M row ceiling for singletons.
+The measured memory requirement, including GKR, or the 4 GiB certificate
+cap can force splitting well before that row count.
+Use `--rows 10000000` or `--rows 20000000` for lower whole-proof ceilings.
+
+Proposal sizes, ordinary recorder reservations, refill and split pieces
+use the ordinary limits. For a checked recording that exceeds either
+ordinary limit, the planner subdivides a group. A single admission unit
+can export multiple names. For that unit the planner tries 2M rows and
+65536 MiB, clamped to the ordinary limits and ceilings on each axis,
+then the full ceilings before the splitter can run. Each test uses the same
+measured rows, padded cells, GKR leaves, interaction count and maximum padded
+AIR height. Every tier respects the proof system's interaction bound and the
+production verifier's per-AIR height limit of 2^24. A promoted unit stays
+alone and its K grant must fit the machine's worker capacity. A unit that
+cannot fit whole goes through the checked splitter when supported. A cut
+piece uses the ordinary budget. The selected tier limits a kernel's memory
+retry.
+An extended recording can still produce an ordinary kernel. The ordinary
+live row probe does not limit extended singleton recordings or singleton
+certificate repair. They run under a worker memory scope and respect an
+explicit `--record-rows` cap. This lets a checked witness reach the splitter
+even when its final row count exceeds the whole-proof ceiling.
+
+The optional `--record-rows N` limits live recording per unit. It first
+records each unit separately and excludes units exceeding the limit.
+Units that pass can still pack together. The work directory
+(`--work-dir DIR`, default `EXPORT.work`) binds the normalized layout
+policy and any explicit live limit. Use a fresh directory or repeat
+`plan` to change the limits after pinning a layout.
+
 Budgets are positive. Memory below the fixed K floor (1807 MiB, 1700 MiB plus a planning reserve of 1,000,000 cells at 112 bytes each) or above physical memory is a startup error (2). For a split declaration, each piece’s estimate uses its measured padded cell count and can fall below the planning floor. Lock the work directory during updates. A busy work directory exits 1. Bind the plan and recording cache to the export
 content, base tree, budgets and executable. Rerunning resumes by validating boundaries, certificates,
 paths, roots and proofs as in section 7.8, regenerating stale or missing work. Use the same executable for

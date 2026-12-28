@@ -33,6 +33,8 @@ pub struct Cost {
     /// LogUp interaction slots (`KernelShape::interaction_slots`); 0 when not measured.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub interaction_slots: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub max_air_height: u64,
     /// Allocation in tables with padded height at most 16 (includes live rows).
     #[serde(default)]
     pub small_table_cells: u64,
@@ -66,24 +68,34 @@ pub struct KernelShape {
     /// or recording made before it was measured.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub interaction_slots: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub max_air_height: u64,
 }
 
 impl KernelShape {
-    /// Whether `measured` is this planned shape. A plan made before the interaction slots were
-    /// measured records none, and then only the cells and leaves are compared.
+    /// Compare cells and leaves, plus any fields measured by the planner.
     pub(crate) fn matches(&self, measured: &KernelShape) -> bool {
         self.padded_cells == measured.padded_cells
             && self.gkr_leaves == measured.gkr_leaves
             && (self.interaction_slots == 0 || self.interaction_slots == measured.interaction_slots)
+            && (self.max_air_height == 0 || self.max_air_height == measured.max_air_height)
     }
 }
 
 impl Cost {
+    pub(crate) fn check_memory_and_interactions(&self, budget: Budget) -> Result<()> {
+        match self.shape() {
+            Some(shape) => budget.check_shape(shape),
+            None => budget.check_padded(self.padded_cells),
+        }
+    }
+
     pub(crate) fn shape(&self) -> Option<KernelShape> {
         (self.gkr_leaves != 0).then_some(KernelShape {
             padded_cells: self.padded_cells,
             gkr_leaves: self.gkr_leaves,
             interaction_slots: self.interaction_slots,
+            max_air_height: self.max_air_height,
         })
     }
 }
@@ -95,10 +107,12 @@ pub(crate) fn kernel_shape(
     let min_height = 1u64 << vk.inner.params.l_skip;
     let mut padded_cells = 0;
     let mut interactions = 0;
+    let mut max_air_height = 0;
     for (air, trace) in traces.iter().enumerate() {
         let Some(trace) = trace else { continue };
         let cells = trace.matrix.values.len() as u64;
         let height = cells / trace.matrix.width as u64;
+        max_air_height = max_air_height.max(height);
         let ports = vk.inner.per_air[air]
             .symbolic_constraints
             .interactions
@@ -112,6 +126,7 @@ pub(crate) fn kernel_shape(
         padded_cells,
         gkr_leaves,
         interaction_slots: interactions,
+        max_air_height,
     }
 }
 
@@ -130,17 +145,23 @@ impl KernelCosts {
     pub fn new() -> Self {
         let circuit = vlean_circuit::KernelCircuit::new();
         let (_, vk) = circuit.keygen(&vlean_circuit::Engine::new(
-            app_params_with_100_bits_security(24),
+            app_params_with_100_bits_security(Budget::MAX_AIR_LOG_HEIGHT),
         ));
         Self { circuit, vk }
     }
+    pub(crate) fn verifier_pin(&self) -> crate::Words {
+        vlean_hash::to_u32s(&self.vk.pre_hash)
+    }
+
     pub(crate) fn shape_owned(&self, certificate: Certificate) -> Result<KernelShape> {
-        let (padded_cells, gkr_leaves, interaction_slots) =
-            self.circuit.measure_shape_owned(certificate, &self.vk)?;
+        let (padded_cells, gkr_leaves, interaction_slots, max_air_height) = self
+            .circuit
+            .measure_shape_with_height_owned(certificate, &self.vk)?;
         Ok(KernelShape {
             padded_cells,
             gkr_leaves,
             interaction_slots,
+            max_air_height,
         })
     }
 
@@ -162,6 +183,7 @@ impl KernelCosts {
             padded_cells: shape.padded_cells,
             gkr_leaves: shape.gkr_leaves,
             interaction_slots: shape.interaction_slots,
+            max_air_height: shape.max_air_height,
             ..Cost::default()
         })
     }
@@ -178,6 +200,7 @@ impl KernelCosts {
             padded_cells: shape.padded_cells,
             gkr_leaves: shape.gkr_leaves,
             interaction_slots: shape.interaction_slots,
+            max_air_height: shape.max_air_height,
             ..Default::default()
         };
         for (i, t) in traces.iter().enumerate() {
@@ -527,10 +550,17 @@ fn split_measured_checked(
     measure: impl Fn(Cow<'_, Certificate>) -> Result<Cost>,
 ) -> Result<Vec<Piece>> {
     let mut pieces = vec![];
-    search(source, expected, budget, measure, |piece| {
-        pieces.push(piece);
-        Ok(())
-    })?;
+    search(
+        source,
+        expected,
+        budget,
+        RANKED_CUT_THRESHOLD,
+        measure,
+        |piece| {
+            pieces.push(piece);
+            Ok(())
+        },
+    )?;
     check_import_agreement(pieces.iter().map(|p| &p.certificate))?;
     Ok(pieces)
 }
@@ -546,15 +576,19 @@ pub(crate) fn split_owned_each(
         Cow::Owned(source),
         expected,
         budget,
+        RANKED_CUT_THRESHOLD,
         |c| costs.search_cost(c),
         accept,
     )
 }
 
+const RANKED_CUT_THRESHOLD: usize = 4096;
+
 fn search(
     source: Cow<'_, Certificate>,
     expected: &CheckedBatch,
     budget: Budget,
+    ranked_cut_threshold: usize,
     measure: impl Fn(Cow<'_, Certificate>) -> Result<Cost>,
     mut accept: impl FnMut(Piece) -> Result<()>,
 ) -> Result<()> {
@@ -592,7 +626,7 @@ fn search(
             );
         }
         let fits = |cost: &Cost| {
-            cost.rows <= budget.rows && Budget::padded_mib(cost.padded_cells) <= budget.memory_mib
+            cost.rows <= budget.rows && cost.check_memory_and_interactions(budget).is_ok()
         };
         if remaining.len() as u64 <= budget.rows {
             let (c, checked) = d.materialize(admitted, &remaining)?;
@@ -626,7 +660,9 @@ fn search(
         // successive substantial cuts. Compare the highest-ranked candidate
         // at each scale first. Adjacent providers often have nearly equal
         // cones and each exact measurement can rebuild the whole consumer.
-        if candidates.len() > 4096 && source_rows > budget.rows {
+        // Reaching this point means the consumer did not fit the cut budget,
+        // which can happen even when its rows fit.
+        if candidates.len() > ranked_cut_threshold {
             let exclusive = d.exclusive_sizes(&remaining);
             let inclusive = d.cone_sizes();
             let target = remaining.len().div_ceil(2).min(budget.rows as usize);
@@ -776,7 +812,12 @@ mod tests {
     #[test]
     fn the_production_key_bounds_the_interaction_slots() {
         let costs = KernelCosts::default();
-        let constraints = &costs.vk.inner.trace_height_constraints;
+        let vk = &costs.vk.inner;
+        assert_eq!(
+            1u64 << (vk.params.l_skip + vk.params.n_stack),
+            Budget::MAX_AIR_HEIGHT
+        );
+        let constraints = &vk.trace_height_constraints;
         assert_eq!(constraints.len(), 1, "one trace-height constraint");
         assert_eq!(
             u64::from(constraints[0].threshold),
@@ -803,6 +844,82 @@ mod tests {
         assert_eq!(costs.measure_from(Cow::Owned(cert))?, measured);
         Ok(())
     }
+
+    #[test]
+    fn ranks_cuts_when_only_the_trace_shape_overflows() -> Result<()> {
+        // Use a recorded derivation large enough for the cone-size sketch.
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/data/bytearray-extract-append.bin");
+        let cert = Certificate::read(
+            std::io::BufReader::new(std::fs::File::open(path)?),
+            vlean_cert::Format::Bincode,
+            1 << 24,
+        )?;
+        let checked = vlean_refcheck::check(&cert)?;
+        let overflow = 1 << 30;
+        let budget = Budget {
+            rows: cert.rules.len() as u64,
+            memory_mib: Budget::padded_mib(1),
+        };
+        assert!(Budget::padded_mib(overflow) > budget.memory_mib);
+        for (cells, leaves, slots, height) in [
+            (overflow, 0, 0, 0),
+            (1, 1 << 24, 1 << 23, 0),
+            (1, 1 << 31, Budget::INTERACTION_BOUND, 0),
+            (1, 1 << 25, 1 << 24, Budget::MAX_AIR_HEIGHT * 2),
+        ] {
+            let budget = if slots == Budget::INTERACTION_BOUND || height > Budget::MAX_AIR_HEIGHT {
+                Budget {
+                    memory_mib: u64::MAX,
+                    ..budget
+                }
+            } else {
+                budget
+            };
+            let measured_residual = std::cell::Cell::new(false);
+            let mut pieces = Vec::new();
+            search(
+                Cow::Borrowed(&cert),
+                &checked,
+                budget,
+                0,
+                |piece| {
+                    let admits = piece.rules.iter().any(|r| r.rule.starts_with("adm-"));
+                    let has_cut_import = piece.boundary.as_ref().is_some_and(|boundary| {
+                        boundary
+                            .imports
+                            .iter()
+                            .any(|import| matches!(import, ImportEntry::Judgment { .. }))
+                    });
+                    if admits && has_cut_import {
+                        measured_residual.set(true);
+                    }
+                    Ok(Cost {
+                        rows: piece.rules.len() as u64,
+                        padded_cells: if admits && !has_cut_import { cells } else { 1 },
+                        gkr_leaves: if admits && !has_cut_import { leaves } else { 0 },
+                        interaction_slots: if admits && !has_cut_import { slots } else { 0 },
+                        max_air_height: if admits && !has_cut_import { height } else { 0 },
+                        ..Cost::default()
+                    })
+                },
+                |piece| {
+                    // Ranked candidates measure the remaining admission before publishing.
+                    assert!(measured_residual.get());
+                    pieces.push(piece.certificate);
+                    Ok(())
+                },
+            )?;
+            assert_eq!(pieces.len(), 2);
+            let inputs = pieces.iter().collect::<Vec<_>>();
+            assert_eq!(
+                vlean_refcheck::check(&glue(&inputs)?)?.exports,
+                checked.exports
+            );
+        }
+        Ok(())
+    }
+
     #[test]
     fn releasing_unreachable_rows_preserves_cut_bytes() -> Result<()> {
         let path =

@@ -15,17 +15,37 @@ use vlean_trace::{
 
 mod batches;
 pub(crate) use batches::{streaming_planner_floor, typical_recording_mib};
+pub(crate) use fork_workers::storage_headroom;
 mod cut_jobs;
 mod fork_workers;
 
 #[derive(Debug)]
 pub(crate) struct BudgetLimit(pub(crate) String);
+
 impl std::fmt::Display for BudgetLimit {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
     }
 }
 impl std::error::Error for BudgetLimit {}
+
+#[derive(Debug)]
+struct AdmissionRowLimit {
+    unit: usize,
+    rows: u64,
+}
+
+impl std::fmt::Display for AdmissionRowLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "admission {} exceeded {} live rule rows",
+            self.unit, self.rows
+        )
+    }
+}
+
+impl std::error::Error for AdmissionRowLimit {}
 
 /// A K trace the proof system cannot take at any memory budget (`Budget::INTERACTION_BOUND`).
 #[derive(Debug)]
@@ -48,7 +68,7 @@ impl std::fmt::Display for UncoveredDeclaration {
 
 impl std::error::Error for UncoveredDeclaration {}
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Budget {
     pub rows: u64,
     pub memory_mib: u64,
@@ -95,6 +115,10 @@ impl Budget {
     pub(crate) fn shape_mib(shape: crate::cut::KernelShape) -> u64 {
         Self::padded_mib(shape.padded_cells).max(Self::gkr_mib(shape.gkr_leaves))
     }
+    // The production verifier checks log_height <= l_skip + n_stack for each AIR.
+    pub(crate) const MAX_AIR_LOG_HEIGHT: usize = 24;
+    pub(crate) const MAX_AIR_HEIGHT: u64 = 1 << Self::MAX_AIR_LOG_HEIGHT;
+
     /// Check a measured K shape: first the interaction bound, which no budget lifts
     /// (`ProofLimit`), then its estimated memory, padded cells and GKR floor (`BudgetLimit`).
     pub(crate) fn check_shape(self, shape: crate::cut::KernelShape) -> Result<()> {
@@ -104,6 +128,14 @@ impl Budget {
                 "K trace has {slots} LogUp interaction slots, at or above the proof system's bound \
                  of {}: it cannot be proved as one K at any --memory-mib",
                 Self::INTERACTION_BOUND
+            ))
+            .into());
+        }
+        if shape.max_air_height > Self::MAX_AIR_HEIGHT {
+            return Err(ProofLimit(format!(
+                "K AIR height {} exceeds the verifier limit of {}",
+                shape.max_air_height,
+                Self::MAX_AIR_HEIGHT
             ))
             .into());
         }
@@ -126,7 +158,7 @@ impl Budget {
         Ok(())
     }
 
-    pub fn validate(self) -> Result<()> {
+    fn validate_options(self) -> Result<()> {
         ensure!(
             self.rows > 0 && self.memory_mib > 0,
             "invalid proving budget"
@@ -136,6 +168,11 @@ impl Budget {
             self.memory_mib >= minimum,
             "minimum K memory budget is {minimum} MiB (1700 MiB plus a planning reserve of 1,000,000 cells at 112 bytes each); split pieces use their measured padded cell counts"
         );
+        Ok(())
+    }
+
+    pub fn validate(self) -> Result<()> {
+        self.validate_options()?;
         let meminfo = std::fs::read_to_string("/proc/meminfo")?;
         let total_kib = meminfo
             .lines()
@@ -174,6 +211,131 @@ impl Budget {
             limit
         }
     }
+}
+
+/// Versioned layout options. Equal ordinary and ceiling budgets retain the
+/// original layout and descriptor format.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LayoutPolicy {
+    version: u32,
+    pub(crate) ordinary: Budget,
+}
+
+impl LayoutPolicy {
+    const VERSION: u32 = 1;
+
+    pub fn new(
+        ceiling: Budget,
+        ordinary_rows: Option<u64>,
+        ordinary_memory_mib: Option<u64>,
+    ) -> Result<Option<Self>> {
+        ceiling.validate()?;
+        let ordinary = Budget {
+            rows: ordinary_rows.unwrap_or(ceiling.rows),
+            memory_mib: ordinary_memory_mib.unwrap_or(ceiling.memory_mib),
+        };
+        if ordinary == ceiling {
+            return Ok(None);
+        }
+        let policy = Self {
+            version: Self::VERSION,
+            ordinary,
+        };
+        policy.validate(ceiling)?;
+        Ok(Some(policy))
+    }
+
+    pub(crate) fn validate(self, ceiling: Budget) -> Result<()> {
+        self.ordinary.validate_options()?;
+        ensure!(
+            self.version == Self::VERSION,
+            "unsupported layout policy version"
+        );
+        ensure!(
+            self.ordinary != ceiling
+                && self.ordinary.rows <= ceiling.rows
+                && self.ordinary.memory_mib <= ceiling.memory_mib,
+            "ordinary budget must fit within the --rows and --memory-mib ceilings"
+        );
+        Ok(())
+    }
+
+    pub(crate) fn ordinary(policy: Option<Self>, ceiling: Budget) -> Budget {
+        policy.map_or(ceiling, |p| p.ordinary)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum LayoutTier {
+    Ordinary,
+    Intermediate,
+    Ceiling,
+}
+
+impl LayoutTier {
+    pub(crate) fn budget(self, ceiling: Budget, policy: Option<LayoutPolicy>) -> Budget {
+        let ordinary = LayoutPolicy::ordinary(policy, ceiling);
+        match self {
+            Self::Ordinary => ordinary,
+            Self::Intermediate => Budget {
+                rows: 2_000_000u64.clamp(ordinary.rows, ceiling.rows),
+                memory_mib: 65_536u64.clamp(ordinary.memory_mib, ceiling.memory_mib),
+            },
+            Self::Ceiling => ceiling,
+        }
+    }
+}
+
+/// Determine the smallest eligible budget from a single measured recording.
+/// A failed group must be regrouped. A failed singleton can be cut if its
+/// declaration supports cutting and its checked witness is available.
+pub(crate) fn choose_layout(
+    units: usize,
+    is_piece: bool,
+    rows: u64,
+    shape: crate::cut::KernelShape,
+    ceiling: Budget,
+    policy: Option<LayoutPolicy>,
+) -> Result<LayoutTier> {
+    let check = |budget: Budget| -> Result<()> {
+        budget.check_shape(shape)?;
+        if rows > budget.rows {
+            return Err(BudgetLimit(format!(
+                "certificate needs {rows} rows within a {}-row budget",
+                budget.rows
+            ))
+            .into());
+        }
+        Ok(())
+    };
+    let ordinary = LayoutTier::Ordinary.budget(ceiling, policy);
+    let error = match check(ordinary) {
+        Ok(()) => return Ok(LayoutTier::Ordinary),
+        Err(error) => error,
+    };
+    if policy.is_none() || is_piece || units != 1 || error.is::<ProofLimit>() {
+        return Err(error);
+    }
+    if shape.padded_cells == 0
+        || shape.interaction_slots == 0
+        || shape
+            .interaction_slots
+            .checked_add(1)
+            .and_then(u64::checked_next_power_of_two)
+            != Some(shape.gkr_leaves)
+    {
+        return Err(
+            BudgetLimit("whole admission requires a complete measured K shape".into()).into(),
+        );
+    }
+    let intermediate = LayoutTier::Intermediate.budget(ceiling, policy);
+    if intermediate != ordinary && intermediate != ceiling && check(intermediate).is_ok() {
+        return Ok(LayoutTier::Intermediate);
+    }
+    check(ceiling)?;
+    Ok(LayoutTier::Ceiling)
 }
 
 #[derive(Clone, Copy, Default, Serialize, Deserialize)]
@@ -435,18 +597,20 @@ impl Source {
         max_rows: Option<u64>,
         progress: Option<&std::sync::atomic::AtomicUsize>,
     ) -> Result<vlean_cert::Certificate> {
-        self.emit_recording_with_usage(indices, max_rows, progress, &mut None)
+        self.emit_recording_with_usage(indices, max_rows, None, progress, &mut None)
     }
 
     fn emit_recording_with_usage(
         &mut self,
         indices: &[usize],
         max_rows: Option<u64>,
+        unit_rows: Option<u64>,
         progress: Option<&std::sync::atomic::AtomicUsize>,
         unit_usage: &mut Option<(usize, u64)>,
     ) -> Result<vlean_cert::Certificate> {
         let max_rows = max_rows.map(usize::try_from).transpose()?;
-        on_planner_stack(|| self.emit_on_stack(indices, max_rows, progress, unit_usage))
+        let unit_rows = unit_rows.map(usize::try_from).transpose()?;
+        on_planner_stack(|| self.emit_on_stack(indices, max_rows, unit_rows, progress, unit_usage))
     }
 
     fn native_refusal(&mut self, index: usize) -> Result<Option<String>> {
@@ -470,6 +634,7 @@ impl Source {
         &mut self,
         indices: &[usize],
         max_rows: Option<usize>,
+        unit_rows: Option<usize>,
         progress: Option<&std::sync::atomic::AtomicUsize>,
         unit_usage: &mut Option<(usize, u64)>,
     ) -> Result<vlean_cert::Certificate> {
@@ -489,11 +654,12 @@ impl Source {
             }
         }
         self.env.quot_initialized = self.env.quot_package_present();
-        let result = certificate::emit_batch_with_usage(
+        let result = certificate::emit_batch_with_unit_limit(
             &mut self.env,
             &mut self.boundary,
             units.iter().copied(),
             max_rows,
+            unit_rows,
             progress,
         );
         for d in units {
@@ -505,7 +671,10 @@ impl Source {
             *unit_usage = failure
                 .unit_usage
                 .map(|(position, rows)| (indices[position], rows as u64));
-            if failure.row_limit_hit {
+            if failure.unit_limit_hit {
+                let (unit, rows) = unit_usage.expect("capped admission usage");
+                AdmissionRowLimit { unit, rows }.into()
+            } else if failure.row_limit_hit {
                 BudgetLimit(format!(
                     "recording exceeds {} rule rows",
                     max_rows.expect("bounded recording")
@@ -666,6 +835,7 @@ pub fn plan(
 
 #[derive(Default)]
 pub struct Selection {
+    pub layout: Option<LayoutPolicy>,
     /// Maximum padded height of either optional Rearrange table.
     pub prune_rows: Option<usize>,
     pub isolated: HashSet<usize>,
@@ -696,8 +866,9 @@ pub fn plan_selected_timed(
     base: Option<&Manifest>,
     selection: &Selection,
 ) -> Result<(Plan, PlanTimings)> {
-    let (plan, timings, _) =
-        batches::plan(input, records, budget, mode, base, selection, None, None)?;
+    let (plan, timings, _) = batches::plan(
+        input, records, budget, mode, base, selection, None, None, None,
+    )?;
     Ok((plan, timings))
 }
 
@@ -719,7 +890,11 @@ pub unsafe fn plan_selected_in(
     workers: Option<WorkerLimit>,
 ) -> Result<(Plan, PlanTimings)> {
     let _lock = pipeline::lock_run(run)?;
-    unsafe { plan_selected_locked(input, run, records, budget, mode, base, selection, workers) }
+    unsafe {
+        plan_selected_locked(
+            input, run, records, budget, mode, base, selection, workers, None,
+        )
+    }
 }
 
 // The caller holds the run lock and satisfies the fork preconditions of plan_selected_in.
@@ -733,9 +908,14 @@ pub(crate) unsafe fn plan_selected_locked(
     base: Option<&Manifest>,
     selection: &Selection,
     workers: Option<WorkerLimit>,
+    machine_mib: Option<u64>,
 ) -> Result<(Plan, PlanTimings)> {
     let candidates = pipeline::Candidates::new(run)?;
-    candidates.note_failure(candidates.begin_recording());
+    if selection.layout.is_some() {
+        candidates.begin_recording()?;
+    } else {
+        candidates.note_failure(candidates.begin_recording());
+    }
     let (plan, mut timings, writer) = batches::plan(
         input,
         records,
@@ -745,6 +925,7 @@ pub(crate) unsafe fn plan_selected_locked(
         selection,
         workers,
         Some((run, &candidates)),
+        machine_mib,
     )?;
     if mode == Mode::Strict && !plan.assumed.is_empty() {
         candidates.report_failure();
