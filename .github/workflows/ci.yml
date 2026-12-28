@@ -93,10 +93,16 @@ jobs:
 
   formal-verification:
     runs-on: ubuntu-latest
+    env:
+      CARGO_PROFILE_RELEASE_DEBUG: 0
     # A cold build of every Spec and Proof module takes hours on a hosted runner.
     timeout-minutes: 360
     steps:
+      - name: Make room for the J0 exporter and Lean builds
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - uses: actions/checkout@v4
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
       - uses: actions/cache/restore@v4
         id: lean-cache
         with:

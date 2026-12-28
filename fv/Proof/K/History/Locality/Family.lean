@@ -1,0 +1,49 @@
+import Proof.K.History.Locality.Family.Recursive
+import Proof.K.History.Locality.Family.Mutual
+import Proof.K.History.Locality.Family.Direct
+
+/-! Ordinary family checks replay on a closed slice. The block's members
+and their terms may be retained explicitly, or derived from the stronger
+hypothesis that every preceding type is retained. -/
+
+set_option autoImplicit false
+namespace VLean.K.History.Locality
+open Core Core.Families
+open Closure (Receives familyKept)
+
+variable {K : Nat → Prop} {roles : Roles} {ann : Nat → Option Nat} {before after target : Context} {b : Block}
+
+/-- The slice of a family step, and its transfer to `target` before the block,
+with the types of the formers, and with the types of every entry. -/
+structure FamilySlice (K : Nat → Prop) (roles : Roles) (before target : Context) (b : Block) : Prop where
+  receives : Receives K before b
+  stages : Stages K roles (withColumns before b roles) (withColumns target b roles) b
+
+theorem familyStep_of_kept (receives : EntriesKept K b)
+    (kept : ∀ m ∈ b.members, Closure.MemberKept K m)
+    (stages : Stages K roles (withColumns before b roles) (withColumns target b roles) b)
+    (step : FamilyStep roles ann before b after) :
+    FamilyStep roles ann target b (published roles target b) := by
+  have only {m : Member} (single : b.members = [m]) := kept m (single ▸ List.mem_singleton_self m)
+  cases step with
+  | nonrecursive m family indexNames declNames recName types bodies =>
+    exact .nonrecursive m (stages.indexed receives (only family.single) family)
+      indexNames declNames recName types bodies
+  | recursive m family indexNames declNames recName types bodies =>
+    exact .recursive m (stages.recursive receives (only family.single) family)
+      indexNames declNames recName types bodies
+  | «mutual» layout family indexNames declNames recNames types bodies =>
+    exact .mutual layout (stages.mutual receives kept family) indexNames declNames recNames types bodies
+  | empty m family indexNames declNames recName types =>
+    exact .empty m (stages.empty (only family.single) family) indexNames declNames recName types
+  | direct m family indexNames declNames recName types =>
+    exact .direct m (stages.direct receives (only family.single) family) indexNames declNames recName types
+  | directRecursive m family indexNames declNames recName types =>
+    exact .directRecursive m (stages.directRecursive receives (only family.single) family)
+      indexNames declNames recName types
+
+theorem familyStep (slice : FamilySlice K roles before target b) (step : FamilyStep roles ann before b after) :
+    FamilyStep roles ann target b (published roles target b) :=
+  familyStep_of_kept slice.receives.entries (familyKept step slice.receives) slice.stages step
+
+end VLean.K.History.Locality

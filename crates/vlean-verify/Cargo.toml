@@ -5,6 +5,13 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+setup-trace = ["vlean-hash/setup-trace"]
+
+[[example]]
+name = "export_k_setup"
+required-features = ["setup-trace"]
+
 [dependencies]
 base64 = "0.22.1"
 vlean-export = { path = "../vlean-export" }

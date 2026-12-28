@@ -152,29 +152,17 @@ the proofs (a theorem's identity binds only its type). The sixth,
 `recursorWitness`, exhibits recursor rules that are read and compute in every
 model.
 
-Gaps to the circuit: imports; the restrictions of the nested port (above);
-and the Lean rules mirror the Rust by inspection, with no mechanical link
-between the Lean rule text and the circuit rows. `Admitted` starts
-from the empty context and has no import step, while the circuit installs
-imported declarations at rank 0 without re-running any admission premise
-(`crates/vlean-circuit/src/boundary.rs`: `import_opening` for their types,
-values, addresses and inductive data, `recursor_chain` for their recursor
-rules) and, in judgment mode, provides imported Check, Infer, Red, DefEq and
-Leq facts with no derivation (`judgment.rs`, `judgment-import-*`), which point
-and quotient admission can read; an imported Leq fact may carry nonzero
-offsets (`judgment-import-5`), which no local level rule concludes. Only family
-admission, nested admission (`np-seal-adm`) and admitted inductive, constructor
-and recursor slots require the other mode; imported ones are allowed in
-judgment mode. `Admitted` also requires every new name to differ from every
-earlier one in the whole history (`NewNames`), while the circuit checks name
-freshness only within one proof (`public-slot-names`, over its admitted and
-imported public slots): two proofs that do not import each other can admit the
-same unreserved name. So the theorem covers one proof's admissions; it covers
-a history built from several proofs only when every imported declaration and
-judgment (and every imported Leq fact, with zero offsets) was itself derived
-by these rules in an earlier proof, the proofs are matched by `vlean-link` and
-combined by `vlean-join`, and the combined history has globally fresh names.
-That composition is neither stated nor proved. The updated `Inst` constructors in
+The [K proofs](Proof/K/README.md) connect the emitted rows to the
+admission rules in the end-to-end game. A standalone batch can import
+declarations and judgments at rank zero. The [schedule](Proof/K/Schedule.lean)
+orders the producing batches, starting at the empty accumulator. The
+[history proof](Proof/EndToEnd/ScheduledHistory.lean) interprets the imports
+in that order. Distinct addresses receive distinct slots and internal
+names, even when two batches independently declare the same unreserved
+name. A final [permutation](Proof/EndToEnd/Selection/Rename.lean) recovers
+the consumer's names on the selected history.
+
+The updated `Inst` constructors in
 `Spec/Rules/Substitution.lean` were inspected against `Rule::expr_substitution`
 at `f434b2a86` in the circuit PR. The other non-nested rules were re-inspected
 at `1c75dc83` by two independent audits per rule group. The nested port was
@@ -183,27 +171,423 @@ inspected against Lean family by family. These checks rely on manual inspection.
 the mirrored Rust sources, the nested families among them with their dispatch,
 bus contract, generated bus builders and rule schemas
 (`docs/nested-public/<family>.json`), so that an edit fails `fv/verify.py`
-until it is re-inspected. Other files that shape what the circuit accepts are
-not pinned, and a change to one does not fail `fv/verify.py`:
-`docs/rule-fields.json` and `crates/vlean-cert/src/schema.rs` (the fields,
-rank and kind of every other rule, from which the circuit builds each rule's
-store lookups, range checks and rank check); `crates/vlean-circuit/src/air.rs`
-(the constraint builders and the `Bus` enum, whose generated nested region the
-bus contract test compares with `contract.tsv`); `crates/vlean-circuit/src/lib.rs`
-(which leaves reference-only rules out of the key); `literal.rs` and `hash_air.rs`
-in `crates/vlean-circuit/src` (literal support, the digest AIRs and
-`block-spec-prefix`, which the nested arm reads); and
-`crates/vlean-hash/src/quotient.rs` (the quotient templates). None of these
-was pinned before the nested port either. The premises marked `-- added:` in `fv/Spec`, added to the Rust by
+until it is re-inspected. The separate
+[K provenance check](Proof/K/Provenance.md) pins the full circuit and hash
+source trees, the certificate schema, rule fields, nested schemas and lockfile.
+Those pins identify the reviewed coefficient paths. They do not prove that a
+Rust admission row implements its term-level rule. The premises marked `-- added:` in `fv/Spec`, added to the Rust by
 [PR #66](https://github.com/zksecurity/vlean/pull/66), are enforced by the
 circuit; the Challenge header lists where. The claim concerns term-level rules,
 not circuit execution, hashing or batch verification.
 
+## J0 circuit soundness
+
+The [J0 proof](Proof/J0/Solution.lean) starts with an extracted witness for
+the first join layer over link proofs. Its main results separate circuit
+execution from the cryptographic argument.
+
+* `verifier_lookups` validates the verifier's compression, range and power
+  requests with arbitrary events on all other buses. This lets the verifier
+  rely on these lookups before it establishes the child claims.
+* `public_values` justifies canceling one of the two sends for each verified
+  child value. The evaluator's read is a free witness value. Balance forces
+  it to equal the supplied value since the application AIRs only read this bus.
+* `circuit_sound` authenticates each child's key values, cache and pre-hash,
+  derives a unary Replace, binary Replace or Rearrange of the actual child
+  roots in proof-index order, and validates compression, range and power
+  requests from the recursive verifier. Powers are in BabyBear, including at
+  exponent 31.
+* `soundness` says that if each authenticated child's statement holds, the
+  parent preserves validity of all opened cores, or the execution log contains
+  a compression output of zero or two distinct inputs with equal outputs.
+  Starting from the empty root gives validity of every opening of the result.
+  Use the complete log of one execution for the whole argument, including
+  setup and the final opening. A later call can introduce a new opening.
+
+The [witnesses](Proof/J0/Examples.lean) check all three modes on the
+exported AIRs with synthetic logs. In `accepted_opening`, the before root
+is empty, a particular core opens under the result and every opening yields
+that same core. The verifier boundary requests both leaf compressions, the
+byte 255 and both five-bit and power lookups at 31. These witnesses
+demonstrate satisfiability of the modeled slice. They
+make no claim that the omitted verifier generated those inputs.
+
+Read [Join](Proof/J0/Reference/Join.lean) for the claim, [Boundary](Proof/J0/Reference/Boundary.lean)
+for the extraction assumptions and [Expr](Spec/Swirl/Expr.lean) for the
+interpreter. The [generated key export](Proof/J0/Reference/Generated.lean)
+and the two local definitions above are inputs to the production challenge.
+The readable row layouts, message matching rules and inductions are in
+[Proof/J0](Proof/J0) and [Proof/Swirl](Proof/Swirl). The theorem and axiom
+audit includes the four results above and the four witnesses. J0 has no
+separate comparator challenge.
+
+The interpreter checks shapes and height limits for all 45 AIRs. It evaluates
+each constraint and signed interaction on the eight local traces.
+
+| AIR | Obligation |
+| --- | --- |
+| 0, 1 | Check the key and dispatch the statement on the verified child inputs |
+| 2 | Force the unused public value table's contribution to zero |
+| 21, 40 | Enumerate 256 byte keys, 32 five-bit keys and their powers of two |
+| 42, 43 | Fold two openings along one shared path, or a single opening |
+| 44 | Reconstruct an item tree by induction on its byte-encoded size |
+
+For each bus and full message the signed multiplicities sum to zero in
+BabyBear. The number of emitted events is below the characteristic. Thus
+a unit request must have a matching event with a nonzero count different
+from one. The proof classifies possible sources of that event using the
+exported registers and their selector constraints. This allows unrestricted
+provider multiplicities on lookup tables. A path step requests the byte
+`rank - 1`, so following a matched request strictly decreases the natural
+rank. Item branches similarly have two strictly smaller positive sizes.
+
+The consumer checks the J0 key, its link-key cache and the expected public
+profile. The omitted recursive verifier supplies one or two child claims,
+their cache and pre-hash, two sends per public value and one enabled
+evaluator read per position. The verifier is responsible for enabling
+that read for each present child. Its other enabled requests contribute one
+event of count one per register and row. The messages can be arbitrary.
+Poseidon compression providers must be supported by calls in the same log.
+The bus carries raw outputs, so the log adds back the left input.
+The NODE and EMPTY constants are setup slots tied to logged header calls.
+The production constants instantiate these slots for the differential test.
+
+The [exporter](../crates/vlean-join/examples/export_j0_vk.rs) checks the
+production J0 pre-hash, the link key's cached commitment and pre-hash,
+the register inventory on shared buses, the stock event bound, every public
+variable in the link DAG and every use of the substituted setup constants.
+All verification modes regenerate the file byte for byte and
+[compare](CheckJ0.lean) accumulator headers, stack widths on 12
+layouts and all constraint values, bus messages and signed counts on 91
+frames with Rust. The accepting rows exercise all 136 interaction slots
+that can be enabled. AIR 2 forces the remaining slot's count to zero.
+Run `python3 fv/verify.py --proof-side` for the shared link checks and
+the sandboxed theorem audit, including J0.
+
+## Adaptive end-to-end soundness
+
+[Production soundness](Proof/EndToEnd/Reference/Challenge.lean) gives a
+**124-bit linear bound in the ideal permutation game after extraction**.
+For every budget of $q$ distinct permutation pairs and every adaptive prover,
+
+$$
+\Pr[\text{accept a claim with no joint model}] \le \frac{q}{2^{124}}.
+$$
+
+The [proof](Proof/EndToEnd/Static/Validated.lean) also establishes that
+the production system loads. The 124 bits describe the denominator of a
+bound that scales with the query budget. For example, at $q=2^{60}$ the
+linear bound gives $2^{-64}$, while the tighter sum below gives less than
+$2^{-128}$. Neither bound includes concrete protocol errors.
+
+The prover sees public setup, can query the sampled permutation in both
+directions, and then outputs a claim, finite witness tree and opening
+together. The claim includes the theorem, its statement dependencies and
+a subset of the three canonical permissions. The consumer encodes that
+exact claim after submission.
+
+The game returns the accepted claim or `none` on any failure, including a
+budget overrun. For each fixed set-theoretic universe `V`, the bound covers
+the total probability of accepting **any** claim without a joint model in
+`V`, even when the choice depends on oracle answers. The verifier never tests
+model existence. The bound is per universe. It does not cover the union
+over universes chosen after seeing the claim. The consumer encoding binds
+opaque bodies, while `ConLeche.constantsOf` uses their headers for the joint model.
+Permissions constrain the opening. The measured property is joint
+satisfiability, so it does not separately certify which axioms a proof used.
+
+* [Oracle](Spec/EndToEnd/Oracle.lean) defines the VCVio query interfaces.
+  All phases share one uniform permutation in place of Poseidon2. Only the
+  prover has inverse access and independent randomness. The compression bus
+  carries the first eight raw output limbs. Application hashing adds the
+  left input back in BabyBear.
+* [RecursiveCircuit](Spec/Swirl/Recursive.lean) is the data interface for
+  generated keys. Each export provides its own AIRs, lookup buses, optional
+  child cache port and bound on omitted events. The ideal recursive verifier sends
+  each child's public values on the parent's pvBus by slot, AIR and column.
+* [Circuit](Spec/EndToEnd/Circuit.lean) supplies the oracle-backed providers
+  and uses the mathematical [Swirl.Sat](Spec/Swirl/Expr.lean) predicate
+  separately at each node. A recursive circuit must balance the child
+  sends with its own reads.
+* [Tree](Spec/EndToEnd/Tree.lean) specifies vlean's topology and key checks.
+  K is a leaf, L verifies one K, J0 verifies one or two links, and J verifies
+  one or two joins. A unary node sends only slot 0.
+* [EndToEnd](Spec/EndToEnd.lean) checks the final join key, cache and public
+  profile. It hashes the selected subset of permitted axioms, the theorem
+  core and the leaf, then folds the opening path. The public roots must be
+  EMPTY and the resulting digest.
+
+**Which key was verified?** The prover supplies each aggregator's actual
+cache commitment. Both children use that same cached constraint DAG. Within
+the fixed child frame we assume the cache together with each child's
+transcript pre-hash binds its key. A matching pair requires an extracted
+witness under that key. For any other pair, `Tree.other` allows arbitrary
+public values and cache data of the right shape. For example, a link with
+the expected pre-hash can still report a substituted K cache. J0 receives
+that actual cache separately from the advertised public profile. The AIRs
+and native root check must rule out substitutions. The game assumes one net
+PV send per limb even for an unknown key. A reduction using the actual
+evaluator's read counts must authenticate caches from the root down before
+relying on a pinned DAG. No binding or extraction error is included here.
+
+**What is charged?** The [game](Spec/EndToEnd.lean) fixes $q$ before
+sampling. It counts distinct permutation pairs across setup, prover, claim
+encoding, all provider rows and the final opening. A query and its inverse
+expose one pair together. A coarse upper bound adds the number of provider
+rows across the tree and at most `10 + 2 * path.length` opening calls to
+setup, prover and claim encoding costs.
+
+**Why is there no tree budget?** The prover can submit any finite tree
+without first querying the oracle. The verifier still checks every node.
+If a join uses the same child twice, [`checkTree_replay`](Proof/EndToEnd/QueryBound.lean)
+proves that checking the child again exposes no new pairs. Repeating this
+pattern can double the number of leaf occurrences at each level, even
+though only the new parents can add pairs. Acceptance still requires
+every join to pass. The probability proof needs only the distinct pairs.
+An efficient extractor for real proofs would still have to account for
+shared subproofs, its own work and queries, and its total knowledge error.
+
+**How does the linear bound follow?** With $N = 2013265921^8$ possible
+digests, `production_sound_sum` gives the stronger bound
+
+$$
+\varepsilon(q) = \min\!\left(1,\sum_{i=0}^{\min(q,N^2)-1}
+\frac{(i+1)N}{N^2-i}\right).
+$$
+
+After $i$ distinct pairs, a fresh query in either direction has $N^2-i$
+possible answers. At most $(i+1)N$ give zero or a previous digest.
+For $q \le N^2$, [QueryBound](Proof/EndToEnd/QueryBound.lean) bounds the
+sum by $q(q+1)N / (2(N^2+1-q))$. For $q \le 2^{124}$ this is at most
+$q / 2^{124}$. For larger budgets the linear bound follows from the cap
+of one on probabilities. The sum counts every digest collision between
+distinct pairs, even when it would never lead to acceptance of an invalid
+claim.
+
+The [selection proof](Proof/EndToEnd/Selection/Soundness.lean) gives this
+bound for acceptance without a joint model under the static key checks.
+[Validation](Proof/EndToEnd/Static/Validated.lean) proves the checks for
+the exported production key.
+The per-key soundness estimates and the composition of extraction errors
+across the tree are separate from $\varepsilon(q)$.
+
+### What Lean checks today
+
+The general goal imports no generated key. [Production](Proof/EndToEnd/Reference/System.lean)
+assembles the [K export](Proof/K/README.md), [L](Proof/L/Generated.lean),
+[J0](Proof/J0/Encoding.lean) and [J](Proof/J/Generated.lean), together with
+[oracle setup](Proof/EndToEnd/Reference/Recursive.lean) and the [consumer](Proof/EndToEnd/Encoder.lean).
+A failure to decode the fixed key is a configuration error before sampling.
+
+* [Reduction](Proof/EndToEnd/Reduction.lean) proves the adaptive probability
+  bound for a zero or repeated digest. It charges every exposed pair and
+  includes inverse queries, repeated queries and private coins.
+* [Links](Proof/EndToEnd/Links.lean) composes the checked tree with the J,
+  J0 and L circuit proofs. A successful opening in a good log comes from
+  a K batch whose imports have earlier derivations in the same log.
+  [Schedule](Proof/K/Schedule.lean) orders their producers so that each
+  imported core occurs once, even when several branches use it.
+* [TheoremRow](Proof/EndToEnd/TheoremRow.lean) proves the bound for an
+  accepted claim missing a matching theorem row, given the listed static
+  key checks. It traces the consumer's name and type digests to AIR 203,
+  recovers the expression and level records, and identifies the providers
+  and smaller ranks of both Check requests and each active Red and DefEq.
+  [Name recovery](Proof/EndToEnd/Readback/Address.lean) identifies the name
+  on that row with the submitted name, down to each text or numeric component.
+* [Header recovery](Proof/EndToEnd/Readback/Checked.lean) reads the submitted
+  name and type from AIR 203 using the consumer's universe parameter names.
+  [Context](Proof/EndToEnd/Context.lean) shows that the consumer schedules
+  exactly the reachable declarations, in dependency order. The
+  [setup pin proof](Proof/EndToEnd/Readback/Pins.lean) recovers the 36
+  reserved names from their declaration addresses and proves those
+  addresses distinct in a good log.
+* [Rank induction](Proof/K/Judgment/Induction.lean) interprets all 102
+  provider registers for Check, Infer, Red and DefEq. It uses the earlier
+  admission rules with data from the checked expression, level, array and
+  literal stores. Its [batch theorem](Proof/K/Judgment/Batch.lean) still
+  needs the declaration and primitive observations at the current cutoff.
+* [History](Proof/K/History/Prefix.lean) orders ordinary declarations by
+  rank and reuses an earlier declaration at the same address. The
+  [installation proof](Proof/K/History/Installation.lean) handles all five
+  package routes. For a nested block, the
+  [certificate proof](Proof/K/Nested/Formation/Certificate.lean) derives
+  the full certificate from a single request given the earlier declaration
+  observations, the block's naming and freshness conditions, and the static
+  checks. The [slot proof](Proof/K/Slot/FamilyIds.lean) identifies grouped
+  declarations by address within each batch.
+* [Axiom sets](Proof/K/AxiomSets/Support.lean) connect the theorem's type
+  and proof to the permitted opening. A closed set of declarations containing
+  those dependencies also covers projection owners by typing.
+* [Model transfer](Proof/EndToEnd/ModelTransfer.lean) gives one model of
+  the target and its entire context from a matching history. The
+  [renaming](Proof/EndToEnd/Readback/Names.lean) extends the correspondence
+  on visible addresses to all names, assuming agreement on equality and
+  the names interpreted directly by the literal model.
+* [Prelude](Proof/EndToEnd/Prelude.lean) proves that the 449 declarations
+  for the bundled string prelude have a model. Lean checks each step of the
+  pure con-leche checker, including the arithmetic results in the recorded
+  tables. This supplies the model used by the admission proof without
+  assuming acceptance by the cached checker. The original term-admission
+  statement and its executable certificate check are unchanged.
+
+[Selection](Proof/EndToEnd/Selection/Schedule.lean) constructs two histories
+in schedule order. The first interprets all imports and declarations. The
+second retains the declarations needed for the consumer's opening. When a
+theorem has several proofs at one address, the second history can replay
+the proof that meets the consumer's axiom bound. For nested blocks,
+[bound roots](Proof/K/History/Groups.lean) identify one structure and
+interface per source group. [Literal reads](Proof/EndToEnd/Selection/Nested.lean)
+supply the primitive declarations needed when replaying the certificate.
+[Dependency recovery](Proof/EndToEnd/Selection/Implicit.lean) locates every
+reachable context declaration, including those required by literals.
+
+[Solution](Proof/EndToEnd/Solution.lean) returns an optional pair. Its first
+component is a system. The second proves that the production decoder
+returns exactly this system and that it satisfies the sum bound
+`Soundness`. The [static loader](Proof/EndToEnd/Static.lean)
+uses the fields of the two check records to build the executable test
+and its correctness proof. It runs before sampling and takes no claim,
+witness or oracle as input. The system uses the original setup and verifier.
+
+The theorem [`VLean.EndToEnd.production_sound`](Proof/EndToEnd/Static/Validated.lean)
+has the following type in the `VLean.EndToEnd` namespace.
+
+```lean
+∃ sys, production = some sys ∧
+  ∀ (V : Type u) [ConLeche.SetTheory V] (a : Prover) (q : Nat),
+    letI : MeasurableSpace (Option Claim) := ⊤
+    𝒟[game sys a q] {result | ∃ c, result = some c ∧ ¬ HasModel V c} ≤ (q : ℝ≥0∞) / 2 ^ 124
+```
+
+It applies `errorBound_linear` to `production_sound_sum`. The latter
+discharges the premise of `production_of_validated` in three steps.
+
+1. [Decoding](Proof/K/Load/Key.lean) proves that the 255 encoded AIRs
+   decode to one explicit key. The proof splits the text at complete
+   nodes and interactions, then composes the segment proofs.
+2. [Indexing](Proof/K/Load/Index.lean) accounts for every interaction by
+   bus. [Certification](Proof/EndToEnd/Static/Certify.lean) uses that
+   index to check relevant interactions in small groups. It proves
+   equivalence for the faster comparisons it uses. Equal hashes still
+   require the full equality test.
+3. [Validation](Proof/EndToEnd/Static/Validated.lean) combines the height
+   and compression proofs with the 254 distinct Boolean checks in the
+   admission and support records. This proves `StaticChecks.load.isSome = true`
+   in the kernel. The proof uses the exported data directly and takes no
+   validation result as an input.
+
+### What the nested checks establish
+
+The two changes in `02db6c89f` supply facts used by the production proof.
+The following results isolate which facts are needed. Neither establishes
+that a false claim was accepted by the previous circuit.
+
+**Source groups.** For requests at one structural root,
+[`Join.answers_iff`](Proof/K/Nested/Formation/SourceGroup/Join.lean)
+characterizes when one group can answer them, given the member openings,
+header and the history interpretation of typed slots. Requests for the
+same position must agree on the interface. If any requested slot is
+typed, all the requests must agree on the interface of its group.
+The bound root gives that agreement directly.
+
+There are two useful limits to this conclusion.
+The [two-family example](Proof/K/Nested/Formation/SourceGroup/Witness.lean)
+shows why the structural digest alone is insufficient in the abstract table
+model. It supplies no accepted batch. Conversely,
+[`ContextAddress.interface_eq`](Proof/EndToEnd/Readback/Match/Structural.lean)
+proves that two formers in the same submitted context with the same
+structural root already have the same interface. The first specification
+fixes the first former's name, and the context table gives that name one
+address. The proof does not put every batch lookup in the submitted context.
+
+**Literal declarations.** The relevant question is which declarations
+survive selection under the consumer's axiom allowance. In a projection
+of an admitted history that already supports the literal, the
+[retention criteria](Proof/EndToEnd/Selection/Nested/Retention.lean) are
+exact. Natural literals require `Nat`. String literals require both
+`String.ofList` and `Char.ofNat`. Their types and the ownership of
+constructors account for the rest of the package.
+
+[`replay_of_literal_rows`](Proof/EndToEnd/Selection/Nested/LiteralRows.lean)
+proves the same nested replay obligation using one funding fact for natural
+requests and two for string requests. The production rows check three and
+seven respectively. An empty axiom set fits every allowance, so the checks
+are sufficient. This reduction leaves the production inventory and ranked
+type checks in place. It does not show how to obtain the retained names
+from the previous rows, or that a different key passes the production checks.
+
+### Export checks and assumptions
+
+`python3 fv/verify.py --quick` regenerates all four keys, compares them byte
+for byte and compares Rust and Lean evaluations on sample frames. It also
+checks the root profile, setup replay, reviewed K inputs and static circuit
+inventories. Run `python3 fv/check_k_provenance.py` separately to repeat the
+three tagged K rebuilds. These comparisons cover the current pinned sources.
+They do not establish correspondence for arbitrary oracle outputs. The
+proof audit checks the types and axioms of `certifiedProduction`,
+`StaticChecks.validated`, `production_sound` and `production_sound_sum`.
+The executable loader also runs under `#guard` as a separate regression test.
+
+The exporter checks the omitted verifier registers and child public-value
+reads. The meaning of the omitted messages and their multiplicities still
+depends on the pinned verifier implementation. L includes its consistency
+AIR locally. J checks the frame and common application AIRs against J0.
+The real protocol still needs an extraction argument and a justification
+for the ideal permutation model inside all four circuits.
+
+The game checks a single tree starting at the empty root and permits only
+the three canonical axiom records. The Rust consumer also supports chaining
+from a prior proof and user-supplied axiom lists. Those extensions are
+outside the theorem.
+
+The Lean consumer starts from a structured claim. The parser and metadata erased
+when constructing a claim are outside this goal. For instance, the encoder
+reconstructs inductive recursion metadata from the canonical records.
+Changing an erased flag on the wire can change the address. No theorem
+here establishes equivalence for all wire encodings.
+
+An implementation rejecting every input satisfies soundness trivially.
+`Nonvacuous` separately asks for a satisfiable request that can pass with
+a nontrivial budget. This remains open for the production system.
+
+### Checking the end-to-end challenge
+
+The [challenge](Proof/EndToEnd/Reference/Challenge.lean) asks for one
+theorem, `production_sound`. It fixes the production decoder, circuits,
+setup and encoder independently of the
+[solution](Proof/EndToEnd/Static/Validated.lean).
+The [comparator configuration](challenges/end-to-end.json) leaves no definition
+holes. The solution must prove that the decoder succeeds and that the resulting
+system satisfies the linear bound. The proof uses the sharper sum bound
+internally. The theorem audit checks `production_sound_sum` separately.
+
+From the repository root, run the shared link checks and this comparator with
+
+```sh
+python3 fv/verify.py --challenge end-to-end
+```
+
+To run just the comparator from `fv/`, use
+`lake comparator --config challenges/end-to-end.json`. Allow several
+gigabytes of temporary space for the exports and substantial time for the
+kernel replay. For development, `lake build Proof.EndToEnd.Static.Validated`
+builds the proof alone.
+
 ## Trusted and untrusted
 
-`fv/Spec` is trusted: the rules, the admission relation, the translation, the
-reserved records and the generated data files. `fv/Proof` is untrusted and
-checked by the kernel. The proof derives the headline from three tiered
+`fv/Spec` contains trusted definitions, including the admission rules,
+translation, reserved records and general adaptive game. There are two
+comparator challenges. [Term admission](challenges/term-admission.json)
+has nine theorems under `Spec`. [End-to-end soundness](challenges/end-to-end.json)
+has one theorem and also uses trusted sources under `fv/Proof`, including
+the [production reference](Proof/EndToEnd/Reference), the structured encoder,
+the J0 circuit definitions and [reference data](Proof/J0/Reference), the J and L exports, and
+the K decoder, export, parameter slots and setup replay data. The import
+checks in [verify.py](verify.py) enumerate these inputs and reject unexpected
+dependencies, including imports of the solutions.
+
+The remaining proof modules are untrusted and checked by the kernel.
+The admission proof derives the headline from three tiered
 model constructions and a proof that every admitted declaration lies in the
 widest of their coverage fragments. Those fragments, the tiered theorems and
 all other witnesses and controls (per-operation arithmetic and string
@@ -220,7 +604,7 @@ compare the reserved records with the Lean reference exports and con-leche's
 pins, regenerate `ReservedNatData.lean`, `ReservedStringData.lean` and the two
 certificate data files from `tests/lean/*.ndjson` and compare them byte for
 byte, and evaluate `StringCertificate.Accepted`. The full check then runs
-`lake comparator` on the challenge and builds and axiom-checks the registered
+`lake comparator` on the challenges and builds and axiom-checks the registered
 proof-side theorems in the comparator's sandbox. The quick mode instead builds
 `Spec` and `Proof`, compares each challenge theorem's elaborated statement with
 the solution's, and checks that the solution's theorems and the registered
@@ -231,6 +615,24 @@ kernel replay. CI runs the quick mode; the full check runs locally, at least
 once on every change to the trusted text. The
 Rust test `cli_hash_matches_all_reserved_pins` hashes the same exports against
 the circuit's pin table.
+
+On GitHub Actions, `--quick` downloads the upstream Mathlib dependencies of
+`Mathlib.MeasureTheory.Measure.ProbabilityMeasure` into a fresh directory.
+The verifier checks a SHA-256 pin over the sorted archive names and contents
+before unpacking. Missing or changed archives fail the job. No vLean builds
+are restored. CI builds the dependencies in parallel, then runs the final
+key checks, recursive join examples and Rose literal witness one at a time
+to limit peak memory. Local runs use Lake's usual build.
+
+To review a new archive pin, use two clean checkouts of the pinned dependencies.
+In `fv/` of the first, run
+`CI=true lake build Mathlib.MeasureTheory.Measure.ProbabilityMeasure`.
+Mathlib uses `CI` when checking tactic suggestions, which can affect `.ilean` files.
+In the second, run the download and unpack steps from [verify.py](verify.py)
+and confirm that `lake build --no-build Mathlib.MeasureTheory.Measure.ProbabilityMeasure`
+succeeds. Compare each module's Lean, IR and C outputs byte for byte and
+compare the `depHash` and `outputs` fields of the Lake traces. The archive
+traces omit build logs.
 
 Read the trusted text in this order: `Spec/Rules/Term.lean`,
 `Environment.lean`, `JudgmentRules.lean`, `Judgments.lean`; then

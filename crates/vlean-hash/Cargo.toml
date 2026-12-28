@@ -6,6 +6,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+setup-trace = []
+
 [dependencies]
 p3-baby-bear = { workspace = true }
 p3-field = { workspace = true }
