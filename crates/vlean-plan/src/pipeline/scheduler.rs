@@ -842,11 +842,12 @@ fn with_scope_margin(mib: u64) -> u64 {
     (mib + mib.saturating_mul(8).div_ceil(100)).next_multiple_of(256)
 }
 
-/// Maximum Link scope peak (MiB, rounded up) for the compact instantiation
-/// keys on the 1,384-unit Init prefix, five batches on 16 vCPUs. The Links used
-/// 7–11 threads each.
+/// Maximum Link scope peak (MiB, rounded up) on NestedCoverage.ndjson
+/// (299 units, one batch, eight threads). LiteralAdmission.ndjson (303 units)
+/// peaked at 3,647 MiB with one batch and 3,541 MiB with seven batches
+/// at 25,000 rows, using three to five threads per Link in the latter run.
 /// Re-measure when K or L changes (link_reservation_is_measured_for_the_pinned_keys).
-const LINK_PEAK_MIB: u64 = 4295;
+const LINK_PEAK_MIB: u64 = 4287;
 /// The seven-batch run through Lean.Syntax peaked at 7,754 MiB on
 /// the earlier keys. Keep that allowance for unseen shapes. A single
 /// prefix on the new keys does not bound the memory of a large Link.
@@ -2422,16 +2423,16 @@ mod tests {
         .unwrap();
         let measured = serde_json::json!({
             "K": {
-                "cache": [412806113, 1301102851, 119577957, 1165397580, 1247490722,
-                    176555662, 1475314648, 226539283],
-                "pre_hash": [1797674448, 1030466285, 470260451, 1184616124, 1293629142,
-                    1221645562, 1748860325, 582000818],
+                "cache": [451054460, 932430566, 316179026, 1054957530, 717308152,
+                    426183426, 568952307, 297577784],
+                "pre_hash": [116759155, 1791310782, 563664952, 287181151, 1592285480,
+                    981505758, 669019454, 1135861860],
             },
             "L": {
-                "cache": [1100487735, 655339545, 75622644, 1363543388, 644075872,
-                    5594055, 633553387, 1032357278],
-                "pre_hash": [375996700, 70523650, 1418346823, 689397410, 1763149901,
-                    1213353291, 1235963621, 1202135147],
+                "cache": [618729859, 70396916, 624935028, 973899842, 1951528889,
+                    280167216, 1319203202, 535755661],
+                "pre_hash": [101624525, 420250452, 462104932, 60381554, 1663046883,
+                    1210687977, 524682817, 1739211534],
             },
         });
         for key in ["K", "L"] {

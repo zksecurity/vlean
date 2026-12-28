@@ -194,9 +194,9 @@ pub(crate) enum NpFact {
     NpStage(Id, u64, u64, Id, u64),
     /// `NpAnnRole(block:EA, first:N, c:C, arity:N)`: `annotations c = some arity`: `rank(c) < first` and `Address(c)` is the pinned `outParam`/`semiOutParam` (1) or `optParam`/`autoParam` (2) address
     NpAnnRole(Id, u64, Id, u64),
-    /// `NpLit(block:EA, first:N, str_:N, slot:C)`: literal support (`NatSlots`/`StringSlots`)
+    /// `NpLit(block:EA, first:N, str_:N, slot:C)`: literal support (`NatSlots`/`StringSlots`) with empty axiom sets
     NpLit(Id, u64, u64, Id),
-    /// `BlockType(root:D, u:N, np:N, count:N, i:N, c:C)`: `Address(c) = ADDR_MEMBER [0,i,0]; bound_root(root,·)`, `BlockSpecPrefix(u,np,count,count,root)`, `i < count`, `kind(c) = IND` (restored from 1c75dc83)
+    /// `BlockType(root:D, u:N, np:N, count:N, i:N, c:C)`: `root = bound_root(structure,interfaces)`, `Address(c) = ADDR_MEMBER [0,i,0]; root`, `BlockSpecPrefix(u,np,count,count,structure)`, `i < count`, `kind(c) = IND`
     BlockType(Words, u64, u64, u64, u64, Id),
     /// `BlockSpecPrefix(u:N, params:N, count:N, index:N, state:D)`: the `block-spec-prefix` chain: the block address prefix over the first `index` member specs (restored from 1c75dc83); unauthenticated alone, sound only through its one reader `np-view-blocktype`, which pins the root by `Address(c)` (test `block_spec_prefix_has_one_reader`)
     BlockSpecPrefix(u64, u64, u64, u64, Words),

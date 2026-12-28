@@ -292,7 +292,7 @@ fn source(cx: &mut Cx, c: Name) {
             cx.row_with(
                 "np-view-src-ind",
                 &fields,
-                &[("root", Field::Digest(block.address))],
+                &[("root", Field::Digest(block.bound()))],
                 Some(first),
             );
         }
@@ -334,7 +334,7 @@ fn source(cx: &mut Cx, c: Name) {
             cx.row_with(
                 "np-view-src-ctor",
                 &fields,
-                &[("root", Field::Digest(block.address))],
+                &[("root", Field::Digest(block.bound()))],
                 Some(first),
             );
         }
@@ -378,7 +378,7 @@ fn source(cx: &mut Cx, c: Name) {
     }
 }
 
-/// `BlockType(root, u, np, count, i, c)` for member `i` of the source block of `c`: its
+/// `BlockType(bound, u, np, count, i, c)` for member `i` of the source block of `c`: its
 /// `block-spec-prefix` row and the `np-view-blocktype` row.
 fn block_type(cx: &mut Cx, u: u64, np: u64, count: u64, i: u64, c: Name) {
     let block = cx.source_block(c);
@@ -404,7 +404,7 @@ fn block_type(cx: &mut Cx, u: u64, np: u64, count: u64, i: u64, c: Name) {
 /// `NpAll(root, count, first, count, all)` over the members of the source group `g` of `c`
 /// (`NestedSources.lean:60`): `all-nil`, then one `all-step` per member. Returns `all`.
 fn all(cx: &mut Cx, c: Name, g: &vlean_conleche::block::SourceGroup) -> Id {
-    let root = Field::Digest(cx.source_block(c).address);
+    let root = Field::Digest(cx.source_block(c).bound());
     let (first, count, lnil) = (cx.key[1], len(g.members.len()), cx.la(&[]));
     let nil = cx.ea(&[]);
     cx.row_with(
