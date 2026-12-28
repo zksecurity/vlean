@@ -80,6 +80,16 @@ pub struct Levels {
 pub const ZERO: L = 0;
 
 impl Levels {
+    pub(crate) fn for_worker(&self) -> Self {
+        Self {
+            nodes: self.nodes.clone(),
+            depth: self.depth.clone(),
+            has_param: self.has_param.clone(),
+            map: self.map.clone(),
+            ..Default::default()
+        }
+    }
+
     pub(crate) fn freeze_index(&mut self) {
         self.map.freeze();
     }

@@ -1,0 +1,22 @@
+[package]
+name = "vlean-record"
+description = "Record a shared derivation registry from a Lean export"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+rustc-hash.workspace = true
+libc.workspace = true
+memmap2 = "0.9.12"
+eyre.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10.9"
+vlean-cert = { path = "../vlean-cert" }
+vlean-dag = { path = "../vlean-dag" }
+vlean-hash = { path = "../vlean-hash" }
+vlean-import = { path = "../vlean-import" }
+vlean-trace = { path = "../vlean-trace" }
+vlean-refcheck = { path = "../vlean-refcheck" }

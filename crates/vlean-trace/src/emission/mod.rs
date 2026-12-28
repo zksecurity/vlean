@@ -11,8 +11,9 @@ use crate::{
     level::{LevelNode, L},
     tc::{KernelError, Refusal, TypeChecker, R},
 };
+use rustc_hash::FxHashMap;
 use std::collections::HashMap;
-use vlean_cert::{Field, RuleInstance};
+use vlean_cert::{Field, Fields, RuleInstance};
 mod admission;
 mod annotations;
 mod construction;
@@ -80,12 +81,14 @@ mod structural;
 mod structure;
 mod typing;
 
+/// Scopes are named by their index in the recording's identities. A rollback that forgets
+/// a scope also forgets every entry made under it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct MemoKey {
     relation: &'static str,
-    scope: Vec<N>,
-    source_scope: Vec<N>,
-    args: Vec<u64>,
+    scope: u32,
+    source_scope: u32,
+    args: providers::Args,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -175,12 +178,16 @@ pub struct Recording {
     pub(crate) prefer_literal_iota_certificates: bool,
     providers: providers::Providers,
     judgments: Option<Judgments>,
-    memo: HashMap<MemoKey, u64>,
-    memo_arrays: HashMap<MemoKey, Vec<L>>,
-    expression_array_index: HashMap<(u64, E), u64>,
-    level_array_index: HashMap<(u64, L), u64>,
+    /// Complete reductions of earlier simple admissions, while the environment only grows.
+    reductions: Option<Judgments>,
+    memo: indexmap::IndexMap<MemoKey, u64, rustc_hash::FxBuildHasher>,
+    memo_arrays: indexmap::IndexMap<MemoKey, Vec<L>, rustc_hash::FxBuildHasher>,
+    expression_array_index: FxHashMap<(u64, E), u64>,
+    level_array_index: FxHashMap<(u64, L), u64>,
     undo: Vec<rollback::Undo>,
     transaction_depth: usize,
+    /// Work discarded by nested searches during an early application comparison.
+    discarded_in_congruence: Option<usize>,
 }
 impl Recording {
     pub fn new() -> Self {
@@ -225,12 +232,18 @@ impl Recording {
         self.scope = scope;
     }
 
-    fn key(&self, relation: &'static str, source_scope: &[N], args: Vec<u64>) -> MemoKey {
+    fn key(
+        &mut self,
+        relation: &'static str,
+        source_scope: &[N],
+        args: impl IntoIterator<Item = u64>,
+    ) -> MemoKey {
+        let ids = &mut self.providers.ids;
         MemoKey {
             relation,
-            scope: self.scope.clone(),
-            source_scope: source_scope.to_vec(),
-            args,
+            source_scope: ids.scope_index(source_scope),
+            scope: ids.scope_index(&self.scope),
+            args: args.into_iter().collect(),
         }
     }
     fn push(
@@ -271,28 +284,6 @@ impl Recording {
         floor: u64,
         context: (Option<&TypeChecker<'_>>, Option<&[N]>),
     ) -> R<u64> {
-        self.push_fields(
-            name,
-            fields
-                .iter()
-                .map(|(key, value)| (key.to_string(), Field::Integer(*value)))
-                .collect(),
-            premises,
-            ranked,
-            floor,
-            context,
-        )
-    }
-
-    fn push_fields(
-        &mut self,
-        name: &str,
-        mut fields: vlean_cert::Fields,
-        premises: &[(usize, u64)],
-        ranked: bool,
-        floor: u64,
-        context: (Option<&TypeChecker<'_>>, Option<&[N]>),
-    ) -> R<u64> {
         #[cfg(feature = "recorder-metrics")]
         metrics::update(|m| m.row_attempts += 1);
         let rank = if ranked {
@@ -309,12 +300,9 @@ impl Recording {
         } else {
             None
         };
-        for &(i, r) in premises {
-            fields.insert(format!("premise_{i}_rank"), Field::Integer(r));
-        }
         let instance = RuleInstance {
             rule: name.into(),
-            fields,
+            fields: Fields::from_integers(fields, premises),
             rank,
         };
         vlean_cert::schema::catalog()
@@ -399,7 +387,7 @@ impl Recording {
         name: &'static str,
         fields: &[(&str, u64)],
     ) -> R<()> {
-        let key = self.key(name, &[], fields.iter().map(|(_, value)| *value).collect());
+        let key = self.key(name, &[], fields.iter().map(|(_, value)| *value));
         if !self.memo.contains_key(&key) {
             self.push_in_scope(name, fields, &[], false, 0, (tc, None))?;
             self.memo_insert(key, 0);
@@ -499,12 +487,14 @@ impl Default for Recording {
             prefer_literal_iota_certificates: false,
             providers: Default::default(),
             judgments: None,
-            memo: HashMap::new(),
-            memo_arrays: HashMap::new(),
-            expression_array_index: HashMap::new(),
-            level_array_index: HashMap::new(),
+            reductions: None,
+            memo: Default::default(),
+            memo_arrays: Default::default(),
+            expression_array_index: FxHashMap::default(),
+            level_array_index: FxHashMap::default(),
             undo: Vec::new(),
             transaction_depth: 0,
+            discarded_in_congruence: None,
         }
     }
 }

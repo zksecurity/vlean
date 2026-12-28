@@ -3,7 +3,7 @@ canonical quotient axiom. verify.py checks the wrappers against the reference
 exports and the axiom against con-leche's prelude and pin. Universe parameters are positional.
 Arithmetic and string addresses cover the declarations referenced by their
 types and bodies. Theorems commit only to their types, not their proofs.
-The generator follows those edges (vlean-import/src/lib.rs:563–603,798–814)
+The generator follows those edges (vlean-import/src/digest.rs:430–500,548–587)
 and stores the full identity fields instead of hashes. A reference can match
 only through a prior index whose declaration identity already matched.
 The reserved slot gate is vlean-circuit/src/store.rs:513–526. -/

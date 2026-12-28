@@ -337,7 +337,7 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         0,
     )?;
     assert_eq!(named["skipped"], json!([]));
-    // 500 rows admit Nat (415 with its generated recursor check) but not OfNat (587).
+    // 500 rows admit Nat with its generated recursor check but exclude OfNat.
     let (planned, _) = d.command("plan", "Excluded", "excluded.work", 500, &[], 0)?;
     assert!(!dir.join("excluded.work/after.vlist").exists());
     fs::write(dir.join("refused.vlean"), "old")?;
@@ -361,8 +361,17 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
     )?;
     assert_eq!(partial, planned);
     let excl = partial["excluded"].as_array().unwrap();
-    assert!(excl.iter().any(|u| u["unit"] == "OfNat"
-        && u["reason"] == "certificate needs 587 rows within a 500-row budget"));
+    let reason = excl.iter().find(|u| u["unit"] == "OfNat").unwrap()["reason"]
+        .as_str()
+        .unwrap();
+    let needed: usize = reason
+        .strip_prefix("OfNat cannot be cut: it needs ")
+        .and_then(|s| s.split_once(" rule rows"))
+        .unwrap_or_else(|| panic!("missing OfNat row count in {reason}"))
+        .0
+        .parse()?;
+    assert!(needed > 500 && reason.contains("within a budget of 500 rows / 4096 MiB"));
+    assert!(reason.contains(&format!("--rows {needed} --memory-mib 4096")));
     assert!(excl.iter().any(|u| u["unit"] == "hiddenLiteral"
         && u["reason"].as_str().unwrap().starts_with("dependency: ")));
     let kept = rows(&dir.join("partial.vlean"))?;
@@ -1467,6 +1476,56 @@ fn damaged_job_files_require_refreshing_the_pinned_plan() -> Result<()> {
         assert_eq!(replanned, expected);
         assert_eq!(fs::read(work.join("plan.json"))?, index);
         assert_eq!(fs::read(job)?, original);
+        Ok(())
+    })
+}
+
+#[test]
+fn plan_pins_the_requested_registry() -> Result<()> {
+    support::in_scratch(|dir| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let driver = Driver {
+            binary: Path::new(env!("CARGO_BIN_EXE_vlean")),
+            root: &root,
+            dir: &dir,
+        };
+        let (recorder, _) =
+            vlean_record::Recorder::load(fs::File::open(root.join("tests/lean/PhaseA.ndjson"))?)?;
+        let path = dir.join("phase.vreg");
+        recorder.export(&path, 2)?;
+        let options = ["--registry", "phase.vreg"];
+        let (first, _) = driver.command("plan", "PhaseA", "work", 65, &options, 0)?;
+        let (second, _) = driver.command("plan", "PhaseA", "work", 65, &options, 0)?;
+        assert_eq!(first, second);
+
+        // Different trees can still publish the same declarations, including
+        // addresses, information digests and complete axiom sets.
+        driver.command("plan", "PhaseA", "plain", 65, &[], 0)?;
+        let entries = |work: &str| -> Result<_> {
+            let plan = vlean_plan::pipeline::read_plan(&dir.join(work))?;
+            let mut entries: Vec<_> = plan.manifest.batches.into_iter().flatten().collect();
+            entries.sort_by(|a, b| a.name.cmp(&b.name));
+            Ok(serde_json::to_value(entries)?)
+        };
+        assert_eq!(entries("work")?, entries("plain")?);
+
+        // The same file path with new contents must not reuse a pinned layout.
+        let mut bytes = fs::read(&path)?;
+        *bytes.last_mut().unwrap() ^= 1;
+        fs::write(&path, bytes)?;
+        let (_, err) = driver.command(
+            "prove",
+            "PhaseA",
+            "work",
+            65,
+            &["--registry", "phase.vreg", "-o", "result.vlean"],
+            1,
+        )?;
+        assert!(
+            err.contains("different") && err.contains("registry"),
+            "{err}"
+        );
+        assert!(!dir.join("result.vlean").exists());
         Ok(())
     })
 }

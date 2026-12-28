@@ -4,7 +4,7 @@
 //! the declaration checks of `environment.cpp` (`add_axiom`, `add_definition`, `add_theorem`,
 //! `add_opaque`). Function names in comments are the C++ originals.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 use num_bigint::BigUint;
 use num_integer::Integer;
@@ -55,8 +55,21 @@ impl Refusal {
 enum ErrorKind {
     Operational,
     NotApplicable,
+    /// Unwind to the outermost speculative application comparison. Nested
+    /// alternatives must propagate this just as they do operational errors.
+    StopCongruence,
 }
 impl KernelError {
+    pub(crate) fn stop_congruence(mut self) -> Self {
+        debug_assert!(self.is_not_applicable());
+        self.1 = ErrorKind::StopCongruence;
+        self
+    }
+
+    pub(crate) fn stops_congruence(&self) -> bool {
+        self.1 == ErrorKind::StopCongruence
+    }
+
     pub fn operational(message: String) -> Self {
         Self(message, ErrorKind::Operational, Refusal::Other)
     }
@@ -138,10 +151,17 @@ pub struct TypeChecker<'a> {
     unfold_cache: FxHashMap<E, E>,
     success: FxHashSet<(E, E)>,
     failure: FxHashSet<(E, E)>,
+    // Only active inside a single reconstruction query, never for native admission.
+    failed_subcomparisons: Option<FxHashSet<(E, E, bool)>>,
+    /// Variables opened by `is_def_eq_binding`, by type, in creation order.
+    binder_fvars: FxHashMap<E, Vec<E>>,
+    /// Memo of `fvar_support`.
+    fvar_supports: FxHashMap<E, Arc<[u32]>>,
     eager_reduce: bool,
-    // Only the reconstruction oracle for one simple admission enables this map.
+    // Only the reconstruction oracle for one simple admission enables these caches.
     // Its declaration environment, parameter scope and arena handles are fixed.
     pub(crate) stuck_reductions: Option<FxHashMap<(E, crate::emission::Reduction), Refusal>>,
+    pub(crate) refused_arguments: Option<FxHashSet<(E, E, bool)>>,
 }
 
 #[derive(PartialEq, Eq, Clone, Copy)]
@@ -157,6 +177,21 @@ fn lb(b: bool) -> LBool {
     } else {
         LBool::False
     }
+}
+
+/// Union of two sorted identifier lists, sharing an argument that already contains the other.
+fn merge_supports(a: Arc<[u32]>, b: Arc<[u32]>) -> Arc<[u32]> {
+    let contains = |x: &[u32], y: &[u32]| y.iter().all(|id| x.binary_search(id).is_ok());
+    if Arc::ptr_eq(&a, &b) || contains(&a, &b) {
+        return a;
+    }
+    if contains(&b, &a) {
+        return b;
+    }
+    let mut union = [&a[..], &b[..]].concat();
+    union.sort_unstable();
+    union.dedup();
+    union.into()
 }
 
 enum ReductionStatus {
@@ -180,8 +215,12 @@ impl<'a> TypeChecker<'a> {
             unfold_cache: FxHashMap::default(),
             success: FxHashSet::default(),
             failure: FxHashSet::default(),
+            failed_subcomparisons: None,
+            binder_fvars: FxHashMap::default(),
+            fvar_supports: FxHashMap::default(),
             eager_reduce: false,
             stuck_reductions: None,
+            refused_arguments: None,
         }
     }
 
@@ -1490,7 +1529,68 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    fn is_def_eq_binding(&mut self, mut t: E, mut s: E) -> R<bool> {
+    /// The sorted identifiers of the free variables `e` depends on, directly or through the
+    /// types and values of other free variables.
+    fn fvar_support(&mut self, e: E) -> Arc<[u32]> {
+        if !self.env.store.has_fvar(e) {
+            return Arc::default();
+        }
+        if let Some(support) = self.fvar_supports.get(&e) {
+            return support.clone();
+        }
+        let support = match self.node(e) {
+            ExprNode::FVar(id) => {
+                let mut support = Arc::from([id]);
+                if let Some(d) = self.env.store.local_decl(e) {
+                    support = merge_supports(support, self.fvar_support(d.ty));
+                    if let Some(v) = d.value {
+                        support = merge_supports(support, self.fvar_support(v));
+                    }
+                }
+                support
+            }
+            ExprNode::App(a, b) | ExprNode::Lam(a, b) | ExprNode::Pi(a, b) => {
+                merge_supports(self.fvar_support(a), self.fvar_support(b))
+            }
+            ExprNode::Let(t, v, b) => {
+                let support = merge_supports(self.fvar_support(t), self.fvar_support(v));
+                merge_supports(support, self.fvar_support(b))
+            }
+            ExprNode::Proj(_, _, a) => self.fvar_support(a),
+            ExprNode::BVar(_)
+            | ExprNode::Sort(_)
+            | ExprNode::Const(..)
+            | ExprNode::NatLit(_)
+            | ExprNode::StrLit(_) => unreachable!("no free variables"),
+        };
+        self.fvar_supports.insert(e, support.clone());
+        support
+    }
+
+    /// A variable of type `ty` for the next binder of the comparison of `t` and `s`, whose
+    /// earlier binders were opened with `opened`. The C++ kernel always makes a new one, so
+    /// repeating a comparison under binders misses every cache. An earlier variable that neither
+    /// side depends on is as good as a new one: the checks and their order are the same up to
+    /// renaming, and only the existing caches answer more of them.
+    fn binder_fvar(&mut self, t: E, s: E, opened: &[E], ty: E) -> E {
+        if let Some(candidates) = self.binder_fvars.get(&ty).cloned() {
+            let supports = [self.fvar_support(t), self.fvar_support(s)];
+            for fv in candidates {
+                let ExprNode::FVar(id) = self.node(fv) else {
+                    unreachable!()
+                };
+                if !opened.contains(&fv) && supports.iter().all(|x| x.binary_search(&id).is_err()) {
+                    return fv;
+                }
+            }
+        }
+        let fv = self.st().mk_fvar(ty, None);
+        self.binder_fvars.entry(ty).or_default().push(fv);
+        fv
+    }
+
+    fn is_def_eq_binding(&mut self, t0: E, s0: E) -> R<bool> {
+        let (mut t, mut s) = (t0, s0);
         let is_lam = matches!(self.node(t), ExprNode::Lam(..));
         let mut subst: Vec<E> = vec![];
         loop {
@@ -1513,7 +1613,7 @@ impl<'a> TypeChecker<'a> {
                     Some(v) => v,
                     None => self.st().instantiate_rev(sd, &subst),
                 };
-                let fv = self.st().mk_fvar(vs, None);
+                let fv = self.binder_fvar(t0, s0, &subst, vs);
                 subst.push(fv);
             } else {
                 // `g_dont_care`: never substituted, since neither body uses the variable.
@@ -1932,6 +2032,34 @@ impl<'a> TypeChecker<'a> {
                 Ok(true)
             });
         }
+        let Some(failed) = &self.failed_subcomparisons else {
+            return self.compare_core(t, s);
+        };
+        let key = (t, s, self.eager_reduce);
+        if failed.contains(&key) && !self.success.contains(&Self::key(t, s)) {
+            return Ok(false);
+        }
+        let result = self.compare_core(t, s)?;
+        if !result {
+            self.failed_subcomparisons.as_mut().unwrap().insert(key);
+        }
+        Ok(result)
+    }
+
+    /// The recorder can ask whether to search for a congruence witness before
+    /// unfolding a regular definition. A failed argument comparison can revisit
+    /// the same mismatches exponentially often through projections and binders.
+    /// Keep only completed negative answers within this one oracle call. The
+    /// fallback still needs a derivation and the deciding checker is unchanged.
+    pub(crate) fn witness_args_equal(&mut self, t: E, s: E) -> R<bool> {
+        debug_assert!(self.failed_subcomparisons.is_none() && self.recording.is_none());
+        self.failed_subcomparisons = Some(FxHashSet::default());
+        let result = self.regular_args_equal(t, s);
+        self.failed_subcomparisons = None;
+        result
+    }
+
+    fn compare_core(&mut self, t: E, s: E) -> R<bool> {
         let r = self.quick_is_def_eq(t, s)?;
         if r != LBool::Undef {
             return Ok(r == LBool::True);
@@ -2076,6 +2204,7 @@ impl<'a> TypeChecker<'a> {
                     let mut oracle = TypeChecker::new(tc.env, tc.opts);
                     oracle.lparams = tc.lparams.clone();
                     oracle.stuck_reductions = Some(FxHashMap::default());
+                    oracle.refused_arguments = Some(FxHashSet::default());
                     r.emit_admission(&mut oracle, c, axioms)
                 })
             },
@@ -2417,5 +2546,131 @@ mod numeral_tests {
         let lit = tc.st().nat_lit(BigUint::from(1u32) << (8 * NAT_MAX_BYTES));
         let error = tc.nat_lit_to_constructor(lit).unwrap_err();
         assert_eq!(error.to_string(), "Nat literal too large");
+    }
+}
+
+#[cfg(test)]
+mod binder_tests {
+    use super::*;
+
+    fn empty_env() -> Env {
+        Env {
+            store: crate::expr::Store::new(),
+            consts: Default::default(),
+            names: vec![],
+            prims: Default::default(),
+            quot_initialized: false,
+        }
+    }
+
+    /// `fun x : Prop => (fun y : Prop => y) x` and `fun x : Prop => x`.
+    fn beta_pair(tc: &mut TypeChecker<'_>) -> (E, E) {
+        let prop = tc.st().sort(ZERO);
+        let b0 = tc.st().bvar(0);
+        let id = tc.st().lam(prop, b0);
+        let redex = tc.st().app(id, b0);
+        (tc.st().lam(prop, redex), id)
+    }
+
+    #[test]
+    fn failed_argument_comparisons_are_local_to_the_witness_search() {
+        let mut env = Env::default();
+        env.names
+            .push(vlean_import::NameNode::Str(0, "missing".into()));
+        let mut tc = TypeChecker::new(&mut env, Options::default());
+        let levels = tc.st().mk_llist(&[]);
+        let head = tc.st().mk(ExprNode::Const(1, levels));
+        let one = tc.st().nat_lit(1u32.into());
+        let two = tc.st().nat_lit(2u32.into());
+        let x = tc.st().app(head, one);
+        let y = tc.st().app(head, two);
+        assert!(!tc.witness_args_equal(x, y).unwrap());
+        assert!(tc.failed_subcomparisons.is_none());
+        assert!(tc.witness_args_equal(x, x).unwrap());
+        assert!(tc.failed_subcomparisons.is_none());
+        let invalid = tc.st().app(head, head);
+        assert!(tc.witness_args_equal(invalid, x).is_err());
+        assert!(tc.failed_subcomparisons.is_none());
+        assert!(!tc.is_def_eq_core(one, two).unwrap());
+        assert!(tc.failed_subcomparisons.is_none());
+
+        // Ordered operands and eager mode distinguish different questions.
+        tc.failed_subcomparisons = Some(FxHashSet::default());
+        for (u, v, eager) in [(one, two, false), (two, one, false), (one, two, true)] {
+            tc.eager_reduce = eager;
+            assert!(!tc.is_def_eq_core(u, v).unwrap());
+            assert!(tc
+                .failed_subcomparisons
+                .as_ref()
+                .unwrap()
+                .contains(&(u, v, eager)));
+        }
+        assert_eq!(tc.failed_subcomparisons.as_ref().unwrap().len(), 3);
+        // A later success in the opposite direction supersedes the miss.
+        tc.success.insert(TypeChecker::key(two, one));
+        assert!(tc.is_def_eq_core(one, two).unwrap());
+    }
+
+    #[test]
+    fn repeated_binder_comparisons_reuse_their_cached_results() {
+        let mut env = empty_env();
+        let mut tc = TypeChecker::new(&mut env, Options::default());
+        let (redex, id) = beta_pair(&mut tc);
+        // `is_def_eq_core` does not cache the pair itself, only the comparison of the bodies.
+        assert!(tc.is_def_eq_core(redex, id).unwrap());
+        let (nodes, fvars) = (tc.env.store.len(), tc.env.store.lctx.len());
+        let betas = tc.stats.counts["beta"];
+        assert!(tc.is_def_eq_core(redex, id).unwrap());
+        assert_eq!(
+            (tc.env.store.len(), tc.env.store.lctx.len()),
+            (nodes, fvars)
+        );
+        assert_eq!(tc.stats.counts["beta"], betas);
+    }
+
+    #[test]
+    fn binders_of_one_telescope_stay_distinct() {
+        let mut env = empty_env();
+        let mut tc = TypeChecker::new(&mut env, Options::default());
+        let (redex, id) = beta_pair(&mut tc);
+        assert!(tc.is_def_eq(redex, id).unwrap());
+        let prop = tc.st().sort(ZERO);
+        let (b0, b1) = (tc.st().bvar(0), tc.st().bvar(1));
+        let [first, second] = [b1, b0].map(|body| {
+            let inner = tc.st().lam(prop, body);
+            tc.st().lam(prop, inner)
+        });
+        assert!(!tc.is_def_eq(first, second).unwrap());
+    }
+
+    #[test]
+    fn a_binder_does_not_reuse_a_variable_either_side_depends_on() {
+        let mut env = empty_env();
+        let mut tc = TypeChecker::new(&mut env, Options::default());
+        let (redex, id) = beta_pair(&mut tc);
+        assert!(tc.is_def_eq(redex, id).unwrap());
+        let prop = tc.st().sort(ZERO);
+        let p = tc.binder_fvars[&prop][0];
+
+        // `fun x : Prop => x` against `fun x : Prop => p`.
+        let constant = tc.st().lam(prop, p);
+        assert!(!tc.is_def_eq(id, constant).unwrap());
+        assert!(!tc.is_def_eq(constant, id).unwrap());
+
+        // `fun (x : Prop) (h : x) => h` against `fun (x : Prop) (h : x) => g` with `g : p`.
+        // Only the type of `g` mentions `p`. Opening `x` as `p` would equate the proofs.
+        let g = tc.st().mk_fvar(p, None);
+        let b0 = tc.st().bvar(0);
+        let [bound, free] = [b0, g].map(|body| {
+            let inner = tc.st().lam(b0, body);
+            tc.st().lam(prop, inner)
+        });
+        assert!(!tc.is_def_eq(bound, free).unwrap());
+        assert!(!tc.is_def_eq(free, bound).unwrap());
+
+        // The same dependency through the value of a `let` variable.
+        let sort1 = tc.infer(prop).unwrap();
+        let v = tc.st().mk_fvar(sort1, Some(p));
+        assert_eq!(tc.fvar_support(v).len(), 2);
     }
 }

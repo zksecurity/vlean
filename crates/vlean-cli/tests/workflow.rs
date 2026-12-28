@@ -148,6 +148,7 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
         let help = invoke(Path::new("."), &[action, "--help"], 0)?;
         for term in [
             "--initial",
+            "--registry",
             "--rows",
             "--base",
             "--memory-mib",
@@ -183,11 +184,14 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
             .success(),
         "create test FIFO"
     );
+    fs::write(dir.join("export"), "input")?;
     for args in [
         vec!["verify", "pipe", "--allow-any-axioms", "--address", &zero],
         vec!["open", "pipe", "x", "-o", "out"],
         vec!["plan", "pipe"],
         vec!["prove", "pipe", "-o", "out"],
+        vec!["plan", "export", "--registry", "pipe"],
+        vec!["prove", "export", "--registry", "pipe", "-o", "out"],
         vec!["hash", "x", "--export", "pipe"],
         vec!["aggregate", "pipe", "pipe", "-o", "out"],
     ] {
@@ -217,6 +221,7 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
     for args in [
         vec!["open", "source", "x", "--output", "alias"],
         vec!["prove", "source", "--output", "alias"],
+        vec!["prove", "export", "--registry", "source", "-o", "alias"],
     ] {
         assert!(invoke_output(&dir, &args, 2)?.1.contains("is input"));
         assert_eq!(fs::read(dir.join("source"))?, b"keep");

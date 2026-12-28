@@ -205,6 +205,9 @@ struct Planning {
     /// Lean kernel export to inventory.
     #[arg(value_name = "EXPORT")]
     export: PathBuf,
+    /// Pack and assemble proofs from a derivation graph recorded from this exact export.
+    #[arg(long, value_name = "FILE.vreg")]
+    registry: Option<PathBuf>,
     /// Trusted initial publication or declaration list (default empty).
     #[arg(long, value_name = "FILE")]
     initial: Option<PathBuf>,
@@ -223,6 +226,14 @@ struct Planning {
     /// Locked directory created beside the export by default (EXPORT.work). A clean plan pins its target root in after.vlist.
     #[arg(long, value_name = "DIR")]
     work_dir: Option<PathBuf>,
+}
+impl Planning {
+    fn inputs(&self) -> impl Iterator<Item = &PathBuf> + Clone {
+        std::iter::once(&self.export)
+            .chain(&self.registry)
+            .chain(&self.initial)
+            .chain(&self.base)
+    }
 }
 fn inputs<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
     for p in paths {
@@ -277,17 +288,14 @@ fn main() -> ExitCode {
             output,
             ..
         } => {
-            let paths = std::iter::once(&p.export).chain(&p.initial).chain(&p.base);
+            let paths = p.inputs();
             (
                 inputs(paths.clone())
                     .and_then(|_| wire::distinct_output(output, paths.map(PathBuf::as_path))),
                 false,
             )
         }
-        Command::Plan(p) => (
-            inputs(std::iter::once(&p.export).chain(&p.initial).chain(&p.base)),
-            false,
-        ),
+        Command::Plan(p) => (inputs(p.inputs()), false),
         Command::Comparator {
             claim,
             config,
@@ -635,6 +643,7 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
     let (plan, accepted, timings) =
         vlean_plan::workflow::run_timed(vlean_plan::workflow::Request {
             input: &p.export,
+            registry: p.registry.as_deref(),
             initial: p.initial.as_deref(),
             bases: &p.base,
             budget,

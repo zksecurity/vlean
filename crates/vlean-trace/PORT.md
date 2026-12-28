@@ -22,6 +22,13 @@ equal to it. The kernel's caches, including its success cache, are never treated
 `certificate.rs` turns recorded events into certificates, and `fragment.rs` reports kernel
 operations outside the base catalogue.
 
+The recorder can contract each argument while unfolding an applied definition.
+It opens binders at the free-variable bound of their subjects and reuses
+a witness only at the same type and level. Within one
+certificate, consecutive simple admissions can also use an earlier completed
+reduction with its provider rank. Inductive blocks and quotient declarations
+clear this cache. Replay still checks the premises of the resulting witness.
+
 The loader sizes some tables by the greatest export ID, so a sufficiently sparse ID can cause
 allocation failure. The loader handles names and universe levels iteratively. The checker runs in
 `vlean`'s producer commands on a 128 MiB stack. Genuine lean4export output for Init is far from the
@@ -31,6 +38,11 @@ allocation limit.
 
 - Objects are hash-consed into arenas and identified by `u32`; structural equality (`operator==`)
   is identifier equality.
+- When comparing matching binders, C++ creates a fresh local each time.
+  `is_def_eq_binding` can reuse a local of exactly the required type if neither expression
+  depends on it, including through local types and values, and no earlier binder of this
+  comparison uses it. This keeps domain and body checks in order and lets repeated comparisons
+  share cache entries. More cache hits can change which definitions need unfolding.
 - Universe parameters are kept as name indices from the export. `normalize` sorts parameters by
   name index instead of by `name` order; the results of `is_equivalent` and `is_geq` do not depend
   on which total order is used.
@@ -47,6 +59,11 @@ allocation limit.
   `docs/hashing.md` section 4.
 - The type checker's caches live for one declaration, as in C++, and every term built while checking
   a declaration is discarded afterwards (`Store::rollback`).
+- When the recorder looks for a congruence derivation at a regular definition, its separate
+  oracle remembers failed subcomparisons for that argument query only. The key preserves
+  operand order and eager mode. A later success for the pair takes precedence. A missed
+  shortcut can cause extra unfolding or a recording failure. Both paths still have to emit a
+  derivation. The native admission checker never enables this cache.
 - `Options::unfold_theorems = false` makes theorems opaque (vlean's decision 6); the official kernel
   unfolds them. With it, a declaration that fails is retried with theorems unfoldable and, if it
   then passes, recorded as needing theorem unfolding.

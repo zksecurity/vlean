@@ -6,7 +6,10 @@ use vlean_cert::Certificate;
 use vlean_refcheck::CheckedBatch;
 
 pub(super) fn may_split(unit: &Unit, source: &Source) -> bool {
-    matches!(source.decls[unit.index], super::Declaration::Simple(_))
+    matches!(
+        source.recorder.declarations()[unit.index],
+        super::Declaration::Simple(_)
+    )
 }
 
 pub(super) fn can_retry(reason: &str) -> bool {

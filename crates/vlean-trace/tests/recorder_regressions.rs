@@ -88,3 +88,10 @@ fn vector_attach_mk_uses_an_alternate_base_derivation() {
         "Vector.attach_mk",
     );
 }
+
+#[test]
+fn projection_comparison_keeps_match_folded_in_both_directions() {
+    let input = include_str!("../../../tests/lean/FoldedProjection.ndjson");
+    must_emit_from(input, "projection_keeps_match_folded");
+    must_emit_from(input, "folded_match_equals_projection");
+}

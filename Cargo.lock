@@ -514,6 +514,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ctor"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "67773048316103656a637612c4a62477603b777d91d9c62ff2290f9cde178fdb"
+dependencies = [
+ "ctor-proc-macro",
+ "dtor",
+]
+
+[[package]]
+name = "ctor-proc-macro"
+version = "0.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e2931af7e13dc045d8e9d26afccc6fa115d64e115c9c84b1166288b46f6782c2"
+
+[[package]]
 name = "dashmap"
 version = "6.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -592,6 +608,21 @@ dependencies = [
  "crypto-common",
  "subtle",
 ]
+
+[[package]]
+name = "dtor"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "404d02eeb088a82cfd873006cb713fe411306c7d182c344905e101fb1167d301"
+dependencies = [
+ "dtor-proc-macro",
+]
+
+[[package]]
+name = "dtor-proc-macro"
+version = "0.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f678cf4a922c215c63e0de95eb1ff08a958a81d47e485cf9da1e27bf6305cfa5"
 
 [[package]]
 name = "either"
@@ -1149,6 +1180,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nvtx"
+version = "1.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ad2e855e8019f99e4b94ac33670eb4e4f570a2e044f3749a0b2c7f83b841e52c"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "object"
 version = "0.40.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1190,6 +1230,9 @@ dependencies = [
  "openvm-circuit-primitives",
  "openvm-circuit-primitives-derive",
  "openvm-cpu-backend",
+ "openvm-cuda-backend",
+ "openvm-cuda-builder",
+ "openvm-cuda-common",
  "openvm-instructions",
  "openvm-poseidon2-air",
  "openvm-stark-backend",
@@ -1227,7 +1270,9 @@ dependencies = [
  "num-traits",
  "openvm-circuit-primitives-derive",
  "openvm-cpu-backend",
+ "openvm-cuda-backend",
  "openvm-cuda-builder",
+ "openvm-cuda-common",
  "openvm-stark-backend",
  "rand 0.9.5",
  "struct-reflection",
@@ -1311,12 +1356,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "openvm-cuda-backend"
+version = "2.1.0"
+source = "git+https://github.com/openvm-org/stark-backend.git?tag=v2.1.0#a6b4761ad9a098f3a166740d22ad60b96400cd65"
+dependencies = [
+ "derive-new 0.7.0",
+ "getset",
+ "glob",
+ "itertools 0.14.0",
+ "openvm-cuda-builder",
+ "openvm-cuda-common",
+ "openvm-stark-backend",
+ "openvm-stark-sdk",
+ "p3-baby-bear",
+ "p3-dft",
+ "p3-field",
+ "p3-symmetric",
+ "p3-util",
+ "rand 0.9.5",
+ "rustc-hash",
+ "serde",
+ "thiserror 1.0.69",
+ "tracing",
+]
+
+[[package]]
 name = "openvm-cuda-builder"
 version = "2.1.0"
 source = "git+https://github.com/openvm-org/stark-backend.git?tag=v2.1.0#a6b4761ad9a098f3a166740d22ad60b96400cd65"
 dependencies = [
  "cc",
  "glob",
+]
+
+[[package]]
+name = "openvm-cuda-common"
+version = "2.1.0"
+source = "git+https://github.com/openvm-org/stark-backend.git?tag=v2.1.0#a6b4761ad9a098f3a166740d22ad60b96400cd65"
+dependencies = [
+ "bytesize",
+ "ctor",
+ "lazy_static",
+ "metrics",
+ "openvm-cuda-builder",
+ "thiserror 1.0.69",
+ "tracing",
 ]
 
 [[package]]
@@ -1373,6 +1457,9 @@ dependencies = [
  "openvm-circuit",
  "openvm-circuit-primitives",
  "openvm-cpu-backend",
+ "openvm-cuda-backend",
+ "openvm-cuda-builder",
+ "openvm-cuda-common",
  "openvm-poseidon2-air",
  "openvm-recursion-circuit-derive",
  "openvm-stark-backend",
@@ -1441,6 +1528,7 @@ dependencies = [
  "itertools 0.14.0",
  "metrics-tracing-context",
  "metrics-util",
+ "nvtx",
  "openvm-cpu-backend",
  "openvm-stark-backend",
  "p3-baby-bear",
@@ -2506,6 +2594,7 @@ dependencies = [
  "vlean-link",
  "vlean-plan",
  "vlean-prove",
+ "vlean-record",
  "vlean-refcheck",
  "vlean-verify",
 ]
@@ -2526,8 +2615,44 @@ dependencies = [
  "vlean-hash",
  "vlean-import",
  "vlean-prove",
+ "vlean-record",
  "vlean-refcheck",
  "vlean-trace",
+]
+
+[[package]]
+name = "vlean-cuda-worker"
+version = "0.0.0"
+dependencies = [
+ "eyre",
+ "libc",
+ "metrics",
+ "openvm-cpu-backend",
+ "openvm-cuda-backend",
+ "openvm-cuda-builder",
+ "openvm-cuda-common",
+ "openvm-recursion-circuit",
+ "openvm-stark-backend",
+ "openvm-stark-sdk",
+ "p3-field",
+ "rayon",
+ "serde_json",
+ "sha2",
+ "vlean-circuit",
+ "vlean-gpu-plan",
+ "vlean-gpu-witness",
+ "vlean-hash",
+ "vlean-join",
+ "vlean-link",
+ "vlean-verify",
+]
+
+[[package]]
+name = "vlean-dag"
+version = "0.0.0"
+dependencies = [
+ "eyre",
+ "sha2",
 ]
 
 [[package]]
@@ -2538,6 +2663,52 @@ dependencies = [
  "serde",
  "serde_json",
  "vlean-hash",
+]
+
+[[package]]
+name = "vlean-gpu-plan"
+version = "0.0.0"
+dependencies = [
+ "bincode",
+ "eyre",
+ "openvm-stark-backend",
+ "openvm-stark-sdk",
+ "p3-field",
+ "rustc-hash",
+ "serde",
+ "serde_json",
+ "sha2",
+ "vlean-cert",
+ "vlean-circuit",
+ "vlean-dag",
+ "vlean-gpu-witness",
+ "vlean-hash",
+ "vlean-import",
+ "vlean-prove",
+ "vlean-record",
+ "vlean-refcheck",
+ "vlean-verify",
+]
+
+[[package]]
+name = "vlean-gpu-witness"
+version = "0.0.0"
+dependencies = [
+ "eyre",
+ "openvm-continuations",
+ "openvm-cpu-backend",
+ "openvm-recursion-circuit",
+ "openvm-stark-backend",
+ "openvm-stark-sdk",
+ "p3-field",
+ "p3-matrix",
+ "rustc-hash",
+ "serde",
+ "vlean-cert",
+ "vlean-circuit",
+ "vlean-hash",
+ "vlean-join",
+ "vlean-link",
 ]
 
 [[package]]
@@ -2555,8 +2726,8 @@ name = "vlean-import"
 version = "0.0.0"
 dependencies = [
  "p3-field",
- "serde",
- "serde_json",
+ "p3-symmetric",
+ "rustc-hash",
  "vlean-export",
  "vlean-hash",
 ]
@@ -2633,12 +2804,12 @@ dependencies = [
  "sha2",
  "vlean-cert",
  "vlean-circuit",
- "vlean-coverage",
  "vlean-hash",
  "vlean-import",
  "vlean-join",
  "vlean-link",
  "vlean-prove",
+ "vlean-record",
  "vlean-refcheck",
  "vlean-trace",
  "vlean-verify",
@@ -2663,6 +2834,25 @@ dependencies = [
  "vlean-hash",
  "vlean-join",
  "vlean-link",
+]
+
+[[package]]
+name = "vlean-record"
+version = "0.0.0"
+dependencies = [
+ "eyre",
+ "libc",
+ "memmap2",
+ "rustc-hash",
+ "serde",
+ "serde_json",
+ "sha2",
+ "vlean-cert",
+ "vlean-dag",
+ "vlean-hash",
+ "vlean-import",
+ "vlean-refcheck",
+ "vlean-trace",
 ]
 
 [[package]]

@@ -1743,7 +1743,7 @@ fn lazy_equal_heads_preserve_arguments_and_oracle_counters() {
 }
 
 #[test]
-fn full_reduction_lifts_one_delta_through_the_complete_application() {
+fn full_reduction_contracts_each_argument_while_it_lifts_the_delta() {
     let mut env = env();
     let one = env.store.levels.succ(0);
     let ty = env.store.sort(one);
@@ -1765,8 +1765,11 @@ fn full_reduction_lifts_one_delta_through_the_complete_application() {
     let f = env.store.cnst(1, &[]);
     let partial = env.store.app(f, prop);
     let e = env.store.app(partial, prop);
+    let contracted = env.store.lam(ty, prop);
+    let entire = env.store.app(contracted, prop);
+    // The unfolded spine with both arguments never appears.
     let lifted = env.store.app(value, prop);
-    let entire = env.store.app(lifted, prop);
+    let spine = env.store.app(lifted, prop);
     let mut tc = TypeChecker::new_recording(&mut env, opts());
     assert_eq!(tc.whnf(e).unwrap(), prop);
     let r = tc.recording().unwrap();
@@ -1776,8 +1779,16 @@ fn full_reduction_lifts_one_delta_through_the_complete_application() {
         .find(|r| r.instance.rule == "red-app" && n(&r.instance, "e") == e as u64)
         .unwrap();
     assert_eq!(n(&event.instance, "f"), partial as u64);
-    assert_eq!(n(&event.instance, "f_prime"), lifted as u64);
+    assert_eq!(n(&event.instance, "f_prime"), contracted as u64);
     assert_eq!(n(&event.instance, "e_prime"), entire as u64);
+    let steps = r
+        .rules()
+        .iter()
+        .filter(|r| matches!(r.instance.rule.as_str(), "red-app" | "red-beta"));
+    for step in steps {
+        assert_ne!(n(&step.instance, "e"), spine as u64);
+        assert_ne!(n(&step.instance, "e_prime"), spine as u64);
+    }
     check_premises(r);
 }
 

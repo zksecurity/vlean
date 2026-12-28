@@ -10,5 +10,5 @@ publish.workspace = true
 vlean-export = { path = "../vlean-export" }
 vlean-hash = { path = "../vlean-hash" }
 p3-field = { workspace = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
+p3-symmetric = { workspace = true }
+rustc-hash = { workspace = true }

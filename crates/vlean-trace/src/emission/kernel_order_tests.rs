@@ -213,6 +213,31 @@ fn constructors_compare_arguments_before_structure_eta() {
 }
 
 #[test]
+fn stuck_provider_follows_the_projection_scope_and_rollback() {
+    let mut f = Fixture::new();
+    let opaque = declare(&mut f.env, "opaque_pair", f.pair, ConstKind::Axiom);
+    let projected = f.field(opaque);
+    let mut tc = TypeChecker::new(&mut f.env, Default::default());
+    let mut r = Recording::for_certificate();
+    let mark = r.checkpoint();
+    let provider = r.stuck(&mut tc, projected).unwrap();
+    assert_eq!(provider.1, 1);
+    let rows = r.rules().to_vec();
+    assert!(!rows.is_empty());
+    assert_eq!(r.stuck(&mut tc, projected).unwrap(), provider);
+    assert_eq!(r.rules(), rows);
+    let key = r.key("stuck", &[], [projected as u64]);
+    assert!(r.memo.contains_key(&key));
+    r.set_scope(vec![f.pair_name]);
+    let other = r.key("stuck", &[], [projected as u64]);
+    assert!(!r.memo.contains_key(&other));
+    r.rollback(mark);
+    assert!(!r.memo.contains_key(&key));
+    assert_eq!(r.stuck(&mut tc, projected).unwrap(), provider);
+    assert_eq!(r.rules(), rows);
+}
+
+#[test]
 fn a_stuck_full_projection_preserves_the_subject_refusal() {
     let mut f = Fixture::new();
     let hidden = declare(
@@ -348,6 +373,192 @@ fn explicit_string_endpoint_is_available_before_delta() {
             }
         );
     }
+}
+
+#[test]
+fn reaching_the_other_side_needs_no_reflexive_symmetry() {
+    let mut f = Fixture::new();
+    // Both definitions have the same unfolding priority. The left one
+    // unfolds to the original right side, which also unfolds in this step.
+    let outer = declare(&mut f.env, "outer", f.ty, regular(f.alias));
+    let r = recorded_equality(&mut f.env, outer, f.alias);
+    assert!(f.unfolded(&r, "outer") && f.unfolded(&r, "alias"));
+    assert_eq!(rows(&r, "defeq-symm"), 0);
+    let last = &r.rules().last().unwrap().instance;
+    assert_eq!(last.fields["a"], Field::Integer(outer.into()));
+    assert_eq!(last.fields["b"], Field::Integer(f.alias.into()));
+    assert!(!last.fields.contains_key("premise_1_rank"));
+}
+
+#[test]
+fn nested_applications_can_keep_an_abbreviation_folded() {
+    let mut f = Fixture::new();
+    let ty = f.env.store.pi(f.ty, f.ty);
+    let outer = declare(
+        &mut f.env,
+        "outer",
+        ty,
+        ConstKind::Def {
+            value: f.id,
+            hints: Hints::Abbrev,
+        },
+    );
+    let x = f.env.store.app(f.id, f.x);
+    let y = f.env.store.app(f.id, f.alias);
+    let lhs = f.env.store.app(outer, x);
+    let rhs = f.env.store.app(outer, y);
+    for (a, b) in [(lhs, rhs), (rhs, lhs)] {
+        let r = f.equality(a, b);
+        assert!(!f.unfolded(&r, "outer"));
+        assert!(f.unfolded(&r, "alias"));
+        assert_eq!(rows(&r, "defeq-app"), 2);
+    }
+}
+
+#[test]
+fn an_ignored_argument_needs_no_equality_even_when_its_heads_agree() {
+    for hints in [Hints::Abbrev, Hints::Opaque] {
+        let mut f = Fixture::new();
+        let ty = f.env.store.pi(f.ty, f.ty);
+        let value = f.env.store.lam(f.ty, f.x);
+        let ignore = declare(&mut f.env, "ignore", ty, ConstKind::Def { value, hints });
+        let x = f.env.store.app(f.id, f.x);
+        let y = f.env.store.app(f.id, f.alias);
+        let lhs = f.env.store.app(ignore, x);
+        for arg in [y, f.alias] {
+            let rhs = f.env.store.app(ignore, arg);
+            let r = f.equality(lhs, rhs);
+            assert!(f.unfolded(&r, "ignore"));
+            assert!(!f.unfolded(&r, "alias"));
+            assert_eq!(rows(&r, "defeq-app"), 0);
+        }
+    }
+}
+
+#[test]
+fn matching_argument_heads_do_not_imply_equal_arguments() {
+    let mut f = Fixture::new();
+    let ty = f.env.store.pi(f.ty, f.ty);
+    let value = f.env.store.lam(f.ty, f.x);
+    let ignore = declare(&mut f.env, "ignore", ty, regular(value));
+    let other = declare(&mut f.env, "other", f.ty, ConstKind::Axiom);
+    let x = f.env.store.app(f.id, f.x);
+    let y = f.env.store.app(f.id, other);
+    let lhs = f.env.store.app(ignore, x);
+    let rhs = f.env.store.app(ignore, y);
+    let r = f.equality(lhs, rhs);
+    assert!(f.unfolded(&r, "ignore"));
+    assert!(!f.unfolded(&r, "id"));
+    assert_eq!(rows(&r, "defeq-app"), 0);
+}
+
+#[test]
+fn repeated_failed_arguments_return_to_the_outer_comparison() {
+    let mut f = Fixture::new();
+    let ty = f.env.store.pi(f.ty, f.ty);
+    let value = f.env.store.lam(f.ty, f.x);
+    let ignore = declare(&mut f.env, "ignore", ty, regular(value));
+    let mut ty = f.ty;
+    let mut value = f.x;
+    let mut left = vec![];
+    let mut right = vec![];
+    let mut cheap_left = vec![];
+    let mut cheap_right = vec![];
+    // Both versions have the same number of unequal argument pairs.
+    // Unfolding 'ignore' proves each equality. Trying congruence first
+    // discards many more reductions for the long chains of identities.
+    for i in 0..24 {
+        let other = declare(&mut f.env, &format!("other{i}"), f.ty, ConstKind::Axiom);
+        let mut x = f.x;
+        let mut y = other;
+        for depth in 1..=12 {
+            x = f.env.store.app(f.id, x);
+            y = f.env.store.app(f.id, y);
+            if depth == 1 {
+                cheap_left.push(f.env.store.app(ignore, x));
+                cheap_right.push(f.env.store.app(ignore, y));
+            }
+        }
+        left.push(f.env.store.app(ignore, x));
+        right.push(f.env.store.app(ignore, y));
+        ty = f.env.store.pi(f.ty, ty);
+        value = f.env.store.lam(f.ty, value);
+    }
+    // Give the abbreviation a common first argument so the shortcut can
+    // run. Ordinary reduction of the abbreviation drops all arguments.
+    ty = f.env.store.pi(f.ty, ty);
+    value = f.env.store.lam(f.ty, value);
+    let outer = declare(
+        &mut f.env,
+        "outer",
+        ty,
+        ConstKind::Def {
+            value,
+            hints: Hints::Abbrev,
+        },
+    );
+    let outer = f.env.store.app(outer, f.x);
+    let a = f.env.store.apps(outer, &cheap_left);
+    let b = f.env.store.apps(outer, &cheap_right);
+    let cheap = f.equality(a, b);
+    assert!(!f.unfolded(&cheap, "outer"));
+    assert!(f.unfolded(&cheap, "ignore"));
+
+    let a = f.env.store.apps(outer, &left);
+    let b = f.env.store.apps(outer, &right);
+    let mut r = f.equality(a, b);
+    assert!(r.discarded_in_congruence.is_none());
+    assert!(f.unfolded(&r, "outer"));
+    assert!(!f.unfolded(&r, "ignore"));
+
+    let mut counted = Recording::new();
+    counted.counts = Some(Default::default());
+    let mut tc = TypeChecker::new(&mut f.env, Default::default());
+    tc.is_def_eq(a, b).unwrap();
+    counted.defeq(&mut tc, a, b).unwrap();
+    let mut histogram = std::collections::BTreeMap::new();
+    for row in r.rules() {
+        *histogram.entry(row.instance.rule.clone()).or_default() += 1;
+    }
+    assert_eq!(counted.counts.unwrap().histogram(), histogram);
+
+    // A discarded comparison is still available for an independent goal.
+    let mut tc = TypeChecker::new(&mut f.env, Default::default());
+    r.defeq(&mut tc, left[0], right[0]).unwrap();
+    assert!(f.unfolded(&r, "ignore"));
+}
+
+#[test]
+fn failed_congruence_survives_rollback_without_caching_a_verdict() {
+    let mut f = Fixture::new();
+    let ty = f.env.store.pi(f.ty, f.ty);
+    let value = f.env.store.lam(f.ty, f.x);
+    let ignore = declare(&mut f.env, "ignore", ty, regular(value));
+    let other = declare(&mut f.env, "other", f.ty, ConstKind::Axiom);
+    let x = f.env.store.app(f.id, f.x);
+    let y = f.env.store.app(f.id, other);
+    let a = f.env.store.app(ignore, x);
+    let b = f.env.store.app(ignore, y);
+    let mut tc = TypeChecker::new(&mut f.env, Default::default());
+    tc.refused_arguments = Some(Default::default());
+    let mut r = Recording::for_certificate();
+    r.set_row_limit(Some(0));
+    assert!(r.defeq(&mut tc, a, b).is_err());
+    assert!(r.row_limit_hit());
+    assert!(tc.refused_arguments.as_ref().unwrap().is_empty());
+
+    r.set_row_limit(None);
+    let mark = r.checkpoint();
+    r.defeq(&mut tc, a, b).unwrap();
+    let first = r.rules().to_vec();
+    r.rollback(mark);
+    let refused = tc.refused_arguments.as_ref().unwrap();
+    assert!(refused.contains(&(x, y, false)));
+    assert!(!refused.contains(&(y, x, false)));
+    assert!(!refused.contains(&(x, y, true)));
+    r.defeq(&mut tc, a, b).unwrap();
+    assert_eq!(r.rules(), first);
+    assert!(f.unfolded(&r, "ignore"));
 }
 
 #[test]

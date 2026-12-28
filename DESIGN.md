@@ -91,15 +91,12 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
   Lean 3, has no delta rule (definitions are inlined), no universe polymorphism, no quotients, and
   no reuse across proofs. Reported coverage: 14.1% of sampled Mathlib theorems. It validates the
   derivation-checking idea and shows what a non-compositional design costs.
-- **Ix** (Argument Computer). A Lean 4 kernel in-circuit with content-addressed constants, on
-  Plonky3 with FRI. It re-runs the kernel's `infer`/`whnf`/`defeq` as memoised functions in a DSL
-  (Aiur). Reported: all of Mathlib proven in 78 shards. It is the closest existing system.
 - **Independent kernels**: `lean4lean` (Lean, with a formal typing judgment), `nanoda_lib` (Rust),
   and the `lean-kernel-arena` test suite. These are the references for rules and for testing.
 
-How vlean differs: it checks a certificate instead of re-running the algorithm, so only the
-successful derivation is proven and none of the kernel's failed heuristics; it runs on the audited
-OpenVM stack with its recursion circuit; and its accumulator makes proven sets composable.
+VLean checks a certificate of the successful derivation. The proof omits failed kernel
+heuristics. VLean uses the OpenVM recursion circuit and an accumulator so that proofs
+of different sets of declarations can be composed.
 
 ### 3.3 Lean kernel facts that shape the design
 
@@ -156,6 +153,8 @@ Components:
 | `vlean-verify` | Reads publication layouts, authenticates claims and their trust premises, hashes a consumer’s kernel statement and checks exported declaration interfaces (sections 5.2 and 7.6). | Yes. |
 | `vlean-export` | Parses lean4export records and validates their structure and references. | Yes, for verifier statement binding (section 5.4). |
 | `vlean-import` | Reads lean4export output; computes addresses, info digests and axiom sets with `vlean-hash`. | No. |
+| `vlean-dag` | Portable derivation graph format and table access. | No. |
+| `vlean-record` | Import, derivation recording, graph construction and per-unit decoding. | No. |
 | `vlean-plan` | Batch selection and ordering, roots, paths, manifest and scoped proving pipeline (section 7.8). | No. |
 | `vlean-cli` | The `vlean` binary, command dispatch and Lake challenge adapter. | Yes for consumer checks. |
 | `vlean-coverage` | Measures and replays admission units for the planner. | No. |
@@ -764,9 +763,49 @@ member sequence against the input after omitting cores already in the base so th
 indivisible unit. A nested block's public members are its original types and constructors
 and all of its recursors, the auxiliary ones included.
 
-**Batch selection.** The planner proposes contiguous ranges in export order using the
-expression-node counts of admission units. It records each proposed batch in export
-context and replays its certificate to obtain the exact ordered imports and public
+**Library recording.** A [registry](crates/vlean-dag/README.md) holds a sequence of
+independent derivation graphs before any proof sizes are chosen. Each partition covers
+consecutive admission units, with 4,096 by default. The exporter finishes the current
+graph and releases the deduplication index before recording the next one.
+Only units within a partition share nodes. Imports can cross partitions by public
+symbol and interface. During replay it observes which earlier fact
+supplied each premise. A node identifies a rule row and its ordered providers.
+Equal rows with different providers share the row payload and retain distinct
+nodes. A rank-zero premise refers to a declaration symbol. The graph identifies
+the unit admitting that symbol when it belongs to the same partition. Units retain their full membership,
+including structural rows and mutual families. When several rows in a nested
+block publish facts for one another, they form a single group. Between groups,
+providers precede consumers. Membership and ordered roots
+let a reader reconstruct a unit without searching for a derivation.
+
+The file contains typed, fixed-stride tables with 64-bit logical IDs. The
+directory specifies the width of each field on disk. A consumer can read ranges
+of these tables independently of the Rust certificate representation. The
+recorder does not choose K proofs, enforce their row budgets or decide which
+shared nodes will occur in several proofs.
+
+**Batch selection.** By default the planner proposes contiguous ranges in export order
+using the expression-node counts of admission units. Given a derivation registry of
+the same export, it also considers resizing those ranges and grouping units that
+share derivation nodes. One greedy pass starts with providers. Another builds the groups
+in reverse, starting with consumers so that units using a common derivation can
+meet before their providers are placed. It then tries moving units between groups
+in both directions, keeping each unit between its providers and consumers. The
+planner estimates costs from unions of node IDs, sampling large graphs. A change requires at least 2% fewer estimated
+rows and no more estimated batches. The order of the leaves and the final root can
+change. A unit that needs a provider from a later group is retried in export order.
+
+With a registry, the planner checks the input digest and ordered unit names.
+It packs and assembles each proposed certificate within one partition, coalescing objects by
+partition-local ID and slots by symbol. It assigns disjoint admission rank intervals
+and redirects ranked premises to their retained providers. An import supplied
+within the group uses its admission rank. External imports keep rank zero.
+A shared step occurs once per certificate except where a structural row must
+be instantiated for a particular admission interval. Splitting across K proofs
+can repeat a step. The same lowering rebuilds a lost certificate from the pinned
+graph. Without a registry the planner records each candidate in export context.
+
+Both paths replay the certificate to obtain the exact ordered imports and public
 exports. It accepts a batch only if all external import cores occur in the initial tree
 or in earlier accepted batches. An over-budget batch is bisected unless the recorder
 can isolate a single dense unit in a streamed full export (section 7.8). Strict mode
@@ -2917,10 +2956,13 @@ original base and prove the remainder. Successful partial publication exits 0 an
 
 Planning options are `--rows N` (rule rows per physical K batch, default 250000), `--memory-mib N` (K worker
 limit, default 10240), `--record-rows N` (optional per-unit live recording row
-limit), and `--work-dir DIR` (default `EXPORT.work`, appending the suffix to the
+limit), `--registry FILE.vreg` (optional derivation registry), and
+`--work-dir DIR` (default `EXPORT.work`, appending the suffix to the
 input path). The explicit row limit first records each unit separately and
 excludes units exceeding it. Units that pass can still pack together. When
-present the limit is part of the plan binding.
+present the limit is part of the plan binding and keeps grouping in export order. With a graph the limit applies to the saved unit before decoding and to the assembled certificate.
+The registry checksum is also part of the binding when supplied. Use the same
+registry for planning and proving.
 Budgets are positive. Memory below the fixed K floor (1807 MiB, 1700 MiB plus a planning reserve of 1,000,000 cells at 112 bytes each) or above physical memory is a startup error (2). For a split declaration, each piece’s estimate uses its measured padded cell count and can fall below the planning floor. Lock the work directory during updates. A busy work directory exits 1. Bind the plan and recording cache to the export
 content, base tree, budgets and executable. Rerunning resumes by validating boundaries, certificates,
 paths, roots and proofs as in section 7.8, regenerating stale or missing work. Use the same executable for
@@ -3509,14 +3551,13 @@ a different declaration. The pinned Init export with that option contained 8,610
 rows and 6,909 lets with `nondep: true`. Of 58,547 declarations, 4,754 violated the position
 rule. The default export had no metadata rows or true flags.
 
-The importer and tracer size some tables by the greatest ID, so a sufficiently sparse ID can
-cause allocation failure. The importer recurses on name and universe level chains, and the tracer loads names
-and levels iteratively. Both run in `vlean`’s producer commands on a 128 MiB stack, which bounds that
-recursion and the recorder’s recursive term walks. The verifier reader uses hash maps that accommodate sparse IDs, but
-storing the full spelling at each name row costs quadratic memory along a name chain; `plan` and `prove`
-also read the export with it. It traverses expressions, levels and declaration dependencies with explicit
-work lists, so their depth is bounded by memory rather than by the stack. Genuine lean4export output for Init is far
-from these limits.
+The importer and tracer size some tables by the greatest ID, so a sufficiently sparse ID can cause
+allocation failure. Both follow every reference chain iteratively. They run in `vlean`’s producer
+commands on a 128 MiB stack, which bounds the recorder’s recursive term walks. The verifier reader
+uses hash maps that accommodate sparse IDs, but storing the full spelling at each name row costs
+quadratic memory along a name chain; `plan` and `prove` also read the export with it. It traverses
+expressions, levels and declaration dependencies with explicit work lists, so their depth is bounded
+by memory rather than by the stack. Genuine lean4export output for Init is far from these limits.
 
 The design relies on the following properties of the pinned exports.
 
@@ -4272,7 +4313,6 @@ others are drafting choices and can be revisited without that care.
 - openvm v2.1.0, commit `df4e8c5`: https://github.com/openvm-org/openvm
   (`crates/recursion`, `crates/continuations`, `docs/vocs/docs/pages/specs/architecture/continuations.mdx`)
 - zkPi: https://eprint.iacr.org/2024/267
-- Ix: https://github.com/argumentcomputer/ix
 - lean4lean: https://github.com/digama0/lean4lean
 - nanoda_lib: https://github.com/ammkrn/nanoda_lib
 - lean4export: https://github.com/leanprover/lean4export
@@ -4298,7 +4338,6 @@ Revisions the facts about other projects in this document were read from (not pi
 | ammkrn/nanoda_lib | `0da9f98` |
 | leanprover/lean-kernel-arena | `ee0dec2` |
 | leanprover/lean4checker | `91a7f0e` |
-| argumentcomputer/ix | `bdd4304` |
 
 ## Appendix C. Glossary
 

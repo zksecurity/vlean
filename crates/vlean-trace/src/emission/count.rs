@@ -45,7 +45,8 @@ impl Counts {
             [usize; 7],
             Option<usize>,
         ),
-    ) {
+    ) -> usize {
+        let discarded = self.kinds.len() - rows;
         for kind in self.kinds.drain(rows..) {
             self.totals[usize::from(kind)] -= 1;
         }
@@ -63,6 +64,7 @@ impl Counts {
         self.unfolded.truncate(unfolded);
         self.rhs.truncate(rhs);
         self.parents.truncate(parents);
+        discarded
     }
 
     pub fn histogram(&self) -> std::collections::BTreeMap<String, usize> {

@@ -1,9 +1,7 @@
 use super::*;
 impl Recording {
     pub(super) fn linst(&mut self, tc: &mut TypeChecker<'_>, l: L, ps: &[N], ls: &[L]) -> R<L> {
-        let args = std::iter::once(l as u64)
-            .chain(ls.iter().map(|&l| l as u64))
-            .collect();
+        let args = std::iter::once(l as u64).chain(ls.iter().map(|&l| l as u64));
         let key = self.key("linstl", ps, args);
         if let Some(&out) = self.memo.get(&key) {
             return Ok(out as L);
@@ -63,7 +61,7 @@ impl Recording {
         Ok(out)
     }
     pub(super) fn get_level(&mut self, tc: &TypeChecker<'_>, a: u64, i: usize, e: L) -> R<()> {
-        let key = self.key("lget", &[], vec![a, i as u64, e as u64]);
+        let key = self.key("lget", &[], [a, i as u64, e as u64]);
         if self.memo.contains_key(&key) {
             return Ok(());
         }
@@ -103,7 +101,7 @@ impl Recording {
     ) -> R<Vec<L>> {
         let vs_id = self.level_array(vs);
         let ls_id = self.level_array(ls);
-        let key = self.key("linsta", ps, vec![vs_id, ls_id]);
+        let key = self.key("linsta", ps, [vs_id, ls_id]);
         if let Some(out) = self.memo_arrays.get(&key) {
             return Ok(out.clone());
         }
@@ -151,7 +149,7 @@ impl Recording {
         Ok(out)
     }
     pub(super) fn sign(&mut self, tc: &TypeChecker<'_>, l: L, positive: bool) -> R<bool> {
-        let key = self.key("sign", &[], vec![l as u64, positive as u64]);
+        let key = self.key("sign", &[], [l as u64, positive as u64]);
         if self.memo.contains_key(&key) {
             return Ok(true);
         }

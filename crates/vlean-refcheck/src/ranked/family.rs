@@ -292,10 +292,9 @@ impl Replay<'_, '_> {
                 "invalid inductive block context",
             )?;
         }
-        require(
-            self.facts
-                .judgments
-                .contains(&(Fact::FamilyType(block, id, last), first)),
+        self.facts.implicit(
+            Fact::FamilyType(block, id, last),
+            first,
             "missing staged inductive type",
         )?;
         self.family_entry("block", "ind_entry", id)?;

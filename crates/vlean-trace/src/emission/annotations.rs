@@ -2,7 +2,7 @@ use super::*;
 
 impl Recording {
     pub(super) fn strip_annotations(&mut self, tc: &TypeChecker<'_>, e: E) -> R<E> {
-        let key = self.key("annotation", &[], vec![e as u64]);
+        let key = self.key("annotation", &[], [e as u64]);
         if let Some(&out) = self.memo.get(&key) {
             return Ok(out as E);
         }

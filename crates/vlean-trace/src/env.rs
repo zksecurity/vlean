@@ -3,14 +3,9 @@
 
 use std::collections::HashMap;
 
-use num_bigint::BigUint;
-use vlean_export::{parse_line, InductiveDecl, NameNode};
-use vlean_import::Import;
+use vlean_export::NameNode;
 
-use crate::{
-    expr::{ExprNode, Store, E, N},
-    level::{LevelNode, L},
-};
+use crate::expr::{ExprNode, Store, E, N};
 
 pub use vlean_export::Hints;
 
@@ -195,7 +190,19 @@ impl Default for Env {
 }
 
 impl Env {
-    fn from_tables(store: Store, names: Vec<NameNode>) -> Self {
+    /// Independent scratch space over the same import. Call
+    /// Store::separate_input_index before starting workers to share the input.
+    pub fn for_worker(&self) -> Self {
+        Self {
+            store: self.store.for_worker(),
+            consts: self.consts.clone(),
+            names: self.names.clone(),
+            prims: self.prims.clone(),
+            quot_initialized: self.quot_initialized,
+        }
+    }
+
+    pub(crate) fn from_tables(store: Store, names: Vec<NameNode>) -> Self {
         let mut env = Self {
             store,
             names,
@@ -256,288 +263,26 @@ impl Env {
     }
 
     pub fn name_string(&self, n: N) -> String {
-        name_string(&self.names, n)
+        vlean_import::name_string(&self.names, n)
     }
 }
 
-/// The returned environment has no constants added yet; the declarations are in export order.
-pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), String> {
-    load_inner(reader, None)
-}
-
-/// Build the addressed import and the recording environment from the same parsed records.
-pub fn load_with_import(
-    reader: impl std::io::BufRead,
-) -> Result<(Env, Vec<Declaration>, Import), String> {
-    let mut import = Import::new();
-    let (env, decls) = load_inner(reader, Some(&mut import))?;
-    Ok((env, decls, import))
-}
-
-fn load_inner(
-    reader: impl std::io::BufRead,
-    mut import: Option<&mut Import>,
-) -> Result<(Env, Vec<Declaration>), String> {
-    let mut store = Store::new();
-    let mut names: Vec<NameNode> = vec![NameNode::Anon];
-    // export index -> arena id
-    let mut lv: Vec<L> = vec![crate::level::ZERO];
-    let mut ex: Vec<E> = vec![];
-    let mut validation = vlean_export::Validation::default();
-    let mut decls = vec![];
-    let set = |v: &mut Vec<u32>, i: u32, x: u32| {
-        let i = i as usize;
-        if v.len() <= i {
-            v.resize(i + 1, u32::MAX);
-        }
-        v[i] = x;
-    };
-    for (index, line) in reader.lines().enumerate() {
-        let lineno = index + 1;
-        let line = line.map_err(|e| format!("line {lineno}: {e}"))?;
-        let l = if let Some(import) = import.as_deref_mut() {
-            let Some(record) = import.decode_next(&line).map_err(|e| e.to_string())? else {
-                continue;
-            };
-            import
-                .parsed_line(record.clone(), &line)
-                .map_err(|e| e.to_string())?;
-            record
-        } else {
-            if line.trim().is_empty() {
-                continue;
-            }
-            let record = parse_line(&line).map_err(|e| format!("line {lineno}: {e:#}"))?;
-            validation
-                .observe(&record)
-                .map_err(|e| format!("line {lineno}: {e}"))?;
-            record
-        };
-        let level = |i: u32| {
-            lv.get(i as usize)
-                .copied()
-                .filter(|&id| id != u32::MAX)
-                .ok_or_else(|| format!("line {lineno}: unknown level {i}"))
-        };
-        if l.meta.is_some() {
-            continue;
-        } else if let Some(i) = l.in_ {
-            let node = if let Some(s) = l.str {
-                NameNode::Str(s.pre, s.str)
-            } else {
-                let n = l.num.unwrap();
-                NameNode::Num(n.pre, n.i.to_string())
-            };
-            let i = i as usize;
-            if names.len() <= i {
-                names.resize(i + 1, NameNode::Anon);
-            }
-            names[i] = node;
-        } else if let Some(i) = l.il {
-            let node = if let Some(x) = l.succ {
-                LevelNode::Succ(level(x)?)
-            } else if let Some([a, b]) = l.max {
-                LevelNode::Max(level(a)?, level(b)?)
-            } else if let Some([a, b]) = l.imax {
-                LevelNode::IMax(level(a)?, level(b)?)
-            } else {
-                LevelNode::Param(l.param.unwrap())
-            };
-            // Export levels are not simplified; hash-cons them as given.
-            let id = store.levels.mk(node);
-            set(&mut lv, i, id);
-        } else if let Some(i) = l.ie {
-            let e = |x: u32| ex[x as usize];
-            let node = if let Some(x) = l.bvar {
-                ExprNode::BVar(x as u32)
-            } else if let Some(x) = l.sort {
-                ExprNode::Sort(level(x)?)
-            } else if let Some(c) = l.const_ {
-                let us: Vec<L> = c.us.iter().map(|&u| level(u)).collect::<Result<_, _>>()?;
-                let ll = store.mk_llist(&us);
-                ExprNode::Const(c.name, ll)
-            } else if let Some(a) = l.app {
-                ExprNode::App(e(a.f), e(a.arg))
-            } else if let Some(b) = l.lam {
-                ExprNode::Lam(e(b.ty), e(b.body))
-            } else if let Some(b) = l.forall_e {
-                ExprNode::Pi(e(b.ty), e(b.body))
-            } else if let Some(b) = l.let_e {
-                ExprNode::Let(e(b.ty), e(b.value), e(b.body))
-            } else if let Some(p) = l.proj {
-                ExprNode::Proj(p.type_name, p.idx as u32, e(p.e))
-            } else if let Some(n) = l.nat_val {
-                let v: BigUint = n.parse().map_err(|_| format!("bad Nat literal {n}"))?;
-                let id = store.nat_lit(v);
-                set(&mut ex, i, id);
-                continue;
-            } else if let Some(s) = l.str_val {
-                let id = store.str_lit(s);
-                set(&mut ex, i, id);
-                continue;
-            } else if let Some(m) = l.mdata {
-                let inner = e(m.expr);
-                set(&mut ex, i, inner);
-                continue;
-            } else {
-                return Err(format!("line {lineno}: bad expression"));
-            };
-            let id = store.mk(node);
-            set(&mut ex, i, id);
-        } else {
-            let e = |x: u32| ex[x as usize];
-            if let Some(d) = l.axiom {
-                if d.is_unsafe {
-                    continue;
-                }
-                decls.push(Declaration::Simple(ConstInfo {
-                    name: d.name,
-                    lparams: d.level_params,
-                    ty: e(d.ty),
-                    kind: ConstKind::Axiom,
-                }));
-            } else if let Some(d) = l.def {
-                if d.safety != "safe" {
-                    continue;
-                }
-                decls.push(Declaration::Simple(ConstInfo {
-                    name: d.name,
-                    lparams: d.level_params,
-                    ty: e(d.ty),
-                    kind: ConstKind::Def {
-                        value: e(d.value),
-                        hints: d.hints,
-                    },
-                }));
-            } else if let Some(d) = l.thm {
-                decls.push(Declaration::Simple(ConstInfo {
-                    name: d.name,
-                    lparams: d.level_params,
-                    ty: e(d.ty),
-                    kind: ConstKind::Thm { value: e(d.value) },
-                }));
-            } else if let Some(d) = l.opaque {
-                if d.is_unsafe {
-                    continue;
-                }
-                decls.push(Declaration::Simple(ConstInfo {
-                    name: d.name,
-                    lparams: d.level_params,
-                    ty: e(d.ty),
-                    kind: ConstKind::Opaque { value: e(d.value) },
-                }));
-            } else if let Some(d) = l.quot {
-                let k = match d.kind.as_str() {
-                    "type" => QuotKind::Type,
-                    "ctor" => QuotKind::Ctor,
-                    "lift" => QuotKind::Lift,
-                    "ind" => QuotKind::Ind,
-                    k => return Err(format!("line {lineno}: unknown quotient kind {k}")),
-                };
-                decls.push(Declaration::Simple(ConstInfo {
-                    name: d.name,
-                    lparams: d.level_params,
-                    ty: e(d.ty),
-                    kind: ConstKind::Quot(k),
-                }));
-            } else if let Some(d) = l.inductive {
-                if d.types.iter().any(|t| t.is_unsafe) {
-                    continue;
-                }
-                decls.push(inductive(d, &ex)?);
-            }
-        }
-    }
-    if let Some(import) = import {
-        import.finish().map_err(|e| e.to_string())?;
-    } else {
-        validation.finish()?;
-    }
-    Ok((Env::from_tables(store, names), decls))
-}
-
-fn inductive(d: InductiveDecl, ex: &[E]) -> Result<Declaration, String> {
-    if d.types.is_empty() {
-        return Err("empty inductive block".into());
-    }
-    let e = |x: u32| ex[x as usize];
-    let count = |n| u32::try_from(n).map_err(|_| "inductive metadata exceeds u32".to_owned());
-    let types = d
-        .types
-        .into_iter()
-        .map(|t| {
-            Ok(ConstInfo {
-                name: t.name,
-                lparams: t.level_params,
-                ty: e(t.ty),
-                kind: ConstKind::Induct {
-                    num_params: count(t.num_params)?,
-                    num_indices: count(t.num_indices)?,
-                    all: t.all,
-                    ctors: t.ctors,
-                    is_rec: t.is_rec,
-                    num_nested: count(t.num_nested)?,
-                },
-            })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
-    let lparams = types[0].lparams.clone();
-    let ctors = d
-        .ctors
-        .into_iter()
-        .map(|c| {
-            Ok(ConstInfo {
-                name: c.name,
-                lparams: lparams.clone(),
-                ty: e(c.ty),
-                kind: ConstKind::Ctor {
-                    induct: c.induct,
-                    cidx: count(c.cidx)?,
-                    num_params: count(c.num_params)?,
-                    num_fields: count(c.num_fields)?,
-                },
-            })
-        })
-        .collect::<Result<_, String>>()?;
-    let recs = d
-        .recs
-        .into_iter()
-        .map(|r| {
-            Ok(ConstInfo {
-                name: r.name,
-                lparams: r.level_params,
-                ty: e(r.ty),
-                kind: ConstKind::Rec {
-                    all: r.all,
-                    num_params: count(r.num_params)?,
-                    num_indices: count(r.num_indices)?,
-                    num_motives: count(r.num_motives)?,
-                    num_minors: count(r.num_minors)?,
-                    rules: r
-                        .rules
-                        .into_iter()
-                        .map(|x| {
-                            Ok(RecRule {
-                                ctor: x.ctor,
-                                nfields: count(x.nfields)?,
-                                rhs: e(x.rhs),
-                            })
-                        })
-                        .collect::<Result<_, String>>()?,
-                    k: r.k,
-                },
-            })
-        })
-        .collect::<Result<_, String>>()?;
-    Ok(Declaration::Inductive { types, ctors, recs })
-}
+pub use crate::load::{load, load_observed, load_with_import};
 
 fn prims(env: &Env) -> Prims {
     // Look names up structurally: `«Quot.lift»` (one component) is not `Quot.lift`.
     let mut children: HashMap<(N, &str), N> = HashMap::new();
+    // Keep only the names below these. A prefix precedes the names that extend it.
+    let mut prefixes = vec![0];
     for (i, n) in env.names.iter().enumerate() {
-        if let NameNode::Str(p, s) = n {
-            children.entry((*p, s.as_str())).or_insert(i as N);
+        match n {
+            NameNode::Str(p, s) if prefixes.contains(p) => {
+                children.entry((*p, s.as_str())).or_insert(i as N);
+                if *p == 0 && ["Nat", "Bool", "String", "List", "Char", "Quot"].contains(&&**s) {
+                    prefixes.push(i as N);
+                }
+            }
+            _ => {}
         }
     }
     let g = |s: &str| {
@@ -589,37 +334,4 @@ fn prims(env: &Env) -> Prims {
         }
     }
     p
-}
-
-pub(crate) fn name_string(names: &[NameNode], n: N) -> String {
-    match &names[n as usize] {
-        NameNode::Anon => String::new(),
-        NameNode::Str(p, s) | NameNode::Num(p, s) => {
-            let pre = name_string(names, *p);
-            if pre.is_empty() {
-                s.clone()
-            } else {
-                format!("{pre}.{s}")
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-mod loader_tests {
-    use super::*;
-
-    #[test]
-    fn reject_forward_and_missing_level_references() {
-        for input in [
-            r#"{"il":7,"succ":99}
-{"unknown":1}"#,
-            r#"{"il":7,"succ":0}
-{"il":8,"max":[0,3]}"#,
-        ] {
-            assert!(
-                matches!(load_with_import(format!("{{\"meta\":{{\"format\":{{\"version\":\"3.1.0\"}}}}}}\n{input}").as_bytes()), Err(e) if e.contains("level order"))
-            );
-        }
-    }
 }

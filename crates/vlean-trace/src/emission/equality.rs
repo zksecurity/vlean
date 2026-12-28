@@ -107,17 +107,25 @@ impl Recording {
                 }
             }
         }
-        let (rank, strict) = self.attempt(|s| match s.prior_equality(tc, a, b, eager)? {
-            Some((rank, strict)) => {
-                if strict {
-                    s.mark_strict(a, b, rank);
-                }
-                Ok((rank, strict))
-            }
+        let result = self.attempt(|s| match s.prior_equality(tc, a, b, eager)? {
+            Some(provider) => Ok(provider),
             None => {
                 let rank = s.defeq_core(tc, a, b)?;
                 Ok((rank, s.strict_fact(a, b, rank)))
             }
+        });
+        let (rank, strict) = result.map_err(|error| {
+            // Tiny mismatches are common in successful searches. Back off
+            // only after substantial work has actually been thrown away.
+            const DISCARDED_ROWS: usize = 8192;
+            if error.is_not_applicable()
+                && self
+                    .discarded_in_congruence
+                    .is_some_and(|n| n >= DISCARDED_ROWS)
+            {
+                return error.stop_congruence();
+            }
+            error
         })?;
         if eager && !strict {
             return Err(KernelError::operational(
@@ -154,17 +162,13 @@ impl Recording {
     }
 
     /// Whether the `DefEq(a, b)` fact at `rank` holds in eager mode.
-    pub(super) fn strict_fact(&self, a: E, b: E, rank: u64) -> bool {
-        a == b
-            || self.memo.contains_key(&self.key(
-                "strict-defeq",
-                &[],
-                vec![a as u64, b as u64, rank],
-            ))
+    pub(super) fn strict_fact(&mut self, a: E, b: E, rank: u64) -> bool {
+        let key = self.key("strict-defeq", &[], [a as u64, b as u64, rank]);
+        a == b || self.memo.contains_key(&key)
     }
 
-    fn mark_strict(&mut self, a: E, b: E, rank: u64) {
-        let key = self.key("strict-defeq", &[], vec![a as u64, b as u64, rank]);
+    pub(super) fn mark_strict(&mut self, a: E, b: E, rank: u64) {
+        let key = self.key("strict-defeq", &[], [a as u64, b as u64, rank]);
         self.memo_insert(key, 1);
     }
 
@@ -350,6 +354,15 @@ impl Recording {
                 }
             }
         }
+        // Preserve matching instance projections before reducing either side.
+        if Self::matching_argument_heads(tc, a, b)
+            && Self::primitive_application(tc, a).is_none()
+            && Self::primitive_application(tc, b).is_none()
+        {
+            if let Some(rank) = self.try_early_congruence(tc, a, b)? {
+                return Ok(rank);
+            }
+        }
         // Cheap beta/zeta normalization on both sides precedes proof
         // irrelevance and height-directed delta unfolding.
         let mut left = Refusal::Other;
@@ -435,7 +448,7 @@ impl Recording {
                 && matches!(x.hints(), crate::env::Hints::Regular(_))
                 && matches!(tc.env.store.node(a), ExprNode::App(..))
                 && matches!(tc.env.store.node(b), ExprNode::App(..))
-                && tc.regular_args_equal(a, b)?
+                && tc.witness_args_equal(a, b)?
             {
                 if let Some(r) = self.alternative(|r| r.equal_head_arguments(tc, a, b))? {
                     return Ok(r);
@@ -483,17 +496,50 @@ impl Recording {
                     return self.push_symm(tc, a, b, rank);
                 }
             }
-            let (an, ar) = if order <= 0 && da.is_some() {
-                self.delta_step(tc, a)?
-            } else {
-                (a, None)
+            let ordered = self.attempt(|r| {
+                let (an, ar) = if order <= 0 && da.is_some() {
+                    r.delta_step(tc, a)?
+                } else {
+                    (a, None)
+                };
+                let (bn, br) = if order >= 0 && db.is_some() {
+                    r.delta_step(tc, b)?
+                } else {
+                    (b, None)
+                };
+                r.reduced_equality(tc, a, b, (an, ar), (bn, br))
+            });
+            return match ordered {
+                Err(error) if error.is_not_applicable() && da.is_some() && db.is_some() => {
+                    // The ordered search can expose a recursor whose normality
+                    // K cannot certify. Try a one-sided reduction that reaches
+                    // the folded comparison target exactly.
+                    for (source, target) in [(a, b), (b, a)] {
+                        if let Some(rank) = self.alternative(|r| {
+                            let (mid, first) = r.delta_step(tc, source)?;
+                            let (out, second) =
+                                r.reduce_mode(tc, mid, Reduction::FULL_PROJ, &mut Refusal::Other)?;
+                            if out != target {
+                                return Self::unsupported(
+                                    "one-sided delta did not reach the other side",
+                                );
+                            }
+                            let rank = r.compose(tc, source, mid, out, first, second)?.ok_or_else(
+                                || KernelError::operational("missing delta reduction".into()),
+                            )?;
+                            r.push_reduction(tc, (source, target, out), rank, None)
+                        })? {
+                            return if source == a {
+                                Ok(rank)
+                            } else {
+                                self.push_symm(tc, a, b, rank)
+                            };
+                        }
+                    }
+                    Err(error)
+                }
+                result => result,
             };
-            let (bn, br) = if order >= 0 && db.is_some() {
-                self.delta_step(tc, b)?
-            } else {
-                (b, None)
-            };
-            return self.reduced_equality(tc, a, b, (an, ar), (bn, br));
         }
         if let (ExprNode::Proj(c, i, x), ExprNode::Proj(d, j, y)) =
             (tc.env.store.node(a), tc.env.store.node(b))
@@ -687,6 +733,13 @@ impl Recording {
         (an, ar): (E, Option<u64>),
         (bn, br): (E, Option<u64>),
     ) -> R<u64> {
+        // The left reduction already reaches the original right side. Even
+        // when both sides stepped, the outer rule takes no equality premise.
+        // Reversing an unused proof of b = b could ask for a strict premise
+        // when the proof only holds outside eager mode.
+        if an == b {
+            return self.push_reduction(tc, (a, b, an), ar.unwrap(), None);
+        }
         // Nest the two reductions; no DefEq transitivity rule is assumed.
         let inner = if bn != b {
             let rest = if bn != an {
@@ -702,10 +755,11 @@ impl Recording {
         if an == a {
             return Ok(inner);
         }
-        let inner = (an != b).then_some(inner);
-        self.push_reduction(tc, (a, b, an), ar.unwrap(), inner)
+        self.push_reduction(tc, (a, b, an), ar.unwrap(), Some(inner))
     }
 
+    /// Unfold the head, contracting each argument as soon as the head is a function.
+    /// Beta after the whole spine was rebuilt would carry the later arguments along twice.
     pub(super) fn delta_step(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
         let query = Query::Delta(e);
         if let Some((out, rank)) = self.lookup(query) {
@@ -725,8 +779,8 @@ impl Recording {
         }
         if let ExprNode::App(f, a) = tc.env.store.node(e) {
             let (fp, r) = self.delta_step(tc, f)?;
-            let out = tc.env.store.app(fp, a);
-            let r = self.push(
+            let mid = tc.env.store.app(fp, a);
+            let first = self.push(
                 tc,
                 "red-app",
                 &[
@@ -734,7 +788,7 @@ impl Recording {
                     ("f", f as u64),
                     ("a", a as u64),
                     ("f_prime", fp as u64),
-                    ("e_prime", out as u64),
+                    ("e_prime", mid as u64),
                 ],
                 &[(
                     0,
@@ -742,7 +796,14 @@ impl Recording {
                 )],
                 true,
             )?;
-            return Ok((out, Some(r)));
+            if !matches!(tc.env.store.node(fp), ExprNode::Lam(..)) {
+                return Ok((mid, Some(first)));
+            }
+            let (out, second) = self.beta_step(tc, mid)?;
+            return Ok((
+                out,
+                self.compose(tc, e, mid, out, Some(first), Some(second))?,
+            ));
         }
         self.unfold(tc, e)
     }
@@ -815,6 +876,69 @@ impl Recording {
         }
     }
 
+    /// Comparing matching projections can repeatedly reconstruct a large
+    /// instance that delta would discard. Track discarded work across the
+    /// entire speculative tree. After repeated expensive failures roll it
+    /// back and resume the original goal with ordinary reduction. This is
+    /// neither a cached inequality nor a refusal of the original goal.
+    fn try_early_congruence(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<Option<u64>> {
+        if self.discarded_in_congruence.is_some() {
+            return self.alternative(|r| r.application_congruence(tc, a, b));
+        }
+        self.discarded_in_congruence = Some(0);
+        let result = self.alternative(|r| r.application_congruence(tc, a, b));
+        self.discarded_in_congruence = None;
+        match result {
+            Err(error) if error.stops_congruence() => Ok(None),
+            other => other,
+        }
+    }
+
+    /// Two paths through a hierarchy of instances often differ in both the
+    /// carrier and its instance, with matching applications on each path.
+    /// Asking the oracle to unfold those arguments can expand the whole
+    /// hierarchy. Try the ordinary congruence witness directly in this case.
+    /// A matching spine is only a search hint. Every differing argument must
+    /// still be proved equal and a failed attempt rolls back before delta.
+    fn matching_argument_heads(tc: &TypeChecker<'_>, mut a: E, mut b: E) -> bool {
+        let store = &tc.env.store;
+        let mut different = false;
+        let mut first_differs = false;
+        while let (ExprNode::App(f, x), ExprNode::App(g, y)) = (store.node(a), store.node(b)) {
+            first_differs = x != y;
+            if first_differs {
+                if store.app_fn(x) != store.app_fn(y)
+                    || tc
+                        .refused_arguments
+                        .as_ref()
+                        .is_some_and(|seen| seen.contains(&(x, y, tc.eager())))
+                {
+                    return false;
+                }
+                different = true;
+            }
+            (a, b) = (f, g);
+        }
+        if !different || a != b {
+            return false;
+        }
+        let name = match store.node(a) {
+            ExprNode::Const(name, _) if first_differs => name,
+            ExprNode::Const(..) | ExprNode::FVar(..) => return true,
+            _ => return false,
+        };
+        // For non-regular hints, lazy delta can drop the argument of a
+        // constant function without forcing a guarded computation in it.
+        let Some(crate::env::ConstKind::Def {
+            value,
+            hints: crate::env::Hints::Abbrev | crate::env::Hints::Opaque,
+        }) = tc.env.get(name).map(|info| &info.kind)
+        else {
+            return true;
+        };
+        !matches!(store.node(*value), ExprNode::Lam(_, body) if !store.has_loose_bvars(body))
+    }
+
     /// The lazy equal-head optimization checks universe arguments first,
     /// then term arguments from the outside of the application spine inward.
     fn equal_head_arguments(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
@@ -866,7 +990,19 @@ impl Recording {
         for (x, y) in xs.into_iter().zip(ys) {
             let (fx, gy) = (tc.env.store.app(f, x), tc.env.store.app(g, y));
             if fx != gy {
-                self.optional_eq(tc, x, y, 1, &mut ps)?;
+                // Several projections can ask for the same argument equality.
+                // Remember a refusal across rollbacks of speculative rows in
+                // this admission. It only rules out the early shortcut. The
+                // ordinary check below reduction must still try its arguments.
+                self.optional_eq(tc, x, y, 1, &mut ps)
+                    .inspect_err(|error| {
+                        let eager = tc.eager();
+                        if error.is_not_applicable() {
+                            if let Some(seen) = &mut tc.refused_arguments {
+                                seen.insert((x, y, eager));
+                            }
+                        }
+                    })?;
                 rank = self.push_congruence(tc, [fx, gy, f, x, g, y], std::mem::take(&mut ps))?;
                 ps.push((0, rank));
             }

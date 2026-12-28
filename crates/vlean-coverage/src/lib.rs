@@ -9,45 +9,13 @@ use std::{
     path::Path,
 };
 use vlean_hash as hash;
+pub use vlean_record::check_native;
+use vlean_record::members;
 use vlean_trace::{
     certificate::{emit_unit, Boundary},
-    env::{self, ConstInfo, ConstKind, Declaration, Env},
+    env::{self, ConstKind, Declaration, Env},
     fragment::{observed_gaps, observed_kernel_steps},
-    inductive,
-    tc::{Options, TypeChecker},
 };
-
-fn members(d: &Declaration) -> Vec<&ConstInfo> {
-    match d {
-        Declaration::Simple(c) => vec![c],
-        Declaration::Inductive { types, ctors, recs } => {
-            types.iter().chain(ctors).chain(recs).collect()
-        }
-    }
-}
-
-pub fn check_native(
-    env: &mut Env,
-    d: &Declaration,
-    unfold_theorems: bool,
-) -> vlean_trace::tc::R<()> {
-    let cp = env.store.checkpoint();
-    let opts = Options { unfold_theorems };
-    let result = match d {
-        Declaration::Simple(c) => TypeChecker::new(env, opts).check_simple(c),
-        Declaration::Inductive { types, ctors, recs } => {
-            inductive::add_inductive(env, opts, types.clone(), ctors.clone(), recs.clone())
-                .map(|_| ())
-        }
-    };
-    if matches!(d, Declaration::Inductive { .. }) {
-        for c in members(d) {
-            env.consts.remove(&c.name);
-        }
-    }
-    env.store.rollback(cp);
-    result
-}
 
 fn failure(class: &str, sub: &str, reason: impl ToString) -> Value {
     json!({"class":class,"sub_class":sub,"reason":reason.to_string()})

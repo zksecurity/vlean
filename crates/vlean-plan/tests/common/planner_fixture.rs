@@ -50,6 +50,7 @@ pub fn run() -> Result<()> {
                     "--name" => {
                         selection.names.insert(text()?.to_owned());
                     }
+                    "--registry" => selection.registry = Some(PathBuf::from(value)),
                     "--rows" => budget.rows = text()?.parse()?,
                     "--first" => selection.first = Some(text()?.parse()?),
                     "--record-rows" => selection.record_rows = Some(text()?.parse()?),

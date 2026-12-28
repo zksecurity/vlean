@@ -14,7 +14,7 @@ impl Recording {
     }
 
     fn locals_absent(&mut self, tc: &TypeChecker<'_>, locals: u64, xs: u64) -> R<()> {
-        let key = self.key("locals-array-absent", &[], vec![locals, xs]);
+        let key = self.key("locals-array-absent", &[], [locals, xs]);
         if !self.memo.contains_key(&key) {
             if let Some((prefix, entry)) = self.expression_arrays[locals as usize] {
                 let d = self.free_variables[&entry].level;
@@ -28,7 +28,7 @@ impl Recording {
     }
 
     fn local_array_absent(&mut self, tc: &TypeChecker<'_>, d: u64, xs: u64) -> R<()> {
-        let key = self.key("local-array-absent", &[], vec![d, xs]);
+        let key = self.key("local-array-absent", &[], [d, xs]);
         if !self.memo.contains_key(&key) {
             if let Some((prefix, entry)) = self.expression_arrays[xs as usize] {
                 self.local_array_absent(tc, d, prefix)?;
@@ -41,7 +41,7 @@ impl Recording {
     }
 
     fn local_absent(&mut self, tc: &TypeChecker<'_>, d: u64, e: E) -> R<()> {
-        let key = self.key("local-absent", &[], vec![d, e as u64]);
+        let key = self.key("local-absent", &[], [d, e as u64]);
         if !self.memo.contains_key(&key) {
             if self.fvb(tc, e)? > d {
                 let children: &[E] = match tc.env.store.node(e) {

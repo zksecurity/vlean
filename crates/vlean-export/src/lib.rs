@@ -1,95 +1,72 @@
 //! Shared lean4export record format and intake checks.
 use serde::Deserialize;
+mod compact;
 mod json;
+mod stream;
 mod validation;
+pub use stream::{stream, Batch, Batches, RecordError};
 pub use validation::Validation;
-#[derive(Clone, Deserialize, Default)]
-#[serde(default)]
-pub struct Line {
-    #[serde(rename = "in")]
-    pub in_: Option<u32>,
-    pub str: Option<StrPart>,
-    pub num: Option<NumPart>,
-    pub il: Option<u32>,
-    pub succ: Option<u32>,
-    pub max: Option<[u32; 2]>,
-    pub imax: Option<[u32; 2]>,
-    pub param: Option<u32>,
-    pub ie: Option<u32>,
-    pub bvar: Option<u64>,
-    pub sort: Option<u32>,
-    #[serde(rename = "const")]
-    pub const_: Option<ConstPart>,
-    pub app: Option<AppPart>,
-    pub lam: Option<BinderPart>,
-    #[serde(rename = "forallE")]
-    pub forall_e: Option<BinderPart>,
-    #[serde(rename = "letE")]
-    pub let_e: Option<LetPart>,
-    pub proj: Option<ProjPart>,
-    #[serde(rename = "natVal")]
-    pub nat_val: Option<String>,
-    #[serde(rename = "strVal")]
-    pub str_val: Option<String>,
-    pub mdata: Option<MDataPart>,
-    pub axiom: Option<AxiomDecl>,
-    pub def: Option<DefDecl>,
-    pub thm: Option<ThmDecl>,
-    pub opaque: Option<OpaqueDecl>,
-    pub quot: Option<QuotDecl>,
-    pub inductive: Option<InductiveDecl>,
-    pub meta: Option<serde_json::Value>,
+
+/// One export row. The verifier and the importer read the same rows.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Record {
+    Meta(Box<serde_json::Value>),
+    Name(u32, NameNode),
+    Level(u32, LevelRecord),
+    Expr(u32, ExprRecord),
+    Decl(Box<DeclRecord>),
 }
 
-#[derive(Clone, Deserialize)]
-pub struct StrPart {
-    pub pre: u32,
-    pub str: String,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LevelRecord {
+    Succ(u32),
+    Max(u32, u32),
+    IMax(u32, u32),
+    Param(u32),
 }
-#[derive(Clone, Deserialize)]
-pub struct NumPart {
-    pub pre: u32,
-    pub i: serde_json::Number,
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ExprRecord {
+    BVar(u64),
+    Sort(u32),
+    /// Name and universe arguments.
+    Const(u32, Box<[u32]>),
+    App(u32, u32),
+    Lam(u32, u32),
+    Pi(u32, u32),
+    Let {
+        ty: u32,
+        value: u32,
+        body: u32,
+        nondep: bool,
+    },
+    /// Structure name, field index and term.
+    Proj(u32, u64, u32),
+    Nat(Box<str>),
+    Str(Box<str>),
+    MData(u32),
 }
-#[derive(Clone, Deserialize)]
-pub struct ConstPart {
-    pub name: u32,
-    pub us: Vec<u32>,
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DeclRecord {
+    Axiom(AxiomDecl),
+    Def(DefDecl),
+    Thm(ThmDecl),
+    Opaque(OpaqueDecl),
+    Quot(QuotDecl),
+    Inductive(InductiveDecl),
 }
-#[derive(Clone, Deserialize)]
-pub struct AppPart {
-    #[serde(rename = "fn")]
-    pub f: u32,
-    pub arg: u32,
+
+const _: () = assert!(std::mem::size_of::<Record>() <= 40);
+
+impl Record {
+    /// Decode a row returned by `parse_record`.
+    pub fn from_row(row: &serde_json::Value) -> Result<Self> {
+        Line::deserialize(row)?.record()
+    }
 }
-#[derive(Clone, Deserialize)]
-pub struct BinderPart {
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub body: u32,
-}
-#[derive(Clone, Deserialize)]
-pub struct LetPart {
-    #[serde(default)]
-    pub nondep: bool,
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub value: u32,
-    pub body: u32,
-}
-#[derive(Clone, Deserialize)]
-pub struct ProjPart {
-    #[serde(rename = "typeName")]
-    pub type_name: u32,
-    pub idx: u64,
-    #[serde(rename = "struct")]
-    pub e: u32,
-}
-#[derive(Clone, Deserialize)]
-pub struct MDataPart {
-    pub expr: u32,
-}
-#[derive(Clone, Deserialize)]
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AxiomDecl {
     pub name: u32,
@@ -121,7 +98,7 @@ fn parse_hints<'de, D: serde::Deserializer<'de>>(de: D) -> std::result::Result<H
     }
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DefDecl {
     pub name: u32,
@@ -133,7 +110,7 @@ pub struct DefDecl {
     #[serde(deserialize_with = "parse_hints")]
     pub hints: Hints,
 }
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThmDecl {
     pub name: u32,
@@ -142,7 +119,7 @@ pub struct ThmDecl {
     pub ty: u32,
     pub value: u32,
 }
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpaqueDecl {
     pub name: u32,
@@ -152,7 +129,7 @@ pub struct OpaqueDecl {
     pub value: u32,
     pub is_unsafe: bool,
 }
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QuotDecl {
     pub name: u32,
@@ -161,13 +138,13 @@ pub struct QuotDecl {
     pub ty: u32,
     pub kind: String,
 }
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct InductiveDecl {
     pub types: Vec<IndVal>,
     pub ctors: Vec<CtorVal>,
     pub recs: Vec<RecVal>,
 }
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IndVal {
     pub name: u32,
@@ -182,7 +159,7 @@ pub struct IndVal {
     pub is_rec: bool,
     pub is_unsafe: bool,
 }
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CtorVal {
     pub level_params: Vec<u32>,
@@ -195,7 +172,7 @@ pub struct CtorVal {
     pub num_params: u64,
     pub num_fields: u64,
 }
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecVal {
     pub is_unsafe: bool,
@@ -211,11 +188,170 @@ pub struct RecVal {
     pub k: bool,
     pub all: Vec<u32>,
 }
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct RuleVal {
     pub ctor: u32,
     pub nfields: u64,
     pub rhs: u32,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Line {
+    #[serde(rename = "in")]
+    in_: Option<u32>,
+    str: Option<StrPart>,
+    num: Option<NumPart>,
+    il: Option<u32>,
+    succ: Option<u32>,
+    max: Option<[u32; 2]>,
+    imax: Option<[u32; 2]>,
+    param: Option<u32>,
+    ie: Option<u32>,
+    bvar: Option<u64>,
+    sort: Option<u32>,
+    #[serde(rename = "const")]
+    const_: Option<ConstPart>,
+    app: Option<AppPart>,
+    lam: Option<BinderPart>,
+    #[serde(rename = "forallE")]
+    forall_e: Option<BinderPart>,
+    #[serde(rename = "letE")]
+    let_e: Option<LetPart>,
+    proj: Option<ProjPart>,
+    #[serde(rename = "natVal")]
+    nat_val: Option<String>,
+    #[serde(rename = "strVal")]
+    str_val: Option<String>,
+    mdata: Option<MDataPart>,
+    axiom: Option<AxiomDecl>,
+    def: Option<DefDecl>,
+    thm: Option<ThmDecl>,
+    opaque: Option<OpaqueDecl>,
+    quot: Option<QuotDecl>,
+    inductive: Option<InductiveDecl>,
+    meta: Option<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct StrPart {
+    pre: u32,
+    str: String,
+}
+#[derive(Deserialize)]
+struct NumPart {
+    pre: u32,
+    i: serde_json::Number,
+}
+#[derive(Deserialize)]
+struct ConstPart {
+    name: u32,
+    us: Vec<u32>,
+}
+#[derive(Deserialize)]
+struct AppPart {
+    #[serde(rename = "fn")]
+    f: u32,
+    arg: u32,
+}
+#[derive(Deserialize)]
+struct BinderPart {
+    #[serde(rename = "type")]
+    ty: u32,
+    body: u32,
+}
+#[derive(Deserialize)]
+struct LetPart {
+    #[serde(default)]
+    nondep: bool,
+    #[serde(rename = "type")]
+    ty: u32,
+    value: u32,
+    body: u32,
+}
+#[derive(Deserialize)]
+struct ProjPart {
+    #[serde(rename = "typeName")]
+    type_name: u32,
+    idx: u64,
+    #[serde(rename = "struct")]
+    e: u32,
+}
+#[derive(Deserialize)]
+struct MDataPart {
+    expr: u32,
+}
+
+impl Line {
+    fn record(self) -> Result<Record> {
+        let l = self;
+        Ok(if let Some(meta) = l.meta {
+            Record::Meta(Box::new(meta))
+        } else if let Some(id) = l.in_ {
+            let node = if let Some(s) = l.str {
+                NameNode::Str(s.pre, s.str)
+            } else {
+                let n = l.num.ok_or_eyre("bad name")?;
+                NameNode::Num(n.pre, n.i.to_string())
+            };
+            Record::Name(id, node)
+        } else if let Some(id) = l.il {
+            let node = if let Some(x) = l.succ {
+                LevelRecord::Succ(x)
+            } else if let Some([a, b]) = l.max {
+                LevelRecord::Max(a, b)
+            } else if let Some([a, b]) = l.imax {
+                LevelRecord::IMax(a, b)
+            } else {
+                LevelRecord::Param(l.param.ok_or_eyre("bad level")?)
+            };
+            Record::Level(id, node)
+        } else if let Some(id) = l.ie {
+            let node = if let Some(x) = l.bvar {
+                ExprRecord::BVar(x)
+            } else if let Some(x) = l.sort {
+                ExprRecord::Sort(x)
+            } else if let Some(c) = l.const_ {
+                ExprRecord::Const(c.name, c.us.into())
+            } else if let Some(a) = l.app {
+                ExprRecord::App(a.f, a.arg)
+            } else if let Some(b) = l.lam {
+                ExprRecord::Lam(b.ty, b.body)
+            } else if let Some(b) = l.forall_e {
+                ExprRecord::Pi(b.ty, b.body)
+            } else if let Some(b) = l.let_e {
+                ExprRecord::Let {
+                    ty: b.ty,
+                    value: b.value,
+                    body: b.body,
+                    nondep: b.nondep,
+                }
+            } else if let Some(p) = l.proj {
+                ExprRecord::Proj(p.type_name, p.idx, p.e)
+            } else if let Some(n) = l.nat_val {
+                ExprRecord::Nat(n.into())
+            } else if let Some(s) = l.str_val {
+                ExprRecord::Str(s.into())
+            } else {
+                ExprRecord::MData(l.mdata.ok_or_eyre("bad expression")?.expr)
+            };
+            Record::Expr(id, node)
+        } else {
+            Record::Decl(Box::new(if let Some(d) = l.axiom {
+                DeclRecord::Axiom(d)
+            } else if let Some(d) = l.def {
+                DeclRecord::Def(d)
+            } else if let Some(d) = l.thm {
+                DeclRecord::Thm(d)
+            } else if let Some(d) = l.opaque {
+                DeclRecord::Opaque(d)
+            } else if let Some(d) = l.quot {
+                DeclRecord::Quot(d)
+            } else {
+                DeclRecord::Inductive(l.inductive.ok_or_eyre("unknown export record")?)
+            }))
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -397,6 +533,15 @@ pub fn parse_record(text: &str) -> Result<(&'static str, Value)> {
     Ok((key, row))
 }
 
-pub fn parse_line(text: &str) -> Result<Line> {
-    Ok(serde_json::from_value(parse_record(text)?.1)?)
+/// Decode one row. The compact spelling lean4export prints is read directly. Every other
+/// spelling, and every row with an error, goes through the JSON reader.
+pub fn parse_line(text: &str) -> Result<Record> {
+    match compact::parse(text) {
+        Some(record) => Ok(record),
+        None => parse_line_json(text),
+    }
+}
+
+fn parse_line_json(text: &str) -> Result<Record> {
+    Record::from_row(&parse_record(text)?.1)
 }

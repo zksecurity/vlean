@@ -183,6 +183,47 @@ fn init_batch_has_explicit_block_member_imports() {
     check_ranked_premises(&c);
 }
 #[test]
+fn align_theorem_proof_universes_without_changing_the_export() {
+    let source = include_str!("../../../tests/lean/TheoremUniverses.ndjson");
+    let (mut env, ds, boundary) = load(source);
+    let mut batch = Batch::new(boundary);
+    for d in &ds {
+        let Declaration::Simple(c) = d else {
+            unreachable!()
+        };
+        match env.name_string(c.name).as_str() {
+            "reversed" | "usesReversed" | "fixedBody" => {
+                batch.admit(&mut env, c.clone()).unwrap();
+                assert_eq!(env.get(c.name), Some(c));
+            }
+            _ => env.add(c.clone()),
+        }
+    }
+    let cert = batch.materialize(&env).unwrap();
+    vlean_refcheck::check(&cert).unwrap();
+    // The theorem and the definition originally had identical bodies. The
+    // latter's address commits to the body, even when it proves a proposition.
+    let slot = |i: usize| &cert.slots.rows[cert.exports[i] as usize].node;
+    let (thm, def) = (slot(0), slot(2));
+    assert_eq!(thm.kind, SlotKind::Theorem);
+    assert_eq!(def.kind, SlotKind::Definition);
+    assert_eq!(thm.ty, def.ty);
+    assert_eq!(thm.ax, def.ax);
+    let constant = |id: u64| match cert.stores.expressions.rows[id as usize].node.node {
+        ExprNode::Const { slot, levels } => (slot, levels),
+        _ => panic!("expected constant"),
+    };
+    let (witness, aligned) = constant(thm.value.unwrap());
+    let (original, reversed) = constant(def.value.unwrap());
+    assert_eq!(witness, original);
+    assert_eq!(aligned, constant(thm.ty).1);
+    assert_ne!(aligned, reversed);
+    let mut bad = cert.clone();
+    bad.slots.rows[cert.exports[0] as usize].node.value = def.value;
+    assert!(vlean_refcheck::check(&bad).is_err());
+}
+
+#[test]
 fn imports_freeze_and_requested_exports_never_fall_back() {
     let (mut env, ds, b) = load(PHASE);
     let mut batch = Batch::new(b);

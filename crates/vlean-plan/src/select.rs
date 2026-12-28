@@ -8,15 +8,15 @@ use std::{
     time::Instant,
 };
 use vlean_import::Import;
-use vlean_trace::{
-    certificate::{self, Boundary},
-    env::{self, ConstInfo, Declaration, Env},
-};
+use vlean_record::{members, Recorder};
+use vlean_trace::env::Declaration;
 
 mod batches;
 pub(crate) use batches::{streaming_planner_floor, typical_recording_mib};
 mod cut_jobs;
 mod fork_workers;
+mod lower;
+mod packing;
 
 #[derive(Debug)]
 pub(crate) struct BudgetLimit(pub(crate) String);
@@ -267,14 +267,6 @@ pub fn records(paths: &[PathBuf]) -> Result<Coverage> {
     }
     Ok(out)
 }
-fn members(d: &Declaration) -> Vec<&ConstInfo> {
-    match d {
-        Declaration::Simple(c) => vec![c],
-        Declaration::Inductive { types, ctors, recs } => {
-            types.iter().chain(ctors).chain(recs).collect()
-        }
-    }
-}
 struct Unit {
     index: usize,
     entries: Vec<Entry>,
@@ -304,75 +296,41 @@ pub(crate) struct Source {
     present: HashSet<Words>,
     cores: Vec<Words>,
     meta: Import,
-    env: Env,
-    next: usize,
-    decls: Vec<Declaration>,
-    boundary: Boundary,
+    recorder: Recorder,
+    registry: Option<vlean_record::Registry>,
     costs: Option<crate::cut::KernelCosts>,
 }
 impl Source {
     #[cfg(test)]
     pub(crate) fn unit_count(&self) -> usize {
-        self.decls.len()
+        self.recorder.declarations().len()
     }
     pub fn new(path: &Path) -> Result<Self> {
-        let (mut env, mut decls, mut s) =
-            env::load_with_import(BufReader::new(File::open(path)?)).map_err(eyre::Report::msg)?;
-        let cores = (0..s.decls.len())
-            .map(|i| h::to_u32s(&s.core(i as u32)))
-            .collect();
-        let mut meta = Import::new();
-        meta.skipped = std::mem::take(&mut s.skipped);
-        meta.decls = std::mem::take(&mut s.decls);
-        meta.names = std::mem::take(&mut s.names);
-        meta.by_name = std::mem::take(&mut s.by_name);
-        meta.axiom_sets = std::mem::take(&mut s.axiom_sets);
-        meta.blocks = std::mem::take(&mut s.blocks);
-        drop(s);
-        decls.retain(|d| {
-            members(d)
-                .iter()
-                .all(|c| meta.by_name.contains_key(&c.name))
-        });
-        let boundary = Boundary::from_export(&env, &decls, &mut meta)?;
-        env.store.separate_input_index();
-        ensure!(
-            env.consts.is_empty(),
-            "expected export with empty initial environment"
-        );
+        let (recorder, metadata) = Recorder::load(File::open(path)?)?;
         Ok(Self {
             present: HashSet::new(),
-            next: 0,
-            cores,
-            meta,
-            env,
-            decls,
-            boundary,
+            cores: metadata.cores,
+            meta: metadata.import,
+            recorder,
+            registry: None,
             costs: None,
         })
     }
+    /// Reopen the pinned graph only when a planned certificate needs repair.
+    pub(crate) fn restore_registry(&mut self, run: &Path) -> Result<()> {
+        if self.registry.is_none() {
+            if let Some((path, checksum)) = crate::workflow::recorded_graph(run)? {
+                self.registry = Some(packing::open(&path, Some(checksum), self)?);
+            }
+        }
+        Ok(())
+    }
+
     // A small rule/store count can still generate a large structural trace.
     fn costs(&mut self) -> &crate::cut::KernelCosts {
         self.costs.get_or_insert_with(crate::cut::KernelCosts::new)
     }
 
-    fn prefix(&mut self, index: usize) {
-        if self.next > index {
-            for d in &self.decls[index..self.next] {
-                for c in members(d) {
-                    self.env.consts.remove(&c.name);
-                }
-            }
-        } else {
-            for d in &self.decls[self.next..index] {
-                for c in members(d) {
-                    self.env.add(c.clone());
-                }
-            }
-        }
-        self.env.quot_initialized = self.env.quot_package_present();
-        self.next = index;
-    }
     /// K permits a subset of its admissions as exports. A planned unit
     /// always publishes all its public members, including auxiliary recursors.
     pub fn check_exports(
@@ -383,7 +341,8 @@ impl Source {
         let mut actual = actual.into_iter();
         for &index in indices {
             let d = self
-                .decls
+                .recorder
+                .declarations()
                 .get(index)
                 .ok_or_eyre("unit index outside export")?;
             for member in members(d) {
@@ -451,10 +410,8 @@ impl Source {
 
     fn native_refusal(&mut self, index: usize) -> Result<Option<String>> {
         on_planner_stack(|| {
-            self.prefix(index);
-            let d = &self.decls[index];
-            if let Err(error) = vlean_coverage::check_native(&mut self.env, d, false) {
-                let class = if vlean_coverage::check_native(&mut self.env, d, true).is_ok() {
+            if let Err(error) = self.recorder.native(index, false) {
+                let class = if self.recorder.native(index, true).is_ok() {
                     "uncovered: theorem-unfolding"
                 } else {
                     "kernel-reject: native-rejection"
@@ -473,52 +430,29 @@ impl Source {
         progress: Option<&std::sync::atomic::AtomicUsize>,
         unit_usage: &mut Option<(usize, u64)>,
     ) -> Result<vlean_cert::Certificate> {
-        let last = *indices.iter().max().ok_or_eyre("empty admission batch")?;
-        ensure!(last < self.decls.len(), "unit index outside export");
-        ensure!(
-            indices.iter().collect::<HashSet<_>>().len() == indices.len(),
-            "duplicate unit index"
-        );
-        // Install the external interfaces once. Withhold every selected unit,
-        // including those earlier in export order, until its admission succeeds.
-        self.prefix(last + 1);
-        let units: Vec<_> = indices.iter().map(|&i| &self.decls[i]).collect();
-        for d in &units {
-            for c in members(d) {
-                self.env.consts.remove(&c.name);
-            }
-        }
-        self.env.quot_initialized = self.env.quot_package_present();
-        let result = certificate::emit_batch_with_usage(
-            &mut self.env,
-            &mut self.boundary,
-            units.iter().copied(),
-            max_rows,
-            progress,
-        );
-        for d in units {
-            for c in members(d) {
-                self.env.add(c.clone());
-            }
-        }
-        let mut cert = result.map_err(|failure| {
-            *unit_usage = failure
-                .unit_usage
-                .map(|(position, rows)| (indices[position], rows as u64));
-            if failure.row_limit_hit {
-                BudgetLimit(format!(
-                    "recording exceeds {} rule rows",
-                    max_rows.expect("bounded recording")
-                ))
-                .into()
-            } else {
-                eyre!(failure.error)
-            }
-        })?;
+        let mut cert = if let Some(registry) = &mut self.registry {
+            lower::assemble(registry, indices, max_rows, progress)?
+        } else {
+            let result = self.recorder.try_plan(indices, max_rows, progress);
+            result.map_err(|failure| {
+                *unit_usage = failure
+                    .unit_usage
+                    .map(|(position, rows)| (indices[position], rows as u64));
+                if failure.row_limit_hit {
+                    BudgetLimit(format!(
+                        "recording exceeds {} rule rows",
+                        max_rows.expect("bounded recording")
+                    ))
+                    .into()
+                } else {
+                    eyre!(failure.error)
+                }
+            })?
+        };
         if !self.present.is_empty() {
             let public = indices
                 .iter()
-                .flat_map(|&i| members(&self.decls[i]))
+                .flat_map(|&i| members(&self.recorder.declarations()[i]))
                 .map(|c| self.cores[self.meta.by_name[&c.name] as usize])
                 .collect::<Vec<_>>();
             ensure!(
@@ -583,10 +517,11 @@ fn importer_entry(meta: &Import, i: usize) -> Entry {
 fn units(src: &Source, records: &Coverage) -> Result<Vec<Unit>> {
     let names = |d: &Declaration| src.meta.name_string(members(d)[0].name);
     let mut counts = HashMap::new();
-    for d in &src.decls {
+    for d in src.recorder.declarations() {
         *counts.entry(names(d)).or_insert(0usize) += 1;
     }
-    src.decls
+    src.recorder
+        .declarations()
         .iter()
         .enumerate()
         .map(|(index, declaration)| {
@@ -673,6 +608,14 @@ pub struct Selection {
     pub record_rows: Option<u64>,
     pub names: HashSet<String>,
     pub first: Option<usize>,
+    /// A graph recorded from the same export. Use the nodes for grouping
+    /// and for certificate assembly, then replay against the requested cores.
+    pub registry: Option<PathBuf>,
+    /// The expected checksum of the registry, if it was chosen earlier.
+    pub registry_checksum: Option<[u8; 32]>,
+    /// Groups to propose in place of the packed ones, in any order.
+    #[cfg(test)]
+    pub(crate) proposal: Option<Vec<Vec<usize>>>,
 }
 
 pub fn plan_selected(

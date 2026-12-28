@@ -1,0 +1,24 @@
+[package]
+name = "vlean-gpu-witness"
+description = "Host preparation and device traces for GPU proving"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+vlean-cert = { path = "../vlean-cert" }
+vlean-hash = { path = "../vlean-hash" }
+vlean-circuit = { path = "../vlean-circuit" }
+vlean-link = { path = "../vlean-link" }
+vlean-join = { path = "../vlean-join" }
+openvm-stark-backend = { workspace = true, features = ["parallel"] }
+openvm-stark-sdk = { workspace = true, features = ["cpu-backend", "parallel"] }
+openvm-cpu-backend = { workspace = true, features = ["parallel"] }
+openvm-recursion-circuit = { workspace = true, features = ["parallel"] }
+openvm-continuations = { workspace = true, features = ["parallel"] }
+p3-field.workspace = true
+p3-matrix.workspace = true
+eyre.workspace = true
+rustc-hash.workspace = true
+serde.workspace = true

@@ -8,27 +8,29 @@ use num_bigint::BigUint;
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
+use crate::index::NodeIndex;
 use crate::level::{Levels, L};
 
 /// Hash-consing index with an optional immutable input prefix. After fork,
 /// inserts resize only the worker's scratch table. Rollback across the split
 /// is supported for callers retaining a checkpoint older than the freeze.
+#[derive(Clone)]
 pub(crate) struct InternIndex<K, V> {
     scratch: FxHashMap<K, V>,
-    input: FxHashMap<K, V>,
+    input: Arc<FxHashMap<K, V>>,
 }
 impl<K, V> Default for InternIndex<K, V> {
     fn default() -> Self {
         Self {
             scratch: FxHashMap::default(),
-            input: FxHashMap::default(),
+            input: Arc::default(),
         }
     }
 }
-impl<K: Eq + std::hash::Hash, V> InternIndex<K, V> {
+impl<K: Eq + std::hash::Hash + Clone, V: Clone> InternIndex<K, V> {
     pub(crate) fn freeze(&mut self) {
         if self.input.is_empty() {
-            self.input = std::mem::take(&mut self.scratch);
+            self.input = Arc::new(std::mem::take(&mut self.scratch));
         }
     }
     pub(crate) fn release_empty_scratch(&mut self) {
@@ -48,7 +50,52 @@ impl<K: Eq + std::hash::Hash, V> InternIndex<K, V> {
     }
     pub(crate) fn remove(&mut self, key: &K) {
         if self.scratch.remove(key).is_none() {
-            self.input.remove(key);
+            Arc::make_mut(&mut self.input).remove(key);
+        }
+    }
+}
+
+/// Imported nodes keep their original indices in every worker. Appending a
+/// derived node never copies the input and rollback usually touches only the tail.
+#[derive(Clone)]
+struct Arena<T> {
+    input: Arc<Vec<T>>,
+    tail: Vec<T>,
+}
+impl<T> Default for Arena<T> {
+    fn default() -> Self {
+        Self {
+            input: Arc::default(),
+            tail: Vec::new(),
+        }
+    }
+}
+impl<T: Clone> Arena<T> {
+    fn freeze(&mut self) {
+        if self.input.is_empty() {
+            self.input = Arc::new(std::mem::take(&mut self.tail));
+        }
+    }
+    fn len(&self) -> usize {
+        self.input.len() + self.tail.len()
+    }
+    fn push(&mut self, value: T) {
+        self.tail.push(value);
+    }
+    fn truncate(&mut self, len: usize) {
+        self.tail.truncate(len.saturating_sub(self.input.len()));
+        if len < self.input.len() {
+            Arc::make_mut(&mut self.input).truncate(len);
+        }
+    }
+}
+impl<T> std::ops::Index<usize> for Arena<T> {
+    type Output = T;
+    fn index(&self, i: usize) -> &T {
+        if i < self.input.len() {
+            &self.input[i]
+        } else {
+            &self.tail[i - self.input.len()]
         }
     }
 }
@@ -86,12 +133,15 @@ pub struct LocalDecl {
 #[derive(Default)]
 pub struct Store {
     pub levels: Levels,
-    nodes: Vec<ExprNode>,
-    lbr: Vec<u32>,
-    has_fvar: Vec<bool>,
-    has_lparam: Vec<bool>,
-    map: InternIndex<ExprNode, E>,
-    llists: Vec<Box<[L]>>,
+    nodes: Arena<ExprNode>,
+    lbr: Arena<u32>,
+    has_fvar: Arena<bool>,
+    has_lparam: Arena<bool>,
+    /// Nodes outside `input_index`.
+    map: FxHashMap<ExprNode, E>,
+    /// The nodes of `nodes.input`.
+    input_index: Arc<NodeIndex>,
+    llists: Arena<Box<[L]>>,
     llist_map: InternIndex<Box<[L]>, LL>,
     pub nats: Vec<BigUint>,
     nat_map: InternIndex<BigUint, u32>,
@@ -136,6 +186,32 @@ impl PartialEq for ArenaRetention {
 impl Eq for ArenaRetention {}
 
 impl Store {
+    pub(crate) fn for_worker(&self) -> Self {
+        Self {
+            levels: self.levels.for_worker(),
+            nodes: self.nodes.clone(),
+            lbr: self.lbr.clone(),
+            has_fvar: self.has_fvar.clone(),
+            has_lparam: self.has_lparam.clone(),
+            map: self.map.clone(),
+            input_index: self.input_index.clone(),
+            llists: self.llists.clone(),
+            llist_map: self.llist_map.clone(),
+            nats: self.nats.clone(),
+            nat_map: self.nat_map.clone(),
+            strs: self.strs.clone(),
+            str_map: self.str_map.clone(),
+            lctx: self.lctx.clone(),
+            // Retention stamps from another worker must never match.
+            ..Default::default()
+        }
+    }
+
+    /// The imported nodes. Rolling back into them replaces the shared allocation.
+    pub(crate) fn input(&self) -> &Arc<Vec<ExprNode>> {
+        &self.nodes.input
+    }
+
     pub(crate) fn retention_stamp(&self) -> ArenaRetention {
         ArenaRetention {
             store: self.retention_token.clone(),
@@ -187,7 +263,11 @@ impl Store {
         for i in cp.nodes..self.nodes.len() {
             self.map.remove(&self.nodes[i]);
         }
+        let keeps_input = cp.nodes >= self.nodes.input.len();
         self.nodes.truncate(cp.nodes);
+        if !keeps_input {
+            self.input_index = Arc::new(NodeIndex::new(&self.nodes.input));
+        }
         self.lbr.truncate(cp.nodes);
         self.has_fvar.truncate(cp.nodes);
         self.has_lparam.truncate(cp.nodes);
@@ -214,6 +294,17 @@ impl Store {
         }
     }
 
+    /// Install the nodes of an export as the input of an empty store. They are distinct and refer
+    /// only to earlier ones. `lbr` and `has_lparam` hold their properties.
+    pub(crate) fn set_input(&mut self, nodes: Vec<ExprNode>, lbr: Vec<u32>, has_lparam: Vec<bool>) {
+        assert!(self.is_empty());
+        self.input_index = Arc::new(NodeIndex::new(&nodes));
+        self.has_fvar.input = Arc::new(vec![false; nodes.len()]);
+        self.nodes.input = Arc::new(nodes);
+        self.lbr.input = Arc::new(lbr);
+        self.has_lparam.input = Arc::new(has_lparam);
+    }
+
     pub fn node(&self, e: E) -> ExprNode {
         self.nodes[e as usize]
     }
@@ -238,7 +329,7 @@ impl Store {
         self.nodes.len()
     }
     pub fn is_empty(&self) -> bool {
-        self.nodes.is_empty()
+        self.nodes.len() == 0
     }
 
     pub fn mk_llist(&mut self, ls: &[L]) -> LL {
@@ -255,7 +346,15 @@ impl Store {
     /// coverage workers fork. Per-declaration hash insertions then touch a small
     /// scratch table, even when the input index has millions of buckets.
     pub fn separate_input_index(&mut self) {
-        self.map.freeze();
+        if self.nodes.input.is_empty() {
+            self.nodes.freeze();
+            self.input_index = Arc::new(NodeIndex::new(&self.nodes.input));
+            self.map = FxHashMap::default();
+        }
+        self.lbr.freeze();
+        self.has_fvar.freeze();
+        self.has_lparam.freeze();
+        self.llists.freeze();
         self.llist_map.freeze();
         self.nat_map.freeze();
         self.str_map.freeze();
@@ -265,7 +364,9 @@ impl Store {
     /// Reclaim empty hash tables after a one-shot recorder has rolled back.
     /// The frozen input index and all live identifiers are unchanged.
     pub fn release_empty_scratch_indices(&mut self) {
-        self.map.release_empty_scratch();
+        if self.map.is_empty() {
+            self.map = FxHashMap::default();
+        }
         self.llist_map.release_empty_scratch();
         self.nat_map.release_empty_scratch();
         self.str_map.release_empty_scratch();
@@ -275,6 +376,25 @@ impl Store {
     pub fn mk(&mut self, n: ExprNode) -> E {
         if let Some(&e) = self.map.get(&n) {
             return e;
+        }
+        // Every imported expression refers only to earlier nodes. In particular
+        // substitution results with a fresh child cannot hit the large shared
+        // table, even when every other argument was in the export.
+        let input = self.nodes.input.len();
+        if input > 0 {
+            let imported = match n {
+                ExprNode::App(a, b) | ExprNode::Lam(a, b) | ExprNode::Pi(a, b) => {
+                    (a.max(b) as usize) < input
+                }
+                ExprNode::Let(a, b, c) => (a.max(b).max(c) as usize) < input,
+                ExprNode::Proj(_, _, e) => (e as usize) < input,
+                _ => true,
+            };
+            if imported {
+                if let Some(e) = self.input_index.get(&n, &self.nodes.input) {
+                    return e;
+                }
+            }
         }
         let (lbr, fv, lp) = match n {
             ExprNode::BVar(i) => (i + 1, false, false),
@@ -334,7 +454,11 @@ impl Store {
         self.mk(ExprNode::Pi(t, b))
     }
     pub fn nat_lit(&mut self, n: BigUint) -> E {
-        let i = match self.nat_map.get(&n) {
+        let i = self.nat_index(n);
+        self.mk(ExprNode::NatLit(i))
+    }
+    pub(crate) fn nat_index(&mut self, n: BigUint) -> u32 {
+        match self.nat_map.get(&n) {
             Some(&i) => i,
             None => {
                 let i = u32::try_from(self.nats.len())
@@ -343,8 +467,7 @@ impl Store {
                 self.nat_map.insert(n, i);
                 i
             }
-        };
-        self.mk(ExprNode::NatLit(i))
+        }
     }
     pub(crate) fn nat_digits(&self, i: u32) -> Vec<u32> {
         let mut digits: Vec<_> = self.nats[i as usize]
@@ -362,7 +485,11 @@ impl Store {
         digits
     }
     pub fn str_lit(&mut self, s: String) -> E {
-        let i = match self.str_map.get(&s) {
+        let i = self.str_index(s);
+        self.mk(ExprNode::StrLit(i))
+    }
+    pub(crate) fn str_index(&mut self, s: String) -> u32 {
+        match self.str_map.get(&s) {
             Some(&i) => i,
             None => {
                 let i = u32::try_from(self.strs.len())
@@ -371,8 +498,7 @@ impl Store {
                 self.str_map.insert(s, i);
                 i
             }
-        };
-        self.mk(ExprNode::StrLit(i))
+        }
     }
     /// `mk_app(f, args)`
     pub fn apps(&mut self, mut f: E, args: &[E]) -> E {
@@ -806,10 +932,21 @@ mod coverage_store_tests {
         let second = store.bvar(1);
         store.separate_input_index();
         assert_eq!(store.bvar(1), second);
-        store.app(first, second);
+        let mut worker = store.for_worker();
+        assert!(!worker.retains(&store.retention_stamp()));
+        assert!(Arc::ptr_eq(&worker.nodes.input, &store.nodes.input));
+        let id = store.app(first, second);
+        let derived = store.app(id, first);
+        assert_eq!(store.app(id, first), derived);
+        store.separate_input_index();
+        assert_eq!(store.app(id, first), derived);
+        assert_eq!(worker.app(second, first), id);
+        assert_ne!(worker.node(id), store.node(id));
         store.rollback(cp);
         assert_eq!(store.bvar(0), first);
         assert_eq!(store.sort(crate::level::ZERO), second);
         assert_ne!(store.bvar(1), second);
+        assert_eq!(worker.bvar(1), second);
+        assert_eq!(worker.node(second), ExprNode::BVar(1));
     }
 }

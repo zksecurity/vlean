@@ -1,7 +1,6 @@
-//! Optional observation of ordinary single-admission replay for the untrusted cutter.
+//! Optional observation of replay for the derivation registry and the untrusted cutter.
 //! Observations never participate in a premise check.
-use crate::{ranked, structural, Certificate, Error, Result};
-use rustc_hash::FxHashMap;
+use crate::{ranked, Certificate, Error, Result};
 use std::cell::RefCell;
 use vlean_cert::{Judgment, JudgmentKind};
 
@@ -15,16 +14,16 @@ pub struct Edge {
 #[derive(Default, Debug)]
 pub struct RowDependencies {
     pub premises: Vec<Edge>,
+    /// Ranked premises discharged by declaration imports, as (premise index, slot).
+    /// A planner placing the provider in this proof must rebind the premise.
+    pub imports: Vec<(usize, vlean_cert::Id)>,
     pub assumptions: Vec<(usize, Judgment)>,
     pub judgment: Option<Judgment>,
 }
 
-#[derive(Default)]
 struct Observer {
     row: usize,
     rows: Vec<RowDependencies>,
-    structural: FxHashMap<structural::Fact, usize>,
-    ranked: FxHashMap<(ranked::Fact, u64), usize>,
 }
 
 thread_local! {
@@ -42,45 +41,45 @@ fn observe(f: impl FnOnce(&mut Observer)) {
 pub(crate) fn row(i: usize) {
     observe(|s| s.row = i);
 }
-pub(crate) fn index(f: structural::Fact) {
+
+/// The current row read a fact that `row` provides, at a ranked premise field or without one.
+pub(crate) fn provider(row: usize, premise: Option<usize>) {
     observe(|s| {
-        s.structural.entry(f).or_insert(s.row);
+        s.rows[s.row].premises.push(Edge {
+            provider: row,
+            premise,
+        });
     });
 }
-pub(crate) fn structural(f: structural::Fact) {
+
+/// A ranked premise of the current row read an imported fact.
+pub(crate) fn import(f: ranked::Fact, premise: usize) {
     observe(|s| {
-        if let Some(&provider) = s.structural.get(&f) {
-            s.rows[s.row].premises.push(Edge {
-                provider,
-                premise: None,
-            });
-        }
-    });
-}
-pub(crate) fn ranked(f: ranked::Fact, rank: u64, premise: usize) {
-    observe(|s| {
-        if rank == 0 {
-            if let Some(j) = opening(f) {
-                s.rows[s.row].assumptions.push((premise, j));
+        use ranked::Fact::*;
+        let row = &mut s.rows[s.row];
+        match f {
+            ConstType(slot, ..)
+            | ConstValue(slot, ..)
+            | RecData(slot, ..)
+            | RecK(slot, ..)
+            | IndData(slot, ..)
+            | CtorData(slot, ..) => row.imports.push((premise, slot)),
+            _ => {
+                if let Some(j) = opening(f) {
+                    row.assumptions.push((premise, j));
+                }
             }
         }
-        if let Some(&provider) = s.ranked.get(&(f, rank)) {
-            s.rows[s.row].premises.push(Edge {
-                provider,
-                premise: Some(premise),
-            });
-        }
     });
 }
-pub(crate) fn conclusion(f: ranked::Fact, rank: u64) {
-    observe(|s| {
-        s.ranked.entry((f, rank)).or_insert(s.row);
-        // A boundary export requires eager-safe equality. Both modes may consume an
-        // imported equality, so rank-zero uses still record their opening.
-        if !matches!(f, ranked::Fact::DefEq(_, _, 0)) {
-            s.rows[s.row].judgment = opening(f);
-        }
-    });
+
+pub(crate) fn conclusion(f: ranked::Fact) {
+    // A boundary export requires eager-safe equality. Both modes may consume an
+    // imported equality, so rank-zero uses still record their opening.
+    if matches!(f, ranked::Fact::DefEq(_, _, 0)) {
+        return;
+    }
+    observe(|s| s.rows[s.row].judgment = opening(f));
 }
 
 fn opening(f: ranked::Fact) -> Option<Judgment> {
@@ -147,7 +146,7 @@ pub fn observe_piece(c: &Certificate) -> Result<Vec<RowDependencies>> {
             rows: (0..c.rules.len())
                 .map(|_| RowDependencies::default())
                 .collect(),
-            ..Observer::default()
+            row: 0,
         });
     });
     let result = crate::check(c);

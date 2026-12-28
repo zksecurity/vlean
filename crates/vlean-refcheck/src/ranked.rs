@@ -59,8 +59,13 @@ pub(crate) enum Fact {
 
 #[derive(Default)]
 pub(crate) struct Facts {
-    judgments: FxHashSet<(Fact, u64)>,
-    fields: FxHashMap<(Id, Id, Id), u64>,
+    /// Row being replayed, recorded as the provider of its conclusions.
+    pub row: usize,
+    /// The first row that provides each fact at a rank, or none for an import. Membership is the
+    /// check; the row is only observed.
+    judgments: FxHashMap<(Fact, u64), Option<usize>>,
+    /// The rank and row of the first field check for each key.
+    fields: FxHashMap<(Id, Id, Id), (u64, usize)>,
     spans: FxHashSet<(Id, u64, u64)>,
     /// The `adm-family-block` seal that completed an admission interval `(block, last rank)`.
     completed: FxHashMap<(Id, u64), RuleInstance>,
@@ -110,16 +115,29 @@ impl Facts {
     }
 
     pub fn import_type(&mut self, id: Id, u: u64, ty: Id) {
-        self.judgments.insert((Fact::ConstType(id, u, ty), 0));
+        self.import(Fact::ConstType(id, u, ty));
     }
 
     pub fn import_value(&mut self, id: Id, value: Id) {
-        self.judgments.insert((Fact::ConstValue(id, value), 0));
+        self.import(Fact::ConstValue(id, value));
+    }
+
+    fn import(&mut self, fact: Fact) {
+        self.judgments.insert((fact, 0), None);
+    }
+
+    // A row can provide several ranked facts. Record every provider, including
+    // declaration interfaces that later rows can consume in the same proof.
+    fn provide(&mut self, fact: Fact, rank: u64) {
+        if rank == 0 {
+            return self.import(fact);
+        }
+        crate::dependencies::conclusion(fact);
+        self.judgments.entry((fact, rank)).or_insert(Some(self.row));
     }
 
     pub fn recursor(&mut self, id: Id, prefix: u64, indices: u64, rank: u64) {
-        self.judgments
-            .insert((Fact::RecData(id, prefix, indices), rank));
+        self.provide(Fact::RecData(id, prefix, indices), rank);
     }
 
     pub fn rec_item(&mut self, id: Id, index: u64, digest: hash::Digest) {
@@ -127,16 +145,15 @@ impl Facts {
     }
 
     pub fn rec_k(&mut self, id: Id, params: u64, rank: u64) {
-        self.judgments.insert((Fact::RecK(id, params), rank));
+        self.provide(Fact::RecK(id, params), rank);
     }
 
     pub fn inductive(&mut self, id: Id, data: [u64; 4], rank: u64) {
-        self.judgments.insert((Fact::IndData(id, data), rank));
+        self.provide(Fact::IndData(id, data), rank);
     }
 
     pub fn constructor(&mut self, id: Id, params: u64, fields: u64, rank: u64) {
-        self.judgments
-            .insert((Fact::CtorData(id, params, fields), rank));
+        self.provide(Fact::CtorData(id, params, fields), rank);
     }
 
     fn boundary_fact(opening: &vlean_cert::Judgment) -> Fact {
@@ -155,9 +172,9 @@ impl Facts {
     pub fn import_judgment(&mut self, opening: &vlean_cert::Judgment) {
         let fact = Self::boundary_fact(opening);
         if let Fact::DefEq(a, b, _) = fact {
-            self.judgments.insert((Fact::DefEq(a, b, 0), 0));
+            self.import(Fact::DefEq(a, b, 0));
         }
-        self.judgments.insert((fact, 0));
+        self.import(fact);
     }
 
     pub fn derived_judgment(&self, opening: &vlean_cert::Judgment, rank: u64) -> Result<()> {
@@ -167,28 +184,38 @@ impl Facts {
         )?;
         require(
             self.judgments
-                .contains(&(Self::boundary_fact(opening), rank)),
+                .contains_key(&(Self::boundary_fact(opening), rank)),
             "missing exact judgment export provider",
         )
     }
 
     pub fn admitted(&self, id: Id, rank: u64) -> bool {
-        self.judgments.contains(&(Fact::Admitted(id), rank))
+        self.judgments.contains_key(&(Fact::Admitted(id), rank))
+    }
+
+    /// Read a fact at a rank that no premise field states.
+    fn implicit(&self, fact: Fact, rank: u64, missing: &str) -> Result<()> {
+        let provider = self
+            .judgments
+            .get(&(fact, rank))
+            .ok_or_else(|| Error(missing.into()))?;
+        if let Some(row) = *provider {
+            crate::dependencies::provider(row, None);
+        }
+        Ok(())
     }
 
     pub fn recursor_check(&self, fact: Fact, rank: u64) -> Result<()> {
-        require(
-            self.judgments.contains(&(fact, rank)),
-            "missing generated recursor computation check",
-        )
+        self.implicit(fact, rank, "missing generated recursor computation check")
     }
     pub fn ctor_field(&self, ind: Id, ctor: Id, domain: Id, rank: u64) -> Result<()> {
-        require(
-            self.fields
-                .get(&(ind, ctor, domain))
-                .is_some_and(|&r| r < rank),
-            "missing prior constructor field check",
-        )
+        let &(_, row) = self
+            .fields
+            .get(&(ind, ctor, domain))
+            .filter(|&&(r, _)| r < rank)
+            .ok_or_else(|| Error("missing prior constructor field check".into()))?;
+        crate::dependencies::provider(row, None);
+        Ok(())
     }
 
     /// Every staged slot is discharged by its admission, and no private family is admitted:
@@ -224,8 +251,7 @@ impl Facts {
             for given in replay.nested_public(family, hashes)? {
                 match given {
                     nested_public::Given::Ranked(fact) => {
-                        crate::dependencies::conclusion(fact, rank);
-                        self.judgments.insert((fact, rank));
+                        self.provide(fact, rank);
                     }
                     nested_public::Given::RecItem(rec, j, item) => self.rec_item(rec, j, item),
                 }
@@ -276,7 +302,7 @@ impl Facts {
             replay.telescope()?
         } else if name == "ctor-field" {
             let key = replay.check_ctor_field()?;
-            self.fields.entry(key).or_insert(rank);
+            self.fields.entry(key).or_insert((rank, self.row));
             return Ok(());
         } else if name.starts_with("family-hyps-") {
             replay.family_hyps()?
@@ -285,8 +311,7 @@ impl Facts {
         } else if name == "adm-family-type" {
             let (id, fact) = replay.family_type()?;
             let slot = stores.slots.get(id)?;
-            self.judgments
-                .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+            self.provide(Fact::ConstType(id, slot.u, slot.ty), rank);
             fact
         } else if matches!(name, "recursor-rule" | "recursor-direct-rule") {
             replay.recursor_check(name == "recursor-direct-rule")?
@@ -302,8 +327,7 @@ impl Facts {
             let item = rec_rule(stores, hashes, id, rhs, fields)?;
             self.rec_item(rec, j, item);
             if stores.slots.get(id)?.role.is_private() {
-                self.judgments
-                    .insert((Fact::PrivateRecItem([rec, j, id, fields, rhs]), rank));
+                self.provide(Fact::PrivateRecItem([rec, j, id, fields, rhs]), rank);
             }
             self.constructor(id, params, fields, rank);
             if recursive {
@@ -316,8 +340,7 @@ impl Facts {
                     .is_none(),
                 "duplicate inductive constructor proof",
             )?;
-            self.judgments
-                .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+            self.provide(Fact::ConstType(id, slot.u, slot.ty), rank);
             self.stage_slots.insert([owner, id, ready, rank]);
             Fact::Admitted(id)
         } else if name == "adm-family-block" {
@@ -372,9 +395,8 @@ impl Facts {
             }
             for id in ids {
                 let slot = stores.slots.get(id)?;
-                self.judgments
-                    .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
-                self.judgments.insert((Fact::Admitted(id), rank));
+                self.provide(Fact::ConstType(id, slot.u, slot.ty), rank);
+                self.provide(Fact::Admitted(id), rank);
             }
             return Ok(());
         } else if name == "adm-empty" {
@@ -385,9 +407,8 @@ impl Facts {
             for id in ids {
                 self.stage_slots.insert([0, id, first, rank]);
                 let slot = stores.slots.get(id)?;
-                self.judgments
-                    .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
-                self.judgments.insert((Fact::Admitted(id), rank));
+                self.provide(Fact::ConstType(id, slot.u, slot.ty), rank);
+                self.provide(Fact::Admitted(id), rank);
             }
             return Ok(());
         } else if matches!(name, "adm-direct" | "adm-direct-prop") {
@@ -400,9 +421,8 @@ impl Facts {
             for (id, _, _) in block.address_roles() {
                 self.stage_slots.insert([owner, id, first, rank]);
                 let slot = stores.slots.get(id)?;
-                self.judgments
-                    .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
-                self.judgments.insert((Fact::Admitted(id), rank));
+                self.provide(Fact::ConstType(id, slot.u, slot.ty), rank);
+                self.provide(Fact::Admitted(id), rank);
             }
             let rec = block.recursor;
             let recursive = u64::from(block.constructors.iter().any(|c| c.recursive));
@@ -439,8 +459,7 @@ impl Facts {
             };
             let id = replay.quotient_admission(index, hashes)?;
             let slot = stores.slots.get(id)?;
-            self.judgments
-                .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+            self.provide(Fact::ConstType(id, slot.u, slot.ty), rank);
             Fact::Admitted(id)
         } else if name.starts_with("adm-") {
             let id = replay.admission()?;
@@ -459,13 +478,12 @@ impl Facts {
                 hash::to_u32s(&digest) == stores.axioms.get(slot.ax)?.digest,
                 "admission axiom set mismatch",
             )?;
-            self.judgments
-                .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+            self.provide(Fact::ConstType(id, slot.u, slot.ty), rank);
             if slot.kind == SlotKind::Definition {
-                self.judgments.insert((
+                self.provide(
                     Fact::ConstValue(id, slot.value.expect("checked definition value")),
                     rank,
-                ));
+                );
             }
             Fact::Admitted(id)
         } else {
@@ -480,16 +498,14 @@ impl Facts {
             }
             _ => (),
         }
-        crate::dependencies::conclusion(conclusion, rank);
-        self.judgments.insert((conclusion, rank));
+        self.provide(conclusion, rank);
         // A strict `DefEq` row also holds in eager-reduction mode.
         if let Fact::DefEq(a, b, 0) = conclusion {
             let strict = number(&row.fields, "strict");
             require(strict <= 1, "non-Boolean strict flag")?;
             if strict == 1 {
                 let eager = Fact::DefEq(a, b, 1);
-                crate::dependencies::conclusion(eager, rank);
-                self.judgments.insert((eager, rank));
+                self.provide(eager, rank);
             }
         }
         Ok(())
@@ -626,14 +642,16 @@ impl Replay<'_, '_> {
     fn premise(&self, index: usize, fact: Fact) -> Result<()> {
         let rank = self.premise_rank(index);
         require(rank < self.rank, "premise rank must be strictly smaller")?;
-        if self.facts.judgments.contains(&(fact, rank)) {
-            crate::dependencies::ranked(fact, rank, index);
-            Ok(())
-        } else {
-            Err(Error(format!(
-                "missing ranked premise {index} {fact:?} at {rank}"
-            )))
+        match self.facts.judgments.get(&(fact, rank)) {
+            Some(Some(row)) => crate::dependencies::provider(*row, Some(index)),
+            Some(None) => crate::dependencies::import(fact, index),
+            None => {
+                return Err(Error(format!(
+                    "missing ranked premise {index} {fact:?} at {rank}"
+                )))
+            }
         }
+        Ok(())
     }
 
     fn optional_red(&self, index: usize, source: Id, result: Id) -> Result<()> {

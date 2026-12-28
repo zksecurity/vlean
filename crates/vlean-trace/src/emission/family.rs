@@ -392,7 +392,10 @@ impl Recording {
                 .filter(|row| row.rule == "adm-family")
                 .zip(&sources)
             {
-                let (sort, rank) = r.check_recursor_type(&mut tc, source.rec.ty)?;
+                // Each check has a fixed environment. Do not retain providers
+                // across staging, or across computations with different locals.
+                let (sort, rank) =
+                    r.with_judgments(|r| r.check_recursor_type(&mut tc, source.rec.ty))?;
                 row.row.push(("rec_S", sort as u64));
                 row.premises.push((2, rank));
                 rank_floor = rank_floor.max(rank);
@@ -400,17 +403,19 @@ impl Recording {
             let mut checks = Vec::with_capacity(computations.len());
             for (head, indices, major, binders, rhs) in &computations {
                 let computation = r.forgeable(|r| {
-                    r.recursor_computation(
-                        &mut tc,
-                        Computation {
-                            head: *head,
-                            prefix: &prefix,
-                            indices,
-                            major: *major,
-                            binders,
-                            rhs: *rhs,
-                        },
-                    )
+                    r.with_judgments(|r| {
+                        r.recursor_computation(
+                            &mut tc,
+                            Computation {
+                                head: *head,
+                                prefix: &prefix,
+                                indices,
+                                major: *major,
+                                binders,
+                                rhs: *rhs,
+                            },
+                        )
+                    })
                 })?;
                 if let Some(proof) = computation {
                     for &(_, rank) in &proof.premises {
@@ -881,8 +886,10 @@ impl Recording {
     }
 
     fn formation(&mut self, tc: &mut TypeChecker<'_>, ty: E, offset: usize) -> R<Formation> {
-        let (s, check) = self.infer(tc, ty, false)?;
-        let (sort, red) = self.reduce(tc, s, true)?;
+        let ((s, check), (sort, red)) = self.with_judgments(|r| {
+            let inferred = r.infer(tc, ty, false)?;
+            Ok((inferred, r.reduce(tc, inferred.0, true)?))
+        })?;
         if !matches!(tc.env.store.node(sort), ExprNode::Sort(_)) {
             return Self::unsupported("expected a sort for declaration formation");
         }
@@ -1056,5 +1063,37 @@ impl<'a> Source<'a> {
             return Recording::unsupported("unexpected member in inductive export");
         }
         Ok(sources)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formation_keeps_judgments_local_to_the_staged_environment() {
+        let mut env = Env::default();
+        let prop = env.store.sort(ZERO);
+        let invalid = env.store.bvar(0);
+        let mut tc = TypeChecker::new(
+            &mut env,
+            Options {
+                unfold_theorems: false,
+            },
+        );
+        let mut r = Recording::new();
+        r.with_judgments(|r| {
+            let outer = Query::Type(prop, false);
+            // Simulate an outer phase with different providers. Formation
+            // must infer the sort afresh and restore the outer phase on exit.
+            r.remember(outer, invalid, 123);
+            let formed = r.formation(&mut tc, prop, 0)?;
+            assert_ne!(formed.inferred, invalid);
+            assert_eq!(r.lookup(outer), Some((invalid, 123)));
+            assert!(r.formation(&mut tc, invalid, 0).is_err());
+            assert_eq!(r.lookup(outer), Some((invalid, 123)));
+            Ok(())
+        })
+        .unwrap();
     }
 }

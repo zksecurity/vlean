@@ -317,6 +317,34 @@ impl Recording {
             _ => Err(KernelError::operational("missing reduction step".into())),
         }
     }
+    /// Contract an application of a syntactic function.
+    pub(super) fn beta_step(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, u64)> {
+        let ExprNode::App(f, a) = tc.env.store.node(e) else {
+            return Self::unsupported("beta needs an application");
+        };
+        let ExprNode::Lam(ty, b) = tc.env.store.node(f) else {
+            return Self::unsupported("beta needs a function");
+        };
+        let out = self.instantiate(tc, b, &[a], 0)?;
+        let args = self.expression_array(&[a]);
+        let rank = self.push(
+            tc,
+            "red-beta",
+            &[
+                ("e", e as u64),
+                ("f", f as u64),
+                ("a", a as u64),
+                ("A", ty as u64),
+                ("b", b as u64),
+                ("e_prime", out as u64),
+                ("args", args),
+                ("nil", 0),
+            ],
+            &[],
+            true,
+        )?;
+        Ok((out, rank))
+    }
     pub fn unfold(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
         self.atomic(|r| r.unfold_recorded(tc, e, &mut Refusal::Other))
     }
@@ -547,25 +575,8 @@ impl Recording {
                         true,
                     )?;
                     (out, Some(r))
-                } else if let ExprNode::Lam(ty, b) = tc.env.store.node(f) {
-                    let out = self.instantiate(tc, b, &[a], 0)?;
-                    let args = self.expression_array(&[a]);
-                    let r = self.push(
-                        tc,
-                        "red-beta",
-                        &[
-                            ("e", e as u64),
-                            ("f", f as u64),
-                            ("a", a as u64),
-                            ("A", ty as u64),
-                            ("b", b as u64),
-                            ("e_prime", out as u64),
-                            ("args", args),
-                            ("nil", 0),
-                        ],
-                        &[],
-                        true,
-                    )?;
+                } else if matches!(tc.env.store.node(f), ExprNode::Lam(..)) {
+                    let (out, r) = self.beta_step(tc, e)?;
                     (out, Some(r))
                 } else {
                     match self.attempt(|r| {

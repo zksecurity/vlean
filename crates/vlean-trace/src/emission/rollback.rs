@@ -4,8 +4,8 @@ use super::*;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Undo {
-    Memo(MemoKey, Option<u64>),
-    MemoArray(MemoKey, Option<Vec<L>>),
+    Memo(usize, u64),
+    MemoArray(usize, Vec<L>),
     Fvar(E, Option<FreeVariable>),
     ConstantRank(N, Option<u64>),
     Admission(N, Option<AdmittedDeclaration>),
@@ -15,10 +15,13 @@ pub(crate) struct Checkpoint {
     providers: ([usize; 3], usize, usize),
     openings: usize,
     judgments: usize,
+    reductions: usize,
     rules: usize,
     counted: Option<([usize; 7], Option<usize>)>,
     expression_arrays: usize,
     level_arrays: usize,
+    memo: usize,
+    memo_arrays: usize,
     undo: usize,
     scope: Vec<N>,
     depth: usize,
@@ -40,10 +43,13 @@ impl Recording {
             providers: self.providers.mark(),
             openings: self.opening_witnesses.len(),
             judgments: self.judgments.as_ref().map_or(0, Judgments::len),
+            reductions: self.reductions.as_ref().map_or(0, Judgments::len),
             rules: self.rules.len(),
             counted: self.counts.as_ref().map(|c| c.mark()),
             expression_arrays: self.expression_arrays.len(),
             level_arrays: self.level_arrays.len(),
+            memo: self.memo.len(),
+            memo_arrays: self.memo_arrays.len(),
             undo: self.undo.len(),
             scope: self.scope.clone(),
             depth: self.transaction_depth,
@@ -72,22 +78,8 @@ impl Recording {
             #[cfg(feature = "recorder-metrics")]
             super::metrics::popped(&entry);
             match entry {
-                Undo::Memo(key, old) => match old {
-                    Some(value) => {
-                        self.memo.insert(key, value);
-                    }
-                    None => {
-                        self.memo.remove(&key);
-                    }
-                },
-                Undo::MemoArray(key, old) => match old {
-                    Some(value) => {
-                        self.memo_arrays.insert(key, value);
-                    }
-                    None => {
-                        self.memo_arrays.remove(&key);
-                    }
-                },
+                Undo::Memo(index, old) => self.memo[index] = old,
+                Undo::MemoArray(index, old) => self.memo_arrays[index] = old,
                 Undo::Fvar(key, old) => match old {
                     Some(value) => {
                         self.free_variables.insert(key, value);
@@ -114,6 +106,10 @@ impl Recording {
                 },
             }
         }
+        // New entries are a contiguous suffix. Restore overwrites first, while
+        // their indices (including those of committed child inserts) are live.
+        self.memo.truncate(cp.memo);
+        self.memo_arrays.truncate(cp.memo_arrays);
         for cell in self.expression_arrays.drain(cp.expression_arrays..) {
             self.expression_array_index.remove(&cell.expect("snoc row"));
         }
@@ -123,11 +119,22 @@ impl Recording {
         if let Some(cache) = &mut self.judgments {
             cache.rollback(cp.judgments);
         }
+        if let Some(cache) = &mut self.reductions {
+            cache.rollback(cp.reductions);
+        }
         self.providers.rollback(cp.providers);
         self.opening_witnesses.truncate(cp.openings);
-        self.rules.truncate(cp.rules);
-        if let Some(mark) = cp.counted {
-            self.counts.as_mut().unwrap().rollback(mark);
+        let discarded = if let Some(mark) = cp.counted {
+            self.counts.as_mut().unwrap().rollback(mark)
+        } else {
+            let removed = self.rules.len() - cp.rules;
+            self.rules.truncate(cp.rules);
+            removed
+        };
+        // Nested rollbacks remove disjoint suffixes. Charge each row once,
+        // in both full recording and count-only mode.
+        if let Some(total) = &mut self.discarded_in_congruence {
+            *total = total.saturating_add(discarded);
         }
         self.scope = cp.scope;
         self.last_admission_rank = cp.last_admission_rank;
@@ -135,20 +142,20 @@ impl Recording {
     }
 
     pub(super) fn memo_insert(&mut self, key: MemoKey, value: u64) {
-        if self.transaction_depth == 0 {
-            self.memo.insert(key, value);
-        } else {
-            let old = self.memo.insert(key.clone(), value);
-            self.push_undo(Undo::Memo(key, old));
+        let (index, old) = self.memo.insert_full(key, value);
+        if self.transaction_depth != 0 {
+            if let Some(old) = old {
+                self.push_undo(Undo::Memo(index, old));
+            }
         }
     }
 
     pub(super) fn memo_array_insert(&mut self, key: MemoKey, value: Vec<L>) {
-        if self.transaction_depth == 0 {
-            self.memo_arrays.insert(key, value);
-        } else {
-            let old = self.memo_arrays.insert(key.clone(), value);
-            self.push_undo(Undo::MemoArray(key, old));
+        let (index, old) = self.memo_arrays.insert_full(key, value);
+        if self.transaction_depth != 0 {
+            if let Some(old) = old {
+                self.push_undo(Undo::MemoArray(index, old));
+            }
         }
     }
 
@@ -280,7 +287,7 @@ mod tests {
         row(&mut r, ty as u64);
         r.expression_array(&[ty]);
         r.level_array(&[0]);
-        let key = r.key("test", &[], vec![1]);
+        let key = r.key("test", &[], [1]);
         r.memo_insert(key.clone(), 7);
         r.memo_array_insert(key.clone(), vec![0]);
         let fv = r.fresh(&mut tc, ty, 0).unwrap();
@@ -305,7 +312,7 @@ mod tests {
                 r.set_constant_rank(99, 6);
                 r.set_constant_rank(100, 7);
                 r.fresh(&mut tc, ty, 3)?;
-                let new = r.key("new", &[], vec![2]);
+                let new = r.key("new", &[], [2]);
                 r.memo_insert(new.clone(), 99);
                 r.memo_array_insert(new, vec![0]);
                 Ok(())
@@ -328,7 +335,7 @@ mod tests {
             row(r, 1);
             r.expression_array(&[1]);
             r.level_array(&[1]);
-            let key = r.key("parent", &[], vec![]);
+            let key = r.key("parent", &[], []);
             r.memo_insert(key, 42);
             let before = r.clone();
             let discarded_e = r.expression_arrays.len() as u64;
@@ -338,7 +345,7 @@ mod tests {
                 row(r, 2);
                 assert_eq!(r.expression_array(&[1, 2]), discarded_e);
                 assert_eq!(r.level_array(&[1, 2]), discarded_l);
-                let key = r.key("child", &[], vec![]);
+                let key = r.key("child", &[], []);
                 r.memo_insert(key, 9);
                 fail()
             });
@@ -367,6 +374,36 @@ mod tests {
         });
         assert!(result.is_err());
         assert_eq!(r, before);
+    }
+
+    #[test]
+    fn a_discarded_scope_leaves_no_memo_entry_for_the_scope_that_takes_its_index() {
+        let mut r = Recording::new();
+        r.set_scope(vec![10]);
+        let kept = r.key("probe", &[], [1]);
+        r.memo_insert(kept.clone(), 1);
+        let mut discarded = None;
+        let failed: R<()> = r.attempt(|r| {
+            r.set_scope(vec![20]);
+            let key = r.key("probe", &[], [1]);
+            assert_ne!(key, kept);
+            r.memo_insert(key.clone(), 2);
+            r.memo_array_insert(key.clone(), vec![2]);
+            discarded = Some(key);
+            fail()
+        });
+        assert!(failed.is_err());
+        assert_eq!(r.key("probe", &[], [1]), kept);
+        r.set_scope(vec![30]);
+        let key = r.key("probe", &[], [1]);
+        assert_eq!(Some(&key), discarded.as_ref());
+        assert!(!r.memo.contains_key(&key) && !r.memo_arrays.contains_key(&key));
+        assert_eq!(r.memo[&kept], 1);
+        // The scope of the rule and its source scope are told apart.
+        r.set_scope(vec![10]);
+        let source = r.key("probe", &[30], [1]);
+        r.set_scope(vec![30]);
+        assert_ne!(r.key("probe", &[10], [1]), source);
     }
 
     #[test]

@@ -61,6 +61,46 @@ fn reject(cert: &Certificate, reason: &str) {
 }
 
 #[test]
+fn observes_imported_and_local_declaration_premises() {
+    use vlean_refcheck::dependencies::observe_piece;
+    let (single, _) = emit(PHASE, &["baseProof"]);
+    let single_edges = observe_piece(&single).unwrap();
+    let mut uses = single_edges.iter().enumerate().flat_map(|(i, row)| {
+        row.imports
+            .iter()
+            .map(move |&(premise, slot)| (i, premise, slot))
+    });
+    let (i, premise, slot) = uses.next().unwrap();
+    assert_eq!(single.imports[0].slot, slot);
+    let key = format!("premise_{premise}_rank");
+    assert_eq!(n(&single.rules[i], &key), 0);
+
+    let (joint, _) = emit(PHASE, &["baseP", "baseProof"]);
+    let joint_edges = observe_piece(&joint).unwrap();
+    assert!(joint_edges.iter().all(|row| row.imports.is_empty()));
+    let (j, edge) = joint_edges
+        .iter()
+        .enumerate()
+        .find_map(|(j, row)| {
+            if joint.rules[j].rule != single.rules[i].rule {
+                return None;
+            }
+            row.premises
+                .iter()
+                .find(|e| e.premise == Some(premise))
+                .map(|e| (j, e))
+        })
+        .unwrap();
+    let provider = &joint.rules[edge.provider];
+    assert_eq!(provider.rule, "adm-axiom");
+    assert_eq!(Some(n(&joint.rules[j], &key)), provider.rank);
+    assert_eq!(
+        check(&single).unwrap().exports[0],
+        check(&joint).unwrap().exports[1]
+    );
+}
+
+#[test]
 fn honest_batches_match_importer_commitments() {
     for (source, names) in [
         (PHASE, PHASE_EXPORTS),
@@ -265,40 +305,41 @@ fn rejects_exists_true_left_eta_freshness_mutation() {
     let (mut cert, _) = emit(EXISTS_TRUE_LEFT, &["exists_true_left"]);
     check(&cert).unwrap();
     let eta = row_mut(&mut cert, "defeq-eta");
-    assert_eq!(n(eta, "d"), 1);
-    set(eta, "d", 0);
+    // Choose a level captured by f, independent of how the recorder
+    // numbers fresh binders. First forge only the rule, then the stores too.
+    let original = n(eta, "d");
+    let f = n(eta, "f");
+    let bound = cert.stores.expressions.rows[f as usize].node.fvb;
+    assert!(bound > 0 && original >= bound);
+    let captured = bound - 1;
+    let eta = row_mut(&mut cert, "defeq-eta");
+    set(eta, "d", captured);
     vlean_cert::schema::catalog()
         .validate_rule_shape(eta)
         .unwrap();
-    let (z, domain, body, args, f) = (
-        n(eta, "z"),
-        n(eta, "A"),
-        n(eta, "s_prime"),
-        n(eta, "args"),
-        n(eta, "f"),
-    );
+    let (z, domain, body, args) = (n(eta, "z"), n(eta, "A"), n(eta, "s_prime"), n(eta, "args"));
     assert_eq!(body, n(eta, "y"));
     reject(&cert, "free-variable level is not fresh");
 
-    // Rebuild the carried variable and bounds at level 0. The substitution
+    // Rebuild the carried variable and bounds at the captured level. The substitution
     // still uses the same ids and its result remains the eta application.
     let variable = &mut cert.stores.expressions.rows[z as usize].node;
     assert_eq!(
         variable.node,
         ExprNode::Fvar {
-            level: 1,
+            level: original,
             ty: domain
         }
     );
     variable.node = ExprNode::Fvar {
-        level: 0,
+        level: captured,
         ty: domain,
     };
-    variable.fvb = 1;
+    variable.fvb = bound;
     // The checked eta body also types the opened variable at its carried level.
     for row in &mut cert.rules {
         if matches!(row.rule.as_str(), "check-fvar" | "infer-fvar") && n(row, "e") == z {
-            set(row, "d", 0);
+            set(row, "d", captured);
         }
     }
     let application = &mut cert.stores.expressions.rows[body as usize].node;
@@ -309,11 +350,10 @@ fn rejects_exists_true_left_eta_freshness_mutation() {
             argument: z
         }
     );
-    application.fvb = 1;
+    application.fvb = bound;
     let args = &mut cert.stores.expression_arrays.rows[args as usize].node;
     assert!(matches!(args.node, ArrayNode::Snoc { entry, .. } if entry == z));
-    args.fvb = 1;
-    assert_eq!(cert.stores.expressions.rows[f as usize].node.fvb, 1);
+    args.fvb = bound;
     reject(&cert, "free-variable level is not fresh");
 }
 
