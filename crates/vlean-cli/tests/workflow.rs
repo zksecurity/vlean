@@ -1757,6 +1757,7 @@ fn conditional_opening(
         Record::header(Kind::Claim, root, root),
         set,
         Record::Opening {
+            name: name.into(),
             address,
             info,
             decl,

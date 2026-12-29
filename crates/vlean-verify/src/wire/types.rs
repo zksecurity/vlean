@@ -118,6 +118,15 @@ pub enum Kind {
     Claim,
     List,
 }
+impl Kind {
+    /// The version of the wire format for this kind of file.
+    pub(crate) fn version(self) -> u32 {
+        match self {
+            Self::Claim => 2,
+            Self::Publication | Self::List => 1,
+        }
+    }
+}
 impl std::fmt::Display for Kind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
@@ -156,6 +165,8 @@ pub enum Record {
     },
     Node {},
     Opening {
+        /// The declaration's name in its shortest `ExportName` spelling.
+        name: String,
         address: Hex,
         info: Hex,
         decl: Declaration,
@@ -171,7 +182,7 @@ impl Record {
     pub fn header(kind: Kind, before: Hex, after: Hex) -> Self {
         Self::Header {
             format: "vlean".into(),
-            version: 1,
+            version: kind.version(),
             hash_version: h::HASH_VERSION,
             kind,
             before,

@@ -5,7 +5,20 @@ use super::*;
 pub struct ExportName {
     digest: Digest,
     spelling: String,
+    shortest: String,
     input: String,
+}
+
+/// A string component as `ExportName` reads it back, quoted only if it has to be.
+fn shortest_component(part: &str) -> Option<String> {
+    let quoted = part.contains('.') || part.bytes().all(|c| c.is_ascii_digit());
+    (!part.contains(['«', '»'])).then(|| {
+        if quoted {
+            format!("«{part}»")
+        } else {
+            part.to_owned()
+        }
+    })
 }
 
 impl std::str::FromStr for ExportName {
@@ -14,11 +27,13 @@ impl std::str::FromStr for ExportName {
         let mut rest = input;
         let mut digest = h::name_anon();
         let mut components = Vec::new();
+        let mut shortest = Vec::new();
         loop {
             if let Some(quoted) = rest.strip_prefix('«') {
                 let (part, tail) = quoted.split_once('»').ok_or_eyre("unclosed « in name")?;
                 digest = h::name_str(&digest, part)?;
                 components.push(format!("«{part}»"));
+                shortest.push(shortest_component(part).ok_or_eyre("nested « in name")?);
                 rest = tail;
             } else {
                 let end = rest.find('.').unwrap_or(rest.len());
@@ -34,9 +49,11 @@ impl std::str::FromStr for ExportName {
                     );
                     digest = h::name_num(&digest, part)?;
                     components.push(part.to_owned());
+                    shortest.push(part.to_owned());
                 } else {
                     digest = h::name_str(&digest, part)?;
                     components.push(format!("«{part}»"));
+                    shortest.push(part.to_owned());
                 }
                 rest = &rest[end..];
             }
@@ -50,12 +67,59 @@ impl std::str::FromStr for ExportName {
         Ok(Self {
             digest,
             spelling: components.join("."),
+            shortest: shortest.join("."),
             input: input.to_owned(),
         })
     }
 }
 
 impl ExportName {
+    /// The name with this digest among those displayed as `display`. The display joins the
+    /// components with dots, so `a.1` can be `a.1`, `a.«1»` or `«a.1»`.
+    pub(crate) fn from_display(display: &str, digest: Digest) -> Option<Self> {
+        let numeric = |part: &str| {
+            part == "0"
+                || (!part.starts_with('0')
+                    && !part.is_empty()
+                    && part.bytes().all(|c| c.is_ascii_digit()))
+        };
+        // The rest of the display, with the digest and spelling of the components before it.
+        let mut stack = vec![(display, h::name_anon(), None::<String>)];
+        while let Some((rest, prefix, before)) = stack.pop() {
+            let dots = rest.match_indices('.').map(|(i, _)| i);
+            let ends: Vec<_> = dots.chain([rest.len()]).collect();
+            // The shortest component is the likeliest, so it goes on the stack last.
+            for end in ends.into_iter().rev() {
+                let part = &rest[..end];
+                let string = h::name_str(&prefix, part)
+                    .ok()
+                    .zip(shortest_component(part));
+                let number = numeric(part)
+                    .then(|| h::name_num(&prefix, part).ok())
+                    .flatten()
+                    .zip(Some(part.to_owned()));
+                for (name, component) in string.into_iter().chain(number) {
+                    let spelling = match &before {
+                        None => component,
+                        Some(before) => format!("{before}.{component}"),
+                    };
+                    if end < rest.len() {
+                        stack.push((&rest[end + 1..], name, Some(spelling)));
+                    } else if name == digest {
+                        return spelling.parse().ok();
+                    }
+                }
+            }
+        }
+        None
+    }
+    /// The spelling with quotes only where a string component would read as something else.
+    pub(crate) fn shortest(&self) -> &str {
+        &self.shortest
+    }
+    pub(crate) fn digest(&self) -> Digest {
+        self.digest
+    }
     /// Name as supplied by the caller, for diagnostics.
     pub fn input(&self) -> &str {
         &self.input
@@ -481,6 +545,15 @@ mod tests {
         ] {
             assert!(seen.insert(index.hash(&n.parse()?)?.address));
         }
+        for shortest in ["A.1", "A.«1»", "«A.1»", "_private.M.0.f", "7", "«007».é x"] {
+            let name: ExportName = shortest.parse()?;
+            assert_eq!(name.shortest(), shortest);
+            assert_eq!(name.spelling().parse::<ExportName>()?.shortest(), shortest);
+            let display = shortest.replace(['«', '»'], "");
+            let found = ExportName::from_display(&display, name.digest).unwrap();
+            assert_eq!(found.shortest(), shortest);
+        }
+        assert!(ExportName::from_display("A.2", "A.1".parse::<ExportName>()?.digest).is_none());
         for n in ["A.", "", "A..x", "«A", "«a»b", "x.00.y"] {
             assert!(n.parse::<ExportName>().is_err());
         }
