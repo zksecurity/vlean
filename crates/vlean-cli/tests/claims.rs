@@ -18,33 +18,42 @@ fn vlean(dir: &Path, args: &[&str], code: i32) -> Result<String> {
     Ok(String::from_utf8(out.stdout)? + &stderr)
 }
 
-/// PhaseA with `final : baseP := idProof baseP useAxiom` and `useAxiom` under another name.
+/// `source.ndjson` is PhaseA with two more theorems. `full.ndjson` adds `final`, which uses two
+/// theorems of the source, and `renamed`, whose proof is another one. `omitted.ndjson` leaves out
+/// the proofs of the source.
 fn exports(dir: &Path) -> Result<()> {
     let phase = include_str!("../../../tests/lean/PhaseA.ndjson");
-    let full = format!(
-        r#"{phase}{{"in":16,"str":{{"pre":0,"str":"final"}}}}
-{{"ie":23,"const":{{"name":10,"us":[]}}}}
+    let base = include_str!("../../../tests/lean/PhaseBase.ndjson");
+    let theorem = |name: u32, spelling: &str, value: u32| {
+        format!(
+            r#"{{"in":{name},"str":{{"pre":0,"str":"{spelling}"}}}}
+{{"thm":{{"levelParams":[],"name":{name},"type":1,"value":{value}}}}}
+"#
+        )
+    };
+    let source = format!(
+        r#"{phase}{{"ie":23,"const":{{"name":10,"us":[]}}}}
 {{"ie":24,"app":{{"fn":23,"arg":1}}}}
 {{"ie":25,"const":{{"name":11,"us":[]}}}}
 {{"ie":26,"app":{{"fn":24,"arg":25}}}}
-{{"thm":{{"levelParams":[],"name":16,"type":1,"value":26}}}}
-{{"in":17,"str":{{"pre":0,"str":"renamed"}}}}
-{{"thm":{{"levelParams":[],"name":17,"type":1,"value":25}}}}
-"#
+{}{}"#,
+        theorem(16, "again", 25),
+        theorem(17, "more", 19)
     );
-    let mut omitted = full.clone();
-    for proof in [r#""type":9,"value":18"#, r#""type":1,"value":19"#] {
+    let new = theorem(18, "final", 26) + &theorem(19, "renamed", 25);
+    let mut omitted = source.clone();
+    for proof in [
+        r#""type":9,"value":18"#,
+        r#""type":1,"value":19"#,
+        r#""type":1,"value":25"#,
+    ] {
         ensure!(omitted.contains(proof), "fixture proof {proof}");
-        let kept = proof.split_once(',').unwrap().0;
-        omitted = omitted.replace(proof, kept);
+        omitted = omitted.replace(proof, proof.split_once(',').unwrap().0);
     }
-    fs::write(dir.join("PhaseA.ndjson"), phase)?;
-    fs::write(
-        dir.join("PhaseBase.ndjson"),
-        include_str!("../../../tests/lean/PhaseBase.ndjson"),
-    )?;
-    fs::write(dir.join("full.ndjson"), full)?;
-    Ok(fs::write(dir.join("omitted.ndjson"), omitted)?)
+    fs::write(dir.join("PhaseBase.ndjson"), base)?;
+    fs::write(dir.join("full.ndjson"), format!("{source}{new}"))?;
+    fs::write(dir.join("omitted.ndjson"), format!("{omitted}{new}"))?;
+    Ok(fs::write(dir.join("source.ndjson"), source)?)
 }
 
 /// The names and axiom counts of the entries that a publication or list adds.
@@ -69,10 +78,13 @@ fn a_theorem_is_proved_from_the_claims_of_others() -> Result<()> {
         let run = |args: &str, code| vlean(&dir, &args.split(' ').collect::<Vec<_>>(), code);
         // A single batch, whose proof is a join of the first layer.
         run("prove PhaseBase.ndjson -o base.vlean", 0)?;
-        run("prove PhaseA.ndjson -o all.vlean", 0)?;
+        run("prove source.ndjson -o all.vlean", 0)?;
         // The first claim also opens a definition.
-        run("open all.vlean idProof polyId -o id.vclaim", 0)?;
-        run("open all.vlean useAxiom -o axiom.vclaim", 0)?;
+        run(
+            "open all.vlean idProof polyId useAxiom again -o three.vclaim",
+            0,
+        )?;
+        run("open all.vlean more -o more.vclaim", 0)?;
         fs::remove_file(dir.join("all.vlean"))?;
 
         let refused = run(
@@ -82,7 +94,7 @@ fn a_theorem_is_proved_from_the_claims_of_others() -> Result<()> {
         assert!(refused.contains("does not contain it"), "{refused}");
 
         run(
-            "attach base.vlean id.vclaim axiom.vclaim --export omitted.ndjson -o library.vlean",
+            "attach base.vlean three.vclaim more.vclaim --export omitted.ndjson -o library.vlean",
             0,
         )?;
         // A replaced theorem that was renamed since, without the theorem it was proved as.
@@ -91,7 +103,7 @@ fn a_theorem_is_proved_from_the_claims_of_others() -> Result<()> {
             .replace(r#","value":19"#, "");
         fs::write(dir.join("moved.ndjson"), moved)?;
         let refused = run(
-            "attach base.vlean axiom.vclaim --export moved.ndjson -o no.vlean",
+            "attach base.vlean more.vclaim --export moved.ndjson -o no.vlean",
             1,
         )?;
         assert!(
@@ -104,7 +116,11 @@ fn a_theorem_is_proved_from_the_claims_of_others() -> Result<()> {
             (Kind::Publication, Hex::empty())
         );
         let attached = leaves(&dir.join("library.vlean"))?;
-        assert_eq!(attached, [("idProof".into(), 0), ("useAxiom".into(), 2)]);
+        let expected = [("idProof", 0), ("useAxiom", 2), ("again", 2), ("more", 2)];
+        assert_eq!(
+            attached,
+            expected.map(|(name, axioms)| (name.into(), axioms))
+        );
 
         run(
             "prove omitted.ndjson --initial library.vlean -o extension.vlean",
@@ -139,7 +155,7 @@ fn another_axiom_bound_in_the_initial_tree_replans_the_same_export() -> Result<(
     support::in_scratch(|dir| {
         exports(&dir)?;
         let run = |args: &str, code| vlean(&dir, &args.split(' ').collect::<Vec<_>>(), code);
-        run("plan PhaseA.ndjson --work-dir all.work", 0)?;
+        run("plan source.ndjson --work-dir all.work", 0)?;
         let all = expanded_list(&dir.join("all.work/after.vlist"), &[])?;
         let base_p = all.records().iter().find_map(|record| match record {
             Record::Leaf { name, address, .. } if name == "baseP" => Some(*address),
@@ -161,7 +177,7 @@ fn another_axiom_bound_in_the_initial_tree_replans_the_same_export() -> Result<(
                         set,
                     } => {
                         let mut bound = axioms[*set].clone();
-                        if name == "useAxiom" && !both {
+                        if ["useAxiom", "again"].contains(&name.as_str()) && !both {
                             bound = base_p.into_iter().collect();
                         }
                         let digests: Vec<_> = bound.iter().map(|a| a.digest()).collect();

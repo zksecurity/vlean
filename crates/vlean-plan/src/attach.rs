@@ -119,14 +119,14 @@ pub fn attach(
                 continue;
             }
             let set = sets.intern(opening.axioms, &mut records);
-            records.push(Record::Leaf {
+            let record = Record::Leaf {
                 name: (*name).to_owned(),
                 address: opening.address,
                 info: opening.info,
                 decl: opening.decl.clone(),
                 set,
-            });
-            leaves.push((h::leaf(&opening.core.digest()), opening.path));
+            };
+            leaves.push((h::leaf(&opening.core.digest()), opening.path, record));
         }
         if let (true, Some(theorem)) = (leaves.is_empty(), renamed) {
             eyre::bail!(
@@ -141,12 +141,17 @@ pub fn attach(
             "{} proves no further theorem whose proof the export leaves out",
             path.display()
         );
-        // A left spine over the leaves, with the placeholders to the left of them.
+        // The canonical tree over the leaves. Placeholders for other parts go to its left.
         let mut items = Vec::new();
-        let mut own = None;
-        for (leaf, path) in &leaves {
+        for token in canonical_postorder(leaves.len()) {
+            let Some(leaf) = token else {
+                items.push(WitnessItem::Branch);
+                records.push(Record::Node {});
+                continue;
+            };
+            let (root, path, record) = &leaves[leaf];
             items.push(WitnessItem::Open {
-                root: (*leaf).into(),
+                root: (*root).into(),
                 path: path
                     .iter()
                     .map(|step| Step {
@@ -155,16 +160,10 @@ pub fn attach(
                     })
                     .collect(),
             });
-            own = Some(match own {
-                None => *leaf,
-                Some(left) => {
-                    items.push(WitnessItem::Branch);
-                    records.push(Record::Node {});
-                    h::node(&left, leaf)
-                }
-            });
+            records.push(record.clone());
         }
-        let own = own.expect("a claim with a leaf");
+        let digests: Vec<_> = leaves.iter().map(|(root, ..)| *root).collect();
+        let own = h::leaf_tree(&digests);
         let mut earlier = Vec::new();
         let place = |items: &mut Vec<WitnessItem>| {
             items.insert(0, WitnessItem::Empty);
@@ -225,6 +224,23 @@ pub fn attach(
     Ok(out)
 }
 
+/// The canonical tree over `n` leaves in postorder: the index of a leaf, or `None` for a branch.
+fn canonical_postorder(n: usize) -> Vec<Option<usize>> {
+    fn visit(from: usize, n: usize, out: &mut Vec<Option<usize>>) {
+        if n == 1 {
+            out.push(Some(from));
+            return;
+        }
+        let left = h::largest_power_of_two_below(n);
+        visit(from, left, out);
+        visit(from + left, n - left, out);
+        out.push(None);
+    }
+    let mut out = Vec::new();
+    visit(0, n, &mut out);
+    out
+}
+
 pub(crate) fn worker(run: &Path, timings: &Job) -> Result<bool> {
     let recipe = timings.measure("descriptor_read", || -> Result<Recipe> {
         Ok(serde_json::from_slice(&fs::read(run.join("recipe.json"))?)?)
@@ -263,4 +279,34 @@ pub(crate) fn worker(run: &Path, timings: &Job) -> Result<bool> {
         })
     })?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_postorder_folds_to_the_canonical_tree() -> Result<()> {
+        for n in (1..=20).chain([257, 1000]) {
+            let leaves: Vec<_> = (0..n)
+                .map(|i| h::name_num(&h::name_anon(), &i.to_string()))
+                .collect::<std::result::Result<_, _>>()?;
+            let mut stack = Vec::new();
+            for token in canonical_postorder(n) {
+                let node = match token {
+                    Some(leaf) => (leaves[leaf], 0),
+                    None => {
+                        let (right, r) = stack.pop().unwrap();
+                        let (left, l): (h::Digest, u32) = stack.pop().unwrap();
+                        (h::node(&left, &right), 1 + l.max(r))
+                    }
+                };
+                stack.push(node);
+            }
+            assert_eq!(stack.len(), 1);
+            assert_eq!(stack[0].0, h::leaf_tree(&leaves), "{n}");
+            assert_eq!(stack[0].1, n.next_power_of_two().ilog2(), "{n}");
+        }
+        Ok(())
+    }
 }
