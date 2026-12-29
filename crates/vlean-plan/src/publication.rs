@@ -71,7 +71,7 @@ fn manifest(
     before: Vec<Token>,
     before_root: crate::Words,
     known: &HashMap<h::Digest, Vec<Entry>>,
-) -> Manifest {
+) -> Result<Manifest> {
     let mut after = vec![];
     let mut batches = vec![];
     let mut work = vec![(root, false)];
@@ -87,11 +87,11 @@ fn manifest(
         } else if let Some(e) = &n.entry {
             after.push(AfterItem::Entry(e.clone()))
         } else {
-            debug_assert!(!n.pruned, "compositions read complete trees");
+            ensure!(!n.pruned, "the initial tree is not complete");
             after.push(AfterItem::Empty)
         }
     }
-    Manifest {
+    Ok(Manifest {
         before,
         before_root,
         after: Some(after),
@@ -99,7 +99,7 @@ fn manifest(
         after_root: a.words(root),
         subtrees: vec![],
         library_base: None,
-    }
+    })
 }
 
 // A library built on the whole edited base can retain its original batch positions.
@@ -249,7 +249,10 @@ pub fn compose(dir: &Path, out: &Path, op: Operation<'_>) -> Result<()> {
             (stack[0], key.prove(&[left.proof], Mode::Rearrange(&items))?)
         }
     };
-    let m = retained_library.unwrap_or_else(|| manifest(&a, root, before, before_root, &known));
+    let m = match retained_library {
+        Some(library) => library,
+        None => manifest(&a, root, before, before_root, &known)?,
+    };
     Arena::default().read(&m)?;
     let assumptions = m
         .before
@@ -543,7 +546,11 @@ mod tests {
         let from = locate(&a, old, "R")?;
         assert!(locate(&a, old, "RR").is_err());
         let edited = replace(&mut a, old, from, replacement);
-        let m = manifest(&a, edited, a.tokens(old), a.words(old), &HashMap::new());
+        let pruned = [Token::Pruned(a.words(replacement))];
+        let mut incomplete = Arena::default();
+        let unlisted = incomplete.decode(&pruned, &[])?;
+        assert!(manifest(&incomplete, unlisted, vec![], [0; 8], &HashMap::new()).is_err());
+        let m = manifest(&a, edited, a.tokens(old), a.words(old), &HashMap::new())?;
         let mut consumer = Arena::default();
         let root = consumer.read(&m)?;
         assert_eq!(
