@@ -50,14 +50,17 @@ impl Export {
             .map(|t| ((t.address, t.info), BTreeSet::new()))
             .collect();
         let spellings: HashSet<_> = omitted.iter().map(|t| t.spelling.as_str()).collect();
+        let statements: HashSet<_> = omitted.iter().map(|t| t.info).collect();
         let mut other_statements = HashSet::new();
+        // Theorems with an omitted statement and another name. The info leaves the name out.
+        let mut other_names = HashMap::new();
         for record in initial.records() {
             let Wire::Leaf {
                 name,
                 address,
                 info,
+                decl,
                 set,
-                ..
             } = record
             else {
                 continue;
@@ -66,6 +69,8 @@ impl Export {
                 sets.insert(initial.axioms(*set).to_vec());
             } else if spellings.contains(name.as_str()) {
                 other_statements.insert(name.as_str());
+            } else if decl[0].0 == h::tag::ADDR_THM && statements.contains(info) {
+                other_names.insert(*info, name.as_str());
             }
         }
         let axioms = self.axioms_by_address()?;
@@ -76,6 +81,12 @@ impl Export {
                 let least = least(sets).ok_or_else(|| {
                     let reason = if !sets.is_empty() {
                         "has it with several sets of axioms, none of which is contained in all others"
+                    } else if let Some(name) = other_names.get(&t.info) {
+                        return eyre!(
+                            "the initial tree does not contain {:?}, whose proof the export leaves out, but it proves the same statement as {name:?}. If the theorem was renamed, export {name:?} without a proof and prove {:?} from it",
+                            t.spelling,
+                            t.spelling
+                        );
                     } else if other_statements.contains(t.spelling.as_str()) {
                         "proves another statement under this name"
                     } else {
@@ -211,6 +222,16 @@ mod tests {
         ])?;
         let err = export.omitted_axioms(&empty).unwrap_err().to_string();
         assert!(err.contains("does not contain it"), "{err}");
+        // The theorem under another name.
+        let renamed = PHASE_A.replace(r#""str":"useAxiom""#, r#""str":"moved""#);
+        assert_ne!(renamed, PHASE_A);
+        let renamed = Export::read(renamed.replace(r#","value":19"#, "").as_bytes())?;
+        let tree = initial(&full, "useAxiom", &[vec![]])?;
+        let err = renamed.omitted_axioms(&tree).unwrap_err().to_string();
+        assert!(
+            err.contains(r#"proves the same statement as "useAxiom""#),
+            "{err}"
+        );
         // Another theorem under the same display name.
         let other = initial(&full, "idProof", &[vec![]])?;
         let err = export.omitted_axioms(&other).unwrap_err().to_string();

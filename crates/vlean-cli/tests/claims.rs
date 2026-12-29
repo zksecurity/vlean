@@ -18,7 +18,7 @@ fn vlean(dir: &Path, args: &[&str], code: i32) -> Result<String> {
     Ok(String::from_utf8(out.stdout)? + &stderr)
 }
 
-/// PhaseA with `final : baseP := idProof baseP useAxiom`.
+/// PhaseA with `final : baseP := idProof baseP useAxiom` and `useAxiom` under another name.
 fn exports(dir: &Path) -> Result<()> {
     let phase = include_str!("../../../tests/lean/PhaseA.ndjson");
     let full = format!(
@@ -28,6 +28,8 @@ fn exports(dir: &Path) -> Result<()> {
 {{"ie":25,"const":{{"name":11,"us":[]}}}}
 {{"ie":26,"app":{{"fn":24,"arg":25}}}}
 {{"thm":{{"levelParams":[],"name":16,"type":1,"value":26}}}}
+{{"in":17,"str":{{"pre":0,"str":"renamed"}}}}
+{{"thm":{{"levelParams":[],"name":17,"type":1,"value":25}}}}
 "#
     );
     let mut omitted = full.clone();
@@ -83,6 +85,19 @@ fn a_theorem_is_proved_from_the_claims_of_others() -> Result<()> {
             "attach base.vlean id.vclaim axiom.vclaim --export omitted.ndjson -o library.vlean",
             0,
         )?;
+        // A replaced theorem that was renamed since, without the theorem it was proved as.
+        let moved = include_str!("../../../tests/lean/PhaseA.ndjson")
+            .replace(r#""str":"useAxiom""#, r#""str":"moved""#)
+            .replace(r#","value":19"#, "");
+        fs::write(dir.join("moved.ndjson"), moved)?;
+        let refused = run(
+            "attach base.vlean axiom.vclaim --export moved.ndjson -o no.vlean",
+            1,
+        )?;
+        assert!(
+            refused.contains("the statement of \"moved\" under another name"),
+            "{refused}"
+        );
         let library = Document::load(&dir.join("library.vlean"))?;
         assert_eq!(
             (library.kind, library.before),
@@ -97,6 +112,7 @@ fn a_theorem_is_proved_from_the_claims_of_others() -> Result<()> {
         )?;
         let added = leaves(&dir.join("extension.vlean"))?;
         assert!(added.contains(&("final".into(), 2)), "{added:?}");
+        assert!(added.contains(&("renamed".into(), 2)), "{added:?}");
         assert!(
             !added.iter().any(|(name, _)| name == "useAxiom"),
             "{added:?}"

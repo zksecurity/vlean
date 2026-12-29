@@ -106,8 +106,13 @@ pub fn attach(
     for (i, path) in claims.iter().enumerate() {
         let claim = load(path, Kind::Claim, &verifier)?;
         let mut leaves = Vec::new();
+        let mut renamed = None;
         for opening in claim.openings() {
             let Some(name) = wanted.get(&(opening.address, opening.info)) else {
+                // The info of a theorem is its statement without its name.
+                if opening.decl[0].0 == h::tag::ADDR_THM {
+                    renamed = renamed.or(omitted.iter().find(|t| t.info == opening.info));
+                }
                 continue;
             };
             if !seen.insert(opening.core) {
@@ -122,6 +127,14 @@ pub fn attach(
                 set,
             });
             leaves.push((h::leaf(&opening.core.digest()), opening.path));
+        }
+        if let (true, Some(theorem)) = (leaves.is_empty(), renamed) {
+            eyre::bail!(
+                "{} proves the statement of {:?} under another name. If the theorem was renamed, export it under the old name without a proof and prove {:?} from it",
+                path.display(),
+                theorem.spelling,
+                theorem.spelling
+            );
         }
         ensure!(
             !leaves.is_empty(),

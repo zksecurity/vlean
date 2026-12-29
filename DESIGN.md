@@ -2954,6 +2954,11 @@ supervisor resolves the sets with the verifier's export reader and writes them a
 into the theorem's record in the work directory's copy of the export, which every worker reads. Other readers reject
 this field. A derivation registry needs an export with every proof.
 
+A theorem renamed after its proof was replaced has another address than its claim's opening. The export then contains the
+theorem under its old name without a proof, and the new name as a theorem whose proof is the old one. Its axioms are those
+of the old one and of its statement. `prove` and `attach` point out a statement that is only proved under another name. That
+is a hint, since many theorems can share a statement.
+
 Both commands inventory the export and record proposed batches through a scoped
 worker of the same executable as in section 7.8. Native replay supplies the exact
 external imports for each accepted batch. Report every
