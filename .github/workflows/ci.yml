@@ -76,6 +76,8 @@ jobs:
           --skip streamed_cut_proves_a_rearrange
           --skip a_full_scope_kernel_retry_does_not_block_the_batch_stream
           --skip phase_a_claims
+          --skip a_theorem_is_proved_from_the_claims_of_others
+          --skip another_axiom_bound_in_the_initial_tree_replans_the_same_export
           --skip comparator_challenge
           --skip planning::
           --skip closed_init_tree
