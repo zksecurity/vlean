@@ -464,7 +464,12 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         0,
     )?;
     assert_eq!(subset["excluded"], json!([]));
-    let planned = rows(&dir.join("subset.work/after.vlist"))?;
+    // The plan refers to its base, and both together have each entry once.
+    let plan = dir.join("subset.work/after.vlist");
+    assert!(!rows(&plan)?.iter().any(|r| r["name"] == "Eq"));
+    vlean_verify::wire::expanded_list(&plan, &[dir.join("eq.vlist")])?
+        .save(&dir.join("subset.vlist"))?;
+    let planned = rows(&dir.join("subset.vlist"))?;
     for name in ["Eq", "Eq.refl", "Eq.rec"] {
         assert_eq!(planned.iter().filter(|r| r["name"] == name).count(), 1);
     }

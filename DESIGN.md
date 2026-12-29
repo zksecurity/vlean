@@ -2891,7 +2891,8 @@ canonical base64 and exact consumption of the proof bytes when decoding. No keys
   above, then take the canonical tree of `docs/hashing.md` section 7 over the remaining stack items in bottom-to-top order. A plain
   sequence therefore hashes its leaves in file order, splitting at the largest power of two strictly below each
   length, with E for zero leaves. Explicit nodes can preserve a planned batch layout. Require the computed root
-  to equal R. This represents trusted data and carries no proof or unresolved base.
+  to equal R. A list can hold one base record under the same rules as a publication. It represents trusted data and
+  carries no proof. Interpreting it as assumptions resolves the base and visits every entry.
 
 Reject unknown version, hash version, codec, kind, record, field, duplicate field (at any depth), missing field,
 wrong type or arity, noncanonical digest, invalid order, malformed tree, blank line, extra header, and data
@@ -2980,8 +2981,8 @@ registry for planning and proving.
 Budgets are positive. Memory below the fixed K floor (1807 MiB, 1700 MiB plus a planning reserve of 1,000,000 cells at 112 bytes each) or above physical memory is a startup error (2). For a split declaration, each piece’s estimate uses its measured padded cell count and can fall below the planning floor. Lock the work directory during updates. A busy work directory exits 1. Bind the plan and recording cache to the export
 content, base tree, budgets and executable. Rerunning resumes by validating boundaries, certificates,
 paths, roots and proofs as in section 7.8, regenerating stale or missing work. Use the same executable for
-internal workers. `plan` stops before STARK proving. Only a plan with no exclusions writes its fully expanded
-after layout to `DIR/after.vlist`. A changed planning configuration moves the old pin to `previous-after.vlist` and reports its replacement, even when exclusions prevent a new pin. In a work directory holding such a plan, `prove` produces exactly that
+internal workers. `plan` stops before STARK proving. Only a plan with no exclusions writes its
+after layout to `DIR/after.vlist`, which refers to a nonempty initial tree as its base. A changed planning configuration moves the old pin to `previous-after.vlist` and reports its replacement, even when exclusions prevent a new pin. In a work directory holding such a plan, `prove` produces exactly that
 root or fails without replanning. A publication built on a nonempty list stays conditional until aggregation
 with the proof from E of the initial layer.
 
@@ -2998,7 +2999,14 @@ zero-batch refusal `prove` prints this report and exits 1.
 
 Let X be the canonical tree over logical batch roots, each the canonical tree of declaration leaves in export
 order within that batch. From E, `prove` writes E → X. From M ≠ E it writes M → node(M,X), retaining M as one
-left subtree and storing only base(M), its own leaves, sets, shape and proof. It needs all initial leaves. The reader checks the initial publication’s wire framing and base64 spelling without decoding its proof bytes. This is section 7.5's anchored extension. Circuit import and anchor paths must fit 256 levels.
+left subtree and storing only base(M), its own leaves, sets, shape and proof. The reader checks the initial publication’s wire framing and base64 spelling without decoding its proof bytes. This is section 7.5's anchored extension. Circuit import and anchor paths must fit 256 levels.
+
+**Large bases.** A run needs only the initial entries whose names its export declares. The work directory keeps the
+initial tree with those entries, and with the digest of every maximal subtree that has none. The before root and all
+import and anchor paths are those of the complete tree. An index of each base file finds the entries: the digests of its
+tree and the record of each name. Building it checks the whole file. Indexes of files from 16 MiB are kept in
+`$XDG_CACHE_HOME/vlean` (default `~/.cache/vlean`) under the file's SHA-256. The index and the pruned tree are producer data.
+Verification never reads them.
 
 Resolve a base by its after root among explicit files first, then sibling `.vlean` and `.vlist` files of the
 referring file, in filename order. Check candidate kind and recomputed after root; fully expand recursively when

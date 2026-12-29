@@ -2,40 +2,31 @@ use super::*;
 use crate::{Export, Verifier};
 use openvm_stark_backend::proof::Proof;
 use serde::{Deserialize, Serialize};
-use std::{io::Seek, path::PathBuf};
+use std::path::PathBuf;
 
+/// Find the publication or list that ends at `wanted` among `bases` and the siblings of `from`.
 /// Only inspect a candidate's header until its kind and root match.
-fn resolve(
+pub fn resolve<T>(
     from: &Path,
     wanted: Hex,
     bases: &[PathBuf],
-    layout_only: bool,
     warned: &mut HashSet<PathBuf>,
-) -> Result<(PathBuf, Document)> {
+    load: impl Fn(&Path) -> Result<T>,
+) -> Result<(PathBuf, T)> {
     let parent = from
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let candidate = |p: &Path| -> Result<Option<Document>> {
-        let mut r = BufReader::new(open_input(p)?);
+    let candidate = |p: &Path| -> Result<Option<T>> {
         #[derive(Deserialize)]
         struct HeaderHint {
             kind: Kind,
             after: Hex,
         }
-        let header = HeaderHint::deserialize(&mut serde_json::Deserializer::from_reader(&mut r))?;
+        let r = BufReader::new(open_input(p)?);
+        let header = HeaderHint::deserialize(&mut serde_json::Deserializer::from_reader(r))?;
         if matches!(header,HeaderHint{kind:Kind::Publication|Kind::List,after} if after==wanted) {
-            r.rewind()?;
-            let doc = if layout_only {
-                Document::read_initial(r)?
-            } else {
-                Document::read(r)?
-            };
-            ensure!(
-                doc.after == wanted && doc.kind != Kind::Claim,
-                "base root or kind mismatch"
-            );
-            return Ok(Some(doc));
+            return load(p).map(Some);
         }
         Ok(None)
     };
@@ -104,7 +95,20 @@ impl<'a> LayerChain<'a> {
         };
         let root = d.layout.nodes[id].hash;
         ensure!(self.seen.insert(root), "cyclic base {root}");
-        let resolved = resolve(path, root, self.bases, self.layout_only, &mut self.warned)?;
+        let layout_only = self.layout_only;
+        let resolved = resolve(path, root, self.bases, &mut self.warned, |path| {
+            let input = BufReader::new(open_input(path)?);
+            let doc = if layout_only {
+                Document::read_layout(input)?
+            } else {
+                Document::read(input)?
+            };
+            ensure!(
+                doc.after == root && doc.kind != Kind::Claim,
+                "base root or kind mismatch"
+            );
+            Ok(doc)
+        })?;
         if let Some(output) = self.output {
             distinct_output(output, std::iter::once(resolved.0.as_path()))?;
         }
@@ -136,19 +140,6 @@ impl<'a> LayerChain<'a> {
         Ok(())
     }
 }
-/// Resolve the retained layouts before a publication replaces an existing file.
-pub fn protect_bases(
-    path: &Path,
-    doc: Document,
-    bases: &[PathBuf],
-    output: &Path,
-) -> Result<Document> {
-    let mut chain = LayerChain::new(path, doc, bases);
-    chain.layout_only = true;
-    chain.output = Some(output);
-    while chain.extend()? {}
-    Ok(chain.layers.swap_remove(0).1)
-}
 /// Expand all occurrences into an explicit postorder list, preserving implicit list joins.
 pub fn expanded_list(path: &Path, bases: &[PathBuf]) -> Result<Document> {
     expanded_list_for_output(path, bases, None)
@@ -158,7 +149,7 @@ pub fn expanded_list_for_output(
     bases: &[PathBuf],
     output: Option<&Path>,
 ) -> Result<Document> {
-    let doc = Document::read_initial(BufReader::new(open_input(path)?))
+    let doc = Document::read_layout(BufReader::new(open_input(path)?))
         .wrap_err_with(|| format!("read {path:?}"))?;
     let mut records = vec![Record::header(Kind::List, Hex::empty(), doc.after)];
     let mut sets = Sets::default();
@@ -414,14 +405,15 @@ pub struct Verdict {
 
 impl Verifier {
     pub fn authenticate(&self, doc: &Document) -> Result<()> {
-        let bytes = doc.proof.as_deref().ok_or_eyre("missing proof")?;
+        self.authenticate_roots(doc.before, doc.after, doc.proof_bytes()?)
+    }
+    pub fn authenticate_roots(&self, before: Hex, after: Hex, bytes: &[u8]) -> Result<()> {
         let vk = self.keys.first();
         let proof = Proof::<vlean_circuit::SC>::decode_from_bytes_using_vk(&vk.inner, bytes)?;
         if let Some(pair) = proof.public_values.get(1).filter(|v| v.len() == 16) {
-            for (side, limbs, want) in [
-                ("before", &pair[..8], doc.before),
-                ("after", &pair[8..], doc.after),
-            ] {
+            for (side, limbs, want) in
+                [("before", &pair[..8], before), ("after", &pair[8..], after)]
+            {
                 let found = Hex::from(<h::Digest>::try_from(limbs).unwrap());
                 ensure!(
                     found == want,
@@ -429,12 +421,7 @@ impl Verifier {
                 );
             }
         }
-        vlean_join::verify_claimed_roots(
-            &self.keys,
-            &proof,
-            doc.before.digest(),
-            doc.after.digest(),
-        )
+        vlean_join::verify_claimed_roots(&self.keys, &proof, before.digest(), after.digest())
     }
 }
 #[derive(Default)]

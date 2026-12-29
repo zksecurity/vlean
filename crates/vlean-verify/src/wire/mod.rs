@@ -6,9 +6,9 @@ mod unique;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use eyre::{bail, ensure, OptionExt, Result, WrapErr};
 pub use layers::{
-    expanded_list, expanded_list_for_output, open, open_for_output, protect_bases, verify,
-    AxiomPolicy, DisallowedAxiom, Initial, InitialRequired, MissingAddress, Options, Premise,
-    Selector, UnresolvedInitial, UnresolvedInitialEntry, Verdict,
+    expanded_list, expanded_list_for_output, open, open_for_output, resolve, verify, AxiomPolicy,
+    DisallowedAxiom, Initial, InitialRequired, MissingAddress, Options, Premise, Selector,
+    UnresolvedInitial, UnresolvedInitialEntry, Verdict,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -176,7 +176,7 @@ impl Document {
         Self::parse(&mut input)
     }
     /// Read the layout, checking proof framing without materializing backend proof bytes.
-    fn read_initial(mut input: impl BufRead + Seek) -> Result<Self> {
+    pub fn read_layout(mut input: impl BufRead + Seek) -> Result<Self> {
         const PREFIX: &[u8] = br#"{"k":"proof","codec":"openvm-stark-v1","data":""#;
         let mut records = Vec::new();
         let mut line = String::new();
@@ -341,7 +341,7 @@ impl Document {
                     Record::Empty {} if *kind != Kind::Claim => {
                         stack.push(layout.push(Hex::empty()))
                     }
-                    Record::Base { root } if *kind == Kind::Publication => {
+                    Record::Base { root } if *kind != Kind::Claim => {
                         ensure!(
                             *root != Hex::empty() && layout.base.is_none(),
                             "invalid base {root}: expected a single nonempty base"
@@ -450,7 +450,15 @@ impl Document {
             })
         })
     }
-    pub(crate) fn axioms(&self, id: usize) -> &[Hex] {
+    /// The layout of a publication or list as a list from the empty tree.
+    pub fn into_list(self) -> Result<Self> {
+        let mut records = self.records;
+        records[0] = Record::header(Kind::List, Hex::empty(), self.after);
+        records.retain(|record| !matches!(record, Record::Proof { .. }));
+        Self::from_records(records)
+    }
+    /// The axioms of a set by its position.
+    pub fn axioms(&self, id: usize) -> &[Hex] {
         let Record::Set { axioms, .. } = &self.records[self.sets[id]] else {
             unreachable!()
         };

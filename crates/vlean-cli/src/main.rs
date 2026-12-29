@@ -773,6 +773,12 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
                 "Wrote pinned plan to {}",
                 work.join("after.vlist").display()
             );
+            if let Some(initial) = &p.initial {
+                println!(
+                    "It refers to {}. Pass that file and its bases with --base when you use the plan.",
+                    initial.display()
+                );
+            }
         } else {
             println!("Exclusions prevent writing after.vlist");
         }

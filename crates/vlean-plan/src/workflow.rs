@@ -4,7 +4,7 @@ use crate::{
     pipeline::{self, StoredPlan},
     publication,
     timing::Job,
-    Budget, Entry, Manifest, Token, WorkerLimit,
+    Budget, Manifest, Token, WorkerLimit,
 };
 use eyre::{ensure, Result, WrapErr};
 use serde::{Deserialize, Serialize};
@@ -181,43 +181,6 @@ fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
 fn write<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     pipeline::publish(path, |w| Ok(serde_json::to_writer(w, value)?))
 }
-fn base_manifest(doc: &Document) -> Result<Manifest> {
-    let words = |d: Hex| h::to_u32s(&d.digest());
-    let mut sets: Vec<Vec<crate::Words>> = Vec::new();
-    let mut before = Vec::new();
-    for r in &doc.records()[1..] {
-        before.push(match r {
-            Record::Leaf {
-                name,
-                address,
-                info,
-                set,
-                ..
-            } => Token::Entry(Entry {
-                name: name.clone(),
-                address: words(*address),
-                info: words(*info),
-                axioms: sets[*set].clone(),
-            }),
-            Record::Set { axioms, .. } => {
-                sets.push(axioms.iter().copied().map(words).collect::<Vec<_>>());
-                continue;
-            }
-            Record::Node {} => Token::Branch,
-            Record::Empty {} => Token::Empty,
-            _ => eyre::bail!("expected fully expanded initial layout"),
-        });
-    }
-    Ok(Manifest {
-        before,
-        before_root: words(doc.after),
-        after_root: words(doc.after),
-        after: None,
-        library_base: None,
-        batches: vec![],
-        subtrees: vec![],
-    })
-}
 #[derive(Clone, Default, Deserialize, Serialize, PartialEq)]
 struct Recovery {
     isolated: std::collections::HashSet<usize>,
@@ -261,8 +224,7 @@ pub unsafe fn prepare_worker(
             rows: config.rows,
             memory_mib: config.memory_mib,
         };
-        let doc = timings.measure("input_read", || Document::load(&run.join("initial.vlist")))?;
-        let base = base_manifest(&doc)?;
+        let base: Manifest = timings.measure("input_read", || read(&run.join("initial.json")))?;
         let recovery: Recovery = match stage {
             "recover-plan" => {
                 let pending: PendingRecovery = read(&run.join("recovery.json"))?;
@@ -391,7 +353,7 @@ fn check_output(work: &Path, out: &Path) -> Result<()> {
                         | "run.lock"
                         | "binding.json"
                         | "export.ndjson"
-                        | "initial.vlist"
+                        | "initial.json"
                         | "records.ndjson"
                         | "units.ndjson"
                         | "record.sha256"
@@ -447,13 +409,6 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         partial,
     } = req;
     budget.validate()?;
-    let base = match initial {
-        Some(p) => wire::expanded_list_for_output(p, bases, output)?,
-        None => Document::from_records(vec![
-            Record::header(Kind::List, Hex::empty(), Hex::empty()),
-            Record::Empty {},
-        ])?,
-    };
     let mut source = ExportInput {
         file: wire::open_input(input)?,
         hash: Sha256::new(),
@@ -461,7 +416,31 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     let export = Export::read(BufReader::new(&mut source))
         .wrap_err_with(|| format!("read {}", input.display()))?;
     let export_hash = format!("{:x}", source.hash.finalize());
-    let omitted = export.omitted_axioms(&base)?;
+    let base = match initial {
+        Some(path) => {
+            crate::base::initial(path, bases, output, &export.declared_names().collect())?
+        }
+        None => Manifest::empty(),
+    };
+    let base_root = Hex::from(crate::tree::digest(base.before_root)?);
+    let entries = base.before.iter().filter_map(|token| match token {
+        Token::Entry(entry) => Some(entry),
+        _ => None,
+    });
+    let hex = |words| Ok(Hex::from(crate::tree::digest(words)?));
+    let entries = entries
+        .map(|e| {
+            let axioms = e.axioms.iter().copied().map(hex).collect::<Result<_>>()?;
+            Ok((hex(e.address)?, hex(e.info)?, axioms))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let omitted = export.omitted_axioms(entries, || match initial {
+        Some(path) => wire::expanded_list(path, bases),
+        None => Document::from_records(vec![
+            Record::header(Kind::List, Hex::empty(), Hex::empty()),
+            Record::Empty {},
+        ]),
+    })?;
     ensure!(
         registry.is_none() || omitted.is_empty(),
         "--registry needs an export with every proof"
@@ -475,7 +454,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     let binding = Binding {
         software: checksum(&exe)?,
         export: export_hash,
-        initial: base.after,
+        initial: base_root,
         rows: budget.rows,
         memory_mib: budget.memory_mib,
         record_rows,
@@ -522,13 +501,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     if !same || registry.is_some() {
         write(&binding_path, &binding)?;
     }
-    if !same
-        || wire::expanded_list(&work.join("initial.vlist"), &[])
-            .ok()
-            .is_none_or(|d| d.after != base.after)
-    {
-        base.save(&work.join("initial.vlist"))?;
-    }
+    write(&work.join("initial.json"), &base)?;
     // Every worker sees the same export, even if the caller replaces the original file mid-run.
     let snapshot = work.join("export.ndjson");
     if !omitted.is_empty() {
@@ -617,9 +590,9 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             (pipeline::load(work)?, None)
         };
         ensure!(
-            p.assumed.is_empty() && base.after.digest() == h::from_u32s(p.manifest.before_root),
+            p.assumed.is_empty() && base.before_root == p.manifest.before_root,
             "initial root {} differs from strict plan {} or contains assumed entries",
-            base.after,
+            base_root,
             Hex::from(h::from_u32s(p.manifest.before_root))
         );
         // The durable plan is authoritative if a run stopped before writing the manifest.
@@ -631,7 +604,11 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         }
         let clean = p.inventory.excluded.is_empty();
         let list = clean
-            .then(|| publication::after_list(&p.manifest, &export, Some(&base)))
+            .then(|| match initial {
+                // Without new entries the plan ends where the initial file does.
+                Some(path) if p.manifest.batches.is_empty() => Document::load(path)?.into_list(),
+                _ => publication::after_list(&p.manifest, &export),
+            })
             .transpose()?;
         if pinned {
             let old = Document::load(&after)?;

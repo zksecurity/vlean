@@ -45,6 +45,9 @@ pub enum Token {
     Entry(Entry),
     Branch,
     Subtree(Words),
+    /// The digest of a subtree of the base whose entries this run does not need. Only plans in a
+    /// work directory have it.
+    Pruned(Words),
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -81,6 +84,8 @@ pub(crate) struct TreeNode {
     pub children: Option<[usize; 2]>,
     pub(crate) parent: Option<(usize, usize)>,
     pub(crate) entry: Option<Entry>,
+    /// A digest whose entries are not in the plan.
+    pub(crate) pruned: bool,
 }
 #[derive(Default)]
 pub(crate) struct Arena {
@@ -95,7 +100,13 @@ impl Arena {
             children,
             parent: None,
             entry,
+            pruned: false,
         });
+        id
+    }
+    fn pruned(&mut self, digest: h::Digest) -> usize {
+        let id = self.add(digest, None, None);
+        self.nodes[id].pruned = true;
         id
     }
     pub fn empty(&mut self) -> usize {
@@ -166,6 +177,8 @@ impl Arena {
                 }
             } else if let Some(e) = &n.entry {
                 out.push(Token::Entry(e.clone()))
+            } else if n.pruned {
+                out.push(Token::Pruned(self.words(i)))
             } else {
                 out.push(Token::Empty)
             }
@@ -178,6 +191,7 @@ impl Arena {
             let id = match x {
                 Token::Empty => self.empty(),
                 Token::Entry(e) => self.leaf(e)?,
+                Token::Pruned(w) => self.pruned(digest(*w)?),
                 Token::Branch => {
                     let r = stack.pop().ok_or_eyre("before tree underflow")?;
                     let l = stack.pop().ok_or_eyre("before tree underflow")?;
@@ -298,6 +312,19 @@ impl Arena {
     }
 }
 impl Manifest {
+    /// Nothing on top of the empty tree.
+    pub(crate) fn empty() -> Self {
+        let root = h::to_u32s(&h::empty());
+        Self {
+            before: vec![Token::Empty],
+            before_root: root,
+            after_root: root,
+            after: None,
+            library_base: None,
+            batches: vec![],
+            subtrees: vec![],
+        }
+    }
     /// Open a specified occurrence, including when other leaves carry the same core.
     pub fn batch_opening(&self, batch: usize, index: usize) -> Result<Vec<Step>> {
         let xs = self.batches.get(batch).ok_or_eyre("missing batch")?;
@@ -362,6 +389,8 @@ impl Manifest {
                     return Ok((entry.clone(), a.path(i, r)?));
                 }
                 pos += 1;
+            } else {
+                ensure!(!n.pruned, "entry positions need the complete base");
             }
         }
         eyre::bail!("entry position")
