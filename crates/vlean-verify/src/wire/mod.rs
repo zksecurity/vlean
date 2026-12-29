@@ -432,6 +432,7 @@ impl Document {
                 decl,
                 set,
                 path,
+                ..
             } = record
             else {
                 return None;
