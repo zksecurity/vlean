@@ -638,7 +638,7 @@ impl Recording {
         use crate::env::ConstKind;
         if let ExprNode::Const(name, _) = tc.env.store.node(tc.env.store.app_fn(e)) {
             if tc.env.get(name).is_some_and(|info| {
-                matches!(info.kind, ConstKind::Def { .. } | ConstKind::Thm { .. })
+                matches!(info.kind, ConstKind::Def { .. }) || info.kind.is_theorem()
             }) {
                 return Self::unsupported("late equality has an unfoldable head");
             }
@@ -1040,10 +1040,8 @@ impl Recording {
                 // unless the constants are identical.
                 if us != vs
                     && tc.env.get(c).is_some_and(|info| {
-                        matches!(
-                            info.kind,
-                            crate::env::ConstKind::Def { .. } | crate::env::ConstKind::Thm { .. }
-                        )
+                        matches!(info.kind, crate::env::ConstKind::Def { .. })
+                            || info.kind.is_theorem()
                     })
                 {
                     return Err(KernelError::not_applicable(

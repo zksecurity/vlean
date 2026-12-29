@@ -117,7 +117,11 @@ pub struct ThmDecl {
     pub level_params: Vec<u32>,
     #[serde(rename = "type")]
     pub ty: u32,
-    pub value: u32,
+    /// Absent if the export leaves the proof out.
+    pub value: Option<u32>,
+    /// The axioms of a theorem whose proof is left out. Only the prover's own copy of an export
+    /// has this field, after it found the theorem in the initial tree.
+    pub axioms: Option<Vec<u32>>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -382,7 +386,7 @@ fn fields(kind: &str, obj: &Value) -> Result<()> {
         "letE" => "name type value body nondep",
         "proj" => "typeName idx struct",
         "axiom" => "name type levelParams isUnsafe",
-        "thm" => "name type levelParams value all",
+        "thm" => "name type levelParams value all axioms",
         "def" => "name type levelParams value all hints safety",
         "opaque" => "name type levelParams value all isUnsafe",
         "quot" => "name type levelParams kind",
@@ -492,6 +496,14 @@ pub fn parse_record(text: &str) -> Result<(&'static str, Value)> {
                     "invalid binder name"
                 );
             }
+        }
+        if kind == "thm" {
+            ensure!(
+                !["value", "axioms"]
+                    .iter()
+                    .any(|&f| obj[f].is_null() && obj.get(f).is_some()),
+                "null export field"
+            );
         }
         if matches!(kind.as_str(), "def" | "thm" | "opaque") {
             if let Some(all) = obj.get("all") {

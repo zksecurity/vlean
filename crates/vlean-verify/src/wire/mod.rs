@@ -423,7 +423,33 @@ impl Document {
         Self::read(BufReader::new(open_input(path)?))
             .wrap_err_with(|| format!("read {}", path.display()))
     }
-    fn axioms(&self, id: usize) -> &[Hex] {
+    /// The openings of a claim.
+    pub fn openings(&self) -> impl Iterator<Item = Opened<'_>> {
+        self.records.iter().filter_map(|record| {
+            let Record::Opening {
+                address,
+                info,
+                decl,
+                set,
+                path,
+            } = record
+            else {
+                return None;
+            };
+            let axioms = self.axioms(*set);
+            let digests: Vec<_> = axioms.iter().map(|axiom| axiom.digest()).collect();
+            let set = h::axiom_set(&digests).expect("validated axiom set");
+            Some(Opened {
+                address: *address,
+                info: *info,
+                core: h::core(&address.digest(), &info.digest(), &set).into(),
+                decl,
+                axioms,
+                path,
+            })
+        })
+    }
+    pub(crate) fn axioms(&self, id: usize) -> &[Hex] {
         let Record::Set { axioms, .. } = &self.records[self.sets[id]] else {
             unreachable!()
         };
@@ -489,6 +515,16 @@ fn check_entry(
         ensure!(value == after.digest(), "opening root mismatch");
     }
     Ok(())
+}
+
+/// One opened leaf of a claim, with its path from the leaf up.
+pub struct Opened<'a> {
+    pub address: Hex,
+    pub info: Hex,
+    pub core: Hex,
+    pub decl: &'a Declaration,
+    pub axioms: &'a [Hex],
+    pub path: &'a [PathStep],
 }
 
 #[cfg(test)]

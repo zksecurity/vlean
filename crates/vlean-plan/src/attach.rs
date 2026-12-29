@@ -1,0 +1,253 @@
+//! Put the theorems of claims next to a library: from `E → M` and claims `E → R`, prove
+//! `E → node(M, Y)`, where the leaves of Y are theorems that the claims open.
+//!
+//! The first claim is rearranged to its own leaves Y1, each later one to `node(E, Yi)`. Replacing
+//! that E by the claims before it gives `node(node(Y1, Y2), Y3)` and so on. The last claim's shape
+//! also reserves an E on the left of everything, which the library replaces.
+use crate::{
+    pipeline::{levels, lock_run, proof, publish, Scopes},
+    rearrange::{Scratch, WitnessItem},
+    timing::Job,
+    Budget, Step,
+};
+use eyre::{ensure, eyre, Result, WrapErr};
+use openvm_stark_backend::{codec::Encode, proof::Proof};
+use p3_field::PrimeField32;
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+};
+use vlean_circuit::SC;
+use vlean_hash as h;
+use vlean_prove::{JoinProver, Mode};
+use vlean_verify::{
+    wire::{self, Document, Hex, Kind, Record, Sets},
+    Export, Verifier,
+};
+
+const MEMORY_MIB: u64 = 10240;
+
+/// How the worker combines the proofs `claim-I.proof` and `library.proof`.
+#[derive(Deserialize, Serialize)]
+struct Recipe {
+    claims: Vec<ClaimRecipe>,
+    /// The library's place in the final tree.
+    library: Vec<Step>,
+}
+#[derive(Deserialize, Serialize)]
+struct ClaimRecipe {
+    items: Vec<WitnessItem>,
+    /// The place of the claims before this one.
+    earlier: Vec<Step>,
+}
+
+fn load(path: &Path, kind: Kind, verifier: &Verifier) -> Result<Document> {
+    let doc = Document::load(path)?;
+    ensure!(
+        doc.kind == kind,
+        "{}: expected {kind}, found {}",
+        path.display(),
+        doc.kind
+    );
+    ensure!(
+        doc.before == Hex::empty(),
+        "{}: expected a proof from the empty tree",
+        path.display()
+    );
+    verifier
+        .authenticate(&doc)
+        .wrap_err_with(|| format!("authenticate {}", path.display()))?;
+    Ok(doc)
+}
+
+/// Attach the theorems that `export` leaves unproved and the claims open.
+pub fn attach(
+    library: &Path,
+    claims: &[PathBuf],
+    export: &Path,
+    bases: &[PathBuf],
+    work: &Path,
+    output: &Path,
+) -> Result<Document> {
+    let inputs = [library, export].into_iter();
+    let others = claims.iter().chain(bases).map(PathBuf::as_path);
+    wire::distinct_output(output, inputs.chain(others))?;
+    Budget {
+        rows: 1,
+        memory_mib: MEMORY_MIB,
+    }
+    .validate()?;
+    let verifier = Verifier::local()?;
+    let base = load(library, Kind::Publication, &verifier)?;
+    let base = wire::protect_bases(library, base, bases, output)?;
+    let omitted = Export::read(std::io::BufReader::new(wire::open_input(export)?))
+        .wrap_err_with(|| format!("read {}", export.display()))?
+        .omitted_theorems()?;
+    let wanted: HashMap<_, _> = omitted
+        .iter()
+        .map(|t| ((t.address, t.info), t.spelling.as_str()))
+        .collect();
+
+    let mut records = vec![
+        Record::header(Kind::Publication, Hex::empty(), Hex::empty()),
+        Record::Base { root: base.after },
+    ];
+    let mut sets = Sets::default();
+    let mut seen = HashSet::new();
+    let mut recipe = Recipe {
+        claims: Vec::new(),
+        library: Vec::new(),
+    };
+    let mut proofs = Vec::new();
+    let mut attached: Option<h::Digest> = None;
+    for (i, path) in claims.iter().enumerate() {
+        let claim = load(path, Kind::Claim, &verifier)?;
+        let mut leaves = Vec::new();
+        for opening in claim.openings() {
+            let Some(name) = wanted.get(&(opening.address, opening.info)) else {
+                continue;
+            };
+            if !seen.insert(opening.core) {
+                continue;
+            }
+            let set = sets.intern(opening.axioms, &mut records);
+            records.push(Record::Leaf {
+                name: (*name).to_owned(),
+                address: opening.address,
+                info: opening.info,
+                decl: opening.decl.clone(),
+                set,
+            });
+            leaves.push((h::leaf(&opening.core.digest()), opening.path));
+        }
+        ensure!(
+            !leaves.is_empty(),
+            "{} proves no further theorem whose proof the export leaves out",
+            path.display()
+        );
+        // A left spine over the leaves, with the placeholders to the left of them.
+        let mut items = Vec::new();
+        let mut own = None;
+        for (leaf, path) in &leaves {
+            items.push(WitnessItem::Open {
+                root: (*leaf).into(),
+                path: path
+                    .iter()
+                    .map(|step| Step {
+                        sibling: h::to_u32s(&step.1.digest()),
+                        current_on_right: step.0 == 1,
+                    })
+                    .collect(),
+            });
+            own = Some(match own {
+                None => *leaf,
+                Some(left) => {
+                    items.push(WitnessItem::Branch);
+                    records.push(Record::Node {});
+                    h::node(&left, leaf)
+                }
+            });
+        }
+        let own = own.expect("a claim with a leaf");
+        let mut earlier = Vec::new();
+        let place = |items: &mut Vec<WitnessItem>| {
+            items.insert(0, WitnessItem::Empty);
+            items.push(WitnessItem::Branch);
+        };
+        let tree = match attached {
+            None => own,
+            Some(before) => {
+                place(&mut items);
+                records.push(Record::Node {});
+                earlier.push(Step {
+                    sibling: h::to_u32s(&own),
+                    current_on_right: false,
+                });
+                h::node(&before, &own)
+            }
+        };
+        if i + 1 == claims.len() {
+            place(&mut items);
+            if attached.is_some() {
+                earlier.push(Step {
+                    sibling: h::to_u32s(&h::empty()),
+                    current_on_right: true,
+                });
+            }
+        }
+        attached = Some(tree);
+        recipe.claims.push(ClaimRecipe { items, earlier });
+        proofs.push(claim.proof_bytes()?.to_vec());
+    }
+    let attached = attached.ok_or_else(|| eyre!("no claim to attach"))?;
+    recipe.library.push(Step {
+        sibling: h::to_u32s(&attached),
+        current_on_right: false,
+    });
+    records.push(Record::Node {});
+    let after = h::node(&base.after.digest(), &attached);
+    records[0] = Record::header(Kind::Publication, Hex::empty(), after.into());
+
+    let scratch = Scratch::create(work, "attach")?;
+    let run = scratch.path();
+    let lock = lock_run(run)?;
+    let store = |name: &str, bytes: &[u8]| publish(&run.join(name), |w| Ok(w.write_all(bytes)?));
+    store("library.proof", base.proof_bytes()?)?;
+    drop(base);
+    for (i, bytes) in proofs.iter().enumerate() {
+        store(&format!("claim-{i}.proof"), bytes)?;
+    }
+    store("recipe.json", &serde_json::to_vec(&recipe)?)?;
+    let executable = format!("/proc/{}/exe", std::process::id());
+    Scopes::new(Path::new(&executable), library, run, &lock)?
+        .launch("attach", 0, MEMORY_MIB, None, None)?;
+    records.push(Record::proof(&fs::read(run.join("attached.proof"))?));
+    let out = Document::from_records(records)?;
+    verifier
+        .authenticate(&out)
+        .wrap_err("authenticate the attached publication")?;
+    Ok(out)
+}
+
+pub(crate) fn worker(run: &Path, timings: &Job) -> Result<bool> {
+    let recipe = timings.measure("descriptor_read", || -> Result<Recipe> {
+        Ok(serde_json::from_slice(&fs::read(run.join("recipe.json"))?)?)
+    })?;
+    let (first, recursive) = timings.measure("keygen", vlean_join::generate_keys)?;
+    let vk = first.proving_key().get_vk();
+    let read = |name: &str| timings.measure("input_read", || proof(&vk, &run.join(name)));
+    let prove = |children: &[Proof<SC>], mode: Mode<'_>| {
+        let ctx = timings.measure("trace", || recursive.proving_ctx(children, mode))?;
+        timings.measure("prove", || recursive.prove_ctx(ctx))
+    };
+    let mut attached: Option<Proof<SC>> = None;
+    for (i, claim) in recipe.claims.iter().enumerate() {
+        let child = read(&format!("claim-{i}.proof"))?;
+        let own = WitnessItem::with_items(&claim.items, |items| {
+            prove(&[child], Mode::Rearrange(items))
+        })?;
+        attached = Some(match attached {
+            None => own,
+            Some(before) => prove(&[own, before], Mode::Replace(&levels(&claim.earlier)?))?,
+        });
+    }
+    let attached = attached.ok_or_else(|| eyre!("no claim to attach"))?;
+    let mut library = read("library.proof")?;
+    if library.public_values[0][0].as_canonical_u32() == 1 {
+        // Both children of a join come from the recursive layer.
+        library = prove(&[library], Mode::Replace(&[]))?;
+    }
+    let result = prove(
+        &[attached, library],
+        Mode::Replace(&levels(&recipe.library)?),
+    )?;
+    timings.measure("output_write", || {
+        publish(&run.join("attached.proof"), |w| {
+            Ok(w.write_all(&result.encode_to_vec()?)?)
+        })
+    })?;
+    Ok(true)
+}

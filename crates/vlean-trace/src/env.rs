@@ -66,6 +66,8 @@ pub enum ConstKind {
     Thm {
         value: E,
     },
+    /// A theorem of the initial tree whose proof the export leaves out. It can only be imported.
+    ReplacedThm,
     Opaque {
         value: E,
     },
@@ -101,6 +103,12 @@ pub struct ConstInfo {
     pub lparams: Vec<N>,
     pub ty: E,
     pub kind: ConstKind,
+}
+
+impl ConstKind {
+    pub fn is_theorem(&self) -> bool {
+        matches!(self, Self::Thm { .. } | Self::ReplacedThm)
+    }
 }
 
 impl ConstInfo {
