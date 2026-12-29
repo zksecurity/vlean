@@ -372,7 +372,7 @@ impl PlannerScope {
         let unit = running.child.unit.clone().unwrap();
         let directory = self.directory.as_ref().unwrap();
         let old = running.spec.mib;
-        let output = Command::new("systemctl")
+        let output = super::systemd("systemctl")
             .args([
                 "set-property",
                 "--runtime",
@@ -1510,7 +1510,7 @@ impl Queue<'_> {
         // Charge the entire hard limit before asking systemd to raise it.
         // The child's own read-back is the grant, not the command status.
         job.spec.mib = target;
-        let result = Command::new("systemctl")
+        let result = super::systemd("systemctl")
             .args([
                 "set-property",
                 "--runtime",
