@@ -281,7 +281,9 @@ and Poseidon2. L uses the continuations crate’s `VerifierPvsAir`. L, J0 and J 
 `UnsetPvsAir`. For statement binding, the native verifier trusts `vlean-export` to parse and validate export
 records with `serde_json`’s `arbitrary_precision` and `raw_value` features, `vlean-hash` for the encodings and hashes, and `vlean-verify` to bind the exported
 statement, its axiom bound and the accepted before tree to the authenticated public roots.
-Proof verification uses `vlean-join` and the STARK configuration in `vlean-circuit`. Local verifier key generation relies on the circuit
+Proof verification uses `vlean-join` and the STARK configuration in `vlean-circuit`. The verifier embeds its
+verifying keys, `crates/vlean-join/src/verifying_keys.bin`. The test `embedded_keys_match_the_circuits`
+regenerates them and compares the bytes, so trust in the file reduces to trust in that key generation and in the circuit
 definitions in `vlean-circuit`, `vlean-link` and `vlean-join`, including the rule schema that
 `vlean-cert` supplies to `vlean-circuit`. Consumer checks also trust the
 `vlean-cli` argument, dispatch, policy and result handling that `verify`, `hash` and `comparator` execute,
@@ -1425,8 +1427,8 @@ K registers 256 AIRs, filling the recursion verifier's 256-child-AIR limit (sect
 Its 30,538 columns also exceed the preset assumption. The soundness level of the actual verifying key is
 therefore computed and required to be at least 100 bits. K's own key generation in
 `vlean-circuit` does not check it: the check is made when L is built over K
-(`LinkKey::new` in `vlean-link`), so the pipeline, join key generation and the native
-verifier's local key generation all fail on a K key below 100 bits. L, J0 and J key generation
+(`LinkKey::new` in `vlean-link`), so the pipeline, join key generation and the test of the native
+verifier's embedded keys all fail on a K key below 100 bits. L, J0 and J key generation
 check their own keys the same way. The VK-specific estimates are in section 10.17.
 
 ### 8.13 Selector groups of row-local rule AIRs
@@ -2550,8 +2552,8 @@ decoding m=1 in place of m=2 as well gives 100.52 bits from the pinned calculato
 formulas at the preset limits.
 
 **Native verification.** Require 45 PV vectors and trace metadata entries, exactly
-66 and 16 limbs on AIRs 0 and 1 and zero PVs elsewhere. Use the locally generated VK for
-(flag,depthOut)=(1,0),(2,1),(2,2) only; using that local VK authenticates the root pre-hash.
+66 and 16 limbs on AIRs 0 and 1 and zero PVs elsewhere. Use the verifier's embedded VK for
+(flag,depthOut)=(1,0),(2,1),(2,2) only; using that VK authenticates the root pre-hash.
 Require exactly one actual cache at AIR 3 index 0, equal to L,J0,J's trusted
 cache respectively, with no caches elsewhere. Compare both halves of each
 initialized pair to the trusted pins: K,L in every profile, additionally J0 for
@@ -2594,8 +2596,8 @@ swap-free scope with a separate execution limit.
 The default build targets the host CPU. The executable requires those CPU features,
 and proofs verify across native and portable builds. A join worker reuses its
 locally generated child keys for proof decoding and validation. The native
-verifier and the final publication check each derive the expected keys
-independently. During recording, the supervisor can derive its publication
+verifier and the final publication check use the embedded verifying keys.
+During recording, the supervisor can derive its publication
 keys in a bounded pool. The queue reserves the pool's threads and 1 GiB of
 scratch until key generation finishes. Resident keys fit in the supervisor
 allowance. Cached plans and smaller machines defer this work until publication.
@@ -2878,7 +2880,7 @@ A set definition precedes its first use. Axiom addresses strictly increase in li
 6.4 set digest. Reject two definitions with equal axiom lists, unused definitions and dangling IDs. Each path step is
 `[direction,sibling]`, where 0 means the running value is the left child and 1 the right child. Native openings
 have no circuit depth limit. The proof codec is `"openvm-stark-v1"`: RFC 4648 standard padded base64, no
-whitespace, of the pinned backend's `Proof<SC>::encode_to_vec` bytes, decoded for verification under the locally generated J0 VK (the shared join frame). Require
+whitespace, of the pinned backend's `Proof<SC>::encode_to_vec` bytes, decoded for verification under the verifier's J0 VK (the shared join frame). Require
 canonical base64 and exact consumption of the proof bytes when decoding. No keys come from the file.
 
 - **Publication.** After the header, read only set, leaf, empty, base and node records. Fold the postorder tree,
@@ -2887,7 +2889,7 @@ canonical base64 and exact consumption of the proof bytes when decoding. No keys
   child of the root. The base root need not equal the header's before root (after aggregation from E, P = E). A directly proved extension of
   nonempty P uses base(P).
 - **Claim.** After the header, read one or more openings and their set definitions, then the proof. Each path
-  ends at R. At P = E ordinary verification needs only this file and the verifier’s local keys.
+  ends at R. At P = E ordinary verification needs only this file and the verifier’s embedded keys.
 - **List.** P must be E. Read leaf, empty, node and set records until EOF. Fold the postorder operations as
   above, then take the canonical tree of `docs/hashing.md` section 7 over the remaining stack items in bottom-to-top order. A plain
   sequence therefore hashes its leaves in file order, splitting at the largest power of two strictly below each
@@ -3414,7 +3416,9 @@ individual width, interaction count and scalar constraint count were 791, 741 an
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
 plus one cached, within 512 (its final query table is in section 10.9). The
 `judgment_boundary_production_key_pins` test in `vlean-join` checks all four
-cache/pre-hash pairs. The crate's `keys` example regenerates the pairs,
+cache/pre-hash pairs. Next to it, `embedded_keys_match_the_circuits` compares the
+verifying keys embedded in the verifier with the generated ones. With `VLEAN_BLESS` set, both
+tests record the generated values. The crate's `keys` example regenerates the pairs,
 per-AIR inventories and security terms.
 
 ### 10.18 Cutting an admission into judgment pieces

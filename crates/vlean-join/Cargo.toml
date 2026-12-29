@@ -24,6 +24,7 @@ vlean-circuit = { path = "../vlean-circuit" }
 
 vlean-link = { path = "../vlean-link" }
 bincode = "=1.3.3"
+serde.workspace = true
 
 [dev-dependencies]
 vlean-prove = { path = "../vlean-prove" }

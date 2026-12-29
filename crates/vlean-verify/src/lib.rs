@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use vlean_circuit::SC;
 use vlean_hash::{self as h, Digest};
-use vlean_join::{prehashed::Assumption, Before, JoinKey};
+use vlean_join::{prehashed::Assumption, Before, VerifyingKeys};
 
 pub type Words = [u32; 8];
 /// Hierarchical name components from anonymous outwards. Numeric components use decimal strings.
@@ -203,13 +203,13 @@ fn interpret_before<'a>(
 }
 
 pub struct Verifier {
-    first: JoinKey,
-    recursive: JoinKey,
+    keys: VerifyingKeys,
 }
 impl Verifier {
     pub fn local() -> Result<Self> {
-        let (first, recursive) = vlean_join::generate_keys()?;
-        Ok(Self { first, recursive })
+        Ok(Self {
+            keys: VerifyingKeys::embedded()?,
+        })
     }
     pub fn verify<'a>(
         &self,
@@ -234,7 +234,7 @@ impl Verifier {
     ) -> Result<Verification<'a>> {
         let root = digest(policy.root)?;
         let (items, missing_self) = interpret_before(export, &policy.before)?;
-        let vk = self.first.proving_key().get_vk();
+        let vk = self.keys.first();
         let decode = |b: &[u8]| Proof::<SC>::decode_from_bytes_using_vk(&vk.inner, b);
         let proof = decode(proof).wrap_err("final proof does not use the join frame")?;
         let prior = prior_proof.map(decode).transpose()?;
@@ -246,7 +246,7 @@ impl Verifier {
                 eyre::bail!("select a complete assumption tree or a closed prior proof")
             }
         };
-        let verified = vlean_join::verify_root(&self.first, &self.recursive, &proof, before, root)?;
+        let verified = vlean_join::verify_root(&self.keys, &proof, before, root)?;
         let (statement, bound) = check_opening(export, policy, opening, verified.after())?;
         let triples: Vec<_> = items
             .iter()

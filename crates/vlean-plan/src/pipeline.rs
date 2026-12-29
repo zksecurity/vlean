@@ -571,8 +571,8 @@ fn join(run: &Path, n: &JoinJob, stage: &str, timings: &Job) -> Result<bool> {
     let vk = key.proving_key().get_vk();
     let before = digest(n.before)?;
     let after = digest(n.after)?;
-    let check =
-        |x: &Proof<SC>| vlean_join::verify_claimed_roots(&first, &recursive, x, before, after);
+    let keys = vlean_join::VerifyingKeys::derive(&first, &recursive)?;
+    let check = |x: &Proof<SC>| vlean_join::verify_claimed_roots(&keys, x, before, after);
     ensure_proof(&dest, &vk, check, timings, || {
         if stage == "join" && preview_path_for_job.exists() {
             if let Ok(p) = timings.measure("input_read", || proof(&vk, &preview_path_for_job)) {
