@@ -1,155 +1,127 @@
 //! Consumer-side interpretation of kernel exports. Statement addresses are independent
 //! of proof terms. Only the axiom-bound calculation follows proof dependencies.
 mod hash;
+mod terms;
 use crate::wire::{interface, Declaration, Hex, Preimage};
 use eyre::{bail, ensure, eyre, OptionExt, Result, WrapErr};
 use hash::Missing;
 pub use hash::{DeclarationHash, ExportName};
-use serde_json::Value;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::{
     collections::{HashMap, HashSet},
     io::BufRead,
 };
+use terms::{Memos, Own, Terms};
+use vlean_export::{
+    CtorVal, DeclRecord, ExprRecord, IndVal, InductiveDecl, LevelRecord, NameNode, RecVal, Record,
+};
 use vlean_hash::inductive::{bind_block, interface_root, Member};
 use vlean_hash::{self as h, Digest};
 
-// Keep the large term DAG in export form. Parse only nodes reached by a statement.
-type Table = HashMap<u64, Box<str>>;
-fn num(v: &Value) -> Result<u64> {
-    v.as_u64().ok_or_eyre("expected unsigned integer")
-}
-fn string(v: &Value) -> Result<&str> {
-    v.as_str().ok_or_eyre("expected string")
-}
-fn array(v: &Value) -> Result<&[Value]> {
-    Ok(v.as_array().ok_or_eyre("expected array")?)
-}
-fn numbers(v: &Value) -> Result<Vec<u64>> {
-    array(v)?.iter().map(num).collect()
-}
-use vlean_export::variant;
 #[derive(Clone, Copy)]
 enum Decl {
     Simple(usize),
-    Member(usize, u64, u64, u64),
+    Member(usize, Member),
 }
+impl Decl {
+    fn index(self) -> usize {
+        match self {
+            Decl::Simple(i) | Decl::Member(i, _) => i,
+        }
+    }
+}
+
+struct DeclRow {
+    record: DeclRecord,
+    line: usize,
+    /// A theorem without its proof. The record then repeats the type as the value.
+    proof_omitted: bool,
+}
+
+/// The validated rows of an export. Every reference points to an earlier row.
 #[derive(Default)]
 pub struct Export {
-    names: HashMap<u64, Digest>,
-    levels: Table,
-    expressions: Table,
-    declarations: Vec<(String, Value)>,
-    declaration_lines: Vec<usize>,
+    names: FxHashMap<u32, Digest>,
+    levels: FxHashMap<u32, LevelRecord>,
+    expressions: FxHashMap<u32, ExprRecord>,
+    declarations: Vec<DeclRow>,
     by_name: HashMap<Digest, Decl>,
     display_names: HashMap<String, Vec<Digest>>,
+}
+
+/// Decode a row and tell whether it is a theorem without its proof.
+fn parse_row(line: &str) -> Result<(Record, bool)> {
+    let error = match vlean_export::parse_line(line) {
+        Ok(record) => return Ok((record, false)),
+        Err(error) => error,
+    };
+    // A statement-only export can omit the existential theorem witness. Intake
+    // checks the record with its type in that position; the resolver keeps the
+    // witness absent, so the theorem's axioms stay unknown.
+    match vlean_export::parse_record(line) {
+        Ok(("thm", mut row)) if row["thm"].get("value").is_none() => {
+            row["thm"]["value"] = row["thm"]["type"].clone();
+            Ok((Record::from_row(&row)?, true))
+        }
+        _ => Err(error),
+    }
 }
 
 impl Export {
     pub fn read(reader: impl BufRead) -> Result<Self> {
         let mut s = Self::default();
         s.names.insert(0, h::name_anon());
-        let mut display = HashMap::from([(0, String::new())]);
+        let mut display = FxHashMap::from_iter([(0, String::new())]);
         let mut validation = vlean_export::Validation::default();
-        let mut header = false;
         for (line_num, line) in reader.lines().enumerate() {
             let line = line?;
             if line.trim().is_empty() {
                 continue;
             }
             (|| -> Result<()> {
-                let (key, row) = vlean_export::parse_record(&line)?;
-                if key == "meta" {
-                    ensure!(!header, "duplicate export header");
+                let (record, proof_omitted) = parse_row(&line)?;
+                if let Record::Meta(meta) = &record {
                     ensure!(
-                        row["meta"]["format"]["version"] == "3.1.0",
+                        meta["format"]["version"] == "3.1.0",
                         "expected export format 3.1.0, found {}",
-                        row["meta"]["format"]["version"]
+                        meta["format"]["version"]
                     );
-                    header = true;
                 }
-                // A statement-only export can omit the existential theorem witness. Intake
-                // checks the record with its type in that position; the resolver keeps the
-                // witness absent, so the theorem's axioms stay unknown.
-                let parsed = if key == "thm" && row[key].get("value").is_none() {
-                    let mut checked = row.clone();
-                    checked[key]["value"] = row[key]["type"].clone();
-                    vlean_export::Record::from_row(&checked)?
-                } else {
-                    vlean_export::Record::from_row(&row)?
-                };
-                let recursor_indices = validation.observe(&parsed).map_err(|e| eyre!(e))?;
-                let v = &row[key];
-                match key {
-                    "meta" => {}
-                    "in" => {
-                        let (kind, part) = variant(&row, &["str", "num"])?;
-                        let prefix = s.name(num(&part["pre"])?)?;
-                        let digest = if kind == "str" {
-                            h::name_str(&prefix, string(&part["str"])?)?
-                        } else {
-                            h::name_num(&prefix, &part["i"].to_string())?
+                let recursor_indices = validation.observe(&record).map_err(|e| eyre!(e))?;
+                match record {
+                    Record::Meta(_) => {}
+                    Record::Name(id, node) => {
+                        let (prefix, digest, component) = match node {
+                            NameNode::Str(prefix, part) => {
+                                (prefix, h::name_str(&s.name(prefix)?, &part)?, part)
+                            }
+                            NameNode::Num(prefix, part) => {
+                                (prefix, h::name_num(&s.name(prefix)?, &part)?, part)
+                            }
+                            NameNode::Anon => bail!("bad name"),
                         };
-                        let prefix = &display[&num(&part["pre"])?];
-                        let component = if kind == "str" {
-                            string(&part["str"])?.to_owned()
-                        } else {
-                            part["i"].to_string()
-                        };
+                        let prefix = &display[&prefix];
                         let spelling = if prefix.is_empty() {
                             component
                         } else {
                             format!("{prefix}.{component}")
                         };
-                        display.insert(num(v)?, spelling);
-                        ensure!(
-                            s.names.insert(num(v)?, digest).is_none(),
-                            "duplicate name index"
-                        );
+                        display.insert(id, spelling);
+                        s.names.insert(id, digest);
                     }
-                    "il" | "ie" => {
-                        let id = num(v)?;
-                        ensure!(key == "ie" || id != 0, "level zero redefined");
-                        let table = if key == "ie" {
-                            &mut s.expressions
-                        } else {
-                            &mut s.levels
-                        };
-                        ensure!(
-                            table.insert(id, line.into_boxed_str()).is_none(),
-                            "duplicate term index"
-                        );
+                    Record::Level(id, level) => {
+                        s.levels.insert(id, level);
                     }
-                    _ => {
-                        let index = s.declarations.len();
-                        if key == "inductive" {
-                            let types = array(&v["types"])?;
-                            for (i, t) in types.iter().enumerate() {
-                                let name = s.name(num(&t["name"])?)?;
-                                s.bind(name, Decl::Member(index, h::role::INDUCTIVE, i as u64, 0))?;
-                                for (j, c) in numbers(&t["ctors"])?.into_iter().enumerate() {
-                                    s.bind(
-                                        s.name(c)?,
-                                        Decl::Member(
-                                            index,
-                                            h::role::CONSTRUCTOR,
-                                            i as u64,
-                                            j as u64,
-                                        ),
-                                    )?;
-                                }
-                            }
-                            let recs = array(&v["recs"])?;
-                            for (r, i) in recs.iter().zip(recursor_indices) {
-                                s.bind(
-                                    s.name(num(&r["name"])?)?,
-                                    Decl::Member(index, h::role::RECURSOR, i as u64, 0),
-                                )?;
-                            }
-                        } else {
-                            s.bind(s.name(num(&v["name"])?)?, Decl::Simple(index))?;
-                        }
-                        s.declaration_lines.push(line_num + 1);
-                        s.declarations.push((key.into(), v.clone()));
+                    Record::Expr(id, expr) => {
+                        s.expressions.insert(id, expr);
+                    }
+                    Record::Decl(record) => {
+                        s.declare(&record, recursor_indices)?;
+                        s.declarations.push(DeclRow {
+                            record: *record,
+                            line: line_num + 1,
+                            proof_omitted,
+                        });
                     }
                 }
                 Ok(())
@@ -187,46 +159,154 @@ impl Export {
             .find_map(|(label, names)| names.contains(name).then_some(label.as_str()))
             .unwrap_or("<anonymous>")
     }
-    fn bind(&mut self, n: Digest, d: Decl) -> Result<()> {
+    /// Bind the names of the next declaration.
+    fn declare(&mut self, record: &DeclRecord, recursors: Vec<usize>) -> Result<()> {
+        let index = self.declarations.len();
+        let name = match record {
+            DeclRecord::Axiom(d) => d.name,
+            DeclRecord::Def(d) => d.name,
+            DeclRecord::Thm(d) => d.name,
+            DeclRecord::Opaque(d) => d.name,
+            DeclRecord::Quot(d) => d.name,
+            DeclRecord::Inductive(block) => {
+                let mut bind = |name, role, i, j| {
+                    let (i, j) = (i as u64, j as u64);
+                    self.bind(name, Decl::Member(index, Member { role, i, j }))
+                };
+                for (i, t) in block.types.iter().enumerate() {
+                    bind(t.name, h::role::INDUCTIVE, i, 0)?;
+                    for (j, &c) in t.ctors.iter().enumerate() {
+                        bind(c, h::role::CONSTRUCTOR, i, j)?;
+                    }
+                }
+                for (r, i) in block.recs.iter().zip(recursors) {
+                    bind(r.name, h::role::RECURSOR, i, 0)?;
+                }
+                return Ok(());
+            }
+        };
+        self.bind(name, Decl::Simple(index))
+    }
+    fn bind(&mut self, name: u32, decl: Decl) -> Result<()> {
         ensure!(
-            self.by_name.insert(n, d).is_none(),
+            self.by_name.insert(self.name(name)?, decl).is_none(),
             "duplicate declaration name"
         );
         Ok(())
     }
-    fn name(&self, n: u64) -> Result<Digest> {
+    fn name(&self, n: u32) -> Result<Digest> {
         self.names
             .get(&n)
             .copied()
             .ok_or_else(|| eyre!("unknown name index {n}"))
     }
+    /// The declaration that binds `name`, unless it is a member of an inductive block.
+    fn simple(&self, name: Digest) -> Option<&DeclRecord> {
+        match *self.by_name.get(&name)? {
+            Decl::Simple(i) => Some(&self.declarations[i].record),
+            Decl::Member(..) => None,
+        }
+    }
     pub(super) fn is_axiom(&self, n: Digest) -> bool {
-        matches!(self.by_name.get(&n), Some(Decl::Simple(i)) if self.declarations[*i].0 == "axiom")
+        matches!(self.simple(n), Some(DeclRecord::Axiom(_)))
     }
     pub(super) fn axiom(&self, name: Digest) -> Result<Digest> {
-        let Some(Decl::Simple(i)) = self.by_name.get(&name) else {
-            bail!("unknown accepted axiom")
-        };
-        ensure!(
-            self.declarations[*i].0 == "axiom",
-            "allowlist declaration is not an axiom"
-        );
-        Ok(Resolver::new(self).simple(*i)?.address)
+        Resolver::new(self).axiom(name)
     }
     pub(super) fn theorem(&self, name: Digest) -> Result<h::AddrInfo> {
-        let Decl::Simple(i) = *self.by_name.get(&name).ok_or_eyre("unknown theorem")? else {
-            bail!("expected theorem")
-        };
-        ensure!(self.declarations[i].0 == "thm", "expected theorem");
-        Resolver::new(self).simple(i)
+        Resolver::new(self).theorem(name)
+    }
+
+    /// The constants that the address of a declaration binds, except its own block's members
+    /// where the address names them by position. Unsafe declarations have no address.
+    fn address_dependencies(&self, i: usize) -> Result<Vec<Digest>> {
+        match &self.declarations[i].record {
+            DeclRecord::Thm(d) => self.constants([d.ty], &d.level_params),
+            DeclRecord::Axiom(d) => {
+                ensure!(!d.is_unsafe, "unsafe axiom");
+                self.constants([d.ty], &d.level_params)
+            }
+            DeclRecord::Def(d) => {
+                ensure!(d.safety == "safe", "unsafe or partial definition");
+                self.constants([d.ty, d.value], &d.level_params)
+            }
+            DeclRecord::Opaque(d) => {
+                ensure!(!d.is_unsafe, "unsafe opaque");
+                self.constants([d.ty, d.value], &d.level_params)
+            }
+            DeclRecord::Quot(d) => {
+                let mut found = self.constants([d.ty], &d.level_params)?;
+                found.push(quotient_eq()?);
+                Ok(found)
+            }
+            DeclRecord::Inductive(block) => {
+                ensure!(block.types.iter().all(|t| !t.is_unsafe), "unsafe inductive");
+                let mut found = self.block_constants(block)?;
+                let mut members = HashSet::new();
+                for member in members_of(block) {
+                    members.insert(self.name(member.name())?);
+                }
+                for r in &block.recs {
+                    let roots = r.rules.iter().map(|rule| rule.rhs).chain([r.ty]);
+                    let mut outside = self.constants(roots, &r.level_params)?;
+                    for rule in &r.rules {
+                        outside.push(self.name(rule.ctor)?);
+                    }
+                    found.extend(outside.into_iter().filter(|n| !members.contains(n)));
+                }
+                Ok(found)
+            }
+        }
+    }
+
+    /// The constants in the types and constructors of a block, except the types themselves.
+    fn block_constants(&self, block: &InductiveDecl) -> Result<Vec<Digest>> {
+        let roots = block.types.iter().map(|t| t.ty);
+        let roots = roots.chain(block.ctors.iter().map(|c| c.ty));
+        let mut found = self.constants(roots, &block.types[0].level_params)?;
+        for t in &block.types {
+            let own = self.name(t.name)?;
+            found.retain(|n| *n != own);
+        }
+        Ok(found)
     }
 }
 
+/// The equality type that the quotient primitives refer to.
+fn quotient_eq() -> Result<Digest> {
+    Ok(h::name_str(&h::name_anon(), "Eq")?)
+}
+
+/// A member of an inductive block.
+#[derive(Clone, Copy)]
+enum MemberRecord<'a> {
+    Type(&'a IndVal),
+    Ctor(&'a CtorVal),
+    Rec(&'a RecVal),
+}
+impl MemberRecord<'_> {
+    fn name(self) -> u32 {
+        match self {
+            Self::Type(t) => t.name,
+            Self::Ctor(c) => c.name,
+            Self::Rec(r) => r.name,
+        }
+    }
+}
+fn members_of(block: &InductiveDecl) -> impl Iterator<Item = MemberRecord<'_>> {
+    let types = block.types.iter().map(MemberRecord::Type);
+    let ctors = block.ctors.iter().map(MemberRecord::Ctor);
+    let recs = block.recs.iter().map(MemberRecord::Rec);
+    types.chain(ctors).chain(recs)
+}
+
+/// Computes addresses. A declaration is hashed after everything its address binds, so hashing
+/// only looks addresses up.
 pub(super) struct Resolver<'a> {
     export: &'a Export,
     addresses: HashMap<Digest, Digest>,
     blocks: HashMap<usize, Digest>,
-    pending: Option<Vec<Digest>>,
+    memos: Memos,
     axiom_sets: HashMap<usize, Option<Vec<Digest>>>,
 }
 impl<'a> Resolver<'a> {
@@ -235,107 +315,109 @@ impl<'a> Resolver<'a> {
             export,
             addresses: HashMap::new(),
             blocks: HashMap::new(),
-            pending: None,
+            memos: Memos::default(),
             axiom_sets: HashMap::new(),
         }
+    }
+    pub(super) fn axiom(&mut self, name: Digest) -> Result<Digest> {
+        match self.export.simple(name) {
+            Some(DeclRecord::Axiom(_)) => self.address(name),
+            Some(_) => bail!("allowlist declaration is not an axiom"),
+            None => bail!("unknown accepted axiom"),
+        }
+    }
+    pub(super) fn theorem(&mut self, name: Digest) -> Result<h::AddrInfo> {
+        ensure!(self.export.by_name.contains_key(&name), "unknown theorem");
+        ensure!(
+            matches!(self.export.simple(name), Some(DeclRecord::Thm(_))),
+            "expected theorem"
+        );
+        self.interpreted(name)
     }
     fn address(&mut self, name: Digest) -> Result<Digest> {
         if let Some(&addr) = self.addresses.get(&name) {
             return Ok(addr);
         }
-        // While discovering dependencies the term digest is provisional. Recompute it
-        // after the dependencies have their final addresses, before caching the result.
-        if let Some(deps) = &mut self.pending {
-            deps.push(name);
-            return Ok(h::name_anon());
-        }
+        let export = self.export;
         let mut stack = vec![(name, false)];
         let mut active = HashSet::new();
-        while let Some((n, finish)) = stack.pop() {
+        while let Some((n, dependencies_done)) = stack.pop() {
             if self.addresses.contains_key(&n) {
                 continue;
             }
-            let decl = *self
-                .export
+            let i = export
                 .by_name
                 .get(&n)
-                .ok_or(Missing("missing declaration in statement closure"))?;
-            let i = match decl {
-                Decl::Simple(i) | Decl::Member(i, ..) => i,
-            };
-            if !finish {
-                ensure!(
-                    active.insert(i),
-                    "cyclic declaration address at {:?}",
-                    self.export.declaration_name(&n)
-                );
-            }
-            self.pending = Some(Vec::new());
-            let value = match decl {
-                Decl::Simple(i) => self.simple(i).map(|d| d.address),
-                Decl::Member(i, r, k, j) => self
-                    .block(i)
-                    .and_then(|b| Ok(h::member_address(&b, r, k, j)?)),
-            };
-            let deps = self.pending.take().unwrap();
-            let addr = value.wrap_err_with(|| {
-                format!(
-                    "declaration on export line {}",
-                    self.export.declaration_lines[i]
-                )
-            })?;
-            if deps.is_empty() {
-                self.addresses.insert(n, addr);
+                .ok_or(Missing("missing declaration in statement closure"))?
+                .index();
+            if dependencies_done {
+                self.define(i).wrap_err_with(|| export.line(i))?;
                 active.remove(&i);
-            } else {
-                ensure!(!finish, "unresolved declaration dependency");
-                stack.push((n, true));
-                stack.extend(deps.into_iter().rev().map(|d| (d, false)));
+                continue;
             }
+            ensure!(
+                active.insert(i),
+                "cyclic declaration address at {:?}",
+                export.declaration_name(&n)
+            );
+            let dependencies = export
+                .address_dependencies(i)
+                .wrap_err_with(|| export.line(i))?;
+            stack.push((n, true));
+            stack.extend(dependencies.into_iter().rev().map(|d| (d, false)));
         }
         Ok(self.addresses[&name])
     }
-    fn simple(&mut self, i: usize) -> Result<h::AddrInfo> {
-        as_info(&self.simple_preimages(i)?)
+    /// Record the addresses of a declaration whose dependencies have theirs.
+    fn define(&mut self, i: usize) -> Result<()> {
+        let export = self.export;
+        let DeclRecord::Inductive(block) = &export.declarations[i].record else {
+            let (name, preimages) = self.simple_preimages(i)?;
+            self.addresses.insert(name, as_info(&preimages)?.address);
+            return Ok(());
+        };
+        let digest = self.block(block)?;
+        self.blocks.insert(i, digest);
+        for (member, name, _) in export.positions(block)? {
+            let address = h::member_address(&digest, member.role, member.i, member.j)?;
+            self.addresses.insert(name, address);
+        }
+        Ok(())
     }
-    fn simple_preimages(&mut self, i: usize) -> Result<Declaration> {
-        let (kind, d) = &self.export.declarations[i];
-        let name = self.export.name(num(&d["name"])?)?;
-        let params = numbers(&d["levelParams"])?;
+    /// The name of a declaration outside inductive blocks, with the preimages of its hashes.
+    fn simple_preimages(&mut self, i: usize) -> Result<(Digest, Declaration)> {
+        let export = self.export;
+        let (name, params, ty, value) = match &export.declarations[i].record {
+            DeclRecord::Axiom(d) => (d.name, &d.level_params, d.ty, None),
+            DeclRecord::Thm(d) => (d.name, &d.level_params, d.ty, None),
+            DeclRecord::Def(d) => (d.name, &d.level_params, d.ty, Some(d.value)),
+            DeclRecord::Opaque(d) => (d.name, &d.level_params, d.ty, Some(d.value)),
+            DeclRecord::Quot(d) => (d.name, &d.level_params, d.ty, None),
+            DeclRecord::Inductive(_) => bail!("expected a declaration outside inductive blocks"),
+        };
+        let name = export.name(name)?;
         let u = params.len() as u64;
-        let mut terms = Terms::new(self, params, HashMap::new())?;
-        let ty = terms.expr(num(&d["type"])?)?;
-        let pair = |a, i, extra: Option<Digest>| {
+        let mut terms = Terms::new(export, &self.addresses, Own::None, params, &mut self.memos);
+        let ty = terms.expr(ty)?;
+        let value = value.map(|value| terms.expr(value)).transpose()?;
+        let pair = |a, i| {
             let mut ap = vec![name, ty];
-            ap.extend(extra);
+            ap.extend(value);
             let mut ip = if a == 51 { vec![name, ty] } else { vec![ty] };
             if a == 49 {
-                ip.extend(extra)
+                ip.extend(value)
             }
             [Preimage::new(a, &[u], &ap), Preimage::new(i, &[u], &ip)]
         };
-        Ok(match kind.as_str() {
-            "thm" => pair(50, 66, None),
-            "axiom" => {
-                ensure!(d["isUnsafe"] == false, "unsafe axiom");
-                pair(48, 64, None)
-            }
-            "def" => {
-                ensure!(d["safety"] == "safe", "unsafe or partial definition");
-                pair(49, 65, Some(terms.expr(num(&d["value"])?)?))
-            }
-            "opaque" => {
-                ensure!(d["isUnsafe"] == false, "unsafe opaque");
-                pair(51, 67, Some(terms.expr(num(&d["value"])?)?))
-            }
-            "quot" => {
+        let preimages = match &export.declarations[i].record {
+            DeclRecord::Thm(_) => pair(50, 66),
+            DeclRecord::Axiom(_) => pair(48, 64),
+            DeclRecord::Def(_) => pair(49, 65),
+            DeclRecord::Opaque(_) => pair(51, 67),
+            DeclRecord::Quot(d) => {
                 let pkg = h::quotient::package();
-                ensure!(
-                    self.address(h::name_str(&h::name_anon(), "Eq")?)? == pkg.eq
-                        || self.pending.as_ref().is_some_and(|p| !p.is_empty()),
-                    "quotient Eq"
-                );
-                let k = match string(&d["kind"])? {
+                ensure!(terms.reference(quotient_eq()?)? == pkg.eq, "quotient Eq");
+                let k = match d.kind.as_str() {
                     "type" => 0,
                     "ctor" => 1,
                     "lift" => 2,
@@ -344,9 +426,7 @@ impl<'a> Resolver<'a> {
                 };
                 let m = &pkg.members[k];
                 ensure!(
-                    name == m.name
-                        && u == m.universes
-                        && (ty == m.ty || self.pending.as_ref().is_some_and(|p| !p.is_empty())),
+                    name == m.name && u == m.universes && ty == m.ty,
                     "quotient signature"
                 );
                 [
@@ -354,276 +434,75 @@ impl<'a> Resolver<'a> {
                     Preimage::new(72, &[u], &[ty]),
                 ]
             }
-            _ => bail!("unsupported declaration kind"),
-        })
+            DeclRecord::Inductive(_) => unreachable!(),
+        };
+        Ok((name, preimages))
     }
-    fn block(&mut self, i: usize) -> Result<Digest> {
-        if let Some(&a) = self.blocks.get(&i) {
-            return Ok(a);
+    fn block(&mut self, block: &InductiveDecl) -> Result<Digest> {
+        let export = self.export;
+        let mut types = HashMap::new();
+        for (k, t) in block.types.iter().enumerate() {
+            types.insert(export.name(t.name)?, k as u64);
         }
-        let e = self.export;
-        let d = &e.declarations[i].1;
-        let types = array(&d["types"])?;
-        let mut relative = HashMap::new();
-        for (k, t) in types.iter().enumerate() {
-            ensure!(t["isUnsafe"] == false, "unsafe inductive");
-            relative.insert(e.name(num(&t["name"])?)?, k as u64);
-        }
-        let cs = array(&d["ctors"])?
-            .iter()
-            .map(|c| Ok((e.name(num(&c["name"])?)?, c)))
-            .collect::<Result<HashMap<_, _>>>()?;
-        let params = numbers(&types[0]["levelParams"])?;
-        let u = params.len() as u64;
-        let mut terms = Terms::new(self, params, relative)?;
+        let ctors: HashMap<_, _> = block.ctors.iter().map(|c| (c.name, c)).collect();
+        let first = &block.types[0];
+        let mut terms = Terms::new(
+            export,
+            &self.addresses,
+            Own::Types(&types),
+            &first.level_params,
+            &mut self.memos,
+        );
         let mut specs = Vec::new();
-        for t in types {
-            let mut ctors = Vec::new();
-            for c in numbers(&t["ctors"])? {
-                let name = e.name(c)?;
-                let cv = cs.get(&name).ok_or_eyre("missing constructor")?;
-                ctors.push((name, terms.expr(num(&cv["type"])?)?));
+        for t in &block.types {
+            let mut spec = h::IndSpec {
+                name: export.name(t.name)?,
+                ty: terms.expr(t.ty)?,
+                ctors: Vec::new(),
+            };
+            for c in &t.ctors {
+                let ctor = ctors.get(c).ok_or_eyre("missing constructor")?;
+                spec.ctors.push((export.name(*c)?, terms.expr(ctor.ty)?));
             }
-            specs.push(h::IndSpec {
-                name: e.name(num(&t["name"])?)?,
-                ty: terms.expr(num(&t["type"])?)?,
-                ctors,
-            });
+            specs.push(spec);
         }
-        let structure = h::block_address(u, num(&types[0]["numParams"])?, &specs)?;
-        let mut members = Vec::new();
-        for (role, group) in ["types", "ctors", "recs"].into_iter().enumerate() {
-            for m in array(&d[group])? {
-                let name = e.name(num(&m["name"])?)?;
-                let Decl::Member(_, member_role, i, j) = e.by_name[&name] else {
-                    bail!("expected block member");
-                };
-                ensure!(member_role == role as u64, "member role mismatch");
-                members.push((
-                    Member {
-                        role: member_role,
-                        i,
-                        j,
-                    },
-                    name,
-                    m,
-                ));
-            }
-        }
-        members.sort_unstable_by_key(|&(member, _, _)| member);
+        let u = first.level_params.len() as u64;
+        let structure = h::block_address(u, first.num_params, &specs)?;
+
+        let mut members = export.positions(block)?;
+        members.sort_unstable_by_key(|&(member, ..)| member);
         let references = members
             .iter()
             .map(|&(member, name, _)| Ok((name, member.reference()?)))
             .collect::<Result<HashMap<_, _>>>()?;
         let mut interfaces = Vec::with_capacity(members.len());
-        for (member, _, value) in members {
-            let info = self
-                .member_info(d, member.role, value, &references)?
-                .hash()?;
-            interfaces.push(member.interface(info.digest())?);
+        for (member, _, record) in members {
+            let own = Own::Members(&references);
+            let info = self.member_info(own, block, record)?;
+            interfaces.push(member.interface(info.hash()?.digest())?);
         }
-        let a = bind_block(structure, interface_root(&interfaces)?);
-        if self.pending.as_ref().is_none_or(Vec::is_empty) {
-            self.blocks.insert(i, a);
-        }
-        Ok(a)
+        Ok(bind_block(structure, interface_root(&interfaces)?))
     }
 }
 
-struct Terms<'a, 'e> {
-    resolver: &'a mut Resolver<'e>,
-    params: Vec<Digest>,
-    relative: HashMap<Digest, u64>,
-    references: Option<&'a HashMap<Digest, Digest>>,
-    expressions: HashMap<u64, Digest>,
-    incomplete: bool,
-    dependencies: Option<HashSet<Digest>>,
-    levels: HashMap<u64, Digest>,
-}
-impl<'a, 'e> Terms<'a, 'e> {
-    fn new(
-        r: &'a mut Resolver<'e>,
-        params: Vec<u64>,
-        relative: HashMap<Digest, u64>,
-    ) -> Result<Self> {
-        let params = params
-            .into_iter()
-            .map(|p| r.export.name(p))
-            .collect::<Result<Vec<_>>>()?;
-        ensure!(
-            params.iter().collect::<HashSet<_>>().len() == params.len(),
-            "duplicate universe parameter"
-        );
-        Ok(Self {
-            resolver: r,
-            params,
-            relative,
-            references: None,
-            expressions: HashMap::new(),
-            incomplete: false,
-            dependencies: None,
-            levels: HashMap::from([(0, h::level_zero())]),
-        })
+impl Export {
+    fn line(&self, i: usize) -> String {
+        format!("declaration on export line {}", self.declarations[i].line)
     }
-    fn reference(&mut self, name: Digest) -> Result<Digest> {
-        if let Some(&digest) = self.references.and_then(|refs| refs.get(&name)) {
-            return Ok(digest);
-        }
-        if let Some(deps) = &mut self.dependencies {
-            deps.insert(name);
-            // Dependency collection discards the term digest. Continue checking siblings
-            // when this constant's address is unavailable.
-            match self.resolver.address(name) {
-                Err(e) if e.is::<Missing>() => {
-                    self.incomplete = true;
-                    Ok(h::name_anon())
-                }
-                result => result,
-            }
-        } else {
-            self.resolver.address(name)
-        }
-    }
-    fn level(&mut self, id: u64) -> Result<Digest> {
-        let mut stack = vec![(id, None)];
-        while let Some((id, ready)) = stack.pop() {
-            if self.levels.contains_key(&id) {
-                continue;
-            }
-            let entering = ready.is_none();
-            let row: Value = match ready {
-                Some(row) => row,
-                None => serde_json::from_str(
-                    self.resolver
-                        .export
-                        .levels
-                        .get(&id)
-                        .ok_or_else(|| eyre!("unknown level {id}"))?,
-                )?,
-            };
-            let (key, v) = variant(&row, &["param", "succ", "max", "imax"])?;
-            if entering {
-                let children = match key {
-                    "param" => vec![],
-                    "succ" => vec![num(v)?],
-                    _ => numbers(v)?,
+    /// The members of a block with their positions and names.
+    fn positions<'a>(
+        &self,
+        block: &'a InductiveDecl,
+    ) -> Result<Vec<(Member, Digest, MemberRecord<'a>)>> {
+        members_of(block)
+            .map(|record| {
+                let name = self.name(record.name())?;
+                let Decl::Member(_, member) = self.by_name[&name] else {
+                    bail!("expected block member");
                 };
-                stack.push((id, Some(row)));
-                for child in children.into_iter().rev() {
-                    ensure!(child < id, "level order (cyclic or forward reference)");
-                    stack.push((child, None));
-                }
-                continue;
-            }
-            let e = self.resolver.export;
-            let child = |x: &Value| -> Result<Digest> { Ok(self.levels[&num(x)?]) };
-            let value = match key {
-                "param" => {
-                    let p = e.name(num(v)?)?;
-                    h::level_param(
-                        self.params
-                            .iter()
-                            .position(|x| *x == p)
-                            .ok_or_eyre("unbound universe")? as u64,
-                    )?
-                }
-                "succ" => h::level_succ(&child(v)?),
-                _ => {
-                    ensure!(array(v)?.len() == 2, "binary level");
-                    let a = child(&v[0])?;
-                    let b = child(&v[1])?;
-                    if key == "max" {
-                        h::level_max(&a, &b)
-                    } else {
-                        h::level_imax(&a, &b)
-                    }
-                }
-            };
-            self.levels.insert(id, value);
-        }
-        Ok(self.levels[&id])
-    }
-    fn expr(&mut self, id: u64) -> Result<Digest> {
-        let mut stack = vec![(id, None)];
-        while let Some((id, ready)) = stack.pop() {
-            if self.expressions.contains_key(&id) {
-                continue;
-            }
-            let e = self.resolver.export;
-            let entering = ready.is_none();
-            let row: Value = match ready {
-                Some(row) => row,
-                None => serde_json::from_str(
-                    e.expressions
-                        .get(&id)
-                        .ok_or_else(|| eyre!("unknown expression {id}"))?,
-                )?,
-            };
-            let (key, v) = variant(
-                &row,
-                &[
-                    "bvar", "sort", "app", "const", "lam", "forallE", "letE", "proj", "natVal",
-                    "strVal", "mdata",
-                ],
-            )?;
-            let fields: &[&str] = match key {
-                "app" => &["fn", "arg"],
-                "lam" | "forallE" => &["type", "body"],
-                "letE" => &["type", "value", "body"],
-                "mdata" => &["expr"],
-                "proj" => &["struct"],
-                _ => &[],
-            };
-            if entering && !fields.is_empty() {
-                let children = fields
-                    .iter()
-                    .map(|k| num(&v[k]))
-                    .collect::<Result<Vec<_>>>()?;
-                stack.push((id, Some(row)));
-                for child in children.into_iter().rev() {
-                    ensure!(child < id, "expression order (cyclic or forward reference)");
-                    stack.push((child, None));
-                }
-                continue;
-            }
-            let child = |k: &str| -> Result<Digest> { Ok(self.expressions[&num(&v[k])?]) };
-            let value = match key {
-                "bvar" => h::expr_bvar(num(v)?)?,
-                "sort" => h::expr_sort(&self.level(num(v)?)?),
-                "natVal" => h::expr_nat(string(v)?)?,
-                "strVal" => h::expr_str(string(v)?)?,
-                "app" => h::expr_app(&child("fn")?, &child("arg")?),
-                "lam" => h::expr_lam(&child("type")?, &child("body")?),
-                "forallE" => h::expr_pi(&child("type")?, &child("body")?),
-                "letE" => h::expr_let(&child("type")?, &child("value")?, &child("body")?),
-                "mdata" => child("expr")?,
-                "proj" => {
-                    let x = child("struct")?;
-                    let n = e.name(num(&v["typeName"])?)?;
-                    ensure!(
-                        !self.relative.contains_key(&n),
-                        "block-relative projection owner"
-                    );
-                    h::expr_proj(&self.reference(n)?, num(&v["idx"])?, &x)?
-                }
-                "const" => {
-                    let us = numbers(&v["us"])?
-                        .into_iter()
-                        .map(|i| self.level(i))
-                        .collect::<Result<Vec<_>>>()?;
-                    let us = h::level_list(&us)?;
-                    let n = e.name(num(&v["name"])?)?;
-                    if let Some(&k) = self.relative.get(&n) {
-                        h::expr_self(k, &us)?
-                    } else {
-                        h::expr_const(&self.reference(n)?, &us)
-                    }
-                }
-                _ => unreachable!(),
-            };
-            self.expressions.insert(id, value);
-        }
-        Ok(self.expressions[&id])
+                Ok((member, name, record))
+            })
+            .collect()
     }
 }
 
@@ -635,10 +514,10 @@ impl Resolver<'_> {
         coordinates: &[u64],
     ) -> Result<()> {
         for (&name, &decl) in &self.export.by_name {
-            let Decl::Member(_, role, i, j) = decl else {
+            let Decl::Member(_, member) = decl else {
                 continue;
             };
-            if coordinates == [role, i, j]
+            if coordinates == member.fields()
                 && self
                     .address(name)
                     .is_ok_and(|candidate| Hex::from(candidate) == address)
@@ -692,11 +571,11 @@ impl Resolver<'_> {
             // The member address commits to the relative interface. Check it
             // independently when the ordinary info claims an unknown name.
             for (&candidate, &decl) in &self.export.by_name {
-                let Decl::Member(_, role, i, j) = decl else {
+                let Decl::Member(_, member) = decl else {
                     continue;
                 };
                 ensure!(
-                    coordinates != [role, i, j]
+                    coordinates != member.fields()
                         || !self.address(candidate).is_ok_and(|d| d == address.digest()),
                     "initial declaration interface mismatch for {spelling:?}"
                 );
@@ -737,101 +616,81 @@ impl Resolver<'_> {
             .by_name
             .get(&name)
             .ok_or_eyre("unknown declaration name")?;
-
-        let i = match decl {
-            Decl::Simple(i) | Decl::Member(i, ..) => i,
-        };
+        let _ = self.address(name)?;
+        let i = decl.index();
         self.decl_preimages(name, decl)
-            .wrap_err_with(|| format!("declaration on export line {}", export.declaration_lines[i]))
+            .wrap_err_with(|| export.line(i))
     }
+    /// The preimages of a declaration whose address is known.
     fn decl_preimages(&mut self, name: Digest, decl: Decl) -> Result<Declaration> {
         let export = self.export;
-        let Decl::Member(i, role, pos, j) = decl else {
-            let Decl::Simple(i) = decl else {
-                unreachable!()
-            };
-            return self.simple_preimages(i);
+        let i = decl.index();
+        let (Decl::Member(_, member), DeclRecord::Inductive(block)) =
+            (decl, &export.declarations[i].record)
+        else {
+            return Ok(self.simple_preimages(i)?.1);
         };
-        let address = Preimage::new(54, &[role, pos, j], &[self.block(i)?]);
-        let d = &export.declarations[i].1;
-        let group = match role {
-            h::role::INDUCTIVE => "types",
-            h::role::CONSTRUCTOR => "ctors",
-            _ => "recs",
-        };
-        let m = array(&d[group])?
-            .iter()
-            .find(|m| {
-                num(&m["name"])
-                    .and_then(|id| export.name(id))
-                    .is_ok_and(|n| n == name)
-            })
+        let address = Preimage::new(54, &member.fields(), &[self.blocks[&i]]);
+        let record = members_of(block)
+            .find(|m| export.name(m.name()).is_ok_and(|n| n == name))
             .ok_or_eyre("missing assumed block member")?;
-        let info = self.member_info(d, role, m, &HashMap::new())?;
-        Ok([address, info])
+        Ok([address, self.member_info(Own::None, block, record)?])
     }
-
     fn member_info(
         &mut self,
-        d: &Value,
-        role: u64,
-        m: &Value,
-        references: &HashMap<Digest, Digest>,
+        own: Own<'_>,
+        block: &InductiveDecl,
+        record: MemberRecord<'_>,
     ) -> Result<Preimage> {
-        let name = self.export.name(num(&m["name"])?)?;
-        let params = if role == h::role::RECURSOR {
-            &m["levelParams"]
-        } else {
-            &d["types"][0]["levelParams"]
+        let export = self.export;
+        let params = match record {
+            MemberRecord::Rec(r) => &r.level_params,
+            _ => &block.types[0].level_params,
         };
-        let params = numbers(params)?;
         let u = params.len() as u64;
-        let mut terms = Terms::new(self, params, HashMap::new())?;
-        terms.references = Some(references);
-        let ty = terms.expr(num(&m["type"])?)?;
-        let np = num(&m["numParams"])?;
-        let info = match role {
-            h::role::INDUCTIVE => Preimage::new(
+        let name = export.name(record.name())?;
+        let mut terms = Terms::new(export, &self.addresses, own, params, &mut self.memos);
+        Ok(match record {
+            MemberRecord::Type(t) => Preimage::new(
                 68,
                 &[
                     u,
-                    np,
-                    num(&m["numIndices"])?,
-                    array(&m["ctors"])?.len() as u64,
-                    m["isRec"].as_bool().ok_or_eyre("isRec")? as u64,
+                    t.num_params,
+                    t.num_indices,
+                    t.ctors.len() as u64,
+                    t.is_rec as u64,
                 ],
-                &[name, ty],
+                &[name, terms.expr(t.ty)?],
             ),
-            h::role::CONSTRUCTOR => Preimage::new(69, &[u, np, num(&m["numFields"])?], &[name, ty]),
-            _ => {
-                let mut rules = vec![];
-                for rule in array(&m["rules"])? {
-                    rules.push(h::RecRule {
-                        ctor: terms.reference(terms.resolver.export.name(num(&rule["ctor"])?)?)?,
-                        nfields: num(&rule["nfields"])?,
-                        rhs: terms.expr(num(&rule["rhs"])?)?,
-                    });
-                }
-                let mut payload = vec![name, ty];
-                for r in &rules {
-                    payload.push(h::rec_rule(r)?)
+            MemberRecord::Ctor(c) => Preimage::new(
+                69,
+                &[u, c.num_params, c.num_fields],
+                &[name, terms.expr(c.ty)?],
+            ),
+            MemberRecord::Rec(r) => {
+                let mut payload = vec![name, terms.expr(r.ty)?];
+                for rule in &r.rules {
+                    payload.push(h::rec_rule(&h::RecRule {
+                        ctor: terms.reference(export.name(rule.ctor)?)?,
+                        nfields: rule.nfields,
+                        rhs: terms.expr(rule.rhs)?,
+                    })?);
                 }
                 Preimage::new(
                     70,
                     &[
                         u,
-                        np,
-                        num(&m["numIndices"])?,
-                        num(&m["numMotives"])?,
-                        num(&m["numMinors"])?,
-                        m["k"].as_bool().ok_or_eyre("recursor flag")? as u64,
-                        rules.len() as u64,
+                        r.num_params,
+                        r.num_indices,
+                        r.num_motives,
+                        r.num_minors,
+                        r.k as u64,
+                        r.rules.len() as u64,
                     ],
                     &payload,
                 )
             }
-        };
-        Ok(info)
+        })
     }
 }
 
@@ -952,7 +811,6 @@ mod comparison {
         for (name, display, expected) in expected {
             let actual = resolver.interpreted(name)?;
             assert_eq!(actual, expected, "{display}");
-            resolver.addresses.insert(name, actual.address);
         }
         Ok(())
     }

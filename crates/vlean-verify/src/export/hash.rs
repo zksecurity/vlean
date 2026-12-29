@@ -87,6 +87,13 @@ impl std::fmt::Display for Missing {
 impl std::error::Error for Missing {}
 
 impl DeclarationIndex<'_> {
+    pub fn challenge_theorem(&mut self, name: &ExportName) -> Result<(Hex, Hex)> {
+        let ai = self.0.theorem(name.digest)?;
+        Ok((ai.address.into(), ai.info.into()))
+    }
+    pub fn permitted_axiom(&mut self, name: &ExportName) -> Result<Hex> {
+        Ok(self.0.axiom(name.digest)?.into())
+    }
     pub fn hash(&mut self, name: &ExportName) -> Result<DeclarationHash> {
         let resolver = &mut self.0;
         ensure!(
@@ -136,9 +143,7 @@ impl Resolver<'_> {
         let mut done = HashSet::new();
         let mut axioms = HashSet::new();
         let mut complete = true;
-        let index = |decl: &Decl| match *decl {
-            Decl::Simple(i) | Decl::Member(i, ..) => i,
-        };
+        let index = |decl: &Decl| decl.index();
         let root = index(e.by_name.get(&name).ok_or_eyre("unknown declaration")?);
         if let Some(set) = self.axiom_sets.get(&root) {
             return Ok(set.clone());
@@ -170,11 +175,9 @@ impl Resolver<'_> {
                 done.insert(i);
                 continue;
             }
-            let (deps, known) = self.proof_dependencies(i).wrap_err_with(|| {
-                format!("declaration on export line {}", e.declaration_lines[i])
-            })?;
+            let (deps, known) = self.proof_dependencies(i).wrap_err_with(|| e.line(i))?;
             complete &= known;
-            if e.declarations[i].0 == "axiom" {
+            if e.is_axiom(name) {
                 match self.address(name) {
                     Ok(a) => {
                         axioms.insert(a);
@@ -191,52 +194,35 @@ impl Resolver<'_> {
         Ok(set)
     }
 
-    fn proof_dependencies(&mut self, i: usize) -> Result<(HashSet<Digest>, bool)> {
+    /// The constants a declaration rests on, and whether the export has all of them.
+    fn proof_dependencies(&mut self, i: usize) -> Result<(Vec<Digest>, bool)> {
         let e = self.export;
-        let (kind, d) = &e.declarations[i];
-        let mut complete = true;
-        let mut roots = Vec::new();
-        let mut relative = HashMap::new();
-        let params = if kind == "inductive" {
-            for (pos, t) in array(&d["types"])?.iter().enumerate() {
-                relative.insert(e.name(num(&t["name"])?)?, pos as u64);
-                roots.push(num(&t["type"])?);
-            }
-            for c in array(&d["ctors"])? {
-                roots.push(num(&c["type"])?);
-            }
-            &d["types"][0]["levelParams"]
-        } else {
-            roots.push(num(&d["type"])?);
-            if matches!(kind.as_str(), "def" | "opaque" | "thm") {
-                match d.get("value") {
-                    Some(value) => roots.push(num(value)?),
-                    None if kind == "thm" => complete = false,
-                    None => bail!("missing declaration value"),
+        let row = &e.declarations[i];
+        let dependencies = match &row.record {
+            DeclRecord::Axiom(d) => e.constants([d.ty], &d.level_params),
+            DeclRecord::Quot(d) => e.constants([d.ty], &d.level_params),
+            DeclRecord::Def(d) => e.constants([d.ty, d.value], &d.level_params),
+            DeclRecord::Thm(d) => e.constants([d.ty, d.value], &d.level_params),
+            DeclRecord::Opaque(d) => e.constants([d.ty, d.value], &d.level_params),
+            DeclRecord::Inductive(block) => e.block_constants(block),
+        }?;
+        let mut complete = !row.proof_omitted;
+        for &name in &dependencies {
+            // Continue checking siblings when this constant's address is unavailable.
+            match self.address(name) {
+                Err(e) if e.is::<Missing>() => complete = false,
+                result => {
+                    let _ = result?;
                 }
             }
-            &d["levelParams"]
-        };
-        let mut terms = Terms::new(self, numbers(params)?, relative)?;
-        terms.dependencies = Some(HashSet::new());
-        for root in roots {
-            let _ = terms.expr(root)?;
         }
-        complete &= !terms.incomplete;
-        Ok((terms.dependencies.take().unwrap(), complete))
+        Ok((dependencies, complete))
     }
 }
 
 impl Export {
     pub fn contains_declaration(&self, name: &ExportName) -> bool {
         self.by_name.contains_key(&name.digest)
-    }
-    pub fn challenge_theorem(&self, name: &ExportName) -> Result<(Hex, Hex)> {
-        let ai = self.theorem(name.digest)?;
-        Ok((ai.address.into(), ai.info.into()))
-    }
-    pub fn permitted_axiom(&self, name: &ExportName) -> Result<Hex> {
-        Ok(self.axiom(name.digest)?.into())
     }
     pub fn axiom_label(&self, address: Hex) -> Option<String> {
         let mut resolver = Resolver::new(self);
@@ -401,7 +387,7 @@ mod tests {
     #[test]
     fn mutually_dependent_statements_and_proofs_are_rejected() -> Result<()> {
         for (ty_a, ty_b, expected) in [
-            (1, 2, r#"cyclic declaration address at "B""#),
+            (1, 2, r#"cyclic declaration address at "A""#),
             (0, 0, r#"cyclic proof dependency at "A""#),
         ] {
             let text = format!(
@@ -424,6 +410,31 @@ mod tests {
         }
         Ok(())
     }
+    #[test]
+    fn a_constructor_that_mentions_itself_is_cyclic() -> Result<()> {
+        let export = Export::read(
+            r#"{"meta":{"format":{"version":"3.1.0"}}}
+{"in":1,"str":{"pre":0,"str":"T"}}
+{"in":2,"str":{"pre":1,"str":"mk"}}
+{"in":3,"str":{"pre":1,"str":"rec"}}
+{"ie":0,"sort":0}
+{"ie":1,"const":{"name":2,"us":[]}}
+{"inductive":{"types":[{"name":1,"levelParams":[],"type":0,"numParams":0,"numIndices":0,"all":[1],"ctors":[2],"numNested":0,"isRec":false,"isUnsafe":false}],"ctors":[{"name":2,"levelParams":[],"type":1,"induct":1,"cidx":0,"numParams":0,"numFields":0,"isUnsafe":false}],"recs":[{"name":3,"levelParams":[],"type":0,"numParams":0,"numIndices":0,"numMotives":1,"numMinors":1,"rules":[{"ctor":2,"nfields":0,"rhs":0}],"k":false,"all":[1],"isUnsafe":false}]}}"#
+                .as_bytes(),
+        )?;
+        for name in ["T", "T.mk", "T.rec"] {
+            let err = DeclarationIndex::new(&export)
+                .hash(&name.parse()?)
+                .err()
+                .unwrap();
+            assert!(
+                format!("{err:#}").contains("cyclic declaration address"),
+                "{err:#}"
+            );
+        }
+        Ok(())
+    }
+
     #[test]
     fn opaque_value_contributes_to_address_and_axioms() -> Result<()> {
         let data = include_str!("../../../../tests/lean/PhaseA.ndjson").replace(

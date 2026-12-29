@@ -279,7 +279,7 @@ The trusted base includes the rule catalog and its DSL compiler, the hand-writte
 hashing AIRs, the link and join AIRs, stark-backend's verifier, OpenVM's recursion circuit
 and Poseidon2. L uses the continuations crate’s `VerifierPvsAir`. L, J0 and J use its
 `UnsetPvsAir`. For statement binding, the native verifier trusts `vlean-export` to parse and validate export
-records with `serde_json`’s `arbitrary_precision` and `raw_value` features, `vlean-hash` for the encodings and hashes, and `vlean-verify` to bind the exported
+records, with its reader for the spelling lean4export prints and `serde_json`’s `arbitrary_precision` and `raw_value` features for any other, `vlean-hash` for the encodings and hashes, and `vlean-verify` to bind the exported
 statement, its axiom bound and the accepted before tree to the authenticated public roots.
 Proof verification uses `vlean-join` and the STARK configuration in `vlean-circuit`. The verifier embeds its
 verifying keys, `crates/vlean-join/src/verifying_keys.bin`. The test `embedded_keys_match_the_circuits`
