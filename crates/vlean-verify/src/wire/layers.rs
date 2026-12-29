@@ -281,8 +281,10 @@ pub fn open_for_output(
                 else {
                     unreachable!()
                 };
-                let name = ExportName::from_display(name, declaration_name(decl))
-                    .ok_or_else(|| eyre::eyre!("cannot spell the name of {selector}"))?;
+                let name =
+                    ExportName::from_display(name, declaration_name(decl)).ok_or_else(|| {
+                        eyre::eyre!("cannot open {selector}: its label {name:?} is not its name")
+                    })?;
                 let mut path = d.layout.path(node);
                 for (_, ancestor) in layers.layers[..i].iter().rev() {
                     path.extend(ancestor.layout.path(ancestor.layout.base.unwrap()))
