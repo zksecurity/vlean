@@ -529,7 +529,6 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     };
     let mut recovery = Recovery::default();
     let mut streamed = None;
-    let mut publication_keys = None;
     let recover_path = work.join("recovery.json");
     let pending = (same && partial && !pinned && output.is_some())
         .then(|| read::<PendingRecovery>(&recover_path).ok())
@@ -552,14 +551,12 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 } else {
                     "plan"
                 };
-                streamed = Some(scopes.schedule(
-                    None,
-                    Some((stage, &mut publication_keys)),
-                    budget,
-                    partial,
-                    timings,
-                    || save_state(&recovery),
-                )?);
+                streamed =
+                    Some(
+                        scopes.schedule(None, Some(stage), budget, partial, timings, || {
+                            save_state(&recovery)
+                        })?,
+                    );
             } else {
                 scopes.launch("plan", 0, scopes.recording_mib()?, None, None)?;
                 timings.add("plan", stage_start);
@@ -673,7 +670,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 )?;
                 streamed = Some(scopes.schedule(
                     None,
-                    Some(("recover-plan", &mut publication_keys)),
+                    Some("recover-plan"),
                     budget,
                     partial,
                     timings,
@@ -699,9 +696,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 .checked_sub(1)
                 .ok_or_else(|| eyre::eyre!("missing root Join"))?;
             let proof = fs::read(work.join("joins").join(format!("{root}.proof")))?;
-            let verifier = publication_keys
-                .take()
-                .unwrap_or_else(vlean_verify::Verifier::local)?;
+            let verifier = vlean_verify::Verifier::local()?;
             let doc = publication::checked_publication(&p.manifest, &proof, &export, &verifier)?;
             scopes.check_interrupted()?;
             pipeline::publish(&work.join("final.proof"), |w| Ok(w.write_all(&proof)?))?;
