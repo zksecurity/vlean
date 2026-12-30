@@ -573,6 +573,7 @@ fn check_resume(run: PathBuf) -> Result<()> {
         executable.as_raw_fd()
     ));
     let scope = Command::new("systemd-run")
+        .args(support::manager()?)
         .args([
             "--scope",
             "-q",

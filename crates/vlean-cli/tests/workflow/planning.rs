@@ -1395,9 +1395,10 @@ exit 5
                 };
                 assert_eq!(status.code(), Some(1));
                 assert!(fs::read_to_string(diagnostics)?.contains("proof run interrupted"));
+                let manager = support::manager()?.map_or(String::new(), |user| format!("{user} "));
                 assert_eq!(
                     fs::read_to_string(stop)?,
-                    format!("stop --no-ask-password -- {unit}\nreaped\n")
+                    format!("{manager}stop --no-ask-password -- {unit}\nreaped\n")
                 );
                 fs::File::open(dir.join(command).join("run.lock"))?.try_lock()?;
                 Ok(())
