@@ -2715,7 +2715,6 @@ dependencies = [
 name = "vlean-hash"
 version = "0.0.0"
 dependencies = [
- "num-bigint",
  "p3-baby-bear",
  "p3-field",
  "p3-symmetric",

@@ -56,7 +56,7 @@ impl std::str::FromStr for ExportName {
                         part == "0" || !part.starts_with('0'),
                         "leading zero in numeric name component {part:?}"
                     );
-                    digest = h::name_num(&digest, part)?;
+                    digest = numeral::name_num(&digest, part)?;
                     components.push(part.to_owned());
                     shortest.iter_mut().for_each(|s| s.push(part.to_owned()));
                 } else {
@@ -157,7 +157,7 @@ impl ExportName {
             }
             *budget = budget.checked_sub(COMPONENT + part.len())?;
             let (name, spelled) = if is_number {
-                (h::name_num(&top.before, part), Some(part.to_owned()))
+                (numeral::name_num(&top.before, part), Some(part.to_owned()))
             } else {
                 (h::name_str(&top.before, part), shortest_component(part))
             };

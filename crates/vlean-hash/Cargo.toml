@@ -10,7 +10,6 @@ publish.workspace = true
 setup-trace = []
 
 [dependencies]
-num-bigint.workspace = true
 p3-baby-bear = { workspace = true }
 p3-field = { workspace = true }
 p3-symmetric = { workspace = true }
