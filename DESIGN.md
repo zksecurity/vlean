@@ -2842,13 +2842,13 @@ commands sync the staged file before atomically replacing the file named by `-o`
 Repeatable `--base FILE` supplies a subtree source to any command that reads a layout, including references inside `--initial`. See “Layers and openings”
 below.
 
-#### Wire format (version 1)
+#### Wire format
 
 Publication (`.vlean`), claim (`.vclaim`) and declaration list (conventional suffix `.vlist`) share the reader
 and writer in the `vlean-verify` library. Dispatch on the header, independent of filename. Each line is one
 UTF-8 JSON object, terminated by LF. JSON whitespace and field order are free; digests commit to parsed values. Reject a byte order mark and CR before LF. The first is
-`{"k":"header","format":"vlean","version":1,"hash_version":6,"kind":K,"before":P,"after":R}`, where K is
-`"publication"`, `"claim"` or `"list"`. P and R are accumulator digests. Every digest is a string of 64
+`{"k":"header","format":"vlean","version":V,"hash_version":6,"kind":K,"before":P,"after":R}`, where K is
+`"publication"`, `"claim"` or `"list"`. V is 2 for a claim and 1 for the others. P and R are accumulator digests. Every digest is a string of 64
 lowercase hex digits: elements 0 through 7, each as eight big-endian hex digits with value below 2013265921.
 Integers use decimal digits only, without sign, fraction or exponent. IDs are unsigned 64-bit integers.
 Versions and tags take only the specified values, declaration header fields are below 2^30, and direction is 0 or 1. The remaining records have precisely the following fields.
@@ -2860,7 +2860,7 @@ Versions and tags take only the specified values, declaration header fields are 
 | `empty` | none | Push E. |
 | `base` | `root` | Push the referenced after root. |
 | `node` | none | Pop right, then left. Push node(left,right). |
-| `opening` | `address,info,decl,set,path` | One opened leaf with its local set ID and bottom-up path. |
+| `opening` | `name,address,info,decl,set,path` | One opened leaf with its exact name, local set ID and bottom-up path. |
 | `proof` | `codec,data` | Exactly one final join proof. |
 
 `decl` is a pair of outer hash preimages, address first, then interface. Each is `[tag,fields,payload]`, with arrays of
@@ -2870,8 +2870,13 @@ fields (including type and universe count where shared), and recompute both dige
 `address` and `info`. Tag 54 takes [role,i,j]: roles 0 (inductive) and 2 (recursor) require j = 0, while
 role 1 (constructor) takes its constructor index j. The info tags are respectively 68, 70 and 69. This distinguishes
 declaration leaves from section 8.14 judgment cores even in an assumption file. Digest-valued operands commit to
-the user's interpretation of types, blocks and other dependencies. The display name is a lookup hint. It
+the user's interpretation of types, blocks and other dependencies. A leaf's display name is a lookup hint. It
 supplies no evidence of their identity or soundness.
+
+An opening's name is exact, and its digest must be the name digest in `decl`. Dots separate the components. A numeric
+component is a decimal numeral. A string component stands in « » only if it is empty, contains a dot or consists of ASCII
+digits, so `Foo.bar.1` ends in a number and `Foo.bar.«1»` in a string. Any other spelling is rejected. A name with « or »
+in a component has no spelling and cannot be opened.
 
 A set definition precedes its first use. Axiom addresses strictly increase in limb order. Recompute the section
 6.4 set digest. Reject two definitions with equal axiom lists, unused definitions and dangling IDs. Each path step is
@@ -2924,9 +2929,9 @@ copies those exact bytes. In publication, claim and list order:
 ```
 
 ```jsonl
-{"k":"header","format":"vlean","version":1,"hash_version":6,"kind":"claim","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":2,"hash_version":6,"kind":"claim","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
-{"k":"opening","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0,"path":[]}
+{"k":"opening","name":"baseP","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0,"path":[]}
 {"k":"proof","codec":"openvm-stark-v1","data":"B"}
 ```
 

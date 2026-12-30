@@ -263,21 +263,26 @@ pub fn open_for_output(
             }
             if let Some((idx, node, _)) = found {
                 let Record::Leaf {
+                    name,
                     address,
                     info,
                     decl,
                     set,
-                    ..
                 } = &d.records[idx]
                 else {
                     unreachable!()
                 };
+                let name =
+                    ExportName::from_display(name, declaration_name(decl)).ok_or_else(|| {
+                        eyre::eyre!("cannot open {selector}: its label {name:?} is not its name")
+                    })?;
                 let mut path = d.layout.path(node);
                 for (_, ancestor) in layers.layers[..i].iter().rev() {
                     path.extend(ancestor.layout.path(ancestor.layout.base.unwrap()))
                 }
                 let set = sets.intern(d.axioms(*set), &mut records);
                 records.push(Record::Opening {
+                    name: name.shortest().to_owned(),
                     address: *address,
                     info: *info,
                     decl: decl.clone(),
@@ -677,6 +682,7 @@ mod tests {
         let expected = index.hash(&"Nat.rec".parse()?)?;
         let mut decl = index.opening("Nat.rec", expected.address, expected.info)?;
         let opening = |decl: Declaration, info| Record::Opening {
+            name: "Nat.rec".into(),
             address: expected.address,
             info,
             decl,

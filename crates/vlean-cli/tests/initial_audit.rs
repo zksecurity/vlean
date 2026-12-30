@@ -43,9 +43,10 @@ fn leaf(decl: &Declaration) -> Result<h::Digest> {
     )))
 }
 
-fn opening(decl: &Declaration) -> Result<Record> {
+fn opening(name: &str, decl: &Declaration) -> Result<Record> {
     let (address, info) = interface(decl)?;
     Ok(Record::Opening {
+        name: name.into(),
         address,
         info,
         decl: decl.clone(),
@@ -88,7 +89,7 @@ fn list_and_claim(dir: &Path, leaves: &[(&str, Declaration)]) -> Result<Vec<Hex>
     Document::from_records(vec![
         Record::header(Kind::Claim, root, Hex::from(leaf(&leaves[0].1)?)),
         set,
-        opening(&leaves[0].1)?,
+        opening(leaves[0].0, &leaves[0].1)?,
         Record::proof(b"verification must reject before decoding the proof"),
     ])?
     .save(&dir.join("assumed.vclaim"))?;
@@ -311,14 +312,14 @@ fn comparator_requires_the_target_opening_before_reading_the_proof() -> Result<(
             path.with_file_name("PhaseA.comparator.json"),
             dir.join("comparator.json"),
         )?;
-        let claim = |decl: &Declaration| -> Result<(i32, String, String)> {
+        let claim = |name: &str, decl: &Declaration| -> Result<(i32, String, String)> {
             Document::from_records(vec![
                 Record::header(Kind::Claim, Hex::empty(), Hex::from(leaf(decl)?)),
                 Record::Set {
                     id: 0,
                     axioms: vec![],
                 },
-                opening(decl)?,
+                opening(name, decl)?,
                 Record::proof(b"not a proof"),
             ])?
             .save(&dir.join("c.vclaim"))?;
@@ -333,7 +334,7 @@ fn comparator_requires_the_target_opening_before_reading_the_proof() -> Result<(
                 ],
             )
         };
-        let (code, stdout, stderr) = claim(&theorem("somethingElse")?)?;
+        let (code, stdout, stderr) = claim("somethingElse", &theorem("somethingElse")?)?;
         assert_eq!((code, stdout.as_str()), (1, "Result: rejected\n"));
         assert!(
             stderr.contains(&format!(
@@ -342,7 +343,7 @@ fn comparator_requires_the_target_opening_before_reading_the_proof() -> Result<(
             )),
             "{stderr}"
         );
-        let (code, stdout, stderr) = claim(&genuine)?;
+        let (code, stdout, stderr) = claim("useAxiom", &genuine)?;
         assert_eq!((code, stdout.as_str()), (1, "Result: rejected\n"));
         assert!(stderr.contains("c.vclaim\" proof line 4"), "{stderr}");
         Ok(())
