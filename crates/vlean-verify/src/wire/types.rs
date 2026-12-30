@@ -103,7 +103,8 @@ pub(crate) fn interface([a, i]: &Declaration) -> Result<(Hex, Hex)> {
 }
 
 /// Recover the name committed by a validated declaration preimage.
-pub(super) fn declaration_name([address, info]: &Declaration) -> h::Digest {
+/// The digest of the name in a declaration's preimages.
+pub fn declaration_name([address, info]: &Declaration) -> h::Digest {
     match address.0 {
         h::tag::ADDR_MEMBER => info.2[0].digest(),
         h::tag::ADDR_QUOT => h::quotient::package().members[address.1[0] as usize].name,
@@ -177,6 +178,14 @@ impl Record {
             before,
             after,
         }
+    }
+    /// The bytes of a proof record.
+    pub fn proof_bytes(&self) -> Result<Vec<u8>> {
+        let Self::Proof { codec, data } = self else {
+            bail!("expected a proof record");
+        };
+        ensure!(codec == CODEC, "unknown proof codec");
+        Ok(STANDARD.decode(data)?)
     }
     pub fn proof(bytes: &[u8]) -> Self {
         Self::Proof {

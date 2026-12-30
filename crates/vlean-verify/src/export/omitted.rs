@@ -38,9 +38,19 @@ impl Export {
             .collect()
     }
 
-    /// The axioms that `initial` records for each omitted theorem, by line, as name indices of
-    /// this export.
-    pub fn omitted_axioms(&self, initial: &Document) -> Result<HashMap<usize, Vec<u32>>> {
+    /// The digests of the names this export declares.
+    pub fn declared_names(&self) -> impl Iterator<Item = crate::Words> + '_ {
+        self.by_name.keys().map(h::to_u32s)
+    }
+
+    /// The axioms that the initial tree records for each omitted theorem, by line, as name indices
+    /// of this export. `entries` are its entries under the export's names: address, info and
+    /// axioms. `complete` reads the whole tree, to explain a theorem it lacks.
+    pub fn omitted_axioms(
+        &self,
+        entries: impl IntoIterator<Item = (Hex, Hex, Vec<Hex>)>,
+        complete: impl FnOnce() -> Result<Document>,
+    ) -> Result<HashMap<usize, Vec<u32>>> {
         let omitted = self.omitted_theorems()?;
         if omitted.is_empty() {
             return Ok(HashMap::new());
@@ -49,51 +59,24 @@ impl Export {
             .iter()
             .map(|t| ((t.address, t.info), BTreeSet::new()))
             .collect();
-        let spellings: HashSet<_> = omitted.iter().map(|t| t.spelling.as_str()).collect();
-        let statements: HashSet<_> = omitted.iter().map(|t| t.info).collect();
-        let mut other_statements = HashSet::new();
-        // Theorems with an omitted statement and another name. The info leaves the name out.
-        let mut other_names = HashMap::new();
-        for record in initial.records() {
-            let Wire::Leaf {
-                name,
-                address,
-                info,
-                decl,
-                set,
-            } = record
-            else {
-                continue;
-            };
-            if let Some(sets) = bounds.get_mut(&(*address, *info)) {
-                sets.insert(initial.axioms(*set).to_vec());
-            } else if spellings.contains(name.as_str()) {
-                other_statements.insert(name.as_str());
-            } else if decl[0].0 == h::tag::ADDR_THM && statements.contains(info) {
-                other_names.insert(*info, name.as_str());
+        for (address, info, axioms) in entries {
+            if let Some(sets) = bounds.get_mut(&(address, info)) {
+                sets.insert(axioms);
             }
+        }
+        if let Some(t) = omitted
+            .iter()
+            .find(|t| bounds[&(t.address, t.info)].is_empty())
+        {
+            return Err(t.lacking(&complete()?));
         }
         let axioms = self.axioms_by_address()?;
         omitted
             .iter()
             .map(|t| {
-                let sets = &bounds[&(t.address, t.info)];
-                let least = least(sets).ok_or_else(|| {
-                    let reason = if !sets.is_empty() {
-                        "has it with several sets of axioms, none of which is contained in all others"
-                    } else if let Some(name) = other_names.get(&t.info) {
-                        return eyre!(
-                            "the initial tree does not contain {:?}, whose proof the export leaves out, but it proves the same statement as {name:?}. If the theorem was renamed, export {name:?} without a proof and prove {:?} from it",
-                            t.spelling,
-                            t.spelling
-                        );
-                    } else if other_statements.contains(t.spelling.as_str()) {
-                        "proves another statement under this name"
-                    } else {
-                        "does not contain it"
-                    };
+                let least = least(&bounds[&(t.address, t.info)]).ok_or_else(|| {
                     eyre!(
-                        "the export leaves out the proof of {:?} ({}), and the initial tree {reason}",
+                        "the export leaves out the proof of {:?} ({}), and the initial tree has it with several sets of axioms, none of which is contained in all others",
                         t.spelling,
                         t.address
                     )
@@ -127,6 +110,37 @@ impl Export {
             }
         }
         Ok(found)
+    }
+}
+
+impl OmittedTheorem {
+    /// Why a complete initial tree cannot supply this theorem.
+    fn lacking(&self, initial: &Document) -> eyre::Report {
+        let Self {
+            spelling, address, ..
+        } = self;
+        let mut same_name = false;
+        for record in initial.records() {
+            let Wire::Leaf {
+                name, info, decl, ..
+            } = record
+            else {
+                continue;
+            };
+            // The info of a theorem is its statement without its name.
+            if decl[0].0 == h::tag::ADDR_THM && *info == self.info {
+                return eyre!(
+                    "the initial tree does not contain {spelling:?}, whose proof the export leaves out, but it proves the same statement as {name:?}. If the theorem was renamed, export {name:?} without a proof and prove {spelling:?} from it"
+                );
+            }
+            same_name |= name == spelling;
+        }
+        let reason = if same_name {
+            "proves another statement under this name"
+        } else {
+            "does not contain it"
+        };
+        eyre!("the export leaves out the proof of {spelling:?} ({address}), and the initial tree {reason}")
     }
 }
 
@@ -185,6 +199,20 @@ mod tests {
         Document::from_records(records)
     }
 
+    fn bounds(export: &Export, initial: Document) -> Result<HashMap<usize, Vec<u32>>> {
+        let entries: Vec<_> = initial
+            .records()
+            .iter()
+            .filter_map(|record| match record {
+                Wire::Leaf {
+                    address, info, set, ..
+                } => Some((*address, *info, initial.axioms(*set).to_vec())),
+                _ => None,
+            })
+            .collect();
+        export.omitted_axioms(entries, || Ok(initial))
+    }
+
     #[test]
     fn an_omitted_proof_takes_the_least_axioms_of_the_initial_tree() -> Result<()> {
         let full = Export::read(PHASE_A.as_bytes())?;
@@ -199,7 +227,7 @@ mod tests {
         assert_eq!(theorem.address, address(&full, "useAxiom"));
 
         let axioms = |sets: &[Vec<Hex>]| -> Result<usize> {
-            let found = export.omitted_axioms(&initial(&full, "useAxiom", sets)?)?;
+            let found = bounds(&export, initial(&full, "useAxiom", sets)?)?;
             Ok(found[&theorem.line].len())
         };
         assert_eq!(axioms(std::slice::from_ref(&both))?, 2);
@@ -220,21 +248,21 @@ mod tests {
             Wire::header(Kind::List, Hex::empty(), Hex::empty()),
             Wire::Empty {},
         ])?;
-        let err = export.omitted_axioms(&empty).unwrap_err().to_string();
+        let err = bounds(&export, empty).unwrap_err().to_string();
         assert!(err.contains("does not contain it"), "{err}");
         // The theorem under another name.
         let renamed = PHASE_A.replace(r#""str":"useAxiom""#, r#""str":"moved""#);
         assert_ne!(renamed, PHASE_A);
         let renamed = Export::read(renamed.replace(r#","value":19"#, "").as_bytes())?;
         let tree = initial(&full, "useAxiom", &[vec![]])?;
-        let err = renamed.omitted_axioms(&tree).unwrap_err().to_string();
+        let err = bounds(&renamed, tree).unwrap_err().to_string();
         assert!(
             err.contains(r#"proves the same statement as "useAxiom""#),
             "{err}"
         );
         // Another theorem under the same display name.
         let other = initial(&full, "idProof", &[vec![]])?;
-        let err = export.omitted_axioms(&other).unwrap_err().to_string();
+        let err = bounds(&export, other).unwrap_err().to_string();
         assert!(err.contains("proves another statement"), "{err}");
         Ok(())
     }

@@ -348,3 +348,116 @@ fn comparator_requires_the_target_opening_before_reading_the_proof() -> Result<(
         Ok(())
     })
 }
+
+/// A layer that refers to `base` and adds `decl`. The files hold no usable proof.
+fn on_base(kind: Kind, base: h::Digest, decl: &Declaration) -> Result<(Document, Hex)> {
+    let (address, info) = interface(decl)?;
+    let root = Hex::from(h::node(&base, &leaf(decl)?));
+    let mut records = vec![
+        Record::header(kind, Hex::empty(), root),
+        Record::Base { root: base.into() },
+        Record::Set {
+            id: 0,
+            axioms: vec![],
+        },
+        Record::Leaf {
+            name: "useAxiom".into(),
+            address,
+            info,
+            decl: decl.clone(),
+            set: 0,
+        },
+        Record::Node {},
+    ];
+    if kind == Kind::Publication {
+        records.push(Record::proof(b"not a proof"));
+    }
+    Ok((Document::from_records(records)?, address))
+}
+
+/// Entries of a base count as assumptions like those of the file that refers to it. Neither
+/// verification mode accepts a base it cannot read.
+#[test]
+fn both_verification_modes_visit_every_entry_of_a_base() -> Result<()> {
+    support::in_scratch(|dir| {
+        let (path, export) = phase()?;
+        let export_path = path.to_str().unwrap();
+        let mut index = vlean_verify::DeclarationIndex::new(&export);
+        let theorem = index.hash(&"useAxiom".parse()?)?;
+        let theorem = index.opening("useAxiom", theorem.address, theorem.info)?;
+        let good = index.hash(&"polyId".parse()?)?;
+        let good = index.opening("polyId", good.address, good.info)?;
+        let mut bad = good.clone();
+        let other = Hex::from(h::expr_sort(&h::level_zero()));
+        bad[0].2[2] = other;
+        bad[1].2[1] = other;
+        for (base, usable) in [(good, true), (bad, false)] {
+            list_and_claim(&dir, &[("polyId", base.clone())])?;
+            fs::rename(dir.join("assumed.vlist"), dir.join("base.vlist"))?;
+            let (list, address) = on_base(Kind::List, leaf(&base)?, &theorem)?;
+            list.save(&dir.join("assumed.vlist"))?;
+            let publication = on_base(Kind::Publication, leaf(&base)?, &theorem)?.0;
+            let step = (1, Hex::from(leaf(&base)?));
+            let claim = |before| -> Result<()> {
+                let mut opening = opening(&theorem)?;
+                if let Record::Opening { path, .. } = &mut opening {
+                    path.push(step);
+                }
+                Document::from_records(vec![
+                    Record::header(Kind::Claim, before, list.after),
+                    Record::Set {
+                        id: 0,
+                        axioms: vec![],
+                    },
+                    opening,
+                    Record::proof(b"not a proof"),
+                ])?
+                .save(&dir.join("assumed.vclaim"))
+            };
+
+            claim(list.after)?;
+            for extra in [&[][..], &["--allow-unresolved-initial"]] {
+                let mut args = vec!["--export", export_path];
+                args.extend(extra);
+                let (code, _, stderr) = verify(&dir, &address, &args)?;
+                assert_eq!(code, 1);
+                let expected = if usable { PREMISE } else { MISMATCH };
+                assert!(stderr.contains(expected), "{stderr}");
+            }
+
+            claim(Hex::empty())?;
+            publication.save(&dir.join("strict.vlean"))?;
+            let requested = address.to_string();
+            let strict = |dir: &Path| {
+                run_cli(
+                    dir,
+                    &[
+                        "verify",
+                        "assumed.vclaim",
+                        "--strict-publication",
+                        "strict.vlean",
+                        "--export",
+                        export_path,
+                        "--address",
+                        &requested,
+                        "--no-axioms",
+                    ],
+                )
+            };
+            let (code, _, stderr) = strict(&dir)?;
+            assert_eq!(code, 1);
+            // Every entry is right, so the check gets as far as the proof.
+            let mismatch = stderr.contains("publication declaration interface mismatch");
+            assert_eq!(mismatch, !usable, "{stderr}");
+            assert_eq!(stderr.contains("proof line"), usable, "{stderr}");
+
+            fs::remove_file(dir.join("base.vlist"))?;
+            let (code, _, stderr) = strict(&dir)?;
+            assert!(code == 1 && stderr.contains("unresolved base"), "{stderr}");
+            claim(list.after)?;
+            let (code, _, stderr) = verify(&dir, &address, &[])?;
+            assert!(code == 1 && stderr.contains("unresolved base"), "{stderr}");
+        }
+        Ok(())
+    })
+}

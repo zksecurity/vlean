@@ -296,7 +296,7 @@ fn initial_publication_checks_framing_without_decoding_backend_proofs() -> Resul
         ("", false),
     ] {
         let input = std::io::Cursor::new(format!("{first}{tail}"));
-        assert_eq!(Document::read_initial(input).is_ok(), valid);
+        assert_eq!(Document::read_layout(input).is_ok(), valid);
     }
     Ok(())
 }

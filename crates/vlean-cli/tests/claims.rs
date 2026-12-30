@@ -212,7 +212,11 @@ fn another_axiom_bound_in_the_initial_tree_replans_the_same_export() -> Result<(
                 &format!("plan omitted.ndjson --initial {name} --work-dir final.work"),
                 0,
             )?;
-            let planned = leaves(&dir.join("final.work/after.vlist"))?;
+            // The plan refers to its base.
+            let plan = dir.join("final.work/after.vlist");
+            assert!(!leaves(&plan)?.iter().any(|(name, _)| name == "useAxiom"));
+            expanded_list(&plan, &[dir.join(name)])?.save(&dir.join("planned.vlist"))?;
+            let planned = leaves(&dir.join("planned.vlist"))?;
             let bound = planned.iter().find(|(name, _)| name == "final").unwrap().1;
             assert_eq!(bound, if both { 2 } else { 1 }, "{name}: {planned:?}");
             assert_eq!(

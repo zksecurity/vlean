@@ -5,6 +5,7 @@
 //! that E by the claims before it gives `node(node(Y1, Y2), Y3)` and so on. The last claim's shape
 //! also reserves an E on the left of everything, which the library replaces.
 use crate::{
+    base::Proven,
     pipeline::{levels, lock_run, proof, publish, Scopes},
     rearrange::{Scratch, WitnessItem},
     timing::Job,
@@ -44,19 +45,24 @@ struct ClaimRecipe {
     earlier: Vec<Step>,
 }
 
-fn load(path: &Path, kind: Kind, verifier: &Verifier) -> Result<Document> {
-    let doc = Document::load(path)?;
+fn from_empty(path: &Path, before: Hex) -> Result<()> {
     ensure!(
-        doc.kind == kind,
-        "{}: expected {kind}, found {}",
-        path.display(),
-        doc.kind
-    );
-    ensure!(
-        doc.before == Hex::empty(),
+        before == Hex::empty(),
         "{}: expected a proof from the empty tree",
         path.display()
     );
+    Ok(())
+}
+
+fn load_claim(path: &Path, verifier: &Verifier) -> Result<Document> {
+    let doc = Document::load(path)?;
+    ensure!(
+        doc.kind == Kind::Claim,
+        "{}: expected claim, found {}",
+        path.display(),
+        doc.kind
+    );
+    from_empty(path, doc.before)?;
     verifier
         .authenticate(&doc)
         .wrap_err_with(|| format!("authenticate {}", path.display()))?;
@@ -81,8 +87,8 @@ pub fn attach(
     }
     .validate()?;
     let verifier = Verifier::local()?;
-    let base = load(library, Kind::Publication, &verifier)?;
-    let base = wire::protect_bases(library, base, bases, output)?;
+    let base = Proven::load_protected(library, bases, output, &verifier)?;
+    from_empty(library, base.before)?;
     let omitted = Export::read(std::io::BufReader::new(wire::open_input(export)?))
         .wrap_err_with(|| format!("read {}", export.display()))?
         .omitted_theorems()?;
@@ -104,7 +110,7 @@ pub fn attach(
     let mut proofs = Vec::new();
     let mut attached: Option<h::Digest> = None;
     for (i, path) in claims.iter().enumerate() {
-        let claim = load(path, Kind::Claim, &verifier)?;
+        let claim = load_claim(path, &verifier)?;
         let mut leaves = Vec::new();
         let mut renamed = None;
         for opening in claim.openings() {
@@ -207,7 +213,7 @@ pub fn attach(
     let run = scratch.path();
     let lock = lock_run(run)?;
     let store = |name: &str, bytes: &[u8]| publish(&run.join(name), |w| Ok(w.write_all(bytes)?));
-    store("library.proof", base.proof_bytes()?)?;
+    store("library.proof", &base.proof)?;
     drop(base);
     for (i, bytes) in proofs.iter().enumerate() {
         store(&format!("claim-{i}.proof"), bytes)?;
