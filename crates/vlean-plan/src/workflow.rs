@@ -13,7 +13,7 @@ use std::time::Instant;
 use std::{
     collections::HashMap,
     fs,
-    io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
+    io::{self, BufReader, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
 };
 use vlean_hash as h;
@@ -135,8 +135,7 @@ impl io::Read for ExportInput {
     }
 }
 
-/// Copy an export and add to each omitted theorem the axioms it has in the initial tree. Workers
-/// compute the axioms of its dependents from them.
+/// Copy an export and name the axioms that its omitted theorems have in the initial tree.
 fn write_with_axioms(
     input: &Path,
     omitted: &HashMap<usize, Vec<u32>>,
@@ -148,18 +147,7 @@ fn write_with_axioms(
         hash: Sha256::new(),
     };
     pipeline::publish(output, |w| {
-        for (i, line) in BufReader::new(&mut source).lines().enumerate() {
-            let line = line?;
-            match omitted.get(&(i + 1)) {
-                None => writeln!(w, "{line}")?,
-                Some(axioms) => {
-                    let (_, mut row) = vlean_import::parse_record(&line)?;
-                    row["thm"]["axioms"] = serde_json::json!(axioms);
-                    writeln!(w, "{row}")?;
-                }
-            }
-        }
-        Ok(())
+        vlean_verify::write_with_axioms(BufReader::new(&mut source), omitted, w)
     })?;
     ensure!(
         format!("{:x}", source.hash.finalize()) == expected,

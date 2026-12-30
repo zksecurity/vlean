@@ -1,12 +1,20 @@
 //! Plan a recorded export for the GPU prover, and publish its final proof.
 use eyre::{eyre, Result, WrapErr};
-use std::{collections::BTreeMap, ffi::OsString, path::Path, process::ExitCode};
-use vlean_gpu_plan::{plan, publish, Budget, STACK};
+use std::{
+    collections::BTreeMap,
+    ffi::OsString,
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
+use vlean_gpu_plan::{plan, prepare, publish, Budget, STACK};
 
 const USAGE: &str = "usage:
+  vlean-gpu-plan prepare EXPORT.ndjson FROM.vlean DIR [BASE.vlean]...
   vlean-gpu-plan plan --registry G.vreg --export E.ndjson --output DIR [--device-mib N] [--host-mib N]
   vlean-gpu-plan publish --plan DIR --export E.ndjson --output OUT.vlean
 
+prepare  write to a new directory what proves the rest of the export on top of FROM: the export, the
+         whole initial tree and the units to record. The BASE files hold the layers below FROM
 plan     cut the registry into the largest batches that fit the budgets and write a new directory
          (defaults: --device-mib 29696, --host-mib 57344)
 publish  verify the final proof in DIR and write the publication";
@@ -39,6 +47,13 @@ type Command = Box<dyn FnOnce() -> Result<()> + Send>;
 
 fn parse(mut args: impl Iterator<Item = OsString>) -> Option<Command> {
     match args.next()?.to_str()? {
+        "prepare" => {
+            let [export, initial, dir] = [args.next()?, args.next()?, args.next()?];
+            let bases: Vec<_> = args.map(PathBuf::from).collect();
+            Some(Box::new(move || {
+                prepare(export.as_ref(), initial.as_ref(), &bases, dir.as_ref())
+            }))
+        }
         "plan" => {
             let known = ["registry", "export", "output", "device-mib", "host-mib"];
             let flags = Flags::parse(args, &known)?;

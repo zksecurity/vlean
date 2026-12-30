@@ -61,7 +61,8 @@ For runs limited by scratch space, place `--no-certificates` before `--reuse` an
 Set `VLEAN_GPU_INITIAL` to a complete publication proved from the empty root.
 The planner authenticates it, reconstructs the tree and checks each import
 against the current root. The base must contain its leaves directly, without
-references to other bases. A declaration counts as covered only if its address,
+references to other bases. `vlean-gpu-plan prepare` turns a publication with
+other layers below it into such a base, and writes the units to record. A declaration counts as covered only if its address,
 information digest and axiom set match. Extra declarations in the base are allowed.
 
 Record the original export with `--units FILE`, giving the increasing zero-based
@@ -249,6 +250,36 @@ reports their count as `early_links` and total time, including key setup,
 as `early_link_seconds`. The usual post-seal `job` event for a reused Link
 has `created: false`. Use `--stream --stream-links` with the smoke test
 to check this path.
+
+## Prove an extension with one command
+
+On a fresh machine with Ubuntu 24.04 or newer, an NVIDIA driver from 580 on and
+root or sudo, this installs the CUDA compiler, builds both parts, unpacks the
+[Mathlib publication](../../examples/mathlib/) and proves a small example on top
+of it.
+
+```sh
+git clone https://github.com/zksecurity/vlean && vlean/scripts/gpu/setup.sh
+```
+
+Then prove an export on top of Mathlib, or on top of any publication that goes
+on from it.
+
+```sh
+~/vlean-gpu/prove theorem.ndjson --initial ~/vlean-gpu/Mathlib.vlean \
+    --work-dir theorem.work -o theorem.vlean
+```
+
+The arguments and the result are those of `vlean prove`. Give the layers below
+the initial publication with `--base`. The installed Mathlib publication is
+found without it. The command chooses the units to record, the sizes of the
+batches and the settings of the worker from the GPU, the processors and the
+memory of the machine or container.
+
+The work does not end with the command or the connection that started it. The
+same command follows running work, or goes on from the finished recording and
+kernel proofs after a failure. `prove --stop theorem.work` ends the work. Keep
+the logs in the work directory for a diagnosis.
 
 ## Multiple devices
 

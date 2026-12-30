@@ -7,7 +7,7 @@ use crate::wire::{interface, Declaration, Hex, Preimage};
 use eyre::{bail, ensure, eyre, OptionExt, Result, WrapErr};
 use hash::Missing;
 pub use hash::{DeclarationHash, ExportName};
-pub use omitted::OmittedTheorem;
+pub use omitted::{write_with_axioms, OmittedTheorem};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::{
     collections::{HashMap, HashSet},
