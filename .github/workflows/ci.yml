@@ -93,46 +93,53 @@ jobs:
           --skip failed_candidate_write_leaves_the_plan_usable
           --skip refill_and_bisection_bound_certificate_files
 
-  formal-verification:
+  # Build independent proof trees concurrently. Only pass Lake outputs within
+  # this run so each revision builds its proofs from source.
+  prebuild:
+    strategy:
+      matrix:
+        group: [admission, witnesses]
     runs-on: ubuntu-latest
-    env:
-      CARGO_PROFILE_RELEASE_DEBUG: 0
-    # A cold build of every Spec and Proof module takes hours on a hosted runner.
     timeout-minutes: 360
     steps:
-      - name: Make room for the J0 exporter and Lean builds
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-fv
+      - run: python3 fv/verify.py --prebuild ${{ matrix.group }}
+      - name: Pack proof outputs and Lake traces
+        run: tar -I 'zstd -T0 -9' -cf ${{ matrix.group }}.tar.zst -C fv/.lake/build lib/lean/Proof ir/Proof
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fv-${{ matrix.group }}
+          path: ${{ matrix.group }}.tar.zst
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  formal-verification:
+    needs: prebuild
+    # Keep the existing check red if either prebuild fails.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      CARGO_PROFILE_RELEASE_DEBUG: 0
+    steps:
+      - name: Require both proof builds
+        run: test "${{ needs.prebuild.result }}" = success
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-fv
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
-      - uses: actions/cache/restore@v4
-        id: lean-cache
+      - uses: actions/download-artifact@v4
         with:
-          path: ~/.elan
-          key: fv-elan-toolchain-4.4.0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('fv/lean-toolchain') }}
-      - name: Install the pinned Lean toolchain
+          pattern: fv-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/proofs
+      - name: Restore proofs from this run, keeping one copy of shared dependencies
         run: |
-          toolchain=$(cat fv/lean-toolchain)
-          if [ ! -x "$HOME/.elan/bin/elan" ]; then
-            elan_dir=$(mktemp -d)
-            elan_archive=elan-x86_64-unknown-linux-gnu.tar.gz
-            curl -fsSL "https://github.com/leanprover/elan/releases/download/v4.4.0/$elan_archive" \
-              -o "$elan_dir/$elan_archive"
-            (
-              cd "$elan_dir"
-              printf '%s  %s\n' 0e8250aa2be86c7af929ade68db617af9edc8b9ccf6eaf5ece228250d0d032e2 "$elan_archive" \
-                | sha256sum --check
-              tar -xzf "$elan_archive"
-              ./elan-init -y --default-toolchain none
-            )
-          fi
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-          "$HOME/.elan/bin/elan" toolchain install "$toolchain"
-      # The quick mode builds and axiom-checks the proofs; lake comparator runs locally (fv/README.md).
+          mkdir -p fv/.lake/build
+          for group in admission witnesses; do
+            tar --zstd --skip-old-files -xf "$RUNNER_TEMP/proofs/$group.tar.zst" -C fv/.lake/build
+          done
+      # Lake rechecks the traces and builds all remaining targets before the axiom checks.
       - run: python3 fv/verify.py --quick
-      # Cache the toolchain only. Even dependency build outputs stay cold.
-      - uses: actions/cache/save@v4
-        if: always() && steps.lean-cache.outputs.cache-hit != 'true'
-        with:
-          path: ~/.elan
-          key: ${{ steps.lean-cache.outputs.cache-primary-key }}
