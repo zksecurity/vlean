@@ -39,6 +39,8 @@ mode.add_argument("--quick", action="store_true",
                        "comparison of each challenge theorem's elaborated statement with the solution's. "
                        "That comparison is not the comparator: it does not check the definitions the "
                        "statements use in an isolated environment, and there is no kernel replay")
+mode.add_argument("--prebuild", choices=["admission", "witnesses"],
+                  help="prepare independent proof modules for CI, without running verification")
 mode.add_argument("--challenge", choices=challenge_names,
                   help="run one comparator after all shared checks")
 mode.add_argument("--proof-side", action="store_true",
@@ -47,7 +49,8 @@ args = parser.parse_args()
 
 # Record the sandbox and parallelism settings so a log shows which sandbox the checks used.
 sandbox_name = os.environ.get("COMPARATOR_BWRAP", "bwrap")
-print(json.dumps({"mode": "quick" if args.quick else "proof-side" if args.proof_side else
+print(json.dumps({"mode": f"prebuild {args.prebuild}" if args.prebuild else
+                  "quick" if args.quick else "proof-side" if args.proof_side else
                   f"challenge {args.challenge}" if args.challenge else "full",
                   "COMPARATOR_BWRAP": os.environ.get("COMPARATOR_BWRAP"),
                   "sandbox": shutil.which(sandbox_name),
@@ -162,25 +165,6 @@ for relative, expected in {
 # Require reinspection if a source covered by the tagged K audit changes.
 # The separate full audit also rebuilds three instrumented copies of the key.
 subprocess.run([sys.executable, "check_k_provenance.py", "--inputs-only"], check=True)
-j0_export = ["cargo", "run", "--locked", "--release", "--quiet", "-p", "vlean-join",
-             "--example", "export_j0_vk"]
-require(subprocess.check_output(j0_export, cwd=root.parent) == Path("Proof/J0/Reference/Generated.lean").read_bytes(),
-        "J0 verifying key export differs from Proof/J0/Reference/Generated.lean")
-require(subprocess.check_output([*j0_export, "--", "--recursive"], cwd=root.parent) ==
-        Path("Proof/J/Generated.lean").read_bytes(),
-        "Recursive join export differs from Proof/J/Generated.lean")
-require(subprocess.check_output([*j0_export, "--", "--link"], cwd=root.parent) ==
-        Path("Proof/L/Generated.lean").read_bytes(),
-        "Link export differs from Proof/L/Generated.lean")
-with tempfile.TemporaryDirectory() as output:
-    subprocess.run([*j0_export, "--", "--kernel", output], cwd=root.parent, check=True)
-    kernel_files = {"Generated.lean", "CandidateSlots.lean", "LiteralInventory.md",
-                    *(f"Data{i}.lean" for i in range(16))}
-    require({path.name for path in Path(output).iterdir()} == kernel_files,
-            "Unexpected kernel key export inventory")
-    for name in sorted(kernel_files):
-        require((Path(output) / name).read_bytes() == (Path("Proof/K") / name).read_bytes(),
-                f"Kernel export differs from Proof/K/{name}")
 
 require(list(root.glob("lakefile.*")) == [root / "lakefile.toml"], "Expected only lakefile.toml")
 require(Path("lean-toolchain").read_bytes() == b"leanprover/lean4:v4.36.0\n", "Unexpected lean-toolchain")
@@ -353,6 +337,42 @@ while pending:
         if path not in e2e_inputs:
             pending.append(path)
 require(reviewed == e2e_files, f"Unused end-to-end reference files: {e2e_files - reviewed}")
+
+# These two proof trees only need Lean and con-leche. Build them on separate
+# runners before --quick, which still checks every link and builds both libraries.
+if args.prebuild:
+    if args.prebuild == "admission":
+        subprocess.run(["lake", "build", "Proof.TermAdmission.Solution"], check=True)
+    else:
+        subprocess.run(["lake", "build", "Proof.EndToEnd.Prelude.Run",
+                        "Proof.Families.NestedPublicWitnessHistories",
+                        "Proof.Families.NestedLayersWitness", "Proof.Families.NestedRoseBlockCert",
+                        "Proof.Families.NestedRoseLiteralTyping"], check=True)
+        # Keep the large Rose witness out of the parallel build.
+        subprocess.run(["lake", "build", "Proof.Families.NestedRoseLiteralPass"], check=True,
+                       env={**os.environ, "LEAN_NUM_THREADS": "1"})
+    check_checkout()
+    sys.exit(0)
+
+j0_export = ["cargo", "run", "--locked", "--release", "--quiet", "-p", "vlean-join",
+             "--example", "export_j0_vk"]
+require(subprocess.check_output(j0_export, cwd=root.parent) == Path("Proof/J0/Reference/Generated.lean").read_bytes(),
+        "J0 verifying key export differs from Proof/J0/Reference/Generated.lean")
+require(subprocess.check_output([*j0_export, "--", "--recursive"], cwd=root.parent) ==
+        Path("Proof/J/Generated.lean").read_bytes(),
+        "Recursive join export differs from Proof/J/Generated.lean")
+require(subprocess.check_output([*j0_export, "--", "--link"], cwd=root.parent) ==
+        Path("Proof/L/Generated.lean").read_bytes(),
+        "Link export differs from Proof/L/Generated.lean")
+with tempfile.TemporaryDirectory() as output:
+    subprocess.run([*j0_export, "--", "--kernel", output], cwd=root.parent, check=True)
+    kernel_files = {"Generated.lean", "CandidateSlots.lean", "LiteralInventory.md",
+                    *(f"Data{i}.lean" for i in range(16))}
+    require({path.name for path in Path(output).iterdir()} == kernel_files,
+            "Unexpected kernel key export inventory")
+    for name in sorted(kernel_files):
+        require((Path(output) / name).read_bytes() == (Path("Proof/K") / name).read_bytes(),
+                f"Kernel export differs from Proof/K/{name}")
 
 # GitHub's six-hour job limit includes the cold build of VCVio's dependencies.
 # Fetch only the upstream Mathlib closure used by its probability theory.
