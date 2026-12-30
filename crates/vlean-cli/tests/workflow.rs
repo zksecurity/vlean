@@ -1058,7 +1058,7 @@ fn selector_cases(dir: &Path, entry: &vlean_plan::Entry) -> Result<()> {
     let args = ["open", "shadow.vlean", "useAxiom", "-o", "unused"];
     let (_, err) = invoke_output(dir, &args, 1)?;
     assert!(
-        err.contains("its label \"useAxiom\" is not its name"),
+        err.contains("its label \"useAxiom\" does not tell its name"),
         "{err}"
     );
     assert!(invoke_output(
