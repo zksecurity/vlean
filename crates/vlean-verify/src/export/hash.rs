@@ -5,11 +5,15 @@ use super::*;
 pub struct ExportName {
     digest: Digest,
     spelling: String,
-    shortest: String,
+    shortest: Option<String>,
     input: String,
 }
 
-/// A string component as `ExportName` reads it back, quoted only if it has to be.
+/// What hashing a component costs the search for a name, besides its bytes.
+const COMPONENT: usize = 16;
+
+/// A string component in the spelling of openings, quoted only if it has to be. They have none for
+/// a component with guillemets.
 fn shortest_component(part: &str) -> Option<String> {
     let quoted = part.contains('.') || part.bytes().all(|c| c.is_ascii_digit());
     (!part.contains(['«', '»'])).then(|| {
@@ -27,13 +31,18 @@ impl std::str::FromStr for ExportName {
         let mut rest = input;
         let mut digest = h::name_anon();
         let mut components = Vec::new();
-        let mut shortest = Vec::new();
+        let mut shortest = Some(Vec::new());
         loop {
             if let Some(quoted) = rest.strip_prefix('«') {
                 let (part, tail) = quoted.split_once('»').ok_or_eyre("unclosed « in name")?;
                 digest = h::name_str(&digest, part)?;
                 components.push(format!("«{part}»"));
-                shortest.push(shortest_component(part).ok_or_eyre("nested « in name")?);
+                shortest = shortest
+                    .zip(shortest_component(part))
+                    .map(|(mut before, part)| {
+                        before.push(part);
+                        before
+                    });
                 rest = tail;
             } else {
                 let end = rest.find('.').unwrap_or(rest.len());
@@ -49,11 +58,11 @@ impl std::str::FromStr for ExportName {
                     );
                     digest = h::name_num(&digest, part)?;
                     components.push(part.to_owned());
-                    shortest.push(part.to_owned());
+                    shortest.iter_mut().for_each(|s| s.push(part.to_owned()));
                 } else {
                     digest = h::name_str(&digest, part)?;
                     components.push(format!("«{part}»"));
-                    shortest.push(part.to_owned());
+                    shortest.iter_mut().for_each(|s| s.push(part.to_owned()));
                 }
                 rest = &rest[end..];
             }
@@ -67,55 +76,107 @@ impl std::str::FromStr for ExportName {
         Ok(Self {
             digest,
             spelling: components.join("."),
-            shortest: shortest.join("."),
+            shortest: shortest.map(|parts| parts.join(".")),
             input: input.to_owned(),
         })
     }
 }
 
 impl ExportName {
-    /// The name with this digest among those displayed as `display`. The display joins the
-    /// components with dots, so `a.1` can be `a.1`, `a.«1»` or `«a.1»`.
+    /// The name with this digest among those that the importer displays as `display`. It joins the
+    /// components with dots, so `a.1` can be `a.1`, `a.«1»` or `«a.1»`, and it leaves out empty
+    /// components at the start.
+    ///
+    /// Only trying tells them apart, and there are exponentially many. The search tries the name
+    /// with the shortest components first, and gives up once it has hashed some multiple of the
+    /// display.
     pub(crate) fn from_display(display: &str, digest: Digest) -> Option<Self> {
-        let numeric = |part: &str| {
-            part == "0"
-                || (!part.starts_with('0')
-                    && !part.is_empty()
-                    && part.bytes().all(|c| c.is_ascii_digit()))
+        let mut budget = (1 << 14) + 32 * display.len();
+        let (mut start, mut empties) = (h::name_anon(), Vec::new());
+        loop {
+            let parts = if display.is_empty() {
+                (start == digest).then(Vec::new)
+            } else {
+                Self::partition(display, start, digest, &mut budget)
+            };
+            if let Some(parts) = parts {
+                return [empties, parts].concat().join(".").parse().ok();
+            }
+            budget = budget.checked_sub(COMPONENT)?;
+            start = h::name_str(&start, "").ok()?;
+            empties.push("«»".to_owned());
+        }
+    }
+
+    /// The components that `display` joins, the first of them not empty, which lead from `start` to
+    /// `digest`.
+    fn partition(
+        display: &str,
+        start: Digest,
+        digest: Digest,
+        budget: &mut usize,
+    ) -> Option<Vec<String>> {
+        /// Where a component starts, the digest before it, and what is tried next: the first end
+        /// from `from` on, or the same end again for a string that could be a number.
+        struct Component {
+            start: usize,
+            before: Digest,
+            from: usize,
+            as_string: bool,
+        }
+        let component = |start, before| Component {
+            start,
+            before,
+            from: start,
+            as_string: false,
         };
-        // The rest of the display, with the digest and spelling of the components before it.
-        let mut stack = vec![(display, h::name_anon(), None::<String>)];
-        while let Some((rest, prefix, before)) = stack.pop() {
-            let dots = rest.match_indices('.').map(|(i, _)| i);
-            let ends: Vec<_> = dots.chain([rest.len()]).collect();
-            // The shortest component is the likeliest, so it goes on the stack last.
-            for end in ends.into_iter().rev() {
-                let part = &rest[..end];
-                let string = h::name_str(&prefix, part)
-                    .ok()
-                    .zip(shortest_component(part));
-                let number = numeric(part)
-                    .then(|| h::name_num(&prefix, part).ok())
-                    .flatten()
-                    .zip(Some(part.to_owned()));
-                for (name, component) in string.into_iter().chain(number) {
-                    let spelling = match &before {
-                        None => component,
-                        Some(before) => format!("{before}.{component}"),
-                    };
-                    if end < rest.len() {
-                        stack.push((&rest[end + 1..], name, Some(spelling)));
-                    } else if name == digest {
-                        return spelling.parse().ok();
-                    }
-                }
+        let numeric = |part: &str| {
+            part == "0" || (!part.starts_with('0') && part.bytes().all(|c| c.is_ascii_digit()))
+        };
+        let mut stack = vec![component(0, start)];
+        let mut parts = Vec::new();
+        loop {
+            // The parts of all components but the one that is tried.
+            parts.truncate(stack.len().checked_sub(1)?);
+            let top = stack.last_mut()?;
+            if top.from > display.len() {
+                stack.pop();
+                continue;
+            }
+            let rest = &display[top.from..];
+            let end = rest.find('.').map_or(display.len(), |i| top.from + i);
+            let part = &display[top.start..end];
+            let is_number = !part.is_empty() && !top.as_string && numeric(part);
+            if is_number {
+                top.as_string = true;
+            } else {
+                (top.from, top.as_string) = (end + 1, false);
+            }
+            if end == 0 {
+                continue;
+            }
+            *budget = budget.checked_sub(COMPONENT + part.len())?;
+            let (name, spelled) = if is_number {
+                (h::name_num(&top.before, part), Some(part.to_owned()))
+            } else {
+                (h::name_str(&top.before, part), shortest_component(part))
+            };
+            let (Ok(name), Some(spelled)) = (name, spelled) else {
+                continue;
+            };
+            if end < display.len() {
+                parts.push(spelled);
+                stack.push(component(end + 1, name));
+            } else if name == digest {
+                parts.push(spelled);
+                return Some(parts);
             }
         }
-        None
     }
-    /// The spelling with quotes only where a string component would read as something else.
-    pub(crate) fn shortest(&self) -> &str {
-        &self.shortest
+    /// The spelling of openings: quotes only where a string component would read as something else.
+    /// None for a name with guillemets, which openings cannot have.
+    pub(crate) fn shortest(&self) -> Option<&str> {
+        self.shortest.as_deref()
     }
     pub(crate) fn digest(&self) -> Digest {
         self.digest
@@ -558,16 +619,89 @@ mod tests {
         }
         for shortest in ["A.1", "A.«1»", "«A.1»", "_private.M.0.f", "7", "«007».é x"] {
             let name: ExportName = shortest.parse()?;
-            assert_eq!(name.shortest(), shortest);
-            assert_eq!(name.spelling().parse::<ExportName>()?.shortest(), shortest);
-            let display = shortest.replace(['«', '»'], "");
-            let found = ExportName::from_display(&display, name.digest).unwrap();
-            assert_eq!(found.shortest(), shortest);
+            assert_eq!(name.shortest(), Some(shortest));
+            let again: ExportName = name.spelling().parse()?;
+            assert_eq!(again.shortest(), Some(shortest));
         }
-        assert!(ExportName::from_display("A.2", "A.1".parse::<ExportName>()?.digest).is_none());
+        // Guillemets are fine in a name, but not in an opening.
+        let nested: ExportName = "«A«B»".parse()?;
+        assert_eq!(nested.digest, h::name_str(&h::name_anon(), "A«B")?);
+        assert_eq!(nested.shortest(), None);
         for n in ["A.", "", "A..x", "«A", "«a»b", "x.00.y"] {
             assert!(n.parse::<ExportName>().is_err());
         }
+        Ok(())
+    }
+
+    /// The name as the importer displays it.
+    fn displayed(name: &str) -> Result<(String, Digest)> {
+        use vlean_import::NameNode;
+        let mut nodes = vec![NameNode::Anon];
+        let mut rest = name;
+        while !rest.is_empty() {
+            let before = nodes.len() as u32 - 1;
+            let (node, tail) = match rest.strip_prefix('«') {
+                Some(quoted) => {
+                    let (part, tail) = quoted.split_once('»').ok_or_eyre("unclosed")?;
+                    (NameNode::Str(before, part.into()), tail)
+                }
+                None => {
+                    let (part, tail) = rest.split_at(rest.find('.').unwrap_or(rest.len()));
+                    let digits = part.bytes().all(|c| c.is_ascii_digit());
+                    let make = if digits { NameNode::Num } else { NameNode::Str };
+                    (make(before, part.into()), tail)
+                }
+            };
+            nodes.push(node);
+            rest = tail.strip_prefix('.').unwrap_or(tail);
+        }
+        let last = nodes.len() as u32 - 1;
+        let digest = name.parse::<ExportName>()?.digest;
+        Ok((vlean_import::name_string(&nodes, last), digest))
+    }
+
+    #[test]
+    fn names_are_recovered_from_what_the_importer_displays() -> Result<()> {
+        for name in [
+            "A.1",
+            "A.«1»",
+            "«A.1»",
+            "_private.M.0.f",
+            "7",
+            "«007».é x",
+            "«».X",
+            "«».«».X.1",
+            "«»",
+            "«».«»",
+            "A.«».B",
+            "«.X»",
+            "«».«.X»",
+            "«a.b».«c.d».e",
+        ] {
+            let (display, digest) = displayed(name)?;
+            let found = ExportName::from_display(&display, digest);
+            assert_eq!(
+                found.as_ref().and_then(ExportName::shortest),
+                Some(name),
+                "{display}"
+            );
+        }
+        // Another display than the importer's, and another name.
+        let (_, digest) = displayed("«».X")?;
+        assert!(ExportName::from_display(".X", digest).is_none());
+        assert!(ExportName::from_display("A.2", displayed("A.1")?.1).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn the_search_for_a_name_ends() -> Result<()> {
+        // Components of any length are found at once when they are what the dots say.
+        let long = vec!["component"; 20_000].join(".");
+        let (display, digest) = displayed(&long)?;
+        assert!(ExportName::from_display(&display, digest).is_some());
+        // With 10,000 dots, all ways to read them would take forever.
+        let dots = vec!["1"; 10_000].join(".");
+        assert!(ExportName::from_display(&dots, h::name_anon()).is_none());
         Ok(())
     }
 

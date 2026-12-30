@@ -945,7 +945,28 @@ fn selector_cases(dir: &Path, entry: &vlean_plan::Entry) -> Result<()> {
         invoke_output(dir, &args, code)
     };
     let (_, err) = open("ambiguous.vlean", 1)?;
-    assert!(err.contains("its label \"same\" is not its name"), "{err}");
+    assert!(
+        err.contains("its label \"same\" does not tell its name"),
+        "{err}"
+    );
+    let named = |name, code| {
+        let args = [
+            "open",
+            "ambiguous.vlean",
+            &selector,
+            "--name",
+            name,
+            "-o",
+            "named.vclaim",
+        ];
+        invoke_output(dir, &args, code)
+    };
+    assert!(named("another", 1)?.1.contains("does not tell its name"));
+    named(&entry.name, 0)?;
+    assert_eq!(
+        fs::read(dir.join("named.vclaim"))?,
+        fs::read(dir.join("useAxiom.vclaim"))?
+    );
     let (stdout, _) = open("phase-a.vlean", 0)?;
     let expected =
         json!({"file":"core.vclaim","before":pub_rows[0]["before"],"after":pub_rows[0]["after"]});

@@ -112,7 +112,15 @@ fn layout_whitespace_and_field_order_are_free() -> Result<()> {
 
 #[test]
 fn an_opening_states_the_name_in_its_preimage() {
-    for name in ["«baseP»", "basep", "baseP.1", "«baseP", ""] {
+    for name in [
+        "«baseP»",
+        "basep",
+        "baseP.1",
+        "«baseP",
+        "",
+        "«base«P»",
+        &"9".repeat(1 << 20),
+    ] {
         let mut rows = lines("claim");
         rows[2]["name"] = json!(name);
         let error = Document::read(encode(&rows).as_bytes()).err().unwrap();

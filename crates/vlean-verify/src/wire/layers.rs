@@ -227,11 +227,13 @@ impl std::str::FromStr for Selector {
     }
 }
 pub fn open(publication: &Path, selectors: &[Selector], bases: &[PathBuf]) -> Result<Document> {
-    open_for_output(publication, selectors, bases, None)
+    open_for_output(publication, selectors, &[], bases, None)
 }
+/// `names` are names of selected declarations, for those that cannot be told from their labels.
 pub fn open_for_output(
     publication: &Path,
     selectors: &[Selector],
+    names: &[ExportName],
     bases: &[PathBuf],
     output: Option<&Path>,
 ) -> Result<Document> {
@@ -281,17 +283,23 @@ pub fn open_for_output(
                 else {
                     unreachable!()
                 };
-                let name =
-                    ExportName::from_display(name, declaration_name(decl)).ok_or_else(|| {
-                        eyre::eyre!("cannot open {selector}: its label {name:?} is not its name")
+                let digest = declaration_name(decl);
+                let given = names.iter().find(|n| n.digest() == digest).cloned();
+                let known = given
+                    .or_else(|| ExportName::from_display(name, digest))
+                    .ok_or_else(|| {
+                        eyre::eyre!("cannot open {selector}: its label {name:?} does not tell its name; give the name with --name")
                     })?;
+                let name = known.shortest().ok_or_else(|| {
+                    eyre::eyre!("cannot open {selector}: a claim has no spelling for the guillemets in {:?}", known.spelling())
+                })?;
                 let mut path = d.layout.path(node);
                 for (_, ancestor) in layers.layers[..i].iter().rev() {
                     path.extend(ancestor.layout.path(ancestor.layout.base.unwrap()))
                 }
                 let set = sets.intern(d.axioms(*set), &mut records);
                 records.push(Record::Opening {
-                    name: name.shortest().to_owned(),
+                    name: name.to_owned(),
                     address: *address,
                     info: *info,
                     decl: decl.clone(),

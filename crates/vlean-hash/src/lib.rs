@@ -5,6 +5,7 @@
 
 use std::sync::OnceLock;
 
+use num_bigint::BigUint;
 pub use p3_baby_bear::BabyBear as F;
 use p3_baby_bear::{default_babybear_poseidon2_16, Poseidon2BabyBear};
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
@@ -288,19 +289,35 @@ pub fn nat_digits(decimal: &str) -> Result<Vec<u32>> {
     if decimal.is_empty() || !decimal.bytes().all(|b| b.is_ascii_digit()) {
         return Err(HashError::BadNatLiteral(decimal.to_string()));
     }
-    let mut digits: Vec<u32> = vec![];
-    for b in decimal.bytes() {
-        let mut carry = (b - b'0') as u64;
-        for d in digits.iter_mut() {
-            let v = *d as u64 * 10 + carry;
-            *d = (v & ((1 << NAT_BASE_BITS) - 1)) as u32;
-            carry = v >> NAT_BASE_BITS;
-        }
-        if carry > 0 {
-            digits.push(carry as u32);
+    // Pieces of the number from the right, joined in pairs, so that a long numeral costs about as
+    // much as a few multiplications of its size.
+    const PIECE: usize = 1024;
+    let digits: Vec<u8> = decimal.bytes().map(|b| b - b'0').collect();
+    let piece = |d: &[u8]| BigUint::from_radix_be(d, 10).expect("decimal digits");
+    let mut pieces: Vec<BigUint> = digits.rchunks(PIECE).map(piece).collect();
+    let mut power = BigUint::from(10u32).pow(PIECE as u32);
+    while pieces.len() > 1 {
+        pieces = pieces
+            .chunks(2)
+            .map(|pair| match pair {
+                [low, high] => high * &power + low,
+                rest => rest[0].clone(),
+            })
+            .collect();
+        if pieces.len() > 1 {
+            power = &power * &power;
         }
     }
-    Ok(digits)
+    // Three bytes make a digit.
+    let bytes = pieces[0].to_bytes_le();
+    let mut out: Vec<u32> = bytes
+        .chunks(3)
+        .map(|c| c.iter().rev().fold(0, |n, &b| n << 8 | u32::from(b)))
+        .collect();
+    while out.last() == Some(&0) {
+        out.pop();
+    }
+    Ok(out)
 }
 
 pub fn code_points(s: &str) -> Vec<u32> {

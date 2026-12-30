@@ -499,7 +499,7 @@ fn check_entry(
     if let Record::Opening { name, path, .. } = rec {
         ensure!(
             name.parse::<ExportName>()
-                .is_ok_and(|n| n.shortest() == name && n.digest() == declaration_name(decl)),
+                .is_ok_and(|n| n.shortest() == Some(name) && n.digest() == declaration_name(decl)),
             "opening name {name:?} differs from the declaration's"
         );
         let mut value = h::leaf(&core);
