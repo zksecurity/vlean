@@ -6,7 +6,6 @@
 #
 # It ends with a small proof from end to end. Run it again to go on after a failure, or after an update of the checkout.
 set -euo pipefail
-export GIT_LFS_SKIP_SMUDGE=1
 root=$(cd "$(dirname "$0")/../.." && pwd)
 install=$HOME/vlean-gpu
 cuda=$install/cuda
@@ -71,8 +70,8 @@ CUDA_LIB_DIR=$cuda/lib LIBRARY_PATH=$cuda/lib/stubs \
 
 say "Unpacking the proof of Mathlib"
 if ! echo "$library_sha256  $library" | sha256sum --status -c - 2> /dev/null; then
-    git lfs pull --include=examples/mathlib/Mathlib.vlean.gz
-    gzip -dc examples/mathlib/Mathlib.vlean.gz > "$library.partial"
+    # This downloads the file, or passes it on if the checkout has it.
+    git lfs smudge < examples/mathlib/Mathlib.vlean.gz | gzip -dc > "$library.partial"
     echo "$library_sha256  $library.partial" | sha256sum -c -
     mv "$library.partial" "$library"
 fi

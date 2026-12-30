@@ -13,7 +13,7 @@ use std::time::Instant;
 use std::{
     collections::HashMap,
     fs,
-    io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
+    io::{self, BufReader, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
 };
 use vlean_hash as h;

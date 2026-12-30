@@ -237,7 +237,7 @@ mod tests {
             let dir = temp.join(name);
             write_inputs(&export, &upper, Document::load(&upper)?, bases, &dir).map(|()| dir)
         };
-        let dir = run("inputs", &[lower.clone()])?;
+        let dir = run("inputs", std::slice::from_ref(&lower))?;
         let initial = Document::load(&dir.join("initial.vlean"))?;
         assert_eq!((initial.before, initial.after), (Hex::empty(), upper_root));
         assert_eq!(initial.proof_bytes()?, b"unchecked");
