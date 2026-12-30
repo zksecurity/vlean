@@ -5,7 +5,7 @@ use std::{
     collections::{BTreeMap, HashMap},
     path::Path,
 };
-use vlean_verify::{wire, Export, ExportName};
+use vlean_verify::{wire, DeclarationIndex, Export, ExportName};
 
 #[derive(Deserialize)]
 pub struct Config {
@@ -61,14 +61,15 @@ impl Config {
 pub fn compare(export: &Export, config: &Config, claim: &Path) -> Result<Vec<String>> {
     let mut targets = Vec::new();
     let mut allowed = HashMap::new();
+    let mut index = DeclarationIndex::new(export);
     for name in &config.theorem_names {
-        let (address, info) = export
+        let (address, info) = index
             .challenge_theorem(&name.parse()?)
             .wrap_err_with(|| format!("challenge theorem {name:?}"))?;
         targets.push((name, address, info));
     }
     for name in &config.permitted_axioms {
-        let addr = export
+        let addr = index
             .permitted_axiom(&name.parse()?)
             .wrap_err_with(|| format!("permitted axiom {name:?}"))?;
         allowed.insert(addr, name);

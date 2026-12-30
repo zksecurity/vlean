@@ -90,12 +90,7 @@ fn prove_with_unused_tables(
         .map_err(|e| eyre::eyre!("{e:?}"))
 }
 
-fn check_native_pin_slots(
-    first: &vlean_join::JoinKey,
-    recursive: &vlean_join::JoinKey,
-    proof: &Proof<SC>,
-    depth: usize,
-) {
+fn check_native_pin_slots(keys: &vlean_join::VerifyingKeys, proof: &Proof<SC>, depth: usize) {
     let expected = proof.public_values[1][8..].try_into().unwrap();
     let mut changed = proof.clone();
     for (offset, set) in [(1, true), (17, true), (33, depth >= 1), (50, depth >= 2)] {
@@ -107,7 +102,7 @@ fn check_native_pin_slots(
         for limb in offset..offset + 16 {
             changed.public_values[0][limb] += F::ONE;
             assert_eq!(
-                vlean_join::verify_root(first, recursive, &changed, Before::Empty, expected)
+                vlean_join::verify_root(keys, &changed, Before::Empty, expected)
                     .unwrap_err()
                     .to_string(),
                 message
@@ -118,7 +113,7 @@ fn check_native_pin_slots(
     let actual = &mut changed.trace_vdata[3].as_mut().unwrap().cached_commitments;
     actual[0][7] += F::ONE;
     assert_eq!(
-        vlean_join::verify_root(first, recursive, &changed, Before::Empty, expected)
+        vlean_join::verify_root(keys, &changed, Before::Empty, expected)
             .unwrap_err()
             .to_string(),
         "root cached commitment or layout"
@@ -150,6 +145,7 @@ fn closed_init_tree() -> Result<()> {
     let vk = Arc::new(vk);
     let link = LinkProver::new(vk.clone())?;
     let (first, recursive) = vlean_join::generate_keys()?;
+    let keys = vlean_join::VerifyingKeys::derive(&first, &recursive)?;
     let pins = vlean_join::expected_keys(&link, &first, &recursive)?;
     let mut before = hash::empty();
     let mut history = Vec::new();
@@ -260,11 +256,10 @@ fn closed_init_tree() -> Result<()> {
     let left = first.prove(&links[..2], plain)?;
     let right = first.prove(&links[2..], plain)?;
     let final_proof = recursive.prove(&[left.clone(), right.clone()], plain)?;
-    let close =
-        |p: &Proof<SC>, root| vlean_join::verify_root(&first, &recursive, p, Before::Empty, root);
+    let close = |p: &Proof<SC>, root| vlean_join::verify_root(&keys, p, Before::Empty, root);
     let authenticated = close(&final_proof, root)?;
-    check_native_pin_slots(&first, &recursive, &left, 0);
-    check_native_pin_slots(&first, &recursive, &final_proof, 1);
+    check_native_pin_slots(&keys, &left, 0);
+    check_native_pin_slots(&keys, &final_proof, 1);
     // Eq.trans is the rightmost singleton batch. Use its kernel-level type
     // digest, its name and the accepted empty axiom list at the verified root.
     let last = &certs[3];
@@ -302,7 +297,7 @@ fn closed_init_tree() -> Result<()> {
         close(&right, root).unwrap_err().to_string(),
         "before or after root"
     );
-    vlean_join::verify_root(&first, &recursive, &right, Before::Closed(&left), root)?;
+    vlean_join::verify_root(&keys, &right, Before::Closed(&left), root)?;
     let entry = |c: &vlean_refcheck::Core| Assumption::Entry {
         address: hash::from_u32s(c.address),
         info: hash::from_u32s(c.info),
@@ -318,17 +313,10 @@ fn closed_init_tree() -> Result<()> {
         entry(&checked[1].exports[0]),
         Assumption::Branch,
     ];
-    vlean_join::verify_root(
-        &first,
-        &recursive,
-        &right,
-        Before::Assumptions(&assumptions),
-        root,
-    )?;
+    vlean_join::verify_root(&keys, &right, Before::Assumptions(&assumptions), root)?;
     assert_eq!(
         vlean_join::verify_root(
-            &first,
-            &recursive,
+            &keys,
             &right,
             Before::Assumptions(&[Assumption::Empty]),
             root
@@ -472,8 +460,7 @@ fn closed_init_tree() -> Result<()> {
     let combined = first.prove(&[links[1].clone(), independent], Mode::Replace(&left_path))?;
     let mb = hash::node(&m, &b);
     vlean_join::verify_root(
-        &first,
-        &recursive,
+        &keys,
         &combined,
         Before::Assumptions(&assumptions[..5]),
         hash::node(&mb, &a),
@@ -541,19 +528,12 @@ fn closed_init_tree() -> Result<()> {
         Assumption::Branch,
     ];
     vlean_join::verify_root(
-        &first,
-        &recursive,
+        &keys,
         &moved,
         Before::Assumptions(&moved_before),
         hash::node(&duplicate, &outer_sibling),
     )?;
-    vlean_join::verify_root(
-        &first,
-        &recursive,
-        &two,
-        Before::Assumptions(&moved_before),
-        edited,
-    )?;
+    vlean_join::verify_root(&keys, &two, Before::Assumptions(&moved_before), edited)?;
     // Both children are genuine and have matching middle roots; their layer flags differ.
     let mixed_layer = [links[0].clone(), combined];
     assert_eq!(
@@ -587,10 +567,10 @@ fn closed_init_tree() -> Result<()> {
         deep = recursive.prove(&[deep], plain)?;
         assert_eq!(deep.public_values[0][49], F::TWO);
     }
-    check_native_pin_slots(&first, &recursive, &deep, 2);
+    check_native_pin_slots(&keys, &deep, 2);
     for children in [[shallow.clone(), deep.clone()], [deep, shallow]] {
         let mixed = recursive.prove(&children, plain)?;
-        vlean_join::verify_root(&first, &recursive, &mixed, Before::Closed(&lifted), m)?;
+        vlean_join::verify_root(&keys, &mixed, Before::Closed(&lifted), m)?;
     }
     Ok(())
 }

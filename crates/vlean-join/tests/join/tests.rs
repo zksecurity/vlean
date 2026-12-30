@@ -718,8 +718,9 @@ fn link_pin_must_match_the_kernel_recorded_at_key_generation() -> Result<()> {
     Engine::new(trusted_vk.inner.params.clone())
         .verify(&trusted_vk, &j0)
         .map_err(|e| eyre::eyre!("J0 STARK: {e:?}"))?;
+    let keys = VerifyingKeys::derive(first, recursive)?;
     assert_eq!(
-        verify_root(first, recursive, &j0, Before::Empty, after)
+        verify_root(&keys, &j0, Before::Empty, after)
             .unwrap_err()
             .to_string(),
         "root key pair at 1"
@@ -780,5 +781,25 @@ fn judgment_boundary_production_key_pins() -> Result<()> {
             "{name}"
         );
     }
+    Ok(())
+}
+
+/// The final verifier reads these bytes and generates no keys.
+#[test]
+fn embedded_keys_match_the_circuits() -> Result<()> {
+    let (first, recursive) = keys();
+    let generated = VerifyingKeys::derive(first, recursive)?;
+    // With `VLEAN_BLESS` set, record the generated keys instead of comparing them.
+    if std::env::var_os("VLEAN_BLESS").is_some() {
+        std::fs::write(
+            concat!(env!("CARGO_MANIFEST_DIR"), "/src/verifying_keys.bin"),
+            generated.to_bytes()?,
+        )?;
+        return Ok(());
+    }
+    assert!(
+        generated.is_embedded()?,
+        "verifying_keys.bin does not match the circuits: run this test with VLEAN_BLESS=1"
+    );
     Ok(())
 }

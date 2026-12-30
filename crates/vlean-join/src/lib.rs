@@ -4,6 +4,7 @@
 //! builds the witness and the proof from the row layouts of [`air`].
 pub mod air;
 mod root;
+mod verifying_keys;
 use air::{ItemAir, KeyAir, StatementAir};
 use eyre::{ensure, Result};
 use openvm_continuations::circuit::inner::bus::PvsAirConsistencyBus;
@@ -23,12 +24,14 @@ use openvm_stark_backend::{
 use openvm_stark_sdk::config::internal_params_with_100_bits_security;
 use openvm_verify_stark_host::pvs::VkCommit;
 pub use root::{verify_claimed_roots, verify_root, AuthenticatedRoots, Before, BeforeBasis};
+pub use verifying_keys::VerifyingKeys;
 /// Transition-level operations on independently interpreted digests. The caller
 /// supplies the meaning of every assumed triple and enforces its axiom policy.
 /// The vlean-verify crate supplies the consumer's export-level verification API.
 pub mod prehashed {
     pub use super::root::{Assumption, PrehashedOpening};
 }
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use vlean_circuit::{Engine, SC};
 use vlean_hash::F;
@@ -41,7 +44,7 @@ fn generator(sub: &SubCircuit) -> &impl VerifierTraceGen<PB, SC, ()> {
 
 /// Expected constants of the final verifier: the verifying-key commitments of K, link, the first
 /// join layer, and the recursive join layer.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct ExpectedKeys {
     pub kernel: VkCommit<F>,
     pub link: VkCommit<F>,
@@ -51,7 +54,6 @@ pub struct ExpectedKeys {
 /// Constructed only by the private builder through deterministic paired key generation.
 pub struct JoinKey {
     kernel: VkCommit<F>,
-    pins: std::sync::OnceLock<ExpectedKeys>,
     // Populated only from commitments to the local child VK.
     producer_child_pins: [std::sync::OnceLock<VkCommit<F>>; 3],
     sub: Arc<SubCircuit>,
@@ -158,7 +160,6 @@ fn build(child: Arc<Vk>, flag: u8, params: SystemParams, kernel: VkCommit<F>) ->
     ensure!(soundness_bits >= 100.0, "join soundness {soundness_bits}");
     Ok(JoinKey {
         kernel,
-        pins: Default::default(),
         producer_child_pins: Default::default(),
         pk,
         soundness_bits,
@@ -333,16 +334,10 @@ pub fn generated_pins(first: &JoinKey, recursive: &JoinKey) -> Result<ExpectedKe
         first.flag == 1 && recursive.flag == 2 && first.pk.vk_pre_hash == recursive.child.pre_hash,
         "inconsistent join keys"
     );
-    // JoinKey has one private constructor. Both layers and the recursive fixed point are
-    // deterministic from the trusted kernel, so this first key has exactly one partner.
-    if let Some(pins) = first.pins.get() {
-        return Ok(*pins);
-    }
-    let pins = ExpectedKeys {
+    Ok(ExpectedKeys {
         kernel: first.kernel,
         link: first.child_pin(0)?,
         join_for_link: recursive.child_pin(1)?,
         join_recursive: recursive.child_pin(2)?,
-    };
-    Ok(*first.pins.get_or_init(|| pins))
+    })
 }

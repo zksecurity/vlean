@@ -271,9 +271,9 @@ pub fn compose(dir: &Path, out: &Path, op: Operation<'_>) -> Result<()> {
             })
         })
         .collect::<Result<Vec<_>>>()?;
+    let keys = vlean_join::VerifyingKeys::derive(&first, &recursive)?;
     vlean_join::verify_root(
-        &first,
-        &recursive,
+        &keys,
         &proof,
         Before::Assumptions(&assumptions),
         a.nodes[root].digest,

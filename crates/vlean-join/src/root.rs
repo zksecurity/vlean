@@ -1,4 +1,4 @@
-//! Native closure check. All commitments come from the locally generated circuit keys.
+//! Native closure check. All commitments come from the verifier's own circuit keys.
 mod metadata;
 
 use super::*;
@@ -94,17 +94,15 @@ impl PrehashedOpening for AuthenticatedRoots {
         verify_theorem(self.after, universes, name, ty, exhibited_axioms, path)
     }
 }
-/// Authenticate the requested roots under locally generated K, L, J0 and J keys.
+/// Authenticate the requested roots under the verifier's own K, L, J0 and J keys.
 /// The consumer supplies the acceptable assumptions and expected after root. Proof
 /// metadata and serialized artifacts never select the expected key commitments.
 pub fn verify_root(
-    j0: &JoinKey,
-    j: &JoinKey,
+    keys: &VerifyingKeys,
     proof: &Proof<SC>,
     before: Before<'_>,
     expected: Digest,
 ) -> Result<AuthenticatedRoots> {
-    let pins = &generated_pins(j0, j)?;
     let (accepted, basis) = match before {
         Before::Empty => (vlean_hash::empty(), BeforeBasis::Empty),
         Before::Assumptions(items) => {
@@ -139,11 +137,11 @@ pub fn verify_root(
                 .and_then(|s| s.get(..8))
                 .ok_or_else(|| eyre::eyre!("root PV layout"))?
                 .try_into()?;
-            verify_transition(j0, j, prior, pins, vlean_hash::empty(), root)?;
+            verify_transition(keys, prior, vlean_hash::empty(), root)?;
             (root, BeforeBasis::Closed)
         }
     };
-    verify_transition(j0, j, proof, pins, accepted, expected)?;
+    verify_transition(keys, proof, accepted, expected)?;
     Ok(AuthenticatedRoots {
         before: accepted,
         after: expected,
@@ -179,39 +177,34 @@ fn verify_theorem(
 
 /// Authenticate a transition before interpreting the caller's trust premises.
 pub fn verify_claimed_roots(
-    j0: &JoinKey,
-    j: &JoinKey,
+    keys: &VerifyingKeys,
     proof: &Proof<SC>,
     before: Digest,
     after: Digest,
 ) -> Result<()> {
-    verify_transition(j0, j, proof, &generated_pins(j0, j)?, before, after)
+    verify_transition(keys, proof, before, after)
 }
 
 fn verify_transition(
-    j0: &JoinKey,
-    j: &JoinKey,
+    keys: &VerifyingKeys,
     proof: &Proof<SC>,
-    pins: &ExpectedKeys,
     accepted: Digest,
     expected: Digest,
 ) -> Result<()> {
     let key = metadata::check(
         &proof.public_values,
         &proof.trace_vdata,
-        pins,
+        &keys.pins,
         accepted,
         expected,
     )?;
-    // The final STARK check uses the locally generated VK selected by profile.
+    // The final STARK check uses the verifier's own VK selected by profile.
     let vk = match key {
-        metadata::Key::First => j0,
-        metadata::Key::Recursive => j,
-    }
-    .pk
-    .get_vk();
+        metadata::Key::First => &keys.first,
+        metadata::Key::Recursive => &keys.recursive,
+    };
     Engine::new(vk.inner.params.clone())
-        .verify(&vk, proof)
+        .verify(vk, proof)
         .map_err(|e| eyre::eyre!("root STARK: {e:?}"))?;
     Ok(())
 }

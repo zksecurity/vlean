@@ -153,7 +153,7 @@ require(hashlib.sha256(evaluator.read_bytes()).hexdigest() ==
         "664e3bdd01f5b810614243346331a2cd5f0c9477da9253f332a0e06fcf0bd8af",
         "Review the J0 reference evaluator")
 for relative, expected in {
-    "root.rs": "dd085371763175d53c8cb663eaa21930682c9e81d461a18e8be0d2601f397f39",
+    "root.rs": "17d06edfe69c2375f8b755bf1d7cd608018235e0791b0842ff91429b29edcd46",
     "root/metadata.rs": "27f17ef108acd6e3850403bbfae1d9f5805193ff88584b09605835cff78c88dc",
 }.items():
     source = root.parent / "crates/vlean-join/src" / relative

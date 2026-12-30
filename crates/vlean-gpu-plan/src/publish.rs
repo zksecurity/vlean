@@ -99,7 +99,7 @@ fn records(
     Ok(out)
 }
 
-/// Write the publication of a proved plan. The final proof is verified under locally generated
+/// Write the publication of a proved plan. The final proof is verified under the embedded
 /// keys before the file is created.
 pub fn publish(dir: &Path, export: &Path, output: &Path) -> Result<()> {
     let (path, records) = prepare(dir, export, output)?;

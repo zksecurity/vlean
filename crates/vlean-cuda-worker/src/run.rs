@@ -835,6 +835,7 @@ impl KernelRun {
             vlean_join::generate_keys,
         );
         let (link, (first, recursive)) = (link?, joins?);
+        let verifying = vlean_join::VerifyingKeys::derive(&first, &recursive)?;
         println!(
             "{}",
             json!({"event":"recursive_keys","seconds":start.elapsed().as_secs_f64()})
@@ -859,7 +860,7 @@ impl KernelRun {
                     i,
                     &dest,
                     vk,
-                    |p| vlean_join::verify_claimed_roots(&first, &recursive, p, before, after),
+                    |p| vlean_join::verify_claimed_roots(&verifying, p, before, after),
                     |t| {
                         let children = t.measure("input_read", || {
                             node.children
