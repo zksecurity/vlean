@@ -1,0 +1,31 @@
+name: Set up formal verification
+description: Make room for the builds and install the pinned Lean toolchain
+runs:
+  using: composite
+  steps:
+    - name: Make room for the J0 exporter and Lean builds
+      shell: bash
+      run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+    - uses: actions/cache@v4
+      with:
+        path: ~/.elan
+        key: fv-elan-toolchain-4.4.0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('fv/lean-toolchain') }}
+    - name: Install the pinned Lean toolchain
+      shell: bash
+      run: |
+        toolchain=$(cat fv/lean-toolchain)
+        if [ ! -x "$HOME/.elan/bin/elan" ]; then
+          elan_dir=$(mktemp -d)
+          elan_archive=elan-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSL "https://github.com/leanprover/elan/releases/download/v4.4.0/$elan_archive" \
+            -o "$elan_dir/$elan_archive"
+          (
+            cd "$elan_dir"
+            printf '%s  %s\n' 0e8250aa2be86c7af929ade68db617af9edc8b9ccf6eaf5ece228250d0d032e2 "$elan_archive" \
+              | sha256sum --check
+            tar -xzf "$elan_archive"
+            ./elan-init -y --default-toolchain none
+          )
+        fi
+        echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+        "$HOME/.elan/bin/elan" toolchain install "$toolchain"
