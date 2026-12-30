@@ -3,6 +3,27 @@ use super::*;
 use crate::wire::{Document, Record as Wire};
 use std::collections::BTreeSet;
 
+/// Copy the export `input` and give each theorem in `omitted` its axioms, as [`Export::omitted_axioms`]
+/// finds them. A reader then knows the axioms of its dependents.
+pub fn write_with_axioms(
+    input: impl BufRead,
+    omitted: &HashMap<usize, Vec<u32>>,
+    mut out: impl std::io::Write,
+) -> Result<()> {
+    for (i, line) in input.lines().enumerate() {
+        let line = line?;
+        match omitted.get(&(i + 1)) {
+            None => writeln!(out, "{line}")?,
+            Some(axioms) => {
+                let (_, mut row) = vlean_export::parse_record(&line)?;
+                row["thm"]["axioms"] = serde_json::json!(axioms);
+                writeln!(out, "{row}")?;
+            }
+        }
+    }
+    Ok(())
+}
+
 pub struct OmittedTheorem {
     pub spelling: String,
     pub address: Hex,

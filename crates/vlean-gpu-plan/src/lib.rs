@@ -5,6 +5,7 @@
 //! Nothing here is trusted. A wrong plan gives proofs that do not verify, and [`publish()`]
 //! accepts the final proof only through `vlean-verify`.
 mod assemble;
+mod extension;
 mod files;
 mod planner;
 mod publish;
@@ -12,6 +13,7 @@ mod shape;
 mod source;
 mod tree;
 
+pub use extension::prepare;
 pub use planner::{plan, plan_stream, plan_stream_interruptible, AcceptedBatch, Certificates};
 pub use publish::{publish, publish_during_proving, publish_during_recursion};
 pub use shape::Budget;

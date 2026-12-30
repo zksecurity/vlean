@@ -60,7 +60,7 @@ impl Accumulator {
     /// Retain the exact (possibly noncanonical) shape of a complete publication
     /// so that its leaves have openings against the original root.
     pub fn initial(path: &std::path::Path) -> Result<(Self, u64)> {
-        use vlean_verify::wire::{Document, Hex, Kind, Record};
+        use vlean_verify::wire::{Document, Hex, Kind};
         let doc = Document::load(path)?;
         ensure!(
             doc.kind == Kind::Publication
@@ -69,6 +69,12 @@ impl Accumulator {
             "expected a nonempty publication proved from the empty tree"
         );
         vlean_verify::Verifier::local()?.authenticate(&doc)?;
+        Self::from_document(&doc)
+    }
+
+    /// The tree of a publication without a base and the depth of its deepest leaf.
+    pub fn from_document(doc: &vlean_verify::wire::Document) -> Result<(Self, u64)> {
+        use vlean_verify::wire::Record;
         let mut tree = Self::default();
         let mut stack = Vec::new();
         let mut sets = Vec::new();

@@ -216,6 +216,12 @@ fn prepare(dir: &Path, export: &Path, output: &Path) -> Result<(PathBuf, Vec<Rec
     Ok((path, records))
 }
 
+/// The records of a plan without its proof.
+#[cfg(test)]
+pub(crate) fn unproved(dir: &Path, export: &Path, output: &Path) -> Result<Vec<Record>> {
+    Ok(prepare(dir, export, output)?.1)
+}
+
 /// Check the retained fields and digest payloads against the declaration they open.
 fn checked_opening(entry: &Entry, pair: vlean_import::openings::Opening) -> Result<Declaration> {
     use vlean_import::openings::Preimage;

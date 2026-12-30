@@ -3,7 +3,9 @@ mod publication;
 pub use publication::Publication;
 mod export;
 pub mod wire;
-pub use export::{DeclarationHash, DeclarationIndex, Export, ExportName, OmittedTheorem};
+pub use export::{
+    write_with_axioms, DeclarationHash, DeclarationIndex, Export, ExportName, OmittedTheorem,
+};
 use eyre::{ensure, Result, WrapErr};
 use openvm_stark_backend::proof::Proof;
 use p3_field::PrimeField32;
