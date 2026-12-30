@@ -28,10 +28,6 @@ type Key = (&'static str, usize);
 type Statement = (u8, crate::Words, crate::Words);
 const RECURSION_CAP: u64 = 10_240;
 const CPU_SCALE: usize = 1000;
-// Temporary keygen scratch. After construction the keys fit in the
-// supervisor allowance already deducted from MemAvailable.
-const PUBLICATION_MIB: u64 = 1024;
-type PublicationKeys = Option<Result<vlean_verify::Verifier>>;
 
 #[derive(Clone, Copy, Default)]
 struct Resources {
@@ -372,7 +368,7 @@ impl PlannerScope {
         let unit = running.child.unit.clone().unwrap();
         let directory = self.directory.as_ref().unwrap();
         let old = running.spec.mib;
-        let output = Command::new("systemctl")
+        let output = super::systemd("systemctl")
             .args([
                 "set-property",
                 "--runtime",
@@ -586,17 +582,6 @@ impl Machine {
                 .unwrap_or(preferred),
             weighted,
         })
-    }
-
-    fn publication_threads(&self, budget: Budget) -> Option<usize> {
-        let spare = self
-            .cores
-            .min(self.threads)
-            .saturating_sub(self.planning_threads);
-        (self.jobs >= 2
-            && spare >= 2
-            && self.mib.saturating_sub(self.ordinary_planning_max(budget)) >= PUBLICATION_MIB)
-            .then(|| spare.min(self.cores.div_ceil(4)))
     }
 
     fn repair_mib(&self, job: &super::BatchJob, budget: Budget) -> u64 {
@@ -881,7 +866,6 @@ fn join_mib(join: &super::JoinJob) -> u64 {
 
 struct Queue<'a> {
     scopes: &'a Scopes<'a>,
-    publication: Resources,
     budget: Budget,
     machine: Machine,
     active: Vec<Running>,
@@ -1478,7 +1462,7 @@ impl Queue<'_> {
     fn resources(&self) -> Resources {
         self.active
             .iter()
-            .fold(self.publication, |used, job| used.add(self.charge(job)))
+            .fold(Resources::default(), |used, job| used.add(self.charge(job)))
     }
 
     /// There is at most one pre-proving kernel scope. It fits at its full
@@ -1510,7 +1494,7 @@ impl Queue<'_> {
         // Charge the entire hard limit before asking systemd to raise it.
         // The child's own read-back is the grant, not the command status.
         job.spec.mib = target;
-        let result = Command::new("systemctl")
+        let result = super::systemd("systemctl")
             .args([
                 "set-property",
                 "--runtime",
@@ -2011,7 +1995,7 @@ impl Scopes<'_> {
     pub(crate) fn schedule(
         &self,
         cached: Option<&StoredPlan>,
-        preparation: Option<(&'static str, &mut PublicationKeys)>,
+        prepare: Option<&'static str>,
         budget: Budget,
         partial: bool,
         timings: &mut RunTimings,
@@ -2019,12 +2003,10 @@ impl Scopes<'_> {
     ) -> Result<(Option<StoredPlan>, Result<()>)> {
         check_interrupted()?;
         let machine = Machine::new(self)?;
-        let prepare = preparation.as_ref().map(|(stage, _)| *stage);
         let (out, events) = mpsc::channel();
         let start = Instant::now();
         let mut q = Queue {
             scopes: self,
-            publication: Resources::default(),
             budget,
             machine,
             active: vec![],
@@ -2048,41 +2030,7 @@ impl Scopes<'_> {
             completed_cpu: 0.0,
             previous_cpu: None,
         };
-        // A single machine snapshot governs both the supervisor and workers.
-        // Derive keys independently, without reading any worker artifacts.
-        thread::scope(|scope| {
-            let keys = preparation.and_then(|(_, slot)| {
-                if slot.is_some() {
-                    return None;
-                }
-                let threads = q.machine.publication_threads(budget)?;
-                let pool = rayon::ThreadPoolBuilder::new()
-                    .num_threads(threads)
-                    .build()
-                    .ok()?;
-                let task = thread::Builder::new()
-                    .spawn_scoped(scope, move || pool.install(vlean_verify::Verifier::local))
-                    .ok()?;
-                q.publication = Resources {
-                    mib: PUBLICATION_MIB,
-                    threads,
-                    cpu: threads * CPU_SCALE,
-                    jobs: 0,
-                };
-                Some((task, slot))
-            });
-            let result = q.run(
-                cached,
-                prepare,
-                timings,
-                commit_plan,
-                keys.as_ref().map(|(task, _)| task),
-            );
-            if let Some((task, slot)) = keys {
-                *slot = Some(task.join().unwrap_or_else(|e| std::panic::resume_unwind(e)));
-            }
-            result
-        })
+        q.run(cached, prepare, timings, commit_plan)
     }
 }
 
@@ -2093,7 +2041,6 @@ impl Queue<'_> {
         prepare: Option<&'static str>,
         timings: &mut RunTimings,
         commit_plan: impl FnOnce() -> Result<()>,
-        keys: Option<&thread::ScopedJoinHandle<'_, Result<vlean_verify::Verifier>>>,
     ) -> Result<(Option<StoredPlan>, Result<()>)> {
         let start = self.start;
         let mut planned = None;
@@ -2144,14 +2091,11 @@ impl Queue<'_> {
                     i += 1;
                 }
             }
-            if keys.is_none_or(|task| task.is_finished()) {
-                self.publication = Resources::default();
-            }
             let reason = self.admit()?;
             let used = self.resources();
             timings.peak_proof_jobs = timings.peak_proof_jobs.max(used.jobs);
             self.progress(false);
-            if self.active.is_empty() && self.publication.threads == 0 {
+            if self.active.is_empty() {
                 if let Some((index, error)) = self.failed.pop_first() {
                     ensure!(
                         self.planner.is_none(),
@@ -2224,35 +2168,6 @@ mod tests {
         assert_eq!(default_threads(64, 131_072), (104, 4));
         assert_eq!(default_threads(128, 131_072), (208, 8));
         assert_eq!(default_threads(32, 8192), (32, 32));
-    }
-
-    #[test]
-    fn defer_publication_keys_when_recording_needs_the_machine() {
-        let mut machine = Machine {
-            mib: 20 * 1024,
-            recording_mib: 20 * 1024,
-            threads: 26,
-            cores: 16,
-            jobs: 26,
-            kernel_threads: 4,
-            recursive_threads: 4,
-            planning_threads: 6,
-            weighted: true,
-        };
-        let budget = super::Budget {
-            rows: 250_000,
-            memory_mib: 10240,
-        };
-        assert_eq!(machine.publication_threads(budget), Some(4));
-        machine.mib = budget.memory_mib;
-        assert_eq!(machine.publication_threads(budget), None);
-        machine.mib += 1024;
-        machine.threads = 7;
-        assert_eq!(machine.publication_threads(budget), None);
-        machine.threads = 8;
-        assert_eq!(machine.publication_threads(budget), Some(2));
-        machine.jobs = 1;
-        assert_eq!(machine.publication_threads(budget), None);
     }
 
     #[test]

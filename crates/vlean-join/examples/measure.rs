@@ -26,6 +26,7 @@ fn main() -> Result<()> {
         .collect::<Result<Vec<_>>>()?;
     ensure!((1..=2).contains(&children.len()));
     let (first, recursive) = vlean_join::generate_keys()?;
+    let keys = vlean_join::VerifyingKeys::derive(&first, &recursive)?;
     if let Ok(count) = std::env::var("VLEAN_CHAIN_LIFTS") {
         let count: usize = count.parse()?;
         ensure!(
@@ -47,9 +48,8 @@ fn main() -> Result<()> {
             leaves.push(vlean_hash::leaf(&source.core(index as u32)));
         }
         let after = vlean_hash::leaf_tree(&leaves);
-        let check = |p: &Proof<SC>| {
-            vlean_join::verify_root(&first, &recursive, p, vlean_join::Before::Empty, after)
-        };
+        let check =
+            |p: &Proof<SC>| vlean_join::verify_root(&keys, p, vlean_join::Before::Empty, after);
         check(&proof)?;
         ensure!(
             proof.public_values[0][0] == F::TWO,

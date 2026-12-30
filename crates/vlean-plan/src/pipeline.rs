@@ -571,8 +571,8 @@ fn join(run: &Path, n: &JoinJob, stage: &str, timings: &Job) -> Result<bool> {
     let vk = key.proving_key().get_vk();
     let before = digest(n.before)?;
     let after = digest(n.after)?;
-    let check =
-        |x: &Proof<SC>| vlean_join::verify_claimed_roots(&first, &recursive, x, before, after);
+    let keys = vlean_join::VerifyingKeys::derive(&first, &recursive)?;
+    let check = |x: &Proof<SC>| vlean_join::verify_claimed_roots(&keys, x, before, after);
     ensure_proof(&dest, &vk, check, timings, || {
         if stage == "join" && preview_path_for_job.exists() {
             if let Ok(p) = timings.measure("input_read", || proof(&vk, &preview_path_for_job)) {
@@ -886,7 +886,7 @@ fn worker_slice() -> Result<Option<(String, u64)>> {
         name.ends_with(".slice") && !name.starts_with('-') && !name.contains('/'),
         "expected a systemd slice unit name"
     );
-    let info = Command::new("systemctl")
+    let info = systemd("systemctl")
         .args(["show", "--property=MemoryMax", "--value", "--", &name])
         .output()?;
     ensure!(info.status.success(), "cannot inspect worker slice {name}");
@@ -1193,7 +1193,7 @@ fn stop_worker_units(units: &[String]) {
     }
     // A killed systemd-run can leave a registered scope that its task
     // never entered. Reaping the process is not enough in this window.
-    match Command::new("systemctl")
+    match systemd("systemctl")
         .process_group(0)
         .args(["stop", "--no-ask-password", "--"])
         .args(units)
@@ -1311,7 +1311,7 @@ impl<'a> Scopes<'a> {
             .unwrap_or_default()
             .as_nanos();
         let unit = format!("vlean-worker-{parent}-{now:x}-{serial}.scope");
-        let mut cmd = Command::new("systemd-run");
+        let mut cmd = systemd("systemd-run");
         if scope_oom_policy_available() {
             // A child killed by the cgroup must leave its supervisor alive to retry.
             cmd.args(["-p", "OOMPolicy=continue"]);
@@ -1442,6 +1442,16 @@ pub fn timed_worker(
         check_scope(&dir, mib).and_then(|()| worker(input, run, stage, i, mib, ids, &timings));
     timings.report(stage, i, result.as_ref().ok().copied(), &dir);
     result.map(|_| ())
+}
+
+/// A systemd command for the manager that owns this user's scopes. Only root may start them under
+/// the system manager.
+fn systemd(program: &str) -> Command {
+    let mut command = Command::new(program);
+    if unsafe { libc::geteuid() } != 0 {
+        command.arg("--user");
+    }
+    command
 }
 
 fn scope_oom_policy_available() -> bool {

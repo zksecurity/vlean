@@ -693,7 +693,8 @@ if [ "$stage" = kernel ]; then
         exit 71
     fi
     echo "witness failed" >&2
-    if [ -e "$INTERRUPT" ] && [ "$(wc -l < "$KERNEL_LOG")" -eq 3 ]; then exit 75; fi
+    # Two workers can start together, so each may count the other's line.
+    if [ -e "$INTERRUPT" ] && [ "$(wc -l < "$KERNEL_LOG")" -ge 3 ]; then exit 75; fi
     exit 71
 fi
 if [ "$stage" = recover-plan ] && [ -e "$PLAN_INTERRUPT" ]; then exit 75; fi
@@ -728,7 +729,15 @@ exec "$SYSTEMD_RUN" "$@"
             }
             cmd.args(["-o", "unexpected.vlean"]);
         }
-        Ok(cmd.output()?)
+        // A worker of an interrupted run keeps the lock until it exits.
+        for _ in 0..100 {
+            let output = cmd.output()?;
+            if !String::from_utf8_lossy(&output.stderr).contains("run already active") {
+                return Ok(output);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        eyre::bail!("the work directory {work} stayed locked")
     };
     ensure!(
         call("plan", "pinned", "pinned.log")?.status.success(),

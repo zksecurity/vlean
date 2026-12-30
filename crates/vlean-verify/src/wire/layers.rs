@@ -420,7 +420,7 @@ pub struct Verdict {
 impl Verifier {
     pub fn authenticate(&self, doc: &Document) -> Result<()> {
         let bytes = doc.proof.as_deref().ok_or_eyre("missing proof")?;
-        let vk = self.first.proving_key().get_vk();
+        let vk = self.keys.first();
         let proof = Proof::<vlean_circuit::SC>::decode_from_bytes_using_vk(&vk.inner, bytes)?;
         if let Some(pair) = proof.public_values.get(1).filter(|v| v.len() == 16) {
             for (side, limbs, want) in [
@@ -435,8 +435,7 @@ impl Verifier {
             }
         }
         vlean_join::verify_claimed_roots(
-            &self.first,
-            &self.recursive,
+            &self.keys,
             &proof,
             doc.before.digest(),
             doc.after.digest(),
