@@ -616,11 +616,18 @@ once on every change to the trusted text. The
 Rust test `cli_hash_matches_all_reserved_pins` hashes the same exports against
 the circuit's pin table.
 
+GitHub Actions starts two independent builds with `--prebuild admission` and
+`--prebuild witnesses`. One builds the term admission solution. The other
+builds the certificate prelude and nested witnesses. These jobs only prepare
+proof outputs and Lake traces for the same workflow run. The final job runs
+the complete `--quick` check, including the Rust exports and a Lake build of
+both libraries. Lake rebuilds missing or stale targets.
+
 On GitHub Actions, `--quick` downloads the upstream Mathlib dependencies of
 `Mathlib.MeasureTheory.Measure.ProbabilityMeasure` into a fresh directory.
 The verifier checks a SHA-256 pin over the sorted archive names and contents
-before unpacking. Missing or changed archives fail the job. No vLean builds
-are restored. CI builds the dependencies in parallel, then runs the final
+before unpacking. Missing or changed archives fail the job. CI caches only the
+Lean toolchain across runs. CI builds dependencies in parallel and runs the final
 key checks, recursive join examples and Rose literal witness one at a time
 to limit peak memory. Local runs use Lake's usual build.
 
