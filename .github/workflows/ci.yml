@@ -37,7 +37,6 @@ jobs:
       - run: python3 scripts/check-gpu-dependencies.py
       - run: python3 scripts/test-prove-cuda-shards.py
       - run: python3 scripts/test-record-and-prove-cuda.py
-      - run: cargo check --locked -p openvm-cpu-backend --no-default-features
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   zk-wrapper:

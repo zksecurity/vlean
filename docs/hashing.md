@@ -483,7 +483,7 @@ occurrence. The encoding hashes only the original declaration and Lean's exporte
 
   | Member | Info |
   |---|---|
-  | original type | `INFO_IND [u, numParams, numIndices, numCtors, isRec]; name, type`, with the original type's index and constructor counts; `isRec` is Lean's, which the kernel computes on the auxiliary block: true when a binder domain of some constructor type of the auxiliary block mentions one of its types (`is_rec` in `third_party/lean4-kernel/kernel/inductive.cpp`) |
+  | original type | `INFO_IND [u, numParams, numIndices, numCtors, isRec]; name, type`, with the original type's index and constructor counts; `isRec` is Lean's, which the kernel computes on the auxiliary block: true when a binder domain of some constructor type of the auxiliary block mentions one of its types (`is_rec` in [`inductive.cpp`](https://github.com/leanprover/lean4/blob/611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9/src/kernel/inductive.cpp)) |
   | constructor | `INFO_CTOR [u, numParams, numFields]; name, type`, with the original (nested) constructor type |
   | recursor, original or auxiliary | `INFO_REC [u', numParams, numIndices, numMotives, numMinors, 0, numRules]; name, type, rule_0, ..., rule_(numRules-1)` |
   | recursor rule | `REC_RULE [nfields]; constructor address, rhs` |

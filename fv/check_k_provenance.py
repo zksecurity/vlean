@@ -145,8 +145,7 @@ def write_tags(directory: Path, entries: list, slots: list, seed: int) -> tuple[
 def copy_workspace(destination: Path) -> None:
     tracked = subprocess.check_output(
         ["git", "ls-files", "-z", "--", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml",
-         ".cargo", "crates", "docs/nested-public", "docs/rule-fields.json",
-         "third_party", "tests", "zk-wrapper"],
+         ".cargo", "crates", "docs/nested-public", "docs/rule-fields.json", "tests", "zk-wrapper"],
         cwd=REPO,
     )
     for name in tracked.decode().split("\0"):

@@ -1,5 +1,5 @@
-//! Tracing kernel: a Rust port of Lean's official kernel, v4.36.0
-//! (`third_party/lean4-kernel`). See `PORT.md` for the correspondence and the deviations.
+//! This tracing kernel ports Lean v4.36.0's kernel to Rust.
+//! See `PORT.md` for the pinned C++ source, file correspondence and deviations.
 //! Untrusted: a mistake costs completeness, never soundness.
 
 pub mod certificate;
