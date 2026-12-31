@@ -276,7 +276,7 @@ fn last_leaves(layer: &Document, before: Hex) -> Option<Vec<Entry>> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use vlean_verify::{
         bundle::Roots,
@@ -306,15 +306,32 @@ mod tests {
         }
     }
 
-    fn entry(name: &str) -> Entry {
-        let Record::Leaf { address, info, .. } = leaf(name) else {
-            unreachable!()
-        };
-        Entry {
+    /// The statement of this theorem without axioms.
+    pub(crate) fn statement(name: &str) -> Statement {
+        let Record::Leaf {
+            name,
             address,
             info,
-            axioms: AxiomSet::NONE,
+            decl,
+            ..
+        } = leaf(name)
+        else {
+            unreachable!()
+        };
+        let axioms = AxiomSet::NONE;
+        Statement {
+            name,
+            decl,
+            entry: Entry {
+                address,
+                info,
+                axioms,
+            },
         }
+    }
+
+    fn entry(name: &str) -> Entry {
+        statement(name).entry
     }
 
     #[test]
