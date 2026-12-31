@@ -184,4 +184,10 @@ impl Record {
             data: STANDARD.encode(bytes),
         }
     }
+    pub(super) fn zk_proof(bytes: &[u8]) -> Self {
+        Self::Proof {
+            codec: ZK_CODEC.into(),
+            data: STANDARD.encode(bytes),
+        }
+    }
 }

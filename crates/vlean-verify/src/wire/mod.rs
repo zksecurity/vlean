@@ -54,6 +54,7 @@ const CODEC: &str = "openvm-stark-v1";
 const ZK_CODEC: &str = "vlean-zk-v1";
 /// Maximum size of a binary VZK certificate, including its header.
 pub const MAX_ZK_CERTIFICATE_BYTES: usize = 4 << 20;
+const MAX_ZK_BASE64_BYTES: usize = MAX_ZK_CERTIFICATE_BYTES.div_ceil(3) * 4;
 // Bound the public envelope separately from the binary certificate. The
 // verdict expands shared axiom sets once for each opening.
 const MAX_ZK_CLAIM_BYTES: usize = 64 << 20;
@@ -426,7 +427,7 @@ impl Document {
                         );
                         if expected_codec == ZK_CODEC {
                             ensure!(
-                                data.len() <= MAX_ZK_CERTIFICATE_BYTES.div_ceil(3) * 4,
+                                data.len() <= MAX_ZK_BASE64_BYTES,
                                 "oversized VZK certificate"
                             );
                         }
@@ -519,6 +520,9 @@ impl Document {
     }
     /// Prepare just the public records and check their limits before proving.
     pub fn prepare_zk_claim(&self) -> Result<ZkClaimWriter> {
+        self.prepare_zk_claim_with_limit(MAX_ZK_CLAIM_BYTES)
+    }
+    fn prepare_zk_claim_with_limit(&self, limit: usize) -> Result<ZkClaimWriter> {
         ensure!(
             self.kind == Kind::Claim,
             "--with-openings requires a claim, use vlean open first"
@@ -529,6 +533,11 @@ impl Document {
         );
         self.check_zk_opening_counts()?;
         self.proof_bytes()?;
+        // The certificate size is unknown until proving finishes. Reserve its
+        // largest padded base64 encoding, the JSON framing and the final LF.
+        let proof_line =
+            serde_json::to_vec(&Record::zk_proof(&[]))?.len() + MAX_ZK_BASE64_BYTES + 1;
+        let public_limit = limit.saturating_sub(proof_line);
         let public = &self.records[..self.records.len() - 1];
         let mut encoded = Vec::new();
         for record in public {
@@ -546,7 +555,10 @@ impl Document {
                 encoded.len() - start <= MAX_ZK_LINE_BYTES,
                 "oversized ZK claim record"
             );
-            ensure!(encoded.len() <= MAX_ZK_CLAIM_BYTES, "oversized ZK claim");
+            ensure!(
+                encoded.len() <= public_limit,
+                "oversized ZK claim including space for the certificate"
+            );
         }
         Ok(ZkClaimWriter {
             after: self.after,
@@ -610,13 +622,7 @@ impl ZkClaimWriter {
             "oversized VZK certificate"
         );
         let mut encoded = self.encoded;
-        serde_json::to_writer(
-            &mut encoded,
-            &Record::Proof {
-                codec: ZK_CODEC.into(),
-                data: STANDARD.encode(certificate),
-            },
-        )?;
+        serde_json::to_writer(&mut encoded, &Record::zk_proof(certificate))?;
         encoded.push(b'\n');
         // Check the bytes to be shared under the receiver's exact framing,
         // size limits and opening rules before publishing anything.

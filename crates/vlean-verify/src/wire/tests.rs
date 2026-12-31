@@ -165,6 +165,21 @@ fn zk_opening_limits_count_each_use_of_an_axiom_set_before_proving() -> Result<(
 }
 
 #[test]
+fn zk_preflight_reserves_the_complete_certificate_line() -> Result<()> {
+    let doc = Document::read(encode(&lines("claim")).as_bytes())?;
+    let mut out = Vec::new();
+    doc.prepare_zk_claim()?
+        .write(&mut out, &vec![0xff; MAX_ZK_CERTIFICATE_BYTES])?;
+    doc.prepare_zk_claim_with_limit(out.len())?;
+    let error = doc
+        .prepare_zk_claim_with_limit(out.len() - 1)
+        .err()
+        .unwrap();
+    assert!(error.to_string().contains("oversized ZK claim"));
+    Ok(())
+}
+
+#[test]
 fn zk_reader_stops_before_an_unbounded_record() {
     let bytes = vec![b' '; MAX_ZK_LINE_BYTES + 100];
     let mut input = bytes.as_slice();
