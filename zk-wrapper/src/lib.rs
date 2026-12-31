@@ -4,46 +4,37 @@ mod circuit;
 mod export;
 mod root;
 
-use eyre::Result;
+use acir::circuit::{Circuit, Program};
+use eyre::{ensure, OptionExt, Report, Result};
+use noirc_artifacts::program::ProgramArtifact;
 use openvm_stark_backend::proof::Proof;
+use provekit_common::{
+    file, FieldElement, NoirElement, NoirProof, NoirProofScheme, Prover, Verifier,
+};
+use provekit_prover::Prove;
+use provekit_r1cs_compiler::NoirProofSchemeBuilder;
+use provekit_verifier::Verify;
+use sha2::{Digest as _, Sha256};
+use std::path::Path;
 use vlean_circuit::SC;
 use vlean_hash::Digest;
 use vlean_join::{verify_root, Before, VerifyingKeys};
+use vlean_verify::wire::Document;
 
 /// Decode the common Join frame and preflight it before OpenVM indexes any child traces.
 /// This is for the prover. The circuit must enforce the same statement independently.
-fn decode(bytes: &[u8], after: Digest) -> Result<Proof<SC>> {
+fn decode(bytes: &[u8]) -> Result<(Proof<SC>, Digest)> {
     let keys = VerifyingKeys::embedded()?;
     let proof = Proof::decode_from_bytes_using_vk(&keys.first().inner, bytes)?;
+    let after = proof
+        .public_values
+        .get(1)
+        .and_then(|v| v.get(8..))
+        .ok_or_eyre("missing output root")?
+        .try_into()?;
     verify_root(&keys, &proof, Before::Empty, after)?;
-    Ok(proof)
+    Ok((proof, after))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use vlean_verify::wire::Document;
-
-    #[test]
-    fn preflight() -> Result<()> {
-        let doc = Document::read(
-            &include_bytes!("../../examples/riemann-hypothesis/riemannHypothesis.vclaim")[..],
-        )?;
-        let bytes = doc.proof_bytes()?;
-        decode(bytes, doc.after.digest())?;
-        assert!(decode(bytes, vlean_hash::empty()).is_err());
-        assert!(decode(&bytes[1..], doc.after.digest()).is_err());
-        Ok(())
-    }
-}
-
-use acir::circuit::{Circuit, Program};
-use eyre::{ensure, Report};
-use noirc_artifacts::program::ProgramArtifact;
-use provekit_common::{file, NoirElement, NoirProofScheme, Verifier};
-use provekit_r1cs_compiler::NoirProofSchemeBuilder;
-use std::path::Path;
-use vlean_verify::wire::Document;
 
 fn compile(circuit: Circuit<NoirElement>) -> Result<NoirProofScheme> {
     let program = ProgramArtifact {
@@ -62,14 +53,33 @@ fn compile(circuit: Circuit<NoirElement>) -> Result<NoirProofScheme> {
     // the witness split for range-check challenges.
     let mut scheme = NoirProofScheme::from_program(program).map_err(Report::msg)?;
     scheme.validate().map_err(Report::msg)?;
+    // The pinned compiler adds three random opening masks per commitment.
+    // Keep this check in release builds too.
+    use provekit_common::witness::{WitnessBuilder, WitnessStage};
+    let split = &scheme.split_witness_builders;
+    ensure!(
+        scheme.whir_for_witness.num_challenges > 0,
+        "missing range-check challenge"
+    );
+    for (stage, plan) in [
+        (WitnessStage::W1, &split.w1_layers),
+        (WitnessStage::W2, &split.w2_layers),
+    ] {
+        let masks = plan
+            .layers
+            .iter()
+            .flat_map(|l| &l.witness_builders)
+            .filter(|w| matches!(w, WitnessBuilder::Random(_, s) if *s == stage))
+            .count();
+        ensure!(masks == 3, "missing {stage:?} opening masks");
+    }
     // prove_with_witness only reads public input indices from the ACIR.
     // Keep the compiled R1CS and all witness builders, drop the source gates.
     scheme.program.functions[0].opcodes = Vec::new();
     Ok(scheme)
 }
 
-fn builder(bytes: &[u8], after: Digest) -> Result<circuit::Builder> {
-    let child = decode(bytes, after)?;
+fn builder(child: Proof<SC>, after: Digest) -> Result<circuit::Builder> {
     let (circuit, proof) = root::prove(child, after)?;
     eprintln!("Verified root STARK");
     circuit::record(&circuit, &proof)
@@ -81,7 +91,9 @@ pub fn setup(dir: &Path) -> Result<()> {
     let doc = Document::read(
         &include_bytes!("../../examples/riemann-hypothesis/riemannHypothesis.vclaim")[..],
     )?;
-    let builder = builder(doc.proof_bytes()?, doc.after.digest())?;
+    let (child, after) = decode(doc.proof_bytes()?)?;
+    ensure!(after == doc.after.digest(), "unexpected setup example");
+    let builder = builder(child, after)?;
     eprintln!("Recorded static verifier");
     let (circuit, _) = export::export(builder)?;
     eprintln!("Compiling {} ACIR opcodes", circuit.opcodes.len());
@@ -95,8 +107,78 @@ pub fn setup(dir: &Path) -> Result<()> {
         scheme.size().0,
         scheme.size().1
     );
-    file::write(&scheme, &dir.join("wrapper.nps")).map_err(Report::msg)?;
+    let proving = file::serialize(&scheme).map_err(Report::msg)?;
     let verifier = Verifier::from_noir_proof_scheme(scheme);
-    file::write(&verifier, &dir.join("wrapper.pkv")).map_err(Report::msg)?;
+    let verifying = file::serialize(&verifier).map_err(Report::msg)?;
+    check_pin(&proving, SCHEME)?;
+    check_pin(&verifying, VERIFIER)?;
+    std::fs::write(dir.join("wrapper.nps"), proving)?;
+    std::fs::write(dir.join("wrapper.pkv"), verifying)?;
     Ok(())
+}
+
+// Pin the entire artifacts, including the challenge offsets and WHIR configuration.
+// The proof cannot select a circuit or supply a replacement key.
+const SCHEME: &str = "2e4aa68cdb796acc6d16d38b82aa10097441663a73ae6ca39be827c4989be2fd";
+const VERIFIER: &str = "34d01f29cfe600b0dff2e325c24324c41c905ef391c0a8e9469a5efda576c7d8";
+
+fn check_pin(bytes: &[u8], pin: &str) -> Result<()> {
+    let digest = format!("{:x}", Sha256::digest(bytes));
+    ensure!(
+        digest == pin,
+        "unexpected wrapper key digest {digest}, expected {pin}"
+    );
+    Ok(())
+}
+
+fn load<T: file::FileFormat>(path: &Path, pin: &str) -> Result<T> {
+    let bytes = std::fs::read(path)?;
+    check_pin(&bytes, pin)?;
+    file::deserialize(&bytes).map_err(Report::msg)
+}
+
+/// Wrap a raw openvm-stark-v1 Join. Only the returned ProveKit proof and
+/// output digest are intended for publication.
+pub fn wrap(dir: &Path, join: &[u8]) -> Result<(Digest, Vec<u8>)> {
+    let (child, after) = decode(join)?;
+    let scheme = load(&dir.join("wrapper.nps"), SCHEME)?;
+    let (_, witness) = export::export(builder(child, after)?)?;
+    let prover = Prover::from_noir_proof_scheme(scheme);
+    let proof = prover.prove_with_witness(witness).map_err(Report::msg)?;
+    let bytes = file::serialize(&proof).map_err(Report::msg)?;
+    verify(dir, after, &bytes)?;
+    Ok((after, bytes))
+}
+
+/// Verify against an independently supplied root. This checks no theorem,
+/// opening, tree size, or axiom policy.
+pub fn verify(dir: &Path, expected: Digest, bytes: &[u8]) -> Result<()> {
+    let proof: NoirProof = file::deserialize(bytes).map_err(Report::msg)?;
+    ensure!(
+        proof.public_inputs.0 == vlean_hash::to_u32s(&expected).map(FieldElement::from),
+        "unexpected output root"
+    );
+    let mut verifier: Verifier = load(&dir.join("wrapper.pkv"), VERIFIER)?;
+    verifier.verify(&proof).map_err(Report::msg)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vlean_verify::wire::Document;
+
+    #[test]
+    fn preflight() -> Result<()> {
+        let doc = Document::read(
+            &include_bytes!("../../examples/riemann-hypothesis/riemannHypothesis.vclaim")[..],
+        )?;
+        let bytes = doc.proof_bytes()?;
+        let (mut child, after) = decode(bytes)?;
+        assert_eq!(after, doc.after.digest());
+        assert!(decode(&bytes[1..]).is_err());
+        use openvm_stark_backend::codec::Encode;
+        child.public_values[1][..8].copy_from_slice(&after);
+        assert!(decode(&child.encode_to_vec()?).is_err());
+        Ok(())
+    }
 }

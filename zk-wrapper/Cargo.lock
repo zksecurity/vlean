@@ -5113,6 +5113,7 @@ dependencies = [
  "provekit-verifier",
  "provekit_acir",
  "provekit_noirc_artifacts",
+ "sha2 0.10.9",
  "vlean-circuit",
  "vlean-hash",
  "vlean-join",
