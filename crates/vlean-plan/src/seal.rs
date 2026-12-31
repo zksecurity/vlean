@@ -23,6 +23,9 @@ use vlean_verify::{
     ExportName, Verifier,
 };
 
+#[cfg(feature = "draft-release")]
+pub(crate) mod hidden;
+
 const MEMORY_MIB: u64 = 10240;
 
 pub struct Request<'a> {
@@ -56,9 +59,9 @@ const CAN_PROVE: bool = cfg!(any(feature = "clear-release", feature = "draft-rel
 
 /// What the proofs of this build are worth.
 pub const NOTICE: &str = if cfg!(feature = "draft-release") {
-    "This build seals claims with a zero-knowledge proof system that has not been reviewed. Do not rely on its proofs, or on what they hide."
+    "This build seals claims with a zero-knowledge proof system that has not been reviewed. A claim is meant to hide everything but its statements and the permitted axioms, also which claims it rests on. Do not rely on this, or on the proofs."
 } else if cfg!(feature = "clear-release") {
-    "This build seals claims for tests only. Their proofs hide nothing: they contain the join proof and the axioms that each theorem uses."
+    "This build seals claims for tests only. Their proofs hide nothing: they contain the join proof and the axioms that each theorem uses. A claim contains the claims it rests on."
 } else {
     "This build has no zero-knowledge prover and cannot seal claims."
 };
@@ -257,7 +260,8 @@ pub fn seal(request: &Request<'_>) -> Result<Bundle> {
         let nodes = bundle.into_nodes().into_iter();
         pool.extend(nodes.filter(|node| references.insert(node.reference())));
     }
-    let mut nodes = select(pool, &assumptions)?;
+    let nodes = select(pool, &assumptions)?;
+    #[cfg(not(feature = "draft-release"))]
     Bundle::check_size(&nodes, 1, assumptions.len()).wrap_err("the claims given by --with")?;
 
     let leaves: Vec<_> = statements
@@ -297,7 +301,7 @@ pub fn seal(request: &Request<'_>) -> Result<Bundle> {
         "rearrange.proof",
     )?;
     verifier.authenticate_roots(opened.before, h::leaf_tree(&leaves).into(), &joined)?;
-    nodes.push(prove(
+    let own = prove(
         request,
         &Witness {
             assumptions: &assumptions,
@@ -305,7 +309,11 @@ pub fn seal(request: &Request<'_>) -> Result<Bundle> {
             exact: &exact,
             joined: &joined,
         },
-    )?);
+    )?;
+    #[cfg(feature = "draft-release")]
+    let nodes = vec![hidden::hide(request, &nodes, &own)?];
+    #[cfg(not(feature = "draft-release"))]
+    let nodes = nodes.into_iter().chain([own]).collect();
     let bundle = Bundle::read(Bundle::new(nodes)?.write().as_bytes())?;
     verifier
         .verify_bundle(&bundle)
@@ -387,7 +395,7 @@ fn last_leaves(layer: &Document, before: Hex) -> Option<Vec<Entry>> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use vlean_verify::{
         bundle::Roots,
@@ -395,7 +403,7 @@ mod tests {
     };
 
     /// The leaf of an axiom-free theorem with this name.
-    fn leaf(name: &str) -> Record {
+    pub(crate) fn leaf(name: &str) -> Record {
         let name_hash = h::name_str(&h::name_anon(), name).unwrap();
         let ty = h::expr_sort(&h::level_zero());
         let decl = [

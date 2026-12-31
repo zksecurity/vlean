@@ -86,6 +86,7 @@ jobs:
           --skip link_pin_must_match_the_kernel_recorded_at_key_generation
           --skip z0_
       - run: cargo test -p vlean-verify --features clear-release,draft-release --lib --locked
+      - run: cargo test -p vlean-plan --features draft-release --lib --locked -- seal::
       - run: VLEAN_GPU_PREFETCH=1 cargo test -p vlean-gpu-plan --locked --test stream -- --skip prefetch_preserves_the_sealed_plan
       - run: >
           cargo test -p vlean-plan --lib --locked --

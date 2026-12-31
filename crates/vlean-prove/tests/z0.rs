@@ -12,7 +12,7 @@ use openvm_stark_backend::{
     StarkEngine,
 };
 use openvm_stark_sdk::config::internal_params_with_100_bits_security;
-use p3_field::PrimeCharacteristicRing;
+use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use p3_matrix::dense::RowMajorMatrix;
 use serde::{Deserialize, Serialize};
 use std::{borrow::BorrowMut, path::Path, sync::OnceLock};
@@ -346,7 +346,7 @@ fn z0_proofs_are_hidden_in_a_recursive_one() -> Result<()> {
         z_frame::ChildKind,
         zk_frame_builder::{
             prove_z, prove_z1, verify_z, ChildProofInput, ZFrameKeys, ZOpWitness,
-            DEFAULT_Z_REC_LOG_HEIGHTS,
+            DEFAULT_Z_REC_LOG_FINAL, DEFAULT_Z_REC_LOG_HEIGHTS,
         },
     };
     let Setup {
@@ -361,7 +361,12 @@ fn z0_proofs_are_hidden_in_a_recursive_one() -> Result<()> {
     lap("Z0 key");
     let axioms = AxiomSet::ALL.addresses();
     let axioms = [0, 1, 2].map(|i: usize| axioms[i].digest());
-    let keys = ZFrameKeys::generate(&key, &axioms, &DEFAULT_Z_REC_LOG_HEIGHTS, 8)?;
+    let keys = ZFrameKeys::generate(
+        &key,
+        &axioms,
+        &DEFAULT_Z_REC_LOG_HEIGHTS,
+        DEFAULT_Z_REC_LOG_FINAL,
+    )?;
     lap("Z keys");
     let empty = h::empty();
     let after = leaf(&claim.theorem, claim.theorem.permitted);
@@ -442,21 +447,49 @@ fn z0_proofs_are_hidden_in_a_recursive_one() -> Result<()> {
     Ok(())
 }
 
-/// The key in the verifier is that of the circuit. With `VLEAN_BLESS` set, write it.
+/// The recursive key and its pins in the verifier. With `VLEAN_BLESS` set, write them.
 #[test]
-fn z0_key() -> Result<()> {
+fn z0_recursive_key() -> Result<()> {
+    use vlean_zk_rec::zk_frame_builder::{
+        ZFrameKeys, DEFAULT_Z_REC_LOG_FINAL, DEFAULT_Z_REC_LOG_HEIGHTS,
+    };
     let (_, key) = System::keygen(&setup().z0.circuit)?;
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../vlean-verify/src/release/z0_key.bin");
-    let bytes = bincode::serialize(&key)?;
+    let axioms = AxiomSet::ALL.addresses();
+    let axioms = [0, 1, 2].map(|i: usize| axioms[i].digest());
+    let keys = ZFrameKeys::generate(
+        &key,
+        &axioms,
+        &DEFAULT_Z_REC_LOG_HEIGHTS,
+        DEFAULT_Z_REC_LOG_FINAL,
+    )?;
+    let pins = keys
+        .release_pvs
+        .map(|limb| limb.as_canonical_u32().to_le_bytes());
+    embedded("z_key.bin", &bincode::serialize(&keys.vk_z)?)?;
+    embedded("z_pins.bin", pins.as_flattened())
+}
+
+/// Compare a file of the verifier, or write it if `VLEAN_BLESS` is set.
+fn embedded(file: &str, bytes: &[u8]) -> Result<()> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../vlean-verify/src/release")
+        .join(file);
     if std::env::var_os("VLEAN_BLESS").is_some() {
         std::fs::write(path, bytes)?;
         return Ok(());
     }
     ensure!(
         std::fs::read(path)? == bytes,
-        "release 1 has another key. A changed key needs a new release"
+        "{file} differs. A changed key needs a new release"
     );
     Ok(())
+}
+
+/// The key in the verifier is that of the circuit. With `VLEAN_BLESS` set, write it.
+#[test]
+fn z0_key() -> Result<()> {
+    let (_, key) = System::keygen(&setup().z0.circuit)?;
+    embedded("z0_key.bin", &bincode::serialize(&key)?)
 }
 
 #[test]

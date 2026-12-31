@@ -2814,6 +2814,7 @@ dependencies = [
  "vlean-trace",
  "vlean-verify",
  "vlean-z0",
+ "vlean-zk-rec",
  "zstd",
 ]
 

@@ -670,6 +670,10 @@ fn worker(
     if stage == "z0" {
         return crate::seal::z0::worker(run, timings);
     }
+    #[cfg(feature = "draft-release")]
+    if stage == "z" {
+        return crate::seal::hidden::worker(run, timings);
+    }
     let load_batch = |id: &String| -> Result<BatchJob> {
         let job: BatchJob = timings.measure("descriptor_read", || Id(id.clone()).read(run))?;
         ensure!(

@@ -540,6 +540,9 @@ pub const DEFAULT_Z_REC_LOG_HEIGHTS: [usize; NUM_Z_REC_AIRS] = [
     11, // 31: ZPathAir (2,048)
 ];
 
+/// The final polynomial's log length that goes with [`DEFAULT_Z_REC_LOG_HEIGHTS`].
+pub const DEFAULT_Z_REC_LOG_FINAL: usize = 8;
+
 /// Paired `(Z1, Z)` keys plus exact fixed-point witness and pinned 48-limb release vector.
 pub struct ZFrameKeys {
     pub pk_z1: ZkProvingKey,

@@ -19,6 +19,8 @@ pub fn find(number: u32) -> Result<&'static dyn Release> {
         clear::NUMBER => Ok(&clear::Clear),
         #[cfg(feature = "draft-release")]
         z0::NUMBER => Ok(&z0::Z0),
+        #[cfg(feature = "draft-release")]
+        z::NUMBER => Ok(&z::Z),
         _ => eyre::bail!("this verifier does not take proofs of release {number}"),
     }
 }
@@ -87,7 +89,7 @@ pub mod z0 {
     /// Run it with `VLEAN_BLESS` set to write this file.
     pub(crate) static KEY: &[u8] = include_bytes!("release/z0_key.bin");
 
-    fn key() -> Result<&'static ZkVerifyingKey> {
+    pub fn key() -> Result<&'static ZkVerifyingKey> {
         static PARSED: OnceLock<ZkVerifyingKey> = OnceLock::new();
         if let Some(key) = PARSED.get() {
             return Ok(key);
@@ -122,5 +124,66 @@ pub mod z0 {
             .collect();
         let expected = "6d224be33b32bd356b606153b9cedc68631a390b970875a189d9d84773a17aea";
         assert_eq!((NUMBER, hash.as_str()), (1, expected));
+    }
+}
+
+/// Zero-knowledge proofs of the recursive circuit Z, for claims that rest on none that they show. The
+/// proof system has not been reviewed, so that only builds for its tests take these proofs.
+#[cfg(feature = "draft-release")]
+pub mod z {
+    use super::*;
+    use p3_field::PrimeCharacteristicRing;
+    use std::sync::OnceLock;
+    use vlean_hash::F;
+    use vlean_zk_verify::ZkVerifyingKey;
+
+    pub const NUMBER: u32 = 2;
+    pub const CODEC: &str = super::z0::CODEC;
+    /// The AIRs with public values: the keys of the circuits, and the roots.
+    const KEYS_AIR: usize = 0;
+    const STATEMENT_AIR: usize = 1;
+    /// The key of the circuit. The test `z0_recursive_key` of `vlean-prove` compares this and
+    /// [`PINS`] with generated ones. Run it with `VLEAN_BLESS` set to write the files.
+    pub(crate) static KEY: &[u8] = include_bytes!("release/z_key.bin");
+    /// The digests and fixed columns of the keys that the circuit takes proofs with, as it shows
+    /// them: those of Z0, of the circuit that lifts its proofs, and of Z itself. Little-endian limbs.
+    pub(crate) static PINS: &[u8; 192] = include_bytes!("release/z_pins.bin");
+
+    pub fn key() -> Result<&'static ZkVerifyingKey> {
+        static PARSED: OnceLock<ZkVerifyingKey> = OnceLock::new();
+        if let Some(key) = PARSED.get() {
+            return Ok(key);
+        }
+        let key = bincode::deserialize(KEY)?;
+        Ok(PARSED.get_or_init(|| key))
+    }
+
+    pub fn pins() -> Vec<F> {
+        let (limbs, _) = PINS.as_chunks::<4>();
+        limbs
+            .iter()
+            .map(|limb| F::from_u32(u32::from_le_bytes(*limb)))
+            .collect()
+    }
+
+    pub struct Z;
+
+    impl Release for Z {
+        fn codec(&self) -> &'static str {
+            CODEC
+        }
+
+        fn verify(&self, _: &Verifier, node: &Node) -> Result<()> {
+            eyre::ensure!(
+                node.assumptions().is_empty(),
+                "a proof of release {NUMBER} is from the empty tree, and this node assumes something"
+            );
+            let key = key()?;
+            let roots = node.roots();
+            let mut public_values = vec![Vec::new(); key.airs.len()];
+            public_values[KEYS_AIR] = pins();
+            public_values[STATEMENT_AIR] = [roots.before.digest(), roots.after.digest()].concat();
+            vlean_zk_verify::verify(key, &public_values, node.proof())
+        }
     }
 }

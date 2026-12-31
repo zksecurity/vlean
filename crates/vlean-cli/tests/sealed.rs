@@ -169,15 +169,19 @@ fn sealed_claims_carry_the_claims_they_rest_on() -> Result<()> {
             "--with right.vclaim --with left.vclaim",
             "top.vclaim",
         )?;
-        assert_eq!(
-            names(&bundle),
-            [
-                vec!["plain", "shared"],
-                vec!["right"],
-                vec!["left"],
-                vec!["top"]
-            ]
-        );
+        let expected = [
+            vec!["plain", "shared"],
+            vec!["right"],
+            vec!["left"],
+            vec!["top"],
+        ];
+        // A recursive proof hides the claims below.
+        let shown = if cfg!(feature = "draft-release") {
+            3
+        } else {
+            0
+        };
+        assert_eq!(names(&bundle), expected[shown..]);
         // A theorem from a claim with a join proof is no assumption.
         run("open full.vlean top left -o opened.vclaim")?;
         let bundle = top(
@@ -185,10 +189,21 @@ fn sealed_claims_carry_the_claims_they_rest_on() -> Result<()> {
             "--with right.vclaim",
             "mixed.vclaim",
         )?;
-        assert_eq!(
-            names(&bundle),
-            [vec!["plain", "shared"], vec!["right"], vec!["top"]]
-        );
+        let expected = [vec!["plain", "shared"], vec!["right"], vec!["top"]];
+        let shown = if cfg!(feature = "draft-release") {
+            2
+        } else {
+            0
+        };
+        assert_eq!(names(&bundle), expected[shown..]);
+        #[cfg(feature = "draft-release")]
+        for claim in ["shared", "left", "top"] {
+            let claim = Bundle::load(&dir.join(claim).with_extension("vclaim"))?;
+            assert_eq!(claim.nodes().len(), 1);
+            assert_eq!(claim.claim().release(), vlean_verify::release::z::NUMBER);
+            assert!(claim.claim().assumptions().is_empty());
+            assert_eq!(claim.claim().proof().len(), bundle.claim().proof().len());
+        }
 
         let address = run("hash top --export full.ndjson")?;
         let verify = format!("verify top.vclaim --address {}", address.trim());

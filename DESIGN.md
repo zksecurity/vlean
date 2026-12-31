@@ -3093,10 +3093,26 @@ The proof system is a parameter of the format. A *release* is a number that fixe
   no prover. Its key is embedded in `vlean-verify`, and `VLEAN_BLESS=1 cargo test --release -p vlean-prove --test z0 -- z0_key` writes it.
   All proofs have the same length. A verifier that takes release 1 relies on the soundness of this proof system, so a build
   without the feature takes no sealed claim.
+- Release 2 (feature `draft-release`) is what `seal` makes with this feature. It hides which claims a claim rests on, and whether it
+  rests on any. The file has one node without assumptions.
 
-`seal` warns that the proofs of release 0 hide nothing, and that release 1 is not reviewed.
+`seal` warns that the proofs of release 0 hide nothing, and that the proof system of the others is not reviewed.
 
-`fv/` covers neither Z0, nor `vlean-zk-prove` and `vlean-zk-verify`, nor sealed claims.
+**Hiding claims.** The recursive circuit Z (`vlean-zk-rec`) takes one or two proofs of its own proof system and shows a step between two
+roots. It takes proofs of Z itself, and of Z1, which is the same circuit with another fixed table and lifts a proof of Z0. Its public
+values are the roots and the keys of the three circuits, which a verifier compares with its own constants. A file never supplies them.
+
+Say that a claim states Y and assumes the theorems A, and that the claims given by `--with` state A.
+
+- Z0 proves `node(E, A) → Y` as for release 1, and Z1 lifts it.
+- Each claim that states some of A is proved from `E`. A claim of release 2 is such a proof. One of release 1 is lifted, and if it
+  assumes something, that is proved from the claims before it in the same way.
+- JoinEmpty puts their trees together, and a Rearrange opens A in the order of the assumptions, next to an empty tree. This proves
+  `E → node(E, A)`. For more than 63 assumptions it takes several Rearranges, whose trees are joined first.
+- Replace appends the lifted proof, which gives `E → Y`.
+- Without assumptions there is only the lifted proof, and Z proves the same step again. So a claim that rests on nothing looks the same.
+
+`fv/` covers neither Z0 and Z, nor `vlean-zk-prove`, `vlean-zk-verify` and `vlean-zk-rec`, nor sealed claims.
 
 #### Inspecting and rearranging accumulators
 
