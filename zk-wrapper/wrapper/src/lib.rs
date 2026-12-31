@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 mod circuit;
 mod export;
+pub mod vzk;
 
 use acir::{
     circuit::{Circuit, Program},
@@ -82,7 +83,7 @@ const EXAMPLE: &[u8] =
 
 /// Derive the circuit from a public example independent of the private proof.
 pub fn setup(dir: &Path) -> Result<()> {
-    std::fs::create_dir(dir)?;
+    ensure!(!dir.try_exists()?, "key directory already exists");
     let doc = Document::read(EXAMPLE)?;
     let root = vlean_zk_root::prove(doc.proof_bytes()?)?;
     ensure!(
@@ -106,6 +107,7 @@ pub fn setup(dir: &Path) -> Result<()> {
     let verifying = file::serialize(&verifier).map_err(Report::msg)?;
     check_pin(&proving, SCHEME)?;
     check_pin(&verifying, VERIFIER)?;
+    std::fs::create_dir(dir)?;
     std::fs::write(dir.join("wrapper.nps"), proving)?;
     std::fs::write(dir.join("wrapper.pkv"), verifying)?;
     Ok(())
@@ -116,6 +118,9 @@ pub fn setup(dir: &Path) -> Result<()> {
 const ACIR: &str = "c776f0e629565aa6e9b360e2f70d72996efa2f0cd2039a20ea8d3bcaa0f2daa5";
 const SCHEME: &str = "2e4aa68cdb796acc6d16d38b82aa10097441663a73ae6ca39be827c4989be2fd";
 const VERIFIER: &str = "34d01f29cfe600b0dff2e325c24324c41c905ef391c0a8e9469a5efda576c7d8";
+
+/// Namespace the cache by the complete pinned verification artifact.
+pub const CIRCUIT_ID: &str = VERIFIER;
 
 fn check_pin(bytes: &[u8], pin: &str) -> Result<()> {
     let digest = format!("{:x}", Sha256::digest(bytes));
@@ -147,28 +152,41 @@ fn wrap_with(
     dir: &Path,
     get_root: impl FnOnce() -> Result<RootProof>,
 ) -> Result<(Digest, Vec<u8>)> {
-    // Reject a missing or substituted scheme before starting the expensive root proof.
+    let (after, proof) = prove_with(dir, get_root)?;
+    let bytes = file::serialize(&proof).map_err(Report::msg)?;
+    verify(dir, after, &bytes)?;
+    Ok((after, bytes))
+}
+
+fn prove_with(
+    dir: &Path,
+    get_root: impl FnOnce() -> Result<RootProof>,
+) -> Result<(Digest, NoirProof)> {
+    // Reject missing or substituted keys before starting the expensive root proof.
+    check_pin(&std::fs::read(dir.join("wrapper.pkv"))?, VERIFIER)?;
     let scheme = load(&dir.join("wrapper.nps"), SCHEME)?;
     let root = get_root()?;
     let after = root.output_root();
     let (_, witness) = record(root)?;
     let prover = Prover::from_noir_proof_scheme(scheme);
     let proof = prover.prove_with_witness(witness).map_err(Report::msg)?;
-    let bytes = file::serialize(&proof).map_err(Report::msg)?;
-    verify(dir, after, &bytes)?;
-    Ok((after, bytes))
+    Ok((after, proof))
 }
 
 /// Verify against an independently supplied root. This checks no theorem,
 /// opening, tree size, or axiom policy.
 pub fn verify(dir: &Path, expected: Digest, bytes: &[u8]) -> Result<()> {
     let proof: NoirProof = file::deserialize(bytes).map_err(Report::msg)?;
+    verify_proof(dir, expected, &proof)
+}
+
+fn verify_proof(dir: &Path, expected: Digest, proof: &NoirProof) -> Result<()> {
     ensure!(
         proof.public_inputs.0 == vlean_hash::to_u32s(&expected).map(FieldElement::from),
         "unexpected output root"
     );
     let mut verifier: Verifier = load(&dir.join("wrapper.pkv"), VERIFIER)?;
-    verifier.verify(&proof).map_err(Report::msg)
+    verifier.verify(proof).map_err(Report::msg)
 }
 
 #[cfg(test)]
