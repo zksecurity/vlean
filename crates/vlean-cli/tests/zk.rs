@@ -5,7 +5,10 @@ mod support;
 use eyre::Result;
 use serde_json::{json, Value};
 use std::{fs, path::Path, process::Command};
-use vlean_verify::wire::{Document, Hex};
+use vlean_verify::{
+    wire::{self, AxiomPolicy, Document, Hex, Kind, Options, Record},
+    DeclarationIndex, Export,
+};
 
 fn cli(dir: &Path, args: &[&str], code: i32) -> Result<Value> {
     let output = Command::new(env!("CARGO_BIN_EXE_vlean"))
@@ -103,13 +106,93 @@ fn wrap_preserves_existing_files_and_rejects_bad_keys() -> Result<()> {
     })
 }
 
+fn phase_a_claim(export: &Export) -> Result<Document> {
+    use vlean_hash as h;
+    let mut index = DeclarationIndex::new(export);
+    let (a, ai) = index.challenge_theorem(&"useAxiom".parse()?)?;
+    let (b, bi) = index.challenge_theorem(&"idProof".parse()?)?;
+    let mut axioms = vec![
+        index.permitted_axiom(&"baseP".parse()?)?,
+        index.permitted_axiom(&"baseProof".parse()?)?,
+    ];
+    axioms.sort();
+    let left = h::leaf(&h::core(
+        &a.digest(),
+        &ai.digest(),
+        &h::axiom_set(&axioms.iter().map(|x| x.digest()).collect::<Vec<_>>())?,
+    ));
+    let right = h::leaf(&h::core(&b.digest(), &bi.digest(), &h::axiom_set(&[])?));
+    Document::from_records(vec![
+        Record::header(Kind::Claim, Hex::empty(), h::node(&left, &right).into()),
+        Record::Set { id: 0, axioms },
+        Record::Opening {
+            address: a,
+            info: ai,
+            set: 0,
+            path: vec![(0, right.into())],
+            decl: index.opening("useAxiom", a, ai)?,
+        },
+        Record::Set {
+            id: 1,
+            axioms: vec![],
+        },
+        Record::Opening {
+            address: b,
+            info: bi,
+            set: 1,
+            path: vec![(1, left.into())],
+            decl: index.opening("idProof", b, bi)?,
+        },
+        Record::proof(b"private Join"),
+    ])
+}
+
+#[test]
+fn wrapped_claim_checks_the_certificate_and_every_opening() -> Result<()> {
+    support::in_scratch(|dir| {
+        let export = Export::read(&include_bytes!("../../../tests/lean/PhaseA.ndjson")[..])?;
+        let doc = phase_a_claim(&export)?;
+        let path = dir.join("wrapped.vclaim");
+        doc.prepare_zk_claim()?
+            .write(fs::File::create(&path)?, b"certificate")?;
+        let mut index = DeclarationIndex::new(&export);
+        let target = index.challenge_theorem(&"idProof".parse()?)?;
+        let extra = index.challenge_theorem(&"useAxiom".parse()?)?;
+        let base = index.permitted_axiom(&"baseP".parse()?)?;
+        let proof = index.permitted_axiom(&"baseProof".parse()?)?;
+        let options = Options::new(vec![target.0], AxiomPolicy::AllowOnly(vec![base, proof]))?;
+        let mut checked = false;
+        let proven = wire::verify_zk_claim(&path, &options, |root, certificate| {
+            assert_eq!(root, doc.after);
+            assert_eq!(certificate, b"certificate");
+            checked = true;
+            Ok(())
+        })?;
+        assert!(checked);
+        assert_eq!(proven.len(), 2);
+        assert_eq!((proven[0].address, proven[0].info), extra);
+        assert_eq!((proven[1].address, proven[1].info), target);
+        assert!(proven[1].axioms.is_empty());
+        assert!(wire::verify_zk_claim(&path, &options, |_, _| eyre::bail!("rejected")).is_err());
+
+        let missing = Options::new(vec![target.0, base], AxiomPolicy::AllowAny)?;
+        let err = wire::verify_zk_claim(&path, &missing, |_, _| Ok(()))
+            .err()
+            .unwrap();
+        assert_eq!(err.downcast_ref::<wire::MissingAddress>().unwrap().0, base);
+        let restricted = Options::new(vec![target.0], AxiomPolicy::AllowOnly(vec![base]))?;
+        let err = wire::verify_zk_claim(&path, &restricted, |_, _| Ok(()))
+            .err()
+            .unwrap();
+        let violation = err.downcast_ref::<wire::DisallowedAxiom>().unwrap();
+        assert_eq!((violation.address, violation.info), extra);
+        assert_eq!(violation.axiom, proof);
+        Ok(())
+    })
+}
+
 #[test]
 fn comparator_requires_explicit_zk_mode_and_a_wrapped_claim() -> Result<()> {
-    use vlean_hash as h;
-    use vlean_verify::{
-        wire::{Kind, Record},
-        DeclarationIndex, Export,
-    };
     support::in_scratch(|dir| {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
         fs::copy(
@@ -118,28 +201,7 @@ fn comparator_requires_explicit_zk_mode_and_a_wrapped_claim() -> Result<()> {
         )?;
         let export = fixtures.join("PhaseA.ndjson");
         let challenge = Export::read(fs::read(&export)?.as_slice())?;
-        let mut index = DeclarationIndex::new(&challenge);
-        let (address, info) = index.challenge_theorem(&"useAxiom".parse()?)?;
-        let root = h::leaf(&h::core(
-            &address.digest(),
-            &info.digest(),
-            &h::axiom_set(&[])?,
-        ));
-        let doc = Document::from_records(vec![
-            Record::header(Kind::Claim, Hex::empty(), root.into()),
-            Record::Set {
-                id: 0,
-                axioms: vec![],
-            },
-            Record::Opening {
-                address,
-                info,
-                set: 0,
-                path: vec![],
-                decl: index.opening("useAxiom", address, info)?,
-            },
-            Record::proof(b"private Join"),
-        ])?;
+        let doc = phase_a_claim(&challenge)?;
         doc.save(&dir.join("native.vclaim"))?;
         doc.prepare_zk_claim()?.write(
             fs::File::create(dir.join("wrapped.vclaim"))?,
