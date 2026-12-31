@@ -128,8 +128,14 @@ fn trees(z0: &Z0, items: &[Item], req: &mut Requests) -> Result<Trees> {
                 let address = req.hash(named, ty);
                 let first = req.hash(hash_start(tag::CORE), address);
                 let second = req.hash(first, info);
+                ensure!(
+                    [incoming, permitted]
+                        .iter()
+                        .all(|&bits| usize::from(bits) < sets.len()),
+                    "invalid axiom set"
+                );
                 let leaves = [incoming, permitted].map(|bits| {
-                    let set = sets[usize::from(bits) % sets.len()];
+                    let set = sets[usize::from(bits)];
                     let core = req.hash(second, set);
                     [set, core, req.hash(hash_start(tag::LEAF), core)]
                 });

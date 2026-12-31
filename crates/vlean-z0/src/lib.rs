@@ -27,7 +27,8 @@ pub use vlean_zk_prove::{Backend, Circuit, Engine};
 /// The proof system of the circuit.
 pub type System = vlean_zk_prove::ZkSwirlEngine;
 
-/// Theorems of one proof, copies, and branches.
+/// The height of each of the three tables of theorems, copies and branches. A claim has at most
+/// this many statements.
 pub const LOG_ENTRIES: usize = 6;
 /// The heights of the tables of the stock verifier, in the order of its AIRs.
 pub const VERIFIER_LOG_HEIGHTS: [usize; 39] = [
