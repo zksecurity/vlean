@@ -143,11 +143,11 @@ For Init, run these commands from the VLean repository root.
         #[arg(long, value_name = "FILE")]
         base: Vec<PathBuf>,
     },
-    /// Make a claim of selected theorems that hides everything else about their proofs.
+    /// Make a claim that states selected theorems and the axioms they may use.
     ///
-    /// The claim shows the statements and the permitted axioms. If the publication rests on theorems of other sealed claims, it contains these claims too, and shows which of their theorems it uses. Exit 0 on success, 1 on rejection, 2 for bad invocation or unavailable inputs.
+    /// Besides the statements and the permitted axioms the claim has a proof, and it depends on the build what that hides. If the publication rests on theorems of other sealed claims, it contains these claims too, and shows which of their theorems it uses. Exit 0 on success, 1 on rejection, 2 for bad invocation or unavailable inputs.
     #[command(
-        after_help = "Example: vlean seal closed.vlean mainTheorem --axioms propext,Classical.choice,Quot.sound -o theorem.vclaim"
+        after_help = format!("{}\n\nExample: vlean seal closed.vlean mainTheorem --axioms propext,Classical.choice,Quot.sound -o theorem.vclaim", vlean_plan::seal::NOTICE)
     )]
     Seal {
         /// Publication containing the proof and newest declaration layer.

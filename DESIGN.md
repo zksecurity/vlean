@@ -3087,12 +3087,14 @@ the statements, which needs a proof system that hides its witness.
 
 The proof system is a parameter of the format. A *release* is a number that fixes the proof system, its keys and the codec:
 
-- Release 0 (feature `clear-release`) proves Z0 with the system of the other circuits. Its proofs hide nothing. It is for tests of
-  everything else.
+- Release 0 (feature `clear-release`) is for tests of everything else. It does not use Z0. Its proof is the join proof with the
+  axioms that each theorem uses, which the verifier checks directly, and it hides nothing.
 - Release 1 (feature `draft-release`) proves Z0 with the hiding proof system of `vlean-zk-prove`. The verifier `vlean-zk-verify` links
   no prover. Its key is embedded in `vlean-verify`, and `VLEAN_BLESS=1 cargo test --release -p vlean-prove --test z0 -- z0_key` writes it.
   All proofs have the same length. A verifier that takes release 1 relies on the soundness of this proof system, so a build
   without the feature takes no sealed claim.
+
+`seal` warns that the proofs of release 0 hide nothing, and that release 1 is not reviewed.
 
 `fv/` covers neither Z0, nor `vlean-zk-prove` and `vlean-zk-verify`, nor sealed claims.
 
