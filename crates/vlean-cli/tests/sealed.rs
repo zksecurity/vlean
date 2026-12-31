@@ -136,7 +136,9 @@ fn sealed_claims_carry_the_claims_they_rest_on() -> Result<()> {
             run(&format!(
                 "attach base.vlean {takes} --export top.ndjson -o top-base.vlean"
             ))?;
-            run("prove top.ndjson --initial top-base.vlean -o top-new.vlean")?;
+            run(&format!(
+                "prove top.ndjson --initial top-base.vlean --work-dir {output}.plan -o top-new.vlean"
+            ))?;
             run("aggregate top-base.vlean top-new.vlean -o top.vlean")?;
             run(&format!(
                 "seal top.vlean top --axioms Classical.choice,Quot.sound,propext {with} -o {output}"

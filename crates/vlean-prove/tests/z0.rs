@@ -26,7 +26,7 @@ use vlean_prove::{
 };
 use vlean_verify::{
     bundle::AxiomSet,
-    wire::{Document, Hex, Record},
+    wire::{Document, Hex},
 };
 use vlean_z0::{
     air::{EntryRow, StatementRow},
@@ -260,7 +260,7 @@ fn z0_accepts_openings_of_any_depth_and_number() -> Result<()> {
         let public = z0.public_values(h::empty(), after);
         Stock::verify(key, &public, &proof)?;
         for i in [0, 15] {
-            let mut other = public;
+            let mut other = public.clone();
             other[STATEMENT_AIR][i] += F::ONE;
             assert!(Stock::verify(key, &other, &proof).is_err(), "limb {i}");
         }

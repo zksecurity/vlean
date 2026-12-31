@@ -86,7 +86,7 @@ impl Export {
                     .map(|axiom| match axioms.get(axiom) {
                         Some(&(name, line)) if line < t.line => Ok(name),
                         _ => Err(eyre!(
-                            "{:?} rests on the axiom {axiom}, which the export does not declare before it",
+                            "{:?} may use the axiom {axiom}, which the export does not declare before it. Export the axioms that a claim permits first, even if no proof uses them",
                             t.spelling
                         )),
                     })

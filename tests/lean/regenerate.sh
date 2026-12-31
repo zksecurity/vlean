@@ -77,4 +77,4 @@ lean tests/lean/NatGuardVerify.lean -o tests/lean/NatGuardVerify.olean
 lean tests/lean/NatGuardVerifyKernel.lean
 lean tests/lean/RecursorShapesKernel.lean > tests/lean/RecursorShapesKernel.out
 lean tests/lean/StandardAxioms.lean -o tests/lean/StandardAxioms.olean
-"$exporter" StandardAxioms -- top chosen quotient plain > tests/lean/StandardAxioms.ndjson
+"$exporter" StandardAxioms -- propext Classical.choice Quot.sound top chosen quotient plain > tests/lean/StandardAxioms.ndjson
