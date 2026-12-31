@@ -124,14 +124,25 @@ pub(super) fn prove(
     mut child: Proof<SC>,
     after: Digest,
 ) -> Result<(StaticVerifierCircuit, Proof<Root>)> {
+    ensure!(
+        child.public_values.first().is_some_and(|m| m.len() == 66),
+        "missing Join metadata"
+    );
     let (first, recursive) = generate_keys()?;
     ensure!(
         VerifyingKeys::derive(&first, &recursive)?.is_embedded()?,
         "Join key mismatch"
     );
     let pins = generated_pins(&first, &recursive)?;
-    // Lift shallower profiles with identity transitions, without inspecting the output tree.
-    for _ in child.public_values[0][49].as_canonical_u32()..2 {
+    // Finish with a unary Join even for depth 2, so the shape seen by
+    // the root does not include e.g. a large Rearrange item table. Depth 0
+    // needs a second lift. An empty Replace path preserves both roots.
+    let lifts = match child.public_values[0][49].as_canonical_u32() {
+        0 => 2,
+        1 | 2 => 1,
+        _ => eyre::bail!("unexpected Join depth"),
+    };
+    for _ in 0..lifts {
         child = recursive.prove(&[child], Mode::Replace(&[]))?;
     }
     let vk = Arc::new(recursive.proving_key().get_vk());
@@ -202,6 +213,10 @@ pub(super) fn prove(
     let device_pk = engine.device().transport_pk_to_device(&pk);
     let proof = engine.prove(&device_pk, ctx)?;
     engine.verify(&circuit.root_vk, &proof)?;
+    ensure!(
+        proof.public_values[0] == after && proof.public_values[1] == dag,
+        "wrong root public values"
+    );
     Ok((circuit, proof))
 }
 
@@ -218,7 +233,7 @@ mod tests {
             &include_bytes!("../../examples/riemann-hypothesis/riemannHypothesis.vclaim")[..],
         )?;
         let after = doc.after.digest();
-        let child = crate::decode(doc.proof_bytes()?, after)?;
+        let (child, _) = crate::decode(doc.proof_bytes()?)?;
         let (_, recursive) = generate_keys()?;
         use vlean_prove::Item::*;
         let child = recursive.prove(
@@ -226,7 +241,7 @@ mod tests {
             Mode::Rearrange(&[Open(after, &[]), Empty, Branch]),
         )?;
         let after = vlean_hash::node(&after, &vlean_hash::empty());
-        let child = crate::decode(&child.encode_to_vec()?, after)?;
+        let (child, _) = crate::decode(&child.encode_to_vec()?)?;
         let (_, proof) = prove(child, after)?;
         assert_eq!(proof.public_values[0], after);
         Ok(())

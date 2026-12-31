@@ -37,7 +37,7 @@ enum Wire {
 impl Wire {
     fn add(self, e: &mut Expression<F>, coeff: F) {
         match self {
-            Self::Fixed(k) => e.q_c = e.q_c + k * coeff,
+            Self::Fixed(k) => e.q_c += k * coeff,
             Self::Var(w) => e.linear_combinations.push((coeff, w)),
         }
     }
@@ -170,10 +170,10 @@ mod tests {
             Opcode::AssertZero(e) => {
                 let mut sum = e.q_c;
                 for (k, x, y) in &e.mul_terms {
-                    sum = sum + *k * m[x] * m[y];
+                    sum += *k * m[x] * m[y];
                 }
                 for (k, x) in &e.linear_combinations {
-                    sum = sum + *k * m[x];
+                    sum += *k * m[x];
                 }
                 sum == F::zero()
             }
