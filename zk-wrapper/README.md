@@ -29,7 +29,7 @@ also generates the pinned keys but can take much longer. Setup requires a new
 directory and defaults to `$XDG_CACHE_HOME/vlean/zk/<circuit-id>`, falling back
 to `~/.cache/vlean/zk/<circuit-id>`. To choose a different directory, run
 `python3 zk-wrapper/fast-setup.py DIR` and pass `--keys DIR` to `wrap` and
-`zk verify`. The prover needs both `wrapper.nps` and `wrapper.pkv`. A verifier
+`zk verify` or `comparator --zk`. The prover needs both `wrapper.nps` and `wrapper.pkv`. A verifier
 only needs `wrapper.pkv`. The circuit ID is the pinned verification key digest.
 
 ### Select declarations before wrapping
@@ -57,8 +57,8 @@ For a verifier, derive the expected root from trusted commitments and ordering.
 
 Pruning preserves the initial root. Aggregate any necessary bases first so the
 Join starts at the empty root. `vlean open` preserves the full output root.
-Wrapping a claim ignores its openings and certifies the same root as wrapping
-the original publication.
+By default, wrapping a claim omits its openings and certifies the same root as
+wrapping the original publication.
 
 Use a new certificate filename for each proof. The main CLI writes a `.vzk`
 file containing the eight-byte header `VLEANZK\x01` and an uncompressed
@@ -66,7 +66,39 @@ Postcard `NoirProof`. It limits certificates to 4 MiB and checks canonical
 encoding. All four commands accept `--json`. A successful verification reports
 `result` and `after`. The verifier requires `--root` even with JSON output.
 
-### Sharing a certificate online
+### Verify selected theorems with the comparator
+
+Use `vlean open` to select public openings, then replace the Join with a
+certificate. For the two-leaf publication above, disclose only `useAxiom`.
+
+```sh
+vlean open pair.vlean useAxiom -o private.vclaim
+vlean wrap --with-openings private.vclaim -o solution.zk.vclaim
+vlean comparator --zk --claim solution.zk.vclaim \
+  --config tests/lean/PhaseA.comparator.json \
+  --challenge-from-export tests/lean/PhaseA.ndjson
+```
+
+**Share only `solution.zk.vclaim` for this workflow.** It contains the usual
+claim header, axiom sets and openings. The final proof record uses codec
+`vlean-zk-v1` and contains the complete base64-encoded VZK certificate. The
+input `private.vclaim` contains the original Join. Choose openings carefully.
+Every opening in that file becomes public, including its position in the file,
+declaration preimages, axiom digests, path directions and sibling hashes.
+Someone can compare a sibling hash with a guessed lemma or a known subtree.
+To avoid publishing hashes of unselected declarations, prune to exactly the
+theorems you wish to disclose and open all of them before wrapping.
+
+The verifier supplies a trusted challenge. Omit `--challenge-from-export` to
+build the configured challenge module locally with Lake. The comparator
+requires an empty initial root and checks the certificate against the same
+output root reconstructed by every opening. It matches each requested
+theorem's address and information digest and applies the axiom allowlist to
+all openings. These checks are outside the circuit. The comparator accepts
+only native Join claims by default and only wrapped claims with `--zk`.
+Neither mode accepts a bare root certificate.
+
+### Sharing a root certificate online
 
 **Publish only the `.vzk` file and the expected output root.** The file contains
 the eight public root limbs and two byte strings from ProveKit, the transcript

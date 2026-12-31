@@ -104,7 +104,26 @@ vlean zk verify selected.vzk --root "$EXPECTED_ROOT"
 
 The verifier supplies `EXPECTED_ROOT` independently as 64 lowercase hex digits. The certificate checks no theorem identity, opening, axiom policy or declaration count. A dry run previews the layout without checking its proof. Wrapping a `.vclaim` preserves its entire root, even if it opens only one theorem.
 
-Share only the certificate and the public root. Keep the publication, work directory and selection private. The root is deterministic, so anyone can compare it against a guessed tree. The formal result below does not cover this experimental wrapper.
+For root-only verification, share the certificate and public root. Keep the publication, work directory and selection private. The root is deterministic, so anyone can compare it against a guessed tree. The formal result below does not cover this experimental wrapper.
+
+### Submit a wrapped claim to the comparator
+
+Use the usual `open` command to select the theorems to disclose. For example, given a closed publication containing `Foo.bar` and `Foo.baz`, prepare a single file for the challenge verifier.
+
+```sh
+vlean open selected.vlean Foo.bar Foo.baz -o private.vclaim
+vlean wrap --with-openings private.vclaim -o solution.zk.vclaim
+```
+
+Share only `solution.zk.vclaim`. The original claim contains the Join proof. The wrapped claim replaces it with the ZK certificate and publishes **every opening** in the input, including declaration preimages, axiom sets and Merkle paths.
+
+In the trusted challenge project, run the comparator with the `zk` feature and the pinned verification key.
+
+```sh
+vlean comparator --zk --claim solution.zk.vclaim
+```
+
+The comparator checks the openings against the certified root, compares every requested theorem with the challenge and enforces `permitted_axioms` on all openings. Without `--zk` it requires a native claim.
 
 ## Security
 

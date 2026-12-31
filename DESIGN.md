@@ -288,6 +288,9 @@ definitions in `vlean-circuit`, `vlean-link` and `vlean-join`, including the rul
 `vlean-cert` supplies to `vlean-circuit`. Consumer checks also trust the
 `vlean-cli` argument, dispatch, policy and result handling that `verify`, `hash` and `comparator` execute,
 including the Lake adapter for module input and the comparator configuration and statement checks.
+The optional ZK verifier additionally trusts the [wrapper](zk-wrapper/README.md), its
+static verifier translation, pinned keys, ProveKit and WHIR. The formal result for the
+native circuit does not cover this translation or its zero-knowledge properties.
 The dependency check covers the `vlean-verify` library. The binary also links the planner and recorder for its producer commands.
 
 The recursion trust boundary includes the five bus properties in section 10.12.
@@ -2807,12 +2810,18 @@ vlean plan EXPORT [--initial FILE] [planning options] [--base FILE]... [--json]
 vlean aggregate FIRST SECOND -o PUB [--base FILE]... [--work-dir DIR] [--json]
 vlean inspect FILE [--depth N] [--base FILE]... [--module-map FILE] [--full] [--json]
 vlean rearrange INPUT [--tree EXPR | --recipe FILE] [-o PUB] [--dry-run] [--base FILE]... [--work-dir DIR] [--json]
+vlean prune INPUT SELECTOR... [-o PUB] [--dry-run] [--base FILE]... [--work-dir DIR] [--json]
 vlean open PUB SELECTOR... -o CLAIM [--base FILE]... [--json]
 vlean hash NAME (--export FILE | --module MOD [--project DIR]) [--json]
 vlean verify CLAIM [--initial FILE] [--export FILE] [--allow-unresolved-initial] --address H [--address H]... (--no-axioms | --allow-axiom H [--allow-axiom H]... | --allow-any-axioms) [--base FILE]... [--json]
 vlean verify CLAIM --strict-publication PUB --export FILE --address H [--address H]... (--no-axioms | --allow-axiom H [--allow-axiom H]... | --allow-any-axioms) [--base FILE]... [--json]
-vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE] [--json]
+vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE] [--zk [--keys DIR]] [--json]
+vlean wrap INPUT [--with-openings] -o FILE [--keys DIR] [--json]
+vlean zk setup [--keys DIR] [--json]
+vlean zk verify FILE --root H [--keys DIR] [--json]
 ```
+
+The `zk` Cargo feature enables `wrap`, `zk` and the comparator's `--zk` option.
 
 From the repository root, using the small PhaseA fixtures:
 
@@ -2875,9 +2884,15 @@ supplies no evidence of their identity or soundness.
 A set definition precedes its first use. Axiom addresses strictly increase in limb order. Recompute the section
 6.4 set digest. Reject two definitions with equal axiom lists, unused definitions and dangling IDs. Each path step is
 `[direction,sibling]`, where 0 means the running value is the left child and 1 the right child. Native openings
-have no circuit depth limit. The proof codec is `"openvm-stark-v1"`: RFC 4648 standard padded base64, no
+have no circuit depth limit. The native proof codec is `"openvm-stark-v1"`, with RFC 4648 standard padded base64, no
 whitespace, of the pinned backend's `Proof<SC>::encode_to_vec` bytes, decoded for verification under the verifier's J0 VK (the shared join frame). Require
 canonical base64 and exact consumption of the proof bytes when decoding. No keys come from the file.
+
+Only `comparator --zk` accepts a claim with codec `"vlean-zk-v1"`. Its data uses the
+same base64 encoding for a complete VZK certificate of at most 4 MiB. The claim
+must start at E. The verifier checks the eight public limbs against R, the same
+root that every opening must reconstruct. The proof codec is fixed by the command
+line and there is no fallback between verifiers.
 
 - **Publication.** After the header, read only set, leaf, empty, base and node records. Fold the postorder tree,
   then read the final proof. Require a local leaf, exactly one stack result R and no underflow. Preserve
@@ -3005,6 +3020,13 @@ resolving its base only for a miss; repeat per layer. Within the first matching 
 each resolved base to its local path. Missing selectors fail. Opening a new entry needs only the top file. A
 claim from an aggregate inherits its composed before root. Both `aggregate` and `open` print the output path, or
 `{file,before,after}` as JSON.
+
+`prune` rearranges the selected leaves into a balanced tree in argument order,
+preserving P. `wrap` requires P = E and certifies the entire output root of a
+publication or claim. By default it emits a binary VZK certificate for
+`zk verify`, which requires the verifier to supply the expected root.
+`wrap --with-openings` requires a claim and replaces the final Join proof record
+with the ZK proof record. All sets and openings are public in this mode.
 
 #### Inspecting and rearranging accumulators
 
