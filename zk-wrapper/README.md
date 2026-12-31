@@ -224,8 +224,9 @@ timing, memory or file access.
 Run these commands from `zk-wrapper/`. CI runs the wrapper library tests and
 the main CLI's lightweight tests. Verification and a library test check the
 embedded Join keys against the digest used when generating the wrapper. When running CI manually,
-enable `regenerate_zk_keys` to rebuild the recording and check both serialized
-keys against their pins. The full proofs are opt-in.
+enable `regenerate_zk_keys` to rebuild the recording, check both serialized
+keys against their pins and wrap the example. The job checks acceptance of
+the expected root and rejection of the empty root.
 
 ```sh
 cargo test --release --locked -p vlean-zk-root

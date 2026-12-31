@@ -56,6 +56,20 @@ jobs:
       - name: Reproduce the ACIR recording and both wrapper keys
         if: github.event_name == 'workflow_dispatch' && inputs.regenerate_zk_keys
         run: cargo run --release --locked -p vlean-cli --features zk -- zk setup --keys "$RUNNER_TEMP/zk-keys"
+      - name: Wrap and verify a closed Join with the regenerated keys
+        if: github.event_name == 'workflow_dispatch' && inputs.regenerate_zk_keys
+        run: |
+          vlean="$CARGO_TARGET_DIR/release/vlean"
+          keys="$RUNNER_TEMP/zk-keys"
+          cert="$RUNNER_TEMP/example.vzk"
+          "$vlean" wrap examples/riemann-hypothesis/riemannHypothesis.vclaim --keys "$keys" -o "$cert"
+          "$vlean" zk verify "$cert" --keys "$keys" --root 51d792b50e7ea6965e4851446fc3a3353d0885122e46706f6a58ce9d27f3f020
+          if "$vlean" zk verify "$cert" --keys "$keys" --root 4eb417df5e6350e323b8fc7a1cdbe1f76c4be3d866b5e0a153ca947f2382ad07; then
+            echo "Accepted a certificate against the wrong root" >&2
+            exit 1
+          else
+            test "$?" -eq 1
+          fi
 
   test:
     runs-on: ubuntu-latest
