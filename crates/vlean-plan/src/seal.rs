@@ -406,7 +406,7 @@ pub(crate) mod tests {
     };
 
     /// The leaf of an axiom-free theorem with this name.
-    pub(crate) fn leaf(name: &str) -> Record {
+    fn leaf(name: &str) -> Record {
         let name_hash = h::name_str(&h::name_anon(), name).unwrap();
         let ty = h::expr_sort(&h::level_zero());
         let decl = [

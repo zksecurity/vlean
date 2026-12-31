@@ -358,34 +358,13 @@ pub(crate) fn worker(run: &Path, timings: &Job) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vlean_verify::{
-        bundle::{Statement, MAX_ASSUMPTIONS},
-        wire::Record,
-    };
+    use vlean_verify::bundle::{Statement, MAX_ASSUMPTIONS};
 
     fn statements(names: std::ops::Range<usize>) -> Vec<Statement> {
         let statement = |n: usize| {
-            let name = format!("t{n}");
-            let leaf = super::super::tests::leaf(&name);
-            let Record::Leaf {
-                address,
-                info,
-                decl,
-                ..
-            } = leaf
-            else {
-                unreachable!()
-            };
-            let axioms = AxiomSet::ALL;
-            Statement {
-                name,
-                decl,
-                entry: Entry {
-                    address,
-                    info,
-                    axioms,
-                },
-            }
+            let mut statement = super::super::tests::statement(&format!("t{n}"));
+            statement.entry.axioms = AxiomSet::ALL;
+            statement
         };
         names.map(statement).collect()
     }
