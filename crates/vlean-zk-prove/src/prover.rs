@@ -46,6 +46,63 @@ pub struct ZkProvingKey {
     pub pre_tree: SaltedMerkleTree<F>,
 }
 
+/// Precompute and validate per-AIR heights, rounded `m_stack`, and `ZkSwirlParams` BEFORE
+/// allocating any trace matrices or commitments.
+pub(crate) fn plan_keygen_geometry(
+    log_heights: &[usize],
+    log_blowup: usize,
+    reuse_trailing: Option<&[bool]>,
+) -> Result<(Vec<(usize, usize, usize, bool)>, usize, ZkSwirlParams)> {
+    const MIN_LOG_HEIGHT: usize = 7; // 128
+    ensure!(!log_heights.is_empty(), "circuit has no AIRs");
+    ensure!(
+        log_blowup >= 1 && log_blowup <= 8,
+        "invalid log_blowup {log_blowup}"
+    );
+    if let Some(flags) = reuse_trailing {
+        ensure!(
+            flags.len() == log_heights.len(),
+            "reuse_trailing len {} != log_heights len {}",
+            flags.len(),
+            log_heights.len()
+        );
+    }
+
+    let mut per_air = Vec::with_capacity(log_heights.len());
+    let mut n_max = 0usize;
+    for (i, &lh) in log_heights.iter().enumerate() {
+        ensure!(lh <= 26, "AIR {i}: log_height {lh} exceeds BabyBear domain");
+        let reuse = reuse_trailing.map(|f| f[i]).unwrap_or(false) && lh >= MIN_LOG_HEIGHT;
+        let padded_log = if reuse {
+            lh
+        } else {
+            (lh + 1).max(MIN_LOG_HEIGHT)
+        };
+        ensure!(
+            padded_log + log_blowup < 27,
+            "AIR {i}: padded log_height {padded_log} + log_blowup {log_blowup} >= 27"
+        );
+        let live_h = 1usize << lh;
+        let padded_h = 1usize << padded_log;
+        let h_eff = if reuse { live_h - 64 } else { live_h };
+        n_max = n_max.max(padded_log);
+        per_air.push((live_h, h_eff, padded_h, reuse));
+    }
+
+    // Choose m_stack >= max(19, n_max) such that (m_stack - 7) % 4 == 0 (k_whir=4, log_final=7).
+    let mut m_stack = 19usize.max(n_max);
+    while (m_stack - 7) % 4 != 0 {
+        m_stack += 1;
+    }
+    ensure!(
+        m_stack + log_blowup < 27,
+        "rounded m_stack {m_stack} + log_blowup {log_blowup} >= 27 (BabyBear two-adicity)"
+    );
+    let params = ZkSwirlParams::default_100_bit(m_stack, n_max, log_blowup)?;
+    params.validate_geometry()?;
+    Ok((per_air, m_stack, params))
+}
+
 /// Generate a proving/verifying key pair for `circuit`.
 ///
 /// `reuse_trailing`: if `Some(flags)` (len == `airs.len()`), AIR `i` with `flags[i] == true`
@@ -65,13 +122,8 @@ pub fn keygen_impl(
         "circuit log_heights len {} != airs len {num_airs}",
         circuit.log_heights.len()
     );
-    if let Some(flags) = reuse_trailing {
-        ensure!(
-            flags.len() == num_airs,
-            "reuse_trailing len {} != airs len {num_airs}",
-            flags.len()
-        );
-    }
+    let (planned, m_stack, params) =
+        plan_keygen_geometry(&circuit.log_heights, log_blowup, reuse_trailing)?;
 
     // Index cached matrices by air_id (at most one per AIR).
     let mut cached_by_air: Vec<Option<&p3_matrix::dense::RowMajorMatrix<F>>> = vec![None; num_airs];
@@ -84,24 +136,12 @@ pub fn keygen_impl(
         cached_by_air[*aid] = Some(mat);
     }
 
-    let min_height = 128usize;
     let mut airs = Vec::with_capacity(num_airs);
     let mut pre_col_majors = Vec::with_capacity(num_airs);
     let mut raw_cached_vals = Vec::with_capacity(num_airs);
 
     for i in 0..num_airs {
-        ensure!(
-            circuit.log_heights[i] <= 24,
-            "AIR {i}: log_height {} exceeds safe limit 24",
-            circuit.log_heights[i]
-        );
-        let live_h = 1usize << circuit.log_heights[i];
-        let reuse = reuse_trailing.map(|f| f[i]).unwrap_or(false) && live_h >= min_height;
-        let (padded_h, h_eff) = if reuse {
-            (live_h, live_h - 64)
-        } else {
-            ((2 * live_h).max(min_height).next_power_of_two(), live_h)
-        };
+        let (live_h, h_eff, padded_h, reuse) = planned[i];
         let air_vk = extract_air_vk(i, &circuit.airs[i], live_h, h_eff, padded_h, cached_by_air[i])?;
 
         // If `reuse_trailing` is enabled on a cached AIR, enforce identical cached tail at keygen.
@@ -150,14 +190,6 @@ pub fn keygen_impl(
 
     let mut sorted_order: Vec<usize> = (0..num_airs).collect();
     sorted_order.sort_by_key(|&i| (core::cmp::Reverse(airs[i].padded_height), airs[i].air_id));
-
-    let n_max = airs[sorted_order[0]].log_height;
-    // Choose m_stack >= max(19, n_max) such that (m_stack - 7) % 4 == 0 (k_whir=4, log_final=7).
-    let mut m_stack = 19usize.max(n_max);
-    while (m_stack - 7) % 4 != 0 {
-        m_stack += 1;
-    }
-    let params = ZkSwirlParams::default_100_bit(m_stack, n_max, log_blowup)?;
 
     let main_meta: Vec<(usize, usize)> = sorted_order
         .iter()
