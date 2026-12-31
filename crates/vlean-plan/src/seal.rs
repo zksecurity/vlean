@@ -26,12 +26,8 @@ use vlean_verify::{
 #[cfg(feature = "draft-release")]
 pub(crate) mod hidden;
 
+/// The limit of each stage.
 const MEMORY_MIB: u64 = 10240;
-/// The largest scope of all stages.
-#[cfg(feature = "draft-release")]
-const PEAK_MIB: u64 = hidden::MEMORY_MIB;
-#[cfg(not(feature = "draft-release"))]
-const PEAK_MIB: u64 = MEMORY_MIB;
 
 pub struct Request<'a> {
     pub publication: &'a Path,
@@ -130,7 +126,6 @@ pub(crate) mod z0 {
         let bytes = in_scope(
             request,
             "z0",
-            MEMORY_MIB,
             &[
                 ("joined.proof", witness.joined),
                 ("theorems.json", &serde_json::to_vec(&selected)?),
@@ -203,10 +198,10 @@ pub fn seal(request: &Request<'_>) -> Result<Bundle> {
     wire::distinct_output(output, claims.iter().map(PathBuf::as_path))?;
     Budget {
         rows: 1,
-        memory_mib: PEAK_MIB,
+        memory_mib: MEMORY_MIB,
     }
     .validate()?;
-    check_slice(PEAK_MIB)?;
+    check_slice(MEMORY_MIB)?;
     let verifier = Verifier::local()?;
     let opened = wire::open_for_output(publication, selectors, names, bases, Some(output))?;
     verifier
@@ -301,7 +296,6 @@ pub fn seal(request: &Request<'_>) -> Result<Bundle> {
     let joined = in_scope(
         request,
         "rearrange",
-        MEMORY_MIB,
         &[
             ("input.proof", opened.proof_bytes()?),
             ("items.json", &serde_json::to_vec(&items)?),
@@ -333,7 +327,6 @@ pub fn seal(request: &Request<'_>) -> Result<Bundle> {
 fn in_scope(
     request: &Request<'_>,
     stage: &str,
-    memory_mib: u64,
     files: &[(&str, &[u8])],
     result: &str,
 ) -> Result<Vec<u8>> {
@@ -345,7 +338,7 @@ fn in_scope(
     }
     let executable = format!("/proc/{}/exe", std::process::id());
     Scopes::new(Path::new(&executable), request.publication, run, &lock)?
-        .launch(stage, 0, memory_mib, None, None)?;
+        .launch(stage, 0, MEMORY_MIB, None, None)?;
     Ok(fs::read(run.join(result))?)
 }
 

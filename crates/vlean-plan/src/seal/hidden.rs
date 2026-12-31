@@ -26,8 +26,6 @@ use vlean_zk_rec::{
 /// Leaves that one Rearrange can open besides an empty one. The circuit has 256 rows for a tree and
 /// 4096 for the paths, of up to 32 levels.
 const MAX_OPENED: usize = 64;
-/// More than the measured peak of a step.
-pub(super) const MEMORY_MIB: u64 = 28 << 10;
 
 /// A part of a tree in postorder.
 #[derive(Clone, Deserialize, Serialize)]
@@ -259,7 +257,7 @@ pub(super) fn hide(request: &Request<'_>, earlier: &[Node], own: &Node) -> Resul
         files.push((name, proof));
     }
     let result = format!("step-{}.proof", plan.steps.len() - 1);
-    let proof = in_scope(request, "z", MEMORY_MIB, &files, &result)?;
+    let proof = in_scope(request, "z", &files, &result)?;
     Node::new(z::NUMBER, z::CODEC, &[], own.statements(), &proof)
 }
 
