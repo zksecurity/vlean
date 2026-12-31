@@ -166,7 +166,7 @@ fn sealed_claims_carry_the_claims_they_rest_on() -> Result<()> {
         let shared = "--take shared.vclaim 1";
         let bundle = top(
             &format!("{shared} --take left.vclaim 0 --take right.vclaim 0"),
-            "--with right.vclaim --with left.vclaim",
+            "--with shared.vclaim --with right.vclaim --with left.vclaim",
             "top.vclaim",
         )?;
         let expected = [
@@ -186,7 +186,7 @@ fn sealed_claims_carry_the_claims_they_rest_on() -> Result<()> {
         run("open full.vlean top left -o opened.vclaim")?;
         let bundle = top(
             &format!("--take opened.vclaim 1 {shared} --take right.vclaim 0"),
-            "--with right.vclaim",
+            "--with shared.vclaim --with right.vclaim",
             "mixed.vclaim",
         )?;
         let expected = [vec!["plain", "shared"], vec!["right"], vec!["top"]];

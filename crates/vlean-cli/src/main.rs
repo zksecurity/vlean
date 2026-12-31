@@ -162,7 +162,7 @@ For Init, run these commands from the VLean repository root.
         /// Axioms that the claim permits, whether the proofs use them or not: some of propext, Classical.choice and Quot.sound with commas between them, or none.
         #[arg(long, value_name = "AXIOMS")]
         axioms: vlean_verify::bundle::AxiomSet,
-        /// Sealed claim of theorems that the publication assumes. Repeatable.
+        /// Sealed claim of theorems that the publication assumes. Every claim that something was taken from is needed. Repeatable.
         #[arg(long = "with", value_name = "CLAIM")]
         claims: Vec<PathBuf>,
         /// Write the claim atomically to this file.
