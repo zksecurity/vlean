@@ -79,6 +79,23 @@ fn wrap_preserves_existing_files_and_rejects_bad_keys() -> Result<()> {
         fs::write(dir.join("keys/wrapper.nps"), b"wrong scheme")?;
         cli(&dir, &args, 1)?;
         assert!(!dir.join("output.vzk").exists());
+        // The claim preflight runs before the prover even tries the bad keys.
+        let doc = Document::load(&dir.join("input.vclaim"))?;
+        let mut records = doc.records().to_vec();
+        records[0] = vlean_verify::wire::Record::header(
+            vlean_verify::wire::Kind::Claim,
+            doc.after,
+            doc.after,
+        );
+        Document::from_records(records)?.save(&dir.join("input.vclaim"))?;
+        let failure = Command::new(env!("CARGO_BIN_EXE_vlean"))
+            .current_dir(&dir)
+            .args(args)
+            .arg("--with-openings")
+            .output()?;
+        assert_eq!(failure.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&failure.stderr).contains("aggregate the base first"));
+        assert!(!dir.join("output.vzk").exists());
         fs::write(dir.join("output.vzk"), b"previous")?;
         cli(&dir, &args, 2)?;
         assert_eq!(fs::read(dir.join("output.vzk"))?, b"previous");

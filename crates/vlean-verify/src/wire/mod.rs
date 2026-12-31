@@ -523,7 +523,10 @@ impl Document {
             self.kind == Kind::Claim,
             "--with-openings requires a claim, use vlean open first"
         );
-        ensure!(self.before == Hex::empty(), InitialRequired);
+        ensure!(
+            self.before == Hex::empty(),
+            "nonempty initial root, aggregate the base first"
+        );
         self.check_zk_opening_counts()?;
         self.proof_bytes()?;
         let public = &self.records[..self.records.len() - 1];
