@@ -32,7 +32,7 @@ pub fn prove(
 ) -> Result<(Document, Report)> {
     let recipe = match source {
         Source::Recipe(path) => Some(path),
-        Source::Tree(_) => None,
+        Source::Tree(_) | Source::Prune(_) => None,
     };
     wire::distinct_output(
         output,

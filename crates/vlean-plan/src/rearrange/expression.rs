@@ -3,6 +3,7 @@ use eyre::{bail, ensure, OptionExt, Result};
 pub(super) enum Expr<'a> {
     Path(&'a str),
     Name(&'a str),
+    Leaf(usize),
     Empty,
     Branch([usize; 2]),
 }
@@ -43,6 +44,17 @@ fn balance(nodes: &mut Vec<Expr<'_>>, children: &[usize]) -> Result<usize> {
     let left = balance(nodes, left)?;
     let right = balance(nodes, right)?;
     push(nodes, Expr::Branch([left, right]))
+}
+
+pub(super) fn selected(leaves: &[usize]) -> Result<Vec<Expr<'static>>> {
+    ensure!(!leaves.is_empty(), "expected at least one selector");
+    let mut nodes = Vec::new();
+    let mut children = Vec::new();
+    for &leaf in leaves {
+        children.push(push(&mut nodes, Expr::Leaf(leaf))?);
+    }
+    balance(&mut nodes, &children)?;
+    Ok(nodes)
 }
 
 /// Parse into a flat tree so even deeply nested expressions use bounded call stack.

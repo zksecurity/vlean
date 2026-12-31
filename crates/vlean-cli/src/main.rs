@@ -74,6 +74,12 @@ For Init, run these commands from the VLean repository root.
     /// The initial proof obligations stay unchanged. A dry run checks the layout and the item and path limits without authenticating the proof. Publishing requires Linux systemd memory scopes and at least one declaration. Exit 0 on success, 1 on failure, 2 on bad invocation or startup failure.
     #[command(after_long_help = include_str!("rearrange-help.txt"))]
     Rearrange(rearrange::Rearrange),
+    /// Keep selected declarations in a balanced tree, in the order given.
+    ///
+    /// Preserves the initial root. A dry run reads the layout without checking its proof.
+    /// Publishing requires Linux systemd memory scopes.
+    #[command(after_help = "Example: vlean prune library.vlean Foo.bar Foo.baz -o selected.vlean")]
+    Prune(rearrange::Prune),
     /// Compose two adjacent publications into one proof.
     ///
     /// FIRST must end at the initial root of SECOND. Exit 0 on publication, 1 on incompatibility or failed checks, and 2 for bad arguments, unreadable input or unusable output (including a retained base).
@@ -269,6 +275,7 @@ fn main() -> ExitCode {
     let (prereq, verify) = match &cli.command {
         Command::Inspect(args) => (args.check_inputs(), false),
         Command::Rearrange(args) => (args.check_inputs(), false),
+        Command::Prune(args) => (args.check_inputs(), false),
         Command::Aggregate {
             first,
             second,
@@ -505,6 +512,7 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
         Command::Plan(p) => planning(p, None, false, cli.json)?,
         Command::Inspect(args) => args.run(cli.json)?,
         Command::Rearrange(args) => args.run(cli.json)?,
+        Command::Prune(args) => args.run(cli.json)?,
         Command::Prove {
             planning: p,
             partial,

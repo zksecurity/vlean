@@ -54,6 +54,89 @@ fn set() -> Record {
 }
 
 #[test]
+fn prune_resolves_selectors_in_order_and_rejects_ambiguity() -> Result<()> {
+    support::in_scratch(|dir| {
+        let (a, ar) = leaf("a")?;
+        let (b, br) = leaf("b")?;
+        let (mut c, cr) = leaf("c")?;
+        let Record::Leaf { address, .. } = &a else {
+            unreachable!()
+        };
+        let address = format!("address={address}");
+        let Record::Leaf {
+            address: b_addr,
+            info,
+            ..
+        } = &b
+        else {
+            unreachable!()
+        };
+        let core = Hex::from(h::core(
+            &b_addr.digest(),
+            &info.digest(),
+            &h::axiom_set(&[])?,
+        ));
+        let Record::Leaf { name, .. } = &mut c else {
+            unreachable!()
+        };
+        *name = "a".into();
+        let input = Hex::from(h::node(&ar, &h::node(&br, &cr)));
+        Document::from_records(vec![
+            Record::header(Kind::Publication, Hex::empty(), input),
+            set(),
+            a,
+            b,
+            c,
+            Record::Node {},
+            Record::Node {},
+            Record::proof(b"layout only"),
+        ])?
+        .save(&dir.join("input.vlean"))?;
+        let run = |s: &str, code| {
+            invoke(
+                &dir,
+                &["prune", "input.vlean", s, "--dry-run", "--json"],
+                code,
+            )
+        };
+        assert!(run("a", 1)?.contains("ambiguous selector"));
+        assert!(run("absent", 1)?.contains("no declaration matches"));
+        let single: Value = serde_json::from_str(&run("b", 0)?)?;
+        assert_eq!(single["output"]["root"], Hex::from(br).to_string());
+        let preview: Value = serde_json::from_str(&invoke(
+            &dir,
+            &[
+                "prune",
+                "input.vlean",
+                &format!("core={core}"),
+                &address,
+                "b",
+                "--dry-run",
+                "--json",
+                "-o",
+                "pruned.vlean",
+            ],
+            0,
+        )?)?;
+        assert_eq!(
+            preview["output"]["root"],
+            Hex::from(h::node(&h::node(&br, &ar), &br)).to_string()
+        );
+        assert_eq!(preview["selected"][1]["root"], Hex::from(ar).to_string());
+        assert_eq!(preview["duplicated"], 1);
+        assert!(!dir.join("pruned.vlean").exists());
+        invoke(&dir, &["prune", "input.vlean", "b", "-o", "input.vlean"], 2)?;
+        invoke(
+            &dir,
+            &["prune", "input.vlean", "b", "-o", "pruned.vlean"],
+            1,
+        )?;
+        assert!(!dir.join("pruned.vlean").exists());
+        Ok(())
+    })
+}
+
+#[test]
 fn inspect_and_plan_a_layered_publication() -> Result<()> {
     support::in_scratch(|dir| {
         let (a, ar) = leaf("a")?;

@@ -15,7 +15,7 @@ use std::{
 };
 use vlean_hash as h;
 use vlean_link::Level;
-use vlean_verify::wire::{self, Document, Hex, Kind, Record};
+use vlean_verify::wire::{self, Document, Hex, Kind, Record, Selector};
 
 // The item and path table bounds in vlean-prove's ItemTree::build.
 const MAX_ITEMS: usize = 1 << 19;
@@ -234,6 +234,69 @@ impl Layout {
         Ok(id)
     }
 
+    // Resolve against the very same expanded tree used to build the witness.
+    // Keep an index only for requested keys, even for large libraries.
+    fn prune(&self, selectors: &[Selector]) -> Result<Plan> {
+        #[derive(Clone, Copy, Eq, PartialEq, Hash)]
+        enum Key<'a> {
+            Name(&'a str),
+            Address(Hex),
+            Leaf(Hex),
+        }
+        let keys: Vec<_> = selectors
+            .iter()
+            .map(|s| match s {
+                Selector::Name(name) => Key::Name(name),
+                Selector::Address(address) => Key::Address(*address),
+                Selector::Core(core) => Key::Leaf(h::leaf(&core.digest()).into()),
+            })
+            .collect();
+        let mut matches: HashMap<_, Option<usize>> =
+            keys.iter().copied().map(|key| (key, None)).collect();
+        for (id, node) in self.nodes.iter().enumerate() {
+            if node.children.is_some() || node.tree.declarations == 0 {
+                continue;
+            }
+            let record = self.leaf_records[node.leaf_end - 1];
+            let Record::Leaf { name, address, .. } = &self.input.records()[record] else {
+                unreachable!()
+            };
+            for key in [
+                Key::Name(name),
+                Key::Address(*address),
+                Key::Leaf(node.tree.root),
+            ] {
+                if let Some(slot) = matches.get_mut(&key) {
+                    let first = *slot.get_or_insert(id);
+                    ensure!(self.nodes[first].tree.root == node.tree.root,
+                        "ambiguous selector for {name:?} (address={address}), select by core instead");
+                }
+            }
+        }
+        let ids = keys
+            .iter()
+            .zip(selectors)
+            .map(|(key, selector)| {
+                matches[key].ok_or_else(|| eyre::eyre!("no declaration matches {selector}"))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let expr = expression::selected(&ids)?;
+        let mut plan = self.plan_tree(&expr, &BTreeMap::new())?;
+        for id in ids {
+            let node = &self.nodes[id];
+            let record = self.leaf_records[node.leaf_end - 1];
+            let Record::Leaf { name, address, .. } = &self.input.records()[record] else {
+                unreachable!()
+            };
+            plan.report.selected.push(Selection {
+                name: name.clone(),
+                address: *address,
+                root: node.tree.root,
+            });
+        }
+        Ok(plan)
+    }
+
     fn opening(&self, mut id: usize) -> Result<Vec<Level>> {
         let mut path = Vec::new();
         while let Some((parent, current_on_right)) = self.nodes[id].parent {
@@ -297,6 +360,11 @@ impl Layout {
     ) -> Result<(Self, Plan)> {
         let recipe;
         let (tree, bindings) = match source {
+            Source::Prune(selectors) => {
+                let layout = Self::read(input, bases, output, true)?;
+                let plan = layout.prune(selectors)?;
+                return Ok((layout, plan));
+            }
             Source::Tree(tree) => (tree, BTreeMap::new()),
             Source::Recipe(path) => {
                 recipe =
@@ -337,6 +405,7 @@ impl Layout {
                 Expr::Empty => (Item::Empty, Subtree::empty()),
                 ref selector => {
                     let id = match selector {
+                        Expr::Leaf(id) => *id,
                         Expr::Path(path) => self.locate(path)?,
                         Expr::Name(name) => *names
                             .get(*name)
@@ -383,6 +452,7 @@ impl Layout {
                 input: source,
                 output: target,
                 selected_subtrees,
+                selected: Vec::new(),
                 removed: source.declarations - kept,
                 duplicated: target.declarations - kept,
                 rearrange_items: items.len(),
@@ -408,6 +478,7 @@ pub struct Inspection<'a> {
 pub enum Source<'a> {
     Tree(&'a str),
     Recipe(&'a Path),
+    Prune(&'a [Selector]),
 }
 
 #[derive(Deserialize)]
@@ -484,11 +555,20 @@ pub struct Plan {
 }
 
 #[derive(Serialize)]
+pub struct Selection {
+    pub name: String,
+    pub address: Hex,
+    pub root: Hex,
+}
+
+#[derive(Serialize)]
 pub struct Report {
     pub before: Hex,
     pub input: Subtree,
     pub output: Subtree,
     pub selected_subtrees: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub selected: Vec<Selection>,
     pub removed: usize,
     pub duplicated: usize,
     pub rearrange_items: usize,
