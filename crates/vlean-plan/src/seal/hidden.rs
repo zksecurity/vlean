@@ -253,11 +253,13 @@ pub(super) fn hide(request: &Request<'_>, earlier: &[Node], own: &Node) -> Resul
     let names: Vec<_> = (0..plan.given.len())
         .map(|i| format!("given-{i}.proof"))
         .collect();
-    let mut files = vec![("steps.json", serde_json::to_vec(&plan.steps)?)];
+    let steps = serde_json::to_vec(&plan.steps)?;
+    let mut files = vec![("steps.json", &steps[..])];
     for (name, proof) in names.iter().zip(&plan.given) {
-        files.push((name, proof.to_vec()));
+        files.push((name, proof));
     }
-    let proof = in_scope(request, "z", MEMORY_MIB, &files, "z.proof")?;
+    let result = format!("step-{}.proof", plan.steps.len() - 1);
+    let proof = in_scope(request, "z", MEMORY_MIB, &files, &result)?;
     Node::new(z::NUMBER, z::CODEC, &[], own.statements(), &proof)
 }
 
@@ -290,10 +292,16 @@ pub(crate) fn worker(run: &Path, timings: &Job) -> Result<bool> {
     let steps = timings.measure("descriptor_read", || -> Result<Vec<(Step, [Hex; 2])>> {
         Ok(serde_json::from_slice(&fs::read(run.join("steps.json"))?)?)
     })?;
-    let given = |i: usize| {
+    let read = |name: String| {
         timings.measure("input_read", || {
-            Ok::<_, eyre::Report>(fs::read(run.join(format!("given-{i}.proof")))?)
+            Ok::<_, eyre::Report>(fs::read(run.join(name))?)
         })
+    };
+    // There can be thousands of proofs, so only those in use are in memory.
+    let proof = |i: usize| match steps[i].0 {
+        Step::Take(file) => Ok((ChildKind::Z, read(format!("given-{file}.proof"))?)),
+        Step::Lift(_) => Ok((ChildKind::Z1, read(format!("step-{i}.proof"))?)),
+        _ => Ok::<_, eyre::Report>((ChildKind::Z, read(format!("step-{i}.proof"))?)),
     };
     let axioms = AxiomSet::ALL.addresses();
     let axioms = [0, 1, 2].map(|i: usize| axioms[i].digest());
@@ -306,31 +314,30 @@ pub(crate) fn worker(run: &Path, timings: &Job) -> Result<bool> {
             DEFAULT_Z_REC_LOG_FINAL,
         )
     })?;
-    let mut proofs: Vec<(ChildKind, Vec<u8>)> = Vec::new();
     for (i, (step, roots)) in steps.iter().enumerate() {
         let [before, after] = roots.map(|root| root.digest());
         let recurse = |first: usize, second: Option<usize>, op: ZOpWitness| {
-            let input = |i: usize| ChildProofInput {
-                kind: proofs[i].0,
-                before: steps[i].1[0].digest(),
-                after: steps[i].1[1].digest(),
-                proof_bytes: &proofs[i].1,
-            };
-            let second = second.map(input);
-            let proof = timings.measure("prove", || {
-                prove_z(&keys, &input(first), second.as_ref(), &op)
-            })?;
-            Ok::<_, eyre::Report>((ChildKind::Z, proof))
+            let children: Vec<_> = [Some(first), second]
+                .into_iter()
+                .flatten()
+                .map(|i| Ok::<_, eyre::Report>((steps[i].1, proof(i)?)))
+                .collect::<Result<_>>()?;
+            let inputs: Vec<_> = children
+                .iter()
+                .map(|([before, after], (kind, bytes))| ChildProofInput {
+                    kind: *kind,
+                    before: before.digest(),
+                    after: after.digest(),
+                    proof_bytes: bytes,
+                })
+                .collect();
+            timings.measure("prove", || prove_z(&keys, &inputs[0], inputs.get(1), &op))
         };
-        let (kind, (proof, proved)) = match step {
-            Step::Take(file) => {
-                proofs.push((ChildKind::Z, given(*file)?));
-                continue;
-            }
+        let (proof, proved) = match step {
+            Step::Take(_) => continue,
             Step::Lift(file) => {
-                let proof = given(*file)?;
-                let lift = || prove_z1(&keys, z0_key, before, after, &proof);
-                (ChildKind::Z1, timings.measure("prove", lift)?)
+                let proof = read(format!("given-{file}.proof"))?;
+                timings.measure("prove", || prove_z1(&keys, z0_key, before, after, &proof))?
             }
             Step::Again(from) => recurse(*from, None, ZOpWitness::Identity)?,
             Step::Join(left, right) => recurse(*left, Some(*right), ZOpWitness::JoinEmpty)?,
@@ -343,16 +350,16 @@ pub(crate) fn worker(run: &Path, timings: &Job) -> Result<bool> {
             proved == *[before, after].as_flattened(),
             "step {i} proves other roots"
         );
-        proofs.push((kind, proof));
+        timings.measure("output_write", || {
+            publish(&run.join(format!("step-{i}.proof")), |w| {
+                Ok(w.write_all(&proof)?)
+            })
+        })?;
         eprintln!(
             "{}",
             serde_json::json!({"event": "seal_progress", "steps_done": i + 1, "steps_total": steps.len()})
         );
     }
-    let (_, proof) = proofs.last().ok_or_eyre("no steps")?;
-    timings.measure("output_write", || {
-        publish(&run.join("z.proof"), |w| Ok(w.write_all(proof)?))
-    })?;
     Ok(true)
 }
 

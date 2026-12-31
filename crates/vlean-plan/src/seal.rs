@@ -132,8 +132,8 @@ pub(crate) mod z0 {
             "z0",
             MEMORY_MIB,
             &[
-                ("joined.proof", witness.joined.to_vec()),
-                ("theorems.json", serde_json::to_vec(&selected)?),
+                ("joined.proof", witness.joined),
+                ("theorems.json", &serde_json::to_vec(&selected)?),
             ],
             "z0.proof",
         )?;
@@ -303,8 +303,8 @@ pub fn seal(request: &Request<'_>) -> Result<Bundle> {
         "rearrange",
         MEMORY_MIB,
         &[
-            ("input.proof", opened.proof_bytes()?.to_vec()),
-            ("items.json", serde_json::to_vec(&items)?),
+            ("input.proof", opened.proof_bytes()?),
+            ("items.json", &serde_json::to_vec(&items)?),
         ],
         "rearrange.proof",
     )?;
@@ -334,7 +334,7 @@ fn in_scope(
     request: &Request<'_>,
     stage: &str,
     memory_mib: u64,
-    files: &[(&str, Vec<u8>)],
+    files: &[(&str, &[u8])],
     result: &str,
 ) -> Result<Vec<u8>> {
     let scratch = Scratch::create(request.work, "seal")?;
