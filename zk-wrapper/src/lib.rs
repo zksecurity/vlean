@@ -1,5 +1,7 @@
 //! ProveKit wrapper for a closed VLean Join. The sole public value is the output digest.
 #![forbid(unsafe_code)]
+mod circuit;
+mod root;
 
 use eyre::Result;
 use openvm_stark_backend::proof::Proof;

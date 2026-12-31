@@ -1,0 +1,234 @@
+//! One closed recursive Join under the root STARK configuration.
+//! See vlean-join/src/root/metadata.rs for the native check of profile (2, 2).
+
+use eyre::{ensure, OptionExt, Result};
+use openvm_cpu_backend::CpuBackend;
+use openvm_recursion_circuit::{
+    bus::{CachedCommitBusMessage, PreHashMessage, PublicValuesBusMessage},
+    system::{
+        AggregationSubCircuit, BusInventory, CachedTraceCtx, VerifierConfig, VerifierExternalData,
+        VerifierSubCircuit, VerifierTraceGen,
+    },
+};
+use openvm_stark_backend::{
+    interaction::InteractionBuilder,
+    keygen::MultiStarkKeygenBuilder,
+    proof::Proof,
+    prover::{AirProvingContext, DeviceDataTransporter, ProvingContext},
+    soundness::SoundnessCalculator,
+    BaseAirWithPublicValues, PartitionedBaseAir, StarkEngine,
+};
+use openvm_stark_sdk::config::{
+    baby_bear_bn254_poseidon2::{
+        BabyBearBn254Poseidon2Config as Root, BabyBearBn254Poseidon2CpuEngine as Engine,
+    },
+    baby_bear_poseidon2::default_duplex_sponge_recorder,
+    root_params_with_100_bits_security,
+};
+use openvm_static_verifier::StaticVerifierCircuit;
+use p3_air::{Air, AirBuilderWithPublicValues, BaseAir};
+use p3_field::{PrimeCharacteristicRing, PrimeField32};
+use p3_matrix::{dense::RowMajorMatrix, Matrix};
+use std::sync::Arc;
+use vlean_circuit::SC;
+use vlean_hash::{Digest, F};
+use vlean_join::{generate_keys, generated_pins, ExpectedKeys, VerifyingKeys};
+use vlean_prove::{JoinProver, Mode};
+
+type PB = CpuBackend<Root>;
+
+// In AIR order, including the one-row statement. These are circuit parameters,
+// never derived from the private Join. The generator pads smaller traces.
+const LOG_HEIGHTS: [usize; 40] = [
+    0, 15, 6, 4, 7, 5, 14, 2, 2, 2, 8, 13, 12, 3, 12, 14, 13, 6, 7, 8, 0, 5, 8, 0, 11, 3, 5, 9, 2,
+    12, 2, 4, 7, 13, 10, 11, 8, 14, 5, 13,
+];
+
+struct ClosedJoin {
+    bus: BusInventory,
+    pins: ExpectedKeys,
+}
+
+impl BaseAir<F> for ClosedJoin {
+    fn width(&self) -> usize {
+        1
+    }
+}
+impl BaseAirWithPublicValues<F> for ClosedJoin {
+    fn num_public_values(&self) -> usize {
+        8
+    }
+}
+impl PartitionedBaseAir<F> for ClosedJoin {}
+
+impl<AB: InteractionBuilder<F = F> + AirBuilderWithPublicValues> Air<AB> for ClosedJoin {
+    fn eval(&self, b: &mut AB) {
+        // This AIR has one row. All its messages have multiplicity one, even
+        // when the root or some of the pinned limbs happen to be zero.
+        b.assert_zero(b.main().row_slice(0).unwrap()[0]);
+        let p = self.pins;
+        let mut metadata = vec![F::TWO];
+        for pin in [p.kernel, p.link, p.join_for_link] {
+            metadata.extend(pin.cached_commit);
+            metadata.extend(pin.vk_pre_hash);
+        }
+        metadata.push(F::TWO);
+        metadata.extend(p.join_recursive.cached_commit);
+        metadata.extend(p.join_recursive.vk_pre_hash);
+        let before = vlean_hash::empty();
+        let roots = before
+            .into_iter()
+            .map(AB::Expr::from)
+            .chain(b.public_values().iter().copied().map(Into::into))
+            .collect::<Vec<_>>();
+        for (air, values) in [metadata.into_iter().map(AB::Expr::from).collect(), roots]
+            .into_iter()
+            .enumerate()
+        {
+            for (i, value) in values.into_iter().enumerate() {
+                self.bus.public_values_bus.receive(
+                    b,
+                    F::ZERO,
+                    PublicValuesBusMessage {
+                        air_idx: AB::Expr::from_usize(air),
+                        pv_idx: AB::Expr::from_usize(i),
+                        value,
+                    },
+                    F::ONE,
+                );
+            }
+        }
+        self.bus.pre_hash_bus.receive(
+            b,
+            F::ZERO,
+            PreHashMessage {
+                vk_pre_hash: p.join_recursive.vk_pre_hash,
+            },
+            F::ONE,
+        );
+        self.bus.cached_commit_bus.receive(
+            b,
+            F::ZERO,
+            CachedCommitBusMessage {
+                air_idx: F::from_u8(3),
+                cached_idx: F::ZERO,
+                global_cached_idx: F::ZERO,
+                cached_commit: p.join_recursive.cached_commit,
+            },
+            F::ONE,
+        );
+    }
+}
+
+pub(super) fn prove(
+    mut child: Proof<SC>,
+    after: Digest,
+) -> Result<(StaticVerifierCircuit, Proof<Root>)> {
+    let (first, recursive) = generate_keys()?;
+    ensure!(
+        VerifyingKeys::derive(&first, &recursive)?.is_embedded()?,
+        "Join key mismatch"
+    );
+    let pins = generated_pins(&first, &recursive)?;
+    // Lift shallower profiles with identity transitions, without inspecting the output tree.
+    for _ in child.public_values[0][49].as_canonical_u32()..2 {
+        child = recursive.prove(&[child], Mode::Replace(&[]))?;
+    }
+    let vk = Arc::new(recursive.proving_key().get_vk());
+    let sub = VerifierSubCircuit::<1>::new_with_options(
+        vk.clone(),
+        VerifierConfig {
+            continuations_enabled: true,
+            has_cached: false,
+            ..Default::default()
+        },
+    );
+    let engine: Engine = Engine::new(root_params_with_100_bits_security());
+    let mut kb = MultiStarkKeygenBuilder::new(engine.config().clone());
+    kb.add_required_air(Arc::new(ClosedJoin {
+        bus: sub.bus_inventory().clone(),
+        pins,
+    }));
+    for air in sub.airs::<Root>() {
+        kb.add_required_air(air);
+    }
+    let pk = kb.generate_pk()?;
+    let root_vk = pk.get_vk();
+    let bits = SoundnessCalculator::calculate_from_vk(&root_vk).total_bits;
+    ensure!(bits >= 100.0, "root soundness {bits}");
+    let record = <_ as VerifierTraceGen<PB, Root, ()>>::cached_trace_record(&sub, &vk);
+    let dag = record.dag_commit_info.as_ref().unwrap().commit;
+    for (i, air) in root_vk.inner.per_air.iter().enumerate() {
+        ensure!(
+            air.is_required
+                && air.params.width.cached_mains.is_empty()
+                && air.params.width.preprocessed.is_none()
+                && air.params.num_public_values == if i < 2 { 8 } else { 0 },
+            "unexpected root layout at AIR {i}"
+        );
+    }
+    let heights = LOG_HEIGHTS.map(|log| 1usize << log);
+    let mut external = VerifierExternalData {
+        poseidon2_compress_inputs: &vec![],
+        poseidon2_permute_inputs: &vec![],
+        range_check_inputs: &vec![],
+        power_check_inputs: &vec![],
+        required_heights: Some(&heights[1..]),
+        final_transcript_state: None,
+    };
+    let traces = <_ as VerifierTraceGen<PB, Root, ()>>::generate_proving_ctxs(
+        &sub,
+        &vk,
+        CachedTraceCtx::Records(record),
+        &[child],
+        &mut external,
+        &(),
+        default_duplex_sponge_recorder(),
+    )
+    .ok_or_eyre("Join exceeds the fixed root shape")?;
+    let statement =
+        AirProvingContext::simple(RowMajorMatrix::new(vec![F::ZERO], 1), after.to_vec());
+    let ctx = ProvingContext::<PB> {
+        per_trace: std::iter::once(statement)
+            .chain(traces)
+            .enumerate()
+            .collect(),
+    };
+    ensure!(
+        ctx.per_trace.iter().map(|(_, t)| t.height()).eq(heights),
+        "unexpected root heights"
+    );
+    let circuit = StaticVerifierCircuit::try_new(root_vk, dag, &LOG_HEIGHTS)?;
+    let device_pk = engine.device().transport_pk_to_device(&pk);
+    let proof = engine.prove(&device_pk, ctx)?;
+    engine.verify(&circuit.root_vk, &proof)?;
+    Ok((circuit, proof))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use openvm_stark_backend::codec::Encode;
+    use vlean_verify::wire::Document;
+
+    #[test]
+    #[ignore = "proves a production-sized root STARK"]
+    fn rearranged_tree() -> Result<()> {
+        let doc = Document::read(
+            &include_bytes!("../../examples/riemann-hypothesis/riemannHypothesis.vclaim")[..],
+        )?;
+        let after = doc.after.digest();
+        let child = crate::decode(doc.proof_bytes()?, after)?;
+        let (_, recursive) = generate_keys()?;
+        use vlean_prove::Item::*;
+        let child = recursive.prove(
+            &[child],
+            Mode::Rearrange(&[Open(after, &[]), Empty, Branch]),
+        )?;
+        let after = vlean_hash::node(&after, &vlean_hash::empty());
+        let child = crate::decode(&child.encode_to_vec()?, after)?;
+        let (_, proof) = prove(child, after)?;
+        assert_eq!(proof.public_values[0], after);
+        Ok(())
+    }
+}
