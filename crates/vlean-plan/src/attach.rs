@@ -31,7 +31,7 @@ use vlean_circuit::SC;
 use vlean_hash as h;
 use vlean_prove::{JoinProver, Mode};
 use vlean_verify::{
-    bundle::{Bundle, Statement},
+    bundle::{Bundle, Statement, MAX_ASSUMPTIONS},
     wire::{self, Declaration, Document, Hex, Kind, Record, Sets},
     Export, OmittedTheorem, Verifier,
 };
@@ -174,6 +174,22 @@ fn step(sibling: h::Digest, current_on_right: bool) -> Step {
     }
 }
 
+/// Check that a claim can state what is proved on top of these theorems. Those of claims of version
+/// 3 become assumptions.
+fn check_assumptions(takes: &[Take]) -> Result<()> {
+    let mut assumptions = 0;
+    for Take { claim, positions } in takes {
+        if wire::is_bundle(claim)? {
+            assumptions += positions.len();
+        }
+    }
+    ensure!(
+        assumptions <= MAX_ASSUMPTIONS,
+        "{assumptions} theorems are taken from sealed claims, and at most {MAX_ASSUMPTIONS} are possible"
+    );
+    Ok(())
+}
+
 /// Attach theorems that `export` leaves unproved and claims prove.
 pub fn attach(
     library: &Path,
@@ -190,6 +206,7 @@ pub fn attach(
         .chain(bases)
         .map(PathBuf::as_path);
     wire::distinct_output(output, inputs.chain(others))?;
+    check_assumptions(takes)?;
     Budget {
         rows: 1,
         memory_mib: MEMORY_MIB,
@@ -434,6 +451,36 @@ pub(crate) fn worker(run: &Path, timings: &Job) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vlean_verify::bundle::Node;
+
+    #[test]
+    fn more_assumptions_than_a_claim_can_have_are_refused() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("vlean-attach-{}", std::process::id()));
+        fs::create_dir_all(&dir)?;
+        let checked = (|| {
+            let statement = crate::seal::tests::statement("t");
+            let node = Node::new(0, "codec", &[], &[statement], b"proof")?;
+            let (sealed, open) = (dir.join("sealed.vclaim"), dir.join("open.vclaim"));
+            fs::write(&sealed, Bundle::new(vec![node])?.write())?;
+            fs::write(&open, "{}\n")?;
+            let take = |claim: &Path, n: usize| Take {
+                claim: claim.to_owned(),
+                positions: (0..n).collect(),
+            };
+            let full = || (0..16).map(|_| take(&sealed, 64)).collect::<Vec<_>>();
+            check_assumptions(&full())?;
+            // The theorems of claims with a join proof are no assumptions.
+            let mut more = full();
+            more.push(take(&open, 5));
+            check_assumptions(&more)?;
+            more.push(take(&sealed, 1));
+            let error = check_assumptions(&more).unwrap_err().to_string();
+            assert!(error.contains("1025") && error.contains("1024"), "{error}");
+            Ok(())
+        })();
+        fs::remove_dir_all(&dir)?;
+        checked
+    }
 
     #[test]
     fn the_postorder_folds_to_the_canonical_tree() -> Result<()> {
