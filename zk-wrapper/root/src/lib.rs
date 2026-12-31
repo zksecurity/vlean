@@ -405,7 +405,7 @@ mod tests {
             recursive.proving_key().get_vk(),
             generated_pins(&first, &recursive)?,
         ));
-        assert!(prove(&child.encode_to_vec()?).is_err());
+        assert!(decode(&child.encode_to_vec()?).is_err());
         Ok(())
     }
 }

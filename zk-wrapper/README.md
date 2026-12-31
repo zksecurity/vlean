@@ -125,13 +125,16 @@ workspace and CI test jobs do not include these crates.
 ```sh
 cargo test --release --locked -p vlean-zk-root
 cargo test --release --locked --workspace
-cargo test --release --locked -p vlean-zk-wrapper --test wrap -- --ignored
+cargo test --release --locked -p vlean-zk-wrapper -- --ignored
 ```
 
-The first command tests just the root crate. The last command requires the
-setup in `target/keys`. It prunes the example to one leaf outside the wrapper,
-checks the output at the boundary between the two crates, and tests
+The first command tests just the root crate. The ordinary suite includes a
+valid Join with a nonempty initial root, a comparison of the root AIR's received
+messages with a native Join on each bus, exporter checks and a small randomized
+ProveKit round trip.
+
+The last command requires setup in `target/keys`. Run it after setup finishes
+to avoid overlapping their memory peaks. It exercises `wrap` on the original
+example and the two-stage API on a tree pruned to one leaf. It also checks
 rejection of a wrong root, changes to each public limb, truncation and proof
-corruption. The ordinary suite includes a valid Join with a nonempty initial
-root, a comparison of the root AIR's received messages with a native Join,
-exporter checks and a small randomized ProveKit round trip.
+corruption.

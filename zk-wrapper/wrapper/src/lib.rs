@@ -135,13 +135,22 @@ fn load<T: file::FileFormat>(path: &Path, pin: &str) -> Result<T> {
 /// Wrap a raw openvm-stark-v1 Join. Only the returned ProveKit proof and
 /// output digest are intended for publication.
 pub fn wrap(dir: &Path, join: &[u8]) -> Result<(Digest, Vec<u8>)> {
-    wrap_root(dir, vlean_zk_root::prove(join)?)
+    wrap_with(dir, || vlean_zk_root::prove(join))
 }
 
 /// Wrap an already proved root STARK without repeating the Join or root proving work.
 pub fn wrap_root(dir: &Path, root: RootProof) -> Result<(Digest, Vec<u8>)> {
-    let after = root.output_root();
+    wrap_with(dir, || Ok(root))
+}
+
+fn wrap_with(
+    dir: &Path,
+    get_root: impl FnOnce() -> Result<RootProof>,
+) -> Result<(Digest, Vec<u8>)> {
+    // Reject a missing or substituted scheme before starting the expensive root proof.
     let scheme = load(&dir.join("wrapper.nps"), SCHEME)?;
+    let root = get_root()?;
+    let after = root.output_root();
     let (_, witness) = record(root)?;
     let prover = Prover::from_noir_proof_scheme(scheme);
     let proof = prover.prove_with_witness(witness).map_err(Report::msg)?;
@@ -165,6 +174,16 @@ pub fn verify(dir: &Path, expected: Digest, bytes: &[u8]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires setup in target/keys and a full-size proof"]
+    fn wrap_example() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/keys");
+        let doc = Document::read(EXAMPLE)?;
+        let (output, certificate) = wrap(&dir, doc.proof_bytes()?)?;
+        assert_eq!(output, doc.after.digest());
+        verify(&dir, doc.after.digest(), &certificate)
+    }
 
     #[test]
     fn masked_round_trip() -> Result<()> {
