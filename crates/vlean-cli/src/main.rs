@@ -82,7 +82,7 @@ For Init, run these commands from the VLean repository root.
     /// Publishing requires Linux systemd memory scopes.
     #[command(after_help = "Example: vlean prune library.vlean Foo.bar Foo.baz -o selected.vlean")]
     Prune(rearrange::Prune),
-    /// Wrap a closed Join in a zero-knowledge certificate exposing only its output root.
+    /// Wrap a closed Join in a zero-knowledge certificate. By default only the output root is public.
     ///
     /// Use prune first to select declarations. A claim wraps its entire root.
     #[cfg(feature = "zk")]
@@ -205,6 +205,9 @@ For Init, run these commands from the VLean repository root.
         /// Trust this export as the challenge instead of building the project.
         #[arg(long, value_name = "FILE")]
         challenge_from_export: Option<PathBuf>,
+        #[cfg(feature = "zk")]
+        #[command(flatten)]
+        proof: zk::Comparator,
     },
     #[command(hide = true)]
     Worker {
@@ -326,6 +329,7 @@ fn main() -> ExitCode {
             claim,
             config,
             challenge_from_export,
+            ..
         } => (
             inputs([claim, config].into_iter().chain(challenge_from_export)),
             false,
@@ -482,7 +486,13 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
             claim,
             config,
             challenge_from_export,
+            #[cfg(feature = "zk")]
+            proof,
         } => {
+            #[cfg(feature = "zk")]
+            let verifier = proof.verifier().wrap_err(vlean_cli::StartupError)?;
+            #[cfg(not(feature = "zk"))]
+            let verifier = vlean_cli::comparator::Verifier::Join;
             let config =
                 vlean_cli::comparator::Config::read(&config).wrap_err(vlean_cli::StartupError)?;
             let data = if let Some(path) = challenge_from_export {
@@ -500,7 +510,7 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
                     .collect::<Result<Vec<_>>>()?;
                 vlean_cli::export_module(Path::new("."), &config.challenge_module.parse()?, &names)?
             };
-            let lines = vlean_cli::comparator::compare(&data, &config, &claim)?;
+            let lines = vlean_cli::comparator::compare(&data, &config, &claim, verifier)?;
             if cli.json {
                 println!(r#"{{"result":"accepted"}}"#);
             } else {

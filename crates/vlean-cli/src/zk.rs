@@ -7,8 +7,8 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
 };
-use vlean_cli::StartupError;
-use vlean_verify::wire::{self, Document, Hex};
+use vlean_cli::{comparator::Verifier, StartupError};
+use vlean_verify::wire::{self, Document, Hex, Kind};
 use vlean_zk_wrapper::{read_certificate, vzk, CIRCUIT_ID};
 
 #[derive(Args)]
@@ -16,10 +16,35 @@ pub(crate) struct Wrap {
     /// Publication or claim with an empty initial root.
     input: PathBuf,
     /// Atomically create this certificate. The destination must be new.
-    #[arg(short, long, value_name = "FILE.vzk")]
+    #[arg(short, long, value_name = "FILE")]
     output: PathBuf,
+    /// Publish all openings of an input claim with the certificate for comparator --zk.
+    /// The declaration preimages, axiom sets and Merkle paths become public.
+    #[arg(long)]
+    with_openings: bool,
     #[command(flatten)]
     keys: Keys,
+}
+
+#[derive(Args)]
+pub(crate) struct Comparator {
+    /// Require a claim produced by wrap --with-openings and verify its ZK certificate.
+    #[arg(long)]
+    zk: bool,
+    /// Verification key directory for --zk (defaults to the circuit's cache directory).
+    #[arg(long, requires = "zk", value_name = "DIR")]
+    keys: Option<PathBuf>,
+}
+
+impl Comparator {
+    pub(crate) fn verifier(self) -> Result<Verifier> {
+        if !self.zk {
+            return Ok(Verifier::Join);
+        }
+        let keys = Keys { keys: self.keys };
+        keys.check(false)?;
+        Ok(Verifier::Zk(keys.directory()?))
+    }
 }
 
 #[derive(Subcommand)]
@@ -101,22 +126,31 @@ impl Wrap {
     pub(crate) fn run(self, json: bool) -> Result<()> {
         let doc = Document::load(&self.input)
             .map_err(|_| eyre::eyre!("could not read private publication or claim"))?;
+        ensure!(
+            !self.with_openings || doc.kind == Kind::Claim,
+            "--with-openings requires a claim, use vlean open first"
+        );
         let (root, bytes) = vzk::wrap(&self.keys.directory()?, &doc)?;
         let root = Hex::from(root);
         let mut file =
             tempfile::NamedTempFile::new_in(parent(&self.output)).wrap_err(StartupError)?;
-        file.write_all(&bytes)?;
+        if self.with_openings {
+            doc.write_zk_claim(std::io::BufWriter::new(&mut file), &bytes)?;
+        } else {
+            file.write_all(&bytes)?;
+        }
         file.as_file().sync_all()?;
+        let size = file.as_file().metadata()?.len();
         file.persist_noclobber(&self.output)
             .wrap_err(StartupError)?;
         if json {
             println!(
                 "{}",
-                json!({"file": self.output, "after": root, "bytes": bytes.len()})
+                json!({"file": self.output, "after": root, "bytes": size})
             );
         } else {
             println!("Output root    {root}");
-            println!("Proof size     {} bytes", bytes.len());
+            println!("File size      {size} bytes");
             println!("Written        {}", self.output.display());
         }
         Ok(())
