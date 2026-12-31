@@ -48,3 +48,7 @@ debug = 1
 
 [profile.test]
 opt-level = 3
+
+# ProveKit v1.2.1 with a faster duplicate check for the large LogUp row at setup.
+[patch.crates-io]
+provekit-common = { git = "https://github.com/gio54321/provekit.git", rev = "f0bc0fdd21aa4e5aad60c5b9931622c019a44cbf" }

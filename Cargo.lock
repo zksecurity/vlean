@@ -3509,8 +3509,7 @@ dependencies = [
 [[package]]
 name = "provekit-common"
 version = "1.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9733a635654d9b5a3c6f1cd36cd5c4f013ba160da96b3c59ca74576d1524c7c0"
+source = "git+https://github.com/gio54321/provekit.git?rev=f0bc0fdd21aa4e5aad60c5b9931622c019a44cbf#f0bc0fdd21aa4e5aad60c5b9931622c019a44cbf"
 dependencies = [
  "anyhow",
  "ark-bn254",
