@@ -33,12 +33,32 @@ commands print the root on success. Use a fresh output filename for each proof.
 
 The input can be a raw `openvm-stark-v1` Join, or a VLean `.vclaim` or `.vlean`
 document. The document reader checks its usual file format and the CLI checks
-the header against the proof. Only the raw Join enters the wrapper. The Rust
-functions `wrap` and `verify` in [wrapper/src/lib.rs](wrapper/src/lib.rs) work on bytes.
+the header against the proof. Only the raw Join enters the root prover.
 
 **Publish only the certificate and the output root.** Keep the Join, the
 intermediate root proof and witness data private. The CLI keeps those
 intermediates in memory.
+
+## Rust crates
+
+[vlean-zk-root](root/src/lib.rs) checks the raw Join, proves the root STARK
+and verifies it locally. It builds independently of the OpenVM static verifier
+and ProveKit. [vlean-zk-wrapper](wrapper/src/lib.rs) consumes the resulting
+`RootProof`, records the static verifier and produces the ProveKit certificate.
+It also provides the CLI and the certificate verifier.
+
+Call `vlean_zk_wrapper::wrap(keys, join_bytes)` to run both stages at once.
+To handle the intermediate proof in your own process, call each crate directly.
+
+```rust
+let root = vlean_zk_root::prove(join_bytes)?;
+let (output, certificate) = vlean_zk_wrapper::wrap_root(keys, root)?;
+assert_eq!(output, expected_output);
+vlean_zk_wrapper::verify(keys, expected_output, &certificate)?;
+```
+
+The verifier takes an independently supplied `expected_output`. It needs no
+access to the private `RootProof`.
 
 ## What is checked
 
@@ -99,13 +119,18 @@ timing, memory or file access.
 
 ## Tests
 
+Run these commands from `zk-wrapper/`. The repository's top-level Cargo
+workspace and CI test jobs do not include these crates.
+
 ```sh
-cargo test --release --locked
-cargo test --release --locked --test wrap -- --ignored
+cargo test --release --locked -p vlean-zk-root
+cargo test --release --locked --workspace
+cargo test --release --locked -p vlean-zk-wrapper --test wrap -- --ignored
 ```
 
-The second command requires the setup in `target/keys`. It prunes the example
-to one leaf outside the wrapper, proves it with the same keys, and checks
+The first command tests just the root crate. The last command requires the
+setup in `target/keys`. It prunes the example to one leaf outside the wrapper,
+checks the output at the boundary between the two crates, and tests
 rejection of a wrong root, changes to each public limb, truncation and proof
 corruption. The ordinary suite includes a valid Join with a nonempty initial
 root, a comparison of the root AIR's received messages with a native Join,
