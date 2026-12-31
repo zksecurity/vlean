@@ -3108,7 +3108,7 @@ Say that a claim states Y and assumes the theorems A, and that the claims given 
 - Each claim that states some of A is proved from `E`. A claim of release 2 is such a proof. One of release 1 is lifted, and if it
   assumes something, that is proved from the claims before it in the same way.
 - JoinEmpty puts their trees together, and a Rearrange opens A in the order of the assumptions, next to an empty tree. This proves
-  `E → node(E, A)`. For more than 63 assumptions it takes several Rearranges, whose trees are joined first.
+  `E → node(E, A)`. For more than 64 assumptions it takes several Rearranges, whose trees are joined first.
 - Replace appends the lifted proof, which gives `E → Y`.
 - Without assumptions there is only the lifted proof, and Z proves the same step again. So a claim that rests on nothing looks the same.
 

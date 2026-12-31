@@ -23,8 +23,9 @@ use vlean_zk_rec::{
     },
 };
 
-/// Leaves that one Rearrange can open besides an empty one. The circuit has 128 rows for a tree.
-const MAX_OPENED: usize = 63;
+/// Leaves that one Rearrange can open besides an empty one. The circuit has 256 rows for a tree and
+/// 4096 for the paths, of up to 32 levels.
+const MAX_OPENED: usize = 64;
 const MEMORY_MIB: u64 = 28 << 10;
 
 /// A part of a tree in postorder.
@@ -413,7 +414,7 @@ mod tests {
             Step::Append(..) => "append",
             Step::Rearrange(_, items) => {
                 // The circuit has room for this tree.
-                assert!(items.len() <= 128, "{} items", items.len());
+                assert!(items.len() <= 256, "{} items", items.len());
                 tree(items).unwrap();
                 "rearrange"
             }
