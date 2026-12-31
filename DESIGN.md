@@ -3532,11 +3532,11 @@ lean4export  ->  import  ->  plan  ->  trace  ->  certificate  ->  trace generat
 - **Trace generation.** Turns a certificate into AIR trace matrices. In this document "trace"
   alone always means these matrices, never the tracer's output.
 
-The tracing kernel is a function-by-function Rust port of Lean's official C++ kernel (v4.36.0,
-copied into `third_party/lean4-kernel` as the reference), since emitting rule instances touches
-every function of a kernel (decision 18). `nanoda_lib` and `lean4lean` remain
-references; `nanoda_lib` checks the pinned `Init` export without error and serves as a second
-oracle. The port is tested differentially
+The tracing kernel is a function-by-function Rust port of
+[Lean v4.36.0's C++ kernel](https://github.com/leanprover/lean4/tree/611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9/src/kernel),
+since emitting rule instances touches every function of a kernel (decision 18).
+`nanoda_lib` and `lean4lean` remain references. `nanoda_lib` checks the pinned `Init` export
+without error and serves as a second oracle. The port is tested differentially
 against the official checker on the `lean-kernel-arena` suite, which includes proofs that must be
 rejected. Its divergences from the C++ kernel are listed in `crates/vlean-trace/PORT.md`.
 
@@ -3796,8 +3796,9 @@ rank. The ranked AIRs `direct-nullary`, `direct-unary`, and `direct-field` range
 rank and require it to be positive, like every generic rule AIR (section 12, item 6), instead of
 relying on its equality with the slot's admission rank. General telescope admission uses the
 staged facts of section 8.9. The argument relies on the standard inductive extension and the
-pinned Lean kernel's recursor construction (`third_party/lean4-kernel/kernel/inductive.cpp`);
-the corresponding lean4lean well-formedness model remains unfinished.
+pinned Lean kernel's recursor construction in
+[`inductive.cpp`](https://github.com/leanprover/lean4/blob/611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9/src/kernel/inductive.cpp).
+The corresponding lean4lean well-formedness model remains unfinished.
 
 ### 11.9 Nested inductive admission
 
@@ -4233,7 +4234,7 @@ others are drafting choices and can be revisited without that care.
 | 15 | In-batch order | Admission ranks, as a sequential kernel | User |
 | 16 | Judgment set | Check, Infer, Red, DefEq, LvlLeq; positive facts only; no general transitivity | User |
 | 17 | `let` | Substitution of the value | User |
-| 18 | Tracer | A Rust port of Lean's official C++ kernel (v4.36.0, sources copied unchanged into `third_party/lean4-kernel` as the reference) that records the successful derivation as a certificate, with a reference checker | User |
+| 18 | Tracer | A Rust port of Lean's official C++ kernel (v4.36.0, [source and port notes](crates/vlean-trace/PORT.md)) that records the successful derivation as a certificate, with a reference checker | User |
 | 20 | Inductive blocks | Block address in block-relative mode with self-reference nodes; recursors derived and certified, not hashed into the block | Draft |
 | 21 | Import opening | Lazy: an expression is bound to its digest only if the batch uses it | Draft |
 | 22 | Primitives | Addresses pinned as constants in K's constraints; no primitives table and no `prims` public value. K's verifying key is therefore tied to one Lean toolchain | User |
