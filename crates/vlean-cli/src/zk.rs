@@ -83,7 +83,11 @@ fn parent(path: &Path) -> &Path {
 }
 
 impl Wrap {
-    pub(crate) fn check_inputs(&self) -> Result<()> {
+    pub(crate) fn check_inputs(&self, json: bool) -> Result<()> {
+        ensure!(
+            !json || self.output.to_str().is_some(),
+            "--json requires a UTF-8 output path"
+        );
         wire::open_input(&self.input)?;
         ensure!(
             !self.output.try_exists()?,
@@ -119,10 +123,14 @@ impl Wrap {
 }
 
 impl Zk {
-    pub(crate) fn check_inputs(&self) -> Result<()> {
+    pub(crate) fn check_inputs(&self, json: bool) -> Result<()> {
         match self {
             Self::Setup(keys) => {
                 let dir = keys.directory()?;
+                ensure!(
+                    !json || dir.to_str().is_some(),
+                    "--json requires a UTF-8 key directory"
+                );
                 ensure!(!dir.try_exists()?, "key directory already exists: {dir:?}");
                 fs::create_dir_all(parent(&dir))?;
             }

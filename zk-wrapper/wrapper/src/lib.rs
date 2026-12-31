@@ -17,7 +17,7 @@ use provekit_prover::Prove;
 use provekit_r1cs_compiler::NoirProofSchemeBuilder;
 use provekit_verifier::Verify;
 use sha2::{Digest as _, Sha256};
-use std::path::Path;
+use std::{io::Read, path::Path};
 use vlean_hash::Digest;
 use vlean_verify::wire::Document;
 use vlean_zk_root::RootProof;
@@ -131,9 +131,22 @@ fn check_pin(bytes: &[u8], pin: &str) -> Result<()> {
     Ok(())
 }
 
-fn load<T: file::FileFormat>(path: &Path, pin: &str) -> Result<T> {
-    let bytes = std::fs::read(path)?;
+fn read_key(path: &Path, pin: &str) -> Result<Vec<u8>> {
+    // Both pinned files fit in 160 MiB. Bound reads even if a cache file
+    // grows between the metadata check and the read.
+    const LIMIT: u64 = 160 << 20;
+    let file = vlean_verify::wire::open_input(path)?;
+    let len = file.metadata()?.len();
+    ensure!(len <= LIMIT, "oversized wrapper key");
+    let mut bytes = Vec::with_capacity(len as usize);
+    file.take(LIMIT + 1).read_to_end(&mut bytes)?;
+    ensure!(bytes.len() as u64 <= LIMIT, "oversized wrapper key");
     check_pin(&bytes, pin)?;
+    Ok(bytes)
+}
+
+fn load<T: file::FileFormat>(path: &Path, pin: &str) -> Result<T> {
+    let bytes = read_key(path, pin)?;
     file::deserialize(&bytes).map_err(Report::msg)
 }
 
@@ -163,7 +176,7 @@ fn prove_with(
     get_root: impl FnOnce() -> Result<RootProof>,
 ) -> Result<(Digest, NoirProof)> {
     // Reject missing or substituted keys before starting the expensive root proof.
-    check_pin(&std::fs::read(dir.join("wrapper.pkv"))?, VERIFIER)?;
+    read_key(&dir.join("wrapper.pkv"), VERIFIER)?;
     let scheme = load(&dir.join("wrapper.nps"), SCHEME)?;
     let root = get_root()?;
     let after = root.output_root();

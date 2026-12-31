@@ -289,9 +289,12 @@ fn main() -> ExitCode {
         Command::Rearrange(args) => (args.check_inputs(), false),
         Command::Prune(args) => (args.check_inputs(), false),
         #[cfg(feature = "zk")]
-        Command::Wrap(args) => (args.check_inputs(), false),
+        Command::Wrap(args) => (args.check_inputs(json), false),
         #[cfg(feature = "zk")]
-        Command::Zk(args) => (args.check_inputs(), matches!(args, zk::Zk::Verify { .. })),
+        Command::Zk(args) => (
+            args.check_inputs(json),
+            matches!(args, zk::Zk::Verify { .. }),
+        ),
         Command::Aggregate {
             first,
             second,
