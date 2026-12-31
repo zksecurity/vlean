@@ -85,12 +85,12 @@ You can now verify `memBothUnions.vclaim` without the Mathlib publication.
 
 ### Wrap a selection of theorems
 
-The experimental [ZK wrapper](zk-wrapper/README.md) certifies a Join from the empty root to a single public output root. Build the optional CLI feature and generate reusable keys once from the repository root.
+The experimental [ZK wrapper](zk-wrapper/README.md) certifies a Join from the empty root to a single public output root. Build the optional CLI feature and generate reusable keys once from the repository root. Allow a few hours for setup with stock ProveKit.
 
 ```sh
 cargo build --release --locked -p vlean-cli --features zk
 export PATH="$PWD/target/release:$PATH"
-python3 zk-wrapper/fast-setup.py
+vlean zk setup
 ```
 
 In `examples/mathlib/`, prune the combined publication before wrapping. List additional theorem names in the order you want them in the new tree.

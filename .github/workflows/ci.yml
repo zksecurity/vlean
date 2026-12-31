@@ -41,7 +41,7 @@ jobs:
 
   zk-wrapper:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.regenerate_zk_keys && 360 || 60 }}
     env:
       CARGO_PROFILE_RELEASE_DEBUG: 0
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
@@ -55,7 +55,7 @@ jobs:
       - run: cargo test --release --locked --manifest-path zk-wrapper/Cargo.toml --workspace --lib
       - name: Reproduce the ACIR recording and both wrapper keys
         if: github.event_name == 'workflow_dispatch' && inputs.regenerate_zk_keys
-        run: python3 zk-wrapper/fast-setup.py "$RUNNER_TEMP/zk-keys"
+        run: cargo run --release --locked -p vlean-cli --features zk -- zk setup --keys "$RUNNER_TEMP/zk-keys"
 
   test:
     runs-on: ubuntu-latest

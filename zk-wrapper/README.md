@@ -11,24 +11,23 @@ who can guess a tree can compute its digest and compare it with the public root.
 
 ## Use the VLean CLI
 
-Run from the repository root. Allow several minutes and use a machine with 32 GiB of RAM.
-The setup helper needs Python 3.12+ and a normal crates.io Cargo cache.
+Run from the repository root on a machine with 32 GiB of RAM.
+Allow a few hours for one-time setup and several minutes per proof.
 
 ```sh
 cargo build --release --locked -p vlean-cli --features zk
 export PATH="$PWD/target/release:$PATH"
-python3 zk-wrapper/fast-setup.py
+vlean zk setup
 vlean wrap examples/riemann-hypothesis/riemannHypothesis.vclaim -o example.vzk
 
 root=51d792b50e7ea6965e4851446fc3a3353d0885122e46706f6a58ce9d27f3f020
 vlean zk verify example.vzk --root "$root"
 ```
 
-The helper runs an accelerated build of `vlean zk setup`. The unmodified command
-also generates the pinned keys but can take much longer. Setup requires a new
+Setup, proving and verification use unmodified ProveKit crates. Setup requires a new
 directory and defaults to `$XDG_CACHE_HOME/vlean/zk/<circuit-id>`, falling back
 to `~/.cache/vlean/zk/<circuit-id>`. To choose a different directory, run
-`python3 zk-wrapper/fast-setup.py DIR` and pass `--keys DIR` to `wrap` and
+`vlean zk setup --keys DIR` and pass `--keys DIR` to `wrap` and
 `zk verify` or `comparator --zk`. The prover needs both `wrapper.nps` and `wrapper.pkv`. A verifier
 only needs `wrapper.pkv`. The circuit ID is the pinned verification key digest.
 
@@ -127,8 +126,8 @@ pinned ProveKit build, with a 4 MiB file limit.
 
 ```sh
 cargo build --release --locked
-python3 fast-setup.py target/keys
 bin=target/release/vlean-zk-wrapper
+"$bin" setup target/keys
 
 "$bin" wrap target/keys ../examples/riemann-hypothesis/riemannHypothesis.vclaim target/example.np
 
@@ -196,24 +195,17 @@ access to the private `RootProof`.
 The circuit has 10,295,001 constraints and 12,345,190 witnesses. On a
 16-vCPU Linux machine, the public example produced a 989,508-byte certificate.
 The reusable scheme and verification key were about 149 MB and 99 MB.
-The first accelerated setup took 138 seconds after building, with a peak
-resident size of 13.4 GiB. Wrapping and checking the example took 156 seconds
+Wrapping and checking the example took 156 seconds
 with a peak of 12.1 GiB while another build was running. These are individual
 runs on this machine.
 
-The stock `vlean-zk-wrapper setup NEW_DIR` uses ProveKit's pairwise duplicate
-scan on a LogUp sum with millions of terms. [fast-setup.py](fast-setup.py)
-checks the crate archive against the lock file and builds a temporary copy
-with the same duplicate predicate implemented by a hash set for long rows.
-It keeps canonicalization and constraint generation unchanged and uses a
-separate build directory. The regular prover and verifier use stock crates.
+During setup ProveKit 1.2.1 checks for duplicate witness indices pairwise.
+One LogUp sum has 2,301,272 terms, which takes about 2.65 trillion comparisons
+on a single thread. Proving and verification reuse the compiled keys and
+skip this scan.
 Setup checks both generated files against the same pins. A change to the
 circuit, compiler or serialization requires reviewing and reproducing these
 pins.
-
-A fresh accelerated setup after the split reproduced the pinned ACIR digest
-and both original key files byte for byte. The rebuilt CLI verified the
-earlier example certificate using the regenerated verification key.
 
 The fixed heights were calibrated on the example. An input that cannot be
 padded to this shape fails. Coverage of the largest allowed Join shapes has
