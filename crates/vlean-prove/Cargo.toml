@@ -27,5 +27,6 @@ rustc-hash.workspace = true
 [dev-dependencies]
 bincode = "=1.3.3"
 vlean-verify = { path = "../vlean-verify" }
+vlean-zk-rec = { path = "../vlean-zk-rec" }
 serde.workspace = true
 serde_json.workspace = true

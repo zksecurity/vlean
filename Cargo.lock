@@ -2840,6 +2840,7 @@ dependencies = [
  "vlean-link",
  "vlean-verify",
  "vlean-z0",
+ "vlean-zk-rec",
 ]
 
 [[package]]

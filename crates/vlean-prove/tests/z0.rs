@@ -337,6 +337,111 @@ fn z0_hides_where_a_theorem_was() -> Result<()> {
     Ok(())
 }
 
+/// A claim that rests on another one becomes a proof from the empty tree, which looks like that of a
+/// claim that rests on none.
+#[test]
+fn z0_proofs_are_hidden_in_a_recursive_one() -> Result<()> {
+    use vlean_zk_rec::{
+        vlean_ops::RearrangeTree,
+        z_frame::ChildKind,
+        zk_frame_builder::{
+            prove_z, prove_z1, verify_z, ChildProofInput, ZFrameKeys, ZOpWitness,
+            DEFAULT_Z_REC_LOG_HEIGHTS,
+        },
+    };
+    let Setup {
+        z0,
+        recursive,
+        claim,
+        ..
+    } = setup();
+    let clock = std::time::Instant::now();
+    let lap = |what: &str| eprintln!("{:7.1} s  {what}", clock.elapsed().as_secs_f64());
+    let (pk, key) = System::keygen(&z0.circuit)?;
+    lap("Z0 key");
+    let axioms = AxiomSet::ALL.addresses();
+    let axioms = [0, 1, 2].map(|i: usize| axioms[i].digest());
+    let keys = ZFrameKeys::generate(&key, &axioms, &DEFAULT_Z_REC_LOG_HEIGHTS, 8)?;
+    lap("Z keys");
+    let empty = h::empty();
+    let after = leaf(&claim.theorem, claim.theorem.permitted);
+    let assumed = h::node(&empty, &after);
+    let lift = |assume: bool| -> Result<Vec<u8>> {
+        let (levels, neighbour, before) = if assume {
+            (1, Some(after), assumed)
+        } else {
+            (0, None, empty)
+        };
+        let child = normalize(recursive, moved(levels, neighbour)?)?;
+        lap("join proof");
+        let items = [Item::Theorem(claim.theorem)];
+        let proof = System::prove(&pk, tables(z0, &child, &items)?)?;
+        lap("Z0");
+        let (proof, _) = prove_z1(&keys, &key, before, after, &proof)?;
+        lap("Z1");
+        Ok(proof)
+    };
+    let input = |kind, before, after, proof_bytes| ChildProofInput {
+        kind,
+        before,
+        after,
+        proof_bytes,
+    };
+    let recurse = |what: &str,
+                   first: &ChildProofInput<'_>,
+                   second: Option<&ChildProofInput<'_>>,
+                   op: ZOpWitness,
+                   after: Digest|
+     -> Result<Vec<u8>> {
+        let (proof, _) = prove_z(&keys, first, second, &op)?;
+        lap(what);
+        verify_z(&keys.vk_z, &keys.release_pvs, empty, after, &proof)?;
+        lap("verified");
+        Ok(proof)
+    };
+    // The claim that is taken in, as it is published, and what the other one assumes.
+    let first = lift(false)?;
+    let first = input(ChildKind::Z1, empty, after, &first);
+    let public = recurse("Z identity", &first, None, ZOpWitness::Identity, after)?;
+    let public_input = input(ChildKind::Z, empty, after, &public);
+    let tree = RearrangeTree::Branch(
+        Box::new(RearrangeTree::Empty),
+        Box::new(RearrangeTree::Open {
+            leaf: after,
+            path: Vec::new(),
+        }),
+    );
+    let tree = ZOpWitness::Rearrange(tree);
+    let provided = recurse("Z rearrange", &public_input, None, tree, assumed)?;
+    let second = lift(true)?;
+    let second = input(ChildKind::Z1, assumed, after, &second);
+    let provided = input(ChildKind::Z, empty, assumed, &provided);
+    let hidden = recurse(
+        "Z replace",
+        &provided,
+        Some(&second),
+        ZOpWitness::Replace,
+        after,
+    )?;
+    let both = h::node(&after, &after);
+    recurse(
+        "Z join",
+        &public_input,
+        Some(&first),
+        ZOpWitness::JoinEmpty,
+        both,
+    )?;
+    assert_eq!(public.len(), hidden.len());
+    for (before, after) in [(assumed, after), (empty, both)] {
+        let wrong = verify_z(&keys.vk_z, &keys.release_pvs, before, after, &hidden);
+        assert!(wrong.is_err());
+    }
+    let mut pins = keys.release_pvs;
+    pins[47] += F::ONE;
+    assert!(verify_z(&keys.vk_z, &pins, empty, after, &hidden).is_err());
+    Ok(())
+}
+
 /// The key in the verifier is that of the circuit. With `VLEAN_BLESS` set, write it.
 #[test]
 fn z0_key() -> Result<()> {
