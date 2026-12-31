@@ -12,7 +12,7 @@ who can guess a tree can compute its digest and compare it with the public root.
 ## Use the VLean CLI
 
 Run from the repository root on a machine with 32 GiB of RAM.
-Allow a few hours for one-time setup and several minutes per proof.
+Allow several minutes each for one-time setup and for wrapping a proof.
 
 ```sh
 cargo build --release --locked -p vlean-cli --features zk
@@ -24,8 +24,8 @@ root=51d792b50e7ea6965e4851446fc3a3353d0885122e46706f6a58ce9d27f3f020
 vlean zk verify example.vzk --root "$root"
 ```
 
-Setup, proving and verification use unmodified ProveKit crates. Setup requires a new
-directory and defaults to `$XDG_CACHE_HOME/vlean/zk/<circuit-id>`, falling back
+Setup requires a new directory and defaults to
+`$XDG_CACHE_HOME/vlean/zk/<circuit-id>`, falling back
 to `~/.cache/vlean/zk/<circuit-id>`. To choose a different directory, run
 `vlean zk setup --keys DIR` and pass `--keys DIR` to `wrap` and
 `zk verify` or `comparator --zk`. The prover needs both `wrapper.nps` and `wrapper.pkv`. A verifier
@@ -110,11 +110,21 @@ and verification hints. Its format has no field for the original Join, the
 intermediate root proof, the witness map, declaration names, paths or axiom
 lists. The wrapper keeps the intermediate proof and witness in memory.
 
-The transcript and hints are public. Their privacy relies on ProveKit and WHIR
-implementing zero knowledge correctly. During setup and before proving, the
-wrapper checks the random witness columns and the six corresponding R1CS rows
-that ProveKit uses to mask evaluation hints. The pinned scheme also checks the
-WHIR zero-knowledge configuration. These checks do not prove zero knowledge.
+The transcript and hints are public. Their privacy relies on the masking in
+[ProveKit's native Spartan and WHIR proof](https://world.org/blog/engineering/provekit-privacy-for-the-real-world).
+VLean uses the Rust prover and verifier directly. The [v1.2.0 release](https://github.com/worldfnd/provekit/releases/tag/v1.2.0)
+switched to ZO0K and disabled Groth16 export.
+
+According to the [WHIR documentation](https://github.com/worldfnd/whir/blob/c6512dc0643973f8baa87e6509ef9d74013e4343/README.md#background),
+`Mode::ZeroKnowledge` hides the witness beyond the claimed evaluations.
+ProveKit v1.2.1 [selects that mode](https://github.com/worldfnd/provekit/blob/v1.2.1/provekit/r1cs-compiler/src/whir_r1cs.rs#L89-L99)
+and [masks the evaluations themselves](https://github.com/worldfnd/provekit/blob/v1.2.1/provekit/r1cs-compiler/src/noir_to_r1cs.rs#L291-L321).
+During setup and before proving, VLean checks the random witness columns
+and six corresponding R1CS rows. These checks do not prove zero knowledge.
+
+[Least Authority's May 2026 audit](https://leastauthority.com/wp-content/uploads/2026/08/Least-Authority-Tools-for-Humanity-ZK-Prover-Updated-Final-Audit-Report.pdf#page=3)
+covered earlier revisions of ProveKit and WHIR. It predates the switch to
+ZO0K and does not cover this wrapper.
 
 Fresh proofs of the same tree still have the same public root. Anyone with a
 candidate tree can compare roots. Choose a neutral filename if the selection
@@ -199,15 +209,20 @@ access to the private `RootProof`.
 
 The circuit has 10,295,001 constraints and 12,345,190 witnesses. On a
 16-vCPU Linux machine, the public example produced a 989,508-byte certificate.
-The reusable scheme and verification key were about 149 MB and 99 MB.
+One-time setup took 162 seconds and peaked at 13.5 GiB while other builds
+were running. Both files matched the previous keys byte for byte. The
+reusable scheme and verification key were about 149 MB and 99 MB.
 Wrapping and checking the example took 156 seconds
 with a peak of 12.1 GiB while another build was running. These are individual
 runs on this machine.
 
-During setup ProveKit 1.2.1 checks for duplicate witness indices pairwise.
-One LogUp sum has 2,301,272 terms, which takes about 2.65 trillion comparisons
-on a single thread. Proving and verification reuse the compiled keys and
-skip this scan.
+Both workspaces use the stable [ProveKit v1.2.1 release](https://github.com/worldfnd/provekit/releases/tag/v1.2.1)
+with [one change to `provekit-common`](https://github.com/gio54321/provekit/commit/f0bc0fdd21aa4e5aad60c5b9931622c019a44cbf).
+During setup, one LogUp sum has 2,301,272 distinct witness indices. Checking
+all pairs would take about 2.65 trillion comparisons. The fork uses a hash
+set to detect duplicates in rows longer than 64 terms and preserves term order.
+The prover, verifier and R1CS compiler crates come from crates.io.
+
 Setup checks both generated files against the same pins. A change to the
 circuit, compiler or serialization requires reviewing and reproducing these
 pins.
