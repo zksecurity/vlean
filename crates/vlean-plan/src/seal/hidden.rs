@@ -357,7 +357,10 @@ pub(crate) fn worker(run: &Path, timings: &Job) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vlean_verify::{bundle::Statement, wire::Record};
+    use vlean_verify::{
+        bundle::{Statement, MAX_ASSUMPTIONS},
+        wire::Record,
+    };
 
     fn statements(names: std::ops::Range<usize>) -> Vec<Statement> {
         let statement = |n: usize| {
@@ -456,10 +459,12 @@ mod tests {
 
     #[test]
     fn many_assumptions_are_opened_in_parts() -> Result<()> {
-        let others = [0..64, 64..128, 128..150].map(|stated| claim(z::NUMBER, [], stated));
-        let others = others.into_iter().collect::<Result<Vec<_>>>()?;
-        for n in [1, 62, 63, 64, 65, 150] {
-            let own = claim(z0::NUMBER, 0..n, 200..201)?;
+        let all = MAX_ASSUMPTIONS;
+        let others = (0..all / 64)
+            .map(|i| claim(z::NUMBER, [], 64 * i..64 * (i + 1)))
+            .collect::<Result<Vec<_>>>()?;
+        for n in [1, 63, 64, 65, 150, all] {
+            let own = claim(z0::NUMBER, 0..n, all..all + 1)?;
             let used = &others[..n.div_ceil(64)];
             let steps = steps(&own, used)?;
             let parts = steps.iter().filter(|&&step| step == "rearrange").count();
