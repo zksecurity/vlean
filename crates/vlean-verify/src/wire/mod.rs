@@ -169,8 +169,17 @@ pub struct Document {
     layout: Layout,
 }
 impl Document {
+    /// Return the native Join for a publication or ordinary claim.
     pub fn proof_bytes(&self) -> Result<&[u8]> {
-        self.proof.as_deref().ok_or_eyre("missing proof")
+        self.proof_for(CODEC)
+    }
+    fn proof_for(&self, expected: &str) -> Result<&[u8]> {
+        let bytes = self.proof.as_deref().ok_or_eyre("missing proof")?;
+        ensure!(
+            matches!(self.records.last(), Some(Record::Proof { codec, .. }) if codec == expected),
+            "expected proof codec {expected}"
+        );
+        Ok(bytes)
     }
     pub fn records(&self) -> &[Record] {
         &self.records
@@ -472,9 +481,8 @@ impl Document {
             certificate.len() <= MAX_ZK_CERTIFICATE_BYTES,
             "oversized VZK certificate"
         );
-        let Some((Record::Proof { .. }, public)) = self.records.split_last() else {
-            bail!("missing Join proof")
-        };
+        self.proof_bytes()?;
+        let public = &self.records[..self.records.len() - 1];
         for record in public {
             ensure!(
                 matches!(

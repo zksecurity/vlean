@@ -414,7 +414,7 @@ pub struct Verdict {
 
 impl Verifier {
     pub fn authenticate(&self, doc: &Document) -> Result<()> {
-        let bytes = doc.proof.as_deref().ok_or_eyre("missing proof")?;
+        let bytes = doc.proof_bytes()?;
         let vk = self.keys.first();
         let proof = Proof::<vlean_circuit::SC>::decode_from_bytes_using_vk(&vk.inner, bytes)?;
         if let Some(pair) = proof.public_values.get(1).filter(|v| v.len() == 16) {
@@ -518,7 +518,7 @@ pub fn verify_zk_claim(
     let claim = Document::parse(&mut BufReader::new(open_input(path)?), ZK_CODEC)
         .wrap_err_with(|| format!("read {}", path.display()))?;
     let verified = verify_claim(path, opt, claim, |claim| {
-        verify_certificate(claim.after, claim.proof_bytes()?)
+        verify_certificate(claim.after, claim.proof_for(ZK_CODEC)?)
     })?;
     Ok(verified.proven)
 }

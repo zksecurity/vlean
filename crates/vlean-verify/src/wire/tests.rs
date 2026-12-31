@@ -94,7 +94,12 @@ fn zk_claim_replaces_the_join_and_preserves_only_the_openings() -> Result<()> {
     assert_eq!(actual, rows);
     assert!(Document::read(out.as_slice()).is_err());
     let zk = Document::parse(&mut out.as_slice(), ZK_CODEC)?;
-    assert_eq!(zk.proof_bytes()?, b"certificate");
+    assert_eq!(zk.proof_for(ZK_CODEC)?, b"certificate");
+    assert!(zk.proof_bytes().is_err());
+    assert!(zk
+        .write_zk_claim(Vec::new(), b"second certificate")
+        .is_err());
+    assert!(claim.proof_for(ZK_CODEC).is_err());
     assert_eq!(zk.after, claim.after);
     assert_eq!(claim.proof_bytes()?, b"private Join");
 

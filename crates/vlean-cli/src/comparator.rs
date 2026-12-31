@@ -69,9 +69,7 @@ impl Verifier {
         match self {
             Self::Join => Ok(wire::verify(claim, options)?.proven),
             #[cfg(feature = "zk")]
-            Self::Zk(keys) => wire::verify_zk_claim(claim, options, |after, certificate| {
-                vlean_zk_wrapper::vzk::verify(keys, after.digest(), certificate)
-            }),
+            Self::Zk(keys) => vlean_zk_wrapper::vzk::verify_claim(keys, claim, options),
         }
     }
 }

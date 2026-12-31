@@ -4,7 +4,7 @@ use eyre::{ensure, OptionExt, Result};
 use provekit_common::NoirProof;
 use std::path::Path;
 use vlean_hash::Digest;
-use vlean_verify::wire::{Document, Hex, Kind};
+use vlean_verify::wire::{self, Document, Hex, Kind};
 
 const HEADER: &[u8] = b"VLEANZK\x01";
 /// Limit both the reader and the writer for this fixed circuit (about 1 MiB).
@@ -55,6 +55,17 @@ pub fn wrap(dir: &Path, doc: &Document) -> Result<(Digest, Vec<u8>)> {
 /// Verify the eight public inputs against the caller's independent output root.
 pub fn verify(dir: &Path, expected: Digest, bytes: &[u8]) -> Result<()> {
     super::verify_proof(dir, expected, &decode(bytes)?)
+}
+
+/// Authenticate the root reconstructed by all openings of a closed comparator claim.
+pub fn verify_claim(
+    dir: &Path,
+    path: &Path,
+    options: &wire::Options,
+) -> Result<Vec<wire::Premise>> {
+    wire::verify_zk_claim(path, options, |after, certificate| {
+        verify(dir, after.digest(), certificate)
+    })
 }
 
 #[cfg(test)]
