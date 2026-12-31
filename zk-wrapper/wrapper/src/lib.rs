@@ -304,6 +304,24 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "records the full static verifier"]
+    fn pinned_static_verifier() -> Result<()> {
+        use acir::native_types::Witness;
+
+        let doc = Document::read(EXAMPLE)?;
+        let root = vlean_zk_root::prove(doc.proof_bytes()?)?;
+        let (circuit, witness) = record(root)?;
+        assert_eq!(circuit.public_inputs().indices(), [0, 1, 2, 3, 4, 5, 6, 7]);
+        for (i, limb) in vlean_hash::to_u32s(&doc.after.digest())
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(witness[&Witness(i as u32)], NoirElement::from(limb));
+        }
+        Ok(())
+    }
+
+    #[test]
     #[ignore = "requires setup in target/keys"]
     fn pinned_opening_masks() -> Result<()> {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/keys");

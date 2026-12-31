@@ -53,7 +53,12 @@ jobs:
       - run: cargo fmt --manifest-path zk-wrapper/Cargo.toml --all --check
       - run: cargo test --release --locked -p vlean-cli --features zk --test zk --test rearrange
       - run: cargo test --release --locked --manifest-path zk-wrapper/Cargo.toml --workspace --lib
-      - name: Reproduce the ACIR recording and both wrapper keys
+      - name: Check the real verifier recording, public inputs and DAG commitment
+        run: >
+          cargo test --release --locked --manifest-path zk-wrapper/Cargo.toml
+          -p vlean-zk-wrapper --lib -- --ignored --test-threads=1 --exact
+          tests::pinned_static_verifier circuit::tests::rejects_a_different_dag_commitment
+      - name: Reproduce both wrapper keys
         if: github.event_name == 'workflow_dispatch' && inputs.regenerate_zk_keys
         run: cargo run --release --locked -p vlean-cli --features zk -- zk setup --keys "$RUNNER_TEMP/zk-keys"
       - name: Wrap and verify a closed Join with the regenerated keys

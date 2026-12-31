@@ -241,16 +241,19 @@ timing, memory or file access.
 ## Tests
 
 Run these commands from `zk-wrapper/`. CI runs the wrapper library tests and
-the main CLI's lightweight tests. Verification and a library test check the
-embedded Join keys against the digest used when generating the wrapper. When running CI manually,
-enable `regenerate_zk_keys` to rebuild the recording, check both serialized
-keys against their pins and wrap the example. The job checks acceptance of
-the expected root and rejection of the empty root.
+the main CLI's lightweight tests. It also records the real static verifier,
+checks the ACIR digest and eight public root limbs, and requires the exporter
+to reject a changed DAG commitment. Setup, proving and verification check the
+embedded Join keys against the digest used when generating the wrapper.
+
+When running CI manually, enable `regenerate_zk_keys` to check both serialized
+keys against their pins and wrap the example. The job checks acceptance of the
+expected root and rejection of the empty root.
 
 ```sh
 cargo test --release --locked -p vlean-zk-root
 cargo test --release --locked --workspace
-cargo test --release --locked -p vlean-zk-wrapper -- --ignored
+cargo test --release --locked -p vlean-zk-wrapper -- --ignored --test-threads=1
 ```
 
 The first command tests just the root crate. The ordinary suite includes a

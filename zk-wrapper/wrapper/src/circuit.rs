@@ -40,3 +40,38 @@ pub(super) fn record(root: RootProof) -> Result<Builder> {
     builder.assigned_instances[0].extend(wires.public_values[0].iter().map(|w| w.value()));
     Ok(builder)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vlean_verify::wire::Document;
+
+    #[test]
+    #[ignore = "records the full static verifier"]
+    fn rejects_a_different_dag_commitment() -> Result<()> {
+        let expected = {
+            let (_, recursive) = vlean_join::generate_keys()?;
+            openvm_static_verifier::compute_dag_onion_commit(&recursive.proving_key().get_vk())
+        };
+        let doc = Document::read(crate::EXAMPLE)?;
+        let mut builder = record(vlean_zk_root::prove(doc.proof_bytes()?)?)?;
+        let ctx = builder.main(0);
+        {
+            let mut copies = ctx.copy_manager.lock().unwrap();
+            // The DAG limbs are the last constants loaded by record().
+            let pins = copies.constant_equalities.last_chunk_mut::<8>().unwrap();
+            assert_eq!(
+                pins.each_ref().map(|(value, _)| *value),
+                expected.map(|limb| Fr::from(limb.as_canonical_u32() as u64))
+            );
+            // Change the constant and its own advice together. Only the copy
+            // to the proof's unchanged DAG limb should now disagree.
+            let (value, cell) = &mut pins[0];
+            *value += Fr::from(1);
+            ctx.advice[cell.offset] = (*value).into();
+        }
+        let error = crate::export::export(builder).err().unwrap();
+        assert_eq!(error.to_string(), "copy mismatch");
+        Ok(())
+    }
+}
