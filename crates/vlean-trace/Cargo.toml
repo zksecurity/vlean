@@ -1,6 +1,6 @@
 [package]
 name = "vlean-trace"
-description = "Tracing kernel: a Rust port of Lean's official kernel (third_party/lean4-kernel) that records derivations"
+description = "Rust port of the Lean v4.36.0 kernel that records derivations"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

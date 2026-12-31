@@ -1,5 +1,5 @@
 [workspace]
-members = ["third_party/openvm-cpu-backend", "crates/vlean-export", "crates/vlean-hash", "crates/vlean-import", "crates/vlean-trace", "crates/vlean-dag", "crates/vlean-record", "crates/vlean-cert", "crates/vlean-refcheck", "crates/vlean-circuit", "crates/vlean-prove", "crates/vlean-coverage", "crates/vlean-link", "crates/vlean-join", "crates/vlean-z0", "crates/vlean-zk-verify", "crates/vlean-zk-prove", "crates/vlean-verify", "crates/vlean-plan", "crates/vlean-cli", "crates/vlean-conleche", "crates/vlean-cuda-worker", "crates/vlean-gpu-witness", "crates/vlean-gpu-plan"]
+members = ["crates/vlean-export", "crates/vlean-hash", "crates/vlean-import", "crates/vlean-trace", "crates/vlean-dag", "crates/vlean-record", "crates/vlean-cert", "crates/vlean-refcheck", "crates/vlean-circuit", "crates/vlean-prove", "crates/vlean-coverage", "crates/vlean-link", "crates/vlean-join", "crates/vlean-z0", "crates/vlean-zk-verify", "crates/vlean-zk-prove", "crates/vlean-verify", "crates/vlean-plan", "crates/vlean-cli", "crates/vlean-conleche", "crates/vlean-cuda-worker", "crates/vlean-gpu-witness", "crates/vlean-gpu-plan"]
 resolver = "2"
 
 [workspace.package]
@@ -47,6 +47,3 @@ debug = 1
 
 [profile.test]
 opt-level = 3
-
-[patch."https://github.com/openvm-org/stark-backend.git"]
-openvm-cpu-backend = { path = "third_party/openvm-cpu-backend" }
