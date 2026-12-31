@@ -4456,9 +4456,8 @@ Observed on the pinned stack
 - The pinned dependencies declare older minimum Rust versions (openvm `df4e8c5`: `rust-version`
   1.91.1; stark-backend `v2.1.0`: 1.90.0) and build with the workspace's 1.100.0.
   stark-backend must be referenced as `tag = "v2.1.0"`, exactly as the openvm workspace does, or
-  Cargo treats it as a second source and the types do not unify; `Cargo.lock` pins the commit
-  `a6b4761`. Cargo patches just the CPU prover from `third_party/openvm-cpu-backend`. The
-  protocol, verifier and recursion crates remain pinned upstream.
+  Cargo treats it as a second source and the types do not unify. `Cargo.lock` pins the CPU and
+  CUDA backends, SDK and verifier to the same upstream commit `a6b4761`.
   `openvm-recursion-circuit` pulls in `openvm-circuit` (the VM crate) as a dependency,
   though nothing of the VM is used.
 - `VerifierSubCircuit<2>` has 39 AIRs (measured). It needs `VerifierConfig { continuations_enabled:
