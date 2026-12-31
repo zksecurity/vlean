@@ -112,7 +112,7 @@ Merkle paths contain sibling hashes that can reveal a guessed theorem. To disclo
 
 ```sh
 vlean prune library.vlean Foo.bar Foo.baz -o selected.vlean
-vlean open selected.vlean Foo.bar Foo.baz -o private.vclaim
+(umask 077 && vlean open selected.vlean Foo.bar Foo.baz -o private.vclaim)
 vlean wrap --with-openings private.vclaim -o solution.zk.vclaim
 ```
 

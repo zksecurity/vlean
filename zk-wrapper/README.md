@@ -73,7 +73,7 @@ configuration requests only `useAxiom`. The comparator also checks the opening
 and axiom policy for `idProof` because the claim includes it.
 
 ```sh
-vlean open pair.vlean useAxiom idProof -o private.vclaim
+(umask 077 && vlean open pair.vlean useAxiom idProof -o private.vclaim)
 vlean wrap --with-openings private.vclaim -o solution.zk.vclaim
 vlean comparator --zk --claim solution.zk.vclaim \
   --config tests/lean/PhaseA.comparator.json \
