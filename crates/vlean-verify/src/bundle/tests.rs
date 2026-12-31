@@ -233,6 +233,10 @@ fn a_file_is_recognized_whatever_follows_its_header() -> Result<()> {
     let recognized = ["", "a"].map(|start| -> Result<bool> {
         let mut statement = statement(0, AxiomSet::ALL);
         statement.name = format!("{start}{}", "é".repeat(300));
+        statement.decl[0].2[0] = h::name_str(&h::name_anon(), &statement.name)
+            .unwrap()
+            .into();
+        statement.entry.address = interface(&statement.decl)?.0;
         let node = Node::new(0, "codec", &[], &[statement], b"proof")?;
         std::fs::write(&path, Bundle::new(vec![node])?.write())?;
         crate::wire::is_bundle(&path)

@@ -87,7 +87,12 @@ fn sealed_claims_carry_the_claims_they_rest_on() -> Result<()> {
         run("prove full.ndjson -o full.vlean")?;
 
         // A claim from the empty tree.
-        run("seal full.vlean plain shared --axioms propext -o shared.vclaim")?;
+        let said = run("seal full.vlean plain shared --axioms propext -o shared.vclaim")?;
+        assert!(
+            said.contains(&format!("warning: {}", vlean_plan::seal::NOTICE)),
+            "{said}"
+        );
+        assert!(run("seal --help")?.contains(vlean_plan::seal::NOTICE));
         refuse(
             "seal full.vlean shared --axioms Quot.sound -o no.vclaim",
             "shared uses the axioms propext",

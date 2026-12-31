@@ -3086,7 +3086,8 @@ the statements, which needs a proof system that hides its witness.
   and the new claim contains those of their nodes that it rests on.
 
 The proof system is a parameter of the format. A *release* is a number that fixes the proof system, its keys and the codec. The feature
-`clear-release` adds release 0, whose proofs hide nothing, for tests of everything else. `fv/` covers neither Z0 nor sealed
+`clear-release` adds release 0 for tests of everything else. It does not use Z0. Its proof is the join proof with the axioms that each
+theorem uses, which the verifier checks directly, and it hides nothing. `seal` warns about this. `fv/` covers neither Z0 nor sealed
 claims.
 
 #### Inspecting and rearranging accumulators

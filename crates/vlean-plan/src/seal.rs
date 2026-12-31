@@ -49,10 +49,14 @@ struct Witness<'a> {
     joined: &'a [u8],
 }
 
-#[cfg(feature = "clear-release")]
-const CAN_PROVE: bool = true;
-#[cfg(not(feature = "clear-release"))]
-const CAN_PROVE: bool = false;
+const CAN_PROVE: bool = cfg!(feature = "clear-release");
+
+/// What the proofs of this build are worth.
+pub const NOTICE: &str = if cfg!(feature = "clear-release") {
+    "This build seals claims for tests only. Their proofs hide nothing: they contain the join proof and the axioms that each theorem uses."
+} else {
+    "This build has no zero-knowledge prover and cannot seal claims."
+};
 
 #[cfg(feature = "clear-release")]
 fn prove(witness: &Witness<'_>) -> Result<Node> {
@@ -86,6 +90,7 @@ pub fn seal(request: &Request<'_>) -> Result<Bundle> {
         CAN_PROVE,
         "this build of vlean has no zero-knowledge prover"
     );
+    eprintln!("warning: {NOTICE}");
     wire::distinct_output(output, claims.iter().map(PathBuf::as_path))?;
     Budget {
         rows: 1,
