@@ -46,17 +46,20 @@ pub struct ZkProvingKey {
     pub pre_tree: SaltedMerkleTree<F>,
 }
 
+/// The heights of an AIR: live, effective live and padded, and whether its trailing rows are reused.
+type PlannedHeights = (usize, usize, usize, bool);
+
 /// Precompute and validate per-AIR heights, rounded `m_stack`, and `ZkSwirlParams` BEFORE
 /// allocating any trace matrices or commitments.
 pub(crate) fn plan_keygen_geometry(
     log_heights: &[usize],
     log_blowup: usize,
     reuse_trailing: Option<&[bool]>,
-) -> Result<(Vec<(usize, usize, usize, bool)>, usize, ZkSwirlParams)> {
+) -> Result<(Vec<PlannedHeights>, usize, ZkSwirlParams)> {
     const MIN_LOG_HEIGHT: usize = 7; // 128
     ensure!(!log_heights.is_empty(), "circuit has no AIRs");
     ensure!(
-        log_blowup >= 1 && log_blowup <= 8,
+        (1..=8).contains(&log_blowup),
         "invalid log_blowup {log_blowup}"
     );
     if let Some(flags) = reuse_trailing {
@@ -91,7 +94,7 @@ pub(crate) fn plan_keygen_geometry(
 
     // Choose m_stack >= max(19, n_max) such that (m_stack - 7) % 4 == 0 (k_whir=4, log_final=7).
     let mut m_stack = 19usize.max(n_max);
-    while (m_stack - 7) % 4 != 0 {
+    while !(m_stack - 7).is_multiple_of(4) {
         m_stack += 1;
     }
     ensure!(
@@ -1038,7 +1041,7 @@ pub(crate) fn prove_prepared(
             let slice = &mat.values[col * stack_h..(col + 1) * stack_h];
             q_cols.push(slice.par_iter().map(|&v| EF::from(v)).collect());
         }
-        w_cols.extend(weight_tables[c_idx].drain(..));
+        w_cols.append(&mut weight_tables[c_idx]);
     }
 
     let h_half_sums: Vec<EF> = (0..m_stack)

@@ -37,7 +37,7 @@ impl ZkSwirlParams {
         let k_whir = 4usize;
         let log_final = 7usize;
         ensure!(
-            m_stack > log_final && (m_stack - log_final) % k_whir == 0,
+            m_stack > log_final && (m_stack - log_final).is_multiple_of(k_whir),
             "m_stack ({m_stack}) - log_final ({log_final}) must be a positive multiple of k_whir ({k_whir})"
         );
         let num_rounds = (m_stack - log_final) / k_whir;
@@ -135,7 +135,7 @@ impl ZkSwirlParams {
         );
         let num_rounds = self.num_whir_rounds();
         ensure!(
-            num_rounds >= 2 && num_rounds <= MAX_ROUNDS,
+            (2..=MAX_ROUNDS).contains(&num_rounds),
             "invalid WHIR round count {num_rounds}"
         );
         ensure!(
@@ -158,7 +158,7 @@ impl ZkSwirlParams {
             "invalid mask_queries"
         );
         for &q in &self.round_queries {
-            ensure!(q >= 1 && q <= MAX_QUERIES, "invalid round query count");
+            ensure!((1..=MAX_QUERIES).contains(&q), "invalid round query count");
         }
         ensure!(
             (1usize << self.m_stack) + self.initial_rand_len()

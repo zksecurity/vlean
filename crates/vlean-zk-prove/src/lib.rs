@@ -1,6 +1,9 @@
 //! ZK-SWIRL proving engine implementing the vlean ZK Option 1 `Engine` contract.
 
 #![forbid(unsafe_code)]
+// The code follows the protocol's indices. An index also fails on a missing item, which an iterator
+// would skip.
+#![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
 
 pub mod extract;
 pub mod prover;
@@ -415,7 +418,7 @@ mod tests {
                 0 => rng.fill(&mut buf[12..]),
                 1 => buf[12..].fill(0xFF),
                 _ => {
-                    for chunk in buf[12..].chunks_exact_mut(4) {
+                    for chunk in buf[12..].as_chunks_mut::<4>().0 {
                         chunk.copy_from_slice(&0x7800_0001u32.to_le_bytes());
                     }
                 }
