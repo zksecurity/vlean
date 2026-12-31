@@ -119,7 +119,7 @@ fn record(root: RootProof) -> Result<(Circuit<NoirElement>, WitnessMap<NoirEleme
     let digest = postcard::to_io(&acir, Sha256::new())?.finalize();
     ensure!(
         format!("{digest:x}") == ACIR,
-        "unexpected static verifier recording"
+        "unexpected static verifier recording {digest:x}, expected {ACIR}"
     );
     Ok((acir, witness))
 }
@@ -130,6 +130,7 @@ const EXAMPLE: &[u8] =
 /// Derive the circuit from a public example independent of the private proof.
 pub fn setup(dir: &Path) -> Result<()> {
     ensure!(!dir.try_exists()?, "key directory already exists");
+    check_join_keys()?;
     let doc = Document::read(EXAMPLE)?;
     let root = vlean_zk_root::prove(doc.proof_bytes()?)?;
     ensure!(
@@ -234,12 +235,14 @@ fn prove_with(
     get_root: impl FnOnce() -> Result<RootProof>,
 ) -> Result<(Digest, NoirProof)> {
     // Reject missing or substituted keys before starting the expensive root proof.
+    check_join_keys()?;
     read_key(&dir.join("wrapper.pkv"), VERIFIER)?;
     let scheme = load(&dir.join("wrapper.nps"), SCHEME)?;
     check_opening_masks(&scheme)?;
     let root = get_root()?;
     let after = root.output_root();
-    let (_, witness) = record(root)?;
+    // Only setup may report a changed recording digest. Its input is public.
+    let (_, witness) = record(root).map_err(|_| eyre::eyre!("private root recording failed"))?;
     let prover = Prover::from_noir_proof_scheme(scheme);
     let proof = prover
         .prove_with_witness(witness)
