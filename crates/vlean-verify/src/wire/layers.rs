@@ -414,7 +414,7 @@ pub struct Verdict {
 
 impl Verifier {
     pub fn authenticate(&self, doc: &Document) -> Result<()> {
-        let bytes = doc.proof.as_deref().ok_or_eyre("missing proof")?;
+        let bytes = doc.proof_bytes()?;
         let vk = self.keys.first();
         let proof = Proof::<vlean_circuit::SC>::decode_from_bytes_using_vk(&vk.inner, bytes)?;
         if let Some(pair) = proof.public_values.get(1).filter(|v| v.len() == 16) {
@@ -498,6 +498,37 @@ impl std::error::Error for InitialRequired {}
 
 pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
     let claim = Document::load(path)?;
+    verify_claim(path, opt, claim, |claim| {
+        Verifier::local()?.authenticate(claim)
+    })
+}
+
+/// Check a closed ZK claim with the caller's trusted certificate verifier.
+/// The verifier must authenticate an empty-rooted Join to the supplied root.
+/// The normal claim reader always requires the native Join codec.
+pub fn verify_zk_claim(
+    path: &Path,
+    opt: &Options,
+    verify_certificate: impl FnOnce(Hex, &[u8]) -> Result<()>,
+) -> Result<Vec<Premise>> {
+    ensure!(
+        opt.initial.is_none() && opt.strict.is_none() && opt.bases.is_empty(),
+        "ZK claims cannot use initial or strict publications"
+    );
+    let claim = Document::parse(&mut BufReader::new(open_input(path)?), ZK_CODEC)
+        .wrap_err_with(|| format!("read {}", path.display()))?;
+    let verified = verify_claim(path, opt, claim, |claim| {
+        verify_certificate(claim.after, claim.proof_for(ZK_CODEC)?)
+    })?;
+    Ok(verified.proven)
+}
+
+fn verify_claim(
+    path: &Path,
+    opt: &Options,
+    claim: Document,
+    authenticate: impl FnOnce(&Document) -> Result<()>,
+) -> Result<Verdict> {
     ensure!(claim.kind == Kind::Claim, "expected claim");
     let initial = opt.initial.as_deref().map(Document::load).transpose()?;
     ensure!(
@@ -583,8 +614,7 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
             .as_deref()
             .or_else(|| opt.strict.as_ref().map(|(_, export)| export.as_path())),
     )?;
-    Verifier::local()?
-        .authenticate(&claim)
+    authenticate(&claim)
         .wrap_err_with(|| format!("{path:?} proof line {}", claim.records.len()))?;
     let allowed = match &opt.policy {
         AxiomPolicy::AllowOnly(allowed) => Some(allowed.iter().copied().collect::<HashSet<_>>()),

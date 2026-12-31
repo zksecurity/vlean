@@ -1,0 +1,39 @@
+[workspace]
+members = ["root", "wrapper"]
+resolver = "2"
+
+[workspace.package]
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.100.0"
+publish = false
+license = "Apache-2.0"
+
+[workspace.dependencies]
+vlean-join = { path = "../crates/vlean-join" }
+vlean-prove = { path = "../crates/vlean-prove" }
+vlean-hash = { path = "../crates/vlean-hash" }
+vlean-verify = { path = "../crates/vlean-verify" }
+vlean-circuit = { path = "../crates/vlean-circuit" }
+openvm-stark-backend = { git = "https://github.com/openvm-org/stark-backend.git", tag = "v2.1.0", default-features = false }
+openvm-stark-sdk = { git = "https://github.com/openvm-org/stark-backend.git", tag = "v2.1.0", default-features = false, features = ["baby-bear-bn254-poseidon2", "cpu-backend", "parallel"] }
+openvm-cpu-backend = { git = "https://github.com/openvm-org/stark-backend.git", tag = "v2.1.0", default-features = false }
+openvm-recursion-circuit = { git = "https://github.com/openvm-org/openvm.git", rev = "df4e8c5cce33b31e103be78856a6cc66ed08e410", default-features = false }
+openvm-static-verifier = { git = "https://github.com/openvm-org/openvm.git", rev = "df4e8c5cce33b31e103be78856a6cc66ed08e410", default-features = false }
+halo2-base = { git = "https://github.com/axiom-crypto/halo2-lib.git", tag = "v0.5.6", default-features = false }
+p3-air = "=0.4.3"
+p3-field = "=0.4.3"
+p3-matrix = "=0.4.3"
+provekit-common = "=1.2.1"
+provekit-prover = { version = "=1.2.1", default-features = false, features = ["parallel"] }
+provekit-verifier = "=1.2.1"
+provekit-r1cs-compiler = "=1.2.1"
+acir = { package = "provekit_acir", version = "=1.0.0" }
+noirc_artifacts = { package = "provekit_noirc_artifacts", version = "=1.0.0" }
+eyre = "0.6"
+sha2 = "0.10"
+postcard = { version = "1.1", features = ["use-std"] }
+
+# ProveKit v1.2.1 with a faster duplicate check for the large LogUp row at setup.
+[patch.crates-io]
+provekit-common = { git = "https://github.com/gio54321/provekit.git", rev = "f0bc0fdd21aa4e5aad60c5b9931622c019a44cbf" }

@@ -1,5 +1,7 @@
 //! The vlean command-line interface.
 mod rearrange;
+#[cfg(feature = "zk")]
+mod zk;
 
 use clap::{ArgGroup, Parser, Subcommand};
 use eyre::{Result, WrapErr};
@@ -74,6 +76,22 @@ For Init, run these commands from the VLean repository root.
     /// The initial proof obligations stay unchanged. A dry run checks the layout and the item and path limits without authenticating the proof. Publishing requires Linux systemd memory scopes and at least one declaration. Exit 0 on success, 1 on failure, 2 on bad invocation or startup failure.
     #[command(after_long_help = include_str!("rearrange-help.txt"))]
     Rearrange(rearrange::Rearrange),
+    /// Keep selected declarations in a balanced tree, in the order given.
+    ///
+    /// Preserves the initial root. A dry run reads the layout without checking its proof.
+    /// Publishing requires Linux systemd memory scopes.
+    #[command(after_help = "Example: vlean prune library.vlean Foo.bar Foo.baz -o selected.vlean")]
+    Prune(rearrange::Prune),
+    /// Wrap a closed Join in a zero-knowledge certificate. By default only the output root is public.
+    ///
+    /// Use prune first to select declarations. A claim wraps its entire root.
+    #[cfg(feature = "zk")]
+    #[command(after_help = "Example: vlean wrap selected.vlean -o selected.vzk")]
+    Wrap(zk::Wrap),
+    /// Set up the ZK wrapper or verify a root certificate.
+    #[cfg(feature = "zk")]
+    #[command(subcommand)]
+    Zk(zk::Zk),
     /// Compose two adjacent publications into one proof.
     ///
     /// FIRST must end at the initial root of SECOND. Exit 0 on publication, 1 on incompatibility or failed checks, and 2 for bad arguments, unreadable input or unusable output (including a retained base).
@@ -187,6 +205,9 @@ For Init, run these commands from the VLean repository root.
         /// Trust this export as the challenge instead of building the project.
         #[arg(long, value_name = "FILE")]
         challenge_from_export: Option<PathBuf>,
+        #[cfg(feature = "zk")]
+        #[command(flatten)]
+        proof: zk::Comparator,
     },
     #[command(hide = true)]
     Worker {
@@ -269,6 +290,14 @@ fn main() -> ExitCode {
     let (prereq, verify) = match &cli.command {
         Command::Inspect(args) => (args.check_inputs(), false),
         Command::Rearrange(args) => (args.check_inputs(), false),
+        Command::Prune(args) => (args.check_inputs(), false),
+        #[cfg(feature = "zk")]
+        Command::Wrap(args) => (args.check_inputs(json), false),
+        #[cfg(feature = "zk")]
+        Command::Zk(args) => (
+            args.check_inputs(json),
+            matches!(args, zk::Zk::Verify { .. }),
+        ),
         Command::Aggregate {
             first,
             second,
@@ -300,6 +329,7 @@ fn main() -> ExitCode {
             claim,
             config,
             challenge_from_export,
+            ..
         } => (
             inputs([claim, config].into_iter().chain(challenge_from_export)),
             false,
@@ -456,7 +486,13 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
             claim,
             config,
             challenge_from_export,
+            #[cfg(feature = "zk")]
+            proof,
         } => {
+            #[cfg(feature = "zk")]
+            let verifier = proof.verifier().wrap_err(vlean_cli::StartupError)?;
+            #[cfg(not(feature = "zk"))]
+            let verifier = vlean_cli::comparator::Verifier::Join;
             let config =
                 vlean_cli::comparator::Config::read(&config).wrap_err(vlean_cli::StartupError)?;
             let data = if let Some(path) = challenge_from_export {
@@ -474,7 +510,7 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
                     .collect::<Result<Vec<_>>>()?;
                 vlean_cli::export_module(Path::new("."), &config.challenge_module.parse()?, &names)?
             };
-            let lines = vlean_cli::comparator::compare(&data, &config, &claim)?;
+            let lines = vlean_cli::comparator::compare(&data, &config, &claim, verifier)?;
             if cli.json {
                 println!(r#"{{"result":"accepted"}}"#);
             } else {
@@ -505,6 +541,11 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
         Command::Plan(p) => planning(p, None, false, cli.json)?,
         Command::Inspect(args) => args.run(cli.json)?,
         Command::Rearrange(args) => args.run(cli.json)?,
+        Command::Prune(args) => args.run(cli.json)?,
+        #[cfg(feature = "zk")]
+        Command::Wrap(args) => args.run(cli.json)?,
+        #[cfg(feature = "zk")]
+        Command::Zk(args) => args.run(cli.json)?,
         Command::Prove {
             planning: p,
             partial,

@@ -78,6 +78,141 @@ fn roundtrip() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn zk_claim_replaces_the_join_and_preserves_only_the_openings() -> Result<()> {
+    let mut rows = lines("claim");
+    rows[3]["data"] = json!(STANDARD.encode(b"private Join"));
+    let claim = Document::read(encode(&rows).as_bytes())?;
+    let mut out = Vec::new();
+    claim.prepare_zk_claim()?.write(&mut out, b"certificate")?;
+    rows[3] = json!({"k":"proof","codec":"vlean-zk-v1","data":STANDARD.encode(b"certificate")});
+    let actual = std::str::from_utf8(&out)?
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(actual, rows);
+    assert!(Document::read(out.as_slice()).is_err());
+    let zk = Document::parse(&mut out.as_slice(), ZK_CODEC)?;
+    assert_eq!(zk.proof_for(ZK_CODEC)?, b"certificate");
+    assert!(zk.proof_bytes().is_err());
+    assert!(zk.prepare_zk_claim().is_err());
+    assert!(claim.proof_for(ZK_CODEC).is_err());
+    assert_eq!(zk.after, claim.after);
+    assert_eq!(claim.proof_bytes()?, b"private Join");
+
+    for kind in ["publication", "list"] {
+        let doc = Document::read(encode(&lines(kind)).as_bytes())?;
+        assert!(doc.prepare_zk_claim().is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn zk_claim_requires_the_closed_claim_grammar() -> Result<()> {
+    let check = |rows: &[Value]| Document::parse(&mut encode(rows).as_bytes(), ZK_CODEC);
+    let mut rows = lines("claim");
+    assert!(check(&rows).is_err());
+    rows[3]["codec"] = json!(ZK_CODEC);
+    check(&rows)?;
+    for (i, key, value) in [
+        (0, "before", json!(EXAMPLE[1])),
+        (0, "after", json!(EXAMPLE[0])),
+        (2, "path", json!([[0, EXAMPLE[1]]])),
+        (3, "data", json!("AR==")),
+        (
+            3,
+            "data",
+            json!(STANDARD.encode(vec![0; MAX_ZK_CERTIFICATE_BYTES + 1])),
+        ),
+    ] {
+        let mut bad = rows.clone();
+        bad[i][key] = value;
+        assert!(check(&bad).is_err());
+    }
+    assert!(check(&rows[..3]).is_err());
+    rows.push(lines("claim").pop().unwrap());
+    assert!(check(&rows).is_err());
+    Ok(())
+}
+
+#[test]
+fn zk_opening_limits_count_each_use_of_an_axiom_set_before_proving() -> Result<()> {
+    let mut rows = lines("claim");
+    let axioms = (0..1024)
+        .map(|i| crate::digest([i; 8]))
+        .collect::<Result<Vec<_>>>()?;
+    let after = h::leaf(&h::core(
+        &EXAMPLE[2].parse::<Hex>()?.digest(),
+        &EXAMPLE[3].parse::<Hex>()?.digest(),
+        &h::axiom_set(&axioms)?,
+    ));
+    rows[0]["after"] = json!(Hex::from(after));
+    rows[1]["axioms"] = json!(axioms.iter().copied().map(Hex::from).collect::<Vec<_>>());
+    let mut records = Document::read(encode(&rows).as_bytes())?.records;
+    let proof = records.pop().unwrap();
+    records.resize(
+        2 + MAX_ZK_AXIOM_REFERENCES / axioms.len() + 1,
+        records[2].clone(),
+    );
+    records.push(proof);
+    let doc = Document::from_records(records)?;
+    let error = doc.prepare_zk_claim().err().unwrap();
+    assert!(error
+        .to_string()
+        .contains("too many ZK claim axiom references"));
+    Ok(())
+}
+
+#[test]
+fn zk_preflight_reserves_the_complete_certificate_line() -> Result<()> {
+    let doc = Document::read(encode(&lines("claim")).as_bytes())?;
+    let mut out = Vec::new();
+    doc.prepare_zk_claim()?
+        .write(&mut out, &vec![0xff; MAX_ZK_CERTIFICATE_BYTES])?;
+    doc.prepare_zk_claim_with_limit(out.len())?;
+    let error = doc
+        .prepare_zk_claim_with_limit(out.len() - 1)
+        .err()
+        .unwrap();
+    assert!(error.to_string().contains("oversized ZK claim"));
+    Ok(())
+}
+
+#[test]
+fn zk_reader_stops_before_an_unbounded_record() {
+    let bytes = vec![b' '; MAX_ZK_LINE_BYTES + 100];
+    let mut input = bytes.as_slice();
+    let error = Document::parse(&mut input, ZK_CODEC).err().unwrap();
+    assert!(error.to_string().contains("oversized ZK claim"));
+    assert_eq!(input.len(), 99);
+}
+
+#[test]
+fn zk_reader_rejects_trailing_data_at_the_total_limit() -> Result<()> {
+    let mut rows = lines("claim");
+    rows[3]["codec"] = json!(ZK_CODEC);
+    // Pad a valid claim just to the budget using otherwise legal whitespace.
+    let mut lines = vec![rows[0].clone(), rows[1].clone()];
+    lines.resize(MAX_ZK_CLAIM_BYTES / MAX_ZK_LINE_BYTES - 1, rows[2].clone());
+    lines.push(rows[3].clone());
+    let mut encoded = Vec::new();
+    for row in lines {
+        let next = encoded.len() + MAX_ZK_LINE_BYTES;
+        serde_json::to_writer(&mut encoded, &row)?;
+        encoded.resize(next - 1, b' ');
+        encoded.push(b'\n');
+    }
+    assert_eq!(encoded.len(), MAX_ZK_CLAIM_BYTES);
+    Document::parse(&mut encoded.as_slice(), ZK_CODEC)?;
+    encoded.push(b' ');
+    let error = Document::parse(&mut encoded.as_slice(), ZK_CODEC)
+        .err()
+        .unwrap();
+    assert!(error.to_string().contains("oversized ZK claim"));
+    Ok(())
+}
+
 #[test]
 fn strict_lookup_escapes_the_display_hint() -> Result<()> {
     let src =

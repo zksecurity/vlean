@@ -192,14 +192,29 @@ impl Inspect {
 
 #[derive(Args)]
 pub(crate) struct Rearrange {
-    /// Publication whose final accumulator supplies the original subtrees.
-    input: PathBuf,
+    #[command(flatten)]
+    publication: Publication,
     /// Output tree expression. Defaults to . when no recipe is given.
     #[arg(long, value_name = "EXPR", conflicts_with = "recipe")]
     tree: Option<String>,
     /// Version 1 JSON recipe for the output tree.
     #[arg(long, value_name = "FILE")]
     recipe: Option<PathBuf>,
+}
+
+#[derive(Args)]
+pub(crate) struct Prune {
+    #[command(flatten)]
+    publication: Publication,
+    /// Display name, address=H or core=H. Repeated selectors retain repeated leaves.
+    #[arg(required = true, num_args = 1.., value_name = "SELECTOR")]
+    selectors: Vec<wire::Selector>,
+}
+
+#[derive(Args)]
+struct Publication {
+    /// Publication whose final accumulator supplies the original subtrees.
+    input: PathBuf,
     /// Search this file for a referenced base before searching siblings. Repeatable.
     #[arg(long, value_name = "FILE")]
     base: Vec<PathBuf>,
@@ -221,9 +236,31 @@ pub(crate) struct Rearrange {
 
 impl Rearrange {
     pub(crate) fn check_inputs(&self) -> Result<()> {
-        let paths = std::iter::once(&self.input)
-            .chain(&self.recipe)
-            .chain(&self.base);
+        self.publication.check_inputs(self.recipe.as_ref())
+    }
+
+    pub(crate) fn run(self, json: bool) -> Result<()> {
+        let source = match &self.recipe {
+            Some(recipe) => Source::Recipe(recipe),
+            None => Source::Tree(self.tree.as_deref().unwrap_or(".")),
+        };
+        self.publication.run(source, json)
+    }
+}
+
+impl Prune {
+    pub(crate) fn check_inputs(&self) -> Result<()> {
+        self.publication.check_inputs(None)
+    }
+
+    pub(crate) fn run(self, json: bool) -> Result<()> {
+        self.publication.run(Source::Prune(&self.selectors), json)
+    }
+}
+
+impl Publication {
+    fn check_inputs(&self, recipe: Option<&PathBuf>) -> Result<()> {
+        let paths = std::iter::once(&self.input).chain(recipe).chain(&self.base);
         super::inputs(paths.clone())?;
         if let Some(output) = &self.output {
             wire::distinct_output(output, paths.map(PathBuf::as_path))?;
@@ -237,12 +274,9 @@ impl Rearrange {
         Ok(())
     }
 
-    pub(crate) fn run(self, json: bool) -> Result<()> {
-        let source = match &self.recipe {
-            Some(recipe) => Source::Recipe(recipe),
-            None => Source::Tree(self.tree.as_deref().unwrap_or(".")),
-        };
+    fn run(self, source: Source<'_>, json: bool) -> Result<()> {
         if !self.dry_run {
+            let private = matches!(source, Source::Prune(_));
             let output = self.output.as_deref().unwrap();
             super::check_output(output).wrap_err(vlean_cli::StartupError)?;
             let work = self.work_dir.unwrap_or_else(|| {
@@ -252,7 +286,7 @@ impl Rearrange {
             });
             let (publication, report) =
                 vlean_plan::rearrange::prove(&self.input, &self.base, source, &work, output)?;
-            if json {
+            let message = if json {
                 #[derive(Serialize)]
                 struct Written<'a> {
                     file: &'a std::path::Path,
@@ -261,17 +295,23 @@ impl Rearrange {
                     removed: usize,
                     duplicated: usize,
                 }
-                let message = serde_json::to_string(&Written {
+                serde_json::to_string(&Written {
                     file: output,
                     before: publication.before,
                     after: publication.after,
                     removed: report.removed,
                     duplicated: report.duplicated,
-                })?;
-                publication.save(output)?;
-                println!("{message}");
+                })?
             } else {
-                super::written(publication, output, false)?;
+                output.display().to_string()
+            };
+            if private {
+                publication.save_private(output)?;
+            } else {
+                publication.save(output)?;
+            }
+            println!("{message}");
+            if !json {
                 eprintln!(
                     "Declaration occurrences removed {}, duplicated {}",
                     report.removed, report.duplicated
@@ -288,6 +328,9 @@ impl Rearrange {
             println!("Input root             {}", report.input.root);
             println!("Output root            {}", report.output.root);
             println!("Selected subtrees      {}", report.selected_subtrees);
+            for leaf in &report.selected {
+                println!("  {}  address={}", display_name(&leaf.name), leaf.address);
+            }
             println!(
                 "Tree height            {} → {}",
                 report.input.height, report.output.height

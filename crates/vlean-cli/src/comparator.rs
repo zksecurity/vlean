@@ -58,7 +58,28 @@ impl Config {
     }
 }
 
-pub fn compare(export: &Export, config: &Config, claim: &Path) -> Result<Vec<String>> {
+pub enum Verifier {
+    Join,
+    #[cfg(feature = "zk")]
+    Zk(std::path::PathBuf),
+}
+
+impl Verifier {
+    fn verify(&self, claim: &Path, options: &wire::Options) -> Result<Vec<wire::Premise>> {
+        match self {
+            Self::Join => Ok(wire::verify(claim, options)?.proven),
+            #[cfg(feature = "zk")]
+            Self::Zk(keys) => vlean_zk_wrapper::vzk::verify_claim(keys, claim, options),
+        }
+    }
+}
+
+pub fn compare(
+    export: &Export,
+    config: &Config,
+    claim: &Path,
+    verifier: Verifier,
+) -> Result<Vec<String>> {
     let mut targets = Vec::new();
     let mut allowed = HashMap::new();
     let mut index = DeclarationIndex::new(export);
@@ -78,7 +99,7 @@ pub fn compare(export: &Export, config: &Config, claim: &Path) -> Result<Vec<Str
         targets.iter().map(|(_, address, _)| *address).collect(),
         wire::AxiomPolicy::AllowOnly(allowed.keys().copied().collect()),
     )?;
-    let verified = wire::verify(claim, &options).map_err(|e| {
+    let proven = verifier.verify(claim, &options).map_err(|e| {
         if e.is::<wire::InitialRequired>() {
             return eyre::eyre!("comparator requires a claim from the empty accumulator; use vlean aggregate to compose the base and extension before opening the claim");
         }
@@ -99,8 +120,7 @@ pub fn compare(export: &Export, config: &Config, claim: &Path) -> Result<Vec<Str
     })?;
     let mut lines = Vec::new();
     for &(name, addr, info) in &targets {
-        let opening = verified
-            .proven
+        let opening = proven
             .iter()
             .find(|p| (p.address, p.info) == (addr, info))
             .ok_or_else(|| {

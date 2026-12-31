@@ -1,0 +1,31 @@
+[package]
+name = "vlean-zk-wrapper"
+description = "ProveKit wrapper for a closed VLean Join"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+vlean-zk-root = { path = "../root" }
+vlean-hash.workspace = true
+vlean-verify.workspace = true
+openvm-static-verifier.workspace = true
+halo2-base.workspace = true
+p3-field.workspace = true
+provekit-common.workspace = true
+provekit-prover.workspace = true
+provekit-verifier.workspace = true
+provekit-r1cs-compiler.workspace = true
+acir.workspace = true
+noirc_artifacts.workspace = true
+eyre.workspace = true
+sha2.workspace = true
+postcard.workspace = true
+
+[dev-dependencies]
+vlean-circuit.workspace = true
+vlean-join.workspace = true
+vlean-prove.workspace = true
+openvm-stark-backend.workspace = true

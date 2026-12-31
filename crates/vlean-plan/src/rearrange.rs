@@ -15,7 +15,7 @@ use std::{
 };
 use vlean_hash as h;
 use vlean_link::Level;
-use vlean_verify::wire::{self, Document, Hex, Kind, Record};
+use vlean_verify::wire::{self, Document, Hex, Kind, Record, Selector};
 
 // The item and path table bounds in vlean-prove's ItemTree::build.
 const MAX_ITEMS: usize = 1 << 19;
@@ -181,40 +181,47 @@ impl Layout {
         name
     }
 
-    pub fn inspect(&self, depth: Option<usize>) -> impl Iterator<Item = Inspection<'_>> + '_ {
+    // Visit the leftmost occurrence first, retaining only the pending branches.
+    fn preorder(&self, limit: usize) -> impl Iterator<Item = (usize, usize)> + '_ {
         let mut stack = vec![(self.root(), 0)];
-        let mut path = String::new();
-        let limit = depth.unwrap_or(usize::MAX);
         std::iter::from_fn(move || {
             let (id, depth) = stack.pop()?;
-            let node = &self.nodes[id];
-            if let Some((_, right)) = node.parent {
-                path.truncate(depth - 1);
-                path.push(if right { 'R' } else { 'L' });
-            }
-            if let Some([left, right]) = node.children.filter(|_| depth < limit) {
+            if let Some([left, right]) = self.nodes[id].children.filter(|_| depth < limit) {
                 stack.extend([(right, depth + 1), (left, depth + 1)]);
             }
-            // The subtree's leaves occupy a contiguous range in left-to-right order.
-            let (first_name, last_name) = if node.tree.declarations == 0 {
-                (None, None)
-            } else {
-                (
-                    Some(self.leaf_name(node.leaf_end - node.tree.declarations)),
-                    Some(self.leaf_name(node.leaf_end - 1)),
-                )
-            };
-            Some(Inspection {
-                path: if path.is_empty() {
-                    ".".into()
-                } else {
-                    path.clone()
-                },
-                tree: node.tree,
-                first_name,
-                last_name,
-            })
+            Some((id, depth))
         })
+    }
+
+    pub fn inspect(&self, depth: Option<usize>) -> impl Iterator<Item = Inspection<'_>> + '_ {
+        let mut path = String::new();
+        self.preorder(depth.unwrap_or(usize::MAX))
+            .map(move |(id, depth)| {
+                let node = &self.nodes[id];
+                if let Some((_, right)) = node.parent {
+                    path.truncate(depth - 1);
+                    path.push(if right { 'R' } else { 'L' });
+                }
+                // The subtree's leaves occupy a contiguous range in left-to-right order.
+                let (first_name, last_name) = if node.tree.declarations == 0 {
+                    (None, None)
+                } else {
+                    (
+                        Some(self.leaf_name(node.leaf_end - node.tree.declarations)),
+                        Some(self.leaf_name(node.leaf_end - 1)),
+                    )
+                };
+                Inspection {
+                    path: if path.is_empty() {
+                        ".".into()
+                    } else {
+                        path.clone()
+                    },
+                    tree: node.tree,
+                    first_name,
+                    last_name,
+                }
+            })
     }
 
     fn locate(&self, path: &str) -> Result<usize> {
@@ -232,6 +239,77 @@ impl Layout {
             }
         }
         Ok(id)
+    }
+
+    // Resolve against the very same expanded tree used to build the witness.
+    // Keep an index only for requested keys, even for large libraries.
+    fn prune(&self, selectors: &[Selector]) -> Result<Plan> {
+        #[derive(Clone, Copy, Eq, PartialEq, Hash)]
+        enum Key<'a> {
+            Name(&'a str),
+            Address(Hex),
+            Leaf(Hex),
+        }
+        let keys: Vec<_> = selectors
+            .iter()
+            .map(|s| match s {
+                Selector::Name(name) => Key::Name(name),
+                Selector::Address(address) => Key::Address(*address),
+                Selector::Core(core) => Key::Leaf(h::leaf(&core.digest()).into()),
+            })
+            .collect();
+        let mut matches: HashMap<_, Option<(usize, usize)>> =
+            keys.iter().copied().map(|key| (key, None)).collect();
+        for (id, depth) in self.preorder(usize::MAX) {
+            let node = &self.nodes[id];
+            if node.children.is_some() || node.tree.declarations == 0 {
+                continue;
+            }
+            let record = self.leaf_records[node.leaf_end - 1];
+            let Record::Leaf { name, address, .. } = &self.input.records()[record] else {
+                unreachable!()
+            };
+            for key in [
+                Key::Name(name),
+                Key::Address(*address),
+                Key::Leaf(node.tree.root),
+            ] {
+                if let Some(slot) = matches.get_mut(&key) {
+                    let best = slot.get_or_insert((id, depth));
+                    ensure!(
+                        self.nodes[best.0].tree.root == node.tree.root,
+                        "ambiguous selector for {name:?} (address={address}), select by core instead"
+                    );
+                    if depth < best.1 {
+                        *best = (id, depth);
+                    }
+                }
+            }
+        }
+        let ids = keys
+            .iter()
+            .zip(selectors)
+            .map(|(key, selector)| {
+                matches[key]
+                    .map(|(id, _)| id)
+                    .ok_or_else(|| eyre::eyre!("no declaration matches {selector}"))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let expr = expression::selected(&ids)?;
+        let mut plan = self.plan_tree(&expr, &BTreeMap::new())?;
+        for id in ids {
+            let node = &self.nodes[id];
+            let record = self.leaf_records[node.leaf_end - 1];
+            let Record::Leaf { name, address, .. } = &self.input.records()[record] else {
+                unreachable!()
+            };
+            plan.report.selected.push(Selection {
+                name: name.clone(),
+                address: *address,
+                root: node.tree.root,
+            });
+        }
+        Ok(plan)
     }
 
     fn opening(&self, mut id: usize) -> Result<Vec<Level>> {
@@ -259,16 +337,10 @@ impl Layout {
             }
         }
         if !digests.is_empty() {
-            let mut depth = vec![0; self.nodes.len()];
-            // Reverse postorder visits parents before children and the right before the left.
-            // Prefer a shortest opening, with ties going to the leftmost occurrence.
-            for (id, node) in self.nodes.iter().enumerate().rev() {
-                if let Some((parent, _)) = node.parent {
-                    depth[id] = depth[parent] + 1;
-                }
-                if let Some(best) = digests.get_mut(&node.tree.root) {
-                    if best.is_none_or(|other: usize| depth[id] <= depth[other]) {
-                        *best = Some(id);
+            for (id, depth) in self.preorder(usize::MAX) {
+                if let Some(best) = digests.get_mut(&self.nodes[id].tree.root) {
+                    if best.is_none_or(|(_, other)| depth < other) {
+                        *best = Some((id, depth));
                     }
                 }
             }
@@ -280,6 +352,7 @@ impl Layout {
                 let id = match binding {
                     Binding::Short(path) | Binding::Path { path } => self.locate(&path),
                     Binding::Digest { digest } => digests[&digest]
+                        .map(|(id, _)| id)
                         .ok_or_else(|| eyre::eyre!("subtree digest {digest} is absent from input")),
                 }
                 .wrap_err_with(|| format!("recipe subtree @{name}"))?;
@@ -297,6 +370,11 @@ impl Layout {
     ) -> Result<(Self, Plan)> {
         let recipe;
         let (tree, bindings) = match source {
+            Source::Prune(selectors) => {
+                let layout = Self::read(input, bases, output, true)?;
+                let plan = layout.prune(selectors)?;
+                return Ok((layout, plan));
+            }
             Source::Tree(tree) => (tree, BTreeMap::new()),
             Source::Recipe(path) => {
                 recipe =
@@ -337,6 +415,7 @@ impl Layout {
                 Expr::Empty => (Item::Empty, Subtree::empty()),
                 ref selector => {
                     let id = match selector {
+                        Expr::Leaf(id) => *id,
                         Expr::Path(path) => self.locate(path)?,
                         Expr::Name(name) => *names
                             .get(*name)
@@ -383,6 +462,7 @@ impl Layout {
                 input: source,
                 output: target,
                 selected_subtrees,
+                selected: Vec::new(),
                 removed: source.declarations - kept,
                 duplicated: target.declarations - kept,
                 rearrange_items: items.len(),
@@ -408,6 +488,7 @@ pub struct Inspection<'a> {
 pub enum Source<'a> {
     Tree(&'a str),
     Recipe(&'a Path),
+    Prune(&'a [Selector]),
 }
 
 #[derive(Deserialize)]
@@ -484,11 +565,20 @@ pub struct Plan {
 }
 
 #[derive(Serialize)]
+pub struct Selection {
+    pub name: String,
+    pub address: Hex,
+    pub root: Hex,
+}
+
+#[derive(Serialize)]
 pub struct Report {
     pub before: Hex,
     pub input: Subtree,
     pub output: Subtree,
     pub selected_subtrees: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub selected: Vec<Selection>,
     pub removed: usize,
     pub duplicated: usize,
     pub rearrange_items: usize,

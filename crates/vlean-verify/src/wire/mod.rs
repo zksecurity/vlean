@@ -7,8 +7,8 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use eyre::{bail, ensure, OptionExt, Result, WrapErr};
 pub use layers::{
     expanded_list, expanded_list_for_output, open, open_for_output, protect_bases, verify,
-    AxiomPolicy, DisallowedAxiom, Initial, InitialRequired, MissingAddress, Options, Premise,
-    Selector, UnresolvedInitial, UnresolvedInitialEntry, Verdict,
+    verify_zk_claim, AxiomPolicy, DisallowedAxiom, Initial, InitialRequired, MissingAddress,
+    Options, Premise, Selector, UnresolvedInitial, UnresolvedInitialEntry, Verdict,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -51,6 +51,16 @@ pub fn distinct_output<'a>(out: &Path, paths: impl Iterator<Item = &'a Path>) ->
     Ok(())
 }
 const CODEC: &str = "openvm-stark-v1";
+const ZK_CODEC: &str = "vlean-zk-v1";
+/// Maximum size of a binary VZK certificate, including its header.
+pub const MAX_ZK_CERTIFICATE_BYTES: usize = 4 << 20;
+const MAX_ZK_BASE64_BYTES: usize = MAX_ZK_CERTIFICATE_BYTES.div_ceil(3) * 4;
+// Bound the public envelope separately from the binary certificate. The
+// verdict expands shared axiom sets once for each opening.
+const MAX_ZK_CLAIM_BYTES: usize = 64 << 20;
+const MAX_ZK_LINE_BYTES: usize = 8 << 20;
+const MAX_ZK_OPENINGS: usize = 1 << 16;
+const MAX_ZK_AXIOM_REFERENCES: usize = 1 << 20;
 
 #[derive(Default)]
 pub struct Sets(HashMap<Vec<Hex>, usize>);
@@ -166,14 +176,23 @@ pub struct Document {
     layout: Layout,
 }
 impl Document {
+    /// Return the native Join for a publication or ordinary claim.
     pub fn proof_bytes(&self) -> Result<&[u8]> {
-        self.proof.as_deref().ok_or_eyre("missing proof")
+        self.proof_for(CODEC)
+    }
+    fn proof_for(&self, expected: &str) -> Result<&[u8]> {
+        let bytes = self.proof.as_deref().ok_or_eyre("missing proof")?;
+        ensure!(
+            matches!(self.records.last(), Some(Record::Proof { codec, .. }) if codec == expected),
+            "expected proof codec {expected}"
+        );
+        Ok(bytes)
     }
     pub fn records(&self) -> &[Record] {
         &self.records
     }
     pub fn read(mut input: impl BufRead) -> Result<Self> {
-        Self::parse(&mut input)
+        Self::parse(&mut input, CODEC)
     }
     /// Read the layout, checking proof framing without materializing backend proof bytes.
     fn read_initial(mut input: impl BufRead + Seek) -> Result<Self> {
@@ -247,13 +266,32 @@ impl Document {
                 )
             })
     }
-    fn parse(input: &mut impl BufRead) -> Result<Self> {
+    fn parse(input: &mut impl BufRead, codec: &str) -> Result<Self> {
         let mut records = Vec::new();
         let mut line = String::new();
+        let mut remaining = MAX_ZK_CLAIM_BYTES;
         loop {
             line.clear();
-            if input.read_line(&mut line)? == 0 {
+            let n = if codec == ZK_CODEC {
+                // Read one byte past the budget so a valid prefix followed
+                // by more input cannot be mistaken for a complete claim.
+                let limit = remaining.min(MAX_ZK_LINE_BYTES);
+                let n = std::io::Read::take(&mut *input, limit as u64 + 1).read_line(&mut line)?;
+                ensure!(n <= limit, "oversized ZK claim or record");
+                remaining -= n;
+                n
+            } else {
+                input.read_line(&mut line)?
+            };
+            if n == 0 {
                 break;
+            }
+            if codec == ZK_CODEC {
+                // Header, at most one set per opening, and the final proof.
+                ensure!(
+                    records.len() < 2 * MAX_ZK_OPENINGS + 2,
+                    "too many ZK claim records"
+                );
             }
             ensure!(
                 line.ends_with('\n'),
@@ -268,9 +306,32 @@ impl Document {
             let record = Self::parse_record(&line, records.len() + 1)?;
             records.push(record)
         }
-        Self::from_records(records)
+        let doc = Self::from_records_with_codec(records, codec)?;
+        if codec == ZK_CODEC {
+            doc.check_zk_opening_counts()?;
+        }
+        Ok(doc)
+    }
+    fn check_zk_opening_counts(&self) -> Result<()> {
+        let mut openings = 0;
+        let mut references = 0;
+        for record in &self.records {
+            if let Record::Opening { set, .. } = record {
+                openings += 1;
+                references += self.axioms(*set).len();
+                ensure!(openings <= MAX_ZK_OPENINGS, "too many ZK claim openings");
+                ensure!(
+                    references <= MAX_ZK_AXIOM_REFERENCES,
+                    "too many ZK claim axiom references"
+                );
+            }
+        }
+        Ok(())
     }
     pub fn from_records(records: Vec<Record>) -> Result<Self> {
+        Self::from_records_with_codec(records, CODEC)
+    }
+    fn from_records_with_codec(records: Vec<Record>, expected_codec: &str) -> Result<Self> {
         let Some(Record::Header {
             format,
             version: 1,
@@ -286,6 +347,10 @@ impl Document {
             format == "vlean",
             "line 1: expected vlean format, found {format:?}"
         );
+        if expected_codec == ZK_CODEC {
+            ensure!(*kind == Kind::Claim, "expected a ZK claim");
+            ensure!(*before == Hex::empty(), InitialRequired);
+        }
         let (mut layout, mut stack) = (Layout::default(), Vec::new());
         let mut proof = None;
         let mut sets = vec![];
@@ -356,8 +421,24 @@ impl Document {
                         stack.push(layout.branch(left, right))
                     }
                     Record::Proof { codec, data } if *kind != Kind::List => {
-                        ensure!(codec == CODEC, "unknown proof codec");
-                        proof = Some(STANDARD.decode(data)?)
+                        ensure!(
+                            codec == expected_codec,
+                            "expected proof codec {expected_codec}"
+                        );
+                        if expected_codec == ZK_CODEC {
+                            ensure!(
+                                data.len() <= MAX_ZK_BASE64_BYTES,
+                                "oversized VZK certificate"
+                            );
+                        }
+                        let bytes = STANDARD.decode(data)?;
+                        if expected_codec == ZK_CODEC {
+                            ensure!(
+                                bytes.len() <= MAX_ZK_CERTIFICATE_BYTES,
+                                "oversized VZK certificate"
+                            );
+                        }
+                        proof = Some(bytes)
                     }
                     _ => bail!("unexpected record for {kind}"),
                 }
@@ -437,7 +518,64 @@ impl Document {
         out.flush()?;
         Ok(())
     }
+    /// Prepare just the public records and check their limits before proving.
+    pub fn prepare_zk_claim(&self) -> Result<ZkClaimWriter> {
+        self.prepare_zk_claim_with_limit(MAX_ZK_CLAIM_BYTES)
+    }
+    fn prepare_zk_claim_with_limit(&self, limit: usize) -> Result<ZkClaimWriter> {
+        ensure!(
+            self.kind == Kind::Claim,
+            "--with-openings requires a claim, use vlean open first"
+        );
+        ensure!(
+            self.before == Hex::empty(),
+            "nonempty initial root, aggregate the base first"
+        );
+        self.check_zk_opening_counts()?;
+        self.proof_bytes()?;
+        // The certificate size is unknown until proving finishes. Reserve its
+        // largest padded base64 encoding, the JSON framing and the final LF.
+        let proof_line =
+            serde_json::to_vec(&Record::zk_proof(&[]))?.len() + MAX_ZK_BASE64_BYTES + 1;
+        let public_limit = limit.saturating_sub(proof_line);
+        let public = &self.records[..self.records.len() - 1];
+        let mut encoded = Vec::new();
+        for record in public {
+            ensure!(
+                matches!(
+                    record,
+                    Record::Header { .. } | Record::Set { .. } | Record::Opening { .. }
+                ),
+                "unexpected record in claim"
+            );
+            let start = encoded.len();
+            serde_json::to_writer(&mut encoded, record)?;
+            encoded.push(b'\n');
+            ensure!(
+                encoded.len() - start <= MAX_ZK_LINE_BYTES,
+                "oversized ZK claim record"
+            );
+            ensure!(
+                encoded.len() <= public_limit,
+                "oversized ZK claim including space for the certificate"
+            );
+        }
+        Ok(ZkClaimWriter {
+            after: self.after,
+            encoded,
+        })
+    }
     pub fn save(&self, path: &Path) -> Result<()> {
+        self.save_with_mode(path, 0o666)
+    }
+
+    /// Keep a private prover input owner-only, including during the atomic write.
+    pub fn save_private(&self, path: &Path) -> Result<()> {
+        self.save_with_mode(path, 0o600)
+    }
+
+    fn save_with_mode(&self, path: &Path, mode: u32) -> Result<()> {
+        use std::os::unix::fs::OpenOptionsExt;
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT: AtomicU64 = AtomicU64::new(0);
         loop {
@@ -449,7 +587,12 @@ impl Document {
             if tmp == path {
                 continue;
             }
-            let file = match fs::File::create_new(&tmp) {
+            let file = match fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(mode)
+                .open(&tmp)
+            {
                 Ok(f) => f,
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
                 Err(e) => return Err(e).wrap_err_with(|| format!("write {}", path.display())),
@@ -465,6 +608,35 @@ impl Document {
         }
     }
 }
+
+/// Public claim records, without the input Join or any proof bytes.
+pub struct ZkClaimWriter {
+    after: Hex,
+    encoded: Vec<u8>,
+}
+impl ZkClaimWriter {
+    /// Append the caller's verified certificate and validate the complete claim.
+    pub fn write(self, mut out: impl Write, certificate: &[u8]) -> Result<()> {
+        ensure!(
+            certificate.len() <= MAX_ZK_CERTIFICATE_BYTES,
+            "oversized VZK certificate"
+        );
+        let mut encoded = self.encoded;
+        serde_json::to_writer(&mut encoded, &Record::zk_proof(certificate))?;
+        encoded.push(b'\n');
+        // Check the bytes to be shared under the receiver's exact framing,
+        // size limits and opening rules before publishing anything.
+        let checked = Document::parse(&mut encoded.as_slice(), ZK_CODEC)?;
+        ensure!(
+            checked.after == self.after && checked.proof_for(ZK_CODEC)? == certificate,
+            "wrapped claim changed during serialization"
+        );
+        out.write_all(&encoded)?;
+        out.flush()?;
+        Ok(())
+    }
+}
+
 fn check_entry(
     rec: &Record,
     decl: &Declaration,
