@@ -78,6 +78,61 @@ fn roundtrip() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn zk_claim_replaces_the_join_and_preserves_only_the_openings() -> Result<()> {
+    let mut rows = lines("claim");
+    rows[3]["data"] = json!(STANDARD.encode(b"private Join"));
+    let claim = Document::read(encode(&rows).as_bytes())?;
+    let mut out = Vec::new();
+    claim.write_zk_claim(&mut out, b"certificate")?;
+    rows[3] = json!({"k":"proof","codec":"vlean-zk-v1","data":STANDARD.encode(b"certificate")});
+    let actual = std::str::from_utf8(&out)?
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(actual, rows);
+    assert!(Document::read(out.as_slice()).is_err());
+    let zk = Document::parse(&mut out.as_slice(), ZK_CODEC)?;
+    assert_eq!(zk.proof_bytes()?, b"certificate");
+    assert_eq!(zk.after, claim.after);
+    assert_eq!(claim.proof_bytes()?, b"private Join");
+
+    for kind in ["publication", "list"] {
+        let doc = Document::read(encode(&lines(kind)).as_bytes())?;
+        assert!(doc.write_zk_claim(Vec::new(), b"certificate").is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn zk_claim_requires_the_closed_claim_grammar() -> Result<()> {
+    let check = |rows: &[Value]| Document::parse(&mut encode(rows).as_bytes(), ZK_CODEC);
+    let mut rows = lines("claim");
+    assert!(check(&rows).is_err());
+    rows[3]["codec"] = json!(ZK_CODEC);
+    check(&rows)?;
+    for (i, key, value) in [
+        (0, "before", json!(EXAMPLE[1])),
+        (0, "after", json!(EXAMPLE[0])),
+        (2, "path", json!([[0, EXAMPLE[1]]])),
+        (3, "data", json!("AR==")),
+        (
+            3,
+            "data",
+            json!(STANDARD.encode(vec![0; MAX_ZK_CERTIFICATE_BYTES + 1])),
+        ),
+    ] {
+        let mut bad = rows.clone();
+        bad[i][key] = value;
+        assert!(check(&bad).is_err());
+    }
+    assert!(check(&rows[..3]).is_err());
+    rows.push(lines("claim").pop().unwrap());
+    assert!(check(&rows).is_err());
+    Ok(())
+}
+
 #[test]
 fn strict_lookup_escapes_the_display_hint() -> Result<()> {
     let src =

@@ -7,8 +7,8 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use eyre::{bail, ensure, OptionExt, Result, WrapErr};
 pub use layers::{
     expanded_list, expanded_list_for_output, open, open_for_output, protect_bases, verify,
-    AxiomPolicy, DisallowedAxiom, Initial, InitialRequired, MissingAddress, Options, Premise,
-    Selector, UnresolvedInitial, UnresolvedInitialEntry, Verdict,
+    verify_zk_claim, AxiomPolicy, DisallowedAxiom, Initial, InitialRequired, MissingAddress,
+    Options, Premise, Selector, UnresolvedInitial, UnresolvedInitialEntry, Verdict,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -51,6 +51,9 @@ pub fn distinct_output<'a>(out: &Path, paths: impl Iterator<Item = &'a Path>) ->
     Ok(())
 }
 const CODEC: &str = "openvm-stark-v1";
+const ZK_CODEC: &str = "vlean-zk-v1";
+/// Maximum size of a binary VZK certificate, including its header.
+pub const MAX_ZK_CERTIFICATE_BYTES: usize = 4 << 20;
 
 #[derive(Default)]
 pub struct Sets(HashMap<Vec<Hex>, usize>);
@@ -173,7 +176,7 @@ impl Document {
         &self.records
     }
     pub fn read(mut input: impl BufRead) -> Result<Self> {
-        Self::parse(&mut input)
+        Self::parse(&mut input, CODEC)
     }
     /// Read the layout, checking proof framing without materializing backend proof bytes.
     fn read_initial(mut input: impl BufRead + Seek) -> Result<Self> {
@@ -247,7 +250,7 @@ impl Document {
                 )
             })
     }
-    fn parse(input: &mut impl BufRead) -> Result<Self> {
+    fn parse(input: &mut impl BufRead, codec: &str) -> Result<Self> {
         let mut records = Vec::new();
         let mut line = String::new();
         loop {
@@ -268,9 +271,12 @@ impl Document {
             let record = Self::parse_record(&line, records.len() + 1)?;
             records.push(record)
         }
-        Self::from_records(records)
+        Self::from_records_with_codec(records, codec)
     }
     pub fn from_records(records: Vec<Record>) -> Result<Self> {
+        Self::from_records_with_codec(records, CODEC)
+    }
+    fn from_records_with_codec(records: Vec<Record>, expected_codec: &str) -> Result<Self> {
         let Some(Record::Header {
             format,
             version: 1,
@@ -286,6 +292,10 @@ impl Document {
             format == "vlean",
             "line 1: expected vlean format, found {format:?}"
         );
+        if expected_codec == ZK_CODEC {
+            ensure!(*kind == Kind::Claim, "expected a ZK claim");
+            ensure!(*before == Hex::empty(), InitialRequired);
+        }
         let (mut layout, mut stack) = (Layout::default(), Vec::new());
         let mut proof = None;
         let mut sets = vec![];
@@ -356,8 +366,24 @@ impl Document {
                         stack.push(layout.branch(left, right))
                     }
                     Record::Proof { codec, data } if *kind != Kind::List => {
-                        ensure!(codec == CODEC, "unknown proof codec");
-                        proof = Some(STANDARD.decode(data)?)
+                        ensure!(
+                            codec == expected_codec,
+                            "expected proof codec {expected_codec}"
+                        );
+                        if expected_codec == ZK_CODEC {
+                            ensure!(
+                                data.len() <= MAX_ZK_CERTIFICATE_BYTES.div_ceil(3) * 4,
+                                "oversized VZK certificate"
+                            );
+                        }
+                        let bytes = STANDARD.decode(data)?;
+                        if expected_codec == ZK_CODEC {
+                            ensure!(
+                                bytes.len() <= MAX_ZK_CERTIFICATE_BYTES,
+                                "oversized VZK certificate"
+                            );
+                        }
+                        proof = Some(bytes)
                     }
                     _ => bail!("unexpected record for {kind}"),
                 }
@@ -434,6 +460,40 @@ impl Document {
             serde_json::to_writer(&mut out, r)?;
             out.write_all(b"\n")?;
         }
+        out.flush()?;
+        Ok(())
+    }
+    /// Publish this claim's openings and a VZK certificate in place of its Join.
+    /// The caller must authenticate the certificate against the same output root.
+    pub fn write_zk_claim(&self, mut out: impl Write, certificate: &[u8]) -> Result<()> {
+        ensure!(self.kind == Kind::Claim, "expected a claim with openings");
+        ensure!(self.before == Hex::empty(), InitialRequired);
+        ensure!(
+            certificate.len() <= MAX_ZK_CERTIFICATE_BYTES,
+            "oversized VZK certificate"
+        );
+        let Some((Record::Proof { .. }, public)) = self.records.split_last() else {
+            bail!("missing Join proof")
+        };
+        for record in public {
+            ensure!(
+                matches!(
+                    record,
+                    Record::Header { .. } | Record::Set { .. } | Record::Opening { .. }
+                ),
+                "unexpected record in claim"
+            );
+            serde_json::to_writer(&mut out, record)?;
+            out.write_all(b"\n")?;
+        }
+        serde_json::to_writer(
+            &mut out,
+            &Record::Proof {
+                codec: ZK_CODEC.into(),
+                data: STANDARD.encode(certificate),
+            },
+        )?;
+        out.write_all(b"\n")?;
         out.flush()?;
         Ok(())
     }

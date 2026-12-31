@@ -8,7 +8,7 @@ use vlean_verify::wire::{Document, Hex, Kind};
 
 const HEADER: &[u8] = b"VLEANZK\x01";
 /// Limit both the reader and the writer for this fixed circuit (about 1 MiB).
-pub const MAX_BYTES: usize = 4 << 20;
+pub const MAX_BYTES: usize = vlean_verify::wire::MAX_ZK_CERTIFICATE_BYTES;
 
 fn encode(proof: &NoirProof) -> Result<Vec<u8>> {
     let bytes = postcard::to_extend(proof, HEADER.to_vec())?;
