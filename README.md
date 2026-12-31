@@ -83,6 +83,29 @@ vlean open Combined.vlean memBothUnions -o memBothUnions.vclaim
 
 You can now verify `memBothUnions.vclaim` without the Mathlib publication.
 
+### Wrap a selection of theorems
+
+The experimental [ZK wrapper](zk-wrapper/README.md) certifies a Join from the empty root to a single public output root. Build the optional CLI feature and generate reusable keys once from the repository root.
+
+```sh
+cargo build --release --locked -p vlean-cli --features zk
+export PATH="$PWD/target/release:$PATH"
+python3 zk-wrapper/fast-setup.py
+```
+
+In `examples/mathlib/`, prune the combined publication before wrapping. List additional theorem names in the order you want them in the new tree.
+
+```sh
+vlean prune Combined.vlean memBothUnions --dry-run
+vlean prune Combined.vlean memBothUnions -o selected.vlean
+vlean wrap selected.vlean -o selected.vzk
+vlean zk verify selected.vzk --root "$EXPECTED_ROOT"
+```
+
+The verifier supplies `EXPECTED_ROOT` independently as 64 lowercase hex digits. The certificate checks no theorem identity, opening, axiom policy or declaration count. A dry run previews the layout without checking its proof. Wrapping a `.vclaim` preserves its entire root, even if it opens only one theorem.
+
+Share only the certificate and the public root. Keep the publication, work directory and selection private. The root is deterministic, so anyone can compare it against a guessed tree. The formal result below does not cover this experimental wrapper.
+
 ## Security
 
 We target **100 bits of security** using SWIRL’s production settings.

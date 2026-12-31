@@ -3,17 +3,77 @@
 This prototype proves that VLean accepts a Join from `vlean_hash::empty()` to
 the supplied output root. The eight canonical BabyBear limbs of that root, in
 native order, are the only public inputs. The wrapper does not constrain the tree’s
-cardinality. Do any pruning first with VLean's `Rearrange`.
+cardinality. Use `vlean prune` first to choose the leaves to keep.
 
 The certificate says nothing on its own about a particular theorem, opening,
 axiom policy or number of terms. The root is an ordinary VLean digest. Someone
 who can guess a tree can compute its digest and compare it with the public root.
 
-## Try it
+## Use the VLean CLI
 
-Run from this directory. This is a separate Cargo workspace with the repository's
-Rust toolchain. Allow several minutes and use a machine with 32 GiB of RAM.
+Run from the repository root. Allow several minutes and use a machine with 32 GiB of RAM.
 The setup helper needs Python 3.12+ and a normal crates.io Cargo cache.
+
+```sh
+cargo build --release --locked -p vlean-cli --features zk
+export PATH="$PWD/target/release:$PATH"
+python3 zk-wrapper/fast-setup.py
+vlean wrap examples/riemann-hypothesis/riemannHypothesis.vclaim -o example.vzk
+
+root=51d792b50e7ea6965e4851446fc3a3353d0885122e46706f6a58ce9d27f3f020
+vlean zk verify example.vzk --root "$root"
+```
+
+The helper runs an accelerated build of `vlean zk setup`. The unmodified command
+also generates the pinned keys but can take much longer. Setup requires a new
+directory and defaults to `$XDG_CACHE_HOME/vlean/zk/<circuit-id>`, falling back
+to `~/.cache/vlean/zk/<circuit-id>`. To choose a different directory, run
+`python3 zk-wrapper/fast-setup.py DIR` and pass `--keys DIR` to `wrap` and
+`zk verify`. The prover needs both `wrapper.nps` and `wrapper.pkv`. A verifier
+only needs `wrapper.pkv`. The circuit ID is the pinned verification key digest.
+
+### Select a subtree before wrapping
+
+The following example uses the small test export. Proving and pruning require
+Linux systemd memory scopes. The ordinary CLI includes `prune` without the `zk` feature.
+
+```sh
+vlean prove tests/lean/PhaseA.ndjson --work-dir prove.work --rows 4096 -o all.vlean
+vlean prune all.vlean useAxiom idProof --dry-run --json
+vlean prune all.vlean useAxiom idProof -o pair.vlean
+vlean wrap pair.vlean -o pair.vzk
+
+root=5d36affe5d98387e5a44191d370aaa036b6bc06c10d017ab36d2813637a8450c
+vlean zk verify pair.vzk --root "$root"
+```
+
+Pruning uses Join's `Rearrange` to build a balanced tree in selector order.
+Repeating a selector repeats that leaf. Select by display name, `address=H`
+or `core=H`. Ambiguous matches across distinct leaf commitments fail.
+Supply `--base FILE` for referenced publications and `--work-dir DIR` to change
+the default `OUTPUT.work`. A dry run reports the planned root under `output.root`
+and reads the layout without checking its proof. Names are display metadata.
+For a verifier, derive the expected root from trusted commitments and ordering.
+
+Pruning preserves the initial root. Aggregate any necessary bases first so the
+Join starts at the empty root. `vlean open` preserves the full output root.
+Wrapping a claim ignores its openings and certifies the same root as wrapping
+the original publication.
+
+Use a new certificate filename for each proof. The main CLI writes a `.vzk`
+file containing the eight-byte header `VLEANZK\x01` and an uncompressed
+Postcard `NoirProof`. It limits certificates to 4 MiB and checks canonical
+encoding. All four commands accept `--json`. A successful verification reports
+`result` and `after`. The verifier requires `--root` even with JSON output.
+
+**Publish only the certificate and the output root.** Keep inputs, dry runs,
+command history and work directories private. The wrapper keeps the intermediate
+root proof and witness in memory.
+
+## Standalone example
+
+Run from `zk-wrapper/` to use the separate Cargo workspace and the original
+ProveKit `.np` format. This format is separate from the main CLI's `.vzk`.
 
 ```sh
 cargo build --release --locked
@@ -26,18 +86,9 @@ root=51d792b50e7ea6965e4851446fc3a3353d0885122e46706f6a58ce9d27f3f020
 "$bin" verify target/keys "$root" target/example.np
 ```
 
-Setup creates a new directory. Reuse it for subsequent proofs. The prover needs
-both `wrapper.nps` and `wrapper.pkv`. A verifier needs just `wrapper.pkv`, the
-expected output root from the application, and the `.np` certificate. Both
-commands print the root on success. Use a fresh output filename for each proof.
-
 The input can be a raw `openvm-stark-v1` Join, or a VLean `.vclaim` or `.vlean`
 document. The document reader checks its usual file format and the CLI checks
 the header against the proof. Only the raw Join enters the root prover.
-
-**Publish only the certificate and the output root.** Keep the Join, the
-intermediate root proof and witness data private. The CLI keeps those
-intermediates in memory.
 
 ## Rust crates
 
@@ -123,8 +174,8 @@ timing, memory or file access.
 
 ## Tests
 
-Run these commands from `zk-wrapper/`. The repository's top-level Cargo
-workspace and CI test jobs do not include these crates.
+Run these commands from `zk-wrapper/`. CI runs the wrapper library tests and
+the main CLI's lightweight tests. The full proofs are opt-in.
 
 ```sh
 cargo test --release --locked -p vlean-zk-root
@@ -142,3 +193,12 @@ to avoid overlapping their memory peaks. It exercises `wrap` on the original
 example and the two-stage API on a tree pruned to one leaf. It also checks
 rejection of a wrong root, changes to each public limb, truncation and proof
 corruption.
+
+From the repository root, exercise the CLI with keys in `zk-wrapper/target/keys`.
+The full test prunes to two leaves, opens one, wraps the claim and verifies the
+two-leaf root with only the cached verification key.
+
+```sh
+cargo test --release --locked -p vlean-cli --features zk --test zk --test rearrange
+cargo test --release --locked -p vlean-cli --features zk --test zk -- --ignored
+```
