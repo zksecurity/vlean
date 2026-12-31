@@ -155,14 +155,14 @@ pub fn prove_zk_whir(
     sumcheck_masks_oracle: &MaskGroupOracle,
     pre_whir_mask_eqs: Vec<ExtraMaskEquation>,
     rng: &mut StdRng,
-) -> ZkWhirProof {
+) -> eyre::Result<ZkWhirProof> {
     let k_whir = params.k_whir;
     let num_rounds = params.num_whir_rounds();
     let mut m = params.m_stack;
     let mut log_rs_domain_size = m + params.log_blowup;
     let two_inv = F::TWO.inverse();
 
-    let mu_pow_witness = grind_pow(transcript, params.mu_pow_bits);
+    let mu_pow_witness = grind_pow(transcript, params.mu_pow_bits)?;
     let mu = transcript.sample_ext();
     let total_width: usize = committed_oracles.iter().map(|o| o.matrix.width).sum();
     let mu_powers: Vec<EF> = mu.powers().take(total_width).collect();
@@ -248,6 +248,7 @@ pub fn prove_zk_whir(
         });
 
         let eps_r = transcript.sample_ext();
+        eyre::ensure!(eps_r != EF::ZERO, "degenerate WHIR challenge eps_r == 0");
         let aux_r: EF = carried_whir_masks
             .iter()
             .map(|(id, cov)| dot_ef(&all_mask_msgs[*id], cov))
@@ -310,7 +311,7 @@ pub fn prove_zk_whir(
             transcript.observe_ext(s2);
             whir_sumcheck_polys.push([s1, s2]);
 
-            folding_pow_witnesses.push(grind_pow(transcript, params.folding_pow_bits));
+            folding_pow_witnesses.push(grind_pow(transcript, params.folding_pow_bits)?);
             let alpha = transcript.sample_ext();
             alphas_round.push(alpha);
 
@@ -392,7 +393,7 @@ pub fn prove_zk_whir(
             ood_values.push(y0);
             z0s.push(z0);
 
-            query_phase_pow_witnesses.push(grind_pow(transcript, params.query_pow_bits));
+            query_phase_pow_witnesses.push(grind_pow(transcript, params.query_pow_bits)?);
             let query_bits = log_rs_domain_size - k_whir;
             let omega = F::two_adic_generator(log_rs_domain_size);
             let mut zs_round = Vec::with_capacity(t_r);
@@ -550,7 +551,7 @@ pub fn prove_zk_whir(
                 blinded_masks.push((xm, xr));
             }
 
-            let base_pow_witness = grind_pow(transcript, params.base_pow_bits);
+            let base_pow_witness = grind_pow(transcript, params.base_pow_bits)?;
 
             let src_tree = prev_ef_tree.as_ref().unwrap();
             let src_positions: Vec<usize> = (0..t_r)
@@ -609,7 +610,7 @@ pub fn prove_zk_whir(
                 });
             }
 
-            return ZkWhirProof {
+            return Ok(ZkWhirProof {
                 mu_pow_witness,
                 whir_sumcheck_mu_tildes,
                 whir_sumcheck_polys,
@@ -633,7 +634,7 @@ pub fn prove_zk_whir(
                     carried_mask_openings,
                     fresh_mask_openings,
                 },
-            };
+            });
         }
     }
     unreachable!("num_rounds >= 2")

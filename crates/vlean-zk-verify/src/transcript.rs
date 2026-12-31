@@ -197,6 +197,12 @@ impl DuplexTranscript {
         EF::from_basis_coefficients_fn(|_| self.sample())
     }
 
+    /// Sample `bits` bits by masking the low bits of a canonical BabyBear field element, matching
+    /// `openvm_stark_backend::FiatShamirTranscript::sample_bits` bit-for-bit.
+    ///
+    /// Note: because `BABYBEAR_MODULUS = 15 * 2^27 + 1 ≡ 1 (mod 2^bits)` for `bits <= 27`, residue
+    /// `0` has probability `(c + 1) / p` while residues `1..2^bits` have `c / p` (`c = (p-1)/2^bits`).
+    /// This public Fiat-Shamir rule is intentionally distinct from rejection-sampled private randomness.
     #[inline]
     pub fn sample_bits(&mut self, bits: usize) -> usize {
         debug_assert!(bits < 27);

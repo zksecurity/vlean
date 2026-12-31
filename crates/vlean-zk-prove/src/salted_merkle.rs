@@ -12,8 +12,11 @@ use vlean_zk_verify::transcript::{
 use crate::extract::ColMajorMatrix;
 
 /// Seed a CSPRNG directly from the operating system (`getrandom`). Never deterministic.
-pub fn os_rng() -> StdRng {
-    StdRng::from_os_rng()
+pub fn os_rng() -> eyre::Result<StdRng> {
+    let mut seed = [0u8; 32];
+    rand::TryRngCore::try_fill_bytes(&mut rand::rngs::OsRng, &mut seed)
+        .map_err(|e| eyre::eyre!("OS CSPRNG failure: {e}"))?;
+    Ok(StdRng::from_seed(seed))
 }
 
 /// Exact uniform BabyBear element via rejection sampling.
@@ -272,15 +275,21 @@ pub fn fold_coeffs_by_alphas(coeffs: &[EF], alphas: &[EF]) -> Vec<EF> {
 }
 
 /// Parallel PoW grinding helper on `DuplexTranscript`.
-pub fn grind_pow(transcript: &mut vlean_zk_verify::transcript::DuplexTranscript, bits: usize) -> F {
+pub fn grind_pow(
+    transcript: &mut vlean_zk_verify::transcript::DuplexTranscript,
+    bits: usize,
+) -> eyre::Result<F> {
     if bits == 0 {
-        return F::ZERO;
+        return Ok(F::ZERO);
     }
     let witness = (0u64..(BABYBEAR_MODULUS as u64))
         .into_par_iter()
         .map(F::from_u64)
         .find_any(|&w| transcript.clone().check_witness(bits, w))
-        .expect("failed to find PoW witness");
-    assert!(transcript.check_witness(bits, witness));
-    witness
+        .ok_or_else(|| eyre::eyre!("failed to find {bits}-bit PoW witness"))?;
+    eyre::ensure!(
+        transcript.check_witness(bits, witness),
+        "PoW witness verification failed"
+    );
+    Ok(witness)
 }

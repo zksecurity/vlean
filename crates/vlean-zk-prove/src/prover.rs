@@ -90,6 +90,11 @@ pub fn keygen_impl(
     let mut raw_cached_vals = Vec::with_capacity(num_airs);
 
     for i in 0..num_airs {
+        ensure!(
+            circuit.log_heights[i] <= 24,
+            "AIR {i}: log_height {} exceeds safe limit 24",
+            circuit.log_heights[i]
+        );
         let live_h = 1usize << circuit.log_heights[i];
         let reuse = reuse_trailing.map(|f| f[i]).unwrap_or(false) && live_h >= min_height;
         let (padded_h, h_eff) = if reuse {
@@ -105,6 +110,20 @@ pub fn keygen_impl(
             padded_h,
             cached_by_air[i],
         )?;
+
+        // If `reuse_trailing` is enabled on a cached AIR, enforce identical cached tail at keygen.
+        if reuse {
+            if let Some(cm) = cached_by_air[i] {
+                let wc = air_vk.total_cached_width();
+                let last_c = &cm.values[(live_h - 1) * wc..live_h * wc];
+                for r in (h_eff - 1)..(live_h - 1) {
+                    ensure!(
+                        &cm.values[r * wc..(r + 1) * wc] == last_c,
+                        "AIR {i}: cached table differs in trailing window at row {r}"
+                    );
+                }
+            }
+        }
 
         // Build deterministic public preprocessed matrix: `[cached_cols..., sel, first, last]`.
         let total_cached = air_vk.total_cached_width();
@@ -295,10 +314,10 @@ fn compute_fraction_traces(
     alpha: EF,
     beta_pows: &[EF],
     rng: &mut StdRng,
-) -> (Vec<ColMajorMatrix<F>>, EF) {
+) -> Result<(Vec<ColMajorMatrix<F>>, EF)> {
     let vk = &pk.vk;
     let seeds: Vec<[u8; 32]> = (0..vk.sorted_order.len()).map(|_| rng.random()).collect();
-    let results: Vec<(ColMajorMatrix<F>, EF)> = vk
+    let results: Result<Vec<(ColMajorMatrix<F>, EF)>> = vk
         .sorted_order
         .par_iter()
         .zip(seeds.par_iter())
@@ -309,11 +328,11 @@ fn compute_fraction_traces(
             let n_groups = a.logup_groups.len();
             let mut fr_cm = vec![F::ZERO; h * 4 * n_groups];
             if n_groups == 0 {
-                return (ColMajorMatrix::new(fr_cm, 0, h), EF::ZERO);
+                return Ok((ColMajorMatrix::new(fr_cm, 0, h), EF::ZERO));
             }
 
             let n_ints = a.interactions.len();
-            let live_frs: Vec<(Vec<EF>, EF)> = (0..live_h)
+            let live_frs: Result<Vec<(Vec<EF>, EF)>> = (0..live_h)
                 .into_par_iter()
                 .map(|r| {
                     let mut bvals = Vec::with_capacity(a.nodes.len());
@@ -327,13 +346,18 @@ fn compute_fraction_traces(
                     );
                     let mut denoms = Vec::with_capacity(n_ints);
                     let mut nums = Vec::with_capacity(n_ints);
-                    for it in &a.interactions {
+                    for (ii, it) in a.interactions.iter().enumerate() {
                         let mut acc = EF::ZERO;
                         for (k, &m) in it.message.iter().enumerate() {
                             acc += beta_pows[k] * bvals[m];
                         }
                         acc += beta_pows[it.message.len()] * (F::from_u16(it.bus) + F::ONE);
-                        denoms.push(alpha - acc);
+                        let denom = alpha - acc;
+                        ensure!(
+                            denom != EF::ZERO,
+                            "degenerate Committed LogUp denominator == 0 on AIR {air_idx} row {r} interaction {ii}"
+                        );
+                        denoms.push(denom);
                         nums.push(bvals[it.count]);
                     }
                     let invs = batch_multiplicative_inverse(&denoms);
@@ -347,9 +371,10 @@ fn compute_fraction_traces(
                         row_frs.push(s);
                         row_sum += s;
                     }
-                    (row_frs, row_sum)
+                    Ok((row_frs, row_sum))
                 })
                 .collect();
+            let live_frs = live_frs?;
 
             let mut air_sum = EF::ZERO;
             for (r, (row_frs, rsum)) in live_frs.into_iter().enumerate() {
@@ -372,13 +397,14 @@ fn compute_fraction_traces(
                 }
             }
 
-            (ColMajorMatrix::new(fr_cm, 4 * n_groups, h), air_sum)
+            Ok((ColMajorMatrix::new(fr_cm, 4 * n_groups, h), air_sum))
         })
         .collect();
 
+    let results = results?;
     let total_sum = results.iter().map(|(_, s)| *s).sum();
     let mats = results.into_iter().map(|(m, _)| m).collect();
-    (mats, total_sum)
+    Ok((mats, total_sum))
 }
 
 /// Prove a fixed-shape witness in `tables` using OS randomness, returning canonical `vlean-z0-1` bytes.
@@ -400,7 +426,7 @@ pub fn prove_impl(pk: &ZkProvingKey, tables: ProvingContext<PB>) -> Result<Vec<u
         by_air[*aid] = Some(ctx);
     }
 
-    let mut rng = os_rng();
+    let mut rng = os_rng()?;
     let mut main_col_majors = Vec::with_capacity(num_airs);
     let mut public_values = Vec::with_capacity(num_airs);
 
@@ -500,7 +526,7 @@ pub(crate) fn prove_prepared(
     }
 
     // 2. Committed LogUp
-    let logup_pow_witness = grind_pow(&mut transcript, p.logup_pow_bits);
+    let logup_pow_witness = grind_pow(&mut transcript, p.logup_pow_bits)?;
     let alpha = transcript.sample_ext();
     let beta = transcript.sample_ext();
     let max_msg_len = vk
@@ -512,7 +538,7 @@ pub(crate) fn prove_prepared(
     let beta_pows: Vec<EF> = beta.powers().take(max_msg_len + 2).collect();
 
     let (fr_mats, total_logup_sum) =
-        compute_fraction_traces(pk, main_col_majors, public_values, alpha, &beta_pows, rng);
+        compute_fraction_traces(pk, main_col_majors, public_values, alpha, &beta_pows, rng)?;
     ensure!(
         total_logup_sum == EF::ZERO,
         "Committed LogUp global bus sum is non-zero (unsatisfied bus balance)"
@@ -558,6 +584,7 @@ pub(crate) fn prove_prepared(
     let zerocheck_libra_g = dot_ef(&sumcheck_masks_oracle.msgs[0], &u_libra_sum);
     transcript.observe_ext(zerocheck_libra_g);
     let lambda_g = transcript.sample_ext();
+    ensure!(lambda_g != EF::ZERO, "degenerate Libra challenge lambda_g == 0");
 
     let max_cstrs = vk
         .airs
@@ -895,6 +922,7 @@ pub(crate) fn prove_prepared(
     let stacking_mu_tilde = dot_ef(h_stack_coeffs, &u_stack_sum);
     transcript.observe_ext(stacking_mu_tilde);
     let eps_stack = transcript.sample_ext();
+    ensure!(eps_stack != EF::ZERO, "degenerate stacking challenge eps_stack == 0");
 
     let layouts = [&vk.main_layout, &vk.pre_layout, &vk.fr_layout];
     let pcs_mats = [&main_mat, &pk.pre_stacked_matrix, &fr_mat];
@@ -1109,7 +1137,7 @@ pub(crate) fn prove_prepared(
         &sumcheck_masks_oracle,
         pre_whir_mask_eqs,
         rng,
-    );
+    )?;
 
     Ok(ZkProof {
         common_main_commit,
