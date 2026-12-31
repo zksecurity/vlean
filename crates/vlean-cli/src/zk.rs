@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use vlean_cli::{comparator::Verifier, StartupError};
-use vlean_verify::wire::{self, Document, Hex, Kind};
+use vlean_verify::wire::{self, Document, Hex};
 use vlean_zk_wrapper::{read_certificate, vzk, CIRCUIT_ID};
 
 #[derive(Args)]
@@ -126,16 +126,16 @@ impl Wrap {
     pub(crate) fn run(self, json: bool) -> Result<()> {
         let doc = Document::load(&self.input)
             .map_err(|_| eyre::eyre!("could not read private publication or claim"))?;
-        ensure!(
-            !self.with_openings || doc.kind == Kind::Claim,
-            "--with-openings requires a claim, use vlean open first"
-        );
+        let openings = self
+            .with_openings
+            .then(|| doc.prepare_zk_claim())
+            .transpose()?;
         let (root, bytes) = vzk::wrap(&self.keys.directory()?, &doc)?;
         let root = Hex::from(root);
         let mut file =
             tempfile::NamedTempFile::new_in(parent(&self.output)).wrap_err(StartupError)?;
-        if self.with_openings {
-            doc.write_zk_claim(std::io::BufWriter::new(&mut file), &bytes)?;
+        if let Some(claim) = openings {
+            claim.write(&mut file, &bytes)?;
         } else {
             file.write_all(&bytes)?;
         }

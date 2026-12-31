@@ -124,7 +124,7 @@ fn comparator_requires_explicit_zk_mode_and_a_wrapped_claim() -> Result<()> {
             Record::proof(b"private Join"),
         ])?;
         doc.save(&dir.join("native.vclaim"))?;
-        doc.write_zk_claim(
+        doc.prepare_zk_claim()?.write(
             fs::File::create(dir.join("wrapped.vclaim"))?,
             b"bad certificate",
         )?;
@@ -299,11 +299,13 @@ fn prune_wrap_and_verify() -> Result<()> {
         // into the original tree, even when both trees contain the same targets.
         let pair = fs::read(dir.join("pair.vzk"))?;
         Document::load(&dir.join("private.vclaim"))?
-            .write_zk_claim(fs::File::create(dir.join("other-root.vclaim"))?, &pair)?;
+            .prepare_zk_claim()?
+            .write(fs::File::create(dir.join("other-root.vclaim"))?, &pair)?;
         compare("other-root.vclaim", true, 1)?;
         // One valid opening cannot stand in for the second requested theorem.
         Document::load(&dir.join("one.vclaim"))?
-            .write_zk_claim(fs::File::create(dir.join("partial.vclaim"))?, &pair)?;
+            .prepare_zk_claim()?
+            .write(fs::File::create(dir.join("partial.vclaim"))?, &pair)?;
         compare("partial.vclaim", true, 1)?;
         config["theorem_names"] = json!(["idProof"]);
         config["permitted_axioms"] = json!([]);
@@ -315,7 +317,8 @@ fn prune_wrap_and_verify() -> Result<()> {
         let mut changed = pair;
         changed.push(0);
         Document::load(&dir.join("one.vclaim"))?
-            .write_zk_claim(fs::File::create(dir.join("trailing.vclaim"))?, &changed)?;
+            .prepare_zk_claim()?
+            .write(fs::File::create(dir.join("trailing.vclaim"))?, &changed)?;
         compare("trailing.vclaim", true, 1)?;
         let verify = |r: &str, code| cli(&dir, &["zk", "verify", "pair.vzk", "--root", r], code);
         assert_eq!(verify(root, 0)?, json!({"result":"accepted","after":root}));

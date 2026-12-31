@@ -307,21 +307,25 @@ impl Document {
         }
         let doc = Self::from_records_with_codec(records, codec)?;
         if codec == ZK_CODEC {
-            let mut openings = 0;
-            let mut references = 0;
-            for record in &doc.records {
-                if let Record::Opening { set, .. } = record {
-                    openings += 1;
-                    references += doc.axioms(*set).len();
-                    ensure!(openings <= MAX_ZK_OPENINGS, "too many ZK claim openings");
-                    ensure!(
-                        references <= MAX_ZK_AXIOM_REFERENCES,
-                        "too many ZK claim axiom references"
-                    );
-                }
-            }
+            doc.check_zk_opening_counts()?;
         }
         Ok(doc)
+    }
+    fn check_zk_opening_counts(&self) -> Result<()> {
+        let mut openings = 0;
+        let mut references = 0;
+        for record in &self.records {
+            if let Record::Opening { set, .. } = record {
+                openings += 1;
+                references += self.axioms(*set).len();
+                ensure!(openings <= MAX_ZK_OPENINGS, "too many ZK claim openings");
+                ensure!(
+                    references <= MAX_ZK_AXIOM_REFERENCES,
+                    "too many ZK claim axiom references"
+                );
+            }
+        }
+        Ok(())
     }
     pub fn from_records(records: Vec<Record>) -> Result<Self> {
         Self::from_records_with_codec(records, CODEC)
@@ -513,15 +517,14 @@ impl Document {
         out.flush()?;
         Ok(())
     }
-    /// Publish this claim's openings and a VZK certificate in place of its Join.
-    /// The caller must authenticate the certificate against the same output root.
-    pub fn write_zk_claim(&self, mut out: impl Write, certificate: &[u8]) -> Result<()> {
-        ensure!(self.kind == Kind::Claim, "expected a claim with openings");
-        ensure!(self.before == Hex::empty(), InitialRequired);
+    /// Prepare just the public records and check their limits before proving.
+    pub fn prepare_zk_claim(&self) -> Result<ZkClaimWriter> {
         ensure!(
-            certificate.len() <= MAX_ZK_CERTIFICATE_BYTES,
-            "oversized VZK certificate"
+            self.kind == Kind::Claim,
+            "--with-openings requires a claim, use vlean open first"
         );
+        ensure!(self.before == Hex::empty(), InitialRequired);
+        self.check_zk_opening_counts()?;
         self.proof_bytes()?;
         let public = &self.records[..self.records.len() - 1];
         let mut encoded = Vec::new();
@@ -533,28 +536,19 @@ impl Document {
                 ),
                 "unexpected record in claim"
             );
+            let start = encoded.len();
             serde_json::to_writer(&mut encoded, record)?;
             encoded.push(b'\n');
+            ensure!(
+                encoded.len() - start <= MAX_ZK_LINE_BYTES,
+                "oversized ZK claim record"
+            );
             ensure!(encoded.len() <= MAX_ZK_CLAIM_BYTES, "oversized ZK claim");
         }
-        serde_json::to_writer(
-            &mut encoded,
-            &Record::Proof {
-                codec: ZK_CODEC.into(),
-                data: STANDARD.encode(certificate),
-            },
-        )?;
-        encoded.push(b'\n');
-        // Check the bytes to be shared under the receiver's exact framing,
-        // size limits and opening rules before publishing anything.
-        let checked = Self::parse(&mut encoded.as_slice(), ZK_CODEC)?;
-        ensure!(
-            checked.after == self.after && checked.proof_for(ZK_CODEC)? == certificate,
-            "wrapped claim changed during serialization"
-        );
-        out.write_all(&encoded)?;
-        out.flush()?;
-        Ok(())
+        Ok(ZkClaimWriter {
+            after: self.after,
+            encoded,
+        })
     }
     pub fn save(&self, path: &Path) -> Result<()> {
         self.save_with_mode(path, 0o666)
@@ -599,6 +593,41 @@ impl Document {
         }
     }
 }
+
+/// Public claim records, without the input Join or any proof bytes.
+pub struct ZkClaimWriter {
+    after: Hex,
+    encoded: Vec<u8>,
+}
+impl ZkClaimWriter {
+    /// Append the caller's verified certificate and validate the complete claim.
+    pub fn write(self, mut out: impl Write, certificate: &[u8]) -> Result<()> {
+        ensure!(
+            certificate.len() <= MAX_ZK_CERTIFICATE_BYTES,
+            "oversized VZK certificate"
+        );
+        let mut encoded = self.encoded;
+        serde_json::to_writer(
+            &mut encoded,
+            &Record::Proof {
+                codec: ZK_CODEC.into(),
+                data: STANDARD.encode(certificate),
+            },
+        )?;
+        encoded.push(b'\n');
+        // Check the bytes to be shared under the receiver's exact framing,
+        // size limits and opening rules before publishing anything.
+        let checked = Document::parse(&mut encoded.as_slice(), ZK_CODEC)?;
+        ensure!(
+            checked.after == self.after && checked.proof_for(ZK_CODEC)? == certificate,
+            "wrapped claim changed during serialization"
+        );
+        out.write_all(&encoded)?;
+        out.flush()?;
+        Ok(())
+    }
+}
+
 fn check_entry(
     rec: &Record,
     decl: &Declaration,

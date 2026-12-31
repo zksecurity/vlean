@@ -85,7 +85,7 @@ fn zk_claim_replaces_the_join_and_preserves_only_the_openings() -> Result<()> {
     rows[3]["data"] = json!(STANDARD.encode(b"private Join"));
     let claim = Document::read(encode(&rows).as_bytes())?;
     let mut out = Vec::new();
-    claim.write_zk_claim(&mut out, b"certificate")?;
+    claim.prepare_zk_claim()?.write(&mut out, b"certificate")?;
     rows[3] = json!({"k":"proof","codec":"vlean-zk-v1","data":STANDARD.encode(b"certificate")});
     let actual = std::str::from_utf8(&out)?
         .lines()
@@ -96,16 +96,14 @@ fn zk_claim_replaces_the_join_and_preserves_only_the_openings() -> Result<()> {
     let zk = Document::parse(&mut out.as_slice(), ZK_CODEC)?;
     assert_eq!(zk.proof_for(ZK_CODEC)?, b"certificate");
     assert!(zk.proof_bytes().is_err());
-    assert!(zk
-        .write_zk_claim(Vec::new(), b"second certificate")
-        .is_err());
+    assert!(zk.prepare_zk_claim().is_err());
     assert!(claim.proof_for(ZK_CODEC).is_err());
     assert_eq!(zk.after, claim.after);
     assert_eq!(claim.proof_bytes()?, b"private Join");
 
     for kind in ["publication", "list"] {
         let doc = Document::read(encode(&lines(kind)).as_bytes())?;
-        assert!(doc.write_zk_claim(Vec::new(), b"certificate").is_err());
+        assert!(doc.prepare_zk_claim().is_err());
     }
     Ok(())
 }
@@ -135,6 +133,34 @@ fn zk_claim_requires_the_closed_claim_grammar() -> Result<()> {
     assert!(check(&rows[..3]).is_err());
     rows.push(lines("claim").pop().unwrap());
     assert!(check(&rows).is_err());
+    Ok(())
+}
+
+#[test]
+fn zk_opening_limits_count_each_use_of_an_axiom_set_before_proving() -> Result<()> {
+    let mut rows = lines("claim");
+    let axioms = (0..1024)
+        .map(|i| crate::digest([i; 8]))
+        .collect::<Result<Vec<_>>>()?;
+    let after = h::leaf(&h::core(
+        &EXAMPLE[2].parse::<Hex>()?.digest(),
+        &EXAMPLE[3].parse::<Hex>()?.digest(),
+        &h::axiom_set(&axioms)?,
+    ));
+    rows[0]["after"] = json!(Hex::from(after));
+    rows[1]["axioms"] = json!(axioms.iter().copied().map(Hex::from).collect::<Vec<_>>());
+    let mut records = Document::read(encode(&rows).as_bytes())?.records;
+    let proof = records.pop().unwrap();
+    records.resize(
+        2 + MAX_ZK_AXIOM_REFERENCES / axioms.len() + 1,
+        records[2].clone(),
+    );
+    records.push(proof);
+    let doc = Document::from_records(records)?;
+    let error = doc.prepare_zk_claim().err().unwrap();
+    assert!(error
+        .to_string()
+        .contains("too many ZK claim axiom references"));
     Ok(())
 }
 
