@@ -44,6 +44,21 @@ fn zk_requires_setup_and_an_external_canonical_root() -> Result<()> {
         cli(&dir, &["zk", "verify", "bad.vzk"], 2)?;
         verify(&"f".repeat(64), 2)?;
         assert_eq!(verify(&root, 1)?, json!({"result":"rejected"}));
+        // A decodable envelope with matching public inputs reaches the key
+        // check. Reject the replacement before interpreting its contents.
+        let mut bytes = b"VLEANZK\x01\x08".to_vec();
+        for limb in vlean_hash::to_u32s(&Hex::empty().digest()) {
+            bytes.push(32);
+            bytes.extend(limb.to_le_bytes());
+            bytes.extend([0; 28]);
+        }
+        bytes.extend([0, 0]);
+        let error =
+            vlean_zk_wrapper::vzk::verify(&cache, Hex::empty().digest(), &bytes).unwrap_err();
+        assert!(
+            error.to_string().contains("unexpected wrapper key digest"),
+            "{error:#}"
+        );
         fs::File::create(dir.join("bad.vzk"))?
             .set_len(vlean_zk_wrapper::vzk::MAX_BYTES as u64 + 1)?;
         assert_eq!(verify(&root, 1)?, json!({"result":"rejected"}));

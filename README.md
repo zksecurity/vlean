@@ -108,9 +108,10 @@ For root-only verification, share the certificate and public root. Keep the publ
 
 ### Submit a wrapped claim to the comparator
 
-Use the usual `open` command to select the theorems to disclose. For example, given a closed publication containing `Foo.bar` and `Foo.baz`, prepare a single file for the challenge verifier.
+Merkle paths contain sibling hashes that can reveal a guessed theorem. To disclose just `Foo.bar` and `Foo.baz`, prune a closed publication to those two theorems and open both.
 
 ```sh
+vlean prune library.vlean Foo.bar Foo.baz -o selected.vlean
 vlean open selected.vlean Foo.bar Foo.baz -o private.vclaim
 vlean wrap --with-openings private.vclaim -o solution.zk.vclaim
 ```

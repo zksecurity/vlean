@@ -68,10 +68,10 @@ encoding. All four commands accept `--json`. A successful verification reports
 ### Verify selected theorems with the comparator
 
 Use `vlean open` to select public openings, then replace the Join with a
-certificate. For the two-leaf publication above, disclose only `useAxiom`.
+certificate. For the two-leaf publication above, open both selected theorems.
 
 ```sh
-vlean open pair.vlean useAxiom -o private.vclaim
+vlean open pair.vlean useAxiom idProof -o private.vclaim
 vlean wrap --with-openings private.vclaim -o solution.zk.vclaim
 vlean comparator --zk --claim solution.zk.vclaim \
   --config tests/lean/PhaseA.comparator.json \
