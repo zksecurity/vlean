@@ -17,5 +17,5 @@ pub mod vk;
 pub use codec::{encode_proof, expected_proof_bytes, ZkProof};
 pub use params::{ZkSwirlParams, MAX_RG_DEG, ZEROCHECK_S_DEG};
 pub use transcript::{Digest, DuplexTranscript, Poseidon2MerkleHasher, EF, F};
-pub use verifier::verify;
+pub use verifier::{verify, verify_and_decode};
 pub use vk::{ZkVerifyingKey, CODEC_ID, CODEC_VERSION};

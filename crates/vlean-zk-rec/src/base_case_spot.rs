@@ -23,7 +23,10 @@ use p3_field::PrimeCharacteristicRing;
 use p3_matrix::{dense::RowMajorMatrix, Matrix};
 use vlean_zk_verify::transcript::{D_EF, EF, F};
 
-use crate::{assert_ext_eq, ef_to_array, ext_add, ext_mul, ext_scale};
+use crate::{
+    assert_ext_eq, base_case_target::BlindedCoeffLookupBus, ef_to_array, ext_add, ext_mul,
+    ext_scale,
+};
 
 #[derive(Clone, Copy, Debug)]
 pub struct BaseCaseSpotResultBus(pub PermutationCheckBus);
@@ -41,6 +44,8 @@ pub struct BaseCaseSpotCheckCols<T> {
     pub proof_idx: T,
     /// Polynomial identifier: `0` = source `f*_full`, `1..=num_masks` = blinded masks `xi*_full`.
     pub poly_id: T,
+    /// Expected full polynomial length (message + randomness), constrained on `is_first` and emitted on `result_bus`.
+    pub poly_len: T,
     pub query_idx: T,
     pub is_first: T,
     pub is_last: T,
@@ -48,6 +53,8 @@ pub struct BaseCaseSpotCheckCols<T> {
     pub is_cont: T,
     /// One-hot chunk length selector: `len_sel[k] == 1` means `chunk_len = k + 1` (`1..=4`).
     pub len_sel: [T; 4],
+    /// Index of the highest-degree active coefficient in this row (counts down by 4 per row to `chunk_len - 1`).
+    pub top_idx: T,
 
     /// Base-field evaluation point `w` and powers `w^2, w^3, w^4`, plus selected `w^{chunk_len}`.
     pub w1: T,
@@ -72,6 +79,7 @@ pub struct BaseCaseSpotCheckCols<T> {
 
 #[derive(Clone, Debug)]
 pub struct BaseCaseSpotCheckAir {
+    pub coeff_lookup_bus: BlindedCoeffLookupBus,
     pub result_bus: BaseCaseSpotResultBus,
 }
 
@@ -105,15 +113,30 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BaseCaseSpotCheckAi
             l.is_valid,
         );
         builder.assert_eq(l.is_cont, l.is_valid * (AB::Expr::ONE - l.is_first));
+        builder.when_first_row().assert_zero(l.is_cont);
         builder.when(l.is_first).assert_one(l.is_valid);
         builder.when(l.is_last).assert_one(l.is_valid);
+        builder
+            .when(l.is_first)
+            .assert_eq(l.top_idx + AB::Expr::ONE, l.poly_len);
 
-        // Only the last row of a polynomial evaluation may have a short chunk (< 4 coeffs)
+        // Only the last row of a polynomial evaluation may have a short chunk (< 4 coeffs),
+        // and on the last row `top_idx` must equal `chunk_len - 1` so the chunk ends at coeff 0.
         let is_short: AB::Expr = l.len_sel[0] + l.len_sel[1] + l.len_sel[2];
         builder.when(is_short).assert_one(l.is_last);
+        let chunk_minus_1: AB::Expr =
+            l.len_sel[1] + l.len_sel[2] * AB::Expr::TWO + l.len_sel[3] * AB::Expr::from_u32(3);
+        builder
+            .when(l.is_last)
+            .assert_eq(l.top_idx, chunk_minus_1.clone());
 
         // Enforce leading zero coefficients for right-aligned short chunks
-        let zero_ef = [AB::Expr::ZERO, AB::Expr::ZERO, AB::Expr::ZERO, AB::Expr::ZERO];
+        let zero_ef = [
+            AB::Expr::ZERO,
+            AB::Expr::ZERO,
+            AB::Expr::ZERO,
+            AB::Expr::ZERO,
+        ];
         assert_ext_eq(
             &mut builder.when(l.len_sel[0] + l.len_sel[1] + l.len_sel[2]),
             l.c0.map(Into::into),
@@ -136,10 +159,7 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BaseCaseSpotCheckAi
         builder.when(l.is_valid).assert_eq(l.w4, l.w2 * l.w2);
         builder.assert_eq(
             l.w_step,
-            l.len_sel[0] * l.w1
-                + l.len_sel[1] * l.w2
-                + l.len_sel[2] * l.w3
-                + l.len_sel[3] * l.w4,
+            l.len_sel[0] * l.w1 + l.len_sel[1] * l.w2 + l.len_sel[2] * l.w3 + l.len_sel[3] * l.w4,
         );
 
         // Start of evaluation: prev_acc == 0
@@ -163,7 +183,11 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BaseCaseSpotCheckAi
                 l.c3.map(Into::into),
             ),
         );
-        assert_ext_eq(&mut builder.when(l.is_valid), l.acc_out.map(Into::into), step);
+        assert_ext_eq(
+            &mut builder.when(l.is_valid),
+            l.acc_out.map(Into::into),
+            step,
+        );
 
         // Terminal spot-check equation: acc_out == fresh_val + gamma_fin * carried_val (degree 3)
         let rhs = ext_add(
@@ -173,6 +197,10 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BaseCaseSpotCheckAi
         assert_ext_eq(&mut builder.when(l.is_last), l.acc_out.map(Into::into), rhs);
 
         // Transitions across consecutive chunks of the same evaluation (all <= degree 3)
+        builder
+            .when_transition()
+            .when(n.is_cont)
+            .assert_one(l.is_valid);
         builder
             .when_transition()
             .when(n.is_cont)
@@ -188,7 +216,15 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BaseCaseSpotCheckAi
         builder
             .when_transition()
             .when(n.is_cont)
+            .assert_eq(n.poly_len, l.poly_len);
+        builder
+            .when_transition()
+            .when(n.is_cont)
             .assert_eq(n.query_idx, l.query_idx);
+        builder
+            .when_transition()
+            .when(n.is_cont)
+            .assert_eq(n.top_idx + AB::Expr::from_u32(4), l.top_idx);
         builder
             .when_transition()
             .when(n.is_cont)
@@ -207,10 +243,33 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BaseCaseSpotCheckAi
             .when(l.is_valid)
             .assert_one(l.is_last);
 
+        // Bind every active Horner coefficient directly to the shared transcript-observed blinded table
+        let en0: AB::Expr = l.len_sel[3].into();
+        let en1: AB::Expr = l.len_sel[2] + l.len_sel[3];
+        let en2: AB::Expr = l.len_sel[1] + l.len_sel[2] + l.len_sel[3];
+        let idx0: AB::Expr = l.top_idx.into();
+        let idx1: AB::Expr = l.top_idx - l.len_sel[3];
+        let idx2: AB::Expr = l.top_idx - l.len_sel[2] - l.len_sel[3] * AB::Expr::TWO;
+        let idx3: AB::Expr = l.top_idx - chunk_minus_1;
+        for (c_arr, c_idx, en) in [
+            (l.c0, idx0, en0),
+            (l.c1, idx1, en1),
+            (l.c2, idx2, en2),
+            (l.c3, idx3, l.is_valid.into()),
+        ] {
+            let mut lmsg = Vec::with_capacity(3 + D_EF);
+            lmsg.push(l.proof_idx.into());
+            lmsg.push(l.poly_id.into());
+            lmsg.push(c_idx);
+            lmsg.extend(c_arr.map(Into::into));
+            self.coeff_lookup_bus.0.lookup_key(builder, lmsg, en);
+        }
+
         // Emit verified spot-check record on `is_last == 1`
-        let mut msg = Vec::with_capacity(4 + 3 * D_EF);
+        let mut msg = Vec::with_capacity(5 + 3 * D_EF);
         msg.push(l.proof_idx.into());
         msg.push(l.poly_id.into());
+        msg.push(l.poly_len.into());
         msg.push(l.query_idx.into());
         msg.push(l.w1.into());
         msg.extend(l.fresh_val.map(Into::into));
@@ -282,11 +341,13 @@ pub fn generate_spot_check_trace(
                 is_valid: F::ONE,
                 proof_idx: F::from_usize(sc.proof_idx),
                 poly_id: F::from_usize(sc.poly_id),
+                poly_len: F::from_usize(sc.coeffs.len()),
                 query_idx: F::from_usize(sc.query_idx),
                 is_first: F::from_bool(is_first),
                 is_last: F::from_bool(is_last),
                 is_cont: F::from_bool(!is_first),
                 len_sel,
+                top_idx: F::from_usize(sc.coeffs.len() - 1 - 4 * ci),
                 w1,
                 w2,
                 w3,
@@ -314,6 +375,7 @@ pub fn generate_spot_check_trace(
             r.is_valid,
             r.proof_idx,
             r.poly_id,
+            r.poly_len,
             r.query_idx,
             r.is_first,
             r.is_last,
@@ -322,6 +384,7 @@ pub fn generate_spot_check_trace(
             r.len_sel[1],
             r.len_sel[2],
             r.len_sel[3],
+            r.top_idx,
             r.w1,
             r.w2,
             r.w3,
@@ -386,7 +449,8 @@ mod tests {
 
         let trace = generate_spot_check_trace(&witnesses, 128).expect("trace");
         let air = BaseCaseSpotCheckAir {
-            result_bus: BaseCaseSpotResultBus::new(0),
+            coeff_lookup_bus: BlindedCoeffLookupBus::new(0),
+            result_bus: BaseCaseSpotResultBus::new(1),
         };
         let air_ref: AirRef<SC> = Arc::new(air);
         let h = trace.height();
@@ -411,7 +475,7 @@ mod tests {
 
         // Negative test: non-zero leading coefficient `c0` on a short final chunk (row 0, len=1) fails!
         let mut bad = trace.values.clone();
-        bad[16 + D_EF] = F::ONE; // c0[0] on row 0 (len_sel[0] == 1)
+        bad[18 + D_EF] = F::ONE; // c0[0] on row 0 (len_sel[0] == 1)
         let vals = eval_row_base_raw(&air_vk, &[], &bad, &[], 0, 1, F::ONE, F::ZERO, F::ONE);
         assert!(air_vk.constraints.iter().any(|&cid| vals[cid] != F::ZERO));
     }

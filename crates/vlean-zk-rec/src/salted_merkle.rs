@@ -232,9 +232,7 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for SaltedMerkleVerifyA
         // Salt step (only when has_salt == 1, at height == tree_k, consumes NO path bit)
         builder.when(l.is_salt_step).assert_one(l.has_salt);
         builder.when(l.is_salt_step).assert_zero(l.recv_flag);
-        builder
-            .when(l.is_salt_step)
-            .assert_eq(l.height, l.tree_k);
+        builder.when(l.is_salt_step).assert_eq(l.height, l.tree_k);
         builder
             .when(l.is_salt_step)
             .assert_eq(l.merkle_idx_bit_src, l.current_idx_bit_src);
@@ -261,12 +259,10 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for SaltedMerkleVerifyA
             l.is_combining_leaves * (l.leaf_sub_idx * AB::Expr::TWO + AB::Expr::ONE);
 
         let recv_left = (l.recv_flag - AB::Expr::ONE).square();
-        let recv_right =
-            l.recv_flag * (AB::Expr::from_u8(3) - l.recv_flag) * AB::F::TWO.inverse();
+        let recv_right = l.recv_flag * (AB::Expr::from_u8(3) - l.recv_flag) * AB::F::TWO.inverse();
 
         let left_child_current_idx = l.current_idx_bit_src * (AB::Expr::TWO - no_shift.clone());
-        let right_child_current_idx =
-            left_child_current_idx.clone() + AB::Expr::ONE - no_shift;
+        let right_child_current_idx = left_child_current_idx.clone() + AB::Expr::ONE - no_shift;
 
         let recv_left_msg = SaltedMerkleBus::pack(
             l.proof_idx.into(),
@@ -327,9 +323,11 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for SaltedMerkleVerifyA
             l.commit_major.into(),
             l.commit_minor.into(),
         );
-        self.merkle_verify_bus
-            .0
-            .send(builder, send_msg, l.is_valid * (AB::Expr::ONE - l.is_last_merkle));
+        self.merkle_verify_bus.0.send(
+            builder,
+            send_msg,
+            l.is_valid * (AB::Expr::ONE - l.is_last_merkle),
+        );
 
         self.commitments_bus.lookup(
             builder,
@@ -489,7 +487,10 @@ pub fn generate_salted_merkle_trace(
             rows.push(r);
             cur_digest = out;
         }
-        ensure!(cur_digest == op.expected_root, "computed Merkle root mismatch");
+        ensure!(
+            cur_digest == op.expected_root,
+            "computed Merkle root mismatch"
+        );
 
         // Phase 3: terminal equality row (no bit shift)
         let mut term = base_row(total_depth - 1, cur_idx);

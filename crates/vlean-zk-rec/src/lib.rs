@@ -6,9 +6,20 @@
 pub mod base_case_cov;
 pub mod base_case_spot;
 pub mod base_case_target;
+pub mod blinded_coeff;
+pub mod eq_eval;
+pub mod leaf_sponge;
 pub mod libra_zerocheck;
 pub mod logup_group;
+pub mod primitives_gen;
 pub mod salted_merkle;
+pub mod schedule_dag;
+pub mod stacking_wrap;
+pub mod whir_rounds;
+pub mod z_frame;
+pub mod zk_frame_builder;
+pub mod zk_phase1;
+pub mod zk_stacking_q;
 
 use p3_field::{BasedVectorSpace, PrimeCharacteristicRing};
 use vlean_zk_verify::transcript::{D_EF, EF, F};
@@ -78,9 +89,7 @@ pub fn assert_ext_eq<AB: p3_air::AirBuilder>(
 mod bus_balance_tests {
     use std::sync::Arc;
 
-    use openvm_recursion_circuit::{
-        bus::Poseidon2CompressBus, primitives::bus::RightShiftBus,
-    };
+    use openvm_recursion_circuit::{bus::Poseidon2CompressBus, primitives::bus::RightShiftBus};
     use openvm_stark_backend::{
         air_builders::PartitionedAirBuilder,
         interaction::{BusIndex, InteractionBuilder},
@@ -101,14 +110,23 @@ mod bus_balance_tests {
     };
 
     use crate::{
+        base_case_cov::{generate_covector_trace, BaseCaseCovectorAir, CovectorStream},
         base_case_spot::{
             generate_spot_check_trace, BaseCaseSpotCheckAir, BaseCaseSpotResultBus,
             SpotCheckWitness,
         },
+        base_case_target::{
+            generate_base_case_target_trace, BaseCaseTargetAir, BaseCaseTargetResultBus,
+            BaseCaseTargetTermBus, BaseCaseTargetWitness, BlindedCoeffLookupBus,
+        },
+        blinded_coeff::{
+            generate_blinded_coeff_trace, BlindedCoeffTableAir, BlindedTranscriptBus,
+            ProofBlindedPolys,
+        },
         ef_to_array,
         logup_group::{
-            generate_logup_group_trace, AirLogUpWitness, CommittedLogUpGroupAir,
-            LogUpAirOutputBus, LogUpInteractionInputBus,
+            generate_logup_group_trace, AirLogUpWitness, CommittedLogUpGroupAir, LogUpAirOutputBus,
+            LogUpFractionInputBus, LogUpInteractionInputBus,
         },
         salted_merkle::{
             generate_salted_merkle_trace, CommitmentDescriptor, SaltedCommitmentsBus,
@@ -193,24 +211,72 @@ mod bus_balance_tests {
 
         // 1 salted coset tree (k=4, depth=3), 1 salted direct leaf (k=0, depth=4), 1 unsalted coset (k=4, depth=3)
         let coset_vals: Vec<F> = (0..128 * 3).map(|_| random_f(&mut rng)).collect();
-        let coset_tree = SaltedMerkleTree::new(&hasher, ColMajorMatrix::new(coset_vals, 3, 128), 16, &mut rng, true);
+        let coset_tree = SaltedMerkleTree::new(
+            &hasher,
+            ColMajorMatrix::new(coset_vals, 3, 128),
+            16,
+            &mut rng,
+            true,
+        );
         let (c_rows, c_salt, c_proof) = coset_tree.open(5);
         let c_digs: Vec<Digest> = c_rows.iter().map(|r| hasher.hash_slice(r)).collect();
 
         let dir_vals: Vec<F> = (0..16 * 2).map(|_| random_f(&mut rng)).collect();
-        let dir_tree = SaltedMerkleTree::new(&hasher, ColMajorMatrix::new(dir_vals, 2, 16), 1, &mut rng, true);
+        let dir_tree = SaltedMerkleTree::new(
+            &hasher,
+            ColMajorMatrix::new(dir_vals, 2, 16),
+            1,
+            &mut rng,
+            true,
+        );
         let (d_rows, d_salt, d_proof) = dir_tree.open(11);
         let d_digs: Vec<Digest> = d_rows.iter().map(|r| hasher.hash_slice(r)).collect();
 
         let pre_vals: Vec<F> = (0..128 * 2).map(|_| random_f(&mut rng)).collect();
-        let pre_tree = SaltedMerkleTree::new(&hasher, ColMajorMatrix::new(pre_vals, 2, 128), 16, &mut rng, false);
+        let pre_tree = SaltedMerkleTree::new(
+            &hasher,
+            ColMajorMatrix::new(pre_vals, 2, 128),
+            16,
+            &mut rng,
+            false,
+        );
         let (p_rows, _, p_proof) = pre_tree.open(2);
         let p_digs: Vec<Digest> = p_rows.iter().map(|r| hasher.hash_slice(r)).collect();
+
+        // Also include an extension-field opening (flattened 4*w F limbs) and a repeated query on index 5!
+        let ef_vals: Vec<F> = (0..128 * 4).map(|_| random_f(&mut rng)).collect();
+        let ef_tree = SaltedMerkleTree::new(
+            &hasher,
+            ColMajorMatrix::new(ef_vals, 4, 128),
+            16,
+            &mut rng,
+            true,
+        );
+        let (e_rows, e_salt, e_proof) = ef_tree.open(3);
+        let e_digs: Vec<Digest> = e_rows.iter().map(|r| hasher.hash_slice(r)).collect();
 
         let openings = vec![
             SaltedMerkleOpeningWitness {
                 proof_idx: 0,
                 query_idx: 0,
+                merkle_idx: 5,
+                desc: CommitmentDescriptor {
+                    commit_major: 0,
+                    commit_minor: 0,
+                    tree_k: 4,
+                    has_salt: true,
+                    leaf_width: 3,
+                    path_depth: 3,
+                },
+                leaf_digests: c_digs.clone(),
+                salt: Some(c_salt),
+                merkle_proof: c_proof.clone(),
+                expected_root: coset_tree.root(),
+            },
+            // Repeated query at identical merkle_idx=5 (distinct query_idx=3)
+            SaltedMerkleOpeningWitness {
+                proof_idx: 0,
+                query_idx: 3,
                 merkle_idx: 5,
                 desc: CommitmentDescriptor {
                     commit_major: 0,
@@ -258,6 +324,24 @@ mod bus_balance_tests {
                 salt: None,
                 merkle_proof: p_proof,
                 expected_root: pre_tree.root(),
+            },
+            // Real EF coset opening (1 EF col = 4 F limbs per row)
+            SaltedMerkleOpeningWitness {
+                proof_idx: 0,
+                query_idx: 4,
+                merkle_idx: 3,
+                desc: CommitmentDescriptor {
+                    commit_major: 1,
+                    commit_minor: 0,
+                    tree_k: 4,
+                    has_salt: true,
+                    leaf_width: 4,
+                    path_depth: 3,
+                },
+                leaf_digests: e_digs,
+                salt: Some(e_salt),
+                merkle_proof: e_proof,
+                expected_root: ef_tree.root(),
             },
         ];
 
@@ -365,9 +449,18 @@ mod bus_balance_tests {
                 right_shift_bus: RightShiftBus::new(3),
                 k: 4,
             }),
-            Arc::new(BusMirrorAir { bus: 0, msg_len: 24 }),
-            Arc::new(BusMirrorAir { bus: 1, msg_len: 14 + DIGEST_SIZE }),
-            Arc::new(BusMirrorAir { bus: 2, msg_len: 7 + DIGEST_SIZE }),
+            Arc::new(BusMirrorAir {
+                bus: 0,
+                msg_len: 24,
+            }),
+            Arc::new(BusMirrorAir {
+                bus: 1,
+                msg_len: 14 + DIGEST_SIZE,
+            }),
+            Arc::new(BusMirrorAir {
+                bus: 2,
+                msg_len: 7 + DIGEST_SIZE,
+            }),
             Arc::new(BusMirrorAir { bus: 3, msg_len: 3 }),
         ];
         let traces = vec![
@@ -392,42 +485,128 @@ mod bus_balance_tests {
             fr_g += nu * d.inverse();
         }
         let (lg_trace, lg_out) = generate_logup_group_trace(
-            &[AirLogUpWitness {
-                proof_idx: 0,
-                air_idx: 3,
-                gamma_rg,
-                groups: vec![(fr_g, items.clone())],
-            }],
+            &[
+                AirLogUpWitness {
+                    proof_idx: 0,
+                    air_idx: 3,
+                    gamma_rg,
+                    groups: vec![(fr_g, items.clone())],
+                },
+                AirLogUpWitness {
+                    proof_idx: 0,
+                    air_idx: 4,
+                    gamma_rg,
+                    groups: vec![],
+                },
+            ],
             8,
         )
         .expect("lg trace");
 
         let mut lg_in_sends = Vec::new();
-        for &(d, nu) in &items {
-            let mut m = vec![F::ZERO, F::from_usize(3)];
+        for (ii, &(d, nu)) in items.iter().enumerate() {
+            let mut m = vec![F::ZERO, F::from_usize(3), F::ZERO, F::from_usize(ii)];
             m.extend(ef_to_array(d));
             m.extend(ef_to_array(nu));
             lg_in_sends.push((F::ONE, m));
         }
-        let mut lg_out_recvs = Vec::new();
-        let mut om = vec![F::ZERO, F::from_usize(3)];
-        om.extend(ef_to_array(gamma_rg));
-        om.extend(ef_to_array(lg_out[0].0));
-        om.extend(ef_to_array(lg_out[0].1));
-        lg_out_recvs.push((-F::ONE, om));
+        let mut lg_fr_sends = Vec::new();
+        let mut fm = vec![F::ZERO, F::from_usize(3), F::ZERO];
+        fm.extend(ef_to_array(fr_g));
+        lg_fr_sends.push((F::ONE, fm));
 
-        // Combine with BaseCaseSpotCheckAir (short length 7 -> 4 + 3 chunks) in one multi-AIR ZK-SWIRL proof!
+        let mut lg_out_recvs = Vec::new();
+        for (air_idx, num_groups, &(rg, fr)) in
+            [(3usize, 1usize, &lg_out[0]), (4usize, 0usize, &lg_out[1])]
+        {
+            let mut om = vec![F::ZERO, F::from_usize(air_idx), F::from_usize(num_groups)];
+            om.extend(ef_to_array(gamma_rg));
+            om.extend(ef_to_array(rg));
+            om.extend(ef_to_array(fr));
+            lg_out_recvs.push((-F::ONE, om));
+        }
+
+        // Combine CommittedLogUpGroupAir + BlindedCoeffTableAir + BaseCaseCovectorAir +
+        // BaseCaseTargetAir + BaseCaseSpotCheckAir in ONE multi-AIR ZK-SWIRL proof with real
+        // producer-to-consumer bus wiring (BaseCaseCovectorAir -> BaseCaseTargetAir)!
         let gamma_fin = random_ef(&mut rng);
-        let coeffs: Vec<EF> = (0..7).map(|_| random_ef(&mut rng)).collect();
+        // Blinded poly 0 (source): 4 message + 3 rand = 7 coeffs;
+        // Blinded poly 1 (mask 0): 3 message + 2 rand = 5 coeffs!
+        let src_coeffs: Vec<EF> = (0..7).map(|_| random_ef(&mut rng)).collect();
+        let mask_coeffs: Vec<EF> = (0..5).map(|_| random_ef(&mut rng)).collect();
+        let w_final: Vec<EF> = (0..4).map(|_| random_ef(&mut rng)).collect();
+
+        // Generate real geometric covector stream for poly_id = 1 (mask 0) on BaseCaseCovectorAir!
+        let r_pt = random_ef(&mut rng);
+        let scale = random_ef(&mut rng);
+        let (cov_trace, cov_terms) = generate_covector_trace(
+            &[CovectorStream {
+                proof_idx: 0,
+                poly_id: 1,
+                start_coeff_idx: 0,
+                init_term: scale,
+                point: r_pt,
+                len: 3,
+            }],
+            8,
+        )
+        .expect("cov trace");
+
+        let mut target_terms: Vec<(usize, usize, EF, EF)> =
+            (0..4).map(|i| (0, i, src_coeffs[i], w_final[i])).collect();
+        for t in &cov_terms {
+            target_terms.push((t.poly_id, t.coeff_idx, mask_coeffs[t.coeff_idx], t.cov_val));
+        }
+        let joint_target = random_ef(&mut rng);
+        let lhs_target: EF = target_terms
+            .iter()
+            .fold(EF::ZERO, |a, &(_, _, c, w)| a + c * w);
+        let mu_g = lhs_target - gamma_fin * joint_target;
+
         let w = random_f(&mut rng);
         let carried_val = random_ef(&mut rng);
-        let fresh_val = eval_poly_horner(&coeffs, w) - gamma_fin * carried_val;
+        let fresh_val = eval_poly_horner(&src_coeffs, w) - gamma_fin * carried_val;
+
+        // Shared BlindedCoeffTableAir:
+        // poly 0: [0..4] looked up 2x (Target + SpotCheck), [4..7] looked up 1x (SpotCheck);
+        // poly 1: [0..3] looked up 1x (Target via BaseCaseCovectorAir), [3..5] looked up 0x.
+        let poly0_with_mults: Vec<(EF, usize)> = src_coeffs
+            .iter()
+            .enumerate()
+            .map(|(i, &c)| (c, if i < 4 { 2 } else { 1 }))
+            .collect();
+        let poly1_with_mults: Vec<(EF, usize)> = mask_coeffs
+            .iter()
+            .enumerate()
+            .map(|(i, &c)| (c, if i < 3 { 1 } else { 0 }))
+            .collect();
+        let coeff_trace = generate_blinded_coeff_trace(
+            &[ProofBlindedPolys {
+                proof_idx: 0,
+                polys: vec![poly0_with_mults, poly1_with_mults],
+            }],
+            16,
+        )
+        .expect("coeff trace");
+
+        let target_trace = generate_base_case_target_trace(
+            &[BaseCaseTargetWitness {
+                proof_idx: 0,
+                terms: target_terms.clone(),
+                mu_g,
+                gamma_fin,
+                joint_target,
+            }],
+            8,
+        )
+        .expect("target trace");
+
         let spot_trace = generate_spot_check_trace(
             &[SpotCheckWitness {
                 proof_idx: 0,
-                poly_id: 2,
+                poly_id: 0,
                 query_idx: 1,
-                coeffs,
+                coeffs: src_coeffs.clone(),
                 w,
                 fresh_val,
                 carried_val,
@@ -436,8 +615,35 @@ mod bus_balance_tests {
             8,
         )
         .expect("spot trace");
+
+        let mut tx_recvs = Vec::new();
+        for (seq, &c) in src_coeffs.iter().chain(mask_coeffs.iter()).enumerate() {
+            let mut m = vec![F::ZERO, F::from_usize(seq)];
+            m.extend(ef_to_array(c));
+            tx_recvs.push((-F::ONE, m));
+        }
+        // Only source terms (poly_id == 0) need mirror sends; poly_id == 1 comes directly from BaseCaseCovectorAir!
+        let mut term_sends = Vec::new();
+        for (cidx, &cov) in w_final.iter().enumerate() {
+            let mut m = vec![F::ZERO, F::ZERO, F::from_usize(cidx)];
+            m.extend(ef_to_array(cov));
+            term_sends.push((F::ONE, m));
+        }
+        let mut target_recvs = Vec::new();
+        let mut trm = vec![F::ZERO];
+        trm.extend(ef_to_array(mu_g));
+        trm.extend(ef_to_array(gamma_fin));
+        trm.extend(ef_to_array(joint_target));
+        target_recvs.push((-F::ONE, trm));
+
         let mut spot_recvs = Vec::new();
-        let mut sm = vec![F::ZERO, F::from_usize(2), F::from_usize(1), w];
+        let mut sm = vec![
+            F::ZERO,
+            F::ZERO,
+            F::from_usize(src_coeffs.len()),
+            F::from_usize(1),
+            w,
+        ];
         sm.extend(ef_to_array(fresh_val));
         sm.extend(ef_to_array(carried_val));
         sm.extend(ef_to_array(gamma_fin));
@@ -446,23 +652,70 @@ mod bus_balance_tests {
         let airs: Vec<AirRef<vlean_zk_prove::SC>> = vec![
             Arc::new(CommittedLogUpGroupAir {
                 input_bus: LogUpInteractionInputBus::new(0),
+                fraction_bus: LogUpFractionInputBus::new(7),
                 output_bus: LogUpAirOutputBus::new(1),
             }),
-            Arc::new(BaseCaseSpotCheckAir {
-                result_bus: BaseCaseSpotResultBus::new(2),
+            Arc::new(BlindedCoeffTableAir {
+                lookup_bus: BlindedCoeffLookupBus::new(2),
+                transcript_bus: BlindedTranscriptBus::new(3),
             }),
-            Arc::new(BusMirrorAir { bus: 0, msg_len: 2 + 2 * D_EF }),
-            Arc::new(BusMirrorAir { bus: 1, msg_len: 2 + 3 * D_EF }),
-            Arc::new(BusMirrorAir { bus: 2, msg_len: 4 + 3 * D_EF }),
+            Arc::new(BaseCaseCovectorAir {
+                term_bus: BaseCaseTargetTermBus::new(4),
+            }),
+            Arc::new(BaseCaseTargetAir {
+                coeff_lookup_bus: BlindedCoeffLookupBus::new(2),
+                term_bus: BaseCaseTargetTermBus::new(4),
+                result_bus: BaseCaseTargetResultBus::new(5),
+            }),
+            Arc::new(BaseCaseSpotCheckAir {
+                coeff_lookup_bus: BlindedCoeffLookupBus::new(2),
+                result_bus: BaseCaseSpotResultBus::new(6),
+            }),
+            Arc::new(BusMirrorAir {
+                bus: 0,
+                msg_len: 4 + 2 * D_EF,
+            }),
+            Arc::new(BusMirrorAir {
+                bus: 7,
+                msg_len: 3 + D_EF,
+            }),
+            Arc::new(BusMirrorAir {
+                bus: 1,
+                msg_len: 3 + 3 * D_EF,
+            }),
+            Arc::new(BusMirrorAir {
+                bus: 3,
+                msg_len: 2 + D_EF,
+            }),
+            Arc::new(BusMirrorAir {
+                bus: 4,
+                msg_len: 3 + D_EF,
+            }),
+            Arc::new(BusMirrorAir {
+                bus: 5,
+                msg_len: 1 + 3 * D_EF,
+            }),
+            Arc::new(BusMirrorAir {
+                bus: 6,
+                msg_len: 5 + 3 * D_EF,
+            }),
         ];
         let traces = vec![
             lg_trace,
+            coeff_trace,
+            cov_trace,
+            target_trace,
             spot_trace,
-            mirror_matrix(2 + 2 * D_EF, &lg_in_sends, 8),
-            mirror_matrix(2 + 3 * D_EF, &lg_out_recvs, 4),
-            mirror_matrix(4 + 3 * D_EF, &spot_recvs, 4),
+            mirror_matrix(4 + 2 * D_EF, &lg_in_sends, 8),
+            mirror_matrix(3 + D_EF, &lg_fr_sends, 4),
+            mirror_matrix(3 + 3 * D_EF, &lg_out_recvs, 4),
+            mirror_matrix(2 + D_EF, &tx_recvs, 16),
+            mirror_matrix(3 + D_EF, &term_sends, 4),
+            mirror_matrix(1 + 3 * D_EF, &target_recvs, 4),
+            mirror_matrix(5 + 3 * D_EF, &spot_recvs, 4),
         ];
-        prove_and_verify_fast(airs, traces)
-            .expect("CommittedLogUpGroupAir + BaseCaseSpotCheckAir end-to-end ZK-SWIRL");
+        prove_and_verify_fast(airs, traces).expect(
+            "CommittedLogUpGroupAir + BlindedCoeffTableAir + BaseCaseCovectorAir + BaseCaseTargetAir + BaseCaseSpotCheckAir end-to-end ZK-SWIRL",
+        );
     }
 }

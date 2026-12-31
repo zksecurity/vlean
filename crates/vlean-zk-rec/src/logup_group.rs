@@ -32,6 +32,16 @@ impl LogUpInteractionInputBus {
     }
 }
 
+/// Keyed fraction opening input bus: `(proof_idx, air_idx, group_idx, fr_g[0..4])`.
+#[derive(Clone, Copy, Debug)]
+pub struct LogUpFractionInputBus(pub PermutationCheckBus);
+
+impl LogUpFractionInputBus {
+    pub fn new(bus_index: BusIndex) -> Self {
+        Self(PermutationCheckBus::new(bus_index))
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct LogUpAirOutputBus(pub PermutationCheckBus);
 
@@ -47,6 +57,10 @@ pub struct CommittedLogUpGroupCols<T> {
     pub is_valid: T,
     pub proof_idx: T,
     pub air_idx: T,
+    /// `1` when this AIR has zero LogUp groups (single sentinel row emitting `(0, 0)` with `num_groups = 0`).
+    pub is_empty_air: T,
+    pub group_idx: T,
+    pub pos_in_group: T,
     pub is_first_in_air: T,
     pub is_last_in_air: T,
     pub is_first_in_group: T,
@@ -76,6 +90,7 @@ pub struct CommittedLogUpGroupCols<T> {
 #[derive(Clone, Debug)]
 pub struct CommittedLogUpGroupAir {
     pub input_bus: LogUpInteractionInputBus,
+    pub fraction_bus: LogUpFractionInputBus,
     pub output_bus: LogUpAirOutputBus,
 }
 
@@ -100,6 +115,7 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for CommittedLogUpGroup
 
         for bit in [
             l.is_valid,
+            l.is_empty_air,
             l.is_first_in_air,
             l.is_last_in_air,
             l.is_first_in_group,
@@ -109,6 +125,10 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for CommittedLogUpGroup
         ] {
             builder.assert_bool(bit);
         }
+
+        // Physical row 0 must start fresh (never continue an uninitialized recurrence)
+        builder.when_first_row().assert_zero(l.is_cont_group);
+        builder.when_first_row().assert_zero(l.is_cont_air);
 
         // Exact definitions of helper booleans (degree 2)
         builder.assert_eq(
@@ -120,7 +140,10 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for CommittedLogUpGroup
             l.is_valid * (AB::Expr::ONE - l.is_first_in_air),
         );
 
-        // Start/end flags require is_valid; air boundaries imply group boundaries
+        // Start/end flags require is_valid; air boundaries imply group boundaries;
+        // empty-group AIR occupies one single row with group_idx = 0, pos_in_group = 0.
+        builder.when(l.is_empty_air).assert_one(l.is_first_in_air);
+        builder.when(l.is_empty_air).assert_one(l.is_last_in_air);
         builder.when(l.is_first_in_air).assert_one(l.is_valid);
         builder.when(l.is_last_in_air).assert_one(l.is_valid);
         builder.when(l.is_first_in_group).assert_one(l.is_valid);
@@ -131,9 +154,23 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for CommittedLogUpGroup
         builder
             .when(l.is_last_in_air)
             .assert_one(l.is_last_in_group);
+        builder.when(l.is_first_in_air).assert_zero(l.group_idx);
+        builder
+            .when(l.is_first_in_group)
+            .assert_zero(l.pos_in_group);
 
-        let one_ef = [AB::Expr::ONE, AB::Expr::ZERO, AB::Expr::ZERO, AB::Expr::ZERO];
-        let zero_ef = [AB::Expr::ZERO, AB::Expr::ZERO, AB::Expr::ZERO, AB::Expr::ZERO];
+        let one_ef = [
+            AB::Expr::ONE,
+            AB::Expr::ZERO,
+            AB::Expr::ZERO,
+            AB::Expr::ZERO,
+        ];
+        let zero_ef = [
+            AB::Expr::ZERO,
+            AB::Expr::ZERO,
+            AB::Expr::ZERO,
+            AB::Expr::ZERO,
+        ];
 
         // Group start: prev_prod_acc = 1, prev_num_acc = 0
         assert_ext_eq(
@@ -154,16 +191,37 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for CommittedLogUpGroup
         let prev_n = l.prev_num_acc.map(Into::into);
         let next_p = ext_mul(prev_p.clone(), d.clone());
         let next_n = ext_add(ext_mul(prev_n, d), ext_mul(nu, prev_p));
-        assert_ext_eq(&mut builder.when(l.is_valid), l.prod_acc.map(Into::into), next_p);
-        assert_ext_eq(&mut builder.when(l.is_valid), l.num_acc.map(Into::into), next_n);
+        assert_ext_eq(
+            &mut builder.when(l.is_valid),
+            l.prod_acc.map(Into::into),
+            next_p,
+        );
+        assert_ext_eq(
+            &mut builder.when(l.is_valid),
+            l.num_acc.map(Into::into),
+            next_n,
+        );
 
-        // Group end: r_g = fr_g * prod_acc - num_acc (degree 3)
+        // Empty-group AIR row forces fr_g = 0, r_g = 0 so rg_sum_acc = fr_sum_acc = 0
+        assert_ext_eq(
+            &mut builder.when(l.is_empty_air),
+            l.fr_g.map(Into::into),
+            zero_ef.clone(),
+        );
+        assert_ext_eq(
+            &mut builder.when(l.is_empty_air),
+            l.r_g.map(Into::into),
+            zero_ef.clone(),
+        );
+
+        // Group end (non-empty AIR): r_g = fr_g * prod_acc - num_acc (degree 3)
         let r_g_expr = ext_sub(
             ext_mul(l.fr_g.map(Into::into), l.prod_acc.map(Into::into)),
             l.num_acc.map(Into::into),
         );
+        let non_empty_group_end = l.is_last_in_group - l.is_empty_air;
         assert_ext_eq(
-            &mut builder.when(l.is_last_in_group),
+            &mut builder.when(non_empty_group_end.clone()),
             l.r_g.map(Into::into),
             r_g_expr,
         );
@@ -214,11 +272,23 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for CommittedLogUpGroup
         );
 
         // Transitions between consecutive rows (all <= degree 3!)
-        // Continuing same group: carry prod_acc/num_acc and forbid premature is_last_in_group
+        // Continuing same group: predecessor must be valid, not group end; carry indices & accumulators
+        builder
+            .when_transition()
+            .when(n.is_cont_group)
+            .assert_one(l.is_valid);
         builder
             .when_transition()
             .when(n.is_cont_group)
             .assert_zero(l.is_last_in_group);
+        builder
+            .when_transition()
+            .when(n.is_cont_group)
+            .assert_eq(n.group_idx, l.group_idx);
+        builder
+            .when_transition()
+            .when(n.is_cont_group)
+            .assert_eq(n.pos_in_group, l.pos_in_group + AB::Expr::ONE);
         assert_ext_eq(
             &mut builder.when_transition().when(n.is_cont_group),
             n.prev_prod_acc.map(Into::into),
@@ -229,7 +299,11 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for CommittedLogUpGroup
             n.prev_num_acc.map(Into::into),
             l.num_acc.map(Into::into),
         );
-        // Continuing same AIR: keep proof_idx, air_idx, gamma_rg, carry sums, and advance gamma_rg_pow on group boundary
+        // Continuing same AIR: predecessor must be valid, not AIR end; keep proof_idx, air_idx, gamma_rg
+        builder
+            .when_transition()
+            .when(n.is_cont_air)
+            .assert_one(l.is_valid);
         builder
             .when_transition()
             .when(n.is_cont_air)
@@ -257,7 +331,7 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for CommittedLogUpGroup
             n.prev_fr_sum.map(Into::into),
             l.fr_sum_acc.map(Into::into),
         );
-        // Within same group, gamma_rg_pow stays constant; on next group in same AIR, multiply by gamma_rg
+        // Within same group, gamma_rg_pow stays constant; on next group in same AIR, increment group_idx and multiply by gamma_rg
         assert_ext_eq(
             &mut builder.when_transition().when(n.is_cont_group),
             n.gamma_rg_pow.map(Into::into),
@@ -270,6 +344,10 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for CommittedLogUpGroup
             .when_transition()
             .when(new_group_same_air.clone())
             .assert_one(l.is_last_in_group);
+        builder
+            .when_transition()
+            .when(new_group_same_air.clone())
+            .assert_eq(n.group_idx, l.group_idx + AB::Expr::ONE);
         assert_ext_eq(
             &mut builder.when_transition().when(new_group_same_air),
             n.gamma_rg_pow.map(Into::into),
@@ -286,17 +364,35 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for CommittedLogUpGroup
             .when(l.is_valid)
             .assert_one(l.is_last_in_air);
 
-        // Bus interactions: receive each `(proof_idx, air_idx, d, nu)` and emit per-AIR `(rg_sum, fr_sum)`
-        let mut in_msg = Vec::with_capacity(2 + 2 * D_EF);
+        // Bus interactions:
+        // 1. Keyed interaction input `(proof_idx, air_idx, group_idx, pos_in_group, d, nu)` on non-empty valid rows
+        let mut in_msg = Vec::with_capacity(4 + 2 * D_EF);
         in_msg.push(l.proof_idx.into());
         in_msg.push(l.air_idx.into());
+        in_msg.push(l.group_idx.into());
+        in_msg.push(l.pos_in_group.into());
         in_msg.extend(l.d.map(Into::into));
         in_msg.extend(l.nu.map(Into::into));
-        self.input_bus.0.receive(builder, in_msg, l.is_valid);
+        self.input_bus
+            .0
+            .receive(builder, in_msg, l.is_valid - l.is_empty_air);
 
-        let mut out_msg = Vec::with_capacity(2 + 3 * D_EF);
+        // 2. Keyed fraction opening input `(proof_idx, air_idx, group_idx, fr_g)` on non-empty group ends
+        let mut fr_msg = Vec::with_capacity(3 + D_EF);
+        fr_msg.push(l.proof_idx.into());
+        fr_msg.push(l.air_idx.into());
+        fr_msg.push(l.group_idx.into());
+        fr_msg.extend(l.fr_g.map(Into::into));
+        self.fraction_bus
+            .0
+            .receive(builder, fr_msg, non_empty_group_end);
+
+        // 3. Per-AIR output `(proof_idx, air_idx, num_groups, gamma_rg, rg_sum, fr_sum)` on AIR end
+        let num_groups: AB::Expr = l.group_idx + AB::Expr::ONE - l.is_empty_air;
+        let mut out_msg = Vec::with_capacity(3 + 3 * D_EF);
         out_msg.push(l.proof_idx.into());
         out_msg.push(l.air_idx.into());
+        out_msg.push(num_groups);
         out_msg.extend(l.gamma_rg.map(Into::into));
         out_msg.extend(l.rg_sum_acc.map(Into::into));
         out_msg.extend(l.fr_sum_acc.map(Into::into));
@@ -323,7 +419,38 @@ pub fn generate_logup_group_trace(
     let mut outputs = Vec::with_capacity(witnesses.len());
 
     for w in witnesses {
-        ensure!(!w.groups.is_empty(), "AIR {} has no LogUp groups", w.air_idx);
+        if w.groups.is_empty() {
+            rows.push(CommittedLogUpGroupCols {
+                is_valid: F::ONE,
+                proof_idx: F::from_usize(w.proof_idx),
+                air_idx: F::from_usize(w.air_idx),
+                is_empty_air: F::ONE,
+                group_idx: F::ZERO,
+                pos_in_group: F::ZERO,
+                is_first_in_air: F::ONE,
+                is_last_in_air: F::ONE,
+                is_first_in_group: F::ONE,
+                is_last_in_group: F::ONE,
+                is_cont_group: F::ZERO,
+                is_cont_air: F::ZERO,
+                d: ef_to_array(EF::ZERO),
+                nu: ef_to_array(EF::ZERO),
+                prev_prod_acc: ef_to_array(EF::ONE),
+                prev_num_acc: ef_to_array(EF::ZERO),
+                prod_acc: ef_to_array(EF::ZERO),
+                num_acc: ef_to_array(EF::ZERO),
+                fr_g: ef_to_array(EF::ZERO),
+                r_g: ef_to_array(EF::ZERO),
+                gamma_rg: ef_to_array(w.gamma_rg),
+                gamma_rg_pow: ef_to_array(EF::ONE),
+                prev_rg_sum: ef_to_array(EF::ZERO),
+                prev_fr_sum: ef_to_array(EF::ZERO),
+                rg_sum_acc: ef_to_array(EF::ZERO),
+                fr_sum_acc: ef_to_array(EF::ZERO),
+            });
+            outputs.push((EF::ZERO, EF::ZERO));
+            continue;
+        }
         let mut rg_sum = EF::ZERO;
         let mut fr_sum = EF::ZERO;
         let mut gpow = EF::ONE;
@@ -361,6 +488,9 @@ pub fn generate_logup_group_trace(
                     is_valid: F::ONE,
                     proof_idx: F::from_usize(w.proof_idx),
                     air_idx: F::from_usize(w.air_idx),
+                    is_empty_air: F::ZERO,
+                    group_idx: F::from_usize(gi),
+                    pos_in_group: F::from_usize(ii),
                     is_first_in_air: F::from_bool(first_in_air),
                     is_last_in_air: F::from_bool(last_in_air),
                     is_first_in_group: F::from_bool(first_in_group),
@@ -398,6 +528,9 @@ pub fn generate_logup_group_trace(
             r.is_valid,
             r.proof_idx,
             r.air_idx,
+            r.is_empty_air,
+            r.group_idx,
+            r.pos_in_group,
             r.is_first_in_air,
             r.is_last_in_air,
             r.is_first_in_group,
@@ -486,20 +619,30 @@ mod tests {
         }
 
         let (trace, outputs) = generate_logup_group_trace(
-            &[AirLogUpWitness {
-                proof_idx: 0,
-                air_idx: 7,
-                gamma_rg,
-                groups,
-            }],
+            &[
+                AirLogUpWitness {
+                    proof_idx: 0,
+                    air_idx: 7,
+                    gamma_rg,
+                    groups,
+                },
+                AirLogUpWitness {
+                    proof_idx: 0,
+                    air_idx: 8,
+                    gamma_rg,
+                    groups: vec![],
+                },
+            ],
             32,
         )
         .expect("trace");
         assert_eq!(outputs[0], (expected_rg_sum, expected_fr_sum));
+        assert_eq!(outputs[1], (EF::ZERO, EF::ZERO));
 
         let air = CommittedLogUpGroupAir {
             input_bus: LogUpInteractionInputBus::new(0),
-            output_bus: LogUpAirOutputBus::new(1),
+            fraction_bus: LogUpFractionInputBus::new(1),
+            output_bus: LogUpAirOutputBus::new(2),
         };
         let air_ref: AirRef<SC> = Arc::new(air);
         let h = trace.height();
@@ -528,7 +671,7 @@ mod tests {
         let mut bad = trace.values.clone();
         let w = CommittedLogUpGroupCols::<u8>::width();
         let last_row = 1 + 3 + 8 - 1;
-        let rg_col_off = 9 + 7 * D_EF; // r_g starts after 9 scalars + 7 EF arrays
+        let rg_col_off = 12 + 7 * D_EF; // r_g starts after 12 scalars + 7 EF arrays
         bad[last_row * w + rg_col_off] += F::ONE;
         let vals = eval_row_base_raw(
             &air_vk,

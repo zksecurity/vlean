@@ -34,8 +34,16 @@ pub struct ZkSwirlParams {
 
 impl ZkSwirlParams {
     pub fn default_100_bit(m_stack: usize, n_max: usize, log_blowup: usize) -> Result<Self> {
+        Self::default_100_bit_with_log_final(m_stack, n_max, log_blowup, 7)
+    }
+
+    pub fn default_100_bit_with_log_final(
+        m_stack: usize,
+        n_max: usize,
+        log_blowup: usize,
+        log_final: usize,
+    ) -> Result<Self> {
         let k_whir = 4usize;
-        let log_final = 7usize;
         ensure!(
             m_stack > log_final && (m_stack - log_final).is_multiple_of(k_whir),
             "m_stack ({m_stack}) - log_final ({log_final}) must be a positive multiple of k_whir ({k_whir})"

@@ -2959,16 +2959,21 @@ dependencies = [
 name = "vlean-zk-rec"
 version = "0.0.0"
 dependencies = [
+ "bincode",
  "eyre",
  "openvm-cpu-backend",
+ "openvm-poseidon2-air",
  "openvm-recursion-circuit",
  "openvm-recursion-circuit-derive",
  "openvm-stark-backend",
  "openvm-stark-sdk",
  "p3-air",
+ "p3-baby-bear",
  "p3-field",
  "p3-matrix",
+ "p3-symmetric",
  "rand 0.9.5",
+ "vlean-hash",
  "vlean-zk-prove",
  "vlean-zk-verify",
 ]

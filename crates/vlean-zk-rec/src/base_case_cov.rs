@@ -1,53 +1,38 @@
 //! BaseCase mask covector generator AIR (`additive_mask_eval_covector` & `switch_mask_covector`).
 //!
 //! Generates geometric power streams `term_next = term * point` (degree 2) and emits each
-//! `(proof_idx, mask_id, coeff_idx, cov_val)` contribution onto `BaseCaseCovBus`, where
-//! `BaseCaseTargetAir` accumulates `joint_mask_covs` matching native `verifier.rs:416-430`.
-//!
-//! Covers:
-//! - `additive_mask_eval_covector(r, deg)` scaled by `scale` (`beta_base^k` for Libra/Stacking;
-//!   `eps_r^{-1} * 2^{-k_whir * later_rounds}` for carried WHIR sumcheck evals): `r_j^0 .. r_j^deg`.
-//! - `switch_mask_covector(msg_len, r_len, pad_len, z0, gamma, zs)` scaled by `2^{-k_whir * later_rounds}`:
-//!   one stream for `z0` (`length r_len + pad_len`, starting at `scale * gamma * z0^{msg_len}`) and
-//!   one stream per query `zi` (`length r_len`, starting at `scale * gamma^{i+2} * zi^{msg_len}`).
+//! `(proof_idx, poly_id, coeff_idx, cov_val)` contribution directly onto `BaseCaseTargetTermBus`
+//! (matching `BaseCaseTargetAir`: `poly_id = 0` for source `f*`, `poly_id = 1 + mask_id` for mask
+//! `mask_id`).
 
 use core::borrow::Borrow;
 
 use eyre::{ensure, Result};
 use openvm_recursion_circuit_derive::AlignedBorrow;
 use openvm_stark_backend::{
-    interaction::{BusIndex, InteractionBuilder, PermutationCheckBus},
-    BaseAirWithPublicValues, PartitionedBaseAir,
+    interaction::InteractionBuilder, BaseAirWithPublicValues, PartitionedBaseAir,
 };
 use p3_air::{Air, AirBuilder, BaseAir};
 use p3_field::PrimeCharacteristicRing;
 use p3_matrix::{dense::RowMajorMatrix, Matrix};
 use vlean_zk_verify::transcript::{D_EF, EF, F};
 
-use crate::{assert_ext_eq, ef_to_array, ext_mul};
-
-#[derive(Clone, Copy, Debug)]
-pub struct BaseCaseCovBus(pub PermutationCheckBus);
-
-impl BaseCaseCovBus {
-    pub fn new(bus_index: BusIndex) -> Self {
-        Self(PermutationCheckBus::new(bus_index))
-    }
-}
+use crate::{assert_ext_eq, base_case_target::BaseCaseTargetTermBus, ef_to_array, ext_mul};
 
 #[repr(C)]
 #[derive(AlignedBorrow, Clone, Copy, Debug, Default)]
 pub struct BaseCaseCovectorCols<T> {
     pub is_valid: T,
     pub proof_idx: T,
-    pub mask_id: T,
+    /// `0` = source `f*`, `1 + mask_id` = blinded mask `mask_id`.
+    pub poly_id: T,
     pub coeff_idx: T,
     pub is_first: T,
     pub is_last: T,
     pub is_cont: T,
     /// Constant multiplier `point` for this geometric stream (`r_j`, `z0`, or `zi`).
     pub point: [T; D_EF],
-    /// Current term `init * point^{step}`, emitted to `BaseCaseCovBus`.
+    /// Current term `init * point^{step}`, emitted to `BaseCaseTargetTermBus`.
     pub cur_term: [T; D_EF],
     /// Next term `cur_term * point` (degree 2).
     pub next_term: [T; D_EF],
@@ -55,7 +40,7 @@ pub struct BaseCaseCovectorCols<T> {
 
 #[derive(Clone, Debug)]
 pub struct BaseCaseCovectorAir {
-    pub cov_bus: BaseCaseCovBus,
+    pub term_bus: BaseCaseTargetTermBus,
 }
 
 impl BaseAir<F> for BaseCaseCovectorAir {
@@ -81,6 +66,7 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BaseCaseCovectorAir
             builder.assert_bool(bit);
         }
         builder.assert_eq(l.is_cont, l.is_valid * (AB::Expr::ONE - l.is_first));
+        builder.when_first_row().assert_zero(l.is_cont);
         builder.when(l.is_first).assert_one(l.is_valid);
         builder.when(l.is_last).assert_one(l.is_valid);
 
@@ -96,6 +82,10 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BaseCaseCovectorAir
         builder
             .when_transition()
             .when(n.is_cont)
+            .assert_one(l.is_valid);
+        builder
+            .when_transition()
+            .when(n.is_cont)
             .assert_zero(l.is_last);
         builder
             .when_transition()
@@ -104,7 +94,7 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BaseCaseCovectorAir
         builder
             .when_transition()
             .when(n.is_cont)
-            .assert_eq(n.mask_id, l.mask_id);
+            .assert_eq(n.poly_id, l.poly_id);
         builder
             .when_transition()
             .when(n.is_cont)
@@ -130,28 +120,38 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BaseCaseCovectorAir
 
         let mut msg = Vec::with_capacity(3 + D_EF);
         msg.push(l.proof_idx.into());
-        msg.push(l.mask_id.into());
+        msg.push(l.poly_id.into());
         msg.push(l.coeff_idx.into());
         msg.extend(l.cur_term.map(Into::into));
-        self.cov_bus.0.send(builder, msg, l.is_valid);
+        self.term_bus.0.send(builder, msg, l.is_valid);
     }
 }
 
-/// One geometric covector stream starting at `(mask_id, start_coeff_idx, init_term)` of `len` terms.
+/// One geometric covector stream starting at `(proof_idx, poly_id, start_coeff_idx, init_term)`.
 #[derive(Clone, Debug)]
 pub struct CovectorStream {
     pub proof_idx: usize,
-    pub mask_id: usize,
+    /// `0` = source `f*`, `1 + mask_id` = blinded mask `mask_id`.
+    pub poly_id: usize,
     pub start_coeff_idx: usize,
     pub init_term: EF,
     pub point: EF,
     pub len: usize,
 }
 
+/// Typed covector term `(proof_idx, poly_id, coeff_idx, cov_val)` matching `BaseCaseTargetTermBus`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CovectorTerm {
+    pub proof_idx: usize,
+    pub poly_id: usize,
+    pub coeff_idx: usize,
+    pub cov_val: EF,
+}
+
 pub fn generate_covector_trace(
     streams: &[CovectorStream],
     min_height: usize,
-) -> Result<(RowMajorMatrix<F>, Vec<(usize, usize, EF)>)> {
+) -> Result<(RowMajorMatrix<F>, Vec<CovectorTerm>)> {
     let mut rows: Vec<BaseCaseCovectorCols<F>> = Vec::new();
     let mut emitted = Vec::new();
 
@@ -160,11 +160,16 @@ pub fn generate_covector_trace(
         let mut cur = st.init_term;
         for step in 0..st.len {
             let next = cur * st.point;
-            emitted.push((st.mask_id, st.start_coeff_idx + step, cur));
+            emitted.push(CovectorTerm {
+                proof_idx: st.proof_idx,
+                poly_id: st.poly_id,
+                coeff_idx: st.start_coeff_idx + step,
+                cov_val: cur,
+            });
             rows.push(BaseCaseCovectorCols {
                 is_valid: F::ONE,
                 proof_idx: F::from_usize(st.proof_idx),
-                mask_id: F::from_usize(st.mask_id),
+                poly_id: F::from_usize(st.poly_id),
                 coeff_idx: F::from_usize(st.start_coeff_idx + step),
                 is_first: F::from_bool(step == 0),
                 is_last: F::from_bool(step + 1 == st.len),
@@ -185,7 +190,7 @@ pub fn generate_covector_trace(
         flat.extend_from_slice(&[
             r.is_valid,
             r.proof_idx,
-            r.mask_id,
+            r.poly_id,
             r.coeff_idx,
             r.is_first,
             r.is_last,
@@ -208,75 +213,92 @@ mod tests {
         extract::{eval_row_base_raw, extract_air_vk},
         salted_merkle::{os_rng, random_ef, random_f},
     };
-    use vlean_zk_verify::params::{additive_mask_eval_covector, switch_mask_covector};
+    use vlean_zk_verify::params::{additive_mask_eval_covector, dot_ef, switch_mask_covector};
 
     use super::*;
 
     #[test]
-    fn test_base_case_covector_matches_native_additive_and_switch() {
+    fn test_base_case_covector_two_children_matches_native() {
         let mut rng = os_rng().expect("os rng");
-        let rs: Vec<EF> = (0..4).map(|_| random_ef(&mut rng)).collect();
-        let scale = random_ef(&mut rng);
-        let z0 = random_ef(&mut rng);
-        let gamma = random_ef(&mut rng);
-        let zs: Vec<F> = (0..3).map(|_| random_f(&mut rng)).collect();
         let msg_len = 128usize;
         let r_len = 3usize;
-
         let mut streams = Vec::new();
-        // Mask 0: additive_mask_eval_covector(&rs, 7) * scale
-        for (j, &rj) in rs.iter().enumerate() {
-            streams.push(CovectorStream {
-                proof_idx: 0,
-                mask_id: 0,
-                start_coeff_idx: j * 8,
-                init_term: scale,
-                point: rj,
-                len: 8,
-            });
-        }
-        // Mask 5: switch_mask_covector(msg_len, r_len, 1, z0, gamma, &zs)
-        streams.push(CovectorStream {
-            proof_idx: 0,
-            mask_id: 5,
-            start_coeff_idx: 0,
-            init_term: gamma * z0.exp_u64(msg_len as u64),
-            point: z0,
-            len: r_len + 1,
-        });
-        for (&zi, gp) in zs.iter().zip(gamma.powers().skip(2)) {
-            streams.push(CovectorStream {
-                proof_idx: 0,
-                mask_id: 5,
-                start_coeff_idx: 0,
-                init_term: gp * zi.exp_u64(msg_len as u64),
-                point: EF::from(zi),
-                len: r_len,
-            });
-        }
+        let mut ref_by_proof: Vec<(Vec<EF>, Vec<EF>, Vec<EF>, Vec<EF>)> = Vec::new();
 
-        let (trace, emitted) = generate_covector_trace(&streams, 64).expect("trace");
+        // Two distinct child proofs sharing the exact same mask indices (`poly_id = 1` and `poly_id = 6`)
+        for proof_idx in 0..2usize {
+            let rs: Vec<EF> = (0..4).map(|_| random_ef(&mut rng)).collect();
+            let scale = random_ef(&mut rng);
+            let z0 = random_ef(&mut rng);
+            let gamma = random_ef(&mut rng);
+            let zs: Vec<F> = (0..r_len).map(|_| random_f(&mut rng)).collect();
+            let xi0: Vec<EF> = (0..32).map(|_| random_ef(&mut rng)).collect();
+            let xi5: Vec<EF> = (0..(r_len + 1)).map(|_| random_ef(&mut rng)).collect();
 
-        // Compare accumulated emitted values against native `vlean-zk-verify` functions!
-        let mut got_m0 = vec![EF::ZERO; 32];
-        let mut got_m5 = vec![EF::ZERO; r_len + 1];
-        for (mid, idx, val) in emitted {
-            if mid == 0 {
-                got_m0[idx] += val;
-            } else {
-                got_m5[idx] += val;
+            // poly_id = 1 + 0 = 1 (Libra mask 0)
+            for (j, &rj) in rs.iter().enumerate() {
+                streams.push(CovectorStream {
+                    proof_idx,
+                    poly_id: 1,
+                    start_coeff_idx: j * 8,
+                    init_term: scale,
+                    point: rj,
+                    len: 8,
+                });
             }
+            // poly_id = 1 + 5 = 6 (Code-switch mask 5)
+            streams.push(CovectorStream {
+                proof_idx,
+                poly_id: 6,
+                start_coeff_idx: 0,
+                init_term: gamma * z0.exp_u64(msg_len as u64),
+                point: z0,
+                len: r_len + 1,
+            });
+            for (&zi, gp) in zs.iter().zip(gamma.powers().skip(2)) {
+                streams.push(CovectorStream {
+                    proof_idx,
+                    poly_id: 6,
+                    start_coeff_idx: 0,
+                    init_term: gp * zi.exp_u64(msg_len as u64),
+                    point: EF::from(zi),
+                    len: r_len,
+                });
+            }
+            let ref_m0: Vec<EF> = additive_mask_eval_covector(&rs, 7)
+                .into_iter()
+                .map(|x| x * scale)
+                .collect();
+            let ref_m5 = switch_mask_covector(msg_len, r_len, 1, z0, gamma, &zs);
+            ref_by_proof.push((ref_m0, ref_m5, xi0, xi5));
         }
-        let ref_m0: Vec<EF> = additive_mask_eval_covector(&rs, 7)
-            .into_iter()
-            .map(|x| x * scale)
-            .collect();
-        let ref_m5 = switch_mask_covector(msg_len, r_len, 1, z0, gamma, &zs);
-        assert_eq!(got_m0, ref_m0);
-        assert_eq!(got_m5, ref_m5);
+
+        let (trace, emitted) = generate_covector_trace(&streams, 128).expect("trace");
+
+        // Accumulate emitted terms per proof_idx and verify exact match with native accumulator
+        for proof_idx in 0..2usize {
+            let (ref ref_m0, ref ref_m5, ref xi0, ref xi5) = ref_by_proof[proof_idx];
+            let mut got_m0 = vec![EF::ZERO; 32];
+            let mut got_m5 = vec![EF::ZERO; r_len + 1];
+            let mut streamed_dot = EF::ZERO;
+            for t in emitted.iter().filter(|t| t.proof_idx == proof_idx) {
+                if t.poly_id == 1 {
+                    got_m0[t.coeff_idx] += t.cov_val;
+                    streamed_dot += xi0[t.coeff_idx] * t.cov_val;
+                } else if t.poly_id == 6 {
+                    got_m5[t.coeff_idx] += t.cov_val;
+                    streamed_dot += xi5[t.coeff_idx] * t.cov_val;
+                } else {
+                    panic!("unexpected poly_id {}", t.poly_id);
+                }
+            }
+            assert_eq!(&got_m0, ref_m0);
+            assert_eq!(&got_m5, ref_m5);
+            assert_eq!(streamed_dot, dot_ef(xi0, ref_m0) + dot_ef(xi5, ref_m5));
+        }
 
         let air = BaseCaseCovectorAir {
-            cov_bus: BaseCaseCovBus::new(0),
+            term_bus: BaseCaseTargetTermBus::new(0),
         };
         let air_ref: AirRef<SC> = Arc::new(air);
         let h = trace.height();

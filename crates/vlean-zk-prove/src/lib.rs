@@ -53,6 +53,15 @@ impl ZkSwirlEngine {
     /// Default blowup exponent (`2^3 = 8`).
     pub const DEFAULT_LOG_BLOWUP: usize = 3;
 
+    /// Keygen with an explicit `log_final` parameter (e.g., `log_final = 8` for the `m_stack = 20`
+    /// recursive `Z1`/`Z` frame), using universal doubling (`UniformDouble`).
+    pub fn keygen_with_log_final(
+        circuit: &Circuit,
+        log_final: usize,
+    ) -> Result<(ZkProvingKey, ZkVerifyingKey)> {
+        prover::keygen_impl_with_log_final(circuit, Self::DEFAULT_LOG_BLOWUP, log_final, None)
+    }
+
     /// Experimental opt-in keygen pinning `effective_live_height = live_height - 64` for tables in
     /// `reuse_trailing` (and universal doubling `max(2 * live_height, 128)` for all other tables).
     ///
@@ -639,5 +648,12 @@ mod tests {
             cached: vec![],
         };
         assert!(ZkSwirlEngine::keygen_with_trailing_reuse(&big_reused, &[true]).is_err());
+
+        // Recursive 20/8 profile: log_final = 8, n_max = 18 -> m_stack = 20, queries = [97, 82, 81]
+        let (_, m20, p20) = prover::plan_keygen_geometry_with_log_final(&[17], blowup, 8, None)
+            .expect("20/8 profile ok");
+        assert_eq!(m20, 20);
+        assert_eq!(p20.log_final, 8);
+        assert_eq!(p20.round_queries, vec![97, 82, 81]);
     }
 }

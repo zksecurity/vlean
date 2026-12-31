@@ -29,6 +29,17 @@ struct ExtraMaskEquation {
 /// - Refuses malformed encodings, non-canonical field limbs, wrong lengths, and trailing bytes.
 /// - Never panics on untrusted proof bytes or mismatched public-value shapes.
 pub fn verify(vk: &ZkVerifyingKey, public_values: &[Vec<F>], proof_bytes: &[u8]) -> Result<()> {
+    let _ = verify_and_decode(vk, public_values, proof_bytes)?;
+    Ok(())
+}
+
+/// Verify a `vlean-z0-1` ZK-SWIRL proof and return the decoded `ZkProof` only after full
+/// validation, strict decoding, and cryptographic verification succeed.
+pub fn verify_and_decode(
+    vk: &ZkVerifyingKey,
+    public_values: &[Vec<F>],
+    proof_bytes: &[u8],
+) -> Result<ZkProof> {
     vk.validate()?;
     ensure!(
         public_values.len() == vk.airs.len(),
@@ -46,7 +57,8 @@ pub fn verify(vk: &ZkVerifyingKey, public_values: &[Vec<F>], proof_bytes: &[u8])
     }
 
     let proof = decode_proof(vk, proof_bytes)?;
-    verify_decoded(vk, public_values, &proof)
+    verify_decoded(vk, public_values, &proof)?;
+    Ok(proof)
 }
 
 pub(crate) fn verify_decoded(

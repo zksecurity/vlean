@@ -14,6 +14,7 @@
 use core::borrow::Borrow;
 
 use eyre::{ensure, Result};
+use openvm_recursion_circuit::bus::{TranscriptBus, TranscriptBusMessage};
 use openvm_recursion_circuit_derive::AlignedBorrow;
 use openvm_stark_backend::{
     interaction::{BusIndex, InteractionBuilder, PermutationCheckBus},
@@ -51,6 +52,9 @@ pub struct LibraZeroCheckCols<T> {
     pub is_last: T,
     /// `is_valid * (1 - is_first)`
     pub is_cont: T,
+    /// Transcript offset at start of this round, and carried start offset for the proof.
+    pub tidx: T,
+    pub tidx_start: T,
 
     pub cur_sum: [T; D_EF],
     pub next_sum: [T; D_EF],
@@ -63,6 +67,7 @@ pub struct LibraZeroCheckCols<T> {
 
     /// Initial & final Libra binding fields (carried on `is_first` / `is_last`).
     pub lambda_g: [T; D_EF],
+    pub lambda_g_inv: [T; D_EF],
     pub libra_g: [T; D_EF],
     pub f_at_r: [T; D_EF],
     pub g_r_target: [T; D_EF],
@@ -70,8 +75,8 @@ pub struct LibraZeroCheckCols<T> {
 
 #[derive(Clone, Debug)]
 pub struct LibraZeroCheckAir {
+    pub transcript_bus: TranscriptBus,
     pub end_bus: LibraZeroCheckEndBus,
-    pub n_max: usize,
 }
 
 impl BaseAir<F> for LibraZeroCheckAir {
@@ -97,12 +102,21 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for LibraZeroCheckAir {
             builder.assert_bool(bit);
         }
         builder.assert_eq(l.is_cont, l.is_valid * (AB::Expr::ONE - l.is_first));
+        builder.when_first_row().assert_zero(l.is_cont);
         builder.when(l.is_first).assert_one(l.is_valid);
         builder.when(l.is_last).assert_one(l.is_valid);
         builder.when(l.is_first).assert_zero(l.round_idx);
-        builder
-            .when(l.is_last)
-            .assert_eq(l.round_idx, AB::Expr::from_usize(self.n_max - 1));
+        builder.when(l.is_first).assert_eq(l.tidx, l.tidx_start);
+
+        let one_ef = [
+            AB::Expr::ONE,
+            AB::Expr::ZERO,
+            AB::Expr::ZERO,
+            AB::Expr::ZERO,
+        ];
+        // Enforce lambda_g != 0 on first row (matches verifier.rs:104)
+        let lam_prod = ext_mul(l.lambda_g.map(Into::into), l.lambda_g_inv.map(Into::into));
+        assert_ext_eq(&mut builder.when(l.is_first), lam_prod, one_ef);
 
         // Initial sum: cur_sum == lambda_g * libra_g (degree 3)
         let init_sum = ext_mul(l.lambda_g.map(Into::into), l.libra_g.map(Into::into));
@@ -128,7 +142,10 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for LibraZeroCheckAir {
             let mut acc = l.coeffs[0].map(Into::into);
             let mut kp: u32 = k as u32;
             for d in 1..NUM_COEFFS {
-                acc = ext_add(acc, ext_scale(l.coeffs[d].map(Into::into), AB::Expr::from_u32(kp)));
+                acc = ext_add(
+                    acc,
+                    ext_scale(l.coeffs[d].map(Into::into), AB::Expr::from_u32(kp)),
+                );
                 kp *= k as u32;
             }
             assert_ext_eq(
@@ -153,10 +170,7 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for LibraZeroCheckAir {
         for d in 1..NUM_COEFFS {
             p_at_r = ext_add(
                 p_at_r,
-                ext_mul(
-                    l.coeffs[d].map(Into::into),
-                    l.r_pows[d - 1].map(Into::into),
-                ),
+                ext_mul(l.coeffs[d].map(Into::into), l.r_pows[d - 1].map(Into::into)),
             );
         }
         assert_ext_eq(
@@ -174,6 +188,10 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for LibraZeroCheckAir {
         builder
             .when_transition()
             .when(n.is_cont)
+            .assert_one(l.is_valid);
+        builder
+            .when_transition()
+            .when(n.is_cont)
             .assert_zero(l.is_last);
         builder
             .when_transition()
@@ -183,6 +201,14 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for LibraZeroCheckAir {
             .when_transition()
             .when(n.is_cont)
             .assert_eq(n.round_idx, l.round_idx + AB::Expr::ONE);
+        builder
+            .when_transition()
+            .when(n.is_cont)
+            .assert_eq(n.tidx, l.tidx + AB::Expr::from_usize((S_DEG + 1) * D_EF));
+        builder
+            .when_transition()
+            .when(n.is_cont)
+            .assert_eq(n.tidx_start, l.tidx_start);
         assert_ext_eq(
             &mut builder.when_transition().when(n.is_cont),
             n.cur_sum.map(Into::into),
@@ -193,6 +219,11 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for LibraZeroCheckAir {
             n.lambda_g.map(Into::into),
             l.lambda_g.map(Into::into),
         );
+        assert_ext_eq(
+            &mut builder.when_transition().when(n.is_cont),
+            n.libra_g.map(Into::into),
+            l.libra_g.map(Into::into),
+        );
         builder
             .when_transition()
             .when(l.is_valid - n.is_cont)
@@ -202,9 +233,39 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for LibraZeroCheckAir {
             .when(l.is_valid)
             .assert_one(l.is_last);
 
-        // Emit verified `(proof_idx, lambda_g, libra_g, f_at_r, g_r_target)` on final round
-        let mut msg = Vec::with_capacity(1 + 4 * D_EF);
+        // Consume 7 observed EF evals (28 F) and 1 sampled EF challenge r_j (4 F) directly from TranscriptBus
+        for k in 0..S_DEG {
+            for j in 0..D_EF {
+                self.transcript_bus.receive(
+                    builder,
+                    l.proof_idx,
+                    TranscriptBusMessage {
+                        tidx: l.tidx + AB::Expr::from_usize(k * D_EF + j),
+                        value: l.evals[k][j].into(),
+                        is_sample: AB::Expr::ZERO,
+                    },
+                    l.is_valid,
+                );
+            }
+        }
+        for j in 0..D_EF {
+            self.transcript_bus.receive(
+                builder,
+                l.proof_idx,
+                TranscriptBusMessage {
+                    tidx: l.tidx + AB::Expr::from_usize(S_DEG * D_EF + j),
+                    value: l.r_pows[0][j].into(),
+                    is_sample: AB::Expr::ONE,
+                },
+                l.is_valid,
+            );
+        }
+
+        // Emit verified `(proof_idx, tidx_start, num_rounds, lambda_g, libra_g, f_at_r, g_r_target)` on final round
+        let mut msg = Vec::with_capacity(3 + 4 * D_EF);
         msg.push(l.proof_idx.into());
+        msg.push(l.tidx_start.into());
+        msg.push(l.round_idx + AB::Expr::ONE);
         msg.extend(l.lambda_g.map(Into::into));
         msg.extend(l.libra_g.map(Into::into));
         msg.extend(l.f_at_r.map(Into::into));
@@ -252,6 +313,7 @@ pub fn evals_0_to_7_to_monomials(y: &[EF; NUM_COEFFS]) -> [EF; NUM_COEFFS] {
 #[derive(Clone, Debug)]
 pub struct LibraZeroCheckWitness {
     pub proof_idx: usize,
+    pub tidx_start: usize,
     pub lambda_g: EF,
     pub libra_g: EF,
     pub round_evals: Vec<[EF; S_DEG]>,
@@ -269,7 +331,10 @@ pub fn generate_libra_zerocheck_trace(
     let mut g_targets = Vec::with_capacity(witnesses.len());
 
     for w in witnesses {
-        ensure!(w.round_evals.len() == n_max && w.rs.len() == n_max, "n_max mismatch");
+        ensure!(
+            w.round_evals.len() == n_max && w.rs.len() == n_max,
+            "n_max mismatch"
+        );
         ensure!(w.lambda_g != EF::ZERO, "degenerate lambda_g == 0");
         let mut cur_sum = w.lambda_g * w.libra_g;
         for round in 0..n_max {
@@ -303,12 +368,19 @@ pub fn generate_libra_zerocheck_trace(
                 is_first: F::from_bool(round == 0),
                 is_last: F::from_bool(is_last),
                 is_cont: F::from_bool(round > 0),
+                tidx: F::from_usize(w.tidx_start + round * (S_DEG + 1) * D_EF),
+                tidx_start: F::from_usize(w.tidx_start),
                 cur_sum: ef_to_array(cur_sum),
                 next_sum: ef_to_array(next_sum),
                 coeffs: coeffs.map(ef_to_array),
                 evals: evals.map(ef_to_array),
                 r_pows: r_pows.map(ef_to_array),
                 lambda_g: ef_to_array(w.lambda_g),
+                lambda_g_inv: ef_to_array(if round == 0 {
+                    w.lambda_g.inverse()
+                } else {
+                    EF::ZERO
+                }),
                 libra_g: ef_to_array(w.libra_g),
                 f_at_r: ef_to_array(if is_last { w.f_at_r } else { EF::ZERO }),
                 g_r_target: ef_to_array(g_r_target),
@@ -329,6 +401,8 @@ pub fn generate_libra_zerocheck_trace(
             r.is_first,
             r.is_last,
             r.is_cont,
+            r.tidx,
+            r.tidx_start,
         ]);
         flat.extend_from_slice(&r.cur_sum);
         flat.extend_from_slice(&r.next_sum);
@@ -342,6 +416,7 @@ pub fn generate_libra_zerocheck_trace(
             flat.extend_from_slice(&rp);
         }
         flat.extend_from_slice(&r.lambda_g);
+        flat.extend_from_slice(&r.lambda_g_inv);
         flat.extend_from_slice(&r.libra_g);
         flat.extend_from_slice(&r.f_at_r);
         flat.extend_from_slice(&r.g_r_target);
@@ -377,6 +452,7 @@ mod tests {
         let (trace, targets) = generate_libra_zerocheck_trace(
             &[LibraZeroCheckWitness {
                 proof_idx: 0,
+                tidx_start: 64,
                 lambda_g,
                 libra_g,
                 round_evals,
@@ -390,8 +466,8 @@ mod tests {
         assert_eq!(targets.len(), 1);
 
         let air = LibraZeroCheckAir {
-            end_bus: LibraZeroCheckEndBus::new(0),
-            n_max,
+            transcript_bus: TranscriptBus::new(0),
+            end_bus: LibraZeroCheckEndBus::new(1),
         };
         let air_ref: AirRef<SC> = Arc::new(air);
         let h = trace.height();
@@ -417,7 +493,7 @@ mod tests {
         // Tamper with one observed evaluation s(5) on round 3 -> fails monomial consistency!
         let mut bad = trace.values.clone();
         let w = LibraZeroCheckCols::<u8>::width();
-        let eval_off = 6 + (2 + NUM_COEFFS + 4) * D_EF;
+        let eval_off = 8 + (2 + NUM_COEFFS + 4) * D_EF;
         bad[3 * w + eval_off] += F::ONE;
         let vals = eval_row_base_raw(&air_vk, &[], &bad, &[], 3, 4, F::ZERO, F::ZERO, F::ONE);
         assert!(air_vk.constraints.iter().any(|&cid| vals[cid] != F::ZERO));

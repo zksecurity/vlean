@@ -109,10 +109,16 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BaseCaseTargetAir {
             builder.assert_bool(bit);
         }
         builder.assert_eq(l.is_cont, l.is_valid * (AB::Expr::ONE - l.is_first));
+        builder.when_first_row().assert_zero(l.is_cont);
         builder.when(l.is_first).assert_one(l.is_valid);
         builder.when(l.is_last).assert_one(l.is_valid);
 
-        let zero_ef = [AB::Expr::ZERO, AB::Expr::ZERO, AB::Expr::ZERO, AB::Expr::ZERO];
+        let zero_ef = [
+            AB::Expr::ZERO,
+            AB::Expr::ZERO,
+            AB::Expr::ZERO,
+            AB::Expr::ZERO,
+        ];
         assert_ext_eq(
             &mut builder.when(l.is_first),
             l.prev_dot_acc.map(Into::into),
@@ -124,7 +130,11 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BaseCaseTargetAir {
             l.prev_dot_acc.map(Into::into),
             ext_mul(l.coeff_val.map(Into::into), l.cov_val.map(Into::into)),
         );
-        assert_ext_eq(&mut builder.when(l.is_valid), l.dot_acc.map(Into::into), step);
+        assert_ext_eq(
+            &mut builder.when(l.is_valid),
+            l.dot_acc.map(Into::into),
+            step,
+        );
 
         // Terminal check: dot_acc == mu_g + gamma_fin * joint_target (degree 3)
         let rhs = ext_add(
@@ -134,6 +144,10 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BaseCaseTargetAir {
         assert_ext_eq(&mut builder.when(l.is_last), l.dot_acc.map(Into::into), rhs);
 
         // Transitions across rows of one proof (all <= degree 3)
+        builder
+            .when_transition()
+            .when(n.is_cont)
+            .assert_one(l.is_valid);
         builder
             .when_transition()
             .when(n.is_cont)
@@ -162,7 +176,9 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BaseCaseTargetAir {
         cmsg.push(l.poly_id.into());
         cmsg.push(l.coeff_idx.into());
         cmsg.extend(l.coeff_val.map(Into::into));
-        self.coeff_lookup_bus.0.lookup_key(builder, cmsg, l.is_valid);
+        self.coeff_lookup_bus
+            .0
+            .lookup_key(builder, cmsg, l.is_valid);
 
         // Receive covector term `(proof_idx, poly_id, coeff_idx, cov_val)`
         let mut tmsg = Vec::with_capacity(3 + D_EF);
@@ -284,7 +300,11 @@ mod tests {
         // Two overlapping covector streams for mask 0 (simulating sum + eval covectors!)
         let cov_a: Vec<EF> = (0..4).map(|_| random_ef(&mut rng)).collect();
         let cov_b: Vec<EF> = (0..4).map(|_| random_ef(&mut rng)).collect();
-        let cov_sum: Vec<EF> = cov_a.iter().zip(cov_b.iter()).map(|(&a, &b)| a + b).collect();
+        let cov_sum: Vec<EF> = cov_a
+            .iter()
+            .zip(cov_b.iter())
+            .map(|(&a, &b)| a + b)
+            .collect();
 
         let gamma_fin = random_ef(&mut rng);
         let joint_target = random_ef(&mut rng);

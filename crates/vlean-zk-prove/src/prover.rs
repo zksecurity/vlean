@@ -51,9 +51,19 @@ type PlannedHeights = (usize, usize, usize, bool);
 
 /// Precompute and validate per-AIR heights, rounded `m_stack`, and `ZkSwirlParams` BEFORE
 /// allocating any trace matrices or commitments.
+#[cfg(test)]
 pub(crate) fn plan_keygen_geometry(
     log_heights: &[usize],
     log_blowup: usize,
+    reuse_trailing: Option<&[bool]>,
+) -> Result<(Vec<PlannedHeights>, usize, ZkSwirlParams)> {
+    plan_keygen_geometry_with_log_final(log_heights, log_blowup, 7, reuse_trailing)
+}
+
+pub(crate) fn plan_keygen_geometry_with_log_final(
+    log_heights: &[usize],
+    log_blowup: usize,
+    log_final: usize,
     reuse_trailing: Option<&[bool]>,
 ) -> Result<(Vec<PlannedHeights>, usize, ZkSwirlParams)> {
     const MIN_LOG_HEIGHT: usize = 7; // 128
@@ -61,6 +71,10 @@ pub(crate) fn plan_keygen_geometry(
     ensure!(
         (1..=8).contains(&log_blowup),
         "invalid log_blowup {log_blowup}"
+    );
+    ensure!(
+        (1..=16).contains(&log_final),
+        "invalid log_final {log_final}"
     );
     if let Some(flags) = reuse_trailing {
         ensure!(
@@ -92,16 +106,17 @@ pub(crate) fn plan_keygen_geometry(
         per_air.push((live_h, h_eff, padded_h, reuse));
     }
 
-    // Choose m_stack >= max(19, n_max) such that (m_stack - 7) % 4 == 0 (k_whir=4, log_final=7).
-    let mut m_stack = 19usize.max(n_max);
-    while !(m_stack - 7).is_multiple_of(4) {
+    // Choose m_stack >= max(log_final + 12, n_max) such that (m_stack - log_final) % 4 == 0 (k_whir = 4).
+    let mut m_stack = (log_final + 12).max(n_max);
+    while !(m_stack - log_final).is_multiple_of(4) {
         m_stack += 1;
     }
     ensure!(
         m_stack + log_blowup < 27,
         "rounded m_stack {m_stack} + log_blowup {log_blowup} >= 27 (BabyBear two-adicity)"
     );
-    let params = ZkSwirlParams::default_100_bit(m_stack, n_max, log_blowup)?;
+    let params =
+        ZkSwirlParams::default_100_bit_with_log_final(m_stack, n_max, log_blowup, log_final)?;
     params.validate_geometry()?;
     Ok((per_air, m_stack, params))
 }
@@ -118,6 +133,15 @@ pub fn keygen_impl(
     log_blowup: usize,
     reuse_trailing: Option<&[bool]>,
 ) -> Result<(ZkProvingKey, ZkVerifyingKey)> {
+    keygen_impl_with_log_final(circuit, log_blowup, 7, reuse_trailing)
+}
+
+pub fn keygen_impl_with_log_final(
+    circuit: &Circuit,
+    log_blowup: usize,
+    log_final: usize,
+    reuse_trailing: Option<&[bool]>,
+) -> Result<(ZkProvingKey, ZkVerifyingKey)> {
     let num_airs = circuit.airs.len();
     ensure!(num_airs > 0, "circuit has no AIRs");
     ensure!(
@@ -125,8 +149,12 @@ pub fn keygen_impl(
         "circuit log_heights len {} != airs len {num_airs}",
         circuit.log_heights.len()
     );
-    let (planned, m_stack, params) =
-        plan_keygen_geometry(&circuit.log_heights, log_blowup, reuse_trailing)?;
+    let (planned, m_stack, params) = plan_keygen_geometry_with_log_final(
+        &circuit.log_heights,
+        log_blowup,
+        log_final,
+        reuse_trailing,
+    )?;
 
     // Index cached matrices by air_id (at most one per AIR).
     let mut cached_by_air: Vec<Option<&p3_matrix::dense::RowMajorMatrix<F>>> = vec![None; num_airs];
