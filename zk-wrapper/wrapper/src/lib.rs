@@ -2,15 +2,13 @@
 #![forbid(unsafe_code)]
 mod circuit;
 mod export;
-mod root;
 
 use acir::{
     circuit::{Circuit, Program},
     native_types::WitnessMap,
 };
-use eyre::{ensure, OptionExt, Report, Result};
+use eyre::{ensure, Report, Result};
 use noirc_artifacts::program::ProgramArtifact;
-use openvm_stark_backend::proof::Proof;
 use provekit_common::{
     file, FieldElement, NoirElement, NoirProof, NoirProofScheme, Prover, Verifier,
 };
@@ -19,25 +17,9 @@ use provekit_r1cs_compiler::NoirProofSchemeBuilder;
 use provekit_verifier::Verify;
 use sha2::{Digest as _, Sha256};
 use std::path::Path;
-use vlean_circuit::SC;
 use vlean_hash::Digest;
-use vlean_join::{verify_root, Before, VerifyingKeys};
 use vlean_verify::wire::Document;
-
-/// Decode the common Join frame and preflight it before OpenVM indexes any child traces.
-/// This is for the prover. The circuit must enforce the same statement independently.
-fn decode(bytes: &[u8]) -> Result<(Proof<SC>, Digest)> {
-    let keys = VerifyingKeys::embedded()?;
-    let proof = Proof::decode_from_bytes_using_vk(&keys.first().inner, bytes)?;
-    let after = proof
-        .public_values
-        .get(1)
-        .and_then(|v| v.get(8..))
-        .ok_or_eyre("missing output root")?
-        .try_into()?;
-    verify_root(&keys, &proof, Before::Empty, after)?;
-    Ok((proof, after))
-}
+use vlean_zk_root::RootProof;
 
 fn compile(circuit: Circuit<NoirElement>) -> Result<NoirProofScheme> {
     let program = ProgramArtifact {
@@ -84,12 +66,8 @@ fn compile(circuit: Circuit<NoirElement>) -> Result<NoirProofScheme> {
 
 // Hash the constraints and public IDs, never the assignments. Reject a recording
 // that would use different witness numbering or depend on the input proof.
-fn record(
-    child: Proof<SC>,
-    after: Digest,
-) -> Result<(Circuit<NoirElement>, WitnessMap<NoirElement>)> {
-    let (circuit, proof) = root::prove(child, after)?;
-    let builder = circuit::record(&circuit, &proof)?;
+fn record(root: RootProof) -> Result<(Circuit<NoirElement>, WitnessMap<NoirElement>)> {
+    let builder = circuit::record(root)?;
     let (acir, witness) = export::export(builder)?;
     let digest = postcard::to_io(&acir, Sha256::new())?.finalize();
     ensure!(
@@ -106,9 +84,12 @@ const EXAMPLE: &[u8] =
 pub fn setup(dir: &Path) -> Result<()> {
     std::fs::create_dir(dir)?;
     let doc = Document::read(EXAMPLE)?;
-    let (child, after) = decode(doc.proof_bytes()?)?;
-    ensure!(after == doc.after.digest(), "unexpected setup example");
-    let (circuit, _) = record(child, after)?;
+    let root = vlean_zk_root::prove(doc.proof_bytes()?)?;
+    ensure!(
+        root.output_root() == doc.after.digest(),
+        "unexpected setup example"
+    );
+    let (circuit, _) = record(root)?;
     eprintln!("Compiling {} ACIR opcodes", circuit.opcodes.len());
     let scheme = compile(circuit)?;
     ensure!(
@@ -154,9 +135,14 @@ fn load<T: file::FileFormat>(path: &Path, pin: &str) -> Result<T> {
 /// Wrap a raw openvm-stark-v1 Join. Only the returned ProveKit proof and
 /// output digest are intended for publication.
 pub fn wrap(dir: &Path, join: &[u8]) -> Result<(Digest, Vec<u8>)> {
-    let (child, after) = decode(join)?;
+    wrap_root(dir, vlean_zk_root::prove(join)?)
+}
+
+/// Wrap an already proved root STARK without repeating the Join or root proving work.
+pub fn wrap_root(dir: &Path, root: RootProof) -> Result<(Digest, Vec<u8>)> {
+    let after = root.output_root();
     let scheme = load(&dir.join("wrapper.nps"), SCHEME)?;
-    let (_, witness) = record(child, after)?;
+    let (_, witness) = record(root)?;
     let prover = Prover::from_noir_proof_scheme(scheme);
     let proof = prover.prove_with_witness(witness).map_err(Report::msg)?;
     let bytes = file::serialize(&proof).map_err(Report::msg)?;
@@ -179,7 +165,6 @@ pub fn verify(dir: &Path, expected: Digest, bytes: &[u8]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vlean_verify::wire::Document;
 
     #[test]
     fn masked_round_trip() -> Result<()> {
@@ -212,19 +197,6 @@ mod tests {
         verifier.clone().verify(&other).map_err(Report::msg)?;
         proof.public_inputs.0[0] += FieldElement::from(1u32);
         assert!(verifier.clone().verify(&proof).is_err());
-        Ok(())
-    }
-
-    #[test]
-    fn preflight() -> Result<()> {
-        let doc = Document::read(EXAMPLE)?;
-        let bytes = doc.proof_bytes()?;
-        let (mut child, after) = decode(bytes)?;
-        assert_eq!(after, doc.after.digest());
-        assert!(decode(&bytes[1..]).is_err());
-        use openvm_stark_backend::codec::Encode;
-        child.public_values[1][..8].copy_from_slice(&after);
-        assert!(decode(&child.encode_to_vec()?).is_err());
         Ok(())
     }
 }

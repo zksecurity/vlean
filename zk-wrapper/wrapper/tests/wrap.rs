@@ -9,7 +9,7 @@ use vlean_hash as h;
 use vlean_join::{generate_keys, VerifyingKeys};
 use vlean_prove::{Item, JoinProver, Level, Mode};
 use vlean_verify::wire::{Document, Record};
-use vlean_zk_wrapper::{verify, wrap};
+use vlean_zk_wrapper::{verify, wrap_root};
 
 #[test]
 #[ignore = "requires setup in target/keys and a full-size proof"]
@@ -40,7 +40,9 @@ fn wrap_pruned_join() -> Result<()> {
     let child = Proof::<SC>::decode_from_bytes_using_vk(&keys.first().inner, doc.proof_bytes()?)?;
     let (_, recursive) = generate_keys()?;
     let pruned = recursive.prove(&[child], Mode::Rearrange(&[Item::Open(leaf, &path)]))?;
-    let (after, bytes) = wrap(dir, &pruned.encode_to_vec()?)?;
+    let root = vlean_zk_root::prove(&pruned.encode_to_vec()?)?;
+    assert_eq!(root.output_root(), leaf);
+    let (after, bytes) = wrap_root(dir, root)?;
     assert_eq!(after, leaf);
     assert_ne!(after, doc.after.digest());
     verify(dir, leaf, &bytes)?;

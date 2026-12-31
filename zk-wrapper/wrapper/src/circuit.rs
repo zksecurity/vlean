@@ -1,25 +1,23 @@
 //! OpenVM's static verifier with VLean public values in place of VM continuations.
 use eyre::{ensure, Result};
 use halo2_base::gates::circuit::builder::BaseCircuitBuilder;
-use openvm_stark_backend::proof::Proof;
-use openvm_stark_sdk::config::baby_bear_bn254_poseidon2::BabyBearBn254Poseidon2Config;
 use openvm_static_verifier::{
     backend::Halo2Backend, chip_traits::GateInst, Fr, StaticVerifierCircuit,
 };
 use p3_field::PrimeField32;
 use std::sync::Arc;
+use vlean_zk_root::{RootProof, LOG_HEIGHTS};
 
 pub(super) type Builder = BaseCircuitBuilder<Fr>;
 
-pub(super) fn record(
-    circuit: &StaticVerifierCircuit,
-    proof: &Proof<BabyBearBn254Poseidon2Config>,
-) -> Result<Builder> {
+pub(super) fn record(root: RootProof) -> Result<Builder> {
+    let (root_vk, dag_commit, proof) = root.into_parts();
+    let circuit = StaticVerifierCircuit::try_new(root_vk, dag_commit, &LOG_HEIGHTS)?;
     let mut builder = Builder::new(false)
         .use_lookup_bits(22)
         .use_instance_columns(1);
     let mut backend = Halo2Backend::new(Arc::new(builder.range_chip()), builder.main(0));
-    let wires = circuit.populate_verify_stark_constraints(&mut backend, proof);
+    let wires = circuit.populate_verify_stark_constraints(&mut backend, &proof);
     ensure!(
         wires.cached_commitment_roots.iter().all(Vec::is_empty)
             && wires.public_values.len() == circuit.root_vk.inner.per_air.len()

@@ -1,5 +1,6 @@
 //! One closed recursive Join under the root STARK configuration.
 //! See vlean-join/src/root/metadata.rs for the native check of profile (2, 2).
+#![forbid(unsafe_code)]
 
 use eyre::{ensure, OptionExt, Result};
 use openvm_cpu_backend::CpuBackend;
@@ -12,7 +13,7 @@ use openvm_recursion_circuit::{
 };
 use openvm_stark_backend::{
     interaction::InteractionBuilder,
-    keygen::MultiStarkKeygenBuilder,
+    keygen::{types::MultiStarkVerifyingKey, MultiStarkKeygenBuilder},
     proof::Proof,
     prover::{AirProvingContext, DeviceDataTransporter, ProvingContext},
     soundness::SoundnessCalculator,
@@ -25,21 +26,20 @@ use openvm_stark_sdk::config::{
     baby_bear_poseidon2::default_duplex_sponge_recorder,
     root_params_with_100_bits_security,
 };
-use openvm_static_verifier::StaticVerifierCircuit;
 use p3_air::{Air, AirBuilderWithPublicValues, BaseAir};
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use p3_matrix::{dense::RowMajorMatrix, Matrix};
 use std::sync::Arc;
 use vlean_circuit::SC;
 use vlean_hash::{Digest, F};
-use vlean_join::{generate_keys, generated_pins, ExpectedKeys, VerifyingKeys};
+use vlean_join::{generate_keys, generated_pins, verify_root, Before, ExpectedKeys, VerifyingKeys};
 use vlean_prove::{JoinProver, Mode};
 
 type PB = CpuBackend<Root>;
 
-// In AIR order, including the one-row statement. These are circuit parameters,
-// never derived from the private Join. The generator pads smaller traces.
-const LOG_HEIGHTS: [usize; 40] = [
+/// Fixed log heights in AIR order, including the one-row statement.
+/// The root prover pads traces to this shape and the static verifier uses it verbatim.
+pub const LOG_HEIGHTS: [usize; 40] = [
     0, 15, 6, 4, 7, 5, 14, 2, 2, 2, 8, 13, 12, 3, 12, 14, 13, 6, 7, 8, 0, 5, 8, 0, 11, 3, 5, 9, 2,
     12, 2, 4, 7, 13, 10, 11, 8, 14, 5, 13,
 ];
@@ -120,10 +120,46 @@ impl<AB: InteractionBuilder<F = F> + AirBuilderWithPublicValues> Air<AB> for Clo
     }
 }
 
-pub(super) fn prove(
-    mut child: Proof<SC>,
+/// A locally verified root STARK and the parameters needed to wrap it.
+/// The proof contains private data and must stay with the prover.
+pub struct RootProof {
+    vk: MultiStarkVerifyingKey<Root>,
+    dag_commit: Digest,
+    proof: Proof<Root>,
     after: Digest,
-) -> Result<(StaticVerifierCircuit, Proof<Root>)> {
+}
+
+impl RootProof {
+    /// Output digest of the closed Join.
+    pub fn output_root(&self) -> Digest {
+        self.after
+    }
+
+    /// Take the locally generated verification key, Join constraint DAG commitment
+    /// and private STARK proof. The first two are constants for the static verifier.
+    pub fn into_parts(self) -> (MultiStarkVerifyingKey<Root>, Digest, Proof<Root>) {
+        (self.vk, self.dag_commit, self.proof)
+    }
+}
+
+/// Decode the common Join frame and preflight it before OpenVM indexes any child traces.
+/// This is for the prover. The circuit must enforce the same statement independently.
+fn decode(bytes: &[u8]) -> Result<(Proof<SC>, Digest)> {
+    let keys = VerifyingKeys::embedded()?;
+    let proof = Proof::decode_from_bytes_using_vk(&keys.first().inner, bytes)?;
+    let after = proof
+        .public_values
+        .get(1)
+        .and_then(|v| v.get(8..))
+        .ok_or_eyre("missing output root")?
+        .try_into()?;
+    verify_root(&keys, &proof, Before::Empty, after)?;
+    Ok((proof, after))
+}
+
+/// Prove a raw openvm-stark-v1 Join from the empty root under the fixed root configuration.
+pub fn prove(join: &[u8]) -> Result<RootProof> {
+    let (mut child, after) = decode(join)?;
     ensure!(
         child.public_values.first().is_some_and(|m| m.len() == 66),
         "missing Join metadata"
@@ -209,15 +245,19 @@ pub(super) fn prove(
         ctx.per_trace.iter().map(|(_, t)| t.height()).eq(heights),
         "unexpected root heights"
     );
-    let circuit = StaticVerifierCircuit::try_new(root_vk, dag, &LOG_HEIGHTS)?;
     let device_pk = engine.device().transport_pk_to_device(&pk);
     let proof = engine.prove(&device_pk, ctx)?;
-    engine.verify(&circuit.root_vk, &proof)?;
+    engine.verify(&root_vk, &proof)?;
     ensure!(
         proof.public_values[0] == after && proof.public_values[1] == dag,
         "wrong root public values"
     );
-    Ok((circuit, proof))
+    Ok(RootProof {
+        vk: root_vk,
+        dag_commit: dag,
+        proof,
+        after,
+    })
 }
 
 #[cfg(test)]
@@ -225,6 +265,21 @@ mod tests {
     use super::*;
     use openvm_stark_backend::codec::Encode;
     use vlean_verify::wire::Document;
+
+    const EXAMPLE: &[u8] =
+        include_bytes!("../../../examples/riemann-hypothesis/riemannHypothesis.vclaim");
+
+    #[test]
+    fn preflight() -> Result<()> {
+        let doc = Document::read(EXAMPLE)?;
+        let bytes = doc.proof_bytes()?;
+        let (mut child, after) = decode(bytes)?;
+        assert_eq!(after, doc.after.digest());
+        assert!(decode(&bytes[1..]).is_err());
+        child.public_values[1][..8].copy_from_slice(&after);
+        assert!(decode(&child.encode_to_vec()?).is_err());
+        Ok(())
+    }
 
     #[test]
     fn statement_receives_the_native_join() -> Result<()> {
@@ -234,8 +289,8 @@ mod tests {
             keygen::types::TraceWidth,
         };
         use p3_matrix::dense::RowMajorMatrixView;
-        let doc = Document::read(crate::EXAMPLE)?;
-        let (child, after) = crate::decode(doc.proof_bytes()?)?;
+        let doc = Document::read(EXAMPLE)?;
+        let (child, after) = decode(doc.proof_bytes()?)?;
         let (first, recursive) = generate_keys()?;
         let child = recursive.prove(&[child], Mode::Replace(&[]))?;
         let vk = recursive.proving_key().get_vk();
@@ -287,8 +342,8 @@ mod tests {
 
     #[test]
     fn refuses_a_valid_conditional_join() -> Result<()> {
-        let doc = Document::read(crate::EXAMPLE)?;
-        let (child, after) = crate::decode(doc.proof_bytes()?)?;
+        let doc = Document::read(EXAMPLE)?;
+        let (child, after) = decode(doc.proof_bytes()?)?;
         let (_, recursive) = generate_keys()?;
         let sibling = vlean_hash::empty();
         let child = recursive.prove(
@@ -304,7 +359,7 @@ mod tests {
             vlean_hash::node(&vlean_hash::empty(), &sibling),
             vlean_hash::node(&after, &sibling),
         )?;
-        assert!(crate::decode(&child.encode_to_vec()?).is_err());
+        assert!(prove(&child.encode_to_vec()?).is_err());
         Ok(())
     }
 }

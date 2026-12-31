@@ -5094,19 +5094,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "vlean-zk-root"
+version = "0.0.0"
+dependencies = [
+ "eyre",
+ "openvm-cpu-backend",
+ "openvm-recursion-circuit",
+ "openvm-stark-backend",
+ "openvm-stark-sdk",
+ "p3-air",
+ "p3-field",
+ "p3-matrix",
+ "vlean-circuit",
+ "vlean-hash",
+ "vlean-join",
+ "vlean-prove",
+ "vlean-verify",
+]
+
+[[package]]
 name = "vlean-zk-wrapper"
 version = "0.0.0"
 dependencies = [
  "eyre",
  "halo2-base",
- "openvm-cpu-backend",
- "openvm-recursion-circuit",
  "openvm-stark-backend",
- "openvm-stark-sdk",
  "openvm-static-verifier",
- "p3-air",
  "p3-field",
- "p3-matrix",
  "postcard",
  "provekit-common",
  "provekit-prover",
@@ -5120,6 +5134,7 @@ dependencies = [
  "vlean-join",
  "vlean-prove",
  "vlean-verify",
+ "vlean-zk-root",
 ]
 
 [[package]]

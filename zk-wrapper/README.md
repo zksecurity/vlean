@@ -42,7 +42,7 @@ intermediates in memory.
 
 ## What is checked
 
-1. [The root STARK](wrapper/src/root.rs) verifies a single recursive Join using
+1. [The root STARK](root/src/lib.rs) verifies a single recursive Join using
    OpenVM's one-child recursive verifier and root parameters. The prover
    first checks the native Join and applies one unary `Replace(&[])` identity
    step, or two for a first-layer Join. This preserves both roots and puts
