@@ -1,14 +1,15 @@
 [workspace]
+members = ["wrapper"]
+resolver = "2"
 
-[package]
-name = "vlean-zk-wrapper"
+[workspace.package]
 version = "0.0.0"
 edition = "2021"
 rust-version = "1.100.0"
 publish = false
 license = "Apache-2.0"
 
-[dependencies]
+[workspace.dependencies]
 vlean-join = { path = "../crates/vlean-join" }
 vlean-prove = { path = "../crates/vlean-prove" }
 vlean-hash = { path = "../crates/vlean-hash" }

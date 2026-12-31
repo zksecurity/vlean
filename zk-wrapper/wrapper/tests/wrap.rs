@@ -14,9 +14,9 @@ use vlean_zk_wrapper::{verify, wrap};
 #[test]
 #[ignore = "requires setup in target/keys and a full-size proof"]
 fn wrap_pruned_join() -> Result<()> {
-    let dir = Path::new("target/keys");
+    let dir = &Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/keys");
     let doc = Document::read(
-        &include_bytes!("../../examples/riemann-hypothesis/riemannHypothesis.vclaim")[..],
+        &include_bytes!("../../../examples/riemann-hypothesis/riemannHypothesis.vclaim")[..],
     )?;
     let [_, Record::Set { axioms, .. }, Record::Opening {
         address,

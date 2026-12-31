@@ -46,6 +46,7 @@ with tempfile.TemporaryDirectory() as work:
     }"""))
     subprocess.run([
         "cargo", "--config", f'paths = [{json.dumps(str(crate))}]',
-        "run", "--locked", "--release", "--target-dir", "target/fast-setup",
+        "run", "--locked", "--release", "-p", "vlean-zk-wrapper",
+        "--target-dir", "target/fast-setup",
         "--", "setup", Path(sys.argv[1]).absolute(),
     ], check=True, cwd=here)

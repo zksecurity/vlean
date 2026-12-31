@@ -99,7 +99,8 @@ fn record(
     Ok((acir, witness))
 }
 
-const EXAMPLE: &[u8] = include_bytes!("../../examples/riemann-hypothesis/riemannHypothesis.vclaim");
+const EXAMPLE: &[u8] =
+    include_bytes!("../../../examples/riemann-hypothesis/riemannHypothesis.vclaim");
 
 /// Derive the circuit from a public example independent of the private proof.
 pub fn setup(dir: &Path) -> Result<()> {

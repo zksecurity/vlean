@@ -34,7 +34,7 @@ commands print the root on success. Use a fresh output filename for each proof.
 The input can be a raw `openvm-stark-v1` Join, or a VLean `.vclaim` or `.vlean`
 document. The document reader checks its usual file format and the CLI checks
 the header against the proof. Only the raw Join enters the wrapper. The Rust
-functions `wrap` and `verify` in [src/lib.rs](src/lib.rs) work on bytes.
+functions `wrap` and `verify` in [wrapper/src/lib.rs](wrapper/src/lib.rs) work on bytes.
 
 **Publish only the certificate and the output root.** Keep the Join, the
 intermediate root proof and witness data private. The CLI keeps those
@@ -42,7 +42,7 @@ intermediates in memory.
 
 ## What is checked
 
-1. [The root STARK](src/root.rs) verifies a single recursive Join using
+1. [The root STARK](wrapper/src/root.rs) verifies a single recursive Join using
    OpenVM's one-child recursive verifier and root parameters. The prover
    first checks the native Join and applies one unary `Replace(&[])` identity
    step, or two for a first-layer Join. This preserves both roots and puts
@@ -51,13 +51,13 @@ intermediates in memory.
    the empty initial root, the eight output limbs, the verifier pre-hash and
    the cached commitment of child AIR 3. The four key pairs come from local
    key generation checked against VLean's embedded keys.
-2. [The static verifier](src/circuit.rs) runs OpenVM's Halo2 constraints on
+2. [The static verifier](wrapper/src/circuit.rs) runs OpenVM's Halo2 constraints on
    the root STARK. The root changes the hash and transcript configuration
    and fixes all trace heights so a single static circuit can handle different
    Join shapes. The first stock AIR follows the one-row AIR at index 1. Its
    eight public values are constrained to the local commitment to the Join
    constraint DAG. Only the canonical transcript cells of AIR 0 become public.
-3. [The exporter](src/export.rs) uses the full recording builder. It merges
+3. [The exporter](wrapper/src/export.rs) uses the full recording builder. It merges
    copy classes, substitutes constants, emits each enabled `a + b*c = d`
    gate as ACIR and lowers the 22-bit range table to range checks. It binds
    each public position to a distinct ACIR input. ProveKit 1.2.1 compiles
