@@ -186,4 +186,18 @@ pub mod z {
             vlean_zk_verify::verify(key, &public_values, node.proof())
         }
     }
+
+    /// A release has one key for good. Another key needs another number.
+    #[test]
+    fn the_keys_belong_to_the_release_number() {
+        use sha2::{Digest, Sha256};
+        let hash: String = Sha256::new_with_prefix(KEY)
+            .chain_update(PINS)
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let expected = "80b8fa2208ca3eaae6e8b785a02a3c2711c52f7cab54bb93eea8e6efbd7f9b26";
+        assert_eq!((NUMBER, hash.as_str()), (2, expected));
+    }
 }

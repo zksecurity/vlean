@@ -25,6 +25,7 @@ use vlean_zk_rec::{
 
 /// Leaves that one Rearrange can open besides an empty one. The circuit has 128 rows for a tree.
 const MAX_OPENED: usize = 63;
+const MEMORY_MIB: u64 = 28 << 10;
 
 /// A part of a tree in postorder.
 #[derive(Clone, Deserialize, Serialize)]
@@ -254,7 +255,7 @@ pub(super) fn hide(request: &Request<'_>, earlier: &[Node], own: &Node) -> Resul
     for (name, proof) in names.iter().zip(&plan.given) {
         files.push((name, proof.to_vec()));
     }
-    let proof = in_scope(request, "z", &files, "z.proof")?;
+    let proof = in_scope(request, "z", MEMORY_MIB, &files, "z.proof")?;
     Node::new(z::NUMBER, z::CODEC, &[], own.statements(), &proof)
 }
 

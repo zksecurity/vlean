@@ -125,6 +125,7 @@ pub(crate) mod z0 {
         let bytes = in_scope(
             request,
             "z0",
+            MEMORY_MIB,
             &[
                 ("joined.proof", witness.joined.to_vec()),
                 ("theorems.json", serde_json::to_vec(&selected)?),
@@ -294,6 +295,7 @@ pub fn seal(request: &Request<'_>) -> Result<Bundle> {
     let joined = in_scope(
         request,
         "rearrange",
+        MEMORY_MIB,
         &[
             ("input.proof", opened.proof_bytes()?.to_vec()),
             ("items.json", serde_json::to_vec(&items)?),
@@ -325,6 +327,7 @@ pub fn seal(request: &Request<'_>) -> Result<Bundle> {
 fn in_scope(
     request: &Request<'_>,
     stage: &str,
+    memory_mib: u64,
     files: &[(&str, Vec<u8>)],
     result: &str,
 ) -> Result<Vec<u8>> {
@@ -336,7 +339,7 @@ fn in_scope(
     }
     let executable = format!("/proc/{}/exe", std::process::id());
     Scopes::new(Path::new(&executable), request.publication, run, &lock)?
-        .launch(stage, 0, MEMORY_MIB, None, None)?;
+        .launch(stage, 0, memory_mib, None, None)?;
     Ok(fs::read(run.join(result))?)
 }
 
