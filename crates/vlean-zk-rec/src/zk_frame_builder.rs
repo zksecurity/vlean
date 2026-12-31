@@ -504,20 +504,23 @@ pub fn build_z_rec_airs(k_whir: usize, axiom_sets: [Digest; 1 << AXIOMS]) -> Vec
     airs
 }
 
+/// Default final polynomial log-length for the 32-AIR production recursive profile (`2^8 = 256`).
+pub const DEFAULT_Z_REC_LOG_FINAL: usize = 8;
+
 /// Default 2-child fixed-point log heights for the 32-AIR production recursive profile.
 pub const DEFAULT_Z_REC_LOG_HEIGHTS: [usize; NUM_Z_REC_AIRS] = [
     0,  // 0: ZKeyAir (1 -> padded 128)
     0,  // 1: ZStatementAir (1)
     0,  // 2: UnsetPvsAir (1)
     15, // 3: CachedScheduleDagAir (32,768)
-    17, // 4: Poseidon2Air<F, 1> (131,072)
-    13, // 5: TranscriptAir (8,192)
+    17, // 4: Poseidon2Air<F, 1> (131,072 — deterministic 2x Z upper bound 128,618)
+    13, // 5: TranscriptAir (8,192 — 7,384 rows for 2x Z)
     15, // 6: ExpBitsLenAir (32,768)
     5,  // 7: PowerCheckerAir<2, 32> (32)
     8,  // 8: RangeCheckerAir<8> (256)
     13, // 9: ZkWhirFoldingAir (8,192)
-    16, // 10: SaltedMerkleVerifyAir (65,536 — 44,094 rows for 2x Z)
-    17, // 11: LeafSpongeAir (131,072)
+    16, // 10: SaltedMerkleVerifyAir (65,536 — 45,164 rows for 2x Z)
+    17, // 11: LeafSpongeAir (131,072 — 87,594 rows for 2x Z)
     12, // 12: CommittedLogUpGroupAir (4,096)
     13, // 13: ZkLogUpMsgEvalAir (8,192)
     13, // 14: ZkAirClaimFoldAir (8,192)
@@ -532,12 +535,12 @@ pub const DEFAULT_Z_REC_LOG_HEIGHTS: [usize; NUM_Z_REC_AIRS] = [
     16, // 23: BaseCaseSpotCheckAir (65,536)
     5,  // 24: ZkWhirSumcheckAir (32)
     14, // 25: ZkHeaderAndOpeningsAir (16,384)
-    15, // 26: ZkWhirDriverAir (32,768)
+    14, // 26: ZkWhirDriverAir (16,384 — 15,690 rows for 2x Z)
     6,  // 27: ZBranchAir (64)
     6,  // 28: ZEntryAir (64)
     6,  // 29: ZCopyAir (64)
-    7,  // 30: ZItemAir (128)
-    11, // 31: ZPathAir (2,048)
+    8,  // 30: ZItemAir (256 — 129 rows for 64 assumptions + EMPTY)
+    12, // 31: ZPathAir (4,096 — 2,112 rows for 64 openings at depth 32 + done rows)
 ];
 
 /// The final polynomial's log length that goes with [`DEFAULT_Z_REC_LOG_HEIGHTS`].
@@ -2739,12 +2742,13 @@ pub fn check_all_constraints_and_buses(
     cached_sched: &RowMajorMatrix<F>,
     traces: &[RowMajorMatrix<F>],
     public_values: &[Vec<F>],
-) -> Result<()> {
+) -> Result<std::collections::BTreeSet<u16>> {
     ensure!(
         traces.len() == vk.airs.len() && public_values.len() == vk.airs.len(),
         "AIR count mismatch"
     );
     let mut buses: BTreeMap<(u16, Vec<u32>), i128> = BTreeMap::new();
+    let mut active_buses: std::collections::BTreeSet<u16> = std::collections::BTreeSet::new();
     let mut cstr_failures: Vec<String> = Vec::new();
     let mut seen_cstr: std::collections::BTreeSet<(usize, usize)> =
         std::collections::BTreeSet::new();
@@ -2787,6 +2791,7 @@ pub fn check_all_constraints_and_buses(
                 if cnt_raw == 0 {
                     continue;
                 }
+                active_buses.insert(it.bus);
                 let p = vlean_zk_verify::transcript::BABYBEAR_MODULUS;
                 let signed: i128 = if cnt_raw <= p / 2 {
                     cnt_raw as i128
@@ -2827,7 +2832,7 @@ pub fn check_all_constraints_and_buses(
             preview.join("; ")
         );
     }
-    Ok(())
+    Ok(active_buses)
 }
 
 /// Serialized child proof input for `prove_z`.
@@ -2855,6 +2860,23 @@ pub fn prove_z1(
     z0_after: Digest,
     z0_proof_bytes: &[u8],
 ) -> Result<(Vec<u8>, [F; 16])> {
+    validate_supported_child_vk(z0_vk, keys.vk_z1.params.k_whir)?;
+    for (i, a) in z0_vk.airs.iter().enumerate() {
+        let expected_pvs = if i == 1 { 16 } else { 0 };
+        ensure!(
+            a.num_public_values == expected_pvs,
+            "Z0 AIR {i} has {} public values (expected {expected_pvs})",
+            a.num_public_values
+        );
+    }
+    let z0_digest = z0_vk.compute_digest();
+    let z0_pre = z0_vk.pre_commit_digest()?;
+    ensure!(
+        z0_digest == keys.z1_pvs[0..DIGEST_SIZE]
+            && z0_pre == keys.z1_pvs[DIGEST_SIZE..2 * DIGEST_SIZE],
+        "supplied z0_vk does not match keys.z1_pvs"
+    );
+
     let mut z0_pvs = vec![Vec::new(); z0_vk.airs.len()];
     let mut st = Vec::with_capacity(16);
     st.extend_from_slice(&z0_before);
@@ -3090,8 +3112,13 @@ mod tests {
         let z0_vk: ZkVerifyingKey = bincode::deserialize(&bytes).expect("deserialize z0_key.bin");
         let axioms = test_standard_axioms();
 
-        let keys = ZFrameKeys::generate(&z0_vk, &axioms, &DEFAULT_Z_REC_LOG_HEIGHTS, 8)
-            .expect("fixed point");
+        let keys = ZFrameKeys::generate(
+            &z0_vk,
+            &axioms,
+            &DEFAULT_Z_REC_LOG_HEIGHTS,
+            DEFAULT_Z_REC_LOG_FINAL,
+        )
+        .expect("fixed point");
 
         let count_active = |m: &RowMajorMatrix<F>| -> usize {
             let w = m.width();
@@ -3247,16 +3274,27 @@ mod tests {
                 * ((D_EF * total_masks).div_ceil(8)
                     + (D_EF * p.sumcheck_mask_lens().len()).div_ceil(8)
                     + (num_r - 1));
-            // Upper-level Merkle internal nodes (top 5 levels = <= 31 nodes per tree) are shared
-            // across all ~80-97 queries; even subtracting only top-5 dedup gives a strict worst-case
-            // unique Poseidon2 count:
-            let top5_dedup_savings = (3 * (p.round_queries[0] - 1)
-                + (1..num_r).map(|r| p.round_queries[r] - 1).sum::<usize>()
-                + (p.round_queries[num_r - 1] - 1)
-                + (1 + num_mask_trees) * (p.mask_queries - 1))
-                * 4;
-            let p2_upper =
-                sponge_rows + merkle_compressions.saturating_sub(top5_dedup_savings) + 1200;
+            // Exact deterministic upper-level Merkle dedup: level j from root has <= 2^j nodes.
+            let tree_dedup = |q: usize, depth: usize| -> usize {
+                (0..depth)
+                    .map(|j| {
+                        if j < 30 {
+                            q.saturating_sub(1usize << j)
+                        } else {
+                            0
+                        }
+                    })
+                    .sum()
+            };
+            let mut merkle_dedup = 3 * tree_dedup(p.round_queries[0], d0);
+            let mut d_cur = d0;
+            for r in 1..num_r {
+                d_cur -= 1;
+                merkle_dedup += tree_dedup(p.round_queries[r], d_cur);
+            }
+            merkle_dedup += tree_dedup(p.round_queries[num_r - 1], dfin);
+            merkle_dedup += (1 + num_mask_trees) * tree_dedup(p.mask_queries, p.log_mask_domain);
+
             let open_rows: usize = child_vk
                 .airs
                 .iter()
@@ -3277,6 +3315,94 @@ mod tests {
                 + 6
                 + open_rows
                 + 8;
+
+            // Exact TranscriptAir row & permutation count matching `preflight_child_proof`!
+            let (tx_rows, tx_perms) = {
+                let mut ops: Vec<bool> = Vec::new();
+                let obs_n =
+                    |ops: &mut Vec<bool>, n: usize| ops.extend(std::iter::repeat_n(false, n));
+                let smp_n =
+                    |ops: &mut Vec<bool>, n: usize| ops.extend(std::iter::repeat_n(true, n));
+                let pow_n = |ops: &mut Vec<bool>, bits: usize| {
+                    if bits > 0 {
+                        ops.push(false);
+                        ops.push(true);
+                    }
+                };
+                // Phase 0: vk_digest, pre_commit, common_main_commit, per-AIR (log_height, pvs)
+                obs_n(&mut ops, 24);
+                for &i in &child_vk.sorted_order {
+                    obs_n(&mut ops, 1 + child_vk.airs[i].num_public_values);
+                }
+                // Phase 1: LogUp PoW, alpha, beta, fraction_commit, sumcheck_masks_commit
+                pow_n(&mut ops, p.logup_pow_bits);
+                smp_n(&mut ops, 2 * D_EF);
+                obs_n(&mut ops, 16);
+                // Phase 2: Libra ZeroCheck
+                smp_n(&mut ops, (p.n_max + 4) * D_EF);
+                obs_n(&mut ops, D_EF);
+                smp_n(&mut ops, D_EF);
+                for _ in 0..p.n_max {
+                    obs_n(&mut ops, 8 * D_EF);
+                    smp_n(&mut ops, D_EF);
+                }
+                obs_n(&mut ops, open_rows * D_EF);
+                // Phase 3: Stacking sumcheck & openings
+                smp_n(&mut ops, 3 * D_EF);
+                obs_n(&mut ops, D_EF);
+                smp_n(&mut ops, D_EF);
+                for _ in 0..p.m_stack {
+                    obs_n(&mut ops, 2 * D_EF);
+                    smp_n(&mut ops, D_EF);
+                }
+                obs_n(&mut ops, (main_w + pre_w + fr_w) * D_EF);
+                pow_n(&mut ops, p.mu_pow_bits);
+                smp_n(&mut ops, D_EF);
+                // Phase 4: WHIR rounds
+                for r in 0..num_r {
+                    obs_n(&mut ops, D_EF);
+                    smp_n(&mut ops, D_EF);
+                    for _ in 0..k {
+                        obs_n(&mut ops, 2 * D_EF);
+                        pow_n(&mut ops, p.folding_pow_bits);
+                        smp_n(&mut ops, D_EF);
+                    }
+                    if r + 1 < num_r {
+                        obs_n(&mut ops, 16);
+                        smp_n(&mut ops, D_EF);
+                        obs_n(&mut ops, D_EF);
+                        pow_n(&mut ops, p.query_pow_bits);
+                        smp_n(&mut ops, p.round_queries[r]);
+                        smp_n(&mut ops, D_EF);
+                    }
+                }
+                // Phase 5: BaseCase
+                smp_n(&mut ops, D_EF);
+                obs_n(&mut ops, 16 + D_EF);
+                smp_n(&mut ops, D_EF);
+                obs_n(&mut ops, blinded_rows * D_EF);
+                pow_n(&mut ops, p.base_pow_bits);
+                smp_n(&mut ops, p.round_queries[num_r - 1]);
+                smp_n(&mut ops, p.mask_queries);
+
+                // Count rate-8 same-direction segments and permutations exactly as TranscriptAir does
+                let mut seg_dirs: Vec<bool> = Vec::new();
+                let mut i = 0usize;
+                while i < ops.len() {
+                    let dir = ops[i];
+                    let mut len = 0usize;
+                    while i < ops.len() && ops[i] == dir && len < 8 {
+                        i += 1;
+                        len += 1;
+                    }
+                    seg_dirs.push(dir);
+                }
+                let perms = seg_dirs.windows(2).filter(|w| !(w[0] && !w[1])).count();
+                (seg_dirs.len(), perms)
+            };
+            let stmt_p2_extra = if count == 2 { 2 } else { 64 * 32 + 64 * 2 };
+            let p2_upper = count * (sponge_rows + merkle_compressions - merkle_dedup + tx_perms)
+                + stmt_p2_extra;
             let mut driver_rows = 4
                 + 8 * p.n_max
                 + 3 * p.m_stack
@@ -3298,8 +3424,9 @@ mod tests {
                     + (num_r - 1)
                     + 1);
 
-            let req: [(usize, &str, usize); 21] = [
-                (4, "Poseidon2(upper)", count * p2_upper),
+            let req: [(usize, &str, usize); 24] = [
+                (4, "Poseidon2(upper)", p2_upper),
+                (5, "Transcript", count * tx_rows),
                 (6, "ExpBitsLen", count * exp_rows),
                 (9, "WhirFolding", count * fold_rows),
                 (10, "SaltedMerkle", count * merkle_rows),
@@ -3319,6 +3446,8 @@ mod tests {
                 (24, "WhirSC", count * t),
                 (25, "HeaderOpen", count * header_rows),
                 (26, "WhirDriver", count * driver_rows),
+                (30, "ZItem(64+EMPTY)", 65 + 64),
+                (31, "ZPath(64xd32)", 64 * (32 + 1)),
                 (
                     3,
                     "SchedDag",
@@ -3512,13 +3641,13 @@ mod tests {
             &keys.log_heights,
         )
         .expect("traces z1_a");
-        check_all_constraints_and_buses(
+        let mut all_active_buses = check_all_constraints_and_buses(
             &keys.vk_z1,
             &keys.cached_z1,
             &tr_z1_a,
             &build_rec_public_values(&keys.z1_pvs, &st_z1_a),
         )
-        .expect("ALL 32 AIR constraints & ALL 52 buses must balance on Z0 -> Z1!");
+        .expect("ALL 32 AIR constraints & active buses must balance on Z0 -> Z1!");
 
         // 4. REAL end-to-end `prove_z1`: Z0_a -> Z1_a, Z0_b -> Z1_b, Z0_c -> Z1_c
         let t0 = Instant::now();
@@ -3680,6 +3809,99 @@ mod tests {
         )
         .expect("verify_z homogeneous (Z, Z)");
 
+        // 8b. Direct constraint & active-bus union check across OpenWeaken, Rearrange, and mixed
+        //     binary (Z, Z1) JoinEmpty -> assert ALL 52/52 buses (0..52) are actively exercised
+        //     and balanced! Also record actual distinct Poseidon2 inputs on the binary trace.
+        let check_z_op = |c0: &ChildProofInput<'_>,
+                          c1: Option<&ChildProofInput<'_>>,
+                          op: &ZOpWitness|
+         -> (std::collections::BTreeSet<u16>, usize) {
+            let make_slot = |idx: usize, inp: &ChildProofInput<'_>| -> ChildSlotInput<'_> {
+                let (vk, kp) = match inp.kind {
+                    ChildKind::Z1 => (&keys.vk_z1, &keys.z1_pvs),
+                    ChildKind::Z => (&keys.vk_z, &keys.release_pvs),
+                    ChildKind::Z0 => unreachable!(),
+                };
+                let mut st = [F::ZERO; 16];
+                st[0..8].copy_from_slice(&inp.before);
+                st[8..16].copy_from_slice(&inp.after);
+                let pvs = build_rec_public_values(kp, &st);
+                let pf = preflight_child_proof(idx, vk, false, &pvs, inp.proof_bytes).unwrap();
+                ChildSlotInput {
+                    kind: inp.kind,
+                    vk,
+                    preflight: pf,
+                }
+            };
+            let s0 = make_slot(0, c0);
+            let s1 = c1.map(|c| make_slot(1, c));
+            let (tr, st) = generate_all_rec_traces(
+                &keys.vk_z,
+                &keys.cached_z,
+                &keys.axiom_sets,
+                false,
+                &keys.release_pvs,
+                &s0,
+                s1.as_ref(),
+                op,
+                &keys.log_heights,
+            )
+            .expect("generate traces for bus audit");
+            let p2_mat = &tr[4];
+            let p2_w = p2_mat.width();
+            let p2_active = (0..p2_mat.height())
+                .filter(|&r| {
+                    p2_mat.values[r * p2_w..(r + 1) * p2_w]
+                        .iter()
+                        .any(|&v| v != F::ZERO)
+                })
+                .count();
+            let active = check_all_constraints_and_buses(
+                &keys.vk_z,
+                &keys.cached_z,
+                &tr,
+                &build_rec_public_values(&keys.release_pvs, &st),
+            )
+            .expect("all constraints & buses must balance");
+            (active, p2_active)
+        };
+        let (b_weaken, _) = check_z_op(
+            &c_z1_a,
+            None,
+            &ZOpWitness::OpenWeaken(vec![
+                WeakenItem::Theorem(WeakenTheorem {
+                    universes,
+                    name,
+                    ty,
+                    incoming_bits: 0b001,
+                    permitted_bits: 0b101,
+                }),
+                WeakenItem::Copy(copy_leaf),
+                WeakenItem::Branch,
+            ]),
+        );
+        let (b_rearr, _) = check_z_op(
+            &c_z1_a,
+            None,
+            &ZOpWitness::Rearrange(RearrangeTree::Branch(
+                Box::new(RearrangeTree::Empty),
+                Box::new(RearrangeTree::Open {
+                    leaf: copy_leaf,
+                    path: vec![(thm_leaf_narrow, true)],
+                }),
+            )),
+        );
+        let (b_mix_bin, p2_mix_bin_rows) =
+            check_z_op(&c_z_weaken, Some(&c_z1_b), &ZOpWitness::JoinEmpty);
+        all_active_buses.extend(b_weaken);
+        all_active_buses.extend(b_rearr);
+        all_active_buses.extend(b_mix_bin);
+        let expected_all_buses: std::collections::BTreeSet<u16> = (0..52u16).collect();
+        assert_eq!(
+            all_active_buses, expected_all_buses,
+            "every single one of the 52 buses (0..52) must be actively exercised and balanced"
+        );
+
         // 9. Negative tamper tests!
         // 9a. Forged statement (wrong `after` root) rejected by verify_z
         assert!(verify_z(&keys.vk_z, &keys.release_pvs, empty, leaf_b, &z_hom_zz).is_err());
@@ -3703,7 +3925,7 @@ mod tests {
             &bad_bytes
         )
         .is_err());
-        // 9d. Wrong op arity & disallowed Z0 child in Z return Err cleanly (zero panics)
+        // 9d. Wrong op arity, disallowed Z0 child in Z, and malformed/mismatched z0_vk in prove_z1
         assert!(prove_z(&keys, &c_z1_a, None, &ZOpWitness::JoinEmpty).is_err());
         assert!(prove_z(&keys, &c_z1_a, Some(&c_z1_b), &ZOpWitness::Identity).is_err());
         assert!(prove_z(
@@ -3718,6 +3940,16 @@ mod tests {
             &ZOpWitness::Identity
         )
         .is_err());
+        // Mismatched Z0 key with non-Z0 PV layout (`keys.vk_z` has 48 PVs on AIR 0)
+        assert!(prove_z1(&keys, &keys.vk_z, empty, tree_a, &z0_a_bytes).is_err());
+        // Malformed 1-AIR Z0 key must return Err cleanly (never panic indexing z0_pvs[1])
+        let mut one_air_vk = child_vk.clone();
+        one_air_vk.airs.truncate(1);
+        assert!(prove_z1(&keys, &one_air_vk, empty, tree_a, &z0_a_bytes).is_err());
+        // Valid-layout Z0 key whose pinned digest does not match keys.z1_pvs
+        let mut wrong_z0_vk = child_vk.clone();
+        wrong_z0_vk.pre_commit[0] ^= 1;
+        assert!(prove_z1(&keys, &wrong_z0_vk, empty, tree_a, &z0_a_bytes).is_err());
         // 9e. Witness height overflow returns Err cleanly (zero panics)
         let mut tiny_heights = test_log_heights;
         tiny_heights[25] = 4; // ZkHeaderAndOpeningsAir needs > 16 rows
@@ -3741,9 +3973,9 @@ mod tests {
         .is_err());
 
         eprintln!(
-            "[2C E2E RECURSION] ALL 7 recursive proofs + 5 negative tamper tests PASSED! \
+            "[2C E2E RECURSION] ALL 7 recursive proofs + 52/52 active buses + 8 negative tests PASSED! \
              prove_z1={z1_secs:.2}s, prove_z(unary)={z_unary_secs:.2}s, \
-             prove_z(binary)={z_bin_secs:.2}s, VmHWM={:?} KiB",
+             prove_z(binary)={z_bin_secs:.2}s, binary_distinct_p2={p2_mix_bin_rows}, VmHWM={:?} KiB",
             read_vm_hwm_kib()
         );
     }

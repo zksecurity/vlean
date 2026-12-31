@@ -689,19 +689,15 @@ pub fn generate_weaken_traces(
                     (thm.incoming_bits & !thm.permitted_bits) == 0,
                     "permitted axioms must contain incoming axioms"
                 );
-                let univ = F::from_u64(thm.universes);
-                let make_hdr = |tag_id: u32| -> Digest {
-                    let mut h = ZERO;
-                    h[0] = F::from_u32(tag_id);
-                    h[1] = univ;
-                    h
-                };
-                let info_start =
-                    record_dm_hash(&hasher, compress_inputs, ZERO, make_hdr(tag::INFO_THM));
+                let info_hdr = vlean_hash::header(tag::INFO_THM, &[thm.universes])
+                    .map_err(|e| eyre::eyre!("invalid theorem universes {}: {e}", thm.universes))?;
+                let addr_hdr = vlean_hash::header(tag::ADDR_THM, &[thm.universes])
+                    .map_err(|e| eyre::eyre!("invalid theorem universes {}: {e}", thm.universes))?;
+                let univ = info_hdr[1];
+                let info_start = record_dm_hash(&hasher, compress_inputs, ZERO, info_hdr);
                 let info = record_dm_hash(&hasher, compress_inputs, info_start, thm.ty);
 
-                let addr_start =
-                    record_dm_hash(&hasher, compress_inputs, ZERO, make_hdr(tag::ADDR_THM));
+                let addr_start = record_dm_hash(&hasher, compress_inputs, ZERO, addr_hdr);
                 let named = record_dm_hash(&hasher, compress_inputs, addr_start, thm.name);
                 let address = record_dm_hash(&hasher, compress_inputs, named, thm.ty);
 
@@ -1220,5 +1216,103 @@ mod tests {
             .collect();
         let proof = ZkSwirlEngine::prove(&pk, ProvingContext::new(per_trace)).expect("prove");
         ZkSwirlEngine::verify(&vk, &vec![Vec::new(); num_airs], &proof).expect("verify");
+    }
+
+    #[test]
+    fn test_weaken_rejects_universes_at_small_limit_and_64_rearrange_fits_default_heights() {
+        let mk_dig = |seed: u32| -> Digest {
+            let mut d = ZERO;
+            d[0] = F::from_u32(seed);
+            vlean_hash::compress(&ZERO, &d)
+        };
+        let axioms = [mk_dig(1), mk_dig(2), mk_dig(3)];
+        let axiom_sets = compute_axiom_sets(&axioms).expect("axiom sets");
+        let mut comp = Vec::new();
+        let bad = generate_weaken_traces(
+            &axiom_sets,
+            &[WeakenItem::Theorem(WeakenTheorem {
+                universes: u64::from(vlean_hash::SMALL_LIMIT),
+                name: ZERO,
+                ty: ZERO,
+                incoming_bits: 0,
+                permitted_bits: 0,
+            })],
+            4,
+            4,
+            4,
+            &mut comp,
+        );
+        assert!(bad.is_err(), "universes >= SMALL_LIMIT must be rejected");
+
+        // Build a balanced 64-leaf tree (depth 6), then extend by 26 ancestors -> depth 32!
+        let leaves: Vec<Digest> = (0..64u32).map(|i| mk_dig(1000 + i)).collect();
+        let mut levels: Vec<Vec<Digest>> = vec![leaves.clone()];
+        while levels.last().unwrap().len() > 1 {
+            let cur = levels.last().unwrap();
+            let next: Vec<Digest> = cur
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|p| vlean_hash::node(&p[0], &p[1]))
+                .collect();
+            levels.push(next);
+        }
+        let balanced64 = levels[6][0];
+        let mut anc_sibs = Vec::with_capacity(26);
+        let mut deep_root = balanced64;
+        for d in 0..26u32 {
+            let sib = mk_dig(5000 + d);
+            anc_sibs.push(sib);
+            deep_root = vlean_hash::node(&deep_root, &sib);
+        }
+        // Build RearrangeTree for node(EMPTY, leaf_tree(64 leaves)) at depth 32!
+        let make_leaf = |idx: usize| -> RearrangeTree {
+            let mut path = Vec::with_capacity(32);
+            let mut cur = idx;
+            for lv in 0..6 {
+                let is_right = (cur & 1) == 1;
+                path.push((levels[lv][cur ^ 1], is_right));
+                cur >>= 1;
+            }
+            for &sib in &anc_sibs {
+                path.push((sib, false));
+            }
+            RearrangeTree::Open {
+                leaf: leaves[idx],
+                path,
+            }
+        };
+        fn fold_tree(mut items: Vec<RearrangeTree>) -> RearrangeTree {
+            while items.len() > 1 {
+                let mut next = Vec::with_capacity(items.len() / 2);
+                let mut it = items.into_iter();
+                while let (Some(l), Some(r)) = (it.next(), it.next()) {
+                    next.push(RearrangeTree::Branch(Box::new(l), Box::new(r)));
+                }
+                items = next;
+            }
+            items.pop().unwrap()
+        }
+        let proj64 = fold_tree((0..64).map(make_leaf).collect());
+        let target = RearrangeTree::Branch(Box::new(RearrangeTree::Empty), Box::new(proj64));
+
+        let mut comp2 = Vec::new();
+        let mut r8 = [0usize; 256];
+        let mut r5 = [0usize; 32];
+        // Fits AIR 30 = 2^8 = 256 (129 items) and AIR 31 = 2^12 = 4,096 (2,112 paths)!
+        let (_, _, dst) = generate_rearrange_traces(
+            deep_root,
+            Some(&target),
+            1 << 8,
+            1 << 12,
+            &mut comp2,
+            &mut r8,
+            &mut r5,
+        )
+        .expect("64-assumption depth-32 Rearrange with EMPTY must fit 2^8 / 2^12");
+        assert_eq!(
+            dst.unwrap(),
+            vlean_hash::node(&vlean_hash::empty(), &balanced64)
+        );
     }
 }
