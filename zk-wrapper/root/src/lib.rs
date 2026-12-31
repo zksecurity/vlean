@@ -157,6 +157,17 @@ fn decode(bytes: &[u8]) -> Result<(Proof<SC>, Digest)> {
     Ok((proof, after))
 }
 
+fn root_verifier(vk: Arc<MultiStarkVerifyingKey<SC>>) -> VerifierSubCircuit<1> {
+    VerifierSubCircuit::<1>::new_with_options(
+        vk,
+        VerifierConfig {
+            continuations_enabled: true,
+            has_cached: false,
+            ..Default::default()
+        },
+    )
+}
+
 /// Prove a raw openvm-stark-v1 Join from the empty root under the fixed root configuration.
 pub fn prove(join: &[u8]) -> Result<RootProof> {
     let (mut child, after) = decode(join)?;
@@ -182,14 +193,7 @@ pub fn prove(join: &[u8]) -> Result<RootProof> {
         child = recursive.prove(&[child], Mode::Replace(&[]))?;
     }
     let vk = Arc::new(recursive.proving_key().get_vk());
-    let sub = VerifierSubCircuit::<1>::new_with_options(
-        vk.clone(),
-        VerifierConfig {
-            continuations_enabled: true,
-            has_cached: false,
-            ..Default::default()
-        },
-    );
+    let sub = root_verifier(vk.clone());
     let engine: Engine = Engine::new(root_params_with_100_bits_security());
     let mut kb = MultiStarkKeygenBuilder::new(engine.config().clone());
     kb.add_required_air(Arc::new(ClosedJoin {
@@ -281,31 +285,67 @@ mod tests {
         Ok(())
     }
 
-    #[test]
-    fn statement_receives_the_native_join() -> Result<()> {
+    // Append the messages implied by a native child to the actual statement
+    // receives. They must cancel on each bus, including proof index and multiplicity.
+    fn statement_matches(
+        child: &Proof<SC>,
+        after: Digest,
+        vk: MultiStarkVerifyingKey<SC>,
+        pins: ExpectedKeys,
+    ) -> bool {
         use openvm_stark_backend::{
             air_builders::symbolic::get_symbolic_builder,
             interaction::debug::{generate_logical_interactions, LogicalInteractions},
             keygen::types::TraceWidth,
         };
         use p3_matrix::dense::RowMajorMatrixView;
-        let doc = Document::read(EXAMPLE)?;
-        let (child, after) = decode(doc.proof_bytes()?)?;
-        let (first, recursive) = generate_keys()?;
-        let child = recursive.prove(&[child], Mode::Replace(&[]))?;
-        let vk = recursive.proving_key().get_vk();
-        let sub = VerifierSubCircuit::<1>::new(Arc::new(vk.clone()));
+        let vk = Arc::new(vk);
+        let sub = root_verifier(vk.clone());
+        let bus = sub.bus_inventory();
         let air = ClosedJoin {
-            bus: sub.bus_inventory().clone(),
-            pins: generated_pins(&first, &recursive)?,
+            bus: bus.clone(),
+            pins,
         };
-        let symbolic = get_symbolic_builder(
+        let mut symbolic = get_symbolic_builder(
             &air,
             &TraceWidth {
                 preprocessed: None,
                 cached_mains: vec![],
                 common_main: 1,
             },
+        );
+        for (i, pvs) in child.public_values.iter().enumerate() {
+            for (j, &value) in pvs.iter().enumerate() {
+                bus.public_values_bus.send(
+                    &mut symbolic,
+                    F::ZERO,
+                    PublicValuesBusMessage {
+                        air_idx: F::from_usize(i),
+                        pv_idx: F::from_usize(j),
+                        value,
+                    },
+                    F::ONE,
+                );
+            }
+        }
+        bus.pre_hash_bus.send(
+            &mut symbolic,
+            F::ZERO,
+            PreHashMessage {
+                vk_pre_hash: vk.pre_hash,
+            },
+            F::ONE,
+        );
+        bus.cached_commit_bus.send(
+            &mut symbolic,
+            F::ZERO,
+            CachedCommitBusMessage {
+                air_idx: F::from_u8(3),
+                cached_idx: F::ZERO,
+                global_cached_idx: F::ZERO,
+                cached_commit: child.trace_vdata[3].as_ref().unwrap().cached_commitments[0],
+            },
+            F::ONE,
         );
         let mut actual = LogicalInteractions::default();
         generate_logical_interactions(
@@ -316,27 +356,26 @@ mod tests {
             &after,
             &mut actual,
         );
+        actual.at_bus.len() == 3
+            && actual.at_bus.values().all(|messages| {
+                messages
+                    .values()
+                    .all(|counts| counts == &[(0, -F::ONE), (0, F::ONE)])
+            })
+    }
 
-        // Compare the exact multiset, including proof index and multiplicities,
-        // with a real child. No native preflight runs on these messages.
-        let mut expected = Vec::new();
-        for (i, pvs) in child.public_values.iter().enumerate() {
-            for (j, &value) in pvs.iter().enumerate() {
-                expected.push(vec![F::ZERO, F::from_usize(i), F::from_usize(j), value]);
-            }
-        }
-        let cached = child.trace_vdata[3].as_ref().unwrap().cached_commitments[0];
-        expected.push([&[F::ZERO][..], &vk.pre_hash].concat());
-        expected.push([&[F::ZERO, F::from_u8(3), F::ZERO, F::ZERO][..], &cached].concat());
-        assert_eq!(actual.at_bus.len(), 3);
-        for entries in actual.at_bus.into_values() {
-            for (fields, counts) in entries {
-                assert_eq!(counts, [(0, -F::ONE)]);
-                let idx = expected.iter().position(|v| *v == fields).unwrap();
-                expected.swap_remove(idx);
-            }
-        }
-        assert!(expected.is_empty());
+    #[test]
+    fn statement_receives_the_native_join() -> Result<()> {
+        let doc = Document::read(EXAMPLE)?;
+        let (child, after) = decode(doc.proof_bytes()?)?;
+        let (first, recursive) = generate_keys()?;
+        let child = recursive.prove(&[child], Mode::Replace(&[]))?;
+        let pins = generated_pins(&first, &recursive)?;
+        let vk = recursive.proving_key().get_vk();
+        assert!(statement_matches(&child, after, vk.clone(), pins));
+        let mut wrong = after;
+        wrong[0] += F::ONE;
+        assert!(!statement_matches(&child, wrong, vk, pins));
         Ok(())
     }
 
@@ -344,7 +383,7 @@ mod tests {
     fn refuses_a_valid_conditional_join() -> Result<()> {
         let doc = Document::read(EXAMPLE)?;
         let (child, after) = decode(doc.proof_bytes()?)?;
-        let (_, recursive) = generate_keys()?;
+        let (first, recursive) = generate_keys()?;
         let sibling = vlean_hash::empty();
         let child = recursive.prove(
             &[child],
@@ -353,12 +392,19 @@ mod tests {
                 current_on_right: false,
             }]),
         )?;
+        let output = vlean_hash::node(&after, &sibling);
         vlean_join::verify_claimed_roots(
             &VerifyingKeys::embedded()?,
             &child,
             vlean_hash::node(&vlean_hash::empty(), &sibling),
-            vlean_hash::node(&after, &sibling),
+            output,
         )?;
+        assert!(!statement_matches(
+            &child,
+            output,
+            recursive.proving_key().get_vk(),
+            generated_pins(&first, &recursive)?,
+        ));
         assert!(prove(&child.encode_to_vec()?).is_err());
         Ok(())
     }
