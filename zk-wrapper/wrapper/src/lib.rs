@@ -8,7 +8,7 @@ use acir::{
     circuit::{Circuit, Program},
     native_types::WitnessMap,
 };
-use eyre::{ensure, Report, Result};
+use eyre::{ensure, OptionExt, Report, Result};
 use noirc_artifacts::program::ProgramArtifact;
 use provekit_common::{
     file, FieldElement, NoirElement, NoirProof, NoirProofScheme, Prover, Verifier,
@@ -39,30 +39,76 @@ fn compile(circuit: Circuit<NoirElement>) -> Result<NoirProofScheme> {
     // the witness split for range-check challenges.
     let mut scheme = NoirProofScheme::from_program(program).map_err(Report::msg)?;
     scheme.validate().map_err(Report::msg)?;
-    // The pinned compiler adds three random opening masks per commitment.
-    // Keep this check in release builds too.
-    use provekit_common::witness::{WitnessBuilder, WitnessStage};
-    let split = &scheme.split_witness_builders;
-    ensure!(
-        scheme.whir_for_witness.num_challenges > 0,
-        "missing range-check challenge"
-    );
-    for (stage, plan) in [
-        (WitnessStage::W1, &split.w1_layers),
-        (WitnessStage::W2, &split.w2_layers),
-    ] {
-        let masks = plan
-            .layers
-            .iter()
-            .flat_map(|l| &l.witness_builders)
-            .filter(|w| matches!(w, WitnessBuilder::Random(_, s) if *s == stage))
-            .count();
-        ensure!(masks == 3, "missing {stage:?} opening masks");
-    }
+    check_opening_masks(&scheme)?;
     // prove_with_witness only reads public input indices from the ACIR.
     // Keep the compiled R1CS and all witness builders, drop the source gates.
     scheme.program.functions[0].opcodes = Vec::new();
     Ok(scheme)
+}
+
+// ProveKit publishes three evaluation hints per commitment. Check the actual
+// compiled gates from add_opening_mask_gates as well as their random builders.
+fn check_opening_masks(scheme: &NoirProofScheme) -> Result<()> {
+    use provekit_common::witness::{WitnessBuilder, WitnessStage};
+    let split = &scheme.split_witness_builders;
+    let r1cs = &scheme.r1cs;
+    let w1 = scheme.whir_for_witness.w1_size;
+    let first = r1cs
+        .num_constraints()
+        .checked_sub(6)
+        .ok_or_eyre("missing mask rows")?;
+    ensure!(
+        scheme.whir_for_witness.num_challenges > 0,
+        "missing range-check challenge"
+    );
+    let one = FieldElement::from(1u32);
+    let two = FieldElement::from(2u32);
+    for (stage, plan, columns, row) in [
+        (
+            WitnessStage::W1,
+            &split.w1_layers,
+            r1cs.num_public_inputs + 1..w1,
+            first,
+        ),
+        (
+            WitnessStage::W2,
+            &split.w2_layers,
+            w1..r1cs.num_witnesses(),
+            first + 3,
+        ),
+    ] {
+        let mut masks = plan
+            .layers
+            .iter()
+            .flat_map(|l| &l.witness_builders)
+            .filter_map(|w| match w {
+                WitnessBuilder::Random(i, s) if *s == stage => Some(*i),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        masks.sort_unstable();
+        let [a, b, c] = masks[..] else {
+            eyre::bail!("missing {stage:?} opening masks")
+        };
+        ensure!(
+            a < b && b < c && columns.contains(&a) && columns.contains(&c),
+            "invalid {stage:?} mask columns"
+        );
+        let gates = [
+            [(a, one), (0, one), (a, one)],
+            [(0, one), (b, one), (b, one)],
+            [(c, one), (0, two), (c, two)],
+        ];
+        for (i, [left, right, out]) in gates.into_iter().enumerate() {
+            ensure!(
+                r1cs.a().iter_row(row + i).eq([left])
+                    && r1cs.b().iter_row(row + i).eq([right])
+                    && r1cs.c().iter_row(row + i).eq([out]),
+                "unexpected {stage:?} opening mask gate {i}"
+            );
+        }
+    }
+    Ok(())
 }
 
 // Hash the constraints and public IDs, never the assignments. Reject a recording
@@ -178,6 +224,7 @@ fn prove_with(
     // Reject missing or substituted keys before starting the expensive root proof.
     read_key(&dir.join("wrapper.pkv"), VERIFIER)?;
     let scheme = load(&dir.join("wrapper.nps"), SCHEME)?;
+    check_opening_masks(&scheme)?;
     let root = get_root()?;
     let after = root.output_root();
     let (_, witness) = record(root)?;
@@ -209,6 +256,14 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "requires setup in target/keys"]
+    fn pinned_opening_masks() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/keys");
+        let scheme = load(&dir.join("wrapper.nps"), SCHEME)?;
+        check_opening_masks(&scheme)
+    }
+
+    #[test]
     #[ignore = "requires setup in target/keys and a full-size proof"]
     fn wrap_example() -> Result<()> {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/keys");
@@ -237,6 +292,10 @@ mod tests {
         b.assigned_instances[0].push(sum);
         let (c, map) = export::export(b)?;
         let scheme = compile(c)?;
+        let mut changed = scheme.clone();
+        // All six random builders are still present but a mask row has moved.
+        changed.r1cs.add_constraint(&[], &[], &[]);
+        assert!(check_opening_masks(&changed).is_err());
         let verifier = Verifier::from_noir_proof_scheme(scheme.clone());
         let prover = Prover::from_noir_proof_scheme(scheme);
         let mut proof = prover
@@ -244,9 +303,20 @@ mod tests {
             .prove_with_witness(map.clone())
             .map_err(Report::msg)?;
         let other = prover.prove_with_witness(map).map_err(Report::msg)?;
-        assert_ne!(proof, other);
+        assert_eq!(proof.public_inputs, other.public_inputs);
+        assert_ne!(
+            proof.whir_r1cs_proof.narg_string,
+            other.whir_r1cs_proof.narg_string
+        );
+        assert_ne!(proof.whir_r1cs_proof.hints, other.whir_r1cs_proof.hints);
         verifier.clone().verify(&proof).map_err(Report::msg)?;
         verifier.clone().verify(&other).map_err(Report::msg)?;
+        let mut extra = proof.clone();
+        extra.whir_r1cs_proof.hints.push(0);
+        assert!(verifier.clone().verify(&extra).is_err());
+        let mut extra = proof.clone();
+        extra.whir_r1cs_proof.narg_string.push(0);
+        assert!(verifier.clone().verify(&extra).is_err());
         proof.public_inputs.0[0] += FieldElement::from(1u32);
         assert!(verifier.clone().verify(&proof).is_err());
         Ok(())
