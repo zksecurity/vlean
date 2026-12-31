@@ -269,7 +269,8 @@ impl JoinProver for JoinKey {
     fn prove_ctx(&self, ctx: ProvingContext<PB>) -> Result<Proof<SC>> {
         let pk = self.proving_key();
         let engine = crate::ProvingEngine::new(pk.params.clone());
-        crate::prove_main(&engine, &engine.device().transport_pk_to_device(pk), ctx)
+        engine
+            .prove(&engine.device().transport_pk_to_device(pk), ctx)
             .map_err(|e| eyre::eyre!("join STARK: {e:?}"))
     }
 }
