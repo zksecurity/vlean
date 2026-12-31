@@ -81,12 +81,13 @@ pub struct EntryRow<T> {
     pub universes: T,
     pub name: D<T>,
     pub ty: D<T>,
-    pub info: D<T>,
     /// The states of the address hash, of which the last is the address.
     pub address: [D<T>; 3],
+    /// The states of the info hash, of which the last is the info.
+    pub info: [D<T>; 2],
     /// The states of the core hash after the address and the info.
     pub core: [D<T>; 2],
-    /// The axioms that the theorem uses, and those that the claim permits.
+    /// The axioms of the child's leaf, and those of the wider one.
     pub bits: [[T; AXIOMS]; 2],
     /// For both: the axiom set, the core and the leaf.
     pub leaves: [[D<T>; 3]; 2],
@@ -271,22 +272,31 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for EntryAir {
         let row = main.row_slice(0).unwrap();
         let row: &EntryRow<AB::Var> = (*row).borrow();
         b.assert_bool(row.on);
-        let [exact, permitted] = row.bits;
+        let [incoming, permitted] = row.bits;
         for k in 0..AXIOMS {
-            b.assert_bool(exact[k]);
+            b.assert_bool(incoming[k]);
             b.assert_bool(permitted[k]);
-            b.assert_zero(exact[k] * (AB::Expr::ONE - permitted[k]));
+            b.assert_zero(incoming[k] * (AB::Expr::ONE - permitted[k]));
         }
 
-        // Only theorems are widened. The tag is in the header of the address.
-        let header: D<AB::Expr> = from_fn(|i| match i {
-            0 => AB::Expr::from_u32(tag::ADDR_THM),
-            1 => row.universes.into(),
-            _ => AB::Expr::ZERO,
-        });
+        // Only theorems are widened. The tags are in the headers of the address and the info, which
+        // have the same universes and type.
+        let header = |tag: u32| -> D<AB::Expr> {
+            from_fn(|i| match i {
+                0 => AB::Expr::from_u32(tag),
+                1 => row.universes.into(),
+                _ => AB::Expr::ZERO,
+            })
+        };
+        let zero = || from_fn(|_| AB::Expr::ZERO);
+        let [start, info] = row.info;
+        self.buses
+            .hash(b, zero(), header(tag::INFO_THM), digest(start), row.on);
+        self.buses
+            .hash(b, digest(start), digest(row.ty), digest(info), row.on);
         let [start, named, address] = row.address;
-        let zero = from_fn(|_| AB::Expr::ZERO);
-        self.buses.hash(b, zero, header, digest(start), row.on);
+        self.buses
+            .hash(b, zero(), header(tag::ADDR_THM), digest(start), row.on);
         self.buses
             .hash(b, digest(start), digest(row.name), digest(named), row.on);
         self.buses
@@ -301,7 +311,7 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for EntryAir {
             row.on,
         );
         self.buses
-            .hash(b, digest(first), digest(row.info), digest(second), row.on);
+            .hash(b, digest(first), digest(info), digest(second), row.on);
         for (bits, [set, core, leaf]) in row.bits.into_iter().zip(row.leaves) {
             for (j, limb) in set.into_iter().enumerate() {
                 let mut value = AB::Expr::ZERO;

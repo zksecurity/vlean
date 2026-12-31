@@ -401,7 +401,9 @@ pub fn prove_zk_whir(
                 intermediate_round_openings.push(Vec::with_capacity(t_r));
             }
 
-            let indices: Vec<usize> = (0..t_r).map(|_| transcript.sample_bits(query_bits)).collect();
+            let indices: Vec<usize> = (0..t_r)
+                .map(|_| transcript.sample_bits(query_bits))
+                .collect();
             for index in indices {
                 let zi_root = omega.exp_u64(index as u64);
                 let zi = zi_root.exp_power_of_2(k_whir);
@@ -551,8 +553,9 @@ pub fn prove_zk_whir(
             let base_pow_witness = grind_pow(transcript, params.base_pow_bits);
 
             let src_tree = prev_ef_tree.as_ref().unwrap();
-            let src_positions: Vec<usize> =
-                (0..t_r).map(|_| transcript.sample_bits(log_final_dom)).collect();
+            let src_positions: Vec<usize> = (0..t_r)
+                .map(|_| transcript.sample_bits(log_final_dom))
+                .collect();
             let mut source_openings = Vec::with_capacity(t_r);
             let mut fresh_main_openings = Vec::with_capacity(t_r);
             for idx in src_positions {

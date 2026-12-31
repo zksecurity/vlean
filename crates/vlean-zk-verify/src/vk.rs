@@ -75,7 +75,10 @@ impl ZkVerifyingKey {
         ensure!(p.k_whir >= 1 && p.k_whir <= 8, "invalid k_whir");
         ensure!(p.log_final >= 1 && p.log_final <= 20, "invalid log_final");
         ensure!(p.n_max >= 1 && p.n_max <= p.m_stack, "invalid n_max");
-        ensure!(p.max_rg_deg >= 1 && p.max_rg_deg <= 16, "invalid max_rg_deg");
+        ensure!(
+            p.max_rg_deg >= 1 && p.max_rg_deg <= 16,
+            "invalid max_rg_deg"
+        );
         ensure!(
             p.logup_pow_bits < 27
                 && p.mu_pow_bits < 27
@@ -159,7 +162,10 @@ impl ZkVerifyingKey {
             for (nid, node) in a.nodes.iter().enumerate() {
                 match *node {
                     DagNode::Main { part, is_next, col } => {
-                        ensure!(!is_next || a.need_rot, "AIR {i} rotation node without need_rot");
+                        ensure!(
+                            !is_next || a.need_rot,
+                            "AIR {i} rotation node without need_rot"
+                        );
                         if part < num_cached_parts {
                             ensure!(col < total_cached, "AIR {i} cached col OOB");
                         } else {
@@ -170,7 +176,9 @@ impl ZkVerifyingKey {
                         }
                     }
                     DagNode::Public(pi) => ensure!(pi < a.num_public_values, "AIR {i} public OOB"),
-                    DagNode::Const(c) => ensure!(c < BABYBEAR_MODULUS, "AIR {i} non-canonical const"),
+                    DagNode::Const(c) => {
+                        ensure!(c < BABYBEAR_MODULUS, "AIR {i} non-canonical const")
+                    }
                     DagNode::Add(x, y) | DagNode::Sub(x, y) | DagNode::Mul(x, y) => {
                         ensure!(x < nid && y < nid, "AIR {i} non-topological DAG edge");
                     }
@@ -196,7 +204,10 @@ impl ZkVerifyingKey {
                     "AIR {i} bad LogUp group size"
                 );
                 for &ii in &g.interaction_indices {
-                    ensure!(ii < a.interactions.len() && !covered[ii], "AIR {i} bad LogUp group");
+                    ensure!(
+                        ii < a.interactions.len() && !covered[ii],
+                        "AIR {i} bad LogUp group"
+                    );
                     covered[ii] = true;
                 }
             }
@@ -205,7 +216,10 @@ impl ZkVerifyingKey {
                 "AIR {i} uncovered interaction"
             );
         }
-        ensure!(max_log_h == p.n_max, "n_max mismatch with max AIR log_height");
+        ensure!(
+            max_log_h == p.n_max,
+            "n_max mismatch with max AIR log_height"
+        );
 
         // Validate stacked layouts against AIR column counts, canonical ordering, and non-overlap.
         let check_layout = |layout: &StackedLayoutDesc, expected_widths: &[usize]| -> Result<()> {

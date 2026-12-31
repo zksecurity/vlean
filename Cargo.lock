@@ -2814,6 +2814,7 @@ dependencies = [
  "vlean-refcheck",
  "vlean-trace",
  "vlean-verify",
+ "vlean-z0",
  "zstd",
 ]
 
@@ -2821,6 +2822,7 @@ dependencies = [
 name = "vlean-prove"
 version = "0.0.0"
 dependencies = [
+ "bincode",
  "eyre",
  "openvm-continuations",
  "openvm-cpu-backend",
@@ -2897,6 +2899,7 @@ name = "vlean-verify"
 version = "0.0.0"
 dependencies = [
  "base64",
+ "bincode",
  "eyre",
  "openvm-stark-backend",
  "p3-field",
@@ -2910,6 +2913,7 @@ dependencies = [
  "vlean-import",
  "vlean-join",
  "vlean-trace",
+ "vlean-zk-verify",
 ]
 
 [[package]]
@@ -2918,18 +2922,17 @@ version = "0.0.0"
 dependencies = [
  "eyre",
  "openvm-continuations",
- "openvm-cpu-backend",
  "openvm-recursion-circuit",
  "openvm-recursion-circuit-derive",
  "openvm-stark-backend",
  "p3-air",
  "p3-field",
  "p3-matrix",
- "serde",
  "vlean-circuit",
  "vlean-hash",
  "vlean-join",
  "vlean-link",
+ "vlean-zk-prove",
 ]
 
 [[package]]

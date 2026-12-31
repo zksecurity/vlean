@@ -1,12 +1,16 @@
-//! Seal claims and prove theorems that rest on them. The proofs of these claims are in the clear.
-#![cfg(feature = "clear-release")]
+//! Seal claims and prove theorems that rest on them, with either release for tests.
+#![cfg(any(feature = "clear-release", feature = "draft-release"))]
 mod support;
 use eyre::{ensure, OptionExt, Result};
 use std::{fs, path::Path, process::Command};
 use vlean_verify::{
-    bundle::{AxiomSet, Bundle, Node, Statement},
-    release::clear,
+    bundle::Bundle,
     wire::{Document, Hex},
+};
+#[cfg(not(feature = "draft-release"))]
+use vlean_verify::{
+    bundle::{AxiomSet, Node, Statement},
+    release::clear,
     Verifier,
 };
 
@@ -185,11 +189,14 @@ fn sealed_claims_carry_the_claims_they_rest_on() -> Result<()> {
             ),
             "Result: rejected",
         )?;
-        tampered(&Bundle::load(&dir.join("shared.vclaim"))?)
+        #[cfg(not(feature = "draft-release"))]
+        tampered(&Bundle::load(&dir.join("shared.vclaim"))?)?;
+        Ok(())
     })
 }
 
 /// Changes of a node that its proof does not cover.
+#[cfg(not(feature = "draft-release"))]
 fn tampered(bundle: &Bundle) -> Result<()> {
     let verifier = Verifier::local()?;
     let node = bundle.claim();

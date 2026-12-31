@@ -24,6 +24,7 @@ eyre.workspace = true
 rustc-hash.workspace = true
 
 [dev-dependencies]
+bincode = "=1.3.3"
 vlean-verify = { path = "../vlean-verify" }
 serde.workspace = true
 serde_json.workspace = true

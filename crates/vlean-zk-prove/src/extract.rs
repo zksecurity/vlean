@@ -91,8 +91,9 @@ pub fn extract_air_vk(
         cached_widths.len()
     );
     if cached_widths.len() == 1 {
-        let cm = cached_mat
-            .ok_or_else(|| eyre::eyre!("AIR {air_id} requires a cached matrix in Circuit::cached"))?;
+        let cm = cached_mat.ok_or_else(|| {
+            eyre::eyre!("AIR {air_id} requires a cached matrix in Circuit::cached")
+        })?;
         ensure!(
             cm.width == cached_widths[0] && cm.values.len() == live_height * cached_widths[0],
             "AIR {air_id}: cached matrix shape mismatch"

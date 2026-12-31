@@ -174,9 +174,7 @@ mod tests {
 
     #[test]
     fn test_duplex_transcript_matches_stark_backend() {
-        use openvm_stark_backend::transcript::{
-            duplex_sponge::DuplexSponge, FiatShamirTranscript,
-        };
+        use openvm_stark_backend::transcript::{duplex_sponge::DuplexSponge, FiatShamirTranscript};
         use p3_baby_bear::default_babybear_poseidon2_16;
         use vlean_zk_verify::transcript::{DuplexTranscript, EF};
 
@@ -189,7 +187,10 @@ mod tests {
             FiatShamirTranscript::<SC>::observe(&mut theirs, v);
         }
         for _ in 0..11 {
-            assert_eq!(ours.sample(), FiatShamirTranscript::<SC>::sample(&mut theirs));
+            assert_eq!(
+                ours.sample(),
+                FiatShamirTranscript::<SC>::sample(&mut theirs)
+            );
         }
         let e = EF::from_basis_coefficients_slice(&[
             F::from_u32(7),
@@ -217,7 +218,10 @@ mod tests {
             ours.check_witness(4, w),
             FiatShamirTranscript::<SC>::check_witness(&mut theirs, 4, w)
         );
-        assert_eq!(ours.sample(), FiatShamirTranscript::<SC>::sample(&mut theirs));
+        assert_eq!(
+            ours.sample(),
+            FiatShamirTranscript::<SC>::sample(&mut theirs)
+        );
     }
 
     #[test]
@@ -363,11 +367,7 @@ mod tests {
 
         let good_ctx = ProvingContext::new(vec![(
             0,
-            AirProvingContext::new(
-                vec![],
-                RowMajorMatrix::new(cached_vals.clone(), 1),
-                vec![],
-            ),
+            AirProvingContext::new(vec![], RowMajorMatrix::new(cached_vals.clone(), 1), vec![]),
         )]);
         let proof = ZkSwirlEngine::prove(&pk, good_ctx).expect("prove reuse");
         ZkSwirlEngine::verify(&vk, &[vec![]], &proof).expect("verify reuse");
@@ -377,11 +377,7 @@ mod tests {
         overflow_vals[80] = F::from_u32(42);
         let bad_ctx = ProvingContext::new(vec![(
             0,
-            AirProvingContext::new(
-                vec![],
-                RowMajorMatrix::new(overflow_vals, 1),
-                vec![],
-            ),
+            AirProvingContext::new(vec![], RowMajorMatrix::new(overflow_vals, 1), vec![]),
         )]);
         assert!(
             ZkSwirlEngine::prove(&pk, bad_ctx).is_err(),
