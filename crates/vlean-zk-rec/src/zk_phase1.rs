@@ -25,7 +25,7 @@ use vlean_zk_verify::transcript::{D_EF, EF, F};
 
 use crate::{
     assert_ext_eq, ef_to_array,
-    eq_eval::EqPolyResultBus,
+    eq_eval::{EqPolyResultBus, VEC_R, VEC_XI},
     ext_add, ext_mul, ext_scale, ext_sub,
     logup_group::{LogUpAirOutputBus, LogUpInteractionInputBus},
     schedule_dag::{
@@ -766,11 +766,15 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkAirClaimFoldAir {
         self.logup_out_bus.0.receive(builder, lm, l.is_last_in_air);
 
         // 4. Receive eq_r from EqPolyAir on is_last_in_air
-        let mut eqm = Vec::with_capacity(5 + 2 * D_EF);
+        let mut eqm = Vec::with_capacity(9 + 2 * D_EF);
         eqm.push(l.proof_idx.into());
         eqm.push(AB::Expr::from_usize(EQ_TAG_ZEROCHECK));
         eqm.push(l.sidx.into());
         eqm.push(l.log_h.into());
+        eqm.push(AB::Expr::ZERO);
+        eqm.push(AB::Expr::from_usize(VEC_XI));
+        eqm.push(AB::Expr::from_usize(VEC_R));
+        eqm.push(AB::Expr::ZERO);
         eqm.push(AB::Expr::ZERO);
         eqm.extend(l.eq_r.map(Into::into));
         eqm.extend(l.rot_r_unused.map(Into::into));

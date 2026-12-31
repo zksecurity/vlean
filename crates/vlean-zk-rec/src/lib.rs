@@ -2,6 +2,11 @@
 //! `openvm-stark-backend` and `vlean-zk-verify` without modifying upstream crates.
 
 #![forbid(unsafe_code)]
+#![allow(
+    clippy::needless_range_loop,
+    clippy::too_many_arguments,
+    clippy::type_complexity
+)]
 
 pub mod base_case_cov;
 pub mod base_case_spot;
@@ -15,11 +20,14 @@ pub mod primitives_gen;
 pub mod salted_merkle;
 pub mod schedule_dag;
 pub mod stacking_wrap;
+pub mod vlean_ops;
 pub mod whir_rounds;
 pub mod z_frame;
 pub mod zk_frame_builder;
+pub mod zk_header_openings;
 pub mod zk_phase1;
 pub mod zk_stacking_q;
+pub mod zk_whir_driver;
 
 use p3_field::{BasedVectorSpace, PrimeCharacteristicRing};
 use vlean_zk_verify::transcript::{D_EF, EF, F};
@@ -89,7 +97,10 @@ pub fn assert_ext_eq<AB: p3_air::AirBuilder>(
 mod bus_balance_tests {
     use std::sync::Arc;
 
-    use openvm_recursion_circuit::{bus::Poseidon2CompressBus, primitives::bus::RightShiftBus};
+    use openvm_recursion_circuit::{
+        bus::{Poseidon2CompressBus, TranscriptBus},
+        primitives::bus::RightShiftBus,
+    };
     use openvm_stark_backend::{
         air_builders::PartitionedAirBuilder,
         interaction::{BusIndex, InteractionBuilder},
@@ -110,7 +121,9 @@ mod bus_balance_tests {
     };
 
     use crate::{
-        base_case_cov::{generate_covector_trace, BaseCaseCovectorAir, CovectorStream},
+        base_case_cov::{
+            generate_covector_trace, BaseCaseCovectorAir, CovectorStartBus, CovectorStream,
+        },
         base_case_spot::{
             generate_spot_check_trace, BaseCaseSpotCheckAir, BaseCaseSpotResultBus,
             SpotCheckWitness,
@@ -255,11 +268,14 @@ mod bus_balance_tests {
         let (e_rows, e_salt, e_proof) = ef_tree.open(3);
         let e_digs: Vec<Digest> = e_rows.iter().map(|r| hasher.hash_slice(r)).collect();
 
+        // Include a full canonical sample with NONZERO HIGH BITS (`bit_src = (0x123 << 3) | 5`),
+        // testing that LeafSponge, SaltedMerkleVerify, and RightShift stay bit-for-bit balanced!
+        let high_bits_sample = (0x123usize << 3) | 5;
         let openings = vec![
             SaltedMerkleOpeningWitness {
                 proof_idx: 0,
                 query_idx: 0,
-                merkle_idx: 5,
+                merkle_idx: high_bits_sample,
                 desc: CommitmentDescriptor {
                     commit_major: 0,
                     commit_minor: 0,
@@ -273,7 +289,7 @@ mod bus_balance_tests {
                 merkle_proof: c_proof.clone(),
                 expected_root: coset_tree.root(),
             },
-            // Repeated query at identical merkle_idx=5 (distinct query_idx=3)
+            // Repeated query at identical low path bits (index 5) with distinct high bits & query_idx
             SaltedMerkleOpeningWitness {
                 proof_idx: 0,
                 query_idx: 3,
@@ -404,7 +420,7 @@ mod bus_balance_tests {
             let mut level = op.leaf_digests.clone();
             for _ in 0..k {
                 let mut next = Vec::with_capacity(level.len() / 2);
-                for pair in level.chunks_exact(2) {
+                for pair in level.as_chunks::<2>().0 {
                     let out = hasher.compress(pair[0], pair[1]);
                     let mut pm = Vec::with_capacity(24);
                     pm.extend(pair[0]);
@@ -583,6 +599,7 @@ mod bus_balance_tests {
         let coeff_trace = generate_blinded_coeff_trace(
             &[ProofBlindedPolys {
                 proof_idx: 0,
+                tidx_start: 100,
                 polys: vec![poly0_with_mults, poly1_with_mults],
             }],
             16,
@@ -616,12 +633,37 @@ mod bus_balance_tests {
         )
         .expect("spot trace");
 
-        let mut tx_recvs = Vec::new();
+        // Raw TranscriptBus supplies each EF limb of src_coeffs || mask_coeffs starting at tidx 100
+        let mut raw_tx_sends = Vec::new();
         for (seq, &c) in src_coeffs.iter().chain(mask_coeffs.iter()).enumerate() {
-            let mut m = vec![F::ZERO, F::from_usize(seq)];
-            m.extend(ef_to_array(c));
-            tx_recvs.push((-F::ONE, m));
+            let arr = ef_to_array(c);
+            for k in 0..D_EF {
+                raw_tx_sends.push((
+                    F::ONE,
+                    vec![
+                        F::ZERO,
+                        F::from_usize(100 + seq * D_EF + k),
+                        arr[k],
+                        F::ZERO,
+                    ],
+                ));
+            }
         }
+        // Summary BlindedTranscriptBus receives `(proof_idx=0, tidx_start=100, total_coeffs=12, num_polys=2)`
+        let tx_summary_recvs = vec![(
+            -F::ONE,
+            vec![
+                F::ZERO,
+                F::from_usize(100),
+                F::from_usize(src_coeffs.len() + mask_coeffs.len()),
+                F::from_usize(2),
+            ],
+        )];
+        // CovectorStartBus supplies stream header `(proof_idx=0, poly_id=1, start=0, len=3, init=scale, point=r_pt)`
+        let mut cov_start_msg = vec![F::ZERO, F::ONE, F::ZERO, F::from_usize(3)];
+        cov_start_msg.extend(ef_to_array(scale));
+        cov_start_msg.extend(ef_to_array(r_pt));
+        let cov_start_sends = vec![(F::ONE, cov_start_msg)];
         // Only source terms (poly_id == 0) need mirror sends; poly_id == 1 comes directly from BaseCaseCovectorAir!
         let mut term_sends = Vec::new();
         for (cidx, &cov) in w_final.iter().enumerate() {
@@ -657,9 +699,11 @@ mod bus_balance_tests {
             }),
             Arc::new(BlindedCoeffTableAir {
                 lookup_bus: BlindedCoeffLookupBus::new(2),
+                raw_transcript_bus: TranscriptBus::new(8),
                 transcript_bus: BlindedTranscriptBus::new(3),
             }),
             Arc::new(BaseCaseCovectorAir {
+                start_bus: CovectorStartBus::new(9),
                 term_bus: BaseCaseTargetTermBus::new(4),
             }),
             Arc::new(BaseCaseTargetAir {
@@ -683,9 +727,11 @@ mod bus_balance_tests {
                 bus: 1,
                 msg_len: 3 + 3 * D_EF,
             }),
+            Arc::new(BusMirrorAir { bus: 3, msg_len: 4 }),
+            Arc::new(BusMirrorAir { bus: 8, msg_len: 4 }),
             Arc::new(BusMirrorAir {
-                bus: 3,
-                msg_len: 2 + D_EF,
+                bus: 9,
+                msg_len: 4 + 2 * D_EF,
             }),
             Arc::new(BusMirrorAir {
                 bus: 4,
@@ -709,7 +755,9 @@ mod bus_balance_tests {
             mirror_matrix(4 + 2 * D_EF, &lg_in_sends, 8),
             mirror_matrix(3 + D_EF, &lg_fr_sends, 4),
             mirror_matrix(3 + 3 * D_EF, &lg_out_recvs, 4),
-            mirror_matrix(2 + D_EF, &tx_recvs, 16),
+            mirror_matrix(4, &tx_summary_recvs, 4),
+            mirror_matrix(4, &raw_tx_sends, 64),
+            mirror_matrix(4 + 2 * D_EF, &cov_start_sends, 4),
             mirror_matrix(3 + D_EF, &term_sends, 4),
             mirror_matrix(1 + 3 * D_EF, &target_recvs, 4),
             mirror_matrix(5 + 3 * D_EF, &spot_recvs, 4),

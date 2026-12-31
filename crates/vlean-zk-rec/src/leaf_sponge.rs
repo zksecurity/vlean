@@ -330,34 +330,41 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for LeafSpongeAir {
         mm.push(l.commit_minor.into());
         self.merkle_verify_bus.0.send(builder, mm, l.is_last);
 
+        // Require commit_major == 0 whenever round-0 mu-batching is enabled
+        builder.when(l.is_mu_batch).assert_zero(l.commit_major);
+
         // 3. Emit round-0 mu-batched leaf contribution on is_last * is_mu_batch
-        let mut bm = Vec::with_capacity(4 + 2 * D_EF);
+        let mut bm = Vec::with_capacity(5 + 3 * D_EF);
         bm.push(l.proof_idx.into());
         bm.push(l.query_idx.into());
+        bm.push(l.merkle_idx_bit_src.into());
         bm.push(l.commit_minor.into());
         bm.push(l.coset_row.into());
+        bm.extend(l.mu.map(Into::into));
         bm.extend(l.mu_start_pow.map(Into::into));
         bm.extend(l.mu_acc.map(Into::into));
         self.mu_batch_bus
             .0
             .send(builder, bm, l.is_last * l.is_mu_batch);
 
-        // 4. Emit EF values on non-initial/BaseCase leaf rows
-        let mut ef0_msg = Vec::with_capacity(6 + D_EF);
+        // 4. Emit EF values on non-initial/BaseCase leaf rows (bound to exact sampled merkle_idx_bit_src)
+        let mut ef0_msg = Vec::with_capacity(7 + D_EF);
         ef0_msg.push(l.proof_idx.into());
         ef0_msg.push(l.commit_major.into());
         ef0_msg.push(l.commit_minor.into());
         ef0_msg.push(l.query_idx.into());
+        ef0_msg.push(l.merkle_idx_bit_src.into());
         ef0_msg.push(l.coset_row.into());
         ef0_msg.push(l.ef_idx.into());
         ef0_msg.extend(l.vals[0..D_EF].iter().map(|&x| x.into()));
         self.opened_ef_bus.0.send(builder, ef0_msg, l.emit_ef0);
 
-        let mut ef1_msg = Vec::with_capacity(6 + D_EF);
+        let mut ef1_msg = Vec::with_capacity(7 + D_EF);
         ef1_msg.push(l.proof_idx.into());
         ef1_msg.push(l.commit_major.into());
         ef1_msg.push(l.commit_minor.into());
         ef1_msg.push(l.query_idx.into());
+        ef1_msg.push(l.merkle_idx_bit_src.into());
         ef1_msg.push(l.coset_row.into());
         ef1_msg.push(l.ef_idx + AB::Expr::ONE);
         ef1_msg.extend(l.vals[D_EF..2 * D_EF].iter().map(|&x| x.into()));

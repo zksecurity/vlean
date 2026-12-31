@@ -9,6 +9,7 @@
 use core::borrow::Borrow;
 
 use eyre::{ensure, Result};
+use openvm_recursion_circuit::bus::{TranscriptBus, TranscriptBusMessage};
 use openvm_recursion_circuit_derive::AlignedBorrow;
 use openvm_stark_backend::{
     interaction::{BusIndex, InteractionBuilder, PermutationCheckBus},
@@ -21,7 +22,8 @@ use vlean_zk_verify::transcript::{D_EF, EF, F};
 
 use crate::{base_case_target::BlindedCoeffLookupBus, ef_to_array};
 
-/// Bus emitting each observed `EF` blinded coefficient in exact transcript order.
+/// Bus emitting end-of-proof summary `(proof_idx, tidx_start, total_coeffs, num_polys)` once all
+/// blinded coefficients have been consumed directly from `TranscriptBus`.
 #[derive(Clone, Copy, Debug)]
 pub struct BlindedTranscriptBus(pub PermutationCheckBus);
 
@@ -40,7 +42,11 @@ pub struct BlindedCoeffTableCols<T> {
     pub coeff_idx: T,
     /// Monotonic sequential index across all blinded coefficients of `proof_idx`.
     pub seq_idx: T,
+    /// Transcript offset at this coefficient (`tidx_start + 4 * seq_idx`) and carried `tidx_start`.
+    pub tidx: T,
+    pub tidx_start: T,
     pub is_first_in_proof: T,
+    pub is_last_in_proof: T,
     pub is_first_in_poly: T,
     pub is_cont_proof: T,
     pub is_cont_poly: T,
@@ -52,6 +58,7 @@ pub struct BlindedCoeffTableCols<T> {
 #[derive(Clone, Debug)]
 pub struct BlindedCoeffTableAir {
     pub lookup_bus: BlindedCoeffLookupBus,
+    pub raw_transcript_bus: TranscriptBus,
     pub transcript_bus: BlindedTranscriptBus,
 }
 
@@ -77,6 +84,7 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BlindedCoeffTableAi
         for bit in [
             l.is_valid,
             l.is_first_in_proof,
+            l.is_last_in_proof,
             l.is_first_in_poly,
             l.is_cont_proof,
             l.is_cont_poly,
@@ -94,19 +102,27 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BlindedCoeffTableAi
         builder.when_first_row().assert_zero(l.is_cont_proof);
         builder.when_first_row().assert_zero(l.is_cont_poly);
         builder.when(l.is_first_in_proof).assert_one(l.is_valid);
+        builder.when(l.is_last_in_proof).assert_one(l.is_valid);
         builder
             .when(l.is_first_in_proof)
             .assert_one(l.is_first_in_poly);
         builder.when(l.is_first_in_proof).assert_zero(l.poly_id);
         builder.when(l.is_first_in_proof).assert_zero(l.seq_idx);
+        builder
+            .when(l.is_first_in_proof)
+            .assert_eq(l.tidx, l.tidx_start);
         builder.when(l.is_first_in_poly).assert_one(l.is_valid);
         builder.when(l.is_first_in_poly).assert_zero(l.coeff_idx);
 
-        // Continuing same proof: sequential seq_idx and monotonic poly_id (+0 within poly, +1 on new poly)
+        // Continuing same proof: sequential seq_idx, tidx + 4, and monotonic poly_id
         builder
             .when_transition()
             .when(n.is_cont_proof)
             .assert_one(l.is_valid);
+        builder
+            .when_transition()
+            .when(n.is_cont_proof)
+            .assert_zero(l.is_last_in_proof);
         builder
             .when_transition()
             .when(n.is_cont_proof)
@@ -115,6 +131,14 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BlindedCoeffTableAi
             .when_transition()
             .when(n.is_cont_proof)
             .assert_eq(n.seq_idx, l.seq_idx + AB::Expr::ONE);
+        builder
+            .when_transition()
+            .when(n.is_cont_proof)
+            .assert_eq(n.tidx, l.tidx + AB::Expr::from_usize(D_EF));
+        builder
+            .when_transition()
+            .when(n.is_cont_proof)
+            .assert_eq(n.tidx_start, l.tidx_start);
         builder
             .when_transition()
             .when(n.is_cont_poly)
@@ -128,6 +152,28 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BlindedCoeffTableAi
             .when_transition()
             .when(new_poly_same_proof)
             .assert_eq(n.poly_id, l.poly_id + AB::Expr::ONE);
+        builder
+            .when_transition()
+            .when(l.is_valid - n.is_cont_proof)
+            .assert_one(l.is_last_in_proof);
+        builder
+            .when_last_row()
+            .when(l.is_valid)
+            .assert_one(l.is_last_in_proof);
+
+        // Consume all 4 limbs directly from TranscriptBus on every valid row
+        for k in 0..D_EF {
+            self.raw_transcript_bus.receive(
+                builder,
+                l.proof_idx,
+                TranscriptBusMessage {
+                    tidx: l.tidx + AB::Expr::from_usize(k),
+                    value: l.val[k].into(),
+                    is_sample: AB::Expr::ZERO,
+                },
+                l.is_valid,
+            );
+        }
 
         // Serve lookup keys to BaseCaseTargetAir + BaseCaseSpotCheckAir
         let mut lmsg = Vec::with_capacity(3 + D_EF);
@@ -139,12 +185,17 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BlindedCoeffTableAi
             .0
             .add_key_with_lookups(builder, lmsg, l.num_lookups);
 
-        // Emit observed coefficient in exact sequential transcript order
-        let mut tmsg = Vec::with_capacity(2 + D_EF);
-        tmsg.push(l.proof_idx.into());
-        tmsg.push(l.seq_idx.into());
-        tmsg.extend(l.val.map(Into::into));
-        self.transcript_bus.0.send(builder, tmsg, l.is_valid);
+        // Emit one end-of-proof summary `(proof_idx, tidx_start, total_coeffs, num_polys)`
+        self.transcript_bus.0.send(
+            builder,
+            [
+                l.proof_idx.into(),
+                l.tidx_start.into(),
+                l.seq_idx + AB::Expr::ONE,
+                l.poly_id + AB::Expr::ONE,
+            ],
+            l.is_last_in_proof,
+        );
     }
 }
 
@@ -153,6 +204,7 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BlindedCoeffTableAi
 #[derive(Clone, Debug)]
 pub struct ProofBlindedPolys {
     pub proof_idx: usize,
+    pub tidx_start: usize,
     pub polys: Vec<Vec<(EF, usize)>>,
 }
 
@@ -167,11 +219,13 @@ pub fn generate_blinded_coeff_trace(
             "proof {} has no blinded polys",
             p.proof_idx
         );
+        let total_coeffs: usize = p.polys.iter().map(Vec::len).sum();
         let mut seq = 0usize;
         for (poly_id, poly) in p.polys.iter().enumerate() {
             ensure!(!poly.is_empty(), "empty blinded poly {poly_id}");
             for (coeff_idx, &(val, mult)) in poly.iter().enumerate() {
                 let first_proof = seq == 0;
+                let last_proof = seq + 1 == total_coeffs;
                 let first_poly = coeff_idx == 0;
                 rows.push(BlindedCoeffTableCols {
                     is_valid: F::ONE,
@@ -179,7 +233,10 @@ pub fn generate_blinded_coeff_trace(
                     poly_id: F::from_usize(poly_id),
                     coeff_idx: F::from_usize(coeff_idx),
                     seq_idx: F::from_usize(seq),
+                    tidx: F::from_usize(p.tidx_start + D_EF * seq),
+                    tidx_start: F::from_usize(p.tidx_start),
                     is_first_in_proof: F::from_bool(first_proof),
+                    is_last_in_proof: F::from_bool(last_proof),
                     is_first_in_poly: F::from_bool(first_poly),
                     is_cont_proof: F::from_bool(!first_proof),
                     is_cont_poly: F::from_bool(!first_poly),
@@ -202,7 +259,10 @@ pub fn generate_blinded_coeff_trace(
             r.poly_id,
             r.coeff_idx,
             r.seq_idx,
+            r.tidx,
+            r.tidx_start,
             r.is_first_in_proof,
+            r.is_last_in_proof,
             r.is_first_in_poly,
             r.is_cont_proof,
             r.is_cont_poly,

@@ -11,7 +11,7 @@ use eyre::{ensure, Result};
 use openvm_recursion_circuit::bus::{TranscriptBus, TranscriptBusMessage};
 use openvm_recursion_circuit_derive::AlignedBorrow;
 use openvm_stark_backend::{
-    interaction::{BusIndex, InteractionBuilder, PermutationCheckBus},
+    interaction::{BusIndex, InteractionBuilder, LookupBus, PermutationCheckBus},
     BaseAirWithPublicValues, PartitionedBaseAir,
 };
 use p3_air::{Air, AirBuilder, BaseAir};
@@ -22,7 +22,11 @@ use vlean_zk_verify::{
     transcript::{D_EF, EF, F},
 };
 
-use crate::{assert_ext_eq, ef_to_array, ext_add, ext_mul, ext_scale, ext_sub};
+use crate::{
+    assert_ext_eq, ef_to_array,
+    eq_eval::{ChallengeVecLookupBus, VEC_U},
+    ext_add, ext_mul, ext_scale, ext_sub,
+};
 
 #[derive(Clone, Copy, Debug)]
 pub struct StackingEndBus(pub PermutationCheckBus);
@@ -45,6 +49,8 @@ pub struct StackingMaskedSumcheckCols<T> {
     /// Transcript offset at start of this round, and carried start offset for the proof.
     pub tidx: T,
     pub tidx_start: T,
+    /// Multiplicity of `(proof_idx, VEC_U, round_idx, u_j)` served on `ChallengeVecLookupBus`.
+    pub u_num_lookups: T,
 
     pub cur_sum: [T; D_EF],
     pub next_sum: [T; D_EF],
@@ -71,6 +77,7 @@ pub struct StackingMaskedSumcheckCols<T> {
 #[derive(Clone, Debug)]
 pub struct StackingMaskedSumcheckAir {
     pub transcript_bus: TranscriptBus,
+    pub challenge_bus: ChallengeVecLookupBus,
     pub end_bus: StackingEndBus,
 }
 
@@ -266,6 +273,19 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for StackingMaskedSumch
             );
         }
 
+        builder
+            .when(AB::Expr::ONE - l.is_valid)
+            .assert_zero(l.u_num_lookups);
+
+        let mut ucm = Vec::with_capacity(3 + D_EF);
+        ucm.push(l.proof_idx.into());
+        ucm.push(AB::Expr::from_usize(VEC_U));
+        ucm.push(l.round_idx.into());
+        ucm.extend(l.u_j.map(Into::into));
+        self.challenge_bus
+            .0
+            .add_key_with_lookups(builder, ucm, l.u_num_lookups);
+
         let mut msg = Vec::with_capacity(3 + 5 * D_EF);
         msg.push(l.proof_idx.into());
         msg.push(l.tidx_start.into());
@@ -279,12 +299,14 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for StackingMaskedSumch
     }
 }
 
+/// Lookup bus serving `(proof_idx, n_bits, h_eff, wrap_delta[4])` directly from `EqWrapBaseAir`
+/// to `ZkStackingQAir` (with multiplicity `num_lookups` on `is_last`).
 #[derive(Clone, Copy, Debug)]
-pub struct EqWrapDeltaBus(pub PermutationCheckBus);
+pub struct EqWrapDeltaBus(pub LookupBus);
 
 impl EqWrapDeltaBus {
     pub fn new(bus_index: BusIndex) -> Self {
-        Self(PermutationCheckBus::new(bus_index))
+        Self(LookupBus::new(bus_index))
     }
 }
 
@@ -298,6 +320,8 @@ pub struct EqWrapBaseCols<T> {
     pub is_first: T,
     pub is_last: T,
     pub is_cont: T,
+    /// Lookup multiplicity served on `EqWrapDeltaBus` (forced `0` whenever `is_last == 0`).
+    pub num_lookups: T,
     /// Bit `bit_idx` of `h_eff` (`0` or `1`), plus running reconstructed `h_eff_acc` and `pow2 = 2^bit_idx`.
     pub h_eff_bit: T,
     pub pow2: T,
@@ -315,6 +339,7 @@ pub struct EqWrapBaseCols<T> {
 /// Computes `wrap_delta = eq(u[..n], bits(h_eff)) - eq(u[..n], 0)` for `W_wrap` in `n` rows.
 #[derive(Clone, Debug)]
 pub struct EqWrapBaseAir {
+    pub challenge_bus: ChallengeVecLookupBus,
     pub delta_bus: EqWrapDeltaBus,
 }
 
@@ -452,77 +477,104 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for EqWrapBaseAir {
             .when_last_row()
             .when(l.is_valid)
             .assert_one(l.is_last);
+        builder
+            .when(AB::Expr::ONE - l.is_last)
+            .assert_zero(l.num_lookups);
+
+        // Bind u_bit directly to StackingMaskedSumcheckAir's u[bit_idx] on ChallengeVecLookupBus
+        let mut um = Vec::with_capacity(3 + D_EF);
+        um.push(l.proof_idx.into());
+        um.push(AB::Expr::from_usize(VEC_U));
+        um.push(l.bit_idx.into());
+        um.extend(l.u_bit.map(Into::into));
+        self.challenge_bus.0.lookup_key(builder, um, l.is_valid);
 
         let mut msg = Vec::with_capacity(3 + D_EF);
         msg.push(l.proof_idx.into());
         msg.push(l.n_bits.into());
         msg.push(l.h_eff_acc.into());
         msg.extend(l.wrap_delta.map(Into::into));
-        self.delta_bus.0.send(builder, msg, l.is_last);
+        self.delta_bus
+            .0
+            .add_key_with_lookups(builder, msg, l.num_lookups);
     }
 }
 
-pub fn generate_stacking_sumcheck_trace(
-    proof_idx: usize,
-    tidx_start: usize,
-    eps_stack: EF,
-    raw_stack_target: EF,
-    stacking_mu_tilde: EF,
-    polys: &[[EF; 2]],
-    us: &[EF],
-    qw_at_u: EF,
-    min_height: usize,
-) -> Result<(RowMajorMatrix<F>, EF)> {
-    ensure!(
-        polys.len() == us.len() && !polys.is_empty(),
-        "m_stack mismatch"
-    );
-    ensure!(eps_stack != EF::ZERO, "degenerate eps_stack == 0");
-    let eps_inv = eps_stack.inverse();
-    let two_inv = F::TWO.inverse();
-    let m = polys.len();
-    let mut rows = Vec::with_capacity(m);
-    let mut cur_sum = eps_stack * raw_stack_target + stacking_mu_tilde;
-    let mut h_u_target = EF::ZERO;
+/// Witness for one proof's `m_stack`-round masked stacking sumcheck.
+#[derive(Clone, Debug)]
+pub struct StackingSumcheckWitness {
+    pub proof_idx: usize,
+    pub tidx_start: usize,
+    pub eps_stack: EF,
+    pub raw_stack_target: EF,
+    pub stacking_mu_tilde: EF,
+    pub polys: Vec<[EF; 2]>,
+    pub us: Vec<EF>,
+    /// Multiplicity of each `u[round]` served on `ChallengeVecLookupBus` (`len == us.len()`).
+    pub u_lookups: Vec<usize>,
+    pub qw_at_u: EF,
+}
 
-    for r in 0..m {
-        let [s1, s2] = polys[r];
-        let s0 = cur_sum - s1;
-        let c0 = s0;
-        let c2 = (s2 - s1.double() + s0) * two_inv;
-        let c1 = s1 - s0 - c2;
-        let u = us[r];
-        let next_sum = interpolate_quadratic_at_012(&[s0, s1, s2], u);
-        let is_last = r + 1 == m;
-        if is_last {
-            h_u_target = next_sum - eps_stack * qw_at_u;
+pub fn generate_stacking_sumcheck_trace(
+    witnesses: &[StackingSumcheckWitness],
+    min_height: usize,
+) -> Result<(RowMajorMatrix<F>, Vec<EF>)> {
+    let two_inv = F::TWO.inverse();
+    let mut rows = Vec::new();
+    let mut h_u_targets = Vec::with_capacity(witnesses.len());
+
+    for w in witnesses {
+        let m = w.polys.len();
+        ensure!(
+            m >= 1 && w.us.len() == m && w.u_lookups.len() == m,
+            "m_stack mismatch"
+        );
+        ensure!(w.eps_stack != EF::ZERO, "degenerate eps_stack == 0");
+        let eps_inv = w.eps_stack.inverse();
+        let mut cur_sum = w.eps_stack * w.raw_stack_target + w.stacking_mu_tilde;
+        let mut h_u_target = EF::ZERO;
+
+        for r in 0..m {
+            let [s1, s2] = w.polys[r];
+            let s0 = cur_sum - s1;
+            let c0 = s0;
+            let c2 = (s2 - s1.double() + s0) * two_inv;
+            let c1 = s1 - s0 - c2;
+            let u = w.us[r];
+            let next_sum = interpolate_quadratic_at_012(&[s0, s1, s2], u);
+            let is_last = r + 1 == m;
+            if is_last {
+                h_u_target = next_sum - w.eps_stack * w.qw_at_u;
+            }
+            rows.push(StackingMaskedSumcheckCols {
+                is_valid: F::ONE,
+                proof_idx: F::from_usize(w.proof_idx),
+                round_idx: F::from_usize(r),
+                is_first: F::from_bool(r == 0),
+                is_last: F::from_bool(is_last),
+                is_cont: F::from_bool(r > 0),
+                tidx: F::from_usize(w.tidx_start + r * 3 * D_EF),
+                tidx_start: F::from_usize(w.tidx_start),
+                u_num_lookups: F::from_usize(w.u_lookups[r]),
+                cur_sum: ef_to_array(cur_sum),
+                next_sum: ef_to_array(next_sum),
+                c0: ef_to_array(c0),
+                c1: ef_to_array(c1),
+                c2: ef_to_array(c2),
+                s1: ef_to_array(s1),
+                s2: ef_to_array(s2),
+                u_j: ef_to_array(u),
+                u_j_sq: ef_to_array(u * u),
+                eps_stack: ef_to_array(w.eps_stack),
+                eps_stack_inv: ef_to_array(if r == 0 { eps_inv } else { EF::ZERO }),
+                raw_stack_target: ef_to_array(w.raw_stack_target),
+                stacking_mu_tilde: ef_to_array(w.stacking_mu_tilde),
+                qw_at_u: ef_to_array(if is_last { w.qw_at_u } else { EF::ZERO }),
+                h_u_target: ef_to_array(if is_last { h_u_target } else { EF::ZERO }),
+            });
+            cur_sum = next_sum;
         }
-        rows.push(StackingMaskedSumcheckCols {
-            is_valid: F::ONE,
-            proof_idx: F::from_usize(proof_idx),
-            round_idx: F::from_usize(r),
-            is_first: F::from_bool(r == 0),
-            is_last: F::from_bool(is_last),
-            is_cont: F::from_bool(r > 0),
-            tidx: F::from_usize(tidx_start + r * 3 * D_EF),
-            tidx_start: F::from_usize(tidx_start),
-            cur_sum: ef_to_array(cur_sum),
-            next_sum: ef_to_array(next_sum),
-            c0: ef_to_array(c0),
-            c1: ef_to_array(c1),
-            c2: ef_to_array(c2),
-            s1: ef_to_array(s1),
-            s2: ef_to_array(s2),
-            u_j: ef_to_array(u),
-            u_j_sq: ef_to_array(u * u),
-            eps_stack: ef_to_array(eps_stack),
-            eps_stack_inv: ef_to_array(if r == 0 { eps_inv } else { EF::ZERO }),
-            raw_stack_target: ef_to_array(raw_stack_target),
-            stacking_mu_tilde: ef_to_array(stacking_mu_tilde),
-            qw_at_u: ef_to_array(if is_last { qw_at_u } else { EF::ZERO }),
-            h_u_target: ef_to_array(if is_last { h_u_target } else { EF::ZERO }),
-        });
-        cur_sum = next_sum;
+        h_u_targets.push(h_u_target);
     }
 
     let height = rows.len().max(min_height).next_power_of_two();
@@ -539,6 +591,7 @@ pub fn generate_stacking_sumcheck_trace(
             r.is_cont,
             r.tidx,
             r.tidx_start,
+            r.u_num_lookups,
         ]);
         for arr in [
             r.cur_sum,
@@ -560,61 +613,72 @@ pub fn generate_stacking_sumcheck_trace(
             flat.extend_from_slice(&arr);
         }
     }
-    Ok((RowMajorMatrix::new(flat, width), h_u_target))
+    Ok((RowMajorMatrix::new(flat, width), h_u_targets))
+}
+
+/// Witness for one proof's `EqWrapBaseAir` entries: `(proof_idx, u, Vec<(n_bits, h_eff, num_lookups)>)`.
+#[derive(Clone, Debug)]
+pub struct ProofEqWrapWitness {
+    pub proof_idx: usize,
+    pub u: Vec<EF>,
+    pub specs: Vec<(usize, usize, usize)>,
 }
 
 pub fn generate_eq_wrap_trace(
-    proof_idx: usize,
-    u: &[EF],
-    specs: &[(usize, usize)], // (n_bits, h_eff)
+    witnesses: &[ProofEqWrapWitness],
     min_height: usize,
 ) -> Result<(RowMajorMatrix<F>, Vec<EF>)> {
     let mut rows = Vec::new();
-    let mut deltas = Vec::with_capacity(specs.len());
-    for &(n_bits, h_eff) in specs {
-        ensure!(n_bits >= 1 && n_bits <= u.len(), "bad n_bits {n_bits}");
-        ensure!(h_eff < (1usize << n_bits), "h_eff out of range");
-        let mut eq_h = EF::ONE;
-        let mut eq_0 = EF::ONE;
-        let mut acc_h = 0usize;
-        let mut pow2 = 1usize;
-        for b in 0..n_bits {
-            let bit = (h_eff >> b) & 1;
-            let prev_h = eq_h;
-            let prev_0 = eq_0;
-            let prev_acc = acc_h;
-            acc_h += bit * pow2;
-            eq_0 = prev_0 * (EF::ONE - u[b]);
-            eq_h = prev_h * if bit == 1 { u[b] } else { EF::ONE - u[b] };
-            let is_last = b + 1 == n_bits;
-            let delta = if is_last { eq_h - eq_0 } else { EF::ZERO };
-            if is_last {
-                ensure!(
-                    delta == eval_eq_index(&u[..n_bits], h_eff) - eval_eq_index(&u[..n_bits], 0),
-                    "eq_wrap mismatch"
-                );
-                deltas.push(delta);
+    let mut deltas = Vec::new();
+    for w in witnesses {
+        for &(n_bits, h_eff, num_lookups) in &w.specs {
+            ensure!(n_bits >= 1 && n_bits <= w.u.len(), "bad n_bits {n_bits}");
+            ensure!(h_eff < (1usize << n_bits), "h_eff out of range");
+            let mut eq_h = EF::ONE;
+            let mut eq_0 = EF::ONE;
+            let mut acc_h = 0usize;
+            let mut pow2 = 1usize;
+            for b in 0..n_bits {
+                let bit = (h_eff >> b) & 1;
+                let prev_h = eq_h;
+                let prev_0 = eq_0;
+                let prev_acc = acc_h;
+                acc_h += bit * pow2;
+                eq_0 = prev_0 * (EF::ONE - w.u[b]);
+                eq_h = prev_h * if bit == 1 { w.u[b] } else { EF::ONE - w.u[b] };
+                let is_last = b + 1 == n_bits;
+                let delta = if is_last { eq_h - eq_0 } else { EF::ZERO };
+                if is_last {
+                    ensure!(
+                        delta
+                            == eval_eq_index(&w.u[..n_bits], h_eff)
+                                - eval_eq_index(&w.u[..n_bits], 0),
+                        "eq_wrap mismatch"
+                    );
+                    deltas.push(delta);
+                }
+                rows.push(EqWrapBaseCols {
+                    is_valid: F::ONE,
+                    proof_idx: F::from_usize(w.proof_idx),
+                    n_bits: F::from_usize(n_bits),
+                    bit_idx: F::from_usize(b),
+                    is_first: F::from_bool(b == 0),
+                    is_last: F::from_bool(is_last),
+                    is_cont: F::from_bool(b > 0),
+                    num_lookups: F::from_usize(if is_last { num_lookups } else { 0 }),
+                    h_eff_bit: F::from_usize(bit),
+                    pow2: F::from_usize(pow2),
+                    prev_h_eff_acc: F::from_usize(prev_acc),
+                    h_eff_acc: F::from_usize(acc_h),
+                    u_bit: ef_to_array(w.u[b]),
+                    prev_eq_h: ef_to_array(prev_h),
+                    prev_eq_0: ef_to_array(prev_0),
+                    eq_h: ef_to_array(eq_h),
+                    eq_0: ef_to_array(eq_0),
+                    wrap_delta: ef_to_array(delta),
+                });
+                pow2 <<= 1;
             }
-            rows.push(EqWrapBaseCols {
-                is_valid: F::ONE,
-                proof_idx: F::from_usize(proof_idx),
-                n_bits: F::from_usize(n_bits),
-                bit_idx: F::from_usize(b),
-                is_first: F::from_bool(b == 0),
-                is_last: F::from_bool(is_last),
-                is_cont: F::from_bool(b > 0),
-                h_eff_bit: F::from_usize(bit),
-                pow2: F::from_usize(pow2),
-                prev_h_eff_acc: F::from_usize(prev_acc),
-                h_eff_acc: F::from_usize(acc_h),
-                u_bit: ef_to_array(u[b]),
-                prev_eq_h: ef_to_array(prev_h),
-                prev_eq_0: ef_to_array(prev_0),
-                eq_h: ef_to_array(eq_h),
-                eq_0: ef_to_array(eq_0),
-                wrap_delta: ef_to_array(delta),
-            });
-            pow2 <<= 1;
         }
     }
 
@@ -631,6 +695,7 @@ pub fn generate_eq_wrap_trace(
             r.is_first,
             r.is_last,
             r.is_cont,
+            r.num_lookups,
             r.h_eff_bit,
             r.pow2,
             r.prev_h_eff_acc,
@@ -676,12 +741,25 @@ mod tests {
         let us: Vec<EF> = (0..m_stack).map(|_| random_ef(&mut rng)).collect();
         let qw = random_ef(&mut rng);
 
-        let (sc_trace, _h_u) =
-            generate_stacking_sumcheck_trace(0, 200, eps, raw_t, mu_tilde, &polys, &us, qw, 32)
-                .expect("sc trace");
+        let (sc_trace, _h_u) = generate_stacking_sumcheck_trace(
+            &[StackingSumcheckWitness {
+                proof_idx: 0,
+                tidx_start: 200,
+                eps_stack: eps,
+                raw_stack_target: raw_t,
+                stacking_mu_tilde: mu_tilde,
+                polys,
+                us: us.clone(),
+                u_lookups: vec![1; m_stack],
+                qw_at_u: qw,
+            }],
+            32,
+        )
+        .expect("sc trace");
         let sc_air: AirRef<SC> = Arc::new(StackingMaskedSumcheckAir {
             transcript_bus: TranscriptBus::new(0),
-            end_bus: StackingEndBus::new(1),
+            challenge_bus: ChallengeVecLookupBus::new(1),
+            end_bus: StackingEndBus::new(2),
         });
         let h = sc_trace.height();
         let sc_vk = extract_air_vk(0, &sc_air, h, h, (2 * h).max(128), None).expect("extract");
@@ -703,11 +781,18 @@ mod tests {
         }
 
         // Test EqWrapBaseAir across both UniformDouble (n=7, h_eff=4) and ReuseTrailing (n=14, h_eff=16320)
-        let (eq_trace, deltas) =
-            generate_eq_wrap_trace(0, &us, &[(7, 4), (14, 16320), (16, 32768)], 64)
-                .expect("eq trace");
+        let (eq_trace, deltas) = generate_eq_wrap_trace(
+            &[ProofEqWrapWitness {
+                proof_idx: 0,
+                u: us,
+                specs: vec![(7, 4, 2), (14, 16320, 5), (16, 32768, 1)],
+            }],
+            64,
+        )
+        .expect("eq trace");
         assert_eq!(deltas.len(), 3);
         let eq_air: AirRef<SC> = Arc::new(EqWrapBaseAir {
+            challenge_bus: ChallengeVecLookupBus::new(0),
             delta_bus: EqWrapDeltaBus::new(1),
         });
         let eh = eq_trace.height();

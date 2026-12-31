@@ -524,6 +524,10 @@ pub fn encode_schedule(
     layer_is_z1: bool,
     log_height: usize,
 ) -> Result<RowMajorMatrix<F>> {
+    ensure!(
+        (1..=26).contains(&log_height),
+        "schedule log_height {log_height} out of range 1..=26"
+    );
     let frame = frame_without_pre_commit(child_vk);
     frame.validate()?;
     let p = &frame.params;
@@ -536,8 +540,10 @@ pub fn encode_schedule(
     let mut rows: Vec<ScheduleCachedCols<F>> = Vec::new();
 
     // 1. Header row (row 0)
-    let mut hdr = ScheduleCachedCols::default();
-    hdr.is_header = F::ONE;
+    let mut hdr = ScheduleCachedCols {
+        is_header: F::ONE,
+        ..Default::default()
+    };
     hdr.p[0] = F::from_bool(layer_is_z1);
     hdr.p[1] = F::from_usize(p.n_max);
     hdr.p[2] = F::from_usize(p.m_stack);
@@ -566,8 +572,10 @@ pub fn encode_schedule(
     // 2. Per-AIR metadata rows in sorted_order
     for (sidx, &air_idx) in frame.sorted_order.iter().enumerate() {
         let a = &frame.airs[air_idx];
-        let mut r = ScheduleCachedCols::default();
-        r.is_air_meta = F::ONE;
+        let mut r = ScheduleCachedCols {
+            is_air_meta: F::ONE,
+            ..Default::default()
+        };
         r.p[0] = F::from_usize(sidx);
         r.p[1] = F::from_usize(air_idx);
         r.p[2] = F::from_usize(a.log_height);
@@ -603,8 +611,10 @@ pub fn encode_schedule(
         }
 
         for (nidx, &node) in a.nodes.iter().enumerate() {
-            let mut r = ScheduleCachedCols::default();
-            r.is_dag_node = F::ONE;
+            let mut r = ScheduleCachedCols {
+                is_dag_node: F::ONE,
+                ..Default::default()
+            };
             r.p[0] = F::from_usize(sidx);
             r.p[1] = F::from_usize(air_idx);
             r.p[2] = F::from_usize(nidx);
@@ -673,10 +683,12 @@ pub fn encode_schedule(
             rows.push(r);
         }
         for (di, (ci, cid)) in dup_cstrs.into_iter().enumerate() {
-            let mut r = ScheduleCachedCols::default();
-            r.is_dag_node = F::ONE;
-            r.op_copy = F::ONE;
-            r.is_cstr = F::ONE;
+            let mut r = ScheduleCachedCols {
+                is_dag_node: F::ONE,
+                op_copy: F::ONE,
+                is_cstr: F::ONE,
+                ..Default::default()
+            };
             r.p[0] = F::from_usize(sidx);
             r.p[1] = F::from_usize(air_idx);
             r.p[2] = F::from_usize(a.nodes.len() + di);
@@ -693,8 +705,10 @@ pub fn encode_schedule(
     for (c_idx, layout) in layouts.iter().enumerate() {
         for &(sidx, col_in_air, slice) in &layout.sorted_cols {
             let a = &frame.airs[frame.sorted_order[sidx]];
-            let mut r = ScheduleCachedCols::default();
-            r.is_slice = F::ONE;
+            let mut r = ScheduleCachedCols {
+                is_slice: F::ONE,
+                ..Default::default()
+            };
             r.p[0] = F::from_usize(c_idx);
             r.p[1] = F::from_usize(global_t_idx);
             r.p[2] = F::from_usize(sidx);
@@ -744,8 +758,10 @@ pub fn encode_schedule(
     )); // sumcheck_masks
     descs.push((4, 1, 0, true, D_EF * total_masks, p.log_mask_domain)); // fresh_masks
     for (major, minor, tree_k, has_salt, lw, depth) in descs {
-        let mut r = ScheduleCachedCols::default();
-        r.is_commit_desc = F::ONE;
+        let mut r = ScheduleCachedCols {
+            is_commit_desc: F::ONE,
+            ..Default::default()
+        };
         r.p[0] = F::from_usize(major);
         r.p[1] = F::from_usize(minor);
         r.p[2] = F::from_usize(tree_k);
@@ -762,8 +778,10 @@ pub fn encode_schedule(
             let gl = grp.interaction_indices.len();
             for (pos, &ii) in grp.interaction_indices.iter().enumerate() {
                 let it = &a.interactions[ii];
-                let mut r = ScheduleCachedCols::default();
-                r.is_logup_item = F::ONE;
+                let mut r = ScheduleCachedCols {
+                    is_logup_item: F::ONE,
+                    ..Default::default()
+                };
                 r.p[0] = F::from_usize(sidx);
                 r.p[1] = F::from_usize(air_idx);
                 r.p[2] = F::from_usize(gi);
@@ -774,8 +792,10 @@ pub fn encode_schedule(
                 r.p[7] = F::from_bool(pos + 1 == gl);
                 rows.push(r);
                 for (mpos, &mnode) in it.message.iter().enumerate() {
-                    let mut mr = ScheduleCachedCols::default();
-                    mr.is_logup_msg = F::ONE;
+                    let mut mr = ScheduleCachedCols {
+                        is_logup_msg: F::ONE,
+                        ..Default::default()
+                    };
                     mr.p[0] = F::from_usize(sidx);
                     mr.p[1] = F::from_usize(gi);
                     mr.p[2] = F::from_usize(pos);
@@ -863,12 +883,12 @@ pub fn generate_schedule_dag_trace(
             let num_cached_parts = a.cached_widths.len();
             let (ref mo, ref po, _) = w.column_openings[sidx];
             let (mc, mn): (Vec<EF>, Vec<EF>) = if a.need_rot {
-                mo.chunks_exact(2).map(|c| (c[0], c[1])).unzip()
+                mo.as_chunks::<2>().0.iter().map(|c| (c[0], c[1])).unzip()
             } else {
                 (mo.clone(), Vec::new())
             };
             let (pc, pn): (Vec<EF>, Vec<EF>) = if a.need_rot {
-                po.chunks_exact(2).map(|c| (c[0], c[1])).unzip()
+                po.as_chunks::<2>().0.iter().map(|c| (c[0], c[1])).unzip()
             } else {
                 (po.clone(), Vec::new())
             };
@@ -927,9 +947,11 @@ pub fn generate_schedule_dag_trace(
         let crow =
             &cached_matrix.values[r * SCHEDULE_CACHED_WIDTH..(r + 1) * SCHEDULE_CACHED_WIDTH];
         let c: &ScheduleCachedCols<F> = crow.borrow();
-        let mut row = ScheduleDagCommonCols::<F>::default();
-        row.slot1_en = F::from_bool(slot1_en);
-        row.meta_mult = F::from_usize(meta_mults.get(r).copied().unwrap_or(0));
+        let mut row = ScheduleDagCommonCols::<F> {
+            slot1_en: F::from_bool(slot1_en),
+            meta_mult: F::from_usize(meta_mults.get(r).copied().unwrap_or(0)),
+            ..Default::default()
+        };
         if r == 0 {
             row.layer_mult = F::from_usize(layer_mult);
         }

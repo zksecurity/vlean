@@ -5,6 +5,7 @@
 //! - `eq_hi = eq(u[n..m_stack], bits(slice_row >> n))` (`EqPolyAir`, or `1` when `n == m_stack`),
 //! - `(eq_lo, rot_lo) = eval_eq_rot_cube(u[..n], rs[..n])` (`EqPolyAir`),
 //! - `wrap_delta = eq_idx(u[..n], h_eff) - eq_idx(u[..n], 0)` (`EqWrapBaseAir`),
+//!
 //! accumulates `q_coeffs[commit_idx][slice_col]`, consumes each `stacking_openings[commit_idx][slice_col]`
 //! directly from `TranscriptAir` (`TranscriptBus`), and outputs BOTH `qw_at_u` (for
 //! `StackingMaskedSumcheckAir`) and `whir_claim = sum mu^k * opening_k` (for `ZkWhirRoundAir`).
@@ -25,42 +26,25 @@ use p3_field::PrimeCharacteristicRing;
 use p3_matrix::{dense::RowMajorMatrix, Matrix};
 use vlean_zk_verify::transcript::{D_EF, EF, F};
 
-use crate::{assert_ext_eq, ef_to_array, ext_add, ext_mul, schedule_dag::ScheduleSliceBus};
+use crate::{
+    assert_ext_eq, ef_to_array,
+    eq_eval::{EqPolyLookupBus, VEC_R, VEC_U},
+    ext_add, ext_mul,
+    schedule_dag::ScheduleSliceBus,
+    stacking_wrap::EqWrapDeltaBus,
+};
+
+pub const EQ_TAG_STACK_HI: usize = 1;
+pub const EQ_TAG_STACK_LO_ROT: usize = 2;
 
 /// Bus emitting completed `(proof_idx, tidx_open_start, total_slices, total_cols,
-/// lambda_stack[4], gamma_wrap[4], lambda_wrap[4], mu[4], qw_at_u[4], whir_claim[4])`.
+/// lambda_stack[4], gamma_wrap[4], lambda_wrap[4], mu[4], mu_pow_pre[4], mu_pow_fr[4],
+/// qw_at_u[4], whir_claim[4])`.
 #[derive(Clone, Copy, Debug)]
 pub struct StackingQOutputBus(pub PermutationCheckBus);
 impl StackingQOutputBus {
     pub fn new(bus_index: BusIndex) -> Self {
         Self(PermutationCheckBus::new(bus_index))
-    }
-}
-
-/// Lookup bus serving `(proof_idx, log_h, eq_lo[4], rot_lo[4])` computed by `EqPolyAir`.
-#[derive(Clone, Copy, Debug)]
-pub struct EqRotLookupBus(pub openvm_stark_backend::interaction::LookupBus);
-impl EqRotLookupBus {
-    pub fn new(bus_index: BusIndex) -> Self {
-        Self(openvm_stark_backend::interaction::LookupBus::new(bus_index))
-    }
-}
-
-/// Lookup bus serving `(proof_idx, log_h, h_eff, wrap_delta[4])` computed by `EqWrapBaseAir`.
-#[derive(Clone, Copy, Debug)]
-pub struct WrapDeltaLookupBus(pub openvm_stark_backend::interaction::LookupBus);
-impl WrapDeltaLookupBus {
-    pub fn new(bus_index: BusIndex) -> Self {
-        Self(openvm_stark_backend::interaction::LookupBus::new(bus_index))
-    }
-}
-
-/// Lookup bus serving `(proof_idx, slice_log_h, slice_row, eq_hi[4])` computed by `EqPolyAir`.
-#[derive(Clone, Copy, Debug)]
-pub struct EqHiLookupBus(pub openvm_stark_backend::interaction::LookupBus);
-impl EqHiLookupBus {
-    pub fn new(bus_index: BusIndex) -> Self {
-        Self(openvm_stark_backend::interaction::LookupBus::new(bus_index))
     }
 }
 
@@ -93,6 +77,10 @@ pub struct ZkStackingQCols<T> {
     pub is_last_in_col: T,
     pub is_cont_proof: T,
     pub is_cont_col: T,
+    /// `1` on the exact last row of `commit_idx == 0` (resp. `commit_idx == 1`), latching
+    /// `mu_pow_pre = mu^{main_w}` and `mu_pow_fr = mu^{main_w + pre_w}` for round-0 WHIR batching.
+    pub is_commit0_end: T,
+    pub is_commit1_end: T,
     /// Sequential stacked-column index `0 .. total_cols - 1` and transcript offset for `stacking_openings`.
     pub global_col_idx: T,
     pub tidx_open_start: T,
@@ -108,6 +96,7 @@ pub struct ZkStackingQCols<T> {
     pub next_wrap_pow: [T; D_EF],
 
     pub eq_hi: [T; D_EF],
+    pub eq_hi_rot_unused: [T; D_EF],
     pub eq_lo: [T; D_EF],
     pub rot_lo: [T; D_EF],
     pub wrap_delta: [T; D_EF],
@@ -130,6 +119,8 @@ pub struct ZkStackingQCols<T> {
     pub mu: [T; D_EF],
     pub mu_pow: [T; D_EF],
     pub next_mu_pow: [T; D_EF],
+    pub mu_pow_pre: [T; D_EF],
+    pub mu_pow_fr: [T; D_EF],
     pub prev_qw_at_u: [T; D_EF],
     pub qw_at_u_acc: [T; D_EF],
     pub prev_whir_claim: [T; D_EF],
@@ -139,9 +130,8 @@ pub struct ZkStackingQCols<T> {
 #[derive(Clone, Debug)]
 pub struct ZkStackingQAir {
     pub slice_sched_bus: ScheduleSliceBus,
-    pub eq_hi_bus: EqHiLookupBus,
-    pub eq_rot_bus: EqRotLookupBus,
-    pub wrap_delta_bus: WrapDeltaLookupBus,
+    pub eq_lookup_bus: EqPolyLookupBus,
+    pub wrap_delta_bus: EqWrapDeltaBus,
     pub transcript_bus: TranscriptBus,
     pub output_bus: StackingQOutputBus,
 }
@@ -177,9 +167,35 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkStackingQAir {
             l.is_last_in_col,
             l.is_cont_proof,
             l.is_cont_col,
+            l.is_commit0_end,
+            l.is_commit1_end,
         ] {
             builder.assert_bool(bit);
         }
+        builder.when(l.is_commit0_end).assert_one(l.is_last_in_col);
+        builder.when(l.is_commit0_end).assert_zero(l.commit_idx);
+        builder.when(l.is_commit1_end).assert_one(l.is_last_in_col);
+        builder.when(l.is_commit1_end).assert_one(l.commit_idx);
+        builder.when(l.is_first_in_proof).assert_zero(l.commit_idx);
+        builder
+            .when(l.is_last_in_proof)
+            .assert_eq(l.commit_idx, AB::Expr::TWO);
+        builder
+            .when(l.is_last_in_proof)
+            .assert_zero(l.is_commit0_end);
+        builder
+            .when(l.is_last_in_proof)
+            .assert_zero(l.is_commit1_end);
+        assert_ext_eq(
+            &mut builder.when(l.is_commit0_end),
+            l.mu_pow_pre.map(Into::into),
+            l.next_mu_pow.map(Into::into),
+        );
+        assert_ext_eq(
+            &mut builder.when(l.is_commit1_end),
+            l.mu_pow_fr.map(Into::into),
+            l.next_mu_pow.map(Into::into),
+        );
         builder.assert_eq(
             l.is_cont_proof,
             l.is_valid * (AB::Expr::ONE - l.is_first_in_proof),
@@ -467,6 +483,8 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkStackingQAir {
             (n.gamma_wrap, l.gamma_wrap),
             (n.lambda_wrap, l.lambda_wrap),
             (n.mu, l.mu),
+            (n.mu_pow_pre, l.mu_pow_pre),
+            (n.mu_pow_fr, l.mu_pow_fr),
             (n.lam_sq_pow, l.next_lam_sq_pow),
             (n.wrap_pow, l.next_wrap_pow),
             (n.mu_pow, l.next_mu_pow),
@@ -479,6 +497,10 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkStackingQAir {
                 la.map(Into::into),
             );
         }
+        builder.when_transition().when(n.is_cont_proof).assert_eq(
+            n.commit_idx,
+            l.commit_idx + l.is_commit0_end + l.is_commit1_end,
+        );
         let new_col_same_proof = n.is_cont_proof - n.is_cont_col;
         builder
             .when_transition()
@@ -518,19 +540,31 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkStackingQAir {
         );
 
         // 2. Lookup eq_hi (when has_hi_bits), (eq_lo, rot_lo), and wrap_delta (when use_wrap)
-        let mut ehm = Vec::with_capacity(3 + D_EF);
+        let mut ehm = Vec::with_capacity(8 + 2 * D_EF);
         ehm.push(l.proof_idx.into());
-        ehm.push(l.slice_log_h.into());
+        ehm.push(AB::Expr::from_usize(EQ_TAG_STACK_HI));
         ehm.push(l.slice_row.into());
+        ehm.push(l.m_stack - l.slice_log_h);
+        ehm.push(AB::Expr::from_usize(VEC_U));
+        ehm.push(AB::Expr::ZERO);
+        ehm.push(l.slice_log_h.into());
+        ehm.push(AB::Expr::ONE);
         ehm.extend(l.eq_hi.map(Into::into));
-        self.eq_hi_bus.0.lookup_key(builder, ehm, l.has_hi_bits);
+        ehm.extend(l.eq_hi_rot_unused.map(Into::into));
+        self.eq_lookup_bus.0.lookup_key(builder, ehm, l.has_hi_bits);
 
-        let mut erm = Vec::with_capacity(2 + 2 * D_EF);
+        let mut erm = Vec::with_capacity(8 + 2 * D_EF);
         erm.push(l.proof_idx.into());
+        erm.push(AB::Expr::from_usize(EQ_TAG_STACK_LO_ROT));
         erm.push(l.slice_log_h.into());
+        erm.push(l.slice_log_h.into());
+        erm.push(AB::Expr::from_usize(VEC_U));
+        erm.push(AB::Expr::from_usize(VEC_R));
+        erm.push(AB::Expr::ZERO);
+        erm.push(AB::Expr::ZERO);
         erm.extend(l.eq_lo.map(Into::into));
         erm.extend(l.rot_lo.map(Into::into));
-        self.eq_rot_bus.0.lookup_key(builder, erm, l.is_valid);
+        self.eq_lookup_bus.0.lookup_key(builder, erm, l.is_valid);
 
         let mut wdm = Vec::with_capacity(3 + D_EF);
         wdm.push(l.proof_idx.into());
@@ -555,8 +589,8 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkStackingQAir {
             );
         }
 
-        // 4. Emit completed (qw_at_u, whir_claim) on is_last_in_proof
-        let mut om = Vec::with_capacity(4 + 6 * D_EF);
+        // 4. Emit completed (qw_at_u, whir_claim, mu_pow_pre, mu_pow_fr) on is_last_in_proof
+        let mut om = Vec::with_capacity(4 + 8 * D_EF);
         om.push(l.proof_idx.into());
         om.push(l.tidx_open_start.into());
         om.push(l.global_t_idx + AB::Expr::ONE);
@@ -565,6 +599,8 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkStackingQAir {
         om.extend(l.gamma_wrap.map(Into::into));
         om.extend(l.lambda_wrap.map(Into::into));
         om.extend(l.mu.map(Into::into));
+        om.extend(l.mu_pow_pre.map(Into::into));
+        om.extend(l.mu_pow_fr.map(Into::into));
         om.extend(l.qw_at_u_acc.map(Into::into));
         om.extend(l.whir_claim_acc.map(Into::into));
         self.output_bus.0.send(builder, om, l.is_last_in_proof);
@@ -585,6 +621,7 @@ pub struct StackingSliceWitness {
     pub h_eff: usize,
     pub wrap_idx: usize,
     pub eq_hi: EF,
+    pub eq_hi_rot_unused: EF,
     pub eq_lo: EF,
     pub rot_lo: EF,
     pub wrap_delta: EF,
@@ -622,6 +659,25 @@ pub fn generate_stacking_q_trace(
         let mut whir_claim = EF::ZERO;
         let mut q_col = EF::ZERO;
         let mut global_col_idx = 0usize;
+        // Precompute exact mu_pow_pre = mu^{main_w} and mu_pow_fr = mu^{main_w + pre_w}
+        let main_cols = w
+            .slices
+            .iter()
+            .filter(|s| s.commit_idx == 0)
+            .map(|s| s.slice_col)
+            .max()
+            .map(|m| m + 1)
+            .unwrap_or(0);
+        let pre_cols = w
+            .slices
+            .iter()
+            .filter(|s| s.commit_idx == 1)
+            .map(|s| s.slice_col)
+            .max()
+            .map(|m| m + 1)
+            .unwrap_or(0);
+        let mu_pow_pre = w.mu.exp_u64(main_cols as u64);
+        let mu_pow_fr = w.mu.exp_u64((main_cols + pre_cols) as u64);
 
         for (i, s) in w.slices.iter().enumerate() {
             let is_first_in_proof = i == 0;
@@ -695,6 +751,12 @@ pub fn generate_stacking_q_trace(
                 is_last_in_col: F::from_bool(is_last_in_col),
                 is_cont_proof: F::from_bool(!is_first_in_proof),
                 is_cont_col: F::from_bool(!is_first_in_col),
+                is_commit0_end: F::from_bool(
+                    !is_last_in_proof && s.commit_idx == 0 && w.slices[i + 1].commit_idx == 1,
+                ),
+                is_commit1_end: F::from_bool(
+                    !is_last_in_proof && s.commit_idx == 1 && w.slices[i + 1].commit_idx == 2,
+                ),
                 global_col_idx: F::from_usize(global_col_idx),
                 tidx_open_start: F::from_usize(w.tidx_open_start),
                 lambda_stack: ef_to_array(w.lambda_stack),
@@ -706,6 +768,7 @@ pub fn generate_stacking_q_trace(
                 wrap_pow: ef_to_array(wrap_pow),
                 next_wrap_pow: ef_to_array(next_wrap_pow),
                 eq_hi: ef_to_array(s.eq_hi),
+                eq_hi_rot_unused: ef_to_array(s.eq_hi_rot_unused),
                 eq_lo: ef_to_array(s.eq_lo),
                 rot_lo: ef_to_array(s.rot_lo),
                 wrap_delta: ef_to_array(s.wrap_delta),
@@ -719,6 +782,8 @@ pub fn generate_stacking_q_trace(
                 mu: ef_to_array(w.mu),
                 mu_pow: ef_to_array(mu_pow),
                 next_mu_pow: ef_to_array(next_mu_pow),
+                mu_pow_pre: ef_to_array(mu_pow_pre),
+                mu_pow_fr: ef_to_array(mu_pow_fr),
                 prev_qw_at_u: ef_to_array(prev_qw),
                 qw_at_u_acc: ef_to_array(qw_at_u),
                 prev_whir_claim: ef_to_array(prev_wc),
@@ -768,6 +833,8 @@ pub fn generate_stacking_q_trace(
             r.is_last_in_col,
             r.is_cont_proof,
             r.is_cont_col,
+            r.is_commit0_end,
+            r.is_commit1_end,
             r.global_col_idx,
             r.tidx_open_start,
         ]);
@@ -781,6 +848,7 @@ pub fn generate_stacking_q_trace(
             r.wrap_pow,
             r.next_wrap_pow,
             r.eq_hi,
+            r.eq_hi_rot_unused,
             r.eq_lo,
             r.rot_lo,
             r.wrap_delta,
@@ -794,6 +862,8 @@ pub fn generate_stacking_q_trace(
             r.mu,
             r.mu_pow,
             r.next_mu_pow,
+            r.mu_pow_pre,
+            r.mu_pow_fr,
             r.prev_qw_at_u,
             r.qw_at_u_acc,
             r.prev_whir_claim,

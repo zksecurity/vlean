@@ -45,6 +45,23 @@ impl ZkSwirlParams {
     ) -> Result<Self> {
         let k_whir = 4usize;
         ensure!(
+            (1..=8).contains(&log_blowup),
+            "invalid log_blowup {log_blowup}"
+        );
+        ensure!(
+            (1..=16).contains(&log_final),
+            "invalid log_final {log_final}"
+        );
+        ensure!((1..=26).contains(&m_stack), "invalid m_stack {m_stack}");
+        ensure!(
+            n_max >= 1 && n_max <= m_stack,
+            "invalid n_max {n_max} for m_stack {m_stack}"
+        );
+        ensure!(
+            m_stack.checked_add(log_blowup).is_some_and(|v| v < 27),
+            "m_stack ({m_stack}) + log_blowup ({log_blowup}) exceeds BabyBear two-adicity (< 27)"
+        );
+        ensure!(
             m_stack > log_final && (m_stack - log_final).is_multiple_of(k_whir),
             "m_stack ({m_stack}) - log_final ({log_final}) must be a positive multiple of k_whir ({k_whir})"
         );
@@ -75,22 +92,28 @@ impl ZkSwirlParams {
             )?);
         }
 
-        let libra_len = n_max * (ZEROCHECK_S_DEG + 1);
+        let libra_len = n_max
+            .checked_mul(ZEROCHECK_S_DEG + 1)
+            .ok_or_else(|| eyre::eyre!("libra_len overflow"))?;
         let max_cs_len = round_queries[..num_rounds - 1]
             .iter()
             .map(|&t| t + 1)
             .max()
             .unwrap_or(0);
         let max_mask_msg = libra_len.max(max_cs_len).max(64);
-        let log_mask_domain = (max_mask_msg * 32).next_power_of_two().trailing_zeros() as usize;
-        let mask_queries = udr_queries_fixed_point(
-            max_mask_msg,
-            1usize << log_mask_domain,
-            base_pow_bits,
-            security_bits,
-        )?;
+        let mask_dom = max_mask_msg
+            .checked_mul(32)
+            .and_then(|v| v.checked_next_power_of_two())
+            .ok_or_else(|| eyre::eyre!("mask domain overflow"))?;
+        let log_mask_domain = mask_dom.trailing_zeros() as usize;
+        ensure!(
+            log_mask_domain < 27,
+            "log_mask_domain {log_mask_domain} exceeds BabyBear two-adicity"
+        );
+        let mask_queries =
+            udr_queries_fixed_point(max_mask_msg, mask_dom, base_pow_bits, security_bits)?;
 
-        Ok(Self {
+        let params = Self {
             log_blowup,
             k_whir,
             log_final,
@@ -106,7 +129,9 @@ impl ZkSwirlParams {
             round_queries,
             log_mask_domain,
             mask_queries,
-        })
+        };
+        params.validate_geometry()?;
+        Ok(params)
     }
 
     /// Validate protocol geometry, shift bounds, PoW bit counts, and RS randomness headroom.

@@ -28,7 +28,11 @@ use vlean_zk_verify::{
     transcript::{D_EF, EF, F},
 };
 
-use crate::{assert_ext_eq, ef_to_array, ext_add, ext_mul, ext_scale, ext_sub};
+use crate::{
+    assert_ext_eq, ef_to_array,
+    eq_eval::{ChallengeVecLookupBus, VEC_R},
+    ext_add, ext_mul, ext_scale, ext_sub,
+};
 
 pub const S_DEG: usize = ZEROCHECK_S_DEG; // 7
 pub const NUM_COEFFS: usize = S_DEG + 1; // 8
@@ -55,6 +59,8 @@ pub struct LibraZeroCheckCols<T> {
     /// Transcript offset at start of this round, and carried start offset for the proof.
     pub tidx: T,
     pub tidx_start: T,
+    /// Multiplicity of `(proof_idx, VEC_R, round_idx, r_pows[0])` served on `ChallengeVecLookupBus`.
+    pub r_num_lookups: T,
 
     pub cur_sum: [T; D_EF],
     pub next_sum: [T; D_EF],
@@ -76,6 +82,7 @@ pub struct LibraZeroCheckCols<T> {
 #[derive(Clone, Debug)]
 pub struct LibraZeroCheckAir {
     pub transcript_bus: TranscriptBus,
+    pub challenge_bus: ChallengeVecLookupBus,
     pub end_bus: LibraZeroCheckEndBus,
 }
 
@@ -261,6 +268,20 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for LibraZeroCheckAir {
             );
         }
 
+        builder
+            .when(AB::Expr::ONE - l.is_valid)
+            .assert_zero(l.r_num_lookups);
+
+        // Serve sampled challenge r_j on ChallengeVecLookupBus
+        let mut rcm = Vec::with_capacity(3 + D_EF);
+        rcm.push(l.proof_idx.into());
+        rcm.push(AB::Expr::from_usize(VEC_R));
+        rcm.push(l.round_idx.into());
+        rcm.extend(l.r_pows[0].map(Into::into));
+        self.challenge_bus
+            .0
+            .add_key_with_lookups(builder, rcm, l.r_num_lookups);
+
         // Emit verified `(proof_idx, tidx_start, num_rounds, lambda_g, libra_g, f_at_r, g_r_target)` on final round
         let mut msg = Vec::with_capacity(3 + 4 * D_EF);
         msg.push(l.proof_idx.into());
@@ -284,7 +305,7 @@ pub fn evals_0_to_7_to_monomials(y: &[EF; NUM_COEFFS]) -> [EF; NUM_COEFFS] {
     dd[0] = diff[0];
     for k in 1..NUM_COEFFS {
         for i in (k..NUM_COEFFS).rev() {
-            diff[i] = diff[i] - diff[i - 1];
+            diff[i] -= diff[i - 1];
         }
         dd[k] = diff[k] * inv_fact[k];
     }
@@ -318,12 +339,13 @@ pub struct LibraZeroCheckWitness {
     pub libra_g: EF,
     pub round_evals: Vec<[EF; S_DEG]>,
     pub rs: Vec<EF>,
+    /// Multiplicity of each `r[round]` served on `ChallengeVecLookupBus` (`len == rs.len()`).
+    pub r_lookups: Vec<usize>,
     pub f_at_r: EF,
 }
 
 pub fn generate_libra_zerocheck_trace(
     witnesses: &[LibraZeroCheckWitness],
-    n_max: usize,
     min_height: usize,
 ) -> Result<(RowMajorMatrix<F>, Vec<EF>)> {
     let inv_fact = precompute_inv_fact(S_DEG);
@@ -331,8 +353,9 @@ pub fn generate_libra_zerocheck_trace(
     let mut g_targets = Vec::with_capacity(witnesses.len());
 
     for w in witnesses {
+        let n_max = w.rs.len();
         ensure!(
-            w.round_evals.len() == n_max && w.rs.len() == n_max,
+            n_max >= 1 && w.round_evals.len() == n_max && w.r_lookups.len() == n_max,
             "n_max mismatch"
         );
         ensure!(w.lambda_g != EF::ZERO, "degenerate lambda_g == 0");
@@ -370,6 +393,7 @@ pub fn generate_libra_zerocheck_trace(
                 is_cont: F::from_bool(round > 0),
                 tidx: F::from_usize(w.tidx_start + round * (S_DEG + 1) * D_EF),
                 tidx_start: F::from_usize(w.tidx_start),
+                r_num_lookups: F::from_usize(w.r_lookups[round]),
                 cur_sum: ef_to_array(cur_sum),
                 next_sum: ef_to_array(next_sum),
                 coeffs: coeffs.map(ef_to_array),
@@ -403,6 +427,7 @@ pub fn generate_libra_zerocheck_trace(
             r.is_cont,
             r.tidx,
             r.tidx_start,
+            r.r_num_lookups,
         ]);
         flat.extend_from_slice(&r.cur_sum);
         flat.extend_from_slice(&r.next_sum);
@@ -457,9 +482,9 @@ mod tests {
                 libra_g,
                 round_evals,
                 rs,
+                r_lookups: vec![1; n_max],
                 f_at_r,
             }],
-            n_max,
             32,
         )
         .expect("trace");
@@ -467,7 +492,8 @@ mod tests {
 
         let air = LibraZeroCheckAir {
             transcript_bus: TranscriptBus::new(0),
-            end_bus: LibraZeroCheckEndBus::new(1),
+            challenge_bus: ChallengeVecLookupBus::new(1),
+            end_bus: LibraZeroCheckEndBus::new(2),
         };
         let air_ref: AirRef<SC> = Arc::new(air);
         let h = trace.height();
@@ -493,7 +519,7 @@ mod tests {
         // Tamper with one observed evaluation s(5) on round 3 -> fails monomial consistency!
         let mut bad = trace.values.clone();
         let w = LibraZeroCheckCols::<u8>::width();
-        let eval_off = 8 + (2 + NUM_COEFFS + 4) * D_EF;
+        let eval_off = 9 + (2 + NUM_COEFFS + 4) * D_EF;
         bad[3 * w + eval_off] += F::ONE;
         let vals = eval_row_base_raw(&air_vk, &[], &bad, &[], 3, 4, F::ZERO, F::ZERO, F::ONE);
         assert!(air_vk.constraints.iter().any(|&cid| vals[cid] != F::ZERO));

@@ -10,7 +10,8 @@ use core::borrow::Borrow;
 use eyre::{ensure, Result};
 use openvm_recursion_circuit_derive::AlignedBorrow;
 use openvm_stark_backend::{
-    interaction::InteractionBuilder, BaseAirWithPublicValues, PartitionedBaseAir,
+    interaction::{BusIndex, InteractionBuilder, PermutationCheckBus},
+    BaseAirWithPublicValues, PartitionedBaseAir,
 };
 use p3_air::{Air, AirBuilder, BaseAir};
 use p3_field::PrimeCharacteristicRing;
@@ -19,6 +20,16 @@ use vlean_zk_verify::transcript::{D_EF, EF, F};
 
 use crate::{assert_ext_eq, base_case_target::BaseCaseTargetTermBus, ef_to_array, ext_mul};
 
+/// Bus receiving authenticated geometric stream headers
+/// `(proof_idx, poly_id, start_coeff_idx, len, init_term[4], point[4])` from `ZkWhirDriverAir`.
+#[derive(Clone, Copy, Debug)]
+pub struct CovectorStartBus(pub PermutationCheckBus);
+impl CovectorStartBus {
+    pub fn new(bus_index: BusIndex) -> Self {
+        Self(PermutationCheckBus::new(bus_index))
+    }
+}
+
 #[repr(C)]
 #[derive(AlignedBorrow, Clone, Copy, Debug, Default)]
 pub struct BaseCaseCovectorCols<T> {
@@ -26,10 +37,14 @@ pub struct BaseCaseCovectorCols<T> {
     pub proof_idx: T,
     /// `0` = source `f*`, `1 + mask_id` = blinded mask `mask_id`.
     pub poly_id: T,
+    pub start_coeff_idx: T,
     pub coeff_idx: T,
+    pub step_idx: T,
     pub is_first: T,
     pub is_last: T,
     pub is_cont: T,
+    /// Authenticated starting term `init_term` carried to `is_last` for `CovectorStartBus`.
+    pub init_term: [T; D_EF],
     /// Constant multiplier `point` for this geometric stream (`r_j`, `z0`, or `zi`).
     pub point: [T; D_EF],
     /// Current term `init * point^{step}`, emitted to `BaseCaseTargetTermBus`.
@@ -40,6 +55,7 @@ pub struct BaseCaseCovectorCols<T> {
 
 #[derive(Clone, Debug)]
 pub struct BaseCaseCovectorAir {
+    pub start_bus: CovectorStartBus,
     pub term_bus: BaseCaseTargetTermBus,
 }
 
@@ -69,6 +85,15 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BaseCaseCovectorAir
         builder.when_first_row().assert_zero(l.is_cont);
         builder.when(l.is_first).assert_one(l.is_valid);
         builder.when(l.is_last).assert_one(l.is_valid);
+        builder.when(l.is_first).assert_zero(l.step_idx);
+        builder
+            .when(l.is_first)
+            .assert_eq(l.coeff_idx, l.start_coeff_idx);
+        assert_ext_eq(
+            &mut builder.when(l.is_first),
+            l.cur_term.map(Into::into),
+            l.init_term.map(Into::into),
+        );
 
         // Geometric step: next_term == cur_term * point (degree 3 with is_valid)
         let prod = ext_mul(l.cur_term.map(Into::into), l.point.map(Into::into));
@@ -98,7 +123,20 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BaseCaseCovectorAir
         builder
             .when_transition()
             .when(n.is_cont)
+            .assert_eq(n.start_coeff_idx, l.start_coeff_idx);
+        builder
+            .when_transition()
+            .when(n.is_cont)
             .assert_eq(n.coeff_idx, l.coeff_idx + AB::Expr::ONE);
+        builder
+            .when_transition()
+            .when(n.is_cont)
+            .assert_eq(n.step_idx, l.step_idx + AB::Expr::ONE);
+        assert_ext_eq(
+            &mut builder.when_transition().when(n.is_cont),
+            n.init_term.map(Into::into),
+            l.init_term.map(Into::into),
+        );
         assert_ext_eq(
             &mut builder.when_transition().when(n.is_cont),
             n.point.map(Into::into),
@@ -117,6 +155,15 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for BaseCaseCovectorAir
             .when_last_row()
             .when(l.is_valid)
             .assert_one(l.is_last);
+
+        let mut smsg = Vec::with_capacity(4 + 2 * D_EF);
+        smsg.push(l.proof_idx.into());
+        smsg.push(l.poly_id.into());
+        smsg.push(l.start_coeff_idx.into());
+        smsg.push(l.step_idx + AB::Expr::ONE);
+        smsg.extend(l.init_term.map(Into::into));
+        smsg.extend(l.point.map(Into::into));
+        self.start_bus.0.receive(builder, smsg, l.is_last);
 
         let mut msg = Vec::with_capacity(3 + D_EF);
         msg.push(l.proof_idx.into());
@@ -170,10 +217,13 @@ pub fn generate_covector_trace(
                 is_valid: F::ONE,
                 proof_idx: F::from_usize(st.proof_idx),
                 poly_id: F::from_usize(st.poly_id),
+                start_coeff_idx: F::from_usize(st.start_coeff_idx),
                 coeff_idx: F::from_usize(st.start_coeff_idx + step),
+                step_idx: F::from_usize(step),
                 is_first: F::from_bool(step == 0),
                 is_last: F::from_bool(step + 1 == st.len),
                 is_cont: F::from_bool(step > 0),
+                init_term: ef_to_array(st.init_term),
                 point: ef_to_array(st.point),
                 cur_term: ef_to_array(cur),
                 next_term: ef_to_array(next),
@@ -191,11 +241,14 @@ pub fn generate_covector_trace(
             r.is_valid,
             r.proof_idx,
             r.poly_id,
+            r.start_coeff_idx,
             r.coeff_idx,
+            r.step_idx,
             r.is_first,
             r.is_last,
             r.is_cont,
         ]);
+        flat.extend_from_slice(&r.init_term);
         flat.extend_from_slice(&r.point);
         flat.extend_from_slice(&r.cur_term);
         flat.extend_from_slice(&r.next_term);
@@ -298,7 +351,8 @@ mod tests {
         }
 
         let air = BaseCaseCovectorAir {
-            term_bus: BaseCaseTargetTermBus::new(0),
+            start_bus: CovectorStartBus::new(0),
+            term_bus: BaseCaseTargetTermBus::new(1),
         };
         let air_ref: AirRef<SC> = Arc::new(air);
         let h = trace.height();

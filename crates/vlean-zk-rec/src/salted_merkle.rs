@@ -438,7 +438,7 @@ pub fn generate_salted_merkle_trace(
         let mut level = op.leaf_digests.clone();
         for h in 0..k {
             let mut next = Vec::with_capacity(level.len() / 2);
-            for (sub_idx, pair) in level.chunks_exact(2).enumerate() {
+            for (sub_idx, pair) in level.as_chunks::<2>().0.iter().enumerate() {
                 let out = hasher.compress(pair[0], pair[1]);
                 let mut r = base_row(h, op.merkle_idx);
                 r.is_combining_leaves = F::ONE;

@@ -217,9 +217,13 @@ impl<AB: AirBuilder<F = F> + AirBuilderWithPublicValues + InteractionBuilder> Ai
         self.stmt_binary_bus
             .0
             .receive(builder, [l.slot1_en.into()], l.on);
-        self.child_enable_bus
-            .0
-            .add_key_with_lookups(builder, [l.slot1_en.into()], l.on);
+        // Serve slot1_en to CachedScheduleDagAir (AIR 3), ZkHeaderAndOpeningsAir (AIR 25),
+        // and ZkWhirDriverAir (AIR 26): 3 lookups total.
+        self.child_enable_bus.0.add_key_with_lookups(
+            builder,
+            [l.slot1_en.into()],
+            l.on * AB::Expr::from_u32(3),
+        );
 
         // Emit selected (vk_digest, pre_commit) for each active slot onto ChildKeyBus
         for (slot, en) in [(0usize, l.on), (1usize, l.slot1_en)] {
@@ -510,8 +514,9 @@ pub fn generate_z_key_trace(
     min_height: usize,
 ) -> Result<RowMajorMatrix<F>> {
     if layer_is_z1 {
-        ensure!(!op.is_binary(), "Z1 cannot run binary op");
+        ensure!(op == ZOp::Identity, "Z1 only supports Identity");
         ensure!(child0_kind == ChildKind::Z0, "Z1 child 0 must be Z0");
+        ensure!(child1_kind.is_none(), "Z1 cannot accept child 1");
         ensure!(
             key_pvs[16..].iter().all(|&x| x == F::ZERO),
             "Z1 pv[0][16..48] must be zero"
@@ -519,8 +524,13 @@ pub fn generate_z_key_trace(
     } else {
         ensure!(child0_kind != ChildKind::Z0, "Z child 0 cannot be Z0");
         if op.is_binary() {
-            let k1 = child1_kind.expect("binary op requires child 1 kind");
+            let k1 = child1_kind.ok_or_else(|| eyre::eyre!("binary op {op:?} requires child 1"))?;
             ensure!(k1 != ChildKind::Z0, "Z child 1 cannot be Z0");
+        } else {
+            ensure!(
+                child1_kind.is_none(),
+                "unary op {op:?} must not receive child 1"
+            );
         }
     }
 
@@ -531,16 +541,18 @@ pub fn generate_z_key_trace(
     let sel_z1_1 = slot1_en && child1_kind == Some(ChildKind::Z1);
     let sel_z_1 = slot1_en && child1_kind == Some(ChildKind::Z);
 
-    let mut row = ZKeyCols::<F>::default();
-    row.on = F::ONE;
-    row.layer_is_z1 = F::from_bool(layer_is_z1);
-    row.slot1_en = F::from_bool(slot1_en);
-    row.c_is_z1 = [F::from_bool(sel_z1_0), F::from_bool(sel_z1_1)];
-    row.sel_z0_0 = F::from_bool(sel_z0_0);
-    row.sel_z1_0 = F::from_bool(sel_z1_0);
-    row.sel_z_0 = F::from_bool(sel_z_0);
-    row.sel_z1_1 = F::from_bool(sel_z1_1);
-    row.sel_z_1 = F::from_bool(sel_z_1);
+    let mut row = ZKeyCols::<F> {
+        on: F::ONE,
+        layer_is_z1: F::from_bool(layer_is_z1),
+        slot1_en: F::from_bool(slot1_en),
+        c_is_z1: [F::from_bool(sel_z1_0), F::from_bool(sel_z1_1)],
+        sel_z0_0: F::from_bool(sel_z0_0),
+        sel_z1_0: F::from_bool(sel_z1_0),
+        sel_z_0: F::from_bool(sel_z_0),
+        sel_z1_1: F::from_bool(sel_z1_1),
+        sel_z_1: F::from_bool(sel_z_1),
+        ..Default::default()
+    };
 
     for j in 0..DIGEST_SIZE {
         row.child_vk[0][j] = if sel_z0_0 {
@@ -615,46 +627,86 @@ pub fn generate_z_key_trace(
 }
 
 /// Generate `ZStatementAir` trace for one node.
+///
+/// - Enforces strict arity (`child1.is_some() == op.is_binary()`) and `Z1 => Identity`.
+/// - For `Rearrange` / `OpenWeaken`, `transformed_after` MUST supply the actual output root
+///   computed by the statement witness (`ZItemAir`/`ZPathAir` or `ZBranchAir`/`ZEntryAir`/`ZCopyAir`).
+/// - For `JoinEmpty`, also appends the 2 Davies-Meyer compression inputs into `compress_inputs`
+///   when `Some`.
 pub fn generate_z_statement_trace(
     layer_is_z1: bool,
     op: ZOp,
     child0: (Digest, Digest),
     child1: Option<(Digest, Digest)>,
+    transformed_after: Option<Digest>,
+    mut compress_inputs: Option<&mut Vec<[F; openvm_poseidon2_air::POSEIDON2_WIDTH]>>,
     min_height: usize,
 ) -> Result<(RowMajorMatrix<F>, [F; Z_STATEMENT_PV_LEN])> {
     if layer_is_z1 {
         ensure!(op == ZOp::Identity, "Z1 only supports Identity");
+    }
+    if op.is_binary() {
+        ensure!(child1.is_some(), "binary op {op:?} requires child 1");
+    } else {
+        ensure!(child1.is_none(), "unary op {op:?} must not receive child 1");
     }
     let (b0, a0) = child0;
     let (b1, a1) = child1.unwrap_or(([F::ZERO; 8], [F::ZERO; 8]));
     let empty_d = vlean_hash::empty();
 
     let (before, after, join_mid) = match op {
-        ZOp::Identity => (b0, a0, [F::ZERO; 8]),
+        ZOp::Identity => {
+            ensure!(
+                transformed_after.is_none(),
+                "Identity must not supply transformed_after"
+            );
+            (b0, a0, [F::ZERO; 8])
+        }
         ZOp::JoinEmpty => {
+            ensure!(
+                transformed_after.is_none(),
+                "JoinEmpty derives after from node(a0, a1)"
+            );
             ensure!(
                 b0 == empty_d && b1 == empty_d,
                 "JoinEmpty requires EMPTY starts"
             );
             let mid_start: Digest = hash_start(tag::NODE);
-            let mut st = [F::ZERO; 16];
-            st[..8].copy_from_slice(&mid_start);
-            st[8..].copy_from_slice(&a0);
             let hasher = vlean_zk_verify::transcript::Poseidon2MerkleHasher::new();
             let raw_mid = hasher.compress(mid_start, a0);
             let mid: Digest = from_fn(|i| raw_mid[i] + mid_start[i]);
             let after = vlean_hash::node(&a0, &a1);
+            if let Some(ref mut ci) = compress_inputs {
+                let mut inp0 = [F::ZERO; openvm_poseidon2_air::POSEIDON2_WIDTH];
+                inp0[..DIGEST_SIZE].copy_from_slice(&mid_start);
+                inp0[DIGEST_SIZE..].copy_from_slice(&a0);
+                ci.push(inp0);
+                let mut inp1 = [F::ZERO; openvm_poseidon2_air::POSEIDON2_WIDTH];
+                inp1[..DIGEST_SIZE].copy_from_slice(&mid);
+                inp1[DIGEST_SIZE..].copy_from_slice(&a1);
+                ci.push(inp1);
+            }
             (empty_d, after, mid)
         }
         ZOp::Replace => {
+            ensure!(
+                transformed_after.is_none(),
+                "Replace derives after from child 1"
+            );
             ensure!(a0 == b1, "Replace requires a0 == b1");
             (b0, a1, [F::ZERO; 8])
         }
         ZOp::Rearrange => {
             ensure!(b0 == empty_d, "Rearrange requires EMPTY start");
-            (empty_d, a0, [F::ZERO; 8])
+            let out = transformed_after
+                .ok_or_else(|| eyre::eyre!("Rearrange requires transformed_after root"))?;
+            (empty_d, out, [F::ZERO; 8])
         }
-        ZOp::OpenWeaken => (b0, a0, [F::ZERO; 8]),
+        ZOp::OpenWeaken => {
+            let out = transformed_after
+                .ok_or_else(|| eyre::eyre!("OpenWeaken requires transformed_after root"))?;
+            (b0, out, [F::ZERO; 8])
+        }
     };
 
     let mut pvs = [F::ZERO; Z_STATEMENT_PV_LEN];
@@ -792,7 +844,8 @@ mod tests {
                 ZOp::Replace => ((rand_digest(&mut rng), a0), Some((a0, a1))),
                 _ => ((rand_digest(&mut rng), a0), None),
             };
-            let (st, spvs) = generate_z_statement_trace(is_z1, op, c0, c1, 1).expect("stmt trace");
+            let (st, spvs) =
+                generate_z_statement_trace(is_z1, op, c0, c1, None, None, 1).expect("stmt trace");
             let svals = eval_row_base_raw(
                 &stmt_vk,
                 &[],

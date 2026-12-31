@@ -458,6 +458,27 @@ impl ZkVerifyingKey {
     }
 }
 
+/// Compute the 48 compiled key public-value limbs for `ZKeyAir` (AIR 0) in canonical order:
+/// `[z0_vk_digest, z0_pre_commit, z1_vk_digest, z1_pre_commit, z_vk_digest, z_pre_commit]`.
+///
+/// Validates all three verifying keys before computing their digests and fixed-column commitments.
+pub fn release_key_pvs(
+    vk_z0: &ZkVerifyingKey,
+    vk_z1: &ZkVerifyingKey,
+    vk_z: &ZkVerifyingKey,
+) -> Result<[F; 48]> {
+    let mut out = [F::ZERO; 48];
+    for (slot, vk) in [vk_z0, vk_z1, vk_z].into_iter().enumerate() {
+        vk.validate()?;
+        let vk_dig = vk.compute_digest();
+        let pre_dig = vk.pre_commit_digest()?;
+        let base = slot * 16;
+        out[base..base + 8].copy_from_slice(&vk_dig);
+        out[base + 8..base + 16].copy_from_slice(&pre_dig);
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

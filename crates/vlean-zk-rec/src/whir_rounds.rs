@@ -11,7 +11,10 @@ use core::borrow::Borrow;
 use eyre::{ensure, Result};
 use openvm_recursion_circuit::{
     bus::{TranscriptBus, TranscriptBusMessage},
-    primitives::bus::{PowerCheckerBus, PowerCheckerBusMessage, RightShiftBus, RightShiftMessage},
+    primitives::bus::{
+        ExpBitsLenBus, ExpBitsLenMessage, PowerCheckerBus, PowerCheckerBusMessage, RightShiftBus,
+        RightShiftMessage,
+    },
 };
 use openvm_recursion_circuit_derive::AlignedBorrow;
 use openvm_stark_backend::{
@@ -26,7 +29,11 @@ use vlean_zk_verify::{
     transcript::{D_EF, EF, F},
 };
 
-use crate::{assert_ext_eq, ef_to_array, ext_add, ext_mul, ext_scale, ext_sub};
+use crate::{
+    assert_ext_eq, ef_to_array,
+    eq_eval::{ChallengeVecLookupBus, VEC_WHIR_ALPHA},
+    ext_add, ext_mul, ext_scale, ext_sub,
+};
 
 /// Lookup bus serving WHIR folding challenges `(proof_idx, alpha_idx, alpha[4])` from
 /// `ZkWhirSumcheckAir` to `ZkWhirFoldingAir`.
@@ -102,6 +109,8 @@ pub struct ZkWhirSumcheckCols<T> {
     pub pow2_bits: T,
     /// Number of `WhirAlphaBus` lookups served by this row (`WhirFoldingAir` rows for this step).
     pub alpha_lookups: T,
+    /// Number of `ChallengeVecLookupBus` (`VEC_WHIR_ALPHA`) lookups served by this row (`EqPolyAir`).
+    pub vec_alpha_lookups: T,
 
     pub cur_sum: [T; D_EF],
     pub next_sum: [T; D_EF],
@@ -126,8 +135,10 @@ pub struct ZkWhirSumcheckCols<T> {
 pub struct ZkWhirSumcheckAir {
     pub transcript_bus: TranscriptBus,
     pub pow_bus: PowerCheckerBus,
+    pub exp_bits_len_bus: ExpBitsLenBus,
     pub right_shift_bus: RightShiftBus,
     pub alpha_bus: ZkWhirAlphaBus,
+    pub challenge_bus: ChallengeVecLookupBus,
     pub alpha_stream_bus: WhirAlphaStreamBus,
     pub end_bus: WhirSumcheckEndBus,
     pub k_whir: usize,
@@ -379,15 +390,40 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkWhirSumcheckAir {
             },
             l.has_pow,
         );
+        self.exp_bits_len_bus.lookup_key(
+            builder,
+            ExpBitsLenMessage {
+                base: AB::Expr::ONE,
+                bit_src: l.pow_sample.into(),
+                num_bits: AB::Expr::ZERO,
+                result: AB::Expr::ONE,
+            },
+            l.has_pow,
+        );
+
+        builder
+            .when(AB::Expr::ONE - l.is_valid)
+            .assert_zero(l.vec_alpha_lookups);
 
         // Provide alpha to ZkWhirFoldingAir on ZkWhirAlphaBus
+        let alpha_idx = l.whir_round * AB::Expr::from_usize(self.k_whir) + l.step_idx.into();
         let mut ab_msg = Vec::with_capacity(2 + D_EF);
         ab_msg.push(l.proof_idx.into());
-        ab_msg.push(l.whir_round * AB::Expr::from_usize(self.k_whir) + l.step_idx.into());
+        ab_msg.push(alpha_idx.clone());
         ab_msg.extend(l.alpha.map(Into::into));
         self.alpha_bus
             .0
             .add_key_with_lookups(builder, ab_msg, l.alpha_lookups);
+
+        // Provide alpha on shared ChallengeVecLookupBus (`VEC_WHIR_ALPHA`)
+        let mut cm = Vec::with_capacity(3 + D_EF);
+        cm.push(l.proof_idx.into());
+        cm.push(AB::Expr::from_usize(VEC_WHIR_ALPHA));
+        cm.push(alpha_idx);
+        cm.extend(l.alpha.map(Into::into));
+        self.challenge_bus
+            .0
+            .add_key_with_lookups(builder, cm, l.vec_alpha_lookups);
 
         // Emit alpha stream record for covector generation
         let mut am = Vec::with_capacity(3 + D_EF);
@@ -423,8 +459,8 @@ pub struct WhirSumcheckRoundWitness {
     pub claim_in: EF,
     pub mu_tilde_r: EF,
     pub eps_r: EF,
-    /// Per step: `(s1, s2, pow_witness, pow_sample, alpha, alpha_lookups)`.
-    pub steps: Vec<(EF, EF, F, F, EF, usize)>,
+    /// Per step: `(s1, s2, pow_witness, pow_sample, alpha, alpha_lookups, vec_alpha_lookups)`.
+    pub steps: Vec<(EF, EF, F, F, EF, usize, usize)>,
 }
 
 /// Generate padded power-of-two trace for `ZkWhirSumcheckAir`, returning `(matrix, claim_outs)`.
@@ -456,7 +492,7 @@ pub fn generate_whir_sumcheck_trace(
         let mut cur_sum = w.eps_r * w.claim_in + w.mu_tilde_r;
         let mut tidx = w.tidx_start;
 
-        for (si, &(s1, s2, pow_witness, pow_sample, alpha, alpha_lookups)) in
+        for (si, &(s1, s2, pow_witness, pow_sample, alpha, alpha_lookups, vec_alpha_lookups)) in
             w.steps.iter().enumerate()
         {
             let is_first = si == 0;
@@ -504,6 +540,7 @@ pub fn generate_whir_sumcheck_trace(
                 pow_hi,
                 pow2_bits,
                 alpha_lookups: F::from_usize(alpha_lookups),
+                vec_alpha_lookups: F::from_usize(vec_alpha_lookups),
                 cur_sum: ef_to_array(cur_sum),
                 next_sum: ef_to_array(next_sum),
                 c0: ef_to_array(c0),
@@ -550,6 +587,7 @@ pub fn generate_whir_sumcheck_trace(
             r.pow_hi,
             r.pow2_bits,
             r.alpha_lookups,
+            r.vec_alpha_lookups,
         ]);
         for arr in [
             r.cur_sum,
@@ -750,7 +788,7 @@ mod tests {
                 } else {
                     (F::ZERO, F::ZERO)
                 };
-                steps.push((s1, s2, pw, ps, alpha, 15));
+                steps.push((s1, s2, pw, ps, alpha, 15, 1));
             }
             let expected_out = eps_r.inverse() * cur;
             (
@@ -776,8 +814,10 @@ mod tests {
         let air = ZkWhirSumcheckAir {
             transcript_bus: TranscriptBus::new(0),
             pow_bus: PowerCheckerBus::new(1),
+            exp_bits_len_bus: ExpBitsLenBus::new(7),
             right_shift_bus: RightShiftBus::new(2),
             alpha_bus: ZkWhirAlphaBus::new(3),
+            challenge_bus: ChallengeVecLookupBus::new(6),
             alpha_stream_bus: WhirAlphaStreamBus::new(4),
             end_bus: WhirSumcheckEndBus::new(5),
             k_whir,
