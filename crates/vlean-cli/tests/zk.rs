@@ -5,7 +5,7 @@ mod support;
 use eyre::Result;
 use serde_json::{json, Value};
 use std::{fs, path::Path, process::Command};
-use vlean_verify::wire::Hex;
+use vlean_verify::wire::{Document, Hex};
 
 fn cli(dir: &Path, args: &[&str], code: i32) -> Result<Value> {
     let output = Command::new(env!("CARGO_BIN_EXE_vlean"))
@@ -72,6 +72,75 @@ fn wrap_preserves_existing_files_and_rejects_bad_keys() -> Result<()> {
 }
 
 #[test]
+fn comparator_requires_explicit_zk_mode_and_a_wrapped_claim() -> Result<()> {
+    use vlean_hash as h;
+    use vlean_verify::{
+        wire::{Kind, Record},
+        DeclarationIndex, Export,
+    };
+    support::in_scratch(|dir| {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
+        fs::copy(
+            fixtures.join("PhaseA.comparator.json"),
+            dir.join("comparator.json"),
+        )?;
+        let export = fixtures.join("PhaseA.ndjson");
+        let challenge = Export::read(fs::read(&export)?.as_slice())?;
+        let mut index = DeclarationIndex::new(&challenge);
+        let (address, info) = index.challenge_theorem(&"useAxiom".parse()?)?;
+        let root = h::leaf(&h::core(
+            &address.digest(),
+            &info.digest(),
+            &h::axiom_set(&[])?,
+        ));
+        let doc = Document::from_records(vec![
+            Record::header(Kind::Claim, Hex::empty(), root.into()),
+            Record::Set {
+                id: 0,
+                axioms: vec![],
+            },
+            Record::Opening {
+                address,
+                info,
+                set: 0,
+                path: vec![],
+                decl: index.opening("useAxiom", address, info)?,
+            },
+            Record::proof(b"private Join"),
+        ])?;
+        doc.save(&dir.join("native.vclaim"))?;
+        doc.write_zk_claim(
+            fs::File::create(dir.join("wrapped.vclaim"))?,
+            b"bad certificate",
+        )?;
+        let compare = |claim: &str, args: &[&str], code| {
+            let mut command = vec![
+                "comparator",
+                "--claim",
+                claim,
+                "--challenge-from-export",
+                export.to_str().unwrap(),
+            ];
+            command.extend_from_slice(args);
+            cli(&dir, &command, code)
+        };
+        compare("wrapped.vclaim", &["--keys", "keys"], 2)?;
+        let zk = ["--zk", "--keys", "keys"];
+        compare("wrapped.vclaim", &zk, 2)?;
+        fs::create_dir(dir.join("keys"))?;
+        fs::write(dir.join("keys/wrapper.pkv"), b"substituted")?;
+        for (claim, args) in [
+            ("native.vclaim", zk.as_slice()),
+            ("wrapped.vclaim", &[]),
+            ("wrapped.vclaim", zk.as_slice()),
+        ] {
+            assert_eq!(compare(claim, args, 1)?, json!({"result":"rejected"}));
+        }
+        Ok(())
+    })
+}
+
+#[test]
 #[ignore = "requires systemd, zk-wrapper/target/keys and two full-size proofs"]
 fn prune_wrap_and_verify() -> Result<()> {
     use openvm_stark_backend::proof::Proof;
@@ -79,7 +148,6 @@ fn prune_wrap_and_verify() -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
     use vlean_circuit::SC;
     use vlean_join::VerifyingKeys;
-    use vlean_verify::wire::Document;
 
     support::in_scratch(|dir| {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -115,12 +183,36 @@ fn prune_wrap_and_verify() -> Result<()> {
             doc.proof_bytes()?,
         )?;
         assert_eq!(child.public_values[0][49].as_canonical_u32(), 0);
+        cli(
+            &dir,
+            &[
+                "open",
+                "all.vlean",
+                "useAxiom",
+                "idProof",
+                "-o",
+                "private.vclaim",
+            ],
+            0,
+        )?;
         let full = cli(
             &dir,
-            &["wrap", "all.vlean", "-o", "all.vzk", "--keys", keys],
+            &[
+                "wrap",
+                "private.vclaim",
+                "--with-openings",
+                "-o",
+                "public.vclaim",
+                "--keys",
+                keys,
+            ],
             0,
         )?;
         assert_eq!(full["after"], original);
+        assert_eq!(
+            full["bytes"],
+            fs::metadata(dir.join("public.vclaim"))?.len()
+        );
         let publication = cli(
             &dir,
             &[
@@ -159,6 +251,57 @@ fn prune_wrap_and_verify() -> Result<()> {
             Path::new(keys).join("wrapper.pkv"),
             verifier.join("wrapper.pkv"),
         )?;
+        let compare = |claim: &str, zk: bool, code| {
+            let mut args = vec![
+                "comparator",
+                "--claim",
+                claim,
+                "--challenge-from-export",
+                export.to_str().unwrap(),
+            ];
+            if zk {
+                args.push("--zk");
+            }
+            cli(&dir, &args, code)
+        };
+        let mut config: Value =
+            serde_json::from_slice(&fs::read(export.with_file_name("PhaseA.comparator.json"))?)?;
+        let set_config =
+            |config: &Value| fs::write(dir.join("comparator.json"), config.to_string());
+        config["theorem_names"] = json!(["idProof", "useAxiom"]);
+        set_config(&config)?;
+        assert_eq!(
+            compare("private.vclaim", false, 0)?,
+            json!({"result":"accepted"})
+        );
+        assert_eq!(
+            compare("public.vclaim", true, 0)?,
+            json!({"result":"accepted"})
+        );
+        compare("private.vclaim", true, 1)?;
+        compare("public.vclaim", false, 1)?;
+        // A genuine certificate for the pruned pair cannot authenticate openings
+        // into the original tree, even when both trees contain the same targets.
+        let pair = fs::read(dir.join("pair.vzk"))?;
+        Document::load(&dir.join("private.vclaim"))?
+            .write_zk_claim(fs::File::create(dir.join("other-root.vclaim"))?, &pair)?;
+        compare("other-root.vclaim", true, 1)?;
+        // One valid opening cannot stand in for the second requested theorem.
+        Document::load(&dir.join("one.vclaim"))?
+            .write_zk_claim(fs::File::create(dir.join("partial.vclaim"))?, &pair)?;
+        compare("partial.vclaim", true, 1)?;
+        config["theorem_names"] = json!(["idProof"]);
+        config["permitted_axioms"] = json!([]);
+        set_config(&config)?;
+        compare("partial.vclaim", true, 0)?;
+        // The extra useAxiom opening still has to satisfy the allowlist.
+        compare("public.vclaim", true, 1)?;
+        compare("private.vclaim", false, 1)?;
+        let mut changed = pair;
+        changed.push(0);
+        Document::load(&dir.join("one.vclaim"))?
+            .write_zk_claim(fs::File::create(dir.join("trailing.vclaim"))?, &changed)?;
+        compare("trailing.vclaim", true, 1)?;
         let verify = |r: &str, code| cli(&dir, &["zk", "verify", "pair.vzk", "--root", r], code);
         assert_eq!(verify(root, 0)?, json!({"result":"accepted","after":root}));
         assert_eq!(
