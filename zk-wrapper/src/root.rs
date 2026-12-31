@@ -227,23 +227,84 @@ mod tests {
     use vlean_verify::wire::Document;
 
     #[test]
-    #[ignore = "proves a production-sized root STARK"]
-    fn rearranged_tree() -> Result<()> {
-        let doc = Document::read(
-            &include_bytes!("../../examples/riemann-hypothesis/riemannHypothesis.vclaim")[..],
-        )?;
-        let after = doc.after.digest();
-        let (child, _) = crate::decode(doc.proof_bytes()?)?;
+    fn statement_receives_the_native_join() -> Result<()> {
+        use openvm_stark_backend::{
+            air_builders::symbolic::get_symbolic_builder,
+            interaction::debug::{generate_logical_interactions, LogicalInteractions},
+            keygen::types::TraceWidth,
+        };
+        use p3_matrix::dense::RowMajorMatrixView;
+        let doc = Document::read(crate::EXAMPLE)?;
+        let (child, after) = crate::decode(doc.proof_bytes()?)?;
+        let (first, recursive) = generate_keys()?;
+        let child = recursive.prove(&[child], Mode::Replace(&[]))?;
+        let vk = recursive.proving_key().get_vk();
+        let sub = VerifierSubCircuit::<1>::new(Arc::new(vk.clone()));
+        let air = ClosedJoin {
+            bus: sub.bus_inventory().clone(),
+            pins: generated_pins(&first, &recursive)?,
+        };
+        let symbolic = get_symbolic_builder(
+            &air,
+            &TraceWidth {
+                preprocessed: None,
+                cached_mains: vec![],
+                common_main: 1,
+            },
+        );
+        let mut actual = LogicalInteractions::default();
+        generate_logical_interactions(
+            0,
+            symbolic.all_interactions(),
+            &None,
+            &[RowMajorMatrixView::new_row(&[F::ZERO])],
+            &after,
+            &mut actual,
+        );
+
+        // Compare the exact multiset, including proof index and multiplicities,
+        // with a real child. No native preflight runs on these messages.
+        let mut expected = Vec::new();
+        for (i, pvs) in child.public_values.iter().enumerate() {
+            for (j, &value) in pvs.iter().enumerate() {
+                expected.push(vec![F::ZERO, F::from_usize(i), F::from_usize(j), value]);
+            }
+        }
+        let cached = child.trace_vdata[3].as_ref().unwrap().cached_commitments[0];
+        expected.push([&[F::ZERO][..], &vk.pre_hash].concat());
+        expected.push([&[F::ZERO, F::from_u8(3), F::ZERO, F::ZERO][..], &cached].concat());
+        assert_eq!(actual.at_bus.len(), 3);
+        for entries in actual.at_bus.into_values() {
+            for (fields, counts) in entries {
+                assert_eq!(counts, [(0, -F::ONE)]);
+                let idx = expected.iter().position(|v| *v == fields).unwrap();
+                expected.swap_remove(idx);
+            }
+        }
+        assert!(expected.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn refuses_a_valid_conditional_join() -> Result<()> {
+        let doc = Document::read(crate::EXAMPLE)?;
+        let (child, after) = crate::decode(doc.proof_bytes()?)?;
         let (_, recursive) = generate_keys()?;
-        use vlean_prove::Item::*;
+        let sibling = vlean_hash::empty();
         let child = recursive.prove(
             &[child],
-            Mode::Rearrange(&[Open(after, &[]), Empty, Branch]),
+            Mode::Replace(&[vlean_prove::Level {
+                sibling,
+                current_on_right: false,
+            }]),
         )?;
-        let after = vlean_hash::node(&after, &vlean_hash::empty());
-        let (child, _) = crate::decode(&child.encode_to_vec()?)?;
-        let (_, proof) = prove(child, after)?;
-        assert_eq!(proof.public_values[0], after);
+        vlean_join::verify_claimed_roots(
+            &VerifyingKeys::embedded()?,
+            &child,
+            vlean_hash::node(&vlean_hash::empty(), &sibling),
+            vlean_hash::node(&after, &sibling),
+        )?;
+        assert!(crate::decode(&child.encode_to_vec()?).is_err());
         Ok(())
     }
 }

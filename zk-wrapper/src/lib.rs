@@ -4,7 +4,10 @@ mod circuit;
 mod export;
 mod root;
 
-use acir::circuit::{Circuit, Program};
+use acir::{
+    circuit::{Circuit, Program},
+    native_types::WitnessMap,
+};
 use eyre::{ensure, OptionExt, Report, Result};
 use noirc_artifacts::program::ProgramArtifact;
 use openvm_stark_backend::proof::Proof;
@@ -79,23 +82,32 @@ fn compile(circuit: Circuit<NoirElement>) -> Result<NoirProofScheme> {
     Ok(scheme)
 }
 
-fn builder(child: Proof<SC>, after: Digest) -> Result<circuit::Builder> {
+// Hash the constraints and public IDs, never the assignments. Reject a recording
+// that would use different witness numbering or depend on the input proof.
+fn record(
+    child: Proof<SC>,
+    after: Digest,
+) -> Result<(Circuit<NoirElement>, WitnessMap<NoirElement>)> {
     let (circuit, proof) = root::prove(child, after)?;
-    eprintln!("Verified root STARK");
-    circuit::record(&circuit, &proof)
+    let builder = circuit::record(&circuit, &proof)?;
+    let (acir, witness) = export::export(builder)?;
+    let digest = postcard::to_io(&acir, Sha256::new())?.finalize();
+    ensure!(
+        format!("{digest:x}") == ACIR,
+        "unexpected static verifier recording"
+    );
+    Ok((acir, witness))
 }
+
+const EXAMPLE: &[u8] = include_bytes!("../../examples/riemann-hypothesis/riemannHypothesis.vclaim");
 
 /// Derive the circuit from a public example independent of the private proof.
 pub fn setup(dir: &Path) -> Result<()> {
     std::fs::create_dir(dir)?;
-    let doc = Document::read(
-        &include_bytes!("../../examples/riemann-hypothesis/riemannHypothesis.vclaim")[..],
-    )?;
+    let doc = Document::read(EXAMPLE)?;
     let (child, after) = decode(doc.proof_bytes()?)?;
     ensure!(after == doc.after.digest(), "unexpected setup example");
-    let builder = builder(child, after)?;
-    eprintln!("Recorded static verifier");
-    let (circuit, _) = export::export(builder)?;
+    let (circuit, _) = record(child, after)?;
     eprintln!("Compiling {} ACIR opcodes", circuit.opcodes.len());
     let scheme = compile(circuit)?;
     ensure!(
@@ -119,6 +131,7 @@ pub fn setup(dir: &Path) -> Result<()> {
 
 // Pin the entire artifacts, including the challenge offsets and WHIR configuration.
 // The proof cannot select a circuit or supply a replacement key.
+const ACIR: &str = "c776f0e629565aa6e9b360e2f70d72996efa2f0cd2039a20ea8d3bcaa0f2daa5";
 const SCHEME: &str = "2e4aa68cdb796acc6d16d38b82aa10097441663a73ae6ca39be827c4989be2fd";
 const VERIFIER: &str = "34d01f29cfe600b0dff2e325c24324c41c905ef391c0a8e9469a5efda576c7d8";
 
@@ -142,7 +155,7 @@ fn load<T: file::FileFormat>(path: &Path, pin: &str) -> Result<T> {
 pub fn wrap(dir: &Path, join: &[u8]) -> Result<(Digest, Vec<u8>)> {
     let (child, after) = decode(join)?;
     let scheme = load(&dir.join("wrapper.nps"), SCHEME)?;
-    let (_, witness) = export::export(builder(child, after)?)?;
+    let (_, witness) = record(child, after)?;
     let prover = Prover::from_noir_proof_scheme(scheme);
     let proof = prover.prove_with_witness(witness).map_err(Report::msg)?;
     let bytes = file::serialize(&proof).map_err(Report::msg)?;
@@ -168,10 +181,42 @@ mod tests {
     use vlean_verify::wire::Document;
 
     #[test]
+    fn masked_round_trip() -> Result<()> {
+        use halo2_base::gates::{GateInstructions, RangeInstructions};
+        use openvm_static_verifier::Fr;
+
+        let mut b = circuit::Builder::new(false)
+            .use_lookup_bits(8)
+            .use_instance_columns(1);
+        let range = b.range_chip();
+        let ctx = b.main(0);
+        let mut sum = ctx.load_constant(Fr::from(1));
+        for i in 0..256 {
+            let x = ctx.load_witness(Fr::from(i));
+            range.range_check(ctx, x, 8);
+            sum = range.gate().mul_add(ctx, x, x, sum);
+        }
+        b.assigned_instances[0].push(sum);
+        let (c, map) = export::export(b)?;
+        let scheme = compile(c)?;
+        let verifier = Verifier::from_noir_proof_scheme(scheme.clone());
+        let prover = Prover::from_noir_proof_scheme(scheme);
+        let mut proof = prover
+            .clone()
+            .prove_with_witness(map.clone())
+            .map_err(Report::msg)?;
+        let other = prover.prove_with_witness(map).map_err(Report::msg)?;
+        assert_ne!(proof, other);
+        verifier.clone().verify(&proof).map_err(Report::msg)?;
+        verifier.clone().verify(&other).map_err(Report::msg)?;
+        proof.public_inputs.0[0] += FieldElement::from(1u32);
+        assert!(verifier.clone().verify(&proof).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn preflight() -> Result<()> {
-        let doc = Document::read(
-            &include_bytes!("../../examples/riemann-hypothesis/riemannHypothesis.vclaim")[..],
-        )?;
+        let doc = Document::read(EXAMPLE)?;
         let bytes = doc.proof_bytes()?;
         let (mut child, after) = decode(bytes)?;
         assert_eq!(after, doc.after.digest());

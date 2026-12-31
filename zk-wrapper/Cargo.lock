@@ -5107,6 +5107,7 @@ dependencies = [
  "p3-air",
  "p3-field",
  "p3-matrix",
+ "postcard",
  "provekit-common",
  "provekit-prover",
  "provekit-r1cs-compiler",
