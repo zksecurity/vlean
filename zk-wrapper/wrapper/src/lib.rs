@@ -164,6 +164,7 @@ pub fn setup(dir: &Path) -> Result<()> {
 const ACIR: &str = "c776f0e629565aa6e9b360e2f70d72996efa2f0cd2039a20ea8d3bcaa0f2daa5";
 const SCHEME: &str = "2e4aa68cdb796acc6d16d38b82aa10097441663a73ae6ca39be827c4989be2fd";
 const VERIFIER: &str = "34d01f29cfe600b0dff2e325c24324c41c905ef391c0a8e9469a5efda576c7d8";
+const JOIN_KEYS: &str = "06617653cae39c22d6714e5bbeda75b37811c54cc6acead3c641b74635a5f476";
 
 /// Namespace the cache by the complete pinned verification artifact.
 pub const CIRCUIT_ID: &str = VERIFIER;
@@ -173,6 +174,17 @@ fn check_pin(bytes: &[u8], pin: &str) -> Result<()> {
     ensure!(
         digest == pin,
         "unexpected wrapper key digest {digest}, expected {pin}"
+    );
+    Ok(())
+}
+
+// Verification bypasses the native Join verifier. Refuse a stale wrapper
+// if the current build has moved to a different set of Join keys.
+fn check_join_keys() -> Result<()> {
+    let keys = vlean_zk_root::join_keys()?.to_bytes()?;
+    ensure!(
+        format!("{:x}", Sha256::digest(keys)) == JOIN_KEYS,
+        "Join keys changed. Regenerate and review the wrapper circuit and both key pins."
     );
     Ok(())
 }
@@ -274,6 +286,7 @@ fn verify_proof(dir: &Path, expected: Digest, proof: &NoirProof) -> Result<()> {
         proof.public_inputs.0 == vlean_hash::to_u32s(&expected).map(FieldElement::from),
         "unexpected output root"
     );
+    check_join_keys()?;
     let mut verifier: Verifier = load(&dir.join("wrapper.pkv"), VERIFIER)?;
     verifier.verify(proof).map_err(Report::msg)
 }
@@ -282,17 +295,9 @@ fn verify_proof(dir: &Path, expected: Digest, proof: &NoirProof) -> Result<()> {
 mod tests {
     use super::*;
 
-    // Verification uses the pinned ProveKit key without executing the Join
-    // verifier. Catch a change to the embedded Join keys even in lightweight CI.
     #[test]
     fn wrapper_targets_the_embedded_join_keys() -> Result<()> {
-        let keys = vlean_join::VerifyingKeys::embedded()?.to_bytes()?;
-        assert_eq!(
-            format!("{:x}", Sha256::digest(keys)),
-            "06617653cae39c22d6714e5bbeda75b37811c54cc6acead3c641b74635a5f476",
-            "Join keys changed. Regenerate and review the wrapper circuit and both key pins."
-        );
-        Ok(())
+        check_join_keys()
     }
 
     #[test]

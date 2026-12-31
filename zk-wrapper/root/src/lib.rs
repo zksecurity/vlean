@@ -142,10 +142,15 @@ impl RootProof {
     }
 }
 
+/// Join keys used for preflight and checked against the root circuit during proving.
+pub fn join_keys() -> Result<VerifyingKeys> {
+    VerifyingKeys::embedded()
+}
+
 /// Decode the common Join frame and preflight it before OpenVM indexes any child traces.
 /// This is for the prover. The circuit must enforce the same statement independently.
 fn decode(bytes: &[u8]) -> Result<(Proof<SC>, Digest)> {
-    let keys = VerifyingKeys::embedded()?;
+    let keys = join_keys()?;
     let proof = Proof::decode_from_bytes_using_vk(&keys.first().inner, bytes)
         .map_err(|_| eyre::eyre!("invalid private Join encoding"))?;
     let after = proof

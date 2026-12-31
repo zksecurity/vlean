@@ -225,8 +225,8 @@ timing, memory or file access.
 ## Tests
 
 Run these commands from `zk-wrapper/`. CI runs the wrapper library tests and
-the main CLI's lightweight tests. A library test checks the embedded Join keys
-against the digest used when generating the wrapper. When running CI manually,
+the main CLI's lightweight tests. Verification and a library test check the
+embedded Join keys against the digest used when generating the wrapper. When running CI manually,
 enable `regenerate_zk_keys` to rebuild the recording and check both serialized
 keys against their pins. The full proofs are opt-in.
 
@@ -251,6 +251,8 @@ corruption.
 From the repository root, exercise the CLI with keys in `zk-wrapper/target/keys`.
 The full test wraps a first-layer Join, then prunes to two leaves, opens one,
 wraps the claim and verifies the two-leaf root with only the cached verification key.
+It compares native and wrapped verdicts and checks rejection of mismatched
+certificates, missing theorems and disallowed axioms in extra openings.
 
 ```sh
 cargo test --release --locked -p vlean-cli --features zk --test zk --test rearrange
