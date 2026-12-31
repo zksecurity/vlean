@@ -348,7 +348,7 @@ mod tests {
         }
         let forged_mat = extract::ColMajorMatrix::new(forged_cm, 2, pad_h);
         let forged_proof =
-            prover::prove_prepared(&pk, &[forged_mat], &pvs, &mut rng).expect("forged prove");
+            prover::prove_prepared(&pk, vec![forged_mat], &pvs, &mut rng).expect("forged prove");
         let forged_bytes =
             vlean_zk_verify::encode_proof(&vk, &forged_proof).expect("encode forged");
         assert!(
@@ -655,5 +655,56 @@ mod tests {
         assert_eq!(m20, 20);
         assert_eq!(p20.log_final, 8);
         assert_eq!(p20.round_queries, vec![97, 82, 81]);
+    }
+
+    #[test]
+    fn test_compact_base_merkle_matches_salted_merkle_bit_for_bit() {
+        use crate::{
+            extract::ColMajorMatrix,
+            salted_merkle::{
+                random_f, zk_rs_encode_base_matrix, CompactBaseMerkle, SaltedMerkleTree,
+            },
+        };
+        use rand::SeedableRng;
+        use vlean_zk_verify::transcript::Poseidon2MerkleHasher;
+
+        let hasher = Poseidon2MerkleHasher::new();
+        for width in [0usize, 1, 7, 8, 9, 17] {
+            for salted in [false, true] {
+                let height = 16usize;
+                let log_blowup = 3usize;
+                let rand_len = if salted { 4 } else { 0 };
+                let rpq = 4usize;
+                let mut init_rng = rand::rngs::StdRng::seed_from_u64(100 + width as u64);
+                let vals: Vec<F> = (0..height * width)
+                    .map(|_| random_f(&mut init_rng))
+                    .collect();
+                let mat = ColMajorMatrix::new(vals, width, height);
+
+                let mut rng1 = rand::rngs::StdRng::seed_from_u64(999);
+                let (cw, rands1) =
+                    zk_rs_encode_base_matrix(log_blowup, rand_len, &mat, &mut rng1, salted);
+                let ref_tree = SaltedMerkleTree::new(&hasher, cw, rpq, &mut rng1, salted);
+
+                let mut rng2 = rand::rngs::StdRng::seed_from_u64(999);
+                let (compact_tree, rands2) = CompactBaseMerkle::commit_base_matrix(
+                    &hasher, log_blowup, rand_len, &mat, rpq, &mut rng2, salted, salted,
+                );
+
+                assert_eq!(compact_tree.root(), ref_tree.root(), "width={width}");
+                assert_eq!(compact_tree.salts, ref_tree.salts, "width={width}");
+                assert_eq!(
+                    compact_tree.digest_layers, ref_tree.digest_layers,
+                    "width={width}"
+                );
+                assert_eq!(rands2, rands1, "width={width}");
+
+                let indices = [0usize, 3, 7, 15, 31];
+                let batch = compact_tree.open_batch(&mat, &rands2, log_blowup, &indices);
+                for (q, &idx) in indices.iter().enumerate() {
+                    assert_eq!(batch[q], ref_tree.open(idx), "width={width} idx={idx}");
+                }
+            }
+        }
     }
 }
