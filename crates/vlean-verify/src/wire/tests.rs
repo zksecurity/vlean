@@ -139,6 +139,40 @@ fn zk_claim_requires_the_closed_claim_grammar() -> Result<()> {
 }
 
 #[test]
+fn zk_reader_stops_before_an_unbounded_record() {
+    let bytes = vec![b' '; MAX_ZK_LINE_BYTES + 100];
+    let mut input = bytes.as_slice();
+    let error = Document::parse(&mut input, ZK_CODEC).err().unwrap();
+    assert!(error.to_string().contains("oversized ZK claim"));
+    assert_eq!(input.len(), 99);
+}
+
+#[test]
+fn zk_reader_rejects_trailing_data_at_the_total_limit() -> Result<()> {
+    let mut rows = lines("claim");
+    rows[3]["codec"] = json!(ZK_CODEC);
+    // Pad a valid claim just to the budget using otherwise legal whitespace.
+    let mut lines = vec![rows[0].clone(), rows[1].clone()];
+    lines.resize(MAX_ZK_CLAIM_BYTES / MAX_ZK_LINE_BYTES - 1, rows[2].clone());
+    lines.push(rows[3].clone());
+    let mut encoded = Vec::new();
+    for row in lines {
+        let next = encoded.len() + MAX_ZK_LINE_BYTES;
+        serde_json::to_writer(&mut encoded, &row)?;
+        encoded.resize(next - 1, b' ');
+        encoded.push(b'\n');
+    }
+    assert_eq!(encoded.len(), MAX_ZK_CLAIM_BYTES);
+    Document::parse(&mut encoded.as_slice(), ZK_CODEC)?;
+    encoded.push(b' ');
+    let error = Document::parse(&mut encoded.as_slice(), ZK_CODEC)
+        .err()
+        .unwrap();
+    assert!(error.to_string().contains("oversized ZK claim"));
+    Ok(())
+}
+
+#[test]
 fn strict_lookup_escapes_the_display_hint() -> Result<()> {
     let src =
         include_str!("../../../../tests/lean/PhaseBase.ndjson").replace("baseP", r"base\u001bP");

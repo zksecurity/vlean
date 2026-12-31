@@ -88,6 +88,11 @@ Someone can compare a sibling hash with a guessed lemma or a known subtree.
 To avoid publishing hashes of unselected declarations, prune to exactly the
 theorems you wish to disclose and open all of them before wrapping.
 
+The wrapped claim reader and writer limit files to 64 MiB, each JSON line to
+8 MiB, the binary certificate to 4 MiB and the number of openings to 65,536.
+The total axiom count across openings is limited to 1,048,576, counting each
+use of a shared set. The native claim format is unchanged.
+
 The verifier supplies a trusted challenge. Omit `--challenge-from-export` to
 build the configured challenge module locally with Lake. The comparator
 requires an empty initial root and checks the certificate against the same
