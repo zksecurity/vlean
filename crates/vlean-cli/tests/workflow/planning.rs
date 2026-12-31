@@ -857,7 +857,7 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
     };
     let join = |a, b, c| run(&["aggregate", a, b, "--output", c, "--json"], 0);
     let agg_args = ["aggregate", "base.vlean", "ext.vlean", "-o", "closed.vlean"];
-    kill_worker(d.dir, &agg_args, b"aggregate")?;
+    kill_worker(d.dir, &agg_args, b"aggregate", "closed.vlean.work")?;
     join("base.vlean", "ext.vlean", "closed.vlean")?;
     let closed = rows(&d.dir.join("closed.vlean"))?;
     assert_eq!(&closed[1..closed.len() - 1], &ext[1..ext.len() - 1]);
@@ -1258,12 +1258,18 @@ fn check_worker_lifetime(dir: PathBuf) -> Result<()> {
     )?
     .1
     .contains("already active"));
-    kill_worker(&dir, &["prove", "in.ndjson", "-o", "out.vlean"], b"kernel")?;
+    kill_worker(
+        &dir,
+        &["prove", "in.ndjson", "-o", "out.vlean"],
+        b"kernel",
+        "in.ndjson.work",
+    )?;
     invoke(&dir, &["plan", "in.ndjson"], 0)?;
     Ok(())
 }
 
-fn kill_worker(dir: &Path, args: &[&str], stage: &[u8]) -> Result<()> {
+/// Kills a run in this stage and waits until its worker is gone and its work directory is unlocked.
+fn kill_worker(dir: &Path, args: &[&str], stage: &[u8], work: &str) -> Result<()> {
     use std::{
         thread,
         time::{Duration, Instant},
@@ -1309,6 +1315,15 @@ fn kill_worker(dir: &Path, args: &[&str], stage: &[u8]) -> Result<()> {
             "worker {pid} survived its parent"
         );
         thread::sleep(Duration::from_millis(20));
+    }
+    // The kernel can release the lock of a killed process shortly after the process is gone.
+    let lock = fs::File::open(dir.join(work).join("run.lock"))?;
+    while lock.try_lock().is_err() {
+        ensure!(
+            Instant::now() < deadline,
+            "the lock of {work} outlived its run"
+        );
+        thread::sleep(Duration::from_millis(5));
     }
     Ok(())
 }
