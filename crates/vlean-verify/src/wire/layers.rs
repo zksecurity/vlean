@@ -217,6 +217,27 @@ impl std::str::FromStr for Selector {
         })
     }
 }
+/// Give the layouts of a publication or list and of the bases below it to `visit`, from the newest
+/// one down, until it finds something. No file that is read may be the `output`.
+pub fn search_layers<T>(
+    path: &Path,
+    bases: &[PathBuf],
+    output: &Path,
+    mut visit: impl FnMut(&Document) -> Option<T>,
+) -> Result<Option<T>> {
+    distinct_output(output, std::iter::once(path))?;
+    let doc = Document::read_layout(BufReader::new(open_input(path)?))
+        .wrap_err_with(|| format!("read {}", path.display()))?;
+    let mut chain = LayerChain::new(path, doc, bases);
+    chain.layout_only = true;
+    chain.output = Some(output);
+    loop {
+        let found = chain.layers.last().and_then(|(_, layer)| visit(layer));
+        if found.is_some() || !chain.extend()? {
+            return Ok(found);
+        }
+    }
+}
 pub fn open(publication: &Path, selectors: &[Selector], bases: &[PathBuf]) -> Result<Document> {
     open_for_output(publication, selectors, &[], bases, None)
 }

@@ -7,9 +7,9 @@ use crate::ExportName;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use eyre::{bail, ensure, OptionExt, Result, WrapErr};
 pub use layers::{
-    expanded_list, expanded_list_for_output, is_bundle, open, open_for_output, resolve, verify,
-    AxiomPolicy, DisallowedAxiom, Initial, InitialRequired, MissingAddress, Options, Premise,
-    Selector, UnresolvedInitial, UnresolvedInitialEntry, Verdict,
+    expanded_list, expanded_list_for_output, is_bundle, open, open_for_output, resolve,
+    search_layers, verify, AxiomPolicy, DisallowedAxiom, Initial, InitialRequired, MissingAddress,
+    Options, Premise, Selector, UnresolvedInitial, UnresolvedInitialEntry, Verdict,
 };
 use std::{
     collections::{HashMap, HashSet},

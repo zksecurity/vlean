@@ -13,13 +13,13 @@ use eyre::{ensure, OptionExt, Result, WrapErr};
 use std::{
     collections::HashSet,
     fs,
-    io::{BufRead, BufReader, Write},
+    io::Write,
     path::{Path, PathBuf},
 };
 use vlean_hash as h;
 use vlean_verify::{
-    bundle::{select, AxiomSet, Bundle, Entry, Node, Roots, Statement, MAX_STATEMENTS},
-    wire::{self, Document, Hex, Kind, Record, Selector},
+    bundle::{select, AxiomSet, Bundle, Entry, Node, Statement, MAX_ASSUMPTIONS, MAX_STATEMENTS},
+    wire::{self, Document, Hex, Record, Selector},
     ExportName, Verifier,
 };
 
@@ -221,8 +221,9 @@ fn rearrange(input: &Path, work: &Path, proof: &[u8], items: &[WitnessItem]) -> 
     Ok(fs::read(run.join("rearrange.proof"))?)
 }
 
-/// The entries that a publication assumes, if it does not start at the empty tree. They are leaves
-/// of the layer that `vlean attach` wrote, the lowest one that starts at `before`.
+/// The entries that a publication assumes, if it does not start at the empty tree. They are the last
+/// leaves of the layer that `vlean attach` wrote, and their tree tells which ones. Other files with
+/// the same `after` can start elsewhere, so what the layers start from tells nothing.
 fn assumptions(
     publication: &Path,
     bases: &[PathBuf],
@@ -232,61 +233,134 @@ fn assumptions(
     if before == Hex::empty() {
         return Ok(Vec::new());
     }
-    let load = |path: &Path| -> Result<Option<Document>> {
-        let mut header = String::new();
-        BufReader::new(wire::open_input(path)?).read_line(&mut header)?;
-        match serde_json::from_str(&header)? {
-            Record::Header { before: other, .. } if other != before => Ok(None),
-            _ => Document::load(path).map(Some),
-        }
-    };
-    let mut layer = Document::load(publication)?;
-    let mut path = publication.to_owned();
-    let mut warned = HashSet::new();
-    loop {
-        let base = layer.records().iter().find_map(|record| match record {
-            Record::Base { root } => Some(*root),
-            _ => None,
-        });
-        let Some(base) = base else { break };
-        let (found, below) = wire::resolve(&path, base, bases, &mut warned, load)?;
-        wire::distinct_output(output, std::iter::once(found.as_path()))?;
-        let Some(below) = below else { break };
-        (path, layer) = (found, below);
-    }
-    ensure!(
-        layer.kind == Kind::Publication,
-        "{} is no publication",
-        path.display()
-    );
-    let mut entries = Vec::new();
-    for record in layer.records() {
-        if let Record::Leaf {
-            address, info, set, ..
-        } = record
-        {
-            // Attached theorems of other claims can have other axioms.
-            entries.push(
-                AxiomSet::from_addresses(layer.axioms(*set))
-                    .ok()
-                    .map(|axioms| Entry {
-                        address: *address,
-                        info: *info,
-                        axioms,
-                    }),
-            );
-        }
-    }
-    // The assumptions are its last leaves.
-    let mut found = Vec::new();
-    while let Some(Some(entry)) = entries.pop() {
-        found.insert(0, entry);
-        if Roots::new(&found, []).before == before {
-            return Ok(found);
-        }
-    }
-    None.ok_or_eyre(format!(
+    wire::search_layers(publication, bases, output, |layer| {
+        last_leaves(layer, before)
+    })?
+    .ok_or_eyre(format!(
         "{} starts at {before}, which is not from vlean attach",
         publication.display()
     ))
+}
+
+/// The last leaves of a layer that are the assumptions of a proof from `before`.
+fn last_leaves(layer: &Document, before: Hex) -> Option<Vec<Entry>> {
+    let leaves = layer.records().iter().rev().filter_map(|record| {
+        let Record::Leaf {
+            address, info, set, ..
+        } = record
+        else {
+            return None;
+        };
+        // Attached theorems of other claims can have other axioms.
+        Some(
+            AxiomSet::from_addresses(layer.axioms(*set))
+                .ok()
+                .map(|axioms| Entry {
+                    address: *address,
+                    info: *info,
+                    axioms,
+                }),
+        )
+    });
+    let mut entries: Vec<Entry> = leaves
+        .take(MAX_ASSUMPTIONS)
+        .map_while(|entry| entry)
+        .collect();
+    entries.reverse();
+    let digests: Vec<_> = entries.iter().map(Entry::leaf).collect();
+    let start = (0..digests.len()).rev().find(|&start| {
+        let tree = h::leaf_tree(&digests[start..]);
+        Hex::from(h::node(&h::empty(), &tree)) == before
+    })?;
+    Some(entries.split_off(start))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vlean_verify::{
+        bundle::Roots,
+        wire::{Kind, Preimage},
+    };
+
+    /// The leaf of an axiom-free theorem with this name.
+    fn leaf(name: &str) -> Record {
+        let name_hash = h::name_str(&h::name_anon(), name).unwrap();
+        let ty = h::expr_sort(&h::level_zero());
+        let decl = [
+            Preimage(h::tag::ADDR_THM, vec![0], vec![name_hash.into(), ty.into()]),
+            Preimage(h::tag::INFO_THM, vec![0], vec![ty.into()]),
+        ];
+        let [address, info] = [&decl[0], &decl[1]].map(|preimage| {
+            let payload: Vec<_> = preimage.2.iter().map(Hex::digest).collect();
+            h::hash_tagged(preimage.0, &preimage.1, &payload)
+                .unwrap()
+                .into()
+        });
+        Record::Leaf {
+            name: name.into(),
+            address,
+            info,
+            decl,
+            set: 0,
+        }
+    }
+
+    fn entry(name: &str) -> Entry {
+        let Record::Leaf { address, info, .. } = leaf(name) else {
+            unreachable!()
+        };
+        Entry {
+            address,
+            info,
+            axioms: AxiomSet::NONE,
+        }
+    }
+
+    #[test]
+    fn assumptions_are_found_below_files_that_start_elsewhere() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("vlean-assumptions-{}", std::process::id()));
+        fs::create_dir_all(&dir)?;
+        let found = (|| {
+            let write = |file: &str, before: Hex, base: Hex, names: &[&str]| -> Result<Hex> {
+                let digests: Vec<_> = names.iter().map(|name| entry(name).leaf()).collect();
+                let after = Hex::from(h::node(&base.digest(), &h::leaf_tree(&digests)));
+                let mut records = vec![
+                    Record::header(Kind::Publication, before, after),
+                    Record::Set {
+                        id: 0,
+                        axioms: Vec::new(),
+                    },
+                    Record::Base { root: base },
+                ];
+                records.extend(
+                    canonical_postorder(names.len())
+                        .into_iter()
+                        .map(|token| token.map_or(Record::Node {}, |i| leaf(names[i]))),
+                );
+                records.extend([Record::Node {}, Record::proof(b"proof")]);
+                Document::from_records(records)?.save(&dir.join(file))?;
+                Ok(after)
+            };
+            // `library` is in no file, and nothing asks for it.
+            let library = Hex::from(entry("library").leaf());
+            let assumed = [entry("a"), entry("b"), entry("c")];
+            let before = Roots::new(&assumed, []).before;
+            let attached = write("base.vlean", before, library, &["other", "a", "b", "c"])?;
+            // Both files end at the same root, and the one that starts at `attached` comes first.
+            let next = write("first-new.vlean", attached, attached, &["first"])?;
+            assert_eq!(write("first.vlean", before, attached, &["first"])?, next);
+            write("last.vlean", before, next, &["last"])?;
+            let last = dir.join("last.vlean");
+            let find = |output: &str| assumptions(&last, &[], before, &dir.join(output));
+            assert_eq!(find("new.vclaim")?, assumed);
+            for input in ["last.vlean", "first-new.vlean", "base.vlean"] {
+                let error = find(input).unwrap_err();
+                assert!(error.is::<wire::OutputConflict>(), "{input}: {error:#}");
+            }
+            Ok(())
+        })();
+        fs::remove_dir_all(&dir)?;
+        found
+    }
 }
