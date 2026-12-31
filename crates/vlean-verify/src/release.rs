@@ -53,7 +53,7 @@ pub mod clear {
         }
 
         fn verify(&self, verifier: &Verifier, node: &Node) -> Result<()> {
-            let split = node.proof().split_at_checked(node.statements.len());
+            let split = node.proof().split_at_checked(node.statements().len());
             let (sets, proof) = split.ok_or_eyre("the proof is too short")?;
             let mut leaves = Vec::new();
             for (stated, &bits) in node.entries().zip(sets) {

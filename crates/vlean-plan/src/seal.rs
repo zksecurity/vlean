@@ -258,6 +258,7 @@ pub fn seal(request: &Request<'_>) -> Result<Bundle> {
         pool.extend(nodes.filter(|node| references.insert(node.reference())));
     }
     let mut nodes = select(pool, &assumptions)?;
+    Bundle::check_size(&nodes, 1, assumptions.len()).wrap_err("the claims given by --with")?;
 
     let leaves: Vec<_> = statements
         .iter()

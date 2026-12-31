@@ -60,7 +60,7 @@ fn names(bundle: &Bundle) -> Vec<Vec<&str>> {
     bundle
         .nodes()
         .iter()
-        .map(|node| node.statements.iter().map(|s| s.name.as_str()).collect())
+        .map(|node| node.statements().iter().map(|s| s.name.as_str()).collect())
         .collect()
 }
 
@@ -218,10 +218,10 @@ fn tampered(bundle: &Bundle) -> Result<()> {
         let node = Node::new(clear::NUMBER, clear::CODEC, &[], statements, proof)?;
         verifier.verify_bundle(&Bundle::new(vec![node])?).map(drop)
     };
-    let (statements, proof) = (&node.statements, node.proof());
+    let (statements, proof) = (node.statements(), node.proof());
     check(statements, proof)?;
     let with = |change: fn(&mut Vec<Statement>)| {
-        let mut statements = statements.clone();
+        let mut statements = statements.to_vec();
         change(&mut statements);
         statements
     };
