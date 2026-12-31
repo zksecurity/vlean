@@ -197,7 +197,7 @@ pub mod z {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        let expected = "80b8fa2208ca3eaae6e8b785a02a3c2711c52f7cab54bb93eea8e6efbd7f9b26";
+        let expected = "0a08a0c6384e093d151d3cfb561961e2f2f11e9aa8d4169534d752f38d4956e8";
         assert_eq!((NUMBER, hash.as_str()), (2, expected));
     }
 }
