@@ -181,40 +181,47 @@ impl Layout {
         name
     }
 
-    pub fn inspect(&self, depth: Option<usize>) -> impl Iterator<Item = Inspection<'_>> + '_ {
+    // Visit the leftmost occurrence first, retaining only the pending branches.
+    fn preorder(&self, limit: usize) -> impl Iterator<Item = (usize, usize)> + '_ {
         let mut stack = vec![(self.root(), 0)];
-        let mut path = String::new();
-        let limit = depth.unwrap_or(usize::MAX);
         std::iter::from_fn(move || {
             let (id, depth) = stack.pop()?;
-            let node = &self.nodes[id];
-            if let Some((_, right)) = node.parent {
-                path.truncate(depth - 1);
-                path.push(if right { 'R' } else { 'L' });
-            }
-            if let Some([left, right]) = node.children.filter(|_| depth < limit) {
+            if let Some([left, right]) = self.nodes[id].children.filter(|_| depth < limit) {
                 stack.extend([(right, depth + 1), (left, depth + 1)]);
             }
-            // The subtree's leaves occupy a contiguous range in left-to-right order.
-            let (first_name, last_name) = if node.tree.declarations == 0 {
-                (None, None)
-            } else {
-                (
-                    Some(self.leaf_name(node.leaf_end - node.tree.declarations)),
-                    Some(self.leaf_name(node.leaf_end - 1)),
-                )
-            };
-            Some(Inspection {
-                path: if path.is_empty() {
-                    ".".into()
-                } else {
-                    path.clone()
-                },
-                tree: node.tree,
-                first_name,
-                last_name,
-            })
+            Some((id, depth))
         })
+    }
+
+    pub fn inspect(&self, depth: Option<usize>) -> impl Iterator<Item = Inspection<'_>> + '_ {
+        let mut path = String::new();
+        self.preorder(depth.unwrap_or(usize::MAX))
+            .map(move |(id, depth)| {
+                let node = &self.nodes[id];
+                if let Some((_, right)) = node.parent {
+                    path.truncate(depth - 1);
+                    path.push(if right { 'R' } else { 'L' });
+                }
+                // The subtree's leaves occupy a contiguous range in left-to-right order.
+                let (first_name, last_name) = if node.tree.declarations == 0 {
+                    (None, None)
+                } else {
+                    (
+                        Some(self.leaf_name(node.leaf_end - node.tree.declarations)),
+                        Some(self.leaf_name(node.leaf_end - 1)),
+                    )
+                };
+                Inspection {
+                    path: if path.is_empty() {
+                        ".".into()
+                    } else {
+                        path.clone()
+                    },
+                    tree: node.tree,
+                    first_name,
+                    last_name,
+                }
+            })
     }
 
     fn locate(&self, path: &str) -> Result<usize> {
@@ -251,9 +258,10 @@ impl Layout {
                 Selector::Core(core) => Key::Leaf(h::leaf(&core.digest()).into()),
             })
             .collect();
-        let mut matches: HashMap<_, Option<usize>> =
+        let mut matches: HashMap<_, Option<(usize, usize)>> =
             keys.iter().copied().map(|key| (key, None)).collect();
-        for (id, node) in self.nodes.iter().enumerate() {
+        for (id, depth) in self.preorder(usize::MAX) {
+            let node = &self.nodes[id];
             if node.children.is_some() || node.tree.declarations == 0 {
                 continue;
             }
@@ -267,9 +275,14 @@ impl Layout {
                 Key::Leaf(node.tree.root),
             ] {
                 if let Some(slot) = matches.get_mut(&key) {
-                    let first = *slot.get_or_insert(id);
-                    ensure!(self.nodes[first].tree.root == node.tree.root,
-                        "ambiguous selector for {name:?} (address={address}), select by core instead");
+                    let best = slot.get_or_insert((id, depth));
+                    ensure!(
+                        self.nodes[best.0].tree.root == node.tree.root,
+                        "ambiguous selector for {name:?} (address={address}), select by core instead"
+                    );
+                    if depth < best.1 {
+                        *best = (id, depth);
+                    }
                 }
             }
         }
@@ -277,7 +290,9 @@ impl Layout {
             .iter()
             .zip(selectors)
             .map(|(key, selector)| {
-                matches[key].ok_or_else(|| eyre::eyre!("no declaration matches {selector}"))
+                matches[key]
+                    .map(|(id, _)| id)
+                    .ok_or_else(|| eyre::eyre!("no declaration matches {selector}"))
             })
             .collect::<Result<Vec<_>>>()?;
         let expr = expression::selected(&ids)?;
@@ -322,16 +337,10 @@ impl Layout {
             }
         }
         if !digests.is_empty() {
-            let mut depth = vec![0; self.nodes.len()];
-            // Reverse postorder visits parents before children and the right before the left.
-            // Prefer a shortest opening, with ties going to the leftmost occurrence.
-            for (id, node) in self.nodes.iter().enumerate().rev() {
-                if let Some((parent, _)) = node.parent {
-                    depth[id] = depth[parent] + 1;
-                }
-                if let Some(best) = digests.get_mut(&node.tree.root) {
-                    if best.is_none_or(|other: usize| depth[id] <= depth[other]) {
-                        *best = Some(id);
+            for (id, depth) in self.preorder(usize::MAX) {
+                if let Some(best) = digests.get_mut(&self.nodes[id].tree.root) {
+                    if best.is_none_or(|(_, other)| depth < other) {
+                        *best = Some((id, depth));
                     }
                 }
             }
@@ -343,6 +352,7 @@ impl Layout {
                 let id = match binding {
                     Binding::Short(path) | Binding::Path { path } => self.locate(&path),
                     Binding::Digest { digest } => digests[&digest]
+                        .map(|(id, _)| id)
                         .ok_or_else(|| eyre::eyre!("subtree digest {digest} is absent from input")),
                 }
                 .wrap_err_with(|| format!("recipe subtree @{name}"))?;

@@ -592,6 +592,13 @@ fn digest_bindings_prefer_the_shortest_then_leftmost_opening() -> Result<()> {
         assert_eq!(plan.report.duplicated, 0);
         assert_eq!(plan.report.removed, 2);
         assert_eq!(plan.report.path_rows, 5);
+        let preview: Value = serde_json::from_str(&invoke(
+            &dir,
+            &["prune", "input.vlean", "a", "--dry-run", "--json"],
+            0,
+        )?)?;
+        assert_eq!(preview["opening_depth"], 2);
+        assert_eq!(preview["output"]["root"], Hex::from(ar).to_string());
         Ok(())
     })
 }
