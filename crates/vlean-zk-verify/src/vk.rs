@@ -59,8 +59,6 @@ impl ZkVerifyingKey {
         const MAX_CSTRS: usize = 1 << 16;
         const MAX_INTS: usize = 1 << 16;
         const MAX_WIDTH: usize = 1 << 14;
-        const MAX_QUERIES: usize = 1 << 16;
-        const MAX_ROUNDS: usize = 16;
         const MAX_MSG_LEN: usize = 127; // log_max_message_length = 7 (+1 for bus <= 128)
 
         ensure!(
@@ -84,66 +82,7 @@ impl ZkVerifyingKey {
             seen[idx] = true;
         }
         let p = &self.params;
-        ensure!(p.log_blowup >= 1 && p.log_blowup <= 8, "invalid log_blowup");
-        ensure!(p.k_whir >= 1 && p.k_whir <= 8, "invalid k_whir");
-        ensure!(p.m_stack >= 1 && p.m_stack <= 26, "invalid m_stack");
-        ensure!(
-            p.log_final >= 1 && p.log_final <= p.m_stack,
-            "invalid log_final"
-        );
-        ensure!(p.n_max >= 1 && p.n_max <= p.m_stack, "invalid n_max");
-        ensure!(
-            p.max_rg_deg >= 1 && p.max_rg_deg <= 16,
-            "invalid max_rg_deg"
-        );
-        ensure!(
-            p.logup_pow_bits < 27
-                && p.mu_pow_bits < 27
-                && p.folding_pow_bits < 27
-                && p.query_pow_bits < 27
-                && p.base_pow_bits < 27,
-            "PoW bit count exceeds BabyBear two-adicity"
-        );
-        let num_rounds = p.num_whir_rounds();
-        ensure!(
-            num_rounds >= 2 && num_rounds <= MAX_ROUNDS,
-            "invalid WHIR round count {num_rounds}"
-        );
-        ensure!(
-            p.log_final + p.k_whir * num_rounds == p.m_stack,
-            "WHIR round geometry mismatch"
-        );
-        ensure!(
-            p.m_stack + p.log_blowup < 27 && p.m_stack + p.log_blowup >= num_rounds + p.k_whir,
-            "RS domain bounds invalid"
-        );
-        ensure!(
-            p.log_mask_domain >= 1 && p.log_mask_domain < 27,
-            "invalid log_mask_domain"
-        );
-        ensure!(
-            p.mask_queries >= 1 && p.mask_queries <= MAX_QUERIES,
-            "invalid mask_queries"
-        );
-        for &q in &p.round_queries {
-            ensure!(q >= 1 && q <= MAX_QUERIES, "invalid round query count");
-        }
-        ensure!(
-            (1usize << p.m_stack) + p.initial_rand_len() <= (1usize << (p.m_stack + p.log_blowup)),
-            "round 0 ZK RS randomness exceeds domain"
-        );
-        let log_final_dom = p.m_stack + p.log_blowup - (num_rounds - 1) - p.k_whir;
-        ensure!(
-            (1usize << p.log_final) + p.round_queries[num_rounds - 1] <= (1usize << log_final_dom),
-            "final round ZK RS randomness exceeds domain"
-        );
-        let mask_dom = 1usize << p.log_mask_domain;
-        for ml in p.all_mask_lens() {
-            ensure!(
-                ml + p.mask_queries <= mask_dom,
-                "mask length + mask_queries exceeds mask domain"
-            );
-        }
+        p.validate_geometry()?;
         ensure!(
             self.main_layout.m_stack == p.m_stack
                 && self.pre_layout.m_stack == p.m_stack

@@ -101,6 +101,86 @@ impl ZkSwirlParams {
         })
     }
 
+    /// Validate protocol geometry, shift bounds, PoW bit counts, and RS randomness headroom.
+    /// Shared by `ZkVerifyingKey::validate` and prover keygen before any matrix allocation.
+    pub fn validate_geometry(&self) -> Result<()> {
+        const MAX_QUERIES: usize = 1 << 16;
+        const MAX_ROUNDS: usize = 16;
+
+        ensure!(
+            self.log_blowup >= 1 && self.log_blowup <= 8,
+            "invalid log_blowup"
+        );
+        ensure!(self.k_whir >= 1 && self.k_whir <= 8, "invalid k_whir");
+        ensure!(self.m_stack >= 1 && self.m_stack <= 26, "invalid m_stack");
+        ensure!(
+            self.log_final >= 1 && self.log_final <= self.m_stack,
+            "invalid log_final"
+        );
+        ensure!(
+            self.n_max >= 1 && self.n_max <= self.m_stack,
+            "invalid n_max"
+        );
+        ensure!(
+            self.max_rg_deg >= 1 && self.max_rg_deg <= 16,
+            "invalid max_rg_deg"
+        );
+        ensure!(
+            self.logup_pow_bits < 27
+                && self.mu_pow_bits < 27
+                && self.folding_pow_bits < 27
+                && self.query_pow_bits < 27
+                && self.base_pow_bits < 27,
+            "PoW bit count exceeds BabyBear two-adicity"
+        );
+        let num_rounds = self.num_whir_rounds();
+        ensure!(
+            num_rounds >= 2 && num_rounds <= MAX_ROUNDS,
+            "invalid WHIR round count {num_rounds}"
+        );
+        ensure!(
+            self.log_final + self.k_whir * num_rounds == self.m_stack,
+            "WHIR round geometry mismatch"
+        );
+        ensure!(
+            self.m_stack + self.log_blowup < 27
+                && self.m_stack + self.log_blowup >= num_rounds + self.k_whir,
+            "RS domain bounds invalid (m_stack={} + log_blowup={} >= 27)",
+            self.m_stack,
+            self.log_blowup
+        );
+        ensure!(
+            self.log_mask_domain >= 1 && self.log_mask_domain < 27,
+            "invalid log_mask_domain"
+        );
+        ensure!(
+            self.mask_queries >= 1 && self.mask_queries <= MAX_QUERIES,
+            "invalid mask_queries"
+        );
+        for &q in &self.round_queries {
+            ensure!(q >= 1 && q <= MAX_QUERIES, "invalid round query count");
+        }
+        ensure!(
+            (1usize << self.m_stack) + self.initial_rand_len()
+                <= (1usize << (self.m_stack + self.log_blowup)),
+            "round 0 ZK RS randomness exceeds domain"
+        );
+        let log_final_dom = self.m_stack + self.log_blowup - (num_rounds - 1) - self.k_whir;
+        ensure!(
+            (1usize << self.log_final) + self.round_queries[num_rounds - 1]
+                <= (1usize << log_final_dom),
+            "final round ZK RS randomness exceeds domain"
+        );
+        let mask_dom = 1usize << self.log_mask_domain;
+        for ml in self.all_mask_lens() {
+            ensure!(
+                ml + self.mask_queries <= mask_dom,
+                "mask length + mask_queries exceeds mask domain"
+            );
+        }
+        Ok(())
+    }
+
     #[inline]
     pub fn num_whir_rounds(&self) -> usize {
         self.round_queries.len()

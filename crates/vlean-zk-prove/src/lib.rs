@@ -520,10 +520,7 @@ mod tests {
             fn eval(&self, b: &mut AB) {
                 let (c0, n0) = {
                     let main = b.common_main();
-                    (
-                        main.row_slice(0).unwrap()[0],
-                        main.row_slice(1).unwrap()[0],
-                    )
+                    (main.row_slice(0).unwrap()[0], main.row_slice(1).unwrap()[0])
                 };
                 b.when_last_row().assert_eq(n0, c0);
                 b.push_interaction(2 as BusIndex, [c0.into()], AB::Expr::ONE, 1);
@@ -542,8 +539,9 @@ mod tests {
             }
         }
         impl PartitionedBaseAir<F> for Recv16PvAir {}
-        impl<AB: InteractionBuilder<F = F> + PartitionedAirBuilder + AirBuilderWithPublicValues>
-            Air<AB> for Recv16PvAir
+        impl<
+                AB: InteractionBuilder<F = F> + PartitionedAirBuilder + AirBuilderWithPublicValues,
+            > Air<AB> for Recv16PvAir
         {
             fn eval(&self, b: &mut AB) {
                 let (c0, c1) = {
@@ -603,5 +601,40 @@ mod tests {
         let mut swapped = pvs1;
         swapped.swap(0, 1);
         assert!(ZkSwirlEngine::verify(&vk, &[vec![], swapped], &proof).is_err());
+    }
+
+    #[test]
+    fn test_keygen_geometry_boundary_before_allocation() {
+        let blowup = ZkSwirlEngine::DEFAULT_LOG_BLOWUP; // 3
+
+        // UniformDouble: live_log = 22 -> padded 23 -> m_stack 23 -> RS 26 < 27 (OK)
+        let (_, m22, p22) =
+            prover::plan_keygen_geometry(&[22], blowup, None).expect("doubled 22 ok");
+        assert_eq!(m22, 23);
+        assert_eq!(p22.m_stack + p22.log_blowup, 26);
+
+        // UniformDouble: live_log = 23 -> padded 24 -> rounded m_stack 27 -> RS 30 >= 27 (Err before allocation!)
+        assert!(prover::plan_keygen_geometry(&[23], blowup, None).is_err());
+        let big_doubled = Circuit {
+            airs: vec![Arc::new(TestWrapAir)],
+            log_heights: vec![23],
+            cached: vec![],
+        };
+        assert!(ZkSwirlEngine::keygen(&big_doubled).is_err());
+
+        // ReuseTrailing: live_log = 23 -> padded 23 -> m_stack 23 -> RS 26 < 27 (OK)
+        let (_, m23, p23) =
+            prover::plan_keygen_geometry(&[23], blowup, Some(&[true])).expect("reused 23 ok");
+        assert_eq!(m23, 23);
+        assert_eq!(p23.m_stack + p23.log_blowup, 26);
+
+        // ReuseTrailing: live_log = 24 -> padded 24 -> rounded m_stack 27 -> RS 30 >= 27 (Err before allocation!)
+        assert!(prover::plan_keygen_geometry(&[24], blowup, Some(&[true])).is_err());
+        let big_reused = Circuit {
+            airs: vec![Arc::new(TestWrapAir)],
+            log_heights: vec![24],
+            cached: vec![],
+        };
+        assert!(ZkSwirlEngine::keygen_with_trailing_reuse(&big_reused, &[true]).is_err());
     }
 }
