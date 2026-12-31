@@ -2954,6 +2954,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "vlean-zk-rec"
+version = "0.0.0"
+dependencies = [
+ "eyre",
+ "openvm-cpu-backend",
+ "openvm-recursion-circuit",
+ "openvm-recursion-circuit-derive",
+ "openvm-stark-backend",
+ "openvm-stark-sdk",
+ "p3-air",
+ "p3-field",
+ "p3-matrix",
+ "rand 0.9.5",
+ "vlean-zk-prove",
+ "vlean-zk-verify",
+]
+
+[[package]]
 name = "vlean-zk-verify"
 version = "0.0.0"
 dependencies = [
