@@ -3,6 +3,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// The option of systemd's commands for the manager that runs this user's scopes.
+#[allow(dead_code)]
+pub fn manager() -> io::Result<Option<&'static str>> {
+    use std::os::unix::fs::MetadataExt;
+    Ok((fs::metadata("/proc/self")?.uid() != 0).then_some("--user"))
+}
+
 /// Each test removes its directory after all checks pass. Failed runs remain inspectable.
 pub fn in_scratch(test: impl FnOnce(PathBuf) -> eyre::Result<()>) -> eyre::Result<()> {
     let parent = Path::new(env!("CARGO_TARGET_TMPDIR"));
