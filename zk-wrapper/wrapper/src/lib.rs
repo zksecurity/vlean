@@ -235,10 +235,37 @@ fn prove_with(
     Ok((after, proof))
 }
 
-/// Verify against an independently supplied root. This checks no theorem,
-/// opening, tree size, or axiom policy.
-pub fn verify(dir: &Path, expected: Digest, bytes: &[u8]) -> Result<()> {
+/// Bound the file read before decoding either certificate format.
+pub fn read_certificate(path: &Path) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    vlean_verify::wire::open_input(path)?
+        .take(vzk::MAX_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    ensure!(bytes.len() <= vzk::MAX_BYTES, "oversized certificate");
+    Ok(bytes)
+}
+
+fn decode_np(bytes: &[u8]) -> Result<NoirProof> {
+    // ProveKit 1.2.1 writes NPSProof v1.1 followed by Zstandard. Reject other
+    // compression formats before invoking the generic ProveKit decoder.
+    const HEADER: &[u8] = b"\xdc\xdfOZkp\x01\x00NPSProof\x01\x00\x01\x00\x28\xb5\x2f\xfd";
+    ensure!(bytes.len() <= vzk::MAX_BYTES, "oversized certificate");
+    ensure!(
+        bytes.starts_with(HEADER),
+        "unexpected ProveKit proof header"
+    );
     let proof: NoirProof = file::deserialize(bytes).map_err(Report::msg)?;
+    ensure!(
+        file::serialize(&proof).map_err(Report::msg)? == bytes,
+        "noncanonical ProveKit certificate"
+    );
+    Ok(proof)
+}
+
+/// Verify an exact standalone .np certificate against an independent root.
+/// This checks no theorem, opening, tree size, or axiom policy.
+pub fn verify(dir: &Path, expected: Digest, bytes: &[u8]) -> Result<()> {
+    let proof = decode_np(bytes)?;
     verify_proof(dir, expected, &proof)
 }
 
@@ -311,6 +338,13 @@ mod tests {
         assert_ne!(proof.whir_r1cs_proof.hints, other.whir_r1cs_proof.hints);
         verifier.clone().verify(&proof).map_err(Report::msg)?;
         verifier.clone().verify(&other).map_err(Report::msg)?;
+        let mut bytes = file::serialize(&proof).map_err(Report::msg)?;
+        assert_eq!(decode_np(&bytes)?, proof);
+        bytes[18] += 1;
+        assert!(decode_np(&bytes).is_err());
+        bytes[18] -= 1;
+        bytes.push(0);
+        assert!(decode_np(&bytes).is_err());
         let mut extra = proof.clone();
         extra.whir_r1cs_proof.hints.push(0);
         assert!(verifier.clone().verify(&extra).is_err());

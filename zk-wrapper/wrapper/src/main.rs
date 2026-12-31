@@ -5,7 +5,7 @@ use std::{
     path::Path,
 };
 use vlean_verify::wire::{Document, Hex};
-use vlean_zk_wrapper::{setup, verify, wrap};
+use vlean_zk_wrapper::{read_certificate, setup, verify, wrap};
 
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
@@ -31,7 +31,7 @@ fn main() -> Result<()> {
         }
         [cmd, dir, expected, proof] if cmd == "verify" => {
             let root: Hex = expected.parse()?;
-            verify(Path::new(dir), root.digest(), &fs::read(proof)?)?;
+            verify(Path::new(dir), root.digest(), &read_certificate(Path::new(proof))?)?;
             println!("{root}");
             Ok(())
         }

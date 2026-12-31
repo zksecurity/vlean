@@ -4,12 +4,12 @@ use eyre::{ensure, OptionExt, Result, WrapErr};
 use serde_json::json;
 use std::{
     env, fs,
-    io::{Read, Write},
+    io::Write,
     path::{Path, PathBuf},
 };
 use vlean_cli::StartupError;
 use vlean_verify::wire::{self, Document, Hex};
-use vlean_zk_wrapper::{vzk, CIRCUIT_ID};
+use vlean_zk_wrapper::{read_certificate, vzk, CIRCUIT_ID};
 
 #[derive(Args)]
 pub(crate) struct Wrap {
@@ -164,10 +164,7 @@ impl Zk {
                 keys,
                 root,
             } => {
-                let mut bytes = Vec::new();
-                wire::open_input(&certificate)?
-                    .take(vzk::MAX_BYTES as u64 + 1)
-                    .read_to_end(&mut bytes)?;
+                let bytes = read_certificate(&certificate)?;
                 vzk::verify(&keys.directory()?, root.digest(), &bytes)?;
                 if json {
                     println!("{}", json!({"result":"accepted", "after": root}));
