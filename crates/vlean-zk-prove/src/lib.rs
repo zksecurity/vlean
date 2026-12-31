@@ -1,0 +1,426 @@
+//! ZK-SWIRL proving engine implementing the vlean ZK Option 1 `Engine` contract.
+
+#![forbid(unsafe_code)]
+
+pub mod extract;
+pub mod prover;
+pub mod salted_merkle;
+pub mod whir_prover;
+
+use eyre::Result;
+use openvm_cpu_backend::CpuBackend;
+use openvm_stark_backend::{prover::ProvingContext, AirRef};
+use openvm_stark_sdk::config::baby_bear_poseidon2::BabyBearPoseidon2Config;
+use p3_matrix::dense::RowMajorMatrix;
+use serde::{de::DeserializeOwned, Serialize};
+
+pub use prover::ZkProvingKey;
+pub use vlean_zk_verify::{
+    expected_proof_bytes, verify, Digest, ZkSwirlParams, ZkVerifyingKey, CODEC_ID, CODEC_VERSION, F,
+};
+
+pub type SC = BabyBearPoseidon2Config;
+pub type Backend = CpuBackend<SC>;
+pub type PB = Backend;
+
+/// Everything fixed about a ZK circuit. All tables are always present at these pinned heights.
+pub struct Circuit {
+    pub airs: Vec<AirRef<SC>>,
+    pub log_heights: Vec<usize>,
+    pub cached: Vec<(usize, RowMajorMatrix<F>)>,
+}
+
+/// Generic hiding STARK engine interface shared across Option 1 (`Z0`) and Option 2 (`Z1`/`Z`).
+pub trait Engine {
+    type ProvingKey;
+    type VerifyingKey: Serialize + DeserializeOwned;
+
+    fn keygen(circuit: &Circuit) -> Result<(Self::ProvingKey, Self::VerifyingKey)>;
+
+    /// Draws all hiding randomness from the operating system (`getrandom`). Never deterministic.
+    fn prove(key: &Self::ProvingKey, tables: ProvingContext<Backend>) -> Result<Vec<u8>>;
+
+    fn verify(key: &Self::VerifyingKey, public_values: &[Vec<F>], proof: &[u8]) -> Result<()>;
+}
+
+/// Production ZK-SWIRL engine (`vlean-z0-1`, blowup 8, 100-bit Unique Decoding on randomized rates).
+pub struct ZkSwirlEngine;
+
+impl ZkSwirlEngine {
+    /// Default blowup exponent (`2^3 = 8`).
+    pub const DEFAULT_LOG_BLOWUP: usize = 3;
+
+    /// Keygen pinning `effective_live_height = live_height - 64` for tables in `reuse_trailing`
+    /// that are guaranteed across all valid witnesses to leave `>= 66` trailing zero-count dummy
+    /// rows (and universal doubling `max(2 * live_height, 128)` for all other tables).
+    ///
+    /// `effective_live_height` is fixed inside `ZkVerifyingKey` and bound into `vk_digest`;
+    /// `prove` rejects any witness that overflows a pinned `effective_live_height`.
+    pub fn keygen_with_trailing_reuse(
+        circuit: &Circuit,
+        reuse_trailing: &[bool],
+    ) -> Result<(ZkProvingKey, ZkVerifyingKey)> {
+        prover::keygen_impl(circuit, Self::DEFAULT_LOG_BLOWUP, Some(reuse_trailing))
+    }
+}
+
+impl Engine for ZkSwirlEngine {
+    type ProvingKey = ZkProvingKey;
+    type VerifyingKey = ZkVerifyingKey;
+
+    fn keygen(circuit: &Circuit) -> Result<(Self::ProvingKey, Self::VerifyingKey)> {
+        prover::keygen_impl(circuit, Self::DEFAULT_LOG_BLOWUP, None)
+    }
+
+    fn prove(key: &Self::ProvingKey, tables: ProvingContext<Backend>) -> Result<Vec<u8>> {
+        prover::prove_impl(key, tables)
+    }
+
+    fn verify(key: &Self::VerifyingKey, public_values: &[Vec<F>], proof: &[u8]) -> Result<()> {
+        vlean_zk_verify::verify(key, public_values, proof)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use openvm_stark_backend::{
+        air_builders::PartitionedAirBuilder,
+        interaction::{BusIndex, InteractionBuilder},
+        prover::AirProvingContext,
+        BaseAirWithPublicValues, PartitionedBaseAir,
+    };
+    use p3_air::{Air, AirBuilder, AirBuilderWithPublicValues, BaseAir};
+    use p3_field::{BasedVectorSpace, PrimeCharacteristicRing};
+    use p3_matrix::Matrix;
+
+    use super::*;
+
+    /// Simple AIR with public value, cyclic wrap-around check, and balanced bus interaction.
+    struct TestWrapAir;
+
+    impl BaseAir<F> for TestWrapAir {
+        fn width(&self) -> usize {
+            2
+        }
+    }
+    impl BaseAirWithPublicValues<F> for TestWrapAir {
+        fn num_public_values(&self) -> usize {
+            1
+        }
+    }
+    impl PartitionedBaseAir<F> for TestWrapAir {}
+
+    impl<AB> Air<AB> for TestWrapAir
+    where
+        AB: InteractionBuilder<F = F> + PartitionedAirBuilder + AirBuilderWithPublicValues,
+    {
+        fn eval(&self, b: &mut AB) {
+            let (c0, c1, n0) = {
+                let main = b.common_main();
+                let cur = main.row_slice(0).unwrap();
+                let nxt = main.row_slice(1).unwrap();
+                (cur[0], cur[1], nxt[0])
+            };
+            let pv0: AB::Expr = b.public_values()[0].into();
+            // col0 * col1 == pv0
+            b.assert_zero(c0.into() * c1.into() - pv0);
+            // Cyclic wrap-around constraint: on last row, next.col0 == cur.col0
+            b.when_last_row().assert_eq(n0, c0);
+            // Balanced bus interaction
+            b.push_interaction(0 as BusIndex, [c0.into()], AB::Expr::ONE, 1);
+            b.push_interaction(0 as BusIndex, [c0.into()], -AB::Expr::ONE, 1);
+        }
+    }
+
+    /// Simple AIR with one cached main column and one common main column, zero-count on zero rows.
+    struct TestCachedAir;
+
+    impl BaseAir<F> for TestCachedAir {
+        fn width(&self) -> usize {
+            2
+        }
+    }
+    impl BaseAirWithPublicValues<F> for TestCachedAir {
+        fn num_public_values(&self) -> usize {
+            0
+        }
+    }
+    impl PartitionedBaseAir<F> for TestCachedAir {
+        fn cached_main_widths(&self) -> Vec<usize> {
+            vec![1]
+        }
+        fn common_main_width(&self) -> usize {
+            1
+        }
+    }
+    impl<AB> Air<AB> for TestCachedAir
+    where
+        AB: InteractionBuilder<F = F> + PartitionedAirBuilder + AirBuilderWithPublicValues,
+    {
+        fn eval(&self, b: &mut AB) {
+            let (ca0, co0) = {
+                let cached = b.cached_mains()[0].row_slice(0).unwrap();
+                let common = b.common_main();
+                let cur = common.row_slice(0).unwrap();
+                (cached[0], cur[0])
+            };
+            b.assert_eq(co0, ca0);
+            b.push_interaction(1 as BusIndex, [ca0.into()], co0.into(), 1);
+            b.push_interaction(1 as BusIndex, [ca0.into()], -co0.into(), 1);
+        }
+    }
+
+    #[test]
+    fn test_duplex_transcript_matches_stark_backend() {
+        use openvm_stark_backend::transcript::{
+            duplex_sponge::DuplexSponge, FiatShamirTranscript,
+        };
+        use p3_baby_bear::default_babybear_poseidon2_16;
+        use vlean_zk_verify::transcript::{DuplexTranscript, EF};
+
+        let mut ours = DuplexTranscript::new();
+        let mut theirs = DuplexSponge::<F, _, 16, 8>::from(default_babybear_poseidon2_16());
+
+        for i in 1u32..=19 {
+            let v = F::from_u32(i * 12345);
+            ours.observe(v);
+            FiatShamirTranscript::<SC>::observe(&mut theirs, v);
+        }
+        for _ in 0..11 {
+            assert_eq!(ours.sample(), FiatShamirTranscript::<SC>::sample(&mut theirs));
+        }
+        let e = EF::from_basis_coefficients_slice(&[
+            F::from_u32(7),
+            F::from_u32(13),
+            F::from_u32(29),
+            F::from_u32(41),
+        ])
+        .unwrap();
+        ours.observe_ext(e);
+        FiatShamirTranscript::<SC>::observe_ext(&mut theirs, e);
+        for _ in 0..5 {
+            assert_eq!(
+                ours.sample_ext(),
+                FiatShamirTranscript::<SC>::sample_ext(&mut theirs)
+            );
+        }
+        for bits in [1usize, 8, 16, 20] {
+            assert_eq!(
+                ours.sample_bits(bits) as u64,
+                FiatShamirTranscript::<SC>::sample_bits(&mut theirs, bits)
+            );
+        }
+        let w = F::from_u32(999);
+        assert_eq!(
+            ours.check_witness(4, w),
+            FiatShamirTranscript::<SC>::check_witness(&mut theirs, 4, w)
+        );
+        assert_eq!(ours.sample(), FiatShamirTranscript::<SC>::sample(&mut theirs));
+    }
+
+    #[test]
+    fn test_engine_roundtrip_vk_binding_and_strict_codec() {
+        let circuit = Circuit {
+            airs: vec![Arc::new(TestWrapAir)],
+            log_heights: vec![2], // 4 live rows -> padded to 128
+            cached: vec![],
+        };
+        let (mut pk, mut vk) = ZkSwirlEngine::keygen(&circuit).expect("keygen");
+        pk.vk.params.logup_pow_bits = 0;
+        pk.vk.params.mu_pow_bits = 0;
+        pk.vk.params.folding_pow_bits = 0;
+        pk.vk.params.query_pow_bits = 0;
+        pk.vk.params.base_pow_bits = 0;
+        vk.params = pk.vk.params.clone();
+
+        // Serialize/deserialize VK via bincode (contract requirement: Serialize + DeserializeOwned)
+        let vk_bytes = bincode::serialize(&vk).expect("serialize vk");
+        let vk_rt: ZkVerifyingKey = bincode::deserialize(&vk_bytes).expect("deserialize vk");
+        assert_eq!(vk.digest_u32s(), vk_rt.digest_u32s());
+
+        let make_ctx = |rows: [(u32, u32); 4], pv0: u32| {
+            let vals: Vec<F> = rows
+                .into_iter()
+                .flat_map(|(a, b)| [F::from_u32(a), F::from_u32(b)])
+                .collect();
+            ProvingContext::new(vec![(
+                0,
+                AirProvingContext::new(
+                    vec![],
+                    RowMajorMatrix::new(vals, 2),
+                    vec![F::from_u32(pv0)],
+                ),
+            )])
+        };
+
+        let pvs = vec![vec![F::ZERO]];
+        let proof_bytes =
+            ZkSwirlEngine::prove(&pk, make_ctx([(40, 0), (20, 0), (30, 0), (40, 0)], 0))
+                .expect("prove");
+        assert_eq!(proof_bytes.len(), expected_proof_bytes(&vk_rt));
+
+        // 1. Honest proof verifies
+        ZkSwirlEngine::verify(&vk_rt, &pvs, &proof_bytes).expect("honest verify");
+
+        // 2. Second proof has identical byte length but distinct bytes (OS randomness)
+        let proof_bytes2 =
+            ZkSwirlEngine::prove(&pk, make_ctx([(40, 0), (20, 0), (30, 0), (40, 0)], 0))
+                .expect("prove 2");
+        assert_eq!(proof_bytes.len(), proof_bytes2.len());
+        assert_ne!(proof_bytes, proof_bytes2);
+        ZkSwirlEngine::verify(&vk_rt, &pvs, &proof_bytes2).expect("honest verify 2");
+
+        // 3. Wrong public values rejected
+        assert!(ZkSwirlEngine::verify(&vk_rt, &[vec![F::ONE]], &proof_bytes).is_err());
+        assert!(ZkSwirlEngine::verify(&vk_rt, &[], &proof_bytes).is_err());
+
+        // 4. Trailing bytes, truncation, bad magic, non-canonical field limb -> all rejected without panic
+        let mut with_trailing = proof_bytes.clone();
+        with_trailing.push(0);
+        assert!(ZkSwirlEngine::verify(&vk_rt, &pvs, &with_trailing).is_err());
+        assert!(
+            ZkSwirlEngine::verify(&vk_rt, &pvs, &proof_bytes[..proof_bytes.len() - 1]).is_err()
+        );
+        assert!(ZkSwirlEngine::verify(&vk_rt, &pvs, b"").is_err());
+        assert!(ZkSwirlEngine::verify(&vk_rt, &pvs, b"garbage").is_err());
+
+        let mut bad_magic = proof_bytes.clone();
+        bad_magic[0] ^= 1;
+        assert!(ZkSwirlEngine::verify(&vk_rt, &pvs, &bad_magic).is_err());
+
+        let mut non_canon = proof_bytes.clone();
+        non_canon[12..16].copy_from_slice(&0x7800_0001u32.to_le_bytes());
+        assert!(ZkSwirlEngine::verify(&vk_rt, &pvs, &non_canon).is_err());
+
+        // 5. Full VK binding check: mutating a constraint constant in VK changes vk_digest and rejects proof
+        let mut tampered_vk = vk_rt.clone();
+        tampered_vk.airs[0]
+            .nodes
+            .push(vlean_zk_verify::air::DagNode::Const(7));
+        assert_ne!(tampered_vk.digest_u32s(), vk_rt.digest_u32s());
+        assert!(ZkSwirlEngine::verify(&tampered_vk, &pvs, &proof_bytes).is_err());
+
+        // 6. Witness height mismatch rejected cleanly by `prove`
+        let bad_h_ctx = ProvingContext::new(vec![(
+            0,
+            AirProvingContext::new(
+                vec![],
+                RowMajorMatrix::new(vec![F::ZERO; 16], 2),
+                vec![F::ZERO],
+            ),
+        )]);
+        assert!(ZkSwirlEngine::prove(&pk, bad_h_ctx).is_err());
+
+        // 7. Forged wrap-around witness (`row[h_eff] != row[0]`) rejected by `W_wrap`
+        let mut rng = salted_merkle::os_rng();
+        let pad_h = vk.airs[0].padded_height;
+        let mut forged_cm = vec![F::ZERO; pad_h * 2];
+        for (r, &v) in [10u32, 20, 30, 40].iter().enumerate() {
+            forged_cm[r] = F::from_u32(v);
+        }
+        // Forge row[4] = 40 so last-row constraint passes ZeroCheck, while row[4] != row[0] = 10
+        forged_cm[4] = F::from_u32(40);
+        for r in 5..pad_h {
+            forged_cm[r] = salted_merkle::random_f(&mut rng);
+            forged_cm[pad_h + r] = salted_merkle::random_f(&mut rng);
+        }
+        let forged_mat = extract::ColMajorMatrix::new(forged_cm, 2, pad_h);
+        let forged_proof =
+            prover::prove_prepared(&pk, &[forged_mat], &pvs, &mut rng).expect("forged prove");
+        let forged_bytes =
+            vlean_zk_verify::encode_proof(&vk, &forged_proof).expect("encode forged");
+        assert!(
+            ZkSwirlEngine::verify(&vk_rt, &pvs, &forged_bytes).is_err(),
+            "forged wrap-around witness must be rejected"
+        );
+    }
+
+    #[test]
+    fn test_reuse_trailing_overflow_and_cached_air() {
+        let mut cached_vals = vec![F::ZERO; 128];
+        for r in 0..50 {
+            cached_vals[r] = F::from_u32((r as u32) + 1);
+        }
+        let circuit = Circuit {
+            airs: vec![Arc::new(TestCachedAir)],
+            log_heights: vec![7], // live_height = 128
+            cached: vec![(0, RowMajorMatrix::new(cached_vals.clone(), 1))],
+        };
+        let (mut pk, mut vk) =
+            ZkSwirlEngine::keygen_with_trailing_reuse(&circuit, &[true]).expect("keygen reuse");
+        assert_eq!(vk.airs[0].live_height, 128);
+        assert_eq!(vk.airs[0].effective_live_height, 64);
+        assert_eq!(vk.airs[0].padded_height, 128);
+
+        pk.vk.params.logup_pow_bits = 0;
+        pk.vk.params.mu_pow_bits = 0;
+        pk.vk.params.folding_pow_bits = 0;
+        pk.vk.params.query_pow_bits = 0;
+        pk.vk.params.base_pow_bits = 0;
+        vk.params = pk.vk.params.clone();
+
+        let good_ctx = ProvingContext::new(vec![(
+            0,
+            AirProvingContext::new(
+                vec![],
+                RowMajorMatrix::new(cached_vals.clone(), 1),
+                vec![],
+            ),
+        )]);
+        let proof = ZkSwirlEngine::prove(&pk, good_ctx).expect("prove reuse");
+        ZkSwirlEngine::verify(&vk, &[vec![]], &proof).expect("verify reuse");
+
+        // Witness overflowing pinned effective_live_height (non-zero at row 80) must be rejected
+        let mut overflow_vals = cached_vals;
+        overflow_vals[80] = F::from_u32(42);
+        let bad_ctx = ProvingContext::new(vec![(
+            0,
+            AirProvingContext::new(
+                vec![],
+                RowMajorMatrix::new(overflow_vals, 1),
+                vec![],
+            ),
+        )]);
+        assert!(
+            ZkSwirlEngine::prove(&pk, bad_ctx).is_err(),
+            "overflowing witness must be rejected"
+        );
+    }
+
+    #[test]
+    fn test_strict_codec_no_panic_fuzz() {
+        use rand::{rngs::StdRng, Rng, SeedableRng};
+        let circuit = Circuit {
+            airs: vec![Arc::new(TestWrapAir)],
+            log_heights: vec![2],
+            cached: vec![],
+        };
+        let (_, vk) = ZkSwirlEngine::keygen(&circuit).expect("keygen");
+        let pvs = vec![vec![F::ZERO]];
+        let expected = expected_proof_bytes(&vk);
+        let mut rng = StdRng::seed_from_u64(0x5EED_C0DE);
+
+        for len in [0, 1, 10, 12, 64, expected - 1, expected, expected + 1] {
+            let mut buf = vec![0u8; len];
+            rng.fill(&mut buf[..]);
+            assert!(ZkSwirlEngine::verify(&vk, &pvs, &buf).is_err());
+        }
+        for pattern in [0u8, 1u8, 2u8] {
+            let mut buf = vec![0u8; expected];
+            buf[..10].copy_from_slice(vlean_zk_verify::codec::HEADER_MAGIC);
+            buf[10..12].copy_from_slice(&CODEC_VERSION.to_le_bytes());
+            match pattern {
+                0 => rng.fill(&mut buf[12..]),
+                1 => buf[12..].fill(0xFF),
+                _ => {
+                    for chunk in buf[12..].chunks_exact_mut(4) {
+                        chunk.copy_from_slice(&0x7800_0001u32.to_le_bytes());
+                    }
+                }
+            }
+            assert!(ZkSwirlEngine::verify(&vk, &pvs, &buf).is_err());
+        }
+    }
+}
