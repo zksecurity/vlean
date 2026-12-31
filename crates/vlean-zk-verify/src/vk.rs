@@ -51,8 +51,18 @@ impl ZkVerifyingKey {
         Ok(out)
     }
 
-    /// Structural validation preventing panics on malformed or adversarial deserialized VKs.
+    /// Structural validation preventing panics, shift overflows, or bus-multiplicity wraparound
+    /// on malformed or adversarial deserialized VKs.
     pub fn validate(&self) -> Result<()> {
+        const MAX_AIRS: usize = 1024;
+        const MAX_NODES: usize = 1 << 20;
+        const MAX_CSTRS: usize = 1 << 16;
+        const MAX_INTS: usize = 1 << 16;
+        const MAX_WIDTH: usize = 1 << 14;
+        const MAX_QUERIES: usize = 1 << 16;
+        const MAX_ROUNDS: usize = 16;
+        const MAX_MSG_LEN: usize = 127; // log_max_message_length = 7 (+1 for bus <= 128)
+
         ensure!(
             self.codec_version == CODEC_VERSION,
             "unsupported codec version {}",
@@ -60,7 +70,10 @@ impl ZkVerifyingKey {
         );
         let _ = self.pre_commit_digest()?;
         let num_airs = self.airs.len();
-        ensure!(num_airs > 0, "VK has no AIRs");
+        ensure!(
+            num_airs > 0 && num_airs <= MAX_AIRS,
+            "VK AIR count {num_airs} out of range 1..={MAX_AIRS}"
+        );
         ensure!(
             self.sorted_order.len() == num_airs,
             "sorted_order length mismatch"
@@ -73,7 +86,8 @@ impl ZkVerifyingKey {
         let p = &self.params;
         ensure!(p.log_blowup >= 1 && p.log_blowup <= 8, "invalid log_blowup");
         ensure!(p.k_whir >= 1 && p.k_whir <= 8, "invalid k_whir");
-        ensure!(p.log_final >= 1 && p.log_final <= 20, "invalid log_final");
+        ensure!(p.m_stack >= 1 && p.m_stack <= 26, "invalid m_stack");
+        ensure!(p.log_final >= 1 && p.log_final <= p.m_stack, "invalid log_final");
         ensure!(p.n_max >= 1 && p.n_max <= p.m_stack, "invalid n_max");
         ensure!(p.max_rg_deg >= 1 && p.max_rg_deg <= 16, "invalid max_rg_deg");
         ensure!(
@@ -85,7 +99,10 @@ impl ZkVerifyingKey {
             "PoW bit count exceeds BabyBear two-adicity"
         );
         let num_rounds = p.num_whir_rounds();
-        ensure!(num_rounds >= 2, "need at least 2 WHIR rounds");
+        ensure!(
+            num_rounds >= 2 && num_rounds <= MAX_ROUNDS,
+            "invalid WHIR round count {num_rounds}"
+        );
         ensure!(
             p.log_final + p.k_whir * num_rounds == p.m_stack,
             "WHIR round geometry mismatch"
@@ -98,9 +115,12 @@ impl ZkVerifyingKey {
             p.log_mask_domain >= 1 && p.log_mask_domain < 27,
             "invalid log_mask_domain"
         );
-        ensure!(p.mask_queries >= 1, "invalid mask_queries");
+        ensure!(
+            p.mask_queries >= 1 && p.mask_queries <= MAX_QUERIES,
+            "invalid mask_queries"
+        );
         for &q in &p.round_queries {
-            ensure!(q >= 1, "zero round query count");
+            ensure!(q >= 1 && q <= MAX_QUERIES, "invalid round query count");
         }
         ensure!(
             (1usize << p.m_stack) + p.initial_rand_len() <= (1usize << (p.m_stack + p.log_blowup)),
@@ -124,22 +144,32 @@ impl ZkVerifyingKey {
                 && self.fr_layout.m_stack == p.m_stack,
             "layout m_stack mismatch"
         );
-        ensure!(self.main_layout.width > 0, "empty main layout");
-        ensure!(self.pre_layout.width > 0, "empty pre layout");
-        ensure!(self.fr_layout.width > 0, "empty fr layout");
+        ensure!(
+            self.main_layout.width > 0 && self.main_layout.width <= MAX_WIDTH,
+            "invalid main layout width"
+        );
+        ensure!(
+            self.pre_layout.width > 0 && self.pre_layout.width <= MAX_WIDTH,
+            "invalid pre layout width"
+        );
+        ensure!(
+            self.fr_layout.width > 0 && self.fr_layout.width <= MAX_WIDTH,
+            "invalid fr layout width"
+        );
 
         let mut max_log_h = 0usize;
+        let mut bus_weighted_heights: std::collections::BTreeMap<u16, u128> =
+            std::collections::BTreeMap::new();
+        let mut total_weighted_interactions: u128 = 0;
+
         for (i, a) in self.airs.iter().enumerate() {
             ensure!(a.air_id == i, "air_id mismatch at {i}");
+            ensure!(a.log_height <= p.m_stack, "AIR {i} exceeds m_stack");
             ensure!(
                 a.live_height.is_power_of_two()
                     && a.padded_height.is_power_of_two()
                     && a.padded_height >= 128,
                 "AIR {i} heights must be powers of two with padded_height >= 128"
-            );
-            ensure!(
-                a.cached_widths.len() <= 1,
-                "AIR {i} supports at most 1 cached main part"
             );
             ensure!(
                 a.padded_height == (1usize << a.log_height),
@@ -151,9 +181,21 @@ impl ZkVerifyingKey {
                     && a.effective_live_height + 64 <= a.padded_height,
                 "AIR {i} invalid effective_live_height / padded_height"
             );
-            ensure!(a.log_height <= p.m_stack, "AIR {i} exceeds m_stack");
-            max_log_h = max_log_h.max(a.log_height);
+            ensure!(
+                a.cached_widths.len() <= 1,
+                "AIR {i} supports at most 1 cached main part"
+            );
             let total_cached = a.total_cached_width();
+            ensure!(
+                total_cached <= MAX_WIDTH
+                    && a.common_width <= MAX_WIDTH
+                    && a.num_public_values <= MAX_WIDTH
+                    && a.nodes.len() <= MAX_NODES
+                    && a.constraints.len() <= MAX_CSTRS
+                    && a.interactions.len() <= MAX_INTS,
+                "AIR {i} dimensions exceed limits"
+            );
+            max_log_h = max_log_h.max(a.log_height);
             let num_cached_parts = a.cached_widths.len();
             // Validate DAG node indices in topological order (no out-of-bounds panic possible).
             for (nid, node) in a.nodes.iter().enumerate() {
@@ -181,12 +223,21 @@ impl ZkVerifyingKey {
             for &cid in &a.constraints {
                 ensure!(cid < a.nodes.len(), "AIR {i} constraint idx OOB");
             }
+            let live_h_u128 = a.live_height as u128;
+            total_weighted_interactions = total_weighted_interactions
+                .saturating_add(live_h_u128.saturating_mul(a.interactions.len() as u128));
             for it in &a.interactions {
-                ensure!(!it.message.is_empty(), "AIR {i} empty interaction message");
+                ensure!(
+                    !it.message.is_empty() && it.message.len() <= MAX_MSG_LEN,
+                    "AIR {i} interaction message length {} out of range 1..={MAX_MSG_LEN}",
+                    it.message.len()
+                );
                 ensure!(it.count < a.nodes.len(), "AIR {i} interaction count OOB");
                 for &m in &it.message {
                     ensure!(m < a.nodes.len(), "AIR {i} interaction msg OOB");
                 }
+                let entry = bus_weighted_heights.entry(it.bus).or_insert(0);
+                *entry = entry.saturating_add(live_h_u128.saturating_mul(it.weight as u128));
             }
             // Every interaction must appear in exactly one LogUp group of size <= 8.
             let mut covered = vec![false; a.interactions.len()];
@@ -206,6 +257,16 @@ impl ZkVerifyingKey {
             );
         }
         ensure!(max_log_h == p.n_max, "n_max mismatch with max AIR log_height");
+        ensure!(
+            total_weighted_interactions < BABYBEAR_MODULUS as u128,
+            "total weighted interaction count {total_weighted_interactions} >= BabyBear order"
+        );
+        for (bus, total) in bus_weighted_heights {
+            ensure!(
+                total < BABYBEAR_MODULUS as u128,
+                "bus {bus} weighted height {total} >= BabyBear order"
+            );
+        }
 
         // Validate stacked layouts against AIR column counts, canonical ordering, and non-overlap.
         let check_layout = |layout: &StackedLayoutDesc, expected_widths: &[usize]| -> Result<()> {
@@ -269,6 +330,8 @@ impl ZkVerifyingKey {
         check_layout(&self.pre_layout, &pre_w)?;
         check_layout(&self.fr_layout, &fr_w)?;
 
+        let _ = crate::codec::checked_expected_proof_bytes_unchecked(self)?;
+
         Ok(())
     }
 
@@ -281,6 +344,11 @@ impl ZkVerifyingKey {
             let v64 = v as u64;
             buf.push(F::from_u32((v64 & 0x3FFF_FFFF) as u32));
             buf.push(F::from_u32(((v64 >> 30) & 0x3FFF_FFFF) as u32));
+            buf.push(F::from_u32((v64 >> 60) as u32));
+        };
+        let push_u32 = |buf: &mut Vec<F>, v: u32| {
+            buf.push(F::from_u32(v & 0xFFFF));
+            buf.push(F::from_u32(v >> 16));
         };
 
         for &t in VK_DOMAIN_TAG {
@@ -390,7 +458,7 @@ impl ZkVerifyingKey {
             push_usize(&mut elems, a.interactions.len());
             for it in &a.interactions {
                 elems.push(F::from_u16(it.bus));
-                elems.push(F::from_u32(it.weight));
+                push_u32(&mut elems, it.weight);
                 push_usize(&mut elems, it.count);
                 push_usize(&mut elems, it.message.len());
                 for &m in &it.message {
