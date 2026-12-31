@@ -26,7 +26,8 @@ use vlean_zk_rec::{
 /// Leaves that one Rearrange can open besides an empty one. The circuit has 256 rows for a tree and
 /// 4096 for the paths, of up to 32 levels.
 const MAX_OPENED: usize = 64;
-const MEMORY_MIB: u64 = 28 << 10;
+/// More than the measured peak of a step.
+pub(super) const MEMORY_MIB: u64 = 28 << 10;
 
 /// A part of a tree in postorder.
 #[derive(Clone, Deserialize, Serialize)]

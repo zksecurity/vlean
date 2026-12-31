@@ -908,6 +908,17 @@ fn worker_slice() -> Result<Option<(String, u64)>> {
     Ok(Some((name, bytes >> 20)))
 }
 
+/// Check that a scope of this size can start in the configured slice.
+pub(crate) fn check_slice(mib: u64) -> Result<()> {
+    if let Some((name, limit)) = worker_slice()? {
+        ensure!(
+            mib <= limit,
+            "a {mib} MiB scope is needed, and the slice {name} has {limit} MiB"
+        );
+    }
+    Ok(())
+}
+
 // Stay below the last measured kernel gain at 67.6M padded cells; the hint slows proofs at 88.1M.
 const HUGE_PAGE_KERNEL_LIMIT_MIB: u64 = 8704;
 

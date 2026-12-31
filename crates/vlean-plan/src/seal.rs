@@ -5,7 +5,7 @@
 //! this one.
 use crate::{
     attach::canonical_postorder,
-    pipeline::{lock_run, publish, Scopes},
+    pipeline::{check_slice, lock_run, publish, Scopes},
     rearrange::{Scratch, WitnessItem, MAX_OPENING_DEPTH},
     Budget, Step,
 };
@@ -27,6 +27,11 @@ use vlean_verify::{
 pub(crate) mod hidden;
 
 const MEMORY_MIB: u64 = 10240;
+/// The largest scope of all stages.
+#[cfg(feature = "draft-release")]
+const PEAK_MIB: u64 = hidden::MEMORY_MIB;
+#[cfg(not(feature = "draft-release"))]
+const PEAK_MIB: u64 = MEMORY_MIB;
 
 pub struct Request<'a> {
     pub publication: &'a Path,
@@ -198,9 +203,10 @@ pub fn seal(request: &Request<'_>) -> Result<Bundle> {
     wire::distinct_output(output, claims.iter().map(PathBuf::as_path))?;
     Budget {
         rows: 1,
-        memory_mib: MEMORY_MIB,
+        memory_mib: PEAK_MIB,
     }
     .validate()?;
+    check_slice(PEAK_MIB)?;
     let verifier = Verifier::local()?;
     let opened = wire::open_for_output(publication, selectors, names, bases, Some(output))?;
     verifier
