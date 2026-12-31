@@ -195,8 +195,8 @@ rejection of a wrong root, changes to each public limb, truncation and proof
 corruption.
 
 From the repository root, exercise the CLI with keys in `zk-wrapper/target/keys`.
-The full test prunes to two leaves, opens one, wraps the claim and verifies the
-two-leaf root with only the cached verification key.
+The full test wraps a first-layer Join, then prunes to two leaves, opens one,
+wraps the claim and verifies the two-leaf root with only the cached verification key.
 
 ```sh
 cargo test --release --locked -p vlean-cli --features zk --test zk --test rearrange

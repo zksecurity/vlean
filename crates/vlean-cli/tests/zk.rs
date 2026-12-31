@@ -72,8 +72,14 @@ fn wrap_preserves_existing_files_and_rejects_bad_keys() -> Result<()> {
 }
 
 #[test]
-#[ignore = "requires systemd, zk-wrapper/target/keys and a full-size proof"]
+#[ignore = "requires systemd, zk-wrapper/target/keys and two full-size proofs"]
 fn prune_wrap_and_verify() -> Result<()> {
+    use openvm_stark_backend::proof::Proof;
+    use p3_field::PrimeField32;
+    use vlean_circuit::SC;
+    use vlean_join::VerifyingKeys;
+    use vlean_verify::wire::Document;
+
     support::in_scratch(|dir| {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let keys = repo.join("zk-wrapper/target/keys");
@@ -99,6 +105,21 @@ fn prune_wrap_and_verify() -> Result<()> {
             0,
         )?;
         let root = plan["output"]["root"].as_str().unwrap();
+        let original = plan["input"]["root"].as_str().unwrap();
+        // The single-batch publication takes two identity lifts at the root.
+        // Keep both proofs in one test so their memory peaks never overlap.
+        let doc = Document::load(&dir.join("all.vlean"))?;
+        let child = Proof::<SC>::decode_from_bytes_using_vk(
+            &VerifyingKeys::embedded()?.first().inner,
+            doc.proof_bytes()?,
+        )?;
+        assert_eq!(child.public_values[0][49].as_canonical_u32(), 0);
+        let full = cli(
+            &dir,
+            &["wrap", "all.vlean", "-o", "all.vzk", "--keys", keys],
+            0,
+        )?;
+        assert_eq!(full["after"], original);
         let publication = cli(
             &dir,
             &[
@@ -112,25 +133,34 @@ fn prune_wrap_and_verify() -> Result<()> {
             0,
         )?;
         assert_eq!(publication["after"], root);
+        // Opening just one theorem still carries the Join for the whole pair.
+        cli(
+            &dir,
+            &["open", "pair.vlean", "idProof", "-o", "one.vclaim"],
+            0,
+        )?;
         let proof = cli(
             &dir,
-            &["wrap", "pair.vlean", "-o", "pair.vzk", "--keys", keys],
+            &["wrap", "one.vclaim", "-o", "pair.vzk", "--keys", keys],
             0,
         )?;
         assert_eq!(proof["after"], root);
         assert_eq!(proof["bytes"], fs::metadata(dir.join("pair.vzk"))?.len());
-        let verify = |r: &str, code| {
-            cli(
-                &dir,
-                &["zk", "verify", "pair.vzk", "--root", r, "--keys", keys],
-                code,
-            )
-        };
+        let verifier = dir
+            .join("cache/vlean/zk")
+            .join(vlean_zk_wrapper::CIRCUIT_ID);
+        fs::create_dir_all(&verifier)?;
+        fs::copy(
+            Path::new(keys).join("wrapper.pkv"),
+            verifier.join("wrapper.pkv"),
+        )?;
+        let verify = |r: &str, code| cli(&dir, &["zk", "verify", "pair.vzk", "--root", r], code);
         assert_eq!(verify(root, 0)?, json!({"result":"accepted","after":root}));
         assert_eq!(
-            verify(plan["input"]["root"].as_str().unwrap(), 1)?,
+            verify(plan["selected"][1]["root"].as_str().unwrap(), 1)?,
             json!({"result":"rejected"})
         );
+        assert_eq!(verify(original, 1)?, json!({"result":"rejected"}));
         let mut bytes = fs::read(dir.join("pair.vzk"))?;
         bytes.push(0);
         fs::write(dir.join("pair.vzk"), bytes)?;
