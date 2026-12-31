@@ -7,6 +7,7 @@ version = "0.0.0"
 edition = "2021"
 rust-version = "1.100.0"
 publish = false
+license = "Apache-2.0"
 
 # Pinned stack (DESIGN.md Appendix D). stark-backend is referenced by tag exactly as the openvm
 # workspace references it, so that Cargo unifies the two sources; Cargo.lock pins its commit.
