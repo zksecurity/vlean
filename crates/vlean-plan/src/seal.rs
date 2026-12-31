@@ -236,7 +236,7 @@ pub fn seal(request: &Request<'_>) -> Result<Bundle> {
         "a claim states at most {MAX_STATEMENTS} theorems"
     );
 
-    let assumptions = assumptions(publication, bases, opened.before)?;
+    let assumptions = assumptions(publication, bases, opened.before, output)?;
     let mut pool = Vec::new();
     let mut references = HashSet::new();
     for path in claims {
@@ -323,7 +323,12 @@ fn in_scope(
 
 /// The entries that a publication assumes, if it does not start at the empty tree. They are leaves
 /// of the layer that `vlean attach` wrote, the lowest one that starts at `before`.
-fn assumptions(publication: &Path, bases: &[PathBuf], before: Hex) -> Result<Vec<Entry>> {
+fn assumptions(
+    publication: &Path,
+    bases: &[PathBuf],
+    before: Hex,
+    output: &Path,
+) -> Result<Vec<Entry>> {
     if before == Hex::empty() {
         return Ok(Vec::new());
     }
@@ -345,6 +350,7 @@ fn assumptions(publication: &Path, bases: &[PathBuf], before: Hex) -> Result<Vec
         });
         let Some(base) = base else { break };
         let (found, below) = wire::resolve(&path, base, bases, &mut warned, load)?;
+        wire::distinct_output(output, std::iter::once(found.as_path()))?;
         let Some(below) = below else { break };
         (path, layer) = (found, below);
     }

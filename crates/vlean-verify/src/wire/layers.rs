@@ -505,14 +505,10 @@ impl std::error::Error for InitialRequired {}
 
 /// Whether the file is a claim of version 3, which [`Bundle`] reads.
 pub fn is_bundle(path: &Path) -> Result<bool> {
-    let mut start = String::new();
-    // The header has no more characters than this, and other files can have long lines.
-    let mut file = open_input(path)?.take(256);
-    Ok(file.read_to_string(&mut start).is_ok()
-        && start
-            .split_inclusive('\n')
-            .next()
-            .is_some_and(Bundle::is_header))
+    let mut start = Vec::new();
+    // The header is shorter than this, and other files can have long lines.
+    BufReader::new(open_input(path)?.take(256)).read_until(b'\n', &mut start)?;
+    Ok(std::str::from_utf8(&start).is_ok_and(Bundle::is_header))
 }
 
 fn verify_bundle(path: &Path, opt: &Options) -> Result<Verdict> {
