@@ -32,7 +32,7 @@ to `~/.cache/vlean/zk/<circuit-id>`. To choose a different directory, run
 `zk verify`. The prover needs both `wrapper.nps` and `wrapper.pkv`. A verifier
 only needs `wrapper.pkv`. The circuit ID is the pinned verification key digest.
 
-### Select a subtree before wrapping
+### Select declarations before wrapping
 
 The following example uses the small test export. Proving and pruning require
 Linux systemd memory scopes. The ordinary CLI includes `prune` without the `zk` feature.
@@ -66,14 +66,32 @@ Postcard `NoirProof`. It limits certificates to 4 MiB and checks canonical
 encoding. All four commands accept `--json`. A successful verification reports
 `result` and `after`. The verifier requires `--root` even with JSON output.
 
-**Publish only the certificate and the output root.** Keep inputs, dry runs,
-command history and work directories private. The wrapper keeps the intermediate
-root proof and witness in memory.
+### Sharing a certificate online
+
+**Publish only the `.vzk` file and the expected output root.** The file contains
+the eight public root limbs and two byte strings from ProveKit, the transcript
+and verification hints. Its format has no field for the original Join, the
+intermediate root proof, the witness map, declaration names, paths or axiom
+lists. The wrapper keeps the intermediate proof and witness in memory.
+
+The transcript and hints are public. Their privacy relies on ProveKit and WHIR
+implementing zero knowledge correctly. During setup and before proving, the
+wrapper checks the random witness columns and the six corresponding R1CS rows
+that ProveKit uses to mask evaluation hints. The pinned scheme also checks the
+WHIR zero-knowledge configuration. These checks do not prove zero knowledge.
+
+Fresh proofs of the same tree still have the same public root. Anyone with a
+candidate tree can compare roots. Choose a neutral filename if the selection
+is private. Keep the input documents and logs private as well. Applications
+embedding the libraries should avoid forwarding dependency debug traces, which
+can include intermediate values.
 
 ## Standalone example
 
 Run from `zk-wrapper/` to use the separate Cargo workspace and the original
 ProveKit `.np` format. This format is separate from the main CLI's `.vzk`.
+Standalone verification requires the exact Zstandard encoding emitted by the
+pinned ProveKit build, with a 4 MiB file limit.
 
 ```sh
 cargo build --release --locked
@@ -189,7 +207,8 @@ messages with a native Join on each bus, exporter checks and a small randomized
 ProveKit round trip.
 
 The last command requires setup in `target/keys`. Run it after setup finishes
-to avoid overlapping their memory peaks. It exercises `wrap` on the original
+to avoid overlapping their memory peaks. It checks mask placement in the real
+scheme, exercises `wrap` on the original
 example and the two-stage API on a tree pruned to one leaf. It also checks
 rejection of a wrong root, changes to each public limb, truncation and proof
 corruption.
