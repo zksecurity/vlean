@@ -3340,7 +3340,7 @@ mod tests {
                 obs_n(&mut ops, D_EF);
                 smp_n(&mut ops, D_EF);
                 for _ in 0..p.n_max {
-                    obs_n(&mut ops, 8 * D_EF);
+                    obs_n(&mut ops, S_DEG * D_EF);
                     smp_n(&mut ops, D_EF);
                 }
                 obs_n(&mut ops, open_rows * D_EF);
@@ -3397,7 +3397,11 @@ mod tests {
                 let perms = seg_dirs.windows(2).filter(|w| !(w[0] && !w[1])).count();
                 (seg_dirs.len(), perms)
             };
-            let stmt_p2_extra = if count == 2 { 2 } else { 64 * 32 + 64 * 2 };
+            let stmt_p2_extra = match (count, label.contains("Rearrange")) {
+                (2, _) => 2,
+                (1, true) => 2 * (64 * 32 + 64), // 64 depth-32 paths + 64 branches = 4,224 compressions
+                _ => 0,
+            };
             let p2_upper = count * (sponge_rows + merkle_compressions - merkle_dedup + tx_perms)
                 + stmt_p2_extra;
             let mut driver_rows = 4
@@ -3480,8 +3484,9 @@ mod tests {
                 "DEFAULT_Z_REC_LOG_HEIGHTS capacity overflow for {label}: {overflows:?}"
             );
         };
-        check_capacity("1x Z0 -> Z1", &z0_vk, 1);
-        check_capacity("2x Z -> Z", &keys.vk_z, 2);
+        check_capacity("1x Z0 -> Z1 (Identity)", &z0_vk, 1);
+        check_capacity("1x Z -> Z (Rearrange 64xd32)", &keys.vk_z, 1);
+        check_capacity("2x Z -> Z (JoinEmpty)", &keys.vk_z, 2);
     }
 
     #[test]
@@ -3846,11 +3851,11 @@ mod tests {
             .expect("generate traces for bus audit");
             let p2_mat = &tr[4];
             let p2_w = p2_mat.width();
+            // Last 2 columns of Poseidon2Air are `permute_mult` and `compress_mult`.
             let p2_active = (0..p2_mat.height())
                 .filter(|&r| {
-                    p2_mat.values[r * p2_w..(r + 1) * p2_w]
-                        .iter()
-                        .any(|&v| v != F::ZERO)
+                    let row = &p2_mat.values[r * p2_w..(r + 1) * p2_w];
+                    row[p2_w - 2] != F::ZERO || row[p2_w - 1] != F::ZERO
                 })
                 .count();
             let active = check_all_constraints_and_buses(
