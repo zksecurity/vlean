@@ -60,18 +60,29 @@ pub fn verify(dir: &Path, expected: Digest, bytes: &[u8]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use provekit_common::{PublicInputs, WhirR1CSProof};
+    use provekit_common::{FieldElement, PublicInputs, WhirR1CSProof};
 
     #[test]
     fn exact_framing() -> Result<()> {
+        let limbs = [1u32, 2, 3, 4, 5, 6, 7, 0x12345678];
         let proof = NoirProof {
-            public_inputs: PublicInputs::new(),
+            public_inputs: PublicInputs::from_vec(limbs.map(FieldElement::from).to_vec()),
             whir_r1cs_proof: WhirR1CSProof {
                 narg_string: vec![1, 2],
                 hints: vec![3],
             },
         };
         let mut bytes = encode(&proof)?;
+        // Specify the complete public envelope independently of NoirProof's
+        // serializer. Each field is a length-prefixed 32-byte little-endian value.
+        let mut expected = b"VLEANZK\x01\x08".to_vec();
+        for limb in limbs {
+            expected.push(32);
+            expected.extend(limb.to_le_bytes());
+            expected.extend([0; 28]);
+        }
+        expected.extend([2, 1, 2, 1, 3]); // transcript and hints
+        assert_eq!(bytes, expected);
         assert_eq!(decode(&bytes)?, proof);
         assert!(decode(&bytes[..bytes.len() - 1]).is_err());
         bytes[HEADER.len() - 1] += 1;
