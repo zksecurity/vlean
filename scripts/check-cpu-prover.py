@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the verifier source and shared CPU key-generation code against the release."""
+"""Check that the CPU prover, verifier and SDK all resolve to the pinned release."""
 
 import json
 from pathlib import Path
@@ -10,7 +10,6 @@ RELEASE = (
     "git+https://github.com/openvm-org/stark-backend.git?tag=v2.1.0"
     "#a6b4761ad9a098f3a166740d22ad60b96400cd65"
 )
-LOCAL = ROOT / "third_party" / "openvm-cpu-backend"
 
 
 def main():
@@ -24,23 +23,10 @@ def main():
         cwd=ROOT,
     ))["packages"]
 
-    def package(name, source):
-        matches = [p for p in packages if p["name"] == name]
-        if len(matches) != 1 or matches[0]["source"] != source:
-            raise SystemExit(f"unexpected Cargo resolution for {name}")
-        return Path(matches[0]["manifest_path"]).parent
-
-    package("openvm-stark-sdk", RELEASE)
-    backend = package("openvm-stark-backend", RELEASE)
-    if package("openvm-cpu-backend", None) != LOCAL:
-        raise SystemExit("expected the workspace CPU prover")
-
-    # The Git checkout containing the verifier also has the CPU release.
-    upstream = backend.parent / "cpu-backend"
-    for name in ("backend", "device", "merkle", "pcs_data", "stacked_reduction", "two_adic"):
-        path = Path("src") / f"{name}.rs"
-        if (LOCAL / path).read_bytes() != (upstream / path).read_bytes():
-            raise SystemExit(f"{path} differs from the CPU release")
+    for name in ("openvm-stark-backend", "openvm-stark-sdk", "openvm-cpu-backend"):
+        sources = [p["source"] for p in packages if p["name"] == name]
+        if sources != [RELEASE]:
+            raise SystemExit(f"unexpected Cargo resolution for {name}: {sources}")
 
 
 if __name__ == "__main__":
