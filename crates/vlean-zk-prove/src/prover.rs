@@ -461,8 +461,8 @@ pub fn prove_impl(pk: &ZkProvingKey, tables: ProvingContext<PB>) -> Result<Vec<u
     encode_proof(vk, &proof)
 }
 
-/// Core prover operating on padded column-major traces (exposed for negative-test harnesses).
-pub fn prove_prepared(
+/// Core prover operating on padded column-major traces (internal / negative-test harnesses).
+pub(crate) fn prove_prepared(
     pk: &ZkProvingKey,
     main_col_majors: &[ColMajorMatrix<F>],
     public_values: &[Vec<F>],

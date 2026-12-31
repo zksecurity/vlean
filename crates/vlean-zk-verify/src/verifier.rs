@@ -49,7 +49,7 @@ pub fn verify(vk: &ZkVerifyingKey, public_values: &[Vec<F>], proof_bytes: &[u8])
     verify_decoded(vk, public_values, &proof)
 }
 
-pub fn verify_decoded(
+pub(crate) fn verify_decoded(
     vk: &ZkVerifyingKey,
     public_values: &[Vec<F>],
     proof: &ZkProof,

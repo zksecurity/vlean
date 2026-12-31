@@ -50,12 +50,13 @@ impl ZkSwirlEngine {
     /// Default blowup exponent (`2^3 = 8`).
     pub const DEFAULT_LOG_BLOWUP: usize = 3;
 
-    /// Keygen pinning `effective_live_height = live_height - 64` for tables in `reuse_trailing`
-    /// that are guaranteed across all valid witnesses to leave `>= 66` trailing zero-count dummy
-    /// rows (and universal doubling `max(2 * live_height, 128)` for all other tables).
+    /// Experimental opt-in keygen pinning `effective_live_height = live_height - 64` for tables in
+    /// `reuse_trailing` (and universal doubling `max(2 * live_height, 128)` for all other tables).
     ///
-    /// `effective_live_height` is fixed inside `ZkVerifyingKey` and bound into `vk_digest`;
-    /// `prove` rejects any witness that overflows a pinned `effective_live_height`.
+    /// Production profiles must use [`Engine::keygen`] (universal doubling) until each reused AIR
+    /// has a verified short-to-original trace extension law. `effective_live_height` is fixed inside
+    /// `ZkVerifyingKey` and bound into `vk_digest`; `prove` rejects any witness that overflows a
+    /// pinned `effective_live_height` or fails trailing-row transition/boundary checks.
     pub fn keygen_with_trailing_reuse(
         circuit: &Circuit,
         reuse_trailing: &[bool],
@@ -263,7 +264,10 @@ mod tests {
         let proof_bytes =
             ZkSwirlEngine::prove(&pk, make_ctx([(40, 0), (20, 0), (30, 0), (40, 0)], 0))
                 .expect("prove");
-        assert_eq!(proof_bytes.len(), expected_proof_bytes(&vk_rt));
+        assert_eq!(
+            proof_bytes.len(),
+            expected_proof_bytes(&vk_rt).expect("proof size")
+        );
 
         // 1. Honest proof verifies
         ZkSwirlEngine::verify(&vk_rt, &pvs, &proof_bytes).expect("honest verify");
@@ -395,7 +399,7 @@ mod tests {
         };
         let (_, vk) = ZkSwirlEngine::keygen(&circuit).expect("keygen");
         let pvs = vec![vec![F::ZERO]];
-        let expected = expected_proof_bytes(&vk);
+        let expected = expected_proof_bytes(&vk).expect("proof size");
         let mut rng = StdRng::seed_from_u64(0x5EED_C0DE);
 
         for len in [0, 1, 10, 12, 64, expected - 1, expected, expected + 1] {
@@ -418,5 +422,77 @@ mod tests {
             }
             assert!(ZkSwirlEngine::verify(&vk, &pvs, &buf).is_err());
         }
+    }
+
+    #[test]
+    fn test_vk_validate_bounds_and_bus_weight_limits() {
+        let circuit = Circuit {
+            airs: vec![Arc::new(TestWrapAir)],
+            log_heights: vec![2],
+            cached: vec![],
+        };
+        let (_, vk) = ZkSwirlEngine::keygen(&circuit).expect("keygen");
+
+        // 1. Shift-overflow / oversized m_stack must return Err without panic
+        let mut bad_shift = vk.clone();
+        bad_shift.params.m_stack = 100;
+        assert!(bad_shift.validate().is_err());
+        assert!(expected_proof_bytes(&bad_shift).is_err());
+        assert!(ZkSwirlEngine::verify(&bad_shift, &[vec![F::ZERO]], &[]).is_err());
+
+        // 2. Oversized log_height on an AIR must return Err without panic
+        let mut bad_air_h = vk.clone();
+        bad_air_h.airs[0].log_height = 64;
+        assert!(bad_air_h.validate().is_err());
+
+        // 3. Per-bus weighted height >= BabyBear order must be rejected
+        let mut bad_bus = vk.clone();
+        bad_bus.airs[0].interactions[0].weight = 0x4000_0000; // 4 * 0x4000_0000 > BabyBear order
+        assert!(bad_bus.validate().is_err());
+
+        // 4. Lossless u32 weight encoding: weights differing only above BabyBear order change digest
+        let mut w1 = vk.clone();
+        let mut w2 = vk.clone();
+        w1.airs[0].interactions[0].weight = 1;
+        w2.airs[0].interactions[0].weight = 1 + 0x7800_0001;
+        assert_ne!(w1.digest_u32s(), w2.digest_u32s());
+    }
+
+    #[test]
+    fn test_reuse_trailing_rejects_dummy_trans_constraint_failure() {
+        // AIR whose transition constraint requires col[0] == 1 on non-last rows (fails on all-zero tail).
+        struct NonZeroDummyTransAir;
+        impl BaseAir<F> for NonZeroDummyTransAir {
+            fn width(&self) -> usize {
+                1
+            }
+        }
+        impl BaseAirWithPublicValues<F> for NonZeroDummyTransAir {}
+        impl PartitionedBaseAir<F> for NonZeroDummyTransAir {}
+        impl<AB: InteractionBuilder<F = F> + PartitionedAirBuilder> Air<AB> for NonZeroDummyTransAir {
+            fn eval(&self, b: &mut AB) {
+                let c0 = b.common_main().row_slice(0).unwrap()[0];
+                b.when_transition().assert_one(c0);
+                b.push_interaction(0 as BusIndex, [c0.into()], c0.into(), 1);
+                b.push_interaction(0 as BusIndex, [c0.into()], -c0.into(), 1);
+            }
+        }
+
+        let circuit = Circuit {
+            airs: vec![Arc::new(NonZeroDummyTransAir)],
+            log_heights: vec![7], // live_height = 128
+            cached: vec![],
+        };
+        let (pk, _) = ZkSwirlEngine::keygen_with_trailing_reuse(&circuit, &[true]).expect("keygen");
+        // All-zero witness: identical trailing rows, zero counts, new_last passes (when_transition=0),
+        // but dummy_trans constraint (`when_transition().assert_one(0)`) MUST fail!
+        let ctx = ProvingContext::new(vec![(
+            0,
+            AirProvingContext::new(vec![], RowMajorMatrix::new(vec![F::ZERO; 128], 1), vec![]),
+        )]);
+        assert!(
+            ZkSwirlEngine::prove(&pk, ctx).is_err(),
+            "dummy_trans constraint failure must be rejected"
+        );
     }
 }

@@ -177,8 +177,9 @@ pub fn extract_air_vk(
         .iter()
         .map(|it| {
             ensure!(
-                !it.message.is_empty(),
-                "AIR {air_id}: empty interaction message"
+                !it.message.is_empty() && it.message.len() <= 127,
+                "AIR {air_id}: interaction message length {} out of range 1..=127",
+                it.message.len()
             );
             Ok(InteractionDesc {
                 message: it.message.clone(),
@@ -387,6 +388,19 @@ pub fn check_trailing_dummy_rows(
         ensure!(
             dummy_trans[it.count] == F::ZERO && dummy_last[it.count] == F::ZERO,
             "AIR {}: trailing dummy row has non-zero interaction {ii} count",
+            a.air_id
+        );
+    }
+
+    for (ci, &cid) in a.constraints.iter().enumerate() {
+        ensure!(
+            dummy_trans[cid] == F::ZERO,
+            "AIR {}: trailing dummy transition constraint {ci} failed",
+            a.air_id
+        );
+        ensure!(
+            dummy_last[cid] == F::ZERO,
+            "AIR {}: trailing dummy last-row constraint {ci} failed",
             a.air_id
         );
     }
