@@ -292,7 +292,7 @@ mod tests {
             Preimage(h::tag::INFO_THM, vec![0], vec![ty.into()]),
         ];
         let [address, info] = [&decl[0], &decl[1]].map(|preimage| {
-            let payload: Vec<_> = preimage.2.iter().map(Hex::digest).collect();
+            let payload: Vec<_> = preimage.2.iter().map(|hash| hash.digest()).collect();
             h::hash_tagged(preimage.0, &preimage.1, &payload)
                 .unwrap()
                 .into()
