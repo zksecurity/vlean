@@ -315,7 +315,7 @@ mod tests {
         assert!(ZkSwirlEngine::prove(&pk, bad_h_ctx).is_err());
 
         // 7. Forged wrap-around witness (`row[h_eff] != row[0]`) rejected by `W_wrap`
-        let mut rng = salted_merkle::os_rng();
+        let mut rng = salted_merkle::os_rng().expect("os rng");
         let pad_h = vk.airs[0].padded_height;
         let mut forged_cm = vec![F::ZERO; pad_h * 2];
         for (r, &v) in [10u32, 20, 30, 40].iter().enumerate() {
@@ -457,6 +457,13 @@ mod tests {
         w1.airs[0].interactions[0].weight = 1;
         w2.airs[0].interactions[0].weight = 1 + 0x7800_0001;
         assert_ne!(w1.digest_u32s(), w2.digest_u32s());
+
+        // 5. Aligned slice row_idx + len wrap-around must return Err without panic (debug & release)
+        let mut bad_wrap = vk.clone();
+        let len = 1usize << bad_wrap.main_layout.sorted_cols[0].2.log_height;
+        bad_wrap.main_layout.sorted_cols[0].2.row_idx = usize::MAX - len + 1;
+        assert!(bad_wrap.validate().is_err());
+        assert!(ZkSwirlEngine::verify(&bad_wrap, &[vec![F::ZERO]], &[]).is_err());
     }
 
     #[test]
@@ -498,5 +505,107 @@ mod tests {
             ZkSwirlEngine::prove(&pk, ctx).is_err(),
             "dummy_trans constraint failure must be rejected"
         );
+    }
+
+    #[test]
+    fn test_mixed_two_air_default_pow_and_16_pvs() {
+        // Two AIRs: AIR 0 (live_height = 4, rotating) sends to bus 2;
+        // AIR 1 (live_height = 256, non-rotating, 16 public limbs) receives from bus 2.
+        // Sorted order is [1, 0]; witness is passed in reversed order (1 then 0); default 100-bit PoW unmodified!
+        struct SenderRotAir;
+        impl BaseAir<F> for SenderRotAir {
+            fn width(&self) -> usize {
+                1
+            }
+        }
+        impl BaseAirWithPublicValues<F> for SenderRotAir {}
+        impl PartitionedBaseAir<F> for SenderRotAir {}
+        impl<AB: InteractionBuilder<F = F> + PartitionedAirBuilder> Air<AB> for SenderRotAir {
+            fn eval(&self, b: &mut AB) {
+                let (c0, n0) = {
+                    let main = b.common_main();
+                    (
+                        main.row_slice(0).unwrap()[0],
+                        main.row_slice(1).unwrap()[0],
+                    )
+                };
+                b.when_last_row().assert_eq(n0, c0);
+                b.push_interaction(2 as BusIndex, [c0.into()], AB::Expr::ONE, 1);
+            }
+        }
+
+        struct Recv16PvAir;
+        impl BaseAir<F> for Recv16PvAir {
+            fn width(&self) -> usize {
+                2
+            }
+        }
+        impl BaseAirWithPublicValues<F> for Recv16PvAir {
+            fn num_public_values(&self) -> usize {
+                16
+            }
+        }
+        impl PartitionedBaseAir<F> for Recv16PvAir {}
+        impl<AB: InteractionBuilder<F = F> + PartitionedAirBuilder + AirBuilderWithPublicValues>
+            Air<AB> for Recv16PvAir
+        {
+            fn eval(&self, b: &mut AB) {
+                let (c0, c1) = {
+                    let main = b.common_main();
+                    let row = main.row_slice(0).unwrap();
+                    (row[0], row[1])
+                };
+                let pv_sum: AB::Expr = b
+                    .public_values()
+                    .iter()
+                    .enumerate()
+                    .fold(AB::Expr::ZERO, |acc, (i, &v)| {
+                        acc + AB::Expr::from_usize(i + 1) * v.into()
+                    });
+                b.when_first_row().assert_eq(c0, pv_sum);
+                b.push_interaction(2 as BusIndex, [c0.into()], -c1.into(), 1);
+            }
+        }
+
+        let circuit = Circuit {
+            airs: vec![Arc::new(SenderRotAir), Arc::new(Recv16PvAir)],
+            log_heights: vec![2, 8], // 4 (padded 128) and 256 (padded 512) -> sorted_order = [1, 0]
+            cached: vec![],
+        };
+        let (pk, vk) = ZkSwirlEngine::keygen(&circuit).expect("keygen");
+        assert_eq!(vk.sorted_order, vec![1, 0]);
+        assert!(vk.airs[0].need_rot);
+        assert!(!vk.airs[1].need_rot);
+
+        // 16 ordered public limbs on AIR 1
+        let pvs1: Vec<F> = (1u32..=16).map(F::from_u32).collect();
+        let pv_sum = pvs1
+            .iter()
+            .enumerate()
+            .fold(F::ZERO, |acc, (i, &v)| acc + F::from_usize(i + 1) * v);
+
+        // AIR 0 (4 rows): all equal to pv_sum (so wrap-around holds) -> sends 4 copies of pv_sum
+        let air0_mat = RowMajorMatrix::new(vec![pv_sum; 4], 1);
+        // AIR 1 (256 rows): row 0 has (pv_sum, 4) -> receives 4 copies of pv_sum; rest (0, 0)
+        let mut air1_vals = vec![F::ZERO; 256 * 2];
+        air1_vals[0] = pv_sum;
+        air1_vals[1] = F::from_u32(4);
+        let air1_mat = RowMajorMatrix::new(air1_vals, 2);
+
+        // Pass witness in reversed AIR order (1 then 0)
+        let ctx = ProvingContext::new(vec![
+            (1, AirProvingContext::new(vec![], air1_mat, pvs1.clone())),
+            (0, AirProvingContext::new(vec![], air0_mat, vec![])),
+        ]);
+        let proof = ZkSwirlEngine::prove(&pk, ctx).expect("prove default PoW");
+        assert_eq!(proof.len(), expected_proof_bytes(&vk).expect("proof size"));
+
+        let pvs = vec![vec![], pvs1.clone()];
+        ZkSwirlEngine::verify(&vk, &pvs, &proof).expect("verify default PoW");
+
+        // Swapping two public limbs on AIR 1 must be rejected!
+        let mut swapped = pvs1;
+        swapped.swap(0, 1);
+        assert!(ZkSwirlEngine::verify(&vk, &[vec![], swapped], &proof).is_err());
     }
 }

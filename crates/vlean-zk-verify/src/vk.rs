@@ -293,11 +293,15 @@ impl ZkVerifyingKey {
                     );
                     ensure!(slice.col_idx < layout.width, "layout col_idx >= width");
                     let len = 1usize << slice.log_height;
+                    let end = slice
+                        .row_idx
+                        .checked_add(len)
+                        .ok_or_else(|| eyre::eyre!("layout slice end overflow"))?;
                     ensure!(
-                        slice.row_idx % len == 0 && slice.row_idx + len <= stack_h,
+                        slice.row_idx % len == 0 && end <= stack_h,
                         "layout slice misaligned or OOB"
                     );
-                    intervals_by_col[slice.col_idx].push((slice.row_idx, slice.row_idx + len));
+                    intervals_by_col[slice.col_idx].push((slice.row_idx, end));
                 }
             }
             for intervals in &mut intervals_by_col {
@@ -495,5 +499,82 @@ impl ZkVerifyingKey {
     /// Canonical `[u32; 8]` representation of `compute_digest()` for release pinning tests.
     pub fn digest_u32s(&self) -> [u32; 8] {
         self.compute_digest().map(|x| x.as_canonical_u32())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        air::{InteractionDesc, LogUpGroup, StackedSliceDesc},
+        codec::expected_proof_bytes,
+    };
+
+    fn minimal_valid_vk() -> ZkVerifyingKey {
+        let params = ZkSwirlParams::default_100_bit(19, 7, 3).expect("params");
+        let air = AirVk {
+            air_id: 0,
+            live_height: 4,
+            effective_live_height: 4,
+            padded_height: 128,
+            log_height: 7,
+            cached_widths: vec![],
+            common_width: 1,
+            num_public_values: 0,
+            need_rot: false,
+            nodes: vec![
+                DagNode::Main {
+                    part: 0,
+                    is_next: false,
+                    col: 0,
+                },
+                DagNode::Const(0),
+            ],
+            constraints: vec![1],
+            interactions: vec![InteractionDesc {
+                message: vec![0],
+                count: 1,
+                bus: 0,
+                weight: 1,
+            }],
+            logup_groups: vec![LogUpGroup {
+                interaction_indices: vec![0],
+            }],
+        };
+        let main_layout = StackedLayoutDesc::build(19, &[(1, 7)]).unwrap();
+        let pre_layout = StackedLayoutDesc::build(19, &[(3, 7)]).unwrap();
+        let fr_layout = StackedLayoutDesc::build(19, &[(4, 7)]).unwrap();
+        ZkVerifyingKey {
+            codec_version: CODEC_VERSION,
+            params,
+            sorted_order: vec![0],
+            pre_commit: [0; 8],
+            airs: vec![air],
+            main_layout,
+            pre_layout,
+            fr_layout,
+        }
+    }
+
+    #[test]
+    fn test_aligned_slice_wraparound_and_vk_bounds() {
+        let vk = minimal_valid_vk();
+        vk.validate().expect("baseline valid");
+        assert!(expected_proof_bytes(&vk).unwrap() > 0);
+
+        // Aligned slice end wrap-around: row_idx = usize::MAX - 128 + 1 (multiple of 128!)
+        let mut wrap = vk.clone();
+        wrap.main_layout.sorted_cols[0].2 = StackedSliceDesc {
+            col_idx: 0,
+            row_idx: usize::MAX - 128 + 1,
+            log_height: 7,
+        };
+        assert!(wrap.validate().is_err());
+        assert!(crate::verify(&wrap, &[vec![]], &[]).is_err());
+
+        // Shift overflow on log_height must return Err without panic
+        let mut bad_shift = vk.clone();
+        bad_shift.airs[0].log_height = 64;
+        assert!(bad_shift.validate().is_err());
     }
 }
