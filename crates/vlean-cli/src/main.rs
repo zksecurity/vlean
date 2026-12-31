@@ -307,18 +307,18 @@ fn inputs<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
 }
 /// The values of `--take`, which come in pairs.
 fn takes(values: &[std::ffi::OsString]) -> Result<Vec<vlean_plan::attach::Take>> {
-    let pair = |pair: &[std::ffi::OsString]| {
-        let positions = pair[1].to_string_lossy();
+    let pair = |[claim, positions]: &[std::ffi::OsString; 2]| {
         let position = |s: &str| {
             s.parse()
                 .wrap_err_with(|| format!("expected positions from 0 in --take, found {s:?}"))
         };
+        let positions = positions.to_string_lossy();
         Ok(vlean_plan::attach::Take {
-            claim: PathBuf::from(&pair[0]),
+            claim: claim.into(),
             positions: positions.split(',').map(position).collect::<Result<_>>()?,
         })
     };
-    values.chunks_exact(2).map(pair).collect()
+    values.as_chunks().0.iter().map(pair).collect()
 }
 fn main() -> ExitCode {
     let cli = Cli::parse();

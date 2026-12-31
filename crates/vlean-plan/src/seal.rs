@@ -39,6 +39,7 @@ pub struct Request<'a> {
 }
 
 /// What the proof of a node is made from.
+#[cfg_attr(not(feature = "clear-release"), expect(dead_code))]
 struct Witness<'a> {
     assumptions: &'a [Entry],
     statements: &'a [Statement],
@@ -237,7 +238,7 @@ fn assumptions(publication: &Path, bases: &[PathBuf], before: Hex) -> Result<Vec
             _ => None,
         });
         let Some(base) = base else { break };
-        let (found, below) = wire::resolve(&path, base, bases, &mut warned, &load)?;
+        let (found, below) = wire::resolve(&path, base, bases, &mut warned, load)?;
         let Some(below) = below else { break };
         (path, layer) = (found, below);
     }
