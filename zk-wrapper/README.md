@@ -110,6 +110,10 @@ Setup checks both generated files against the same pins. A change to the
 circuit, compiler or serialization requires reviewing and reproducing these
 pins.
 
+A fresh accelerated setup after the split reproduced the pinned ACIR digest
+and both original key files byte for byte. The rebuilt CLI verified the
+earlier example certificate using the regenerated verification key.
+
 The fixed heights were calibrated on the example. An input that cannot be
 padded to this shape fails. Coverage of the largest allowed Join shapes has
 not been established. This is an experimental wrapper without an independent

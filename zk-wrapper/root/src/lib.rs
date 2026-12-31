@@ -369,13 +369,26 @@ mod tests {
         let doc = Document::read(EXAMPLE)?;
         let (child, after) = decode(doc.proof_bytes()?)?;
         let (first, recursive) = generate_keys()?;
-        let child = recursive.prove(&[child], Mode::Replace(&[]))?;
+        let mut child = recursive.prove(&[child], Mode::Replace(&[]))?;
         let pins = generated_pins(&first, &recursive)?;
         let vk = recursive.proving_key().get_vk();
         assert!(statement_matches(&child, after, vk.clone(), pins));
+
+        // Change just one message at a time, independently of native preflight.
         let mut wrong = after;
         wrong[0] += F::ONE;
-        assert!(!statement_matches(&child, wrong, vk, pins));
+        assert!(!statement_matches(&child, wrong, vk.clone(), pins));
+
+        child.public_values[0][1] += F::ONE;
+        assert!(!statement_matches(&child, after, vk.clone(), pins));
+        child.public_values[0][1] -= F::ONE;
+
+        let mut wrong_vk = vk.clone();
+        wrong_vk.pre_hash[0] += F::ONE;
+        assert!(!statement_matches(&child, after, wrong_vk, pins));
+
+        child.trace_vdata[3].as_mut().unwrap().cached_commitments[0][0] += F::ONE;
+        assert!(!statement_matches(&child, after, vk, pins));
         Ok(())
     }
 
