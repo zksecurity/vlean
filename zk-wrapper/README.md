@@ -193,7 +193,10 @@ timing, memory or file access.
 ## Tests
 
 Run these commands from `zk-wrapper/`. CI runs the wrapper library tests and
-the main CLI's lightweight tests. The full proofs are opt-in.
+the main CLI's lightweight tests. A library test checks the embedded Join keys
+against the digest used when generating the wrapper. When running CI manually,
+enable `regenerate_zk_keys` to rebuild the recording and check both serialized
+keys against their pins. The full proofs are opt-in.
 
 ```sh
 cargo test --release --locked -p vlean-zk-root

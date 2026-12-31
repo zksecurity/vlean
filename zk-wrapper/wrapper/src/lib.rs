@@ -282,6 +282,19 @@ fn verify_proof(dir: &Path, expected: Digest, proof: &NoirProof) -> Result<()> {
 mod tests {
     use super::*;
 
+    // Verification uses the pinned ProveKit key without executing the Join
+    // verifier. Catch a change to the embedded Join keys even in lightweight CI.
+    #[test]
+    fn wrapper_targets_the_embedded_join_keys() -> Result<()> {
+        let keys = vlean_join::VerifyingKeys::embedded()?.to_bytes()?;
+        assert_eq!(
+            format!("{:x}", Sha256::digest(keys)),
+            "06617653cae39c22d6714e5bbeda75b37811c54cc6acead3c641b74635a5f476",
+            "Join keys changed. Regenerate and review the wrapper circuit and both key pins."
+        );
+        Ok(())
+    }
+
     #[test]
     #[ignore = "requires setup in target/keys"]
     fn pinned_opening_masks() -> Result<()> {

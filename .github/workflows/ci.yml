@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      regenerate_zk_keys:
+        description: Rebuild the static verifier and check both wrapper key pins
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -49,6 +54,9 @@ jobs:
       - run: cargo fmt --manifest-path zk-wrapper/Cargo.toml --all --check
       - run: cargo test --release --locked -p vlean-cli --features zk --test zk --test rearrange
       - run: cargo test --release --locked --manifest-path zk-wrapper/Cargo.toml --workspace --lib
+      - name: Reproduce the ACIR recording and both wrapper keys
+        if: github.event_name == 'workflow_dispatch' && inputs.regenerate_zk_keys
+        run: python3 zk-wrapper/fast-setup.py "$RUNNER_TEMP/zk-keys"
 
   test:
     runs-on: ubuntu-latest
