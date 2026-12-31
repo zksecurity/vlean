@@ -4,11 +4,14 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [features]
 setup-trace = ["vlean-hash/setup-trace"]
 # Claims whose proofs are in the clear, to test everything around the zero-knowledge proofs.
 clear-release = []
+# Claims with proofs of a zero-knowledge proof system that has not been reviewed.
+draft-release = ["dep:bincode", "dep:vlean-zk-verify"]
 
 [[example]]
 name = "export_k_setup"
@@ -27,6 +30,8 @@ rustc-hash.workspace = true
 vlean-hash = { path = "../vlean-hash" }
 vlean-circuit = { path = "../vlean-circuit" }
 vlean-join = { path = "../vlean-join" }
+vlean-zk-verify = { path = "../vlean-zk-verify", optional = true }
+bincode = { version = "=1.3.3", optional = true }
 
 [dev-dependencies]
 vlean-import = { path = "../vlean-import" }

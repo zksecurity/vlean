@@ -92,3 +92,7 @@ We’ve also [formalized end-to-end soundness in Lean](fv/README.md#adaptive-end
 > **Main theorem** ([`VLean.EndToEnd.production_sound`](fv/Proof/EndToEnd/Static/Validated.lean#L69)). Fix a set-theoretic universe $V$ and a budget of $q$ distinct permutation input-output pairs. Starting from the empty root, the probability that an adaptive prover gets the verifier to accept a theorem whose statement and dependencies have no joint model in $V$ is at most $q / 2^{124}$.
 
 This bound covers the exported circuits and the Lean model of claim encoding. It does not account for concrete SWIRL protocol errors, wire parsing and the correspondence between the Rust and Lean encoders.
+
+## License
+
+VLean is licensed under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE).

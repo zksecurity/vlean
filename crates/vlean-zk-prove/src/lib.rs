@@ -175,9 +175,7 @@ mod tests {
 
     #[test]
     fn test_duplex_transcript_matches_stark_backend() {
-        use openvm_stark_backend::transcript::{
-            duplex_sponge::DuplexSponge, FiatShamirTranscript,
-        };
+        use openvm_stark_backend::transcript::{duplex_sponge::DuplexSponge, FiatShamirTranscript};
         use p3_baby_bear::default_babybear_poseidon2_16;
         use vlean_zk_verify::transcript::{DuplexTranscript, EF};
 
@@ -190,7 +188,10 @@ mod tests {
             FiatShamirTranscript::<SC>::observe(&mut theirs, v);
         }
         for _ in 0..11 {
-            assert_eq!(ours.sample(), FiatShamirTranscript::<SC>::sample(&mut theirs));
+            assert_eq!(
+                ours.sample(),
+                FiatShamirTranscript::<SC>::sample(&mut theirs)
+            );
         }
         let e = EF::from_basis_coefficients_slice(&[
             F::from_u32(7),
@@ -218,7 +219,10 @@ mod tests {
             ours.check_witness(4, w),
             FiatShamirTranscript::<SC>::check_witness(&mut theirs, 4, w)
         );
-        assert_eq!(ours.sample(), FiatShamirTranscript::<SC>::sample(&mut theirs));
+        assert_eq!(
+            ours.sample(),
+            FiatShamirTranscript::<SC>::sample(&mut theirs)
+        );
     }
 
     #[test]
@@ -260,7 +264,10 @@ mod tests {
         let proof_bytes =
             ZkSwirlEngine::prove(&pk, make_ctx([(40, 0), (20, 0), (30, 0), (40, 0)], 0))
                 .expect("prove");
-        assert_eq!(proof_bytes.len(), expected_proof_bytes(&vk_rt).expect("proof size"));
+        assert_eq!(
+            proof_bytes.len(),
+            expected_proof_bytes(&vk_rt).expect("proof size")
+        );
 
         // 1. Honest proof verifies
         ZkSwirlEngine::verify(&vk_rt, &pvs, &proof_bytes).expect("honest verify");
@@ -364,11 +371,7 @@ mod tests {
 
         let good_ctx = ProvingContext::new(vec![(
             0,
-            AirProvingContext::new(
-                vec![],
-                RowMajorMatrix::new(cached_vals.clone(), 1),
-                vec![],
-            ),
+            AirProvingContext::new(vec![], RowMajorMatrix::new(cached_vals.clone(), 1), vec![]),
         )]);
         let proof = ZkSwirlEngine::prove(&pk, good_ctx).expect("prove reuse");
         ZkSwirlEngine::verify(&vk, &[vec![]], &proof).expect("verify reuse");
@@ -378,11 +381,7 @@ mod tests {
         overflow_vals[80] = F::from_u32(42);
         let bad_ctx = ProvingContext::new(vec![(
             0,
-            AirProvingContext::new(
-                vec![],
-                RowMajorMatrix::new(overflow_vals, 1),
-                vec![],
-            ),
+            AirProvingContext::new(vec![], RowMajorMatrix::new(overflow_vals, 1), vec![]),
         )]);
         assert!(
             ZkSwirlEngine::prove(&pk, bad_ctx).is_err(),
@@ -477,9 +476,7 @@ mod tests {
         }
         impl BaseAirWithPublicValues<F> for NonZeroDummyTransAir {}
         impl PartitionedBaseAir<F> for NonZeroDummyTransAir {}
-        impl<AB: InteractionBuilder<F = F> + PartitionedAirBuilder> Air<AB>
-            for NonZeroDummyTransAir
-        {
+        impl<AB: InteractionBuilder<F = F> + PartitionedAirBuilder> Air<AB> for NonZeroDummyTransAir {
             fn eval(&self, b: &mut AB) {
                 let c0 = b.common_main().row_slice(0).unwrap()[0];
                 b.when_transition().assert_one(c0);
@@ -493,8 +490,7 @@ mod tests {
             log_heights: vec![7], // live_height = 128
             cached: vec![],
         };
-        let (pk, _) =
-            ZkSwirlEngine::keygen_with_trailing_reuse(&circuit, &[true]).expect("keygen");
+        let (pk, _) = ZkSwirlEngine::keygen_with_trailing_reuse(&circuit, &[true]).expect("keygen");
         // All-zero witness: identical trailing rows, zero counts, new_last passes (when_transition=0),
         // but dummy_trans constraint (`when_transition().assert_one(0)`) MUST fail!
         let ctx = ProvingContext::new(vec![(
@@ -524,10 +520,7 @@ mod tests {
             fn eval(&self, b: &mut AB) {
                 let (c0, n0) = {
                     let main = b.common_main();
-                    (
-                        main.row_slice(0).unwrap()[0],
-                        main.row_slice(1).unwrap()[0],
-                    )
+                    (main.row_slice(0).unwrap()[0], main.row_slice(1).unwrap()[0])
                 };
                 b.when_last_row().assert_eq(n0, c0);
                 b.push_interaction(2 as BusIndex, [c0.into()], AB::Expr::ONE, 1);
@@ -546,8 +539,9 @@ mod tests {
             }
         }
         impl PartitionedBaseAir<F> for Recv16PvAir {}
-        impl<AB: InteractionBuilder<F = F> + PartitionedAirBuilder + AirBuilderWithPublicValues>
-            Air<AB> for Recv16PvAir
+        impl<
+                AB: InteractionBuilder<F = F> + PartitionedAirBuilder + AirBuilderWithPublicValues,
+            > Air<AB> for Recv16PvAir
         {
             fn eval(&self, b: &mut AB) {
                 let (c0, c1) = {
@@ -614,7 +608,8 @@ mod tests {
         let blowup = ZkSwirlEngine::DEFAULT_LOG_BLOWUP; // 3
 
         // UniformDouble: live_log = 22 -> padded 23 -> m_stack 23 -> RS 26 < 27 (OK)
-        let (_, m22, p22) = prover::plan_keygen_geometry(&[22], blowup, None).expect("doubled 22 ok");
+        let (_, m22, p22) =
+            prover::plan_keygen_geometry(&[22], blowup, None).expect("doubled 22 ok");
         assert_eq!(m22, 23);
         assert_eq!(p22.m_stack + p22.log_blowup, 26);
 

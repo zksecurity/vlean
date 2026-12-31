@@ -400,7 +400,7 @@ fn both_verification_modes_visit_every_entry_of_a_base() -> Result<()> {
             let publication = on_base(Kind::Publication, leaf(&base)?, &theorem)?.0;
             let step = (1, Hex::from(leaf(&base)?));
             let claim = |before| -> Result<()> {
-                let mut opening = opening(&theorem)?;
+                let mut opening = opening("useAxiom", &theorem)?;
                 if let Record::Opening { path, .. } = &mut opening {
                     path.push(step);
                 }

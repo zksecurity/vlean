@@ -351,7 +351,11 @@ pub(crate) fn verify_decoded(
         "invalid WHIR mu PoW witness"
     );
     let mu = transcript.sample_ext();
-    let widths = [vk.main_layout.width, vk.pre_layout.width, vk.fr_layout.width];
+    let widths = [
+        vk.main_layout.width,
+        vk.pre_layout.width,
+        vk.fr_layout.width,
+    ];
     let total_width: usize = widths.iter().sum();
     let mu_pows: Vec<EF> = mu.powers().take(total_width).collect();
 
@@ -514,8 +518,7 @@ pub(crate) fn verify_decoded(
 
     let w_final = build_terminal_source_covector(p, &u, &all_alphas, &z0s, &zs_all, &gammas);
     let beta_base = transcript.sample_ext();
-    let mut joint_mask_covs: Vec<Vec<EF>> =
-        mask_lens.iter().map(|&l| vec![EF::ZERO; l]).collect();
+    let mut joint_mask_covs: Vec<Vec<EF>> = mask_lens.iter().map(|&l| vec![EF::ZERO; l]).collect();
     for (id, cov) in &carried_whir_masks {
         for (dst, &c) in joint_mask_covs[*id].iter_mut().zip(cov.iter()) {
             *dst += c;

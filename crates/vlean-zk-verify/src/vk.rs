@@ -146,7 +146,10 @@ impl ZkVerifyingKey {
             for (nid, node) in a.nodes.iter().enumerate() {
                 match *node {
                     DagNode::Main { part, is_next, col } => {
-                        ensure!(!is_next || a.need_rot, "AIR {i} rotation node without need_rot");
+                        ensure!(
+                            !is_next || a.need_rot,
+                            "AIR {i} rotation node without need_rot"
+                        );
                         if part < num_cached_parts {
                             ensure!(col < total_cached, "AIR {i} cached col OOB");
                         } else {
@@ -157,7 +160,9 @@ impl ZkVerifyingKey {
                         }
                     }
                     DagNode::Public(pi) => ensure!(pi < a.num_public_values, "AIR {i} public OOB"),
-                    DagNode::Const(c) => ensure!(c < BABYBEAR_MODULUS, "AIR {i} non-canonical const"),
+                    DagNode::Const(c) => {
+                        ensure!(c < BABYBEAR_MODULUS, "AIR {i} non-canonical const")
+                    }
                     DagNode::Add(x, y) | DagNode::Sub(x, y) | DagNode::Mul(x, y) => {
                         ensure!(x < nid && y < nid, "AIR {i} non-topological DAG edge");
                     }
@@ -192,7 +197,10 @@ impl ZkVerifyingKey {
                     "AIR {i} bad LogUp group size"
                 );
                 for &ii in &g.interaction_indices {
-                    ensure!(ii < a.interactions.len() && !covered[ii], "AIR {i} bad LogUp group");
+                    ensure!(
+                        ii < a.interactions.len() && !covered[ii],
+                        "AIR {i} bad LogUp group"
+                    );
                     covered[ii] = true;
                 }
             }
@@ -201,7 +209,10 @@ impl ZkVerifyingKey {
                 "AIR {i} uncovered interaction"
             );
         }
-        ensure!(max_log_h == p.n_max, "n_max mismatch with max AIR log_height");
+        ensure!(
+            max_log_h == p.n_max,
+            "n_max mismatch with max AIR log_height"
+        );
         ensure!(
             total_weighted_interactions < BABYBEAR_MODULUS as u128,
             "total weighted interaction count {total_weighted_interactions} >= BabyBear order"

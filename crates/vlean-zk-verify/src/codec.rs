@@ -209,7 +209,11 @@ pub(crate) fn checked_expected_proof_bytes_unchecked(vk: &ZkVerifyingKey) -> Res
     }
 
     total = add(total, add(ef_b, mul(mul(p.m_stack, 2)?, ef_b)?)?)?; // stacking_mu_tilde + stacking_polys
-    let widths = [vk.main_layout.width, vk.pre_layout.width, vk.fr_layout.width];
+    let widths = [
+        vk.main_layout.width,
+        vk.pre_layout.width,
+        vk.fr_layout.width,
+    ];
     let width_sum = add(add(widths[0], widths[1])?, widths[2])?;
     total = add(total, mul(width_sum, ef_b)?)?; // stacking_openings
 
@@ -262,7 +266,10 @@ pub(crate) fn checked_expected_proof_bytes_unchecked(vk: &ZkVerifyingKey) -> Res
     let num_cs = num_rounds - 1;
     let total_masks = all_mask_lens.len();
     let mask_path_b = add(d_b, mul(p.log_mask_domain, d_b)?)?;
-    total = add(total, mul(p.mask_queries, add(mul(sc_cols, ef_b)?, mask_path_b)?)?)?;
+    total = add(
+        total,
+        mul(p.mask_queries, add(mul(sc_cols, ef_b)?, mask_path_b)?)?,
+    )?;
     total = add(
         total,
         mul(mul(num_cs, p.mask_queries)?, add(ef_b, mask_path_b)?)?,
@@ -420,7 +427,10 @@ pub(crate) fn decode_proof(vk: &ZkVerifyingKey, bytes: &[u8]) -> Result<ZkProof>
     let magic = r.read_exact::<10>()?;
     ensure!(&magic == HEADER_MAGIC, "bad proof codec magic");
     let ver = u16::from_le_bytes(r.read_exact::<2>()?);
-    ensure!(ver == CODEC_VERSION, "unsupported proof codec version {ver}");
+    ensure!(
+        ver == CODEC_VERSION,
+        "unsupported proof codec version {ver}"
+    );
 
     let p = &vk.params;
     let num_rounds = p.num_whir_rounds();
@@ -465,7 +475,11 @@ pub(crate) fn decode_proof(vk: &ZkVerifyingKey, bytes: &[u8]) -> Result<ZkProof>
     for _ in 0..p.m_stack {
         stacking_polys.push([r.read_ef()?, r.read_ef()?]);
     }
-    let widths = [vk.main_layout.width, vk.pre_layout.width, vk.fr_layout.width];
+    let widths = [
+        vk.main_layout.width,
+        vk.pre_layout.width,
+        vk.fr_layout.width,
+    ];
     let mut stacking_openings = Vec::with_capacity(3);
     for &w in &widths {
         let mut v = Vec::with_capacity(w);
@@ -534,26 +548,27 @@ pub(crate) fn decode_proof(vk: &ZkVerifyingKey, bytes: &[u8]) -> Result<ZkProof>
         initial_round_openings.push(com_ops);
     }
 
-    let read_ef_op = |r: &mut Reader<'_>, n_rows: usize, w: usize, depth: usize| -> Result<SaltedEfOpening> {
-        let mut rows = Vec::with_capacity(n_rows);
-        for _ in 0..n_rows {
-            let mut row = Vec::with_capacity(w);
-            for _ in 0..w {
-                row.push(r.read_ef()?);
+    let read_ef_op =
+        |r: &mut Reader<'_>, n_rows: usize, w: usize, depth: usize| -> Result<SaltedEfOpening> {
+            let mut rows = Vec::with_capacity(n_rows);
+            for _ in 0..n_rows {
+                let mut row = Vec::with_capacity(w);
+                for _ in 0..w {
+                    row.push(r.read_ef()?);
+                }
+                rows.push(row);
             }
-            rows.push(row);
-        }
-        let salt = r.read_digest()?;
-        let mut merkle_proof = Vec::with_capacity(depth);
-        for _ in 0..depth {
-            merkle_proof.push(r.read_digest()?);
-        }
-        Ok(SaltedEfOpening {
-            rows,
-            salt,
-            merkle_proof,
-        })
-    };
+            let salt = r.read_digest()?;
+            let mut merkle_proof = Vec::with_capacity(depth);
+            for _ in 0..depth {
+                merkle_proof.push(r.read_digest()?);
+            }
+            Ok(SaltedEfOpening {
+                rows,
+                salt,
+                merkle_proof,
+            })
+        };
 
     let mut intermediate_round_openings = Vec::with_capacity(num_rounds.saturating_sub(2));
     for round in 1..(num_rounds - 1) {
@@ -621,7 +636,12 @@ pub(crate) fn decode_proof(vk: &ZkVerifyingKey, bytes: &[u8]) -> Result<ZkProof>
     }
     let mut fresh_mask_openings = Vec::with_capacity(p.mask_queries);
     for _ in 0..p.mask_queries {
-        fresh_mask_openings.push(read_ef_op(&mut r, 1, all_mask_lens.len(), p.log_mask_domain)?);
+        fresh_mask_openings.push(read_ef_op(
+            &mut r,
+            1,
+            all_mask_lens.len(),
+            p.log_mask_domain,
+        )?);
     }
 
     r.finish()?;

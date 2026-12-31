@@ -142,7 +142,14 @@ pub fn keygen_impl(
 
     for i in 0..num_airs {
         let (live_h, h_eff, padded_h, reuse) = planned[i];
-        let air_vk = extract_air_vk(i, &circuit.airs[i], live_h, h_eff, padded_h, cached_by_air[i])?;
+        let air_vk = extract_air_vk(
+            i,
+            &circuit.airs[i],
+            live_h,
+            h_eff,
+            padded_h,
+            cached_by_air[i],
+        )?;
 
         // If `reuse_trailing` is enabled on a cached AIR, enforce identical cached tail at keygen.
         if reuse {
@@ -213,8 +220,10 @@ pub fn keygen_impl(
     let pre_stacked_matrix = stack_matrices(&pre_layout, &pre_sorted_refs)?;
     let hasher = Poseidon2MerkleHasher::new();
     let mut dummy_rng = StdRng::seed_from_u64(0);
-    let (pre_cw, _) = zk_rs_encode_base_matrix(log_blowup, 0, &pre_stacked_matrix, &mut dummy_rng, false);
-    let pre_tree = SaltedMerkleTree::new(&hasher, pre_cw, 1 << params.k_whir, &mut dummy_rng, false);
+    let (pre_cw, _) =
+        zk_rs_encode_base_matrix(log_blowup, 0, &pre_stacked_matrix, &mut dummy_rng, false);
+    let pre_tree =
+        SaltedMerkleTree::new(&hasher, pre_cw, 1 << params.k_whir, &mut dummy_rng, false);
     let pre_commit = pre_tree.root().map(|x| x.as_canonical_u32());
 
     let vk = ZkVerifyingKey {
@@ -477,7 +486,12 @@ pub fn prove_impl(pk: &ZkProvingKey, tables: ProvingContext<PB>) -> Result<Vec<u
         );
 
         // Enforce trailing-dummy precondition when `effective_live_height < live_height` (`ReuseTrailing`).
-        check_trailing_dummy_rows(a, &pk.raw_cached_vals[i], &common.values, &ctx.public_values)?;
+        check_trailing_dummy_rows(
+            a,
+            &pk.raw_cached_vals[i],
+            &common.values,
+            &ctx.public_values,
+        )?;
 
         // Pad witness column-major matrix:
         //   rows 0..h_eff: live witness rows
@@ -602,7 +616,10 @@ pub(crate) fn prove_prepared(
     let zerocheck_libra_g = dot_ef(&sumcheck_masks_oracle.msgs[0], &u_libra_sum);
     transcript.observe_ext(zerocheck_libra_g);
     let lambda_g = transcript.sample_ext();
-    ensure!(lambda_g != EF::ZERO, "degenerate Libra challenge lambda_g == 0");
+    ensure!(
+        lambda_g != EF::ZERO,
+        "degenerate Libra challenge lambda_g == 0"
+    );
 
     let max_cstrs = vk
         .airs
@@ -858,14 +875,8 @@ pub(crate) fn prove_prepared(
                     for (gi, grp) in a.logup_groups.iter().enumerate() {
                         let fr_r = st.fr[0][gi];
                         fr_sum += fr_r;
-                        let rg = eval_group_rg(
-                            grp,
-                            &a.interactions,
-                            &nvals,
-                            fr_r,
-                            alpha,
-                            &beta_pows,
-                        );
+                        let rg =
+                            eval_group_rg(grp, &a.interactions, &nvals, fr_r, alpha, &beta_pows);
                         rg_sum += gamma_rg_pows[gi] * rg;
                     }
                     let cstr_shift = gamma_cstr_pows[a.constraints.len()];
@@ -946,7 +957,10 @@ pub(crate) fn prove_prepared(
     let stacking_mu_tilde = dot_ef(h_stack_coeffs, &u_stack_sum);
     transcript.observe_ext(stacking_mu_tilde);
     let eps_stack = transcript.sample_ext();
-    ensure!(eps_stack != EF::ZERO, "degenerate stacking challenge eps_stack == 0");
+    ensure!(
+        eps_stack != EF::ZERO,
+        "degenerate stacking challenge eps_stack == 0"
+    );
 
     let layouts = [&vk.main_layout, &vk.pre_layout, &vk.fr_layout];
     let pcs_mats = [&main_mat, &pk.pre_stacked_matrix, &fr_mat];
@@ -1063,10 +1077,24 @@ pub(crate) fn prove_prepared(
                 |(a1, a2), (b1, b2)| (a1 + b1, a2 + b2),
             );
         let suffix_h: EF = h_half_sums[(round + 1)..].iter().copied().sum();
-        let m1 =
-            additive_mask_round_eval(h_stack_coeffs, m_stack, 2, round, prefix_h, suffix_h, F::ONE);
-        let m2 =
-            additive_mask_round_eval(h_stack_coeffs, m_stack, 2, round, prefix_h, suffix_h, F::TWO);
+        let m1 = additive_mask_round_eval(
+            h_stack_coeffs,
+            m_stack,
+            2,
+            round,
+            prefix_h,
+            suffix_h,
+            F::ONE,
+        );
+        let m2 = additive_mask_round_eval(
+            h_stack_coeffs,
+            m_stack,
+            2,
+            round,
+            prefix_h,
+            suffix_h,
+            F::TWO,
+        );
         let s1 = eps_stack * p1 + m1;
         let s2 = eps_stack * p2 + m2;
 
@@ -1077,8 +1105,7 @@ pub(crate) fn prove_prepared(
         u.push(u_j);
 
         let b = round * 3;
-        prefix_h +=
-            h_stack_coeffs[b] + u_j * (h_stack_coeffs[b + 1] + u_j * h_stack_coeffs[b + 2]);
+        prefix_h += h_stack_coeffs[b] + u_j * (h_stack_coeffs[b + 1] + u_j * h_stack_coeffs[b + 2]);
 
         q_cols.par_iter_mut().for_each(|col| {
             let next: Vec<EF> = (0..half)
