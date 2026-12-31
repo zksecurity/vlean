@@ -60,7 +60,7 @@ fn names(bundle: &Bundle) -> Vec<Vec<&str>> {
     bundle
         .nodes()
         .iter()
-        .map(|node| node.statements.iter().map(|s| s.name.as_str()).collect())
+        .map(|node| node.statements().iter().map(|s| s.name.as_str()).collect())
         .collect()
 }
 
@@ -91,7 +91,12 @@ fn sealed_claims_carry_the_claims_they_rest_on() -> Result<()> {
         run("prove full.ndjson -o full.vlean")?;
 
         // A claim from the empty tree.
-        run("seal full.vlean plain shared --axioms propext -o shared.vclaim")?;
+        let said = run("seal full.vlean plain shared --axioms propext -o shared.vclaim")?;
+        assert!(
+            said.contains(&format!("warning: {}", vlean_plan::seal::NOTICE)),
+            "{said}"
+        );
+        assert!(run("seal --help")?.contains(vlean_plan::seal::NOTICE));
         refuse(
             "seal full.vlean shared --axioms Quot.sound -o no.vclaim",
             "shared uses the axioms propext",
@@ -124,6 +129,15 @@ fn sealed_claims_carry_the_claims_they_rest_on() -> Result<()> {
                 "seal {name}.vlean {name} --axioms Quot.sound,propext --with shared.vclaim -o {name}.vclaim"
             ))?;
         }
+        // The publication finds this base without being told, and it stays as it is.
+        let base = fs::read(dir.join("left-base.vlean"))?;
+        let said = vlean(
+            &dir,
+            "seal left.vlean left --axioms Quot.sound,propext --with shared.vclaim -o left-base.vlean",
+            2,
+        )?;
+        assert!(said.contains("is input"), "{said}");
+        assert!(fs::read(dir.join("left-base.vlean"))? == base);
         let assumed = Document::load(&dir.join("left.vlean"))?.before;
         assert_ne!(assumed, Hex::empty());
         refuse(
@@ -204,10 +218,10 @@ fn tampered(bundle: &Bundle) -> Result<()> {
         let node = Node::new(clear::NUMBER, clear::CODEC, &[], statements, proof)?;
         verifier.verify_bundle(&Bundle::new(vec![node])?).map(drop)
     };
-    let (statements, proof) = (&node.statements, node.proof());
+    let (statements, proof) = (node.statements(), node.proof());
     check(statements, proof)?;
     let with = |change: fn(&mut Vec<Statement>)| {
-        let mut statements = statements.clone();
+        let mut statements = statements.to_vec();
         change(&mut statements);
         statements
     };

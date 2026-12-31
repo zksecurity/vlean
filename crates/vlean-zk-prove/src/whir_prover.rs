@@ -97,7 +97,7 @@ where
         cur = cur.square();
     }
     let evals = evals_eq_hypercube_par(&z_pows);
-    for (w, x) in w_evals.iter_mut().zip(evals.into_iter()) {
+    for (w, x) in w_evals.iter_mut().zip(evals) {
         *w += gamma * x;
     }
 }
@@ -359,7 +359,7 @@ pub fn prove_zk_whir(
             let g_cw = zk_rs_encode_ef_matrix(
                 log_rs_domain_size - 1,
                 &[f_next_coeffs.clone()],
-                &[r_next_fresh.clone()],
+                std::slice::from_ref(&r_next_fresh),
             );
             let g_tree = SaltedMerkleTree::new(hasher, g_cw, 1 << k_whir, rng, true);
             let g_commit = g_tree.root();
@@ -374,7 +374,7 @@ pub fn prove_zk_whir(
             let cs_cw = zk_rs_encode_ef_matrix(
                 params.log_mask_domain,
                 &[cs_msg.clone()],
-                &[cs_rand.clone()],
+                std::slice::from_ref(&cs_rand),
             );
             let cs_tree = SaltedMerkleTree::new(hasher, cs_cw, 1, rng, true);
             let cs_commit = cs_tree.root();
@@ -488,7 +488,11 @@ pub fn prove_zk_whir(
             let log_final_dom = log_rs_domain_size - k_whir;
             let g_msg: Vec<EF> = (0..f_final.len()).map(|_| random_ef(rng)).collect();
             let g_rand: Vec<EF> = (0..r_final.len()).map(|_| random_ef(rng)).collect();
-            let g_cw = zk_rs_encode_ef_matrix(log_final_dom, &[g_msg.clone()], &[g_rand.clone()]);
+            let g_cw = zk_rs_encode_ef_matrix(
+                log_final_dom,
+                std::slice::from_ref(&g_msg),
+                std::slice::from_ref(&g_rand),
+            );
             let fresh_main_tree = SaltedMerkleTree::new(hasher, g_cw, 1, rng, true);
             let fresh_main_commit = fresh_main_tree.root();
             transcript.observe_commit(fresh_main_commit);

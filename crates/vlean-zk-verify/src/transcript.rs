@@ -66,7 +66,7 @@ impl Poseidon2MerkleHasher {
         );
         while hashes.len() > 1 {
             let mut next = Vec::with_capacity(hashes.len() / 2);
-            for pair in hashes.chunks_exact(2) {
+            for pair in hashes.as_chunks::<2>().0 {
                 next.push(self.compress(pair[0], pair[1]));
             }
             hashes = next;

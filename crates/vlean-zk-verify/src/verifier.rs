@@ -158,12 +158,12 @@ pub(crate) fn verify_decoded(
         let num_cached_parts = a.cached_widths.len();
         let (ref mo, ref po, ref fro) = proof.column_openings[sidx];
         let (mc, mn): (Vec<EF>, Vec<EF>) = if a.need_rot {
-            mo.chunks_exact(2).map(|c| (c[0], c[1])).unzip()
+            mo.as_chunks::<2>().0.iter().map(|c| (c[0], c[1])).unzip()
         } else {
             (mo.clone(), Vec::new())
         };
         let (pc, pn): (Vec<EF>, Vec<EF>) = if a.need_rot {
-            po.chunks_exact(2).map(|c| (c[0], c[1])).unzip()
+            po.as_chunks::<2>().0.iter().map(|c| (c[0], c[1])).unzip()
         } else {
             (po.clone(), Vec::new())
         };
@@ -237,14 +237,14 @@ pub(crate) fn verify_decoded(
     let mut t_claims: Vec<(EF, EF)> = Vec::new();
     for (sidx, (mo, _, _)) in proof.column_openings.iter().enumerate() {
         if need_rot_sorted[sidx] {
-            t_claims.extend(mo.chunks_exact(2).map(|c| (c[0], c[1])));
+            t_claims.extend(mo.as_chunks::<2>().0.iter().map(|c| (c[0], c[1])));
         } else {
             t_claims.extend(mo.iter().map(|&v| (v, EF::ZERO)));
         }
     }
     for (sidx, (_, po, _)) in proof.column_openings.iter().enumerate() {
         if need_rot_sorted[sidx] {
-            t_claims.extend(po.chunks_exact(2).map(|c| (c[0], c[1])));
+            t_claims.extend(po.as_chunks::<2>().0.iter().map(|c| (c[0], c[1])));
         } else {
             t_claims.extend(po.iter().map(|&v| (v, EF::ZERO)));
         }
@@ -611,7 +611,7 @@ pub(crate) fn verify_decoded(
     tree_commits.push(proof.sumcheck_masks_commit);
     tree_commits.extend_from_slice(&wp.cs_mask_commits);
     let mut tree_widths = vec![sumcheck_mask_lens.len()];
-    tree_widths.extend(core::iter::repeat(1usize).take(wp.cs_mask_commits.len()));
+    tree_widths.extend(std::iter::repeat_n(1usize, wp.cs_mask_commits.len()));
 
     let mask_full_polys: Vec<Vec<EF>> = bc
         .blinded_masks

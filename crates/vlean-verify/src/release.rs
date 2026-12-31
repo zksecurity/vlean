@@ -53,7 +53,7 @@ pub mod clear {
         }
 
         fn verify(&self, verifier: &Verifier, node: &Node) -> Result<()> {
-            let split = node.proof().split_at_checked(node.statements.len());
+            let split = node.proof().split_at_checked(node.statements().len());
             let (sets, proof) = split.ok_or_eyre("the proof is too short")?;
             let mut leaves = Vec::new();
             for (stated, &bits) in node.entries().zip(sets) {
@@ -110,5 +110,17 @@ pub mod z0 {
             public_values[STATEMENT_AIR] = [roots.before.digest(), roots.after.digest()].concat();
             vlean_zk_verify::verify(key, &public_values, node.proof())
         }
+    }
+
+    /// A release has one key for good. Another key needs another number.
+    #[test]
+    fn the_key_belongs_to_the_release_number() {
+        use sha2::{Digest, Sha256};
+        let hash: String = Sha256::digest(KEY)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let expected = "6d224be33b32bd356b606153b9cedc68631a390b970875a189d9d84773a17aea";
+        assert_eq!((NUMBER, hash.as_str()), (1, expected));
     }
 }

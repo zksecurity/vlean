@@ -95,7 +95,7 @@ fn a_file_is_read_as_it_was_written() -> Result<()> {
     let read = Bundle::read(text.as_bytes())?;
     assert_eq!(read.write(), text);
     assert_eq!(read.nodes().len(), 4);
-    assert_eq!(read.claim().statements[0].name, "t.4");
+    assert_eq!(read.claim().statements()[0].name, "t.4");
     let first = text.split_inclusive('\n').next().unwrap();
     assert!(Bundle::is_header(first));
 
@@ -223,5 +223,51 @@ fn every_line_has_one_spelling() -> Result<()> {
     }
     let error = error(Bundle::read((text + "{}\n").as_bytes()));
     assert!(error.contains("line 5"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn a_file_is_recognized_whatever_follows_its_header() -> Result<()> {
+    let path = std::env::temp_dir().join(format!("vlean-header-{}.vclaim", std::process::id()));
+    // One of these names has a character on both sides of any byte offset that it covers.
+    let recognized = ["", "a"].map(|start| -> Result<bool> {
+        let mut statement = statement(0, AxiomSet::ALL);
+        statement.name = format!("{start}{}", "é".repeat(300));
+        statement.decl[0].2[0] = h::name_str(&h::name_anon(), &statement.name)
+            .unwrap()
+            .into();
+        statement.entry.address = interface(&statement.decl)?.0;
+        let node = Node::new(0, "codec", &[], &[statement], b"proof")?;
+        std::fs::write(&path, Bundle::new(vec![node])?.write())?;
+        crate::wire::is_bundle(&path)
+    });
+    std::fs::remove_file(&path)?;
+    for recognized in recognized {
+        assert!(recognized?);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_claim_that_no_reader_takes_is_not_made() -> Result<()> {
+    let limit = |more, assumptions| Bundle::check_size(&[], more, assumptions);
+    limit(MAX_NODES, MAX_ASSUMPTIONS)?;
+    assert!(limit(MAX_NODES + 1, 0).is_err());
+    assert!(limit(1, MAX_ASSUMPTIONS + 1).is_err());
+
+    // Three proofs, of which two fit into a file.
+    let proof = vec![0; MAX_BYTES / 4];
+    let large = |assumed: &[Entry], stated| {
+        let stated = [statement(stated, AxiomSet::ALL)];
+        Node::new(0, "codec", assumed, &stated, &proof)
+    };
+    let entry = |n| statement(n, AxiomSet::ALL).entry;
+    let nodes = || -> Result<Vec<Node>> { Ok(vec![large(&[], 0)?, large(&[entry(0)], 1)?]) };
+    let bundle = Bundle::new(nodes()?)?;
+    Bundle::read(bundle.write().as_bytes())?;
+    let mut three = nodes()?;
+    three.push(large(&[entry(1)], 2)?);
+    assert!(error(Bundle::check_size(&three, 1, 0)).contains("bytes"));
+    assert!(error(Bundle::new(three)).contains("bytes"));
     Ok(())
 }

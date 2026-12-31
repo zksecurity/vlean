@@ -15,22 +15,6 @@ pub use link::{Boundary, Level, LinkProver, Opening};
 // Keep the original engine (and its duplex sponge) for keygen and verification.
 type ProvingEngine = openvm_stark_sdk::config::baby_bear_poseidon2::BabyBearPoseidon2CpuEngine;
 
-use openvm_cpu_backend::{CpuBackend, CpuProverError};
-use openvm_stark_backend::{
-    proof::Proof,
-    prover::{DeviceMultiStarkProvingKey, ProvingContext},
-    StarkEngine,
-};
-use vlean_circuit::SC;
-
-fn prove_main(
-    engine: &ProvingEngine,
-    pk: &DeviceMultiStarkProvingKey<CpuBackend<SC>>,
-    ctx: ProvingContext<CpuBackend<SC>>,
-) -> Result<Proof<SC>, CpuProverError> {
-    openvm_cpu_backend::prove_main(engine.device(), engine.initial_transcript(), pk, ctx)
-}
-
 #[cfg(test)]
 mod tests {
     use super::ProvingEngine;
@@ -42,7 +26,7 @@ mod tests {
     use vlean_circuit::SC;
 
     #[test]
-    fn cpu_proofs_match_release() {
+    fn cpu_proofs_match_reference() {
         let mut params = test_system_params_small(3, 5, 3);
         // Force a unique grinding result for the proof equality check only.
         params.logup.pow_bits = 0;
@@ -54,14 +38,7 @@ mod tests {
         let compare = |fixture: &MixtureFixture<SC>| {
             let (pk, vk) = fixture.keygen(&reference);
             let expected = fixture.prove(&reference, &pk);
-            use openvm_stark_backend::prover::DeviceDataTransporter;
-            let device = cpu.device();
-            let actual = super::prove_main(
-                &cpu,
-                &device.transport_pk_to_device(&pk),
-                device.transport_proving_ctx_to_device(&fixture.generate_proving_ctx()),
-            )
-            .unwrap();
+            let actual = fixture.prove(&cpu, &pk);
             reference.verify(&vk, &actual).unwrap();
             assert_eq!(expected, actual);
         };
@@ -78,20 +55,12 @@ mod tests {
     }
 
     #[test]
-    fn release_verifies_packed_grinding() {
+    fn reference_verifies_packed_grinding() {
         let params = test_system_params_small(2, 5, 3);
         let reference: BabyBearPoseidon2RefEngine = StarkEngine::new(params.clone());
         let cpu = ProvingEngine::new(params);
         let fixture = MixtureFixture::standard(5, reference.config().clone());
         let (pk, vk) = fixture.keygen(&reference);
-        use openvm_stark_backend::prover::DeviceDataTransporter;
-        let device = cpu.device();
-        let actual = super::prove_main(
-            &cpu,
-            &device.transport_pk_to_device(&pk),
-            device.transport_proving_ctx_to_device(&fixture.generate_proving_ctx()),
-        )
-        .unwrap();
-        reference.verify(&vk, &actual).unwrap();
+        reference.verify(&vk, &fixture.prove(&cpu, &pk)).unwrap();
     }
 }

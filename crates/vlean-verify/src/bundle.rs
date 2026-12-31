@@ -198,11 +198,11 @@ impl Roots {
     }
 }
 
-/// One proof with what it shows.
+/// One proof with what it shows. Its fields are what its text says, so nothing can change them.
 pub struct Node {
-    pub release: u32,
-    pub assumptions: Vec<Entry>,
-    pub statements: Vec<Statement>,
+    release: u32,
+    assumptions: Vec<Entry>,
+    statements: Vec<Statement>,
     codec: String,
     proof: Vec<u8>,
     /// Its lines, from which it is copied into other files.
@@ -375,6 +375,18 @@ impl Node {
         Sha256::digest(&self.text).into()
     }
 
+    pub fn release(&self) -> u32 {
+        self.release
+    }
+
+    pub fn assumptions(&self) -> &[Entry] {
+        &self.assumptions
+    }
+
+    pub fn statements(&self) -> &[Statement] {
+        &self.statements
+    }
+
     pub fn entries(&self) -> impl Iterator<Item = Entry> + '_ {
         self.statements.iter().map(|s| s.entry)
     }
@@ -454,11 +466,7 @@ impl Bundle {
     /// Check that every assumption is stated before it and that every node is needed.
     pub fn new(nodes: Vec<Node>) -> Result<Self> {
         ensure!(!nodes.is_empty(), "the claim has no node");
-        let assumptions: usize = nodes.iter().map(|node| node.assumptions.len()).sum();
-        ensure!(
-            nodes.len() <= MAX_NODES && assumptions <= MAX_ASSUMPTIONS,
-            "a claim has at most {MAX_NODES} nodes and {MAX_ASSUMPTIONS} assumptions"
-        );
+        Self::check_size(&nodes, 0, 0)?;
         let mut references = HashSet::new();
         // The first node that states an entry discharges it.
         let mut stated: HashMap<Entry, usize> = HashMap::new();
@@ -486,6 +494,26 @@ impl Bundle {
             bail!("no later node rests on node {i}");
         }
         Ok(Self { nodes })
+    }
+
+    /// Check that a claim of these nodes is within the limits if `more` nodes with this number of
+    /// assumptions follow. The bytes of those are not counted.
+    pub fn check_size(nodes: &[Node], more: usize, assumptions: usize) -> Result<()> {
+        let assumptions = assumptions
+            + nodes
+                .iter()
+                .map(|node| node.assumptions.len())
+                .sum::<usize>();
+        ensure!(
+            nodes.len() + more <= MAX_NODES && assumptions <= MAX_ASSUMPTIONS,
+            "a claim has at most {MAX_NODES} nodes and {MAX_ASSUMPTIONS} assumptions"
+        );
+        let bytes = nodes.iter().map(|node| node.text.len()).sum::<usize>();
+        ensure!(
+            Line::header().write().len() + bytes <= MAX_BYTES,
+            "a claim has at most {MAX_BYTES} bytes"
+        );
+        Ok(())
     }
 
     pub fn nodes(&self) -> &[Node] {

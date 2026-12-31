@@ -246,7 +246,7 @@ pub fn compute_logup_groups(
                 continue;
             }
             let sdm: usize = g.iter().map(|x| x.0).sum::<usize>() + item.0;
-            let ok_fr = 1 + sdm <= max_rg_deg;
+            let ok_fr = sdm < max_rg_deg;
             let ok_num = g
                 .iter()
                 .chain(core::iter::once(&item))
@@ -259,7 +259,7 @@ pub fn compute_logup_groups(
         }
         if !placed {
             ensure!(
-                1 + item.0 <= max_rg_deg && item.1 <= max_rg_deg,
+                item.0 < max_rg_deg && item.1 <= max_rg_deg,
                 "interaction {} exceeds max_rg_deg={max_rg_deg} (dm={}, dc={})",
                 item.2,
                 item.0,
