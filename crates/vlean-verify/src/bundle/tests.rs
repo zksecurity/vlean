@@ -225,3 +225,21 @@ fn every_line_has_one_spelling() -> Result<()> {
     assert!(error.contains("line 5"), "{error}");
     Ok(())
 }
+
+#[test]
+fn a_file_is_recognized_whatever_follows_its_header() -> Result<()> {
+    let path = std::env::temp_dir().join(format!("vlean-header-{}.vclaim", std::process::id()));
+    // One of these names has a character on both sides of any byte offset that it covers.
+    let recognized = ["", "a"].map(|start| -> Result<bool> {
+        let mut statement = statement(0, AxiomSet::ALL);
+        statement.name = format!("{start}{}", "é".repeat(300));
+        let node = Node::new(0, "codec", &[], &[statement], b"proof")?;
+        std::fs::write(&path, Bundle::new(vec![node])?.write())?;
+        crate::wire::is_bundle(&path)
+    });
+    std::fs::remove_file(&path)?;
+    for recognized in recognized {
+        assert!(recognized?);
+    }
+    Ok(())
+}

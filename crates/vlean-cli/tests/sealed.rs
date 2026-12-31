@@ -120,6 +120,15 @@ fn sealed_claims_carry_the_claims_they_rest_on() -> Result<()> {
                 "seal {name}.vlean {name} --axioms Quot.sound,propext --with shared.vclaim -o {name}.vclaim"
             ))?;
         }
+        // The publication finds this base without being told, and it stays as it is.
+        let base = fs::read(dir.join("left-base.vlean"))?;
+        let said = vlean(
+            &dir,
+            "seal left.vlean left --axioms Quot.sound,propext --with shared.vclaim -o left-base.vlean",
+            2,
+        )?;
+        assert!(said.contains("is input"), "{said}");
+        assert!(fs::read(dir.join("left-base.vlean"))? == base);
         let assumed = Document::load(&dir.join("left.vlean"))?.before;
         assert_ne!(assumed, Hex::empty());
         refuse(
