@@ -1,0 +1,6 @@
+VLean
+Copyright 2026 zkSecurity
+
+crates/vlean-trace is a Rust port of the Lean 4 kernel (copyright Microsoft Corporation and the Lean contributors). fv/ and crates/vlean-conleche use and adapt code from con-leche. Both are licensed under the Apache License 2.0.
+
+The code in third_party/ comes from other projects and keeps their licenses, which are next to it.
