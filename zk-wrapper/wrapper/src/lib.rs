@@ -182,7 +182,9 @@ fn prove_with(
     let after = root.output_root();
     let (_, witness) = record(root)?;
     let prover = Prover::from_noir_proof_scheme(scheme);
-    let proof = prover.prove_with_witness(witness).map_err(Report::msg)?;
+    let proof = prover
+        .prove_with_witness(witness)
+        .map_err(|_| eyre::eyre!("ProveKit proof generation failed"))?;
     Ok((after, proof))
 }
 

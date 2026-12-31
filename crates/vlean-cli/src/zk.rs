@@ -99,7 +99,8 @@ impl Wrap {
     }
 
     pub(crate) fn run(self, json: bool) -> Result<()> {
-        let doc = Document::load(&self.input)?;
+        let doc = Document::load(&self.input)
+            .map_err(|_| eyre::eyre!("could not read private publication or claim"))?;
         let (root, bytes) = vzk::wrap(&self.keys.directory()?, &doc)?;
         let root = Hex::from(root);
         let mut file =

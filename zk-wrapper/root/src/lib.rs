@@ -146,14 +146,17 @@ impl RootProof {
 /// This is for the prover. The circuit must enforce the same statement independently.
 fn decode(bytes: &[u8]) -> Result<(Proof<SC>, Digest)> {
     let keys = VerifyingKeys::embedded()?;
-    let proof = Proof::decode_from_bytes_using_vk(&keys.first().inner, bytes)?;
+    let proof = Proof::decode_from_bytes_using_vk(&keys.first().inner, bytes)
+        .map_err(|_| eyre::eyre!("invalid private Join encoding"))?;
     let after = proof
         .public_values
         .get(1)
         .and_then(|v| v.get(8..))
         .ok_or_eyre("missing output root")?
         .try_into()?;
-    verify_root(&keys, &proof, Before::Empty, after)?;
+    // Native verifier errors may contain field values from the private proof.
+    verify_root(&keys, &proof, Before::Empty, after)
+        .map_err(|_| eyre::eyre!("expected a valid Join from the empty root"))?;
     Ok((proof, after))
 }
 
@@ -190,7 +193,9 @@ pub fn prove(join: &[u8]) -> Result<RootProof> {
         _ => eyre::bail!("unexpected Join depth"),
     };
     for _ in 0..lifts {
-        child = recursive.prove(&[child], Mode::Replace(&[]))?;
+        child = recursive
+            .prove(&[child], Mode::Replace(&[]))
+            .map_err(|_| eyre::eyre!("private Join lift failed"))?;
     }
     let vk = Arc::new(recursive.proving_key().get_vk());
     let sub = root_verifier(vk.clone());
@@ -250,8 +255,12 @@ pub fn prove(join: &[u8]) -> Result<RootProof> {
         "unexpected root heights"
     );
     let device_pk = engine.device().transport_pk_to_device(&pk);
-    let proof = engine.prove(&device_pk, ctx)?;
-    engine.verify(&root_vk, &proof)?;
+    let proof = engine
+        .prove(&device_pk, ctx)
+        .map_err(|_| eyre::eyre!("root proof generation failed"))?;
+    engine
+        .verify(&root_vk, &proof)
+        .map_err(|_| eyre::eyre!("local root proof verification failed"))?;
     ensure!(
         proof.public_values[0] == after && proof.public_values[1] == dag,
         "wrong root public values"

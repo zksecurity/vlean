@@ -76,6 +76,7 @@ fn wrap_preserves_existing_files_and_rejects_bad_keys() -> Result<()> {
 fn prune_wrap_and_verify() -> Result<()> {
     use openvm_stark_backend::proof::Proof;
     use p3_field::PrimeField32;
+    use std::os::unix::fs::PermissionsExt;
     use vlean_circuit::SC;
     use vlean_join::VerifyingKeys;
     use vlean_verify::wire::Document;
@@ -133,6 +134,10 @@ fn prune_wrap_and_verify() -> Result<()> {
             0,
         )?;
         assert_eq!(publication["after"], root);
+        assert_eq!(
+            fs::metadata(dir.join("pair.vlean"))?.permissions().mode() & 0o077,
+            0
+        );
         // Opening just one theorem still carries the Join for the whole pair.
         cli(
             &dir,

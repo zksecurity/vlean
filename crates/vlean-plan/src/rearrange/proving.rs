@@ -30,6 +30,7 @@ pub fn prove(
     work: &Path,
     output: &Path,
 ) -> Result<(Document, Report)> {
+    let private = matches!(source, Source::Prune(_));
     let recipe = match source {
         Source::Recipe(path) => Some(path),
         Source::Tree(_) | Source::Prune(_) => None,
@@ -58,9 +59,16 @@ pub fn prove(
     }
     .validate()?;
     let verifier = Verifier::local()?;
-    verifier
-        .authenticate(&doc)
-        .wrap_err_with(|| format!("authenticate {}", input.display()))?;
+    let authenticate = |doc: &Document| {
+        verifier.authenticate(doc).map_err(|error| {
+            if private {
+                eyre::eyre!("private Join verification failed")
+            } else {
+                error
+            }
+        })
+    };
+    authenticate(&doc).wrap_err_with(|| format!("authenticate {}", input.display()))?;
 
     let scratch = Scratch::create(work)?;
     let run = &scratch.0;
@@ -87,9 +95,7 @@ pub fn prove(
     drop(lock);
     drop(scratch);
     let result = materialize(&layout, &plan, &proof)?;
-    verifier
-        .authenticate(&result)
-        .wrap_err("authenticate rearranged publication")?;
+    authenticate(&result).wrap_err("authenticate rearranged publication")?;
     Ok((result, plan.report))
 }
 

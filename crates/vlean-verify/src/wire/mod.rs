@@ -438,6 +438,16 @@ impl Document {
         Ok(())
     }
     pub fn save(&self, path: &Path) -> Result<()> {
+        self.save_with_mode(path, 0o666)
+    }
+
+    /// Keep a private prover input owner-only, including during the atomic write.
+    pub fn save_private(&self, path: &Path) -> Result<()> {
+        self.save_with_mode(path, 0o600)
+    }
+
+    fn save_with_mode(&self, path: &Path, mode: u32) -> Result<()> {
+        use std::os::unix::fs::OpenOptionsExt;
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT: AtomicU64 = AtomicU64::new(0);
         loop {
@@ -449,7 +459,12 @@ impl Document {
             if tmp == path {
                 continue;
             }
-            let file = match fs::File::create_new(&tmp) {
+            let file = match fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(mode)
+                .open(&tmp)
+            {
                 Ok(f) => f,
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
                 Err(e) => return Err(e).wrap_err_with(|| format!("write {}", path.display())),

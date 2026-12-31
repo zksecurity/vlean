@@ -276,6 +276,7 @@ impl Publication {
 
     fn run(self, source: Source<'_>, json: bool) -> Result<()> {
         if !self.dry_run {
+            let private = matches!(source, Source::Prune(_));
             let output = self.output.as_deref().unwrap();
             super::check_output(output).wrap_err(vlean_cli::StartupError)?;
             let work = self.work_dir.unwrap_or_else(|| {
@@ -285,7 +286,7 @@ impl Publication {
             });
             let (publication, report) =
                 vlean_plan::rearrange::prove(&self.input, &self.base, source, &work, output)?;
-            if json {
+            let message = if json {
                 #[derive(Serialize)]
                 struct Written<'a> {
                     file: &'a std::path::Path,
@@ -294,17 +295,23 @@ impl Publication {
                     removed: usize,
                     duplicated: usize,
                 }
-                let message = serde_json::to_string(&Written {
+                serde_json::to_string(&Written {
                     file: output,
                     before: publication.before,
                     after: publication.after,
                     removed: report.removed,
                     duplicated: report.duplicated,
-                })?;
-                publication.save(output)?;
-                println!("{message}");
+                })?
             } else {
-                super::written(publication, output, false)?;
+                output.display().to_string()
+            };
+            if private {
+                publication.save_private(output)?;
+            } else {
+                publication.save(output)?;
+            }
+            println!("{message}");
+            if !json {
                 eprintln!(
                     "Declaration occurrences removed {}, duplicated {}",
                     report.removed, report.duplicated
