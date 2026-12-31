@@ -1,6 +1,7 @@
 //! Consumer-side interpretation of kernel exports. Statement addresses are independent
 //! of proof terms. Only the axiom-bound calculation follows proof dependencies.
 mod hash;
+mod numeral;
 mod omitted;
 mod terms;
 use crate::wire::{interface, Declaration, Hex, Preimage};
