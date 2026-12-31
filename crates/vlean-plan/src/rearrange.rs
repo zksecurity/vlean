@@ -3,7 +3,7 @@ mod expression;
 mod proving;
 
 pub use proving::prove;
-pub(crate) use proving::worker;
+pub(crate) use proving::{worker, Scratch, WitnessItem};
 
 use self::expression::{valid_name, valid_path, Expr};
 use eyre::{bail, ensure, OptionExt, Result, WrapErr};

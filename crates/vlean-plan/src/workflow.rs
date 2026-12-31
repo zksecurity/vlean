@@ -11,8 +11,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::time::Instant;
 use std::{
+    collections::HashMap,
     fs,
-    io::{self, BufReader, Read, Seek, SeekFrom, Write},
+    io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
 };
 use vlean_hash as h;
@@ -132,6 +133,39 @@ impl io::Read for ExportInput {
         self.hash.update(&buf[..n]);
         Ok(n)
     }
+}
+
+/// Copy an export and add to each omitted theorem the axioms it has in the initial tree. Workers
+/// compute the axioms of its dependents from them.
+fn write_with_axioms(
+    input: &Path,
+    omitted: &HashMap<usize, Vec<u32>>,
+    output: &Path,
+    expected: &str,
+) -> Result<()> {
+    let mut source = ExportInput {
+        file: wire::open_input(input)?,
+        hash: Sha256::new(),
+    };
+    pipeline::publish(output, |w| {
+        for (i, line) in BufReader::new(&mut source).lines().enumerate() {
+            let line = line?;
+            match omitted.get(&(i + 1)) {
+                None => writeln!(w, "{line}")?,
+                Some(axioms) => {
+                    let (_, mut row) = vlean_import::parse_record(&line)?;
+                    row["thm"]["axioms"] = serde_json::json!(axioms);
+                    writeln!(w, "{row}")?;
+                }
+            }
+        }
+        Ok(())
+    })?;
+    ensure!(
+        format!("{:x}", source.hash.finalize()) == expected,
+        "export changed during snapshot"
+    );
+    Ok(())
 }
 
 fn checksum(path: &Path) -> Result<String> {
@@ -427,6 +461,11 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     let export = Export::read(BufReader::new(&mut source))
         .wrap_err_with(|| format!("read {}", input.display()))?;
     let export_hash = format!("{:x}", source.hash.finalize());
+    let omitted = export.omitted_axioms(&base)?;
+    ensure!(
+        registry.is_none() || omitted.is_empty(),
+        "--registry needs an export with every proof"
+    );
     fs::create_dir_all(work).wrap_err_with(|| format!("create {work:?}"))?;
     if let Some(out) = output {
         check_output(work, out)?;
@@ -492,7 +531,9 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     }
     // Every worker sees the same export, even if the caller replaces the original file mid-run.
     let snapshot = work.join("export.ndjson");
-    if checksum(&snapshot).ok().as_ref() != Some(&binding.export) {
+    if !omitted.is_empty() {
+        write_with_axioms(input, &omitted, &snapshot, &binding.export)?;
+    } else if checksum(&snapshot).ok().as_ref() != Some(&binding.export) {
         pipeline::publish(&snapshot, |w| {
             io::copy(&mut wire::open_input(input)?, w)?;
             Ok(())

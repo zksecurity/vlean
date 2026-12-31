@@ -202,11 +202,14 @@ impl Resolver<'_> {
             DeclRecord::Axiom(d) => e.constants([d.ty], &d.level_params),
             DeclRecord::Quot(d) => e.constants([d.ty], &d.level_params),
             DeclRecord::Def(d) => e.constants([d.ty, d.value], &d.level_params),
-            DeclRecord::Thm(d) => e.constants([d.ty, d.value], &d.level_params),
+            DeclRecord::Thm(d) => {
+                e.constants(std::iter::once(d.ty).chain(d.value), &d.level_params)
+            }
             DeclRecord::Opaque(d) => e.constants([d.ty, d.value], &d.level_params),
             DeclRecord::Inductive(block) => e.block_constants(block),
         }?;
-        let mut complete = !row.proof_omitted;
+        // The axioms of an omitted proof are unknown.
+        let mut complete = !matches!(&row.record, DeclRecord::Thm(d) if d.value.is_none());
         for &name in &dependencies {
             // Continue checking siblings when this constant's address is unavailable.
             match self.address(name) {

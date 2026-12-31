@@ -2238,6 +2238,7 @@ impl<'a> TypeChecker<'a> {
                 }
                 self.check_value(c, value, c.ty)
             }
+            ConstKind::ReplacedThm => err("a theorem without a proof cannot be admitted"),
             _ => unreachable!(),
         }
     }

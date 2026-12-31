@@ -2805,6 +2805,7 @@ elapsed time and the estimated singleton row rate.
 vlean prove EXPORT [--initial FILE] [--partial] -o PUB [planning options] [--base FILE]... [--json]
 vlean plan EXPORT [--initial FILE] [planning options] [--base FILE]... [--json]
 vlean aggregate FIRST SECOND -o PUB [--base FILE]... [--work-dir DIR] [--json]
+vlean attach LIBRARY CLAIM... --export FILE -o PUB [--base FILE]... [--work-dir DIR] [--json]
 vlean inspect FILE [--depth N] [--base FILE]... [--module-map FILE] [--full] [--json]
 vlean rearrange INPUT [--tree EXPR | --recipe FILE] [-o PUB] [--dry-run] [--base FILE]... [--work-dir DIR] [--json]
 vlean open PUB SELECTOR... -o CLAIM [--base FILE]... [--json]
@@ -2943,6 +2944,21 @@ initial layout (default E). Skip a unit only when all its public cores occur the
 addresses with different interfaces or axiom bounds do not qualify. For a partially present block, admit the
 whole unit and export its missing members. An existing core supplies a prerequisite.
 
+**Omitted proofs.** A `thm` record without `value` is a theorem that a claim or publication already proves, so the
+project no longer has its proof. It must be a leaf of the initial tree with the same address and info, and it keeps
+the axiom set recorded there. If the tree has it with several sets, the one contained in all others is used, and the command
+fails if there is none. It also fails if the tree lacks the theorem, with `--partial` too, or if the export does not
+declare every axiom of the set before the theorem. The theorem is only ever imported. Dependents compute their axiom
+sets from it, so a dependent with an unchanged proof keeps its core if the original run used the same set. The
+supervisor resolves the sets with the verifier's export reader and writes them as `axioms`, a list of name indices,
+into the theorem's record in the work directory's copy of the export, which every worker reads. Other readers reject
+this field. A derivation registry needs an export with every proof.
+
+A theorem renamed after its proof was replaced has another address than its claim's opening. The export then contains the
+theorem under its old name without a proof, and the new name as a theorem whose proof is the old one. Its axioms are those
+of the old one and of its statement. `prove` and `attach` point out a statement that is only proved under another name. That
+is a hint, since many theorems can share a statement.
+
 Both commands inventory the export and record proposed batches through a scoped
 worker of the same executable as in section 7.8. Native replay supplies the exact
 external imports for each accepted batch. Report every
@@ -3005,6 +3021,14 @@ resolving its base only for a miss; repeat per layer. Within the first matching 
 each resolved base to its local path. Missing selectors fail. Opening a new entry needs only the top file. A
 claim from an aggregate inherits its composed before root. Both `aggregate` and `open` print the output path, or
 `{file,before,after}` as JSON.
+
+**Attaching claims.** `attach LIBRARY CLAIM... --export FILE` puts theorems of claims next to a library, so that more can
+be proved on top of both when only the claims are left. From `E → M` and claims `E → R` it proves `E → node(M, Y)`,
+where Y holds the openings that match an omitted proof of the export by address and info. Other openings are dropped. The export supplies the display names.
+Each claim costs a Rearrange, to its own leaves with an `E` to be filled on their left, and a Replace, which fills it with
+the claims before it. The last Replace puts the library left of all claims. A library proved by the first join layer is lifted
+once. The result refers to the library by root. The claims and the library must start at `E` and are authenticated first, and
+so is the result.
 
 #### Inspecting and rearranging accumulators
 

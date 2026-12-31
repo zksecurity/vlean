@@ -140,6 +140,11 @@ impl Recording {
             ConstKind::Axiom => (SlotKind::Axiom, None),
             ConstKind::Def { value, .. } => (SlotKind::Definition, Some(value)),
             ConstKind::Thm { value } => (SlotKind::Theorem, Some(value)),
+            ConstKind::ReplacedThm => {
+                return Err(KernelError::operational(
+                    "a theorem without a proof was admitted".into(),
+                ))
+            }
             ConstKind::Opaque { value } => (SlotKind::Opaque, Some(value)),
             ConstKind::Induct { .. } => (SlotKind::Inductive, None),
             ConstKind::Ctor { .. } => (SlotKind::Constructor, None),

@@ -93,6 +93,33 @@ For Init, run these commands from the VLean repository root.
         #[arg(long, value_name = "DIR")]
         work_dir: Option<PathBuf>,
     },
+    /// Put the theorems of claims next to a library, to prove more on top of both.
+    ///
+    /// A theorem whose proof was replaced by a claim appears in the export without a proof. Attach the claims that prove such theorems, then use the result as the initial publication of vlean prove. A claim can open other theorems too. They are left out.
+    ///
+    /// All inputs must be proved from the empty tree. Exit 0 on publication, 1 on failed checks or a claim that proves none of the theorems, 2 for bad arguments, unreadable input or unusable output.
+    #[command(
+        after_help = "Example: vlean attach Mathlib.vlean helper.vclaim --export new.ndjson -o base.vlean"
+    )]
+    Attach {
+        /// Publication of the library.
+        library: PathBuf,
+        /// Claims produced by vlean open.
+        #[arg(required = true, num_args = 1..)]
+        claims: Vec<PathBuf>,
+        /// Kernel export that leaves out the replaced proofs.
+        #[arg(long, value_name = "FILE")]
+        export: PathBuf,
+        /// Atomically write the publication here.
+        #[arg(short = 'o', long, value_name = "PUB")]
+        output: PathBuf,
+        /// Search this file for a referenced base before searching siblings. Repeatable.
+        #[arg(long, value_name = "FILE")]
+        base: Vec<PathBuf>,
+        /// Temporary files go here (default PUB.work).
+        #[arg(long, value_name = "DIR")]
+        work_dir: Option<PathBuf>,
+    },
     /// Extract a claim for selected declarations in a publication.
     ///
     /// Select by display name, address or core. Exit 0 on success, 1 on rejection, 2 for bad invocation or unavailable inputs.
@@ -277,6 +304,21 @@ fn main() -> ExitCode {
             ..
         } => {
             let paths = [first, second].into_iter().chain(base);
+            (
+                inputs(paths.clone())
+                    .and_then(|_| wire::distinct_output(output, paths.map(PathBuf::as_path))),
+                false,
+            )
+        }
+        Command::Attach {
+            library,
+            claims,
+            export,
+            output,
+            base,
+            ..
+        } => {
+            let paths = [library, export].into_iter().chain(claims).chain(base);
             (
                 inputs(paths.clone())
                     .and_then(|_| wire::distinct_output(output, paths.map(PathBuf::as_path))),
@@ -498,6 +540,25 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
             });
             written(
                 vlean_plan::publication::aggregate(&first, &second, &work, &base, &output)?,
+                &output,
+                cli.json,
+            )?;
+        }
+        Command::Attach {
+            library,
+            claims,
+            export,
+            output,
+            base,
+            work_dir,
+        } => {
+            let work = work_dir.unwrap_or_else(|| {
+                let mut path = output.as_os_str().to_owned();
+                path.push(".work");
+                path.into()
+            });
+            written(
+                vlean_plan::attach::attach(&library, &claims, &export, &base, &work, &output)?,
                 &output,
                 cli.json,
             )?;

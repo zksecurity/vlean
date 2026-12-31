@@ -122,7 +122,11 @@ enum Unit {
         params: Vec<u32>,
         ty: u32,
         value: Option<u32>,
+        /// The axioms of a theorem whose proof is left out, by name.
+        axioms: Option<Vec<u32>>,
     },
+    /// A theorem without its proof whose axioms are unknown.
+    Unproved(u32),
     Quot(QuotDecl),
     /// The recursors are in canonical order.
     Block(InductiveDecl),
@@ -284,9 +288,17 @@ impl Import {
                         d.ty,
                         Some(d.value),
                     ),
-                    DeclRecord::Thm(d) => {
-                        Unit::simple(Kind::Theorem, d.name, &d.level_params, d.ty, Some(d.value))
-                    }
+                    DeclRecord::Thm(d) => match (d.value, &d.axioms) {
+                        (None, None) => Unit::Unproved(d.name),
+                        (value, axioms) => Unit::Simple {
+                            kind: Kind::Theorem,
+                            name: d.name,
+                            params: d.level_params.clone(),
+                            ty: d.ty,
+                            value,
+                            axioms: axioms.clone(),
+                        },
+                    },
                     DeclRecord::Opaque(d) if d.is_unsafe => {
                         Unit::Dropped(vec![d.name], "unsafe opaque".into(), "opaque")
                     }
@@ -388,6 +400,7 @@ impl Unit {
             params: params.to_vec(),
             ty,
             value,
+            axioms: None,
         }
     }
 }

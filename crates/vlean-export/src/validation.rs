@@ -303,7 +303,17 @@ impl Validation {
             }
             DeclRecord::Thm(d) => {
                 root(d.ty, false)?;
-                root(d.value, true)?;
+                if let Some(value) = d.value {
+                    root(value, true)?;
+                }
+                if let Some(axioms) = &d.axioms {
+                    if d.value.is_some() {
+                        return Err("axioms of a theorem with a proof");
+                    }
+                    for &name in axioms {
+                        self.name(name)?;
+                    }
+                }
             }
             DeclRecord::Opaque(d) => {
                 if !d.is_unsafe {

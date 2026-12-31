@@ -616,7 +616,7 @@ impl Recording {
         let (m, reduction) = self.reduce_operand(tc, major, whnf)?;
         let m_head = tc.env.store.app_fn(m);
         let theorem = matches!(tc.env.store.node(m_head), ExprNode::Const(c, _)
-            if matches!(tc.env.get(c).map(|i| &i.kind), Some(ConstKind::Thm { .. })));
+            if tc.env.get(c).is_some_and(|i| i.kind.is_theorem()));
         if !k && !theorem {
             return Self::unsupported("recursor major is not stuck");
         }

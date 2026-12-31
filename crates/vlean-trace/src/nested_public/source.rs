@@ -581,7 +581,9 @@ pub fn inputs(env: &Env, names: &Names, m: &Members) -> T<Inputs> {
                         let (k, value) = match kind {
                             ConstKind::Axiom => (SlotKind::AxiomSlot, None),
                             ConstKind::Def { value, .. } => (SlotKind::Definition, Some(*value)),
-                            ConstKind::Thm { .. } => (SlotKind::TheoremSlot, None),
+                            ConstKind::Thm { .. } | ConstKind::ReplacedThm => {
+                                (SlotKind::TheoremSlot, None)
+                            }
                             ConstKind::Opaque { .. } => (SlotKind::OpaqueSlot, None),
                             _ => unreachable!("blocks are published separately"),
                         };

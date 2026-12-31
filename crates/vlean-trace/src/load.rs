@@ -348,7 +348,10 @@ fn declaration(decl: DeclRecord, e: impl Fn(u32) -> E) -> Option<Declaration> {
             simple(d.name, d.level_params, d.ty, kind)
         }
         DeclRecord::Thm(d) => {
-            let kind = ConstKind::Thm { value: e(d.value) };
+            let kind = match d.value {
+                Some(value) => ConstKind::Thm { value: e(value) },
+                None => ConstKind::ReplacedThm,
+            };
             simple(d.name, d.level_params, d.ty, kind)
         }
         DeclRecord::Opaque(d) => {
