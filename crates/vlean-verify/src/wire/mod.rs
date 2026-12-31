@@ -7,9 +7,9 @@ use crate::ExportName;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use eyre::{bail, ensure, OptionExt, Result, WrapErr};
 pub use layers::{
-    expanded_list, expanded_list_for_output, open, open_for_output, resolve, verify, AxiomPolicy,
-    DisallowedAxiom, Initial, InitialRequired, MissingAddress, Options, Premise, Selector,
-    UnresolvedInitial, UnresolvedInitialEntry, Verdict,
+    expanded_list, expanded_list_for_output, is_bundle, open, open_for_output, resolve, verify,
+    AxiomPolicy, DisallowedAxiom, Initial, InitialRequired, MissingAddress, Options, Premise,
+    Selector, UnresolvedInitial, UnresolvedInitialEntry, Verdict,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -465,31 +465,35 @@ impl Document {
         Ok(())
     }
     pub fn save(&self, path: &Path) -> Result<()> {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        loop {
-            let tmp = path.with_file_name(format!(
-                ".vlean-{}-{}.tmp",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            if tmp == path {
-                continue;
-            }
-            let file = match fs::File::create_new(&tmp) {
-                Ok(f) => f,
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(e).wrap_err_with(|| format!("write {}", path.display())),
-            };
-            let result = self
-                .write(std::io::BufWriter::new(&file))
-                .and_then(|_| Ok(file.sync_all()?))
-                .and_then(|_| Ok(fs::rename(&tmp, path)?));
-            if result.is_err() {
-                let _ = fs::remove_file(tmp);
-            }
-            return result.wrap_err_with(|| format!("write {}", path.display()));
+        save(path, |file| self.write(std::io::BufWriter::new(file)))
+    }
+}
+
+/// Write a file at once, in place of an existing one.
+pub fn save(path: &Path, write: impl FnOnce(&fs::File) -> Result<()>) -> Result<()> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    loop {
+        let tmp = path.with_file_name(format!(
+            ".vlean-{}-{}.tmp",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        if tmp == path {
+            continue;
         }
+        let file = match fs::File::create_new(&tmp) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e).wrap_err_with(|| format!("write {}", path.display())),
+        };
+        let result = write(&file)
+            .and_then(|_| Ok(file.sync_all()?))
+            .and_then(|_| Ok(fs::rename(&tmp, path)?));
+        if result.is_err() {
+            let _ = fs::remove_file(tmp);
+        }
+        return result.wrap_err_with(|| format!("write {}", path.display()));
     }
 }
 const UNSUPPORTED_HEADER: &str = "line 1: missing or unsupported vlean header";

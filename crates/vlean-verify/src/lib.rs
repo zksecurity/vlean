@@ -1,7 +1,9 @@
 //! Native verification of one kernel-level theorem against a locally pinned join proof.
 mod publication;
 pub use publication::Publication;
+pub mod bundle;
 mod export;
+pub mod release;
 pub mod wire;
 pub use export::{DeclarationHash, DeclarationIndex, Export, ExportName, OmittedTheorem};
 use eyre::{ensure, Result, WrapErr};

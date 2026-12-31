@@ -2805,10 +2805,11 @@ elapsed time and the estimated singleton row rate.
 vlean prove EXPORT [--initial FILE] [--partial] -o PUB [planning options] [--base FILE]... [--json]
 vlean plan EXPORT [--initial FILE] [planning options] [--base FILE]... [--json]
 vlean aggregate FIRST SECOND -o PUB [--base FILE]... [--work-dir DIR] [--json]
-vlean attach LIBRARY CLAIM... --export FILE -o PUB [--base FILE]... [--work-dir DIR] [--json]
+vlean attach LIBRARY --take CLAIM I[,J]... [--take CLAIM I[,J]...]... --export FILE -o PUB [--base FILE]... [--work-dir DIR] [--json]
 vlean inspect FILE [--depth N] [--base FILE]... [--module-map FILE] [--full] [--json]
 vlean rearrange INPUT [--tree EXPR | --recipe FILE] [-o PUB] [--dry-run] [--base FILE]... [--work-dir DIR] [--json]
 vlean open PUB SELECTOR... -o CLAIM [--base FILE]... [--json]
+vlean seal PUB SELECTOR... --axioms AXIOMS [--name NAME]... [--with CLAIM]... -o CLAIM [--base FILE]... [--work-dir DIR] [--json]
 vlean hash NAME (--export FILE | --module MOD [--project DIR]) [--json]
 vlean verify CLAIM [--initial FILE] [--export FILE] [--allow-unresolved-initial] --address H [--address H]... (--no-axioms | --allow-axiom H [--allow-axiom H]... | --allow-any-axioms) [--base FILE]... [--json]
 vlean verify CLAIM --strict-publication PUB --export FILE --address H [--address H]... (--no-axioms | --allow-axiom H [--allow-axiom H]... | --allow-any-axioms) [--base FILE]... [--json]
@@ -2904,6 +2905,27 @@ wrong type or arity, noncanonical digest, invalid order, malformed tree, blank l
 following the final proof. Never reduce malformed limbs modulo the field order. Use the same checks in planner
 and verifier. Check the library boundary with
 `cargo tree -p vlean-verify -e normal`. Its production graph must exclude `vlean-import`, `vlean-refcheck` and `vlean-plan`.
+
+**Sealed claims.** `seal` writes claims of version 3, which `vlean_verify::bundle` reads. They have no roots, sets or paths. Each
+line is exactly what the writer gives for its content, so that a claim has one encoding. The header is
+`{"k":"header","format":"vlean","version":3,"hash_version":6,"kind":"claim"}`. One or more nodes follow, each with these records in
+this order:
+
+| Record | Fields after `k` | Meaning |
+|---|---|---|
+| `node` | `release` | Start a node. The release fixes the proof system, its keys and the codec. |
+| `assumption` | `address,info,axioms` | A theorem that the node rests on, with its permitted axioms. Zero or more, with strictly increasing addresses. |
+| `statement` | `name,address,info,decl,axioms` | A theorem that the node claims. 1 to 64, with distinct addresses. |
+| `proof` | `codec,data` | The node's proof in base64. |
+
+`axioms` is a strictly increasing list of standard axiom addresses. A statement's name and `decl` obey the rules of an opening, and
+its tag is 50. The leaf of an assumption or statement is that of section 6.5 with the permitted axioms. The proof connects two
+roots, which the reader computes: `after` is the canonical tree over the statements in file order, and `before` is E without
+assumptions, otherwise node(E, A), where A is the canonical tree over the assumptions.
+
+The last node is what the file claims. An assumption is discharged by the first node that states the same address, info and axioms.
+That node has to be an earlier one. Every node but the last has to discharge an assumption. No node occurs twice. Another claim
+takes over nodes byte for byte. A file has at most 64 MiB, 256 nodes and 1024 assumptions. All of this is checked before any proof.
 
 **One-leaf examples.** The following are complete line sequences using string substitutions to fit a proof on
 the page. The example is `axiom baseP : Prop` (the first four lines of `tests/lean/PhaseA.ndjson`). E, L, A, I,
@@ -3035,13 +3057,37 @@ each resolved base to its local path. Missing selectors fail. Opening a new entr
 claim from an aggregate inherits its composed before root. Both `aggregate` and `open` print the output path, or
 `{file,before,after}` as JSON.
 
-**Attaching claims.** `attach LIBRARY CLAIM... --export FILE` puts theorems of claims next to a library, so that more can
-be proved on top of both when only the claims are left. From `E → M` and claims `E → R` it proves `E → node(M, Y)`,
-where Y holds the openings that match an omitted proof of the export by address and info. Other openings are dropped. The export supplies the display names.
-Each claim costs a Rearrange, to its own leaves with an `E` to be filled on their left, and a Replace, which fills it with
-the claims before it. The last Replace puts the library left of all claims. A library proved by the first join layer is lifted
-once. The result refers to the library by root. The claims and the library must start at `E` and are authenticated first, and
-so is the result.
+**Attaching claims.** `attach LIBRARY --take CLAIM I,J --export FILE` puts theorems of claims next to a library, so that more
+can be proved on top of both when only the claims are left. I and J are positions in the claim from 0. Each theorem has to
+match an omitted proof of the export by address and info, and can be taken once. The export supplies the display names. The
+library must start at `E`. Library and claims are authenticated first, and so is the result, which refers to the library by
+root.
+
+From `E → M` and claims `E → R` of version 2 it proves `E → node(M, C)`, where C holds the openings that were taken. Each claim
+costs a Rearrange, to its own leaves with an `E` to be filled on their left, and a Replace, which fills it with the claims before
+it. The last Replace puts the library left of all claims. A library proved by the first join layer is lifted once.
+
+A sealed claim has no join proof to compose with. Its theorems are assumed. Let A be the canonical tree over them, in the order
+of their addresses. A unary Replace proves `node(E, A) → node(M, A)`. With claims of both kinds a Rearrange then gives
+`node(E, A) → node(M, node(C, A))`. A set of assumptions is not extended later, because a library starts at `E`.
+
+**Sealing claims.** `seal PUB SELECTOR... --axioms AXIOMS` makes a claim of version 3. Its purpose is a proof that shows nothing but
+the statements, which needs a proof system that hides its witness.
+
+- *Selection.* A Rearrange takes PUB's proof `B → R` to `B → X`, where X is the canonical tree over the selected theorems with the
+  axioms they use. Its paths can have 256 levels. The rule keeps any `B`.
+- *Permitted axioms.* The claim states the set AXIOMS for every theorem, whether a proof uses all of it or not. It is a subset of
+  `Classical.choice`, `Quot.sound` and `propext`. Let Y be the tree over the same theorems with this set.
+- *Relation.* The proof of the claim shows that there is an X with a recursive join proof of `B → X`, and that Y is X with wider axiom
+  sets at theorems. The circuit Z0 (`vlean-z0`) checks both. It walks X and Y as one paired tree of branches, theorems and
+  copies. For a theorem it opens the address, so that only theorems are widened. All its tables are present with fixed heights, and the
+  join proof is lifted twice first, so that no height depends on how it was made.
+- *Assumptions.* If B is not `E`, it is `node(E, A)` as `attach` made it. The claims given by `--with` have to state every theorem of A,
+  and the new claim contains those of their nodes that it rests on.
+
+The proof system is a parameter of the format. A *release* is a number that fixes the proof system, its keys and the codec. The feature
+`clear-release` adds release 0, whose proofs hide nothing, for tests of everything else. `fv/` covers neither Z0 nor sealed
+claims.
 
 #### Inspecting and rearranging accumulators
 

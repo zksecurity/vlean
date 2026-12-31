@@ -7,6 +7,8 @@ publish.workspace = true
 
 [features]
 setup-trace = ["vlean-hash/setup-trace"]
+# Claims whose proofs are in the clear, to test everything around the zero-knowledge proofs.
+clear-release = []
 
 [[example]]
 name = "export_k_setup"

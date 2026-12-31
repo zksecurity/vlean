@@ -1,10 +1,11 @@
-//! Witness generation and proving for the kernel, link and join circuits.
+//! Witness generation for the kernel, link, join and Z0 circuits, and proving of the first three.
 //!
 //! Nothing in this crate is trusted by a verifier: the constraints live in `vlean-circuit`,
 //! `vlean-link` and `vlean-join`, and a proof built from a wrong witness does not verify.
 pub mod join;
 pub mod kernel;
 pub mod link;
+pub mod z0;
 
 pub use join::{Item, JoinProver, Mode};
 pub use kernel::{prove, prove_owned, proving_ctx, repack_stores, KernelTraces};

@@ -94,7 +94,7 @@ fn a_theorem_is_proved_from_the_claims_of_others() -> Result<()> {
         assert!(refused.contains("does not contain it"), "{refused}");
 
         run(
-            "attach base.vlean three.vclaim more.vclaim --export omitted.ndjson -o library.vlean",
+            "attach base.vlean --take three.vclaim 0,2,3 --take more.vclaim 0 --export omitted.ndjson -o library.vlean",
             0,
         )?;
         // A replaced theorem that was renamed since, without the theorem it was proved as.
@@ -103,7 +103,7 @@ fn a_theorem_is_proved_from_the_claims_of_others() -> Result<()> {
             .replace(r#","value":19"#, "");
         fs::write(dir.join("moved.ndjson"), moved)?;
         let refused = run(
-            "attach base.vlean more.vclaim --export moved.ndjson -o no.vlean",
+            "attach base.vlean --take more.vclaim 0 --export moved.ndjson -o no.vlean",
             1,
         )?;
         assert!(

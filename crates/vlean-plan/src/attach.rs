@@ -1,5 +1,11 @@
-//! Put the theorems of claims next to a library: from `E → M` and claims `E → R`, prove
-//! `E → node(M, Y)`, where the leaves of Y are theorems that the claims open.
+//! Put the theorems of claims next to a library.
+//!
+//! A claim of version 2 has a join proof, which becomes a part of the result: from `E → M` and
+//! claims `E → R`, prove `E → node(M, C)`, where the leaves of C are theorems that the claims open.
+//!
+//! A claim of version 3 has no such proof. Its theorems are assumed: with A for the canonical tree
+//! over them, prove `node(E, A) → node(M, A)`, or `node(E, A) → node(M, node(C, A))` with claims of
+//! both kinds. What is proved on top of it can be sealed together with the claims.
 //!
 //! The first claim is rearranged to its own leaves Y1, each later one to `node(E, Yi)`. Replacing
 //! that E by the claims before it gives `node(node(Y1, Y2), Y3)` and so on. The last claim's shape
@@ -16,7 +22,7 @@ use openvm_stark_backend::{codec::Encode, proof::Proof};
 use p3_field::PrimeField32;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashSet,
     fs,
     io::Write,
     path::{Path, PathBuf},
@@ -25,18 +31,30 @@ use vlean_circuit::SC;
 use vlean_hash as h;
 use vlean_prove::{JoinProver, Mode};
 use vlean_verify::{
-    wire::{self, Document, Hex, Kind, Record, Sets},
-    Export, Verifier,
+    bundle::{Bundle, Statement},
+    wire::{self, Declaration, Document, Hex, Kind, Record, Sets},
+    Export, OmittedTheorem, Verifier,
 };
 
 const MEMORY_MIB: u64 = 10240;
+
+/// The openings of a claim to put next to the library, or its statements, by their positions from
+/// zero.
+pub struct Take {
+    pub claim: PathBuf,
+    pub positions: Vec<usize>,
+}
 
 /// How the worker combines the proofs `claim-I.proof` and `library.proof`.
 #[derive(Deserialize, Serialize)]
 struct Recipe {
     claims: Vec<ClaimRecipe>,
-    /// The library's place in the final tree.
+    /// The library's place next to the claims.
     library: Vec<Step>,
+    /// The place of both next to the assumptions.
+    assumed: Vec<Step>,
+    /// The final shape, if there are claims and assumptions.
+    shape: Vec<WitnessItem>,
 }
 #[derive(Deserialize, Serialize)]
 struct ClaimRecipe {
@@ -69,17 +87,108 @@ fn load_claim(path: &Path, verifier: &Verifier) -> Result<Document> {
     Ok(doc)
 }
 
-/// Attach the theorems that `export` leaves unproved and the claims open.
+/// A leaf that a claim supplies.
+struct Leaf {
+    root: h::Digest,
+    axioms: Vec<Hex>,
+    record: Record,
+}
+
+/// The theorems whose proofs the export leaves out.
+struct Wanted(Vec<OmittedTheorem>);
+
+impl Wanted {
+    /// The leaf of a theorem under the name that the export has for it.
+    fn leaf(
+        &self,
+        claim: &Path,
+        position: usize,
+        address: Hex,
+        info: Hex,
+        decl: &Declaration,
+        axioms: &[Hex],
+    ) -> Result<Leaf> {
+        let found = self
+            .0
+            .iter()
+            .find(|t| (t.address, t.info) == (address, info));
+        let Some(theorem) = found else {
+            // The info of a theorem is its statement without its name.
+            let renamed = self
+                .0
+                .iter()
+                .find(|t| t.info == info && decl[0].0 == h::tag::ADDR_THM);
+            if let Some(theorem) = renamed {
+                eyre::bail!(
+                    "{} proves the statement of {:?} under another name. If the theorem was renamed, export it under the old name without a proof and prove {:?} from it",
+                    claim.display(),
+                    theorem.spelling,
+                    theorem.spelling
+                );
+            }
+            eyre::bail!(
+                "number {position} of {} is no theorem whose proof the export leaves out",
+                claim.display()
+            );
+        };
+        let digests: Vec<_> = axioms.iter().map(|axiom| axiom.digest()).collect();
+        let set = h::axiom_set(&digests)?;
+        Ok(Leaf {
+            root: h::leaf(&h::core(&address.digest(), &info.digest(), &set)),
+            axioms: axioms.to_vec(),
+            record: Record::Leaf {
+                name: theorem.spelling.clone(),
+                address,
+                info,
+                decl: decl.clone(),
+                set: 0,
+            },
+        })
+    }
+}
+
+/// The records of the canonical tree over some leaves, and its root.
+fn canonical(leaves: Vec<Leaf>, sets: &mut Sets, records: &mut Vec<Record>) -> h::Digest {
+    let root = h::leaf_tree(&leaves.iter().map(|leaf| leaf.root).collect::<Vec<_>>());
+    let order = canonical_postorder(leaves.len());
+    let mut leaves = leaves.into_iter();
+    for token in order {
+        let Some(leaf) = token.and_then(|_| leaves.next()) else {
+            records.push(Record::Node {});
+            continue;
+        };
+        let id = sets.intern(&leaf.axioms, records);
+        let mut record = leaf.record;
+        if let Record::Leaf { set, .. } = &mut record {
+            *set = id;
+        }
+        records.push(record);
+    }
+    root
+}
+
+fn step(sibling: h::Digest, current_on_right: bool) -> Step {
+    Step {
+        sibling: h::to_u32s(&sibling),
+        current_on_right,
+    }
+}
+
+/// Attach theorems that `export` leaves unproved and claims prove.
 pub fn attach(
     library: &Path,
-    claims: &[PathBuf],
+    takes: &[Take],
     export: &Path,
     bases: &[PathBuf],
     work: &Path,
     output: &Path,
 ) -> Result<Document> {
     let inputs = [library, export].into_iter();
-    let others = claims.iter().chain(bases).map(PathBuf::as_path);
+    let others = takes
+        .iter()
+        .map(|take| &take.claim)
+        .chain(bases)
+        .map(PathBuf::as_path);
     wire::distinct_output(output, inputs.chain(others))?;
     Budget {
         rows: 1,
@@ -89,13 +198,10 @@ pub fn attach(
     let verifier = Verifier::local()?;
     let base = Proven::load_protected(library, bases, output, &verifier)?;
     from_empty(library, base.before)?;
-    let omitted = Export::read(std::io::BufReader::new(wire::open_input(export)?))
+    let wanted = Export::read(std::io::BufReader::new(wire::open_input(export)?))
         .wrap_err_with(|| format!("read {}", export.display()))?
         .omitted_theorems()?;
-    let wanted: HashMap<_, _> = omitted
-        .iter()
-        .map(|t| ((t.address, t.info), t.spelling.as_str()))
-        .collect();
+    let wanted = Wanted(wanted);
 
     let mut records = vec![
         Record::header(Kind::Publication, Hex::empty(), Hex::empty()),
@@ -103,111 +209,140 @@ pub fn attach(
     ];
     let mut sets = Sets::default();
     let mut seen = HashSet::new();
+    let mut first = |address: Hex| {
+        ensure!(seen.insert(address), "the theorem {address} is taken twice");
+        Ok(())
+    };
     let mut recipe = Recipe {
         claims: Vec::new(),
         library: Vec::new(),
+        assumed: Vec::new(),
+        shape: Vec::new(),
     };
     let mut proofs = Vec::new();
     let mut attached: Option<h::Digest> = None;
-    for (i, path) in claims.iter().enumerate() {
-        let claim = load_claim(path, &verifier)?;
-        let mut leaves = Vec::new();
-        let mut renamed = None;
-        for opening in claim.openings() {
-            let Some(name) = wanted.get(&(opening.address, opening.info)) else {
-                // The info of a theorem is its statement without its name.
-                if opening.decl[0].0 == h::tag::ADDR_THM {
-                    renamed = renamed.or(omitted.iter().find(|t| t.info == opening.info));
-                }
-                continue;
-            };
-            if !seen.insert(opening.core) {
-                continue;
-            }
-            let set = sets.intern(opening.axioms, &mut records);
-            let record = Record::Leaf {
-                name: (*name).to_owned(),
-                address: opening.address,
-                info: opening.info,
-                decl: opening.decl.clone(),
-                set,
-            };
-            leaves.push((h::leaf(&opening.core.digest()), opening.path, record));
-        }
-        if let (true, Some(theorem)) = (leaves.is_empty(), renamed) {
-            eyre::bail!(
-                "{} proves the statement of {:?} under another name. If the theorem was renamed, export it under the old name without a proof and prove {:?} from it",
-                path.display(),
-                theorem.spelling,
-                theorem.spelling
-            );
-        }
+    let mut assumed = Vec::new();
+    for Take {
+        claim: path,
+        positions,
+    } in takes
+    {
         ensure!(
-            !leaves.is_empty(),
-            "{} proves no further theorem whose proof the export leaves out",
+            !positions.is_empty(),
+            "nothing is taken from {}",
             path.display()
         );
-        // The canonical tree over the leaves. Placeholders for other parts go to its left.
-        let mut items = Vec::new();
-        for token in canonical_postorder(leaves.len()) {
-            let Some(leaf) = token else {
-                items.push(WitnessItem::Branch);
-                records.push(Record::Node {});
-                continue;
-            };
-            let (root, path, record) = &leaves[leaf];
-            items.push(WitnessItem::Open {
-                root: (*root).into(),
-                path: path
-                    .iter()
-                    .map(|step| Step {
-                        sibling: h::to_u32s(&step.1.digest()),
-                        current_on_right: step.0 == 1,
-                    })
-                    .collect(),
-            });
-            records.push(record.clone());
+        let missing = |i: usize| eyre!("{} has no number {i}", path.display());
+        if wire::is_bundle(path)? {
+            let bundle = Bundle::load(path)?;
+            let statements = verifier
+                .verify_bundle(&bundle)
+                .wrap_err_with(|| format!("verify {}", path.display()))?;
+            for &i in positions {
+                let Statement { decl, entry, .. } = statements.get(i).ok_or_else(|| missing(i))?;
+                first(entry.address)?;
+                let axioms = entry.axioms.addresses();
+                assumed.push((
+                    entry.address,
+                    wanted.leaf(path, i, entry.address, entry.info, decl, &axioms)?,
+                ));
+            }
+            continue;
         }
-        let digests: Vec<_> = leaves.iter().map(|(root, ..)| *root).collect();
-        let own = h::leaf_tree(&digests);
+        let claim = load_claim(path, &verifier)?;
+        let openings: Vec<_> = claim.openings().collect();
+        let mut leaves = Vec::new();
+        let mut paths = Vec::new();
+        for &i in positions {
+            let opening = openings.get(i).ok_or_else(|| missing(i))?;
+            first(opening.address)?;
+            leaves.push(wanted.leaf(
+                path,
+                i,
+                opening.address,
+                opening.info,
+                opening.decl,
+                opening.axioms,
+            )?);
+            paths.push(opening.path);
+        }
+        // The canonical tree over the leaves. Placeholders for other parts go to its left.
+        let mut items: Vec<_> = canonical_postorder(leaves.len())
+            .into_iter()
+            .map(|token| match token {
+                None => WitnessItem::Branch,
+                Some(i) => WitnessItem::Open {
+                    root: leaves[i].root.into(),
+                    path: paths[i]
+                        .iter()
+                        .map(|s| step(s.1.digest(), s.0 == 1))
+                        .collect(),
+                },
+            })
+            .collect();
+        let own = canonical(leaves, &mut sets, &mut records);
         let mut earlier = Vec::new();
         let place = |items: &mut Vec<WitnessItem>| {
             items.insert(0, WitnessItem::Empty);
             items.push(WitnessItem::Branch);
         };
-        let tree = match attached {
+        attached = Some(match attached {
             None => own,
             Some(before) => {
                 place(&mut items);
                 records.push(Record::Node {});
-                earlier.push(Step {
-                    sibling: h::to_u32s(&own),
-                    current_on_right: false,
-                });
+                earlier.push(step(own, false));
                 h::node(&before, &own)
             }
-        };
-        if i + 1 == claims.len() {
-            place(&mut items);
-            if attached.is_some() {
-                earlier.push(Step {
-                    sibling: h::to_u32s(&h::empty()),
-                    current_on_right: true,
-                });
-            }
-        }
-        attached = Some(tree);
+        });
         recipe.claims.push(ClaimRecipe { items, earlier });
         proofs.push(claim.proof_bytes()?.to_vec());
     }
-    let attached = attached.ok_or_else(|| eyre!("no claim to attach"))?;
-    recipe.library.push(Step {
-        sibling: h::to_u32s(&attached),
-        current_on_right: false,
-    });
+    // The last claim's shape also has the placeholder for the library.
+    if let Some(last) = recipe.claims.last_mut() {
+        last.items.insert(0, WitnessItem::Empty);
+        last.items.push(WitnessItem::Branch);
+        if !last.earlier.is_empty() {
+            last.earlier.push(step(h::empty(), true));
+        }
+    }
+    let library_root = base.after.digest();
+    let mut before = h::empty();
+    let mut beside = attached;
+    let mut after = library_root;
+    if let Some(attached) = attached {
+        recipe.library.push(step(attached, false));
+        after = h::node(&library_root, &attached);
+    }
+    if !assumed.is_empty() {
+        assumed.sort_by_key(|(address, _)| *address);
+        let leaves = assumed.into_iter().map(|(_, leaf)| leaf).collect();
+        let tree = canonical(leaves, &mut sets, &mut records);
+        before = h::node(&h::empty(), &tree);
+        recipe.assumed.push(step(tree, false));
+        if let Some(attached) = attached {
+            records.push(Record::Node {});
+            let open = |root: h::Digest, path| WitnessItem::Open {
+                root: root.into(),
+                path,
+            };
+            recipe.shape = vec![
+                open(library_root, vec![step(attached, false), step(tree, false)]),
+                open(attached, vec![step(library_root, true), step(tree, false)]),
+                open(tree, vec![step(after, true)]),
+                WitnessItem::Branch,
+                WitnessItem::Branch,
+            ];
+        }
+        beside = Some(attached.map_or(tree, |attached| h::node(&attached, &tree)));
+    }
+    let beside = beside.ok_or_else(|| eyre!("no claim to attach"))?;
     records.push(Record::Node {});
-    let after = h::node(&base.after.digest(), &attached);
-    records[0] = Record::header(Kind::Publication, Hex::empty(), after.into());
+    records[0] = Record::header(
+        Kind::Publication,
+        before.into(),
+        h::node(&library_root, &beside).into(),
+    );
 
     let scratch = Scratch::create(work, "attach")?;
     let run = scratch.path();
@@ -231,7 +366,7 @@ pub fn attach(
 }
 
 /// The canonical tree over `n` leaves in postorder: the index of a leaf, or `None` for a branch.
-fn canonical_postorder(n: usize) -> Vec<Option<usize>> {
+pub(crate) fn canonical_postorder(n: usize) -> Vec<Option<usize>> {
     fn visit(from: usize, n: usize, out: &mut Vec<Option<usize>>) {
         if n == 1 {
             out.push(Some(from));
@@ -269,16 +404,25 @@ pub(crate) fn worker(run: &Path, timings: &Job) -> Result<bool> {
             Some(before) => prove(&[own, before], Mode::Replace(&levels(&claim.earlier)?))?,
         });
     }
-    let attached = attached.ok_or_else(|| eyre!("no claim to attach"))?;
-    let mut library = read("library.proof")?;
-    if library.public_values[0][0].as_canonical_u32() == 1 {
-        // Both children of a join come from the recursive layer.
-        library = prove(&[library], Mode::Replace(&[]))?;
+    let mut result = read("library.proof")?;
+    if let Some(attached) = attached {
+        if result.public_values[0][0].as_canonical_u32() == 1 {
+            // Both children of a join come from the recursive layer.
+            result = prove(&[result], Mode::Replace(&[]))?;
+        }
+        result = prove(
+            &[attached, result],
+            Mode::Replace(&levels(&recipe.library)?),
+        )?;
     }
-    let result = prove(
-        &[attached, library],
-        Mode::Replace(&levels(&recipe.library)?),
-    )?;
+    if !recipe.assumed.is_empty() {
+        result = prove(&[result], Mode::Replace(&levels(&recipe.assumed)?))?;
+    }
+    if !recipe.shape.is_empty() {
+        result = WitnessItem::with_items(&recipe.shape, |items| {
+            prove(&[result], Mode::Rearrange(items))
+        })?;
+    }
     timings.measure("output_write", || {
         publish(&run.join("attached.proof"), |w| {
             Ok(w.write_all(&result.encode_to_vec()?)?)

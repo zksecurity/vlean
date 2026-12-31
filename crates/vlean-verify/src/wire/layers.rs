@@ -1,8 +1,8 @@
 use super::*;
-use crate::{Export, Verifier};
+use crate::{bundle::Bundle, Export, Verifier};
 use openvm_stark_backend::proof::Proof;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::{io::Read, path::PathBuf};
 
 /// Find the publication or list that ends at `wanted` among `bases` and the siblings of `from`.
 /// Only inspect a candidate's header until its kind and root match.
@@ -417,6 +417,10 @@ pub struct Verdict {
 }
 
 impl Verifier {
+    /// All keys that this verifier accepts proofs with, for a consumer that pins them.
+    pub fn key_bytes(&self) -> Result<Vec<u8>> {
+        self.keys.to_bytes()
+    }
     pub fn authenticate(&self, doc: &Document) -> Result<()> {
         self.authenticate_roots(doc.before, doc.after, doc.proof_bytes()?)
     }
@@ -496,7 +500,70 @@ impl std::fmt::Display for InitialRequired {
 }
 impl std::error::Error for InitialRequired {}
 
+/// Whether the file is a claim of version 3, which [`Bundle`] reads.
+pub fn is_bundle(path: &Path) -> Result<bool> {
+    let mut start = String::new();
+    // The header has no more characters than this, and other files can have long lines.
+    let mut file = open_input(path)?.take(256);
+    Ok(file.read_to_string(&mut start).is_ok()
+        && start
+            .split_inclusive('\n')
+            .next()
+            .is_some_and(Bundle::is_header))
+}
+
+fn verify_bundle(path: &Path, opt: &Options) -> Result<Verdict> {
+    ensure!(
+        opt.initial.is_none() && opt.strict.is_none() && opt.export.is_none(),
+        "a claim of version 3 is checked without a publication or an export"
+    );
+    let bundle = Bundle::load(path)?;
+    let statements = Verifier::local()?
+        .verify_bundle(&bundle)
+        .wrap_err_with(|| format!("verify {}", path.display()))?;
+    for requested in &opt.addresses {
+        if !statements.iter().any(|s| s.entry.address == *requested) {
+            return Err(MissingAddress(*requested).into());
+        }
+    }
+    let proven = statements.iter().map(|statement| {
+        let entry = statement.entry;
+        let axioms = entry.axioms.addresses();
+        if let AxiomPolicy::AllowOnly(allowed) = &opt.policy {
+            if let Some(&axiom) = axioms.iter().find(|axiom| !allowed.contains(axiom)) {
+                eyre::bail!(DisallowedAxiom {
+                    axiom,
+                    address: entry.address,
+                    info: entry.info
+                });
+            }
+        }
+        Ok(Premise {
+            address: entry.address,
+            info: entry.info,
+            axioms,
+            premise: None,
+        })
+    });
+    Ok(Verdict {
+        result: "accepted",
+        conditional: false,
+        assumed_axioms_missing_self: vec![],
+        before: Hex::empty(),
+        after: bundle.claim().roots().after,
+        initial: Initial {
+            basis: "empty",
+            trusted: vec![],
+            unresolved: None,
+        },
+        proven: proven.collect::<Result<_>>()?,
+    })
+}
+
 pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
+    if is_bundle(path)? {
+        return verify_bundle(path, opt);
+    }
     let claim = Document::load(path)?;
     ensure!(claim.kind == Kind::Claim, "expected claim");
     let initial = opt.initial.as_deref().map(Document::load).transpose()?;

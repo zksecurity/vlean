@@ -2830,11 +2830,15 @@ dependencies = [
  "p3-field",
  "p3-matrix",
  "rustc-hash",
+ "serde",
+ "serde_json",
  "vlean-cert",
  "vlean-circuit",
  "vlean-hash",
  "vlean-join",
  "vlean-link",
+ "vlean-verify",
+ "vlean-z0",
 ]
 
 [[package]]
@@ -2906,6 +2910,26 @@ dependencies = [
  "vlean-import",
  "vlean-join",
  "vlean-trace",
+]
+
+[[package]]
+name = "vlean-z0"
+version = "0.0.0"
+dependencies = [
+ "eyre",
+ "openvm-continuations",
+ "openvm-cpu-backend",
+ "openvm-recursion-circuit",
+ "openvm-recursion-circuit-derive",
+ "openvm-stark-backend",
+ "p3-air",
+ "p3-field",
+ "p3-matrix",
+ "serde",
+ "vlean-circuit",
+ "vlean-hash",
+ "vlean-join",
+ "vlean-link",
 ]
 
 [[package]]
