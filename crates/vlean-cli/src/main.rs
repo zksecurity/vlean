@@ -104,6 +104,9 @@ For Init, run these commands from the VLean repository root.
         /// Display name, address=H or core=H (64 lowercase hex digits).
         #[arg(required=true,num_args=1..,value_name="SELECTOR")]
         selectors: Vec<wire::Selector>,
+        /// Exact name of a selected declaration whose label does not tell it. Repeatable. Quote string components that contain dots or only digits, as in A.«b.c».«1».
+        #[arg(long = "name", value_name = "NAME")]
+        names: Vec<vlean_verify::ExportName>,
         /// Write the claim atomically to this file.
         #[arg(short = 'o', long, value_name = "CLAIM")]
         output: PathBuf,
@@ -568,10 +571,12 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
         Command::Open {
             publication,
             selectors,
+            names,
             output,
             base,
         } => {
-            let doc = wire::open_for_output(&publication, &selectors, &base, Some(&output))?;
+            let doc =
+                wire::open_for_output(&publication, &selectors, &names, &base, Some(&output))?;
             written(doc, &output, cli.json)?;
         }
         Command::Verify {

@@ -1,8 +1,9 @@
-//! Version 1 JSON Lines publications, claims and assumption lists.
+//! JSON Lines publications, claims and assumption lists.
 mod types;
 pub use types::*;
 mod layers;
 mod unique;
+use crate::ExportName;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use eyre::{bail, ensure, OptionExt, Result, WrapErr};
 pub use layers::{
@@ -266,26 +267,17 @@ impl Document {
                 records.len() + 1
             );
             let record = Self::parse_record(&line, records.len() + 1)?;
+            if records.is_empty() {
+                // Records of another version need not parse.
+                check_header(&record)?;
+            }
             records.push(record)
         }
         Self::from_records(records)
     }
     pub fn from_records(records: Vec<Record>) -> Result<Self> {
-        let Some(Record::Header {
-            format,
-            version: 1,
-            hash_version: h::HASH_VERSION,
-            kind,
-            before,
-            after,
-        }) = records.first()
-        else {
-            bail!("line 1: missing or unsupported vlean header")
-        };
-        ensure!(
-            format == "vlean",
-            "line 1: expected vlean format, found {format:?}"
-        );
+        let header = records.first().ok_or_eyre(UNSUPPORTED_HEADER)?;
+        let (kind, before, after) = &check_header(header)?;
         let (mut layout, mut stack) = (Layout::default(), Vec::new());
         let mut proof = None;
         let mut sets = vec![];
@@ -465,6 +457,33 @@ impl Document {
         }
     }
 }
+const UNSUPPORTED_HEADER: &str = "line 1: missing or unsupported vlean header";
+
+/// The kind and roots of a file in a format this reader knows.
+fn check_header(record: &Record) -> Result<(Kind, Hex, Hex)> {
+    let Record::Header {
+        format,
+        version,
+        hash_version: h::HASH_VERSION,
+        kind,
+        before,
+        after,
+    } = record
+    else {
+        bail!(UNSUPPORTED_HEADER)
+    };
+    ensure!(
+        format == "vlean",
+        "line 1: expected vlean format, found {format:?}"
+    );
+    ensure!(
+        (*kind, *version) != (Kind::Claim, 1),
+        "line 1: this claim does not name its theorems; open it again from its publication"
+    );
+    ensure!(*version == kind.version(), UNSUPPORTED_HEADER);
+    Ok((*kind, *before, *after))
+}
+
 fn check_entry(
     rec: &Record,
     decl: &Declaration,
@@ -477,7 +496,12 @@ fn check_entry(
         interface(decl)? == (address, info),
         "declaration preimage mismatch"
     );
-    if let Record::Opening { path, .. } = rec {
+    if let Record::Opening { name, path, .. } = rec {
+        ensure!(
+            name.parse::<ExportName>()
+                .is_ok_and(|n| n.shortest() == Some(name) && n.digest() == declaration_name(decl)),
+            "opening name {name:?} differs from the declaration's"
+        );
         let mut value = h::leaf(&core);
         for &(dir, s) in path {
             value = match dir {
