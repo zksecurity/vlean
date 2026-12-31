@@ -9,12 +9,14 @@ import tarfile
 import tempfile
 import tomllib
 
-if len(sys.argv) != 2:
-    sys.exit("usage: python3 fast-setup.py NEW_DIR")
+if len(sys.argv) > 2:
+    sys.exit("usage: python3 fast-setup.py [NEW_DIR]")
 here = Path(__file__).resolve().parent
-cargo = ["cargo", "metadata", "--locked", "--format-version", "1"]
-metadata = json.loads(subprocess.check_output(cargo, cwd=here))
-lock = tomllib.loads((here / "Cargo.lock").read_text())
+repo = here.parent
+keys = ["--keys", Path(sys.argv[1]).absolute()] if len(sys.argv) == 2 else []
+cargo = ["cargo", "metadata", "--locked", "--features", "vlean-cli/zk", "--format-version", "1"]
+metadata = json.loads(subprocess.check_output(cargo, cwd=repo))
+lock = tomllib.loads((repo / "Cargo.lock").read_text())
 package, = [pkg for pkg in lock["package"] if pkg["name"] == "provekit-common"]
 if package["version"] != "1.2.1":
     sys.exit("Review the duplicate check for this version of ProveKit")
@@ -46,7 +48,8 @@ with tempfile.TemporaryDirectory() as work:
     }"""))
     subprocess.run([
         "cargo", "--config", f'paths = [{json.dumps(str(crate))}]',
-        "run", "--locked", "--release", "-p", "vlean-zk-wrapper",
-        "--target-dir", "target/fast-setup",
-        "--", "setup", Path(sys.argv[1]).absolute(),
-    ], check=True, cwd=here)
+        "--config", "profile.release.debug=0",
+        "run", "--locked", "--release", "-p", "vlean-cli", "--features", "zk",
+        "--target-dir", here / "target/fast-setup",
+        "--", "zk", "setup", *keys,
+    ], check=True, cwd=repo)

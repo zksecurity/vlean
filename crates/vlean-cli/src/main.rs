@@ -1,5 +1,7 @@
 //! The vlean command-line interface.
 mod rearrange;
+#[cfg(feature = "zk")]
+mod zk;
 
 use clap::{ArgGroup, Parser, Subcommand};
 use eyre::{Result, WrapErr};
@@ -80,6 +82,16 @@ For Init, run these commands from the VLean repository root.
     /// Publishing requires Linux systemd memory scopes.
     #[command(after_help = "Example: vlean prune library.vlean Foo.bar Foo.baz -o selected.vlean")]
     Prune(rearrange::Prune),
+    /// Wrap a closed Join in a zero-knowledge certificate exposing only its output root.
+    ///
+    /// Use prune first to select declarations. A claim wraps its entire root.
+    #[cfg(feature = "zk")]
+    #[command(after_help = "Example: vlean wrap selected.vlean -o selected.vzk")]
+    Wrap(zk::Wrap),
+    /// Set up the ZK wrapper or verify a root certificate.
+    #[cfg(feature = "zk")]
+    #[command(subcommand)]
+    Zk(zk::Zk),
     /// Compose two adjacent publications into one proof.
     ///
     /// FIRST must end at the initial root of SECOND. Exit 0 on publication, 1 on incompatibility or failed checks, and 2 for bad arguments, unreadable input or unusable output (including a retained base).
@@ -276,6 +288,10 @@ fn main() -> ExitCode {
         Command::Inspect(args) => (args.check_inputs(), false),
         Command::Rearrange(args) => (args.check_inputs(), false),
         Command::Prune(args) => (args.check_inputs(), false),
+        #[cfg(feature = "zk")]
+        Command::Wrap(args) => (args.check_inputs(), false),
+        #[cfg(feature = "zk")]
+        Command::Zk(args) => (args.check_inputs(), matches!(args, zk::Zk::Verify { .. })),
         Command::Aggregate {
             first,
             second,
@@ -513,6 +529,10 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
         Command::Inspect(args) => args.run(cli.json)?,
         Command::Rearrange(args) => args.run(cli.json)?,
         Command::Prune(args) => args.run(cli.json)?,
+        #[cfg(feature = "zk")]
+        Command::Wrap(args) => args.run(cli.json)?,
+        #[cfg(feature = "zk")]
+        Command::Zk(args) => args.run(cli.json)?,
         Command::Prove {
             planning: p,
             partial,
