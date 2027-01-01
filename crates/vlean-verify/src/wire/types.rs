@@ -103,7 +103,8 @@ pub(crate) fn interface([a, i]: &Declaration) -> Result<(Hex, Hex)> {
 }
 
 /// Recover the name committed by a validated declaration preimage.
-pub(super) fn declaration_name([address, info]: &Declaration) -> h::Digest {
+/// The digest of the name in a declaration's preimages.
+pub fn declaration_name([address, info]: &Declaration) -> h::Digest {
     match address.0 {
         h::tag::ADDR_MEMBER => info.2[0].digest(),
         h::tag::ADDR_QUOT => h::quotient::package().members[address.1[0] as usize].name,
@@ -117,6 +118,15 @@ pub enum Kind {
     Publication,
     Claim,
     List,
+}
+impl Kind {
+    /// The version of the wire format for this kind of file.
+    pub(crate) fn version(self) -> u32 {
+        match self {
+            Self::Claim => 2,
+            Self::Publication | Self::List => 1,
+        }
+    }
 }
 impl std::fmt::Display for Kind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -156,6 +166,8 @@ pub enum Record {
     },
     Node {},
     Opening {
+        /// The declaration's name in its shortest `ExportName` spelling.
+        name: String,
         address: Hex,
         info: Hex,
         decl: Declaration,
@@ -171,12 +183,20 @@ impl Record {
     pub fn header(kind: Kind, before: Hex, after: Hex) -> Self {
         Self::Header {
             format: "vlean".into(),
-            version: 1,
+            version: kind.version(),
             hash_version: h::HASH_VERSION,
             kind,
             before,
             after,
         }
+    }
+    /// The bytes of a proof record.
+    pub fn proof_bytes(&self) -> Result<Vec<u8>> {
+        let Self::Proof { codec, data } = self else {
+            bail!("expected a proof record");
+        };
+        ensure!(codec == CODEC, "unknown proof codec");
+        Ok(STANDARD.decode(data)?)
     }
     pub fn proof(bytes: &[u8]) -> Self {
         Self::Proof {

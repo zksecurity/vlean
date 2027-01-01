@@ -62,8 +62,8 @@ pub fn prove(
         .authenticate(&doc)
         .wrap_err_with(|| format!("authenticate {}", input.display()))?;
 
-    let scratch = Scratch::create(work)?;
-    let run = &scratch.0;
+    let scratch = Scratch::create(work, "rearrange")?;
+    let run = scratch.path();
     let lock = lock_run(run)?;
     publish(&run.join("input.proof"), |w| {
         Ok(w.write_all(doc.proof_bytes()?)?)
@@ -129,15 +129,19 @@ fn materialize(layout: &Layout, plan: &Plan, proof: &[u8]) -> Result<Document> {
 
 // Each worker only writes inside its own directory, even when --work-dir
 // contains inputs or is shared by concurrent commands.
-struct Scratch(PathBuf);
+pub(crate) struct Scratch(PathBuf);
 
 impl Scratch {
-    fn create(work: &Path) -> Result<Self> {
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
+    }
+
+    pub(crate) fn create(work: &Path, kind: &str) -> Result<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         fs::create_dir_all(work).wrap_err_with(|| format!("create work directory {work:?}"))?;
         loop {
             let id = NEXT.fetch_add(1, Ordering::Relaxed);
-            let run = work.join(format!("rearrange-{}-{id}", std::process::id()));
+            let run = work.join(format!("{kind}-{}-{id}", std::process::id()));
             match DirBuilder::new().mode(0o700).create(&run) {
                 Ok(()) => return Ok(Self(run)),
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
@@ -154,10 +158,38 @@ impl Drop for Scratch {
 }
 
 #[derive(Deserialize, Serialize)]
-enum WitnessItem {
+pub(crate) enum WitnessItem {
     Empty,
     Open { root: Hex, path: Vec<Step> },
     Branch,
+}
+
+impl WitnessItem {
+    /// Pass the items on in the form the join prover takes.
+    pub(crate) fn with_items<T>(
+        witness: &[Self],
+        run: impl FnOnce(&[vlean_prove::Item<'_>]) -> Result<T>,
+    ) -> Result<T> {
+        let paths = witness
+            .iter()
+            .filter_map(|item| match item {
+                Self::Open { path, .. } => Some(levels(path)),
+                _ => None,
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut paths = paths.iter();
+        let items = witness
+            .iter()
+            .map(|item| match item {
+                Self::Empty => vlean_prove::Item::Empty,
+                Self::Branch => vlean_prove::Item::Branch,
+                Self::Open { root, .. } => {
+                    vlean_prove::Item::Open(root.digest(), paths.next().unwrap())
+                }
+            })
+            .collect::<Vec<_>>();
+        run(&items)
+    }
 }
 
 impl From<&Item> for WitnessItem {
@@ -189,25 +221,9 @@ pub(crate) fn worker(run: &Path, timings: &Job) -> Result<bool> {
     let vk = first.proving_key().get_vk();
     let child = timings.measure("input_read", || proof(&vk, &run.join("input.proof")))?;
     let ctx = timings.measure("trace", || {
-        let paths = witness
-            .iter()
-            .filter_map(|item| match item {
-                WitnessItem::Open { path, .. } => Some(levels(path)),
-                _ => None,
-            })
-            .collect::<Result<Vec<_>>>()?;
-        let mut paths = paths.iter();
-        let items = witness
-            .iter()
-            .map(|item| match item {
-                WitnessItem::Empty => vlean_prove::Item::Empty,
-                WitnessItem::Branch => vlean_prove::Item::Branch,
-                WitnessItem::Open { root, .. } => {
-                    vlean_prove::Item::Open(root.digest(), paths.next().unwrap())
-                }
-            })
-            .collect::<Vec<_>>();
-        recursive.proving_ctx(&[child], Mode::Rearrange(&items))
+        WitnessItem::with_items(&witness, |items| {
+            recursive.proving_ctx(&[child], Mode::Rearrange(items))
+        })
     })?;
     let rearranged = timings.measure("prove", || recursive.prove_ctx(ctx))?;
     timings.measure("output_write", || {
@@ -252,7 +268,7 @@ mod tests {
     #[test]
     fn materializes_openings_and_interns_only_kept_axiom_sets() -> Result<()> {
         let temp = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
-        let scratch = Scratch::create(&temp)?;
+        let scratch = Scratch::create(&temp, "rearrange")?;
         let path = scratch.0.join("input.vlean");
         let removed = h::name_str(&h::name_anon(), "removed")?;
         let retained = h::name_str(&h::name_anon(), "retained")?;

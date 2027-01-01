@@ -560,7 +560,7 @@ impl<'a> Hasher<'a> {
                     (params, std::iter::once(*ty).chain(value).collect())
                 }
                 Unit::Quot(d) => (&d.level_params, vec![d.ty]),
-                Unit::Block(_) | Unit::Dropped(..) => continue,
+                Unit::Block(_) | Unit::Dropped(..) | Unit::Unproved(_) => continue,
             };
             terms.push(Terms {
                 params,
@@ -619,7 +619,7 @@ impl<'a> Hasher<'a> {
                     }
                     vh::quot_member(&package, kind, u, &ty)
                 }
-                Unit::Block(_) | Unit::Dropped(..) => continue,
+                Unit::Block(_) | Unit::Dropped(..) | Unit::Unproved(_) => continue,
             }
             .unwrap();
             self.addresses[first as usize].set(0, &info.address);

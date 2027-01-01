@@ -10,6 +10,10 @@ license.workspace = true
 name = "vlean"
 path = "src/main.rs"
 
+[features]
+# Seals claims whose proofs are in the clear, to test everything around the zero-knowledge proofs.
+clear-release = ["vlean-plan/clear-release"]
+
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }
 eyre.workspace = true

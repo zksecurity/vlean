@@ -933,18 +933,41 @@ fn selector_cases(dir: &Path, entry: &vlean_plan::Entry) -> Result<()> {
     assert!(invoke(dir, &args, 1)?.is_empty());
     assert_eq!(fs::read(dir.join("preserved"))?, b"original");
     let selector = format!("core={}", Hex::from(entry.core()?));
-    let stdout = invoke(
-        dir,
-        &[
+    let open = |publication, code| {
+        let args = [
             "open",
-            "ambiguous.vlean",
+            publication,
             &selector,
             "-o",
             "core.vclaim",
             "--json",
-        ],
-        0,
-    )?;
+        ];
+        invoke_output(dir, &args, code)
+    };
+    let (_, err) = open("ambiguous.vlean", 1)?;
+    assert!(
+        err.contains("its label \"same\" does not tell its name"),
+        "{err}"
+    );
+    let named = |name, code| {
+        let args = [
+            "open",
+            "ambiguous.vlean",
+            &selector,
+            "--name",
+            name,
+            "-o",
+            "named.vclaim",
+        ];
+        invoke_output(dir, &args, code)
+    };
+    assert!(named("another", 1)?.1.contains("does not tell its name"));
+    named(&entry.name, 0)?;
+    assert_eq!(
+        fs::read(dir.join("named.vclaim"))?,
+        fs::read(dir.join("useAxiom.vclaim"))?
+    );
+    let (stdout, _) = open("phase-a.vlean", 0)?;
     let expected =
         json!({"file":"core.vclaim","before":pub_rows[0]["before"],"after":pub_rows[0]["after"]});
     assert_eq!(serde_json::from_str::<Value>(&stdout)?, expected);
@@ -965,6 +988,7 @@ fn selector_cases(dir: &Path, entry: &vlean_plan::Entry) -> Result<()> {
         .clone();
     leaf["set"] = json!(0);
     set["id"] = json!(0);
+    leaf["name"] = json!(entry.name);
     let digest = vlean_hash::leaf(&entry.core()?);
     let mut header = pub_rows[0].clone();
     header["after"] = json!(Hex::from(vlean_hash::node(&digest, &digest)));
@@ -973,7 +997,13 @@ fn selector_cases(dir: &Path, entry: &vlean_plan::Entry) -> Result<()> {
     save_rows(&dir.join("repeated.vlean"), &duplicate)?;
     invoke(
         dir,
-        &["open", "repeated.vlean", "same", "-o", "repeated.vclaim"],
+        &[
+            "open",
+            "repeated.vlean",
+            &entry.name,
+            "-o",
+            "repeated.vclaim",
+        ],
         0,
     )?;
     assert_eq!(
@@ -1024,14 +1054,12 @@ fn selector_cases(dir: &Path, entry: &vlean_plan::Entry) -> Result<()> {
         }
     }
     save_rows(&dir.join("shadow.vlean"), &shadow)?;
-    invoke(
-        dir,
-        &["open", "shadow.vlean", "useAxiom", "-o", "shadow.vclaim"],
-        0,
-    )?;
-    assert_eq!(
-        fs::read(dir.join("shadow.vclaim"))?,
-        fs::read(dir.join("idProof.vclaim"))?
+    // The newest layer comes first, even where its label is false.
+    let args = ["open", "shadow.vlean", "useAxiom", "-o", "unused"];
+    let (_, err) = invoke_output(dir, &args, 1)?;
+    assert!(
+        err.contains("its label \"useAxiom\" does not tell its name"),
+        "{err}"
     );
     assert!(invoke_output(
         dir,
@@ -1717,6 +1745,44 @@ fn check_challenge(dir: PathBuf) -> Result<()> {
     Ok(())
 }
 
+/// The name in a declaration's preimages. A test can put another label on its leaf.
+fn declared_name([address, info]: &vlean_verify::wire::Declaration) -> Result<String> {
+    use vlean_hash as h;
+    let digest = match address.0 {
+        h::tag::ADDR_MEMBER => info.2[0],
+        h::tag::ADDR_QUOT => h::quotient::package().members[address.1[0] as usize]
+            .name
+            .into(),
+        _ => address.2[0],
+    };
+    let names = [
+        "assumed", "cheat", "Evil", "innocent", "other", "Bool.rec", "Nat.rec",
+    ];
+    let reserved = h::reserved::reserved_names().iter().map(|r| r.spelling);
+    let exported = [
+        "notInExport",
+        "baseP",
+        "baseProof",
+        "polyId",
+        "deltaId",
+        "idProof",
+        "useAxiom",
+    ];
+    names
+        .into_iter()
+        .chain(exported)
+        .chain(reserved)
+        .find(|name| {
+            let parts: Vec<_> = name
+                .split('.')
+                .map(|s| h::NamePart::Str(s.into()))
+                .collect();
+            h::name_digest(&parts).is_ok_and(|d| Hex::from(d) == digest)
+        })
+        .map(str::to_owned)
+        .ok_or_else(|| eyre::eyre!("no spelling for the forged name {digest}"))
+}
+
 fn conditional_opening(
     dir: &Path,
     name: &str,
@@ -1757,6 +1823,7 @@ fn conditional_opening(
         Record::header(Kind::Claim, root, root),
         set,
         Record::Opening {
+            name: declared_name(&decl)?,
             address,
             info,
             decl,
@@ -1866,7 +1933,7 @@ fn verification_compares_initial_addresses_and_infos_against_export() -> Result<
         let mut wrong_info = opening.clone();
         wrong_info[1].1[5] ^= 1;
         let mut wrong_name = opening.clone();
-        wrong_name[1].2[0] = vlean_hash::name_anon().into();
+        wrong_name[1].2[0] = vlean_hash::name_str(&vlean_hash::name_anon(), "other")?.into();
         for (label, wrong, same_address) in [
             ("Nat.rec", wrong_address, false),
             ("Nat.rec", wrong_info, true),

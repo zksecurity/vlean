@@ -171,7 +171,7 @@ impl<'a> Walker<'a> {
                     mentions.extend(r.rules.iter().map(|rule| (rule.ctor, HASHED)));
                 }
             }
-            Unit::Dropped(..) => {}
+            Unit::Dropped(..) | Unit::Unproved(_) => {}
         }
         let size = self.exprs.list.len() as u64;
         self.exprs.clear();
@@ -304,7 +304,7 @@ impl Tables {
                         })
                     })
             }
-            Unit::Quot(_) | Unit::Dropped(..) => None,
+            Unit::Quot(_) | Unit::Dropped(..) | Unit::Unproved(_) => None,
         };
         found.expect("a declaration without an address has an unresolved name")
     }
@@ -424,6 +424,11 @@ impl Import {
                     *self.skipped.unsafe_or_partial.entry(counter).or_default() += 1;
                     continue;
                 }
+                Unit::Unproved(name) => {
+                    let reason = "the export leaves out the proof".into();
+                    self.skipped.units.push((vec![*name], reason));
+                    continue;
+                }
                 Unit::Simple { name, params, .. } => (*name, params),
                 Unit::Quot(d) => (d.name, &d.level_params),
                 Unit::Block(d) => {
@@ -494,6 +499,17 @@ impl Import {
                     needs.push(job_of[d as usize]);
                 }
             }
+            if let Unit::Simple {
+                axioms: Some(names),
+                ..
+            } = unit
+            {
+                // The initial tree fixes this set. The statement's constants add nothing to it.
+                let mut set: Vec<_> = names.iter().map(|&n| decl_of[n as usize]).collect();
+                set.sort_unstable();
+                assert!(set.last() != Some(&NONE), "axiom declared after its use");
+                axioms = sets.intern(set);
+            }
             deps.sort_unstable();
             deps.shrink_to_fit();
             let job = jobs.len() as u32;
@@ -540,7 +556,7 @@ impl Import {
                         size: terms.size,
                     });
                 }
-                Unit::Dropped(..) => unreachable!(),
+                Unit::Dropped(..) | Unit::Unproved(_) => unreachable!(),
             }
             dependencies.push(&mut needs);
             jobs.push(Job { unit, first });

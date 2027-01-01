@@ -958,7 +958,7 @@ impl<'a> Materializer<'a> {
         let kind = match c.kind {
             ConstKind::Axiom => c::SlotKind::Axiom,
             ConstKind::Def { .. } => c::SlotKind::Definition,
-            ConstKind::Thm { .. } => c::SlotKind::Theorem,
+            ConstKind::Thm { .. } | ConstKind::ReplacedThm => c::SlotKind::Theorem,
             ConstKind::Opaque { .. } => c::SlotKind::Opaque,
             ConstKind::Induct { .. } => c::SlotKind::Inductive,
             ConstKind::Ctor { .. } => c::SlotKind::Constructor,
@@ -1495,7 +1495,7 @@ fn interface_hashes(
     let both = match &c.kind {
         ConstKind::Axiom => h::axiom(u, &name, &ty)?,
         ConstKind::Def { .. } => h::definition(u, &name, &ty, &value.unwrap())?,
-        ConstKind::Thm { .. } => h::theorem(u, &name, &ty)?,
+        ConstKind::Thm { .. } | ConstKind::ReplacedThm => h::theorem(u, &name, &ty)?,
         ConstKind::Opaque { .. } => h::opaque(u, &name, &ty, &value.unwrap())?,
         ConstKind::Quot(k) => {
             let index = k.slot_kind().quotient_index().unwrap();

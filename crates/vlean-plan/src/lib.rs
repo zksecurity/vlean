@@ -1,9 +1,12 @@
 //! Untrusted planning, from admission-unit measurements to checked proof boundaries.
+pub mod attach;
+mod base;
 pub mod cut;
 pub mod pieces;
 pub mod pipeline;
 pub mod publication;
 pub mod rearrange;
+pub mod seal;
 mod select;
 mod timing;
 pub mod tree;
@@ -628,6 +631,7 @@ mod tests {
             let tree = match token {
                 Token::Empty => Tree::Tip(h::empty()),
                 Token::Entry(e) => Tree::Tip(leaf(e)),
+                Token::Pruned(root) => Tree::Tip(h::from_u32s(*root)),
                 Token::Subtree(root) => {
                     let t = expansions.iter().find(|t| t.root == *root).unwrap();
                     let tree = before_tree(&t.tree, &[]);

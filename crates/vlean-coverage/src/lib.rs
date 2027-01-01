@@ -102,7 +102,7 @@ impl Scan {
             let kind = match cs[0].kind {
                 ConstKind::Axiom => "axiom",
                 ConstKind::Def { .. } => "definition",
-                ConstKind::Thm { .. } => "theorem",
+                ConstKind::Thm { .. } | ConstKind::ReplacedThm => "theorem",
                 ConstKind::Quot(_) => "quotient",
                 ConstKind::Opaque { .. } => "opaque",
                 _ => "inductive-block",

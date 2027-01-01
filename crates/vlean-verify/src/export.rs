@@ -1,11 +1,14 @@
 //! Consumer-side interpretation of kernel exports. Statement addresses are independent
 //! of proof terms. Only the axiom-bound calculation follows proof dependencies.
 mod hash;
+mod numeral;
+mod omitted;
 mod terms;
 use crate::wire::{interface, Declaration, Hex, Preimage};
 use eyre::{bail, ensure, eyre, OptionExt, Result, WrapErr};
 use hash::Missing;
 pub use hash::{DeclarationHash, ExportName};
+pub use omitted::OmittedTheorem;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::{
     collections::{HashMap, HashSet},
@@ -34,8 +37,6 @@ impl Decl {
 struct DeclRow {
     record: DeclRecord,
     line: usize,
-    /// A theorem without its proof. The record then repeats the type as the value.
-    proof_omitted: bool,
 }
 
 /// The validated rows of an export. Every reference points to an earlier row.
@@ -47,24 +48,6 @@ pub struct Export {
     declarations: Vec<DeclRow>,
     by_name: HashMap<Digest, Decl>,
     display_names: HashMap<String, Vec<Digest>>,
-}
-
-/// Decode a row and tell whether it is a theorem without its proof.
-fn parse_row(line: &str) -> Result<(Record, bool)> {
-    let error = match vlean_export::parse_line(line) {
-        Ok(record) => return Ok((record, false)),
-        Err(error) => error,
-    };
-    // A statement-only export can omit the existential theorem witness. Intake
-    // checks the record with its type in that position; the resolver keeps the
-    // witness absent, so the theorem's axioms stay unknown.
-    match vlean_export::parse_record(line) {
-        Ok(("thm", mut row)) if row["thm"].get("value").is_none() => {
-            row["thm"]["value"] = row["thm"]["type"].clone();
-            Ok((Record::from_row(&row)?, true))
-        }
-        _ => Err(error),
-    }
 }
 
 impl Export {
@@ -79,7 +62,7 @@ impl Export {
                 continue;
             }
             (|| -> Result<()> {
-                let (record, proof_omitted) = parse_row(&line)?;
+                let record = vlean_export::parse_line(&line)?;
                 if let Record::Meta(meta) = &record {
                     ensure!(
                         meta["format"]["version"] == "3.1.0",
@@ -116,11 +99,14 @@ impl Export {
                         s.expressions.insert(id, expr);
                     }
                     Record::Decl(record) => {
+                        ensure!(
+                            !matches!(&*record, DeclRecord::Thm(d) if d.axioms.is_some()),
+                            "unexpected thm field axioms"
+                        );
                         s.declare(&record, recursor_indices)?;
                         s.declarations.push(DeclRow {
                             record: *record,
                             line: line_num + 1,
-                            proof_omitted,
                         });
                     }
                 }

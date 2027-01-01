@@ -13,6 +13,7 @@ vlean-hash = { path = "../vlean-hash" }
 vlean-circuit = { path = "../vlean-circuit" }
 vlean-link = { path = "../vlean-link" }
 vlean-join = { path = "../vlean-join" }
+vlean-z0 = { path = "../vlean-z0" }
 openvm-stark-backend = { workspace = true, features = ["parallel"] }
 openvm-stark-sdk = { workspace = true, features = ["cpu-backend", "parallel"] }
 openvm-cpu-backend = { workspace = true, features = ["parallel"] }
@@ -22,3 +23,8 @@ p3-field.workspace = true
 p3-matrix.workspace = true
 eyre.workspace = true
 rustc-hash.workspace = true
+
+[dev-dependencies]
+vlean-verify = { path = "../vlean-verify" }
+serde.workspace = true
+serde_json.workspace = true

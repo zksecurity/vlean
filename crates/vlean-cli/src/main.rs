@@ -93,6 +93,35 @@ For Init, run these commands from the VLean repository root.
         #[arg(long, value_name = "DIR")]
         work_dir: Option<PathBuf>,
     },
+    /// Put the theorems of claims next to a library, to prove more on top of both.
+    ///
+    /// A theorem whose proof was replaced by a claim appears in the export without a proof. Attach the claims that prove such theorems, then use the result as the initial publication of vlean prove.
+    ///
+    /// Theorems of claims from vlean open become a part of the publication. Those of claims from vlean seal are assumed by it, and what is proved on top has to be sealed together with these claims.
+    ///
+    /// The library must be proved from the empty tree. Exit 0 on publication, 1 on failed checks or a theorem that the export proves, 2 for bad arguments, unreadable input or unusable output.
+    #[command(
+        after_help = "Example: vlean attach Mathlib.vlean --take helper.vclaim 0 --export new.ndjson -o base.vlean"
+    )]
+    Attach {
+        /// Publication of the library.
+        library: PathBuf,
+        /// Take these theorems of a claim, by their positions in it from 0, with commas between them. Repeatable.
+        #[arg(long, required = true, num_args = 2, value_names = ["CLAIM", "POSITIONS"])]
+        take: Vec<std::ffi::OsString>,
+        /// Kernel export that leaves out the replaced proofs.
+        #[arg(long, value_name = "FILE")]
+        export: PathBuf,
+        /// Atomically write the publication here.
+        #[arg(short = 'o', long, value_name = "PUB")]
+        output: PathBuf,
+        /// Search this file for a referenced base before searching siblings. Repeatable.
+        #[arg(long, value_name = "FILE")]
+        base: Vec<PathBuf>,
+        /// Temporary files go here (default PUB.work).
+        #[arg(long, value_name = "DIR")]
+        work_dir: Option<PathBuf>,
+    },
     /// Extract a claim for selected declarations in a publication.
     ///
     /// Select by display name, address or core. Exit 0 on success, 1 on rejection, 2 for bad invocation or unavailable inputs.
@@ -104,12 +133,47 @@ For Init, run these commands from the VLean repository root.
         /// Display name, address=H or core=H (64 lowercase hex digits).
         #[arg(required=true,num_args=1..,value_name="SELECTOR")]
         selectors: Vec<wire::Selector>,
+        /// Exact name of a selected declaration whose label does not tell it. Repeatable. Quote string components that contain dots or only digits, as in A.«b.c».«1».
+        #[arg(long = "name", value_name = "NAME")]
+        names: Vec<vlean_verify::ExportName>,
         /// Write the claim atomically to this file.
         #[arg(short = 'o', long, value_name = "CLAIM")]
         output: PathBuf,
         /// Search this file for a referenced base before searching siblings. Repeatable.
         #[arg(long, value_name = "FILE")]
         base: Vec<PathBuf>,
+    },
+    /// Make a claim that states selected theorems and the axioms they may use.
+    ///
+    /// Besides the statements and the permitted axioms the claim has a proof, and it depends on the build what that hides. If the publication rests on theorems of other sealed claims, it contains these claims too, and shows which of their theorems it uses. Exit 0 on success, 1 on rejection, 2 for bad invocation or unavailable inputs.
+    #[command(
+        after_help = format!("{}\n\nExample: vlean seal closed.vlean mainTheorem --axioms propext,Classical.choice,Quot.sound -o theorem.vclaim", vlean_plan::seal::NOTICE)
+    )]
+    Seal {
+        /// Publication containing the proof and newest declaration layer.
+        #[arg(value_name = "PUB")]
+        publication: PathBuf,
+        /// Display name, address=H or core=H (64 lowercase hex digits).
+        #[arg(required=true,num_args=1..,value_name="SELECTOR")]
+        selectors: Vec<wire::Selector>,
+        /// Exact name of a selected theorem whose label does not tell it. Repeatable.
+        #[arg(long = "name", value_name = "NAME")]
+        names: Vec<vlean_verify::ExportName>,
+        /// Axioms that the claim permits, whether the proofs use them or not: some of propext, Classical.choice and Quot.sound with commas between them, or none.
+        #[arg(long, value_name = "AXIOMS")]
+        axioms: vlean_verify::bundle::AxiomSet,
+        /// Sealed claim of theorems that the publication assumes. Repeatable.
+        #[arg(long = "with", value_name = "CLAIM")]
+        claims: Vec<PathBuf>,
+        /// Write the claim atomically to this file.
+        #[arg(short = 'o', long, value_name = "CLAIM")]
+        output: PathBuf,
+        /// Search this file for a referenced base before searching siblings. Repeatable.
+        #[arg(long, value_name = "FILE")]
+        base: Vec<PathBuf>,
+        /// Temporary files go here (default CLAIM.work).
+        #[arg(long, value_name = "DIR")]
+        work_dir: Option<PathBuf>,
     },
     /// Compute a declaration address from an export or Lake module.
     ///
@@ -241,6 +305,21 @@ fn inputs<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
     }
     Ok(())
 }
+/// The values of `--take`, which come in pairs.
+fn takes(values: &[std::ffi::OsString]) -> Result<Vec<vlean_plan::attach::Take>> {
+    let pair = |[claim, positions]: &[std::ffi::OsString; 2]| {
+        let position = |s: &str| {
+            s.parse()
+                .wrap_err_with(|| format!("expected positions from 0 in --take, found {s:?}"))
+        };
+        let positions = positions.to_string_lossy();
+        Ok(vlean_plan::attach::Take {
+            claim: claim.into(),
+            positions: positions.split(',').map(position).collect::<Result<_>>()?,
+        })
+    };
+    values.as_chunks().0.iter().map(pair).collect()
+}
 fn main() -> ExitCode {
     let cli = Cli::parse();
     if matches!(cli.command, Command::Plan(_) | Command::Prove { .. }) {
@@ -277,6 +356,36 @@ fn main() -> ExitCode {
             ..
         } => {
             let paths = [first, second].into_iter().chain(base);
+            (
+                inputs(paths.clone())
+                    .and_then(|_| wire::distinct_output(output, paths.map(PathBuf::as_path))),
+                false,
+            )
+        }
+        Command::Attach {
+            library,
+            take,
+            export,
+            output,
+            base,
+            ..
+        } => {
+            let result = takes(take).and_then(|takes| {
+                let claims = takes.iter().map(|take| &take.claim);
+                let paths = [library, export].into_iter().chain(claims).chain(base);
+                inputs(paths.clone())?;
+                wire::distinct_output(output, paths.map(PathBuf::as_path))
+            });
+            (result, false)
+        }
+        Command::Seal {
+            publication,
+            claims,
+            base,
+            output,
+            ..
+        } => {
+            let paths = std::iter::once(publication).chain(claims).chain(base);
             (
                 inputs(paths.clone())
                     .and_then(|_| wire::distinct_output(output, paths.map(PathBuf::as_path))),
@@ -446,6 +555,7 @@ fn check_output(output: &Path) -> Result<()> {
 }
 fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
     if let Command::Open { output, .. }
+    | Command::Seal { output, .. }
     | Command::Prove { output, .. }
     | Command::Aggregate { output, .. } = &cli.command
     {
@@ -501,6 +611,70 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
                 &output,
                 cli.json,
             )?;
+        }
+        Command::Attach {
+            library,
+            take,
+            export,
+            output,
+            base,
+            work_dir,
+        } => {
+            let work = work_dir.unwrap_or_else(|| {
+                let mut path = output.as_os_str().to_owned();
+                path.push(".work");
+                path.into()
+            });
+            written(
+                vlean_plan::attach::attach(
+                    &library,
+                    &takes(&take)?,
+                    &export,
+                    &base,
+                    &work,
+                    &output,
+                )?,
+                &output,
+                cli.json,
+            )?;
+        }
+        Command::Seal {
+            publication,
+            selectors,
+            names,
+            axioms,
+            claims,
+            output,
+            base,
+            work_dir,
+        } => {
+            let work = work_dir.unwrap_or_else(|| {
+                let mut path = output.as_os_str().to_owned();
+                path.push(".work");
+                path.into()
+            });
+            let bundle = vlean_plan::seal::seal(&vlean_plan::seal::Request {
+                publication: &publication,
+                selectors: &selectors,
+                names: &names,
+                permitted: axioms,
+                claims: &claims,
+                bases: &base,
+                work: &work,
+                output: &output,
+            })?;
+            let text = bundle.write();
+            wire::save(&output, |mut file| {
+                Ok(std::io::Write::write_all(&mut file, text.as_bytes())?)
+            })?;
+            if cli.json {
+                println!(
+                    "{}",
+                    serde_json::json!({"file": output, "nodes": bundle.nodes().len()})
+                );
+            } else {
+                println!("{}", output.display());
+            }
         }
         Command::Plan(p) => planning(p, None, false, cli.json)?,
         Command::Inspect(args) => args.run(cli.json)?,
@@ -568,10 +742,12 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
         Command::Open {
             publication,
             selectors,
+            names,
             output,
             base,
         } => {
-            let doc = wire::open_for_output(&publication, &selectors, &base, Some(&output))?;
+            let doc =
+                wire::open_for_output(&publication, &selectors, &names, &base, Some(&output))?;
             written(doc, &output, cli.json)?;
         }
         Command::Verify {
@@ -712,6 +888,12 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
                 "Wrote pinned plan to {}",
                 work.join("after.vlist").display()
             );
+            if let Some(initial) = &p.initial {
+                println!(
+                    "It refers to {}. Pass that file and its bases with --base when you use the plan.",
+                    initial.display()
+                );
+            }
         } else {
             println!("Exclusions prevent writing after.vlist");
         }

@@ -1,14 +1,15 @@
-//! Version 1 JSON Lines publications, claims and assumption lists.
+//! JSON Lines publications, claims and assumption lists.
 mod types;
 pub use types::*;
 mod layers;
 mod unique;
+use crate::ExportName;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use eyre::{bail, ensure, OptionExt, Result, WrapErr};
 pub use layers::{
-    expanded_list, expanded_list_for_output, open, open_for_output, protect_bases, verify,
-    AxiomPolicy, DisallowedAxiom, Initial, InitialRequired, MissingAddress, Options, Premise,
-    Selector, UnresolvedInitial, UnresolvedInitialEntry, Verdict,
+    expanded_list, expanded_list_for_output, is_bundle, open, open_for_output, resolve,
+    search_layers, verify, AxiomPolicy, DisallowedAxiom, Initial, InitialRequired, MissingAddress,
+    Options, Premise, Selector, UnresolvedInitial, UnresolvedInitialEntry, Verdict,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -176,7 +177,7 @@ impl Document {
         Self::parse(&mut input)
     }
     /// Read the layout, checking proof framing without materializing backend proof bytes.
-    fn read_initial(mut input: impl BufRead + Seek) -> Result<Self> {
+    pub fn read_layout(mut input: impl BufRead + Seek) -> Result<Self> {
         const PREFIX: &[u8] = br#"{"k":"proof","codec":"openvm-stark-v1","data":""#;
         let mut records = Vec::new();
         let mut line = String::new();
@@ -266,26 +267,17 @@ impl Document {
                 records.len() + 1
             );
             let record = Self::parse_record(&line, records.len() + 1)?;
+            if records.is_empty() {
+                // Records of another version need not parse.
+                check_header(&record)?;
+            }
             records.push(record)
         }
         Self::from_records(records)
     }
     pub fn from_records(records: Vec<Record>) -> Result<Self> {
-        let Some(Record::Header {
-            format,
-            version: 1,
-            hash_version: h::HASH_VERSION,
-            kind,
-            before,
-            after,
-        }) = records.first()
-        else {
-            bail!("line 1: missing or unsupported vlean header")
-        };
-        ensure!(
-            format == "vlean",
-            "line 1: expected vlean format, found {format:?}"
-        );
+        let header = records.first().ok_or_eyre(UNSUPPORTED_HEADER)?;
+        let (kind, before, after) = &check_header(header)?;
         let (mut layout, mut stack) = (Layout::default(), Vec::new());
         let mut proof = None;
         let mut sets = vec![];
@@ -341,7 +333,7 @@ impl Document {
                     Record::Empty {} if *kind != Kind::Claim => {
                         stack.push(layout.push(Hex::empty()))
                     }
-                    Record::Base { root } if *kind == Kind::Publication => {
+                    Record::Base { root } if *kind != Kind::Claim => {
                         ensure!(
                             *root != Hex::empty() && layout.base.is_none(),
                             "invalid base {root}: expected a single nonempty base"
@@ -423,7 +415,42 @@ impl Document {
         Self::read(BufReader::new(open_input(path)?))
             .wrap_err_with(|| format!("read {}", path.display()))
     }
-    fn axioms(&self, id: usize) -> &[Hex] {
+    /// The openings of a claim.
+    pub fn openings(&self) -> impl Iterator<Item = Opened<'_>> {
+        self.records.iter().filter_map(|record| {
+            let Record::Opening {
+                address,
+                info,
+                decl,
+                set,
+                path,
+                ..
+            } = record
+            else {
+                return None;
+            };
+            let axioms = self.axioms(*set);
+            let digests: Vec<_> = axioms.iter().map(|axiom| axiom.digest()).collect();
+            let set = h::axiom_set(&digests).expect("validated axiom set");
+            Some(Opened {
+                address: *address,
+                info: *info,
+                core: h::core(&address.digest(), &info.digest(), &set).into(),
+                decl,
+                axioms,
+                path,
+            })
+        })
+    }
+    /// The layout of a publication or list as a list from the empty tree.
+    pub fn into_list(self) -> Result<Self> {
+        let mut records = self.records;
+        records[0] = Record::header(Kind::List, Hex::empty(), self.after);
+        records.retain(|record| !matches!(record, Record::Proof { .. }));
+        Self::from_records(records)
+    }
+    /// The axioms of a set by its position.
+    pub fn axioms(&self, id: usize) -> &[Hex] {
         let Record::Set { axioms, .. } = &self.records[self.sets[id]] else {
             unreachable!()
         };
@@ -438,33 +465,64 @@ impl Document {
         Ok(())
     }
     pub fn save(&self, path: &Path) -> Result<()> {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        loop {
-            let tmp = path.with_file_name(format!(
-                ".vlean-{}-{}.tmp",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            if tmp == path {
-                continue;
-            }
-            let file = match fs::File::create_new(&tmp) {
-                Ok(f) => f,
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(e).wrap_err_with(|| format!("write {}", path.display())),
-            };
-            let result = self
-                .write(std::io::BufWriter::new(&file))
-                .and_then(|_| Ok(file.sync_all()?))
-                .and_then(|_| Ok(fs::rename(&tmp, path)?));
-            if result.is_err() {
-                let _ = fs::remove_file(tmp);
-            }
-            return result.wrap_err_with(|| format!("write {}", path.display()));
-        }
+        save(path, |file| self.write(std::io::BufWriter::new(file)))
     }
 }
+
+/// Write a file at once, in place of an existing one.
+pub fn save(path: &Path, write: impl FnOnce(&fs::File) -> Result<()>) -> Result<()> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    loop {
+        let tmp = path.with_file_name(format!(
+            ".vlean-{}-{}.tmp",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        if tmp == path {
+            continue;
+        }
+        let file = match fs::File::create_new(&tmp) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e).wrap_err_with(|| format!("write {}", path.display())),
+        };
+        let result = write(&file)
+            .and_then(|_| Ok(file.sync_all()?))
+            .and_then(|_| Ok(fs::rename(&tmp, path)?));
+        if result.is_err() {
+            let _ = fs::remove_file(tmp);
+        }
+        return result.wrap_err_with(|| format!("write {}", path.display()));
+    }
+}
+const UNSUPPORTED_HEADER: &str = "line 1: missing or unsupported vlean header";
+
+/// The kind and roots of a file in a format this reader knows.
+fn check_header(record: &Record) -> Result<(Kind, Hex, Hex)> {
+    let Record::Header {
+        format,
+        version,
+        hash_version: h::HASH_VERSION,
+        kind,
+        before,
+        after,
+    } = record
+    else {
+        bail!(UNSUPPORTED_HEADER)
+    };
+    ensure!(
+        format == "vlean",
+        "line 1: expected vlean format, found {format:?}"
+    );
+    ensure!(
+        (*kind, *version) != (Kind::Claim, 1),
+        "line 1: this claim does not name its theorems; open it again from its publication"
+    );
+    ensure!(*version == kind.version(), UNSUPPORTED_HEADER);
+    Ok((*kind, *before, *after))
+}
+
 fn check_entry(
     rec: &Record,
     decl: &Declaration,
@@ -477,7 +535,12 @@ fn check_entry(
         interface(decl)? == (address, info),
         "declaration preimage mismatch"
     );
-    if let Record::Opening { path, .. } = rec {
+    if let Record::Opening { name, path, .. } = rec {
+        ensure!(
+            name.parse::<ExportName>()
+                .is_ok_and(|n| n.shortest() == Some(name) && n.digest() == declaration_name(decl)),
+            "opening name {name:?} differs from the declaration's"
+        );
         let mut value = h::leaf(&core);
         for &(dir, s) in path {
             value = match dir {
@@ -489,6 +552,16 @@ fn check_entry(
         ensure!(value == after.digest(), "opening root mismatch");
     }
     Ok(())
+}
+
+/// One opened leaf of a claim, with its path from the leaf up.
+pub struct Opened<'a> {
+    pub address: Hex,
+    pub info: Hex,
+    pub core: Hex,
+    pub decl: &'a Declaration,
+    pub axioms: &'a [Hex],
+    pub path: &'a [PathStep],
 }
 
 #[cfg(test)]

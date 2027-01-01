@@ -46,12 +46,13 @@ fn lines(kind: &str) -> Vec<Value> {
         json!({"k":"leaf","address":a,"info":i,"decl":[[48,[0],[n,t]],[64,[0],[t]]],"set":0});
     if kind == "claim" {
         leaf["k"] = json!("opening");
+        leaf["name"] = json!("baseP");
         leaf["path"] = json!([])
     } else {
         leaf["name"] = json!("baseP")
     }
     let mut rows = vec![
-        json!({"k":"header","format":"vlean","version":1,"hash_version":h::HASH_VERSION,"kind":kind,"before":e,"after":l}),
+        json!({"k":"header","format":"vlean","version":if kind == "claim" { 2 } else { 1 },"hash_version":h::HASH_VERSION,"kind":kind,"before":e,"after":l}),
         json!({"k":"set","id":0,"axioms":[a]}),
         leaf,
     ];
@@ -107,6 +108,32 @@ fn layout_whitespace_and_field_order_are_free() -> Result<()> {
     assert_ne!(canonical, input.as_bytes());
     assert_eq!(Document::read(&canonical[..])?.after, doc.after);
     Ok(())
+}
+
+#[test]
+fn an_opening_states_the_name_in_its_preimage() {
+    for name in [
+        "«baseP»",
+        "basep",
+        "baseP.1",
+        "«baseP",
+        "",
+        "«base«P»",
+        &"9".repeat(1 << 20),
+    ] {
+        let mut rows = lines("claim");
+        rows[2]["name"] = json!(name);
+        let error = Document::read(encode(&rows).as_bytes()).err().unwrap();
+        assert!(
+            format!("{error:#}").contains("differs from the declaration's"),
+            "{error:#}"
+        );
+    }
+    let mut old = lines("claim");
+    old[0]["version"] = json!(1);
+    old[2].as_object_mut().unwrap().remove("name");
+    let error = Document::read(encode(&old).as_bytes()).err().unwrap();
+    assert!(error.to_string().contains("open it again"), "{error:#}");
 }
 
 #[test]
@@ -296,7 +323,7 @@ fn initial_publication_checks_framing_without_decoding_backend_proofs() -> Resul
         ("", false),
     ] {
         let input = std::io::Cursor::new(format!("{first}{tail}"));
-        assert_eq!(Document::read_initial(input).is_ok(), valid);
+        assert_eq!(Document::read_layout(input).is_ok(), valid);
     }
     Ok(())
 }

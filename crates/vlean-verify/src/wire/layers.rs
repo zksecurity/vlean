@@ -1,41 +1,32 @@
 use super::*;
-use crate::{Export, Verifier};
+use crate::{bundle::Bundle, Export, Verifier};
 use openvm_stark_backend::proof::Proof;
 use serde::{Deserialize, Serialize};
-use std::{io::Seek, path::PathBuf};
+use std::{io::Read, path::PathBuf};
 
+/// Find the publication or list that ends at `wanted` among `bases` and the siblings of `from`.
 /// Only inspect a candidate's header until its kind and root match.
-fn resolve(
+pub fn resolve<T>(
     from: &Path,
     wanted: Hex,
     bases: &[PathBuf],
-    layout_only: bool,
     warned: &mut HashSet<PathBuf>,
-) -> Result<(PathBuf, Document)> {
+    load: impl Fn(&Path) -> Result<T>,
+) -> Result<(PathBuf, T)> {
     let parent = from
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let candidate = |p: &Path| -> Result<Option<Document>> {
-        let mut r = BufReader::new(open_input(p)?);
+    let candidate = |p: &Path| -> Result<Option<T>> {
         #[derive(Deserialize)]
         struct HeaderHint {
             kind: Kind,
             after: Hex,
         }
-        let header = HeaderHint::deserialize(&mut serde_json::Deserializer::from_reader(&mut r))?;
+        let r = BufReader::new(open_input(p)?);
+        let header = HeaderHint::deserialize(&mut serde_json::Deserializer::from_reader(r))?;
         if matches!(header,HeaderHint{kind:Kind::Publication|Kind::List,after} if after==wanted) {
-            r.rewind()?;
-            let doc = if layout_only {
-                Document::read_initial(r)?
-            } else {
-                Document::read(r)?
-            };
-            ensure!(
-                doc.after == wanted && doc.kind != Kind::Claim,
-                "base root or kind mismatch"
-            );
-            return Ok(Some(doc));
+            return load(p).map(Some);
         }
         Ok(None)
     };
@@ -104,7 +95,20 @@ impl<'a> LayerChain<'a> {
         };
         let root = d.layout.nodes[id].hash;
         ensure!(self.seen.insert(root), "cyclic base {root}");
-        let resolved = resolve(path, root, self.bases, self.layout_only, &mut self.warned)?;
+        let layout_only = self.layout_only;
+        let resolved = resolve(path, root, self.bases, &mut self.warned, |path| {
+            let input = BufReader::new(open_input(path)?);
+            let doc = if layout_only {
+                Document::read_layout(input)?
+            } else {
+                Document::read(input)?
+            };
+            ensure!(
+                doc.after == root && doc.kind != Kind::Claim,
+                "base root or kind mismatch"
+            );
+            Ok(doc)
+        })?;
         if let Some(output) = self.output {
             distinct_output(output, std::iter::once(resolved.0.as_path()))?;
         }
@@ -136,19 +140,6 @@ impl<'a> LayerChain<'a> {
         Ok(())
     }
 }
-/// Resolve the retained layouts before a publication replaces an existing file.
-pub fn protect_bases(
-    path: &Path,
-    doc: Document,
-    bases: &[PathBuf],
-    output: &Path,
-) -> Result<Document> {
-    let mut chain = LayerChain::new(path, doc, bases);
-    chain.layout_only = true;
-    chain.output = Some(output);
-    while chain.extend()? {}
-    Ok(chain.layers.swap_remove(0).1)
-}
 /// Expand all occurrences into an explicit postorder list, preserving implicit list joins.
 pub fn expanded_list(path: &Path, bases: &[PathBuf]) -> Result<Document> {
     expanded_list_for_output(path, bases, None)
@@ -158,7 +149,7 @@ pub fn expanded_list_for_output(
     bases: &[PathBuf],
     output: Option<&Path>,
 ) -> Result<Document> {
-    let doc = Document::read_initial(BufReader::new(open_input(path)?))
+    let doc = Document::read_layout(BufReader::new(open_input(path)?))
         .wrap_err_with(|| format!("read {path:?}"))?;
     let mut records = vec![Record::header(Kind::List, Hex::empty(), doc.after)];
     let mut sets = Sets::default();
@@ -226,12 +217,35 @@ impl std::str::FromStr for Selector {
         })
     }
 }
-pub fn open(publication: &Path, selectors: &[Selector], bases: &[PathBuf]) -> Result<Document> {
-    open_for_output(publication, selectors, bases, None)
+/// Give the layouts of a publication or list and of the bases below it to `visit`, from the newest
+/// one down, until it finds something. No file that is read may be the `output`.
+pub fn search_layers<T>(
+    path: &Path,
+    bases: &[PathBuf],
+    output: &Path,
+    mut visit: impl FnMut(&Document) -> Option<T>,
+) -> Result<Option<T>> {
+    distinct_output(output, std::iter::once(path))?;
+    let doc = Document::read_layout(BufReader::new(open_input(path)?))
+        .wrap_err_with(|| format!("read {}", path.display()))?;
+    let mut chain = LayerChain::new(path, doc, bases);
+    chain.layout_only = true;
+    chain.output = Some(output);
+    loop {
+        let found = chain.layers.last().and_then(|(_, layer)| visit(layer));
+        if found.is_some() || !chain.extend()? {
+            return Ok(found);
+        }
+    }
 }
+pub fn open(publication: &Path, selectors: &[Selector], bases: &[PathBuf]) -> Result<Document> {
+    open_for_output(publication, selectors, &[], bases, None)
+}
+/// `names` are names of selected declarations, for those that cannot be told from their labels.
 pub fn open_for_output(
     publication: &Path,
     selectors: &[Selector],
+    names: &[ExportName],
     bases: &[PathBuf],
     output: Option<&Path>,
 ) -> Result<Document> {
@@ -272,21 +286,32 @@ pub fn open_for_output(
             }
             if let Some((idx, node, _)) = found {
                 let Record::Leaf {
+                    name,
                     address,
                     info,
                     decl,
                     set,
-                    ..
                 } = &d.records[idx]
                 else {
                     unreachable!()
                 };
+                let digest = declaration_name(decl);
+                let given = names.iter().find(|n| n.digest() == digest).cloned();
+                let known = given
+                    .or_else(|| ExportName::from_display(name, digest))
+                    .ok_or_else(|| {
+                        eyre::eyre!("cannot open {selector}: its label {name:?} does not tell its name; give the name with --name")
+                    })?;
+                let name = known.shortest().ok_or_else(|| {
+                    eyre::eyre!("cannot open {selector}: a claim has no spelling for the guillemets in {:?}", known.spelling())
+                })?;
                 let mut path = d.layout.path(node);
                 for (_, ancestor) in layers.layers[..i].iter().rev() {
                     path.extend(ancestor.layout.path(ancestor.layout.base.unwrap()))
                 }
                 let set = sets.intern(d.axioms(*set), &mut records);
                 records.push(Record::Opening {
+                    name: name.to_owned(),
                     address: *address,
                     info: *info,
                     decl: decl.clone(),
@@ -413,15 +438,20 @@ pub struct Verdict {
 }
 
 impl Verifier {
+    /// All keys that this verifier accepts proofs with, for a consumer that pins them.
+    pub fn key_bytes(&self) -> Result<Vec<u8>> {
+        self.keys.to_bytes()
+    }
     pub fn authenticate(&self, doc: &Document) -> Result<()> {
-        let bytes = doc.proof.as_deref().ok_or_eyre("missing proof")?;
+        self.authenticate_roots(doc.before, doc.after, doc.proof_bytes()?)
+    }
+    pub fn authenticate_roots(&self, before: Hex, after: Hex, bytes: &[u8]) -> Result<()> {
         let vk = self.keys.first();
         let proof = Proof::<vlean_circuit::SC>::decode_from_bytes_using_vk(&vk.inner, bytes)?;
         if let Some(pair) = proof.public_values.get(1).filter(|v| v.len() == 16) {
-            for (side, limbs, want) in [
-                ("before", &pair[..8], doc.before),
-                ("after", &pair[8..], doc.after),
-            ] {
+            for (side, limbs, want) in
+                [("before", &pair[..8], before), ("after", &pair[8..], after)]
+            {
                 let found = Hex::from(<h::Digest>::try_from(limbs).unwrap());
                 ensure!(
                     found == want,
@@ -429,12 +459,7 @@ impl Verifier {
                 );
             }
         }
-        vlean_join::verify_claimed_roots(
-            &self.keys,
-            &proof,
-            doc.before.digest(),
-            doc.after.digest(),
-        )
+        vlean_join::verify_claimed_roots(&self.keys, &proof, before.digest(), after.digest())
     }
 }
 #[derive(Default)]
@@ -496,7 +521,66 @@ impl std::fmt::Display for InitialRequired {
 }
 impl std::error::Error for InitialRequired {}
 
+/// Whether the file is a claim of version 3, which [`Bundle`] reads.
+pub fn is_bundle(path: &Path) -> Result<bool> {
+    let mut start = Vec::new();
+    // The header is shorter than this, and other files can have long lines.
+    BufReader::new(open_input(path)?.take(256)).read_until(b'\n', &mut start)?;
+    Ok(std::str::from_utf8(&start).is_ok_and(Bundle::is_header))
+}
+
+fn verify_bundle(path: &Path, opt: &Options) -> Result<Verdict> {
+    ensure!(
+        opt.initial.is_none() && opt.strict.is_none() && opt.export.is_none(),
+        "a claim of version 3 is checked without a publication or an export"
+    );
+    let bundle = Bundle::load(path)?;
+    let statements = Verifier::local()?
+        .verify_bundle(&bundle)
+        .wrap_err_with(|| format!("verify {}", path.display()))?;
+    for requested in &opt.addresses {
+        if !statements.iter().any(|s| s.entry.address == *requested) {
+            return Err(MissingAddress(*requested).into());
+        }
+    }
+    let proven = statements.iter().map(|statement| {
+        let entry = statement.entry;
+        let axioms = entry.axioms.addresses();
+        if let AxiomPolicy::AllowOnly(allowed) = &opt.policy {
+            if let Some(&axiom) = axioms.iter().find(|axiom| !allowed.contains(axiom)) {
+                eyre::bail!(DisallowedAxiom {
+                    axiom,
+                    address: entry.address,
+                    info: entry.info
+                });
+            }
+        }
+        Ok(Premise {
+            address: entry.address,
+            info: entry.info,
+            axioms,
+            premise: None,
+        })
+    });
+    Ok(Verdict {
+        result: "accepted",
+        conditional: false,
+        assumed_axioms_missing_self: vec![],
+        before: Hex::empty(),
+        after: bundle.claim().roots().after,
+        initial: Initial {
+            basis: "empty",
+            trusted: vec![],
+            unresolved: None,
+        },
+        proven: proven.collect::<Result<_>>()?,
+    })
+}
+
 pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
+    if is_bundle(path)? {
+        return verify_bundle(path, opt);
+    }
     let claim = Document::load(path)?;
     ensure!(claim.kind == Kind::Claim, "expected claim");
     let initial = opt.initial.as_deref().map(Document::load).transpose()?;
@@ -690,6 +774,7 @@ mod tests {
         let expected = index.hash(&"Nat.rec".parse()?)?;
         let mut decl = index.opening("Nat.rec", expected.address, expected.info)?;
         let opening = |decl: Declaration, info| Record::Opening {
+            name: "Nat.rec".into(),
             address: expected.address,
             info,
             decl,

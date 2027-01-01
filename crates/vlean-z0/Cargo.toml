@@ -1,0 +1,25 @@
+[package]
+name = "vlean-z0"
+description = "The circuit of the zero-knowledge proofs of claims, and the boundary to their proof system"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+openvm-stark-backend = { workspace = true, features = ["parallel"] }
+openvm-cpu-backend = { workspace = true, features = ["parallel"] }
+openvm-recursion-circuit = { workspace = true, features = ["parallel"] }
+openvm-recursion-circuit-derive.workspace = true
+openvm-continuations = { workspace = true, features = ["parallel"] }
+p3-air.workspace = true
+p3-field.workspace = true
+p3-matrix.workspace = true
+eyre.workspace = true
+serde.workspace = true
+
+vlean-hash = { path = "../vlean-hash" }
+vlean-circuit = { path = "../vlean-circuit" }
+vlean-link = { path = "../vlean-link" }
+vlean-join = { path = "../vlean-join" }

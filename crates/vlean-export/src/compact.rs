@@ -242,20 +242,26 @@ impl<'a> Cursor<'a> {
             Some(self.string()?.to_owned())
         };
         let ty = self.field(",\"type\":")?;
-        let value = self.field(",\"value\":")?;
-        self.eat("}")?;
+        let value = if theorem && self.try_eat("}") {
+            None
+        } else {
+            let value = self.field(",\"value\":")?;
+            self.eat("}")?;
+            Some(value)
+        };
         Some(match safety {
             None => DeclRecord::Thm(ThmDecl {
                 name,
                 level_params,
                 ty,
                 value,
+                axioms: None,
             }),
             Some(safety) => DeclRecord::Def(DefDecl {
                 name,
                 level_params,
                 ty,
-                value,
+                value: value?,
                 safety,
                 hints,
             }),

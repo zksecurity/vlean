@@ -60,7 +60,7 @@ fn kind(constant: &ConstInfo) -> SlotKind {
     match &constant.kind {
         ConstKind::Axiom => SlotKind::Axiom,
         ConstKind::Def { .. } => SlotKind::Definition,
-        ConstKind::Thm { .. } => SlotKind::Theorem,
+        ConstKind::Thm { .. } | ConstKind::ReplacedThm => SlotKind::Theorem,
         ConstKind::Opaque { .. } => SlotKind::Opaque,
         ConstKind::Quot(k) => k.slot_kind(),
         ConstKind::Induct { .. } => SlotKind::Inductive,
