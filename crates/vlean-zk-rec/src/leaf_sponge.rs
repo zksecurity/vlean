@@ -1,6 +1,6 @@
 //! Unified `PaddingFreeSponge<Poseidon2BabyBear<16>, 16, 8, 8>` leaf hasher & round-0 `mu`-batcher.
 //!
-//! Matches `vlean_zk_verify::transcript::Poseidon2MerkleHasher::hash_slice` bit-for-bit using
+//! Matches `vlean_zk_verify::transcript::Poseidon2MerkleHasher::hash_leaf` bit-for-bit using
 //! OpenVM's public `Poseidon2PermuteBus` (rate 8, width 16):
 //! - Each row absorbs up to 8 base-field limbs `vals[0..8]` gated by monotonic boolean `mask[0..8]`:
 //!   `in_state[j] = mask[j] * vals[j] + (1 - mask[j]) * prev_state[j]` (`j < 8`),
@@ -588,7 +588,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_leaf_sponge_air_matches_poseidon2_hash_slice_and_mu_batch() {
+    fn test_leaf_sponge_air_matches_poseidon2_hash_leaf_and_mu_batch() {
         let hasher = Poseidon2MerkleHasher::new();
         let mut rng = os_rng().expect("os rng");
         let mu = random_ef(&mut rng);

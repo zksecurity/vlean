@@ -721,7 +721,7 @@ impl ZFrameKeys {
     }
 }
 
-/// Complete deterministic preflight trace bundle for one verified `vlean-z0-1` child proof.
+/// Complete deterministic preflight trace bundle for one verified `vlean-z0-2` child proof.
 pub struct ChildPreflightWitness {
     pub proof_idx: usize,
     pub vk_digest: Digest,
@@ -2340,8 +2340,8 @@ pub struct ChildSlotInput<'a> {
     pub preflight: ChildPreflightWitness,
 }
 
-/// Generate ALL 32 AIR traces for a `Z1` or `Z` verification over 1 or 2 typed child slots,
-/// aggregating EVERY bus multiplicity across all 32 AIRs and asserting exact keyed dimensions.
+/// Generate ALL 34 AIR traces for a `Z1` or `Z` verification over 1 or 2 typed child slots,
+/// aggregating EVERY bus multiplicity across all 34 AIRs and asserting exact keyed dimensions.
 pub fn generate_all_rec_traces(
     parent_vk: &ZkVerifyingKey,
     cached_sched: &RowMajorMatrix<F>,
@@ -2795,7 +2795,7 @@ pub fn generate_all_rec_traces(
     Ok((traces, stmt_pvs))
 }
 
-/// Evaluate every constraint and every bus multiset across all 32 AIRs on the concrete witness,
+/// Evaluate every constraint and every bus multiset across all 34 AIRs on the concrete witness,
 /// returning a detailed error if any local constraint is non-zero or any bus multiset fails to sum
 /// to zero. Used as a fast pre-prover sanity oracle in tests.
 pub fn check_all_constraints_and_buses(
@@ -2904,7 +2904,7 @@ pub struct ChildProofInput<'a> {
     pub proof_bytes: &'a [u8],
 }
 
-/// Build the full 32-AIR public-value matrix for `Z1` or `Z`.
+/// Build the full 34-AIR public-value matrix for `Z1` or `Z`.
 pub fn build_rec_public_values(key_pvs: &[F; Z_KEY_PV_LEN], stmt_pvs: &[F; 16]) -> Vec<Vec<F>> {
     let mut pvs = vec![Vec::new(); NUM_Z_REC_AIRS];
     pvs[0] = key_pvs.to_vec();
@@ -3218,7 +3218,7 @@ mod tests {
         assert_eq!(keys.vk_z.airs.len(), NUM_Z_REC_AIRS);
         assert!(z1_sched_rows <= sched_cap && z_sched_rows <= sched_cap);
 
-        // Compute exact worst-case working row budgets for ALL 32 AIRs on BOTH 1 real Z0 child
+        // Compute exact worst-case working row budgets for ALL 34 AIRs on BOTH 1 real Z0 child
         // AND 2 real 100-bit Z children so DEFAULT_Z_REC_LOG_HEIGHTS is verified capacity-safe!
         let check_capacity = |label: &str,
                               child_vk: &ZkVerifyingKey,
@@ -3694,7 +3694,7 @@ mod tests {
         let (z0_b_bytes, _) = prove_small_z0(&child_pk, empty, leaf_b).expect("z0_b");
         let (z0_c_bytes, _) = prove_small_z0(&child_pk, tree_a, leaf_b).expect("z0_c");
 
-        // 3. First verify ALL 32 AIRs & ALL 52 buses balance BEFORE proving Z1_a!
+        // 3. First verify ALL 34 AIRs & active buses balance BEFORE proving Z1_a!
         let mut z0_a_pvs = vec![vec![], Vec::with_capacity(16)];
         z0_a_pvs[1].extend_from_slice(&empty);
         z0_a_pvs[1].extend_from_slice(&tree_a);
@@ -3721,7 +3721,7 @@ mod tests {
             &tr_z1_a,
             &build_rec_public_values(&keys.z1_pvs, &st_z1_a),
         )
-        .expect("ALL 32 AIR constraints & active buses must balance on Z0 -> Z1!");
+        .expect("ALL 34 AIR constraints & active buses must balance on Z0 -> Z1!");
 
         // 4. REAL end-to-end `prove_z1`: Z0_a -> Z1_a, Z0_b -> Z1_b, Z0_c -> Z1_c
         let t0 = Instant::now();
@@ -3884,7 +3884,7 @@ mod tests {
         .expect("verify_z homogeneous (Z, Z)");
 
         // 8b. Direct constraint & active-bus union check across OpenWeaken, Rearrange, and mixed
-        //     binary (Z, Z1) JoinEmpty -> assert ALL 52/52 buses (0..52) are actively exercised
+        //     binary (Z, Z1) JoinEmpty -> assert ALL 54 active buses ({0..=52, 55}) are exercised
         //     and balanced! Also record actual distinct Poseidon2 inputs on the binary trace.
         let check_z_op = |c0: &ChildProofInput<'_>,
                           c1: Option<&ChildProofInput<'_>>,
@@ -4048,7 +4048,7 @@ mod tests {
         .is_err());
 
         eprintln!(
-            "[V2 E2E RECURSION] ALL 7 recursive proofs + 54/56 active buses ({{0..=52, 55}}; isolated {{53, 54}} empty) + 8 negative tests PASSED! \
+            "[V2 E2E RECURSION] ALL 10 recursive proofs (3 Z1 + 7 Z) + 54/56 active buses ({{0..=52, 55}}; isolated {{53, 54}} empty) + 10 negative checks PASSED! \
              prove_z1={z1_secs:.2}s, prove_z(unary)={z_unary_secs:.2}s, \
              prove_z(binary)={z_bin_secs:.2}s, binary_distinct_p2={p2_mix_bin_rows}, VmHWM={:?} KiB",
             read_vm_hwm_kib()

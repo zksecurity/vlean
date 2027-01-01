@@ -1,4 +1,4 @@
-//! BaseCaseZkProof Horner spot-check AIR (exact per-mask `vlean-z0-1` verification).
+//! BaseCaseZkProof Horner spot-check AIR (exact per-mask `vlean-z0-2` verification).
 //!
 //! Evaluates `eval_poly_horner(coeffs, w_pt) == fresh_val + gamma_fin * carried_val` for both
 //! `t_fin` source spot checks (`w_pt = zi in F`) and all `mask_queries` individual mask spot checks
