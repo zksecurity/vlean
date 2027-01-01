@@ -16,6 +16,7 @@ use vlean_zk_verify::{
 
 use crate::{
     extract::ColMajorMatrix,
+    prover::DegenerateChallenge,
     salted_merkle::{
         fold_coeffs_by_alphas, grind_pow, random_ef, zk_rs_encode_ef_matrix, CompactBaseMerkle,
         SaltedMerkleTree,
@@ -256,7 +257,11 @@ pub fn prove_zk_whir(
         });
 
         let eps_r = transcript.sample_ext();
-        eyre::ensure!(eps_r != EF::ZERO, "degenerate WHIR challenge eps_r == 0");
+        if eps_r == EF::ZERO {
+            return Err(eyre::Report::new(DegenerateChallenge(
+                "degenerate WHIR challenge eps_r == 0".into(),
+            )));
+        }
         let aux_r: EF = carried_whir_masks
             .iter()
             .map(|(id, cov)| dot_ef(&all_mask_msgs[*id], cov))
@@ -395,6 +400,11 @@ pub fn prove_zk_whir(
             all_mask_rands.push(cs_rand);
 
             let z0 = transcript.sample_ext();
+            if z0 == EF::ZERO {
+                return Err(eyre::Report::new(DegenerateChallenge(
+                    "degenerate WHIR OOD point z0 == 0".into(),
+                )));
+            }
             let y0 = eval_poly_horner(&f_next_coeffs, z0)
                 + eval_poly_horner(&cs_msg, z0) * z0.exp_u64(f_next_coeffs.len() as u64);
             transcript.observe_ext(y0);

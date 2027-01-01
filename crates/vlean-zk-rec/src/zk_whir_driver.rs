@@ -64,7 +64,7 @@ use crate::{
     ext_add, ext_mul, ext_scale, ext_sub,
     leaf_sponge::{LeafMuBatchBus, OpenedEfBus},
     salted_merkle::SaltedCommitmentsBus,
-    schedule_dag::{ChildEnableBus, ScheduleCommitDescBus, ScheduleHeaderBus},
+    schedule_dag::{ChildEnableBus, ScheduleCommitDescBus, ScheduleHeaderBus, SCHEDULE_HEADER_LEN},
     whir_rounds::{WhirAlphaStreamBus, WhirSumcheckEndBus, ZkWhirFoldingBus},
     zk_header_openings::Phase3To4Bus,
 };
@@ -138,7 +138,7 @@ pub struct ZkWhirDriverCols<T> {
     pub tx_val: [T; D_EF],
 
     /// Cached ScheduleHeaderBus fields carried across the proof
-    pub hdr_p: [T; 23],
+    pub hdr_p: [T; SCHEDULE_HEADER_LEN],
     pub total_folds_t: T,
     pub pow2_t: T,
     pub final_len: T,
@@ -213,6 +213,8 @@ pub struct ZkWhirDriverCols<T> {
     pub eps_r_inv: [T; D_EF],
     pub eps_inv_scaled: [T; D_EF],
     pub round_z0: [T; D_EF],
+    /// Multiplicative inverse of `round_z0`, proving `z0 != 0` on `m_round_hdr` (degree 3).
+    pub z0_inv: [T; D_EF],
     pub round_y0: [T; D_EF],
     pub round_gamma: [T; D_EF],
     pub gamma_pow: [T; D_EF],
@@ -521,7 +523,7 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkWhirDriverAir {
             .assert_zero(l.is_valid * (AB::Expr::ONE - l.proof_idx));
 
         // Carry proof-level constants across n.is_cont_proof
-        for k in 0..23 {
+        for k in 0..SCHEDULE_HEADER_LEN {
             builder
                 .when_transition()
                 .when(n.is_cont_proof)
@@ -1387,6 +1389,12 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkWhirDriverAir {
                 .when(l.m_round_hdr * (l.step_oh[0] + l.step_oh[2]))
                 .assert_eq(n.cw_commit_buf[k], l.cw_commit_buf[k]);
         }
+        // Enforce z0 != 0 across all 8 rows of m_round_hdr (strictly degree 3!)
+        assert_ext_eq(
+            &mut builder.when(l.m_round_hdr),
+            ext_mul(l.round_z0.map(Into::into), l.z0_inv.map(Into::into)),
+            one_ef.clone(),
+        );
         // Fold claim += gamma * y0 and init gamma_pow = gamma^2 across m_round_hdr (deg 3 gated by m_round_hdr!)
         assert_ext_eq(
             &mut builder.when(l.m_round_hdr),
@@ -1428,6 +1436,7 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkWhirDriverAir {
         for (na, la) in [
             (n.prev_claim, l.prev_claim),
             (n.round_z0, l.round_z0),
+            (n.z0_inv, l.z0_inv),
             (n.round_y0, l.round_y0),
             (n.round_gamma, l.round_gamma),
             (n.extra_target_acc, l.extra_target_acc),
@@ -2817,7 +2826,7 @@ pub struct WhirDriverNonFinalWitness {
 pub struct ProofWhirDriverWitness {
     pub proof_idx: usize,
     pub tidx_start: usize,
-    pub hdr_p: [F; 23],
+    pub hdr_p: [F; SCHEDULE_HEADER_LEN],
     pub common_main_commit: Digest,
     pub pre_commit: Digest,
     pub fraction_commit: Digest,
@@ -3285,6 +3294,8 @@ pub fn generate_whir_driver_trace(
             if let Some(nf) = &rw.non_final {
                 ensure!(!is_last_r, "non_final present on last round");
                 ensure!(nf.queries.len() == t_r, "round {ri} queries len != t_r");
+                ensure!(nf.z0 != EF::ZERO, "degenerate WHIR OOD point z0 == 0");
+                let z0_inv = nf.z0.inverse();
                 let prev_cl_rh = claim;
                 claim = prev_cl_rh + nf.gamma * nf.y0;
                 let mut gamma_pow = nf.gamma * nf.gamma;
@@ -3322,6 +3333,7 @@ pub fn generate_whir_driver_trace(
                     r.extra_target_acc = ef_to_array(extra_target);
                     r.bp = ef_to_array(bp);
                     r.round_z0 = ef_to_array(nf.z0);
+                    r.z0_inv = ef_to_array(z0_inv);
                     r.round_y0 = ef_to_array(nf.y0);
                     r.round_gamma = ef_to_array(nf.gamma);
                     r.gamma_pow = ef_to_array(gamma_pow);

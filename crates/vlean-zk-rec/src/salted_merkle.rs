@@ -160,6 +160,7 @@ pub struct SaltedMerkleVerifyCols<T> {
 #[derive(Clone, Debug)]
 pub struct SaltedMerkleVerifyAir {
     pub poseidon2_compress_bus: Poseidon2CompressBus,
+    pub poseidon2_salt_compress_bus: Poseidon2CompressBus,
     pub merkle_verify_bus: SaltedMerkleBus,
     pub commitments_bus: SaltedCommitmentsBus,
     pub right_shift_bus: RightShiftBus,
@@ -352,20 +353,32 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for SaltedMerkleVerifyA
             l.is_valid * l.is_last_merkle,
         );
 
-        let poseidon2_input = array::from_fn(|i| {
+        let poseidon2_input: [AB::Expr; 2 * DIGEST_SIZE] = array::from_fn(|i| {
             if i < DIGEST_SIZE {
                 l.left[i].into()
             } else {
                 l.right[i - DIGEST_SIZE].into()
             }
         });
+        let poseidon2_output: [AB::Expr; DIGEST_SIZE] = l.compression_output.map(Into::into);
+        // Unsalted internal & coset compressions route to `P_std` (`poseidon2_compress_bus`).
+        // `is_last_merkle` and `is_salt_step` are mutually exclusive (`no_shift` is boolean).
         self.poseidon2_compress_bus.lookup_key(
             builder,
             Poseidon2CompressMessage {
-                input: poseidon2_input,
-                output: l.compression_output.map(Into::into),
+                input: poseidon2_input.clone(),
+                output: poseidon2_output.clone(),
             },
-            l.is_valid * (AB::Expr::ONE - l.is_last_merkle),
+            l.is_valid * (AB::Expr::ONE - l.is_last_merkle - l.is_salt_step),
+        );
+        // Leaf-salt compressions route exclusively to `P_salt` (`poseidon2_salt_compress_bus`).
+        self.poseidon2_salt_compress_bus.lookup_key(
+            builder,
+            Poseidon2CompressMessage {
+                input: poseidon2_input,
+                output: poseidon2_output,
+            },
+            l.is_salt_step,
         );
     }
 }
@@ -455,9 +468,9 @@ pub fn generate_salted_merkle_trace(
         }
         let mut cur_digest = level[0];
 
-        // Phase 1: optional salt compression at height == k (no bit shift)
+        // Phase 1: optional salt compression at height == k (no bit shift, dedicated P_salt)
         if let Some(salt) = op.salt {
-            let out = hasher.compress(cur_digest, salt);
+            let out = hasher.salt_compress(cur_digest, salt);
             let mut r = base_row(k, op.merkle_idx);
             r.is_salt_step = F::ONE;
             r.left = cur_digest;
@@ -556,6 +569,7 @@ mod tests {
     fn test_air() -> SaltedMerkleVerifyAir {
         SaltedMerkleVerifyAir {
             poseidon2_compress_bus: Poseidon2CompressBus::new(0),
+            poseidon2_salt_compress_bus: Poseidon2CompressBus::new(4),
             merkle_verify_bus: SaltedMerkleBus::new(1),
             commitments_bus: SaltedCommitmentsBus::new(2),
             right_shift_bus: RightShiftBus::new(3),
@@ -573,21 +587,21 @@ mod tests {
         let coset_mat = vlean_zk_prove::extract::ColMajorMatrix::new(coset_vals, 3, 128);
         let coset_tree = SaltedMerkleTree::new(&hasher, coset_mat, 16, &mut rng, true);
         let (rows, salt, proof) = coset_tree.open(5);
-        let leaf_digests: Vec<Digest> = rows.iter().map(|r| hasher.hash_slice(r)).collect();
+        let leaf_digests: Vec<Digest> = rows.iter().map(|r| hasher.hash_leaf(r)).collect();
 
         // 2. Direct single-leaf tree (tree_k = 0, 1 leaf/query, salted, path_depth = 5 -> height 32)
         let direct_vals: Vec<F> = (0..32 * 2).map(|_| random_f(&mut rng)).collect();
         let direct_mat = vlean_zk_prove::extract::ColMajorMatrix::new(direct_vals, 2, 32);
         let direct_tree = SaltedMerkleTree::new(&hasher, direct_mat, 1, &mut rng, true);
         let (drows, dsalt, dproof) = direct_tree.open(19);
-        let d_digests: Vec<Digest> = drows.iter().map(|r| hasher.hash_slice(r)).collect();
+        let d_digests: Vec<Digest> = drows.iter().map(|r| hasher.hash_leaf(r)).collect();
 
         // 3. Unsalted coset tree (tree_k = 4, has_salt = false, matching `pre` tree)
         let pre_vals: Vec<F> = (0..128 * 2).map(|_| random_f(&mut rng)).collect();
         let pre_mat = vlean_zk_prove::extract::ColMajorMatrix::new(pre_vals, 2, 128);
         let pre_tree = SaltedMerkleTree::new(&hasher, pre_mat, 16, &mut rng, false);
         let (prows, _, pproof) = pre_tree.open(3);
-        let p_digests: Vec<Digest> = prows.iter().map(|r| hasher.hash_slice(r)).collect();
+        let p_digests: Vec<Digest> = prows.iter().map(|r| hasher.hash_leaf(r)).collect();
 
         let openings = vec![
             SaltedMerkleOpeningWitness {

@@ -46,7 +46,7 @@ pub trait Engine {
     fn verify(key: &Self::VerifyingKey, public_values: &[Vec<F>], proof: &[u8]) -> Result<()>;
 }
 
-/// Production ZK-SWIRL engine (`vlean-z0-1`, blowup 8, 100-bit Unique Decoding on randomized rates).
+/// Production ZK-SWIRL engine (`vlean-z0-2`, blowup 8, 100-bit Unique Decoding on randomized rates).
 pub struct ZkSwirlEngine;
 
 impl ZkSwirlEngine {
@@ -188,17 +188,22 @@ mod tests {
     #[test]
     fn test_duplex_transcript_matches_stark_backend() {
         use openvm_stark_backend::transcript::{duplex_sponge::DuplexSponge, FiatShamirTranscript};
-        use p3_baby_bear::default_babybear_poseidon2_16;
-        use vlean_zk_verify::transcript::{DuplexTranscript, EF};
+        use vlean_zk_verify::transcript::{poseidon2_std, poseidon2_tx, DuplexTranscript, EF};
 
         let mut ours = DuplexTranscript::new();
-        let mut theirs = DuplexSponge::<F, _, 16, 8>::from(default_babybear_poseidon2_16());
+        let mut theirs = DuplexSponge::<F, _, 16, 8>::from(poseidon2_tx());
+        let mut stock_std = DuplexSponge::<F, _, 16, 8>::from(poseidon2_std());
 
         for i in 1u32..=19 {
             let v = F::from_u32(i * 12345);
             ours.observe(v);
             FiatShamirTranscript::<SC>::observe(&mut theirs, v);
+            FiatShamirTranscript::<SC>::observe(&mut stock_std, v);
         }
+        assert_ne!(
+            ours.clone().sample(),
+            FiatShamirTranscript::<SC>::sample(&mut stock_std)
+        );
         for _ in 0..11 {
             assert_eq!(
                 ours.sample(),
@@ -284,13 +289,19 @@ mod tests {
         // 1. Honest proof verifies
         ZkSwirlEngine::verify(&vk_rt, &pvs, &proof_bytes).expect("honest verify");
 
-        // 2. Second proof has identical byte length but distinct bytes (OS randomness)
+        // 2. Second proof has identical byte length but distinct bytes & wire transcript_salt (OS randomness)
         let proof_bytes2 =
             ZkSwirlEngine::prove(&pk, make_ctx([(40, 0), (20, 0), (30, 0), (40, 0)], 0))
                 .expect("prove 2");
         assert_eq!(proof_bytes.len(), proof_bytes2.len());
         assert_ne!(proof_bytes, proof_bytes2);
+        assert_ne!(&proof_bytes[12..44], &proof_bytes2[12..44]);
         ZkSwirlEngine::verify(&vk_rt, &pvs, &proof_bytes2).expect("honest verify 2");
+
+        // 2b. Tampering with wire `transcript_salt` (bytes 12..44) must fail verification
+        let mut bad_salt = proof_bytes.clone();
+        bad_salt[12] ^= 1;
+        assert!(ZkSwirlEngine::verify(&vk_rt, &pvs, &bad_salt).is_err());
 
         // 3. Wrong public values rejected
         assert!(ZkSwirlEngine::verify(&vk_rt, &[vec![F::ONE]], &proof_bytes).is_err());

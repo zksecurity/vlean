@@ -1,6 +1,6 @@
 [package]
 name = "vlean-zk-rec"
-description = "Recursion verifier AIRs for ZK-SWIRL proofs (vlean-z0-1)"
+description = "Recursion verifier AIRs for ZK-SWIRL proofs (vlean-z0-2)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

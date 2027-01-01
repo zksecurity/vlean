@@ -10,7 +10,9 @@ use core::borrow::BorrowMut;
 use std::collections::HashMap;
 
 use eyre::{ensure, Result};
-use openvm_poseidon2_air::{Poseidon2Config, Poseidon2SubChip, POSEIDON2_WIDTH};
+use openvm_poseidon2_air::{
+    Poseidon2Config, Poseidon2Constants, Poseidon2SubChip, POSEIDON2_WIDTH,
+};
 use openvm_recursion_circuit::{
     primitives::{
         exp_bits_len::ExpBitsLenCpuTraceGenerator, pow::PowerCheckerCols, range::RangeCheckerCols,
@@ -22,11 +24,31 @@ use openvm_recursion_circuit::{
     whir::folding::WhirFoldingCols,
 };
 use p3_air::BaseAir;
-use p3_baby_bear::default_babybear_poseidon2_16;
 use p3_field::{BasedVectorSpace, Field, PrimeCharacteristicRing, PrimeField32, TwoAdicField};
 use p3_matrix::dense::RowMajorMatrix;
 use p3_symmetric::Permutation;
-use vlean_zk_verify::transcript::{EF, F};
+use vlean_zk_verify::transcript::{
+    poseidon2_tx, EF, F, RC16_SALT_BEGIN, RC16_SALT_END, RC16_SALT_PARTIAL, RC16_TRANSCRIPT_BEGIN,
+    RC16_TRANSCRIPT_END, RC16_TRANSCRIPT_PARTIAL,
+};
+
+/// Build `openvm-poseidon2-air`'s `Poseidon2Constants<F>` for dedicated `P_tx` (`RC16_TRANSCRIPT`).
+pub fn poseidon2_tx_constants() -> Poseidon2Constants<F> {
+    Poseidon2Constants {
+        beginning_full_round_constants: RC16_TRANSCRIPT_BEGIN.map(|r| r.map(F::from_u32)),
+        partial_round_constants: RC16_TRANSCRIPT_PARTIAL.map(F::from_u32),
+        ending_full_round_constants: RC16_TRANSCRIPT_END.map(|r| r.map(F::from_u32)),
+    }
+}
+
+/// Build `openvm-poseidon2-air`'s `Poseidon2Constants<F>` for dedicated `P_salt` (`RC16_SALT`).
+pub fn poseidon2_salt_constants() -> Poseidon2Constants<F> {
+    Poseidon2Constants {
+        beginning_full_round_constants: RC16_SALT_BEGIN.map(|r| r.map(F::from_u32)),
+        partial_round_constants: RC16_SALT_PARTIAL.map(F::from_u32),
+        ending_full_round_constants: RC16_SALT_END.map(|r| r.map(F::from_u32)),
+    }
+}
 
 /// Recorded duplex transcript event `(value, is_sample)` for one child proof.
 #[derive(Clone, Debug, Default)]
@@ -66,7 +88,7 @@ pub fn generate_transcript_trace(
     proofs: &[RecordedTranscript],
     required_height: usize,
 ) -> Result<(RowMajorMatrix<F>, Vec<[F; POSEIDON2_WIDTH]>)> {
-    let perm = default_babybear_poseidon2_16();
+    let perm = poseidon2_tx();
     let width = TranscriptCols::<F>::width();
     let mut rows: Vec<TranscriptCols<F>> = Vec::new();
     let mut perm_inputs: Vec<[F; POSEIDON2_WIDTH]> = Vec::new();
@@ -146,8 +168,25 @@ pub fn generate_transcript_trace(
     Ok((RowMajorMatrix::new(flat, width), perm_inputs))
 }
 
-/// Generate the `Poseidon2Air<F, 1>` trace serving all deduplicated `permute` and `compress` calls.
+/// Generate the `Poseidon2Air<F, 1>` trace serving all deduplicated `permute` and `compress` calls
+/// using stock Horizen `RC16` (`P_std`).
 pub fn generate_poseidon2_trace(
+    perm_inputs: &[[F; POSEIDON2_WIDTH]],
+    compress_inputs: &[[F; POSEIDON2_WIDTH]],
+    required_height: usize,
+) -> Result<RowMajorMatrix<F>> {
+    generate_poseidon2_trace_with_constants(
+        Poseidon2Config::default().constants,
+        perm_inputs,
+        compress_inputs,
+        required_height,
+    )
+}
+
+/// Generate a `Poseidon2Air<F, 1>` trace for an explicit round-constant schedule (`P_std`, `P_tx`,
+/// or `P_salt`).
+pub fn generate_poseidon2_trace_with_constants(
+    constants: Poseidon2Constants<F>,
     perm_inputs: &[[F; POSEIDON2_WIDTH]],
     compress_inputs: &[[F; POSEIDON2_WIDTH]],
     required_height: usize,
@@ -168,7 +207,7 @@ pub fn generate_poseidon2_trace(
     let entries_len = entries.len();
     let height = entries_len.max(required_height).next_power_of_two();
     let width = Poseidon2Cols::<F, 1>::width();
-    let sub_chip = Poseidon2SubChip::<F, 1>::new(Poseidon2Config::default().constants);
+    let sub_chip = Poseidon2SubChip::<F, 1>::new(constants);
     let inner_width = sub_chip.air.width();
 
     let mut states: Vec<[F; POSEIDON2_WIDTH]> = entries.iter().map(|e| e.0).collect();
@@ -328,4 +367,116 @@ pub fn generate_whir_folding_trace(
         *dst = row;
     }
     Ok((RowMajorMatrix::new(flat, width), outputs))
+}
+
+#[cfg(test)]
+mod tests {
+    use core::borrow::Borrow;
+    use std::sync::Arc;
+
+    use openvm_recursion_circuit::{
+        bus::{Poseidon2CompressBus, Poseidon2PermuteBus},
+        transcript::poseidon2::{Poseidon2Air, Poseidon2Cols},
+    };
+    use openvm_stark_backend::AirRef;
+    use openvm_stark_sdk::config::baby_bear_poseidon2::BabyBearPoseidon2Config as SC;
+    use p3_field::PrimeField32;
+    use p3_matrix::Matrix;
+    use vlean_zk_prove::extract::{eval_row_base_raw, extract_air_vk};
+    use vlean_zk_verify::transcript::{poseidon2_salt, poseidon2_tx};
+
+    use super::*;
+
+    #[test]
+    fn test_poseidon2_tx_and_salt_air_match_native_kat() {
+        let input: [F; POSEIDON2_WIDTH] = core::array::from_fn(F::from_usize);
+
+        const KAT_PTX_0_15: [u32; POSEIDON2_WIDTH] = [
+            1_408_327_810,
+            1_633_106_941,
+            1_826_680_314,
+            135_604_384,
+            1_491_120_161,
+            1_254_278_457,
+            746_395_730,
+            1_691_894_070,
+            47_673_061,
+            927_055_061,
+            212_774_846,
+            718_214_333,
+            63_258_972,
+            159_184_912,
+            251_907_081,
+            1_066_999_737,
+        ];
+        const KAT_PSALT_0_15: [u32; POSEIDON2_WIDTH] = [
+            331_290_117,
+            573_540_771,
+            128_069_812,
+            1_311_468_061,
+            189_895_908,
+            566_032_059,
+            1_612_424_918,
+            1_742_689_035,
+            1_502_597_319,
+            1_581_687_522,
+            1_998_004_015,
+            942_834_014,
+            426_494_048,
+            956_677_347,
+            223_798_497,
+            482_070_162,
+        ];
+        let mut expected_tx = input;
+        poseidon2_tx().permute_mut(&mut expected_tx);
+        assert_eq!(expected_tx.map(|x| x.as_canonical_u32()), KAT_PTX_0_15);
+        let mut expected_salt = input;
+        poseidon2_salt().permute_mut(&mut expected_salt);
+        assert_eq!(expected_salt.map(|x| x.as_canonical_u32()), KAT_PSALT_0_15);
+
+        for (label, constants, expected_out) in [
+            ("P_tx", poseidon2_tx_constants(), expected_tx),
+            ("P_salt", poseidon2_salt_constants(), expected_salt),
+        ] {
+            let trace =
+                generate_poseidon2_trace_with_constants(constants, &[input], &[], 4).expect(label);
+            let w = Poseidon2Cols::<F, 1>::width();
+            let row0: &Poseidon2Cols<F, 1> = trace.values[..w].borrow();
+            assert_eq!(row0.inner.inputs, input, "{label} AIR input mismatch");
+            assert_eq!(
+                row0.inner.ending_full_rounds[3].post, expected_out,
+                "{label} AIR output != native permutation output"
+            );
+
+            let air: AirRef<SC> = Arc::new(Poseidon2Air::<F, 1> {
+                subair: Poseidon2SubChip::<F, 1>::new(constants).air,
+                poseidon2_permute_bus: Poseidon2PermuteBus::new(0),
+                poseidon2_compress_bus: Poseidon2CompressBus::new(1),
+            });
+            let h = trace.height();
+            let air_vk =
+                extract_air_vk(0, &air, h, h, (2 * h).max(128), None).expect("extract p2 air");
+            for r in 0..h {
+                let vals = eval_row_base_raw(
+                    &air_vk,
+                    &[],
+                    &trace.values,
+                    &[],
+                    r,
+                    (r + 1) % h,
+                    F::from_bool(r == 0),
+                    F::from_bool(r + 1 == h),
+                    F::from_bool(r + 1 < h),
+                );
+                for (ci, &cid) in air_vk.constraints.iter().enumerate() {
+                    assert_eq!(
+                        vals[cid],
+                        F::ZERO,
+                        "{label} constraint {ci} failed at row {r}"
+                    );
+                }
+            }
+            let _ = expected_out.map(|x| x.as_canonical_u32());
+        }
+    }
 }

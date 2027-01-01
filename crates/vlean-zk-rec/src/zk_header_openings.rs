@@ -41,7 +41,7 @@ use openvm_stark_backend::{
 use p3_air::{Air, AirBuilder, BaseAir};
 use p3_field::{BasedVectorSpace, PrimeCharacteristicRing, PrimeField32};
 use p3_matrix::{dense::RowMajorMatrix, Matrix};
-use vlean_zk_verify::transcript::{Digest, DIGEST_SIZE, D_EF, EF, F};
+use vlean_zk_verify::transcript::{Digest, DIGEST_SIZE, DOM_STMT, D_EF, EF, F};
 
 use crate::{
     assert_ext_eq, ef_to_array,
@@ -51,7 +51,7 @@ use crate::{
     logup_group::LogUpFractionInputBus,
     schedule_dag::{
         ChildEnableBus, ChildPvLookupBus, ColumnOpeningLookupBus, ScheduleAirMetaBus,
-        ScheduleHeaderBus, OPEN_KIND_MAIN, OPEN_KIND_PRE,
+        ScheduleHeaderBus, OPEN_KIND_MAIN, OPEN_KIND_PRE, SCHEDULE_HEADER_LEN,
     },
     stacking_wrap::StackingEndBus,
     z_frame::ChildKeyBus,
@@ -85,6 +85,8 @@ pub struct ZkHeaderAndOpeningsCols<T> {
     /// Mutually exclusive mode booleans (sum == `is_valid`):
     pub m_init: T,
     pub m_pv: T,
+    pub m_pub_pad: T,
+    pub m_salt_main: T,
     pub m_p12: T,
     pub m_xi: T,
     pub m_zc_hdr: T,
@@ -92,9 +94,11 @@ pub struct ZkHeaderAndOpeningsCols<T> {
     pub m_p3: T,
 
     /// Intra-mode step index and one-hot selector `step_oh[0..8]` for fixed-step modes
-    /// (`m_init`, `m_p12`, `m_zc_hdr`, `m_p3`).
+    /// (`m_init`, `m_pub_pad`, `m_salt_main`, `m_p12`, `m_zc_hdr`, `m_p3`).
     pub step: T,
     pub step_oh: [T; 8],
+    /// Constant one-hot selector for keyed `pub_pad_len = hdr_p[24] in 0..=7`.
+    pub pad_oh: [T; 8],
     pub is_mode_last: T,
     pub is_proof_last: T,
     pub is_cont_proof: T,
@@ -115,7 +119,7 @@ pub struct ZkHeaderAndOpeningsCols<T> {
     pub lookup_mult: T,
 
     /// Cached header scalars carried across the proof (authenticated on `is_init_0` via `ScheduleHeaderBus`)
-    pub hdr_p: [T; 23],
+    pub hdr_p: [T; SCHEDULE_HEADER_LEN],
     pub total_cols: T,
     pub total_slices: T,
     pub tidx_stack_open: T,
@@ -273,6 +277,8 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkHeaderAndOpenings
             l.proof_idx,
             l.m_init,
             l.m_pv,
+            l.m_pub_pad,
+            l.m_salt_main,
             l.m_p12,
             l.m_xi,
             l.m_zc_hdr,
@@ -307,6 +313,7 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkHeaderAndOpenings
         }
         for k in 0..8 {
             builder.assert_bool(l.step_oh[k]);
+            builder.assert_bool(l.pad_oh[k]);
         }
         for k in 0..D_EF {
             builder.assert_bool(l.tx_en[k]);
@@ -322,10 +329,18 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkHeaderAndOpenings
         );
 
         // Modes partition is_valid; one-hot step_oh partitions fixed-step modes
-        let mode_sum: AB::Expr =
-            l.m_init + l.m_pv + l.m_p12 + l.m_xi + l.m_zc_hdr + l.m_open + l.m_p3;
+        let mode_sum: AB::Expr = l.m_init
+            + l.m_pv
+            + l.m_pub_pad
+            + l.m_salt_main
+            + l.m_p12
+            + l.m_xi
+            + l.m_zc_hdr
+            + l.m_open
+            + l.m_p3;
         builder.assert_eq(mode_sum, l.is_valid);
-        let m_fixed: AB::Expr = l.m_init + l.m_p12 + l.m_zc_hdr + l.m_p3;
+        let m_fixed: AB::Expr =
+            l.m_init + l.m_pub_pad + l.m_salt_main + l.m_p12 + l.m_zc_hdr + l.m_p3;
         let mut oh_sum = AB::Expr::ZERO;
         let mut oh_val = AB::Expr::ZERO;
         for k in 0..8 {
@@ -402,11 +417,17 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkHeaderAndOpenings
             .assert_zero(l.is_valid * (AB::Expr::ONE - l.proof_idx));
 
         // Carry all proof-level constants across n.is_cont_proof
-        for k in 0..23 {
+        for k in 0..SCHEDULE_HEADER_LEN {
             builder
                 .when_transition()
                 .when(n.is_cont_proof)
                 .assert_eq(n.hdr_p[k], l.hdr_p[k]);
+        }
+        for k in 0..8 {
+            builder
+                .when_transition()
+                .when(n.is_cont_proof)
+                .assert_eq(n.pad_oh[k], l.pad_oh[k]);
         }
         for (nv, lv) in [
             (n.total_cols, l.total_cols),
@@ -480,13 +501,21 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkHeaderAndOpenings
         let row_tx_cnt: AB::Expr = l.tx_en[0] + l.tx_en[1] + l.tx_en[2] + l.tx_en[3];
 
         // =========================================================================
-        // Mode 0 (`m_init`, steps 0..=5): vk_digest, pre_commit, common_main_commit
+        // Mode 0 (`m_init`, steps 0..=3): vk_digest, pre_commit + bind keyed pad_oh
         // =========================================================================
         builder.when(l.is_init_0).assert_zero(l.tidx);
         builder.when(l.is_init_0).assert_zero(l.total_slices);
         builder
             .when(l.is_init_0)
             .assert_eq(l.total_cols, l.hdr_p[15] + l.hdr_p[16] + l.hdr_p[17]);
+        let mut pad_oh_sum = AB::Expr::ZERO;
+        let mut pad_oh_val = AB::Expr::ZERO;
+        for k in 0..8 {
+            pad_oh_sum += l.pad_oh[k].into();
+            pad_oh_val += l.pad_oh[k] * AB::Expr::from_usize(k);
+        }
+        builder.when(l.is_init_0).assert_one(pad_oh_sum);
+        builder.when(l.is_init_0).assert_eq(pad_oh_val, l.hdr_p[24]);
         assert_ext_eq(
             &mut builder.when(l.is_init_0),
             l.lambda_sq.map(Into::into),
@@ -504,10 +533,10 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkHeaderAndOpenings
             .assert_eq(l.tidx, l.step * AB::Expr::from_u32(4));
         builder
             .when(l.m_init)
-            .assert_eq(l.is_mode_last, l.step_oh[5]);
+            .assert_eq(l.is_mode_last, l.step_oh[3]);
         builder
             .when(l.m_init)
-            .assert_zero(l.step_oh[6] + l.step_oh[7]);
+            .assert_zero(l.step_oh[4] + l.step_oh[5] + l.step_oh[6] + l.step_oh[7]);
         for k in 0..D_EF {
             builder
                 .when(l.m_init * l.step_oh[0])
@@ -521,12 +550,6 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkHeaderAndOpenings
             builder
                 .when(l.m_init * l.step_oh[3])
                 .assert_eq(l.tx_val[k], l.pre_commit[4 + k]);
-            builder
-                .when(l.m_init * l.step_oh[4])
-                .assert_eq(l.tx_val[k], l.common_main_commit[k]);
-            builder
-                .when(l.m_init * l.step_oh[5])
-                .assert_eq(l.tx_val[k], l.common_main_commit[4 + k]);
         }
         let cont_init = l.m_init * (AB::Expr::ONE - l.is_mode_last);
         builder
@@ -553,7 +576,7 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkHeaderAndOpenings
         builder
             .when_transition()
             .when(exit_init.clone())
-            .assert_eq(n.tidx, AB::Expr::from_u32(24));
+            .assert_eq(n.tidx, AB::Expr::from_u32(16));
         builder
             .when_transition()
             .when(exit_init)
@@ -632,10 +655,14 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkHeaderAndOpenings
         );
 
         let exit_pv = l.m_pv * l.is_mode_last;
+        // Exact integer PV limb count check against keyed hdr_p[23] = L_pv
+        builder
+            .when(exit_pv.clone())
+            .assert_eq(l.tidx + AB::Expr::ONE, AB::Expr::from_u32(16) + l.hdr_p[23]);
         builder
             .when_transition()
             .when(exit_pv.clone())
-            .assert_one(n.m_p12);
+            .assert_one(n.m_pub_pad);
         builder
             .when_transition()
             .when(exit_pv.clone())
@@ -653,6 +680,137 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for ZkHeaderAndOpenings
             .when_transition()
             .when(n.is_cont_proof - n.m_pv - exit_pv)
             .assert_eq(n.total_slices, l.total_slices);
+
+        // =========================================================================
+        // Mode 1b (`m_pub_pad`, 1..=3 rows): injective [DOM_STMT, L_pv, 0..0] trailer
+        // =========================================================================
+        let pad_1row: AB::Expr = l.pad_oh[0] + l.pad_oh[1] + l.pad_oh[2];
+        let pad_2row: AB::Expr = l.pad_oh[3] + l.pad_oh[4] + l.pad_oh[5] + l.pad_oh[6];
+        let pad_3row: AB::Expr = l.pad_oh[7].into();
+        builder.when(l.m_pub_pad).assert_zero(l.tx_sample);
+        builder
+            .when(l.m_pub_pad)
+            .assert_zero(l.step_oh[3] + l.step_oh[4] + l.step_oh[5] + l.step_oh[6] + l.step_oh[7]);
+        builder.when(l.m_pub_pad).assert_eq(
+            l.is_mode_last,
+            l.step_oh[0] * pad_1row + l.step_oh[1] * pad_2row + l.step_oh[2] * pad_3row,
+        );
+        // Step 0: [DOM_STMT, L_pv, 0, 0] with exact mask for pad in 0..=7
+        let pad_s0 = l.m_pub_pad * l.step_oh[0];
+        builder.when(pad_s0.clone()).assert_one(l.tx_en[0]);
+        builder.when(pad_s0.clone()).assert_one(l.tx_en[1]);
+        builder
+            .when(pad_s0.clone())
+            .assert_eq(l.tx_en[2], AB::Expr::ONE - l.pad_oh[0]);
+        builder
+            .when(pad_s0.clone())
+            .assert_eq(l.tx_en[3], AB::Expr::ONE - l.pad_oh[0] - l.pad_oh[1]);
+        builder
+            .when(pad_s0.clone())
+            .assert_eq(l.tx_val[0], AB::Expr::from_u32(DOM_STMT));
+        builder
+            .when(pad_s0.clone())
+            .assert_eq(l.tx_val[1], l.hdr_p[23]);
+        builder.when(pad_s0.clone()).assert_zero(l.tx_val[2]);
+        builder.when(pad_s0).assert_zero(l.tx_val[3]);
+        // Step 1 (pad in 3..=7): up to 4 zero limbs
+        let pad_s1 = l.m_pub_pad * l.step_oh[1];
+        builder.when(pad_s1.clone()).assert_one(l.tx_en[0]);
+        builder
+            .when(pad_s1.clone())
+            .assert_eq(l.tx_en[1], AB::Expr::ONE - l.pad_oh[3]);
+        builder
+            .when(pad_s1.clone())
+            .assert_eq(l.tx_en[2], l.pad_oh[5] + l.pad_oh[6] + l.pad_oh[7]);
+        builder
+            .when(pad_s1.clone())
+            .assert_eq(l.tx_en[3], l.pad_oh[6] + l.pad_oh[7]);
+        for k in 0..D_EF {
+            builder.when(pad_s1.clone()).assert_zero(l.tx_val[k]);
+        }
+        // Step 2 (pad == 7, 9-limb trailer): 1 zero limb
+        let pad_s2 = l.m_pub_pad * l.step_oh[2];
+        builder.when(pad_s2.clone()).assert_one(l.tx_en[0]);
+        for k in 1..D_EF {
+            builder.when(pad_s2.clone()).assert_zero(l.tx_en[k]);
+        }
+        for k in 0..D_EF {
+            builder.when(pad_s2.clone()).assert_zero(l.tx_val[k]);
+        }
+        let cont_pad = l.m_pub_pad * (AB::Expr::ONE - l.is_mode_last);
+        builder
+            .when_transition()
+            .when(cont_pad.clone())
+            .assert_one(n.m_pub_pad);
+        builder
+            .when_transition()
+            .when(cont_pad.clone())
+            .assert_eq(n.step, l.step + AB::Expr::ONE);
+        builder
+            .when_transition()
+            .when(cont_pad)
+            .assert_eq(n.tidx, l.tidx + row_tx_cnt.clone());
+        let exit_pad = l.m_pub_pad * l.is_mode_last;
+        builder
+            .when_transition()
+            .when(exit_pad.clone())
+            .assert_one(n.m_salt_main);
+        builder
+            .when_transition()
+            .when(exit_pad.clone())
+            .assert_zero(n.step);
+        builder
+            .when_transition()
+            .when(exit_pad)
+            .assert_eq(n.tidx, l.tidx + row_tx_cnt.clone());
+
+        // =========================================================================
+        // Mode 1c (`m_salt_main`, steps 0..=3): wire transcript_salt + common_main_commit
+        // =========================================================================
+        for k in 0..D_EF {
+            builder.when(l.m_salt_main).assert_one(l.tx_en[k]);
+        }
+        builder.when(l.m_salt_main).assert_zero(l.tx_sample);
+        builder
+            .when(l.m_salt_main)
+            .assert_eq(l.is_mode_last, l.step_oh[3]);
+        builder
+            .when(l.m_salt_main)
+            .assert_zero(l.step_oh[4] + l.step_oh[5] + l.step_oh[6] + l.step_oh[7]);
+        for k in 0..D_EF {
+            builder
+                .when(l.m_salt_main * l.step_oh[2])
+                .assert_eq(l.tx_val[k], l.common_main_commit[k]);
+            builder
+                .when(l.m_salt_main * l.step_oh[3])
+                .assert_eq(l.tx_val[k], l.common_main_commit[4 + k]);
+        }
+        let cont_sm = l.m_salt_main * (AB::Expr::ONE - l.is_mode_last);
+        builder
+            .when_transition()
+            .when(cont_sm.clone())
+            .assert_one(n.m_salt_main);
+        builder
+            .when_transition()
+            .when(cont_sm.clone())
+            .assert_eq(n.step, l.step + AB::Expr::ONE);
+        builder
+            .when_transition()
+            .when(cont_sm)
+            .assert_eq(n.tidx, l.tidx + AB::Expr::from_u32(4));
+        let exit_sm = l.m_salt_main * l.is_mode_last;
+        builder
+            .when_transition()
+            .when(exit_sm.clone())
+            .assert_one(n.m_p12);
+        builder
+            .when_transition()
+            .when(exit_sm.clone())
+            .assert_zero(n.step);
+        builder
+            .when_transition()
+            .when(exit_sm)
+            .assert_eq(n.tidx, l.tidx + AB::Expr::from_u32(4));
 
         // =========================================================================
         // Mode 2 (`m_p12`, steps 0..=7): LogUp PoW, alpha, beta, fraction & masks commits
@@ -1597,9 +1755,10 @@ pub struct HeaderAirWitness {
 #[derive(Clone, Debug)]
 pub struct ProofHeaderOpeningsWitness {
     pub proof_idx: usize,
-    pub hdr_p: [F; 23],
+    pub hdr_p: [F; SCHEDULE_HEADER_LEN],
     pub vk_digest: Digest,
     pub pre_commit: Digest,
+    pub transcript_salt: Digest,
     pub common_main_commit: Digest,
     pub fraction_commit: Digest,
     pub sumcheck_masks_commit: Digest,
@@ -1713,10 +1872,25 @@ pub fn generate_header_openings_trace(
         let pf_comb_fin = acc_p_fin + pow_p_fin * acc_f_fin;
         let raw_stack_target_fin = acc_m_fin + pow_m_fin * pf_comb_fin;
 
+        let pub_pv_limbs = w.hdr_p[23].as_canonical_u32() as usize;
+        let pub_pad_len = w.hdr_p[24].as_canonical_u32() as usize;
+        ensure!(
+            total_pv_rows == pub_pv_limbs,
+            "total_pv_rows {total_pv_rows} != keyed hdr_p[23] {pub_pv_limbs}"
+        );
+        ensure!(
+            pub_pad_len < 8 && (16 + pub_pv_limbs + 2 + pub_pad_len).is_multiple_of(8),
+            "invalid keyed pub_pad_len {pub_pad_len} for L_pv={pub_pv_limbs}"
+        );
+        let mut pad_oh = [F::ZERO; 8];
+        pad_oh[pub_pad_len] = F::ONE;
+
         let logup_pow_en = w.logup_pow_bits > 0;
         let mu_pow_en = w.mu_pow_bits > 0;
-        let tidx_after_pv = 24 + total_pv_rows;
-        let tidx_after_p12 = tidx_after_pv + 2 * usize::from(logup_pow_en) + 24;
+        let tidx_after_pv = 16 + total_pv_rows;
+        let tidx_after_pad = tidx_after_pv + 2 + pub_pad_len;
+        let tidx_after_salt_main = tidx_after_pad + 16;
+        let tidx_after_p12 = tidx_after_salt_main + 2 * usize::from(logup_pow_en) + 24;
         let tidx_zc_start = tidx_after_p12 + 4 * n_max + 24;
         let tidx_open_start = tidx_zc_start + 32 * n_max;
         let tidx_p3_start = tidx_open_start + 4 * total_open_rows;
@@ -1729,6 +1903,7 @@ pub fn generate_header_openings_trace(
             is_valid: F::ONE,
             slot1_en: slot1_f,
             proof_idx: F::from_usize(w.proof_idx),
+            pad_oh,
             hdr_p: w.hdr_p,
             total_cols: F::from_usize(total_cols),
             tidx_stack_open: F::from_usize(tidx_stack_open),
@@ -1760,14 +1935,12 @@ pub fn generate_header_openings_trace(
             ..Default::default()
         };
 
-        // Mode 0: m_init (6 rows)
-        let init_chunks: [[F; 4]; 6] = [
+        // Mode 0: m_init (4 rows: vk_digest + pre_commit)
+        let init_chunks: [[F; 4]; 4] = [
             w.vk_digest[0..4].try_into().unwrap(),
             w.vk_digest[4..8].try_into().unwrap(),
             w.pre_commit[0..4].try_into().unwrap(),
             w.pre_commit[4..8].try_into().unwrap(),
-            w.common_main_commit[0..4].try_into().unwrap(),
-            w.common_main_commit[4..8].try_into().unwrap(),
         ];
         for (st, chunk) in init_chunks.into_iter().enumerate() {
             let mut r = base_row();
@@ -1776,7 +1949,7 @@ pub fn generate_header_openings_trace(
             r.step_oh[st] = F::ONE;
             r.is_init_0 = F::from_bool(st == 0);
             r.is_cont_proof = F::from_bool(st > 0);
-            r.is_mode_last = F::from_bool(st == 5);
+            r.is_mode_last = F::from_bool(st == 3);
             r.tidx = F::from_usize(4 * st);
             r.tx_en = [F::ONE; D_EF];
             r.tx_sample = F::ZERO;
@@ -1785,7 +1958,7 @@ pub fn generate_header_openings_trace(
         }
 
         // Mode 1: m_pv
-        let mut tidx = 24usize;
+        let mut tidx = 16usize;
         let mut total_slices = 0usize;
         let num_airs = w.airs.len();
         for (ai, a) in w.airs.iter().enumerate() {
@@ -1846,6 +2019,56 @@ pub fn generate_header_openings_trace(
             }
         }
         ensure!(tidx == tidx_after_pv, "tidx_after_pv mismatch");
+
+        // Mode 1b: m_pub_pad (1..=3 rows covering trailer_len = 2 + pub_pad_len in 2..=9)
+        let mut trailer = vec![F::from_u32(DOM_STMT), F::from_usize(pub_pv_limbs)];
+        trailer.resize(2 + pub_pad_len, F::ZERO);
+        let pad_chunks: Vec<&[F]> = trailer.chunks(D_EF).collect();
+        for (st, ch) in pad_chunks.iter().enumerate() {
+            let mut r = base_row();
+            r.m_pub_pad = F::ONE;
+            r.is_cont_proof = F::ONE;
+            r.step = F::from_usize(st);
+            r.step_oh[st] = F::ONE;
+            r.is_mode_last = F::from_bool(st + 1 == pad_chunks.len());
+            r.tidx = F::from_usize(tidx);
+            r.total_slices = F::from_usize(total_slices);
+            r.tx_sample = F::ZERO;
+            for (k, &v) in ch.iter().enumerate() {
+                r.tx_en[k] = F::ONE;
+                r.tx_val[k] = v;
+            }
+            tidx += ch.len();
+            rows.push(r);
+        }
+        ensure!(tidx == tidx_after_pad, "tidx_after_pad mismatch");
+
+        // Mode 1c: m_salt_main (4 rows: transcript_salt[0..8] + common_main_commit[0..8])
+        let sm_chunks: [[F; 4]; 4] = [
+            w.transcript_salt[0..4].try_into().unwrap(),
+            w.transcript_salt[4..8].try_into().unwrap(),
+            w.common_main_commit[0..4].try_into().unwrap(),
+            w.common_main_commit[4..8].try_into().unwrap(),
+        ];
+        for (st, chunk) in sm_chunks.into_iter().enumerate() {
+            let mut r = base_row();
+            r.m_salt_main = F::ONE;
+            r.is_cont_proof = F::ONE;
+            r.step = F::from_usize(st);
+            r.step_oh[st] = F::ONE;
+            r.is_mode_last = F::from_bool(st == 3);
+            r.tidx = F::from_usize(tidx);
+            r.total_slices = F::from_usize(total_slices);
+            r.tx_en = [F::ONE; D_EF];
+            r.tx_sample = F::ZERO;
+            r.tx_val = chunk;
+            tidx += 4;
+            rows.push(r);
+        }
+        ensure!(
+            tidx == tidx_after_salt_main,
+            "tidx_after_salt_main mismatch"
+        );
 
         // Mode 2: m_p12 (8 rows)
         let logup_pow_hi = if logup_pow_en {
@@ -2339,147 +2562,161 @@ mod tests {
     #[test]
     fn test_zk_header_and_openings_air_two_proofs_with_and_without_pow() {
         let mut rng = os_rng().expect("os rng");
-        let mut make_w = |proof_idx: usize| {
-            let n_max = 8usize;
-            let m_stack = 12usize;
-            let mut hdr_p = [F::ZERO; 23];
-            hdr_p[1] = F::from_usize(n_max);
-            hdr_p[2] = F::from_usize(m_stack);
-            hdr_p[7] = F::TWO; // 2 AIRs
-            hdr_p[10] = F::from_usize(4); // logup_pow_bits
-            hdr_p[11] = F::ZERO; // mu_pow_bits = 0
-            hdr_p[15] = F::from_usize(3);
-            hdr_p[16] = F::from_usize(2);
-            hdr_p[17] = F::from_usize(1);
-            let airs = vec![
-                HeaderAirWitness {
-                    sidx: 0,
-                    air_idx: 1,
-                    log_h: 8,
-                    h_eff: 128,
-                    need_rot: true,
-                    common_w: 2,
-                    cached_w: 0,
-                    pre_w: 3,
-                    num_cstrs: 1,
-                    num_groups: 1,
-                    num_nodes: 4,
-                    num_interactions: 1,
-                    public_values: vec![random_f(&mut rng), random_f(&mut rng)],
-                    pv_lookups: vec![1, 1],
-                    mo: (0..4).map(|_| random_ef(&mut rng)).collect(),
-                    po: (0..6).map(|_| random_ef(&mut rng)).collect(),
-                    fro: (0..4).map(|_| random_ef(&mut rng)).collect(),
-                    mo_lookups: vec![1; 4],
-                    po_lookups: vec![1; 6],
-                },
-                HeaderAirWitness {
-                    sidx: 1,
-                    air_idx: 0,
-                    log_h: 7,
-                    h_eff: 64,
-                    need_rot: false,
-                    common_w: 1,
-                    cached_w: 0,
-                    pre_w: 3,
-                    num_cstrs: 0,
-                    num_groups: 0,
-                    num_nodes: 1,
-                    num_interactions: 0,
-                    public_values: vec![],
-                    pv_lookups: vec![],
-                    mo: vec![random_ef(&mut rng)],
-                    po: (0..3).map(|_| random_ef(&mut rng)).collect(),
-                    fro: vec![],
-                    mo_lookups: vec![1],
-                    po_lookups: vec![1; 3],
-                },
-            ];
-            let pow_hi = random_f(&mut rng).as_canonical_u32() >> 4;
-            ProofHeaderOpeningsWitness {
-                proof_idx,
-                hdr_p,
-                vk_digest: rand_dig(&mut rng),
-                pre_commit: rand_dig(&mut rng),
-                common_main_commit: rand_dig(&mut rng),
-                fraction_commit: rand_dig(&mut rng),
-                sumcheck_masks_commit: rand_dig(&mut rng),
-                airs,
-                logup_pow_bits: 4,
-                logup_pow_witness: random_f(&mut rng),
-                logup_pow_sample: F::from_u32(pow_hi << 4),
-                alpha: random_ef(&mut rng),
-                beta: random_ef(&mut rng),
-                logup_chal_lookups: 2,
-                xi: (0..n_max).map(|_| random_ef(&mut rng)).collect(),
-                xi_lookups: vec![2; n_max],
-                gamma_cstr: random_ef(&mut rng),
-                gamma_rg: random_ef(&mut rng),
-                lambda_logup: random_ef(&mut rng),
-                mu_air: random_ef(&mut rng),
-                f_at_r: random_ef(&mut rng),
-                libra_g: random_ef(&mut rng),
-                lambda_g: random_ef(&mut rng),
-                g_r_target: random_ef(&mut rng),
-                lambda_stack: random_ef(&mut rng),
-                gamma_wrap: random_ef(&mut rng),
-                lambda_wrap: random_ef(&mut rng),
-                stacking_mu_tilde: random_ef(&mut rng),
-                eps_stack: random_ef(&mut rng),
-                qw_at_u: random_ef(&mut rng),
-                h_u_target: random_ef(&mut rng),
-                mu_pow_bits: 0,
-                mu_pow_witness: F::ZERO,
-                mu_pow_sample: F::ZERO,
-                mu: random_ef(&mut rng),
-                mu_pow_pre: random_ef(&mut rng),
-                mu_pow_fr: random_ef(&mut rng),
-                whir_claim: random_ef(&mut rng),
-            }
-        };
+        // Exercise all 8 trailer residues (`pub_pad_len = 0..=7`, including the 3-row 9-limb case!).
+        for extra_pvs in 0..8usize {
+            let mut make_w = |proof_idx: usize| {
+                let n_max = 8usize;
+                let m_stack = 12usize;
+                let pv_len0 = 2 + extra_pvs;
+                let l_pv = 2 + pv_len0;
+                let mut hdr_p = [F::ZERO; SCHEDULE_HEADER_LEN];
+                hdr_p[1] = F::from_usize(n_max);
+                hdr_p[2] = F::from_usize(m_stack);
+                hdr_p[7] = F::TWO; // 2 AIRs
+                hdr_p[10] = F::from_usize(4); // logup_pow_bits
+                hdr_p[11] = F::ZERO; // mu_pow_bits = 0
+                hdr_p[15] = F::from_usize(3);
+                hdr_p[16] = F::from_usize(2);
+                hdr_p[17] = F::from_usize(1);
+                hdr_p[23] = F::from_usize(l_pv);
+                hdr_p[24] =
+                    F::from_usize(vlean_zk_verify::transcript::public_stmt_trailer_pad(l_pv));
+                let airs = vec![
+                    HeaderAirWitness {
+                        sidx: 0,
+                        air_idx: 1,
+                        log_h: 8,
+                        h_eff: 128,
+                        need_rot: true,
+                        common_w: 2,
+                        cached_w: 0,
+                        pre_w: 3,
+                        num_cstrs: 1,
+                        num_groups: 1,
+                        num_nodes: 4,
+                        num_interactions: 1,
+                        public_values: (0..pv_len0).map(|_| random_f(&mut rng)).collect(),
+                        pv_lookups: vec![1; pv_len0],
+                        mo: (0..4).map(|_| random_ef(&mut rng)).collect(),
+                        po: (0..6).map(|_| random_ef(&mut rng)).collect(),
+                        fro: (0..4).map(|_| random_ef(&mut rng)).collect(),
+                        mo_lookups: vec![1; 4],
+                        po_lookups: vec![1; 6],
+                    },
+                    HeaderAirWitness {
+                        sidx: 1,
+                        air_idx: 0,
+                        log_h: 7,
+                        h_eff: 64,
+                        need_rot: false,
+                        common_w: 1,
+                        cached_w: 0,
+                        pre_w: 3,
+                        num_cstrs: 0,
+                        num_groups: 0,
+                        num_nodes: 1,
+                        num_interactions: 0,
+                        public_values: vec![],
+                        pv_lookups: vec![],
+                        mo: vec![random_ef(&mut rng)],
+                        po: (0..3).map(|_| random_ef(&mut rng)).collect(),
+                        fro: vec![],
+                        mo_lookups: vec![1],
+                        po_lookups: vec![1; 3],
+                    },
+                ];
+                let pow_hi = random_f(&mut rng).as_canonical_u32() >> 4;
+                ProofHeaderOpeningsWitness {
+                    proof_idx,
+                    hdr_p,
+                    vk_digest: rand_dig(&mut rng),
+                    pre_commit: rand_dig(&mut rng),
+                    transcript_salt: rand_dig(&mut rng),
+                    common_main_commit: rand_dig(&mut rng),
+                    fraction_commit: rand_dig(&mut rng),
+                    sumcheck_masks_commit: rand_dig(&mut rng),
+                    airs,
+                    logup_pow_bits: 4,
+                    logup_pow_witness: random_f(&mut rng),
+                    logup_pow_sample: F::from_u32(pow_hi << 4),
+                    alpha: random_ef(&mut rng),
+                    beta: random_ef(&mut rng),
+                    logup_chal_lookups: 2,
+                    xi: (0..n_max).map(|_| random_ef(&mut rng)).collect(),
+                    xi_lookups: vec![2; n_max],
+                    gamma_cstr: random_ef(&mut rng),
+                    gamma_rg: random_ef(&mut rng),
+                    lambda_logup: random_ef(&mut rng),
+                    mu_air: random_ef(&mut rng),
+                    f_at_r: random_ef(&mut rng),
+                    libra_g: random_ef(&mut rng),
+                    lambda_g: random_ef(&mut rng),
+                    g_r_target: random_ef(&mut rng),
+                    lambda_stack: random_ef(&mut rng),
+                    gamma_wrap: random_ef(&mut rng),
+                    lambda_wrap: random_ef(&mut rng),
+                    stacking_mu_tilde: random_ef(&mut rng),
+                    eps_stack: random_ef(&mut rng),
+                    qw_at_u: random_ef(&mut rng),
+                    h_u_target: random_ef(&mut rng),
+                    mu_pow_bits: 0,
+                    mu_pow_witness: F::ZERO,
+                    mu_pow_sample: F::ZERO,
+                    mu: random_ef(&mut rng),
+                    mu_pow_pre: random_ef(&mut rng),
+                    mu_pow_fr: random_ef(&mut rng),
+                    whir_claim: random_ef(&mut rng),
+                }
+            };
 
-        let (trace, outs) =
-            generate_header_openings_trace(&[make_w(0), make_w(1)], true, 128).expect("trace");
-        assert_eq!(outs.len(), 2);
+            let (trace, outs) =
+                generate_header_openings_trace(&[make_w(0), make_w(1)], true, 128).expect("trace");
+            assert_eq!(outs.len(), 2);
 
-        let air = ZkHeaderAndOpeningsAir {
-            child_enable_bus: ChildEnableBus::new(0),
-            header_bus: ScheduleHeaderBus::new(1),
-            air_meta_bus: ScheduleAirMetaBus::new(2),
-            child_key_bus: ChildKeyBus::new(3),
-            transcript_bus: TranscriptBus::new(4),
-            pow_bus: PowerCheckerBus::new(5),
-            exp_bits_len_bus: ExpBitsLenBus::new(17),
-            right_shift_bus: RightShiftBus::new(6),
-            child_pv_bus: ChildPvLookupBus::new(7),
-            logup_challenges_bus: LogUpChallengesBus::new(8),
-            challenge_vec_bus: ChallengeVecLookupBus::new(9),
-            col_open_bus: ColumnOpeningLookupBus::new(10),
-            logup_fr_bus: LogUpFractionInputBus::new(11),
-            zc_f_at_r_bus: ZeroCheckFAtRBus::new(12),
-            libra_end_bus: LibraZeroCheckEndBus::new(13),
-            stacking_end_bus: StackingEndBus::new(14),
-            stacking_q_out_bus: StackingQOutputBus::new(15),
-            phase3_to_4_bus: Phase3To4Bus::new(16),
-        };
-        let air_ref: AirRef<SC> = Arc::new(air);
-        let h = trace.height();
-        let air_vk = extract_air_vk(0, &air_ref, h, h, (2 * h).max(128), None).expect("extract");
+            let air = ZkHeaderAndOpeningsAir {
+                child_enable_bus: ChildEnableBus::new(0),
+                header_bus: ScheduleHeaderBus::new(1),
+                air_meta_bus: ScheduleAirMetaBus::new(2),
+                child_key_bus: ChildKeyBus::new(3),
+                transcript_bus: TranscriptBus::new(4),
+                pow_bus: PowerCheckerBus::new(5),
+                exp_bits_len_bus: ExpBitsLenBus::new(17),
+                right_shift_bus: RightShiftBus::new(6),
+                child_pv_bus: ChildPvLookupBus::new(7),
+                logup_challenges_bus: LogUpChallengesBus::new(8),
+                challenge_vec_bus: ChallengeVecLookupBus::new(9),
+                col_open_bus: ColumnOpeningLookupBus::new(10),
+                logup_fr_bus: LogUpFractionInputBus::new(11),
+                zc_f_at_r_bus: ZeroCheckFAtRBus::new(12),
+                libra_end_bus: LibraZeroCheckEndBus::new(13),
+                stacking_end_bus: StackingEndBus::new(14),
+                stacking_q_out_bus: StackingQOutputBus::new(15),
+                phase3_to_4_bus: Phase3To4Bus::new(16),
+            };
+            let air_ref: AirRef<SC> = Arc::new(air);
+            let h = trace.height();
+            let air_vk =
+                extract_air_vk(0, &air_ref, h, h, (2 * h).max(128), None).expect("extract");
 
-        for row in 0..h {
-            let vals = eval_row_base_raw(
-                &air_vk,
-                &[],
-                &trace.values,
-                &[],
-                row,
-                (row + 1) % h,
-                F::from_bool(row == 0),
-                F::from_bool(row + 1 == h),
-                F::from_bool(row + 1 < h),
-            );
-            for (ci, &cid) in air_vk.constraints.iter().enumerate() {
-                assert_eq!(vals[cid], F::ZERO, "constraint {ci} failed at row {row}");
+            for row in 0..h {
+                let vals = eval_row_base_raw(
+                    &air_vk,
+                    &[],
+                    &trace.values,
+                    &[],
+                    row,
+                    (row + 1) % h,
+                    F::from_bool(row == 0),
+                    F::from_bool(row + 1 == h),
+                    F::from_bool(row + 1 < h),
+                );
+                for (ci, &cid) in air_vk.constraints.iter().enumerate() {
+                    assert_eq!(
+                        vals[cid],
+                        F::ZERO,
+                        "extra_pvs={extra_pvs} constraint {ci} failed at row {row}"
+                    );
+                }
             }
         }
     }

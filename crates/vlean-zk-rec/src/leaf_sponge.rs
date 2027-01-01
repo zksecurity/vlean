@@ -22,11 +22,10 @@ use openvm_stark_backend::{
     BaseAirWithPublicValues, PartitionedBaseAir,
 };
 use p3_air::{Air, AirBuilder, BaseAir};
-use p3_baby_bear::default_babybear_poseidon2_16;
 use p3_field::PrimeCharacteristicRing;
 use p3_matrix::{dense::RowMajorMatrix, Matrix};
 use p3_symmetric::Permutation;
-use vlean_zk_verify::transcript::{DIGEST_SIZE, D_EF, EF, F, RATE};
+use vlean_zk_verify::transcript::{poseidon2_std, DIGEST_SIZE, DOM_LEAF, D_EF, EF, F, RATE};
 
 use crate::{
     assert_ext_eq, ef_to_array, ext_add, ext_mul, ext_scale,
@@ -176,10 +175,20 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for LeafSpongeAir {
             .when(l.is_valid - l.is_last)
             .assert_one(l.mask[RATE - 1]);
 
-        // Sponge init: prev_state == 0 and absorbed_acc == chunk_count on is_first;
+        // Sponge init: prev_state == [0^8 || DOM_LEAF, leaf_width, 0^6] and absorbed_acc == chunk_count on is_first;
         // absorbed_acc == leaf_width on is_last.
         for j in 0..POSEIDON2_WIDTH {
-            builder.when(l.is_first).assert_zero(l.prev_state[j]);
+            if j == RATE {
+                builder
+                    .when(l.is_first)
+                    .assert_eq(l.prev_state[j], AB::Expr::from_u32(DOM_LEAF));
+            } else if j == RATE + 1 {
+                builder
+                    .when(l.is_first)
+                    .assert_eq(l.prev_state[j], l.leaf_width);
+            } else {
+                builder.when(l.is_first).assert_zero(l.prev_state[j]);
+            }
         }
         builder
             .when(l.is_first)
@@ -397,7 +406,7 @@ pub fn generate_leaf_sponge_trace(
     Vec<[F; DIGEST_SIZE]>,
     Vec<EF>,
 )> {
-    let perm = default_babybear_poseidon2_16();
+    let perm = poseidon2_std();
     let mut rows: Vec<LeafSpongeCols<F>> = Vec::new();
     let mut perm_inputs = Vec::new();
     let mut digests = Vec::with_capacity(witnesses.len());
@@ -426,6 +435,8 @@ pub fn generate_leaf_sponge_trace(
         };
 
         let mut state = [F::ZERO; POSEIDON2_WIDTH];
+        state[RATE] = F::from_u32(DOM_LEAF);
+        state[RATE + 1] = F::from_usize(w.desc.leaf_width);
         let mut absorbed = 0usize;
         let mut cur_mu_pow = mu_start;
         let mut mu_acc = EF::ZERO;
@@ -628,9 +639,9 @@ mod tests {
         )
         .expect("trace");
 
-        // Must match native PaddingFreeSponge::hash_slice bit-for-bit!
-        assert_eq!(digests[0], hasher.hash_slice(&row0));
-        assert_eq!(digests[1], hasher.hash_slice(&row1));
+        // Must match native domain-/length-tagged hash_leaf bit-for-bit!
+        assert_eq!(digests[0], hasher.hash_leaf(&row0));
+        assert_eq!(digests[1], hasher.hash_leaf(&row1));
         let mut expected_mu = EF::ZERO;
         let mut mp = mu_start;
         for &v in &row0 {
