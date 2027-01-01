@@ -3144,7 +3144,10 @@ mod tests {
 
         // Compute exact worst-case working row budgets for ALL 32 AIRs on BOTH 1 real Z0 child
         // AND 2 real 100-bit Z children so DEFAULT_Z_REC_LOG_HEIGHTS is verified capacity-safe!
-        let check_capacity = |label: &str, child_vk: &ZkVerifyingKey, count: usize| {
+        let check_capacity = |label: &str,
+                              child_vk: &ZkVerifyingKey,
+                              count: usize,
+                              sched_rows: usize| {
             let p = &child_vk.params;
             let num_r = p.num_whir_rounds();
             let k = p.k_whir;
@@ -3449,15 +3452,7 @@ mod tests {
                 (26, "WhirDriver", count * driver_rows),
                 (30, "ZItem(64+EMPTY)", 65 + 64),
                 (31, "ZPath(64xd32)", 64 * (32 + 1)),
-                (
-                    3,
-                    "SchedDag",
-                    if count == 1 {
-                        z1_sched_rows
-                    } else {
-                        z_sched_rows
-                    },
-                ),
+                (3, "SchedDag", sched_rows),
             ];
             let mut overflows = Vec::new();
             for (idx, name, needed) in req {
@@ -3484,9 +3479,9 @@ mod tests {
                 "DEFAULT_Z_REC_LOG_HEIGHTS capacity overflow for {label}: {overflows:?}"
             );
         };
-        check_capacity("1x Z0 -> Z1 (Identity)", &z0_vk, 1);
-        check_capacity("1x Z -> Z (Rearrange 64xd32)", &keys.vk_z, 1);
-        check_capacity("2x Z -> Z (JoinEmpty)", &keys.vk_z, 2);
+        check_capacity("1x Z0 -> Z1 (Identity)", &z0_vk, 1, z1_sched_rows);
+        check_capacity("1x Z -> Z (Rearrange 64xd32)", &keys.vk_z, 1, z_sched_rows);
+        check_capacity("2x Z -> Z (JoinEmpty)", &keys.vk_z, 2, z_sched_rows);
     }
 
     #[test]
