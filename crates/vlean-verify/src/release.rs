@@ -122,8 +122,8 @@ pub mod z0 {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        let expected = "6d224be33b32bd356b606153b9cedc68631a390b970875a189d9d84773a17aea";
-        assert_eq!((NUMBER, hash.as_str()), (1, expected));
+        let expected = "064444450a8a7bc24ec4928d8b030a2b26cdd507d8afbabbc33c8e038e4ea8de";
+        assert_eq!((NUMBER, CODEC, &*hash), (1, "vlean-z0-2", expected));
     }
 }
 
@@ -197,7 +197,7 @@ pub mod z {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        let expected = "0a08a0c6384e093d151d3cfb561961e2f2f11e9aa8d4169534d752f38d4956e8";
-        assert_eq!((NUMBER, hash.as_str()), (2, expected));
+        let expected = "cfa29fa8c7c65b2775141208ef7979bde4f5e547af0ae9bdcaa026023a2e8ca2";
+        assert_eq!((NUMBER, CODEC, &*hash), (2, "vlean-z0-2", expected));
     }
 }
