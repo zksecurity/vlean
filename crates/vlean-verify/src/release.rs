@@ -120,7 +120,7 @@ pub mod z0 {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        let expected = "6d224be33b32bd356b606153b9cedc68631a390b970875a189d9d84773a17aea";
-        assert_eq!((NUMBER, hash.as_str()), (1, expected));
+        let expected = "064444450a8a7bc24ec4928d8b030a2b26cdd507d8afbabbc33c8e038e4ea8de";
+        assert_eq!((NUMBER, CODEC, &*hash), (1, "vlean-z0-2", expected));
     }
 }
