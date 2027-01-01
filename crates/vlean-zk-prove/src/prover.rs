@@ -36,7 +36,8 @@ use crate::{
 };
 
 /// Internal error classification for rare zero Fiat-Shamir challenges that trigger a fresh-RNG
-/// prover retry in `prove_impl` (up to `MAX_RETRIES`), while real witness/bus errors fail fast.
+/// prover retry in `prove_impl` (up to `MAX_ATTEMPTS` total attempts), while real witness/bus
+/// errors fail fast.
 #[derive(Debug)]
 pub(crate) struct DegenerateChallenge(pub(crate) String);
 
@@ -48,8 +49,24 @@ impl core::fmt::Display for DegenerateChallenge {
 
 impl std::error::Error for DegenerateChallenge {}
 
-/// Maximum bounded prover retries on degenerate Fiat-Shamir challenges (`G5`).
-const MAX_RETRIES: usize = 4;
+/// Maximum total prover attempts on degenerate Fiat-Shamir challenges (`G5`: 1 initial + up to 3 retries).
+pub(crate) const MAX_ATTEMPTS: usize = 4;
+
+/// Run `attempt_fn` up to `MAX_ATTEMPTS` times (passing `(attempt, is_last)`), retrying ONLY on
+/// [`DegenerateChallenge`] and propagating all ordinary witness/bus errors immediately.
+pub(crate) fn run_with_degenerate_retry<T>(
+    mut attempt_fn: impl FnMut(usize, bool) -> Result<T>,
+) -> Result<T> {
+    for attempt in 0..MAX_ATTEMPTS {
+        let is_last = attempt + 1 == MAX_ATTEMPTS;
+        match attempt_fn(attempt, is_last) {
+            Ok(val) => return Ok(val),
+            Err(e) if e.downcast_ref::<DegenerateChallenge>().is_some() && !is_last => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    unreachable!("MAX_ATTEMPTS >= 1")
+}
 
 pub type PB = CpuBackend<SC>;
 
@@ -648,10 +665,10 @@ fn compute_fraction_traces(
 
 /// Prove a fixed-shape witness in `tables` using OS randomness, returning canonical `vlean-z0-2` bytes.
 ///
-/// Retries up to `MAX_RETRIES` times with fresh OS randomness (witness padding, `transcript_salt`,
-/// Merkle salts, and RS masks) if a rare degenerate Fiat-Shamir challenge (`denom == 0`,
-/// `lambda_g == 0`, `eps_stack == 0`, `eps_r == 0`, or `z0 == 0`) occurs; witness/bus errors fail
-/// immediately without retrying.
+/// Runs up to `MAX_ATTEMPTS` total attempts (1 initial + up to 3 retries) with fresh OS randomness
+/// (witness padding, `transcript_salt`, Merkle salts, and RS masks) if a rare degenerate
+/// Fiat-Shamir challenge (`denom == 0`, `lambda_g == 0`, `eps_stack == 0`, `eps_r == 0`, or
+/// `z0 == 0`) occurs; witness/bus errors fail immediately without retrying.
 pub fn prove_impl(pk: &ZkProvingKey, tables: ProvingContext<PB>) -> Result<Vec<u8>> {
     let vk = &pk.vk;
     let num_airs = vk.airs.len();
@@ -708,7 +725,7 @@ pub fn prove_impl(pk: &ZkProvingKey, tables: ProvingContext<PB>) -> Result<Vec<u
     }
 
     let mut tables = Some(tables);
-    for attempt in 0..MAX_RETRIES {
+    let proof = run_with_degenerate_retry(|_attempt, is_last| {
         let mut rng = os_rng()?;
         let mut main_col_majors = Vec::with_capacity(num_airs);
         {
@@ -737,25 +754,13 @@ pub fn prove_impl(pk: &ZkProvingKey, tables: ProvingContext<PB>) -> Result<Vec<u
                 main_col_majors.push(ColMajorMatrix::new(main_cm, cw, pad_h));
             }
         }
-        if attempt + 1 == MAX_RETRIES {
+        if is_last {
             tables = None;
         }
-
-        match prove_prepared(pk, main_col_majors, &public_values, &mut rng) {
-            Ok(proof) => {
-                drop(tables);
-                return encode_proof(vk, &proof);
-            }
-            Err(e)
-                if e.downcast_ref::<DegenerateChallenge>().is_some()
-                    && attempt + 1 < MAX_RETRIES =>
-            {
-                continue;
-            }
-            Err(e) => return Err(e),
-        }
-    }
-    unreachable!("MAX_RETRIES >= 1")
+        prove_prepared(pk, main_col_majors, &public_values, &mut rng)
+    })?;
+    drop(tables);
+    encode_proof(vk, &proof)
 }
 
 /// Core prover operating on padded column-major traces (internal / negative-test harnesses).

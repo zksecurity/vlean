@@ -718,4 +718,52 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn test_degenerate_challenge_retry_success_exhaustion_and_fast_fail() {
+        use prover::{run_with_degenerate_retry, DegenerateChallenge, MAX_ATTEMPTS};
+
+        // 1. Retries on DegenerateChallenge and succeeds on the final attempt (`is_last == true`).
+        let mut calls = 0usize;
+        let mut saw_last = false;
+        let ok = run_with_degenerate_retry(|attempt, is_last| {
+            assert_eq!(attempt, calls);
+            calls += 1;
+            if attempt + 1 < MAX_ATTEMPTS {
+                assert!(!is_last);
+                Err(eyre::Report::new(DegenerateChallenge(
+                    "synthetic degenerate challenge".into(),
+                )))
+            } else {
+                saw_last = is_last;
+                Ok(42usize)
+            }
+        })
+        .expect("final attempt should succeed");
+        assert_eq!(ok, 42);
+        assert_eq!(calls, MAX_ATTEMPTS);
+        assert!(saw_last);
+
+        // 2. Exhausting all MAX_ATTEMPTS degenerate challenges returns Err after exactly MAX_ATTEMPTS.
+        let mut calls = 0usize;
+        let err = run_with_degenerate_retry::<()>(|_attempt, _is_last| {
+            calls += 1;
+            Err(eyre::Report::new(DegenerateChallenge(
+                "always degenerate".into(),
+            )))
+        })
+        .expect_err("exhaustion must fail");
+        assert_eq!(calls, MAX_ATTEMPTS);
+        assert!(err.downcast_ref::<DegenerateChallenge>().is_some());
+
+        // 3. Ordinary (non-degenerate) witness/bus error fails immediately on attempt 0 with 0 retries.
+        let mut calls = 0usize;
+        let err = run_with_degenerate_retry::<()>(|_attempt, _is_last| {
+            calls += 1;
+            eyre::bail!("unsatisfied bus balance")
+        })
+        .expect_err("ordinary error must fail immediately");
+        assert_eq!(calls, 1);
+        assert!(err.downcast_ref::<DegenerateChallenge>().is_none());
+    }
 }
