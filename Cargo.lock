@@ -2814,6 +2814,7 @@ dependencies = [
  "vlean-trace",
  "vlean-verify",
  "vlean-z0",
+ "vlean-zk-rec",
  "zstd",
 ]
 
@@ -2840,6 +2841,7 @@ dependencies = [
  "vlean-link",
  "vlean-verify",
  "vlean-z0",
+ "vlean-zk-rec",
 ]
 
 [[package]]
@@ -2952,6 +2954,29 @@ dependencies = [
  "p3-util",
  "rand 0.9.5",
  "serde",
+ "vlean-zk-verify",
+]
+
+[[package]]
+name = "vlean-zk-rec"
+version = "0.0.0"
+dependencies = [
+ "bincode",
+ "eyre",
+ "openvm-cpu-backend",
+ "openvm-poseidon2-air",
+ "openvm-recursion-circuit",
+ "openvm-recursion-circuit-derive",
+ "openvm-stark-backend",
+ "openvm-stark-sdk",
+ "p3-air",
+ "p3-baby-bear",
+ "p3-field",
+ "p3-matrix",
+ "p3-symmetric",
+ "rand 0.9.5",
+ "vlean-hash",
+ "vlean-zk-prove",
  "vlean-zk-verify",
 ]
 

@@ -145,7 +145,7 @@ For Init, run these commands from the VLean repository root.
     },
     /// Make a claim that states selected theorems and the axioms they may use.
     ///
-    /// Besides the statements and the permitted axioms the claim has a proof, and it depends on the build what that hides. If the publication rests on theorems of other sealed claims, it contains these claims too, and shows which of their theorems it uses. Exit 0 on success, 1 on rejection, 2 for bad invocation or unavailable inputs.
+    /// Besides the statements and the permitted axioms the claim has a proof, and it depends on the build what that hides. If the publication rests on theorems of other sealed claims, these are needed too. Exit 0 on success, 1 on rejection, 2 for bad invocation or unavailable inputs.
     #[command(
         after_help = format!("{}\n\nExample: vlean seal closed.vlean mainTheorem --axioms propext,Classical.choice,Quot.sound -o theorem.vclaim", vlean_plan::seal::NOTICE)
     )]
@@ -162,7 +162,7 @@ For Init, run these commands from the VLean repository root.
         /// Axioms that the claim permits, whether the proofs use them or not: some of propext, Classical.choice and Quot.sound with commas between them, or none.
         #[arg(long, value_name = "AXIOMS")]
         axioms: vlean_verify::bundle::AxiomSet,
-        /// Sealed claim of theorems that the publication assumes. Repeatable.
+        /// Sealed claim that states theorems the publication assumes, with the same permitted axioms. Together they have to state all of them. Repeatable.
         #[arg(long = "with", value_name = "CLAIM")]
         claims: Vec<PathBuf>,
         /// Write the claim atomically to this file.

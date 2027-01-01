@@ -442,7 +442,10 @@ impl Verifier {
     pub fn key_bytes(&self) -> Result<Vec<u8>> {
         let bytes = self.keys.to_bytes()?;
         #[cfg(feature = "draft-release")]
-        let bytes = [&bytes, crate::release::z0::KEY].concat();
+        let bytes = {
+            use crate::release::{z, z0};
+            [&bytes, z0::KEY, z::KEY, z::PINS].concat()
+        };
         Ok(bytes)
     }
     pub fn authenticate(&self, doc: &Document) -> Result<()> {

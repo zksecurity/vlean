@@ -1,0 +1,29 @@
+[package]
+name = "vlean-zk-rec"
+description = "Recursion verifier AIRs for ZK-SWIRL proofs (vlean-z0-2)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bincode = "1.3"
+eyre.workspace = true
+openvm-poseidon2-air = { workspace = true, features = ["parallel"] }
+openvm-recursion-circuit = { workspace = true, features = ["parallel"] }
+openvm-recursion-circuit-derive.workspace = true
+openvm-stark-backend = { workspace = true, features = ["parallel"] }
+openvm-stark-sdk = { workspace = true, features = ["cpu-backend", "parallel"] }
+p3-air.workspace = true
+p3-baby-bear.workspace = true
+p3-field.workspace = true
+p3-matrix.workspace = true
+p3-symmetric.workspace = true
+vlean-hash = { path = "../vlean-hash" }
+vlean-zk-prove = { path = "../vlean-zk-prove" }
+vlean-zk-verify = { path = "../vlean-zk-verify" }
+
+[dev-dependencies]
+openvm-cpu-backend = { workspace = true, features = ["parallel"] }
+rand = "0.9"

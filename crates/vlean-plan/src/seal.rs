@@ -5,7 +5,7 @@
 //! this one.
 use crate::{
     attach::canonical_postorder,
-    pipeline::{lock_run, publish, Scopes},
+    pipeline::{check_slice, lock_run, publish, Scopes},
     rearrange::{Scratch, WitnessItem, MAX_OPENING_DEPTH},
     Budget, Step,
 };
@@ -23,6 +23,10 @@ use vlean_verify::{
     ExportName, Verifier,
 };
 
+#[cfg(feature = "draft-release")]
+pub(crate) mod hidden;
+
+/// The limit of each stage.
 const MEMORY_MIB: u64 = 10240;
 
 pub struct Request<'a> {
@@ -56,9 +60,9 @@ const CAN_PROVE: bool = cfg!(any(feature = "clear-release", feature = "draft-rel
 
 /// What the proofs of this build are worth.
 pub const NOTICE: &str = if cfg!(feature = "draft-release") {
-    "This build seals claims with a zero-knowledge proof system that has not been reviewed. Do not rely on its proofs, or on what they hide."
+    "This build seals claims with a zero-knowledge proof system that has not been reviewed. A claim is meant to hide everything but its statements and the permitted axioms, also which claims it rests on. Do not rely on this, or on the proofs."
 } else if cfg!(feature = "clear-release") {
-    "This build seals claims for tests only. Their proofs hide nothing: they contain the join proof and the axioms that each theorem uses."
+    "This build seals claims for tests only. Their proofs hide nothing: they contain the join proof and the axioms that each theorem uses. A claim contains the claims it rests on."
 } else {
     "This build has no zero-knowledge prover and cannot seal claims."
 };
@@ -123,8 +127,8 @@ pub(crate) mod z0 {
             request,
             "z0",
             &[
-                ("joined.proof", witness.joined.to_vec()),
-                ("theorems.json", serde_json::to_vec(&selected)?),
+                ("joined.proof", witness.joined),
+                ("theorems.json", &serde_json::to_vec(&selected)?),
             ],
             "z0.proof",
         )?;
@@ -197,6 +201,7 @@ pub fn seal(request: &Request<'_>) -> Result<Bundle> {
         memory_mib: MEMORY_MIB,
     }
     .validate()?;
+    check_slice(MEMORY_MIB)?;
     let verifier = Verifier::local()?;
     let opened = wire::open_for_output(publication, selectors, names, bases, Some(output))?;
     verifier
@@ -257,7 +262,8 @@ pub fn seal(request: &Request<'_>) -> Result<Bundle> {
         let nodes = bundle.into_nodes().into_iter();
         pool.extend(nodes.filter(|node| references.insert(node.reference())));
     }
-    let mut nodes = select(pool, &assumptions)?;
+    let nodes = select(pool, &assumptions)?;
+    #[cfg(not(feature = "draft-release"))]
     Bundle::check_size(&nodes, 1, assumptions.len()).wrap_err("the claims given by --with")?;
 
     let leaves: Vec<_> = statements
@@ -291,13 +297,13 @@ pub fn seal(request: &Request<'_>) -> Result<Bundle> {
         request,
         "rearrange",
         &[
-            ("input.proof", opened.proof_bytes()?.to_vec()),
-            ("items.json", serde_json::to_vec(&items)?),
+            ("input.proof", opened.proof_bytes()?),
+            ("items.json", &serde_json::to_vec(&items)?),
         ],
         "rearrange.proof",
     )?;
     verifier.authenticate_roots(opened.before, h::leaf_tree(&leaves).into(), &joined)?;
-    nodes.push(prove(
+    let own = prove(
         request,
         &Witness {
             assumptions: &assumptions,
@@ -305,7 +311,11 @@ pub fn seal(request: &Request<'_>) -> Result<Bundle> {
             exact: &exact,
             joined: &joined,
         },
-    )?);
+    )?;
+    #[cfg(feature = "draft-release")]
+    let nodes = vec![hidden::hide(request, &nodes, &own)?];
+    #[cfg(not(feature = "draft-release"))]
+    let nodes = nodes.into_iter().chain([own]).collect();
     let bundle = Bundle::read(Bundle::new(nodes)?.write().as_bytes())?;
     verifier
         .verify_bundle(&bundle)
@@ -317,7 +327,7 @@ pub fn seal(request: &Request<'_>) -> Result<Bundle> {
 fn in_scope(
     request: &Request<'_>,
     stage: &str,
-    files: &[(&str, Vec<u8>)],
+    files: &[(&str, &[u8])],
     result: &str,
 ) -> Result<Vec<u8>> {
     let scratch = Scratch::create(request.work, "seal")?;

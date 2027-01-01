@@ -670,6 +670,10 @@ fn worker(
     if stage == "z0" {
         return crate::seal::z0::worker(run, timings);
     }
+    #[cfg(feature = "draft-release")]
+    if stage == "z" {
+        return crate::seal::hidden::worker(run, timings);
+    }
     let load_batch = |id: &String| -> Result<BatchJob> {
         let job: BatchJob = timings.measure("descriptor_read", || Id(id.clone()).read(run))?;
         ensure!(
@@ -902,6 +906,17 @@ fn worker_slice() -> Result<Option<(String, u64)>> {
         .parse()
         .wrap_err("worker slice requires a finite MemoryMax")?;
     Ok(Some((name, bytes >> 20)))
+}
+
+/// Check that a scope of this size can start in the configured slice.
+pub(crate) fn check_slice(mib: u64) -> Result<()> {
+    if let Some((name, limit)) = worker_slice()? {
+        ensure!(
+            mib <= limit,
+            "a {mib} MiB scope is needed, and the slice {name} has {limit} MiB"
+        );
+    }
+    Ok(())
 }
 
 // Stay below the last measured kernel gain at 67.6M padded cells; the hint slows proofs at 88.1M.
@@ -1330,6 +1345,10 @@ impl<'a> Scopes<'a> {
         ) && free_huge_page_mib().is_some_and(|free| free >= mib)
         {
             cmd.env("GLIBC_TUNABLES", "glibc.malloc.hugetlb=1");
+        } else if kind == "z" && std::env::var_os("GLIBC_TUNABLES").is_none() {
+            // Each thread has buffers of many MiB, and glibc would keep them for the thread when they
+            // are freed. With 96 threads that is 4 GiB after the first proof and more with each one.
+            cmd.env("GLIBC_TUNABLES", "glibc.malloc.mmap_threshold=1048576");
         }
         if let Some((name, limit)) = &self.slice {
             ensure!(
