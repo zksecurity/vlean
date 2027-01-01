@@ -1,4 +1,4 @@
-//! Slim, verifier-only crate for ZK-SWIRL (`vlean-z0-1`).
+//! Slim, verifier-only crate for ZK-SWIRL (`vlean-z0-2`).
 //!
 //! Links no OpenVM prover, no Rayon, and no GPU dependencies.
 

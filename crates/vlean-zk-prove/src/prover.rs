@@ -25,8 +25,8 @@ use vlean_zk_verify::{
 use crate::{
     extract::{check_trailing_dummy_rows, extract_air_vk, stack_matrices, ColMajorMatrix},
     salted_merkle::{
-        grind_pow, os_rng, random_ef, random_f, zk_rs_encode_ef_matrix, CompactBaseMerkle,
-        SaltedMerkleTree,
+        grind_pow, os_rng, random_ef, random_f, random_salt, zk_rs_encode_ef_matrix,
+        CompactBaseMerkle, SaltedMerkleTree,
     },
     whir_prover::{
         additive_mask_round_eval, prove_zk_whir, CommittedBaseOracle, ExtraMaskEquation,
@@ -34,6 +34,22 @@ use crate::{
     },
     Circuit,
 };
+
+/// Internal error classification for rare zero Fiat-Shamir challenges that trigger a fresh-RNG
+/// prover retry in `prove_impl` (up to `MAX_RETRIES`), while real witness/bus errors fail fast.
+#[derive(Debug)]
+pub(crate) struct DegenerateChallenge(pub(crate) String);
+
+impl core::fmt::Display for DegenerateChallenge {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for DegenerateChallenge {}
+
+/// Maximum bounded prover retries on degenerate Fiat-Shamir challenges (`G5`).
+const MAX_RETRIES: usize = 4;
 
 pub type PB = CpuBackend<SC>;
 
@@ -575,10 +591,11 @@ fn compute_fraction_traces(
                         }
                         acc += beta_pows[it.message.len()] * (F::from_u16(it.bus) + F::ONE);
                         let denom = alpha - acc;
-                        ensure!(
-                            denom != EF::ZERO,
-                            "degenerate Committed LogUp denominator == 0 on AIR {air_idx} row {r} interaction {ii}"
-                        );
+                        if denom == EF::ZERO {
+                            return Err(eyre::Report::new(DegenerateChallenge(format!(
+                                "degenerate Committed LogUp denominator == 0 on AIR {air_idx} row {r} interaction {ii}"
+                            ))));
+                        }
                         denoms.push(denom);
                         nums.push(bvals[it.count]);
                     }
@@ -629,7 +646,12 @@ fn compute_fraction_traces(
     Ok((mats, total_sum))
 }
 
-/// Prove a fixed-shape witness in `tables` using OS randomness, returning canonical `vlean-z0-1` bytes.
+/// Prove a fixed-shape witness in `tables` using OS randomness, returning canonical `vlean-z0-2` bytes.
+///
+/// Retries up to `MAX_RETRIES` times with fresh OS randomness (witness padding, `transcript_salt`,
+/// Merkle salts, and RS masks) if a rare degenerate Fiat-Shamir challenge (`denom == 0`,
+/// `lambda_g == 0`, `eps_stack == 0`, `eps_r == 0`, or `z0 == 0`) occurs; witness/bus errors fail
+/// immediately without retrying.
 pub fn prove_impl(pk: &ZkProvingKey, tables: ProvingContext<PB>) -> Result<Vec<u8>> {
     let vk = &pk.vk;
     let num_airs = vk.airs.len();
@@ -639,22 +661,24 @@ pub fn prove_impl(pk: &ZkProvingKey, tables: ProvingContext<PB>) -> Result<Vec<u
         tables.per_trace.len()
     );
 
-    // Order traces by air_id and validate exact heights, widths, and public value lengths.
-    let mut by_air: Vec<Option<&openvm_stark_backend::prover::AirProvingContext<PB>>> =
-        vec![None; num_airs];
-    for (aid, ctx) in &tables.per_trace {
+    // Order traces by air_id and validate exact heights, widths, public values, and trailing rows
+    // once up front.
+    let mut trace_pos: Vec<Option<usize>> = vec![None; num_airs];
+    for (pos, (aid, _)) in tables.per_trace.iter().enumerate() {
         ensure!(*aid < num_airs, "witness air_id {aid} out of bounds");
-        ensure!(by_air[*aid].is_none(), "duplicate witness for AIR {aid}");
-        by_air[*aid] = Some(ctx);
+        ensure!(trace_pos[*aid].is_none(), "duplicate witness for AIR {aid}");
+        trace_pos[*aid] = Some(pos);
     }
+    let trace_pos: Vec<usize> = trace_pos
+        .into_iter()
+        .enumerate()
+        .map(|(i, p)| p.ok_or_else(|| eyre::eyre!("missing witness for AIR {i}")))
+        .collect::<Result<_>>()?;
 
-    let mut rng = os_rng()?;
-    let mut main_col_majors = Vec::with_capacity(num_airs);
     let mut public_values = Vec::with_capacity(num_airs);
-
-    for i in 0..num_airs {
+    for (i, &pos) in trace_pos.iter().enumerate() {
         let a = &vk.airs[i];
-        let ctx = by_air[i].ok_or_else(|| eyre::eyre!("missing witness for AIR {i}"))?;
+        let ctx = &tables.per_trace[pos].1;
         let common = &ctx.common_main;
         ensure!(
             common.width == a.common_width,
@@ -674,40 +698,64 @@ pub fn prove_impl(pk: &ZkProvingKey, tables: ProvingContext<PB>) -> Result<Vec<u
             ctx.public_values.len(),
             a.num_public_values
         );
-
-        // Enforce trailing-dummy precondition when `effective_live_height < live_height` (`ReuseTrailing`).
         check_trailing_dummy_rows(
             a,
             &pk.raw_cached_vals[i],
             &common.values,
             &ctx.public_values,
         )?;
-
-        // Pad witness column-major matrix:
-        //   rows 0..h_eff: live witness rows
-        //   row h_eff:     exact copy of row 0 (cryptographically enforced by W_wrap!)
-        //   rows h_eff+1..padded_height: >= 63 independent rejection-sampled OS-random F elements
-        let h_eff = a.effective_live_height;
-        let pad_h = a.padded_height;
-        let cw = a.common_width;
-        let mut main_cm = vec![F::ZERO; pad_h * cw];
-        for c in 0..cw {
-            let col_off = c * pad_h;
-            for r in 0..h_eff {
-                main_cm[col_off + r] = common.values[r * cw + c];
-            }
-            main_cm[col_off + h_eff] = common.values[c];
-            for r in (h_eff + 1)..pad_h {
-                main_cm[col_off + r] = random_f(&mut rng);
-            }
-        }
-        main_col_majors.push(ColMajorMatrix::new(main_cm, cw, pad_h));
         public_values.push(ctx.public_values.clone());
     }
-    drop(tables);
 
-    let proof = prove_prepared(pk, main_col_majors, &public_values, &mut rng)?;
-    encode_proof(vk, &proof)
+    let mut tables = Some(tables);
+    for attempt in 0..MAX_RETRIES {
+        let mut rng = os_rng()?;
+        let mut main_col_majors = Vec::with_capacity(num_airs);
+        {
+            let tbls = tables.as_ref().expect("tables live before final attempt");
+            for (i, &pos) in trace_pos.iter().enumerate() {
+                let a = &vk.airs[i];
+                let common = &tbls.per_trace[pos].1.common_main;
+                // Pad witness column-major matrix:
+                //   rows 0..h_eff: live witness rows
+                //   row h_eff:     exact copy of row 0 (cryptographically enforced by W_wrap!)
+                //   rows h_eff+1..padded_height: >= 63 independent rejection-sampled OS-random F elements
+                let h_eff = a.effective_live_height;
+                let pad_h = a.padded_height;
+                let cw = a.common_width;
+                let mut main_cm = vec![F::ZERO; pad_h * cw];
+                for c in 0..cw {
+                    let col_off = c * pad_h;
+                    for r in 0..h_eff {
+                        main_cm[col_off + r] = common.values[r * cw + c];
+                    }
+                    main_cm[col_off + h_eff] = common.values[c];
+                    for r in (h_eff + 1)..pad_h {
+                        main_cm[col_off + r] = random_f(&mut rng);
+                    }
+                }
+                main_col_majors.push(ColMajorMatrix::new(main_cm, cw, pad_h));
+            }
+        }
+        if attempt + 1 == MAX_RETRIES {
+            tables = None;
+        }
+
+        match prove_prepared(pk, main_col_majors, &public_values, &mut rng) {
+            Ok(proof) => {
+                drop(tables);
+                return encode_proof(vk, &proof);
+            }
+            Err(e)
+                if e.downcast_ref::<DegenerateChallenge>().is_some()
+                    && attempt + 1 < MAX_RETRIES =>
+            {
+                continue;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    unreachable!("MAX_RETRIES >= 1")
 }
 
 /// Core prover operating on padded column-major traces (internal / negative-test harnesses).
@@ -721,6 +769,14 @@ pub(crate) fn prove_prepared(
     let p = &vk.params;
     let hasher = Poseidon2MerkleHasher::new();
     let mut transcript = DuplexTranscript::new();
+
+    // 0. Bind full public statement (VK digest, pre_commit, sorted per-AIR heights + PVs,
+    // aligned trailer) and fresh wire `transcript_salt` BEFORE `common_main_commit`.
+    let vk_digest = vk.compute_digest();
+    let pre_commit = vk.pre_commit_digest()?;
+    let pub_limbs = vk.public_stmt_limbs(public_values);
+    let transcript_salt = random_salt(rng);
+    transcript.observe_public_stmt_and_salt(vk_digest, pre_commit, &pub_limbs, transcript_salt);
 
     // 1. Stack & streaming ZK-commit `common_main` (8-column chunks, never holds 6 GB codeword!)
     let main_sorted_refs: Vec<&ColMajorMatrix<F>> = vk
@@ -740,20 +796,7 @@ pub(crate) fn prove_prepared(
         true,
     );
     let common_main_commit = main_tree.root();
-
-    // 0. Bind full VK digest FIRST in transcript!
-    let vk_digest = vk.compute_digest();
-    let pre_commit = vk.pre_commit_digest()?;
-    transcript.observe_commit(vk_digest);
-    transcript.observe_commit(pre_commit);
     transcript.observe_commit(common_main_commit);
-
-    for &i in &vk.sorted_order {
-        transcript.observe(F::from_usize(vk.airs[i].log_height));
-        for &pv in &public_values[i] {
-            transcript.observe(pv);
-        }
-    }
 
     // 2. Committed LogUp
     let logup_pow_witness = grind_pow(&mut transcript, p.logup_pow_bits)?;
@@ -821,10 +864,11 @@ pub(crate) fn prove_prepared(
     let zerocheck_libra_g = dot_ef(&sumcheck_masks_oracle.msgs[0], &u_libra_sum);
     transcript.observe_ext(zerocheck_libra_g);
     let lambda_g = transcript.sample_ext();
-    ensure!(
-        lambda_g != EF::ZERO,
-        "degenerate Libra challenge lambda_g == 0"
-    );
+    if lambda_g == EF::ZERO {
+        return Err(eyre::Report::new(DegenerateChallenge(
+            "degenerate Libra challenge lambda_g == 0".into(),
+        )));
+    }
 
     let max_cstrs = vk
         .airs
@@ -1457,10 +1501,11 @@ pub(crate) fn prove_prepared(
     let stacking_mu_tilde = dot_ef(h_stack_coeffs, &u_stack_sum);
     transcript.observe_ext(stacking_mu_tilde);
     let eps_stack = transcript.sample_ext();
-    ensure!(
-        eps_stack != EF::ZERO,
-        "degenerate stacking challenge eps_stack == 0"
-    );
+    if eps_stack == EF::ZERO {
+        return Err(eyre::Report::new(DegenerateChallenge(
+            "degenerate stacking challenge eps_stack == 0".into(),
+        )));
+    }
 
     let layouts = [&vk.main_layout, &vk.pre_layout, &vk.fr_layout];
     let pcs_mats = [&main_mat, &pk.pre_stacked_matrix, &fr_mat];
@@ -1844,6 +1889,7 @@ pub(crate) fn prove_prepared(
     )?;
 
     Ok(ZkProof {
+        transcript_salt,
         common_main_commit,
         fraction_commit,
         sumcheck_masks_commit,

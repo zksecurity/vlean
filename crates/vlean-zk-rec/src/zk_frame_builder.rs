@@ -1,4 +1,4 @@
-//! Full 32-AIR 2-slot recursive ZK-SWIRL frame builder, exact fixed-point key generator,
+//! Full 34-AIR 2-slot recursive ZK-SWIRL frame builder, exact fixed-point key generator,
 //! deterministic 2-child preflight + multiplicity aggregator, and narrow `release = 2`
 //! recursive prover/verifier API (`prove_z1`, `prove_z`, `verify_z`).
 //!
@@ -33,7 +33,10 @@ use vlean_zk_verify::{
         binary_k_fold, eval_eq_index, eval_eq_rot_cube, eval_mobius_eq_mle, eval_poly_horner,
         interpolate_at_0_to_d, interpolate_quadratic_at_012, precompute_inv_fact,
     },
-    transcript::{Digest, DuplexTranscript, Poseidon2MerkleHasher, DIGEST_SIZE, D_EF, EF, F},
+    transcript::{
+        public_stmt_trailer_pad, Digest, DuplexTranscript, Poseidon2MerkleHasher, DIGEST_SIZE,
+        DOM_STMT, D_EF, EF, F,
+    },
     verify_and_decode,
     vk::release_key_pvs,
     ZkVerifyingKey,
@@ -67,9 +70,10 @@ use crate::{
         LogUpFractionInputBus, LogUpInteractionInputBus,
     },
     primitives_gen::{
-        generate_exp_bits_len_trace, generate_poseidon2_trace, generate_power_checker_trace,
+        generate_exp_bits_len_trace, generate_poseidon2_trace,
+        generate_poseidon2_trace_with_constants, generate_power_checker_trace,
         generate_range_checker_trace, generate_transcript_trace, generate_whir_folding_trace,
-        RecordedTranscript, WhirFoldQueryWitness,
+        poseidon2_salt_constants, poseidon2_tx_constants, RecordedTranscript, WhirFoldQueryWitness,
     },
     salted_merkle::{
         generate_salted_merkle_trace, CommitmentDescriptor, SaltedCommitmentsBus, SaltedMerkleBus,
@@ -81,7 +85,7 @@ use crate::{
         ColumnOpeningLookupBus, DagCstrOutputBus, DagNodeLookupBus, LayerFlagBus,
         ScheduleAirMetaBus, ScheduleCommitDescBus, ScheduleHeaderBus, ScheduleLogUpItemBus,
         ScheduleLogUpMsgBus, ScheduleSliceBus, MAX_WHIR_ROUNDS_ENCODED, OPEN_KIND_MAIN,
-        OPEN_KIND_PRE,
+        OPEN_KIND_PRE, SCHEDULE_HEADER_LEN,
     },
     stacking_wrap::{
         generate_eq_wrap_trace, generate_stacking_sumcheck_trace, EqWrapBaseAir, EqWrapDeltaBus,
@@ -124,7 +128,7 @@ use crate::{
 /// Index of `CachedScheduleDagAir` (matching `Z0::JOIN_AIR = 3`).
 pub const SCHEDULE_DAG_AIR_IDX: usize = 3;
 /// Total number of AIRs in the complete Option 2 recursive frame (`0..32`).
-pub const NUM_Z_REC_AIRS: usize = 32;
+pub const NUM_Z_REC_AIRS: usize = 34;
 
 /// Minimal 1-column placeholder at AIR 2 (keeps `CachedScheduleDagAir` at index 3, matching `Z0`).
 #[derive(Clone, Copy, Debug)]
@@ -147,7 +151,8 @@ impl<AB: AirBuilder<F = F>> Air<AB> for UnsetPvsAir {
     }
 }
 
-/// Complete typed bus registry for the 32-AIR Option 2 recursive circuit (`bus IDs 0..52`).
+/// Complete typed bus registry for the 34-AIR Option 2 recursive circuit (`bus IDs 0..56`,
+/// with `54` active buses `{0..=52, 55}` and `{53, 54}` isolated unused Poseidon2 ports).
 #[derive(Clone, Copy, Debug)]
 pub struct ZkRecBuses {
     pub poseidon2_permute: Poseidon2PermuteBus,
@@ -209,6 +214,13 @@ pub struct ZkRecBuses {
     pub covector_start: CovectorStartBus,
     pub z_path: ZPathBus,
     pub z_item: ZItemBus,
+
+    /// Dedicated `P_tx` permute bus (active, wired to `TranscriptAir`) and isolated unused compress port.
+    pub poseidon2_tx_permute: Poseidon2PermuteBus,
+    pub poseidon2_tx_compress: Poseidon2CompressBus,
+    /// Dedicated `P_salt` isolated unused permute port and active compress bus (wired to `SaltedMerkleVerifyAir`).
+    pub poseidon2_salt_permute: Poseidon2PermuteBus,
+    pub poseidon2_salt_compress: Poseidon2CompressBus,
 }
 
 impl Default for ZkRecBuses {
@@ -273,14 +285,21 @@ impl Default for ZkRecBuses {
             covector_start: CovectorStartBus::new(49),
             z_path: ZPathBus::new(50),
             z_item: ZItemBus::new(51),
+
+            poseidon2_tx_permute: Poseidon2PermuteBus::new(52),
+            poseidon2_tx_compress: Poseidon2CompressBus::new(53),
+            poseidon2_salt_permute: Poseidon2PermuteBus::new(54),
+            poseidon2_salt_compress: Poseidon2CompressBus::new(55),
         }
     }
 }
 
-/// Build the complete 32-AIR 2-slot recursive frame (100% parameter-independent of child VK shape!).
+/// Build the complete 34-AIR 2-slot recursive frame (100% parameter-independent of child VK shape!).
 pub fn build_z_rec_airs(k_whir: usize, axiom_sets: [Digest; 1 << AXIOMS]) -> Vec<AirRef<SC>> {
     let b = ZkRecBuses::default();
     let p2_subair = Poseidon2SubChip::<F, 1>::new(Poseidon2Config::default().constants).air;
+    let p2_tx_subair = Poseidon2SubChip::<F, 1>::new(poseidon2_tx_constants()).air;
+    let p2_salt_subair = Poseidon2SubChip::<F, 1>::new(poseidon2_salt_constants()).air;
     let airs: Vec<AirRef<SC>> = vec![
         // 0: ZKeyAir (48 PVs)
         Arc::new(ZKeyAir {
@@ -324,7 +343,7 @@ pub fn build_z_rec_airs(k_whir: usize, axiom_sets: [Digest; 1 << AXIOMS]) -> Vec
         }),
         Arc::new(TranscriptAir {
             transcript_bus: b.transcript,
-            poseidon2_permute_bus: b.poseidon2_permute,
+            poseidon2_permute_bus: b.poseidon2_tx_permute,
             final_state_bus: None,
         }),
         Arc::new(ExpBitsLenAir::new(b.exp_bits_len, b.right_shift)),
@@ -341,6 +360,7 @@ pub fn build_z_rec_airs(k_whir: usize, axiom_sets: [Digest; 1 << AXIOMS]) -> Vec
         // 10..24: ZK-SWIRL verifier AIRs
         Arc::new(SaltedMerkleVerifyAir {
             poseidon2_compress_bus: b.poseidon2_compress,
+            poseidon2_salt_compress_bus: b.poseidon2_salt_compress,
             merkle_verify_bus: b.salted_merkle,
             commitments_bus: b.salted_commitments,
             right_shift_bus: b.right_shift,
@@ -499,31 +519,42 @@ pub fn build_z_rec_airs(k_whir: usize, axiom_sets: [Digest; 1 << AXIOMS]) -> Vec
             path_bus: b.z_path,
             range_bus: b.range,
         }),
+        // 32..33: Dedicated domain-separated Poseidon2 AIRs (`P_tx` for transcript, `P_salt` for leaf salting)
+        Arc::new(Poseidon2Air::<F, 1> {
+            subair: p2_tx_subair,
+            poseidon2_permute_bus: b.poseidon2_tx_permute,
+            poseidon2_compress_bus: b.poseidon2_tx_compress,
+        }),
+        Arc::new(Poseidon2Air::<F, 1> {
+            subair: p2_salt_subair,
+            poseidon2_permute_bus: b.poseidon2_salt_permute,
+            poseidon2_compress_bus: b.poseidon2_salt_compress,
+        }),
     ];
     debug_assert_eq!(airs.len(), NUM_Z_REC_AIRS);
     airs
 }
 
-/// Default final polynomial log-length for the 32-AIR production recursive profile (`2^8 = 256`).
+/// Default final polynomial log-length for the 34-AIR production recursive profile (`2^8 = 256`).
 pub const DEFAULT_Z_REC_LOG_FINAL: usize = 8;
 
-/// Default 2-child fixed-point log heights for the 32-AIR production recursive profile.
+/// Default 2-child fixed-point log heights for the 34-AIR production recursive profile (`vlean-z0-2`).
 pub const DEFAULT_Z_REC_LOG_HEIGHTS: [usize; NUM_Z_REC_AIRS] = [
     0,  // 0: ZKeyAir (1 -> padded 128)
     0,  // 1: ZStatementAir (1)
     0,  // 2: UnsetPvsAir (1)
-    15, // 3: CachedScheduleDagAir (32,768)
-    17, // 4: Poseidon2Air<F, 1> (131,072 — deterministic 2x Z upper bound 128,618)
-    13, // 5: TranscriptAir (8,192 — 7,384 rows for 2x Z)
+    16, // 3: CachedScheduleDagAir (65,536 — 34-AIR schedule > 32,768)
+    17, // 4: Poseidon2Air<F, 1> P_std (131,072)
+    14, // 5: TranscriptAir P_tx (16,384 — ~8,064 rows for 2x Z)
     15, // 6: ExpBitsLenAir (32,768)
     5,  // 7: PowerCheckerAir<2, 32> (32)
     8,  // 8: RangeCheckerAir<8> (256)
     13, // 9: ZkWhirFoldingAir (8,192)
     16, // 10: SaltedMerkleVerifyAir (65,536 — 45,164 rows for 2x Z)
-    17, // 11: LeafSpongeAir (131,072 — 87,594 rows for 2x Z)
+    17, // 11: LeafSpongeAir (131,072)
     12, // 12: CommittedLogUpGroupAir (4,096)
     13, // 13: ZkLogUpMsgEvalAir (8,192)
-    13, // 14: ZkAirClaimFoldAir (8,192)
+    14, // 14: ZkAirClaimFoldAir (16,384 — 8,756+ rows for 2x Z)
     6,  // 15: LibraZeroCheckAir (64)
     6,  // 16: StackingMaskedSumcheckAir (64)
     10, // 17: EqWrapBaseAir (1,024)
@@ -541,6 +572,8 @@ pub const DEFAULT_Z_REC_LOG_HEIGHTS: [usize; NUM_Z_REC_AIRS] = [
     6,  // 29: ZCopyAir (64)
     8,  // 30: ZItemAir (256 — 129 rows for 64 assumptions + EMPTY)
     12, // 31: ZPathAir (4,096 — 2,112 rows for 64 openings at depth 32 + done rows)
+    13, // 32: Poseidon2Air<F, 1> P_tx (8,192 — ~7,934 perms for 2x Z)
+    11, // 33: Poseidon2Air<F, 1> P_salt (2,048 — 1,548 salt compressions for 2x Z)
 ];
 
 /// Paired `(Z1, Z)` keys plus exact fixed-point witness and pinned 48-limb release vector.
@@ -722,9 +755,10 @@ pub struct ChildPreflightWitness {
     pub column_openings: Vec<(Vec<EF>, Vec<EF>, Vec<EF>)>,
     pub extra_node_lookups: Vec<Vec<usize>>,
     pub p2_compress_inputs: Vec<[F; POSEIDON2_WIDTH]>,
+    pub p2_salt_compress_inputs: Vec<[F; POSEIDON2_WIDTH]>,
 }
 
-/// Run full deterministic preflight over a verified `vlean-z0-1` child proof, recording every
+/// Run full deterministic preflight over a verified `vlean-z0-2` child proof, recording every
 /// transcript event, opening, folding query, bus multiplicity, and AIR witness matching `verify_decoded`.
 pub fn preflight_child_proof(
     proof_idx: usize,
@@ -790,7 +824,9 @@ pub fn preflight_child_proof(
     // Build exact hdr_p matching encode_schedule row 0
     let num_rounds = p.num_whir_rounds();
     let total_masks = p.sumcheck_mask_lens().len() + (num_rounds - 1);
-    let mut hdr_p = [F::ZERO; 23];
+    let pub_pv_limbs = vk.public_pv_limb_count();
+    let pub_pad_len = public_stmt_trailer_pad(pub_pv_limbs);
+    let mut hdr_p = [F::ZERO; SCHEDULE_HEADER_LEN];
     hdr_p[0] = F::from_bool(layer_is_z1);
     hdr_p[1] = F::from_usize(p.n_max);
     hdr_p[2] = F::from_usize(p.m_stack);
@@ -813,8 +849,11 @@ pub fn preflight_child_proof(
         hdr_p[18 + r] = F::from_usize(p.round_queries[r]);
     }
     hdr_p[22] = F::from_usize(total_masks);
+    hdr_p[23] = F::from_usize(pub_pv_limbs);
+    hdr_p[24] = F::from_usize(pub_pad_len);
 
-    // 0. Bind full verifying key & public values
+    // 0. Bind full public statement (vk_digest, pre_commit, sorted per-AIR heights + PVs,
+    // aligned trailer), then wire transcript_salt, then common_main_commit.
     let vk_digest = vk.compute_digest();
     let pre_commit = vk.pre_commit_digest()?;
     let mut before_root = [F::ZERO; DIGEST_SIZE];
@@ -824,7 +863,6 @@ pub fn preflight_child_proof(
 
     obs_slice(&mut tx, &mut rec, &vk_digest);
     obs_slice(&mut tx, &mut rec, &pre_commit);
-    obs_slice(&mut tx, &mut rec, &proof.common_main_commit);
 
     for &i in &vk.sorted_order {
         obs(&mut tx, &mut rec, F::from_usize(vk.airs[i].log_height));
@@ -832,6 +870,13 @@ pub fn preflight_child_proof(
             obs(&mut tx, &mut rec, pv);
         }
     }
+    obs(&mut tx, &mut rec, F::from_u32(DOM_STMT));
+    obs(&mut tx, &mut rec, F::from_usize(pub_pv_limbs));
+    for _ in 0..pub_pad_len {
+        obs(&mut tx, &mut rec, F::ZERO);
+    }
+    obs_slice(&mut tx, &mut rec, &proof.transcript_salt);
+    obs_slice(&mut tx, &mut rec, &proof.common_main_commit);
 
     // 1. Committed LogUp challenges
     let (logup_pow_witness, logup_pow_sample) = check_pow(
@@ -1442,6 +1487,7 @@ pub fn preflight_child_proof(
     let mut whir_sumchecks = Vec::new();
     let mut driver_rounds = Vec::with_capacity(num_rounds);
     let mut p2_compress_inputs = Vec::new();
+    let mut p2_salt_compress_inputs = Vec::new();
 
     // Count commitment lookups on SaltedCommitmentsBus
     let init_r0_q = p.round_queries[0];
@@ -1512,6 +1558,7 @@ pub fn preflight_child_proof(
             obs_slice(&mut tx, &mut rec, &wp.codeword_commits[r]);
             obs_slice(&mut tx, &mut rec, &wp.cs_mask_commits[r]);
             let z0 = smp_ext(&mut tx, &mut rec);
+            ensure!(z0 != EF::ZERO, "degenerate WHIR OOD point z0 == 0");
             let y0 = wp.ood_values[r];
             obs_ext(&mut tx, &mut rec, y0);
 
@@ -1555,7 +1602,7 @@ pub fn preflight_child_proof(
                         let mu_start = mu_pows[col_offset];
                         let mut leaf_digests = Vec::with_capacity(1 << k_whir);
                         for (row_j, row_vals) in op.rows.iter().enumerate() {
-                            leaf_digests.push(hasher.hash_slice(row_vals));
+                            leaf_digests.push(hasher.hash_leaf(row_vals));
                             leaf_sponges.push(LeafSpongeWitness {
                                 proof_idx,
                                 query_idx: q_idx,
@@ -1612,7 +1659,7 @@ pub fn preflight_child_proof(
                         let limbs =
                             <EF as BasedVectorSpace<F>>::as_basis_coefficients_slice(&row_ef[0])
                                 .to_vec();
-                        leaf_digests.push(hasher.hash_slice(&limbs));
+                        leaf_digests.push(hasher.hash_leaf(&limbs));
                         leaf_sponges.push(LeafSpongeWitness {
                             proof_idx,
                             query_idx: q_idx,
@@ -1818,7 +1865,7 @@ pub fn preflight_child_proof(
         for (row_j, row_ef) in src_op.rows.iter().enumerate() {
             let limbs =
                 <EF as BasedVectorSpace<F>>::as_basis_coefficients_slice(&row_ef[0]).to_vec();
-            src_digs.push(hasher.hash_slice(&limbs));
+            src_digs.push(hasher.hash_leaf(&limbs));
             leaf_sponges.push(LeafSpongeWitness {
                 proof_idx,
                 query_idx: q_idx,
@@ -1862,7 +1909,7 @@ pub fn preflight_child_proof(
         };
         let fresh_limbs =
             <EF as BasedVectorSpace<F>>::as_basis_coefficients_slice(&fresh_op.rows[0][0]).to_vec();
-        let fresh_dig = hasher.hash_slice(&fresh_limbs);
+        let fresh_dig = hasher.hash_leaf(&fresh_limbs);
         leaf_sponges.push(LeafSpongeWitness {
             proof_idx,
             query_idx: q_idx,
@@ -1944,7 +1991,7 @@ pub fn preflight_child_proof(
                 val,
             ));
         }
-        let fm_dig = hasher.hash_slice(&fm_limbs);
+        let fm_dig = hasher.hash_leaf(&fm_limbs);
         leaf_sponges.push(LeafSpongeWitness {
             proof_idx,
             query_idx: q_idx,
@@ -1987,7 +2034,7 @@ pub fn preflight_child_proof(
                     <EF as BasedVectorSpace<F>>::as_basis_coefficients_slice(val),
                 );
             }
-            let cm_dig = hasher.hash_slice(&cm_limbs);
+            let cm_dig = hasher.hash_leaf(&cm_limbs);
             leaf_sponges.push(LeafSpongeWitness {
                 proof_idx,
                 query_idx: q_idx,
@@ -2051,8 +2098,8 @@ pub fn preflight_child_proof(
             let mut inp = [F::ZERO; POSEIDON2_WIDTH];
             inp[..8].copy_from_slice(&cur);
             inp[8..].copy_from_slice(&s);
-            p2_compress_inputs.push(inp);
-            cur = hasher.compress(cur, s);
+            p2_salt_compress_inputs.push(inp);
+            cur = hasher.salt_compress(cur, s);
         }
         let mut idx = op.merkle_idx;
         for &sib in &op.merkle_proof {
@@ -2107,6 +2154,7 @@ pub fn preflight_child_proof(
         hdr_p,
         vk_digest,
         pre_commit,
+        transcript_salt: proof.transcript_salt,
         common_main_commit: proof.common_main_commit,
         fraction_commit: proof.fraction_commit,
         sumcheck_masks_commit: proof.sumcheck_masks_commit,
@@ -2259,6 +2307,7 @@ pub fn preflight_child_proof(
         column_openings: proof.column_openings.clone(),
         extra_node_lookups,
         p2_compress_inputs,
+        p2_salt_compress_inputs,
     })
 }
 
@@ -2559,9 +2608,9 @@ pub fn generate_all_rec_traces(
     let t22_target = generate_base_case_target_trace(&target_ws, h(22)?)?;
     let t23_spot = generate_spot_check_trace(&spot_all, h(23)?)?;
 
-    // 6. Transcript, ExpBitsLen, PowerChecker, RangeChecker, WhirFolding, Merkle, LeafSponge, Poseidon2
+    // 6. Transcript, ExpBitsLen, PowerChecker, RangeChecker, WhirFolding, Merkle, LeafSponge, Poseidon2 (P_std, P_tx, P_salt)
     let transcripts: Vec<RecordedTranscript> = pfs.iter().map(|pf| pf.transcript.clone()).collect();
-    let (t5_tx, mut perm_inputs) = generate_transcript_trace(&transcripts, h(5)?)?;
+    let (t5_tx, tx_perm_inputs) = generate_transcript_trace(&transcripts, h(5)?)?;
 
     let mut all_exp_requests = Vec::new();
     for pf in &pfs {
@@ -2618,11 +2667,24 @@ pub fn generate_all_rec_traces(
         .flat_map(|pf| pf.leaf_sponges.iter().cloned())
         .collect();
     let (t11_sponge, sponge_perms, _, _) = generate_leaf_sponge_trace(&sponge_all, h(11)?)?;
-    perm_inputs.extend(sponge_perms);
+    let mut p2_salt_compress_inputs = Vec::new();
     for pf in &pfs {
         p2_compress_inputs.extend_from_slice(&pf.p2_compress_inputs);
+        p2_salt_compress_inputs.extend_from_slice(&pf.p2_salt_compress_inputs);
     }
-    let t4_p2 = generate_poseidon2_trace(&perm_inputs, &p2_compress_inputs, h(4)?)?;
+    let t4_p2 = generate_poseidon2_trace(&sponge_perms, &p2_compress_inputs, h(4)?)?;
+    let t32_p2_tx = generate_poseidon2_trace_with_constants(
+        poseidon2_tx_constants(),
+        &tx_perm_inputs,
+        &[],
+        h(32)?,
+    )?;
+    let t33_p2_salt = generate_poseidon2_trace_with_constants(
+        poseidon2_salt_constants(),
+        &[],
+        &p2_salt_compress_inputs,
+        h(33)?,
+    )?;
 
     // 7. Phase 1–4 AIRs (12..19, 24)
     let lg_all: Vec<AirLogUpWitness> = pfs
@@ -2700,6 +2762,8 @@ pub fn generate_all_rec_traces(
         t29_copy,
         t30_item,
         t31_path,
+        t32_p2_tx,
+        t33_p2_salt,
     ];
     ensure!(traces.len() == NUM_Z_REC_AIRS, "trace count mismatch");
 
@@ -3102,11 +3166,15 @@ mod tests {
     }
 
     #[test]
-    fn test_real_embedded_z0_key_32air_exact_fixed_point() {
+    fn test_real_embedded_z0_key_34air_exact_fixed_point() {
         let key_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../vlean-verify/src/release/z0_key.bin");
         let bytes = std::fs::read(&key_path).expect("read embedded z0_key.bin");
-        let z0_vk: ZkVerifyingKey = bincode::deserialize(&bytes).expect("deserialize z0_key.bin");
+        let mut z0_vk: ZkVerifyingKey =
+            bincode::deserialize(&bytes).expect("deserialize z0_key.bin");
+        // Z0's 45-AIR circuit is unchanged in vlean-z0-2; allow validating against the
+        // pre-regeneration z0_key.bin fixture until release 1 key regeneration lands.
+        z0_vk.codec_version = vlean_zk_verify::CODEC_VERSION;
         let axioms = test_standard_axioms();
 
         let keys = ZFrameKeys::generate(
@@ -3126,11 +3194,19 @@ mod tests {
         let z1_sched_rows = count_active(&keys.cached_z1);
         let z_sched_rows = count_active(&keys.cached_z);
         let z_proof_bytes = expected_proof_bytes(&keys.vk_z).expect("proof bytes");
+        let z_live_interactions: u128 = keys
+            .vk_z
+            .airs
+            .iter()
+            .map(|a| (a.live_height as u128) * (a.interactions.len() as u128))
+            .sum();
+        let sched_cap = 1usize << DEFAULT_Z_REC_LOG_HEIGHTS[SCHEDULE_DAG_AIR_IDX];
         eprintln!(
-            "[2C 32-AIR FIXED POINT] Z0(45 AIRs)->Z1 schedule={z1_sched_rows}/32768, \
-             Z1/Z(32 AIRs)->Z schedule={z_sched_rows}/32768, \
+            "[V2 34-AIR FIXED POINT] Z0(45 AIRs)->Z1 schedule={z1_sched_rows}/{sched_cap}, \
+             Z1/Z(34 AIRs)->Z schedule={z_sched_rows}/{sched_cap}, \
              m_stack={} log_final={} queries={:?}, \
-             widths=({},{},{}), proof_bytes={z_proof_bytes} ({:.3} MiB)",
+             widths=({},{},{}), proof_bytes={z_proof_bytes} ({:.3} MiB), \
+             z_live_interactions={z_live_interactions}",
             keys.vk_z.params.m_stack,
             keys.vk_z.params.log_final,
             keys.vk_z.params.round_queries,
@@ -3140,7 +3216,7 @@ mod tests {
             z_proof_bytes as f64 / (1024.0 * 1024.0),
         );
         assert_eq!(keys.vk_z.airs.len(), NUM_Z_REC_AIRS);
-        assert!(z1_sched_rows <= 32_768 && z_sched_rows <= 32_768);
+        assert!(z1_sched_rows <= sched_cap && z_sched_rows <= sched_cap);
 
         // Compute exact worst-case working row budgets for ALL 32 AIRs on BOTH 1 real Z0 child
         // AND 2 real 100-bit Z children so DEFAULT_Z_REC_LOG_HEIGHTS is verified capacity-safe!
@@ -3243,32 +3319,38 @@ mod tests {
             };
             let fold_rows: usize = p.round_queries.iter().sum::<usize>() * ((1 << k) - 1);
             let mut merkle_rows = 0usize;
-            let mut merkle_compressions = 0usize;
+            let mut merkle_std_compressions = 0usize;
+            let mut merkle_salt_compressions = 0usize;
             let mut sponge_rows = 0usize;
             let mut log_rs = p.m_stack + p.log_blowup;
             // Round 0: 3 commits (main salted, pre unsalted, fr salted)
             let d0 = log_rs - k;
-            let r0_comp = ((1 << k) - 1 + 1 + d0) + ((1 << k) - 1 + d0) + ((1 << k) - 1 + 1 + d0);
-            merkle_compressions += p.round_queries[0] * r0_comp;
-            merkle_rows += p.round_queries[0] * (r0_comp + 3);
+            let r0_std = ((1 << k) - 1 + d0) + ((1 << k) - 1 + d0) + ((1 << k) - 1 + d0);
+            let r0_salt = 2usize;
+            merkle_std_compressions += p.round_queries[0] * r0_std;
+            merkle_salt_compressions += p.round_queries[0] * r0_salt;
+            merkle_rows += p.round_queries[0] * (r0_std + r0_salt + 3);
             sponge_rows += p.round_queries[0]
                 * (1 << k)
                 * (main_w.div_ceil(8) + pre_w.div_ceil(8) + fr_w.div_ceil(8));
             for r in 1..num_r {
                 log_rs -= 1;
                 let dr = log_rs - k;
-                let rc = (1 << k) - 1 + 1 + dr;
-                merkle_compressions += p.round_queries[r] * rc;
-                merkle_rows += p.round_queries[r] * (rc + 1);
+                let rc_std = (1 << k) - 1 + dr;
+                merkle_std_compressions += p.round_queries[r] * rc_std;
+                merkle_salt_compressions += p.round_queries[r];
+                merkle_rows += p.round_queries[r] * (rc_std + 2);
                 sponge_rows += p.round_queries[r] * (1 << k);
             }
             // BaseCase fresh_main + fresh_masks + carried_masks
             let dfin = log_rs - k;
-            merkle_compressions += p.round_queries[num_r - 1] * (1 + dfin);
+            merkle_std_compressions += p.round_queries[num_r - 1] * dfin;
+            merkle_salt_compressions += p.round_queries[num_r - 1];
             merkle_rows += p.round_queries[num_r - 1] * (1 + dfin + 1);
             sponge_rows += p.round_queries[num_r - 1];
             let num_mask_trees = 1 + (num_r - 1);
-            merkle_compressions += p.mask_queries * (1 + num_mask_trees) * (1 + p.log_mask_domain);
+            merkle_std_compressions += p.mask_queries * (1 + num_mask_trees) * p.log_mask_domain;
+            merkle_salt_compressions += p.mask_queries * (1 + num_mask_trees);
             merkle_rows += p.mask_queries * (1 + num_mask_trees) * (1 + p.log_mask_domain + 1);
             sponge_rows += p.mask_queries
                 * ((D_EF * total_masks).div_ceil(8)
@@ -3303,20 +3385,12 @@ mod tests {
                     a.common_width * rm + a.pre_width() * rm + 4 * a.logup_groups.len()
                 })
                 .sum();
-            let header_rows = 6
-                + child_vk.airs.len()
-                + child_vk
-                    .airs
-                    .iter()
-                    .map(|a| a.num_public_values)
-                    .sum::<usize>()
-                + 8
-                + p.n_max
-                + 6
-                + open_rows
-                + 8;
+            let pub_pv_limbs = child_vk.public_pv_limb_count();
+            let pub_pad_len = public_stmt_trailer_pad(pub_pv_limbs);
+            let pad_rows = (2 + pub_pad_len).div_ceil(D_EF);
+            let header_rows = 4 + pub_pv_limbs + pad_rows + 4 + 8 + p.n_max + 6 + open_rows + 8;
 
-            // Exact TranscriptAir row & permutation count matching `preflight_child_proof`!
+            // Exact TranscriptAir row & permutation count matching `preflight_child_proof` (v2)!
             let (tx_rows, tx_perms) = {
                 let mut ops: Vec<bool> = Vec::new();
                 let obs_n =
@@ -3329,11 +3403,8 @@ mod tests {
                         ops.push(true);
                     }
                 };
-                // Phase 0: vk_digest, pre_commit, common_main_commit, per-AIR (log_height, pvs)
-                obs_n(&mut ops, 24);
-                for &i in &child_vk.sorted_order {
-                    obs_n(&mut ops, 1 + child_vk.airs[i].num_public_values);
-                }
+                // Phase 0: PublicStmt (16 + L_pv + 2 + pad) + transcript_salt (8) + common_main_commit (8)
+                obs_n(&mut ops, 16 + pub_pv_limbs + 2 + pub_pad_len + 16);
                 // Phase 1: LogUp PoW, alpha, beta, fraction_commit, sumcheck_masks_commit
                 pow_n(&mut ops, p.logup_pow_bits);
                 smp_n(&mut ops, 2 * D_EF);
@@ -3405,8 +3476,10 @@ mod tests {
                 (1, true) => 2 * (64 * 32 + 64), // 64 depth-32 paths + 64 branches = 4,224 compressions
                 _ => 0,
             };
-            let p2_upper = count * (sponge_rows + merkle_compressions - merkle_dedup + tx_perms)
-                + stmt_p2_extra;
+            let p2_std_upper =
+                count * (sponge_rows + merkle_std_compressions - merkle_dedup) + stmt_p2_extra;
+            let p2_tx_upper = count * tx_perms;
+            let p2_salt_upper = count * merkle_salt_compressions;
             let mut driver_rows = 4
                 + 8 * p.n_max
                 + 3 * p.m_stack
@@ -3428,8 +3501,8 @@ mod tests {
                     + (num_r - 1)
                     + 1);
 
-            let req: [(usize, &str, usize); 24] = [
-                (4, "Poseidon2(upper)", p2_upper),
+            let req: [(usize, &str, usize); 26] = [
+                (4, "Poseidon2(P_std)", p2_std_upper),
                 (5, "Transcript", count * tx_rows),
                 (6, "ExpBitsLen", count * exp_rows),
                 (9, "WhirFolding", count * fold_rows),
@@ -3452,6 +3525,8 @@ mod tests {
                 (26, "WhirDriver", count * driver_rows),
                 (30, "ZItem(64+EMPTY)", 65 + 64),
                 (31, "ZPath(64xd32)", 64 * (32 + 1)),
+                (32, "Poseidon2(P_tx)", p2_tx_upper),
+                (33, "Poseidon2(P_salt)", p2_salt_upper),
                 (3, "SchedDag", sched_rows),
             ];
             let mut overflows = Vec::new();
@@ -3509,14 +3584,14 @@ mod tests {
         child_pk.vk.params.mask_queries = 4;
         child_vk.params = child_pk.vk.params.clone();
 
-        // Compact 32-AIR heights fitting 2 recursive 32-AIR children for this fast-test profile:
+        // Compact 34-AIR heights fitting 2 recursive 34-AIR children for this fast-test profile:
         let test_log_heights: [usize; NUM_Z_REC_AIRS] = [
             0,  // 0: ZKeyAir
             0,  // 1: ZStatementAir
             0,  // 2: UnsetPvsAir
-            15, // 3: CachedScheduleDagAir (32,768 — holds 26,613-row 32-AIR schedule)
-            15, // 4: Poseidon2Air (32,768)
-            13, // 5: TranscriptAir (8,192)
+            16, // 3: CachedScheduleDagAir (65,536 — holds 34-AIR schedule)
+            15, // 4: Poseidon2Air P_std (32,768)
+            14, // 5: TranscriptAir P_tx (16,384)
             12, // 6: ExpBitsLenAir (4,096)
             5,  // 7: PowerCheckerAir<2, 32> (32)
             8,  // 8: RangeCheckerAir<8> (256)
@@ -3525,7 +3600,7 @@ mod tests {
             14, // 11: LeafSpongeAir (16,384)
             11, // 12: CommittedLogUpGroupAir (2,048)
             13, // 13: ZkLogUpMsgEvalAir (8,192)
-            13, // 14: ZkAirClaimFoldAir (8,192)
+            14, // 14: ZkAirClaimFoldAir (16,384)
             6,  // 15: LibraZeroCheckAir (64)
             6,  // 16: StackingMaskedSumcheckAir (64)
             10, // 17: EqWrapBaseAir (1,024)
@@ -3543,6 +3618,8 @@ mod tests {
             4,  // 29: ZCopyAir (16)
             5,  // 30: ZItemAir (32)
             7,  // 31: ZPathAir (128)
+            13, // 32: Poseidon2Air P_tx (8,192)
+            9,  // 33: Poseidon2Air P_salt (512)
         ];
 
         // Generate paired (Z1, Z) fixed-point keys; reduce recursive test query counts for fast CPU runtime
@@ -3893,10 +3970,11 @@ mod tests {
         all_active_buses.extend(b_weaken);
         all_active_buses.extend(b_rearr);
         all_active_buses.extend(b_mix_bin);
-        let expected_all_buses: std::collections::BTreeSet<u16> = (0..52u16).collect();
+        let expected_all_buses: std::collections::BTreeSet<u16> =
+            (0..=52u16).chain(std::iter::once(55u16)).collect();
         assert_eq!(
             all_active_buses, expected_all_buses,
-            "every single one of the 52 buses (0..52) must be actively exercised and balanced"
+            "all 54 active buses ({{0..=52, 55}}) must be exercised and balanced, with isolated unused ports {{53, 54}} empty"
         );
 
         // 9. Negative tamper tests!
@@ -3970,7 +4048,7 @@ mod tests {
         .is_err());
 
         eprintln!(
-            "[2C E2E RECURSION] ALL 7 recursive proofs + 52/52 active buses + 8 negative tests PASSED! \
+            "[V2 E2E RECURSION] ALL 7 recursive proofs + 54/56 active buses ({{0..=52, 55}}; isolated {{53, 54}} empty) + 8 negative tests PASSED! \
              prove_z1={z1_secs:.2}s, prove_z(unary)={z_unary_secs:.2}s, \
              prove_z(binary)={z_bin_secs:.2}s, binary_distinct_p2={p2_mix_bin_rows}, VmHWM={:?} KiB",
             read_vm_hwm_kib()

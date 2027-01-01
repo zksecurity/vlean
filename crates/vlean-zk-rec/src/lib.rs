@@ -1,4 +1,4 @@
-//! Recursion verifier AIRs for ZK-SWIRL (`vlean-z0-1`), built cleanly on top of
+//! Recursion verifier AIRs for ZK-SWIRL (`vlean-z0-2`), built cleanly on top of
 //! `openvm-stark-backend` and `vlean-zk-verify` without modifying upstream crates.
 
 #![forbid(unsafe_code)]
@@ -232,7 +232,7 @@ mod bus_balance_tests {
             true,
         );
         let (c_rows, c_salt, c_proof) = coset_tree.open(5);
-        let c_digs: Vec<Digest> = c_rows.iter().map(|r| hasher.hash_slice(r)).collect();
+        let c_digs: Vec<Digest> = c_rows.iter().map(|r| hasher.hash_leaf(r)).collect();
 
         let dir_vals: Vec<F> = (0..16 * 2).map(|_| random_f(&mut rng)).collect();
         let dir_tree = SaltedMerkleTree::new(
@@ -243,7 +243,7 @@ mod bus_balance_tests {
             true,
         );
         let (d_rows, d_salt, d_proof) = dir_tree.open(11);
-        let d_digs: Vec<Digest> = d_rows.iter().map(|r| hasher.hash_slice(r)).collect();
+        let d_digs: Vec<Digest> = d_rows.iter().map(|r| hasher.hash_leaf(r)).collect();
 
         let pre_vals: Vec<F> = (0..128 * 2).map(|_| random_f(&mut rng)).collect();
         let pre_tree = SaltedMerkleTree::new(
@@ -254,7 +254,7 @@ mod bus_balance_tests {
             false,
         );
         let (p_rows, _, p_proof) = pre_tree.open(2);
-        let p_digs: Vec<Digest> = p_rows.iter().map(|r| hasher.hash_slice(r)).collect();
+        let p_digs: Vec<Digest> = p_rows.iter().map(|r| hasher.hash_leaf(r)).collect();
 
         // Also include an extension-field opening (flattened 4*w F limbs) and a repeated query on index 5!
         let ef_vals: Vec<F> = (0..128 * 4).map(|_| random_f(&mut rng)).collect();
@@ -266,7 +266,7 @@ mod bus_balance_tests {
             true,
         );
         let (e_rows, e_salt, e_proof) = ef_tree.open(3);
-        let e_digs: Vec<Digest> = e_rows.iter().map(|r| hasher.hash_slice(r)).collect();
+        let e_digs: Vec<Digest> = e_rows.iter().map(|r| hasher.hash_leaf(r)).collect();
 
         // Include a full canonical sample with NONZERO HIGH BITS (`bit_src = (0x123 << 3) | 5`),
         // testing that LeafSponge, SaltedMerkleVerify, and RightShift stay bit-for-bit balanced!
@@ -368,6 +368,7 @@ mod bus_balance_tests {
         let mut commit_adds: Vec<(F, Vec<F>)> = Vec::new();
         let mut shift_adds: Vec<(F, Vec<F>)> = Vec::new();
         let mut p2_adds: Vec<(F, Vec<F>)> = Vec::new();
+        let mut p2_salt_adds: Vec<(F, Vec<F>)> = Vec::new();
 
         for op in &openings {
             let k = op.desc.tree_k;
@@ -433,12 +434,12 @@ mod bus_balance_tests {
             }
             let mut cur = level[0];
             if let Some(s) = op.salt {
-                let out = hasher.compress(cur, s);
+                let out = hasher.salt_compress(cur, s);
                 let mut pm = Vec::with_capacity(24);
                 pm.extend(cur);
                 pm.extend(s);
                 pm.extend(out);
-                p2_adds.push((-F::ONE, pm));
+                p2_salt_adds.push((-F::ONE, pm));
                 cur = out;
             }
             let mut idx = op.merkle_idx;
@@ -460,6 +461,7 @@ mod bus_balance_tests {
         let airs: Vec<AirRef<vlean_zk_prove::SC>> = vec![
             Arc::new(SaltedMerkleVerifyAir {
                 poseidon2_compress_bus: Poseidon2CompressBus::new(0),
+                poseidon2_salt_compress_bus: Poseidon2CompressBus::new(4),
                 merkle_verify_bus: SaltedMerkleBus::new(1),
                 commitments_bus: SaltedCommitmentsBus::new(2),
                 right_shift_bus: RightShiftBus::new(3),
@@ -467,6 +469,10 @@ mod bus_balance_tests {
             }),
             Arc::new(BusMirrorAir {
                 bus: 0,
+                msg_len: 24,
+            }),
+            Arc::new(BusMirrorAir {
+                bus: 4,
                 msg_len: 24,
             }),
             Arc::new(BusMirrorAir {
@@ -482,6 +488,7 @@ mod bus_balance_tests {
         let traces = vec![
             merkle_trace,
             mirror_matrix(24, &p2_adds, 64),
+            mirror_matrix(24, &p2_salt_adds, 8),
             mirror_matrix(14 + DIGEST_SIZE, &leaf_sends, 64),
             mirror_matrix(7 + DIGEST_SIZE, &commit_adds, 4),
             mirror_matrix(3, &shift_adds, 4),

@@ -29,7 +29,7 @@ use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use p3_matrix::{dense::RowMajorMatrix, Matrix};
 use vlean_zk_verify::{
     air::{eval_dag_ef, DagNode},
-    transcript::{D_EF, EF, F},
+    transcript::{public_stmt_trailer_pad, D_EF, EF, F},
     vk::ZkVerifyingKey,
 };
 
@@ -188,10 +188,11 @@ pub struct ScheduleCachedCols<T> {
     pub op_copy: T,
     pub is_cstr: T,
 
-    /// Payload fields interpreted according to the active row tag (`23` base-field columns total).
+    /// Payload fields interpreted according to the active row tag (`25` base-field columns total).
     /// - Header: `[layer_is_z1, n_max, m_stack, log_final, k_whir, log_blowup, num_whir_rounds,
     ///             num_airs, mask_queries, log_mask_domain, logup_pow, mu_pow, fold_pow, query_pow,
-    ///             base_pow, main_w, pre_w, fr_w, q0, q1, q2, q3, total_masks]`
+    ///             base_pow, main_w, pre_w, fr_w, q0, q1, q2, q3, total_masks, pub_pv_limbs,
+    ///             pub_pad_len]`
     /// - AirMeta: `[sidx, air_idx, log_h, h_eff, need_rot, num_pvs, common_w, cached_w, pre_w,
     ///              num_cstrs, num_groups, num_nodes, num_interactions, 0..]`
     /// - DagNode: `[sidx, air_idx, node_idx, arg0, arg1, arg2, cstr_idx, 0..]`
@@ -200,10 +201,11 @@ pub struct ScheduleCachedCols<T> {
     /// - CommitDesc: `[commit_major, commit_minor, tree_k, has_salt, leaf_width, path_depth, 0..]`
     /// - LogUpItem: `[sidx, air_idx, group_idx, pos_in_group, bus_id, count_node, msg_len, is_last, 0..]`
     /// - LogUpMsg: `[sidx, group_idx, pos_in_group, msg_pos, node_idx, 0..]`
-    pub p: [T; 23],
+    pub p: [T; SCHEDULE_HEADER_LEN],
 }
 
-pub const SCHEDULE_CACHED_WIDTH: usize = 40;
+pub const SCHEDULE_HEADER_LEN: usize = 25;
+pub const SCHEDULE_CACHED_WIDTH: usize = 42;
 
 /// Common witness columns for `CachedScheduleDagAir` (evaluates BOTH child slots `0` and `1`).
 #[repr(C)]
@@ -567,6 +569,9 @@ pub fn encode_schedule(
     }
     let total_masks = p.sumcheck_mask_lens().len() + (num_whir_rounds - 1);
     hdr.p[22] = F::from_usize(total_masks);
+    let pub_pv_limbs = frame.public_pv_limb_count();
+    hdr.p[23] = F::from_usize(pub_pv_limbs);
+    hdr.p[24] = F::from_usize(public_stmt_trailer_pad(pub_pv_limbs));
     rows.push(hdr);
 
     // 2. Per-AIR metadata rows in sorted_order

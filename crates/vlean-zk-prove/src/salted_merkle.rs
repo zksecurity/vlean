@@ -3,7 +3,6 @@
 use std::sync::OnceLock;
 
 use openvm_stark_backend::p3_symmetric::Permutation;
-use openvm_stark_sdk::p3_baby_bear::default_babybear_poseidon2_16;
 use p3_dft::{Radix2DitParallel, TwoAdicSubgroupDft};
 use p3_field::{BasedVectorSpace, ExtensionField, Field, PrimeCharacteristicRing};
 use p3_matrix::dense::RowMajorMatrix;
@@ -11,7 +10,8 @@ use p3_maybe_rayon::prelude::*;
 use p3_util::{log2_strict_usize, reverse_bits_len};
 use rand::{rngs::StdRng, Rng, SeedableRng};
 use vlean_zk_verify::transcript::{
-    Digest, Poseidon2MerkleHasher, BABYBEAR_MODULUS, DIGEST_SIZE, EF, F, RATE, WIDTH,
+    poseidon2_std, Digest, Poseidon2MerkleHasher, BABYBEAR_MODULUS, DIGEST_SIZE, DOM_LEAF, EF, F,
+    RATE, WIDTH,
 };
 
 use crate::extract::ColMajorMatrix;
@@ -106,7 +106,7 @@ impl<T: Field + ExtensionField<F> + Copy + Send + Sync> SaltedMerkleTree<T> {
                     let val = matrix.values[c * height + r];
                     input.extend_from_slice(val.as_basis_coefficients_slice());
                 }
-                hasher.hash_slice(&input)
+                hasher.hash_leaf(&input)
             })
             .collect();
 
@@ -131,7 +131,7 @@ impl<T: Field + ExtensionField<F> + Copy + Send + Sync> SaltedMerkleTree<T> {
             coset_layer
                 .into_par_iter()
                 .zip(salts.par_iter())
-                .map(|(d, &s)| hasher.compress(d, s))
+                .map(|(d, &s)| hasher.salt_compress(d, s))
                 .collect()
         } else {
             coset_layer
@@ -242,13 +242,16 @@ impl CompactBaseMerkle {
             .collect();
 
         // Stream 8-column chunks through AVX2-packed `dft_batch` (width = RATE = 8) and a
-        // bit-reversed-order `PaddingFreeSponge<Perm, 16, 8, 8>` state array (100% sequential!).
-        let perm = default_babybear_poseidon2_16();
+        // bit-reversed-order domain-/length-tagged `P_std` sponge state array (100% sequential!).
+        let perm = poseidon2_std();
         let log_rs = log2_strict_usize(rs_height);
         let row_hashes: Vec<Digest> = if width == 0 {
             vec![[F::ZERO; DIGEST_SIZE]; rs_height]
         } else {
-            let mut states: Vec<[F; WIDTH]> = vec![[F::ZERO; WIDTH]; rs_height];
+            let mut init_state = [F::ZERO; WIDTH];
+            init_state[RATE] = F::from_u32(DOM_LEAF);
+            init_state[RATE + 1] = F::from_usize(width);
+            let mut states: Vec<[F; WIDTH]> = vec![init_state; rs_height];
             let dft = shared_dft_f();
             for c_start in (0..width).step_by(RATE) {
                 let c_end = (c_start + RATE).min(width);
@@ -327,7 +330,7 @@ impl CompactBaseMerkle {
             coset_layer
                 .into_par_iter()
                 .zip(salts.par_iter())
-                .map(|(d, &s)| hasher.compress(d, s))
+                .map(|(d, &s)| hasher.salt_compress(d, s))
                 .collect()
         } else {
             coset_layer
