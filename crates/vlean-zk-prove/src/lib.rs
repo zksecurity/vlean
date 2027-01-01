@@ -46,12 +46,21 @@ pub trait Engine {
     fn verify(key: &Self::VerifyingKey, public_values: &[Vec<F>], proof: &[u8]) -> Result<()>;
 }
 
-/// Production ZK-SWIRL engine (`vlean-z0-1`, blowup 8, 100-bit Unique Decoding on randomized rates).
+/// Production ZK-SWIRL engine (`vlean-z0-2`, blowup 8, 100-bit Unique Decoding on randomized rates).
 pub struct ZkSwirlEngine;
 
 impl ZkSwirlEngine {
     /// Default blowup exponent (`2^3 = 8`).
     pub const DEFAULT_LOG_BLOWUP: usize = 3;
+
+    /// Keygen with an explicit `log_final` parameter (e.g., `log_final = 8` for the `m_stack = 20`
+    /// recursive `Z1`/`Z` frame), using universal doubling (`UniformDouble`).
+    pub fn keygen_with_log_final(
+        circuit: &Circuit,
+        log_final: usize,
+    ) -> Result<(ZkProvingKey, ZkVerifyingKey)> {
+        prover::keygen_impl_with_log_final(circuit, Self::DEFAULT_LOG_BLOWUP, log_final, None)
+    }
 
     /// Experimental opt-in keygen pinning `effective_live_height = live_height - 64` for tables in
     /// `reuse_trailing` (and universal doubling `max(2 * live_height, 128)` for all other tables).
@@ -179,17 +188,22 @@ mod tests {
     #[test]
     fn test_duplex_transcript_matches_stark_backend() {
         use openvm_stark_backend::transcript::{duplex_sponge::DuplexSponge, FiatShamirTranscript};
-        use p3_baby_bear::default_babybear_poseidon2_16;
-        use vlean_zk_verify::transcript::{DuplexTranscript, EF};
+        use vlean_zk_verify::transcript::{poseidon2_std, poseidon2_tx, DuplexTranscript, EF};
 
         let mut ours = DuplexTranscript::new();
-        let mut theirs = DuplexSponge::<F, _, 16, 8>::from(default_babybear_poseidon2_16());
+        let mut theirs = DuplexSponge::<F, _, 16, 8>::from(poseidon2_tx());
+        let mut stock_std = DuplexSponge::<F, _, 16, 8>::from(poseidon2_std());
 
         for i in 1u32..=19 {
             let v = F::from_u32(i * 12345);
             ours.observe(v);
             FiatShamirTranscript::<SC>::observe(&mut theirs, v);
+            FiatShamirTranscript::<SC>::observe(&mut stock_std, v);
         }
+        assert_ne!(
+            ours.clone().sample(),
+            FiatShamirTranscript::<SC>::sample(&mut stock_std)
+        );
         for _ in 0..11 {
             assert_eq!(
                 ours.sample(),
@@ -275,13 +289,19 @@ mod tests {
         // 1. Honest proof verifies
         ZkSwirlEngine::verify(&vk_rt, &pvs, &proof_bytes).expect("honest verify");
 
-        // 2. Second proof has identical byte length but distinct bytes (OS randomness)
+        // 2. Second proof has identical byte length but distinct bytes & wire transcript_salt (OS randomness)
         let proof_bytes2 =
             ZkSwirlEngine::prove(&pk, make_ctx([(40, 0), (20, 0), (30, 0), (40, 0)], 0))
                 .expect("prove 2");
         assert_eq!(proof_bytes.len(), proof_bytes2.len());
         assert_ne!(proof_bytes, proof_bytes2);
+        assert_ne!(&proof_bytes[12..44], &proof_bytes2[12..44]);
         ZkSwirlEngine::verify(&vk_rt, &pvs, &proof_bytes2).expect("honest verify 2");
+
+        // 2b. Tampering with wire `transcript_salt` (bytes 12..44) must fail verification
+        let mut bad_salt = proof_bytes.clone();
+        bad_salt[12] ^= 1;
+        assert!(ZkSwirlEngine::verify(&vk_rt, &pvs, &bad_salt).is_err());
 
         // 3. Wrong public values rejected
         assert!(ZkSwirlEngine::verify(&vk_rt, &[vec![F::ONE]], &proof_bytes).is_err());
@@ -339,7 +359,7 @@ mod tests {
         }
         let forged_mat = extract::ColMajorMatrix::new(forged_cm, 2, pad_h);
         let forged_proof =
-            prover::prove_prepared(&pk, &[forged_mat], &pvs, &mut rng).expect("forged prove");
+            prover::prove_prepared(&pk, vec![forged_mat], &pvs, &mut rng).expect("forged prove");
         let forged_bytes =
             vlean_zk_verify::encode_proof(&vk, &forged_proof).expect("encode forged");
         assert!(
@@ -639,5 +659,63 @@ mod tests {
             cached: vec![],
         };
         assert!(ZkSwirlEngine::keygen_with_trailing_reuse(&big_reused, &[true]).is_err());
+
+        // Recursive 20/8 profile: log_final = 8, n_max = 18 -> m_stack = 20, queries = [97, 82, 81]
+        let (_, m20, p20) = prover::plan_keygen_geometry_with_log_final(&[17], blowup, 8, None)
+            .expect("20/8 profile ok");
+        assert_eq!(m20, 20);
+        assert_eq!(p20.log_final, 8);
+        assert_eq!(p20.round_queries, vec![97, 82, 81]);
+    }
+
+    #[test]
+    fn test_compact_base_merkle_matches_salted_merkle_bit_for_bit() {
+        use crate::{
+            extract::ColMajorMatrix,
+            salted_merkle::{
+                random_f, zk_rs_encode_base_matrix, CompactBaseMerkle, SaltedMerkleTree,
+            },
+        };
+        use rand::SeedableRng;
+        use vlean_zk_verify::transcript::Poseidon2MerkleHasher;
+
+        let hasher = Poseidon2MerkleHasher::new();
+        for width in [0usize, 1, 7, 8, 9, 17] {
+            for salted in [false, true] {
+                let height = 16usize;
+                let log_blowup = 3usize;
+                let rand_len = if salted { 4 } else { 0 };
+                let rpq = 4usize;
+                let mut init_rng = rand::rngs::StdRng::seed_from_u64(100 + width as u64);
+                let vals: Vec<F> = (0..height * width)
+                    .map(|_| random_f(&mut init_rng))
+                    .collect();
+                let mat = ColMajorMatrix::new(vals, width, height);
+
+                let mut rng1 = rand::rngs::StdRng::seed_from_u64(999);
+                let (cw, rands1) =
+                    zk_rs_encode_base_matrix(log_blowup, rand_len, &mat, &mut rng1, salted);
+                let ref_tree = SaltedMerkleTree::new(&hasher, cw, rpq, &mut rng1, salted);
+
+                let mut rng2 = rand::rngs::StdRng::seed_from_u64(999);
+                let (compact_tree, rands2) = CompactBaseMerkle::commit_base_matrix(
+                    &hasher, log_blowup, rand_len, &mat, rpq, &mut rng2, salted, salted,
+                );
+
+                assert_eq!(compact_tree.root(), ref_tree.root(), "width={width}");
+                assert_eq!(compact_tree.salts, ref_tree.salts, "width={width}");
+                assert_eq!(
+                    compact_tree.digest_layers, ref_tree.digest_layers,
+                    "width={width}"
+                );
+                assert_eq!(rands2, rands1, "width={width}");
+
+                let indices = [0usize, 3, 7, 15, 31];
+                let batch = compact_tree.open_batch(&mat, &rands2, log_blowup, &indices);
+                for (q, &idx) in indices.iter().enumerate() {
+                    assert_eq!(batch[q], ref_tree.open(idx), "width={width} idx={idx}");
+                }
+            }
+        }
     }
 }

@@ -1,4 +1,4 @@
-//! Strict, fixed-length, non-panicking binary codec for `vlean-z0-1`.
+//! Strict, fixed-length, non-panicking binary codec for `vlean-z0-2`.
 //!
 //! Every vector length is derived strictly from `ZkVerifyingKey` (never from untrusted length
 //! prefixes in the proof), every BabyBear limb is checked `< 0x7800_0001`, and both truncated
@@ -12,7 +12,7 @@ use crate::{
     vk::{ZkVerifyingKey, CODEC_ID, CODEC_VERSION},
 };
 
-pub const HEADER_MAGIC: &[u8; 10] = b"vlean-z0-1";
+pub const HEADER_MAGIC: &[u8; 10] = b"vlean-z0-2";
 
 #[derive(Clone, Debug)]
 pub struct SaltedBaseOpening {
@@ -60,6 +60,7 @@ pub struct ZkWhirProof {
 
 #[derive(Clone, Debug)]
 pub struct ZkProof {
+    pub transcript_salt: Digest,
     pub common_main_commit: Digest,
     pub fraction_commit: Digest,
     pub sumcheck_masks_commit: Digest,
@@ -170,7 +171,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// Exact fixed byte length of every valid `vlean-z0-1` proof for `vk` (validates `vk` and uses
+/// Exact fixed byte length of every valid `vlean-z0-2` proof for `vk` (validates `vk` and uses
 /// checked arithmetic to prevent overflow).
 pub fn expected_proof_bytes(vk: &ZkVerifyingKey) -> Result<usize> {
     vk.validate()?;
@@ -195,7 +196,7 @@ pub(crate) fn checked_expected_proof_bytes_unchecked(vk: &ZkVerifyingKey) -> Res
     let rows_per_q = 1usize << p.k_whir;
 
     let mut total = HEADER_MAGIC.len() + 2; // magic + u16 version
-    total = add(total, 3 * d_b + f_b + ef_b)?; // 3 commits + logup_pow + libra_g
+    total = add(total, 4 * d_b + f_b + ef_b)?; // transcript_salt + 3 commits + logup_pow + libra_g
     total = add(total, mul(mul(p.n_max, p.s_deg())?, ef_b)?)?; // zerocheck_polys
 
     for &air_idx in &vk.sorted_order {
@@ -290,6 +291,7 @@ pub fn encode_proof(vk: &ZkVerifyingKey, proof: &ZkProof) -> Result<Vec<u8>> {
     w.buf.extend_from_slice(HEADER_MAGIC);
     w.buf.extend_from_slice(&CODEC_VERSION.to_le_bytes());
 
+    w.write_digest(&proof.transcript_salt);
     w.write_digest(&proof.common_main_commit);
     w.write_digest(&proof.fraction_commit);
     w.write_digest(&proof.sumcheck_masks_commit);
@@ -436,6 +438,7 @@ pub(crate) fn decode_proof(vk: &ZkVerifyingKey, bytes: &[u8]) -> Result<ZkProof>
     let num_rounds = p.num_whir_rounds();
     let rows_per_q = 1usize << p.k_whir;
 
+    let transcript_salt = r.read_digest()?;
     let common_main_commit = r.read_digest()?;
     let fraction_commit = r.read_digest()?;
     let sumcheck_masks_commit = r.read_digest()?;
@@ -647,6 +650,7 @@ pub(crate) fn decode_proof(vk: &ZkVerifyingKey, bytes: &[u8]) -> Result<ZkProof>
     r.finish()?;
 
     Ok(ZkProof {
+        transcript_salt,
         common_main_commit,
         fraction_commit,
         sumcheck_masks_commit,

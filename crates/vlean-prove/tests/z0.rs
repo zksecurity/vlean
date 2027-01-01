@@ -349,7 +349,7 @@ fn z0_key() -> Result<()> {
     }
     ensure!(
         std::fs::read(path)? == bytes,
-        "release 1 has another key. A changed key needs a new release"
+        "release 1 has another key. Once the release has shipped, another key needs another number"
     );
     Ok(())
 }

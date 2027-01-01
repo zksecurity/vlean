@@ -1,4 +1,4 @@
-//! Standalone zero-panic ZK-SWIRL verifier (`vlean-z0-1`).
+//! Standalone zero-panic ZK-SWIRL verifier (`vlean-z0-2`).
 
 use eyre::{ensure, Result};
 use p3_field::{BasedVectorSpace, Field, PrimeCharacteristicRing, TwoAdicField};
@@ -22,13 +22,24 @@ struct ExtraMaskEquation {
     target: EF,
 }
 
-/// Verify a `vlean-z0-1` ZK-SWIRL proof against a verifying key and public values.
+/// Verify a `vlean-z0-2` ZK-SWIRL proof against a verifying key and public values.
 ///
 /// Guarantees:
 /// - Recomputes and absorbs the full verifying-key digest at the start of the transcript.
 /// - Refuses malformed encodings, non-canonical field limbs, wrong lengths, and trailing bytes.
 /// - Never panics on untrusted proof bytes or mismatched public-value shapes.
 pub fn verify(vk: &ZkVerifyingKey, public_values: &[Vec<F>], proof_bytes: &[u8]) -> Result<()> {
+    let _ = verify_and_decode(vk, public_values, proof_bytes)?;
+    Ok(())
+}
+
+/// Verify a `vlean-z0-2` ZK-SWIRL proof and return the decoded `ZkProof` only after full
+/// validation, strict decoding, and cryptographic verification succeed.
+pub fn verify_and_decode(
+    vk: &ZkVerifyingKey,
+    public_values: &[Vec<F>],
+    proof_bytes: &[u8],
+) -> Result<ZkProof> {
     vk.validate()?;
     ensure!(
         public_values.len() == vk.airs.len(),
@@ -46,7 +57,8 @@ pub fn verify(vk: &ZkVerifyingKey, public_values: &[Vec<F>], proof_bytes: &[u8])
     }
 
     let proof = decode_proof(vk, proof_bytes)?;
-    verify_decoded(vk, public_values, &proof)
+    verify_decoded(vk, public_values, &proof)?;
+    Ok(proof)
 }
 
 pub(crate) fn verify_decoded(
@@ -58,19 +70,18 @@ pub(crate) fn verify_decoded(
     let hasher = Poseidon2MerkleHasher::new();
     let mut transcript = DuplexTranscript::new();
 
-    // 0. Bind the ENTIRE verifying key (constraints, interactions, heights, layouts, params, pre_commit)
+    // 0. Bind the ENTIRE public statement (VK digest, pre_commit, sorted per-AIR heights + PVs,
+    // aligned trailer), then wire transcript_salt, then the first prover commitment.
     let vk_digest = vk.compute_digest();
     let pre_commit = vk.pre_commit_digest()?;
-    transcript.observe_commit(vk_digest);
-    transcript.observe_commit(pre_commit);
+    let pub_limbs = vk.public_stmt_limbs(public_values);
+    transcript.observe_public_stmt_and_salt(
+        vk_digest,
+        pre_commit,
+        &pub_limbs,
+        proof.transcript_salt,
+    );
     transcript.observe_commit(proof.common_main_commit);
-
-    for &i in &vk.sorted_order {
-        transcript.observe(F::from_usize(vk.airs[i].log_height));
-        for &pv in &public_values[i] {
-            transcript.observe(pv);
-        }
-    }
 
     // 1. Committed LogUp challenges
     ensure!(
@@ -440,6 +451,7 @@ pub(crate) fn verify_decoded(
             mask_lens.push(t_r + 1);
 
             let z0 = transcript.sample_ext();
+            ensure!(z0 != EF::ZERO, "degenerate WHIR OOD point z0 == 0");
             let y0 = wp.ood_values[r];
             transcript.observe_ext(y0);
             z0s.push(z0);

@@ -16,22 +16,33 @@ use vlean_zk_verify::{
 
 use crate::{
     extract::ColMajorMatrix,
+    prover::DegenerateChallenge,
     salted_merkle::{
-        fold_coeffs_by_alphas, grind_pow, random_ef, zk_rs_encode_ef_matrix, SaltedMerkleTree,
+        fold_coeffs_by_alphas, grind_pow, random_ef, zk_rs_encode_ef_matrix, CompactBaseMerkle,
+        SaltedMerkleTree,
     },
 };
 
 /// Convert MLE monomial coefficients into hypercube evaluations in place (subset zeta transform).
-pub fn mle_coeffs_to_evals_inplace<T: Field + Copy>(a: &mut [T]) {
+pub fn mle_coeffs_to_evals_inplace<T: Field + Copy + Send + Sync>(a: &mut [T]) {
     let n = log2_strict_usize(a.len());
     for b in 0..n {
         let step = 1usize << b;
         let span = step << 1;
-        for i in (0..a.len()).step_by(span) {
-            for j in 0..step {
-                let u = i + j;
-                let v = u + step;
-                a[v] += a[u];
+        if a.len() >= 4096 {
+            a.par_chunks_exact_mut(span).for_each(|chunk| {
+                let (lo, hi) = chunk.split_at_mut(step);
+                for (u, v) in lo.iter().zip(hi.iter_mut()) {
+                    *v += *u;
+                }
+            });
+        } else {
+            for i in (0..a.len()).step_by(span) {
+                for j in 0..step {
+                    let u = i + j;
+                    let v = u + step;
+                    a[v] += a[u];
+                }
             }
         }
     }
@@ -139,7 +150,7 @@ pub struct ExtraMaskEquation {
 
 pub struct CommittedBaseOracle<'a> {
     pub matrix: &'a ColMajorMatrix<F>,
-    pub tree: &'a SaltedMerkleTree<F>,
+    pub tree: &'a CompactBaseMerkle,
     pub randomness: &'a [Vec<F>],
     pub salted: bool,
 }
@@ -167,25 +178,23 @@ pub fn prove_zk_whir(
     let total_width: usize = committed_oracles.iter().map(|o| o.matrix.width).sum();
     let mu_powers: Vec<EF> = mu.powers().take(total_width).collect();
 
-    let mles: Vec<Vec<F>> = committed_oracles
-        .par_iter()
-        .flat_map(|o| {
-            (0..o.matrix.width).into_par_iter().map(|c| {
-                let mut x = o.matrix.column(c).to_vec();
-                mle_coeffs_to_evals_inplace(&mut x);
-                x
-            })
-        })
-        .collect();
-
+    // Linear combination first (`EF * F`), then a single parallel zeta transform (`16 MB` vs `800 MB`).
     let mut f_evals: Vec<EF> = (0..(1usize << m))
         .into_par_iter()
         .map(|i| {
-            mles.iter()
-                .zip(mu_powers.iter())
-                .fold(EF::ZERO, |acc, (mle_j, mu_j)| acc + *mu_j * mle_j[i])
+            let mut acc = EF::ZERO;
+            let mut mp_idx = 0usize;
+            for o in committed_oracles {
+                let h = o.matrix.height;
+                for c in 0..o.matrix.width {
+                    acc += mu_powers[mp_idx] * o.matrix.values[c * h + i];
+                    mp_idx += 1;
+                }
+            }
+            acc
         })
         .collect();
+    mle_coeffs_to_evals_inplace(&mut f_evals);
 
     let init_rlen = params.initial_rand_len();
     let mut prev_oracle_rand = vec![EF::ZERO; init_rlen];
@@ -248,7 +257,11 @@ pub fn prove_zk_whir(
         });
 
         let eps_r = transcript.sample_ext();
-        eyre::ensure!(eps_r != EF::ZERO, "degenerate WHIR challenge eps_r == 0");
+        if eps_r == EF::ZERO {
+            return Err(eyre::Report::new(DegenerateChallenge(
+                "degenerate WHIR challenge eps_r == 0".into(),
+            )));
+        }
         let aux_r: EF = carried_whir_masks
             .iter()
             .map(|(id, cov)| dot_ef(&all_mask_msgs[*id], cov))
@@ -387,6 +400,11 @@ pub fn prove_zk_whir(
             all_mask_rands.push(cs_rand);
 
             let z0 = transcript.sample_ext();
+            if z0 == EF::ZERO {
+                return Err(eyre::Report::new(DegenerateChallenge(
+                    "degenerate WHIR OOD point z0 == 0".into(),
+                )));
+            }
             let y0 = eval_poly_horner(&f_next_coeffs, z0)
                 + eval_poly_horner(&cs_msg, z0) * z0.exp_u64(f_next_coeffs.len() as u64);
             transcript.observe_ext(y0);
@@ -405,14 +423,23 @@ pub fn prove_zk_whir(
             let indices: Vec<usize> = (0..t_r)
                 .map(|_| transcript.sample_bits(query_bits))
                 .collect();
-            for index in indices {
-                let zi_root = omega.exp_u64(index as u64);
-                let zi = zi_root.exp_power_of_2(k_whir);
-                let yi = if r == 0 {
+            if r == 0 {
+                // Batch-open all `t_r` coset queries per oracle via streaming chunked RS re-encoding.
+                let mut batch_openings: Vec<_> = committed_oracles
+                    .iter()
+                    .map(|o| {
+                        o.tree
+                            .open_batch(o.matrix, o.randomness, params.log_blowup, &indices)
+                    })
+                    .collect();
+                for (q_i, &index) in indices.iter().enumerate() {
+                    let zi_root = omega.exp_u64(index as u64);
+                    let zi = zi_root.exp_power_of_2(k_whir);
                     let mut cw_vals = vec![EF::ZERO; 1 << k_whir];
                     let mut mp_iter = mu_powers.iter();
                     for (com_idx, o) in committed_oracles.iter().enumerate() {
-                        let (rows, salt, proof) = o.tree.open(index);
+                        let (rows, salt, proof) =
+                            core::mem::take(&mut batch_openings[com_idx][q_i]);
                         for c in 0..o.matrix.width {
                             let mp = *mp_iter.next().unwrap();
                             for j in 0..(1 << k_whir) {
@@ -425,9 +452,15 @@ pub fn prove_zk_whir(
                             merkle_proof: proof,
                         });
                     }
-                    binary_k_fold(cw_vals, &alphas_round, zi_root)
-                } else {
-                    let tree = prev_ef_tree.as_ref().unwrap();
+                    let yi = binary_k_fold(cw_vals, &alphas_round, zi_root);
+                    zs_round.push(zi);
+                    ys_round.push(yi);
+                }
+            } else {
+                let tree = prev_ef_tree.as_ref().unwrap();
+                for index in indices {
+                    let zi_root = omega.exp_u64(index as u64);
+                    let zi = zi_root.exp_power_of_2(k_whir);
                     let (rows, salt, proof) = tree.open(index);
                     let vals: Vec<EF> = rows.iter().map(|row| row[0]).collect();
                     intermediate_round_openings[r - 1].push(SaltedEfOpening {
@@ -435,10 +468,10 @@ pub fn prove_zk_whir(
                         salt,
                         merkle_proof: proof,
                     });
-                    binary_k_fold(vals, &alphas_round, zi_root)
-                };
-                zs_round.push(zi);
-                ys_round.push(yi);
+                    let yi = binary_k_fold(vals, &alphas_round, zi_root);
+                    zs_round.push(zi);
+                    ys_round.push(yi);
+                }
             }
 
             let gamma = transcript.sample_ext();

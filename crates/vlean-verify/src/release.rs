@@ -80,7 +80,7 @@ pub mod z0 {
     use vlean_zk_verify::ZkVerifyingKey;
 
     pub const NUMBER: u32 = 1;
-    pub const CODEC: &str = "vlean-z0-1";
+    pub const CODEC: &str = vlean_zk_verify::CODEC_ID;
     /// The AIR with the public values.
     const STATEMENT_AIR: usize = 1;
     /// The key of the circuit. The test `z0_key` of `vlean-prove` compares it with a generated one.
@@ -112,7 +112,7 @@ pub mod z0 {
         }
     }
 
-    /// A release has one key for good. Another key needs another number.
+    /// Once builds without a draft feature take a release, another key needs another number.
     #[test]
     fn the_key_belongs_to_the_release_number() {
         use sha2::{Digest, Sha256};

@@ -10,8 +10,8 @@ use crate::{
     transcript::{Digest, Poseidon2MerkleHasher, BABYBEAR_MODULUS, F},
 };
 
-pub const CODEC_ID: &str = "vlean-z0-1";
-pub const CODEC_VERSION: u16 = 1;
+pub const CODEC_ID: &str = "vlean-z0-2";
+pub const CODEC_VERSION: u16 = 2;
 
 /// Domain-separation prefix for `ZkVerifyingKey::compute_digest`.
 const VK_DOMAIN_TAG: &[u32] = &[
@@ -19,7 +19,7 @@ const VK_DOMAIN_TAG: &[u32] = &[
     0x4E5F_5A4B % BABYBEAR_MODULUS, // "N_ZK"
     0x5357_4952 % BABYBEAR_MODULUS, // "SWIR"
     0x4C5F_564B % BABYBEAR_MODULUS, // "L_VK"
-    1,
+    2,
 ];
 
 /// Complete verifying key for a fixed-shape ZK-SWIRL circuit.
@@ -449,13 +449,49 @@ impl ZkVerifyingKey {
             }
         }
 
-        Poseidon2MerkleHasher::new().hash_slice(&elems)
+        Poseidon2MerkleHasher::new().hash_vk_elems(&elems)
+    }
+
+    /// Total number of per-AIR `(log_height, public_values)` limbs absorbed in `PublicStmt`.
+    pub fn public_pv_limb_count(&self) -> usize {
+        self.airs.len() + self.airs.iter().map(|a| a.num_public_values).sum::<usize>()
+    }
+
+    /// Flatten sorted per-AIR `(log_height, public_values)` limbs for `PublicStmt` absorption.
+    pub fn public_stmt_limbs(&self, public_values: &[Vec<F>]) -> Vec<F> {
+        let mut out = Vec::with_capacity(self.public_pv_limb_count());
+        for &i in &self.sorted_order {
+            out.push(F::from_usize(self.airs[i].log_height));
+            out.extend_from_slice(&public_values[i]);
+        }
+        out
     }
 
     /// Canonical `[u32; 8]` representation of `compute_digest()` for release pinning tests.
     pub fn digest_u32s(&self) -> [u32; 8] {
         self.compute_digest().map(|x| x.as_canonical_u32())
     }
+}
+
+/// Compute the 48 compiled key public-value limbs for `ZKeyAir` (AIR 0) in canonical order:
+/// `[z0_vk_digest, z0_pre_commit, z1_vk_digest, z1_pre_commit, z_vk_digest, z_pre_commit]`.
+///
+/// Validates all three verifying keys before computing their digests and fixed-column commitments.
+pub fn release_key_pvs(
+    vk_z0: &ZkVerifyingKey,
+    vk_z1: &ZkVerifyingKey,
+    vk_z: &ZkVerifyingKey,
+) -> Result<[F; 48]> {
+    let mut out = [F::ZERO; 48];
+    for (slot, vk) in [vk_z0, vk_z1, vk_z].into_iter().enumerate() {
+        vk.validate()?;
+        let vk_dig = vk.compute_digest();
+        let pre_dig = vk.pre_commit_digest()?;
+        let base = slot * 16;
+        out[base..base + 8].copy_from_slice(&vk_dig);
+        out[base + 8..base + 16].copy_from_slice(&pre_dig);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
