@@ -3170,11 +3170,7 @@ mod tests {
         let key_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../vlean-verify/src/release/z0_key.bin");
         let bytes = std::fs::read(&key_path).expect("read embedded z0_key.bin");
-        let mut z0_vk: ZkVerifyingKey =
-            bincode::deserialize(&bytes).expect("deserialize z0_key.bin");
-        // Z0's 45-AIR circuit is unchanged in vlean-z0-2; allow validating against the
-        // pre-regeneration z0_key.bin fixture until release 1 key regeneration lands.
-        z0_vk.codec_version = vlean_zk_verify::CODEC_VERSION;
+        let z0_vk: ZkVerifyingKey = bincode::deserialize(&bytes).expect("deserialize z0_key.bin");
         let axioms = test_standard_axioms();
 
         let keys = ZFrameKeys::generate(
