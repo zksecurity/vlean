@@ -440,7 +440,10 @@ pub struct Verdict {
 impl Verifier {
     /// All keys that this verifier accepts proofs with, for a consumer that pins them.
     pub fn key_bytes(&self) -> Result<Vec<u8>> {
-        self.keys.to_bytes()
+        let bytes = self.keys.to_bytes()?;
+        #[cfg(feature = "draft-release")]
+        let bytes = [&bytes, crate::release::z0::KEY].concat();
+        Ok(bytes)
     }
     pub fn authenticate(&self, doc: &Document) -> Result<()> {
         self.authenticate_roots(doc.before, doc.after, doc.proof_bytes()?)

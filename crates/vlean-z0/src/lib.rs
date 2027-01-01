@@ -11,22 +11,21 @@ pub mod air;
 use air::{BranchAir, Buses, CopyAir, EntryAir, KeyAir, StatementAir, AXIOMS, CHILD_KEYS};
 use eyre::{ensure, Result};
 use openvm_continuations::circuit::inner::bus::PvsAirConsistencyBus;
-use openvm_cpu_backend::CpuBackend;
 use openvm_recursion_circuit::system::{AggregationSubCircuit, VerifierConfig, VerifierTraceGen};
 use openvm_stark_backend::{
     interaction::PermutationCheckBus,
     prover::{CommittedTraceData, MatrixDimensions, ProvingContext},
     AirRef, StarkEngine,
 };
-use p3_matrix::dense::RowMajorMatrix;
-use serde::{de::DeserializeOwned, Serialize};
 use std::sync::Arc;
 use vlean_circuit::{Engine as JoinEngine, SC};
 use vlean_hash::{Digest, F};
 use vlean_join::{JoinKey, Vk};
 use vlean_link::SubCircuit;
+pub use vlean_zk_prove::{Backend, Circuit, Engine};
 
-pub type Backend = CpuBackend<SC>;
+/// The proof system of the circuit.
+pub type System = vlean_zk_prove::ZkSwirlEngine;
 
 /// The height of each of the three tables of theorems, copies and branches. A claim has at most
 /// this many statements.
@@ -39,16 +38,6 @@ pub const VERIFIER_LOG_HEIGHTS: [usize; 39] = [
 
 /// Lean's standard axioms, in the order that the bits of an entry have.
 pub type StandardAxioms = [Digest; AXIOMS];
-
-/// What a proof system needs to know about a circuit.
-pub struct Circuit {
-    pub airs: Vec<AirRef<SC>>,
-    /// Every table is present at this height.
-    pub log_heights: Vec<usize>,
-    /// Columns that are the same in every proof, by the AIR that they belong to. The verifying key
-    /// has to fix them.
-    pub cached: Vec<(usize, RowMajorMatrix<F>)>,
-}
 
 pub struct Z0 {
     pub circuit: Circuit,
@@ -66,20 +55,6 @@ pub struct Z0 {
 pub const JOIN_AIR: usize = 3;
 /// The index of the AIR with the public values, which are `before` and `after`.
 pub const STATEMENT_AIR: usize = 1;
-
-/// A proof system that proves tables of a fixed shape. It knows nothing about vlean.
-pub trait Engine {
-    type ProvingKey;
-    type VerifyingKey: Serialize + DeserializeOwned;
-
-    fn keygen(circuit: &Circuit) -> Result<(Self::ProvingKey, Self::VerifyingKey)>;
-
-    /// A new proof each time. Hiding takes randomness from the operating system.
-    fn prove(key: &Self::ProvingKey, tables: ProvingContext<Backend>) -> Result<Vec<u8>>;
-
-    /// `public_values` are those of each AIR.
-    fn verify(key: &Self::VerifyingKey, public_values: &[Vec<F>], proof: &[u8]) -> Result<()>;
-}
 
 /// The index of the first AIR after those of the stock verifier.
 pub const fn first_table() -> usize {

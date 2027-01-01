@@ -1,5 +1,5 @@
-//! The Z0 circuit under the stock proof system, which hides nothing. The join proof is that of the
-//! published RH claim, whose theorem is ten levels deep.
+//! The Z0 circuit under its own proof system, and under the stock one, which hides nothing and is
+//! faster. The join proof is that of the published RH claim, whose theorem is ten levels deep.
 use eyre::{ensure, eyre, OptionExt, Result};
 use openvm_stark_backend::{
     codec::{Decode, Encode},
@@ -30,7 +30,7 @@ use vlean_verify::{
 };
 use vlean_z0::{
     air::{EntryRow, StatementRow},
-    first_table, Backend, Circuit, Engine, JOIN_AIR, STATEMENT_AIR, Z0,
+    first_table, Backend, Circuit, Engine, System, JOIN_AIR, STATEMENT_AIR, Z0,
 };
 
 struct Stock;
@@ -134,8 +134,7 @@ fn claim() -> Result<Claim> {
         universes: opening.decl[0].1[0],
         name: opening.decl[0].2[0].digest(),
         ty: opening.decl[0].2[1].digest(),
-        info: opening.info.digest(),
-        exact: AxiomSet::from_addresses(opening.axioms)?.bits(),
+        incoming: AxiomSet::from_addresses(opening.axioms)?.bits(),
         permitted: AxiomSet::ALL.bits(),
     };
     let level = |(side, sibling): &(u8, Hex)| Level {
@@ -174,14 +173,14 @@ fn setup() -> &'static Setup {
 fn leaf(theorem: &Theorem, bits: u8) -> Digest {
     let hashes = h::theorem(theorem.universes, &theorem.name, &theorem.ty).unwrap();
     let set = setup().z0.axiom_sets[usize::from(bits)];
-    h::leaf(&h::core(&hashes.address, &theorem.info, &set))
+    h::leaf(&h::core(&hashes.address, &hashes.info, &set))
 }
 
 /// A tree with the theorem and `others` more places next to its path, each at another depth. It is
 /// proved by the join circuit and normalized.
 fn selection(theorem: Theorem, others: usize) -> Result<(Proof<SC>, Vec<Item>, Digest)> {
     let Claim { proof, path, .. } = &setup().claim;
-    let mut current = leaf(&theorem, theorem.exact);
+    let mut current = leaf(&theorem, theorem.incoming);
     let mut openings = vec![(current, path.clone())];
     let mut beside = Vec::new();
     for (i, level) in path.iter().enumerate() {
@@ -270,6 +269,91 @@ fn z0_accepts_openings_of_any_depth_and_number() -> Result<()> {
     Ok(())
 }
 
+/// The published theorem at the end of `levels` branches, after an assumed neighbour if there is
+/// one. It is selected from there, proved by the join circuit.
+fn moved(levels: usize, assumed: Option<Digest>) -> Result<Proof<SC>> {
+    let Setup {
+        recursive, claim, ..
+    } = setup();
+    let theorem = leaf(&claim.theorem, claim.theorem.incoming);
+    let open = |proof: Proof<SC>, path: &[Level]| {
+        let item = vlean_prove::Item::Open(theorem, path);
+        recursive.prove(&[proof], Mode::Rearrange(&[item]))
+    };
+    let mut proof = open(claim.proof.clone(), &claim.path)?;
+    if levels > 0 {
+        let mut items = vec![vlean_prove::Item::Empty; levels];
+        items.push(vlean_prove::Item::Open(theorem, &[]));
+        items.extend(vec![vlean_prove::Item::Branch; levels]);
+        proof = recursive.prove(&[proof], Mode::Rearrange(&items))?;
+    }
+    let beside = |sibling, current_on_right| Level {
+        sibling,
+        current_on_right,
+    };
+    let mut path = vec![beside(h::empty(), true); levels];
+    if let Some(neighbour) = assumed {
+        let place = beside(neighbour, false);
+        proof = recursive.prove(&[proof], Mode::Replace(&[place]))?;
+        path.push(place);
+    }
+    open(proof, &path)
+}
+
+/// Its own proof system shows neither how deep a theorem was nor whether anything is assumed.
+#[test]
+fn z0_hides_where_a_theorem_was() -> Result<()> {
+    let Setup {
+        z0,
+        recursive,
+        claim,
+        ..
+    } = setup();
+    let (pk, key) = System::keygen(&z0.circuit)?;
+    let neighbour = h::hash_tagged(h::tag::LEAF, &[], &[h::empty()])?;
+    let after = leaf(&claim.theorem, claim.theorem.permitted);
+    let items = [Item::Theorem(claim.theorem)];
+    let mut proofs = Vec::new();
+    for (levels, assumed) in [(0, None), (256, None), (3, Some(neighbour))] {
+        let child = normalize(recursive, moved(levels, assumed)?)?;
+        let proof = System::prove(&pk, tables(z0, &child, &items)?)?;
+        let before = assumed.map_or(h::empty(), |root| h::node(&h::empty(), &root));
+        System::verify(&key, &z0.public_values(before, after), &proof)?;
+        for (before, after) in [(after, after), (before, before)] {
+            let other = z0.public_values(before, after);
+            assert!(System::verify(&key, &other, &proof).is_err());
+        }
+        proofs.push(proof);
+    }
+    assert!(proofs.iter().all(|proof| proof.len() == proofs[0].len()));
+    let child = normalize(recursive, claim.proof.clone())?;
+    let after = child.public_values[1][8..].try_into()?;
+    let make = || System::prove(&pk, tables(z0, &child, &[Item::Copy(after)])?);
+    let twice = [make()?, make()?];
+    assert_ne!(twice[0], twice[1], "a proof has fresh randomness");
+    assert_eq!(twice[0].len(), proofs[0].len(), "a lift looks like a claim");
+    let error = moved(257, None).err().ok_or_eyre("a path of 257 levels")?;
+    assert!(error.to_string().contains("256 levels"), "{error}");
+    Ok(())
+}
+
+/// The key in the verifier is that of the circuit. With `VLEAN_BLESS` set, write it.
+#[test]
+fn z0_key() -> Result<()> {
+    let (_, key) = System::keygen(&setup().z0.circuit)?;
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../vlean-verify/src/release/z0_key.bin");
+    let bytes = bincode::serialize(&key)?;
+    if std::env::var_os("VLEAN_BLESS").is_some() {
+        std::fs::write(path, bytes)?;
+        return Ok(());
+    }
+    ensure!(
+        std::fs::read(path)? == bytes,
+        "release 1 has another key. Once the release has shipped, another key needs another number"
+    );
+    Ok(())
+}
+
 #[test]
 fn z0_lifts_a_join_proof_as_it_is() -> Result<()> {
     let Setup {
@@ -317,7 +401,7 @@ fn z0_refuses_wrong_witnesses() -> Result<()> {
         Ok(accepted(tables))
     };
     let all = AxiomSet::ALL.bits();
-    assert_eq!(claim.theorem.exact, all, "the fixture uses every axiom");
+    assert_eq!(claim.theorem.incoming, all, "the fixture uses every axiom");
     assert!(edited(all, &|_| ())?);
     assert!(!edited(0, &|_| ())?, "fewer axioms than are used");
     for k in 0..3 {
@@ -329,9 +413,12 @@ fn z0_refuses_wrong_witnesses() -> Result<()> {
     );
     assert!(
         !edited(0, &|row| row.bits[0] = [F::ZERO; 3])?,
-        "bits of another set than the exact one"
+        "bits of another set than the incoming one"
     );
-    assert!(!edited(all, &|row| row.info[0] += F::ONE)?, "another info");
+    assert!(
+        !edited(all, &|row| row.info[1][0] += F::ONE)?,
+        "another info"
+    );
     assert!(
         !edited(all, &|row| row.name[0] += F::ONE)?,
         "a preimage of another address"

@@ -8,6 +8,7 @@ license.workspace = true
 
 [features]
 clear-release = ["vlean-verify/clear-release"]
+draft-release = ["vlean-verify/draft-release", "dep:vlean-z0"]
 
 [dependencies]
 bincode = "=1.3.3"
@@ -32,6 +33,7 @@ vlean-refcheck = { path = "../vlean-refcheck" }
 vlean-link = { path = "../vlean-link" }
 vlean-circuit = { path = "../vlean-circuit" }
 vlean-prove = { path = "../vlean-prove" }
+vlean-z0 = { path = "../vlean-z0", optional = true }
 
 [dev-dependencies]
 libtest-mimic = "0.8"

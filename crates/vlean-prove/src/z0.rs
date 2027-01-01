@@ -21,15 +21,15 @@ use vlean_z0::{
     first_table, Backend, LOG_ENTRIES, VERIFIER_LOG_HEIGHTS, Z0,
 };
 
-/// A theorem whose permitted axioms may be more than those it uses. Both sets are bits, one for
-/// each standard axiom of the z0. With fewer permitted axioms the proof does not verify.
+/// A theorem of the child's tree, and the axioms that it has in the wider tree. Both sets are bits,
+/// one for each standard axiom of the circuit. With fewer axioms than in the child the proof does
+/// not verify.
 #[derive(Clone, Copy, Debug)]
 pub struct Theorem {
     pub universes: u64,
     pub name: Digest,
     pub ty: Digest,
-    pub info: Digest,
-    pub exact: u8,
+    pub incoming: u8,
     pub permitted: u8,
 }
 
@@ -117,23 +117,24 @@ fn trees(z0: &Z0, items: &[Item], req: &mut Requests) -> Result<Trees> {
                     universes,
                     name,
                     ty,
-                    info,
-                    exact,
+                    incoming,
                     permitted,
                 } = theorem;
-                let header = vlean_hash::header(tag::ADDR_THM, &[universes])?;
-                let start = req.hash(ZERO, header);
+                let header = vlean_hash::header(tag::INFO_THM, &[universes])?;
+                let info_start = req.hash(ZERO, header);
+                let info = req.hash(info_start, ty);
+                let start = req.hash(ZERO, vlean_hash::header(tag::ADDR_THM, &[universes])?);
                 let named = req.hash(start, name);
                 let address = req.hash(named, ty);
                 let first = req.hash(hash_start(tag::CORE), address);
                 let second = req.hash(first, info);
                 ensure!(
-                    [exact, permitted]
+                    [incoming, permitted]
                         .iter()
                         .all(|&bits| usize::from(bits) < sets.len()),
                     "invalid axiom set"
                 );
-                let leaves = [exact, permitted].map(|bits| {
+                let leaves = [incoming, permitted].map(|bits| {
                     let set = sets[usize::from(bits)];
                     let core = req.hash(second, set);
                     [set, core, req.hash(hash_start(tag::LEAF), core)]
@@ -143,10 +144,10 @@ fn trees(z0: &Z0, items: &[Item], req: &mut Requests) -> Result<Trees> {
                     universes: header[1],
                     name,
                     ty,
-                    info,
+                    info: [info_start, info],
                     address: [start, named, address],
                     core: [first, second],
-                    bits: [exact, permitted]
+                    bits: [incoming, permitted]
                         .map(|bits| std::array::from_fn(|k| F::from_bool(bits >> k & 1 == 1))),
                     leaves,
                 };

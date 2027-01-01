@@ -1,0 +1,16 @@
+[package]
+name = "vlean-zk-verify"
+description = "Verifier-only crate for ZK-SWIRL proofs (vlean-z0-2)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+eyre.workspace = true
+p3-baby-bear.workspace = true
+p3-field.workspace = true
+p3-poseidon2.workspace = true
+p3-symmetric.workspace = true
+serde.workspace = true

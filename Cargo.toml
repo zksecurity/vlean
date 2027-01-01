@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/vlean-export", "crates/vlean-hash", "crates/vlean-import", "crates/vlean-trace", "crates/vlean-dag", "crates/vlean-record", "crates/vlean-cert", "crates/vlean-refcheck", "crates/vlean-circuit", "crates/vlean-prove", "crates/vlean-coverage", "crates/vlean-link", "crates/vlean-join", "crates/vlean-z0", "crates/vlean-verify", "crates/vlean-plan", "crates/vlean-cli", "crates/vlean-conleche", "crates/vlean-cuda-worker", "crates/vlean-gpu-witness", "crates/vlean-gpu-plan"]
+members = ["crates/vlean-export", "crates/vlean-hash", "crates/vlean-import", "crates/vlean-trace", "crates/vlean-dag", "crates/vlean-record", "crates/vlean-cert", "crates/vlean-refcheck", "crates/vlean-circuit", "crates/vlean-prove", "crates/vlean-coverage", "crates/vlean-link", "crates/vlean-join", "crates/vlean-z0", "crates/vlean-zk-verify", "crates/vlean-zk-prove", "crates/vlean-verify", "crates/vlean-plan", "crates/vlean-cli", "crates/vlean-conleche", "crates/vlean-cuda-worker", "crates/vlean-gpu-witness", "crates/vlean-gpu-plan"]
 resolver = "2"
 
 [workspace.package]
@@ -31,6 +31,7 @@ p3-air = { version = "=0.4.3", default-features = false }
 p3-field = { version = "=0.4.3", default-features = false }
 p3-matrix = { version = "=0.4.3", default-features = false }
 p3-baby-bear = { version = "=0.4.3", default-features = false }
+p3-poseidon2 = { version = "=0.4.3", default-features = false }
 p3-symmetric = { version = "=0.4.3", default-features = false }
 serde_json = "1"
 num-bigint = "0.4"

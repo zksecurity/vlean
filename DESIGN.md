@@ -3085,10 +3085,18 @@ the statements, which needs a proof system that hides its witness.
 - *Assumptions.* If B is not `E`, it is `node(E, A)` as `attach` made it. The claims given by `--with` have to state every theorem of A,
   and the new claim contains those of their nodes that it rests on.
 
-The proof system is a parameter of the format. A *release* is a number that fixes the proof system, its keys and the codec. The feature
-`clear-release` adds release 0 for tests of everything else. It does not use Z0. Its proof is the join proof with the axioms that each
-theorem uses, which the verifier checks directly, and it hides nothing. `seal` warns about this. `fv/` covers neither Z0 nor sealed
-claims.
+The proof system is a parameter of the format. A *release* is a number that fixes the proof system, its keys and the codec:
+
+- Release 0 (feature `clear-release`) is for tests of everything else. It does not use Z0. Its proof is the join proof with the
+  axioms that each theorem uses, which the verifier checks directly, and it hides nothing.
+- Release 1 (feature `draft-release`) proves Z0 with the hiding proof system of `vlean-zk-prove`. The verifier `vlean-zk-verify` links
+  no prover. Its key is embedded in `vlean-verify`, and `VLEAN_BLESS=1 cargo test --release -p vlean-prove --test z0 -- z0_key` writes it.
+  All proofs have the same length. A verifier that takes release 1 relies on the soundness of this proof system, so a build
+  without the feature takes no sealed claim.
+
+`seal` warns that the proofs of release 0 hide nothing, and that release 1 is not reviewed.
+
+`fv/` covers neither Z0, nor `vlean-zk-prove` and `vlean-zk-verify`, nor sealed claims.
 
 #### Inspecting and rearranging accumulators
 
