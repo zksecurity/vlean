@@ -480,7 +480,7 @@ fn embedded(file: &str, bytes: &[u8]) -> Result<()> {
     }
     ensure!(
         std::fs::read(path)? == bytes,
-        "{file} differs. A changed key needs a new release"
+        "{file} differs. Once the release has shipped, another key needs another number"
     );
     Ok(())
 }
