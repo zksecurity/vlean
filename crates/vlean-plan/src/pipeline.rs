@@ -1345,6 +1345,10 @@ impl<'a> Scopes<'a> {
         ) && free_huge_page_mib().is_some_and(|free| free >= mib)
         {
             cmd.env("GLIBC_TUNABLES", "glibc.malloc.hugetlb=1");
+        } else if kind == "z" && std::env::var_os("GLIBC_TUNABLES").is_none() {
+            // Each thread has buffers of many MiB, and glibc would keep them for the thread when they
+            // are freed. With 96 threads that is 4 GiB after the first proof and more with each one.
+            cmd.env("GLIBC_TUNABLES", "glibc.malloc.mmap_threshold=1048576");
         }
         if let Some((name, limit)) = &self.slice {
             ensure!(
