@@ -121,9 +121,13 @@ fn record_standalone(
     let mut staging = path.as_os_str().to_owned();
     staging.push(format!(".recording-{}", std::process::id()));
     let staging = Path::new(&staging);
-    let file = vlean_dag::Writer::create(staging)?;
+    let file = vlean_dag::Writer::create(staging)
+        .wrap_err_with(|| format!("create staging file {staging:?}"))?;
     let result = (|| -> Result<_> {
-        let mut export = vlean_dag::begin_standalone(file, input)?;
+        let start = Instant::now();
+        let mut export = vlean_dag::begin_standalone(file, input)
+            .wrap_err_with(|| format!("stage the export at {staging:?}"))?;
+        eprintln!("Staged export in {:.3}s", start.elapsed().as_secs_f64());
         let recorder = load(&mut export)?;
         let start = Instant::now();
         let stats = recorder.append_to_recording(

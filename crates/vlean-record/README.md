@@ -35,6 +35,11 @@ output, imports from that copy and appends the graph. The finished recording
 appears at the output path in one step. `--standalone` selects this format
 explicitly.
 
+For an output named `library.vreg`, the staging file is
+`library.vreg.recording-PID`. A killed recorder can leave a partial file
+there. Remove it once the recorder has stopped. If the final hard link fails,
+the error names the completed file so you can move it to a new path.
+
 Use `--bare` to write the graph directly and keep the original export separate.
 This is the format for following live partitions on the GPU. `--units` implies
 `--bare` and cannot be combined with `--standalone`. The library methods

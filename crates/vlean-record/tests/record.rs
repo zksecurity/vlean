@@ -61,7 +61,6 @@ fn standalone_recordings_use_the_same_graph() -> Result<()> {
         assert!(!command()?.status.success());
         assert_eq!(fs::read(&path)?, bytes);
     }
-    assert_eq!(fs::read_dir(&dir.0)?.count(), 5);
     let pipe = dir.0.join("stdin.vreg");
     let units = dir.0.join("units.txt");
     fs::write(&units, "0\n")?;
@@ -92,7 +91,38 @@ fn standalone_recordings_use_the_same_graph() -> Result<()> {
         .output()?;
     assert!(!out.status.success());
     assert!(!pipe.exists());
-    assert_eq!(fs::read_dir(&dir.0)?.count(), 6);
+    for entry in fs::read_dir(&dir.0)? {
+        let name = entry?.file_name();
+        assert!(!name.to_string_lossy().contains(".recording-"), "{name:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn failed_publication_keeps_the_complete_recording() -> Result<()> {
+    let dir = output("publication")?;
+    let input = dir.0.join("input.ndjson");
+    fs::write(&input, INPUT)?;
+    let path = dir.0.join("output.vreg");
+    // A dangling symlink passes the existence check but prevents the final hard link.
+    std::os::unix::fs::symlink("missing", &path)?;
+    let child = std::process::Command::new(env!("CARGO_BIN_EXE_vlean-record"))
+        .arg(&input)
+        .arg(&path)
+        .arg("2")
+        .stderr(std::process::Stdio::piped())
+        .spawn()?;
+    let staged = dir.0.join(format!("output.vreg.recording-{}", child.id()));
+    let out = child.wait_with_output()?;
+    assert!(!out.status.success());
+    assert_eq!(fs::read_link(path)?, PathBuf::from("missing"));
+    let log = String::from_utf8_lossy(&out.stderr);
+    assert!(log.contains(&format!("{staged:?}")), "{log}");
+    let graph = Registry::open(&staged, 1 << 24)?;
+    assert_eq!(
+        graph.input_sha256(),
+        Recorder::load(INPUT)?.0.input_sha256()
+    );
     Ok(())
 }
 
@@ -663,6 +693,7 @@ fn selected_units_keep_their_imports_and_get_dense_indices() -> Result<()> {
                 .arg(&path)
                 .args([workers, "--partition-size", partition_size, "--units"])
                 .arg(&list)
+                .args((workers == "4").then_some("--bare"))
                 .env("VLEAN_RECORD_PARTITION_JOBS", pools)
                 .output()?;
             let log = String::from_utf8_lossy(&result.stderr);
