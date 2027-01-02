@@ -1225,7 +1225,7 @@ pub(crate) fn np_group_ctors(cert: &Key, n_pc: E, names: E, i: E, acc: E) -> Fac
     )
 }
 
-/// `NpFrameMates(block:EA, first:N, container:C, all:EA, i:N, acc:EA)`: core `eraseDupsBy.loop` (`Init/Data/List/Basic.lean:2203–2210`) has reached state `(all.drop i, acc)` from `(all, [])`; `container` is unused by the loop
+/// `NpFrameMates(block:EA, first:N, container:C, all:EA, i:N, acc:EA)`: core `eraseDupsBy.loop` has reached state `(all.drop i, acc)` from `(all, [])`; `container` is unused by the loop
 pub(crate) fn np_frame_mates(cert: &Key, container: E, all: E, i: E, acc: E) -> Fact<6> {
     Fact(
         Bus::NpFrameMates,
