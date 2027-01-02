@@ -16,6 +16,7 @@ use super::{members, Recorder};
 use eyre::{ensure, OptionExt, Result, WrapErr};
 pub use requested::Unrecorded;
 use std::{
+    fs::File,
     ops::Range,
     path::Path,
     sync::atomic::{AtomicBool, Ordering::Relaxed},
@@ -119,6 +120,11 @@ impl Premises {
     }
 }
 
+enum Output<'a> {
+    New(&'a Path),
+    WithExport(&'a Path, File),
+}
+
 impl Recorder {
     /// Record every addressable unit. Multiple workers intern their own units.
     /// Final IDs follow export order regardless of which worker finished first.
@@ -143,6 +149,26 @@ impl Recorder {
         self.export_with(path, workers, partition_size, index_bytes, jobs)
     }
 
+    /// Append the graph to the recording from which this recorder was loaded
+    /// using [`vlean_dag::begin_standalone`]. Scratch files go beside it.
+    pub fn append_to_recording(
+        &self,
+        path: &Path,
+        file: File,
+        workers: usize,
+        partition_size: usize,
+        index_bytes: u64,
+    ) -> Result<Stats> {
+        self.export_units(
+            Output::WithExport(path, file),
+            Scope::All,
+            workers,
+            partition_size,
+            index_bytes,
+            parallel::jobs()?,
+        )
+    }
+
     /// Like [`Self::export_partitioned`] for some units of the export only.
     /// `units` are strictly increasing indices of [`Self::declarations`]. The
     /// library numbers them from zero and partitions them by that number. All
@@ -158,7 +184,7 @@ impl Recorder {
         check_units(units, self.declarations().len())?;
         let jobs = parallel::jobs()?;
         self.export_units(
-            path,
+            Output::New(path),
             Scope::Selected(units),
             workers,
             partition_size,
@@ -177,12 +203,19 @@ impl Recorder {
         index_bytes: u64,
         jobs: usize,
     ) -> Result<Stats> {
-        self.export_units(path, Scope::All, workers, partition_size, index_bytes, jobs)
+        self.export_units(
+            Output::New(path),
+            Scope::All,
+            workers,
+            partition_size,
+            index_bytes,
+            jobs,
+        )
     }
 
     fn export_units(
         &self,
-        path: &Path,
+        output: Output<'_>,
         scope: Scope<'_>,
         workers: usize,
         partition_size: usize,
@@ -208,7 +241,10 @@ impl Recorder {
             Ok("1") => pools.len() > 1,
             _ => eyre::bail!("VLEAN_RECORD_SHARED_WORKERS must be 0 or 1"),
         };
-        let file = Writer::create(path)?;
+        let (path, file) = match output {
+            Output::New(path) => (path, Writer::create(path)?),
+            Output::WithExport(path, file) => (path, file),
+        };
         let dir = path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())

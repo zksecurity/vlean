@@ -5,11 +5,14 @@ use std::{
     path::Path,
     time::Instant,
 };
-use vlean_record::{registry::DEFAULT_PARTITION_SIZE, Recorder};
+use vlean_record::{
+    registry::{Stats, DEFAULT_PARTITION_SIZE},
+    Recorder,
+};
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    const USAGE: &str = "usage: vlean-record INPUT.ndjson|- OUTPUT.vreg WORKERS [--partition-size N|all] [--index-mib N] [--units FILE | --standalone]";
+    const USAGE: &str = "usage: vlean-record INPUT.ndjson|- OUTPUT.vreg WORKERS [--partition-size N|all] [--index-mib N] [--bare | --standalone] [--units FILE]";
     let [_, _, workers, flags @ ..] = args.as_slice() else {
         eyre::bail!(USAGE)
     };
@@ -18,11 +21,12 @@ fn main() -> Result<()> {
     let mut index_bytes = None;
     let mut partition_size = None;
     let mut units = None;
-    let mut standalone = false;
+    let mut standalone = None;
     let mut flags = flags.iter();
     while let Some(flag) = flags.next() {
-        if flag == "--standalone" && !standalone {
-            standalone = true;
+        if flag == "--standalone" || flag == "--bare" {
+            ensure!(standalone.is_none(), USAGE);
+            standalone = Some(flag == "--standalone");
             continue;
         }
         let value = flags.next().ok_or_eyre(USAGE)?;
@@ -53,9 +57,8 @@ fn main() -> Result<()> {
         }
     }
     let partition_size = partition_size.unwrap_or(DEFAULT_PARTITION_SIZE);
-    let start = Instant::now();
     ensure!(
-        !standalone || units.is_none(),
+        standalone != Some(true) || units.is_none(),
         "a standalone recording requires the full export"
     );
     let path = Path::new(&args[1]);
@@ -64,51 +67,24 @@ fn main() -> Result<()> {
         "output already exists: {}",
         path.display()
     );
-    let mut input: Box<dyn Read> = if args[0] == "-" {
+    let input: Box<dyn Read> = if args[0] == "-" {
         Box::new(std::io::stdin().lock())
     } else {
         Box::new(File::open(&args[0])?)
     };
-    let mut export = Vec::new();
-    let (recorder, metadata) = if standalone {
-        input.read_to_end(&mut export)?;
-        Recorder::load(export.as_slice())?
-    } else {
-        Recorder::load(input)?
-    };
-    let skipped = &metadata.import.skipped;
-    ensure!(skipped.units.is_empty() && skipped.unresolved.is_empty() && skipped.unsafe_or_partial.is_empty(),
-        "incomplete input coverage ({} skipped units, {} unresolved dependencies, {:?} unsafe or partial)",
-        skipped.units.len(), skipped.unresolved.len(), skipped.unsafe_or_partial);
-    drop(metadata);
-    eprintln!("Loaded input in {:.3}s", start.elapsed().as_secs_f64());
-    let start = Instant::now();
     let index_bytes = index_bytes.unwrap_or(u64::MAX);
-    let stats = match units {
-        Some(units) => {
-            recorder.export_selected(path, &units, workers, partition_size, index_bytes)?
-        }
-        None if standalone => {
-            let dir = path.with_extension(format!("recording-{}", std::process::id()));
-            fs::create_dir(&dir)?;
-            let raw = dir.join("graph.vreg");
-            let complete = dir.join("standalone.vreg");
-            let result = (|| -> Result<_> {
-                let stats =
-                    recorder.export_partitioned(&raw, workers, partition_size, index_bytes)?;
-                vlean_dag::write_standalone(&complete, &export, File::open(&raw)?)?;
-                // Publish only the finished recording, without replacing an existing file.
-                fs::hard_link(&complete, path).wrap_err_with(|| format!("publish {path:?}"))?;
-                Ok(stats)
-            })();
-            let _ = fs::remove_file(complete);
-            let _ = fs::remove_file(raw);
-            let cleanup = fs::remove_dir(&dir);
-            let stats = result?;
-            cleanup.wrap_err_with(|| format!("wrote {path:?} but could not remove {dir:?}"))?;
-            stats
-        }
-        None => recorder.export_partitioned(path, workers, partition_size, index_bytes)?,
+    let (stats, start) = if standalone.unwrap_or(units.is_none()) {
+        record_standalone(input, path, workers, partition_size, index_bytes)?
+    } else {
+        let recorder = load(input)?;
+        let start = Instant::now();
+        let stats = match units {
+            Some(units) => {
+                recorder.export_selected(path, &units, workers, partition_size, index_bytes)?
+            }
+            None => recorder.export_partitioned(path, workers, partition_size, index_bytes)?,
+        };
+        (stats, start)
     };
     eprintln!(
         "Exported {} units in {} partitions, {} unique rules in {} occurrences, {} unique derivations with {} premises in {:.3}s",
@@ -121,6 +97,54 @@ fn main() -> Result<()> {
         start.elapsed().as_secs_f64()
     );
     Ok(())
+}
+
+fn load(input: impl Read) -> Result<Recorder> {
+    let start = Instant::now();
+    let (recorder, metadata) = Recorder::load(input)?;
+    let skipped = &metadata.import.skipped;
+    ensure!(skipped.units.is_empty() && skipped.unresolved.is_empty() && skipped.unsafe_or_partial.is_empty(),
+        "incomplete input coverage ({} skipped units, {} unresolved dependencies, {:?} unsafe or partial)",
+        skipped.units.len(), skipped.unresolved.len(), skipped.unsafe_or_partial);
+    eprintln!("Loaded input in {:.3}s", start.elapsed().as_secs_f64());
+    Ok(recorder)
+}
+
+fn record_standalone(
+    input: impl Read,
+    path: &Path,
+    workers: usize,
+    partition_size: usize,
+    index_bytes: u64,
+) -> Result<(Stats, Instant)> {
+    // Import the bytes we actually embed, even when the input is a pipe.
+    let mut staging = path.as_os_str().to_owned();
+    staging.push(format!(".recording-{}", std::process::id()));
+    let staging = Path::new(&staging);
+    let file = vlean_dag::Writer::create(staging)?;
+    let result = (|| -> Result<_> {
+        let mut export = vlean_dag::begin_standalone(file, input)?;
+        let recorder = load(&mut export)?;
+        let start = Instant::now();
+        let stats = recorder.append_to_recording(
+            staging,
+            export.into_inner(),
+            workers,
+            partition_size,
+            index_bytes,
+        )?;
+        Ok((stats, start))
+    })();
+    if result.is_ok() {
+        // Never replace a concurrent writer. Keep the finished file if publication fails.
+        fs::hard_link(staging, path).wrap_err_with(|| {
+            format!("cannot publish {path:?}. The completed recording is at {staging:?}")
+        })?;
+    }
+    let cleanup = fs::remove_file(staging);
+    let stats = result?;
+    cleanup.wrap_err_with(|| format!("wrote {path:?} but could not remove {staging:?}"))?;
+    Ok(stats)
 }
 
 /// Strictly increasing unit indices, one on each line. Checked before the

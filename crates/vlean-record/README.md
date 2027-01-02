@@ -29,11 +29,16 @@ set -o pipefail
 zstd -dc library.ndjson.zst | target/release/vlean-record - library.vreg 8
 ```
 
-Add `--standalone` to include the exact NDJSON bytes needed for declaration
-openings and publication in the same file as the graph. The recorder keeps
-these bytes in memory and stages the graph beside the output. This option
-requires the complete export and cannot be combined with `--units`. Use the
-default format when a GPU planner follows the file while it is being written.
+By default the CLI embeds the exact NDJSON bytes needed for declaration
+openings and publication. It copies the export to a staging file beside the
+output, imports from that copy and appends the graph. The finished recording
+appears at the output path in one step. `--standalone` selects this format
+explicitly.
+
+Use `--bare` to write the graph directly and keep the original export separate.
+This is the format for following live partitions on the GPU. `--units` implies
+`--bare` and cannot be combined with `--standalone`. The library methods
+`Recorder::export` and `Recorder::export_partitioned` continue to write bare graphs.
 
 The import uses the available cores regardless of the worker count. It reads the
 input as a stream and holds a bounded number of undecoded lines. Rows are
@@ -246,19 +251,20 @@ result. Local replay alone does not prove the library.
 
 ## Plan and prove from a recording
 
-To give the CPU prover one file, record a standalone graph.
+Record once and use the same file with either prover.
 
 ```sh
-cargo build --release --locked -p vlean-cli -p vlean-record
-target/release/vlean-record library.ndjson library.vreg 8 --standalone
+cargo build --release --locked -p vlean-cli -p vlean-record -p vlean-gpu-plan
+target/release/vlean-record library.ndjson library.vreg 8
 target/release/vlean plan library.vreg
 target/release/vlean prove library.vreg -o library.vlean
+target/release/vlean-gpu-plan plan --registry library.vreg --output gpu-work
 ```
 
-For an existing graph without an embedded export, pass
-`library.ndjson --registry library.vreg` to both commands. The GPU planner
-accepts either graph format alongside the original export. A streaming GPU
-run needs the ordinary partitioned format.
+For a bare graph, pass `library.ndjson --registry library.vreg` to the CPU
+commands or add `--export library.ndjson` to the GPU planner. See the
+[GPU instructions](../vlean-cuda-worker/README.md) for streaming, proving
+and publication.
 
 With just an NDJSON input, the CPU command first uses this recorder to build
 `planner-graph.vreg` in the work directory. It records only the requested units,

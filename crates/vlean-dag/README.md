@@ -57,7 +57,8 @@ discharging the import. Numeric symbol IDs do not link partitions.
 
 ### Standalone recordings
 
-The optional `VLEANEX1` wrapper holds a complete export and its library. The
+By default the `vlean-record` CLI writes a `VLEANEX1` wrapper containing
+the complete export and its library. The
 eight magic bytes are followed by the export length as a little-endian
 `u64`, exactly that many NDJSON bytes, then one unmodified `VLEANDG1` or
 `VLEANPT1` library through EOF. All graph offsets remain graph-relative.
@@ -66,8 +67,9 @@ in addition to the usual graph checks. The library checksum stays the same
 when the wrapper is added. A consumer that expects a particular theorem
 must still check its statement independently.
 
-Use the ordinary partitioned format for `FollowingLibrary`. Standalone
-recordings are for readers that open a completed file.
+Use `vlean-record --bare` for `FollowingLibrary`, which reads a partitioned
+library while it grows. Standalone recordings appear at the output path only
+when complete.
 
 ### Compatibility fixture
 

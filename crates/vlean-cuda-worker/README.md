@@ -1,6 +1,6 @@
 # GPU proving
 
-The GPU pipeline starts from the shared recorder's registry and its original Lean export. It has its own planner, witness generator, CUDA worker and publisher. The CPU CLI can verify the result independently. No systemd service is required.
+The GPU pipeline takes the same `.vreg` recording as the CPU prover. By default it contains the derivation graph and the original Lean export. It has its own planner, witness generator, CUDA worker and publisher. The CPU CLI can verify the result independently. No systemd service is required.
 
 ## Run on one GPU
 
@@ -13,10 +13,10 @@ export RAYON_NUM_THREADS=16
 out=$(mktemp -d)
 input=tests/lean/PhaseA.ndjson
 target/release/vlean-record "$input" "$out/input.vreg" 4 --partition-size all
-target/release/vlean-gpu-plan plan --registry "$out/input.vreg" --export "$input" \
+target/release/vlean-gpu-plan plan --registry "$out/input.vreg" \
     --output "$out/work" --device-mib 29696 --host-mib 46080
 CUDA_VISIBLE_DEVICES=0 target/release/vlean-cuda-worker "$out/work" --recursive
-target/release/vlean-gpu-plan publish --plan "$out/work" --export "$input" \
+target/release/vlean-gpu-plan publish --plan "$out/work" --registry "$out/input.vreg" \
     --output "$out/result.vlean"
 
 v=target/release/vlean
@@ -26,6 +26,12 @@ address=$("$v" hash polyId --export "$input")
     --strict-publication "$out/result.vlean" --export "$input"
 ```
 
+Planning and publication read the export from the recording. The example uses
+the original NDJSON independently to compute the expected address and check
+the publication. For a bare graph, add `--export "$input"` to the planning
+command and replace `--registry "$out/input.vreg"` with `--export "$input"`
+when publishing.
+
 The example claim is axiom-free. Choose a declaration and verification policy appropriate to your export. Use a new directory for each plan and a new filename for each publication.
 
 ## Stream certificates directly to the GPU worker
@@ -34,8 +40,11 @@ For a fresh run, the following command combines planning, recursive proving and 
 
 ```sh
 CUDA_VISIBLE_DEVICES=0 target/release/vlean-cuda-worker "$out/streamed" \
-    --stream "$out/input.vreg" "$input" 29696 46080 --publish "$out/streamed.vlean"
+    --stream "$out/input.vreg" 29696 46080 --publish "$out/streamed.vlean"
 ```
+
+For a bare graph, insert the export path after the registry path, as in
+`--stream input.vreg input.ndjson 29696 46080`.
 
 The optional final argument `--publish OUTPUT` resolves declaration openings on a host thread while the device proves the recursive tree. The final proof must pass authentication before the file is written. Allow enough host memory to read the export alongside recursion. Omit this option to run `vlean-gpu-plan publish` separately.
 
@@ -65,7 +74,8 @@ references to other bases. A declaration counts as covered only if its address,
 information digest and axiom set match. Extra declarations in the base are allowed.
 
 Record the original export with `--units FILE`, giving the increasing zero-based
-indices of all units still to prove. Each unit must be wholly covered or wholly
+indices of all units still to prove. This produces a bare graph, so keep the
+original export for the extension. Each unit must be wholly covered or wholly
 new. A completed registry gets a name and count check before proving. When
 following a growing registry, a missing declaration may surface only at sealing.
 
@@ -77,7 +87,7 @@ head -n 4 "$input" > "$out/base.ndjson"
 seq 1 9 > "$out/units"
 target/release/vlean-record "$out/base.ndjson" "$out/base.vreg" 1
 target/release/vlean-cuda-worker "$out/base" --stream "$out/base.vreg" \
-    "$out/base.ndjson" 29696 46080 --publish "$out/base.vlean"
+    29696 46080 --publish "$out/base.vlean"
 target/release/vlean-record "$input" "$out/rest.vreg" 3 --partition-size 2 --units "$out/units"
 VLEAN_GPU_INITIAL="$out/base.vlean" target/release/vlean-cuda-worker "$out/rest" \
     --stream "$out/rest.vreg" "$input" 29696 46080 --publish "$out/rest.vlean"
@@ -110,8 +120,8 @@ CUDA_VISIBLE_DEVICES=0 RAYON_NUM_THREADS=28 VLEAN_RECORD_PROGRESS=1 \
 ```
 
 Budget separately for the recorder, the export and the worker. Use local disk
-for the entire registry, scratch files and proof cache. The launcher waits for
-the file header, then sets `VLEAN_GPU_FOLLOW=1` for the streaming worker. For a
+for the entire registry, scratch files and proof cache. The launcher records with
+`--bare`, waits for the file header, then sets `VLEAN_GPU_FOLLOW=1` for the streaming worker. For a
 single graph it waits for recording to finish and runs the ordinary worker.
 
 On the 92-core, 427 GiB test host, the faster Mathlib excerpt run used
@@ -122,8 +132,9 @@ up to 24 partitions before the writer catches up. Budget for those temporary
 files in addition to the registry. See the [measurements](../../docs/gpu-proving.md#measuring-the-changes-on-a-dependency-closed-excerpt)
 for the workload and the limits of extrapolating from it.
 
-To attach to an existing recording, set `VLEAN_GPU_FOLLOW=1` on a
-`--stream` command once the recorder has created its partitioned file. Keep the
+To follow a recording manually, run `vlean-record` with `--bare`. Once it has
+created a partitioned file, set `VLEAN_GPU_FOLLOW=1` and use
+`--stream REGISTRY EXPORT DEVICE_MIB HOST_MIB`. Keep the
 export and completed partitions unchanged. Each graph must pass its checksum
 before the planner uses it. The final library digest and complete coverage are
 required before sealing the plan. A recorder that stops writing can leave a
@@ -160,7 +171,7 @@ To try the streaming optimizations on a 32 GB card, start with a fresh directory
 ```sh
 VLEAN_GPU_FAST_PLAN=1 VLEAN_GPU_DAG_SIZING=1 VLEAN_GPU_PREFETCH=1 \
   CUDA_VISIBLE_DEVICES=0 target/release/vlean-cuda-worker "$out/fast" \
-    --stream "$out/input.vreg" "$input" 29696 57344 \
+    --stream "$out/input.vreg" 29696 57344 \
     --no-certificates --publish "$out/fast.vlean"
 ```
 
@@ -175,7 +186,7 @@ To try planning two independent partitions at once, set `VLEAN_GPU_PLAN_JOBS=2`.
 ```sh
 VLEAN_GPU_PLAN_JOBS=2 VLEAN_GPU_PREFETCH=1 CUDA_VISIBLE_DEVICES=0 \
   target/release/vlean-cuda-worker "$out/parallel" \
-  --stream "$out/input.vreg" "$input" 29696 57344 --no-certificates \
+  --stream "$out/input.vreg" 29696 57344 --no-certificates \
   --publish "$out/parallel.vlean"
 ```
 
@@ -192,7 +203,7 @@ RAYON_NUM_THREADS=16 MALLOC_ARENA_MAX=16 CUDA_VISIBLE_DEVICES=0 \
   VLEAN_GPU_FAST_PLAN=1 VLEAN_GPU_DAG_SIZING=1 VLEAN_GPU_PREFETCH=1 \
   VLEAN_GPU_PLAN_JOBS=1 VLEAN_GPU_EARLY_PUBLICATION=1 \
   target/release/vlean-cuda-worker "$out/pro" \
-    --stream "$out/input.vreg" "$input" 90000 109568 \
+    --stream "$out/input.vreg" 90000 109568 \
     --no-certificates --publish "$out/pro.vlean"
 ```
 
@@ -275,7 +286,7 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 VLEAN_GPU_DEVICES=4 \
   VLEAN_GPU_PLAN_JOBS=4 VLEAN_GPU_STREAM_LINKS=1 \
   RAYON_NUM_THREADS=32 VLEAN_GPU_DEVICE_THREADS=8 \
   target/release/vlean-cuda-worker "$out/work" \
-    --stream "$out/input.vreg" "$export" "$device_mib" "$host_mib" \
+    --stream "$out/input.vreg" "$device_mib" "$host_mib" \
     --no-certificates --publish "$out/result.vlean"
 ```
 

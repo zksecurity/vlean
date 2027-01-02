@@ -127,7 +127,7 @@ impl Recorder {
             unrecorded: Mutex::default(),
         };
         self.export_units(
-            path,
+            super::Output::New(path),
             super::Scope::Requested(&requested),
             workers,
             DEFAULT_PARTITION_SIZE,

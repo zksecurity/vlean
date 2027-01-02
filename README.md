@@ -74,13 +74,13 @@ The export contains 32 declarations. With `--initial`, VLean reuses the 31 alrea
 vlean prove BothUnions.ndjson --initial Mathlib.vlean -o BothUnions.vlean
 ```
 
-The CPU prover uses the same derivation graph as the GPU planner. With an NDJSON
-input, VLean records the needed units in the work directory. To reuse a complete
-recording across runs, [build the recorder](crates/vlean-record/README.md) and
-include the export in the graph file.
+The CPU and [GPU](crates/vlean-cuda-worker/README.md) provers share one
+recording. With an NDJSON input, the CPU CLI records the needed units in the
+work directory. To reuse the graph across runs or devices, [build the
+recorder](crates/vlean-record/README.md) and save a complete recording.
 
 ```sh
-vlean-record BothUnions.ndjson BothUnions.vreg 4 --standalone
+vlean-record BothUnions.ndjson BothUnions.vreg 4
 vlean plan BothUnions.vreg --initial Mathlib.vlean
 vlean prove BothUnions.vreg --initial Mathlib.vlean -o BothUnions.vlean
 ```

@@ -2830,10 +2830,11 @@ copies those exact bytes. In publication, claim and list order:
 
 #### Planning and proving
 
-For `plan` and `prove`, `INPUT` can be a standalone graph from
-`vlean-record --standalone`. It includes the original export for declaration
-openings and identity checks. An NDJSON input asks the CLI to record a graph
-first, unless `--registry` supplies one from that export.
+For `plan` and `prove`, `INPUT` can be the same `.vreg` recording used by
+the GPU planner and publisher. By default `vlean-record` includes the original
+export for declaration openings and identity checks. An NDJSON input asks the
+CLI to record a graph first, unless `--registry` supplies one from that export.
+Use `vlean-record --bare` to keep the export separate for live GPU recording.
 
 `prove` requests every public declaration in the export, including imported declarations present there. A plain
 declaration is one unit; a block and all its public members are one unit. Inventory exclusions too, including

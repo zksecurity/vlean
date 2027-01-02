@@ -46,6 +46,7 @@ def trace(name):
 RECORDER = COMMON + """
 trace("recorder")
 export, registry, workers, *flags = sys.argv[1:]
+assert flags.pop() == "--bare"
 units = len(Path(export).read_text().splitlines())
 size = int(flags[1]) if flags else units
 count = -(-units // size)
@@ -183,7 +184,7 @@ class RecordAndProve(unittest.TestCase):
         self.assert_recorded()
         self.assertEqual(self.publication.read_text(), "published")
         self.assertEqual(self.trace("recorder")["args"],
-                         [str(self.export), str(self.registry), "3", "--partition-size", "3"])
+                         [str(self.export), str(self.registry), "3", "--partition-size", "3", "--bare"])
         worker = self.trace("worker")
         self.assertEqual(worker["args"],
                          [str(self.work), "--stream", str(self.registry), str(self.export),

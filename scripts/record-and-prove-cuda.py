@@ -110,6 +110,8 @@ def start_recorder(args):
     command = [args.recorder, args.export, args.registry, str(args.workers)]
     if args.partition_size is not None:
         command += ["--partition-size", str(args.partition_size)]
+    # Follow the partition header as soon as the recorder writes it.
+    command.append("--bare")
     return subprocess.Popen(command, stdin=subprocess.DEVNULL)
 
 

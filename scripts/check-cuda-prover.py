@@ -47,13 +47,13 @@ def check(args, directory):
         env["VLEAN_CHECK_DEVICE_TRACE"] = "1"
     if args.stream:
         with (directory / "prove.log").open("w") as log:
-            subprocess.run([args.worker, work, "--stream", registry, args.export,
+            subprocess.run([args.worker, work, "--stream", registry,
                             str(args.device_mib), str(args.host_mib),
                             *(["--no-certificates"] if args.no_certificates else []),
                             "--publish", streamed],
                            check=True, stdout=log, env=env)
     else:
-        subprocess.run([args.planner, "plan", "--registry", registry, "--export", args.export,
+        subprocess.run([args.planner, "plan", "--registry", registry,
                         "--output", work, "--device-mib", str(args.device_mib),
                         "--host-mib", str(args.host_mib)], check=True)
     if args.no_certificates:
@@ -166,8 +166,8 @@ def check(args, directory):
         require(all(p == damaged or digest == before[p]
                     for p, digest in proof_hashes(work, expected).items()), "Another proof changed")
 
-    output = subprocess.check_output([args.planner, "publish", "--plan", work, "--export",
-                                      args.export, "--output", publication], text=True)
+    output = subprocess.check_output([args.planner, "publish", "--plan", work, "--registry",
+                                      registry, "--output", publication], text=True)
     published = json.loads(output.splitlines()[-1])
     if args.stream:
         if env.get("VLEAN_GPU_EARLY_PUBLICATION") == "1":
