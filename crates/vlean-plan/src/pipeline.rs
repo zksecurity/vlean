@@ -29,17 +29,12 @@ use vlean_prove::{JoinProver, KernelTraces, Mode};
 
 mod certificates;
 mod jobs;
-mod planning_memory;
-mod replay;
 mod scheduler;
 mod stored;
 pub use certificates::CertificateTimings;
 pub(crate) use certificates::{prune as prune_certificates, Candidates};
-pub(crate) use jobs::{archive_cut, check_cut_archive, BatchWriter, JoinFrontier};
+pub(crate) use jobs::{archive_cut, check_cut_archive, BatchWriter};
 use jobs::{BatchJob, Id, JoinJob, LinkData};
-pub(crate) use planning_memory::{LeaseState, RecorderMemory, COORDINATOR_MIB};
-pub(crate) use replay::replay_prefix;
-pub(crate) use scheduler::link_mib;
 pub use stored::{read_plan, StoredPlan};
 
 pub(crate) fn load(run: &Path) -> Result<StoredPlan> {
@@ -518,54 +513,8 @@ fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
     )
 }
 
-fn preview_path(run: &Path, layer: u8, before: crate::Words, after: crate::Words) -> PathBuf {
-    let hex = |words| vlean_verify::wire::Hex::from(h::from_u32s(words));
-    run.join("joins")
-        .join(format!("{layer}-{}-{}.proof", hex(before), hex(after)))
-}
-
-fn adopt_preview(
-    run: &Path,
-    index: usize,
-    layer: u8,
-    before: crate::Words,
-    after: crate::Words,
-) -> Result<()> {
-    // The queue reaches this only after the preview worker checked this exact
-    // statement, including when it reused a proof from a previous run.
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let dest = run.join("joins").join(format!("{index}.proof"));
-    let source = preview_path(run, layer, before, after);
-    if dest.exists() {
-        use std::os::unix::fs::MetadataExt;
-        let left = fs::metadata(&source)?;
-        let right = fs::symlink_metadata(&dest)?;
-        if (left.dev(), left.ino()) == (right.dev(), right.ino()) {
-            return Ok(());
-        }
-    }
-    let temp = dest.with_extension(format!(
-        "link-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    fs::hard_link(&source, &temp)
-        .wrap_err_with(|| format!("retain validated preview {source:?}"))?;
-    let result = fs::rename(&temp, &dest);
-    if result.is_err() {
-        let _ = fs::remove_file(temp);
-    }
-    result?;
-    Ok(())
-}
-
-fn join(run: &Path, n: &JoinJob, stage: &str, timings: &Job) -> Result<bool> {
-    let join_path = run.join("joins").join(format!("{}.proof", n.index));
-    let preview_path_for_job = preview_path(run, n.layer, n.before, n.after);
-    let dest = match stage {
-        "early-join" => preview_path_for_job.clone(),
-        _ => join_path,
-    };
+fn join(run: &Path, n: &JoinJob, timings: &Job) -> Result<bool> {
+    let dest = run.join("joins").join(format!("{}.proof", n.index));
     let (first, recursive) = timings.measure("keygen", vlean_join::generate_keys)?;
     let key = if n.layer == 1 { &first } else { &recursive };
     let vk = key.proving_key().get_vk();
@@ -574,13 +523,6 @@ fn join(run: &Path, n: &JoinJob, stage: &str, timings: &Job) -> Result<bool> {
     let keys = vlean_join::VerifyingKeys::derive(&first, &recursive)?;
     let check = |x: &Proof<SC>| vlean_join::verify_claimed_roots(&keys, x, before, after);
     ensure_proof(&dest, &vk, check, timings, || {
-        if stage == "join" && preview_path_for_job.exists() {
-            if let Ok(p) = timings.measure("input_read", || proof(&vk, &preview_path_for_job)) {
-                if timings.measure("self_verify", || check(&p)).is_ok() {
-                    return Ok(p);
-                }
-            }
-        }
         let children = timings.measure("input_read", || {
             n.children
                 .iter()
@@ -591,13 +533,10 @@ fn join(run: &Path, n: &JoinJob, stage: &str, timings: &Job) -> Result<bool> {
                         1 => recursive.child_vk(1)?,
                         _ => recursive.child_vk(2)?,
                     };
-                    let path = match (child.layer, child.preview_before) {
-                        (0, _) | (_, None) => {
-                            run.join(directory).join(format!("{}.proof", child.index))
-                        }
-                        (layer, Some(before)) => preview_path(run, layer, before, child.after),
-                    };
-                    proof(vk, &path)
+                    proof(
+                        vk,
+                        &run.join(directory).join(format!("{}.proof", child.index)),
+                    )
                 })
                 .collect::<Result<Vec<_>>>()
         })?;
@@ -708,11 +647,11 @@ fn worker(
                 link(run, &job, timings)
             }
         }
-        "early-join" | "join" => {
+        "join" => {
             let job: JoinJob =
                 timings.measure("descriptor_read", || Id(ids[0].clone()).read(run))?;
             ensure!(job.index == i, "join job index");
-            join(run, &job, stage, timings)
+            join(run, &job, timings)
         }
         _ => eyre::bail!("unknown stage"),
     }
@@ -734,43 +673,9 @@ pub(crate) fn lock_run(run: &Path) -> Result<File> {
     lock.try_lock().wrap_err_with(|| {
         format!("run already active in {run:?}; check for a surviving process")
     })?;
-    // Workers inherit the lock. Once we acquire it no surviving planner
-    // can still be reading control files left by a killed supervisor.
-    for entry in fs::read_dir(run)? {
-        let entry = entry?;
-        if entry
-            .file_name()
-            .to_str()
-            .is_some_and(is_worker_control_file)
-            && !entry.file_type()?.is_dir()
-        {
-            fs::remove_file(entry.path())?;
-        }
-    }
     Ok(lock)
 }
 
-fn is_worker_control_file(name: &str) -> bool {
-    let Some((unit, extension)) = name
-        .strip_prefix("vlean-worker-")
-        .and_then(|name| name.split_once(".scope."))
-    else {
-        return false;
-    };
-    let mut parts = unit.split('-');
-    let decimal = |part: Option<&str>| part.is_some_and(|part| part.parse::<u64>().is_ok());
-    decimal(parts.next())
-        && parts
-            .next()
-            .is_some_and(|time| u128::from_str_radix(time, 16).is_ok())
-        && decimal(parts.next())
-        && parts.next().is_none()
-        && (matches!(extension, "lease" | "replay")
-            || extension
-                .strip_prefix("partial-")
-                .and_then(|name| name.split_once('-'))
-                .is_some_and(|(pid, serial)| decimal(Some(pid)) && decimal(Some(serial))))
-}
 impl StoredPlan {
     pub(crate) fn check_job_files(&self, run: &Path) -> Result<()> {
         self.jobs.check(run)?;
@@ -833,10 +738,8 @@ pub(crate) fn save_with_batches(
         Ok(serde_json::to_writer(w, &plan.manifest)?)
     })?;
     File::open(run)?.sync_all()?;
-    if std::env::var_os("VLEAN_STREAM_PLAN").is_none() {
-        if let Err(error) = stored.jobs.prune(run) {
-            eprintln!("cannot prune obsolete job files: {error:#}");
-        }
+    if let Err(error) = stored.jobs.prune(run) {
+        eprintln!("cannot prune obsolete job files: {error:#}");
     }
     Ok(stored)
 }
@@ -940,7 +843,7 @@ fn request_huge_pages(
     caller_tunables.is_none()
         && match kind {
             "kernel" => matches!(batch_mib, Some(1..=HUGE_PAGE_KERNEL_LIMIT_MIB)),
-            "link" | "early-join" | "join" => true,
+            "link" | "join" => true,
             _ => false,
         }
 }
@@ -1337,7 +1240,6 @@ impl<'a> Scopes<'a> {
             cmd.env("RAYON_NUM_THREADS", threads.to_string());
         }
         cmd.env_remove("VLEAN_KERNEL_PROVE_MIB")
-            .env_remove(replay::REPLAY_ENV)
             .env("VLEAN_WORKER_PARENT", parent.to_string())
             .args([
                 "--scope",
@@ -1479,26 +1381,6 @@ fn scope_oom_policy_available() -> bool {
 mod cut_plan {
     use super::*;
     use crate::{plan_selected, records, Budget, Selection};
-
-    #[test]
-    fn control_file_cleanup_recognizes_only_worker_names() {
-        assert!(is_worker_control_file("vlean-worker-12-a8dd-3.scope.lease"));
-        assert!(is_worker_control_file(
-            "vlean-worker-12-a8dd-3.scope.replay"
-        ));
-        assert!(is_worker_control_file(
-            "vlean-worker-12-a8dd-3.scope.partial-12-9"
-        ));
-        assert!(!is_worker_control_file(
-            "vlean-worker-foo-a8dd-3.scope.lease"
-        ));
-        assert!(!is_worker_control_file(
-            "vlean-worker-12-a8dd-3.scope.proof"
-        ));
-        assert!(!is_worker_control_file(
-            "vlean-worker-12-a8dd-3.scope.partial-plan"
-        ));
-    }
 
     #[test]
     fn a_recorder_kill_does_not_turn_a_planner_error_into_oom() {

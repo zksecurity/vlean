@@ -505,7 +505,6 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     let input = snapshot.as_path();
     let scopes = pipeline::Scopes::new(&exe, input, work, &lock)?;
     timings.add("startup", start);
-    let stage_start = Instant::now();
     let plan_file = work.join("plan.json");
     let stamp_path = work.join("plan.sha256");
     let cached = same.then(|| -> Result<PlanStamp> {
@@ -518,7 +517,11 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         pipeline::load(work)?.check_job_files(work)?;
         Ok(stamp)
     });
-    let save_state = |recovery: &Recovery| -> Result<()> {
+    // Finish and stamp the whole plan before any proof starts.
+    let replan = |stage, recovery: &Recovery, timings: &mut RunTimings| -> Result<()> {
+        let start = Instant::now();
+        scopes.plan(stage)?;
+        timings.add(stage, start);
         write(
             &stamp_path,
             &PlanStamp {
@@ -528,7 +531,6 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         )
     };
     let mut recovery = Recovery::default();
-    let mut streamed = None;
     let recover_path = work.join("recovery.json");
     let pending = (same && partial && !pinned && output.is_some())
         .then(|| read::<PendingRecovery>(&recover_path).ok())
@@ -544,37 +546,19 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             if let Some(Err(error)) = cached {
                 eprintln!("Replanning {plan_file:?}: {error:#}");
             }
-            if output.is_some() {
-                let stage = if let Some(pending) = pending {
-                    recovery = pending;
-                    "recover-plan"
-                } else {
-                    "plan"
-                };
-                streamed =
-                    Some(
-                        scopes.schedule(None, Some(stage), budget, partial, timings, || {
-                            save_state(&recovery)
-                        })?,
-                    );
+            let stage = if let Some(pending) = pending {
+                recovery = pending;
+                "recover-plan"
             } else {
-                scopes.launch("plan", 0, scopes.recording_mib()?, None, None)?;
-                timings.add("plan", stage_start);
-                save_state(&recovery)?;
-            }
+                "plan"
+            };
+            replan(stage, &recovery, timings)?;
         }
     }
     let mut stage_start = Instant::now();
     loop {
         scopes.check_interrupted()?;
-        let (p, proof_result) = if let Some((p, result)) = streamed.take() {
-            (
-                p.ok_or_else(|| eyre::eyre!("planner did not finish"))?,
-                Some(result),
-            )
-        } else {
-            (pipeline::load(work)?, None)
-        };
+        let p = pipeline::load(work)?;
         ensure!(
             p.assumed.is_empty() && base.after.digest() == h::from_u32s(p.manifest.before_root),
             "initial root {} differs from strict plan {} or contains assumed entries",
@@ -605,15 +589,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 return Ok((p, false));
             }
             timings.add("publication_setup", stage_start);
-            let proof_result = match proof_result {
-                Some(result) => result,
-                None => {
-                    scopes
-                        .schedule(Some(&p), None, budget, partial, timings, || Ok(()))?
-                        .1
-                }
-            };
-            if let Err(error) = proof_result {
+            if let Err(error) = scopes.prove(&p, budget, partial, timings)? {
                 let recovery_start = Instant::now();
                 let Some(&pipeline::KernelFailure(i)) = error.downcast_ref() else {
                     return Err(error);
@@ -668,14 +644,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                         recovery: recovery.clone(),
                     },
                 )?;
-                streamed = Some(scopes.schedule(
-                    None,
-                    Some("recover-plan"),
-                    budget,
-                    partial,
-                    timings,
-                    || save_state(&recovery),
-                )?);
+                replan("recover-plan", &recovery, timings)?;
                 stage_start = Instant::now();
                 continue;
             }
@@ -687,9 +656,9 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                     list.save(&after)?;
                 }
             }
-            // The root Join (including an adopted preview) has already
-            // self-verified. Authenticate its serialized bytes independently
-            // against the publication, then persist exactly those bytes.
+            // The root Join has already self-verified. Authenticate its
+            // serialized bytes independently against the publication, then
+            // persist exactly those bytes.
             let root = p
                 .nodes
                 .len()

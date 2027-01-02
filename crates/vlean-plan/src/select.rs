@@ -12,7 +12,6 @@ use vlean_record::{members, Recorder};
 use vlean_trace::env::Declaration;
 
 mod batches;
-pub(crate) use batches::{streaming_planner_floor, typical_recording_mib};
 mod cut_jobs;
 mod fork_workers;
 mod lower;
@@ -394,18 +393,8 @@ impl Source {
         max_rows: Option<u64>,
         progress: Option<&std::sync::atomic::AtomicUsize>,
     ) -> Result<vlean_cert::Certificate> {
-        self.emit_recording_with_usage(indices, max_rows, progress, &mut None)
-    }
-
-    fn emit_recording_with_usage(
-        &mut self,
-        indices: &[usize],
-        max_rows: Option<u64>,
-        progress: Option<&std::sync::atomic::AtomicUsize>,
-        unit_usage: &mut Option<(usize, u64)>,
-    ) -> Result<vlean_cert::Certificate> {
         let max_rows = max_rows.map(usize::try_from).transpose()?;
-        on_planner_stack(|| self.emit_on_stack(indices, max_rows, progress, unit_usage))
+        on_planner_stack(|| self.emit_on_stack(indices, max_rows, progress))
     }
 
     fn native_refusal(&mut self, index: usize) -> Result<Option<String>> {
@@ -428,16 +417,12 @@ impl Source {
         indices: &[usize],
         max_rows: Option<usize>,
         progress: Option<&std::sync::atomic::AtomicUsize>,
-        unit_usage: &mut Option<(usize, u64)>,
     ) -> Result<vlean_cert::Certificate> {
         let mut cert = if let Some(registry) = &mut self.registry {
             lower::assemble(registry, indices, max_rows, progress)?
         } else {
             let result = self.recorder.try_plan(indices, max_rows, progress);
             result.map_err(|failure| {
-                *unit_usage = failure
-                    .unit_usage
-                    .map(|(position, rows)| (indices[position], rows as u64));
                 if failure.row_limit_hit {
                     BudgetLimit(format!(
                         "recording exceeds {} rule rows",
@@ -698,11 +683,8 @@ pub(crate) unsafe fn plan_selected_locked(
     let saved = if let Some(error) = saved
         .as_ref()
         .err()
-        // Streaming readers may still own job descriptors or certificate
-        // temporaries. Only the supervisor can prune after it drains them.
-        .filter(|error| {
-            std::env::var_os("VLEAN_STREAM_PLAN").is_none() && pipeline::storage_exhausted(error)
-        }) {
+        .filter(|error| pipeline::storage_exhausted(error))
+    {
         eprintln!("plan publication ran out of storage: {error:#}");
         let cleared = candidates.discard_unpublished(run, writer.as_ref());
         pipeline::save_with_batches(run, &plan, writer).wrap_err_with(|| match cleared {
@@ -719,11 +701,9 @@ pub(crate) unsafe fn plan_selected_locked(
     if let Err(error) = candidates.prune_recordings() {
         eprintln!("cannot prune obsolete recording checkpoints: {error:#}");
     }
-    if std::env::var_os("VLEAN_STREAM_PLAN").is_none() {
-        match pipeline::prune_certificates(&stored, run) {
-            Ok(certificates) => timings.certificates = Some(certificates),
-            Err(error) => eprintln!("cannot prune unreferenced certificates: {error:#}"),
-        }
+    match pipeline::prune_certificates(&stored, run) {
+        Ok(certificates) => timings.certificates = Some(certificates),
+        Err(error) => eprintln!("cannot prune unreferenced certificates: {error:#}"),
     }
     timings.output_write = start.elapsed();
     Ok((plan, timings))

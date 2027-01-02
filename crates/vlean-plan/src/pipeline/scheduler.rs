@@ -1,12 +1,9 @@
 //! One owner for dependency state, worker lifetimes and machine reservations.
-use super::jobs::JoinReady;
-use super::planning_memory::{group_memory, Lease, LeaseState, LEASE_ENV, MAX_ENV};
-use super::replay::REPLAY_ENV;
 use super::{
-    certificates, check_worker_status, load, prune_certificates, stop_worker_units, Id,
-    KernelFailure, ScopedChild, Scopes, StoredPlan, CERTIFICATE_FAILURE_EXIT, SCOPE_OOM_EXIT,
+    certificates, check_worker_status, prune_certificates, stop_worker_units, Id, KernelFailure,
+    ScopedChild, Scopes, StoredPlan, CERTIFICATE_FAILURE_EXIT, SCOPE_OOM_EXIT,
 };
-use crate::{timing::RunTimings, Budget, WorkerLimit};
+use crate::{timing::RunTimings, Budget};
 use eyre::{ensure, eyre, Result, WrapErr};
 use serde::Deserialize;
 use std::{
@@ -14,8 +11,8 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     io::{BufRead, BufReader, Read, Write},
-    path::{Path, PathBuf},
-    process::{Command, ExitStatus, Stdio},
+    path::PathBuf,
+    process::{ExitStatus, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc,
@@ -25,7 +22,6 @@ use std::{
 };
 
 type Key = (&'static str, usize);
-type Statement = (u8, crate::Words, crate::Words);
 const RECURSION_CAP: u64 = 10_240;
 const CPU_SCALE: usize = 1000;
 
@@ -71,54 +67,6 @@ impl Resources {
     }
 }
 
-fn planner_target(
-    current: u64,
-    free: u64,
-    floor: u64,
-    ready: impl Iterator<Item = u64>,
-) -> Option<u64> {
-    let total = current + free;
-    ready
-        .filter(|&mib| mib > free && mib <= total.saturating_sub(floor))
-        .max()
-        .map(|mib| total - mib)
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum Demand {
-    Idle,
-    Drain,
-    Grow(u64),
-    Hold,
-}
-
-fn planner_demand(need: u64, current: u64, free: u64) -> Demand {
-    if need == 0 {
-        Demand::Idle
-    } else if need <= current {
-        Demand::Hold
-    } else if need <= current + free {
-        Demand::Grow(need)
-    } else {
-        Demand::Drain
-    }
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
-struct BatchReady {
-    index: usize,
-    job: String,
-    certificate_ready: bool,
-    #[serde(default)]
-    last_input: bool,
-    rows: u64,
-    estimate_mib: u64,
-    #[serde(default)]
-    kernel_shape: Option<crate::cut::KernelShape>,
-    singleton_rows: u64,
-    units: Vec<String>,
-}
-
 #[derive(Deserialize)]
 struct Usage {
     user_seconds: f64,
@@ -142,13 +90,6 @@ struct ScopeUsage {
 }
 
 enum Event {
-    Batch(BatchReady),
-    Join(JoinReady),
-    PlannerScope(PathBuf),
-    PlannerReady(u64, bool),
-    PlannerNeed(u64),
-    PlannerRelease(u64),
-    PlannerWidth(String, usize),
     KernelProving(String),
     WorkerScope(String, PathBuf),
     Wake,
@@ -170,17 +111,9 @@ fn relay(
             err.write_all(&line)?;
             err.write_all(b"\n")?;
         }
-        if (stream || matches!(kind, "plan" | "recover-plan")) && line.starts_with(b"{") {
+        if stream && line.starts_with(b"{") {
             if let Ok(json) = serde_json::from_slice::<serde_json::Value>(&line) {
                 match json["event"].as_str() {
-                    Some("plan_batch") => {
-                        if send
-                            .send(Event::Batch(serde_json::from_value(json)?))
-                            .is_err()
-                        {
-                            break;
-                        }
-                    }
                     Some("job") => report = Some(serde_json::from_value(json)?),
                     Some("scope_usage") => {
                         let scope: ScopeUsage = serde_json::from_value(json)?;
@@ -206,39 +139,10 @@ fn relay(
                             });
                         }
                     }
-                    Some("plan_join") => {
-                        if send
-                            .send(Event::Join(serde_json::from_value(json)?))
-                            .is_err()
-                        {
-                            break;
-                        }
-                    }
-                    Some("plan_scope") => {
-                        let directory = serde_json::from_value(json["directory"].clone())?;
-                        let _ = send.send(Event::PlannerScope(directory));
-                    }
-                    Some("plan_lease_ready") => {
-                        let generation = serde_json::from_value(json["generation"].clone())?;
-                        let quiescent = serde_json::from_value(json["quiescent"].clone())?;
-                        let _ = send.send(Event::PlannerReady(generation, quiescent));
-                    }
-                    Some("plan_lease_need") => {
-                        let mib = serde_json::from_value(json["mib"].clone())?;
-                        let _ = send.send(Event::PlannerNeed(mib));
-                    }
-                    Some("plan_lease_release") => {
-                        let mib = serde_json::from_value(json["mib"].clone())?;
-                        let _ = send.send(Event::PlannerRelease(mib));
-                    }
-                    Some("plan_recorders") if !stream => {
-                        let width = serde_json::from_value(json["active"].clone())?;
-                        let _ = send.send(Event::PlannerWidth(unit.to_owned(), width));
-                    }
-                    Some("kernel_proving") if stream && kind == "kernel" => {
+                    Some("kernel_proving") if kind == "kernel" => {
                         let _ = send.send(Event::KernelProving(unit.to_owned()));
                     }
-                    Some("worker_scope") if stream => {
+                    Some("worker_scope") => {
                         let directory = serde_json::from_value(json["directory"].clone())?;
                         let _ = send.send(Event::WorkerScope(unit.to_owned(), directory));
                     }
@@ -269,7 +173,6 @@ struct Work {
     singleton_rows: u64,
     retry: bool,
     repair: Option<Id>,
-    preview: Option<Statement>,
     ready_since: Option<Instant>,
     no_staging: bool,
 }
@@ -286,7 +189,6 @@ impl Work {
             singleton_rows: 0,
             retry: false,
             repair: None,
-            preview: None,
             ready_since: None,
             no_staging: false,
         }
@@ -298,124 +200,12 @@ struct Running {
     child: ScopedChild,
     threads: usize,
     proving: bool,
-    recorder_width: Option<usize>,
     cgroup: Option<PathBuf>,
     kernel_promotion: Option<u64>,
     cancel_promotion: bool,
     started: Instant,
     stdout: Option<JoinHandle<Result<StreamReport>>>,
     stderr: Option<JoinHandle<Result<StreamReport>>>,
-}
-
-struct PlannerScope {
-    file: PathBuf,
-    replay: Option<PathBuf>,
-    lease: Lease,
-    directory: Option<PathBuf>,
-    acknowledgement: Option<bool>,
-    need: u64,
-    floor: u64,
-    changed: Instant,
-}
-
-impl PlannerScope {
-    fn new(run: &Path, unit: &str, mib: u64, floor: u64) -> Result<Self> {
-        let file = run.join(format!("{unit}.lease"));
-        let lease = Lease {
-            generation: 0,
-            mib,
-            state: LeaseState::Granted,
-        };
-        lease.write(&file)?;
-        Ok(Self {
-            file,
-            replay: None,
-            lease,
-            directory: None,
-            acknowledgement: None,
-            need: 0,
-            floor: floor.min(mib),
-            changed: Instant::now(),
-        })
-    }
-
-    fn replay(&mut self, batches: &[BatchReady], cmd: &mut Command) -> Result<()> {
-        if batches.is_empty() {
-            return Ok(());
-        }
-        let file = self.file.with_extension("replay");
-        let ids: Vec<_> = batches.iter().map(|batch| batch.job.as_str()).collect();
-        super::publish(&file, |w| Ok(serde_json::to_writer(w, &ids)?))?;
-        cmd.env(REPLAY_ENV, &file);
-        self.replay = Some(file);
-        Ok(())
-    }
-
-    fn publish(&mut self, mib: u64, state: LeaseState) -> Result<()> {
-        let lease = Lease {
-            generation: self.lease.generation + 1,
-            mib,
-            state,
-        };
-        lease.write(&self.file)?;
-        self.lease = lease;
-        self.acknowledgement = None;
-        self.changed = Instant::now();
-        Ok(())
-    }
-
-    fn apply(&mut self, running: &mut Running, target: u64) -> Result<()> {
-        let unit = running.child.unit.clone().unwrap();
-        let directory = self.directory.as_ref().unwrap();
-        let old = running.spec.mib;
-        let output = super::systemd("systemctl")
-            .args([
-                "set-property",
-                "--runtime",
-                &unit,
-                &format!("MemoryMax={target}M"),
-            ])
-            .output();
-        // The worker can finish while systemd is processing the change.
-        // Keep charging its old cap until it is reaped.
-        if running.child.try_wait()?.is_some() {
-            return Ok(());
-        }
-        let (actual, used) = match group_memory(directory, false) {
-            Ok(memory) => memory,
-            Err(error)
-                if error
-                    .downcast_ref::<std::io::Error>()
-                    .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound) =>
-            {
-                return Ok(())
-            }
-            Err(error) => return Err(error),
-        };
-        ensure!(
-            actual <= old.max(target),
-            "unexpected planner scope limit of {actual} MiB"
-        );
-        running.spec.mib = actual;
-        if actual == target {
-            eprintln!(
-                "{}",
-                serde_json::json!({"event": "plan_lease", "previous_mib": old, "memory_mib": target, "working_set_mib": used})
-            );
-            self.publish(actual, LeaseState::Granted)?;
-            return Ok(());
-        }
-        match output {
-            Ok(result) => eprintln!(
-                "cannot resize planner scope {unit}: {}",
-                String::from_utf8_lossy(&result.stderr).trim()
-            ),
-            Err(error) => eprintln!("cannot resize planner scope {unit}: {error}"),
-        }
-        // If live resizing is unavailable, the old (or smaller) hard cap
-        // still protects the machine. Unpark the planner at that limit.
-        self.publish(actual, LeaseState::Fixed)
-    }
 }
 
 fn trace_reservation(fit_mib: u64) -> u64 {
@@ -427,15 +217,6 @@ fn trace_reservation(fit_mib: u64) -> u64 {
             .saturating_mul(14)
             .div_ceil(100))
     .next_multiple_of(256)
-}
-
-impl Drop for PlannerScope {
-    fn drop(&mut self) {
-        if let Some(file) = &self.replay {
-            let _ = fs::remove_file(file);
-        }
-        let _ = fs::remove_file(&self.file);
-    }
 }
 
 impl Running {
@@ -532,7 +313,6 @@ struct Machine {
     jobs: usize,
     kernel_threads: usize,
     recursive_threads: usize,
-    planning_threads: usize,
     weighted: bool,
 }
 
@@ -566,9 +346,6 @@ impl Machine {
             .map(|slots| slots.min(cores.saturating_add(cores / 4)))
             .unwrap_or(default_slots);
         let jobs = override_value::<usize>("VLEAN_JOBS")?.unwrap_or(threads);
-        let planning_threads = WorkerLimit::from_env()?
-            .requested
-            .min((cores * 3 / 8).max(1));
         Ok(Self {
             mib,
             recording_mib: mib
@@ -576,7 +353,6 @@ impl Machine {
             threads,
             cores,
             jobs,
-            planning_threads,
             kernel_threads: override_value::<usize>("VLEAN_KERNEL_THREADS")?.unwrap_or(preferred),
             recursive_threads: override_value::<usize>("VLEAN_RECURSION_THREADS")?
                 .unwrap_or(preferred),
@@ -592,48 +368,10 @@ impl Machine {
         }
     }
 
-    fn recorder_pool_mib(&self, budget: Budget) -> u64 {
-        super::COORDINATOR_MIB.saturating_add(
-            crate::select::typical_recording_mib(budget)
-                .saturating_mul(self.planning_threads as u64),
-        )
-    }
-
-    fn planning_floor(&self, budget: Budget) -> u64 {
-        // A wide pool retains shared pages even after active workers finish.
-        // Protect up to an eighth of the machine from proof reservations,
-        // without taking away the room needed for a full kernel.
-        let protected = self
-            .recorder_pool_mib(budget)
-            .min(self.mib / 8)
-            .min(self.mib.saturating_sub(budget.memory_mib));
-        crate::select::streaming_planner_floor(budget)
-            .max(protected)
-            .min(self.planning_mib(budget))
-    }
-
-    fn planning_mib(&self, budget: Budget) -> u64 {
-        // Keep the small-host allowance. On larger machines fund ordinary
-        // recorders together, leaving at least two thirds for early proofs
-        // when growing beyond that allowance.
-        let initial = 25_600.min(budget.memory_mib);
-        initial
-            .max(self.recorder_pool_mib(budget).min(self.mib / 3))
-            .min(self.recording_mib)
-    }
-
-    fn ordinary_planning_max(&self, budget: Budget) -> u64 {
-        budget
-            .memory_mib
-            .min(self.recording_mib)
-            .max(self.planning_mib(budget))
-    }
-
     fn want(&self, kind: &str) -> usize {
         match kind {
-            "plan" | "recover-plan" => self.planning_threads,
             "kernel" => self.kernel_threads,
-            "link" | "early-join" | "join" => self.recursive_threads,
+            "link" | "join" => self.recursive_threads,
             _ => 1,
         }
         .min(self.cores)
@@ -643,7 +381,7 @@ impl Machine {
     fn minimum(&self, work: &Work) -> usize {
         let wanted = self.preferred(work);
         match work.key.0 {
-            "kernel" | "link" | "early-join" | "join" => (wanted * 2).div_ceil(3),
+            "kernel" | "link" | "join" => (wanted * 2).div_ceil(3),
             _ => 1,
         }
     }
@@ -676,17 +414,16 @@ impl Machine {
         }
     }
 
-    fn cpu_charge(&self, kind: &str, threads: usize, proving: bool, width: Option<usize>) -> usize {
+    fn cpu_charge(&self, kind: &str, threads: usize, proving: bool) -> usize {
         let nominal = threads * CPU_SCALE;
         if !self.weighted {
             return nominal;
         }
         match kind {
-            "plan" | "recover-plan" => (width.unwrap_or(0) + 1).min(threads) * CPU_SCALE,
             "kernel" if !proving => nominal.min(1500),
             "kernel" => threads * 650,
             "link" => threads * 820,
-            "early-join" | "join" => threads * 780,
+            "join" => threads * 780,
             _ => nominal,
         }
     }
@@ -695,8 +432,8 @@ impl Machine {
         Resources {
             mib: work.mib,
             threads,
-            cpu: self.cpu_charge(work.key.0, threads, proving, None),
-            jobs: usize::from(!matches!(work.key.0, "plan" | "recover-plan")),
+            cpu: self.cpu_charge(work.key.0, threads, proving),
+            jobs: 1,
         }
     }
 
@@ -704,13 +441,13 @@ impl Machine {
         self.need(work, self.minimum(work), work.retry)
     }
 
-    fn shared_width(&self, work: &Work, grant: Resources, ready: usize, streaming: bool) -> usize {
+    fn shared_width(&self, work: &Work, grant: Resources, ready: usize, more: bool) -> usize {
         // Rayon pools cannot grow after launch. Lend idle CPU to the last
         // wave, but bound the loan while more work can still arrive.
         let preferred = self.preferred(work);
         let spare = (grant.cpu / CPU_SCALE).min(self.cores);
-        let fair = spare.div_ceil(ready + usize::from(streaming));
-        let loan = if streaming {
+        let fair = spare.div_ceil(ready + usize::from(more));
+        let loan = if more {
             fair.min(preferred.saturating_add(2))
         } else {
             fair
@@ -838,7 +575,7 @@ const LINK_PEAK_MIB: u64 = 4287;
 /// prefix on the new keys does not bound the memory of a large Link.
 const LARGE_LINK_FLOOR_MIB: u64 = 7754;
 
-pub(crate) fn link_mib() -> u64 {
+fn link_mib() -> u64 {
     with_scope_margin(LINK_PEAK_MIB.max(LARGE_LINK_FLOOR_MIB))
 }
 
@@ -866,18 +603,14 @@ fn join_mib(join: &super::JoinJob) -> u64 {
 
 struct Queue<'a> {
     scopes: &'a Scopes<'a>,
+    plan: &'a StoredPlan,
     budget: Budget,
     machine: Machine,
     active: Vec<Running>,
     pending: Vec<Work>,
     done: BTreeSet<Key>,
-    batches: Vec<BatchReady>,
-    previews: Vec<Statement>,
-    preview_ids: Vec<Id>,
     depth: BTreeMap<Key, usize>,
     failed: BTreeMap<usize, eyre::Report>,
-    planner: Option<Key>,
-    planner_scope: Option<PlannerScope>,
     retry_wait: Option<(Key, BTreeSet<Key>)>,
     partial: bool,
     out: mpsc::Sender<Event>,
@@ -912,17 +645,19 @@ impl Queue<'_> {
         self.active.clear();
     }
 
-    fn batch(&mut self, b: BatchReady, repair: Option<Key>, missing: bool) -> Result<()> {
-        ensure!(
-            b.index == self.batches.len(),
-            "out-of-order batch publication {}",
-            b.index
-        );
-        let key = ("kernel", b.index);
-        let id = Id(b.job.clone());
+    fn batch(
+        &mut self,
+        index: usize,
+        singleton_rows: u64,
+        repair: Option<Key>,
+        missing: bool,
+    ) -> Result<()> {
+        let b = &self.plan.batches[index];
+        let key = ("kernel", index);
+        let id = self.plan.jobs.batches[index].clone();
         let descriptor: super::BatchJob = id.read(self.scopes.run)?;
         ensure!(
-            descriptor.index == b.index
+            descriptor.index == index
                 && descriptor.rows == b.rows
                 && descriptor.estimate_mib == b.estimate_mib
                 && descriptor.kernel_shape == b.kernel_shape
@@ -930,12 +665,11 @@ impl Queue<'_> {
                     shape.gkr_leaves.is_power_of_two()
                         && Budget::padded_mib(shape.padded_cells) == b.estimate_mib
                 }),
-            "invalid batch cost for job {}",
-            b.index
+            "invalid batch cost for job {index}"
         );
         let mut dependencies = repair.into_iter().collect::<Vec<_>>();
         if missing {
-            let repair = ("certificate", b.index);
+            let repair = ("certificate", index);
             let limit = self.machine.repair_mib(&descriptor, self.budget);
             self.pending.push(Work::new(
                 repair,
@@ -959,125 +693,77 @@ impl Queue<'_> {
             dependencies,
         );
         kernel.batch_mib = Some(b.estimate_mib);
-        kernel.singleton_rows = b.singleton_rows;
+        kernel.singleton_rows = singleton_rows;
         kernel.repair = Some(id.clone());
         self.pending.push(kernel);
         self.pending.push(Work::new(
-            ("link", b.index),
+            ("link", index),
             link_mib(),
             RECURSION_CAP.min(self.machine.mib),
             vec![id],
             vec![key],
         ));
-        self.batches.push(b);
         Ok(())
     }
 
-    fn plan(&mut self, plan: &StoredPlan, streamed: bool) -> Result<()> {
+    /// Queue the repairs, proofs and joins of the saved plan.
+    fn enqueue(&mut self) -> Result<()> {
+        let plan = self.plan;
         plan.validate()?;
-        if streamed {
-            ensure!(
-                self.batches.len() == plan.batches.len(),
-                "planner did not publish every batch"
-            );
-            for b in &self.batches {
-                ensure!(
-                    plan.jobs.batches[b.index].0 == b.job,
-                    "published descriptor differs at batch {}",
-                    b.index
-                );
-                let info = &plan.batches[b.index];
-                ensure!(
-                    info.rows == b.rows
-                        && info.estimate_mib == b.estimate_mib
-                        && info.kernel_shape == b.kernel_shape,
-                    "published batch cost differs at batch {}",
-                    b.index
-                );
-            }
-        } else {
-            if let Err(error) = prune_certificates(plan, self.scopes.run) {
-                eprintln!("cannot prune unreferenced certificates: {error:#}");
-            }
-            let binding = certificates::binding(self.scopes.run)?;
-            let missing: BTreeSet<_> = (0..plan.batches.len())
-                .filter(|&i| {
-                    let b = &plan.batches[i];
-                    let p = super::certificate_path(self.scopes.run, b.certificate_key());
-                    !match &b.piece {
-                        Some(piece) => piece.source.check_file(&p).is_ok(),
-                        None => certificates::matches_check(&p, plan.budget.rows, binding),
-                    }
-                })
-                .collect();
-            let mut bulk = (missing.len() > 1
-                && missing.iter().all(|&i| plan.batches[i].piece.is_none()))
-            .then_some(("certificates", 0));
-            if bulk.is_some() {
-                for &i in &missing {
-                    let job: super::BatchJob = plan.jobs.batches[i].read(self.scopes.run)?;
-                    if job.needs_extended_repair() {
-                        bulk = None;
-                        break;
-                    }
+        if let Err(error) = prune_certificates(plan, self.scopes.run) {
+            eprintln!("cannot prune unreferenced certificates: {error:#}");
+        }
+        let binding = certificates::binding(self.scopes.run)?;
+        let missing: BTreeSet<_> = (0..plan.batches.len())
+            .filter(|&i| {
+                let b = &plan.batches[i];
+                let p = super::certificate_path(self.scopes.run, b.certificate_key());
+                !match &b.piece {
+                    Some(piece) => piece.source.check_file(&p).is_ok(),
+                    None => certificates::matches_check(&p, plan.budget.rows, binding),
+                }
+            })
+            .collect();
+        let mut bulk = (missing.len() > 1
+            && missing.iter().all(|&i| plan.batches[i].piece.is_none()))
+        .then_some(("certificates", 0));
+        if bulk.is_some() {
+            for &i in &missing {
+                let job: super::BatchJob = plan.jobs.batches[i].read(self.scopes.run)?;
+                if job.needs_extended_repair() {
+                    bulk = None;
+                    break;
                 }
             }
-            if let Some(key) = bulk {
-                let limit = self.budget.memory_mib.min(self.machine.mib);
-                self.pending.push(Work::new(
-                    key,
-                    limit,
-                    limit,
-                    missing
-                        .iter()
-                        .map(|&i| plan.jobs.batches[i].clone())
-                        .collect(),
-                    vec![],
-                ));
-            }
-            let packed: u128 = plan.batches.iter().map(|b| u128::from(b.rows)).sum();
-            for (i, b) in plan.batches.iter().enumerate() {
-                let singleton_rows = (u128::from(b.rows)
-                    * u128::from(plan.estimated_singleton_rows)
-                    / packed.max(1)) as u64;
-                self.batch(
-                    BatchReady {
-                        index: i,
-                        job: plan.jobs.batches[i].0.clone(),
-                        certificate_ready: !missing.contains(&i),
-                        last_input: i + 1 == plan.batches.len(),
-                        rows: b.rows,
-                        estimate_mib: b.estimate_mib,
-                        kernel_shape: b.kernel_shape,
-                        singleton_rows,
-                        units: b.units.clone(),
-                    },
-                    bulk.filter(|_| missing.contains(&i)),
-                    bulk.is_none() && missing.contains(&i),
-                )?;
-            }
+        }
+        if let Some(key) = bulk {
+            let limit = self.budget.memory_mib.min(self.machine.mib);
+            self.pending.push(Work::new(
+                key,
+                limit,
+                limit,
+                missing
+                    .iter()
+                    .map(|&i| plan.jobs.batches[i].clone())
+                    .collect(),
+                vec![],
+            ));
+        }
+        let packed: u128 = plan.batches.iter().map(|b| u128::from(b.rows)).sum();
+        for (i, b) in plan.batches.iter().enumerate() {
+            let singleton_rows = (u128::from(b.rows) * u128::from(plan.estimated_singleton_rows)
+                / packed.max(1)) as u64;
+            self.batch(
+                i,
+                singleton_rows,
+                bulk.filter(|_| missing.contains(&i)),
+                bulk.is_none() && missing.contains(&i),
+            )?;
         }
         let node_key = |i: usize| match plan.nodes[i].batch {
             Some(b) => ("link", b),
             None => ("join", i),
         };
-        let statements: BTreeSet<_> = plan
-            .nodes
-            .iter()
-            .filter(|n| n.layer != 0)
-            .map(|n| (n.layer, n.before, n.after))
-            .collect();
-        ensure!(
-            self.previews.iter().all(|s| statements.contains(s)),
-            "early join differs from canonical plan"
-        );
-        let previews: BTreeMap<_, _> = self
-            .previews
-            .iter()
-            .copied()
-            .enumerate()
-            .map(|(i, s)| (s, i))
-            .collect();
         let mut depth = vec![0; plan.nodes.len()];
         for (i, node) in plan.nodes.iter().enumerate().rev() {
             for &child in &node.children {
@@ -1086,28 +772,16 @@ impl Queue<'_> {
             self.depth.insert(node_key(i), depth[i]);
             if let Some(b) = node.batch {
                 self.depth.insert(("kernel", b), depth[i] + 1);
-            } else if let Some(&j) = previews.get(&(node.layer, node.before, node.after)) {
-                self.depth.insert(("early-join", j), depth[i]);
             }
         }
         for (i, node) in plan.nodes.iter().enumerate().filter(|(_, n)| n.layer != 0) {
-            let preview = previews.get(&(node.layer, node.before, node.after));
-            let mib = if preview.is_some() {
-                1024
-            } else {
-                join_mib(&plan.jobs.joins[&i].read(self.scopes.run)?)
-            };
-            let mut depends: Vec<_> = node.children.iter().map(|&i| node_key(i)).collect();
-            depends.extend(preview.map(|&i| ("early-join", i)));
-            let mut work = Work::new(
+            self.pending.push(Work::new(
                 ("join", i),
-                mib,
+                join_mib(&plan.jobs.joins[&i].read(self.scopes.run)?),
                 RECURSION_CAP.min(self.machine.mib),
                 vec![plan.jobs.joins[&i].clone()],
-                depends,
-            );
-            work.preview = preview.map(|_| (node.layer, node.before, node.after));
-            self.pending.push(work);
+                node.children.iter().map(|&i| node_key(i)).collect(),
+            ));
         }
         Ok(())
     }
@@ -1132,24 +806,6 @@ impl Queue<'_> {
         if let Some(target) = kernel_promotion {
             cmd.env("VLEAN_KERNEL_PROVE_MIB", target.to_string());
         }
-        if self.planner == Some(spec.key) {
-            let mut control = PlannerScope::new(
-                self.scopes.run,
-                &unit,
-                spec.mib,
-                self.machine.planning_floor(self.budget),
-            )?;
-            if self.partial {
-                cmd.env("VLEAN_PLAN_IN_ORDER", "1");
-            } else {
-                control.replay(&self.batches, &mut cmd)?;
-            }
-            cmd.env("VLEAN_STREAM_PLAN", "1")
-                .env("VLEAN_PLAN_WORKERS", threads.to_string())
-                .env(LEASE_ENV, &control.file)
-                .env(MAX_ENV, self.machine.recording_mib.to_string());
-            self.planner_scope = Some(control);
-        }
         check_interrupted()?;
         let started = Instant::now();
         let child = ScopedChild::spawn(&mut cmd, unit.clone())?;
@@ -1158,7 +814,6 @@ impl Queue<'_> {
             child,
             threads,
             proving: false,
-            recorder_width: None,
             cgroup: None,
             kernel_promotion,
             cancel_promotion: false,
@@ -1185,112 +840,6 @@ impl Queue<'_> {
 
     fn receive(&mut self, event: Event) -> Result<()> {
         match event {
-            Event::Batch(mut b) => {
-                if let Some(previous) = self.batches.get(b.index) {
-                    // The ordered checkpoint is replayed after a planner
-                    // restart. Availability may change while a repair runs.
-                    b.certificate_ready = previous.certificate_ready;
-                    ensure!(
-                        &b == previous,
-                        "restarted planner changed batch {}",
-                        b.index
-                    );
-                    return Ok(());
-                }
-                let missing = !b.certificate_ready;
-                self.batch(b, None, missing)?;
-            }
-            Event::Join(ready) => {
-                if let Some(previous) = self.preview_ids.get(ready.index) {
-                    ensure!(
-                        previous == &ready.job,
-                        "restarted planner changed early join {}",
-                        ready.index
-                    );
-                    return Ok(());
-                }
-                let join: super::JoinJob = ready.job.read(self.scopes.run)?;
-                ensure!(
-                    ready.index == self.previews.len() && ready.index == join.index,
-                    "out-of-order early join"
-                );
-                let mut depends = Vec::new();
-                let mib = join_mib(&join);
-                for child in join.children {
-                    if child.layer == 0 {
-                        ensure!(child.index < self.batches.len(), "early join link missing");
-                        depends.push(("link", child.index));
-                    } else {
-                        ensure!(
-                            self.previews.get(child.index).is_some_and(|s| Some(*s)
-                                == child.preview_before.map(|before| (
-                                    child.layer,
-                                    before,
-                                    child.after
-                                ))),
-                            "early join child differs"
-                        );
-                        depends.push(("early-join", child.index));
-                    }
-                }
-                self.previews.push((join.layer, join.before, join.after));
-                self.preview_ids.push(ready.job.clone());
-                self.pending.push(Work::new(
-                    ("early-join", ready.index),
-                    mib,
-                    RECURSION_CAP.min(self.machine.mib),
-                    vec![ready.job],
-                    depends,
-                ));
-            }
-            Event::PlannerScope(path) => {
-                if let Some(control) = &mut self.planner_scope {
-                    let unit = self
-                        .active
-                        .iter()
-                        .find(|job| self.planner == Some(job.spec.key))
-                        .and_then(|job| job.child.unit.as_deref());
-                    // A finishing planner may be removed before its last
-                    // stdout events are relayed.
-                    if let Some(unit) = unit {
-                        ensure!(
-                            path.starts_with("/sys/fs/cgroup")
-                                && path.file_name().is_some_and(|n| n == unit),
-                            "planner reported a different memory scope"
-                        );
-                        control.directory = Some(path);
-                    }
-                }
-            }
-            Event::PlannerReady(generation, quiescent) => {
-                if let Some(control) = &mut self.planner_scope {
-                    if generation == control.lease.generation {
-                        control.acknowledgement =
-                            Some(quiescent || control.acknowledgement == Some(true));
-                    }
-                }
-            }
-            Event::PlannerNeed(mib) => {
-                if let Some(control) = &mut self.planner_scope {
-                    control.need = control.need.max(mib);
-                }
-            }
-            Event::PlannerRelease(mib) => {
-                if let Some(control) = &mut self.planner_scope {
-                    if control.need == mib {
-                        control.need = 0;
-                    }
-                }
-            }
-            Event::PlannerWidth(unit, width) => {
-                if let Some(job) = self
-                    .active
-                    .iter_mut()
-                    .find(|job| job.child.unit.as_deref() == Some(&unit))
-                {
-                    job.recorder_width = Some(width.min(job.threads));
-                }
-            }
             Event::KernelProving(unit) => {
                 if let Some(job) = self
                     .active
@@ -1319,7 +868,7 @@ impl Queue<'_> {
         Ok(())
     }
 
-    fn complete(&mut self, i: usize, status: ExitStatus, timings: &mut RunTimings) -> Result<bool> {
+    fn complete(&mut self, i: usize, status: ExitStatus, timings: &mut RunTimings) -> Result<()> {
         let mut job = self.active.swap_remove(i);
         let (kind, idx) = job.spec.key;
         if let Some((_, blockers)) = &mut self.retry_wait {
@@ -1327,18 +876,7 @@ impl Queue<'_> {
         }
         job.child.stop_if_cancelled();
         let (diagnostic, report) = job.reports()?;
-        // The relay is now joined. Every publication that preceded this
-        // planner's exit is in the queue before we load the final index.
-        if self.planner == Some(job.spec.key) {
-            while let Ok(event) = self.events.try_recv() {
-                self.receive(event)?;
-            }
-            self.planner_scope.take();
-        }
-        let summary = timings
-            .jobs
-            .entry(if kind == "early-join" { "join" } else { kind })
-            .or_default();
+        let summary = timings.jobs.entry(kind).or_default();
         summary.count += 1;
         summary.busy_seconds += report
             .as_ref()
@@ -1365,7 +903,7 @@ impl Queue<'_> {
                 job.spec.no_staging = true;
                 eprintln!("retrying {kind} worker {idx} without staging in a {target} MiB scope");
                 self.pending.push(job.spec.clone_for_queue());
-                return Ok(false);
+                return Ok(());
             }
         }
         if status.code() == Some(i32::from(SCOPE_OOM_EXIT))
@@ -1379,7 +917,7 @@ impl Queue<'_> {
                 job.spec.mib
             );
             self.pending.push(job.spec.clone_for_queue());
-            return Ok(false);
+            return Ok(());
         }
         let result = check_worker_status(kind, idx, status, &diagnostic);
         if let Err(error) = result {
@@ -1409,7 +947,7 @@ impl Queue<'_> {
                     }
                 }
                 self.done.insert(job.spec.key);
-                return Ok(false);
+                return Ok(());
             }
             if kind == "kernel" && status.code() == Some(i32::from(CERTIFICATE_FAILURE_EXIT)) {
                 if let Some(id) = job.spec.repair.take() {
@@ -1427,18 +965,18 @@ impl Queue<'_> {
                         job.spec.depends.push(repair);
                     }
                     self.pending.push(job.spec.clone_for_queue());
-                    return Ok(false);
+                    return Ok(());
                 }
             }
             if self.partial && error.is::<KernelFailure>() {
                 self.failed.insert(idx, error);
-                return Ok(false);
+                return Ok(());
             }
             if error.is::<KernelFailure>() {
                 return Err(error).wrap_err_with(|| {
                     format!(
                         "batch {:?} failed; --partial isolates the failing declaration",
-                        self.batches[idx].units
+                        self.plan.batches[idx].units
                     )
                 });
             }
@@ -1446,15 +984,13 @@ impl Queue<'_> {
         }
         self.done.insert(job.spec.key);
         self.proved_rows += job.spec.singleton_rows;
-        Ok(self.planner == Some(job.spec.key))
+        Ok(())
     }
 
     fn charge(&self, job: &Running) -> Resources {
         let phase = job.proving || job.spec.retry;
         Resources {
-            cpu: self
-                .machine
-                .cpu_charge(job.spec.key.0, job.threads, phase, job.recorder_width),
+            cpu: self.machine.cpu_charge(job.spec.key.0, job.threads, phase),
             ..self.machine.need(&job.spec, job.threads, phase)
         }
     }
@@ -1466,8 +1002,8 @@ impl Queue<'_> {
     }
 
     /// There is at most one pre-proving kernel scope. It fits at its full
-    /// reservation beside the current planner lease once other jobs exit.
-    /// Do not change that lease or refill the queue until promotion resolves.
+    /// reservation once other jobs exit. Do not refill the queue until
+    /// promotion resolves.
     fn promote_kernel(&mut self) -> Result<bool> {
         let free = self.machine.capacity().remaining(self.resources());
         let Some(job) = self
@@ -1502,7 +1038,9 @@ impl Queue<'_> {
                 &format!("MemoryMax={target}M"),
             ])
             .output();
-        let actual = group_memory(directory, false).ok().map(|(cap, _)| cap);
+        let actual = fs::read_to_string(directory.join("memory.max"))
+            .ok()
+            .and_then(|cap| Some(cap.trim().parse::<u64>().ok()? >> 20));
         if actual == Some(target) {
             job.kernel_promotion = None;
             eprintln!(
@@ -1522,137 +1060,18 @@ impl Queue<'_> {
         Ok(true)
     }
 
-    /// Returns true while an ordered recorder waits for a larger hard cap.
-    fn adjust_planner_memory(&mut self) -> Result<bool> {
-        let Some(i) = self
-            .active
-            .iter()
-            .position(|job| self.planner == Some(job.spec.key))
-        else {
-            return Ok(false);
-        };
-        let free = self.machine.capacity().remaining(self.resources());
-        let Some(control) = &mut self.planner_scope else {
-            return Ok(false);
-        };
-        if control.lease.state == LeaseState::Fixed || control.directory.is_none() {
-            return Ok(false);
-        }
-        let plan = &mut self.active[i];
-        let current = plan.spec.mib;
-        let need = control.need.min(self.machine.recording_mib);
-        match planner_demand(need, current, free.mib) {
-            Demand::Drain => return Ok(true),
-            Demand::Grow(target) => {
-                control.apply(plan, target)?;
-                return Ok(false);
-            }
-            Demand::Hold => {
-                if control.lease.state == LeaseState::Shrinking {
-                    control.publish(current, LeaseState::Granted)?;
-                }
-                return Ok(false);
-            }
-            Demand::Idle => {}
-        }
-        let ordinary_max = self.machine.ordinary_planning_max(self.budget);
-        let returning_extended_grant = current > ordinary_max;
-        if control.lease.state == LeaseState::Shrinking {
-            if let Some(quiescent) = control.acknowledgement {
-                let directory = control.directory.as_ref().unwrap();
-                let (_, used) = match group_memory(directory, quiescent && returning_extended_grant)
-                {
-                    Ok(memory) => memory,
-                    Err(error)
-                        if error
-                            .downcast_ref::<std::io::Error>()
-                            .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound) =>
-                    {
-                        return Ok(false)
-                    }
-                    Err(error) => return Err(error),
-                };
-                let target = control.lease.mib;
-                if used + 512 <= target {
-                    control.apply(plan, target)?;
-                } else if quiescent {
-                    // No recorder is active. The remainder is the importer,
-                    // buffered data or cache, so choose a safe higher floor.
-                    control.floor = control
-                        .floor
-                        .max((used + 512).min(current).min(ordinary_max));
-                    control.publish(current, LeaseState::Granted)?;
-                }
-            }
-            return Ok(false);
-        }
-        let failure = self
-            .failed
-            .first_key_value()
-            .map_or(usize::MAX, |(&i, _)| i);
-        let ready = |w: &&Work| {
-            w.preview.is_none()
-                && (failure == usize::MAX
-                    || matches!(w.key.0, "kernel" | "certificate" | "link") && w.key.1 < failure)
-                && w.depends.iter().all(|k| self.done.contains(k))
-        };
-        let mut waiting = self.pending.iter().filter(ready).peekable();
-        if returning_extended_grant && control.changed.elapsed() < Duration::from_secs(2) {
-            // A failed return can be retried after cache writeback without
-            // permanently keeping an elevated floor or spinning on the lease.
-            return Ok(false);
-        }
-        let release_target = ordinary_max.max(control.floor);
-        let mut shrink = (current > release_target).then_some(release_target);
-        if free.jobs > 0 {
-            let ready_mib = waiting
-                .clone()
-                .filter(|w| {
-                    Resources {
-                        mib: u64::MAX,
-                        ..free
-                    }
-                    .blocked_by(self.machine.minimum_need(w))
-                    .is_none()
-                })
-                .map(|w| w.mib);
-            if let Some(target) = planner_target(current, free.mib, control.floor, ready_mib) {
-                shrink = Some(shrink.map_or(target, |prior| prior.min(target)));
-            }
-        }
-        if let Some(target) = shrink {
-            control.publish(target, LeaseState::Shrinking)?;
-            return Ok(false);
-        }
-        // When the proof queue is empty, restore the affordable pool in one
-        // grant. Growing one worker every 15 s can leave a wide host idle for minutes.
-        let target = (current + free.mib).min(self.machine.planning_mib(self.budget));
-        if waiting.peek().is_none()
-            && target >= current + 2048
-            && control.changed.elapsed() >= Duration::from_secs(15)
-        {
-            control.apply(plan, target)?;
-        }
-        Ok(false)
-    }
-
     fn admit(&mut self) -> Result<&'static str> {
         loop {
             if self.promote_kernel()? {
                 return Ok("kernel_promotion");
-            }
-            if self.adjust_planner_memory()? {
-                return Ok("planner_growth");
             }
             let used = self.resources();
             let failure = self
                 .failed
                 .first_key_value()
                 .map_or(usize::MAX, |(&i, _)| i);
-            let planner_key = self.planner;
             let allowed = |w: &Work| {
-                Some(w.key) == planner_key
-                    || failure == usize::MAX
+                failure == usize::MAX
                     || w.key.0 == "certificates"
                     || matches!(w.key.0, "kernel" | "certificate" | "link") && w.key.1 < failure
             };
@@ -1662,33 +1081,11 @@ impl Queue<'_> {
             for w in self.pending.iter_mut().filter(|w| ready(w)) {
                 w.ready_since.get_or_insert(now);
             }
-            if let Some(i) = self
-                .pending
-                .iter()
-                .position(|w| w.preview.is_some() && ready(w))
-            {
-                let job = self.pending.swap_remove(i);
-                let (layer, before, after) = job.preview.unwrap();
-                super::adopt_preview(self.scopes.run, job.key.1, layer, before, after)?;
-                let preview = job
-                    .depends
-                    .iter()
-                    .find_map(|&(kind, index)| (kind == "early-join").then_some(index));
-                eprintln!(
-                    "{}",
-                    serde_json::json!({"event": "join_adopted",
-                        "index": job.key.1, "preview": preview, "seconds": self.start.elapsed().as_secs_f64()
-                    })
-                );
-                self.done.insert(job.key);
-                continue;
-            }
-
             let kernel_running = self.active.iter().any(|w| w.spec.key.0 == "kernel");
             let recursive_cpu: usize = self
                 .active
                 .iter()
-                .filter(|w| matches!(w.spec.key.0, "link" | "early-join" | "join"))
+                .filter(|w| matches!(w.spec.key.0, "link" | "join"))
                 .map(|w| self.charge(w).cpu)
                 .sum();
             let capacity = self.machine.capacity();
@@ -1697,11 +1094,10 @@ impl Queue<'_> {
             let depth = &self.depth;
             let priority = |w: &Work| {
                 let kind = match w.key.0 {
-                    "plan" | "recover-plan" => 0,
-                    "kernel" if !feed_recursion => 1,
-                    "link" | "early-join" | "join" if feed_recursion => 1,
-                    "kernel" | "link" | "early-join" | "join" => 2,
-                    _ => 3,
+                    "kernel" if !feed_recursion => 0,
+                    "link" | "join" if feed_recursion => 0,
+                    "kernel" | "link" | "join" => 1,
+                    _ => 2,
                 };
                 (
                     kind,
@@ -1713,20 +1109,10 @@ impl Queue<'_> {
                     w.key.1,
                 )
             };
-            let planner = self
-                .active
-                .iter()
-                .find(|job| self.planner == Some(job.spec.key));
-            let drained = planner.map_or(capacity, |job| capacity.remaining(self.charge(job)));
-            let candidates = || {
-                self.pending
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, w)| w.preview.is_none() && ready(w))
-            };
+            let candidates = || self.pending.iter().enumerate().filter(|(_, w)| ready(w));
             let retry = candidates()
                 .filter(|(_, w)| {
-                    w.retry && drained.blocked_by(self.machine.minimum_need(w)).is_none()
+                    w.retry && capacity.blocked_by(self.machine.minimum_need(w)).is_none()
                 })
                 .min_by_key(|(_, w)| priority(w))
                 .map(|(i, _)| i);
@@ -1746,7 +1132,7 @@ impl Queue<'_> {
                             && w.mib > self.machine.mib / 2
                             && w.ready_since
                                 .is_some_and(|t| now.duration_since(t) >= Duration::from_secs(40))
-                            && drained.blocked_by(self.machine.minimum_need(w)).is_none()
+                            && capacity.blocked_by(self.machine.minimum_need(w)).is_none()
                     })
                     .min_by_key(|(_, w)| (w.ready_since, priority(w)))
                     .map(|(i, _)| (i, "kernel_runway"));
@@ -1773,11 +1159,7 @@ impl Queue<'_> {
                 {
                     self.retry_wait = Some((
                         next.key,
-                        self.active
-                            .iter()
-                            .filter(|job| self.planner != Some(job.spec.key))
-                            .map(|job| job.spec.key)
-                            .collect(),
+                        self.active.iter().map(|job| job.spec.key).collect(),
                     ));
                 }
                 // A backfill may never take resources that will be needed by
@@ -1816,22 +1198,13 @@ impl Queue<'_> {
             let Some(i) = eligible else {
                 // Use a memory hole only when no unrestricted job fits and
                 // one current proof can free the remaining promotion space.
-                // Keep the planner lease fixed while this trace is held.
                 let releasing = self
                     .active
                     .iter()
-                    .filter(|job| self.planner != Some(job.spec.key))
                     .map(|job| job.spec.mib)
                     .max()
                     .unwrap_or(0);
-                let shrink_pending = self
-                    .planner_scope
-                    .as_ref()
-                    .is_some_and(|control| control.lease.state == LeaseState::Shrinking);
-                let staged = if self.machine.weighted
-                    && !shrink_pending
-                    && !candidates().any(|(_, w)| w.retry)
-                {
+                let staged = if self.machine.weighted && !candidates().any(|(_, w)| w.retry) {
                     candidates()
                         .filter(|(i, w)| {
                             runway.is_none_or(|(protected, _)| *i == protected)
@@ -1850,7 +1223,7 @@ impl Queue<'_> {
                                         ..minimum
                                     })
                                     .is_none()
-                                && drained.blocked_by(minimum).is_none())
+                                && capacity.blocked_by(minimum).is_none())
                             .then_some((i, trace, priority(w)))
                         })
                         .min_by_key(|(_, _, rank)| *rank)
@@ -1882,14 +1255,13 @@ impl Queue<'_> {
                 cpu: backfill.map_or(free.cpu, |(slack, _)| free.cpu.min(slack.cpu)),
             };
             let mut wanted = self.machine.preferred_with_headroom(&spec);
-            let parallel =
-                |work: &Work| matches!(work.key.0, "kernel" | "join" | "early-join" | "link");
+            let parallel = |work: &Work| matches!(work.key.0, "kernel" | "join" | "link");
             let mut room = grant.remaining(self.machine.minimum_need(&spec));
             if parallel(&spec) {
                 let mut candidates: Vec<_> = self
                     .pending
                     .iter()
-                    .filter(|w| w.preview.is_none() && !w.retry && ready(w) && parallel(w))
+                    .filter(|w| !w.retry && ready(w) && parallel(w))
                     .collect();
                 candidates.sort_by_key(|w| (w.mib, priority(w)));
                 let mut share = 1;
@@ -1903,13 +1275,8 @@ impl Queue<'_> {
                         waiting_kernels -= usize::from(other.key.0 == "kernel");
                     }
                 }
-                // The planner can still be writing its manifest when it
-                // publishes the last physical batch. That kernel may run
-                // for seconds with the Rayon width we choose here.
-                let more_input = self.planner.is_some()
-                    && !self.batches.last().is_some_and(|batch| batch.last_input);
-                let streaming = more_input || (!self.active.is_empty() && waiting_kernels != 0);
-                wanted = self.machine.shared_width(&spec, grant, share, streaming);
+                let more = !self.active.is_empty() && waiting_kernels != 0;
+                wanted = self.machine.shared_width(&spec, grant, share, more);
             }
             let min = self.machine.minimum_need(&spec);
             let threads = self.machine.fitting_threads(&spec, room.add(min), wanted);
@@ -1947,7 +1314,7 @@ impl Queue<'_> {
             eprintln!(
                 "{}",
                 serde_json::json!({"event": "prove_progress",
-                    "planned": self.batches.len(), "proved": count("kernel"), "links": count("link"), "joins": count("join"),
+                    "planned": self.plan.batches.len(), "proved": count("kernel"), "links": count("link"), "joins": count("join"),
                     "proof_jobs": used.jobs, "running": self.active.len(), "committed_mib": used.mib, "machine_mib": self.machine.mib,
                     "committed_threads": used.threads, "admitted_cpu_millis": used.cpu,
                     "sampled_scope_mib": scope_bytes / (1 << 20), "sampled_busy_cores": busy,
@@ -1972,7 +1339,6 @@ impl Work {
             singleton_rows: self.singleton_rows,
             retry: self.retry,
             repair: self.repair.clone(),
-            preview: self.preview,
             ready_since: None,
             no_staging: self.no_staging,
         }
@@ -1988,37 +1354,42 @@ impl Scopes<'_> {
         Ok(Machine::new(self)?.repair_mib(job, budget))
     }
 
-    pub(crate) fn recording_mib(&self) -> Result<u64> {
-        Ok(Machine::new(self)?.recording_mib)
+    /// Run the planner to completion in its own scope.
+    pub(crate) fn plan(&self, stage: &'static str) -> Result<()> {
+        let machine = Machine::new(self)?;
+        let suggest = (machine.mib.saturating_sub(6144) / 2).saturating_mul(1024) / 25;
+        if suggest >= 10_000 {
+            eprintln!(
+                "Suggested --rows for this machine: {}",
+                suggest / 10_000 * 10_000
+            );
+        }
+        self.launch(stage, 0, machine.recording_mib, None, None)
     }
 
-    pub(crate) fn schedule(
+    /// Prove every batch and join of a saved plan. The inner error is the
+    /// lowest-index K failure of a partial run.
+    pub(crate) fn prove(
         &self,
-        cached: Option<&StoredPlan>,
-        prepare: Option<&'static str>,
+        plan: &StoredPlan,
         budget: Budget,
         partial: bool,
         timings: &mut RunTimings,
-        commit_plan: impl FnOnce() -> Result<()>,
-    ) -> Result<(Option<StoredPlan>, Result<()>)> {
+    ) -> Result<Result<()>> {
         check_interrupted()?;
         let machine = Machine::new(self)?;
         let (out, events) = mpsc::channel();
         let start = Instant::now();
         let mut q = Queue {
             scopes: self,
+            plan,
             budget,
             machine,
             active: vec![],
             pending: vec![],
             done: BTreeSet::new(),
-            batches: vec![],
-            previews: vec![],
-            preview_ids: vec![],
             depth: BTreeMap::new(),
             failed: BTreeMap::new(),
-            planner: prepare.map(|kind| (kind, 0)),
-            planner_scope: None,
             retry_wait: None,
             partial,
             out,
@@ -2030,40 +1401,13 @@ impl Scopes<'_> {
             completed_cpu: 0.0,
             previous_cpu: None,
         };
-        q.run(cached, prepare, timings, commit_plan)
+        q.run(timings)
     }
 }
 
 impl Queue<'_> {
-    fn run(
-        &mut self,
-        cached: Option<&StoredPlan>,
-        prepare: Option<&'static str>,
-        timings: &mut RunTimings,
-        commit_plan: impl FnOnce() -> Result<()>,
-    ) -> Result<(Option<StoredPlan>, Result<()>)> {
-        let start = self.start;
-        let mut planned = None;
-        let mut commit_plan = Some(commit_plan);
-        if let Some(key) = self.planner {
-            let full = self.machine.ordinary_planning_max(self.budget);
-            self.pending.push(Work::new(
-                key,
-                self.machine.planning_mib(self.budget),
-                full,
-                vec![],
-                vec![],
-            ));
-            let suggest = (self.machine.mib.saturating_sub(6144) / 2).saturating_mul(1024) / 25;
-            if suggest >= 10_000 {
-                eprintln!(
-                    "Suggested --rows for this machine: {}",
-                    suggest / 10_000 * 10_000
-                );
-            }
-        } else {
-            self.plan(cached.ok_or_else(|| eyre!("missing proof plan"))?, false)?;
-        }
+    fn run(&mut self, timings: &mut RunTimings) -> Result<Result<()>> {
+        self.enqueue()?;
         let outcome = loop {
             check_interrupted()?;
             while let Ok(event) = self.events.try_recv() {
@@ -2072,21 +1416,7 @@ impl Queue<'_> {
             let mut i = 0;
             while i < self.active.len() {
                 if let Some(status) = self.active[i].child.try_wait()? {
-                    if self.complete(i, status, timings)? {
-                        self.planner = None;
-                        timings.add(prepare.unwrap(), start);
-                        let plan = load(self.scopes.run)?;
-                        if plan.batches.is_empty()
-                            || (!self.partial && !plan.inventory.excluded.is_empty())
-                        {
-                            commit_plan.take().unwrap()()?;
-                            check_interrupted()?;
-                            return Ok((Some(plan), Ok(())));
-                        }
-                        self.plan(&plan, true)?;
-                        commit_plan.take().unwrap()()?;
-                        planned = Some(plan);
-                    }
+                    self.complete(i, status, timings)?;
                 } else {
                     i += 1;
                 }
@@ -2097,10 +1427,6 @@ impl Queue<'_> {
             self.progress(false);
             if self.active.is_empty() {
                 if let Some((index, error)) = self.failed.pop_first() {
-                    ensure!(
-                        self.planner.is_none(),
-                        "planner not complete for partial recovery"
-                    );
                     ensure!(
                         (0..index).all(|i| self.done.contains(&("kernel", i))),
                         "lower-index kernel jobs have not finished before recovering batch {index}"
@@ -2125,14 +1451,6 @@ impl Queue<'_> {
         };
         check_interrupted()?;
         self.progress(true);
-        if let Some(plan) = &planned {
-            if let Err(error) = plan.jobs.prune(self.scopes.run) {
-                eprintln!("cannot prune obsolete job files: {error:#}");
-            }
-            if let Err(error) = prune_certificates(plan, self.scopes.run) {
-                eprintln!("cannot prune unreferenced certificates: {error:#}");
-            }
-        }
         if let Some(started) = self.proving {
             timings.proving_seconds += started.elapsed().as_secs_f64();
             timings.proving_busy_cores = ["kernel", "link", "join"]
@@ -2143,7 +1461,7 @@ impl Queue<'_> {
                 / timings.proving_seconds;
         }
         check_interrupted()?;
-        Ok((planned, outcome))
+        Ok(outcome)
     }
 }
 
@@ -2180,7 +1498,6 @@ mod tests {
             jobs: 26,
             kernel_threads: 4,
             recursive_threads: 4,
-            planning_threads: 6,
             weighted: true,
         };
         let kernel = Work::new(("kernel", 0), 5120, 10240, vec![], vec![]);
@@ -2417,79 +1734,5 @@ mod tests {
             .blocked_by(smaller),
             Some("cpu")
         );
-    }
-
-    #[test]
-    fn wide_planner_keeps_room_for_recorders_when_proofs_queue() {
-        let mut machine = Machine {
-            mib: 246_508,
-            recording_mib: 246_508,
-            threads: 104,
-            cores: 64,
-            jobs: 104,
-            kernel_threads: 6,
-            recursive_threads: 6,
-            planning_threads: 24,
-            weighted: true,
-        };
-        let budget = super::Budget {
-            rows: 1_000_000,
-            memory_mib: 32_768,
-        };
-        let initial = machine.planning_mib(budget);
-        assert_eq!(initial, 1536 + 24 * 2796);
-        assert_eq!(machine.ordinary_planning_max(budget), initial);
-        let floor = machine.planning_floor(budget);
-        assert_eq!(floor, machine.mib / 8);
-        // On the 64-core Init run a proof reservation shrank the planner
-        // from 10,988 to 8,684 MiB, killing a recorder in its own cgroup.
-        assert_eq!(
-            super::planner_target(10_988, 0, floor, [2304].into_iter()),
-            None
-        );
-        assert_eq!(
-            super::planner_target(initial, 0, floor, [initial - 8684, 16_384].into_iter()),
-            Some(initial - 16_384)
-        );
-        machine.recording_mib = 8192;
-        assert_eq!(machine.planning_mib(budget), 8192);
-        assert_eq!(machine.planning_floor(budget), 8192);
-        assert_eq!(machine.ordinary_planning_max(budget), 8192);
-        machine.mib = 36_864;
-        machine.recording_mib = machine.mib;
-        assert_eq!(machine.planning_mib(budget), 25_600);
-        assert_eq!(
-            machine.planning_floor(budget),
-            crate::select::streaming_planner_floor(budget)
-        );
-    }
-
-    #[test]
-    fn planner_lends_only_enough_memory_to_feed_a_ready_proof() {
-        assert_eq!(
-            super::planner_target(25_600, 2400, 6000, [1800, 9600, 24_000].into_iter()),
-            Some(18_400)
-        );
-        assert_eq!(
-            super::planner_target(6000, 3000, 6000, [4096].into_iter()),
-            None
-        );
-        assert_eq!(
-            super::planner_target(12_000, 3000, 6000, [2048].into_iter()),
-            None
-        );
-    }
-
-    #[test]
-    fn a_grant_is_held_even_if_a_ready_proof_could_trigger_a_shrink() {
-        use super::{planner_demand, planner_target, Demand};
-        let need = 12_288;
-        assert_eq!(planner_demand(need, 8192, 2048), Demand::Drain);
-        assert_eq!(planner_demand(need, 8192, 6144), Demand::Grow(need));
-        // A ready proof would shrink the grant immediately without a
-        // persistent demand. Only the recorder's release makes it idle.
-        assert!(planner_target(need, 2048, 4096, [4096].into_iter()).is_some());
-        assert_eq!(planner_demand(need, need, 2048), Demand::Hold);
-        assert_eq!(planner_demand(0, need, 2048), Demand::Idle);
     }
 }

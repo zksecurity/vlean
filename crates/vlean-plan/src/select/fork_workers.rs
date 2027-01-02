@@ -211,9 +211,8 @@ fn serve<R: IndexedReply>(
                     "stop" => libc::SIGSTOP,
                     "kill" => libc::SIGKILL,
                     "oom" => {
-                        // Only the lease fixture's small, swap-free scope
-                        // can exercise an actual memcg kill. The increased
-                        // limit lets the same request succeed on retry.
+                        // Only a small, swap-free scope can exercise an
+                        // actual memcg kill.
                         let scope = crate::pipeline::scope_directory()?;
                         let cap: u64 = std::fs::read_to_string(scope.join("memory.max"))?
                             .trim()
@@ -262,7 +261,7 @@ fn serve<R: IndexedReply>(
 pub(super) struct Job {
     pub(super) index: usize,
     pub(super) reserved_mib: u64,
-    pub(super) extended_unit: Option<usize>,
+    pub(super) extended: bool,
 }
 
 #[derive(Debug)]

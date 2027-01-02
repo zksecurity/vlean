@@ -72,138 +72,6 @@ fn plan(run: &Path, workers: usize, flags: &[&str]) -> Result<Output> {
     Ok(output)
 }
 
-fn shrinking_and_growing_a_recording_lease_keeps_the_plan() -> Result<()> {
-    use std::{
-        io::{BufRead, BufReader},
-        process::Stdio,
-    };
-
-    let tmp = TempDir::new()?;
-    let baseline = tmp.0.join("baseline");
-    let elastic = tmp.0.join("elastic");
-    let lease = tmp.0.join("scope.lease");
-    let unit = format!("vlean-lease-fixture-{}.scope", std::process::id());
-    let format = |generation, mib, state| {
-        serde_json::json!({
-            "generation": generation, "mib": mib, "state": state,
-        })
-    };
-    let publish = |state: serde_json::Value| -> Result<()> {
-        let next = lease.with_extension("next");
-        fs::write(&next, serde_json::to_vec(&state)?)?;
-        fs::rename(next, &lease)?;
-        Ok(())
-    };
-    let resize = |mib| -> Result<()> {
-        let status = Command::new("systemctl")
-            .args([
-                "set-property",
-                "--runtime",
-                &unit,
-                &format!("MemoryMax={mib}M"),
-            ])
-            .status()?;
-        ensure!(status.success(), "resize test scope to {mib} MiB");
-        Ok(())
-    };
-    // Keep this small export in one range so the only growth request comes
-    // from the serial retry, not an ordered singleton cut.
-    let flags = ["--strict", "--rows", "250000", "--fork-workers"];
-    plan(&baseline, 1, &flags)?;
-    publish(format(1, 128, "Shrinking"))?;
-    let mut scoped = Command::new("systemd-run");
-    let mut fixture = planner(&elastic, 4);
-    fixture.args(flags);
-    scoped
-        .args([
-            "--scope",
-            "--collect",
-            "-q",
-            "--unit",
-            &unit,
-            "-p",
-            "MemoryMax=256M",
-            "-p",
-            "MemorySwapMax=0",
-            "-p",
-            "OOMPolicy=continue",
-            "timeout",
-            "--kill-after=5s",
-            "90s",
-        ])
-        .arg(fixture.get_program())
-        .args(fixture.get_args())
-        .envs(
-            fixture
-                .get_envs()
-                .filter_map(|(k, v)| v.map(|value| (k, value))),
-        )
-        .env("VLEAN_PLANNING_LEASE", &lease)
-        .env("VLEAN_PLANNING_MAX_MIB", "8192")
-        .stdout(Stdio::piped());
-    if cfg!(debug_assertions) {
-        scoped.env(
-            "VLEAN_PLAN_TEST_WORKER_FAULT",
-            "batch:0:kill,batch-retry:0:oom",
-        );
-    }
-    let mut process = scoped.spawn()?;
-    let out = process.stdout.take().unwrap();
-    let result = (|| -> Result<(bool, bool, bool)> {
-        let mut granted = false;
-        let mut grown = false;
-        let mut released = false;
-        for line in BufReader::new(out).lines() {
-            let line = line?;
-            let Ok(event) = serde_json::from_str::<serde_json::Value>(&line) else {
-                continue;
-            };
-            match event["event"].as_str() {
-                Some("plan_lease_ready") if event["generation"] == 1 => {
-                    ensure!(event["quiescent"] == true, "shrink with recorder active");
-                    resize(128)?;
-                    publish(format(2, 128, "Granted"))?;
-                    granted = true;
-                }
-                Some("plan_lease_need") => {
-                    let mib = event["mib"].as_u64().unwrap();
-                    if mib == 128 {
-                        ensure!(granted && !grown, "pin outside the initial retry");
-                        continue;
-                    }
-                    ensure!(
-                        granted && !grown && mib == 4224,
-                        "unexpected retry growth: {event}"
-                    );
-                    resize(mib)?;
-                    publish(format(3, mib, "Granted"))?;
-                    grown = true;
-                }
-                Some("plan_lease_release") if event["mib"] == 4224 => released = true,
-                _ => {}
-            }
-        }
-        Ok((granted, grown, released))
-    })();
-    if result.is_err() {
-        let _ = Command::new("systemctl").args(["stop", &unit]).status();
-    }
-    let status = process.wait()?;
-    let (granted, grown, released) = result?;
-    ensure!(status.success(), "lease fixture {status}");
-    assert!(granted);
-    assert_eq!(grown, cfg!(debug_assertions));
-    assert_eq!(released, grown);
-    for file in ["plan.json", "manifest.json"] {
-        assert_eq!(
-            fs::read(baseline.join(file))?,
-            fs::read(elastic.join(file))?,
-            "{file}"
-        );
-    }
-    Ok(())
-}
-
 fn exhausted_exclusive_recording_is_not_a_completed_plan() -> Result<()> {
     let tmp = TempDir::new()?;
     let run = tmp.0.join("exhausted");
@@ -1371,57 +1239,6 @@ fn recording_completion_order_does_not_change_the_plan() -> Result<()> {
     Ok(())
 }
 
-fn streaming_bypasses_a_slow_provider_without_losing_dependencies() -> Result<()> {
-    let tmp = TempDir::new()?;
-    let Some(shim) = certificate_io_fixture(&tmp.0)? else {
-        return Ok(());
-    };
-    let flags = ["--strict", "--rows", "65"];
-    let serial = tmp.0.join("serial");
-    plan(&serial, 1, &flags)?;
-    let saved: serde_json::Value = serde_json::from_slice(&fs::read(serial.join("plan.json"))?)?;
-    let key = saved["batches"][0]["key"].as_str().unwrap();
-    let run = tmp.0.join("stream");
-    let output = planner_output(
-        planner(&run, 4)
-            .env("VLEAN_STREAM_PLAN", "1")
-            .env("LD_PRELOAD", &shim)
-            .env("VLEAN_CERTIFICATE_IO_FAULT", "reorder")
-            .env("VLEAN_CERTIFICATE_IO_MARKERS", &tmp.0)
-            .env("VLEAN_CERTIFICATE_IO_DELAY_KEY", key)
-            .args(flags),
-    )?;
-    ensure!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert!(tmp.0.join("delayed-recording").is_file());
-    assert!(timing(&output.stderr)?["ready_batches"].as_u64().unwrap() > 0);
-    let stream: serde_json::Value = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
-    assert_eq!(stream["inventory"], saved["inventory"]);
-    let read = vlean_plan::pipeline::read_plan;
-    let plan = read(&run)?;
-    let mut order: Vec<_> = plan
-        .batches
-        .iter()
-        .flat_map(|b| b.indices.iter().copied())
-        .collect();
-    assert_ne!(order[0], 0);
-    let at = |i| order.iter().position(|&n| n == i).unwrap();
-    assert!(
-        at(0) < at(1)
-            && at(0) < at(6)
-            && at(2) < at(3)
-            && at(7) < at(8)
-            && at(0) < at(8)
-            && at(0) < at(9)
-    );
-    order.sort_unstable();
-    assert_eq!(order, (0..10).collect::<Vec<_>>());
-    Ok(())
-}
-
 fn check_dependencies(plan: &vlean_plan::Plan, base: Option<&vlean_plan::Manifest>) -> Result<()> {
     let mut available = std::collections::HashSet::new();
     let batches = base.into_iter().chain([&plan.manifest]);
@@ -1525,13 +1342,6 @@ fn registry_batches_do_not_depend_on_scheduling() -> Result<()> {
         certificates
     );
 
-    // Publish batches as they complete.
-    let stream = tmp.0.join("stream");
-    run(packed(&stream, 4).env("VLEAN_STREAM_PLAN", "1"))?;
-    let streamed = read(&stream)?;
-    assert_eq!(units(&streamed), units(&expected));
-    assert_eq!(streamed.inventory.covered, expected.inventory.covered);
-    check_dependencies(&streamed, None)?;
     // Units of a base take no part in packing.
     let prefix = tmp.0.join("prefix");
     run(planner(&prefix, 4).args(["--first", "60"]))?;
@@ -1647,18 +1457,8 @@ fn main() -> std::process::ExitCode {
     type TestCase = (&'static str, fn() -> Result<()>, bool);
     let cases: &[TestCase] = &[
         (
-            stringify!(shrinking_and_growing_a_recording_lease_keeps_the_plan),
-            shrinking_and_growing_a_recording_lease_keeps_the_plan,
-            false,
-        ),
-        (
             stringify!(recording_completion_order_does_not_change_the_plan),
             recording_completion_order_does_not_change_the_plan,
-            false,
-        ),
-        (
-            stringify!(streaming_bypasses_a_slow_provider_without_losing_dependencies),
-            streaming_bypasses_a_slow_provider_without_losing_dependencies,
             false,
         ),
         (

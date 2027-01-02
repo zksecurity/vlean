@@ -567,6 +567,106 @@ fn rejected_recording_excludes_its_dependents() -> Result<()> {
 }
 
 #[test]
+fn a_fresh_run_saves_its_cut_plan_before_proving_a_rearrange() -> Result<()> {
+    support::in_scratch(|dir| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()?;
+        let driver = Driver {
+            binary: Path::new(env!("CARGO_BIN_EXE_vlean")),
+            root: &root,
+            dir: &dir,
+        };
+        let options = ["-o", "cut.vlean"];
+        let (_, stderr) = driver.command("prove", "IdProof", "work", 12, &options, 0)?;
+        let events: Vec<Value> = stderr
+            .lines()
+            .filter_map(|line| serde_json::from_str(line).ok())
+            .collect();
+        let planned = events
+            .iter()
+            .position(|e| e["event"] == "job" && e["stage"] == "plan")
+            .expect("finished planner");
+        let started = events
+            .iter()
+            .position(|e| e["event"] == "job_start")
+            .expect("proof job");
+        assert!(planned < started, "{stderr}");
+        let plan = vlean_plan::pipeline::read_plan(&dir.join("work"))?;
+        assert!(plan.pieces.len() > 1 && !plan.prunes.is_empty());
+        let doc = vlean_verify::wire::Document::load(&dir.join("cut.vlean"))?;
+        vlean_verify::Verifier::local()?.authenticate(&doc)?;
+        // Planning alone saves the same files.
+        driver.command("plan", "IdProof", "planned", 12, &[], 0)?;
+        for file in ["plan.json", "manifest.json", "plan.sha256", "after.vlist"] {
+            assert_eq!(
+                fs::read(dir.join("work").join(file))?,
+                fs::read(dir.join("planned").join(file))?,
+                "{file}"
+            );
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn a_kernel_oom_retries_once_at_the_full_cap() -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    support::in_scratch(|dir| {
+        let export =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
+        let wrapper = dir.join("systemd-run");
+        fs::write(
+            &wrapper,
+            r#"#!/bin/sh
+for arg do stage=$last; last=$arg; done
+if [ "$stage" = kernel ]; then exit 72; fi
+exec "$SYSTEMD_RUN" "$@"
+"#,
+        )?;
+        fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
+        let search = std::env::var_os("PATH").unwrap();
+        let real = std::env::split_paths(&search)
+            .map(|path| path.join("systemd-run"))
+            .find(|path| path.is_file())
+            .unwrap();
+        let path = std::env::join_paths(
+            std::iter::once(dir.clone()).chain(std::env::split_paths(&search)),
+        )?;
+        let output = Command::new("timeout")
+            .current_dir(&dir)
+            .args([
+                "--kill-after=5s",
+                "180",
+                env!("CARGO_BIN_EXE_vlean"),
+                "prove",
+            ])
+            .arg(&export)
+            .args(["--memory-mib", "4096", "--partial", "--work-dir", "work"])
+            .args(["-o", "result.vlean"])
+            .env("PATH", path)
+            .env("SYSTEMD_RUN", real)
+            .env("VLEAN_JOBS", "1")
+            .output()?;
+        let stderr = String::from_utf8(output.stderr)?;
+        assert_eq!(output.status.code(), Some(1), "{stderr}");
+        assert!(stderr.contains("kernel worker 0 failed"), "{stderr}");
+        let caps: Vec<_> = stderr
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter(|event| event["event"] == "job_start" && event["stage"] == "kernel")
+            .map(|event| event["memory_mib"].as_u64().unwrap())
+            .collect();
+        assert_eq!(caps.len(), 2, "{stderr}");
+        assert!(caps[0] < 4096 && caps[1] == 4096, "{stderr}");
+        // Running out of memory says nothing about the declaration.
+        assert!(!dir.join("work/recovery.json").exists());
+        assert!(!dir.join("result.vlean").exists());
+        Ok(())
+    })
+}
+
+#[test]
 fn reproducible_kernel_failure_and_interrupted_isolation() -> Result<()> {
     support::in_scratch(check_kernel_failure)
 }
@@ -799,7 +899,7 @@ exec "$SYSTEMD_RUN" "$@"
     let first = String::from_utf8_lossy(&resumed.stderr)
         .lines()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .find(|event| event["event"] == "job_start");
+        .find(|event| event["event"] == "job" || event["event"] == "job_start");
     assert_eq!(first.unwrap()["stage"], "recover-plan");
     assert_eq!(
         serde_json::from_slice::<Value>(&resumed.stdout)?["batches"],

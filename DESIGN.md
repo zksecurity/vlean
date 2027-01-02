@@ -2609,26 +2609,19 @@ on fragmented hosts. The estimate sums across zones and does not reserve pages.
 Workers inherit any explicit `GLIBC_TUNABLES` setting. If the estimate is
 unavailable the supervisor leaves the allocator defaults in place.
 
-The supervisor admits ready jobs from one dependency graph. A certificate repair
-precedes its K proof, a K proof precedes its Link, and a Join waits only for its
-children. The last physical batch signals when it reaches the end of the input,
-so the scheduler can lend spare cores while the planner finishes its manifest.
+The planner finishes and its plan is saved and stamped before any proof starts.
+Fresh runs, recovery runs and runs from a cached plan then prove that saved plan
+in the same way. The supervisor admits ready jobs from one dependency graph. A
+certificate repair precedes its K proof, a K proof precedes its Link, and a Join
+waits only for its children.
 After the root Join self-check, the supervisor independently authenticates the
 publication and saves the same bytes to `final.proof`. The scheduler charges each
 job's hard scope limit against the machine budget. If no ready job fits, a single K
 can start in an idle memory gap at a smaller certificate-read and trace limit. Its
-full proving limit must fit beside the current planner lease after one active
-proof exits. No new job or planner resize can take that space before the
-scheduler grants it. K waits at the trace boundary and reads the lifted hard
-limit before proving. A confirmed trace-scope kill or an unsuccessful resize
-requeues K at its ordinary hard cap. The planner starts with idle admission
-memory up to 25 GiB, the measured neighborhood of six recorders, within its
-recording allowance. When a ready proof needs that memory, the planner parks new recording and
-acknowledges once its remaining recording reservations plus 25% and the
-coordinator allowance fit. The scheduler releases memory to proofs only after
-checking the planner's working set and reading back
-the lower hard scope limit. It can return idle memory to the planner between
-proofs, but never offers it to recorders before raising the hard limit.
+full proving limit must fit after one active proof exits. No new job can take
+that space before the scheduler grants it. K waits at the trace boundary and
+reads the lifted hard limit before proving. A confirmed trace-scope kill or an
+unsuccessful resize requeues K at its ordinary hard cap.
 On a finite `VLEAN_WORKER_SLICE`, all scopes share the slice's aggregate limit.
 Machine memory and available cores determine admission, not plan boundaries.
 `VLEAN_MACHINE_MEMORY_MIB` can lower the aggregate admission budget. `VLEAN_JOBS`
@@ -2638,16 +2631,14 @@ The default sizes one concurrency lane per 8 GiB of admission memory, with a
 minimum of one lane. The ceiling is the larger of three and the core count
 divided by four rounded up. With at least 16 GiB and four cores it accounts
 for measured CPU demand by job kind. Before proving K charges up to 1.5 cores. It then charges 65% of its
-thread grant, compared with 82% for Link and 78% for Join. The planner charges for
-its active recorders and coordinator. Grants do not change after spawn, and
+thread grant, compared with 82% for Link and 78% for Join. Grants do not change after spawn, and
 phase changes can transiently exceed the soft CPU budget. The nominal thread cap
 bounds oversubscription. With 16 cores and 24 GiB this gives five-thread
 preferences and up to 26 nominal slots against a capacity of 16.8 estimated
 cores. `VLEAN_CPU_SLOTS` instead charges each nominal thread up to a total of 125%
 of the effective core count. Ready proofs can borrow above their preferences
-from the remaining CPU budget. While planning or waiting for more kernels,
-the launcher allows a share for future work and lends at most two threads
-above the preference.
+from the remaining CPU budget. While more kernels wait, the launcher allows a
+share for them and lends at most two threads above the preference.
 A kernel that needs over half the memory may take two extra threads
 when they fit, without a larger minimum grant. The launcher can
 suggest `--rows` but does not choose it for the caller.
@@ -2655,13 +2646,9 @@ suggest `--rows` but does not choose it for the caller.
 A confirmed scope OOM can retry once at the job's original cap within the
 machine budget. A retry reserves enough capacity to start after the proofs
 already running finish. An aged large K uses the same backfill rule for
-both threads and memory. Other jobs can use the remaining capacity. A retry
-that cannot fit beside the planner waits without reserving the proof queue.
-A restarted planner reconstructs the accepted prefix from recording checkpoints
-and revalidates the streamed descriptors without cancelling proofs. A resource
-failure cannot exclude a declaration. Partial
-recovery acts on the lowest failing K batch only once all lower K batches have
-succeeded and the planner has finished. Isolation or exclusion requires the
+both threads and memory. Other jobs can use the remaining capacity. A resource
+failure cannot exclude a declaration. Partial recovery acts on the lowest failing
+K batch only once all lower K batches have succeeded. Isolation or exclusion requires the
 same K failure to reproduce in a fresh worker. An operational failure or interruption
 stops and reaps outstanding workers before releasing the run lock.
 Worker scopes have launch-specific names so cancellation can stop a scope even
@@ -2669,21 +2656,8 @@ when its launcher dies during registration. Failed scopes are collected.
 
 The planning scope loads the export once and shares it with forked recorders using
 copy-on-write pages. Available cores and swap-free host and cgroup memory set the
-worker count. The streamed planner uses up to three recorders per eight cores,
-subject to its current memory allowance. Its initial allowance is the larger
-of the usual single-kernel allowance (up to 25,600 MiB) and the estimated
-cost of the recorder pool (up to a third of machine memory). The recording
-cap applies to both. When lending memory to proofs, the planner keeps its
-minimum for the coordinator and ordinary recordings. On wider hosts it also
-protects up to an eighth of machine memory for the pool, limited by the
-pool estimate and the space left after reserving a full kernel. If the
-proof queue empties, the planner can reclaim the available portion of its
-initial allowance in one grant after the resize cooldown. The planner reserves
-for shape measurement from expected live rows. Judgment cuts that inspect
-materialized traces retain a higher reservation. When an isolated extended recording
-can start with at least 13,056 MiB and leave room for a Link, its initial
-request leaves that room. It keeps any larger grant already held and can
-retry up to the same maximum after a confirmed scope OOM.
+worker count. The planner reserves for shape measurement from expected live rows.
+Judgment cuts that inspect materialized traces retain a higher reservation.
 `VLEAN_PLAN_WORKERS` caps the count.
 `VLEAN_RECORD_MEMORY_MIB` can lower the swap-free planning scope allowance
 from the host/slice default, independently of `--memory-mib`. It cannot raise
@@ -2701,48 +2675,17 @@ When a singleton reaches the default live-row probe limit, the planner can
 retry it without a row ceiling in the same pool, even before its turn in
 export order. It schedules the required retry first and leaves a worker slot
 and memory for ordinary recording. Each extended recorder reserves at least
-19,584 MiB. The streaming planner can request up to half its recording
-allowance for the combined pool or use a larger existing grant. A fixed
-scope cannot grow. If there is no room for overlap, the required singleton
+19,584 MiB. If there is no room for overlap, the required singleton
 retries alone. An explicit `--record-rows` limit remains binding.
 Completed rows and padded shape determine whether the singleton fits whole
 or needs a cut. A `plan_extension` event reports each pooled retry. The
 planning timings count pooled retries, speculative starts, and other
 recordings completed while a retry was running.
 
-For full strict streaming runs the planner spends one in three proposal
-dispatches on ranges containing large estimated units, then on ranges from
-the far end of the export. These requests count against the same lookahead.
-If an admission added at least half the live-row cap before its range failed,
-a `plan_outlier` event identifies it. The planner queues a single extended
-retry and records the ranges on either side separately. If attribution is
-ambiguous it keeps bisecting. A waiting extension can reserve the next
-available memory ahead of speculative work.
-
-While waiting for a recording, the planner can publish a completed batch
-whose dependencies are available from the base, earlier batches or earlier
-members of that batch. The replayed external imports must also be available.
-When a batch depends on an active extended recording, the planner may set
-aside the affected units and their dependents and record the independent
-remainder again, preserving relative order and whole admission units.
-These batches pass the same export, row and shape checks. Each receives
-the next publication index and bypasses refill. The timing report counts
-these logical batches in `ready_batches`. Completion order can change
-packing and the resulting accumulator root. Standalone planning, partial
-runs, restricted selections, recovery selections and explicit recording
-limits retain ordered acceptance.
-
 A signal, cgroup kill or transport error
-permits a retry alone in the scope. If an isolated recorder is killed by the
-scope limit, the planner can wait for a larger allowance and retry that
-recording, up to its full cap. The planner accounts for active recorders
+permits a retry alone in the scope. The planner accounts for active recorders
 through the cut and archive writes. Running out of scope
-memory fails planning, even with `--partial`. Only a killed planner process with a corresponding
-scope kill count can trigger a planner restart. On restart the supervisor
-passes the published descriptor IDs alongside the new planning lease. The
-planner replays that prefix in publication order before scheduling remaining
-units. A prefix ending inside a cut replays the whole logical admission.
-The supervisor checks each replayed ID against the original stream.
+memory fails planning, even with `--partial`.
 A capped census result is advisory, including for a declaration block.
 Classification of an emitted failure uses the native checker on that singleton.
 A recorder defect, importer commitment mismatch or internal panic fails planning.
@@ -2751,16 +2694,9 @@ The coordinator compares each reply's whole-unit exports with the importer and
 uses the replayed import order to construct authenticated prefix paths. Each
 strict batch has a stable physical index when accepted, including any pieces of a
 cut. The planner publishes its checksum-addressed batch descriptor at that point.
-A `plan_batch` event identifies the descriptor and reports whether the certificate
-is ready or requires repair. K uses the certificate
+A `plan_batch` event identifies the descriptor. K uses the certificate
 and the import and export commitments. Link also uses the kernel proof, before and
-after roots, and openings against that prefix. An aligned power-of-two block of
-logical batches has the same internal joins in every extension of the prefix.
-Those joins and the joins inside accepted cuts can start from the stream. Their
-proofs are keyed by layer and endpoints. The final plan supplies global indices,
-joins along the ragged right spine and any lifts required by its siblings.
-The supervisor checks the streamed descriptors against the completed plan before
-adopting early proofs at their canonical indices.
+after roots, and openings against that prefix. The final plan supplies the joins.
 
 The run lock protects the binding, recording checkpoints and published index.
 A recording checkpoint identifies the exact unit request and row cap under the
@@ -2786,9 +2722,6 @@ the active index's referenced job files through replacement and storage retries.
 requires the index and its referenced files to match their checksums. Cache
 write failures can leave ordinary certificates for repair. The planner refuses
 a symlinked cache directory.
-If the streamed planner runs out of storage while committing the index, it fails
-without pruning files workers may still be using. After freeing storage, rerun in
-the same work directory to resume.
 
 The `plan_timing` event includes export import, recording, native replay, trace
 measurement, certificate writes, consumption and cuts. It reports process CPU

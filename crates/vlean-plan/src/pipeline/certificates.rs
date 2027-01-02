@@ -386,19 +386,17 @@ impl Candidates {
         }
     }
 
-    pub(crate) fn accept_recording(&self, indices: &[usize], cap: u64, key: &str) -> bool {
+    pub(crate) fn accept_recording(&self, indices: &[usize], cap: u64, key: &str) {
         let dir = self.recording(indices, cap);
         self.accepted.lock().unwrap().insert(dir.clone());
-        let result = (|| -> Result<bool> {
+        let result = (|| -> Result<()> {
             if !cache_directory_exists(&self.dir)? || !cache_directory_exists(&dir)? {
-                return Ok(false);
+                return Ok(());
             }
-            let mut ready = true;
             for ext in ["bin", "check"] {
                 let name = format!("{key}.{ext}");
                 let source = dir.join(&name);
                 if !source.try_exists()? {
-                    ready = false;
                     continue;
                 }
                 let dest = self.dir.join(name);
@@ -413,11 +411,9 @@ impl Candidates {
                     })?;
                 }
             }
-            Ok(ready)
+            Ok(())
         })();
-        let ready = matches!(result, Ok(true));
-        self.note_failure(result.map(drop));
-        ready
+        self.note_failure(result);
     }
 
     pub(crate) fn discard_recording(&self, indices: &[usize], cap: u64) {

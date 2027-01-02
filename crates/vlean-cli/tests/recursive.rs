@@ -2,7 +2,7 @@
 #[path = "../../vlean-plan/tests/common/certificate_paths.rs"]
 mod certificate_paths;
 mod support;
-use eyre::{ensure, OptionExt, Result, WrapErr};
+use eyre::{ensure, Result, WrapErr};
 use openvm_stark_backend::{
     codec::Encode, proof::Proof, prover::DeviceDataTransporter, StarkEngine,
 };
@@ -274,7 +274,7 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                     jobs,
                 )?;
             }
-            let (report, diagnostics) = invoke(
+            let (report, _) = invoke(
                 &[
                     arg("prove"),
                     export.as_os_str(),
@@ -296,15 +296,6 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                 if std::thread::available_parallelism().is_ok_and(|n| n.get() >= 4) {
                     assert!(peak > 1, "parallel run did not overlap proof jobs");
                 }
-                assert!(
-                    diagnostics
-                        .lines()
-                        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-                        .any(|event| event["event"] == "job_finish"
-                            && event["stage"] == "early-join"
-                            && event["success"] == true),
-                    "{diagnostics}"
-                );
             }
             invoke(
                 &[
@@ -336,21 +327,9 @@ fn schedules_prove_the_same_statement() -> Result<()> {
             assert_eq!(verified["after"], json["after"]);
             assert_eq!(verified["before"], json["before"]);
             assert_eq!(verified["proven"][0]["address"], address.trim());
-            // Completion order may change batch boundaries, paths and roots.
-            // Compare every published declaration and the verified opening,
-            // including the axiom bounds, across the two layouts.
-            let manifest: Manifest = serde_json::from_slice(&fs::read(run.join("manifest.json"))?)?;
-            let mut entries: Vec<_> = manifest
-                .batches
-                .into_iter()
-                .flatten()
-                .map(|e| (e.name, e.address, e.info, e.axioms))
-                .collect();
-            entries.sort_unstable();
-            assert_eq!(entries.len(), 10);
             results.push((
-                manifest.before_root,
-                entries,
+                fs::read(run.join("plan.json"))?,
+                fs::read(run.join("manifest.json"))?,
                 json["covered"].clone(),
                 json["skipped"].clone(),
                 json["excluded"].clone(),
@@ -358,207 +337,6 @@ fn schedules_prove_the_same_statement() -> Result<()> {
             ));
         }
         assert_eq!(results[0], results[1]);
-        Ok(())
-    })
-}
-
-#[test]
-fn streamed_cut_proves_a_rearrange() -> Result<()> {
-    support::in_scratch(|run| {
-        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/IdProof.ndjson");
-        let bin = Path::new(env!("CARGO_BIN_EXE_vlean"));
-        let publication = run.join("cut.vlean");
-        let diagnostics = cli(
-            bin,
-            &[
-                Path::new("prove"),
-                &export,
-                Path::new("--work-dir"),
-                &run,
-                Path::new("--rows"),
-                Path::new("12"),
-                Path::new("-o"),
-                &publication,
-            ],
-        )?;
-        let events: Vec<serde_json::Value> = diagnostics
-            .lines()
-            .filter_map(|line| serde_json::from_str(line).ok())
-            .collect();
-        let rearrange = events
-            .iter()
-            .find(|e| e["event"] == "plan_join" && e["rearrange"] == true)
-            .ok_or_eyre("cut did not stream a Rearrange descriptor")?;
-        ensure!(
-            events.iter().any(|e| e["event"] == "job_finish"
-                && e["stage"] == "early-join"
-                && e["index"] == rearrange["index"]
-                && e["success"] == true),
-            "streamed Rearrange did not prove: {diagnostics}"
-        );
-        let plan = vlean_plan::pipeline::read_plan(&run)?;
-        assert!(plan.pieces.len() > 1 && !plan.prunes.is_empty());
-        let doc = vlean_verify::wire::Document::load(&publication)?;
-        Verifier::local()?.authenticate(&doc)?;
-        Ok(())
-    })
-}
-
-#[test]
-fn a_full_scope_kernel_retry_does_not_block_the_batch_stream() -> Result<()> {
-    support::in_scratch(|run| {
-        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        let bin = env!("CARGO_BIN_EXE_vlean");
-        let search = std::env::var_os("PATH").unwrap();
-        let real = std::env::split_paths(&search)
-            .map(|p| p.join("systemd-run"))
-            .find(|p| p.is_file())
-            .unwrap();
-        let path = std::env::join_paths(
-            std::iter::once(run.clone()).chain(std::env::split_paths(&search)),
-        )?;
-        let wrapper = run.join("systemd-run");
-        fs::write(
-            &wrapper,
-            r#"#!/bin/sh
-for arg do stage=$last; last=$arg; done
-wait_file() {
-    i=0
-    until [ -e "$1" ] || [ "$i" -ge 400 ]; do
-        i=$((i + 1))
-        sleep .05
-    done
-    [ -e "$1" ]
-}
-case "$stage:$last" in
-    plan:0)
-        # Replay materialized planner descriptors. A real scope must exec in
-        # its launcher child and cannot be invoked from this shell as a grandchild.
-        first=1
-        while IFS= read -r line; do
-            printf '%s\n' "$line"
-            case "$line" in
-                *'"event":"plan_batch"'*)
-                    if [ "$first" = 1 ]; then wait_file "$OOM" || exit 75; first=0; fi
-                    ;;
-            esac
-        done < "$PLAN_EVENTS"
-        wait_file "$OTHER" || exit 75
-        exit 0
-        ;;
-    kernel:0)
-        if [ ! -e "$OOM" ]; then touch "$OOM"; exit 72; fi
-        # A later K has now completed and the originally killed K has been
-        # admitted at its full cap. The separate OOM probe proves to completion.
-        echo "stop after the streamed kernels" >&2
-        exit 75
-        ;;
-    kernel:*)
-        if [ -e "$OOM" ]; then touch "$OTHER"; fi
-        ;;
-esac
-exec "$SYSTEMD_RUN" "$@"
-"#,
-        )?;
-        fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
-        let work = run.join("stream.work");
-        let publication = run.join("result.vlean");
-        let budget = ["--rows", "65", "--memory-mib", "4096"];
-        let planned = cli(
-            Path::new(bin),
-            &[
-                Path::new("plan"),
-                &export,
-                Path::new("--rows"),
-                Path::new("65"),
-                Path::new("--memory-mib"),
-                Path::new("4096"),
-                Path::new("--work-dir"),
-                &work,
-            ],
-        )?;
-        let artifacts = ["plan.json", "manifest.json"].map(|file| fs::read(work.join(file)));
-        let stream = planned
-            .lines()
-            .filter(|line| {
-                serde_json::from_str::<serde_json::Value>(line)
-                    .is_ok_and(|v| v["event"] == "plan_batch")
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
-            + "\n";
-        fs::write(run.join("plan.stdout"), stream)?;
-        // Keep the real index and descriptor files, but force the launcher to
-        // depend on the stub's stream instead of loading the index up front.
-        for marker in ["plan.sha256", "after.vlist"] {
-            fs::rename(work.join(marker), run.join(marker))?;
-        }
-        let output = Command::new("timeout")
-            .args(["--kill-after=5s", "600", bin, "prove"])
-            .arg(&export)
-            .args(budget)
-            .args(["--partial", "--work-dir"])
-            .arg(&work)
-            .arg("-o")
-            .arg(&publication)
-            .env("PATH", path)
-            .env("SYSTEMD_RUN", real)
-            .env("PLAN_EVENTS", run.join("plan.stdout"))
-            .env("OOM", run.join("oom"))
-            .env("OTHER", run.join("other"))
-            .env("VLEAN_MACHINE_MEMORY_MIB", "6400")
-            .env("VLEAN_JOBS", "1")
-            .env("RAYON_NUM_THREADS", "4")
-            .env("VLEAN_KERNEL_THREADS", "2")
-            .env("VLEAN_RECURSION_THREADS", "2")
-            .output()?;
-        let stderr = String::from_utf8(output.stderr)?;
-        ensure!(
-            output.status.code() == Some(1) && stderr.contains("stop after the streamed kernels"),
-            "{stderr}"
-        );
-        let events: Vec<serde_json::Value> = stderr
-            .lines()
-            .filter_map(|line| serde_json::from_str(line).ok())
-            .collect();
-        let job = |event: &str, stage: &str, index: Option<u64>| {
-            events
-                .iter()
-                .position(|v| {
-                    v["event"] == event
-                        && v["stage"] == stage
-                        && index.is_none_or(|i| v["index"] == i)
-                })
-                .unwrap()
-        };
-        let oom = job("job_finish", "kernel", Some(0));
-        assert_eq!(events[oom]["exit"], 72);
-        let retry = events[oom + 1..]
-            .iter()
-            .find(|event| {
-                event["event"] == "job_start" && event["stage"] == "kernel" && event["index"] == 0
-            })
-            .expect("full-cap kernel retry");
-        assert_eq!(retry["memory_mib"], 4096, "{stderr}");
-        assert!(
-            events[oom + 1..job("job_finish", "plan", None)]
-                .iter()
-                .any(|v| {
-                    v["event"] == "job_start" && v["stage"] == "kernel" && v["index"] != 0
-                }),
-            "{stderr}"
-        );
-        assert!(
-            events.iter().any(|e| e["event"] == "job_finish"
-                && e["stage"] == "kernel"
-                && e["index"] != 0
-                && e["success"] == true),
-            "{stderr}"
-        );
-        for (file, expected) in ["plan.json", "manifest.json"].into_iter().zip(artifacts) {
-            assert_eq!(fs::read(work.join(file))?, expected?);
-        }
-        assert!(!publication.exists());
         Ok(())
     })
 }

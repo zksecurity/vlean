@@ -273,8 +273,6 @@ pub(super) struct Child {
     pub(super) index: usize,
     pub(super) layer: u8,
     pub(super) after: Words,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) preview_before: Option<Words>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -393,7 +391,7 @@ impl BatchWriter {
         batch: &crate::Batch,
         entries: &[crate::Entry],
         piece: Option<&pieces::Materialized>,
-    ) -> Result<(&str, Option<bool>)> {
+    ) -> Result<&str> {
         ensure!(
             i == self.keys.len(),
             "batch jobs must be published in export order"
@@ -403,7 +401,6 @@ impl BatchWriter {
             .iter()
             .map(|entry| Ok(h::to_u32s(&entry.core()?)))
             .collect::<Result<_>>()?;
-        let mut cut_ready = None;
         let piece = piece
             .map(|piece| -> Result<_> {
                 let source = if let Some(archive) = &piece.archive {
@@ -415,9 +412,7 @@ impl BatchWriter {
                         .ok_or_eyre("missing cut witness")?;
                     Id(archive_cut(run, witness)?)
                 };
-                let installed = source.install_certificate(run);
-                cut_ready = Some(installed.is_ok());
-                if let Err(error) = installed {
+                if let Err(error) = source.install_certificate(run) {
                     eprintln!("cannot retain cut certificate {i}: {error:#}");
                 }
                 Ok(PieceJob {
@@ -466,7 +461,7 @@ impl BatchWriter {
         let source = job.piece.map(|piece| piece.source);
         self.index.inputs.extend(source.iter().cloned());
         self.keys.push((job.key, source));
-        Ok((&self.index.batches.last().unwrap().0, cut_ready))
+        Ok(&self.index.batches.last().unwrap().0)
     }
 }
 
@@ -529,7 +524,6 @@ pub(super) fn save_all(
                     index: node.batch.unwrap_or(j),
                     layer: node.layer,
                     after: node.after,
-                    preview_before: None,
                 }
             })
             .collect();
@@ -556,112 +550,4 @@ pub(super) fn save_all(
     }
     File::open(run.join("jobs"))?.sync_all()?;
     Ok((index, keys))
-}
-
-/// A completed aligned range can only be used as a child of a larger range.
-/// Its incoming lift may depend on the sibling, not on completion order.
-#[derive(Default)]
-pub(crate) struct JoinFrontier {
-    pending: Vec<(usize, Child)>,
-    next: usize,
-}
-
-#[derive(Serialize, Deserialize)]
-pub(super) struct JoinReady {
-    pub(super) index: usize,
-    pub(super) job: Id,
-}
-
-impl JoinFrontier {
-    pub(crate) fn push(&mut self, run: &Path, plan: &Plan, start: usize) -> Result<()> {
-        let mut segment = Vec::<Child>::new();
-        for (i, node) in plan.nodes.iter().enumerate().skip(start) {
-            let child = if let Some(batch) = node.batch {
-                Child {
-                    index: batch,
-                    layer: 0,
-                    after: node.after,
-                    preview_before: Some(node.before),
-                }
-            } else {
-                let prune = plan.prunes.get(&i).map(|p| json(run, p)).transpose()?;
-                let children = node
-                    .children
-                    .iter()
-                    .map(|&child| {
-                        child
-                            .checked_sub(start)
-                            .and_then(|i| segment.get(i))
-                            .cloned()
-                            .ok_or_eyre("early cut join child is not in this segment")
-                    })
-                    .collect::<Result<_>>()?;
-                self.emit(run, node.layer, node.before, node.after, children, prune)?
-            };
-            segment.push(child);
-        }
-        let mut end = segment.pop().ok_or_eyre("missing accepted logical end")?;
-        let mut size = 1;
-        while self.pending.last().is_some_and(|(span, _)| *span == size) {
-            let (_, mut left) = self.pending.pop().unwrap();
-            while left.layer < end.layer {
-                left = self.combine(run, vec![left])?;
-            }
-            while end.layer < left.layer {
-                end = self.combine(run, vec![end])?;
-            }
-            end = self.combine(run, vec![left, end])?;
-            size *= 2;
-        }
-        self.pending.push((size, end));
-        Ok(())
-    }
-
-    fn combine(&mut self, run: &Path, children: Vec<Child>) -> Result<Child> {
-        let left = &children[0];
-        let right = children.last().unwrap();
-        self.emit(
-            run,
-            (left.layer + 1).min(2),
-            left.preview_before.unwrap(),
-            right.after,
-            children,
-            None,
-        )
-    }
-
-    fn emit(
-        &mut self,
-        run: &Path,
-        layer: u8,
-        before: Words,
-        after: Words,
-        children: Vec<Child>,
-        prune: Option<Id>,
-    ) -> Result<Child> {
-        let index = self.next;
-        self.next += 1;
-        let rearrange = prune.is_some();
-        let job = json(
-            run,
-            &JoinJob {
-                index,
-                layer,
-                before,
-                after,
-                children,
-                prune,
-            },
-        )?;
-        println!(
-            "{}",
-            serde_json::json!({"event": "plan_join", "index": index, "job": job, "rearrange": rearrange})
-        );
-        Ok(Child {
-            index,
-            layer,
-            after,
-            preview_before: Some(before),
-        })
-    }
 }
