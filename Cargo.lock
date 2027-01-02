@@ -2905,7 +2905,6 @@ dependencies = [
  "eyre",
  "openvm-stark-backend",
  "p3-field",
- "rustc-hash",
  "serde",
  "serde_json",
  "sha2",
