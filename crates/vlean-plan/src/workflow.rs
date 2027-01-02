@@ -80,8 +80,7 @@ impl RegistryBinding {
     }
 }
 /// Standalone planning has no workflow binding. Keep just the graph
-/// reference for later certificate repair, without enabling reuse
-/// of recording checkpoints across otherwise unbound runs.
+/// reference for later certificate repair.
 pub(crate) fn pin_graph(run: &Path, graph: Option<(&Path, [u8; 32])>) -> Result<()> {
     let source = run.join("registry-source.json");
     if source.try_exists()? {
@@ -483,18 +482,20 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     timings.add("startup", start);
     let plan_file = work.join("plan.json");
     let stamp_path = work.join("plan.sha256");
-    let cached = same.then(|| -> Result<PlanStamp> {
+    let cached = same.then(|| -> Result<(PlanStamp, StoredPlan)> {
         let stamp = read::<PlanStamp>(&stamp_path)
             .wrap_err_with(|| format!("read plan checksum {stamp_path:?}"))?;
         ensure!(
             checksum(&plan_file)? == stamp.plan,
             "plan index checksum differs"
         );
-        pipeline::load(work)?.check_job_files(work)?;
-        Ok(stamp)
+        let plan = pipeline::load(work)?;
+        plan.check_inputs(work)?;
+        plan.check_descriptors(work)?;
+        Ok((stamp, plan))
     });
     // Finish and stamp the whole plan before any proof starts.
-    let replan = |stage, recovery: &Recovery, timings: &mut RunTimings| -> Result<()> {
+    let replan = |stage, recovery: &Recovery, timings: &mut RunTimings| -> Result<StoredPlan> {
         let start = Instant::now();
         if let Some(rows) = suggest_rows() {
             eprintln!("Suggested --rows for this machine: {rows}");
@@ -503,13 +504,16 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             save_plan(input, work, &binding, &base, recovery, job).map(|()| true)
         })?;
         timings.add(stage, start);
+        let plan = pipeline::load(work)?;
+        plan.check_descriptors(work)?;
         write(
             &stamp_path,
             &PlanStamp {
                 plan: checksum(&plan_file)?,
                 recovery: recovery.clone(),
             },
-        )
+        )?;
+        Ok(plan)
     };
     let mut recovery = Recovery::default();
     let recover_path = work.join("recovery.json");
@@ -518,9 +522,14 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         .flatten()
         .filter(|pending| pending.binding == binding)
         .map(|pending| pending.recovery);
-    match cached {
-        Some(Ok(stamp)) if pending.as_ref().is_none_or(|want| want == &stamp.recovery) => {
-            recovery = stamp.recovery
+    let mut plan = match cached {
+        Some(Ok((stamp, plan))) if pending.as_ref().is_none_or(|want| want == &stamp.recovery) => {
+            recovery = stamp.recovery;
+            // The planner has already pruned after a new plan.
+            if let Err(error) = pipeline::prune_certificates(&plan, work) {
+                eprintln!("cannot prune unreferenced certificates: {error:#}");
+            }
+            plan
         }
         cached => {
             ensure!(!pinned, "pinned plan {plan_file:?} is absent or its checksums differ; repeat plan or choose another --work-dir");
@@ -533,12 +542,12 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             } else {
                 "plan"
             };
-            replan(stage, &recovery, timings)?;
+            replan(stage, &recovery, timings)?
         }
-    }
+    };
     let mut stage_start = Instant::now();
     loop {
-        let p = pipeline::load(work)?;
+        let p = &plan;
         ensure!(
             p.assumed.is_empty() && base.after.digest() == h::from_u32s(p.manifest.before_root),
             "initial root {} differs from strict plan {} or contains assumed entries",
@@ -566,14 +575,14 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         if let Some(out) = output {
             if p.batches.is_empty() || (!clean && !partial) {
                 timings.estimated_singleton_rows = p.estimated_singleton_rows;
-                return Ok((p, false));
+                return Ok((plan, false));
             }
             timings.add("publication_setup", stage_start);
             let proving = Instant::now();
             let prover = pipeline::Prover {
                 input,
                 run: work,
-                plan: &p,
+                plan: p,
             };
             let proved = prover.prove(timings);
             timings.add("prove", proving);
@@ -631,7 +640,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                         recovery: recovery.clone(),
                     },
                 )?;
-                replan("recover-plan", &recovery, timings)?;
+                plan = replan("recover-plan", &recovery, timings)?;
                 stage_start = Instant::now();
                 continue;
             }
@@ -660,7 +669,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             list.save(&after)?;
         }
         timings.estimated_singleton_rows = p.estimated_singleton_rows;
-        return Ok((p, true));
+        return Ok((plan, true));
     }
 }
 
@@ -882,7 +891,9 @@ mod tests {
                 .join("certificates")
                 .join(format!("{}.bin", plan.batches[0].certificate_key()));
             fs::copy(&dest, &copy)?;
-            let mut cert = pipeline::read_cert(&dest)?;
+            let file = BufReader::new(fs::File::open(&dest)?);
+            let mut cert =
+                vlean_cert::Certificate::read(file, vlean_cert::Format::Bincode, 1 << 24)?;
             cert.stores.expressions.rows[0].node.ax = u64::MAX;
             cert.write(fs::File::create(&dest)?, vlean_cert::Format::Bincode)?;
             let check = dest.with_extension("check");
@@ -925,6 +936,50 @@ mod tests {
                 fs::read(work.join(file))? == fs::read(scratch.0.join("pinned").join(file))?,
                 "{file}"
             );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn only_a_batch_without_a_proof_needs_its_certificate() -> Result<()> {
+        let scratch = Scratch::new("on-demand")?;
+        let (plan, _) = scratch.run("PhaseBase", "work", 250_000, false, false)?;
+        assert_eq!(plan.batches.len(), 1);
+        let key = plan.batches[0].certificate_key();
+        let dest = scratch.0.join(format!("work/certificates/{key}.bin"));
+        let original = fs::read(&dest)?;
+        let prove = || scratch.run("PhaseBase", "work", 250_000, true, false);
+        let damaged = [&original[..original.len() / 2], b"another certificate"];
+        for bytes in [None].into_iter().chain(damaged.map(Some)) {
+            let damage = || match bytes {
+                Some(bytes) => fs::write(&dest, bytes),
+                None => fs::remove_file(&dest),
+            };
+            // The first result stands for a verified cached proof.
+            damage()?;
+            let (stopped, started) = with_results(
+                |stage, _, _| match stage {
+                    "kernel" => Some(Ok(false)),
+                    _ => Some(Err(eyre::eyre!("disk failed"))),
+                },
+                prove,
+            );
+            assert_eq!(failure(stopped), "disk failed");
+            assert_eq!(started, ["kernel 0", "link 0"]);
+            assert_eq!(fs::read(&dest).ok().as_deref(), bytes);
+
+            // K finds the damage itself and continues after the repair.
+            let (stopped, started) = with_results(
+                |stage, _, earlier| match (stage, earlier) {
+                    ("kernel", 0) | ("certificate", _) => None,
+                    ("kernel", _) => Some(Ok(true)),
+                    _ => Some(Err(eyre::eyre!("disk failed"))),
+                },
+                prove,
+            );
+            assert_eq!(failure(stopped), "disk failed");
+            assert_eq!(started, ["kernel 0", "certificate 0", "kernel 0", "link 0"]);
+            assert!(fs::read(&dest)? == original);
         }
         Ok(())
     }

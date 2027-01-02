@@ -649,8 +649,11 @@ pub(crate) fn plan_selected_locked(
     base: Option<&Manifest>,
     selection: &Selection,
 ) -> Result<(Plan, PlanTimings)> {
-    let candidates = pipeline::Candidates::new(run)?;
-    candidates.note_failure(candidates.begin_recording());
+    // An interrupted planner can leave files that no plan uses.
+    if let Err(error) = pipeline::prune_unpublished(run, None) {
+        eprintln!("cannot prune unpublished files: {error:#}");
+    }
+    let cache = pipeline::CertificateCache::new(run)?;
     let (plan, mut timings, writer) = batches::plan(
         input,
         records,
@@ -658,10 +661,10 @@ pub(crate) fn plan_selected_locked(
         mode,
         base,
         selection,
-        Some((run, &candidates)),
+        Some((run, &cache)),
     )?;
     if mode == Mode::Strict && !plan.assumed.is_empty() {
-        candidates.report_failure();
+        cache.report_failure();
         eyre::bail!("strict plan introduced assumptions");
     }
     let start = Instant::now();
@@ -672,7 +675,7 @@ pub(crate) fn plan_selected_locked(
         .filter(|error| pipeline::storage_exhausted(error))
     {
         eprintln!("plan publication ran out of storage: {error:#}");
-        let cleared = candidates.discard_unpublished(run, writer.as_ref());
+        let cleared = pipeline::prune_unpublished(run, writer.as_ref());
         pipeline::save_with_batches(run, &plan, writer).wrap_err_with(|| match cleared {
             Ok(()) => "retry plan publication after storage exhaustion".into(),
             Err(error) => format!(
@@ -682,11 +685,8 @@ pub(crate) fn plan_selected_locked(
     } else {
         saved
     };
-    candidates.report_failure();
+    cache.report_failure();
     let stored = saved?;
-    if let Err(error) = candidates.prune_recordings() {
-        eprintln!("cannot prune obsolete recording checkpoints: {error:#}");
-    }
     match pipeline::prune_certificates(&stored, run) {
         Ok(certificates) => timings.certificates = Some(certificates),
         Err(error) => eprintln!("cannot prune unreferenced certificates: {error:#}"),
@@ -697,7 +697,7 @@ pub(crate) fn plan_selected_locked(
 
 pub fn estimate_plan(plan: &Plan) -> Result<serde_json::Value> {
     let mut stats = plan.statistics()?;
-    // Sequential eight-thread Init worker measurements.
+    // Sequential eight-thread Init measurements.
     let rows = plan.batches.iter().map(|b| b.rows as f64).sum::<f64>();
     let planning = 16.8 + 0.000055 * rows;
     let certificates = 15.7 * plan.batches.len() as f64 + 0.000017 * rows;

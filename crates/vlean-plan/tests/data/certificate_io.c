@@ -7,12 +7,10 @@
 #include <string.h>
 #include <unistd.h>
 
-static pid_t planner;
 static const char *fault;
 static const char *markers;
 
 __attribute__((constructor)) static void configure(void) {
-    planner = getpid();
     fault = getenv("VLEAN_CERTIFICATE_IO_FAULT");
     markers = getenv("VLEAN_CERTIFICATE_IO_MARKERS");
 }
@@ -35,7 +33,7 @@ int rename(const char *source, const char *dest) {
     if (!fault)
         return real_rename(source, dest);
     size_t length = strlen(dest);
-    if (planner == getpid() && markers) {
+    if (markers) {
         int plan_fault = (!strcmp(fault, "publication") || !strcmp(fault, "publication-once")) &&
                          length >= 10 && !strcmp(dest + length - 10, "/plan.json");
         int manifest_fault = !strcmp(fault, "publication-manifest") &&
@@ -47,9 +45,11 @@ int rename(const char *source, const char *dest) {
             return -1;
         }
     }
-    if (planner == getpid() && strstr(dest, "/certificates/recordings/") &&
-        length >= 4 && !strcmp(dest + length - 4, ".bin")) {
-        if (!strcmp(fault, "space")) {
+    // "space.EXT" fails to publish certificate files with that extension.
+    if (!strncmp(fault, "space.", 6) && strstr(dest, "/certificates/")) {
+        const char *extension = fault + 5;
+        size_t suffix = strlen(extension);
+        if (length >= suffix && !strcmp(dest + length - suffix, extension)) {
             errno = ENOSPC;
             return -1;
         }

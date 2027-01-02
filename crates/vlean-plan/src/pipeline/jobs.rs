@@ -165,10 +165,6 @@ pub(crate) fn archive_cut(run: &Path, certificate: &Certificate) -> Result<Strin
     Ok(save(run, |w| Ok(certificate.write(w, Format::Bincode)?))?.0)
 }
 
-pub(crate) fn check_cut_archive(run: &Path, archive: &str) -> Result<()> {
-    Id(archive.to_owned()).check(run)
-}
-
 fn json(run: &Path, value: &impl Serialize) -> Result<Id> {
     save(run, |w| Ok(serde_json::to_writer(w, value)?))
 }
@@ -181,11 +177,9 @@ pub(super) struct Index {
 }
 
 impl Index {
-    pub(super) fn check(&self, run: &Path) -> Result<()> {
-        for id in self.ids() {
-            id.check(run)?;
-        }
-        Ok(())
+    /// Check the files that the batch and join descriptors name.
+    pub(super) fn check_inputs(&self, run: &Path) -> Result<()> {
+        self.inputs.iter().try_for_each(|id| id.check(run))
     }
 
     fn ids(&self) -> impl Iterator<Item = &Id> {

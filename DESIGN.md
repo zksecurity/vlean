@@ -845,14 +845,14 @@ path. A lower layer is lifted with unary empty-path Replace until the keys match
 link is lifted to J0. Binary Replace requires both children to have the same kind, so J0 is
 lifted once when combined with J.
 
-**Reuse and resume.** The prover checks each saved certificate checksum before
-starting its K proof. Certificate repair checks the source
-selection and regenerates an ordinary certificate whose bytes or run binding lack a
-matching checksum sidecar. K reuses a
+**Reuse and resume.** K reuses a
 proof only after native verification under the current key against the planned
-statement. Before decoding its witness, K verifies the certificate bytes against
-the checksum sidecar or the cut archive digest. An integrity failure is
-operational and triggers one repair and another K attempt. The planner and the
+statement. A batch with such a proof does not need its certificate. Otherwise K
+verifies the certificate bytes against the checksum sidecar or the cut archive
+digest before decoding its witness. An integrity failure is
+operational and triggers one repair and another K attempt. Certificate repair
+checks the source selection and regenerates an ordinary certificate whose bytes
+or run binding lack a matching checksum sidecar. The planner and the
 repair replay the certificate. K checks its row and padded-cell budgets and binds
 the proof's public commitments to the planned import chain and export root.
 Link and Join reuse requires native
@@ -2604,8 +2604,9 @@ uses randomly seeded map iteration and parallel nonce grinding accepts any winne
 The planner finishes and its plan is saved and stamped before any proof starts.
 Fresh runs, recovery runs and runs from a cached plan then prove that saved plan
 in the same way, one job at a time. The prover first checks every job
-descriptor against the plan. For each batch in stored order it then repairs the
-certificate if its checksum does not match, proves K and proves the Link. The
+descriptor against the plan. For each batch in stored order it then proves K and
+the Link. If K needs a certificate that is missing or damaged, the prover records
+it again and retries K once. The
 Joins follow in stored order, where every child precedes its parent. Parallelism
 stays inside each job, and `RAYON_NUM_THREADS` sets its thread count.
 After the root Join self-check, the command independently authenticates the
@@ -2649,10 +2650,11 @@ A `plan_batch` event identifies the descriptor. K uses the certificate
 and the import and export commitments. Link also uses the kernel proof, before and
 after roots, and openings against that prefix. The final plan supplies the joins.
 
-The run lock protects the binding, recording checkpoints and published index.
-A recording checkpoint identifies the exact unit request and row cap under the
-binding. A resumed planner checks its certificate checksum and applies the same
-dependency and budget checks. Each ordinary certificate is
+The run lock protects the binding, certificates and published index. The planner
+saves each recorded certificate once. It renames the file into place when a
+batch is accepted and removes it otherwise. An interrupted planner starts again
+from the export and removes what the interrupted run left behind. A published
+plan resumes without planning. Each ordinary certificate is
 `certificates/<statement-key>.bin` with a `.check` sidecar binding the bytes and
 row count to the run configuration. Cut certificates are addressed by their
 witness SHA-256 in `jobs/`. The certificate cache hard-links those witnesses on
@@ -2676,7 +2678,7 @@ a symlinked cache directory.
 
 The `plan_timing` event includes export import, recording, native replay, trace
 measurement, certificate writes, consumption and cuts, and counts splits,
-refills, cuts and cache hits.
+refills and cuts.
 `plan_progress` counts committed export units and estimates singleton rows.
 Jobs report phase wall times, CPU time, faults and memory peaks.
 `prove_progress` reports planned and proved batches, completed Joins and elapsed time.

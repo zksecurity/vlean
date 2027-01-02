@@ -22,7 +22,7 @@ impl TempDir {
         let root = Path::new(env!("CARGO_TARGET_TMPDIR"));
         fs::create_dir_all(root)?;
         let path = root.join(format!(
-            "vlean-batch-workers-{}-{}",
+            "vlean-batch-planning-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -79,7 +79,7 @@ fn spooled_cut_archives_match_in_memory_plan() -> Result<()> {
     let spooled = dir.0.join("spooled");
     let flags = ["--strict", "--rows", "12"];
     let baseline = plan(&ordinary, &flags)?;
-    assert_eq!(timing(&baseline.stderr)?["worker"]["spooled_cuts"], 0);
+    assert_eq!(timing(&baseline.stderr)?["recording"]["spooled_cuts"], 0);
     let output = planner_output(
         planner(&spooled)
             .args(flags)
@@ -91,7 +91,7 @@ fn spooled_cut_archives_match_in_memory_plan() -> Result<()> {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(
-        timing(&output.stderr)?["worker"]["spooled_cuts"]
+        timing(&output.stderr)?["recording"]["spooled_cuts"]
             .as_u64()
             .unwrap()
             > 0
@@ -300,7 +300,7 @@ fn plans_are_reproducible() -> Result<()> {
     Ok(())
 }
 
-fn refills_are_reused_on_resume() -> Result<()> {
+fn refills_are_reproducible() -> Result<()> {
     let tmp = TempDir::new()?;
     let input = tmp.0.join("refill.ndjson");
     let coverage = tmp.0.join("refill-coverage.ndjson");
@@ -337,12 +337,7 @@ fn refills_are_reused_on_resume() -> Result<()> {
         export.flush()?;
     }
     let run = tmp.0.join("refill");
-    fs::create_dir(&run)?;
-    fs::write(
-        run.join("binding.json"),
-        br#"{"fixture":"same export and flags"}"#,
-    )?;
-    let plan = || -> Result<(serde_json::Value, Vec<u8>, Vec<Vec<u8>>)> {
+    let plan = || -> Result<(Vec<u8>, Vec<Vec<u8>>)> {
         let output = planner_output(
             planner_for(&input, &run)
                 .args(["--strict", "--rows", "4096", "--coverage"])
@@ -353,21 +348,16 @@ fn refills_are_reused_on_resume() -> Result<()> {
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
+        let profile = timing(&output.stderr)?;
+        assert!(profile["refills"].as_u64().unwrap() >= 3, "{profile}");
         let plan = vlean_plan::pipeline::read_plan(&run)?;
+        // The recordings that a refill replaced leave no certificates.
         Ok((
-            timing(&output.stderr)?,
             fs::read(run.join("plan.json"))?,
             certificate_bytes(&run, &plan)?,
         ))
     };
-    let (profile, bytes, certificates) = plan()?;
-    assert!(profile["refills"].as_u64().unwrap() >= 3, "{profile}");
-    // The recosted union and its retired children must all hit the
-    // checkpoint or an accepted refill will be recorded again.
-    let (profile, resumed, kept) = plan()?;
-    assert_eq!(profile["attempts"], 0, "{profile}");
-    assert!(profile["cache_hits"].as_u64().unwrap() > 0, "{profile}");
-    assert!(resumed == bytes && kept == certificates);
+    assert!(plan()? == plan()?);
     Ok(())
 }
 
@@ -571,33 +561,35 @@ fn a_cache_write_failure_keeps_the_plan() -> Result<()> {
     let Some(shim) = certificate_io_fixture(&tmp.0)? else {
         return Ok(());
     };
-    let run = tmp.0.join("failed-cache");
     let serial = tmp.0.join("serial");
     let flags = ["--strict", "--rows", "65"];
     let baseline = plan(&serial, &flags)?;
-    let output = planner_output(
-        planner(&run)
-            .env("LD_PRELOAD", &shim)
-            .env("VLEAN_CERTIFICATE_IO_FAULT", "space")
-            .env("VLEAN_CERTIFICATE_IO_MARKERS", &tmp.0)
-            .args(flags),
-    )?;
-    let stderr = std::str::from_utf8(&output.stderr)?;
-    ensure!(output.status.success(), "{stderr}");
-    assert_eq!(
-        stderr
-            .matches("stopped saving planned certificates:")
-            .count(),
-        1
-    );
-    assert!(
-        timing(&output.stderr)?["certificates"]["missing"]
-            .as_u64()
-            .unwrap()
-            > 0
-    );
-    assert_eq!(output.stdout, baseline.stdout);
-    assert_same_plan(&run, &serial)
+    // Saving a recorded certificate fails, or publishing an accepted one.
+    for fault in ["space.recording", "space.bin"] {
+        let run = tmp.0.join(fault);
+        let output = planner_output(
+            planner(&run)
+                .env("LD_PRELOAD", &shim)
+                .env("VLEAN_CERTIFICATE_IO_FAULT", fault)
+                .env("VLEAN_CERTIFICATE_IO_MARKERS", &tmp.0)
+                .args(flags),
+        )?;
+        let stderr = std::str::from_utf8(&output.stderr)?;
+        ensure!(output.status.success(), "{fault}: {stderr}");
+        assert_eq!(
+            stderr
+                .matches("stopped saving planned certificates:")
+                .count(),
+            1
+        );
+        let certificates = &timing(&output.stderr)?["certificates"];
+        assert!(certificates["missing"].as_u64().unwrap() > 0, "{fault}");
+        assert_eq!(certificates["kept"], 0, "{fault}");
+        assert_eq!(fs::read_dir(run.join("certificates"))?.count(), 0);
+        assert_eq!(output.stdout, baseline.stdout);
+        assert_same_plan(&run, &serial)?;
+    }
+    Ok(())
 }
 
 fn publication_storage_failure_preserves_certificates_for_plan_on_disk() -> Result<()> {
@@ -1003,19 +995,23 @@ fn registry_batches_are_reproducible() -> Result<()> {
     Ok(())
 }
 
-fn accepted_recordings_survive_interrupted_publication() -> Result<()> {
+fn interrupted_planning_starts_again() -> Result<()> {
     let tmp = TempDir::new()?;
     let Some(shim) = certificate_io_fixture(&tmp.0)? else {
         return Ok(());
     };
     for rows in ["65", "12"] {
         let run = tmp.0.join(format!("interrupted-{rows}"));
-        fs::create_dir(&run)?;
-        fs::write(
-            run.join("binding.json"),
-            br#"{"fixture":"same export and flags"}"#,
-        )?;
+        let reference = tmp.0.join(format!("reference-{rows}"));
+        for run in [&run, &reference] {
+            fs::create_dir(run)?;
+            fs::write(
+                run.join("binding.json"),
+                br#"{"fixture":"same export and flags"}"#,
+            )?;
+        }
         let flags = ["--strict", "--rows", rows];
+        let attempts = timing(&plan(&reference, &flags)?.stderr)?["attempts"].clone();
         let first = planner_output(
             planner(&run)
                 .env("LD_PRELOAD", &shim)
@@ -1025,32 +1021,35 @@ fn accepted_recordings_survive_interrupted_publication() -> Result<()> {
         )?;
         assert!(!first.status.success());
         assert!(!run.join("plan.json").exists());
-        let events: Vec<serde_json::Value> = std::str::from_utf8(&first.stderr)?
-            .lines()
-            .filter_map(|line| serde_json::from_str(line).ok())
-            .collect();
-        let jobs: Vec<_> = events
-            .iter()
-            .filter(|event| event["event"] == "plan_batch")
-            .map(|event| event["job"].as_str().unwrap())
-            .collect();
-        assert!(jobs.len() > 1);
-        assert!(jobs.iter().all(|job| run.join("jobs").join(job).is_file()));
 
-        let resumed = plan(&run, &flags)?;
-        let timings = timing(&resumed.stderr)?;
-        assert_eq!(timings["attempts"], 0);
-        assert!(timings["cache_hits"].as_u64().unwrap() > 0);
-        let saved: serde_json::Value = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
-        assert_eq!(saved["jobs"]["batches"], serde_json::json!(jobs));
+        // A killed planner can also leave unaccepted and partly written certificates. Earlier
+        // versions kept recordings in a directory.
+        let certificates = run.join("certificates");
+        let key = "0123456789abcdef".repeat(4);
+        for suffix in ["recording", "partial-1-0", "bin", "check"] {
+            fs::write(certificates.join(format!("{key}.{suffix}")), b"unaccepted")?;
+        }
+        let recordings = certificates.join("recordings/0");
+        fs::create_dir_all(&recordings)?;
+        fs::write(recordings.join("0.json"), b"{}")?;
+        let job = run.join("jobs").join(&key);
+        fs::write(&job, b"unpublished")?;
+
+        let again = plan(&run, &flags)?;
+        assert_eq!(timing(&again.stderr)?["attempts"], attempts);
+        assert_same_plan(&run, &reference)?;
+        let saved = vlean_plan::pipeline::read_plan(&run)?;
+        assert!(certificate_bytes(&run, &saved)? == certificate_bytes(&reference, &saved)?);
+        assert!(!certificates.join("recordings").exists() && !job.exists());
+
+        // A certificate belongs to the run configuration that recorded it.
+        let (index, _) = common::ordinary_certificates(&run, &saved)?[0];
+        assert!(!record_certificate(&fixture(), &run, index)?);
         fs::write(
             run.join("binding.json"),
             br#"{"fixture":"different binary"}"#,
         )?;
-        let rebound = plan(&run, &flags)?;
-        let timings = timing(&rebound.stderr)?;
-        assert_eq!(timings["cache_hits"], 0);
-        assert!(timings["attempts"].as_u64().unwrap() > 0);
+        assert!(record_certificate(&fixture(), &run, index)?);
     }
     Ok(())
 }
@@ -1077,8 +1076,8 @@ fn main() -> std::process::ExitCode {
             false,
         ),
         (
-            stringify!(accepted_recordings_survive_interrupted_publication),
-            accepted_recordings_survive_interrupted_publication,
+            stringify!(interrupted_planning_starts_again),
+            interrupted_planning_starts_again,
             false,
         ),
         (
@@ -1087,8 +1086,8 @@ fn main() -> std::process::ExitCode {
             false,
         ),
         (
-            stringify!(refills_are_reused_on_resume),
-            refills_are_reused_on_resume,
+            stringify!(refills_are_reproducible),
+            refills_are_reproducible,
             false,
         ),
         (

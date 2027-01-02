@@ -141,16 +141,10 @@ fn other_key(run: &Path, plan: &Plan) -> Result<Vec<u8>> {
     Ok(p.encode_to_vec()?)
 }
 fn check_failed_replan(run: &Path, binary: &Path, args: &[&Path]) -> Result<()> {
-    // The failed run can leave staged links to certificates. The next plan removes them.
-    let staged = Some(std::ffi::OsStr::new("recording"));
     let certificates = || -> std::io::Result<std::collections::BTreeSet<PathBuf>> {
         fs::read_dir(run.join("certificates"))?
             .map(|entry| entry.map(|entry| entry.path()))
-            .filter(|entry| {
-                entry
-                    .as_ref()
-                    .is_ok_and(|path| path.is_file() && path.extension() != staged)
-            })
+            .filter(|entry| entry.as_ref().is_ok_and(|path| path.is_file()))
             .collect()
     };
     let cached = certificates()?;
@@ -392,11 +386,8 @@ fn check_resume(run: PathBuf) -> Result<()> {
             .filter(|event| event["event"] == "job")
             .collect()
     };
-    let certificate_events = jobs(&prove()?);
-    assert!(!certificate_events
-        .iter()
-        .any(|job| job["stage"] == "certificate"));
 
+    // K repairs the certificates that it needs.
     fs::remove_file(&certificates[0].1)?;
     fs::write(&certificates[1].1, &contents[1][..contents[1].len() / 2])?;
     fs::write(&certificates[2].1, &contents[0])?;
@@ -412,6 +403,12 @@ fn check_resume(run: PathBuf) -> Result<()> {
     for ((_, path), bytes) in certificates.iter().zip(&contents) {
         assert_eq!(fs::read(path)?, *bytes);
     }
+    let cached = jobs(&prove()?);
+    assert!(!cached.iter().any(|job| job["stage"] == "certificate"));
+    assert!(cached
+        .iter()
+        .filter(|job| job["stage"] != "plan")
+        .all(|job| job["created"] == false));
     let m: Manifest = serde_json::from_reader(File::open(run.join("manifest.json"))?)?;
     let readproof = || fs::read(run.join("final.proof"));
     assert!(m.batches.len() >= 3);
@@ -601,23 +598,27 @@ fn check_resume(run: PathBuf) -> Result<()> {
         "{report}"
     );
     let reported = jobs(&report);
-    assert_eq!(fs::read(&certificates[0].1)?, contents[0]);
     let created = reported
         .iter()
         .filter(|v| v["created"] == true)
         .collect::<Vec<_>>();
-    assert_eq!(created.len(), 2);
-    assert_eq!(created[0]["stage"], "certificate");
-    assert_eq!(created[0]["index"], certificates[0].0);
-    assert_eq!(created[1]["stage"], "join");
-    assert_eq!(created[1]["index"], left);
+    assert_eq!(created.len(), 1);
+    assert_eq!(created[0]["stage"], "join");
+    assert_eq!(created[0]["index"], left);
     let kernels = reported
         .iter()
         .filter(|v| v["stage"] == "kernel")
         .collect::<Vec<_>>();
     assert_eq!(kernels.len(), plan.batches.len());
     assert!(kernels.iter().all(|v| v["created"] == false));
+    // A verified K proof does not need its certificate, so neither one was recorded again.
+    assert_eq!(fs::read(&certificates[0].1)?, stale);
     assert_eq!(fs::read(forged)?, contents[0]);
+    assert!(vlean_plan::pipeline::record_certificate(
+        &input,
+        &run,
+        certificates[0].0
+    )?);
     verifier.verify(&export, &policy, &w, &readproof()?, None)?;
 
     let kernel = run

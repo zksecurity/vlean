@@ -19,7 +19,7 @@ use std::{
     },
     time::Instant,
 };
-use vlean_cert::{Certificate, Format};
+use vlean_cert::Certificate;
 use vlean_circuit::{Engine, SC};
 use vlean_hash as h;
 use vlean_hash::F;
@@ -31,8 +31,10 @@ mod jobs;
 mod prove;
 mod stored;
 pub use certificates::CertificateTimings;
-pub(crate) use certificates::{prune as prune_certificates, Candidates};
-pub(crate) use jobs::{archive_cut, check_cut_archive, BatchWriter};
+pub(crate) use certificates::{
+    prune as prune_certificates, prune_unpublished, CertificateCache, StagedCertificate,
+};
+pub(crate) use jobs::{archive_cut, BatchWriter};
 use jobs::{BatchJob, Id, JoinJob, LinkData};
 pub(crate) use prove::Prover;
 pub use stored::{read_plan, StoredPlan};
@@ -88,39 +90,6 @@ pub(crate) fn publish(
     })
 }
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static CERTIFICATE_FILE_SAMPLES: std::cell::RefCell<Option<(PathBuf, Vec<usize>)>>
-        = const { std::cell::RefCell::new(None) };
-}
-
-#[cfg(test)]
-fn sample_certificate_files(dest: &Path) -> Result<()> {
-    fn count(dir: &Path) -> std::io::Result<usize> {
-        let mut files = 0;
-        for entry in fs::read_dir(dir)? {
-            let entry = entry?;
-            if entry.file_type()?.is_dir() {
-                files += count(&entry.path())?;
-            } else {
-                let name = entry.file_name();
-                let name = name.to_string_lossy();
-                files += usize::from(name.ends_with(".bin") || name.contains(".partial-"));
-            }
-        }
-        Ok(files)
-    }
-    if dest.extension().is_some_and(|ext| ext == "bin") {
-        CERTIFICATE_FILE_SAMPLES.with_borrow_mut(|sample| -> std::io::Result<()> {
-            if let Some((dir, counts)) = sample.as_mut().filter(|(dir, _)| dest.starts_with(dir)) {
-                counts.push(count(dir)?);
-            }
-            Ok(())
-        })?;
-    }
-    Ok(())
-}
-
 fn publish_file<T>(dest: &Path, write: impl FnOnce(File) -> Result<T>) -> Result<T> {
     publish_file_to(dest, |file| Ok((dest.to_path_buf(), write(file)?)))
 }
@@ -143,8 +112,6 @@ fn publish_file_to<T>(hint: &Path, write: impl FnOnce(File) -> Result<(PathBuf, 
     };
     let result = (|| {
         let (dest, result) = write(file).wrap_err_with(|| format!("write {hint:?}"))?;
-        #[cfg(test)]
-        sample_certificate_files(&dest)?;
         fs::rename(&tmp, &dest).wrap_err_with(|| format!("publish {dest:?}"))?;
         Ok(result)
     })();
@@ -152,13 +119,6 @@ fn publish_file_to<T>(hint: &Path, write: impl FnOnce(File) -> Result<(PathBuf, 
         let _ = fs::remove_file(tmp);
     }
     result
-}
-pub(crate) fn read_cert(path: &Path) -> Result<Certificate> {
-    Ok(Certificate::read(
-        BufReader::new(vlean_verify::wire::open_input(path)?),
-        Format::Bincode,
-        certificates::CERTIFICATE_LIMIT,
-    )?)
 }
 fn check_cert(job: &BatchJob, c: &Certificate) -> Result<()> {
     let b = vlean_refcheck::check(c)?;
@@ -209,12 +169,6 @@ fn measured_certificate(job: &BatchJob, run: &Path, path: &Path) -> Result<Certi
         "certificate exceeds row budget"
     );
     Ok(cert)
-}
-
-fn note_certificate_check(result: Result<()>) {
-    if let Err(error) = result {
-        eprintln!("cannot save certificate checksum: {error:#}");
-    }
 }
 
 pub(crate) fn proof(vk: &Vk, p: &Path) -> Result<Proof<SC>> {
@@ -586,20 +540,35 @@ pub(crate) fn lock_run(run: &Path) -> Result<File> {
 }
 
 impl StoredPlan {
-    pub(crate) fn check_job_files(&self, run: &Path) -> Result<()> {
-        self.jobs.check(run)?;
+    /// Check the files of a plan saved by an earlier run. `check_descriptors` checks the rest.
+    pub(crate) fn check_inputs(&self, run: &Path) -> Result<()> {
+        self.jobs.check_inputs(run)
+    }
+
+    /// Check every job descriptor against the plan. Each job reads the same bytes again.
+    pub(crate) fn check_descriptors(&self, run: &Path) -> Result<()> {
         ensure!(
             self.jobs.batches.len() == self.batches.len(),
             "batch descriptor count"
         );
-        for (index, (id, info)) in self.jobs.batches.iter().zip(&self.batches).enumerate() {
+        for (index, (b, id)) in self.batches.iter().zip(&self.jobs.batches).enumerate() {
             let descriptor: BatchJob = id.read(run)?;
             ensure!(
                 descriptor.index == index
-                    && descriptor.rows == info.rows
-                    && descriptor.estimate_mib == info.estimate_mib,
-                "batch descriptor cost differs at {index}"
+                    && descriptor.budget.rows == self.budget.rows
+                    && descriptor.budget.memory_mib == self.budget.memory_mib
+                    && descriptor.rows == b.rows
+                    && descriptor.estimate_mib == b.estimate_mib
+                    && descriptor.kernel_shape == b.kernel_shape
+                    && b.kernel_shape.is_none_or(|shape| {
+                        shape.gkr_leaves.is_power_of_two()
+                            && crate::Budget::padded_mib(shape.padded_cells) == b.estimate_mib
+                    }),
+                "invalid batch cost for job {index}"
             );
+        }
+        for id in self.jobs.joins.values() {
+            let _: JoinJob = id.read(run)?;
         }
         Ok(())
     }

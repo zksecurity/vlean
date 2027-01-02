@@ -7,7 +7,7 @@ use crate::{
     Refusal, Selected, Words,
 };
 use eyre::{ensure, eyre, Result, WrapErr};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     path::Path,
@@ -20,19 +20,17 @@ pub struct PlanTimings {
     pub output_write: Duration,
     partition: Duration,
     consume: Duration,
-    cut: Duration,
     assembly: Duration,
     proposed: usize,
     splits: usize,
     cuts: usize,
-    cache_hits: usize,
     attempts: usize,
     /// Singletons recorded again without a row ceiling.
     rerecordings: usize,
     accepted: usize,
     refill_attempts: usize,
     refills: usize,
-    worker: RecordingTimings,
+    recording: RecordingTimings,
     pub certificates: Option<pipeline::CertificateTimings>,
 }
 
@@ -61,48 +59,24 @@ fn measure<T>(elapsed: &mut Duration, work: impl FnOnce() -> T) -> T {
     value
 }
 
-#[derive(Deserialize, Serialize)]
-struct ArchivedPiece {
-    source: String,
-    checked: vlean_refcheck::CheckedBatch,
-    cost: cut::Cost,
-}
-
-impl From<ArchivedPiece> for pieces::CheckedPiece {
-    fn from(piece: ArchivedPiece) -> Self {
-        Self {
-            certificate: None,
-            archive: Some(piece.source),
-            checked: piece.checked,
-            cost: piece.cost,
-        }
-    }
-}
-
-#[derive(Deserialize, Serialize)]
 enum Outcome {
     Recorded {
         imports: Vec<Words>,
         exports: Vec<Words>,
         rows: u64,
         shape: cut::KernelShape,
-        #[serde(default)]
         extended_recording: bool,
+        certificate: Option<pipeline::StagedCertificate>,
     },
     Cut {
         imports: Vec<Words>,
         work: Work,
-        pieces: Vec<ArchivedPiece>,
+        pieces: Vec<pieces::CheckedPiece>,
     },
     Budget(String),
     Refused(String),
     Retry(String),
     Escalate,
-}
-
-struct Reply {
-    cached: bool,
-    outcome: Outcome,
 }
 
 // Estimate reuse per unit. Most of the work in short declarations is
@@ -201,12 +175,13 @@ impl Attempt {
     }
 }
 
-fn archive_cut(
+/// Cut a unit, and archive the pieces in `run` if there is one.
+fn cut_unit(
     src: &mut Source,
     unit: &Unit,
     prepared: Result<cut_jobs::PreparedCut>,
     budget: Budget,
-    run: &Path,
+    run: Option<&Path>,
     timings: &mut RecordingTimings,
 ) -> Result<Outcome> {
     let prepared = match prepared {
@@ -224,7 +199,7 @@ fn archive_cut(
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
         .unwrap_or(spool_rows);
-    let scratch = (work.rows >= spool_rows).then_some(run);
+    let scratch = run.filter(|_| work.rows >= spool_rows);
     let pieces = measure(&mut timings.cut, || {
         prepared.split(src, unit, budget, scratch)
     });
@@ -239,8 +214,12 @@ fn archive_cut(
         pieces
             .into_iter()
             .map(|piece| {
-                Ok(ArchivedPiece {
-                    source: pipeline::archive_cut(run, &piece.certificate)?,
+                let archive = run
+                    .map(|run| pipeline::archive_cut(run, &piece.certificate))
+                    .transpose()?;
+                Ok(pieces::CheckedPiece {
+                    certificate: archive.is_none().then_some(piece.certificate),
+                    archive,
                     checked: piece.checked,
                     cost: piece.cost,
                 })
@@ -261,12 +240,12 @@ fn record(
     indices: &[usize],
     budget: Budget,
     selection: &Selection,
-    cache: Option<&pipeline::Candidates>,
+    cache: Option<&pipeline::CertificateCache>,
     run_dir: Option<&Path>,
     units: &[Unit],
     attempt: Attempt,
     timings: &mut RecordingTimings,
-) -> Result<Reply> {
+) -> Result<Outcome> {
     record_with_replay(
         src,
         indices,
@@ -287,191 +266,151 @@ fn record_with_replay(
     indices: &[usize],
     budget: Budget,
     selection: &Selection,
-    cache: Option<&pipeline::Candidates>,
+    cache: Option<&pipeline::CertificateCache>,
     run_dir: Option<&Path>,
     units: &[Unit],
     attempt: Attempt,
     timings: &mut RecordingTimings,
     replay: impl FnOnce(&vlean_cert::Certificate) -> Result<vlean_refcheck::CheckedBatch>,
-) -> Result<Reply> {
+) -> Result<Outcome> {
     let cap = recording_cap(indices, budget, selection);
-    if let Some(cache) = cache {
-        if let Some(outcome) = cache.read_recording(indices, cap, budget.rows)? {
-            let valid = match &outcome {
-                Outcome::Escalate => false,
-                Outcome::Cut { pieces, .. } => run_dir.is_some_and(|run| {
-                    pieces
-                        .iter()
-                        .all(|piece| pipeline::check_cut_archive(run, &piece.source).is_ok())
-                }),
-                _ => true,
-            };
-            if valid {
-                return Ok(Reply {
-                    cached: true,
-                    outcome,
-                });
-            }
-        }
-    }
-    let cut_job = match (indices, run_dir) {
-        ([i], Some(run)) if cut_jobs::may_split(&units[*i], src) => Some((&units[*i], run)),
+    let cut = match indices {
+        [i] if cut_jobs::may_split(&units[*i], src) => Some(&units[*i]),
         _ => None,
     };
-    let mut certificate_key = None;
-    let run = || -> Result<Outcome> {
-        let emitted = measure(&mut timings.record, || {
-            src.emit_recording(
-                indices,
-                if indices.len() != 1 || selection.record_rows.is_some() {
-                    Some(cap)
-                } else {
-                    attempt.emission_limit(cap)
-                },
-            )
-        });
-        let cert = match emitted {
-            Ok(cert) => cert,
-            Err(error) if error.is::<BudgetLimit>() => {
-                if let [i] = indices {
-                    if selection.record_rows.is_some() {
-                        return Ok(Outcome::Refused(format!(
-                            "certificate: whole derivation of {} exceeded the --record-rows limit of {cap} live rule rows",
-                            units[*i].entries[0].name
-                        )));
-                    }
-                    return Ok(Outcome::Escalate);
-                }
-                return Ok(Outcome::Budget(format!("{error:#}")));
-            }
-            Err(error) if src.registry.is_some() => {
-                return Err(error).wrap_err("assembling the recorded graph");
-            }
-            Err(error) => {
-                let mut native = None;
-                for &i in indices {
-                    native = src.native_refusal(i)?;
-                    if native.is_some() {
-                        break;
-                    }
-                }
-                let refusal = native
-                    .or_else(|| {
-                        error
-                            .is::<super::UncoveredDeclaration>()
-                            .then(|| format!("{error:#}"))
-                    })
-                    .or_else(|| {
-                        error
-                            .downcast_ref::<vlean_trace::tc::KernelError>()
-                            .filter(|e| e.refusal().uncovered())
-                            .map(|_| format!("uncovered: theorem-unfolding: {error:#}"))
-                    });
-                return match refusal {
-                    Some(reason) if indices.len() > 1 => Ok(Outcome::Retry(reason)),
-                    Some(reason) => Ok(Outcome::Refused(reason)),
-                    None => Err(error)
-                        .wrap_err_with(|| format!("recording batch starting at {}", indices[0])),
-                };
-            }
-        };
-        timings.recorded_rows += cert.rules.len() as u64;
-        if attempt.extended {
-            src.recorder.release_scratch();
-            cut::trim_heap();
-        }
-        let checked = match measure(&mut timings.replay, || replay(&cert)) {
-            Ok(checked) => checked,
-            Err(error) if indices.len() == 1 && src.registry.is_none() => {
-                return Ok(Outcome::Refused(format!(
-                    "replay-reject: reference-check: {error:#}"
-                )));
-            }
-            Err(error) => {
-                return Err(error).wrap_err("reference-check failed for the recorded batch")
-            }
-        };
-        let imports: Vec<_> = checked.imports.iter().map(core).collect();
-        let exports: Vec<_> = checked.exports.iter().map(core).collect();
-        src.check_exports(indices, exports.iter().copied())?;
-        let rows = cert.rules.len() as u64;
-        if rows > budget.rows {
-            if let Some((unit, run)) = cut_job {
-                let prepared = Ok(cut_jobs::PreparedCut::from_checked(cert, checked));
-                return archive_cut(src, unit, prepared, budget, run, timings);
-            }
+    let emitted = measure(&mut timings.record, || {
+        src.emit_recording(
+            indices,
+            if indices.len() != 1 || selection.record_rows.is_some() {
+                Some(cap)
+            } else {
+                attempt.emission_limit(cap)
+            },
+        )
+    });
+    let cert = match emitted {
+        Ok(cert) => cert,
+        Err(error) if error.is::<BudgetLimit>() => {
             if let [i] = indices {
-                if !cut_jobs::may_split(&units[*i], src) {
-                    // A unit that cannot be cut is refused whole: measure its K shape so the
-                    // refusal states everything it needs, or that no budget can prove it.
-                    drop(checked);
-                    let shape = measure(&mut timings.measure, || src.costs().shape_owned(cert))?;
-                    return Ok(Outcome::Budget(whole_unit_refusal(
-                        &units[*i], rows, shape, budget,
+                if selection.record_rows.is_some() {
+                    return Ok(Outcome::Refused(format!(
+                        "certificate: whole derivation of {} exceeded the --record-rows limit of {cap} live rule rows",
+                        units[*i].entries[0].name
                     )));
                 }
-            }
-            return Ok(Outcome::Budget(format!(
-                "certificate needs {rows} rows within a {}-row budget",
-                budget.rows
-            )));
-        }
-        drop(checked);
-
-        // Write before measuring so the trace builder can take the certificate
-        // by value and avoid a full witness clone.
-        let key = pipeline::certificate_key(imports.iter().copied(), exports.iter().copied())?;
-        measure(&mut timings.write, || {
-            if let Some(cache) = cache {
-                cache.write_at(&cache.recording(indices, cap), &key, &cert);
-            }
-        });
-        let shape = measure(&mut timings.measure, || src.costs().shape_owned(cert))?;
-        if let Err(error) = budget.check_shape(shape) {
-            if let Some((unit, run)) = cut_job {
-                let staged =
-                    cache.map(|cache| cache.recording(indices, cap).join(format!("{key}.bin")));
-                let prepared = if let Some(cert) = staged
-                    .as_deref()
-                    .and_then(|path| pipeline::read_cert(path).ok())
-                {
-                    cut_jobs::PreparedCut::from_certificate(src, unit, cert)
-                } else {
-                    cut_jobs::PreparedCut::record(src, unit, attempt.emission_limit(cap))
-                };
-                return archive_cut(src, unit, prepared, budget, run, timings);
-            }
-            if let [i] = indices {
-                if !cut_jobs::may_split(&units[*i], src) {
-                    return Ok(Outcome::Budget(whole_unit_refusal(
-                        &units[*i], rows, shape, budget,
-                    )));
-                }
+                return Ok(Outcome::Escalate);
             }
             return Ok(Outcome::Budget(format!("{error:#}")));
         }
-        certificate_key = Some(key);
-        Ok(Outcome::Recorded {
-            imports,
-            exports,
-            rows,
-            shape,
-            extended_recording: attempt.needs_extended_repair(),
-        })
+        Err(error) if src.registry.is_some() => {
+            return Err(error).wrap_err("assembling the recorded graph");
+        }
+        Err(error) => {
+            let mut native = None;
+            for &i in indices {
+                native = src.native_refusal(i)?;
+                if native.is_some() {
+                    break;
+                }
+            }
+            let refusal = native
+                .or_else(|| {
+                    error
+                        .is::<super::UncoveredDeclaration>()
+                        .then(|| format!("{error:#}"))
+                })
+                .or_else(|| {
+                    error
+                        .downcast_ref::<vlean_trace::tc::KernelError>()
+                        .filter(|e| e.refusal().uncovered())
+                        .map(|_| format!("uncovered: theorem-unfolding: {error:#}"))
+                });
+            return match refusal {
+                Some(reason) if indices.len() > 1 => Ok(Outcome::Retry(reason)),
+                Some(reason) => Ok(Outcome::Refused(reason)),
+                None => Err(error)
+                    .wrap_err_with(|| format!("recording batch starting at {}", indices[0])),
+            };
+        }
     };
-    let outcome = run()?;
-    if let Some(cache) = cache.filter(|_| !matches!(outcome, Outcome::Escalate)) {
-        cache.remember_recording(indices, cap, certificate_key.as_deref(), &outcome);
+    timings.recorded_rows += cert.rules.len() as u64;
+    if attempt.extended {
+        src.recorder.release_scratch();
+        cut::trim_heap();
     }
-    Ok(Reply {
-        cached: false,
-        outcome,
+    let checked = match measure(&mut timings.replay, || replay(&cert)) {
+        Ok(checked) => checked,
+        Err(error) if indices.len() == 1 && src.registry.is_none() => {
+            return Ok(Outcome::Refused(format!(
+                "replay-reject: reference-check: {error:#}"
+            )));
+        }
+        Err(error) => return Err(error).wrap_err("reference-check failed for the recorded batch"),
+    };
+    let imports: Vec<_> = checked.imports.iter().map(core).collect();
+    let exports: Vec<_> = checked.exports.iter().map(core).collect();
+    src.check_exports(indices, exports.iter().copied())?;
+    let rows = cert.rules.len() as u64;
+    if rows > budget.rows {
+        if let Some(unit) = cut {
+            let prepared = Ok(cut_jobs::PreparedCut::from_checked(cert, checked));
+            return cut_unit(src, unit, prepared, budget, run_dir, timings);
+        }
+        if let [i] = indices {
+            // A unit that cannot be cut is refused whole: measure its K shape so the
+            // refusal states everything it needs, or that no budget can prove it.
+            drop(checked);
+            let shape = measure(&mut timings.measure, || src.costs().shape_owned(cert))?;
+            return Ok(Outcome::Budget(whole_unit_refusal(
+                &units[*i], rows, shape, budget,
+            )));
+        }
+        return Ok(Outcome::Budget(format!(
+            "certificate needs {rows} rows within a {}-row budget",
+            budget.rows
+        )));
+    }
+    drop(checked);
+
+    // Write before measuring so the trace builder can take the certificate
+    // by value and avoid a full witness clone.
+    let certificate = if let Some(cache) = cache {
+        let key = pipeline::certificate_key(imports.iter().copied(), exports.iter().copied())?;
+        measure(&mut timings.write, || cache.stage(&key, &cert))
+    } else {
+        None
+    };
+    let shape = measure(&mut timings.measure, || src.costs().shape_owned(cert))?;
+    if let Err(error) = budget.check_shape(shape) {
+        if let Some(unit) = cut {
+            let saved = certificate.and_then(|staged| staged.read().ok());
+            let prepared = if let Some(cert) = saved {
+                cut_jobs::PreparedCut::from_certificate(src, unit, cert)
+            } else {
+                cut_jobs::PreparedCut::record(src, unit, attempt.emission_limit(cap))
+            };
+            return cut_unit(src, unit, prepared, budget, run_dir, timings);
+        }
+        if let [i] = indices {
+            return Ok(Outcome::Budget(whole_unit_refusal(
+                &units[*i], rows, shape, budget,
+            )));
+        }
+        return Ok(Outcome::Budget(format!("{error:#}")));
+    }
+    Ok(Outcome::Recorded {
+        imports,
+        exports,
+        rows,
+        shape,
+        extended_recording: attempt.needs_extended_repair(),
+        certificate,
     })
 }
 
 struct Recorder<'a> {
     src: Source,
-    cache: Option<&'a pipeline::Candidates>,
+    cache: Option<&'a pipeline::CertificateCache>,
     run_dir: Option<&'a Path>,
     units: &'a [Unit],
     budget: Budget,
@@ -484,21 +423,17 @@ impl Recorder<'_> {
     /// Record exactly these units. A singleton that reaches the default row
     /// probe is recorded again without a ceiling.
     fn record(&mut self, indices: &[usize], timings: &mut PlanTimings) -> Result<Outcome> {
-        let mut reply = self.attempt(indices, false, timings)?;
-        if matches!(reply.outcome, Outcome::Escalate) {
+        timings.attempts += 1;
+        let outcome = self.attempt(indices, false, timings)?;
+        if matches!(outcome, Outcome::Escalate) {
             timings.rerecordings += 1;
             eprintln!(
                 "{}",
                 serde_json::json!({"event": "plan_extension", "unit": indices[0]})
             );
-            reply = self.attempt(indices, true, timings)?;
+            return self.attempt(indices, true, timings);
         }
-        if reply.cached {
-            timings.cache_hits += 1;
-        } else {
-            timings.attempts += 1;
-        }
-        Ok(reply.outcome)
+        Ok(outcome)
     }
 
     fn attempt(
@@ -506,8 +441,8 @@ impl Recorder<'_> {
         indices: &[usize],
         extended: bool,
         timings: &mut PlanTimings,
-    ) -> Result<Reply> {
-        let reply = self.pool.install(|| {
+    ) -> Result<Outcome> {
+        let outcome = self.pool.install(|| {
             record(
                 &mut self.src,
                 indices,
@@ -517,19 +452,12 @@ impl Recorder<'_> {
                 self.run_dir,
                 self.units,
                 Attempt::new(extended),
-                &mut timings.worker,
+                &mut timings.recording,
             )
         });
-        // Freed certificates and traces must release their pages between
-        // recordings in the shared planning memory scope.
+        // Freed certificates and traces must release their pages between recordings.
         cut::trim_heap();
-        reply
-    }
-
-    fn discard(&self, indices: &[usize]) {
-        if let Some(cache) = self.cache {
-            cache.discard_recording(indices, recording_cap(indices, self.budget, self.selection));
-        }
+        outcome
     }
 }
 
@@ -593,6 +521,7 @@ struct Recorded {
     rows: u64,
     shape: cut::KernelShape,
     extended_recording: bool,
+    certificate: Option<pipeline::StagedCertificate>,
 }
 
 impl Recorded {
@@ -620,7 +549,7 @@ impl Recorded {
     }
 
     fn keeps_stack_class(&self, next: &Self, rows: u64, padded: u64) -> bool {
-        // Avoid turning two compact workers into a single large-stack worker.
+        // Avoid turning two compact batches into a single large-stack one.
         // These bands depend on the recorded input, never on the machine.
         !Self::large_stack(rows, padded)
             || Self::large_stack(self.rows, self.shape.padded_cells)
@@ -826,14 +755,8 @@ impl<'a> Consumer<'a> {
         batch: Recorded,
         timings: &mut PlanTimings,
     ) -> Result<()> {
-        let key =
-            pipeline::certificate_key(batch.imports.iter().copied(), self.outputs(&batch.indices))?;
-        if let Some(cache) = recorder.cache {
-            cache.accept_recording(
-                &batch.indices,
-                recording_cap(&batch.indices, recorder.budget, recorder.selection),
-                &key,
-            );
+        if let Some((cache, certificate)) = recorder.cache.zip(batch.certificate) {
+            cache.accept(certificate);
         }
         self.append(
             batch.indices,
@@ -896,6 +819,7 @@ impl<'a> Consumer<'a> {
                         rows,
                         shape,
                         extended_recording: false,
+                        certificate,
                     } => {
                         let padded = shape.padded_cells;
                         ensure!(
@@ -913,14 +837,6 @@ impl<'a> Consumer<'a> {
                             && held.keeps_stack_class(&next, rows, padded)
                             && self.missing_import(&imports)?.is_none()
                         {
-                            if let Some(cache) = recorder.cache {
-                                for indices in [&held.indices, &next.indices] {
-                                    cache.retire_refill_input(
-                                        indices,
-                                        recording_cap(indices, budget, recorder.selection),
-                                    );
-                                }
-                            }
                             self.commit(&next.indices);
                             committed = true;
                             next = Recorded {
@@ -929,6 +845,7 @@ impl<'a> Consumer<'a> {
                                 rows,
                                 shape,
                                 extended_recording: false,
+                                certificate,
                             };
                             timings.refills += 1;
                         }
@@ -939,7 +856,6 @@ impl<'a> Consumer<'a> {
                     }
                 }
                 if !committed {
-                    recorder.discard(&combined);
                     self.unfit.insert(combined);
                 }
             }
@@ -982,7 +898,6 @@ impl<'a> Consumer<'a> {
             let outcome = recorder
                 .record(&group, timings)
                 .wrap_err_with(|| format!("recording batch starting at {}", group[0]))?;
-            let mut budget_error = false;
             let mut postpone = false;
             let refusal = match outcome {
                 Outcome::Escalate => eyre::bail!("missing recording result"),
@@ -992,6 +907,7 @@ impl<'a> Consumer<'a> {
                     rows,
                     shape,
                     extended_recording,
+                    certificate,
                 } => {
                     let start = Instant::now();
                     let expected = self.outputs(&group);
@@ -1000,23 +916,12 @@ impl<'a> Consumer<'a> {
                         rows <= recorder.budget.rows,
                         "batch recorder exceeded row budget"
                     );
-                    // A recording from before the shape check (or the interaction bound) was
-                    // introduced may not meet it: refuse it, or cut it, like a recorder refusal.
-                    if let Err(error) = recorder.budget.check_shape(shape) {
+                    recorder
+                        .budget
+                        .check_shape(shape)
+                        .wrap_err("batch recorder exceeded the K budget")?;
+                    if let Some(reason) = self.missing_import(&imports)? {
                         self.flush(recorder, timings)?;
-                        if group.len() > 1 {
-                            self.unfit.insert(group.clone());
-                        }
-                        budget_error = true;
-                        match group.as_slice() {
-                            [i] if !cut_jobs::may_split(&self.units[*i], &recorder.src) => {
-                                whole_unit_refusal(&self.units[*i], rows, shape, recorder.budget)
-                            }
-                            _ => format!("{error:#}"),
-                        }
-                    } else if let Some(reason) = self.missing_import(&imports)? {
-                        self.flush(recorder, timings)?;
-                        recorder.discard(&group);
                         postpone = imports.iter().any(|core| self.outstanding(core));
                         reason
                     } else {
@@ -1029,6 +934,7 @@ impl<'a> Consumer<'a> {
                                 rows,
                                 shape,
                                 extended_recording,
+                                certificate,
                             },
                             timings,
                         )?;
@@ -1070,26 +976,12 @@ impl<'a> Consumer<'a> {
                         postpone = imports.iter().any(|core| self.outstanding(core));
                         reason
                     } else {
-                        self.accept(
-                            group,
-                            imports,
-                            work.rows,
-                            work.mib(),
-                            Some(pieces.into_iter().map(Into::into).collect()),
-                        )?;
+                        self.accept(group, imports, work.rows, work.mib(), Some(pieces))?;
                         timings.cuts += 1;
                         continue;
                     }
                 }
-                Outcome::Budget(reason) => {
-                    self.flush(recorder, timings)?;
-                    if group.len() > 1 {
-                        self.unfit.insert(group.clone());
-                    }
-                    budget_error = true;
-                    reason
-                }
-                Outcome::Refused(reason) | Outcome::Retry(reason) => {
+                Outcome::Budget(reason) | Outcome::Refused(reason) | Outcome::Retry(reason) => {
                     self.flush(recorder, timings)?;
                     if group.len() > 1 {
                         self.unfit.insert(group.clone());
@@ -1108,48 +1000,6 @@ impl<'a> Consumer<'a> {
                 self.postponed.insert(index);
                 continue;
             }
-            let unit = &self.units[index];
-            let refusal = if budget_error && cut_jobs::may_split(unit, &recorder.src) {
-                let start = Instant::now();
-                let result = recorder.pool.install(|| {
-                    let prepared = cut_jobs::PreparedCut::record(
-                        &mut recorder.src,
-                        unit,
-                        self.selection.record_rows,
-                    )?;
-                    if let Some(reason) = self.missing_import(&prepared.boundary.0)? {
-                        return Err(eyre::Report::from(super::UncoveredDeclaration(reason)));
-                    }
-                    let boundary = prepared.boundary.clone();
-                    let pieces = prepared.split(&mut recorder.src, unit, recorder.budget, None)?;
-                    Ok((boundary, pieces))
-                });
-                timings.cut += start.elapsed();
-                match result {
-                    Ok(((imports, work), pieces)) => {
-                        self.accept(
-                            group,
-                            imports,
-                            work.rows,
-                            work.mib(),
-                            Some(pieces.into_iter().map(Into::into).collect()),
-                        )?;
-                        timings.cuts += 1;
-                        continue;
-                    }
-                    Err(error)
-                        if error.is::<BudgetLimit>()
-                            || error.is::<super::UncoveredDeclaration>() =>
-                    {
-                        format!("certificate: {error:#}")
-                    }
-                    Err(error) => {
-                        return Err(error).wrap_err_with(|| format!("cut {}", unit.entries[0].name))
-                    }
-                }
-            } else {
-                refusal
-            };
             self.reject(index, refusal);
         }
         Ok(())
@@ -1192,7 +1042,7 @@ pub(super) fn plan(
     mode: Mode,
     base: Option<&Manifest>,
     selection: &Selection,
-    storage: Option<(&Path, &pipeline::Candidates)>,
+    storage: Option<(&Path, &pipeline::CertificateCache)>,
 ) -> Result<(Plan, PlanTimings, Option<pipeline::BatchWriter>)> {
     budget.validate()?;
     let cache = storage.map(|(_, cache)| cache);
@@ -1461,7 +1311,7 @@ mod record_tests {
             )
         };
         assert!(matches!(
-            attempt(&mut source, &selection, probe)?.outcome,
+            attempt(&mut source, &selection, probe)?,
             Outcome::Escalate
         ));
         let whole = attempt(
@@ -1472,7 +1322,7 @@ mod record_tests {
                 ..probe
             },
         )?;
-        let Outcome::Recorded { rows, .. } = whole.outcome else {
+        let Outcome::Recorded { rows, .. } = whole else {
             panic!("a live cap must not force a cut");
         };
         let repaired = source.emit_recording(&[2], None)?;
@@ -1481,7 +1331,7 @@ mod record_tests {
             record_rows: Some(1),
             ..Selection::default()
         };
-        assert!(matches!(attempt(&mut source, &explicit, probe)?.outcome,
+        assert!(matches!(attempt(&mut source, &explicit, probe)?,
             Outcome::Refused(reason) if reason.contains("--record-rows limit of 1 live rule rows")
         ));
         Ok(())
@@ -1584,7 +1434,7 @@ mod record_tests {
             },
             &mut RecordingTimings::default(),
         )?;
-        let Outcome::Budget(reason) = reply.outcome else {
+        let Outcome::Budget(reason) = reply else {
             panic!("an over-budget nested block must be refused");
         };
         assert!(
@@ -1608,43 +1458,39 @@ mod record_tests {
             memory_mib: 10_240,
         };
         let selection = Selection::default();
-        let attempt = |source: &mut Source, cache: &pipeline::Candidates, attempt| {
+        let attempt = |source: &mut Source, attempt| {
             record(
                 source,
                 &[2],
                 budget,
                 &selection,
-                Some(cache),
+                None,
                 Some(&dir),
                 &units,
                 attempt,
                 &mut RecordingTimings::default(),
             )
         };
-        let cache = pipeline::Candidates::new(&dir)?;
         let probe = Attempt {
             probe_rows: Some(1),
             ..Attempt::default()
         };
-        assert!(matches!(
-            attempt(&mut source, &cache, probe)?.outcome,
-            Outcome::Escalate
-        ));
-        let cap = recording_cap(&[2], budget, &selection);
-        assert!(cache
-            .read_recording::<Outcome>(&[2], cap, budget.rows)?
-            .is_none());
+        assert!(matches!(attempt(&mut source, probe)?, Outcome::Escalate));
         let reply = attempt(
             &mut source,
-            &cache,
             Attempt {
                 extended: true,
                 ..probe
             },
         )?;
-        assert!(matches!(reply.outcome, Outcome::Cut { pieces, .. } if pieces.len() > 1));
-        let resumed = attempt(&mut source, &cache, probe)?;
-        assert!(resumed.cached && matches!(resumed.outcome, Outcome::Cut { .. }));
+        let Outcome::Cut { pieces, .. } = reply else {
+            panic!("an extended recording over the row budget must be cut");
+        };
+        assert!(pieces.len() > 1);
+        for piece in &pieces {
+            let archive = piece.archive.as_ref().expect("archived piece");
+            assert!(piece.certificate.is_none() && dir.join("jobs").join(archive).is_file());
+        }
         std::fs::remove_dir_all(&dir)?;
         Ok(())
     }
@@ -1703,7 +1549,7 @@ mod record_tests {
             );
             if selected.len() == 1 {
                 assert!(matches!(
-                    result?.outcome,
+                    result?,
                     Outcome::Refused(reason)
                         if reason == "replay-reject: reference-check: injected replay invariant failure"
                 ));

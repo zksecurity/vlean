@@ -1,6 +1,6 @@
 //! Prove and verify the unsplit K trace of one recorded certificate.
 //!
-//! `census_prove CERT` mirrors the `kernel` worker of `vlean prove`: the
+//! `census_prove CERT` mirrors the K proof of `vlean prove`: the
 //! production key (`app_params_with_100_bits_security(24)`), trace generation,
 //! moving the certificate and traces into the prover. It skips the planner's memory
 //! preflight so that a trace above the 10,240 MiB budget can be measured in a
