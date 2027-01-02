@@ -2,7 +2,7 @@
 //! Builds and replays every proposed certificate. Nothing is proved.
 use eyre::{ensure, Result};
 use std::{fs, path::Path};
-use vlean_plan::{plan_selected_in, Budget, Coverage, Mode, Selection, WorkerLimit};
+use vlean_plan::{plan_selected_in, Budget, Coverage, Mode, Selection};
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -20,20 +20,15 @@ fn main() -> Result<()> {
         registry: args.get(4).map(Into::into),
         ..Default::default()
     };
-    // No thread has started yet, as required for forking the recorders.
-    let (plan, timings) = unsafe {
-        plan_selected_in(
-            Path::new(&args[0]),
-            run,
-            &Coverage::default(),
-            budget,
-            Mode::Strict,
-            None,
-            &selection,
-            Some(WorkerLimit::from_env()?),
-        )?
-    };
-    timings.report_to_stderr();
+    let (plan, _) = plan_selected_in(
+        Path::new(&args[0]),
+        run,
+        &Coverage::default(),
+        budget,
+        Mode::Strict,
+        None,
+        &selection,
+    )?;
     let sum = |f: fn(&vlean_plan::Batch) -> u64| plan.batches.iter().map(f).sum::<u64>();
     println!(
         "{}",

@@ -7,7 +7,6 @@ use std::{
     path::{Path, PathBuf},
     process::ExitCode,
 };
-use vlean_plan::WorkerLimit;
 use vlean_verify::wire::{self, Hex, Options};
 
 #[derive(Parser)]
@@ -26,10 +25,10 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
-    /// Prove the new declarations in a Lean kernel export.
+    /// Prove the new declarations in a recorded graph or Lean export.
     ///
-    /// Recording and proving require Linux systemd memory scopes. Exit 0 on publication, 1 on refusal or failure, 2 for bad invocation or an unavailable input.
-    #[command(after_help = "Example: vlean prove PhaseA.ndjson -o phase.vlean")]
+    /// Exit 0 on publication, 1 on refusal or failure, 2 for bad invocation or an unavailable input.
+    #[command(after_help = "Example: vlean prove PhaseA.vreg -o phase.vlean")]
     Prove {
         #[command(flatten)]
         planning: Planning,
@@ -42,8 +41,8 @@ enum Command {
     },
     /// Preview coverage, exclusions and proof batches.
     ///
-    /// Planning uses Linux systemd memory scopes. Exit 0 for a completed report, 1 on failure, 2 for bad invocation or an unavailable input.
-    #[command(after_help = "Example: vlean plan PhaseA.ndjson")]
+    /// Exit 0 for a completed report, 1 on failure, 2 for bad invocation or an unavailable input.
+    #[command(after_help = "Example: vlean plan PhaseA.vreg")]
     Plan(Planning),
     /// Inspect the paths, roots, sizes and declaration names of an accumulator tree.
     ///
@@ -71,7 +70,7 @@ For Init, run these commands from the VLean repository root.
     Inspect(rearrange::Inspect),
     /// Rebuild an accumulator using subtrees from its original layout.
     ///
-    /// The initial proof obligations stay unchanged. A dry run checks the layout and the item and path limits without authenticating the proof. Publishing requires Linux systemd memory scopes and at least one declaration. Exit 0 on success, 1 on failure, 2 on bad invocation or startup failure.
+    /// The initial proof obligations stay unchanged. A dry run checks the layout and the item and path limits without authenticating the proof. Publishing requires at least one declaration. Exit 0 on success, 1 on failure, 2 on bad invocation or startup failure.
     #[command(after_long_help = include_str!("rearrange-help.txt"))]
     Rearrange(rearrange::Rearrange),
     /// Compose two adjacent publications into one proof.
@@ -188,24 +187,13 @@ For Init, run these commands from the VLean repository root.
         #[arg(long, value_name = "FILE")]
         challenge_from_export: Option<PathBuf>,
     },
-    #[command(hide = true)]
-    Worker {
-        #[arg(long)]
-        memory_mib: Option<u64>,
-        #[arg(long)]
-        job: Vec<String>,
-        input: PathBuf,
-        run: PathBuf,
-        stage: String,
-        index: usize,
-    },
 }
 #[derive(clap::Args)]
 struct Planning {
-    /// Lean kernel export to inventory.
-    #[arg(value_name = "EXPORT")]
-    export: PathBuf,
-    /// Pack and assemble proofs from a derivation graph recorded from this exact export.
+    /// Standalone graph from vlean-record --standalone, or Lean NDJSON export to record first.
+    #[arg(value_name = "INPUT")]
+    input: PathBuf,
+    /// With an NDJSON input, reuse a graph recorded from that exact export.
     #[arg(long, value_name = "FILE.vreg")]
     registry: Option<PathBuf>,
     /// Trusted initial publication or declaration list (default empty).
@@ -220,16 +208,16 @@ struct Planning {
     /// Optional per-unit live recording row limit. Larger units are excluded.
     #[arg(long, value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
     record_rows: Option<u64>,
-    /// Memory limit and plan fit for K workers in MiB.
+    /// Estimated memory of one K proof in MiB. Planning and the check before each K proof use it. It does not limit the process.
     #[arg(long,default_value_t=10240,value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
     memory_mib: u64,
-    /// Locked directory created beside the export by default (EXPORT.work). A clean plan pins its target root in after.vlist.
+    /// Locked directory created beside the input by default (INPUT.work). A clean plan pins its target root in after.vlist.
     #[arg(long, value_name = "DIR")]
     work_dir: Option<PathBuf>,
 }
 impl Planning {
     fn inputs(&self) -> impl Iterator<Item = &PathBuf> + Clone {
-        std::iter::once(&self.export)
+        std::iter::once(&self.input)
             .chain(&self.registry)
             .chain(&self.initial)
             .chain(&self.base)
@@ -243,29 +231,8 @@ fn inputs<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
 }
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    if matches!(cli.command, Command::Plan(_) | Command::Prove { .. }) {
-        if let Err(e) = WorkerLimit::from_env() {
-            eprintln!("error: {e:#}");
-            return 2.into();
-        }
-    }
     let json = cli.json;
     let comparator = matches!(cli.command, Command::Comparator { .. });
-    let worker = matches!(cli.command, Command::Worker { .. });
-    if worker {
-        if let Err(e) = vlean_plan::pipeline::attach_worker() {
-            eprintln!("error: {e:#}");
-            return 2.into();
-        }
-        match vlean_plan::pipeline::supervise_worker() {
-            Ok(Some(code)) => return code.into(),
-            Ok(None) => {}
-            Err(error) => {
-                eprintln!("worker supervisor: {error:#}");
-                return 1.into();
-            }
-        }
-    }
     let (prereq, verify) = match &cli.command {
         Command::Inspect(args) => (args.check_inputs(), false),
         Command::Rearrange(args) => (args.check_inputs(), false),
@@ -304,7 +271,6 @@ fn main() -> ExitCode {
             inputs([claim, config].into_iter().chain(challenge_from_export)),
             false,
         ),
-        Command::Worker { .. } => (Ok(()), false),
         Command::Hash { .. } => (Ok(()), false),
         Command::Open {
             publication,
@@ -342,44 +308,29 @@ fn main() -> ExitCode {
         return 2.into();
     }
     // Prover and recorder code still walks kernel terms recursively.
-    let workers = match &cli.command {
-        Command::Worker { stage, .. } if matches!(stage.as_str(), "plan" | "recover-plan") => {
-            WorkerLimit::from_env()
-                .map(|limit| Some(limit).filter(|limit| limit.supervisor_stack_is_usable()))
-        }
-        _ => Ok(None),
+    let result = if matches!(
+        cli.command,
+        Command::Hash { .. }
+            | Command::Comparator { .. }
+            | Command::Verify { .. }
+            | Command::Open { .. }
+    ) {
+        run(cli)
+    } else {
+        std::thread::Builder::new()
+            .stack_size(128 << 20)
+            .spawn(move || run(cli))
+            .wrap_err(vlean_cli::StartupError)
+            .and_then(|thread| {
+                thread
+                    .join()
+                    .map_err(|_| eyre::eyre!("command thread failed"))?
+            })
     };
-    let result = workers.and_then(|workers| {
-        if workers.is_some() {
-            // This scoped process is still on its original OS thread.
-            std::panic::catch_unwind(|| run(cli, workers))
-                .map_err(|_| eyre::eyre!("command thread failed"))?
-        } else if matches!(
-            cli.command,
-            Command::Hash { .. }
-                | Command::Comparator { .. }
-                | Command::Verify { .. }
-                | Command::Open { .. }
-        ) {
-            run(cli, None)
-        } else {
-            std::thread::Builder::new()
-                .stack_size(128 << 20)
-                .spawn(move || run(cli, None))
-                .wrap_err(vlean_cli::StartupError)
-                .and_then(|thread| {
-                    thread
-                        .join()
-                        .map_err(|_| eyre::eyre!("command thread failed"))?
-                })
-        }
-    });
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            let startup = e.is::<wire::OutputConflict>()
-                || e.is::<vlean_cli::StartupError>()
-                || e.is::<vlean_plan::pipeline::WorkerStartup>();
+            let startup = e.is::<wire::OutputConflict>() || e.is::<vlean_cli::StartupError>();
             if startup {
                 eprintln!("error: {e:#}");
             } else {
@@ -403,11 +354,7 @@ fn main() -> ExitCode {
                     }
                 )
             }
-            if e.is::<vlean_plan::pipeline::KernelFailure>() && worker {
-                vlean_plan::pipeline::KERNEL_FAILURE_EXIT.into()
-            } else if e.is::<vlean_plan::pipeline::CertificateFailure>() && worker {
-                vlean_plan::pipeline::CERTIFICATE_FAILURE_EXIT.into()
-            } else if startup {
+            if startup {
                 2.into()
             } else {
                 1.into()
@@ -444,7 +391,7 @@ fn check_output(output: &Path) -> Result<()> {
     }
     Ok(())
 }
-fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
+fn run(cli: Cli) -> Result<()> {
     if let Command::Open { output, .. }
     | Command::Prove { output, .. }
     | Command::Aggregate { output, .. } = &cli.command
@@ -510,37 +457,6 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
             partial,
             output,
         } => planning(p, Some(output), partial, cli.json)?,
-        Command::Worker {
-            input,
-            run,
-            stage,
-            index,
-            memory_mib,
-            job,
-        } => {
-            if matches!(stage.as_str(), "plan" | "recover-plan") {
-                // SAFETY: A parallel scoped planning worker runs on its main
-                // thread and has started no other threads.
-                unsafe {
-                    vlean_plan::workflow::prepare_worker(
-                        &input,
-                        &run,
-                        &stage,
-                        workers,
-                        memory_mib.ok_or_else(|| eyre::eyre!("missing worker memory budget"))?,
-                    )
-                }?;
-            } else {
-                vlean_plan::pipeline::timed_worker(
-                    &input,
-                    &run,
-                    &stage,
-                    index,
-                    memory_mib.ok_or_else(|| eyre::eyre!("missing worker memory budget"))?,
-                    &job,
-                )?;
-            }
-        }
         Command::Hash {
             name,
             export,
@@ -631,7 +547,7 @@ fn written(doc: wire::Document, output: &Path, json: bool) -> Result<()> {
 
 fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> Result<()> {
     let work = p.work_dir.unwrap_or_else(|| {
-        let mut path = p.export.as_os_str().to_owned();
+        let mut path = p.input.as_os_str().to_owned();
         path.push(".work");
         path.into()
     });
@@ -642,7 +558,7 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
     budget.validate().wrap_err(vlean_cli::StartupError)?;
     let (plan, accepted, timings) =
         vlean_plan::workflow::run_timed(vlean_plan::workflow::Request {
-            input: &p.export,
+            input: &p.input,
             registry: p.registry.as_deref(),
             initial: p.initial.as_deref(),
             bases: &p.base,

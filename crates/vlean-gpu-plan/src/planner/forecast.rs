@@ -111,7 +111,7 @@ pub(super) fn select(
 ) -> Result<(usize, u64)> {
     let dag = rows.reader.dag().clone();
     let nodes = dag.load(Table::Nodes, 0..dag.nodes())?;
-    let index = crate::assemble::ShapeIndex::new(dag.shapes());
+    let index = vlean_record::assemble::ShapeIndex::new(dag.shapes());
     let expressions = dag.load(Table::Expressions, 0..dag.table(Table::Expressions).count)?;
     let mut seen = vec![0u64; expressions.len().div_ceil(64)];
     let rules = dag

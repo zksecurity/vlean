@@ -1,7 +1,7 @@
-//! Process entry for exercising library-only selection options on a fork supervisor.
+//! Process entry for exercising library-only selection options.
 use eyre::{eyre, Result};
 use std::{fs, path::PathBuf};
-use vlean_plan::{Budget, Manifest, Mode, Selection, WorkerLimit};
+use vlean_plan::{Budget, Manifest, Mode, Selection};
 
 pub fn run() -> Result<()> {
     let mut args = std::env::args_os().skip(2);
@@ -15,7 +15,6 @@ pub fn run() -> Result<()> {
     let mut report = None;
     let mut base = None;
     let mut mode = Mode::Strict;
-    let mut fork_workers = false;
     let mut budget = Budget {
         rows: 250_000,
         memory_mib: 10_240,
@@ -28,7 +27,6 @@ pub fn run() -> Result<()> {
         match flag {
             "--strict" => mode = Mode::Strict,
             "--assume" => mode = Mode::Assume,
-            "--fork-workers" => fork_workers = true,
             _ => {
                 let value = args
                     .next()
@@ -64,44 +62,22 @@ pub fn run() -> Result<()> {
     for name in failed {
         coverage.fail(&name)?;
     }
-    let limit = WorkerLimit::from_env()?;
-    let (plan, timings) =
-        if (limit.requested > 1 || fork_workers) && limit.supervisor_stack_is_usable() {
-            // This fixture process has started no background threads.
-            unsafe {
-                vlean_plan::plan_selected_in(
-                    &input,
-                    &run,
-                    &coverage,
-                    budget,
-                    mode,
-                    base.as_ref(),
-                    &selection,
-                    Some(limit),
-                )
-            }?
-        } else {
-            std::thread::Builder::new()
-                .stack_size(128 << 20)
-                .spawn(move || {
-                    // With no worker limit this path does not fork.
-                    unsafe {
-                        vlean_plan::plan_selected_in(
-                            &input,
-                            &run,
-                            &coverage,
-                            budget,
-                            mode,
-                            base.as_ref(),
-                            &selection,
-                            None,
-                        )
-                    }
-                })?
-                .join()
-                .map_err(|_| eyre!("planner thread failed"))??
-        };
-    timings.report_to_stderr();
+    let (plan, stats) = std::thread::Builder::new()
+        .stack_size(128 << 20)
+        .spawn(move || {
+            vlean_plan::plan_selected_in(
+                &input,
+                &run,
+                &coverage,
+                budget,
+                mode,
+                base.as_ref(),
+                &selection,
+            )
+        })?
+        .join()
+        .map_err(|_| eyre!("planner thread failed"))??;
+    eprintln!("{}", serde_json::json!({ "stats": stats }));
     let json = serde_json::to_string(&vlean_plan::workflow::report(&plan))?;
     if let Some(path) = report {
         fs::write(path, &json)?;

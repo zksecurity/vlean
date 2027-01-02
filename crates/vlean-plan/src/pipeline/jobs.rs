@@ -1,4 +1,8 @@
-use super::{boundaries, certificate_path, certificates, publish, publish_file_to};
+use super::{
+    boundaries, certificate_path,
+    certificates::{self, HashWriter, CERTIFICATE_LIMIT},
+    publish, publish_file_to,
+};
 use crate::{pieces, tree::Arena, Budget, Plan, Words};
 use bincode::Options;
 use eyre::{ensure, OptionExt, Result, WrapErr};
@@ -14,6 +18,7 @@ use vlean_cert::{Certificate, Format};
 use vlean_hash as h;
 use vlean_verify::wire::open_input;
 
+/// The largest descriptor or opening file. Archived cuts share the limit of ordinary certificates.
 const LIMIT: u64 = 1 << 30;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
@@ -34,11 +39,11 @@ impl Id {
     }
 
     pub(super) fn read<T: DeserializeOwned>(&self, run: &Path) -> Result<T> {
-        self.decode(run, |input| Ok(serde_json::from_reader(input)?))
+        self.decode(run, LIMIT, |input| Ok(serde_json::from_reader(input)?))
     }
 
     pub(super) fn openings<T: DeserializeOwned>(&self, run: &Path) -> Result<T> {
-        self.decode(run, |input| {
+        self.decode(run, LIMIT, |input| {
             Ok(bincode::DefaultOptions::new()
                 .with_fixint_encoding()
                 .with_limit(LIMIT)
@@ -47,7 +52,9 @@ impl Id {
     }
 
     pub(super) fn certificate(&self, run: &Path) -> Result<Certificate> {
-        self.decode(run, |r| Ok(Certificate::read(r, Format::Bincode, LIMIT)?))
+        self.decode(run, CERTIFICATE_LIMIT, |r| {
+            Ok(Certificate::read(r, Format::Bincode, CERTIFICATE_LIMIT)?)
+        })
     }
 
     pub(super) fn cached_certificate(&self, path: &Path) -> Result<Certificate> {
@@ -63,11 +70,12 @@ impl Id {
     fn decode<T>(
         &self,
         run: &Path,
+        limit: u64,
         decode: impl FnOnce(&mut BufReader<HashReader>) -> Result<T>,
     ) -> Result<T> {
         let path = self.path(run)?;
         let mut reader = BufReader::new(HashReader {
-            file: open_input(&path)?.take(LIMIT + 1),
+            file: open_input(&path)?.take(limit + 1),
             hash: Sha256::new(),
         });
         let result = decode(&mut reader).wrap_err_with(|| format!("read job input {path:?}"))?;
@@ -85,7 +93,7 @@ impl Id {
 
     pub(super) fn check_file(&self, path: &Path) -> Result<()> {
         let mut reader = HashReader {
-            file: open_input(path)?.take(LIMIT + 1),
+            file: open_input(path)?.take(CERTIFICATE_LIMIT + 1),
             hash: Sha256::new(),
         };
         io::copy(&mut reader, &mut io::sink())?;
@@ -103,7 +111,7 @@ impl Id {
                 return Ok(());
             }
             publish(&dest, |w| {
-                self.decode(run, |r| {
+                self.decode(run, CERTIFICATE_LIMIT, |r| {
                     io::copy(r, w)?;
                     Ok(())
                 })
@@ -135,38 +143,20 @@ impl Read for HashReader {
     }
 }
 
-struct HashWriter(File, Sha256);
-
-impl Write for HashWriter {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let n = self.0.write(buf)?;
-        self.1.update(&buf[..n]);
-        Ok(n)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.0.flush()
-    }
-}
-
 fn save(run: &Path, write: impl FnOnce(&mut BufWriter<HashWriter>) -> Result<()>) -> Result<Id> {
     let path = run.join("jobs/staged");
     publish_file_to(&path, |file| {
-        let mut w = BufWriter::new(HashWriter(file, Sha256::new()));
+        let mut w = BufWriter::new(HashWriter::new(file));
         write(&mut w)?;
         w.flush()?;
-        w.get_ref().0.sync_all()?;
-        let id = Id(format!("{:x}", w.get_ref().1.clone().finalize()));
+        w.get_ref().file.sync_all()?;
+        let id = Id(format!("{:x}", w.get_ref().sha.clone().finalize()));
         Ok((id.path(run)?, id))
     })
 }
 
 pub(crate) fn archive_cut(run: &Path, certificate: &Certificate) -> Result<String> {
     Ok(save(run, |w| Ok(certificate.write(w, Format::Bincode)?))?.0)
-}
-
-pub(crate) fn check_cut_archive(run: &Path, archive: &str) -> Result<()> {
-    Id(archive.to_owned()).check(run)
 }
 
 fn json(run: &Path, value: &impl Serialize) -> Result<Id> {
@@ -181,11 +171,9 @@ pub(super) struct Index {
 }
 
 impl Index {
-    pub(super) fn check(&self, run: &Path) -> Result<()> {
-        for id in self.ids() {
-            id.check(run)?;
-        }
-        Ok(())
+    /// Check the files that the batch and join descriptors name.
+    pub(super) fn check_inputs(&self, run: &Path) -> Result<()> {
+        self.inputs.iter().try_for_each(|id| id.check(run))
     }
 
     fn ids(&self) -> impl Iterator<Item = &Id> {
@@ -237,8 +225,6 @@ pub(super) struct BatchJob {
     pub(super) estimate_mib: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) kernel_shape: Option<crate::cut::KernelShape>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub(super) extended_recording: bool,
     pub(super) key: String,
     pub(super) indices: Vec<usize>,
     pub(super) initial: Id,
@@ -273,8 +259,6 @@ pub(super) struct Child {
     pub(super) index: usize,
     pub(super) layer: u8,
     pub(super) after: Words,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) preview_before: Option<Words>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -393,7 +377,7 @@ impl BatchWriter {
         batch: &crate::Batch,
         entries: &[crate::Entry],
         piece: Option<&pieces::Materialized>,
-    ) -> Result<(&str, Option<bool>)> {
+    ) -> Result<&str> {
         ensure!(
             i == self.keys.len(),
             "batch jobs must be published in export order"
@@ -403,7 +387,6 @@ impl BatchWriter {
             .iter()
             .map(|entry| Ok(h::to_u32s(&entry.core()?)))
             .collect::<Result<_>>()?;
-        let mut cut_ready = None;
         let piece = piece
             .map(|piece| -> Result<_> {
                 let source = if let Some(archive) = &piece.archive {
@@ -415,9 +398,7 @@ impl BatchWriter {
                         .ok_or_eyre("missing cut witness")?;
                     Id(archive_cut(run, witness)?)
                 };
-                let installed = source.install_certificate(run);
-                cut_ready = Some(installed.is_ok());
-                if let Err(error) = installed {
+                if let Err(error) = source.install_certificate(run) {
                     eprintln!("cannot retain cut certificate {i}: {error:#}");
                 }
                 Ok(PieceJob {
@@ -447,7 +428,6 @@ impl BatchWriter {
             rows: batch.rows,
             estimate_mib: batch.estimate_mib,
             kernel_shape: batch.kernel_shape,
-            extended_recording: batch.extended_recording,
             key: certificates::key(&imports, &exports),
             indices: batch.indices.clone(),
             initial: self.initial.clone(),
@@ -466,7 +446,7 @@ impl BatchWriter {
         let source = job.piece.map(|piece| piece.source);
         self.index.inputs.extend(source.iter().cloned());
         self.keys.push((job.key, source));
-        Ok((&self.index.batches.last().unwrap().0, cut_ready))
+        Ok(&self.index.batches.last().unwrap().0)
     }
 }
 
@@ -529,7 +509,6 @@ pub(super) fn save_all(
                     index: node.batch.unwrap_or(j),
                     layer: node.layer,
                     after: node.after,
-                    preview_before: None,
                 }
             })
             .collect();
@@ -558,110 +537,30 @@ pub(super) fn save_all(
     Ok((index, keys))
 }
 
-/// A completed aligned range can only be used as a child of a larger range.
-/// Its incoming lift may depend on the sibling, not on completion order.
-#[derive(Default)]
-pub(crate) struct JoinFrontier {
-    pending: Vec<(usize, Child)>,
-    next: usize,
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-#[derive(Serialize, Deserialize)]
-pub(super) struct JoinReady {
-    pub(super) index: usize,
-    pub(super) job: Id,
-}
-
-impl JoinFrontier {
-    pub(crate) fn push(&mut self, run: &Path, plan: &Plan, start: usize) -> Result<()> {
-        let mut segment = Vec::<Child>::new();
-        for (i, node) in plan.nodes.iter().enumerate().skip(start) {
-            let child = if let Some(batch) = node.batch {
-                Child {
-                    index: batch,
-                    layer: 0,
-                    after: node.after,
-                    preview_before: Some(node.before),
-                }
-            } else {
-                let prune = plan.prunes.get(&i).map(|p| json(run, p)).transpose()?;
-                let children = node
-                    .children
-                    .iter()
-                    .map(|&child| {
-                        child
-                            .checked_sub(start)
-                            .and_then(|i| segment.get(i))
-                            .cloned()
-                            .ok_or_eyre("early cut join child is not in this segment")
-                    })
-                    .collect::<Result<_>>()?;
-                self.emit(run, node.layer, node.before, node.after, children, prune)?
-            };
-            segment.push(child);
-        }
-        let mut end = segment.pop().ok_or_eyre("missing accepted logical end")?;
-        let mut size = 1;
-        while self.pending.last().is_some_and(|(span, _)| *span == size) {
-            let (_, mut left) = self.pending.pop().unwrap();
-            while left.layer < end.layer {
-                left = self.combine(run, vec![left])?;
-            }
-            while end.layer < left.layer {
-                end = self.combine(run, vec![end])?;
-            }
-            end = self.combine(run, vec![left, end])?;
-            size *= 2;
-        }
-        self.pending.push((size, end));
+    #[test]
+    fn an_archived_cut_can_exceed_the_metadata_limit() -> Result<()> {
+        let run = std::env::temp_dir().join(format!("vlean-large-cut-{}", std::process::id()));
+        fs::create_dir_all(run.join("jobs"))?;
+        let file = run.join("jobs/large");
+        // A sparse file, so the test writes no data.
+        File::create(&file)?.set_len(LIMIT + 1)?;
+        let mut hash = Sha256::new();
+        io::copy(&mut File::open(&file)?, &mut hash)?;
+        let id = Id(format!("{:x}", hash.finalize()));
+        fs::rename(&file, id.path(&run)?)?;
+        id.check(&run)?;
+        id.install_certificate(&run)?;
+        id.check_file(&certificate_path(&run, &id.0))?;
+        // The copy used when the archive cannot be linked reads through `decode`.
+        let drain = |r: &mut BufReader<HashReader>| Ok(io::copy(r, &mut io::sink())?);
+        assert_eq!(id.decode(&run, CERTIFICATE_LIMIT, drain)?, LIMIT + 1);
+        let error = id.decode(&run, LIMIT, drain).unwrap_err();
+        assert!(error.to_string().contains("exceeds file size limit"));
+        fs::remove_dir_all(&run)?;
         Ok(())
-    }
-
-    fn combine(&mut self, run: &Path, children: Vec<Child>) -> Result<Child> {
-        let left = &children[0];
-        let right = children.last().unwrap();
-        self.emit(
-            run,
-            (left.layer + 1).min(2),
-            left.preview_before.unwrap(),
-            right.after,
-            children,
-            None,
-        )
-    }
-
-    fn emit(
-        &mut self,
-        run: &Path,
-        layer: u8,
-        before: Words,
-        after: Words,
-        children: Vec<Child>,
-        prune: Option<Id>,
-    ) -> Result<Child> {
-        let index = self.next;
-        self.next += 1;
-        let rearrange = prune.is_some();
-        let job = json(
-            run,
-            &JoinJob {
-                index,
-                layer,
-                before,
-                after,
-                children,
-                prune,
-            },
-        )?;
-        println!(
-            "{}",
-            serde_json::json!({"event": "plan_join", "index": index, "job": job, "rearrange": rearrange})
-        );
-        Ok(Child {
-            index,
-            layer,
-            after,
-            preview_before: Some(before),
-        })
     }
 }

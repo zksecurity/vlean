@@ -16,7 +16,7 @@ fn index(src: &Source, name: &str) -> usize {
 fn mixed_admissions_verify_with_the_production_kernel() -> Result<()> {
     let fixture =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/NestedAdmission.ndjson");
-    let mut src = Source::new(&fixture)?;
+    let src = Source::recorded(&fixture)?;
     let engine = Engine::new(app_params_with_100_bits_security(24));
     let circuit = vlean_circuit::KernelCircuit::new();
     let (pk, vk) = circuit.keygen(&engine);
@@ -25,14 +25,14 @@ fn mixed_admissions_verify_with_the_production_kernel() -> Result<()> {
     // Rose.isLeaf. Reversing that order must fail even on a reused Source.
     let container = index(&src, "Rose.isLeaf");
     let user = index(&src, "Rose.leaf_isLeaf");
-    assert!(src.emit(&[index(&src, "Rose")], 1 << 24).is_ok());
+    assert!(src.assemble(&[index(&src, "Rose")], Some(1 << 24)).is_ok());
     for names in [
         &["Rose.isLeaf", "Rose.leaf_isLeaf"][..],
         &["NestedVector", "Rose.isBare"][..],
         &["LeftContainer", "PropContainer", "Rose.node_nil_isBare"][..],
     ] {
         let indices: Vec<_> = names.iter().map(|n| index(&src, n)).collect();
-        let cert = src.emit(&indices, 1 << 24)?;
+        let cert = src.assemble(&indices, Some(1 << 24))?;
         let checked = vlean_refcheck::check(&cert)?;
         src.check_exports(&indices, checked.exports.iter().map(core))?;
         let imports: HashSet<_> = checked.imports.iter().map(core).collect();
@@ -44,7 +44,7 @@ fn mixed_admissions_verify_with_the_production_kernel() -> Result<()> {
             assert!(src
                 .check_exports(&indices, partial.exports.iter().map(core))
                 .is_err());
-            assert!(src.emit(&[user, container], 1 << 24).is_err());
+            assert!(src.assemble(&[user, container], Some(1 << 24)).is_err());
         }
         let traces = circuit.traces(&cert, &vk)?;
         let proof = prove(&engine, &pk, &traces)?;
@@ -158,10 +158,10 @@ fn prove_nested_blocks(blocks: &[(std::path::PathBuf, &str, bool)]) -> Result<()
     let circuit = vlean_circuit::KernelCircuit::new();
     let (pk, vk) = circuit.keygen(&engine);
     for (path, block, all_new) in blocks {
-        let mut src = Source::new(path)?;
+        let src = Source::recorded(path)?;
         let indices = [index(&src, block)];
         let start = std::time::Instant::now();
-        let cert = src.emit(&indices, 1 << 24)?;
+        let cert = src.assemble(&indices, Some(1 << 24))?;
         let recorded = start.elapsed();
         let checked = vlean_refcheck::check(&cert)?;
         src.check_exports(&indices, checked.exports.iter().map(core))?;

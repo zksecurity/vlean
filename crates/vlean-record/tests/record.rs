@@ -22,6 +22,67 @@ fn output(name: &str) -> Result<Output> {
     Ok(Output(dir))
 }
 
+#[test]
+fn standalone_recordings_use_the_same_graph() -> Result<()> {
+    let dir = output("standalone")?;
+    let input = dir.0.join("input.ndjson");
+    fs::write(&input, INPUT)?;
+    let (recorder, _) = Recorder::load(INPUT)?;
+    for (flag, size) in [("all", usize::MAX), ("3", 3)] {
+        let path = dir.0.join(format!("{flag}.vreg"));
+        let original = dir.0.join(format!("{flag}.raw"));
+        recorder.export_partitioned(&original, 1, size, u64::MAX)?;
+        let command = || {
+            std::process::Command::new(env!("CARGO_BIN_EXE_vlean-record"))
+                .arg(&input)
+                .arg(&path)
+                .args(["2", "--standalone", "--partition-size", flag])
+                .output()
+        };
+        let out = command()?;
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let graph = Registry::open(&path, 1 << 24)?;
+        assert_eq!(graph.input_sha256(), recorder.input_sha256());
+        assert_eq!(
+            graph.checksum(),
+            Registry::open(&original, 1 << 24)?.checksum()
+        );
+        let bytes = fs::read(&path)?;
+        let mut expected = b"VLEANEX1".to_vec();
+        expected.extend((INPUT.len() as u64).to_le_bytes());
+        expected.extend(INPUT);
+        expected.extend(fs::read(&original)?);
+        assert_eq!(bytes, expected);
+        assert!(!command()?.status.success());
+        assert_eq!(fs::read(&path)?, bytes);
+    }
+    for entry in fs::read_dir(&dir.0)? {
+        assert!(entry?.file_type()?.is_file(), "left a staging directory");
+    }
+    let pipe = dir.0.join("stdin.vreg");
+    let units = dir.0.join("units.txt");
+    fs::write(&units, "0\n")?;
+    let command = || -> Result<_> {
+        let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_vlean-record"));
+        cmd.arg("-")
+            .stdin(fs::File::open(&input)?)
+            .arg(&pipe)
+            .args(["2", "--standalone", "--partition-size", "3"]);
+        Ok(cmd)
+    };
+    let out = command()?.arg("--units").arg(units).output()?;
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("requires the full export"));
+    assert!(!pipe.exists());
+    assert!(command()?.output()?.status.success());
+    assert_eq!(fs::read(pipe)?, fs::read(dir.0.join("3.vreg"))?);
+    Ok(())
+}
+
 fn jobs(n: usize) -> Vec<Job> {
     (0..n)
         .map(|i| Job {

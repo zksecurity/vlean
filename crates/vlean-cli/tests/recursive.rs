@@ -1,8 +1,8 @@
-//! Real kernel, link and join proofs. Run in the scope documented in section 10.10.
+//! Real kernel, link and join proofs. Section 10.10 documents how to run them.
 #[path = "../../vlean-plan/tests/common/certificate_paths.rs"]
 mod certificate_paths;
 mod support;
-use eyre::{ensure, OptionExt, Result, WrapErr};
+use eyre::{ensure, Result, WrapErr};
 use openvm_stark_backend::{
     codec::Encode, proof::Proof, prover::DeviceDataTransporter, StarkEngine,
 };
@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
     io::BufReader,
-    os::{fd::AsRawFd, unix::fs::PermissionsExt},
+    os::fd::AsRawFd,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -26,10 +26,6 @@ fn name(s: &str) -> Vec<Component> {
     vec![Component::Str(s.to_owned())]
 }
 fn cli(binary: &Path, args: &[&Path]) -> Result<String> {
-    cli_with_path(binary, args, None)
-}
-
-fn cli_with_path(binary: &Path, args: &[&Path], path: Option<&std::ffi::OsStr>) -> Result<String> {
     let seconds = if args.first().is_some_and(|arg| *arg == Path::new("plan")) {
         "180"
     } else {
@@ -39,9 +35,6 @@ fn cli_with_path(binary: &Path, args: &[&Path], path: Option<&std::ffi::OsStr>) 
     cmd.args(["--kill-after=5s", seconds])
         .arg(binary)
         .args(args);
-    if let Some(path) = path {
-        cmd.env("PATH", path);
-    }
     let o = cmd
         .output()
         .wrap_err_with(|| format!("launch vlean {binary:?} {args:?}"))?;
@@ -166,31 +159,14 @@ fn check_failed_replan(run: &Path, binary: &Path, args: &[&Path]) -> Result<()> 
     let stamp = run.join("plan.sha256");
     let original = fs::read(&stamp)?;
     fs::write(&stamp, b"interrupted plan checksum")?;
-    let shim = run.join("systemd-run");
-    fs::write(
-        &shim,
-        r#"#!/bin/bash
-if [[ ${@: -2:1} == plan ]]; then
-    echo "injected planning scope failure" >&2
-    exit 1
-fi
-PATH=${PATH#*:}
-exec systemd-run "$@"
-"#,
-    )?;
-    fs::set_permissions(&shim, fs::Permissions::from_mode(0o700))?;
-    let path = std::env::join_paths(
-        std::iter::once(run.to_path_buf()).chain(
-            std::env::var_os("PATH")
-                .iter()
-                .flat_map(std::env::split_paths),
-        ),
-    )?;
+    // Planning cannot save a job file above this size. The run reuses the export snapshot of the
+    // first plan, so planning is the first to write a larger file.
     let failed = Command::new("timeout")
-        .args(["--kill-after=5s", "180"])
+        .args(["--kill-after=5s", "180", "bash", "-c"])
+        .arg(r#"trap '' XFSZ; ulimit -f 1; exec "$@""#)
+        .arg("bash")
         .arg(binary)
         .args(args)
-        .env("PATH", path)
         .output()?;
     let stderr = String::from_utf8_lossy(&failed.stderr);
     assert_eq!(failed.status.code(), Some(1), "{stderr}");
@@ -198,7 +174,7 @@ exec systemd-run "$@"
         stderr.contains("Replanning") && stderr.contains("read plan checksum"),
         "{stderr}"
     );
-    assert!(stderr.contains("plan worker 0 failed"), "{stderr}");
+    assert!(stderr.contains("File too large"), "{stderr}");
     assert_eq!(certificates()?, cached);
     for (expected, path) in published {
         assert_eq!(fs::read(&path)?, expected, "{path:?}");
@@ -217,22 +193,11 @@ fn schedules_prove_the_same_statement() -> Result<()> {
     support::in_scratch(|scratch| {
         let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
         let bin = env!("CARGO_BIN_EXE_vlean");
-        let invoke = |args: &[&std::ffi::OsStr], jobs: &str| -> Result<(String, String)> {
+        let invoke = |args: &[&std::ffi::OsStr], threads: &str| -> Result<(String, String)> {
             let output = Command::new("timeout")
-                .args(["--kill-after=5s", "600", bin])
+                .args(["--kill-after=5s", "3600", bin])
                 .args(args)
-                .env("VLEAN_JOBS", jobs)
-                .env("VLEAN_PLAN_WORKERS", jobs)
-                .env(
-                    "VLEAN_MACHINE_MEMORY_MIB",
-                    if jobs == "1" { "10240" } else { "20480" },
-                )
-                // Leave room for four jobs even when available host memory
-                // would give one proof all sixteen threads by default.
-                .env("VLEAN_KERNEL_THREADS", "4")
-                .env("VLEAN_RECURSION_THREADS", "4")
-                .env("RAYON_NUM_THREADS", "16")
-                .env_remove("VLEAN_CPU_SLOTS")
+                .env("RAYON_NUM_THREADS", threads)
                 .output()?;
             ensure!(
                 output.status.success(),
@@ -256,12 +221,12 @@ fn schedules_prove_the_same_statement() -> Result<()> {
         )?
         .0;
         let mut results = Vec::new();
-        for jobs in ["1", "4"] {
-            let run = scratch.join(jobs);
+        for threads in ["4", "8"] {
+            let run = scratch.join(threads);
             fs::create_dir(&run)?;
             let publication = run.join("result.vlean");
             let claim = run.join("result.vclaim");
-            if jobs == "1" {
+            if threads == "4" {
                 invoke(
                     &[
                         arg("plan"),
@@ -271,10 +236,10 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                         arg("--work-dir"),
                         run.as_os_str(),
                     ],
-                    jobs,
+                    "1",
                 )?;
             }
-            let (report, diagnostics) = invoke(
+            let (report, stderr) = invoke(
                 &[
                     arg("prove"),
                     export.as_os_str(),
@@ -286,26 +251,24 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                     arg("-o"),
                     publication.as_os_str(),
                 ],
-                jobs,
+                threads,
             )?;
             let json: serde_json::Value = serde_json::from_str(&report)?;
-            let peak = json["timing"]["peak_proof_jobs"].as_u64().unwrap();
-            if jobs == "1" {
-                assert_eq!(peak, 1);
-            } else {
-                if std::thread::available_parallelism().is_ok_and(|n| n.get() >= 4) {
-                    assert!(peak > 1, "parallel run did not overlap proof jobs");
-                }
-                assert!(
-                    diagnostics
-                        .lines()
-                        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-                        .any(|event| event["event"] == "job_finish"
-                            && event["stage"] == "early-join"
-                            && event["success"] == true),
-                    "{diagnostics}"
-                );
-            }
+            // One proof at a time: each batch's K and Link, then the joins.
+            let started: Vec<_> = support::jobs(&stderr)
+                .into_iter()
+                .filter(|&(outcome, name)| outcome == "Started" && name != "plan")
+                .map(|(_, name)| name.to_owned())
+                .collect();
+            let plan = vlean_plan::pipeline::read_plan(&run)?;
+            assert!(plan.batches.len() > 1);
+            let batches =
+                (0..plan.batches.len()).flat_map(|i| [format!("kernel {i}"), format!("link {i}")]);
+            let joins = plan.nodes.iter().enumerate().filter(|(_, n)| n.layer != 0);
+            let expected: Vec<_> = batches
+                .chain(joins.map(|(i, _)| format!("join {i}")))
+                .collect();
+            assert_eq!(started, expected);
             invoke(
                 &[
                     arg("open"),
@@ -314,7 +277,7 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                     arg("-o"),
                     claim.as_os_str(),
                 ],
-                jobs,
+                threads,
             )?;
             let (verified, _) = invoke(
                 &[
@@ -329,28 +292,16 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                     arg("--export"),
                     export.as_os_str(),
                 ],
-                jobs,
+                threads,
             )?;
             let verified: serde_json::Value = serde_json::from_str(&verified)?;
             assert_eq!(verified["result"], "accepted");
             assert_eq!(verified["after"], json["after"]);
             assert_eq!(verified["before"], json["before"]);
             assert_eq!(verified["proven"][0]["address"], address.trim());
-            // Completion order may change batch boundaries, paths and roots.
-            // Compare every published declaration and the verified opening,
-            // including the axiom bounds, across the two layouts.
-            let manifest: Manifest = serde_json::from_slice(&fs::read(run.join("manifest.json"))?)?;
-            let mut entries: Vec<_> = manifest
-                .batches
-                .into_iter()
-                .flatten()
-                .map(|e| (e.name, e.address, e.info, e.axioms))
-                .collect();
-            entries.sort_unstable();
-            assert_eq!(entries.len(), 10);
             results.push((
-                manifest.before_root,
-                entries,
+                fs::read(run.join("plan.json"))?,
+                fs::read(run.join("manifest.json"))?,
                 json["covered"].clone(),
                 json["skipped"].clone(),
                 json["excluded"].clone(),
@@ -358,207 +309,6 @@ fn schedules_prove_the_same_statement() -> Result<()> {
             ));
         }
         assert_eq!(results[0], results[1]);
-        Ok(())
-    })
-}
-
-#[test]
-fn streamed_cut_proves_a_rearrange() -> Result<()> {
-    support::in_scratch(|run| {
-        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/IdProof.ndjson");
-        let bin = Path::new(env!("CARGO_BIN_EXE_vlean"));
-        let publication = run.join("cut.vlean");
-        let diagnostics = cli(
-            bin,
-            &[
-                Path::new("prove"),
-                &export,
-                Path::new("--work-dir"),
-                &run,
-                Path::new("--rows"),
-                Path::new("12"),
-                Path::new("-o"),
-                &publication,
-            ],
-        )?;
-        let events: Vec<serde_json::Value> = diagnostics
-            .lines()
-            .filter_map(|line| serde_json::from_str(line).ok())
-            .collect();
-        let rearrange = events
-            .iter()
-            .find(|e| e["event"] == "plan_join" && e["rearrange"] == true)
-            .ok_or_eyre("cut did not stream a Rearrange descriptor")?;
-        ensure!(
-            events.iter().any(|e| e["event"] == "job_finish"
-                && e["stage"] == "early-join"
-                && e["index"] == rearrange["index"]
-                && e["success"] == true),
-            "streamed Rearrange did not prove: {diagnostics}"
-        );
-        let plan = vlean_plan::pipeline::read_plan(&run)?;
-        assert!(plan.pieces.len() > 1 && !plan.prunes.is_empty());
-        let doc = vlean_verify::wire::Document::load(&publication)?;
-        Verifier::local()?.authenticate(&doc)?;
-        Ok(())
-    })
-}
-
-#[test]
-fn a_full_scope_kernel_retry_does_not_block_the_batch_stream() -> Result<()> {
-    support::in_scratch(|run| {
-        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        let bin = env!("CARGO_BIN_EXE_vlean");
-        let search = std::env::var_os("PATH").unwrap();
-        let real = std::env::split_paths(&search)
-            .map(|p| p.join("systemd-run"))
-            .find(|p| p.is_file())
-            .unwrap();
-        let path = std::env::join_paths(
-            std::iter::once(run.clone()).chain(std::env::split_paths(&search)),
-        )?;
-        let wrapper = run.join("systemd-run");
-        fs::write(
-            &wrapper,
-            r#"#!/bin/sh
-for arg do stage=$last; last=$arg; done
-wait_file() {
-    i=0
-    until [ -e "$1" ] || [ "$i" -ge 400 ]; do
-        i=$((i + 1))
-        sleep .05
-    done
-    [ -e "$1" ]
-}
-case "$stage:$last" in
-    plan:0)
-        # Replay materialized planner descriptors. A real scope must exec in
-        # its launcher child and cannot be invoked from this shell as a grandchild.
-        first=1
-        while IFS= read -r line; do
-            printf '%s\n' "$line"
-            case "$line" in
-                *'"event":"plan_batch"'*)
-                    if [ "$first" = 1 ]; then wait_file "$OOM" || exit 75; first=0; fi
-                    ;;
-            esac
-        done < "$PLAN_EVENTS"
-        wait_file "$OTHER" || exit 75
-        exit 0
-        ;;
-    kernel:0)
-        if [ ! -e "$OOM" ]; then touch "$OOM"; exit 72; fi
-        # A later K has now completed and the originally killed K has been
-        # admitted at its full cap. The separate OOM probe proves to completion.
-        echo "stop after the streamed kernels" >&2
-        exit 75
-        ;;
-    kernel:*)
-        if [ -e "$OOM" ]; then touch "$OTHER"; fi
-        ;;
-esac
-exec "$SYSTEMD_RUN" "$@"
-"#,
-        )?;
-        fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
-        let work = run.join("stream.work");
-        let publication = run.join("result.vlean");
-        let budget = ["--rows", "65", "--memory-mib", "4096"];
-        let planned = cli(
-            Path::new(bin),
-            &[
-                Path::new("plan"),
-                &export,
-                Path::new("--rows"),
-                Path::new("65"),
-                Path::new("--memory-mib"),
-                Path::new("4096"),
-                Path::new("--work-dir"),
-                &work,
-            ],
-        )?;
-        let artifacts = ["plan.json", "manifest.json"].map(|file| fs::read(work.join(file)));
-        let stream = planned
-            .lines()
-            .filter(|line| {
-                serde_json::from_str::<serde_json::Value>(line)
-                    .is_ok_and(|v| v["event"] == "plan_batch")
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
-            + "\n";
-        fs::write(run.join("plan.stdout"), stream)?;
-        // Keep the real index and descriptor files, but force the launcher to
-        // depend on the stub's stream instead of loading the index up front.
-        for marker in ["plan.sha256", "after.vlist"] {
-            fs::rename(work.join(marker), run.join(marker))?;
-        }
-        let output = Command::new("timeout")
-            .args(["--kill-after=5s", "600", bin, "prove"])
-            .arg(&export)
-            .args(budget)
-            .args(["--partial", "--work-dir"])
-            .arg(&work)
-            .arg("-o")
-            .arg(&publication)
-            .env("PATH", path)
-            .env("SYSTEMD_RUN", real)
-            .env("PLAN_EVENTS", run.join("plan.stdout"))
-            .env("OOM", run.join("oom"))
-            .env("OTHER", run.join("other"))
-            .env("VLEAN_MACHINE_MEMORY_MIB", "6400")
-            .env("VLEAN_JOBS", "1")
-            .env("RAYON_NUM_THREADS", "4")
-            .env("VLEAN_KERNEL_THREADS", "2")
-            .env("VLEAN_RECURSION_THREADS", "2")
-            .output()?;
-        let stderr = String::from_utf8(output.stderr)?;
-        ensure!(
-            output.status.code() == Some(1) && stderr.contains("stop after the streamed kernels"),
-            "{stderr}"
-        );
-        let events: Vec<serde_json::Value> = stderr
-            .lines()
-            .filter_map(|line| serde_json::from_str(line).ok())
-            .collect();
-        let job = |event: &str, stage: &str, index: Option<u64>| {
-            events
-                .iter()
-                .position(|v| {
-                    v["event"] == event
-                        && v["stage"] == stage
-                        && index.is_none_or(|i| v["index"] == i)
-                })
-                .unwrap()
-        };
-        let oom = job("job_finish", "kernel", Some(0));
-        assert_eq!(events[oom]["exit"], 72);
-        let retry = events[oom + 1..]
-            .iter()
-            .find(|event| {
-                event["event"] == "job_start" && event["stage"] == "kernel" && event["index"] == 0
-            })
-            .expect("full-cap kernel retry");
-        assert_eq!(retry["memory_mib"], 4096, "{stderr}");
-        assert!(
-            events[oom + 1..job("job_finish", "plan", None)]
-                .iter()
-                .any(|v| {
-                    v["event"] == "job_start" && v["stage"] == "kernel" && v["index"] != 0
-                }),
-            "{stderr}"
-        );
-        assert!(
-            events.iter().any(|e| e["event"] == "job_finish"
-                && e["stage"] == "kernel"
-                && e["index"] != 0
-                && e["success"] == true),
-            "{stderr}"
-        );
-        for (file, expected) in ["plan.json", "manifest.json"].into_iter().zip(artifacts) {
-            assert_eq!(fs::read(work.join(file))?, expected?);
-        }
-        assert!(!publication.exists());
         Ok(())
     })
 }
@@ -572,24 +322,6 @@ fn check_resume(run: PathBuf) -> Result<()> {
         std::process::id(),
         executable.as_raw_fd()
     ));
-    let scope = Command::new("systemd-run")
-        .args(support::manager()?)
-        .args([
-            "--scope",
-            "-q",
-            "-p",
-            "MemoryMax=10G",
-            "-p",
-            "MemorySwapMax=0",
-            "true",
-        ])
-        .output()
-        .wrap_err("workflow requires systemd-run and cgroup v2 memory scopes")?;
-    ensure!(
-        scope.status.success(),
-        "workflow requires permission to start a memory-limited systemd scope: {}",
-        String::from_utf8_lossy(&scope.stderr)
-    );
     eprintln!("PhaseA workflow artifacts: {}", run.display());
     let p = Path::new;
     let publication = run.join("phase.vlean");
@@ -642,33 +374,33 @@ fn check_resume(run: PathBuf) -> Result<()> {
         .collect::<Result<Vec<_>>>()?;
     assert!(certificates.len() >= 3);
     check_failed_replan(&run, &binary, &plan_args(ROWS))?;
-    let jobs = |report: &str| -> Vec<serde_json::Value> {
-        report
-            .lines()
-            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-            .filter(|event| event["event"] == "job")
+    // The jobs that did their work, rather than use an earlier result.
+    let created = |report: &str| -> Vec<String> {
+        support::jobs(report)
+            .into_iter()
+            .filter(|&(outcome, _)| outcome == "Finished")
+            .map(|(_, name)| name.to_owned())
             .collect()
     };
-    let certificate_events = jobs(&prove()?);
-    assert!(!certificate_events
-        .iter()
-        .any(|job| matches!(job["stage"].as_str(), Some("certificate" | "certificates"))));
 
+    // K repairs the certificates that it needs.
     fs::remove_file(&certificates[0].1)?;
     fs::write(&certificates[1].1, &contents[1][..contents[1].len() / 2])?;
     fs::write(&certificates[2].1, &contents[0])?;
     fs::remove_file(certificates[2].1.with_extension("check"))?;
     let report = prove()?;
     assert_eq!(
-        jobs(&report)
+        created(&report)
             .iter()
-            .filter(|job| job["stage"] == "certificates" && job["created"] == true)
+            .filter(|job| job.starts_with("certificate "))
             .count(),
-        1
+        3
     );
     for ((_, path), bytes) in certificates.iter().zip(&contents) {
         assert_eq!(fs::read(path)?, *bytes);
     }
+    let cached = prove()?;
+    assert!(created(&cached).is_empty() && !cached.contains("Started certificate"));
     let m: Manifest = serde_json::from_reader(File::open(run.join("manifest.json"))?)?;
     let readproof = || fs::read(run.join("final.proof"));
     assert!(m.batches.len() >= 3);
@@ -847,45 +579,7 @@ fn check_resume(run: PathBuf) -> Result<()> {
     hint["digest"] = serde_json::json!(<[u8; 32]>::from(Sha256::digest(&contents[0])));
     hint["bytes"] = serde_json::json!(contents[0].len());
     serde_json::to_writer(File::create(check)?, &hint)?;
-    // Make the shared worker fail after publishing its prefix. Restore the
-    // last certificate when the first per-batch scope starts.
-    let (_, blocked) = certificates.last().unwrap();
-    fs::rename(blocked, run.join("fallback-certificate"))?;
-    fs::create_dir(blocked)?;
-    fs::write(
-        run.join("fallback-filename"),
-        blocked.file_name().unwrap().as_encoded_bytes(),
-    )?;
-    let scope_shim = run.join("systemd-run");
-    fs::write(
-        &scope_shim,
-        r#"#!/bin/bash
-PATH=${PATH#*:}
-args=("$@")
-if [[ ${args[-2]} == certificate ]]; then
-    run=${args[-3]}
-    filename=$(< "$run/fallback-filename")
-    if [[ -d "$run/certificates/$filename" ]]; then
-        rmdir -- "$run/certificates/$filename" || exit "$?"
-        mv -- "$run/fallback-certificate" "$run/certificates/$filename" || exit "$?"
-    fi
-fi
-exec systemd-run "$@"
-"#,
-    )?;
-    fs::set_permissions(&scope_shim, fs::Permissions::from_mode(0o700))?;
-    let path = std::env::join_paths(
-        std::iter::once(run.clone()).chain(
-            std::env::var_os("PATH")
-                .iter()
-                .flat_map(std::env::split_paths),
-        ),
-    )?;
-    let report = cli_with_path(&binary, &prove_args, Some(&path))?;
-    assert!(
-        report.contains("retrying certificates in per-batch scopes"),
-        "{report}"
-    );
+    let report = prove()?;
     assert!(!stale_path.exists());
     assert!(!partial.exists());
     assert!(
@@ -895,28 +589,19 @@ exec systemd-run "$@"
         )),
         "{report}"
     );
-    let reported = jobs(&report);
-    assert!(reported
-        .iter()
-        .any(|job| job["stage"] == "certificates" && job["success"] == false));
-    assert!(!reported
-        .iter()
-        .any(|job| job["stage"] == "certificate" && job["index"] == certificates[0].0));
-    assert_eq!(fs::read(&certificates[0].1)?, contents[0]);
-    let created = reported
-        .iter()
-        .filter(|v| v["created"] == true)
-        .collect::<Vec<_>>();
-    assert_eq!(created.len(), 1);
-    assert_eq!(created[0]["stage"], "join");
-    assert_eq!(created[0]["index"], left);
-    let kernels = reported
-        .iter()
-        .filter(|v| v["stage"] == "kernel")
-        .collect::<Vec<_>>();
-    assert_eq!(kernels.len(), plan.batches.len());
-    assert!(kernels.iter().all(|v| v["created"] == false));
+    assert_eq!(created(&report), [format!("join {left}")]);
+    let kernels = support::jobs(&report)
+        .into_iter()
+        .filter(|&(outcome, name)| outcome == "Reused" && name.starts_with("kernel "));
+    assert_eq!(kernels.count(), plan.batches.len());
+    // A verified K proof does not need its certificate, so neither one was recorded again.
+    assert_eq!(fs::read(&certificates[0].1)?, stale);
     assert_eq!(fs::read(forged)?, contents[0]);
+    assert!(vlean_plan::pipeline::record_certificate(
+        &input,
+        &run,
+        certificates[0].0
+    )?);
     verifier.verify(&export, &policy, &w, &readproof()?, None)?;
 
     let kernel = run
@@ -925,16 +610,11 @@ exec systemd-run "$@"
         .with_extension("proof");
     fs::rename(kernel, run.join("withheld-kernel.proof"))?;
     let report = prove()?;
-    let created = jobs(&report)
-        .into_iter()
-        .filter(|v| v["created"] == true)
-        .collect::<Vec<_>>();
-    assert_eq!(created.len(), 2);
-    assert_eq!(created[0]["stage"], "certificate");
-    assert_eq!(created[1]["stage"], "kernel");
-    for job in created {
-        assert_eq!(job["index"], certificates[1].0);
-    }
+    let batch = certificates[1].0;
+    assert_eq!(
+        created(&report),
+        [format!("certificate {batch}"), format!("kernel {batch}")]
+    );
     for ((_, path), bytes) in certificates.iter().zip(&contents) {
         assert_eq!(fs::read(path)?, *bytes);
     }
@@ -963,28 +643,10 @@ fn check_split(run: PathBuf) -> Result<()> {
         p("-o"),
         &publication,
     ];
-    // Interrupt the production pipeline at its first proof worker.
-    let wrapper = run.join("systemd-run");
-    fs::write(&wrapper, "#!/bin/sh\nfor arg do stage=$last; last=$arg; done\nif [ \"$stage:$last\" = kernel:0 ]; then exit 75; fi\nexec \"$SYSTEMD_RUN\" \"$@\"\n")?;
-    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
-    let path = std::env::var_os("PATH").unwrap();
-    let real = std::env::split_paths(&path)
-        .map(|dir| dir.join("systemd-run"))
-        .find(|p| p.is_file())
-        .expect("systemd-run on PATH");
-    let path =
-        std::env::join_paths(std::iter::once(run.clone()).chain(std::env::split_paths(&path)))?;
-    let interrupted = Command::new(bin)
-        .args(args)
-        .env("PATH", path)
-        .env("SYSTEMD_RUN", real)
-        .output()?;
-    ensure!(
-        !interrupted.status.success()
-            && String::from_utf8_lossy(&interrupted.stderr).contains("kernel worker 0"),
-        "unexpected interruption: {}",
-        String::from_utf8_lossy(&interrupted.stderr)
-    );
+    // Interrupt the production pipeline at its first proof.
+    support::interrupt(Command::new(bin).args(args), 15, |line| {
+        line.starts_with("Started kernel ")
+    })?;
     let plan: Plan = vlean_plan::pipeline::read_plan(&run)?;
     ensure!(
         plan.pieces.len() > 1 && plan.prunes.len() == 1,
@@ -1014,10 +676,7 @@ fn check_split(run: PathBuf) -> Result<()> {
     let output = cli(bin, &args)?;
     fs::write(run.join("jobs.log"), &output)?;
     ensure!(
-        output
-            .lines()
-            .filter_map(|s| serde_json::from_str::<serde_json::Value>(s).ok())
-            .any(|x| x["stage"] == "certificate" && x["index"] == 1 && x["created"] == true),
+        support::jobs(&output).contains(&("Finished", "certificate 1")),
         "damaged piece was not repaired"
     );
     let replaced = vlean_cert::Certificate::read(

@@ -1,26 +1,22 @@
 use super::{Item, Layout, Plan, Report, Source};
 use crate::{
-    pipeline::{levels, lock_run, proof, publish, Scopes},
-    timing::Job,
-    Budget, Step,
+    pipeline::{lock_run, proof, publish},
+    progress::run_job,
 };
 use eyre::{ensure, Result, WrapErr};
 use openvm_stark_backend::codec::Encode;
-use serde::{Deserialize, Serialize};
 use std::{
-    fs::{self, DirBuilder, File},
-    io::{BufReader, ErrorKind, Write},
+    fs::{self, DirBuilder},
+    io::{ErrorKind, Write},
     os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
 use vlean_prove::{JoinProver, Mode};
 use vlean_verify::{
-    wire::{self, Document, Hex, Kind, Record, Sets},
+    wire::{self, Document, Kind, Record, Sets},
     Verifier,
 };
-
-const MEMORY_MIB: u64 = 10240;
 
 /// Return the authenticated publication and the effects of the proved plan.
 pub fn prove(
@@ -52,11 +48,6 @@ pub fn prove(
             && doc.after == plan.report.input.root,
         "input roots or kind changed while reading {input:?}"
     );
-    Budget {
-        rows: 1,
-        memory_mib: MEMORY_MIB,
-    }
-    .validate()?;
     let verifier = Verifier::local()?;
     verifier
         .authenticate(&doc)
@@ -69,19 +60,7 @@ pub fn prove(
         Ok(w.write_all(doc.proof_bytes()?)?)
     })?;
     drop(doc);
-    let items = plan.items.iter().map(WitnessItem::from).collect::<Vec<_>>();
-    publish(&run.join("items.json"), |w| {
-        Ok(serde_json::to_writer(w, &items)?)
-    })?;
-    drop(items);
-    let executable = format!("/proc/{}/exe", std::process::id());
-    Scopes::new(Path::new(&executable), input, run, &lock)?.launch(
-        "rearrange",
-        0,
-        MEMORY_MIB,
-        None,
-        None,
-    )?;
+    run_job("rearrange", || prove_join(run, &plan.items))?;
 
     let proof = fs::read(run.join("rearrange.proof"))?;
     drop(lock);
@@ -127,7 +106,7 @@ fn materialize(layout: &Layout, plan: &Plan, proof: &[u8]) -> Result<Document> {
     Document::from_records(records)
 }
 
-// Each worker only writes inside its own directory, even when --work-dir
+// Each run only writes inside its own directory, even when --work-dir
 // contains inputs or is shared by concurrent commands.
 struct Scratch(PathBuf);
 
@@ -153,67 +132,22 @@ impl Drop for Scratch {
     }
 }
 
-#[derive(Deserialize, Serialize)]
-enum WitnessItem {
-    Empty,
-    Open { root: Hex, path: Vec<Step> },
-    Branch,
-}
-
-impl From<&Item> for WitnessItem {
-    fn from(item: &Item) -> Self {
-        match item {
-            Item::Empty => Self::Empty,
-            Item::Branch => Self::Branch,
-            Item::Open { root, path, .. } => Self::Open {
-                root: *root,
-                path: path
-                    .iter()
-                    .map(|step| Step {
-                        sibling: vlean_hash::to_u32s(&step.sibling),
-                        current_on_right: step.current_on_right,
-                    })
-                    .collect(),
-            },
-        }
-    }
-}
-
-pub(crate) fn worker(run: &Path, timings: &Job) -> Result<bool> {
-    let witness = timings.measure("descriptor_read", || -> Result<Vec<WitnessItem>> {
-        Ok(serde_json::from_reader(BufReader::new(File::open(
-            run.join("items.json"),
-        )?))?)
-    })?;
-    let (first, recursive) = timings.measure("keygen", vlean_join::generate_keys)?;
+fn prove_join(run: &Path, items: &[Item]) -> Result<bool> {
+    let (first, recursive) = vlean_join::generate_keys()?;
     let vk = first.proving_key().get_vk();
-    let child = timings.measure("input_read", || proof(&vk, &run.join("input.proof")))?;
-    let ctx = timings.measure("trace", || {
-        let paths = witness
-            .iter()
-            .filter_map(|item| match item {
-                WitnessItem::Open { path, .. } => Some(levels(path)),
-                _ => None,
-            })
-            .collect::<Result<Vec<_>>>()?;
-        let mut paths = paths.iter();
-        let items = witness
-            .iter()
-            .map(|item| match item {
-                WitnessItem::Empty => vlean_prove::Item::Empty,
-                WitnessItem::Branch => vlean_prove::Item::Branch,
-                WitnessItem::Open { root, .. } => {
-                    vlean_prove::Item::Open(root.digest(), paths.next().unwrap())
-                }
-            })
-            .collect::<Vec<_>>();
-        recursive.proving_ctx(&[child], Mode::Rearrange(&items))
-    })?;
-    let rearranged = timings.measure("prove", || recursive.prove_ctx(ctx))?;
-    timings.measure("output_write", || {
-        publish(&run.join("rearrange.proof"), |w| {
-            Ok(w.write_all(&rearranged.encode_to_vec()?)?)
+    let child = proof(&vk, &run.join("input.proof"))?;
+    let items = items
+        .iter()
+        .map(|item| match item {
+            Item::Empty => vlean_prove::Item::Empty,
+            Item::Branch => vlean_prove::Item::Branch,
+            Item::Open { root, path, .. } => vlean_prove::Item::Open(root.digest(), path),
         })
+        .collect::<Vec<_>>();
+    let ctx = recursive.proving_ctx(&[child], Mode::Rearrange(&items))?;
+    let rearranged = recursive.prove_ctx(ctx)?;
+    publish(&run.join("rearrange.proof"), |w| {
+        Ok(w.write_all(&rearranged.encode_to_vec()?)?)
     })?;
     Ok(true)
 }
@@ -222,7 +156,7 @@ pub(crate) fn worker(run: &Path, timings: &Job) -> Result<bool> {
 mod tests {
     use super::*;
     use vlean_hash as h;
-    use vlean_verify::wire::Preimage;
+    use vlean_verify::wire::{Hex, Preimage};
 
     fn leaf(name: &str, set: usize, axioms: &[h::Digest]) -> Result<(Record, h::Digest)> {
         let hashed_name = h::name_str(&h::name_anon(), name)?;

@@ -2,16 +2,16 @@
 pub mod cut;
 pub mod pieces;
 pub mod pipeline;
+mod progress;
 pub mod publication;
 pub mod rearrange;
 mod select;
-mod timing;
 pub mod tree;
 pub mod workflow;
 use eyre::{ensure, OptionExt, Result};
 pub use select::{
-    estimate_plan, plan, plan_selected, plan_selected_in, plan_selected_timed, records, Budget,
-    Coverage, Mode, PlanTimings, Record, Selection, StoreRows, WorkerLimit,
+    plan, plan_selected, plan_selected_in, records, Budget, Coverage, Mode, PlanStats, Record,
+    Selection, StoreRows,
 };
 use serde::{Deserialize, Serialize};
 use tree::{Arena, Subtree};
@@ -37,8 +37,6 @@ pub struct Batch {
     pub estimate_mib: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kernel_shape: Option<cut::KernelShape>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) extended_recording: bool,
     pub export_leaves: Vec<Words>,
     pub export_tree: Words,
     pub export_payloads: Vec<[Words; 3]>,
@@ -60,8 +58,6 @@ pub struct ProofNode {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Plan {
     pub budget: Budget,
-    #[serde(default)]
-    pub estimated_singleton_rows: u64,
     pub manifest: Manifest,
     pub batches: Vec<Batch>,
     pub nodes: Vec<ProofNode>,
@@ -95,7 +91,6 @@ pub(crate) struct Selected {
     pub rows: u64,
     pub estimate_mib: u64,
     pub kernel_shape: Option<cut::KernelShape>,
-    pub extended_recording: bool,
 }
 fn join(nodes: &mut Vec<ProofNode>, children: Vec<usize>) -> usize {
     let a = &nodes[children[0]];
@@ -210,7 +205,6 @@ impl Assembly {
             root: initial,
             plan: Plan {
                 budget,
-                estimated_singleton_rows: 0,
                 manifest,
                 batches: Vec::new(),
                 nodes: Vec::new(),
@@ -297,7 +291,6 @@ impl Assembly {
             rows: b.rows,
             estimate_mib: b.estimate_mib,
             kernel_shape: b.kernel_shape,
-            extended_recording: b.extended_recording,
             export_leaves: leaves,
             export_tree: a.words(x),
             export_payloads: b
@@ -344,47 +337,6 @@ impl Plan {
                         .all(|o| matches!(o, pieces::Occurrence::Judgment { .. }))
                 })
                 .count()
-    }
-
-    pub fn statistics(&self) -> Result<serde_json::Value> {
-        use serde_json::json;
-        let mut a = Arena::default();
-        let r = a.read(&self.manifest)?;
-        let mut stack = vec![(r, 0usize)];
-        let mut depth = 0;
-        while let Some((i, d)) = stack.pop() {
-            depth = depth.max(d);
-            if let Some([l, r]) = a.nodes[i].children {
-                stack.extend([(l, d + 1), (r, d + 1)])
-            }
-        }
-        let mut paths = self
-            .batches
-            .iter()
-            .flat_map(|b| b.imports.iter().map(|x| x.path.len()))
-            .collect::<Vec<_>>();
-        paths.sort_unstable();
-        let middle = paths.len() / 2;
-        let median =
-            (!paths.is_empty()).then(|| (paths[middle] + paths[(paths.len() - 1) / 2]) as f64 / 2.);
-        let counts = |items: &[Refusal]| {
-            let mut m = std::collections::BTreeMap::new();
-            for x in items {
-                *m.entry(x.reason.clone()).or_insert(0usize) += 1
-            }
-            m
-        };
-        let mut stats = json!({"budget":self.budget,"batches":self.batches.len(),"covered":self.manifest.batches.iter().map(Vec::len).sum::<usize>(),
-            "excluded":self.excluded.len(),"excluded_reasons":counts(&self.excluded),"assumed":self.assumed.len(),"assumed_reasons":counts(&self.assumed),
-            "tree_depth":depth,"max_import_path":paths.last(),"median_import_path":median,"imports":paths.len(),
-            "max_anchor_path":self.batches.iter().map(|b|b.anchor_path.len()).max(),"links":self.batches.len(),
-            "joins":self.nodes.iter().filter(|n|n.children.len()==2).count(),"lifts":self.nodes.iter().enumerate().filter(|(i,n)|n.children.len()==1 && !self.prunes.contains_key(i)).count(),
-            "before_root":self.manifest.before_root,"after_root":self.manifest.after_root});
-        if !self.prunes.is_empty() {
-            stats["prunes"] = json!(self.prunes.len());
-            stats["pieces"] = json!(self.pieces.len());
-        }
-        Ok(stats)
     }
 }
 
@@ -662,7 +614,6 @@ mod tests {
                 rows: 2,
                 estimate_mib: budget.mib(2, 1),
                 kernel_shape: None,
-                extended_recording: false,
                 imports: vec![],
             }],
             vec![],
@@ -682,7 +633,6 @@ mod tests {
                         rows: 2,
                         estimate_mib: budget.mib(2, 1),
                         kernel_shape: None,
-                        extended_recording: false,
                         imports: if i > 0 {
                             vec![h::to_u32s(&entry(2 * i - 1).core().unwrap())]
                         } else {

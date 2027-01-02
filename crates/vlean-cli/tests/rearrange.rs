@@ -735,7 +735,7 @@ fn rearrange_refusals_preserve_inputs_and_output() -> Result<()> {
 }
 
 #[test]
-#[ignore = "production K, Link, Join and Rearrange proofs in systemd scopes"]
+#[ignore = "production K, Link, Join and Rearrange proofs"]
 fn rearrange_publication_e2e() -> Result<()> {
     support::in_scratch(|dir| {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");

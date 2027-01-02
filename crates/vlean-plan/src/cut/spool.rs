@@ -1,4 +1,4 @@
-//! Private search scratch, never a candidate checkpoint or a published archive.
+//! Private search scratch, never a published archive.
 use super::{Cost, Piece};
 use eyre::{ensure, Result, WrapErr};
 use sha2::{Digest, Sha256};
@@ -55,7 +55,7 @@ impl PieceSpool {
             Err(_) => {
                 // Some backing filesystems do not support O_TMPFILE. Unlink
                 // before writing any data. A kill in between can leave only
-                // an empty file, never piece data or a checkpoint.
+                // an empty file, never piece data.
                 static NONCE: AtomicU64 = AtomicU64::new(0);
                 let jobs = dir.join("jobs");
                 match fs::create_dir(&jobs) {
@@ -189,7 +189,7 @@ mod tests {
     #[test]
     fn scratch_rejects_corrupted_frame_bytes_that_still_decode() -> Result<()> {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
-        let certificate = crate::select::Source::new(&path)?.emit(&[0], 256)?;
+        let certificate = crate::select::Source::recorded(&path)?.assemble(&[0], Some(256))?;
         let mut changed = certificate.clone();
         changed.exports[0] ^= 1;
         let checked = vlean_refcheck::check(&certificate)?;

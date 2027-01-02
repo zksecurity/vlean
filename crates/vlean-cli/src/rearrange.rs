@@ -203,7 +203,7 @@ pub(crate) struct Rearrange {
     /// Search this file for a referenced base before searching siblings. Repeatable.
     #[arg(long, value_name = "FILE")]
     base: Vec<PathBuf>,
-    /// Work directory for scoped proving (default OUTPUT.work).
+    /// Work directory for proving (default OUTPUT.work).
     #[arg(long, value_name = "DIR")]
     work_dir: Option<PathBuf>,
     /// Compute the output root and metrics without proving or writing files.

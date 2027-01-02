@@ -2,11 +2,9 @@
 //!
 //! The checks of [`vlean_cert::schema`] and the normalized identifiers of the witness are the same
 //! as for a certificate. Everything that the names of a rule determine is resolved once per shape.
-use super::{context, shift, table::Records, Numbering, Rank, Unit, CHUNK};
 use eyre::{bail, ensure, eyre, OptionExt, Result, WrapErr};
 use openvm_stark_backend::p3_maybe_rayon::prelude::*;
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
-use std::ops::Range;
 use vlean_cert::{
     schema::{catalog, premise_rank_key, FieldType},
     width::INTEGER_LIMIT,
@@ -15,6 +13,7 @@ use vlean_cert::{
 use vlean_dag::{Dag, ExpressionTag, Kind, Origin, Shape};
 use vlean_gpu_witness::kernel::witness::compact::{split_rows, DirectRows, Programs};
 use vlean_hash::F;
+use vlean_record::assemble::{context, shift, Numbering, Rank, Records, Tables, Unit, CHUNK};
 
 /// More than an expression takes, so that the packed columns stay in one allocation.
 const EXPRESSION_CELLS: usize = 32;
@@ -182,7 +181,7 @@ impl Plans {
 /// Everything that a row can refer to.
 pub struct Context<'a> {
     pub dag: &'a Dag,
-    pub tables: &'a super::table::Tables,
+    pub tables: &'a Tables,
     pub numbering: &'a Numbering,
     pub slots: &'a [Row<Slot>],
     /// One plus the identifier of each expression in the packed store.
@@ -203,7 +202,7 @@ fn arity(tag: u64) -> Result<u32> {
 impl<'a> Context<'a> {
     pub fn new(
         dag: &'a Dag,
-        tables: &'a super::table::Tables,
+        tables: &'a Tables,
         numbering: &'a Numbering,
         slots: &'a [Row<Slot>],
     ) -> Result<Self> {
@@ -374,7 +373,7 @@ impl AsRef<[usize]> for Count {
 pub fn rules(
     context_: &Context<'_>,
     plans: &Plans,
-    units: &Range<usize>,
+    units: &[usize],
 ) -> Result<(DirectRows, Vec<usize>)> {
     let Context {
         dag,
@@ -445,7 +444,7 @@ pub fn rules(
                     )
                     .wrap_err_with(|| {
                         let rule = &dag.shapes()[shape].rule;
-                        format!("{}: rule {rule}", context(units.start + walk.at))
+                        format!("{}: rule {rule}", context(units[walk.at]))
                     })?;
             }
             Ok::<_, eyre::Report>(())

@@ -3,19 +3,19 @@ use eyre::{eyre, WrapErr};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     fs::File,
-    io::{self, BufRead, BufReader, Write},
+    io::{self, BufRead, BufReader},
     path::{Path, PathBuf},
-    time::Instant,
 };
 use vlean_import::Import;
-use vlean_record::{members, Recorder};
+use vlean_record::{
+    assemble::{assemble, Oversize, RowLimit},
+    members, Recorder,
+};
 use vlean_trace::env::Declaration;
 
 mod batches;
-pub(crate) use batches::{streaming_planner_floor, typical_recording_mib};
 mod cut_jobs;
-mod fork_workers;
-mod lower;
+pub(crate) mod graph;
 mod packing;
 
 #[derive(Debug)]
@@ -27,7 +27,8 @@ impl std::fmt::Display for BudgetLimit {
 }
 impl std::error::Error for BudgetLimit {}
 
-/// A K trace the proof system cannot take at any memory budget (`Budget::INTERACTION_BOUND`).
+/// A K trace the proof system cannot take at any memory budget (`Budget::INTERACTION_BOUND` and
+/// `Budget::MAX_AIR_HEIGHT`).
 #[derive(Debug)]
 pub(crate) struct ProofLimit(pub(crate) String);
 impl std::fmt::Display for ProofLimit {
@@ -36,17 +37,6 @@ impl std::fmt::Display for ProofLimit {
     }
 }
 impl std::error::Error for ProofLimit {}
-
-#[derive(Debug)]
-struct UncoveredDeclaration(String);
-
-impl std::fmt::Display for UncoveredDeclaration {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for UncoveredDeclaration {}
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Budget {
@@ -82,6 +72,9 @@ impl Budget {
     /// `TraceHeightsTooLarge`); the prover does not check, so such a K would spend its whole
     /// proving memory and then fail verification.
     pub(crate) const INTERACTION_BOUND: u64 = 2_013_265_921;
+    /// The tallest AIR of the production parameters, `2^(l_skip + n_stack)`: the height of the
+    /// stacked matrix. The verifier rejects a taller trace (`stark-backend` `verifier/proof_shape.rs`).
+    pub(crate) const MAX_AIR_HEIGHT: u64 = 1 << 24;
     /// The interaction slots of `shape`, or for a shape recorded before they were measured a
     /// lower bound from its GKR leaves (`leaves = (slots + 1).next_power_of_two()`).
     pub(crate) fn interaction_slots(shape: crate::cut::KernelShape) -> u64 {
@@ -95,8 +88,8 @@ impl Budget {
     pub(crate) fn shape_mib(shape: crate::cut::KernelShape) -> u64 {
         Self::padded_mib(shape.padded_cells).max(Self::gkr_mib(shape.gkr_leaves))
     }
-    /// Check a measured K shape: first the interaction bound, which no budget lifts
-    /// (`ProofLimit`), then its estimated memory, padded cells and GKR floor (`BudgetLimit`).
+    /// Check a measured K shape: first the interaction bound and the AIR height, which no budget
+    /// lifts (`ProofLimit`), then its estimated memory, padded cells and GKR floor (`BudgetLimit`).
     pub(crate) fn check_shape(self, shape: crate::cut::KernelShape) -> Result<()> {
         let slots = Self::interaction_slots(shape);
         if slots >= Self::INTERACTION_BOUND {
@@ -104,6 +97,15 @@ impl Budget {
                 "K trace has {slots} LogUp interaction slots, at or above the proof system's bound \
                  of {}: it cannot be proved as one K at any --memory-mib",
                 Self::INTERACTION_BOUND
+            ))
+            .into());
+        }
+        if shape.max_air_height > Self::MAX_AIR_HEIGHT {
+            return Err(ProofLimit(format!(
+                "K AIR height {} exceeds the verifier's limit of {}: it cannot be proved as one K \
+                 at any --memory-mib",
+                shape.max_air_height,
+                Self::MAX_AIR_HEIGHT
             ))
             .into());
         }
@@ -151,7 +153,7 @@ impl Budget {
         );
         Ok(())
     }
-    /// Cap the live recorder even when the requested rows exceed the memory fit.
+    /// Cap an assembled batch even when the requested rows exceed the memory fit.
     pub(crate) fn recording_limit(self) -> u64 {
         let mut low = 0;
         let mut high = self.rows.min(1 << 24);
@@ -164,15 +166,6 @@ impl Budget {
             }
         }
         low
-    }
-
-    pub(crate) fn batch_recording_limit(self, units: usize) -> u64 {
-        let limit = self.recording_limit();
-        if units == 1 {
-            limit.max(1 << 20)
-        } else {
-            limit
-        }
     }
 }
 
@@ -297,7 +290,7 @@ pub(crate) struct Source {
     cores: Vec<Words>,
     meta: Import,
     recorder: Recorder,
-    registry: Option<vlean_record::Registry>,
+    graph: Option<graph::Graph>,
     costs: Option<crate::cut::KernelCosts>,
 }
 impl Source {
@@ -312,16 +305,14 @@ impl Source {
             cores: metadata.cores,
             meta: metadata.import,
             recorder,
-            registry: None,
+            graph: None,
             costs: None,
         })
     }
-    /// Reopen the pinned graph only when a planned certificate needs repair.
-    pub(crate) fn restore_registry(&mut self, run: &Path) -> Result<()> {
-        if self.registry.is_none() {
-            if let Some((path, checksum)) = crate::workflow::recorded_graph(run)? {
-                self.registry = Some(packing::open(&path, Some(checksum), self)?);
-            }
+    /// Reopen the graph of a plan only when one of its certificates needs repair.
+    pub(crate) fn restore_graph(&mut self, run: &Path) -> Result<()> {
+        if self.graph.is_none() {
+            self.graph = Some(graph::Graph::restore(self, run)?);
         }
         Ok(())
     }
@@ -380,75 +371,32 @@ impl Source {
     pub(crate) fn set_initial(&mut self, cores: impl IntoIterator<Item = Words>) {
         self.present = cores.into_iter().collect();
     }
+    /// Load an export together with a graph of all its units.
     #[cfg(test)]
-    pub fn emit(&mut self, indices: &[usize], max_rows: u64) -> Result<vlean_cert::Certificate> {
-        // Keep the recorder entry frame identical across planner callers.
-        // Emission is serial: it must not borrow the caller's Rayon pool
-        // while the caller is joining this thread.
-        self.emit_recording(indices, Some(max_rows), None)
+    pub(crate) fn recorded(path: &Path) -> Result<Self> {
+        let mut src = Self::new(path)?;
+        let all = (0..src.unit_count()).collect();
+        src.graph = Some(graph::Graph::record(&src, None, all, None)?);
+        Ok(src)
     }
 
-    pub(crate) fn emit_recording(
-        &mut self,
+    /// Assemble the certificate of some units from the graph, without the
+    /// exports that the initial list has. It still has to be replayed.
+    pub(crate) fn assemble(
+        &self,
         indices: &[usize],
         max_rows: Option<u64>,
-        progress: Option<&std::sync::atomic::AtomicUsize>,
-    ) -> Result<vlean_cert::Certificate> {
-        self.emit_recording_with_usage(indices, max_rows, progress, &mut None)
-    }
-
-    fn emit_recording_with_usage(
-        &mut self,
-        indices: &[usize],
-        max_rows: Option<u64>,
-        progress: Option<&std::sync::atomic::AtomicUsize>,
-        unit_usage: &mut Option<(usize, u64)>,
     ) -> Result<vlean_cert::Certificate> {
         let max_rows = max_rows.map(usize::try_from).transpose()?;
-        on_planner_stack(|| self.emit_on_stack(indices, max_rows, progress, unit_usage))
-    }
-
-    fn native_refusal(&mut self, index: usize) -> Result<Option<String>> {
-        on_planner_stack(|| {
-            if let Err(error) = self.recorder.native(index, false) {
-                let class = if self.recorder.native(index, true).is_ok() {
-                    "uncovered: theorem-unfolding"
-                } else {
-                    "kernel-reject: native-rejection"
-                };
-                return Ok(Some(format!("{class}: {error}")));
+        let graph = self.graph.as_ref().ok_or_eyre("missing derivation graph")?;
+        let mut cert = assemble(&graph.registry, indices, max_rows).map_err(|error| {
+            // Fewer units can still fit.
+            if error.is::<RowLimit>() || (indices.len() > 1 && error.is::<Oversize>()) {
+                BudgetLimit(error.to_string()).into()
+            } else {
+                error
             }
-            Ok(None)
-        })
-    }
-
-    #[inline(never)]
-    fn emit_on_stack(
-        &mut self,
-        indices: &[usize],
-        max_rows: Option<usize>,
-        progress: Option<&std::sync::atomic::AtomicUsize>,
-        unit_usage: &mut Option<(usize, u64)>,
-    ) -> Result<vlean_cert::Certificate> {
-        let mut cert = if let Some(registry) = &mut self.registry {
-            lower::assemble(registry, indices, max_rows, progress)?
-        } else {
-            let result = self.recorder.try_plan(indices, max_rows, progress);
-            result.map_err(|failure| {
-                *unit_usage = failure
-                    .unit_usage
-                    .map(|(position, rows)| (indices[position], rows as u64));
-                if failure.row_limit_hit {
-                    BudgetLimit(format!(
-                        "recording exceeds {} rule rows",
-                        max_rows.expect("bounded recording")
-                    ))
-                    .into()
-                } else {
-                    eyre!(failure.error)
-                }
-            })?
-        };
+        })?;
         if !self.present.is_empty() {
             let public = indices
                 .iter()
@@ -608,8 +556,8 @@ pub struct Selection {
     pub record_rows: Option<u64>,
     pub names: HashSet<String>,
     pub first: Option<usize>,
-    /// A graph recorded from the same export. Use the nodes for grouping
-    /// and for certificate assembly, then replay against the requested cores.
+    /// A complete graph recorded from the same export. Without one the planner
+    /// records the units it needs, in the run directory if there is one.
     pub registry: Option<PathBuf>,
     /// The expected checksum of the registry, if it was chosen earlier.
     pub registry_checksum: Option<[u8; 32]>,
@@ -626,32 +574,13 @@ pub fn plan_selected(
     base: Option<&Manifest>,
     selection: &Selection,
 ) -> Result<Plan> {
-    Ok(plan_selected_timed(input, records, budget, mode, base, selection)?.0)
+    Ok(batches::plan(input, records, budget, mode, base, selection, None)?.0)
 }
 
-pub use batches::PlanTimings;
-
-pub fn plan_selected_timed(
-    input: &Path,
-    records: &Coverage,
-    budget: Budget,
-    mode: Mode,
-    base: Option<&Manifest>,
-    selection: &Selection,
-) -> Result<(Plan, PlanTimings)> {
-    let (plan, timings, _) =
-        batches::plan(input, records, budget, mode, base, selection, None, None)?;
-    Ok((plan, timings))
-}
+pub use batches::PlanStats;
 
 /// Plan and publish artifacts under the run directory's exclusive lock.
-///
-/// # Safety
-///
-/// With a worker limit, the caller must own the process and keep it
-/// single-threaded until the workers have forked.
-#[allow(clippy::too_many_arguments)]
-pub unsafe fn plan_selected_in(
+pub fn plan_selected_in(
     input: &Path,
     run: &Path,
     records: &Coverage,
@@ -659,15 +588,13 @@ pub unsafe fn plan_selected_in(
     mode: Mode,
     base: Option<&Manifest>,
     selection: &Selection,
-    workers: Option<WorkerLimit>,
-) -> Result<(Plan, PlanTimings)> {
+) -> Result<(Plan, PlanStats)> {
     let _lock = pipeline::lock_run(run)?;
-    unsafe { plan_selected_locked(input, run, records, budget, mode, base, selection, workers) }
+    plan_selected_locked(input, run, records, budget, mode, base, selection)
 }
 
-// The caller holds the run lock and satisfies the fork preconditions of plan_selected_in.
-#[allow(clippy::too_many_arguments)]
-pub(crate) unsafe fn plan_selected_locked(
+// The caller holds the run lock.
+pub(crate) fn plan_selected_locked(
     input: &Path,
     run: &Path,
     records: &Coverage,
@@ -675,36 +602,33 @@ pub(crate) unsafe fn plan_selected_locked(
     mode: Mode,
     base: Option<&Manifest>,
     selection: &Selection,
-    workers: Option<WorkerLimit>,
-) -> Result<(Plan, PlanTimings)> {
-    let candidates = pipeline::Candidates::new(run)?;
-    candidates.note_failure(candidates.begin_recording());
-    let (plan, mut timings, writer) = batches::plan(
+) -> Result<(Plan, PlanStats)> {
+    // An interrupted planner can leave files that no plan uses.
+    if let Err(error) = pipeline::prune_unpublished(run, None) {
+        eprintln!("cannot prune unpublished files: {error:#}");
+    }
+    let cache = pipeline::CertificateCache::new(run)?;
+    let (plan, stats, writer) = batches::plan(
         input,
         records,
         budget,
         mode,
         base,
         selection,
-        workers,
-        Some((run, &candidates)),
+        Some((run, &cache)),
     )?;
     if mode == Mode::Strict && !plan.assumed.is_empty() {
-        candidates.report_failure();
+        cache.report_failure();
         eyre::bail!("strict plan introduced assumptions");
     }
-    let start = Instant::now();
     let saved = pipeline::save_with_batches(run, &plan, writer.clone());
     let saved = if let Some(error) = saved
         .as_ref()
         .err()
-        // Streaming readers may still own job descriptors or certificate
-        // temporaries. Only the supervisor can prune after it drains them.
-        .filter(|error| {
-            std::env::var_os("VLEAN_STREAM_PLAN").is_none() && pipeline::storage_exhausted(error)
-        }) {
+        .filter(|error| pipeline::storage_exhausted(error))
+    {
         eprintln!("plan publication ran out of storage: {error:#}");
-        let cleared = candidates.discard_unpublished(run, writer.as_ref());
+        let cleared = pipeline::prune_unpublished(run, writer.as_ref());
         pipeline::save_with_batches(run, &plan, writer).wrap_err_with(|| match cleared {
             Ok(()) => "retry plan publication after storage exhaustion".into(),
             Err(error) => format!(
@@ -714,134 +638,12 @@ pub(crate) unsafe fn plan_selected_locked(
     } else {
         saved
     };
-    candidates.report_failure();
+    cache.report_failure();
     let stored = saved?;
-    if let Err(error) = candidates.prune_recordings() {
-        eprintln!("cannot prune obsolete recording checkpoints: {error:#}");
+    if let Err(error) = pipeline::prune_certificates(&stored, run) {
+        eprintln!("cannot prune unreferenced certificates: {error:#}");
     }
-    if std::env::var_os("VLEAN_STREAM_PLAN").is_none() {
-        match pipeline::prune_certificates(&stored, run) {
-            Ok(certificates) => timings.certificates = Some(certificates),
-            Err(error) => eprintln!("cannot prune unreferenced certificates: {error:#}"),
-        }
-    }
-    timings.output_write = start.elapsed();
-    Ok((plan, timings))
-}
-
-#[derive(Clone, Copy)]
-pub struct WorkerLimit {
-    pub requested: usize,
-}
-
-impl WorkerLimit {
-    /// Read the scoped planning worker's requested parallelism.
-    pub fn from_env() -> Result<Self> {
-        let requested = match std::env::var("VLEAN_PLAN_WORKERS") {
-            Ok(value) => value
-                .parse::<std::num::NonZeroUsize>()
-                .map_err(|_| eyre!("VLEAN_PLAN_WORKERS must be a positive integer"))?
-                .get(),
-            Err(std::env::VarError::NotPresent) => {
-                std::thread::available_parallelism().map_or(1, |count| count.get())
-            }
-            Err(_) => return Err(eyre!("VLEAN_PLAN_WORKERS must be a positive integer")),
-        };
-        Ok(Self { requested })
-    }
-
-    /// The fork supervisor itself needs room for stack frames outside recording.
-    pub fn supervisor_stack_is_usable(self) -> bool {
-        let mut limit = libc::rlimit {
-            rlim_cur: 0,
-            rlim_max: 0,
-        };
-        let usable = (unsafe { libc::getrlimit(libc::RLIMIT_STACK, &mut limit) }) == 0
-            && limit.rlim_cur >= 1 << 20;
-        if !usable {
-            self.report(1, "insufficient main-thread stack for the fork supervisor");
-        }
-        usable
-    }
-
-    fn bounded_count(self, jobs: usize, reserve: Option<u64>, job_reason: &str) -> (usize, String) {
-        let cores = std::thread::available_parallelism().map_or(1, usize::from);
-        let count = jobs.min(self.requested).min(cores);
-        if count <= 1 {
-            return (count, job_reason.into());
-        }
-        let Some(reserve) = reserve else {
-            return (0, "cannot measure private export memory".into());
-        };
-        match fork_workers::memory_headroom_mib() {
-            Ok(headroom) => {
-                let slots = (headroom / reserve) as usize;
-                if slots < count {
-                    (
-                        slots,
-                        format!("available memory ({reserve} MiB per worker)"),
-                    )
-                } else {
-                    (count, job_reason.into())
-                }
-            }
-            Err(error) => (0, format!("cannot read memory headroom: {error}")),
-        }
-    }
-
-    pub fn report(self, used: usize, reason: &str) {
-        self.report_for("selection", used, reason);
-    }
-
-    pub(crate) fn report_for(self, phase: &str, used: usize, reason: &str) {
-        let _ = writeln!(
-            io::stderr().lock(),
-            "{phase} workers requested {}, using {used}: {reason}",
-            self.requested
-        );
-    }
-}
-
-pub fn estimate_plan(plan: &Plan) -> Result<serde_json::Value> {
-    let mut stats = plan.statistics()?;
-    // Sequential eight-thread Init worker measurements.
-    let rows = plan.batches.iter().map(|b| b.rows as f64).sum::<f64>();
-    let planning = 16.8 + 0.000055 * rows;
-    let certificates = 15.7 * plan.batches.len() as f64 + 0.000017 * rows;
-    let mut kernels = 0.0;
-    let mut links = 0.0;
-    for b in &plan.batches {
-        let variable_mib = b.estimate_mib.saturating_sub(Budget::padded_mib(0));
-        // One 2^24-cell common stack column at the 112-byte working-set rate.
-        let columns = variable_mib.div_ceil(1792);
-        let path_rows: usize = b.imports.iter().map(|o| o.path.len() + 1).sum();
-        kernels += 34.5 + 0.0030 * variable_mib as f64;
-        links += 30.0 + 1.15 * columns.saturating_sub(1) as f64 + 0.00014 * path_rows as f64;
-    }
-    let mut joins = 0.0;
-    for n in plan.nodes.iter().filter(|n| n.batch.is_none()) {
-        joins += match (n.layer, n.children.len()) {
-            (1, 1) => 33.4,
-            (1, _) => 49.4,
-            (_, 1) => 18.6,
-            _ if plan.nodes[n.children[0]].layer == 1 => 29.2,
-            _ => 29.3,
-        };
-    }
-    let final_check = if plan.batches.is_empty() { 0.0 } else { 10.1 };
-    let jobs = 2 * plan.batches.len() + plan.nodes.len();
-    let launch = 0.12 * jobs as f64;
-    let proving = kernels + links + joins;
-    let pipeline = certificates + proving + final_check + launch;
-    stats["total_proving_seconds"] = serde_json::json!(proving);
-    stats["total_pipeline_seconds"] = serde_json::json!(pipeline);
-    stats["total_wall_seconds"] = serde_json::json!(planning + pipeline);
-    stats["timing_model_threads"] = serde_json::json!(8);
-    stats["stage_seconds"] = serde_json::json!({
-        "planning": planning, "certificate": certificates, "kernel": kernels,
-        "link": links, "join": joins, "final": final_check, "worker_launch": launch
-    });
-    Ok(serde_json::json!({"estimates":stats}))
+    Ok((plan, stats))
 }
 
 #[cfg(test)]
@@ -960,8 +762,7 @@ mod tests {
         assert_eq!(assumed, imports);
         assert_eq!(selected.assumed.len(), imports.len());
         assert!(!selected.excluded.is_empty());
-        let stats = estimate_plan(&selected)?;
-        assert_eq!(stats["estimates"]["covered"], 1);
+        assert_eq!(selected.inventory.covered, ["useAxiom"]);
         Ok(())
     }
     #[test]

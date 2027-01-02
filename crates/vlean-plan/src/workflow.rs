@@ -1,10 +1,10 @@
-//! Locked, content-bound planning and publication from a Lean export.
-pub use crate::timing::RunTimings;
+//! Locked, content-bound planning and publication from a recording or Lean export.
+pub use crate::progress::RunTimings;
 use crate::{
     pipeline::{self, StoredPlan},
     publication,
-    timing::Job,
-    Budget, Entry, Manifest, Token, WorkerLimit,
+    select::graph,
+    Budget, Entry, Manifest, Token,
 };
 use eyre::{ensure, Result, WrapErr};
 use serde::{Deserialize, Serialize};
@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use std::time::Instant;
 use std::{
     fs,
-    io::{self, BufReader, Read, Seek, SeekFrom, Write},
+    io::{self, BufReader, Write},
     path::{Path, PathBuf},
 };
 use vlean_hash as h;
@@ -37,12 +37,12 @@ struct Binding {
 #[derive(Clone, Serialize, Deserialize)]
 struct RegistryBinding {
     path: PathBuf,
-    /// The checksum in the file's footer. Opening the registry verifies it.
+    /// The verified checksum of the graph, independent of its wrapper.
     #[serde(with = "footer")]
     sha256: [u8; 32],
 }
 /// A checksum in hexadecimal.
-mod footer {
+pub(crate) mod footer {
     use serde::{de::Error, Deserialize, Deserializer, Serializer};
     pub fn serialize<S: Serializer>(bytes: &[u8; 32], s: S) -> Result<S::Ok, S::Error> {
         s.collect_str(&format_args!(
@@ -65,23 +65,19 @@ impl PartialEq for RegistryBinding {
 }
 impl RegistryBinding {
     fn new(path: &Path) -> Result<Self> {
-        let read = || -> Result<_> {
-            let path = path.canonicalize()?;
-            let mut file = wire::open_input(&path)?;
-            let mut footer = [0; 32];
-            file.seek(SeekFrom::End(-32))?;
-            file.read_exact(&mut footer)?;
-            Ok(Self {
-                path,
-                sha256: footer,
-            })
-        };
-        read().wrap_err_with(|| format!("read registry {}", path.display()))
+        // Check the graph even when a cached plan needs no certificates rebuilt.
+        let path = path.canonicalize()?;
+        let graph =
+            vlean_record::dag::Library::from_file(wire::open_input(&path)?, graph::DIRECTORY_LIMIT)
+                .wrap_err_with(|| format!("open registry {}", path.display()))?;
+        Ok(Self {
+            path,
+            sha256: graph.checksum(),
+        })
     }
 }
 /// Standalone planning has no workflow binding. Keep just the graph
-/// reference for subsequent certificate workers, without enabling reuse
-/// of recording checkpoints across otherwise unbound runs.
+/// reference for later certificate repair.
 pub(crate) fn pin_graph(run: &Path, graph: Option<(&Path, [u8; 32])>) -> Result<()> {
     let source = run.join("registry-source.json");
     if source.try_exists()? {
@@ -103,8 +99,8 @@ pub(crate) fn pin_graph(run: &Path, graph: Option<(&Path, [u8; 32])>) -> Result<
     }
 }
 
-/// The same graph and lowering must be used after a lost certificate.
-pub(crate) fn recorded_graph(run: &Path) -> Result<Option<(PathBuf, [u8; 32])>> {
+/// The graph that the plan in `run` was given, if it did not record its own.
+pub(crate) fn supplied_graph(run: &Path) -> Result<Option<(PathBuf, [u8; 32])>> {
     let path = run.join("binding.json");
     let standalone = run.join("registry-source.json");
     let registry = if path.try_exists()? {
@@ -122,7 +118,7 @@ pub(crate) fn recorded_graph(run: &Path) -> Result<Option<(PathBuf, [u8; 32])>> 
 }
 
 struct ExportInput {
-    file: fs::File,
+    file: io::Take<fs::File>,
     hash: Sha256,
 }
 
@@ -134,17 +130,17 @@ impl io::Read for ExportInput {
     }
 }
 
-fn checksum(path: &Path) -> Result<String> {
+pub(crate) fn checksum(path: &Path) -> Result<String> {
     let mut hash = Sha256::new();
     io::copy(&mut wire::open_input(path)?, &mut hash).wrap_err_with(|| format!("read {path:?}"))?;
     Ok(format!("{:x}", hash.finalize()))
 }
-fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
+pub(crate) fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
     Ok(serde_json::from_reader(BufReader::new(wire::open_input(
         path,
     )?))?)
 }
-fn write<T: Serialize>(path: &Path, value: &T) -> Result<()> {
+pub(crate) fn write<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     pipeline::publish(path, |w| Ok(serde_json::to_writer(w, value)?))
 }
 fn base_manifest(doc: &Document) -> Result<Manifest> {
@@ -200,73 +196,37 @@ struct PendingRecovery {
     binding: Binding,
     recovery: Recovery,
 }
-/// Save the ordered plan in its memory scope.
-///
-/// # Safety
-///
-/// With `workers` set, call on the process main thread before starting any
-/// background work. The process must be single-threaded at each fork.
-pub unsafe fn prepare_worker(
+/// Record the export and save its whole plan. The caller holds the run lock.
+fn save_plan(
     input: &Path,
     run: &Path,
-    stage: &str,
-    workers: Option<WorkerLimit>,
-    scope_mib: u64,
+    config: &Binding,
+    base: &Document,
+    recovery: &Recovery,
 ) -> Result<()> {
-    let timings = Job::start();
-    let scope = pipeline::scope_directory()?;
-    let result = (|| {
-        ensure!(
-            workers.is_some(),
-            "planning requires an isolated recorder and a usable supervisor stack"
-        );
-        let config: Binding = timings.measure("input_read", || read(&run.join("binding.json")))?;
-        ensure!(scope_mib > 0, "invalid planning scope budget");
-        pipeline::check_scope(&scope, scope_mib)?;
-        let budget = Budget {
-            rows: config.rows,
-            memory_mib: config.memory_mib,
-        };
-        let doc = timings.measure("input_read", || Document::load(&run.join("initial.vlist")))?;
-        let base = base_manifest(&doc)?;
-        let recovery: Recovery = match stage {
-            "recover-plan" => {
-                let pending: PendingRecovery = read(&run.join("recovery.json"))?;
-                ensure!(
-                    pending.binding == config,
-                    "recovery checkpoint has a different plan binding"
-                );
-                pending.recovery
-            }
-            "plan" => Recovery::default(),
-            _ => eyre::bail!("unknown preparation worker"),
-        };
-        let selection = crate::Selection {
-            isolated: recovery.isolated,
-            failed: recovery.failed,
-            record_rows: config.record_rows,
-            registry: config.registry.as_ref().map(|r| r.path.clone()),
-            registry_checksum: config.registry.as_ref().map(|r| r.sha256),
-            ..Default::default()
-        };
-        // The workflow supervisor holds the run lock through the scoped worker.
-        let (_, measured) = timings.measure("planning", || unsafe {
-            crate::select::plan_selected_locked(
-                input,
-                run,
-                &crate::Coverage::default(),
-                budget,
-                crate::Mode::Strict,
-                Some(&base),
-                &selection,
-                workers,
-            )
-        })?;
-        measured.report_to_stderr();
-        Ok(())
-    })();
-    timings.report(stage, 0, result.as_ref().ok().map(|_| true), &scope);
-    result
+    let base = base_manifest(base)?;
+    let budget = Budget {
+        rows: config.rows,
+        memory_mib: config.memory_mib,
+    };
+    let selection = crate::Selection {
+        isolated: recovery.isolated.clone(),
+        failed: recovery.failed.clone(),
+        record_rows: config.record_rows,
+        registry: config.registry.as_ref().map(|r| r.path.clone()),
+        registry_checksum: config.registry.as_ref().map(|r| r.sha256),
+        ..Default::default()
+    };
+    crate::select::plan_selected_locked(
+        input,
+        run,
+        &crate::Coverage::default(),
+        budget,
+        crate::Mode::Strict,
+        Some(&base),
+        &selection,
+    )?;
+    Ok(())
 }
 #[derive(Serialize)]
 pub struct Report<'a> {
@@ -321,6 +281,7 @@ fn report_parts<'a>(
     }
 }
 pub struct Request<'a> {
+    /// A standalone recording or a Lean export to record first.
     pub input: &'a Path,
     pub initial: Option<&'a Path>,
     pub bases: &'a [PathBuf],
@@ -332,19 +293,19 @@ pub struct Request<'a> {
     pub output: Option<&'a Path>,
     pub partial: bool,
 }
-// A publication may live alongside the work files, but cannot itself be an
-// intermediate that is replaced before the requested proof succeeds.
-fn check_output(work: &Path, out: &Path) -> Result<()> {
-    let directory = out
+// A recording or publication may live beside the work files. Protect it from
+// being replaced by an intermediate, including the embedded export snapshot.
+fn check_work_path(work: &Path, file: &Path, role: &str) -> Result<()> {
+    let directory = file
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let path = directory
         .canonicalize()
-        .wrap_err_with(|| format!("output {out:?}"))?
+        .wrap_err_with(|| format!("{role} {file:?}"))?
         .join(
-            out.file_name()
-                .ok_or_else(|| eyre::eyre!("missing publication filename"))?,
+            file.file_name()
+                .ok_or_else(|| eyre::eyre!("missing {role} filename"))?,
         );
     if let Ok(relative) = path.strip_prefix(work.canonicalize()?) {
         let first = relative.iter().next().and_then(|c| c.to_str());
@@ -357,6 +318,9 @@ fn check_output(work: &Path, out: &Path) -> Result<()> {
                         | "run.lock"
                         | "binding.json"
                         | "export.ndjson"
+                        | graph::FILE
+                        | graph::INDEX
+                        | graph::PARTIAL
                         | "initial.vlist"
                         | "records.ndjson"
                         | "units.ndjson"
@@ -376,7 +340,7 @@ fn check_output(work: &Path, out: &Path) -> Result<()> {
                         | "pieces"
                 )
             ),
-            "publication output conflicts with a work artifact"
+            "{role} conflicts with a work artifact"
         );
     }
     Ok(())
@@ -391,16 +355,10 @@ pub fn run_timed(req: Request<'_>) -> Result<(StoredPlan, bool, RunTimings)> {
     let mut timings = RunTimings::default();
     let (plan, accepted) = run_inner(req, &mut timings)?;
     timings.seconds = start.elapsed().as_secs_f64();
-    timings.packed_rows = plan.batches.iter().map(|b| b.rows).sum();
-    timings.units = plan.inventory.covered.len();
-    timings.batches = plan.batches.len();
-    timings.estimated_singleton_rows_per_second =
-        timings.estimated_singleton_rows as f64 / timings.seconds;
     Ok((plan, accepted, timings))
 }
 
 fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, bool)> {
-    let start = Instant::now();
     let Request {
         input,
         initial,
@@ -420,8 +378,18 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             Record::Empty {},
         ])?,
     };
+    let (file, standalone) = vlean_record::dag::export_reader(wire::open_input(input)?)
+        .wrap_err_with(|| format!("read {}", input.display()))?;
+    ensure!(
+        !standalone || registry.is_none(),
+        "a standalone recording already contains a registry"
+    );
+    let registry = registry
+        .or(standalone.then_some(input))
+        .map(RegistryBinding::new)
+        .transpose()?;
     let mut source = ExportInput {
-        file: wire::open_input(input)?,
+        file,
         hash: Sha256::new(),
     };
     let export = Export::read(BufReader::new(&mut source))
@@ -429,18 +397,23 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     let export_hash = format!("{:x}", source.hash.finalize());
     fs::create_dir_all(work).wrap_err_with(|| format!("create {work:?}"))?;
     if let Some(out) = output {
-        check_output(work, out)?;
+        check_work_path(work, out, "publication output")?;
     }
-    let lock = pipeline::lock_run(work).wrap_err_with(|| format!("lock {work:?}"))?;
-    let exe = PathBuf::from(format!("/proc/{}/exe", std::process::id()));
+    if let Some(graph) = &registry {
+        // A previous automatic recording can be supplied in place.
+        if standalone || graph.path != work.canonicalize()?.join(graph::FILE) {
+            check_work_path(work, &graph.path, "recording")?;
+        }
+    }
+    let _lock = pipeline::lock_run(work).wrap_err_with(|| format!("lock {work:?}"))?;
     let binding = Binding {
-        software: checksum(&exe)?,
+        software: checksum(Path::new("/proc/self/exe"))?,
         export: export_hash,
         initial: base.after,
         rows: budget.rows,
         memory_mib: budget.memory_mib,
         record_rows,
-        registry: registry.map(RegistryBinding::new).transpose()?,
+        registry,
     };
     let after = work.join("after.vlist");
     let pinned = output.is_some() && after.try_exists()?;
@@ -480,7 +453,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         }
     }
     // The same registry can have moved.
-    if !same || registry.is_some() {
+    if !same || binding.registry.is_some() {
         write(&binding_path, &binding)?;
     }
     if !same
@@ -490,11 +463,12 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     {
         base.save(&work.join("initial.vlist"))?;
     }
-    // Every worker sees the same export, even if the caller replaces the original file mid-run.
+    // Every job reads the same export, even if the caller replaces the original file mid-run.
     let snapshot = work.join("export.ndjson");
     if checksum(&snapshot).ok().as_ref() != Some(&binding.export) {
         pipeline::publish(&snapshot, |w| {
-            io::copy(&mut wire::open_input(input)?, w)?;
+            let (mut bytes, _) = vlean_record::dag::export_reader(source.file.into_inner())?;
+            io::copy(&mut bytes, w)?;
             Ok(())
         })?;
         ensure!(
@@ -503,78 +477,72 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         );
     }
     let input = snapshot.as_path();
-    let scopes = pipeline::Scopes::new(&exe, input, work, &lock)?;
-    timings.add("startup", start);
-    let stage_start = Instant::now();
     let plan_file = work.join("plan.json");
     let stamp_path = work.join("plan.sha256");
-    let cached = same.then(|| -> Result<PlanStamp> {
+    let cached = same.then(|| -> Result<(PlanStamp, StoredPlan)> {
         let stamp = read::<PlanStamp>(&stamp_path)
             .wrap_err_with(|| format!("read plan checksum {stamp_path:?}"))?;
         ensure!(
             checksum(&plan_file)? == stamp.plan,
             "plan index checksum differs"
         );
-        pipeline::load(work)?.check_job_files(work)?;
-        Ok(stamp)
+        let plan = pipeline::load(work)?;
+        plan.check_inputs(work)?;
+        plan.check_descriptors(work)?;
+        Ok((stamp, plan))
     });
-    let save_state = |recovery: &Recovery| -> Result<()> {
+    // Finish and stamp the whole plan before any proof starts.
+    let replan = |stage, recovery: &Recovery, timings: &mut RunTimings| -> Result<StoredPlan> {
+        timings.job(stage, None, || {
+            save_plan(input, work, &binding, &base, recovery).map(|()| true)
+        })?;
+        let plan = pipeline::load(work)?;
+        plan.check_descriptors(work)?;
         write(
             &stamp_path,
             &PlanStamp {
                 plan: checksum(&plan_file)?,
                 recovery: recovery.clone(),
             },
-        )
+        )?;
+        Ok(plan)
     };
     let mut recovery = Recovery::default();
-    let mut streamed = None;
     let recover_path = work.join("recovery.json");
     let pending = (same && partial && !pinned && output.is_some())
         .then(|| read::<PendingRecovery>(&recover_path).ok())
         .flatten()
         .filter(|pending| pending.binding == binding)
         .map(|pending| pending.recovery);
-    match cached {
-        Some(Ok(stamp)) if pending.as_ref().is_none_or(|want| want == &stamp.recovery) => {
-            recovery = stamp.recovery
+    let mut plan = match cached {
+        Some(Ok((stamp, plan))) if pending.as_ref().is_none_or(|want| want == &stamp.recovery) => {
+            recovery = stamp.recovery;
+            // The planner has already pruned after a new plan.
+            if let Err(error) = pipeline::prune_certificates(&plan, work) {
+                eprintln!("cannot prune unreferenced certificates: {error:#}");
+            }
+            plan
         }
         cached => {
-            ensure!(!pinned, "pinned plan {plan_file:?} is absent or its checksums differ; repeat plan or choose another --work-dir");
             if let Some(Err(error)) = cached {
+                if pinned {
+                    return Err(error.wrap_err(format!(
+                        "cannot load pinned plan {plan_file:?}. Repeat plan or choose another --work-dir"
+                    )));
+                }
                 eprintln!("Replanning {plan_file:?}: {error:#}");
             }
-            if output.is_some() {
-                let stage = if let Some(pending) = pending {
-                    recovery = pending;
-                    "recover-plan"
-                } else {
-                    "plan"
-                };
-                streamed =
-                    Some(
-                        scopes.schedule(None, Some(stage), budget, partial, timings, || {
-                            save_state(&recovery)
-                        })?,
-                    );
+            let stage = if let Some(pending) = pending {
+                recovery = pending;
+                "recover-plan"
             } else {
-                scopes.launch("plan", 0, scopes.recording_mib()?, None, None)?;
-                timings.add("plan", stage_start);
-                save_state(&recovery)?;
-            }
+                "plan"
+            };
+            replan(stage, &recovery, timings)?
         }
-    }
-    let mut stage_start = Instant::now();
+    };
     loop {
-        scopes.check_interrupted()?;
-        let (p, proof_result) = if let Some((p, result)) = streamed.take() {
-            (
-                p.ok_or_else(|| eyre::eyre!("planner did not finish"))?,
-                Some(result),
-            )
-        } else {
-            (pipeline::load(work)?, None)
-        };
+        let p = &plan;
         ensure!(
             p.assumed.is_empty() && base.after.digest() == h::from_u32s(p.manifest.before_root),
             "initial root {} differs from strict plan {} or contains assumed entries",
@@ -601,20 +569,14 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         }
         if let Some(out) = output {
             if p.batches.is_empty() || (!clean && !partial) {
-                timings.estimated_singleton_rows = p.estimated_singleton_rows;
-                return Ok((p, false));
+                return Ok((plan, false));
             }
-            timings.add("publication_setup", stage_start);
-            let proof_result = match proof_result {
-                Some(result) => result,
-                None => {
-                    scopes
-                        .schedule(Some(&p), None, budget, partial, timings, || Ok(()))?
-                        .1
-                }
+            let prover = pipeline::Prover {
+                input,
+                run: work,
+                plan: p,
             };
-            if let Err(error) = proof_result {
-                let recovery_start = Instant::now();
+            if let Err(error) = prover.prove(timings) {
                 let Some(&pipeline::KernelFailure(i)) = error.downcast_ref() else {
                     return Err(error);
                 };
@@ -630,26 +592,21 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                     return Err(error);
                 }
                 let indices = &p.batches[i].indices;
-                // Confirm a K failure in a fresh worker before changing any
-                // plan boundary. An operational failure or a different K
-                // diagnostic does not establish a declaration failure.
-                let reproduced = match scopes.retry_kernel(&p, i) {
-                    Ok(()) => {
-                        timings.add("kernel_retry", recovery_start);
-                        stage_start = Instant::now();
-                        continue;
-                    }
+                // Confirm a K failure before changing any plan boundary. The
+                // retry reassembles the batch, or reads the archive of a cut
+                // piece. An operational failure or a different K diagnostic
+                // does not establish a declaration failure.
+                let reproduced = match prover.retry_kernel(i, timings) {
+                    Ok(()) => continue,
                     Err(retry) if retry.is::<pipeline::KernelFailure>() => {
                         ensure!(
-                            error.chain().nth(1).map(ToString::to_string)
-                                == retry.chain().nth(1).map(ToString::to_string),
+                            format!("{error:#}") == format!("{retry:#}"),
                             "K failure did not reproduce for batch {i}: {error:#}; retry: {retry:#}"
                         );
                         retry
                     }
                     Err(retry) => return Err(retry),
                 };
-                timings.add("kernel_retry", recovery_start);
                 if indices.len() == 1 {
                     ensure!(
                         recovery
@@ -668,28 +625,18 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                         recovery: recovery.clone(),
                     },
                 )?;
-                streamed = Some(scopes.schedule(
-                    None,
-                    Some("recover-plan"),
-                    budget,
-                    partial,
-                    timings,
-                    || save_state(&recovery),
-                )?);
-                stage_start = Instant::now();
+                plan = replan("recover-plan", &recovery, timings)?;
                 continue;
             }
-            let stage_start = Instant::now();
-            scopes.check_interrupted()?;
             // Publish last: an error must preserve an existing -o file.
             if !pinned {
                 if let Some(list) = list {
                     list.save(&after)?;
                 }
             }
-            // The root Join (including an adopted preview) has already
-            // self-verified. Authenticate its serialized bytes independently
-            // against the publication, then persist exactly those bytes.
+            // The root Join has already self-verified. Authenticate its
+            // serialized bytes independently against the publication, then
+            // persist exactly those bytes.
             let root = p
                 .nodes
                 .len()
@@ -698,21 +645,325 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             let proof = fs::read(work.join("joins").join(format!("{root}.proof")))?;
             let verifier = vlean_verify::Verifier::local()?;
             let doc = publication::checked_publication(&p.manifest, &proof, &export, &verifier)?;
-            scopes.check_interrupted()?;
             pipeline::publish(&work.join("final.proof"), |w| Ok(w.write_all(&proof)?))?;
             doc.save(out)?;
-            timings.add("publication", stage_start);
         } else if let Some(list) = list {
             list.save(&after)?;
         }
-        timings.estimated_singleton_rows = p.estimated_singleton_rows;
-        return Ok((p, true));
+        return Ok((plan, true));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::progress::simulation::with_results;
+    use pipeline::{CertificateFailure, KernelFailure};
+
+    struct Scratch(PathBuf);
+    impl Scratch {
+        fn new(name: &str) -> Result<Self> {
+            let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
+            let dir = target.join(format!("workflow-{name}-{}", std::process::id()));
+            fs::create_dir_all(&dir)?;
+            Ok(Self(dir))
+        }
+
+        /// Plan, or prove to `result.vlean`, in the work directory `work`.
+        fn run(
+            &self,
+            fixture: &str,
+            work: &str,
+            rows: u64,
+            prove: bool,
+            partial: bool,
+        ) -> Result<(StoredPlan, bool)> {
+            let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
+            super::run(Request {
+                input: &fixtures.join(format!("{fixture}.ndjson")),
+                initial: None,
+                bases: &[],
+                budget: Budget {
+                    rows,
+                    memory_mib: 4096,
+                },
+                record_rows: None,
+                registry: None,
+                work: &self.0.join(work),
+                output: prove.then(|| self.0.join("result.vlean")).as_deref(),
+                partial,
+            })
+        }
+
+        fn has(&self, file: &str) -> bool {
+            self.0.join(file).exists()
+        }
+    }
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            if !std::thread::panicking() {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+    }
+
+    fn rejected(batch: usize, reason: &str) -> Option<Result<bool>> {
+        Some(Err(eyre::eyre!("{reason}").wrap_err(KernelFailure(batch))))
+    }
+
+    fn failure<T>(result: Result<T>) -> String {
+        format!("{:#}", result.err().expect("a failed run"))
+    }
+
+    #[test]
+    fn jobs_run_in_order_and_stop_at_the_first_failure() -> Result<()> {
+        let scratch = Scratch::new("order")?;
+        let (plan, _) = scratch.run("PhaseA", "work", 65, false, false)?;
+        assert!(plan.batches.len() > 1);
+        // The saved plan is pinned, so a witness failure is reported and not isolated.
+        let prove = |results: fn(&str, usize, usize) -> Option<Result<bool>>| {
+            let (result, started) =
+                with_results(results, || scratch.run("PhaseA", "work", 65, true, true));
+            assert!(!scratch.has("work/recovery.json") && !scratch.has("result.vlean"));
+            (failure(result), started)
+        };
+        let (error, started) = prove(|_, _, _| Some(Err(eyre::eyre!("disk failed"))));
+        assert_eq!(
+            (error.as_str(), started),
+            ("disk failed", vec!["kernel 0".into()])
+        );
+        let (error, started) = prove(|_, i, _| rejected(i, "witness failed"));
+        assert!(error.contains("K rejected the witness for batch 0: witness failed"));
+        assert_eq!(started, ["kernel 0"]);
+        let (error, started) = prove(|stage, i, _| match (stage, i) {
+            ("kernel", 1) => rejected(i, "witness failed"),
+            _ => Some(Ok(true)),
+        });
+        assert!(error.contains("K rejected the witness for batch 1"));
+        assert_eq!(started, ["kernel 0", "link 0", "kernel 1"]);
+        // A damaged certificate is repaired once and is not a witness failure.
+        let (error, started) = prove(|stage, _, _| {
+            (stage == "kernel")
+                .then(|| Err(eyre::eyre!("bad checksum").wrap_err(CertificateFailure)))
+        });
+        assert!(error.contains("cached certificate failed its integrity check"));
+        assert_eq!(started, ["kernel 0", "certificate 0", "kernel 0"]);
+        // Every job succeeds, but there is no root proof to publish.
+        let (_, started) = prove(|_, _, _| Some(Ok(true)));
+        let batches = (0..plan.batches.len()).flat_map(|i| [("kernel", i), ("link", i)]);
+        let expected: Vec<_> = batches
+            .chain(plan.joins().map(|i| ("join", i)))
+            .map(|(stage, i)| format!("{stage} {i}"))
+            .collect();
+        assert_eq!(started, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn only_a_reproduced_kernel_failure_isolates_and_excludes() -> Result<()> {
+        let scratch = Scratch::new("isolation")?;
+        let prove = |work: &str, partial| scratch.run("PhaseBase", work, 250_000, true, partial);
+        scratch.run("PhaseBase", "pinned", 250_000, false, false)?;
+        let (strict, started) = with_results(
+            |stage, i, _| (stage == "kernel").then(|| rejected(i, "witness failed"))?,
+            || prove("strict", false),
+        );
+        let error = failure(strict);
+        for part in ["--partial", "baseProof", "witness failed"] {
+            assert!(error.contains(part), "{error}");
+        }
+        assert_eq!(started, ["plan", "kernel 0"]);
+
+        let unpublished = |work: &str| {
+            assert!(!scratch.has("result.vlean"));
+            assert!(!scratch.has(&format!("{work}/recovery.json")));
+            for file in ["plan.json", "manifest.json"] {
+                let read = |work| fs::read(scratch.0.join(work).join(file)).unwrap();
+                assert!(read(work) == read("pinned"), "{work}/{file}");
+            }
+        };
+        let retried = ["plan", "kernel 0", "certificate 0", "kernel 0"];
+        // The retry can fail for another reason, or reject the witness differently.
+        let (stopped, started) = with_results(
+            |stage, i, earlier| match (stage, earlier) {
+                ("kernel", 0) => rejected(i, "witness failed"),
+                ("kernel", _) => Some(Err(eyre::eyre!("disk failed"))),
+                _ => None,
+            },
+            || prove("stopped", true),
+        );
+        assert_eq!(failure(stopped), "disk failed");
+        assert_eq!(started, retried);
+        unpublished("stopped");
+        let (changed, started) = with_results(
+            |stage, i, earlier| {
+                (stage == "kernel").then(|| rejected(i, &format!("witness failed at {earlier}")))?
+            },
+            || prove("changed", true),
+        );
+        let error = failure(changed);
+        assert!(error.contains("K failure did not reproduce for batch 0"));
+        assert!(error.contains("failed at 0") && error.contains("failed at 1"));
+        assert_eq!(started, retried);
+        unpublished("changed");
+
+        // A reproduced failure isolates both units and then excludes the one that still fails.
+        let check = |result: Result<(StoredPlan, bool)>, work: &str| -> Result<()> {
+            let (plan, accepted) = result?;
+            assert!(!accepted && plan.batches.is_empty() && !scratch.has("result.vlean"));
+            let reason = |unit| {
+                let excluded = plan.inventory.excluded.iter().find(|x| x.unit == unit);
+                excluded.expect("excluded unit").reason.as_str()
+            };
+            assert!(reason("baseP").contains("witness failed"));
+            assert_eq!(reason("baseProof"), "dependency: baseP");
+            let stamp: PlanStamp = read(&scratch.0.join(work).join("plan.sha256"))?;
+            assert_eq!(stamp.recovery.isolated.len(), 2);
+            Ok(())
+        };
+        let recovery = ["recover-plan", "kernel 0", "certificate 0", "kernel 0"];
+        let (interrupted, started) = with_results(
+            |stage, i, earlier| match (stage, earlier) {
+                ("kernel", 0 | 1) => rejected(i, "witness failed"),
+                ("kernel", _) => Some(Err(eyre::eyre!("disk failed"))),
+                _ => None,
+            },
+            || prove("resumed", true),
+        );
+        assert_eq!(failure(interrupted), "disk failed");
+        assert_eq!(started, [&retried[..], &recovery[..2]].concat());
+        let (resumed, started) = with_results(
+            |stage, i, _| (stage == "kernel").then(|| rejected(i, "witness failed"))?,
+            || prove("resumed", true),
+        );
+        check(resumed, "resumed")?;
+        assert_eq!(started, [&recovery[1..], &recovery[..1]].concat());
+
+        let (interrupted, _) = with_results(
+            |stage, i, _| match stage {
+                "kernel" => rejected(i, "witness failed"),
+                "recover-plan" => Some(Err(eyre::eyre!("disk failed"))),
+                _ => None,
+            },
+            || prove("replanned", true),
+        );
+        assert_eq!(failure(interrupted), "disk failed");
+        assert!(scratch.has("replanned/recovery.json"));
+        let (resumed, started) = with_results(
+            |stage, i, _| (stage == "kernel").then(|| rejected(i, "witness failed"))?,
+            || prove("replanned", true),
+        );
+        check(resumed, "replanned")?;
+        assert_eq!(started, [&recovery[..], &recovery[..1]].concat());
+        Ok(())
+    }
+
+    #[test]
+    fn a_rejected_certificate_is_recorded_again_before_the_retry() -> Result<()> {
+        let scratch = Scratch::new("transient")?;
+        scratch.run("PhaseBase", "pinned", 250_000, false, false)?;
+        // Damage the certificate and its checksum after planning. Trace construction rejects it.
+        let work = scratch.0.join("work");
+        let original = scratch.0.join("original.bin");
+        let (path, copy) = (work.clone(), original.clone());
+        let damage = move || -> Result<()> {
+            let plan = pipeline::load(&path)?;
+            let dest = path
+                .join("certificates")
+                .join(format!("{}.bin", plan.batches[0].certificate_key()));
+            fs::copy(&dest, &copy)?;
+            let file = BufReader::new(fs::File::open(&dest)?);
+            let mut cert =
+                vlean_cert::Certificate::read(file, vlean_cert::Format::Bincode, 1 << 24)?;
+            cert.stores.expressions.rows[0].node.ax = u64::MAX;
+            cert.write(fs::File::create(&dest)?, vlean_cert::Format::Bincode)?;
+            let check = dest.with_extension("check");
+            let mut hint: serde_json::Value = read(&check)?;
+            let bytes = fs::read(&dest)?;
+            hint["digest"] = serde_json::json!(<[u8; 32]>::from(Sha256::digest(&bytes)));
+            hint["bytes"] = serde_json::json!(bytes.len());
+            write(&check, &hint)
+        };
+        let (stopped, started) = with_results(
+            move |stage, _, earlier| match (stage, earlier) {
+                ("kernel", 0) => damage().err().map(Err),
+                ("kernel" | "link", _) => Some(Ok(true)),
+                ("join", _) => Some(Err(eyre::eyre!("disk failed"))),
+                _ => None,
+            },
+            || scratch.run("PhaseBase", "work", 250_000, true, true),
+        );
+        assert_eq!(failure(stopped), "disk failed");
+        assert_eq!(
+            started,
+            [
+                "plan",
+                "kernel 0",
+                "certificate 0",
+                "kernel 0",
+                "kernel 0",
+                "link 0",
+                "join 1"
+            ]
+        );
+        assert!(!scratch.has("work/recovery.json"));
+        let plan = pipeline::load(&work)?;
+        let key = plan.batches[0].certificate_key();
+        assert!(
+            fs::read(work.join("certificates").join(format!("{key}.bin")))? == fs::read(original)?
+        );
+        for file in ["plan.json", "manifest.json"] {
+            assert!(
+                fs::read(work.join(file))? == fs::read(scratch.0.join("pinned").join(file))?,
+                "{file}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn only_a_batch_without_a_proof_needs_its_certificate() -> Result<()> {
+        let scratch = Scratch::new("on-demand")?;
+        let (plan, _) = scratch.run("PhaseBase", "work", 250_000, false, false)?;
+        assert_eq!(plan.batches.len(), 1);
+        let key = plan.batches[0].certificate_key();
+        let dest = scratch.0.join(format!("work/certificates/{key}.bin"));
+        let original = fs::read(&dest)?;
+        let prove = || scratch.run("PhaseBase", "work", 250_000, true, false);
+        let damaged = [&original[..original.len() / 2], b"another certificate"];
+        for bytes in [None].into_iter().chain(damaged.map(Some)) {
+            let damage = || match bytes {
+                Some(bytes) => fs::write(&dest, bytes),
+                None => fs::remove_file(&dest),
+            };
+            // The first result stands for a verified cached proof.
+            damage()?;
+            let (stopped, started) = with_results(
+                |stage, _, _| match stage {
+                    "kernel" => Some(Ok(false)),
+                    _ => Some(Err(eyre::eyre!("disk failed"))),
+                },
+                prove,
+            );
+            assert_eq!(failure(stopped), "disk failed");
+            assert_eq!(started, ["kernel 0", "link 0"]);
+            assert_eq!(fs::read(&dest).ok().as_deref(), bytes);
+
+            // K finds the damage itself and continues after the repair.
+            let (stopped, started) = with_results(
+                |stage, _, earlier| match (stage, earlier) {
+                    ("kernel", 0) | ("certificate", _) => None,
+                    ("kernel", _) => Some(Ok(true)),
+                    _ => Some(Err(eyre::eyre!("disk failed"))),
+                },
+                prove,
+            );
+            assert_eq!(failure(stopped), "disk failed");
+            assert_eq!(started, ["kernel 0", "certificate 0", "kernel 0", "link 0"]);
+            assert!(fs::read(&dest)? == original);
+        }
+        Ok(())
+    }
 
     #[test]
     fn absent_record_limit_preserves_legacy_binding_bytes() -> Result<()> {

@@ -16,8 +16,6 @@ use vlean_hash as h;
 #[serde(deny_unknown_fields)]
 pub struct StoredPlan {
     pub(crate) budget: Budget,
-    #[serde(default)]
-    pub(crate) estimated_singleton_rows: u64,
     pub manifest: Manifest,
     pub batches: Vec<BatchInfo>,
     pub(crate) nodes: Vec<ProofNode>,
@@ -49,7 +47,7 @@ pub(super) struct PieceInfo {
 }
 
 impl BatchInfo {
-    pub(super) fn certificate_key(&self) -> &str {
+    pub(crate) fn certificate_key(&self) -> &str {
         self.piece.as_ref().map_or(&self.key, |p| &p.source.0)
     }
 }
@@ -77,7 +75,6 @@ impl StoredPlan {
             .collect();
         Self {
             budget: plan.budget,
-            estimated_singleton_rows: plan.estimated_singleton_rows,
             manifest: plan.manifest.clone(),
             batches,
             nodes: plan.nodes.clone(),
@@ -118,17 +115,17 @@ impl StoredPlan {
         Ok(())
     }
 
-    pub(super) fn batch_job(&self, index: usize) -> &[Id] {
-        &self.jobs.batches[index..=index]
+    /// Joins in the order that proves every child before its parent.
+    pub(crate) fn joins(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..self.nodes.len()).filter(|&i| self.nodes[i].layer != 0)
     }
 }
 
 /// Read the complete planner representation for inspection. Execution reads only scheduling
-/// metadata and each worker opens its own job file.
+/// metadata and each job opens its own job file.
 pub fn read_plan(run: &Path) -> Result<Plan> {
     let StoredPlan {
         budget,
-        estimated_singleton_rows,
         manifest,
         batches,
         nodes,
@@ -190,7 +187,6 @@ pub fn read_plan(run: &Path) -> Result<Plan> {
                 rows: batch.rows,
                 estimate_mib: batch.estimate_mib,
                 kernel_shape: batch.kernel_shape,
-                extended_recording: job.extended_recording,
                 export_leaves: leaves.iter().map(h::to_u32s).collect(),
                 export_tree,
                 export_payloads: job.export_payloads,
@@ -205,7 +201,6 @@ pub fn read_plan(run: &Path) -> Result<Plan> {
         .collect::<Result<_>>()?;
     Ok(Plan {
         budget,
-        estimated_singleton_rows,
         manifest,
         batches,
         nodes,

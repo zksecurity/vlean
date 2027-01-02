@@ -153,7 +153,9 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
             "--base",
             "--memory-mib",
             "--work-dir",
-            "EXPORT.work",
+            "INPUT.work",
+            "--standalone",
+            "PhaseA.vreg",
             "--json",
             "Exit 0",
         ] {
@@ -233,7 +235,6 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
             .1
             .contains("output file")
     );
-    assert!(!invoke(Path::new("."), &["--help"], 0)?.contains("worker"));
     Ok(())
 }
 

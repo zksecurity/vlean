@@ -1,7 +1,7 @@
 //! Apply a join to publications, carrying the expanded entry tree to the result.
 use crate::{
     pipeline::{levels, proof, publish},
-    timing::Job,
+    progress::run_job,
     tree::{AfterItem, Arena},
     Entry, Manifest, Token,
 };
@@ -463,15 +463,10 @@ pub fn aggregate(
         .chain(std::iter::once(first.to_owned()))
         .collect();
     let b = vlean_verify::wire::protect_bases(second, b, &sources, output)?;
-    let lock = match lock {
+    let _lock = match lock {
         Some(lock) => lock,
         None => crate::pipeline::lock_run(work)?,
     };
-    crate::Budget {
-        rows: 1,
-        memory_mib: 10240,
-    }
-    .validate()?;
     let verifier = vlean_verify::Verifier::local()?;
     verifier
         .authenticate(&a)
@@ -505,25 +500,17 @@ pub fn aggregate(
         publish(&run.join(name), |w| Ok(w.write_all(doc.proof_bytes()?)?))
             .wrap_err_with(|| format!("write {name} in {}", run.display()))?;
     }
-    let executable = format!("/proc/{}/exe", std::process::id());
-    crate::pipeline::Scopes::new(Path::new(&executable), first, &run, &lock)?.launch(
-        "aggregate",
-        0,
-        10240,
-        None,
-        None,
-    )?;
+    run_job("aggregate", || prove_aggregate(&run))?;
     assemble()
 }
 
-pub(crate) fn aggregate_worker(run: &Path, timings: &Job) -> Result<bool> {
-    let (first, recursive) = timings.measure("keygen", vlean_join::generate_keys)?;
+fn prove_aggregate(run: &Path) -> Result<bool> {
+    let (first, recursive) = vlean_join::generate_keys()?;
     let vk = first.proving_key().get_vk();
     let mut children = Vec::new();
     for name in ["first.proof", "second.proof"] {
         children.push(
-            timings
-                .measure("input_read", || proof(&vk, &run.join(name)))
+            proof(&vk, &run.join(name))
                 .wrap_err_with(|| format!("read {}", run.join(name).display()))?,
         );
     }
@@ -535,20 +522,15 @@ pub(crate) fn aggregate_worker(run: &Path, timings: &Job) -> Result<bool> {
             .as_canonical_u32())
     };
     let prove = |children: &[Proof<SC>]| {
-        let ctx = timings.measure("trace", || {
-            recursive.proving_ctx(children, Mode::Replace(&[]))
-        })?;
-        timings.measure("prove", || recursive.prove_ctx(ctx))
+        recursive.prove_ctx(recursive.proving_ctx(children, Mode::Replace(&[]))?)
     };
     if flag(&children[0])? != flag(&children[1])? {
         let lower = usize::from(flag(&children[1])? == 1);
         children[lower] = prove(std::slice::from_ref(&children[lower]))?;
     }
     let joined = prove(&children)?;
-    timings.measure("output_write", || {
-        publish(&run.join("aggregate.proof"), |w| {
-            Ok(w.write_all(&joined.encode_to_vec()?)?)
-        })
+    publish(&run.join("aggregate.proof"), |w| {
+        Ok(w.write_all(&joined.encode_to_vec()?)?)
     })?;
     Ok(true)
 }
