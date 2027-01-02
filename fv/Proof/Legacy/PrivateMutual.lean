@@ -13,20 +13,14 @@ def privateMutualStage (before : Context) (b : Block) (roles : Roles) (entries :
 
 structure PrivateMutualFamily (roles : Roles) (annotations : Nat → Option Nat) (before : Context)
     (b : Block) (L : MutualLayout) (added : Bool := true) : Prop where
-  -- rule/family.rs:327 (a nonempty block); one member is the single-member rule.
   several : 2 ≤ b.members.length
-  -- rule/family.rs:21–42
   formed : ∀ m ∈ b.members, ∃ u, HasSort before m.former.type u
   independent : ∀ m ∈ b.members, Occurs m.former.type (blockHeads b) false
-  -- rule/family.rs:328–331,484 (one motive and one recursor per member)
   memberCount : L.members.length = b.members.length
   members : ∀ (i : Nat) m ml, b.members[i]? = some m → L.members[i]? = some ml →
     MutualMemberCheckWith annotations (privateMutualStage before b roles b.formers)
       (privateMutualStage before b roles b.entries) b L i m ml added
-  -- rule/family.rs:559–562,595–599,688,723
   recursive : b.recursive = L.members.any fun ml => ml.ctors.any (·.recursive)
-  -- rule/family.rs:385–393: with two members subsingleton elimination is off.
   large : b.large = positive L.blockLevel
-
 
 end VLean.Core.Families

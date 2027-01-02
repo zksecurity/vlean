@@ -33,7 +33,7 @@ structure SourceAvailable (before : Context) (group : SourceGroup) : Prop where
       ∃ q, before.1.constType k.index group.numUniverses k.type q
 
 -- ScopeClear differs from Occurs: projection owners and free-variable
--- annotations are read here. rule/nested/map.rs:4–29, store.rs ExprPrivate.
+-- annotations are read here. 0e63d942:rule/nested/map.rs:4–29, store.rs ExprPrivate.
 def ScopeClear (excluded : Nat → Prop) : Expr → Prop
   | .const c _ => ¬excluded c
   | .fvar _ t => ScopeClear excluded t
@@ -73,14 +73,14 @@ def Compiler.privateSlot (c : Compiler) (i : Nat) : Prop :=
 def Compiler.outside (c : Compiler) (i : Nat) : Prop :=
   ∀ m ∈ c.publicBlock.members, m.former.index ≠ i
 
--- rule/nested.rs:74–145. Specialize at the old levels using LInstS,
+-- 0e63d942:rule/nested.rs:74–145. Specialize at the old levels using LInstS,
 -- substitute for the old parameters, then bind the new parameters.
 def Specialize (type : Expr) (levels : List Level) (args params : List Expr)
     (out : Expr) : Prop :=
   ∃ shifted tail body, LInstS type levels shifted ∧ PiTail shifted args.length tail ∧
     Inst tail args.reverse 0 body ∧ ClosePi Abs body params out
 
--- rule/nested/group.rs:31–155. A new key copies every sibling, in order.
+-- 0e63d942:rule/nested/group.rs:31–155. A new key copies every sibling, in order.
 structure CopyOne (c : Compiler) (s : SourceMember)
     (levels : List Level) (args params : List Expr) (aux : Auxiliary) : Prop where
   source : aux.source = s
@@ -100,7 +100,7 @@ structure CopyGroup (c : Compiler) (group : SourceGroup) (levels : List Level)
   members : ∀ (i : Nat) s a, group.members[i]? = some s → copies[i]? = some a →
     CopyOne c s levels args params a
 
--- rule/nested.rs:143–205. Only the leading parameter arguments determine
+-- 0e63d942:rule/nested.rs:143–205. Only the leading parameter arguments determine
 -- a hit. A hit with a loose parameter has neither an expansion nor a miss.
 def IsApp : Expr → Prop
   | .app .. => True
@@ -132,7 +132,7 @@ inductive Miss (c : Compiler) : Expr → Prop
       (spine : Spine e (.const i us) (args ++ tail)) (count : args.length = np)
       (absent : ∀ t ∈ args, Occurs t c.heads false) : Miss c e
 
--- rule/nested/expand.rs:12–196. The list is the discovered
+-- 0e63d942:rule/nested/expand.rs:12–196. The list is the discovered
 -- prefix before and after the visit. Traversal is left to right.
 inductive Expand (c : Compiler) (params : List Expr) : List Auxiliary → Expr → Expr → List Auxiliary → Prop
   | leaf (seen : List Auxiliary) (e : Expr) (leaf : occurrenceLeaf e = true) : Expand c params seen e e seen
@@ -169,7 +169,7 @@ inductive Expand (c : Compiler) (params : List Expr) : List Auxiliary → Expr �
       Expand c params seen e (apps (.const a.shadow.former.index c.levels) (params ++ tail))
         (seen ++ copies)
 
--- rule/nested/scan.rs:19–147. Every constructor is opened over its
+-- 0e63d942:rule/nested/scan.rs:19–147. Every constructor is opened over its
 -- own copy of the parameters. Original constructors also read Uniform.
 inductive ScanConstructors (c : Compiler) (original : Bool) :
     List Expr → List Constructor → List Auxiliary → List Auxiliary → Prop
@@ -186,7 +186,7 @@ inductive ScanConstructors (c : Compiler) (original : Bool) :
       (rest : ScanConstructors c original raws ctors found done) :
       ScanConstructors c original (raw :: raws) (ctor :: ctors) seen done
 
--- rule/nested/scan.rs:149–260. Scan originals first, pairing each of
+-- 0e63d942:rule/nested/scan.rs:149–260. Scan originals first, pairing each of
 -- their unchanged former types with the corresponding shadow former.
 inductive ScanOriginals (c : Compiler) :
     List Member → List Member → List Auxiliary → List Auxiliary → Prop
@@ -202,7 +202,7 @@ inductive ScanCopies (c : Compiler) : Nat → List Auxiliary → List Auxiliary 
   | done (seen : List Auxiliary) : ScanCopies c seen.length seen seen
   | next (i : Nat) (a : Auxiliary) (seen found done : List Auxiliary)
       (selected : seen[i]? = some a)
-      -- rule/nested/group.rs:104–155. The closed recipe links the
+      -- 0e63d942:rule/nested/group.rs:104–155. The closed recipe links the
       -- constructor-copy opening to discovery, not the chosen local depths.
       (specialized : ∃ levels args params,
         CloseLam Abs (apps (.const a.source.former.index levels) args) params a.recipe ∧

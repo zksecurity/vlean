@@ -55,7 +55,6 @@ private def mutations : List (Nat × String × (Air → Air)) :=
       remove fun z => z == .mul (.cur 38) (.add (.lit (-1)) (.cur 38))),
     (11, "a private slot has no rank bound", silence fun it => it.message.contains (.cur 40))]
 
-/-- The number of rejected mutations, or the label of one that is accepted. -/
 def tryMutations (key : OracleCircuit) : Except String Nat := do
   for (air, label, f) in mutations do
     let some original := key.circuit.airs[air]? | throw s!"missing table {air}"

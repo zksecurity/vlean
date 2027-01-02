@@ -2,7 +2,6 @@ import Proof.K.Slot.Staged.Inventory
 
 open VLean.K
 
-/-- Run with `lake env lean --run Proof/K/Slot/Staged/Check.lean`. -/
 def main : IO Unit := do
   let some key := Generated.decodeCheckedKernel Generated.candidateSlots
     | throw (IO.userError "Checked K candidate circuit did not decode")

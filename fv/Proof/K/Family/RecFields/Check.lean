@@ -25,7 +25,6 @@ private def mutations : List (String × (OracleCircuit → OracleCircuit)) :=
     (List.range message.length).map fun n => (s!"AIR {m.air} gives another field {n}",
       fun key => edit key m.air (change it fun x => { x with message := x.message.set n (.lit 7) }))
 
-/-- The number of rejected mutations, or the label of one that is accepted. -/
 def tryMutations (key : OracleCircuit) : Except String Nat := do
   for (label, f) in mutations do
     if checkGives (f key) then throw label

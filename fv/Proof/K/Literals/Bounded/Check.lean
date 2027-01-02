@@ -1,6 +1,5 @@
 import Proof.K.Literals.Bounded.Layout
 
-/-- Run with Lean's --run mode in the fv environment. -/
 def main : IO Unit := do
   let some key := VLean.K.Generated.decodeCheckedKernel VLean.K.Generated.candidateSlots
     | throw (IO.userError "K checked decoding failed")

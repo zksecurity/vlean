@@ -47,7 +47,6 @@ private def mutations : List (Nat × String × (Air → Air)) :=
     (0, "a request outside the interface roots", register ⟨131, [.cur 0], .cur 0, 1⟩),
     (70, "a second request of an interface root", register ⟨131, [.cur 1], .cur 0, 1⟩)]
 
-/-- The number of rejected mutations, or the label of one that is accepted. -/
 def tryMutations (key : OracleCircuit) : Except String Nat := do
   for (air, label, f) in mutations do
     let some original := key.circuit.airs[air]? | throw s!"missing table {air}"

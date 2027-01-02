@@ -40,7 +40,6 @@ private def mutations : List (Nat × String × (Air → Air)) :=
   (places.map fun p => (p.air, s!"place {p.air}/{p.register} reads no record",
     silence fun it => it.bus == 7 && it.count == .cur p.gate && it.message.head? == some (.cur p.slot)))
 
-/-- The number of rejected mutations, or the label of one that is accepted. -/
 def tryMutations (key : OracleCircuit) : Except String Nat := do
   for (air, label, f) in mutations do
     let some original := key.circuit.airs[air]? | throw s!"missing table {air}"

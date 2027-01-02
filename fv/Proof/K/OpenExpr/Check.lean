@@ -1,6 +1,5 @@
 import Proof.K.OpenExpr.Execution
 
-/-- Run with `lake env lean --run Proof/K/OpenExpr/Check.lean`. -/
 def main : IO Unit := do
   let some key := VLean.K.Generated.candidateCircuit
     | throw (IO.userError "K candidate circuit did not decode")

@@ -57,7 +57,6 @@ private def mutations : List (Nat × String × (Air → Air)) :=
     (239, "a request on bus 250 with a doubled count",
       change (·.bus == 250) fun it => { it with count := .add it.count it.count })]
 
-/-- The number of rejected mutations, or the label of one that is accepted. -/
 def tryMutations (key : OracleCircuit) : Except String Nat := do
   for (air, label, f) in mutations do
     let some original := key.circuit.airs[air]? | throw s!"missing table {air}"

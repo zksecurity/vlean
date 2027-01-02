@@ -3,7 +3,7 @@ import Proof.K.Point.Quotient.Export
 import Proof.K.BlockExport
 
 /-! The declaration providers of bus 45 supply no universe comparison,
-docs/rules.md §9.6. A comparison fact has the information digest with tag 73
+docs/rules.md §10. A comparison fact has the information digest with tag 73
 and an address with tag 57 over a digest with tag 90.
 
 * The point AIRs 201 to 204 and the quotient AIR 211 hash another interface:

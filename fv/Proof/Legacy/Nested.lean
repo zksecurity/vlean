@@ -66,13 +66,13 @@ def Restoration.auxSlots (r : Restoration) : List Nat :=
 def Restoration.heads (r : Restoration) : List Expr :=
   (r.aliases.map Prod.fst ++ r.auxSlots).map fun i => .const i []
 
--- rule/nested/restore.rs:90–101. These are the levels of the PUBLIC
+-- 0e63d942:rule/nested/restore.rs:90–101. These are the levels of the public
 -- recursor, so specialization's simplifying LInstS is not used here.
 def RecipeInstance (r : Restoration) (a : Auxiliary) (params : List Expr) (out : Expr) : Prop :=
   ∃ shifted body, LInst a.recipe r.shifted shifted ∧ LamTail shifted params.length body ∧
     Inst body params.reverse 0 out
 
--- rule/nested/restore.rs:47–174. At an auxiliary head the remaining
+-- 0e63d942:rule/nested/restore.rs:47–174. At an auxiliary head the remaining
 -- arguments are kept, not traversed. Descend at an application of an
 -- ordinary head only. The scope checks rule out leaked shadow slots.
 inductive Restore (r : Restoration) (params : List Expr) : Expr → Expr → Prop
@@ -105,7 +105,7 @@ inductive Restore (r : Restoration) (params : List Expr) : Expr → Expr → Pro
   | proj (i j : Nat) (a a' : Expr) (target : Restore r params a a') :
       Restore r params (.proj i j a) (.proj i j a')
 
--- rule/nested/restore.rs:27–45. The input and output are closed over
+-- 0e63d942:rule/nested/restore.rs:27–45. The input and output are closed over
 -- the very same parameter locals, retaining the exact outer domains.
 def RestoredType (r : Restoration) (e out : Expr) : Prop :=
   ∃ params body body', params.length = r.numParams ∧ LocalsAfter params 0 ∧
@@ -115,7 +115,7 @@ def RestoredRule (r : Restoration) (e out : Expr) : Prop :=
   ∃ params body body', params.length = r.numParams ∧ LocalsAfter params 0 ∧
     CloseLam Abs body params e ∧ Restore r params body body' ∧ CloseLam Abs body' params out
 
--- rule/nested/map.rs:79–139. Alias original formers and constructors
+-- 0e63d942:rule/nested/map.rs:79–136. Alias original formers and constructors
 -- by position, and alias ALL of the shadow recursors by position.
 def restoration (c : Compiler) (p : PublicBlock) (shadow : Block)
     (aux : List Auxiliary) : Restoration :=
@@ -130,7 +130,7 @@ def ctorKeys (p : PublicBlock) (aux : List Auxiliary) : List (List Nat) :=
   (p.original.members.map fun m => m.ctors.map (·.index)) ++
     aux.map fun a => a.source.ctors.map (·.index)
 
--- store.rs declaration_expr, rule/nested/recursor.rs:81–83,155–158.
+-- store.rs declaration_expr, 0e63d942:rule/nested/recursor.rs:81–83,155–158.
 def PublicSyntax (c : Compiler) (u : Nat) (e : Expr) : Prop :=
   e.lbr = 0 ∧ e.fvb = 0 ∧ exprLpb e ≤ u ∧ ScopeClear c.privateSlot e
 
@@ -146,7 +146,7 @@ structure RestoreRecord (r : Restoration) (key : List Nat) (s : Member) (out : R
 structure Certificate (roles : Roles) (ann : Nat → Option Nat) (c : Compiler)
     (p : PublicBlock) (shadow : Block) (layout : MutualLayout) (aux : List Auxiliary) (after : Context) : Prop where
   original : c.publicBlock = p.original
-  -- rule/nested/scan.rs:159–180 and map.rs:91–108.
+  -- 0e63d942:rule/nested/scan.rs:159–180 and 0e63d942:rule/nested/map.rs:91–108.
   originals : p.original.members ≠ []
   nested : aux ≠ []
   shadowMembers : shadow.members = c.originalShadows ++ aux.map (·.shadow)
@@ -170,7 +170,7 @@ structure Certificate (roles : Roles) (ann : Nat → Option Nat) (c : Compiler)
   shadowRecNames : ∀ m ∈ shadow.members, m.recursor.name = m.former.name.str "rec"
   prefixOrder : LocalsAfter layout.motives (arrayFvb layout.params) ∧
     LocalsAfter layout.minors (arrayFvb (layout.params ++ layout.motives))
-  -- rule/nested/publish.rs:382–415,525–555.
+  -- 0e63d942:rule/nested/publish.rs:382–415,525–555.
   originalNames : ∀ m ∈ p.original.members, m.recursor.name = m.former.name.str "rec" ∧ m.isK = false
   auxNames : ∀ (i : Nat) a first, p.auxiliary[i]? = some a → p.original.members.head? = some first →
     a.constant.name = first.former.name.str ("rec_" ++ toString (i+1))
@@ -182,14 +182,14 @@ structure Certificate (roles : Roles) (ann : Nat → Option Nat) (c : Compiler)
   -- The auxiliary rule's key is a prior constructor read by nested-copy-ctor.
   sourceTypes : ∀ r ∈ p.auxiliary, ∀ item ∈ r.rules,
     ∃ u t q, c.before.1.constType item.ctor u t q
-  -- rule/family.rs:21–42 (first stage) and rule/nested/publish.rs:396–403.
+  -- 0e63d942:rule/family.rs:21–42 (first stage) and 0e63d942:rule/nested/publish.rs:396–403.
   formers : ∀ m ∈ p.original.members, Occurs m.former.type c.heads false ∧
     PublicSyntax c p.original.numUniverses m.former.type ∧
     ∃ l, HasSort (p.columns (shadowChecking c shadow) roles) m.former.type l
   recipes : ∀ a ∈ aux, ScopeClear c.privateSlot a.recipe ∧
     let Γ := p.staged (shadowChecking c shadow) roles
     ∃ t, Check Γ.1 Γ.2 a.recipe t
-  -- rule/nested/publish.rs:334–340,457,497. These are checks in the
+  -- 0e63d942:rule/nested/publish.rs:334–340,457,497. These are checks in the
   -- public typed stage. The mutual certificate checks the shadow equations.
   constructors : ∀ k ∈ p.original.constructors, PublicSyntax c p.original.numUniverses k.constant.type ∧
     let Γ := p.staged (shadowChecking c shadow) roles

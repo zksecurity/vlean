@@ -52,7 +52,6 @@ private def mutations : List (Nat × String × (Air → Air)) :=
   sources.flatMap Source.mutations ++
   (Slot.importRoutes.filter fun route => imports.any (·.air == route.air)).flatMap importMutations
 
-/-- The number of rejected mutations, or the label of one that is accepted. -/
 def tryMutations (key : OracleCircuit) : Except String Nat := do
   for (air, label, f) in mutations do
     let some original := key.circuit.airs[air]? | throw s!"missing table {air}"
