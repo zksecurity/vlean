@@ -76,9 +76,9 @@ impl FromStr for Digest {
 
 /// The digest of what a dependent declaration can use from a declaration.
 ///
-/// An address identifies a declaration; its info digest commits to the part of it that
-/// other declarations see. An opaque value, for example, enters the address and stays out
-/// of the info. The text form is the bare 64 hex digits of the digest.
+/// An opaque value, for example, enters the address and stays out of the info.
+/// The text form is 64 hex digits. It carries no scope or version, so an info
+/// digest can be the same across Lean releases. Use [`Address`] as the key.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct InfoDigest(Digest);
 

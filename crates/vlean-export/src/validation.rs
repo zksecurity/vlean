@@ -2,6 +2,25 @@
 use crate::{DeclRecord, ExprRecord, LevelRecord, NameNode, Record};
 use std::collections::{HashMap, HashSet};
 
+/// The version of lean4export understood by both readers.
+pub const EXPORT_FORMAT: &str = "3.1.0";
+
+/// Keep the reason for a rejection independent of its diagnostic text.
+pub(crate) enum Rejection {
+    Format(&'static str),
+    Lean,
+    Invalid(&'static str),
+}
+
+impl Rejection {
+    pub(crate) fn message(self) -> &'static str {
+        match self {
+            Self::Format(message) | Self::Invalid(message) => message,
+            Self::Lean => "unsupported Lean toolchain",
+        }
+    }
+}
+
 /// Identifiers seen so far. Exports number their rows consecutively, so nearly every one is in
 /// the prefix. Sparse identifiers cost memory only for themselves.
 #[derive(Default)]
@@ -61,19 +80,27 @@ impl Default for Validation {
 impl Validation {
     /// Validate a record and return the canonical position of each exported recursor.
     pub fn observe(&mut self, record: &Record) -> Result<Vec<usize>, &'static str> {
+        self.observe_checked(record).map_err(Rejection::message)
+    }
+
+    pub(crate) fn observe_checked(&mut self, record: &Record) -> Result<Vec<usize>, Rejection> {
         if let Record::Meta(header) = record {
-            if self.header || header["format"]["version"] != "3.1.0" {
-                return Err("export format");
+            if self.header || header["format"]["version"] != EXPORT_FORMAT {
+                return Err(Rejection::Format("export format"));
             }
             if header["lean"]["version"] != vlean_hash::LEAN_VERSION
                 || header["lean"]["githash"] != vlean_hash::LEAN_GITHASH
             {
-                return Err("unsupported Lean toolchain");
+                return Err(Rejection::Lean);
             }
             self.header = true;
             return Ok(Vec::new());
         }
-        self.finish()?;
+        self.finish().map_err(Rejection::Format)?;
+        self.observe_content(record).map_err(Rejection::Invalid)
+    }
+
+    fn observe_content(&mut self, record: &Record) -> Result<Vec<usize>, &'static str> {
         match record {
             Record::Meta(_) => unreachable!(),
             Record::Name(id, node) => self.add_name(*id, node)?,

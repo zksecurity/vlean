@@ -12,6 +12,7 @@ mod name;
 mod resolver;
 mod terms;
 
+pub use crate::validation::EXPORT_FORMAT;
 pub use error::{Error, ErrorKind};
 pub use name::{dotted, parse_name, spell, NameError};
 pub use resolver::{Preimage, Resolver};
@@ -26,9 +27,6 @@ use vlean_hash::{self as h, Digest, NamePart};
 /// The row of a name in one export. Intake admits each structural name once, so within an
 /// export this identifies the name.
 pub type NameId = u32;
-
-/// The export format this module reads.
-pub const EXPORT_FORMAT: &str = "3.1.0";
 
 #[derive(Clone, Copy)]
 enum Decl {
@@ -131,13 +129,14 @@ fn syntax(error: eyre::Report) -> Error {
 }
 
 /// A row that decodes but does not fit the rows before it.
-fn rejected(cause: &'static str) -> Error {
+fn rejected(cause: crate::validation::Rejection) -> Error {
+    use crate::validation::Rejection;
     let kind = match cause {
-        "export format" | "missing export header" => ErrorKind::Format,
-        "unsupported Lean toolchain" => ErrorKind::Lean,
-        _ => ErrorKind::Invalid,
+        Rejection::Format(_) => ErrorKind::Format,
+        Rejection::Lean => ErrorKind::Lean,
+        Rejection::Invalid(_) => ErrorKind::Invalid,
     };
-    Error::new(kind, cause)
+    Error::new(kind, cause.message())
 }
 
 impl Export {
@@ -169,7 +168,9 @@ impl Export {
             s.intake(&mut validation, &line, line_num + 1)
                 .map_err(|e| e.on_line(line_num + 1))?;
         }
-        validation.finish().map_err(rejected)?;
+        validation
+            .finish()
+            .map_err(|message| Error::new(ErrorKind::Format, message))?;
         let mut declared: Vec<_> = s.bound.keys().copied().collect();
         declared.sort_unstable();
         for id in declared {
@@ -194,7 +195,7 @@ impl Export {
                 ));
             }
         }
-        let recursors = validation.observe(&record).map_err(rejected)?;
+        let recursors = validation.observe_checked(&record).map_err(rejected)?;
         match record {
             Record::Meta(_) => {}
             Record::Name(id, node) => {

@@ -157,7 +157,8 @@ fn names() -> Result<(), vlean_address::Error> {
   `to_words() -> [u32; 8]`. Use exactly 64 lowercase hex characters, eight
   per limb, limb zero first. Parsing rejects every limb at or above 2,013,265,921
   before conversion. Ordering compares canonical limbs. Use `address.digest()` to
-  explicitly discard the label.
+  explicitly discard the label. An info digest carries no scope or version.
+  It can be identical across Lean releases. Keep it alongside the address.
 
 ## Errors and resource use
 
