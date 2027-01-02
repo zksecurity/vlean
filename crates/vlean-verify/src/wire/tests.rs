@@ -42,7 +42,6 @@ fn one_leaf_export() -> Result<()> {
 }
 fn lines(kind: &str) -> Vec<Value> {
     let [e, l, a, i, n, t] = EXAMPLE;
-    let a = format!("vleanaddr:v1:lean-4.36.0:{a}");
     let mut leaf = json!({"k":"leaf","address":a,"info":i,"decl":[[48,[7760997,6385249,6579314,17048576,0],[n,t]],[64,[0],[t]]],"set":0});
     if kind == "claim" {
         leaf["k"] = json!("opening");
@@ -51,7 +50,7 @@ fn lines(kind: &str) -> Vec<Value> {
         leaf["name"] = json!("baseP")
     }
     let mut rows = vec![
-        json!({"k":"header","format":"vlean","version":2,"hash_version":h::HASH_VERSION,"kind":kind,"before":e,"after":l}),
+        json!({"k":"header","format":"vlean","version":1,"hash_version":7,"kind":kind,"before":e,"after":l}),
         json!({"k":"set","id":0,"axioms":[a]}),
         leaf,
     ];
@@ -110,18 +109,21 @@ fn layout_whitespace_and_field_order_are_free() -> Result<()> {
 }
 
 #[test]
-fn address_identity_is_checked_in_text_and_preimages() {
-    let rows = lines("list");
-    let source = encode(&rows);
-    for incorrect in [
-        "",
-        "vleanaddr:v01:lean-4.36.0:",
-        "other:v1:lean-4.36.0:",
-        "vleanaddr:v2:lean-4.36.0:",
-        "vleanaddr:v1:lean-4.36.1:",
-    ] {
-        reject(source.replace(h::ADDRESS_PREFIX, incorrect));
+fn only_bare_addresses_are_accepted() {
+    for kind in ["publication", "claim", "list"] {
+        let mut rows = lines(kind);
+        let labelled = json!(format!("vleanaddr:v1:lean-4.36.0:{}", EXAMPLE[2]));
+        rows[1]["axioms"][0] = labelled.clone();
+        reject(encode(&rows));
+        rows[1]["axioms"][0] = json!(EXAMPLE[2]);
+        rows[2]["address"] = labelled;
+        reject(encode(&rows));
     }
+}
+
+#[test]
+fn the_opening_checks_the_address_domain() {
+    let rows = lines("claim");
     for i in 0..4 {
         let mut bad = rows.clone();
         let value = &mut bad[2]["decl"][0][1][i];
@@ -133,38 +135,80 @@ fn address_identity_is_checked_in_text_and_preimages() {
         reject(encode(&bad));
     }
     // Zero padding would hash identically, but its explicit presence is noncanonical.
-    for fields in [
-        json!([0]),
-        json!([7760997, 6385249, 6579314, 17048576, 0, 0]),
-    ] {
-        let mut bad = rows.clone();
-        bad[2]["decl"][0][1] = fields;
-        reject(encode(&bad));
-    }
+    let mut bad = rows;
+    bad[2]["decl"][0][1] = json!([7760997, 6385249, 6579314, 17048576, 0, 0]);
+    reject(encode(&bad));
 }
 
 #[test]
-fn legacy_versions_are_reported_before_decoding_untagged_addresses() {
-    let mut rows = lines("list");
-    rows[0]["version"] = json!(1);
-    rows[0]["hash_version"] = json!(6);
-    let legacy = encode(&rows).replace(h::ADDRESS_PREFIX, "");
-    for result in [
-        Document::read(legacy.as_bytes()),
-        Document::read_initial(std::io::Cursor::new(legacy.as_bytes())),
+fn a_consistent_legacy_address_still_lacks_the_required_domain() -> Result<()> {
+    let mut rows = lines("claim");
+    rows[2]["decl"][0][1] = json!([0]);
+    let decl: Declaration = serde_json::from_value(rows[2]["decl"].clone())?;
+    let address = decl[0].hash()?;
+    assert_eq!(
+        address.to_string(),
+        "6e3209d269e6c231671763f01e94b6574844eb9d46e59bc81022ccc402c7fa81"
+    );
+    let set = h::axiom_set(&[address.digest()])?;
+    let core = h::core(&address.digest(), &decl[1].hash()?.digest(), &set);
+    rows[0]["after"] = json!(Hex::from(h::leaf(&core)));
+    rows[1]["axioms"] = json!([address]);
+    rows[2]["address"] = json!(address);
+    assert!(interface(&decl).is_err());
+    let error = Document::read(encode(&rows).as_bytes()).err().unwrap();
+    assert!(format!("{error:#}").contains("missing declaration address domain"));
+
+    let z = Hex::empty();
+    for (tag, fields, info) in [
+        (54, vec![0, 1, 0], Preimage(68, vec![0; 5], vec![z, z])),
+        (56, vec![0], Preimage(72, vec![1], vec![z])),
     ] {
-        let error = result.err().expect("legacy version accepted");
-        assert!(error
-            .to_string()
-            .contains("wire version 1 and hash version 6"));
+        let mut decl = [Preimage(tag, fields, vec![z]), info];
+        assert!(interface(&decl).is_err());
+        decl[0].1 = h::address_fields(&decl[0].1);
+        interface(&decl)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn incompatible_domain_reports_both_versions() {
+    let mut rows = lines("claim");
+    rows[2]["decl"][0][1][3] = json!(0x0204_2500);
+    let error = Document::read(encode(&rows).as_bytes()).err().unwrap();
+    let report = format!("{error:#}");
+    assert!(report.contains("scheme 2 for Lean 4.37.0"), "{report}");
+    assert!(report.contains("scheme 1 for Lean 4.36.0"), "{report}");
+}
+
+#[test]
+fn incompatible_versions_are_reported_before_decoding_the_body() {
+    for (wire, hash) in [(1, 6), (2, 7)] {
+        let mut header = lines("list").remove(0);
+        header["version"] = json!(wire);
+        header["hash_version"] = json!(hash);
+        let input = format!("{header}\ninvalid record\n");
+        for result in [
+            Document::read(input.as_bytes()),
+            Document::read_initial(std::io::Cursor::new(input.as_bytes())),
+        ] {
+            let error = result.err().expect("incompatible version accepted");
+            assert!(
+                error
+                    .to_string()
+                    .contains(&format!("wire version {wire} and hash version {hash}")),
+                "{error}"
+            );
+        }
     }
 }
 
 #[test]
 fn malformed_records() {
-    let address = format!("{}{}", h::ADDRESS_PREFIX, EXAMPLE[2]);
+    let address = EXAMPLE[2];
     for (idx, key, value) in [
-        (0, "version", json!(1)),
+        (0, "version", json!(2)),
         (0, "hash_version", json!(4)),
         (0, "kind", json!("other")),
         (0, "format", json!("vlean1")),
@@ -176,15 +220,7 @@ fn malformed_records() {
         (2, "set", json!(1)),
         (2, "decl", json!([])),
         (2, "decl", json!([[48, [0], []], [64, [0], []]])),
-        (
-            2,
-            "address",
-            json!(format!(
-                "{}{}",
-                h::ADDRESS_PREFIX,
-                EXAMPLE[2].to_uppercase()
-            )),
-        ),
+        (2, "address", json!(address.to_uppercase())),
         (2, "address", json!("aaaa")),
         (2, "info", json!(format!("78000001{}", &EXAMPLE[3][8..]))),
         (1, "axioms", json!([address, address])),
@@ -215,7 +251,7 @@ fn malformed_records() {
     }
     let src = encode(&lines("publication"));
     for s in [
-        src.replace("\"version\":2", "\"version\":2,\"version\":2"),
+        src.replace("\"version\":1", "\"version\":1,\"version\":1"),
         src.replace("\"set\":0", "\"set\":{\"x\":1,\"x\":1}"),
         src.replace("\"id\":0", "\"id\":1e0"),
         src.replace("\"id\":0", "\"id\":-0"),
@@ -239,7 +275,7 @@ fn axiom_order_reports_offending_pair() -> Result<()> {
     if h::cmp_digest(&a, &b).is_gt() {
         sorted.reverse();
     }
-    rows[1]["axioms"] = json!(sorted.map(|s| format!("{}{s}", h::ADDRESS_PREFIX)));
+    rows[1]["axioms"] = json!(sorted);
     rows[0]["after"] = json!(Hex::from(h::leaf(&h::core(
         &b,
         &info,
@@ -248,7 +284,7 @@ fn axiom_order_reports_offending_pair() -> Result<()> {
     Document::read(encode(&rows).as_bytes())?;
     rows[1]["axioms"].as_array_mut().unwrap().reverse();
     let err = Document::read(encode(&rows).as_bytes()).err().unwrap();
-    let [smaller, larger] = sorted.map(|s| format!("{}{s}", h::ADDRESS_PREFIX));
+    let [smaller, larger] = sorted;
     assert!(format!("{err:#}").contains(&format!(
         "axiom order: {larger} must be less than {smaller}"
     )));

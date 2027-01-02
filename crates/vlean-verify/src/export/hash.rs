@@ -38,10 +38,8 @@ impl ExportName {
 #[derive(serde::Serialize)]
 pub struct DeclarationHash {
     pub kind: &'static str,
-    #[serde(serialize_with = "crate::wire::address::serialize")]
     pub address: Hex,
     pub info: Hex,
-    #[serde(serialize_with = "crate::wire::address::serialize_optional_list")]
     pub axioms: Option<Vec<Hex>>,
     pub core: Option<Hex>,
 }

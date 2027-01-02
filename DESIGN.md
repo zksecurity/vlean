@@ -2849,18 +2849,18 @@ commands sync the staged file before atomically replacing the file named by `-o`
 Repeatable `--base FILE` supplies a subtree source to any command that reads a layout, including references inside `--initial`. See “Layers and openings”
 below.
 
-#### Wire format (version 2)
+#### Wire format (version 1)
 
 Publication (`.vlean`), claim (`.vclaim`) and declaration list (conventional suffix `.vlist`) share the reader
 and writer in the `vlean-verify` library. Dispatch on the header, independent of filename. Each line is one
 UTF-8 JSON object, terminated by LF. JSON whitespace and field order are free; digests commit to parsed values. Reject a byte order mark and CR before LF. The first is
-`{"k":"header","format":"vlean","version":2,"hash_version":7,"kind":K,"before":P,"after":R}`, where K is
+`{"k":"header","format":"vlean","version":1,"hash_version":7,"kind":K,"before":P,"after":R}`, where K is
 `"publication"`, `"claim"` or `"list"`. P and R are accumulator digests. A raw digest is a string of 64
 lowercase hex digits: elements 0 through 7, each as eight big-endian hex digits with value below 2013265921.
-Declaration addresses in leaf, opening and axiom-set records carry the exact prefix
-`vleanaddr:v1:lean-4.36.0:` followed by the raw digest. Apply this same spelling to
-standalone addresses, CLI arguments and JSON results. All other digests, including
-preimage payloads, use the raw form. A label alone cannot authenticate its digest.
+Declaration addresses use this same encoding everywhere, including CLI arguments,
+JSON output, leaves, openings and axiom sets. The scope, address scheme version and
+Lean release are fields of the hashed declaration header. Parsing the hex alone
+cannot identify the domain. Check both versions in the file header before reading the body.
 Integers use decimal digits only, without sign, fraction or exponent. IDs are unsigned 64-bit integers.
 Versions and tags take only the specified values, declaration header fields are below 2^30, and direction is 0 or 1. The remaining records have precisely the following fields.
 
@@ -2919,7 +2919,7 @@ N and T stand for the following strings in order.
 ```text
 4eb417df5e6350e323b8fc7a1cdbe1f76c4be3d866b5e0a153ca947f2382ad07
 290dd8a9398ae125520bfbeb0d61150714d14cfd1ee6dd7b428189432b2fbc8c
-vleanaddr:v1:lean-4.36.0:38aad0986b4421151f7e76412d73ab3d1420293c025f41b4682edd2f10168c60
+38aad0986b4421151f7e76412d73ab3d1420293c025f41b4682edd2f10168c60
 1ccf03a36a791afb441ec93117fbd6c8669eebd642f13afc271f1bf3056cf3de
 5b0728d3189fe71116f9d4bf6d6430a5007a0e50384f25375abbb14a0f44bbb2
 0d48f2454c058b8e6242906b3b0e4422529e3d960fa50ddd6769a3204abbca50
@@ -2929,21 +2929,21 @@ B stands for the padded base64 of the final proof produced by proving that four-
 copies those exact bytes. In publication, claim and list order:
 
 ```jsonl
-{"k":"header","format":"vlean","version":2,"hash_version":7,"kind":"publication","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":1,"hash_version":7,"kind":"publication","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
 {"k":"leaf","name":"baseP","address":"A","info":"I","decl":[[48,[7760997,6385249,6579314,17048576,0],["N","T"]],[64,[0],["T"]]],"set":0}
 {"k":"proof","codec":"openvm-stark-v1","data":"B"}
 ```
 
 ```jsonl
-{"k":"header","format":"vlean","version":2,"hash_version":7,"kind":"claim","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":1,"hash_version":7,"kind":"claim","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
 {"k":"opening","address":"A","info":"I","decl":[[48,[7760997,6385249,6579314,17048576,0],["N","T"]],[64,[0],["T"]]],"set":0,"path":[]}
 {"k":"proof","codec":"openvm-stark-v1","data":"B"}
 ```
 
 ```jsonl
-{"k":"header","format":"vlean","version":2,"hash_version":7,"kind":"list","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":1,"hash_version":7,"kind":"list","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
 {"k":"leaf","name":"baseP","address":"A","info":"I","decl":[[48,[7760997,6385249,6579314,17048576,0],["N","T"]],[64,[0],["T"]]],"set":0}
 ```
@@ -3009,11 +3009,13 @@ layout, and requires FIRST.after = SECOND.before. Apply unary empty-path Replace
 child layer flags match, then binary empty-path Replace (section 7.5 Extend). Verify the result at FIRST.before →
 SECOND.after before writing it. Copy SECOND's after layout, including its base reference, with the composed proof and new
 before root. Resolve its retained base chain using `--base` files, FIRST and then siblings, and reject an output that aliases any resolved layer. Refuse an existing busy work directory before parsing either publication. Resolve output conflicts before creating a work directory and hold the lock throughout authentication and proving. Cache intermediate proofs under `PUB.work` (or `--work-dir`), keyed by both input proofs. Authenticate cached results before reuse. Even an E-rooted aggregate keeps that base reference. The base's leaves and proof do not recur in
-the file. General subtree embedding is outside version 2. Internal pruning of
+the file. General subtree embedding is outside version 1. Internal pruning of
 split batches follows section 8.14.
 
 `open` copies the publication proof and roots, checks the layout and emits the selected openings in argument
-order, interning just their sets. SELECTOR is a display name, `address=ADDR`, or `core=H`. Search the newest layer first,
+order, interning just their sets. SELECTOR is a display name, `address=ADDR`, or `core=H`.
+Use the explicit selector for a digest. A bare string of hex digits is a display name.
+Search the newest layer first,
 resolving its base only for a miss; repeat per layer. Within the first matching layer require one distinct core
 (otherwise request its core), choosing the first left-to-right occurrence of that core. Append the path above
 each resolved base to its local path. Missing selectors fail. Opening a new entry needs only the top file. A

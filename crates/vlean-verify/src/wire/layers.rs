@@ -210,7 +210,7 @@ impl std::fmt::Display for Selector {
         match self {
             Self::Name(n) => write!(f, "{n:?}"),
             Self::Core(h) => write!(f, "core={h}"),
-            Self::Address(h) => write!(f, "address={}", h.to_address_string()),
+            Self::Address(h) => write!(f, "address={h}"),
         }
     }
 }
@@ -220,7 +220,7 @@ impl std::str::FromStr for Selector {
         Ok(match s.strip_prefix("core=") {
             Some(d) => Self::Core(d.parse()?),
             None => match s.strip_prefix("address=") {
-                Some(d) => Self::Address(address::parse(d).map_err(eyre::Report::msg)?),
+                Some(d) => Self::Address(d.parse()?),
                 None => Self::Name(s.into()),
             },
         })
@@ -342,11 +342,7 @@ pub struct MissingAddress(pub Hex);
 
 impl std::fmt::Display for MissingAddress {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "requested address missing: {}",
-            self.0.to_address_string()
-        )
+        write!(f, "requested address missing: {}", self.0)
     }
 }
 impl std::error::Error for MissingAddress {}
@@ -360,21 +356,15 @@ pub struct DisallowedAxiom {
 
 impl std::fmt::Display for DisallowedAxiom {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "axiom outside allowlist: {}",
-            self.axiom.to_address_string()
-        )
+        write!(f, "axiom outside allowlist: {}", self.axiom)
     }
 }
 impl std::error::Error for DisallowedAxiom {}
 
 #[derive(Serialize)]
 pub struct Premise {
-    #[serde(serialize_with = "address::serialize")]
     pub address: Hex,
     pub info: Hex,
-    #[serde(serialize_with = "address::serialize_list")]
     pub axioms: Vec<Hex>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub premise: Option<bool>,
@@ -389,7 +379,6 @@ pub struct Initial {
 #[derive(Debug, Serialize)]
 pub struct UnresolvedInitialEntry {
     pub label: String,
-    #[serde(serialize_with = "address::serialize")]
     pub address: Hex,
     pub name_digest: Hex,
 }
@@ -404,9 +393,7 @@ impl std::fmt::Display for UnresolvedInitial {
             write!(
                 f,
                 "\n  label {:?} {} (name digest {})",
-                entry.label,
-                entry.address.to_address_string(),
-                entry.name_digest
+                entry.label, entry.address, entry.name_digest
             )?;
         }
         Ok(())
@@ -421,7 +408,6 @@ pub struct Verdict {
     pub before: Hex,
     pub after: Hex,
     pub initial: Initial,
-    #[serde(serialize_with = "address::serialize_list")]
     pub assumed_axioms_missing_self: Vec<Hex>,
     pub proven: Vec<Premise>,
 }
@@ -587,10 +573,7 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
             return Err(MissingAddress(*requested).into());
         }
         if matching.all(|premise| premise) {
-            eyre::bail!(
-                "requested address is only a trusted premise: {}",
-                requested.to_address_string()
-            );
+            eyre::bail!("requested address is only a trusted premise: {requested}");
         }
     }
     check_requested_members(

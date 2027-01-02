@@ -7,12 +7,14 @@
 //!
 //! This module is support code for those two crates. Its API can change in any release;
 //! applications use `vlean-address`.
+mod address;
 mod error;
 mod name;
 mod resolver;
 mod terms;
 
 pub use crate::validation::EXPORT_FORMAT;
+pub use address::address_parameters;
 pub use error::{Error, ErrorKind};
 pub use name::{dotted, parse_name, spell, NameError};
 pub use resolver::{Preimage, Resolver};

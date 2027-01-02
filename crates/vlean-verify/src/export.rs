@@ -112,10 +112,7 @@ impl<'a> Resolver<'a> {
                 break;
             }
         }
-        bail!(
-            "requested inductive member interface mismatch: {}",
-            address.to_address_string()
-        )
+        bail!("requested inductive member interface mismatch: {address}")
     }
 
     pub(super) fn check_interface(

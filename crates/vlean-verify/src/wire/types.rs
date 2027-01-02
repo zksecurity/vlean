@@ -3,7 +3,7 @@ use super::*;
 use serde::{Deserialize, Serialize};
 use std::{fmt, str::FromStr};
 
-pub const WIRE_VERSION: u32 = 2;
+pub const WIRE_VERSION: u32 = 1;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -82,28 +82,17 @@ impl Preimage {
     }
 }
 pub(crate) fn interface([a, i]: &Declaration) -> Result<(Hex, Hex)> {
-    let params =
-        a.1.strip_prefix(&h::ADDRESS_FIELDS)
-            .ok_or_eyre("invalid declaration address scope, version or Lean release")?;
+    let params = vlean_export::consumer::address_parameters(a.0, &a.1, a.2.len())?;
     let valid = match (a.0, i.0, params, i.1.as_slice()) {
-        (48, 64, [u], [v]) | (49, 65, [u], [v]) | (50, 66, [u], [v]) => {
-            let value = a.0 == 49;
-            u == v
-                && a.2.len() == 2 + usize::from(value)
-                && i.2.len() == 1 + usize::from(a.0 == 49)
-                && a.2[1..1 + i.2.len()] == i.2
-        }
-        (51, 67, [u], [v]) => u == v && a.2.len() == 3 && i.2 == a.2[..2],
-        (54, 68, [0, _, 0], [_, _, _, _, b]) => *b <= 1 && a.2.len() == 1 && i.2.len() == 2,
-        (54, 69, [1, _, _], [_, _, _]) => a.2.len() == 1 && i.2.len() == 2,
-        (54, 70, [2, _, 0], [_, _, _, _, _, b, n]) => {
-            *b <= 1 && a.2.len() == 1 && i.2.len().checked_sub(2).map(|v| v as u64) == Some(*n)
+        (48, 64, [u], [v]) | (49, 65, [u], [v]) | (50, 66, [u], [v]) => u == v && a.2[1..] == i.2,
+        (51, 67, [u], [v]) => u == v && i.2 == a.2[..2],
+        (54, 68, [0, _, _], [_, _, _, _, b]) => *b <= 1 && i.2.len() == 2,
+        (54, 69, [1, _, _], [_, _, _]) => i.2.len() == 2,
+        (54, 70, [2, _, _], [_, _, _, _, _, b, n]) => {
+            *b <= 1 && i.2.len().checked_sub(2).map(|v| v as u64) == Some(*n)
         }
         (56, 72, [k], [u]) => {
-            *k < 4
-                && *u == h::quotient::package().members[*k as usize].universes
-                && a.2.len() == 1
-                && i.2.len() == 1
+            *u == h::quotient::package().members[*k as usize].universes && i.2.len() == 1
         }
         _ => false,
     };
@@ -150,15 +139,10 @@ pub enum Record {
     },
     Set {
         id: usize,
-        #[serde(
-            serialize_with = "address::serialize_list",
-            deserialize_with = "address::deserialize_list"
-        )]
         axioms: Vec<Hex>,
     },
     Leaf {
         name: String,
-        #[serde(with = "address")]
         address: Hex,
         info: Hex,
         decl: Declaration,
@@ -170,7 +154,6 @@ pub enum Record {
     },
     Node {},
     Opening {
-        #[serde(with = "address")]
         address: Hex,
         info: Hex,
         decl: Declaration,

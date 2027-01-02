@@ -1,5 +1,4 @@
-//! Version 2 JSON Lines publications, claims and assumption lists.
-pub mod address;
+//! Version 1 JSON Lines publications, claims and assumption lists.
 mod types;
 pub use types::*;
 mod layers;
@@ -247,8 +246,7 @@ impl Document {
                     error.column()
                 )
             })?;
-        // A legacy file can contain millions of records with a different
-        // address syntax. Report its version before decoding any of them.
+        // Reject incompatible versions before reading the rest of a large file.
         if number == 1 {
             Self::check_header(Some(&record))?;
         }
@@ -319,11 +317,7 @@ impl Document {
                             "duplicate or out-of-order set"
                         );
                         if let Some(pair) = axioms.windows(2).find(|p| p[0] >= p[1]) {
-                            bail!(
-                                "axiom order: {} must be less than {}",
-                                pair[0].to_address_string(),
-                                pair[1].to_address_string()
-                            );
+                            bail!("axiom order: {} must be less than {}", pair[0], pair[1]);
                         }
                         hashes.push(h::axiom_set(
                             &axioms.iter().map(|v| v.digest()).collect::<Vec<_>>(),
