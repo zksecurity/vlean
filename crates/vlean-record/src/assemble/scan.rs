@@ -1,7 +1,7 @@
 //! Check that a unit is dense, closed and ordered, without decoding it.
 use super::{table::Tables, Rank, CHUNK, UNIT_LIMIT};
 use eyre::{ensure, OptionExt, Result};
-use openvm_stark_backend::p3_maybe_rayon::prelude::*;
+use rayon::prelude::*;
 use vlean_cert::{Id, Row};
 use vlean_dag::{Dag, ExpressionTag, Kind, LevelTag, Origin, Reader, StoreKind, Table};
 

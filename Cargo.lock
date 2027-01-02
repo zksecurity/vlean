@@ -2843,6 +2843,7 @@ dependencies = [
  "eyre",
  "libc",
  "memmap2",
+ "rayon",
  "rustc-hash",
  "serde",
  "serde_json",

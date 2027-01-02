@@ -1,6 +1,6 @@
 //! Tables of a partition in memory, for reading many records in any order.
 use eyre::{ensure, eyre, OptionExt, Result};
-use openvm_stark_backend::p3_maybe_rayon::prelude::*;
+use rayon::prelude::*;
 use std::{
     ops::Range,
     sync::{Arc, Mutex, OnceLock, Weak},
@@ -54,14 +54,14 @@ fn outside(record: u64) -> eyre::Report {
 /// Shape ranges partition the row IDs. Forecasting, checking and packing each
 /// look up the shape of every visited node. Most rows belong to a few large
 /// shapes, so first narrow the search to one bucket of consecutive row IDs.
-pub(crate) struct ShapeIndex {
+pub struct ShapeIndex {
     shift: u32,
     /// First shape in each bucket, followed by a sentinel for the last search.
     first: Vec<usize>,
 }
 
 impl ShapeIndex {
-    pub(crate) fn new(shapes: &[vlean_dag::Shape]) -> Self {
+    pub fn new(shapes: &[vlean_dag::Shape]) -> Self {
         let rows = shapes.last().map_or(0, |shape| shape.rows.end);
         // At most 2048 buckets regardless of the size of the partition.
         let bits = u64::BITS - rows.saturating_sub(1).leading_zeros();
@@ -80,7 +80,7 @@ impl ShapeIndex {
     }
 
     #[inline]
-    pub(crate) fn lookup(&self, shapes: &[vlean_dag::Shape], row: u64) -> usize {
+    pub fn lookup(&self, shapes: &[vlean_dag::Shape], row: u64) -> usize {
         let bucket = row >> self.shift;
         if bucket >= (self.first.len() - 1) as u64 {
             return shapes.len();
@@ -156,6 +156,7 @@ impl Tables {
     }
 
     /// The shape of a node's row, and its record there.
+    #[inline]
     pub fn row_of(&self, dag: &Dag, node: u64) -> Result<(usize, u64)> {
         let row = self.nodes.get(node, 0)?;
         let shapes = dag.shapes();
@@ -165,6 +166,7 @@ impl Tables {
     }
 
     /// The records of a node's premises.
+    #[inline]
     pub fn premises_of(&self, node: u64) -> Result<Range<u64>> {
         let start = self.nodes.get(node, 1)?;
         let end = self.nodes.get(node + 1, 1)?;

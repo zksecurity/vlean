@@ -6,6 +6,7 @@ use std::{
     io::Read,
     sync::{atomic::AtomicUsize, Arc},
 };
+pub mod assemble;
 pub mod registry;
 pub use registry::Registry;
 use sha2::Digest;
