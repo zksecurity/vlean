@@ -74,13 +74,7 @@ impl Budget {
             1024u64.saturating_add(leaves.saturating_mul(156).div_ceil(1 << 20))
         }
     }
-    /// The LogUp interaction bound of the production parameters: `max_interaction_count`, the
-    /// order of BabyBear (`openvm-stark-sdk` `config/log_up_params.rs:24`). Keygen makes it the
-    /// verifying key's trace-height constraint: the sum over AIRs of the interaction count times
-    /// the height raised to `2^l_skip` must stay below it (`stark-backend` `keygen/mod.rs:174-177`).
-    /// The verifier rejects a proof at or above it (`verifier/mod.rs:111-122`,
-    /// `TraceHeightsTooLarge`); the prover does not check, so such a K would spend its whole
-    /// proving memory and then fail verification.
+    /// The verifier rejects an oversized trace only after the prover has spent its memory.
     pub(crate) const INTERACTION_BOUND: u64 = 2_013_265_921;
     /// The interaction slots of `shape`, or for a shape recorded before they were measured a
     /// lower bound from its GKR leaves (`leaves = (slots + 1).next_power_of_two()`).

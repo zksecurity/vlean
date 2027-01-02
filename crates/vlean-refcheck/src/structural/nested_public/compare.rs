@@ -10,7 +10,6 @@ use crate::{natural, number, require, Error, Result, Stores};
 /// The bound on a comparison derivation and on a `λ` telescope (`comparisonLimit`).
 const COMPARISON_LIMIT: u64 = 4096;
 
-/// The fact a `compare` row concludes.
 pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let n = |name| number(&row.fields, name);
     let block = || n("block");

@@ -310,7 +310,6 @@ fn keys_and_pairs() {
     t.krow("np-select-keymatchno-pairs", &with(&key, &c0));
     t.rows.accept(&m);
 
-    // Rejected controls.
     let fresh = || {
         let mut t = Apart::new();
         let x = terms(&mut t);
@@ -1402,7 +1401,6 @@ fn alias_no_selectors() {
                 &format!("{rule} w = {w}"),
             );
         }
-        // Refused: a view above C2.
         arity(rule, 0, 3, 1, false).rows.reject(
             &m,
             "a view above C2",

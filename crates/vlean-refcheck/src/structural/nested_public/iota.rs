@@ -7,7 +7,6 @@ use super::NpFact;
 use crate::structural::{Fact, Structural};
 use crate::{require, Error, Result, Stores};
 
-/// The fact an `iota` row concludes.
 pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let w = Row(row);
     let n = |name| w.n(name);

@@ -121,7 +121,6 @@ fn levels(path: &[Step]) -> Result<Vec<Level>> {
 }
 
 impl Batch {
-    /// Read the certificate and check its checksum.
     pub fn certificate(&self, dir: &Path) -> Result<vlean_cert::Certificate> {
         files::load_certificate(dir, &self.key)
     }
@@ -168,7 +167,6 @@ impl Batch {
 #[serde(deny_unknown_fields)]
 pub struct Node {
     pub layer: u8,
-    /// The batch of a link.
     pub batch: Option<usize>,
     /// Earlier nodes, all of one layer. A single child is lifted.
     pub children: Vec<usize>,
@@ -253,7 +251,6 @@ impl Plan {
         dir.join("links").join(format!("{batch}.proof"))
     }
 
-    /// The proof file of a link or a join.
     pub fn node_proof(&self, dir: &Path, node: usize) -> PathBuf {
         match self.nodes[node].batch {
             Some(batch) => Self::link_proof(dir, batch),

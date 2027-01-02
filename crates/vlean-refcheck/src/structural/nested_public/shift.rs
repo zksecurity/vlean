@@ -6,7 +6,6 @@ use super::NpFact;
 use crate::structural::{Fact, Structural};
 use crate::{natural, number, require, Error, Result, Stores};
 
-/// The fact a `shift` row concludes.
 pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let n = |name| number(&row.fields, name);
     // The cases that return their input have no `out` field.

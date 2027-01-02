@@ -32,7 +32,6 @@ pub struct Metrics {
     pub journal_payload_bytes_peak: usize,
     /// Retained for comparisons with recordings before index-based undo.
     pub cloned_memo_key_bytes: usize,
-    /// New memo inserts no longer clone keys for the journal.
     pub cloned_memo_key_allocations: usize,
     #[serde(skip)]
     live_payload: usize,

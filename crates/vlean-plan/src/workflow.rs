@@ -41,7 +41,6 @@ struct RegistryBinding {
     #[serde(with = "footer")]
     sha256: [u8; 32],
 }
-/// A checksum in hexadecimal.
 mod footer {
     use serde::{de::Error, Deserialize, Deserializer, Serializer};
     pub fn serialize<S: Serializer>(bytes: &[u8; 32], s: S) -> Result<S::Ok, S::Error> {

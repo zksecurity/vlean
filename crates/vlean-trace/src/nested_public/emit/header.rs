@@ -15,7 +15,6 @@ use super::cx::Cx;
 use super::sink::Id;
 use super::{catalog, level, main, shift, tele};
 
-/// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
 
 /// The family's roots among the certificate's judgments: the header.
@@ -23,7 +22,6 @@ pub fn roots(cx: &mut Cx) {
     hdr(cx);
 }
 
-/// The names of the 16 fields of `NpHdr` after `K`, in contract order.
 pub const HDR: [&str; 16] = [
     "q",
     "nu",

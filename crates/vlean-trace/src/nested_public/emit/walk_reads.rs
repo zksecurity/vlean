@@ -64,7 +64,7 @@ pub fn ctor_list(cx: &mut Cx, c: Name, i: u64, ks: &[Name]) -> Id {
 }
 
 /// `NpMap(12, n1, 0, 0, [], la, xs, ys)`: `ys = grp.mapIdx fun i ty => .fvar (n1 + i) ty` over
-/// the types `xs` (`Verify/Inductives/PosDeriv.lean:84–85`), core `mapIdx.go xs #[]`
+/// the types in `grpHoles` (`Verify/Inductives/PosDeriv.lean:84–85`), core `mapIdx.go xs #[]`
 /// (`Init/Data/List/MapIdx.lean:55–60`): one `hole-go-cons` per entry from `(0, #[])`, then
 /// `hole-go-nil`. `la` is carried (the reader passes its `us`). Returns `ys`.
 pub fn hole_map(cx: &mut Cx, n1: Nat, us: &[Level], xs: &[Expr]) -> Vec<Expr> {

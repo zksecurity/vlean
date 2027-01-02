@@ -100,9 +100,6 @@ pub(super) const COVERED: &[&str] = &[
     "np-level-lvleq-proj",
 ];
 
-// Store access.
-
-/// The stored node of level `id`.
 fn node(rows: &Rows, id: u64) -> LevelNode {
     let store = &rows.certificate().stores.levels;
     let row = store
@@ -115,7 +112,6 @@ fn node(rows: &Rows, id: u64) -> LevelNode {
         .clone()
 }
 
-/// The stored cell of level array `id`.
 fn cell(rows: &Rows, id: u64) -> (ArrayNode, u64) {
     let store = &rows.certificate().stores.level_arrays;
     let row = store
@@ -126,7 +122,6 @@ fn cell(rows: &Rows, id: u64) -> (ArrayNode, u64) {
     (array.node.clone(), array.len)
 }
 
-/// The entries of level array `id`, from the front.
 fn entries(rows: &Rows, id: u64) -> Vec<u64> {
     match cell(rows, id).0 {
         ArrayNode::Nil => Vec::new(),
@@ -794,8 +789,6 @@ fn lvl_eq(rows: &mut Rows, a: u64, b: u64) -> bool {
     holds
 }
 
-// Generated inputs.
-
 /// A small deterministic generator (xorshift), so that a failure reproduces.
 struct Rng(u64);
 
@@ -837,8 +830,6 @@ fn missing(bus: &str) -> String {
     format!("{MISSING}{bus}(")
 }
 
-// ClNeq.
-
 #[test]
 fn neq_kind() {
     let m = Mutations::new();
@@ -846,7 +837,6 @@ fn neq_kind() {
     let (z, p) = (rows.zero(), rows.param(0));
     assert!(neq(&mut rows, z, p));
     rows.accept(&m);
-    // Rejected: two stored copies of `zero` are one constructor.
     let mut rows = Rows::new();
     let z = rows.zero();
     let z2 = duplicate(&mut rows, z);
@@ -862,7 +852,6 @@ fn neq_param() {
     let (a, b) = (rows.param(0), rows.param(1));
     assert!(neq(&mut rows, a, b));
     rows.accept(&m);
-    // Rejected: two stored copies of `param 1`.
     let b2 = duplicate(&mut rows, b);
     rows.row("np-level-neq-param", &[("l", b), ("r", b2)]);
     let air = air_of(&m, "np-level-neq-param");
@@ -896,7 +885,6 @@ fn neq_child(rule: &str, build: fn(&mut Rows, u64, u64) -> u64, side: usize) {
 #[test]
 fn neq_succ() {
     neq_child("np-level-neq-succ", |rows, a, _| rows.succ(a), 0);
-    // Rejected: `succ` against `max` is not the `succ` case.
     let m = Mutations::new();
     let mut rows = Rows::new();
     let (z, p) = (rows.zero(), rows.param(0));
@@ -948,8 +936,6 @@ fn neq_agrees_with_conleche() {
     rows.accept(&m);
 }
 
-// NpLvNeqA.
-
 #[test]
 fn lvneqa_nil_cons() {
     let m = Mutations::new();
@@ -958,7 +944,6 @@ fn lvneqa_nil_cons() {
     let (us, vs) = (rows.levels(&[]), rows.levels(&[z]));
     assert!(lv_neq_a(&mut rows, us, vs));
     rows.accept(&m);
-    // Rejected: `us` is not empty.
     rows.row("np-level-lvneqa-nil-cons", &[("us", vs), ("vs", vs)]);
     let air = air_of(&m, "np-level-lvneqa-nil-cons");
     rows.reject(
@@ -977,7 +962,6 @@ fn lvneqa_cons_nil() {
     let (us, vs) = (rows.levels(&[z]), rows.levels(&[]));
     assert!(lv_neq_a(&mut rows, us, vs));
     rows.accept(&m);
-    // Rejected: both lists are empty.
     rows.row("np-level-lvneqa-cons-nil", &[("us", vs), ("vs", vs)]);
     let air = air_of(&m, "np-level-lvneqa-cons-nil");
     rows.reject(
@@ -998,7 +982,6 @@ fn lvneqa_head() {
     assert!(lv_neq_a(&mut rows, us, vs));
     assert_eq!(count(&rows, "np-level-lvneqa-head"), 1);
     rows.accept(&m);
-    // Rejected: both heads are `zero`.
     let vs = rows.levels(&[z, q]);
     let [nil, su, a, ru] = uncons(&mut rows, us);
     let [_, sv, b, rv] = uncons(&mut rows, vs);
@@ -1031,7 +1014,6 @@ fn lvneqa_tail() {
     assert!(lv_neq_a(&mut rows, us, vs));
     assert_eq!(count(&rows, "np-level-lvneqa-tail"), 1);
     rows.accept(&m);
-    // Rejected: equal tails.
     let [nil, single, a, ru] = uncons(&mut rows, us);
     let fields = [
         ("us", us),
@@ -1050,7 +1032,6 @@ fn lvneqa_tail() {
         Expect::Bus(Bus::NpLvNeqA),
         "tail on equal tails",
     );
-    // Rejected: different heads read as one: `[p, zero]` against `[q, succ zero]`.
     let mut rows = Rows::new();
     let (z, p, q) = (rows.zero(), rows.param(0), rows.param(1));
     let one = rows.succ(z);
@@ -1077,8 +1058,6 @@ fn lvneqa_tail() {
     );
 }
 
-// LConcat.
-
 #[test]
 fn lconcat_nil() {
     let m = Mutations::new();
@@ -1087,7 +1066,6 @@ fn lconcat_nil() {
     let (a, b) = (rows.levels(&[z]), rows.levels(&[]));
     assert_eq!(lconcat(&mut rows, a, b), a);
     rows.accept(&m);
-    // Rejected: `b` has an entry.
     rows.row("np-level-lconcat-nil", &[("a", a), ("b", a)]);
     let air = air_of(&m, "np-level-lconcat-nil");
     rows.reject(&m, "shape mismatch", Expect::Air(air), "nil on a cell");
@@ -1101,7 +1079,6 @@ fn lconcat_snoc() {
     let (a, b) = (rows.levels(&[z]), rows.levels(&[p, q]));
     assert_eq!(lconcat(&mut rows, a, b), rows.levels(&[z, p, q]));
     rows.accept(&m);
-    // Rejected: the last entry of `out` is not `b`'s.
     let (prefix, q2) = (rows.levels(&[p]), rows.levels(&[z, p]));
     let out = rows.levels(&[z, p, z]);
     let fields = [
@@ -1174,8 +1151,6 @@ fn lvneqa_agrees_with_conleche() {
     rows.accept(&m);
 }
 
-// NpLSubst.
-
 #[test]
 fn subst_zero() {
     let m = Mutations::new();
@@ -1184,7 +1159,6 @@ fn subst_zero() {
     let us = rows.levels(&[p]);
     assert_eq!(subst(&mut rows, z, us), z);
     rows.accept(&m);
-    // Rejected: `zero` is sent to a parameter.
     rows.row("np-level-subst-zero", &[("l", z), ("us", us), ("out", p)]);
     let air = air_of(&m, "np-level-subst-zero");
     rows.reject(&m, "shape mismatch", Expect::Air(air), "zero to param");
@@ -1199,7 +1173,6 @@ fn subst_succ() {
     let us = rows.levels(&[z]);
     assert_eq!(subst(&mut rows, l, us), rows.succ(z));
     rows.accept(&m);
-    // Rejected: the parameter under `succ` is kept.
     rows.row("np-level-subst-succ", &[("l", l), ("us", us), ("out", l)]);
     rows.reject(
         &m,
@@ -1249,7 +1222,6 @@ fn subst_hit() {
     let us = rows.levels(&[z, one]);
     assert_eq!(subst(&mut rows, p, us), one);
     rows.accept(&m);
-    // Rejected: `param 1` against a one-entry list has no value.
     let us = rows.levels(&[z]);
     rows.row("np-level-subst-hit", &[("l", p), ("us", us), ("out", z)]);
     rows.reject(
@@ -1268,7 +1240,6 @@ fn subst_keep() {
     let us = rows.levels(&[z]);
     assert_eq!(subst(&mut rows, p, us), p);
     rows.accept(&m);
-    // Rejected: `param 0` is kept although the list has a value for it.
     let p0 = rows.param(0);
     rows.row("np-level-subst-keep", &[("l", p0), ("us", us), ("out", p0)]);
     rows.reject(
@@ -1298,8 +1269,6 @@ fn subst_agrees_with_conleche() {
     rows.accept(&m);
 }
 
-// NpLSubstA.
-
 #[test]
 fn substa_nil() {
     let m = Mutations::new();
@@ -1308,7 +1277,6 @@ fn substa_nil() {
     let (nil, us) = (rows.levels(&[]), rows.levels(&[z]));
     assert_eq!(subst_a(&mut rows, nil, us), nil);
     rows.accept(&m);
-    // Rejected: the image of `[]` has an entry.
     rows.row(
         "np-level-substa-nil",
         &[("vs", nil), ("us", us), ("out", us)],
@@ -1326,7 +1294,6 @@ fn substa_cons() {
     let expected = rows.levels(&[q, z]);
     assert_eq!(subst_a(&mut rows, vs, us), expected);
     rows.accept(&m);
-    // Rejected: the tail `[p]` is kept.
     let [nil, single, a, rest] = uncons(&mut rows, vs);
     let fields = [
         ("vs", vs),
@@ -1367,8 +1334,6 @@ fn neq_right_needs_equal_left() {
     }
 }
 
-// NpLSubst1.
-
 #[test]
 fn subst1_zero() {
     let m = Mutations::new();
@@ -1376,7 +1341,6 @@ fn subst1_zero() {
     let (z, p) = (rows.zero(), rows.param(0));
     assert_eq!(subst1(&mut rows, z, 0, p), z);
     rows.accept(&m);
-    // Rejected: `zero` is sent to the value.
     let fields = [("l", z), ("p", 0), ("v", p), ("out", p)];
     rows.row("np-level-subst1-zero", &fields);
     let air = air_of(&m, "np-level-subst1-zero");
@@ -1391,7 +1355,6 @@ fn subst1_succ() {
     let l = rows.succ(p);
     assert_eq!(subst1(&mut rows, l, 2, z), rows.succ(z));
     rows.accept(&m);
-    // Rejected: the parameter under `succ` is kept.
     let fields = [("l", l), ("p", 2), ("v", z), ("out", l)];
     rows.row("np-level-subst1-succ", &fields);
     rows.reject(
@@ -1440,7 +1403,6 @@ fn subst1_hit() {
     let (z, p) = (rows.zero(), rows.param(3));
     assert_eq!(subst1(&mut rows, p, 3, z), z);
     rows.accept(&m);
-    // Rejected: `param 3` is not the parameter 2.
     rows.row("np-level-subst1-hit", &[("l", p), ("p", 2), ("v", z)]);
     let air = air_of(&m, "np-level-subst1-hit");
     rows.reject(
@@ -1458,7 +1420,6 @@ fn subst1_keep() {
     let (z, p) = (rows.zero(), rows.param(3));
     assert_eq!(subst1(&mut rows, p, 2, z), p);
     rows.accept(&m);
-    // Rejected: `param 3` kept at `p = 3`.
     rows.row(
         "np-level-subst1-keep",
         &[("l", p), ("p", 3), ("v", z), ("out", p)],
@@ -1495,8 +1456,6 @@ fn subst1_agrees_with_conleche() {
     rows.accept(&m);
 }
 
-// ClComb.
-
 #[test]
 fn comb_zl() {
     let m = Mutations::new();
@@ -1504,7 +1463,6 @@ fn comb_zl() {
     let (z, p) = (rows.zero(), rows.param(0));
     assert_eq!(comb(&mut rows, z, p), p);
     rows.accept(&m);
-    // Rejected: `a` is not `zero`.
     rows.row("np-level-comb-zl", &[("a", p), ("b", z)]);
     let air = air_of(&m, "np-level-comb-zl");
     rows.reject(&m, "shape mismatch", Expect::Air(air), "zl on a param");
@@ -1532,7 +1490,6 @@ fn comb_succ() {
     let inner = rows.max(p, q);
     assert_eq!(comb(&mut rows, a, b), rows.succ(inner));
     rows.accept(&m);
-    // Rejected: the inner `combining` is claimed to be `max p p`.
     let wrong = rows.max(p, p);
     let out = rows.succ(wrong);
     rows.row("np-level-comb-succ", &[("a", a), ("b", b), ("out", out)]);
@@ -1576,8 +1533,6 @@ fn comb_agrees_with_conleche() {
     rows.accept(&m);
 }
 
-// ClSimp.
-
 #[test]
 fn simp_zero() {
     let m = Mutations::new();
@@ -1585,7 +1540,6 @@ fn simp_zero() {
     let (z, p) = (rows.zero(), rows.param(0));
     assert_eq!(simp(&mut rows, z), z);
     rows.accept(&m);
-    // Rejected: `zero` simplifies to a parameter.
     rows.row("np-level-simp-zero", &[("l", z), ("out", p)]);
     let air = air_of(&m, "np-level-simp-zero");
     rows.reject(&m, "shape mismatch", Expect::Air(air), "zero to param");
@@ -1598,7 +1552,6 @@ fn simp_param() {
     let (p, q) = (rows.param(0), rows.param(1));
     assert_eq!(simp(&mut rows, p), p);
     rows.accept(&m);
-    // Rejected: another parameter.
     rows.row("np-level-simp-param", &[("l", p), ("out", q)]);
     let air = air_of(&m, "np-level-simp-param");
     rows.reject(&m, "shape mismatch", Expect::Air(air), "param renamed");
@@ -1613,7 +1566,6 @@ fn simp_succ() {
     let l = rows.succ(inner);
     assert_eq!(simp(&mut rows, l), rows.succ(p));
     rows.accept(&m);
-    // Rejected: the `max` under `succ` is kept.
     rows.row("np-level-simp-succ", &[("l", l), ("out", l)]);
     rows.reject(
         &m,
@@ -1631,7 +1583,6 @@ fn simp_max() {
     let l = rows.max(p, z);
     assert_eq!(simp(&mut rows, l), p);
     rows.accept(&m);
-    // Rejected: the `max` is kept although `combining` drops the `zero`.
     let fields = [("l", l), ("out", l), ("xs", p), ("ys", z)];
     rows.row("np-level-simp-max", &fields);
     rows.reject(&m, &missing("ClComb"), Expect::Bus(Bus::ClComb), "max kept");
@@ -1771,8 +1722,6 @@ fn simp_agrees_with_conleche() {
     }
     rows.accept(&m);
 }
-
-// ClLeq.
 
 /// A `ClLeq` row as `leq` writes it, for a rejected control: `f`, `l`, `r`, `diff` and `extra`.
 fn leq_row(rows: &mut Rows, case: &str, f: u64, l: u64, r: u64, diff: i64, extra: &[(&str, u64)]) {
@@ -2302,7 +2251,6 @@ fn leq_ir_none() {
     );
 }
 
-/// The number of rows of `rule`.
 fn count(rows: &Rows, rule: &str) -> usize {
     rows.certificate()
         .rules
@@ -2343,8 +2291,6 @@ fn leq_agrees_with_conleche() {
     rows.accept(&m);
 }
 
-// ClLeqTop.
-
 #[test]
 fn leqtop() {
     let m = Mutations::new();
@@ -2353,7 +2299,6 @@ fn leqtop() {
     let r = rows.succ(p);
     assert_eq!(leq_top(&mut rows, p, r), 2);
     rows.accept(&m);
-    // Rejected: `p ≤ succ p` claimed false.
     let fields = [("l", p), ("r", r), ("ls", p), ("rs", r), ("res", 1)];
     rows.row("np-level-leqtop", &fields);
     rows.reject(&m, MISSING_LEQ, Expect::Bus(Bus::ClLeq), "leqtop false");
@@ -2383,8 +2328,6 @@ fn leqtop_agrees_with_conleche() {
     rows.accept(&m);
 }
 
-// ClEq.
-
 #[test]
 fn eq_id() {
     let m = Mutations::new();
@@ -2408,7 +2351,6 @@ fn eq_simp() {
     assert_eq!(eq(&mut rows, l, p), 2);
     assert_eq!(rows.nth("np-level-eq-simp", 0).rule, "np-level-eq-simp");
     rows.accept(&m);
-    // Rejected: `q` does not simplify to `p`.
     simp(&mut rows, q);
     rows.row("np-level-eq-simp", &[("l", p), ("r", q), ("s", p)]);
     rows.reject(
@@ -2428,7 +2370,6 @@ fn eq_leq_t() {
     assert_eq!(eq(&mut rows, l, r), 2);
     assert_eq!(rows.nth("np-level-eq-leq-t", 0).rule, "np-level-eq-leq-t");
     rows.accept(&m);
-    // Rejected: `p ≤ q` does not hold.
     assert!(neq(&mut rows, p, q));
     let res = leq_top(&mut rows, q, p);
     let fields = [("l", p), ("r", q), ("ls", p), ("rs", q), ("res", res)];
@@ -2483,8 +2424,6 @@ fn eq_agrees_with_conleche() {
     rows.accept(&m);
 }
 
-// ClEqL.
-
 #[test]
 fn eql_both_end() {
     let m = Mutations::new();
@@ -2493,7 +2432,6 @@ fn eql_both_end() {
     let us = rows.levels(&[p]);
     assert_eq!(eq_l(&mut rows, us, us, 1), 2);
     rows.accept(&m);
-    // Rejected: at `j = 0` both lists still have an entry.
     rows.row("np-level-eql-both-end", &[("us", us), ("vs", us), ("j", 0)]);
     rows.reject(
         &m,
@@ -2511,7 +2449,6 @@ fn eql_one_end() {
     let (us, vs) = (rows.levels(&[p]), rows.levels(&[p, q]));
     assert_eq!(eq_l(&mut rows, us, vs, 1), 1);
     rows.accept(&m);
-    // Rejected: both lists end at `j = 1`.
     let fields = [("us", us), ("vs", us), ("j", 1), ("side", 0)];
     rows.row("np-level-eql-one-end", &fields);
     rows.reject(
@@ -2530,7 +2467,6 @@ fn eql_step_t() {
     let us = rows.levels(&[p, q]);
     assert_eq!(eq_l(&mut rows, us, us, 0), 2);
     rows.accept(&m);
-    // Rejected: `p` and `q` are not equivalent.
     let (us, vs) = (rows.levels(&[p]), rows.levels(&[q]));
     assert_eq!(eq_l(&mut rows, us, vs, 1), 2);
     lget(&mut rows, us, 0);
@@ -2565,7 +2501,6 @@ fn eql_step_stop() {
         "np-level-eql-step-stop"
     );
     rows.accept(&m);
-    // Rejected: `p` against itself does not stop.
     let us = rows.levels(&[p]);
     lget(&mut rows, us, 0);
     let fields = [
@@ -2626,8 +2561,6 @@ fn eql_agrees_with_conleche() {
     rows.accept(&m);
 }
 
-// ClNever.
-
 #[test]
 fn never() {
     let m = Mutations::new();
@@ -2662,8 +2595,6 @@ fn never_agrees_with_conleche() {
     assert!(bits[0] >= 8 && bits[1] >= 8, "{bits:?}");
     rows.accept(&m);
 }
-
-// NpLvlEq.
 
 /// Rows over a certificate with inductive slots, and two of them (`proj` needs an inductive).
 fn with_slots() -> (Rows, [u64; 2]) {
@@ -2718,7 +2649,6 @@ fn term(rows: &mut Rows, e: &ClExpr, slots: &[u64; 2]) -> u64 {
 }
 
 impl Rng {
-    /// A term of depth at most `depth`.
     fn term(&mut self, depth: u32) -> ClExpr {
         let child = |rng: &mut Self| Rc::new(rng.term(depth - 1));
         match self.below(if depth == 0 { 4 } else { 9 }) {
@@ -2775,7 +2705,6 @@ fn lvleq_id() {
     let e = rows.bvar(0);
     assert!(lvl_eq(&mut rows, e, e));
     rows.accept(&m);
-    // Rejected: two different variables.
     let f = rows.bvar(1);
     rows.row("np-level-lvleq-id", &[("a", e), ("b", f)]);
     let air = air_of(&m, "np-level-lvleq-id");
@@ -2809,7 +2738,6 @@ fn lvleq_const() {
     let (a, b) = (rows.cnst(nat, us), rows.cnst(nat, vs));
     assert!(lvl_eq(&mut rows, a, b));
     rows.accept(&m);
-    // Rejected: another constant at the same levels.
     let c = rows.cnst(zero, vs);
     rows.row("np-level-lvleq-const", &[("a", a), ("b", c)]);
     let air = air_of(&m, "np-level-lvleq-const");
@@ -2885,7 +2813,6 @@ fn lvleq_proj() {
     let (a, b) = (rows.proj(nat, 0, su), rows.proj(nat, 0, sp));
     assert!(lvl_eq(&mut rows, a, b));
     rows.accept(&m);
-    // Rejected: another field index.
     let c = rows.proj(nat, 1, sp);
     rows.row("np-level-lvleq-proj", &[("a", a), ("b", c)]);
     let air = air_of(&m, "np-level-lvleq-proj");
@@ -3024,7 +2951,6 @@ fn leq_ir_none_conjuncts() {
         Field::Integer(3)
     );
     rows.accept(&m);
-    // Rejected: `w = 2` where the right sides are one level.
     let mut bad = Rows::new();
     let (z, p) = (bad.zero(), bad.param(0));
     let one = bad.succ(z);
@@ -3036,7 +2962,6 @@ fn leq_ir_none_conjuncts() {
         Expect::Bus(Bus::ClNeq),
         "w = 2 on equal right sides",
     );
-    // Rejected: `w = 3` at `diff ≥ 0`, where `imaxeq` answers.
     let mut bad = Rows::new();
     let (z, p) = (bad.zero(), bad.param(0));
     let one = bad.succ(z);
@@ -3153,7 +3078,6 @@ fn leq_ir_pl() {
     assert_eq!(leq(&mut rows, 3, l, z, 0), expected);
     assert_eq!(count(&rows, "np-level-leq-ir-pl"), 1);
     rows.accept(&m);
-    // Rejected: a verdict `byCases` does not give.
     leq_row(
         &mut rows,
         "ir-pl",
@@ -3218,7 +3142,6 @@ fn bc_first_stop() {
     assert_eq!(by_cases(&mut rows, 2, 0, q, r, 0), 1);
     assert_eq!(count(&rows, "np-level-bc-first-stop"), 1);
     rows.accept(&m);
-    // Rejected: the first call substitutes `succ zero` instead of `zero`.
     let one = rows.succ(z);
     let (l0, r0) = (subst1(&mut rows, q, 0, one), subst1(&mut rows, r, 0, one));
     let (ls0, rs0) = (simp(&mut rows, l0), simp(&mut rows, r0));
@@ -3279,7 +3202,6 @@ fn bc_second() {
         Expect::Air(air),
         "second call at another param",
     );
-    // Rejected: no short-circuit skipped: `bc-second` where the first call gives `some false`.
     let mut rows = Rows::new();
     let (z, p, q) = (rows.zero(), rows.param(0), rows.param(1));
     let r = rows.imax(z, p);

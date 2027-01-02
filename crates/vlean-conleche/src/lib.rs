@@ -88,7 +88,6 @@ pub fn int_add(a: i64, b: i64) -> i64 {
     a.checked_add(b).expect(OUT_OF_RANGE)
 }
 
-/// A list length as a `Nat`.
 pub fn len(n: usize) -> Nat {
     Nat::try_from(n).expect(OUT_OF_RANGE)
 }

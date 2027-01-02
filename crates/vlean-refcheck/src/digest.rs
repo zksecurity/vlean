@@ -91,7 +91,6 @@ impl<'a> Digests<'a> {
 
     /// Record the information digest of a nested member whose address was seeded, once its
     /// publication row has checked it; exports and interfaces read it through `declaration`.
-    // Called by the seal family's publication replay.
     #[allow(dead_code)]
     pub fn finish_nested_member(
         &mut self,

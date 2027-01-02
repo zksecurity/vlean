@@ -11,7 +11,6 @@ use crate::{number, require, Error, Result, Stores};
 /// The ctorRow bundle (`docs/nested-public/contract.md` §0): `b = 2`, `stage(b) = 2`.
 const CTOR_ROW: u64 = 2;
 
-/// The fact a `apart` row concludes.
 pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let n = |name| number(&row.fields, name);
     let rule = row.rule.as_str();

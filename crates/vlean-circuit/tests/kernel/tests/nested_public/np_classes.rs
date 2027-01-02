@@ -122,7 +122,6 @@ fn findn_miss_end() {
     let mut rows = Rows::new();
     assert_eq!(findn(&mut rows, &[0, 2], 3, 2), 2);
     rows.accept(&m);
-    // Rejected: the search stops before the end of the list.
     let mut rows = Rows::new();
     let entries = coded(&mut rows, &[0, 2]);
     let xs = rows.exprs(&entries);
@@ -145,7 +144,6 @@ fn findn_hit() {
     let mut rows = Rows::new();
     assert_eq!(findn(&mut rows, &[0, 2], 2, 0), 1);
     rows.accept(&m);
-    // Rejected: a hit on `bvar 0` for the value 2.
     let mut rows = Rows::new();
     let entries = coded(&mut rows, &[0, 2]);
     let xs = get(&mut rows, &entries, 0);
@@ -161,7 +159,6 @@ fn findn_step() {
     let mut rows = Rows::new();
     assert_eq!(findn(&mut rows, &[0, 1, 2], 2, 0), 2);
     rows.accept(&m);
-    // Rejected: a step past the hit at index 0, to the miss at the end.
     let mut rows = Rows::new();
     let entries = coded(&mut rows, &[2]);
     let xs = get(&mut rows, &entries, 0);
@@ -179,7 +176,6 @@ fn findn_step() {
     rows.row("np-classes-findn-step", &fields);
     let air = air_of(&m, "np-classes-findn-step");
     rows.reject(&m, "at a hit", Expect::Air(air), "step past a hit");
-    // Rejected: the rest of the search is claimed without a fact.
     let mut rows = Rows::new();
     let entries = coded(&mut rows, &[0, 2]);
     let xs = get(&mut rows, &entries, 0);
@@ -410,8 +406,6 @@ impl Blk {
         rows.assume(bus, &fact);
     }
 }
-
-// classReadMinor's IHs.
 
 /// A minor premise's opened binders `fvs` at depth `d`, read at the motive positions `mp` for
 /// slot `s`.
@@ -656,7 +650,6 @@ fn crih_nil() {
     let m = Mutations::new();
     let (rows, _, _) = crih_every_case();
     rows.accept(&m);
-    // Rejected: the list ends before the last binder.
     let (mut rows, blk, slots) = crih_every_case();
     let (fvs, _) = store_all(&mut rows, &every_case(slots[0]));
     let coded = coded(&mut rows, &[0]);
@@ -683,7 +676,6 @@ fn crih_nil() {
 
 #[test]
 fn crih_hit() {
-    // Rejected: the field at binder 6 read as an IH at another class than the motive's.
     let m = Mutations::new();
     let (rows, _, _) = crih_every_case();
     rows.accept(&m);
@@ -791,8 +783,6 @@ fn crih_skip_below() {
     );
 }
 
-// classReadMinor.
-
 /// Add the rows deriving `NpCRMinor(K, mp, d, dom, s)`, the slot entry stated by hand (its
 /// unused `ind` the slot `unused`, its constructor `claim` when given, else the one read); return
 /// the slot read, or `None` when `classReadMinor` is `none` (no row is added then).
@@ -896,7 +886,6 @@ fn crminor_succ() {
     );
     assert_eq!(read, Some(cl::ClassSlot::Minor(0, slots[2], vec![(0, 0)])));
     rows.accept(&m);
-    // Rejected: the slot entry is `zero`'s minor premise, the type concludes at `succ`.
     let (mut rows, slots) = with_nat();
     let blk = Blk::new(&mut rows, &slots[..1], 0);
     let claim = Some(slots[1]);
@@ -980,8 +969,6 @@ fn crminor_agrees_with_conleche() {
     assert!(read >= 20, "only {read} minor premises read");
     rows.accept(&m);
 }
-
-// classNPcOf.
 
 /// Add the `ind-member-*` rows deriving `IndMember(c, block)` over the block of member slots
 /// `members`; return the bit.
@@ -1073,7 +1060,6 @@ fn npc_member() {
     let blk = npc_block(&mut rows, &slots, &slots[..1]);
     assert_eq!(npc(&mut rows, &blk, &slots[..1], slots[0], None), 3);
     rows.accept(&m);
-    // Rejected: `Nat.succ` counted as a member.
     let (mut rows, slots) = with_nat();
     let blk = npc_block(&mut rows, &slots, &slots[..1]);
     npc_row(
@@ -1099,7 +1085,6 @@ fn npc_ind() {
     let blk = npc_block(&mut rows, &slots, &slots[1..2]);
     assert_eq!(npc(&mut rows, &blk, &slots[1..2], slots[0], Some(2)), 2);
     rows.accept(&m);
-    // Rejected: the member `Nat` read as a source inductive.
     let (mut rows, slots) = with_nat();
     let blk = npc_block(&mut rows, &slots, &slots[..1]);
     npc_row(
@@ -1125,7 +1110,6 @@ fn npc_other_kind() {
     let blk = npc_block(&mut rows, &slots, &slots[..1]);
     assert_eq!(npc(&mut rows, &blk, &slots[..1], slots[2], None), 0);
     rows.accept(&m);
-    // Rejected: no source fact says `Nat.succ` is no inductive.
     let (mut rows, slots) = with_nat();
     let blk = npc_block(&mut rows, &slots, &slots[..1]);
     npc_row(
@@ -1449,8 +1433,6 @@ pub(super) fn fixtures(x: &[u64]) -> Vec<Fix> {
     ]
 }
 
-// classReadSlots.
-
 /// Add the rows deriving `NpCRSlots(K, n, mp, d, e, s)` over the block `fix` (header `blk`,
 /// whose `nSlots` must be where the reading ends); motive slots get the constructor field
 /// `unused`. Return the slots read; con-leche must read them (`Some`).
@@ -1613,7 +1595,6 @@ fn crslots_minor() {
     let (rows, read) = crslots_nat(3);
     assert!(matches!(read[2], cl::ClassSlot::Minor(0, _, _)));
     rows.accept(&m);
-    // Rejected: the `zero` minor premise is taken without its reading.
     let (mut rows, _) = crslots_nat(3);
     rows.remove("np-classes-crminor", 0);
     rows.reject(
@@ -1649,8 +1630,6 @@ fn crslots_agrees_with_conleche() {
     assert_eq!(readings, 28);
     rows.accept(&m);
 }
-
-// classRead.
 
 /// Add the rows deriving `NpCRRecAll(K, 0)` over `blk`'s `nRecs` recursors; `NpCRRec(K, r)` is
 /// stated by hand for every `r` in `with`.
@@ -1779,7 +1758,6 @@ fn crrecall_step() {
     blk.hdr[5] = 2;
     crrecall(&mut rows, &blk, &[0, 1]);
     rows.accept(&m);
-    // Rejected: recursor 1's class is not read.
     let (mut rows, slots) = with_nat();
     let mut blk = Blk::new(&mut rows, &slots[..1], 0);
     blk.hdr[5] = 2;
@@ -2484,7 +2462,6 @@ const HONEST: Lie = Lie {
 };
 
 impl Lie {
-    /// Whether the fact of `bus` is stated.
     fn states(&self, bus: Bus) -> bool {
         self.omit != Some(bus)
     }
@@ -3197,7 +3174,6 @@ fn clsctors_member() {
     let ctors = [(slots[1], 0), (slots[2], 1)];
     clsctors(&mut rows, &blk, slots[0], true, &ctors, &ctors, None);
     rows.accept(&m);
-    // Rejected: the table's successor with no field.
     let (mut rows, slots) = with_nat();
     let blk = Blk::new(&mut rows, &slots[..1], 0);
     let table = [(slots[1], 0), (slots[2], 0)];
@@ -3226,7 +3202,6 @@ fn clsctors_outside() {
         None,
     );
     rows.accept(&m);
-    // Rejected: the table names another constructor than the container's.
     let (mut rows, slots) = with_nat();
     let (blk, ind, ctor) = outside_block(&mut rows, &slots);
     let other = slots[1];
@@ -3479,7 +3454,6 @@ fn classes_step_step() {
     let blk = classes_block(&mut rows, slots[0], 3, 2);
     classes_steps(&mut rows, &blk, 2, None);
     rows.accept(&m);
-    // Rejected: class 1's pins unchecked.
     let (mut rows, slots) = with_nat();
     let blk = classes_block(&mut rows, slots[0], 3, 2);
     classes_steps(&mut rows, &blk, 2, Some(1));
@@ -3504,7 +3478,6 @@ fn classes_done_counts_the_motives() {
     rows.reject(&m, "not the classes", Expect::Air(air), "two motives");
 }
 
-/// A numeric field of the `nth` row of `rule`.
 fn field_of(rows: &Rows, rule: &str, nth: usize, name: &str) -> u64 {
     let row = rows
         .certificate()

@@ -1,10 +1,4 @@
-//! The emission interface ([`Sink`]) and its implementation over a materialized certificate
-//! ([`CertSink`]).
-//!
-//! A sink interns store nodes and takes rule rows. Interning is structural: a node whose kind and
-//! child ids equal those of a stored node gets that node's id, so (children first) structurally
-//! equal terms get one id. This is the recorder obligation of `docs/nested-public/contract.md` §0
-//! decision 1: positive equality in the circuit is id equality.
+//! Intern children first because the circuit tests positive equality by ID.
 
 use std::collections::HashMap;
 
@@ -14,10 +8,7 @@ use vlean_hash as h;
 /// A store id or a natural, as a rule field holds it.
 pub type Id = u64;
 
-/// Where emitted nodes and rows go. Implemented by [`CertSink`] (the recorder's certificate) and by
-/// the circuit's kernel test harness (`tests/kernel/tests/nested_public/producer.rs`).
 pub trait Sink {
-    /// The id of the level node `node`, interned.
     fn level(&mut self, node: c::LevelNode) -> Id;
     /// The id of the expression node `node`, interned; the store attributes (`lbr`, `fvb`, `lpb`,
     /// axiom set) are computed from the children.

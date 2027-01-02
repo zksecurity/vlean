@@ -236,7 +236,6 @@ impl Structural {
         }
     }
 
-    /// Read the nested public premise `fact`.
     pub(crate) fn np(&self, fact: NpFact) -> Result<()> {
         self.premise(fact.into())
     }

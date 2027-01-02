@@ -771,8 +771,6 @@ mod tests {
     use super::*;
     use crate::select::Source;
 
-    /// The production key bounds the interaction slots by one constraint, `INTERACTION_BOUND`,
-    /// with every AIR's interaction count as its coefficient: the sum `kernel_shape` records.
     #[test]
     fn the_production_key_bounds_the_interaction_slots() {
         let costs = KernelCosts::default();

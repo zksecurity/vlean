@@ -1,6 +1,6 @@
 //! The `tables` rows (`docs/nested-public/tables.json`, `docs/nested-public/contract.md` §1.17):
 //! the block's projection tables (C46 `blockTables`, `Install.lean:63–69`, with `structCtor?` and
-//! `structProjBodies`, `StructParts.lean:84–122`), their readings (C47 `ProjectionAt`,
+//! `structProjBodies`, `StructParts.lean:105–115`), their readings (C47 `ProjectionAt`,
 //! `NestedPublicReadings.lean:35–41`) and `ResolvesAt` (`:13–33`), one row per case.
 //!
 //! The tables are the mirror's (`install::block_tables`), checked against the witness.
@@ -14,7 +14,6 @@ use super::fields::{self, Row};
 use super::sink::Id;
 use super::{header, main, occur, shift, tele, view};
 
-/// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
 
 /// The family's roots among the certificate's judgments: C46 and C47 (`NpTablesDone`).

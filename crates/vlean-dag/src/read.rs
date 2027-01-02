@@ -452,7 +452,6 @@ impl Reader {
         Ok(start..end)
     }
 
-    /// The bytes of an entry of `Texts`.
     pub fn text(&mut self, id: u64) -> Result<Vec<u8>> {
         let span = self.span(Table::Texts, id, Table::TextBytes)?;
         let bytes = self.values(Table::TextBytes, span)?;
@@ -463,7 +462,6 @@ impl Reader {
         Ok(String::from_utf8(self.text(id)?)?)
     }
 
-    /// The values of an entry of `Lists`.
     pub fn list(&mut self, id: u64) -> Result<Vec<u64>> {
         let span = self.span(Table::Lists, id, Table::ListItems)?;
         self.values(Table::ListItems, span)

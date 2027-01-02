@@ -23,7 +23,6 @@ use super::shift::Op;
 use super::sink::Id;
 use super::{apps, header, infer, level, main, occur, select, shift, tele, view, walk_reads};
 
-/// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
 
 /// The bound on `t` of a kind code `c + 8t` (`docs/nested-public/contract.md` §0).

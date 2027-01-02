@@ -19,7 +19,6 @@ use super::select_reads::{self as rd, HdrA};
 use super::sink::Id;
 use super::{apart, apps, level, main, occur, tele, view};
 
-/// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
 
 /// The ctorRow bundle, where rows are selected.

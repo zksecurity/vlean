@@ -1127,7 +1127,6 @@ fn ctor() {
         "constructor not at the anchor's rank",
     );
     duplicate("np-header-ctor");
-    // Rejected by `ctor` itself: a header whose `shLv` is one level short of `nu`.
     control(
         fault(|s| s.short_shlv = Some("ctor")),
         "shLv does not cover the universes",

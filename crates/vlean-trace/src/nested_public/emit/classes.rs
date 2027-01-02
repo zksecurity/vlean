@@ -19,7 +19,6 @@ use super::pending;
 use super::sink::Id;
 use super::{apps, infer, level, main, occur, shift, tele, view};
 
-/// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
 
 /// The family's roots among the certificate's judgments: the class checks C20–C24.
@@ -492,7 +491,7 @@ fn crrec_all(cx: &mut Cx, r: usize) {
         .keyed(cx, "np-classes-crrecall-step");
 }
 
-/// `NpCRead(K)`: C20 `classRead nP (classNPcOf …) recs = some w.read` (`ClassRead.lean:129–143`).
+/// `NpCRead(K)`: C20 `classRead nP (classNPcOf …) recs = some w.read` (`ClassRead.lean:130–140`).
 pub fn cread(cx: &mut Cx) {
     let np = n_p(cx);
     let sh = cx.shape();

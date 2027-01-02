@@ -175,7 +175,6 @@ fn cmp_scalar_rows(h: u64) -> Np {
 fn cmp_scalar() {
     let m = Mutations::new();
     cmp_scalar_rows(0).rows.accept(&m);
-    // Rejected: the leaf is read at the row's own height.
     cmp_scalar_rows(1).rows.reject(
         &m,
         BELOW,
@@ -211,7 +210,6 @@ fn cmp_pi_rows(y_is_pi: bool) -> Np {
 fn cmp_pi() {
     let m = Mutations::new();
     cmp_pi_rows(true).rows.accept(&m);
-    // Rejected: a `∀` against a sort.
     cmp_pi_rows(false).rows.reject(
         &m,
         SHAPE,
@@ -250,7 +248,6 @@ fn tele_next_rows(h_r: u64, h_last: u64) -> Np {
 fn tele_next() {
     let m = Mutations::new();
     tele_next_rows(2, 2).rows.accept(&m);
-    // Rejected: the rest of the telescope is read at the row's own height.
     tele_next_rows(3, 3).rows.reject(
         &m,
         BELOW,
@@ -285,7 +282,6 @@ fn scalar_levels() {
     let s0 = np.rows.sort_zero();
     np.scalar_refl(0, 0, s0);
     np.rows.accept(&m);
-    // Rejected: no level shape relates `Sort 0` and `Sort 0 → Sort 0`.
     let mut np = Np::new();
     let (s0, p) = sort0_and_pi(&mut np.rows);
     np.row_k(
@@ -482,21 +478,18 @@ fn scalar_wrapper_alias() {
 fn scalar_wrapper() {
     let m = Mutations::new();
     wrapper_rows(false, Flaw::None).rows.accept(&m);
-    // Rejected: the stored definition has no level parameter.
     wrapper_rows(false, Flaw::Arity0).rows.reject(
         &m,
         &missing("NpViewDefn"),
         Expect::Bus(Bus::NpViewDefn),
         "wrapper of arity 0",
     );
-    // Rejected: the stored value's sort is not at the definition's level parameter.
     wrapper_rows(false, Flaw::Param1).rows.reject(
         &m,
         SHAPE,
         shape(&m, "np-compare-scalar-wrapper"),
         "wrapper value at param 1",
     );
-    // Rejected: the constant is applied at two levels.
     wrapper_rows(false, Flaw::TwoLevels).rows.reject(
         &m,
         SHAPE,
@@ -509,7 +502,6 @@ fn scalar_wrapper() {
 fn scalar_wrapper_rev() {
     let m = Mutations::new();
     wrapper_rows(true, Flaw::None).rows.accept(&m);
-    // Rejected: the stored type has one `∀`, not two.
     wrapper_rows(true, Flaw::OnePi).rows.reject(
         &m,
         SHAPE,
@@ -523,7 +515,6 @@ fn scalar_wrapper_rev() {
         shape(&m, "np-compare-scalar-wrapper-rev"),
         "wrapper value returning bvar 0",
     );
-    // Rejected: the compared type is not shown rigid.
     wrapper_rows(true, Flaw::NoRigid).rows.reject(
         &m,
         &missing("NpRigid"),
@@ -565,7 +556,6 @@ fn alias_rows(rev: bool, arity: u64, sort_type: bool) -> Np {
 fn scalar_alias() {
     let m = Mutations::new();
     alias_rows(false, 0, true).rows.accept(&m);
-    // Rejected: the stored definition's type is not a sort.
     alias_rows(false, 0, false).rows.reject(
         &m,
         SHAPE,
@@ -578,7 +568,6 @@ fn scalar_alias() {
 fn scalar_alias_rev() {
     let m = Mutations::new();
     alias_rows(true, 0, true).rows.accept(&m);
-    // Rejected: the stored definition has a level parameter.
     alias_rows(true, 1, true).rows.reject(
         &m,
         &missing("NpViewDefn"),
@@ -668,7 +657,6 @@ fn scalar_head_left() {
             Expect::Bus(Bus::NpNonProof),
             "left arm with a proof on the left",
         );
-    // Rejected: the common reduct is not shown rigid.
     head_rows(false, Side::Redex(true), Side::Pi, false)
         .rows
         .reject(
@@ -677,7 +665,6 @@ fn scalar_head_left() {
             Expect::Bus(Bus::NpRigid),
             "head without rigidity",
         );
-    // Rejected: `Sort 0` does not reduce to the other side's reduct.
     head_rows(false, Side::Redex(true), Side::Sort, true)
         .rows
         .reject(
@@ -713,7 +700,6 @@ fn scalar_head_right() {
             Expect::Bus(Bus::NpNonProof),
             "right arm with a true left side",
         );
-    // Rejected: neither side is a non-proof head.
     head_rows(true, Side::Redex(false), Side::Redex(false), true)
         .rows
         .reject(
@@ -722,7 +708,6 @@ fn scalar_head_right() {
             Expect::Bus(Bus::NpNonProof),
             "right arm with a proof on the right",
         );
-    // Rejected: the common reduct is not shown rigid.
     head_rows(true, Side::Redex(false), Side::Pi, false)
         .rows
         .reject(
@@ -740,7 +725,6 @@ fn ls_refl() {
     let s0 = np.rows.sort_zero();
     np.row("np-compare-ls-refl", &[("e", s0)]);
     np.rows.accept(&m);
-    // Rejected: `refl` relates a term only to itself.
     let mut np = Np::new();
     let (s0, p) = sort0_and_pi(&mut np.rows);
     np.row("np-compare-ls-refl", &[("e", s0)]);
@@ -812,7 +796,6 @@ fn ls_pi_rows(body: bool) -> Np {
 fn ls_pi() {
     let m = Mutations::new();
     ls_pi_rows(true).rows.accept(&m);
-    // Rejected: the bodies have no level shape.
     ls_pi_rows(false).rows.reject(
         &m,
         &missing("NpLS"),
@@ -828,7 +811,6 @@ fn at() {
     let s0 = np.rows.sort_zero();
     np.cmp_at_refl(0, 0, s0);
     np.rows.accept(&m);
-    // Rejected: a derivation of fuel 4097, over the comparison limit.
     let mut np = Np::new();
     let s0 = np.rows.sort_zero();
     np.assume_k(Bus::NpCmp, &[0, 1, 4097, 0, s0, s0]);
@@ -858,7 +840,6 @@ fn stream_cmp() {
     let fields = [("b", 0), ("h", 0), ("d", 0), ("x", s0), ("y", s0)];
     np.row_k("np-compare-stream-cmp", &fields);
     np.rows.accept(&m);
-    // Rejected: the comparison is at another depth.
     let mut np = Np::new();
     let s0 = np.rows.sort_zero();
     np.cmp_at_refl(0, 0, s0);
@@ -977,7 +958,6 @@ fn lam_peel_rows(y_is_lam: bool) -> Np {
 fn lam_peel() {
     let m = Mutations::new();
     lam_peel_rows(true).rows.accept(&m);
-    // Rejected: the second body is not a `λ`.
     lam_peel_rows(false).rows.reject(
         &m,
         SHAPE,
@@ -1012,7 +992,6 @@ fn stream_lam_rows(n: u64) -> Np {
 fn stream_lam() {
     let m = Mutations::new();
     stream_lam_rows(0).rows.accept(&m);
-    // Rejected: a telescope of 4097 binders, over the comparison limit.
     stream_lam_rows(4097).rows.reject(
         &m,
         "comparison limit",

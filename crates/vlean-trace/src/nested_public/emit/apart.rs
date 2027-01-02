@@ -19,7 +19,6 @@ use super::select_reads as rd;
 use super::sink::Id;
 use super::{compare, infer, level, main, occur, view};
 
-/// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
 
 /// The ctorRow bundle.

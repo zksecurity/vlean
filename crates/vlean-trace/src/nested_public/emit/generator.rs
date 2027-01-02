@@ -18,7 +18,6 @@ use super::shift::Op;
 use super::sink::Id;
 use super::{classes, header, main, occur, shift, tele, view};
 
-/// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
 
 /// The family's roots: the whole-block fact `NpGen(K)` (read by the seal), and the generated type

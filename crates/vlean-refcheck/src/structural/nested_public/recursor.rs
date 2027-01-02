@@ -6,7 +6,6 @@ use super::NpFact;
 use crate::structural::{Fact, Structural};
 use crate::{number, require, Error, Result, Stores};
 
-/// The bundle codes of `docs/nested-public/contract.md` §0 and the view level of `ctorView`.
 pub(crate) const CTOR_REC: u64 = 3;
 pub(crate) const STREAM: u64 = 4;
 pub(crate) const CTOR_VIEW: u64 = 2;
@@ -104,7 +103,6 @@ impl Row<'_> {
     }
 }
 
-/// The fact a `recursor` row concludes.
 pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let w = Row(row);
     let n = |name| w.n(name);

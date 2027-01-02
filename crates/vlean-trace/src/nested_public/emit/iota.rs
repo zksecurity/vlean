@@ -20,7 +20,6 @@ use super::shift::{self, Op};
 use super::sink::Id;
 use super::{header, level, main, tele, view};
 
-/// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
 
 /// The family's roots among the certificate's judgments: C48 for every stream recursor's rules

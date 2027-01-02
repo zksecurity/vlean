@@ -18,7 +18,6 @@ impl Key {
         }))
     }
 
-    /// Append `i` in decimal.
     #[inline]
     pub fn index(self, i: usize) -> Self {
         let prefix = if i < 10 { self } else { self.index(i / 10) };
@@ -83,7 +82,6 @@ impl Rows {
         self.ends.push(self.entries.len());
     }
 
-    /// Append the rows of `other`.
     pub fn append(&mut self, other: Self) {
         if self.is_empty() {
             *self = other;

@@ -157,7 +157,6 @@ impl W {
         self.rows.row(rule, &fields);
     }
 
-    /// Add a row once.
     fn once(&mut self, rule: &str, fields: &[(&str, u64)]) {
         if self.done.insert(format!("{rule}{fields:?}")) {
             self.rows.row(rule, fields);
@@ -203,7 +202,6 @@ impl W {
         }
     }
 
-    /// The entries of an expression array of these rows.
     fn entries(&self, a: u64) -> Vec<u64> {
         let mut out = Vec::new();
         let mut a = a;
@@ -514,7 +512,6 @@ fn entry_ok() {
         (1, 1, 1)
     );
     w.rows.accept(&m);
-    // Rejected: the result is headed by `d`, not by the container.
     let mut w = W::new();
     entry_ctor(&mut w, c, k, &pis(2, headed(d)), 1, 1);
     w.rows.nth("np-walk-entry-none-name", 0).rule = "np-walk-entry-ok".into();
@@ -536,7 +533,6 @@ fn entry_none_name() {
         (0, 0, 0)
     );
     w.rows.accept(&m);
-    // Rejected: the head is the container.
     let mut w = W::new();
     entry_ctor(&mut w, c, k, &pis(1, headed(c)), 1, 0);
     w.rows.nth("np-walk-entry-ok", 0).rule = "np-walk-entry-none-name".into();
@@ -556,7 +552,6 @@ fn entry_none_head() {
     let body = cl::app(cl::bvar(0), cl::sort0());
     assert_eq!(entry_ctor(&mut w, c, k, &pis(1, body), 0, 1), (0, 0, 0));
     w.rows.accept(&m);
-    // Rejected: a constant head.
     let mut w = W::new();
     let [c, k, d, _] = w.slots();
     entry_ctor(&mut w, c, k, &pis(1, headed(d)), 0, 1);
@@ -579,7 +574,6 @@ fn entry_none_short() {
         (0, 0, 0)
     );
     w.rows.accept(&m);
-    // Rejected: two binders are enough for `nPc + nF = 2`.
     let mut w = W::new();
     let ty = pis(2, headed(c));
     let tyid = view_ctor(&mut w, k, &ty, 1, 1, c);
@@ -614,7 +608,6 @@ fn entry_none_kind() {
     let [c, k, ..] = w.slots();
     assert_eq!(entry_not(&mut w, c, k), (0, 0, 0));
     w.rows.accept(&m);
-    // Rejected: no record says `k` is no constructor.
     let mut w = W::new();
     w.row("np-walk-entry-none-kind", &[("container", c), ("k", k)]);
     w.rows.reject(
@@ -728,7 +721,6 @@ fn container_nil_and_res_empty() {
     // No constructor: the recorded parameter count.
     assert_eq!(container_stated(&mut w, c, 3, &[]), (3, vec![]));
     w.rows.accept(&m);
-    // Rejected: `nil` with a nonempty list.
     let mut w = W::new();
     let (ty, ctors) = view_ind(&mut w, c, 3, &[]);
     let (all, acc) = (w.rows.exprs(&[]), w.names(&[c]));
@@ -750,7 +742,6 @@ fn container_nil_and_res_empty() {
         Expect::Air(air_of(&m, "np-walk-container-nil")),
         "nil with an entry",
     );
-    // Rejected: `nil` before the last constructor is read.
     let mut w = W::new();
     let [c, k, ..] = w.slots();
     container_stated(&mut w, c, 3, &[(k, (0, 0, 0))]);
@@ -773,7 +764,6 @@ fn container_keep_skip_res_some() {
     // The head's `nPc` is the first kept constructor's.
     assert_eq!(container_stated(&mut w, c, 5, &ks), (2, vec![k1, k3]));
     w.rows.accept(&m);
-    // Rejected: `res-some` reading another head `nPc` than `keep` gives.
     let mut w = W::new();
     container_stated(&mut w, c, 5, &ks);
     w.rows.set("np-walk-container-res-some", 0, "first_pc", 3);
@@ -783,7 +773,6 @@ fn container_keep_skip_res_some() {
         Expect::Bus(Bus::NpContainer),
         "res-some with another nPc",
     );
-    // Rejected: `skip` drops a constructor whose entry is kept.
     let mut w = W::new();
     assume_entry(&mut w, c, k1, (1, 2, 1));
     container(&mut w, c, 5, &[k1], &[(0, 0, 0)]);
@@ -793,7 +782,6 @@ fn container_keep_skip_res_some() {
         Expect::Bus(Bus::NpCtorEntry),
         "skip a kept constructor",
     );
-    // Rejected: `res-some` with an empty list.
     let mut w = W::new();
     container_stated(&mut w, c, 5, &[(k2, (0, 0, 0))]);
     w.rows.nth("np-walk-container-res-empty", 0).rule = "np-walk-container-res-some".into();
@@ -1047,7 +1035,6 @@ fn walk_const() {
         Expect::Bus(Bus::NpOcc),
         "const with an occurrence",
     );
-    // Rejected: a recorded form that is neither `e` nor `w`.
     build(1, 0, true).rows.reject(
         &m,
         "records the wrong form",
@@ -1623,7 +1610,6 @@ fn fvball_rules() {
     assert_eq!(fvball(&mut w, &ids, 2), 0);
     assert_eq!(fvball(&mut w, &ids, 4), 1);
     w.rows.accept(&m);
-    // Rejected: a `cons` step claiming `true` over a variable above the bound.
     let mut w = W::new();
     let above = w.store(&cl::fvar(3, cl::sort0()));
     fvball(&mut w, &[above], 2);
@@ -1634,7 +1620,6 @@ fn fvball_rules() {
         Expect::Air(air_of(&m, "np-walk-fvball-cons")),
         "fvball true above the bound",
     );
-    // Rejected: a `cons` step claiming `true` over a tail whose result is `false`.
     let mut w = W::new();
     let ids: Vec<_> = [cl::sort0(), cl::fvar(3, cl::sort0())]
         .iter()
@@ -1648,7 +1633,6 @@ fn fvball_rules() {
         Expect::Air(air_of(&m, "np-walk-fvball-cons")),
         "fvball true over a false tail",
     );
-    // Rejected: `nil` claiming `false`.
     let mut w = W::new();
     let xsid = w.rows.exprs(&[]);
     w.rows.row(
@@ -2204,7 +2188,6 @@ fn notin_nil_and_snoc() {
     let (a, b, key) = (w.name(1), w.name(2), w.name(3));
     assert!(notin(&mut w, &[a, b], key));
     w.rows.accept(&m);
-    // Rejected: `nil` before the last entry.
     let mut w = W::new();
     let (a, key) = (w.name(1), w.name(3));
     let aid = w.rows.exprs(&[a]);
@@ -2309,7 +2292,6 @@ fn progscoped_nil_and_snoc() {
     };
     assert!(progscoped(&mut w, &[key(1, 0), key(2, 1)], 2));
     w.rows.accept(&m);
-    // Rejected: `nil` before the last key.
     let mut w = W::new();
     let pk = w.names(&[1]);
     w.row("np-walk-progscoped-nil", &[("p_k", pk), ("d", 2), ("j", 0)]);
@@ -2319,7 +2301,6 @@ fn progscoped_nil_and_snoc() {
         Expect::Air(air_of(&m, "np-walk-progscoped-nil")),
         "progscoped-nil early",
     );
-    // Rejected: a key whose parameter is not scoped has no `NpWscA`.
     let mut w = W::new();
     assert!(progscoped(&mut w, &[key(1, 3)], 4));
     w.rows.set("np-walk-progscoped-cons", 0, "d", 2);
@@ -2592,7 +2573,6 @@ fn grpnews_nil_and_cons() {
     let grp = [(1, cl::sort0()), (2, cl::pi(cl::sort0(), cl::sort0()))];
     grpnews(&mut w, &grp, &[cl::bvar(0)], 2);
     w.rows.accept(&m);
-    // Rejected: a base that is not `hiP`.
     let mut w = W::new();
     grpnews(&mut w, &grp, &[cl::bvar(0)], 2);
     let wrong = w.rows.bvar(3);
@@ -2603,7 +2583,6 @@ fn grpnews_nil_and_cons() {
         Expect::Air(air_of(&m, "np-walk-grpnews-cons")),
         "grpnews with another base",
     );
-    // Rejected: `nil` with a member left.
     let mut w = W::new();
     let g = group(&mut w, &grp, &[cl::bvar(0)], 2);
     let (nil, holes) = (w.rows.exprs(&[]), w.stores(&pos::grp_holes(2, &grp)));
@@ -2729,7 +2708,6 @@ fn u4_rules() {
         &sort
     ));
     w.rows.accept(&m);
-    // Rejected: `ord` at a recursive field.
     let mut w = W::new();
     assert!(u4(&mut w, &[0], std::slice::from_ref(&sort), 2, &sort));
     let kc = w.rows.bvar(1);
@@ -2745,7 +2723,6 @@ fn u4_rules() {
         Expect::Air(air_of(&m, "np-walk-u4-ord")),
         "u4-ord at a recursive field",
     );
-    // Rejected: `rec-short` with enough binders.
     let mut w = W::new();
     assert!(u4(&mut w, &[0, 0], &[sort.clone(), sort.clone()], 2, &sort));
     let ct = cl::close_telescope(&[sort.clone(), sort.clone()], 2, &sort);
@@ -3040,7 +3017,6 @@ fn sites_nil_and_step() {
     let mut w = W::new();
     sites(&mut w, &tys, 3);
     w.rows.accept(&m);
-    // Rejected: `nil` before the last field.
     let mut w = W::new();
     sites(&mut w, &tys, 3);
     w.rows.set("np-walk-sites-nil", 0, "i", 1);
@@ -3075,7 +3051,6 @@ fn sites_nil_and_step() {
         w
     };
     other(&cl::fvar(5, cl::sort0())).rows.accept(&m);
-    // Rejected: a field that is no variable.
     other(&cl::sort0()).rows.reject(
         &m,
         "shape mismatch",
@@ -3195,7 +3170,6 @@ fn instlit_rule() {
     let mut w = W::new();
     instlit(&mut w, 2);
     w.rows.accept(&m);
-    // Rejected: the sorts are not equivalent.
     let mut w = W::new();
     instlit(&mut w, 1);
     w.rows.reject(
@@ -3204,7 +3178,6 @@ fn instlit_rule() {
         Expect::Bus(Bus::ClEq),
         "instlit at another sort",
     );
-    // Rejected: a level argument too many.
     let mut w = W::new();
     instlit(&mut w, 2);
     let one = w.rows.zero();
@@ -3403,7 +3376,6 @@ fn groupctors_nil_and_cons() {
         w.rows
             .reject(&m, reason, Expect::Air(air_of(&m, rule)), rule);
     }
-    // Rejected: the `false || b` arm at an equal parameter count.
     let mut w = W::new();
     groupctors_rows(&mut w, 2, &[1, 2], &res, &|_| {
         "np-walk-groupctors-cons-empty"
@@ -3414,7 +3386,6 @@ fn groupctors_nil_and_cons() {
         Expect::Air(air_of(&m, "np-walk-groupctors-cons-empty")),
         "groupctors-cons-empty at nPc",
     );
-    // Rejected: `nil` with a name left.
     let mut w = W::new();
     let names = w.names(&[1]);
     let nil = w.rows.exprs(&[]);
@@ -3630,7 +3601,6 @@ fn mates_rules() {
     assert_eq!(mates(&mut w, 1, &[2, 1, 3, 2]), vec![3, 1, 2]);
     reaches(&w, "np-walk-mates-", 3);
     w.rows.accept(&m);
-    // Rejected: dropping an entry not seen before.
     let mut w = W::new();
     mates(&mut w, 1, &[2]);
     let row = w.rows.nth("np-walk-mates-keep", 0);
@@ -3644,7 +3614,6 @@ fn mates_rules() {
         Expect::Bus(Bus::IndMember),
         "mates dropping a new entry",
     );
-    // Rejected: keeping an entry already seen.
     let mut w = W::new();
     mates(&mut w, 1, &[2, 2]);
     let x = w.name(2);
@@ -3670,7 +3639,6 @@ fn filterne_rules() {
     assert_eq!(filterne(&mut w, &[2, 1, 3], 1), vec![2, 3]);
     reaches(&w, "np-walk-filterne-", 3);
     w.rows.accept(&m);
-    // Rejected: keeping the container.
     let mut w = W::new();
     filterne(&mut w, &[1], 1);
     let x = w.name(1);
@@ -3687,7 +3655,6 @@ fn filterne_rules() {
         Expect::Air(air_of(&m, "np-walk-filterne-keep")),
         "filterne keeping the container",
     );
-    // Rejected: dropping another entry.
     let mut w = W::new();
     filterne(&mut w, &[2], 1);
     let rest = w.rows.exprs(&[]);
@@ -3799,7 +3766,6 @@ fn crest_rule() {
     let mut w = W::new();
     crest(&mut w, &[0], &ds, &holes, &cty).unwrap();
     w.rows.accept(&m);
-    // Rejected: a parameter with a loose bound variable.
     let mut w = W::new();
     crest(&mut w, &[0], &[cl::bvar(0)], &holes, &cty).unwrap();
     w.rows.reject(
@@ -4002,7 +3968,6 @@ fn img_rejections() {
         Expect::Bus(Bus::NpImgArr),
         "img table without its first entry",
     );
-    // Rejected: `none` at a member hole.
     let mut w = W::new();
     img(&mut w, &[]);
     let z = w.rows.bvar(0);
@@ -4063,7 +4028,6 @@ fn ctornf_rule() {
         w
     };
     build().rows.accept(&m);
-    // Rejected: the table stops below the member hole.
     let mut w = build();
     w.rows.remove("np-walk-img-member", 0);
     w.rows.reject(
@@ -4221,7 +4185,6 @@ fn fields_rules() {
         Expect::Air(air_of(&m, "np-walk-fields-step-index")),
         "fields-prop-index at a zero sort",
     );
-    // Rejected: the small arm at a large eliminator.
     let (mut w, base, ..) = build_n(1, 1, 1);
     field_step(&mut w, "np-walk-fields-step-small", &base, 0, &[]);
     w.rows.reject(
@@ -4240,7 +4203,6 @@ fn fields_rules() {
         Expect::Bus(Bus::ClEq),
         "fields-zero above zero",
     );
-    // Rejected: the type arm under `isProp`.
     let (mut w, base, zero, one) = build_n(1, 0, 1);
     w.assume(Bus::ClLeqTop, &[zero, one, 2]);
     field_step(&mut w, "np-walk-fields-step-type", &base, 0, &[]);
@@ -4449,7 +4411,6 @@ fn seedmap_agrees_with_conleche() {
     }
     assert!(changed > 4, "{changed} of 24 parameter lists change");
     w.rows.accept(&m);
-    // Rejected: a parameter mapped to something else than its `NpRepF` image.
     let mut w = W::new();
     seedmap(&mut w, &[cl::app(cl::cnst(0, vec![]), cl::sort0())]);
     let wrong = w.store(&cl::sort0());
@@ -4472,7 +4433,6 @@ fn seedmap_agrees_with_conleche() {
         Expect::Air(air_of(&m, "np-walk-seedmap-cons")),
         "seedmap with a bound variable in its table",
     );
-    // Rejected: `nil` with a parameter left.
     let mut w = W::new();
     let holes_id = w.stores(&seed_holes());
     let xs = w.stores(&[cl::sort0()]);
@@ -4571,14 +4531,12 @@ fn seed_rule() {
         Expect::Bus(Bus::NpCls),
         "seed of a member class",
     );
-    // Rejected: a walk above the seed's fuel bound.
     seed_cert(0, 2048, 1).rows.reject(
         &m,
         "exceeds the fuel",
         Expect::Bus(Bus::Range12),
         "seed above its fuel",
     );
-    // Rejected: a group headed by another name, no `InstLit`, other holes than the header's.
     seed_with(0, 1024, 1, SeedBreak::Head).rows.reject(
         &m,
         "shape mismatch",
@@ -4597,7 +4555,6 @@ fn seed_rule() {
         Expect::Bus(Bus::NpSeedMap),
         "seed at other holes",
     );
-    // Rejected: `s.1.ds.length ≠ s.2`.
     seed_cert(0, 1024, 2).rows.reject(
         &m,
         "wrong parameter count",
@@ -4863,7 +4820,6 @@ fn rootloop_and_root() {
     let mut w = W::new();
     rootloop(&mut w, 1, None);
     w.rows.accept(&m);
-    // Rejected: the next member before the last constructor.
     let mut w = W::new();
     rootloop(&mut w, 1, None);
     w.rows.set("np-walk-rootloop-next", 0, "j", 0);
@@ -4873,7 +4829,6 @@ fn rootloop_and_root() {
         Expect::Air(air_of(&m, "np-walk-rootloop-next")),
         "rootloop-next early",
     );
-    // Rejected: a header with a hole too many.
     let mut w = W::new();
     rootloop(&mut w, 2, None);
     w.rows.reject(

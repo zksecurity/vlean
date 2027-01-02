@@ -370,7 +370,6 @@ fn inert() {
     t.inert(x);
     t.inert(f0);
     t.rows.accept(&m);
-    // Rejected: `inert-fvar` on a sort.
     let mut t = Apart::new();
     let s0 = t.rows.sort_zero();
     t.krow("np-apart-inert-fvar", &[("x", s0)]);
@@ -381,7 +380,6 @@ fn inert() {
         Expect::Air(air),
         "inert fvar on a sort",
     );
-    // Rejected: a family without its stage fact.
     let mut t = Apart::new();
     t.skip.push(Bus::NpStage);
     let lnil = t.rows.levels(&[]);
@@ -393,7 +391,6 @@ fn inert() {
         Expect::Bus(Bus::NpStage),
         "family unstaged",
     );
-    // Rejected: an application of a sort.
     let mut t = Apart::new();
     let s0 = t.rows.sort_zero();
     let x = t.rows.app(s0, s0);
@@ -489,7 +486,6 @@ fn head_data_and_heads() {
     let (f0, f1) = (t.rows.fvar(0, s0), t.rows.fvar(1, s0));
     t.heads_at(2, f0, f1);
     t.rows.accept(&m);
-    // Rejected: the type does not end in a sort.
     let mut t = Apart::new();
     t.skip.push(Bus::NpEndsSort);
     let s0 = t.rows.sort_zero();
@@ -501,7 +497,6 @@ fn head_data_and_heads() {
         Expect::Bus(Bus::NpEndsSort),
         "headdata ends",
     );
-    // Rejected: the sort of the type is not separated from zero.
     let mut t = Apart::new();
     t.skip.push(Bus::ClEq);
     let s0 = t.rows.sort_zero();
@@ -513,7 +508,6 @@ fn head_data_and_heads() {
         Expect::Bus(Bus::ClEq),
         "headdata without ClEq",
     );
-    // Rejected: the second type is not a sort.
     let mut t = Apart::new();
     let s0 = t.rows.sort_zero();
     let f0 = t.rows.fvar(0, s0);
@@ -531,7 +525,6 @@ fn head_data_and_heads() {
         Expect::Air(air),
         "headdata type of type not a sort",
     );
-    // Rejected: heads not shown directly apart.
     let mut t = Apart::new();
     let s0 = t.rows.sort_zero();
     let (f0, f1) = (t.rows.fvar(0, s0), t.rows.fvar(1, s0));
@@ -614,7 +607,6 @@ fn pair() {
             }
         }
     }
-    // Rejected: a side is not typed.
     let mut t = Apart::new();
     t.skip.push(Bus::NpInfer);
     let s0 = t.rows.sort_zero();
@@ -628,7 +620,6 @@ fn pair() {
         Expect::Bus(Bus::NpInfer),
         "pair untyped",
     );
-    // Rejected: the sides are not structurally different.
     let mut t = Apart::new();
     t.skip.push(Bus::NpNeq);
     let s0 = t.rows.sort_zero();
@@ -642,7 +633,6 @@ fn pair() {
         Expect::Bus(Bus::NpNeq),
         "pair without NpNeq",
     );
-    // Rejected: a side's type is not a sort.
     let mut t = Apart::new();
     let s0 = t.rows.sort_zero();
     let f0 = t.rows.fvar(0, s0);
@@ -725,7 +715,6 @@ fn at_and_args() {
     t.krow("np-apart-at-heads", &fields);
     t.rows.accept(&m);
 
-    // Rejected controls on the accepted rows.
     let reject = |edit: &dyn Fn(&mut Apart), reason: &str, expected: Expect, label: &str| {
         let mut t = Apart::new();
         let s0 = t.rows.sort_zero();
@@ -1053,7 +1042,6 @@ fn param_and_key() {
         t.rows
             .reject(&m, "scope arm does not hold", expected, &label);
     }
-    // Rejected: `rigid` on a side with a loose bound variable.
     let mut t = Apart::new();
     let hdr = t.hdr_a();
     let bv = t.rows.bvar(0);
@@ -1115,7 +1103,6 @@ fn param_and_key() {
         Expect::Bus(Bus::NpRepConst),
         "rigid without targetAbs",
     );
-    // Rejected: `params-skip` without the literal pair.
     let mut t = Apart::new();
     let lnil = t.rows.levels(&[]);
     let n = t.rows.cnst(t.nat, lnil);
@@ -1140,7 +1127,6 @@ fn param_and_key() {
         Expect::Bus(Bus::NpPairLit),
         "skip unpaired",
     );
-    // Rejected: `params-here` without the parameter apartness.
     let mut t = Apart::new();
     let lnil = t.rows.levels(&[]);
     let n = t.rows.cnst(t.nat, lnil);

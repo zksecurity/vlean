@@ -23,10 +23,7 @@ serde = { workspace = true }
 
 [features]
 recorder-metrics = []
-# Alternative selection for literal recursor tests; enabled only by dev-dependencies.
 certificate-test-support = []
-# Test-only switches of `lenient` (adversarial certificates, DESIGN.md section 11.10). Enabled
-# only by dev-dependencies of test targets; never enable it for a binary.
 lenient-admission = []
 
 [[example]]

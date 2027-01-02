@@ -6,7 +6,6 @@ use super::NpFact;
 use crate::structural::{Fact, Structural};
 use crate::{number, require, Error, Result, Stores};
 
-/// The fact a `level` row concludes.
 pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let n = |name| number(&row.fields, name);
     let rule = row.rule.as_str();
@@ -500,8 +499,6 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         // `isEquiv` (`Kernel/Level.lean:164–167`).
         let (l, r) = (n("l"), n("r"));
         return match case {
-            // `if l == r then pure true` (`:165`) and `else if simplify l = simplify r` (`:166`):
-            // the definition tests both before comparing.
             "id" => shape(l == r),
             "simp" => {
                 s.np(NpFact::ClSimp(l, n("s")))?;
@@ -657,7 +654,7 @@ fn leq(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> R
             guard(nonneg)
         }
         _ => {
-            // No case of `rest` before `| _, _` (`:97–108`) applies.
+            // No case of `rest` before `| _, _` (`Kernel/Level.lean:97–108`) applies.
             guard(!matches!(l, LevelNode::Succ { .. } | LevelNode::Max { .. }))?;
             guard(!matches!(r, LevelNode::Succ { .. }))?;
             guard(
@@ -666,7 +663,7 @@ fn leq(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> R
             )?;
             guard(!lzero || !nonneg)?;
             guard(!rzero || nonneg)?;
-            // For two `imax`, `a = x && b = y && diff ≥ 0` (`:112`) fails at the conjunct `w`.
+            // For two `imax`, `a = x && b = y && diff ≥ 0` (`Kernel/Level.lean:112`) fails at the conjunct `w`.
             let w = n("w");
             match (l, r) {
                 (LevelNode::Imax { left: a, right: b }, LevelNode::Imax { left: x, right: y }) => {

@@ -697,7 +697,6 @@ fn repf_map() -> [Cl; 2] {
 #[test]
 fn repf() {
     let m = Mutations::new();
-    // Accepted: every case.
     let mut ctx = fresh();
     let t = cl::pi(fv(0), cl::app(cl::sort0(), cl::app(c0(NAT), seven())));
     let v = cl::lam(fv(1), cl::app(fv(5), cl::bvar(0)));
@@ -719,7 +718,6 @@ fn repf() {
         let rule = format!("np-apps-repf-{case}");
         reject_air(&mut ctx, &rule, &fields, "shape mismatch", &rule);
     }
-    // Rejected: `hit` at the sentinel.
     let mut ctx = fresh();
     let (fid, f) = setup(&mut ctx);
     let (x, sentinel) = (ctx.store(&fv(1)), ctx.get(&f, 1));
@@ -731,7 +729,6 @@ fn repf() {
         "misreads the sentinel",
         "hit bvar 0",
     );
-    // Rejected: `keep` at a mapped variable.
     let mut ctx = fresh();
     let (fid, f) = setup(&mut ctx);
     let (x, image) = (ctx.store(&fv(0)), ctx.get(&f, 0));
@@ -743,7 +740,6 @@ fn repf() {
         "misreads the sentinel",
         "keep Nat",
     );
-    // Rejected: `high` below the map's length.
     let mut ctx = fresh();
     let (fid, _) = setup(&mut ctx);
     let x = ctx.store(&fv(1));
@@ -772,7 +768,6 @@ fn repf() {
 #[test]
 fn erase() {
     let m = Mutations::new();
-    // Accepted: every case.
     let mut ctx = fresh();
     let s1 = cl::sort(one());
     let x = cl::fvar(2, s1.clone());
@@ -793,7 +788,6 @@ fn erase() {
         let rule = format!("np-apps-erase-{case}");
         reject_air(&mut ctx, &rule, &fields, "shape mismatch", &rule);
     }
-    // Rejected: the variable keeps its annotation `Sort 1`.
     let mut ctx = fresh();
     let y = ctx.store(&x);
     let (s, l) = (ctx.store(&s1), ctx.level(&one()));
@@ -834,7 +828,6 @@ fn phapp() {
     ctx.rows.accept(&m);
     let rule = |case: &str| format!("np-apps-phapp-{case}");
     let shape = "shape mismatch";
-    // Rejected: each case on a term of another shape.
     let mut ctx = fresh();
     let (app, us) = (ctx.store(&cl::app(head.clone(), fv(2))), ctx.levels(&[]));
     let fields = [("e", app), ("b", 2), ("c", ctx.slots[1]), ("us", us)];
@@ -898,7 +891,6 @@ fn phapp() {
     let c = ctx.store(&head);
     let fields = [("e", c), ("b", 0), ("n", 1)];
     reject_air(&mut ctx, &rule("other"), &fields, shape, "other on a const");
-    // Rejected: a step claiming `some` over a failed inner spine.
     let mut ctx = fresh();
     let inner = cl::app(head.clone(), cl::sort0());
     let e = ctx.store(&cl::app(inner.clone(), fv(3)));
@@ -1107,7 +1099,6 @@ fn repapps() {
 #[test]
 fn repconst() {
     let m = Mutations::new();
-    // Accepted: every case.
     let mut ctx = fresh();
     let z1 = cl::cnst(ZERO, vec![ClLevel::Zero]);
     let holes_cl = [fv(9)];
@@ -1137,7 +1128,6 @@ fn repconst() {
             ("holes", ctx.rows.exprs(&holes)),
         ]
     };
-    // Rejected: a hit at the second of two equal names.
     let mut ctx = fresh();
     let twice = ctx.exprs(&[c0(NAT), c0(NAT)]);
     let holes = ctx.exprs(&[fv(9), fv(8)]);

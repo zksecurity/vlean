@@ -1,7 +1,6 @@
-//! Exercise the privacy lookups with a completed public family and a private one. Private
-//! families came from nested blocks, which are no longer admitted; the private family here is
-//! a second ordinary block whose slots are marked private, so its seal's `PrivateFamilyUse`
-//! message is unconsumed in every certificate built from it.
+//! Exercise the privacy lookups with a completed public family and a private one. The
+//! private family is a second ordinary block whose slots are marked private, so its seal's
+//! `PrivateFamilyUse` message is unconsumed in every certificate built from it.
 use super::*;
 use vlean_cert::{ArrayNode, Expression, ExpressionArray, SlotRole};
 

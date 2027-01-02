@@ -24,7 +24,7 @@ fn private_family_use_has_one_provider_and_no_consumer() {
 }
 
 /// A family seal row that claims to be private sends a message that nothing consumes (the
-/// other buses are the seal's public group and interface messages that it no longer sends).
+/// other buses are the public group and interface messages that only a public seal sends).
 #[test]
 fn a_private_family_seal_is_never_balanced() {
     let m = Mutations::new();

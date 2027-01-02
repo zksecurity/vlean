@@ -317,11 +317,8 @@ pub fn check_certificate(
     let nu = b.num_universes;
     let nul = nu + Nat::from(b.large);
     let consts = p.constants();
-    // originals
     holds(!b.members.is_empty(), "originals", vec![])?;
-    // nested
     holds(!p.auxiliary.is_empty(), "nested", vec![])?;
-    // fresh
     let idx: Vec<Nat> = consts.iter().map(|c| c.index).collect();
     holds(nodup(&idx), "fresh", vec![])?;
     for (k, c) in consts.iter().enumerate() {
@@ -331,10 +328,8 @@ pub fn check_certificate(
             vec![i(k)],
         )?;
     }
-    // names
     let names: Vec<&DeclName> = consts.iter().map(|c| &c.name).collect();
     holds(nodup(&names), "names", vec![])?;
-    // originalNames
     for (k, m) in b.members.iter().enumerate() {
         holds(
             m.recursor.name == m.former.name.str("rec") && !m.is_k,
@@ -342,14 +337,12 @@ pub fn check_certificate(
             vec![i(k)],
         )?;
     }
-    // auxNames
     if let Some(first) = b.members.first() {
         for (k, a) in p.auxiliary.iter().enumerate() {
             let expected = first.former.name.str(&format!("rec_{}", k + 1));
             holds(a.constant.name == expected, "auxNames", vec![i(k)])?;
         }
     }
-    // bounds
     let mut fc = b.formers();
     fc.extend(b.constructors());
     for (k, e) in fc.iter().enumerate() {
@@ -362,7 +355,6 @@ pub fn check_certificate(
             holds(vlean::syntax(nul, &row.rhs), "bounds", vec![1, i(k), i(l)])?;
         }
     }
-    // formerTelescopes
     for (k, m) in b.members.iter().enumerate() {
         let (ds, res) = crate::block::field_pi_spine(&m.former.ty);
         holds(
@@ -371,13 +363,11 @@ pub fn check_certificate(
             vec![i(k)],
         )?;
     }
-    // recursiveFlag
     holds(
         b.recursive == layout::syntactic_recursive(b),
         "recursiveFlag",
         vec![],
     )?;
-    // ctorHeads
     for (k, m) in b.members.iter().enumerate() {
         for (l, c) in m.ctors.iter().enumerate() {
             let ok = pi_tail(&c.constant.ty, b.num_params + c.num_fields)
@@ -386,7 +376,6 @@ pub fn check_certificate(
             holds(ok, "ctorHeads", vec![i(k), i(l)])?;
         }
     }
-    // originalMajors
     let pre = p.rec_prefix();
     for (k, m) in b.members.iter().enumerate() {
         let ok = match pi_tail(&m.recursor.ty, pre + m.num_indices) {
@@ -401,7 +390,6 @@ pub fn check_certificate(
         };
         holds(ok, "originalMajors", vec![i(k)])?;
     }
-    // auxRules
     let original_formers: Vec<Nat> = b.members.iter().map(|m| m.former.index).collect();
     holds(t.aux_rules.len() == p.auxiliary.len(), "auxRules", vec![])?;
     for (k, (a, (gi, mi))) in p.auxiliary.iter().zip(&t.aux_rules).enumerate() {
@@ -438,7 +426,6 @@ pub fn check_certificate(
             )?;
         }
     }
-    // ruleKeys
     for (k, r) in recursors.iter().enumerate() {
         let keys: Vec<Nat> = r.rules.iter().map(|x| x.ctor).collect();
         holds(nodup(&keys), "ruleKeys", vec![i(k)])?;
@@ -454,7 +441,6 @@ pub fn check_certificate(
     let env = src.environment();
     let fe = crate::env::mk_fenv(&env);
 
-    // formersTyped
     holds(
         t.formers_typed.len() == sh.members.len(),
         "formersTyped",
@@ -473,19 +459,15 @@ pub fn check_certificate(
             ),
         )?;
     }
-    // formersSort
     for (k, m) in sh.members.iter().enumerate() {
         let ok = matches!(expr::strip_pis(sh.n_p + m.n_idx, &m.cv_t.ty), Some((_, Expr::Sort(s))) if s == w.sort);
         holds(ok, "formersSort", vec![i(k)])?;
     }
-    // parameters
     holds(len(w.params.len()) == sh.n_p, "parameters", vec![])?;
-    // opened
     for (k, m) in sh.members.iter().enumerate() {
         let ok = matches!(expr::open_pis_at_fvars(sh.n_p, &m.cv_t.ty, 0), Some((ps, _)) if ps == w.params);
         holds(ok, "opened", vec![i(k)])?;
     }
-    // indices
     holds(t.indices.len() == sh.members.len(), "indices", vec![])?;
     for (k, (m, ts)) in sh.members.iter().zip(&t.indices).enumerate() {
         let (tfvs, _) = expr::open_pis_at_fvars(sh.n_p + m.n_idx, &m.cv_t.ty, 0)
@@ -506,7 +488,6 @@ pub fn check_certificate(
             )?;
         }
     }
-    // ctors
     holds(t.ctors.len() == sh.members.len(), "ctors", vec![])?;
     for (k, (m, ts)) in sh.members.iter().zip(&t.ctors).enumerate() {
         holds(ts.len() == m.ctors.len(), "ctors", vec![i(k)])?;
@@ -518,14 +499,12 @@ pub fn check_certificate(
             )?;
         }
     }
-    // classRead
     let n_pc = |c| classes::class_n_pc_of(&sh, &fe, c);
     holds(
         classes::class_read(sh.n_p, &n_pc, &sh.recs).as_ref() == Some(&w.read),
         "classRead",
         vec![],
     )?;
-    // classScopes
     let keys = classes::classes(&w.read);
     for (k, key) in keys.iter().enumerate() {
         let canon = classes::class_key_canon(&w.params, key);
@@ -535,9 +514,7 @@ pub fn check_certificate(
             .all(|x| expr::bvar_b(x) == 0 && expr::fvar_b(x) <= sh.n_p);
         holds(ok, "classScopes", vec![i(k)])?;
     }
-    // classCount
     holds(keys.len() == w.classes.len(), "classCount", vec![])?;
-    // classes
     holds(
         t.classes.len() == keys.len().min(w.classes.len()),
         "classes",
@@ -556,19 +533,16 @@ pub fn check_certificate(
             pins_at(source, &former_b, &fe, sh.n_p, m, pins),
         )?;
     }
-    // memberClasses
     for m in 0..sh.k() {
         let hits = w.classes.iter().filter(|c| c.member == Some(m)).count();
         holds(hits == 1, "memberClasses", vec![m])?;
     }
-    // rootSites
     let ctx = layout::relaxed_ctx(src, p, w);
     field(
         "rootSites",
         vec![],
         root_sites(&sh, &ctx, &w.holes, &t.root_sites),
     )?;
-    // root
     let row_at = at(source, &row_b);
     let rows = |e: &crate::positivity::NestCtorNf, r: &RowSelectAt| {
         row_select_at(row_at, &sh, &w.gen, &w.read, &w.classes, e, r)
@@ -583,35 +557,29 @@ pub fn check_certificate(
         vec![],
         root_cert_at(&walk, &sh, &w.params, &w.holes, &t.root),
     )?;
-    // seeds
     let seeds = classes::class_seeds(&ctx, &w.holes, &w.classes);
     holds(t.seeds.len() == seeds.len(), "seeds", vec![])?;
     for (k, (s, st)) in seeds.iter().zip(&t.seeds).enumerate() {
         field("seeds", vec![i(k)], seed_cert_at(&walk, s, st))?;
     }
-    // generated
     holds(
         pub_gen_with_data(&fe, &sh, &w.params, &w.read, &w.data).as_ref() == Some(&w.gen),
         "generated",
         vec![],
     )?;
-    // nestedClass
     holds(
         sh.recs.iter().any(|rc| rc.tgt >= sh.k()),
         "nestedClass",
         vec![],
     )?;
-    // largeAllowed
     holds(
         !sh.large || generator::block_large_elim_allowed(&sh, true),
         "largeAllowed",
         vec![],
     )?;
-    // agree
     let s1: Vec<TargetMajor> = w.classes.iter().map(strip_m).collect();
     let s2: Vec<TargetMajor> = w.gen.cls.iter().map(strip_m).collect();
     holds(s1 == s2, "agree", vec![])?;
-    // slots
     for (c, xs) in w.gen.ctors.iter().enumerate() {
         for (l, x) in xs.iter().enumerate() {
             holds(
@@ -621,13 +589,11 @@ pub fn check_certificate(
             )?;
         }
     }
-    // kinds
     for (c, xs) in w.gen.ctors.iter().enumerate() {
         for (l, x) in xs.iter().enumerate() {
             holds(len(x.kinds.len()) == x.n_f, "kinds", vec![i(c), i(l)])?;
         }
     }
-    // minors
     let minors = w
         .read
         .slots
@@ -636,15 +602,12 @@ pub fn check_certificate(
         .count();
     let ctors: usize = w.gen.ctors.iter().map(|xs| xs.len()).sum();
     holds(minors == ctors, "minors", vec![])?;
-    // records
     holds(sh.recs.len() == w.read.rec_cls.len(), "records", vec![])?;
-    // generatedLengths
     holds(
         w.gtys.len() == sh.recs.len() && w.gens.len() == sh.recs.len(),
         "generatedLengths",
         vec![],
     )?;
-    // streamTyped
     holds(t.stream_typed.len() == sh.recs.len(), "streamTyped", vec![])?;
     for (k, (rc, (u, inf))) in sh.recs.iter().zip(&t.stream_typed).enumerate() {
         field(
@@ -659,7 +622,6 @@ pub fn check_certificate(
             ),
         )?;
     }
-    // generatedTypes
     let triples: Vec<(usize, &crate::classes::RecShape, Nat, &Expr)> = sh
         .recs
         .iter()
@@ -705,7 +667,6 @@ pub fn check_certificate(
             compare_at(ra, 0, &rc.cv_r.ty, ty, cmp),
         )?;
     }
-    // generatedRules
     let cvs = layout::generated_consts(&sh.recs, &w.gtys);
     let rec_of = |t_: Nat| generator::class_rec_of(&w.read.rec_cls, &cvs, t_);
     let quads: Vec<(usize, &crate::classes::RecShape, Nat, &Vec<Expr>)> = sh
@@ -790,7 +751,6 @@ pub fn check_certificate(
             vec![i(*r)],
         )?;
     }
-    // ruleBinders
     for (r, rc) in sh.recs.iter().enumerate() {
         for (l, x) in rc.rules.iter().enumerate() {
             holds(
@@ -800,7 +760,6 @@ pub fn check_certificate(
             )?;
         }
     }
-    // streamTypes
     let typed: Vec<(usize, &crate::classes::RecShape, &Expr)> = sh
         .recs
         .iter()
@@ -826,7 +785,6 @@ pub fn check_certificate(
             )?,
         }
     }
-    // streamRules
     let ruled: Vec<(usize, &crate::classes::RecShape, &Vec<Expr>)> = sh
         .recs
         .iter()
@@ -849,13 +807,11 @@ pub fn check_certificate(
             }
         }
     }
-    // tables
     holds(
         install::block_tables(&sh, &sh.members).as_ref() == Some(&w.tables),
         "tables",
         vec![],
     )?;
-    // projections
     holds(t.projections.len() == w.tables.len(), "projections", vec![])?;
     for (k, (tb, rs)) in w.tables.iter().zip(&t.projections).enumerate() {
         field(
@@ -864,7 +820,6 @@ pub fn check_certificate(
             projection_at(source, &cview, tb, rs),
         )?;
     }
-    // iota
     let pushed = install::push_delta(&env, &install::block_constants(&sh), &w.tables);
     let find = |c| pushed.find(c);
     holds(t.iota.len() == sh.recs.len(), "iota", vec![])?;
