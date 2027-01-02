@@ -92,12 +92,16 @@ fn main() -> Result<()> {
             let dir = path.with_extension(format!("recording-{}", std::process::id()));
             fs::create_dir(&dir)?;
             let raw = dir.join("graph.vreg");
+            let complete = dir.join("standalone.vreg");
             let result = (|| -> Result<_> {
                 let stats =
                     recorder.export_partitioned(&raw, workers, partition_size, index_bytes)?;
-                vlean_dag::write_standalone(path, &export, File::open(&raw)?)?;
+                vlean_dag::write_standalone(&complete, &export, File::open(&raw)?)?;
+                // Publish only the finished recording, without replacing an existing file.
+                fs::hard_link(&complete, path).wrap_err_with(|| format!("publish {path:?}"))?;
                 Ok(stats)
             })();
+            let _ = fs::remove_file(complete);
             let _ = fs::remove_file(raw);
             let cleanup = fs::remove_dir(&dir);
             let stats = result?;

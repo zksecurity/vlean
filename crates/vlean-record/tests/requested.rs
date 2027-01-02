@@ -104,6 +104,10 @@ fn refused_units_are_reported_and_the_others_are_recorded() -> Result<()> {
         assert_eq!(last.rows, 0);
         assert!(rest.iter().all(|root| root.rows > 0));
     }
+    assert_eq!(
+        fs::read(tmp.0.join("refused-1.vreg"))?,
+        fs::read(tmp.0.join("refused-3.vreg"))?
+    );
     Ok(())
 }
 
@@ -122,6 +126,10 @@ fn a_row_limit_is_not_a_refusal() -> Result<()> {
         assert_eq!(graph.roots().len(), all.len());
         assert_eq!(graph.stats().occurrences, 0);
     }
+    assert_eq!(
+        fs::read(tmp.0.join("1.vreg"))?,
+        fs::read(tmp.0.join("3.vreg"))?
+    );
     Ok(())
 }
 

@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use std::time::Instant;
 use std::{
     fs,
-    io::{self, BufReader, Read, Seek, SeekFrom, Write},
+    io::{self, BufReader, Write},
     path::{Path, PathBuf},
 };
 use vlean_hash as h;
@@ -37,7 +37,7 @@ struct Binding {
 #[derive(Clone, Serialize, Deserialize)]
 struct RegistryBinding {
     path: PathBuf,
-    /// The checksum in the file's footer. Opening the registry verifies it.
+    /// The verified checksum of the graph, independent of its wrapper.
     #[serde(with = "footer")]
     sha256: [u8; 32],
 }
@@ -65,18 +65,14 @@ impl PartialEq for RegistryBinding {
 }
 impl RegistryBinding {
     fn new(path: &Path) -> Result<Self> {
-        let read = || -> Result<_> {
-            let path = path.canonicalize()?;
-            let mut file = wire::open_input(&path)?;
-            let mut footer = [0; 32];
-            file.seek(SeekFrom::End(-32))?;
-            file.read_exact(&mut footer)?;
-            Ok(Self {
-                path,
-                sha256: footer,
-            })
-        };
-        read().wrap_err_with(|| format!("read registry {}", path.display()))
+        // Check the graph even when a cached plan needs no certificates rebuilt.
+        let path = path.canonicalize()?;
+        let graph = vlean_dag::Library::from_file(wire::open_input(&path)?, graph::DIRECTORY_LIMIT)
+            .wrap_err_with(|| format!("open registry {}", path.display()))?;
+        Ok(Self {
+            path,
+            sha256: graph.checksum(),
+        })
     }
 }
 /// Standalone planning has no workflow binding. Keep just the graph
@@ -383,21 +379,14 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     };
     let (file, standalone) = vlean_dag::export_reader(wire::open_input(input)?)
         .wrap_err_with(|| format!("read {}", input.display()))?;
-    let registry = if standalone {
-        ensure!(
-            registry.is_none(),
-            "a standalone recording already contains a registry"
-        );
-        // Check the graph even when a cached plan needs no certificates rebuilt.
-        let graph = vlean_dag::Library::open(input, graph::DIRECTORY_LIMIT)
-            .wrap_err_with(|| format!("open registry {}", input.display()))?;
-        Some(RegistryBinding {
-            path: input.canonicalize()?,
-            sha256: graph.checksum(),
-        })
-    } else {
-        registry.map(RegistryBinding::new).transpose()?
-    };
+    ensure!(
+        !standalone || registry.is_none(),
+        "a standalone recording already contains a registry"
+    );
+    let registry = registry
+        .or(standalone.then_some(input))
+        .map(RegistryBinding::new)
+        .transpose()?;
     let mut source = ExportInput {
         file,
         hash: Sha256::new(),
@@ -411,7 +400,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     }
     if let Some(graph) = &registry {
         // A previous automatic recording can be supplied in place.
-        if graph.path != work.canonicalize()?.join(graph::FILE) {
+        if standalone || graph.path != work.canonicalize()?.join(graph::FILE) {
             check_work_path(work, &graph.path, "recording")?;
         }
     }
@@ -603,7 +592,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 }
                 let indices = &p.batches[i].indices;
                 // Confirm a K failure before changing any plan boundary. The
-                // retry records the batch again, or reads the archive of a cut
+                // retry reassembles the batch, or reads the archive of a cut
                 // piece. An operational failure or a different K diagnostic
                 // does not establish a declaration failure.
                 let reproduced = match prover.retry_kernel(i, timings) {

@@ -1140,11 +1140,12 @@ fn plan_from_one_recording() -> Result<()> {
         // A recording can have any name, even the one the planner would use
         // for its export snapshot. Never replace the recording with that snapshot.
         fs::create_dir(dir.join("collision"))?;
-        let alias = "collision/export.ndjson";
-        fs::copy(&recording, dir.join(alias))?;
-        let (_, error) = invoke_output(&dir, &["plan", alias, "--work-dir", "collision"], 1)?;
-        assert!(error.contains("work artifact"), "{error}");
-        assert_eq!(fs::read(dir.join(alias))?, fs::read(&recording)?);
+        for alias in ["collision/export.ndjson", "collision/planner-graph.vreg"] {
+            fs::copy(&recording, dir.join(alias))?;
+            let (_, error) = invoke_output(&dir, &["plan", alias, "--work-dir", "collision"], 1)?;
+            assert!(error.contains("work artifact"), "{error}");
+            assert_eq!(fs::read(dir.join(alias))?, fs::read(&recording)?);
+        }
 
         // Keep the footer and embedded export unchanged. A cached plan must
         // still reject a damaged graph, before beginning any proof.
@@ -1197,10 +1198,17 @@ fn plan_pins_the_requested_registry() -> Result<()> {
         };
         assert_eq!(entries("work")?, entries("plain")?);
 
-        // The same file path with new contents must not reuse a pinned layout.
+        // A cached plan still needs a valid graph, even if its footer is intact.
         let mut bytes = fs::read(&path)?;
-        *bytes.last_mut().unwrap() ^= 1;
+        let i = bytes.len() - 33;
+        bytes[i] ^= 1;
         fs::write(&path, bytes)?;
+        let (_, err) = driver.command("plan", "PhaseA", "work", 65, &options, 1)?;
+        assert!(err.contains("checksum"), "{err}");
+
+        // A different valid graph at the same path cannot reuse a pinned layout.
+        fs::remove_file(&path)?;
+        recorder.export_partitioned(&path, 2, 3, u64::MAX)?;
         let (_, err) = driver.command(
             "prove",
             "PhaseA",

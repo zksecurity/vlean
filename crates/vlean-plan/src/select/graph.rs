@@ -507,6 +507,18 @@ mod tests {
             .unwrap()
             .reason
             .starts_with("kernel-reject: native-rejection: "));
+        // The first batch was assembled before the request grew. It can also
+        // be rebuilt from the final graph, even if the graph itself was lost.
+        let bytes = fs::read(run.join(FILE))?;
+        fs::remove_file(run.join(FILE))?;
+        for entry in fs::read_dir(run.join("certificates"))? {
+            let path = entry?.path();
+            if path.extension().is_some_and(|ext| ext == "bin") {
+                fs::remove_file(path)?;
+            }
+        }
+        assert!(crate::pipeline::record_certificate(&input, &run, 0)?);
+        assert_eq!(fs::read(run.join(FILE))?, bytes);
         Ok(())
     }
 

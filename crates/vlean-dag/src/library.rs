@@ -132,7 +132,11 @@ impl Library {
     /// Verify the framing and all graph checksums. The directory budget is
     /// shared by all partitions, as is the open file descriptor.
     pub fn open(path: &Path, limit: u64) -> Result<Self> {
-        let file = File::open(path)?;
+        Self::from_file(File::open(path)?, limit)
+    }
+
+    /// Like [`Self::open`] for an already opened file.
+    pub fn from_file(file: File, limit: u64) -> Result<Self> {
         if &magic(&file)? != STANDALONE {
             return Self::read(file, 0, limit);
         }

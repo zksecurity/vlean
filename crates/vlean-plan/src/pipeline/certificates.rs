@@ -146,7 +146,7 @@ pub(super) fn matches_check(dest: &Path, max_rows: u64, binding: Option<[u8; 32]
 }
 
 /// Saves the certificates of accepted recordings. The first failed write stops further saving, and
-/// a proof that needs a missing certificate records it again.
+/// a proof that needs a missing certificate rebuilds it.
 pub(crate) struct CertificateCache {
     dir: PathBuf,
     binding: Option<[u8; 32]>,

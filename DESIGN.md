@@ -2854,9 +2854,10 @@ Planning options are `--rows N` (rule rows per physical K batch, default 250000)
 memory of one K proof, default 10240), `--record-rows N` (optional per-unit live recording row
 limit), `--registry FILE.vreg` (optional derivation registry), and
 `--work-dir DIR` (default `INPUT.work`, appending the suffix to the
-input path). The explicit row limit first records each unit separately and
-excludes units exceeding it. Units that pass can still pack together. When
-present the limit is part of the plan binding and keeps grouping in export order. With a graph the limit applies to the saved unit before decoding and to the assembled certificate.
+input path). The explicit row limit applies during automatic recording, to
+each saved unit before decoding and to the assembled certificate. It excludes
+units exceeding it. Units that pass can still pack together. The limit is part
+of the plan binding and keeps grouping in export order.
 The registry checksum is also part of the binding when supplied. Use the same
 registry for planning and proving.
 Budgets are positive. Memory below the fixed K floor (1807 MiB, 1700 MiB plus a planning reserve of 1,000,000 cells at 112 bytes each) or above physical memory is a startup error (2). For a split declaration, each piece’s estimate uses its measured padded cell count and can fall below the planning floor. Lock the work directory during updates. A busy work directory exits 1. Bind the plan and recording cache to the export
