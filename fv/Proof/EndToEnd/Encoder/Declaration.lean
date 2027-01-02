@@ -1,5 +1,5 @@
 /- Declaration preimages from docs/hashing.md §§5, 8 and
-   crates/vlean-verify/src/export.rs::{simple_preimages,block,member_info}. -/
+   crates/vlean-export/src/consumer/resolver.rs::{simple_preimages,block,member_info}. -/
 import Proof.EndToEnd.Encoder.Term
 import ConLeche.Kernel.Basis
 
@@ -7,16 +7,22 @@ set_option autoImplicit false
 namespace VLean.EndToEnd.Encoder
 open ConLeche
 
+/-- The words after the kind tag of a declaration address: the scope `vleanaddr`
+as three big-endian ASCII triples, then the address version 1 and the Lean release
+4.36.0 as the bytes `01 04 24 00`. They match `vlean_hash::ADDRESS_FIELDS`. The
+fields of the declaration follow. No other object has them. -/
+def addressFields : List Nat := [0x766c65, 0x616e61, 0x646472, 0x01042400]
+
 def theoremHashes (addresses : Addresses) (cv : ConstantVal) : Build (Ref × Ref) := do
   let n ← nameHash cv.name
   let t ← termHash ⟨addresses, []⟩ cv
   let fields := [cv.levelParams.length]
-  return (← object 50 fields [n, t], ← object 66 fields [t])
+  return (← object 50 (addressFields ++ fields) [n, t], ← object 66 fields [t])
 
 def axiomPreimage (addresses : Addresses) (cv : ConstantVal) : Build (Ref × Preimage) := do
   let n ← nameHash cv.name
   let t ← termHash ⟨addresses, []⟩ cv
-  return (t, ← objectPreimage 48 [cv.levelParams.length] [n, t])
+  return (t, ← objectPreimage 48 (addressFields ++ [cv.levelParams.length]) [n, t])
 
 def simpleHashes (addresses : Addresses) (decl : Declaration) : Build (Ref × Ref) := do
   let mode : TermMode := ⟨addresses, []⟩
@@ -26,7 +32,7 @@ def simpleHashes (addresses : Addresses) (decl : Declaration) : Build (Ref × Re
     let value ← body.toList.mapM (exprHash mode cv.levelParams 0)
     let fields := [cv.levelParams.length]
     let info := (if includeName then [n] else []) ++ [t] ++ (if tag == 49 then value else [])
-    return (← object tag fields ([n, t] ++ value), ← object infoTag fields info)
+    return (← object tag (addressFields ++ fields) ([n, t] ++ value), ← object infoTag fields info)
   match decl with
   | .axiomDecl cv =>
     let (t, preimage) ← axiomPreimage addresses cv
@@ -39,7 +45,7 @@ def simpleHashes (addresses : Addresses) (decl : Declaration) : Build (Ref × Re
     let eq ← liftOption (addresses.lookup eqName)
     let ty ← termHash mode cv
     let pkg ← object 55 [] [eq.digest]
-    return (← object 56 [kind.slot] [pkg], ← object 72 [cv.levelParams.length] [ty])
+    return (← object 56 (addressFields ++ [kind.slot]) [pkg], ← object 72 [cv.levelParams.length] [ty])
   | .indDecl .. => failure
 
 structure Member where
@@ -204,7 +210,7 @@ def blockAddresses (addresses : Addresses) (b : BlockShape) : Build Addresses :=
   let interfaceRoot ← object 61 [items.length] items
   let block ← object 58 [] [structureRoot, interfaceRoot]
   members.mapM fun m => do
-    let a ← object 54 m.fields [block]
+    let a ← object 54 (addressFields ++ m.fields) [block]
     return (m.cv.name, m.address a (b.projection m))
 
 end VLean.EndToEnd.Encoder
