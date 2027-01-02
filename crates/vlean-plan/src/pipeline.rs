@@ -420,7 +420,6 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
                 &job.indices,
                 (job.indices.len() != 1)
                     .then(|| job.budget.batch_recording_limit(job.indices.len())),
-                None,
             )
         })?
     };
@@ -850,24 +849,6 @@ fn die_with_parent(parent: libc::pid_t) -> std::io::Result<()> {
     Ok(())
 }
 
-fn scope_memory_event(cgroup: &Path, event: &str) -> Result<u64> {
-    fs::read_to_string(cgroup.join("memory.events.local"))?
-        .lines()
-        .filter_map(|line| line.split_once(' '))
-        .find_map(|(name, count)| (name == event).then_some(count))
-        .ok_or_else(|| eyre!("missing scope {event} counter"))?
-        .parse()
-        .wrap_err_with(|| format!("parse scope {event} counter"))
-}
-
-pub(crate) fn scope_oom_kills(cgroup: &Path) -> Result<u64> {
-    scope_memory_event(cgroup, "oom_kill")
-}
-
-pub(crate) fn scope_oom_events(cgroup: &Path) -> Result<u64> {
-    scope_memory_event(cgroup, "oom")
-}
-
 // Relay live diagnostics and retain only their tail for a durable unit refusal.
 fn relay_diagnostics(reader: impl std::io::Read, mut output: impl Write) -> Result<String> {
     use std::io::BufRead;
@@ -1088,10 +1069,6 @@ impl<'a> Scopes<'a> {
             .as_nanos();
         let unit = format!("vlean-worker-{parent}-{now:x}-{serial}.scope");
         let mut cmd = systemd("systemd-run");
-        if scope_oom_policy_available() {
-            // A recorder killed by the cgroup must leave the planner alive to report it.
-            cmd.args(["-p", "OOMPolicy=continue"]);
-        }
         if request_huge_pages(
             kind,
             batch_mib,
@@ -1198,27 +1175,6 @@ fn systemd(program: &str) -> Command {
         command.arg("--user");
     }
     command
-}
-
-fn scope_oom_policy_available() -> bool {
-    static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *AVAILABLE.get_or_init(|| {
-        // Earlier systemd versions did not apply an OOM policy to scopes.
-        Command::new("systemd-run")
-            .arg("--version")
-            .output()
-            .ok()
-            .filter(|output| output.status.success())
-            .and_then(|output| {
-                std::str::from_utf8(&output.stdout)
-                    .ok()?
-                    .split_ascii_whitespace()
-                    .nth(1)?
-                    .parse::<u32>()
-                    .ok()
-            })
-            .is_some_and(|version| version >= 253)
-    })
 }
 
 #[cfg(test)]

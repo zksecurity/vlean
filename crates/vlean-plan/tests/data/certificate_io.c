@@ -2,7 +2,6 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,15 +10,11 @@
 static pid_t planner;
 static const char *fault;
 static const char *markers;
-static const char *host_memory;
-static const char *delay_key;
 
 __attribute__((constructor)) static void configure(void) {
     planner = getpid();
     fault = getenv("VLEAN_CERTIFICATE_IO_FAULT");
     markers = getenv("VLEAN_CERTIFICATE_IO_MARKERS");
-    host_memory = getenv("VLEAN_CERTIFICATE_IO_HOST_MEMORY");
-    delay_key = getenv("VLEAN_CERTIFICATE_IO_DELAY_KEY");
 }
 
 static int marker(const char *name, int create) {
@@ -33,24 +28,6 @@ static int marker(const char *name, int create) {
         abort();
     close(fd);
     return 1;
-}
-
-int open64(const char *path, int flags, ...) {
-    int (*real_open)(const char *, int, ...) = dlsym(RTLD_NEXT, "open64");
-    mode_t mode = 0;
-    if ((flags & O_CREAT) || (flags & O_TMPFILE) == O_TMPFILE) {
-        va_list args;
-        va_start(args, flags);
-        mode = va_arg(args, mode_t);
-        va_end(args);
-    }
-    if (host_memory && planner == getpid()) {
-        if (!strcmp(path, "/proc/meminfo"))
-            return real_open(host_memory, flags, mode);
-        if (!strcmp(path, "/proc/self/cgroup"))
-            return real_open("/dev/null", flags, mode);
-    }
-    return real_open(path, flags, mode);
 }
 
 int rename(const char *source, const char *dest) {
@@ -70,15 +47,11 @@ int rename(const char *source, const char *dest) {
             return -1;
         }
     }
-    if (planner != getpid() && strstr(dest, "/certificates/recordings/") &&
+    if (planner == getpid() && strstr(dest, "/certificates/recordings/") &&
         length >= 4 && !strcmp(dest + length - 4, ".bin")) {
         if (!strcmp(fault, "space")) {
             errno = ENOSPC;
             return -1;
-        }
-        if (!strcmp(fault, "reorder") && delay_key && strstr(dest, delay_key)) {
-            usleep(1500000);
-            marker("delayed-recording", 1);
         }
     }
     return real_rename(source, dest);

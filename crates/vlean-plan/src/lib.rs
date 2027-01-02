@@ -11,7 +11,7 @@ pub mod workflow;
 use eyre::{ensure, OptionExt, Result};
 pub use select::{
     estimate_plan, plan, plan_selected, plan_selected_in, plan_selected_timed, records, Budget,
-    Coverage, Mode, PlanTimings, Record, Selection, StoreRows, WorkerLimit,
+    Coverage, Mode, PlanTimings, Record, Selection, StoreRows,
 };
 use serde::{Deserialize, Serialize};
 use tree::{Arena, Subtree};

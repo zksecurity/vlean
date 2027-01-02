@@ -2634,43 +2634,28 @@ releasing the run lock.
 Worker scopes have launch-specific names so cancellation can stop a scope even
 when its launcher dies during registration. Failed scopes are collected.
 
-The planning scope loads the export once and shares it with forked recorders using
-copy-on-write pages. Available cores and swap-free host and cgroup memory set the
-worker count. The planner reserves for shape measurement from expected live rows.
-Judgment cuts that inspect materialized traces retain a higher reservation.
-`VLEAN_PLAN_WORKERS` caps the count.
+The planning scope loads the export once and records its ranges one at a time in
+the planner process. Within a recording the trace measurements use Rayon.
+`RAYON_NUM_THREADS` sets their width and does not change the plan.
 `VLEAN_RECORD_MEMORY_MIB` can lower the swap-free planning scope allowance
 from the host/slice default, independently of `--memory-mib`. It cannot raise
-the allowance above the host/slice headroom policy. Neither setting
-is part of the plan binding. The planner uses free storage to set its lookahead
-above one range per worker. Recorders can start the
-halves of a measured over-budget range before that range reaches the consumer.
-If the split window fills, the planner keeps a reference to each deferred
-reply and schedules the earliest ranges as slots open. It reserves half
-the split window for the current range where possible, always allowing at
-least one pair of speculative children when two slots fit. A replacement pool
-resumes outstanding splits with their original job indices and reuses
-replies received while draining the old pool.
-When a singleton reaches the default live-row probe limit, the planner can
-retry it without a row ceiling in the same pool, even before its turn in
-export order. It schedules the required retry first and leaves a worker slot
-and memory for ordinary recording. Each extended recorder reserves at least
-19,584 MiB. If there is no room for overlap, the required singleton
-retries alone. An explicit `--record-rows` limit remains binding.
-Completed rows and padded shape determine whether the singleton fits whole
-or needs a cut. A `plan_extension` event reports each pooled retry. The
-planning timings count pooled retries, speculative starts, and other
-recordings completed while a retry was running.
+the allowance above the host/slice headroom policy. It is not part of the
+plan binding.
 
-A signal, cgroup kill or transport error
-permits a retry alone in the scope. The planner accounts for active recorders
-through the cut and archive writes. Running out of scope
-memory fails planning, even with `--partial`.
+Each range is recorded after the earlier ones have been settled, so a unit with
+an excluded dependency is never recorded. A range that is over budget, or has a
+unit that cannot be admitted, is split in half and each half is recorded in
+turn. When a singleton reaches the default live-row probe limit, the planner
+records it again without a row ceiling. A `plan_extension` event reports the
+retry. An explicit `--record-rows` limit remains binding. Completed rows and
+padded shape determine whether the singleton fits whole or needs a cut.
+
+Running out of scope memory fails planning, even with `--partial`.
 A capped census result is advisory, including for a declaration block.
 Classification of an emitted failure uses the native checker on that singleton.
 A recorder defect, importer commitment mismatch or internal panic fails planning.
 
-The coordinator compares each reply's whole-unit exports with the importer and
+The planner compares each recording's whole-unit exports with the importer and
 uses the replayed import order to construct authenticated prefix paths. Each
 strict batch has a stable physical index when accepted, including any pieces of a
 cut. The planner publishes its checksum-addressed batch descriptor at that point.
@@ -2704,8 +2689,8 @@ write failures can leave ordinary certificates for repair. The planner refuses
 a symlinked cache directory.
 
 The `plan_timing` event includes export import, recording, native replay, trace
-measurement, certificate writes, consumption and cuts. It reports process CPU
-for the measured phases, as well as splits, filtered batches and cache hits.
+measurement, certificate writes, consumption and cuts, and counts splits,
+refills, cuts and cache hits.
 `plan_progress` counts committed export units and estimates singleton rows.
 Scoped jobs report phase wall times, CPU time, faults and memory peaks.
 `prove_progress` reports planned and proved batches, completed Joins and elapsed time.

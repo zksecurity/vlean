@@ -6,7 +6,6 @@ use std::{
     collections::HashSet,
     fs::{self, File},
     io::{self, BufReader, BufWriter, Read, Write},
-    os::{fd::AsRawFd, unix::net::UnixDatagram},
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -151,57 +150,36 @@ pub(crate) struct Candidates {
     dir: PathBuf,
     binding: Option<[u8; 32]>,
     accepted: std::sync::Mutex<HashSet<PathBuf>>,
-    failure: UnixDatagram,
-    report: UnixDatagram,
+    /// The first failed write. Nothing more is saved after it.
+    failure: std::sync::Mutex<Option<String>>,
 }
 
 impl Candidates {
     pub(crate) fn new(run: &Path) -> Result<Self> {
-        let (failure, report) = UnixDatagram::pair()?;
-        failure.set_nonblocking(true)?;
-        report.set_nonblocking(true)?;
         Ok(Self {
             dir: run.join("certificates"),
             binding: binding(run)?,
             accepted: Default::default(),
-            failure,
-            report,
+            failure: Default::default(),
         })
     }
 
     pub(crate) fn writes_enabled(&self) -> bool {
-        // Each fork inherits these sockets. Leave the first failure queued
-        // until all writers have stopped so every process sees the latch.
-        let mut fd = libc::pollfd {
-            fd: self.report.as_raw_fd(),
-            events: libc::POLLIN,
-            revents: 0,
-        };
-        loop {
-            let ready = unsafe { libc::poll(&mut fd, 1, 0) };
-            if ready >= 0 || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
-                return ready == 0;
-            }
-        }
+        self.failure.lock().unwrap().is_none()
     }
 
     pub(crate) fn note_failure(&self, result: Result<()>) {
         if let Err(error) = result {
-            if self.writes_enabled() {
-                let message = format!("{error:#}");
-                let bytes = message.as_bytes();
-                let _ = self.failure.send(&bytes[..bytes.len().min(2048)]);
-            }
+            self.failure
+                .lock()
+                .unwrap()
+                .get_or_insert_with(|| format!("{error:#}"));
         }
     }
 
     pub(crate) fn report_failure(&self) {
-        let mut message = [0; 2048];
-        if let Ok(bytes) = self.report.recv(&mut message) {
-            eprintln!(
-                "stopped saving planned certificates: {}",
-                String::from_utf8_lossy(&message[..bytes])
-            );
+        if let Some(error) = self.failure.lock().unwrap().take() {
+            eprintln!("stopped saving planned certificates: {error}");
         }
     }
 

@@ -3,7 +3,7 @@ use eyre::{eyre, WrapErr};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     fs::File,
-    io::{self, BufRead, BufReader, Write},
+    io::{self, BufRead, BufReader},
     path::{Path, PathBuf},
     time::Instant,
 };
@@ -13,7 +13,6 @@ use vlean_trace::env::Declaration;
 
 mod batches;
 mod cut_jobs;
-mod fork_workers;
 mod lower;
 mod packing;
 
@@ -384,17 +383,16 @@ impl Source {
         // Keep the recorder entry frame identical across planner callers.
         // Emission is serial: it must not borrow the caller's Rayon pool
         // while the caller is joining this thread.
-        self.emit_recording(indices, Some(max_rows), None)
+        self.emit_recording(indices, Some(max_rows))
     }
 
     pub(crate) fn emit_recording(
         &mut self,
         indices: &[usize],
         max_rows: Option<u64>,
-        progress: Option<&std::sync::atomic::AtomicUsize>,
     ) -> Result<vlean_cert::Certificate> {
         let max_rows = max_rows.map(usize::try_from).transpose()?;
-        on_planner_stack(|| self.emit_on_stack(indices, max_rows, progress))
+        on_planner_stack(|| self.emit_on_stack(indices, max_rows))
     }
 
     fn native_refusal(&mut self, index: usize) -> Result<Option<String>> {
@@ -416,12 +414,11 @@ impl Source {
         &mut self,
         indices: &[usize],
         max_rows: Option<usize>,
-        progress: Option<&std::sync::atomic::AtomicUsize>,
     ) -> Result<vlean_cert::Certificate> {
         let mut cert = if let Some(registry) = &mut self.registry {
-            lower::assemble(registry, indices, max_rows, progress)?
+            lower::assemble(registry, indices, max_rows)?
         } else {
-            let result = self.recorder.try_plan(indices, max_rows, progress);
+            let result = self.recorder.try_plan(indices, max_rows, None);
             result.map_err(|failure| {
                 if failure.row_limit_hit {
                     BudgetLimit(format!(
@@ -624,19 +621,12 @@ pub fn plan_selected_timed(
     base: Option<&Manifest>,
     selection: &Selection,
 ) -> Result<(Plan, PlanTimings)> {
-    let (plan, timings, _) =
-        batches::plan(input, records, budget, mode, base, selection, None, None)?;
+    let (plan, timings, _) = batches::plan(input, records, budget, mode, base, selection, None)?;
     Ok((plan, timings))
 }
 
 /// Plan and publish artifacts under the run directory's exclusive lock.
-///
-/// # Safety
-///
-/// With a worker limit, the caller must own the process and keep it
-/// single-threaded until the workers have forked.
-#[allow(clippy::too_many_arguments)]
-pub unsafe fn plan_selected_in(
+pub fn plan_selected_in(
     input: &Path,
     run: &Path,
     records: &Coverage,
@@ -644,15 +634,13 @@ pub unsafe fn plan_selected_in(
     mode: Mode,
     base: Option<&Manifest>,
     selection: &Selection,
-    workers: Option<WorkerLimit>,
 ) -> Result<(Plan, PlanTimings)> {
     let _lock = pipeline::lock_run(run)?;
-    unsafe { plan_selected_locked(input, run, records, budget, mode, base, selection, workers) }
+    plan_selected_locked(input, run, records, budget, mode, base, selection)
 }
 
-// The caller holds the run lock and satisfies the fork preconditions of plan_selected_in.
-#[allow(clippy::too_many_arguments)]
-pub(crate) unsafe fn plan_selected_locked(
+// The caller holds the run lock.
+pub(crate) fn plan_selected_locked(
     input: &Path,
     run: &Path,
     records: &Coverage,
@@ -660,7 +648,6 @@ pub(crate) unsafe fn plan_selected_locked(
     mode: Mode,
     base: Option<&Manifest>,
     selection: &Selection,
-    workers: Option<WorkerLimit>,
 ) -> Result<(Plan, PlanTimings)> {
     let candidates = pipeline::Candidates::new(run)?;
     candidates.note_failure(candidates.begin_recording());
@@ -671,7 +658,6 @@ pub(crate) unsafe fn plan_selected_locked(
         mode,
         base,
         selection,
-        workers,
         Some((run, &candidates)),
     )?;
     if mode == Mode::Strict && !plan.assumed.is_empty() {
@@ -707,79 +693,6 @@ pub(crate) unsafe fn plan_selected_locked(
     }
     timings.output_write = start.elapsed();
     Ok((plan, timings))
-}
-
-#[derive(Clone, Copy)]
-pub struct WorkerLimit {
-    pub requested: usize,
-}
-
-impl WorkerLimit {
-    /// Read the scoped planning worker's requested parallelism.
-    pub fn from_env() -> Result<Self> {
-        let requested = match std::env::var("VLEAN_PLAN_WORKERS") {
-            Ok(value) => value
-                .parse::<std::num::NonZeroUsize>()
-                .map_err(|_| eyre!("VLEAN_PLAN_WORKERS must be a positive integer"))?
-                .get(),
-            Err(std::env::VarError::NotPresent) => {
-                std::thread::available_parallelism().map_or(1, |count| count.get())
-            }
-            Err(_) => return Err(eyre!("VLEAN_PLAN_WORKERS must be a positive integer")),
-        };
-        Ok(Self { requested })
-    }
-
-    /// The fork supervisor itself needs room for stack frames outside recording.
-    pub fn supervisor_stack_is_usable(self) -> bool {
-        let mut limit = libc::rlimit {
-            rlim_cur: 0,
-            rlim_max: 0,
-        };
-        let usable = (unsafe { libc::getrlimit(libc::RLIMIT_STACK, &mut limit) }) == 0
-            && limit.rlim_cur >= 1 << 20;
-        if !usable {
-            self.report(1, "insufficient main-thread stack for the fork supervisor");
-        }
-        usable
-    }
-
-    fn bounded_count(self, jobs: usize, reserve: Option<u64>, job_reason: &str) -> (usize, String) {
-        let cores = std::thread::available_parallelism().map_or(1, usize::from);
-        let count = jobs.min(self.requested).min(cores);
-        if count <= 1 {
-            return (count, job_reason.into());
-        }
-        let Some(reserve) = reserve else {
-            return (0, "cannot measure private export memory".into());
-        };
-        match fork_workers::memory_headroom_mib() {
-            Ok(headroom) => {
-                let slots = (headroom / reserve) as usize;
-                if slots < count {
-                    (
-                        slots,
-                        format!("available memory ({reserve} MiB per worker)"),
-                    )
-                } else {
-                    (count, job_reason.into())
-                }
-            }
-            Err(error) => (0, format!("cannot read memory headroom: {error}")),
-        }
-    }
-
-    pub fn report(self, used: usize, reason: &str) {
-        self.report_for("selection", used, reason);
-    }
-
-    pub(crate) fn report_for(self, phase: &str, used: usize, reason: &str) {
-        let _ = writeln!(
-            io::stderr().lock(),
-            "{phase} workers requested {}, using {used}: {reason}",
-            self.requested
-        );
-    }
 }
 
 pub fn estimate_plan(plan: &Plan) -> Result<serde_json::Value> {

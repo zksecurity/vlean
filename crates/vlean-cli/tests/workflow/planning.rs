@@ -522,7 +522,6 @@ fn rejected_recording_excludes_its_dependents() -> Result<()> {
         let command = |action: &str, extra: &[&str]| {
             Command::new(env!("CARGO_BIN_EXE_vlean"))
                 .current_dir(&dir)
-                .env("VLEAN_PLAN_WORKERS", "4")
                 .arg(action)
                 .arg(&input)
                 .args([
@@ -1442,45 +1441,6 @@ exit 5
 }
 
 #[test]
-fn invalid_worker_counts_fail_before_creating_a_work_directory() -> Result<()> {
-    support::in_scratch(|dir| {
-        let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        let work = dir.join("work");
-        let publication = dir.join("proof.vlean");
-        for action in ["plan", "prove"] {
-            for value in ["0", "many", "-2"] {
-                let mut command = Command::new("timeout");
-                command
-                    .args(["--kill-after=5s", "180"])
-                    .arg(env!("CARGO_BIN_EXE_vlean"))
-                    .arg(action)
-                    .arg(&input)
-                    .arg("--work-dir")
-                    .arg(&work)
-                    .env("VLEAN_PLAN_WORKERS", value);
-                if action == "prove" {
-                    command.arg("-o").arg(&publication);
-                }
-                let output = command.output()?;
-                assert_eq!(
-                    output.status.code(),
-                    Some(2),
-                    "{action} with {value}: {output:?}"
-                );
-                assert!(output.stdout.is_empty());
-                assert_eq!(
-                    output.stderr,
-                    b"error: VLEAN_PLAN_WORKERS must be a positive integer\n"
-                );
-                assert!(!work.exists());
-                assert!(!publication.exists());
-            }
-        }
-        Ok(())
-    })
-}
-
-#[test]
 fn damaged_job_files_require_refreshing_the_pinned_plan() -> Result<()> {
     support::in_scratch(|dir| {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -1568,87 +1528,15 @@ fn plan_pins_the_requested_registry() -> Result<()> {
 }
 
 #[test]
-fn parallel_plans_match_the_serial_plan() -> Result<()> {
-    support::in_scratch(|dir| {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let export = root.join("tests/lean/PhaseA.ndjson");
-        for rows in ["65", "12"] {
-            let mut baseline = None;
-            for workers in [Some(1), Some(2), Some(4), Some(8), Some(16), None] {
-                let label = workers.map_or_else(|| "default".into(), |n| n.to_string());
-                let work = dir.join(format!("{rows}-{label}"));
-                let mut command = Command::new("timeout");
-                command
-                    .args(["--kill-after=5s", "180"])
-                    .arg(env!("CARGO_BIN_EXE_vlean"))
-                    .arg("plan")
-                    .arg(&export)
-                    .arg("--work-dir")
-                    .arg(&work)
-                    .args(["--rows", rows, "--json"]);
-                if let Some(workers) = workers {
-                    command.env("VLEAN_PLAN_WORKERS", workers.to_string());
-                } else {
-                    command.env_remove("VLEAN_PLAN_WORKERS");
-                }
-                let output = command.output()?;
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                ensure!(output.status.success(), "{rows}/{label}: {stderr}");
-                let timing: Value = stderr
-                    .lines()
-                    .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-                    .find(|value| value["event"] == "plan_timing")
-                    .ok_or_else(|| eyre::eyre!("missing scoped planner timing: {stderr}"))?;
-                if workers != Some(1)
-                    && std::thread::available_parallelism().is_ok_and(|n| n.get() > 1)
-                {
-                    assert!(
-                        timing["planning"]["worker_count"].as_u64().unwrap() > 1,
-                        "{stderr}"
-                    );
-                }
-                if rows == "12" {
-                    assert!(timing["planning"]["cuts"].as_u64().unwrap() > 0, "{stderr}");
-                    let elapsed = |field: &Value| {
-                        field["secs"].as_u64().unwrap() + field["nanos"].as_u64().unwrap()
-                    };
-                    assert!(
-                        elapsed(&timing["planning"]["worker"]["cut"]) > 0,
-                        "cut did not run in a recorder: {stderr}"
-                    );
-                    assert_eq!(
-                        elapsed(&timing["planning"]["cut"]),
-                        0,
-                        "coordinator performed the cut: {stderr}"
-                    );
-                }
-                let artifacts = [
-                    fs::read(work.join("plan.json"))?,
-                    fs::read(work.join("manifest.json"))?,
-                    output.stdout,
-                ];
-                if let Some(expected) = &baseline {
-                    ensure!(expected == &artifacts, "{rows}/{label} changed output");
-                } else {
-                    baseline = Some(artifacts);
-                }
-            }
-        }
-        Ok(())
-    })
-}
-
-#[cfg(debug_assertions)]
-#[test]
-fn partial_workflow_does_not_stamp_recording_oom() -> Result<()> {
+fn partial_workflow_does_not_stamp_a_failed_plan() -> Result<()> {
     support::in_scratch(|dir| {
         let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        let work = dir.join("oom.work");
+        let work = dir.join("failed.work");
         let publication = dir.join("partial.vlean");
-        // Fail the first recorder and its isolated retry before any proof.
+        // The planning scope is too small for the export and a recording.
         let out = Command::new("timeout")
             .current_dir(&dir)
-            .arg("30")
+            .arg("60")
             .arg(env!("CARGO_BIN_EXE_vlean"))
             .arg("prove")
             .arg(input)
@@ -1657,16 +1545,11 @@ fn partial_workflow_does_not_stamp_recording_oom() -> Result<()> {
             .arg(&work)
             .arg("-o")
             .arg(&publication)
-            .env("VLEAN_RECORD_MEMORY_MIB", "128")
-            .env("VLEAN_PLAN_WORKERS", "1")
-            .env(
-                "VLEAN_PLAN_TEST_WORKER_FAULT",
-                "batch:0:kill,batch-retry:0:oom",
-            )
+            .env("VLEAN_RECORD_MEMORY_MIB", "4")
             .output()?;
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.code(), Some(1), "{stderr}");
-        assert!(stderr.contains("recording-memory:"), "{stderr}");
+        assert!(stderr.contains("plan worker 0 failed"), "{stderr}");
         assert!(!stderr.contains("\"stage\":\"kernel\""), "{stderr}");
         for file in ["plan.json", "plan.sha256", "after.vlist", "recovery.json"] {
             assert!(!work.join(file).exists(), "unexpected {file}");

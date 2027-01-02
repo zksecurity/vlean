@@ -7,7 +7,6 @@ use std::{
     path::{Path, PathBuf},
     process::ExitCode,
 };
-use vlean_plan::WorkerLimit;
 use vlean_verify::wire::{self, Hex, Options};
 
 #[derive(Parser)]
@@ -243,12 +242,6 @@ fn inputs<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
 }
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    if matches!(cli.command, Command::Plan(_) | Command::Prove { .. }) {
-        if let Err(e) = WorkerLimit::from_env() {
-            eprintln!("error: {e:#}");
-            return 2.into();
-        }
-    }
     let json = cli.json;
     let comparator = matches!(cli.command, Command::Comparator { .. });
     let worker = matches!(cli.command, Command::Worker { .. });
@@ -334,38 +327,25 @@ fn main() -> ExitCode {
         return 2.into();
     }
     // Prover and recorder code still walks kernel terms recursively.
-    let workers = match &cli.command {
-        Command::Worker { stage, .. } if matches!(stage.as_str(), "plan" | "recover-plan") => {
-            WorkerLimit::from_env()
-                .map(|limit| Some(limit).filter(|limit| limit.supervisor_stack_is_usable()))
-        }
-        _ => Ok(None),
+    let result = if matches!(
+        cli.command,
+        Command::Hash { .. }
+            | Command::Comparator { .. }
+            | Command::Verify { .. }
+            | Command::Open { .. }
+    ) {
+        run(cli)
+    } else {
+        std::thread::Builder::new()
+            .stack_size(128 << 20)
+            .spawn(move || run(cli))
+            .wrap_err(vlean_cli::StartupError)
+            .and_then(|thread| {
+                thread
+                    .join()
+                    .map_err(|_| eyre::eyre!("command thread failed"))?
+            })
     };
-    let result = workers.and_then(|workers| {
-        if workers.is_some() {
-            // This scoped process is still on its original OS thread.
-            std::panic::catch_unwind(|| run(cli, workers))
-                .map_err(|_| eyre::eyre!("command thread failed"))?
-        } else if matches!(
-            cli.command,
-            Command::Hash { .. }
-                | Command::Comparator { .. }
-                | Command::Verify { .. }
-                | Command::Open { .. }
-        ) {
-            run(cli, None)
-        } else {
-            std::thread::Builder::new()
-                .stack_size(128 << 20)
-                .spawn(move || run(cli, None))
-                .wrap_err(vlean_cli::StartupError)
-                .and_then(|thread| {
-                    thread
-                        .join()
-                        .map_err(|_| eyre::eyre!("command thread failed"))?
-                })
-        }
-    });
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -436,7 +416,7 @@ fn check_output(output: &Path) -> Result<()> {
     }
     Ok(())
 }
-fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
+fn run(cli: Cli) -> Result<()> {
     if let Command::Open { output, .. }
     | Command::Prove { output, .. }
     | Command::Aggregate { output, .. } = &cli.command
@@ -511,17 +491,12 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
             job,
         } => {
             if matches!(stage.as_str(), "plan" | "recover-plan") {
-                // SAFETY: A parallel scoped planning worker runs on its main
-                // thread and has started no other threads.
-                unsafe {
-                    vlean_plan::workflow::prepare_worker(
-                        &input,
-                        &run,
-                        &stage,
-                        workers,
-                        memory_mib.ok_or_else(|| eyre::eyre!("missing worker memory budget"))?,
-                    )
-                }?;
+                vlean_plan::workflow::prepare_worker(
+                    &input,
+                    &run,
+                    &stage,
+                    memory_mib.ok_or_else(|| eyre::eyre!("missing worker memory budget"))?,
+                )?;
             } else {
                 vlean_plan::pipeline::timed_worker(
                     &input,

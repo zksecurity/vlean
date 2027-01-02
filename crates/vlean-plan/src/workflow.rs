@@ -4,7 +4,7 @@ use crate::{
     pipeline::{self, StoredPlan},
     publication,
     timing::Job,
-    Budget, Entry, Manifest, Token, WorkerLimit,
+    Budget, Entry, Manifest, Token,
 };
 use eyre::{ensure, Result, WrapErr};
 use serde::{Deserialize, Serialize};
@@ -201,25 +201,10 @@ struct PendingRecovery {
     recovery: Recovery,
 }
 /// Save the ordered plan in its memory scope.
-///
-/// # Safety
-///
-/// With `workers` set, call on the process main thread before starting any
-/// background work. The process must be single-threaded at each fork.
-pub unsafe fn prepare_worker(
-    input: &Path,
-    run: &Path,
-    stage: &str,
-    workers: Option<WorkerLimit>,
-    scope_mib: u64,
-) -> Result<()> {
+pub fn prepare_worker(input: &Path, run: &Path, stage: &str, scope_mib: u64) -> Result<()> {
     let timings = Job::start();
     let scope = pipeline::scope_directory()?;
     let result = (|| {
-        ensure!(
-            workers.is_some(),
-            "planning requires an isolated recorder and a usable supervisor stack"
-        );
         let config: Binding = timings.measure("input_read", || read(&run.join("binding.json")))?;
         ensure!(scope_mib > 0, "invalid planning scope budget");
         pipeline::check_scope(&scope, scope_mib)?;
@@ -250,7 +235,7 @@ pub unsafe fn prepare_worker(
             ..Default::default()
         };
         // The workflow supervisor holds the run lock through the scoped worker.
-        let (_, measured) = timings.measure("planning", || unsafe {
+        let (_, measured) = timings.measure("planning", || {
             crate::select::plan_selected_locked(
                 input,
                 run,
@@ -259,7 +244,6 @@ pub unsafe fn prepare_worker(
                 crate::Mode::Strict,
                 Some(&base),
                 &selection,
-                workers,
             )
         })?;
         measured.report_to_stderr();

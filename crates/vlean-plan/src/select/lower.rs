@@ -4,7 +4,6 @@
 use super::{packing::TERM_LIMIT, BudgetLimit};
 use eyre::{ensure, OptionExt, Result, WrapErr};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use vlean_cert::{
     schema::{catalog, premise_rank_key, FieldType},
     ArrayNode, Certificate, ExprNode, Field, Id, Import, LevelNode, Row, RuleInstance, SlotRole,
@@ -406,7 +405,6 @@ pub(super) fn assemble(
     registry: &mut Registry,
     indices: &[usize],
     limit: Option<usize>,
-    progress: Option<&AtomicUsize>,
 ) -> Result<Certificate> {
     ensure!(!indices.is_empty(), "empty registry selection");
     ensure!(
@@ -431,7 +429,7 @@ pub(super) fn assemble(
     for &i in indices {
         // Decoding materializes the entire input unit before merging any
         // of its nodes. Respect the planner's live-row limit on that input
-        // too. An oversized singleton can be retried under a larger lease.
+        // too. An oversized singleton can be retried without a limit.
         if let Some(max) = limit {
             let root = registry
                 .roots()
@@ -447,9 +445,6 @@ pub(super) fn assemble(
         index
             .append(&mut out, unit, limit)
             .wrap_err_with(|| format!("lowering registry unit {i}"))?;
-        if let Some(progress) = progress {
-            progress.store(out.rules.len(), Ordering::Relaxed);
-        }
     }
     out.imports = index.imports.into_values().collect();
     out.imports.sort_by_key(|i| i.slot);

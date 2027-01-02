@@ -210,11 +210,11 @@ fn schedules_prove_the_same_statement() -> Result<()> {
     support::in_scratch(|scratch| {
         let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
         let bin = env!("CARGO_BIN_EXE_vlean");
-        let invoke = |args: &[&std::ffi::OsStr], jobs: &str| -> Result<(String, String)> {
+        let invoke = |args: &[&std::ffi::OsStr], threads: &str| -> Result<(String, String)> {
             let output = Command::new("timeout")
                 .args(["--kill-after=5s", "600", bin])
                 .args(args)
-                .env("VLEAN_PLAN_WORKERS", jobs)
+                .env("RAYON_NUM_THREADS", threads)
                 .output()?;
             ensure!(
                 output.status.success(),
@@ -238,12 +238,12 @@ fn schedules_prove_the_same_statement() -> Result<()> {
         )?
         .0;
         let mut results = Vec::new();
-        for jobs in ["1", "4"] {
-            let run = scratch.join(jobs);
+        for threads in ["1", "4"] {
+            let run = scratch.join(threads);
             fs::create_dir(&run)?;
             let publication = run.join("result.vlean");
             let claim = run.join("result.vclaim");
-            if jobs == "1" {
+            if threads == "1" {
                 invoke(
                     &[
                         arg("plan"),
@@ -253,7 +253,7 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                         arg("--work-dir"),
                         run.as_os_str(),
                     ],
-                    jobs,
+                    threads,
                 )?;
             }
             let (report, stderr) = invoke(
@@ -268,7 +268,7 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                     arg("-o"),
                     publication.as_os_str(),
                 ],
-                jobs,
+                threads,
             )?;
             let json: serde_json::Value = serde_json::from_str(&report)?;
             // One proof at a time: each batch's K and Link, then the joins.
@@ -300,7 +300,7 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                     arg("-o"),
                     claim.as_os_str(),
                 ],
-                jobs,
+                threads,
             )?;
             let (verified, _) = invoke(
                 &[
@@ -315,7 +315,7 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                     arg("--export"),
                     export.as_os_str(),
                 ],
-                jobs,
+                threads,
             )?;
             let verified: serde_json::Value = serde_json::from_str(&verified)?;
             assert_eq!(verified["result"], "accepted");

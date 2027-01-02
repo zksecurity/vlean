@@ -284,12 +284,8 @@ fn a_registry_changes_batches_but_not_what_is_checked() -> Result<()> {
     for (i, batch) in packed.batches.iter().enumerate() {
         assert!(batch.rows <= budget.rows);
         budget.check_shape(batch.kernel_shape.unwrap())?;
-        let cert = super::super::lower::assemble(
-            &mut graph,
-            &batch.indices,
-            Some(budget.rows as usize),
-            None,
-        )?;
+        let cert =
+            super::super::lower::assemble(&mut graph, &batch.indices, Some(budget.rows as usize))?;
         let native = src.emit(&batch.indices, u64::MAX)?;
         let expected = vlean_refcheck::check(&native)?;
         let checked = vlean_refcheck::check(&cert)?;
@@ -521,11 +517,11 @@ fn proposals_and_refills_stay_in_one_partition() -> Result<()> {
         assert!(plan.batches.len() >= 2);
         for batch in &plan.batches {
             assert!(graph.same_partition(&batch.indices));
-            let cert = super::super::lower::assemble(&mut graph, &batch.indices, None, None)?;
+            let cert = super::super::lower::assemble(&mut graph, &batch.indices, None)?;
             vlean_refcheck::check(&cert)?;
         }
     }
-    let err = super::super::lower::assemble(&mut graph, &[0, 2], None, None).unwrap_err();
+    let err = super::super::lower::assemble(&mut graph, &[0, 2], None).unwrap_err();
     assert!(err.to_string().contains("across recording partitions"));
     Ok(())
 }

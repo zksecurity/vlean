@@ -18,13 +18,6 @@ pub(super) fn can_retry(reason: &str) -> bool {
         || reason == "resource-limit"
 }
 
-pub(super) enum CutPhase {
-    Search,
-    Glue,
-    Replay,
-    Reload,
-}
-
 pub(super) struct PreparedCut {
     cert: Certificate,
     checked: CheckedBatch,
@@ -33,7 +26,7 @@ pub(super) struct PreparedCut {
 
 impl PreparedCut {
     pub(super) fn record(source: &mut Source, unit: &Unit, limit: Option<u64>) -> Result<Self> {
-        let cert = source.emit_recording(&[unit.index], limit, None)?;
+        let cert = source.emit_recording(&[unit.index], limit)?;
         Self::from_certificate(source, unit, cert)
     }
 
@@ -68,11 +61,9 @@ impl PreparedCut {
         unit: &Unit,
         budget: Budget,
         scratch: Option<&std::path::Path>,
-        phase: impl Fn(CutPhase),
     ) -> Result<Vec<Piece>> {
         // Release recorder scratch before cutting, and the original witness
         // before reconstructing another whole certificate.
-        phase(CutPhase::Search);
         cut::trim_heap();
         let mut spool = scratch.map(cut::PieceSpool::new).transpose()?;
         let mut pieces = if let Some(spool) = &mut spool {
@@ -80,13 +71,11 @@ impl PreparedCut {
                 spool.push(piece)
             })?;
             cut::trim_heap();
-            phase(CutPhase::Reload);
             spool.load()?
         } else {
             cut::split_owned(self.cert, &self.checked, budget, source.costs())?
         };
         cut::trim_heap();
-        phase(CutPhase::Glue);
         let inputs = if let Some(spool) = &spool {
             // Reload the original, digest-checked pieces after replay.
             // Until then the joined witness can own the rule allocations.
@@ -103,7 +92,6 @@ impl PreparedCut {
         };
         let glued = cut::assemble_glued(inputs).wrap_err("reassembling cut declaration")?;
         cut::trim_heap();
-        phase(CutPhase::Replay);
         let replay = vlean_refcheck::check(&glued).wrap_err("replaying reassembled declaration")?;
         drop(glued);
         ensure!(
@@ -114,7 +102,6 @@ impl PreparedCut {
         drop(replay);
         if let Some(mut spool) = spool {
             cut::trim_heap();
-            phase(CutPhase::Reload);
             spool.load()
         } else {
             Ok(pieces)
