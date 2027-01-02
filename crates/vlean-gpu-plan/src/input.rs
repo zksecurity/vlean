@@ -71,7 +71,7 @@ impl<'a> StreamArgs<'a> {
         }))
     }
 
-    /// As [`resolve_export`]. A recording that embeds its export cannot be followed.
+    /// Resolve the export after checking whether `VLEAN_GPU_FOLLOW` requires a separate file.
     pub fn export(&self) -> Result<PathBuf> {
         self.resolve(switch("VLEAN_GPU_FOLLOW")?)
     }

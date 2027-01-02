@@ -3,7 +3,6 @@ use crate::{
     files,
     input::open_export,
     planner::{Inventory, DIRECTORY_LIMIT},
-    resolve_export,
     tree::Accumulator,
     Entry, Layout, Plan,
 };
@@ -110,24 +109,15 @@ fn records(
 /// Write the publication of a proved plan. The final proof is verified under the embedded
 /// keys before the file is created.
 pub fn publish(dir: &Path, export: &Path, output: &Path) -> Result<()> {
-    let (path, records) = prepare(dir, export, output)?;
+    let (path, records) = prepare(dir, export, output, Source::Export)?;
     finish(&path, records, output)
 }
 
-/// As [`publish`], with the export embedded in the recording that was planned. All graphs are
-/// verified again, although only the export is needed here.
+/// Publish from the recording that was planned. The extra graph check catches
+/// mix-ups between different recordings of the same export.
 pub fn publish_recording(dir: &Path, recording: &Path, output: &Path) -> Result<()> {
-    check_absent(output)?;
-    let export = resolve_export(recording, None)?;
-    let plan = Plan::load(dir)?;
-    let checksum = Library::from_file(open_input(recording)?, DIRECTORY_LIMIT)
-        .wrap_err_with(|| format!("open registry {}", recording.display()))?
-        .checksum();
-    ensure!(
-        files::hex(checksum) == plan.registry_sha256,
-        "the plan was made from another registry"
-    );
-    publish(dir, &export, output)
+    let (path, records) = prepare(dir, recording, output, Source::Recording)?;
+    finish(&path, records, output)
 }
 
 /// Resolve the declarations on a host thread while the caller proves the recursive tree.
@@ -141,7 +131,7 @@ pub fn publish_during_recursion(
     let (path, records) = std::thread::scope(|scope| {
         let prepare = std::thread::Builder::new()
             .stack_size(crate::STACK)
-            .spawn_scoped(scope, || prepare(dir, export, output))?;
+            .spawn_scoped(scope, || prepare(dir, export, output, Source::Stream))?;
         let result = recurse();
         let prepared = prepare
             .join()
@@ -227,13 +217,46 @@ fn open(declarations: &mut DeclarationIndex<'_>, entry: &Entry) -> Result<Declar
     declarations.opening(&entry.name, hex(entry.address)?, hex(entry.info)?)
 }
 
-fn prepare(dir: &Path, export: &Path, output: &Path) -> Result<(PathBuf, Vec<Record>)> {
+enum Source {
+    Export,
+    Recording,
+    // The streaming planner has already checked the graphs.
+    Stream,
+}
+
+fn prepare(
+    dir: &Path,
+    export: &Path,
+    output: &Path,
+    source: Source,
+) -> Result<(PathBuf, Vec<Record>)> {
     check_absent(output)?;
     let (plan, layout, path) = load(dir)?;
     let context = || format!("read export {}", export.display());
-    let mut hash = Sha256::new();
-    std::io::copy(&mut open_export(export).wrap_err_with(context)?, &mut hash)?;
-    check_export(&plan, hash.finalize())?;
+    let file = open_input(export).wrap_err_with(context)?;
+    let (mut input, embedded) = vlean_dag::export_reader(file).wrap_err_with(context)?;
+    match source {
+        Source::Recording => {
+            ensure!(embedded, "{} is not a recording", export.display());
+            fs::metadata(&path).wrap_err_with(|| format!("read final proof {}", path.display()))?;
+            let library = Library::from_file(input.into_inner(), DIRECTORY_LIMIT)
+                .wrap_err_with(|| format!("open registry {}", export.display()))?;
+            ensure!(
+                files::hex(library.checksum()) == plan.registry_sha256,
+                "the plan was made from another registry"
+            );
+            check_export(&plan, library.input_sha256())?;
+        }
+        Source::Export | Source::Stream => {
+            ensure!(
+                !embedded || matches!(source, Source::Stream),
+                "use --registry for a recording"
+            );
+            let mut hash = Sha256::new();
+            std::io::copy(&mut input, &mut hash)?;
+            check_export(&plan, hash.finalize())?;
+        }
+    }
     let export = read_export(export)?;
     let mut declarations = DeclarationIndex::new(&export);
     let records = records(&plan, &layout, |entry| open(&mut declarations, entry))?;
@@ -413,7 +436,7 @@ mod tests {
                 let (direct_path, direct) = prepare_early(&dir, &export, &output, &wait, true)?;
                 assert_eq!(direct_path, path);
                 assert_eq!(serde_json::to_vec(&direct)?, serde_json::to_vec(&early)?);
-                let (expected_path, expected) = prepare(&dir, &export, &output)?;
+                let (expected_path, expected) = prepare(&dir, &export, &output, Source::Export)?;
                 assert_eq!(path, expected_path);
                 assert!(early.iter().any(|r| matches!(r, Record::Leaf { .. })));
                 assert_eq!(serde_json::to_vec(&early)?, serde_json::to_vec(&expected)?);
@@ -425,7 +448,7 @@ mod tests {
                     &fs::read(&export)?,
                     File::open(&registry)?,
                 )?;
-                let (_, records) = prepare(&dir, &recording, &output)?;
+                let (_, records) = prepare(&dir, &recording, &output, Source::Stream)?;
                 assert_eq!(
                     serde_json::to_vec(&records)?,
                     serde_json::to_vec(&expected)?

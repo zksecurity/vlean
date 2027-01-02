@@ -594,7 +594,7 @@ fn main() -> ExitCode {
     let (work, shard, recursive, stream) = match parsed {
         Ok(parsed) => parsed,
         Err(error) => {
-            eprintln!("{error}");
+            eprintln!("{error:#}");
             return 2.into();
         }
     };

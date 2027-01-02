@@ -178,8 +178,15 @@ fn publication_checks_the_planned_recording() -> Result<()> {
                 assert!(!out.exists());
                 Ok(())
             };
-            // Every check of the inputs passes, and only the proof is missing.
             refuse(&recording, "read final proof")?;
+            let wrong_flag = [
+                ("--plan", &*dir),
+                ("--export", &*recording),
+                ("--output", &*out),
+            ];
+            assert!(cli("publish", &wrong_flag)?
+                .unwrap()
+                .contains("use --registry"));
             let plan = Plan::load(&dir)?;
             let proof = plan.node_proof(&dir, plan.nodes.len() - 1);
             fs::create_dir_all(proof.parent().unwrap())?;
