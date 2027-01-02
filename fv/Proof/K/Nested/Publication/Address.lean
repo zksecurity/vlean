@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Nested.Publication.Rows
 
 /-! The address of a published slot. It commits to the role and the two
@@ -22,7 +23,7 @@ def AddressOpens (log : Log) (events : List Event) (q : F) (root : Digest) (role
     (address : Digest) : Prop :=
   ∃ interfaces bound : Digest, ((139, q :: interfaces), (1 : F)) ∈ events ∧
     Absorb log zero [[58, 0, 0, 0, 0, 0, 0, 0], root, interfaces] bound ∧
-    Absorb log zero [[54, role, i, j, 0, 0, 0, 0], bound] address
+    Absorb log zero [address![54, role, i, j], bound] address
 
 section Setup
 variable {arena : Nat → Vector F 8}

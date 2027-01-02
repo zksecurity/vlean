@@ -532,7 +532,7 @@ impl Rule<'_> {
         ] {
             let member = slot(&mut self.s, &self.g, id.clone());
             self.eq(member.kind, c(kind));
-            let address = self.s.tagged(
+            let address = self.s.declaration_address(
                 &self.g,
                 tag::ADDR_MEMBER,
                 &[role, i.clone(), position],
@@ -1751,7 +1751,7 @@ pub(crate) fn declaration(
     } else {
         vec![ty]
     };
-    let addr = s.tagged(
+    let addr = s.declaration_address(
         g,
         tag::ADDR_AXIOM + kind,
         std::slice::from_ref(&u),

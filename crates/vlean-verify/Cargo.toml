@@ -22,7 +22,6 @@ serde.workspace = true
 serde_json = { workspace = true, features = ["arbitrary_precision"] }
 openvm-stark-backend.workspace = true
 p3-field.workspace = true
-rustc-hash.workspace = true
 vlean-hash = { path = "../vlean-hash" }
 vlean-circuit = { path = "../vlean-circuit" }
 vlean-join = { path = "../vlean-join" }

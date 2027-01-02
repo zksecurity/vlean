@@ -99,7 +99,11 @@ fn theorem(name: &str) -> Result<Declaration> {
     let name = Hex::from(h::name_str(&h::name_anon(), name)?);
     let body = Hex::from(h::expr_sort(&h::level_zero()));
     Ok([
-        Preimage(tag::ADDR_THM, vec![0], vec![name, body]),
+        Preimage(
+            tag::ADDR_THM,
+            vlean_hash::address_fields(&[0]),
+            vec![name, body],
+        ),
         Preimage(tag::INFO_THM, vec![0], vec![body]),
     ])
 }

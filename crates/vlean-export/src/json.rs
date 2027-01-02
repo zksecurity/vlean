@@ -5,10 +5,21 @@ use serde_json::{value::RawValue, Map, Value};
 use std::fmt;
 
 pub fn parse(text: &str) -> serde_json::Result<Value> {
-    Node(0).parse(text.trim_start_matches([' ', '\t', '\r', '\n']))
+    Node(0, Context::Schema).parse(text.trim_start_matches([' ', '\t', '\r', '\n']))
 }
 
-struct Node(u8);
+// Inspect raw number tokens before serde_json can round a large integer or
+// turn -0 into 0. Only num.i is an unbounded JSON integer in the schema.
+#[derive(Clone, Copy)]
+enum Context {
+    Schema,
+    NumericName,
+    Hints,
+    MData,
+    Ignored,
+}
+
+struct Node(u8, Context);
 
 impl Node {
     fn parse(self, text: &str) -> serde_json::Result<Value> {
@@ -25,8 +36,36 @@ impl Node {
         Ok(value)
     }
 
-    fn child(&self, raw: &RawValue) -> serde_json::Result<Value> {
-        Node(self.0 + 1).parse(raw.get())
+    fn child(&self, key: &str, raw: &RawValue) -> serde_json::Result<Value> {
+        use Context::*;
+        let text = raw.get();
+        let number = matches!(text.as_bytes().first(), Some(b'0'..=b'9' | b'-'));
+        let context = match (self.0, self.1, key) {
+            (0, _, "meta") => Ignored,
+            (0, _, "mdata") => MData,
+            (0, _, "num") => NumericName,
+            (1, MData, "expr") => Schema,
+            (1, MData, _) | (_, Ignored, _) => Ignored,
+            (1, NumericName, "i") => {
+                if !number {
+                    return Err(de::Error::custom("invalid numeric name"));
+                }
+                if !crate::canonical_nat(text) {
+                    return Err(de::Error::custom("invalid natural number"));
+                }
+                return Ok(Value::String(text.to_owned()));
+            }
+            (1, _, "hints") | (_, Hints, _) => Hints,
+            _ => Schema,
+        };
+        if number && !matches!(context, Ignored) && !crate::canonical_nat(text) {
+            return Err(de::Error::custom(if matches!(context, Hints) {
+                "invalid reducibility hint"
+            } else {
+                "invalid natural number"
+            }));
+        }
+        Node(self.0 + 1, context).parse(text)
     }
 }
 
@@ -40,7 +79,7 @@ impl<'de> Visitor<'de> for Node {
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
         let mut values = Vec::new();
         while let Some(raw) = seq.next_element::<&RawValue>()? {
-            values.push(self.child(raw).map_err(de::Error::custom)?);
+            values.push(self.child("", raw).map_err(de::Error::custom)?);
         }
         Ok(Value::Array(values))
     }
@@ -58,7 +97,8 @@ impl<'de> Visitor<'de> for Node {
                 return Err(de::Error::custom("duplicate export field"));
             }
             let raw = map.next_value::<&RawValue>()?;
-            fields.insert(key, self.child(raw).map_err(de::Error::custom)?);
+            let value = self.child(&key, raw).map_err(de::Error::custom)?;
+            fields.insert(key, value);
         }
         Ok(Value::Object(fields))
     }
@@ -81,9 +121,16 @@ mod tests {
                 .contains("reserved export field"));
         }
         let row = r#"{"meta":["$serde_json::private::RawValue",184467440737095516170]}"#;
-        assert_eq!(
-            parse(row).unwrap()["meta"][1].to_string(),
-            "184467440737095516170"
-        );
+        assert!(parse(row).is_ok());
+    }
+
+    #[test]
+    fn inspect_numeric_names_before_json_conversion() {
+        let row = |n: &str| format!(r#"{{"in":1,"num":{{"i":{n},"pre":0}}}}"#);
+        let big = "184467440737095516170".repeat(40);
+        assert_eq!(parse(&row(&big)).unwrap()["num"]["i"], big);
+        for n in ["-0", "0e1", "1.0", "00", r#""0""#] {
+            assert!(parse(&row(n)).is_err(), "{n}");
+        }
     }
 }

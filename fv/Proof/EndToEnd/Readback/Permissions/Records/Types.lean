@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Permissions.Records.Rows
 import Proof.K.History.Installation
 
@@ -25,7 +26,7 @@ variable {key : OracleCircuit} {params : Array F} {log : Log} {ids : Assignment}
 with these coordinates. -/
 private def LocalTo (log : Log) (bound ref addr : J0.Digest) : Prop :=
   ∃ role i j : F, Absorb log J0.zero [[60, role, i, j, 0, 0, 0, 0]] ref ∧
-    Absorb log J0.zero [[54, role, i, j, 0, 0, 0, 0], bound] addr
+    Absorb log J0.zero [address![54, role, i, j], bound] addr
 
 /-- The slot of a reference in the interface of a block with this root. -/
 private noncomputable def slotUnder (log : Log) (ids : Assignment) (bound ref : J0.Digest) : Nat := by
@@ -83,7 +84,7 @@ private theorem reads_of_relative {slots : J0.Digest → Nat → Prop} {slot : J
 private theorem stored_reads (b : Batch key params log) (layout : Layout key)
     (setup : K.History.Setup params log) (checks : PackageChecks key)
     {role i j : F} {info header name type : J0.Digest} {rest : List J0.Digest} {u : Nat} {e : VLean.Expr}
-    (own : Absorb log J0.zero [[54, role, i, j, 0, 0, 0, 0], bound] addr)
+    (own : Absorb log J0.zero [address![54, role, i, j], bound] addr)
     (exposed : Exposes log addr info) (opened : Absorb log J0.zero (header :: name :: type :: rest) info)
     (stored : Stored b ids (ids.slot addr) u e) :
     Reads log (K.Judgment.references log (slotUnder log ids bound)) type e := by
@@ -126,7 +127,7 @@ theorem Commits.signature {members : List (F × Name)} {role : F} {pin : Constan
     (commits : Commits log bound members role addr pin) (b : Batch key params log)
     (layout : Layout key) (setup : K.History.Setup params log) (checks : PackageChecks key)
     {u : Nat} {e : VLean.Expr} (stored : Stored b ids (ids.slot addr) u e) (names : Names)
-    (named : ∀ m ∈ members, ∃ a, Absorb log J0.zero [[54, m.1, 0, 0, 0, 0, 0, 0], bound] a ∧
+    (named : ∀ m ∈ members, ∃ a, Absorb log J0.zero [address![54, m.1, 0, 0], bound] a ∧
       names.constant (ids.slot a) = m.2) :
     u = pin.toConstantVal.levelParams.length ∧
       inputValue names pin.toConstantVal.name u e = pin.toConstantVal.atLps (universeNames u) := by

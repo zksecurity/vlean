@@ -18,9 +18,9 @@ def Seeds (params : Array F) (log : Log) : Prop :=
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 1500000 in
 private theorem sort_layout :
-    SetupData.literals.size = 459 ∧ SetupData.literals[0]? = some EndToEnd.zero ∧
+    SetupData.literals.size = 460 ∧ SetupData.literals[0]? = some EndToEnd.zero ∧
     SetupData.literals[5]? = some #v[17,0,0,0,0,0,0,0] ∧
-    SetupData.steps[4]? = some (0, 5) ∧ SetupData.roots[4]? = some 463 := by
+    SetupData.steps[4]? = some (0, 5) ∧ SetupData.roots[4]? = some 464 := by
   refine ⟨rfl, rfl, rfl, ?_, rfl⟩
   rw [← Array.getElem?_toList, SetupData.steps, Array.toList_flatten]
   rfl

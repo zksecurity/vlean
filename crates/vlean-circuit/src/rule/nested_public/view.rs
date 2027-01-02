@@ -86,7 +86,7 @@ fn block_type_rule(r: &mut Rule<'_>) {
     r.eq(member.u, u.clone());
     let interfaces = r.s.digest("interfaces");
     let bound = crate::interface::bound_root(&mut r.s, &r.g, root, interfaces);
-    let address = r.s.tagged(
+    let address = r.s.declaration_address(
         &r.g,
         tag::ADDR_MEMBER,
         &[c(0), i.clone(), c(0)],

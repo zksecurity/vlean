@@ -1,13 +1,17 @@
 [package]
 name = "vlean-export"
-version.workspace = true
+description = "lean4export reader, intake checks and statement resolver behind vlean-address"
+version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
-publish.workspace = true
+publish = true
 license.workspace = true
+repository = "https://github.com/zksecurity/vlean"
+include = ["src/**/*.rs", "tests/fixtures/*.ndjson", "Cargo.toml", "README.md", "LICENSE", "NOTICE"]
 
 [dependencies]
-vlean-hash = { path = "../vlean-hash" }
+vlean-hash = { path = "../vlean-hash", version = "=0.1.0" }
 eyre.workspace = true
+rustc-hash.workspace = true
 serde.workspace = true
-serde_json = { workspace = true, features = ["arbitrary_precision", "raw_value"] }
+serde_json = { workspace = true, features = ["raw_value"] }

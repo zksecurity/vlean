@@ -11,7 +11,7 @@ set_option autoImplicit false
 namespace VLean.K.Slot.Kind
 open Swirl J0 Expressions ExportCore
 open private cases_of_listed from Proof.K.Slot.Kind.Address
-open private path8721 path8724 path8728 path8732 from Proof.EndToEnd.Readback.Pins.Address
+open private path8722 path8725 path8729 path8733 from Proof.EndToEnd.Readback.Pins.Address
 open private entry_info setup_info from Proof.K.Point.Quotient.Export
 
 variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
@@ -19,7 +19,7 @@ variable {key : OracleCircuit} {params : Array F} {pvs : List (Array F)}
   {a : Air} {r : Frame} {route : Route} {e : Entry} {log : Log} {arena : Nat → Vector F 8}
 
 noncomputable def packageKind (log : Log) (address : Digest) : F :=
-  (if tag log address = 54 then 4 else 7) + ((blocks log address).headD []).getD 1 0
+  (if tag log address = 54 then 4 else 7) + ((blocks log address).headD []).getD 5 0
 
 set_option maxRecDepth 20000 in
 theorem quotient_kind (replay : SetupReplay arena params log) (good : ¬Bad log)
@@ -27,14 +27,14 @@ theorem quotient_kind (replay : SetupReplay arena params log) (good : ¬Bad log)
     packageKind log (paramDigest params (1392 + 32 * i.val)) = ofNat (7 + i.val) := by
   rw [packageKind, quotient_tag replay good, ite_eq_right (by decide)]
   fin_cases i
-  · change 7 + ((blocks log (paramDigest params (16 * 87))).headD []).getD 1 0 = ofNat (7 + 0)
-    rw [root_digest replay (i := 87) (node := 8721) (by rfl), path8721 replay good]; rfl
-  · change 7 + ((blocks log (paramDigest params (16 * 89))).headD []).getD 1 0 = ofNat (7 + 1)
-    rw [root_digest replay (i := 89) (node := 8724) (by rfl), path8724 replay good]; rfl
-  · change 7 + ((blocks log (paramDigest params (16 * 91))).headD []).getD 1 0 = ofNat (7 + 2)
-    rw [root_digest replay (i := 91) (node := 8728) (by rfl), path8728 replay good]; rfl
-  · change 7 + ((blocks log (paramDigest params (16 * 93))).headD []).getD 1 0 = ofNat (7 + 3)
-    rw [root_digest replay (i := 93) (node := 8732) (by rfl), path8732 replay good]; rfl
+  · change 7 + ((blocks log (paramDigest params (16 * 87))).headD []).getD 5 0 = ofNat (7 + 0)
+    rw [root_digest replay (i := 87) (node := 8722) (by rfl), path8722 replay good]; rfl
+  · change 7 + ((blocks log (paramDigest params (16 * 89))).headD []).getD 5 0 = ofNat (7 + 1)
+    rw [root_digest replay (i := 89) (node := 8725) (by rfl), path8725 replay good]; rfl
+  · change 7 + ((blocks log (paramDigest params (16 * 91))).headD []).getD 5 0 = ofNat (7 + 2)
+    rw [root_digest replay (i := 91) (node := 8729) (by rfl), path8729 replay good]; rfl
+  · change 7 + ((blocks log (paramDigest params (16 * 93))).headD []).getD 5 0 = ofNat (7 + 3)
+    rw [root_digest replay (i := 93) (node := 8733) (by rfl), path8733 replay good]; rfl
 
 theorem interface_role (listed : route ∈ routes)
     (grouped : route.air ∈ [212,213,214,242]) :

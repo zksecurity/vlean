@@ -12,12 +12,12 @@ local notation "c" => Swirl.Expr.cur
 local notation "k" => Swirl.Expr.lit
 
 set_option maxRecDepth 20000 in
-private theorem eagerRoot : SetupData.roots[57]? = some 7393 := rfl
+private theorem eagerRoot : SetupData.roots[57]? = some 7394 := rfl
 
 theorem eagerPin_negative {arena : Nat → Vector F 8} {params : Array F} {log : J0.Log}
     (replay : SetupReplay arena params log) (i : Nat) (lt : i < 8) :
     cell params (913 + 2*i) = -cell params (912 + 2*i) := by
-  obtain ⟨pos, neg⟩ := replay.root 57 7393 eagerRoot ⟨i, lt⟩
+  obtain ⟨pos, neg⟩ := replay.root 57 7394 eagerRoot ⟨i, lt⟩
   change params[912 + 2*i]? = _ at pos
   change params[912 + (2*i+1)]? = _ at neg
   rw [show 913 + 2*i = 912 + (2*i+1) by omega]

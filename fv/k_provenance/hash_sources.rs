@@ -2,7 +2,8 @@
 use std::{collections::BTreeMap, sync::OnceLock};
 
 pub use vlean_hash::{
-    from_u32s, role, tag, to_u32s, Digest, F, INLINE, NAT_BASE_BITS, NAT_MAX_WORDS, ZERO,
+    from_u32s, role, tag, to_u32s, Digest, ADDRESS_FIELDS, F, INLINE, NAT_BASE_BITS, NAT_MAX_WORDS,
+    ZERO,
 };
 
 struct Source {

@@ -15,8 +15,8 @@ variable {key : OracleCircuit} {a : Air} {r : Frame} {params : Array F}
 
 set_option maxRecDepth 8192 in
 private theorem typeRoots :
-    SetupData.roots[106]? = some 9657 ∧ SetupData.roots[111]? = some 9668 ∧
-    SetupData.roots[116]? = some 9693 ∧ SetupData.roots[121]? = some 9721 := by
+    SetupData.roots[106]? = some 9658 ∧ SetupData.roots[111]? = some 9669 ∧
+    SetupData.roots[116]? = some 9694 ∧ SetupData.roots[121]? = some 9722 := by
   exact ⟨rfl,rfl,rfl,rfl⟩
 
 attribute [local irreducible] SetupData.literals SetupData.steps SetupData.roots

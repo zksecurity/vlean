@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Slot.CtorPositions.Inventory
 import Proof.K.Address
 import Proof.K.Imports
@@ -30,18 +31,18 @@ structure Owner (log : Log) (traces : List (Option Trace)) (events : List Event)
   privacy : ∃ flag, ((127, [parent, flag]), (1 : F)) ∈ events ∧
     ((127, [kid, flag]), (1 : F)) ∈ events
   opened : ∃ (member : F) (root : Digest), member.val < 2 ^ 28 ∧ root.length = 8 ∧
-    Absorb log zero [[54, 0, member, 0, 0, 0, 0, 0], root] (Address.read traces parent) ∧
-    Absorb log zero [[54, 1, member, j, 0, 0, 0, 0], root] (Address.read traces kid)
+    Absorb log zero [address![54, 0, member, 0], root] (Address.read traces parent) ∧
+    Absorb log zero [address![54, 1, member, j], root] (Address.read traces kid)
   ordinal : j.val < 2 ^ 28
 
 private theorem header_call (compress : UnitCompressLogged log events)
     (live : Active params events ctorOwner r) {role member ordinal : Swirl.Expr} {state : Nat}
     (mem : headerStep role member ordinal state ∈ ctorOwner.reads) :
-    (⟨zero, [54, total params r role, total params r member, total params r ordinal, 0, 0, 0, 0],
+    (⟨zero, address![54, total params r role, total params r member, total params r ordinal],
       L.cols r.cur state 8⟩ : Call) ∈ log := by
   have sent := live.request (bus := 2) mem
-  have event : ((2, zero ++ [54, total params r role, total params r member,
-      total params r ordinal, 0, 0, 0, 0] ++ L.cols r.cur state 8), (1 : F)) ∈ events := by
+  have event : ((2, zero ++ address![54, total params r role, total params r member,
+      total params r ordinal] ++ L.cols r.cur state 8), (1 : F)) ∈ events := by
     simpa only [List.map_append, List.map_replicate, List.map_cons, List.map_nil, List.map_map,
       Function.comp_def, total, zero, L.cols] using sent
   have call := compress _ _ _ (by simp [zero]) (by simp) (by simp) event

@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Point.Binding
 import Proof.TermAdmission.HistoryNames
 
@@ -15,11 +16,11 @@ open private preimages_eq from Proof.K.Point.Opening
 def PackageAddress (log : Log) (address : Digest) : Prop :=
   ∃ h tail, h.head? ∈ [some (54 : F), some 56] ∧ Absorb log zero (h :: tail) address
 
-/-- The second limb identifies the member's role within the package.
+/-- The limb after the scope and version identifies the member's role within the package.
 For a family it distinguishes the former, constructor and recursor. -/
 def PackageMember (log : Log) (refs : References) (i : Nat) (tag role : F) : Prop :=
   ∃ address, i = refs.slot address ∧
-    ∃ tail payload, Absorb log zero ((tag :: role :: tail) :: payload) address
+    ∃ tail payload, Absorb log zero (address![tag, role | tail] :: payload) address
 
 def familyRole (e : Core.Families.Entry) : F :=
   match e.position with

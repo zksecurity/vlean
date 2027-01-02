@@ -133,7 +133,7 @@ For Init, run these commands from the VLean repository root.
     ///
     /// Supply the full initial layout for a conditional claim. Exit 0 on acceptance (conditional with trusted initial declarations), 1 on rejection, 2 for bad invocation or unavailable inputs.
     #[command(
-        after_help = "Example: vlean verify theorem.vclaim --address H --no-axioms",
+        after_help = "Example: vlean verify theorem.vclaim --address ADDR --no-axioms",
         group(ArgGroup::new("axiom_policy").required(true).args(["allow_axiom", "no_axioms", "allow_any_axioms"]))
     )]
     Verify {
@@ -142,11 +142,11 @@ For Init, run these commands from the VLean repository root.
         /// Complete initial publication or list. Required for a nonempty initial root.
         #[arg(long, value_name = "FILE", conflicts_with = "strict_publication")]
         initial: Option<PathBuf>,
-        /// Require a proven address. Repeat for multiple addresses.
-        #[arg(long, value_name = "H", required = true)]
+        /// Require a proven address (64 lowercase hex digits). Repeat for multiple addresses.
+        #[arg(long, value_name = "ADDR", required = true)]
         address: Vec<Hex>,
-        /// Permit this axiom address. Repeat to build an allowlist.
-        #[arg(long, value_name = "H", conflicts_with = "no_axioms")]
+        /// Permit this axiom address (64 lowercase hex digits). Repeat to build an allowlist.
+        #[arg(long, value_name = "ADDR", conflicts_with = "no_axioms")]
         allow_axiom: Vec<Hex>,
         /// Require every opening to have an empty axiom bound.
         #[arg(long)]

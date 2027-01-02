@@ -374,7 +374,7 @@ impl Rule<'_> {
         });
         let address = self
             .s
-            .tagged(&self.g, tag::ADDR_MEMBER, &coordinates, &[root]);
+            .declaration_address(&self.g, tag::ADDR_MEMBER, &coordinates, &[root]);
         self.s.digest_eq(&self.g, &address, &slot.address);
         self.give(
             Bus::Address,

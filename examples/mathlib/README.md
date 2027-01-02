@@ -1,5 +1,7 @@
 # Mathlib
 
+This archived example uses hash v6. Use the CLI from commit `0a94f8e85` with these artifacts.
+
 This [publication](Mathlib.vlean.gz) covers 739,452 declarations from the Lean
 4.36 Mathlib export, including Init and Std. Its proof starts at the empty
 tree. The [RH example](../riemann-hypothesis/) extends this exact tree.

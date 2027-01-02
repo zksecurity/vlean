@@ -203,10 +203,10 @@ theorem LocalPlan.opens {arena : Nat → Vector F 8} (replay : SetupReplay arena
     obtain ⟨seedCase, mem⟩ := cfg
     rcases seedCase with ⟨rfl, count⟩ | ⟨rfl, count⟩
     · rw [count]
-      exact .step (setup_zero replay) (.step (step (seed_negative replay (i := 20) (node := 479)
+      exact .step (setup_zero replay) (.step (step (seed_negative replay (i := 20) (node := 480)
         (by rfl)) mem) (.step last .done))
     · rw [count]
-      exact .step (setup_one replay) (.step (step (seed_negative replay (i := 21) (node := 480)
+      exact .step (setup_one replay) (.step (step (seed_negative replay (i := 21) (node := 481)
         (by rfl)) mem) (.step last .done))
 
 

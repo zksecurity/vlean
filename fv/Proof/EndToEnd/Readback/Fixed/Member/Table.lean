@@ -74,7 +74,7 @@ theorem member_spelled (good : ¬J0.Bad log) (wf : s.WellFormed)
     (built : (memberInfo b addresses m >>= fun info => object 59 m.fields [info]).run s =
       some (i, f)) (h : Logged log ds f) : SpelledItem log m (digestAt ds i) := by
   obtain ⟨info, _, made, emitted⟩ := build_bind_iff.mp built
-  obtain ⟨mid, fits, result⟩ := stamped good emitted h
+  obtain ⟨mid, fits, result⟩ := stamped [] good emitted h
   have named := memberInfo_spelled good wf made mid
   exact ⟨fits, by rw [result]; rfl, by rw [result]; exact named⟩
 
@@ -106,8 +106,8 @@ private theorem table_of_items {items : List J0.Digest} {block : Ref}
   obtain ⟨m, member, name, fits, opened⟩ := paired_at indexed mem
   obtain ⟨⟨r, k, j⟩, _, interfaces, bound, _, _, xs, addr, top, fold, x, hx, at_, _, _, named⟩ := names
   have outer := (blocks_of_absorb good addr).symm.trans opened
-  simp only [List.cons.injEq, and_true] at outer
-  obtain ⟨⟨_, stamp⟩, rfl⟩ := outer
+  simp only [List.cons.injEq, and_true, true_and] at outer
+  obtain ⟨⟨rfl, rfl, rfl⟩, rfl⟩ := outer
   have inner := (blocks_of_absorb good top).symm.trans blockEq
   simp only [List.cons.injEq, and_true] at inner
   obtain ⟨_, _, rfl⟩ := inner
@@ -115,7 +115,7 @@ private theorem table_of_items {items : List J0.Digest} {block : Ref}
   have item : blocks log x.digest = _ := blocks_of_absorb good (fold.opens x hx)
   obtain ⟨m', member', link⟩ := paired_at paired (digests ▸ List.mem_map_of_mem hx)
   have same : m'.stamp = m.stamp := by
-    rw [← link.fields, item, ← stamp, at_]
+    rw [← link.fields, item, at_]
     rfl
   have fields : m'.fields = m.fields :=
     link.fits.symm.trans ((congrArg (fun s : J0.Digest => (s.take 3).map Fin.val) same).trans fits)
@@ -136,7 +136,7 @@ private theorem spelling_items (b : BlockShape) (structureRoot : Ref)
       let interfaceRoot ← object 61 [items.length] items
       let block ← object 58 [] [structureRoot, interfaceRoot]
       (BlockShape.members b).mapM fun m => do
-        let a ← object 54 m.fields [block]
+        let a ← object 54 (addressFields ++ m.fields) [block]
         return (m.cv.name, Member.address m a (BlockShape.projection b m))) := by
   intro s f table log ds good wf built h
   obtain ⟨items, afterItems, makeItems, tail⟩ := build_bind_iff.mp built
@@ -212,7 +212,7 @@ theorem simple_not_member {decl : ConLeche.Declaration} (good : ¬J0.Bad log)
     (h : Logged log ds f) {name : J0.Digest} : ¬Names log (digestAt ds a) name := by
   have finish {tag infoTag n k : Nat} {xs ys : List Ref} {t : Schedule}
       (other : (ofNat tag : F) ≠ 54)
-      (run : (do return (← object tag [n] xs, ← object infoTag [k] ys) : Build _).run t =
+      (run : (do return (← object tag (addressFields ++ [n]) xs, ← object infoTag [k] ys) : Build _).run t =
         some ((a, i), f)) : ¬Names log (digestAt ds a) name := by
     obtain ⟨addr, _, addrRun, tail⟩ := build_bind_iff.mp run
     obtain ⟨info, last, infoRun, done⟩ := build_bind_iff.mp tail
@@ -220,7 +220,7 @@ theorem simple_not_member {decl : ConLeche.Declaration} (good : ¬J0.Bad log)
     obtain ⟨same, rfl⟩ := Prod.mk.inj eq
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
     obtain ⟨prior, _⟩ := h.object infoRun
-    exact no_names good other (logged_scalar addrRun prior).2.2
+    exact no_names good other (logged_address addrRun prior).2.2
   cases decl
   case indDecl => rw [simpleHashes] at built; cases built
   case axiomDecl cv =>
@@ -233,7 +233,7 @@ theorem simple_not_member {decl : ConLeche.Declaration} (good : ¬J0.Bad log)
     obtain ⟨same, rfl⟩ := Prod.mk.inj eq
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
     obtain ⟨addr, afterAddr, addrRun, tail⟩ := build_bind_iff.mp tail
-    have addrBuilt : (object 48 [cv.levelParams.length] [n, t]).run afterType =
+    have addrBuilt : (object 48 (addressFields ++ [cv.levelParams.length]) [n, t]).run afterType =
         some (addr, afterAddr) := build_bind_iff.mpr ⟨_, _, imageRun, addrRun⟩
     exact finish (tag := 48) (by decide) (build_bind_iff.mpr ⟨_, _, addrBuilt, tail⟩)
   case thmDecl =>

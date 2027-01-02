@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Permissions.Names.Schedule
 import Proof.EndToEnd.Readback.Recursors.Link
 import Proof.K.Family.Parent
@@ -76,8 +77,8 @@ private def familyOk (p : Permission) (t c : Name) (u np : F) (x y z b s i m : N
   decide (((table p).lookup t).map (·.digest) = some x) &&
   decide (((table p).lookup c).map (·.digest) = some y) &&
   decide (((table p).lookup (t.str "rec")).map (·.digest) = some z) &&
-  rowOk p x [54, 0, 0, 0, 0, 0, 0, 0] [b] && rowOk p y [54, 1, 0, 0, 0, 0, 0, 0] [b] &&
-  rowOk p z [54, 2, 0, 0, 0, 0, 0, 0] [b] && rowOk p b [58, 0, 0, 0, 0, 0, 0, 0] [s, i] &&
+  rowOk p x address![54, 0, 0, 0] [b] && rowOk p y address![54, 1, 0, 0] [b] &&
+  rowOk p z address![54, 2, 0, 0] [b] && rowOk p b [58, 0, 0, 0, 0, 0, 0, 0] [s, i] &&
   rowOk p s [52, u, np, 1, 0, 0, 0, 0] [m]
 
 private theorem eq_ok : familyOk .propext ConLeche.eqName ConLeche.eqReflName 1 2
@@ -143,8 +144,8 @@ theorem Family.under {bound : J0.Digest} {i : F} (good : ¬J0.Bad log)
 
 /-- The former and constructor openings under one root. -/
 theorem Family.pair (family : Family log a b r) : ∃ bound,
-    J0.Absorb log J0.zero [[54, 0, 0, 0, 0, 0, 0, 0], bound] a ∧
-    J0.Absorb log J0.zero [[54, 1, 0, 0, 0, 0, 0, 0], bound] b := by
+    J0.Absorb log J0.zero [address![54, 0, 0, 0], bound] a ∧
+    J0.Absorb log J0.zero [address![54, 1, 0, 0], bound] b := by
   obtain ⟨bound, type, ctor, _⟩ := family
   exact ⟨bound, type, ctor⟩
 
@@ -159,8 +160,8 @@ theorem Family.link (family : Family log a b r) : Link log a r 0 := by
   exact ⟨bound, 1, 0, 0, width, .inl ⟨by decide, rfl, rfl⟩, type, recursor⟩
 
 theorem Family.plain (good : ¬J0.Bad log) (family : Family log a b r) :
-    ((K.Expressions.blocks log a).headD []).take 2 = [54, 0] ∧
-    ((K.Expressions.blocks log b).headD []).take 2 = [54, 1] := by
+    ((K.Expressions.blocks log a).headD []).take 6 = address![54, 0] ∧
+    ((K.Expressions.blocks log b).headD []).take 6 = address![54, 1] := by
   obtain ⟨_, type, ctor, _⟩ := family
   rw [K.Expressions.blocks_of_absorb good type, K.Expressions.blocks_of_absorb good ctor]
   exact ⟨rfl, rfl⟩

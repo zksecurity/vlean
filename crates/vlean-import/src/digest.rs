@@ -612,7 +612,11 @@ impl<'a> Hasher<'a> {
                         self.computed.openings.push((
                             first,
                             [
-                                Preimage(vh::tag::ADDR_QUOT, vec![kind], vec![package]),
+                                Preimage(
+                                    vh::tag::ADDR_QUOT,
+                                    vh::address_fields(&[kind]),
+                                    vec![package],
+                                ),
                                 Preimage(vh::tag::INFO_QUOT, vec![u], vec![ty]),
                             ],
                         ));
@@ -669,7 +673,11 @@ impl<'a> Hasher<'a> {
                 let bound = inductive::bind_block(block.address, block.interfaces);
                 for (offset, ((_, _, m), info)) in block_members(block.d).zip(captured).enumerate()
                 {
-                    let addr = Preimage(vh::tag::ADDR_MEMBER, vec![m.role, m.i, m.j], vec![bound]);
+                    let addr = Preimage(
+                        vh::tag::ADDR_MEMBER,
+                        vh::address_fields(&[m.role, m.i, m.j]),
+                        vec![bound],
+                    );
                     self.computed
                         .openings
                         .push((first + offset as u32, [addr, info]));

@@ -20,25 +20,25 @@ set_option maxRecDepth 20000
 theorem member_address (replay : SetupReplay arena params log) (i : Fin 4) :
     paramDigest params (memberPin i) = paramDigest params (1712 + 80 * i.val) := by
   fin_cases i
-  · exact (root_digest replay (i := 87) (node := 8721) (by rfl)).trans
-      (root_digest replay (i := 107) (node := 8721) (by rfl)).symm
-  · exact (root_digest replay (i := 89) (node := 8724) (by rfl)).trans
-      (root_digest replay (i := 112) (node := 8724) (by rfl)).symm
-  · exact (root_digest replay (i := 91) (node := 8728) (by rfl)).trans
-      (root_digest replay (i := 117) (node := 8728) (by rfl)).symm
-  · exact (root_digest replay (i := 93) (node := 8732) (by rfl)).trans
-      (root_digest replay (i := 122) (node := 8732) (by rfl)).symm
+  · exact (root_digest replay (i := 87) (node := 8722) (by rfl)).trans
+      (root_digest replay (i := 107) (node := 8722) (by rfl)).symm
+  · exact (root_digest replay (i := 89) (node := 8725) (by rfl)).trans
+      (root_digest replay (i := 112) (node := 8725) (by rfl)).symm
+  · exact (root_digest replay (i := 91) (node := 8729) (by rfl)).trans
+      (root_digest replay (i := 117) (node := 8729) (by rfl)).symm
+  · exact (root_digest replay (i := 93) (node := 8733) (by rfl)).trans
+      (root_digest replay (i := 122) (node := 8733) (by rfl)).symm
 
 private theorem edge (replay : SetupReplay arena params log) (out left right : Nat)
-    (atStep : SetupData.steps[out - 459]? = some (left, right)) (nonliteral : 459 ≤ out) :
+    (atStep : SetupData.steps[out - 460]? = some (left, right)) (nonliteral : 460 ≤ out) :
     (⟨digestOf left, digestOf right, digestOf out⟩ : Call) ∈ log := by
   have logged := replay.step _ _ _ atStep
-  rw [show SetupData.literals.size = 459 by rfl, Nat.add_sub_of_le nonliteral] at logged
+  rw [show SetupData.literals.size = 460 by rfl, Nat.add_sub_of_le nonliteral] at logged
   exact logged
 
 private theorem start (replay : SetupReplay arena params log) (out literal : Nat)
     (value : Vector F 8) (atLiteral : SetupData.literals[literal]? = some value)
-    (atStep : SetupData.steps[out - 459]? = some (0, literal)) (nonliteral : 459 ≤ out) :
+    (atStep : SetupData.steps[out - 460]? = some (0, literal)) (nonliteral : 460 ≤ out) :
     (⟨zero, value.toList, digestOf out⟩ : Call) ∈ log := by
   have logged := edge replay out 0 literal atStep nonliteral
   rw [replay.literal _ _ (by rfl : SetupData.literals[0]? = some #v[0,0,0,0,0,0,0,0]),
@@ -54,113 +54,113 @@ private theorem type_nodes (replay : SetupReplay arena params log) (good : ¬Bad
     (slot : Digest → Nat) (refs : Expressions.References)
     (slotRead : refs.slot = slot) (levelRead : refs.level = LevelHash.readLevel log)
     (levelsRead : refs.levels = LevelHash.readLevels log) :
-    Reads log refs (digestOf 3004) eqType ∧
-    Reads log refs (digestOf 9657) (template (slot (digestOf 3071)) (slot (digestOf 8721)) (slot (digestOf 8724)) .former) ∧
-    Reads log refs (digestOf 9668) (template (slot (digestOf 3071)) (slot (digestOf 8721)) (slot (digestOf 8724)) .ctor) ∧
-    Reads log refs (digestOf 9693) (template (slot (digestOf 3071)) (slot (digestOf 8721)) (slot (digestOf 8724)) .lift) ∧
-    Reads log refs (digestOf 9721) (template (slot (digestOf 3071)) (slot (digestOf 8721)) (slot (digestOf 8724)) .ind) := by
-  have step (out left right : Nat) (atStep : SetupData.steps[out - 459]? = some (left, right))
-      (nonliteral : 459 ≤ out := by decide) := edge replay out left right atStep nonliteral
-  have bvar0 : Reads log refs (digestOf 547) (.bvar 0) :=
-    Reads.bvar (s := 0) good (.step (start replay 547 51 _ rfl (by setup_edge) (by decide)) .done)
-  have bvar1 : Reads log refs (digestOf 564) (.bvar 1) :=
-    Reads.bvar (s := 1) good (.step (start replay 564 56 _ rfl (by setup_edge) (by decide)) .done)
-  have bvar2 : Reads log refs (digestOf 554) (.bvar 2) :=
-    Reads.bvar (s := 2) good (.step (start replay 554 53 _ rfl (by setup_edge) (by decide)) .done)
-  have bvar3 : Reads log refs (digestOf 558) (.bvar 3) :=
-    Reads.bvar (s := 3) good (.step (start replay 558 54 _ rfl (by setup_edge) (by decide)) .done)
-  have bvar4 : Reads log refs (digestOf 771) (.bvar 4) :=
-    Reads.bvar (s := 4) good (.step (start replay 771 82 _ rfl (by setup_edge) (by decide)) .done)
-  have param0 : LevelHash.Reads log (digestOf 543) (.param 0) :=
-    .param (i := 0) good (.step (start replay 543 50 _ rfl (by setup_edge) (by decide)) .done)
-  have param1 : LevelHash.Reads log (digestOf 751) (.param 1) :=
-    .param (i := 1) good (.step (start replay 751 81 _ rfl (by setup_edge) (by decide)) .done)
-  have zeroLevel : LevelHash.Reads log (digestOf 459) .zero :=
-    .zero good (.step (start replay 459 1 _ rfl (by setup_edge) (by decide)) .done)
-  have sortHeader := start replay 463 5 _ rfl (by setup_edge) (by decide)
+    Reads log refs (digestOf 3005) eqType ∧
+    Reads log refs (digestOf 9658) (template (slot (digestOf 3072)) (slot (digestOf 8722)) (slot (digestOf 8725)) .former) ∧
+    Reads log refs (digestOf 9669) (template (slot (digestOf 3072)) (slot (digestOf 8722)) (slot (digestOf 8725)) .ctor) ∧
+    Reads log refs (digestOf 9694) (template (slot (digestOf 3072)) (slot (digestOf 8722)) (slot (digestOf 8725)) .lift) ∧
+    Reads log refs (digestOf 9722) (template (slot (digestOf 3072)) (slot (digestOf 8722)) (slot (digestOf 8725)) .ind) := by
+  have step (out left right : Nat) (atStep : SetupData.steps[out - 460]? = some (left, right))
+      (nonliteral : 460 ≤ out := by decide) := edge replay out left right atStep nonliteral
+  have bvar0 : Reads log refs (digestOf 548) (.bvar 0) :=
+    Reads.bvar (s := 0) good (.step (start replay 548 51 _ rfl (by setup_edge) (by decide)) .done)
+  have bvar1 : Reads log refs (digestOf 565) (.bvar 1) :=
+    Reads.bvar (s := 1) good (.step (start replay 565 56 _ rfl (by setup_edge) (by decide)) .done)
+  have bvar2 : Reads log refs (digestOf 555) (.bvar 2) :=
+    Reads.bvar (s := 2) good (.step (start replay 555 53 _ rfl (by setup_edge) (by decide)) .done)
+  have bvar3 : Reads log refs (digestOf 559) (.bvar 3) :=
+    Reads.bvar (s := 3) good (.step (start replay 559 54 _ rfl (by setup_edge) (by decide)) .done)
+  have bvar4 : Reads log refs (digestOf 772) (.bvar 4) :=
+    Reads.bvar (s := 4) good (.step (start replay 772 82 _ rfl (by setup_edge) (by decide)) .done)
+  have param0 : LevelHash.Reads log (digestOf 544) (.param 0) :=
+    .param (i := 0) good (.step (start replay 544 50 _ rfl (by setup_edge) (by decide)) .done)
+  have param1 : LevelHash.Reads log (digestOf 752) (.param 1) :=
+    .param (i := 1) good (.step (start replay 752 81 _ rfl (by setup_edge) (by decide)) .done)
+  have zeroLevel : LevelHash.Reads log (digestOf 460) .zero :=
+    .zero good (.step (start replay 460 1 _ rfl (by setup_edge) (by decide)) .done)
+  have sortHeader := start replay 464 5 _ rfl (by setup_edge) (by decide)
   have sortOf {u sort : Nat} {level : VLean.Level}
-      (call : (⟨digestOf 463, digestOf u, digestOf sort⟩ : Call) ∈ log)
+      (call : (⟨digestOf 464, digestOf u, digestOf sort⟩ : Call) ∈ log)
       (read : LevelHash.Reads log (digestOf u) level) : Reads log refs (digestOf sort) (.sort level) := by
     have result := Reads.sort (refs := refs) good (.step sortHeader (.step call .done))
     rwa [levelRead, read.eq] at result
-  have carrier := sortOf (step 544 463 543 (by setup_edge)) param0
-  have target := sortOf (step 1809 463 751 (by setup_edge)) param1
-  have propSort := sortOf (step 936 463 459 (by setup_edge)) zeroLevel
-  have singletonHeader := start replay 592 58 _ rfl (by setup_edge) (by decide)
+  have carrier := sortOf (step 545 464 544 (by setup_edge)) param0
+  have target := sortOf (step 1810 464 752 (by setup_edge)) param1
+  have propSort := sortOf (step 937 464 460 (by setup_edge)) zeroLevel
+  have singletonHeader := start replay 593 58 _ rfl (by setup_edge) (by decide)
   have singleton := LevelHash.ListOpening.nil (total := 1) singletonHeader
-  have levels0 := (singleton.snoc param0 (step 593 592 543 (by setup_edge))).eq good
-  have levels1 := (singleton.snoc param1 (step 755 592 751 (by setup_edge))).eq good
-  have constHeader := start replay 464 6 _ rfl (by setup_edge) (by decide)
+  have levels0 := (singleton.snoc param0 (step 594 593 544 (by setup_edge))).eq good
+  have levels1 := (singleton.snoc param1 (step 756 593 752 (by setup_edge))).eq good
+  have constHeader := start replay 465 6 _ rfl (by setup_edge) (by decide)
   have readConst {address levels intermediate result : Nat}
-      (first : (⟨digestOf 464, digestOf address, digestOf intermediate⟩ : Call) ∈ log)
+      (first : (⟨digestOf 465, digestOf address, digestOf intermediate⟩ : Call) ∈ log)
       (last : (⟨digestOf intermediate, digestOf levels, digestOf result⟩ : Call) ∈ log) :
       Reads log refs (digestOf result) (.const (slot (digestOf address)) (LevelHash.readLevels log (digestOf levels))) := by
     rw [← slotRead, ← levelsRead]
     exact .const good (.step constHeader (.step first (.step last .done)))
-  have quotConst := readConst (step 8738 464 8721 (by setup_edge)) (step 8739 8738 593 (by setup_edge))
-  have mkConst := readConst (step 8746 464 8724 (by setup_edge)) (step 8747 8746 593 (by setup_edge))
-  have eqConst := readConst (step 3072 464 3071 (by setup_edge)) (step 9676 3072 755 (by setup_edge))
+  have quotConst := readConst (step 8739 465 8722 (by setup_edge)) (step 8740 8739 594 (by setup_edge))
+  have mkConst := readConst (step 8747 465 8725 (by setup_edge)) (step 8748 8747 594 (by setup_edge))
+  have eqConst := readConst (step 3073 465 3072 (by setup_edge)) (step 9677 3073 756 (by setup_edge))
   rw [levels0] at quotConst mkConst
   rw [levels1] at eqConst
-  have piHeader := start replay 467 9 _ rfl (by setup_edge) (by decide)
-  have appHeader := start replay 465 7 _ rfl (by setup_edge) (by decide)
+  have piHeader := start replay 468 9 _ rfl (by setup_edge) (by decide)
+  have appHeader := start replay 466 7 _ rfl (by setup_edge) (by decide)
   have readPi {x y m result : Nat} {a b : VLean.Expr}
-      (first : (⟨digestOf 467, digestOf x, digestOf m⟩ : Call) ∈ log)
+      (first : (⟨digestOf 468, digestOf x, digestOf m⟩ : Call) ∈ log)
       (last : (⟨digestOf m, digestOf y, digestOf result⟩ : Call) ∈ log)
       (domain : Reads log refs (digestOf x) a) (body : Reads log refs (digestOf y) b) :
       Reads log refs (digestOf result) (.pi a b) :=
     .pi good (.step piHeader (.step first (.step last .done))) domain body
   have readApp {x y m result : Nat} {a b : VLean.Expr}
-      (first : (⟨digestOf 465, digestOf x, digestOf m⟩ : Call) ∈ log)
+      (first : (⟨digestOf 466, digestOf x, digestOf m⟩ : Call) ∈ log)
       (last : (⟨digestOf m, digestOf y, digestOf result⟩ : Call) ∈ log)
       (fn : Reads log refs (digestOf x) a) (arg : Reads log refs (digestOf y) b) :
       Reads log refs (digestOf result) (.app a b) :=
     .app good (.step appHeader (.step first (.step last .done))) fn arg
-  have read937 := readPi (step 935 467 564 (by setup_edge)) (step 937 935 936 (by setup_edge)) bvar1 propSort
-  have relation := readPi (step 713 467 547 (by setup_edge)) (step 938 713 937 (by setup_edge)) bvar0 read937
-  have eqTypeRead := readPi (step 1260 467 544 (by setup_edge)) (step 3004 1260 938 (by setup_edge)) carrier relation
-  have read9656 := readPi (step 939 467 938 (by setup_edge)) (step 9656 939 544 (by setup_edge)) relation carrier
-  have formerType := readPi (step 1260 467 544 (by setup_edge)) (step 9657 1260 9656 (by setup_edge)) carrier read9656
-  have read9663 := readApp (step 8740 465 8739 (by setup_edge)) (step 9663 8740 554 (by setup_edge)) quotConst bvar2
-  have ctorResult := readApp (step 9664 465 9663 (by setup_edge)) (step 9665 9664 564 (by setup_edge)) read9663 bvar1
-  have read9666 := readPi (step 935 467 564 (by setup_edge)) (step 9666 935 9665 (by setup_edge)) bvar1 ctorResult
-  have read9667 := readPi (step 939 467 938 (by setup_edge)) (step 9667 939 9666 (by setup_edge)) relation read9666
-  have ctorType := readPi (step 1260 467 544 (by setup_edge)) (step 9668 1260 9667 (by setup_edge)) carrier read9667
-  have eliminatorFunction := readPi (step 767 467 554 (by setup_edge)) (step 9673 767 564 (by setup_edge)) bvar2 bvar1
-  have read1123 := readApp (step 772 465 771 (by setup_edge)) (step 1123 772 564 (by setup_edge)) bvar4 bvar1
-  have read1125 := readApp (step 1124 465 1123 (by setup_edge)) (step 1125 1124 547 (by setup_edge)) read1123 bvar0
-  have read9678 := readApp (step 9677 465 9676 (by setup_edge)) (step 9678 9677 771 (by setup_edge)) eqConst bvar4
-  have read2165 := readApp (step 559 465 558 (by setup_edge)) (step 2165 559 554 (by setup_edge)) bvar3 bvar2
-  have read9680 := readApp (step 9679 465 9678 (by setup_edge)) (step 9680 9679 2165 (by setup_edge)) read9678 read2165
-  have read1102 := readApp (step 559 465 558 (by setup_edge)) (step 1102 559 564 (by setup_edge)) bvar3 bvar1
-  have read9682 := readApp (step 9681 465 9680 (by setup_edge)) (step 9682 9681 1102 (by setup_edge)) read9680 read1102
-  have read9683 := readPi (step 9675 467 1125 (by setup_edge)) (step 9683 9675 9682 (by setup_edge)) read1125 read9682
-  have read9684 := readPi (step 1384 467 771 (by setup_edge)) (step 9684 1384 9683 (by setup_edge)) bvar4 read9683
-  have respectfulness := readPi (step 967 467 558 (by setup_edge)) (step 9685 967 9684 (by setup_edge)) bvar3 read9684
-  have read8741 := readApp (step 8740 465 8739 (by setup_edge)) (step 8741 8740 771 (by setup_edge)) quotConst bvar4
-  have read8743 := readApp (step 8742 465 8741 (by setup_edge)) (step 8743 8742 558 (by setup_edge)) read8741 bvar3
-  have liftMajor := readPi (step 9687 467 8743 (by setup_edge)) (step 9688 9687 558 (by setup_edge)) read8743 bvar3
-  have read9689 := readPi (step 9686 467 9685 (by setup_edge)) (step 9689 9686 9688 (by setup_edge)) respectfulness liftMajor
-  have read9690 := readPi (step 9674 467 9673 (by setup_edge)) (step 9690 9674 9689 (by setup_edge)) eliminatorFunction read9689
-  have read9691 := readPi (step 1810 467 1809 (by setup_edge)) (step 9691 1810 9690 (by setup_edge)) target read9690
-  have read9692 := readPi (step 939 467 938 (by setup_edge)) (step 9692 939 9691 (by setup_edge)) relation read9691
-  have liftType := readPi (step 1260 467 544 (by setup_edge)) (step 9693 1260 9692 (by setup_edge)) carrier read9692
-  have quotAtCarrier := readApp (step 8740 465 8739 (by setup_edge)) (step 9699 8740 564 (by setup_edge)) quotConst bvar1
-  have read9701 := readApp (step 9700 465 9699 (by setup_edge)) (step 9701 9700 547 (by setup_edge)) quotAtCarrier bvar0
-  have indMotive := readPi (step 9702 467 9701 (by setup_edge)) (step 9703 9702 936 (by setup_edge)) read9701 propSort
-  have read9705 := readApp (step 8748 465 8747 (by setup_edge)) (step 9705 8748 558 (by setup_edge)) mkConst bvar3
-  have read9707 := readApp (step 9706 465 9705 (by setup_edge)) (step 9707 9706 554 (by setup_edge)) read9705 bvar2
-  have mkRepresentative := readApp (step 9708 465 9707 (by setup_edge)) (step 9709 9708 547 (by setup_edge)) read9707 bvar0
-  have read9710 := readApp (step 587 465 564 (by setup_edge)) (step 9710 587 9709 (by setup_edge)) bvar1 mkRepresentative
-  have indMinor := readPi (step 767 467 554 (by setup_edge)) (step 9711 767 9710 (by setup_edge)) bvar2 read9710
-  have read9713 := readApp (step 8740 465 8739 (by setup_edge)) (step 9713 8740 558 (by setup_edge)) quotConst bvar3
-  have read9715 := readApp (step 9714 465 9713 (by setup_edge)) (step 9715 9714 554 (by setup_edge)) read9713 bvar2
-  have read556 := readApp (step 555 465 554 (by setup_edge)) (step 556 555 547 (by setup_edge)) bvar2 bvar0
-  have indMajor := readPi (step 9716 467 9715 (by setup_edge)) (step 9717 9716 556 (by setup_edge)) read9715 read556
-  have read9718 := readPi (step 9712 467 9711 (by setup_edge)) (step 9718 9712 9717 (by setup_edge)) indMinor indMajor
-  have read9719 := readPi (step 9704 467 9703 (by setup_edge)) (step 9719 9704 9718 (by setup_edge)) indMotive read9718
-  have read9720 := readPi (step 939 467 938 (by setup_edge)) (step 9720 939 9719 (by setup_edge)) relation read9719
-  have indType := readPi (step 1260 467 544 (by setup_edge)) (step 9721 1260 9720 (by setup_edge)) carrier read9720
+  have read938 := readPi (step 936 468 565 (by setup_edge)) (step 938 936 937 (by setup_edge)) bvar1 propSort
+  have relation := readPi (step 714 468 548 (by setup_edge)) (step 939 714 938 (by setup_edge)) bvar0 read938
+  have eqTypeRead := readPi (step 1261 468 545 (by setup_edge)) (step 3005 1261 939 (by setup_edge)) carrier relation
+  have read9657 := readPi (step 940 468 939 (by setup_edge)) (step 9657 940 545 (by setup_edge)) relation carrier
+  have formerType := readPi (step 1261 468 545 (by setup_edge)) (step 9658 1261 9657 (by setup_edge)) carrier read9657
+  have read9664 := readApp (step 8741 466 8740 (by setup_edge)) (step 9664 8741 555 (by setup_edge)) quotConst bvar2
+  have ctorResult := readApp (step 9665 466 9664 (by setup_edge)) (step 9666 9665 565 (by setup_edge)) read9664 bvar1
+  have read9667 := readPi (step 936 468 565 (by setup_edge)) (step 9667 936 9666 (by setup_edge)) bvar1 ctorResult
+  have read9668 := readPi (step 940 468 939 (by setup_edge)) (step 9668 940 9667 (by setup_edge)) relation read9667
+  have ctorType := readPi (step 1261 468 545 (by setup_edge)) (step 9669 1261 9668 (by setup_edge)) carrier read9668
+  have eliminatorFunction := readPi (step 768 468 555 (by setup_edge)) (step 9674 768 565 (by setup_edge)) bvar2 bvar1
+  have read1124 := readApp (step 773 466 772 (by setup_edge)) (step 1124 773 565 (by setup_edge)) bvar4 bvar1
+  have read1126 := readApp (step 1125 466 1124 (by setup_edge)) (step 1126 1125 548 (by setup_edge)) read1124 bvar0
+  have read9679 := readApp (step 9678 466 9677 (by setup_edge)) (step 9679 9678 772 (by setup_edge)) eqConst bvar4
+  have read2166 := readApp (step 560 466 559 (by setup_edge)) (step 2166 560 555 (by setup_edge)) bvar3 bvar2
+  have read9681 := readApp (step 9680 466 9679 (by setup_edge)) (step 9681 9680 2166 (by setup_edge)) read9679 read2166
+  have read1103 := readApp (step 560 466 559 (by setup_edge)) (step 1103 560 565 (by setup_edge)) bvar3 bvar1
+  have read9683 := readApp (step 9682 466 9681 (by setup_edge)) (step 9683 9682 1103 (by setup_edge)) read9681 read1103
+  have read9684 := readPi (step 9676 468 1126 (by setup_edge)) (step 9684 9676 9683 (by setup_edge)) read1126 read9683
+  have read9685 := readPi (step 1385 468 772 (by setup_edge)) (step 9685 1385 9684 (by setup_edge)) bvar4 read9684
+  have respectfulness := readPi (step 968 468 559 (by setup_edge)) (step 9686 968 9685 (by setup_edge)) bvar3 read9685
+  have read8742 := readApp (step 8741 466 8740 (by setup_edge)) (step 8742 8741 772 (by setup_edge)) quotConst bvar4
+  have read8744 := readApp (step 8743 466 8742 (by setup_edge)) (step 8744 8743 559 (by setup_edge)) read8742 bvar3
+  have liftMajor := readPi (step 9688 468 8744 (by setup_edge)) (step 9689 9688 559 (by setup_edge)) read8744 bvar3
+  have read9690 := readPi (step 9687 468 9686 (by setup_edge)) (step 9690 9687 9689 (by setup_edge)) respectfulness liftMajor
+  have read9691 := readPi (step 9675 468 9674 (by setup_edge)) (step 9691 9675 9690 (by setup_edge)) eliminatorFunction read9690
+  have read9692 := readPi (step 1811 468 1810 (by setup_edge)) (step 9692 1811 9691 (by setup_edge)) target read9691
+  have read9693 := readPi (step 940 468 939 (by setup_edge)) (step 9693 940 9692 (by setup_edge)) relation read9692
+  have liftType := readPi (step 1261 468 545 (by setup_edge)) (step 9694 1261 9693 (by setup_edge)) carrier read9693
+  have quotAtCarrier := readApp (step 8741 466 8740 (by setup_edge)) (step 9700 8741 565 (by setup_edge)) quotConst bvar1
+  have read9702 := readApp (step 9701 466 9700 (by setup_edge)) (step 9702 9701 548 (by setup_edge)) quotAtCarrier bvar0
+  have indMotive := readPi (step 9703 468 9702 (by setup_edge)) (step 9704 9703 937 (by setup_edge)) read9702 propSort
+  have read9706 := readApp (step 8749 466 8748 (by setup_edge)) (step 9706 8749 559 (by setup_edge)) mkConst bvar3
+  have read9708 := readApp (step 9707 466 9706 (by setup_edge)) (step 9708 9707 555 (by setup_edge)) read9706 bvar2
+  have mkRepresentative := readApp (step 9709 466 9708 (by setup_edge)) (step 9710 9709 548 (by setup_edge)) read9708 bvar0
+  have read9711 := readApp (step 588 466 565 (by setup_edge)) (step 9711 588 9710 (by setup_edge)) bvar1 mkRepresentative
+  have indMinor := readPi (step 768 468 555 (by setup_edge)) (step 9712 768 9711 (by setup_edge)) bvar2 read9711
+  have read9714 := readApp (step 8741 466 8740 (by setup_edge)) (step 9714 8741 559 (by setup_edge)) quotConst bvar3
+  have read9716 := readApp (step 9715 466 9714 (by setup_edge)) (step 9716 9715 555 (by setup_edge)) read9714 bvar2
+  have read557 := readApp (step 556 466 555 (by setup_edge)) (step 557 556 548 (by setup_edge)) bvar2 bvar0
+  have indMajor := readPi (step 9717 468 9716 (by setup_edge)) (step 9718 9717 557 (by setup_edge)) read9716 read557
+  have read9719 := readPi (step 9713 468 9712 (by setup_edge)) (step 9719 9713 9718 (by setup_edge)) indMinor indMajor
+  have read9720 := readPi (step 9705 468 9704 (by setup_edge)) (step 9720 9705 9719 (by setup_edge)) indMotive read9719
+  have read9721 := readPi (step 940 468 939 (by setup_edge)) (step 9721 940 9720 (by setup_edge)) relation read9720
+  have indType := readPi (step 1261 468 545 (by setup_edge)) (step 9722 1261 9721 (by setup_edge)) carrier read9721
 
   exact ⟨eqTypeRead, formerType, ctorType, liftType, indType⟩
 
@@ -174,18 +174,18 @@ theorem pinned_types (replay : SetupReplay arena params log) (good : ¬Bad log)
       (template (refs.slot (paramDigest params eqPin)) (refs.slot (paramDigest params formerPin))
         (refs.slot (paramDigest params Judgment.Quotient.mkPin)) (part i)) := by
   obtain ⟨eqType, former, ctor, lift, ind⟩ := type_nodes replay good refs.slot refs rfl levelRead levelsRead
-  have eqAddress := root_digest replay (i := 55) (node := 3071) (by rfl)
-  have formerAddress := root_digest replay (i := 87) (node := 8721) (by rfl)
-  have mkAddress := root_digest replay (i := 89) (node := 8724) (by rfl)
-  have eqTypeRoot := root_digest replay (i := 104) (node := 3004) (by rfl)
+  have eqAddress := root_digest replay (i := 55) (node := 3072) (by rfl)
+  have formerAddress := root_digest replay (i := 87) (node := 8722) (by rfl)
+  have mkAddress := root_digest replay (i := 89) (node := 8725) (by rfl)
+  have eqTypeRoot := root_digest replay (i := 104) (node := 3005) (by rfl)
   refine ⟨eqTypeRoot.symm ▸ eqType, ?_⟩
   change Reads log refs _ (template (refs.slot (paramDigest params (16 * 55)))
     (refs.slot (paramDigest params (16 * 87))) (refs.slot (paramDigest params (16 * 89))) _)
   rw [eqAddress, formerAddress, mkAddress]
   fin_cases i
-  · exact (root_digest replay (i := 106) (node := 9657) (by rfl)).symm ▸ former
-  · exact (root_digest replay (i := 111) (node := 9668) (by rfl)).symm ▸ ctor
-  · exact (root_digest replay (i := 116) (node := 9693) (by rfl)).symm ▸ lift
-  · exact (root_digest replay (i := 121) (node := 9721) (by rfl)).symm ▸ ind
+  · exact (root_digest replay (i := 106) (node := 9658) (by rfl)).symm ▸ former
+  · exact (root_digest replay (i := 111) (node := 9669) (by rfl)).symm ▸ ctor
+  · exact (root_digest replay (i := 116) (node := 9694) (by rfl)).symm ▸ lift
+  · exact (root_digest replay (i := 121) (node := 9722) (by rfl)).symm ▸ ind
 
 end VLean.K.Point.Quotient

@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.ExportCore.Inventory
 
 set_option autoImplicit false
@@ -31,7 +32,7 @@ def addressHeader : Nat → Nat → Option AddressHeader
   | _, _ => none
 
 def headerWords (role member ordinal : Swirl.Expr) : List Swirl.Expr :=
-  [.lit 54, role, member, ordinal, .lit 0, .lit 0, .lit 0, .lit 0]
+  addressExpr![.lit 54, role, member, ordinal]
 
 def headerInteraction (gate address : Nat) (role member ordinal : Swirl.Expr) :
     Interaction :=

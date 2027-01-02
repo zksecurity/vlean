@@ -173,7 +173,7 @@ const BINARY_RESULT_RULES: [&str; 18] = [
     "red-nat-shift-right-zero",
 ];
 
-fn binary_literal_certificate() -> Certificate {
+pub(super) fn binary_literal_certificate() -> Certificate {
     emit(
         NAT_ARITHMETIC,
         &[

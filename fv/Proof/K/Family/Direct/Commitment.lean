@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Family.Direct.Shape
 import Proof.K.GroupedExport.Opening
 import Proof.K.Point.History
@@ -33,10 +34,10 @@ structure Header (params : Array F) (log : Log) (slot : Nat) (words : Digest) : 
 
 private theorem header_of {slot : Nat} {words : Vector F 8} (replay : SetupReplay arena params log)
     (zeroLit : SetupData.literals[0]? = some (#v[0, 0, 0, 0, 0, 0, 0, 0] : Vector F 8))
-    (size : SetupData.literals.size = 459)
+    (size : SetupData.literals.size = 460)
     (lit : SetupData.literals[slot + 1]? = some words)
     (edge : SetupData.steps[slot]? = some (0, slot + 1))
-    (root : SetupData.roots[slot]? = some (459 + slot)) : Header params log slot words.toList := by
+    (root : SetupData.roots[slot]? = some (460 + slot)) : Header params log slot words.toList := by
   constructor
   · have call := replay.step _ _ _ edge
     rw [size, replay.literal _ _ zeroLit, replay.literal _ _ lit, ← root_digest replay root] at call
@@ -48,17 +49,17 @@ private theorem header_of {slot : Nat} {words : Vector F 8} (replay : SetupRepla
 /-- The setup headers used here: the string `rec` and the two addresses. -/
 structure Headers (params : Array F) (log : Log) : Prop where
   recName : Header params log 12 [33, 3, 114, 101, 99, 0, 0, 0]
-  former : Header params log 14 [54, 0, 0, 0, 0, 0, 0, 0]
-  recursor : Header params log 15 [54, 2, 0, 0, 0, 0, 0, 0]
+  former : Header params log 14 address![54, 0, 0, 0]
+  recursor : Header params log 15 address![54, 2, 0, 0]
 
 set_option maxRecDepth 20000 in
 theorem headers_of_replay (replay : SetupReplay arena params log) : Headers params log := by
   constructor
   · exact header_of (words := #v[33, 3, 114, 101, 99, 0, 0, 0]) replay rfl rfl rfl
       (by rw [← Array.getElem?_toList, SetupData.steps, Array.toList_flatten]; rfl) rfl
-  · exact header_of (words := #v[54, 0, 0, 0, 0, 0, 0, 0]) replay rfl rfl rfl
+  · exact header_of (words := #address![54, 0, 0, 0]) replay rfl rfl rfl
       (by rw [← Array.getElem?_toList, SetupData.steps, Array.toList_flatten]; rfl) rfl
-  · exact header_of (words := #v[54, 2, 0, 0, 0, 0, 0, 0]) replay rfl rfl rfl
+  · exact header_of (words := #address![54, 2, 0, 0]) replay rfl rfl rfl
       (by rw [← Array.getElem?_toList, SetupData.steps, Array.toList_flatten]; rfl) rfl
 
 /-- A counted compression from a setup header opens its result. -/
@@ -88,8 +89,8 @@ theorem open_setup {count : Swirl.Expr} {slot out : Nat} {right : List Swirl.Exp
 and the roles in both addresses. -/
 structure Commitment (log : Log) (r : Frame) : Prop where
   name : Absorb log zero [[33, 3, 114, 101, 99, 0, 0, 0], rowDigest r 16] (rowDigest r 56)
-  former : ∃ payload, Absorb log zero [[54, 0, 0, 0, 0, 0, 0, 0], payload] (rowDigest r 24)
-  recursor : ∃ payload, Absorb log zero [[54, 2, 0, 0, 0, 0, 0, 0], payload] (rowDigest r 64)
+  former : ∃ payload, Absorb log zero [address![54, 0, 0, 0], payload] (rowDigest r 24)
+  recursor : ∃ payload, Absorb log zero [address![54, 2, 0, 0], payload] (rowDigest r 64)
 
 theorem commitment_of_active (replay : SetupReplay arena params log)
     (compress : UnitCompressLogged log events) (h : Active params events (rule t) r) :
@@ -129,15 +130,15 @@ structure Item.Read (events : List Event) (log : Log) (x : Item) : Prop where
 /-- The items of the block, in the order of its entries. The header of a
 constructor has its ordinal. -/
 def items (r : Frame) (cs : List Record) : List Item :=
-  ⟨cell r.cur 8, rowDigest r 16, rowDigest r 24, [54, 0, 0, 0, 0, 0, 0, 0]⟩ ::
-    cs.zipIdx.map (fun x => ⟨x.1.id, x.1.name, x.1.address, [54, 1, 0, Fin.ofNat _ x.2, 0, 0, 0, 0]⟩) ++
-    [⟨cell r.cur 48, rowDigest r 56, rowDigest r 64, [54, 2, 0, 0, 0, 0, 0, 0]⟩]
+  ⟨cell r.cur 8, rowDigest r 16, rowDigest r 24, address![54, 0, 0, 0]⟩ ::
+    cs.zipIdx.map (fun x => ⟨x.1.id, x.1.name, x.1.address, address![54, 1, 0, Fin.ofNat _ x.2]⟩) ++
+    [⟨cell r.cur 48, rowDigest r 56, rowDigest r 64, address![54, 2, 0, 0]⟩]
 
 /-- Distinct ordinals below the modulus give distinct headers. -/
 theorem headers_nodup {cs : List Record} (small : cs.length < 2 ^ 28) :
     ((items r cs).map (·.header)).Nodup := by
   have ctors : ((cs.zipIdx.map fun x => (Item.mk x.1.id x.1.name x.1.address
-      [54, 1, 0, Fin.ofNat _ x.2, 0, 0, 0, 0])).map (·.header)).Nodup := by
+      address![54, 1, 0, Fin.ofNat _ x.2])).map (·.header)).Nodup := by
     have ordinals : (cs.zipIdx.map Prod.snd).Nodup := by
       rw [List.zipIdx_map_snd]
       exact List.nodup_range'
@@ -155,7 +156,7 @@ theorem headers_nodup {cs : List Record} (small : cs.length < 2 ^ 28) :
     rw [Prod.mk.injEq]
     exact ⟨hx.2.trans hy.2.symm, rfl⟩
   have apart : ∀ h ∈ (cs.zipIdx.map fun x => (Item.mk x.1.id x.1.name x.1.address
-      [54, 1, 0, Fin.ofNat _ x.2, 0, 0, 0, 0])).map (·.header), h.getD 1 0 = 1 := by
+      address![54, 1, 0, Fin.ofNat _ x.2])).map (·.header), h.getD 5 0 = 1 := by
     intro h mem
     simp only [List.map_map, List.mem_map, Function.comp_apply] at mem
     obtain ⟨x, _, rfl⟩ := mem

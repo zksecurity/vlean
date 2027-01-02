@@ -31,23 +31,23 @@ private theorem staticInfo_ne {log : Log} {info t : Digest} {arity : Nat}
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 1500000 in
 private theorem staticLayout :
-    SetupData.literals.size = 459 ∧
+    SetupData.literals.size = 460 ∧
     SetupData.literals[0]? = some EndToEnd.zero ∧
     SetupData.literals[20]? = some (theoremHeader 73 0) ∧
-    SetupData.literals[457]? = some (theoremHeader 72 1) ∧
-    SetupData.literals[458]? = some (theoremHeader 72 2) ∧
+    SetupData.literals[458]? = some (theoremHeader 72 1) ∧
+    SetupData.literals[459]? = some (theoremHeader 72 2) ∧
     SetupData.steps[19]? = some (0, 20) ∧
-    SetupData.steps[9199]? = some (0, 457) ∧
-    SetupData.steps[9235]? = some (0, 458) ∧
-    SetupData.steps[9200]? = some (9658, 9657) ∧
-    SetupData.steps[9210]? = some (9658, 9668) ∧
-    SetupData.steps[9236]? = some (9694, 9693) ∧
-    SetupData.steps[9263]? = some (9658, 9721) ∧
-    SetupData.roots[19]? = some 478 ∧
-    SetupData.roots[108]? = some 9659 ∧
-    SetupData.roots[113]? = some 9669 ∧
-    SetupData.roots[118]? = some 9695 ∧
-    SetupData.roots[123]? = some 9722 := by
+    SetupData.steps[9199]? = some (0, 458) ∧
+    SetupData.steps[9235]? = some (0, 459) ∧
+    SetupData.steps[9200]? = some (9659, 9658) ∧
+    SetupData.steps[9210]? = some (9659, 9669) ∧
+    SetupData.steps[9236]? = some (9695, 9694) ∧
+    SetupData.steps[9263]? = some (9659, 9722) ∧
+    SetupData.roots[19]? = some 479 ∧
+    SetupData.roots[108]? = some 9660 ∧
+    SetupData.roots[113]? = some 9670 ∧
+    SetupData.roots[118]? = some 9696 ∧
+    SetupData.roots[123]? = some 9723 := by
   repeat' apply And.intro
   all_goals try rw [← Array.getElem?_toList, SetupData.steps, Array.toList_flatten]
   all_goals rfl

@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Permissions.Names
 import Proof.EndToEnd.Readback.Reserved.Catalog.Read
 import Proof.EndToEnd.Readback.Reserved.Catalog.Distinct
@@ -38,7 +39,7 @@ theorem Requested.unique (functional : Functional log) (w : Requested arena log 
 
 theorem Requested.read (setup : K.History.Setup params log) (reads : Readable arena log)
     (w : Requested arena log d a) :
-    addressName log d = a ∧ ((blocks log d).headD []).take 2 ≠ [54,2] :=
+    addressName log d = a ∧ ((blocks log d).headD []).take 6 ≠ address![54, 2] :=
   w.elim (reads _ _) (Permissions.readable setup.good setup.functional _ _)
 
 noncomputable def initial (arena : Nat → Vector F 8) (log : Log) (k : Nat) : Name := by
@@ -210,16 +211,16 @@ theorem assign (key : OracleCircuit) (setup : K.History.Setup params log)
         (d := (arena m).toList) (a := parent) (.inl ⟨m, List.mem_append.mpr target, rfl⟩)
       exact (root.recursor setup.good setup.functional link).trans
         (congrArg (fun x => Name.str x "rec") parentName)
-  · exact fun _ h => wanted setup reads (.inr ⟨9638,0,List.mem_cons_self,h⟩)
+  · exact fun _ h => wanted setup reads (.inr ⟨9639,0,List.mem_cons_self,h⟩)
 
   · exact child_name setup.functional
   · exact fun _ _ h => requested setup reads (.inr h)
 
 theorem readable_of_setup (replay : ExportCore.SetupReplay arena params log) (good : ¬Bad log)
     (extra : ∀ i a, (i,a) ∈ Catalog.extra →
-      addressName log (arena i).toList = a ∧ ((blocks log (arena i).toList).headD []).take 2 ≠ [54,2])
+      addressName log (arena i).toList = a ∧ ((blocks log (arena i).toList).headD []).take 6 ≠ address![54, 2])
     (child : ∀ r j a, (r,j,a) ∈ Catalog.children → ∀ d, Catalog.Child arena log r j d →
-      addressName log d = a ∧ ((blocks log d).headD []).take 2 ≠ [54,2]) :
+      addressName log d = a ∧ ((blocks log d).headD []).take 6 ≠ address![54, 2]) :
     Readable arena log := by
   intro d a h
   rcases h with ⟨i, mem, rfl⟩|⟨r,j,mem,opened⟩

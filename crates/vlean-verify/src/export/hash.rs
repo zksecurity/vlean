@@ -11,45 +11,14 @@ pub struct ExportName {
 impl std::str::FromStr for ExportName {
     type Err = eyre::Report;
     fn from_str(input: &str) -> Result<Self> {
-        let mut rest = input;
-        let mut digest = h::name_anon();
-        let mut components = Vec::new();
-        loop {
-            if let Some(quoted) = rest.strip_prefix('«') {
-                let (part, tail) = quoted.split_once('»').ok_or_eyre("unclosed « in name")?;
-                digest = h::name_str(&digest, part)?;
-                components.push(format!("«{part}»"));
-                rest = tail;
-            } else {
-                let end = rest.find('.').unwrap_or(rest.len());
-                let part = &rest[..end];
-                ensure!(
-                    !part.is_empty() && !part.contains(['«', '»']),
-                    "invalid name component"
-                );
-                if part.bytes().all(|c| c.is_ascii_digit()) {
-                    ensure!(
-                        part == "0" || !part.starts_with('0'),
-                        "leading zero in numeric name component {part:?}"
-                    );
-                    digest = h::name_num(&digest, part)?;
-                    components.push(part.to_owned());
-                } else {
-                    digest = h::name_str(&digest, part)?;
-                    components.push(format!("«{part}»"));
-                }
-                rest = &rest[end..];
-            }
-            if rest.is_empty() {
-                break;
-            }
-            rest = rest
-                .strip_prefix('.')
-                .ok_or_eyre("expected dot after name component")?;
-        }
+        let parts = consumer::parse_name(input)?;
+        let spelling = parts.iter().map(|part| match part {
+            h::NamePart::Str(text) => format!("«{text}»"),
+            h::NamePart::Num(digits) => digits.clone(),
+        });
         Ok(Self {
-            digest,
-            spelling: components.join("."),
+            digest: h::name_digest(&parts)?,
+            spelling: spelling.collect::<Vec<_>>().join("."),
             input: input.to_owned(),
         })
     }
@@ -75,17 +44,6 @@ pub struct DeclarationHash {
     pub core: Option<Hex>,
 }
 
-// Only absent proof data can produce a partial result. Malformed terms, cycles,
-// unsafe declarations and address/interface failures remain errors.
-#[derive(Debug)]
-pub(super) struct Missing(pub &'static str);
-impl std::fmt::Display for Missing {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.0)
-    }
-}
-impl std::error::Error for Missing {}
-
 impl DeclarationIndex<'_> {
     pub fn challenge_theorem(&mut self, name: &ExportName) -> Result<(Hex, Hex)> {
         let ai = self.0.theorem(name.digest)?;
@@ -96,12 +54,10 @@ impl DeclarationIndex<'_> {
     }
     pub fn hash(&mut self, name: &ExportName) -> Result<DeclarationHash> {
         let resolver = &mut self.0;
-        ensure!(
-            resolver.export.by_name.contains_key(&name.digest),
-            "unknown declaration name {:?}",
-            name.input()
-        );
-        let preimages = resolver.preimages(name.digest)?;
+        let Some(id) = resolver.export.lookup(&name.digest) else {
+            bail!("unknown declaration name {:?}", name.input());
+        };
+        let preimages = resolver.preimages(id)?;
         let (address, info) = interface(&preimages)?;
         let kind = match preimages[1].0 {
             64 => "axiom",
@@ -114,7 +70,7 @@ impl DeclarationIndex<'_> {
             72 => "quotient",
             _ => bail!("unknown declaration tag"),
         };
-        let axioms = resolver.axioms(name.digest)?;
+        let axioms = resolver.axioms(id)?;
         let core = axioms
             .as_ref()
             .map(|set| {
@@ -135,21 +91,35 @@ impl DeclarationIndex<'_> {
     }
 }
 
+/// The address of a statement dependency. Only absent proof data can produce a partial
+/// result: malformed terms, cycles, unsafe declarations and address or interface failures
+/// remain errors.
+fn unless_missing(address: Result<Digest, consumer::Error>) -> Result<Option<Digest>> {
+    match address {
+        Ok(address) => Ok(Some(address)),
+        Err(e) if e.kind() == ErrorKind::Missing => Ok(None),
+        Err(e) => Err(report(e)),
+    }
+}
+
 impl Resolver<'_> {
-    fn axioms(&mut self, name: Digest) -> Result<Option<Vec<Digest>>> {
+    fn line(&self, i: usize) -> String {
+        format!("declaration on export line {}", self.export.row(i).line())
+    }
+
+    fn axioms(&mut self, name: NameId) -> Result<Option<Vec<Digest>>> {
         let e = self.export;
         let mut stack = vec![(name, false)];
         let mut active = HashSet::new();
         let mut done = HashSet::new();
         let mut axioms = HashSet::new();
         let mut complete = true;
-        let index = |decl: &Decl| decl.index();
-        let root = index(e.by_name.get(&name).ok_or_eyre("unknown declaration")?);
+        let root = e.row_index(name).ok_or_eyre("unknown declaration")?;
         if let Some(set) = self.axiom_sets.get(&root) {
             return Ok(set.clone());
         }
         while let Some((name, finish)) = stack.pop() {
-            let Some(i) = e.by_name.get(&name).map(index) else {
+            let Some(i) = e.row_index(name) else {
                 complete = false;
                 continue;
             };
@@ -164,7 +134,7 @@ impl Resolver<'_> {
             ensure!(
                 active.insert(i),
                 "cyclic proof dependency at {:?}",
-                e.declaration_name(&name)
+                e.hint(name)
             );
             if let Some(set) = self.axiom_sets.get(&i) {
                 match set {
@@ -175,15 +145,14 @@ impl Resolver<'_> {
                 done.insert(i);
                 continue;
             }
-            let (deps, known) = self.proof_dependencies(i).wrap_err_with(|| e.line(i))?;
+            let (deps, known) = self.proof_dependencies(i).wrap_err_with(|| self.line(i))?;
             complete &= known;
-            if e.is_axiom(name) {
-                match self.address(name) {
-                    Ok(a) => {
+            if e.kind(name) == Some(Kind::Axiom) {
+                match unless_missing(self.statements.address(name))? {
+                    Some(a) => {
                         axioms.insert(a);
                     }
-                    Err(e) if e.is::<Missing>() => complete = false,
-                    Err(e) => return Err(e),
+                    None => complete = false,
                 }
             }
             stack.push((name, true));
@@ -195,26 +164,22 @@ impl Resolver<'_> {
     }
 
     /// The constants a declaration rests on, and whether the export has all of them.
-    fn proof_dependencies(&mut self, i: usize) -> Result<(Vec<Digest>, bool)> {
+    fn proof_dependencies(&mut self, i: usize) -> Result<(Vec<NameId>, bool)> {
         let e = self.export;
-        let row = &e.declarations[i];
-        let dependencies = match &row.record {
+        let row = e.row(i);
+        let dependencies = match row.record() {
             DeclRecord::Axiom(d) => e.constants([d.ty], &d.level_params),
             DeclRecord::Quot(d) => e.constants([d.ty], &d.level_params),
             DeclRecord::Def(d) => e.constants([d.ty, d.value], &d.level_params),
             DeclRecord::Thm(d) => e.constants([d.ty, d.value], &d.level_params),
             DeclRecord::Opaque(d) => e.constants([d.ty, d.value], &d.level_params),
             DeclRecord::Inductive(block) => e.block_constants(block),
-        }?;
-        let mut complete = !row.proof_omitted;
+        }
+        .map_err(report)?;
+        let mut complete = !row.proof_omitted();
         for &name in &dependencies {
             // Continue checking siblings when this constant's address is unavailable.
-            match self.address(name) {
-                Err(e) if e.is::<Missing>() => complete = false,
-                result => {
-                    let _ = result?;
-                }
-            }
+            complete &= unless_missing(self.statements.address(name))?.is_some();
         }
         Ok((dependencies, complete))
     }
@@ -222,20 +187,18 @@ impl Resolver<'_> {
 
 impl Export {
     pub fn contains_declaration(&self, name: &ExportName) -> bool {
-        self.by_name.contains_key(&name.digest)
+        self.0.lookup(&name.digest).is_some()
     }
     pub fn axiom_label(&self, address: Hex) -> Option<String> {
-        let mut resolver = Resolver::new(self);
-        self.display_names
-            .iter()
-            .filter(|(_, names)| {
-                names.iter().any(|&n| {
-                    self.is_axiom(n) && resolver.address(n).ok() == Some(address.digest())
-                })
+        let mut resolver = consumer::Resolver::new(&self.0);
+        self.0
+            .declared()
+            .filter(|&n| {
+                self.0.kind(n) == Some(Kind::Axiom)
+                    && resolver.address(n).ok() == Some(address.digest())
             })
-            .map(|(label, _)| label)
+            .map(|n| self.0.hint(n))
             .min()
-            .cloned()
     }
 }
 
@@ -261,18 +224,10 @@ mod tests {
             let addressed: HashSet<_> =
                 ids.into_iter().map(|id| importer.name_digest(id)).collect();
             let mut skipped = export
-                .by_name
-                .keys()
-                .filter(|n| !addressed.contains(*n))
-                .map(|n| {
-                    export
-                        .display_names
-                        .iter()
-                        .find(|(_, ns)| ns.contains(n))
-                        .unwrap()
-                        .0
-                        .clone()
-                })
+                .0
+                .declared()
+                .filter(|&n| !addressed.contains(&export.0.name(n).unwrap()))
+                .map(|n| export.0.hint(n))
                 .collect::<Vec<_>>();
             skipped.sort();
             assert!(skipped.is_empty(), "{} skipped {skipped:?}", path.display());
@@ -320,7 +275,7 @@ mod tests {
         const N: u64 = 200_000;
         for mode in ["level", "binder", "dependency"] {
             let mut data = String::from(
-                r#"{"meta":{"format":{"version":"3.1.0"}}}
+                r#"{"meta":{"format":{"version":"3.1.0"},"lean":{"version":"4.36.0","githash":"611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"}}}
 {"ie":0,"sort":0}
 "#,
             );
@@ -365,7 +320,7 @@ mod tests {
         }
         let cyclic = |expression: &str| {
             format!(
-                r#"{{"meta":{{"format":{{"version":"3.1.0"}}}}}}
+                r#"{{"meta":{{"format":{{"version":"3.1.0"}},"lean":{{"version":"4.36.0","githash":"611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"}}}}}}
 {{"in":1,"str":{{"pre":0,"str":"test"}}}}
 {expression}
 {{"thm":{{"name":1,"type":1,"value":1,"levelParams":[]}}}}"#
@@ -391,7 +346,7 @@ mod tests {
             (0, 0, r#"cyclic proof dependency at "A""#),
         ] {
             let text = format!(
-                r#"{{"meta":{{"format":{{"version":"3.1.0"}}}}}}
+                r#"{{"meta":{{"format":{{"version":"3.1.0"}},"lean":{{"version":"4.36.0","githash":"611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"}}}}}}
 {{"in":1,"str":{{"pre":0,"str":"A"}}}}
 {{"in":2,"str":{{"pre":0,"str":"B"}}}}
 {{"ie":0,"sort":0}}
@@ -413,7 +368,7 @@ mod tests {
     #[test]
     fn a_constructor_that_mentions_itself_is_cyclic() -> Result<()> {
         let export = Export::read(
-            r#"{"meta":{"format":{"version":"3.1.0"}}}
+            r#"{"meta":{"format":{"version":"3.1.0"},"lean":{"version":"4.36.0","githash":"611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"}}}
 {"in":1,"str":{"pre":0,"str":"T"}}
 {"in":2,"str":{"pre":1,"str":"mk"}}
 {"in":3,"str":{"pre":1,"str":"rec"}}
@@ -473,7 +428,7 @@ mod tests {
 
     #[test]
     fn structural_names_distinguish_display_collisions() -> Result<()> {
-        let data = r#"{"meta":{"format":{"version":"3.1.0"}}}
+        let data = r#"{"meta":{"format":{"version":"3.1.0"},"lean":{"version":"4.36.0","githash":"611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"}}}
 {"in":1,"str":{"pre":0,"str":"A"}}
 {"in":2,"num":{"pre":1,"i":18446744073709551617}}
 {"in":3,"str":{"pre":1,"str":"18446744073709551617"}}

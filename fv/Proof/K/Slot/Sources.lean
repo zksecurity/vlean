@@ -95,9 +95,9 @@ theorem slot_address (replay : SetupReplay arena params log) (listed : route ∈
         paramDigest params (16*i) = paramDigest params (16*j) :=
       (root_digest replay u).trans (root_digest replay v).symm
     rcases known with rfl | rfl | rfl | rfl
-    · exact same 87 107 8721 (by decide) (by decide)
-    · exact same 89 112 8724 (by decide) (by decide)
-    · exact same 91 117 8728 (by decide) (by decide)
-    · exact same 93 122 8732 (by decide) (by decide)
+    · exact same 87 107 8722 (by decide) (by decide)
+    · exact same 89 112 8725 (by decide) (by decide)
+    · exact same 91 117 8729 (by decide) (by decide)
+    · exact same 93 122 8733 (by decide) (by decide)
 
 end VLean.K.Slot

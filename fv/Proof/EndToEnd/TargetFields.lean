@@ -24,15 +24,23 @@ private theorem target_ok {c : Claim} {order : List ConLeche.Declaration}
   obtain ⟨_, guardOk, _⟩ := Option.bind_eq_some_iff.mp h
   simp [reserved] at guardOk
 
-private theorem arity_small {tag n result : Nat} {refs : List Ref} {start finish : Schedule}
-    (h : (object tag [n] refs).run start = some (result, finish)) : n < 2 ^ 30 := by
+private theorem fields_small {tag n result : Nat} {fields refs : List Nat} {start finish : Schedule}
+    (h : (object tag fields refs).run start = some (result, finish)) (mem : n ∈ fields) :
+    n < 2 ^ 30 := by
   obtain ⟨_, _, built, _⟩ := build_bind_iff.mp h
   simp only [objectPreimage, preimage] at built
   obtain ⟨_, _, _, run⟩ := build_bind_iff.mp built
   obtain ⟨_, _, ok, _⟩ := build_bind_iff.mp run
-  by_contra bad
-  have no : small n = false := by exact decide_eq_false bad
-  simp [no, require] at ok
+  have checked : (small tag && decide (fields.length ≤ 7) && fields.all small) = true := by
+    by_contra bad
+    rw [Bool.not_eq_true] at bad
+    rw [bad] at ok
+    cases ok
+  exact of_decide_eq_true (List.all_eq_true.mp (Bool.and_eq_true_iff.mp checked).2 n mem)
+
+private theorem arity_small {tag n result : Nat} {refs : List Ref} {start finish : Schedule}
+    (h : (object tag [n] refs).run start = some (result, finish)) : n < 2 ^ 30 :=
+  fields_small h List.mem_cons_self
 
 theorem claimProgram_target {c : Claim} {a i : Ref} {s : Schedule}
     (h : claimProgram c = some ((a, i), s)) :
@@ -42,7 +50,7 @@ theorem claimProgram_target {c : Claim} {a i : Ref} {s : Schedule}
   obtain ⟨_, _, _, rest⟩ := build_bind_iff.mp target
   obtain ⟨_, _, term, rest⟩ := build_bind_iff.mp rest
   obtain ⟨_, _, addr, _⟩ := build_bind_iff.mp rest
-  refine ⟨target_ok resolved, ?_, arity_small addr⟩
+  refine ⟨target_ok resolved, ?_, fields_small addr (by simp)⟩
   obtain ⟨_, _, ok, _⟩ := build_bind_iff.mp term
   by_contra no
   simp [require, no] at ok

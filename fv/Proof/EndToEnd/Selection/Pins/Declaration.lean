@@ -49,17 +49,18 @@ def bound (b : BlockShape) : Code :=
   obj 58 [] [structural b, interface b]
 
 def member (b : BlockShape) (m : Member) : Code :=
-  obj 54 m.fields [bound b]
+  obj 54 (addressFields ++ m.fields) [bound b]
 
 def simple (tag : Nat) (cv : ConstantVal) (vs : List ConLeche.Expr) : Code :=
-  obj tag [cv.levelParams.length] ([name cv.name, type [] [] cv] ++ vs.map (expr [] [] cv.levelParams))
+  obj tag (addressFields ++ [cv.levelParams.length])
+    ([name cv.name, type [] [] cv] ++ vs.map (expr [] [] cv.levelParams))
 
 def point : Declaration → Code
   | .axiomDecl cv => simple 48 cv []
   | .defnDecl cv v _ => simple 49 cv [v]
   | .thmDecl cv _ => simple 50 cv []
   | .opaqueDecl cv v => simple 51 cv [v]
-  | .quotDecl k _ => obj 56 [k.slot] [obj 55 [] [.external eqName]]
+  | .quotDecl k _ => obj 56 (addressFields ++ [k.slot]) [obj 55 [] [.external eqName]]
   | .indDecl .. => .invalid
 
 def addresses (d : Declaration) : Local :=

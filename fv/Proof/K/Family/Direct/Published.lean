@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Family.Direct
 
 /-! What the admitted block says about the records that the row provides.
@@ -80,7 +81,7 @@ theorem bound_family (batch : Batch key params pvs heights traces events)
     exact ⟨_, rfl, _, _, opened⟩
   · obtain ⟨x, atRecord, rfl⟩ := record_at (t := t) (r := r)
       (List.mem_zipIdx_iff_getElem?.mp found)
-    have mem : (⟨x.id, x.name, x.address, [54, 1, 0, Fin.ofNat _ j, 0, 0, 0, 0]⟩ : Item) ∈
+    have mem : (⟨x.id, x.name, x.address, address![54, 1, 0, Fin.ofNat _ j]⟩ : Item) ∈
         items r cs :=
       List.mem_cons_of_mem _ (List.mem_append_left _
         (List.mem_map.mpr ⟨(x, j), List.mem_zipIdx_iff_getElem?.mpr atRecord, rfl⟩))

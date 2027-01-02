@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Reserved.Families
 import Proof.K.History.Installation
 import Proof.K.History.Reuse.Block
@@ -23,7 +24,7 @@ variable {key : OracleCircuit} {params : Array F} {log : Log} {ids : Assignment}
 batch and in the evidence of the record. -/
 theorem Ref.refers (b : Batch key params log) (layout : Layout key) (setup : K.History.Setup params log)
     (checks : Batch.PackageChecks key) {at_ : K.Slot.FamilyIds.Coords}
-    (parent : Absorb log J0.zero [[54,0,0,0,0,0,0,0], bound] former)
+    (parent : Absorb log J0.zero [address![54,0,0,0], bound] former)
     (own : Relative.Bound b.w.traces b.events log q id at_ bound) {ref : J0.Digest} {n n' : Nat}
     (left : Relative.Refers ids.slot b.w.traces b.events log q ref n)
     (right : Ref log ids former ref n') : n = n' := by
@@ -48,8 +49,8 @@ theorem Ref.refers (b : Batch key params log) (layout : Layout key) (setup : K.H
 theorem MemberSpec.matches {ps : List ConLeche.Name} {record : ConLeche.Name × ConLeche.Expr}
     {header : J0.Digest} {role i j : F} {u : Nat} {ty : VLean.Expr}
     (member : MemberSpec log ids former addr ps record header)
-    (parent : Absorb log J0.zero [[54,0,0,0,0,0,0,0], bound] former)
-    (own : Absorb log J0.zero [[54,role,i,j,0,0,0,0], bound] addr)
+    (parent : Absorb log J0.zero [address![54,0,0,0], bound] former)
+    (own : Absorb log J0.zero [address![54,role,i,j], bound] addr)
     (b : Batch key params log) (layout : Layout key) (setup : K.History.Setup params log)
     (checks : Batch.PackageChecks key)
     (stored : K.History.Reuse.Stored b ids (ids.slot addr) u ty) :

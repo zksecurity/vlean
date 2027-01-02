@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Reserved.Catalog.Read.Check
 import Proof.K.History.Evidence.Fields
 
@@ -62,7 +63,7 @@ private theorem typeCount_eq (replay : ExportCore.SetupReplay arena params log) 
 the count that the setup lists there. -/
 theorem constructorCount_eq (replay : ExportCore.SetupReplay arena params log) (good : ¬J0.Bad log)
     {bound n i p a c flag : Nat} (found : constructorCount generated bound = some n)
-    (former : Absorb log J0.zero [[54, 0, 0, 0, 0, 0, 0, 0], d bound] (ids.address i))
+    (former : Absorb log J0.zero [address![54, 0, 0, 0], d bound] (ids.address i))
     (fields : IndAt ids log i p a c flag) : c = n := by
   obtain ⟨np, ni, nc, rf, ⟨info, exposed, u, rest, opened⟩, _, _, rfl, _⟩ := fields
   obtain ⟨⟨role, member, ordinal⟩, block, interfaces, bound', _, _, items, address, hashed, fold,

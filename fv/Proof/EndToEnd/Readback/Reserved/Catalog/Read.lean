@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Reserved.Address
 import Proof.EndToEnd.Readback.Reserved.Catalog
 import Proof.EndToEnd.Readback.Reserved.Catalog.Read.Check
@@ -42,7 +43,7 @@ a recursor. -/
 theorem read (replay : K.ExportCore.SetupReplay arena params log) (good : ¬J0.Bad log) :
     ∀ n name, (n, name) ∈ extra →
       addressName log (arena n).toList = name ∧
-      ((K.Expressions.blocks log (arena n).toList).headD []).take 2 ≠ [54, 2] :=
+      ((K.Expressions.blocks log (arena n).toList).headD []).take 6 ≠ address![54, 2] :=
   fun _ _ mem => addressOk_reads replay good (extra_checked mem)
 
 /-- A constructor without an address node reads as its listed name at every
@@ -50,13 +51,13 @@ opening of its member address. -/
 theorem read_child (replay : K.ExportCore.SetupReplay arena params log) (good : ¬J0.Bad log) :
     ∀ root j name, (root, j, name) ∈ children → ∀ d, Child arena log root j d →
       addressName log d = name ∧
-      ((K.Expressions.blocks log d).headD []).take 2 ≠ [54, 2] :=
+      ((K.Expressions.blocks log d).headD []).take 6 ≠ address![54, 2] :=
   fun root j name mem _ opened =>
     memberOk_reads replay good (K.Expressions.blocks_of_absorb good opened) (by decide)
       (List.all_eq_true.mp children_checked (root, j, name) mem)
 
 /-- The former of each listed recursor, in the same order. -/
-private def parents : List Nat := [613, 837, 2591, 4386, 4513, 1168, 7457]
+private def parents : List Nat := [614, 838, 2592, 4387, 4514, 1169, 7458]
 
 set_option maxRecDepth 10000 in
 private theorem links_checked :
@@ -69,10 +70,10 @@ set_option maxRecDepth 10000 in
 private theorem parents_listed : ∀ e ∈ recursors, ∃ m, (e, m) ∈ recursors.zip parents ∧
     ∃ parent, ((m, parent) ∈ dependencies ∨ (m, parent) ∈ extra) ∧ e.2 = .str parent "rec" := by
   simp only [recursors, parents, List.forall_mem_cons, List.zip_cons_cons]
-  refine ⟨⟨613, by simp, _, .inl ?_, rfl⟩, ⟨837, by simp, _, .inl ?_, rfl⟩,
-    ⟨2591, by simp, _, .inl ?_, rfl⟩, ⟨4386, by simp, _, .inl ?_, rfl⟩,
-    ⟨4513, by simp, _, .inr ?_, rfl⟩, ⟨1168, by simp, _, .inr ?_, rfl⟩,
-    ⟨7457, by simp, _, .inr ?_, rfl⟩, fun _ h => absurd h List.not_mem_nil⟩ <;> decide
+  refine ⟨⟨614, by simp, _, .inl ?_, rfl⟩, ⟨838, by simp, _, .inl ?_, rfl⟩,
+    ⟨2592, by simp, _, .inl ?_, rfl⟩, ⟨4387, by simp, _, .inl ?_, rfl⟩,
+    ⟨4514, by simp, _, .inr ?_, rfl⟩, ⟨1169, by simp, _, .inr ?_, rfl⟩,
+    ⟨7458, by simp, _, .inr ?_, rfl⟩, fun _ h => absurd h List.not_mem_nil⟩ <;> decide
 
 /-- Each listed recursor is the first recursor of a listed former and carries
 its name with the ordinary suffix. -/
@@ -87,21 +88,21 @@ theorem links (replay : K.ExportCore.SetupReplay arena params log) (_good : ¬J0
 
 set_option maxRecDepth 10000 in
 private theorem headers_checked : ∀ e ∈ children, ∃ header node,
-    word header = some [54,1,0,ofNat e.2.1,0,0,0,0] ∧
-    inputs generated node = some [header, 612] := by
-  have zero : inputs generated 615 = some [59, 612] := by
+    word header = some address![54,1,0,ofNat e.2.1] ∧
+    inputs generated node = some [header, 613] := by
+  have zero : inputs generated 616 = some [59, 613] := by
     unfold generated
     rw [SetupData.steps, Array.toList_flatten, flat]
     decide +kernel
-  have one : inputs generated 617 = some [60, 612] := by
+  have one : inputs generated 618 = some [60, 613] := by
     unfold generated
     rw [SetupData.steps, Array.toList_flatten, flat]
     decide +kernel
   have ordinals : ∀ e ∈ children, e.2.1 = 0 ∨ e.2.1 = 1 := by decide
   intro e mem
   rcases ordinals e mem with eq | eq <;> rw [eq]
-  · exact ⟨59, 615, by decide +kernel, zero⟩
-  · exact ⟨60, 617, by decide +kernel, one⟩
+  · exact ⟨59, 616, by decide +kernel, zero⟩
+  · exact ⟨60, 618, by decide +kernel, one⟩
 
 /-- The premise of `read_child` holds for each listed constructor after one
 further compression, so that theorem is not vacuous over a good replay. -/
@@ -113,7 +114,7 @@ theorem child_opened (replay : K.ExportCore.SetupReplay arena params log) (good 
   obtain ⟨header, node, head, opening⟩ := headers_checked _ mem
   have opening := inputs_absorbed replay opening
   rw [List.map_cons, word_eq replay head] at opening
-  obtain ⟨mid, first⟩ : ∃ mid, ⟨J0.zero, [54,1,0,ofNat j,0,0,0,0], mid⟩ ∈ log := by
+  obtain ⟨mid, first⟩ : ∃ mid, ⟨J0.zero, address![54,1,0,ofNat j], mid⟩ ∈ log := by
     cases opening with
     | step first _ => exact ⟨_, first⟩
   obtain ⟨x, unused⟩ := Infinite.exists_notMem_finset (J0.zero :: log.map Call.out).toFinset
@@ -136,25 +137,25 @@ a recursor read as an ordinary address, and a recursor of another block. -/
 
 set_option maxRecDepth 10000 in
 example : addressOk generated (.str (.num (.str (.str (.str .anonymous "_private") "Init")
-    "Prelude") 1) "isValidChar_UInt32") 7316 = false := by
+    "Prelude") 1) "isValidChar_UInt32") 7317 = false := by
   unfold generated
   rw [SetupData.steps, Array.toList_flatten, flat]
   decide +kernel
 
 set_option maxRecDepth 10000 in
-example : memberOk generated [1,0,1,0,0,0,0] (.str (.str .anonymous "Or") "inl") 2766 = false := by
+example : memberOk generated [1,0,1,0,0,0,0] (.str (.str .anonymous "Or") "inl") 2767 = false := by
   unfold generated
   rw [SetupData.steps, Array.toList_flatten, flat]
   decide +kernel
 
 set_option maxRecDepth 10000 in
-example : addressOk generated (.str (.str .anonymous "Nat") "rec") 1748 = false := by
+example : addressOk generated (.str (.str .anonymous "Nat") "rec") 1749 = false := by
   unfold generated
   rw [SetupData.steps, Array.toList_flatten, flat]
   decide +kernel
 
 set_option maxRecDepth 10000 in
-example : linkOk generated 613 3120 = false := by
+example : linkOk generated 614 3121 = false := by
   unfold generated
   rw [SetupData.steps, Array.toList_flatten, flat]
   decide +kernel

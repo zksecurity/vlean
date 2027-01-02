@@ -15,7 +15,7 @@ open Swirl K J0 Core.Admission
 open K.Expressions (blocks blocks_of_absorb readDigest)
 open CoreSoundness (term)
 open TermAdmission (References)
-open Pins (headAt head_limbs)
+open Pins (declarationAt declaration_limbs)
 open K.Point (Binding)
 
 /-- The reserved record that `Reserved.pointMatches` selects for a name. -/
@@ -46,12 +46,12 @@ def checkRecord (names : NameTable) (name : ConLeche.Name) (kind arity t : Nat) 
 def checkPoint (names : NameTable) (n : Nat) (name : ConLeche.Name) : Bool :=
   match opening n with
   | some (h :: _ :: t :: tail) =>
-    match headAt h, identity name with
+    match declarationAt h, identity name with
     | some (kind, arity), some id => checkRecord names name kind arity t tail id
     | _, _ => false
   | _ => false
 
-attribute [local irreducible] headAt opening
+attribute [local irreducible] declarationAt opening
 
 /-- Every slot mentioned by the type and by the published body satisfies `P`. -/
 def Mentions (P : Nat → Prop) (q : Point) : Prop :=
@@ -87,7 +87,7 @@ variable {arena : Nat → Vector F 8} {params : Array F} {log : J0.Log}
 private theorem opened_point (replay : ExportCore.SetupReplay arena params log) (good : ¬J0.Bad log)
     {refs : Expressions.References} {h l t kind arity : Nat} {tail : List Nat}
     (binding : Binding log refs (arena n).toList q)
-    (found : opening n = some (h :: l :: t :: tail)) (head : headAt h = some (kind, arity)) :
+    (found : opening n = some (h :: l :: t :: tail)) (head : declarationAt h = some (kind, arity)) :
     (K.Point.tag q.value).val = kind ∧ q.universes = arity ∧
       q.type = readDigest log refs (arena t).toList ∧
       K.Point.bodies q.value = tail.map fun i => readDigest log refs (arena i).toList := by
@@ -95,7 +95,7 @@ private theorem opened_point (replay : ExportCore.SetupReplay arena params log) 
   have same := (blocks_of_absorb good opened).symm.trans (opening_blocks replay good found)
   simp only [List.map_cons, List.cons.injEq] at same
   obtain ⟨first, _, rfl, rfl⟩ := same
-  obtain ⟨tag, scalar⟩ := head_limbs replay head
+  obtain ⟨tag, scalar⟩ := declaration_limbs replay head
   rw [← first] at tag scalar
   exact ⟨tag, universes.trans scalar, type, by rw [bodies, List.map_map]; rfl⟩
 

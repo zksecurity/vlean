@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Match.Block.Coordinates
 
 /-! The objects that the encoder makes for one member of a block.
@@ -11,6 +12,7 @@ set_option autoImplicit false
 namespace VLean.EndToEnd.Encoder
 open Swirl
 open J0 (Absorb)
+open J0.Encoding (unpack)
 open private Member.address BlockShape.projection from Proof.EndToEnd.Encoder.Declaration
 open private preimage limbs from Proof.EndToEnd.Encoder.Term
 open private build_bind_iff Preserves preserves_memberInfo from Proof.EndToEnd.EncodingSchedule
@@ -30,12 +32,14 @@ theorem object_small {tag : Nat} {fields refs : List Nat}
   have small : n < 2 ^ 30 := of_decide_eq_true (List.all_eq_true.mp ok n mem)
   exact Nat.mod_eq_of_lt (by omega : n < 2013265921)
 
-/-- An object with the fields of a member opens to its coordinates. -/
-theorem member_absorb {tag : Nat} {refs : List Ref}
-    (built : (object tag m.fields refs).run s = some (i, f)) (h : Logged log ds f) :
+/-- An object with the fields of a member opens to its coordinates. They come
+after the given words: the scope and the version in a public address, and
+nothing in the other objects. -/
+theorem member_absorb {tag : Nat} (words : List Nat) {refs : List Ref}
+    (built : (object tag (words ++ m.fields) refs).run s = some (i, f)) (h : Logged log ds f) :
     Logged log ds s ∧ m.Fits ∧
-      Absorb log J0.zero ([ofNat tag, m.coords.1, m.coords.2.1, m.coords.2.2, 0, 0, 0, 0] ::
-        refs.map (digestAt ds)) (digestAt ds i) := by
+      Absorb log J0.zero (unpack (limbs (tag :: (words ++ m.fields))) :: refs.map (digestAt ds))
+        (digestAt ds i) := by
   obtain ⟨before, opened⟩ := h.object built
   refine ⟨before, ?_, opened⟩
   have small := object_small built
@@ -89,29 +93,28 @@ structure MemberRow.Opened (log : J0.Log) (ds : Array Digest) (b : BlockShape)
   outerRecord : r.address =
     Member.address r.member r.address.digest (BlockShape.projection b r.member)
   address : Absorb log J0.zero
-    [[54, r.member.coords.1, r.member.coords.2.1, r.member.coords.2.2, 0, 0, 0, 0],
+    [address![54, r.member.coords.1, r.member.coords.2.1, r.member.coords.2.2],
       digestAt ds block] (digestAt ds r.address.digest)
 
 /-- An entry of one of the two tables, before the rows are assembled. -/
 structure TableEntry (log : J0.Log) (ds : Array Digest) (b : BlockShape) (tag : Nat)
-    (refs : List Ref) (m : Member) (pair : ConLeche.Name × Address) : Prop where
+    (words : List Nat) (refs : List Ref) (m : Member) (pair : ConLeche.Name × Address) : Prop where
   name : pair.1 = m.cv.name
   fits : m.Fits
   record : pair.2 = Member.address m pair.2.digest (BlockShape.projection b m)
   opened : Absorb log J0.zero
-    ([ofNat tag, m.coords.1, m.coords.2.1, m.coords.2.2, 0, 0, 0, 0] :: refs.map (digestAt ds))
-    (digestAt ds pair.2.digest)
+    (unpack (limbs (tag :: (words ++ m.fields))) :: refs.map (digestAt ds)) (digestAt ds pair.2.digest)
 
-theorem entry_of_run {tag : Nat} {refs : List Ref} {pair : ConLeche.Name × Address}
+theorem entry_of_run {tag : Nat} (words : List Nat) {refs : List Ref} {pair : ConLeche.Name × Address}
     (built : (do
-      let a ← object tag m.fields refs
+      let a ← object tag (words ++ m.fields) refs
       pure (m.cv.name, Member.address m a (BlockShape.projection b m)) : Build _).run s = some (pair, f))
-    (h : Logged log ds f) : TableEntry log ds b tag refs m pair := by
+    (h : Logged log ds f) : TableEntry log ds b tag words refs m pair := by
   obtain ⟨a, last, step, done⟩ := build_bind_iff.mp built
   have eq : ((m.cv.name, Member.address m a (BlockShape.projection b m)), last) = (pair, f) :=
     Option.some.inj done
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj eq
-  obtain ⟨_, fits, opened⟩ := member_absorb step h
+  obtain ⟨_, fits, opened⟩ := member_absorb words step h
   exact ⟨rfl, fits, rfl, opened⟩
 
 /-- The interface and its item, before the rows are assembled. -/
@@ -124,16 +127,16 @@ theorem item_of_run (wf : s.WellFormed)
     (built : (memberInfo b addresses m >>= fun info => object 59 m.fields [info]).run s =
       some (i, f)) (h : Logged log ds f) : ItemMade log ds b addresses m i := by
   obtain ⟨info, mid, made, emitted⟩ := build_bind_iff.mp built
-  obtain ⟨after, _, opened⟩ := member_absorb emitted h
+  obtain ⟨after, _, opened⟩ := member_absorb [] emitted h
   exact ⟨info, ⟨s, mid, made, wf, after.restrict wf (preserves_memberInfo _ _ _ wf made).2, after⟩,
     opened⟩
 
 /-- Assemble the rows from the three passes over the members. -/
 theorem rows_of_passes {scope : Addresses} {block : Ref} {members : List Member}
     {relative table : Addresses} {items : List Ref}
-    (inner : List.Forall₂ (TableEntry log ds b 60 []) members relative)
+    (inner : List.Forall₂ (TableEntry log ds b 60 [] []) members relative)
     (made : List.Forall₂ (ItemMade log ds b scope) members items)
-    (outer : List.Forall₂ (TableEntry log ds b 54 [block]) members table) :
+    (outer : List.Forall₂ (TableEntry log ds b 54 addressFields [block]) members table) :
     ∃ rows : List MemberRow, rows.map MemberRow.member = members ∧
       rows.map MemberRow.inner = relative ∧ rows.map MemberRow.item = items ∧
       rows.map MemberRow.outer = table ∧ ∀ r ∈ rows, r.Opened log ds b scope block := by

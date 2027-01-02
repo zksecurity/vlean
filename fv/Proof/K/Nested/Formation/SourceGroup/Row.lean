@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Nested.View.Setup
 import Proof.K.Nested.Formation.SourceGroup.Root
 
@@ -25,11 +26,11 @@ local infixl:65 " +ₑ " => Swirl.Expr.add
 local infixl:70 " *ₑ " => Swirl.Expr.mul
 
 /-- `address` is the address of the former at position `i` of a block: it
-hashes the member header `[54, 0, i, 0]` and the bound root of the structural
-root `root` and the interface root `interfaces`. -/
+hashes the address header with role 0 and index `i`, and the bound root of the
+structural root `root` and the interface root `interfaces`. -/
 def MemberAddress (log : Log) (root interfaces : Digest) (i : F) (address : Digest) : Prop :=
   ∃ bound, Hash log 58 [root, interfaces] bound ∧
-    Absorb log zero [[54, 0, i, 0, 0, 0, 0, 0], bound] address
+    Absorb log zero [address![54, 0, i, 0], bound] address
 
 /-- The facts behind one request for a block type at the bound root `bound`.
 One structural root and one interface root serve the bound root, the completed
@@ -72,10 +73,10 @@ theorem blockType_opens (batch : Batch key params pvs heights traces events)
     logged live.live (live.send (by decide))
   have c3 := logged_compressStep (gate := 59) (left := 153) (right := 145) (out := 161)
     logged live.live (live.send (by decide))
-  have headReq : ((2, zero ++ [54, 0, cell r.cur 110, 0, 0, 0, 0, 0] ++ L.cols r.cur 153 8),
+  have headReq : ((2, zero ++ address![54, 0, cell r.cur 110, 0] ++ L.cols r.cur 153 8),
       (1 : F)) ∈ events :=
     live.request (bus := 2) (message := List.replicate 8 (k 0) ++
-      [k 54, k 0, c 110, k 0, k 0, k 0, k 0, k 0] ++ (List.range' 153 8).map c) (by decide)
+      addressExpr![k 54, k 0, c 110, k 0] ++ (List.range' 153 8).map c) (by decide)
   have c0 := logged _ _ _ (by decide) (by simp) (by simp) headReq
   have feed : List.zipWith (· + ·) (L.cols r.cur 153 8) zero = L.cols r.cur 153 8 := by
     apply List.ext_getElem (by simp [zero])
@@ -84,7 +85,7 @@ theorem blockType_opens (batch : Batch key params pvs heights traces events)
   rw [feed] at c0
   have bound : Hash log 58 [L.cols r.cur 119 8, L.cols r.cur 129 8] (L.cols r.cur 145 8) :=
     .step boundSeed (.step c1 (.step c2 .done))
-  have boundAddress : Absorb log zero [[54, 0, cell r.cur 110, 0, 0, 0, 0, 0], L.cols r.cur 145 8]
+  have boundAddress : Absorb log zero [address![54, 0, cell r.cur 110, 0], L.cols r.cur 145 8]
       (L.cols r.cur 161 8) := .step c0 (.step c3 .done)
   have small := Range.lt28 (live.natBound (col := 110) (by decide))
     (live.natBound (col := 107) (by decide))
@@ -107,6 +108,6 @@ theorem blockType_opens_of_replay {arena : Nat → Vector F 8}
     RowOpens log events bound u np count i id :=
   blockType_opens batch checked logged (View.blockInterfaceSeed_of_replay replay)
     (fun _ small => View.negativeParam_of_replay replay
-      (show SetupData.roots[17]? = some 476 from rfl) small) width sent
+      (show SetupData.roots[17]? = some 477 from rfl) small) width sent
 
 end VLean.K.Nested.Formation.SourceGroup

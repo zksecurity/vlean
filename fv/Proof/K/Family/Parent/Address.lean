@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Family.Parent.Interface
 import Proof.K.Family.Direct.Commitment
 import Proof.K.Slot.CtorPositions
@@ -67,7 +68,7 @@ def Block.zeros (b : Block) : List Swirl.Expr :=
 /-- The compressions of the address after the payload. -/
 def Block.closing (b : Block) : List Interaction :=
   if b.direct then [setupStep (c b.gate) 14 (shifted (b.state + 8) (b.state + 16)) (b.state + 24)]
-  else [headerCall b.gate [k 54, k b.role, b.member, b.ordinal, k 0, k 0, k 0, k 0] (b.state + 24),
+  else [headerCall b.gate addressExpr![k 54, k b.role, b.member, b.ordinal] (b.state + 24),
     need b.gate 2 (digest (b.state + 24) ++ shifted (b.state + 8) (b.state + 16) ++
       (List.range 8).map fun n => .add (.mul (c (b.state + 24 + n)) (k (-1))) (c (b.state + 32 + n)))]
 
@@ -120,7 +121,7 @@ structure Placed (log : Log) (traces : List (Option Trace)) (events : List Event
     ((7, id :: (4 + role) :: u :: ty :: v :: hv :: ax :: q :: tail), (1 : F)) ∈ events
   privacy : ((127, [id, flag]), (1 : F)) ∈ events
   opened : ∃ payload : Digest, Payload log events q root flag payload ∧
-    Absorb log zero [[54, role, member, ordinal, 0, 0, 0, 0], payload] (Address.read traces id)
+    Absorb log zero [address![54, role, member, ordinal], payload] (Address.read traces id)
 
 private theorem flag_bit (b : Block) (h : Active params events b.rule r) :
     (cell r.cur b.flag = 1 ∧ cell r.cur (b.flag + 1) = 0) ∨
@@ -238,8 +239,8 @@ structure Paired (log : Log) (traces : List (Option Trace)) (events : List Event
     ((7, parent :: 4 :: u :: ty :: v :: hv :: ax :: q :: tail), (1 : F)) ∈ events
   ctor : ∃ u ty v hv ax tail, ((7, id :: 5 :: u :: ty :: v :: hv :: ax :: q :: tail), (1 : F)) ∈ events
   opened : ∃ (member ordinal : F) (payload : Digest),
-    Absorb log zero [[54, 0, member, 0, 0, 0, 0, 0], payload] (Address.read traces parent) ∧
-    Absorb log zero [[54, 1, member, ordinal, 0, 0, 0, 0], payload] (Address.read traces id)
+    Absorb log zero [address![54, 0, member, 0], payload] (Address.read traces parent) ∧
+    Absorb log zero [address![54, 1, member, ordinal], payload] (Address.read traces id)
 
 /-- A type and a constructor of one block that are placed at the same rank,
 root and member index form a pair. -/

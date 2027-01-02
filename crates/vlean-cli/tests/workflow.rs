@@ -77,16 +77,41 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
             "verify",
             "abc",
             "--allow-axiom",
-            &"0".repeat(64),
+            &hex([0; 8]),
             "--no-axioms",
         ],
     ] {
         assert!(invoke(Path::new("."), &cmd, 2)?.is_empty())
     }
-    let zero = "0".repeat(64);
+    let zero = hex([0; 8]);
+    let labelled = format!("vleanaddr:v1:lean-4.36.0:{zero}");
+    for args in [
+        vec!["verify", "missing", "--address", &labelled, "--no-axioms"],
+        vec![
+            "verify",
+            "missing",
+            "--address",
+            &zero,
+            "--allow-axiom",
+            &labelled,
+        ],
+        vec![
+            "open",
+            "missing",
+            &format!("address={labelled}"),
+            "-o",
+            "unused",
+        ],
+    ] {
+        let (stdout, stderr) = invoke_output(&dir, &args, 2)?;
+        assert!(
+            stdout.is_empty() && stderr.contains("expected 64 lowercase hex digits"),
+            "{stderr}"
+        );
+    }
     let (stdout, stderr) = invoke_output(&dir, &["verify", "missing", "--allow-any-axioms"], 2)?;
     assert!(
-        stdout.is_empty() && stderr.contains("--address <H>"),
+        stdout.is_empty() && stderr.contains("--address <ADDR>"),
         "{stderr}"
     );
     let (stdout, stderr) = invoke_output(&dir, &["verify", "missing", "--address", &zero], 2)?;
@@ -314,6 +339,7 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         .find(|e| e.name == "useAxiom")
         .unwrap();
     let address = hex(e.address);
+    let zero_address = hex([0; 8]);
     let info = hex(e.info);
     let axioms: Vec<_> = e.axioms.iter().copied().map(hex).collect();
     let before = hex(p.manifest.before_root);
@@ -346,13 +372,19 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         args.extend(["--allow-axiom", a]);
     }
     assert_eq!(cli(&args, 0)?, human);
-    assert!(invoke_output(
-        &dir,
-        &["verify", name, "--allow-any-axioms", "--address", &before],
-        1
-    )?
-    .1
-    .contains(&format!("requested address missing: {before}")));
+    // A v6 address parses as hex, but cannot select the v7 opening.
+    let legacy = "2a1ab74312a6102f6cb9ccd76874fabf0a567d6901e92ccc37963c704d58767f";
+    for missing in [zero_address.as_str(), legacy] {
+        let (_, err) = invoke_output(
+            &dir,
+            &["verify", name, "--allow-any-axioms", "--address", missing],
+            1,
+        )?;
+        assert!(
+            err.contains(&format!("requested address missing: {missing}")),
+            "{err}"
+        );
+    }
     cli(
         &[
             "verify",
@@ -517,7 +549,7 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
             "--address",
             &address,
             "--allow-axiom",
-            &before,
+            &zero_address,
             "--no-axioms",
         ],
     ] {
@@ -671,7 +703,7 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
     // The empty export leaves the authenticated base entries unresolved.
     fs::write(
         dir.join("partial.ndjson"),
-        "{\"meta\":{\"format\":{\"version\":\"3.1.0\"}}}\n",
+        "{\"meta\":{\"format\":{\"version\":\"3.1.0\"},\"lean\":{\"version\":\"4.36.0\",\"githash\":\"611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9\"}}}\n",
     )?;
     let audit = [
         "verify",
@@ -863,7 +895,7 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         match mutation {
             0 => record["path"][0][1] = json!(before),
             1 => record["path"][0][0] = json!(1 - record["path"][0][0].as_u64().unwrap()),
-            2 => record["address"] = json!(before),
+            2 => record["address"] = json!(zero_address),
             3 => record["info"] = json!(before),
             4 => r[1]["axioms"] = json!([]),
             5 => record["decl"][0][2][0] = json!(before),
@@ -1128,20 +1160,25 @@ fn hash_export() -> Result<()> {
     )?
     .1;
     assert!(project.contains("does-not-exist") && project.contains("build the project once"));
-    for (name, address) in [
-        (
-            "baseP",
-            "6e3209d269e6c231671763f01e94b6574844eb9d46e59bc81022ccc402c7fa81",
-        ),
-        (
-            "useAxiom",
-            "2a1ab74312a6102f6cb9ccd76874fabf0a567d6901e92ccc37963c704d58767f",
-        ),
+    let base_p = "38aad0986b4421151f7e76412d73ab3d1420293c025f41b4682edd2f10168c60";
+    let proof = "3e14808003e98e575a62992a517e80ad708279316dad6b5f6f6fcfc52357962c";
+    let theorem = "2a3d5bec1dde274222c5018607d2fb025e3d44ca2b9a623b4b91f0dc576d0fe3";
+    for (name, address, axioms) in [
+        ("baseP", base_p, json!([base_p])),
+        ("useAxiom", theorem, json!([base_p, proof])),
     ] {
         assert_eq!(
             invoke(&dir, &["hash", name, "--export", "PhaseA.ndjson"], 0)?,
             format!("{address}\n")
         );
+        let json = invoke(
+            &dir,
+            &["hash", name, "--export", "PhaseA.ndjson", "--json"],
+            0,
+        )?;
+        let result: Value = serde_json::from_str(&json)?;
+        assert_eq!(result["address"], address);
+        assert_eq!(result["axioms"], axioms);
     }
     for (name, path, code) in [
         ("absent", "PhaseA.ndjson", 1),
@@ -1779,7 +1816,11 @@ fn verification_rejects_a_requested_trusted_premise() -> Result<()> {
             &dir,
             "assumed",
             [
-                Preimage(vlean_hash::tag::ADDR_AXIOM, vec![0], vec![name, ty]),
+                Preimage(
+                    vlean_hash::tag::ADDR_AXIOM,
+                    vlean_hash::address_fields(&[0]),
+                    vec![name, ty],
+                ),
                 Preimage(vlean_hash::tag::INFO_AXIOM, vec![0], vec![ty]),
             ],
         )?;
@@ -1824,7 +1865,11 @@ fn verification_rejects_unpinned_initial_names() -> Result<()> {
                 &dir,
                 label,
                 [
-                    Preimage(tag::ADDR_DEF, vec![0], vec![name.into(), ty, ty]),
+                    Preimage(
+                        tag::ADDR_DEF,
+                        vlean_hash::address_fields(&[0]),
+                        vec![name.into(), ty, ty],
+                    ),
                     Preimage(tag::INFO_DEF, vec![0], vec![ty, ty]),
                 ],
             )?;
@@ -1862,7 +1907,7 @@ fn verification_compares_initial_addresses_and_infos_against_export() -> Result<
         let declaration = index.hash(&"Nat.rec".parse()?)?;
         let opening = index.opening("Nat.rec", declaration.address, declaration.info)?;
         let mut wrong_address = opening.clone();
-        wrong_address[0].1[1] ^= 1;
+        wrong_address[0].1[vlean_hash::ADDRESS_FIELDS.len() + 1] ^= 1;
         let mut wrong_info = opening.clone();
         wrong_info[1].1[5] ^= 1;
         let mut wrong_name = opening.clone();
@@ -1955,12 +2000,16 @@ fn verify_flag_matrix() -> Result<()> {
             &dir,
             "assumed",
             [
-                Preimage(vlean_hash::tag::ADDR_AXIOM, vec![0], vec![name, ty]),
+                Preimage(
+                    vlean_hash::tag::ADDR_AXIOM,
+                    vlean_hash::address_fields(&[0]),
+                    vec![name, ty],
+                ),
                 Preimage(vlean_hash::tag::INFO_AXIOM, vec![0], vec![ty]),
             ],
         )?
         .to_string();
-        let other = "0".repeat(64);
+        let other = hex([0; 8]);
         let a = address.as_str();
         let o = other.as_str();
         let i = ["--initial", "assumed.vlist"];
@@ -2175,7 +2224,7 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
         let lookalike = [
             Preimage(
                 tag::ADDR_DEF,
-                vec![0],
+                vlean_hash::address_fields(&[0]),
                 vec![pin("Nat.add").name.into(), nat, body],
             ),
             Preimage(tag::INFO_DEF, vec![0], vec![nat, body]),
@@ -2192,7 +2241,11 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
         // The same for an inductive member and a quotient member.
         let block = body;
         let fake_nat = [
-            Preimage(tag::ADDR_MEMBER, vec![0, 0, 0], vec![block]),
+            Preimage(
+                tag::ADDR_MEMBER,
+                vlean_hash::address_fields(&[0, 0, 0]),
+                vec![block],
+            ),
             Preimage(
                 tag::INFO_IND,
                 vec![0, 0, 0, 2, 1],
@@ -2205,7 +2258,7 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
             "{err}"
         );
         let fake_quot = [
-            Preimage(tag::ADDR_QUOT, vec![0], vec![body]),
+            Preimage(tag::ADDR_QUOT, vlean_hash::address_fields(&[0]), vec![body]),
             Preimage(tag::INFO_QUOT, vec![1], vec![body]),
         ];
         let err = run("quotient template elsewhere", fake_quot, "Elsewhere", None)?;
@@ -2306,7 +2359,11 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
         // A statement nobody proved, as a trusted theorem under a fresh name.
         let cheat_name = Hex::from(h::name_str(&h::name_anon(), "cheat")?);
         let cheat = [
-            Preimage(tag::ADDR_THM, vec![0], vec![cheat_name, body]),
+            Preimage(
+                tag::ADDR_THM,
+                vlean_hash::address_fields(&[0]),
+                vec![cheat_name, body],
+            ),
             Preimage(tag::INFO_THM, vec![0], vec![body]),
         ];
         let address = conditional_opening(&dir, "cheat", cheat)?;
@@ -2330,12 +2387,12 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
             "{stderr}"
         );
         assert!(
-            stderr.contains(&format!("{:?} {address}", "cheat")),
+            stderr.contains(&format!("{:?} {text}", "cheat")),
             "{stderr}"
         );
         assert_eq!(
             serde_json::from_str::<Value>(&stdout)?,
-            json!({"result":"rejected", "initial":{"unresolved":[{"label":"cheat","address":address,"name_digest":cheat_name}]}})
+            json!({"result":"rejected", "initial":{"unresolved":[{"label":"cheat","address":text,"name_digest":cheat_name}]}})
         );
         args.push("--allow-unresolved-initial");
         let (code, _, stderr) = run_cli(&dir, &args)?;

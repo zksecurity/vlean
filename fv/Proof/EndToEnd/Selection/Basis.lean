@@ -52,18 +52,18 @@ theorem context_basis_pin (setup : K.History.Setup params log)
   rcases listed with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
   · obtain ⟨_, _, rfl, ok⟩ := basis_owner (kind := .natK) (by decide) (by decide) resolved mem owns
     obtain ⟨_, _, rfl⟩ := nat_copy ok
-    exact finish (k := 613) (by decide +kernel) (nat_nodes shared at_ (natName, 613) (by decide))
+    exact finish (k := 614) (by decide +kernel) (nat_nodes shared at_ (natName, 614) (by decide))
   · obtain ⟨_, _, rfl, ok⟩ := basis_owner (kind := .natK) (by decide) (by decide) resolved mem owns
     obtain ⟨_, _, rfl⟩ := nat_copy ok
-    exact finish (k := 615) (by decide +kernel)
-      (nat_nodes shared at_ (natZeroName, 615) (by decide))
+    exact finish (k := 616) (by decide +kernel)
+      (nat_nodes shared at_ (natZeroName, 616) (by decide))
   · obtain ⟨_, _, rfl, ok⟩ := basis_owner (kind := .natK) (by decide) (by decide) resolved mem owns
     obtain ⟨_, _, rfl⟩ := nat_copy ok
-    exact finish (k := 617) (by decide +kernel)
-      (nat_nodes shared at_ (natSuccName, 617) (by decide))
+    exact finish (k := 618) (by decide +kernel)
+      (nat_nodes shared at_ (natSuccName, 618) (by decide))
   · obtain ⟨_, _, rfl, ok⟩ := basis_owner (kind := .eqK) (by decide) (by decide) resolved mem owns
     obtain ⟨_, _, _, nodup, rfl⟩ := eq_copy ok
-    exact finish (k := 3071) (by decide +kernel) (eq_node shared nodup at_)
+    exact finish (k := 3072) (by decide +kernel) (eq_node shared nodup at_)
 
 /-- The address named `Nat` in a claim is the reserved address of `Nat`. -/
 theorem context_nat_pin (setup : K.History.Setup params log)

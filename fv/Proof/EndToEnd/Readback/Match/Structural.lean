@@ -72,7 +72,7 @@ private theorem spec_name {x : Member × List Member} {i : Ref}
   exact ⟨_,_,_,hash,named⟩
 
 private theorem entries {b : BlockShape} {block : Ref} {xs : List Member} {ys : Addresses}
-    (made : List.Forall₂ (TableEntry log ds b 54 [block]) xs ys) :
+    (made : List.Forall₂ (TableEntry log ds b 54 addressFields [block]) xs ys) :
     ∀ a ∈ ys, ∃ header, Absorb log J0.zero [header, digestAt ds block] (digestAt ds a.2.digest) := by
   induction made with
   | nil => simp
@@ -101,11 +101,11 @@ private theorem first_name {addresses table : Addresses} {b : BlockShape}
   let mode : TermMode := ⟨addresses, b.formers.map (fun m => (m.cv.name, m.i, first.cv.levelParams.length))⟩
   have stepSpecs := preserves_mapM _ (fun x _ => spec_step mode x) wf makeSpecs
   have stepStructure := preserves_object _ _ _ stepSpecs.1 makeStructure
-  have stepRelative := preserves_mapM _ (fun m _ => preserves_entry m 60 []) stepStructure.1 makeRelative
+  have stepRelative := preserves_mapM _ (fun m _ => preserves_entry m 60 [] []) stepStructure.1 makeRelative
   have stepItems := preserves_mapM _ (fun m _ => preserves_item m _) stepRelative.1 makeItems
   have stepRoot := preserves_object _ _ _ stepItems.1 makeRoot
   have stepBlock := preserves_object _ _ _ stepRoot.1 makeBlock
-  have stepTable := preserves_mapM _ (fun m _ => preserves_entry m 54 [block]) stepBlock.1 makeTable
+  have stepTable := preserves_mapM _ (fun m _ => preserves_entry m 54 addressFields [block]) stepBlock.1 makeTable
   obtain ⟨rootLog, blockHash⟩ := logged_hash makeBlock (h.restrict stepBlock.1 stepTable.2)
   obtain ⟨itemLog, _, _⟩ := logged_scalar makeRoot rootLog
   have relativeLog := itemLog.restrict stepRelative.1 stepItems.2
@@ -113,8 +113,8 @@ private theorem first_name {addresses table : Addresses} {b : BlockShape}
   have builtSpecs := mapM_logged (view := id) (P := fun (x : Member × List Member) i =>
     SpecName log (digestAt ds i) x.1.cv.name) wf (spec_step mode)
     (fun w step endLog => spec_name good w step endLog) makeSpecs specLog
-  have outer := mapM_logged (view := id) stepBlock.1 (fun m => preserves_entry m 54 [block])
-    (fun _ step endLog => entry_of_run step endLog) makeTable h
+  have outer := mapM_logged (view := id) stepBlock.1 (fun m => preserves_entry m 54 addressFields [block])
+    (fun _ step endLog => entry_of_run addressFields step endLog) makeTable h
   rw [List.map_id] at builtSpecs outer
   have all := entries outer
   obtain ⟨ms,heads⟩ := List.head?_eq_some_iff.mp head

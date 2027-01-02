@@ -1,6 +1,7 @@
 //! Shared lean4export record format and intake checks.
 use serde::Deserialize;
 mod compact;
+pub mod consumer;
 mod json;
 mod stream;
 mod validation;
@@ -241,7 +242,7 @@ struct StrPart {
 #[derive(Deserialize)]
 struct NumPart {
     pre: u32,
-    i: serde_json::Number,
+    i: String,
 }
 #[derive(Deserialize)]
 struct ConstPart {
@@ -292,7 +293,7 @@ impl Line {
                 NameNode::Str(s.pre, s.str)
             } else {
                 let n = l.num.ok_or_eyre("bad name")?;
-                NameNode::Num(n.pre, n.i.to_string())
+                NameNode::Num(n.pre, n.i)
             };
             Record::Name(id, node)
         } else if let Some(id) = l.il {
@@ -417,26 +418,8 @@ fn canonical_nat(text: &str) -> bool {
         || (!text.is_empty() && !text.starts_with('0') && text.bytes().all(|b| b.is_ascii_digit()))
 }
 
-// Check number tokens before typed deserialization can normalize their spelling.
-// Every numeric token in the record schema denotes a natural.
-fn check_numbers(value: &Value) -> Result<()> {
-    match value {
-        Value::Number(n) => ensure!(canonical_nat(n.as_str()), "invalid natural number"),
-        Value::Array(items) => {
-            for item in items {
-                check_numbers(item)?;
-            }
-        }
-        Value::Object(fields) => {
-            for child in fields.values() {
-                check_numbers(child)?;
-            }
-        }
-        _ => {}
-    }
-    Ok(())
-}
-
+/// Decode a checked row. Numeric name components are represented internally
+/// as their original decimal digits, even when they exceed u64.
 pub fn parse_record(text: &str) -> Result<(&'static str, Value)> {
     let row = json::parse(text)?;
     let (key, _) = variant(
@@ -466,22 +449,6 @@ pub fn parse_record(text: &str) -> Result<(&'static str, Value)> {
     );
     for (kind, obj) in row.as_object().unwrap() {
         fields(kind, obj)?;
-        match kind.as_str() {
-            "meta" => continue,
-            "mdata" => check_numbers(&obj["expr"])?,
-            // Preserve the diagnostic for malformed hints.
-            "def" => {
-                for (field, value) in obj.as_object().unwrap() {
-                    if field == "hints" {
-                        check_numbers(value)
-                            .map_err(|_| eyre::eyre!("invalid reducibility hint"))?;
-                    } else {
-                        check_numbers(value)?;
-                    }
-                }
-            }
-            _ => check_numbers(obj)?,
-        }
         // These optional fields are erased by Line, but still have schema types.
         if matches!(kind.as_str(), "lam" | "forallE" | "letE") {
             if let Some(name) = obj.get("name") {
@@ -504,7 +471,7 @@ pub fn parse_record(text: &str) -> Result<(&'static str, Value)> {
             }
         }
         if kind == "num" {
-            ensure!(obj["i"].is_number(), "invalid numeric name");
+            ensure!(obj["i"].is_string(), "invalid numeric name");
         }
     }
 

@@ -22,8 +22,8 @@ def checkCode (rows : List Row) (deps : List Name) : Code → Nat → Bool
   | .word w, i => (SetupData.literals[i]?).any fun v => decide (v.toList = w)
   | .external n, i => deps.contains n && edge rows n i
   | .pair a b, i =>
-    if Nat.ble 459 i && Nat.blt (i - 459) stepCount then
-      let p := unpackStep packed (i - 459)
+    if Nat.ble 460 i && Nat.blt (i - 460) stepCount then
+      let p := unpackStep packed (i - 460)
       force p.1 fun l => force p.2 fun r => checkCode rows deps a l && checkCode rows deps b r
     else false
 
@@ -63,8 +63,8 @@ theorem checkCode_sound (setup : ExportCore.SetupReplay arena params log) (faith
       obtain ⟨bg, bv⟩ := right q
       refine ⟨by simp [Code.good, ag, bg], ?_⟩
       rw [Code.value, av, bv]
-      have call := setup.step (i - 459) _ _ (packed_step bound.2)
-      rw [show SetupData.literals.size = 459 by rfl, Nat.add_sub_of_le bound.1] at call
+      have call := setup.step (i - 460) _ _ (packed_step bound.2)
+      rw [show SetupData.literals.size = 460 by rfl, Nat.add_sub_of_le bound.1] at call
       exact faithful _ _ _ (.step call .done)
     · cases ok
 

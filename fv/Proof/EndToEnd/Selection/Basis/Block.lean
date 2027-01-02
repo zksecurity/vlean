@@ -331,7 +331,7 @@ theorem block_node (shared : Shared arena params log) {b : BlockShape} {prior : 
     (bound : args generated 58 [] block = some [structureRoot, interfaceRoot]) :
     Yields log ds (blockAddresses prior b) fun table =>
       List.Forall₂ (fun (m : Member) p => p.1 = m.cv.name ∧ ∀ {n},
-        args generated 54 m.fields n = some [block] → At arena ds p.2.digest n)
+        args generated 54 (addressFields ++ m.fields) n = some [block] → At arena ds p.2.digest n)
         (BlockShape.members b) table := by
   have places : List.Forall₂ (fun (m : Member) (q : ConLeche.Name × Nat) => Yields log ds (do
         let h ← object 60 m.fields
@@ -356,14 +356,14 @@ theorem block_node (shared : Shared arena params log) {b : BlockShape} {prior : 
     exact .bind (made scope) fun _ => (object_node shared _ _ _).mono
       fun _ h first knows => h found (.cons (first knows) .nil)
   have finish (block' : Ref) : Yields log ds ((BlockShape.members b).mapM fun m => do
-        let a ← object 54 m.fields [block']
+        let a ← object 54 (addressFields ++ m.fields) [block']
         return (m.cv.name, Member.address m a (BlockShape.projection b m))) fun out =>
       At arena ds block' block → List.Forall₂ (fun (m : Member) p => p.1 = m.cv.name ∧ ∀ {n},
-        args generated 54 m.fields n = some [block] → At arena ds p.2.digest n)
+        args generated 54 (addressFields ++ m.fields) n = some [block] → At arena ds p.2.digest n)
         (BlockShape.members b) out := by
     refine (Yields.mapM (ys := BlockShape.members b) (post := fun p (m : Member) =>
       At arena ds block' block → p.1 = m.cv.name ∧ ∀ {n},
-        args generated 54 m.fields n = some [block] → At arena ds p.2.digest n)
+        args generated 54 (addressFields ++ m.fields) n = some [block] → At arena ds p.2.digest n)
       (List.forall₂_same.mpr fun m _ => ?_)).mono
         fun out h at_ => (h.imp fun _ _ made => made at_).flip
     exact .bind (object_node shared _ _ _) fun _ => .pure fun h at_ =>

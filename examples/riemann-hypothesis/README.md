@@ -1,5 +1,7 @@
 # Riemann hypothesis
 
+This archived example uses hash v6. Use the CLI from commit `0a94f8e85` with these artifacts.
+
 This standalone VLean proof of Mathlib’s `RiemannHypothesis` comes from
 [the compact Lean formalization of Levent Alpöge’s proof](https://github.com/gio54321/grh-lean/tree/13a36bd23f0dc36958ae65956f0ff23d5b4220a1/grh-compact).
 

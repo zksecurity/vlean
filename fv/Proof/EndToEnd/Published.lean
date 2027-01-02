@@ -47,8 +47,8 @@ theorem StatementOpening.published_target (opening : StatementOpening p seen c e
     rw [qName] at label
     obtain ⟨arity, _, ty, _, opened, u, type, _⟩ := bq.fields
     have same := preimages_eq good opened addrOpened
-    have hdr : K.Point.header (K.Point.tag q.value) arity =
-        K.Point.header 50 (ofNat c.target.levelParams.length) := (List.cons.inj same).1
+    have hdr : K.Point.addressHeader (K.Point.tag q.value) arity =
+        K.Point.addressHeader 50 (ofNat c.target.levelParams.length) := (List.cons.inj same).1
     have tyEq : ty = unpack t := (List.cons.inj (List.cons.inj (List.cons.inj same).2).2).1
     rw [tyEq] at type
     have tag : K.Point.tag q.value = 50 := (List.cons.inj hdr).1
@@ -57,12 +57,13 @@ theorem StatementOpening.published_target (opening : StatementOpening p seen c e
       all_goals first | exact ⟨_, rfl⟩ | (simp only [K.Point.tag] at tag; exfalso; revert tag; decide)
     obtain ⟨body, kind⟩ := theoremCase
     have arityEq : q.universes = c.target.levelParams.length := by
-      rw [u, (List.cons.inj (List.cons.inj hdr).2).1]
+      rw [u, (List.cons.inj (List.cons.inj (List.cons.inj (List.cons.inj (List.cons.inj
+        (List.cons.inj hdr).2).2).2).2).2).1]
       exact Nat.mod_eq_of_lt (by omega : c.target.levelParams.length < 2013265921)
     exact matchPublishedTheorem earlier kind label nd arityEq (pointSupported history earlier).1.1
       (shared.published_type run good distinct history earlier infoOpened type)
   · obtain ⟨h, _, tag, package⟩ := package
-    have header : h = K.Point.header 50 (ofNat c.target.levelParams.length) :=
+    have header : h = K.Point.addressHeader 50 (ofNat c.target.levelParams.length) :=
       (List.cons.inj (preimages_eq good package addrOpened)).1
     rw [header] at tag
     exact (by decide : some (50 : F) ∉ [some 54, some 56]) tag |>.elim

@@ -27,7 +27,7 @@ theorem blockInterfaceSeed_of_replay (replay : ExportCore.SetupReplay arena para
   have tagged : SetupData.literals[18]? = some (#v[58, 0, 0, 0, 0, 0, 0, 0] : Vector F 8) := rfl
   rw [replay.literal _ _ z, replay.literal _ _ tagged] at call
   rw [show (272 : Nat) = 16*17 by decide, ExportCore.root_digest replay
-    (show SetupData.roots[17]? = some 476 from rfl)]
+    (show SetupData.roots[17]? = some 477 from rfl)]
   exact call
 
 set_option maxRecDepth 20000 in
@@ -41,7 +41,7 @@ theorem blockType_of_replay {key : OracleCircuit} {pvs : List (Array F)}
     BlockMembers events d tables :=
   blockType_of_request batch checked logged (blockInterfaceSeed_of_replay replay)
     (fun _ small => negativeParam_of_replay replay
-      (show SetupData.roots[17]? = some 476 from rfl) small) groups
+      (show SetupData.roots[17]? = some 477 from rfl) small) groups
 
 set_option maxRecDepth 20000 in
 theorem annotationNegatives_of_replay (replay : ExportCore.SetupReplay arena params log) :
@@ -50,9 +50,9 @@ theorem annotationNegatives_of_replay (replay : ExportCore.SetupReplay arena par
   intro start listed j small
   simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
   rcases listed with rfl | rfl | rfl | rfl
-  · exact negativeParam_of_replay replay (show SetupData.roots[97]? = some 8773 from rfl) small
-  · exact negativeParam_of_replay replay (show SetupData.roots[99]? = some 9649 from rfl) small
-  · exact negativeParam_of_replay replay (show SetupData.roots[101]? = some 1265 from rfl) small
-  · exact negativeParam_of_replay replay (show SetupData.roots[103]? = some 9655 from rfl) small
+  · exact negativeParam_of_replay replay (show SetupData.roots[97]? = some 8774 from rfl) small
+  · exact negativeParam_of_replay replay (show SetupData.roots[99]? = some 9650 from rfl) small
+  · exact negativeParam_of_replay replay (show SetupData.roots[101]? = some 1266 from rfl) small
+  · exact negativeParam_of_replay replay (show SetupData.roots[103]? = some 9656 from rfl) small
 
 end VLean.K.Nested.View

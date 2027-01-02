@@ -83,8 +83,8 @@ private theorem agree_eq (replay : K.ExportCore.SetupReplay arena params log)
 
 /-- Setup nodes of the prerequisites which have a reserved address. -/
 def nodes : List (Name × Nat) := [
-  (ConLeche.eqName, 3071), (ConLeche.eqReflName, 5252),
-  (ConLeche.quotName, 8721), (ConLeche.quotMkName, 8724)]
+  (ConLeche.eqName, 3072), (ConLeche.eqReflName, 5253),
+  (ConLeche.quotName, 8722), (ConLeche.quotMkName, 8725)]
 
 private def nodesOk (next : Next) (p : Permission) : Bool :=
   nodes.all fun e => ((table p).lookup e.1).all fun x =>
@@ -110,7 +110,7 @@ theorem Dependency.node (replay : K.ExportCore.SetupReplay arena params log)
   exact agree_eq replay functional run same payload opened
 
 private def soundOk (next : Next) : Bool :=
-  ((permissionProgram .quotSound).run {}).any fun r => agree next (steps .quotSound) 64 r.1 8763
+  ((permissionProgram .quotSound).run {}).any fun r => agree next (steps .quotSound) 64 r.1 8764
 
 set_option maxRecDepth 10000 in
 private theorem sound_checked : soundOk generated = true := by
@@ -120,7 +120,7 @@ private theorem sound_checked : soundOk generated = true := by
 
 theorem sound_node (replay : K.ExportCore.SetupReplay arena params log)
     (functional : J0.Functional log) (opened : PermissionOpening log .quotSound d) :
-    unpack d = (arena 8763).toList := by
+    unpack d = (arena 8764).toList := by
   obtain ⟨ds, run⟩ := opening_iff.mp opened
   obtain ⟨_, _, _, built, _, _, _, payload, absorb⟩ := id run
   have ok := sound_checked
@@ -145,7 +145,7 @@ theorem Dependency.pinned (replay : K.ExportCore.SetupReplay arena params log)
 theorem sound_pinned (replay : K.ExportCore.SetupReplay arena params log)
     (functional : J0.Functional log) (opened : PermissionOpening log .quotSound d) :
     unpack d = addressPin params 31 := by
-  have at_ : addressNode 31 = 8763 := by decide +kernel
+  have at_ : addressNode 31 = 8764 := by decide +kernel
   rw [(pinDigests_of_replay replay (by decide)).2, at_]
   exact sound_node replay functional opened
 
@@ -162,14 +162,14 @@ theorem equality_family (replay : K.ExportCore.SetupReplay arena params log)
     (functional : J0.Functional log) (opened : PermissionOpening log p d)
     (uses : p = .propext ∨ p = .quotSound) :
     ∃ recursor, Dependency log p ConLeche.eqName (addressPin params 11) ∧
-      Dependency log p ConLeche.eqReflName (arena 5252).toList ∧
+      Dependency log p ConLeche.eqReflName (arena 5253).toList ∧
       Dependency log p (ConLeche.eqName.str "rec") recursor ∧
-      Family log (addressPin params 11) (arena 5252).toList recursor := by
+      Family log (addressPin params 11) (arena 5253).toList recursor := by
   have mem : (p, ConLeche.eqName, ConLeche.eqReflName) ∈ families := by
     rcases uses with rfl | rfl <;> simp [families]
   obtain ⟨_, _, r, type, ctor, recursor, family⟩ := family_of_opening opened mem
   obtain rfl := type.pinned replay functional (i := 11) (by simp [pins])
-  obtain rfl := ctor.node replay functional (i := 5252) (by simp [nodes])
+  obtain rfl := ctor.node replay functional (i := 5253) (by simp [nodes])
   exact ⟨r, type, ctor, recursor, family⟩
 
 /-- Quot.sound also schedules the reserved quotient type and constructor. -/

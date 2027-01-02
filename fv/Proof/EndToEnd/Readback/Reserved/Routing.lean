@@ -7,8 +7,8 @@ namespace VLean.EndToEnd.Pins
 open Swirl J0 K K.History Core.Admission
 open K.Expressions (blocks blocks_of_absorb)
 open K.Slot.Reserved (addressPin pinDigests_of_replay)
-open private path613 path615 path617 path668 path669 path7030 path2996 path3203 path3237
-  path3071 path8721 path8724 path8728 path8732 from Proof.EndToEnd.Readback.Pins.Address
+open private path614 path616 path618 path669 path670 path7031 path2997 path3204 path3238
+  path3072 path8722 path8725 path8729 path8733 from Proof.EndToEnd.Readback.Pins.Address
 
 local instance : NeZero K.Slot.Reserved.pinCount := ⟨by decide⟩
 
@@ -37,20 +37,20 @@ theorem cases_point (setup : K.History.Setup params log) (i : Index)
   obtain ⟨arena, replay⟩ := setup.replay
   rw [(pinDigests_of_replay replay i.isLt).2] at bound
   fin_cases i <;> first | decide | exfalso
-  · exact other_tag (path613 replay setup.good) (by decide) setup.good bound
-  · exact other_tag (path615 replay setup.good) (by decide) setup.good bound
-  · exact other_tag (path617 replay setup.good) (by decide) setup.good bound
-  · exact other_tag (path668 replay setup.good) (by decide) setup.good bound
+  · exact other_tag (path614 replay setup.good) (by decide) setup.good bound
+  · exact other_tag (path616 replay setup.good) (by decide) setup.good bound
+  · exact other_tag (path618 replay setup.good) (by decide) setup.good bound
   · exact other_tag (path669 replay setup.good) (by decide) setup.good bound
-  · exact other_tag (path7030 replay setup.good) (by decide) setup.good bound
-  · exact other_tag (path2996 replay setup.good) (by decide) setup.good bound
-  · exact other_tag (path3203 replay setup.good) (by decide) setup.good bound
-  · exact other_tag (path3237 replay setup.good) (by decide) setup.good bound
-  · exact other_tag (path3071 replay setup.good) (by decide) setup.good bound
-  · exact other_tag (path8721 replay setup.good) (by decide) setup.good bound
-  · exact other_tag (path8724 replay setup.good) (by decide) setup.good bound
-  · exact other_tag (path8728 replay setup.good) (by decide) setup.good bound
-  · exact other_tag (path8732 replay setup.good) (by decide) setup.good bound
+  · exact other_tag (path670 replay setup.good) (by decide) setup.good bound
+  · exact other_tag (path7031 replay setup.good) (by decide) setup.good bound
+  · exact other_tag (path2997 replay setup.good) (by decide) setup.good bound
+  · exact other_tag (path3204 replay setup.good) (by decide) setup.good bound
+  · exact other_tag (path3238 replay setup.good) (by decide) setup.good bound
+  · exact other_tag (path3072 replay setup.good) (by decide) setup.good bound
+  · exact other_tag (path8722 replay setup.good) (by decide) setup.good bound
+  · exact other_tag (path8725 replay setup.good) (by decide) setup.good bound
+  · exact other_tag (path8729 replay setup.good) (by decide) setup.good bound
+  · exact other_tag (path8733 replay setup.good) (by decide) setup.good bound
 
 /-- The declarations whose checks compare the rendered records against the
 arithmetic and literal definitions or the quotient soundness axiom. -/

@@ -74,7 +74,7 @@ theorem logged_hash {tag : Nat} {refs : List Nat} {i : Ref}
     Logged log ds s ∧ J0.Hash log (Swirl.ofNat tag) (refs.map (digestAt ds)) (digestAt ds i) :=
   h.object built
 
-open private arity_small from Proof.EndToEnd.TargetFields
+open private arity_small fields_small from Proof.EndToEnd.TargetFields
 
 theorem logged_scalar {tag n : Nat} {refs : List Nat} {i : Ref}
     (built : (object tag [n] refs).run s = some (i, f))
@@ -84,6 +84,17 @@ theorem logged_scalar {tag n : Nat} {refs : List Nat} {i : Ref}
       (digestAt ds i) := by
   obtain ⟨before, hash⟩ := h.object built
   have bound := arity_small built
+  exact ⟨before, Nat.mod_eq_of_lt (by omega : n < 2013265921), hash⟩
+
+/-- The address of a declaration with one small field. -/
+theorem logged_address {tag n : Nat} {refs : List Nat} {i : Ref}
+    (built : (object tag (addressFields ++ [n]) refs).run s = some (i, f))
+    (h : Logged log ds f) :
+    Logged log ds s ∧ (Swirl.ofNat n).val = n ∧ J0.Absorb log J0.zero
+      (K.Point.addressHeader (Swirl.ofNat tag) (Swirl.ofNat n) :: refs.map (digestAt ds))
+      (digestAt ds i) := by
+  obtain ⟨before, hash⟩ := h.object built
+  have bound : n < 2 ^ 30 := fields_small built (by simp)
   exact ⟨before, Nat.mod_eq_of_lt (by omega : n < 2013265921), hash⟩
 
 theorem built_option {α : Type} {x : Option α} {out : α}

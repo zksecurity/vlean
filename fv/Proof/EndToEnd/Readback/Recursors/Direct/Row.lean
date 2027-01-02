@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Recursors.Direct.Inventory
 import Proof.EndToEnd.Readback.Recursors.Link
 
@@ -24,8 +25,8 @@ theorem link_of_root {log : Log} {root interfaces bound parent child : J0.Digest
     {rest : List J0.Digest}
     (block : Absorb log J0.zero ([52, u, np, 1, 0, 0, 0, 0] :: rest) root)
     (interface : Absorb log J0.zero [[58, 0, 0, 0, 0, 0, 0, 0], root, interfaces] bound)
-    (former : Absorb log J0.zero [[54, 0, 0, 0, 0, 0, 0, 0], bound] parent)
-    (recursor : Absorb log J0.zero [[54, 2, 0, 0, 0, 0, 0, 0], bound] child) :
+    (former : Absorb log J0.zero [address![54, 0, 0, 0], bound] parent)
+    (recursor : Absorb log J0.zero [address![54, 2, 0, 0], bound] child) :
     Link log parent child 0 :=
   ⟨bound, 1, 0, 0, ⟨root, interfaces, u, np, rest, interface, block⟩,
     .inl ⟨by decide, rfl, rfl⟩, former, recursor⟩

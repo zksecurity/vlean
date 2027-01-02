@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Assignment
 import Proof.K.Slot.CtorPositions
 
@@ -33,7 +34,7 @@ def Width (log : Log) (bound : J0.Digest) (k : F) : Prop :=
     Absorb log J0.zero ([52, u, np, k, 0, 0, 0, 0] :: rest) block
 
 def AtRole (log : Log) (bound address : J0.Digest) (role i : F) : Prop :=
-  Absorb log J0.zero [[54, role, i, 0, 0, 0, 0, 0], bound] address
+  Absorb log J0.zero [address![54, role, i, 0], bound] address
 
 def Link (log : Log) (parent child : J0.Digest) (n : Number) : Prop :=
   ∃ bound k i j, Width log bound k ∧ Positions k i j n ∧

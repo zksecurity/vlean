@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.History.Quotient.Locality
 import Proof.K.History.PublishedPins
 import Proof.K.Slot.Kind.Package
@@ -20,7 +21,7 @@ open FamilySoundness.NestedPublicContextFold (foldFacts declFacts quotFacts publ
 open FamilySoundness.NestedPublicSourceCertificate (Fact)
 open Point.Quotient (part memberPin formerPin eqPin)
 open Judgment.Quotient (mkPin)
-open private path8721 path8724 path8728 path8732 from Proof.EndToEnd.Readback.Pins.Address
+open private path8722 path8725 path8729 path8733 from Proof.EndToEnd.Readback.Pins.Address
 
 variable {params : Array F} {log : Log} {ids : Assignment} {ds : List Declaration} {Γ : Context}
 
@@ -35,23 +36,23 @@ private theorem absorb_of_blocks {d b : Digest} {bs : List Digest}
 set_option maxRecDepth 20000 in
 /-- The address of each member carries tag 56 and its position. -/
 theorem member_opening (setup : Setup params log) (i : Fin 4) :
-    ∃ tail payload, Absorb log zero ((56 :: Point.quotientRole (part i) :: tail) :: payload)
+    ∃ tail payload, Absorb log zero (address![56, Point.quotientRole (part i) | tail] :: payload)
       (paramDigest params (memberPin i)) := by
   obtain ⟨_, replay⟩ := setup.replay
   have good := setup.good
   fin_cases i
-  · change ∃ tail payload, Absorb log zero ((56 :: 0 :: tail) :: payload) (paramDigest params (16 * 87))
-    rw [root_digest replay (i := 87) (node := 8721) (by rfl)]
-    exact ⟨_, _, absorb_of_blocks (path8721 replay good)⟩
-  · change ∃ tail payload, Absorb log zero ((56 :: 1 :: tail) :: payload) (paramDigest params (16 * 89))
-    rw [root_digest replay (i := 89) (node := 8724) (by rfl)]
-    exact ⟨_, _, absorb_of_blocks (path8724 replay good)⟩
-  · change ∃ tail payload, Absorb log zero ((56 :: 2 :: tail) :: payload) (paramDigest params (16 * 91))
-    rw [root_digest replay (i := 91) (node := 8728) (by rfl)]
-    exact ⟨_, _, absorb_of_blocks (path8728 replay good)⟩
-  · change ∃ tail payload, Absorb log zero ((56 :: 3 :: tail) :: payload) (paramDigest params (16 * 93))
-    rw [root_digest replay (i := 93) (node := 8732) (by rfl)]
-    exact ⟨_, _, absorb_of_blocks (path8732 replay good)⟩
+  · change ∃ tail payload, Absorb log zero (address![56, 0 | tail] :: payload) (paramDigest params (16 * 87))
+    rw [root_digest replay (i := 87) (node := 8722) (by rfl)]
+    exact ⟨_, _, absorb_of_blocks (path8722 replay good)⟩
+  · change ∃ tail payload, Absorb log zero (address![56, 1 | tail] :: payload) (paramDigest params (16 * 89))
+    rw [root_digest replay (i := 89) (node := 8725) (by rfl)]
+    exact ⟨_, _, absorb_of_blocks (path8725 replay good)⟩
+  · change ∃ tail payload, Absorb log zero (address![56, 2 | tail] :: payload) (paramDigest params (16 * 91))
+    rw [root_digest replay (i := 91) (node := 8729) (by rfl)]
+    exact ⟨_, _, absorb_of_blocks (path8729 replay good)⟩
+  · change ∃ tail payload, Absorb log zero (address![56, 3 | tail] :: payload) (paramDigest params (16 * 93))
+    rw [root_digest replay (i := 93) (node := 8733) (by rfl)]
+    exact ⟨_, _, absorb_of_blocks (path8733 replay good)⟩
 
 private theorem role_injective : Function.Injective Point.quotientRole := by
   intro p q
@@ -85,7 +86,8 @@ private theorem role_of_member {i : Fin 4} (setup : Setup params log) {tag role 
   have eq := (Expressions.blocks_of_absorb setup.good opened).symm.trans
     (Expressions.blocks_of_absorb setup.good pinned)
   have head := (List.cons.inj eq).1
-  exact ⟨(List.cons.inj head).1, (List.cons.inj (List.cons.inj head).2).1⟩
+  simp only [List.cons.injEq] at head
+  exact ⟨head.1, head.2.2.2.2.2.1⟩
 
 /-- An occupied quotient address contains the quotient declaration with
 that role. No point or family member can use the address. -/

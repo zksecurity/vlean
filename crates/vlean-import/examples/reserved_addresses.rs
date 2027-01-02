@@ -1,4 +1,7 @@
-//! Emit the Rust table of reserved addresses from a genuine Lean export.
+//! Emit the Rust table of reserved addresses from one or more pinned Lean exports.
+//!
+//! Use the fixtures LiteralAdmission, NatArithmetic, VectorAttach and KernelNames
+//! together to regenerate the complete table, then run rustfmt.
 use std::{collections::HashMap, error::Error, fs::File, io::BufReader};
 use vlean_hash::{reserved::reserved_names, to_u32s};
 
@@ -10,16 +13,22 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         return Ok(());
     }
-    let path = std::env::args_os()
-        .nth(1)
-        .ok_or("expected a Lean export path or --names")?;
-    let mut export = vlean_import::Import::new();
-    export.read(BufReader::new(File::open(path)?))?;
-    let addresses: HashMap<_, _> = export
-        .decls
-        .iter()
-        .map(|decl| (export.name_string(decl.name), decl.address))
-        .collect();
+    if args.peek().is_none() {
+        return Err("expected Lean export paths or --names".into());
+    }
+    let mut addresses = HashMap::new();
+    for path in args {
+        let mut export = vlean_import::Import::new();
+        export.read(BufReader::new(File::open(path)?))?;
+        for decl in &export.decls {
+            let name = export.name_string(decl.name);
+            if let Some(previous) = addresses.insert(name.clone(), decl.address) {
+                if previous != decl.address {
+                    return Err(format!("conflicting addresses for {name}").into());
+                }
+            }
+        }
+    }
     let output = reserved_names()
         .iter()
         .map(|entry| {

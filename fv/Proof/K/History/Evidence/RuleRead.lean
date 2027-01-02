@@ -49,7 +49,7 @@ theorem Admitted.recursor_of_bound (ok : Admitted ids log ds Γ) (good : ¬Bad l
     rw [eq] at old
     have text := (blocks_of_absorb good old).symm.trans (blocks_of_absorb good opened)
     simp only [List.cons.injEq] at text
-    rw [← text.1.1, ← text.1.2.1]
+    rw [← text.1.1, ← text.1.2.2.2.2.2.1]
     rfl
   exact (ok.column read (ok.groupedAt good tagged typed)).recursor rfl
 

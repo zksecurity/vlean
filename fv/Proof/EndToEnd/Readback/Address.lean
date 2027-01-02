@@ -30,20 +30,22 @@ noncomputable def memberName (log : J0.Log) (fields block : J0.Digest) : ConLech
   let info := (blocks log item)[1]?.getD []
   nameAt log ((blocks log info)[1]?.getD [])
 
+/-- The fields of a declaration come after the tag, the scope and the version. An
+interface item has them right after its tag, with four zeros at the end. -/
 noncomputable def addressName (log : J0.Log) (address : J0.Digest) : ConLeche.Name :=
   let opened := blocks log address
   let header := opened.headD []
   let arg := opened[1]?.getD []
   match (header.headD 0).val with
-  | 54 => memberName log header.tail arg
-  | 56 => (ConLeche.BasisKind.quotK.decls.getD (header[1]?.getD 0).val
+  | 54 => memberName log (header.drop 5 ++ List.replicate 4 0) arg
+  | 56 => (ConLeche.BasisKind.quotK.decls.getD (header[5]?.getD 0).val
       (.axiomInfo default)).toConstantVal.name
   | _ => nameAt log arg
 
 private theorem named_address {name : ConLeche.Name} {tag n t : Nat} {tail : List Ref}
     (good : ¬J0.Bad log) (point : tag ∈ [48, 49, 50, 51])
     (opened : J0.Absorb log J0.zero
-      (K.LevelHash.scalarHeader (ofNat tag) (ofNat n) :: (t :: tail).map (digestAt ds))
+      (K.Point.addressHeader (ofNat tag) (ofNat n) :: (t :: tail).map (digestAt ds))
       (digestAt ds a))
     (named : ReadsName log (digestAt ds t) name) :
     addressName log (digestAt ds a) = name := by
@@ -63,7 +65,7 @@ theorem theorem_name (good : ¬J0.Bad log) (wf : s.WellFormed)
   obtain ⟨same, rfl⟩ := Prod.mk.inj eq
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
   obtain ⟨prior, _⟩ := h.object infoRun
-  obtain ⟨earlier, _, opened⟩ := logged_scalar addrRun prior
+  obtain ⟨earlier, _, opened⟩ := logged_address addrRun prior
   have named := (preserves_nameHash _ wf nameRun).1
   have ext := (preserves_termHash _ _ named typeRun).2
   obtain ⟨before, read⟩ := read_name good nameRun (earlier.restrict named ext)

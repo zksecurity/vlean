@@ -34,7 +34,7 @@ fn build() -> Package {
     let eq_ty = pi(sort_u, pi(b(0), pi(b(1), prop)));
     let eq = reserved::pinned_address("Eq");
     let package = quot_package(&eq);
-    let address = |i| hash_tagged(tag::ADDR_QUOT, &[i], &[package]).unwrap();
+    let address = |i| declaration_hash(tag::ADDR_QUOT, &[i], &[package]).unwrap();
 
     let quot = expr_const(&address(quot_kind::QUOT), &us);
     let mk = expr_const(&address(quot_kind::MK), &us);

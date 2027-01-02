@@ -11,14 +11,14 @@ namespace VLean.K.Slot.PointNames
 open Swirl J0 Expressions ExportCore
 open private slot_request from Proof.K.Slot.Kind.Import
 open private cases_of_listed from Proof.K.Slot.Kind.Address
-open private header_logged row_logged point_routes from Proof.K.Point.Opening
+open private header_logged address_logged row_logged point_routes from Proof.K.Point.Opening
 open private entry_info setup_info from Proof.K.Point.Quotient.Export
 
 def importRegisters : Nat → List (Nat × Interaction)
-  | 50 => [(2, Point.headerStep 48 25 68), (3, Point.rowStep 68 9), (4, Point.rowStep 76 26)]
-  | 51 => [(2, Point.headerStep 49 25 76), (3, Point.rowStep 76 9), (4, Point.rowStep 84 26),
+  | 50 => [(2, Point.addressStep 48 25 68), (3, Point.rowStep 68 9), (4, Point.rowStep 76 26)]
+  | 51 => [(2, Point.addressStep 49 25 76), (3, Point.rowStep 76 9), (4, Point.rowStep 84 26),
            (5, Point.rowStep 92 68)]
-  | 52 => [(2, Point.headerStep 50 25 68), (3, Point.rowStep 68 9), (4, Point.rowStep 76 26)]
+  | 52 => [(2, Point.addressStep 50 25 68), (3, Point.rowStep 68 9), (4, Point.rowStep 76 26)]
   | 53 => [(2, Point.headerStep 67 25 68), (3, Point.rowStep 68 9), (4, Point.rowStep 76 26)]
   | _ => []
 
@@ -103,20 +103,20 @@ private theorem import_opening (checked : checkImports key = true)
   · left
     change ∃ h suffix, Absorb log zero (h :: Point.digest r 9 :: suffix) (Point.digest r 34)
     rw [← linked rfl source.live]
-    exact ⟨_, _, .step (header_logged 48 25 68 compress source.live (send 2 _ (by decide)))
+    exact ⟨_, _, .step (address_logged 48 25 68 compress source.live (send 2 _ (by decide)))
       (.step (row_logged 68 9 compress source.live (send 3 _ (by decide)))
       (.step (row_logged 76 26 compress source.live (send 4 _ (by decide))) .done))⟩
   · left
     change ∃ h suffix, Absorb log zero (h :: Point.digest r 9 :: suffix) (Point.digest r 34)
     rw [← linked rfl source.live]
-    exact ⟨_, _, .step (header_logged 49 25 76 compress source.live (send 2 _ (by decide)))
+    exact ⟨_, _, .step (address_logged 49 25 76 compress source.live (send 2 _ (by decide)))
       (.step (row_logged 76 9 compress source.live (send 3 _ (by decide)))
       (.step (row_logged 84 26 compress source.live (send 4 _ (by decide)))
       (.step (row_logged 92 68 compress source.live (send 5 _ (by decide))) .done)))⟩
   · left
     change ∃ h suffix, Absorb log zero (h :: Point.digest r 9 :: suffix) (Point.digest r 34)
     rw [← linked rfl source.live]
-    exact ⟨_, _, .step (header_logged 50 25 68 compress source.live (send 2 _ (by decide)))
+    exact ⟨_, _, .step (address_logged 50 25 68 compress source.live (send 2 _ (by decide)))
       (.step (row_logged 68 9 compress source.live (send 3 _ (by decide)))
       (.step (row_logged 76 26 compress source.live (send 4 _ (by decide))) .done))⟩
   · right

@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Recursors.Link
 
 /-! None of the setup addresses is a recursor. Thus reserving their
@@ -8,66 +9,67 @@ open Swirl K J0 Encoder Recursors
 open K.Expressions (blocks blocks_of_absorb)
 open K.Slot.Reserved (addressPin pinDigests_of_replay)
 open private
-  path613 path615 path617 path668 path669 path7030 path7056
-  path2996 path7383 path3203 path3237 path3071 path7393 path2398
-  path4913 path5831 path6172 path2422 path6797 path6482 path8132
-  path2445 path8330 path8336 path8476 path8686 path8715 path8721
-  path8724 path8728 path8732 path8763 path8773 path9649 path1265
-  path9655
+  path614 path616 path618 path669 path670 path7031 path7057
+  path2997 path7384 path3204 path3238 path3072 path7394 path2399
+  path4914 path5832 path6173 path2423 path6798 path6483 path8133
+  path2446 path8331 path8337 path8477 path8687 path8716 path8722
+  path8725 path8729 path8733 path8764 path8774 path9650 path1266
+  path9656
   from Proof.EndToEnd.Readback.Pins.Address
 
 variable {arena : Nat → Vector F 8} {params : Array F} {log : J0.Log}
 
-private theorem first_words {d : J0.Digest} {a b : F} {xs : J0.Digest} {ys : List J0.Digest}
-    (path : blocks log d = (a :: b :: xs) :: ys) (ne : [a, b] ≠ [54, 2]) :
-    ((blocks log d).headD []).take 2 ≠ [54, 2] := by
+private theorem first_words {x : J0.Digest} {a b c d e g : F} {xs : J0.Digest} {ys : List J0.Digest}
+    (path : blocks log x = (a :: b :: c :: d :: e :: g :: xs) :: ys)
+    (ne : [a, b, c, d, e, g] ≠ address![54, 2]) :
+    ((blocks log x).headD []).take 6 ≠ address![54, 2] := by
   rw [path]
   exact ne
 
 set_option maxRecDepth 3000 in
 set_option maxHeartbeats 1000000 in
 theorem address_prefix (replay : ExportCore.SetupReplay arena params log) (good : ¬Bad log)
-    (i : Index) : ((blocks log (addressPin params i)).headD []).take 2 ≠ [54, 2] := by
+    (i : Index) : ((blocks log (addressPin params i)).headD []).take 6 ≠ address![54, 2] := by
   obtain ⟨_, a⟩ := pinDigests_of_replay replay i.isLt
   rw [a]
   clear a
   fin_cases i
-  · exact first_words (path613 replay good) (by decide)
-  · exact first_words (path615 replay good) (by decide)
-  · exact first_words (path617 replay good) (by decide)
-  · exact first_words (path668 replay good) (by decide)
+  · exact first_words (path614 replay good) (by decide)
+  · exact first_words (path616 replay good) (by decide)
+  · exact first_words (path618 replay good) (by decide)
   · exact first_words (path669 replay good) (by decide)
-  · exact first_words (path7030 replay good) (by decide)
-  · exact first_words (path7056 replay good) (by decide)
-  · exact first_words (path2996 replay good) (by decide)
-  · exact first_words (path7383 replay good) (by decide)
-  · exact first_words (path3203 replay good) (by decide)
-  · exact first_words (path3237 replay good) (by decide)
-  · exact first_words (path3071 replay good) (by decide)
-  · exact first_words (path7393 replay good) (by decide)
-  · exact first_words (path2398 replay good) (by decide)
-  · exact first_words (path4913 replay good) (by decide)
-  · exact first_words (path5831 replay good) (by decide)
-  · exact first_words (path6172 replay good) (by decide)
-  · exact first_words (path2422 replay good) (by decide)
-  · exact first_words (path6797 replay good) (by decide)
-  · exact first_words (path6482 replay good) (by decide)
-  · exact first_words (path8132 replay good) (by decide)
-  · exact first_words (path2445 replay good) (by decide)
-  · exact first_words (path8330 replay good) (by decide)
-  · exact first_words (path8336 replay good) (by decide)
-  · exact first_words (path8476 replay good) (by decide)
-  · exact first_words (path8686 replay good) (by decide)
-  · exact first_words (path8715 replay good) (by decide)
-  · exact first_words (path8721 replay good) (by decide)
-  · exact first_words (path8724 replay good) (by decide)
-  · exact first_words (path8728 replay good) (by decide)
-  · exact first_words (path8732 replay good) (by decide)
-  · exact first_words (path8763 replay good) (by decide)
-  · exact first_words (path8773 replay good) (by decide)
-  · exact first_words (path9649 replay good) (by decide)
-  · exact first_words (path1265 replay good) (by decide)
-  · exact first_words (path9655 replay good) (by decide)
+  · exact first_words (path670 replay good) (by decide)
+  · exact first_words (path7031 replay good) (by decide)
+  · exact first_words (path7057 replay good) (by decide)
+  · exact first_words (path2997 replay good) (by decide)
+  · exact first_words (path7384 replay good) (by decide)
+  · exact first_words (path3204 replay good) (by decide)
+  · exact first_words (path3238 replay good) (by decide)
+  · exact first_words (path3072 replay good) (by decide)
+  · exact first_words (path7394 replay good) (by decide)
+  · exact first_words (path2399 replay good) (by decide)
+  · exact first_words (path4914 replay good) (by decide)
+  · exact first_words (path5832 replay good) (by decide)
+  · exact first_words (path6173 replay good) (by decide)
+  · exact first_words (path2423 replay good) (by decide)
+  · exact first_words (path6798 replay good) (by decide)
+  · exact first_words (path6483 replay good) (by decide)
+  · exact first_words (path8133 replay good) (by decide)
+  · exact first_words (path2446 replay good) (by decide)
+  · exact first_words (path8331 replay good) (by decide)
+  · exact first_words (path8337 replay good) (by decide)
+  · exact first_words (path8477 replay good) (by decide)
+  · exact first_words (path8687 replay good) (by decide)
+  · exact first_words (path8716 replay good) (by decide)
+  · exact first_words (path8722 replay good) (by decide)
+  · exact first_words (path8725 replay good) (by decide)
+  · exact first_words (path8729 replay good) (by decide)
+  · exact first_words (path8733 replay good) (by decide)
+  · exact first_words (path8764 replay good) (by decide)
+  · exact first_words (path8774 replay good) (by decide)
+  · exact first_words (path9650 replay good) (by decide)
+  · exact first_words (path1266 replay good) (by decide)
+  · exact first_words (path9656 replay good) (by decide)
 
 theorem not_child (setup : K.History.Setup params log) (i : Index)
     {p : J0.Digest} {n : Number} (h : Link log p (addressPin params i) n) : False := by

@@ -461,7 +461,7 @@ fn initial_entries(chain: LayerChain<'_>, export: Option<&Export>) -> Result<Ini
             }
         }
         if let (Some(resolver), Some(unresolved)) = (&mut resolver, &mut unresolved) {
-            let coordinates = (decl[0].0 == h::tag::ADDR_MEMBER).then_some(decl[0].1.as_slice());
+            let coordinates = (decl[0].0 == h::tag::ADDR_MEMBER).then_some(decl[0].parameters());
             if !resolver.check_initial_interface(spelling, name, address, info, coordinates)? {
                 unresolved.push(UnresolvedInitialEntry {
                     label: spelling.into(),
@@ -647,7 +647,7 @@ fn check_requested_members(
             decl,
             ..
         } if decl[0].0 == h::tag::ADDR_MEMBER && addresses.contains(address) => {
-            Some((*address, *info, decl[0].1.as_slice()))
+            Some((*address, *info, decl[0].parameters()))
         }
         _ => None,
     });
@@ -746,7 +746,7 @@ mod tests {
             address: ai.address.into(),
             info: ai.info.into(),
             decl: [
-                Preimage::new(48, &[0], &[name, ty]),
+                Preimage::new(48, &h::address_fields(&[0]), &[name, ty]),
                 Preimage::new(64, &[0], &[ty]),
             ],
             set: 0,

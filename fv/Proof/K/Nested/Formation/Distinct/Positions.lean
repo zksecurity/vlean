@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Point.History
 
 /-! The positions of the constants of a public block, and their addresses.
@@ -95,7 +96,7 @@ theorem positions_nodup (p : PublicBlock) : ((placements p).map Prod.snd).Nodup 
 
 /-- The address opens to the block tag, this role and these two indices. -/
 def Opens (log : Log) (role i n : F) (address : Digest) : Prop :=
-  ∃ bound, Absorb log zero [[54, role, i, n, 0, 0, 0, 0], bound] address
+  ∃ bound, Absorb log zero [address![54, role, i, n], bound] address
 
 theorem Opens.unique {log : Log} {role i n role' i' n' : F} {address : Digest} (good : ¬Bad log)
     (left : Opens log role i n address) (right : Opens log role' i' n' address) :

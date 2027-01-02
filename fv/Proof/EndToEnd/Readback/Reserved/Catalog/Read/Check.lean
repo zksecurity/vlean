@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Reserved.Address.Member
 import Proof.EndToEnd.Readback.Recursors.Link
 
@@ -21,8 +22,8 @@ def route (next : Next) : Nat → Nat → List Nat → Option (List Nat)
   | 0, _, _ => none
   | fuel + 1, n, acc =>
     if n = 0 then some acc
-    else if 459 ≤ n then
-      match next (n - 459) with
+    else if 460 ≤ n then
+      match next (n - 460) with
       | some e => route next fuel e.1 (e.2 :: acc)
       | none => none
     else none
@@ -91,8 +92,9 @@ def addressOk (next : Next) (name : ConLeche.Name) (n : Nat) : Bool :=
   match inputs next n with
   | some (header :: arg :: _) =>
     match word header with
-    | some (tag :: role :: fields) =>
-      if tag = 54 then decide (role ≠ 2) && memberOk next (role :: fields) name arg
+    | some [tag, a, b, c, v, role, i, j] =>
+      if tag = 54 then decide ([a, b, c, v] = (address![54, 0, 0, 0].drop 1).take 4) &&
+        decide (role ≠ 2) && memberOk next [role, i, j, 0, 0, 0, 0] name arg
       else decide (tag ∈ [48, 49, 50]) && nameOk next name arg
     | _ => false
   | _ => false
@@ -101,8 +103,8 @@ def addressOk (next : Next) (name : ConLeche.Name) (n : Nat) : Bool :=
 def linkOk (next : Next) (parent child : Nat) : Bool :=
   match inputs next parent, inputs next child with
   | some [former, bound], some [recursor, bound'] =>
-    decide (bound = bound') && decide (word former = some [54, 0, 0, 0, 0, 0, 0, 0]) &&
-    decide (word recursor = some [54, 2, 0, 0, 0, 0, 0, 0]) &&
+    decide (bound = bound') && decide (word former = some address![54, 0, 0, 0]) &&
+    decide (word recursor = some address![54, 2, 0, 0]) &&
     match inputs next bound with
     | some [header, block, _] =>
       decide (word header = some [58, 0, 0, 0, 0, 0, 0, 0]) &&
@@ -265,9 +267,9 @@ theorem itemsOk_selects (replay : ExportCore.SetupReplay arena params log) (good
     · cases ok
 
 theorem memberOk_reads (replay : ExportCore.SetupReplay arena params log) (good : ¬J0.Bad log)
-    {role : F} {fields x : J0.Digest} {tail : List J0.Digest} {name : ConLeche.Name} {bound : Nat}
-    (address : blocks log x = (54 :: role :: fields) :: (d bound) :: tail) (kind : role ≠ 2)
-    (ok : memberOk generated (role :: fields) name bound = true) : Reads log x name := by
+    {role i j : F} {x : J0.Digest} {tail : List J0.Digest} {name : ConLeche.Name} {bound : Nat}
+    (address : blocks log x = address![54, role, i, j] :: (d bound) :: tail) (kind : role ≠ 2)
+    (ok : memberOk generated [role, i, j, 0, 0, 0, 0] name bound = true) : Reads log x name := by
   unfold memberOk at ok
   split at ok
   · rename_i family
@@ -286,14 +288,17 @@ theorem addressOk_reads (replay : ExportCore.SetupReplay arena params log) (good
   split at ok
   · rename_i header arg tail found
     split at ok
-    · rename_i t role fields at_
+    · rename_i t a b c v role i j at_
       have opened := inputs_blocks replay good found
       rw [List.map_cons, List.map_cons, word_eq replay at_] at opened
       split at ok
       · rename_i same
         subst same
-        rw [Bool.and_eq_true, decide_eq_true_eq] at ok
-        exact memberOk_reads replay good opened ok.1 ok.2
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at ok
+        obtain ⟨⟨scope, kind⟩, ok⟩ := ok
+        obtain ⟨rfl, rfl, rfl, rfl⟩ : a = 7760997 ∧ b = 6385249 ∧ c = 6579314 ∧ v = 17048576 := by
+          simpa using scope
+        exact memberOk_reads replay good opened kind ok
       · rw [Bool.and_eq_true, decide_eq_true_eq] at ok
         exact point opened ok.1 (nameOk_reads replay good ok.2)
     · cases ok

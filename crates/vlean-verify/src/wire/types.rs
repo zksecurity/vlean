@@ -3,6 +3,8 @@ use super::*;
 use serde::{Deserialize, Serialize};
 use std::{fmt, str::FromStr};
 
+pub const WIRE_VERSION: u32 = 1;
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Hex(h::Digest);
@@ -66,6 +68,10 @@ impl Preimage {
             payload.iter().copied().map(Hex::from).collect(),
         )
     }
+    /// Only call on the address half of a validated declaration.
+    pub(super) fn parameters(&self) -> &[u64] {
+        &self.1[h::ADDRESS_FIELDS.len()..]
+    }
     pub(crate) fn hash(&self) -> Result<Hex> {
         Ok(h::hash_tagged(
             self.0,
@@ -76,25 +82,17 @@ impl Preimage {
     }
 }
 pub(crate) fn interface([a, i]: &Declaration) -> Result<(Hex, Hex)> {
-    let valid = match (a.0, i.0, a.1.as_slice(), i.1.as_slice()) {
-        (48, 64, [u], [v]) | (49, 65, [u], [v]) | (50, 66, [u], [v]) => {
-            let value = a.0 == 49;
-            u == v
-                && a.2.len() == 2 + usize::from(value)
-                && i.2.len() == 1 + usize::from(a.0 == 49)
-                && a.2[1..1 + i.2.len()] == i.2
-        }
-        (51, 67, [u], [v]) => u == v && a.2.len() == 3 && i.2 == a.2[..2],
-        (54, 68, [0, _, 0], [_, _, _, _, b]) => *b <= 1 && a.2.len() == 1 && i.2.len() == 2,
-        (54, 69, [1, _, _], [_, _, _]) => a.2.len() == 1 && i.2.len() == 2,
-        (54, 70, [2, _, 0], [_, _, _, _, _, b, n]) => {
-            *b <= 1 && a.2.len() == 1 && i.2.len().checked_sub(2).map(|v| v as u64) == Some(*n)
+    let params = vlean_export::consumer::address_parameters(a.0, &a.1, a.2.len())?;
+    let valid = match (a.0, i.0, params, i.1.as_slice()) {
+        (48, 64, [u], [v]) | (49, 65, [u], [v]) | (50, 66, [u], [v]) => u == v && a.2[1..] == i.2,
+        (51, 67, [u], [v]) => u == v && i.2 == a.2[..2],
+        (54, 68, [0, _, _], [_, _, _, _, b]) => *b <= 1 && i.2.len() == 2,
+        (54, 69, [1, _, _], [_, _, _]) => i.2.len() == 2,
+        (54, 70, [2, _, _], [_, _, _, _, _, b, n]) => {
+            *b <= 1 && i.2.len().checked_sub(2).map(|v| v as u64) == Some(*n)
         }
         (56, 72, [k], [u]) => {
-            *k < 4
-                && *u == h::quotient::package().members[*k as usize].universes
-                && a.2.len() == 1
-                && i.2.len() == 1
+            *u == h::quotient::package().members[*k as usize].universes && i.2.len() == 1
         }
         _ => false,
     };
@@ -106,7 +104,7 @@ pub(crate) fn interface([a, i]: &Declaration) -> Result<(Hex, Hex)> {
 pub(super) fn declaration_name([address, info]: &Declaration) -> h::Digest {
     match address.0 {
         h::tag::ADDR_MEMBER => info.2[0].digest(),
-        h::tag::ADDR_QUOT => h::quotient::package().members[address.1[0] as usize].name,
+        h::tag::ADDR_QUOT => h::quotient::package().members[address.parameters()[0] as usize].name,
         _ => address.2[0].digest(),
     }
 }
@@ -171,7 +169,7 @@ impl Record {
     pub fn header(kind: Kind, before: Hex, after: Hex) -> Self {
         Self::Header {
             format: "vlean".into(),
-            version: 1,
+            version: WIRE_VERSION,
             hash_version: h::HASH_VERSION,
             kind,
             before,

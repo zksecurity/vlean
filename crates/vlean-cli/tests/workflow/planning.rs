@@ -2,6 +2,18 @@ use super::*;
 use vlean_hash as h;
 use vlean_plan::Plan;
 
+fn leaf_with_empty_bound(row: &Value) -> Result<Hex> {
+    let Record::Leaf { address, info, .. } = serde_json::from_value(row.clone())? else {
+        eyre::bail!("expected a publication leaf");
+    };
+    Ok(h::leaf(&h::core(
+        &address.digest(),
+        &info.digest(),
+        &h::axiom_set(&[])?,
+    ))
+    .into())
+}
+
 fn exported_address(dir: &Path, export: &Path, name: &str) -> Result<String> {
     Ok(invoke(
         dir,
@@ -296,12 +308,7 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         .find(|r| r["name"] == "useAxiom")
         .unwrap()
         .clone();
-    let digest = |k: &str| -> Result<_> { Ok(leaf[k].as_str().unwrap().parse::<Hex>()?.digest()) };
-    let different = Hex::from(h::leaf(&h::core(
-        &digest("address")?,
-        &digest("info")?,
-        &h::axiom_set(&[])?,
-    )));
+    let different = leaf_with_empty_bound(&leaf)?;
     leaf["set"] = json!(0);
     save_rows(
         &dir.join("different.vlist"),
@@ -440,13 +447,7 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         .find(|r| r["name"] == "Eq")
         .unwrap();
     eq["set"] = 0.into();
-    let word =
-        |field: &str| -> Result<_> { Ok(eq[field].as_str().unwrap().parse::<Hex>()?.digest()) };
-    let hash = Hex::from(h::leaf(&h::core(
-        &word("address")?,
-        &word("info")?,
-        &h::axiom_set(&[])?,
-    )));
+    let hash = leaf_with_empty_bound(&eq)?;
     save_rows(
         &dir.join("eq.vlist"),
         &[
@@ -1034,12 +1035,7 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
         .find(|r| r["name"] == "baseP")
         .unwrap();
     ax["set"] = json!(0);
-    let digest = |k: &str| -> Result<_> { Ok(ax[k].as_str().unwrap().parse::<Hex>()?.digest()) };
-    let root = Hex::from(h::leaf(&h::core(
-        &digest("address")?,
-        &digest("info")?,
-        &h::axiom_set(&[])?,
-    )));
+    let root = leaf_with_empty_bound(&ax)?;
     let address = ax["address"].as_str().unwrap().to_owned();
     save_rows(
         &d.dir.join("missing-self.vlist"),
@@ -1197,7 +1193,7 @@ fn check_worker_lifetime(dir: PathBuf) -> Result<()> {
     }
     fs::write(
         dir.join("cycle.ndjson"),
-        r#"{"meta":{"format":{"version":"3.1.0"}}}
+        r#"{"meta":{"format":{"version":"3.1.0"},"lean":{"version":"4.36.0","githash":"611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"}}}
 {"in":1,"str":{"pre":0,"str":"A"}}
 {"in":2,"str":{"pre":0,"str":"B"}}
 {"in":3,"str":{"pre":0,"str":"C"}}

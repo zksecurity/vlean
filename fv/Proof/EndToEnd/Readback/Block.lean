@@ -44,18 +44,19 @@ private theorem paired_at {α β : Type} {P : α → β → Prop} {xs : List α}
 private def MemberAddress (log : J0.Log) (ds : Array Digest) (block : Ref) (m : Member)
     (pair : ConLeche.Name × Address) : Prop :=
   pair.1 = m.cv.name ∧ m.Fits ∧
-  blocks log (digestAt ds pair.2.digest) = [ofNat 54 :: m.stamp, digestAt ds block]
+  blocks log (digestAt ds pair.2.digest) =
+    [address![54, ofNat m.role, ofNat m.i, ofNat m.j], digestAt ds block]
 
 private theorem member_address {m : Member} {block : Ref} {pair : ConLeche.Name × Address}
     (good : ¬J0.Bad log)
     (built : (do
-      let a ← object 54 m.fields [block]
+      let a ← object 54 (addressFields ++ m.fields) [block]
       pure (m.cv.name, Member.address m a (BlockShape.projection b m)) : Build _).run s = some (pair, f))
     (h : Logged log ds f) : MemberAddress log ds block m pair := by
   obtain ⟨a, last, step, done⟩ := build_bind_iff.mp built
   have eq : ((m.cv.name, Member.address m a (BlockShape.projection b m)), last) = (pair, f) := Option.some.inj done
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj eq
-  have facts := (stamped good step h).2
+  have facts := (stamped addressFields good step h).2
   exact ⟨rfl, facts.1, facts.2⟩
 
 private theorem table_of_items {items : List J0.Digest} {block : Ref}
@@ -86,7 +87,7 @@ private theorem names_items (b : BlockShape) (structureRoot : Ref)
       let interfaceRoot ← object 61 [items.length] items
       let block ← object 58 [] [structureRoot, interfaceRoot]
       (BlockShape.members b).mapM fun m => do
-        let a ← object 54 m.fields [block]
+        let a ← object 54 (addressFields ++ m.fields) [block]
         return (m.cv.name, Member.address m a (BlockShape.projection b m))) := by
   intro s f table log ds good wf built h
   obtain ⟨items, afterItems, makeItems, tail⟩ := build_bind_iff.mp built

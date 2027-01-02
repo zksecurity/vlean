@@ -26,7 +26,7 @@ structure Binding (log : Log) (refs : References) (address : Digest)
     (p : Core.Admission.Point) : Prop where
   index : p.index = refs.slot address
   fields : ∃ arity label ty tail,
-    Absorb log zero (header (tag p.value) arity :: label :: ty :: tail) address ∧
+    Absorb log zero (addressHeader (tag p.value) arity :: label :: ty :: tail) address ∧
     p.universes = arity.val ∧ p.type = readDigest log refs ty ∧
     bodies p.value = tail.map (readDigest log refs)
 
@@ -47,8 +47,8 @@ theorem Binding.agree (good : ¬Bad log) (left : Binding log refs address p)
   obtain ⟨_, _, _, _, a, u, t, b⟩ := left.fields
   obtain ⟨_, _, _, _, a', u', t', b'⟩ := right.fields
   have same := preimages_eq good a a'
-  simp only [header, List.cons.injEq] at same
-  obtain ⟨⟨htag, rfl, _⟩, _, rfl, rfl⟩ := same
+  simp only [addressHeader, List.cons.injEq] at same
+  obtain ⟨⟨htag, _, _, _, _, rfl, _⟩, _, rfl, rfl⟩ := same
   have eq := b.trans b'.symm
   have facts := values htag eq
   exact ⟨left.index.trans right.index.symm, u.trans u'.symm, t.trans t'.symm,

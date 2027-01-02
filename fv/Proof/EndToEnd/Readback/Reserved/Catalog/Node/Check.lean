@@ -27,7 +27,8 @@ def memberOk (next : Next) (n : Nat) : Bool :=
   | some [header, bound] =>
     (reservedRoots ++ roots).contains bound &&
       match word header with
-      | some [t, _, _, _, a, b, c, e] => decide (t = 54) && decide ([a, b, c, e] = [0, 0, 0, 0])
+      | some [t, a, b, c, e, _, _, _] =>
+        decide (t = 54) && decide ([a, b, c, e] = [7760997, 6385249, 6579314, 17048576])
       | _ => false
   | _ => false
 
@@ -59,7 +60,7 @@ theorem memberOk_under (replay : ExportCore.SetupReplay arena params log) {n : N
     rw [Bool.and_eq_true, List.contains_iff_mem] at ok
     obtain ⟨listed, ok⟩ := ok
     split at ok
-    · rename_i t role i j a b c e at_
+    · rename_i t a b c e role i j at_
       simp only [Bool.and_eq_true, decide_eq_true_eq, List.cons.injEq, and_true] at ok
       obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := ok
       have opened := inputs_absorbed replay found

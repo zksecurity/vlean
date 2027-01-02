@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.History.Evidence
 import Proof.EndToEnd.Readback.Recursors.Nested
 
@@ -92,7 +93,7 @@ theorem nested_bound_root : ∃ (root roots bound : Digest) (specs : List Digest
       (ofNat H.members.length) :: specs) root ∧
     Hash log 58 [root, roots] bound ∧
     ∀ {role i n kind id arity type : F}, Publication.Entry r H role i n kind id arity type →
-      Absorb log zero [[54, role, i, n, 0, 0, 0, 0], bound]
+      Absorb log zero [address![54, role, i, n], bound]
         (ids.address ((b.localReader ids).slot id)) := by
   obtain ⟨_, replay⟩ := setup.replay
   have inv := checks.publication

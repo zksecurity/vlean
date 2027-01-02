@@ -51,8 +51,17 @@ theorem scalar_tag (replay : ExportCore.SetupReplay arena params log) {h t : Nat
   obtain ⟨u, same, block⟩ := scalar_block replay head
   rwa [Fin.ext (same.trans eq.symm)] at block
 
+/-- The block has a tag other than the one of a relative address. -/
+def notRelative (h : Nat) : Bool := (SetupData.literals[h]?).any fun v => v[0] != 60
+
+theorem notRelative_tag (replay : ExportCore.SetupReplay arena params log) {h : Nat}
+    (other : notRelative h = true) : (arena h).toList.head? ≠ some 60 := by
+  obtain ⟨v, found, ne⟩ := (Option.any_eq_true _ _).mp other
+  rw [replay.literal h v found, List.head?_eq_getElem?]
+  simpa using ne
+
 -- Keep the literal table folded while Lean derives the equations below.
-attribute [local irreducible] scalarAt
+attribute [local irreducible] scalarAt notRelative
 
 /-- The slot of a reference: the former for the block of the family. -/
 def refAt (slot : Nat → Nat) (former : Nat) (table : Table) (n : Nat) : Option Nat :=
@@ -60,9 +69,7 @@ def refAt (slot : Nat → Nat) (former : Nat) (table : Table) (n : Nat) : Option
   | some (h :: xs) =>
     match scalarAt h, xs with
     | some (60, 0), [] => some (slot former)
-    | some (60, _), _ => none
-    | some _, _ => some (slot n)
-    | none, _ => none
+    | _, _ => if notRelative h then some (slot n) else none
   | _ => none
 
 def typeAt (slot : Nat → Nat) (former : Nat) (table : Table) : Nat → Nat → Option VLean.Expr
@@ -94,16 +101,13 @@ theorem refAt_reads (replay : ExportCore.SetupReplay arena params log) (good : �
       cases decoded
       rw [List.map_cons, List.map_nil, scalar_tag replay 60 head rfl] at opened
       exact .inl ⟨opened, rfl⟩
-    · cases decoded
-    · next p other head _ =>
-      cases decoded
-      obtain ⟨tag, eq, block⟩ := scalar_block replay (t := p.1) (s := p.2) head
-      refine .inr ⟨?_, rfl⟩
-      rw [K.Expressions.blocks_of_absorb good opened, List.map_cons, List.headD_cons, block]
-      intro bad
-      cases Option.some.inj bad
-      exact other p.2 (Prod.ext eq.symm rfl)
-    · cases decoded
+    · split at decoded
+      · next other =>
+        cases decoded
+        refine .inr ⟨?_, rfl⟩
+        rw [K.Expressions.blocks_of_absorb good opened, List.map_cons, List.headD_cons]
+        exact notRelative_tag replay other
+      · cases decoded
 
 theorem typeAt_reads (replay : ExportCore.SetupReplay arena params log) (good : ¬J0.Bad log)
     (logged : Logged arena log table) (traced : Traced arena log table)

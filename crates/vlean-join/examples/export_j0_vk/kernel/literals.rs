@@ -19,6 +19,8 @@ fn sources() -> Result<Vec<Source>> {
     let mut sources = Vec::new();
     let mut add = |label, value| sources.push(Source { label, value });
 
+    let [inductive, recursor] =
+        [[0, 0, 0], [2, 0, 0]].map(|coordinates| hash::address_fields(&coordinates));
     // Constant headers folded by Spec::hash_start, plus the independently
     // computed header literals in boundary, judgment, names and axiom AIRs.
     for (tag, fields) in [
@@ -36,8 +38,8 @@ fn sources() -> Result<Vec<Source>> {
         (tag::NAME_ANON, &[]),
         (tag::NAME_STR, &[3, 114, 101, 99]),
         (tag::IND_SPEC, &[0]),
-        (tag::ADDR_MEMBER, &[0, 0, 0]),
-        (tag::ADDR_MEMBER, &[2, 0, 0]),
+        (tag::ADDR_MEMBER, inductive.as_slice()),
+        (tag::ADDR_MEMBER, recursor.as_slice()),
         (tag::ADDR_FACT, &[]),
         (tag::BLOCK_INTERFACE, &[]),
         (tag::MEMBER_INTERFACES, &[]),

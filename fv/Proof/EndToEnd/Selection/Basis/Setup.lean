@@ -23,17 +23,18 @@ def entriesOk (next : Next) (entries : List (Nat × List Nat × Nat × List Nat)
   entries.all fun e => decide (args next e.1 e.2.1 e.2.2.1 = some e.2.2.2)
 
 def natEntries : List (Nat × List Nat × Nat × List Nat) := [
-  (54, [0, 0, 0], 613, [612]), (54, [1, 0, 0], 615, [612]), (54, [1, 0, 1], 617, [612]),
-  (58, [], 612, [513, 611]), (52, [0, 0, 1], 513, [512]),
-  (61, [4], 611, [520, 529, 537, 610]),
-  (59, [0, 0, 0], 520, [519]), (59, [1, 0, 0], 529, [528]),
-  (59, [1, 0, 1], 537, [536]), (59, [2, 0, 0], 610, [609]),
-  (60, [0, 0, 0], 525, []), (60, [1, 0, 0], 549, []),
-  (60, [1, 0, 1], 560, []), (60, [2, 0, 0], 590, [])]
+  (54, addressFields ++ [0, 0, 0], 614, [613]), (54, addressFields ++ [1, 0, 0], 616, [613]),
+  (54, addressFields ++ [1, 0, 1], 618, [613]),
+  (58, [], 613, [514, 612]), (52, [0, 0, 1], 514, [513]),
+  (61, [4], 612, [521, 530, 538, 611]),
+  (59, [0, 0, 0], 521, [520]), (59, [1, 0, 0], 530, [529]),
+  (59, [1, 0, 1], 538, [537]), (59, [2, 0, 0], 611, [610]),
+  (60, [0, 0, 0], 526, []), (60, [1, 0, 0], 550, []),
+  (60, [1, 0, 1], 561, []), (60, [2, 0, 0], 591, [])]
 
 /-- The coordinates of the members, as nodes of the setup. -/
 def natTable : List (ConLeche.Name × Nat) :=
-  [(natName, 525), (natZeroName, 549), (natSuccName, 560), (natName.str "rec", 590)]
+  [(natName, 526), (natZeroName, 550), (natSuccName, 561), (natName.str "rec", 591)]
 
 def rulesOf : ConstantInfo → List ConLeche.RecRule
   | .recInfo _ _ _ _ rules => rules
@@ -42,30 +43,30 @@ def rulesOf : ConstantInfo → List ConLeche.RecRule
 def natOk (next : Next) : Bool :=
   entriesOk next natEntries &&
   specOk next [(natName, 0, 0)] ConLeche.natA.toConstantVal
-    [ConLeche.natZeroA.toConstantVal, ConLeche.natSuccA.toConstantVal] 512 &&
-  plainOk next natTable 68 [0, 0, 0, 2, 1] ConLeche.natA.toConstantVal 519 &&
-  plainOk next natTable 69 [0, 0, 0] ConLeche.natZeroA.toConstantVal 528 &&
-  plainOk next natTable 69 [0, 0, 1] ConLeche.natSuccA.toConstantVal 536 &&
+    [ConLeche.natZeroA.toConstantVal, ConLeche.natSuccA.toConstantVal] 513 &&
+  plainOk next natTable 68 [0, 0, 0, 2, 1] ConLeche.natA.toConstantVal 520 &&
+  plainOk next natTable 69 [0, 0, 0] ConLeche.natZeroA.toConstantVal 529 &&
+  plainOk next natTable 69 [0, 0, 1] ConLeche.natSuccA.toConstantVal 537 &&
   recursorOk next natTable [1, 0, 0, 1, 2, 0, 2] ConLeche.natRecA.toConstantVal
-    (rulesOf ConLeche.natRecA) 609
+    (rulesOf ConLeche.natRecA) 610
 
 def eqEntries : List (Nat × List Nat × Nat × List Nat) := [
-  (54, [0, 0, 0], 3071, [3070]),
-  (58, [], 3070, [3015, 3069]), (52, [1, 2, 1], 3015, [3014]),
-  (61, [3], 3069, [3020, 3031, 3068]),
-  (59, [0, 0, 0], 3020, [3019]), (59, [1, 0, 0], 3031, [3030]), (59, [2, 0, 0], 3068, [3067]),
-  (60, [0, 0, 0], 525, []), (60, [1, 0, 0], 549, []), (60, [2, 0, 0], 590, [])]
+  (54, addressFields ++ [0, 0, 0], 3072, [3071]),
+  (58, [], 3071, [3016, 3070]), (52, [1, 2, 1], 3016, [3015]),
+  (61, [3], 3070, [3021, 3032, 3069]),
+  (59, [0, 0, 0], 3021, [3020]), (59, [1, 0, 0], 3032, [3031]), (59, [2, 0, 0], 3069, [3068]),
+  (60, [0, 0, 0], 526, []), (60, [1, 0, 0], 550, []), (60, [2, 0, 0], 591, [])]
 
 def eqTable : List (ConLeche.Name × Nat) :=
-  [(eqName, 525), (eqReflName, 549), (eqName.str "rec", 590)]
+  [(eqName, 526), (eqReflName, 550), (eqName.str "rec", 591)]
 
 def eqOk (next : Next) : Bool :=
   entriesOk next eqEntries &&
-  specOk next [(eqName, 0, 1)] ConLeche.eqA.toConstantVal [ConLeche.eqReflA.toConstantVal] 3014 &&
-  plainOk next eqTable 68 [1, 2, 1, 1, 0] ConLeche.eqA.toConstantVal 3019 &&
-  plainOk next eqTable 69 [1, 2, 0] ConLeche.eqReflA.toConstantVal 3030 &&
+  specOk next [(eqName, 0, 1)] ConLeche.eqA.toConstantVal [ConLeche.eqReflA.toConstantVal] 3015 &&
+  plainOk next eqTable 68 [1, 2, 1, 1, 0] ConLeche.eqA.toConstantVal 3020 &&
+  plainOk next eqTable 69 [1, 2, 0] ConLeche.eqReflA.toConstantVal 3031 &&
   recursorOk next eqTable [2, 2, 1, 1, 1, 1, 1] ConLeche.eqRecA.toConstantVal
-    (rulesOf ConLeche.eqRecA) 3067
+    (rulesOf ConLeche.eqRecA) 3068
 
 set_option maxRecDepth 10000 in
 theorem nat_checked : natOk generated = true := by
@@ -90,7 +91,7 @@ variable {arena : Nat → Vector F 8} {params : Array F} {log : J0.Log} {ds : Ar
 /-- The addresses of `Nat` and its constructors in a claim are setup nodes. -/
 theorem nat_nodes (shared : Shared arena params log) {u : ConLeche.Name}
     (at_ : EncodedAt log ds table (.indDecl (withCaps caps (natCopy u)) np) prior next s f) :
-    ∀ e ∈ [(natName, 613), (natZeroName, 615), (natSuccName, 617)],
+    ∀ e ∈ [(natName, 614), (natZeroName, 616), (natSuccName, 618)],
       ∃ a, table.lookup e.1 = some a ∧ At arena ds a.digest e.2 := by
   have built := at_.built
   rw [encodeDeclaration] at built
@@ -108,40 +109,40 @@ theorem nat_nodes (shared : Shared arena params log) {u : ConLeche.Name}
   have specified (addresses : Addresses) : List.Forall₂ (fun p n => Yields log ds (specHash
       ⟨addresses, [(natName, 0, 0)]⟩ p) fun i => At arena ds i n)
       [((⟨0, 0, 0, ConLeche.natA⟩ : Member),
-        [(⟨1, 0, 0, ConLeche.natZeroA⟩ : Member), ⟨1, 0, 1, ConLeche.natSuccA⟩])] [512] :=
+        [(⟨1, 0, 0, ConLeche.natZeroA⟩ : Member), ⟨1, 0, 1, ConLeche.natSuccA⟩])] [513] :=
     .cons (spec_node (qs := []) (pin := ConLeche.natA.toConstantVal)
       (pins := [ConLeche.natZeroA.toConstantVal, ConLeche.natSuccA.toConstantVal])
       shared rfl (none _ rfl)
       (.cons ⟨rfl, none _ rfl⟩ (.cons ⟨rfl, none _ rfl⟩ .nil)) spec) .nil
   have located : List.Forall₂ (fun (m : Member) n => args generated 60 m.fields n = some [])
-      (BlockShape.members (natShape u)) [525, 549, 560, 590] :=
+      (BlockShape.members (natShape u)) [526, 550, 561, 591] :=
     .cons (entry entries (by decide)) (.cons (entry entries (by decide))
       (.cons (entry entries (by decide))
         (.cons (entry entries (fields := [2, 0, 0]) (by decide)) .nil)))
   have atNat (scope : Addresses) :
       Yields log ds (memberInfo (natShape u) scope ⟨0, 0, 0, ConLeche.natA⟩)
-        fun i => Knows arena ds scope natTable → At arena ds i 519 := by
+        fun i => Knows arena ds scope natTable → At arena ds i 520 := by
     have made := Yields.late (ds := ds) (addresses := scope) (table := natTable) fun knows =>
       former_node (b := natShape u) (i := 0) (caps := {}) (indices := 0) (qs := []) shared knows
       (none ConLeche.natA.toConstantVal rfl) rfl rfl
     exact made.mono fun _ h knows => h knows former
   have atZero (scope : Addresses) :
       Yields log ds (memberInfo (natShape u) scope ⟨1, 0, 0, ConLeche.natZeroA⟩)
-        fun i => Knows arena ds scope natTable → At arena ds i 528 := by
+        fun i => Knows arena ds scope natTable → At arena ds i 529 := by
     have made := Yields.late (ds := ds) (addresses := scope) (table := natTable) fun knows =>
       constructor_node (b := natShape u) (i := 0) (j := 0) (np := 0) (nf := 0)
       (parent := natName) (qs := []) shared knows (none ConLeche.natZeroA.toConstantVal rfl)
     exact made.mono fun _ h knows => h knows zero
   have atSucc (scope : Addresses) :
       Yields log ds (memberInfo (natShape u) scope ⟨1, 0, 1, ConLeche.natSuccA⟩)
-        fun i => Knows arena ds scope natTable → At arena ds i 536 := by
+        fun i => Knows arena ds scope natTable → At arena ds i 537 := by
     have made := Yields.late (ds := ds) (addresses := scope) (table := natTable) fun knows =>
       constructor_node (b := natShape u) (i := 0) (j := 1) (np := 0) (nf := 1)
       (parent := natName) (qs := []) shared knows (none ConLeche.natSuccA.toConstantVal rfl)
     exact made.mono fun _ h knows => h knows succ
   have atRec (scope : Addresses) :
       Yields log ds (memberInfo (natShape u) scope ⟨2, 0, 0, ConLeche.natRecA.atLps [u]⟩)
-        fun i => Knows arena ds scope natTable → At arena ds i 609 := by
+        fun i => Knows arena ds scope natTable → At arena ds i 610 := by
     have made := Yields.late (ds := ds) (addresses := scope) (table := natTable) fun knows =>
       recursor_node (b := natShape u) (i := 0) (major := 3) (pre := 3) (k := false)
       shared knows one (rulesOf ConLeche.natRecA)
@@ -150,13 +151,13 @@ theorem nat_nodes (shared : Shared arena params log) {u : ConLeche.Name}
       args generated 59 m.fields n = some [info] ∧ ∀ scope : Addresses,
         Yields log ds (memberInfo (natShape u) scope m) fun i =>
           Knows arena ds scope natTable → At arena ds i info)
-      (BlockShape.members (natShape u)) [520, 529, 537, 610] :=
-    .cons ⟨519, entry entries (by decide), atNat⟩
-      (.cons ⟨528, entry entries (by decide), atZero⟩
-      (.cons ⟨536, entry entries (by decide), atSucc⟩
-      (.cons ⟨609, entry entries (fields := [2, 0, 0]) (by decide), atRec⟩ .nil)))
+      (BlockShape.members (natShape u)) [521, 530, 538, 611] :=
+    .cons ⟨520, entry entries (by decide), atNat⟩
+      (.cons ⟨529, entry entries (by decide), atZero⟩
+      (.cons ⟨537, entry entries (by decide), atSucc⟩
+      (.cons ⟨610, entry entries (fields := [2, 0, 0]) (by decide), atRec⟩ .nil)))
   have nodes := ((block_node shared (b := natShape u) (first := ⟨0, 0, 0, ConLeche.natA⟩) rfl
-    (specified _) located exposed (structureRoot := 513) (interfaceRoot := 611) (block := 612)
+    (specified _) located exposed (structureRoot := 514) (interfaceRoot := 612) (block := 613)
     (entry entries (fields := [0, 0, 1]) (by decide)) (entry entries (fields := [4]) (by decide))
     (entry entries (by decide))).holds step at_.logged).2
   obtain ⟨⟨na, a⟩, _, ⟨rfl, ha⟩, more, rfl⟩ := List.forall₂_cons_left_iff.mp nodes
@@ -174,7 +175,7 @@ theorem nat_nodes (shared : Shared arena params log) {u : ConLeche.Name}
 /-- The address of `Eq` in a claim is a setup node. -/
 theorem eq_node (shared : Shared arena params log) {v u : ConLeche.Name} (nodup : [v, u].Nodup)
     (at_ : EncodedAt log ds table (.indDecl (withCaps caps (eqCopy v u)) np) prior next s f) :
-    ∃ a, table.lookup eqName = some a ∧ At arena ds a.digest 3071 := by
+    ∃ a, table.lookup eqName = some a ∧ At arena ds a.digest 3072 := by
   have built := at_.built
   rw [encodeDeclaration] at built
   obtain ⟨b, _, inspect, tail⟩ := build_bind_iff.mp built
@@ -191,32 +192,32 @@ theorem eq_node (shared : Shared arena params log) {v u : ConLeche.Name} (nodup 
   have specified (addresses : Addresses) : List.Forall₂ (fun p n => Yields log ds (specHash
       ⟨addresses, [(eqName, 0, 1)]⟩ p) fun i => At arena ds i n)
       [((⟨0, 0, 0, ConLeche.eqA.atLps [u]⟩ : Member),
-        [(⟨1, 0, 0, ConLeche.eqReflA.atLps [u]⟩ : Member)])] [3014] :=
+        [(⟨1, 0, 0, ConLeche.eqReflA.atLps [u]⟩ : Member)])] [3015] :=
     .cons (spec_node (qs := [u]) (pin := ConLeche.eqA.toConstantVal)
       (pins := [ConLeche.eqReflA.toConstantVal]) shared rfl (one _ rfl)
       (.cons ⟨rfl, one _ rfl⟩ .nil) spec) .nil
   have located : List.Forall₂ (fun (m : Member) n => args generated 60 m.fields n = some [])
-      (BlockShape.members (eqShape v u)) [525, 549, 590] :=
+      (BlockShape.members (eqShape v u)) [526, 550, 591] :=
     .cons (entry entries (fields := [0, 0, 0]) (by decide))
       (.cons (entry entries (fields := [1, 0, 0]) (by decide))
         (.cons (entry entries (fields := [2, 0, 0]) (by decide)) .nil))
   have atEq (scope : Addresses) :
       Yields log ds (memberInfo (eqShape v u) scope ⟨0, 0, 0, ConLeche.eqA.atLps [u]⟩)
-        fun i => Knows arena ds scope eqTable → At arena ds i 3019 := by
+        fun i => Knows arena ds scope eqTable → At arena ds i 3020 := by
     have made := Yields.late (ds := ds) (addresses := scope) (table := eqTable) fun knows =>
       former_node (b := eqShape v u) (i := 0) (caps := {}) (indices := 1) (qs := [u]) shared knows
       (one ConLeche.eqA.toConstantVal rfl) rfl rfl
     exact made.mono fun _ h knows => h knows former
   have atRefl (scope : Addresses) :
       Yields log ds (memberInfo (eqShape v u) scope ⟨1, 0, 0, ConLeche.eqReflA.atLps [u]⟩)
-        fun i => Knows arena ds scope eqTable → At arena ds i 3030 := by
+        fun i => Knows arena ds scope eqTable → At arena ds i 3031 := by
     have made := Yields.late (ds := ds) (addresses := scope) (table := eqTable) fun knows =>
       constructor_node (b := eqShape v u) (i := 0) (j := 0) (np := 2) (nf := 0)
       (parent := eqName) (qs := [u]) shared knows (one ConLeche.eqReflA.toConstantVal rfl)
     exact made.mono fun _ h knows => h knows intro_
   have atRec (scope : Addresses) :
       Yields log ds (memberInfo (eqShape v u) scope ⟨2, 0, 0, ConLeche.eqRecA.atLps [v, u]⟩)
-        fun i => Knows arena ds scope eqTable → At arena ds i 3067 := by
+        fun i => Knows arena ds scope eqTable → At arena ds i 3068 := by
     have made := Yields.late (ds := ds) (addresses := scope) (table := eqTable) fun knows =>
       recursor_node (b := eqShape v u) (i := 0) (major := 5) (pre := 4) (k := true)
       shared knows two (rulesOf ConLeche.eqRecA)
@@ -225,16 +226,17 @@ theorem eq_node (shared : Shared arena params log) {v u : ConLeche.Name} (nodup 
       args generated 59 m.fields n = some [info] ∧ ∀ scope : Addresses,
         Yields log ds (memberInfo (eqShape v u) scope m) fun i =>
           Knows arena ds scope eqTable → At arena ds i info)
-      (BlockShape.members (eqShape v u)) [3020, 3031, 3068] :=
-    .cons ⟨3019, entry entries (fields := [0, 0, 0]) (by decide), atEq⟩
-      (.cons ⟨3030, entry entries (fields := [1, 0, 0]) (by decide), atRefl⟩
-      (.cons ⟨3067, entry entries (fields := [2, 0, 0]) (by decide), atRec⟩ .nil))
+      (BlockShape.members (eqShape v u)) [3021, 3032, 3069] :=
+    .cons ⟨3020, entry entries (fields := [0, 0, 0]) (by decide), atEq⟩
+      (.cons ⟨3031, entry entries (fields := [1, 0, 0]) (by decide), atRefl⟩
+      (.cons ⟨3068, entry entries (fields := [2, 0, 0]) (by decide), atRec⟩ .nil))
   have nodes := ((block_node shared (b := eqShape v u)
     (first := ⟨0, 0, 0, ConLeche.eqA.atLps [u]⟩) rfl
-    (specified _) located exposed (structureRoot := 3015) (interfaceRoot := 3069) (block := 3070)
+    (specified _) located exposed (structureRoot := 3016) (interfaceRoot := 3070) (block := 3071)
     (entry entries (fields := [1, 2, 1]) (by decide)) (entry entries (fields := [3]) (by decide))
     (entry entries (by decide))).holds step at_.logged).2
   obtain ⟨⟨na, a⟩, _, ⟨rfl, ha⟩, _, rfl⟩ := List.forall₂_cons_left_iff.mp nodes
-  exact ⟨a, at_.lookup List.mem_cons_self, ha (entry entries (fields := [0, 0, 0]) (by decide))⟩
+  exact ⟨a, at_.lookup List.mem_cons_self,
+    ha (entry entries (fields := addressFields ++ [0, 0, 0]) (by decide))⟩
 
 end VLean.EndToEnd.Selection.Basis

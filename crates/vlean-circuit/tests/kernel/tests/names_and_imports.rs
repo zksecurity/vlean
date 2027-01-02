@@ -220,6 +220,50 @@ fn imported_kernel_name_requires_the_pinned_address() {
     );
 }
 
+/// A declaration address commits to the scope, the scheme version and the Lean release.
+#[test]
+fn import_address_requires_the_declaration_prefix() {
+    let m = Mutations::new();
+    let source = emit(PHASE, &["deltaId"]);
+    let (slot, import) = imported(&source, SlotKind::Definition);
+    let honest = imports_only(&[(slot, import)]);
+    m.honest(&honest);
+    let digest = |field| match import.info_fields[field] {
+        Field::Digest(words) => hash::from_u32s(words),
+        _ => unreachable!(),
+    };
+    let payload = [hash::from_u32s(slot.name), digest("type"), digest("value")];
+    let address =
+        |fields: &[u64]| hash::hash_tagged(hash::tag::ADDR_DEF, fields, &payload).unwrap();
+    let fields = hash::address_fields(&[slot.u]);
+    assert_eq!(hash::to_u32s(&address(&fields)), import.address);
+
+    let mut wrong = vec![
+        vec![slot.u],
+        [&[slot.u], &hash::ADDRESS_FIELDS[..]].concat(),
+    ];
+    for (word, delta) in [(0, 1), (1, 1), (2, 1), (3, 1), (3, 1 << 8), (3, 1 << 24)] {
+        let mut fields = fields.clone();
+        fields[word] += delta;
+        wrong.push(fields);
+    }
+    for fields in wrong {
+        let mut cert = honest.clone();
+        cert.imports[0].address = hash::to_u32s(&address(&fields));
+        let traces = m.traces(&cert);
+        assert_eq!(
+            m.failing_airs(&traces),
+            ["import-opening-1".into()].into_iter().collect(),
+            "{fields:?}"
+        );
+        m.reject(
+            &traces,
+            Expect::Air("import-opening-1"),
+            "address header without the declaration prefix",
+        );
+    }
+}
+
 #[test]
 fn names_open_from_opaque_and_inductive_infos() {
     let m = Mutations::new();

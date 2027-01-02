@@ -25,8 +25,8 @@ private theorem path_logged (replay : ExportCore.SetupReplay arena params log)
     simp only [check, Bool.and_eq_true, decide_eq_true_eq, Option.any_eq_true,
       beq_iff_eq] at ok
     obtain ⟨le, ⟨l, y⟩, read, rfl, prev⟩ := ok
-    have step := replay.step (node - 459) l y (by simpa using read)
-    rw [show SetupData.literals.size = 459 by rfl, Nat.add_sub_of_le le] at step
+    have step := replay.step (node - 460) l y (by simpa using read)
+    rw [show SetupData.literals.size = 460 by rfl, Nat.add_sub_of_le le] at step
     rw [List.reverse_cons, List.map_append, List.map_singleton]
     exact Literals.absorb_snoc (ih prev) step
 

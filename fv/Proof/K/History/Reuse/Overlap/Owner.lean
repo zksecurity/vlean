@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.History.Reuse.Block
 
 /-! Every constant of a block belongs to one former of the block. The
@@ -23,7 +24,7 @@ inductive Owns (log : Log) (f : Digest) : Digest → Prop where
   | recursor {d n} : Link log f d n → Owns log f d
 
 private theorem ctor_role {j : Nat} (h : PairAt log f d j) : ∃ bound i k,
-    Absorb log zero [[54, 1, i, k, 0, 0, 0, 0], bound] d := by
+    Absorb log zero [address![54, 1, i, k], bound] d := by
   obtain ⟨i, bound, _, own⟩ := h
   exact ⟨bound, i, _, own⟩
 
@@ -38,7 +39,7 @@ private theorem former_ctor {j : Nat} (good : ¬Bad log) (a : IsFormer log d)
   obtain ⟨_, _, _, b⟩ := ctor_role b
   have eq := (blocks_of_absorb good a).symm.trans (blocks_of_absorb good b)
   simp only [List.cons.injEq] at eq
-  exact absurd eq.1.2.1 (by decide)
+  exact absurd eq.1.2.2.2.2.2.1 (by decide)
 
 private theorem former_recursor {n : Number} (good : ¬Bad log) (a : IsFormer log d)
     (b : Link log f d n) : False := by
@@ -52,7 +53,7 @@ private theorem ctor_recursor {j : Nat} {n : Number} (good : ¬Bad log) (a : Pai
   obtain ⟨_, _, b⟩ := recursor_role b
   have eq := (blocks_of_absorb good a).symm.trans (blocks_of_absorb good b)
   simp only [List.cons.injEq] at eq
-  exact absurd eq.1.2.1 (by decide)
+  exact absurd eq.1.2.2.2.2.2.1 (by decide)
 
 /-- One address has one owner. -/
 theorem Owns.former_unique (good : ¬Bad log) (functional : Functional log)

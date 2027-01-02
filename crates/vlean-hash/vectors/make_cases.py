@@ -162,6 +162,6 @@ for code,left,right in [(1,PROP,TYPE),(2,y,x),(3,app(lam(x,bvar(0)),y),y),
                         (4,app(y,y),app(y,z)),(5,param(0),succ(param(0)))]:
     case(f"judgment_boundary_{code}", "judgment", code=code, left=left, right=right,
          kl=2 if code==5 else 0, kr=3 if code==5 else 0)
-json.dump({"format": "vlean-hash test vectors v6; see docs/hashing.md and crates/vlean-hash/vectors/README.md",
+json.dump({"format": "vlean-hash test vectors v7; see docs/hashing.md and crates/vlean-hash/vectors/README.md",
            "cases": C}, open(sys.argv[1], "w"), indent=1, ensure_ascii=False)
 print(len(C), "cases")

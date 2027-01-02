@@ -20,7 +20,54 @@ pub mod term;
 
 pub type Digest = [F; 8];
 
-pub const HASH_VERSION: u32 = 6;
+/// Version of the complete object encoding, including proof-related hashes.
+/// Each version fixes one declaration domain. Bump this whenever
+/// [`ADDRESS_FIELDS`] changes, including for a new Lean release.
+pub const HASH_VERSION: u32 = 7;
+
+/// Domain shared by all VLean declaration addresses.
+pub const ADDRESS_SCOPE: &str = "vleanaddr";
+/// Version of the declaration address scheme.
+pub const ADDRESS_VERSION: u32 = 1;
+/// Lean release encoded in declaration address headers.
+pub const LEAN_VERSION: &str = "4.36.0";
+/// Git revision required in export metadata for this Lean release.
+pub const LEAN_GITHASH: &str = "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9";
+
+/// Three big-endian ASCII triples followed by the address version and Lean
+/// release (major, minor, patch), one byte each. These constants occupy
+/// header words 1..=4 only for named declaration addresses.
+pub const ADDRESS_FIELDS: [u64; 4] = [
+    0x766c65,
+    0x616e61,
+    0x646472,
+    u32::from_be_bytes([ADDRESS_VERSION as u8, 4, 36, 0]) as u64,
+];
+
+// Check the version before the byte cast and every word before the circuit
+// embeds it as a field constant. Native headers require small fields.
+const _: () = {
+    assert!(ADDRESS_VERSION < 64);
+    let mut i = 0;
+    while i < ADDRESS_FIELDS.len() {
+        assert!(ADDRESS_FIELDS[i] < SMALL_LIMIT as u64);
+        i += 1;
+    }
+};
+
+/// Fields of a declaration opening, without the kind tag or trailing padding.
+pub fn address_fields(fields: &[u64]) -> Vec<u64> {
+    [ADDRESS_FIELDS.as_slice(), fields].concat()
+}
+
+/// Avoid allocating an opening in the common case of hashing a declaration.
+fn declaration_hash(tag: u32, fields: &[u64], payload: &[Digest]) -> Result<Digest> {
+    let mut words = [0; 7];
+    let (prefix, rest) = words.split_at_mut(ADDRESS_FIELDS.len());
+    prefix.copy_from_slice(&ADDRESS_FIELDS);
+    rest[..fields.len()].copy_from_slice(fields);
+    hash_tagged(tag, &words, payload)
+}
 
 pub const ZERO: Digest = [F::ZERO; 8];
 
@@ -346,25 +393,25 @@ pub struct AddrInfo {
 
 pub fn axiom(u: u64, name: &Digest, ty: &Digest) -> Result<AddrInfo> {
     Ok(AddrInfo {
-        address: hash_tagged(tag::ADDR_AXIOM, &[u], &[*name, *ty])?,
+        address: declaration_hash(tag::ADDR_AXIOM, &[u], &[*name, *ty])?,
         info: hash_tagged(tag::INFO_AXIOM, &[u], &[*ty])?,
     })
 }
 pub fn definition(u: u64, name: &Digest, ty: &Digest, value: &Digest) -> Result<AddrInfo> {
     Ok(AddrInfo {
-        address: hash_tagged(tag::ADDR_DEF, &[u], &[*name, *ty, *value])?,
+        address: declaration_hash(tag::ADDR_DEF, &[u], &[*name, *ty, *value])?,
         info: hash_tagged(tag::INFO_DEF, &[u], &[*ty, *value])?,
     })
 }
 pub fn theorem(u: u64, name: &Digest, ty: &Digest) -> Result<AddrInfo> {
     Ok(AddrInfo {
-        address: hash_tagged(tag::ADDR_THM, &[u], &[*name, *ty])?,
+        address: declaration_hash(tag::ADDR_THM, &[u], &[*name, *ty])?,
         info: hash_tagged(tag::INFO_THM, &[u], &[*ty])?,
     })
 }
 pub fn opaque(u: u64, name: &Digest, ty: &Digest, value: &Digest) -> Result<AddrInfo> {
     Ok(AddrInfo {
-        address: hash_tagged(tag::ADDR_OPAQUE, &[u], &[*name, *ty, *value])?,
+        address: declaration_hash(tag::ADDR_OPAQUE, &[u], &[*name, *ty, *value])?,
         info: hash_tagged(tag::INFO_OPAQUE, &[u], &[*name, *ty])?,
     })
 }
@@ -413,7 +460,7 @@ pub fn block_address(u: u64, num_params: u64, specs: &[IndSpec]) -> Result<Diges
 }
 
 pub fn member_address(block: &Digest, role: u64, i: u64, j: u64) -> Result<Digest> {
-    hash_tagged(tag::ADDR_MEMBER, &[role, i, j], &[*block])
+    declaration_hash(tag::ADDR_MEMBER, &[role, i, j], &[*block])
 }
 
 /// The primitive addresses are pinned to the Lean v4.36.0 Init export.
@@ -592,7 +639,7 @@ pub fn quot_package(eq_address: &Digest) -> Digest {
 }
 pub fn quot_member(package: &Digest, kind: u64, u: u64, ty: &Digest) -> Result<AddrInfo> {
     Ok(AddrInfo {
-        address: hash_tagged(tag::ADDR_QUOT, &[kind], &[*package])?,
+        address: declaration_hash(tag::ADDR_QUOT, &[kind], &[*package])?,
         info: hash_tagged(tag::INFO_QUOT, &[u], &[*ty])?,
     })
 }
