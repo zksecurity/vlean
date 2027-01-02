@@ -24,7 +24,8 @@ impl std::fmt::Display for BudgetLimit {
 }
 impl std::error::Error for BudgetLimit {}
 
-/// A K trace the proof system cannot take at any memory budget (`Budget::INTERACTION_BOUND`).
+/// A K trace the proof system cannot take at any memory budget (`Budget::INTERACTION_BOUND` and
+/// `Budget::MAX_AIR_HEIGHT`).
 #[derive(Debug)]
 pub(crate) struct ProofLimit(pub(crate) String);
 impl std::fmt::Display for ProofLimit {
@@ -79,6 +80,9 @@ impl Budget {
     /// `TraceHeightsTooLarge`); the prover does not check, so such a K would spend its whole
     /// proving memory and then fail verification.
     pub(crate) const INTERACTION_BOUND: u64 = 2_013_265_921;
+    /// The tallest AIR of the production parameters, `2^(l_skip + n_stack)`: the height of the
+    /// stacked matrix. The verifier rejects a taller trace (`stark-backend` `verifier/proof_shape.rs`).
+    pub(crate) const MAX_AIR_HEIGHT: u64 = 1 << 24;
     /// The interaction slots of `shape`, or for a shape recorded before they were measured a
     /// lower bound from its GKR leaves (`leaves = (slots + 1).next_power_of_two()`).
     pub(crate) fn interaction_slots(shape: crate::cut::KernelShape) -> u64 {
@@ -92,8 +96,8 @@ impl Budget {
     pub(crate) fn shape_mib(shape: crate::cut::KernelShape) -> u64 {
         Self::padded_mib(shape.padded_cells).max(Self::gkr_mib(shape.gkr_leaves))
     }
-    /// Check a measured K shape: first the interaction bound, which no budget lifts
-    /// (`ProofLimit`), then its estimated memory, padded cells and GKR floor (`BudgetLimit`).
+    /// Check a measured K shape: first the interaction bound and the AIR height, which no budget
+    /// lifts (`ProofLimit`), then its estimated memory, padded cells and GKR floor (`BudgetLimit`).
     pub(crate) fn check_shape(self, shape: crate::cut::KernelShape) -> Result<()> {
         let slots = Self::interaction_slots(shape);
         if slots >= Self::INTERACTION_BOUND {
@@ -101,6 +105,15 @@ impl Budget {
                 "K trace has {slots} LogUp interaction slots, at or above the proof system's bound \
                  of {}: it cannot be proved as one K at any --memory-mib",
                 Self::INTERACTION_BOUND
+            ))
+            .into());
+        }
+        if shape.max_air_height > Self::MAX_AIR_HEIGHT {
+            return Err(ProofLimit(format!(
+                "K AIR height {} exceeds the verifier's limit of {}: it cannot be proved as one K \
+                 at any --memory-mib",
+                shape.max_air_height,
+                Self::MAX_AIR_HEIGHT
             ))
             .into());
         }

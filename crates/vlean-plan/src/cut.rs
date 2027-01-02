@@ -33,6 +33,9 @@ pub struct Cost {
     /// LogUp interaction slots (`KernelShape::interaction_slots`); 0 when not measured.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub interaction_slots: u64,
+    /// Height of the tallest padded AIR (`KernelShape::max_air_height`); 0 when not measured.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub max_air_height: u64,
     /// Allocation in tables with padded height at most 16 (includes live rows).
     #[serde(default)]
     pub small_table_cells: u64,
@@ -66,15 +69,20 @@ pub struct KernelShape {
     /// or recording made before it was measured.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub interaction_slots: u64,
+    /// Height of the tallest padded AIR, which the verifier bounds (`Budget::MAX_AIR_HEIGHT`).
+    /// 0 in a plan made before it was measured.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub max_air_height: u64,
 }
 
 impl KernelShape {
-    /// Whether `measured` is this planned shape. A plan made before the interaction slots were
-    /// measured records none, and then only the cells and leaves are compared.
+    /// Whether `measured` is this planned shape: the same cells and leaves, and the same
+    /// interaction slots and height where the plan recorded them.
     pub(crate) fn matches(&self, measured: &KernelShape) -> bool {
         self.padded_cells == measured.padded_cells
             && self.gkr_leaves == measured.gkr_leaves
             && (self.interaction_slots == 0 || self.interaction_slots == measured.interaction_slots)
+            && (self.max_air_height == 0 || self.max_air_height == measured.max_air_height)
     }
 }
 
@@ -84,7 +92,36 @@ impl Cost {
             padded_cells: self.padded_cells,
             gkr_leaves: self.gkr_leaves,
             interaction_slots: self.interaction_slots,
+            max_air_height: self.max_air_height,
         })
+    }
+
+    /// Check the rows and the measured K shape against `budget` and the verifier's limits.
+    /// Synthetic costs have no shape, only padded cells.
+    pub(crate) fn check(&self, budget: Budget) -> Result<()> {
+        if self.rows > budget.rows {
+            return Err(crate::select::BudgetLimit(format!(
+                "certificate needs {} rows within a {}-row budget",
+                self.rows, budget.rows
+            ))
+            .into());
+        }
+        match self.shape() {
+            Some(shape) => budget.check_shape(shape),
+            None => budget.check_padded(self.padded_cells),
+        }
+    }
+
+    /// The needs reported when no cut fits, with the limit they exceed.
+    fn needs(&self, budget: Budget) -> String {
+        let mut needs = format!(
+            "{} rule rows, {} padded cells",
+            self.rows, self.padded_cells
+        );
+        if let Err(error) = self.check(budget) {
+            needs.push_str(&format!(" ({error})"));
+        }
+        needs
     }
 }
 
@@ -95,6 +132,7 @@ pub(crate) fn kernel_shape(
     let min_height = 1u64 << vk.inner.params.l_skip;
     let mut padded_cells = 0;
     let mut interactions = 0;
+    let mut max_air_height = 0;
     for (air, trace) in traces.iter().enumerate() {
         let Some(trace) = trace else { continue };
         let cells = trace.matrix.values.len() as u64;
@@ -105,6 +143,7 @@ pub(crate) fn kernel_shape(
             .len() as u64;
         padded_cells += cells;
         interactions += ports * height.max(min_height);
+        max_air_height = max_air_height.max(height);
     }
     // The pinned backend reserves a leaf beyond the last interaction.
     let gkr_leaves = (interactions + 1).next_power_of_two().max(min_height);
@@ -112,6 +151,7 @@ pub(crate) fn kernel_shape(
         padded_cells,
         gkr_leaves,
         interaction_slots: interactions,
+        max_air_height,
     }
 }
 
@@ -135,12 +175,14 @@ impl KernelCosts {
         Self { circuit, vk }
     }
     pub(crate) fn shape_owned(&self, certificate: Certificate) -> Result<KernelShape> {
-        let (padded_cells, gkr_leaves, interaction_slots) =
-            self.circuit.measure_shape_owned(certificate, &self.vk)?;
+        let (padded_cells, gkr_leaves, interaction_slots, max_air_height) = self
+            .circuit
+            .measure_shape_with_height_owned(certificate, &self.vk)?;
         Ok(KernelShape {
             padded_cells,
             gkr_leaves,
             interaction_slots,
+            max_air_height,
         })
     }
 
@@ -162,6 +204,7 @@ impl KernelCosts {
             padded_cells: shape.padded_cells,
             gkr_leaves: shape.gkr_leaves,
             interaction_slots: shape.interaction_slots,
+            max_air_height: shape.max_air_height,
             ..Cost::default()
         })
     }
@@ -178,6 +221,7 @@ impl KernelCosts {
             padded_cells: shape.padded_cells,
             gkr_leaves: shape.gkr_leaves,
             interaction_slots: shape.interaction_slots,
+            max_air_height: shape.max_air_height,
             ..Default::default()
         };
         for (i, t) in traces.iter().enumerate() {
@@ -580,9 +624,7 @@ fn search(
     loop {
         let remaining = d.region(admitted);
         d.release_unreachable(&remaining);
-        let fits = |cost: &Cost| {
-            cost.rows <= budget.rows && Budget::padded_mib(cost.padded_cells) <= budget.memory_mib
-        };
+        let fits = |cost: &Cost| cost.check(budget).is_ok();
         if remaining.len() as u64 <= budget.rows {
             let (c, checked) = d.materialize(admitted, &remaining)?;
             let cost = measure(Cow::Borrowed(&c))?;
@@ -715,9 +757,9 @@ fn search(
             if let Some((i, _)) = smallest {
                 let (op, _) = d.materialize(i, &d.region(i))?;
                 let op_cost = measure(Cow::Owned(op))?;
-                return Err(crate::select::BudgetLimit(format!("no feasible cut: smallest remaining producer row {i} ({}) with its prerequisites needs {} rule rows, {} padded cells; admitting {} needs {} rule rows, {} padded cells; budget {} rows / {} MiB",d.source.rules[i].rule,op_cost.rows,op_cost.padded_cells,d.source.rules[admitted].rule,cost.rows,cost.padded_cells,budget.rows,budget.memory_mib)).into());
+                return Err(crate::select::BudgetLimit(format!("no feasible cut: smallest remaining producer row {i} ({}) with its prerequisites needs {}; admitting {} needs {}; budget {} rows / {} MiB",d.source.rules[i].rule,op_cost.needs(budget),d.source.rules[admitted].rule,cost.needs(budget),budget.rows,budget.memory_mib)).into());
             }
-            return Err(crate::select::BudgetLimit(format!("indivisible {} with complete declaration and local structural rows needs {} rule rows, {} padded cells; budget {} rows / {} MiB",d.source.rules[admitted].rule,cost.rows,cost.padded_cells,budget.rows,budget.memory_mib)).into());
+            return Err(crate::select::BudgetLimit(format!("indivisible {} with complete declaration and local structural rows needs {}; budget {} rows / {} MiB",d.source.rules[admitted].rule,cost.needs(budget),budget.rows,budget.memory_mib)).into());
         };
         // Rebuild the winning witness and check the shape against the
         // actual traces before handing the complete cost to the caller.
@@ -777,6 +819,87 @@ mod tests {
         assert_eq!(constraints[0].coefficients, counts);
     }
 
+    /// The verifier rejects a trace taller than the stacked matrix.
+    #[test]
+    fn the_production_key_bounds_the_air_heights() {
+        let params = &KernelCosts::default().vk.inner.params;
+        assert_eq!(
+            1u64 << (params.l_skip + params.n_stack),
+            Budget::MAX_AIR_HEIGHT
+        );
+    }
+
+    /// An admission within its budget is still cut when it exceeds a verifier limit.
+    #[test]
+    fn the_verifier_limits_force_a_cut() -> Result<()> {
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        let cert = Source::new(&path)?.emit(&[2], 100_000)?;
+        let budget = Budget {
+            rows: cert.rules.len() as u64,
+            memory_mib: u64::MAX,
+        };
+        for (interaction_slots, max_air_height) in [
+            (Budget::INTERACTION_BOUND, 1),
+            (1, Budget::MAX_AIR_HEIGHT * 2),
+        ] {
+            let pieces = split_measured(&cert, budget, |piece| {
+                let whole = piece.rules.iter().any(|r| r.rule.starts_with("adm-"))
+                    && !piece.boundary.as_ref().is_some_and(|boundary| {
+                        let mut imports = boundary.imports.iter();
+                        imports.any(|import| matches!(import, ImportEntry::Judgment { .. }))
+                    });
+                Ok(Cost {
+                    rows: piece.rules.len() as u64,
+                    padded_cells: 1,
+                    gkr_leaves: 1,
+                    interaction_slots: if whole { interaction_slots } else { 1 },
+                    max_air_height: if whole { max_air_height } else { 1 },
+                    ..Cost::default()
+                })
+            })?;
+            assert!(pieces.len() > 1);
+            let inputs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
+            assert_eq!(
+                vlean_refcheck::check(&glue(&inputs)?)?.exports,
+                vlean_refcheck::check(&cert)?.exports
+            );
+        }
+        Ok(())
+    }
+
+    /// A cut whose pieces all exceed a verifier limit is refused with that limit.
+    #[test]
+    fn a_cut_refusal_names_the_exceeded_limit() -> Result<()> {
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        let cert = Source::new(&path)?.emit(&[2], 100_000)?;
+        let budget = Budget {
+            rows: 100_000,
+            memory_mib: u64::MAX,
+        };
+        let error = split_measured(&cert, budget, |piece| {
+            Ok(Cost {
+                rows: piece.rules.len() as u64,
+                padded_cells: 1,
+                gkr_leaves: 1 << 25,
+                interaction_slots: 1 << 24,
+                max_air_height: Budget::MAX_AIR_HEIGHT * 2,
+                ..Cost::default()
+            })
+        })
+        .err()
+        .expect("every piece has an AIR above the verifier's height limit");
+        assert!(error.is::<crate::select::BudgetLimit>(), "{error:#}");
+        let error = error.to_string();
+        assert!(
+            error.starts_with("no feasible cut")
+                && error.contains("AIR height 33554432 exceeds the verifier's limit of 16777216"),
+            "{error}"
+        );
+        Ok(())
+    }
+
     #[test]
     fn owned_and_retained_witnesses_have_identical_costs() -> Result<()> {
         let input = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -784,6 +907,7 @@ mod tests {
         let cert = Source::new(&input)?.emit(&[0], 256)?;
         let costs = KernelCosts::new();
         let measured = costs.measure(&cert)?;
+        assert!(measured.max_air_height >= 1 << 16, "the range table");
         assert_eq!(Some(costs.shape_owned(cert.clone())?), measured.shape());
         assert_eq!(costs.measure_from(Cow::Owned(cert))?, measured);
         Ok(())

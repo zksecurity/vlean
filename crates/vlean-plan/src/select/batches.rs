@@ -487,6 +487,8 @@ impl Recorded {
             padded_cells: padded,
             gkr_leaves: slots.saturating_add(1).next_power_of_two(),
             interaction_slots: slots,
+            // Only the recording tells how the tables merge.
+            max_air_height: self.shape.max_air_height.max(next.shape.max_air_height),
         };
         rows <= budget.rows
             && budget.check_shape(merged).is_ok()
@@ -885,14 +887,12 @@ impl<'a> Consumer<'a> {
                 } => {
                     self.flush(recorder)?;
                     ensure!(group.len() == 1 && !pieces.is_empty(), "invalid cut reply");
-                    ensure!(
-                        pieces.iter().all(|piece| {
-                            piece.cost.rows <= recorder.budget.rows
-                                && Budget::padded_mib(piece.cost.padded_cells)
-                                    <= recorder.budget.memory_mib
-                        }),
-                        "cut piece exceeds budget"
-                    );
+                    for piece in &pieces {
+                        piece
+                            .cost
+                            .check(recorder.budget)
+                            .wrap_err("cut piece exceeds the K budget")?;
+                    }
                     let last = &pieces.last().unwrap().checked;
                     let declarations = last
                         .exports
@@ -946,7 +946,7 @@ impl<'a> Consumer<'a> {
 
 /// The refusal of `unit`, which cannot be cut (a nested block is one admission), when its
 /// `rows` and K `shape` exceed `budget`: what it needs and the plan options that would admit it,
-/// or that no budget can, when its K is over the proof system's interaction bound.
+/// or that no budget can, when its K is over the proof system's limits.
 fn whole_unit_refusal(unit: &Unit, rows: u64, shape: cut::KernelShape, budget: Budget) -> String {
     let name = &unit.entries[0].name;
     let slots = Budget::interaction_slots(shape);
@@ -955,6 +955,14 @@ fn whole_unit_refusal(unit: &Unit, rows: u64, shape: cut::KernelShape, budget: B
             "{name} cannot be cut, and its K trace has {slots} LogUp interaction slots, at or \
              above the proof system's bound of {}: no --rows or --memory-mib can prove it",
             Budget::INTERACTION_BOUND
+        );
+    }
+    if shape.max_air_height > Budget::MAX_AIR_HEIGHT {
+        return format!(
+            "{name} cannot be cut, and its K trace has an AIR of height {}, above the verifier's \
+             limit of {}: no --rows or --memory-mib can prove it",
+            shape.max_air_height,
+            Budget::MAX_AIR_HEIGHT
         );
     }
     let mib = Budget::shape_mib(shape);
@@ -1277,11 +1285,13 @@ mod record_tests {
         padded_cells: 119_906_808,
         gkr_leaves: 1 << 29,
         interaction_slots: 317_523_440,
+        max_air_height: 0,
     };
     const EQ_CNSTR: cut::KernelShape = cut::KernelShape {
         padded_cells: 1_643_206_314,
         gkr_leaves: 1 << 33,
         interaction_slots: 4_605_211_952,
+        max_air_height: 0,
     };
 
     #[test]
@@ -1320,6 +1330,27 @@ mod record_tests {
     }
 
     #[test]
+    fn the_air_height_limit_is_refused_at_any_budget() {
+        let budget = Budget {
+            rows: 20_000_000,
+            memory_mib: 196_608,
+        };
+        let highest = cut::KernelShape {
+            padded_cells: Budget::MAX_AIR_HEIGHT,
+            gkr_leaves: 1 << 25,
+            interaction_slots: Budget::MAX_AIR_HEIGHT,
+            max_air_height: Budget::MAX_AIR_HEIGHT,
+        };
+        assert!(budget.check_shape(highest).is_ok());
+        let taller = cut::KernelShape {
+            max_air_height: Budget::MAX_AIR_HEIGHT * 2,
+            ..highest
+        };
+        let error = budget.check_shape(taller).unwrap_err();
+        assert!(error.is::<super::super::ProofLimit>(), "{error:#}");
+    }
+
+    #[test]
     fn a_unit_that_cannot_be_cut_is_refused_with_what_it_needs() -> Result<()> {
         let export =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/NestedAdmission.ndjson");
@@ -1346,6 +1377,15 @@ mod record_tests {
             whole_unit_refusal(&units[rose], 3_151_460, EQ_CNSTR, budget),
             "Rose cannot be cut, and its K trace has 4605211952 LogUp interaction slots, at or \
              above the proof system's bound of 2013265921: no --rows or --memory-mib can prove it"
+        );
+        let taller = cut::KernelShape {
+            max_air_height: 1 << 25,
+            ..LCNF_ALT
+        };
+        assert_eq!(
+            whole_unit_refusal(&units[rose], 253_306, taller, budget),
+            "Rose cannot be cut, and its K trace has an AIR of height 33554432, above the \
+             verifier's limit of 16777216: no --rows or --memory-mib can prove it"
         );
         // The recorder refuses the whole block (no cut, no retry) when it is over the row
         // budget, with its measured shape.

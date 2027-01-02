@@ -304,7 +304,7 @@ fn kernel_traces(
         return Err(if error.is::<crate::select::ProofLimit>() {
             error.wrap_err(format!(
                 "K preflight failed for batch {batch}: run plan with a smaller --rows (a single \
-                 unit over the interaction bound cannot be proved)"
+                 unit over the proof system's limits must be cut)"
             ))
         } else {
             error.wrap_err(format!(

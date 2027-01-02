@@ -822,7 +822,7 @@ Refill is disabled with `--first`, `--name` or a row budget below 4,096.
 It makes the exports available immediately but does not publish the descriptor.
 If the next ordinary batch fits alongside it according to their recorded costs,
 the planner records their union once. It publishes the merged batch only after
-checking its boundaries, actual row count and padded cells. Otherwise the two
+checking its boundaries, actual row count and K shape. Otherwise the two
 recordings keep their boundaries. A refill does not combine two compact batches
 into a large-stack K workload. The classification uses recorded rows and cells,
 not machine headroom. Cuts and isolated units are not merged.
@@ -2863,10 +2863,8 @@ with the proof from E of the initial layer.
 Both commands report before/after roots, covered, skipped and excluded units, and the ordered physical batches
 with their members, rule rows and estimated MiB. In JSON use `{before,after,covered,skipped,excluded,batches}`,
 where a block’s unit name is its first inductive type’s name in export order. Covered and skipped are arrays of unit names, excluded entries are `{unit,members,reason}` and batches are
-`{members,rows,memory_mib}`. The `prove` JSON report also includes `timing` with elapsed seconds,
-summed job seconds and core-seconds by kind, unassigned CPU-capacity seconds by admission constraint,
-selected units, physical batches, measured packed rule rows and an estimated
-singleton row count and rate. A split unit contributes its expression-based estimate once. A completed dry run exits 0 even with exclusions or zero batches. On exclusion or
+`{members,rows,memory_mib}`. The `prove` JSON report also includes `timing` with
+the elapsed `seconds` and `stage_seconds`, the summed job seconds by kind. A completed dry run exits 0 even with exclusions or zero batches. On exclusion or
 zero-batch refusal `prove` prints this report and exits 1.
 
 #### Layers and openings
@@ -3236,6 +3234,9 @@ leave spare capacity. The planner records the padded cells and the LogUp GKR lea
 of each batch. Each present AIR contributes its number
 of interactions times its height lifted to the backend's minimum. The backend
 pads the sum to a power of two with room for an additional leaf.
+It also records the interaction count and the height of the tallest padded AIR.
+No budget lifts the interaction bound or the verifier's height limit of 2^24
+(section 8.12), so a unit over either one is cut when it can be and refused otherwise.
 The reserve is empirical. Unit 3949 proves inside
 10,240 MiB when run directly with 88,126,700 padded cells (section 13, question 19).
 
@@ -3332,8 +3333,10 @@ from the admitting cone per padded cell. For large sources, estimated cone sizes
 candidates. The planner scores trial certificates by exact padded table heights, including
 shared open DAG nodes and the compression table. It rebuilds the winning provider and checks
 its shape against the actual K traces. One judgment export per producer and one K per piece
-simplify placement but can add fixed proving costs. For an over-budget single operation or
-final admission, the planner reports the rule, remaining rows, padded cells and budget.
+simplify placement but can add fixed proving costs. Every piece must pass the same
+budget and verifier limit checks as an ordinary batch. For an over-budget single operation or
+final admission, the planner reports the rule, remaining rows, padded cells, budget and the
+limit exceeded.
 The implementation needs the complete recorded
 certificate in memory, and failure of this greedy search does not establish an optimal lower
 bound.

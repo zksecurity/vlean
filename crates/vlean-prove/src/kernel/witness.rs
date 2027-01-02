@@ -1521,7 +1521,7 @@ pub fn measure_shape(
     circuit: &KernelCircuit,
     certificate: Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
-) -> Result<(u64, u64, u64)> {
+) -> Result<(u64, u64, u64, u64)> {
     let (cert, mut witness) = prepare(certificate, &mut |_| ())?;
     let buses = [
         Bus::AbstractionScope,
@@ -1557,11 +1557,13 @@ pub fn measure_shape(
     })?;
     let mut cells = 0;
     let mut interactions = 0;
+    let mut max_air_height = 0;
     let l_skip = vk.inner.params.l_skip;
     let mut account = |i: usize, h: usize| {
         let air = &vk.inner.per_air[i];
         cells += (h as u64) * (air.params.width.common_main as u64);
         interactions += (h.max(1 << l_skip) as u64) * (air.num_interactions() as u64);
+        max_air_height = max_air_height.max(h as u64);
     };
     for (air, bits) in RANGES {
         account(air, 1 << bits);
@@ -1580,7 +1582,7 @@ pub fn measure_shape(
     } else {
         1 << (l_skip + calculate_n_logup(l_skip, interactions))
     };
-    Ok((cells, leaves, interactions))
+    Ok((cells, leaves, interactions, max_air_height))
 }
 
 /// The traces and the lookups left without a provider. For tests.
