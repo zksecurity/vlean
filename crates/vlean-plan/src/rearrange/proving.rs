@@ -227,7 +227,7 @@ mod tests {
     fn leaf(name: &str, set: usize, axioms: &[h::Digest]) -> Result<(Record, h::Digest)> {
         let hashed_name = h::name_str(&h::name_anon(), name)?;
         let ty = h::expr_sort(&h::level_zero());
-        let address = h::hash_tagged(h::tag::ADDR_THM, &[0], &[hashed_name, ty])?;
+        let address = h::theorem(0, &hashed_name, &ty)?.address;
         let info = h::hash_tagged(h::tag::INFO_THM, &[0], &[ty])?;
         let root = h::leaf(&h::core(&address, &info, &h::axiom_set(axioms)?));
         Ok((
@@ -238,7 +238,7 @@ mod tests {
                 decl: [
                     Preimage(
                         h::tag::ADDR_THM,
-                        vec![0],
+                        vlean_hash::address_fields(&[0]),
                         vec![hashed_name.into(), ty.into()],
                     ),
                     Preimage(h::tag::INFO_THM, vec![0], vec![ty.into()]),

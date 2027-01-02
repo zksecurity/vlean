@@ -101,7 +101,7 @@ For Init, run these commands from the VLean repository root.
         /// Publication containing the proof and newest declaration layer.
         #[arg(value_name = "PUB")]
         publication: PathBuf,
-        /// Display name, address=H or core=H (64 lowercase hex digits).
+        /// Display name, address=ADDR (tagged address) or core=H (64 lowercase hex digits).
         #[arg(required=true,num_args=1..,value_name="SELECTOR")]
         selectors: Vec<wire::Selector>,
         /// Write the claim atomically to this file.
@@ -133,7 +133,7 @@ For Init, run these commands from the VLean repository root.
     ///
     /// Supply the full initial layout for a conditional claim. Exit 0 on acceptance (conditional with trusted initial declarations), 1 on rejection, 2 for bad invocation or unavailable inputs.
     #[command(
-        after_help = "Example: vlean verify theorem.vclaim --address H --no-axioms",
+        after_help = "Example: vlean verify theorem.vclaim --address ADDR --no-axioms",
         group(ArgGroup::new("axiom_policy").required(true).args(["allow_axiom", "no_axioms", "allow_any_axioms"]))
     )]
     Verify {
@@ -143,10 +143,10 @@ For Init, run these commands from the VLean repository root.
         #[arg(long, value_name = "FILE", conflicts_with = "strict_publication")]
         initial: Option<PathBuf>,
         /// Require a proven address. Repeat for multiple addresses.
-        #[arg(long, value_name = "H", required = true)]
+        #[arg(long, value_name = "ADDR", value_parser = wire::address::parse, required = true)]
         address: Vec<Hex>,
         /// Permit this axiom address. Repeat to build an allowlist.
-        #[arg(long, value_name = "H", conflicts_with = "no_axioms")]
+        #[arg(long, value_name = "ADDR", value_parser = wire::address::parse, conflicts_with = "no_axioms")]
         allow_axiom: Vec<Hex>,
         /// Require every opening to have an empty axiom bound.
         #[arg(long)]
@@ -562,7 +562,7 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
             if cli.json {
                 println!("{}", serde_json::to_string(&hashed)?);
             } else {
-                println!("{}", hashed.address);
+                println!("{}", hashed.address.to_address_string());
             }
         }
         Command::Open {
@@ -740,7 +740,7 @@ fn names(values: &[String]) -> String {
 fn addresses(items: &[Hex]) -> String {
     items
         .iter()
-        .map(ToString::to_string)
+        .map(|item| item.to_address_string())
         .collect::<Vec<_>>()
         .join(",")
 }
@@ -773,7 +773,9 @@ fn write_human(v: &wire::Verdict, mut out: impl std::io::Write) -> Result<()> {
             writeln!(
                 out,
                 "  label {:?} {} (name digest {})",
-                entry.label, entry.address, entry.name_digest
+                entry.label,
+                entry.address.to_address_string(),
+                entry.name_digest
             )?;
         }
     }
@@ -785,7 +787,11 @@ fn write_human(v: &wire::Verdict, mut out: impl std::io::Write) -> Result<()> {
         } else {
             ""
         };
-        writeln!(out, "Proven: {} axioms=[{axioms}]{label}", p.address)?
+        writeln!(
+            out,
+            "Proven: {} axioms=[{axioms}]{label}",
+            p.address.to_address_string()
+        )?
     }
     if v.conditional {
         writeln!(
@@ -805,6 +811,7 @@ mod tests {
     #[test]
     fn missing_self_line_names_the_premise_before_proven_entries() -> Result<()> {
         let h: Hex = "00000001".repeat(8).parse()?;
+        let address = h.to_address_string();
         let premise = || wire::Premise {
             address: h,
             info: h,
@@ -826,7 +833,7 @@ mod tests {
         };
         let mut out = Vec::new();
         write_human(&verdict, &mut out)?;
-        assert_eq!(String::from_utf8(out)?,format!("Initial: 1 trusted declarations ({h})\nTrusted axioms missing self: [{h}]\nProven root: {h}\nProven: {h} axioms=[] (trusted premise)\nResult: accepted (conditional on 1 trusted declarations)\n"));
+        assert_eq!(String::from_utf8(out)?,format!("Initial: 1 trusted declarations ({h})\nTrusted axioms missing self: [{address}]\nProven root: {h}\nProven: {address} axioms=[] (trusted premise)\nResult: accepted (conditional on 1 trusted declarations)\n"));
         let mut verdict = verdict;
         verdict.initial.unresolved = Some(vec![wire::UnresolvedInitialEntry {
             label: "unlisted".into(),
@@ -836,11 +843,11 @@ mod tests {
         let mut out = Vec::new();
         write_human(&verdict, &mut out)?;
         assert!(String::from_utf8(out)?.contains(&format!(
-            "Initial entries unresolved by export: 1\n  label \"unlisted\" {h} (name digest {h})"
+            "Initial entries unresolved by export: 1\n  label \"unlisted\" {address} (name digest {h})"
         )));
         assert_eq!(
             serde_json::to_value(&verdict)?["initial"]["unresolved"],
-            serde_json::json!([{"label":"unlisted","address":h,"name_digest":h}])
+            serde_json::json!([{"label":"unlisted","address":address,"name_digest":h}])
         );
         Ok(())
     }

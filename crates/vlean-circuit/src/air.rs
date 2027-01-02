@@ -1260,6 +1260,17 @@ impl Spec {
         })
     }
 
+    /// The address of a declaration: `tagged` with `vlean_hash::ADDRESS_FIELDS` before the
+    /// declaration's own fields.
+    pub fn declaration_address(&mut self, gate: &E, tag: u32, fields: &[E], payload: &[D]) -> D {
+        let scalars: Vec<E> = vlean_hash::ADDRESS_FIELDS
+            .iter()
+            .map(|&field| E::constant(F::from_u64(field)))
+            .chain(fields.iter().cloned())
+            .collect();
+        self.tagged(gate, tag, &scalars, payload)
+    }
+
     /// Canonical 31-bit decomposition of a field element for lexicographic digest order.
     fn canonical_split(&mut self, gate: &E, x: E) -> (E, E) {
         let (lo, hi) = self.split(gate, x);

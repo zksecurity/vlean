@@ -65,6 +65,11 @@ impl Validation {
             if self.header || header["format"]["version"] != "3.1.0" {
                 return Err("export format");
             }
+            if header["lean"]["version"] != vlean_hash::LEAN_VERSION
+                || header["lean"]["githash"] != vlean_hash::LEAN_GITHASH
+            {
+                return Err("unsupported Lean toolchain");
+            }
             self.header = true;
             return Ok(Vec::new());
         }
@@ -129,7 +134,7 @@ impl Validation {
         let (NameNode::Str(prefix, part) | NameNode::Num(prefix, part)) = node else {
             return Err("bad name");
         };
-        if matches!(node, NameNode::Num(..)) && !part.bytes().all(|b| b.is_ascii_digit()) {
+        if matches!(node, NameNode::Num(..)) && !crate::canonical_nat(part) {
             return Err("invalid numeric name");
         }
         if *prefix >= id {
@@ -445,5 +450,33 @@ impl crate::InductiveDecl {
             return Err("inconsistent inductive block parameters, safety or membership");
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod toolchain_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn requires_the_exact_pinned_lean_release() {
+        let lean = json!({"version":vlean_hash::LEAN_VERSION,"githash":vlean_hash::LEAN_GITHASH});
+        let header =
+            |lean| Record::Meta(Box::new(json!({"format":{"version":"3.1.0"},"lean":lean})));
+        Validation::default()
+            .observe(&header(lean.clone()))
+            .unwrap();
+        for other in [
+            json!(null),
+            json!({"version":vlean_hash::LEAN_VERSION}),
+            json!({"version":"4.36.0-rc1","githash":vlean_hash::LEAN_GITHASH}),
+            json!({"version":"4.36.1","githash":vlean_hash::LEAN_GITHASH}),
+            json!({"version":vlean_hash::LEAN_VERSION,"githash":"611c117"}),
+        ] {
+            assert_eq!(
+                Validation::default().observe(&header(other)),
+                Err("unsupported Lean toolchain")
+            );
+        }
     }
 }

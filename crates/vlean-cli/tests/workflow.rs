@@ -77,16 +77,16 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
             "verify",
             "abc",
             "--allow-axiom",
-            &"0".repeat(64),
+            &address_text([0; 8]),
             "--no-axioms",
         ],
     ] {
         assert!(invoke(Path::new("."), &cmd, 2)?.is_empty())
     }
-    let zero = "0".repeat(64);
+    let zero = address_text([0; 8]);
     let (stdout, stderr) = invoke_output(&dir, &["verify", "missing", "--allow-any-axioms"], 2)?;
     assert!(
-        stdout.is_empty() && stderr.contains("--address <H>"),
+        stdout.is_empty() && stderr.contains("--address <ADDR>"),
         "{stderr}"
     );
     let (stdout, stderr) = invoke_output(&dir, &["verify", "missing", "--address", &zero], 2)?;
@@ -237,6 +237,9 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
     Ok(())
 }
 
+fn address_text(w: [u32; 8]) -> String {
+    Hex::from(vlean_hash::from_u32s(w)).to_address_string()
+}
 fn hex(w: [u32; 8]) -> String {
     Hex::from(vlean_hash::from_u32s(w)).to_string()
 }
@@ -313,9 +316,10 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         .flatten()
         .find(|e| e.name == "useAxiom")
         .unwrap();
-    let address = hex(e.address);
+    let address = address_text(e.address);
+    let zero_address = address_text([0; 8]);
     let info = hex(e.info);
-    let axioms: Vec<_> = e.axioms.iter().copied().map(hex).collect();
+    let axioms: Vec<_> = e.axioms.iter().copied().map(address_text).collect();
     let before = hex(p.manifest.before_root);
     let after = hex(p.manifest.after_root);
     cli(
@@ -348,11 +352,17 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
     assert_eq!(cli(&args, 0)?, human);
     assert!(invoke_output(
         &dir,
-        &["verify", name, "--allow-any-axioms", "--address", &before],
+        &[
+            "verify",
+            name,
+            "--allow-any-axioms",
+            "--address",
+            &zero_address
+        ],
         1
     )?
     .1
-    .contains(&format!("requested address missing: {before}")));
+    .contains(&format!("requested address missing: {zero_address}")));
     cli(
         &[
             "verify",
@@ -517,13 +527,15 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
             "--address",
             &address,
             "--allow-axiom",
-            &before,
+            &zero_address,
             "--no-axioms",
         ],
     ] {
         let err = invoke_output(&dir, &args, 2)?.1;
         assert!(
-            err.contains("expected 64 lowercase hex digits") || err.contains("cannot be used with"),
+            err.contains("expected address prefix")
+                || err.contains("expected 64 lowercase hex digits")
+                || err.contains("cannot be used with"),
             "{err}"
         );
     }
@@ -585,14 +597,15 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
             && !warn.contains("at line 1 column")
     );
     let id = "idProof.vclaim";
-    let id_address = hex(p
-        .manifest
-        .batches
-        .iter()
-        .flatten()
-        .find(|e| e.name == "idProof")
-        .unwrap()
-        .address);
+    let id_address = address_text(
+        p.manifest
+            .batches
+            .iter()
+            .flatten()
+            .find(|e| e.name == "idProof")
+            .unwrap()
+            .address,
+    );
     cli(
         &["verify", id, "--allow-any-axioms", "--address", &id_address],
         1,
@@ -613,7 +626,7 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
     let v: Value = serde_json::from_str(&result)?;
     assert_eq!(v["conditional"], true);
     assert_eq!(v["assumed_axioms_missing_self"], json!([]));
-    let expected:Vec<_>=base.batches.iter().flatten().map(|e|json!({"address":hex(e.address),"info":hex(e.info),"axioms":e.axioms.iter().copied().map(hex).collect::<Vec<_>>()})).collect();
+    let expected:Vec<_>=base.batches.iter().flatten().map(|e|json!({"address":address_text(e.address),"info":hex(e.info),"axioms":e.axioms.iter().copied().map(address_text).collect::<Vec<_>>()})).collect();
     assert_eq!(v["initial"], json!({"basis":"trusted","trusted":expected}));
     let conditional = cli(
         &[
@@ -671,7 +684,7 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
     // The empty export leaves the authenticated base entries unresolved.
     fs::write(
         dir.join("partial.ndjson"),
-        "{\"meta\":{\"format\":{\"version\":\"3.1.0\"}}}\n",
+        "{\"meta\":{\"format\":{\"version\":\"3.1.0\"},\"lean\":{\"version\":\"4.36.0\",\"githash\":\"611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9\"}}}\n",
     )?;
     let audit = [
         "verify",
@@ -863,7 +876,7 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         match mutation {
             0 => record["path"][0][1] = json!(before),
             1 => record["path"][0][0] = json!(1 - record["path"][0][0].as_u64().unwrap()),
-            2 => record["address"] = json!(before),
+            2 => record["address"] = json!(zero_address),
             3 => record["info"] = json!(before),
             4 => r[1]["axioms"] = json!([]),
             5 => record["decl"][0][2][0] = json!(before),
@@ -955,7 +968,7 @@ fn selector_cases(dir: &Path, entry: &vlean_plan::Entry) -> Result<()> {
     // Two equal leaves. Opening copies the proof and selects the left occurrence.
     let mut leaf = pub_rows
         .iter()
-        .find(|v| v["k"] == "leaf" && v["address"] == hex(entry.address))
+        .find(|v| v["k"] == "leaf" && v["address"] == address_text(entry.address))
         .unwrap()
         .clone();
     let mut set = pub_rows
@@ -990,13 +1003,13 @@ fn selector_cases(dir: &Path, entry: &vlean_plan::Entry) -> Result<()> {
     let args = [
         "open",
         "variants.vlean",
-        &format!("address={}", hex(entry.address)),
+        &format!("address={}", address_text(entry.address)),
         "-o",
         "unused",
     ];
     let ambiguity = invoke_output(dir, &args, 1)?.1;
     assert!(ambiguity.contains("ambiguous selector") && ambiguity.matches("core=").count() == 2);
-    let missing = format!("address={}", Hex::empty());
+    let missing = format!("address={}", Hex::empty().to_address_string());
     assert!(invoke_output(
         dir,
         &["open", "phase-a.vlean", &missing, "-o", "missing.vclaim"],
@@ -1131,11 +1144,11 @@ fn hash_export() -> Result<()> {
     for (name, address) in [
         (
             "baseP",
-            "6e3209d269e6c231671763f01e94b6574844eb9d46e59bc81022ccc402c7fa81",
+            "vleanaddr:v1:lean-4.36.0:38aad0986b4421151f7e76412d73ab3d1420293c025f41b4682edd2f10168c60",
         ),
         (
             "useAxiom",
-            "2a1ab74312a6102f6cb9ccd76874fabf0a567d6901e92ccc37963c704d58767f",
+            "vleanaddr:v1:lean-4.36.0:2a3d5bec1dde274222c5018607d2fb025e3d44ca2b9a623b4b91f0dc576d0fe3",
         ),
     ] {
         assert_eq!(
@@ -1329,7 +1342,7 @@ fn check_hash_rejections(dir: PathBuf) -> Result<()> {
         invoke(&dir, &["hash", "deep", "--export", "deep"], 0)?
             .trim()
             .len(),
-        64
+        vlean_hash::ADDRESS_PREFIX.len() + 64
     );
     // Expression 23 names no declaration. Intake accepts expression 24, whose universe
     // only the walk finds unbound, and rejects the other references on line 55.
@@ -1779,7 +1792,11 @@ fn verification_rejects_a_requested_trusted_premise() -> Result<()> {
             &dir,
             "assumed",
             [
-                Preimage(vlean_hash::tag::ADDR_AXIOM, vec![0], vec![name, ty]),
+                Preimage(
+                    vlean_hash::tag::ADDR_AXIOM,
+                    vlean_hash::address_fields(&[0]),
+                    vec![name, ty],
+                ),
                 Preimage(vlean_hash::tag::INFO_AXIOM, vec![0], vec![ty]),
             ],
         )?;
@@ -1792,13 +1809,14 @@ fn verification_rejects_a_requested_trusted_premise() -> Result<()> {
                 "--initial",
                 "assumed.vlist",
                 "--address",
-                &address.to_string(),
+                &address.to_address_string(),
             ],
             1,
         )?;
         assert!(
             err.contains(&format!(
-                "requested address is only a trusted premise: {address}"
+                "requested address is only a trusted premise: {}",
+                address.to_address_string()
             )),
             "{err}"
         );
@@ -1824,7 +1842,11 @@ fn verification_rejects_unpinned_initial_names() -> Result<()> {
                 &dir,
                 label,
                 [
-                    Preimage(tag::ADDR_DEF, vec![0], vec![name.into(), ty, ty]),
+                    Preimage(
+                        tag::ADDR_DEF,
+                        vlean_hash::address_fields(&[0]),
+                        vec![name.into(), ty, ty],
+                    ),
                     Preimage(tag::INFO_DEF, vec![0], vec![ty, ty]),
                 ],
             )?;
@@ -1836,7 +1858,7 @@ fn verification_rejects_unpinned_initial_names() -> Result<()> {
                     "--initial",
                     "assumed.vlist",
                     "--address",
-                    &address.to_string(),
+                    &address.to_address_string(),
                     "--no-axioms",
                 ],
                 1,
@@ -1862,7 +1884,7 @@ fn verification_compares_initial_addresses_and_infos_against_export() -> Result<
         let declaration = index.hash(&"Nat.rec".parse()?)?;
         let opening = index.opening("Nat.rec", declaration.address, declaration.info)?;
         let mut wrong_address = opening.clone();
-        wrong_address[0].1[1] ^= 1;
+        wrong_address[0].1[vlean_hash::ADDRESS_FIELDS.len() + 1] ^= 1;
         let mut wrong_info = opening.clone();
         wrong_info[1].1[5] ^= 1;
         let mut wrong_name = opening.clone();
@@ -1886,7 +1908,7 @@ fn verification_compares_initial_addresses_and_infos_against_export() -> Result<
                     "--export",
                     export_path.to_str().unwrap(),
                     "--address",
-                    &address.to_string(),
+                    &address.to_address_string(),
                     "--no-axioms",
                 ],
                 1,
@@ -1955,12 +1977,16 @@ fn verify_flag_matrix() -> Result<()> {
             &dir,
             "assumed",
             [
-                Preimage(vlean_hash::tag::ADDR_AXIOM, vec![0], vec![name, ty]),
+                Preimage(
+                    vlean_hash::tag::ADDR_AXIOM,
+                    vlean_hash::address_fields(&[0]),
+                    vec![name, ty],
+                ),
                 Preimage(vlean_hash::tag::INFO_AXIOM, vec![0], vec![ty]),
             ],
         )?
-        .to_string();
-        let other = "0".repeat(64);
+        .to_address_string();
+        let other = address_text([0; 8]);
         let a = address.as_str();
         let o = other.as_str();
         let i = ["--initial", "assumed.vlist"];
@@ -2144,7 +2170,7 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
                    leaf: &str,
                    export: Option<&Path>|
          -> Result<String> {
-            let address = conditional_opening(&dir, leaf, decl)?.to_string();
+            let address = conditional_opening(&dir, leaf, decl)?.to_address_string();
             let mut args = vec![
                 "verify",
                 "assumed.vclaim",
@@ -2175,7 +2201,7 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
         let lookalike = [
             Preimage(
                 tag::ADDR_DEF,
-                vec![0],
+                vlean_hash::address_fields(&[0]),
                 vec![pin("Nat.add").name.into(), nat, body],
             ),
             Preimage(tag::INFO_DEF, vec![0], vec![nat, body]),
@@ -2192,7 +2218,11 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
         // The same for an inductive member and a quotient member.
         let block = body;
         let fake_nat = [
-            Preimage(tag::ADDR_MEMBER, vec![0, 0, 0], vec![block]),
+            Preimage(
+                tag::ADDR_MEMBER,
+                vlean_hash::address_fields(&[0, 0, 0]),
+                vec![block],
+            ),
             Preimage(
                 tag::INFO_IND,
                 vec![0, 0, 0, 2, 1],
@@ -2205,7 +2235,7 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
             "{err}"
         );
         let fake_quot = [
-            Preimage(tag::ADDR_QUOT, vec![0], vec![body]),
+            Preimage(tag::ADDR_QUOT, vlean_hash::address_fields(&[0]), vec![body]),
             Preimage(tag::INFO_QUOT, vec![1], vec![body]),
         ];
         let err = run("quotient template elsewhere", fake_quot, "Elsewhere", None)?;
@@ -2306,11 +2336,15 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
         // A statement nobody proved, as a trusted theorem under a fresh name.
         let cheat_name = Hex::from(h::name_str(&h::name_anon(), "cheat")?);
         let cheat = [
-            Preimage(tag::ADDR_THM, vec![0], vec![cheat_name, body]),
+            Preimage(
+                tag::ADDR_THM,
+                vlean_hash::address_fields(&[0]),
+                vec![cheat_name, body],
+            ),
             Preimage(tag::INFO_THM, vec![0], vec![body]),
         ];
         let address = conditional_opening(&dir, "cheat", cheat)?;
-        let text = address.to_string();
+        let text = address.to_address_string();
         let mut args = vec![
             "verify",
             "assumed.vclaim",
@@ -2330,12 +2364,12 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
             "{stderr}"
         );
         assert!(
-            stderr.contains(&format!("{:?} {address}", "cheat")),
+            stderr.contains(&format!("{:?} {text}", "cheat")),
             "{stderr}"
         );
         assert_eq!(
             serde_json::from_str::<Value>(&stdout)?,
-            json!({"result":"rejected", "initial":{"unresolved":[{"label":"cheat","address":address,"name_digest":cheat_name}]}})
+            json!({"result":"rejected", "initial":{"unresolved":[{"label":"cheat","address":text,"name_digest":cheat_name}]}})
         );
         args.push("--allow-unresolved-initial");
         let (code, _, stderr) = run_cli(&dir, &args)?;
@@ -2358,7 +2392,7 @@ fn cli_hash_matches_all_reserved_pins() -> Result<()> {
         )?;
         assert_eq!(
             out.trim(),
-            Hex::from(pin.address).to_string(),
+            Hex::from(pin.address).to_address_string(),
             "{}",
             pin.spelling
         );
@@ -2398,8 +2432,8 @@ fn export_audit_checks_reserved_address_under_another_name() -> Result<()> {
                     "initial declaration interface mismatch",
                 ),
             ] {
-                let address = conditional_opening(&dir, label, forged.clone())?.to_string();
-                assert_eq!(address, d.address.to_string());
+                let address = conditional_opening(&dir, label, forged.clone())?.to_address_string();
+                assert_eq!(address, d.address.to_address_string());
                 let mut args = vec![
                     "verify",
                     "assumed.vclaim",

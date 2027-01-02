@@ -270,10 +270,10 @@ mod tests {
     /// Rows of every shape: real ones, and values at the edges of the compact grammar.
     fn rows() -> Vec<String> {
         let mut rows: Vec<String> = [
-            include_str!("../../../tests/lean/InitSelected.ndjson"),
-            include_str!("../../../tests/lean/NestedAdmission.ndjson"),
-            include_str!("../../../tests/lean/LiteralAdmission.ndjson"),
-            include_str!("../../../tests/lean/MetadataPositions.ndjson"),
+            include_str!("../tests/fixtures/InitSelected.ndjson"),
+            include_str!("../tests/fixtures/NestedAdmission.ndjson"),
+            include_str!("../tests/fixtures/LiteralAdmission.ndjson"),
+            include_str!("../tests/fixtures/MetadataPositions.ndjson"),
         ]
         .into_iter()
         .flat_map(str::lines)

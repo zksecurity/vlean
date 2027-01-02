@@ -291,7 +291,7 @@ impl Verifier {
 mod tests {
     use super::*;
     use std::io::Cursor;
-    const HEADER: &str = r#"{"meta":{"format":{"version":"3.1.0"}}}"#;
+    const HEADER: &str = r#"{"meta":{"format":{"version":"3.1.0"},"lean":{"version":"4.36.0","githash":"611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"}}}"#;
     fn parsed(records: &str) -> Result<Export> {
         Export::read(Cursor::new(format!("{HEADER}\n{records}")))
     }

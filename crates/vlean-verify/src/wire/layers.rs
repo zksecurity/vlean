@@ -210,7 +210,7 @@ impl std::fmt::Display for Selector {
         match self {
             Self::Name(n) => write!(f, "{n:?}"),
             Self::Core(h) => write!(f, "core={h}"),
-            Self::Address(h) => write!(f, "address={h}"),
+            Self::Address(h) => write!(f, "address={}", h.to_address_string()),
         }
     }
 }
@@ -220,7 +220,7 @@ impl std::str::FromStr for Selector {
         Ok(match s.strip_prefix("core=") {
             Some(d) => Self::Core(d.parse()?),
             None => match s.strip_prefix("address=") {
-                Some(d) => Self::Address(d.parse()?),
+                Some(d) => Self::Address(address::parse(d).map_err(eyre::Report::msg)?),
                 None => Self::Name(s.into()),
             },
         })
@@ -342,7 +342,11 @@ pub struct MissingAddress(pub Hex);
 
 impl std::fmt::Display for MissingAddress {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "requested address missing: {}", self.0)
+        write!(
+            f,
+            "requested address missing: {}",
+            self.0.to_address_string()
+        )
     }
 }
 impl std::error::Error for MissingAddress {}
@@ -356,15 +360,21 @@ pub struct DisallowedAxiom {
 
 impl std::fmt::Display for DisallowedAxiom {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "axiom outside allowlist: {}", self.axiom)
+        write!(
+            f,
+            "axiom outside allowlist: {}",
+            self.axiom.to_address_string()
+        )
     }
 }
 impl std::error::Error for DisallowedAxiom {}
 
 #[derive(Serialize)]
 pub struct Premise {
+    #[serde(serialize_with = "address::serialize")]
     pub address: Hex,
     pub info: Hex,
+    #[serde(serialize_with = "address::serialize_list")]
     pub axioms: Vec<Hex>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub premise: Option<bool>,
@@ -379,6 +389,7 @@ pub struct Initial {
 #[derive(Debug, Serialize)]
 pub struct UnresolvedInitialEntry {
     pub label: String,
+    #[serde(serialize_with = "address::serialize")]
     pub address: Hex,
     pub name_digest: Hex,
 }
@@ -393,7 +404,9 @@ impl std::fmt::Display for UnresolvedInitial {
             write!(
                 f,
                 "\n  label {:?} {} (name digest {})",
-                entry.label, entry.address, entry.name_digest
+                entry.label,
+                entry.address.to_address_string(),
+                entry.name_digest
             )?;
         }
         Ok(())
@@ -408,6 +421,7 @@ pub struct Verdict {
     pub before: Hex,
     pub after: Hex,
     pub initial: Initial,
+    #[serde(serialize_with = "address::serialize_list")]
     pub assumed_axioms_missing_self: Vec<Hex>,
     pub proven: Vec<Premise>,
 }
@@ -461,7 +475,7 @@ fn initial_entries(chain: LayerChain<'_>, export: Option<&Export>) -> Result<Ini
             }
         }
         if let (Some(resolver), Some(unresolved)) = (&mut resolver, &mut unresolved) {
-            let coordinates = (decl[0].0 == h::tag::ADDR_MEMBER).then_some(decl[0].1.as_slice());
+            let coordinates = (decl[0].0 == h::tag::ADDR_MEMBER).then_some(decl[0].parameters());
             if !resolver.check_initial_interface(spelling, name, address, info, coordinates)? {
                 unresolved.push(UnresolvedInitialEntry {
                     label: spelling.into(),
@@ -573,7 +587,10 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
             return Err(MissingAddress(*requested).into());
         }
         if matching.all(|premise| premise) {
-            eyre::bail!("requested address is only a trusted premise: {requested}");
+            eyre::bail!(
+                "requested address is only a trusted premise: {}",
+                requested.to_address_string()
+            );
         }
     }
     check_requested_members(
@@ -647,7 +664,7 @@ fn check_requested_members(
             decl,
             ..
         } if decl[0].0 == h::tag::ADDR_MEMBER && addresses.contains(address) => {
-            Some((*address, *info, decl[0].1.as_slice()))
+            Some((*address, *info, decl[0].parameters()))
         }
         _ => None,
     });
@@ -746,7 +763,7 @@ mod tests {
             address: ai.address.into(),
             info: ai.info.into(),
             decl: [
-                Preimage::new(48, &[0], &[name, ty]),
+                Preimage::new(48, &h::address_fields(&[0]), &[name, ty]),
                 Preimage::new(64, &[0], &[ty]),
             ],
             set: 0,

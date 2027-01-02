@@ -440,3 +440,43 @@ fn compression_known_answers_from_raw_permutation_vectors() {
         assert_ne!(expected, raw);
     }
 }
+
+#[test]
+fn address_header_binds_scope_version_and_lean_release() {
+    let [a, b, c, version] = ADDRESS_FIELDS;
+    let bytes = [a, b, c].map(|n| n.to_be_bytes());
+    assert_eq!(
+        bytes
+            .iter()
+            .flat_map(|x| &x[5..])
+            .copied()
+            .collect::<Vec<_>>(),
+        ADDRESS_SCOPE.as_bytes()
+    );
+    let [scheme, major, minor, patch] = u32::try_from(version).unwrap().to_be_bytes();
+    assert_eq!(u32::from(scheme), ADDRESS_VERSION);
+    assert_eq!(format!("{major}.{minor}.{patch}"), LEAN_VERSION);
+    assert_eq!(
+        format!("{ADDRESS_SCOPE}:v{scheme}:lean-{LEAN_VERSION}:"),
+        ADDRESS_PREFIX
+    );
+    let name = name_str(&name_anon(), "baseP").unwrap();
+    let ty = expr_sort(&level_zero());
+    let target = axiom(0, &name, &ty).unwrap();
+    let recompute = |fields: &[u64]| hash_tagged(tag::ADDR_AXIOM, fields, &[name, ty]).unwrap();
+    assert_eq!(target.address, recompute(&address_fields(&[0])));
+    assert_ne!(target.address, recompute(&[0]));
+    for (index, change) in [
+        (0, 1),
+        (1, 1),
+        (2, 1),
+        (3, 1 << 24),
+        (3, 1 << 16),
+        (3, 1 << 8),
+        (3, 1),
+    ] {
+        let mut fields = address_fields(&[0]);
+        fields[index] ^= change;
+        assert_ne!(target.address, recompute(&fields));
+    }
+}

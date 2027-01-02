@@ -2,6 +2,7 @@ use super::Export;
 use serde_json::{json, Value};
 use std::io::Cursor;
 
+const HEADER: &str = r#"{"meta":{"format":{"version":"3.1.0"},"lean":{"version":"4.36.0","githash":"611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"}}}"#;
 const SOURCE: &str = include_str!("../../../tests/lean/MetadataPositions.ndjson");
 
 // Decorate one occurrence, leaving other uses of a shared export expression alone.
@@ -135,7 +136,6 @@ fn metadata_on_an_opaque_value_preserves_its_interface() {
 
 #[test]
 fn readers_require_defined_expression_children_and_name_prefixes() {
-    let header = r#"{"meta":{"format":{"version":"3.1.0"}}}"#;
     for (rows, reason) in [
         (
             r#"{"ie":0,"sort":0}
@@ -153,7 +153,7 @@ fn readers_require_defined_expression_children_and_name_prefixes() {
             "unknown name",
         ),
     ] {
-        refused_by_readers(&format!("{header}\n{rows}"), reason);
+        refused_by_readers(&format!("{HEADER}\n{rows}"), reason);
     }
 }
 
@@ -209,8 +209,21 @@ fn accepted_by_readers(source: &str) {
 }
 
 #[test]
+fn all_readers_require_the_pinned_lean_toolchain() {
+    accepted_by_readers(HEADER);
+    for other in [
+        HEADER.replace("4.36.0", "4.36.1"),
+        HEADER.replace("4.36.0", "4.36.0-rc1"),
+        HEADER.replace("611c117b", "00000000"),
+        r#"{"meta":{"format":{"version":"3.1.0"}}}"#.to_owned(),
+    ] {
+        refused_by_readers(&other, "unsupported Lean toolchain");
+    }
+}
+
+#[test]
 fn readers_require_one_record_and_strict_table_predecessors() {
-    let control = r#"{"meta":{"format":{"version":"3.1.0"}}}
+    let control = r#"{"meta":{"format":{"version":"3.1.0"},"lean":{"version":"4.36.0","githash":"611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"}}}
 {"in":4,"str":{"pre":0,"str":"A"}}
 {"il":4,"succ":0}
 {"ie":4,"sort":4}
@@ -318,8 +331,7 @@ fn readers_reject_two_complete_declarations_on_one_row() {
 
 #[test]
 fn readers_require_interned_names_and_well_formed_reducibility_hints() {
-    let header = r#"{"meta":{"format":{"version":"3.1.0"}}}"#;
-    let prefix = format!("{header}\n{}", r#"{"in":1,"str":{"pre":0,"str":"f"}}"#);
+    let prefix = format!("{HEADER}\n{}", r#"{"in":1,"str":{"pre":0,"str":"f"}}"#);
     refused_by_readers(
         &format!("{prefix}\n{}", r#"{"in":2,"str":{"pre":0,"str":"f"}}"#),
         "duplicate structural name",
@@ -342,7 +354,7 @@ fn readers_require_interned_names_and_well_formed_reducibility_hints() {
 
 #[test]
 fn importer_leaves_an_unbound_universe_unaddressed() {
-    let source = r#"{"meta":{"format":{"version":"3.1.0"}}}
+    let source = r#"{"meta":{"format":{"version":"3.1.0"},"lean":{"version":"4.36.0","githash":"611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"}}}
 {"in":1,"str":{"pre":0,"str":"u"}}
 {"in":2,"str":{"pre":0,"str":"A"}}
 {"il":1,"param":1}
@@ -356,9 +368,8 @@ fn importer_leaves_an_unbound_universe_unaddressed() {
 
 #[test]
 fn readers_reject_reserved_object_keys() {
-    let header = r#"{"meta":{"format":{"version":"3.1.0"}}}"#;
     accepted_by_readers(&format!(
-        "{header}\n{}",
+        "{HEADER}\n{}",
         r#"{"in":5,"str":{"pre":0,"str":"$serde_json::private::Number"}}"#
     ));
     for row in [
@@ -366,7 +377,7 @@ fn readers_reject_reserved_object_keys() {
         r#"{"il":5,"succ":{"$serde_json::private::Number":"0"}}"#,
         r#"{"ie":1,"mdata":{"expr":0,"data":[{"\u0024serde_json::private::RawValue":"{}"}]}}"#,
     ] {
-        refused_by_readers(&format!("{header}\n{row}"), "reserved export field");
+        refused_by_readers(&format!("{HEADER}\n{row}"), "reserved export field");
     }
     refused_by_readers(
         r#"{"meta":{"format":{"version":"3.1.0"},"extra":[{"$serde_json::private::Number":"0"}]}}"#,
@@ -376,12 +387,11 @@ fn readers_reject_reserved_object_keys() {
 
 #[test]
 fn readers_require_canonical_decimal_naturals() {
-    let header = r#"{"meta":{"format":{"version":"3.1.0"}}}"#;
     let name = |n: &str| format!(r#"{{"in":5,"num":{{"pre":0,"i":{n}}}}}"#);
     let literal = |n: &str| format!(r#"{{"ie":5,"natVal":{n}}}"#);
     for n in ["0", "184467440737095516170"] {
         accepted_by_readers(&format!(
-            "{header}\n{}\n{}",
+            "{HEADER}\n{}\n{}",
             name(n),
             literal(&format!(r#""{n}""#))
         ));
@@ -393,9 +403,9 @@ fn readers_require_canonical_decimal_naturals() {
         ("1e0", "invalid natural number"),
         ("1.0", "invalid natural number"),
     ] {
-        refused_by_readers(&format!("{header}\n{}", name(n)), reason);
+        refused_by_readers(&format!("{HEADER}\n{}", name(n)), reason);
         refused_by_readers(
-            &format!("{header}\n{}", literal(&format!(r#""{n}""#))),
+            &format!("{HEADER}\n{}", literal(&format!(r#""{n}""#))),
             "invalid Nat literal",
         );
     }
@@ -410,6 +420,6 @@ fn readers_require_canonical_decimal_naturals() {
             "invalid binder name",
         ),
     ] {
-        refused_by_readers(&format!("{header}\n{row}"), reason);
+        refused_by_readers(&format!("{HEADER}\n{row}"), reason);
     }
 }

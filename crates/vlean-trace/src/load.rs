@@ -456,7 +456,7 @@ mod loader_tests {
 
     #[test]
     fn metadata_and_repeated_expressions_share_a_node() {
-        let source = r#"{"meta":{"format":{"version":"3.1.0"}}}
+        let source = r#"{"meta":{"format":{"version":"3.1.0"},"lean":{"version":"4.36.0","githash":"611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"}}}
 {"in":1,"str":{"pre":0,"str":"x"}}
 {"ie":2,"sort":0}
 {"ie":3,"mdata":{"expr":2,"data":{}}}
@@ -483,7 +483,7 @@ mod loader_tests {
 {"il":8,"max":[0,3]}"#,
         ] {
             assert!(
-                matches!(load_with_import(format!("{{\"meta\":{{\"format\":{{\"version\":\"3.1.0\"}}}}}}\n{input}").as_bytes()), Err(e) if e.contains("level order"))
+                matches!(load_with_import(format!("{{\"meta\":{{\"format\":{{\"version\":\"3.1.0\"}},\"lean\":{{\"version\":\"4.36.0\",\"githash\":\"611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9\"}}}}}}\n{input}").as_bytes()), Err(e) if e.contains("level order"))
             );
         }
     }

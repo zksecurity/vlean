@@ -29,7 +29,7 @@ pub(super) fn simple(
         &payload[1..]
     };
     let info = Preimage(i, vec![u], public.to_vec());
-    [Preimage(a, vec![u], payload), info]
+    [Preimage(a, vh::address_fields(&[u]), payload), info]
 }
 
 pub(super) fn recursor(r: &vh::RecursorInfo) -> Preimage {

@@ -4,8 +4,8 @@ use serde_json::{json, Value};
 
 const EXAMPLE: [&str; 6] = [
     "4eb417df5e6350e323b8fc7a1cdbe1f76c4be3d866b5e0a153ca947f2382ad07",
-    "701b4e58403204514d73fc2d275a9e447488f37f402d26fb390444353c81554e",
-    "6e3209d269e6c231671763f01e94b6574844eb9d46e59bc81022ccc402c7fa81",
+    "290dd8a9398ae125520bfbeb0d61150714d14cfd1ee6dd7b428189432b2fbc8c",
+    "38aad0986b4421151f7e76412d73ab3d1420293c025f41b4682edd2f10168c60",
     "1ccf03a36a791afb441ec93117fbd6c8669eebd642f13afc271f1bf3056cf3de",
     "5b0728d3189fe71116f9d4bf6d6430a5007a0e50384f25375abbb14a0f44bbb2",
     "0d48f2454c058b8e6242906b3b0e4422529e3d960fa50ddd6769a3204abbca50",
@@ -42,8 +42,8 @@ fn one_leaf_export() -> Result<()> {
 }
 fn lines(kind: &str) -> Vec<Value> {
     let [e, l, a, i, n, t] = EXAMPLE;
-    let mut leaf =
-        json!({"k":"leaf","address":a,"info":i,"decl":[[48,[0],[n,t]],[64,[0],[t]]],"set":0});
+    let a = format!("vleanaddr:v1:lean-4.36.0:{a}");
+    let mut leaf = json!({"k":"leaf","address":a,"info":i,"decl":[[48,[7760997,6385249,6579314,17048576,0],[n,t]],[64,[0],[t]]],"set":0});
     if kind == "claim" {
         leaf["k"] = json!("opening");
         leaf["path"] = json!([])
@@ -51,7 +51,7 @@ fn lines(kind: &str) -> Vec<Value> {
         leaf["name"] = json!("baseP")
     }
     let mut rows = vec![
-        json!({"k":"header","format":"vlean","version":1,"hash_version":h::HASH_VERSION,"kind":kind,"before":e,"after":l}),
+        json!({"k":"header","format":"vlean","version":2,"hash_version":h::HASH_VERSION,"kind":kind,"before":e,"after":l}),
         json!({"k":"set","id":0,"axioms":[a]}),
         leaf,
     ];
@@ -110,9 +110,44 @@ fn layout_whitespace_and_field_order_are_free() -> Result<()> {
 }
 
 #[test]
+fn address_identity_is_checked_in_text_and_preimages() {
+    let rows = lines("list");
+    let source = encode(&rows);
+    for incorrect in [
+        "",
+        "vleanaddr:v01:lean-4.36.0:",
+        "other:v1:lean-4.36.0:",
+        "vleanaddr:v2:lean-4.36.0:",
+        "vleanaddr:v1:lean-4.36.1:",
+    ] {
+        reject(source.replace(h::ADDRESS_PREFIX, incorrect));
+    }
+    for i in 0..4 {
+        let mut bad = rows.clone();
+        let value = &mut bad[2]["decl"][0][1][i];
+        *value = json!(value.as_u64().unwrap() ^ 1);
+        // Check the header rule itself. A digest mismatch alone would also
+        // reject a modified opening against the unchanged root.
+        let declaration: Declaration = serde_json::from_value(bad[2]["decl"].clone()).unwrap();
+        assert!(interface(&declaration).is_err());
+        reject(encode(&bad));
+    }
+    // Zero padding would hash identically, but its explicit presence is noncanonical.
+    for fields in [
+        json!([0]),
+        json!([7760997, 6385249, 6579314, 17048576, 0, 0]),
+    ] {
+        let mut bad = rows.clone();
+        bad[2]["decl"][0][1] = fields;
+        reject(encode(&bad));
+    }
+}
+
+#[test]
 fn malformed_records() {
+    let address = format!("{}{}", h::ADDRESS_PREFIX, EXAMPLE[2]);
     for (idx, key, value) in [
-        (0, "version", json!(2)),
+        (0, "version", json!(1)),
         (0, "hash_version", json!(4)),
         (0, "kind", json!("other")),
         (0, "format", json!("vlean1")),
@@ -124,10 +159,18 @@ fn malformed_records() {
         (2, "set", json!(1)),
         (2, "decl", json!([])),
         (2, "decl", json!([[48, [0], []], [64, [0], []]])),
-        (2, "address", json!(EXAMPLE[2].to_uppercase())),
+        (
+            2,
+            "address",
+            json!(format!(
+                "{}{}",
+                h::ADDRESS_PREFIX,
+                EXAMPLE[2].to_uppercase()
+            )),
+        ),
         (2, "address", json!("aaaa")),
         (2, "info", json!(format!("78000001{}", &EXAMPLE[3][8..]))),
-        (1, "axioms", json!([EXAMPLE[2], EXAMPLE[2]])),
+        (1, "axioms", json!([address, address])),
         (3, "data", json!("AQ")),
         (3, "data", json!("AR==")),
         (3, "data", json!("AQ== ")),
@@ -143,7 +186,7 @@ fn malformed_records() {
     for (at, rec) in [
         (2, json!({"k":"set","id":0,"axioms":[]})),
         (2, json!({"k":"set","id":1,"axioms":[]})),
-        (2, json!({"k":"set","id":1,"axioms":[EXAMPLE[2]]})),
+        (2, json!({"k":"set","id":1,"axioms":[address]})),
         (3, json!({"k":"empty"})),
         (1, json!({"k":"node"})),
         (4, json!({"k":"empty"})),
@@ -155,7 +198,7 @@ fn malformed_records() {
     }
     let src = encode(&lines("publication"));
     for s in [
-        src.replace("\"version\":1", "\"version\":1,\"version\":1"),
+        src.replace("\"version\":2", "\"version\":2,\"version\":2"),
         src.replace("\"set\":0", "\"set\":{\"x\":1,\"x\":1}"),
         src.replace("\"id\":0", "\"id\":1e0"),
         src.replace("\"id\":0", "\"id\":-0"),
@@ -179,7 +222,7 @@ fn axiom_order_reports_offending_pair() -> Result<()> {
     if h::cmp_digest(&a, &b).is_gt() {
         sorted.reverse();
     }
-    rows[1]["axioms"] = json!(sorted);
+    rows[1]["axioms"] = json!(sorted.map(|s| format!("{}{s}", h::ADDRESS_PREFIX)));
     rows[0]["after"] = json!(Hex::from(h::leaf(&h::core(
         &b,
         &info,
@@ -188,7 +231,10 @@ fn axiom_order_reports_offending_pair() -> Result<()> {
     Document::read(encode(&rows).as_bytes())?;
     rows[1]["axioms"].as_array_mut().unwrap().reverse();
     let err = Document::read(encode(&rows).as_bytes()).err().unwrap();
-    assert!(format!("{err:#}").contains("axiom order"));
+    let [smaller, larger] = sorted.map(|s| format!("{}{s}", h::ADDRESS_PREFIX));
+    assert!(format!("{err:#}").contains(&format!(
+        "axiom order: {larger} must be less than {smaller}"
+    )));
     Ok(())
 }
 #[test]

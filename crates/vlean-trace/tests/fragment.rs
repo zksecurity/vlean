@@ -616,7 +616,7 @@ fn literal_expansion_and_nat_offset_comparison_counters_follow_execution() {
 #[test]
 fn report_preserves_kernel_rejection_and_declaration_order() {
     let fixture=concat!(
-        "{\"meta\":{\"format\":{\"version\":\"3.1.0\"}}}\n",
+        "{\"meta\":{\"format\":{\"version\":\"3.1.0\"},\"lean\":{\"version\":\"4.36.0\",\"githash\":\"611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9\"}}}\n",
         "{\"in\":1,\"str\":{\"pre\":0,\"str\":\"P\"}}\n",
         "{\"in\":2,\"str\":{\"pre\":0,\"str\":\"bad\"}}\n",
         "{\"il\":1,\"succ\":0}\n",

@@ -1,5 +1,10 @@
 //! Hashing the terms of an export, and finding the constants they mention.
-use super::*;
+use super::error::{Error, Result};
+use super::{Export, NameId};
+use crate::{ExprRecord, LevelRecord};
+use rustc_hash::{FxHashMap, FxHashSet};
+use std::collections::HashMap;
+use vlean_hash::{self as h, Digest};
 
 /// Digests of terms and levels under one universe parameter list.
 struct Memo {
@@ -27,23 +32,23 @@ pub(super) enum Own<'a> {
     /// No block is being hashed.
     None,
     /// The structure of a block refers to its types by position.
-    Types(&'a HashMap<Digest, u64>),
+    Types(&'a FxHashMap<NameId, u64>),
     /// The interfaces of a block refer to its members symbolically.
-    Members(&'a HashMap<Digest, Digest>),
+    Members(&'a FxHashMap<NameId, Digest>),
 }
 impl Own<'_> {
-    fn contains(self, name: &Digest) -> bool {
+    fn contains(self, name: NameId) -> bool {
         match self {
             Self::None => false,
-            Self::Types(types) => types.contains_key(name),
-            Self::Members(references) => references.contains_key(name),
+            Self::Types(types) => types.contains_key(&name),
+            Self::Members(references) => references.contains_key(&name),
         }
     }
 }
 
 pub(super) struct Terms<'a> {
     export: &'a Export,
-    addresses: &'a HashMap<Digest, Digest>,
+    addresses: &'a FxHashMap<NameId, Digest>,
     own: Own<'a>,
     params: &'a [u32],
     memo: &'a mut Memo,
@@ -54,7 +59,7 @@ pub(super) struct Terms<'a> {
 impl<'a> Terms<'a> {
     pub(super) fn new(
         export: &'a Export,
-        addresses: &'a HashMap<Digest, Digest>,
+        addresses: &'a FxHashMap<NameId, Digest>,
         own: Own<'a>,
         params: &'a [u32],
         memos: &'a mut Memos,
@@ -69,14 +74,14 @@ impl<'a> Terms<'a> {
         }
     }
 
-    pub(super) fn reference(&self, name: Digest) -> Result<Digest> {
+    pub(super) fn reference(&self, name: NameId) -> Result<Digest> {
         let own = match self.own {
             Own::Members(references) => references.get(&name),
             Own::None | Own::Types(_) => None,
         };
         own.or_else(|| self.addresses.get(&name))
             .copied()
-            .ok_or_eyre("unresolved declaration dependency")
+            .ok_or_else(|| Error::invalid("unresolved declaration dependency"))
     }
 
     fn level(&mut self, id: u32) -> Result<Digest> {
@@ -95,7 +100,8 @@ impl<'a> Terms<'a> {
             let value = match level {
                 LevelRecord::Param(p) => {
                     let position = self.params.iter().position(|x| *x == p);
-                    h::level_param(position.ok_or_eyre("unbound universe")? as u64)?
+                    let position = position.ok_or_else(|| Error::invalid("unbound universe"))?;
+                    h::level_param(position as u64)?
                 }
                 LevelRecord::Succ(a) => h::level_succ(&known[&a]),
                 LevelRecord::Max(a, b) => h::level_max(&known[&a], &known[&b]),
@@ -119,11 +125,14 @@ impl<'a> Terms<'a> {
                 stack.extend(subterms(expr).map(|child| (child, false)));
                 continue;
             }
-            let child = |id: &u32| self.known(*id).ok_or_eyre("subterm not hashed");
+            let child = |id: &u32| {
+                self.known(*id)
+                    .ok_or_else(|| Error::invalid("subterm not hashed"))
+            };
             let value = match expr {
                 ExprRecord::BVar(i) => h::expr_bvar(*i)?,
                 ExprRecord::Sort(level) => h::expr_sort(&self.level(*level)?),
-                ExprRecord::Const(name, us) => self.constant(export.name(*name)?, us)?,
+                ExprRecord::Const(name, us) => self.constant(*name, us)?,
                 ExprRecord::App(f, x) => h::expr_app(&child(f)?, &child(x)?),
                 ExprRecord::Lam(ty, body) => h::expr_lam(&child(ty)?, &child(body)?),
                 ExprRecord::Pi(ty, body) => h::expr_pi(&child(ty)?, &child(body)?),
@@ -131,28 +140,25 @@ impl<'a> Terms<'a> {
                     ty, value, body, ..
                 } => h::expr_let(&child(ty)?, &child(value)?, &child(body)?),
                 ExprRecord::Proj(owner, index, x) => {
-                    let owner = export.name(*owner)?;
-                    ensure!(
-                        !matches!(self.own, Own::Types(types) if types.contains_key(&owner)),
-                        "block-relative projection owner"
-                    );
-                    h::expr_proj(&self.reference(owner)?, *index, &child(x)?)?
+                    if matches!(self.own, Own::Types(types) if types.contains_key(owner)) {
+                        return Err(Error::invalid("block-relative projection owner"));
+                    }
+                    h::expr_proj(&self.reference(*owner)?, *index, &child(x)?)?
                 }
                 ExprRecord::Nat(n) => h::expr_nat(n)?,
                 ExprRecord::Str(s) => h::expr_str(s)?,
                 ExprRecord::MData(x) => child(x)?,
             };
-            let mentions_own = match constant_of(expr) {
-                Some(name) => self.own.contains(&export.name(name)?),
-                None => false,
-            } || subterms(expr).any(|x| self.own_terms.contains_key(&x));
+            let mentions_own = constant_of(expr).is_some_and(|name| self.own.contains(name))
+                || subterms(expr).any(|x| self.own_terms.contains_key(&x));
             if mentions_own {
                 self.own_terms.insert(id, value);
             } else {
                 self.memo.expressions.insert(id, value);
             }
         }
-        self.known(id).ok_or_eyre("term not hashed")
+        self.known(id)
+            .ok_or_else(|| Error::invalid("term not hashed"))
     }
 
     fn known(&self, id: u32) -> Option<Digest> {
@@ -160,7 +166,7 @@ impl<'a> Terms<'a> {
         shared.or_else(|| self.own_terms.get(&id)).copied()
     }
 
-    fn constant(&mut self, name: Digest, us: &[u32]) -> Result<Digest> {
+    fn constant(&mut self, name: NameId, us: &[u32]) -> Result<Digest> {
         let us = us
             .iter()
             .map(|&level| self.level(level))
@@ -180,21 +186,21 @@ impl Export {
         self.levels
             .get(&id)
             .copied()
-            .ok_or_else(|| eyre!("unknown level {id}"))
+            .ok_or_else(|| Error::invalid(format!("unknown level {id}")))
     }
     fn expression(&self, id: u32) -> Result<&ExprRecord> {
         self.expressions
             .get(&id)
-            .ok_or_else(|| eyre!("unknown expression {id}"))
+            .ok_or_else(|| Error::invalid(format!("unknown expression {id}")))
     }
 
     /// The constants and projection owners in the terms at `roots`, each once. The terms must
     /// bind their universes in `params`.
-    pub(super) fn constants(
+    pub fn constants(
         &self,
         roots: impl IntoIterator<Item = u32>,
         params: &[u32],
-    ) -> Result<Vec<Digest>> {
+    ) -> Result<Vec<NameId>> {
         let mut found = Vec::new();
         let mut levels = Vec::new();
         let mut stack: Vec<_> = roots.into_iter().collect();
@@ -213,20 +219,25 @@ impl Export {
             stack.extend(subterms(expr));
         }
         // Level zero has no row.
-        let mut seen = HashSet::from([0]);
+        let mut seen = FxHashSet::from_iter([0]);
         while let Some(id) = levels.pop() {
             if !seen.insert(id) {
                 continue;
             }
             let level = self.level(id)?;
             if let LevelRecord::Param(p) = level {
-                ensure!(params.contains(&p), "unbound universe");
+                if !params.contains(&p) {
+                    return Err(Error::invalid("unbound universe"));
+                }
             }
             levels.extend(sublevels(level));
         }
-        let mut seen = HashSet::new();
+        let mut seen = FxHashSet::default();
         found.retain(|name| seen.insert(*name));
-        found.into_iter().map(|name| self.name(name)).collect()
+        for &name in &found {
+            let _ = self.name(name)?;
+        }
+        Ok(found)
     }
 }
 
@@ -240,7 +251,7 @@ fn sublevels(level: LevelRecord) -> impl Iterator<Item = u32> {
 }
 
 /// The constant or projection owner that a term names itself, outside its subterms.
-fn constant_of(expr: &ExprRecord) -> Option<u32> {
+fn constant_of(expr: &ExprRecord) -> Option<NameId> {
     match *expr {
         ExprRecord::Const(name, _) | ExprRecord::Proj(name, ..) => Some(name),
         _ => None,

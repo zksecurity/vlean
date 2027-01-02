@@ -19,7 +19,11 @@ pub mod parallel;
 mod resolve;
 
 pub use vlean_export::RecordError as ImportError;
-pub use vlean_export::*;
+pub use vlean_export::{
+    parse_line, parse_record, stream, variant, AxiomDecl, Batch, Batches, CtorVal, DeclRecord,
+    DefDecl, ExprRecord, Hints, IndVal, InductiveDecl, LevelRecord, NameNode, OpaqueDecl, QuotDecl,
+    RecVal, Record, RecordError, RuleVal, ThmDecl, Validation,
+};
 
 #[derive(Clone, Copy, Debug)]
 enum LevelNode {

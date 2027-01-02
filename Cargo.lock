@@ -2656,9 +2656,10 @@ dependencies = [
 
 [[package]]
 name = "vlean-export"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "eyre",
+ "rustc-hash",
  "serde",
  "serde_json",
  "vlean-hash",
@@ -2712,7 +2713,7 @@ dependencies = [
 
 [[package]]
 name = "vlean-hash"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "p3-baby-bear",
  "p3-field",

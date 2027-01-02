@@ -312,7 +312,7 @@ mod tests {
 
     /// Enough rows for several chunks, with blank lines and one row longer than a chunk.
     fn export() -> String {
-        let mut text = String::from("{\"meta\":{\"format\":{\"version\":\"3.1.0\"}}}\r\n\n");
+        let mut text = String::from("{\"meta\":{\"format\":{\"version\":\"3.1.0\"},\"lean\":{\"version\":\"4.36.0\",\"githash\":\"611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9\"}}}\r\n\n");
         for i in 0..120_000 {
             text.push_str(&format!("{{\"bvar\":{i},\"ie\":{i}}}\n"));
             if i % 1000 == 0 {
@@ -371,7 +371,7 @@ mod tests {
 
     #[test]
     fn invalid_utf8_and_read_failures_are_errors_at_their_line() {
-        let header = b"{\"meta\":{\"format\":{\"version\":\"3.1.0\"}}}\n";
+        let header = b"{\"meta\":{\"format\":{\"version\":\"3.1.0\"},\"lean\":{\"version\":\"4.36.0\",\"githash\":\"611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9\"}}}\n";
         let text = [&header[..], b"\n{\"ie\":0,\"strVal\":\"\xff\"}\n"].concat();
         let (_, result, _) = read(Cursor::new(text));
         assert_eq!(

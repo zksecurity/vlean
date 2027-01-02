@@ -117,6 +117,13 @@ fn digest_cells(dag: &Dag, width: usize, pvs: usize, rng: &mut Rng) -> BTreeMap<
 fn folded_headers() -> BTreeMap<[u32; 8], String> {
     let mut known = BTreeMap::new();
     for tag in 1..=127u32 {
+        if matches!(
+            tag,
+            hash::tag::ADDR_AXIOM
+                ..=hash::tag::ADDR_OPAQUE | hash::tag::ADDR_MEMBER | hash::tag::ADDR_QUOT
+        ) {
+            continue;
+        }
         for a in 0..=6u64 {
             for b in 0..=3u64 {
                 for c in 0..=3u64 {
@@ -127,6 +134,13 @@ fn folded_headers() -> BTreeMap<[u32; 8], String> {
                 }
             }
         }
+    }
+    // Group admission folds the headers of the first inductive and its recursor.
+    // All other declaration headers depend on a row value.
+    for role in [hash::role::INDUCTIVE, hash::role::RECURSOR] {
+        let fields = hash::address_fields(&[role, 0, 0]);
+        let digest = hash::hash_tagged(hash::tag::ADDR_MEMBER, &fields, &[]).unwrap();
+        known.insert(hash::to_u32s(&digest), format!("H(54,{fields:?})"));
     }
     // The recursor name suffix: a NAME_STR header holding the three code points of "rec".
     let suffix = hash::header(hash::tag::NAME_STR, &[3, 114, 101, 99]).unwrap();

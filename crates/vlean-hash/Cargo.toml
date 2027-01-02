@@ -1,11 +1,13 @@
 [package]
 name = "vlean-hash"
 description = "The vlean hashing specification (docs/hashing.md) in plain Rust"
-version.workspace = true
+version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
-publish.workspace = true
+publish = true
 license.workspace = true
+repository = "https://github.com/zksecurity/vlean"
+include = ["src/**/*.rs", "tests/**/*.rs", "vectors/**", "Cargo.toml", "README.md", "LICENSE", "NOTICE"]
 
 [features]
 setup-trace = []

@@ -1,4 +1,5 @@
-//! Version 1 JSON Lines publications, claims and assumption lists.
+//! Version 2 JSON Lines publications, claims and assumption lists.
+pub mod address;
 mod types;
 pub use types::*;
 mod layers;
@@ -273,7 +274,7 @@ impl Document {
     pub fn from_records(records: Vec<Record>) -> Result<Self> {
         let Some(Record::Header {
             format,
-            version: 1,
+            version: WIRE_VERSION,
             hash_version: h::HASH_VERSION,
             kind,
             before,
@@ -303,7 +304,11 @@ impl Document {
                             "duplicate or out-of-order set"
                         );
                         if let Some(pair) = axioms.windows(2).find(|p| p[0] >= p[1]) {
-                            bail!("axiom order: {} must be less than {}", pair[0], pair[1]);
+                            bail!(
+                                "axiom order: {} must be less than {}",
+                                pair[0].to_address_string(),
+                                pair[1].to_address_string()
+                            );
                         }
                         hashes.push(h::axiom_set(
                             &axioms.iter().map(|v| v.digest()).collect::<Vec<_>>(),

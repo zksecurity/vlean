@@ -424,42 +424,42 @@ import core.
 
 | Name | Address |
 |---|---|
-| `Nat` | `6f27acdb 3c422c6f 70f5b206 3f135a7f 4da7ddc8 3e1dbd47 03005878 2cddbd1a` |
-| `Nat.zero` | `067e6509 08db2166 46b8bc92 4b7ceb5a 44c15b06 48b673e6 3da9baca 45bf84a1` |
-| `Nat.succ` | `21ae843d 5dbcf1fd 2be6e1fb 13ec5ebf 43a3cebd 39a15439 5306a63b 4e5dddb6` |
-| `Bool.true` | `443a8d30 676465b8 4b567077 380e8a18 2bbc15ca 705d46f7 18be376d 28225a46` |
-| `Bool.false` | `461b5908 5896417f 0418f252 3a3d07bc 56c31c2e 606c5342 10b64047 6e43c708` |
-| `String` | `41a5c923 2cb47539 692f326d 68784b8c 05d16014 2effddf0 584aa1bb 273d5518` |
-| `String.ofList` | `58ec9073 41720b70 2a769c01 771f6ccf 692c0605 2a84f63f 28fee82a 1f518cf9` |
-| `Char` | `7182936a 090895a6 6dc92e27 2d528e3c 4990d9c1 3ca14f64 4052a6d1 6cf88d7a` |
-| `Char.ofNat` | `113b294c 08c147e5 317f9ac3 15e0c959 75c1a9eb 66c01ca1 20b45da3 22cb2990` |
-| `List.nil` | `52ba2173 64fed005 5b60eff7 3ae070ff 5e064a91 511f1587 5a804fbc 4f807c67` |
-| `List.cons` | `5c85deeb 42482d67 66ef167c 2d448f09 46449224 03682f5e 435a68a5 5dd4e83a` |
-| `Eq` | `1fce7e6a 003340a7 377895d4 1d8aef50 456b219b 7235ee92 08db2519 42584c2e` |
-| `eagerReduce` | `0e8f470a 2f2e059d 3c5cfabb 30d1e287 3f1cdc23 4069a875 3bc73d24 48a615da` |
-| `Nat.add` | `40e8ae48 22a2b2e7 2a44915d 1dacf6ac 3466832e 29d3d493 48ba6008 605bf4cf` |
-| `Nat.ble` | `230beea7 64cf0a0e 4fa955d1 7459b61e 1d94e64d 5cd366e7 1bfd2bc0 6d4e3f90` |
-| `Nat.beq` | `14fe9ceb 42d5e7ee 060691d6 1b0bccac 04c7d843 44cc4b42 6bf67113 23e63b91` |
-| `Nat.sub` | `1bbdfcc2 505c7d6b 25c9c152 609885ba 44ebfb94 61ba5dd9 2eec8d87 58fbe378` |
-| `Nat.mul` | `57fef694 2235d878 52bf2adb 33ba01d8 1f66dc63 6944cf7c 4980f6d2 181735b7` |
-| `Nat.div` | `14ed63ce 4e6be66e 6225147f 369c29eb 34006ce2 31b877af 5cad1c36 06f0f4be` |
-| `Nat.mod` | `769ad618 208d9a10 13b2c440 60ffb9f6 0347989c 16accb02 67215258 32b45f78` |
-| `Nat.gcd` | `3a77af57 4e1ec120 59a91a8e 5bd098d2 764467c1 0436b630 4c2ec55e 67419b46` |
-| `Nat.pow` | `5887f1d7 1703deec 71c868e2 4f2c733d 0573de81 66f0abd9 1ec8e3ba 7034ce8b` |
-| `Nat.land` | `3f20a2c0 13bd9e74 146c16ed 2595ef54 1a8f4edf 0e05fb0f 020066fa 513a4e34` |
-| `Nat.lor` | `1f1115ec 047fc9fb 56dea3cf 6ae58e7a 4f667278 03a4a2fb 77164052 23e4686a` |
-| `Nat.xor` | `76c03bcb 14f4990b 034d63ea 2142793a 4d0b75f9 204adcd9 31e65a9e 447636b3` |
-| `Nat.shiftLeft` | `512f2d48 048553db 3732786b 086be7ba 6b5a482e 19b50257 25e6c991 0c330667` |
-| `Nat.shiftRight` | `480fbffe 6e18345c 3a5b3f9c 66c267e0 08b4f45d 221d3e75 1702bea8 1739c84b` |
-| `Quot` | `03622d01 51113bbf 3758a692 0c5f9530 754ef98c 7384ee41 714a8cf5 4b22aca8` |
-| `Quot.mk` | `3f5a07b9 632e09d5 5ff56ac7 431eb793 52cc4cff 0554e551 216164a1 1e6deb89` |
-| `Quot.lift` | `756fdd83 3267567b 6a6f3ef4 043dfbf5 0e19c261 22a84114 37955bd0 0ba36d5f` |
-| `Quot.ind` | `27f293e5 1f8b01d3 60547bce 120922da 37c9962d 54677adc 5fa5dfcf 5031fc29` |
-| `Quot.sound` | `194c418f 2ddc8880 28cf4061 091a7188 025ab097 36d184bb 490a0b51 2f7427c8` |
-| `optParam` | `11f90570 550310ab 35ad0574 55463be3 565b668f 718c745b 23013038 5820da62` |
-| `autoParam` | `14144818 47c8b2e3 12d35dec 5c33ff73 6b3cf551 54b0a32b 3d67c3f4 4b55144d` |
-| `outParam` | `3ccec9b3 5afb3509 42a306ba 5249d5bf 0737354f 0db3e634 62b8fcdc 35010d8c` |
-| `semiOutParam` | `05d0a43e 3b05b55b 0c8a73d7 40bce733 72122ec1 1751da93 2127f4d6 60560b04` |
+| `Nat` | `0aab9087 6e4e942b 2ee7af1e 68f00f65 7572384d 41dadef1 277d0bb7 5e907294` |
+| `Nat.zero` | `531c8209 1fabcb28 5a168ba0 5ccc0391 7445c939 4829a00f 19769b7c 65857b82` |
+| `Nat.succ` | `0e4c91b8 1666a2ba 4de56d4f 5efa4ded 55783e48 47428361 13c8d934 45b944fd` |
+| `Bool.true` | `52343f52 0a60f939 52b0fb02 2441719a 60d687ae 708ab3ea 1b415698 35a9d823` |
+| `Bool.false` | `4b6c9452 190a5431 2d988804 662f31ea 216d25aa 5e2e2e34 71531ad2 3745628e` |
+| `String` | `35798363 6d757fce 0b8df31c 1bb4747c 3c5bc4ac 6497f0ed 598da62c 5dae7684` |
+| `String.ofList` | `5038c404 50a61d88 40eadca1 54506111 20714ebd 24c219bc 11727383 41936577` |
+| `Char` | `2d43c9a7 34cb284e 60d6ef6e 6aeca778 1804eabc 3ad6c7c6 3c8b1c52 1743ed24` |
+| `Char.ofNat` | `06360486 6f6b6e28 063520bb 30dd41b4 7738d34c 4634faec 20454c33 1cc83655` |
+| `List.nil` | `216c6fdd 60ab9af8 47cebd7e 3ab529bd 07502376 58b9cba0 71a96bd7 0faf17d1` |
+| `List.cons` | `4a9f0602 220fab26 11078792 42f53952 4c11efc6 5da83520 258bd8d5 559a55a6` |
+| `Eq` | `53824b96 3d68dc1b 3c7893b6 0ed02d65 27e96258 693769e9 72f0e227 5bfd431b` |
+| `eagerReduce` | `669caf6e 621160cc 23519c81 23f54a25 745d0566 4f1de838 11447d17 3b569958` |
+| `Nat.add` | `348790fe 24689609 33b65d79 17b89373 5021c113 133f1079 2f889c03 24d4dd86` |
+| `Nat.ble` | `310e6cdb 373d9fb7 5449c93b 449efece 70ca549b 0ab34af2 4af23415 2fa4477b` |
+| `Nat.beq` | `2f9000b5 27559c86 25c73980 20b9e5b7 0abe06d0 0734f671 10cee94b 0402f7a9` |
+| `Nat.sub` | `6412c0c0 64a1261f 507cf81b 0c15eeda 1b891127 1d4ccb75 233ecca5 3e38770f` |
+| `Nat.mul` | `6c04cf00 12d9cdb4 41af15f2 38e040c0 36af0070 6dd36b05 467f2809 2208b63f` |
+| `Nat.div` | `26e51423 2b2ae046 53342f0e 06a901cd 1dee1dbd 1184c965 14ef7885 2474d88d` |
+| `Nat.mod` | `366631c8 26008d44 4ffc551a 48067b67 27b32838 0c5f95bf 1c4a7fb2 0597be67` |
+| `Nat.gcd` | `31241267 11c0b04a 705396ec 5098d0ca 3f49b3a9 606513e5 6e35b1c0 2c31b6c0` |
+| `Nat.pow` | `2849240d 2ac00812 29e38f63 382bfd87 290c9ccb 740b31b6 2abb33db 31507bae` |
+| `Nat.land` | `4b54156e 5289bf91 735bacbb 582b445f 29212a5e 19f5ca51 1bccd4de 3bce7c9a` |
+| `Nat.lor` | `051d21b0 107bdf54 1508c40e 3536b8bc 53ec67ba 3a6231e8 27861809 45faf119` |
+| `Nat.xor` | `34f335e0 247884c0 5f922313 0ac4a413 27df32a6 701f0f8e 41597972 0470f5b4` |
+| `Nat.shiftLeft` | `37c2ad8e 66558e38 300b0841 51c0aa75 51b7466d 0c063c46 3987bc30 23f2ff1a` |
+| `Nat.shiftRight` | `46b26293 4052b786 03be0fdc 1d6a2c62 4f48a329 74b968db 1af2406b 6d034054` |
+| `Quot` | `0f69a5a9 6dfdd183 690d2c4a 1abc2a45 0258525f 427bf715 5509ff0a 2b846955` |
+| `Quot.mk` | `38ed8094 47116b19 3915a5af 57edce92 2940f286 5ae9dc47 55b31c05 761b0b94` |
+| `Quot.lift` | `3cd3450d 449637de 3865d0e4 5f89550d 0e92c1af 2f90a1c2 36fd4c44 26bc9576` |
+| `Quot.ind` | `05c990de 44630eca 2d2330b6 74e7dd34 084f1efc 662c0788 48244fca 28f989c3` |
+| `Quot.sound` | `35e90c05 15dcd6ee 3165ef5c 5a5a533d 3f1248f2 65878486 3e171078 4587a6c9` |
+| `optParam` | `1c78d437 576fcd4f 33657442 0da03e3a 042dc13a 0d04d17a 094ed916 5186c37a` |
+| `autoParam` | `10cf19f4 3374c189 299d3c15 76ba3510 12318290 333e7674 500219da 19a929ef` |
+| `outParam` | `3bef25ef 1ed96549 39489fa8 604ba6b6 03c1e9ec 06979b72 17129a40 3785ac8b` |
+| `semiOutParam` | `31b69043 47ad473b 59f0a78b 223f0e3e 2ccedc06 4b9e2f22 2b200a13 487c4605` |
 
 </details>
 
@@ -520,6 +520,12 @@ end of an admission. A prefix checked under another count or boolean cannot disc
 terminal demand.
 
 #### Block member addresses
+
+Here and throughout the rule contracts the arguments to `ADDR_MEMBER`
+and `ADDR_QUOT` are the kind-specific parameters. The four constant
+[address fields](hashing.md#3-tags) precede them in every hash header.
+Local member references and the coordinates passed on buses retain their
+three original fields.
 
 ```
 ctor-parent        kind(c) = inductive    kind(k) = constructor

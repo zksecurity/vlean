@@ -3,7 +3,7 @@
 This document fixes every encoding that goes into an address, an info digest, an axiom-set digest,
 a core, a leaf, a tree node, or a batch export tree. It is normative: the circuits, the importer,
 and the verifier must compute exactly these values. `DESIGN.md` section 6 explains why the hashed
-objects contain what they contain; this document says how they are encoded. This is version 6 of the encoding.
+objects contain what they contain; this document says how they are encoded. This is version 7 of the encoding.
 
 ## 1. Field and permutation
 
@@ -81,6 +81,27 @@ premise in design section 7.2.
 
 ## 3. Tags
 
+In the declaration rows, `A` denotes four fixed small fields in this order.
+
+```text
+scope                  address version and Lean release
+"vle"     "ana"     "ddr"     1   4  36   0
+0x766c65  0x616e61  0x646472  0x01042400
+```
+
+Encode the ASCII scope `vleanaddr` as three consecutive big-endian triples.
+The last word is the big-endian byte sequence (address version, Lean major,
+minor, patch). For this specification `A = [7760997, 6385249, 6579314, 17048576]`.
+The fields are constants in K. They introduce no additional variable header
+choices, digest words or permutations. The address version is independent
+of the overall hash and wire versions. See [the version policy](scoped-addresses.md).
+
+Apply `A` exactly once to tags 48, 49, 50, 51, 54 and 56. This includes all
+named declaration kinds, including auxiliary recursors. Structural roots,
+local references, packages, judgments and info digests retain their own tags
+and field layouts. An ordinary reference to a declaration carries the eight
+words of the resulting address digest.
+
 | Tag | Name | Header after the tag | Payload |
 |---|---|---|---|
 | 1 | `LEVEL_ZERO` | | |
@@ -103,15 +124,15 @@ premise in design section 7.2.
 | 32 | `NAME_ANON` | | |
 | 33 | `NAME_STR` | n, then up to 6 code points | prefix name, code point blocks |
 | 34 | `NAME_NUM` | n, then up to 6 digits | prefix name, digit blocks |
-| 48 | `ADDR_AXIOM` | u | name, type |
-| 49 | `ADDR_DEF` | u | name, type, value |
-| 50 | `ADDR_THM` | u | name, type |
-| 51 | `ADDR_OPAQUE` | u | name, type, value |
+| 48 | `ADDR_AXIOM` | A, u | name, type |
+| 49 | `ADDR_DEF` | A, u | name, type, value |
+| 50 | `ADDR_THM` | A, u | name, type |
+| 51 | `ADDR_OPAQUE` | A, u | name, type, value |
 | 52 | `ADDR_BLOCK` | u, numParams, numTypes | one `IND_SPEC` per inductive, in block order |
 | 53 | `IND_SPEC` | numCtors | name, type, then for each constructor in order its name and its type (types block-relative) |
-| 54 | `ADDR_MEMBER` | role, i, j | block address |
+| 54 | `ADDR_MEMBER` | A, role, i, j | block address |
 | 55 | `ADDR_QUOT_PKG` | | address of `Eq` |
-| 56 | `ADDR_QUOT` | kind | quotient package address |
+| 56 | `ADDR_QUOT` | A, kind | quotient package address |
 | 58 | `BLOCK_INTERFACE` | | structural root, interface root |
 | 59 | `MEMBER_INTERFACE` | role, i, j | relative info |
 | 60 | `MEMBER_REFERENCE` | role, i, j | empty |
@@ -223,6 +244,12 @@ the corresponding opening, including the weakest permitted import binding.
 | 90 | Checked left expression or level digest for the selected kind. |
 
 ## 4. Levels, expressions, names
+
+Require lean4export format `3.1.0` and the pair `meta.lean.version = "4.36.0"`,
+`meta.lean.githash = "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"`.
+A release maps to one pinned revision under a given address version.
+The export supplies a declaration of its toolchain. Checking the metadata
+does not authenticate the executable that produced it.
 
 **Levels.** `zero`, `succ l`, `max a b`, `imax a b`, `param i`, with `i` the position of the
 universe parameter in the declaration's parameter list, starting at 0. Levels are hashed as given,
@@ -341,10 +368,10 @@ content: two declarations with the same content and different names have differe
 
 | Kind | Address | Info |
 |---|---|---|
-| axiom | `ADDR_AXIOM [u]; name, type` | `INFO_AXIOM [u]; type` |
-| definition | `ADDR_DEF [u]; name, type, value` | `INFO_DEF [u]; type, value` |
-| theorem | `ADDR_THM [u]; name, type` | `INFO_THM [u]; type` |
-| opaque | `ADDR_OPAQUE [u]; name, type, value` | `INFO_OPAQUE [u]; name, type` |
+| axiom | `ADDR_AXIOM [A, u]; name, type` | `INFO_AXIOM [u]; type` |
+| definition | `ADDR_DEF [A, u]; name, type, value` | `INFO_DEF [u]; type, value` |
+| theorem | `ADDR_THM [A, u]; name, type` | `INFO_THM [u]; type` |
+| opaque | `ADDR_OPAQUE [A, u]; name, type, value` | `INFO_OPAQUE [u]; name, type` |
 
 Reducibility hints, the `all` lists of mutual definitions, and safety are not hashed. `unsafe` and
 `partial` declarations are dropped before hashing and have no address.
@@ -361,7 +388,7 @@ spec_i  = hash(IND_SPEC [ci]; N(Ii), T(Ii), N(Ci,0), T(Ci,0), ..., N(Ci,(ci-1)),
 structure = hash(ADDR_BLOCK [u, numParams, m]; spec_0, ..., spec_(m-1))
 ```
 
-Members and their addresses, `hash(ADDR_MEMBER [role, i, j]; block)`:
+Members and their addresses, `hash(ADDR_MEMBER [A, role, i, j]; block)`:
 
 | Member | role | i | j |
 |---|---|---|---|
@@ -410,7 +437,7 @@ from Lean's export; the circuit certifies that it is sound (`DESIGN.md` section 
 
 ```
 package  = hash(ADDR_QUOT_PKG; address of Eq)
-member   = hash(ADDR_QUOT [kind]; package)        kind: Quot 0, Quot.mk 1, Quot.lift 2, Quot.ind 3
+member   = hash(ADDR_QUOT [A, kind]; package)        kind: Quot 0, Quot.mk 1, Quot.lift 2, Quot.ind 3
                                                   (the kind fixes the name: Quot, Quot.mk, ...)
 info     = hash(INFO_QUOT [u]; type)
 ```
@@ -465,7 +492,7 @@ occurrence. The encoding hashes only the original declaration and Lean's exporte
 - **Block address.** The structural root opens the original types and constructors. The interface
   root opens every public member, including the original and auxiliary recursors. The private
   auxiliary types, constructors, and recursors used to derive them have local structural addresses.
-- **Members.** `hash(ADDR_MEMBER [role, i, j]; block)` with:
+- **Members.** `hash(ADDR_MEMBER [A, role, i, j]; block)` with:
 
   | Member | role | i | j |
   |---|---|---|---|

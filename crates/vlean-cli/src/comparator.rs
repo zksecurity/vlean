@@ -84,7 +84,7 @@ pub fn compare(export: &Export, config: &Config, claim: &Path) -> Result<Vec<Str
         }
         if let Some(&wire::MissingAddress(address)) = e.downcast_ref() {
             if let Some(&(name, _, info)) = targets.iter().find(|(_, a, _)| *a == address) {
-                return eyre::eyre!("missing opening for the statement of {name:?} (address {address}, info {info})");
+                return eyre::eyre!("missing opening for the statement of {name:?} (address {}, info {info})", address.to_address_string());
             }
         }
         if let Some(violation) = e.downcast_ref::<wire::DisallowedAxiom>() {
@@ -93,7 +93,7 @@ pub fn compare(export: &Export, config: &Config, claim: &Path) -> Result<Vec<Str
             let target = targets.iter()
                 .find(|(_, a, i)| (*a, *i) == (address, info))
                 .map_or_else(String::new, |(name, _, _)| format!("{name:?} "));
-            return eyre::eyre!("opening {target}{address} uses axiom {name}{axiom} outside permitted_axioms");
+            return eyre::eyre!("opening {target}{} uses axiom {name}{} outside permitted_axioms", address.to_address_string(), axiom.to_address_string());
         }
         e
     })?;
@@ -105,7 +105,8 @@ pub fn compare(export: &Export, config: &Config, claim: &Path) -> Result<Vec<Str
             .find(|p| (p.address, p.info) == (addr, info))
             .ok_or_else(|| {
                 eyre::eyre!(
-                    "missing opening for the statement of {name:?} (address {addr}, info {info})"
+                    "missing opening for the statement of {name:?} (address {}, info {info})",
+                    addr.to_address_string()
                 )
             })?;
         let names = opening
@@ -114,12 +115,13 @@ pub fn compare(export: &Export, config: &Config, claim: &Path) -> Result<Vec<Str
             .map(|a| {
                 allowed
                     .get(a)
-                    .map_or_else(|| a.to_string(), |n| n.escape_debug().to_string())
+                    .map_or_else(|| a.to_address_string(), |n| n.escape_debug().to_string())
             })
             .collect::<Vec<_>>();
         lines.push(format!(
-            "Theorem {} {addr} axioms=[{}]",
+            "Theorem {} {} axioms=[{}]",
             name.escape_debug(),
+            addr.to_address_string(),
             names.join(",")
         ));
     }

@@ -99,13 +99,17 @@ fn theorem(name: &str) -> Result<Declaration> {
     let name = Hex::from(h::name_str(&h::name_anon(), name)?);
     let body = Hex::from(h::expr_sort(&h::level_zero()));
     Ok([
-        Preimage(tag::ADDR_THM, vec![0], vec![name, body]),
+        Preimage(
+            tag::ADDR_THM,
+            vlean_hash::address_fields(&[0]),
+            vec![name, body],
+        ),
         Preimage(tag::INFO_THM, vec![0], vec![body]),
     ])
 }
 
 fn verify(dir: &Path, address: &Hex, extra: &[&str]) -> Result<(i32, String, String)> {
-    let address = address.to_string();
+    let address = address.to_address_string();
     let mut args = vec![
         "verify",
         "assumed.vclaim",
@@ -159,9 +163,12 @@ fn unresolved_report_lists_only_unresolved_entries() -> Result<()> {
         assert_eq!(unresolved.len(), 2, "{report}");
         for (entry, (label, at)) in unresolved.iter().zip([("cheat", 0), (spoof, 2)]) {
             assert_eq!(entry["label"], label);
-            assert_eq!(entry["address"], addresses[at].to_string());
+            assert_eq!(entry["address"], addresses[at].to_address_string());
         }
-        assert!(!stderr.contains(&addresses[1].to_string()), "{stderr}");
+        assert!(
+            !stderr.contains(&addresses[1].to_address_string()),
+            "{stderr}"
+        );
 
         let (code, stdout, stderr) = verify(&dir, &addresses[0], &["--export", export_path])?;
         assert_eq!(code, 1);
@@ -261,7 +268,7 @@ fn named_initial_declaration_with_missing_dependency_is_rejected() -> Result<()>
 fn unresolved_opt_in_requires_the_initial_list_and_the_export() -> Result<()> {
     support::in_scratch(|dir| {
         let (path, _) = phase()?;
-        let address = list_and_claim(&dir, &[("cheat", theorem("cheat")?)])?[0].to_string();
+        let address = list_and_claim(&dir, &[("cheat", theorem("cheat")?)])?[0].to_address_string();
         let base = [
             "verify",
             "assumed.vclaim",
@@ -338,7 +345,8 @@ fn comparator_requires_the_target_opening_before_reading_the_proof() -> Result<(
         assert!(
             stderr.contains(&format!(
                 "missing opening for the statement of \"useAxiom\" (address {}, info {})",
-                target.address, target.info
+                target.address.to_address_string(),
+                target.info
             )),
             "{stderr}"
         );

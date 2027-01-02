@@ -3,6 +3,8 @@ use super::*;
 use serde::{Deserialize, Serialize};
 use std::{fmt, str::FromStr};
 
+pub const WIRE_VERSION: u32 = 2;
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Hex(h::Digest);
@@ -66,6 +68,10 @@ impl Preimage {
             payload.iter().copied().map(Hex::from).collect(),
         )
     }
+    /// Only call on the address half of a validated declaration.
+    pub(super) fn parameters(&self) -> &[u64] {
+        &self.1[h::ADDRESS_FIELDS.len()..]
+    }
     pub(crate) fn hash(&self) -> Result<Hex> {
         Ok(h::hash_tagged(
             self.0,
@@ -76,7 +82,10 @@ impl Preimage {
     }
 }
 pub(crate) fn interface([a, i]: &Declaration) -> Result<(Hex, Hex)> {
-    let valid = match (a.0, i.0, a.1.as_slice(), i.1.as_slice()) {
+    let params =
+        a.1.strip_prefix(&h::ADDRESS_FIELDS)
+            .ok_or_eyre("invalid declaration address scope, version or Lean release")?;
+    let valid = match (a.0, i.0, params, i.1.as_slice()) {
         (48, 64, [u], [v]) | (49, 65, [u], [v]) | (50, 66, [u], [v]) => {
             let value = a.0 == 49;
             u == v
@@ -106,7 +115,7 @@ pub(crate) fn interface([a, i]: &Declaration) -> Result<(Hex, Hex)> {
 pub(super) fn declaration_name([address, info]: &Declaration) -> h::Digest {
     match address.0 {
         h::tag::ADDR_MEMBER => info.2[0].digest(),
-        h::tag::ADDR_QUOT => h::quotient::package().members[address.1[0] as usize].name,
+        h::tag::ADDR_QUOT => h::quotient::package().members[address.parameters()[0] as usize].name,
         _ => address.2[0].digest(),
     }
 }
@@ -141,10 +150,15 @@ pub enum Record {
     },
     Set {
         id: usize,
+        #[serde(
+            serialize_with = "address::serialize_list",
+            deserialize_with = "address::deserialize_list"
+        )]
         axioms: Vec<Hex>,
     },
     Leaf {
         name: String,
+        #[serde(with = "address")]
         address: Hex,
         info: Hex,
         decl: Declaration,
@@ -156,6 +170,7 @@ pub enum Record {
     },
     Node {},
     Opening {
+        #[serde(with = "address")]
         address: Hex,
         info: Hex,
         decl: Declaration,
@@ -171,7 +186,7 @@ impl Record {
     pub fn header(kind: Kind, before: Hex, after: Hex) -> Self {
         Self::Header {
             format: "vlean".into(),
-            version: 1,
+            version: WIRE_VERSION,
             hash_version: h::HASH_VERSION,
             kind,
             before,

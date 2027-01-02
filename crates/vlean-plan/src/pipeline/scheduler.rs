@@ -827,12 +827,10 @@ fn with_scope_margin(mib: u64) -> u64 {
     (mib + mib.saturating_mul(8).div_ceil(100)).next_multiple_of(256)
 }
 
-/// Maximum Link scope peak (MiB, rounded up) on NestedCoverage.ndjson
-/// (299 units, one batch, eight threads). LiteralAdmission.ndjson (303 units)
-/// peaked at 3,647 MiB with one batch and 3,541 MiB with seven batches
-/// at 25,000 rows, using three to five threads per Link in the latter run.
+/// Link scope peak on NestedCoverage.ndjson (299 units, one batch, eight
+/// threads) with the hash v7 keys, 7,974,207,488 bytes rounded up to MiB.
 /// Re-measure when K or L changes (link_reservation_is_measured_for_the_pinned_keys).
-const LINK_PEAK_MIB: u64 = 4287;
+const LINK_PEAK_MIB: u64 = 7605;
 /// The seven-batch run through Lean.Syntax peaked at 7,754 MiB on
 /// the earlier keys. Keep that allowance for unseen shapes. A single
 /// prefix on the new keys does not bound the memory of a large Link.
@@ -2338,10 +2336,10 @@ mod tests {
         .unwrap();
         let measured = serde_json::json!({
             "K": {
-                "cache": [451054460, 932430566, 316179026, 1054957530, 717308152,
-                    426183426, 568952307, 297577784],
-                "pre_hash": [116759155, 1791310782, 563664952, 287181151, 1592285480,
-                    981505758, 669019454, 1135861860],
+                "cache": [763067397, 756778505, 396830637, 642803775, 745152077,
+                    415187512, 708976808, 1360233242],
+                "pre_hash": [39055321, 365788601, 407214095, 984465528, 978061820,
+                    964393527, 392586064, 1582313195],
             },
             "L": {
                 "cache": [618729859, 70396916, 624935028, 973899842, 1951528889,

@@ -46,6 +46,8 @@ struct Roots {
 
 fn roots() -> Result<Roots> {
     let mut params = Vec::new();
+    let [inductive, recursor] =
+        [[0, 0, 0], [2, 0, 0]].map(|coordinates| hash::address_fields(&coordinates));
     for (tag, fields) in [
         (tag::LEVEL_ZERO, &[][..]),
         (tag::LEVEL_SUCC, &[]),
@@ -61,8 +63,8 @@ fn roots() -> Result<Roots> {
         (tag::NAME_ANON, &[]),
         (tag::NAME_STR, &[3, 114, 101, 99]),
         (tag::IND_SPEC, &[0]),
-        (tag::ADDR_MEMBER, &[0, 0, 0]),
-        (tag::ADDR_MEMBER, &[2, 0, 0]),
+        (tag::ADDR_MEMBER, inductive.as_slice()),
+        (tag::ADDR_MEMBER, recursor.as_slice()),
         (tag::ADDR_FACT, &[]),
         (tag::BLOCK_INTERFACE, &[]),
         (tag::MEMBER_INTERFACES, &[]),

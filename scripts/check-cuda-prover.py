@@ -184,7 +184,7 @@ def check(args, directory):
     verdict = json.loads(subprocess.check_output([*verify, address]))
     require(verdict["result"] == "accepted" and not verdict["conditional"]
             and verdict["after"] == published["root"], "Unexpected verification result")
-    wrong = subprocess.run([*verify, "0" * 64], capture_output=True)
+    wrong = subprocess.run([*verify, address[:-64] + "0" * 64], capture_output=True)
     require(wrong.returncode == 1 and json.loads(wrong.stdout)["result"] == "rejected",
             "Wrong address was not rejected by the verifier")
     print(f'Verified {len(before)} reused GPU proofs, {published["declarations"]} declarations, '

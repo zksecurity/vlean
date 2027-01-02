@@ -33,6 +33,11 @@ def obj(tag,small=(),payload=()):
     for block in payload:
         state=compress(state,block)
     return state
+def decl_addr(tag,fields,payload):
+    scope=b'vleanaddr'
+    prefix=[int.from_bytes(scope[i:i+3],'big') for i in (0,3,6)]
+    version=int.from_bytes(bytes([1,4,36,0]),'big')
+    return obj(tag,prefix+[version]+list(fields),payload)
 def digits(n):
     n=int(n); assert n>=0
     d=[]
@@ -66,7 +71,7 @@ def expr(e,block=None,relative=False,opened=False):
         if relative is True and role==0: return obj(26,[i],[levels(ls)])
         if relative=='interface': return obj(18,payload=[obj(60,[role,i,j]),levels(ls)])
         assert block is not None
-        return obj(18,payload=[obj(54,[role,i,j],[block]),levels(ls)])
+        return obj(18,payload=[decl_addr(54,[role,i,j],[block]),levels(ls)])
     if k in ('app','lam','pi','let'): return obj({'app':19,'lam':20,'pi':21,'let':22}[k],payload=[sub(x) for x in v])
     if k=='proj': return obj(23,[v[1]],[ref(v[0]),sub(v[2])])
     if k=='nat': return packed(24,digits(v))
@@ -101,7 +106,7 @@ def compute(c):
     elif k in ('axiom','theorem','def','opaque'):
         a,b={'axiom':(48,64),'theorem':(50,66),'def':(49,65),'opaque':(51,67)}[k]
         t=expr(c['type']); v=[expr(c['value'])] if k in ('def','opaque') else []
-        return {'address':obj(a,[c['u']],[name(c['lean_name']),t]+v),'info':obj(b,[c['u']],([name(c['lean_name'])] if k=='opaque' else [])+[t]+(v if k=='def' else []))}
+        return {'address':decl_addr(a,[c['u']],[name(c['lean_name']),t]+v),'info':obj(b,[c['u']],([name(c['lean_name'])] if k=='opaque' else [])+[t]+(v if k=='def' else []))}
     elif k in ('block','nested_block'):
         out={}; specs=[]
         for i,t in enumerate(c['types']):
@@ -116,7 +121,7 @@ def compute(c):
             mode = 'interface' if block is None else False
             term = lambda e: expr(e, block, relative=mode)
             ctor = lambda x: (ref(x) if isinstance(x, dict) else
-                              obj(60, [1]+x) if block is None else obj(54, [1]+x, [block]))
+                              obj(60, [1]+x) if block is None else decl_addr(54, [1]+x, [block]))
             constructors = []
             for i, t in enumerate(c['types']):
                 yield [0,i,0], f'ind.{i}', obj(68, [
@@ -139,13 +144,13 @@ def compute(c):
         b = obj(58, payload=[structural, obj(61, [len(interfaces)], interfaces)])
         out['block'] = b
         for coord, key, info in members(b):
-            out[f'{key}.address'] = obj(54, coord, [b])
+            out[f'{key}.address'] = decl_addr(54, coord, [b])
             out[f'{key}.info'] = info
         return out
     elif k=='quot':
         p=obj(55,payload=[ref(c['eq'])]);out={'package':p}
         for m in c['members']:
-            out[f"quot.{m['kind']}.address"]=obj(56,[m['kind']],[p]);out[f"quot.{m['kind']}.info"]=obj(72,[m['u']],[expr(m['type'])])
+            out[f"quot.{m['kind']}.address"]=decl_addr(56,[m['kind']],[p]);out[f"quot.{m['kind']}.info"]=obj(72,[m['u']],[expr(m['type'])])
         return out
     elif k=='axset':
         xs=sorted(set(tuple(ref(x)) for x in c['addrs']));d=obj(80,[len(xs)],xs)
