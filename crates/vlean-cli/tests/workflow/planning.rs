@@ -1082,7 +1082,8 @@ fn damaged_job_files_require_refreshing_the_pinned_plan() -> Result<()> {
             1,
         )?;
         assert!(
-            diagnostics.contains("checksums differ; repeat plan")
+            diagnostics.contains("cannot load pinned plan")
+                && diagnostics.contains("Repeat plan or choose another --work-dir")
                 && diagnostics.contains(job.file_name().unwrap().to_str().unwrap()),
             "{diagnostics}"
         );

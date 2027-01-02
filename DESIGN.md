@@ -2644,8 +2644,8 @@ Each range is recorded after the earlier ones have been settled, so a unit with
 an excluded dependency is never recorded. A range that is over budget, or has a
 unit that cannot be admitted, is split in half and each half is recorded in
 turn. When a singleton reaches the default live-row probe limit, the planner
-records it again without a row ceiling and reports the
-retry. An explicit `--record-rows` limit remains binding. Completed rows and
+records it again without a row ceiling and reports the retry. An explicit
+`--record-rows` limit remains binding. Completed rows and
 padded shape determine whether the singleton fits whole or needs a cut.
 
 A capped census result is advisory, including for a declaration block.
@@ -2656,9 +2656,9 @@ The planner compares each recording's whole-unit exports with the importer and
 uses the replayed import order to construct authenticated prefix paths. Each
 strict batch has a stable physical index when accepted, including any pieces of a
 cut. The planner publishes its checksum-addressed batch descriptor at that point.
-K uses the certificate
-and the import and export commitments. Link also uses the kernel proof, before and
-after roots, and openings against that prefix. The final plan supplies the joins.
+K uses the certificate and the import and export commitments. Link also uses
+the kernel proof, before and after roots, and openings against that prefix.
+The final plan supplies the joins.
 
 The run lock protects the binding, certificates and published index. The planner
 saves each recorded certificate once. It renames the file into place when a

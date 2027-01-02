@@ -588,8 +588,21 @@ fn a_cache_write_failure_keeps_the_plan() -> Result<()> {
     ensure!(output.status.success(), "{stderr}");
     assert!(stderr.contains("stopped saving planned certificates:"));
     assert!(certificate_bytes(&serial, &saved)? == certificates);
-    for (index, _) in common::ordinary_certificates(&serial, &saved)? {
-        assert!(!record_certificate(&fixture(), &serial, index)?);
+    let paths = common::ordinary_certificates(&serial, &saved)?;
+    for (index, path) in &paths {
+        assert!(!record_certificate(&fixture(), &serial, *index)?);
+        fs::write(path.with_extension("check"), b"stale")?;
+    }
+    // If the previous checksum is unusable, the failed write removes both files.
+    let output = plan_with(&serial, "space.check")?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(paths.iter().any(|(_, path)| !path.exists()));
+    for (_, path) in paths {
+        assert_eq!(path.exists(), path.with_extension("check").exists());
     }
     Ok(())
 }

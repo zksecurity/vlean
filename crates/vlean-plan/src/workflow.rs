@@ -504,12 +504,12 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             plan
         }
         cached => {
-            let error = cached.and_then(Result::err);
-            if pinned {
-                let error = error.unwrap_or_else(|| eyre::eyre!("no saved plan"));
-                return Err(error.wrap_err(format!("pinned plan {plan_file:?} is absent or its checksums differ; repeat plan or choose another --work-dir")));
-            }
-            if let Some(error) = error {
+            if let Some(Err(error)) = cached {
+                if pinned {
+                    return Err(error.wrap_err(format!(
+                        "cannot load pinned plan {plan_file:?}. Repeat plan or choose another --work-dir"
+                    )));
+                }
                 eprintln!("Replanning {plan_file:?}: {error:#}");
             }
             let stage = if let Some(pending) = pending {

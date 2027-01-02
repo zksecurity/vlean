@@ -14,7 +14,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// What the planner did to find the batches.
+/// What the planner did to find the batches. The planner fixture serializes these
+/// counters so tests can check which paths ran without parsing progress messages.
 #[derive(Default, Debug, Serialize)]
 pub struct PlanStats {
     /// Recorded ranges, including those that were not accepted.

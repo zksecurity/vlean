@@ -224,6 +224,7 @@ impl CertificateCache {
                     // K cannot use the file, unless an earlier plan saved the same certificate.
                     if !matches_check(&dest, staged.check.rows, self.binding) {
                         let _ = remove_file(&dest);
+                        let _ = remove_file(&dest.with_extension("check"));
                     }
                 })
             })
