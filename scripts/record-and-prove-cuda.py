@@ -19,7 +19,6 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-# The first bytes of a registry, from crates/vlean-dag.
 SINGLE_MAGIC = b"VLEANDG1"
 PARTITIONED_MAGIC = b"VLEANPT1"
 POLL_SECONDS = 0.1
@@ -68,7 +67,6 @@ def positive(text):
 
 
 def new_output(path):
-    """The absolute path of an output that does not exist yet."""
     require(path.name and path.parent.is_dir(), f"No parent directory for {path}")
     path = path.parent.resolve() / path.name
     require(not os.path.lexists(path), f"{path} already exists")
@@ -81,7 +79,6 @@ def executable(path):
 
 
 def read_magic(registry):
-    """The first bytes of the registry, or None if they are not written yet."""
     try:
         with registry.open("rb") as stream:
             magic = stream.read(len(PARTITIONED_MAGIC))
@@ -114,7 +111,6 @@ def start_recorder(args):
 
 
 def worker_command(args, work, reuse):
-    # The worker accepts the options only in this order.
     command = [args.worker, work, "--stream", args.registry, args.export,
                str(args.device_mib), str(args.host_mib)]
     if args.no_certificates:

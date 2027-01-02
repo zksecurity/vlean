@@ -57,12 +57,9 @@ discharging the import. Numeric symbol IDs do not link partitions.
 
 ### Compatibility fixture
 
-[`PhaseA-3.vreg`](tests/data/PhaseA-3.vreg) contains the ten admission units
-of `tests/lean/PhaseA.ndjson` in partitions of 3, 3, 3 and 1 units.
-[`compatibility.rs`](tests/compatibility.rs) gives the expected byte offsets,
-counts and a packed read. Keep these bytes fixed when the recorder learns to
-produce shorter derivations. The test exercises the reader independently of
-the current choice of witness.
+[`compatibility.rs`](tests/compatibility.rs) reads the published
+[`PhaseA-3.vreg`](tests/data/PhaseA-3.vreg) independently of the recorder's
+current choice of witness.
 
 ## Read a graph
 
@@ -241,5 +238,3 @@ export, and replay every certificate built from the graph.
 
 `VLEANRG1` files have no premises and cannot be converted. Record the export
 again. Plans pin the checksum of the graph, so they have to be made again too.
-
-A new fixed table, field or code changes the magic.

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shlex
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -139,6 +140,13 @@ class RecordAndProve(unittest.TestCase):
         self.registry = self.control / "a registry.vreg"
         self.work = self.control / "work dir"
         self.publication = self.control / "out.vlean"
+
+    def test_reads_dag_registry_headers(self):
+        fixture = script.ROOT / "crates/vlean-dag/tests/data/PhaseA-3.vreg"
+        self.assertEqual(script.read_magic(fixture), script.PARTITIONED_MAGIC)
+        first_graph = struct.calcsize("<8sQQ32s")
+        self.registry.write_bytes(fixture.read_bytes()[first_graph:first_graph + len(script.SINGLE_MAGIC)])
+        self.assertEqual(script.read_magic(self.registry), script.SINGLE_MAGIC)
 
     def command(self, *arguments):
         return [sys.executable, SCRIPT, self.export, self.registry, self.work, self.publication,

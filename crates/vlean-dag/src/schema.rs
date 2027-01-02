@@ -1,7 +1,6 @@
 //! Names for the tables, their fields and the small codes stored in them.
 use eyre::{bail, Result};
 
-/// Declares the tables with a fixed set of fields. Any change needs a new magic.
 macro_rules! tables {
     ($($(#[$doc:meta])* $name:ident [$($field:literal),+],)*) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -98,25 +97,37 @@ impl TableId {
 }
 
 macro_rules! codes {
-    ($($(#[$doc:meta])* $name:ident { $($(#[$vdoc:meta])* $variant:ident),+ $(,)? })*) => {$(
-        $(#[$doc])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-        #[repr(u8)]
-        pub enum $name { $($(#[$vdoc])* $variant),+ }
+    ($($(#[$doc:meta])* $name:ident { $($(#[$vdoc:meta])* $variant:ident),+ $(,)? })*) => {
+        #[cfg(test)]
+        fn append_codes(layout: &mut String) {
+            use std::fmt::Write;
+            $(
+                for code in $name::ALL {
+                    writeln!(layout, "{} {code:?} {}", stringify!($name), code.code()).unwrap();
+                }
+            )*
+        }
 
-        impl $name {
-            pub const ALL: &'static [Self] = &[$(Self::$variant),+];
-            pub fn code(self) -> u64 {
-                self as u64
-            }
-            pub fn from_code(code: u64) -> Result<Self> {
-                match usize::try_from(code).ok().and_then(|i| Self::ALL.get(i)) {
-                    Some(&value) => Ok(value),
-                    None => bail!(concat!("invalid ", stringify!($name), " code {}"), code),
+        $(
+            $(#[$doc])*
+            #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+            #[repr(u8)]
+            pub enum $name { $($(#[$vdoc])* $variant),+ }
+
+            impl $name {
+                pub const ALL: &'static [Self] = &[$(Self::$variant),+];
+                pub fn code(self) -> u64 {
+                    self as u64
+                }
+                pub fn from_code(code: u64) -> Result<Self> {
+                    match usize::try_from(code).ok().and_then(|i| Self::ALL.get(i)) {
+                        Some(&value) => Ok(value),
+                        None => bail!(concat!("invalid ", stringify!($name), " code {}"), code),
+                    }
                 }
             }
-        }
-    )*};
+        )*
+    };
 }
 
 codes! {
@@ -249,4 +260,31 @@ impl Slot {
             k => Self::Ranked((k - 1).try_into()?),
         })
     }
+}
+
+#[test]
+fn graph_magic_identifies_the_table_and_code_layout() {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write;
+
+    let mut layout = String::new();
+    for &table in Table::ALL {
+        writeln!(
+            layout,
+            "{} {table:?} {}",
+            table as usize,
+            table.fields().join(" ")
+        )
+        .unwrap();
+    }
+    append_codes(&mut layout);
+    let digest = format!("{:x}", Sha256::digest(layout.as_bytes()));
+    assert_eq!(
+        (crate::MAGIC, digest.as_str()),
+        (
+            b"VLEANDG1",
+            "e70f50ad27deb90bf1aa835421ed088c10d29ae1120f9347de88d4baf5b3e5fe"
+        ),
+        "A changed layout needs a new graph magic.\n{layout}"
+    );
 }
