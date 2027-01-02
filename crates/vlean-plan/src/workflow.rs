@@ -40,7 +40,7 @@ struct RegistryBinding {
     sha256: [u8; 32],
 }
 /// A checksum in hexadecimal.
-mod footer {
+pub(crate) mod footer {
     use serde::{de::Error, Deserialize, Deserializer, Serializer};
     pub fn serialize<S: Serializer>(bytes: &[u8; 32], s: S) -> Result<S::Ok, S::Error> {
         s.collect_str(&format_args!(
@@ -100,8 +100,8 @@ pub(crate) fn pin_graph(run: &Path, graph: Option<(&Path, [u8; 32])>) -> Result<
     }
 }
 
-/// The same graph and lowering must be used after a lost certificate.
-pub(crate) fn recorded_graph(run: &Path) -> Result<Option<(PathBuf, [u8; 32])>> {
+/// The graph that the plan in `run` was given, if it did not record its own.
+pub(crate) fn supplied_graph(run: &Path) -> Result<Option<(PathBuf, [u8; 32])>> {
     let path = run.join("binding.json");
     let standalone = run.join("registry-source.json");
     let registry = if path.try_exists()? {
@@ -131,17 +131,17 @@ impl io::Read for ExportInput {
     }
 }
 
-fn checksum(path: &Path) -> Result<String> {
+pub(crate) fn checksum(path: &Path) -> Result<String> {
     let mut hash = Sha256::new();
     io::copy(&mut wire::open_input(path)?, &mut hash).wrap_err_with(|| format!("read {path:?}"))?;
     Ok(format!("{:x}", hash.finalize()))
 }
-fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
+pub(crate) fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
     Ok(serde_json::from_reader(BufReader::new(wire::open_input(
         path,
     )?))?)
 }
-fn write<T: Serialize>(path: &Path, value: &T) -> Result<()> {
+pub(crate) fn write<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     pipeline::publish(path, |w| Ok(serde_json::to_writer(w, value)?))
 }
 fn base_manifest(doc: &Document) -> Result<Manifest> {
@@ -294,19 +294,19 @@ pub struct Request<'a> {
     pub output: Option<&'a Path>,
     pub partial: bool,
 }
-// A publication may live alongside the work files, but cannot itself be an
-// intermediate that is replaced before the requested proof succeeds.
-fn check_output(work: &Path, out: &Path) -> Result<()> {
-    let directory = out
+// A recording or publication may live beside the work files. Protect it from
+// being replaced by an intermediate, including the embedded export snapshot.
+fn check_work_path(work: &Path, file: &Path, role: &str) -> Result<()> {
+    let directory = file
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let path = directory
         .canonicalize()
-        .wrap_err_with(|| format!("output {out:?}"))?
+        .wrap_err_with(|| format!("{role} {file:?}"))?
         .join(
-            out.file_name()
-                .ok_or_else(|| eyre::eyre!("missing publication filename"))?,
+            file.file_name()
+                .ok_or_else(|| eyre::eyre!("missing {role} filename"))?,
         );
     if let Ok(relative) = path.strip_prefix(work.canonicalize()?) {
         let first = relative.iter().next().and_then(|c| c.to_str());
@@ -319,6 +319,9 @@ fn check_output(work: &Path, out: &Path) -> Result<()> {
                         | "run.lock"
                         | "binding.json"
                         | "export.ndjson"
+                        | "planner-graph.vreg"
+                        | "planner-graph.json"
+                        | "planner-graph.partial"
                         | "initial.vlist"
                         | "records.ndjson"
                         | "units.ndjson"
@@ -338,7 +341,7 @@ fn check_output(work: &Path, out: &Path) -> Result<()> {
                         | "pieces"
                 )
             ),
-            "publication output conflicts with a work artifact"
+            "{role} conflicts with a work artifact"
         );
     }
     Ok(())
@@ -376,14 +379,16 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             Record::Empty {},
         ])?,
     };
-    let (file, standalone) = vlean_dag::export_reader(wire::open_input(input)?)?;
+    let (file, standalone) = vlean_dag::export_reader(wire::open_input(input)?)
+        .wrap_err_with(|| format!("read {}", input.display()))?;
     let registry = if standalone {
         ensure!(
             registry.is_none(),
             "a standalone recording already contains a registry"
         );
         // Check the graph even when a cached plan needs no certificates rebuilt.
-        let graph = vlean_dag::Library::open(input, 1 << 30)?;
+        let graph = vlean_dag::Library::open(input, 1 << 30)
+            .wrap_err_with(|| format!("open registry {}", input.display()))?;
         Some(RegistryBinding {
             path: input.canonicalize()?,
             sha256: graph.checksum(),
@@ -400,7 +405,13 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     let export_hash = format!("{:x}", source.hash.finalize());
     fs::create_dir_all(work).wrap_err_with(|| format!("create {work:?}"))?;
     if let Some(out) = output {
-        check_output(work, out)?;
+        check_work_path(work, out, "publication output")?;
+    }
+    if let Some(graph) = &registry {
+        // A previous automatic recording can be supplied in place.
+        if graph.path != work.canonicalize()?.join("planner-graph.vreg") {
+            check_work_path(work, &graph.path, "recording")?;
+        }
     }
     let _lock = pipeline::lock_run(work).wrap_err_with(|| format!("lock {work:?}"))?;
     let binding = Binding {

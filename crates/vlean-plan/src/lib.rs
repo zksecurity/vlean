@@ -37,8 +37,6 @@ pub struct Batch {
     pub estimate_mib: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kernel_shape: Option<cut::KernelShape>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) extended_recording: bool,
     pub export_leaves: Vec<Words>,
     pub export_tree: Words,
     pub export_payloads: Vec<[Words; 3]>,
@@ -93,7 +91,6 @@ pub(crate) struct Selected {
     pub rows: u64,
     pub estimate_mib: u64,
     pub kernel_shape: Option<cut::KernelShape>,
-    pub extended_recording: bool,
 }
 fn join(nodes: &mut Vec<ProofNode>, children: Vec<usize>) -> usize {
     let a = &nodes[children[0]];
@@ -294,7 +291,6 @@ impl Assembly {
             rows: b.rows,
             estimate_mib: b.estimate_mib,
             kernel_shape: b.kernel_shape,
-            extended_recording: b.extended_recording,
             export_leaves: leaves,
             export_tree: a.words(x),
             export_payloads: b
@@ -618,7 +614,6 @@ mod tests {
                 rows: 2,
                 estimate_mib: budget.mib(2, 1),
                 kernel_shape: None,
-                extended_recording: false,
                 imports: vec![],
             }],
             vec![],
@@ -638,7 +633,6 @@ mod tests {
                         rows: 2,
                         estimate_mib: budget.mib(2, 1),
                         kernel_shape: None,
-                        extended_recording: false,
                         imports: if i > 0 {
                             vec![h::to_u32s(&entry(2 * i - 1).core().unwrap())]
                         } else {

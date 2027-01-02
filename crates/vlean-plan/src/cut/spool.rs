@@ -189,7 +189,7 @@ mod tests {
     #[test]
     fn scratch_rejects_corrupted_frame_bytes_that_still_decode() -> Result<()> {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
-        let certificate = crate::select::Source::new(&path)?.emit(&[0], 256)?;
+        let certificate = crate::select::Source::recorded(&path)?.assemble(&[0], Some(256))?;
         let mut changed = certificate.clone();
         changed.exports[0] ^= 1;
         let checked = vlean_refcheck::check(&certificate)?;

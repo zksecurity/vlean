@@ -7,12 +7,14 @@ mod index;
 mod intern;
 mod order;
 mod parallel;
+mod requested;
 mod schedule;
 mod scratch;
 mod shared;
 
 use super::{members, Recorder};
 use eyre::{ensure, OptionExt, Result, WrapErr};
+pub use requested::Unrecorded;
 use std::{
     ops::Range,
     path::Path,
@@ -28,6 +30,7 @@ use vlean_refcheck::dependencies::RowDependencies;
 #[derive(Debug)]
 pub struct Root {
     pub names: Vec<String>,
+    /// Zero for a unit that [`Recorder::export_requested`] left out.
     pub rows: u64,
 }
 
@@ -152,20 +155,11 @@ impl Recorder {
         partition_size: usize,
         index_bytes: u64,
     ) -> Result<Stats> {
-        ensure!(!units.is_empty(), "expected at least one selected unit");
-        ensure!(
-            units.is_sorted_by(|a, b| a < b),
-            "selected units must be strictly increasing"
-        );
-        let (last, count) = (units[units.len() - 1], self.declarations().len());
-        ensure!(
-            last < count,
-            "selected unit {last} is outside the export of {count} units"
-        );
+        check_units(units, self.declarations().len())?;
         let jobs = parallel::jobs()?;
         self.export_units(
             path,
-            Some(units),
+            Scope::Selected(units),
             workers,
             partition_size,
             index_bytes,
@@ -183,20 +177,22 @@ impl Recorder {
         index_bytes: u64,
         jobs: usize,
     ) -> Result<Stats> {
-        self.export_units(path, None, workers, partition_size, index_bytes, jobs)
+        self.export_units(path, Scope::All, workers, partition_size, index_bytes, jobs)
     }
 
-    /// Record the selected units, or all of them.
     fn export_units(
         &self,
         path: &Path,
-        selected: Option<&[usize]>,
+        scope: Scope<'_>,
         workers: usize,
         partition_size: usize,
         index_bytes: u64,
         jobs: usize,
     ) -> Result<Stats> {
-        let count = selected.map_or(self.declarations().len(), <[_]>::len);
+        let count = match scope {
+            Scope::Selected(units) => units.len(),
+            Scope::All | Scope::Requested(_) => self.declarations().len(),
+        };
         ensure!(
             count > 0 && workers > 0,
             "expected declarations and a positive worker count"
@@ -234,7 +230,7 @@ impl Recorder {
             input: self.input_sha256,
             shared: share_workers.then(|| shared::Workers::from_pools(&mut pools)),
             dir,
-            selected,
+            scope,
             index_bytes: index_bytes / shares,
             shares,
             // A partition starting while another pool holds a large certificate
@@ -366,8 +362,7 @@ impl Recorder {
                 if stop.load(Relaxed) {
                     break; // Dropping the job stops the other workers.
                 }
-                let ready =
-                    recorder.prepare(setup.index(units.start + job.unit), job, &mut shapes)?;
+                let ready = recorder.prepare(setup.scope, units.start, job, &mut shapes)?;
                 if let Some(send) = &send {
                     if send.send(ready).is_err() {
                         break; // The calling thread has the write error.
@@ -428,25 +423,31 @@ impl Recorder {
         interner.finish(file, input, workers).map(Some)
     }
 
-    /// Record unit `i` of the export.
+    /// Record one unit of the partition whose first unit in the library is `first`.
     fn prepare<'a>(
         &mut self,
-        i: usize,
+        scope: Scope<'_>,
+        first: usize,
         job: schedule::Job<'a>,
         shapes: &mut encode::Shapes,
     ) -> Result<Prepared<'a>> {
+        let i = scope.index(first + job.unit);
         let names: Vec<_> = members(&self.declarations()[i])
             .into_iter()
             .map(|c| self.name(c))
             .collect();
         let context = || format!("recording unit {i} ({})", names[0]);
-        let start = Instant::now();
-        let cert = self
-            .try_plan(&[i], None, Some(job.live))
-            .map_err(|f| f.error)
-            .wrap_err_with(context)?;
-        let emitted = Instant::now();
-        let premises = vlean_refcheck::dependencies::observe_piece(&cert).wrap_err_with(context)?;
+        let requested::Derived {
+            cert,
+            premises,
+            elapsed: [emit, replay],
+        } = match scope {
+            Scope::Requested(requested) => requested.derive(self, i, job.live),
+            Scope::All | Scope::Selected(_) => self
+                .derive(i, None, job.live)
+                .map_err(eyre::Report::from)
+                .wrap_err_with(context)?,
+        };
         let replayed = Instant::now();
         let unit = encode::encode(job.unit, &cert, premises, shapes).wrap_err_with(context)?;
         drop(cert);
@@ -454,14 +455,44 @@ impl Recorder {
             job,
             names,
             unit,
-            elapsed: [
-                emitted - start,
-                replayed - emitted,
-                replayed.elapsed(),
-                Duration::ZERO,
-            ],
+            elapsed: [emit, replay, replayed.elapsed(), Duration::ZERO],
         })
     }
+}
+
+/// The units of a library.
+#[derive(Clone, Copy)]
+enum Scope<'a> {
+    /// Each unit of the export.
+    All,
+    /// Only these, numbered from zero.
+    Selected(&'a [usize]),
+    /// Each unit of the export. Those that are not requested are empty.
+    Requested(&'a requested::Requested<'a>),
+}
+
+impl Scope<'_> {
+    /// The index in the export of a unit of the library.
+    fn index(self, unit: usize) -> usize {
+        match self {
+            Self::Selected(units) => units[unit],
+            Self::All | Self::Requested(_) => unit,
+        }
+    }
+}
+
+fn check_units(units: &[usize], count: usize) -> Result<()> {
+    ensure!(!units.is_empty(), "expected at least one selected unit");
+    ensure!(
+        units.is_sorted_by(|a, b| a < b),
+        "selected units must be strictly increasing"
+    );
+    let last = units[units.len() - 1];
+    ensure!(
+        last < count,
+        "selected unit {last} is outside the export of {count} units"
+    );
+    Ok(())
 }
 
 fn headroom_bytes() -> u64 {
@@ -485,21 +516,13 @@ struct Setup<'a> {
     shared: Option<shared::Workers<Recorder>>,
     /// The directory for scratch files.
     dir: &'a Path,
-    /// The units of the library by their indices in the export, if not all.
-    selected: Option<&'a [usize]>,
+    scope: Scope<'a>,
     /// The limit for the lookup slots of one partition.
     index_bytes: u64,
     /// The number of partitions that are recorded at a time.
     shares: u64,
     shared_pressure: Option<usize>,
     verbose: bool,
-}
-
-impl Setup<'_> {
-    /// The index in the export of a unit of the library.
-    fn index(&self, unit: usize) -> usize {
-        self.selected.map_or(unit, |units| units[unit])
-    }
 }
 
 struct Prepared<'a> {

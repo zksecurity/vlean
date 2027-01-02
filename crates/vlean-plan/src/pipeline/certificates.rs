@@ -417,7 +417,7 @@ mod tests {
         fs::create_dir(&run)?;
         let export =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
-        let cert = crate::select::Source::new(&export)?.emit(&[0], 256)?;
+        let cert = crate::select::Source::recorded(&export)?.assemble(&[0], Some(256))?;
         let files = || -> Result<Vec<String>> {
             let mut names = fs::read_dir(run.join("certificates"))?
                 .map(|entry| Ok(entry?.file_name().into_string().unwrap()))
@@ -474,7 +474,7 @@ mod tests {
     fn a_corrupted_certificate_fails_the_check_before_decoding() -> Result<()> {
         let export =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
-        let cert = crate::select::Source::new(&export)?.emit(&[0], 256)?;
+        let cert = crate::select::Source::recorded(&export)?.assemble(&[0], Some(256))?;
         let mut bytes = Vec::new();
         cert.write(&mut bytes, Format::Bincode)?;
         let digest: [u8; 32] = Sha256::digest(&bytes).into();

@@ -7,12 +7,15 @@ use std::{
     path::{Path, PathBuf},
 };
 use vlean_import::Import;
-use vlean_record::{members, Recorder};
+use vlean_record::{
+    assemble::{assemble, Oversize, RowLimit},
+    members, Recorder,
+};
 use vlean_trace::env::Declaration;
 
 mod batches;
 mod cut_jobs;
-mod lower;
+mod graph;
 mod packing;
 
 #[derive(Debug)]
@@ -34,17 +37,6 @@ impl std::fmt::Display for ProofLimit {
     }
 }
 impl std::error::Error for ProofLimit {}
-
-#[derive(Debug)]
-struct UncoveredDeclaration(String);
-
-impl std::fmt::Display for UncoveredDeclaration {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for UncoveredDeclaration {}
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Budget {
@@ -161,7 +153,7 @@ impl Budget {
         );
         Ok(())
     }
-    /// Cap the live recorder even when the requested rows exceed the memory fit.
+    /// Cap an assembled batch even when the requested rows exceed the memory fit.
     pub(crate) fn recording_limit(self) -> u64 {
         let mut low = 0;
         let mut high = self.rows.min(1 << 24);
@@ -174,15 +166,6 @@ impl Budget {
             }
         }
         low
-    }
-
-    pub(crate) fn batch_recording_limit(self, units: usize) -> u64 {
-        let limit = self.recording_limit();
-        if units == 1 {
-            limit.max(1 << 20)
-        } else {
-            limit
-        }
     }
 }
 
@@ -307,7 +290,7 @@ pub(crate) struct Source {
     cores: Vec<Words>,
     meta: Import,
     recorder: Recorder,
-    registry: Option<vlean_record::Registry>,
+    graph: Option<graph::Graph>,
     costs: Option<crate::cut::KernelCosts>,
 }
 impl Source {
@@ -322,16 +305,14 @@ impl Source {
             cores: metadata.cores,
             meta: metadata.import,
             recorder,
-            registry: None,
+            graph: None,
             costs: None,
         })
     }
-    /// Reopen the pinned graph only when a planned certificate needs repair.
-    pub(crate) fn restore_registry(&mut self, run: &Path) -> Result<()> {
-        if self.registry.is_none() {
-            if let Some((path, checksum)) = crate::workflow::recorded_graph(run)? {
-                self.registry = Some(packing::open(&path, Some(checksum), self)?);
-            }
+    /// Reopen the graph of a plan only when one of its certificates needs repair.
+    pub(crate) fn restore_graph(&mut self, run: &Path) -> Result<()> {
+        if self.graph.is_none() {
+            self.graph = Some(graph::Graph::restore(self, run)?);
         }
         Ok(())
     }
@@ -390,59 +371,32 @@ impl Source {
     pub(crate) fn set_initial(&mut self, cores: impl IntoIterator<Item = Words>) {
         self.present = cores.into_iter().collect();
     }
+    /// Load an export together with a graph of all its units.
     #[cfg(test)]
-    pub fn emit(&mut self, indices: &[usize], max_rows: u64) -> Result<vlean_cert::Certificate> {
-        // Keep the recorder entry frame identical across planner callers.
-        // Emission is serial: it must not borrow the caller's Rayon pool
-        // while the caller is joining this thread.
-        self.emit_recording(indices, Some(max_rows))
+    pub(crate) fn recorded(path: &Path) -> Result<Self> {
+        let mut src = Self::new(path)?;
+        let all = (0..src.unit_count()).collect();
+        src.graph = Some(graph::Graph::record(&src, None, all, None)?);
+        Ok(src)
     }
 
-    pub(crate) fn emit_recording(
-        &mut self,
+    /// Assemble the certificate of some units from the graph, without the
+    /// exports that the initial list has. It still has to be replayed.
+    pub(crate) fn assemble(
+        &self,
         indices: &[usize],
         max_rows: Option<u64>,
     ) -> Result<vlean_cert::Certificate> {
         let max_rows = max_rows.map(usize::try_from).transpose()?;
-        on_planner_stack(|| self.emit_on_stack(indices, max_rows))
-    }
-
-    fn native_refusal(&mut self, index: usize) -> Result<Option<String>> {
-        on_planner_stack(|| {
-            if let Err(error) = self.recorder.native(index, false) {
-                let class = if self.recorder.native(index, true).is_ok() {
-                    "uncovered: theorem-unfolding"
-                } else {
-                    "kernel-reject: native-rejection"
-                };
-                return Ok(Some(format!("{class}: {error}")));
+        let graph = self.graph.as_ref().ok_or_eyre("missing derivation graph")?;
+        let mut cert = assemble(&graph.registry, indices, max_rows).map_err(|error| {
+            // Fewer units can still fit.
+            if error.is::<RowLimit>() || (indices.len() > 1 && error.is::<Oversize>()) {
+                BudgetLimit(error.to_string()).into()
+            } else {
+                error
             }
-            Ok(None)
-        })
-    }
-
-    #[inline(never)]
-    fn emit_on_stack(
-        &mut self,
-        indices: &[usize],
-        max_rows: Option<usize>,
-    ) -> Result<vlean_cert::Certificate> {
-        let mut cert = if let Some(registry) = &mut self.registry {
-            lower::assemble(registry, indices, max_rows)?
-        } else {
-            let result = self.recorder.try_plan(indices, max_rows, None);
-            result.map_err(|failure| {
-                if failure.row_limit_hit {
-                    BudgetLimit(format!(
-                        "recording exceeds {} rule rows",
-                        max_rows.expect("bounded recording")
-                    ))
-                    .into()
-                } else {
-                    eyre!(failure.error)
-                }
-            })?
-        };
+        })?;
         if !self.present.is_empty() {
             let public = indices
                 .iter()
@@ -602,8 +556,8 @@ pub struct Selection {
     pub record_rows: Option<u64>,
     pub names: HashSet<String>,
     pub first: Option<usize>,
-    /// A graph recorded from the same export. Use the nodes for grouping
-    /// and for certificate assembly, then replay against the requested cores.
+    /// A complete graph recorded from the same export. Without one the planner
+    /// records the units it needs, in the run directory if there is one.
     pub registry: Option<PathBuf>,
     /// The expected checksum of the registry, if it was chosen earlier.
     pub registry_checksum: Option<[u8; 32]>,

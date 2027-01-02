@@ -1,6 +1,6 @@
 use super::{
-    core, cut_jobs, on_planner_stack, pipeline, units, unresolved_cycles, Budget, BudgetLimit,
-    Coverage, Mode, Selection, Source, Unit, Work,
+    core, cut_jobs, graph, on_planner_stack, pipeline, units, unresolved_cycles, Budget,
+    BudgetLimit, Coverage, Mode, Selection, Source, Unit, Work,
 };
 use crate::{
     assemble, cut, h, pieces, Arena, Assembly, Entry, Exclusion, Inventory, Manifest, Plan,
@@ -18,10 +18,8 @@ use std::{
 /// counters so tests can check which paths ran without parsing progress messages.
 #[derive(Default, Debug, Serialize)]
 pub struct PlanStats {
-    /// Recorded ranges, including those that were not accepted.
+    /// Assembled ranges, including those that were not accepted.
     attempts: usize,
-    /// Singletons recorded again without a row ceiling.
-    rerecordings: usize,
     splits: usize,
     refills: usize,
     cuts: usize,
@@ -35,7 +33,6 @@ enum Outcome {
         exports: Vec<Words>,
         rows: u64,
         shape: cut::KernelShape,
-        extended_recording: bool,
         certificate: Option<pipeline::StagedCertificate>,
     },
     Cut {
@@ -46,8 +43,6 @@ enum Outcome {
     },
     Budget(String),
     Refused(String),
-    Retry(String),
-    Escalate,
 }
 
 // Estimate reuse per unit. Most of the work in short declarations is
@@ -66,7 +61,7 @@ fn proposal_price(work: Work, rows: u64) -> Work {
     )
 }
 
-fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usize>> {
+pub(super) fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usize>> {
     // Long ranges of small declarations share much more of the certificate
     // than a few large declarations do. Only discount proposals. Recording,
     // shape checks and bisection still decide what can actually be proved.
@@ -97,52 +92,59 @@ fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usiz
     groups
 }
 
-fn recording_cap(indices: &[usize], budget: Budget, selection: &Selection) -> u64 {
+/// The units that the export, the base and the selection leave to record, in
+/// export order. A unit whose provider is left out is left out too if that
+/// excludes it. Failed proofs do not matter here, so that a plan that recovers
+/// from one uses the same graph.
+fn candidates(
+    units: &[Unit],
+    base: &HashSet<Words>,
+    selection: &Selection,
+    mode: Mode,
+) -> Vec<usize> {
+    let mut available = base.clone();
+    let mut candidates = Vec::new();
+    for unit in units {
+        if unit.cores.iter().all(|c| base.contains(c)) {
+            continue;
+        }
+        let recorded = coverage_refusal(unit).is_none()
+            && selected(unit, selection)
+            && (mode == Mode::Assume || unit.deps.iter().all(|c| available.contains(c)));
+        if recorded {
+            candidates.push(unit.index);
+        }
+        if recorded || mode == Mode::Assume {
+            available.extend(&unit.cores);
+        }
+    }
+    // The planner asks for more if it cannot admit all of these.
+    candidates.truncate(selection.first.unwrap_or(usize::MAX));
+    candidates
+}
+
+fn selected(unit: &Unit, selection: &Selection) -> bool {
+    selection.names.is_empty()
+        || unit
+            .entries
+            .iter()
+            .any(|e| selection.names.contains(&e.name))
+}
+
+fn coverage_refusal(unit: &Unit) -> Option<String> {
+    unit.reason
+        .clone()
+        .filter(|reason| !cut_jobs::can_retry(reason))
+}
+
+/// Single units have no limit by default, since a cut can still make them fit.
+fn row_limit(indices: &[usize], budget: Budget, selection: &Selection) -> Option<u64> {
     match (indices, selection.record_rows) {
-        ([_], Some(rows)) => rows,
+        ([_], rows) => rows,
         // With an explicit limit the only multi-unit attempts are optional
         // refills. Bound them too, so packing does not undo the operator's
         // small-host limit. A failed refill leaves the original batches alone.
-        (_, Some(rows)) => rows.min(budget.batch_recording_limit(indices.len())),
-        _ => budget.batch_recording_limit(indices.len()),
-    }
-}
-
-#[derive(Clone, Copy, Default)]
-struct Attempt {
-    extended: bool,
-    #[cfg(any(test, debug_assertions))]
-    probe_rows: Option<u64>,
-}
-
-impl Attempt {
-    fn new(extended: bool) -> Self {
-        Self {
-            extended,
-            #[cfg(any(test, debug_assertions))]
-            probe_rows: if cfg!(debug_assertions) {
-                std::env::var("VLEAN_PLAN_TEST_PROBE_ROWS")
-                    .ok()
-                    .and_then(|rows| rows.parse::<u64>().ok())
-            } else {
-                None
-            },
-        }
-    }
-
-    fn needs_extended_repair(self) -> bool {
-        // A debug-only forced probe is not part of the durable plan policy.
-        #[cfg(any(test, debug_assertions))]
-        if self.probe_rows.is_some() {
-            return false;
-        }
-        self.extended
-    }
-
-    fn emission_limit(self, cap: u64) -> Option<u64> {
-        #[cfg(any(test, debug_assertions))]
-        let cap = self.probe_rows.unwrap_or(cap);
-        (!self.extended).then_some(cap)
+        (_, rows) => Some(rows.unwrap_or(u64::MAX).min(budget.recording_limit())),
     }
 }
 
@@ -208,7 +210,6 @@ fn record(
     cache: Option<&pipeline::CertificateCache>,
     run_dir: Option<&Path>,
     units: &[Unit],
-    attempt: Attempt,
 ) -> Result<Outcome> {
     record_with_replay(
         src,
@@ -218,7 +219,6 @@ fn record(
         cache,
         run_dir,
         units,
-        attempt,
         |cert| Ok(vlean_refcheck::check(cert)?),
     )
 }
@@ -232,74 +232,27 @@ fn record_with_replay(
     cache: Option<&pipeline::CertificateCache>,
     run_dir: Option<&Path>,
     units: &[Unit],
-    attempt: Attempt,
     replay: impl FnOnce(&vlean_cert::Certificate) -> Result<vlean_refcheck::CheckedBatch>,
 ) -> Result<Outcome> {
-    let cap = recording_cap(indices, budget, selection);
+    let limit = row_limit(indices, budget, selection);
     let cut = match indices {
         [i] if cut_jobs::may_split(&units[*i], src) => Some(&units[*i]),
         _ => None,
     };
-    let emitted = src.emit_recording(
-        indices,
-        if indices.len() != 1 || selection.record_rows.is_some() {
-            Some(cap)
-        } else {
-            attempt.emission_limit(cap)
-        },
-    );
-    let cert = match emitted {
+    let cert = match src.assemble(indices, limit) {
         Ok(cert) => cert,
         Err(error) if error.is::<BudgetLimit>() => {
-            if let [i] = indices {
-                if selection.record_rows.is_some() {
-                    return Ok(Outcome::Refused(format!(
-                        "certificate: whole derivation of {} exceeded the --record-rows limit of {cap} live rule rows",
-                        units[*i].entries[0].name
-                    )));
-                }
-                return Ok(Outcome::Escalate);
+            if let ([i], Some(limit)) = (indices, limit) {
+                let name = &units[*i].entries[0].name;
+                return Ok(Outcome::Refused(graph::row_limit_refusal(name, limit)));
             }
             return Ok(Outcome::Budget(format!("{error:#}")));
         }
-        Err(error) if src.registry.is_some() => {
-            return Err(error).wrap_err("assembling the recorded graph");
-        }
-        Err(error) => {
-            let mut native = None;
-            for &i in indices {
-                native = src.native_refusal(i)?;
-                if native.is_some() {
-                    break;
-                }
-            }
-            let refusal = native
-                .or_else(|| {
-                    error
-                        .is::<super::UncoveredDeclaration>()
-                        .then(|| format!("{error:#}"))
-                })
-                .or_else(|| {
-                    error
-                        .downcast_ref::<vlean_trace::tc::KernelError>()
-                        .filter(|e| e.refusal().uncovered())
-                        .map(|_| format!("uncovered: theorem-unfolding: {error:#}"))
-                });
-            return match refusal {
-                Some(reason) if indices.len() > 1 => Ok(Outcome::Retry(reason)),
-                Some(reason) => Ok(Outcome::Refused(reason)),
-                None => Err(error)
-                    .wrap_err_with(|| format!("recording batch starting at {}", indices[0])),
-            };
-        }
+        Err(error) => return Err(error).wrap_err("assembling the recorded graph"),
     };
-    if attempt.extended {
-        src.recorder.release_scratch();
-        cut::trim_heap();
-    }
     let checked = match replay(&cert) {
         Ok(checked) => checked,
-        Err(error) if indices.len() == 1 && src.registry.is_none() => {
+        Err(error) if indices.len() == 1 && src.graph.as_ref().is_some_and(|g| !g.supplied()) => {
             return Ok(Outcome::Refused(format!(
                 "replay-reject: reference-check: {error:#}"
             )));
@@ -346,7 +299,7 @@ fn record_with_replay(
             let prepared = if let Some(cert) = saved {
                 cut_jobs::PreparedCut::from_certificate(src, unit, cert)
             } else {
-                cut_jobs::PreparedCut::record(src, unit, attempt.emission_limit(cap))
+                cut_jobs::PreparedCut::assemble(src, unit)
             };
             return cut_unit(src, unit, prepared, budget, run_dir);
         }
@@ -362,7 +315,6 @@ fn record_with_replay(
         exports,
         rows,
         shape,
-        extended_recording: attempt.needs_extended_repair(),
         certificate,
     })
 }
@@ -371,31 +323,19 @@ struct Recorder<'a> {
     src: Source,
     cache: Option<&'a pipeline::CertificateCache>,
     run_dir: Option<&'a Path>,
+    /// Where the planner keeps its graph.
+    graph_dir: Option<&'a Path>,
     units: &'a [Unit],
     budget: Budget,
     selection: &'a Selection,
-    /// Its threads have room for the deep terms that recording walks.
+    /// Its threads have room for the deep terms that replay walks.
     pool: rayon::ThreadPool,
 }
 
 impl Recorder<'_> {
-    /// Record exactly these units. A singleton that reaches the default row
-    /// probe is recorded again without a ceiling.
+    /// Assemble and measure exactly these units.
     fn record(&mut self, indices: &[usize], stats: &mut PlanStats) -> Result<Outcome> {
         stats.attempts += 1;
-        let outcome = self.attempt(indices, false)?;
-        if matches!(outcome, Outcome::Escalate) {
-            stats.rerecordings += 1;
-            eprintln!(
-                "Recording {} again without a row limit",
-                self.units[indices[0]].entries[0].name
-            );
-            return self.attempt(indices, true);
-        }
-        Ok(outcome)
-    }
-
-    fn attempt(&mut self, indices: &[usize], extended: bool) -> Result<Outcome> {
         let outcome = self.pool.install(|| {
             record(
                 &mut self.src,
@@ -405,12 +345,34 @@ impl Recorder<'_> {
                 self.cache,
                 self.run_dir,
                 self.units,
-                Attempt::new(extended),
             )
         });
-        // Freed certificates and traces must release their pages between recordings.
+        // Freed certificates and traces must release their pages between batches.
         cut::trim_heap();
         outcome
+    }
+
+    /// Make sure that the graph has all of `indices`, as far as they have a
+    /// derivation. Returns whether that took another graph.
+    fn request(&mut self, indices: &[usize]) -> Result<bool> {
+        let known = match &self.src.graph {
+            Some(graph) if indices.iter().all(|&i| graph.requested(i)) => return Ok(false),
+            Some(graph) => graph.units(),
+            None => &[],
+        };
+        let units: BTreeSet<_> = known.iter().chain(indices).copied().collect();
+        self.src.graph = Some(graph::Graph::record(
+            &self.src,
+            self.graph_dir,
+            units.into_iter().collect(),
+            self.selection.record_rows,
+        )?);
+        Ok(true)
+    }
+
+    fn refusal(&self, index: usize) -> Result<Option<String>> {
+        let graph = self.src.graph.as_ref();
+        Ok(graph.map(|g| g.refusal(index)).transpose()?.flatten())
     }
 }
 
@@ -465,7 +427,6 @@ struct Recorded {
     imports: Vec<Words>,
     rows: u64,
     shape: cut::KernelShape,
-    extended_recording: bool,
     certificate: Option<pipeline::StagedCertificate>,
 }
 
@@ -570,61 +531,51 @@ impl<'a> Consumer<'a> {
         self.statuses[index] = Some(UnitStatus::Refused(reason));
     }
 
-    fn coverage_refusal(&self, unit: &Unit) -> Option<String> {
-        unit.reason
-            .clone()
-            .filter(|reason| !cut_jobs::can_retry(reason))
-    }
-
-    fn eligible(&mut self, group: &[usize]) -> Vec<usize> {
+    /// Settle the units of a group that cannot be admitted, and return the rest.
+    fn eligible(&mut self, recorder: &Recorder<'_>, group: &[usize]) -> Result<Vec<usize>> {
         let mut local = HashSet::new();
-        group
-            .iter()
-            .copied()
-            .filter(|&index| {
-                if self.statuses[index].is_some() {
-                    return false;
-                }
-                let unit = &self.units[index];
-                if unit.cores.iter().all(|c| self.base.contains(c)) {
-                    self.statuses[index] = Some(UnitStatus::Skipped);
-                    return false;
-                }
-                let outside = self.selection.first.is_some_and(|n| self.accepted >= n)
-                    || (!self.selection.names.is_empty()
-                        && !unit
-                            .entries
-                            .iter()
-                            .any(|e| self.selection.names.contains(&e.name)));
-                let missing = unit
-                    .deps
-                    .iter()
-                    .find(|c| !local.contains(*c) && !self.available.contains(*c));
-                let reason = self
-                    .coverage_refusal(unit)
-                    .or_else(|| {
-                        self.selection.failed.get(&index).map(|reason| {
-                            format!("reproducible singleton K proof failure: {reason}")
-                        })
-                    })
-                    .or_else(|| outside.then(|| "outside selection".into()))
-                    .or_else(|| {
-                        missing
-                            .filter(|c| self.mode == Mode::Strict && !self.outstanding(c))
-                            .map(|c| self.missing(c))
-                    });
-                if let Some(reason) = reason {
-                    self.reject(index, reason);
-                    false
-                } else if self.mode == Mode::Strict && missing.is_some() {
+        let mut eligible = Vec::new();
+        for &index in group {
+            if self.statuses[index].is_some() {
+                continue;
+            }
+            let unit = &self.units[index];
+            if unit.cores.iter().all(|c| self.base.contains(c)) {
+                self.statuses[index] = Some(UnitStatus::Skipped);
+                continue;
+            }
+            let outside = self.selection.first.is_some_and(|n| self.accepted >= n)
+                || !selected(unit, self.selection);
+            let missing = unit.deps.iter().find(|c| {
+                self.mode == Mode::Strict && !local.contains(*c) && !self.available.contains(*c)
+            });
+            let mut reason = coverage_refusal(unit)
+                .or_else(|| {
+                    self.selection
+                        .failed
+                        .get(&index)
+                        .map(|reason| format!("reproducible singleton K proof failure: {reason}"))
+                })
+                .or_else(|| outside.then(|| "outside selection".into()));
+            if let (None, Some(core)) = (&reason, missing) {
+                if self.outstanding(core) {
                     self.postponed.insert(index);
-                    false
-                } else {
-                    local.extend(unit.cores.iter().copied());
-                    true
+                    continue;
                 }
-            })
-            .collect()
+                reason = Some(self.missing(core));
+            }
+            // The graph only matters once nothing else excludes the unit.
+            if reason.is_none() {
+                reason = recorder.refusal(index)?;
+            }
+            if let Some(reason) = reason {
+                self.reject(index, reason);
+            } else {
+                local.extend(unit.cores.iter().copied());
+                eligible.push(index);
+            }
+        }
+        Ok(eligible)
     }
 
     fn outputs(&self, indices: &[usize]) -> Vec<Words> {
@@ -644,7 +595,7 @@ impl<'a> Consumer<'a> {
         pieces: Option<Vec<pieces::CheckedPiece>>,
     ) -> Result<()> {
         self.commit(&indices);
-        self.append(indices, imports, rows, estimate_mib, pieces, None, false)
+        self.append(indices, imports, rows, estimate_mib, pieces, None)
     }
 
     fn commit(&mut self, indices: &[usize]) {
@@ -655,7 +606,6 @@ impl<'a> Consumer<'a> {
         self.accepted += indices.len();
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn append(
         &mut self,
         indices: Vec<usize>,
@@ -664,7 +614,6 @@ impl<'a> Consumer<'a> {
         estimate_mib: u64,
         pieces: Option<Vec<pieces::CheckedPiece>>,
         kernel_shape: Option<cut::KernelShape>,
-        extended_recording: bool,
     ) -> Result<()> {
         let selected = Selected {
             units: indices
@@ -682,7 +631,6 @@ impl<'a> Consumer<'a> {
             rows,
             estimate_mib,
             kernel_shape,
-            extended_recording,
         };
         if let Some(strict) = &mut self.strict {
             strict.push(selected, pieces)?;
@@ -706,7 +654,6 @@ impl<'a> Consumer<'a> {
             Budget::padded_mib(batch.shape.padded_cells),
             None,
             Some(batch.shape),
-            batch.extended_recording,
         )?;
         self.published = true;
         Ok(())
@@ -744,9 +691,9 @@ impl<'a> Consumer<'a> {
                 && held.can_refill(&next, budget)
                 && recorder
                     .src
-                    .registry
+                    .graph
                     .as_ref()
-                    .is_none_or(|r| r.same_partition(&combined))
+                    .is_some_and(|g| g.registry.same_partition(&combined))
                 && !self.unfit.contains(&combined)
             {
                 let outcome = recorder
@@ -758,7 +705,6 @@ impl<'a> Consumer<'a> {
                         exports,
                         rows,
                         shape,
-                        extended_recording: false,
                         certificate,
                     } => {
                         let padded = shape.padded_cells;
@@ -784,14 +730,13 @@ impl<'a> Consumer<'a> {
                                 imports,
                                 rows,
                                 shape,
-                                extended_recording: false,
                                 certificate,
                             };
                             stats.refills += 1;
                         }
                     }
-                    Outcome::Budget(_) | Outcome::Retry(_) | Outcome::Refused(_) => {}
-                    Outcome::Cut { .. } | Outcome::Escalate | Outcome::Recorded { .. } => {
+                    Outcome::Budget(_) | Outcome::Refused(_) => {}
+                    Outcome::Cut { .. } => {
                         eyre::bail!("invalid response for a refill of multiple batches")
                     }
                 }
@@ -824,7 +769,7 @@ impl<'a> Consumer<'a> {
     ) -> Result<()> {
         let mut pending = vec![group];
         while let Some(group) = pending.pop() {
-            let mut group = self.eligible(&group);
+            let mut group = self.eligible(recorder, &group)?;
             if group.is_empty() {
                 continue;
             }
@@ -835,18 +780,20 @@ impl<'a> Consumer<'a> {
                     continue;
                 }
             }
+            if recorder.request(&group)? {
+                pending.push(group);
+                continue;
+            }
             let outcome = recorder
                 .record(&group, stats)
                 .wrap_err_with(|| format!("recording batch starting at {}", group[0]))?;
             let mut postpone = false;
             let refusal = match outcome {
-                Outcome::Escalate => eyre::bail!("missing recording result"),
                 Outcome::Recorded {
                     imports,
                     exports,
                     rows,
                     shape,
-                    extended_recording,
                     certificate,
                 } => {
                     let expected = self.outputs(&group);
@@ -871,7 +818,6 @@ impl<'a> Consumer<'a> {
                                 imports,
                                 rows,
                                 shape,
-                                extended_recording,
                                 certificate,
                             },
                             stats,
@@ -919,7 +865,7 @@ impl<'a> Consumer<'a> {
                         continue;
                     }
                 }
-                Outcome::Budget(reason) | Outcome::Refused(reason) | Outcome::Retry(reason) => {
+                Outcome::Budget(reason) | Outcome::Refused(reason) => {
                     self.flush(recorder)?;
                     if group.len() > 1 {
                         self.unfit.insert(group.clone());
@@ -1036,8 +982,18 @@ pub(super) fn plan(
     let mut groups = ranges(&units, budget, selection);
     let mut packed = false;
     let mut partition_size = usize::MAX;
-    if let Some(path) = &selection.registry {
-        let mut registry = super::packing::open(path, selection.registry_checksum, &src)?;
+    let graph_dir = storage.map(|(run, _)| run);
+    let wanted = candidates(&units, &base_cores, selection, mode);
+    let graph = if let Some(path) = &selection.registry {
+        Some(graph::Graph::open(path, selection.registry_checksum, &src)?)
+    } else if wanted.is_empty() {
+        None
+    } else {
+        let rows = selection.record_rows;
+        Some(graph::Graph::record(&src, graph_dir, wanted, rows)?)
+    };
+    if let Some(mut graph) = graph {
+        let registry = &mut graph.registry;
         partition_size = registry.partition_size();
         if partition_size < units.len() {
             groups = groups
@@ -1053,28 +1009,23 @@ pub(super) fn plan(
             && selection.names.is_empty()
             && selection.record_rows.is_none()
         {
-            if let Some(regrouped) = super::packing::groups(
-                &mut registry,
-                selection,
-                &units,
-                &base_cores,
-                budget,
-                &groups,
-            )? {
+            if let Some(regrouped) =
+                super::packing::groups(registry, selection, &units, &base_cores, budget, &groups)?
+            {
                 groups = regrouped;
                 packed = true;
             }
         }
         // Keep the checked file open for assembly, even for selections
         // in export order.
-        src.registry = Some(registry);
+        src.graph = Some(graph);
     }
-    if let Some((run, _)) = storage {
+    if let Some(run) = graph_dir {
         if !run.join("binding.json").try_exists()? {
             let pin = selection
                 .registry
                 .as_deref()
-                .zip(src.registry.as_ref().map(|r| r.checksum()));
+                .zip(src.graph.as_ref().map(|g| g.registry.checksum()));
             crate::workflow::pin_graph(run, pin)?;
         }
     }
@@ -1129,6 +1080,7 @@ pub(super) fn plan(
         src,
         cache,
         run_dir: storage.filter(|_| mode == Mode::Strict).map(|(run, _)| run),
+        graph_dir,
         units: &units,
         budget,
         selection,
@@ -1235,44 +1187,101 @@ mod record_tests {
     }
 
     #[test]
-    fn singleton_probe_escalates_and_completed_witness_can_stay_whole() -> Result<()> {
+    fn only_units_that_the_plan_can_admit_are_recorded() -> Result<()> {
+        let export =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/NestedAdmission.ndjson");
+        let mut source = Source::recorded(&export)?;
+        let units = units(&source, &Coverage::default())?;
+        let at = |name: &str| {
+            let unit = units.iter().position(|u| u.entries[0].name == name);
+            unit.expect("fixture unit")
+        };
+        let (rose, user) = (at("Rose"), at("Rose.isLeaf"));
+        assert!(units[user]
+            .deps
+            .iter()
+            .any(|c| units[rose].cores.contains(c)));
+        let selection = Selection::default();
+        let none = HashSet::new();
+        let all: Vec<_> = (0..units.len()).collect();
+        assert_eq!(candidates(&units, &none, &selection, Mode::Strict), all);
+
+        // A present unit is left out, but not one with a missing member.
+        let mut base: HashSet<_> = units[rose].cores.iter().copied().collect();
+        let without = |unit| {
+            all.iter()
+                .copied()
+                .filter(|&i| i != unit)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            candidates(&units, &base, &selection, Mode::Strict),
+            without(rose)
+        );
+        let missing = *units[rose].cores.last().unwrap();
+        base.remove(&missing);
+        assert_eq!(candidates(&units, &base, &selection, Mode::Strict), all);
+        source.set_initial(base.iter().copied());
+        let checked = vlean_refcheck::check(&source.assemble(&[rose], None)?)?;
+        assert!(checked.exports.iter().map(core).eq([missing]));
+
+        // Dependents of an excluded unit are only recorded if it can be assumed.
+        let mut coverage = Coverage::default();
+        for unit in &units {
+            let excluded = unit.index == rose;
+            coverage.insert(crate::Record {
+                index: Some(unit.index),
+                name: unit.entries[0].name.clone(),
+                members: unit.entries.iter().map(|e| e.name.clone()).collect(),
+                class: if excluded { "uncovered" } else { "ok" }.into(),
+                rule_rows: Some(1),
+                store_rows: Some(crate::StoreRows { expressions: 1 }),
+            });
+        }
+        let measured = super::super::units(&source, &coverage)?;
+        let strict = candidates(&measured, &none, &selection, Mode::Strict);
+        assert!(!strict.is_empty() && !strict.contains(&rose) && !strict.contains(&user));
+        assert_eq!(
+            candidates(&measured, &none, &selection, Mode::Assume),
+            without(rose)
+        );
+
+        // Names and a prefix limit it further. A failed proof does not.
+        let named = Selection {
+            names: HashSet::from(["Rose".into()]),
+            ..Default::default()
+        };
+        assert_eq!(candidates(&units, &none, &named, Mode::Assume), [rose]);
+        let first = Selection {
+            first: Some(2),
+            failed: HashMap::from([(0, "K".into())]),
+            ..Default::default()
+        };
+        assert_eq!(candidates(&units, &none, &first, Mode::Strict), [0, 1]);
+        Ok(())
+    }
+
+    #[test]
+    fn only_an_explicit_limit_refuses_a_unit_for_its_rows() -> Result<()> {
         let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        let mut source = Source::new(&export)?;
+        let mut source = Source::recorded(&export)?;
         let units = units(&source, &Coverage::default())?;
         let budget = Budget {
             rows: 250_000,
             memory_mib: 10_240,
         };
-        let selection = Selection::default();
-        let probe = Attempt {
-            probe_rows: Some(1),
-            ..Attempt::default()
+        let mut attempt = |selection: &Selection| {
+            record(&mut source, &[2], budget, selection, None, None, &units)
         };
-        let attempt = |source: &mut Source, selection: &Selection, attempt| {
-            record(source, &[2], budget, selection, None, None, &units, attempt)
+        let Outcome::Recorded { rows, .. } = attempt(&Selection::default())? else {
+            panic!("expected a whole certificate");
         };
-        assert!(matches!(
-            attempt(&mut source, &selection, probe)?,
-            Outcome::Escalate
-        ));
-        let whole = attempt(
-            &mut source,
-            &selection,
-            Attempt {
-                extended: true,
-                ..probe
-            },
-        )?;
-        let Outcome::Recorded { rows, .. } = whole else {
-            panic!("a live cap must not force a cut");
-        };
-        let repaired = source.emit_recording(&[2], None)?;
-        assert_eq!(rows, repaired.rules.len() as u64);
+        assert!(rows > 1);
         let explicit = Selection {
             record_rows: Some(1),
             ..Selection::default()
         };
-        assert!(matches!(attempt(&mut source, &explicit, probe)?,
+        assert!(matches!(attempt(&explicit)?,
             Outcome::Refused(reason) if reason.contains("--record-rows limit of 1 live rule rows")
         ));
         Ok(())
@@ -1354,7 +1363,7 @@ mod record_tests {
     fn a_unit_that_cannot_be_cut_is_refused_with_what_it_needs() -> Result<()> {
         let export =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/NestedAdmission.ndjson");
-        let mut source = Source::new(&export)?;
+        let mut source = Source::recorded(&export)?;
         let units = units(&source, &Coverage::default())?;
         let rose = units
             .iter()
@@ -1401,10 +1410,6 @@ mod record_tests {
             None,
             None,
             &units,
-            Attempt {
-                extended: true,
-                ..Attempt::default()
-            },
         )?;
         let Outcome::Budget(reason) = reply else {
             panic!("an over-budget nested block must be refused");
@@ -1418,11 +1423,11 @@ mod record_tests {
     }
 
     #[test]
-    fn extended_recording_uses_semantic_budget_for_cut() -> Result<()> {
+    fn a_unit_over_the_row_budget_is_cut_and_archived() -> Result<()> {
         let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        let mut source = Source::new(&export)?;
+        let mut source = Source::recorded(&export)?;
         let units = units(&source, &Coverage::default())?;
-        let dir = std::env::temp_dir().join(format!("vlean-extended-cut-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("vlean-archived-cut-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir(&dir)?;
         let budget = Budget {
@@ -1430,32 +1435,17 @@ mod record_tests {
             memory_mib: 10_240,
         };
         let selection = Selection::default();
-        let attempt = |source: &mut Source, attempt| {
-            record(
-                source,
-                &[2],
-                budget,
-                &selection,
-                None,
-                Some(&dir),
-                &units,
-                attempt,
-            )
-        };
-        let probe = Attempt {
-            probe_rows: Some(1),
-            ..Attempt::default()
-        };
-        assert!(matches!(attempt(&mut source, probe)?, Outcome::Escalate));
-        let reply = attempt(
+        let reply = record(
             &mut source,
-            Attempt {
-                extended: true,
-                ..probe
-            },
+            &[2],
+            budget,
+            &selection,
+            None,
+            Some(&dir),
+            &units,
         )?;
         let Outcome::Cut { pieces, .. } = reply else {
-            panic!("an extended recording over the row budget must be cut");
+            panic!("a unit over the row budget must be cut");
         };
         assert!(pieces.len() > 1);
         for piece in &pieces {
@@ -1467,12 +1457,12 @@ mod record_tests {
     }
 
     #[test]
-    fn emission_failure_for_valid_units_is_fatal() -> Result<()> {
+    fn an_assembly_failure_is_fatal() -> Result<()> {
         let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        let mut source = Source::new(&export)?;
+        let mut source = Source::recorded(&export)?;
         let units = units(&source, &Coverage::default())?;
         // A duplicate index is an internal request error on an otherwise
-        // valid declaration. The native check must not turn it into a refusal.
+        // valid declaration. It must not turn into a refusal.
         let result = record_with_replay(
             &mut source,
             &[0, 0],
@@ -1484,18 +1474,17 @@ mod record_tests {
             None,
             None,
             &units,
-            Attempt::default(),
-            |_| panic!("a failed emission cannot be replayed"),
+            |_| panic!("a failed assembly cannot be replayed"),
         );
         let error = result.err().expect("invalid request must abort planning");
-        assert!(format!("{error:#}").contains("duplicate unit index"));
+        assert!(format!("{error:#}").starts_with("assembling the recorded graph: "));
         Ok(())
     }
 
     #[test]
     fn only_a_singleton_replay_rejection_is_a_refusal() -> Result<()> {
         let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        let mut source = Source::new(&export)?;
+        let mut source = Source::recorded(&export)?;
         let units = units(&source, &Coverage::default())?;
         for selected in [&[0, 1][..], &[0][..]] {
             let mut attempts = 0;
@@ -1510,7 +1499,6 @@ mod record_tests {
                 None,
                 None,
                 &units,
-                Attempt::default(),
                 |_| {
                     attempts += 1;
                     eyre::bail!("injected replay invariant failure")

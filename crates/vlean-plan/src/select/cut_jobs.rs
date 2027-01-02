@@ -25,8 +25,8 @@ pub(super) struct PreparedCut {
 }
 
 impl PreparedCut {
-    pub(super) fn record(source: &mut Source, unit: &Unit, limit: Option<u64>) -> Result<Self> {
-        let cert = source.emit_recording(&[unit.index], limit)?;
+    pub(super) fn assemble(source: &Source, unit: &Unit) -> Result<Self> {
+        let cert = source.assemble(&[unit.index], None)?;
         Self::from_certificate(source, unit, cert)
     }
 

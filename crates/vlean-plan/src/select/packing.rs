@@ -4,20 +4,18 @@
 //! The union of node IDs estimates the rows needed in a proof. Large graphs
 //! are sampled and some rows are specific to an admission interval. Replay
 //! and trace sizing on the assembled certificate decide whether it fits.
-use super::{Budget, Selection, Source, Unit, Work};
+use super::{Budget, Selection, Unit, Work};
 use crate::{h, Words};
 use eyre::{ensure, Result, WrapErr};
 use std::{
     cmp::Reverse,
     collections::{BinaryHeap, HashMap, HashSet},
-    path::Path,
 };
-use vlean_record::{members, Registry};
+use vlean_record::Registry;
 
 /// The sampled IDs of one partition fit in the planning coordinator.
 const SAMPLE_LIMIT: u64 = 1 << 23;
-/// Encoded bytes of the root directory and of one unit's row list.
-const DIRECTORY_LIMIT: u64 = 1 << 30;
+/// Encoded bytes of one unit's row list.
 pub(super) const TERM_LIMIT: u64 = 4 << 30;
 /// A row used by more units than this says little about which belong together.
 /// It counts towards sizes without being followed to its users.
@@ -522,41 +520,6 @@ fn regroup(
     result
 }
 
-pub(super) fn open(path: &Path, expected: Option<[u8; 32]>, src: &Source) -> Result<Registry> {
-    let registry = Registry::open(path, DIRECTORY_LIMIT)
-        .wrap_err_with(|| format!("open registry {}", path.display()))?;
-    ensure!(
-        expected.is_none_or(|expected| registry.checksum() == expected),
-        "registry {} changed since the plan was requested",
-        path.display()
-    );
-    check(&registry, src).wrap_err_with(|| format!("registry {}", path.display()))?;
-    Ok(registry)
-}
-
-/// The registry must describe these units in this order.
-fn check(registry: &Registry, src: &Source) -> Result<()> {
-    ensure!(
-        registry.input_sha256() == src.recorder.input_sha256(),
-        "registry was recorded from another export"
-    );
-    let declarations = src.recorder.declarations();
-    ensure!(
-        registry.roots().len() == declarations.len(),
-        "registry has {} units, the export has {}",
-        registry.roots().len(),
-        declarations.len()
-    );
-    for (i, (root, d)) in registry.roots().iter().zip(declarations).enumerate() {
-        let names = members(d).into_iter().map(|c| src.recorder.name(c));
-        ensure!(
-            names.eq(root.names.iter().cloned()),
-            "registry unit {i} has other members than the export"
-        );
-    }
-    Ok(())
-}
-
 /// Rows that fit the budget along with their usual share of expressions.
 fn capacity(budget: Budget) -> u64 {
     let (mut low, mut high) = (0, budget.rows);
@@ -629,7 +592,13 @@ pub(super) fn groups(
         let (ranges, tail) = rest.split_at(rest.partition_point(|g| g[0] < end));
         rest = tail;
         let overlap = Overlap::read(registry, start..end)?;
-        if let Some(groups) = regroup_partition(overlap, units, base, budget, ranges, start) {
+        // Nothing is known about a unit that was not recorded.
+        let present = units
+            .iter()
+            .zip(&registry.roots()[start..end])
+            .map(|(unit, root)| root.rows == 0 || unit.cores.iter().all(|c| base.contains(c)))
+            .collect();
+        if let Some(groups) = regroup_partition(overlap, units, present, budget, ranges, start) {
             changed = true;
             for group in groups {
                 let global = group.into_iter().map(|i| start + i).collect();
@@ -646,15 +615,11 @@ pub(super) fn groups(
 fn regroup_partition(
     overlap: Overlap,
     units: &[Unit],
-    base: &HashSet<Words>,
+    present: Vec<bool>,
     budget: Budget,
     ranges: &[Vec<usize>],
     start: usize,
 ) -> Option<Vec<Vec<usize>>> {
-    let present: Vec<_> = units
-        .iter()
-        .map(|unit| unit.cores.iter().all(|core| base.contains(core)))
-        .collect();
     let capacity = capacity(budget);
     let limit = capacity * FILL / 100;
     let proposed = ranges.iter().map(|range| {

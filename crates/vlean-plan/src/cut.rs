@@ -834,7 +834,7 @@ mod tests {
     fn the_verifier_limits_force_a_cut() -> Result<()> {
         let path =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        let cert = Source::new(&path)?.emit(&[2], 100_000)?;
+        let cert = Source::recorded(&path)?.assemble(&[2], Some(100_000))?;
         let budget = Budget {
             rows: cert.rules.len() as u64,
             memory_mib: u64::MAX,
@@ -873,7 +873,7 @@ mod tests {
     fn a_cut_refusal_names_the_exceeded_limit() -> Result<()> {
         let path =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        let cert = Source::new(&path)?.emit(&[2], 100_000)?;
+        let cert = Source::recorded(&path)?.assemble(&[2], Some(100_000))?;
         let budget = Budget {
             rows: 100_000,
             memory_mib: u64::MAX,
@@ -904,7 +904,7 @@ mod tests {
     fn owned_and_retained_witnesses_have_identical_costs() -> Result<()> {
         let input = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/lean/PhaseBase.ndjson");
-        let cert = Source::new(&input)?.emit(&[0], 256)?;
+        let cert = Source::recorded(&input)?.assemble(&[0], Some(256))?;
         let costs = KernelCosts::new();
         let measured = costs.measure(&cert)?;
         assert!(measured.max_air_height >= 1 << 16, "the range table");
@@ -916,7 +916,7 @@ mod tests {
     fn releasing_unreachable_rows_preserves_cut_bytes() -> Result<()> {
         let path =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        let cert = Source::new(&path)?.emit(&[2], 100_000)?;
+        let cert = Source::recorded(&path)?.assemble(&[2], Some(100_000))?;
         let checked = vlean_refcheck::check(&cert)?;
         let budget = Budget {
             rows: 12,
@@ -968,11 +968,11 @@ mod tests {
     fn cut_recorded_phase_a_derivations() -> Result<()> {
         let path =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        let mut s = Source::new(&path)?;
+        let s = Source::recorded(&path)?;
         let costs = KernelCosts::new();
         let engine = vlean_circuit::Engine::new(app_params_with_100_bits_security(24));
         for (i, rows) in [(0, 1), (2, 12), (5, 12), (6, 4)] {
-            let c = s.emit(&[i], 100_000)?;
+            let c = s.assemble(&[i], Some(100_000))?;
             let pieces = split(
                 &c,
                 Budget {
@@ -997,7 +997,7 @@ mod tests {
                 );
             }
         }
-        let c = s.emit(&[0], 100)?;
+        let c = s.assemble(&[0], Some(100))?;
         let error = split(
             &c,
             Budget {
@@ -1218,13 +1218,13 @@ mod boundary_tests {
             ("EtaDomain.ndjson", usize::MAX, "red-app"),
             ("QuotientCases.ndjson", 3, "quot"),
         ] {
-            let mut src = Source::new(&dir.join(file))?;
+            let src = Source::recorded(&dir.join(file))?;
             let i = if i == usize::MAX {
                 src.unit_count() - 1
             } else {
                 i
             };
-            let c = src.emit(&[i], 100_000)?;
+            let c = src.assemble(&[i], Some(100_000))?;
             let graph = dependencies::replay(&c)?;
             let admitted = c
                 .rules
@@ -1326,7 +1326,7 @@ mod cycle {
     fn mutually_assumed_judgments_have_no_first_link() -> Result<()> {
         let path =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        let mut c = Source::new(&path)?.emit(&[0], 100)?;
+        let mut c = Source::recorded(&path)?.assemble(&[0], Some(100))?;
         let row = c.rules.iter().find(|r| r.rule == "check-sort").unwrap();
         let [Field::Integer(a), Field::Integer(b)] =
             [row.fields["e"].clone(), row.fields["T"].clone()]
@@ -1395,7 +1395,6 @@ mod cycle {
                 rows: 1,
                 estimate_mib: 1800,
                 kernel_shape: None,
-                extended_recording: false,
             };
             let err = crate::assemble(
                 Budget {

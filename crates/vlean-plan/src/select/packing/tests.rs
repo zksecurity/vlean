@@ -1,7 +1,11 @@
+use super::super::{batches, core, graph, units, BudgetLimit, Source};
 use super::*;
 use crate::{plan_selected, Coverage, Mode, Plan, Selection};
-use std::{fs, path::PathBuf};
-use vlean_record::Recorder;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+use vlean_record::{assemble::assemble, Recorder};
 
 struct Scratch(PathBuf);
 
@@ -240,7 +244,7 @@ fn isolation_splits_only_the_group_of_the_unit() {
 }
 
 #[test]
-fn a_registry_changes_batches_but_not_what_is_checked() -> Result<()> {
+fn overlap_changes_batches_but_not_what_is_checked() -> Result<()> {
     let tmp = Scratch::new("plan")?;
     let input = fixture("VectorAttach.ndjson");
     let one = tmp.registry(&input, "one.vreg", 1)?;
@@ -259,12 +263,20 @@ fn a_registry_changes_batches_but_not_what_is_checked() -> Result<()> {
             },
         )
     };
-    let plain = with(None)?;
+    // The planner records the same graph itself.
     let packed = with(Some(&one))?;
-    assert_eq!(
-        serde_json::to_vec(&packed)?,
-        serde_json::to_vec(&with(Some(&many))?)?
-    );
+    for other in [Some(&*many), None] {
+        assert_eq!(
+            serde_json::to_vec(&packed)?,
+            serde_json::to_vec(&with(other)?)?
+        );
+    }
+    let all = units(&Source::new(&input)?, &Coverage::default())?;
+    let ranges = Selection {
+        proposal: Some(batches::ranges(&all, budget, &Selection::default())),
+        ..Default::default()
+    };
+    let plain = planned(&input, budget, &ranges)?;
     let rows = |plan: &Plan| plan.batches.iter().map(|b| b.rows).sum::<u64>();
     assert!(
         rows(&packed) < rows(&plain),
@@ -278,25 +290,23 @@ fn a_registry_changes_batches_but_not_what_is_checked() -> Result<()> {
 
     // Reassemble each batch and compare the public exports with an
     // independent recording. The sets of intermediate rows can differ.
-    let mut graph = Registry::open(&one, DIRECTORY_LIMIT)?;
-    let mut src = Source::new(&input)?;
+    let graph = Registry::open(&one, graph::DIRECTORY_LIMIT)?;
+    let src = Source::new(&input)?;
+    let mut recorder = Recorder::load(fs::File::open(&input)?)?.0;
     let mut available = HashSet::new();
     for (i, batch) in packed.batches.iter().enumerate() {
         assert!(batch.rows <= budget.rows);
         budget.check_shape(batch.kernel_shape.unwrap())?;
-        let cert =
-            super::super::lower::assemble(&mut graph, &batch.indices, Some(budget.rows as usize))?;
-        let native = src.emit(&batch.indices, u64::MAX)?;
+        let cert = assemble(&graph, &batch.indices, Some(budget.rows as usize))?;
+        let native = super::super::on_planner_stack(|| Ok(recorder.emit(&batch.indices)?))?;
         let expected = vlean_refcheck::check(&native)?;
         let checked = vlean_refcheck::check(&cert)?;
         assert_eq!(cert.rules.len() as u64, batch.rows);
-        let imports: Vec<_> = checked.imports.iter().map(super::super::core).collect();
+        let imports: Vec<_> = checked.imports.iter().map(core).collect();
         assert!(imports.iter().all(|core| available.contains(core)));
         assert!(imports.iter().eq(batch.imports.iter().map(|i| &i.core)));
-        let exports = checked.exports.iter().map(super::super::core);
-        assert!(exports
-            .clone()
-            .eq(expected.exports.iter().map(super::super::core)));
+        let exports = checked.exports.iter().map(core);
+        assert!(exports.clone().eq(expected.exports.iter().map(core)));
         src.check_planned_exports(&packed, i)?;
         src.check_exports(&batch.indices, exports.clone())?;
         available.extend(exports);
@@ -395,28 +405,27 @@ fn shared_nodes_are_instantiated_once_and_imports_become_local() -> Result<()> {
     let tmp = Scratch::new("relocate")?;
     let input = fixture("PhaseA.ndjson");
     let path = tmp.registry(&input, "phase.vreg", 2)?;
-    let mut graph = Registry::open(&path, DIRECTORY_LIMIT)?;
+    let mut graph = Registry::open(&path, graph::DIRECTORY_LIMIT)?;
     let all: Vec<_> = (0..graph.roots().len()).collect();
     let mut expected = Vec::new();
     let mut imports = 0;
     for &i in &all {
         let term = graph.read(i, TERM_LIMIT)?;
         let checked = vlean_refcheck::check(&term.certificate)?;
-        expected.extend(checked.exports.iter().map(super::super::core));
+        expected.extend(checked.exports.iter().map(core));
         imports += checked.imports.len();
     }
     assert!(imports > 0);
     let count = graph.stats().unique_nodes;
     assert!(count < graph.stats().occurrences);
-    let mut src = Source::new(&input)?;
-    src.registry = Some(graph);
-    let error = src.emit(&all, count - 1).unwrap_err();
-    assert!(error.is::<super::super::BudgetLimit>(), "{error:#}");
-    let cert = src.emit(&all, count)?;
+    let src = Source::recorded(&input)?;
+    let error = src.assemble(&all, Some(count - 1)).unwrap_err();
+    assert!(error.is::<BudgetLimit>(), "{error:#}");
+    let cert = src.assemble(&all, Some(count))?;
     assert_eq!(cert.rules.len() as u64, count);
     let checked = vlean_refcheck::check(&cert)?;
     assert!(checked.imports.is_empty());
-    assert!(checked.exports.iter().map(super::super::core).eq(expected));
+    assert!(checked.exports.iter().map(core).eq(expected));
     Ok(())
 }
 
@@ -426,14 +435,13 @@ fn nested_admission_intervals_survive_joint_lowering() -> Result<()> {
     let input = fixture("NestedAdmission.ndjson");
     let path = tmp.registry(&input, "nested.vreg", 2)?;
     let mut src = Source::new(&input)?;
-    let graph = open(&path, None, &src)?;
-    let all: Vec<_> = (0..graph.roots().len()).collect();
-    src.registry = Some(graph);
-    let joint = src.emit(&all, u64::MAX)?;
+    src.graph = Some(graph::Graph::open(&path, None, &src)?);
+    let all: Vec<_> = (0..src.unit_count()).collect();
+    let joint = src.assemble(&all, None)?;
     assert!(joint.rules.iter().any(|row| row.rule == "np-seal-adm"));
     let checked = vlean_refcheck::check(&joint)?;
     assert!(checked.imports.is_empty());
-    src.check_exports(&all, checked.exports.iter().map(super::super::core))?;
+    src.check_exports(&all, checked.exports.iter().map(core))?;
     Ok(())
 }
 
@@ -489,7 +497,7 @@ fn proposals_and_refills_stay_in_one_partition() -> Result<()> {
     let (recorder, _) = Recorder::load(fs::File::open(&input)?)?;
     let stats = recorder.export_partitioned(&path, 2, 2, u64::MAX)?;
     assert!(stats.units > 2);
-    let mut graph = Registry::open(&path, DIRECTORY_LIMIT)?;
+    let graph = Registry::open(&path, graph::DIRECTORY_LIMIT)?;
     let budget = Budget {
         rows: 100_000,
         memory_mib: 4096,
@@ -517,11 +525,11 @@ fn proposals_and_refills_stay_in_one_partition() -> Result<()> {
         assert!(plan.batches.len() >= 2);
         for batch in &plan.batches {
             assert!(graph.same_partition(&batch.indices));
-            let cert = super::super::lower::assemble(&mut graph, &batch.indices, None)?;
+            let cert = assemble(&graph, &batch.indices, None)?;
             vlean_refcheck::check(&cert)?;
         }
     }
-    let err = super::super::lower::assemble(&mut graph, &[0, 2], None).unwrap_err();
+    let err = assemble(&graph, &[0, 2], None).unwrap_err();
     assert!(err.to_string().contains("across recording partitions"));
     Ok(())
 }

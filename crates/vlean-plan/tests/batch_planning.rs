@@ -116,26 +116,6 @@ fn spooled_cut_archives_match_in_memory_plan() -> Result<()> {
     Ok(())
 }
 
-fn probe_escalation_preserves_plan_bytes() -> Result<()> {
-    let tmp = TempDir::new()?;
-    let baseline = tmp.0.join("baseline");
-    let retry = tmp.0.join("retry");
-    let flags = ["--strict", "--rows", "12"];
-    let direct = plan(&baseline, &flags)?;
-    assert_eq!(stats(&direct.stderr)?["rerecordings"], 0);
-    let output = planner_output(
-        planner(&retry)
-            .args(flags)
-            .env("VLEAN_PLAN_TEST_PROBE_ROWS", "1"),
-    )?;
-    let stderr = std::str::from_utf8(&output.stderr)?;
-    ensure!(output.status.success(), "{stderr}");
-    let retries = stderr.matches(" again without a row limit\n").count();
-    assert!(retries > 0);
-    assert_eq!(stats(&output.stderr)?["rerecordings"], retries);
-    assert_same_plan(&retry, &baseline)
-}
-
 fn explicit_record_limit_still_allows_packing() -> Result<()> {
     let tmp = TempDir::new()?;
     let run = tmp.0.join("packed");
@@ -335,7 +315,9 @@ fn refills_are_reproducible() -> Result<()> {
     let plan = || -> Result<(Vec<u8>, Vec<Vec<u8>>)> {
         let output = planner_output(
             planner_for(&input, &run)
-                .args(["--strict", "--rows", "4096", "--coverage"])
+                // With this limit units start out on their own.
+                .args(["--strict", "--rows", "4096", "--record-rows", "4096"])
+                .arg("--coverage")
                 .arg(&coverage),
         )?;
         ensure!(
@@ -1140,11 +1122,6 @@ fn main() -> std::process::ExitCode {
         (
             stringify!(spooled_cut_archives_match_in_memory_plan),
             spooled_cut_archives_match_in_memory_plan,
-            true,
-        ),
-        (
-            stringify!(probe_escalation_preserves_plan_bytes),
-            probe_escalation_preserves_plan_bytes,
             true,
         ),
         (

@@ -353,10 +353,10 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path) -> Result<bool
     let cert = if let Some(piece) = &job.piece {
         piece.source.certificate(run)?
     } else {
-        src.restore_registry(run)?;
-        src.emit_recording(
+        src.restore_graph(run)?;
+        src.assemble(
             &job.indices,
-            (job.indices.len() != 1).then(|| job.budget.batch_recording_limit(job.indices.len())),
+            (job.indices.len() != 1).then(|| job.budget.recording_limit()),
         )?
     };
     check_cert(job, &cert)?;
@@ -660,7 +660,7 @@ mod cut_plan {
     #[test]
     fn kernel_trace_rejection_and_memory_preflight_are_distinct() -> Result<()> {
         let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
-        let cert = Source::new(&input)?.emit(&[0], 256)?;
+        let cert = Source::recorded(&input)?.assemble(&[0], Some(256))?;
         let k = vlean_circuit::KernelCircuit::new();
         let (_, vk) = k.keygen(&Engine::new(app_params_with_100_bits_security(24)));
         let budget = Budget {
