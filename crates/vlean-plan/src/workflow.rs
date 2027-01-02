@@ -67,8 +67,9 @@ impl RegistryBinding {
     fn new(path: &Path) -> Result<Self> {
         // Check the graph even when a cached plan needs no certificates rebuilt.
         let path = path.canonicalize()?;
-        let graph = vlean_dag::Library::from_file(wire::open_input(&path)?, graph::DIRECTORY_LIMIT)
-            .wrap_err_with(|| format!("open registry {}", path.display()))?;
+        let graph =
+            vlean_record::dag::Library::from_file(wire::open_input(&path)?, graph::DIRECTORY_LIMIT)
+                .wrap_err_with(|| format!("open registry {}", path.display()))?;
         Ok(Self {
             path,
             sha256: graph.checksum(),
@@ -377,7 +378,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             Record::Empty {},
         ])?,
     };
-    let (file, standalone) = vlean_dag::export_reader(wire::open_input(input)?)
+    let (file, standalone) = vlean_record::dag::export_reader(wire::open_input(input)?)
         .wrap_err_with(|| format!("read {}", input.display()))?;
     ensure!(
         !standalone || registry.is_none(),
@@ -466,7 +467,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     let snapshot = work.join("export.ndjson");
     if checksum(&snapshot).ok().as_ref() != Some(&binding.export) {
         pipeline::publish(&snapshot, |w| {
-            let (mut bytes, _) = vlean_dag::export_reader(source.file.into_inner())?;
+            let (mut bytes, _) = vlean_record::dag::export_reader(source.file.into_inner())?;
             io::copy(&mut bytes, w)?;
             Ok(())
         })?;

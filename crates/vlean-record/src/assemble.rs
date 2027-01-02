@@ -18,21 +18,15 @@ use crate::Registry;
 use decode::{Decoder, Templates};
 use eyre::{ensure, eyre, OptionExt, Result, WrapErr};
 use pool::ordered;
-use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use scan::{Scan, Scanner};
-use std::{
-    fmt,
-    sync::{Mutex, PoisonError},
-    thread,
-};
+use std::{fmt, thread};
 pub use table::{Records, ShapeIndex, Tables};
 use vlean_cert::{
-    width::INTEGER_LIMIT, ArrayNode, AxiomSet, Certificate, ExprNode, Expression, ExpressionArray,
-    Fields, Id, Import, Level, LevelArray, LevelNode, Row, RuleInstance, Slot, SlotRole, Store,
-    Stores,
+    width::INTEGER_LIMIT, Certificate, Id, Import, Row, RuleInstance, Slot, SlotRole, Store, Stores,
 };
 use vlean_dag::{Dag, Kind};
+use vlean_import::parallel;
 
 /// Encoded bytes that one unit may read.
 const UNIT_LIMIT: u64 = 4 << 30;
@@ -208,22 +202,22 @@ impl Numbering {
             Kind::Slot,
             Kind::AxiomSet,
         ];
-        let objects = || {
-            let ids = kinds.into_par_iter().map(|kind| {
-                let mut ids = Ids::new(dag, kind)?;
-                let mut starts = Vec::with_capacity(scans.len());
-                for unit in scans {
-                    starts.push(ids.objects.len());
-                    let objects = &unit.objects[kind as usize];
-                    objects.iter().for_each(|&object| ids.assign(object));
-                }
-                Ok((ids, starts))
-            });
-            ids.collect::<Result<Vec<_>>>()
-        };
-        let (objects, rules) = rayon::join(objects, || Rules::new(dag, scans, bases));
-        let (ids, objects): (Vec<_>, Vec<_>) = objects?.into_iter().unzip();
-        let rules = rules?;
+        let objects = parallel::each(kinds.to_vec(), |kind| {
+            let mut ids = Ids::new(dag, kind)?;
+            let mut starts = Vec::with_capacity(scans.len());
+            for unit in scans {
+                starts.push(ids.objects.len());
+                let objects = &unit.objects[kind as usize];
+                objects.iter().for_each(|&object| ids.assign(object));
+            }
+            Ok((ids, starts))
+        });
+        let (ids, objects): (Vec<_>, Vec<_>) = objects
+            .into_iter()
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .unzip();
+        let rules = Rules::new(dag, scans, bases)?;
         let units = bases.iter().zip(rules.starts).enumerate();
         let units = units.map(|(i, (&base, rules))| Unit {
             objects: std::array::from_fn(|kind| objects[kind][i]),
@@ -363,50 +357,45 @@ pub struct Batch<'a> {
 }
 
 impl Batch<'_> {
-    /// Decode `count` items in parallel. `unit` is the position of an item's unit, for errors, of
-    /// which the first is returned. `empty` fills the place of an item with an error.
+    /// Decode chunks in parallel, reporting the first error in certificate order.
     fn decode<T: Send>(
         &self,
         count: usize,
         unit: impl Fn(usize) -> usize + Sync,
-        empty: impl Fn() -> T + Sync,
         decode: impl Fn(&mut Decoder<'_>, usize) -> Result<T> + Sync,
     ) -> Result<Vec<T>> {
-        let failed: Mutex<Option<(usize, eyre::Report)>> = Mutex::new(None);
-        let mut out = Vec::new();
-        (0..count)
-            .into_par_iter()
-            .with_min_len(CHUNK)
-            .map_init(
-                || self.dag.reader(),
-                |reader, i| {
-                    let mut decoder = Decoder {
-                        reader,
-                        tables: self.tables,
-                        numbering: self.numbering,
-                    };
+        let chunk = |reader: &mut vlean_dag::Reader, part: usize| {
+            let mut decoder = Decoder {
+                reader,
+                tables: self.tables,
+                numbering: self.numbering,
+            };
+            let first = part * CHUNK;
+            (first..count.min(first + CHUNK))
+                .map(|i| {
                     decoder.reader.set_budget(UNIT_LIMIT);
-                    decode(&mut decoder, i).unwrap_or_else(|error| {
-                        let mut failed = failed.lock().unwrap_or_else(PoisonError::into_inner);
-                        if failed.as_ref().is_none_or(|(first, _)| i < *first) {
-                            *failed = Some((i, error));
-                        }
-                        empty()
-                    })
-                },
-            )
-            // In place, unlike a collection of results.
-            .collect_into_vec(&mut out);
-        match failed.into_inner().unwrap_or_else(PoisonError::into_inner) {
-            Some((i, error)) => Err(error.wrap_err(context(self.units[unit(i)]))),
-            None => Ok(out),
+                    decode(&mut decoder, i).wrap_err_with(|| context(self.units[unit(i)]))
+                })
+                .collect::<Result<Vec<_>>>()
+        };
+        if count <= CHUNK {
+            return chunk(&mut self.dag.reader(), 0);
         }
+        let parts = count.div_ceil(CHUNK);
+        let mut readers = (0..workers().min(parts))
+            .map(|_| self.dag.reader())
+            .collect::<Vec<_>>();
+        let mut out = Vec::with_capacity(count);
+        ordered(&mut readers, parts, chunk, |rows| {
+            out.extend(rows);
+            Ok(())
+        })?;
+        Ok(out)
     }
 
-    fn objects<T: Send + Clone + Sync>(
+    fn objects<T: Send>(
         &self,
         kind: Kind,
-        empty: T,
         decode: impl Fn(&mut Decoder<'_>, u64) -> Result<T> + Sync,
     ) -> Result<Store<T>> {
         let objects = self.numbering.objects(kind);
@@ -419,67 +408,26 @@ impl Batch<'_> {
             tag: 0,
             node,
         };
-        let rows = self.decode(
-            objects.len(),
-            unit,
-            || row(0, empty.clone()),
-            |decoder, i| Ok(row(i, decode(decoder, objects[i])?)),
-        )?;
+        let rows = self.decode(objects.len(), unit, |decoder, i| {
+            Ok(row(i, decode(decoder, objects[i])?))
+        })?;
         Ok(Store { providers: 1, rows })
     }
 
     pub fn stores(&self) -> Result<Stores> {
         let sets = Kind::AxiomSet as usize;
-        let array = || ArrayNode::Nil;
         Ok(Stores {
             axiom_sets: self.decode(
                 self.numbering.ids[sets].objects.len(),
                 |i| self.numbering.unit_of(i, |unit| unit.objects[sets]),
-                || AxiomSet {
-                    id: 0,
-                    digest: [0; 8],
-                    addresses: None,
-                },
                 |decoder, i| decoder.axiom_set(i as Id),
             )?,
-            levels: self.objects(
-                Kind::Level,
-                Level {
-                    node: LevelNode::Zero,
-                    lpb: 0,
-                },
-                |decoder, id| decoder.level(id),
-            )?,
-            level_arrays: self.objects(
-                Kind::LevelArray,
-                LevelArray {
-                    node: array(),
-                    len: 0,
-                    lpb: 0,
-                },
-                |decoder, id| decoder.level_array(id),
-            )?,
-            expressions: self.objects(
-                Kind::Expression,
-                Expression {
-                    node: ExprNode::Bvar { index: 0 },
-                    lbr: 0,
-                    fvb: 0,
-                    lpb: 0,
-                    ax: 0,
-                },
-                |decoder, id| decoder.expression(id),
-            )?,
-            expression_arrays: self.objects(
-                Kind::ExpressionArray,
-                ExpressionArray {
-                    node: array(),
-                    len: 0,
-                    lbr: 0,
-                    fvb: 0,
-                },
-                |decoder, id| decoder.expression_array(id),
-            )?,
+            levels: self.objects(Kind::Level, |decoder, id| decoder.level(id))?,
+            level_arrays: self.objects(Kind::LevelArray, |decoder, id| decoder.level_array(id))?,
+            expressions: self.objects(Kind::Expression, |decoder, id| decoder.expression(id))?,
+            expression_arrays: self.objects(Kind::ExpressionArray, |decoder, id| {
+                decoder.expression_array(id)
+            })?,
         })
     }
 
@@ -492,12 +440,7 @@ impl Batch<'_> {
     ) -> Result<Vec<RuleInstance>> {
         let templates = &Templates::new(self.dag);
         let unit = |i| self.numbering.unit_of(place(i), |unit| unit.rules);
-        let empty = || RuleInstance {
-            rule: String::new(),
-            fields: Fields::default(),
-            rank: None,
-        };
-        self.decode(count, unit, empty, |decoder, i| {
+        self.decode(count, unit, |decoder, i| {
             let base = self.numbering.units[unit(i)].base;
             decoder.rule(self.numbering.rules[place(i)], base, templates, slots)
         })
@@ -560,8 +503,6 @@ pub fn number(
             .add(&mut decoder, unit, base)
             .wrap_err_with(|| context(units[i]))?;
     }
-    // Each one is several large allocations.
-    scans.into_par_iter().for_each(drop);
     Ok((numbering, boundary))
 }
 

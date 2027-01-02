@@ -1105,7 +1105,7 @@ fn plan_from_one_recording() -> Result<()> {
         let raw = root.join("crates/vlean-dag/tests/data/PhaseA-3.vreg");
         let recording = dir.join("phase.vreg");
         let export = fs::read(&input)?;
-        vlean_dag::write_standalone(&recording, &export, fs::File::open(&raw)?)?;
+        vlean_record::dag::write_standalone(&recording, &export, fs::File::open(&raw)?)?;
         let plan = invoke(&dir, &["plan", "phase.vreg", "--json"], 0)?;
         let paired = invoke(
             &dir,

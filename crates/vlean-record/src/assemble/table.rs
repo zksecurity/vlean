@@ -1,11 +1,11 @@
 //! Tables of a partition in memory, for reading many records in any order.
 use eyre::{ensure, eyre, OptionExt, Result};
-use rayon::prelude::*;
 use std::{
     ops::Range,
     sync::{Arc, Mutex, OnceLock, Weak},
 };
 use vlean_dag::{Dag, Data, ExpressionTag, Table, TableId};
+use vlean_import::parallel;
 
 /// Records that are read from the file at a time.
 const PIECE: u64 = 1 << 18;
@@ -20,7 +20,6 @@ impl Records {
     fn load(dag: &Dag, id: TableId) -> Result<Self> {
         let count = dag.table(id).count;
         let pieces = (0..count.div_ceil(PIECE))
-            .into_par_iter()
             .map(|i| dag.load(id, i * PIECE..count.min((i + 1) * PIECE)))
             .collect::<Result<_>>()?;
         Ok(Self { pieces, count })
@@ -139,10 +138,11 @@ impl Tables {
 
     fn load(dag: &Dag) -> Result<Self> {
         let fixed = |table: Table| Records::load(dag, table.into());
-        let rows = (0..dag.shapes().len())
-            .into_par_iter()
-            .map(|shape| Records::load(dag, TableId::Rows(shape)))
-            .collect::<Result<_>>()?;
+        let rows = parallel::each((0..dag.shapes().len()).collect(), |shape| {
+            Records::load(dag, TableId::Rows(shape))
+        })
+        .into_iter()
+        .collect::<Result<_>>()?;
         Ok(Self {
             shapes: ShapeIndex::new(dag.shapes()),
             nodes: fixed(Table::Nodes)?,

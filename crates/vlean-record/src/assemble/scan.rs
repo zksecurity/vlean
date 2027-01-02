@@ -1,12 +1,8 @@
 //! Check that a unit is dense, closed and ordered, without decoding it.
-use super::{table::Tables, Rank, CHUNK, UNIT_LIMIT};
+use super::{table::Tables, Rank, UNIT_LIMIT};
 use eyre::{ensure, OptionExt, Result};
-use rayon::prelude::*;
 use vlean_cert::{Id, Row};
 use vlean_dag::{Dag, ExpressionTag, Kind, LevelTag, Origin, Reader, StoreKind, Table};
-
-/// More rows than this are checked by several threads.
-const LARGE: usize = 2 * CHUNK;
 
 /// One unit by partition IDs.
 pub struct Scan {
@@ -229,12 +225,7 @@ impl<'a> Scanner<'a> {
         }
         let (members, tables, relative) = (&self.members, self.tables, &self.relative);
         let check = |&node: &u64| members.check_node(dag, tables, relative, node);
-        let ranks: Vec<_> = if nodes.len() <= LARGE {
-            nodes.iter().map(check).collect::<Result<_>>()?
-        } else {
-            let ranks = nodes.par_iter().with_min_len(CHUNK).map(check);
-            ranks.collect::<Result<_>>()?
-        };
+        let ranks = nodes.iter().map(check).collect::<Result<Vec<_>>>()?;
         let last = ranks.iter().filter_map(|rank| rank.stored()).max();
         Ok((ranks, last.unwrap_or(0)))
     }

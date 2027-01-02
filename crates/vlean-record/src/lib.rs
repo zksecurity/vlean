@@ -11,6 +11,7 @@ pub mod registry;
 pub use registry::Registry;
 use sha2::Digest;
 use vlean_cert::Certificate;
+pub use vlean_dag as dag;
 use vlean_import::Import;
 use vlean_trace::{
     certificate::{self, BatchEmissionFailure, Boundary, DerivationCache},
