@@ -1,6 +1,3 @@
-//! The emitted rows of a real certificate store every term once: two structurally equal terms
-//! (levels, expressions, arrays, expanded to their leaves) never have two ids.
-
 use std::collections::HashMap;
 
 use vlean_cert::{self as c, ArrayNode, ExprNode, LevelNode};
@@ -11,6 +8,30 @@ use crate::env::{load, ConstKind, Declaration};
 use crate::nested_public::{produce, Produced};
 
 const NESTED_ADMISSION: &[u8] = include_bytes!("../../../../../tests/lean/NestedAdmission.ndjson");
+
+#[test]
+fn emitters_follow_the_schema_order() {
+    assert_eq!(
+        super::FAMILIES.map(|family| family.name),
+        vlean_cert::schema::NESTED_PUBLIC_FAMILIES
+    );
+}
+
+#[test]
+fn header_fields_follow_the_bus_contract() {
+    let contract = include_str!("../../../../vlean-circuit/src/rule/nested_public/contract.tsv");
+    let fields = contract
+        .lines()
+        .find(|line| line.starts_with("header\tNpHdr\t"))
+        .unwrap()
+        .split('\t')
+        .nth(3)
+        .unwrap();
+    let mut names = fields.split_whitespace();
+    assert_eq!(names.next(), Some("K"));
+    let names = names.map(|field| field.split_once(':').unwrap().0.to_ascii_lowercase());
+    assert_eq!(names.collect::<Vec<_>>(), super::header::HDR);
+}
 
 fn produced(block: &str) -> Produced {
     let (mut env, decls) = load(NESTED_ADMISSION).unwrap();
