@@ -29,22 +29,6 @@ set -o pipefail
 zstd -dc library.ndjson.zst | target/release/vlean-record - library.vreg 8
 ```
 
-By default the CLI embeds the exact NDJSON bytes needed for declaration
-openings and publication. It copies the export to a staging file beside the
-output, imports from that copy and appends the graph. The finished recording
-appears at the output path in one step. `--standalone` selects this format
-explicitly.
-
-For an output named `library.vreg`, the staging file is
-`library.vreg.recording-PID`. A killed recorder can leave a partial file
-there. Remove it once the recorder has stopped. If the final hard link fails,
-the error names the completed file so you can move it to a new path.
-
-Use `--bare` to write the graph directly and keep the original export separate.
-This is the format for following live partitions on the GPU. `--units` implies
-`--bare` and cannot be combined with `--standalone`. The library methods
-`Recorder::export` and `Recorder::export_partitioned` continue to write bare graphs.
-
 The import uses the available cores regardless of the worker count. It reads the
 input as a stream and holds a bounded number of undecoded lines. Rows are
 decoded on up to eight threads and validated in input order, so an invalid
@@ -254,28 +238,16 @@ The file and all its metadata are untrusted. Check the input identity and the
 requested statement, including how imports are discharged, before accepting any
 result. Local replay alone does not prove the library.
 
-## Plan and prove from a recording
+## Plan with a registry
 
-Record once and use the same file with either prover.
+On Linux with systemd, use the same registry when planning and proving.
 
 ```sh
-cargo build --release --locked -p vlean-cli -p vlean-record -p vlean-gpu-plan
+cargo build --release --locked -p vlean-cli -p vlean-record
 target/release/vlean-record library.ndjson library.vreg 8
-target/release/vlean plan library.vreg
-target/release/vlean prove library.vreg -o library.vlean
-target/release/vlean-gpu-plan plan --registry library.vreg --output gpu-work
+target/release/vlean plan library.ndjson --registry library.vreg --work-dir library.work
+target/release/vlean prove library.ndjson --registry library.vreg --work-dir library.work -o library.vlean
 ```
-
-For a bare graph, pass `library.ndjson --registry library.vreg` to the CPU
-commands or add `--export library.ndjson` to the GPU planner. See the
-[GPU instructions](../vlean-cuda-worker/README.md) for streaming, proving
-and publication.
-
-With just an NDJSON input, the CPU command first uses this recorder to build
-`planner-graph.vreg` in the work directory. It records only the requested units,
-skipping those supplied by the initial tree. The accompanying `planner-graph.json`
-identifies that request and any recording failures. A unit without a derivation
-has no rows in this private graph. Use a complete recording for other runs.
 
 The planner checks the export's SHA-256 and the ordered members of each unit. It
 builds the certificate of a group from the saved nodes and replays it, so no
@@ -292,8 +264,8 @@ it estimates at least 2% fewer rows and no increase in the number of groups.
 Fewer rows do not always mean fewer padded cells.
 
 An explicit `--record-rows` or a library selection by name or prefix keeps export
-order and still builds certificates from the graph. Splits, retries and repairs
-of ordinary batches use the same graph.
+order and still builds certificates from the graph. Without `--registry` the
+planner keeps export order and records each group.
 
 Different groupings can change the order of the leaves and the final root.
 Use a separate work directory to compare layouts. The plan pins the registry

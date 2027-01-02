@@ -55,22 +55,6 @@ intact when reading the graph. Handle a public import with no local
 in `Imports`. Match the full interface to the exporting declaration before
 discharging the import. Numeric symbol IDs do not link partitions.
 
-### Standalone recordings
-
-By default the `vlean-record` CLI writes a `VLEANEX1` wrapper containing
-the complete export and its library. The
-eight magic bytes are followed by the export length as a little-endian
-`u64`, exactly that many NDJSON bytes, then one unmodified `VLEANDG1` or
-`VLEANPT1` library through EOF. All graph offsets remain graph-relative.
-`Library::open` checks the embedded bytes against the library's input digest
-in addition to the usual graph checks. The library checksum stays the same
-when the wrapper is added. A consumer that expects a particular theorem
-must still check its statement independently.
-
-Use `vlean-record --bare` for `FollowingLibrary`, which reads a partitioned
-library while it grows. Standalone recordings appear at the output path only
-when complete.
-
 ### Compatibility fixture
 
 [`PhaseA-3.vreg`](tests/data/PhaseA-3.vreg) contains the ten admission units
