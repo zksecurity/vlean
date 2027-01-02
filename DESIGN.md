@@ -2667,7 +2667,8 @@ be saved is removed as well. An interrupted planner starts again
 from the export and removes what the interrupted run left behind. A published
 plan resumes without planning. Each ordinary certificate is
 `certificates/<statement-key>.bin` with a `.check` sidecar binding the bytes and
-row count to the run configuration. Cut certificates are addressed by their
+row count to the run configuration. These files can be at most 4 GiB, and a
+larger one is not saved. Cut certificates are addressed by their
 witness SHA-256 in `jobs/`. The certificate cache hard-links those witnesses on
 the same filesystem, with a copy fallback. Repair uses the archived witness.
 

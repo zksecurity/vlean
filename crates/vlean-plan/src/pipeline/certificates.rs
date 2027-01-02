@@ -18,7 +18,8 @@ pub(super) fn key(imports: &h::Digest, exports: &h::Digest) -> String {
         .concat()
 }
 
-pub(super) const CERTIFICATE_LIMIT: u64 = 1 << 30;
+/// The largest certificate file that the prover reads or saves.
+pub(super) const CERTIFICATE_LIMIT: u64 = 4 << 30;
 
 #[derive(Serialize, Deserialize)]
 struct Check {
@@ -275,6 +276,12 @@ struct HashWriter {
 
 impl Write for HashWriter {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if buf.len() as u64 > CERTIFICATE_LIMIT - self.bytes {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "certificate exceeds file size limit",
+            ));
+        }
         let n = self.file.write(buf)?;
         self.sha.update(&buf[..n]);
         self.bytes += n as u64;
@@ -431,6 +438,31 @@ mod tests {
         assert!(cache.stage("later", &cert).is_none());
         assert_eq!(files()?, ["accepted.bin", "accepted.check"]);
         fs::remove_dir_all(&run)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_certificate_over_the_read_limit_is_not_published() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("vlean-oversized-{}", std::process::id()));
+        fs::create_dir(&dir)?;
+        let save = |name: &str, tail: &[u8]| {
+            publish_file(&dir.join(name), |file| {
+                let mut w = HashWriter {
+                    file,
+                    sha: Sha256::new(),
+                    bytes: CERTIFICATE_LIMIT - 3,
+                };
+                Ok(w.write_all(tail)?)
+            })
+        };
+        save("largest", b"abc")?;
+        let error = save("oversized", b"abcd").unwrap_err();
+        assert!(format!("{error:#}").contains("certificate exceeds file size limit"));
+        let files = fs::read_dir(&dir)?
+            .map(|entry| Ok(entry?.file_name()))
+            .collect::<Result<Vec<_>>>()?;
+        assert_eq!(files, ["largest"]);
+        fs::remove_dir_all(&dir)?;
         Ok(())
     }
 
