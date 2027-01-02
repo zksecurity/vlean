@@ -28,6 +28,11 @@ jobs:
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
+      - run: python3 scripts/check-doc-links.py
+      - working-directory: crates/vlean-hash/vectors
+        run: |
+          python3 make_cases.py --check vectors.json
+          python3 check.py vectors.json
       - run: python3 scripts/check-cpu-prover.py
       - run: python3 scripts/check-gpu-dependencies.py
       - run: python3 scripts/test-prove-cuda-shards.py
@@ -38,57 +43,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
-      - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h /
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-fv
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
-      - name: Install Lean 4.36.0
+      - name: Check Lean exports against the pinned toolchain
         run: |
-          elan_dir=$(mktemp -d)
-          elan_archive=elan-x86_64-unknown-linux-gnu.tar.gz
-          curl -fsSL "https://github.com/leanprover/elan/releases/download/v4.4.0/$elan_archive" \
-            -o "$elan_dir/$elan_archive"
-          (
-            cd "$elan_dir"
-            printf '%s  %s\n' 0e8250aa2be86c7af929ade68db617af9edc8b9ccf6eaf5ece228250d0d032e2 "$elan_archive" \
-              | sha256sum --check
-            tar -xzf "$elan_archive"
-            ./elan-init -y --default-toolchain leanprover/lean4:v4.36.0
-          )
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-          # elan downloads toolchains lazily, so fetch it now rather than during the tests.
-          "$HOME/.elan/bin/elan" toolchain install leanprover/lean4:v4.36.0
-          "$HOME/.elan/bin/lake" --version
+          elan default "$(cat fv/lean-toolchain)"
+          cmp fv/lean-toolchain tests/lean/ComparatorFixture/lean-toolchain
+          cmp fv/lean-toolchain examples/riemann-hypothesis/lean-toolchain
+          bash tests/lean/regenerate.sh --check
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace --exclude vlean-link --locked --no-run
-      # Cheap tests only: skip the tests that generate and verify real proofs, including the
-      # vlean-link suite, and those that need a host with more than 10 GiB of memory, including
-      # the vlean-plan integration tests. The proving CLI tests also start systemd scopes, which
-      # the runner user is not authorized to do.
-      - run: >
-          cargo test --workspace --exclude vlean-link --exclude vlean-plan --locked --
-          --skip verify_and_resume_phase_a
-          --skip schedules_prove_the_same_statement
-          --skip streamed_cut_proves_a_rearrange
-          --skip a_full_scope_kernel_retry_does_not_block_the_batch_stream
-          --skip phase_a_claims
-          --skip comparator_challenge
-          --skip planning::
-          --skip closed_init_tree
-          --skip tree_of_toy_proofs
-          --skip honest_full_debug_prove_verify
-          --skip tests::proving::
-          --skip link_pin_must_match_the_kernel_recorded_at_key_generation
-      - run: VLEAN_GPU_PREFETCH=1 cargo test -p vlean-gpu-plan --locked --test stream -- --skip prefetch_preserves_the_sealed_plan
-      - run: >
-          cargo test -p vlean-plan --lib --locked --
-          --skip check_piece_prefixes_and_prunes_among_neighbouring_batches
-          --skip mixed_admissions_verify_with_the_production_kernel
-          --skip failed_candidate_write_leaves_the_plan_usable
-          --skip refill_and_bisection_bound_certificate_files
+      - run: bash scripts/test-ci.sh
 
   # Build independent proof trees concurrently. Only pass Lake outputs within
   # this run so each revision builds its proofs from source.
@@ -124,6 +90,8 @@ jobs:
       - name: Require both proof builds
         run: test "${{ needs.prebuild.result }}" = success
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: ./.github/actions/setup-fv
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
@@ -138,5 +106,6 @@ jobs:
           for group in admission witnesses; do
             tar --zstd --skip-old-files -xf "$RUNNER_TEMP/proofs/$group.tar.zst" -C fv/.lake/build
           done
-      # Lake rechecks the traces and builds all remaining targets before the axiom checks.
       - run: python3 fv/verify.py --quick
+      - run: python3 -I scripts/check-citations.py --strict --con-leche fv/.lake/packages/con-leche
+      - run: bash crates/vlean-conleche/tests/lean/regen.sh

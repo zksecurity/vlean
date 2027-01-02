@@ -1,7 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-export ELAN_TOOLCHAIN=leanprover/lean4:v4.36.0
+ELAN_TOOLCHAIN=$(cat fv/lean-toolchain)
+export ELAN_TOOLCHAIN
+if [[ "$#" == 1 && "$1" == --check ]]; then
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    mkdir -p "$tmp/tests/lean" "$tmp/expected"
+    cp tests/lean/*.lean "$tmp/tests/lean/"
+    cp tests/lean/*.ndjson tests/lean/*.out "$tmp/expected/"
+    cd "$tmp"
+elif [[ "$#" != 0 ]]; then
+    echo "usage: $0 [--check]" >&2
+    exit 2
+fi
 export LEAN_PATH="$PWD/tests/lean${LEAN_PATH:+:$LEAN_PATH}"
 exporter="${VLEAN_EXPORTER:-$(lean --print-prefix)/bin/leanexport}"
 lean tests/lean/PhaseA.lean -o tests/lean/PhaseA.olean
@@ -76,3 +88,7 @@ lean tests/lean/NatGuardVerify.lean -o tests/lean/NatGuardVerify.olean
 "$exporter" NatGuardVerify -- verPowDecl verUnitApp verUgDecl verUnitDelta verFgDecl verEtaDelta verKReduces verLet verLamA verLamB verLam verPrefixCtl verPrefixL verPrefixR verPrefix verUnitDeltaOpaque > tests/lean/NatGuardVerify.ndjson
 lean tests/lean/NatGuardVerifyKernel.lean
 lean tests/lean/RecursorShapesKernel.lean > tests/lean/RecursorShapesKernel.out
+
+if [[ "$#" == 1 ]]; then
+    diff -qr -x '*.lean' -x '*.olean' expected tests/lean
+fi
