@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Reserved.Names
 import Proof.K.Family.Relative.Reads
 import Proof.K.Slot.FamilyIds.Address
@@ -23,7 +24,7 @@ structure MemberSpec (log : Log) (ids : Assignment) (former addr : J0.Digest)
 
 structure Description (log : Log) (ids : Assignment) (bound : J0.Digest)
     (id : Reserved.FamilyIdentity) (addr : J0.Digest) : Prop where
-  former : Absorb log J0.zero [[54,0,0,0,0,0,0,0], bound] addr
+  former : Absorb log J0.zero [address![54,0,0,0], bound] addr
   dims : ∃ root interfaces spec, ∃ u np : F,
     Absorb log J0.zero [[58,0,0,0,0,0,0,0], root, interfaces] bound ∧
     Absorb log J0.zero [[52,u,np,1,0,0,0,0], spec] root ∧
@@ -33,12 +34,12 @@ structure Description (log : Log) (ids : Assignment) (bound : J0.Digest)
   entry : ∃ u np ni nc flag : F, nc.val = id.constructors.length ∧
     MemberSpec log ids addr addr id.levelParams id.former [68,u,np,ni,nc,flag,0,0]
   constructors : ∀ j v, id.constructors[j]? = some v →
-    ∃ a : J0.Digest, Absorb log J0.zero [[54,1,0,ofNat j,0,0,0,0], bound] a ∧
+    ∃ a : J0.Digest, Absorb log J0.zero [address![54,1,0,ofNat j], bound] a ∧
       ∃ header, MemberSpec log ids addr a id.levelParams v header
 
 def described (log : Log) (ids : Assignment) (bound : J0.Digest) : Prop :=
   ∃ id addr, Description log ids bound id addr
 
-def reservedRoots : List Nat := [612, 667, 7029, 2995, 836, 3070]
+def reservedRoots : List Nat := [613, 668, 7030, 2996, 837, 3071]
 
 end VLean.EndToEnd.ReservedNames

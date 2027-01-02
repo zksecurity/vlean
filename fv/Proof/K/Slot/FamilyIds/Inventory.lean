@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Nested.Publication.Inventory
 import Proof.K.Family.Direct.Inventory
 
@@ -262,7 +263,7 @@ def Place.zeros (p : Place) : List Swirl.Expr :=
 def Place.closing (p : Place) : List Interaction :=
   match p.header with
   | some slot => [setupStep (c p.gate) slot (shifted (p.state + 8) (p.state + 16)) (p.state + 24)]
-  | none => [headerCall p.gate [k 54, k p.role, p.member, p.ordinal.expr, k 0, k 0, k 0, k 0] (p.state + 24),
+  | none => [headerCall p.gate addressExpr![k 54, k p.role, p.member, p.ordinal.expr] (p.state + 24),
       need p.gate 2 (digest (p.state + 24) ++ shifted (p.state + 8) (p.state + 16) ++
         (List.range 8).map fun n => c (p.state + 24 + n) *ₑ k (-1) +ₑ c (p.state + 32 + n))]
 

@@ -27,6 +27,10 @@ def Traced (arena : Nat → Vector F 8) (log : J0.Log) (table : Table) : Prop :=
 def headAt (h : Nat) : Option (Nat × Nat) :=
   (SetupData.literals[h]?).map fun v => (v[0].val, v[1].val)
 
+/-- The tag and the first field of a literal declaration header, after the scope words. -/
+def declarationAt (h : Nat) : Option (Nat × Nat) :=
+  (SetupData.literals[h]?).map fun v => (v[0].val, v[5].val)
+
 variable {arena : Nat → Vector F 8} {params : Array F} {log : J0.Log} {table : Table}
 
 theorem head_limbs (replay : ExportCore.SetupReplay arena params log) {h t s : Nat}
@@ -40,8 +44,19 @@ theorem head_limbs (replay : ExportCore.SetupReplay arena params log) {h t s : N
     simp
   · simp
 
+theorem declaration_limbs (replay : ExportCore.SetupReplay arena params log) {h t s : Nat}
+    (head : declarationAt h = some (t, s)) :
+    ((arena h).toList.headD 0).val = t ∧ (((arena h).toList)[5]?.getD 0).val = s := by
+  obtain ⟨v, atLiteral, eq⟩ := Option.map_eq_some_iff.mp head
+  rw [replay.literal h v atLiteral]
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj eq
+  constructor
+  · rw [List.headD_eq_head?_getD, List.head?_eq_getElem?]
+    simp
+  · simp
+
 -- Keep the literal table folded while Lean derives the equations below.
-attribute [local irreducible] headAt
+attribute [local irreducible] headAt declarationAt
 
 def levelAt (table : Table) : Nat → Nat → Option Level
   | 0, _ => none

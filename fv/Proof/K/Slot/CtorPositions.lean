@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Slot.CtorPositions.Row
 import Proof.K.History.Addresses
 import Proof.K.Nested.View.Collections
@@ -69,10 +70,10 @@ theorem Owner.located (slot : Digest → Nat) (owner : Owner log traces events k
   obtain ⟨member, root, _, _, former, ctor⟩ := owner.opened
   refine ⟨member.val, ⟨member.isLt, Nat.succ_pos _, _, rfl, root, ?_⟩,
     ⟨member.isLt, j.isLt, _, rfl, root, ?_⟩⟩
-  · change Absorb log zero [[54, ofNat 0, ofNat member.val, ofNat 0, 0, 0, 0, 0], root] _
+  · change Absorb log zero [address![54, ofNat 0, ofNat member.val, ofNat 0], root] _
     rw [ofNat_val]
     exact former
-  · change Absorb log zero [[54, ofNat 1, ofNat member.val, ofNat j.val, 0, 0, 0, 0], root] _
+  · change Absorb log zero [address![54, ofNat 1, ofNat member.val, ofNat j.val], root] _
     rw [ofNat_val, ofNat_val]
     exact ctor
 

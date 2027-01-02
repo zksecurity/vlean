@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.History.Evidence
 import Proof.EndToEnd.Readback.Recursors.Staged
 
@@ -87,7 +88,7 @@ private theorem ctor_address (batch : Expressions.Batch key params pvs heights t
     (row : Seal.Row key params pvs traces events Family.Seal.ctor j r) :
     ((139, cell r.cur 424 :: rowDigest r 623), (1 : F)) ∈ events ∧
       ∃ bound, Hash log 58 [rowDigest r 431, rowDigest r 623] bound ∧
-        Absorb log zero [[54, 1, cell r.cur 148, cell r.cur 163, 0, 0, 0, 0], bound]
+        Absorb log zero [address![54, 1, cell r.cur 148, cell r.cur 163], bound]
           (Address.read traces (cell r.cur 166)) := by
   have hidden := (Slot.FamilyIds.family_public batch checks.sealed privacy).2 row.active
   have shown := row.active.request (bus := 127) (message := [.cur 166, .cur 429]) (by decide)

@@ -24,12 +24,12 @@ structure Setup (params : Array F) (log : Log) : Prop where
 
 private def AtHeader (i : Nat) (h : EndToEnd.Digest) : Prop :=
   SetupData.literals[i + 1]? = some h ∧ SetupData.steps[i]? = some (0, i + 1) ∧
-  SetupData.roots[i]? = some (459 + i)
+  SetupData.roots[i]? = some (460 + i)
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 1500000 in
 private theorem layout :
-    SetupData.literals.size = 459 ∧ SetupData.literals[0]? = some EndToEnd.zero ∧
+    SetupData.literals.size = 460 ∧ SetupData.literals[0]? = some EndToEnd.zero ∧
     AtHeader 16 #v[57,0,0,0,0,0,0,0] ∧
     AtHeader 19 #v[73,0,0,0,0,0,0,0] ∧
     ∀ k ∈ [1, 2, 3, 4], AtHeader (26 + k) #v[90,ofNat k,0,0,0,0,0,0] := by

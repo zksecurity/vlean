@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Reserved.Records.Decode
 
 /-! Assemble the description of a family from rows of the setup graph.
@@ -81,7 +82,7 @@ structure Entry where
 structure Entry.Checked (table : Table) (bound former : Nat) (items : List Listed) (x : Entry)
     (label : ConLeche.Name) (type : (Nat → Nat) → VLean.Expr) : Prop where
   address : Row table x.address
-    #v[54, x.listed.coords.1, x.listed.coords.2.1, x.listed.coords.2.2, 0, 0, 0, 0] [bound]
+    #address![54, x.listed.coords.1, x.listed.coords.2.1, x.listed.coords.2.2] [bound]
   among : x.listed ∈ items
   info : Row table x.listed.info x.header [x.name, x.type]
   labelled : (x.address, label) ∈ dependencies

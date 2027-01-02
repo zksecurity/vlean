@@ -59,9 +59,9 @@ theorem classify (replay : K.ExportCore.SetupReplay arena params log) (good : ¬
 the nested Lean.Syntax family and a protected pin are in neither class. -/
 
 set_option maxRecDepth 10000 in
-example : Node.pointOk generated 894 = false ∧ Node.memberOk generated 894 = true ∧
-    Node.pointOk generated 996 = true ∧ Node.memberOk generated 996 = false ∧
-    Node.nodeOk generated 9639 = false ∧ Node.nodeOk generated 2398 = false := by
+example : Node.pointOk generated 895 = false ∧ Node.memberOk generated 895 = true ∧
+    Node.pointOk generated 997 = true ∧ Node.memberOk generated 997 = false ∧
+    Node.nodeOk generated 9640 = false ∧ Node.nodeOk generated 2399 = false := by
   unfold generated
   rw [SetupData.steps, Array.toList_flatten, flat]
   decide +kernel

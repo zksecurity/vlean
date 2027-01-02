@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Point.Opening
 import Proof.K.BlockExport.Inventory
 import Proof.K.ExportCore
@@ -18,15 +19,15 @@ private theorem slot_header {arena : Nat → Vector F 8} {params : Array F} {log
     ∃ header : Digest, header.head? = some (54 : F) ∧
       (⟨zero, header, paramDigest params (16 * AddressHeader.slot recursor)⟩ : Call) ∈ log := by
   let slot := AddressHeader.slot recursor
-  let words : Vector F 8 := #v[54, if recursor then 2 else 0, 0, 0, 0, 0, 0, 0]
-  have size : SetupData.literals.size = 459 := by rfl
+  let words : Vector F 8 := #address![54, if recursor then 2 else 0, 0, 0]
+  have size : SetupData.literals.size = 460 := by rfl
   have zeroLit : SetupData.literals[0]? = some (#v[0, 0, 0, 0, 0, 0, 0, 0] : Vector F 8) := by rfl
   have headerLit : SetupData.literals[slot + 1]? = some words := by cases recursor <;> rfl
   have edge : SetupData.steps[slot]? = some (0, slot + 1) := by
     rw [← Array.getElem?_toList, SetupData.steps, Array.toList_flatten]
     cases recursor <;> rfl
-  have root : SetupData.roots[slot]? = some (459 + slot) := by cases recursor <;> rfl
-  have state : paramDigest params (16 * slot) = (arena (459 + slot)).toList := by
+  have root : SetupData.roots[slot]? = some (460 + slot) := by cases recursor <;> rfl
+  have state : paramDigest params (16 * slot) = (arena (460 + slot)).toList := by
     apply List.ext_getElem (by simp [paramDigest])
     intro i hi _
     have bound : i < 8 := by simpa [paramDigest] using hi
@@ -41,7 +42,7 @@ private theorem slot_negative {arena : Nat → Vector F 8} {params : Array F} {l
     cell params (16 * AddressHeader.slot recursor + (2 * i + 1)) =
       -cell params (16 * AddressHeader.slot recursor + 2 * i) := by
   have root : SetupData.roots[AddressHeader.slot recursor]? =
-      some (459 + AddressHeader.slot recursor) := by cases recursor <;> rfl
+      some (460 + AddressHeader.slot recursor) := by cases recursor <;> rfl
   obtain ⟨pos, neg⟩ := replay.root _ _ root ⟨i, hi⟩
   simp only [cell, pos, neg, Option.getD_some]
 
@@ -196,7 +197,6 @@ theorem ProviderRow.block_address_ne_theorem {key : OracleCircuit} {route : Rout
   rw [eq] at memberOpening
   have same := Chain.unique good (memberOpening.chain Chain.start) (addrOpening.chain Chain.start)
   have tags := congrArg (fun blocks : List Digest => blocks.reverse.head?.bind List.head?) same
-  simp [List.reverse_cons, tag, EndToEnd.Encoder.theoremHeader, J0.Encoding.unpack] at tags
-  exact (by decide : (54 : F) ≠ ofNat 50) tags
+  simp [List.reverse_cons, tag, EndToEnd.Encoder.theoremAddressHeader, J0.Encoding.unpack] at tags
 
 end VLean.K.ExportCore

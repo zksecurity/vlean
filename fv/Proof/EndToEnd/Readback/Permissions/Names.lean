@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Permissions.Names.Setup
 import Proof.EndToEnd.Readback.Permissions.Names.Point
 import Proof.EndToEnd.Readback.Reserved.Catalog.Distinct
@@ -99,7 +100,7 @@ private theorem prerequisites_families : ∀ e ∈ prerequisites, ∃ f ∈ fami
 
 /-- A wanted address never opens as a recursor. -/
 theorem Wants.plain (good : ¬J0.Bad log) (functional : J0.Functional log) (w : Wants log d n) :
-    ((K.Expressions.blocks log d).headD []).take 2 ≠ [54, 2] := by
+    ((K.Expressions.blocks log d).headD []).take 6 ≠ address![54, 2] := by
   rcases w with ⟨p, e, _, opened, rfl⟩ | ⟨p, mem, dep⟩
   · obtain ⟨_, run⟩ := opening_iff.mp opened
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, absorb⟩ := run.parts
@@ -165,7 +166,7 @@ theorem Wants.ne_reserved (good : ¬J0.Bad log) (reads : ReservedNames.Readable 
 /-- The form of `ReservedNames.Readable` for the permission names. -/
 theorem readable (good : ¬J0.Bad log) (functional : J0.Functional log) :
     ∀ d n, Wants log d n → addressName log d = n ∧
-      ((K.Expressions.blocks log d).headD []).take 2 ≠ [54, 2] :=
+      ((K.Expressions.blocks log d).headD []).take 6 ≠ address![54, 2] :=
   fun _ _ w => ⟨w.named good, w.plain good functional⟩
 
 /-- An opening of propext supplies its own address and the two families of
@@ -173,7 +174,7 @@ its type, with their constructors under the bound roots of the formers. -/
 theorem propext_wanted (replay : K.ExportCore.SetupReplay arena params log)
     (functional : J0.Functional log) (opened : PermissionOpening log .propext e) :
     Wants log (unpack e) ConLeche.propextName ∧
-    (∃ recursor, Family log (addressPin params 11) (arena 5252).toList recursor) ∧
+    (∃ recursor, Family log (addressPin params 11) (arena 5253).toList recursor) ∧
     ∃ type ctor recursor, Wants log type ConLeche.iffName ∧
       Wants log ctor ConLeche.iffIntroName ∧
       Dependency log .propext (ConLeche.iffName.str "rec") recursor ∧
@@ -203,7 +204,7 @@ recursor of equality. -/
 theorem sound_reserved (replay : K.ExportCore.SetupReplay arena params log)
     (functional : J0.Functional log) (opened : PermissionOpening log .quotSound e) :
     unpack e = addressPin params 31 ∧
-    (∃ recursor, Family log (addressPin params 11) (arena 5252).toList recursor) ∧
+    (∃ recursor, Family log (addressPin params 11) (arena 5253).toList recursor) ∧
     Dependency log .quotSound ConLeche.quotName (addressPin params 27) ∧
     Dependency log .quotSound ConLeche.quotMkName (addressPin params 28) := by
   obtain ⟨r, _, _, _, family⟩ := equality_family replay functional opened (.inr rfl)

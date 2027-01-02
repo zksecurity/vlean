@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Reserved.Catalog
 import Proof.EndToEnd.Readback.Reserved.Names
 import Proof.EndToEnd.Readback.Recursors.Assignment
@@ -16,11 +17,11 @@ open private stem suffix_prefix from Proof.EndToEnd.Readback.Recursors.Assignmen
 abbrev missingName := Reserved.leanSyntaxName.str "missing"
 
 def Missing (arena : Nat → Vector F 8) (log : Log) (d : J0.Digest) : Prop :=
-  Absorb log J0.zero [[54,1,0,0,0,0,0,0],(arena 9638).toList] d
+  Absorb log J0.zero [address![54,1,0,0],(arena 9639).toList] d
 
 def names := dependencies ++ Catalog.extra
 
-def children := (9638, 0, missingName) :: Catalog.children
+def children := (9639, 0, missingName) :: Catalog.children
 
 def Wants (arena : Nat → Vector F 8) (log : Log) (d : J0.Digest) (a : Name) : Prop :=
   (∃ i : Nat, (i,a) ∈ names ∧ d = (arena i).toList) ∨
@@ -28,7 +29,7 @@ def Wants (arena : Nat → Vector F 8) (log : Log) (d : J0.Digest) (a : Name) : 
 
 def Readable (arena : Nat → Vector F 8) (log : Log) : Prop :=
   ∀ d a, Wants arena log d a → addressName log d = a ∧
-    ((blocks log d).headD []).take 2 ≠ [54,2]
+    ((blocks log d).headD []).take 6 ≠ address![54, 2]
 
 set_option maxHeartbeats 3000000
 set_option maxRecDepth 4000

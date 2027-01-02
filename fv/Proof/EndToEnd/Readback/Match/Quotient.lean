@@ -22,7 +22,7 @@ open K.History.Quotient (member_name)
 open K.Point.Quotient (part memberPin)
 open K.ExportCore (paramDigest root_digest)
 open private resolveClaim encodeDeclaration declNames from Proof.EndToEnd.Encoder
-open private path8721 path8724 path8728 path8732 from Proof.EndToEnd.Readback.Pins.Address
+open private path8722 path8725 path8729 path8733 from Proof.EndToEnd.Readback.Pins.Address
 open private absorb_of_blocks step_of_mem role_injective from Proof.K.History.Quotient.Members
 
 variable {params : Array Swirl.F} {log : J0.Log} {ids : Assignment} {kept : List Declaration}
@@ -63,20 +63,20 @@ theorem quotient_pins_open (setup : K.History.Setup params log) :
       (paramDigest params (memberPin j)) := by
   obtain ⟨arena, replay⟩ := setup.replay
   have good := setup.good
-  refine ⟨Pins.payload arena 8720, fun j => ?_⟩
+  refine ⟨Pins.payload arena 8721, fun j => ?_⟩
   fin_cases j
   · change J0.Absorb log J0.zero _ (paramDigest params (16 * 87))
-    rw [root_digest replay (i := 87) (node := 8721) (by rfl)]
-    exact absorb_of_blocks (path8721 replay good)
+    rw [root_digest replay (i := 87) (node := 8722) (by rfl)]
+    exact absorb_of_blocks (path8722 replay good)
   · change J0.Absorb log J0.zero _ (paramDigest params (16 * 89))
-    rw [root_digest replay (i := 89) (node := 8724) (by rfl)]
-    exact absorb_of_blocks (path8724 replay good)
+    rw [root_digest replay (i := 89) (node := 8725) (by rfl)]
+    exact absorb_of_blocks (path8725 replay good)
   · change J0.Absorb log J0.zero _ (paramDigest params (16 * 91))
-    rw [root_digest replay (i := 91) (node := 8728) (by rfl)]
-    exact absorb_of_blocks (path8728 replay good)
+    rw [root_digest replay (i := 91) (node := 8729) (by rfl)]
+    exact absorb_of_blocks (path8729 replay good)
   · change J0.Absorb log J0.zero _ (paramDigest params (16 * 93))
-    rw [root_digest replay (i := 93) (node := 8732) (by rfl)]
-    exact absorb_of_blocks (path8732 replay good)
+    rw [root_digest replay (i := 93) (node := 8733) (by rfl)]
+    exact absorb_of_blocks (path8733 replay good)
 
 /-- A typed slot whose address opens as a quotient constant holds the quotient
 declaration of that position. -/
@@ -94,8 +94,8 @@ theorem quotient_of_opening (good : ¬J0.Bad log) (ok : K.History.Admitted ids l
     obtain rfl := ids.distinct (same.symm.trans at_)
     have head := (List.cons.inj ((K.Expressions.blocks_of_absorb good path).symm.trans
       (K.Expressions.blocks_of_absorb good opened))).1
-    exact ⟨(List.cons.inj head).1,
-      (List.cons.inj (List.cons.inj head).2).1.trans (kindAt_role j)⟩
+    simp only [List.cons.injEq] at head
+    exact ⟨head.1, head.2.2.2.2.2.1.trans (kindAt_role j)⟩
   cases decl with
   | point p =>
     obtain ⟨address, binding⟩ := bound

@@ -54,8 +54,8 @@ theorem grouped_slot_kind (batch : Expressions.Batch key params pvs heights trac
   exact (List.cons.inj (Stores.lookup_agree batch.decoded batch.stores batch.evaluation balance ext
     (by decide) slot sent)).1
 
-/-- A unit Slot lookup at a live grouped declaration has kind 4 plus the
-second limb of the header of that row's actual CORE address. -/
+/-- A unit Slot lookup at a live grouped declaration has kind 4 plus the role
+in the header of that row's actual CORE address. -/
 theorem grouped_kind (batch : Expressions.Batch key params pvs heights traces events)
     (addresses : checkBlockAddresses key = true) (slots : checkGroupedSlots key = true)
     (airMem : a ∈ key.circuit.airs) (active : ActiveRow route a params r out events)
@@ -63,7 +63,7 @@ theorem grouped_kind (batch : Expressions.Batch key params pvs heights traces ev
     (replay : SetupReplay arena params log) (compress : UnitCompressLogged log events)
     (good : ¬Bad log)
     (slot : ((7, cell r.cur route.occurrence :: kind :: tail), (1 : F)) ∈ events) :
-    kind = 4 + (((Expressions.blocks log (route.entry params r).address).headD []).getD 1 0) := by
+    kind = 4 + (((Expressions.blocks log (route.entry params r).address).headD []).getD 5 0) := by
   rw [grouped_address_role addresses airMem active grouped replay compress good]
   exact grouped_slot_kind batch slots airMem active grouped slot
 

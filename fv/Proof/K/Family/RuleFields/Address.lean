@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Family.RuleFields.Chain
 
 /-! The address of a slot that a batch publishes opens to the interface that the
@@ -142,7 +143,7 @@ theorem Published.opens {q id : F} {at_ : Coords} {p : Place} {a : Air} {out : L
     (replay : SetupReplay arena params log) (compress : UnitCompressLogged log events) :
     ∃ block interfaces bound, ((139, q :: interfaces), (1 : F)) ∈ events ∧
       Absorb log zero [[58, 0, 0, 0, 0, 0, 0, 0], block, interfaces] bound ∧
-      Absorb log zero [[54, at_.1, at_.2.1, at_.2.2, 0, 0, 0, 0], bound] (Address.read traces id) := by
+      Absorb log zero [address![54, at_.1, at_.2.1, at_.2.2], bound] (Address.read traces id) := by
   have isPublic := place_public h.listed batch sealed privacy h.member h.airId h.accepted h.included h.active
   obtain ⟨request, bound, root, address⟩ :=
     place_address h.listed batch privacy replay compress h.active isPublic

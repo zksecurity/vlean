@@ -78,8 +78,8 @@ def preimage : Nat → Nat → List Nat → Option (List Nat)
   | 0, _, _ => none
   | fuel + 1, n, acc =>
     if Nat.beq n 0 then some acc
-    else if Nat.ble 459 n && Nat.blt (n - 459) stepCount then
-      let e := unpackStep packed (n - 459)
+    else if Nat.ble 460 n && Nat.blt (n - 460) stepCount then
+      let e := unpackStep packed (n - 460)
       force e.1 fun left => force e.2 fun right => preimage fuel left (right :: acc)
     else none
 
@@ -104,8 +104,8 @@ private theorem preimage_absorb (replay : ExportCore.SetupReplay arena params lo
         simp only [Bool.and_eq_true, Nat.ble_eq, Nat.blt_eq] at bound
         dsimp only at found
         rw [force_eq, force_eq] at found
-        have step := replay.step (n - 459) _ _ (packed_step bound.2)
-        rw [show SetupData.literals.size = 459 by rfl, Nat.add_sub_of_le bound.1] at step
+        have step := replay.step (n - 460) _ _ (packed_step bound.2)
+        rw [show SetupData.literals.size = 460 by rfl, Nat.add_sub_of_le bound.1] at step
         exact ih found (.step step rest)
       · cases found
 

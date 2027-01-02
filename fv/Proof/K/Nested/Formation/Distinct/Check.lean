@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Nested.Formation.Distinct
 
 /-! Examples for the premises on addresses. A block with one constant in each
@@ -13,7 +14,7 @@ private def d (x : F) : Digest := [x, 0, 0, 0, 0, 0, 0, 0]
 /-- The two compressions of an address. The second block of each address in the
 example is the digest 9. -/
 private def calls (role i mid out : F) : Log :=
-  [⟨zero, [54, role, i, 0, 0, 0, 0, 0], d mid⟩, ⟨d mid, d 9, d out⟩]
+  [⟨zero, address![54, role, i, 0], d mid⟩, ⟨d mid, d 9, d out⟩]
 
 /-- The type, its constructor, its recursor and the recursor of an auxiliary
 type, with four different addresses. -/

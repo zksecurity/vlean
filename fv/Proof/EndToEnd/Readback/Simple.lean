@@ -30,10 +30,10 @@ private theorem axiom_name (good : ¬J0.Bad log) (wf : s.WellFormed)
   have eq : ((addr, info), last) = ((a, i), f) := Option.some.inj finish
   obtain ⟨same, rfl⟩ := Prod.mk.inj eq
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
-  have addrBuilt : (object 48 [cv.levelParams.length] [n, t]).run afterType =
+  have addrBuilt : (object 48 (addressFields ++ [cv.levelParams.length]) [n, t]).run afterType =
       some (addr, afterAddr) := build_bind_iff.mpr ⟨_, _, imageRun, addrRun⟩
   obtain ⟨prior, _⟩ := h.object infoRun
-  obtain ⟨earlier, _, opened⟩ := logged_scalar addrBuilt prior
+  obtain ⟨earlier, _, opened⟩ := logged_address addrBuilt prior
   have named := (preserves_nameHash _ wf nameRun).1
   have ext := (preserves_termHash _ _ named typeRun).2
   obtain ⟨_, read⟩ := read_name good nameRun (earlier.restrict named ext)
@@ -54,7 +54,7 @@ private theorem quotient_name {kind : ConLeche.QuotKind} (good : ¬J0.Bad log)
   obtain ⟨same, rfl⟩ := Prod.mk.inj eq
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
   obtain ⟨prior, _⟩ := h.object infoRun
-  obtain ⟨_, small, opened⟩ := logged_scalar addrRun prior
+  obtain ⟨_, small, opened⟩ := logged_address addrRun prior
   rw [addressName, K.Expressions.blocks_of_absorb good opened]
   change (ConLeche.BasisKind.quotK.decls.getD (ofNat kind.slot).val
     (.axiomInfo default)).toConstantVal.name = _
@@ -80,7 +80,7 @@ theorem simple_name {decl : ConLeche.Declaration} (good : ¬J0.Bad log) (wf : s.
     obtain ⟨same, rfl⟩ := Prod.mk.inj eq
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
     obtain ⟨prior, _⟩ := h.object infoRun
-    obtain ⟨earlier, _, opened⟩ := logged_scalar addrRun prior
+    obtain ⟨earlier, _, opened⟩ := logged_address addrRun prior
     have named := (preserves_nameHash _ wf nameRun).1
     have ty := preserves_termHash _ _ named typeRun
     have ex := (preserves_mapM _ (fun _ _ => preserves_exprHash _ _ _ _) ty.1 bodyRun).2

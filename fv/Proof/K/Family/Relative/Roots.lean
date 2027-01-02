@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Family.Relative.Term
 import Proof.K.Family.RuleFields
 import Proof.K.Family.Parent.Interface
@@ -33,7 +34,7 @@ structure Bound (traces : List (Option Trace)) (events : List Event) (log : Log)
   asked : ((132, [q, id, at_.1, at_.2.1, at_.2.2]), (1 : F)) ∈ events
   root : ∃ block interfaces : Digest, ((139, q :: interfaces), (1 : F)) ∈ events ∧
     Absorb log zero [[58, 0, 0, 0, 0, 0, 0, 0], block, interfaces] bound
-  address : Absorb log zero [[54, at_.1, at_.2.1, at_.2.2, 0, 0, 0, 0], bound] (Address.read traces id)
+  address : Absorb log zero [address![54, at_.1, at_.2.1, at_.2.2], bound] (Address.read traces id)
 
 /-- A member that the batch publishes at the rank `q` commits to this root. -/
 def Root (traces : List (Option Trace)) (events : List Event) (log : Log) (q : F) (bound : Digest) : Prop :=

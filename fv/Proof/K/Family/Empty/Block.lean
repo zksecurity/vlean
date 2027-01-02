@@ -32,7 +32,8 @@ theorem Commitment.addresses_ne (h : Commitment log events r) (good : ¬Bad log)
   intro same
   have eq := (blocks_of_absorb good h.former).symm.trans
     ((congrArg (blocks log) same).trans (blocks_of_absorb good h.recursor))
-  exact absurd (List.cons.inj (List.cons.inj (List.cons.inj eq).1).2).1 (by decide)
+  have role := congrArg (fun header : Digest => header.getD 5 0) (List.cons.inj eq).1
+  exact absurd role (by decide)
 
 theorem slots_ne (batch : Batch key params pvs heights traces events)
     (h : Active params events rule r) (hashes : Commitment log events r) (good : ¬Bad log)

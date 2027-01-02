@@ -1,7 +1,8 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Reserved.Auto.Table
 import Proof.K.History.Reuse.Shapes
 
-/-! The block that declares the slot of node 9639.
+/-! The block that declares the slot of node 9640.
 
 The address of this slot opens to the interface of an inductive type with four
 constructors, and its block root has one member. The interface of the first
@@ -26,12 +27,12 @@ include replay good
 
 /-- The interface that the slot of `Lean.Syntax` exposes. -/
 private theorem syntax_exposed {info : J0.Digest}
-    (exposed : K.Slot.FamilyIds.Exposes log (ids.address (ids.slot (arena 9639).toList)) info) :
-    info = (arena 9252).toList := by
+    (exposed : K.Slot.FamilyIds.Exposes log (ids.address (ids.slot (arena 9640).toList)) info) :
+    info = (arena 9253).toList := by
   rw [ids.address_slot] at exposed
   exact (auto_exposed replay good (syntax_address replay good) exposed).1 rfl rfl rfl
 
-theorem syntax_ind {p n c flag : Nat} (h : IndAt ids log (ids.slot (arena 9639).toList) p n c flag) :
+theorem syntax_ind {p n c flag : Nat} (h : IndAt ids log (ids.slot (arena 9640).toList) p n c flag) :
     c = 4 := by
   obtain ⟨np, ni, nc, rf, ⟨info, exposed, u, rest, opened⟩, _, _, rfl, _⟩ := h
   rw [syntax_exposed replay good exposed] at opened
@@ -40,14 +41,14 @@ theorem syntax_ind {p n c flag : Nat} (h : IndAt ids log (ids.slot (arena 9639).
   rw [eq.2.2.2.2.1]
   rfl
 
-theorem syntax_not_ctor {p n : Nat} : ¬CtorAt ids log (ids.slot (arena 9639).toList) p n := by
+theorem syntax_not_ctor {p n : Nat} : ¬CtorAt ids log (ids.slot (arena 9640).toList) p n := by
   rintro ⟨np, nf, ⟨info, exposed, u, rest, opened⟩, _⟩
   rw [syntax_exposed replay good exposed] at opened
   have eq := (List.cons.inj ((blocks_of_absorb good opened).symm.trans (syntax_info replay good))).1
   exact absurd (List.cons.inj eq).1 (by decide)
 
 theorem syntax_not_rec {p pre n : Nat} {k : Bool} :
-    ¬RecAt ids log (ids.slot (arena 9639).toList) p pre n k := by
+    ¬RecAt ids log (ids.slot (arena 9640).toList) p pre n k := by
   rintro ⟨info, exposed, _, _, _, _, _, ⟨_, _, _, _, _, opened⟩, _⟩
   rw [syntax_exposed replay good exposed] at opened
   have eq := (List.cons.inj ((blocks_of_absorb good opened).symm.trans (syntax_info replay good))).1
@@ -55,9 +56,9 @@ theorem syntax_not_rec {p pre n : Nat} {k : Bool} :
 
 /-- The constant of a placed block at this slot is an inductive type. -/
 theorem syntax_member {p : PublicBlock} (shape : Shape ids log p) {c : Constant}
-    (mem : c ∈ p.constants) (index : c.index = ids.slot (arena 9639).toList) :
-    ∃ m ∈ p.original.members, m.former.index = ids.slot (arena 9639).toList := by
-  have recursor : ∀ r ∈ p.recursors, r.constant.index ≠ ids.slot (arena 9639).toList := by
+    (mem : c ∈ p.constants) (index : c.index = ids.slot (arena 9640).toList) :
+    ∃ m ∈ p.original.members, m.former.index = ids.slot (arena 9640).toList := by
+  have recursor : ∀ r ∈ p.recursors, r.constant.index ≠ ids.slot (arena 9640).toList := by
     intro r hr eq
     obtain ⟨k, at_⟩ := shape.prefix_ r hr
     rw [eq] at at_
@@ -81,7 +82,7 @@ theorem syntax_member {p : PublicBlock} (shape : Shape ids log p) {c : Constant}
 
 /-- The block root of the slot has one member and no parameters or universes. -/
 theorem syntax_dims {p : PublicBlock} (shape : Shape ids log p) {m : Member}
-    (mem : m ∈ p.original.members) (index : m.former.index = ids.slot (arena 9639).toList) :
+    (mem : m ∈ p.original.members) (index : m.former.index = ids.slot (arena 9640).toList) :
     p.original.numUniverses = 0 ∧ p.original.numParams = 0 ∧ p.original.members = [m] := by
   obtain ⟨root, interfaces, rooted⟩ := shape.block.rooted
   obtain ⟨j, at_⟩ := List.getElem?_of_mem mem
@@ -107,8 +108,8 @@ theorem syntax_dims {p : PublicBlock} (shape : Shape ids log p) {m : Member}
 
 /-- The address of the first recursor of the block. -/
 private theorem recursor_address {child : J0.Digest}
-    (link : Recursors.Link log (arena 9639).toList child 0) :
-    blocks log child = [[54, 2, 0, 0, 0, 0, 0, 0], (arena 9638).toList] := by
+    (link : Recursors.Link log (arena 9640).toList child 0) :
+    blocks log child = [address![54, 2, 0, 0], (arena 9639).toList] := by
   obtain ⟨bound, k, i, j, _, positions, parent, own⟩ := link
   have eq := (blocks_of_absorb good parent).symm.trans (syntax_address replay good)
   simp only [List.cons.injEq, and_true, true_and] at eq
@@ -120,7 +121,7 @@ private theorem recursor_address {child : J0.Digest}
 /-- **The block is nested**: with no auxiliaries its recursor would have one
 motive and four minor premises, and the committed one has three and seven. -/
 theorem syntax_nested {p : PublicBlock} (shape : Shape ids log p) {m : Member}
-    (mem : m ∈ p.original.members) (index : m.former.index = ids.slot (arena 9639).toList) :
+    (mem : m ∈ p.original.members) (index : m.former.index = ids.slot (arena 9640).toList) :
     p.auxiliary ≠ [] := by
   intro none
   obtain ⟨_, params, single⟩ := syntax_dims replay good shape mem index
@@ -146,9 +147,9 @@ theorem syntax_nested {p : PublicBlock} (shape : Shape ids log p) {m : Member}
 /-- The first constructor of the block has the address of `missing`, that is
 role one at coordinates zero, and no fields. -/
 theorem missing_ctor {p : PublicBlock} (shape : Shape ids log p) {m : Member}
-    (mem : m ∈ p.original.members) (index : m.former.index = ids.slot (arena 9639).toList) :
+    (mem : m ∈ p.original.members) (index : m.former.index = ids.slot (arena 9640).toList) :
     ∃ k : Constructor, m.ctors[0]? = some k ∧ k.numFields = 0 ∧
-      Absorb log J0.zero [[54, 1, 0, 0, 0, 0, 0, 0], (arena 9638).toList] (ids.address k.index) := by
+      Absorb log J0.zero [address![54, 1, 0, 0], (arena 9639).toList] (ids.address k.index) := by
   have count := syntax_ind replay good (index ▸ shape.members.former m mem)
   have at_ : m.ctors[0]? = some (m.ctors[0]'(by omega)) := List.getElem?_eq_getElem _
   generalize m.ctors[0]'(by omega) = k at at_

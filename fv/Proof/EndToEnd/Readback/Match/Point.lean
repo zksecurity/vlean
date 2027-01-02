@@ -72,8 +72,8 @@ theorem point_source (good : ¬J0.Bad log) (ok : K.History.Admitted ids log kept
   rcases evidence with ⟨q, member, index, binding⟩ | ⟨h, rest, package, path⟩
   · obtain ⟨arity, _, ty', tail', path, count, qType, qBodies⟩ := binding.fields
     have same := preimages_eq good path opened
-    simp only [K.Point.header, List.cons.injEq] at same
-    obtain ⟨⟨tags, rfl, _⟩, _, rfl, rfl⟩ := same
+    simp only [K.Point.addressHeader, List.cons.injEq] at same
+    obtain ⟨⟨tags, _, _, _, _, rfl, _⟩, _, rfl, rfl⟩ := same
     have support := pointSupported ok.reaches member
     have own : (q.index, q.name) ∈ historyEntries kept :=
       List.mem_flatMap.mpr ⟨.point q, member, List.mem_singleton_self _⟩
@@ -101,7 +101,7 @@ theorem point_source (good : ¬J0.Bad log) (ok : K.History.Admitted ids log kept
     have point := tag_point kind
     simp only [List.mem_cons, List.not_mem_nil, or_false] at point
     rcases point with rfl | rfl | rfl | rfl <;>
-      exact absurd package (by simp only [K.Point.header, List.head?_cons]; decide)
+      exact absurd package (by simp only [K.Point.addressHeader, List.head?_cons]; decide)
 
 /-- A theorem or an opaque constant of the context has its record in the
 history, whatever internal labels the history uses. -/

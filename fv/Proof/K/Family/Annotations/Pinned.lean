@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Family.Annotations.Transport
 import Proof.K.History.Closure
 
@@ -28,11 +29,11 @@ set_option maxRecDepth 3000 in
 /-- The setup transcript opens each of the four annotation addresses to a
 definition with one universe parameter. -/
 theorem annotation_header (setup : History.Setup params log) {i : Index} (annotation : 32 ≤ i.val) :
-    (Expressions.blocks log (addressPin params i)).head? = some [49, 1, 0, 0, 0, 0, 0, 0] := by
+    (Expressions.blocks log (addressPin params i)).head? = some address![49, 1, 0, 0] := by
   obtain ⟨arena, replay⟩ := setup.replay
   have good := setup.good
   have at_ : ∀ n xs, (n, xs) ∈ EndToEnd.Pins.paths → xs.head? = some 97 →
-      (Expressions.blocks log (arena n).toList).head? = some [49, 1, 0, 0, 0, 0, 0, 0] := by
+      (Expressions.blocks log (arena n).toList).head? = some address![49, 1, 0, 0] := by
     intro n xs mem first
     rw [EndToEnd.Pins.read_path replay good n xs mem, List.head?_map, first]
     rfl
@@ -43,10 +44,10 @@ theorem annotation_header (setup : History.Setup params log) {i : Index} (annota
     simp only at annotation
     omega
   rcases cases_ with rfl | rfl | rfl | rfl
-  · exact at_ 8773 [97, 8766, 8769, 8772] (by decide) rfl
-  · exact at_ 9649 [97, 8776, 9644, 9648] (by decide) rfl
-  · exact at_ 1265 [97, 1258, 1261, 1264] (by decide) rfl
-  · exact at_ 9655 [97, 9652, 1261, 1264] (by decide) rfl
+  · exact at_ 8774 [97, 8767, 8770, 8773] (by decide) rfl
+  · exact at_ 9650 [97, 8777, 9645, 9649] (by decide) rfl
+  · exact at_ 1266 [97, 1259, 1262, 1265] (by decide) rfl
+  · exact at_ 9656 [97, 9653, 1262, 1265] (by decide) rfl
 
 /-- An address that opens to a member of a package is no annotation address. -/
 theorem package_apart (setup : History.Setup params log) {address : Digest} (package : PackageAddress log address)

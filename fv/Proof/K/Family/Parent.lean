@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Family.Parent.Local
 import Proof.K.Family.Parent.Nested
 import Proof.K.History.Window
@@ -71,8 +72,8 @@ theorem listed_active (batch : Batch key params pvs heights traces events)
 open to one member index and one payload. The roles are 0 and 1. -/
 def PairAt (log : Log) (former ctor : Digest) (j : Nat) : Prop :=
   ∃ (member : F) (payload : Digest),
-    Absorb log zero [[54, 0, member, 0, 0, 0, 0, 0], payload] former ∧
-    Absorb log zero [[54, 1, member, ofNat j, 0, 0, 0, 0], payload] ctor
+    Absorb log zero [address![54, 0, member, 0], payload] former ∧
+    Absorb log zero [address![54, 1, member, ofNat j], payload] ctor
 
 /-- A constructor belongs to one address of a type. -/
 theorem PairAt.former_unique {former former' ctor : Digest} {j j' : Nat} (good : ¬Bad log)

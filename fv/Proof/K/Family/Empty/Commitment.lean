@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Family.Empty.Rows
 import Proof.K.GroupedExport.Opening
 import Proof.K.Point.History
@@ -34,10 +35,10 @@ structure Header (params : Array F) (log : Log) (slot : Nat) (words : Digest) : 
 
 private theorem header_of {slot : Nat} {words : Vector F 8} (replay : SetupReplay arena params log)
     (zeroLit : SetupData.literals[0]? = some (#v[0, 0, 0, 0, 0, 0, 0, 0] : Vector F 8))
-    (size : SetupData.literals.size = 459)
+    (size : SetupData.literals.size = 460)
     (lit : SetupData.literals[slot + 1]? = some words)
     (edge : SetupData.steps[slot]? = some (0, slot + 1))
-    (root : SetupData.roots[slot]? = some (459 + slot)) : Header params log slot words.toList := by
+    (root : SetupData.roots[slot]? = some (460 + slot)) : Header params log slot words.toList := by
   constructor
   · have call := replay.step _ _ _ edge
     rw [size, replay.literal _ _ zeroLit, replay.literal _ _ lit, ← root_digest replay root] at call
@@ -51,8 +52,8 @@ specification, the two addresses, and an interface. -/
 structure Headers (params : Array F) (log : Log) : Prop where
   recName : Header params log 12 [33, 3, 114, 101, 99, 0, 0, 0]
   spec : Header params log 13 [53, 0, 0, 0, 0, 0, 0, 0]
-  former : Header params log 14 [54, 0, 0, 0, 0, 0, 0, 0]
-  recursor : Header params log 15 [54, 2, 0, 0, 0, 0, 0, 0]
+  former : Header params log 14 address![54, 0, 0, 0]
+  recursor : Header params log 15 address![54, 2, 0, 0]
   interface : Header params log 17 [58, 0, 0, 0, 0, 0, 0, 0]
 
 set_option maxRecDepth 20000 in
@@ -62,9 +63,9 @@ theorem headers_of_replay (replay : SetupReplay arena params log) : Headers para
       (by rw [← Array.getElem?_toList, SetupData.steps, Array.toList_flatten]; rfl) rfl
   · exact header_of (words := #v[53, 0, 0, 0, 0, 0, 0, 0]) replay rfl rfl rfl
       (by rw [← Array.getElem?_toList, SetupData.steps, Array.toList_flatten]; rfl) rfl
-  · exact header_of (words := #v[54, 0, 0, 0, 0, 0, 0, 0]) replay rfl rfl rfl
+  · exact header_of (words := #address![54, 0, 0, 0]) replay rfl rfl rfl
       (by rw [← Array.getElem?_toList, SetupData.steps, Array.toList_flatten]; rfl) rfl
-  · exact header_of (words := #v[54, 2, 0, 0, 0, 0, 0, 0]) replay rfl rfl rfl
+  · exact header_of (words := #address![54, 2, 0, 0]) replay rfl rfl rfl
       (by rw [← Array.getElem?_toList, SetupData.steps, Array.toList_flatten]; rfl) rfl
   · exact header_of (words := #v[58, 0, 0, 0, 0, 0, 0, 0]) replay rfl rfl rfl
       (by rw [← Array.getElem?_toList, SetupData.steps, Array.toList_flatten]; rfl) rfl
@@ -102,8 +103,8 @@ structure Commitment (log : Log) (events : List Event) (r : Frame) : Prop where
   sealed : ((139, lastRank r :: rowDigest r 288), (1 : F)) ∈ events
   interface : Absorb log zero [[58, 0, 0, 0, 0, 0, 0, 0], rowDigest r 232, rowDigest r 288]
     (rowDigest r 304)
-  former : Absorb log zero [[54, 0, 0, 0, 0, 0, 0, 0], rowDigest r 304] (rowDigest r 24)
-  recursor : Absorb log zero [[54, 2, 0, 0, 0, 0, 0, 0], rowDigest r 304] (rowDigest r 51)
+  former : Absorb log zero [address![54, 0, 0, 0], rowDigest r 304] (rowDigest r 24)
+  recursor : Absorb log zero [address![54, 2, 0, 0], rowDigest r 304] (rowDigest r 51)
 
 private theorem absorb_append {start mid out : Digest} {xs ys : List Digest}
     (first : Absorb log start xs mid) (rest : Absorb log mid ys out) :

@@ -97,10 +97,13 @@ def Member.Fits (m : Member) : Prop := (m.stamp.take 3).map Fin.val = m.fields
 variable {log : J0.Log} {s f : Schedule} {ds : Array Digest} {i : Ref}
     {addresses : Addresses} {b : BlockShape} {m : Member}
 
-theorem stamped {tag : Nat} {refs : List Ref} (good : ¬J0.Bad log)
-    (built : (object tag m.fields refs).run s = some (i, f)) (h : Logged log ds f) :
+/-- The object of a member holds its coordinates after the given words. A public
+address has the scope and the version there, and the other objects have nothing. -/
+theorem stamped {tag : Nat} (words : List Nat) {refs : List Ref} (good : ¬J0.Bad log)
+    (built : (object tag (words ++ m.fields) refs).run s = some (i, f)) (h : Logged log ds f) :
     Logged log ds s ∧ m.Fits ∧
-      blocks log (digestAt ds i) = (ofNat tag :: m.stamp) :: refs.map (digestAt ds) := by
+      blocks log (digestAt ds i) =
+        unpack (limbs (tag :: (words ++ m.fields))) :: refs.map (digestAt ds) := by
   obtain ⟨before, opened⟩ := h.object built
   refine ⟨before, ?_, ?_⟩
   · obtain ⟨_, _, step, _⟩ := build_bind_iff.mp built
@@ -110,14 +113,14 @@ theorem stamped {tag : Nat} {refs : List Ref} (good : ¬J0.Bad log)
     have ok := (Bool.and_eq_true_iff.mp (built_require check).1).2
     have scalar : ∀ n ∈ m.fields, (ofNat n).val = n := by
       intro n hn
-      have smallN : n < 2 ^ 30 := of_decide_eq_true (List.all_eq_true.mp ok n hn)
+      have smallN : n < 2 ^ 30 :=
+        of_decide_eq_true (List.all_eq_true.mp ok n (List.mem_append_right _ hn))
       exact Nat.mod_eq_of_lt (by omega : n < 2013265921)
     change [(ofNat m.role).val, (ofNat m.i).val, (ofNat m.j).val] = m.fields
     rw [scalar _ (by simp [Member.fields]), scalar _ (by simp [Member.fields]),
       scalar _ (by simp [Member.fields])]
     rfl
   · rw [blocks_of_absorb good opened]
-    rfl
 
 /-- All interface items retain their source order. The tag is separate
 from the three fields shared with the public member address. -/
@@ -131,7 +134,7 @@ theorem member_item (good : ¬J0.Bad log) (wf : s.WellFormed)
       some (i, f)) (h : Logged log ds f) :
     Item log m (digestAt ds i) := by
   obtain ⟨info, _, made, emitted⟩ := build_bind_iff.mp built
-  obtain ⟨mid, fits, result⟩ := stamped good emitted h
+  obtain ⟨mid, fits, result⟩ := stamped [] good emitted h
   have named := (memberInfo_name good wf made mid).2
   exact ⟨fits, by rw [result]; rfl, by rw [result]; exact named⟩
 

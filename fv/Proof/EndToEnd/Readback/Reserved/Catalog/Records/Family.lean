@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Reserved.Catalog.Records.Decode
 
 /-! Assemble the description of a catalog family from rows of the setup graph.
@@ -23,7 +24,7 @@ structure Entry (table : Table) (former : Nat) (items : List Listed) (ps : List 
 
 /-- Where the digest of a constructor address comes from. -/
 def Located (table : Table) (bound j : Nat) (name : ConLeche.Name) : Prop :=
-  (∃ a, Row table a #v[54, 1, 0, ofNat j, 0, 0, 0, 0] [bound] ∧ names.lookup a = some name) ∨
+  (∃ a, Row table a #address![54, 1, 0, ofNat j] [bound] ∧ names.lookup a = some name) ∨
     (bound, j, name) ∈ children
 
 /-- The closed facts that describe one family of the catalog. -/
@@ -34,7 +35,7 @@ structure Family (table : Table) (bound : Nat) (id : Reserved.FamilyIdentity) : 
     Row table root #v[52, u, np, 1, 0, 0, 0, 0] [spec] ∧
     id.levelParams.length = u.val ∧ id.numParams = np.val ∧
     nc.val = id.constructors.length ∧
-    Row table former #v[54, 0, 0, 0, 0, 0, 0, 0] [bound] ∧
+    Row table former #address![54, 0, 0, 0] [bound] ∧
     names.lookup former = some id.former.1 ∧ x.coords = (0, 0, 0) ∧
     Entry table former items id.levelParams x #v[68, u, np, ni, nc, flag, 0, 0] name type id.former.2 ∧
     ∀ j c, id.constructors[j]? = some c → ∃ (y : Listed) (header : Vector F 8) (name type : Nat),
@@ -50,7 +51,7 @@ theorem Entry.spec (replay : ExportCore.SetupReplay arena params log) (good : ¬
     {record : ConLeche.Name × ConLeche.Expr} {header : Vector F 8} {a : J0.Digest}
     (entry : Entry table former items ps x header name type record.2)
     (address : Absorb log J0.zero
-      [[54, x.coords.1, x.coords.2.1, x.coords.2.2, 0, 0, 0, 0], (arena bound).toList] a)
+      [address![54, x.coords.1, x.coords.2.1, x.coords.2.2], (arena bound).toList] a)
     (label : ids.name (ids.slot a) = record.1) :
     MemberSpec log ids (arena former).toList a ps record header.toList := by
   obtain ⟨interfaces, total, last, block, fold⟩ := shape.fold replay logged

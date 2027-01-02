@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Wrappers
 import Proof.EndToEnd.Readback.Wrappers.SetupModel
 
@@ -26,7 +27,7 @@ theorem definition_binding (replay : ExportCore.SetupReplay arena params log) (g
     (checked : checkTable table = true) (slot : J0.Digest → Nat) (name : ConLeche.Name)
     {n h l t b fuel : Nat} {arity : F} {type body : VLean.Expr}
     (found : table.lookup n = some [h, l, t, b])
-    (head : SetupData.literals[h]? = some #v[49, arity, 0, 0, 0, 0, 0, 0])
+    (head : SetupData.literals[h]? = some #address![49, arity, 0, 0])
     (typeAt : exprAt (fun i => slot (arena i).toList) table fuel t = some type)
     (bodyAt : exprAt (fun i => slot (arena i).toList) table fuel b = some body) :
     Binding log (Judgment.references log slot) (arena n).toList
@@ -53,13 +54,13 @@ theorem wrapper_exists (setup : K.History.Setup params log) (ids : Assignment) :
   rw [(pinDigests_of_replay replay i.isLt).2]
   simp only [wrappers, List.mem_cons, List.not_mem_nil, or_false] at mem
   rcases mem with rfl | rfl | rfl | rfl
-  · exact ⟨_, definition_binding replay good wrapperTable_checked ids.slot _ (n := 7393) (arity := 1)
+  · exact ⟨_, definition_binding replay good wrapperTable_checked ids.slot _ (n := 7394) (arity := 1)
       (fuel := 4) rfl rfl rfl rfl, rfl⟩
-  · exact ⟨_, definition_binding replay good wrapperTable_checked ids.slot _ (n := 8773) (arity := 1)
+  · exact ⟨_, definition_binding replay good wrapperTable_checked ids.slot _ (n := 8774) (arity := 1)
       (fuel := 4) rfl rfl rfl rfl, rfl⟩
-  · exact ⟨_, definition_binding replay good wrapperTable_checked ids.slot _ (n := 1265) (arity := 1)
+  · exact ⟨_, definition_binding replay good wrapperTable_checked ids.slot _ (n := 1266) (arity := 1)
       (fuel := 4) rfl rfl rfl rfl, rfl⟩
-  · exact ⟨_, definition_binding replay good wrapperTable_checked ids.slot _ (n := 9655) (arity := 1)
+  · exact ⟨_, definition_binding replay good wrapperTable_checked ids.slot _ (n := 9656) (arity := 1)
       (fuel := 4) rfl rfl rfl rfl, rfl⟩
 
 /-- All premises of `wrapper_matches` hold together, for each of the four pins. -/
@@ -86,7 +87,7 @@ theorem swapped_name (setup : K.History.Setup params log) {q : Point} {slot : J0
 
 set_option maxRecDepth 10000 in
 /-- A changed body reference in the row of `optParam` is not a row of the setup. -/
-theorem changed_row : checkTable [(8773, [97, 8766, 8769, 8771])] = false := by
+theorem changed_row : checkTable [(8774, [97, 8767, 8770, 8772])] = false := by
   rw [checkTable, SetupData.steps, Array.toList_flatten]
   decide +kernel
 

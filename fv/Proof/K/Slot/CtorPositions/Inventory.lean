@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Judgment.Normal.Routing
 
 /-! The constructor-owner provider of production AIR 226, selector 4, register 36.
@@ -27,7 +28,7 @@ local infixl:70 " *ₑ " => Swirl.Expr.mul
 
 /-- The compression of a package address header from the zero state. -/
 def headerStep (role member ordinal : Swirl.Expr) (state : Nat) : Interaction :=
-  need 4 2 (List.replicate 8 (k 0) ++ [k 54, role, member, ordinal, k 0, k 0, k 0, k 0] ++
+  need 4 2 (List.replicate 8 (k 0) ++ addressExpr![k 54, role, member, ordinal] ++
     (List.range' state 8).map c)
 
 /-- The compression of the block root at columns 59 to 66 after a header. The

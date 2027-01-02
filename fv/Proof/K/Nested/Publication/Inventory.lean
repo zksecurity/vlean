@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Nested.Header
 import Proof.K.GroupedExport.Nested
 import Proof.K.RecItem
@@ -150,7 +151,7 @@ def Addressing.last (x : Addressing) : Interaction :=
 def Addressing.reads (x : Addressing) : List Interaction :=
   [need x.gate 127 [c x.slot, k 0], need x.gate 127 [c x.slot, c x.flag],
     ⟨139, c x.rank :: digest x.interfaces, x.open_, 1⟩, x.seed, x.bind,
-    headerCall x.gate [k 54, k x.role, x.i, x.j, k 0, k 0, k 0, k 0] (x.state + 24), x.last]
+    headerCall x.gate addressExpr![k 54, k x.role, x.i, x.j] (x.state + 24), x.last]
 
 def recAddress : Addressing := ⟨52, 184, 236, 2, c 121, k 0, 357, 241, 359, 367, 200⟩
 def indAddress : Addressing := ⟨52, 74, 236, 0, c 121, k 0, 482, 241, 359, 484, 90⟩

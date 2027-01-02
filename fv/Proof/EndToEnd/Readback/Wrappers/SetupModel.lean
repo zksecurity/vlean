@@ -70,9 +70,9 @@ private def model (n : Nat) : Vector F 8 := (SetupData.literals[n]?).getD (fresh
 /-- Only the distinctness of the keys of the literals matters. -/
 private def digestKey (v : Vector F 8) : Nat := v.toList.foldl (fun a x => a * 64 + x.val) 0
 
-private def stepKey (e : Nat × Nat) : Nat := e.1 * 9726 + e.2
+private def stepKey (e : Nat × Nat) : Nat := e.1 * 9727 + e.2
 
-private theorem literalCount : SetupData.literals.size = 459 := by rfl
+private theorem literalCount : SetupData.literals.size = 460 := by rfl
 
 set_option maxRecDepth 20000 in
 private theorem stepCount : SetupData.steps.size = 9267 := by
@@ -119,21 +119,21 @@ private theorem stepKeys : (SetupData.steps.toList.map stepKey).Nodup := by
   · exact part h part3
 
 private theorem stepBounds :
-    SetupData.steps.toList.all (fun e => decide (e.1 < 9726 ∧ e.2 < 9726)) = true := by
+    SetupData.steps.toList.all (fun e => decide (e.1 < 9727 ∧ e.2 < 9727)) = true := by
   rw [SetupData.steps, Array.toList_flatten]
   decide +kernel
 
 attribute [local irreducible] SetupData.literals SetupData.steps SetupData.roots
 
-private theorem model_fresh {n : Nat} (le : 459 ≤ n) : model n = fresh n := by
+private theorem model_fresh {n : Nat} (le : 460 ≤ n) : model n = fresh n := by
   rw [model, Array.getElem?_eq_none (by rw [literalCount]; exact le), Option.getD_none]
 
-private theorem ofNat_injective {m n : Nat} (hm : m < 9726) (hn : n < 9726)
+private theorem ofNat_injective {m n : Nat} (hm : m < 9727) (hn : n < 9727)
     (h : ofNat m = ofNat n) : m = n := by
   have eq : m % 2013265921 = n % 2013265921 := congrArg Fin.val h
   rwa [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at eq
 
-private theorem literal_apart {m n : Nat} (hm : m < 459) (hn : 459 ≤ n) : model m ≠ model n := by
+private theorem literal_apart {m n : Nat} (hm : m < 460) (hn : 460 ≤ n) : model m ≠ model n := by
   have bound : m < SetupData.literals.size := by rw [literalCount]; exact hm
   rw [model_fresh hn, model, Array.getElem?_eq_getElem bound, Option.getD_some]
   intro eq
@@ -141,9 +141,9 @@ private theorem literal_apart {m n : Nat} (hm : m < 459) (hn : 459 ≤ n) : mode
   rw [eq] at limb
   exact absurd limb (by simp [fresh])
 
-private theorem model_injective {m n : Nat} (hm : m < 9726) (hn : n < 9726)
+private theorem model_injective {m n : Nat} (hm : m < 9727) (hn : n < 9727)
     (h : model m = model n) : m = n := by
-  rcases Nat.lt_or_ge m 459 with lm | lm <;> rcases Nat.lt_or_ge n 459 with ln | ln
+  rcases Nat.lt_or_ge m 460 with lm | lm <;> rcases Nat.lt_or_ge n 460 with ln | ln
   · have bm : m < SetupData.literals.size := by rw [literalCount]; exact lm
     have bn : n < SetupData.literals.size := by rw [literalCount]; exact ln
     rw [model, model, Array.getElem?_eq_getElem bm, Array.getElem?_eq_getElem bn] at h
@@ -156,11 +156,11 @@ private theorem model_injective {m n : Nat} (hm : m < 9726) (hn : n < 9726)
     exact ofNat_injective hm hn (congrArg (fun v : Vector F 8 => v[0]) h)
 
 private def modelLog : J0.Log := SetupData.steps.toList.mapIdx fun i e =>
-  ⟨(model e.1).toList, (model e.2).toList, (model (459 + i)).toList⟩
+  ⟨(model e.1).toList, (model e.2).toList, (model (460 + i)).toList⟩
 
 private theorem mem_modelLog {c : J0.Call} (h : c ∈ modelLog) :
-    ∃ i e, SetupData.steps.toList[i]? = some e ∧ i < 9267 ∧ e.1 < 9726 ∧ e.2 < 9726 ∧
-      c = ⟨(model e.1).toList, (model e.2).toList, (model (459 + i)).toList⟩ := by
+    ∃ i e, SetupData.steps.toList[i]? = some e ∧ i < 9267 ∧ e.1 < 9727 ∧ e.2 < 9727 ∧
+      c = ⟨(model e.1).toList, (model e.2).toList, (model (460 + i)).toList⟩ := by
   obtain ⟨i, lt, eq⟩ := List.mem_mapIdx.mp h
   have bounds := of_decide_eq_true (List.all_eq_true.mp stepBounds _ (List.getElem_mem lt))
   refine ⟨i, _, List.getElem?_eq_getElem lt, ?_, bounds.1, bounds.2, eq.symm⟩
@@ -175,7 +175,7 @@ private theorem step_unique {i j : Nat} {e : Nat × Nat} (hi : SetupData.steps.t
 private theorem modelLog_good : ¬J0.Bad modelLog := by
   rintro (⟨c, mem, out⟩ | ⟨c, mem, d, mem', out, apart⟩)
   · obtain ⟨i, e, _, _, _, _, rfl⟩ := mem_modelLog mem
-    change (model (459 + i)).toList = J0.zero at out
+    change (model (460 + i)).toList = J0.zero at out
     rw [model_fresh (Nat.le_add_right _ _)] at out
     exact absurd (congrArg (fun l => l[1]?) out) (by simp [fresh, J0.zero])
   · obtain ⟨i, e, hi, li, _, _, rfl⟩ := mem_modelLog mem
@@ -209,15 +209,15 @@ private theorem model_replay : ExportCore.SetupReplay model modelParams modelLog
       rw [Array.getElem?_map, h, Option.map_some]
     exact signedParams_slots_of_lookup at_ limb
 
-private theorem first_limb {m n : Nat} (hm : 459 ≤ m ∧ m < 9726) (hn : 459 ≤ n ∧ n < 9726)
+private theorem first_limb {m n : Nat} (hm : 460 ≤ m ∧ m < 9727) (hn : 460 ≤ n ∧ n < 9727)
     (h : (model m)[0] = (model n)[0]) : m = n := by
   rw [model_fresh hm.1, model_fresh hn.1] at h
   exact ofNat_injective hm.2 hn.2 h
 
-private theorem natNodes : ∀ i < 15, (459 ≤ NatOp.node i ∧ NatOp.node i < 9726) ∧
+private theorem natNodes : ∀ i < 15, (460 ≤ NatOp.node i ∧ NatOp.node i < 9727) ∧
     ∀ j < 15, NatOp.node i = NatOp.node j → i = j := by decide
 
-private theorem nameNodes : ∀ i < pinCount, (459 ≤ nameNode i ∧ nameNode i < 9726) ∧
+private theorem nameNodes : ∀ i < pinCount, (460 ≤ nameNode i ∧ nameNode i < 9727) ∧
     ∀ j < pinCount, nameNode i = nameNode j → i = j := by decide +kernel
 
 private theorem model_reserved : K.Slot.Reserved.Pins modelParams := by

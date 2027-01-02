@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.PermissionsLogged
 import Proof.EndToEnd.Readback.Table
 import Proof.K.Slot.CtorPositions
@@ -130,7 +131,7 @@ theorem Run.parts (run : Run log p d ds) :
       (termHash ⟨table p, []⟩ (permissionRecord p)).run named = some (type, typed) ∧
       Logged log ds before ∧ Logged log ds named ∧ Logged log ds typed ∧
       J0.Absorb log J0.zero
-        [K.LevelHash.scalarHeader 48 (ofNat (permissionRecord p).levelParams.length),
+        [address![48, ofNat (permissionRecord p).levelParams.length, 0, 0],
           digestAt ds name, digestAt ds type] (unpack d) := by
   obtain ⟨_, _, _, built, wf, _, entries, payload, opened⟩ := run
   rw [program_eq] at built

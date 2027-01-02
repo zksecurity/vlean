@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Nested.View.Collections
 import Proof.K.GroupedExport.Opening
 import Proof.K.Address
@@ -31,7 +32,7 @@ structure SourceGroupReads (log : Log) (events : List Event) (d : Decoders)
   memberAddress : ∀ {root u np count i id interfaces bound address},
     ((250, [u, np, count, count] ++ root), (1 : F)) ∈ events →
     Hash log 58 [root, interfaces] bound →
-    Absorb log zero [[54, 0, i, 0, 0, 0, 0, 0], bound] address →
+    Absorb log zero [address![54, 0, i, 0], bound] address →
     ((28, id :: address), (1 : F)) ∈ events →
     (∃ tail, ((7, id :: 4 :: u :: tail), (1 : F)) ∈ events) →
     i.val < count.val →
@@ -92,10 +93,10 @@ theorem blockType_of_request (batch : Batch key params pvs heights traces events
     logged live.live (live.send (by decide))
   have c3 := logged_compressStep (gate := 59) (left := 153) (right := 145) (out := 161)
     logged live.live (live.send (by decide))
-  have headReq : ((2, zero ++ [54, 0, cell r.cur 110, 0, 0, 0, 0, 0] ++ L.cols r.cur 153 8),
+  have headReq : ((2, zero ++ address![54, 0, cell r.cur 110, 0] ++ L.cols r.cur 153 8),
       (1 : F)) ∈ events :=
     live.request (bus := 2) (message := List.replicate 8 (k 0) ++
-      [k 54, k 0, c 110, k 0, k 0, k 0, k 0, k 0] ++ (List.range' 153 8).map c) (by decide)
+      addressExpr![k 54, k 0, c 110, k 0] ++ (List.range' 153 8).map c) (by decide)
   have c0 := logged _ _ _ (by decide) (by simp) (by simp) headReq
   have feed : List.zipWith (· + ·) (L.cols r.cur 153 8) zero = L.cols r.cur 153 8 := by
     apply List.ext_getElem (by simp [zero])
@@ -104,7 +105,7 @@ theorem blockType_of_request (batch : Batch key params pvs heights traces events
   rw [feed] at c0
   have bound : Hash log 58 [L.cols r.cur 119 8, L.cols r.cur 129 8] (L.cols r.cur 145 8) :=
     .step boundSeed (.step c1 (.step c2 .done))
-  have boundAddress : Absorb log zero [[54, 0, cell r.cur 110, 0, 0, 0, 0, 0], L.cols r.cur 145 8]
+  have boundAddress : Absorb log zero [address![54, 0, cell r.cur 110, 0], L.cols r.cur 145 8]
       (L.cols r.cur 161 8) := .step c0 (.step c3 .done)
   have small := Range.lt28 (live.natBound (col := 110) (by decide))
     (live.natBound (col := 107) (by decide))

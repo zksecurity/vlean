@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Reserved.Address.Member
 import Proof.EndToEnd.Readback.Reserved.Names
 import Spec.TermAdmission.ReservedAutoParam
@@ -13,19 +14,20 @@ open K.Expressions (blocks)
 open private flat from Proof.EndToEnd.Readback.Pins.Trace
 open private path_logged from Proof.EndToEnd.Readback.Pins.Paths
 open private
-  path613 path615 path617 path668 path669 path7030 path7056 path2996
-  path7383 path3203 path3237 path3071 path7393 path2398 path4913 path5831
-  path6172 path2422 path6797 path6482 path8132 path2445 path8330 path8336
-  path8476 path8686 path8715 path8721 path8724 path8728 path8732 path8763
-  path8773 path9649 path1265 path9655
+  path614 path616 path618 path669 path670 path7031 path7057 path2997
+  path7384 path3204 path3238 path3072 path7394 path2399 path4914 path5832
+  path6173 path2423 path6798 path6483 path8133 path2446 path8331 path8337
+  path8477 path8687 path8716 path8722 path8725 path8729 path8733 path8764
+  path8774 path9650 path1266 path9656
   from Proof.EndToEnd.Readback.Pins.Address
 variable {arena : Nat → Vector F 8} {params : Array F} {log : J0.Log}
   (replay : ExportCore.SetupReplay arena params log) (good : ¬J0.Bad log)
 local notation "d" n => Vector.toList (arena n)
 
-private theorem pinned {x : J0.Digest} {name : ConLeche.Name} {a b : F} {xs : J0.Digest}
+private theorem pinned {x : J0.Digest} {name : ConLeche.Name} {a b c e f g : F} {xs : J0.Digest}
     {ys : List J0.Digest} (named : addressName log x = name)
-    (opened : blocks log x = (a :: b :: xs) :: ys) (ne : [a, b] ≠ [54, 2]) : Reads log x name :=
+    (opened : blocks log x = (a :: b :: c :: e :: f :: g :: xs) :: ys)
+    (ne : [a, b, c, e, f, g] ≠ address![54, 2]) : Reads log x name :=
   ⟨named, by rw [opened]; exact ne⟩
 
 private theorem cons {n : Nat} {name : ConLeche.Name} {rows : List (Nat × ConLeche.Name)}
@@ -38,251 +40,251 @@ private theorem cons {n : Nat} {name : ConLeche.Name} {rows : List (Nat × ConLe
 
 include replay good
 
-private theorem address996 : Reads log (d 996) (.str (.str .anonymous "LT") "lt") := by
-  have opened : blocks log (d 996) =
-      [[49, 1, 0, 0, 0, 0, 0, 0], (d 929), (d 987), (d 995)] :=
-    read_path replay good 996 [97, 929, 987, 995] (by decide)
-  exact point opened (by decide) (name929 replay good)
+private theorem address997 : Reads log (d 997) (.str (.str .anonymous "LT") "lt") := by
+  have opened : blocks log (d 997) =
+      [address![49, 1, 0, 0], (d 930), (d 988), (d 996)] :=
+    read_path replay good 997 [97, 930, 988, 996] (by decide)
+  exact point opened (by decide) (name930 replay good)
 
-private theorem address1181 : Reads log (d 1181) (.str .anonymous "instLTNat") := by
-  have opened : blocks log (d 1181) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 1005), (d 1009), (d 1180)] :=
-    read_path replay good 1181 [101, 1005, 1009, 1180] (by decide)
-  exact point opened (by decide) (name1005 replay good)
+private theorem address1182 : Reads log (d 1182) (.str .anonymous "instLTNat") := by
+  have opened : blocks log (d 1182) =
+      [address![49, 0, 0, 0], (d 1006), (d 1010), (d 1181)] :=
+    read_path replay good 1182 [101, 1006, 1010, 1181] (by decide)
+  exact point opened (by decide) (name1006 replay good)
 
-private theorem address1994 : Reads log (d 1994) (.str (.str .anonymous "Nat") "brecOn") := by
-  have opened : blocks log (d 1994) =
-      [[49, 1, 0, 0, 0, 0, 0, 0], (d 1734), (d 1907), (d 1993)] :=
-    read_path replay good 1994 [97, 1734, 1907, 1993] (by decide)
-  exact point opened (by decide) (name1734 replay good)
+private theorem address1995 : Reads log (d 1995) (.str (.str .anonymous "Nat") "brecOn") := by
+  have opened : blocks log (d 1995) =
+      [address![49, 1, 0, 0], (d 1735), (d 1908), (d 1994)] :=
+    read_path replay good 1995 [97, 1735, 1908, 1994] (by decide)
+  exact point opened (by decide) (name1735 replay good)
 
-private theorem address2122 : Reads log (d 2122) (.str (.str .anonymous "OfNat") "ofNat") := by
-  have opened : blocks log (d 2122) =
-      [[49, 1, 0, 0, 0, 0, 0, 0], (d 2034), (d 2114), (d 2121)] :=
-    read_path replay good 2122 [97, 2034, 2114, 2121] (by decide)
-  exact point opened (by decide) (name2034 replay good)
+private theorem address2123 : Reads log (d 2123) (.str (.str .anonymous "OfNat") "ofNat") := by
+  have opened : blocks log (d 2123) =
+      [address![49, 1, 0, 0], (d 2035), (d 2115), (d 2122)] :=
+    read_path replay good 2123 [97, 2035, 2115, 2122] (by decide)
+  exact point opened (by decide) (name2035 replay good)
 
-private theorem address2152 : Reads log (d 2152) (.str .anonymous "instOfNatNat") := by
-  have opened : blocks log (d 2152) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 2133), (d 2140), (d 2151)] :=
-    read_path replay good 2152 [101, 2133, 2140, 2151] (by decide)
-  exact point opened (by decide) (name2133 replay good)
+private theorem address2153 : Reads log (d 2153) (.str .anonymous "instOfNatNat") := by
+  have opened : blocks log (d 2153) =
+      [address![49, 0, 0, 0], (d 2134), (d 2141), (d 2152)] :=
+    read_path replay good 2153 [101, 2134, 2141, 2152] (by decide)
+  exact point opened (by decide) (name2134 replay good)
 
-private theorem address2390 : Reads log (d 2390) (.str (.str (.str .anonymous "Nat") "add") "_f") := by
-  have opened : blocks log (d 2390) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 2342), (d 2265), (d 2389)] :=
-    read_path replay good 2390 [101, 2342, 2265, 2389] (by decide)
-  exact point opened (by decide) (name2342 replay good)
+private theorem address2391 : Reads log (d 2391) (.str (.str (.str .anonymous "Nat") "add") "_f") := by
+  have opened : blocks log (d 2391) =
+      [address![49, 0, 0, 0], (d 2343), (d 2266), (d 2390)] :=
+    read_path replay good 2391 [101, 2343, 2266, 2390] (by decide)
+  exact point opened (by decide) (name2343 replay good)
 
-private theorem address2414 : Reads log (d 2414) (.str (.str (.str .anonymous "Nat") "mul") "_f") := by
-  have opened : blocks log (d 2414) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 2258), (d 2265), (d 2413)] :=
-    read_path replay good 2414 [101, 2258, 2265, 2413] (by decide)
-  exact point opened (by decide) (name2258 replay good)
+private theorem address2415 : Reads log (d 2415) (.str (.str (.str .anonymous "Nat") "mul") "_f") := by
+  have opened : blocks log (d 2415) =
+      [address![49, 0, 0, 0], (d 2259), (d 2266), (d 2414)] :=
+    read_path replay good 2415 [101, 2259, 2266, 2414] (by decide)
+  exact point opened (by decide) (name2259 replay good)
 
-private theorem address2437 : Reads log (d 2437) (.str (.str (.str .anonymous "Nat") "pow") "_f") := by
-  have opened : blocks log (d 2437) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 2005), (d 2015), (d 2436)] :=
-    read_path replay good 2437 [101, 2005, 2015, 2436] (by decide)
-  exact point opened (by decide) (name2005 replay good)
+private theorem address2438 : Reads log (d 2438) (.str (.str (.str .anonymous "Nat") "pow") "_f") := by
+  have opened : blocks log (d 2438) =
+      [address![49, 0, 0, 0], (d 2006), (d 2016), (d 2437)] :=
+    read_path replay good 2438 [101, 2006, 2016, 2437] (by decide)
+  exact point opened (by decide) (name2006 replay good)
 
-private theorem address2867 : Reads log (d 2867) (.str (.str .anonymous "Nat") "isValidChar") := by
-  have opened : blocks log (d 2867) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 2668), (d 1019), (d 2866)] :=
-    read_path replay good 2867 [101, 2668, 1019, 2866] (by decide)
-  exact point opened (by decide) (name2668 replay good)
+private theorem address2868 : Reads log (d 2868) (.str (.str .anonymous "Nat") "isValidChar") := by
+  have opened : blocks log (d 2868) =
+      [address![49, 0, 0, 0], (d 2669), (d 1020), (d 2867)] :=
+    read_path replay good 2868 [101, 2669, 1020, 2867] (by decide)
+  exact point opened (by decide) (name2669 replay good)
 
-private theorem address2952 : Reads log (d 2952) (.str (.str .anonymous "UInt32") "isValidChar") := by
-  have opened : blocks log (d 2952) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 2662), (d 2664), (d 2951)] :=
-    read_path replay good 2952 [101, 2662, 2664, 2951] (by decide)
-  exact point opened (by decide) (name2662 replay good)
+private theorem address2953 : Reads log (d 2953) (.str (.str .anonymous "UInt32") "isValidChar") := by
+  have opened : blocks log (d 2953) =
+      [address![49, 0, 0, 0], (d 2663), (d 2665), (d 2952)] :=
+    read_path replay good 2953 [101, 2663, 2665, 2952] (by decide)
+  exact point opened (by decide) (name2663 replay good)
 
-private theorem address4518 : Reads log (d 4518) (.str .anonymous "Not") := by
-  have opened : blocks log (d 4518) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 4489), (d 2676), (d 4517)] :=
-    read_path replay good 4518 [101, 4489, 2676, 4517] (by decide)
-  exact point opened (by decide) (name4489 replay good)
+private theorem address4519 : Reads log (d 4519) (.str .anonymous "Not") := by
+  have opened : blocks log (d 4519) =
+      [address![49, 0, 0, 0], (d 4490), (d 2677), (d 4518)] :=
+    read_path replay good 4519 [101, 4490, 2677, 4518] (by decide)
+  exact point opened (by decide) (name4490 replay good)
 
-private theorem address4664 : Reads log (d 4664) (.str .anonymous "dite") := by
-  have opened : blocks log (d 4664) =
-      [[49, 1, 0, 0, 0, 0, 0, 0], (d 4593), (d 4604), (d 4663)] :=
-    read_path replay good 4664 [97, 4593, 4604, 4663] (by decide)
-  exact point opened (by decide) (name4593 replay good)
+private theorem address4665 : Reads log (d 4665) (.str .anonymous "dite") := by
+  have opened : blocks log (d 4665) =
+      [address![49, 1, 0, 0], (d 4594), (d 4605), (d 4664)] :=
+    read_path replay good 4665 [97, 4594, 4605, 4664] (by decide)
+  exact point opened (by decide) (name4594 replay good)
 
-private theorem address4686 : Reads log (d 4686) (.str .anonymous "ite") := by
-  have opened : blocks log (d 4686) =
-      [[49, 1, 0, 0, 0, 0, 0, 0], (d 4376), (d 4589), (d 4685)] :=
-    read_path replay good 4686 [97, 4376, 4589, 4685] (by decide)
-  exact point opened (by decide) (name4376 replay good)
+private theorem address4687 : Reads log (d 4687) (.str .anonymous "ite") := by
+  have opened : blocks log (d 4687) =
+      [address![49, 1, 0, 0], (d 4377), (d 4590), (d 4686)] :=
+    read_path replay good 4687 [97, 4377, 4590, 4686] (by decide)
+  exact point opened (by decide) (name4377 replay good)
 
-private theorem address4732 : Reads log (d 4732) (.str (.str .anonymous "LE") "le") := by
-  have opened : blocks log (d 4732) =
-      [[49, 1, 0, 0, 0, 0, 0, 0], (d 4694), (d 4725), (d 4731)] :=
-    read_path replay good 4732 [97, 4694, 4725, 4731] (by decide)
-  exact point opened (by decide) (name4694 replay good)
+private theorem address4733 : Reads log (d 4733) (.str (.str .anonymous "LE") "le") := by
+  have opened : blocks log (d 4733) =
+      [address![49, 1, 0, 0], (d 4695), (d 4726), (d 4732)] :=
+    read_path replay good 4733 [97, 4695, 4726, 4732] (by decide)
+  exact point opened (by decide) (name4695 replay good)
 
-private theorem address4753 : Reads log (d 4753) (.str .anonymous "instLENat") := by
-  have opened : blocks log (d 4753) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 4740), (d 4744), (d 4752)] :=
-    read_path replay good 4753 [101, 4740, 4744, 4752] (by decide)
-  exact point opened (by decide) (name4740 replay good)
+private theorem address4754 : Reads log (d 4754) (.str .anonymous "instLENat") := by
+  have opened : blocks log (d 4754) =
+      [address![49, 0, 0, 0], (d 4741), (d 4745), (d 4753)] :=
+    read_path replay good 4754 [101, 4741, 4745, 4753] (by decide)
+  exact point opened (by decide) (name4741 replay good)
 
-private theorem address4905 : Reads log (d 4905) (.str (.str (.str .anonymous "Nat") "ble") "_f") := by
-  have opened : blocks log (d 4905) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 4795), (d 4802), (d 4904)] :=
-    read_path replay good 4905 [101, 4795, 4802, 4904] (by decide)
-  exact point opened (by decide) (name4795 replay good)
+private theorem address4906 : Reads log (d 4906) (.str (.str (.str .anonymous "Nat") "ble") "_f") := by
+  have opened : blocks log (d 4906) =
+      [address![49, 0, 0, 0], (d 4796), (d 4803), (d 4905)] :=
+    read_path replay good 4906 [101, 4796, 4803, 4905] (by decide)
+  exact point opened (by decide) (name4796 replay good)
 
-private theorem address4941 : Reads log (d 4941) (.str (.str .anonymous "Nat") "decLe") := by
-  have opened : blocks log (d 4941) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 4769), (d 4776), (d 4940)] :=
-    read_path replay good 4941 [101, 4769, 4776, 4940] (by decide)
-  exact point opened (by decide) (name4769 replay good)
+private theorem address4942 : Reads log (d 4942) (.str (.str .anonymous "Nat") "decLe") := by
+  have opened : blocks log (d 4942) =
+      [address![49, 0, 0, 0], (d 4770), (d 4777), (d 4941)] :=
+    read_path replay good 4942 [101, 4770, 4777, 4941] (by decide)
+  exact point opened (by decide) (name4770 replay good)
 
-private theorem address5269 : Reads log (d 5269) (.str (.str (.str .anonymous "Nat") "mod") "match_1") := by
-  have opened : blocks log (d 5269) =
-      [[49, 1, 0, 0, 0, 0, 0, 0], (d 5179), (d 5237), (d 5268)] :=
-    read_path replay good 5269 [97, 5179, 5237, 5268] (by decide)
-  exact point opened (by decide) (name5179 replay good)
+private theorem address5270 : Reads log (d 5270) (.str (.str (.str .anonymous "Nat") "mod") "match_1") := by
+  have opened : blocks log (d 5270) =
+      [address![49, 1, 0, 0], (d 5180), (d 5238), (d 5269)] :=
+    read_path replay good 5270 [97, 5180, 5238, 5269] (by decide)
+  exact point opened (by decide) (name5180 replay good)
 
-private theorem address5318 : Reads log (d 5318) (.str (.str .anonymous "Nat") "decLt") := by
-  have opened : blocks log (d 5318) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 5304), (d 5311), (d 5317)] :=
-    read_path replay good 5318 [101, 5304, 5311, 5317] (by decide)
-  exact point opened (by decide) (name5304 replay good)
+private theorem address5319 : Reads log (d 5319) (.str (.str .anonymous "Nat") "decLt") := by
+  have opened : blocks log (d 5319) =
+      [address![49, 0, 0, 0], (d 5305), (d 5312), (d 5318)] :=
+    read_path replay good 5319 [101, 5305, 5312, 5318] (by decide)
+  exact point opened (by decide) (name5305 replay good)
 
-private theorem address5823 : Reads log (d 5823) (.str (.str (.str .anonymous "Nat") "beq") "_f") := by
-  have opened : blocks log (d 5823) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 5718), (d 4802), (d 5822)] :=
-    read_path replay good 5823 [101, 5718, 4802, 5822] (by decide)
-  exact point opened (by decide) (name5718 replay good)
+private theorem address5824 : Reads log (d 5824) (.str (.str (.str .anonymous "Nat") "beq") "_f") := by
+  have opened : blocks log (d 5824) =
+      [address![49, 0, 0, 0], (d 5719), (d 4803), (d 5823)] :=
+    read_path replay good 5824 [101, 5719, 4803, 5823] (by decide)
+  exact point opened (by decide) (name5719 replay good)
 
-private theorem address6164 : Reads log (d 6164) (.str (.str (.str .anonymous "Nat") "sub") "_f") := by
-  have opened : blocks log (d 6164) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 6129), (d 2265), (d 6163)] :=
-    read_path replay good 6164 [101, 6129, 2265, 6163] (by decide)
-  exact point opened (by decide) (name6129 replay good)
+private theorem address6165 : Reads log (d 6165) (.str (.str (.str .anonymous "Nat") "sub") "_f") := by
+  have opened : blocks log (d 6165) =
+      [address![49, 0, 0, 0], (d 6130), (d 2266), (d 6164)] :=
+    read_path replay good 6165 [101, 6130, 2266, 6164] (by decide)
+  exact point opened (by decide) (name6130 replay good)
 
-private theorem address6450 : Reads log (d 6450) (.str (.str .anonymous "Nat") "lt_succ_self") := by
-  have opened : blocks log (d 6450) =
-      [[50, 0, 0, 0, 0, 0, 0, 0], (d 6446), (d 6449)] :=
-    read_path replay good 6450 [239, 6446, 6449] (by decide)
-  exact point opened (by decide) (name6446 replay good)
+private theorem address6451 : Reads log (d 6451) (.str (.str .anonymous "Nat") "lt_succ_self") := by
+  have opened : blocks log (d 6451) =
+      [address![50, 0, 0, 0], (d 6447), (d 6450)] :=
+    read_path replay good 6451 [240, 6447, 6450] (by decide)
+  exact point opened (by decide) (name6447 replay good)
 
-private theorem address6465 : Reads log (d 6465) (.str (.str .anonymous "Nat") "modCore") := by
-  have opened : blocks log (d 6465) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 5294), (d 1731), (d 6464)] :=
-    read_path replay good 6465 [101, 5294, 1731, 6464] (by decide)
-  exact point opened (by decide) (name5294 replay good)
+private theorem address6466 : Reads log (d 6466) (.str (.str .anonymous "Nat") "modCore") := by
+  have opened : blocks log (d 6466) =
+      [address![49, 0, 0, 0], (d 5295), (d 1732), (d 6465)] :=
+    read_path replay good 6466 [101, 5295, 1732, 6465] (by decide)
+  exact point opened (by decide) (name5295 replay good)
 
-private theorem address6777 : Reads log (d 6777) (.str (.str (.str .anonymous "Nat") "div") "go") := by
-  have opened : blocks log (d 6777) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 5358), (d 5333), (d 6776)] :=
-    read_path replay good 6777 [101, 5358, 5333, 6776] (by decide)
-  exact point opened (by decide) (name5358 replay good)
+private theorem address6778 : Reads log (d 6778) (.str (.str (.str .anonymous "Nat") "div") "go") := by
+  have opened : blocks log (d 6778) =
+      [address![49, 0, 0, 0], (d 5359), (d 5334), (d 6777)] :=
+    read_path replay good 6778 [101, 5359, 5334, 6777] (by decide)
+  exact point opened (by decide) (name5359 replay good)
 
-private theorem address6934 : Reads log (d 6934) (.str (.str .anonymous "List") "utf8Encode") := by
-  have opened : blocks log (d 6934) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 3081), (d 3083), (d 6933)] :=
-    read_path replay good 6934 [101, 3081, 3083, 6933] (by decide)
-  exact point opened (by decide) (name3081 replay good)
+private theorem address6935 : Reads log (d 6935) (.str (.str .anonymous "List") "utf8Encode") := by
+  have opened : blocks log (d 6935) =
+      [address![49, 0, 0, 0], (d 3082), (d 3084), (d 6934)] :=
+    read_path replay good 6935 [101, 3082, 3084, 6934] (by decide)
+  exact point opened (by decide) (name3082 replay good)
 
-private theorem address7049 : Reads log (d 7049) (.str (.str (.str .anonymous "String") "ofList") "_proof_1") := by
-  have opened : blocks log (d 7049) =
-      [[50, 0, 0, 0, 0, 0, 0, 0], (d 7045), (d 7048)] :=
-    read_path replay good 7049 [239, 7045, 7048] (by decide)
-  exact point opened (by decide) (name7045 replay good)
+private theorem address7050 : Reads log (d 7050) (.str (.str (.str .anonymous "String") "ofList") "_proof_1") := by
+  have opened : blocks log (d 7050) =
+      [address![50, 0, 0, 0], (d 7046), (d 7049)] :=
+    read_path replay good 7050 [240, 7046, 7049] (by decide)
+  exact point opened (by decide) (name7046 replay good)
 
-private theorem address7101 : Reads log (d 7101) (.str (.str .anonymous "Bool") "or") := by
-  have opened : blocks log (d 7101) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 7086), (d 7089), (d 7100)] :=
-    read_path replay good 7101 [101, 7086, 7089, 7100] (by decide)
-  exact point opened (by decide) (name7086 replay good)
+private theorem address7102 : Reads log (d 7102) (.str (.str .anonymous "Bool") "or") := by
+  have opened : blocks log (d 7102) =
+      [address![49, 0, 0, 0], (d 7087), (d 7090), (d 7101)] :=
+    read_path replay good 7102 [101, 7087, 7090, 7101] (by decide)
+  exact point opened (by decide) (name7087 replay good)
 
-private theorem address7140 : Reads log (d 7140) (.str .anonymous "instDecidableOr") := by
-  have opened : blocks log (d 7140) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 7069), (d 7080), (d 7139)] :=
-    read_path replay good 7140 [101, 7069, 7080, 7139] (by decide)
-  exact point opened (by decide) (name7069 replay good)
+private theorem address7141 : Reads log (d 7141) (.str .anonymous "instDecidableOr") := by
+  have opened : blocks log (d 7141) =
+      [address![49, 0, 0, 0], (d 7070), (d 7081), (d 7140)] :=
+    read_path replay good 7141 [101, 7070, 7081, 7140] (by decide)
+  exact point opened (by decide) (name7070 replay good)
 
-private theorem address7180 : Reads log (d 7180) (.str (.str .anonymous "Bool") "and") := by
-  have opened : blocks log (d 7180) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 7170), (d 7089), (d 7179)] :=
-    read_path replay good 7180 [101, 7170, 7089, 7179] (by decide)
-  exact point opened (by decide) (name7170 replay good)
+private theorem address7181 : Reads log (d 7181) (.str (.str .anonymous "Bool") "and") := by
+  have opened : blocks log (d 7181) =
+      [address![49, 0, 0, 0], (d 7171), (d 7090), (d 7180)] :=
+    read_path replay good 7181 [101, 7171, 7090, 7180] (by decide)
+  exact point opened (by decide) (name7171 replay good)
 
-private theorem address7215 : Reads log (d 7215) (.str .anonymous "instDecidableAnd") := by
-  have opened : blocks log (d 7215) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 7156), (d 7165), (d 7214)] :=
-    read_path replay good 7215 [101, 7156, 7165, 7214] (by decide)
-  exact point opened (by decide) (name7156 replay good)
+private theorem address7216 : Reads log (d 7216) (.str .anonymous "instDecidableAnd") := by
+  have opened : blocks log (d 7216) =
+      [address![49, 0, 0, 0], (d 7157), (d 7166), (d 7215)] :=
+    read_path replay good 7216 [101, 7157, 7166, 7215] (by decide)
+  exact point opened (by decide) (name7157 replay good)
 
-private theorem address7273 : Reads log (d 7273) (.str (.str .anonymous "BitVec") "ofNatLT") := by
-  have opened : blocks log (d 7273) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 7252), (d 7259), (d 7272)] :=
-    read_path replay good 7273 [101, 7252, 7259, 7272] (by decide)
-  exact point opened (by decide) (name7252 replay good)
+private theorem address7274 : Reads log (d 7274) (.str (.str .anonymous "BitVec") "ofNatLT") := by
+  have opened : blocks log (d 7274) =
+      [address![49, 0, 0, 0], (d 7253), (d 7260), (d 7273)] :=
+    read_path replay good 7274 [101, 7253, 7260, 7273] (by decide)
+  exact point opened (by decide) (name7253 replay good)
 
-private theorem address7336 : Reads log (d 7336) (.str (.str .anonymous "Char") "ofNatAux") := by
-  have opened : blocks log (d 7336) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 7236), (d 7240), (d 7335)] :=
-    read_path replay good 7336 [101, 7236, 7240, 7335] (by decide)
-  exact point opened (by decide) (name7236 replay good)
+private theorem address7337 : Reads log (d 7337) (.str (.str .anonymous "Char") "ofNatAux") := by
+  have opened : blocks log (d 7337) =
+      [address![49, 0, 0, 0], (d 7237), (d 7241), (d 7336)] :=
+    read_path replay good 7337 [101, 7237, 7241, 7336] (by decide)
+  exact point opened (by decide) (name7237 replay good)
 
-private theorem address7355 : Reads log (d 7355) (.str (.str (.str .anonymous "Char") "ofNat") "_proof_1") := by
-  have opened : blocks log (d 7355) =
-      [[50, 0, 0, 0, 0, 0, 0, 0], (d 7351), (d 7354)] :=
-    read_path replay good 7355 [239, 7351, 7354] (by decide)
-  exact point opened (by decide) (name7351 replay good)
+private theorem address7356 : Reads log (d 7356) (.str (.str (.str .anonymous "Char") "ofNat") "_proof_1") := by
+  have opened : blocks log (d 7356) =
+      [address![50, 0, 0, 0], (d 7352), (d 7355)] :=
+    read_path replay good 7356 [240, 7352, 7355] (by decide)
+  exact point opened (by decide) (name7352 replay good)
 
-private theorem address7376 : Reads log (d 7376) (.str (.str (.str .anonymous "Char") "ofNat") "_proof_2") := by
-  have opened : blocks log (d 7376) =
-      [[50, 0, 0, 0, 0, 0, 0, 0], (d 7362), (d 7375)] :=
-    read_path replay good 7376 [239, 7362, 7375] (by decide)
-  exact point opened (by decide) (name7362 replay good)
+private theorem address7377 : Reads log (d 7377) (.str (.str (.str .anonymous "Char") "ofNat") "_proof_2") := by
+  have opened : blocks log (d 7377) =
+      [address![50, 0, 0, 0], (d 7363), (d 7376)] :=
+    read_path replay good 7377 [240, 7363, 7376] (by decide)
+  exact point opened (by decide) (name7363 replay good)
 
-private theorem address7828 : Reads log (d 7828) (.str .anonymous "instDecidableEqBool") := by
-  have opened : blocks log (d 7828) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 7703), (d 7719), (d 7827)] :=
-    read_path replay good 7828 [101, 7703, 7719, 7827] (by decide)
-  exact point opened (by decide) (name7703 replay good)
+private theorem address7829 : Reads log (d 7829) (.str .anonymous "instDecidableEqBool") := by
+  have opened : blocks log (d 7829) =
+      [address![49, 0, 0, 0], (d 7704), (d 7720), (d 7828)] :=
+    read_path replay good 7829 [101, 7704, 7720, 7828] (by decide)
+  exact point opened (by decide) (name7704 replay good)
 
-private theorem address8122 : Reads log (d 8122) (.str (.str (.str .anonymous "Nat") "gcd") "_unary") := by
-  have opened : blocks log (d 8122) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 7399), (d 7466), (d 8121)] :=
-    read_path replay good 8122 [101, 7399, 7466, 8121] (by decide)
-  exact point opened (by decide) (name7399 replay good)
+private theorem address8123 : Reads log (d 8123) (.str (.str (.str .anonymous "Nat") "gcd") "_unary") := by
+  have opened : blocks log (d 8123) =
+      [address![49, 0, 0, 0], (d 7400), (d 7467), (d 8122)] :=
+    read_path replay good 8123 [101, 7400, 7467, 8122] (by decide)
+  exact point opened (by decide) (name7400 replay good)
 
-private theorem address8325 : Reads log (d 8325) (.str (.str .anonymous "Nat") "bitwise") := by
-  have opened : blocks log (d 8325) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 8139), (d 8142), (d 8324)] :=
-    read_path replay good 8325 [101, 8139, 8142, 8324] (by decide)
-  exact point opened (by decide) (name8139 replay good)
+private theorem address8326 : Reads log (d 8326) (.str (.str .anonymous "Nat") "bitwise") := by
+  have opened : blocks log (d 8326) =
+      [address![49, 0, 0, 0], (d 8140), (d 8143), (d 8325)] :=
+    read_path replay good 8326 [101, 8140, 8143, 8325] (by decide)
+  exact point opened (by decide) (name8140 replay good)
 
-private theorem address8425 : Reads log (d 8425) (.str .anonymous "bne") := by
-  have opened : blocks log (d 8425) =
-      [[49, 1, 0, 0, 0, 0, 0, 0], (d 8342), (d 8399), (d 8424)] :=
-    read_path replay good 8425 [97, 8342, 8399, 8424] (by decide)
-  exact point opened (by decide) (name8342 replay good)
+private theorem address8426 : Reads log (d 8426) (.str .anonymous "bne") := by
+  have opened : blocks log (d 8426) =
+      [address![49, 1, 0, 0], (d 8343), (d 8400), (d 8425)] :=
+    read_path replay good 8426 [97, 8343, 8400, 8425] (by decide)
+  exact point opened (by decide) (name8343 replay good)
 
-private theorem address8467 : Reads log (d 8467) (.str .anonymous "instBEqOfDecidableEq") := by
-  have opened : blocks log (d 8467) =
-      [[49, 1, 0, 0, 0, 0, 0, 0], (d 8434), (d 8443), (d 8466)] :=
-    read_path replay good 8467 [97, 8434, 8443, 8466] (by decide)
-  exact point opened (by decide) (name8434 replay good)
+private theorem address8468 : Reads log (d 8468) (.str .anonymous "instBEqOfDecidableEq") := by
+  have opened : blocks log (d 8468) =
+      [address![49, 1, 0, 0], (d 8435), (d 8444), (d 8467)] :=
+    read_path replay good 8468 [97, 8435, 8444, 8467] (by decide)
+  exact point opened (by decide) (name8435 replay good)
 
-private theorem address8678 : Reads log (d 8678) (.str (.str (.str .anonymous "Nat") "shiftLeft") "_f") := by
-  have opened : blocks log (d 8678) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 8482), (d 2265), (d 8677)] :=
-    read_path replay good 8678 [101, 8482, 2265, 8677] (by decide)
-  exact point opened (by decide) (name8482 replay good)
+private theorem address8679 : Reads log (d 8679) (.str (.str (.str .anonymous "Nat") "shiftLeft") "_f") := by
+  have opened : blocks log (d 8679) =
+      [address![49, 0, 0, 0], (d 8483), (d 2266), (d 8678)] :=
+    read_path replay good 8679 [101, 8483, 2266, 8678] (by decide)
+  exact point opened (by decide) (name8483 replay good)
 
-private theorem address8707 : Reads log (d 8707) (.str (.str (.str .anonymous "Nat") "shiftRight") "_f") := by
-  have opened : blocks log (d 8707) =
-      [[49, 0, 0, 0, 0, 0, 0, 0], (d 8692), (d 2265), (d 8706)] :=
-    read_path replay good 8707 [101, 8692, 2265, 8706] (by decide)
-  exact point opened (by decide) (name8692 replay good)
+private theorem address8708 : Reads log (d 8708) (.str (.str (.str .anonymous "Nat") "shiftRight") "_f") := by
+  have opened : blocks log (d 8708) =
+      [address![49, 0, 0, 0], (d 8693), (d 2266), (d 8707)] :=
+    read_path replay good 8708 [101, 8693, 2266, 8707] (by decide)
+  exact point opened (by decide) (name8693 replay good)
 
 omit replay good in
 /-- Each address used by the reserved records reads as its declared name, and
@@ -291,105 +293,105 @@ theorem read {arena : Nat → Vector F 8} {params : Array F} {log : J0.Log}
     (replay : K.ExportCore.SetupReplay arena params log) (good : ¬J0.Bad log) :
     ∀ n name, (n, name) ∈ dependencies →
       addressName log (arena n).toList = name ∧
-      ((K.Expressions.blocks log (arena n).toList).headD []).take 2 ≠ [54, 2] :=
-  cons (pinned (Pins.address613 replay good) (path613 replay good) (by decide)) <|
-  cons (pinned (Pins.address615 replay good) (path615 replay good) (by decide)) <|
-  cons (pinned (Pins.address617 replay good) (path617 replay good) (by decide)) <|
-  cons (pinned (Pins.address668 replay good) (path668 replay good) (by decide)) <|
+      ((K.Expressions.blocks log (arena n).toList).headD []).take 6 ≠ address![54, 2] :=
+  cons (pinned (Pins.address614 replay good) (path614 replay good) (by decide)) <|
+  cons (pinned (Pins.address616 replay good) (path616 replay good) (by decide)) <|
+  cons (pinned (Pins.address618 replay good) (path618 replay good) (by decide)) <|
   cons (pinned (Pins.address669 replay good) (path669 replay good) (by decide)) <|
-  cons (pinned (Pins.address7030 replay good) (path7030 replay good) (by decide)) <|
-  cons (pinned (Pins.address7056 replay good) (path7056 replay good) (by decide)) <|
-  cons (pinned (Pins.address2996 replay good) (path2996 replay good) (by decide)) <|
-  cons (pinned (Pins.address7383 replay good) (path7383 replay good) (by decide)) <|
-  cons (pinned (Pins.address3203 replay good) (path3203 replay good) (by decide)) <|
-  cons (pinned (Pins.address3237 replay good) (path3237 replay good) (by decide)) <|
-  cons (pinned (Pins.address3071 replay good) (path3071 replay good) (by decide)) <|
-  cons (pinned (Pins.address7393 replay good) (path7393 replay good) (by decide)) <|
-  cons (pinned (Pins.address2398 replay good) (path2398 replay good) (by decide)) <|
-  cons (pinned (Pins.address4913 replay good) (path4913 replay good) (by decide)) <|
-  cons (pinned (Pins.address5831 replay good) (path5831 replay good) (by decide)) <|
-  cons (pinned (Pins.address6172 replay good) (path6172 replay good) (by decide)) <|
-  cons (pinned (Pins.address2422 replay good) (path2422 replay good) (by decide)) <|
-  cons (pinned (Pins.address6797 replay good) (path6797 replay good) (by decide)) <|
-  cons (pinned (Pins.address6482 replay good) (path6482 replay good) (by decide)) <|
-  cons (pinned (Pins.address8132 replay good) (path8132 replay good) (by decide)) <|
-  cons (pinned (Pins.address2445 replay good) (path2445 replay good) (by decide)) <|
-  cons (pinned (Pins.address8330 replay good) (path8330 replay good) (by decide)) <|
-  cons (pinned (Pins.address8336 replay good) (path8336 replay good) (by decide)) <|
-  cons (pinned (Pins.address8476 replay good) (path8476 replay good) (by decide)) <|
-  cons (pinned (Pins.address8686 replay good) (path8686 replay good) (by decide)) <|
-  cons (pinned (Pins.address8715 replay good) (path8715 replay good) (by decide)) <|
-  cons (pinned (Pins.address8721 replay good) (path8721 replay good) (by decide)) <|
-  cons (pinned (Pins.address8724 replay good) (path8724 replay good) (by decide)) <|
-  cons (pinned (Pins.address8728 replay good) (path8728 replay good) (by decide)) <|
-  cons (pinned (Pins.address8732 replay good) (path8732 replay good) (by decide)) <|
-  cons (pinned (Pins.address8763 replay good) (path8763 replay good) (by decide)) <|
-  cons (pinned (Pins.address8773 replay good) (path8773 replay good) (by decide)) <|
-  cons (pinned (Pins.address9649 replay good) (path9649 replay good) (by decide)) <|
-  cons (pinned (Pins.address1265 replay good) (path1265 replay good) (by decide)) <|
-  cons (pinned (Pins.address9655 replay good) (path9655 replay good) (by decide)) <|
-  cons (address837 replay good) <|
-  cons (address996 replay good) <|
-  cons (address1181 replay good) <|
-  cons (address1994 replay good) <|
-  cons (address2122 replay good) <|
-  cons (address2152 replay good) <|
-  cons (address2390 replay good) <|
-  cons (address2414 replay good) <|
-  cons (address2437 replay good) <|
-  cons (address2591 replay good) <|
-  cons (address2656 replay good) <|
-  cons (address2844 replay good) <|
-  cons (address2867 replay good) <|
-  cons (address2952 replay good) <|
-  cons (address4386 replay good) <|
-  cons (address4518 replay good) <|
-  cons (address4664 replay good) <|
-  cons (address4686 replay good) <|
-  cons (address4732 replay good) <|
-  cons (address4753 replay good) <|
-  cons (address4905 replay good) <|
-  cons (address4941 replay good) <|
-  cons (address5252 replay good) <|
-  cons (address5269 replay good) <|
-  cons (address5318 replay good) <|
-  cons (address5823 replay good) <|
-  cons (address6164 replay good) <|
-  cons (address6450 replay good) <|
-  cons (address6465 replay good) <|
-  cons (address6777 replay good) <|
-  cons (address6934 replay good) <|
-  cons (address6990 replay good) <|
-  cons (address7038 replay good) <|
-  cons (address7049 replay good) <|
-  cons (address7101 replay good) <|
-  cons (address7140 replay good) <|
-  cons (address7180 replay good) <|
-  cons (address7215 replay good) <|
-  cons (address7242 replay good) <|
-  cons (address7246 replay good) <|
-  cons (address7273 replay good) <|
-  cons (address7336 replay good) <|
-  cons (address7355 replay good) <|
-  cons (address7376 replay good) <|
-  cons (address7828 replay good) <|
-  cons (address7903 replay good) <|
-  cons (address8122 replay good) <|
-  cons (address8325 replay good) <|
-  cons (address8425 replay good) <|
-  cons (address8467 replay good) <|
-  cons (address8678 replay good) <|
-  cons (address8707 replay good) <|
-  cons (address9639 replay good) <|
+  cons (pinned (Pins.address670 replay good) (path670 replay good) (by decide)) <|
+  cons (pinned (Pins.address7031 replay good) (path7031 replay good) (by decide)) <|
+  cons (pinned (Pins.address7057 replay good) (path7057 replay good) (by decide)) <|
+  cons (pinned (Pins.address2997 replay good) (path2997 replay good) (by decide)) <|
+  cons (pinned (Pins.address7384 replay good) (path7384 replay good) (by decide)) <|
+  cons (pinned (Pins.address3204 replay good) (path3204 replay good) (by decide)) <|
+  cons (pinned (Pins.address3238 replay good) (path3238 replay good) (by decide)) <|
+  cons (pinned (Pins.address3072 replay good) (path3072 replay good) (by decide)) <|
+  cons (pinned (Pins.address7394 replay good) (path7394 replay good) (by decide)) <|
+  cons (pinned (Pins.address2399 replay good) (path2399 replay good) (by decide)) <|
+  cons (pinned (Pins.address4914 replay good) (path4914 replay good) (by decide)) <|
+  cons (pinned (Pins.address5832 replay good) (path5832 replay good) (by decide)) <|
+  cons (pinned (Pins.address6173 replay good) (path6173 replay good) (by decide)) <|
+  cons (pinned (Pins.address2423 replay good) (path2423 replay good) (by decide)) <|
+  cons (pinned (Pins.address6798 replay good) (path6798 replay good) (by decide)) <|
+  cons (pinned (Pins.address6483 replay good) (path6483 replay good) (by decide)) <|
+  cons (pinned (Pins.address8133 replay good) (path8133 replay good) (by decide)) <|
+  cons (pinned (Pins.address2446 replay good) (path2446 replay good) (by decide)) <|
+  cons (pinned (Pins.address8331 replay good) (path8331 replay good) (by decide)) <|
+  cons (pinned (Pins.address8337 replay good) (path8337 replay good) (by decide)) <|
+  cons (pinned (Pins.address8477 replay good) (path8477 replay good) (by decide)) <|
+  cons (pinned (Pins.address8687 replay good) (path8687 replay good) (by decide)) <|
+  cons (pinned (Pins.address8716 replay good) (path8716 replay good) (by decide)) <|
+  cons (pinned (Pins.address8722 replay good) (path8722 replay good) (by decide)) <|
+  cons (pinned (Pins.address8725 replay good) (path8725 replay good) (by decide)) <|
+  cons (pinned (Pins.address8729 replay good) (path8729 replay good) (by decide)) <|
+  cons (pinned (Pins.address8733 replay good) (path8733 replay good) (by decide)) <|
+  cons (pinned (Pins.address8764 replay good) (path8764 replay good) (by decide)) <|
+  cons (pinned (Pins.address8774 replay good) (path8774 replay good) (by decide)) <|
+  cons (pinned (Pins.address9650 replay good) (path9650 replay good) (by decide)) <|
+  cons (pinned (Pins.address1266 replay good) (path1266 replay good) (by decide)) <|
+  cons (pinned (Pins.address9656 replay good) (path9656 replay good) (by decide)) <|
+  cons (address838 replay good) <|
+  cons (address997 replay good) <|
+  cons (address1182 replay good) <|
+  cons (address1995 replay good) <|
+  cons (address2123 replay good) <|
+  cons (address2153 replay good) <|
+  cons (address2391 replay good) <|
+  cons (address2415 replay good) <|
+  cons (address2438 replay good) <|
+  cons (address2592 replay good) <|
+  cons (address2657 replay good) <|
+  cons (address2845 replay good) <|
+  cons (address2868 replay good) <|
+  cons (address2953 replay good) <|
+  cons (address4387 replay good) <|
+  cons (address4519 replay good) <|
+  cons (address4665 replay good) <|
+  cons (address4687 replay good) <|
+  cons (address4733 replay good) <|
+  cons (address4754 replay good) <|
+  cons (address4906 replay good) <|
+  cons (address4942 replay good) <|
+  cons (address5253 replay good) <|
+  cons (address5270 replay good) <|
+  cons (address5319 replay good) <|
+  cons (address5824 replay good) <|
+  cons (address6165 replay good) <|
+  cons (address6451 replay good) <|
+  cons (address6466 replay good) <|
+  cons (address6778 replay good) <|
+  cons (address6935 replay good) <|
+  cons (address6991 replay good) <|
+  cons (address7039 replay good) <|
+  cons (address7050 replay good) <|
+  cons (address7102 replay good) <|
+  cons (address7141 replay good) <|
+  cons (address7181 replay good) <|
+  cons (address7216 replay good) <|
+  cons (address7243 replay good) <|
+  cons (address7247 replay good) <|
+  cons (address7274 replay good) <|
+  cons (address7337 replay good) <|
+  cons (address7356 replay good) <|
+  cons (address7377 replay good) <|
+  cons (address7829 replay good) <|
+  cons (address7904 replay good) <|
+  cons (address8123 replay good) <|
+  cons (address8326 replay good) <|
+  cons (address8426 replay good) <|
+  cons (address8468 replay good) <|
+  cons (address8679 replay good) <|
+  cons (address8708 replay good) <|
+  cons (address9640 replay good) <|
   fun _ _ h => absurd h List.not_mem_nil
 
 omit replay good in
 /-- Constructor ordinal zero of the `Lean.Syntax` block is `missing`. -/
 theorem syntax_missing {arena : Nat → Vector F 8} {params : Array F} {log : J0.Log}
     (replay : K.ExportCore.SetupReplay arena params log) (good : ¬J0.Bad log) {x : J0.Digest}
-    (opened : J0.Absorb log J0.zero [[54, 1, 0, 0, 0, 0, 0, 0], (arena 9638).toList] x) :
+    (opened : J0.Absorb log J0.zero [address![54, 1, 0, 0], (arena 9639).toList] x) :
     addressName log x = Core.Admission.Reserved.leanSyntaxName.str "missing" ∧
-    ((K.Expressions.blocks log x).headD []).take 2 ≠ [54, 2] :=
+    ((K.Expressions.blocks log x).headD []).take 6 ≠ address![54, 2] :=
   missing replay good opened
 
 omit replay good in
@@ -399,19 +401,19 @@ theorem syntax_opened {arena : Nat → Vector F 8} {params : Array F} {log : J0.
     (replay : K.ExportCore.SetupReplay arena params log) (good : ¬J0.Bad log) :
     ∃ (call : J0.Call) (x : J0.Digest),
       K.ExportCore.SetupReplay arena params (call :: log) ∧ ¬J0.Bad (call :: log) ∧
-      J0.Absorb (call :: log) J0.zero [[54, 1, 0, 0, 0, 0, 0, 0], (arena 9638).toList] x := by
+      J0.Absorb (call :: log) J0.zero [address![54, 1, 0, 0], (arena 9639).toList] x := by
   have zero : Absorb log J0.zero
-      [[54, 1, 0, 0, 0, 0, 0, 0], (arena 612).toList] (arena 615).toList := by
+      [address![54, 1, 0, 0], (arena 613).toList] (arena 616).toList := by
     have opening := path_logged replay
-      (List.all_eq_true.mp Pins.checked (615, [59, 612]) (by decide))
-    change Absorb log J0.zero [(arena 59).toList, (arena 612).toList] _ at opening
-    rwa [replay.literal 59 #v[54, 1, 0, 0, 0, 0, 0, 0] rfl] at opening
-  obtain ⟨mid, first⟩ : ∃ mid, ⟨J0.zero, [54, 1, 0, 0, 0, 0, 0, 0], mid⟩ ∈ log := by
+      (List.all_eq_true.mp Pins.checked (616, [59, 613]) (by decide))
+    change Absorb log J0.zero [(arena 59).toList, (arena 613).toList] _ at opening
+    rwa [replay.literal 59 #address![54, 1, 0, 0] rfl] at opening
+  obtain ⟨mid, first⟩ : ∃ mid, ⟨J0.zero, address![54, 1, 0, 0], mid⟩ ∈ log := by
     cases zero with
     | step first _ => exact ⟨_, first⟩
   obtain ⟨x, unused⟩ := Infinite.exists_notMem_finset (J0.zero :: log.map Call.out).toFinset
   simp only [List.mem_toFinset, List.mem_cons, List.mem_map, not_or, not_exists, not_and] at unused
-  refine ⟨⟨mid, (arena 9638).toList, x⟩, x,
+  refine ⟨⟨mid, (arena 9639).toList, x⟩, x,
     ⟨replay.literal, fun i l r h => .tail _ (replay.step i l r h), replay.root⟩, ?_,
     .step (.tail _ first) (.step (.head _) .done)⟩
   rintro (⟨c, mem, out⟩ | ⟨c, mem, e, mem', out, apart⟩)
@@ -431,21 +433,21 @@ constructor header. -/
 omit replay good in
 theorem syntax_ordinal {arena : Nat → Vector F 8} {params : Array F} {log : J0.Log}
     (replay : K.ExportCore.SetupReplay arena params log) (good : ¬J0.Bad log) {x : J0.Digest}
-    (opened : J0.Absorb log J0.zero [[54, 1, 0, 1, 0, 0, 0, 0], (arena 9638).toList] x) :
+    (opened : J0.Absorb log J0.zero [address![54, 1, 0, 1], (arena 9639).toList] x) :
     addressName log x ≠ Core.Admission.Reserved.leanSyntaxName.str "missing" := by
   rw [(node replay good opened).1]
   decide
 
 theorem recursor_prefix :
-    ((blocks log (d 1748)).headD []).take 2 = [54, 2] := by
-  have opened : blocks log (d 1748) = [[54, 2, 0, 0, 0, 0, 0, 0], (d 612)] :=
-    read_path replay good 1748 [16, 612] (by decide)
+    ((blocks log (d 1749)).headD []).take 6 = address![54, 2] := by
+  have opened : blocks log (d 1749) = [address![54, 2, 0, 0], (d 613)] :=
+    read_path replay good 1749 [16, 613] (by decide)
   rw [opened]
   rfl
 
 omit replay good in
 set_option maxRecDepth 10000 in
-example : Pins.check (fun i => SetupData.steps.toList[i]?) 5252 [3070, 60] = false := by
+example : Pins.check (fun i => SetupData.steps.toList[i]?) 5253 [3071, 60] = false := by
   rw [SetupData.steps, Array.toList_flatten, flat]
   decide
 

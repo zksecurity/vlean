@@ -50,8 +50,8 @@ private theorem points_checked : (points.all fun i =>
   decide +kernel
 
 /-- The three declarations mentioned by the type of `Quot.sound`. -/
-private def soundNames : NameTable := [(3071, .str .anonymous "Eq"), (8721, .str .anonymous "Quot"),
-  (8724, .str (.str .anonymous "Quot") "mk")]
+private def soundNames : NameTable := [(3072, .str .anonymous "Eq"), (8722, .str .anonymous "Quot"),
+  (8725, .str (.str .anonymous "Quot") "mk")]
 
 set_option maxRecDepth 100000 in
 private theorem sound_checked :
@@ -71,8 +71,8 @@ set_option maxRecDepth 100000 in
 /-- The comparison is not trivially true: the declaration committed for
 `Nat.land` does not pass as `Nat.lor`, nor `Nat.add` as `Nat.mul`. -/
 theorem swapped_names :
-    checkPoint ReservedNames.dependencies 8330 (.str (.str .anonymous "Nat") "lor") = false ∧
-    checkPoint ReservedNames.dependencies 2398 (.str (.str .anonymous "Nat") "mul") = false := by
+    checkPoint ReservedNames.dependencies 8331 (.str (.str .anonymous "Nat") "lor") = false ∧
+    checkPoint ReservedNames.dependencies 2399 (.str (.str .anonymous "Nat") "mul") = false := by
   decide +kernel
 
 variable {arena : Nat → Vector F 8} {params : Array F} {log : J0.Log} {ids : Assignment}

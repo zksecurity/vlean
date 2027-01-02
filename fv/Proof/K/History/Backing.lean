@@ -15,18 +15,18 @@ set_option maxRecDepth 20000 in
 set_option maxHeartbeats 1500000 in
 theorem Setup.exportSeeds (setup : Setup params log) : Exports.SetupLogged params log := by
   obtain ⟨arena, replay⟩ := setup.replay
-  have node := replay.root 25 484 (by rfl)
-  have empty := replay.root 26 485 (by rfl)
+  have node := replay.root 25 485 (by rfl)
+  have empty := replay.root 26 486 (by rfl)
   have start := replay.literal 0 (#v[0, 0, 0, 0, 0, 0, 0, 0]) (by rfl)
   have left := replay.step 25 0 26
     (by rw [← Array.getElem?_toList, SetupData.steps, Array.toList_flatten]; rfl)
   have right := replay.step 26 0 27
     (by rw [← Array.getElem?_toList, SetupData.steps, Array.toList_flatten]; rfl)
   rw [start, replay.literal 26 (#v[85, 0, 0, 0, 0, 0, 0, 0]) (by rfl),
-    show SetupData.literals.size = 459 by rfl] at left
+    show SetupData.literals.size = 460 by rfl] at left
   rw [start, replay.literal 27 (#v[86, 0, 0, 0, 0, 0, 0, 0]) (by rfl),
-    show SetupData.literals.size = 459 by rfl] at right
-  refine ⟨arena 484, arena 485, fun i => (node i).1, ?_, fun i => (empty i).1, left, right⟩
+    show SetupData.literals.size = 460 by rfl] at right
+  refine ⟨arena 485, arena 486, fun i => (node i).1, ?_, fun i => (empty i).1, left, right⟩
   intro i
   rw [show 401 + 2 * i.val = 16 * 25 + (2 * i.val + 1) by omega]
   exact (node i).2

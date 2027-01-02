@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Permissions.Records.Block
 import Spec.TermAdmission.PublicAxioms
 
@@ -85,7 +86,7 @@ private theorem Committed.records {bound type ctor recursor : J0.Digest}
   obtain ⟨ctorName, ctorSlot⟩ := label s.ctor_mem s.ctor names.2.1
   obtain ⟨recName, recSlot⟩ := label s.recursor_mem s.recursor names.2.2
   have named : ∀ z ∈ [((0 : F), t), (1, c), (2, t.str "rec")],
-      ∃ a, Absorb log J0.zero [[54, z.1, 0, 0, 0, 0, 0, 0], bound] a ∧
+      ∃ a, Absorb log J0.zero [address![54, z.1, 0, 0], bound] a ∧
         (inputNames ds).constant (ids.slot a) = z.2 := by
     simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
     exact ⟨⟨_, family.former.own, formerSlot⟩, ⟨_, family.ctor.own, ctorSlot⟩,

@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Reserved.Auto.Missing
 import Proof.EndToEnd.Readback.Reserved.Names
 import Proof.K.History.Evidence.Retention
@@ -5,13 +6,13 @@ import Proof.K.History.Evidence.Retention
 /-! Authentication of the reserved point `autoParam`.
 
 A point bound to pin 33 has the type and the body of the setup transcript, over
-the slot of `Lean.Syntax` (node 9639). Its type is checked in the history, so
+the slot of `Lean.Syntax` (node 9640). Its type is checked in the history, so
 this slot is declared before the point. The address of the slot is that of a
 block member, and the evidence kept with the block gives the rest: the block is
 nested, it has no parameters and no universes, and its first constructor is
 `missing`, without fields and with the type `Lean.Syntax`.
 
-The two names come from the assignment. `Labels` gives the one of node 9639,
+The two names come from the assignment. `Labels` gives the one of node 9640,
 and `missing` is the premise on the address of the first constructor. -/
 
 set_option autoImplicit false
@@ -30,7 +31,7 @@ variable {arena : Nat → Vector F 8} {params : Array F} {log : J0.Log} {ids : A
 
 /-- The assignment names the address of the first constructor of `Lean.Syntax`. -/
 def MissingLabel (arena : Nat → Vector F 8) (log : J0.Log) (ids : Assignment) : Prop :=
-  ∀ d, J0.Absorb log J0.zero [[54, 1, 0, 0, 0, 0, 0, 0], (arena 9638).toList] d →
+  ∀ d, J0.Absorb log J0.zero [address![54, 1, 0, 0], (arena 9639).toList] d →
     ids.name (ids.slot d) = .str Reserved.leanSyntaxName "missing"
 
 /-- **The declaration of `Lean.Syntax`.** If its slot has a type in the history,
@@ -39,10 +40,10 @@ theorem syntax_witness (replay : ExportCore.SetupReplay arena params log)
     (layout : K.History.Layout key) (setup : K.History.Setup params log)
     (checks : PackageChecks key) (retain : Retains key params ids log)
     (labels : ReservedNames.Labels arena ids) (missing : MissingLabel arena log ids)
-    (ok : Admitted ids log ds Γ) (typed : HasType Γ (ids.slot (arena 9639).toList)) :
-    ∃ p ∈ nestedBlocks ds, Reserved.syntaxWitness (ids.slot (arena 9639).toList) p = true := by
+    (ok : Admitted ids log ds Γ) (typed : HasType Γ (ids.slot (arena 9640).toList)) :
+    ∃ p ∈ nestedBlocks ds, Reserved.syntaxWitness (ids.slot (arena 9640).toList) p = true := by
   have good := setup.good
-  have tag : Slot.Kind.tag log (ids.address (ids.slot (arena 9639).toList)) = 54 := by
+  have tag : Slot.Kind.tag log (ids.address (ids.slot (arena 9640).toList)) = 54 := by
     rw [ids.address_slot, Slot.Kind.tag, syntax_address replay good]
     rfl
   obtain ⟨p, d, b, presents, mem, placed, c, inside, index⟩ :=
@@ -64,7 +65,7 @@ theorem syntax_witness (replay : ExportCore.SetupReplay arena params log)
     have formerName : m.former.name = Reserved.leanSyntaxName := by
       refine (named formerEntry).symm.trans ?_
       rw [show (_ : Core.Families.Entry).constant.index = _ from former]
-      exact labels 9639 _ (by decide)
+      exact labels 9640 _ (by decide)
     have ctorName : k.name = m.former.name.str "missing" := by
       refine (named ctorEntry).symm.trans ?_
       obtain ⟨id, _, _, _, _, _, _, _, _, _, _, _, at_, _⟩ := stored

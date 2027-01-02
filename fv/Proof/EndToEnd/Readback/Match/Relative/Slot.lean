@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Permissions.Records.Types
 import Proof.K.History.Stage.DirectTypes.Root
 
@@ -30,7 +31,7 @@ variable {key : OracleCircuit} {params : Array F} {log : J0.Log} {slot : J0.Dige
 the bound root. -/
 def Locates (log : J0.Log) (bound ref address : J0.Digest) : Prop :=
   ∃ role i j : F, Absorb log J0.zero [[60, role, i, j, 0, 0, 0, 0]] ref ∧
-    Absorb log J0.zero [[54, role, i, j, 0, 0, 0, 0], bound] address
+    Absorb log J0.zero [address![54, role, i, j], bound] address
 
 /-- The slot that a reference means in a block with this bound root. -/
 noncomputable def relativeSlot (log : J0.Log) (slot : J0.Digest → Nat) (bound ref : J0.Digest) : Nat := by
@@ -40,7 +41,7 @@ noncomputable def relativeSlot (log : J0.Log) (slot : J0.Digest → Nat) (bound 
 /-- Coordinates of a member under the bound root mean the slot of this member. -/
 theorem relativeSlot_local (good : ¬Bad log) (functional : Functional log) {role i j : F}
     (hash : Absorb log J0.zero [[60, role, i, j, 0, 0, 0, 0]] ref)
-    (opened : Absorb log J0.zero [[54, role, i, j, 0, 0, 0, 0], bound] address) :
+    (opened : Absorb log J0.zero [address![54, role, i, j], bound] address) :
     relativeSlot log slot bound ref = slot address := by
   have found : ∃ address, Locates log bound ref address := ⟨_, _, _, _, hash, opened⟩
   rw [relativeSlot, dite_eq_left found]

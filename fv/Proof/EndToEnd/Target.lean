@@ -41,7 +41,7 @@ theorem StatementOpening.headers {p : Equiv.Perm Block} {seen : Finset Block}
     {c : Claim} {e : K.Entry} (h : StatementOpening p seen c e) :
     ∃ name type : J0.Digest,
       J0.Absorb (logOf p seen) J0.zero
-        [(Encoder.theoremHeader 50 c.target.levelParams.length).toList, name, type] e.address ∧
+        [(Encoder.theoremAddressHeader c.target.levelParams.length).toList, name, type] e.address ∧
       J0.Absorb (logOf p seen) J0.zero
         [(Encoder.theoremHeader 66 c.target.levelParams.length).toList, type] e.info := by
   obtain ⟨_, _, _, _, _, _, _, _, run, address, info, _⟩ := h

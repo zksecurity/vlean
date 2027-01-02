@@ -63,7 +63,7 @@ theorem children_of_placed (replay : K.ExportCore.SetupReplay arena params log)
 that is an interface root instead of a bound root. -/
 
 set_option maxRecDepth 10000 in
-example : [2766, 2843, 5708, 6989, 4512, 2765].map (constructorCount generated) =
+example : [2767, 2844, 5709, 6990, 4513, 2766].map (constructorCount generated) =
     [some 2, some 1, some 1, some 1, some 0, none] := by
   unfold generated
   rw [SetupData.steps, Array.toList_flatten, flat]

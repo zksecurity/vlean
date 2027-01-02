@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Match.Block.Rows
 
 /-! The interface that each member address of an encoded block exposes.
@@ -60,8 +61,8 @@ structure BlockReading (log : J0.Log) (ds : Array Digest) (addresses : Addresses
 variable {log : J0.Log} {s f : Schedule} {ds : Array Digest}
     {addresses table : Addresses} {b : BlockShape}
 
-private theorem preserves_entry (m : Member) (tag : Nat) (refs : List Ref) : Preserves (do
-    let a ← object tag m.fields refs
+private theorem preserves_entry (m : Member) (tag : Nat) (words : List Nat) (refs : List Ref) : Preserves (do
+    let a ← object tag (words ++ m.fields) refs
     return (m.cv.name, Member.address m a (BlockShape.projection b m))) :=
   preserves_bind (preserves_object _ _ _) fun _ => preserves_pure _
 
@@ -149,21 +150,21 @@ theorem block_reading {records : List ConLeche.ConstantInfo} {params : Nat}
     · intro ctors
       apply preserves_object) wf makeSpecs
   have stepStructure := preserves_object _ _ _ stepSpecs.1 makeStructure
-  have stepRelative := preserves_mapM _ (fun m _ => preserves_entry m 60 []) stepStructure.1 makeRelative
+  have stepRelative := preserves_mapM _ (fun m _ => preserves_entry m 60 [] []) stepStructure.1 makeRelative
   have stepItems := preserves_mapM _ (fun m _ => preserves_item m _) stepRelative.1 makeItems
   have stepRoot := preserves_object _ _ _ stepItems.1 makeRoot
   have stepBlock := preserves_object _ _ _ stepRoot.1 makeBlock
-  have stepTable := preserves_mapM _ (fun m _ => preserves_entry m 54 [block]) stepBlock.1 makeTable
+  have stepTable := preserves_mapM _ (fun m _ => preserves_entry m 54 addressFields [block]) stepBlock.1 makeTable
   obtain ⟨rootLog, blockHash⟩ := logged_hash makeBlock (h.restrict stepBlock.1 stepTable.2)
   obtain ⟨itemLog, size, rootHash⟩ := logged_scalar makeRoot rootLog
   have relativeLog := itemLog.restrict stepRelative.1 stepItems.2
   obtain ⟨_, structureHash⟩ := (relativeLog.restrict stepStructure.1 stepRelative.2).object makeStructure
-  have inner := mapM_logged (view := id) stepStructure.1 (fun m => preserves_entry m 60 [])
-    (fun _ step endLog => entry_of_run step endLog) makeRelative relativeLog
+  have inner := mapM_logged (view := id) stepStructure.1 (fun m => preserves_entry m 60 [] [])
+    (fun _ step endLog => entry_of_run [] step endLog) makeRelative relativeLog
   have made := mapM_logged (view := id) stepRelative.1 (fun m => preserves_item m _)
     (fun w step endLog => item_of_run w step endLog) makeItems itemLog
-  have outer := mapM_logged (view := id) stepBlock.1 (fun m => preserves_entry m 54 [block])
-    (fun _ step endLog => entry_of_run step endLog) makeTable h
+  have outer := mapM_logged (view := id) stepBlock.1 (fun m => preserves_entry m 54 addressFields [block])
+    (fun _ step endLog => entry_of_run addressFields step endLog) makeTable h
   rw [List.map_id] at inner made outer
   obtain ⟨rows, members, rfl, rfl, rfl, opened⟩ := rows_of_passes inner made outer
   rw [List.length_map] at size rootHash
@@ -217,7 +218,7 @@ member and the bound digest of the block. -/
 theorem address_eq
     (h : BlockReading log ds addresses b table rows specs structureRoot interfaceRoot block)
     (good : ¬J0.Bad log) (mem : r ∈ rows) {at_ : Coords} {bound : J0.Digest}
-    (opened : Absorb log J0.zero [[54, at_.1, at_.2.1, at_.2.2, 0, 0, 0, 0], bound]
+    (opened : Absorb log J0.zero [address![54, at_.1, at_.2.1, at_.2.2], bound]
       (digestAt ds r.address.digest)) : at_ = r.member.coords ∧ bound = digestAt ds block := by
   have eq := (blocks_of_absorb good opened).symm.trans (blocks_of_absorb good (h.opened r mem).address)
   simp only [List.cons.injEq, and_true, true_and] at eq
@@ -286,10 +287,10 @@ theorem block_exposes {records : List ConLeche.ConstantInfo} {params : Nat}
     (built : (blockAddresses addresses b).run s = some (table, f))
     (h : Logged log ds f) :
     ∃ (bound : J0.Digest) (relative : Addresses),
-      List.Forall₂ (TableEntry log ds b 60 []) (BlockShape.members b) relative ∧
+      List.Forall₂ (TableEntry log ds b 60 [] []) (BlockShape.members b) relative ∧
       ∀ m ∈ BlockShape.members b, ∃ a info start finish,
         (m.cv.name, a) ∈ table ∧ m.Fits ∧
-        Absorb log J0.zero [[54, ofNat m.role, ofNat m.i, ofNat m.j, 0, 0, 0, 0], bound]
+        Absorb log J0.zero [address![54, ofNat m.role, ofNat m.i, ofNat m.j], bound]
           (digestAt ds a.digest) ∧
         InfoRun log ds b (relative ++ addresses) m info start finish ∧
         Exposes log (digestAt ds a.digest) (digestAt ds info) := by

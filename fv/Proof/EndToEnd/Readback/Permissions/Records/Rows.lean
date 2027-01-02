@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Permissions.Names.Families
 import Proof.K.Slot.FamilyIds.Address
 import Spec.TermAdmission.Translation
@@ -43,7 +44,7 @@ def TypeOf (log : J0.Log) (members : List (F × Name)) (digest : J0.Digest) (cv 
 /-- The address opens under the bound root to an interface of this record. -/
 structure Commits (log : J0.Log) (bound : J0.Digest) (members : List (F × Name)) (role : F)
     (addr : J0.Digest) (pin : ConstantInfo) : Prop where
-  own : J0.Absorb log J0.zero [[54, role, 0, 0, 0, 0, 0, 0], bound] addr
+  own : J0.Absorb log J0.zero [address![54, role, 0, 0], bound] addr
   reading : ∃ info header name type rest, Exposes log addr info ∧
     J0.Absorb log J0.zero (header :: name :: type :: rest) info ∧ Fits header pin ∧
     TypeOf log members type pin.toConstantVal
@@ -118,7 +119,7 @@ private def Layout.table (l : Layout) (t c : Name) (us : Nat × Nat × Nat) : Ad
 private def nodeOk (p : Permission) (bound : Nat) (table : Addresses) (role : F) (n : Name) (x : Node)
     (cv : ConstantVal) : Bool :=
   decide (((Permissions.table p).lookup n).map (·.digest) = some x.address) &&
-  rowOk p x.address [54, role, 0, 0, 0, 0, 0, 0] [bound] &&
+  rowOk p x.address address![54, role, 0, 0] [bound] &&
   rowOk p x.relative [60, role, 0, 0, 0, 0, 0, 0] [] &&
   rowOk p x.item [59, role, 0, 0, 0, 0, 0, 0] [x.info] &&
   rowOk p x.info x.header (x.name :: x.type :: x.rest) &&
@@ -197,7 +198,7 @@ private theorem node_commits (run : Run log p d ds) (good : ¬J0.Bad log) {bound
     {pin : ConstantInfo}
     (local_ : ∀ {n a}, table.lookup n = some a → ∃ role, (role, n) ∈ members ∧
       J0.Absorb log J0.zero [[60, role, 0, 0, 0, 0, 0, 0]] (digestAt ds a.digest))
-    (exposed : J0.Absorb log J0.zero [[54, role, 0, 0, 0, 0, 0, 0], digestAt ds bound]
+    (exposed : J0.Absorb log J0.zero [address![54, role, 0, 0], digestAt ds bound]
       (digestAt ds x.address) → Exposes log (digestAt ds x.address) (digestAt ds x.info))
     (fits : Fits x.header pin) (ok : nodeOk p bound table role n x pin.toConstantVal = true) :
     Dependency log p n (digestAt ds x.address) ∧
@@ -259,7 +260,7 @@ private theorem layout_commits (run : Run log p d ds) (good : ¬J0.Bad log) {t c
     · simp only [K.Slot.FamilyIds.Coords.Small]
       decide
   have exposed {role : F} {x : Node} (mem : (⟨(role, 0, 0), digestAt ds x.info, digestAt ds x.item⟩ : Item) ∈ items)
-      (own : J0.Absorb log J0.zero [[54, role, 0, 0, 0, 0, 0, 0], digestAt ds l.bound] (digestAt ds x.address)) :
+      (own : J0.Absorb log J0.zero [address![54, role, 0, 0], digestAt ds l.bound] (digestAt ds x.address)) :
       Exposes log (digestAt ds x.address) (digestAt ds x.info) :=
     ⟨(role, 0, 0), _, _, _, 3, _, items, own, Run.row run bound, fold, _, mem, rfl, rfl⟩
   obtain ⟨depType, type⟩ := node_commits run good local_ (exposed (by simp [items])) fits.1 former

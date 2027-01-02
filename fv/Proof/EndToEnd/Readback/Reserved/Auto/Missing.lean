@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Reserved.Auto.Block
 import Proof.K.History.Installation
 
@@ -6,7 +7,7 @@ import Proof.K.History.Installation
 The interface of the constructor commits to its type relative to the block:
 a constant without levels whose head is the member at coordinates zero. The
 batch that installed the block reads this digest at the rank of the block, and
-all members of one rank have one root. So the head is the slot of node 9639. -/
+all members of one rank have one root. So the head is the slot of node 9640. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 3000
@@ -26,8 +27,8 @@ theorem missing_stored (replay : ExportCore.SetupReplay arena params log)
     (layout : K.History.Layout key) (setup : K.History.Setup params log)
     (checks : PackageChecks key) {b : K.History.Batch key params log} {i u : Nat}
     {type : VLean.Expr} (stored : Stored b ids i u type)
-    (opened : Absorb log J0.zero [[54, 1, 0, 0, 0, 0, 0, 0], (arena 9638).toList] (ids.address i)) :
-    type = .const (ids.slot (arena 9639).toList) [] := by
+    (opened : Absorb log J0.zero [address![54, 1, 0, 0], (arena 9639).toList] (ids.address i)) :
+    type = .const (ids.slot (arena 9640).toList) [] := by
   have good := setup.good
   have common := checks.common
   obtain ⟨id, kind, arity, ty, v, hv, ax, q, tail, member, own, sent, rfl, _, rfl⟩ := stored
@@ -61,8 +62,8 @@ theorem missing_stored (replay : ExportCore.SetupReplay arena params log)
       have address := home.address
       obtain rfl := Family.Common.common_self b layout setup common rank ⟨_, _, home⟩ ⟨_, _, root⟩
       rw [role, first, second] at address
-      have here : Absorb log J0.zero [[54, 0, 0, 0, 0, 0, 0, 0], (arena 9638).toList]
-          (arena 9639).toList := syntax_absorb replay
+      have here : Absorb log J0.zero [address![54, 0, 0, 0], (arena 9639).toList]
+          (arena 9640).toList := syntax_absorb replay
       rw [Slot.CtorPositions.absorb_functional setup.functional address here]
     · have tags := b.slot_tag layout setup record
       rw [Slot.Kind.tag, ← same, missing_reference replay good] at tags

@@ -36,7 +36,7 @@ theorem Traced.point (traced : Traced arena log table)
     (replay : ExportCore.SetupReplay arena params log) (good : ¬J0.Bad log)
     {refs : Expressions.References} {p : Point} {n h l t kind arity : Nat} {tail : List Nat}
     (binding : Binding log refs (arena n).toList p)
-    (found : table.lookup n = some (h :: l :: t :: tail)) (head : headAt h = some (kind, arity)) :
+    (found : table.lookup n = some (h :: l :: t :: tail)) (head : declarationAt h = some (kind, arity)) :
     (K.Point.tag p.value).val = kind ∧ p.universes = arity ∧
       p.type = readDigest log refs (arena t).toList ∧
       K.Point.bodies p.value = tail.map fun i => readDigest log refs (arena i).toList := by
@@ -44,7 +44,7 @@ theorem Traced.point (traced : Traced arena log table)
   have same := (blocks_of_absorb good opened).symm.trans (traced n _ found)
   simp only [List.map_cons, List.cons.injEq] at same
   obtain ⟨first, _, rfl, rfl⟩ := same
-  obtain ⟨tag, scalar⟩ := head_limbs replay head
+  obtain ⟨tag, scalar⟩ := declaration_limbs replay head
   rw [← first] at tag scalar
   exact ⟨tag, universes.trans scalar, type, by rw [bodies, List.map_map]; rfl⟩
 
@@ -59,7 +59,7 @@ theorem Traced.definition (traced : Traced arena log table)
     (replay : ExportCore.SetupReplay arena params log) (good : ¬J0.Bad log)
     {slot : J0.Digest → Nat} {p : Point} {n h l t b arity fuel : Nat} {type body : VLean.Expr}
     (binding : Binding log (Judgment.references log slot) (arena n).toList p)
-    (found : table.lookup n = some [h, l, t, b]) (head : headAt h = some (49, arity))
+    (found : table.lookup n = some [h, l, t, b]) (head : declarationAt h = some (49, arity))
     (typeAt : exprAt (fun i => slot (arena i).toList) table fuel t = some type)
     (bodyAt : exprAt (fun i => slot (arena i).toList) table fuel b = some body) :
     p.universes = arity ∧ p.type = type ∧ p.value = .definition body := by

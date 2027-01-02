@@ -13,11 +13,11 @@ open K.Expressions (blocks blocks_of_absorb)
 open K.Slot.CtorPositions (absorb_functional)
 open private Shape.rooted_under from Proof.K.History.Stage.DirectTypes.Root
 open private
-  path613 path615 path617 path668 path669 path7030 path7056 path2996
-  path7383 path3203 path3237 path3071 path7393 path2398 path4913 path5831
-  path6172 path2422 path6797 path6482 path8132 path2445 path8330 path8336
-  path8476 path8686 path8715 path8721 path8724 path8728 path8732 path8763
-  path8773 path9649 path1265 path9655
+  path614 path616 path618 path669 path670 path7031 path7057 path2997
+  path7384 path3204 path3238 path3072 path7394 path2399 path4914 path5832
+  path6173 path2423 path6798 path6483 path8133 path2446 path8331 path8337
+  path8477 path8687 path8716 path8722 path8725 path8729 path8733 path8764
+  path8774 path9650 path1266 path9656
   from Proof.EndToEnd.Readback.Pins.Address
 
 variable {arena : Nat → Vector F 8} {params : Array F} {log : J0.Log} {ids : Assignment}
@@ -46,42 +46,42 @@ theorem pin_root (replay : ExportCore.SetupReplay arena params log) (good : ¬Ba
     ∃ n ∈ reservedRoots, bound = (arena n).toList := by
   rw [(pinDigests_of_replay replay i.isLt).2] at under
   fin_cases i
-  · exact known good under (path613 replay good) (by decide)
-  · exact known good under (path615 replay good) (by decide)
-  · exact known good under (path617 replay good) (by decide)
-  · exact known good under (path668 replay good) (by decide)
+  · exact known good under (path614 replay good) (by decide)
+  · exact known good under (path616 replay good) (by decide)
+  · exact known good under (path618 replay good) (by decide)
   · exact known good under (path669 replay good) (by decide)
-  · exact known good under (path7030 replay good) (by decide)
-  · exact (other good under (path7056 replay good) (by decide)).elim
-  · exact known good under (path2996 replay good) (by decide)
-  · exact (other good under (path7383 replay good) (by decide)).elim
-  · exact known good under (path3203 replay good) (by decide)
-  · exact known good under (path3237 replay good) (by decide)
-  · exact known good under (path3071 replay good) (by decide)
-  · exact (other good under (path7393 replay good) (by decide)).elim
-  · exact (other good under (path2398 replay good) (by decide)).elim
-  · exact (other good under (path4913 replay good) (by decide)).elim
-  · exact (other good under (path5831 replay good) (by decide)).elim
-  · exact (other good under (path6172 replay good) (by decide)).elim
-  · exact (other good under (path2422 replay good) (by decide)).elim
-  · exact (other good under (path6797 replay good) (by decide)).elim
-  · exact (other good under (path6482 replay good) (by decide)).elim
-  · exact (other good under (path8132 replay good) (by decide)).elim
-  · exact (other good under (path2445 replay good) (by decide)).elim
-  · exact (other good under (path8330 replay good) (by decide)).elim
-  · exact (other good under (path8336 replay good) (by decide)).elim
-  · exact (other good under (path8476 replay good) (by decide)).elim
-  · exact (other good under (path8686 replay good) (by decide)).elim
-  · exact (other good under (path8715 replay good) (by decide)).elim
-  · exact (other good under (path8721 replay good) (by decide)).elim
-  · exact (other good under (path8724 replay good) (by decide)).elim
-  · exact (other good under (path8728 replay good) (by decide)).elim
-  · exact (other good under (path8732 replay good) (by decide)).elim
-  · exact (other good under (path8763 replay good) (by decide)).elim
-  · exact (other good under (path8773 replay good) (by decide)).elim
-  · exact (other good under (path9649 replay good) (by decide)).elim
-  · exact (other good under (path1265 replay good) (by decide)).elim
-  · exact (other good under (path9655 replay good) (by decide)).elim
+  · exact known good under (path670 replay good) (by decide)
+  · exact known good under (path7031 replay good) (by decide)
+  · exact (other good under (path7057 replay good) (by decide)).elim
+  · exact known good under (path2997 replay good) (by decide)
+  · exact (other good under (path7384 replay good) (by decide)).elim
+  · exact known good under (path3204 replay good) (by decide)
+  · exact known good under (path3238 replay good) (by decide)
+  · exact known good under (path3072 replay good) (by decide)
+  · exact (other good under (path7394 replay good) (by decide)).elim
+  · exact (other good under (path2399 replay good) (by decide)).elim
+  · exact (other good under (path4914 replay good) (by decide)).elim
+  · exact (other good under (path5832 replay good) (by decide)).elim
+  · exact (other good under (path6173 replay good) (by decide)).elim
+  · exact (other good under (path2423 replay good) (by decide)).elim
+  · exact (other good under (path6798 replay good) (by decide)).elim
+  · exact (other good under (path6483 replay good) (by decide)).elim
+  · exact (other good under (path8133 replay good) (by decide)).elim
+  · exact (other good under (path2446 replay good) (by decide)).elim
+  · exact (other good under (path8331 replay good) (by decide)).elim
+  · exact (other good under (path8337 replay good) (by decide)).elim
+  · exact (other good under (path8477 replay good) (by decide)).elim
+  · exact (other good under (path8687 replay good) (by decide)).elim
+  · exact (other good under (path8716 replay good) (by decide)).elim
+  · exact (other good under (path8722 replay good) (by decide)).elim
+  · exact (other good under (path8725 replay good) (by decide)).elim
+  · exact (other good under (path8729 replay good) (by decide)).elim
+  · exact (other good under (path8733 replay good) (by decide)).elim
+  · exact (other good under (path8764 replay good) (by decide)).elim
+  · exact (other good under (path8774 replay good) (by decide)).elim
+  · exact (other good under (path9650 replay good) (by decide)).elim
+  · exact (other good under (path1266 replay good) (by decide)).elim
+  · exact (other good under (path9656 replay good) (by decide)).elim
 
 theorem Description.dimensions (desc : Description log ids bound id addr)
     (good : ¬Bad log) (functional : Functional log) (shape : Shape ids log ⟨B, []⟩)

@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Nested.Formation.SourceGroup.Reads
 import Mathlib.Logic.Encodable.Basic
 
@@ -24,7 +25,7 @@ of the former at position zero. -/
 def model : Log :=
   [⟨zero, blockHeader 0 0 1, w 1⟩, ⟨w 1, w 9, w 2⟩,
     ⟨zero, header 58, w 3⟩, ⟨w 3, w 2, w 4⟩, ⟨w 4, w 10, w 5⟩,
-    ⟨zero, [54, 0, 0, 0, 0, 0, 0, 0], w 6⟩, ⟨w 6, w 5, w 7⟩,
+    ⟨zero, address![54, 0, 0, 0], w 6⟩, ⟨w 6, w 5, w 7⟩,
     ⟨w 4, w 11, w 12⟩, ⟨w 6, w 12, w 13⟩]
 
 theorem model_good : ¬Bad model := by

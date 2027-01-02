@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Reserved.Points
 import Proof.K.History.Batch
 
@@ -16,8 +17,8 @@ open Pins (Index label)
 for `Quot.sound`, which is an axiom with one. -/
 private def shape (n : Nat) : Bool :=
   match opening n with
-  | some [h, _, _, _] => decide (SetupData.literals[h]? = some #v[49, 0, 0, 0, 0, 0, 0, 0])
-  | some [h, _, _] => decide (SetupData.literals[h]? = some #v[48, 1, 0, 0, 0, 0, 0, 0])
+  | some [h, _, _, _] => decide (SetupData.literals[h]? = some #address![49, 0, 0, 0])
+  | some [h, _, _] => decide (SetupData.literals[h]? = some #address![48, 1, 0, 0])
   | _ => false
 
 set_option maxRecDepth 100000 in

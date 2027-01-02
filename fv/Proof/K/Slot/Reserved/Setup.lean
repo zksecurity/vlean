@@ -108,7 +108,7 @@ section
 attribute [local semireducible] SetupData.steps SetupData.literals SetupData.roots
 set_option maxRecDepth 20000
 
-private theorem literalCount : SetupData.literals.size = 459 := by rfl
+private theorem literalCount : SetupData.literals.size = 460 := by rfl
 
 private theorem stepCount : SetupData.steps.size = 9267 := by
   rw [SetupData.steps, ← Array.length_toList, Array.toList_flatten]
@@ -116,7 +116,7 @@ private theorem stepCount : SetupData.steps.size = 9267 := by
 
 set_option maxRecDepth 20000 in
 private theorem nodeBounds : ∀ i < pinCount,
-    (459 ≤ nameNode i ∧ nameNode i < 9726) ∧ (459 ≤ addressNode i ∧ addressNode i < 9726) := by
+    (460 ≤ nameNode i ∧ nameNode i < 9727) ∧ (460 ≤ addressNode i ∧ addressNode i < 9727) := by
   decide
 end
 
@@ -128,7 +128,7 @@ theorem pinCalls_of_replay {arena : Nat → Vector F 8} {params : Array F} {log 
       (⟨(arena l).toList, (arena r).toList, namePin params i⟩ : J0.Call) ∈ log) ∧
     (∃ l r, SetupData.steps[addressNode i - SetupData.literals.size]? = some (l, r) ∧
       (⟨(arena l).toList, (arena r).toList, addressPin params i⟩ : J0.Call) ∈ log) := by
-  have invocation (node : Nat) (lo : 459 ≤ node) (hi : node < 9726) :
+  have invocation (node : Nat) (lo : 460 ≤ node) (hi : node < 9727) :
       ∃ l r, SetupData.steps[node - SetupData.literals.size]? = some (l, r) ∧
         (⟨(arena l).toList, (arena r).toList, (arena node).toList⟩ : J0.Call) ∈ log := by
     let j := node - SetupData.literals.size

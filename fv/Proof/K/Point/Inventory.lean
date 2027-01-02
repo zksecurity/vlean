@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.ExportCore
 
 /-! Register and constraint inventory for point declaration providers. -/
@@ -7,9 +8,14 @@ namespace VLean.K.Point
 
 open Swirl ExportCore
 
-/-- A point declaration header absorbs the universe arity in its second limb. -/
+/-- The header of a declaration interface absorbs the universe arity in its second limb. -/
 def headerStep (tag : F) (arity result : Nat) : Interaction :=
   ⟨2, List.replicate 8 (.lit 0) ++ [.lit tag, .cur arity] ++ List.replicate 6 (.lit 0) ++
+    (Limbs.row result).exprs, .cur 0, 1⟩
+
+/-- The header of a declaration address has the scope and version before the arity. -/
+def addressStep (tag : F) (arity result : Nat) : Interaction :=
+  ⟨2, List.replicate 8 (.lit 0) ++ addressExpr![.lit tag, .cur arity, .lit 0, .lit 0] ++
     (Limbs.row result).exprs, .cur 0, 1⟩
 
 def rowStep (state payload : Nat) : Interaction :=
@@ -34,7 +40,7 @@ def interactions (id : Nat) : List (Nat × Interaction) :=
       (17, ⟨18, [.cur 33, .cur 1, .cur 96], .cur 0, 1⟩),
       (20, ⟨20, [.cur 1, .cur 61, .cur 102], .cur 101, 1⟩),
       (22, ⟨29, .cur 33 :: (Limbs.row 113).exprs, .cur 0, 1⟩),
-      (23, headerStep 50 32 121), (24, rowStep 121 38), (25, rowStep 129 113),
+      (23, addressStep 50 32 121), (24, rowStep 121 38), (25, rowStep 129 113),
       (26, headerStep 66 32 145), (27, rowStep 145 113),
       (30, ⟨18, [.cur 34, .cur 10, .cur 161], .cur 0, 1⟩),
       (33, ⟨21, [.cur 10, .cur 33, .lit 0, .cur 167], .cur 166, 1⟩)]

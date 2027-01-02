@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Encoder
 import Proof.EndToEnd.EncodingExecution
 import Batteries.Tactic.OpenPrivate
@@ -375,7 +376,7 @@ theorem claimProgram_wellFormed {claim : Claim} {a i : Ref} {schedule : Schedule
   exact (preserves_theoremHashes addresses claim.target
     (preserves_foldlM order preserves_encodeDeclaration [] empty_wellFormed built).1 target).1
 
-/-- The header of a theorem address or interface includes the universe arity. -/
+/-- The header of a theorem interface includes the universe arity. -/
 def theoremHeader (tag arity : Nat) : Digest :=
   #v[Swirl.ofNat tag, Swirl.ofNat arity, 0, 0, 0, 0, 0, 0]
 
@@ -384,16 +385,26 @@ private theorem theoremHeader_eq (tag arity : Nat) : limbs [tag, arity] = theore
   intro i hi
   interval_cases i <;> rfl
 
-private theorem object_run {tag arity : Nat} {refs : List Ref} {start finish : Schedule}
-    {out : Ref} (h : (object tag [arity] refs).run start = some (out, finish)) :
+/-- The header of a theorem address has the scope and version before the arity. -/
+def theoremAddressHeader (arity : Nat) : Digest := #address![50, Swirl.ofNat arity, 0, 0]
+
+private theorem theoremAddressHeader_eq (arity : Nat) :
+    limbs (50 :: (addressFields ++ [arity])) = theoremAddressHeader arity := by
+  apply Vector.ext
+  intro i hi
+  interval_cases i <;> rfl
+
+private theorem object_run {tag : Nat} {fields : List Nat} {refs : List Ref}
+    {start finish : Schedule}
+    {out : Ref} (h : (object tag fields refs).run start = some (out, finish)) :
     out = start.size ∧
-    finish = ⟨start.size + 1, ⟨theoremHeader tag arity, refs.map .ref⟩ :: start.reversed⟩ ∧
+    finish = ⟨start.size + 1, ⟨limbs (tag :: fields), refs.map .ref⟩ :: start.reversed⟩ ∧
     ∀ r ∈ refs, r < start.size := by
   obtain ⟨step, mid, built, appended⟩ := build_bind_iff.mp h
   obtain ⟨rfl, rfl, bounds⟩ := preimage_run built
   rw [append_run] at appended
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj appended)
-  exact ⟨rfl, by rw [theoremHeader_eq], fun r hr => bounds r (List.mem_map_of_mem hr)⟩
+  exact ⟨rfl, rfl, fun r hr => bounds r (List.mem_map_of_mem hr)⟩
 
 /-- Invert the actual target build. Its two final entries use the name and
 closed type references returned by the preceding builds. -/
@@ -406,7 +417,7 @@ theorem theoremHashes_suffix {addresses : Addresses} {cv : ConLeche.ConstantVal}
       n < a ∧ t < a ∧ a = afterType.size ∧ i = a + 1 ∧
       schedule = ⟨i + 1,
         ⟨theoremHeader 66 cv.levelParams.length, [.ref t]⟩ ::
-        ⟨theoremHeader 50 cv.levelParams.length, [.ref n, .ref t]⟩ :: afterType.reversed⟩ := by
+        ⟨theoremAddressHeader cv.levelParams.length, [.ref n, .ref t]⟩ :: afterType.reversed⟩ := by
   obtain ⟨n, afterName, nameRun, h⟩ := build_bind_iff.mp h
   obtain ⟨t, afterType, typeRun, h⟩ := build_bind_iff.mp h
   obtain ⟨address, afterAddress, addressRun, h⟩ := build_bind_iff.mp h
@@ -417,7 +428,8 @@ theorem theoremHashes_suffix {addresses : Addresses} {cv : ConLeche.ConstantVal}
   obtain ⟨rfl, rfl, bounds⟩ := object_run addressRun
   obtain ⟨rfl, rfl, _⟩ := object_run infoRun
   exact ⟨n, t, afterName, afterType, nameRun, typeRun,
-    bounds n (by simp), bounds t (by simp), rfl, rfl, rfl⟩
+    bounds n (by simp), bounds t (by simp), rfl, rfl,
+    by rw [← theoremHeader_eq, ← theoremAddressHeader_eq]; rfl⟩
 
 /-- The final address and interface are the last two objects, and both
 references in the address payload have entries in the same schedule. -/
@@ -428,7 +440,7 @@ theorem claimProgram_theoremEntries {claim : Claim} {a i : Ref} {schedule : Sche
       schedule.reversed.reverse[n]? = some nameStep ∧
       schedule.reversed.reverse[t]? = some typeStep ∧
       schedule.reversed.reverse[a]? =
-        some ⟨theoremHeader 50 claim.target.levelParams.length, [.ref n, .ref t]⟩ ∧
+        some ⟨theoremAddressHeader claim.target.levelParams.length, [.ref n, .ref t]⟩ ∧
       schedule.reversed.reverse[i]? =
         some ⟨theoremHeader 66 claim.target.levelParams.length, [.ref t]⟩ := by
   obtain ⟨order, addresses, before, _, built, target⟩ := claimProgram_resolvedBuild h
@@ -436,7 +448,7 @@ theorem claimProgram_theoremEntries {claim : Claim} {a i : Ref} {schedule : Sche
   obtain ⟨n, t, afterName, afterType, nameRun, typeRun, hn, ht, rfl, rfl, rfl⟩ :=
     theoremHashes_suffix target
   have wfType := (preserves_termHash _ _ (preserves_nameHash _ wfBefore.1 nameRun).1 typeRun).1
-  let addressStep : Preimage := ⟨theoremHeader 50 claim.target.levelParams.length, [.ref n, .ref t]⟩
+  let addressStep : Preimage := ⟨theoremAddressHeader claim.target.levelParams.length, [.ref n, .ref t]⟩
   let infoStep : Preimage := ⟨theoremHeader 66 claim.target.levelParams.length, [.ref t]⟩
   have hit (r : Nat) (hr : r < afterType.size) :
       ∃ step, (afterType.reversed.reverse ++ [addressStep, infoStep])[r]? = some step := by

@@ -63,7 +63,7 @@ theorem role_of_pair (good : ¬Bad log) {c j : Nat} {former : Digest} {role : F}
   rw [index, ids.address_slot] at own
   have eq := (blocks_of_absorb good opened).symm.trans (blocks_of_absorb good own)
   simp only [List.cons.injEq] at eq
-  exact eq.1.2.1
+  exact eq.1.2.2.2.2.2.1
 
 /-- An entry of a block at a constructor address is a counted constructor. -/
 theorem counted_of_entry (good : ¬Bad log) {B : Block} (evidence : BlockEvidence ids log B)

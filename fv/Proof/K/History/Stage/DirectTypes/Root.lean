@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.History.Reuse.Overlap
 
 /-! Blocks under one bound root have the same addresses.
@@ -17,7 +18,7 @@ variable {ids : Assignment} {log : Log} {p p' : PublicBlock} {bound bound' d f :
 
 /-- The address opens to some coordinates under this bound root. -/
 def UnderRoot (log : Log) (bound d : Digest) : Prop :=
-  ∃ role i j : F, Absorb log zero [[54, role, i, j, 0, 0, 0, 0], bound] d
+  ∃ role i j : F, Absorb log zero [address![54, role, i, j], bound] d
 
 theorem UnderRoot.eq (good : ¬Bad log) (a : UnderRoot log bound d) (b : UnderRoot log bound' d) :
     bound = bound' := by

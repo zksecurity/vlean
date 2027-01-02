@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.History.Stage.DirectTypes.Root
 
 /-! The coordinates of the constants of an installed block.
@@ -24,7 +25,7 @@ structure Coordinates (ids : Assignment) (log : Log) (p : PublicBlock) (bound : 
     ∃ x : F, x.val = i ∧ AtRole log bound (ids.address m.former.index) 0 x
   ctor : ∀ {i j m k}, p.original.members[i]? = some m → m.ctors[j]? = some k →
     ∃ x : F, x.val = i ∧
-      Absorb log zero [[54, 1, x, ofNat j, 0, 0, 0, 0], bound] (ids.address k.index)
+      Absorb log zero [address![54, 1, x, ofNat j], bound] (ids.address k.index)
   recursor : ∀ {i r}, p.recursors[i]? = some r →
     ∃ x : F, x.val = i ∧ AtRole log bound (ids.address r.constant.index) 2 x
 

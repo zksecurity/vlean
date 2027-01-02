@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Reserved.Member
 import Proof.EndToEnd.Readback.Reserved.Roots
 
@@ -19,8 +20,8 @@ private theorem matches_type (layout : Layout key) (setup : K.History.Setup para
     (checks : PackageChecks key) {former header : J0.Digest}
     {ps : List ConLeche.Name} {entry : ConLeche.Name × ConLeche.Expr} {c : Constant}
     {role i j : F} (member : MemberSpec log ids former addr ps entry header)
-    (parent : Absorb log J0.zero [[54,0,0,0,0,0,0,0], bound] former)
-    (own : Absorb log J0.zero [[54,role,i,j,0,0,0,0], bound] addr)
+    (parent : Absorb log J0.zero [address![54,0,0,0], bound] former)
+    (own : Absorb log J0.zero [address![54,role,i,j], bound] addr)
     (stored : Stored b ids c.index B.numUniverses c.type) (index : c.index = ids.slot addr)
     (name : ids.name c.index = c.name) (arity : B.numUniverses = ps.length) :
     Reserved.matchesType (AllNamed ids) c B.numUniverses ⟨entry.1, ps, entry.2⟩ = true := by

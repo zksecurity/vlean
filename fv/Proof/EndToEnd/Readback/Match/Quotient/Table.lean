@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Domain
 import Proof.K.Slot.CtorPositions
 
@@ -15,7 +16,7 @@ open private forM_eq_some from Proof.EndToEnd.Context
 
 /-- The address of a quotient constant opens to its position and a package. -/
 def QuotientOpens (log : J0.Log) (kind : ConLeche.QuotKind) (package address : J0.Digest) : Prop :=
-  J0.Absorb log J0.zero [K.LevelHash.scalarHeader 56 (ofNat kind.slot), package] address
+  J0.Absorb log J0.zero [address![56, ofNat kind.slot, 0, 0], package] address
 
 variable {log : J0.Log} {s f : Schedule} {ds : Array Digest} {addresses table : Addresses}
 
@@ -59,7 +60,7 @@ private theorem quotient_step {kind : ConLeche.QuotKind} {cv : ConLeche.Constant
   obtain ⟨same, rfl⟩ := Prod.mk.inj (Option.some.inj finish)
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
   obtain ⟨prior, _⟩ := h.object infoRun
-  obtain ⟨earlier, _, opened⟩ := logged_scalar addrRun prior
+  obtain ⟨earlier, _, opened⟩ := logged_address addrRun prior
   obtain ⟨_, packaged⟩ := logged_hash packageRun earlier
   exact ⟨of_decide_eq_true pinned.2, by simpa using pinned.1, _, eq, digestAt ds package,
     List.mem_cons_self, List.mem_cons_of_mem _ (mem_of_lookup hit), packaged, opened⟩

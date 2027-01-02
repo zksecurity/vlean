@@ -49,7 +49,7 @@ private theorem points_bind {α : Type} {x : Build α} {next : α → Build Addr
 
 private theorem points_members (b : BlockShape) (block : Ref) :
     PointsBuilt ((BlockShape.members b).mapM fun m => do
-      let a ← object 54 m.fields [block]
+      let a ← object 54 (addressFields ++ m.fields) [block]
       return (m.cv.name, Member.address m a (BlockShape.projection b m))) := by
   intro s f table log ds good wf built h pair mem point
   have indexed : List.Forall₂ (MemberAddress log ds block) (BlockShape.members b) (table.map id) :=
@@ -113,14 +113,14 @@ private theorem pair_result {addr info : Ref} {last : Schedule}
 private theorem spelled_address {name : ConLeche.Name} {code n k infoTag : Nat} {rest xs : List Ref}
     {start mid t : Schedule} {x : Ref} (good : ¬J0.Bad log) (wf : start.WellFormed)
     (nameRun : (nameHash name).run start = some (x, mid)) (ext : t.Extends mid)
-    (built : (do return (← object code [n] (x :: rest), ← object infoTag [k] xs) : Build _).run t =
+    (built : (do return (← object code (addressFields ++ [n]) (x :: rest), ← object infoTag [k] xs) : Build _).run t =
       some ((a, i), f)) (h : Logged log ds f) : PointSpelled log name (digestAt ds a) := by
   intro _
   obtain ⟨addr, _, addrRun, tail⟩ := build_bind_iff.mp built
   obtain ⟨info, last, infoRun, done⟩ := build_bind_iff.mp tail
   obtain ⟨rfl, rfl, rfl⟩ := pair_result done
   obtain ⟨prior, _⟩ := h.object infoRun
-  obtain ⟨earlier, _, opened⟩ := logged_scalar addrRun prior
+  obtain ⟨earlier, _, opened⟩ := logged_address addrRun prior
   rw [blocks_of_absorb good opened]
   exact (spelled_of_run nameRun
     (earlier.restrict (preserves_nameHash _ wf nameRun).1 ext)).2
@@ -143,7 +143,7 @@ theorem simple_points {decl : ConLeche.Declaration} {n : ConLeche.Name}
     obtain ⟨same, rfl⟩ := Prod.mk.inj eq
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
     obtain ⟨addr, afterAddr, addrRun, tail⟩ := build_bind_iff.mp tail
-    have addrBuilt : (object 48 [cv.levelParams.length] [n, t]).run afterType =
+    have addrBuilt : (object 48 (addressFields ++ [cv.levelParams.length]) [n, t]).run afterType =
         some (addr, afterAddr) := build_bind_iff.mpr ⟨_, _, imageRun, addrRun⟩
     have ext := (preserves_termHash _ _ (preserves_nameHash _ wf nameRun).1 typeRun).2
     exact spelled_address (code := 48) good wf nameRun ext
@@ -166,7 +166,7 @@ theorem simple_points {decl : ConLeche.Declaration} {n : ConLeche.Name}
     obtain ⟨rfl, rfl, rfl⟩ := pair_result done
     obtain ⟨prior, _⟩ := h.object infoRun
     intro point
-    rw [tag, blocks_of_absorb good (logged_scalar addrRun prior).2.2] at point
+    rw [tag, blocks_of_absorb good (logged_address addrRun prior).2.2] at point
     exact absurd (show (56 : F) ∈ pointTags from point) (by decide)
   case defnDecl cv v x =>
     obtain rfl := List.mem_singleton.mp named

@@ -27,12 +27,15 @@ namespace VLean.K.Point
 
 open Swirl J0 ExportCore
 open J0.Encoding (unpack)
-open EndToEnd.Encoder (theoremHeader)
+open EndToEnd.Encoder (theoremHeader theoremAddressHeader)
 
 def digest (r : Frame) (start : Nat) : Digest :=
   (List.range 8).map (fun i => cell r.cur (start + i))
 
 def header (tag arity : F) : Digest := tag :: arity :: List.replicate 6 0
+
+/-- The header of a point declaration address. -/
+def addressHeader (tag arity : F) : Digest := address![tag, arity, 0, 0]
 
 private theorem read_eq (limbs : Limbs) (params : Array F) (r : Frame) :
     limbs.read params r = limbs.exprs.map (total params r) := rfl
@@ -51,6 +54,22 @@ private theorem header_logged {params : Array F} {r : Frame} {events : List Even
       List.map_cons, List.map_nil, List.append_assoc, List.cons_append, List.nil_append,
       total, zero, header, live] using sent
   have call := compress _ _ _ (by decide) (by simp [header]) (by simp [digest]) event
+  have restore : List.zipWith (· + ·) (digest r result) zero = digest r result := by
+    apply List.ext_getElem (by simp [digest, zero])
+    intro i _ _
+    simp only [zero, List.getElem_zipWith, List.getElem_replicate, Fin.add_zero]
+  rwa [restore] at call
+
+private theorem address_logged {params : Array F} {r : Frame} {events : List Event} {log : Log}
+    (tag : F) (arity result : Nat)
+    (compress : UnitCompressLogged log events) (live : cell r.cur 0 = 1)
+    (sent : emit params r (addressStep tag arity result) ∈ events) :
+    (⟨zero, addressHeader tag (cell r.cur arity), digest r result⟩ : Call) ∈ log := by
+  have event : ((2, zero ++ addressHeader tag (cell r.cur arity) ++ digest r result), (1 : F)) ∈ events := by
+    simpa only [emit, addressStep, List.map_append, ← read_eq, read_row, List.map_replicate,
+      List.map_cons, List.map_nil, List.append_assoc, List.cons_append, List.nil_append,
+      total, zero, addressHeader, live] using sent
+  have call := compress _ _ _ (by decide) (by simp [addressHeader]) (by simp [digest]) event
   have restore : List.zipWith (· + ·) (digest r result) zero = digest r result := by
     apply List.ext_getElem (by simp [digest, zero])
     intro i _ _
@@ -133,7 +152,7 @@ namespace VLean.K.ExportCore
 
 open Swirl J0
 open J0.Encoding (unpack)
-open EndToEnd.Encoder (theoremHeader)
+open EndToEnd.Encoder (theoremHeader theoremAddressHeader)
 
 /-- A tag-66 opening of the actual INFO digest selects the theorem provider
 among the four point AIRs. The opening can come from
@@ -172,7 +191,7 @@ theorem ProviderRow.theorem_preimages {key : OracleCircuit} {route : Route} {a :
     (checked : Point.checkInventory key = true) (airMem : a ∈ key.circuit.airs)
     (provider : ProviderRow route a params r out events bus occurrence core)
     (theoremAir : route.air = 203) (compress : UnitCompressLogged log events) :
-    Absorb log zero [Point.header 50 (cell r.cur 32), Point.digest r 38, Point.digest r 113]
+    Absorb log zero [Point.addressHeader 50 (cell r.cur 32), Point.digest r 38, Point.digest r 113]
       (route.entry params r).address ∧
     Absorb log zero [Point.header 66 (cell r.cur 32), Point.digest r 113]
       (route.entry params r).info := by
@@ -180,7 +199,7 @@ theorem ProviderRow.theorem_preimages {key : OracleCircuit} {route : Route} {a :
   have casesRoute := Point.point_routes provider.listed point
   rcases casesRoute with rfl | rfl | rfl | rfl <;> try contradiction
   have sent := Point.emit_checked checked airMem provider.active
-  exact ⟨.step (Point.header_logged 50 32 121 compress provider.live (sent 23 _ (by decide)))
+  exact ⟨.step (Point.address_logged 50 32 121 compress provider.live (sent 23 _ (by decide)))
       (.step (Point.row_logged 121 38 compress provider.live (sent 24 _ (by decide)))
       (.step (Point.row_logged 129 113 compress provider.live (sent 25 _ (by decide))) .done)),
     .step (Point.header_logged 66 32 145 compress provider.live (sent 26 _ (by decide)))
@@ -197,7 +216,7 @@ theorem ProviderRow.theorem_of_info {key : OracleCircuit} {route : Route} {a : A
     (good : ¬Bad log) (info : Absorb log zero
       [unpack (theoremHeader 66 arity), unpack typeDigest] (route.entry params r).info) :
     route.air = 203 ∧ cell r.cur 32 = ofNat arity ∧ Point.digest r 113 = unpack typeDigest ∧
-    Absorb log zero [unpack (theoremHeader 50 arity), Point.digest r 38, unpack typeDigest]
+    Absorb log zero [unpack (theoremAddressHeader arity), Point.digest r 38, unpack typeDigest]
       (route.entry params r).address := by
   have theoremAir := provider.theorem_air_of_info checked airMem point compress good info
   obtain ⟨address, rowInfo⟩ := provider.theorem_preimages checked airMem theoremAir compress

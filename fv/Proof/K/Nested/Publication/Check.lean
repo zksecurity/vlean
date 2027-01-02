@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Nested.Publication
 
 /-! The inventory of the last ten nested seal rules on a concrete key, with
@@ -92,10 +93,10 @@ private def fieldControls (key : OracleCircuit) : IO Nat := do
       ("member absorbs the prior state again", GroupedExport.compressStep 49 155 163 171,
         GroupedExport.compressStep 49 155 155 171),
       ("certificate of another first rank", need 51 408 [c 56, c 74], need 51 408 [c 56, c 98]),
-      ("recursor address with the inductive role", headerCall 52 [k 54, k 2, c 121, k 0, k 0, k 0, k 0, k 0] 391,
-        headerCall 52 [k 54, k 0, c 121, k 0, k 0, k 0, k 0, k 0] 391),
-      ("constructor address without its index", headerCall 54 [k 54, k 1, c 128, c 134, k 0, k 0, k 0, k 0] 423,
-        headerCall 54 [k 54, k 1, c 128, k 0, k 0, k 0, k 0, k 0] 423),
+      ("recursor address with the inductive role", headerCall 52 addressExpr![k 54, k 2, c 121, k 0] 391,
+        headerCall 52 addressExpr![k 54, k 0, c 121, k 0] 391),
+      ("constructor address without its index", headerCall 54 addressExpr![k 54, k 1, c 128, c 134] 423,
+        headerCall 54 addressExpr![k 54, k 1, c 128, k 0] 423),
       ("interface root of another rank", ⟨139, c 236 :: digest 359, recAddress.open_, 1⟩,
         ⟨139, c 160 :: digest 359, recAddress.open_, 1⟩)]
   for (label, old, new) in swaps do

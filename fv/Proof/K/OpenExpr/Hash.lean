@@ -19,10 +19,10 @@ def Seeds (params : Array F) (log : Log) : Prop :=
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 1500000 in
 private theorem seed_layout (seed : SeedIndex) :
-    SetupData.literals.size = 459 ∧ SetupData.literals[0]? = some EndToEnd.zero ∧
+    SetupData.literals.size = 460 ∧ SetupData.literals[0]? = some EndToEnd.zero ∧
     SetupData.literals[6 + seed.val]? = some #v[seedTag seed,0,0,0,0,0,0,0] ∧
     SetupData.steps[5 + seed.val]? = some (0, 6 + seed.val) ∧
-    SetupData.roots[5 + seed.val]? = some (464 + seed.val) := by
+    SetupData.roots[5 + seed.val]? = some (465 + seed.val) := by
   fin_cases seed <;> refine ⟨rfl, rfl, rfl, ?_, rfl⟩ <;>
     rw [← Array.getElem?_toList, SetupData.steps, Array.toList_flatten] <;> rfl
 
@@ -35,7 +35,7 @@ theorem seeds_of_replay {arena : Nat → Vector F 8} {params : Array F} {log : L
   constructor
   · have call := replay.step _ _ _ stepAt
     rw [replay.literal _ _ zeroAt, replay.literal _ _ literalAt, sz,
-      show 459 + (5 + seed.val) = 464 + seed.val by omega] at call
+      show 460 + (5 + seed.val) = 465 + seed.val by omega] at call
     rw [seedSlot, root_digest replay rootAt]
     exact call
   · intro j hj

@@ -73,7 +73,7 @@ theorem ClaimExecution.theorem_preimages {log : J0.Log} {claim : Claim} {a i : R
       EntryLogged log digests n nameStep ∧ EntryLogged log digests t typeStep ∧
       digests[n]? = some nameDigest ∧ digests[t]? = some typeDigest ∧
       J0.Absorb log J0.zero
-        [unpack (theoremHeader 50 claim.target.levelParams.length),
+        [unpack (theoremAddressHeader claim.target.levelParams.length),
           unpack nameDigest, unpack typeDigest] (unpack address) ∧
       J0.Absorb log J0.zero
         [unpack (theoremHeader 66 claim.target.levelParams.length), unpack typeDigest] (unpack info) := by

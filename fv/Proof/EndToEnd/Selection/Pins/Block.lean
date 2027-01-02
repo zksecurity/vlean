@@ -226,7 +226,7 @@ private theorem block_yields (faithful : Faithful log h) (b : BlockShape) {prior
     .bind (object_yields names faithful _ _ _) fun entry =>
     .bind (object_yields names faithful _ _ _) fun top => ?_
   refine (addresses_yields (given := digestAt ds top = (bound b).value h names)
-    (code := member b) (fun m => (object_yields names faithful 54 m.fields [top]).mono
+    (code := member b) (fun m => (object_yields names faithful 54 (addressFields ++ m.fields) [top]).mono
       fun _ eq ok => eq (args := [bound b]) (congrArg (fun d => [d]) ok)) _).mono
         fun _ done atTop atEntry atItems atInner atRoot atSpecs head =>
           done (atTop (congrArg₂ (fun d e => [d, e]) ?_ ?_))

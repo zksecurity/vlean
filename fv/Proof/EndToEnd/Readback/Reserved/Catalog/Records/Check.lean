@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.EndToEnd.Readback.Reserved.Catalog.Records
 import Proof.EndToEnd.Readback.Wrappers.SetupModel
 import Proof.EndToEnd.Readback.Table
@@ -21,43 +22,43 @@ open private fresh model model_injective model_fresh literal_apart literalCount 
 
 /-- The calls that the setup lacks, as steps. The left nodes are the states
 after the headers of constructors 0 and 1. -/
-private def more : List (Nat × Nat) := [(614, 2766), (616, 2766), (614, 2843), (614, 5708), (614, 6989)]
+private def more : List (Nat × Nat) := [(615, 2767), (617, 2767), (615, 2844), (615, 5709), (615, 6990)]
 
 private theorem more_new : more.all (fun e => !SetupData.steps.toList.contains e) = true := by
   rw [SetupData.steps, Array.toList_flatten]
   decide +kernel
 
 private def nodes : List (Nat × ConLeche.Name) :=
-  dependencies ++ extra ++ recursors ++ children.zipIdx.map fun e => (9726 + e.2, e.1.2.2)
+  dependencies ++ extra ++ recursors ++ children.zipIdx.map fun e => (9727 + e.2, e.1.2.2)
 
-private theorem nodes_bound : ∀ e ∈ nodes, e.1 < 9731 := by decide +kernel
+private theorem nodes_bound : ∀ e ∈ nodes, e.1 < 9732 := by decide +kernel
 private theorem nodes_distinct : (nodes.map Prod.fst).Nodup := by decide +kernel
 private theorem names_distinct : (nodes.map Prod.snd).Nodup := by decide +kernel
 private theorem names_apart : nodes.all (fun e => match e.2 with
     | .num .anonymous _ => false
     | _ => true) = true := by decide +kernel
 
-private theorem headers : Pins.checkTable [(614, [59]), (616, [60])] = true := by
+private theorem headers : Pins.checkTable [(615, [59]), (617, [60])] = true := by
   rw [Pins.checkTable, SetupData.steps, Array.toList_flatten, flat]
   decide +kernel
 
 /-- A local reference to a constructor does not decode, and neither
 does a constant whose node has no name in the catalog. The control below
 decodes the same constant with the node of `Nat`. -/
-example : refNode 613 [(1, [52])] 1 = none ∧
-    termAt [] 613 [(1, [6, 612, 504]), (612, [18, 513, 611]), (504, [38])] 5 1 = none ∧
-    termAt [] 613 [(1, [6, 613, 504]), (613, [15, 612]), (504, [38])] 5 1 =
+example : refNode 614 [(1, [52])] 1 = none ∧
+    termAt [] 614 [(1, [6, 613, 505]), (613, [18, 514, 612]), (505, [38])] 5 1 = none ∧
+    termAt [] 614 [(1, [6, 614, 505]), (614, [15, 613]), (505, [38])] 5 1 =
       some (.const (.str .anonymous "Nat") []) := by
   refine ⟨?_, ?_, ?_⟩ <;> rfl
 
-private theorem literal59 : SetupData.literals[59]? = some #v[54, 1, 0, 0, 0, 0, 0, 0] := by rfl
-private theorem literal60 : SetupData.literals[60]? = some #v[54, 1, 0, 1, 0, 0, 0, 0] := by rfl
+private theorem literal59 : SetupData.literals[59]? = some #address![54, 1, 0, 0] := by rfl
+private theorem literal60 : SetupData.literals[60]? = some #address![54, 1, 0, 1] := by rfl
 
 attribute [local irreducible] SetupData.literals SetupData.steps SetupData.roots
 
-private theorem model_distinct {m n : Nat} (hm : m < 9731) (hn : n < 9731)
+private theorem model_distinct {m n : Nat} (hm : m < 9732) (hn : n < 9732)
     (h : model m = model n) : m = n := by
-  rcases Nat.lt_or_ge m 459 with lm | lm <;> rcases Nat.lt_or_ge n 459 with ln | ln
+  rcases Nat.lt_or_ge m 460 with lm | lm <;> rcases Nat.lt_or_ge n 460 with ln | ln
   · exact model_injective (by omega) (by omega) h
   · exact absurd h (literal_apart lm ln)
   · exact absurd h.symm (literal_apart ln lm)
@@ -66,7 +67,7 @@ private theorem model_distinct {m n : Nat} (hm : m < 9731) (hn : n < 9731)
     have eq : m % 2013265921 = n % 2013265921 := congrArg Fin.val limb
     omega
 
-private theorem model_nonzero {n : Nat} (le : 459 ≤ n) : (model n).toList ≠ J0.zero := by
+private theorem model_nonzero {n : Nat} (le : 460 ≤ n) : (model n).toList ≠ J0.zero := by
   intro eq
   rw [model_fresh le] at eq
   exact absurd (congrArg (fun l => l[1]?) eq) (by simp [J0.zero, fresh])
@@ -74,7 +75,7 @@ private theorem model_nonzero {n : Nat} (le : 459 ≤ n) : (model n).toList ≠ 
 private def steps : List (Nat × Nat) := SetupData.steps.toList ++ more
 
 private def log : J0.Log := steps.mapIdx fun i e =>
-  ⟨(model e.1).toList, (model e.2).toList, (model (459 + i)).toList⟩
+  ⟨(model e.1).toList, (model e.2).toList, (model (460 + i)).toList⟩
 
 private theorem steps_nodup : steps.Nodup := by
   refine List.nodup_append.mpr ⟨?_, by decide, ?_⟩
@@ -85,14 +86,14 @@ private theorem steps_nodup : steps.Nodup := by
     simpa [mem] using List.all_eq_true.mp more_new e other
 
 private theorem mem_log {c : J0.Call} (h : c ∈ log) :
-    ∃ i e, steps[i]? = some e ∧ i < 9272 ∧ e.1 < 9731 ∧ e.2 < 9731 ∧
-      c = ⟨(model e.1).toList, (model e.2).toList, (model (459 + i)).toList⟩ := by
+    ∃ i e, steps[i]? = some e ∧ i < 9272 ∧ e.1 < 9732 ∧ e.2 < 9732 ∧
+      c = ⟨(model e.1).toList, (model e.2).toList, (model (460 + i)).toList⟩ := by
   obtain ⟨i, lt, eq⟩ := List.mem_mapIdx.mp h
-  have bounds : (steps[i]).1 < 9731 ∧ (steps[i]).2 < 9731 := by
+  have bounds : (steps[i]).1 < 9732 ∧ (steps[i]).2 < 9732 := by
     rcases List.mem_append.mp (List.getElem_mem lt) with mem | mem
     · have := of_decide_eq_true (List.all_eq_true.mp stepBounds _ mem)
       omega
-    · exact (by decide : ∀ e ∈ more, e.1 < 9731 ∧ e.2 < 9731) _ mem
+    · exact (by decide : ∀ e ∈ more, e.1 < 9732 ∧ e.2 < 9732) _ mem
   refine ⟨i, _, List.getElem?_eq_getElem lt, ?_, bounds.1, bounds.2, eq.symm⟩
   rw [steps, List.length_append, Array.length_toList, stepCount] at lt
   exact lt
@@ -117,7 +118,7 @@ private theorem log_functional : J0.Functional log := by
   rw [(List.Nodup.getElem?_inj (List.getElem?_eq_some_iff.mp hi).1 steps_nodup).mp (hi.trans hj.symm)]
 
 private theorem step_mem {i : Nat} {e : Nat × Nat} (h : steps[i]? = some e) :
-    (⟨(model e.1).toList, (model e.2).toList, (model (459 + i)).toList⟩ : J0.Call) ∈ log := by
+    (⟨(model e.1).toList, (model e.2).toList, (model (460 + i)).toList⟩ : J0.Call) ∈ log := by
   obtain ⟨lt, eq⟩ := List.getElem?_eq_some_iff.mp h
   exact List.mem_mapIdx.mpr ⟨i, lt, by rw [eq]⟩
 
@@ -131,22 +132,22 @@ private theorem replay : ExportCore.SetupReplay model modelParams log where
 
 /-- The new node of each missing constructor is its address. -/
 private theorem child_node : ∀ e ∈ children.zipIdx,
-    Child model log e.1.1 e.1.2.1 (model (9726 + e.2)).toList := by
+    Child model log e.1.1 e.1.2.1 (model (9727 + e.2)).toList := by
   have logged := Logged.of_check replay headers
-  have first : Absorb log J0.zero [[54, 1, 0, 0, 0, 0, 0, 0]] (model 614).toList := by
-    have opened := logged 614 [59] rfl
-    rwa [List.map_cons, replay.literal 59 #v[54, 1, 0, 0, 0, 0, 0, 0] literal59] at opened
-  have second : Absorb log J0.zero [[54, 1, 0, 1, 0, 0, 0, 0]] (model 616).toList := by
-    have opened := logged 616 [60] rfl
-    rwa [List.map_cons, replay.literal 60 #v[54, 1, 0, 1, 0, 0, 0, 0] literal60] at opened
+  have first : Absorb log J0.zero [address![54, 1, 0, 0]] (model 615).toList := by
+    have opened := logged 615 [59] rfl
+    rwa [List.map_cons, replay.literal 59 #address![54, 1, 0, 0] literal59] at opened
+  have second : Absorb log J0.zero [address![54, 1, 0, 1]] (model 617).toList := by
+    have opened := logged 617 [60] rfl
+    rwa [List.map_cons, replay.literal 60 #address![54, 1, 0, 1] literal60] at opened
   have call (i l r : Nat) (h : more[i]? = some (l, r)) :
-      (⟨(model l).toList, (model r).toList, (model (9726 + i)).toList⟩ : J0.Call) ∈ log := by
+      (⟨(model l).toList, (model r).toList, (model (9727 + i)).toList⟩ : J0.Call) ∈ log := by
     have found : steps[9267 + i]? = some (l, r) := by
       rw [steps, List.getElem?_append_right (by rw [Array.length_toList, stepCount]; omega),
         Array.length_toList, stepCount, Nat.add_sub_cancel_left]
       exact h
     have := step_mem found
-    rwa [show 459 + (9267 + i) = 9726 + i by omega] at this
+    rwa [show 460 + (9267 + i) = 9727 + i by omega] at this
   have join {header mid bound out : J0.Digest} (left : Absorb log J0.zero [header] mid)
       (right : (⟨mid, bound, out⟩ : J0.Call) ∈ log) : Absorb log J0.zero [header, bound] out := by
     cases left with
@@ -232,10 +233,10 @@ theorem or_order {arena : Nat → Vector F 8} {log : J0.Log} {ids : Assignment}
     (named : Named arena log ids) {id : Reserved.FamilyIdentity} {former : J0.Digest}
     {type : ConLeche.Expr}
     (swapped : id.constructors[0]? = some (.str (.str .anonymous "Or") "inr", type)) :
-    ¬Description log ids (arena 2766).toList id former := by
+    ¬Description log ids (arena 2767).toList id former := by
   intro described
   obtain ⟨a, opened, _, spec⟩ := described.constructors 0 _ swapped
-  have inl := named.constructors 2766 0 (.str (.str .anonymous "Or") "inl") (by decide) a opened
+  have inl := named.constructors 2767 0 (.str (.str .anonymous "Or") "inl") (by decide) a opened
   have same : ConLeche.Name.str (.str .anonymous "Or") "inl" = .str (.str .anonymous "Or") "inr" :=
     inl.symm.trans spec.name
   exact absurd same (by decide)

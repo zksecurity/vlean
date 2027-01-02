@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Expressions.Digest
 import Proof.K.Expressions.Reading
 import Proof.K.Arrays.Expressions
@@ -136,7 +137,7 @@ structure Step (annotations : Nat → Option Nat) (Γ : Context) (d : Decoders)
   nameWidth : c.name.length = 8
   /-- The address has the constructor role and the ordinal in its header. -/
   address : ∃ ordinal : F, ∃ payload, ordinal.val = j ∧
-    Absorb log zero [[54, 1, 0, ordinal, 0, 0, 0, 0], payload] c.address
+    Absorb log zero [address![54, 1, 0, ordinal], payload] c.address
   type : readExpr d traces c.type = c.form.type (readExpr d traces)
     (.const (d.slot s.former) (d.readLevels s.levels))
   entry : ∀ us, readExpr d traces s.major = .const (d.slot s.former) us →

@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Family.Direct.Constructors
 import Proof.CoreSoundness.RecursorConversion
 
@@ -236,7 +237,7 @@ private def mark (x : F) : Digest := x :: List.replicate 7 0
 
 /-- The two compressions of the address of constructor `j`. -/
 private def calls (j : F) : Log :=
-  [⟨zero, [54, 1, 0, j, 0, 0, 0, 0], mark (j + 1)⟩, ⟨mark (j + 1), zero, mark (j + 4)⟩]
+  [⟨zero, address![54, 1, 0, j], mark (j + 1)⟩, ⟨mark (j + 1), zero, mark (j + 4)⟩]
 
 private def log : Log := calls 0 ++ calls 1 ++ calls 2
 
@@ -298,7 +299,7 @@ private theorem sent {x : Record} (mem : x ∈ records) {e : Event} (own : e ∈
   List.mem_append_right _ (List.mem_flatMap.mpr ⟨x, mem, own⟩)
 
 private theorem absorbed (j : F) (part : ∀ e ∈ calls j, e ∈ log) :
-    Absorb log zero [[54, 1, 0, j, 0, 0, 0, 0], zero] (mark (j + 4)) :=
+    Absorb log zero [address![54, 1, 0, j], zero] (mark (j + 4)) :=
   .step (part _ (.head _)) (.step (part _ (.tail _ (.head _))) .done)
 
 private theorem one_norm : LNorm (.succ .zero) (.succ .zero) :=

@@ -1,3 +1,4 @@
+import Proof.J0.AddressHeader
 import Proof.K.Slot.FamilyIds.Members
 import Proof.K.Nested.Publication.Address
 import Proof.K.Family.Direct.Commitment
@@ -28,7 +29,7 @@ local notation "k" => Swirl.Expr.lit
 interface at these coordinates has this name. -/
 def Names (log : Log) (address name : Digest) : Prop :=
   ∃ (at_ : Coords) (block interfaces bound : Digest) (total : F) (last : Coords) (items : List Item),
-    Absorb log zero [[54, at_.1, at_.2.1, at_.2.2, 0, 0, 0, 0], bound] address ∧
+    Absorb log zero [address![54, at_.1, at_.2.1, at_.2.2], bound] address ∧
     Absorb log zero [[58, 0, 0, 0, 0, 0, 0, 0], block, interfaces] bound ∧
     Fold log total total last interfaces items ∧
     ∃ x ∈ items, x.coords = at_ ∧ Named log x.info name
@@ -37,7 +38,7 @@ def Names (log : Log) (address name : Digest) : Prop :=
 interface at these coordinates. -/
 def Exposes (log : Log) (address info : Digest) : Prop :=
   ∃ (at_ : Coords) (block interfaces bound : Digest) (total : F) (last : Coords) (items : List Item),
-    Absorb log zero [[54, at_.1, at_.2.1, at_.2.2, 0, 0, 0, 0], bound] address ∧
+    Absorb log zero [address![54, at_.1, at_.2.1, at_.2.2], bound] address ∧
     Absorb log zero [[58, 0, 0, 0, 0, 0, 0, 0], block, interfaces] bound ∧
     Fold log total total last interfaces items ∧
     ∃ x ∈ items, x.coords = at_ ∧ x.info = info
@@ -165,7 +166,7 @@ theorem place_address (listed : p ∈ places) (batch : Batch key params pvs heig
     (isPublic : ((127, [cell r.cur p.slot, 0]), (1 : F)) ∈ events) :
     ((139, cell r.cur p.rank :: rowDigest r p.interfaces), (1 : F)) ∈ events ∧
       ∃ bound, Absorb log zero [[58, 0, 0, 0, 0, 0, 0, 0], rowDigest r p.root, rowDigest r p.interfaces] bound ∧
-        Absorb log zero [[54, (p.at params r).1, (p.at params r).2.1, (p.at params r).2.2, 0, 0, 0, 0], bound]
+        Absorb log zero [address![54, (p.at params r).1, (p.at params r).2.1, (p.at params r).2.2], bound]
           (rowDigest r p.address) := by
   have live : cell r.cur p.gate = 1 := h.live
   obtain ⟨_, opened, mask⟩ := place_open batch privacy h isPublic

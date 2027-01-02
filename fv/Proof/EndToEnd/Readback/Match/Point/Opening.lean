@@ -38,7 +38,7 @@ def PointOpening (log : J0.Log) (slot : J0.Digest → Nat) (names : Names) (tag 
     (readDigest log (references log slot) d)
   cv.levelParams.Nodup ∧ (ofNat cv.levelParams.length).val = cv.levelParams.length ∧
   ∃ label ty tail, J0.Absorb log J0.zero
-      (K.Point.header tag (ofNat cv.levelParams.length) :: label :: ty :: tail) address ∧
+      (K.Point.addressHeader tag (ofNat cv.levelParams.length) :: label :: ty :: tail) address ∧
     read ty = cv.type ∧ tail.map read = bodies
 
 variable {log : J0.Log} {s f : Schedule} {ds : Array Digest} {a i : Ref}
@@ -70,10 +70,10 @@ private theorem axiom_opening {cv : ConLeche.ConstantVal} (good : ¬J0.Bad log)
   have eq : ((addr, info), last) = ((a, i), f) := Option.some.inj finish
   obtain ⟨same, rfl⟩ := Prod.mk.inj eq
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
-  have addrBuilt : (object 48 [cv.levelParams.length] [n, t]).run afterType =
+  have addrBuilt : (object 48 (addressFields ++ [cv.levelParams.length]) [n, t]).run afterType =
       some (addr, afterAddr) := build_bind_iff.mpr ⟨_, _, imageRun, addrRun⟩
   obtain ⟨prior, _⟩ := h.object infoRun
-  obtain ⟨earlier, small, opened⟩ := logged_scalar addrBuilt prior
+  obtain ⟨earlier, small, opened⟩ := logged_address addrBuilt prior
   obtain ⟨nodup, type⟩ := read_type good named typeRun earlier
   exact ⟨nodup, small, _, _, [], opened, type, rfl⟩
 
@@ -89,7 +89,7 @@ private theorem theorem_opening {cv : ConLeche.ConstantVal} (good : ¬J0.Bad log
   obtain ⟨same, rfl⟩ := Prod.mk.inj eq
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
   obtain ⟨prior, _⟩ := h.object infoRun
-  obtain ⟨earlier, small, opened⟩ := logged_scalar addrRun prior
+  obtain ⟨earlier, small, opened⟩ := logged_address addrRun prior
   obtain ⟨nodup, type⟩ := read_type good named typeRun earlier
   exact ⟨nodup, small, _, _, [], opened, type, rfl⟩
 
@@ -116,7 +116,7 @@ theorem point_opening {decl : ConLeche.Declaration} {tag : F} (good : ¬J0.Bad l
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj nilRun)
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj ret)
     obtain ⟨prior, _⟩ := h.object infoRun
-    obtain ⟨earlier, small, opened⟩ := logged_scalar addrRun prior
+    obtain ⟨earlier, small, opened⟩ := logged_address addrRun prior
     obtain ⟨before, _, read, val⟩ := read_expr good named valueRun earlier
     obtain ⟨nodup, type⟩ := read_type good named typeRun before
     refine ⟨nodup, small, _, _, [digestAt ds v], opened, type, ?_⟩
