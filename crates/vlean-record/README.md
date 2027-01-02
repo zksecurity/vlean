@@ -29,12 +29,6 @@ set -o pipefail
 zstd -dc library.ndjson.zst | target/release/vlean-record - library.vreg 8
 ```
 
-Add `--standalone` to include the exact NDJSON bytes needed for declaration
-openings and publication in the same file as the graph. The recorder keeps
-these bytes in memory and stages the graph beside the output. This option
-requires the complete export and cannot be combined with `--units`. Use the
-default format when a GPU planner follows the file while it is being written.
-
 The import uses the available cores regardless of the worker count. It reads the
 input as a stream and holds a bounded number of undecoded lines. Rows are
 decoded on up to eight threads and validated in input order, so an invalid
@@ -244,27 +238,16 @@ The file and all its metadata are untrusted. Check the input identity and the
 requested statement, including how imports are discharged, before accepting any
 result. Local replay alone does not prove the library.
 
-## Plan and prove from a recording
+## Plan with a registry
 
-To give the CPU prover one file, record a standalone graph.
+On Linux with systemd, use the same registry when planning and proving.
 
 ```sh
 cargo build --release --locked -p vlean-cli -p vlean-record
-target/release/vlean-record library.ndjson library.vreg 8 --standalone
-target/release/vlean plan library.vreg
-target/release/vlean prove library.vreg -o library.vlean
+target/release/vlean-record library.ndjson library.vreg 8
+target/release/vlean plan library.ndjson --registry library.vreg --work-dir library.work
+target/release/vlean prove library.ndjson --registry library.vreg --work-dir library.work -o library.vlean
 ```
-
-For an existing graph without an embedded export, pass
-`library.ndjson --registry library.vreg` to both commands. The GPU planner
-accepts either graph format alongside the original export. A streaming GPU
-run needs the ordinary partitioned format.
-
-With just an NDJSON input, the CPU command first uses this recorder to build
-`planner-graph.vreg` in the work directory. It records only the requested units,
-skipping those supplied by the initial tree. The accompanying `planner-graph.json`
-identifies that request and any recording failures. A unit without a derivation
-has no rows in this private graph. Use a complete recording for other runs.
 
 The planner checks the export's SHA-256 and the ordered members of each unit. It
 builds the certificate of a group from the saved nodes and replays it, so no
@@ -281,8 +264,8 @@ it estimates at least 2% fewer rows and no increase in the number of groups.
 Fewer rows do not always mean fewer padded cells.
 
 An explicit `--record-rows` or a library selection by name or prefix keeps export
-order and still builds certificates from the graph. Splits, retries and repairs
-of ordinary batches use the same graph.
+order and still builds certificates from the graph. Without `--registry` the
+planner keeps export order and records each group.
 
 Different groupings can change the order of the leaves and the final root.
 Use a separate work directory to compare layouts. The plan pins the registry
