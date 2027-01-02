@@ -16,7 +16,6 @@ openvm-stark-backend = { git = "https://github.com/openvm-org/stark-backend.git"
 openvm-stark-sdk = { git = "https://github.com/openvm-org/stark-backend.git", tag = "v2.1.0", default-features = false }
 openvm-cpu-backend = { git = "https://github.com/openvm-org/stark-backend.git", tag = "v2.1.0", default-features = false }
 
-# Only vlean-cuda-worker uses these, behind its `cuda` feature.
 openvm-cuda-builder = { git = "https://github.com/openvm-org/stark-backend.git", tag = "v2.1.0", default-features = false }
 openvm-cuda-backend = { git = "https://github.com/openvm-org/stark-backend.git", tag = "v2.1.0", default-features = false }
 openvm-cuda-common = { git = "https://github.com/openvm-org/stark-backend.git", tag = "v2.1.0", default-features = false }

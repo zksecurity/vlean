@@ -6,7 +6,7 @@ mod read_ahead;
 mod window;
 
 use crate::{
-    assemble::{assemble, Oversize},
+    assemble::{assemble, Oversize, UNIT_LIMIT},
     files,
     shape::{Budget, Kernel, Load},
     source::{Following, Source},
@@ -48,8 +48,6 @@ use vlean_verify::wire::open_input;
 const DIRECTORY_LIMIT: u64 = 4 << 30;
 /// How long to wait for the recorder to finish one partition.
 const FOLLOW_TIMEOUT: Duration = Duration::from_secs(30 * 60);
-/// Encoded bytes read to list the rows of one unit.
-const UNIT_LIMIT: u64 = 4 << 30;
 /// Rows listed at a time.
 const NODES: usize = 1 << 12;
 /// Padded cells for each row before anything is measured. A lower value than usual, so that the
@@ -111,7 +109,6 @@ pub enum Certificates {
 /// A batch of a plan that may still fail. Its certificate was replayed, unless
 /// `VLEAN_GPU_FAST_PLAN=1`: then only the kernel proof shows that it is valid.
 pub struct AcceptedBatch {
-    /// The index in [`Plan::batches`].
     pub index: usize,
     pub batch: Batch,
     /// Absent when direct lowering supplies the witness.
