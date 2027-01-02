@@ -235,7 +235,7 @@ impl Document {
         Ok(doc)
     }
     fn parse_record(line: &str, number: usize) -> Result<Record> {
-        serde_json::from_str::<unique::UniqueFields>(line)
+        let record = serde_json::from_str::<unique::UniqueFields>(line)
             .and_then(|_| serde_json::from_str(line))
             .map_err(|error| {
                 let detail = error.to_string();
@@ -246,7 +246,13 @@ impl Document {
                     "invalid record on line {number}, column {}: {reason}",
                     error.column()
                 )
-            })
+            })?;
+        // A legacy file can contain millions of records with a different
+        // address syntax. Report its version before decoding any of them.
+        if number == 1 {
+            Self::check_header(Some(&record))?;
+        }
+        Ok(record)
     }
     fn parse(input: &mut impl BufRead) -> Result<Self> {
         let mut records = Vec::new();
@@ -271,22 +277,31 @@ impl Document {
         }
         Self::from_records(records)
     }
-    pub fn from_records(records: Vec<Record>) -> Result<Self> {
+    fn check_header(record: Option<&Record>) -> Result<(&Kind, &Hex, &Hex)> {
         let Some(Record::Header {
             format,
-            version: WIRE_VERSION,
-            hash_version: h::HASH_VERSION,
+            version,
+            hash_version,
             kind,
             before,
             after,
-        }) = records.first()
+        }) = record
         else {
-            bail!("line 1: missing or unsupported vlean header")
+            bail!("line 1: missing vlean header")
         };
         ensure!(
             format == "vlean",
             "line 1: expected vlean format, found {format:?}"
         );
+        ensure!(
+            (*version, *hash_version) == (WIRE_VERSION, h::HASH_VERSION),
+            "line 1: unsupported vlean wire version {version} and hash version {hash_version}, expected {WIRE_VERSION} and {}",
+            h::HASH_VERSION
+        );
+        Ok((kind, before, after))
+    }
+    pub fn from_records(records: Vec<Record>) -> Result<Self> {
+        let (kind, before, after) = Self::check_header(records.first())?;
         let (mut layout, mut stack) = (Layout::default(), Vec::new());
         let mut proof = None;
         let mut sets = vec![];

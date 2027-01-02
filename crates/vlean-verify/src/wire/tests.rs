@@ -144,6 +144,23 @@ fn address_identity_is_checked_in_text_and_preimages() {
 }
 
 #[test]
+fn legacy_versions_are_reported_before_decoding_untagged_addresses() {
+    let mut rows = lines("list");
+    rows[0]["version"] = json!(1);
+    rows[0]["hash_version"] = json!(6);
+    let legacy = encode(&rows).replace(h::ADDRESS_PREFIX, "");
+    for result in [
+        Document::read(legacy.as_bytes()),
+        Document::read_initial(std::io::Cursor::new(legacy.as_bytes())),
+    ] {
+        let error = result.err().expect("legacy version accepted");
+        assert!(error
+            .to_string()
+            .contains("wire version 1 and hash version 6"));
+    }
+}
+
+#[test]
 fn malformed_records() {
     let address = format!("{}{}", h::ADDRESS_PREFIX, EXAMPLE[2]);
     for (idx, key, value) in [
