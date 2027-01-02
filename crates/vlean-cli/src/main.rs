@@ -257,14 +257,6 @@ fn main() -> ExitCode {
             eprintln!("error: {e:#}");
             return 2.into();
         }
-        match vlean_plan::pipeline::supervise_worker() {
-            Ok(Some(code)) => return code.into(),
-            Ok(None) => {}
-            Err(error) => {
-                eprintln!("worker supervisor: {error:#}");
-                return 1.into();
-            }
-        }
     }
     let (prereq, verify) = match &cli.command {
         Command::Inspect(args) => (args.check_inputs(), false),

@@ -75,13 +75,7 @@ pub fn prove(
     })?;
     drop(items);
     let executable = format!("/proc/{}/exe", std::process::id());
-    Scopes::new(Path::new(&executable), input, run, &lock)?.launch(
-        "rearrange",
-        0,
-        MEMORY_MIB,
-        None,
-        None,
-    )?;
+    Scopes::new(Path::new(&executable), input, run, &lock)?.launch("rearrange", 0, MEMORY_MIB)?;
 
     let proof = fs::read(run.join("rearrange.proof"))?;
     drop(lock);

@@ -610,94 +610,25 @@ fn a_fresh_run_saves_its_cut_plan_before_proving_a_rearrange() -> Result<()> {
 }
 
 #[test]
-fn a_kernel_oom_retries_once_at_the_full_cap() -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    support::in_scratch(|dir| {
-        let export =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
-        let wrapper = dir.join("systemd-run");
-        fs::write(
-            &wrapper,
-            r#"#!/bin/sh
-for arg do stage=$last; last=$arg; done
-if [ "$stage" = kernel ]; then exit 72; fi
-exec "$SYSTEMD_RUN" "$@"
-"#,
-        )?;
-        fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
-        let search = std::env::var_os("PATH").unwrap();
-        let real = std::env::split_paths(&search)
-            .map(|path| path.join("systemd-run"))
-            .find(|path| path.is_file())
-            .unwrap();
-        let path = std::env::join_paths(
-            std::iter::once(dir.clone()).chain(std::env::split_paths(&search)),
-        )?;
-        let output = Command::new("timeout")
-            .current_dir(&dir)
-            .args([
-                "--kill-after=5s",
-                "180",
-                env!("CARGO_BIN_EXE_vlean"),
-                "prove",
-            ])
-            .arg(&export)
-            .args(["--memory-mib", "4096", "--partial", "--work-dir", "work"])
-            .args(["-o", "result.vlean"])
-            .env("PATH", path)
-            .env("SYSTEMD_RUN", real)
-            .env("VLEAN_JOBS", "1")
-            .output()?;
-        let stderr = String::from_utf8(output.stderr)?;
-        assert_eq!(output.status.code(), Some(1), "{stderr}");
-        assert!(stderr.contains("kernel worker 0 failed"), "{stderr}");
-        let caps: Vec<_> = stderr
-            .lines()
-            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-            .filter(|event| event["event"] == "job_start" && event["stage"] == "kernel")
-            .map(|event| event["memory_mib"].as_u64().unwrap())
-            .collect();
-        assert_eq!(caps.len(), 2, "{stderr}");
-        assert!(caps[0] < 4096 && caps[1] == 4096, "{stderr}");
-        // Running out of memory says nothing about the declaration.
-        assert!(!dir.join("work/recovery.json").exists());
-        assert!(!dir.join("result.vlean").exists());
-        Ok(())
-    })
-}
-
-#[test]
 fn reproducible_kernel_failure_and_interrupted_isolation() -> Result<()> {
     support::in_scratch(check_kernel_failure)
 }
 
 #[test]
-fn queue_prefers_operational_failure_and_orders_witness_failures() -> Result<()> {
+fn batches_run_in_order_and_stop_at_the_first_failure() -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
     support::in_scratch(|dir| {
         let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        let bin = env!("CARGO_BIN_EXE_vlean");
         let wrapper = dir.join("systemd-run");
+        // Inject the exit statuses of the proof workers of batches 0 and 1.
         fs::write(
             &wrapper,
             r#"#!/bin/sh
 for arg do stage=$last; last=$arg; done
 case "$stage:$last" in
-    kernel:0)
-        i=0
-        until [ -e "$HIGH_FINISHED" ] || [ "$i" -ge 120 ]; do
-            i=$((i + 1))
-            sleep .05
-        done
-        sleep .5
-        echo "lower job failed" >&2
-        exit "$LOWER_STATUS"
-        ;;
-    kernel:*)
-        touch "$HIGH_FINISHED"
-        echo "higher job failed" >&2
-        exit 71
-        ;;
+    kernel:0) echo "first job failed" >&2; exit "$FIRST_STATUS" ;;
+    link:0) exit 0 ;;
+    kernel:*) echo "second job failed" >&2; exit 71 ;;
 esac
 exec "$SYSTEMD_RUN" "$@"
 "#,
@@ -711,56 +642,53 @@ exec "$SYSTEMD_RUN" "$@"
         let path = std::env::join_paths(
             std::iter::once(dir.clone()).chain(std::env::split_paths(&search)),
         )?;
-        let invoke = |action: &str, work: &str, lower: &str| {
-            let mut cmd = Command::new("timeout");
-            cmd.current_dir(&dir)
-                .args(["--kill-after=5s", "180", bin, action])
+        let invoke = |action: &str, first: &str, extra: &[&str]| {
+            Command::new("timeout")
+                .current_dir(&dir)
+                .args(["--kill-after=5s", "180", env!("CARGO_BIN_EXE_vlean")])
+                .arg(action)
                 .arg(&export)
-                .args(["--rows", "65", "--memory-mib", "4096", "--work-dir", work])
+                .args(["--rows", "65", "--memory-mib", "4096", "--work-dir", "work"])
+                .args(extra)
                 .env("SYSTEMD_RUN", &real)
                 .env("PATH", &path)
-                .env("HIGH_FINISHED", dir.join(format!("{work}.high")))
-                .env("LOWER_STATUS", lower)
-                .env("VLEAN_MACHINE_MEMORY_MIB", "8192")
-                .env("VLEAN_JOBS", "2")
-                .env("VLEAN_CPU_SLOTS", "4")
-                .env("VLEAN_KERNEL_THREADS", "2")
-                .env("RAYON_NUM_THREADS", "4");
-            if action == "prove" {
-                cmd.args(["--partial", "-o", "result.vlean"]);
-            }
-            cmd.output()
+                .env("FIRST_STATUS", first)
+                .output()
         };
-        for (lower, work) in [("75", "operational.work"), ("71", "witness.work")] {
-            let planned = invoke("plan", work, lower)?;
-            ensure!(
-                planned.status.success(),
-                "{}",
-                String::from_utf8_lossy(&planned.stderr)
-            );
-            let result = invoke("prove", work, lower)?;
+        // The saved plan is pinned, so a witness failure is reported and not isolated.
+        let planned = invoke("plan", "0", &[])?;
+        ensure!(
+            planned.status.success(),
+            "{}",
+            String::from_utf8_lossy(&planned.stderr)
+        );
+        for (first, expected, reason) in [
+            ("75", &["kernel 0"][..], "kernel worker 0 failed"),
+            ("71", &["kernel 0"], "K rejected the witness for batch 0"),
+            (
+                "0",
+                &["kernel 0", "link 0", "kernel 1"],
+                "K rejected the witness for batch 1",
+            ),
+            // A damaged certificate is repaired once and is not a witness failure.
+            (
+                "73",
+                &["kernel 0", "certificate 0", "kernel 0"],
+                "\ncached certificate failed its integrity check",
+            ),
+        ] {
+            let result = invoke("prove", first, &["--partial", "-o", "result.vlean"])?;
             let stderr = String::from_utf8(result.stderr)?;
             assert_eq!(result.status.code(), Some(1), "{stderr}");
-            let failures: Vec<Value> = stderr
+            let started: Vec<_> = stderr
                 .lines()
                 .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-                .filter(|event| event["event"] == "job_finish" && event["stage"] == "kernel")
+                .filter(|event| event["event"] == "job_start")
+                .map(|event| format!("{} {}", event["stage"].as_str().unwrap(), event["index"]))
                 .collect();
-            assert!(
-                failures.len() >= 2 && failures[0]["index"].as_u64().unwrap() > 0,
-                "{stderr}"
-            );
-            assert_eq!(failures.last().unwrap()["index"], 0, "{stderr}");
-            let expected = if lower == "75" {
-                "kernel worker 0 failed"
-            } else {
-                "K rejected the witness for batch 0"
-            };
-            assert!(
-                stderr.contains(expected) && stderr.contains("lower job failed"),
-                "{stderr}"
-            );
-            assert!(!dir.join(work).join("recovery.json").exists(), "{stderr}");
+            assert_eq!(started, expected, "{stderr}");
+            assert!(stderr.contains(reason), "{stderr}");
+            assert!(!dir.join("work/recovery.json").exists(), "{stderr}");
             assert!(!dir.join("result.vlean").exists());
         }
         Ok(())
@@ -793,8 +721,7 @@ if [ "$stage" = kernel ]; then
         exit 71
     fi
     echo "witness failed" >&2
-    # Two workers can start together, so each may count the other's line.
-    if [ -e "$INTERRUPT" ] && [ "$(wc -l < "$KERNEL_LOG")" -ge 3 ]; then exit 75; fi
+    if [ -e "$INTERRUPT" ] && [ "$(wc -l < "$KERNEL_LOG")" -eq 3 ]; then exit 75; fi
     exit 71
 fi
 if [ "$stage" = recover-plan ] && [ -e "$PLAN_INTERRUPT" ]; then exit 75; fi
@@ -1718,8 +1645,7 @@ fn partial_workflow_does_not_stamp_recording_oom() -> Result<()> {
         let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
         let work = dir.join("oom.work");
         let publication = dir.join("partial.vlean");
-        // Fail the first recorder and its isolated retry before any batch is
-        // offered to the proof scheduler.
+        // Fail the first recorder and its isolated retry before any proof.
         let out = Command::new("timeout")
             .current_dir(&dir)
             .arg("30")

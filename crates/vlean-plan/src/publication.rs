@@ -510,8 +510,6 @@ pub fn aggregate(
         "aggregate",
         0,
         10240,
-        None,
-        None,
     )?;
     assemble()
 }

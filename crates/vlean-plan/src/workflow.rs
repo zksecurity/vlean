@@ -589,7 +589,10 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 return Ok((p, false));
             }
             timings.add("publication_setup", stage_start);
-            if let Err(error) = scopes.prove(&p, budget, partial, timings)? {
+            let proving = Instant::now();
+            let proved = scopes.prove(&p, timings);
+            timings.add("prove", proving);
+            if let Err(error) = proved {
                 let recovery_start = Instant::now();
                 let Some(&pipeline::KernelFailure(i)) = error.downcast_ref() else {
                     return Err(error);

@@ -118,8 +118,9 @@ impl StoredPlan {
         Ok(())
     }
 
-    pub(super) fn batch_job(&self, index: usize) -> &[Id] {
-        &self.jobs.batches[index..=index]
+    /// Joins in the order that proves every child before its parent.
+    pub(super) fn joins(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..self.nodes.len()).filter(|&i| self.nodes[i].layer != 0)
     }
 }
 

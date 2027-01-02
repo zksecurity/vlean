@@ -26,10 +26,6 @@ fn name(s: &str) -> Vec<Component> {
     vec![Component::Str(s.to_owned())]
 }
 fn cli(binary: &Path, args: &[&Path]) -> Result<String> {
-    cli_with_path(binary, args, None)
-}
-
-fn cli_with_path(binary: &Path, args: &[&Path], path: Option<&std::ffi::OsStr>) -> Result<String> {
     let seconds = if args.first().is_some_and(|arg| *arg == Path::new("plan")) {
         "180"
     } else {
@@ -39,9 +35,6 @@ fn cli_with_path(binary: &Path, args: &[&Path], path: Option<&std::ffi::OsStr>) 
     cmd.args(["--kill-after=5s", seconds])
         .arg(binary)
         .args(args);
-    if let Some(path) = path {
-        cmd.env("PATH", path);
-    }
     let o = cmd
         .output()
         .wrap_err_with(|| format!("launch vlean {binary:?} {args:?}"))?;
@@ -221,18 +214,7 @@ fn schedules_prove_the_same_statement() -> Result<()> {
             let output = Command::new("timeout")
                 .args(["--kill-after=5s", "600", bin])
                 .args(args)
-                .env("VLEAN_JOBS", jobs)
                 .env("VLEAN_PLAN_WORKERS", jobs)
-                .env(
-                    "VLEAN_MACHINE_MEMORY_MIB",
-                    if jobs == "1" { "10240" } else { "20480" },
-                )
-                // Leave room for four jobs even when available host memory
-                // would give one proof all sixteen threads by default.
-                .env("VLEAN_KERNEL_THREADS", "4")
-                .env("VLEAN_RECURSION_THREADS", "4")
-                .env("RAYON_NUM_THREADS", "16")
-                .env_remove("VLEAN_CPU_SLOTS")
                 .output()?;
             ensure!(
                 output.status.success(),
@@ -274,7 +256,7 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                     jobs,
                 )?;
             }
-            let (report, _) = invoke(
+            let (report, stderr) = invoke(
                 &[
                     arg("prove"),
                     export.as_os_str(),
@@ -289,14 +271,27 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                 jobs,
             )?;
             let json: serde_json::Value = serde_json::from_str(&report)?;
-            let peak = json["timing"]["peak_proof_jobs"].as_u64().unwrap();
-            if jobs == "1" {
-                assert_eq!(peak, 1);
-            } else {
-                if std::thread::available_parallelism().is_ok_and(|n| n.get() >= 4) {
-                    assert!(peak > 1, "parallel run did not overlap proof jobs");
-                }
-            }
+            // One proof at a time: each batch's K and Link, then the joins.
+            let started: Vec<_> = stderr
+                .lines()
+                .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+                .filter(|event| event["event"] == "job_start")
+                .map(|event| {
+                    (
+                        event["stage"].as_str().unwrap().to_owned(),
+                        event["index"].as_u64().unwrap() as usize,
+                    )
+                })
+                .collect();
+            let plan = vlean_plan::pipeline::read_plan(&run)?;
+            assert!(plan.batches.len() > 1);
+            let batches = (0..plan.batches.len())
+                .flat_map(|i| [("kernel".to_owned(), i), ("link".to_owned(), i)]);
+            let joins = plan.nodes.iter().enumerate().filter(|(_, n)| n.layer != 0);
+            let expected: Vec<_> = batches
+                .chain(joins.map(|(i, _)| ("join".to_owned(), i)))
+                .collect();
+            assert_eq!(started, expected);
             invoke(
                 &[
                     arg("open"),
@@ -430,7 +425,7 @@ fn check_resume(run: PathBuf) -> Result<()> {
     let certificate_events = jobs(&prove()?);
     assert!(!certificate_events
         .iter()
-        .any(|job| matches!(job["stage"].as_str(), Some("certificate" | "certificates"))));
+        .any(|job| job["stage"] == "certificate"));
 
     fs::remove_file(&certificates[0].1)?;
     fs::write(&certificates[1].1, &contents[1][..contents[1].len() / 2])?;
@@ -440,9 +435,9 @@ fn check_resume(run: PathBuf) -> Result<()> {
     assert_eq!(
         jobs(&report)
             .iter()
-            .filter(|job| job["stage"] == "certificates" && job["created"] == true)
+            .filter(|job| job["stage"] == "certificate" && job["created"] == true)
             .count(),
-        1
+        3
     );
     for ((_, path), bytes) in certificates.iter().zip(&contents) {
         assert_eq!(fs::read(path)?, *bytes);
@@ -625,45 +620,7 @@ fn check_resume(run: PathBuf) -> Result<()> {
     hint["digest"] = serde_json::json!(<[u8; 32]>::from(Sha256::digest(&contents[0])));
     hint["bytes"] = serde_json::json!(contents[0].len());
     serde_json::to_writer(File::create(check)?, &hint)?;
-    // Make the shared worker fail after publishing its prefix. Restore the
-    // last certificate when the first per-batch scope starts.
-    let (_, blocked) = certificates.last().unwrap();
-    fs::rename(blocked, run.join("fallback-certificate"))?;
-    fs::create_dir(blocked)?;
-    fs::write(
-        run.join("fallback-filename"),
-        blocked.file_name().unwrap().as_encoded_bytes(),
-    )?;
-    let scope_shim = run.join("systemd-run");
-    fs::write(
-        &scope_shim,
-        r#"#!/bin/bash
-PATH=${PATH#*:}
-args=("$@")
-if [[ ${args[-2]} == certificate ]]; then
-    run=${args[-3]}
-    filename=$(< "$run/fallback-filename")
-    if [[ -d "$run/certificates/$filename" ]]; then
-        rmdir -- "$run/certificates/$filename" || exit "$?"
-        mv -- "$run/fallback-certificate" "$run/certificates/$filename" || exit "$?"
-    fi
-fi
-exec systemd-run "$@"
-"#,
-    )?;
-    fs::set_permissions(&scope_shim, fs::Permissions::from_mode(0o700))?;
-    let path = std::env::join_paths(
-        std::iter::once(run.clone()).chain(
-            std::env::var_os("PATH")
-                .iter()
-                .flat_map(std::env::split_paths),
-        ),
-    )?;
-    let report = cli_with_path(&binary, &prove_args, Some(&path))?;
-    assert!(
-        report.contains("retrying certificates in per-batch scopes"),
-        "{report}"
-    );
+    let report = prove()?;
     assert!(!stale_path.exists());
     assert!(!partial.exists());
     assert!(
@@ -674,20 +631,16 @@ exec systemd-run "$@"
         "{report}"
     );
     let reported = jobs(&report);
-    assert!(reported
-        .iter()
-        .any(|job| job["stage"] == "certificates" && job["success"] == false));
-    assert!(!reported
-        .iter()
-        .any(|job| job["stage"] == "certificate" && job["index"] == certificates[0].0));
     assert_eq!(fs::read(&certificates[0].1)?, contents[0]);
     let created = reported
         .iter()
         .filter(|v| v["created"] == true)
         .collect::<Vec<_>>();
-    assert_eq!(created.len(), 1);
-    assert_eq!(created[0]["stage"], "join");
-    assert_eq!(created[0]["index"], left);
+    assert_eq!(created.len(), 2);
+    assert_eq!(created[0]["stage"], "certificate");
+    assert_eq!(created[0]["index"], certificates[0].0);
+    assert_eq!(created[1]["stage"], "join");
+    assert_eq!(created[1]["index"], left);
     let kernels = reported
         .iter()
         .filter(|v| v["stage"] == "kernel")

@@ -172,8 +172,6 @@ def summarize(results):
             for metric in ("busy_seconds", "core_seconds"):
                 values = [r["jobs"][kind][metric] for r in reports]
                 print(f"  {kind} {metric} | {stats(values)}")
-        if "proving_busy_cores" in reports[0]:
-            print(f"  proving busy cores | {stats([r['proving_busy_cores'] for r in reports])}")
         metric = "singleton_rows_per_second"
         print(f"  singleton rows/s | {stats([r[metric] for r in reports])}")
         print(f"  units/batches | {reports[0]['units']}/{reports[0]['batches']}")

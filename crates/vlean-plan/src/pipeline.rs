@@ -29,7 +29,7 @@ use vlean_prove::{JoinProver, KernelTraces, Mode};
 
 mod certificates;
 mod jobs;
-mod scheduler;
+mod prove;
 mod stored;
 pub use certificates::CertificateTimings;
 pub(crate) use certificates::{prune as prune_certificates, Candidates};
@@ -379,13 +379,11 @@ impl BatchJob {
         self.extended_recording && self.indices.len() == 1 && self.piece.is_none()
     }
 
-    fn allows_scope(&self, stage: &str, descriptor_count: usize, mib: u64) -> bool {
+    fn allows_scope(&self, stage: &str, mib: u64) -> bool {
         !uses_plan_memory(stage)
             || mib > 0
                 && (mib <= self.budget.memory_mib
-                    || stage == "certificate"
-                        && descriptor_count == 1
-                        && self.needs_extended_repair())
+                    || stage == "certificate" && self.needs_extended_repair())
     }
 
     fn certificate_path(&self, run: &Path) -> PathBuf {
@@ -470,42 +468,6 @@ fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
             })?;
             drop(job);
             let ts = timings.measure("trace", || kernel_traces(&k, &vk, cert, budget, shape, i))?;
-            let directory = scope_directory().ok();
-            let memory = |file| {
-                directory
-                    .as_ref()
-                    .and_then(|path| fs::read_to_string(path.join(file)).ok())
-                    .and_then(|value| value.trim().parse::<u64>().ok())
-            };
-            println!(
-                "{}",
-                serde_json::json!({"event": "kernel_proving", "index": i,
-                    "trace_peak_bytes": memory("memory.peak"),
-                    "trace_current_bytes": memory("memory.current"),
-                })
-            );
-            if let Some(target) = std::env::var_os("VLEAN_KERNEL_PROVE_MIB") {
-                let target = target
-                    .to_str()
-                    .and_then(|n| n.parse::<u64>().ok())
-                    .filter(|&n| n > 0 && n <= budget.memory_mib)
-                    .ok_or_eyre("invalid kernel proving reservation")?;
-                // The verified hard limit is the grant. The existing
-                // parent-death signal also covers this waiting phase.
-                let directory = directory.as_ref().ok_or_eyre("missing kernel scope")?;
-                let max = directory.join("memory.max");
-                loop {
-                    let bytes: u64 = fs::read_to_string(&max)?.trim().parse()?;
-                    ensure!(
-                        bytes <= target << 20,
-                        "kernel scope exceeds proving reservation"
-                    );
-                    if bytes == target << 20 {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(25));
-                }
-            }
             timings.measure("prove", || {
                 vlean_prove::prove_owned(&e, &pk, ts).wrap_err(KernelFailure(i))
             })
@@ -584,7 +546,7 @@ fn join(run: &Path, n: &JoinJob, timings: &Job) -> Result<bool> {
 }
 
 fn uses_plan_memory(stage: &str) -> bool {
-    matches!(stage, "kernel" | "certificate" | "certificates")
+    matches!(stage, "kernel" | "certificate")
 }
 
 fn worker(
@@ -602,54 +564,35 @@ fn worker(
     if stage == "rearrange" {
         return crate::rearrange::worker(run, timings);
     }
-    let load_batch = |id: &String| -> Result<BatchJob> {
-        let job: BatchJob = timings.measure("descriptor_read", || Id(id.clone()).read(run))?;
-        ensure!(
-            job.allows_scope(stage, ids.len(), mib),
-            "scope memory limit exceeds the plan budget or is zero"
-        );
-        ensure!(
-            job.key == certificates::key(&digest(job.import_root)?, &digest(job.export_root)?),
-            "job certificate key"
-        );
-        Ok(job)
-    };
-    if stage == "certificates" || stage == "certificate" {
-        let mut source = timings.measure("input_read", || Source::new(input))?;
-        ensure!(!ids.is_empty(), "missing certificate job descriptor");
-        let mut created = false;
-        let mut initial = None;
-        for id in ids {
-            let job = load_batch(id)?;
-            if initial.as_ref() != Some(&job.initial) {
-                let cores: Vec<crate::Words> =
-                    timings.measure("descriptor_read", || job.initial.read(run))?;
-                source.set_initial(cores);
-                initial = Some(job.initial.clone());
-            }
-            ensure!(
-                stage == "certificates" || job.index == i,
-                "certificate job index"
-            );
-            created |= make_certificate(&mut source, &job, run, timings)
-                .wrap_err_with(|| format!("certificate batch {}", job.index))?;
-        }
-        return Ok(created);
-    }
     ensure!(ids.len() == 1, "expected one job descriptor");
+    let id = Id(ids[0].clone());
     match stage {
-        "kernel" | "link" => {
-            let job = load_batch(&ids[0])?;
+        "certificate" | "kernel" | "link" => {
+            let job: BatchJob = timings.measure("descriptor_read", || id.read(run))?;
+            ensure!(
+                job.allows_scope(stage, mib),
+                "scope memory limit exceeds the plan budget or is zero"
+            );
+            ensure!(
+                job.key == certificates::key(&digest(job.import_root)?, &digest(job.export_root)?),
+                "job certificate key"
+            );
             ensure!(job.index == i, "batch job index");
-            if stage == "kernel" {
-                kernel(run, job, timings)
-            } else {
-                link(run, &job, timings)
+            match stage {
+                "certificate" => {
+                    let mut source = timings.measure("input_read", || Source::new(input))?;
+                    let cores: Vec<crate::Words> =
+                        timings.measure("descriptor_read", || job.initial.read(run))?;
+                    source.set_initial(cores);
+                    make_certificate(&mut source, &job, run, timings)
+                        .wrap_err_with(|| format!("certificate batch {i}"))
+                }
+                "kernel" => kernel(run, job, timings),
+                _ => link(run, &job, timings),
             }
         }
         "join" => {
-            let job: JoinJob =
-                timings.measure("descriptor_read", || Id(ids[0].clone()).read(run))?;
+            let job: JoinJob = timings.measure("descriptor_read", || id.read(run))?;
             ensure!(job.index == i, "join job index");
             join(run, &job, timings)
         }
@@ -858,7 +801,6 @@ impl std::fmt::Display for KernelFailure {
 }
 impl std::error::Error for KernelFailure {}
 pub const KERNEL_FAILURE_EXIT: u8 = 71;
-const SCOPE_OOM_EXIT: u8 = 72;
 pub const CERTIFICATE_FAILURE_EXIT: u8 = 73;
 
 #[derive(Debug)]
@@ -926,66 +868,6 @@ pub(crate) fn scope_oom_events(cgroup: &Path) -> Result<u64> {
     scope_memory_event(cgroup, "oom")
 }
 
-fn process_oom(status: ExitStatus, before: u64, after: u64) -> bool {
-    use std::os::unix::process::ExitStatusExt;
-    status.signal() == Some(libc::SIGKILL) && after > before
-}
-
-/// Keep the scope populated until the worker is reaped and its OOM counters
-/// are read. A recorder kill followed by a planner error is not a planner OOM.
-pub fn supervise_worker() -> Result<Option<u8>> {
-    use std::os::unix::process::CommandExt;
-    if std::env::var_os("VLEAN_SUPERVISE_WORKER").is_none() {
-        return Ok(None);
-    }
-    let cgroup = scope_directory()?;
-    let start = Instant::now();
-    let before = scope_oom_kills(&cgroup)?;
-    println!(
-        "{}",
-        serde_json::json!({"event": "worker_scope", "directory": cgroup})
-    );
-    let parent = std::process::id();
-    let mut command = Command::new("/proc/self/exe");
-    command
-        .args(std::env::args_os().skip(1))
-        .env_remove("VLEAN_SUPERVISE_WORKER")
-        .env("VLEAN_WORKER_PARENT", parent.to_string());
-    // SAFETY: the hook invokes only async-signal-safe syscalls before exec.
-    unsafe { command.pre_exec(move || die_with_parent(parent as libc::pid_t)) };
-    let status = command.status()?;
-    if let Some(core_seconds) = fs::read_to_string(cgroup.join("cpu.stat"))
-        .ok()
-        .and_then(|stats| {
-            stats
-                .lines()
-                .find_map(|line| line.strip_prefix("usage_usec "))?
-                .parse::<u64>()
-                .ok()
-        })
-    {
-        println!(
-            "{}",
-            serde_json::json!({"event": "scope_usage",
-                "seconds": start.elapsed().as_secs_f64(), "core_seconds": core_seconds as f64 / 1e6,
-            })
-        );
-    }
-    if status.code().is_none() && process_oom(status, before, scope_oom_kills(&cgroup)?) {
-        eprintln!("worker scope {} recorded an OOM kill", cgroup.display());
-        return Ok(Some(SCOPE_OOM_EXIT));
-    }
-    if status.code().is_none() {
-        eprintln!("worker process terminated ({status})");
-    }
-    Ok(Some(
-        status
-            .code()
-            .and_then(|code| code.try_into().ok())
-            .unwrap_or(1),
-    ))
-}
-
 // Relay live diagnostics and retain only their tail for a durable unit refusal.
 fn relay_diagnostics(reader: impl std::io::Read, mut output: impl Write) -> Result<String> {
     use std::io::BufRead;
@@ -1018,7 +900,7 @@ pub(crate) struct Scopes<'a> {
     run: &'a Path,
     lock: &'a File,
     slice: Option<(String, u64)>,
-    _signals: scheduler::Signals,
+    _signals: prove::Signals,
 }
 
 struct ScopedChild {
@@ -1127,40 +1009,32 @@ impl<'a> Scopes<'a> {
             run,
             lock,
             slice: worker_slice()?,
-            _signals: scheduler::Signals::install()?,
+            _signals: prove::Signals::install()?,
         })
     }
 
     pub(crate) fn check_interrupted(&self) -> Result<()> {
-        scheduler::check_interrupted()
+        prove::check_interrupted()
     }
 
-    pub(crate) fn launch(
+    pub(crate) fn launch(&self, kind: &str, i: usize, mib: u64) -> Result<()> {
+        self.launch_with(kind, i, mib, None, None)
+    }
+
+    fn launch_with(
         &self,
         kind: &str,
         i: usize,
         mib: u64,
         batch_mib: Option<u64>,
-        threads: Option<usize>,
+        job: Option<&Id>,
     ) -> Result<()> {
-        self.launch_jobs(kind, i, mib, batch_mib, threads, &[])
-    }
-
-    fn launch_jobs(
-        &self,
-        kind: &str,
-        i: usize,
-        mib: u64,
-        batch_mib: Option<u64>,
-        threads: Option<usize>,
-        jobs: &[Id],
-    ) -> Result<()> {
-        let (mut cmd, unit) = self.command(kind, i, mib, batch_mib, threads, jobs)?;
+        let (mut cmd, unit) = self.command(kind, i, mib, batch_mib, job)?;
         cmd.stdout(std::process::Stdio::from(std::io::stderr()));
-        if kind == "kernel" {
+        if job.is_some() {
             cmd.stderr(std::process::Stdio::piped());
         }
-        scheduler::check_interrupted()?;
+        prove::check_interrupted()?;
         let mut child = ScopedChild::spawn(&mut cmd, unit)?;
         let diagnostic = child
             .process
@@ -1172,7 +1046,7 @@ impl<'a> Scopes<'a> {
             })
             .transpose()?;
         let status = loop {
-            if let Err(error) = scheduler::check_interrupted() {
+            if let Err(error) = prove::check_interrupted() {
                 child.cancel();
                 child.stop_if_cancelled();
                 if let Some(diagnostic) = diagnostic {
@@ -1193,7 +1067,7 @@ impl<'a> Scopes<'a> {
         } else {
             String::new()
         };
-        scheduler::check_interrupted()?;
+        prove::check_interrupted()?;
         check_worker_status(kind, i, status, &diagnostic)
     }
 
@@ -1203,8 +1077,7 @@ impl<'a> Scopes<'a> {
         i: usize,
         mib: u64,
         batch_mib: Option<u64>,
-        threads: Option<usize>,
-        jobs: &[Id],
+        job: Option<&Id>,
     ) -> Result<(Command, String)> {
         static NEXT_SCOPE: AtomicU64 = AtomicU64::new(0);
         let parent = std::process::id();
@@ -1216,7 +1089,7 @@ impl<'a> Scopes<'a> {
         let unit = format!("vlean-worker-{parent}-{now:x}-{serial}.scope");
         let mut cmd = systemd("systemd-run");
         if scope_oom_policy_available() {
-            // A child killed by the cgroup must leave its supervisor alive to retry.
+            // A recorder killed by the cgroup must leave the planner alive to report it.
             cmd.args(["-p", "OOMPolicy=continue"]);
         }
         if request_huge_pages(
@@ -1236,11 +1109,7 @@ impl<'a> Scopes<'a> {
         }
         // Keep a resumed run out until an interrupted launcher's last worker exits.
         cmd.stdin(std::process::Stdio::from(self.lock.try_clone()?));
-        if let Some(threads) = threads {
-            cmd.env("RAYON_NUM_THREADS", threads.to_string());
-        }
-        cmd.env_remove("VLEAN_KERNEL_PROVE_MIB")
-            .env("VLEAN_WORKER_PARENT", parent.to_string())
+        cmd.env("VLEAN_WORKER_PARENT", parent.to_string())
             .args([
                 "--scope",
                 "--collect",
@@ -1258,7 +1127,7 @@ impl<'a> Scopes<'a> {
             .arg("worker")
             .arg("--memory-mib")
             .arg(mib.to_string());
-        for id in jobs {
+        if let Some(id) = job {
             cmd.arg("--job").arg(&id.0);
         }
         cmd.arg(self.input)
@@ -1266,34 +1135,6 @@ impl<'a> Scopes<'a> {
             .arg(kind)
             .arg(i.to_string());
         Ok((cmd, unit))
-    }
-
-    pub(crate) fn retry_kernel(&self, plan: &StoredPlan, i: usize) -> Result<()> {
-        self.check_interrupted()?;
-        let batch = &plan.batches[i];
-        if batch.piece.is_none() {
-            certificates::cache_directory_exists(&self.run.join("certificates"))?;
-            let dest = certificate_path(self.run, &batch.key);
-            certificates::remove_file(&dest)?;
-            certificates::remove_file(&dest.with_extension("check"))?;
-            let descriptor: BatchJob = plan.jobs.batches[i].read(self.run)?;
-            self.launch_jobs(
-                "certificate",
-                i,
-                self.certificate_repair_mib(&descriptor, plan.budget)?,
-                None,
-                None,
-                plan.batch_job(i),
-            )?;
-        }
-        self.launch_jobs(
-            "kernel",
-            i,
-            plan.budget.memory_mib,
-            Some(plan.batches[i].estimate_mib),
-            None,
-            plan.batch_job(i),
-        )
     }
 }
 
@@ -1305,6 +1146,9 @@ fn check_worker_status(
 ) -> Result<()> {
     if kind == "kernel" && status.code() == Some(i32::from(KERNEL_FAILURE_EXIT)) {
         return Err(eyre!("{kind} worker {i}: {status} {diagnostic}")).wrap_err(KernelFailure(i));
+    }
+    if kind == "kernel" && status.code() == Some(i32::from(CERTIFICATE_FAILURE_EXIT)) {
+        return Err(eyre!("{kind} worker {i}: {status} {diagnostic}")).wrap_err(CertificateFailure);
     }
     ensure!(
         status.success(),
@@ -1383,15 +1227,6 @@ mod cut_plan {
     use crate::{plan_selected, records, Budget, Selection};
 
     #[test]
-    fn a_recorder_kill_does_not_turn_a_planner_error_into_oom() {
-        use std::os::unix::process::ExitStatusExt;
-        assert!(!process_oom(ExitStatus::from_raw(1 << 8), 0, 1));
-        assert!(!process_oom(ExitStatus::from_raw(libc::SIGTERM), 0, 1));
-        assert!(!process_oom(ExitStatus::from_raw(libc::SIGKILL), 1, 1));
-        assert!(process_oom(ExitStatus::from_raw(libc::SIGKILL), 0, 1));
-    }
-
-    #[test]
     fn opening_encoder_errors_retain_storage_failure_classification() {
         struct DiskFull;
         impl Write for DiskFull {
@@ -1456,8 +1291,6 @@ mod cut_plan {
             ("link", Some(limit + 1), true),
             ("join", None, true),
             ("certificate", Some(1), false),
-            ("certificates", Some(1), false),
-            ("piece-certificates", Some(1), false),
         ] {
             assert_eq!(request_huge_pages(kind, mib, None), hint);
             for setting in ["", "glibc.malloc.hugetlb=0"] {

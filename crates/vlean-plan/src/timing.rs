@@ -172,10 +172,6 @@ pub struct RunTimings {
     pub seconds: f64,
     pub stage_seconds: BTreeMap<&'static str, f64>,
     pub jobs: BTreeMap<&'static str, JobTotals>,
-    pub proving_seconds: f64,
-    pub proving_busy_cores: f64,
-    pub peak_proof_jobs: usize,
-    pub idle_slot_seconds: BTreeMap<&'static str, f64>,
     pub estimated_singleton_rows: u64,
     pub packed_rows: u64,
     pub units: usize,
@@ -193,5 +189,18 @@ pub struct JobTotals {
 impl RunTimings {
     pub(crate) fn add(&mut self, stage: &'static str, start: Instant) {
         *self.stage_seconds.entry(stage).or_default() += start.elapsed().as_secs_f64();
+    }
+
+    /// Time a worker that is reaped before `run` returns.
+    pub(crate) fn job<T>(&mut self, kind: &'static str, run: impl FnOnce() -> T) -> T {
+        let start = Instant::now();
+        let before = usage(libc::RUSAGE_CHILDREN).0;
+        let result = run();
+        let cpu = usage(libc::RUSAGE_CHILDREN).0.since(before);
+        let totals = self.jobs.entry(kind).or_default();
+        totals.count += 1;
+        totals.busy_seconds += start.elapsed().as_secs_f64();
+        totals.core_seconds += cpu.user_seconds + cpu.system_seconds;
+        result
     }
 }
