@@ -1,0 +1,21 @@
+[package]
+name = "vlean-address"
+description = "Content addresses of Lean declarations, computed from a lean4export file as VLean computes them"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = true
+license.workspace = true
+repository = "https://github.com/zksecurity/vlean"
+readme = "README.md"
+keywords = ["lean", "content-addressing", "hash"]
+categories = ["cryptography", "mathematics"]
+# tests/parity.rs compares with the proof producer, which is not published.
+include = ["src/**/*.rs", "examples/**", "tests/api.rs", "Cargo.toml", "README.md", "LICENSE", "NOTICE"]
+
+[dependencies]
+vlean-export = { path = "../vlean-export", version = "=0.1.0" }
+vlean-hash = { path = "../vlean-hash", version = "=0.1.0" }
+
+[dev-dependencies]
+vlean-import = { path = "../vlean-import" }

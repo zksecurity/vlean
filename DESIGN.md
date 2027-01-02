@@ -279,7 +279,9 @@ The trusted base includes the rule catalog and its DSL compiler, the hand-writte
 hashing AIRs, the link and join AIRs, stark-backend's verifier, OpenVM's recursion circuit
 and Poseidon2. L uses the continuations crate’s `VerifierPvsAir`. L, J0 and J use its
 `UnsetPvsAir`. For statement binding, the native verifier trusts `vlean-export` to parse and validate export
-records, with its reader for the spelling lean4export prints and `serde_json`’s `arbitrary_precision` and `raw_value` features for any other, `vlean-hash` for the encodings and hashes, and `vlean-verify` to bind the exported
+records, check the pinned Lean release and resolve statement dependencies. Its fallback
+reader inspects raw number tokens with `serde_json`’s `raw_value` feature. The verifier
+trusts `vlean-hash` for the encodings and hashes, and `vlean-verify` to bind the exported
 statement, its axiom bound and the accepted before tree to the authenticated public roots.
 Proof verification uses `vlean-join` and the STARK configuration in `vlean-circuit`. The verifier embeds its
 verifying keys, `crates/vlean-join/src/verifying_keys.bin`. The test `embedded_keys_match_the_circuits`
@@ -326,6 +328,12 @@ Divergences are maintained as an explicit list, in the manner of lean4lean's `di
 | Targets kernel semantics of Lean v4.35 or later. | v4.34 fixed kernel soundness bugs (reported). |
 
 ## 6. Content addressing
+
+The [Rust API](docs/content-addressing-api.md) computes a declaration's address
+with `resolver.address(&name)`. Use `resolver.resolve(&name)` to also inspect
+the info digest and both outer preimages. Every declaration address binds the
+[scope, address scheme and Lean release](docs/scoped-addresses.md). These are
+fixed inputs to the hash on both the CPU and the circuit.
 
 ### 6.1 Hash primitive
 
@@ -730,7 +738,7 @@ openings. Section 10.10 specifies how the file names a separately stored base su
   glue made of the same nodes.
 - **Pruning** is allowed because it is the cheaper variant and removes nothing a verifier
   relies on: a verifier only ever checks that an entry is under the final root.
-- **Toolchains** are not part of an entry. See section 13, question 8.
+- **Toolchains.** Each declaration address binds the pinned Lean release. Section 13, question 8 covers kernel keys.
 
 ### 7.8 Planner, pipeline and manifest
 
@@ -2809,8 +2817,8 @@ vlean inspect FILE [--depth N] [--base FILE]... [--module-map FILE] [--full] [--
 vlean rearrange INPUT [--tree EXPR | --recipe FILE] [-o PUB] [--dry-run] [--base FILE]... [--work-dir DIR] [--json]
 vlean open PUB SELECTOR... -o CLAIM [--base FILE]... [--json]
 vlean hash NAME (--export FILE | --module MOD [--project DIR]) [--json]
-vlean verify CLAIM [--initial FILE] [--export FILE] [--allow-unresolved-initial] --address H [--address H]... (--no-axioms | --allow-axiom H [--allow-axiom H]... | --allow-any-axioms) [--base FILE]... [--json]
-vlean verify CLAIM --strict-publication PUB --export FILE --address H [--address H]... (--no-axioms | --allow-axiom H [--allow-axiom H]... | --allow-any-axioms) [--base FILE]... [--json]
+vlean verify CLAIM [--initial FILE] [--export FILE] [--allow-unresolved-initial] --address ADDR [--address ADDR]... (--no-axioms | --allow-axiom ADDR [--allow-axiom ADDR]... | --allow-any-axioms) [--base FILE]... [--json]
+vlean verify CLAIM --strict-publication PUB --export FILE --address ADDR [--address ADDR]... (--no-axioms | --allow-axiom ADDR [--allow-axiom ADDR]... | --allow-any-axioms) [--base FILE]... [--json]
 vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE] [--json]
 ```
 
@@ -2841,14 +2849,18 @@ commands sync the staged file before atomically replacing the file named by `-o`
 Repeatable `--base FILE` supplies a subtree source to any command that reads a layout, including references inside `--initial`. See “Layers and openings”
 below.
 
-#### Wire format (version 1)
+#### Wire format (version 2)
 
 Publication (`.vlean`), claim (`.vclaim`) and declaration list (conventional suffix `.vlist`) share the reader
 and writer in the `vlean-verify` library. Dispatch on the header, independent of filename. Each line is one
 UTF-8 JSON object, terminated by LF. JSON whitespace and field order are free; digests commit to parsed values. Reject a byte order mark and CR before LF. The first is
-`{"k":"header","format":"vlean","version":1,"hash_version":6,"kind":K,"before":P,"after":R}`, where K is
-`"publication"`, `"claim"` or `"list"`. P and R are accumulator digests. Every digest is a string of 64
+`{"k":"header","format":"vlean","version":2,"hash_version":7,"kind":K,"before":P,"after":R}`, where K is
+`"publication"`, `"claim"` or `"list"`. P and R are accumulator digests. A raw digest is a string of 64
 lowercase hex digits: elements 0 through 7, each as eight big-endian hex digits with value below 2013265921.
+Declaration addresses in leaf, opening and axiom-set records carry the exact prefix
+`vleanaddr:v1:lean-4.36.0:` followed by the raw digest. Apply this same spelling to
+standalone addresses, CLI arguments and JSON results. All other digests, including
+preimage payloads, use the raw form. A label alone cannot authenticate its digest.
 Integers use decimal digits only, without sign, fraction or exponent. IDs are unsigned 64-bit integers.
 Versions and tags take only the specified values, declaration header fields are below 2^30, and direction is 0 or 1. The remaining records have precisely the following fields.
 
@@ -2866,7 +2878,9 @@ Versions and tags take only the specified values, declaration header fields are 
 header integers and payload digests in the ranges, arities and order of `docs/hashing.md` sections 2–5.
 Require a declaration pair (48/64, 49/65, 50/66, 51/67, 54/68–70 according to role, or 56/72), consistent shared
 fields (including type and universe count where shared), and recompute both digests, requiring equality with
-`address` and `info`. Tag 54 takes [role,i,j]: roles 0 (inductive) and 2 (recursor) require j = 0, while
+`address` and `info`. Every address opening starts its fields with the exact four constants in
+[the hash specification](docs/hashing.md#3-tags). A simple or quotient address then
+has one field. Tag 54 then takes [role,i,j]. Roles 0 (inductive) and 2 (recursor) require j = 0, while
 role 1 (constructor) takes its constructor index j. The info tags are respectively 68, 70 and 69. This distinguishes
 declaration leaves from section 8.14 judgment cores even in an assumption file. Digest-valued operands commit to
 the user's interpretation of types, blocks and other dependencies. The display name is a lookup hint. It
@@ -2900,12 +2914,12 @@ and verifier. Check the library boundary with
 
 **One-leaf examples.** The following are complete line sequences using string substitutions to fit a proof on
 the page. The example is `axiom baseP : Prop` (the first four lines of `tests/lean/PhaseA.ndjson`). E, L, A, I,
-N and T stand for these exact hex strings, in order:
+N and T stand for the following strings in order.
 
 ```text
 4eb417df5e6350e323b8fc7a1cdbe1f76c4be3d866b5e0a153ca947f2382ad07
-701b4e58403204514d73fc2d275a9e447488f37f402d26fb390444353c81554e
-6e3209d269e6c231671763f01e94b6574844eb9d46e59bc81022ccc402c7fa81
+290dd8a9398ae125520bfbeb0d61150714d14cfd1ee6dd7b428189432b2fbc8c
+vleanaddr:v1:lean-4.36.0:38aad0986b4421151f7e76412d73ab3d1420293c025f41b4682edd2f10168c60
 1ccf03a36a791afb441ec93117fbd6c8669eebd642f13afc271f1bf3056cf3de
 5b0728d3189fe71116f9d4bf6d6430a5007a0e50384f25375abbb14a0f44bbb2
 0d48f2454c058b8e6242906b3b0e4422529e3d960fa50ddd6769a3204abbca50
@@ -2915,23 +2929,23 @@ B stands for the padded base64 of the final proof produced by proving that four-
 copies those exact bytes. In publication, claim and list order:
 
 ```jsonl
-{"k":"header","format":"vlean","version":1,"hash_version":6,"kind":"publication","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":2,"hash_version":7,"kind":"publication","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
-{"k":"leaf","name":"baseP","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0}
+{"k":"leaf","name":"baseP","address":"A","info":"I","decl":[[48,[7760997,6385249,6579314,17048576,0],["N","T"]],[64,[0],["T"]]],"set":0}
 {"k":"proof","codec":"openvm-stark-v1","data":"B"}
 ```
 
 ```jsonl
-{"k":"header","format":"vlean","version":1,"hash_version":6,"kind":"claim","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":2,"hash_version":7,"kind":"claim","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
-{"k":"opening","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0,"path":[]}
+{"k":"opening","address":"A","info":"I","decl":[[48,[7760997,6385249,6579314,17048576,0],["N","T"]],[64,[0],["T"]]],"set":0,"path":[]}
 {"k":"proof","codec":"openvm-stark-v1","data":"B"}
 ```
 
 ```jsonl
-{"k":"header","format":"vlean","version":1,"hash_version":6,"kind":"list","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":2,"hash_version":7,"kind":"list","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
-{"k":"leaf","name":"baseP","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0}
+{"k":"leaf","name":"baseP","address":"A","info":"I","decl":[[48,[7760997,6385249,6579314,17048576,0],["N","T"]],[64,[0],["T"]]],"set":0}
 ```
 
 #### Planning and proving
@@ -2995,11 +3009,11 @@ layout, and requires FIRST.after = SECOND.before. Apply unary empty-path Replace
 child layer flags match, then binary empty-path Replace (section 7.5 Extend). Verify the result at FIRST.before →
 SECOND.after before writing it. Copy SECOND's after layout, including its base reference, with the composed proof and new
 before root. Resolve its retained base chain using `--base` files, FIRST and then siblings, and reject an output that aliases any resolved layer. Refuse an existing busy work directory before parsing either publication. Resolve output conflicts before creating a work directory and hold the lock throughout authentication and proving. Cache intermediate proofs under `PUB.work` (or `--work-dir`), keyed by both input proofs. Authenticate cached results before reuse. Even an E-rooted aggregate keeps that base reference. The base's leaves and proof do not recur in
-the file. General subtree embedding is outside version 1. Internal pruning of
+the file. General subtree embedding is outside version 2. Internal pruning of
 split batches follows section 8.14.
 
 `open` copies the publication proof and roots, checks the layout and emits the selected openings in argument
-order, interning just their sets. SELECTOR is a display name, `address=H`, or `core=H`. Search the newest layer first,
+order, interning just their sets. SELECTOR is a display name, `address=ADDR`, or `core=H`. Search the newest layer first,
 resolving its base only for a miss; repeat per layer. Within the first matching layer require one distinct core
 (otherwise request its core), choosing the first left-to-right occurrence of that core. Append the path above
 each resolved base to its local path. Missing selectors fail. Opening a new entry needs only the top file. A
@@ -3172,8 +3186,8 @@ JSON gives `{kind,address,info,axioms,core}`, with kind one of axiom, definition
 constructor, recursor, quotient. Compute the section 6.4 list including proof dependencies when available; if
 the statement resolves but a theorem body or a proof dependency declaration is absent, axioms and core are null.
 The consumer-side resolver agrees with the importer on the address and info digest of all 59,979 declarations in the [pinned Init export](docs/reports/b4-checks.json).
-Consumer hashing traverses term, universe and declaration dependencies iteratively and rejects cycles. Intake in `vlean-export` rejects a dangling or forward name, level or expression table index in every table row and in the root references of every safe declaration, so only declaration dependencies can form a cycle; the resolver refuses an unsafe declaration, or a dangling reference in one, when it reaches it. The theorem tag, universe-parameter count, name digest
-and type digest (including the addressed statement closure) determine a theorem address. Keep Serde JSON’s arbitrary-precision feature unified across the workspace so numeric Lean name components above u64 remain exact. Replacing a challenge proof containing
+Consumer hashing traverses term, universe and declaration dependencies iteratively and rejects cycles. Intake in `vlean-export` rejects a dangling or forward name, level or expression table index in every table row and in the root references of every safe declaration, so only declaration dependencies can form a cycle; the resolver refuses an unsafe declaration, or a dangling reference in one, when it reaches it. The theorem tag, address scope and version, Lean release, universe-parameter count, name digest
+and type digest (including the addressed statement closure) determine a theorem address. Read numeric Lean name components from canonical raw decimal tokens to preserve values above u64, independently of Serde JSON feature unification. Replacing a challenge proof containing
 `sorry` leaves that address and info unchanged and may change the axiom bound.
 
 `comparator` uses the current project and Lean 4.36's `comparator.json` (or `--config FILE`). Require string
@@ -4140,14 +4154,11 @@ interpreted declaration-only assumption tree.
     only for an honest one. Whether stricter determinism is worth negative facts is undecided.
 8. **Kernel keys and Lean toolchains.** Deferred by the user (decision 82): every entry of a
     tree is assumed to be checked by the same kernel key.
-    - The proof system has no notion of toolchain. The kernel key is fixed by the rule
-      catalogue, the hashing specification and the primitive addresses pinned in K's
-      constraints (section 8.10, decision 22). Two toolchains with the same kernel rules and
-      unchanged primitive declarations give the same kernel key. Declarations of `Init` that
-      changed have new addresses; the others are the same entries.
-    - Entries of several toolchains coexist without any tag, because validity of a core depends
-      only on the core (section 7.4). Binding the toolchain into the leaf would make identical
-      declarations different entries and prevent sharing.
+    - Hash version 7 commits every named declaration to its Lean release in K.
+      Identical declarations in different toolchain releases have distinct addresses.
+      The verifier checks the export's release and pinned revision and uses one
+      verification key set per tree. A new toolchain needs new pins and keys.
+      See [versioned addresses](docs/scoped-addresses.md).
     - The kernel key can differ because a pinned primitive changed (same AIR list, different
       constants) or because the rules changed (a different AIR list). If every accepted key is a
       sound checker for the reference theory of section 5.5, their entries may share a tree;

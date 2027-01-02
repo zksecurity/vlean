@@ -30,14 +30,33 @@ To check a theorem from a VLean proof, a user computes its address from the Lean
 
 ### Build the CLI
 
-Both examples run on the CPU. From the repository root, build the CLI and add it to your PATH.
+From the repository root, build the CLI and add it to your PATH.
 
 ```sh
 cargo build --release --locked --bin vlean
 export PATH="$PWD/target/release:$PATH"
 ```
 
-### Verify the Riemann hypothesis proof
+### Compute a declaration address
+
+```sh
+vlean hash useAxiom --export tests/lean/PhaseA.ndjson
+```
+
+The result is
+`vleanaddr:v1:lean-4.36.0:2a3d5bec1dde274222c5018607d2fb025e3d44ca2b9a623b4b91f0dc576d0fe3`.
+The [standalone Rust crate](crates/vlean-address/) supports the same lookup
+without installing Lean or the prover. The [Rust API guide](docs/content-addressing-api.md)
+shows how to resolve declarations and inspect their hash inputs.
+See the [small proof workflow](DESIGN.md#command-line) to prove and verify a claim.
+
+### Archived examples
+
+The two examples below use the original hash v6 publications and keys.
+Run them with the CLI from commit `0a94f8e85`. New proofs use
+[versioned addresses](docs/scoped-addresses.md) and require fresh publications.
+
+#### Verify the Riemann hypothesis proof
 
 With Elan on your path, run this in [`examples/riemann-hypothesis`](examples/riemann-hypothesis/).
 
@@ -47,7 +66,7 @@ vlean comparator --config comparator.json --claim riemannHypothesis.vclaim
 
 Lake builds the [Lean statement](examples/riemann-hypothesis/Challenge.lean) on the first run. VLean checks the proof against that statement and the [allowed axioms](examples/riemann-hypothesis/comparator.json). You should see `Result: accepted`.
 
-### Prove one theorem on top of Mathlib
+#### Prove one theorem on top of Mathlib
 
 Let's say you want a short proof of the following [theorem](examples/mathlib/BothUnions.lean), which uses Mathlib.
 
