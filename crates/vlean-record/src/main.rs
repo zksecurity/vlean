@@ -1,10 +1,15 @@
 use eyre::{ensure, OptionExt, Result, WrapErr};
-use std::{fs::File, io::Read, path::Path, time::Instant};
+use std::{
+    fs::{self, File},
+    io::Read,
+    path::Path,
+    time::Instant,
+};
 use vlean_record::{registry::DEFAULT_PARTITION_SIZE, Recorder};
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    const USAGE: &str = "usage: vlean-record INPUT.ndjson|- OUTPUT.vreg WORKERS [--partition-size N|all] [--index-mib N] [--units FILE]";
+    const USAGE: &str = "usage: vlean-record INPUT.ndjson|- OUTPUT.vreg WORKERS [--partition-size N|all] [--index-mib N] [--units FILE | --standalone]";
     let [_, _, workers, flags @ ..] = args.as_slice() else {
         eyre::bail!(USAGE)
     };
@@ -13,10 +18,14 @@ fn main() -> Result<()> {
     let mut index_bytes = None;
     let mut partition_size = None;
     let mut units = None;
-    for pair in flags.chunks(2) {
-        let [flag, value] = pair else {
-            eyre::bail!(USAGE)
-        };
+    let mut standalone = false;
+    let mut flags = flags.iter();
+    while let Some(flag) = flags.next() {
+        if flag == "--standalone" && !standalone {
+            standalone = true;
+            continue;
+        }
+        let value = flags.next().ok_or_eyre(USAGE)?;
         if flag == "--units" && units.is_none() {
             units = Some(read_units(Path::new(value))?);
             continue;
@@ -45,12 +54,22 @@ fn main() -> Result<()> {
     }
     let partition_size = partition_size.unwrap_or(DEFAULT_PARTITION_SIZE);
     let start = Instant::now();
-    let input: Box<dyn Read> = if args[0] == "-" {
+    ensure!(
+        !standalone || units.is_none(),
+        "a standalone recording requires the full export"
+    );
+    let mut input: Box<dyn Read> = if args[0] == "-" {
         Box::new(std::io::stdin().lock())
     } else {
         Box::new(File::open(&args[0])?)
     };
-    let (recorder, metadata) = Recorder::load(input)?;
+    let mut export = Vec::new();
+    let (recorder, metadata) = if standalone {
+        input.read_to_end(&mut export)?;
+        Recorder::load(export.as_slice())?
+    } else {
+        Recorder::load(input)?
+    };
     let skipped = &metadata.import.skipped;
     ensure!(skipped.units.is_empty() && skipped.unresolved.is_empty() && skipped.unsafe_or_partial.is_empty(),
         "incomplete input coverage ({} skipped units, {} unresolved dependencies, {:?} unsafe or partial)",
@@ -63,6 +82,20 @@ fn main() -> Result<()> {
     let stats = match units {
         Some(units) => {
             recorder.export_selected(path, &units, workers, partition_size, index_bytes)?
+        }
+        None if standalone => {
+            let dir = path.with_extension(format!("recording-{}", std::process::id()));
+            fs::create_dir(&dir)?;
+            let raw = dir.join("graph.vreg");
+            let result = (|| -> Result<_> {
+                let stats =
+                    recorder.export_partitioned(&raw, workers, partition_size, index_bytes)?;
+                vlean_dag::write_standalone(path, &export, File::open(&raw)?)?;
+                Ok(stats)
+            })();
+            let _ = fs::remove_file(raw);
+            fs::remove_dir(dir)?;
+            result?
         }
         None => recorder.export_partitioned(path, workers, partition_size, index_bytes)?,
     };

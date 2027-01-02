@@ -21,7 +21,9 @@ mod schema;
 mod write;
 
 pub use directory::{Directory, TableInfo};
-pub use library::{write_library, FollowingLibrary, Library, PARTITIONED_MAGIC};
+pub use library::{
+    export_reader, write_library, write_standalone, FollowingLibrary, Library, PARTITIONED_MAGIC,
+};
 pub use read::{Dag, Data, Field, Node, Premise, Reader, Row, Shape, Source, Store, Unit};
 pub use schema::{
     ExpressionTag, Kind, LevelTag, NameTag, OpeningKind, OpeningRole, Origin, Slot, StoreKind,

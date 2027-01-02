@@ -29,6 +29,12 @@ set -o pipefail
 zstd -dc library.ndjson.zst | target/release/vlean-record - library.vreg 8
 ```
 
+Add `--standalone` to include the exact NDJSON bytes needed for declaration
+openings and publication in the same file as the graph. The recorder keeps
+these bytes in memory and stages the graph beside the output. This option
+requires the complete export and cannot be combined with `--units`. Use the
+default format when a GPU planner follows the file while it is being written.
+
 The import uses the available cores regardless of the worker count. It reads the
 input as a stream and holds a bounded number of undecoded lines. Rows are
 decoded on up to eight threads and validated in input order, so an invalid

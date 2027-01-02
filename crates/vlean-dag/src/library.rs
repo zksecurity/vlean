@@ -6,11 +6,56 @@ pub use follow::FollowingLibrary;
 use crate::{directory::CHECKSUM, Dag, MAGIC};
 use eyre::{ensure, Result};
 use sha2::{Digest, Sha256};
-use std::{fs::File, ops::Range, os::unix::fs::FileExt, path::Path, sync::Arc};
+use std::{
+    fs::File,
+    io::{self, Read, Seek, SeekFrom, Write},
+    ops::Range,
+    os::unix::fs::FileExt,
+    path::Path,
+    sync::Arc,
+};
 
 /// Magic for a library containing more than one graph.
 pub const PARTITIONED_MAGIC: &[u8; 8] = b"VLEANPT1";
 const HEADER: usize = 8 + 8 + 8 + 32;
+
+/// A standalone recording prefixes an ordinary library with its original export.
+/// The library already commits to those exact bytes through `input_sha256`.
+const STANDALONE: &[u8; 8] = b"VLEANEX1";
+const PREFIX: u64 = 16;
+
+/// Write the export and the unchanged single or partitioned graph to a new file.
+pub fn write_standalone(path: &Path, export: &[u8], mut graph: File) -> Result<()> {
+    let mut output = crate::Writer::create(path)?;
+    output.write_all(STANDALONE)?;
+    output.write_all(&(export.len() as u64).to_le_bytes())?;
+    output.write_all(export)?;
+    io::copy(&mut graph, &mut output)?;
+    Ok(())
+}
+
+/// Return the source bytes of a standalone recording, or the whole file for a
+/// plain export. The caller must still check the graph against the export.
+pub fn export_reader(mut file: File) -> Result<(io::Take<File>, bool)> {
+    let len = file.metadata()?.len();
+    let mut magic = [0; 8];
+    if len >= 8 {
+        file.read_exact_at(&mut magic, 0)?;
+    }
+    if &magic != STANDALONE {
+        return Ok((file.take(len), false));
+    }
+    let mut size = [0; 8];
+    file.read_exact_at(&mut size, 8)?;
+    let size = u64::from_le_bytes(size);
+    ensure!(
+        size.checked_add(PREFIX + HEADER as u64)
+            .is_some_and(|end| end <= len),
+        "truncated standalone recording"
+    );
+    file.seek(SeekFrom::Start(PREFIX))?;
+    Ok((file.take(size), true))
+}
 
 /// Append one graph per consecutive range of admission units to an empty file.
 /// The callback must complete a [`crate::Writer`] on the supplied file. The
@@ -63,14 +108,37 @@ pub struct Library {
 impl Library {
     /// Verify the framing and all graph checksums. The directory budget is
     /// shared by all partitions, as is the open file descriptor.
-    pub fn open(path: &Path, mut limit: u64) -> Result<Self> {
-        let file = Arc::new(File::open(path)?);
+    pub fn open(path: &Path, limit: u64) -> Result<Self> {
+        let (mut input, standalone) = export_reader(File::open(path)?)?;
+        if !standalone {
+            return Self::read(input.into_inner(), 0, limit);
+        }
+        let size = input.limit();
+        let mut digest = Sha256::new();
+        ensure!(
+            io::copy(&mut input, &mut digest)? == size,
+            "truncated embedded export"
+        );
+        let library = Self::read(input.into_inner(), PREFIX + size, limit)?;
+        ensure!(
+            library.input_sha256() == <[u8; 32]>::from(digest.finalize()),
+            "registry was recorded from another export"
+        );
+        Ok(library)
+    }
+
+    fn read(file: File, start: u64, mut limit: u64) -> Result<Self> {
+        let file = Arc::new(file);
         let len = file.metadata()?.len();
+        ensure!(start <= len, "truncated library");
         let mut header = [0; HEADER];
-        file.read_exact_at(&mut header, 0)?;
+        file.read_exact_at(&mut header, start)?;
         if &header[..8] == MAGIC {
-            let dag = Dag::at(file, 0, len, &mut limit)?;
-            ensure!(dag.directory().file_len() == len, "incorrect graph length");
+            let dag = Dag::at(file, start, len - start, &mut limit)?;
+            ensure!(
+                dag.directory().file_len() == len - start,
+                "incorrect graph length"
+            );
             ensure!(dag.units() > 0, "empty library");
             return Ok(Self {
                 checksum: dag.checksum(),
@@ -82,7 +150,7 @@ impl Library {
         let size = u64::from_le_bytes(header[16..24].try_into()?);
         ensure!(0 < size && size < left, "invalid partition size");
         let mut hash = Sha256::new_with_prefix(header);
-        let mut at = HEADER as u64;
+        let mut at = start + HEADER as u64;
         let end = len - CHECKSUM;
         let mut partitions = Vec::new();
         while left > 0 {

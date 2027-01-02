@@ -22,6 +22,43 @@ fn output(name: &str) -> Result<Output> {
     Ok(Output(dir))
 }
 
+#[test]
+fn standalone_recordings_use_the_same_graph() -> Result<()> {
+    let dir = output("standalone")?;
+    let input = dir.0.join("input.ndjson");
+    fs::write(&input, INPUT)?;
+    let (recorder, _) = Recorder::load(INPUT)?;
+    for (flag, size) in [("all", usize::MAX), ("3", 3)] {
+        let path = dir.0.join(format!("{flag}.vreg"));
+        let original = dir.0.join(format!("{flag}.raw"));
+        recorder.export_partitioned(&original, 1, size, u64::MAX)?;
+        let command = || {
+            std::process::Command::new(env!("CARGO_BIN_EXE_vlean-record"))
+                .arg(&input)
+                .arg(&path)
+                .args(["2", "--standalone", "--partition-size", flag])
+                .output()
+        };
+        let out = command()?;
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let graph = Registry::open(&path, 1 << 24)?;
+        assert_eq!(graph.input_sha256(), recorder.input_sha256());
+        assert_eq!(
+            graph.checksum(),
+            Registry::open(&original, 1 << 24)?.checksum()
+        );
+        let bytes = fs::read(&path)?;
+        assert!(bytes.ends_with(&fs::read(&original)?));
+        assert!(!command()?.status.success());
+        assert_eq!(fs::read(&path)?, bytes);
+    }
+    Ok(())
+}
+
 fn jobs(n: usize) -> Vec<Job> {
     (0..n)
         .map(|i| Job {

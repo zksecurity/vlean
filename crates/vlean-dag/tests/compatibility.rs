@@ -4,6 +4,41 @@ use std::path::Path;
 use vlean_dag::{Library, Table};
 
 #[test]
+fn standalone_recording_binds_the_original_export() -> eyre::Result<()> {
+    use std::{fs, io::Read};
+    let graph = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/PhaseA-3.vreg");
+    let input = include_bytes!("../../../tests/lean/PhaseA.ndjson");
+    let path = std::env::temp_dir().join(format!("vlean-standalone-{}.vreg", std::process::id()));
+    vlean_dag::write_standalone(&path, input, fs::File::open(&graph)?)?;
+    let original = Library::open(&graph, 1 << 20)?;
+    let packaged = Library::open(&path, 1 << 20)?;
+    assert_eq!(original.checksum(), packaged.checksum());
+    assert_eq!(original.partitions().len(), packaged.partitions().len());
+    for (a, b) in original.partitions().iter().zip(packaged.partitions()) {
+        assert_eq!(a.checksum(), b.checksum());
+        b.reader().check()?;
+    }
+    let (mut reader, standalone) = vlean_dag::export_reader(fs::File::open(&path)?)?;
+    assert!(standalone);
+    let mut source = Vec::new();
+    reader.read_to_end(&mut source)?;
+    assert_eq!(source, input);
+    let bytes = fs::read(&path)?;
+    for i in [8, 15, 16, 16 + input.len(), bytes.len() - 1] {
+        let mut bad = bytes.clone();
+        bad[i] ^= 1;
+        fs::write(&path, bad)?;
+        assert!(Library::open(&path, 1 << 20).is_err());
+    }
+    for n in [8, 15, 16, input.len(), bytes.len() - 1] {
+        fs::write(&path, &bytes[..n])?;
+        assert!(Library::open(&path, 1 << 20).is_err());
+    }
+    fs::remove_file(path)?;
+    Ok(())
+}
+
+#[test]
 fn read_partitioned_phase_a() -> eyre::Result<()> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/PhaseA-3.vreg");
     let library = Library::open(&path, 1 << 20)?;
