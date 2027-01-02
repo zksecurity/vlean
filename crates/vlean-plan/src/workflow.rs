@@ -1,10 +1,8 @@
 //! Locked, content-bound planning and publication from a Lean export.
-pub use crate::timing::RunTimings;
+pub use crate::progress::RunTimings;
 use crate::{
     pipeline::{self, StoredPlan},
-    publication,
-    timing::Job,
-    Budget, Entry, Manifest, Token,
+    publication, Budget, Entry, Manifest, Token,
 };
 use eyre::{ensure, Result, WrapErr};
 use serde::{Deserialize, Serialize};
@@ -206,7 +204,6 @@ fn save_plan(
     config: &Binding,
     base: &Document,
     recovery: &Recovery,
-    timings: &Job,
 ) -> Result<()> {
     let base = base_manifest(base)?;
     let budget = Budget {
@@ -221,29 +218,16 @@ fn save_plan(
         registry_checksum: config.registry.as_ref().map(|r| r.sha256),
         ..Default::default()
     };
-    let (_, measured) = timings.measure("planning", || {
-        crate::select::plan_selected_locked(
-            input,
-            run,
-            &crate::Coverage::default(),
-            budget,
-            crate::Mode::Strict,
-            Some(&base),
-            &selection,
-        )
-    })?;
-    measured.report_to_stderr();
+    crate::select::plan_selected_locked(
+        input,
+        run,
+        &crate::Coverage::default(),
+        budget,
+        crate::Mode::Strict,
+        Some(&base),
+        &selection,
+    )?;
     Ok(())
-}
-/// The `--rows` that one recording and one K proof could share the available memory with.
-fn suggest_rows() -> Option<u64> {
-    let meminfo = fs::read_to_string("/proc/meminfo").ok()?;
-    let available = meminfo
-        .lines()
-        .find_map(|line| line.strip_prefix("MemAvailable:"))?;
-    let mib = available.split_whitespace().next()?.parse::<u64>().ok()? / 1024;
-    let rows = (mib.saturating_sub(768 + 6144) / 2).saturating_mul(1024) / 25;
-    (rows >= 10_000).then_some(rows / 10_000 * 10_000)
 }
 #[derive(Serialize)]
 pub struct Report<'a> {
@@ -368,16 +352,10 @@ pub fn run_timed(req: Request<'_>) -> Result<(StoredPlan, bool, RunTimings)> {
     let mut timings = RunTimings::default();
     let (plan, accepted) = run_inner(req, &mut timings)?;
     timings.seconds = start.elapsed().as_secs_f64();
-    timings.packed_rows = plan.batches.iter().map(|b| b.rows).sum();
-    timings.units = plan.inventory.covered.len();
-    timings.batches = plan.batches.len();
-    timings.estimated_singleton_rows_per_second =
-        timings.estimated_singleton_rows as f64 / timings.seconds;
     Ok((plan, accepted, timings))
 }
 
 fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, bool)> {
-    let start = Instant::now();
     let Request {
         input,
         initial,
@@ -479,7 +457,6 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         );
     }
     let input = snapshot.as_path();
-    timings.add("startup", start);
     let plan_file = work.join("plan.json");
     let stamp_path = work.join("plan.sha256");
     let cached = same.then(|| -> Result<(PlanStamp, StoredPlan)> {
@@ -496,14 +473,9 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     });
     // Finish and stamp the whole plan before any proof starts.
     let replan = |stage, recovery: &Recovery, timings: &mut RunTimings| -> Result<StoredPlan> {
-        let start = Instant::now();
-        if let Some(rows) = suggest_rows() {
-            eprintln!("Suggested --rows for this machine: {rows}");
-        }
-        Job::run(stage, 0, |job| {
-            save_plan(input, work, &binding, &base, recovery, job).map(|()| true)
+        timings.job(stage, None, || {
+            save_plan(input, work, &binding, &base, recovery).map(|()| true)
         })?;
-        timings.add(stage, start);
         let plan = pipeline::load(work)?;
         plan.check_descriptors(work)?;
         write(
@@ -532,8 +504,12 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             plan
         }
         cached => {
-            ensure!(!pinned, "pinned plan {plan_file:?} is absent or its checksums differ; repeat plan or choose another --work-dir");
-            if let Some(Err(error)) = cached {
+            let error = cached.and_then(Result::err);
+            if pinned {
+                let error = error.unwrap_or_else(|| eyre::eyre!("no saved plan"));
+                return Err(error.wrap_err(format!("pinned plan {plan_file:?} is absent or its checksums differ; repeat plan or choose another --work-dir")));
+            }
+            if let Some(error) = error {
                 eprintln!("Replanning {plan_file:?}: {error:#}");
             }
             let stage = if let Some(pending) = pending {
@@ -545,7 +521,6 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             replan(stage, &recovery, timings)?
         }
     };
-    let mut stage_start = Instant::now();
     loop {
         let p = &plan;
         ensure!(
@@ -574,20 +549,14 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         }
         if let Some(out) = output {
             if p.batches.is_empty() || (!clean && !partial) {
-                timings.estimated_singleton_rows = p.estimated_singleton_rows;
                 return Ok((plan, false));
             }
-            timings.add("publication_setup", stage_start);
-            let proving = Instant::now();
             let prover = pipeline::Prover {
                 input,
                 run: work,
                 plan: p,
             };
-            let proved = prover.prove(timings);
-            timings.add("prove", proving);
-            if let Err(error) = proved {
-                let recovery_start = Instant::now();
+            if let Err(error) = prover.prove(timings) {
                 let Some(&pipeline::KernelFailure(i)) = error.downcast_ref() else {
                     return Err(error);
                 };
@@ -603,15 +572,12 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                     return Err(error);
                 }
                 let indices = &p.batches[i].indices;
-                // Confirm a K failure from a fresh recording before changing
-                // any plan boundary. An operational failure or a different K
-                // diagnostic does not establish a declaration failure.
+                // Confirm a K failure before changing any plan boundary. The
+                // retry records the batch again, or reads the archive of a cut
+                // piece. An operational failure or a different K diagnostic
+                // does not establish a declaration failure.
                 let reproduced = match prover.retry_kernel(i, timings) {
-                    Ok(()) => {
-                        timings.add("kernel_retry", recovery_start);
-                        stage_start = Instant::now();
-                        continue;
-                    }
+                    Ok(()) => continue,
                     Err(retry) if retry.is::<pipeline::KernelFailure>() => {
                         ensure!(
                             format!("{error:#}") == format!("{retry:#}"),
@@ -621,7 +587,6 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                     }
                     Err(retry) => return Err(retry),
                 };
-                timings.add("kernel_retry", recovery_start);
                 if indices.len() == 1 {
                     ensure!(
                         recovery
@@ -641,10 +606,8 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                     },
                 )?;
                 plan = replan("recover-plan", &recovery, timings)?;
-                stage_start = Instant::now();
                 continue;
             }
-            let stage_start = Instant::now();
             // Publish last: an error must preserve an existing -o file.
             if !pinned {
                 if let Some(list) = list {
@@ -664,11 +627,9 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             let doc = publication::checked_publication(&p.manifest, &proof, &export, &verifier)?;
             pipeline::publish(&work.join("final.proof"), |w| Ok(w.write_all(&proof)?))?;
             doc.save(out)?;
-            timings.add("publication", stage_start);
         } else if let Some(list) = list {
             list.save(&after)?;
         }
-        timings.estimated_singleton_rows = p.estimated_singleton_rows;
         return Ok((plan, true));
     }
 }
@@ -676,7 +637,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::timing::simulation::with_results;
+    use crate::progress::simulation::with_results;
     use pipeline::{CertificateFailure, KernelFailure};
 
     struct Scratch(PathBuf);
@@ -791,7 +752,7 @@ mod tests {
         for part in ["--partial", "baseProof", "witness failed"] {
             assert!(error.contains(part), "{error}");
         }
-        assert_eq!(started, ["plan 0", "kernel 0"]);
+        assert_eq!(started, ["plan", "kernel 0"]);
 
         let unpublished = |work: &str| {
             assert!(!scratch.has("result.vlean"));
@@ -801,7 +762,7 @@ mod tests {
                 assert!(read(work) == read("pinned"), "{work}/{file}");
             }
         };
-        let retried = ["plan 0", "kernel 0", "certificate 0", "kernel 0"];
+        let retried = ["plan", "kernel 0", "certificate 0", "kernel 0"];
         // The retry can fail for another reason, or reject the witness differently.
         let (stopped, started) = with_results(
             |stage, i, earlier| match (stage, earlier) {
@@ -840,7 +801,7 @@ mod tests {
             assert_eq!(stamp.recovery.isolated.len(), 2);
             Ok(())
         };
-        let recovery = ["recover-plan 0", "kernel 0", "certificate 0", "kernel 0"];
+        let recovery = ["recover-plan", "kernel 0", "certificate 0", "kernel 0"];
         let (interrupted, started) = with_results(
             |stage, i, earlier| match (stage, earlier) {
                 ("kernel", 0 | 1) => rejected(i, "witness failed"),
@@ -916,7 +877,7 @@ mod tests {
         assert_eq!(
             started,
             [
-                "plan 0",
+                "plan",
                 "kernel 0",
                 "certificate 0",
                 "kernel 0",

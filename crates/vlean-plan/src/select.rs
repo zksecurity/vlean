@@ -5,7 +5,6 @@ use std::{
     fs::File,
     io::{self, BufRead, BufReader},
     path::{Path, PathBuf},
-    time::Instant,
 };
 use vlean_import::Import;
 use vlean_record::{members, Recorder};
@@ -608,22 +607,10 @@ pub fn plan_selected(
     base: Option<&Manifest>,
     selection: &Selection,
 ) -> Result<Plan> {
-    Ok(plan_selected_timed(input, records, budget, mode, base, selection)?.0)
+    Ok(batches::plan(input, records, budget, mode, base, selection, None)?.0)
 }
 
-pub use batches::PlanTimings;
-
-pub fn plan_selected_timed(
-    input: &Path,
-    records: &Coverage,
-    budget: Budget,
-    mode: Mode,
-    base: Option<&Manifest>,
-    selection: &Selection,
-) -> Result<(Plan, PlanTimings)> {
-    let (plan, timings, _) = batches::plan(input, records, budget, mode, base, selection, None)?;
-    Ok((plan, timings))
-}
+pub use batches::PlanStats;
 
 /// Plan and publish artifacts under the run directory's exclusive lock.
 pub fn plan_selected_in(
@@ -634,7 +621,7 @@ pub fn plan_selected_in(
     mode: Mode,
     base: Option<&Manifest>,
     selection: &Selection,
-) -> Result<(Plan, PlanTimings)> {
+) -> Result<(Plan, PlanStats)> {
     let _lock = pipeline::lock_run(run)?;
     plan_selected_locked(input, run, records, budget, mode, base, selection)
 }
@@ -648,13 +635,13 @@ pub(crate) fn plan_selected_locked(
     mode: Mode,
     base: Option<&Manifest>,
     selection: &Selection,
-) -> Result<(Plan, PlanTimings)> {
+) -> Result<(Plan, PlanStats)> {
     // An interrupted planner can leave files that no plan uses.
     if let Err(error) = pipeline::prune_unpublished(run, None) {
         eprintln!("cannot prune unpublished files: {error:#}");
     }
     let cache = pipeline::CertificateCache::new(run)?;
-    let (plan, mut timings, writer) = batches::plan(
+    let (plan, stats, writer) = batches::plan(
         input,
         records,
         budget,
@@ -667,7 +654,6 @@ pub(crate) fn plan_selected_locked(
         cache.report_failure();
         eyre::bail!("strict plan introduced assumptions");
     }
-    let start = Instant::now();
     let saved = pipeline::save_with_batches(run, &plan, writer.clone());
     let saved = if let Some(error) = saved
         .as_ref()
@@ -687,54 +673,10 @@ pub(crate) fn plan_selected_locked(
     };
     cache.report_failure();
     let stored = saved?;
-    match pipeline::prune_certificates(&stored, run) {
-        Ok(certificates) => timings.certificates = Some(certificates),
-        Err(error) => eprintln!("cannot prune unreferenced certificates: {error:#}"),
+    if let Err(error) = pipeline::prune_certificates(&stored, run) {
+        eprintln!("cannot prune unreferenced certificates: {error:#}");
     }
-    timings.output_write = start.elapsed();
-    Ok((plan, timings))
-}
-
-pub fn estimate_plan(plan: &Plan) -> Result<serde_json::Value> {
-    let mut stats = plan.statistics()?;
-    // Sequential eight-thread Init measurements.
-    let rows = plan.batches.iter().map(|b| b.rows as f64).sum::<f64>();
-    let planning = 16.8 + 0.000055 * rows;
-    let certificates = 15.7 * plan.batches.len() as f64 + 0.000017 * rows;
-    let mut kernels = 0.0;
-    let mut links = 0.0;
-    for b in &plan.batches {
-        let variable_mib = b.estimate_mib.saturating_sub(Budget::padded_mib(0));
-        // One 2^24-cell common stack column at the 112-byte working-set rate.
-        let columns = variable_mib.div_ceil(1792);
-        let path_rows: usize = b.imports.iter().map(|o| o.path.len() + 1).sum();
-        kernels += 34.5 + 0.0030 * variable_mib as f64;
-        links += 30.0 + 1.15 * columns.saturating_sub(1) as f64 + 0.00014 * path_rows as f64;
-    }
-    let mut joins = 0.0;
-    for n in plan.nodes.iter().filter(|n| n.batch.is_none()) {
-        joins += match (n.layer, n.children.len()) {
-            (1, 1) => 33.4,
-            (1, _) => 49.4,
-            (_, 1) => 18.6,
-            _ if plan.nodes[n.children[0]].layer == 1 => 29.2,
-            _ => 29.3,
-        };
-    }
-    let final_check = if plan.batches.is_empty() { 0.0 } else { 10.1 };
-    let jobs = 2 * plan.batches.len() + plan.nodes.len();
-    let launch = 0.12 * jobs as f64;
-    let proving = kernels + links + joins;
-    let pipeline = certificates + proving + final_check + launch;
-    stats["total_proving_seconds"] = serde_json::json!(proving);
-    stats["total_pipeline_seconds"] = serde_json::json!(pipeline);
-    stats["total_wall_seconds"] = serde_json::json!(planning + pipeline);
-    stats["timing_model_threads"] = serde_json::json!(8);
-    stats["stage_seconds"] = serde_json::json!({
-        "planning": planning, "certificate": certificates, "kernel": kernels,
-        "link": links, "join": joins, "final": final_check, "worker_launch": launch
-    });
-    Ok(serde_json::json!({"estimates":stats}))
+    Ok((plan, stats))
 }
 
 #[cfg(test)]
@@ -853,8 +795,7 @@ mod tests {
         assert_eq!(assumed, imports);
         assert_eq!(selected.assumed.len(), imports.len());
         assert!(!selected.excluded.is_empty());
-        let stats = estimate_plan(&selected)?;
-        assert_eq!(stats["estimates"]["covered"], 1);
+        assert_eq!(selected.inventory.covered, ["useAxiom"]);
         Ok(())
     }
     #[test]

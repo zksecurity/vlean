@@ -240,7 +240,7 @@ result. Local replay alone does not prove the library.
 
 ## Plan with a registry
 
-On Linux with systemd, use the same registry when planning and proving.
+Use the same registry when planning and proving.
 
 ```sh
 cargo build --release --locked -p vlean-cli -p vlean-record

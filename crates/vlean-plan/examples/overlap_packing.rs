@@ -20,7 +20,7 @@ fn main() -> Result<()> {
         registry: args.get(4).map(Into::into),
         ..Default::default()
     };
-    let (plan, timings) = plan_selected_in(
+    let (plan, _) = plan_selected_in(
         Path::new(&args[0]),
         run,
         &Coverage::default(),
@@ -29,7 +29,6 @@ fn main() -> Result<()> {
         None,
         &selection,
     )?;
-    timings.report_to_stderr();
     let sum = |f: fn(&vlean_plan::Batch) -> u64| plan.batches.iter().map(f).sum::<u64>();
     println!(
         "{}",

@@ -9,7 +9,7 @@ use crate::{h, Words};
 use eyre::{ensure, Result, WrapErr};
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, BinaryHeap, HashMap, HashSet},
+    collections::{BinaryHeap, HashMap, HashSet},
     path::Path,
 };
 use vlean_record::{members, Registry};
@@ -198,7 +198,7 @@ impl<'a> Union<'a> {
 }
 
 /// What a proposal is expected to cost once oversized groups are halved.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Estimate {
     pub batches: usize,
     pub rows: u64,
@@ -662,7 +662,6 @@ fn regroup_partition(
         units.filter(|&unit| !present[unit]).collect()
     });
     let mut best = ("ranges", estimate(&overlap, proposed, capacity), None);
-    let mut estimates = vec![(best.0, best.1)];
     let links = providers(units);
     let users = consumers(&links, &present);
     for (name, direction) in [
@@ -684,22 +683,17 @@ fn regroup_partition(
             }
         };
         let expected = estimate(&overlap, groups.iter().cloned(), capacity);
-        estimates.push((name, expected));
         if expected.improves(best.1) {
             best = (name, expected, Some(groups));
         }
     }
     drop((links, users));
     eprintln!(
-        "{}",
-        serde_json::json!({
-            "event": "plan_packing",
-            "first_unit": start,
-            "units": units.len(),
-            "sampled_one_in": overlap.stride,
-            "estimates": estimates.into_iter().collect::<BTreeMap<_, _>>(),
-            "used": best.0,
-        })
+        "Grouped {} units from unit {start} by {}: about {} batches and {} rows",
+        units.len(),
+        best.0,
+        best.1.batches,
+        best.1.rows
     );
     best.2.map(|groups| {
         let present = (0..units.len()).filter(|&unit| present[unit]).collect();

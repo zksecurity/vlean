@@ -16,8 +16,6 @@ use vlean_hash as h;
 #[serde(deny_unknown_fields)]
 pub struct StoredPlan {
     pub(crate) budget: Budget,
-    #[serde(default)]
-    pub(crate) estimated_singleton_rows: u64,
     pub manifest: Manifest,
     pub batches: Vec<BatchInfo>,
     pub(crate) nodes: Vec<ProofNode>,
@@ -77,7 +75,6 @@ impl StoredPlan {
             .collect();
         Self {
             budget: plan.budget,
-            estimated_singleton_rows: plan.estimated_singleton_rows,
             manifest: plan.manifest.clone(),
             batches,
             nodes: plan.nodes.clone(),
@@ -129,7 +126,6 @@ impl StoredPlan {
 pub fn read_plan(run: &Path) -> Result<Plan> {
     let StoredPlan {
         budget,
-        estimated_singleton_rows,
         manifest,
         batches,
         nodes,
@@ -206,7 +202,6 @@ pub fn read_plan(run: &Path) -> Result<Plan> {
         .collect::<Result<_>>()?;
     Ok(Plan {
         budget,
-        estimated_singleton_rows,
         manifest,
         batches,
         nodes,

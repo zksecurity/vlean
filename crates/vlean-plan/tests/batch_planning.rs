@@ -79,7 +79,7 @@ fn spooled_cut_archives_match_in_memory_plan() -> Result<()> {
     let spooled = dir.0.join("spooled");
     let flags = ["--strict", "--rows", "12"];
     let baseline = plan(&ordinary, &flags)?;
-    assert_eq!(timing(&baseline.stderr)?["recording"]["spooled_cuts"], 0);
+    assert_eq!(stats(&baseline.stderr)?["spooled_cuts"], 0);
     let output = planner_output(
         planner(&spooled)
             .args(flags)
@@ -90,12 +90,7 @@ fn spooled_cut_archives_match_in_memory_plan() -> Result<()> {
         "spooled plan failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(
-        timing(&output.stderr)?["recording"]["spooled_cuts"]
-            .as_u64()
-            .unwrap()
-            > 0
-    );
+    assert!(stats(&output.stderr)?["spooled_cuts"].as_u64().unwrap() > 0);
     for name in ["plan.json", "manifest.json"] {
         assert_eq!(
             fs::read(ordinary.join(name))?,
@@ -127,7 +122,7 @@ fn probe_escalation_preserves_plan_bytes() -> Result<()> {
     let retry = tmp.0.join("retry");
     let flags = ["--strict", "--rows", "12"];
     let direct = plan(&baseline, &flags)?;
-    assert_eq!(timing(&direct.stderr)?["rerecordings"], 0);
+    assert_eq!(stats(&direct.stderr)?["rerecordings"], 0);
     let output = planner_output(
         planner(&retry)
             .args(flags)
@@ -135,9 +130,9 @@ fn probe_escalation_preserves_plan_bytes() -> Result<()> {
     )?;
     let stderr = std::str::from_utf8(&output.stderr)?;
     ensure!(output.status.success(), "{stderr}");
-    let events = stderr.matches("\"event\":\"plan_extension\"").count();
-    assert!(events > 0);
-    assert_eq!(timing(&output.stderr)?["rerecordings"], events);
+    let retries = stderr.matches(" again without a row limit\n").count();
+    assert!(retries > 0);
+    assert_eq!(stats(&output.stderr)?["rerecordings"], retries);
     assert_same_plan(&retry, &baseline)
 }
 
@@ -148,7 +143,7 @@ fn explicit_record_limit_still_allows_packing() -> Result<()> {
         &run,
         &["--strict", "--rows", "4096", "--record-rows", "4096"],
     )?;
-    let stats = timing(&output.stderr)?;
+    let stats = stats(&output.stderr)?;
     assert!(stats["refills"].as_u64().unwrap() > 0, "{stats}");
     assert!(vlean_plan::pipeline::read_plan(&run)?
         .inventory
@@ -167,13 +162,13 @@ fn assert_same_plan(run: &Path, expected: &Path) -> Result<()> {
     Ok(())
 }
 
-fn timing(stderr: &[u8]) -> Result<serde_json::Value> {
+fn stats(stderr: &[u8]) -> Result<serde_json::Value> {
     let stderr = std::str::from_utf8(stderr)?;
     let line = stderr
         .lines()
-        .find(|line| line.starts_with("{\"event\":\"plan_timing\""))
-        .ok_or_else(|| eyre::eyre!("missing planner timing in {stderr}"))?;
-    Ok(serde_json::from_str::<serde_json::Value>(line)?["planning"].clone())
+        .find(|line| line.starts_with("{\"stats\""))
+        .ok_or_else(|| eyre::eyre!("missing planner statistics in {stderr}"))?;
+    Ok(serde_json::from_str::<serde_json::Value>(line)?["stats"].clone())
 }
 
 fn plans_are_reproducible() -> Result<()> {
@@ -348,8 +343,8 @@ fn refills_are_reproducible() -> Result<()> {
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
-        let profile = timing(&output.stderr)?;
-        assert!(profile["refills"].as_u64().unwrap() >= 3, "{profile}");
+        let stats = stats(&output.stderr)?;
+        assert!(stats["refills"].as_u64().unwrap() >= 3, "{stats}");
         let plan = vlean_plan::pipeline::read_plan(&run)?;
         // The recordings that a refill replaced leave no certificates.
         Ok((
@@ -406,7 +401,7 @@ fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result
     plan(&base_run, &["--strict", "--first", "2", "--rows", "65"])?;
     let base = base_run.join("manifest.json");
     let run = tmp.0.join("extension");
-    let output = plan(
+    plan(
         &run,
         &["--strict", "--base", base.to_str().unwrap(), "--rows", "12"],
     )?;
@@ -417,13 +412,6 @@ fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result
     let ordinary = common::ordinary_certificates(&run, &plan)?;
     assert!(!ordinary.is_empty());
     let encoded = certificate_bytes(&run, &plan)?;
-    let times = timing(&output.stderr)?;
-    assert_eq!(times["certificates"]["kept"], ordinary.len());
-    assert_eq!(times["certificates"]["missing"], 0);
-    assert_eq!(
-        times["certificates"]["bytes"],
-        encoded.iter().map(Vec::len).sum::<usize>()
-    );
     for ((index, path), bytes) in ordinary.iter().zip(&encoded) {
         assert!(!record_certificate(&fixture(), &run, *index)?);
         fs::remove_file(path.with_extension("check"))?;
@@ -527,7 +515,6 @@ fn failed_certificate_cache_keeps_the_published_plan() -> Result<()> {
             .count(),
         1
     );
-    assert!(timing(&output.stderr)?["certificates"].is_null());
     assert_eq!(output.stdout, baseline.stdout);
     assert_same_plan(&run, &serial)
 }
@@ -564,16 +551,19 @@ fn a_cache_write_failure_keeps_the_plan() -> Result<()> {
     let serial = tmp.0.join("serial");
     let flags = ["--strict", "--rows", "65"];
     let baseline = plan(&serial, &flags)?;
-    // Saving a recorded certificate fails, or publishing an accepted one.
-    for fault in ["space.recording", "space.bin"] {
-        let run = tmp.0.join(fault);
-        let output = planner_output(
-            planner(&run)
+    let plan_with = |run: &Path, fault| {
+        planner_output(
+            planner(run)
                 .env("LD_PRELOAD", &shim)
                 .env("VLEAN_CERTIFICATE_IO_FAULT", fault)
                 .env("VLEAN_CERTIFICATE_IO_MARKERS", &tmp.0)
                 .args(flags),
-        )?;
+        )
+    };
+    // Saving a recorded certificate fails, or publishing an accepted one or its checksum.
+    for fault in ["space.recording", "space.bin", "space.check"] {
+        let run = tmp.0.join(fault);
+        let output = plan_with(&run, fault)?;
         let stderr = std::str::from_utf8(&output.stderr)?;
         ensure!(output.status.success(), "{fault}: {stderr}");
         assert_eq!(
@@ -582,12 +572,24 @@ fn a_cache_write_failure_keeps_the_plan() -> Result<()> {
                 .count(),
             1
         );
-        let certificates = &timing(&output.stderr)?["certificates"];
-        assert!(certificates["missing"].as_u64().unwrap() > 0, "{fault}");
-        assert_eq!(certificates["kept"], 0, "{fault}");
-        assert_eq!(fs::read_dir(run.join("certificates"))?.count(), 0);
+        assert_eq!(
+            fs::read_dir(run.join("certificates"))?.count(),
+            0,
+            "{fault}"
+        );
         assert_eq!(output.stdout, baseline.stdout);
         assert_same_plan(&run, &serial)?;
+    }
+    // A failed checksum write keeps the certificates that an earlier plan saved.
+    let saved = vlean_plan::pipeline::read_plan(&serial)?;
+    let certificates = certificate_bytes(&serial, &saved)?;
+    let output = plan_with(&serial, "space.check")?;
+    let stderr = std::str::from_utf8(&output.stderr)?;
+    ensure!(output.status.success(), "{stderr}");
+    assert!(stderr.contains("stopped saving planned certificates:"));
+    assert!(certificate_bytes(&serial, &saved)? == certificates);
+    for (index, _) in common::ordinary_certificates(&serial, &saved)? {
+        assert!(!record_certificate(&fixture(), &serial, index)?);
     }
     Ok(())
 }
@@ -661,7 +663,8 @@ fn publication_storage_failure_preserves_certificates_for_plan_on_disk() -> Resu
     for file in ["plan.json", "manifest.json"] {
         assert_eq!(fs::read(run.join(file))?, fs::read(reference.join(file))?);
     }
-    assert_eq!(timing(&retried.stderr)?["certificates"]["missing"], 0);
+    let replacement = vlean_plan::pipeline::read_plan(&run)?;
+    assert!(certificate_bytes(&run, &replacement)? == certificate_bytes(&reference, &replacement)?);
     plan(&run, &["--strict", "--rows", "65"])?;
     fs::remove_file(markers.join("publication-failed"))?;
     let failed_manifest = publish("publication-manifest")?;
@@ -741,7 +744,6 @@ fn planner_leaves_a_symlinked_certificate_cache_untouched() -> Result<()> {
     assert!(stderr.contains("is a symbolic link"));
     assert_eq!(fs::read(staged.join("retained"))?, b"leave alone");
     assert_eq!(fs::read_dir(linked)?.count(), 1);
-    assert!(timing(&output.stderr)?["certificates"].is_null());
     Ok(())
 }
 
@@ -1011,7 +1013,7 @@ fn interrupted_planning_starts_again() -> Result<()> {
             )?;
         }
         let flags = ["--strict", "--rows", rows];
-        let attempts = timing(&plan(&reference, &flags)?.stderr)?["attempts"].clone();
+        let attempts = stats(&plan(&reference, &flags)?.stderr)?["attempts"].clone();
         let first = planner_output(
             planner(&run)
                 .env("LD_PRELOAD", &shim)
@@ -1026,8 +1028,10 @@ fn interrupted_planning_starts_again() -> Result<()> {
         // versions kept recordings in a directory.
         let certificates = run.join("certificates");
         let key = "0123456789abcdef".repeat(4);
-        for suffix in ["recording", "partial-1-0", "bin", "check"] {
-            fs::write(certificates.join(format!("{key}.{suffix}")), b"unaccepted")?;
+        let leftovers = ["recording", "partial-1-0", "bin", "check"]
+            .map(|suffix| certificates.join(format!("{key}.{suffix}")));
+        for path in &leftovers {
+            fs::write(path, b"unaccepted")?;
         }
         let recordings = certificates.join("recordings/0");
         fs::create_dir_all(&recordings)?;
@@ -1036,11 +1040,16 @@ fn interrupted_planning_starts_again() -> Result<()> {
         fs::write(&job, b"unpublished")?;
 
         let again = plan(&run, &flags)?;
-        assert_eq!(timing(&again.stderr)?["attempts"], attempts);
+        assert_eq!(stats(&again.stderr)?["attempts"], attempts);
         assert_same_plan(&run, &reference)?;
         let saved = vlean_plan::pipeline::read_plan(&run)?;
         assert!(certificate_bytes(&run, &saved)? == certificate_bytes(&reference, &saved)?);
-        assert!(!certificates.join("recordings").exists() && !job.exists());
+        for path in leftovers
+            .iter()
+            .chain([&certificates.join("recordings"), &job])
+        {
+            assert!(!path.exists(), "{path:?} was not removed");
+        }
 
         // A certificate belongs to the run configuration that recorded it.
         let (index, _) = common::ordinary_certificates(&run, &saved)?[0];

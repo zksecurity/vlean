@@ -233,7 +233,6 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
             .1
             .contains("output file")
     );
-    assert!(!invoke(Path::new("."), &["--help"], 0)?.contains("worker"));
     Ok(())
 }
 

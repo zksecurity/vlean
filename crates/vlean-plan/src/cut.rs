@@ -572,8 +572,6 @@ fn search(
         published: BTreeMap::new(),
     };
     let mut accepted = 0usize;
-    let report = std::env::var_os("VLEAN_CUT_PROGRESS").is_some();
-    let start = std::time::Instant::now();
     let mut tried = 0usize;
     // Keep at most the two shortlists and the sample from one iteration.
     // Never retain certificates or grow the cache with an exhaustive search.
@@ -582,15 +580,6 @@ fn search(
     loop {
         let remaining = d.region(admitted);
         d.release_unreachable(&remaining);
-        if report {
-            eprintln!(
-                "cut iteration {} remaining {} tried {} elapsed {:.2}",
-                accepted,
-                remaining.len(),
-                tried,
-                start.elapsed().as_secs_f64()
-            );
-        }
         let fits = |cost: &Cost| {
             cost.rows <= budget.rows && Budget::padded_mib(cost.padded_cells) <= budget.memory_mib
         };
@@ -673,7 +662,6 @@ fn search(
                     continue;
                 }
                 tried += 1;
-                let tick = std::time::Instant::now();
                 // Published roots only accumulate between iterations. A
                 // provider's reachable rows can therefore only shrink. If
                 // the count is equal, both the rows and all the imported
@@ -689,9 +677,6 @@ fn search(
                 };
                 if trials.len() < cache_limit {
                     trials.insert(i, (region.len(), core, cost.clone()));
-                }
-                if report {
-                    eprintln!("candidate {tried} row {i} rule_rows {} cells {} materialize_and_cost_seconds {:.3}", cost.rows,cost.padded_cells,tick.elapsed().as_secs_f64());
                 }
                 if !fits(&cost) {
                     continue;

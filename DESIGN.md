@@ -2605,26 +2605,36 @@ The planner finishes and its plan is saved and stamped before any proof starts.
 Fresh runs, recovery runs and runs from a cached plan then prove that saved plan
 in the same way, one job at a time. The prover first checks every job
 descriptor against the plan. For each batch in stored order it then proves K and
-the Link. If K needs a certificate that is missing or damaged, the prover records
-it again and retries K once. The
-Joins follow in stored order, where every child precedes its parent. Parallelism
-stays inside each job, and `RAYON_NUM_THREADS` sets its thread count.
+the Link. If K needs a certificate that is missing or damaged, the prover repairs
+it and retries K once. The Joins follow in stored order, where every child
+precedes its parent. Parallelism stays inside each job, and `RAYON_NUM_THREADS`
+sets its thread count.
 After the root Join self-check, the command independently authenticates the
 publication and saves the same bytes to `final.proof`.
 
 `--memory-mib` bounds the estimated memory of a K proof. The planner fits batches
 to it, and a preflight checks the measured trace shape against it before proving
-K. It does not limit what the process uses. A host that runs out of memory can
-kill the command, which then resumes from its saved work. The command can suggest
-`--rows` for the available memory but does not choose it for the caller.
+K. Nothing enforces a hard memory limit on the process, and recording can need
+more than the estimate. A host that runs out of memory can kill the command,
+which then resumes from its saved work. Run the command in a container or a
+control group to limit it.
 
 A resource failure cannot exclude a declaration. Batches run in order, so a failing K
 batch is the lowest one and all earlier batches have succeeded when partial recovery
-acts on it. Isolation or exclusion requires the same K failure to reproduce from a
-fresh recording. An operational failure, a panic or an interruption ends the
+acts on it. Isolation or exclusion requires the same K failure to reproduce. The
+retry records an ordinary batch again and rereads the archived certificate of a
+cut piece. An operational failure, a panic or an interruption ends the
 command without changing the plan. The operating system releases the run lock,
 and files are published by rename, so a signal leaves the previous publication
 and the finished proofs intact.
+
+A killed command can leave temporary files. The planner removes its own from
+`jobs/` and `certificates/`. Unfinished writes elsewhere in the work directory are
+named `*.partial-PID-N`, or `.vlean-PID-N.tmp` for declaration lists and for
+publications beside the `-o` file. `vlean rearrange` can also leave a
+`rearrange-PID-N` directory in its work directory.
+Later commands do not read or remove these, because another running command can
+share the directory. They can be deleted once no command uses it.
 
 The planner loads the export once and records its ranges one at a time. Within
 a recording the trace measurements use Rayon.
@@ -2634,7 +2644,7 @@ Each range is recorded after the earlier ones have been settled, so a unit with
 an excluded dependency is never recorded. A range that is over budget, or has a
 unit that cannot be admitted, is split in half and each half is recorded in
 turn. When a singleton reaches the default live-row probe limit, the planner
-records it again without a row ceiling. A `plan_extension` event reports the
+records it again without a row ceiling and reports the
 retry. An explicit `--record-rows` limit remains binding. Completed rows and
 padded shape determine whether the singleton fits whole or needs a cut.
 
@@ -2646,13 +2656,14 @@ The planner compares each recording's whole-unit exports with the importer and
 uses the replayed import order to construct authenticated prefix paths. Each
 strict batch has a stable physical index when accepted, including any pieces of a
 cut. The planner publishes its checksum-addressed batch descriptor at that point.
-A `plan_batch` event identifies the descriptor. K uses the certificate
+K uses the certificate
 and the import and export commitments. Link also uses the kernel proof, before and
 after roots, and openings against that prefix. The final plan supplies the joins.
 
 The run lock protects the binding, certificates and published index. The planner
 saves each recorded certificate once. It renames the file into place when a
-batch is accepted and removes it otherwise. An interrupted planner starts again
+batch is accepted and removes it otherwise. A certificate whose sidecar cannot
+be saved is removed as well. An interrupted planner starts again
 from the export and removes what the interrupted run left behind. A published
 plan resumes without planning. Each ordinary certificate is
 `certificates/<statement-key>.bin` with a `.check` sidecar binding the bytes and
@@ -2676,12 +2687,10 @@ requires the index and its referenced files to match their checksums. Cache
 write failures can leave ordinary certificates for repair. The planner refuses
 a symlinked cache directory.
 
-The `plan_timing` event includes export import, recording, native replay, trace
-measurement, certificate writes, consumption and cuts, and counts splits,
-refills and cuts.
-`plan_progress` counts committed export units and estimates singleton rows.
-Jobs report phase wall times, CPU time, faults and memory peaks.
-`prove_progress` reports planned and proved batches, completed Joins and elapsed time.
+Progress goes to stderr as plain text. Each job reports its start, its elapsed time
+and whether it reused an earlier proof. The planner also reports the units it has
+planned, and the prover the batches and Joins it has proved. `vlean prove --json`
+adds the elapsed time of the run and the total time of each kind of job.
 
 #### Command line
 
@@ -3359,7 +3368,7 @@ establish a minimum machine size
 ### 10.19 Init coverage, machine size and open items
 
 On the pinned export the recorder records and replays all 58,547 admission units. At the
-standard worker (250,000 rows, 10,240 MiB) all but 96 units fit one K proof whole, including all
+default budget (250,000 rows, 10,240 MiB) all but 96 units fit one K proof whole, including all
 605 inductive blocks, which K cannot cut; the 96 require judgment cuts (section 10.18)
 ([census](docs/reports/init-row-census/report.md)).
 

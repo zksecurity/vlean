@@ -2,7 +2,7 @@
 use super::{
     certificate, certificate_path, certificates, join, kernel, link, CertificateFailure, StoredPlan,
 };
-use crate::timing::{Job, RunTimings};
+use crate::progress::RunTimings;
 use eyre::Result;
 use std::{path::Path, time::Instant};
 
@@ -14,36 +14,27 @@ pub(crate) struct Prover<'a> {
     pub(crate) plan: &'a StoredPlan,
 }
 
-fn job(
-    stage: &'static str,
-    i: usize,
-    timings: &mut RunTimings,
-    run: impl FnOnce(&Job) -> Result<bool>,
-) -> Result<()> {
-    timings.job(stage, || Job::run(stage, i, run)).map(|_| ())
-}
-
 impl Prover<'_> {
     fn certificate(&self, i: usize, timings: &mut RunTimings) -> Result<()> {
         let id = &self.plan.jobs.batches[i];
-        job("certificate", i, timings, |job| {
-            certificate(self.input, self.run, id, i, job)
+        timings.job("certificate", Some(i), || {
+            certificate(self.input, self.run, id, i)
         })
     }
 
     fn kernel(&self, i: usize, timings: &mut RunTimings) -> Result<()> {
         let id = &self.plan.jobs.batches[i];
-        job("kernel", i, timings, |job| kernel(self.run, id, i, job))
+        timings.job("kernel", Some(i), || kernel(self.run, id, i))
     }
 
     fn link(&self, i: usize, timings: &mut RunTimings) -> Result<()> {
         let id = &self.plan.jobs.batches[i];
-        job("link", i, timings, |job| link(self.run, id, i, job))
+        timings.job("link", Some(i), || link(self.run, id, i))
     }
 
     fn join(&self, i: usize, timings: &mut RunTimings) -> Result<()> {
         let id = &self.plan.jobs.joins[&i];
-        job("join", i, timings, |job| join(self.run, id, i, job))
+        timings.job("join", Some(i), || join(self.run, id, i))
     }
 
     /// Prove every batch and then every join of a saved plan, in stored order.
@@ -53,11 +44,13 @@ impl Prover<'_> {
         let plan = self.plan;
         plan.validate()?;
         let start = Instant::now();
-        let progress = |proved: usize, joins: usize| {
+        let joins: Vec<_> = plan.joins().collect();
+        let progress = |batches: usize, joined: usize| {
             eprintln!(
-                "{}",
-                serde_json::json!({"event": "prove_progress", "planned": plan.batches.len(),
-                    "proved": proved, "joins": joins, "seconds": start.elapsed().as_secs_f64()})
+                "Proved {batches} of {} batches and {joined} of {} joins in {:.0} s",
+                plan.batches.len(),
+                joins.len(),
+                start.elapsed().as_secs_f64()
             );
         };
         for i in 0..plan.batches.len() {
@@ -72,14 +65,15 @@ impl Prover<'_> {
             self.link(i, timings)?;
             progress(i + 1, 0);
         }
-        for (done, i) in plan.joins().enumerate() {
+        for (done, &i) in joins.iter().enumerate() {
             self.join(i, timings)?;
             progress(plan.batches.len(), done + 1);
         }
         Ok(())
     }
 
-    /// Record and prove one batch again.
+    /// Prove a batch again from a new certificate. A piece of a cut keeps its certificate: the
+    /// plan names the archived bytes, and K checks their digest.
     pub(crate) fn retry_kernel(&self, i: usize, timings: &mut RunTimings) -> Result<()> {
         let batch = &self.plan.batches[i];
         if batch.piece.is_none() {

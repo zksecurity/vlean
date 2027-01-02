@@ -62,17 +62,10 @@ impl Driver<'_> {
         if action == "prove" && !json.is_null() {
             let timing = json.as_object_mut().unwrap().remove("timing").unwrap();
             assert!(timing["seconds"].as_f64().unwrap() > 0.0);
-            assert_eq!(
-                timing["batches"].as_u64().unwrap() as usize,
-                json["batches"].as_array().unwrap().len()
-            );
             if code == 0 {
-                assert!(
-                    timing["estimated_singleton_rows_per_second"]
-                        .as_f64()
-                        .unwrap()
-                        > 0.0
-                );
+                for stage in ["kernel", "link", "join"] {
+                    assert!(timing["stage_seconds"][stage].as_f64().unwrap() > 0.0);
+                }
             }
         }
         Ok((json, err))
@@ -237,12 +230,17 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         0,
     )?;
     assert_eq!(list, x);
-    assert!(!resume.contains("\"created\":true"));
+    let finished = |stderr: &str| {
+        support::jobs(stderr)
+            .iter()
+            .any(|&(outcome, _)| outcome == "Finished")
+    };
+    assert!(!finished(&resume));
     assert_eq!(
         fs::read(dir.join("ext.vlean"))?,
         fs::read(dir.join("list.vlean"))?
     );
-    // Omit one certificate in a copy. The other artifacts still verify at their original boundaries.
+    // Omit one certificate in a copy. Its K proof still verifies, so it is not recorded again.
     let copy = dir.join("repair.work");
     let copied = Command::new("cp")
         .args(["-a"])
@@ -260,7 +258,7 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
     fs::rename(&cert, cert.with_extension("interrupted"))?;
     let (repaired, trace) = d.command("prove", "PhaseA", "repair.work", ext_rows, &ext, 0)?;
     assert_eq!(repaired, x);
-    assert!(trace.contains("\"created\":true") && cert.is_file());
+    assert!(!finished(&trace) && !cert.exists());
     for (rows, extra) in [
         (ext_rows + 1, ext.as_slice()),
         (ext_rows, ["-o", "unexpected.vlean"].as_slice()),
@@ -578,19 +576,14 @@ fn a_fresh_run_saves_its_cut_plan_before_proving_a_rearrange() -> Result<()> {
         };
         let options = ["-o", "cut.vlean"];
         let (_, stderr) = driver.command("prove", "IdProof", "work", 12, &options, 0)?;
-        let events: Vec<Value> = stderr
-            .lines()
-            .filter_map(|line| serde_json::from_str(line).ok())
-            .collect();
-        let planned = events
-            .iter()
-            .position(|e| e["event"] == "job" && e["stage"] == "plan")
-            .expect("finished planner");
-        let started = events
-            .iter()
-            .position(|e| e["event"] == "job_start" && e["stage"] != "plan")
-            .expect("proof job");
-        assert!(planned < started, "{stderr}");
+        assert_eq!(
+            support::jobs(&stderr)[..3],
+            [
+                ("Started", "plan"),
+                ("Finished", "plan"),
+                ("Started", "kernel 0")
+            ]
+        );
         let plan = vlean_plan::pipeline::read_plan(&dir.join("work"))?;
         assert!(plan.pieces.len() > 1 && !plan.prunes.is_empty());
         let doc = vlean_verify::wire::Document::load(&dir.join("cut.vlean"))?;
@@ -632,9 +625,7 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
     let agg_args = ["aggregate", "base.vlean", "ext.vlean", "-o", "closed.vlean"];
     let mut aggregate = Command::new(d.binary);
     aggregate.current_dir(d.dir).args(agg_args);
-    support::interrupt(&mut aggregate, 9, |event| {
-        event["event"] == "job_start" && event["stage"] == "aggregate"
-    })?;
+    support::interrupt(&mut aggregate, 9, |line| line == "Started aggregate")?;
     assert!(!d.dir.join("closed.vlean").exists());
     join("base.vlean", "ext.vlean", "closed.vlean")?;
     let closed = rows(&d.dir.join("closed.vlean"))?;
@@ -1041,19 +1032,19 @@ fn an_interrupted_run_keeps_the_publication_and_resumes() -> Result<()> {
         fs::copy(input, dir.join("in.ndjson"))?;
         fs::write(dir.join("out.vlean"), "previous publication")?;
         let (term, int, kill) = (15, 2, 9);
-        for (signal, stage) in [(int, "plan"), (term, "kernel"), (kill, "kernel")] {
+        for (signal, job) in [(int, "plan"), (term, "kernel 0"), (kill, "kernel 0")] {
             let mut prove = Command::new(env!("CARGO_BIN_EXE_vlean"));
             prove
                 .current_dir(&dir)
                 .args(["prove", "in.ndjson", "-o", "out.vlean"]);
-            let log = support::interrupt(&mut prove, signal, |event| {
-                event["event"] == "job_start" && event["stage"] == stage
+            let log = support::interrupt(&mut prove, signal, |line| {
+                support::jobs(line) == [("Started", job)]
             })?;
             // Only the first run has to plan.
-            assert_eq!(log.contains(r#""stage":"plan""#), signal != kill, "{log}");
+            assert_eq!(log.contains("Started plan\n"), signal != kill, "{log}");
             let work = dir.join("in.ndjson.work");
             fs::File::open(work.join("run.lock"))?.try_lock()?;
-            assert_eq!(work.join("plan.sha256").exists(), stage == "kernel");
+            assert_eq!(work.join("plan.sha256").exists(), job != "plan");
             for file in ["recovery.json", "after.vlist", "final.proof"] {
                 assert!(!work.join(file).exists(), "unexpected {file}");
             }
@@ -1090,7 +1081,11 @@ fn damaged_job_files_require_refreshing_the_pinned_plan() -> Result<()> {
             &["-o", "damaged.vlean"],
             1,
         )?;
-        assert!(diagnostics.contains("checksums differ"), "{diagnostics}");
+        assert!(
+            diagnostics.contains("checksums differ; repeat plan")
+                && diagnostics.contains(job.file_name().unwrap().to_str().unwrap()),
+            "{diagnostics}"
+        );
         assert!(!dir.join("damaged.vlean").exists());
 
         let (replanned, _) = d.command("plan", "PhaseA", "repair-jobs", 65, &[], 0)?;
@@ -1174,17 +1169,11 @@ fn partial_workflow_does_not_stamp_a_failed_plan() -> Result<()> {
             .output()?;
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.code(), Some(1), "{stderr}");
-        let events: Vec<Value> = stderr
-            .lines()
-            .filter_map(|line| serde_json::from_str(line).ok())
-            .collect();
-        assert!(
-            events
-                .iter()
-                .any(|e| e["event"] == "job" && e["stage"] == "plan" && e["success"] == false),
+        assert_eq!(
+            support::jobs(&stderr),
+            [("Started", "plan"), ("Failed", "plan")],
             "{stderr}"
         );
-        assert!(!stderr.contains("\"stage\":\"kernel\""), "{stderr}");
         for file in ["plan.json", "plan.sha256", "after.vlist", "recovery.json"] {
             assert!(!work.join(file).exists(), "unexpected {file}");
         }
@@ -1218,13 +1207,16 @@ fn partial_workflow_does_not_isolate_after_an_operational_failure() -> Result<()
             1,
         )?;
         assert!(stdout.is_empty(), "{stdout}");
-        let started: Vec<_> = stderr
-            .lines()
-            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-            .filter(|event| event["event"] == "job_start")
-            .map(|event| event["stage"].as_str().unwrap().to_owned())
-            .collect();
-        assert_eq!(started, ["plan", "kernel"], "{stderr}");
+        assert_eq!(
+            support::jobs(&stderr),
+            [
+                ("Started", "plan"),
+                ("Finished", "plan"),
+                ("Started", "kernel 0"),
+                ("Failed", "kernel 0")
+            ],
+            "{stderr}"
+        );
         assert!(!work.join("recovery.json").exists());
         let stamp: Value = serde_json::from_slice(&fs::read(work.join("plan.sha256"))?)?;
         let plan = Sha256::digest(fs::read(work.join("plan.json"))?);

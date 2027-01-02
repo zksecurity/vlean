@@ -6,12 +6,12 @@ use std::{
     process::{Command, Stdio},
 };
 
-/// Send a signal to vlean once `ready` accepts an event on its stderr. Returns the whole stderr.
+/// Send a signal to vlean once `ready` accepts a line on its stderr. Returns the whole stderr.
 #[allow(dead_code)]
 pub fn interrupt(
     command: &mut Command,
     signal: i32,
-    ready: impl Fn(&serde_json::Value) -> bool,
+    ready: impl Fn(&str) -> bool,
 ) -> eyre::Result<String> {
     let mut child = command
         .stdout(Stdio::null())
@@ -20,7 +20,7 @@ pub fn interrupt(
     let (mut log, mut sent) = (String::new(), false);
     for line in io::BufReader::new(child.stderr.take().unwrap()).lines() {
         let line = line?;
-        if !sent && serde_json::from_str(&line).is_ok_and(|event| ready(&event)) {
+        if !sent && ready(&line) {
             let kill = Command::new("kill")
                 .args([format!("-{signal}"), child.id().to_string()])
                 .status()?;
@@ -36,6 +36,23 @@ pub fn interrupt(
         "expected signal {signal}, found {status}: {log}"
     );
     Ok(log)
+}
+
+/// The jobs that vlean reported on its stderr. Each has an outcome ("Started", "Finished", "Reused"
+/// or "Failed") and a name such as "plan" or "kernel 3".
+#[allow(dead_code)]
+pub fn jobs(stderr: &str) -> Vec<(&str, &str)> {
+    stderr
+        .lines()
+        .filter_map(|line| {
+            let (outcome, rest) = line.split_once(' ')?;
+            match outcome {
+                "Started" => Some((outcome, rest)),
+                "Finished" | "Reused" | "Failed" => Some((outcome, rest.rsplit_once(" in ")?.0)),
+                _ => None,
+            }
+        })
+        .collect()
 }
 
 /// Each test removes its directory after all checks pass. Failed runs remain inspectable.

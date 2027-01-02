@@ -159,7 +159,8 @@ fn check_failed_replan(run: &Path, binary: &Path, args: &[&Path]) -> Result<()> 
     let stamp = run.join("plan.sha256");
     let original = fs::read(&stamp)?;
     fs::write(&stamp, b"interrupted plan checksum")?;
-    // Planning cannot save a job file above this size. The run itself writes only small files.
+    // Planning cannot save a job file above this size. The run reuses the export snapshot of the
+    // first plan, so planning is the first to write a larger file.
     let failed = Command::new("timeout")
         .args(["--kill-after=5s", "180", "bash", "-c"])
         .arg(r#"trap '' XFSZ; ulimit -f 1; exec "$@""#)
@@ -254,24 +255,18 @@ fn schedules_prove_the_same_statement() -> Result<()> {
             )?;
             let json: serde_json::Value = serde_json::from_str(&report)?;
             // One proof at a time: each batch's K and Link, then the joins.
-            let started: Vec<_> = stderr
-                .lines()
-                .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-                .filter(|event| event["event"] == "job_start" && event["stage"] != "plan")
-                .map(|event| {
-                    (
-                        event["stage"].as_str().unwrap().to_owned(),
-                        event["index"].as_u64().unwrap() as usize,
-                    )
-                })
+            let started: Vec<_> = support::jobs(&stderr)
+                .into_iter()
+                .filter(|&(outcome, name)| outcome == "Started" && name != "plan")
+                .map(|(_, name)| name.to_owned())
                 .collect();
             let plan = vlean_plan::pipeline::read_plan(&run)?;
             assert!(plan.batches.len() > 1);
-            let batches = (0..plan.batches.len())
-                .flat_map(|i| [("kernel".to_owned(), i), ("link".to_owned(), i)]);
+            let batches =
+                (0..plan.batches.len()).flat_map(|i| [format!("kernel {i}"), format!("link {i}")]);
             let joins = plan.nodes.iter().enumerate().filter(|(_, n)| n.layer != 0);
             let expected: Vec<_> = batches
-                .chain(joins.map(|(i, _)| ("join".to_owned(), i)))
+                .chain(joins.map(|(i, _)| format!("join {i}")))
                 .collect();
             assert_eq!(started, expected);
             invoke(
@@ -379,11 +374,12 @@ fn check_resume(run: PathBuf) -> Result<()> {
         .collect::<Result<Vec<_>>>()?;
     assert!(certificates.len() >= 3);
     check_failed_replan(&run, &binary, &plan_args(ROWS))?;
-    let jobs = |report: &str| -> Vec<serde_json::Value> {
-        report
-            .lines()
-            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-            .filter(|event| event["event"] == "job")
+    // The jobs that did their work, rather than use an earlier result.
+    let created = |report: &str| -> Vec<String> {
+        support::jobs(report)
+            .into_iter()
+            .filter(|&(outcome, _)| outcome == "Finished")
+            .map(|(_, name)| name.to_owned())
             .collect()
     };
 
@@ -394,21 +390,17 @@ fn check_resume(run: PathBuf) -> Result<()> {
     fs::remove_file(certificates[2].1.with_extension("check"))?;
     let report = prove()?;
     assert_eq!(
-        jobs(&report)
+        created(&report)
             .iter()
-            .filter(|job| job["stage"] == "certificate" && job["created"] == true)
+            .filter(|job| job.starts_with("certificate "))
             .count(),
         3
     );
     for ((_, path), bytes) in certificates.iter().zip(&contents) {
         assert_eq!(fs::read(path)?, *bytes);
     }
-    let cached = jobs(&prove()?);
-    assert!(!cached.iter().any(|job| job["stage"] == "certificate"));
-    assert!(cached
-        .iter()
-        .filter(|job| job["stage"] != "plan")
-        .all(|job| job["created"] == false));
+    let cached = prove()?;
+    assert!(created(&cached).is_empty() && !cached.contains("Started certificate"));
     let m: Manifest = serde_json::from_reader(File::open(run.join("manifest.json"))?)?;
     let readproof = || fs::read(run.join("final.proof"));
     assert!(m.batches.len() >= 3);
@@ -597,20 +589,11 @@ fn check_resume(run: PathBuf) -> Result<()> {
         )),
         "{report}"
     );
-    let reported = jobs(&report);
-    let created = reported
-        .iter()
-        .filter(|v| v["created"] == true)
-        .collect::<Vec<_>>();
-    assert_eq!(created.len(), 1);
-    assert_eq!(created[0]["stage"], "join");
-    assert_eq!(created[0]["index"], left);
-    let kernels = reported
-        .iter()
-        .filter(|v| v["stage"] == "kernel")
-        .collect::<Vec<_>>();
-    assert_eq!(kernels.len(), plan.batches.len());
-    assert!(kernels.iter().all(|v| v["created"] == false));
+    assert_eq!(created(&report), [format!("join {left}")]);
+    let kernels = support::jobs(&report)
+        .into_iter()
+        .filter(|&(outcome, name)| outcome == "Reused" && name.starts_with("kernel "));
+    assert_eq!(kernels.count(), plan.batches.len());
     // A verified K proof does not need its certificate, so neither one was recorded again.
     assert_eq!(fs::read(&certificates[0].1)?, stale);
     assert_eq!(fs::read(forged)?, contents[0]);
@@ -627,16 +610,11 @@ fn check_resume(run: PathBuf) -> Result<()> {
         .with_extension("proof");
     fs::rename(kernel, run.join("withheld-kernel.proof"))?;
     let report = prove()?;
-    let created = jobs(&report)
-        .into_iter()
-        .filter(|v| v["created"] == true)
-        .collect::<Vec<_>>();
-    assert_eq!(created.len(), 2);
-    assert_eq!(created[0]["stage"], "certificate");
-    assert_eq!(created[1]["stage"], "kernel");
-    for job in created {
-        assert_eq!(job["index"], certificates[1].0);
-    }
+    let batch = certificates[1].0;
+    assert_eq!(
+        created(&report),
+        [format!("certificate {batch}"), format!("kernel {batch}")]
+    );
     for ((_, path), bytes) in certificates.iter().zip(&contents) {
         assert_eq!(fs::read(path)?, *bytes);
     }
@@ -666,8 +644,8 @@ fn check_split(run: PathBuf) -> Result<()> {
         &publication,
     ];
     // Interrupt the production pipeline at its first proof.
-    support::interrupt(Command::new(bin).args(args), 15, |event| {
-        event["event"] == "job_start" && event["stage"] == "kernel"
+    support::interrupt(Command::new(bin).args(args), 15, |line| {
+        line.starts_with("Started kernel ")
     })?;
     let plan: Plan = vlean_plan::pipeline::read_plan(&run)?;
     ensure!(
@@ -698,10 +676,7 @@ fn check_split(run: PathBuf) -> Result<()> {
     let output = cli(bin, &args)?;
     fs::write(run.join("jobs.log"), &output)?;
     ensure!(
-        output
-            .lines()
-            .filter_map(|s| serde_json::from_str::<serde_json::Value>(s).ok())
-            .any(|x| x["stage"] == "certificate" && x["index"] == 1 && x["created"] == true),
+        support::jobs(&output).contains(&("Finished", "certificate 1")),
         "damaged piece was not repaired"
     );
     let replaced = vlean_cert::Certificate::read(

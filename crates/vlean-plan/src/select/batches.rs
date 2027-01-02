@@ -14,49 +14,18 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// What the planner did to find the batches.
 #[derive(Default, Debug, Serialize)]
-pub struct PlanTimings {
-    pub export_load: Duration,
-    pub output_write: Duration,
-    partition: Duration,
-    consume: Duration,
-    assembly: Duration,
-    proposed: usize,
-    splits: usize,
-    cuts: usize,
+pub struct PlanStats {
+    /// Recorded ranges, including those that were not accepted.
     attempts: usize,
     /// Singletons recorded again without a row ceiling.
     rerecordings: usize,
-    accepted: usize,
-    refill_attempts: usize,
+    splits: usize,
     refills: usize,
-    recording: RecordingTimings,
-    pub certificates: Option<pipeline::CertificateTimings>,
-}
-
-impl PlanTimings {
-    pub fn report_to_stderr(&self) {
-        let event = serde_json::json!({"event": "plan_timing", "planning": self});
-        eprintln!("{event}");
-    }
-}
-
-#[derive(Default, Debug, Serialize)]
-struct RecordingTimings {
-    record: Duration,
-    replay: Duration,
-    measure: Duration,
-    write: Duration,
-    cut: Duration,
-    recorded_rows: u64,
+    cuts: usize,
+    /// Cuts that kept their pieces on disk.
     spooled_cuts: usize,
-}
-
-fn measure<T>(elapsed: &mut Duration, work: impl FnOnce() -> T) -> T {
-    let start = Instant::now();
-    let value = work();
-    *elapsed += start.elapsed();
-    value
 }
 
 enum Outcome {
@@ -72,6 +41,7 @@ enum Outcome {
         imports: Vec<Words>,
         work: Work,
         pieces: Vec<pieces::CheckedPiece>,
+        spooled: bool,
     },
     Budget(String),
     Refused(String),
@@ -182,7 +152,6 @@ fn cut_unit(
     prepared: Result<cut_jobs::PreparedCut>,
     budget: Budget,
     run: Option<&Path>,
-    timings: &mut RecordingTimings,
 ) -> Result<Outcome> {
     let prepared = match prepared {
         Ok(prepared) => prepared,
@@ -200,37 +169,32 @@ fn cut_unit(
         .and_then(|value| value.parse::<u64>().ok())
         .unwrap_or(spool_rows);
     let scratch = run.filter(|_| work.rows >= spool_rows);
-    let pieces = measure(&mut timings.cut, || {
-        prepared.split(src, unit, budget, scratch)
-    });
-    let pieces = match pieces {
+    let pieces = match prepared.split(src, unit, budget, scratch) {
         Ok(pieces) => pieces,
         Err(error) if error.is::<BudgetLimit>() => {
             return Ok(Outcome::Refused(format!("certificate: {error:#}")));
         }
         Err(error) => return Err(error),
     };
-    let pieces = measure(&mut timings.write, || {
-        pieces
-            .into_iter()
-            .map(|piece| {
-                let archive = run
-                    .map(|run| pipeline::archive_cut(run, &piece.certificate))
-                    .transpose()?;
-                Ok(pieces::CheckedPiece {
-                    certificate: archive.is_none().then_some(piece.certificate),
-                    archive,
-                    checked: piece.checked,
-                    cost: piece.cost,
-                })
+    let pieces = pieces
+        .into_iter()
+        .map(|piece| {
+            let archive = run
+                .map(|run| pipeline::archive_cut(run, &piece.certificate))
+                .transpose()?;
+            Ok(pieces::CheckedPiece {
+                certificate: archive.is_none().then_some(piece.certificate),
+                archive,
+                checked: piece.checked,
+                cost: piece.cost,
             })
-            .collect::<Result<Vec<_>>>()
-    })?;
-    timings.spooled_cuts += usize::from(scratch.is_some());
+        })
+        .collect::<Result<Vec<_>>>()?;
     Ok(Outcome::Cut {
         imports,
         work,
         pieces,
+        spooled: scratch.is_some(),
     })
 }
 
@@ -244,7 +208,6 @@ fn record(
     run_dir: Option<&Path>,
     units: &[Unit],
     attempt: Attempt,
-    timings: &mut RecordingTimings,
 ) -> Result<Outcome> {
     record_with_replay(
         src,
@@ -255,7 +218,6 @@ fn record(
         run_dir,
         units,
         attempt,
-        timings,
         |cert| Ok(vlean_refcheck::check(cert)?),
     )
 }
@@ -270,7 +232,6 @@ fn record_with_replay(
     run_dir: Option<&Path>,
     units: &[Unit],
     attempt: Attempt,
-    timings: &mut RecordingTimings,
     replay: impl FnOnce(&vlean_cert::Certificate) -> Result<vlean_refcheck::CheckedBatch>,
 ) -> Result<Outcome> {
     let cap = recording_cap(indices, budget, selection);
@@ -278,16 +239,14 @@ fn record_with_replay(
         [i] if cut_jobs::may_split(&units[*i], src) => Some(&units[*i]),
         _ => None,
     };
-    let emitted = measure(&mut timings.record, || {
-        src.emit_recording(
-            indices,
-            if indices.len() != 1 || selection.record_rows.is_some() {
-                Some(cap)
-            } else {
-                attempt.emission_limit(cap)
-            },
-        )
-    });
+    let emitted = src.emit_recording(
+        indices,
+        if indices.len() != 1 || selection.record_rows.is_some() {
+            Some(cap)
+        } else {
+            attempt.emission_limit(cap)
+        },
+    );
     let cert = match emitted {
         Ok(cert) => cert,
         Err(error) if error.is::<BudgetLimit>() => {
@@ -333,12 +292,11 @@ fn record_with_replay(
             };
         }
     };
-    timings.recorded_rows += cert.rules.len() as u64;
     if attempt.extended {
         src.recorder.release_scratch();
         cut::trim_heap();
     }
-    let checked = match measure(&mut timings.replay, || replay(&cert)) {
+    let checked = match replay(&cert) {
         Ok(checked) => checked,
         Err(error) if indices.len() == 1 && src.registry.is_none() => {
             return Ok(Outcome::Refused(format!(
@@ -354,13 +312,13 @@ fn record_with_replay(
     if rows > budget.rows {
         if let Some(unit) = cut {
             let prepared = Ok(cut_jobs::PreparedCut::from_checked(cert, checked));
-            return cut_unit(src, unit, prepared, budget, run_dir, timings);
+            return cut_unit(src, unit, prepared, budget, run_dir);
         }
         if let [i] = indices {
             // A unit that cannot be cut is refused whole: measure its K shape so the
             // refusal states everything it needs, or that no budget can prove it.
             drop(checked);
-            let shape = measure(&mut timings.measure, || src.costs().shape_owned(cert))?;
+            let shape = src.costs().shape_owned(cert)?;
             return Ok(Outcome::Budget(whole_unit_refusal(
                 &units[*i], rows, shape, budget,
             )));
@@ -376,11 +334,11 @@ fn record_with_replay(
     // by value and avoid a full witness clone.
     let certificate = if let Some(cache) = cache {
         let key = pipeline::certificate_key(imports.iter().copied(), exports.iter().copied())?;
-        measure(&mut timings.write, || cache.stage(&key, &cert))
+        cache.stage(&key, &cert)
     } else {
         None
     };
-    let shape = measure(&mut timings.measure, || src.costs().shape_owned(cert))?;
+    let shape = src.costs().shape_owned(cert)?;
     if let Err(error) = budget.check_shape(shape) {
         if let Some(unit) = cut {
             let saved = certificate.and_then(|staged| staged.read().ok());
@@ -389,7 +347,7 @@ fn record_with_replay(
             } else {
                 cut_jobs::PreparedCut::record(src, unit, attempt.emission_limit(cap))
             };
-            return cut_unit(src, unit, prepared, budget, run_dir, timings);
+            return cut_unit(src, unit, prepared, budget, run_dir);
         }
         if let [i] = indices {
             return Ok(Outcome::Budget(whole_unit_refusal(
@@ -422,26 +380,21 @@ struct Recorder<'a> {
 impl Recorder<'_> {
     /// Record exactly these units. A singleton that reaches the default row
     /// probe is recorded again without a ceiling.
-    fn record(&mut self, indices: &[usize], timings: &mut PlanTimings) -> Result<Outcome> {
-        timings.attempts += 1;
-        let outcome = self.attempt(indices, false, timings)?;
+    fn record(&mut self, indices: &[usize], stats: &mut PlanStats) -> Result<Outcome> {
+        stats.attempts += 1;
+        let outcome = self.attempt(indices, false)?;
         if matches!(outcome, Outcome::Escalate) {
-            timings.rerecordings += 1;
+            stats.rerecordings += 1;
             eprintln!(
-                "{}",
-                serde_json::json!({"event": "plan_extension", "unit": indices[0]})
+                "Recording {} again without a row limit",
+                self.units[indices[0]].entries[0].name
             );
-            return self.attempt(indices, true, timings);
+            return self.attempt(indices, true);
         }
         Ok(outcome)
     }
 
-    fn attempt(
-        &mut self,
-        indices: &[usize],
-        extended: bool,
-        timings: &mut PlanTimings,
-    ) -> Result<Outcome> {
+    fn attempt(&mut self, indices: &[usize], extended: bool) -> Result<Outcome> {
         let outcome = self.pool.install(|| {
             record(
                 &mut self.src,
@@ -452,7 +405,6 @@ impl Recorder<'_> {
                 self.run_dir,
                 self.units,
                 Attempt::new(extended),
-                &mut timings.recording,
             )
         });
         // Freed certificates and traces must release their pages between recordings.
@@ -483,7 +435,7 @@ impl StrictOutput<'_> {
         if let Some((run, writer)) = &mut self.writer {
             let plan = &mut self.assembly.plan;
             for i in physical..plan.batches.len() {
-                let id = writer.push(
+                writer.push(
                     run,
                     plan.budget,
                     i,
@@ -491,14 +443,6 @@ impl StrictOutput<'_> {
                     &plan.manifest.batches[logical],
                     plan.pieces.get(&i),
                 )?;
-                eprintln!(
-                    "{}",
-                    serde_json::json!({"event": "plan_batch", "index": i, "job": id,
-                        "rows": plan.batches[i].rows,
-                        "estimate_mib": plan.batches[i].estimate_mib,
-                        "units": plan.batches[i].units,
-                    })
-                );
                 if let Some(piece) = plan.pieces.get_mut(&i) {
                     piece.certificate.take();
                 }
@@ -570,7 +514,8 @@ struct Consumer<'a> {
     mode: Mode,
     statuses: Vec<Option<UnitStatus>>,
     accepted: usize,
-    singleton_estimate: u64,
+    /// Whether a recorded batch has been published. The first one is never held.
+    published: bool,
     chosen: Vec<Selected>,
     cuts: BTreeMap<usize, Vec<pieces::CheckedPiece>>,
     strict: Option<StrictOutput<'a>>,
@@ -700,8 +645,6 @@ impl<'a> Consumer<'a> {
     }
 
     fn commit(&mut self, indices: &[usize]) {
-        let singleton_rows: u64 = indices.iter().map(|&i| self.units[i].work.rows).sum();
-        self.singleton_estimate += singleton_rows;
         for &index in indices {
             self.statuses[index] = Some(UnitStatus::Covered);
             self.available.extend(&self.units[index].cores);
@@ -749,12 +692,7 @@ impl<'a> Consumer<'a> {
         Ok(())
     }
 
-    fn publish_recorded(
-        &mut self,
-        recorder: &Recorder<'_>,
-        batch: Recorded,
-        timings: &mut PlanTimings,
-    ) -> Result<()> {
+    fn publish_recorded(&mut self, recorder: &Recorder<'_>, batch: Recorded) -> Result<()> {
         if let Some((cache, certificate)) = recorder.cache.zip(batch.certificate) {
             cache.accept(certificate);
         }
@@ -767,13 +705,13 @@ impl<'a> Consumer<'a> {
             Some(batch.shape),
             batch.extended_recording,
         )?;
-        timings.accepted += 1;
+        self.published = true;
         Ok(())
     }
 
-    fn flush(&mut self, recorder: &Recorder<'_>, timings: &mut PlanTimings) -> Result<()> {
+    fn flush(&mut self, recorder: &Recorder<'_>) -> Result<()> {
         if let Some(batch) = self.held.take() {
-            self.publish_recorded(recorder, batch, timings)?;
+            self.publish_recorded(recorder, batch)?;
         }
         Ok(())
     }
@@ -782,12 +720,12 @@ impl<'a> Consumer<'a> {
         &mut self,
         recorder: &mut Recorder<'_>,
         mut next: Recorded,
-        timings: &mut PlanTimings,
+        stats: &mut PlanStats,
     ) -> Result<()> {
         let budget = recorder.budget;
         let may_hold = self.mode == Mode::Strict
             && budget.rows >= 4096
-            && timings.accepted != 0
+            && self.published
             && self.selection.first.is_none()
             && self.selection.names.is_empty()
             && !next
@@ -808,9 +746,8 @@ impl<'a> Consumer<'a> {
                     .is_none_or(|r| r.same_partition(&combined))
                 && !self.unfit.contains(&combined)
             {
-                timings.refill_attempts += 1;
                 let outcome = recorder
-                    .record(&combined, timings)
+                    .record(&combined, stats)
                     .wrap_err_with(|| format!("recording refill starting at {}", combined[0]))?;
                 match outcome {
                     Outcome::Recorded {
@@ -847,7 +784,7 @@ impl<'a> Consumer<'a> {
                                 extended_recording: false,
                                 certificate,
                             };
-                            timings.refills += 1;
+                            stats.refills += 1;
                         }
                     }
                     Outcome::Budget(_) | Outcome::Retry(_) | Outcome::Refused(_) => {}
@@ -860,7 +797,7 @@ impl<'a> Consumer<'a> {
                 }
             }
             if !committed {
-                self.publish_recorded(recorder, held, timings)?;
+                self.publish_recorded(recorder, held)?;
             }
         }
         if !committed {
@@ -869,7 +806,7 @@ impl<'a> Consumer<'a> {
         if may_hold && next.rows <= budget.rows.saturating_mul(65) / 100 {
             self.held = Some(next);
         } else {
-            self.publish_recorded(recorder, next, timings)?;
+            self.publish_recorded(recorder, next)?;
         }
         Ok(())
     }
@@ -880,11 +817,11 @@ impl<'a> Consumer<'a> {
         &mut self,
         recorder: &mut Recorder<'_>,
         group: Vec<usize>,
-        timings: &mut PlanTimings,
+        stats: &mut PlanStats,
     ) -> Result<()> {
         let mut pending = vec![group];
         while let Some(group) = pending.pop() {
-            let mut group = measure(&mut timings.consume, || self.eligible(&group));
+            let mut group = self.eligible(&group);
             if group.is_empty() {
                 continue;
             }
@@ -896,7 +833,7 @@ impl<'a> Consumer<'a> {
                 }
             }
             let outcome = recorder
-                .record(&group, timings)
+                .record(&group, stats)
                 .wrap_err_with(|| format!("recording batch starting at {}", group[0]))?;
             let mut postpone = false;
             let refusal = match outcome {
@@ -909,7 +846,6 @@ impl<'a> Consumer<'a> {
                     extended_recording,
                     certificate,
                 } => {
-                    let start = Instant::now();
                     let expected = self.outputs(&group);
                     ensure!(exports == expected, "batch recorder returned wrong exports");
                     ensure!(
@@ -921,11 +857,10 @@ impl<'a> Consumer<'a> {
                         .check_shape(shape)
                         .wrap_err("batch recorder exceeded the K budget")?;
                     if let Some(reason) = self.missing_import(&imports)? {
-                        self.flush(recorder, timings)?;
+                        self.flush(recorder)?;
                         postpone = imports.iter().any(|core| self.outstanding(core));
                         reason
                     } else {
-                        timings.consume += start.elapsed();
                         self.offer(
                             recorder,
                             Recorded {
@@ -936,7 +871,7 @@ impl<'a> Consumer<'a> {
                                 extended_recording,
                                 certificate,
                             },
-                            timings,
+                            stats,
                         )?;
                         continue;
                     }
@@ -945,8 +880,9 @@ impl<'a> Consumer<'a> {
                     imports,
                     work,
                     pieces,
+                    spooled,
                 } => {
-                    self.flush(recorder, timings)?;
+                    self.flush(recorder)?;
                     ensure!(group.len() == 1 && !pieces.is_empty(), "invalid cut reply");
                     ensure!(
                         pieces.iter().all(|piece| {
@@ -977,12 +913,13 @@ impl<'a> Consumer<'a> {
                         reason
                     } else {
                         self.accept(group, imports, work.rows, work.mib(), Some(pieces))?;
-                        timings.cuts += 1;
+                        stats.cuts += 1;
+                        stats.spooled_cuts += usize::from(spooled);
                         continue;
                     }
                 }
                 Outcome::Budget(reason) | Outcome::Refused(reason) | Outcome::Retry(reason) => {
-                    self.flush(recorder, timings)?;
+                    self.flush(recorder)?;
                     if group.len() > 1 {
                         self.unfit.insert(group.clone());
                     }
@@ -990,7 +927,7 @@ impl<'a> Consumer<'a> {
                 }
             };
             if group.len() > 1 {
-                timings.splits += 1;
+                stats.splits += 1;
                 let tail = group.split_off(group.len() / 2);
                 pending.extend([tail, group]);
                 continue;
@@ -1043,14 +980,12 @@ pub(super) fn plan(
     base: Option<&Manifest>,
     selection: &Selection,
     storage: Option<(&Path, &pipeline::CertificateCache)>,
-) -> Result<(Plan, PlanTimings, Option<pipeline::BatchWriter>)> {
+) -> Result<(Plan, PlanStats, Option<pipeline::BatchWriter>)> {
     budget.validate()?;
     let cache = storage.map(|(_, cache)| cache);
-    let mut timings = PlanTimings::default();
-    let mut src = measure(&mut timings.export_load, || {
-        on_planner_stack(|| Source::new(input))
-    })?;
     let start = Instant::now();
+    let mut stats = PlanStats::default();
+    let mut src = on_planner_stack(|| Source::new(input))?;
     let units = units(&src, coverage)?;
     let mut base_tree = Arena::default();
     if let Some(base) = base {
@@ -1139,8 +1074,6 @@ pub(super) fn plan(
         groups = proposal.clone();
         packed = true;
     }
-    timings.partition = start.elapsed();
-    timings.proposed = groups.len();
     let prune_rows = selection.prune_rows.unwrap_or(1 << 19);
     let strict = if mode == Mode::Strict {
         let assembly = Assembly::new(budget, base, Vec::new())?;
@@ -1176,7 +1109,7 @@ pub(super) fn plan(
         mode,
         statuses: std::iter::repeat_with(|| None).take(units.len()).collect(),
         accepted: 0,
-        singleton_estimate: 0,
+        published: false,
         chosen: Vec::new(),
         cuts: BTreeMap::new(),
         strict,
@@ -1194,30 +1127,33 @@ pub(super) fn plan(
             .stack_size(super::PLANNER_STACK)
             .build()?,
     };
-    let mut progress = crate::timing::Progress::new("batch_recording");
+    let mut reported = Instant::now();
     let mut resolved = 0;
     for group in groups {
         resolved += group.len();
-        consumer.resolve(&mut recorder, group, &mut timings)?;
-        progress.update(resolved, units.len(), consumer.singleton_estimate);
+        consumer.resolve(&mut recorder, group, &mut stats)?;
+        if reported.elapsed() >= Duration::from_secs(10) {
+            reported = Instant::now();
+            eprintln!(
+                "Planned {resolved} of {} units in {:.0} s",
+                units.len(),
+                start.elapsed().as_secs_f64()
+            );
+        }
     }
     if !consumer.postponed.is_empty() {
         // Every other unit is resolved. Export order needs no further delay.
         let units: Vec<_> = std::mem::take(&mut consumer.postponed)
             .into_iter()
             .collect();
-        eprintln!(
-            "{}",
-            serde_json::json!({"event": "plan_postponed", "units": units.len()})
-        );
+        eprintln!("Planning {} postponed units in export order", units.len());
         consumer.may_postpone = false;
         for part in units.chunk_by(|a, b| a / partition_size == b / partition_size) {
-            consumer.resolve(&mut recorder, part.to_vec(), &mut timings)?;
+            consumer.resolve(&mut recorder, part.to_vec(), &mut stats)?;
         }
     }
-    consumer.flush(&recorder, &mut timings)?;
+    consumer.flush(&recorder)?;
     drop(recorder);
-    let start = Instant::now();
     let used: HashSet<_> = consumer
         .chosen
         .iter()
@@ -1262,9 +1198,15 @@ pub(super) fn plan(
         )
     };
     plan.inventory = inventory;
-    plan.estimated_singleton_rows = consumer.singleton_estimate;
-    timings.assembly = start.elapsed();
-    Ok((plan, timings, writer))
+    eprintln!(
+        "Planned {} batches from {} units with {} splits, {} refills and {} cuts",
+        plan.batches.len(),
+        units.len(),
+        stats.splits,
+        stats.refills,
+        stats.cuts
+    );
+    Ok((plan, stats, writer))
 }
 
 #[cfg(test)]
@@ -1298,17 +1240,7 @@ mod record_tests {
             ..Attempt::default()
         };
         let attempt = |source: &mut Source, selection: &Selection, attempt| {
-            record(
-                source,
-                &[2],
-                budget,
-                selection,
-                None,
-                None,
-                &units,
-                attempt,
-                &mut RecordingTimings::default(),
-            )
+            record(source, &[2], budget, selection, None, None, &units, attempt)
         };
         assert!(matches!(
             attempt(&mut source, &selection, probe)?,
@@ -1432,7 +1364,6 @@ mod record_tests {
                 extended: true,
                 ..Attempt::default()
             },
-            &mut RecordingTimings::default(),
         )?;
         let Outcome::Budget(reason) = reply else {
             panic!("an over-budget nested block must be refused");
@@ -1468,7 +1399,6 @@ mod record_tests {
                 Some(&dir),
                 &units,
                 attempt,
-                &mut RecordingTimings::default(),
             )
         };
         let probe = Attempt {
@@ -1514,7 +1444,6 @@ mod record_tests {
             None,
             &units,
             Attempt::default(),
-            &mut RecordingTimings::default(),
             |_| panic!("a failed emission cannot be replayed"),
         );
         let error = result.err().expect("invalid request must abort planning");
@@ -1541,7 +1470,6 @@ mod record_tests {
                 None,
                 &units,
                 Attempt::default(),
-                &mut RecordingTimings::default(),
                 |_| {
                     attempts += 1;
                     eyre::bail!("injected replay invariant failure")

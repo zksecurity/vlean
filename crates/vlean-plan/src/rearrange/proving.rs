@@ -1,7 +1,7 @@
 use super::{Item, Layout, Plan, Report, Source};
 use crate::{
     pipeline::{lock_run, proof, publish},
-    timing::Job,
+    progress::run_job,
 };
 use eyre::{ensure, Result, WrapErr};
 use openvm_stark_backend::codec::Encode;
@@ -60,9 +60,7 @@ pub fn prove(
         Ok(w.write_all(doc.proof_bytes()?)?)
     })?;
     drop(doc);
-    Job::run("rearrange", 0, |timings| {
-        prove_join(run, &plan.items, timings)
-    })?;
+    run_job("rearrange", || prove_join(run, &plan.items))?;
 
     let proof = fs::read(run.join("rearrange.proof"))?;
     drop(lock);
@@ -134,26 +132,22 @@ impl Drop for Scratch {
     }
 }
 
-fn prove_join(run: &Path, items: &[Item], timings: &Job) -> Result<bool> {
-    let (first, recursive) = timings.measure("keygen", vlean_join::generate_keys)?;
+fn prove_join(run: &Path, items: &[Item]) -> Result<bool> {
+    let (first, recursive) = vlean_join::generate_keys()?;
     let vk = first.proving_key().get_vk();
-    let child = timings.measure("input_read", || proof(&vk, &run.join("input.proof")))?;
-    let ctx = timings.measure("trace", || {
-        let items = items
-            .iter()
-            .map(|item| match item {
-                Item::Empty => vlean_prove::Item::Empty,
-                Item::Branch => vlean_prove::Item::Branch,
-                Item::Open { root, path, .. } => vlean_prove::Item::Open(root.digest(), path),
-            })
-            .collect::<Vec<_>>();
-        recursive.proving_ctx(&[child], Mode::Rearrange(&items))
-    })?;
-    let rearranged = timings.measure("prove", || recursive.prove_ctx(ctx))?;
-    timings.measure("output_write", || {
-        publish(&run.join("rearrange.proof"), |w| {
-            Ok(w.write_all(&rearranged.encode_to_vec()?)?)
+    let child = proof(&vk, &run.join("input.proof"))?;
+    let items = items
+        .iter()
+        .map(|item| match item {
+            Item::Empty => vlean_prove::Item::Empty,
+            Item::Branch => vlean_prove::Item::Branch,
+            Item::Open { root, path, .. } => vlean_prove::Item::Open(root.digest(), path),
         })
+        .collect::<Vec<_>>();
+    let ctx = recursive.proving_ctx(&[child], Mode::Rearrange(&items))?;
+    let rearranged = recursive.prove_ctx(ctx)?;
+    publish(&run.join("rearrange.proof"), |w| {
+        Ok(w.write_all(&rearranged.encode_to_vec()?)?)
     })?;
     Ok(true)
 }

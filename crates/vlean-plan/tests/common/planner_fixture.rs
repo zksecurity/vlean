@@ -62,7 +62,7 @@ pub fn run() -> Result<()> {
     for name in failed {
         coverage.fail(&name)?;
     }
-    let (plan, timings) = std::thread::Builder::new()
+    let (plan, stats) = std::thread::Builder::new()
         .stack_size(128 << 20)
         .spawn(move || {
             vlean_plan::plan_selected_in(
@@ -77,7 +77,7 @@ pub fn run() -> Result<()> {
         })?
         .join()
         .map_err(|_| eyre!("planner thread failed"))??;
-    timings.report_to_stderr();
+    eprintln!("{}", serde_json::json!({ "stats": stats }));
     let json = serde_json::to_string(&vlean_plan::workflow::report(&plan))?;
     if let Some(path) = report {
         fs::write(path, &json)?;

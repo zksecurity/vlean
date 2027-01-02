@@ -1,7 +1,7 @@
 //! Apply a join to publications, carrying the expanded entry tree to the result.
 use crate::{
     pipeline::{levels, proof, publish},
-    timing::Job,
+    progress::run_job,
     tree::{AfterItem, Arena},
     Entry, Manifest, Token,
 };
@@ -500,18 +500,17 @@ pub fn aggregate(
         publish(&run.join(name), |w| Ok(w.write_all(doc.proof_bytes()?)?))
             .wrap_err_with(|| format!("write {name} in {}", run.display()))?;
     }
-    Job::run("aggregate", 0, |timings| prove_aggregate(&run, timings))?;
+    run_job("aggregate", || prove_aggregate(&run))?;
     assemble()
 }
 
-fn prove_aggregate(run: &Path, timings: &Job) -> Result<bool> {
-    let (first, recursive) = timings.measure("keygen", vlean_join::generate_keys)?;
+fn prove_aggregate(run: &Path) -> Result<bool> {
+    let (first, recursive) = vlean_join::generate_keys()?;
     let vk = first.proving_key().get_vk();
     let mut children = Vec::new();
     for name in ["first.proof", "second.proof"] {
         children.push(
-            timings
-                .measure("input_read", || proof(&vk, &run.join(name)))
+            proof(&vk, &run.join(name))
                 .wrap_err_with(|| format!("read {}", run.join(name).display()))?,
         );
     }
@@ -523,20 +522,15 @@ fn prove_aggregate(run: &Path, timings: &Job) -> Result<bool> {
             .as_canonical_u32())
     };
     let prove = |children: &[Proof<SC>]| {
-        let ctx = timings.measure("trace", || {
-            recursive.proving_ctx(children, Mode::Replace(&[]))
-        })?;
-        timings.measure("prove", || recursive.prove_ctx(ctx))
+        recursive.prove_ctx(recursive.proving_ctx(children, Mode::Replace(&[]))?)
     };
     if flag(&children[0])? != flag(&children[1])? {
         let lower = usize::from(flag(&children[1])? == 1);
         children[lower] = prove(std::slice::from_ref(&children[lower]))?;
     }
     let joined = prove(&children)?;
-    timings.measure("output_write", || {
-        publish(&run.join("aggregate.proof"), |w| {
-            Ok(w.write_all(&joined.encode_to_vec()?)?)
-        })
+    publish(&run.join("aggregate.proof"), |w| {
+        Ok(w.write_all(&joined.encode_to_vec()?)?)
     })?;
     Ok(true)
 }

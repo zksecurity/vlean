@@ -7,7 +7,6 @@ use std::{
     fs::{self, File},
     io::{self, BufReader, BufWriter, Read, Write},
     path::{Path, PathBuf},
-    time::{Duration, Instant},
 };
 use vlean_cert::{Certificate, Format};
 use vlean_hash as h;
@@ -29,7 +28,6 @@ struct Check {
     digest: [u8; 32],
     rows: u64,
     bytes: u64,
-    writing: Duration,
 }
 
 fn fingerprint(dest: &Path) -> Result<([u8; 32], u64)> {
@@ -154,7 +152,9 @@ pub(crate) struct CertificateCache {
     failure: std::sync::Mutex<Option<String>>,
 }
 
-/// The saved certificate of a recording that no batch has accepted. Dropping it removes the file.
+/// The certificate of a recording that no batch has accepted yet, in `<key>.recording`.
+/// `CertificateCache::accept` renames it to `<key>.bin`. Dropping it removes the file, so a rejected
+/// recording leaves nothing behind. A killed planner can, and the next one removes it.
 pub(crate) struct StagedCertificate {
     file: PathBuf,
     check: Check,
@@ -219,7 +219,14 @@ impl CertificateCache {
         let dest = staged.file.with_extension("bin");
         let result = cache_directory_exists(&self.dir)
             .and_then(|_| Ok(fs::rename(&staged.file, &dest)?))
-            .and_then(|()| save_check(&dest, &staged.check))
+            .and_then(|()| {
+                save_check(&dest, &staged.check).inspect_err(|_| {
+                    // K cannot use the file, unless an earlier plan saved the same certificate.
+                    if !matches_check(&dest, staged.check.rows, self.binding) {
+                        let _ = remove_file(&dest);
+                    }
+                })
+            })
             .wrap_err_with(|| format!("save {}", dest.display()));
         if let Err(error) = result {
             self.note_failure(error);
@@ -234,7 +241,7 @@ pub(crate) fn prune_unpublished(run: &Path, writer: Option<&super::BatchWriter>)
     let mut keep = match super::load(run) {
         Ok(plan) => {
             plan.jobs.prune_with(run, next)?;
-            retained_paths(&plan, run).0
+            retained_paths(&plan, run)
         }
         Err(error)
             if error
@@ -280,7 +287,6 @@ impl Write for HashWriter {
 
 /// Save a certificate at a path that starts with its key.
 fn encode(dest: &Path, cert: &Certificate, binding: Option<[u8; 32]>) -> Result<Check> {
-    let start = Instant::now();
     let (digest, bytes) = publish_file(dest, |file| {
         let mut w = BufWriter::new(HashWriter {
             file,
@@ -299,7 +305,6 @@ fn encode(dest: &Path, cert: &Certificate, binding: Option<[u8; 32]>) -> Result<
         digest,
         rows: cert.rules.len() as u64,
         bytes,
-        writing: start.elapsed(),
     })
 }
 
@@ -318,45 +323,21 @@ fn save_check(dest: &Path, check: &Check) -> Result<()> {
     .wrap_err_with(|| format!("write certificate checksum for {}", dest.display()))
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
-pub struct CertificateTimings {
-    pub kept: usize,
-    pub missing: usize,
-    pub bytes: u64,
-    pub writing: Duration,
-}
-
-fn retained_paths(plan: &StoredPlan, run: &Path) -> (HashSet<PathBuf>, HashSet<PathBuf>) {
+fn retained_paths(plan: &StoredPlan, run: &Path) -> HashSet<PathBuf> {
     let mut keep = HashSet::new();
-    let mut ordinary = HashSet::new();
     for batch in &plan.batches {
         let dest = certificate_path(run, batch.certificate_key());
         if batch.piece.is_none() {
-            ordinary.insert(dest.clone());
             keep.insert(dest.with_extension("check"));
         }
         keep.insert(dest);
     }
-    (keep, ordinary)
+    keep
 }
 
-pub(crate) fn prune(plan: &StoredPlan, run: &Path) -> Result<CertificateTimings> {
-    let dir = run.join("certificates");
-    let (keep, ordinary) = retained_paths(plan, run);
-    prune_directory(&dir, &keep)?;
-    let mut timing = CertificateTimings::default();
-    for dest in ordinary {
-        if let Some(meta) = dest.metadata().ok().filter(fs::Metadata::is_file) {
-            timing.kept += 1;
-            timing.bytes = timing.bytes.saturating_add(meta.len());
-            if let Ok(check) = open_check(&dest) {
-                timing.writing = timing.writing.saturating_add(check.writing);
-            }
-        } else {
-            timing.missing += 1;
-        }
-    }
-    Ok(timing)
+/// Remove the certificates that `plan` does not use.
+pub(crate) fn prune(plan: &StoredPlan, run: &Path) -> Result<()> {
+    prune_directory(&run.join("certificates"), &retained_paths(plan, run))
 }
 
 pub(super) fn cache_directory_exists(dir: &Path) -> Result<bool> {
