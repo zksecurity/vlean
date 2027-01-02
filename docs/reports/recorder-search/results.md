@@ -28,7 +28,7 @@ contains the five- and fifteen-minute loads.
 
 The 16 completed emissions took 61–240 times their measured port decision interval. Each result carries a checked derivation with 2,379–823,084 rule rows.
 
-The independent verifier raised the limits for 3679 to 8 GiB private memory and 8,388,608 live rows. It recorded 2,455,939 rows in 50 s at 6.39 GB peak and replayed with equal import and export cores. Memory tracked the retained certificate. The measured size exceeds both standard recorder budgets, including the 2,097,152-row cap. The cutter also exhausted its 8 GiB scope. The standard-budget classification remains a failure. [Verifier’s measurement, §G](../reviews/g6-independent-verification.md).
+The independent verifier raised the limits for 3679 to 8 GiB private memory and 8,388,608 live rows. It recorded 2,455,939 rows in 50 s at 6.39 GB peak and replayed with equal import and export cores. Memory tracked the retained certificate. The measured size exceeds both standard recorder budgets, including the 2,097,152-row cap. The cutter also exhausted its 8 GiB scope. The standard-budget classification remains a failure.
 
 ## G4 cut-search deadlines
 

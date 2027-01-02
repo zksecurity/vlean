@@ -1,44 +1,22 @@
 # Formal verification
 
-The nested arm of the admission rules is a public certificate
-(`Spec/Rules/Families/NestedPublicRelaxedCertificate.lean`). The circuit
-implements it as a port that follows the Lean rule case by case: one circuit
-rule per Lean derivation rule and per case of each con-leche function the
-premises use, except for the departures listed in `docs/rules.md` section 9.5;
-865 rules in 18 families in `crates/vlean-circuit/src/rule/nested_public/`,
-each with a comment naming the Lean or con-leche declaration and case it
-implements (catalogue: `docs/rules.md` section 9.5 and `docs/nested-public/`,
-with the bus contract in `docs/nested-public/contract.md`). The kernel-style
-private pipeline is removed, so the circuit admits a nested block only through
-these rules, and the theorem below covers such a block to the extent that they
-mirror the Lean rule (a gap, below). The nested premises are in part equations
-on pure functions of con-leche (its class reader, recursor type and rule
-generators, large-elimination and K checks, firing data and positivity-walk
-helpers), so the trusted meaning of the nested rule includes those functions.
-The circuit computes them by the ported cases. Only the Rust mirror of those
-functions, `crates/vlean-conleche`, which is also an executable checker of the
-certificate, is compared with the real con-leche and with the Lean definitions
-of the nested rule (`crates/vlean-conleche/tests/lean/Corpus.lean` and
-`Nested.lean`; `regen.sh` there regenerates the fixtures locally, and CI
-replays the committed ones). Twelve of the eighteen family test suites
+The [nested admission rule](Spec/Rules/Families/NestedPublicRelaxedCertificate.lean)
+is implemented by the circuit's [nested public rules](../docs/rules.md#95-nested-blocks-the-public-certificate).
+The trusted rule depends on con-leche's class reader, recursor generation,
+elimination and K checks, firing data and positivity walk. The Rust mirror
+in `vlean-conleche` is compared with [con-leche](../crates/vlean-conleche/tests/lean/Corpus.lean)
+and the [Lean certificate](../crates/vlean-conleche/tests/lean/Nested.lean)
+through differential fixtures. This comparison does not extend directly to circuit rows.
+
+Twelve of the eighteen family test suites
 (`crates/vlean-circuit/tests/kernel/tests/nested_public/np_*.rs`: `shift`,
 `apps`, `occur`, `tele`, `level`, `header`, `walk`, `classes`, `generator`,
 `recursor`, `iota`, `tables`) compare the circuit rules with that Rust mirror;
 the other six (`view`, `infer`, `compare`, `select`, `apart`, `seal`) have
 hand-built accepted and rejected rows, and those families meet the mirror's
-checker only through the blocks the recorder emits. The circuit rules are not
-themselves compared with Lean. All 48 nested blocks of
-the eight test inputs, including `OptRose`, are recorded, replay in the
-reference checker with nothing assumed and pass the constraint debugger.
-`Lean.Syntax` passes too. The production kernel tests prove and verify
-`ApLevels` (whose rows reach every nested AIR), `OptRose` and `Lean.Syntax`. The forged
-traces of `forged_nested_traces_are_refused` (mutated certificates of `Rose`)
-are refused.
+checker only through the blocks the recorder emits.
 
-The 46 distinct safe nested blocks of Lean 4.36.0's `Init`, `Std` and `Lean`
-and Mathlib `v4.36.0` are all accepted by con-leche and by the rule's checker.
-All 46 record, replay with nothing assumed and pass the constraint debugger.
-The exports are too large to commit. To exercise a local export, run the ignored kernel test
+To exercise a local export, run the ignored kernel test
 `tests::nested::export_nested_blocks_full_path` with `VLEAN_EXPORT` set to
 its path. Set `VLEAN_MEASURE_SHAPE=1` to print the padded cells, GKR leaves
 and interaction slots of each block. Also set `VLEAN_MEASURE_RULES=1` for rule
@@ -50,54 +28,15 @@ RAYON_NUM_THREADS=5 cargo test --release -p vlean-plan --lib \
   exported_nested_block_verifies_with_the_production_kernel -- --ignored --nocapture
 ```
 
-The previous key (`3948b9d87`) and the new key give the following measurements
-on those exports. All 46 blocks have fewer rows and interaction slots. The
-planner estimate fell for 44 and stayed the same for two. These estimates
-precede the scheduler margin and can be lower than actual proving memory.
-
-| Block | Rows before | Rows now | Estimated MiB before | Estimated MiB now | Measured peak MiB now |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `Lean.Meta.Grind.Arith.Cutsat.EqCnstr` | 1,758,109 | 294,266 | 160,768 | 11,008 | 15,884 |
-| `Lean.Compiler.LCNF.Alt` | 158,774 | 72,864 | 20,992 | 6,016 | 6,623 |
-| `Lean.Doc.Block` | 81,520 | 34,801 | 11,008 | 6,016 | 6,051 |
-| `Lean.Elab.Term.Do.Code` | 73,479 | 33,739 | 11,008 | 6,016 | 5,971 |
-| `Lean.IR.Alt` | 50,204 | 26,023 | 11,008 | 3,520 | 3,337 |
-
-On the export debugger path, `EqCnstr` uses 62,706,572 LogUp interaction slots
-(previously 846,459,020), 86,309,162 padded cells and 2²⁶ GKR leaves.
-The production preset charges at least 16 rows per active table compared
-with four in the debugger. It counts 62,707,760 slots on the same number of
-padded cells. The production kernel proved and verified all five blocks
-above. Peak resident memory was measured in a separate process per block
-with five Rayon threads.
-The first `EqCnstr` run peaked at 14,469 MiB. The table uses the higher
-reading from a repeat that also checked the planner cost against the full
-trace in the same process. Each test checks the import chain and export
-root. Earlier declarations are imports. These measurements exclude recursive
-aggregation. The default CLI limits of 250,000 rows and 10,240 MiB are
-still too low for `EqCnstr`. With sufficient budget, the scheduler reserves
-17,408 MiB for this standalone shape, including its margin.
-
 A block that Lean's kernel treats as nested, such as one with a field
 `Ignores (VecLike E 0)` where
 `def Ignores (_ : Type) := Nat`, can still be admitted as an ordinary family,
 with a family recursor, through the erased-field case that the family rules
 also have (`RecursiveFields.erased`).
 
-The circuit is stricter than the nested rule in five places, which costs
-completeness, not soundness: a block has at most 99 auxiliary recursors (the
-rule's `auxNames` has no bound); every natural number in the certificate's
-facts and every packed code is below 2^28; level-comparison offsets are below
-2^20; positive equality is equality of store ids, so the recorder must intern
-terms; every recursor type and rule right-hand side stays inside the block's
-axiom set, the union over its former and constructor types. A rule that
-instantiates a stored type also requires its level list to cover that
-declaration's universe parameters; the Lean rule implies this through other
-premises of the same certificate, so it refuses no certificate the rule
-accepts. For the comparison of `Unit` with `optParam Unit ()` in `OptRose`,
-`ScalarCompare` checks the stored wrapper and the stored type alias, requiring
-a rigid alias body. This extends to either orientation and any monomorphic
-type alias with that shape. The six shift shortcuts use the checked store
+The [rule catalogue](../docs/rules.md#95-nested-blocks-the-public-certificate)
+describes the circuit's stricter bounds and wrapper comparisons.
+The six shift shortcuts use the checked store
 bounds and the con-leche equations in `Proof/Families/NestedShiftBounds.lean`.
 The occurrence rules use `Proof/Families/NestedOccurrenceBounds.lean`.
 `Proof/Families/NestedTelescopeRules.lean` and `NestedTelescope.lean` derive
@@ -109,13 +48,7 @@ inspection and tests.
 
 ## The claim
 
-`fv/Spec/TermAdmission/Challenge.lean` states one theorem:
-
-```lean
-theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
-    (ax : AxiomHypothesis V h.declarations) (accepted : StringCertificate.Accepted) :
-    ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations))
-```
+The main [admission theorem](Spec/TermAdmission/Challenge.lean) is `soundness`.
 
 `Admitted Γ` is a history of declarations that the circuit's term rules
 (`fv/Spec/Rules`) accept one after another: axioms, definitions, theorems,
@@ -578,7 +511,7 @@ builds the proof alone.
 `fv/Spec` contains trusted definitions, including the admission rules,
 translation, reserved records and general adaptive game. There are two
 comparator challenges. [Term admission](challenges/term-admission.json)
-has nine theorems under `Spec`. [End-to-end soundness](challenges/end-to-end.json)
+uses trusted sources under `Spec`. [End-to-end soundness](challenges/end-to-end.json)
 has one theorem and also uses trusted sources under `fv/Proof`, including
 the [production reference](Proof/EndToEnd/Reference), the structured encoder,
 the J0 circuit definitions and [reference data](Proof/J0/Reference), the J and L exports, and
@@ -616,20 +549,8 @@ once on every change to the trusted text. The
 Rust test `cli_hash_matches_all_reserved_pins` hashes the same exports against
 the circuit's pin table.
 
-GitHub Actions starts two independent builds with `--prebuild admission` and
-`--prebuild witnesses`. One builds the term admission solution. The other
-builds the certificate prelude and nested witnesses. These jobs only prepare
-proof outputs and Lake traces for the same workflow run. The final job runs
-the complete `--quick` check, including the Rust exports and a Lake build of
-both libraries. Lake rebuilds missing or stale targets.
-
-On GitHub Actions, `--quick` downloads the upstream Mathlib dependencies of
-`Mathlib.MeasureTheory.Measure.ProbabilityMeasure` into a fresh directory.
-The verifier checks a SHA-256 pin over the sorted archive names and contents
-before unpacking. Missing or changed archives fail the job. CI caches only the
-Lean toolchain across runs. CI builds dependencies in parallel and runs the final
-key checks, recursive join examples and Rose literal witness one at a time
-to limit peak memory. Local runs use Lake's usual build.
+Hosted builds use pinned Mathlib archives for the dependencies of
+`Mathlib.MeasureTheory.Measure.ProbabilityMeasure`. Local builds use Lake's default.
 
 To review a new archive pin, use two clean checkouts of the pinned dependencies.
 In `fv/` of the first, run

@@ -1,9 +1,5 @@
 # Nested public certificate: `header` rules
 
-Rule inventory of the `header` family, in the format of `docs/rules.md` section 14.1. The schema
-of each rule is in `header.json` next to this file; `crates/vlean-cert/tests/schema.rs` checks
-that the two agree.
-
 | Rule | Required base fields by type | Conclusion | Ranked premises in index order |
 |---|---|---|---|
 | `np-header-hdr` | EA: `block, chs, holes, memberapps, params, phs, pre, pvars, recs, tholes`; L: `elim, sort, zero`; LA: `idlv, reclv, shlv`; N: `eqres, first, isprop, k, large, naux, ncls, nminors, np, nrecs, nrulestot, nslots, ntbls, nu, q, recprefix, recursive` | `NpHdr(block,first,…)` | — |

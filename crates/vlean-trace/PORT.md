@@ -75,18 +75,7 @@ allocation limit.
 - The elimination universe of a recursor is named after the exported recursor's first universe
   parameter instead of being generated fresh (`init_elim_level`), so that generated and exported
   recursors can be compared by identifier.
-- Test-only lenient switches (`src/lenient/`, `DESIGN.md` section 11.10). `lenient::Check` names
-  each acceptance check of inductive admission (`check_inductive_types`, `check_constructors`,
-  `check_positivity`, `check_uniform_ind_occs`, `elim_only_at_universe_zero`, `init_K_target`,
-  the port's `check_recursors` and comparison with the export, fresh names, closed nested
-  parameters) and some recorder refusals (`Forge*`). A switch makes the port, or the recorder,
-  carry on as if the check had passed, so that tests can build certificates for declarations the
-  kernel rejects. When a switch is on, an invalid application of a block member is read as the
-  member at its head (`get_I_indices`, `is_rec_argument`), the exported members replace the
-  generated ones in the environment, and a nested block's scratch nodes are kept while the
-  generated members are captured. The switches are set only by `lenient::with`, which exists only
-  with the cargo feature `lenient-admission`; only the dev-dependencies of `vlean-refcheck` and
-  `vlean-circuit` enable it, and no binary, example, or library entry point calls it
-  (`tests/lenient_unreachable.rs`). Outside a lenient scope every query answers "check", and
-  `get_I_indices` reports an invalid application as an error instead of panicking, which the
-  validated callers never reach.
+- The [lenient switches](src/lenient/) let tests build certificates for declarations the
+  kernel rejects. In a lenient scope, the port reads an invalid application as its head,
+  uses exported members in place of generated ones and retains the nested block's scratch
+  nodes while capturing generated members.

@@ -1,20 +1,8 @@
 # vlean: succinct proofs of Lean 4 kernel checking
 
-This document is the single source of truth for the design of vlean and is written to be read
-without access to the sessions that produced it. The normative hashing encoding is in
-`docs/hashing.md` and the base rule catalog in `docs/rules.md`.
-
-How to read it:
-
-- Appendix A lists the decisions, who made each, and the alternatives that were not chosen. Do not
-  reopen a row marked "User" without asking the user.
-- Appendix C is a glossary. Several words ("level", "core", "leaf", "trace", "K") have a fixed
-  meaning here.
-- Appendix D lists the stack APIs and limits that were read from the pinned sources.
-- Appendix E lists what is deliberately not specified yet. If something you need is neither in
-  the text nor in Appendix E, treat it as a gap in this document and raise it. Do not guess.
-- Numbers quoted from other projects were collected in a research pass and have not been
-  re-measured here; they are marked "reported".
+See [hashing](docs/hashing.md) for the encoding, the [rule catalogue](docs/rules.md)
+for the calculus, and [formal verification](fv/README.md) for what the Lean proofs cover.
+Appendix A records design decisions. Appendix C defines the terminology. Appendix E lists unresolved choices.
 
 ## 1. Summary
 
@@ -1429,7 +1417,7 @@ therefore computed and required to be at least 100 bits. K's own key generation 
 `vlean-circuit` does not check it: the check is made when L is built over K
 (`LinkKey::new` in `vlean-link`), so the pipeline, join key generation and the test of the native
 verifier's embedded keys all fail on a K key below 100 bits. L, J0 and J key generation
-check their own keys the same way. The VK-specific estimates are in section 10.17.
+check their own keys the same way. Section 10.17 gives the command to reproduce the estimates.
 
 ### 8.13 Selector groups of row-local rule AIRs
 
@@ -1676,8 +1664,7 @@ in the admitting piece are unchanged by substitution. The junction in
 §8.14.3 is on equal typed openings; the unbounded derivation may retain
 distinct local witnesses for one address. Literal reassembly of arbitrary
 stores into an executable single-store certificate requires compatible
-interfaces or a further representation argument; section 13 question 14
-records that question for independently produced pieces.
+interfaces or a further representation argument for independently produced pieces.
 
 In the completeness direction a cut of a provider of any of the five kinds
 in an existing derivation can reproduce the same admission. Copy its
@@ -2036,7 +2023,7 @@ at the pinned commit (Appendix D).
 
 K plays the app role and link plays the leaf role. Join plays the internal roles: one key for joins
 directly above link proofs (join-for-link, J0) and one for all higher joins (recursive join, J), as
-in OpenVM. The stack spike confirmed the two-key construction (section 10.3). Section 10.7
+in OpenVM. Section 10.3 records the two-key construction. Section 10.7
 specifies the join layout.
 
 Known constraints:
@@ -2046,7 +2033,7 @@ Known constraints:
   cached-trace and public-value layouts. Key generation must reproduce the recursive VK,
   including its pre-hash, when rebuilt over itself (section 10.7). A required AIR exposes the
   layer flag (section 12, item 3).
-- A child may have at most 256 AIRs. K has 255, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
+- K fills the child AIR limit (section 8.13).
 - The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
@@ -2068,19 +2055,13 @@ Reuse from OpenVM:
   and counts the depth.
 - Layer parameters are the SDK's leaf and internal presets.
 
-The final proof is a join proof, checked natively as in section 10.7. No root layer or SNARK
-wrapper is planned for now.
+The native verifier checks the final join proof (section 10.7).
 
-### 10.3 Stack spike results
+### 10.3 Stack facts
 
-The spike was the crate `crates/vlean-spike`; its tests were the evidence for each item. The
-production crates have replaced it, and it remains in the git history up to commit `d0dbbb8`. It built a
-toy K with 9 AIRs (a range table, the recursion circuit's Poseidon2 AIR as K's hash table,
-required import and export AIRs exposing `imports` and `exports`, two expression store AIRs on
-one bus, a structural function and one ranked judgment provided by two rule AIRs), one
-aggregation circuit serving the link layer and both join layers, and a tree of four kernel
-batches, four links and joins at recursion depths 1 to 3, verified natively against the
-expected key commitments.
+These properties of the pinned stack shape the design. They were first established on a toy
+tree (the removed crate `crates/vlean-spike`, in the git history up to `d0dbbb8`) and are now
+exercised by the production crates' tests. Item numbers are stable.
 
 1. **Several providers on one bus work.** Two store AIRs on the expression
    bus and two rule AIRs on one judgment bus prove and verify natively and through the
@@ -2096,8 +2077,8 @@ expected key commitments.
    and the verifier rejects them.
 2. **The import chain.** `acc = compress(prev, core)` on a valid row, `acc = prev` on an invalid
    row, a fixed seed on the first row, `next.prev = acc`, and the last `acc` is the public value.
-   Every valid row is absorbed in row order, so valid rows need not come first. (The spike's
-   seed was zero; the current seed is in `docs/hashing.md` section 7.)
+   Every valid row is absorbed in row order, so valid rows need not come first. The seed is in
+   `docs/hashing.md` section 7.
 3. **Keys and layout.** The circuits are K, link, join-for-link, and
    recursive join. Their keys are all distinct, and the recursive join key is a fixed point:
    building the recursive join over its own key gives the same pre-hash. Every aggregation key
@@ -2114,49 +2095,35 @@ expected key commitments.
    unary lifts. The stock `VerifierPvsAir` in addition requires all children of a node to
    carry the same recursion depth. That is OpenVM's choice, not a backend limit (decision 28); vlean's join key AIR drops it and saturates the depth (section 10.5).
 5. **`VerifierSubCircuit::new` accepts K's key**, padded to 56 AIRs as well. The exact criterion
-   (`crates/vlean-link/src/tests/recursion_keys.rs`): every per-bus height constraint is implied by the
+   (`crates/vlean-link/tests/link/tests/recursion_keys.rs`): every per-bus height constraint is implied by the
    interaction-count bound if, for every AIR and bus, the sum of `count_weight` over the AIR's
    interactions on that bus is at most the AIR's total number of interactions, and
    `max_interaction_count <= p`. One interaction of weight 2 alone in its AIR is refused. "Every
    `count_weight` is 0 or 1" is sufficient and is what vlean keeps. The sub-circuit also
    requires at most 256 child AIRs.
-6. **Budget of the aggregation layers.** The spike's link and join layers fit the leaf and
-   internal presets (at most 50 AIRs, 2,000 columns, 100 interactions and 1,000 constraints per
-   AIR, heights 2^21 and 2^19). The join-for-link layer is exactly at the internal preset's
-   height limit with two children (`FinalPolyQueryEvalAir` at 2^19), because it verifies
-   leaf-preset proofs. Its arity cannot grow under that preset; a wider join-for-link node needs
-   its own parameters from the soundness calculator. Columns grow by under 1% from a 9-AIR to a
-   100-AIR child.
-7. **Cost of one recursion node** (open question 3). On the CPU engine, toy nodes took about 10
-   to 30 s and 1.4 to 4 GB, nearly independent of the child's AIR count; the machine was
-   shared, so the times are upper bounds. The GPU engine and arity above two were not measured.
+6. **Budget of the aggregation layers.** The leaf and internal presets allow at most 50 AIRs,
+   2,000 columns, 100 interactions and 1,000 constraints per AIR, and heights 2^21 and 2^19.
+   The join-for-link layer is exactly at the internal preset's height limit with two children
+   (`FinalPolyQueryEvalAir` at 2^19), because it verifies leaf-preset proofs. A wider join-for-link
+   node needs its own parameters from the soundness calculator. Section 10.17 gives the production keys' budgets.
+7. **Cost of one recursion node** (open question 3). Nearly independent of the child's AIR
+   count on the CPU engine. Arity above two was not measured.
 8. **OpenVM's Merkle sub-AIRs** do not fit vlean. They compute an untagged node
    `compress(left, right)` (the tagged variant uses two permutations per node).
    `MerklePathSubAir` checks one path per AIR, of fixed length and fixed leaf position, and
    `MerkleTreeSubAir` builds one complete tree from consecutive rows. vlean needs many paths per
    AIR, of variable length, in a positionless tree of arbitrary shape, so it writes its own path
    AIR on the same Poseidon2 bus.
-9. **Toy parameters.** Every range check in the toy uses one 10-bit table. Section 11.7 gives
-   the production kernel's widths and tables.
 
 ### 10.4 Recursive verification of real Init proofs
 
-Real K proofs of single Init theorems verify recursively under a pass-through leaf layer and a
-two-child internal layer. The pass-through used 42 of 50 AIRs, 1,654 of 2,000 columns, at most
-78 interactions and 282 constraints per AIR, and peaked at 2^17 rows against the leaf bound of
-2^21. The two-child level fits with no headroom in stacked height: its final polynomial query
-AIR reached 2^19, the internal preset's stacked height.
-[Per-AIR heights and widths](docs/reports/recursion-fit-init.json) ·
-[measurements after decision 22](docs/reports/primitive-removal.json)
+Real K proofs verify recursively under a pass-through leaf layer and a two-child internal layer.
 
 The final-polynomial query height of a parent depends only on the child preset and the arity,
 not on the child's DAG or trace width. Two leaf-preset children give
 2 × (119 × 520 + 85 × 516 + 82 × 512) = 295,448 live rows, padded to 524,288 = 2^19.
 
-On single Init declarations, the largest K certificate proved had 700,826 rule rows and peaked
-at 7.65 GiB; certificates of 934,613 and 978,468 rule rows were killed at 14 GiB during K
-proving. Rule mix and per-AIR padding affect fit, so these are examples, not a row cutoff.
-[Per-unit K, pass-through and two-child census](docs/reports/link-fit-init.json)
+The memory budget in section 10.15 depends on rule mix and per-AIR padding.
 
 ### 10.5 Link and join: keys, public values and checks
 
@@ -2174,9 +2141,8 @@ serialization and transcript. These are stack commitments, never vlean object ha
 expected pairs are generated from trusted circuit definitions at the pinned toolchain and
 presets: K with its pinned Lean primitive constants (decision 22), L over K with the leaf engine,
 J0 over L and J over J0 with the internal engine. The native verifier holds these constants and
-the trusted VK of the proof's layer. Setting the right pair in the trace generator alone
-enforces nothing: each pair must be checked in a parent circuit and at the root. Current pins
-are in section 10.17.
+the trusted VK of the proof's layer. Both the parent circuit and the root must check each pair.
+The [production pins](crates/vlean-join/tests/join/tests/production_key_pins.json) record the expected values.
 
 **No depth counter (decision 74).** Proofs compose without any bound on the number of joins
 above a link: this is unbounded proof-carrying data. OpenVM's `recursion_depth` grows by one per
@@ -2567,7 +2533,7 @@ as specified there. A root cannot be L; L alone is accepted only in a standalone
 ### 10.8 Link measurements
 
 L's cached K constraint table occupies 168,161 rows, padded to 262,144,
-within the leaf height limit of 2^21. Section 10.17 gives the key-specific estimates.
+within the leaf height limit of 2^21. See section 10.17 for key generation.
 
 The planner supplies the link witness `vlean_prove::Boundary` alongside the K proof: the
 `before` root, the anchor digest and its path from the anchor to `before` (each level a sibling
@@ -3203,16 +3169,9 @@ build code run with the caller’s privileges.
 
 ### 10.11 Composition demonstrations
 
-Six strict demonstrations over the pinned `Init` export exercise each composition operation of
-section 7.5: a base publication from E, links of independent theorems closed by extending the
-base proof, binary Replace with one copy of the base in the manifest, a further extension, and a
-link against a stale duplicate root that reuses the validated K proof and certificate, whose
-duplicate base Rearrange removes. Attaching the closed stale-root proof and rearranging yields
-the same root as extending directly; a mixed before tree shows conditional composition on a
-single premise. The native verifier accepted every theorem opening, unconditional or conditional
-on its prescribed basis, and rejected a conditional proof under an unconditional policy, an incorrect expected
-root and an incorrect before tree
-([demonstrations and consumer checks](docs/reports/s1-demonstrations.json)).
+The [composition examples](docs/reports/s1-demonstrations.json) exercise section 7.5 on
+the pinned `Init` export. The native verifier rejects a
+conditional proof under an unconditional policy, a wrong expected root and a wrong before tree.
 
 A kernel key with the same frame but a 17-bit range table gives L and J0 proofs whose STARKs
 verify under the production keys, yet the native root check rejects them at the kernel pair,
@@ -3289,7 +3248,7 @@ The independent soundness review of the recursion layer stopped at K's two publi
 did not compare the verifier's export hashing with K, audit the stock GKR/LogUp internals or the
 native trace-height checks, or assess the binding of the accumulator node or questions 11 and 13.
 The stock verifier's internal correctness and the cryptographic and recursive extraction
-assumptions remain premises. Review records are in `docs/reports/reviews/`.
+assumptions remain premises. See `docs/reports/reviews/` at commit `0a94f8e85` for the reports.
 
 ### 10.14 Block openings in K
 
@@ -3392,30 +3351,12 @@ On the matched strict 3,450-unit prefix, reuse reduced the certificates from
 
 ### 10.17 Recursive keys and budgets
 
-K uses the production app(24) parameters. L uses the leaf preset and both joins use
-the internal preset. Each key must meet the VK-specific 100-bit floor (section 8.12 says where
-it is checked); WHIR is the limiting term for all four keys. The default app preset's 100-AIR inventory
-assumption is exceeded (section 8.12). Registered budgets:
-
-| Key | AIRs | Registered columns / interaction slots / scalar constraints | Constraint-DAG rows cached by the parent | VK-specific bits |
-|---|---:|---:|---:|---:|
-| K | 238 (before the nested port) | 25,146 / 9,841 / 12,446 | 148,520 | 100.089831 |
-| L | 47 of 50 | 1,994 of 2,000 / 638 / 2,655 | 25,524 | 100.011720 |
-| J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,460 | 100.107973 |
-| J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,426 | 100.107973 |
-
-K's figures above were measured before the nested certificate (`docs/rules.md` section 9.5)
-added 18 AIRs and 255 buses. With compact instantiation K has 256 AIRs (46 groups),
-420 buses and 30,538 columns. The app(24) calculator reports 100.089831 bits for this key.
-The table's DAG rows and VK-specific bits predate the port. Before the port K used 165 buses, and its largest
-individual width, interaction count and scalar constraint count were 791, 741 and 761. Every
-measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
-plus one cached, within 512 (its final query table is in section 10.9). The
-`judgment_boundary_production_key_pins` test in `vlean-join` checks all four
-cache/pre-hash pairs. Next to it, `embedded_keys_match_the_circuits` compares the
-verifying keys embedded in the verifier with the generated ones. With `VLEAN_BLESS` set, both
-tests record the generated values. The crate's `keys` example regenerates the pairs,
-per-AIR inventories and security terms.
+K uses the production app(24) parameters, L the leaf preset and both joins the
+internal preset. The limits apply to the generated keys (section 8.12).
+For current inventories and budgets, run
+`cargo run --release --locked -p vlean-join --example keys`.
+The [key tests](crates/vlean-join/tests/join/tests.rs) compare the generated keys
+with the embedded verifier keys and all four cache and pre-hash pairs with their pins.
 
 ### 10.18 Cutting an admission into judgment pieces
 
@@ -3489,16 +3430,8 @@ standard worker (250,000 rows, 10,240 MiB) all but 96 units fit one K proof whol
 605 inductive blocks, which K cannot cut; the 96 require judgment cuts (section 10.18)
 ([census](docs/reports/init-row-census/report.md)).
 
-**Machine RAM.** A plan-only run of the pinned Init export at `ed29927`, with
-`--rows 1000000 --memory-mib 28000`, covered all 58,547 units with none skipped or
-excluded in 57 min 18.71 s. Its planning scope peaked at 19.75 GiB and the work
-directory occupied 48.09 GiB. The plan had 370 logical batches, 397 physical K
-batches, and 8 units cut into 35 pieces. It generated no proofs. G8
-separately measured the recorder of unit 48690 (the largest Init unit by rows) at 16.53 GiB, under a
-22 GiB private limit. The verified publication of unit 4411 peaked at 7.20 GiB for K, 3.84 GiB
-for Link and 3.70 GiB for Join, and ten verified K pieces of 48690 at 7.32 GiB. A nominal 16 GB host
-(10.90 GiB after a 4 GiB reserve) cannot record or cut 48690; it would have to be recorded and
-cut on another host ([per-unit survey](docs/reports/judgment-split/g8/survey.md)).
+**Machine RAM.** In the [G8 measurements](docs/reports/judgment-split/g8/report.md),
+recording the largest Init unit by row count (48690) peaked at 16.53 GiB.
 
 **Full Init publication.** With an empty initial accumulator, the pinned Lean 4.36 export
 produced 626 contiguous logical batches covering all 58,547 units, with no assumptions,
@@ -3668,8 +3601,7 @@ exceptions of decision 103: literal universe congruence is checked early, closed
 reflection is tried in either orientation (and again on re-entry), an explicit string literal
 against `String.ofList` uses its catalogue rule before delta, and quotient eliminators use their
 saturated prefix and carry surplus arguments through `red-app`. Each successful step uses the
-existing catalogue and each speculative branch rolls back on failure. The audit of the
-comparison order is in `docs/reports/reviews/g7-dispositions.md`.
+existing catalogue and each speculative branch rolls back on failure.
 
 **Universe scopes.** Facts are declaration-local because their expressions mention universe
 parameters by index, and indices mean different things in different declarations. Rules that
@@ -3806,7 +3738,7 @@ K admits a nested block through the rules `np-…` of `docs/rules.md` section 9.
 follows the nested arm of the Lean admission rules
 (`fv/Spec/Rules/Families/NestedPublicRelaxedCertificate.lean`) case by case: one circuit rule per
 Lean derivation rule and per case of each con-leche function its premises use, except for the
-departures listed in `docs/rules.md` section 9.5, 865 rules in 18 families
+departures listed in `docs/rules.md` section 9.5
 (`docs/nested-public/contract.md` gives every bus and rule). The certificate states the block's public data, a witness (the
 walked constructor data and the generated recursor types and right-hand sides) and positive
 derivations of every premise; no premise is a verdict of a checker run. The recorder
@@ -3821,33 +3753,9 @@ rows refuse a constructor field with a block
 occurrence inside a container argument (`docs/rules.md` section 9.3), so the certificate is the
 only way a nested block is admitted.
 
-The port is checked against the Lean rule by inspection: it was inspected family by family (the
-review reports are not part of the repository), and `fv/verify.py` pins the family sources so
-that an edit forces a new inspection. Only `vlean-conleche`, a Rust mirror of the con-leche
-functions, is compared with the real con-leche and with the Lean definitions of the nested rule
-(`crates/vlean-conleche/tests/lean/Corpus.lean`, `Nested.lean`). Twelve of the eighteen family
-test suites (`crates/vlean-circuit/tests/kernel/tests/nested_public/np_*.rs`) compare the circuit
-rules with that mirror; the `view`, `infer`, `compare`, `select`, `apart` and `seal` suites have
-hand-built accepted and rejected rows, and those families meet the mirror's checker only through
-the blocks the recorder emits. No circuit rule is compared with Lean. All 48 nested blocks of
-the eight test inputs, including `OptRose`, are recorded, replay with nothing assumed and pass
-the constraint debugger. `Lean.Syntax` passes too. Kernel tests prove and verify `ApLevels`,
-`OptRose` and `Lean.Syntax`. The external run covers the 46 distinct safe nested blocks of Lean 4.36.0's
-`Init`, `Std` and `Lean` and Mathlib `v4.36.0`. All 46 are accepted by con-leche, recorded
-and replayed, and pass the constraint debugger, including `Lean.Meta.Grind.Arith.Cutsat.EqCnstr`.
-The ignored test
-`tests::nested::export_nested_blocks_full_path` reproduces the run. See `fv/README.md`
-for debugger coverage and proving limits.
-
-The recorded repository blocks reach 666 of the 865 rules. Nothing links the Lean rule text to
-the circuit rows mechanically. The circuit is stricter than the rule in five places (at most 99
-auxiliary recursors, naturals in the certificate's facts and packed codes below 2^28,
-level-comparison offsets below 2^20, positive equality by store id, which needs interned terms,
-recursor types and rule right-hand sides inside the block's axiom set); its per-rule requirement
-that a level list cover the instantiated declaration's universe parameters is implied by the
-Lean rule's other premises and refuses no certificate the rule accepts. For an `optParam` or `autoParam`
-field the comparison rule accepts a rigid type or a monomorphic type alias whose stored
-body is rigid. It does not follow arbitrary chains of aliases (`docs/rules.md` section 9.5).
+[Formal verification](fv/README.md) explains the gap between the Lean rule and its circuit
+implementation. The [rule catalogue](docs/rules.md#95-nested-blocks-the-public-certificate)
+lists the circuit's additional restrictions and the comparisons it supports.
 
 One shape is still admitted as an ordinary family although Lean's kernel treats it as nested.
 Lean's `elim_nested_inductive` finds container applications syntactically, so for
@@ -3895,11 +3803,8 @@ other bad declarations, other forgeries, and kernel checks not listed are untest
 
 `vlean plan` and `vlean prove` use the coverage library to record and replay admission units. A live-row cap bounds recording and can precede a smaller successful derivation.
 
-**Mathlib coverage.** The Mathlib native survey predates the name-admission restrictions in section 8.10 and the export erasure checks in hashing section 4.
-It accepted all 739,452 declarations with opaque theorems and zero theorem unfolds (`docs/reports/coverage-mathlib-native.json`). On
-Mathlib shard 0/50 at default caps the recorder replayed 12,765 of 14,783 declarations and the
-other 2,018 hit resource limits, with no uncovered step and no replay rejection
-(`docs/reports/quotient-string-run.json`). Init coverage is in section 10.19.
+The full Init export (section 10.19) and the [Mathlib export](examples/mathlib/)
+were both published from the empty tree.
 
 ### 11.12 Literal Nat reductions
 
@@ -3929,30 +3834,13 @@ digits; open question 6 remains open for large products
 
 ### 11.13 Recorder cost
 
-A diagnostic sample of capped Init and Mathlib units (`docs/reports/recorder-cost.json`) found
-that before reuse most rule rows were exact repeats of rows already in the certificate (mostly
-reductions, typing and spine rows), and most emission time went to repeated free-variable-bound
-and universe-scope traversals. Section 8.2 permits one provider for any number of identical
-ranked lookups, provided reuse returns the provider's actual rank. The recorder therefore keeps
-an operation cache for one kernel reconstruction hook, keyed by the ordered universe scope, arena
-handles and operation mode, whose entries are removed on rollback; the reduction shortcut
-requires a positive rank and a completed operation without a pending refusal. Section 10.16
-describes the separate certificate-wide index of completed conclusions. No negative cache was
-added: the port's equal-head failure cache was almost never hit. On the paired sample these
-changes cut rule rows by 68.6% and instrumented emission time by 78.8%.
+The operation cache lasts one reconstruction hook. It keys entries by the ordered
+universe scope, arena handles and operation mode, and removes entries on rollback.
+A cached reduction needs a positive rank and a completed operation without a pending
+refusal. Section 10.16 describes reuse across the entire certificate.
 
-Two measurements bear on rule design. A transitivity rule would save little: few distinct
-equality pairs had an earlier two-edge path through an intermediate expression when first
-emitted (1.34% in the final sample, before charging for midpoint typing or symmetry), so
-decision 16 stays in effect. About 23% of distinct rows in that sample were closed-subterm
-`inst-skip` providers. The compact rules in section 3.4 of `docs/rules.md` allow one
-such child per application or binder domain. The substitution array is checked
-at leaves. Parent and result constructor openings fix their child ids, with
-strict descent enforced by the expression store, so the closedness check is
-inherited along a finite path with a common array id. The term admission proof
-handles these cases directly in `Inst` (`fv/Spec/Rules/Substitution.lean`).
-The opt-in `recorder-metrics` feature reproduces
-these profiles (`docs/reports/recorder-profile.md`).
+See the [recorder profile](docs/reports/recorder-profile.md) for measurements and
+the `recorder-metrics` command.
 
 ### 11.14 Quotients, strings and intake widths
 
@@ -4118,27 +4006,24 @@ interpreted declaration-only assumption tree.
 
 ## 13. Open questions and risks
 
-1. **Cost of boundary hashing.** Every batch re-hashes the types of the constants it imports. If
+- **1. Cost of boundary hashing.** Every batch re-hashes the types of the constants it imports. If
    this dominates, options are larger batches or the serialised-stream hash of 6.2.
-2. **Rows per batch and number of batches for Mathlib.** Unknown, as are Mathlib's fraction of
-   oversized units and its peak recorder RAM.
-3. **Recursion cost.** Measured on the CPU engine (section 10.3, item 7). Open: the cost on the
-   GPU engine and with arity above two (join-for-link is at the internal preset's height limit
-   with two children).
-4. **Equality caching.** The kernel's union-find cache concludes equalities by transitivity. If
+- **3. Recursion cost.** Arity above two remains unmeasured. Join-for-link reaches the
+   internal preset's height limit with two children (section 10.3, items 6 and 7).
+- **4. Equality caching.** The kernel's union-find cache concludes equalities by transitivity. If
    the absence of a transitivity rule makes certificates much larger, a restricted rule needs
    design. Resource-capped cases do not establish whether transitivity would reduce their size.
-5. **Identifier order versus a depth attribute** for acyclicity of the expression store. The
+- **5. Identifier order versus a depth attribute** for acyclicity of the expression store. The
    current scheme (section 8.4) orders identifiers. A depth attribute would allow identifiers that
    are plain row indices and compare a smaller value, at the price of a cap on term depth.
-6. **Very large Nat literals.** Lean allows numerals up to 128 MB. Schoolbook multiplication is
+- **6. Very large Nat literals.** Lean allows numerals up to 128 MB. Schoolbook multiplication is
    quadratic in rows. A size cap or a better certificate may be needed. Relatedly, the reference
    checker's String replay (`vlean-refcheck/src/ranked/string.rs`) finds each scalar with
    `chars().nth(i)`, quadratic in the literal length; the longest literal of the pinned Init
    export has 230 scalars.
-7. **Canonicity of derived data.** Section 8.9 requires soundness for any prover but canonicity
+- **7. Canonicity of derived data.** Section 8.9 requires soundness for any prover but canonicity
     only for an honest one. Whether stricter determinism is worth negative facts is undecided.
-8. **Kernel keys and Lean toolchains.** Deferred by the user (decision 82): every entry of a
+- **8. Kernel keys and Lean toolchains.** Deferred by the user (decision 82): every entry of a
     tree is assumed to be checked by the same kernel key.
     - The proof system has no notion of toolchain. The kernel key is fixed by the rule
       catalogue, the hashing specification and the primitive addresses pinned in K's
@@ -4160,10 +4045,10 @@ interpreted declaration-only assumption tree.
       entry, propagated like axiom sets, needed only if a verifier must distrust one kernel
       version for some theorems of a tree and not others. (B) was recommended, to be designed
       when a second kernel key first exists, with no change to the leaf.
-10. **Adversarial coverage of inductive admission.** The forgeries that section 11.10 lists as
+- **10. Adversarial coverage of inductive admission.** The forgeries that section 11.10 lists as
     not built remain open. K and the reference checker reject certificates whose interface
     commitment claims different counts or a different K flag from the derived recursor.
-11. **Binding of structured Poseidon2 openings.** vlean uses feed-forward
+- **11. Binding of structured Poseidon2 openings.** vlean uses feed-forward
     compression and absorbs every header from a common fixed state. This
     removes the dependence of the generic margin on how many metadata fields
     fit in a header. Equal digests for distinct encodings require a compression
@@ -4176,37 +4061,37 @@ interpreted declaration-only assumption tree.
     were chosen for 128-bit security, and binding remains the assumption of
     section 7.4. A recursor import can keep its type opaque when the kernel
     only consumes its metadata and rules.
-12. **Open points of the accumulator of section 7.**
+- **12. Open points of the accumulator of section 7.**
     - The drafting choices of row 73 and of the circuit-layout, test, planning and publication
       choices that the user has not accepted; the user wants to revisit them (decision 85).
     - Whether one join may combine Rearrange and Replace.
-13. **Knowledge soundness of unbounded recursive composition.** Justify layer 1 of section
+- **13. Knowledge soundness of unbounded recursive composition.** Justify layer 1 of section
     5.3 for the pinned STARK and recursion verifier, including efficient extraction of the
     whole proof tree and witnesses and the accumulated knowledge error. Reusing the same
     proof at both child positions can double the fully expanded tree in one join. The
     bound must cover extraction with shared references as in sections 5.3 and 7.4. A per-proof
     soundness estimate alone does not establish this assumption for decision 74.
-15. **Binder and beta witness granularity.** The native kernel can instantiate a
+- **15. Binder and beta witness granularity.** The native kernel can instantiate a
     whole telescope together. The current catalogue checks a substitution and
     a typing or reduction at each binder; for unit 22756, 119,677 of 204,256
     rows are inst-app alone. A proposal for multi-binder instantiation or
     multi-argument beta should quantify the gain on long telescopes, specify
     the simultaneous substitution judgment and justify its relation to the
     existing rules before requesting a key change.
-16. **Recorder comparison-order exceptions.** Should the recorder reproduce
+- **16. Recorder comparison-order exceptions.** Should the recorder reproduce
     native ordering even when a shorter checked witness or the one-sided
     reduction rule changes its route? Decision 103 lists the current
     exceptions (section 11.3); they preserve the catalogue, acceptance and
     keys. Owner confirmation of the long-term preference remains open.
-17. **Product-step maxima.** The first comparison can receive a digit count plus
+- **17. Product-step maxima.** The first comparison can receive a digit count plus
     one equal to 2^28, and its result feeds the second. The equivalence in §8.4
     also holds at this boundary. Does saving four columns and three interactions per call
     justify a key change on this cold rule?
-18. **Further rule fusion.** Fusing `red-app`
+- **18. Further rule fusion.** Fusing `red-app`
     with the first premise of `red-trans` saves under 1%. Folding a fresh
     expression's store row into the creating `inst` row saves up to about 7%
     of interactions and requires a new store-ID discipline to preserve uniqueness.
-19. **K memory prediction.** The policy in section 10.15 separates the
+- **19. K memory prediction.** The policy in section 10.15 separates the
     deterministic padded-cell cutoff from runtime admission. Unit 3949 fits in
     10 GiB at 88.1 million cells, above the plan's 80.0 million cutoff. How much
     of the variation in actual peak memory follows the prover's stack shape and
@@ -4214,9 +4099,8 @@ interpreted declaration-only assumption tree.
 
 ## Appendix A. Decision log
 
-Row numbers are stable; removed rows (superseded, process, or evident from the code) leave
-gaps. Rows marked "User" are the owner's decisions: do not reopen them without asking. The
-others are drafting choices and can be revisited without that care.
+Row numbers stay stable when decisions are removed. Consult the owner before changing
+any decision marked “User”.
 
 | # | Decision | Chosen, and why | By |
 |---|---|---|---|
@@ -4493,7 +4377,5 @@ Each item is open on purpose. Do not fill these in by assumption elsewhere.
 | Confirmation of the nested block encoding (`docs/hashing.md` section 8, Appendix A rows 38 and 52) | left open by the user, assumed meanwhile (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | Bit widths of identifiers, ranks, fv-levels, and universe-parameter indices | fixed at 28 bits for the production key (section 11.7), open for future profiles; circuit paths have 0 to 256 levels (section 7.1) |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 13, question 8) |
-| Library batch budgets and padded-cell planning beyond `Init` | open (section 13, question 2) |
 | Cryptographic assessments | section 13, questions 11 and 13 |
 | DSL syntax | open (decision 11) |
-| Licence, CI, and repository conventions | the user |

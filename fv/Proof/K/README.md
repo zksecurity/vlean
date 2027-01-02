@@ -101,11 +101,8 @@ therefore derives the semantic kind and eliminator flag only when the
 slot already has a type in that context. The same issue arises for
 nonzero primitive classes in [AIR 234](Judgment/Grouped/Primitive.lean).
 
-The [routing inventory](JudgmentRouting/Inventory.lean) has 102 provider
-registers across these four buses. This is a count of registers. A rule
-can have several registers, and many rules use other buses. The schema
-has 337 [main rules](../../../docs/rule-fields.json) and 865
-[nested public certificate rules](../../../docs/nested-public/).
+The [routing inventory](JudgmentRouting/Inventory.lean) counts provider registers.
+A rule may have several registers or use other buses.
 The [certificate proof](Nested/Formation/Certificate.lean) combines the
 nested rule proofs. It starts at a single `NpCertified` request, recovers
 the ordered tables and checks the ten groups of premises at one header.

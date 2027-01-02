@@ -1,8 +1,11 @@
 # G8 machine RAM for Init with split kernel proofs
 
+For the original planner, measurement scripts and reproduction commands, see
+`docs/reports/judgment-split/g8/reproduce.md` at commit `2aa3c745a`.
+
 **32 GB is a reasonable single-machine configuration.** The complete surrogate recorder, including its loader, peaked at **16.53 GiB**. A machine in the 30–32 GB range can record that unit and then reuse its RAM for split proof workers. A 16 GB host can prove prepared pieces. Its 10.90 GiB allowance after the OS reserve is below both the 48690 recorder peak and the cutter’s 12.17 GiB peak RSS. A 64 GB host provides more room for concurrent workers.
 
-| Machine RAM | Expected coverage with current recording and cutting | One-worker K budget used for whole-unit counts | Units whole | Units needing cuts | Concurrent 10 GiB proof slots by RAM |
+| Machine RAM | Expected coverage with the G8 recorder and cutter | One-worker K budget used for whole-unit counts | Units whole | Units needing cuts | Concurrent 10 GiB proof slots by RAM |
 |---|---|---:|---:|---:|---:|
 | 16 GB | Record 48690 (16.53 GiB) and cut it (12.17 GiB RSS) on another host | 10 GiB | 58,451 | 96 | 1 |
 | 30 GB, current machine class | All units expected, serial recording and proving | 23 GiB | 58,453 | 94 | 2 |
@@ -72,33 +75,6 @@ The 105 surrogate pieces contain **9,083,568 rule rows and 4,507,170,540 padded 
 
 Independent verification replayed all 105 pieces and checked their dependencies. Each piece derives its exports from its imports. Every judgment import matches an earlier export on address, information and axioms. Only the last piece exports a declaration, and it matches the importer. Together these checks establish a derivation of the theorem from the 217 declaration imports under the reference checker. The plan carries no piece-to-source row map, so row-by-row coverage of the original derivation was outside that check.
 
-All 105 K layouts were generated and measured. AIR constraint acceptance remains open for the 95 pieces without K proofs. A composed proof would also require Link to authenticate each piece’s 0–191 judgment imports and 211–217 declaration imports against its accumulated root, including rank-zero imports and multi-export prefix leaves. Join and Rearrange must discard all 3,775 temporary judgments, and the native verifier must accept the transition. Strict publication from the empty root would additionally require discharge of the declaration imports. [Independent verification, section B](../../reviews/g8-independent-verification.md#b-cut-plans).
+All 105 K layouts were generated and measured. AIR constraint acceptance remains open for the 95 pieces without K proofs. A composed proof would also require Link to authenticate each piece’s 0–191 judgment imports and 211–217 declaration imports against its accumulated root, including rank-zero imports and multi-export prefix leaves. Join and Rearrange must discard all 3,775 temporary judgments, and the native verifier must accept the transition. Strict publication from the empty root would additionally require discharge of the declaration imports.
 
 *Lower-bound note.* Under `1700 + ceil(112 × padded_cells / 1048576)` MiB, the recorded mandatory cones establish K floors of 3,781 MiB for 4411 and 3,453 MiB for 48690. The proved 4411 plan prices at 9,370 MiB and the replayed 48690 plan at 9,458 MiB. Searches at 6 and 8 GiB for 4411 accepted 46 pieces before their chosen 62,837,896-cell subpiece exceeded the cap at 8,412 MiB. This is a search limitation. [Array cones](4411-floor.json), [surrogate cones](48690-floor.json), [trial records](4411-lower-budget-trials.json).
-
-### Independent estimate of proving time
-
-**The independent verifier estimates 22–35 hours for Init on one 64 GB, 16-core host, with a central estimate of 30 hours and roughly 700–800 K proofs.** The model runs one proof at a time and allows about 2–3 hours for recording and cut searches. The full Init and Mathlib totals are extrapolations. [Independent verification, section H](../../reviews/g8-independent-verification.md#h-coordinators-extrapolations).
-
-| Work on one host | Assumed packing or cut | Estimated time |
-|---|---|---:|
-| 58,451 ordinary Init units | Pack 153.6 billion singleton padded cells into 63–107 billion cells across 123–261 batches | 7–16 h |
-| 96 oversized Init theorems | Keep 10 GiB cuts, yielding an estimated 528–540 K pieces and about 28.2 billion padded cells | 12.6–16.5 h |
-| All Init, larger-cut scenario | Re-cut those 96 for a 55 GiB K worker, assuming 60–100 pieces and 3–5 h for the oversized group | 12–23 h total |
-| Mathlib with ordinary cuts | Scale the Init forecast by the observed ratio of kernel-port time | 750–1,250 proof-hours |
-
-The verifier models a 16-thread K worker at **20 s + 0.28–0.31 s per million padded cells**, including replay, trace generation and proving. Calibration reached stacked width 8 (about 134 million cells of capacity). The measured 16-thread 48690 workers took 36.6–38.5 s for pieces of roughly 60–71 million cells. For composition, 4411’s eight-thread Join workers took 851 s across 21 K leaves, or 40.5 s per leaf. The verifier assumes 22–33 s for Link and 27–40 s for the Join share at 16 threads, giving about **70–95 s fixed per batch** including K. G8 counted 519 pieces in 91 replayed plans. The verifier’s 528–540 and G8’s occupancy-based 534–540 are projections for all 96 units. The 55 GiB re-cut scenario is unmeasured. [K phase measurements](k-fixed-cost.md), [4411 worker ledger](4411.json), [48690 worker ledger](48690-stopped.json).
-
-The verifier ranks four assumptions by impact. First is the unmeasured packed-cell fraction of 41–70%, with the 64 GB model filling 80–100% of a roughly 511-million-cell batch. Second is the K, Link and Join overhead repeated for about 530 oversized pieces. Third is K cost beyond measured width 8, since a full modeled batch is almost four times the largest timed K. Fourth is the cost of Link and Join at 16 threads and of Link with about 3,000 imports. [Independent verification, section H3](../../reviews/g8-independent-verification.md#h-coordinators-extrapolations).
-
-For comparison, the verifier estimates **51–57 s of native kernel time for Init** from median rates on 48 large units matched to the census. Per-call costs on small declarations could raise that estimate. The recorded Mathlib kernel-port time was 3,685.4 s versus 104.1 s for Init, about **35×**. Four Mathlib units hit the 1 GiB private-memory limit, making the ratio a lower bound on port time. Using it as a multiplier for proof-hours assumes similar proof work per port second. Mathlib’s oversized fraction and peak recorder RAM remain unknown. [Independent verification, sections H1–H3](../../reviews/g8-independent-verification.md#h-coordinators-extrapolations).
-
-### Retained working files
-
-G8 scratch data is under `target/g8/`. The two final 4411 proofs, their manifests, openings, policies and verification records are archived beside this report. The full 48690 witness is in `48690-recorded/`, and its 105 piece witnesses and ten completed K artifacts are in `48690-split/`, both relative to `target/g8/`. Preserve those two directories to reuse the surrogate recording and pieces directly.
-
-After archiving any desired witnesses, the coordinator can reclaim the G8 builds, diagnostic source copy, two key-comparison builds, uncompressed 4411 certificate, trial runs, successful 4411 workers, dependency-extension directories, 48690 scan, and both survey directories. They are reproducible scratch. The original interrupted dependency prune and survey logs were retained under `4411-closure/` and `survey/`. Their completed reruns used `4411-closure-resumed/` and `survey-resumed/`. [Reproduction commands](reproduce.md).
-
-### Closing checks
-
-The non-proving planner suite passed 23 tests, with zero failures. Three tests that create production proofs were excluded at the owner's request. The G7 key generator was run against 5bcd48f and 25b7bd83. All eight serialized K, Link, first-layer Join and recursive Join PK/VK files compared byte-for-byte equal. The independent verifier subsequently reproduced the eight key hashes and the planner results at the reviewed state, `07ea7b7`. They checked the later diff for changes to key-generating code. The byte comparison above used `25b7bd83`. [Test ledger](closing.json), [key bytes and hashes](keys.json), [native and replay audits](audit.json), [verification dispositions](../../reviews/g8-verification-dispositions.md).

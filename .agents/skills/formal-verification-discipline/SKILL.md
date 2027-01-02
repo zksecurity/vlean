@@ -10,7 +10,7 @@ We prove properties of this codebase in Lean. A proof is worth exactly what its 
 - **Trusted**: everything that determines *what is claimed*. Definitions, models, theorem statements, comparator configurations, and whatever ties them to the real code (exporters, generated files, fixtures, pins, the CI checks). A mistake here makes a green check meaningless, and no tool catches it. Keep it minimal, readable and unambiguous.
 - **Untrusted**: proofs and lemmas. The kernel checks them, so nobody has to read them. Any tactic, automation, dependency or style is fine.
 
-A property is **verified** when `lake comparator` accepts the untrusted solution against the trusted challenge. Nothing else counts: `lake build` also passes with a `sorry`, or with a solution that proves a different statement. The comparator is the highest level of assurance and runs locally: at least once before a statement is reported as verified, and whenever the trusted text changes. CI and day-to-day work run the verify script's quick mode, which builds the proofs and checks their axioms but not that they prove the challenge's statements. Report each result with the level it was checked at.
+Report a property as **verified** only after `lake comparator` accepts its solution against the trusted challenge. Run it locally whenever trusted text changes. Report the level you checked. CI runs `fv/verify.py --quick`, which compares elaborated theorem statements and checks axioms but skips isolated definition comparison and kernel replay.
 
 ## Layout
 
@@ -18,13 +18,13 @@ A property is **verified** when `lake comparator` accepts the untrusted solution
 fv/                               one Lake project; lean-toolchain and lake-manifest.json committed
   Spec/<Property>/*.lean          trusted    definitions and models
   Spec/<Property>/Challenge.lean  trusted    the theorem statements, each closed by `sorry`
-  Proof/<Property>/*.lean         untrusted  lemmas and proofs
+  Proof/<Property>/*.lean         untrusted  lemmas and proofs, except the trusted inputs below
   Proof/<Property>/Solution.lean  untrusted  the same theorems under the same names, proved
   challenges/<property>.json      trusted    comparator configuration
-  verify.py                       trusted    runs every check in this document; CI runs its quick mode
+  verify.py                       trusted    checks the links and challenges
 ```
 
-`Spec` and `Proof` are separate `lean_lib`s on the toolchain the rest of the repository uses.
+The end-to-end challenge also trusts the reference and its inputs under `Proof/`. See `e2e_files` in `fv/verify.py` and the trusted boundary in `fv/README.md`.
 
 - `Spec` never imports `Proof`. The import closure of a challenge is the trusted part, so one such import silently makes proofs trusted.
 - `Solution.lean` imports the `Spec` definitions and restates each theorem. It cannot import `Challenge.lean` (the names would clash) and must not copy or redefine a `Spec` definition.
@@ -93,17 +93,11 @@ A code change that turns the formal check red is the system working. Repair in t
 
 Never weaken the claim to get to green: adding a hypothesis, narrowing a model, permitting an axiom, dropping a theorem from `theorem_names`, loosening a link check, or refreshing a pin without re-inspecting. If step 3 looks necessary, stop and ask the user first.
 
-Commit trusted and untrusted changes separately, and list every trusted change with its reason in the pull request description. Reviewers read those and skip the proofs.
+Commit trusted and untrusted changes separately, and list every trusted change with its reason in the pull request description.
 
 ## The verify script
 
-The single entry point, for CI and for people. One file in one language: a shell script while it only chains commands, a script in another language (here `fv/verify.py`) once it needs real logic. No shell wrapper around an embedded program.
-
-1. Fail if any file under `Spec/` imports a `Proof` module.
-2. Run `lake comparator --config` on every file in `challenges/`.
-3. Run the link checks, unless the Rust test suite in CI already runs them.
-
-By default the script runs all of this. Its quick mode, for CI and development, replaces step 2 by building `Spec` and `Proof` and checking that every theorem the challenges name has a proof in the solution that depends only on the permitted axioms.
+Keep `fv/verify.py` as a single Python entry point without a shell wrapper. Check the trusted import closure and all links unless the Rust suite already checks them. Run every challenge through `lake comparator` by default. See [the verification modes](../../../fv/README.md#checks).
 
 To run the comparator on GitHub's Ubuntu runners, install `bubblewrap`; if `bwrap` cannot create a user namespace, run `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` first.
 

@@ -1,9 +1,5 @@
 # Nested public certificate: `select` rules
 
-Rule inventory of the `select` family, in the format of `docs/rules.md` section 14.1. The schema
-of each rule is in `select.json` next to this file; `crates/vlean-cert/tests/schema.rs` checks
-that the two agree.
-
 | Rule | Required base fields by type | Conclusion | Ranked premises in index order |
 |---|---|---|---|
 | `np-select-row` | E: `ty`; L: `sort`; EA: `block, ds`; LA: `lvls`; C: `ctor`; N: `first, is_prop, k, large, n_aux, n_cls, n_minors, n_p, n_recs, n_rules_tot, n_slots, n_tbls, nu, q, rec_prefix, recursive` | `NpRow(block,first,ctor,lvls,ds,ty)` | — |
