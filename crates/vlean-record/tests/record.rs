@@ -52,7 +52,11 @@ fn standalone_recordings_use_the_same_graph() -> Result<()> {
             Registry::open(&original, 1 << 24)?.checksum()
         );
         let bytes = fs::read(&path)?;
-        assert!(bytes.ends_with(&fs::read(&original)?));
+        let mut expected = b"VLEANEX1".to_vec();
+        expected.extend((INPUT.len() as u64).to_le_bytes());
+        expected.extend(INPUT);
+        expected.extend(fs::read(&original)?);
+        assert_eq!(bytes, expected);
         assert!(!command()?.status.success());
         assert_eq!(fs::read(&path)?, bytes);
     }

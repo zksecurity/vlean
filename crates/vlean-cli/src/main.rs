@@ -25,10 +25,10 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
-    /// Prove the new declarations in a Lean kernel export.
+    /// Prove the new declarations in a recorded graph or Lean export.
     ///
     /// Exit 0 on publication, 1 on refusal or failure, 2 for bad invocation or an unavailable input.
-    #[command(after_help = "Example: vlean prove PhaseA.ndjson -o phase.vlean")]
+    #[command(after_help = "Example: vlean prove PhaseA.vreg -o phase.vlean")]
     Prove {
         #[command(flatten)]
         planning: Planning,
@@ -42,7 +42,7 @@ enum Command {
     /// Preview coverage, exclusions and proof batches.
     ///
     /// Exit 0 for a completed report, 1 on failure, 2 for bad invocation or an unavailable input.
-    #[command(after_help = "Example: vlean plan PhaseA.ndjson")]
+    #[command(after_help = "Example: vlean plan PhaseA.vreg")]
     Plan(Planning),
     /// Inspect the paths, roots, sizes and declaration names of an accumulator tree.
     ///
@@ -190,10 +190,10 @@ For Init, run these commands from the VLean repository root.
 }
 #[derive(clap::Args)]
 struct Planning {
-    /// Lean kernel export to inventory.
-    #[arg(value_name = "EXPORT")]
-    export: PathBuf,
-    /// Pack and assemble proofs from a derivation graph recorded from this exact export.
+    /// Standalone graph from vlean-record --standalone, or Lean NDJSON export to record first.
+    #[arg(value_name = "INPUT")]
+    input: PathBuf,
+    /// With an NDJSON input, reuse a graph recorded from that exact export.
     #[arg(long, value_name = "FILE.vreg")]
     registry: Option<PathBuf>,
     /// Trusted initial publication or declaration list (default empty).
@@ -211,13 +211,13 @@ struct Planning {
     /// Estimated memory of one K proof in MiB. Planning and the check before each K proof use it. It does not limit the process.
     #[arg(long,default_value_t=10240,value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
     memory_mib: u64,
-    /// Locked directory created beside the export by default (EXPORT.work). A clean plan pins its target root in after.vlist.
+    /// Locked directory created beside the input by default (INPUT.work). A clean plan pins its target root in after.vlist.
     #[arg(long, value_name = "DIR")]
     work_dir: Option<PathBuf>,
 }
 impl Planning {
     fn inputs(&self) -> impl Iterator<Item = &PathBuf> + Clone {
-        std::iter::once(&self.export)
+        std::iter::once(&self.input)
             .chain(&self.registry)
             .chain(&self.initial)
             .chain(&self.base)
@@ -547,7 +547,7 @@ fn written(doc: wire::Document, output: &Path, json: bool) -> Result<()> {
 
 fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> Result<()> {
     let work = p.work_dir.unwrap_or_else(|| {
-        let mut path = p.export.as_os_str().to_owned();
+        let mut path = p.input.as_os_str().to_owned();
         path.push(".work");
         path.into()
     });
@@ -558,7 +558,7 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
     budget.validate().wrap_err(vlean_cli::StartupError)?;
     let (plan, accepted, timings) =
         vlean_plan::workflow::run_timed(vlean_plan::workflow::Request {
-            input: &p.export,
+            input: &p.input,
             registry: p.registry.as_deref(),
             initial: p.initial.as_deref(),
             bases: &p.base,

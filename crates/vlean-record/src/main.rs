@@ -84,6 +84,11 @@ fn main() -> Result<()> {
             recorder.export_selected(path, &units, workers, partition_size, index_bytes)?
         }
         None if standalone => {
+            ensure!(
+                !path.try_exists()?,
+                "output already exists: {}",
+                path.display()
+            );
             let dir = path.with_extension(format!("recording-{}", std::process::id()));
             fs::create_dir(&dir)?;
             let raw = dir.join("graph.vreg");
@@ -94,8 +99,10 @@ fn main() -> Result<()> {
                 Ok(stats)
             })();
             let _ = fs::remove_file(raw);
-            fs::remove_dir(dir)?;
-            result?
+            let cleanup = fs::remove_dir(dir);
+            let stats = result?;
+            cleanup?;
+            stats
         }
         None => recorder.export_partitioned(path, workers, partition_size, index_bytes)?,
     };

@@ -1,4 +1,4 @@
-//! Locked, content-bound planning and publication from a Lean export.
+//! Locked, content-bound planning and publication from a recording or Lean export.
 pub use crate::progress::RunTimings;
 use crate::{
     pipeline::{self, StoredPlan},
@@ -119,7 +119,7 @@ pub(crate) fn recorded_graph(run: &Path) -> Result<Option<(PathBuf, [u8; 32])>> 
 }
 
 struct ExportInput {
-    file: fs::File,
+    file: io::Take<fs::File>,
     hash: Sha256,
 }
 
@@ -282,6 +282,7 @@ fn report_parts<'a>(
     }
 }
 pub struct Request<'a> {
+    /// A standalone recording or a Lean export to record first.
     pub input: &'a Path,
     pub initial: Option<&'a Path>,
     pub bases: &'a [PathBuf],
@@ -375,8 +376,23 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             Record::Empty {},
         ])?,
     };
+    let (file, standalone) = vlean_dag::export_reader(wire::open_input(input)?)?;
+    let registry = if standalone {
+        ensure!(
+            registry.is_none(),
+            "a standalone recording already contains a registry"
+        );
+        // Check the graph even when a cached plan needs no certificates rebuilt.
+        let graph = vlean_dag::Library::open(input, 1 << 30)?;
+        Some(RegistryBinding {
+            path: input.canonicalize()?,
+            sha256: graph.checksum(),
+        })
+    } else {
+        registry.map(RegistryBinding::new).transpose()?
+    };
     let mut source = ExportInput {
-        file: wire::open_input(input)?,
+        file,
         hash: Sha256::new(),
     };
     let export = Export::read(BufReader::new(&mut source))
@@ -394,7 +410,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         rows: budget.rows,
         memory_mib: budget.memory_mib,
         record_rows,
-        registry: registry.map(RegistryBinding::new).transpose()?,
+        registry,
     };
     let after = work.join("after.vlist");
     let pinned = output.is_some() && after.try_exists()?;
@@ -434,7 +450,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         }
     }
     // The same registry can have moved.
-    if !same || registry.is_some() {
+    if !same || binding.registry.is_some() {
         write(&binding_path, &binding)?;
     }
     if !same
@@ -448,7 +464,8 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     let snapshot = work.join("export.ndjson");
     if checksum(&snapshot).ok().as_ref() != Some(&binding.export) {
         pipeline::publish(&snapshot, |w| {
-            io::copy(&mut wire::open_input(input)?, w)?;
+            let (mut bytes, _) = vlean_dag::export_reader(source.file.into_inner())?;
+            io::copy(&mut bytes, w)?;
             Ok(())
         })?;
         ensure!(

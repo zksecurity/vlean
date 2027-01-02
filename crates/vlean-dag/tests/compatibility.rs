@@ -28,7 +28,10 @@ fn standalone_recording_binds_the_original_export() -> eyre::Result<()> {
         let mut bad = bytes.clone();
         bad[i] ^= 1;
         fs::write(&path, bad)?;
-        assert!(Library::open(&path, 1 << 20).is_err());
+        let error = Library::open(&path, 1 << 20).err().unwrap();
+        if i == 16 {
+            assert!(error.to_string().contains("another export"), "{error}");
+        }
     }
     for n in [8, 15, 16, input.len(), bytes.len() - 1] {
         fs::write(&path, &bytes[..n])?;

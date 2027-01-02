@@ -1098,6 +1098,59 @@ fn damaged_job_files_require_refreshing_the_pinned_plan() -> Result<()> {
 }
 
 #[test]
+fn plan_from_one_recording() -> Result<()> {
+    support::in_scratch(|dir| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let input = root.join("tests/lean/PhaseA.ndjson");
+        let raw = root.join("crates/vlean-dag/tests/data/PhaseA-3.vreg");
+        let recording = dir.join("phase.vreg");
+        let export = fs::read(&input)?;
+        vlean_dag::write_standalone(&recording, &export, fs::File::open(&raw)?)?;
+        let plan = invoke(&dir, &["plan", "phase.vreg", "--json"], 0)?;
+        let paired = invoke(
+            &dir,
+            &[
+                "plan",
+                input.to_str().unwrap(),
+                "--registry",
+                raw.to_str().unwrap(),
+                "--work-dir",
+                "paired",
+                "--json",
+            ],
+            0,
+        )?;
+        assert_eq!(plan, paired);
+        for file in ["export.ndjson", "after.vlist"] {
+            assert_eq!(
+                fs::read(dir.join("phase.vreg.work").join(file))?,
+                fs::read(dir.join("paired").join(file))?
+            );
+        }
+        let (_, error) = invoke_output(&dir, &["plan", raw.to_str().unwrap()], 1)?;
+        assert!(error.contains("--standalone"), "{error}");
+        let (_, error) = invoke_output(
+            &dir,
+            &["plan", "phase.vreg", "--registry", raw.to_str().unwrap()],
+            1,
+        )?;
+        assert!(error.contains("already contains"), "{error}");
+        invoke(&dir, &["prove", "phase.vreg", "-o", "phase.vreg"], 2)?;
+
+        // Keep the footer and embedded export unchanged. A cached plan must
+        // still reject a damaged graph, before beginning any proof.
+        let mut bytes = fs::read(&recording)?;
+        let i = bytes.len() - 33;
+        bytes[i] ^= 1;
+        fs::write(&recording, bytes)?;
+        invoke(&dir, &["plan", "phase.vreg"], 1)?;
+        invoke(&dir, &["prove", "phase.vreg", "-o", "bad.vlean"], 1)?;
+        assert!(!dir.join("bad.vlean").exists());
+        Ok(())
+    })
+}
+
+#[test]
 fn plan_pins_the_requested_registry() -> Result<()> {
     support::in_scratch(|dir| {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

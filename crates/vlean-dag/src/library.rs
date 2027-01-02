@@ -26,25 +26,48 @@ const PREFIX: u64 = 16;
 
 /// Write the export and the unchanged single or partitioned graph to a new file.
 pub fn write_standalone(path: &Path, export: &[u8], mut graph: File) -> Result<()> {
+    graph.rewind()?;
     let mut output = crate::Writer::create(path)?;
-    output.write_all(STANDALONE)?;
-    output.write_all(&(export.len() as u64).to_le_bytes())?;
-    output.write_all(export)?;
-    io::copy(&mut graph, &mut output)?;
-    Ok(())
+    let result = (|| {
+        output.write_all(STANDALONE)?;
+        output.write_all(&(export.len() as u64).to_le_bytes())?;
+        output.write_all(export)?;
+        io::copy(&mut graph, &mut output)?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(path);
+    }
+    result
 }
 
-/// Return the source bytes of a standalone recording, or the whole file for a
-/// plain export. The caller must still check the graph against the export.
-pub fn export_reader(mut file: File) -> Result<(io::Take<File>, bool)> {
-    let len = file.metadata()?.len();
+fn magic(file: &File) -> Result<[u8; 8]> {
+    let metadata = file.metadata()?;
+    ensure!(metadata.is_file(), "expected a regular file");
     let mut magic = [0; 8];
-    if len >= 8 {
+    if metadata.len() >= 8 {
         file.read_exact_at(&mut magic, 0)?;
     }
-    if &magic != STANDALONE {
-        return Ok((file.take(len), false));
+    Ok(magic)
+}
+
+/// Read a plain export or just the export inside a standalone recording.
+/// The flag indicates that the caller should also open the graph.
+pub fn export_reader(mut file: File) -> Result<(io::Take<File>, bool)> {
+    match &magic(&file)? {
+        STANDALONE => Ok((embedded_export(file)?, true)),
+        MAGIC | PARTITIONED_MAGIC => eyre::bail!(
+            "this graph needs its original export. Pass EXPORT --registry GRAPH or record with --standalone"
+        ),
+        _ => {
+            file.rewind()?;
+            Ok((file.take(u64::MAX), false))
+        }
     }
+}
+
+fn embedded_export(mut file: File) -> Result<io::Take<File>> {
+    let len = file.metadata()?.len();
     let mut size = [0; 8];
     file.read_exact_at(&mut size, 8)?;
     let size = u64::from_le_bytes(size);
@@ -54,7 +77,7 @@ pub fn export_reader(mut file: File) -> Result<(io::Take<File>, bool)> {
         "truncated standalone recording"
     );
     file.seek(SeekFrom::Start(PREFIX))?;
-    Ok((file.take(size), true))
+    Ok(file.take(size))
 }
 
 /// Append one graph per consecutive range of admission units to an empty file.
@@ -109,10 +132,11 @@ impl Library {
     /// Verify the framing and all graph checksums. The directory budget is
     /// shared by all partitions, as is the open file descriptor.
     pub fn open(path: &Path, limit: u64) -> Result<Self> {
-        let (mut input, standalone) = export_reader(File::open(path)?)?;
-        if !standalone {
-            return Self::read(input.into_inner(), 0, limit);
+        let file = File::open(path)?;
+        if &magic(&file)? != STANDALONE {
+            return Self::read(file, 0, limit);
         }
+        let mut input = embedded_export(file)?;
         let size = input.limit();
         let mut digest = Sha256::new();
         ensure!(

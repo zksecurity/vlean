@@ -25,6 +25,7 @@ vlean-join = { path = "../vlean-join" }
 vlean-cert = { path = "../vlean-cert" }
 vlean-refcheck = { path = "../vlean-refcheck" }
 vlean-record = { path = "../vlean-record" }
+vlean-dag = { path = "../vlean-dag" }
 vlean-link = { path = "../vlean-link" }
 vlean-circuit = { path = "../vlean-circuit" }
 vlean-prove = { path = "../vlean-prove" }
