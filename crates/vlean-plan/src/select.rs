@@ -15,7 +15,7 @@ use vlean_trace::env::Declaration;
 
 mod batches;
 mod cut_jobs;
-mod graph;
+pub(crate) mod graph;
 mod packing;
 
 #[derive(Debug)]

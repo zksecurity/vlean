@@ -155,7 +155,7 @@ fn measured_certificate(job: &BatchJob, run: &Path, path: &Path) -> Result<Certi
     } else {
         certificates::read_ordinary(path, job.budget.rows, certificates::binding(run)?).inspect_err(
             |_| {
-                // Force re-recording even if the damaged data has a matching
+                // Force reassembly even if the damaged data has a matching
                 // byte checksum but cannot decode as the expected certificate.
                 let _ = certificates::remove_file(&path.with_extension("check"));
             },
@@ -474,7 +474,7 @@ fn join(run: &Path, id: &Id, i: usize) -> Result<bool> {
 }
 
 /// Make sure that the certificate of one batch of a saved plan is intact. Returns whether it had to
-/// be recorded again.
+/// be rebuilt.
 pub fn record_certificate(input: &Path, run: &Path, i: usize) -> Result<bool> {
     let _lock = lock_run(run)?;
     let plan = load(run)?;

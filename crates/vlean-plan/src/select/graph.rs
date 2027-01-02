@@ -15,10 +15,10 @@ use std::{
 use vlean_record::{members, registry::Unrecorded, Registry};
 
 /// Encoded bytes of the root directory.
-pub(super) const DIRECTORY_LIMIT: u64 = 1 << 30;
-const FILE: &str = "planner-graph.vreg";
-const INDEX: &str = "planner-graph.json";
-const PARTIAL: &str = "planner-graph.partial";
+pub(crate) const DIRECTORY_LIMIT: u64 = 1 << 30;
+pub(crate) const FILE: &str = "planner-graph.vreg";
+pub(crate) const INDEX: &str = "planner-graph.json";
+pub(crate) const PARTIAL: &str = "planner-graph.partial";
 
 pub(super) struct Graph {
     pub registry: Registry,

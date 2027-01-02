@@ -154,7 +154,7 @@ Components:
 | `vlean-export` | Parses lean4export records and validates their structure and references. | Yes, for verifier statement binding (section 5.4). |
 | `vlean-import` | Reads lean4export output; computes addresses, info digests and axiom sets with `vlean-hash`. | No. |
 | `vlean-dag` | Portable derivation graph format and table access. | No. |
-| `vlean-record` | Import, derivation recording, graph construction and per-unit decoding. | No. |
+| `vlean-record` | Import, derivation recording, graph construction and certificate assembly for both planners. | No. |
 | `vlean-plan` | Batch selection and ordering, roots, paths, manifest and scoped proving pipeline (section 7.8). | No. |
 | `vlean-cli` | The `vlean` binary, command dispatch and Lake challenge adapter. | Yes for consumer checks. |
 | `vlean-coverage` | Measures and replays admission units for the planner. | No. |
@@ -786,9 +786,9 @@ of these tables independently of the Rust certificate representation. The
 recorder does not choose K proofs, enforce their row budgets or decide which
 shared nodes will occur in several proofs.
 
-**Batch selection.** By default the planner proposes contiguous ranges in export order
-using the expression-node counts of admission units. Given a derivation registry of
-the same export, it also considers resizing those ranges and grouping units that
+**Batch selection.** The planner proposes contiguous ranges in export order
+using the expression-node counts of admission units. For a full selection without
+a recording cap it also considers resizing those ranges and grouping units that
 share derivation nodes. One greedy pass starts with providers. Another builds the groups
 in reverse, starting with consumers so that units using a common derivation can
 meet before their providers are placed. It then tries moving units between groups
@@ -797,7 +797,7 @@ planner estimates costs from unions of node IDs, sampling large graphs. A change
 rows and no more estimated batches. The order of the leaves and the final root can
 change. A unit that needs a provider from a later group is retried in export order.
 
-With a registry, the planner checks the input digest and ordered unit names.
+The planner checks the registry's input digest and ordered unit names.
 It packs and assembles each proposed certificate within one partition, coalescing objects by
 partition-local ID and slots by symbol. It assigns disjoint admission rank intervals
 and redirects ranked premises to their retained providers. An import supplied
@@ -805,12 +805,12 @@ within the group uses its admission rank. External imports keep rank zero.
 A shared step occurs once per certificate except where a structural row must
 be instantiated for a particular admission interval. Splitting across K proofs
 can repeat a step. The same lowering rebuilds a lost certificate from the pinned
-graph. Without a registry the planner records each candidate in export context.
+graph.
 
-Both paths replay the certificate to obtain the exact ordered imports and public
+The planner replays the certificate to obtain the exact ordered imports and public
 exports. It accepts a batch only if all external import cores occur in the initial tree
-or in earlier accepted batches. An over-budget batch is bisected unless the recorder
-can isolate a single dense unit in a streamed full export (section 7.8). Strict mode
+or in earlier accepted batches. It bisects an over-budget batch and tries to
+cut a remaining oversized declaration into pieces (section 7.8). Strict mode
 excludes a refused singleton together
 with dependents that require its missing cores. Assume mode collects the missing
 externally imported cores in a tree A of new assumptions. Its initial root is A on
@@ -821,9 +821,9 @@ one accepted ordinary batch at or below 65% of the rule-row budget for a refill.
 Refill is disabled with `--first`, `--name` or a row budget below 4,096.
 It makes the exports available immediately but does not publish the descriptor.
 If the next ordinary batch fits alongside it according to their recorded costs,
-the planner records their union once. It publishes the merged batch only after
+the planner assembles their union from the graph. It publishes the merged batch only after
 checking its boundaries, actual row count and K shape. Otherwise the two
-recordings keep their boundaries. A refill does not combine two compact batches
+batches keep their boundaries. A refill does not combine two compact batches
 into a large-stack K workload. The classification uses recorded rows and cells,
 not machine headroom. Cuts and isolated units are not merged.
 
@@ -2622,7 +2622,7 @@ control group to limit it.
 A resource failure cannot exclude a declaration. Batches run in order, so a failing K
 batch is the lowest one and all earlier batches have succeeded when partial recovery
 acts on it. Isolation or exclusion requires the same K failure to reproduce. The
-retry records an ordinary batch again and rereads the archived certificate of a
+retry reassembles an ordinary batch from the graph and rereads the archived certificate of a
 cut piece. An operational failure, a panic or an interruption ends the
 command without changing the plan. The operating system releases the run lock,
 and files are published by rename, so a signal leaves the previous publication
@@ -2636,23 +2636,23 @@ publications beside the `-o` file. `vlean rearrange` can also leave a
 Later commands do not read or remove these, because another running command can
 share the directory. They can be deleted once no command uses it.
 
-The planner loads the export once and records its ranges one at a time. Within
-a recording the trace measurements use Rayon.
-`RAYON_NUM_THREADS` sets their width and does not change the plan.
+CPU and GPU planning share the recorder, derivation graph format and certificate
+assembler. The CPU planner either opens a complete graph or asks the recorder
+for the candidate units left after inventory, base and selection checks.
+It saves an automatic recording in `planner-graph.vreg` and the request and any failures
+in `planner-graph.json`. Unrequested or refused units retain their indices with no
+derivation. They cannot be assembled into a certificate.
 
-Each range is recorded after the earlier ones have been settled, so a unit with
-an excluded dependency is never recorded. A range that is over budget, or has a
-unit that cannot be admitted, is split in half and each half is recorded in
-turn. When a singleton reaches the default live-row probe limit, the planner
-records it again without a row ceiling and reports the retry. An explicit
-`--record-rows` limit remains binding. Completed rows and
-padded shape determine whether the singleton fits whole or needs a cut.
+Each proposed batch uses units from one graph partition. Splitting a batch,
+combining it with its neighbour or cutting one declaration reuses the recorded
+nodes. Completed rows and padded shape determine whether the singleton fits
+whole or needs a cut. An explicit `--record-rows` limit remains binding.
 
 A capped census result is advisory, including for a declaration block.
 Classification of an emitted failure uses the native checker on that singleton.
 A recorder defect, importer commitment mismatch or internal panic fails planning.
 
-The planner compares each recording's whole-unit exports with the importer and
+The planner compares each assembled certificate's whole-unit exports with the importer and
 uses the replayed import order to construct authenticated prefix paths. Each
 strict batch has a stable physical index when accepted, including any pieces of a
 cut. The planner publishes its checksum-addressed batch descriptor at that point.
@@ -2663,8 +2663,8 @@ The final plan supplies the joins.
 The run lock protects the binding, certificates and published index. The planner
 saves each recorded certificate once. It renames the file into place when a
 batch is accepted and removes it otherwise. A certificate whose sidecar cannot
-be saved is removed as well. An interrupted planner starts again
-from the export and removes what the interrupted run left behind. A published
+be saved is removed as well. An interrupted planner starts again and can reuse
+a checked recording for the same request. A published
 plan resumes without planning. Each ordinary certificate is
 `certificates/<statement-key>.bin` with a `.check` sidecar binding the bytes and
 row count to the run configuration. Cut certificates are addressed by their
@@ -2696,8 +2696,8 @@ adds the elapsed time of the run and the total time of each kind of job.
 #### Command line
 
 ```text
-vlean prove EXPORT [--initial FILE] [--partial] -o PUB [planning options] [--base FILE]... [--json]
-vlean plan EXPORT [--initial FILE] [planning options] [--base FILE]... [--json]
+vlean prove INPUT [--initial FILE] [--partial] -o PUB [planning options] [--base FILE]... [--json]
+vlean plan INPUT [--initial FILE] [planning options] [--base FILE]... [--json]
 vlean aggregate FIRST SECOND -o PUB [--base FILE]... [--work-dir DIR] [--json]
 vlean inspect FILE [--depth N] [--base FILE]... [--module-map FILE] [--full] [--json]
 vlean rearrange INPUT [--tree EXPR | --recipe FILE] [-o PUB] [--dry-run] [--base FILE]... [--work-dir DIR] [--json]
@@ -2830,6 +2830,11 @@ copies those exact bytes. In publication, claim and list order:
 
 #### Planning and proving
 
+For `plan` and `prove`, `INPUT` can be a standalone graph from
+`vlean-record --standalone`. It includes the original export for declaration
+openings and identity checks. An NDJSON input asks the CLI to record a graph
+first, unless `--registry` supplies one from that export.
+
 `prove` requests every public declaration in the export, including imported declarations present there. A plain
 declaration is one unit; a block and all its public members are one unit. Inventory exclusions too, including
 unsafe, unsupported and unaddressable units. Malformed input is a file error. Fully expand the supplied
@@ -2837,7 +2842,7 @@ initial layout (default E). Skip a unit only when all its public cores occur the
 addresses with different interfaces or axiom bounds do not qualify. For a partially present block, admit the
 whole unit and export its missing members. An existing core supplies a prerequisite.
 
-Both commands inventory the export and record proposed batches as in section 7.8. Native replay supplies the exact
+Both commands inventory the export and assemble proposed batches as in section 7.8. Native replay supplies the exact
 external imports for each accepted batch. Report every
 excluded unit, its members and reason, including exclusions propagated to dependents with missing prerequisites.
 No exclusion ever creates a premise. With exclusions `prove` fails before publishing unless `--partial` is
@@ -2848,7 +2853,7 @@ original base and prove the remainder. Successful partial publication exits 0 an
 Planning options are `--rows N` (rule rows per physical K batch, default 250000), `--memory-mib N` (estimated
 memory of one K proof, default 10240), `--record-rows N` (optional per-unit live recording row
 limit), `--registry FILE.vreg` (optional derivation registry), and
-`--work-dir DIR` (default `EXPORT.work`, appending the suffix to the
+`--work-dir DIR` (default `INPUT.work`, appending the suffix to the
 input path). The explicit row limit first records each unit separately and
 excludes units exceeding it. Units that pass can still pack together. When
 present the limit is part of the plan binding and keeps grouping in export order. With a graph the limit applies to the saved unit before decoding and to the assembled certificate.

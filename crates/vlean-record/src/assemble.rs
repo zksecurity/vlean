@@ -516,6 +516,15 @@ pub fn number(
     units: &[usize],
     tables: &Tables,
 ) -> Result<(Numbering, Boundary)> {
+    ensure!(!units.is_empty(), "empty registry selection");
+    let mut seen = FxHashSet::default();
+    for &unit in units {
+        ensure!(
+            unit >= first && ((unit - first) as u64) < dag.units(),
+            "unit {unit} outside recording partition"
+        );
+        ensure!(seen.insert(unit), "duplicate registry unit {unit}");
+    }
     let mut scanners = (0..workers().min(units.len()))
         .map(|_| Scanner::new(dag, tables))
         .collect::<Result<Vec<_>>>()?;

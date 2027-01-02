@@ -1137,14 +1137,28 @@ fn plan_from_one_recording() -> Result<()> {
         assert!(error.contains("already contains"), "{error}");
         invoke(&dir, &["prove", "phase.vreg", "-o", "phase.vreg"], 2)?;
 
+        // A recording can have any name, even the one the planner would use
+        // for its export snapshot. Never replace the recording with that snapshot.
+        fs::create_dir(dir.join("collision"))?;
+        let alias = "collision/export.ndjson";
+        fs::copy(&recording, dir.join(alias))?;
+        let (_, error) = invoke_output(&dir, &["plan", alias, "--work-dir", "collision"], 1)?;
+        assert!(error.contains("work artifact"), "{error}");
+        assert_eq!(fs::read(dir.join(alias))?, fs::read(&recording)?);
+
         // Keep the footer and embedded export unchanged. A cached plan must
         // still reject a damaged graph, before beginning any proof.
         let mut bytes = fs::read(&recording)?;
         let i = bytes.len() - 33;
         bytes[i] ^= 1;
         fs::write(&recording, bytes)?;
-        invoke(&dir, &["plan", "phase.vreg"], 1)?;
-        invoke(&dir, &["prove", "phase.vreg", "-o", "bad.vlean"], 1)?;
+        for args in [
+            &["plan", "phase.vreg"][..],
+            &["prove", "phase.vreg", "-o", "bad.vlean"],
+        ] {
+            let (_, error) = invoke_output(&dir, args, 1)?;
+            assert!(error.contains("checksum"), "{error}");
+        }
         assert!(!dir.join("bad.vlean").exists());
         Ok(())
     })
@@ -1171,6 +1185,10 @@ fn plan_pins_the_requested_registry() -> Result<()> {
         // Different trees can still publish the same declarations, including
         // addresses, information digests and complete axiom sets.
         driver.command("plan", "PhaseA", "plain", 65, &[], 0)?;
+        assert_eq!(
+            fs::read(dir.join("plain/planner-graph.vreg"))?,
+            fs::read(&path)?
+        );
         let entries = |work: &str| -> Result<_> {
             let plan = vlean_plan::pipeline::read_plan(&dir.join(work))?;
             let mut entries: Vec<_> = plan.manifest.batches.into_iter().flatten().collect();

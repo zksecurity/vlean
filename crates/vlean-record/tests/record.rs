@@ -60,6 +60,26 @@ fn standalone_recordings_use_the_same_graph() -> Result<()> {
         assert!(!command()?.status.success());
         assert_eq!(fs::read(&path)?, bytes);
     }
+    for entry in fs::read_dir(&dir.0)? {
+        assert!(entry?.file_type()?.is_file(), "left a staging directory");
+    }
+    let pipe = dir.0.join("stdin.vreg");
+    let units = dir.0.join("units.txt");
+    fs::write(&units, "0\n")?;
+    let command = || -> Result<_> {
+        let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_vlean-record"));
+        cmd.arg("-")
+            .stdin(fs::File::open(&input)?)
+            .arg(&pipe)
+            .args(["2", "--standalone", "--partition-size", "3"]);
+        Ok(cmd)
+    };
+    let out = command()?.arg("--units").arg(units).output()?;
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("requires the full export"));
+    assert!(!pipe.exists());
+    assert!(command()?.output()?.status.success());
+    assert_eq!(fs::read(pipe)?, fs::read(dir.0.join("3.vreg"))?);
     Ok(())
 }
 

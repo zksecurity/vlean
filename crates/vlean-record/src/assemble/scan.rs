@@ -267,6 +267,7 @@ impl<'a> Scanner<'a> {
         }
 
         let parts = self.reader.unit(unit)?;
+        ensure!(!parts.nodes.is_empty(), "unit has no recorded derivation");
         let imports = self.reader.values(Table::UnitImports, parts.imports)?;
         for &import in &imports {
             let r = self.reader.object(Table::Imports, import)?;

@@ -128,12 +128,10 @@ fn providers_in_the_group_are_not_imported() {
         // Nodes that several units share are instantiated once.
         assert_eq!(whole.rules.len() as u64, registry.stats().unique_nodes);
         assert!(registry.stats().unique_nodes < registry.stats().occurrences);
-        // A unit cannot be admitted twice, or before the one that it imports.
+        // A unit cannot be admitted before the one that it imports.
         let reversed: Vec<_> = all.iter().rev().copied().collect();
-        for group in [&[0, 0][..], &reversed] {
-            let error = assemble(registry, group, None).unwrap_err();
-            assert!(format!("{error:#}").contains("incompatible declaration openings"));
-        }
+        let error = assemble(registry, &reversed, None).unwrap_err();
+        assert!(format!("{error:#}").contains("incompatible declaration openings"));
         Ok(())
     });
 }
@@ -144,6 +142,7 @@ fn groups_outside_one_partition_are_rejected() {
         let units = registry.roots().len();
         for (group, message) in [
             (&[][..], "empty registry selection"),
+            (&[0, 1, 0], "duplicate registry unit"),
             (&[0, 3], "across recording partitions"),
             (&[4, 2], "across recording partitions"),
             (&[units.next_multiple_of(3)], "outside registry"),
@@ -151,6 +150,23 @@ fn groups_outside_one_partition_are_rejected() {
             let error = assemble(registry, group, None).unwrap_err();
             assert!(format!("{error:#}").contains(message), "{error:#}");
         }
+        Ok(())
+    });
+}
+
+#[test]
+fn lowering_requires_a_derivation_for_each_selected_unit() {
+    with_registry("PhaseA", usize::MAX, |recorder, _| {
+        let registry = open(|path| {
+            recorder.export_requested(path, &[0], None, 1)?;
+            Ok(())
+        })?;
+        assemble(&registry, &[0], None)?;
+        let error = assemble(&registry, &[0, 1], None).unwrap_err();
+        assert!(format!("{error:#}").contains("no recorded derivation"));
+        let dag = &registry.partitions()[0];
+        let error = lower(dag, 1, &[0], None).unwrap_err();
+        assert!(error.to_string().contains("outside recording partition"));
         Ok(())
     });
 }

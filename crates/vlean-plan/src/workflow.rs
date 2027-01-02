@@ -2,7 +2,9 @@
 pub use crate::progress::RunTimings;
 use crate::{
     pipeline::{self, StoredPlan},
-    publication, Budget, Entry, Manifest, Token,
+    publication,
+    select::graph,
+    Budget, Entry, Manifest, Token,
 };
 use eyre::{ensure, Result, WrapErr};
 use serde::{Deserialize, Serialize};
@@ -319,9 +321,9 @@ fn check_work_path(work: &Path, file: &Path, role: &str) -> Result<()> {
                         | "run.lock"
                         | "binding.json"
                         | "export.ndjson"
-                        | "planner-graph.vreg"
-                        | "planner-graph.json"
-                        | "planner-graph.partial"
+                        | graph::FILE
+                        | graph::INDEX
+                        | graph::PARTIAL
                         | "initial.vlist"
                         | "records.ndjson"
                         | "units.ndjson"
@@ -387,7 +389,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             "a standalone recording already contains a registry"
         );
         // Check the graph even when a cached plan needs no certificates rebuilt.
-        let graph = vlean_dag::Library::open(input, 1 << 30)
+        let graph = vlean_dag::Library::open(input, graph::DIRECTORY_LIMIT)
             .wrap_err_with(|| format!("open registry {}", input.display()))?;
         Some(RegistryBinding {
             path: input.canonicalize()?,
@@ -409,7 +411,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     }
     if let Some(graph) = &registry {
         // A previous automatic recording can be supplied in place.
-        if graph.path != work.canonicalize()?.join("planner-graph.vreg") {
+        if graph.path != work.canonicalize()?.join(graph::FILE) {
             check_work_path(work, &graph.path, "recording")?;
         }
     }

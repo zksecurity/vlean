@@ -58,6 +58,12 @@ fn main() -> Result<()> {
         !standalone || units.is_none(),
         "a standalone recording requires the full export"
     );
+    let path = Path::new(&args[1]);
+    ensure!(
+        !path.try_exists()?,
+        "output already exists: {}",
+        path.display()
+    );
     let mut input: Box<dyn Read> = if args[0] == "-" {
         Box::new(std::io::stdin().lock())
     } else {
@@ -77,18 +83,12 @@ fn main() -> Result<()> {
     drop(metadata);
     eprintln!("Loaded input in {:.3}s", start.elapsed().as_secs_f64());
     let start = Instant::now();
-    let path = Path::new(&args[1]);
     let index_bytes = index_bytes.unwrap_or(u64::MAX);
     let stats = match units {
         Some(units) => {
             recorder.export_selected(path, &units, workers, partition_size, index_bytes)?
         }
         None if standalone => {
-            ensure!(
-                !path.try_exists()?,
-                "output already exists: {}",
-                path.display()
-            );
             let dir = path.with_extension(format!("recording-{}", std::process::id()));
             fs::create_dir(&dir)?;
             let raw = dir.join("graph.vreg");
@@ -99,9 +99,9 @@ fn main() -> Result<()> {
                 Ok(stats)
             })();
             let _ = fs::remove_file(raw);
-            let cleanup = fs::remove_dir(dir);
+            let cleanup = fs::remove_dir(&dir);
             let stats = result?;
-            cleanup?;
+            cleanup.wrap_err_with(|| format!("wrote {path:?} but could not remove {dir:?}"))?;
             stats
         }
         None => recorder.export_partitioned(path, workers, partition_size, index_bytes)?,
