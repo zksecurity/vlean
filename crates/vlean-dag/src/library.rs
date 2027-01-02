@@ -24,14 +24,26 @@ const HEADER: usize = 8 + 8 + 8 + 32;
 const STANDALONE: &[u8; 8] = b"VLEANEX1";
 const PREFIX: u64 = 16;
 
+/// Stage the export once, including for non-seekable input. Import from the
+/// returned reader, then pass its inner file to [`write_library`].
+pub fn begin_standalone(mut file: File, mut export: impl Read) -> Result<io::Take<File>> {
+    ensure!(file.metadata()?.len() == 0, "expected an empty recording");
+    file.rewind()?;
+    file.write_all(STANDALONE)?;
+    file.write_all(&[0; 8])?;
+    let size = io::copy(&mut export, &mut file)?;
+    file.write_all_at(&size.to_le_bytes(), 8)?;
+    file.seek(SeekFrom::Start(PREFIX))?;
+    Ok(file.take(size))
+}
+
 /// Write the export and the unchanged single or partitioned graph to a new file.
 pub fn write_standalone(path: &Path, export: &[u8], mut graph: File) -> Result<()> {
     graph.rewind()?;
-    let mut output = crate::Writer::create(path)?;
+    let file = crate::Writer::create(path)?;
     let result = (|| {
-        output.write_all(STANDALONE)?;
-        output.write_all(&(export.len() as u64).to_le_bytes())?;
-        output.write_all(export)?;
+        let mut output = begin_standalone(file, export)?.into_inner();
+        output.seek(SeekFrom::End(0))?;
         io::copy(&mut graph, &mut output)?;
         Ok(())
     })();
@@ -57,7 +69,7 @@ pub fn export_reader(mut file: File) -> Result<(io::Take<File>, bool)> {
     match &magic(&file)? {
         STANDALONE => Ok((embedded_export(file)?, true)),
         MAGIC | PARTITIONED_MAGIC => eyre::bail!(
-            "this graph needs its original export. Pass EXPORT --registry GRAPH or record with --standalone"
+            "this graph needs its original export. Supply it separately or use the default vlean-record format"
         ),
         _ => {
             file.rewind()?;
@@ -80,7 +92,8 @@ fn embedded_export(mut file: File) -> Result<io::Take<File>> {
     Ok(file.take(size))
 }
 
-/// Append one graph per consecutive range of admission units to an empty file.
+/// Append one graph per consecutive range of admission units to an empty file
+/// or the export prefix produced by [`begin_standalone`].
 /// The callback must complete a [`crate::Writer`] on the supplied file. The
 /// outer digest binds the header and the ordered, independently checked graphs.
 pub fn write_library(
@@ -91,10 +104,16 @@ pub fn write_library(
     mut append: impl FnMut(File, Range<usize>) -> Result<()>,
 ) -> Result<()> {
     ensure!(units > 0 && size > 0, "empty library or partition");
-    ensure!(
-        file.metadata()?.len() == 0,
-        "expected an empty library file"
-    );
+    let start = file.metadata()?.len();
+    if start != 0 {
+        let mut prefix = [0; PREFIX as usize];
+        file.read_exact_at(&mut prefix, 0)?;
+        ensure!(
+            &prefix[..8] == STANDALONE
+                && u64::from_le_bytes(prefix[8..].try_into()?) == start - PREFIX,
+            "expected an empty library file or an export prefix"
+        );
+    }
     if units <= size {
         return append(file, 0..units);
     }
@@ -103,9 +122,9 @@ pub fn write_library(
     header[8..16].copy_from_slice(&(units as u64).to_le_bytes());
     header[16..24].copy_from_slice(&(size as u64).to_le_bytes());
     header[24..].copy_from_slice(&input);
-    file.write_all_at(&header, 0)?;
+    file.write_all_at(&header, start)?;
     let mut hash = Sha256::new_with_prefix(header);
-    let mut at = HEADER as u64;
+    let mut at = start + HEADER as u64;
     for start in (0..units).step_by(size) {
         append(
             file.try_clone()?,

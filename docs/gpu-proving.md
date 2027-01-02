@@ -4,7 +4,7 @@ See the [build and run instructions](../crates/vlean-cuda-worker/README.md) and 
 
 ## Pipeline
 
-1. **Record.** The shared `vlean-record` producer writes the registry of derivations, roots and partitions. The GPU planner checks the digest of the original NDJSON export.
+1. **Record.** By default `vlean-record` saves the NDJSON export and its derivation graph in one `.vreg` file. The CPU and GPU provers can both use this file. The GPU planner checks the export digest and the graph checksums.
 2. **Plan.** `vlean-gpu-plan` chooses contiguous ranges of whole admission units, numbers each distinct registry row in order, decodes those rows in parallel, writes boundary openings and by default replays the chosen certificates. It builds a tree of Link and Join jobs. A plan starts at the empty root or an authenticated base publication and accounts for every declaration in the export. An oversized unit, unsupported input or missing dependency stops the plan.
 3. **Generate witnesses.** `vlean-gpu-witness` normalizes IDs, computes digests and creates compact rows and records on the host. For a streamed run it retains the compact rows of accepted candidates and packs those directly. A batch produces a matrix of field elements for each active AIR and its public values. Matrix dimensions, AIR indices, lookup multiplicities, rotations and padding are fixed by the circuit.
 4. **Prove.** `vlean-cuda-worker` uploads packed row inputs, record indices and values, then generates all active kernel matrices on CUDA. It runs the OpenVM CUDA prover for K, Link, J0 and J, keeping the key and child commitments resident for each active stage. It checks the kernel pin, planned shapes and public values. Every proof must verify on the host before the worker publishes it to the cache.
@@ -14,8 +14,9 @@ The GPU worker targets the same circuit definitions and verification keys as the
 
 ### Overlap recording and proving
 
-The [concurrent launcher](../scripts/record-and-prove-cuda.py) starts the GPU
-worker when it sees the partitioned registry header. With `VLEAN_GPU_FOLLOW=1`,
+The [concurrent launcher](../scripts/record-and-prove-cuda.py) records with
+`--bare` and passes the original export separately. It starts the GPU worker
+when it sees the partitioned registry header. With `VLEAN_GPU_FOLLOW=1`,
 the streaming planner validates each completed graph and can send its batches
 to the device before later graphs exist. The unit count, partition size and
 export hash come from the header. Each graph must match that hash and its

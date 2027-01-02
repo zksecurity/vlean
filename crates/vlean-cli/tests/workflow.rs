@@ -154,7 +154,7 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
             "--memory-mib",
             "--work-dir",
             "INPUT.work",
-            "--standalone",
+            "vlean-record",
             "PhaseA.vreg",
             "--json",
             "Exit 0",

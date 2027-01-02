@@ -1128,7 +1128,7 @@ fn plan_from_one_recording() -> Result<()> {
             );
         }
         let (_, error) = invoke_output(&dir, &["plan", raw.to_str().unwrap()], 1)?;
-        assert!(error.contains("--standalone"), "{error}");
+        assert!(error.contains("needs its original export"), "{error}");
         let (_, error) = invoke_output(
             &dir,
             &["plan", "phase.vreg", "--registry", raw.to_str().unwrap()],

@@ -22,7 +22,8 @@ mod write;
 
 pub use directory::{Directory, TableInfo};
 pub use library::{
-    export_reader, write_library, write_standalone, FollowingLibrary, Library, PARTITIONED_MAGIC,
+    begin_standalone, export_reader, write_library, write_standalone, FollowingLibrary, Library,
+    PARTITIONED_MAGIC,
 };
 pub use read::{Dag, Data, Field, Node, Premise, Reader, Row, Shape, Source, Store, Unit};
 pub use schema::{

@@ -506,15 +506,16 @@ type Command = (PathBuf, (usize, usize), bool, Option<Stream>);
 fn parse(args: &[std::ffi::OsString]) -> Result<Command> {
     let usage = concat!(
         "usage: vlean-cuda-worker WORK_DIR [--shard I/N | --recursive | ",
-        "--stream REGISTRY EXPORT DEVICE_MIB HOST_MIB [--no-certificates] [--reuse OLD_DIR] [--publish OUTPUT]]"
+        "--stream REGISTRY [EXPORT] DEVICE_MIB HOST_MIB [--no-certificates] [--reuse OLD_DIR] [--publish OUTPUT]]"
     );
     let command = match args {
-        [work, flag, registry, export, device, host, rest @ ..] if flag == "--stream" => {
-            let (certificates, rest) = match rest {
+        [work, flag, rest @ ..] if flag == "--stream" => {
+            let inputs = vlean_gpu_plan::StreamArgs::parse(rest)?.ok_or_else(|| eyre!(usage))?;
+            let (certificates, rest) = match inputs.options {
                 [flag, tail @ ..] if flag == "--no-certificates" => {
                     (vlean_gpu_plan::Certificates::Memory, tail)
                 }
-                _ => (vlean_gpu_plan::Certificates::Persist, rest),
+                _ => (vlean_gpu_plan::Certificates::Persist, inputs.options),
             };
             let certificates = match std::env::var("VLEAN_GPU_DIRECT").as_deref() {
                 Ok("1") => {
@@ -549,17 +550,6 @@ fn parse(args: &[std::ffi::OsString]) -> Result<Command> {
                 }
                 _ => return Err(eyre!(usage)),
             };
-            let budget = vlean_gpu_plan::Budget {
-                device_mib: device
-                    .to_string_lossy()
-                    .parse()
-                    .wrap_err("invalid device budget")?,
-                host_mib: host
-                    .to_string_lossy()
-                    .parse()
-                    .wrap_err("invalid host budget")?,
-            };
-            budget.validate()?;
             (
                 work.into(),
                 (0, 1),
@@ -569,9 +559,9 @@ fn parse(args: &[std::ffi::OsString]) -> Result<Command> {
                     certificates,
                     previous,
                     publication,
-                    registry: registry.into(),
-                    export: export.into(),
-                    budget,
+                    export: inputs.export()?,
+                    registry: inputs.registry,
+                    budget: inputs.budget,
                 }),
             )
         }
@@ -604,7 +594,7 @@ fn main() -> ExitCode {
     let (work, shard, recursive, stream) = match parsed {
         Ok(parsed) => parsed,
         Err(error) => {
-            eprintln!("{error}");
+            eprintln!("{error:#}");
             return 2.into();
         }
     };

@@ -12,6 +12,10 @@ fn standalone_recording_binds_the_original_export() -> eyre::Result<()> {
     vlean_dag::write_standalone(&path, input, fs::File::open(&graph)?)?;
     let original = Library::open(&graph, 1 << 20)?;
     let packaged = Library::open(&path, 1 << 20)?;
+    let error = vlean_dag::FollowingLibrary::open(&path, 1 << 20, std::time::Duration::ZERO)
+        .err()
+        .unwrap();
+    assert!(error.to_string().contains("--bare"), "{error}");
     assert_eq!(original.checksum(), packaged.checksum());
     assert_eq!(original.partitions().len(), packaged.partitions().len());
     for (a, b) in original.partitions().iter().zip(packaged.partitions()) {

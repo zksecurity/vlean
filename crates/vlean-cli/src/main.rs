@@ -190,7 +190,7 @@ For Init, run these commands from the VLean repository root.
 }
 #[derive(clap::Args)]
 struct Planning {
-    /// Standalone graph from vlean-record --standalone, or Lean NDJSON export to record first.
+    /// Recording from vlean-record, or Lean NDJSON export to record first.
     #[arg(value_name = "INPUT")]
     input: PathBuf,
     /// With an NDJSON input, reuse a graph recorded from that exact export.

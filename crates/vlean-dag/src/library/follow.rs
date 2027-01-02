@@ -76,6 +76,10 @@ impl FollowingLibrary {
         let mut header = [0; HEADER];
         file.read_exact_at(&mut header, 0)?;
         ensure!(
+            &header[..8] != super::STANDALONE,
+            "cannot follow a recording with an embedded export. Record with --bare to follow live partitions"
+        );
+        ensure!(
             &header[..8] == PARTITIONED_MAGIC,
             "expected partitioned library"
         );
