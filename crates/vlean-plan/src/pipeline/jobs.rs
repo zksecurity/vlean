@@ -1,4 +1,8 @@
-use super::{boundaries, certificate_path, certificates, publish, publish_file_to};
+use super::{
+    boundaries, certificate_path,
+    certificates::{self, HashWriter, CERTIFICATE_LIMIT},
+    publish, publish_file_to,
+};
 use crate::{pieces, tree::Arena, Budget, Plan, Words};
 use bincode::Options;
 use eyre::{ensure, OptionExt, Result, WrapErr};
@@ -14,6 +18,7 @@ use vlean_cert::{Certificate, Format};
 use vlean_hash as h;
 use vlean_verify::wire::open_input;
 
+/// The largest descriptor or opening file. Archived cuts share the limit of ordinary certificates.
 const LIMIT: u64 = 1 << 30;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
@@ -34,11 +39,11 @@ impl Id {
     }
 
     pub(super) fn read<T: DeserializeOwned>(&self, run: &Path) -> Result<T> {
-        self.decode(run, |input| Ok(serde_json::from_reader(input)?))
+        self.decode(run, LIMIT, |input| Ok(serde_json::from_reader(input)?))
     }
 
     pub(super) fn openings<T: DeserializeOwned>(&self, run: &Path) -> Result<T> {
-        self.decode(run, |input| {
+        self.decode(run, LIMIT, |input| {
             Ok(bincode::DefaultOptions::new()
                 .with_fixint_encoding()
                 .with_limit(LIMIT)
@@ -47,7 +52,9 @@ impl Id {
     }
 
     pub(super) fn certificate(&self, run: &Path) -> Result<Certificate> {
-        self.decode(run, |r| Ok(Certificate::read(r, Format::Bincode, LIMIT)?))
+        self.decode(run, CERTIFICATE_LIMIT, |r| {
+            Ok(Certificate::read(r, Format::Bincode, CERTIFICATE_LIMIT)?)
+        })
     }
 
     pub(super) fn cached_certificate(&self, path: &Path) -> Result<Certificate> {
@@ -63,11 +70,12 @@ impl Id {
     fn decode<T>(
         &self,
         run: &Path,
+        limit: u64,
         decode: impl FnOnce(&mut BufReader<HashReader>) -> Result<T>,
     ) -> Result<T> {
         let path = self.path(run)?;
         let mut reader = BufReader::new(HashReader {
-            file: open_input(&path)?.take(LIMIT + 1),
+            file: open_input(&path)?.take(limit + 1),
             hash: Sha256::new(),
         });
         let result = decode(&mut reader).wrap_err_with(|| format!("read job input {path:?}"))?;
@@ -85,7 +93,7 @@ impl Id {
 
     pub(super) fn check_file(&self, path: &Path) -> Result<()> {
         let mut reader = HashReader {
-            file: open_input(path)?.take(LIMIT + 1),
+            file: open_input(path)?.take(CERTIFICATE_LIMIT + 1),
             hash: Sha256::new(),
         };
         io::copy(&mut reader, &mut io::sink())?;
@@ -103,7 +111,7 @@ impl Id {
                 return Ok(());
             }
             publish(&dest, |w| {
-                self.decode(run, |r| {
+                self.decode(run, CERTIFICATE_LIMIT, |r| {
                     io::copy(r, w)?;
                     Ok(())
                 })
@@ -135,28 +143,14 @@ impl Read for HashReader {
     }
 }
 
-struct HashWriter(File, Sha256);
-
-impl Write for HashWriter {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let n = self.0.write(buf)?;
-        self.1.update(&buf[..n]);
-        Ok(n)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.0.flush()
-    }
-}
-
 fn save(run: &Path, write: impl FnOnce(&mut BufWriter<HashWriter>) -> Result<()>) -> Result<Id> {
     let path = run.join("jobs/staged");
     publish_file_to(&path, |file| {
-        let mut w = BufWriter::new(HashWriter(file, Sha256::new()));
+        let mut w = BufWriter::new(HashWriter::new(file));
         write(&mut w)?;
         w.flush()?;
-        w.get_ref().0.sync_all()?;
-        let id = Id(format!("{:x}", w.get_ref().1.clone().finalize()));
+        w.get_ref().file.sync_all()?;
+        let id = Id(format!("{:x}", w.get_ref().sha.clone().finalize()));
         Ok((id.path(run)?, id))
     })
 }
@@ -544,4 +538,32 @@ pub(super) fn save_all(
     }
     File::open(run.join("jobs"))?.sync_all()?;
     Ok((index, keys))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_archived_cut_can_exceed_the_metadata_limit() -> Result<()> {
+        let run = std::env::temp_dir().join(format!("vlean-large-cut-{}", std::process::id()));
+        fs::create_dir_all(run.join("jobs"))?;
+        let file = run.join("jobs/large");
+        // A sparse file, so the test writes no data.
+        File::create(&file)?.set_len(LIMIT + 1)?;
+        let mut hash = Sha256::new();
+        io::copy(&mut File::open(&file)?, &mut hash)?;
+        let id = Id(format!("{:x}", hash.finalize()));
+        fs::rename(&file, id.path(&run)?)?;
+        id.check(&run)?;
+        id.install_certificate(&run)?;
+        id.check_file(&certificate_path(&run, &id.0))?;
+        // The copy used when the archive cannot be linked reads through `decode`.
+        let drain = |r: &mut BufReader<HashReader>| Ok(io::copy(r, &mut io::sink())?);
+        assert_eq!(id.decode(&run, CERTIFICATE_LIMIT, drain)?, LIMIT + 1);
+        let error = id.decode(&run, LIMIT, drain).unwrap_err();
+        assert!(error.to_string().contains("exceeds file size limit"));
+        fs::remove_dir_all(&run)?;
+        Ok(())
+    }
 }

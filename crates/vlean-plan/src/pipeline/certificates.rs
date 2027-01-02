@@ -268,10 +268,21 @@ pub(super) fn remove_file(path: &Path) -> Result<()> {
     }
 }
 
-struct HashWriter {
-    file: File,
-    sha: Sha256,
+/// Hashes a job file or certificate while writing it.
+pub(super) struct HashWriter {
+    pub(super) file: File,
+    pub(super) sha: Sha256,
     bytes: u64,
+}
+
+impl HashWriter {
+    pub(super) fn new(file: File) -> Self {
+        Self {
+            file,
+            sha: Sha256::new(),
+            bytes: 0,
+        }
+    }
 }
 
 impl Write for HashWriter {
@@ -296,11 +307,7 @@ impl Write for HashWriter {
 /// Save a certificate at a path that starts with its key.
 fn encode(dest: &Path, cert: &Certificate, binding: Option<[u8; 32]>) -> Result<Check> {
     let (digest, bytes) = publish_file(dest, |file| {
-        let mut w = BufWriter::new(HashWriter {
-            file,
-            sha: Sha256::new(),
-            bytes: 0,
-        });
+        let mut w = BufWriter::new(HashWriter::new(file));
         cert.write(&mut w, Format::Bincode)?;
         w.flush()?;
         let hash = w.get_mut();
@@ -447,11 +454,8 @@ mod tests {
         fs::create_dir(&dir)?;
         let save = |name: &str, tail: &[u8]| {
             publish_file(&dir.join(name), |file| {
-                let mut w = HashWriter {
-                    file,
-                    sha: Sha256::new(),
-                    bytes: CERTIFICATE_LIMIT - 3,
-                };
+                let mut w = HashWriter::new(file);
+                w.bytes = CERTIFICATE_LIMIT - 3;
                 Ok(w.write_all(tail)?)
             })
         };
