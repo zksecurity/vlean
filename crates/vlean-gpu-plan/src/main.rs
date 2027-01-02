@@ -1,15 +1,17 @@
 //! Plan a recorded export for the GPU prover, and publish its final proof.
 use eyre::{eyre, Result, WrapErr};
 use std::{collections::BTreeMap, ffi::OsString, path::Path, process::ExitCode};
-use vlean_gpu_plan::{plan, publish, Budget, STACK};
+use vlean_gpu_plan::{plan, publish, publish_recording, resolve_export, Budget, STACK};
 
 const USAGE: &str = "usage:
-  vlean-gpu-plan plan --registry G.vreg --export E.ndjson --output DIR [--device-mib N] [--host-mib N]
-  vlean-gpu-plan publish --plan DIR --export E.ndjson --output OUT.vlean
+  vlean-gpu-plan plan --registry G.vreg [--export E.ndjson] --output DIR [--device-mib N] [--host-mib N]
+  vlean-gpu-plan publish --plan DIR (--registry G.vreg | --export E.ndjson) --output OUT.vlean
 
 plan     cut the registry into the largest batches that fit the budgets and write a new directory
          (defaults: --device-mib 29696, --host-mib 57344)
-publish  verify the final proof in DIR and write the publication";
+publish  verify the final proof in DIR and write the publication
+
+A registry recorded with its export needs no --export.";
 
 struct Flags(BTreeMap<String, OsString>);
 
@@ -48,17 +50,24 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Option<Command> {
             };
             let [registry, export, output] =
                 ["registry", "export", "output"].map(|name| flags.path(name).map(Path::to_owned));
-            let (registry, export, output) = (registry?, export?, output?);
+            let (registry, export, output) = (registry?, export, output?);
             Some(Box::new(move || {
+                let export = resolve_export(&registry, export)?;
                 plan(&registry, &export, &output, budget).map(drop)
             }))
         }
         "publish" => {
-            let flags = Flags::parse(args, &["plan", "export", "output"])?;
-            let [dir, export, output] =
-                ["plan", "export", "output"].map(|name| flags.path(name).map(Path::to_owned));
-            let (dir, export, output) = (dir?, export?, output?);
-            Some(Box::new(move || publish(&dir, &export, &output)))
+            let flags = Flags::parse(args, &["plan", "registry", "export", "output"])?;
+            let [dir, registry, export, output] = ["plan", "registry", "export", "output"]
+                .map(|name| flags.path(name).map(Path::to_owned));
+            let (dir, output) = (dir?, output?);
+            match (registry, export) {
+                (Some(registry), None) => Some(Box::new(move || {
+                    publish_recording(&dir, &registry, &output)
+                })),
+                (None, Some(export)) => Some(Box::new(move || publish(&dir, &export, &output))),
+                _ => None,
+            }
         }
         _ => None,
     }

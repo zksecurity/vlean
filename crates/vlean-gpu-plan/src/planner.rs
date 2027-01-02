@@ -8,6 +8,7 @@ mod window;
 use crate::{
     assemble::{assemble, Oversize},
     files,
+    input::open_export,
     shape::{Budget, Kernel, Load},
     source::{Following, Source},
     tree::{proof_tree, Accumulator},
@@ -42,10 +43,9 @@ use vlean_hash as h;
 use vlean_import::Import;
 use vlean_record::Registry;
 use vlean_refcheck::CheckedBatch;
-use vlean_verify::wire::open_input;
 
 /// Encoded bytes of the registry directory.
-const DIRECTORY_LIMIT: u64 = 4 << 30;
+pub(crate) const DIRECTORY_LIMIT: u64 = 4 << 30;
 /// How long to wait for the recorder to finish one partition.
 const FOLLOW_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// Encoded bytes read to list the rows of one unit.
@@ -150,7 +150,7 @@ impl Inventory {
         let mut hash = Sha256::new();
         let mut import = Import::new();
         vlean_import::stream(
-            open_input(path)?,
+            open_export(path)?,
             |bytes| hash.update(bytes),
             |batches| -> Result<()> {
                 for batch in batches {
@@ -1527,7 +1527,7 @@ fn dag_sizing() -> Result<bool> {
     switch("VLEAN_GPU_DAG_SIZING")
 }
 
-fn switch(name: &str) -> Result<bool> {
+pub(crate) fn switch(name: &str) -> Result<bool> {
     match std::env::var_os(name) {
         None => Ok(false),
         Some(value) if value == "0" => Ok(false),

@@ -1,19 +1,27 @@
 //! Assemble a publication from the planned entries and the final proof.
-use crate::{files, planner::Inventory, tree::Accumulator, Entry, Layout, Plan};
+use crate::{
+    files,
+    input::open_export,
+    planner::{Inventory, DIRECTORY_LIMIT},
+    resolve_export,
+    tree::Accumulator,
+    Entry, Layout, Plan,
+};
 use eyre::{ensure, OptionExt, Result, WrapErr};
 use rustc_hash::FxHashMap;
 use serde_json::json;
 use sha2::{Digest as _, Sha256};
 use std::{
-    fs::{self, File},
+    fs,
     io::BufReader,
     path::{Path, PathBuf},
     sync::mpsc::{channel, Receiver, Sender},
     time::Instant,
 };
+use vlean_dag::Library;
 use vlean_hash as h;
 use vlean_verify::{
-    wire::{Declaration, Document, Hex, Kind, Record, Sets},
+    wire::{open_input, Declaration, Document, Hex, Kind, Record, Sets},
     DeclarationIndex, Export, Verifier,
 };
 
@@ -106,6 +114,22 @@ pub fn publish(dir: &Path, export: &Path, output: &Path) -> Result<()> {
     finish(&path, records, output)
 }
 
+/// As [`publish`], with the export embedded in the recording that was planned. All graphs are
+/// verified again, although only the export is needed here.
+pub fn publish_recording(dir: &Path, recording: &Path, output: &Path) -> Result<()> {
+    check_absent(output)?;
+    let export = resolve_export(recording, None)?;
+    let plan = Plan::load(dir)?;
+    let checksum = Library::from_file(open_input(recording)?, DIRECTORY_LIMIT)
+        .wrap_err_with(|| format!("open registry {}", recording.display()))?
+        .checksum();
+    ensure!(
+        files::hex(checksum) == plan.registry_sha256,
+        "the plan was made from another registry"
+    );
+    publish(dir, &export, output)
+}
+
 /// Resolve the declarations on a host thread while the caller proves the recursive tree.
 /// Only a successful callback can publish. The final proof is authenticated as in [`publish`].
 pub fn publish_during_recursion(
@@ -196,7 +220,7 @@ fn load(dir: &Path) -> Result<(Plan, Layout, PathBuf)> {
 
 fn read_export(export: &Path) -> Result<Export> {
     let context = || format!("read export {}", export.display());
-    Export::read(BufReader::new(File::open(export).wrap_err_with(context)?)).wrap_err_with(context)
+    Export::read(BufReader::new(open_export(export).wrap_err_with(context)?)).wrap_err_with(context)
 }
 
 fn open(declarations: &mut DeclarationIndex<'_>, entry: &Entry) -> Result<Declaration> {
@@ -208,7 +232,7 @@ fn prepare(dir: &Path, export: &Path, output: &Path) -> Result<(PathBuf, Vec<Rec
     let (plan, layout, path) = load(dir)?;
     let context = || format!("read export {}", export.display());
     let mut hash = Sha256::new();
-    std::io::copy(&mut File::open(export).wrap_err_with(context)?, &mut hash)?;
+    std::io::copy(&mut open_export(export).wrap_err_with(context)?, &mut hash)?;
     check_export(&plan, hash.finalize())?;
     let export = read_export(export)?;
     let mut declarations = DeclarationIndex::new(&export);
@@ -340,6 +364,7 @@ fn finish(path: &Path, mut records: Vec<Record>, output: &Path) -> Result<()> {
 mod tests {
     use super::*;
     use crate::{plan, Budget};
+    use std::fs::File;
     use vlean_record::Recorder;
 
     #[test]
@@ -392,6 +417,27 @@ mod tests {
                 assert_eq!(path, expected_path);
                 assert!(early.iter().any(|r| matches!(r, Record::Leaf { .. })));
                 assert_eq!(serde_json::to_vec(&early)?, serde_json::to_vec(&expected)?);
+
+                // A recording with its export gives the same records on every path.
+                let recording = temp.join(format!("{name}-recording.vreg"));
+                vlean_dag::write_standalone(
+                    &recording,
+                    &fs::read(&export)?,
+                    File::open(&registry)?,
+                )?;
+                let (_, records) = prepare(&dir, &recording, &output)?;
+                assert_eq!(
+                    serde_json::to_vec(&records)?,
+                    serde_json::to_vec(&expected)?
+                );
+                for capture in [false, true] {
+                    sealed.send(())?;
+                    let (_, records) = prepare_early(&dir, &recording, &output, &wait, capture)?;
+                    assert_eq!(
+                        serde_json::to_vec(&records)?,
+                        serde_json::to_vec(&expected)?
+                    );
+                }
             }
             fs::remove_dir_all(&temp)?;
             Ok(())
