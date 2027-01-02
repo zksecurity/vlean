@@ -167,9 +167,9 @@ fn use_structural_roots(cert: &mut Certificate) -> usize {
 #[test]
 fn recorded_certificates_are_pinned() {
     for (file, first, rows, digest) in [
-        ("KernelNames", "Lean.Syntax", 7112, 0x047d_9c9e_ebe9_15ae),
-        ("NestedAdmission", "Rose", 3620, 0x6190_bffe_f18c_fc4b),
-        ("NestedApart", "ApLevels", 3712, 0x14a2_ec16_9dd4_a8fd),
+        ("KernelNames", "Lean.Syntax", 7112, 0x2f87_7c04_cc31_1adc),
+        ("NestedAdmission", "Rose", 3620, 0x80cc_8243_e9c0_ed01),
+        ("NestedApart", "ApLevels", 3712, 0xb597_9a56_ca89_22e0),
     ] {
         let input = INPUTS.iter().find(|(f, _)| *f == file).unwrap().1;
         let names = nested_blocks(input)

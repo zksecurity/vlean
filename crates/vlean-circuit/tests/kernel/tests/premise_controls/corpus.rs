@@ -135,7 +135,10 @@ fn every_strengthened_catalog_rule_has_an_honest_selected_air_row() {
             false
         });
     };
-    observe(emit(PHASE, &["letId"]));
+    observe(emit(PHASE, &["baseP", "letId"]));
+    observe(emit(RESIDUAL, &["P"]));
+    // Arithmetic reductions select the versioned addresses of their primitives.
+    observe(natural_mutations::binary_literal_certificate());
     for case in literal_certificates() {
         observe(case.certificate.clone());
         observe(case.positive.clone());
@@ -172,6 +175,9 @@ fn every_strengthened_catalog_rule_has_an_honest_selected_air_row() {
             INDUCTIVES,
             &[
                 "computedFromPackage",
+                "Empty.rec",
+                "Nat.rec",
+                "True.rec",
                 "Package.carrier",
                 "ProofPackage.identity",
                 "AnnotatedIndex.rec",
@@ -181,7 +187,8 @@ fn every_strengthened_catalog_rule_has_an_honest_selected_air_row() {
             ],
         ),
         (AND, &["And.right"]),
-        (quotient::PACKAGE, &["Quot.lift"]),
+        (quotient::PACKAGE, quotient::EXPORTS),
+        (quotient::IND, &["quotIndMajor"]),
         (FAMILY_DOMAINS, &["AliasIndex.rec", "FieldOrder.rec"]),
         (
             include_str!("../../../../../../tests/lean/NatGuardVerify.ndjson"),
@@ -191,7 +198,10 @@ fn every_strengthened_catalog_rule_has_an_honest_selected_air_row() {
             string::SOURCE,
             &["stringIota", "stringScalarsEq", "String.toByteArray_empty"],
         ),
-        (LITERALS, &["literalBleTrue", "literalBleFalse"]),
+        (
+            LITERALS,
+            &["literalBleTrue", "literalBleFalse", "computedLiteralIndex"],
+        ),
         (
             NAT_ARITHMETIC,
             &["literalBeqTrue", "literalBeqFalse", "pinBeqGreater"],
