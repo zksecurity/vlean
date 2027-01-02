@@ -93,8 +93,10 @@ Encode the ASCII scope `vleanaddr` as three consecutive big-endian triples.
 The last word is the big-endian byte sequence (address version, Lean major,
 minor, patch). For this specification `A = [7760997, 6385249, 6579314, 17048576]`.
 The fields are constants in K. They introduce no additional variable header
-choices, digest words or permutations. The address version is independent
-of the overall hash and wire versions. See [the version policy](scoped-addresses.md).
+choices, digest words or permutations. Each overall hash version fixes one
+value of `A`. Any change to these four words requires a new hash version.
+The address scheme version changes only when the addressing rules change.
+See [the version policy](scoped-addresses.md).
 
 Apply `A` exactly once to tags 48, 49, 50, 51, 54 and 56. This includes all
 named declaration kinds, including auxiliary recursors. Structural roots,

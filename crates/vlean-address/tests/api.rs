@@ -2,16 +2,15 @@
 use std::collections::{BTreeSet, HashSet};
 use vlean_address::{
     Address, Component, Digest, Error, ErrorKind, Export, InfoDigest, Kind, MemberPosition, Name,
-    Nat, Preimage,
+    Nat, Preimage, ADDRESS_SCOPE, ADDRESS_VERSION, LEAN_GITHASH, LEAN_VERSION,
 };
 use vlean_hash as h;
 
 const PHASE_A: &str = include_str!("../examples/PhaseA.ndjson");
 const HEADER: &str = r#"{"meta":{"format":{"version":"3.1.0"},"lean":{"version":"4.36.0","githash":"611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"}}}"#;
-const USE_AXIOM: &str =
-    "vleanaddr:v1:lean-4.36.0:2a3d5bec1dde274222c5018607d2fb025e3d44ca2b9a623b4b91f0dc576d0fe3";
+const USE_AXIOM: &str = "2a3d5bec1dde274222c5018607d2fb025e3d44ca2b9a623b4b91f0dc576d0fe3";
 /// The scope `vleanaddr`, then address version 1 and Lean 4.36.0 in one word.
-const PREFIX: [u64; 4] = [0x766c65, 0x616e61, 0x646472, 0x0104_2400];
+const DOMAIN: [u64; 4] = [0x766c65, 0x616e61, 0x646472, 0x0104_2400];
 
 fn read(text: &str) -> Export {
     Export::read(text.as_bytes()).unwrap()
@@ -62,14 +61,15 @@ fn query(export: &Export, text: &str) -> Result<(Address, InfoDigest), ErrorKind
 #[test]
 fn the_example_address_is_pinned() {
     let export = read(PHASE_A);
-    assert_eq!(export.lean_version(), "4.36.0");
+    assert_eq!(export.lean_version(), LEAN_VERSION);
+    assert_eq!(LEAN_GITHASH, "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9");
     let mut resolver = export.resolver();
     let theorem = name("useAxiom");
     let address = resolver.address(&theorem).unwrap();
     assert_eq!(address.to_string(), USE_AXIOM);
     assert_eq!(USE_AXIOM.parse::<Address>().unwrap(), address);
     assert_eq!(
-        (address.scope(), address.version(), address.lean_version()),
+        (ADDRESS_SCOPE, ADDRESS_VERSION, LEAN_VERSION),
         ("vleanaddr", 1, "4.36.0")
     );
 
@@ -77,11 +77,21 @@ fn the_example_address_is_pinned() {
     assert_eq!(resolved.kind(), Kind::Theorem);
     assert_eq!(resolved.address(), address);
     let (address_inputs, info_inputs) = (resolved.address_preimage(), resolved.info_preimage());
-    // A theorem without universe parameters: tag 50, the prefix and u = 0.
+    // The top-level theorem has its own domain, even though its type refers to baseP.
     assert_eq!(address_inputs.tag(), 50);
-    assert_eq!(address_inputs.fields(), [PREFIX.as_slice(), &[0]].concat());
+    assert_eq!(address_inputs.fields(), [DOMAIN.as_slice(), &[0]].concat());
     assert_eq!(address_inputs.payload().len(), 2);
     assert_eq!(address_inputs.payload()[0], theorem.digest());
+    let dependency = resolver.resolve(&name("baseP")).unwrap();
+    assert_eq!(
+        dependency.address_preimage().fields(),
+        address_inputs.fields()
+    );
+    let ty = h::expr_const(
+        &h::from_u32s(dependency.address().to_words()),
+        &h::level_list(&[]).unwrap(),
+    );
+    assert_eq!(address_inputs.payload()[1].to_words(), h::to_u32s(&ty));
     // Its info keeps its own layout and hashes the type alone.
     assert_eq!((info_inputs.tag(), info_inputs.fields()), (66, &[0][..]));
     assert_eq!(info_inputs.payload(), &address_inputs.payload()[1..]);
@@ -101,17 +111,58 @@ fn the_scope_version_and_release_are_hashed() {
         .iter()
         .map(|digest| h::from_u32s(digest.to_words()))
         .collect();
-    let mut seen = HashSet::from([resolved.address().digest().to_words()]);
+    let mut seen = HashSet::from([resolved.address().to_words()]);
     // Another scope, address version or Lean release gives another digest.
     for (word, value) in [(0, 0x766c66), (3, 0x0204_2400), (3, 0x0104_2500)] {
         let mut fields = inputs.fields().to_vec();
         fields[word] = value;
         let digest = h::hash_tagged(inputs.tag(), &fields, &payload).unwrap();
         assert!(seen.insert(h::to_u32s(&digest)));
+        let error = Address::from_preimage(inputs.tag(), &fields, inputs.payload()).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::InvalidPreimage);
     }
-    // So does the unlabelled encoding.
-    let bare = h::hash_tagged(inputs.tag(), &inputs.fields()[4..], &payload).unwrap();
-    assert!(seen.insert(h::to_u32s(&bare)));
+    // Omitting the domain from the header changes the digest too.
+    let unscoped = h::hash_tagged(inputs.tag(), &inputs.fields()[4..], &payload).unwrap();
+    assert!(seen.insert(h::to_u32s(&unscoped)));
+}
+
+#[test]
+fn address_preimages_check_the_domain_and_canonical_shape_before_hashing() {
+    let export = read(PHASE_A);
+    let resolved = export.resolver().resolve(&name("useAxiom")).unwrap();
+    let input = resolved.address_preimage();
+    let payload = input.payload();
+    assert_eq!(
+        Address::from_preimage(input.tag(), input.fields(), payload).unwrap(),
+        resolved.address()
+    );
+    let mut other = payload.to_vec();
+    other.swap(0, 1);
+    assert_ne!(
+        Address::from_preimage(input.tag(), input.fields(), &other).unwrap(),
+        resolved.address()
+    );
+    for (tag, params, len) in [
+        (50, &[][..], 2),
+        (50, &[0, 0], 2),
+        (50, &[0, 0, 0, 0], 2),
+        (50, &[1 << 30], 2),
+        (50, &[0], 1),
+        (49, &[0], 2),
+        (51, &[0], 2),
+        (54, &[0, 0, 1], 1),
+        (54, &[2, 0, 1], 1),
+        (54, &[3, 0, 0], 1),
+        (54, &[1, u64::MAX, 0], 1),
+        (56, &[4], 1),
+        (56, &[0], 2),
+        (66, &[0], 1),
+        (u32::MAX, &[0], 2),
+    ] {
+        let fields = [DOMAIN.as_slice(), params].concat();
+        let error = Address::from_preimage(tag, &fields, &payload[..len]).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::InvalidPreimage, "{tag} {params:?}");
+    }
 }
 
 #[test]
@@ -200,7 +251,7 @@ fn both_queries_agree_in_any_order_and_with_warm_caches() {
                 );
                 let info = resolved.info_digest().digest();
                 assert_eq!(replay(resolved.info_preimage()), info);
-                assert_eq!(&resolved.address_preimage().fields()[..4], PREFIX);
+                assert_eq!(&resolved.address_preimage().fields()[..4], DOMAIN);
             }
         }
     }
@@ -299,7 +350,7 @@ fn members_of_a_block_share_its_digest() {
         let inputs = resolved.address_preimage();
         // A member address fills the header: tag 54, the prefix, then role and positions.
         assert_eq!(inputs.tag(), 54);
-        assert_eq!(inputs.fields(), [PREFIX.as_slice(), &coordinates].concat());
+        assert_eq!(inputs.fields(), [DOMAIN.as_slice(), &coordinates].concat());
         assert_eq!(inputs.payload().len(), 1);
         blocks.insert(inputs.payload()[0]);
         assert_eq!(resolved.info_preimage().tag(), info_tag);
@@ -436,66 +487,37 @@ fn structural_names_select_declarations_with_one_spelling() {
 }
 
 #[test]
-fn addresses_parse_only_with_the_exact_label() {
-    let digest = &USE_AXIOM[USE_AXIOM.len() - 64..];
+fn addresses_are_canonical_bare_digests() {
     let address: Address = USE_AXIOM.parse().unwrap();
-    assert_eq!(address.digest().to_string(), digest);
+    assert_eq!(address.to_string(), USE_AXIOM);
+    assert_eq!(address.digest().to_string(), USE_AXIOM);
     assert_eq!(format!("{address:?}"), format!("Address({USE_AXIOM})"));
-    let kind = |text: &str| text.parse::<Address>().unwrap_err().kind();
-    assert_eq!(kind(digest), ErrorKind::InvalidAddress);
-    assert_eq!(
-        kind(&format!("vleanaddr:v1:{digest}")),
-        ErrorKind::InvalidAddress
-    );
-    for (label, expected) in [
-        ("vlean:v1:lean-4.36.0", ErrorKind::UnsupportedScope),
-        ("VLEANADDR:v1:lean-4.36.0", ErrorKind::UnsupportedScope),
-        (":v1:lean-4.36.0", ErrorKind::UnsupportedScope),
-        (
-            "vleanaddr:v2:lean-4.36.0",
-            ErrorKind::UnsupportedAddressVersion,
-        ),
-        (
-            "vleanaddr:v0:lean-4.36.0",
-            ErrorKind::UnsupportedAddressVersion,
-        ),
-        ("vleanaddr:v01:lean-4.36.0", ErrorKind::InvalidAddress),
-        ("vleanaddr:1:lean-4.36.0", ErrorKind::InvalidAddress),
-        ("vleanaddr:V1:lean-4.36.0", ErrorKind::InvalidAddress),
-        ("vleanaddr:v+1:lean-4.36.0", ErrorKind::InvalidAddress),
-        ("vleanaddr:v1:lean-4.36.1", ErrorKind::UnsupportedLean),
-        ("vleanaddr:v1:lean-4.35.0", ErrorKind::UnsupportedLean),
-        ("vleanaddr:v1:lean-5.0.0", ErrorKind::UnsupportedLean),
-        ("vleanaddr:v1:lean-4.36", ErrorKind::InvalidAddress),
-        ("vleanaddr:v1:lean-4.36.00", ErrorKind::InvalidAddress),
-        ("vleanaddr:v1:lean-4.36.0-rc1", ErrorKind::InvalidAddress),
-        ("vleanaddr:v1:lean-v4.36.0", ErrorKind::InvalidAddress),
-        ("vleanaddr:v1:4.36.0", ErrorKind::InvalidAddress),
-        ("vleanaddr:v1:lean-4.36.0:extra", ErrorKind::InvalidAddress),
-    ] {
-        assert_eq!(kind(&format!("{label}:{digest}")), expected, "{label}");
-    }
-    let label = "vleanaddr:v1:lean-4.36.0:";
+    assert_eq!(Address::try_from(address.to_words()).unwrap(), address);
+
+    // Parsing checks representation only. This is the hash v6 address of useAxiom.
+    let old: Address = "2a1ab74312a6102f6cb9ccd76874fabf0a567d6901e92ccc37963c704d58767f"
+        .parse()
+        .unwrap();
+    assert_ne!(old, address);
     for bad in [
-        &digest[1..],
-        &digest.to_uppercase(),
-        &format!("{digest}0"),
-        &format!(" {}", &digest[1..]),
-        &format!("78000001{}", &digest[8..]),
-        &format!("ffffffff{}", &digest[8..]),
-        &format!("{}78000001", &digest[..56]),
+        "",
+        &format!("vleanaddr:v1:lean-4.36.0:{USE_AXIOM}"),
+        &format!("0x{USE_AXIOM}"),
+        &USE_AXIOM[1..],
+        &USE_AXIOM.to_uppercase(),
+        &format!("{USE_AXIOM}0"),
+        &format!("{USE_AXIOM}\n"),
+        &format!(" {}", &USE_AXIOM[1..]),
+        &format!("78000001{}", &USE_AXIOM[8..]),
+        &format!("ffffffff{}", &USE_AXIOM[8..]),
+        &format!("{}78000001", &USE_AXIOM[..56]),
     ] {
-        assert_eq!(
-            kind(&format!("{label}{bad}")),
-            ErrorKind::InvalidAddress,
-            "{bad}"
-        );
+        let error = bad.parse::<Address>().unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::InvalidAddress, "{bad}");
+        assert!(error
+            .to_string()
+            .contains(&bad.parse::<Digest>().unwrap_err().to_string()));
     }
-    assert!(format!("{label}78000000{}", &digest[8..])
-        .parse::<Address>()
-        .is_ok());
-    assert_eq!(kind(&format!("{USE_AXIOM}\n")), ErrorKind::InvalidAddress);
-    assert_eq!(kind(""), ErrorKind::InvalidAddress);
 }
 
 #[test]
@@ -507,6 +529,9 @@ fn digests_have_canonical_limbs() {
     let text = "000000000000000100000002000000030000000400000005000000067800000";
     assert_eq!(digest.to_string(), format!("{text}0"));
     assert_eq!(format!("{text}0").parse::<Digest>().unwrap(), digest);
+    let address = Address::try_from(words).unwrap();
+    assert_eq!((address.digest(), address.to_words()), (digest, words));
+    assert_eq!(address.to_string().parse::<Address>().unwrap(), address);
     let info = InfoDigest::try_from(words).unwrap();
     assert_eq!((info.digest(), info.to_words()), (digest, words));
     assert_eq!(info.to_string().parse::<InfoDigest>().unwrap(), info);
@@ -515,6 +540,10 @@ fn digests_have_canonical_limbs() {
         [0, 0, 0, 0, 0, 0, 0, P],
         [u32::MAX, 0, 0, 0, 0, 0, 0, 0],
     ] {
+        assert_eq!(
+            Address::try_from(bad).unwrap_err().kind(),
+            ErrorKind::InvalidAddress
+        );
         assert_eq!(
             Digest::try_from(bad).unwrap_err().kind(),
             ErrorKind::InvalidDigest

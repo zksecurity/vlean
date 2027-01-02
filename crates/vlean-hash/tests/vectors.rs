@@ -443,6 +443,10 @@ fn compression_known_answers_from_raw_permutation_vectors() {
 
 #[test]
 fn address_header_binds_scope_version_and_lean_release() {
+    assert_eq!(
+        (HASH_VERSION, ADDRESS_FIELDS),
+        (7, [0x766c65, 0x616e61, 0x646472, 0x0104_2400])
+    );
     let [a, b, c, version] = ADDRESS_FIELDS;
     let bytes = [a, b, c].map(|n| n.to_be_bytes());
     assert_eq!(
@@ -456,10 +460,6 @@ fn address_header_binds_scope_version_and_lean_release() {
     let [scheme, major, minor, patch] = u32::try_from(version).unwrap().to_be_bytes();
     assert_eq!(u32::from(scheme), ADDRESS_VERSION);
     assert_eq!(format!("{major}.{minor}.{patch}"), LEAN_VERSION);
-    assert_eq!(
-        format!("{ADDRESS_SCOPE}:v{scheme}:lean-{LEAN_VERSION}:"),
-        ADDRESS_PREFIX
-    );
     let name = name_str(&name_anon(), "baseP").unwrap();
     let ty = expr_sort(&level_zero());
     let target = axiom(0, &name, &ty).unwrap();

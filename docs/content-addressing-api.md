@@ -4,8 +4,9 @@
 from an existing Lean export. The crate runs without a Lean installation,
 proof system or GPU runtime.
 
-Every `Address` binds the [scope, scheme version and Lean release](scoped-addresses.md). Callers
-can compare addresses across projects without agreeing on a local namespace.
+The resolver binds the [scope, scheme version and Lean release](scoped-addresses.md)
+to every address. Callers can compare addresses across projects without agreeing
+on a local namespace.
 
 | Goal | Call | Returns |
 |---|---|---|
@@ -52,8 +53,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 With [PhaseA.ndjson](../tests/lean/PhaseA.ndjson), the first line is
-`vleanaddr:v1:lean-4.36.0:2a3d5bec1dde274222c5018607d2fb025e3d44ca2b9a623b4b91f0dc576d0fe3`.
-Use that complete string as a persistent key. If you also need the info
+`2a3d5bec1dde274222c5018607d2fb025e3d44ca2b9a623b4b91f0dc576d0fe3`.
+Use those 64 hex digits as a persistent key. If you also need the info
 digest or hash inputs, call `resolve` once and read the address from its result.
 
 ## Public contract
@@ -80,6 +81,32 @@ so `decl.address_preimage().digest() == decl.address().digest()`.
 Info fields keep their own layout. A member's address
 preimage contains the block digest. It does not expand the block or supply
 a Merkle proof.
+
+### Checking an address from an opening
+
+The first entry of a VLean opening's `decl` pair is the address preimage.
+Given the three parts of that entry and an independently chosen address,
+you can check the outer hash without an export.
+
+```rust
+use vlean_address::{Address, Digest, Error};
+
+fn matches_address(
+    expected: Address,
+    tag: u32,
+    fields: &[u64],
+    payload: &[Digest],
+) -> Result<bool, Error> {
+    Ok(Address::from_preimage(tag, fields, payload)? == expected)
+}
+```
+
+The constructor checks the kind tag, domain, parameters and payload length
+before hashing. Success establishes that the inputs have the expected shape.
+Compare the returned digest with the intended address. The payload entries
+remain opaque. Use VLean verification to check the info, membership path
+and proof. The CLI's `hash --json` gives a summary. For the preimages use
+`resolve` or read an opening from `vlean open`.
 
 ## What a successful query means
 
@@ -148,21 +175,23 @@ fn names() -> Result<(), vlean_address::Error> {
 - `Address`, `InfoDigest` and `Digest` are distinct opaque values. All three
   implement `Copy`, `Eq`, `Hash`, `Ord`, `Debug`, `Display` and `FromStr`.
   `Digest` also represents name hashes and raw preimage data.
-- `Address` compares and hashes by scope, numeric version, Lean release and canonical
-  digest limbs. Use `scope()`, `version()` and `lean_version()` to inspect the label.
-  `Display` and `FromStr` use the exact prefix `vleanaddr:v1:lean-4.36.0:` followed by
-  the digest. Reject bare hex, unknown scopes, unsupported versions and
-  aliases such as `v01`. Parsing validates representation only.
-- `Digest` and `InfoDigest` implement `TryFrom<[u32; 8]>` and expose
-  `to_words() -> [u32; 8]`. Use exactly 64 lowercase hex characters, eight
-  per limb, limb zero first. Parsing rejects every limb at or above 2,013,265,921
-  before conversion. Ordering compares canonical limbs. Use `address.digest()` to
-  explicitly discard the label. An info digest carries no scope or version.
-  It can be identical across Lean releases. Keep it alongside the address.
+- All three implement `TryFrom<[u32; 8]>` and expose `to_words() -> [u32; 8]`.
+  Their text form is exactly 64 lowercase hex digits, eight per limb, limb zero
+  first. Parsing rejects prefixes and limbs at or above 2,013,265,921. Ordering
+  compares canonical limbs. `address.digest()` and `info.digest()` return the
+  underlying `Digest`. An info digest can be identical across Lean releases.
+- `ADDRESS_SCOPE`, `ADDRESS_VERSION`, `LEAN_VERSION` and `LEAN_GITHASH` describe
+  the resolver. A parsed `Address` could come from a different release, an older
+  scheme or even an info digest. Compare it with the address computed from
+  a trusted export or check an authenticated opening. Store the scheme and
+  release separately if your index needs to report them without an opening.
 
 ## Errors and resource use
 
 Use `Error::kind()` to match on the non-exhaustive [error kinds](../crates/vlean-address/src/error.rs).
+Malformed address text or words give `InvalidAddress`. Malformed raw and info
+digests give `InvalidDigest`. A malformed address preimage or wrong domain gives
+`InvalidPreimage`. `UnsupportedLean` concerns the export header.
 An unknown target differs from a missing declaration referenced by a known
 target. Errors preserve underlying I/O errors, one-based source positions
 when known and relevant structural names.

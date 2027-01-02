@@ -127,60 +127,75 @@ impl FromStr for InfoDigest {
     }
 }
 
-/// The identifier of a named Lean declaration.
+/// The content address of a named Lean declaration.
 ///
-/// An address is a digest together with the scope, the version of the address scheme and
-/// the Lean release, all three of which are hashed into the digest. This crate supports
-/// one such triple, so every `Address` value has the same label and two addresses are
-/// equal exactly when their digests are.
+/// The resolver hashes the [scope](crate::ADDRESS_SCOPE), [address scheme
+/// version](crate::ADDRESS_VERSION) and [Lean release](crate::LEAN_VERSION)
+/// into each declaration address. Store the resulting 64 lowercase hex digits.
 ///
-/// The text form is the complete key to store and compare:
-///
-/// ```text
-/// vleanaddr:v1:lean-4.36.0:2a3d5bec1dde274222c5018607d2fb025e3d44ca2b9a623b4b91f0dc576d0fe3
-/// ```
-///
-/// Parsing checks the label and the shape of the digest. It cannot tell whether the
-/// digest is the address of any declaration; only a [`Resolver`](crate::Resolver) produces
-/// addresses that are. For that reason there is no conversion from a [`Digest`] or from
-/// raw words.
+/// Parsing text or converting words checks only the [digest encoding](Digest).
+/// A digest alone cannot tell you which scheme produced it or whether it names
+/// a declaration. Compare it with the result of [`Resolver::address`](crate::Resolver::address)
+/// on a trusted export or verify a VLean opening.
 ///
 /// ```
 /// use vlean_address::{Address, ErrorKind};
 ///
-/// let text = format!("vleanaddr:v1:lean-4.36.0:{}", "0".repeat(64));
+/// let text = "2a3d5bec1dde274222c5018607d2fb025e3d44ca2b9a623b4b91f0dc576d0fe3";
 /// let address: Address = text.parse()?;
 /// assert_eq!(address.to_string(), text);
-/// assert_eq!((address.scope(), address.version()), ("vleanaddr", 1));
-/// assert_eq!(address.lean_version(), "4.36.0");
-///
-/// let other = text.replace("lean-4.36.0", "lean-4.37.0");
-/// let error = other.parse::<Address>().unwrap_err();
-/// assert_eq!(error.kind(), ErrorKind::UnsupportedLean);
+/// assert_eq!(Address::try_from(address.to_words())?, address);
+/// let error = text.to_uppercase().parse::<Address>().unwrap_err();
+/// assert_eq!(error.kind(), ErrorKind::InvalidAddress);
 /// # Ok::<(), vlean_address::Error>(())
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Address(Digest);
 
 impl Address {
-    /// The family of identifiers, `vleanaddr`.
-    pub fn scope(self) -> &'static str {
-        h::ADDRESS_SCOPE
+    /// Recompute an address from the outer hash inputs of a declaration.
+    ///
+    /// Use the first preimage in a VLean opening (`decl[0]`). Compare the result
+    /// with the expected address. This checks the declaration domain, tag, fields
+    /// and payload length. The payload digests stay opaque. It does not check the
+    /// declaration's dependencies, its info digest, tree membership or a proof.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidPreimage`] for an unsupported domain or a
+    /// noncanonical declaration preimage, including explicit header padding.
+    ///
+    /// ```
+    /// use vlean_address::{Address, Digest};
+    ///
+    /// // The opening for the axiom baseP in PhaseA.
+    /// let fields = [7760997, 6385249, 6579314, 17048576, 0];
+    /// let payload: [Digest; 2] = [
+    ///     "5b0728d3189fe71116f9d4bf6d6430a5007a0e50384f25375abbb14a0f44bbb2".parse()?,
+    ///     "0d48f2454c058b8e6242906b3b0e4422529e3d960fa50ddd6769a3204abbca50".parse()?,
+    /// ];
+    /// let expected: Address =
+    ///     "38aad0986b4421151f7e76412d73ab3d1420293c025f41b4682edd2f10168c60".parse()?;
+    /// assert_eq!(Address::from_preimage(48, &fields, &payload)?, expected);
+    /// # Ok::<(), vlean_address::Error>(())
+    /// ```
+    pub fn from_preimage(tag: u32, fields: &[u64], payload: &[Digest]) -> Result<Self, Error> {
+        vlean_export::consumer::address_parameters(tag, fields, payload.len())
+            .map_err(|e| Error::new(ErrorKind::InvalidPreimage, e.to_string()))?;
+        let payload: Vec<_> = payload.iter().copied().map(crate::field).collect();
+        let digest = h::hash_tagged(tag, fields, &payload)
+            .map_err(|e| Error::new(ErrorKind::InvalidPreimage, e.to_string()))?;
+        Ok(Self(Digest::from_field(digest)))
     }
 
-    /// The version of the address scheme.
-    pub fn version(self) -> u32 {
-        h::ADDRESS_VERSION
-    }
-
-    /// The Lean release whose declarations this address identifies, such as `4.36.0`.
-    pub fn lean_version(self) -> &'static str {
-        h::LEAN_VERSION
-    }
-
-    /// The digest without its label.
+    /// The raw digest.
     pub fn digest(self) -> Digest {
         self.0
+    }
+
+    /// The eight limbs, limb zero first.
+    pub fn to_words(self) -> [u32; 8] {
+        self.0.to_words()
     }
 
     pub(crate) fn new(digest: Digest) -> Self {
@@ -188,76 +203,40 @@ impl Address {
     }
 }
 
+impl TryFrom<[u32; 8]> for Address {
+    type Error = Error;
+
+    /// Fails with [`ErrorKind::InvalidAddress`] when a limb is 2,013,265,921 or more.
+    fn try_from(words: [u32; 8]) -> Result<Self, Error> {
+        Digest::try_from(words).map(Self).map_err(invalid_address)
+    }
+}
+
 impl fmt::Display for Address {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}{}", h::ADDRESS_PREFIX, self.0)
+        self.0.fmt(f)
     }
 }
 
 impl fmt::Debug for Address {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Address({self})")
+        write!(f, "Address({})", self.0)
     }
-}
-
-/// Whether `text` is a decimal numeral without a sign or a leading zero.
-fn canonical(text: &str) -> bool {
-    text == "0" || (!text.is_empty() && !text.starts_with('0') && digits(text))
-}
-
-fn digits(text: &str) -> bool {
-    text.bytes().all(|c| c.is_ascii_digit())
 }
 
 impl FromStr for Address {
     type Err = Error;
 
     fn from_str(text: &str) -> Result<Self, Error> {
-        let invalid = |message: &str| Error::new(ErrorKind::InvalidAddress, message);
-        let expected = || invalid("expected vleanaddr:v<version>:lean-<release>:<64 hex digits>");
-        let mut fields = text.split(':');
-        let (Some(scope), Some(version), Some(lean), Some(digest), None) = (
-            fields.next(),
-            fields.next(),
-            fields.next(),
-            fields.next(),
-            fields.next(),
-        ) else {
-            return Err(expected());
-        };
-        if scope != h::ADDRESS_SCOPE {
-            return Err(Error::new(
-                ErrorKind::UnsupportedScope,
-                format!("unsupported address scope {scope:?}"),
-            ));
-        }
-        let version = version.strip_prefix('v').filter(|v| canonical(v));
-        let version = version.ok_or_else(expected)?;
-        if version != h::ADDRESS_VERSION.to_string() {
-            return Err(Error::new(
-                ErrorKind::UnsupportedAddressVersion,
-                format!("unsupported address version {version}"),
-            ));
-        }
-        let release = lean.strip_prefix("lean-").ok_or_else(expected)?;
-        let parts: Vec<_> = release.split('.').collect();
-        if parts.len() != 3 || !parts.iter().all(|part| canonical(part)) {
-            return Err(expected());
-        }
-        if release != h::LEAN_VERSION {
-            return Err(Error::new(
-                ErrorKind::UnsupportedLean,
-                format!(
-                    "the address is for Lean {release}; this library addresses Lean {}",
-                    h::LEAN_VERSION
-                ),
-            ));
-        }
-        let digest = digest
-            .parse()
-            .map_err(|e: Error| invalid(&format!("invalid address digest: {e}")))?;
-        Ok(Self(digest))
+        text.parse().map(Self).map_err(invalid_address)
     }
+}
+
+fn invalid_address(error: Error) -> Error {
+    Error::new(
+        ErrorKind::InvalidAddress,
+        format!("invalid address: {error}"),
+    )
 }
 
 #[cfg(test)]
@@ -269,26 +248,5 @@ mod tests {
         let top = h::from_u32s([MODULUS - 1; 8]);
         assert_eq!(Digest::from_field(top).to_words(), [MODULUS - 1; 8]);
         assert!(std::panic::catch_unwind(|| h::from_u32s([MODULUS; 8])).is_err());
-    }
-
-    #[test]
-    fn the_label_is_the_hashed_prefix() {
-        let label = format!(
-            "{}:v{}:lean-{}:",
-            h::ADDRESS_SCOPE,
-            h::ADDRESS_VERSION,
-            h::LEAN_VERSION
-        );
-        assert_eq!(label, h::ADDRESS_PREFIX);
-        // The scope is hashed as three big-endian triples of its bytes, then one word
-        // packs the version and the release.
-        let scope: Vec<u8> = h::ADDRESS_FIELDS[..3]
-            .iter()
-            .flat_map(|word| word.to_be_bytes()[5..].to_vec())
-            .collect();
-        assert_eq!(scope, h::ADDRESS_SCOPE.as_bytes());
-        let [version, major, minor, patch] = (h::ADDRESS_FIELDS[3] as u32).to_be_bytes();
-        assert_eq!(u32::from(version), h::ADDRESS_VERSION);
-        assert_eq!(format!("{major}.{minor}.{patch}"), h::LEAN_VERSION);
     }
 }

@@ -2,7 +2,7 @@
 //! declarations with its own code, so agreement here checks the resolver behind this crate
 //! against an independent implementation. These tests need the workspace and are not packaged.
 use std::{collections::HashMap, fs, path::PathBuf};
-use vlean_address::{Component, Digest, ErrorKind, Export, Kind, Name};
+use vlean_address::{Address, Component, Digest, ErrorKind, Export, Kind, Name};
 use vlean_hash::{self as h, NamePart};
 
 fn workspace(path: &str) -> PathBuf {
@@ -74,9 +74,12 @@ fn compare(path: &std::path::Path, data: &[u8], reverse: bool) -> (usize, usize)
             let replayed = h::hash_tagged(preimage.tag(), preimage.fields(), &payload).unwrap();
             assert_eq!(digest(replayed), preimage.digest(), "{context}");
         }
+        let input = resolved.address_preimage();
+        assert_eq!(&input.fields()[..4], h::ADDRESS_FIELDS);
         assert_eq!(
-            &resolved.address_preimage().fields()[..4],
-            h::ADDRESS_FIELDS
+            Address::from_preimage(input.tag(), input.fields(), input.payload()).unwrap(),
+            resolved.address(),
+            "{context}"
         );
     }
     (expected.len(), members)

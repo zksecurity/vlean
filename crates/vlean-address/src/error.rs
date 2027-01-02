@@ -12,8 +12,7 @@ pub enum ErrorKind {
     Syntax,
     /// The input is not a lean4export stream of the supported format.
     UnsupportedFormat,
-    /// The export was made by another Lean release than the one this crate addresses,
-    /// or an address names another release.
+    /// The export does not declare the supported Lean release and Git revision.
     UnsupportedLean,
     /// The rows are well formed but do not fit together: a dangling reference, a
     /// duplicate, misplaced metadata, or a statement that no Lean environment contains.
@@ -22,12 +21,10 @@ pub enum ErrorKind {
     InvalidName,
     /// The text or words are not a digest.
     InvalidDigest,
-    /// The text is not an address.
+    /// The text or words are not a canonical declaration address.
     InvalidAddress,
-    /// The address belongs to another family of identifiers.
-    UnsupportedScope,
-    /// The address uses another version of the address scheme.
-    UnsupportedAddressVersion,
+    /// The inputs do not form a declaration address preimage in the supported domain.
+    InvalidPreimage,
     /// The export has no declaration with the requested name.
     UnknownName,
     /// The declaration is unsafe or partial. Such declarations have no address.

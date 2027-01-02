@@ -23,7 +23,7 @@
 //! let address = resolver.address(&theorem)?;
 //! assert_eq!(
 //!     address.to_string(),
-//!     "vleanaddr:v1:lean-4.36.0:2a3d5bec1dde274222c5018607d2fb025e3d44ca2b9a623b4b91f0dc576d0fe3",
+//!     "2a3d5bec1dde274222c5018607d2fb025e3d44ca2b9a623b4b91f0dc576d0fe3",
 //! );
 //! # Ok(())
 //! # }
@@ -41,12 +41,13 @@
 //! type-checks the declaration nor shows that a proof exists. Proofs, and the axioms they
 //! rest on, are what VLean certifies about an address.
 //!
-//! Every address is tied to one Lean release. The release is hashed into the address and
-//! printed in it, as in `vleanaddr:v1:lean-4.36.0:…`, so the same source declaration has
-//! different addresses under different releases. This version of the crate addresses
-//! Lean 4.36.0 and reads only exports whose header declares that release, by version and
-//! Git revision. The header is the exporter's statement; nothing in the file proves which
-//! Lean executable wrote it. See [`Address`].
+//! The resolver hashes the [scope](ADDRESS_SCOPE), [scheme version](ADDRESS_VERSION)
+//! and [Lean release](LEAN_VERSION) into every declaration address. Parsing the
+//! 64 hex digits checks only the encoding. Use [`Address::from_preimage`] to check
+//! the domain and recompute an address from the outer hash inputs.
+//!
+//! This crate reads exports that declare Lean 4.36.0 and its [pinned Git revision](LEAN_GITHASH).
+//! The export header cannot establish which Lean executable wrote the file.
 //!
 //! # Looking closer
 //!
@@ -100,6 +101,7 @@ mod name;
 pub use digest::{Address, Digest, InfoDigest};
 pub use error::{Error, ErrorKind};
 pub use name::{Component, Name, Nat};
+pub use vlean_hash::{ADDRESS_SCOPE, ADDRESS_VERSION, LEAN_GITHASH, LEAN_VERSION};
 
 use std::io::BufRead;
 use vlean_export::consumer;
@@ -147,10 +149,9 @@ impl Export {
 
     /// The Lean release that the export declares in its header, such as `4.36.0`.
     ///
-    /// Reading accepts one release, identified by its version and Git revision, so this
-    /// is the same for every export and equals [`Address::lean_version`]. The header is
-    /// a claim of the exporter: it selects the address scheme and does not show which
-    /// Lean executable produced the file.
+    /// The reader requires [`LEAN_VERSION`] and [`LEAN_GITHASH`] in every export.
+    /// This checks the exporter's declaration. It cannot establish which Lean
+    /// executable produced the file.
     pub fn lean_version(&self) -> &'static str {
         self.inner.lean_version()
     }
@@ -401,7 +402,8 @@ impl ResolvedDeclaration {
     ///
     /// Its fields start with the four words that encode the scope `vleanaddr`, the
     /// version of the address scheme and the Lean release. For a member of an inductive
-    /// block the payload is the digest of the whole block; the block is not expanded.
+    /// block the payload is the digest of the whole block. To recompute the address
+    /// from these inputs, use [`Address::from_preimage`].
     pub fn address_preimage(&self) -> &Preimage {
         &self.address
     }

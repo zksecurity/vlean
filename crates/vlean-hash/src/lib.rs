@@ -21,15 +21,18 @@ pub mod term;
 pub type Digest = [F; 8];
 
 /// Version of the complete object encoding, including proof-related hashes.
+/// Each version fixes one declaration domain. Bump this whenever
+/// [`ADDRESS_FIELDS`] changes, including for a new Lean release.
 pub const HASH_VERSION: u32 = 7;
 
-/// Declaration addressing is tied to one immutable Lean release. The reader
-/// checks both the release and its revision before resolving any declaration.
+/// Domain shared by all VLean declaration addresses.
 pub const ADDRESS_SCOPE: &str = "vleanaddr";
+/// Version of the declaration address scheme.
 pub const ADDRESS_VERSION: u32 = 1;
+/// Lean release encoded in declaration address headers.
 pub const LEAN_VERSION: &str = "4.36.0";
+/// Git revision required in export metadata for this Lean release.
 pub const LEAN_GITHASH: &str = "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9";
-pub const ADDRESS_PREFIX: &str = "vleanaddr:v1:lean-4.36.0:";
 
 /// Three big-endian ASCII triples followed by the address version and Lean
 /// release (major, minor, patch), one byte each. These constants occupy
@@ -40,6 +43,17 @@ pub const ADDRESS_FIELDS: [u64; 4] = [
     0x646472,
     u32::from_be_bytes([ADDRESS_VERSION as u8, 4, 36, 0]) as u64,
 ];
+
+// Check the version before the byte cast and every word before the circuit
+// embeds it as a field constant. Native headers require small fields.
+const _: () = {
+    assert!(ADDRESS_VERSION < 64);
+    let mut i = 0;
+    while i < ADDRESS_FIELDS.len() {
+        assert!(ADDRESS_FIELDS[i] < SMALL_LIMIT as u64);
+        i += 1;
+    }
+};
 
 /// Fields of a declaration opening, without the kind tag or trailing padding.
 pub fn address_fields(fields: &[u64]) -> Vec<u64> {

@@ -44,7 +44,8 @@ vlean hash useAxiom --export tests/lean/PhaseA.ndjson
 ```
 
 The result is
-`vleanaddr:v1:lean-4.36.0:2a3d5bec1dde274222c5018607d2fb025e3d44ca2b9a623b4b91f0dc576d0fe3`.
+`2a3d5bec1dde274222c5018607d2fb025e3d44ca2b9a623b4b91f0dc576d0fe3`.
+The hash includes the VLean address scope, address scheme version and Lean release.
 The [standalone Rust crate](crates/vlean-address/) supports the same lookup
 without installing Lean or the prover. The [Rust API guide](docs/content-addressing-api.md)
 shows how to resolve declarations and inspect their hash inputs.
