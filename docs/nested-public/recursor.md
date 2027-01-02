@@ -1,9 +1,5 @@
 # Nested public certificate: `recursor` rules
 
-Rule inventory of the `recursor` family, in the format of `docs/rules.md` section 14.1. The schema
-of each rule is in `recursor.json` next to this file; `crates/vlean-cert/tests/schema.rs` checks
-that the two agree.
-
 | Rule | Required base fields by type | Conclusion | Ranked premises in index order |
 |---|---|---|---|
 | `np-recursor-rec-outside-eq` | E: `c_former_ty, g_ty, gty, inf_ty, ty`; EA: `block, c_ds`; L: `h_sort`; LA: `c_lvls`; C: `c_ind, slot`; N: `c_member, c_n_ctors, c_n_idx, c_n_pc, cls, first, g_h, h_is_prop, h_k, h_large, h_n_aux, h_n_cls, h_n_minors, h_n_p, h_n_recs, h_n_rules_tot, h_n_slots, h_n_tbls, h_nu, h_q, h_rec_prefix, h_recursive, inf_h, n_idx, n_rules, r, tgt` | `NpRecOk(block,first,r)` | — |

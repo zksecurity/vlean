@@ -3,7 +3,7 @@ import Proof.K.Judgment.Batch
 import Proof.K.Judgment.Fact
 import Proof.K.LevelHash
 
-/-! Universe comparisons that cross a batch, docs/rules.md §9.6.
+/-! Universe comparisons that cross a batch, docs/rules.md §10.
 
 A comparison leaves its batch as a fact with tag 5, whose header has the two
 offsets. AIR 45 exports a local comparison and AIR 44 imports one at rank

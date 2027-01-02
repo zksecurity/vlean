@@ -169,12 +169,12 @@ impl IndexedReply for Reply {
 }
 
 fn reserve_mib(rows: u64) -> u64 {
-    // Judgment cuts still inspect materialized traces.
+    // Judgment cuts inspect materialized traces.
     256 + rows.saturating_mul(6).div_ceil(1024)
 }
 
 fn ordinary_reserve_mib(rows: u64) -> u64 {
-    // Measuring a shape no longer allocates the padded trace matrices.
+    // Measuring a shape does not allocate the padded trace matrices.
     256 + rows.saturating_mul(4).div_ceil(1024)
 }
 
@@ -290,7 +290,7 @@ fn extended_grant_mib(current: u64, max: u64) -> u64 {
     // A cut can run for minutes in one recorder. Where a normal cut
     // and a Link fit together, leave one Link's worth of memory free.
     // Keep an existing larger lease, and allow the same growth up to max
-    // on confirmed memory pressure, including the 16.53 GiB G8 recorder.
+    // on confirmed memory pressure. The largest Init unit needs 16.53 GiB.
     let room = max.saturating_sub(pipeline::link_mib());
     let initial = if room >= NORMAL_CUT_MIB {
         room.min(FIRST_EXTENDED_GRANT_MIB)

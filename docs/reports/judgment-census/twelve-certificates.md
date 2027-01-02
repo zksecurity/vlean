@@ -42,7 +42,6 @@ Raw per-certificate data: `raw.json` (one object per certificate) in this direct
 | `Submodule.IsLattice.finrank_of_pi` | mathlib 661350 | theorem | 75,916 | 42,013 / 153 / 2,757 / 197 / 364 | 45,484 | 121,400 |
 | `isZGroup_iff_exists_mulEquiv` | mathlib 516000 | theorem | 49,250 | 34,863 / 155 / 1,690 / 226 / 478 | 37,412 | 86,662 |
 
-- `injEq` now has **221,112** rule rows, against the 261,853 quoted in DESIGN.md §14 q19, which predates the recorder reuse work.
 - Every unit in the sample is a theorem. Every unit is also an `ok` replay, so the sample is biased toward derivations the recorder can already finish. Two units (26605 and 13263) are default-cap hits that replay under the raised cap.
 - Declarations that still fail under the raised cap have no certificate and are not represented. This includes `Submodule.exists_linearEquiv_restrict_eq`, which needed more than 524k live rows and more than 180 s, and the timeouts in `final-init`. Emitting one of them was not attempted: they already failed at 120 to 180 s, and a ten-minute run gives no certificate on a cap hit.
 - No definition and no inductive block is in the sample.
@@ -204,33 +203,3 @@ These are the maximum exact piece costs when every eligible point is cut. Under 
 - **The planner** is greedy (dominator-tree packing, one bin pass). The numbers are achievable upper bounds, not optima. The bound is also inflated where the root piece keeps dead duplicate rows (up to 3.8k rows).
 - **Fixed recorder.** A different recorder strategy (the rule change in §11.17 that discharges `inst-skip` lookups directly, or less re-instantiation) would change the Inst share and therefore everything above.
 - **Not modelled:** the ghost-leaf tree and accumulator cost, the soundness argument, and the rank discipline for imported judgments.
-
-## Where the brief turned out to be wrong or incomplete
-
-- **Premises cannot be resolved from the certificate plus the schema alone.** `docs/rule-fields.json` lists only rank-bearing premises. Structural premises (Inst, Abs, Spine, Get, LInst, Occurs, …) are defined only in the reference checker's code and in the prose of `docs/rules.md`. I resolved them by instrumenting a scratch copy of `vlean-refcheck`.
-- **Ranked premises resolve uniquely** by (fact, premise rank). A certificate can contain several identical providers; only the first is consumed and the others are dead rows (about 1% of rows).
-- **`Digest` rows are not consumed through lookups** in the reference checker, which hashes directly. They are attached to the declaration root here.
-- **`injEq`'s size has changed** since §14 q19 was written: 261,853 → 221,112 rows after the reuse work. It is a theorem whose derivation is 89% `Inst` and 9% `Abs`, with almost no reduction.
-
-## Reproduce
-
-```sh
-S=/tmp/claude-0/-root-vlean/ea2d1f9f-9dab-4072-9953-d3722d3f18b0/scratchpad/cut-census
-# 1. emit the 8 Init certificates (197 s, 1.6 GB peak). Run from $S: the socket path must be short.
-cd $S && echo '[22756, 26605, 13263, 42702, 24562, 40071, 47422, 4351]' > init-indices.json
-cp /root/vlean/target/release/vlean-coverage $S/vlean-coverage.bin   # build of 2026-11-19 15:17
-VLEAN_COVERAGE_BINARY=$S/vlean-coverage.bin python3 /root/vlean/scripts/coverage.py \
-  /root/vlean-ext/exports/init.ndjson e1 --jobs 2 --working-set-mib 8192 --indices init-indices.json \
-  --max-rows 1048576 --seconds 120 --private-mib 4096 --keep certs-init
-# 2. build the instrumented checker and the analysis (crate in $S/rc, deps by path, Cargo.lock copied, toolchain 1.100.0)
-cd $S/rc && CARGO_TARGET_DIR=/root/vlean/target cargo build --release --offline -j 6 && cp /root/vlean/target/release/cut-census $S/cut-census.bin
-# 3. run (about 36 s for all 12, 3 in parallel, 0.74 GB max RSS each)
-cd $S && M=/root/vlean/target/step9/certs-after-mathlib
-ls certs-init/*.bin $M/465450.bin $M/433950.bin $M/661350.bin $M/516000.bin | xargs -P 3 -n 1 sh -c \
-  './cut-census.bin meta.json "$0" > "res-$(basename $0 .bin).json" 2> "res-$(basename $0 .bin).err"'
-python3 summarize.py > summary.txt     # tables; also writes raw.json
-```
-
-- `meta.json` maps unit index to name and kind. It was built from `step9/final-init`, `step9/final-mathlib`, `step9/raised200-*`, `coverage-v9-rest` and `e1/units.ndjson`.
-- The instrumentation is in `rc/src/lib.rs` (`mod trace`) and in perl substitutions at `judgments.insert/contains`, `Structural::insert` and `Structural::premise`. The analysis is `rc/bin/cut_census.rs`.
-- The build left one untracked binary, `/root/vlean/target/release/cut-census`, in `target/`.

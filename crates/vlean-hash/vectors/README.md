@@ -3,11 +3,10 @@
 `vectors.json` holds test cases for `docs/hashing.md`. Each case has `name`, `kind`, inputs, and
 `expect`, the outputs. A digest is a list of 8 canonical integers in `[0, p)`.
 
-`make_cases.py` writes the inputs (`python3 make_cases.py vectors.json`, which drops `expect`);
-`VLEAN_BLESS=1 cargo test -p vlean-hash` fills `expect` from the Rust implementation; plain
-`cargo test -p vlean-hash` checks it. `check.py` is an independent implementation, written from
-`docs/hashing.md` and this file only, that recomputes every `expect`
-(`python3 check.py vectors.json`).
+To regenerate from this directory, run `python3 make_cases.py vectors.json`
+then `VLEAN_BLESS=1 cargo test -p vlean-hash`. Review the changes to the inputs
+and expected values separately. Run `python3 check.py vectors.json` for the
+independent implementation.
 
 ## Inputs
 

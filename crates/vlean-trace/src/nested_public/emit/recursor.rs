@@ -17,7 +17,6 @@ use super::shift::Op;
 use super::sink::Id;
 use super::{compare, generator, header, infer, main, occur, shift, tables, tele};
 
-/// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
 
 /// The family's roots among the certificate's judgments: C13 and C37–C45 for every stream
@@ -26,8 +25,6 @@ pub fn roots(cx: &mut Cx) {
     done(cx);
 }
 
-/// The bundle codes `ctorRec` and `rules` (`docs/nested-public/contract.md` §0) and the view level
-/// of `ctorView`.
 const CTOR_REC: u64 = 3;
 const STREAM: u64 = 4;
 const CTOR_VIEW: u64 = 2;

@@ -306,7 +306,7 @@ pub(crate) enum NpFact {
     NpContainerRes(Id, u64, Id, u64, Id),
     /// `NpGroupCtors(block:EA, first:N, n_pc:N, names:EA, i:N, acc:EA)`: `groupCtors` over `names.drop i`
     NpGroupCtors(Id, u64, u64, Id, u64, Id),
-    /// `NpFrameMates(block:EA, first:N, container:C, all:EA, i:N, acc:EA)`: core `eraseDupsBy.loop` (`Init/Data/List/Basic.lean:2203–2210`) has reached state `(all.drop i, acc)` from `(all, [])`; `container` is unused by the loop
+    /// `NpFrameMates(block:EA, first:N, container:C, all:EA, i:N, acc:EA)`: core `eraseDupsBy.loop` has reached state `(all.drop i, acc)` from `(all, [])`; `container` is unused by the loop
     NpFrameMates(Id, u64, Id, Id, u64, Id),
     /// `NpCrest(block:EA, first:N, names:EA, us:LA, ds:EA, holes:EA, cty:E, out:E)`: `nestCrest … = some out`
     NpCrest(Id, u64, Id, Id, Id, Id, Id, Id),

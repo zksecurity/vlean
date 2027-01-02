@@ -6,7 +6,6 @@ use super::NpFact;
 use crate::structural::{Fact, Structural};
 use crate::{natural, number, require, Error, Result, Stores};
 
-/// The fact an `apps` row concludes.
 pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let n = |name| number(&row.fields, name);
     let (relation, case) = row.rule.strip_prefix("np-apps-")?.split_once('-')?;

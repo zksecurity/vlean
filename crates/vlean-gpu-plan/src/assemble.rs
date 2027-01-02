@@ -38,7 +38,7 @@ use vlean_dag::{Dag, Kind};
 use vlean_gpu_witness::kernel::witness::compact::{self, Dimensions, KernelInputs, Programs};
 
 /// Encoded bytes that one unit may read.
-const UNIT_LIMIT: u64 = 4 << 30;
+pub(super) const UNIT_LIMIT: u64 = 4 << 30;
 /// Units scanned at a time. Each worker has a page cache and sets of the size of the partition.
 const WORKERS: usize = 64;
 /// Rows decoded at a time.

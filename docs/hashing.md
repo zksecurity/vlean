@@ -518,9 +518,4 @@ Primitive addresses used by kernel rules are specified in `DESIGN.md` section 8.
 
 ## 10. Test vectors
 
-The JSON object in `vectors/vectors.json` identifies v4 in its `format` string.
-Its `cases` array gives named cases with typed inputs
-and an `expect` map. Each digest is eight canonical integers in limb order.
-A digest argument is a literal `{"digest":[...]}` or an earlier output
-`{"ref":"case/field"}`. The case schemas are in the vector directory README.
-Both the Rust tests and the independent Python checker must reproduce the same outputs.
+See the [vector format and regeneration instructions](../crates/vlean-hash/vectors/README.md).

@@ -44,7 +44,7 @@ fn join_item_absorptions_reject_raw_and_wrong_operand_outputs() {
         f.rows[0].1.pv[8..16].copy_from_slice(&root);
         f.check(&[Failure::Bus(HASH)]);
     }
-    // The bare tag header is no longer a usable first state.
+    // The bare tag header is not a usable first state.
     let mut bare = hash::ZERO;
     bare[0] = F::from_u32(hash::tag::NODE);
     let mut f = rearrange();

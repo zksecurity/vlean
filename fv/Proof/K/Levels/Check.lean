@@ -1,6 +1,5 @@
 import Proof.K.Levels.Air
 
-/-- Run with `lake env lean --run Proof/K/Levels/Check.lean`. -/
 def main : IO Unit := do
   let some key := VLean.K.Generated.candidateCircuit
     | throw (IO.userError "K candidate circuit did not decode")

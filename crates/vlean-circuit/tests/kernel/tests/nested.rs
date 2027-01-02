@@ -1,7 +1,6 @@
 //! Nested inductive blocks are admitted through the Lean nested rule's public certificate
 //! (`docs/nested-public/`): the recorder emits every family's rows from the certificate, and the
-//! batches pass the AIR debugger. The rows that the removed private pipeline used to complete a
-//! block are refused.
+//! batches pass the AIR debugger.
 use super::*;
 use vlean_circuit::air::Bus;
 use vlean_trace::env::ConstKind;

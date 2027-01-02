@@ -11,7 +11,6 @@ fn split(rule: &str) -> Option<(&str, &str)> {
     rule.strip_prefix("np-occur-")?.split_once('-')
 }
 
-/// The fact a `occur` row concludes.
 pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let n = |name| number(&row.fields, name);
     let (relation, case) = split(&row.rule)?;

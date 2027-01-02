@@ -50,7 +50,6 @@ private def mutations : List (Nat × String × (Air → Air)) :=
    (213, "the seal provides no admission", atRegister 302 fun it => { it with count := .lit 0 }),
    (213, "the admission has another rank", atRegister 302 fun it => { it with message := [.cur 74] })]
 
-/-- The number of rejected mutations, or the label of one that is accepted. -/
 def tryMutations (key : OracleCircuit) : Except String Nat := do
   for (air, label, f) in mutations do
     let some original := key.circuit.airs[air]? | throw s!"missing table {air}"

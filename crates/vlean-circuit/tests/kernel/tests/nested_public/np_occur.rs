@@ -142,7 +142,6 @@ fn with_inductives() -> (Rows, [u64; 2]) {
     (Rows::from_certificate(cert), slots)
 }
 
-/// A string literal.
 fn string(rows: &mut Rows, value: &str) -> u64 {
     rows.node(ExprNode::Str {
         value: value.into(),
@@ -222,7 +221,6 @@ fn drop_facts(rows: &mut Rows, prefix: &str, key: &[(&str, u64)]) -> usize {
     dropped
 }
 
-/// The `NpNeq` row of `rule` on `x`, `y`.
 fn neq_row(rows: &mut Rows, rule: &str, x: u64, y: u64) {
     rows.row(&format!("np-occur-neq-{rule}"), &[("x", x), ("y", y)]);
 }
@@ -390,7 +388,6 @@ fn neq_bvar() {
     let (x, y) = (rows.bvar(0), rows.bvar(1));
     neq_row(&mut rows, "bvar", x, y);
     rows.accept(&m);
-    // Rejected: `bvar 1` against a separately stored copy of itself.
     let mut rows = Rows::new();
     let x = rows.bvar(1);
     let y = copy(&mut rows, x);
@@ -414,7 +411,6 @@ fn neq_fvar_level() {
     let (x, y) = (rows.fvar(0, ty), rows.fvar(0, ty1));
     neq_row(&mut rows, "fvar-level", x, y);
     reject_shape(&m, &rows, "fvar-level", "fvar-level at one index");
-    // Rejected: two copies.
     let mut rows = Rows::new();
     let ty = rows.sort_zero();
     let x = rows.fvar(2, ty);
@@ -442,7 +438,6 @@ fn neq_fvar_type() {
     let y = copy(&mut rows, x);
     neq_row(&mut rows, "fvar-type", x, y);
     rows.reject(&m, MISSING, Expect::Bus(Bus::NpNeq), "fvar-type copies");
-    // Rejected: the indices differ.
     let mut rows = Rows::new();
     let (ty, zero) = (rows.sort_zero(), rows.zero());
     let one = rows.succ(zero);
@@ -499,7 +494,6 @@ fn neq_const_slot() {
     let (x, y) = (rows.cnst(nat, nil), rows.cnst(empty, nil));
     neq_row(&mut rows, "const-slot", x, y);
     rows.accept(&m);
-    // Rejected: copies of `Nat`.
     let (mut rows, [nat, _]) = with_inductives();
     let nil = rows.levels(&[]);
     let x = rows.cnst(nat, nil);
@@ -586,7 +580,6 @@ fn binary(rule: &str, build: fn(&mut Rows, u64, u64) -> u64, second: bool) {
     neq.derive(&mut rows, x, y);
     assert!(neq.used.contains(rule), "{rule}: {:?}", neq.used);
     rows.accept(&m);
-    // Rejected: copies of one node.
     let mut rows = Rows::new();
     let ty = rows.sort_zero();
     let b0 = rows.bvar(0);
@@ -663,7 +656,6 @@ fn let_case(field: usize) {
     neq.derive(&mut rows, x, y);
     assert!(neq.used.contains(rule), "{rule}: {:?}", neq.used);
     rows.accept(&m);
-    // Rejected: copies of one `let`.
     let mut rows = Rows::new();
     let (ty, b0) = (rows.sort_zero(), rows.bvar(0));
     let x = rows.let_(ty, b0, b0);
@@ -676,7 +668,6 @@ fn let_case(field: usize) {
         &format!("{rule} copies"),
     );
     if field > 0 {
-        // Rejected: an earlier field differs as well.
         let mut rows = Rows::new();
         let ty = rows.sort_zero();
         let (b0, b1) = (rows.bvar(0), rows.bvar(1));
@@ -731,7 +722,6 @@ fn neq_str() {
     let (x, y) = (string(&mut rows, "a"), string(&mut rows, "ab"));
     neq_row(&mut rows, "str", x, y);
     rows.accept(&m);
-    // Rejected: copies of `"ab"`.
     let mut rows = Rows::new();
     let x = string(&mut rows, "ab");
     let y = copy(&mut rows, x);
@@ -747,7 +737,6 @@ fn neq_lit_kind() {
     neq_row(&mut rows, "lit-kind", x, y);
     neq_row(&mut rows, "lit-kind", y, x);
     rows.accept(&m);
-    // Rejected: copies of `0`.
     let mut rows = Rows::new();
     let x = rows.nat(0);
     let y = copy(&mut rows, x);
@@ -768,7 +757,6 @@ fn neq_proj_slot() {
     let (x, y) = (rows.proj(nat, 0, t), rows.proj(empty, 0, t));
     neq_row(&mut rows, "proj-slot", x, y);
     rows.accept(&m);
-    // Rejected: copies.
     let (mut rows, [nat, _]) = with_inductives();
     let t = rows.bvar(0);
     let x = rows.proj(nat, 0, t);
@@ -785,7 +773,6 @@ fn neq_proj_idx() {
     let (x, y) = (rows.proj(nat, 0, t), rows.proj(nat, 1, t));
     neq_row(&mut rows, "proj-idx", x, y);
     rows.accept(&m);
-    // Rejected: copies.
     let (mut rows, [nat, _]) = with_inductives();
     let t = rows.bvar(0);
     let x = rows.proj(nat, 1, t);
@@ -810,7 +797,6 @@ fn neq_proj_e() {
     neq.derive(&mut rows, x, y);
     assert!(neq.used.contains("proj-e"));
     rows.accept(&m);
-    // Rejected: copies.
     let (mut rows, [nat, _]) = with_inductives();
     let t = rows.bvar(0);
     let x = rows.proj(nat, 0, t);
@@ -834,7 +820,6 @@ fn neq_kind() {
     neq_row(&mut rows, "kind", x, y);
     neq_row(&mut rows, "kind", z, x);
     rows.accept(&m);
-    // Rejected: copies of `Sort 0`.
     let mut rows = Rows::new();
     let x = rows.sort_zero();
     let y = copy(&mut rows, x);
@@ -928,7 +913,6 @@ fn next(seed: &mut u64) -> u64 {
     *seed >> 33
 }
 
-/// A small leaf from the seed.
 fn leaf(seed: &mut u64, slots: &Slots) -> Cl {
     let r = next(seed);
     let small = (r >> 8) % 3;
@@ -949,7 +933,6 @@ fn leaf(seed: &mut u64, slots: &Slots) -> Cl {
     }
 }
 
-/// A small term of depth at most `depth`.
 fn term(seed: &mut u64, slots: &Slots, depth: u32) -> Cl {
     if depth == 0 {
         return leaf(seed, slots);
@@ -1556,7 +1539,6 @@ fn occany_end() {
     ];
     rows.row("np-occur-occany-end", &fields);
     rows.accept(&m);
-    // Rejected: `end` claimed at `j = 0` of a one-entry list.
     let (mut rows, slots) = with_inductives();
     let occ = Occ::new(&mut rows, &slots[..1], 0, 1);
     let e = rows_fvar(&mut rows, 0);
@@ -1585,7 +1567,6 @@ fn occany_step() {
     let (a, b) = (rows.bvar(0), rows_fvar(&mut rows, 0));
     assert_eq!(occ_any(&mut rows, &mut occ, &[a, b]), 1);
     rows.accept(&m);
-    // Rejected: the first step reads entry 1 as entry 0.
     rows.set("np-occur-occany-step", 1, "e", b);
     rows.set("np-occur-occany-step", 1, "b0", 1);
     rows.reject(
@@ -1594,7 +1575,6 @@ fn occany_step() {
         Expect::Bus(Bus::Get),
         "step at the wrong entry",
     );
-    // Rejected: the rest of the list claimed free of occurrences.
     let (mut rows, slots) = with_inductives();
     let mut occ = Occ::new(&mut rows, &slots[..1], 0, 1);
     let (a, b) = (rows.bvar(0), rows_fvar(&mut rows, 0));
@@ -1928,7 +1908,6 @@ fn pdm_pi() {
     let e = rows.pi(b, inner);
     assert_eq!(pdm(&mut rows, &mut ment, e), 1);
     rows.accept(&m);
-    // Rejected: the outer row drops the body's mention.
     rows.set("np-occur-pdm-pi", 1, "b1", 0);
     rows.set("np-occur-pdm-pi", 1, "bit", 0);
     rows.reject(
@@ -1937,7 +1916,6 @@ fn pdm_pi() {
         Expect::Bus(Bus::NpPiDomMent),
         "pi drops the body",
     );
-    // Rejected: the outer row's bit flipped.
     let (mut rows, [nat, _]) = with_inductives();
     let mut ment = Ment::new(&mut rows, &[nat]);
     let (b, c) = (rows.bvar(0), rows_const(&mut rows, nat));
@@ -1959,7 +1937,6 @@ fn pdm_other() {
     assert_eq!(pdm(&mut rows, &mut ment, c), 0);
     assert_eq!(pdm(&mut rows, &mut ment, lam), 0);
     rows.accept(&m);
-    // Rejected: `other` on a `pi`.
     let (mut rows, [nat, _]) = with_inductives();
     let ment = Ment::new(&mut rows, &[nat]);
     let b = rows.bvar(0);
@@ -2040,7 +2017,6 @@ fn pdo_zero() {
     let e = pdo_term(&mut rows);
     assert_eq!(pdo(&mut rows, &mut occ, 0, e), 0);
     rows.accept(&m);
-    // Rejected: the zero case's conclusion read at `n = 1`, where the domain occurs.
     let (mut rows, [nat, _]) = with_inductives();
     let mut occ = Occ::new(&mut rows, &[nat], 1, 3);
     let e = pdo_term(&mut rows);
@@ -2103,7 +2079,6 @@ fn pdo_pi() {
     let e = pdo_term(&mut rows);
     assert_eq!(pdo(&mut rows, &mut occ, 3, e), 1);
     rows.accept(&m);
-    // Rejected: the outermost row's bit flipped.
     let last = 1;
     rows.set("np-occur-pdo-pi", last, "bit", 0);
     let air = air_of(&m, "np-occur-pdo-pi");
@@ -2135,7 +2110,6 @@ fn pdo_short() {
     let e = pdo_term(&mut rows);
     assert_eq!(pdo(&mut rows, &mut occ, 4, e), 1);
     rows.accept(&m);
-    // Rejected: `short` on a `pi`.
     let (mut rows, [nat, _]) = with_inductives();
     let occ = Occ::new(&mut rows, &[nat], 1, 3);
     let e = pdo_term(&mut rows);
@@ -2145,7 +2119,6 @@ fn pdo_short() {
     );
     let air = air_of(&m, "np-occur-pdo-short");
     rows.reject(&m, "shape mismatch", Expect::Air(air), "short on a pi");
-    // Rejected: `short` at `n = 0`.
     let (mut rows, [nat, _]) = with_inductives();
     let occ = Occ::new(&mut rows, &[nat], 1, 3);
     let b = rows.bvar(0);
@@ -2302,7 +2275,6 @@ fn bocc_skip() {
     assert_eq!(bocc(&mut rows, &mut used, c, 0), 0);
     assert_eq!(used, ["skip"].into());
     rows.accept(&m);
-    // Rejected: `skip` on `bvar 1` at `i = 1`.
     let mut rows = Rows::new();
     let b1 = rows.bvar(1);
     rows.row("np-occur-bocc-skip", &[("e", b1), ("i", 1)]);
@@ -2380,7 +2352,6 @@ fn bocc_binder(rows: &mut Rows, kind: u8) -> u64 {
 #[test]
 fn bocc_lam() {
     bocc_case("lam", |rows, _| bocc_binder(rows, 1));
-    // Rejected: the body read at `i` instead of `i + 1`.
     let m = Mutations::new();
     let mut rows = Rows::new();
     let e = bocc_binder(&mut rows, 1);
@@ -2666,7 +2637,6 @@ fn wsc_case(case: &str, build: fn(&mut Rows, u64) -> u64) {
 #[test]
 fn wsc_fvar() {
     wsc_case("fvar", |rows, _| rows_fvar(rows, 1));
-    // Rejected: the annotation is scoped at `d` only, not at the variable's index.
     let m = Mutations::new();
     let mut rows = Rows::new();
     let ty = rows_fvar(&mut rows, 0);
@@ -2831,7 +2801,6 @@ fn wsca_end() {
     let xs = rows.exprs(&[e]);
     rows.row("np-occur-wsca-end", &[("xs", xs), ("d", 0), ("j", 2)]);
     rows.accept(&m);
-    // Rejected: `end` at `j = 0` of a one-entry list.
     let mut rows = Rows::new();
     let e = rows.bvar(0);
     let xs = rows.exprs(&[e]);
@@ -2851,7 +2820,6 @@ fn wsca_step() {
     let (a, b) = (rows.bvar(0), rows_fvar(&mut rows, 1));
     assert!(wsc_all(&mut rows, &[a, b], 2));
     rows.accept(&m);
-    // Rejected: `fvar 1` out of scope at `d = 1`.
     let mut rows = Rows::new();
     let (a, b) = (rows.bvar(0), rows_fvar(&mut rows, 1));
     assert!(!wsc_all(&mut rows, &[a, b], 1));
@@ -2969,7 +2937,6 @@ fn lvlow_zero() {
     let mut rows = Rows::new();
     assert!(lv_in(&mut rows, &mut BTreeSet::new(), &ClLevel::Zero, (5, 5)).1);
     rows.accept(&m);
-    // Rejected: `zero` on `param 1`.
     let mut rows = Rows::new();
     let l = rows.param(1);
     rows.row("np-occur-lvlow-zero", &[("l", l), ("lo", 0), ("hi", 2)]);
@@ -3002,7 +2969,6 @@ fn lvlow_imax() {
 #[test]
 fn lvlow_param() {
     lvlow_case("param", p1());
-    // Rejected: `param` read on a `succ`.
     let m = Mutations::new();
     let mut rows = Rows::new();
     let p = rows.param(1);
@@ -3012,7 +2978,6 @@ fn lvlow_param() {
     rows.reject(&m, "shape mismatch", Expect::Air(air), "param on a succ");
 }
 
-/// A small level from the seed.
 fn gen_level(seed: &mut u64, depth: u32) -> ClLevel {
     let r = next(seed);
     let pick = if depth == 0 { r % 2 } else { r % 5 };
@@ -3138,7 +3103,6 @@ fn lvlowa_nil() {
     let mut rows = Rows::new();
     assert!(lv_in_a(&mut rows, &[], (4, 4)).1);
     rows.accept(&m);
-    // Rejected: `nil` on `[param 0]`.
     let mut rows = Rows::new();
     let p = rows.param(0);
     let us = rows.levels(&[p]);
@@ -3158,7 +3122,6 @@ fn lvlowa_cons() {
     ];
     assert!(lv_in_a(&mut rows, &us, (0, 3)).1);
     rows.accept(&m);
-    // Rejected: the last entry's parameter 2 is outside `[0, 2)`.
     let mut rows = Rows::new();
     assert!(!lv_in_a(&mut rows, &us, (0, 2)).1);
     rows.reject(
@@ -3306,7 +3269,6 @@ fn lplow_lit() {
         assert!(lp_in(&mut rows, &mut used, &e, (9, 9)).1);
     }
     rows.accept(&m);
-    // Rejected: `lit` on a variable.
     let (mut rows, _) = with_inductives();
     let e = rows.bvar(0);
     rows.row("np-occur-lplow-lit", &[("e", e), ("lo", 0), ("hi", 2)]);
@@ -3795,7 +3757,6 @@ fn scopea_nil() {
     let xs = rows.exprs(&[e]);
     rows.row("np-occur-scopea-nil", &[("xs", xs), ("d", 0), ("j", 2)]);
     rows.accept(&m);
-    // Rejected: `nil` at `j = 0` of a one-entry list.
     let mut rows = Rows::new();
     let e = rows.sort_zero();
     let xs = rows.exprs(&[e]);
@@ -3815,7 +3776,6 @@ fn scopea_cons() {
     let (a, b) = (rows.sort_zero(), rows_fvar(&mut rows, 1));
     assert!(scope_all(&mut rows, &[a, b], 2));
     rows.accept(&m);
-    // Rejected: `fvar 1` has `fvb = 2 > 1`.
     let mut rows = Rows::new();
     let (a, b) = (rows.sort_zero(), rows_fvar(&mut rows, 1));
     assert!(!scope_all(&mut rows, &[a, b], 1));
@@ -3825,7 +3785,6 @@ fn scopea_cons() {
         Expect::Bus(Bus::Range12),
         "cons out of scope",
     );
-    // Rejected: an entry with a loose bound variable.
     let mut rows = Rows::new();
     let (a, b) = (rows.sort_zero(), rows.bvar(0));
     assert!(!scope_all(&mut rows, &[a, b], 1));
@@ -3933,7 +3892,6 @@ fn neq_long_literals() {
     neq_row(&mut rows, "nat", a, b);
     neq_row(&mut rows, "str", s, t);
     rows.accept(&m);
-    // Rejected: copies of the long literals.
     for (rule, build) in [
         (
             "nat",
@@ -3992,10 +3950,8 @@ fn neq_refuses_deep_copies() {
 
 // Compound rules: each child premise dropped in turn, and the rule on a node of another kind.
 
-/// A builder of one stored term.
 type Build = fn(&mut Rows) -> u64;
 
-/// A borrowed builder of one stored term.
 type BuildRef<'a> = dyn Fn(&mut Rows) -> u64 + 'a;
 
 /// One child premise of a compound row: the rows giving it (`prefix`, `key`) and its bus.
@@ -4395,7 +4351,6 @@ fn stored_term(rows: &Rows, e: u64) -> Cl {
     }
 }
 
-/// The con-leche level of stored `l`.
 fn stored_level(rows: &Rows, l: u64) -> ClLevel {
     let s = &rows.certificate().stores.levels;
     let node = &s
@@ -4518,7 +4473,6 @@ fn lvlowa_cons_premises() {
             &format!("cons without {prefix}"),
         );
     }
-    // Rejected: `nil` is not empty.
     let mut rows = Rows::new();
     lv_in_a(&mut rows, &us, range);
     let z = rows.zero();

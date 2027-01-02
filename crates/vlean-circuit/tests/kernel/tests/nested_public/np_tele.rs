@@ -132,7 +132,6 @@ fn take_zero() {
     let xs = entries(&mut rows);
     assert_eq!(take(&mut rows, &xs, 0), rows.exprs(&[]));
     rows.accept(&m);
-    // Rejected: `take 0 xs` claimed to be `xs`.
     let mut rows = Rows::new();
     let xs = entries(&mut rows);
     let xs = rows.exprs(&xs);
@@ -147,14 +146,12 @@ fn take_nil() {
     let mut rows = Rows::new();
     assert_eq!(take(&mut rows, &[], 3), rows.exprs(&[]));
     rows.accept(&m);
-    // Rejected: the `[]` case on a nonempty list.
     let mut rows = Rows::new();
     let [x, ..] = entries(&mut rows);
     let (xs, nil) = (rows.exprs(&[x]), rows.exprs(&[]));
     rows.row("np-tele-take-nil", &[("xs", xs), ("n", 0), ("p", nil)]);
     let air = air_of(&m, "np-tele-take-nil");
     rows.reject(&m, EMPTY, Expect::Air(air), "take nil on [x]");
-    // Rejected: the `[]` case giving a nonempty list.
     let mut rows = Rows::new();
     let [x, ..] = entries(&mut rows);
     let (nil, p) = (rows.exprs(&[]), rows.exprs(&[x]));
@@ -170,7 +167,6 @@ fn take_cons() {
     assert_eq!(take(&mut rows, &[x, y, z], 2), rows.exprs(&[x, y]));
     assert_eq!(take(&mut rows, &[x, y], 5), rows.exprs(&[x, y]));
     rows.accept(&m);
-    // Rejected: the result keeps an entry the recursive call dropped.
     let mut rows = Rows::new();
     let [x, y, z] = entries(&mut rows);
     take(&mut rows, &[x, y, z], 2);
@@ -182,7 +178,6 @@ fn take_cons() {
         Expect::Bus(Bus::Concat),
         "take 2 keeps z",
     );
-    // Rejected: the recursive call at the wrong count.
     let mut rows = Rows::new();
     let [x, y, z] = entries(&mut rows);
     take(&mut rows, &[x, y, z], 2);
@@ -236,14 +231,12 @@ fn drop_nil() {
     let mut rows = Rows::new();
     assert_eq!(drop(&mut rows, &[], 2), rows.exprs(&[]));
     rows.accept(&m);
-    // Rejected: the `[]` case on a nonempty list.
     let mut rows = Rows::new();
     let [x, ..] = entries(&mut rows);
     let (xs, nil) = (rows.exprs(&[x]), rows.exprs(&[]));
     rows.row("np-tele-dropl-nil", &[("xs", xs), ("n", 0), ("ys", nil)]);
     let air = air_of(&m, "np-tele-dropl-nil");
     rows.reject(&m, EMPTY, Expect::Air(air), "drop nil on [x]");
-    // Rejected: the `[]` case giving a nonempty list.
     let mut rows = Rows::new();
     let [x, ..] = entries(&mut rows);
     let (nil, ys) = (rows.exprs(&[]), rows.exprs(&[x]));
@@ -259,7 +252,6 @@ fn drop_cons() {
     assert_eq!(drop(&mut rows, &[x, y, z], 2), rows.exprs(&[z]));
     assert_eq!(drop(&mut rows, &[x], 4), rows.exprs(&[]));
     rows.accept(&m);
-    // Rejected: the head read is not the list's head.
     let mut rows = Rows::new();
     let [x, y, z] = entries(&mut rows);
     drop(&mut rows, &[x, y, z], 1);
@@ -272,7 +264,6 @@ fn drop_cons() {
         Expect::Bus(Bus::Concat),
         "drop reads z :: [y, z]",
     );
-    // Rejected: the result is not the recursive call's.
     let mut rows = Rows::new();
     let [x, y, z] = entries(&mut rows);
     drop(&mut rows, &[x, y, z], 1);
@@ -377,7 +368,6 @@ fn strip_zero_control(lams: bool) {
     let (e, _, _) = two_binders(&mut rows, lams);
     assert_eq!(strip(&mut rows, e, 0, lams), Some((vec![], e)));
     rows.accept(&m);
-    // Rejected: zero binders stripped into a nonempty list.
     let mut rows = Rows::new();
     let (e, [a, _], _) = two_binders(&mut rows, lams);
     let ds = rows.exprs(&[a]);
@@ -402,7 +392,6 @@ fn strip_step_control(lams: bool) {
     assert_eq!(strip(&mut rows, e, 2, lams), Some((ds.to_vec(), body)));
     assert_eq!(strip(&mut rows, e, 3, lams), None);
     rows.accept(&m);
-    // Rejected: the binder of the other kind.
     let mut rows = Rows::new();
     let (e, _, _) = two_binders(&mut rows, !lams);
     let (other, _, _) = two_binders(&mut rows, lams);
@@ -414,7 +403,6 @@ fn strip_step_control(lams: bool) {
         Expect::Air(air_of(&m, step)),
         "strip the other binder",
     );
-    // Rejected: a body the recursive call does not give.
     let mut rows = Rows::new();
     let (e, ds, _) = two_binders(&mut rows, lams);
     strip(&mut rows, e, 2, lams);
@@ -422,7 +410,6 @@ fn strip_step_control(lams: bool) {
     let missing = if lams { "NpStripL" } else { "NpStrip(" };
     let bus = if lams { Bus::NpStripL } else { Bus::NpStrip };
     rows.reject(&m, missing, Expect::Bus(bus), "strip changes the body");
-    // Rejected: the domains in the wrong order.
     let mut rows = Rows::new();
     let (e, [a, b], _) = two_binders(&mut rows, lams);
     strip(&mut rows, e, 2, lams);
@@ -463,7 +450,6 @@ fn piall_step() {
     let (e, ds, body) = two_binders(&mut rows, false);
     assert_eq!(piall(&mut rows, e), (ds.to_vec(), body));
     rows.accept(&m);
-    // Rejected: the domains in the wrong order.
     let mut rows = Rows::new();
     let (e, [a, b], _) = two_binders(&mut rows, false);
     piall(&mut rows, e);
@@ -475,7 +461,6 @@ fn piall_step() {
         Expect::Bus(Bus::Concat),
         "piall reorders",
     );
-    // Rejected: the step on a `λ` with the same domain and body.
     let mut rows = Rows::new();
     let (e, [a, _], _) = two_binders(&mut rows, false);
     piall(&mut rows, e);
@@ -513,14 +498,12 @@ fn piall_stop() {
     let e = rows.sort_zero();
     assert_eq!(piall(&mut rows, e), (vec![], e));
     rows.accept(&m);
-    // Rejected: `stop` on a `∀`.
     let mut rows = Rows::new();
     let (e, _, _) = two_binders(&mut rows, false);
     let ds = rows.exprs(&[]);
     rows.row("np-tele-piall-stop", &[("e", e), ("ds", ds)]);
     let air = air_of(&m, "np-tele-piall-stop");
     rows.reject(&m, "shape mismatch", Expect::Air(air), "stop on a pi");
-    // Rejected: `stop` giving a domain.
     let mut rows = Rows::new();
     let e = rows.sort_zero();
     let ds = rows.exprs(&[e]);
@@ -579,7 +562,6 @@ pub(super) fn next(seed: &mut u64) -> u64 {
     *seed >> 33
 }
 
-/// A small term of depth at most `depth`.
 pub(super) fn term(seed: &mut u64, depth: u32) -> Cl {
     let pick = next(seed) % if depth == 0 { 4 } else { 8 };
     let child = |seed: &mut u64| Rc::new(term(seed, depth - 1));
@@ -773,7 +755,6 @@ fn open_zero() {
     let e = store(&mut rows, &opened());
     assert_eq!(open(&mut rows, &opened(), 0, 5), Some((vec![], e)));
     rows.accept(&m);
-    // Rejected: no binder opened into a nonempty list.
     let mut rows = Rows::new();
     let e = store(&mut rows, &opened());
     let fvs = rows.exprs(&[e]);
@@ -834,7 +815,6 @@ fn open_step() {
     ] {
         open_step_at(&m, &fv, label);
     }
-    // Rejected: a body the recursive call does not give.
     let mut rows = Rows::new();
     open(&mut rows, &opened(), 2, 0);
     let one = rows_one_sort(&mut rows);
@@ -845,7 +825,6 @@ fn open_step() {
         Expect::Bus(Bus::NpOpen),
         "open changes the body",
     );
-    // Rejected: the instantiation is not stated.
     let mut rows = Rows::new();
     let e = store(&mut rows, &opened());
     let (s0, d) = (rows.sort_zero(), rows.sort_zero());
@@ -872,7 +851,6 @@ fn open_step() {
         Expect::Bus(Bus::NpInst1),
         "open without inst1",
     );
-    // Rejected: the step on a `λ` with the same domain and body.
     let mut rows = Rows::new();
     open(&mut rows, &opened(), 2, 0);
     let Cl::ForallE(dom, body) = opened() else {
@@ -887,7 +865,6 @@ fn open_step() {
         Expect::Air(air),
         "open through a lambda",
     );
-    // Rejected: the variables in the wrong order.
     let mut rows = Rows::new();
     let (s0, s1) = (rows.sort_zero(), rows_one_sort(&mut rows));
     let (x, y) = (rows.fvar(0, s0), rows.fvar(1, s1));
@@ -949,7 +926,6 @@ fn instpis_nil() {
     let e = store(&mut rows, &opened());
     assert_eq!(instpis(&mut rows, &[], &opened()), Some(e));
     rows.accept(&m);
-    // Rejected: the `[]` case on a nonempty list.
     let mut rows = Rows::new();
     let e = store(&mut rows, &opened());
     let xs = rows.exprs(&[e]);
@@ -970,7 +946,6 @@ fn instpis_step() {
         None
     );
     rows.accept(&m);
-    // Rejected: the step on a `λ`.
     let mut rows = Rows::new();
     instpis(&mut rows, &args(), &opened());
     let Cl::ForallE(_, inner) = opened() else {
@@ -990,7 +965,6 @@ fn instpis_step() {
         Expect::Air(air),
         "instpis through a lambda",
     );
-    // Rejected: a result the recursive call does not give.
     let mut rows = Rows::new();
     instpis(&mut rows, &args(), &opened());
     let s0 = rows.sort_zero();
@@ -1014,14 +988,12 @@ fn pdw_nil() {
     let e = store(&mut rows, &opened());
     assert_eq!(pdw(&mut rows, &[], &opened()), Some((vec![], e)));
     rows.accept(&m);
-    // Rejected: no domain read into a nonempty list.
     let mut rows = Rows::new();
     let e = store(&mut rows, &opened());
     let (nil, ds) = (rows.exprs(&[]), rows.exprs(&[e]));
     rows.row("np-tele-pdw-nil", &[("xs", nil), ("e", e), ("ds", ds)]);
     let air = air_of(&m, "np-tele-pdw-nil");
     rows.reject(&m, EMPTY, Expect::Air(air), "pdw nil gives a domain");
-    // Rejected: the `[]` case on a nonempty list.
     let mut rows = Rows::new();
     let e = store(&mut rows, &opened());
     let (nil, xs) = (rows.exprs(&[]), rows.exprs(&[e]));
@@ -1042,14 +1014,12 @@ fn pdw_step() {
     assert_eq!(pdw(&mut rows, &args(), &opened()), Some((vec![s0, s1], x)));
     assert_eq!(pdw(&mut rows, &[args(), args()].concat(), &opened()), None);
     rows.accept(&m);
-    // Rejected: the domains in the wrong order.
     let mut rows = Rows::new();
     pdw(&mut rows, &args(), &opened());
     let (s0, s1) = (rows.sort_zero(), rows_one_sort(&mut rows));
     let swapped = concat(&mut rows, &[s1], &[s0]);
     rows.set("np-tele-pdw-step", 1, "ds", swapped);
     rows.reject(&m, MISSING_CONCAT, Expect::Bus(Bus::Concat), "pdw reorders");
-    // Rejected: a residual the recursive call does not give.
     let mut rows = Rows::new();
     pdw(&mut rows, &args(), &opened());
     let s0 = rows.sort_zero();
@@ -1062,7 +1032,6 @@ fn pdw_step() {
         "pdw changes the residual",
     );
     let air = air_of(&m, "np-tele-pdw-step");
-    // Rejected: the step on a `λ` with the same domain and body.
     let mut rows = Rows::new();
     pdw(&mut rows, &args(), &opened());
     let Cl::ForallE(dom, body) = opened() else {
@@ -1236,7 +1205,6 @@ fn seq_nil_control(fvars: bool) {
     };
     assert_eq!(xs, nil);
     rows.accept(&m);
-    // Rejected: the `[]` case on a nonempty list.
     let mut rows = Rows::new();
     let x = rows.bvar(1);
     let xs = rows.exprs(&[x]);
@@ -1262,7 +1230,6 @@ fn bvarseq_snoc() {
     let entries = [rows.bvar(4), rows.bvar(3), rows.bvar(2)];
     assert_eq!(bvarseq(&mut rows, 5, 3), rows.exprs(&entries));
     rows.accept(&m);
-    // Rejected: the second entry repeats the first.
     let mut rows = Rows::new();
     bvarseq(&mut rows, 5, 2);
     let x = rows.bvar(4);
@@ -1275,7 +1242,6 @@ fn bvarseq_snoc() {
         Expect::Air(air_of(&m, rule)),
         "bvar 4 twice",
     );
-    // Rejected: the prefix's sequence is at another top.
     let mut rows = Rows::new();
     bvarseq(&mut rows, 5, 0);
     let (x, nil) = (rows.bvar(2), rows.exprs(&[]));
@@ -1316,7 +1282,6 @@ fn fvarseq_snoc() {
     assert_eq!(fvarseq(&mut rows, 2, 2), rows.exprs(&entries));
     rows.accept(&m);
     let air = air_of(&m, rule);
-    // Rejected: the entry is annotated `Sort 1`.
     let mut rows = Rows::new();
     fvarseq(&mut rows, 2, 1);
     let (one, nil) = (rows_one(&mut rows), rows.exprs(&[]));
@@ -1338,7 +1303,6 @@ fn fvarseq_snoc() {
         Expect::Air(air),
         "fvar annotated Sort 1",
     );
-    // Rejected: the entries skip an index.
     let mut rows = Rows::new();
     fvarseq(&mut rows, 2, 1);
     let (l, s) = (rows.zero(), rows.sort_zero());
@@ -1359,7 +1323,6 @@ fn fvarseq_snoc() {
         Expect::Air(air),
         "fvar 4 after fvar 2",
     );
-    // Rejected: `[fvar 2, fvar 2]` at base 1, whose prefix is a sequence at base 2 only.
     let mut rows = Rows::new();
     fvarseq(&mut rows, 2, 1);
     let (l, s) = (rows.zero(), rows.sort_zero());

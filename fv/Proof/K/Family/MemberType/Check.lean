@@ -40,7 +40,6 @@ private def mutationsOf (x : Kind) : List (String × (Air → Air)) :=
 private def mutations : List (Nat × String × (Air → Air)) :=
   kinds.flatMap fun x => (mutationsOf x).map fun (label, f) => (x.air, s!"AIR {x.air}: {label}", f)
 
-/-- The number of rejected mutations, or the label of one that is accepted. -/
 def tryMutations (key : OracleCircuit) : Except String Nat := do
   for (air, label, f) in mutations do
     let some original := key.circuit.airs[air]? | throw s!"missing table {air}"

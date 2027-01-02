@@ -13,7 +13,6 @@ use super::shift::{congruence, Rep};
 use super::sink::Id;
 use super::{level, main, tele};
 
-/// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
 
 /// The family's roots among the certificate's judgments.

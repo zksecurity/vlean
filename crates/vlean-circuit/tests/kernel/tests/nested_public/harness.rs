@@ -146,8 +146,6 @@ impl Rows {
         &mut self.cert
     }
 
-    // Levels.
-
     fn level_node(&mut self, node: LevelNode) -> u64 {
         let key = format!("{node:?}");
         if let Some(&id) = self.levels.ids.get(&key) {
@@ -186,9 +184,6 @@ impl Rows {
         self.level_node(LevelNode::Imax { left, right })
     }
 
-    // Expressions.
-
-    /// The stored node of expression `id`.
     pub(crate) fn expr(&self, id: u64) -> &Expression {
         self.exprs.get(&self.cert.stores.expressions, id)
     }
@@ -514,8 +509,6 @@ impl Rows {
         d
     }
 
-    // Rule rows.
-
     /// Add an unranked row. Every field is an integer: a store id or a natural.
     pub(crate) fn row(&mut self, rule: &str, fields: &[(&str, u64)]) -> &mut RuleInstance {
         self.push(rule, fields, None)
@@ -576,8 +569,6 @@ impl Rows {
             .0;
         self.cert.rules.remove(index)
     }
-
-    // Facts of rules that are not written yet.
 
     /// State `bus(values…)` by hand: a fact that another family's rules will provide. Values are
     /// the fields in contract order (`contract::DECLS`), digests as eight words. Both checkers
@@ -675,8 +666,6 @@ impl Rows {
             })
             .collect()
     }
-
-    // Checks.
 
     /// Replay in `vlean-refcheck`, then check the honest traces: with no assumed fact, the AIR
     /// debugger passes; otherwise every equation holds and the unbalanced messages are exactly

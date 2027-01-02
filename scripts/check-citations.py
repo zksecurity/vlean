@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
-"""Check the line citations of the nested public rules against the files they cite.
+"""Check source citations in Rust and Lean comments and the nested public bus contract.
 
-Scans the comments of the nested public family files (`crates/vlean-circuit/src/rule/
-nested_public/*.rs`), the meaning column of `contract.tsv`, `docs/nested-public/contract.md`
-and the comments of `fv/Spec`. A citation is `path:a`, `path:a–b` or a bare `:a` (which cites the
+A citation is `path:a`, `path:a–b` or a bare `:a` (which cites the
 file named last before it in the same comment block), with any further comma-separated
 ranges. It reports every citation whose file cannot be found or whose range lies outside the
 file, and, where the citing text names one declaration just before the citation
@@ -14,11 +12,9 @@ whose first line has it.
 con-leche citations (`CL:` paths and the con-leche files named without a directory) are checked
 against a con-leche checkout passed with `--con-leche PATH`, which must be at the revision pinned
 in `fv/lake-manifest.json`; without it they are skipped and counted. A `<rev>:path` citation is
-checked against that revision of this repository, and skipped when the clone lacks it. Lean
-core paths (`Init/…`) are skipped.
-
-Usage: scripts/check-citations.py [--con-leche PATH]. Exits 1 when a citation fails.
+checked against that revision of this repository, and skipped when the clone lacks it.
 """
+import argparse
 import json
 import re
 import subprocess
@@ -33,7 +29,7 @@ CON_LECHE_DIRS = ["Kernel", "Kernel/Inductives", "Verify", "Verify/Inductives", 
 RUST_DIRS = ["crates/vlean-circuit/src", "crates/vlean-circuit/src/rule", "crates", ""]
 RANGES = r"\d+(?:[–-]\d+)?(?:\s*,\s*(?:and\s+)?\d+(?:[–-]\d+)?)*"
 PATH = r"(?:[0-9a-f]{8,40}:)?(?:CL:)?(?:…/)?[\w./-]*\w\.(?:lean|rs|tsv|md)|RC|CL:[\w./]+|[A-Z][A-Za-z]+"
-CITATION = re.compile(r"(?<![\w/.:])(?P<path>" + PATH + r")?:(?P<ranges>" + RANGES + r")(?![\w.])")
+CITATION = re.compile(r"(?<![\w/.:])(?P<path>" + PATH + r")?:(?P<ranges>" + RANGES + r")(?!\w|\.\w)")
 MENTION = re.compile(r"(?<![\w/.])(?:CL:)?[\w/-]*\w\.lean\b(?!:\d)")
 NAMED = re.compile(r"`([A-Za-z_][\w.?!']*)`\s*[(,]?\s*`?\(?$")
 LISTED = re.compile(r"`[^`]+`,\s*`[A-Za-z_][\w.?!']*`\s*[(,]?\s*`?\(?$")
@@ -49,6 +45,8 @@ def con_leche_rev():
 def comment_lines(path):
     """(line number, comment text) for every line of `path` that carries comment text."""
     text = path.read_text()
+    if not re.search(r":\d", text):
+        return []
     lines = text.split("\n")
     if path.suffix == ".rs":
         out = []
@@ -70,8 +68,7 @@ def comment_lines(path):
         return out
     if path.suffix == ".lean":
         kept, depth, i = [], 0, 0
-        chars = list(text)
-        mask = [False] * len(chars)
+        mask = [False] * len(text)
         while i < len(text):
             if depth == 0 and text.startswith("--", i):
                 j = text.find("\n", i)
@@ -101,8 +98,9 @@ def comment_lines(path):
 
 
 class Resolver:
-    def __init__(self, con_leche):
+    def __init__(self, con_leche, lean_src):
         self.con_leche = con_leche
+        self.lean_src = lean_src
         self.cache = {}
 
     def has(self, rev):
@@ -127,6 +125,9 @@ class Resolver:
         elif kind == "cl":
             p = self.con_leche / "ConLeche" / rel
             out = p.read_text().split("\n") if p.is_file() else None
+        elif kind == "core":
+            p = self.lean_src / rel
+            out = p.read_text().split("\n") if p.is_file() else None
         self.cache[key] = out
         return out
 
@@ -140,6 +141,8 @@ class Resolver:
         if token == "RC":
             return ("repo", rev, RC)
         if token.startswith("Init/"):
+            if self.lean_src:
+                return ("core", None, token)
             return ("skip", "Lean core", token)
         if token.startswith("CL:"):
             return ("cl", None, token[3:])
@@ -218,25 +221,32 @@ def ranges(text):
 
 
 def main():
-    args = sys.argv[1:]
-    con_leche = None
-    if args[:1] == ["--con-leche"] and len(args) == 2:
-        con_leche = Path(args[1])
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--con-leche", type=Path)
+    parser.add_argument("--strict", action="store_true",
+                        help="read Lean core from the pinned toolchain and reject skipped citations")
+    args = parser.parse_args()
+    con_leche = args.con_leche
+    if con_leche:
         r = subprocess.run(["git", "rev-parse", "HEAD"], cwd=con_leche, capture_output=True,
                            text=True)
         if r.stdout.strip() != con_leche_rev():
             sys.exit(f"{con_leche} is not at the pinned con-leche revision {con_leche_rev()}")
-    elif args:
-        sys.exit("usage: check-citations.py [--con-leche PATH]")
-    resolver = Resolver(con_leche)
+    lean_src = None
+    if args.strict:
+        prefix = subprocess.check_output(["lean", "--print-prefix"], cwd=ROOT / "fv", text=True)
+        lean_src = Path(prefix.strip()) / "src/lean"
+    resolver = Resolver(con_leche, lean_src)
     absent = "0" * 40
     assert resolver.resolve(f"{absent}:crates/vlean-circuit/src/rule/nested.rs") == (
         "skip", "absent revision", "crates/vlean-circuit/src/rule/nested.rs"
     ), "a citation at a revision this clone lacks is skipped, even of a file deleted since"
-    files = sorted(NESTED.glob("*.rs")) + [NESTED / "contract.tsv",
-                                           ROOT / "docs/nested-public/contract.md"]
-    files = [f for f in files if f.name != "contract.rs"]
+    files = [NESTED / "contract.tsv", ROOT / "docs/nested-public/contract.md"]
     files += sorted((ROOT / "fv/Spec").rglob("*.lean"))
+    files += sorted((ROOT / "fv/Proof").rglob("*.lean"))
+    files += sorted((ROOT / "crates").rglob("*.rs"))
+    # The generated contract modules repeat the TSV citations.
+    files = [f for f in files if f.name != "contract.rs"]
     total = skipped = 0
     failures = []
     for f in files:
@@ -257,7 +267,7 @@ def main():
                     key = resolver.resolve(token)
                     if token and re.fullmatch(r"[A-Z][A-Za-z]+", token) and key is None:
                         continue
-                    last = key if key else ("missing", None, token)
+                    last = key = key or ("missing", None, token)
                 else:
                     key = last
                 where = f"{f.relative_to(ROOT)}:{n}"
@@ -271,7 +281,10 @@ def main():
                     failures.append(f"{where}: `{cite}`: no file {rel}")
                     continue
                 if kind == "skip" or (kind == "cl" and con_leche is None):
-                    skipped += 1
+                    if args.strict:
+                        failures.append(f"{where}: cannot check `{cite}` ({extra or 'missing con-leche'})")
+                    else:
+                        skipped += 1
                     continue
                 body = resolver.lines(key)
                 if body is None:

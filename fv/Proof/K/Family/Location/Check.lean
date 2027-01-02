@@ -26,7 +26,6 @@ private def mutations : List (String × (Air → Air)) :=
     { a with zeros := a.zeros.filter fun z =>
         !Address.tied { a with zeros := [z] } (.cur 0) [.cur (241 + n)] [.cur (480 + n)] })
 
-/-- The number of rejected mutations, or the label of one that is accepted. -/
 def tryMutations (key : OracleCircuit) : Except String Nat := do
   for (label, f) in mutations do
     let some original := key.circuit.airs[212]? | throw "missing table 212"

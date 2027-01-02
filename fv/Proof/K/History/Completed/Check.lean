@@ -6,7 +6,6 @@ open VLean.K
 #print axioms History.Completed.span_of_stage_request
 #print axioms History.Batch.Cut.last_lt_of_available
 
-/-- Run with `lake env lean --run Proof/K/History/Completed/Check.lean`. -/
 def main : IO Unit := do
   let some key := Generated.decodeCheckedKernel Generated.candidateSlots
     | throw (IO.userError "Checked K candidate circuit did not decode")

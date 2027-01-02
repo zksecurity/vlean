@@ -37,7 +37,6 @@ def mutations : List (String × Nat × (Air → Air)) := [
 end VLean.K.Instantiation
 
 open VLean.K in
-/-- Run with `lake env lean --run Proof/K/Instantiation/Check.lean`. -/
 def main : IO Unit := do
   let some key := Generated.candidateCircuit
     | throw (IO.userError "K candidate circuit did not decode")

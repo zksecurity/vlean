@@ -126,7 +126,7 @@ walk	NpCtorEntry	284	K container:C k:C ok:N nPc:N nF:N	`nestCtorEntry C (find k)
 walk	NpContainer	285	K container:C i:N acc:EA firstPc:N	`(caps.ctors.drop i).filterMap …` (suffix); `firstPc` = the head's nPc (0 if empty); read at 0
 walk	NpContainerRes	286	K container:C nPc:N cs:EA	`nestContainer ctx C = some (nPc, cs)`
 walk	NpGroupCtors	287	K nPc:N names:EA i:N acc:EA	`groupCtors` over `names.drop i`
-walk	NpFrameMates	288	K container:C all:EA i:N acc:EA	core `eraseDupsBy.loop` (`Init/Data/List/Basic.lean:2203–2210`) has reached state `(all.drop i, acc)` from `(all, [])`; `container` is unused by the loop
+walk	NpFrameMates	288	K container:C all:EA i:N acc:EA	core `eraseDupsBy.loop` has reached state `(all.drop i, acc)` from `(all, [])`; `container` is unused by the loop
 walk	NpCrest	289	K names:EA us:LA ds:EA holes:EA cty:E out:E	`nestCrest … = some out`
 walk	NpImgArr	290	K pK:EA pH:EA pB:EA i:N arr:EA	`nestHoleImg` table below `i`
 walk	NpCtorNf	291	K pK:EA pH:EA pB:EA hi:N us:LA ds:EA cv:C nds:EA cur:E rds:EA rty:E	K47

@@ -95,7 +95,7 @@ lengths, arena nodes and local-context entries.
 | carried_type_walks | 32 | 0.323 | — | 0 | 3.9 | 0 | 0 / 0 | 2080 | 0 |
 | carried_type_walks | 64 | 1.284 | — | 0 | 7.7 | 0 | 0 / 0 | 8256 | 0 |
 
-## Interpretation and remaining work
+## Interpretation
 
 Structural memoization removes the previous exponential row growth: the shared DAG has n+2
 rows, including at n=64. Repeated validation still revisits shared subterms: `fvb` visits
@@ -103,8 +103,7 @@ increase approximately quadratically, from 54 to 2,210 across n=8..64, despite o
 
 Nested inference produces 4n+2 rows, while fvb and scope visits grow approximately quadratically
 on this family. At n=64 the recorder visits 29,036 fvb nodes and 17,993 scope expression nodes.
-This supports targeting per-operation/per-scope traversal reuse before assigning library-scale
-budgets. It does not establish an asymptotic bound for all terms.
+These measurements do not establish an asymptotic bound for all terms.
 
 The 64-declaration distinct-scope batch retains 7,616 recorder rows, 4,737 kernel arena nodes
 and 3,072 locals. Input arena nodes are 1,089; kernel growth contributes the remaining 3,648.
@@ -113,9 +112,3 @@ binders. The journal's 84-entry peak stays per declaration, while witness and li
 across the batch. Clearing the journal therefore does not bound batch memory. The isolated
 carried-type workload visits n(2n+1) nodes, showing the cost of n repeated walks over an n-deep
 carried-type chain even with per-walk DAG memoization.
-
-This closes the requested synthetic measurement, not performance readiness for Init or Mathlib.
-Next steps: reuse traversal results safely with scope/variable identity in cache keys; measure
-real supported Init batches after materialization; establish row/heap/time budgets and a batch
-planner; measure RSS and allocator effects separately. No numerical large-library budget is
-selected from these small synthetic samples. No optimization or admission semantics changed.

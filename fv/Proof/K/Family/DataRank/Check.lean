@@ -57,7 +57,6 @@ private def mutations (a : Air) (bus mult : Nat) : Except String (List (String Ã
     ("another rank", change provides fun x => { x with message := x.message.dropLast ++ [.lit 1] }),
     ("the other data bus", change provides fun x => { x with bus := 169 - bus })]
 
-/-- The number of rejected mutations, or the label of one that is accepted. -/
 def tryMutations (key : OracleCircuit) : Except String Nat := do
   let mut tried := 0
   let mut all := [

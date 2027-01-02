@@ -1099,7 +1099,6 @@ fn partsat() {
     let fields = parts_at_nested(&mut s, None, 0);
     s.b.row("np-iota-partsat-nested", &fields);
     s.b.rows.accept(&m);
-    // Rejected: the nested reading with a pin too few for the constructor's parameter.
     let mut s = Scenario::new();
     let fields = parts_at_nested(&mut s, Some(()), 0);
     s.b.row("np-iota-partsat-nested", &fields);
@@ -1109,7 +1108,6 @@ fn partsat() {
         Expect::Air(air_of(&m, "np-iota-partsat-nested")),
         "partsat with too few pins",
     );
-    // Rejected by the rule itself: a constructor of one universe parameter read at no levels.
     let mut s = Scenario::new();
     let fields = parts_at_nested(&mut s, None, 1);
     s.b.row("np-iota-partsat-nested", &fields);
@@ -1177,7 +1175,6 @@ fn partsat() {
             }
         }
     }
-    // Rejected: a plain reading without the prefix variables as parameters.
     let mut s = Scenario::new();
     scenario_rows(&mut s, &[Bus::NpBvarSeq]);
     s.b.rows.reject(
@@ -1295,7 +1292,6 @@ fn lvleql() {
         Expect::Air(air_of(&m, "np-iota-lvleql-nil")),
         "lvleql at unequal lengths",
     );
-    // Rejected: an entry pair without `lvlEq`.
     let mut b = block(1);
     let xs = [cl::sort0()];
     list_rows(&mut b, &xs, &xs, "lvleql", |_, _, _| vec![]);
@@ -1362,7 +1358,6 @@ fn ann() {
     let mut b = block(1);
     ann_rows(&mut b, true);
     b.rows.accept(&m);
-    // Rejected: without the authenticated roles.
     let mut b = block(1);
     ann_rows(&mut b, false);
     b.rows.reject(
@@ -1410,7 +1405,6 @@ fn annl() {
         );
     }
     b.rows.accept(&m);
-    // Rejected: an entry related at a height no `ann` row gives.
     b.rows.set("np-iota-annl-cons", 0, "h", 7);
     b.rows.reject(
         &m,
@@ -1431,7 +1425,6 @@ fn rule() {
     let mut s = Scenario::new();
     ann_rule(&mut s, true);
     s.b.rows.accept(&m);
-    // Rejected: the field domains not related by `listRel lvlEq`.
     let mut s = Scenario::new();
     scenario_rows(&mut s, &[]);
     s.b.rows.remove("np-iota-lvleql-cons", 0);
@@ -1441,7 +1434,6 @@ fn rule() {
         Expect::Bus(Bus::NpLvlEqL),
         "rule without lvlEq",
     );
-    // Rejected: the annotation branch without each of `ParamsAnnotationAt`'s readings.
     for (skip, bus) in [
         ("strip", Bus::NpStrip),
         ("linst", Bus::NpLInst),
@@ -1456,7 +1448,6 @@ fn rule() {
             "rule-ann without a parameter reading",
         );
     }
-    // Rejected: the annotation branch at a nested firing.
     let mut s = Scenario::new();
     ann_rule(&mut s, false);
     s.b.rows.reject(
@@ -1563,7 +1554,6 @@ fn iotaall() {
         Expect::Bus(Bus::NpIotaAll),
         "iota loop skipping a rule",
     );
-    // Rejected: advancing before the last rule.
     let mut s = build(false);
     s.b.rows.remove("np-iota-iotaall-step", 1);
     s.b.rows.set("np-iota-iotaall-next", 0, "i", 1);
@@ -1582,8 +1572,7 @@ fn iotaall() {
 #[allow(dead_code, unused_imports, clippy::all)]
 pub(super) mod clc;
 
-/// The con-leche corpus (`crates/vlean-conleche/tests/fixtures/corpus.sexp`, the output of
-/// `tests/lean/Corpus.lean`): its definitions and the inputs of the cases of `funs`.
+/// Definitions and function inputs from the con-leche corpus.
 pub(super) struct Corpus {
     pub(super) defs: HashMap<String, clc::S>,
     pub(super) cases: Vec<(String, Vec<clc::S>)>,

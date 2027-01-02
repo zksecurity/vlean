@@ -368,7 +368,6 @@ fn ctorlist_nil() {
     } = tree();
     ctor_list(&mut rows, members[0], &[]);
     rows.accept(&m);
-    // Rejected: a one-entry array is not the empty prefix.
     let Tree {
         mut rows, members, ..
     } = tree();
@@ -441,7 +440,6 @@ fn blocktype() {
     t.block_type(members[0], 0, 2);
     t.block_type(members[1], 1, 2);
     t.rows.accept(&m);
-    // Rejected: a count the block-spec-prefix chain does not close at.
     let mut t = tree();
     t.spec_prefix();
     t.block_type(t.members[0], 0, 3);
@@ -451,7 +449,6 @@ fn blocktype() {
         Expect::Bus(Bus::BlockSpecPrefix),
         "count beyond the block",
     );
-    // Rejected: the second member at index 0 has another address.
     let mut t = tree();
     t.spec_prefix();
     t.block_type(t.members[1], 0, 2);
@@ -470,7 +467,6 @@ fn all_nil() {
     let first = t.first;
     t.all(first, &[]);
     t.rows.accept(&m);
-    // Rejected: a one-entry array is not the empty prefix.
     let mut t = tree();
     let lnil = t.rows.levels(&[]);
     let x = t.rows.cnst(t.members[0], lnil);
@@ -566,7 +562,6 @@ fn src_thm() {
     let fields = thm_fields(&t.rows, t.members[1]);
     at_first(&mut t.rows, "np-view-src-thm", t.first, &fields);
     t.rows.accept(&m);
-    // Rejected: an arity the constant's type fact does not have.
     let mut t = tree();
     let mut fields = thm_fields(&t.rows, t.members[1]);
     fields[1].1 += 1;
@@ -587,7 +582,6 @@ fn src_ind() {
     t.src_ind(0, all, 2);
     t.src_ind(1, all, 1);
     t.rows.accept(&m);
-    // Rejected: `LeftTree` with one constructor, against its `IndData`.
     let mut t = tree();
     let all = t.block();
     t.src_ind(0, all, 1);
@@ -612,7 +606,6 @@ fn src_ctor() {
     t.src_ctor(0, 1, 1, 1);
     t.src_ctor(1, 0, 0, 1);
     t.rows.accept(&m);
-    // Rejected: `LeftTree.branch` claimed at position 0.
     let mut t = tree();
     t.spec_prefix();
     for (i, c) in members.into_iter().enumerate() {
@@ -625,7 +618,6 @@ fn src_ctor() {
         Expect::Bus(Bus::CtorOf),
         "constructor at another position",
     );
-    // Rejected: the parent claimed at another index of its block.
     let mut t = tree();
     t.spec_prefix();
     for (i, c) in members.into_iter().enumerate() {
@@ -706,7 +698,6 @@ fn src_alias() {
     let fields = alias_fields(&mut rows, c, target);
     at_first(&mut rows, "np-view-src-alias", first, &fields);
     rows.accept(&m);
-    // Rejected: the value names another target.
     let (mut rows, c, first) = alias();
     let fields = alias_fields(&mut rows, c, c);
     at_first(&mut rows, "np-view-src-alias", first, &fields);
@@ -726,7 +717,6 @@ fn src_defn() {
     let fields = defn_fields(&t.rows, c);
     at_first(&mut t.rows, "np-view-src-defn", t.first, &fields);
     t.rows.accept(&m);
-    // Rejected: a body the definition does not have.
     let mut t = tree();
     let mut fields = defn_fields(&t.rows, c);
     fields[3].1 = t.rows.sort_zero();
@@ -798,7 +788,6 @@ fn not_defn_elim() {
     let fields = [("c", c), ("class", 0)];
     at_first(&mut t.rows, "np-view-not-defn-elim", t.first, &fields);
     t.rows.accept(&m);
-    // Rejected: a definition is not an eliminator.
     let mut t = tree();
     let c = nested::slot_named(t.rows.certificate(), "eliminateEmpty") as u64;
     let fields = [("c", c), ("class", 0)];
@@ -824,7 +813,6 @@ fn not_late() {
         &[("c", c), ("tag", 0)],
     );
     t.rows.accept(&m);
-    // Rejected: the member lies before `first`.
     let mut t = tree();
     at_first(
         &mut t.rows,
@@ -968,7 +956,6 @@ fn lit_nat() {
     let fields = nat_fields(&rows, &string);
     at_first(&mut rows, "np-view-lit-nat", first, &fields);
     rows.accept(&m);
-    // Rejected: `Nat.zero` at a type it does not have.
     let (mut rows, first, string) = literals();
     let mut fields = nat_fields(&rows, &string);
     let other = rows.sort_zero();
@@ -992,7 +979,6 @@ fn lit_str() {
     let (mut rows, first, fields) = literals();
     at_first(&mut rows, "np-view-lit-str", first, &fields);
     rows.accept(&m);
-    // Rejected: `Nat` as the string type.
     let (mut rows, first, string) = literals();
     let nat = nat_fields(&rows, &string);
     let mut fields = string.clone();
@@ -1085,7 +1071,6 @@ fn tree_mem(b: &mut Block) -> Vec<(&'static str, u64)> {
 fn blk_former() {
     let m = Mutations::new();
     block_view("np-view-blk-former", tree_mem).accept(&m);
-    // Rejected: a type the member entry does not have.
     let rows = block_view("np-view-blk-former", |t| {
         let mut fields = tree_mem(t);
         fields[4].1 = t.rows.sort_zero();
@@ -1116,7 +1101,6 @@ fn tree_ctor(b: &mut Block, nf: u64) -> Vec<(&'static str, u64)> {
 fn blk_ctor() {
     let m = Mutations::new();
     block_view("np-view-blk-ctor", |t| tree_ctor(t, 2)).accept(&m);
-    // Rejected: `AnnotatedField.mk` with one field.
     block_view("np-view-blk-ctor", |t| tree_ctor(t, 1)).reject(
         &m,
         "missing structural premise NestedPublic(NpCtorE",
@@ -1147,7 +1131,6 @@ fn gen_rec() {
         tree_rec(t, gty)
     })
     .accept(&m);
-    // Rejected: a generated type the recursor entry does not have.
     block_view("np-view-gen-rec", |t| {
         let zero = t.rows.zero();
         let one = t.rows.succ(zero);
@@ -1171,7 +1154,6 @@ fn stage_blk() {
         });
         rows.accept(&m);
     }
-    // Rejected: the former at stage 4, beyond `ruleStage`.
     let rows = block_view("np-view-stage-blk", |t| {
         [vec![("s", 4)], tree_mem(t)].concat()
     });
@@ -1181,7 +1163,6 @@ fn stage_blk() {
         Expect::Bus(Bus::Range12),
         "former at stage 4",
     );
-    // Rejected: the former at the stage before the block.
     let rows = block_view("np-view-stage-blk", |t| {
         [vec![("s", 0)], tree_mem(t)].concat()
     });
@@ -1206,14 +1187,12 @@ fn stage_src_family() {
     };
     stage("LeftTree", 0).accept(&m);
     stage("RightTree", 3).accept(&m);
-    // Rejected: stage 4 does not exist.
     stage("LeftTree", 4).reject(
         &m,
         "stage is not below 4",
         Expect::Bus(Bus::Range12),
         "family at stage 4",
     );
-    // Rejected: a constructor is not a family.
     stage("LeftTree.leaf", 0).reject(
         &m,
         "not an inductive",
@@ -1247,7 +1226,6 @@ fn stage_src_stuck() {
     fields.push(("s", 0));
     at_first(&mut rows, "np-view-stage-src-stuck", first, &fields);
     rows.accept(&m);
-    // Rejected: an inductive is not a stuck head.
     stage("NestedNameField").reject(
         &m,
         "not an axiom or opaque",

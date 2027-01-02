@@ -381,7 +381,7 @@ fn power_exponent_at_the_count_guard_is_rejected() {
 }
 
 /// `Nat.div 3 Nat.zero = 0`: the operand `Nat.zero` reduces to itself, which the literal 0
-/// reduces to. An equality `DefEq(Nat.zero, 0)` no longer stands in for that reduction.
+/// reduces to. An equality `DefEq(Nat.zero, 0)` does not stand in for that reduction.
 #[test]
 fn operands_reach_their_literal_by_reduction_not_equality() {
     let m = Mutations::new();

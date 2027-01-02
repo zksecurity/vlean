@@ -8,7 +8,6 @@ use super::NpFact;
 use crate::structural::{Fact, Structural};
 use crate::{natural, number, require, Error, Result, Stores};
 
-/// The fact a `generator` row concludes.
 pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let n = |name| number(&row.fields, name);
     let (b, f) = (n("block"), n("first"));

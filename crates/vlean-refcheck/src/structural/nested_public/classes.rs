@@ -7,7 +7,6 @@ use super::NpFact;
 use crate::structural::{Fact, Structural};
 use crate::{natural, number, require, Error, Result, Stores};
 
-/// The fact a `classes` row concludes.
 pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let n = |name| number(&row.fields, name);
     Some(match row.rule.as_str() {
@@ -455,7 +454,7 @@ fn crslots(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()
     ))
 }
 
-/// `classRead` (`ClassRead.lean:129–143`) and its `recs.mapM`.
+/// `classRead` (`ClassRead.lean:130–140`) and its `recs.mapM`.
 fn cread(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
     let n = |name| number(&row.fields, name);
     let (block, first) = (n("block"), n("first"));

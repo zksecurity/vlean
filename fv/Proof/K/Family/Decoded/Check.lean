@@ -18,7 +18,6 @@ private def mutations : List (String × (Air → Air)) :=
   (applied.reads.zipIdx.map fun (it, n) =>
     (s!"request {n}", fun a : Air => { a with interactions := a.interactions.filter (· != it) }))
 
-/-- The number of rejected mutations, or the label of one that is accepted. -/
 def tryMutations (key : OracleCircuit) : Except String Nat := do
   let some original := key.circuit.airs[212]? | throw "missing table 212"
   for (label, f) in mutations do

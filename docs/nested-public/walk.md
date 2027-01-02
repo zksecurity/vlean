@@ -1,9 +1,5 @@
 # Nested public certificate: `walk` rules
 
-Rule inventory of the `walk` family, in the format of `docs/rules.md` section 14.1. The schema
-of each rule is in `walk.json` next to this file; `crates/vlean-cert/tests/schema.rs` checks
-that the two agree.
-
 | Rule | Required base fields by type | Conclusion | Ranked premises in index order |
 |---|---|---|---|
 | `np-walk-const` | E: `e, nf, w`; EA: `act, block, hchs, hholes, hmapps, hparams, hphs, hrecs, hth, names, p_b, p_h, p_k`; L: `helim, hsort`; LA: `hidlv, hreclv, hshlv`; N: `bit_e, dep, first, h, hisprop, hk, hlarge, hn, hnaux, hncls, hnminors, hnrecs, hnrules, hnslots, hntbls, hnu, hq, hrecpre, hrecursive, kb, n, n_p` | `NpWalkField(block,first,h,n,act,p_k,p_h,p_b,dep,kb,e,0,nf)` | — |

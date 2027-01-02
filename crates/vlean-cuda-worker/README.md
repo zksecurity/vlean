@@ -114,13 +114,9 @@ for the entire registry, scratch files and proof cache. The launcher waits for
 the file header, then sets `VLEAN_GPU_FOLLOW=1` for the streaming worker. For a
 single graph it waits for recording to finish and runs the ordinary worker.
 
-On the 92-core, 427 GiB test host, the faster Mathlib excerpt run used
-`VLEAN_RECORD_PARTITION_JOBS=12`, `--workers 72` and `--host-mib 332800`
-with the other settings above. That divides the recorder into 12 pools of
-six workers. The pools share a limit on live certificate rows and can stage
-up to 24 partitions before the writer catches up. Budget for those temporary
-files in addition to the registry. See the [measurements](../../docs/gpu-proving.md#measuring-the-changes-on-a-dependency-closed-excerpt)
-for the workload and the limits of extrapolating from it.
+Each recording pool can stage two partitions. Include that temporary space
+in the disk budget. See the [published runs](../../docs/gpu-proving.md#published-examples)
+for worker counts and memory budgets.
 
 To attach to an existing recording, set `VLEAN_GPU_FOLLOW=1` on a
 `--stream` command once the recorder has created its partitioned file. Keep the
@@ -206,7 +202,7 @@ Choose a registry partition size large enough for sharing. A batch stays within 
 
 The offline worker defaults to one witness at a time. To overlap host work for adjacent batches, set `VLEAN_GPU_PREPARE_JOBS=2` on the worker. The sum of their estimated host reservations must fit the plan's host budget. Device proofs still execute sequentially, with one resident key per active proof stage. Large batches can consume the whole reservation. Compare wall times on the same plan, because durations of concurrent jobs overlap.
 
-The current planner requires an empty base and complete coverage. It stops on unsupported input or a single unit that exceeds the budget. It does not divide units, drop declarations, or retry on CPU. Registry boundaries and different legal batch layouts can change the publication root.
+The planner requires complete coverage across the [base](#extend-an-existing-publication) and the new units. It stops on unsupported input or a single unit that exceeds the budget. It does not divide units, drop declarations, or retry on CPU. Registry boundaries and different legal batch layouts can change the publication root.
 
 ## Check and resume
 

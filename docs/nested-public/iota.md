@@ -1,9 +1,5 @@
 # Nested public certificate: `iota` rules
 
-Rule inventory of the `iota` family, in the format of `docs/rules.md` section 14.1. The schema
-of each rule is in `iota.json` next to this file; `crates/vlean-cert/tests/schema.rs` checks
-that the two agree.
-
 | Rule | Required base fields by type | Conclusion | Ranked premises in index order |
 |---|---|---|---|
 | `np-iota-fire-plain` | E: `gty, ty`; EA: `block`; L: `h_sort`; C: `slot`; N: `cls, first, h_is_prop, h_k, h_large, h_n_aux, h_n_cls, h_n_minors, h_n_p, h_n_recs, h_n_rules_tot, h_n_slots, h_n_tbls, h_nu, h_q, h_rec_prefix, h_recursive, n_idx, n_rules, r, tgt` | `NpFire(block,first,r,0,0,0)` | — |

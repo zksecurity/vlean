@@ -16,7 +16,6 @@ use super::roots::Root;
 use super::sink::Id;
 use super::{infer, level, main, shift, view};
 
-/// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
 
 /// The observed `CompareAt`, `StreamCompareAt` and `LevelShape` checks.

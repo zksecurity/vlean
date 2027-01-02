@@ -1,6 +1,6 @@
 import Proof.K.Shape.Witness
 
-/-- Run with `lake env lean --run Proof/K/Shape/Check.lean`. The key is the
+/-- The key is the
 one that `Expressions.Batch` fixes, and the checks are the static
 hypotheses of `VLean.K.Shape.shapeGuards` on it. -/
 def main : IO Unit := do

@@ -313,7 +313,6 @@ fn scan_nil() {
     let blk = slots_block(&mut rows, s[0], &slots);
     assert_eq!(scan(&mut rows, &blk, &slots, 0, s[2], s[0]), (1, 2));
     rows.accept(&m);
-    // Rejected: the first slot read after a hit the empty prefix does not have.
     rows.set("np-generator-scan-motive", 0, "hits", 1);
     rows.reject(
         &m,
@@ -331,7 +330,6 @@ fn scan_hit() {
     let blk = slots_block(&mut rows, s[0], &slots);
     assert_eq!(scan(&mut rows, &blk, &slots, 0, s[1], s[0]), (1, 1));
     rows.accept(&m);
-    // Rejected: a hit at `succ`'s slot for `zero`.
     let (mut rows, s) = with_nat();
     let blk = slots_block(&mut rows, s[0], &slots);
     scan(&mut rows, &blk, &slots[..2], 0, s[1], s[0]);
@@ -387,7 +385,6 @@ fn scan_miss_cls() {
     let blk = slots_block(&mut rows, s[0], &slots);
     assert_eq!(scan(&mut rows, &blk, &slots, 1, s[2], s[0]), (0, 0));
     rows.accept(&m);
-    // Rejected: a class miss at a minor premise of the class.
     let rows = scan_miss_row("np-generator-scan-miss-cls", 0, |s| s[1]);
     rows.reject(
         &m,
@@ -423,7 +420,6 @@ fn scan_motive() {
     let blk = slots_block(&mut rows, s[0], &slots);
     scan(&mut rows, &blk, &slots, 0, s[1], s[0]);
     rows.accept(&m);
-    // Rejected: a motive row at the minor premise of `zero` skips the hit.
     let (mut rows, s) = with_nat();
     let blk = slots_block(&mut rows, s[0], &slots);
     scan(&mut rows, &blk, &slots[..1], 0, s[1], s[0]);
@@ -584,7 +580,6 @@ fn ihscan_nil() {
     let blk = Blk::new(&mut rows, &[s[0]], 0);
     assert_eq!(ihscan(&mut rows, &blk, 3, &ihs_slot(s[2]), 0, s[0]), (1, 1));
     rows.accept(&m);
-    // Rejected: the last IH read after a hit past the end.
     rows.set("np-generator-ihscan-miss", 0, "hits", 1);
     rows.reject(
         &m,
@@ -601,7 +596,6 @@ fn ihscan_hit() {
     let blk = Blk::new(&mut rows, &[s[0]], 0);
     assert_eq!(ihscan(&mut rows, &blk, 3, &ihs_slot(s[2]), 2, s[0]), (2, 0));
     rows.accept(&m);
-    // Rejected: a hit at an IH of another field.
     let (mut rows, s) = with_nat();
     let blk = Blk::new(&mut rows, &[s[0]], 0);
     let slot = Slot::Minor(0, s[2], vec![(1, 0)]);
@@ -632,7 +626,6 @@ fn ihscan_miss() {
     let blk = Blk::new(&mut rows, &[s[0]], 0);
     assert_eq!(ihscan(&mut rows, &blk, 3, &ihs_slot(s[2]), 1, s[0]), (0, 0));
     rows.accept(&m);
-    // Rejected: a miss at an IH of the field.
     let (mut rows, s) = with_nat();
     let blk = Blk::new(&mut rows, &[s[0]], 0);
     let slot = Slot::Minor(0, s[2], vec![(0, 1)]);
@@ -798,8 +791,6 @@ fn pi_all(rows: &mut Rows, e: &Cl) -> (Vec<(&'static str, u64)>, u64) {
     (vec![("pds", pds), ("pres", res_id)], ds.len() as u64)
 }
 
-// classFieldsOf.
-
 /// The block shape of the members `members` (names only), as `classFieldsOf` reads it.
 fn shape(members: &[u64]) -> BlockShape {
     BlockShape {
@@ -956,7 +947,6 @@ fn fields_nil() {
     let got = fields_of(&mut rows, &blk, &[s[0]], (0, 0, 1), &slot, &[], s[0], false);
     assert_eq!(got, Some(vec![]));
     rows.accept(&m);
-    // Rejected: the end of the fields claimed before the last field.
     let (mut rows, s) = with_nat();
     let blk = Blk::new(&mut rows, &[s[0]], 0);
     let (arr, _) = store_all(&mut rows, &[fv(0, ce::sort0())]);
@@ -1041,7 +1031,6 @@ fn fields_rec() {
     );
     assert_eq!(got, Some(vec![ClassField::Recursive(1, 1)]));
     rows.accept(&m);
-    // Rejected: a recursive field without an IH.
     let (mut rows, s) = with_nat();
     let blk = Blk::new(&mut rows, &[s[0]], 0);
     let slot = Slot::Minor(0, s[2], vec![]);
@@ -1743,7 +1732,6 @@ fn formerty_member() {
     ]);
     fx.rows.row("np-generator-formerty-member", &fields);
     fx.rows.accept(&m);
-    // Rejected: the class's former type is not the member's shape type.
     let mut fx = nat_like();
     let mut fields = fx.blk.with(&[("c", 0), ("t", 0)]);
     fields.extend(fx.cls(0));
@@ -1835,7 +1823,6 @@ fn formerty_outside() {
         Expect::Air(air_of(&m, "np-generator-formerty-outside")),
         "a definition-headed former",
     );
-    // Rejected: the source type instantiated at other levels than the class's.
     let (mut rows, s) = with_nat();
     with_knob("linst", || {
         formerty_outside_row(&mut rows, s[0], &poly_former(), std::slice::from_ref(&one))
@@ -1870,7 +1857,6 @@ fn ctor_member() {
     let mut fx = nat_like();
     assert!(fx.ctor(0, 1));
     fx.rows.accept(&m);
-    // Rejected: a generator entry whose declared telescope is not the class's specialization.
     let mut fx = nat_like();
     fx.g.ctors[0][1].ty_d = ce::sort0();
     assert!(!fx.ctor(0, 1));
@@ -1889,7 +1875,6 @@ fn ctor_outside() {
     let c = fx.g.cls.iter().position(|m| m.member.is_none()).unwrap();
     assert!(fx.ctor(c, 0));
     fx.rows.accept(&m);
-    // Rejected: the constructor read in the source view under another parent.
     let mut fx = nested();
     assert!(fx.ctor(c, 0));
     fx.rows
@@ -1934,7 +1919,6 @@ fn ctorgenall_cons() {
     let mut fx = nat_like();
     fx.ctorgenall(0);
     fx.rows.accept(&m);
-    // Rejected: the list without the generator entry of `zero`.
     fx.rows.remove("np-generator-ctor-member", 1);
     fx.rows.reject(
         &m,
@@ -2568,7 +2552,6 @@ fn motivety() {
     let mut fx = nat_like();
     fx.motive_ty(0, 0);
     fx.rows.accept(&m);
-    // Rejected: another closed telescope.
     let other = fx.rows.sort_zero();
     fx.rows.set("np-generator-motivety", 0, "out", other);
     fx.rows.reject(
@@ -2619,7 +2602,6 @@ fn ihparts() {
     let ws = ce::target_pi_doms_with(&fvs, &x.ty_n).unwrap();
     fx.ih_parts(t as usize, tele, &ws[i], d + x.n_f);
     fx.rows.accept(&m);
-    // Rejected: the leaf's arguments not dropped at the class's parameter count.
     let other = fx.rows.exprs(&[]);
     fx.rows.set("np-generator-ihparts", 0, "idx", other);
     fx.rows.reject(
@@ -2636,7 +2618,6 @@ fn minorty() {
     let mut fx = nat_like();
     fx.minor_ty(0, 1, 2);
     fx.rows.accept(&m);
-    // Rejected: the datum's domains with another remainder.
     let other = fx.rows.sort_zero();
     fx.rows.set("np-generator-minorty", 0, "rest", other);
     fx.rows.reject(
@@ -2653,7 +2634,6 @@ fn minorihs_nil() {
     let mut fx = nat_like();
     fx.minor_ty(0, 0, 1);
     fx.rows.accept(&m);
-    // Rejected: the IH list starts non-empty.
     let mut fx = nat_like();
     let one = fx.rows.sort_zero();
     let acc = fx.rows.exprs(&[one]);
@@ -2684,7 +2664,6 @@ fn minorihs_ord() {
         .unwrap();
     fx.minor_ty(0, j, 3);
     fx.rows.accept(&m);
-    // Rejected: an ordinary row at `succ`'s recursive field.
     let mut fx = nat_like();
     fx.minor_ty(0, 1, 2);
     fx.rows.remove("np-generator-minorty", 0);
@@ -2715,7 +2694,6 @@ fn minorihs_rec() {
     let ws = ce::target_pi_doms_with(&fvs, &x.ty_n).unwrap();
     fx.minor_ihs(0, 1, 2, &fvs, &ws);
     fx.rows.accept(&m);
-    // Rejected: the IH list extended by another IH.
     let other = fx.rows.exprs(&[]);
     fx.rows.set("np-generator-minorihs-rec", 0, "acc2", other);
     fx.rows.reject(
@@ -2914,7 +2892,6 @@ fn pre_minor() {
     let mut fx = nat_like();
     fx.pre_entry(2);
     fx.rows.accept(&m);
-    // Rejected: the minor premise read at another slot entry.
     let mut fx = nat_like();
     fx.pre_entry(2);
     fx.rows.set("np-generator-pre-minor", 0, "n_ihs", 0);
@@ -2964,7 +2941,6 @@ fn prefind_hit() {
     let succ = fx.g.ctors[0][1].cv.name;
     assert_eq!(fx.prefind(0, succ), 1);
     fx.rows.accept(&m);
-    // Rejected: a hit at `zero` for `succ`.
     let mut fx = nat_like();
     fx.prefind_row(0, 0, succ, 0);
     fx.rows.reject(
@@ -3002,7 +2978,6 @@ fn preall_nil() {
     let mut fx = nat_like();
     fx.pre_all();
     fx.rows.accept(&m);
-    // Rejected: the chain started at entry 1.
     let mut fx = nat_like();
     fx.pre_entry(1);
     let fields = [&fx.blk.key()[..], &[("i", 1)]].concat();
@@ -3021,7 +2996,6 @@ fn preall_step() {
     let mut fx = nat_like();
     fx.pre_all();
     fx.rows.accept(&m);
-    // Rejected: the motive's entry unchecked.
     fx.rows.remove("np-generator-pre-motive", 0);
     fx.rows.reject(
         &m,
@@ -3668,7 +3642,6 @@ fn rectype() {
     let ty = fx.rec_type(0);
     assert_eq!(ty, fx.recs[0].1.ty, "the generated type is the stored one");
     fx.rows.accept(&m);
-    // Rejected: the major variable at another depth.
     let mut fx = nat_recs();
     fx.rec_type(0);
     let other = fx.rows.sort_zero();
@@ -3688,7 +3661,6 @@ fn recofscan_nil() {
     let mut fx = mutual_recs();
     assert!(fx.rec_of(1).is_some());
     fx.rows.accept(&m);
-    // Rejected: the walk without its start.
     fx.rows.remove("np-generator-recofscan-nil", 0);
     fx.rows.reject(
         &m,
@@ -3704,7 +3676,6 @@ fn recofscan_miss() {
     let mut fx = mutual_recs();
     fx.rec_of(1);
     fx.rows.accept(&m);
-    // Rejected: a miss at the recursor of the class.
     let mut fx = mutual_recs();
     let key = fx.blk.with(&[("t", 0)]);
     fx.rows.row("np-generator-recofscan-nil", &key);
@@ -3726,7 +3697,6 @@ fn recof() {
     let name = fx.rec_of(0);
     assert_eq!(name, Some(fx.recs[0].1.name));
     fx.rows.accept(&m);
-    // Rejected: the first recursor named as class 1's.
     let mut fx = mutual_recs();
     let key = fx.blk.with(&[("t", 1)]);
     fx.rows.row("np-generator-recofscan-nil", &key);
@@ -3770,7 +3740,6 @@ fn ruleihs_nil() {
     let rlvls = fx.rlvls(0);
     fx.gen_rule(0, 0, &rlvls, false).expect("zero's rule");
     fx.rows.accept(&m);
-    // Rejected: the IH list starts non-empty.
     let mut fx = nat_recs();
     let one = fx.rows.sort_zero();
     let acc = fx.rows.exprs(&[one]);
@@ -3803,7 +3772,6 @@ fn ruleihs_ord() {
     let rlvls = fx.rlvls(0);
     fx.gen_rule(0, j, &rlvls, false).expect("the rule");
     fx.rows.accept(&m);
-    // Rejected: an ordinary row at `succ`'s recursive field.
     let mut fx = nat_recs();
     let rlvls = fx.rlvls(0);
     fx.gen_rule(0, 1, &rlvls, false);
@@ -3855,7 +3823,6 @@ fn genstep_nil() {
     let mut fx = nat_recs();
     fx.gen();
     fx.rows.accept(&m);
-    // Rejected: the walk without its start.
     fx.rows.remove("np-generator-genstep-nil", 0);
     fx.rows.reject(
         &m,
@@ -3871,7 +3838,6 @@ fn genstep_step() {
     let mut fx = mutual_recs();
     fx.gen();
     fx.rows.accept(&m);
-    // Rejected: the second class's former type underived.
     fx.rows.remove("np-generator-formerty-member", 1);
     fx.rows.reject(
         &m,
@@ -3887,7 +3853,6 @@ fn gen() {
     let mut fx = nat_recs();
     fx.gen();
     fx.rows.accept(&m);
-    // Rejected: the header read with another class count.
     fx.rows.set("np-generator-gen", 0, "hdr_n_cls", 0);
     fx.rows.reject(
         &m,

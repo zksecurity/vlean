@@ -11,7 +11,6 @@ use super::cx::Cx;
 use super::sink::Id;
 use super::{apps, level as lv, main, tele};
 
-/// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
 
 /// The family's roots among the certificate's judgments.
@@ -97,7 +96,6 @@ fn same(cx: &mut Cx, rule: &str, fixed: &[(&str, u64)], e: Id) {
     cx.row(rule, &fields);
 }
 
-/// `NpInst1(e, v, d, out)`: `out = e.instantiate1 v d` (judged terms; `Kernel/ExprOps.lean:28–40`).
 pub fn inst1(cx: &mut Cx, e: &Expr, v: &Expr, d: Nat) -> Expr {
     let (ei, vi) = (cx.e(e), cx.e(v));
     let fixed = [("v", vi), ("d", d)];
@@ -152,7 +150,6 @@ pub fn inst1(cx: &mut Cx, e: &Expr, v: &Expr, d: Nat) -> Expr {
     out
 }
 
-/// `NpInstL(e, vs, d, out)`: `out = e.instantiateList vs d` (judged terms; `:552–571`).
 pub fn inst_l(cx: &mut Cx, e: &Expr, vs: &[Expr], d: Nat) -> Expr {
     let (ei, vsi) = (cx.e(e), cx.es(vs));
     let fixed = [("vs", vsi), ("d", d)];
@@ -246,7 +243,6 @@ pub fn inst_l(cx: &mut Cx, e: &Expr, vs: &[Expr], d: Nat) -> Expr {
     out
 }
 
-/// `NpLift(e, n, c, out)`: `out = liftLooseBVars n c e` (judged terms; `:678–692`).
 pub fn lift(cx: &mut Cx, e: &Expr, n: Nat, c: Nat) -> Expr {
     let ei = cx.e(e);
     let fixed = [("n", n), ("c", c)];
@@ -297,7 +293,6 @@ pub fn lift(cx: &mut Cx, e: &Expr, n: Nat, c: Nat) -> Expr {
     out
 }
 
-/// `NpInstLift(e, vs, d, out)`: `out = instantiateLift e vs d` (judged terms; `:943–961`).
 pub fn inst_lift(cx: &mut Cx, e: &Expr, vs: &[Expr], d: Nat) -> Expr {
     let (ei, vsi) = (cx.e(e), cx.es(vs));
     let fixed = [("vs", vsi), ("d", d)];
@@ -368,7 +363,6 @@ pub fn inst_lift(cx: &mut Cx, e: &Expr, vs: &[Expr], d: Nat) -> Expr {
     out
 }
 
-/// `NpDrop(e, n, out)`: `out = dropVars n e` (judged terms; `:1161`).
 pub fn drop(cx: &mut Cx, e: &Expr, n: Nat) -> Expr {
     let ei = cx.e(e);
     if !cx.first("NpDrop", &[ei, n]) {
@@ -401,7 +395,6 @@ pub fn drop(cx: &mut Cx, e: &Expr, n: Nat) -> Expr {
     }
 }
 
-/// `NpAbs1(e, i, k, out)`: `out = e.abstract1 i k` (judged terms; `:740`).
 pub fn abs1(cx: &mut Cx, e: &Expr, i: Nat, k: Nat) -> Expr {
     let ei = cx.e(e);
     let fixed = [("i", i), ("k", k)];

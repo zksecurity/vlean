@@ -238,7 +238,6 @@ fn inst1_eq() {
     let v = rows.fvar(0, ty);
     assert_eq!(inst1(&mut rows, e, v, 1), v);
     rows.accept(&m);
-    // Rejected: `bvar 1` replaced at `d = 2`.
     let mut rows = Rows::new();
     let (e, ty) = (rows.bvar(1), rows.sort_zero());
     let v = rows.fvar(0, ty);
@@ -261,7 +260,6 @@ fn inst1_gt() {
     let out = inst1(&mut rows, e, v, 1);
     assert_eq!(out, rows.bvar(2));
     rows.accept(&m);
-    // Rejected: `bvar 1` lowered at `d = 1`, where `eq` applies.
     let mut rows = Rows::new();
     let (e, out, ty) = (rows.bvar(1), rows.bvar(0), rows.sort_zero());
     let v = rows.fvar(0, ty);
@@ -356,7 +354,6 @@ fn inst1_let() {
     let e = rows.let_(ty, x, b);
     assert_eq!(inst1(&mut rows, e, v, 0), rows.let_(ty, v, v));
     rows.accept(&m);
-    // Rejected: the value keeps its `bvar 0`.
     let out = rows.let_(ty, x, v);
     let fields = [("e", e), ("v", v), ("d", 0), ("t", ty), ("x", x), ("b", b)];
     let images = [
@@ -383,7 +380,6 @@ fn inst1_proj() {
     let e = rows.proj(nat, 0, t);
     assert_eq!(inst1(&mut rows, e, v, 0), rows.proj(nat, 0, v));
     rows.accept(&m);
-    // Rejected: the image projects another field.
     let out = rows.proj(nat, 1, v);
     let fields = [
         ("e", e),
@@ -888,7 +884,6 @@ fn instl_hit() {
     let (e, x, v) = (rows.bvar(1), rows.bvar(0), rows.fvar(0, ty));
     assert_eq!(instl(&mut rows, e, &[v, x], 0), v);
     rows.accept(&m);
-    // Rejected: the entry is not instantiated at the earlier entries.
     let (a, p) = (rows.exprs(&[v, x]), rows.exprs(&[v]));
     let fields = [("e", e), ("vs", a), ("d", 0), ("j", 1), ("x", x), ("p", p)];
     rows.row("np-shift-instl-hit", &[&fields[..], &[("out", x)]].concat());
@@ -931,7 +926,6 @@ fn instl_high() {
     let out = instl(&mut rows, e, &[v], 1);
     assert_eq!(out, rows.bvar(2));
     rows.accept(&m);
-    // Rejected: `bvar 2` at `d = 1` is in the range of a two-entry list.
     let mut rows = Rows::new();
     let ty = rows.sort_zero();
     let (e, out, v) = (rows.bvar(2), rows.bvar(0), rows.fvar(0, ty));
@@ -1055,7 +1049,6 @@ fn lift_var() {
     let out = lift(&mut rows, e, 2, 1);
     assert_eq!(out, rows.bvar(3));
     rows.accept(&m);
-    // Rejected: `bvar 0` is below the cutoff `1`.
     let mut rows = Rows::new();
     let (e, out) = (rows.bvar(0), rows.bvar(2));
     let fields = [("e", e), ("n", 2), ("c", 1), ("i", 0), ("out", out)];
@@ -1175,7 +1168,6 @@ fn instlift_hit() {
     let out = instlift(&mut rows, e, &[x, y], 2);
     assert_eq!(out, rows.bvar(3));
     rows.accept(&m);
-    // Rejected: the value is not lifted past the binders crossed.
     let a = rows.exprs(&[x, y]);
     let fields = [
         ("e", e),
@@ -1202,7 +1194,6 @@ fn instlift_high() {
     let out = instlift(&mut rows, e, &[v], 1);
     assert_eq!(out, rows.bvar(2));
     rows.accept(&m);
-    // Rejected: `bvar 2` at `d = 1` is in the range of a two-entry list.
     let mut rows = Rows::new();
     let (e, out, v) = (rows.bvar(2), rows.bvar(0), rows.bvar(0));
     let vs = rows.exprs(&[v, v]);
@@ -1293,7 +1284,6 @@ fn drop_step() {
     let out = drop(&mut rows, e, 2);
     assert_eq!(out, rows.bvar(0));
     rows.accept(&m);
-    // Rejected: the dropped variable is replaced by a sort other than `Sort 0`.
     let mut rows = Rows::new();
     let (zero, e) = (rows.zero(), rows.bvar(1));
     let one = rows.succ(zero);
@@ -1385,7 +1375,6 @@ fn abs1_hit() {
     let out = abs1(&mut rows, e, 2, 1);
     assert_eq!(out, rows.bvar(1));
     rows.accept(&m);
-    // Rejected: `fvar 1` is not the variable abstracted at `i = 2`.
     let mut rows = Rows::new();
     let ty = rows.sort_zero();
     let (e, out) = (rows.fvar(1, ty), rows.bvar(0));
@@ -1410,7 +1399,6 @@ fn abs1_keep() {
     let e = rows.fvar(3, ty);
     assert_eq!(abs1(&mut rows, e, 1, 0), e);
     rows.accept(&m);
-    // Rejected: `fvar 1` is kept at `i = 1`.
     let mut rows = Rows::new();
     let ty = rows.sort_zero();
     let e = rows.fvar(1, ty);
@@ -1505,7 +1493,6 @@ fn abspre_step() {
     let (b1, b0) = (rows.bvar(1), rows.bvar(0));
     assert_eq!(out, rows.app(b1, b0));
     rows.accept(&m);
-    // Rejected: the next step is read at the same cursor.
     let mut rows = Rows::new();
     let ty = rows.sort_zero();
     let e = rows.fvar(0, ty);
@@ -1539,7 +1526,6 @@ fn abspre_agrees_with_conleche() {
     rows.accept(&m);
 }
 
-/// The stored node of level `id`.
 fn level_of(rows: &Rows, id: u64) -> LevelNode {
     let store = &rows.certificate().stores.levels;
     let row = store
@@ -1549,7 +1535,6 @@ fn level_of(rows: &Rows, id: u64) -> LevelNode {
     row.expect("a stored level").node.node.clone()
 }
 
-/// The entries of the stored level array `id`.
 fn level_entries(rows: &Rows, id: u64) -> Vec<u64> {
     let store = &rows.certificate().stores.level_arrays;
     let row = store
@@ -1661,7 +1646,6 @@ fn linst_fvar() {
     let ty2 = rows.sort(one);
     assert_eq!(out, rows.fvar(0, ty2));
     rows.accept(&m);
-    // Rejected: the annotation keeps its parameter.
     let us = rows.levels(&[one]);
     let fields = [("e", e), ("us", us), ("t", ty), ("t_prime", ty), ("out", e)];
     rows.row("np-shift-linst-fvar", &fields);
@@ -1682,7 +1666,6 @@ fn linst_sort() {
     let out = linst(&mut rows, e, &[one]);
     assert_eq!(out, rows.sort(one));
     rows.accept(&m);
-    // Rejected: the level is substituted by another level than `Level.subst` gives.
     let mut rows = Rows::new();
     let (zero, u) = (rows.zero(), rows.param(0));
     let (one, e, out) = (rows.succ(zero), rows.sort(u), rows.sort(zero));
@@ -1716,7 +1699,6 @@ fn linst_const() {
     let ls2 = rows.levels(&[one]);
     assert_eq!(out, rows.cnst(nat, ls2));
     rows.accept(&m);
-    // Rejected: the constant's levels are kept.
     let us = rows.levels(&[one]);
     let fields = [
         ("e", e),
@@ -1958,7 +1940,6 @@ fn map_nil() {
     let a = map_args(&mut rows, 2);
     assert_eq!(map(&mut rows, &a, &[]), Vec::<u64>::new());
     rows.accept(&m);
-    // Rejected: a one-entry list mapped to itself by the `nil` rule.
     let mut rows = Rows::new();
     let a = map_args(&mut rows, 2);
     let base = map_base(&mut rows, &a);
@@ -2010,7 +1991,6 @@ fn map_go_nil() {
     let mut rows = Rows::new();
     assert_eq!(map_go(&mut rows, 1, &[], &[], 0, &[]), Vec::<u64>::new());
     rows.accept(&m);
-    // Rejected: `go` ends while an entry remains at `j`.
     let mut rows = Rows::new();
     let x = rows.bvar(0);
     let (xs, nil, la) = (rows.exprs(&[x]), rows.exprs(&[]), rows.levels(&[]));
@@ -2033,7 +2013,6 @@ fn map_go_cons() {
     let ys = map_go(&mut rows, 1, &[], &[b0, b0], 0, &[]);
     assert_eq!(ys, vec![rows.bvar(1), b0]);
     rows.accept(&m);
-    // Rejected: entry 1 lifted at cutoff 0 instead of the accumulator's size 1.
     let mut rows = Rows::new();
     let b0 = rows.bvar(0);
     let b1 = rows.bvar(1);
@@ -2060,7 +2039,6 @@ fn map_go_cons() {
         Expect::Bus(Bus::NpLift),
         "go-cons at cutoff 0",
     );
-    // Rejected: the rest of the walk is dropped.
     let mut rows = Rows::new();
     let b0 = rows.bvar(0);
     map_go(&mut rows, 1, &[], &[b0], 0, &[]);
@@ -2535,7 +2513,6 @@ fn close_controls(rel: &str) {
     assert_eq!(out, binder(&mut rows, ty, inner));
     rows.nth(&format!("np-shift-{rel}-nil"), 0);
     rows.accept(&m);
-    // Rejected: `nil` while an entry remains at `j`.
     let mut rows = Rows::new();
     let (ty, body) = (rows.sort_zero(), rows.bvar(0));
     let ds = rows.exprs(&[ty]);
@@ -2768,7 +2745,6 @@ fn steps_at_zero() {
 #[test]
 fn abspre_step_abstraction() {
     let m = Mutations::new();
-    // Wrong: `fvar 0` claimed to abstract to itself.
     let mut rows = Rows::new();
     let ty = rows.sort_zero();
     let e = rows.fvar(0, ty);
@@ -2781,7 +2757,6 @@ fn abspre_step_abstraction() {
         Expect::Bus(Bus::NpAbs1),
         "abspre-step at a wrong abstraction",
     );
-    // Missing: the honest derivation without its `abs1-hit` row.
     let mut rows = Rows::new();
     let ty = rows.sort_zero();
     let e = rows.fvar(0, ty);
@@ -3153,7 +3128,6 @@ fn map_hole_go_nil() {
     let mut rows = Rows::new();
     assert_eq!(hole_go(&mut rows, 2, &[], 0, &[]), Vec::<u64>::new());
     rows.accept(&m);
-    // Rejected: `go` ends while a type remains at `j`.
     let mut rows = Rows::new();
     let ty = rows.sort_zero();
     let (xs, nil, la) = (rows.exprs(&[ty]), rows.exprs(&[]), rows.levels(&[]));
@@ -3191,7 +3165,6 @@ fn map_hole_go_cons() {
     let holes = hole_go(&mut rows, 2, &[ty, ty2], 0, &[]);
     assert_eq!(holes, vec![rows.fvar(2, ty), rows.fvar(3, ty2)]);
     rows.accept(&m);
-    // Rejected: the second hole at level `hi` instead of `hi + acc.size`.
     let mut rows = Rows::new();
     let ty = rows.sort_zero();
     let (h2, h2b) = (rows.fvar(2, ty), rows.fvar(2, ty));
@@ -3213,7 +3186,6 @@ fn map_hole_go_cons() {
     rows.row("np-shift-map-hole-go-cons", &fields);
     let air = air_of(&m, "np-shift-map-hole-go-cons");
     rows.reject(&m, "shape mismatch", Expect::Air(air), "hole at level hi");
-    // Rejected: the rest of the walk is dropped.
     let mut rows = Rows::new();
     let ty = rows.sort_zero();
     hole_go(&mut rows, 2, &[ty], 0, &[]);

@@ -616,7 +616,6 @@ fn rec() {
         Expect::Bus(Bus::NpRecTy),
         "rec without RecTypeAt",
     );
-    // Rejected: the target is not the class's member.
     let mut s = Recs::new();
     s.rec[0][2] = 1;
     s.rec_row(0, PROP, &[]);
@@ -767,7 +766,6 @@ fn shape() {
     s.shape_rows(0, &[]);
     s.shape_rows(1, &[]);
     s.b.rows.accept(&m);
-    // Rejected: rule 0 of recursor 1 names `Nat.succ`, the class's constructor `Nat.zero`.
     let mut s = Recs::new();
     s.ctor[1][0] = s.b.slots[1];
     s.shape_rows(1, &[]);
@@ -777,7 +775,6 @@ fn shape() {
         Expect::Bus(Bus::NpClsCtor),
         "shape against another constructor",
     );
-    // Rejected: a step without the prefix before it.
     let mut s = Recs::new();
     s.shape_rows(0, &[]);
     s.b.rows.remove("np-recursor-shape-nil", 0);
@@ -823,7 +820,6 @@ fn keys() {
     let rhs = b.rows.sort_zero();
     keys_rows(&mut b, 0, &[zero_c, succ_c], rhs, 1);
     b.rows.accept(&m);
-    // Rejected: two rules of one recursor for `Nat.zero`.
     let mut b = Block::new();
     let zero_c = b.slots[1];
     let rhs = b.rows.sort_zero();
@@ -935,7 +931,6 @@ fn nested_aux() {
     let mut s = Recs::new();
     s.nested_aux_row(&[]);
     s.b.rows.accept(&m);
-    // Rejected: without `stripPis`, the index variables or the lifted pins.
     for bus in [Bus::NpStrip, Bus::NpBvarSeq, Bus::NpMap] {
         let mut s = Recs::new();
         s.nested_aux_row(&[bus]);
@@ -956,7 +951,6 @@ fn nested_aux() {
         Expect::Air(air_of(&m, "np-recursor-nested-aux")),
         "nested-aux at other levels",
     );
-    // Rejected: a member class is `.plain`.
     let mut s = Recs::new();
     s.cls[1][5] = 1;
     s.nested_aux_row(&[]);
@@ -1021,7 +1015,6 @@ fn recty() {
     let mut s = Recs::new();
     s.recty_rows(&[]);
     s.b.rows.accept(&m);
-    // Rejected: the residues are not compared.
     let mut s = Recs::new();
     s.recty_rows(&[Bus::NpStream]);
     s.b.rows.reject(
@@ -1030,7 +1023,6 @@ fn recty() {
         Expect::Bus(Bus::NpStream),
         "recty without the comparisons",
     );
-    // Rejected: `RecTypeAt.closed` not established.
     for bus in [Bus::NpLBB, Bus::NpNoFv, Bus::NpLpIn] {
         let mut s = Recs::new();
         s.recty_rows(&[bus]);
@@ -1055,7 +1047,6 @@ fn rectydom() {
         Expect::Bus(Bus::NpRecTyDom),
         "recty with a short domain chain",
     );
-    // Rejected: domain 2 read at another variable than the opened telescope's third.
     let mut s = Recs::new();
     s.recty_rows(&[]);
     let x1 = s.terms.sfvs[1];
@@ -1095,7 +1086,6 @@ fn resall() {
     let mut s = Recs::new();
     s.resall_rows(0, &[]);
     s.b.rows.accept(&m);
-    // Rejected: a binder that does not resolve.
     let mut s = Recs::new();
     s.resall_rows(0, &[Bus::NpRes]);
     s.b.rows.reject(
@@ -1225,7 +1215,6 @@ fn rule() {
         Expect::Air(air_of(&m, "np-recursor-rule-eq")),
         "rule-eq at another right-hand side",
     );
-    // Rejected: without the generated rule, its binders' resolution or its typing.
     for bus in [Bus::NpGenRule, Bus::NpResAll, Bus::NpInfer, Bus::NpStripL] {
         let mut s = Recs::new();
         s.rule_row(0, &[bus]);
@@ -1284,7 +1273,6 @@ fn agree() {
         Expect::Bus(Bus::NpStream),
         "agree without the comparisons",
     );
-    // Rejected: `RuleAgreeAt.closed` not established.
     for bus in [Bus::NpLBB, Bus::NpNoFv, Bus::NpLpIn] {
         let mut s = Recs::new();
         s.agree_row(&[bus]);
@@ -1322,7 +1310,6 @@ fn recsstep() {
     }
     s.b.assume_hdr(&[]);
     s.b.rows.accept(&m);
-    // Rejected: recursor 0 advances before its rule is done.
     let mut s = Recs::new();
     recs_loop(&mut s, false);
     for r in 0..2 {
@@ -1336,7 +1323,6 @@ fn recsstep() {
         Expect::Bus(Bus::NpRecsStep),
         "recursor loop skipping a rule",
     );
-    // Rejected: recursor 0 advances at `j = 0`, below its one rule.
     let mut s = Recs::new();
     let mut fields = vec![("r", 0), ("j", 0)];
     fields.extend(named(&REC, &s.rec[0]));
@@ -1359,7 +1345,6 @@ fn done() {
     let mut s = Recs::new();
     whole_family(&mut s);
     s.b.rows.accept(&m);
-    // Rejected: closed at `nRecs = 3` when two recursors are done.
     let mut s = Recs::new();
     s.b.hdr[5] = 3;
     recs_loop(&mut s, false);
@@ -1410,7 +1395,6 @@ impl Recs {
     }
 }
 
-/// A small level from the seed.
 fn level(seed: &mut u64) -> ClLevel {
     *seed = next(*seed);
     match (*seed >> 33) % 3 {

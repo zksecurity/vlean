@@ -18,7 +18,6 @@ use super::roots::Root;
 use super::sink::Id;
 use super::{compare, header, main, occur, shift, view};
 
-/// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
 
 /// The observed `InferAt`, `SpineAt`, `NormalAt` and `HeadNormalAt` checks.

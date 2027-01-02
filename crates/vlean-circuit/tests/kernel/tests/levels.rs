@@ -4,7 +4,7 @@
 //! assignment of `u` and `v`, but Lean 4.36.0 rejects it ("declaration type mismatch"):
 //! `is_equivalent` compares `normalize(max u (imax u v)) = max (imax u v) u` with
 //! `normalize(max u v) = max u v`. The inductive counterpart is the lenient case
-//! `field_universe_imax_parameter` (`tests/adversarial.rs`). The controls are definitions
+//! `field_universe_imax_parameter` (`crates/vlean-refcheck/tests/adversarial.rs`). The controls are definitions
 //! Lean accepts. The last test is the universe congruence of a definition, which the kernel
 //! never compares before unfolding it.
 use super::nested::{Expect, Mutations};

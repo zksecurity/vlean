@@ -100,7 +100,6 @@ impl Premises {
         Self { ends, items }
     }
 
-    /// The number of rows.
     pub fn len(&self) -> usize {
         self.ends.len()
     }

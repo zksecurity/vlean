@@ -13,7 +13,6 @@ use crate::{number, require, Error, Result, Stores};
 /// The view of the ctorRow bundle (`view(2) = C2`).
 const VIEW_C2: u64 = 2;
 
-/// The fact a `select` row concludes.
 pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let n = |name: &str| number(&row.fields, name);
     let suffix = row.rule.strip_prefix("np-select-")?;

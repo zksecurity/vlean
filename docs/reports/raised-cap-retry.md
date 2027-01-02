@@ -1,6 +1,6 @@
 # Raised-cap retry of the capped `Init` units
 
-Commit `5ebea3f`, export SHA-256 `93b61a43…0ba` (58,547 units, 59,979 declarations). All 4,257 units that were capped in the combined S1 records were retried under the current (v3) recorder. Run on 2026-11-20 from 16:22 to 17:19 UTC. The machine-readable record is [raised-cap-retry.json](raised-cap-retry.json). Scripts and the compressed unit records (`units.tar.gz`, 0.4 MB) are in [raised-cap-retry/](raised-cap-retry/).
+Commit `5ebea3f`, export SHA-256 `93b61a43…0ba` (58,547 units, 59,979 declarations). All 4,257 units that were capped in the combined S1 records were retried under the v3 recorder. Run on 2026-11-20 from 16:22 to 17:19 UTC. The machine-readable record is [raised-cap-retry.json](raised-cap-retry.json). Scripts and the compressed unit records (`units.tar.gz`, 0.4 MB) are in [raised-cap-retry/](raised-cap-retry/).
 
 ## Summary
 
@@ -9,30 +9,10 @@ Commit `5ebea3f`, export SHA-256 `93b61a43…0ba` (58,547 units, 59,979 declarat
   - 22 pass but are larger than the budget, at 250,111 to 831,820 rows.
   - 1,408 are still capped. Of these, 1,229 hit the 20 s wall cap of pass 1c, so their size is unknown.
   - **None were rejected and none failed for another reason.** No `recorder-defect`, `replay-reject`, `kernel-reject`, `uncovered` or `not-attempted` record exists in any pass.
-- **New strict plan** at the default budget (250,000 rows, 10,240 MiB), from `vlean-plan estimate --strict`:
-
-  | Plan | Batches | Declarations covered | Estimated hours |
-  |---|---:|---:|---:|
-  | Before | 263 | 37,397 | 12.26 |
-  | After | 1,369 | 49,058 (+11,661) | 63.45 |
-
-  The plan grows about fivefold because most of the newly admitted units are large (median 79,187 rows). Exclusions fall from 22,582 to 10,921.
 - **Remaining blockers.** Of the 1,430 remaining blocking units, the worst one alone frees 487 declarations, and unblocking the top 30 would bring coverage to 50,431. The remaining 9,491 dependency exclusions are spread across many blockers. 1,289 blockers are wall-capped. If every wall-capped unit fit the budget, coverage would reach 53,631 (an inferred upper bound).
 - **Redundancy.** Within one declaration it is small: 0.9 to 1.5% of rows for nine of the ten largest successful units, but 32.4% for `Lean.Grind.Ring.OfSemiring.mul_helper`. Across the units of a packed batch it is large: 36.7% and 54.5% of all rows in the two simulated batches measured. Details are in section 5.
 
-## Change of priorities and what was not retried
-
-The campaign was reordered at about 16:30 UTC after the owner decided to add certificate-wide reuse of derived conclusions to the recorder. That change will shrink every unit and supersede the true sizes. From then on, the first pass was finished at provable caps, and the redundancy measurement was done in full. The second pass was cut to the 24 blockers with the most strict dependents. All scans had ended by 17:19:08. `target/s4/WAIT` was removed at 17:19:12, before this report was written.
-
-**Not retried:**
-- No second (high-cap) pass for 1,384 of the 1,408 still-capped units. Their recorded state is the pass-1 cap they hit.
-- The 1,229 units that hit the 20 s wall cap in pass 1c were not given more time. Pass 2 evidence below suggests many would pass.
-- The 7 units capped by private memory (1,200 MiB) in pass 1c.
-- Five pass-2 units remain wall-capped at 300 s, and five exceed 3,000,000 live rows.
-
 ## 1. Passes
-
-The build check `cargo build --release -p vlean-coverage -p vlean-plan` with `CARGO_TARGET_DIR=/root/vlean/target` recompiled both crates in 8.3 s. No source change was involved, and the working tree stayed clean.
 
 Every scan ran as `systemd-run --user --scope -q -p Delegate=memory -p MemoryMax=… -p MemorySwapMax=0 target/release/vlean-coverage target/c3-native-init.ndjson OUT --indices … --delegated-memory`, plus the caps below. The exact commands are the `pass*.sh` and `keep*.sh` scripts and the `passes[].command` entries in the JSON. Job counts were set from the per-worker private cap and the 20 GiB scope. In pass 1a, no worker exceeded 0.73 GiB of anonymous memory at 300,000 rows, and the whole scope peaked at 4.3 GiB, so the row cap or the wall cap bound, not memory.
 
@@ -131,7 +111,8 @@ At 250,000 rows they cannot be proved on this machine today: the 504,000-row bat
 
 ## 3. Re-plan
 
-The command is `target/release/vlean-plan estimate target/c3-native-init.ndjson target/s3/estimate-after --strict` with nine `--coverage` files in this order: the four S1 files from `s1-init-estimates.json`, then passes 1a, 1b, 1c, 2 and 2b. It is saved in `raised-cap-retry/estimate.sh`. As in S1, a successful retry takes precedence over a resource limit. The baseline was rerun with the current binary on the four S1 files: it reproduced 263 batches and 37,397 declarations. Its imports were 86,968, against 85,747 in `greedy-init-s2/estimates.json`, which came from an earlier binary.
+The [estimate](raised-cap-retry/estimate.sh) prioritizes a successful retry over a
+resource limit. The baseline uses the same binary on the four S1 files.
 
 | | Before | After |
 |---|---:|---:|
@@ -300,20 +281,10 @@ The by-kind split in batch 152 is as follows (full tables per rule in the JSON):
 | `inst-skip` | 33,280 of 60,792 |
 | `linst-app` | 10,244 of 14,093 |
 
-These pairs of large units would never share a batch at today's budget, but they show the same effect:
+These pairs of large units would never share a batch at the measured budget, but they show the same effect:
 - **`Vector.pop_append` with `…pop_append_of_size_ne_zero`:** the second certificate re-derives 291,374 of its 291,468 rows from the first.
 - **Three large BitVec units:** 220,713 of 878,426 rows (25.1%) re-derive across units.
 
 **Reading.** A memo across one whole declaration would save little on most units. That is about 1% for nine of the ten largest units, 2 to 6% for typical ones, and a third of `mul_helper`.
 
 A memo across the batch would save far more: 37 to 55% of the rows in the two simulated batches. Most of the cross-unit repeats involve universe parameters (only 17,094 of 62,922 and 2,964 of 124,542 have none), so how universe scopes match in the memo key decides most of the gain. These are measurements on two batches and sixteen certificates, not on all of `Init`.
-
-## Files
-
-- `raised-cap-retry.json`: passes, commands, caps and timings, the classification, both estimates, the blocker ranking, and per-rule redundancy tables.
-- `raised-cap-retry/`:
-  - Scan scripts: `pass1.sh`, `pass1b.sh`, `pass1c.sh`, `pass2.sh`, `pass2b.sh`, `keep1.sh`, `keep2.sh`.
-  - Analysis: `select_capped.py`, `depgraph.py`, `strict_closure.py`, `blockers.py`, `pack.py`, `summarize.py`, `census.py`, `redundancy_tables.py`, `build_json.py`, `estimate.sh`.
-  - The `certstat` reader.
-  - `units.tar.gz`: the new unit records, summaries and index lists.
-- Kept certificates (720 MB) were deleted after the census. Scan outputs remain under `target/s3/`.

@@ -514,7 +514,6 @@ fn res() {
     let e = all_kinds(&mut b);
     res_rows(&mut b, 2, e);
     b.rows.accept(&m);
-    // Rejected: a constant resolved through a view fact of a later view.
     let mut b = Block::new();
     let (nat, lnil) = (b.slots[0], b.rows.levels(&[]));
     let (k, ty) = (b.rows.cnst(nat, lnil), b.rows.sort_zero());
@@ -547,7 +546,6 @@ fn res() {
         Expect::Bus(Bus::NpViewAny),
         "res-proj without the view",
     );
-    // Rejected: a projection whose resolved target is not its own.
     let mut b = Block::new();
     let (nat, x) = (b.slots[0], b.rows.bvar(0));
     let (p, s0) = (b.rows.proj(nat, 0, x), b.rows.sort_zero());
@@ -677,7 +675,6 @@ fn proj() {
         Expect::Bus(Bus::NpLBB),
         "projection body out of scope",
     );
-    // Rejected: a table whose structure constant is not in the view.
     let mut b = with_params(1);
     let [nat, zero, ..] = b.slots;
     proj_rows(&mut b, 0, 0, nat, zero, &[]);
@@ -725,7 +722,6 @@ fn projbody() {
         b.rows
             .reject(&m, MISSING, Expect::Bus(bus), "projbody outside its scopes");
     }
-    // Rejected: a body that is not the table's.
     let mut b = with_params(1);
     proj_rows(&mut b, 0, 0, nat, zero, &[cl::sort0()]);
     b.rows.reject(
@@ -742,7 +738,6 @@ fn projall() {
     let mut b = with_params(1);
     whole_block(&mut b);
     b.rows.accept(&m);
-    // Rejected: the loop closed before the table is checked.
     let mut b = with_params(1);
     whole_block(&mut b);
     b.rows.remove("np-tables-projall-step", 0);
@@ -760,7 +755,6 @@ fn done() {
     let mut b = with_params(1);
     whole_block(&mut b);
     b.rows.accept(&m);
-    // Rejected: `done` without the table chain from member 0.
     let mut b = with_params(1);
     whole_block(&mut b);
     b.rows.remove("np-tables-tables-skip-index", 0);

@@ -20,7 +20,6 @@ use super::sink::Id;
 use super::{catalog, classes, generator, header, infer, iota, main, occur, recursor};
 use super::{tables, tele, walk};
 
-/// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
 
 type Fields = Vec<(&'static str, u64)>;
@@ -440,7 +439,7 @@ fn spine_args(cx: &mut Cx, e: &Expr) -> Vec<Id> {
     args.into_iter().map(|a| cx.e(a)).collect()
 }
 
-/// `indices` (:216–219) of member `t`: `memidx-nil`, then one `memidx-step` per index binder.
+/// `indices` (`RC:216–219`) of member `t`: `memidx-nil`, then one `memidx-step` per index binder.
 fn memidx(cx: &mut Cx, t: usize, hdr: &Fields, mem: &Fields, np: Nat, nidx: Nat) {
     cx.keyed("np-seal-memidx-nil", &[("t", t as u64)]);
     if nidx == 0 {

@@ -2772,26 +2772,12 @@ A nested block is admitted by the rules `np-…`, a port that follows the nested
 admission rules (`Admits.nested` in `fv/Spec/TermAdmission/Admitted.lean`): the relaxed
 certificate of `fv/Spec/Rules/Families/NestedPublicRelaxedCertificate.lean`, the files it
 imports, and the con-leche functions its premises name. There is one rule per Lean derivation
-rule and per case of each con-leche function, except for the departures listed below: 865 rules
-in 18 families, each implemented in `crates/vlean-circuit/src/rule/nested_public/<family>.rs`
-under a comment naming the Lean or con-leche declaration and case it implements. No con-leche
-function is called: each is computed by circuit rules, its own or an existing relation that is
-literally the same function (listed below). The rules add 255 buses (two of them, `BlockType` and `BlockSpecPrefix`,
-restored from the removed nested pipeline), declared once in
-`rule/nested_public/contract.tsv`, from which `scripts/nested-public-contract.py` generates the
-`Bus` variants, the circuit's message builders and the reference checker's facts. They use 17
-selector groups (section 8.13 of `DESIGN.md`) and the restored standalone
-`block-spec-prefix`. The reference checker replays every rule
-(`crates/vlean-refcheck/src/structural/nested_public/`). The recorder
-(`crates/vlean-trace/src/nested_public/`) builds the certificate, keeps it only when
-`vlean_conleche::check::check_relaxed`, an executable checker of the Lean rule, accepts it, and
-emits its rows; otherwise it declines the block with the diagnostic `nested inductive block
-declined: no certificate of the Lean nested rule` and the failing step or premise.
-
-The per-family inventories, in the format of section 14.1, are `docs/nested-public/<family>.md`,
-with the schema of each rule in `docs/nested-public/<family>.json`. The bus contract,
-`docs/nested-public/contract.md`, gives every bus's meaning and source and every family's rules
-by case; rule comments cite its sections.
+rule and per case of each con-leche function, with the departures below.
+See the [bus contract](nested-public/contract.md) for the corresponding
+Lean definitions, representations and rule cases. Each family has a field
+inventory and JSON schema under [nested-public](nested-public/).
+The recorder emits a certificate only after `vlean_conleche::check::check_relaxed`
+accepts it. The circuit and reference checker replay its rows independently.
 
 **Key.** Every fact of the certificate starts with the key `K = (block, first)`: `block` is the
 array of the original members as constants at the empty level array, and `first` the first rank
@@ -2799,26 +2785,26 @@ of the admission interval `[first, q]`. Disjoint admission spans make `K` determ
 
 **Families.**
 
-| Family | Rules | Ports |
-|---|---:|---|
-| `shift` | 109 | con-leche's bound-variable operations: instantiation of one and of several variables, lifting, dropping and abstraction of variables, closing Pi and λ telescopes, positional level instantiation, and the list map |
-| `apps` | 58 | free-variable replacement, erasure of free-variable types, the whole-application replacements of the positivity walk (`phApp?`, `replaceApps`) and `targetAbs` |
-| `occur` | 117 | scans of a term (occurrence, mention, loose bound variables, depth, level parameters in range, free-variable absence) and structural disequality of expressions |
-| `tele` | 22 | `take`, `drop` and the telescope functions: `stripPis`, `stripLams`, `piBinders`, opening Pis at free variables, instantiating Pis, binder domains, variable sequences |
-| `level` | 85 | con-leche's level functions (`Kernel/Level.lean`): substitution, simplification, `leq`, equivalence, and structural disequality of levels and level arrays |
-| `header` | 19 | the anchored header of `K` (the scalars of `shape p w.sort`), the witness tables as provide-once chains, and `auxRules` |
-| `view` | 26 | the source view of `NestedSources.lean` read from the context before `first`, the block views over it, and `BlockType`, which reads the standalone `block-spec-prefix` chain |
-| `infer` | 46 | the rule's own inference calculus: `InferAt`, `SpineAt`, head reduction, inert and rigid terms, definition paths, `NormalAt`, `nonProofHead`, `endsInSort` |
-| `compare` | 21 | the positive comparisons: `CompareDerivation`, telescope and scalar comparisons, level shapes, `CompareAt`, `StreamCompareAt`, `LambdaTeleAt` |
-| `walk` | 88 | the positivity walk of `NestedPublicPositiveWalk.lean`, the sites of `NestedPublicSites.lean`, and the con-leche helpers they call |
-| `select` | 41 | class-row selection: `RowSelectAt`, `RowRefAt` and the literal key matching of `NestedPublicGenerator.lean` |
-| `apart` | 33 | rigid apartness of class keys (`NestedPublicApartness.lean`, `KeyApartAt`, `ParamsApartAt`, `ParamApartAt`) |
-| `classes` | 43 | con-leche's class reader (`Kernel/Inductives/ClassRead.lean`) and the certificate's class checks |
-| `generator` | 42 | con-leche's recursor generator (`Kernel/Inductives/GenRec.lean`) and the generator input `pubGenWithData` |
-| `recursor` | 28 | the stream recursors against the generated family |
-| `iota` | 26 | the stream recursors' firing data and the two readings of each rule's iota equation |
-| `tables` | 22 | the block's projection tables (`blockTables`, `structProjBodiesGo`, `ResolvesAt`, `ProjectionAt`) |
-| `seal` | 39 | the certificate fields no other family checks, the loops over members, constructors, classes and auxiliaries, the certified fact, the specification fold, admission and publication |
+| Family | Ports |
+|---|---|
+| [`shift`](nested-public/shift.md) | con-leche's bound-variable operations: instantiation of one and of several variables, lifting, dropping and abstraction of variables, closing Pi and λ telescopes, positional level instantiation, and the list map |
+| [`apps`](nested-public/apps.md) | free-variable replacement, erasure of free-variable types, the whole-application replacements of the positivity walk (`phApp?`, `replaceApps`) and `targetAbs` |
+| [`occur`](nested-public/occur.md) | scans of a term (occurrence, mention, loose bound variables, depth, level parameters in range, free-variable absence) and structural disequality of expressions |
+| [`tele`](nested-public/tele.md) | `take`, `drop` and the telescope functions: `stripPis`, `stripLams`, `piBinders`, opening Pis at free variables, instantiating Pis, binder domains, variable sequences |
+| [`level`](nested-public/level.md) | con-leche's level functions (`Kernel/Level.lean`): substitution, simplification, `leq`, equivalence, and structural disequality of levels and level arrays |
+| [`header`](nested-public/header.md) | the anchored header of `K` (the scalars of `shape p w.sort`), the witness tables as provide-once chains, and `auxRules` |
+| [`view`](nested-public/view.md) | the source view of `NestedSources.lean` read from the context before `first`, the block views over it, and `BlockType`, which reads the standalone `block-spec-prefix` chain |
+| [`infer`](nested-public/infer.md) | the rule's own inference calculus: `InferAt`, `SpineAt`, head reduction, inert and rigid terms, definition paths, `NormalAt`, `nonProofHead`, `endsInSort` |
+| [`compare`](nested-public/compare.md) | the positive comparisons: `CompareDerivation`, telescope and scalar comparisons, level shapes, `CompareAt`, `StreamCompareAt`, `LambdaTeleAt` |
+| [`walk`](nested-public/walk.md) | the positivity walk of `NestedPublicPositiveWalk.lean`, the sites of `NestedPublicSites.lean`, and the con-leche helpers they call |
+| [`select`](nested-public/select.md) | class-row selection: `RowSelectAt`, `RowRefAt` and the literal key matching of `NestedPublicGenerator.lean` |
+| [`apart`](nested-public/apart.md) | rigid apartness of class keys (`NestedPublicApartness.lean`, `KeyApartAt`, `ParamsApartAt`, `ParamApartAt`) |
+| [`classes`](nested-public/classes.md) | con-leche's class reader (`Kernel/Inductives/ClassRead.lean`) and the certificate's class checks |
+| [`generator`](nested-public/generator.md) | con-leche's recursor generator (`Kernel/Inductives/GenRec.lean`) and the generator input `pubGenWithData` |
+| [`recursor`](nested-public/recursor.md) | the stream recursors against the generated family |
+| [`iota`](nested-public/iota.md) | the stream recursors' firing data and the two readings of each rule's iota equation |
+| [`tables`](nested-public/tables.md) | the block's projection tables (`blockTables`, `structProjBodiesGo`, `ResolvesAt`, `ProjectionAt`) |
+| [`seal`](nested-public/seal.md) | the certificate fields no other family checks, the loops over members, constructors, classes and auxiliaries, the certified fact, the specification fold, admission and publication |
 
 **Gate.** `np-seal-certified` provides `NpCertified(K)` when the ten field groups of the
 certificate hold (`NpOk(K, g)` for `header`, `members`, `ctors`, `classes`, `root`, `gen`,
@@ -2952,19 +2938,10 @@ family's section):
   applying the remaining prefix preserves an fvar. See `inferLams` and
   `instantiateList_bvar_reverseSubs` in the same file. Single-lambda inference and
   the general substitution rules remain available.
-- Every rule is kept, whether or not a recorded block reaches it. Of the 865 rules, 666 are
-  reached by the rows the recorder emits for the nested blocks of the repository inputs
-  (`REACHED` in `crates/vlean-circuit/tests/kernel/tests/nested_public/producer.rs`). Two cannot
-  be emitted by the recorder, so a block that needs one is refused: `np-view-not-defn-natop` and
-  `np-view-not-defn-elim` (they read `NatOp` facts the recorder does not have). The other 197
-  are exercised only by hand-built rows, accepted and rejected, in the family test modules and
-  by the recorder's direct-call tests.
-  Some cannot be reached by an elaborated Lean block, because the kernel's own output fixes the
-  arm. Examples in `select` and `apart` include
-  `aliasno-*` other than `aliasno-notdefn`, `pairsno-len`, `pairno-scope`, `params-shortl`,
-  `params-shortr`, `param-open-*`, `pair-right` and `headsat-right`; and several `walk` failure
-  rules. Others need a term shape no input has (some literal arms, projections, aliases,
-  wrappers in the reverse direction).
+- The recorder cannot emit `np-view-not-defn-natop` or `np-view-not-defn-elim`
+  because it lacks the corresponding `NatOp` facts. See the
+  [producer tests](../crates/vlean-circuit/tests/kernel/tests/nested_public/producer.rs)
+  for the rules reached by recorded blocks.
 
 **Restrictions.** The rules are stricter than the Lean rule in these places, which costs
 completeness, not soundness:

@@ -102,7 +102,6 @@ impl Np {
         [("block", self.block), ("first", FIRST)]
     }
 
-    /// Add a row once.
     pub(super) fn row(&mut self, rule: &str, fields: &[(&str, u64)]) {
         if self.rows_added.insert(format!("{rule}{fields:?}")) {
             self.rows.row(rule, fields);
@@ -433,7 +432,6 @@ fn infer_sort() {
     let e = np.rows.sort_zero();
     np.infer_sort(0, 0, 0, e);
     np.rows.accept(&m);
-    // Rejected: `Sort 0 : Sort 0`.
     let mut np = Np::new();
     let (e, zero) = (np.rows.sort_zero(), np.rows.zero());
     let one = np.rows.succ(zero);
@@ -458,7 +456,6 @@ fn infer_fvar() {
     let e = np.rows.fvar(0, ty);
     np.infer_fvar(0, 0, 1, e);
     np.rows.accept(&m);
-    // Rejected: the variable is not in scope at depth 0.
     let mut np = Np::new();
     let ty = np.rows.sort_zero();
     let e = np.rows.fvar(0, ty);
@@ -542,7 +539,6 @@ fn infer_app_rows(h_f: u64, h_row: u64) -> Np {
 fn infer_app() {
     let m = Mutations::new();
     infer_app_rows(0, 0).rows.accept(&m);
-    // Rejected: the function's type is read at the row's own height.
     infer_app_rows(1, 1).rows.reject(
         &m,
         BELOW,
@@ -596,7 +592,6 @@ fn infer_pi_rows(range_d: u64) -> Np {
 fn infer_pi() {
     let m = Mutations::new();
     infer_pi_rows(1).rows.accept(&m);
-    // Rejected: the range is typed at the binder's own depth, not `d + 1`.
     infer_pi_rows(0).rows.reject(
         &m,
         &missing("NpInfer"),
@@ -647,7 +642,6 @@ fn infer_lam_rows(closed: impl Fn(&mut Rows) -> u64) -> Np {
 fn infer_lam() {
     let m = Mutations::new();
     infer_lam_rows(|rows| rows.sort_zero()).rows.accept(&m);
-    // Rejected: the body type is claimed to depend on the bound variable.
     infer_lam_rows(|rows| rows.bvar(0)).rows.reject(
         &m,
         &missing("NpAbs1"),
@@ -698,7 +692,6 @@ fn infer_let_rows(compare: bool) -> Np {
 fn infer_let() {
     let m = Mutations::new();
     infer_let_rows(true).rows.accept(&m);
-    // Rejected: no comparison of the value's type with the annotation.
     infer_let_rows(false).rows.reject(
         &m,
         &missing("NpCmpAt"),
@@ -734,7 +727,6 @@ fn infer_lit_rows(string: bool, literal_string: bool, code: u64, levels: usize) 
 fn infer_nat() {
     let m = Mutations::new();
     infer_lit_rows(false, false, 0, 0).rows.accept(&m);
-    // Rejected: the slot's literal support is the string package.
     infer_lit_rows(false, false, 1, 0).rows.reject(
         &m,
         &missing("NpLit"),
@@ -774,7 +766,6 @@ fn infer_nat_reads_the_literal_bound() {
 fn infer_string() {
     let m = Mutations::new();
     infer_lit_rows(true, true, 1, 0).rows.accept(&m);
-    // Rejected: a numeral typed by the string rule.
     infer_lit_rows(true, false, 1, 0).rows.reject(
         &m,
         SHAPE,
@@ -792,7 +783,6 @@ fn spine_nil() {
     let fields = [("b", 0), ("h", 0), ("d", 0), ("ty", s0), ("args", args)];
     np.row_k("np-infer-spine-nil", &[&fields[..], &[("j", 1)]].concat());
     np.rows.accept(&m);
-    // Rejected: one argument is left at `j = 0`.
     let mut np = Np::new();
     let s0 = np.rows.sort_zero();
     let args = np.rows.exprs(&[s0]);
@@ -844,7 +834,6 @@ fn spine_cons_rows(pi: bool) -> Np {
 fn spine_cons() {
     let m = Mutations::new();
     spine_cons_rows(true).rows.accept(&m);
-    // Rejected: an argument against a telescope that is not a `∀`.
     spine_cons_rows(false).rows.reject(
         &m,
         SHAPE,
@@ -914,7 +903,6 @@ fn hr_beta_rows(is_redex: bool) -> Np {
 fn hr_beta() {
     let m = Mutations::new();
     hr_beta_rows(true).rows.accept(&m);
-    // Rejected: the function is not a `λ`.
     hr_beta_rows(false).rows.reject(
         &m,
         SHAPE,
@@ -954,7 +942,6 @@ fn hr_zeta() {
     })
     .rows
     .accept(&m);
-    // Rejected: the body is not instantiated with the value.
     hr_zeta_rows(|rows| rows.sort_zero()).rows.reject(
         &m,
         &missing("NpInst1"),
@@ -989,7 +976,6 @@ fn hr_app_rows(h_f: u64, h_beta: u64) -> Np {
 fn hr_app() {
     let m = Mutations::new();
     hr_app_rows(0, 0).rows.accept(&m);
-    // Rejected: the function's step is read at the row's own height.
     hr_app_rows(1, 1)
         .rows
         .reject(&m, BELOW, Expect::Bus(Bus::Range12), "app step not below");
@@ -1023,7 +1009,6 @@ fn hr_trans_rows(h_2: u64) -> Np {
 fn hr_trans() {
     let m = Mutations::new();
     hr_trans_rows(0).rows.accept(&m);
-    // Rejected: the second step is read at the row's own height.
     hr_trans_rows(1)
         .rows
         .reject(&m, BELOW, Expect::Bus(Bus::Range12), "trans step not below");
@@ -1040,7 +1025,6 @@ fn inert_sort() {
     np.head("np-infer-inert-sort", 0, 0, e1, &[]);
     np.head("np-infer-inert-sort", 3, 1, e0, &[]);
     np.rows.accept(&m);
-    // Rejected: `param 2` is no name of either list.
     let mut np = Np::new();
     let p2 = np.rows.param(2);
     let e = np.rows.sort(p2);
@@ -1074,7 +1058,6 @@ fn inert_pi() {
     let e = np.rows.pi(s0, s0);
     np.head("np-infer-inert-pi", 0, 1, e, &[]);
     np.rows.accept(&m);
-    // Rejected: a sort read as a `∀`.
     let mut np = Np::new();
     let s0 = np.rows.sort_zero();
     np.head("np-infer-inert-pi", 0, 1, s0, &[]);
@@ -1095,7 +1078,6 @@ fn inert_lam() {
     let e = np.rows.lam(s0, b0);
     np.head("np-infer-inert-lam", 0, 0, e, &[]);
     np.rows.accept(&m);
-    // Rejected: under `formals`, without the lower bound on the level parameters.
     let mut np = Np::new();
     let s0 = np.rows.sort_zero();
     let b0 = np.rows.bvar(0);
@@ -1137,7 +1119,6 @@ fn inert_fvar() {
     spine_head_rows("np-infer-inert-fvar", fvar0, true)
         .rows
         .accept(&m);
-    // Rejected: a sort applied to an argument has no free-variable head.
     spine_head_rows("np-infer-inert-fvar", |rows| rows.sort_zero(), false)
         .rows
         .reject(
@@ -1163,7 +1144,6 @@ fn const_head_rows(rule: &str, fam: u64) -> Np {
 fn const_head(rule: &str, fam: u64) {
     let m = Mutations::new();
     const_head_rows(rule, fam).rows.accept(&m);
-    // Rejected: the slot is staged with the other reading.
     const_head_rows(rule, 1 - fam).rows.reject(
         &m,
         &missing("NpStage"),
@@ -1201,7 +1181,6 @@ fn hn_rows(h_r: u64) -> Np {
 fn hn() {
     let m = Mutations::new();
     hn_rows(0).rows.accept(&m);
-    // Rejected: the reduction is read at the row's own height.
     hn_rows(1)
         .rows
         .reject(&m, BELOW, Expect::Bus(Bus::Range12), "hn step not below");
@@ -1215,7 +1194,6 @@ fn rigid_pi() {
     let e = np.rows.pi(s0, s0);
     np.head("np-infer-rigid-pi", 0, 0, e, &[]);
     np.rows.accept(&m);
-    // Rejected: a `∀` with a loose bound variable.
     let mut np = Np::new();
     let s0 = np.rows.sort_zero();
     let b1 = np.rows.bvar(1);
@@ -1235,7 +1213,6 @@ fn rigid_fvar() {
     spine_head_rows("np-infer-rigid-fvar", fvar0, false)
         .rows
         .accept(&m);
-    // Rejected: the argument is a loose bound variable.
     spine_head_rows("np-infer-rigid-fvar", fvar0, true)
         .rows
         .reject(
@@ -1264,7 +1241,6 @@ fn def_stop() {
     let mut np = Np::new();
     def_stop_rows(&mut np, 3, 2, 1);
     np.rows.accept(&m);
-    // Rejected: bundle 3 claimed with `ps = 0`.
     let mut np = Np::new();
     let s0 = np.rows.sort_zero();
     let e = np.rows.pi(s0, s0);
@@ -1351,7 +1327,6 @@ fn norm_hn_rows(h: u64) -> Np {
 fn norm_hn() {
     let m = Mutations::new();
     norm_hn_rows(2).rows.accept(&m);
-    // Rejected: the head normalization is read at the row's own height.
     norm_hn_rows(1)
         .rows
         .reject(&m, BELOW, Expect::Bus(Bus::Range12), "norm hn not below");
@@ -1372,7 +1347,6 @@ fn norm_def() {
     ];
     np.row_k("np-infer-norm-def", &fields);
     np.rows.accept(&m);
-    // Rejected: a path of 4097 unfoldings, over the normalization limit.
     let mut np = Np::new();
     let s0 = np.rows.sort_zero();
     np.assume_k(Bus::NpDef, &[0, 1, 4097, s0, s0]);
@@ -1405,7 +1379,6 @@ fn nph_shape(rule: &str, pi: bool) {
     let p = np.rows.pi(s0, s0);
     nph(&mut np, rule, if pi { p } else { s0 }, &[]);
     np.rows.accept(&m);
-    // Rejected: the other shape.
     let mut np = Np::new();
     let s0 = np.rows.sort_zero();
     let p = np.rows.pi(s0, s0);
@@ -1433,7 +1406,6 @@ fn nph_lit() {
     nph(&mut np, "np-infer-nph-lit", n, &[]);
     nph(&mut np, "np-infer-nph-lit", s, &[]);
     np.rows.accept(&m);
-    // Rejected: a sort is no literal.
     let mut np = Np::new();
     let s0 = np.rows.sort_zero();
     nph(&mut np, "np-infer-nph-lit", s0, &[]);
@@ -1448,7 +1420,6 @@ fn nph_bvar() {
     let b0 = np.rows.bvar(0);
     assert_eq!(np.nph(0, b0), 0);
     np.rows.accept(&m);
-    // Rejected: a free variable read by the bound-variable arm.
     let mut np = Np::new();
     let x = fvar0(&mut np.rows);
     nph(&mut np, "np-infer-nph-bvar", x, &[]);
@@ -1468,7 +1439,6 @@ fn nph_proj() {
     let e = np.rows.proj(nat, 0, x);
     assert_eq!(np.nph(0, e), 0);
     np.rows.accept(&m);
-    // Rejected: a bound variable read by the projection arm.
     let mut np = Np::new();
     let b0 = np.rows.bvar(0);
     nph(&mut np, "np-infer-nph-proj", b0, &[]);
@@ -1491,12 +1461,10 @@ fn type_and_non_type(rows: &mut Rows) -> (u64, u64) {
 #[test]
 fn nph_fvar() {
     let m = Mutations::new();
-    // Accepted: both outcomes.
     let mut np = Np::new();
     let (ty, non) = type_and_non_type(&mut np.rows);
     assert_eq!((np.nph(0, ty), np.nph(0, non)), (1, 0));
     np.rows.accept(&m);
-    // Rejected: the non-type's variable claimed a non-proof head.
     let mut np = Np::new();
     let (_, non) = type_and_non_type(&mut np.rows);
     let ExprNode::Fvar { ty, .. } = np.rows.expr(non).node else {
@@ -1568,14 +1536,12 @@ fn nph_const() {
     nph_const_rows(0, true, None, 0, 0).rows.accept(&m);
     nph_const_rows(1, true, None, 0, 0).rows.accept(&m);
     nph_const_rows(0, false, None, 0, 0).rows.accept(&m);
-    // Rejected: true claimed for one level on an entry of no level parameters.
     nph_const_rows(1, true, Some(1), 0, 0).rows.reject(
         &m,
         "another result",
         shape(&m, "np-infer-nph-const"),
         "const true at the wrong arity",
     );
-    // Rejected: true claimed for an entry whose type does not end in a sort.
     nph_const_rows(0, false, Some(1), 0, 0).rows.reject(
         &m,
         "another result",
@@ -1614,7 +1580,6 @@ fn nph_child(rule: &str) {
     let m = Mutations::new();
     nph_child_rows(rule, true, None).rows.accept(&m);
     nph_child_rows(rule, false, None).rows.accept(&m);
-    // Rejected: true claimed over a proof variable.
     nph_child_rows(rule, false, Some(1)).rows.reject(
         &m,
         &missing("NpNonProof"),
@@ -1645,7 +1610,6 @@ fn ends_sort() {
     let s0 = np.rows.sort_zero();
     assert_eq!(np.ends(s0), 1);
     np.rows.accept(&m);
-    // Rejected: a free variable is no sort.
     let mut np = Np::new();
     let x = fvar0(&mut np.rows);
     np.row("np-infer-ends-sort", &[("e", x)]);
@@ -1668,7 +1632,6 @@ fn ends_pi() {
     let (e1, e0) = (np.rows.pi(s0, inner), np.rows.pi(s0, x));
     assert_eq!((np.ends(e1), np.ends(e0)), (1, 0));
     np.rows.accept(&m);
-    // Rejected: the telescope ending in a free variable claimed true.
     let mut np = Np::new();
     let s0 = np.rows.sort_zero();
     let x = fvar0(&mut np.rows);
@@ -1693,7 +1656,6 @@ fn ends_other() {
     let l = np.rows.lam(s0, s0);
     assert_eq!((np.ends(x), np.ends(l)), (0, 0));
     np.rows.accept(&m);
-    // Rejected: a sort read by the fallback arm.
     let mut np = Np::new();
     let s0 = np.rows.sort_zero();
     np.row("np-infer-ends-other", &[("e", s0)]);
@@ -1703,7 +1665,6 @@ fn ends_other() {
         shape(&m, "np-infer-ends-other"),
         "other arm on a sort",
     );
-    // Rejected: a `∀` read by the fallback arm.
     let mut np = Np::new();
     let s0 = np.rows.sort_zero();
     let p = np.rows.pi(s0, s0);

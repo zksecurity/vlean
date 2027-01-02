@@ -30,7 +30,7 @@ To check a theorem from a VLean proof, a user computes its address from the Lean
 
 ### Build the CLI
 
-Both examples run on the CPU. From the repository root, build the CLI and add it to your PATH.
+Build the CPU verifier from the repository root.
 
 ```sh
 cargo build --release --locked --bin vlean
@@ -47,41 +47,11 @@ vlean comparator --config comparator.json --claim riemannHypothesis.vclaim
 
 Lake builds the [Lean statement](examples/riemann-hypothesis/Challenge.lean) on the first run. VLean checks the proof against that statement and the [allowed axioms](examples/riemann-hypothesis/comparator.json). You should see `Result: accepted`.
 
-### Prove one theorem on top of Mathlib
+### Verify a theorem from Mathlib
 
-Let's say you want a short proof of the following [theorem](examples/mathlib/BothUnions.lean), which uses Mathlib.
-
-```lean
-module
-
-public import Mathlib.Data.Set.Basic
-
-public theorem memBothUnions {α : Type} (s t u : Set α) {x : α} (hx : x ∈ t) :
-    x ∈ (s ∪ t) ∩ (t ∪ u) :=
-  ⟨Set.mem_union_right s hx, Set.mem_union_left u hx⟩
-```
-
-Run the rest of the commands in [`examples/mathlib`](examples/mathlib/). First, build the Lean module and export the theorem and its dependencies as NDJSON.
-
-```sh
-lake build
-lake env leanexport BothUnions -- memBothUnions > BothUnions.ndjson
-```
-
-The export contains 32 declarations. With `--initial`, VLean reuses the 31 already in Mathlib and proves just `memBothUnions`. [Unpack the Mathlib proof](examples/mathlib/README.md) first.
-
-```sh
-vlean prove BothUnions.ndjson --initial Mathlib.vlean -o BothUnions.vlean
-```
-
-So far our proof assumes that Mathlib is valid. To discharge that assumption, aggregate the Mathlib proof with the extension, then extract a standalone claim for our theorem.
-
-```sh
-vlean aggregate Mathlib.vlean BothUnions.vlean -o Combined.vlean
-vlean open Combined.vlean memBothUnions -o memBothUnions.vclaim
-```
-
-You can now verify `memBothUnions.vclaim` without the Mathlib publication.
+[Unpack the Mathlib publication and open a claim](examples/mathlib/README.md).
+The example checks the theorem’s address and allows only
+`propext`, `Quot.sound` and `Classical.choice`.
 
 ## Security
 

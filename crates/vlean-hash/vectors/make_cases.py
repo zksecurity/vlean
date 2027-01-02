@@ -162,6 +162,16 @@ for code,left,right in [(1,PROP,TYPE),(2,y,x),(3,app(lam(x,bvar(0)),y),y),
                         (4,app(y,y),app(y,z)),(5,param(0),succ(param(0)))]:
     case(f"judgment_boundary_{code}", "judgment", code=code, left=left, right=right,
          kl=2 if code==5 else 0, kr=3 if code==5 else 0)
-json.dump({"format": "vlean-hash test vectors v6; see docs/hashing.md and crates/vlean-hash/vectors/README.md",
-           "cases": C}, open(sys.argv[1], "w"), indent=1, ensure_ascii=False)
+vectors = {"format": "vlean-hash test vectors v6; see docs/hashing.md and crates/vlean-hash/vectors/README.md",
+           "cases": C}
+if sys.argv[1:2] == ["--check"]:
+    with open(sys.argv[2], encoding="utf-8") as f:
+        committed = json.load(f)
+    for c in committed["cases"]:
+        del c["expect"]
+    if vectors != committed:
+        sys.exit("vector inputs differ from make_cases.py")
+else:
+    with open(sys.argv[1], "w", encoding="utf-8") as f:
+        json.dump(vectors, f, indent=1, ensure_ascii=False)
 print(len(C), "cases")

@@ -1,35 +1,6 @@
-//! The rows of the nested public rules (`docs/nested-public/<family>.json`) for a certificate
-//! [`Produced`] by [`super::produce`].
-//!
-//! # Layout
-//!
-//! * [`sink`]: the emission interface [`Sink`] (intern a level, an expression or an array, map a
-//!   constant to its slot, add a row) and [`CertSink`], its implementation over a materialized
-//!   certificate. The circuit's kernel tests implement it over their `Rows`
-//!   (`crates/vlean-circuit/tests/kernel/tests/nested_public/producer.rs`).
-//! * [`cx`]: the context [`Cx`]: the key `K = (block, first)`, the five bundles, the translation of
-//!   con-leche terms into store ids (judged terms in A2, view entries raw;
-//!   `docs/nested-public/contract.md` §0), row dedup and the facts stated without rows
-//!   ([`Cx::assume`]).
-//! * [`main`]: rows of the main catalog's list relations the rules read (`Concat`, `Get`, `Spine`,
-//!   `Apps`).
-//! * [`roots`]: the judgment checks `check_relaxed` makes, observed; the roots of `infer` and
-//!   `compare` when the families that read them are not emitted.
-//! * one module per family, named as the family, registered in [`FAMILIES`].
-//!
-//! # A family's emitter
-//!
-//! `emit/<family>.rs` has one function per bus of the family. It emits the rows that derive the
-//! fact: one row per derivation node or per case of the function, exactly the rules of
-//! `docs/nested-public/<family>.json`, through [`Cx::keyed`], [`Cx::row`] or [`Cx::ranked`]. It
-//! reads another family's premises by calling that family's function and main-catalog relations
-//! through [`main`]. A recursive judgment's function returns its height `h`: 0 for a row without
-//! recursive premise, else one more than the largest premise height
-//! (`docs/nested-public/contract.md` §0, "Heights"). Terms are translated with
-//! [`Cx::e`]/[`Cx::l`] (judged, in the level representation), [`Cx::e_in`]/[`Cx::entry_type`]
-//! (view entries, raw) and [`Cx::raw`] (vlean terms); store nodes are built only in the sink, so
-//! structural equality is id equality. A family judging something `check_relaxed` checks at the
-//! top emits those roots in its `roots`.
+//! Emit a nested certificate from the selected families' roots. Cross-family premise
+//! calls emit the rows they need. Recursive judgments return their derivation height
+//! (zero at a leaf). See [`cx`] for the two representations of universe parameters.
 
 pub mod catalog;
 pub mod cx;
@@ -76,7 +47,6 @@ pub struct Family {
     pub roots: fn(&mut Cx),
 }
 
-/// The 18 families, in `vlean_cert::schema::NESTED_PUBLIC_FAMILIES` order.
 pub const FAMILIES: [Family; 18] = [
     Family {
         name: "shift",

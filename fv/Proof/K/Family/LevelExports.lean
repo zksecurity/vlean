@@ -1,6 +1,6 @@
 import Proof.K.Family.LevelExports.Declarations
 
-/-! Universe comparisons across the batches of a derivation, docs/rules.md §9.6.
+/-! Universe comparisons across the batches of a derivation, docs/rules.md §10.
 
 `Fields.LevelMeaning log` says that a comparison fact in an entry holds
 between the levels that the log opens. A batch whose imports have this meaning

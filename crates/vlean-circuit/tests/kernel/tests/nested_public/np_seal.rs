@@ -299,7 +299,6 @@ fn member() {
     fx.rows.assume(Bus::NpStrip, &[ty, 0, nil, ty]);
     member_row(&mut fx, &extra);
     fx.rows.accept(&m);
-    // Rejected: the former's type strips to `Sort 0`, not the block's sort `Sort 1`.
     let mut fx = Fx::new();
     let mut extra = member_rows(&mut fx);
     let (ty, nil, zero) = (fx.ty, fx.nil, fx.rows.sort_zero());
@@ -347,7 +346,6 @@ fn member() {
     let fx = dropping(|bus, _| bus == Bus::NpPiAll, || member_with(|_, _| {}));
     let bus = Expect::Bus(Bus::NpPiAll);
     fx.rows.reject(&m, &missing("NpPiAll"), bus, "no telescope");
-    // Rejected: the telescope ends in `const T []`, not a sort.
     let fx = dropping(
         move |bus, v| bus == Bus::NpPiAll && v[3] == ty,
         || {
@@ -445,7 +443,6 @@ fn memidx_step() {
     let ty = fx.ty;
     memidx(&mut fx, ty);
     fx.rows.accept(&m);
-    // Rejected: the typed term is not the index binder's annotation.
     let mut fx = Fx::new();
     let ty2 = fx.ty2;
     memidx(&mut fx, ty2);
@@ -456,7 +453,6 @@ fn memidx_step() {
         Expect::Air(air),
         "wrong annotation",
     );
-    // Rejected: no `Get` row for the index binder.
     let mut fx = Fx::new();
     let ty = fx.ty;
     memidx(&mut fx, ty);
@@ -467,7 +463,6 @@ fn memidx_step() {
         Expect::Bus(Bus::Get),
         "no index binder",
     );
-    // Rejected: the index binder's annotation inferred at `const T []`, not a sort.
     let ty2 = Fx::new().ty2;
     let fx = dropping(
         move |bus, v| bus == Bus::NpInfer && v[6] == ty2,
@@ -595,7 +590,6 @@ fn ctor() {
     let mut fx = Fx::new();
     ctor_rows(&mut fx, 0, "");
     fx.rows.accept(&m);
-    // Rejected: the constructor's result has fewer arguments than parameters and indices.
     let mut fx = Fx::new();
     ctor_rows(&mut fx, 1, "");
     let air = air_of(&m, "np-seal-ctor");
@@ -702,7 +696,6 @@ fn recflag_nil() {
     let mut fx = Fx::new();
     recflag_nil_row(&mut fx);
     fx.rows.accept(&m);
-    // Rejected: with two members, the members' `[]` arm is past member 1, not past member 0.
     let mut fx = Fx::new();
     fx.set_hdr("k", 2);
     recflag_nil_row(&mut fx);
@@ -721,7 +714,6 @@ fn recflag_hit() {
     let mut fx = Fx::new();
     recflag_ctor(&mut fx, 0, true, 1, 0);
     fx.rows.accept(&m);
-    // Rejected: the `true` arm for a constructor whose domains mention no former.
     let mut fx = Fx::new();
     recflag_ctor(&mut fx, 0, true, 0, 0);
     fx.rows.reject(
@@ -741,7 +733,6 @@ fn recflag_miss() {
     recflag_next_row(&mut fx, 0, 1, 0);
     recflag_ctor(&mut fx, 0, false, 0, 0);
     fx.rows.accept(&m);
-    // Rejected: the `false` arm for a constructor whose domains mention a former.
     let mut fx = Fx::new();
     recflag_nil_row(&mut fx);
     recflag_next_row(&mut fx, 0, 1, 0);
@@ -752,7 +743,6 @@ fn recflag_miss() {
         Expect::Bus(Bus::NpPiDomMent),
         "miss with a mention",
     );
-    // Rejected: the `false` arm claims the rest is `true` when it is `false`.
     let mut fx = Fx::new();
     recflag_nil_row(&mut fx);
     recflag_next_row(&mut fx, 0, 1, 0);
@@ -775,7 +765,6 @@ fn recflag_next() {
     recflag_next_row(&mut fx, 1, 0, 0);
     recflag_next_row(&mut fx, 0, 0, 0);
     fx.rows.accept(&m);
-    // Rejected: member 0's rest is not member 1's.
     let mut fx = Fx::new();
     fx.set_hdr("k", 2);
     recflag_nil_row(&mut fx);
@@ -845,7 +834,6 @@ fn ctorokall() {
         Expect::Bus(Bus::NpCtorOkAll),
         "constructor 1 skipped",
     );
-    // Rejected: constructor 0 is not certified.
     let mut fx = Fx::new();
     fx.row("np-seal-ctorokall-nil", &[]);
     fx.row("np-seal-ctorokall-step", &[&[("t", 0), ("j", 0)]]);
@@ -885,7 +873,6 @@ fn seedall() {
     fx.assume(Bus::NpSeedOk, &[1]);
     fx.row("np-seal-seedall-outside", &[&[("c", 1)]]);
     fx.rows.accept(&m);
-    // Rejected: an outside class skipped as a member class.
     let mut fx = Fx::new();
     fx.row("np-seal-seedall-nil", &[]);
     let cls = cls_fields(&mut fx, 0, 0);
@@ -897,7 +884,6 @@ fn seedall() {
         Expect::Air(air),
         "outside skipped",
     );
-    // Rejected: an outside class without its seed certificate.
     let mut fx = Fx::new();
     fx.row("np-seal-seedall-nil", &[]);
     fx.row("np-seal-seedall-outside", &[&[("c", 0)]]);
@@ -907,7 +893,6 @@ fn seedall() {
         Expect::Bus(Bus::NpSeedOk),
         "seed unchecked",
     );
-    // Rejected: the loop starts at class 0.
     let mut fx = Fx::new();
     fx.row("np-seal-seedall-nil", &[]);
     fx.assume(Bus::NpSeedOk, &[1]);
@@ -957,7 +942,6 @@ fn auxall_step() {
     let mut fx = Fx::new();
     auxall(&mut fx, 2);
     fx.rows.accept(&m);
-    // Rejected: the auxiliary's rule chain stops after one of its two rules.
     let mut fx = Fx::new();
     auxall(&mut fx, 1);
     fx.rows.reject(
@@ -1520,7 +1504,6 @@ fn member_with_parameters_and_indices() {
     let mut fx = Fx::new();
     member_params(&mut fx, "");
     fx.rows.accept(&m);
-    // Rejected: the major binder's head is not the former at the shifted universes.
     let mut fx = Fx::new();
     member_params(&mut fx, "shlv");
     let air = air_of(&m, "np-seal-member");
@@ -1535,7 +1518,6 @@ fn member_with_parameters_and_indices() {
         Expect::Bus(Bus::NpRecE),
         "other recursor",
     );
-    // Rejected: `formersTyped` missing.
     let mut fx = Fx::new();
     member_params(&mut fx, "untyped");
     fx.rows.reject(

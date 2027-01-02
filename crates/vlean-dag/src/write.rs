@@ -359,7 +359,6 @@ impl Outputs {
         Ok(())
     }
 
-    /// Write and free all buffers.
     fn flush(&mut self, file: &File) -> Result<()> {
         for table in &mut self.tables {
             table.flush(file)?;

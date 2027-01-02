@@ -109,7 +109,6 @@ impl Tally {
     }
 }
 
-/// Add every tally to `counts`.
 pub(super) fn add_all(tallies: Vec<Tally>, counts: &mut LookupCounts) {
     let mut shards: Vec<Vec<Shard>> = (0..SHARDS).map(|_| Vec::new()).collect();
     for tally in tallies {
