@@ -12,6 +12,7 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
     time::Duration,
 };
+use vlean_plan::pipeline::record_certificate;
 
 struct TempDir(PathBuf);
 
@@ -393,40 +394,6 @@ fn certificate_bytes(run: &Path, plan: &vlean_plan::Plan) -> Result<Vec<Vec<u8>>
         .collect()
 }
 
-fn artifact_worker(
-    input: &Path,
-    run: &Path,
-    stage: &str,
-    index: usize,
-) -> Result<serde_json::Value> {
-    let plan: serde_json::Value = serde_json::from_reader(fs::File::open(run.join("plan.json"))?)?;
-    let id = plan["jobs"]["batches"][index].as_str().unwrap();
-    let output = planner_output(
-        Command::new("systemd-run")
-            .args([
-                "--scope",
-                "-q",
-                "-p",
-                "MemoryMax=10G",
-                "-p",
-                "MemorySwapMax=0",
-            ])
-            .arg(std::env::current_exe()?)
-            .arg("artifact-worker")
-            .arg(input)
-            .arg(run)
-            .arg(stage)
-            .arg(index.to_string())
-            .arg(id),
-    )?;
-    ensure!(
-        output.status.success(),
-        "{stage} {index}: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    Ok(serde_json::from_slice(&output.stdout)?)
-}
-
 fn check_fresh_certificate(
     input: &Path,
     run: &Path,
@@ -435,10 +402,7 @@ fn check_fresh_certificate(
     bytes: &[u8],
 ) -> Result<()> {
     fs::remove_file(path)?;
-    assert_eq!(
-        artifact_worker(input, run, "certificate", index)?["created"],
-        true
-    );
+    assert!(record_certificate(input, run, index)?);
     ensure!(
         fs::read(path)? == bytes,
         "recording changed certificate {index}"
@@ -471,23 +435,14 @@ fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result
         encoded.iter().map(Vec::len).sum::<usize>()
     );
     for ((index, path), bytes) in ordinary.iter().zip(&encoded) {
-        assert_eq!(
-            artifact_worker(&fixture(), &run, "certificate", *index)?["created"],
-            false
-        );
+        assert!(!record_certificate(&fixture(), &run, *index)?);
         fs::remove_file(path.with_extension("check"))?;
-        assert_eq!(
-            artifact_worker(&fixture(), &run, "certificate", *index)?["created"],
-            true
-        );
+        assert!(record_certificate(&fixture(), &run, *index)?);
         let check = path.with_extension("check");
         let mut hint: serde_json::Value = serde_json::from_reader(fs::File::open(&check)?)?;
         hint["rows"] = serde_json::json!(plan.budget.rows + 1);
         serde_json::to_writer(fs::File::create(check)?, &hint)?;
-        assert_eq!(
-            artifact_worker(&fixture(), &run, "certificate", *index)?["created"],
-            true
-        );
+        assert!(record_certificate(&fixture(), &run, *index)?);
         assert_eq!(fs::read(path)?, *bytes);
         check_fresh_certificate(&fixture(), &run, *index, path, bytes)?;
     }
@@ -497,10 +452,7 @@ fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result
         let key = saved["batches"][i]["piece"]["source"].as_str().unwrap();
         let path = run.join("certificates").join(format!("{key}.bin"));
         let bytes = fs::read(&path)?;
-        assert_eq!(
-            artifact_worker(&fixture(), &run, "certificate", i)?["created"],
-            false
-        );
+        assert!(!record_certificate(&fixture(), &run, i)?);
         check_fresh_certificate(&fixture(), &run, i, &path, &bytes)?;
     }
     Ok(())
@@ -1103,34 +1055,7 @@ fn accepted_recordings_survive_interrupted_publication() -> Result<()> {
     Ok(())
 }
 
-fn run_artifact_worker() -> Result<()> {
-    let mut args = std::env::args_os().skip(2);
-    let input = PathBuf::from(args.next().unwrap());
-    let run = PathBuf::from(args.next().unwrap());
-    let stage = args.next().unwrap();
-    let index = args.next().unwrap();
-    let index: usize = index.to_str().unwrap().parse()?;
-    let id = args.next().unwrap();
-    vlean_plan::pipeline::timed_worker(
-        &input,
-        &run,
-        stage.to_str().unwrap(),
-        index,
-        10240,
-        &[id.to_str().unwrap().to_owned()],
-    )
-}
-
 fn main() -> std::process::ExitCode {
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("artifact-worker")) {
-        return match run_artifact_worker() {
-            Ok(()) => std::process::ExitCode::SUCCESS,
-            Err(error) => {
-                eprintln!("{error:#}");
-                std::process::ExitCode::FAILURE
-            }
-        };
-    }
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("plan-fixture")) {
         return match std::panic::catch_unwind(planner_fixture::run) {
             Ok(Ok(())) => std::process::ExitCode::SUCCESS,

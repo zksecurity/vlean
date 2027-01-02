@@ -463,15 +463,10 @@ pub fn aggregate(
         .chain(std::iter::once(first.to_owned()))
         .collect();
     let b = vlean_verify::wire::protect_bases(second, b, &sources, output)?;
-    let lock = match lock {
+    let _lock = match lock {
         Some(lock) => lock,
         None => crate::pipeline::lock_run(work)?,
     };
-    crate::Budget {
-        rows: 1,
-        memory_mib: 10240,
-    }
-    .validate()?;
     let verifier = vlean_verify::Verifier::local()?;
     verifier
         .authenticate(&a)
@@ -505,16 +500,11 @@ pub fn aggregate(
         publish(&run.join(name), |w| Ok(w.write_all(doc.proof_bytes()?)?))
             .wrap_err_with(|| format!("write {name} in {}", run.display()))?;
     }
-    let executable = format!("/proc/{}/exe", std::process::id());
-    crate::pipeline::Scopes::new(Path::new(&executable), first, &run, &lock)?.launch(
-        "aggregate",
-        0,
-        10240,
-    )?;
+    Job::run("aggregate", 0, |timings| prove_aggregate(&run, timings))?;
     assemble()
 }
 
-pub(crate) fn aggregate_worker(run: &Path, timings: &Job) -> Result<bool> {
+fn prove_aggregate(run: &Path, timings: &Job) -> Result<bool> {
     let (first, recursive) = timings.measure("keygen", vlean_join::generate_keys)?;
     let vk = first.proving_key().get_vk();
     let mut children = Vec::new();

@@ -27,7 +27,7 @@ struct Cli {
 enum Command {
     /// Prove the new declarations in a Lean kernel export.
     ///
-    /// Recording and proving require Linux systemd memory scopes. Exit 0 on publication, 1 on refusal or failure, 2 for bad invocation or an unavailable input.
+    /// Exit 0 on publication, 1 on refusal or failure, 2 for bad invocation or an unavailable input.
     #[command(after_help = "Example: vlean prove PhaseA.ndjson -o phase.vlean")]
     Prove {
         #[command(flatten)]
@@ -41,7 +41,7 @@ enum Command {
     },
     /// Preview coverage, exclusions and proof batches.
     ///
-    /// Planning uses Linux systemd memory scopes. Exit 0 for a completed report, 1 on failure, 2 for bad invocation or an unavailable input.
+    /// Exit 0 for a completed report, 1 on failure, 2 for bad invocation or an unavailable input.
     #[command(after_help = "Example: vlean plan PhaseA.ndjson")]
     Plan(Planning),
     /// Inspect the paths, roots, sizes and declaration names of an accumulator tree.
@@ -70,7 +70,7 @@ For Init, run these commands from the VLean repository root.
     Inspect(rearrange::Inspect),
     /// Rebuild an accumulator using subtrees from its original layout.
     ///
-    /// The initial proof obligations stay unchanged. A dry run checks the layout and the item and path limits without authenticating the proof. Publishing requires Linux systemd memory scopes and at least one declaration. Exit 0 on success, 1 on failure, 2 on bad invocation or startup failure.
+    /// The initial proof obligations stay unchanged. A dry run checks the layout and the item and path limits without authenticating the proof. Publishing requires at least one declaration. Exit 0 on success, 1 on failure, 2 on bad invocation or startup failure.
     #[command(after_long_help = include_str!("rearrange-help.txt"))]
     Rearrange(rearrange::Rearrange),
     /// Compose two adjacent publications into one proof.
@@ -187,17 +187,6 @@ For Init, run these commands from the VLean repository root.
         #[arg(long, value_name = "FILE")]
         challenge_from_export: Option<PathBuf>,
     },
-    #[command(hide = true)]
-    Worker {
-        #[arg(long)]
-        memory_mib: Option<u64>,
-        #[arg(long)]
-        job: Vec<String>,
-        input: PathBuf,
-        run: PathBuf,
-        stage: String,
-        index: usize,
-    },
 }
 #[derive(clap::Args)]
 struct Planning {
@@ -219,7 +208,7 @@ struct Planning {
     /// Optional per-unit live recording row limit. Larger units are excluded.
     #[arg(long, value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
     record_rows: Option<u64>,
-    /// Memory limit and plan fit for K workers in MiB.
+    /// Estimated memory of one K proof in MiB. Planning and the check before each K proof use it. It does not limit the process.
     #[arg(long,default_value_t=10240,value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
     memory_mib: u64,
     /// Locked directory created beside the export by default (EXPORT.work). A clean plan pins its target root in after.vlist.
@@ -244,13 +233,6 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let json = cli.json;
     let comparator = matches!(cli.command, Command::Comparator { .. });
-    let worker = matches!(cli.command, Command::Worker { .. });
-    if worker {
-        if let Err(e) = vlean_plan::pipeline::attach_worker() {
-            eprintln!("error: {e:#}");
-            return 2.into();
-        }
-    }
     let (prereq, verify) = match &cli.command {
         Command::Inspect(args) => (args.check_inputs(), false),
         Command::Rearrange(args) => (args.check_inputs(), false),
@@ -289,7 +271,6 @@ fn main() -> ExitCode {
             inputs([claim, config].into_iter().chain(challenge_from_export)),
             false,
         ),
-        Command::Worker { .. } => (Ok(()), false),
         Command::Hash { .. } => (Ok(()), false),
         Command::Open {
             publication,
@@ -349,9 +330,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            let startup = e.is::<wire::OutputConflict>()
-                || e.is::<vlean_cli::StartupError>()
-                || e.is::<vlean_plan::pipeline::WorkerStartup>();
+            let startup = e.is::<wire::OutputConflict>() || e.is::<vlean_cli::StartupError>();
             if startup {
                 eprintln!("error: {e:#}");
             } else {
@@ -375,11 +354,7 @@ fn main() -> ExitCode {
                     }
                 )
             }
-            if e.is::<vlean_plan::pipeline::KernelFailure>() && worker {
-                vlean_plan::pipeline::KERNEL_FAILURE_EXIT.into()
-            } else if e.is::<vlean_plan::pipeline::CertificateFailure>() && worker {
-                vlean_plan::pipeline::CERTIFICATE_FAILURE_EXIT.into()
-            } else if startup {
+            if startup {
                 2.into()
             } else {
                 1.into()
@@ -482,32 +457,6 @@ fn run(cli: Cli) -> Result<()> {
             partial,
             output,
         } => planning(p, Some(output), partial, cli.json)?,
-        Command::Worker {
-            input,
-            run,
-            stage,
-            index,
-            memory_mib,
-            job,
-        } => {
-            if matches!(stage.as_str(), "plan" | "recover-plan") {
-                vlean_plan::workflow::prepare_worker(
-                    &input,
-                    &run,
-                    &stage,
-                    memory_mib.ok_or_else(|| eyre::eyre!("missing worker memory budget"))?,
-                )?;
-            } else {
-                vlean_plan::pipeline::timed_worker(
-                    &input,
-                    &run,
-                    &stage,
-                    index,
-                    memory_mib.ok_or_else(|| eyre::eyre!("missing worker memory budget"))?,
-                    &job,
-                )?;
-            }
-        }
         Command::Hash {
             name,
             export,

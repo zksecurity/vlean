@@ -49,7 +49,7 @@ pub(super) struct PieceInfo {
 }
 
 impl BatchInfo {
-    pub(super) fn certificate_key(&self) -> &str {
+    pub(crate) fn certificate_key(&self) -> &str {
         self.piece.as_ref().map_or(&self.key, |p| &p.source.0)
     }
 }
@@ -119,13 +119,13 @@ impl StoredPlan {
     }
 
     /// Joins in the order that proves every child before its parent.
-    pub(super) fn joins(&self) -> impl Iterator<Item = usize> + '_ {
+    pub(crate) fn joins(&self) -> impl Iterator<Item = usize> + '_ {
         (0..self.nodes.len()).filter(|&i| self.nodes[i].layer != 0)
     }
 }
 
 /// Read the complete planner representation for inspection. Execution reads only scheduling
-/// metadata and each worker opens its own job file.
+/// metadata and each job opens its own job file.
 pub fn read_plan(run: &Path) -> Result<Plan> {
     let StoredPlan {
         budget,

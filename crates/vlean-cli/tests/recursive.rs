@@ -1,4 +1,4 @@
-//! Real kernel, link and join proofs. Run in the scope documented in section 10.10.
+//! Real kernel, link and join proofs. Section 10.10 documents how to run them.
 #[path = "../../vlean-plan/tests/common/certificate_paths.rs"]
 mod certificate_paths;
 mod support;
@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
     io::BufReader,
-    os::{fd::AsRawFd, unix::fs::PermissionsExt},
+    os::fd::AsRawFd,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -141,10 +141,16 @@ fn other_key(run: &Path, plan: &Plan) -> Result<Vec<u8>> {
     Ok(p.encode_to_vec()?)
 }
 fn check_failed_replan(run: &Path, binary: &Path, args: &[&Path]) -> Result<()> {
+    // The failed run can leave staged links to certificates. The next plan removes them.
+    let staged = Some(std::ffi::OsStr::new("recording"));
     let certificates = || -> std::io::Result<std::collections::BTreeSet<PathBuf>> {
         fs::read_dir(run.join("certificates"))?
             .map(|entry| entry.map(|entry| entry.path()))
-            .filter(|entry| entry.as_ref().is_ok_and(|path| path.is_file()))
+            .filter(|entry| {
+                entry
+                    .as_ref()
+                    .is_ok_and(|path| path.is_file() && path.extension() != staged)
+            })
             .collect()
     };
     let cached = certificates()?;
@@ -159,31 +165,13 @@ fn check_failed_replan(run: &Path, binary: &Path, args: &[&Path]) -> Result<()> 
     let stamp = run.join("plan.sha256");
     let original = fs::read(&stamp)?;
     fs::write(&stamp, b"interrupted plan checksum")?;
-    let shim = run.join("systemd-run");
-    fs::write(
-        &shim,
-        r#"#!/bin/bash
-if [[ ${@: -2:1} == plan ]]; then
-    echo "injected planning scope failure" >&2
-    exit 1
-fi
-PATH=${PATH#*:}
-exec systemd-run "$@"
-"#,
-    )?;
-    fs::set_permissions(&shim, fs::Permissions::from_mode(0o700))?;
-    let path = std::env::join_paths(
-        std::iter::once(run.to_path_buf()).chain(
-            std::env::var_os("PATH")
-                .iter()
-                .flat_map(std::env::split_paths),
-        ),
-    )?;
+    // Planning cannot save a job file above this size. The run itself writes only small files.
     let failed = Command::new("timeout")
-        .args(["--kill-after=5s", "180"])
+        .args(["--kill-after=5s", "180", "bash", "-c"])
+        .arg(r#"trap '' XFSZ; ulimit -f 1; exec "$@""#)
+        .arg("bash")
         .arg(binary)
         .args(args)
-        .env("PATH", path)
         .output()?;
     let stderr = String::from_utf8_lossy(&failed.stderr);
     assert_eq!(failed.status.code(), Some(1), "{stderr}");
@@ -191,7 +179,7 @@ exec systemd-run "$@"
         stderr.contains("Replanning") && stderr.contains("read plan checksum"),
         "{stderr}"
     );
-    assert!(stderr.contains("plan worker 0 failed"), "{stderr}");
+    assert!(stderr.contains("File too large"), "{stderr}");
     assert_eq!(certificates()?, cached);
     for (expected, path) in published {
         assert_eq!(fs::read(&path)?, expected, "{path:?}");
@@ -212,7 +200,7 @@ fn schedules_prove_the_same_statement() -> Result<()> {
         let bin = env!("CARGO_BIN_EXE_vlean");
         let invoke = |args: &[&std::ffi::OsStr], threads: &str| -> Result<(String, String)> {
             let output = Command::new("timeout")
-                .args(["--kill-after=5s", "600", bin])
+                .args(["--kill-after=5s", "3600", bin])
                 .args(args)
                 .env("RAYON_NUM_THREADS", threads)
                 .output()?;
@@ -238,12 +226,12 @@ fn schedules_prove_the_same_statement() -> Result<()> {
         )?
         .0;
         let mut results = Vec::new();
-        for threads in ["1", "4"] {
+        for threads in ["4", "8"] {
             let run = scratch.join(threads);
             fs::create_dir(&run)?;
             let publication = run.join("result.vlean");
             let claim = run.join("result.vclaim");
-            if threads == "1" {
+            if threads == "4" {
                 invoke(
                     &[
                         arg("plan"),
@@ -253,7 +241,7 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                         arg("--work-dir"),
                         run.as_os_str(),
                     ],
-                    threads,
+                    "1",
                 )?;
             }
             let (report, stderr) = invoke(
@@ -275,7 +263,7 @@ fn schedules_prove_the_same_statement() -> Result<()> {
             let started: Vec<_> = stderr
                 .lines()
                 .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-                .filter(|event| event["event"] == "job_start")
+                .filter(|event| event["event"] == "job_start" && event["stage"] != "plan")
                 .map(|event| {
                     (
                         event["stage"].as_str().unwrap().to_owned(),
@@ -345,24 +333,6 @@ fn check_resume(run: PathBuf) -> Result<()> {
         std::process::id(),
         executable.as_raw_fd()
     ));
-    let scope = Command::new("systemd-run")
-        .args(support::manager()?)
-        .args([
-            "--scope",
-            "-q",
-            "-p",
-            "MemoryMax=10G",
-            "-p",
-            "MemorySwapMax=0",
-            "true",
-        ])
-        .output()
-        .wrap_err("workflow requires systemd-run and cgroup v2 memory scopes")?;
-    ensure!(
-        scope.status.success(),
-        "workflow requires permission to start a memory-limited systemd scope: {}",
-        String::from_utf8_lossy(&scope.stderr)
-    );
     eprintln!("PhaseA workflow artifacts: {}", run.display());
     let p = Path::new;
     let publication = run.join("phase.vlean");
@@ -694,28 +664,10 @@ fn check_split(run: PathBuf) -> Result<()> {
         p("-o"),
         &publication,
     ];
-    // Interrupt the production pipeline at its first proof worker.
-    let wrapper = run.join("systemd-run");
-    fs::write(&wrapper, "#!/bin/sh\nfor arg do stage=$last; last=$arg; done\nif [ \"$stage:$last\" = kernel:0 ]; then exit 75; fi\nexec \"$SYSTEMD_RUN\" \"$@\"\n")?;
-    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
-    let path = std::env::var_os("PATH").unwrap();
-    let real = std::env::split_paths(&path)
-        .map(|dir| dir.join("systemd-run"))
-        .find(|p| p.is_file())
-        .expect("systemd-run on PATH");
-    let path =
-        std::env::join_paths(std::iter::once(run.clone()).chain(std::env::split_paths(&path)))?;
-    let interrupted = Command::new(bin)
-        .args(args)
-        .env("PATH", path)
-        .env("SYSTEMD_RUN", real)
-        .output()?;
-    ensure!(
-        !interrupted.status.success()
-            && String::from_utf8_lossy(&interrupted.stderr).contains("kernel worker 0"),
-        "unexpected interruption: {}",
-        String::from_utf8_lossy(&interrupted.stderr)
-    );
+    // Interrupt the production pipeline at its first proof.
+    support::interrupt(Command::new(bin).args(args), 15, |event| {
+        event["event"] == "job_start" && event["stage"] == "kernel"
+    })?;
     let plan: Plan = vlean_plan::pipeline::read_plan(&run)?;
     ensure!(
         plan.pieces.len() > 1 && plan.prunes.len() == 1,

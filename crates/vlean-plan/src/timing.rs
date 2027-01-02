@@ -2,7 +2,6 @@ use serde::Serialize;
 use std::{
     cell::RefCell,
     collections::BTreeMap,
-    path::Path,
     time::{Duration, Instant},
 };
 
@@ -73,7 +72,29 @@ pub(crate) struct Job {
 }
 
 impl Job {
-    pub(crate) fn start() -> Self {
+    /// Run one job and report it on stderr.
+    pub(crate) fn run(
+        stage: &str,
+        index: usize,
+        run: impl FnOnce(&Self) -> eyre::Result<bool>,
+    ) -> eyre::Result<bool> {
+        eprintln!(
+            "{}",
+            serde_json::json!({"event": "job_start", "stage": stage, "index": index})
+        );
+        #[cfg(test)]
+        if let Some(result) = simulation::result(stage, index) {
+            return result;
+        }
+        let job = Self::start();
+        let result = run(&job);
+        job.report(stage, index, result.as_ref().ok().copied());
+        // Return the memory of a finished job before the next one starts.
+        crate::cut::trim_heap();
+        result
+    }
+
+    fn start() -> Self {
         Self {
             start: Instant::now(),
             before: usage(libc::RUSAGE_SELF).0,
@@ -103,17 +124,13 @@ impl Job {
         phase.usage.add(delta);
     }
 
-    pub(crate) fn report(self, stage: &str, index: usize, created: Option<bool>, scope: &Path) {
+    fn report(self, stage: &str, index: usize, created: Option<bool>) {
         let seconds = self.start.elapsed().as_secs_f64();
         let (end, rss_kib) = usage(libc::RUSAGE_SELF);
-        let children = usage(libc::RUSAGE_CHILDREN).0;
         let usage = end.since(self.before);
         let phases = self.phases.into_inner();
         let accounted: f64 = phases.values().map(|phase| phase.seconds).sum();
-        let scope_peak = std::fs::read_to_string(scope.join("memory.peak"))
-            .ok()
-            .and_then(|s| s.trim().parse::<u64>().ok());
-        println!(
+        eprintln!(
             "{}",
             serde_json::json!({
                 "event": "job", "stage": stage, "index": index,
@@ -122,8 +139,7 @@ impl Job {
                 "other_seconds": (seconds - accounted).max(0.0),
                 "user_seconds": usage.user_seconds, "system_seconds": usage.system_seconds,
                 "minor_faults": usage.minor_faults, "major_faults": usage.major_faults,
-                "child_usage": children,
-                "peak_rss_bytes": rss_kib * 1024, "scope_peak_bytes": scope_peak,
+                "peak_rss_bytes": rss_kib * 1024,
             })
         );
     }
@@ -191,16 +207,51 @@ impl RunTimings {
         *self.stage_seconds.entry(stage).or_default() += start.elapsed().as_secs_f64();
     }
 
-    /// Time a worker that is reaped before `run` returns.
     pub(crate) fn job<T>(&mut self, kind: &'static str, run: impl FnOnce() -> T) -> T {
         let start = Instant::now();
-        let before = usage(libc::RUSAGE_CHILDREN).0;
+        let before = usage(libc::RUSAGE_SELF).0;
         let result = run();
-        let cpu = usage(libc::RUSAGE_CHILDREN).0.since(before);
+        let cpu = usage(libc::RUSAGE_SELF).0.since(before);
         let totals = self.jobs.entry(kind).or_default();
         totals.count += 1;
         totals.busy_seconds += start.elapsed().as_secs_f64();
         totals.core_seconds += cpu.user_seconds + cpu.system_seconds;
         result
+    }
+}
+
+/// Simulated job results, so that tests can reach failures that no valid plan produces.
+#[cfg(test)]
+pub(crate) mod simulation {
+    use eyre::Result;
+    use std::{cell::RefCell, rc::Rc};
+
+    type Results = Box<dyn FnMut(&str, usize) -> Option<Result<bool>>>;
+    thread_local! {
+        static RESULTS: RefCell<Option<Results>> = const { RefCell::new(None) };
+    }
+
+    pub(super) fn result(stage: &str, index: usize) -> Option<Result<bool>> {
+        RESULTS.with_borrow_mut(|results| results.as_mut()?(stage, index))
+    }
+
+    /// Run `test` and return its result with the jobs it started. A job does not run when
+    /// `results` has a result for it. `results` also gets the number of earlier starts of that job.
+    pub(crate) fn with_results<T>(
+        mut results: impl FnMut(&str, usize, usize) -> Option<Result<bool>> + 'static,
+        test: impl FnOnce() -> T,
+    ) -> (T, Vec<String>) {
+        let started = Rc::new(RefCell::new(Vec::new()));
+        let log = started.clone();
+        RESULTS.set(Some(Box::new(move |stage, index| {
+            let job = format!("{stage} {index}");
+            let earlier = log.borrow().iter().filter(|other| **other == job).count();
+            log.borrow_mut().push(job);
+            results(stage, index, earlier)
+        })));
+        let value = test();
+        RESULTS.set(None);
+        let started = started.take();
+        (value, started)
     }
 }

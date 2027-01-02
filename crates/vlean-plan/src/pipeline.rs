@@ -1,4 +1,4 @@
-//! Bounded proof workers. Only a job that passes native validation reaches its artifact path.
+//! Proof jobs. Only a result that passes native validation reaches its artifact path.
 use crate::{
     select::{core, Source},
     timing::Job,
@@ -13,12 +13,11 @@ use std::{
     fs::{self, File},
     io::{BufReader, BufWriter, Write},
     path::{Path, PathBuf},
-    process::{Child, Command, ExitStatus},
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc,
     },
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::Instant,
 };
 use vlean_cert::{Certificate, Format};
 use vlean_circuit::{Engine, SC};
@@ -35,6 +34,7 @@ pub use certificates::CertificateTimings;
 pub(crate) use certificates::{prune as prune_certificates, Candidates};
 pub(crate) use jobs::{archive_cut, check_cut_archive, BatchWriter};
 use jobs::{BatchJob, Id, JoinJob, LinkData};
+pub(crate) use prove::Prover;
 pub use stored::{read_plan, StoredPlan};
 
 pub(crate) fn load(run: &Path) -> Result<StoredPlan> {
@@ -264,7 +264,19 @@ pub(crate) fn levels(xs: &[crate::Step]) -> Result<Vec<vlean_link::Level>> {
         })
         .collect()
 }
-fn link(run: &Path, job: &BatchJob, timings: &Job) -> Result<bool> {
+/// Read a batch descriptor and check that it is the one the plan names.
+fn read_batch(run: &Path, id: &Id, i: usize, timings: &Job) -> Result<BatchJob> {
+    let job: BatchJob = timings.measure("descriptor_read", || id.read(run))?;
+    ensure!(
+        job.key == certificates::key(&digest(job.import_root)?, &digest(job.export_root)?),
+        "job certificate key"
+    );
+    ensure!(job.index == i, "batch job index");
+    Ok(job)
+}
+
+fn link(run: &Path, id: &Id, i: usize, timings: &Job) -> Result<bool> {
+    let job = read_batch(run, id, i, timings)?;
     let dest = run.join("links").join(format!("{}.proof", job.index));
     let (vk, l) = timings.measure("keygen", || -> Result<_> {
         let (_, vk) = vlean_circuit::KernelCircuit::new()
@@ -349,7 +361,7 @@ fn kernel_traces(
     let traces = k.traces_owned(cert, vk).wrap_err(KernelFailure(batch))?;
     let shape = crate::cut::kernel_shape(vk, &traces);
     if std::env::var_os("VLEAN_TRACE_TIMINGS").is_some() {
-        println!(
+        eprintln!(
             "{}",
             serde_json::json!({"stage":"kernel_trace","index":batch,"trace_seconds":start.elapsed().as_secs_f64(), "kernel_shape": shape})
         );
@@ -375,23 +387,21 @@ fn kernel_traces(
 }
 
 impl BatchJob {
-    fn needs_extended_repair(&self) -> bool {
-        self.extended_recording && self.indices.len() == 1 && self.piece.is_none()
-    }
-
-    fn allows_scope(&self, stage: &str, mib: u64) -> bool {
-        !uses_plan_memory(stage)
-            || mib > 0
-                && (mib <= self.budget.memory_mib
-                    || stage == "certificate" && self.needs_extended_repair())
-    }
-
     fn certificate_path(&self, run: &Path) -> PathBuf {
         certificate_path(run, self.piece.as_ref().map_or(&self.key, |p| &p.source.0))
     }
     fn kernel_path(&self, run: &Path) -> PathBuf {
         run.join("kernel").join(format!("{}.proof", self.key))
     }
+}
+
+fn certificate(input: &Path, run: &Path, id: &Id, i: usize, timings: &Job) -> Result<bool> {
+    let job = read_batch(run, id, i, timings)?;
+    let mut source = timings.measure("input_read", || Source::new(input))?;
+    let cores: Vec<crate::Words> = timings.measure("descriptor_read", || job.initial.read(run))?;
+    source.set_initial(cores);
+    make_certificate(&mut source, &job, run, timings)
+        .wrap_err_with(|| format!("certificate batch {i}"))
 }
 
 fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job) -> Result<bool> {
@@ -434,15 +444,14 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
     Ok(true)
 }
 
-fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
-    let i = job.index;
+fn kernel(run: &Path, id: &Id, i: usize, timings: &Job) -> Result<bool> {
+    let job = read_batch(run, id, i, timings)?;
     let (dest, certificate_path) = (job.kernel_path(run), job.certificate_path(run));
     let k = vlean_circuit::KernelCircuit::new();
     let e = Engine::new(app_params_with_100_bits_security(24));
     let (pk, vk) = timings.measure("keygen", || k.keygen(&e));
     let (a, b) = (digest(job.import_root)?, digest(job.export_root)?);
-    // The padded-cell check is part of the plan's admission policy. The
-    // execution scope independently caps the worker's actual memory use.
+    // The budget bounds an estimate of K's memory and not its actual use.
     let budget = job.budget;
     let shape = job.kernel_shape;
     ensure_proof(
@@ -474,7 +483,9 @@ fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
     )
 }
 
-fn join(run: &Path, n: &JoinJob, timings: &Job) -> Result<bool> {
+fn join(run: &Path, id: &Id, i: usize, timings: &Job) -> Result<bool> {
+    let n: JoinJob = timings.measure("descriptor_read", || id.read(run))?;
+    ensure!(n.index == i, "join job index");
     let dest = run.join("joins").join(format!("{}.proof", n.index));
     let (first, recursive) = timings.measure("keygen", vlean_join::generate_keys)?;
     let key = if n.layer == 1 { &first } else { &recursive };
@@ -532,7 +543,7 @@ fn join(run: &Path, n: &JoinJob, timings: &Job) -> Result<bool> {
                     actual_optional == prune.padded_item_and_path_cells,
                     "planned prune table cost differs from Join context"
                 );
-                println!("{}", serde_json::json!({"stage":"prune_fit","index":n.index,"retained_items":opened.len(),
+                eprintln!("{}", serde_json::json!({"stage":"prune_fit","index":n.index,"retained_items":opened.len(),
                     "path_rows":prune.path_rows,"item_and_path_cells":actual_optional,"padded_main_cells":cells,
                     "before":n.children[0].after,"after":n.after}));
                 Ok(ctx)
@@ -544,59 +555,15 @@ fn join(run: &Path, n: &JoinJob, timings: &Job) -> Result<bool> {
     })
 }
 
-fn uses_plan_memory(stage: &str) -> bool {
-    matches!(stage, "kernel" | "certificate")
-}
-
-fn worker(
-    input: &Path,
-    run: &Path,
-    stage: &str,
-    i: usize,
-    mib: u64,
-    ids: &[String],
-    timings: &Job,
-) -> Result<bool> {
-    if stage == "aggregate" {
-        return crate::publication::aggregate_worker(run, timings);
-    }
-    if stage == "rearrange" {
-        return crate::rearrange::worker(run, timings);
-    }
-    ensure!(ids.len() == 1, "expected one job descriptor");
-    let id = Id(ids[0].clone());
-    match stage {
-        "certificate" | "kernel" | "link" => {
-            let job: BatchJob = timings.measure("descriptor_read", || id.read(run))?;
-            ensure!(
-                job.allows_scope(stage, mib),
-                "scope memory limit exceeds the plan budget or is zero"
-            );
-            ensure!(
-                job.key == certificates::key(&digest(job.import_root)?, &digest(job.export_root)?),
-                "job certificate key"
-            );
-            ensure!(job.index == i, "batch job index");
-            match stage {
-                "certificate" => {
-                    let mut source = timings.measure("input_read", || Source::new(input))?;
-                    let cores: Vec<crate::Words> =
-                        timings.measure("descriptor_read", || job.initial.read(run))?;
-                    source.set_initial(cores);
-                    make_certificate(&mut source, &job, run, timings)
-                        .wrap_err_with(|| format!("certificate batch {i}"))
-                }
-                "kernel" => kernel(run, job, timings),
-                _ => link(run, &job, timings),
-            }
-        }
-        "join" => {
-            let job: JoinJob = timings.measure("descriptor_read", || id.read(run))?;
-            ensure!(job.index == i, "join job index");
-            join(run, &job, timings)
-        }
-        _ => eyre::bail!("unknown stage"),
-    }
+/// Make sure that the certificate of one batch of a saved plan is intact. Returns whether it had to
+/// be recorded again.
+pub fn record_certificate(input: &Path, run: &Path, i: usize) -> Result<bool> {
+    let _lock = lock_run(run)?;
+    let plan = load(run)?;
+    let id = plan.jobs.batches.get(i).ok_or_eyre("no such batch")?;
+    Job::run("certificate", i, |timings| {
+        certificate(input, run, id, i, timings)
+    })
 }
 
 pub(crate) fn lock_run(run: &Path) -> Result<File> {
@@ -718,78 +685,6 @@ fn validate_plan(plan: &Plan) -> Result<()> {
     }
     Ok(())
 }
-// systemd enforces this aggregate limit on every child scope, even across
-// concurrent runs or a launcher restart. Individuals still have their own caps.
-fn worker_slice() -> Result<Option<(String, u64)>> {
-    let Some(name) = std::env::var_os("VLEAN_WORKER_SLICE") else {
-        return Ok(None);
-    };
-    let name = name
-        .into_string()
-        .map_err(|_| eyre!("invalid worker slice name"))?;
-    ensure!(
-        name.ends_with(".slice") && !name.starts_with('-') && !name.contains('/'),
-        "expected a systemd slice unit name"
-    );
-    let info = systemd("systemctl")
-        .args(["show", "--property=MemoryMax", "--value", "--", &name])
-        .output()?;
-    ensure!(info.status.success(), "cannot inspect worker slice {name}");
-    let bytes: u64 = std::str::from_utf8(&info.stdout)?
-        .trim()
-        .parse()
-        .wrap_err("worker slice requires a finite MemoryMax")?;
-    Ok(Some((name, bytes >> 20)))
-}
-
-// Stay below the last measured kernel gain at 67.6M padded cells; the hint slows proofs at 88.1M.
-const HUGE_PAGE_KERNEL_LIMIT_MIB: u64 = 8704;
-
-// Each column after the zone name counts free blocks of 2^order base pages.
-// Count blocks that can supply a PMD-sized page without synchronous compaction.
-fn contiguous_mib(buddyinfo: &str, page: u64, huge: u64) -> Option<u64> {
-    if !page.is_power_of_two() || !huge.is_power_of_two() || huge < page {
-        return None;
-    }
-    let mut bytes = 0u64;
-    for zone in buddyinfo.lines() {
-        let (_, columns) = zone.split_once("zone")?;
-        let mut size = page;
-        for count in columns.split_whitespace().skip(1) {
-            let blocks = count.parse::<u64>().ok()?;
-            if size >= huge {
-                bytes = bytes.checked_add(blocks.checked_mul(size)?)?;
-            }
-            size = size.checked_mul(2)?;
-        }
-    }
-    Some(bytes >> 20)
-}
-
-fn free_huge_page_mib() -> Option<u64> {
-    // SAFETY: sysconf takes a constant selector and no pointers.
-    let page = u64::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).ok()?;
-    let huge = fs::read_to_string("/sys/kernel/mm/transparent_hugepage/hpage_pmd_size").ok()?;
-    contiguous_mib(
-        &fs::read_to_string("/proc/buddyinfo").ok()?,
-        page,
-        huge.trim().parse().ok()?,
-    )
-}
-
-fn request_huge_pages(
-    kind: &str,
-    batch_mib: Option<u64>,
-    caller_tunables: Option<&std::ffi::OsStr>,
-) -> bool {
-    caller_tunables.is_none()
-        && match kind {
-            "kernel" => matches!(batch_mib, Some(1..=HUGE_PAGE_KERNEL_LIMIT_MIB)),
-            "link" | "join" => true,
-            _ => false,
-        }
-}
-
 /// Only trace construction, proving and native K proof verification can raise this.
 #[derive(Debug)]
 pub struct KernelFailure(pub usize);
@@ -799,8 +694,6 @@ impl std::fmt::Display for KernelFailure {
     }
 }
 impl std::error::Error for KernelFailure {}
-pub const KERNEL_FAILURE_EXIT: u8 = 71;
-pub const CERTIFICATE_FAILURE_EXIT: u8 = 73;
 
 #[derive(Debug)]
 pub struct CertificateFailure;
@@ -810,372 +703,6 @@ impl std::fmt::Display for CertificateFailure {
     }
 }
 impl std::error::Error for CertificateFailure {}
-
-#[derive(Debug)]
-pub struct WorkerStartup;
-impl std::fmt::Display for WorkerStartup {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("could not start systemd-run")
-    }
-}
-impl std::error::Error for WorkerStartup {}
-
-/// Scope mode execs the worker in the parent process's direct child.
-pub fn attach_worker() -> Result<()> {
-    let parent: libc::pid_t = std::env::var("VLEAN_WORKER_PARENT")
-        .wrap_err("internal worker must be started by vlean")?
-        .parse()?;
-    if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) } == -1 {
-        return Err(std::io::Error::last_os_error().into());
-    }
-    ensure!(unsafe { libc::getppid() } == parent, "worker parent exited");
-    use std::os::unix::fs::MetadataExt;
-    let exe = fs::metadata("/proc/self/exe")?;
-    let caller = fs::metadata(format!("/proc/{parent}/exe"))?;
-    ensure!(
-        (exe.dev(), exe.ino()) == (caller.dev(), caller.ino()),
-        "internal worker must be started by vlean"
-    );
-    Ok(())
-}
-
-fn die_with_parent(parent: libc::pid_t) -> std::io::Result<()> {
-    if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) } == -1 {
-        return Err(std::io::Error::last_os_error());
-    }
-    if unsafe { libc::getppid() } != parent {
-        return Err(std::io::Error::from_raw_os_error(libc::ESRCH));
-    }
-    Ok(())
-}
-
-// Relay live diagnostics and retain only their tail for a durable unit refusal.
-fn relay_diagnostics(reader: impl std::io::Read, mut output: impl Write) -> Result<String> {
-    use std::io::BufRead;
-    let mut reader = BufReader::new(reader);
-    const LIMIT: usize = 4096;
-    let mut tail = std::collections::VecDeque::with_capacity(LIMIT);
-    loop {
-        let chunk = match reader.fill_buf() {
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-            result => result?,
-        };
-        if chunk.is_empty() {
-            break;
-        }
-        output.write_all(chunk)?;
-        let suffix = &chunk[chunk.len().saturating_sub(LIMIT)..];
-        tail.drain(..(tail.len() + suffix.len()).saturating_sub(LIMIT));
-        tail.extend(suffix);
-        let count = chunk.len();
-        reader.consume(count);
-    }
-    Ok(String::from_utf8_lossy(tail.make_contiguous())
-        .trim_end()
-        .to_string())
-}
-
-pub(crate) struct Scopes<'a> {
-    bin: &'a Path,
-    input: &'a Path,
-    run: &'a Path,
-    lock: &'a File,
-    slice: Option<(String, u64)>,
-    _signals: prove::Signals,
-}
-
-struct ScopedChild {
-    process: Child,
-    unit: Option<String>,
-    stopping: bool,
-}
-
-impl ScopedChild {
-    fn spawn(command: &mut Command, unit: String) -> Result<Self> {
-        use std::os::unix::process::CommandExt;
-        let parent = std::process::id() as libc::pid_t;
-        command.process_group(0);
-        // SAFETY: this hook only performs async-signal-safe syscalls.
-        unsafe {
-            command.pre_exec(move || {
-                die_with_parent(parent)?;
-                // Blocking workers can relay directly to a terminal with tostop set.
-                if libc::signal(libc::SIGTTOU, libc::SIG_IGN) == libc::SIG_ERR {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-        Ok(Self {
-            process: command.spawn().wrap_err(WorkerStartup)?,
-            unit: Some(unit),
-            stopping: false,
-        })
-    }
-
-    fn cancel(&mut self) {
-        self.stopping = true;
-        let _ = self.process.kill();
-    }
-
-    fn try_wait(&mut self) -> std::io::Result<Option<ExitStatus>> {
-        self.process.try_wait()
-    }
-
-    fn reap_if_cancelled(&mut self) -> Option<String> {
-        use std::os::unix::process::ExitStatusExt;
-        if !self.stopping
-            && self
-                .try_wait()
-                .ok()
-                .flatten()
-                .is_some_and(|s| s.signal().is_none())
-        {
-            return None;
-        }
-        let unit = self.unit.take()?;
-        self.cancel();
-        let _ = self.process.wait();
-        Some(unit)
-    }
-
-    fn stop_if_cancelled(&mut self) {
-        if let Some(unit) = self.reap_if_cancelled() {
-            stop_worker_units(&[unit]);
-        }
-    }
-}
-
-impl Drop for ScopedChild {
-    fn drop(&mut self) {
-        self.stop_if_cancelled();
-    }
-}
-
-fn stop_worker_units(units: &[String]) {
-    use std::os::unix::process::CommandExt;
-    if units.is_empty() {
-        return;
-    }
-    // A killed systemd-run can leave a registered scope that its task
-    // never entered. Reaping the process is not enough in this window.
-    match systemd("systemctl")
-        .process_group(0)
-        .args(["stop", "--no-ask-password", "--"])
-        .args(units)
-        .output()
-    {
-        Ok(result) if !result.status.success() && result.status.code() != Some(5) => {
-            eprintln!(
-                "could not stop {}: {}",
-                units.join(", "),
-                String::from_utf8_lossy(&result.stderr).trim()
-            );
-        }
-        Err(error) => eprintln!("could not stop {}: {error}", units.join(", ")),
-        _ => {}
-    }
-}
-
-impl<'a> Scopes<'a> {
-    pub(crate) fn new(
-        bin: &'a Path,
-        input: &'a Path,
-        run: &'a Path,
-        lock: &'a File,
-    ) -> Result<Self> {
-        Ok(Self {
-            bin,
-            input,
-            run,
-            lock,
-            slice: worker_slice()?,
-            _signals: prove::Signals::install()?,
-        })
-    }
-
-    pub(crate) fn check_interrupted(&self) -> Result<()> {
-        prove::check_interrupted()
-    }
-
-    pub(crate) fn launch(&self, kind: &str, i: usize, mib: u64) -> Result<()> {
-        self.launch_with(kind, i, mib, None, None)
-    }
-
-    fn launch_with(
-        &self,
-        kind: &str,
-        i: usize,
-        mib: u64,
-        batch_mib: Option<u64>,
-        job: Option<&Id>,
-    ) -> Result<()> {
-        let (mut cmd, unit) = self.command(kind, i, mib, batch_mib, job)?;
-        cmd.stdout(std::process::Stdio::from(std::io::stderr()));
-        if job.is_some() {
-            cmd.stderr(std::process::Stdio::piped());
-        }
-        prove::check_interrupted()?;
-        let mut child = ScopedChild::spawn(&mut cmd, unit)?;
-        let diagnostic = child
-            .process
-            .stderr
-            .take()
-            .map(|stderr| {
-                std::thread::Builder::new()
-                    .spawn(move || relay_diagnostics(stderr, std::io::stderr()))
-            })
-            .transpose()?;
-        let status = loop {
-            if let Err(error) = prove::check_interrupted() {
-                child.cancel();
-                child.stop_if_cancelled();
-                if let Some(diagnostic) = diagnostic {
-                    let _ = diagnostic.join();
-                }
-                return Err(error);
-            }
-            if let Some(status) = child.try_wait()? {
-                break status;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        };
-        child.stop_if_cancelled();
-        let diagnostic = if let Some(diagnostic) = diagnostic {
-            diagnostic
-                .join()
-                .map_err(|_| eyre!("worker diagnostics relay panicked"))??
-        } else {
-            String::new()
-        };
-        prove::check_interrupted()?;
-        check_worker_status(kind, i, status, &diagnostic)
-    }
-
-    fn command(
-        &self,
-        kind: &str,
-        i: usize,
-        mib: u64,
-        batch_mib: Option<u64>,
-        job: Option<&Id>,
-    ) -> Result<(Command, String)> {
-        static NEXT_SCOPE: AtomicU64 = AtomicU64::new(0);
-        let parent = std::process::id();
-        let serial = NEXT_SCOPE.fetch_add(1, Ordering::Relaxed);
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let unit = format!("vlean-worker-{parent}-{now:x}-{serial}.scope");
-        let mut cmd = systemd("systemd-run");
-        if request_huge_pages(
-            kind,
-            batch_mib,
-            std::env::var_os("GLIBC_TUNABLES").as_deref(),
-        ) && free_huge_page_mib().is_some_and(|free| free >= mib)
-        {
-            cmd.env("GLIBC_TUNABLES", "glibc.malloc.hugetlb=1");
-        }
-        if let Some((name, limit)) = &self.slice {
-            ensure!(
-                mib <= *limit,
-                "{kind} worker needs a {mib} MiB scope, exceeding the configured machine budget"
-            );
-            cmd.arg(format!("--slice={name}"));
-        }
-        // Keep a resumed run out until an interrupted launcher's last worker exits.
-        cmd.stdin(std::process::Stdio::from(self.lock.try_clone()?));
-        cmd.env("VLEAN_WORKER_PARENT", parent.to_string())
-            .args([
-                "--scope",
-                "--collect",
-                "--unit",
-                &unit,
-                "-q",
-                "-p",
-                &format!("MemoryMax={mib}M"),
-                "-p",
-                "MemorySwapMax=0",
-                "-p",
-                "TimeoutStopSec=5s",
-            ])
-            .arg(self.bin)
-            .arg("worker")
-            .arg("--memory-mib")
-            .arg(mib.to_string());
-        if let Some(id) = job {
-            cmd.arg("--job").arg(&id.0);
-        }
-        cmd.arg(self.input)
-            .arg(self.run)
-            .arg(kind)
-            .arg(i.to_string());
-        Ok((cmd, unit))
-    }
-}
-
-fn check_worker_status(
-    kind: &str,
-    i: usize,
-    status: std::process::ExitStatus,
-    diagnostic: &str,
-) -> Result<()> {
-    if kind == "kernel" && status.code() == Some(i32::from(KERNEL_FAILURE_EXIT)) {
-        return Err(eyre!("{kind} worker {i}: {status} {diagnostic}")).wrap_err(KernelFailure(i));
-    }
-    if kind == "kernel" && status.code() == Some(i32::from(CERTIFICATE_FAILURE_EXIT)) {
-        return Err(eyre!("{kind} worker {i}: {status} {diagnostic}")).wrap_err(CertificateFailure);
-    }
-    ensure!(
-        status.success(),
-        "{kind} worker {i} failed ({status}) {diagnostic}"
-    );
-    Ok(())
-}
-pub(crate) fn scope_directory() -> Result<PathBuf> {
-    let cg = fs::read_to_string("/proc/self/cgroup")?;
-    let group = cg
-        .lines()
-        .find_map(|l| l.strip_prefix("0::"))
-        .ok_or_eyre("missing cgroup")?;
-    Ok(Path::new("/sys/fs/cgroup").join(group.trim_start_matches('/')))
-}
-pub(crate) fn check_scope(dir: &Path, mib: u64) -> Result<()> {
-    let read = |name: &str| {
-        fs::read_to_string(dir.join(name)).wrap_err_with(|| format!("read {:?}", dir.join(name)))
-    };
-    let max = read("memory.max")?;
-    let swap = read("memory.swap.max")?;
-    ensure!(max.trim().parse::<u64>().is_ok_and(|n|n<=mib.saturating_mul(1<<20)) && swap.trim()=="0",
-            "worker {dir:?} requires memory <= {mib} MiB and no swap; found memory.max={} and memory.swap.max={}",max.trim(),swap.trim());
-    Ok(())
-}
-pub fn timed_worker(
-    input: &Path,
-    run: &Path,
-    stage: &str,
-    i: usize,
-    mib: u64,
-    ids: &[String],
-) -> Result<()> {
-    let timings = Job::start();
-    let dir = scope_directory()?;
-    let result =
-        check_scope(&dir, mib).and_then(|()| worker(input, run, stage, i, mib, ids, &timings));
-    timings.report(stage, i, result.as_ref().ok().copied(), &dir);
-    result.map(|_| ())
-}
-
-/// A systemd command for the manager that owns this user's scopes. Only root may start them under
-/// the system manager.
-fn systemd(program: &str) -> Command {
-    let mut command = Command::new(program);
-    if unsafe { libc::geteuid() } != 0 {
-        command.arg("--user");
-    }
-    command
-}
 
 #[cfg(test)]
 mod cut_plan {
@@ -1198,15 +725,6 @@ mod cut_plan {
     }
 
     #[test]
-    fn kernel_log_is_relayed_but_only_the_tail_is_saved() -> Result<()> {
-        let log = "first line\n".repeat(2000) + "trace rejection";
-        let mut out = vec![];
-        let tail = relay_diagnostics(log.as_bytes(), &mut out)?;
-        assert_eq!(out, log.as_bytes());
-        assert!(tail.ends_with("trace rejection") && tail.len() <= 4096);
-        Ok(())
-    }
-    #[test]
     fn kernel_trace_rejection_and_memory_preflight_are_distinct() -> Result<()> {
         let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
         let cert = Source::new(&input)?.emit(&[0], 256)?;
@@ -1224,37 +742,6 @@ mod cut_plan {
         assert!(!err.is::<KernelFailure>() && err.to_string().contains("--memory-mib"));
         Ok(())
     }
-    #[test]
-    fn huge_page_headroom_counts_only_already_contiguous_blocks() {
-        let zones = "Node 0, zone   Normal 999 3 2 1 4 2\nNode 1, zone   Normal 111 2 0 0 1 0";
-        // 64 KiB base pages with 1 MiB and 2 MiB blocks in the last two columns.
-        assert_eq!(contiguous_mib(zones, 65536, 1 << 20), Some(9));
-        assert_eq!(contiguous_mib(zones, 65536, 2 << 20), Some(4));
-        assert_eq!(contiguous_mib(zones, 4096, 2 << 20), Some(0));
-        assert_eq!(contiguous_mib("bad", 4096, 2 << 20), None);
-        assert_eq!(contiguous_mib(zones, 4096, 0), None);
-    }
-
-    #[test]
-    fn huge_page_hint_follows_worker_size_and_respects_the_caller() {
-        let limit = HUGE_PAGE_KERNEL_LIMIT_MIB;
-        for (kind, mib, hint) in [
-            ("kernel", Some(limit - 1), true),
-            ("kernel", Some(limit), true),
-            ("kernel", Some(limit + 1), false),
-            ("kernel", Some(0), false),
-            ("kernel", None, false),
-            ("link", Some(limit + 1), true),
-            ("join", None, true),
-            ("certificate", Some(1), false),
-        ] {
-            assert_eq!(request_huge_pages(kind, mib, None), hint);
-            for setting in ["", "glibc.malloc.hugetlb=0"] {
-                assert!(!request_huge_pages(kind, mib, Some(setting.as_ref())));
-            }
-        }
-    }
-
     #[test]
     fn check_piece_prefixes_and_prunes_among_neighbouring_batches() -> Result<()> {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"));

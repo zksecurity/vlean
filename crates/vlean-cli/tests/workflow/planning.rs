@@ -588,7 +588,7 @@ fn a_fresh_run_saves_its_cut_plan_before_proving_a_rearrange() -> Result<()> {
             .expect("finished planner");
         let started = events
             .iter()
-            .position(|e| e["event"] == "job_start")
+            .position(|e| e["event"] == "job_start" && e["stage"] != "plan")
             .expect("proof job");
         assert!(planned < started, "{stderr}");
         let plan = vlean_plan::pipeline::read_plan(&dir.join("work"))?;
@@ -606,254 +606,6 @@ fn a_fresh_run_saves_its_cut_plan_before_proving_a_rearrange() -> Result<()> {
         }
         Ok(())
     })
-}
-
-#[test]
-fn reproducible_kernel_failure_and_interrupted_isolation() -> Result<()> {
-    support::in_scratch(check_kernel_failure)
-}
-
-#[test]
-fn batches_run_in_order_and_stop_at_the_first_failure() -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    support::in_scratch(|dir| {
-        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        let wrapper = dir.join("systemd-run");
-        // Inject the exit statuses of the proof workers of batches 0 and 1.
-        fs::write(
-            &wrapper,
-            r#"#!/bin/sh
-for arg do stage=$last; last=$arg; done
-case "$stage:$last" in
-    kernel:0) echo "first job failed" >&2; exit "$FIRST_STATUS" ;;
-    link:0) exit 0 ;;
-    kernel:*) echo "second job failed" >&2; exit 71 ;;
-esac
-exec "$SYSTEMD_RUN" "$@"
-"#,
-        )?;
-        fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
-        let search = std::env::var_os("PATH").unwrap();
-        let real = std::env::split_paths(&search)
-            .map(|path| path.join("systemd-run"))
-            .find(|path| path.is_file())
-            .unwrap();
-        let path = std::env::join_paths(
-            std::iter::once(dir.clone()).chain(std::env::split_paths(&search)),
-        )?;
-        let invoke = |action: &str, first: &str, extra: &[&str]| {
-            Command::new("timeout")
-                .current_dir(&dir)
-                .args(["--kill-after=5s", "180", env!("CARGO_BIN_EXE_vlean")])
-                .arg(action)
-                .arg(&export)
-                .args(["--rows", "65", "--memory-mib", "4096", "--work-dir", "work"])
-                .args(extra)
-                .env("SYSTEMD_RUN", &real)
-                .env("PATH", &path)
-                .env("FIRST_STATUS", first)
-                .output()
-        };
-        // The saved plan is pinned, so a witness failure is reported and not isolated.
-        let planned = invoke("plan", "0", &[])?;
-        ensure!(
-            planned.status.success(),
-            "{}",
-            String::from_utf8_lossy(&planned.stderr)
-        );
-        for (first, expected, reason) in [
-            ("75", &["kernel 0"][..], "kernel worker 0 failed"),
-            ("71", &["kernel 0"], "K rejected the witness for batch 0"),
-            (
-                "0",
-                &["kernel 0", "link 0", "kernel 1"],
-                "K rejected the witness for batch 1",
-            ),
-            // A damaged certificate is repaired once and is not a witness failure.
-            (
-                "73",
-                &["kernel 0", "certificate 0", "kernel 0"],
-                "\ncached certificate failed its integrity check",
-            ),
-        ] {
-            let result = invoke("prove", first, &["--partial", "-o", "result.vlean"])?;
-            let stderr = String::from_utf8(result.stderr)?;
-            assert_eq!(result.status.code(), Some(1), "{stderr}");
-            let started: Vec<_> = stderr
-                .lines()
-                .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-                .filter(|event| event["event"] == "job_start")
-                .map(|event| format!("{} {}", event["stage"].as_str().unwrap(), event["index"]))
-                .collect();
-            assert_eq!(started, expected, "{stderr}");
-            assert!(stderr.contains(reason), "{stderr}");
-            assert!(!dir.join("work/recovery.json").exists(), "{stderr}");
-            assert!(!dir.join("result.vlean").exists());
-        }
-        Ok(())
-    })
-}
-
-fn check_kernel_failure(dir: PathBuf) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()?;
-    let wrapper = dir.join("systemd-run");
-    // Inject worker exit statuses only. The scanner, planner, scoped certificate
-    // workers, retry logic and dependency propagation run through the normal CLI.
-    fs::write(
-        &wrapper,
-        r#"#!/bin/sh
-for arg do
-    stage=$last
-    last=$arg
-done
-if [ "$stage" = kernel ]; then
-    echo "$last" >> "$KERNEL_LOG"
-    if [ -e "$SIGNAL" ]; then kill -TERM $$; fi
-    if [ -e "$TRANSIENT" ] && [ "$(wc -l < "$KERNEL_LOG")" -gt 1 ]; then
-        exec "$SYSTEMD_RUN" "$@"
-    fi
-    if [ -e "$CHANGED" ] && [ "$(wc -l < "$KERNEL_LOG")" -gt 1 ]; then
-        echo "different witness diagnostic" >&2
-        exit 71
-    fi
-    echo "witness failed" >&2
-    if [ -e "$INTERRUPT" ] && [ "$(wc -l < "$KERNEL_LOG")" -eq 3 ]; then exit 75; fi
-    exit 71
-fi
-if [ "$stage" = recover-plan ] && [ -e "$PLAN_INTERRUPT" ]; then exit 75; fi
-exec "$SYSTEMD_RUN" "$@"
-"#,
-    )?;
-    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
-    let search = std::env::var_os("PATH").unwrap();
-    let real = std::env::split_paths(&search)
-        .map(|p| p.join("systemd-run"))
-        .find(|p| p.is_file())
-        .unwrap();
-    let path =
-        std::env::join_paths(std::iter::once(dir.clone()).chain(std::env::split_paths(&search)))?;
-    let call = |action: &str, work: &str, log: &str| -> Result<std::process::Output> {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_vlean"));
-        cmd.current_dir(&dir)
-            .env("PATH", &path)
-            .env("SYSTEMD_RUN", &real)
-            .env("KERNEL_LOG", dir.join(log))
-            .env("INTERRUPT", dir.join("interrupt"))
-            .env("SIGNAL", dir.join("signal"))
-            .env("PLAN_INTERRUPT", dir.join("interrupt-planner"))
-            .env("TRANSIENT", dir.join("transient"))
-            .env("CHANGED", dir.join("changed"))
-            .arg(action)
-            .arg(root.join("tests/lean/PhaseBase.ndjson"))
-            .args(["--work-dir", work, "--json", "--memory-mib", "4096"]);
-        if action == "prove" {
-            if work != "strict" {
-                cmd.arg("--partial");
-            }
-            cmd.args(["-o", "unexpected.vlean"]);
-        }
-        // A worker of an interrupted run keeps the lock until it exits.
-        for _ in 0..100 {
-            let output = cmd.output()?;
-            if !String::from_utf8_lossy(&output.stderr).contains("run already active") {
-                return Ok(output);
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-        eyre::bail!("the work directory {work} stayed locked")
-    };
-    ensure!(
-        call("plan", "pinned", "pinned.log")?.status.success(),
-        "pinned plan"
-    );
-    let pinned = call("prove", "pinned", "pinned.log")?;
-    assert_eq!(pinned.status.code(), Some(1));
-    assert!(pinned.stdout.is_empty());
-    assert_eq!(
-        fs::read_to_string(dir.join("pinned.log"))?.lines().count(),
-        1
-    );
-    let strict = call("prove", "strict", "strict.log")?;
-    let err = String::from_utf8(strict.stderr)?;
-    assert_eq!(strict.status.code(), Some(1));
-    assert!(
-        err.contains("--partial") && err.contains("baseProof") && err.contains("witness failed")
-    );
-    assert_eq!(
-        fs::read_to_string(dir.join("strict.log"))?.lines().count(),
-        1
-    );
-    fs::write(dir.join("signal"), "")?;
-    let signaled = call("prove", "signal.work", "signal.log")?;
-    assert_eq!(signaled.status.code(), Some(1));
-    assert!(String::from_utf8(signaled.stderr)?.contains("signal"));
-    assert!(!dir.join("signal.work/recovery.json").exists());
-    fs::rename(dir.join("signal"), dir.join("signal.done"))?;
-    fs::write(dir.join("interrupt"), "")?;
-    let interrupted = call("prove", "resume", "kernel.log")?;
-    assert_eq!(interrupted.status.code(), Some(1));
-    assert!(interrupted.stdout.is_empty());
-    fs::rename(dir.join("interrupt"), dir.join("interrupted"))?;
-    let resumed = call("prove", "resume", "kernel.log")?;
-    assert_eq!(resumed.status.code(), Some(1));
-    let report: Value = serde_json::from_slice(&resumed.stdout)?;
-    assert_eq!(report["batches"], json!([]));
-    let failures = report["excluded"].as_array().unwrap();
-    assert!(failures
-        .iter()
-        .any(|x| x["unit"] == "baseP" && x["reason"].as_str().unwrap().contains("witness failed")));
-    assert!(failures
-        .iter()
-        .any(|x| x["unit"] == "baseProof" && x["reason"] == "dependency: baseP"));
-    let state: Value = serde_json::from_slice(&fs::read(dir.join("resume/plan.sha256"))?)?;
-    assert_eq!(state["recovery"]["isolated"].as_array().unwrap().len(), 2);
-
-    fs::write(dir.join("interrupt-planner"), "")?;
-    let interrupted = call("prove", "resume-planner", "planner.log")?;
-    assert_eq!(interrupted.status.code(), Some(1));
-    assert!(interrupted.stdout.is_empty());
-    assert!(dir.join("resume-planner/recovery.json").exists());
-    fs::rename(
-        dir.join("interrupt-planner"),
-        dir.join("planner-interrupted"),
-    )?;
-    let resumed = call("prove", "resume-planner", "planner.log")?;
-    assert_eq!(resumed.status.code(), Some(1));
-    let first = String::from_utf8_lossy(&resumed.stderr)
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .find(|event| event["event"] == "job" || event["event"] == "job_start");
-    assert_eq!(first.unwrap()["stage"], "recover-plan");
-    assert_eq!(
-        serde_json::from_slice::<Value>(&resumed.stdout)?["batches"],
-        json!([])
-    );
-    assert!(!dir.join("unexpected.vlean").exists());
-    fs::write(dir.join("changed"), "")?;
-    let changed = call("prove", "changed.work", "changed.log")?;
-    assert_eq!(changed.status.code(), Some(1));
-    assert!(String::from_utf8(changed.stderr)?.contains("K failure did not reproduce"));
-    assert!(!dir.join("changed.work/recovery.json").exists());
-    fs::rename(dir.join("changed"), dir.join("changed.done"))?;
-
-    fs::write(dir.join("transient"), "")?;
-    let transient = call("prove", "transient.work", "transient.log")?;
-    ensure!(
-        transient.status.success(),
-        "{}",
-        String::from_utf8_lossy(&transient.stderr)
-    );
-    assert!(!dir.join("transient.work/recovery.json").exists());
-    for file in ["plan.json", "manifest.json"] {
-        assert_eq!(
-            fs::read(dir.join("transient.work").join(file))?,
-            fs::read(dir.join("pinned").join(file))?
-        );
-    }
-    Ok(())
 }
 
 fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
@@ -878,7 +630,12 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
     };
     let join = |a, b, c| run(&["aggregate", a, b, "--output", c, "--json"], 0);
     let agg_args = ["aggregate", "base.vlean", "ext.vlean", "-o", "closed.vlean"];
-    kill_worker(d.dir, &agg_args, b"aggregate")?;
+    let mut aggregate = Command::new(d.binary);
+    aggregate.current_dir(d.dir).args(agg_args);
+    support::interrupt(&mut aggregate, 9, |event| {
+        event["event"] == "job_start" && event["stage"] == "aggregate"
+    })?;
+    assert!(!d.dir.join("closed.vlean").exists());
     join("base.vlean", "ext.vlean", "closed.vlean")?;
     let closed = rows(&d.dir.join("closed.vlean"))?;
     assert_eq!(&closed[1..closed.len() - 1], &ext[1..ext.len() - 1]);
@@ -1157,10 +914,10 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
 }
 
 #[test]
-fn preflight_and_worker_lifetime() -> Result<()> {
-    support::in_scratch(check_worker_lifetime)
+fn preflight() -> Result<()> {
+    support::in_scratch(check_preflight)
 }
-fn check_worker_lifetime(dir: PathBuf) -> Result<()> {
+fn check_preflight(dir: PathBuf) -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()?;
@@ -1181,11 +938,6 @@ fn check_worker_lifetime(dir: PathBuf) -> Result<()> {
                 .contains(reason)
         );
     }
-    assert!(
-        invoke_output(&dir, &["worker", "in.ndjson", "work", "kernel", "0"], 2)?
-            .1
-            .contains("started by vlean")
-    );
     assert!(
         invoke_output(&dir, &["prove", "in.ndjson", "-o", "in.ndjson"], 2)?
             .1
@@ -1279,163 +1031,35 @@ fn check_worker_lifetime(dir: PathBuf) -> Result<()> {
     )?
     .1
     .contains("already active"));
-    kill_worker(&dir, &["prove", "in.ndjson", "-o", "out.vlean"], b"kernel")?;
-    invoke(&dir, &["plan", "in.ndjson"], 0)?;
-    Ok(())
-}
-
-fn kill_worker(dir: &Path, args: &[&str], stage: &[u8]) -> Result<()> {
-    use std::{
-        thread,
-        time::{Duration, Instant},
-    };
-    let mut parent = Command::new(env!("CARGO_BIN_EXE_vlean"))
-        .current_dir(dir)
-        .args(args)
-        .spawn()?;
-    let deadline = Instant::now() + Duration::from_secs(120);
-    let pid = loop {
-        let mut worker = None;
-        for task in fs::read_dir(format!("/proc/{}/task", parent.id()))? {
-            let children = fs::read_to_string(task?.path().join("children")).unwrap_or_default();
-            for pid in children.split_whitespace() {
-                let args = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
-                if args.split(|&b| b == 0).any(|a| a == stage)
-                    && fs::read_link(format!("/proc/{pid}/exe")).ok()
-                        == fs::read_link(format!("/proc/{}/exe", parent.id())).ok()
-                {
-                    worker = Some(pid.to_owned());
-                }
-            }
-        }
-        if let Some(pid) = worker {
-            break pid;
-        }
-        ensure!(
-            parent.try_wait()?.is_none() && Instant::now() < deadline,
-            "worker for {args:?} did not start"
-        );
-        thread::sleep(Duration::from_millis(30));
-    };
-    parent.kill()?;
-    parent.wait()?;
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
-        if stat.is_empty() || stat.contains(") Z ") {
-            break;
-        }
-        ensure!(
-            Instant::now() < deadline,
-            "worker {pid} survived its parent"
-        );
-        thread::sleep(Duration::from_millis(20));
-    }
     Ok(())
 }
 
 #[test]
-fn interrupt_stops_the_named_scope_after_reaping() -> Result<()> {
-    use std::{
-        os::unix::fs::PermissionsExt,
-        process::Stdio,
-        thread,
-        time::{Duration, Instant},
-    };
+fn an_interrupted_run_keeps_the_publication_and_resumes() -> Result<()> {
     support::in_scratch(|dir| {
-        let run = dir.join("systemd-run");
-        let control = dir.join("systemctl");
-        fs::write(
-            &run,
-            r#"#!/bin/sh
-while [ "$1" != --unit ]; do [ "$#" -gt 1 ] || exit 99; shift; done
-printf '%s %s\n' "$$" "$2" > "$SCOPE_LAUNCH"
-exec sleep 30
-"#,
-        )?;
-        fs::write(
-            &control,
-            r#"#!/bin/sh
-read -r launcher unit < "$SCOPE_LAUNCH"
-if kill -0 "$launcher" 2>/dev/null; then state=live; else state=reaped; fi
-printf '%s\n' "$*" "$state" > "$SCOPE_STOP"
-exit 5
-"#,
-        )?;
-        for shim in [run, control] {
-            fs::set_permissions(shim, fs::Permissions::from_mode(0o700))?;
-        }
-        let path = std::env::join_paths(
-            std::iter::once(dir.clone()).chain(
-                std::env::var_os("PATH")
-                    .iter()
-                    .flat_map(std::env::split_paths),
-            ),
-        )?;
-        let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        for (command, signal) in [("prove", "TERM"), ("plan", "INT")] {
-            let launch = dir.join(format!("{command}.launch"));
-            let stop = dir.join(format!("{command}.stop"));
-            let diagnostics = dir.join(format!("{command}.stderr"));
-            let mut cmd = Command::new(env!("CARGO_BIN_EXE_vlean"));
-            cmd.current_dir(&dir)
-                .arg(command)
-                .arg(&input)
-                .args(["--work-dir", command])
-                .env("PATH", &path)
-                .env("SCOPE_LAUNCH", &launch)
-                .env("SCOPE_STOP", &stop)
-                .env_remove("VLEAN_WORKER_SLICE")
-                .stdout(Stdio::null())
-                .stderr(fs::File::create(&diagnostics)?);
-            if command == "prove" {
-                cmd.args(["-o", "proof.vlean"]);
+        let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
+        fs::copy(input, dir.join("in.ndjson"))?;
+        fs::write(dir.join("out.vlean"), "previous publication")?;
+        let (term, int, kill) = (15, 2, 9);
+        for (signal, stage) in [(int, "plan"), (term, "kernel"), (kill, "kernel")] {
+            let mut prove = Command::new(env!("CARGO_BIN_EXE_vlean"));
+            prove
+                .current_dir(&dir)
+                .args(["prove", "in.ndjson", "-o", "out.vlean"]);
+            let log = support::interrupt(&mut prove, signal, |event| {
+                event["event"] == "job_start" && event["stage"] == stage
+            })?;
+            // Only the first run has to plan.
+            assert_eq!(log.contains(r#""stage":"plan""#), signal != kill, "{log}");
+            let work = dir.join("in.ndjson.work");
+            fs::File::open(work.join("run.lock"))?.try_lock()?;
+            assert_eq!(work.join("plan.sha256").exists(), stage == "kernel");
+            for file in ["recovery.json", "after.vlist", "final.proof"] {
+                assert!(!work.join(file).exists(), "unexpected {file}");
             }
-            let mut parent = cmd.spawn()?;
-            let check = (|| -> Result<()> {
-                let deadline = Instant::now() + Duration::from_secs(10);
-                while fs::read_to_string(&launch).map_or(true, |s| !s.ends_with('\n')) {
-                    ensure!(
-                        parent.try_wait()?.is_none() && Instant::now() < deadline,
-                        "{command} did not launch its scope: {}",
-                        fs::read_to_string(&diagnostics)?
-                    );
-                    thread::sleep(Duration::from_millis(10));
-                }
-                let launched = fs::read_to_string(&launch)?;
-                let unit = launched.split_whitespace().nth(1).unwrap();
-                ensure!(
-                    Command::new("kill")
-                        .args(["-s", signal, &parent.id().to_string()])
-                        .status()?
-                        .success(),
-                    "signal vlean"
-                );
-                let deadline = Instant::now() + Duration::from_secs(10);
-                let status = loop {
-                    if let Some(status) = parent.try_wait()? {
-                        break status;
-                    }
-                    ensure!(Instant::now() < deadline, "{command} did not shut down");
-                    thread::sleep(Duration::from_millis(10));
-                };
-                assert_eq!(status.code(), Some(1));
-                assert!(fs::read_to_string(diagnostics)?.contains("proof run interrupted"));
-                let manager = support::manager()?.map_or(String::new(), |user| format!("{user} "));
-                assert_eq!(
-                    fs::read_to_string(stop)?,
-                    format!("{manager}stop --no-ask-password -- {unit}\nreaped\n")
-                );
-                fs::File::open(dir.join(command).join("run.lock"))?.try_lock()?;
-                Ok(())
-            })();
-            if check.is_err() {
-                let _ = parent.kill();
-                let _ = parent.wait();
-            }
-            check?;
+            assert_eq!(fs::read(dir.join("out.vlean"))?, b"previous publication");
         }
-        assert!(!dir.join("proof.vlean").exists());
+        invoke(&dir, &["plan", "in.ndjson"], 0)?;
         Ok(())
     })
 }
@@ -1533,7 +1157,9 @@ fn partial_workflow_does_not_stamp_a_failed_plan() -> Result<()> {
         let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
         let work = dir.join("failed.work");
         let publication = dir.join("partial.vlean");
-        // The planning scope is too small for the export and a recording.
+        // Planning cannot save its job files.
+        fs::create_dir(&work)?;
+        fs::write(work.join("jobs"), "")?;
         let out = Command::new("timeout")
             .current_dir(&dir)
             .arg("60")
@@ -1545,16 +1171,66 @@ fn partial_workflow_does_not_stamp_a_failed_plan() -> Result<()> {
             .arg(&work)
             .arg("-o")
             .arg(&publication)
-            .env("VLEAN_RECORD_MEMORY_MIB", "4")
             .output()?;
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.code(), Some(1), "{stderr}");
-        assert!(stderr.contains("plan worker 0 failed"), "{stderr}");
+        let events: Vec<Value> = stderr
+            .lines()
+            .filter_map(|line| serde_json::from_str(line).ok())
+            .collect();
+        assert!(
+            events
+                .iter()
+                .any(|e| e["event"] == "job" && e["stage"] == "plan" && e["success"] == false),
+            "{stderr}"
+        );
         assert!(!stderr.contains("\"stage\":\"kernel\""), "{stderr}");
         for file in ["plan.json", "plan.sha256", "after.vlist", "recovery.json"] {
             assert!(!work.join(file).exists(), "unexpected {file}");
         }
         assert!(!publication.exists());
+        Ok(())
+    })
+}
+
+#[test]
+fn partial_workflow_does_not_isolate_after_an_operational_failure() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    support::in_scratch(|dir| {
+        let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
+        let work = dir.join("work");
+        fs::create_dir(&work)?;
+        // The K proof of a fresh plan cannot be saved.
+        fs::write(work.join("kernel"), "")?;
+        fs::write(dir.join("out.vlean"), "previous publication")?;
+        let (stdout, stderr) = invoke_output(
+            &dir,
+            &[
+                "prove",
+                input.to_str().unwrap(),
+                "--partial",
+                "--json",
+                "--work-dir",
+                "work",
+                "-o",
+                "out.vlean",
+            ],
+            1,
+        )?;
+        assert!(stdout.is_empty(), "{stdout}");
+        let started: Vec<_> = stderr
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter(|event| event["event"] == "job_start")
+            .map(|event| event["stage"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(started, ["plan", "kernel"], "{stderr}");
+        assert!(!work.join("recovery.json").exists());
+        let stamp: Value = serde_json::from_slice(&fs::read(work.join("plan.sha256"))?)?;
+        let plan = Sha256::digest(fs::read(work.join("plan.json"))?);
+        assert_eq!(stamp["plan"], format!("{plan:x}"));
+        assert_eq!(stamp["recovery"], json!({"isolated": [], "failed": {}}));
+        assert_eq!(fs::read(dir.join("out.vlean"))?, b"previous publication");
         Ok(())
     })
 }
